@@ -73,6 +73,9 @@ function collectClosure(root, entry) {
   const visit = (id) => {
     if (modules.has(id)) return;
     const source = fs.readFileSync(path.join(root, id), 'utf8');
+    if (id === 'scripts/lib/host-observation.js' && Buffer.byteLength(source) >= 45 * 1024) {
+      throw new Error(`installer modules: ${id} must be smaller than 45 KiB`);
+    }
     const entryRecord = { id, source, deps: {} };
     modules.set(id, entryRecord);
     if (id.endsWith('.json')) return;

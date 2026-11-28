@@ -12,7 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
-const { createDuplicateDiscoveryReport } = require('./duplicate-discovery');
+const { createDuplicateDiscoveryReport } = require('./host-observation');
 
 const SCHEMA = 'dhpk.release-rehearsal.v1';
 const SEMVER_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;

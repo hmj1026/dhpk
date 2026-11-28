@@ -10,9 +10,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
+const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
-const { createDuplicateDiscoveryReport } = require('./duplicate-discovery');
+const {
+  createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
+  probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins,
+} = require('./host-observation');
+const { recordAppliesToProject, resolveApplicableClaudePluginRecords, evaluateVersionPins } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { addCursorCacheDriftWarnings } = require('./install-adapters/cursor-plan');
 const { installerEnv, runCaptured } = require('./install-adapters/codex-cli');
@@ -27,8 +31,6 @@ const {
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const MAX_READ_BYTES = 4 * 1024 * 1024;
-const PROBE_TIMEOUT_MS = 15000;
-const ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]|\r/g;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
 const LEGACY_PLUGINS_RE = /(?:^|[\\/])plugins(?:[\\/]|$)/;
 const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/;
@@ -268,135 +270,6 @@ function normalizePathSafe(candidate) {
   }
 }
 
-function recordAppliesToProject(record, projectRoot) {
-  const scope = record && record.scope ? record.scope : 'user';
-  if (scope === 'user' || scope === 'managed') return true;
-  if (scope !== 'project' && scope !== 'local') return false;
-  if (typeof record.projectPath !== 'string' || !path.isAbsolute(record.projectPath)) return false;
-  const root = normalizePathSafe(record.projectPath);
-  const project = normalizePathSafe(projectRoot);
-  const relative = path.relative(root, project);
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-}
-
-function parseClaudeTextPluginList(stdout) {
-  const clean = String(stdout || '').replace(ANSI_PATTERN, '');
-  const lines = clean.split('\n');
-  let section = 'installed';
-  const blocks = [];
-  let current = null;
-  let lastField = null;
-
-  const flush = () => {
-    if (!current) return;
-    while (current.rawLines.length > 0 && current.rawLines[current.rawLines.length - 1].trim() === '') {
-      current.rawLines.pop();
-    }
-    blocks.push({
-      id: current.id,
-      section: current.section,
-      version: current.version,
-      readFromFolder: current.readFromFolder,
-      path: current.path,
-      scope: current.scope,
-      enabled: current.enabled,
-      statusText: current.statusText,
-      rawBlock: current.rawLines.join('\n'),
-    });
-    current = null;
-    lastField = null;
-  };
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (/^Installed\s+plugins:/i.test(trimmed)) { flush(); section = 'installed'; continue; }
-    if (/^Session-only\s+plugins/i.test(trimmed)) { flush(); section = 'session'; continue; }
-    if (/^Synced\s+from/i.test(trimmed)) { flush(); section = 'synced'; continue; }
-    if (/^Built-in\s+plugins:/i.test(trimmed)) { flush(); section = 'builtin'; continue; }
-
-    const headerMatch = /^\s*(?:[❯•*-]\s*)?([A-Za-z0-9._-]+@[A-Za-z0-9._-]+)\s*$/.exec(line);
-    if (headerMatch) {
-      flush();
-      current = {
-        id: headerMatch[1],
-        section,
-        version: null,
-        readFromFolder: null,
-        path: null,
-        scope: null,
-        enabled: null,
-        statusText: null,
-        rawLines: [line],
-      };
-      continue;
-    }
-
-    if (!current) continue;
-    if (trimmed === '') {
-      current.rawLines.push(line);
-      lastField = null;
-      continue;
-    }
-    current.rawLines.push(line);
-
-    const fieldMatch = /^\s*(Version|Read\s*from|Path|Scope|Status)\s*:\s*(.*)$/i.exec(line);
-    if (fieldMatch) {
-      const key = fieldMatch[1].toLowerCase().replace(/\s+/g, '');
-      const val = fieldMatch[2].trim();
-      lastField = key;
-      if (key === 'version') current.version = val || null;
-      else if (key === 'readfrom') current.readFromFolder = val || null;
-      else if (key === 'path') current.path = val || null;
-      else if (key === 'scope') current.scope = val ? val.toLowerCase() : null;
-      else if (key === 'status') {
-        current.statusText = val;
-        if (/\b(?:enabled|loaded)\b/i.test(val)) current.enabled = true;
-        else if (/\bdisabled\b/i.test(val)) current.enabled = false;
-      }
-    } else if (lastField === 'path' || lastField === 'readfrom') {
-      const fieldName = lastField === 'path' ? 'path' : 'readFromFolder';
-      current[fieldName] = `${current[fieldName] || ''}${trimmed}`;
-    }
-  }
-  flush();
-  return blocks;
-}
-
-function runProbe(command, args, { cwd, env, spawn }) {
-  const result = runHostCliProbe(command, args, {
-    cwd,
-    env,
-    timeoutMs: PROBE_TIMEOUT_MS,
-    reapGroup: 'always',
-    spawn,
-  });
-  const evidence = hostCliProbeEvidence(result, redactSensitiveText);
-  return {
-    command: result.command,
-    args,
-    exitCode: evidence.exitCode,
-    signal: evidence.signal,
-    timedOut: evidence.timedOut,
-    durationMs: evidence.durationMs,
-    stdoutTail: evidence.stdoutTail,
-    stderrTail: evidence.stderrTail,
-    stdout: result.stdout,
-    stderr: result.stderr,
-    errorCode: result.error && result.error.code ? result.error.code : null,
-    outputLimited: Boolean(result.outputLimited),
-  };
-}
-
-function classifyProbeOutcome(probe) {
-  if (!probe) return { status: 'NOT_RUN', reason: 'offline', failed: false };
-  if (probe.errorCode === 'ENOENT') return { status: 'CLI_NOT_INSTALLED', reason: 'host-cli-missing', failed: false };
-  if (probe.timedOut) return { status: 'PROBE_FAILED', reason: 'host-cli-timeout', failed: true };
-  if (probe.outputLimited || probe.errorCode || probe.exitCode !== 0) {
-    return { status: 'PROBE_FAILED', reason: 'host-cli-failed', failed: true };
-  }
-  return { status: 'OK', reason: null, failed: false };
-}
-
 function readEnabledPluginsMap(filePath) {
   const parsed = readBoundedJson(filePath);
   if (!parsed.present) return { present: false, valid: true, map: {} };
@@ -408,17 +281,6 @@ function readEnabledPluginsMap(filePath) {
     return { present: true, valid: false, map: {}, error: 'enabledPlugins must be an object' };
   }
   return { present: true, valid: true, map: enabled || {} };
-}
-
-function effectiveEnabledFromSettings(pluginId, settingsLayers) {
-  let value = null;
-  for (const layer of settingsLayers) {
-    if (layer && layer.valid && Object.prototype.hasOwnProperty.call(layer.map, pluginId)
-      && typeof layer.map[pluginId] === 'boolean') {
-      value = layer.map[pluginId];
-    }
-  }
-  return value;
 }
 
 function checkVersionPins(projectRoot, versionsToCheck) {
@@ -440,30 +302,7 @@ function checkVersionPins(projectRoot, versionsToCheck) {
       error: parsed.error || 'invalid dhpk-versions.json', verifiedRanges: [], incompatibleRanges: [], flagged: [],
     };
   }
-  const toPrefixes = (entries) => (Array.isArray(entries) ? entries : [])
-    .map((item) => (item && typeof item.range === 'string' ? item.range.trim().replace(/\.x$/, '').replace(/\.+$/, '') : ''))
-    .filter(Boolean);
-  const verifiedPrefixes = toPrefixes(parsed.data.verified);
-  const incompatPrefixes = toPrefixes(parsed.data.incompatible);
-  const matches = (ver, prefixes) => prefixes.some((prefix) => ver === prefix || ver.startsWith(`${prefix}.`));
-  const flagged = [];
-  for (const ver of [...new Set(versionsToCheck.filter(Boolean))].sort()) {
-    if (matches(ver, incompatPrefixes)) flagged.push({ version: ver, status: 'incompatible' });
-    else if (!matches(ver, verifiedPrefixes)) flagged.push({ version: ver, status: 'unverified' });
-  }
-  let state = 'verified';
-  if (flagged.some((item) => item.status === 'incompatible')) state = 'incompatible';
-  else if (flagged.length > 0) state = 'unverified';
-  return {
-    present: true,
-    valid: true,
-    state,
-    path: pinPath,
-    linkHealth,
-    verifiedRanges: verifiedPrefixes,
-    incompatibleRanges: incompatPrefixes,
-    flagged,
-  };
+  return { present: true, valid: true, path: pinPath, linkHealth, ...evaluateVersionPins(parsed.data, versionsToCheck) };
 }
 
 function inspectAssetReceipt(projectRoot, sourceVersion) {
@@ -675,32 +514,20 @@ function inspectClaudeSurface({
     }
   }
 
-  const registryEntries = [];
-  if (installedRead.valid && installedRead.data && installedRead.data.plugins && typeof installedRead.data.plugins === 'object') {
-    for (const [pluginId, rawRecords] of Object.entries(installedRead.data.plugins)) {
-      if (!isDhpkPluginId(pluginId)) continue;
-      for (const record of Array.isArray(rawRecords) ? rawRecords : [rawRecords]) {
-        if (!record || typeof record !== 'object') continue;
-        const scope = record.scope || 'user';
-        if (!recordAppliesToProject({ ...record, scope }, projectRoot)) continue;
-        const explicitEnabled = effectiveEnabledFromSettings(pluginId, settingsLayers);
-        const enabled = explicitEnabled !== null ? explicitEnabled : (typeof record.enabled === 'boolean' ? record.enabled : null);
-        if (record.installPath) {
-          effectivePaths.push(inspectLink(record.installPath, { label: `registry:${pluginId}`, scope }));
-        }
-        registryEntries.push({
-          id: pluginId,
-          scope,
-          version: typeof record.version === 'string' ? record.version : null,
-          installPath: typeof record.installPath === 'string' ? record.installPath : null,
-          gitCommitSha: typeof record.gitCommitSha === 'string' ? record.gitCommitSha : null,
-          projectPath: typeof record.projectPath === 'string' ? record.projectPath : null,
-          enabled,
-          raw: record,
-        });
-      }
-    }
-  }
+  const registryEntries = resolveApplicableClaudePluginRecords(installedRead.valid ? installedRead.data : null, {
+    projectRoot,
+    pluginIds: isDhpkPluginId,
+    settingsChain: settingsLayers,
+  }).map(({ id, scope, enabled, raw }) => {
+    if (raw.installPath) effectivePaths.push(inspectLink(raw.installPath, { label: `registry:${id}`, scope }));
+    return {
+      id, scope, enabled, raw,
+      version: typeof raw.version === 'string' ? raw.version : null,
+      installPath: typeof raw.installPath === 'string' ? raw.installPath : null,
+      gitCommitSha: typeof raw.gitCommitSha === 'string' ? raw.gitCommitSha : null,
+      projectPath: typeof raw.projectPath === 'string' ? raw.projectPath : null,
+    };
+  });
 
   let marketplaceInfo = null;
   if (marketplacesRead.valid && marketplacesRead.data && marketplacesRead.data.dhpk && typeof marketplacesRead.data.dhpk === 'object') {
@@ -726,9 +553,9 @@ function inspectClaudeSurface({
   let jsonEntries = [];
 
   if (!offline) {
-    textProbe = runProbe('claude', ['plugin', 'list'], { cwd: projectRoot, env: probeEnv, spawn });
+    textProbe = probeClaudePluginState({ projectRoot, env: probeEnv, spawn, format: 'text', includeProbe: true });
     textOutcome = classifyProbeOutcome(textProbe);
-    jsonProbe = preJsonProbe || runProbe('claude', ['plugin', 'list', '--json'], { cwd: projectRoot, env: probeEnv, spawn });
+    jsonProbe = preJsonProbe || probeClaudePluginState({ projectRoot, env: probeEnv, spawn, includeProbe: true });
     jsonOutcome = classifyProbeOutcome(jsonProbe);
 
     if (textOutcome.failed) {
@@ -1528,7 +1355,7 @@ function inspectCodexNativeSurface({
   let cliRecord = null;
   if (!offline) {
     const probeEnv = { ...env, HOME: home, CODEX_HOME: codexHome };
-    const probe = runProbe('codex', ['plugin', 'list', '--json'], { cwd: projectRoot, env: probeEnv, spawn });
+    const probe = probeCodexPluginState({ projectRoot, env: probeEnv, spawn, timeoutMs: 15000, includeProbe: true });
     cliProbe = hostCliProbeEvidence(probe, redactSensitiveText);
     const outcome = classifyProbeOutcome(probe);
     if (outcome.failed) {
@@ -1543,11 +1370,7 @@ function inspectCodexNativeSurface({
       });
     } else if (outcome.status === 'OK') {
       try {
-        const payload = JSON.parse(String(probe.stdout || ''));
-        if (!payload || typeof payload !== 'object' || !Array.isArray(payload.installed)) {
-          throw new Error('expected object with installed array');
-        }
-        const match = payload.installed.find((entry) => entry && entry.pluginId === 'dhpk@dhpk');
+        const match = parseCodexInstalledPlugins(probe.stdout).find((entry) => entry && entry.pluginId === 'dhpk@dhpk');
         if (!match) cliStatus = 'AVAILABLE';
         else {
           cliRecord = match;
@@ -1892,7 +1715,7 @@ function inspectStatus({
   if (needClaudeDiscovery) {
     let preJsonProbe = null;
     if (!offline) {
-      preJsonProbe = runProbe('claude', ['plugin', 'list', '--json'], { cwd: projectRoot, env: { ...env, HOME: home }, spawn });
+      preJsonProbe = probeClaudePluginState({ projectRoot, env: { ...env, HOME: home }, spawn, includeProbe: true });
       probes.claude = preJsonProbe;
     }
     const claudeDiscoveryPre = createDuplicateDiscoveryReport({

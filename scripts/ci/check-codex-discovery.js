@@ -8,12 +8,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { discoverCodexSurfaces } = require('../release/consumer-gate');
-const { inspectCodexActivation } = require('../lib/codex-discovery-registry');
+const { inspectCodexActivation } = require('../lib/host-observation');
 const {
   CODEX_NATIVE_PLUGIN_ID,
   probeCodexNativeActivation,
   normalizeActivationOverride,
-} = require('../lib/codex-native-activation');
+} = require('../lib/host-observation');
 
 function usage() {
   return 'usage: check-codex-discovery.js [--repo-root <path>] [--project-root <path>] [--native-root <path>] [--version X.Y.Z] [--native-activation auto|enabled|inactive]';
@@ -84,7 +84,7 @@ function run(argv) {
   // dhpk Codex plugin is actually enabled, not on the artifact's mere
   // presence on disk (issue #437).
   const activation = args.nativeActivation === 'auto'
-    ? probeCodexNativeActivation()
+    ? probeCodexNativeActivation({ projectRoot: args.projectRoot })
     : {
       status: args.nativeActivation === 'enabled' ? 'ENABLED' : 'INACTIVE',
       pluginId: CODEX_NATIVE_PLUGIN_ID,

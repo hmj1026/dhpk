@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 
-const provision = require('../scripts/lib/claude-plugin-provision');
+const provision = require('../scripts/lib/host-observation');
 
 const PLUGIN_ID = 'dhpk@dhpk';
 

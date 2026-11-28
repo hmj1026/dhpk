@@ -9,9 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { resolveOwningPackageRoot } = require('../lib/package-root');
-const { redactSensitiveText } = require('../lib/redaction');
-const { hostCliProbeEvidence, runHostCliProbe } = require('../lib/host-cli-probe');
-const { createDuplicateDiscoveryReport, reportExitCode } = require('../lib/duplicate-discovery');
+const { createDuplicateDiscoveryReport, reportExitCode, runProbe } = require('../lib/host-observation');
 
 const PROBES = Object.freeze({
   codex: Object.freeze({ command: 'codex', args: Object.freeze(['debug', 'prompt-input']) }),
@@ -72,23 +70,12 @@ function inventoryNames() {
 
 function capturedProbe(host, args, env) {
   const spec = PROBES[host];
-  const result = runHostCliProbe(spec.command, spec.args, {
+  const probe = runProbe(spec.command, spec.args, {
     cwd: args.projectRoot,
     env: { ...env, HOME: args.home, CODEX_HOME: args.codexHome },
+    timeoutMs: 30000,
   });
-  const evidence = hostCliProbeEvidence(result, redactSensitiveText);
-  return {
-    command: result.command,
-    exitCode: evidence.exitCode,
-    signal: evidence.signal,
-    timedOut: evidence.timedOut,
-    durationMs: evidence.durationMs,
-    stdoutTail: evidence.stdoutTail,
-    stderrTail: evidence.stderrTail,
-    stdout: result.stdout,
-    errorCode: result.error && result.error.code ? result.error.code : null,
-    outputLimited: Boolean(result.outputLimited),
-  };
+  return { ...probe, command: spec.command };
 }
 
 function run(argv, env = process.env) {

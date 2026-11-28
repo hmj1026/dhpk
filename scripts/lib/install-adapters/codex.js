@@ -29,7 +29,7 @@ const {
   linkLeafDigest,
   directoryDigest,
 } = require('../content-fingerprint');
-const { runHostCliProbe } = require('../host-cli-probe');
+const { runSafeProbe: runHostCliProbe } = require('../host-observation');
 
 const {
   ValueError,

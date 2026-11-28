@@ -230,7 +230,12 @@ test('verifyNativePackage checks per-skill tree-merkle-v1 hashes in fingerprints
 // Consolidated from tests/codex-native-activation.test.js; imports and helpers stay local.
 {
   const { test, assert } = require('./_lib/tinytest');
-  const { probeCodexNativeActivation, CODEX_NATIVE_PLUGIN_ID, normalizeActivationOverride } = require('../scripts/lib/codex-native-activation');
+  const { probeCodexPluginState, CODEX_NATIVE_PLUGIN_ID, normalizeActivationOverride } = require('../scripts/lib/host-observation');
+  const mockEnv = codexStubEnv('exit 99');
+
+  function probeCodexNativeActivation(options = {}) {
+    return probeCodexPluginState({ ...options, env: { ...mockEnv, ...options.env } });
+  }
 
   function stub(result) {
     return () => result;
@@ -254,7 +259,7 @@ test('verifyNativePackage checks per-skill tree-merkle-v1 hashes in fingerprints
       error.code = 'ENOENT';
       return { error, status: null, pid: undefined };
     };
-    const result = probeCodexNativeActivation({ spawn });
+    const result = probeCodexNativeActivation({ spawn, env: { PATH: '' } });
     assert.strictEqual(result.status, 'NOT_INSTALLED');
   });
 
