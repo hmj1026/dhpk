@@ -2,7 +2,7 @@
 
 // Read-only cross-scope and cross-Host installation inspection (#1586).
 // Performs zero filesystem writes; reuses plan-boundary-envelope (#1584),
-// duplicate-discovery (#1583), host-cli-probe (#1581), cursor-plan,
+// duplicate-discovery (#1583), host-cli-probe (#1581), project-sync,
 // agy-plugin-install, and project-agent-projection-publisher.
 
 const crypto = require('node:crypto');
@@ -18,9 +18,9 @@ const {
 } = require('./host-observation');
 const { recordAppliesToProject, resolveApplicableClaudePluginRecords, evaluateVersionPins } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
-const { addCursorCacheDriftWarnings } = require('./install-adapters/cursor-plan');
+const { addCursorCacheDriftWarnings } = require('./install-adapters/project-sync');
 const { installerEnv, runCaptured } = require('./install-adapters/codex-cli');
-const { inspectProjectProjectionBoundaries } = require('./project-agent-projection-publisher');
+const { inspectProjectionBlockers, inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
   resolveAgyInstallCandidates,
@@ -34,8 +34,6 @@ const MAX_READ_BYTES = 4 * 1024 * 1024;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
 const LEGACY_PLUGINS_RE = /(?:^|[\\/])plugins(?:[\\/]|$)/;
 const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/;
-const LEGACY_JOURNAL_NAME = /^\.dhpk-transaction-(\d{8}T\d{6}Z-\d+)\.json$/;
-const HOST_JOURNAL_PHASES = new Set(['committed', 'rolled_back', 'active', 'rollback_incomplete']);
 
 function lstatOrNull(targetPath) {
   try {
@@ -897,45 +895,6 @@ function inspectClaudeSurface({
   };
 }
 
-function legacyHostTransactionBlockers(projectRoot, hostDir, surface) {
-  const blockers = [];
-  const directory = path.join(projectRoot, hostDir);
-  let names;
-  try {
-    names = fs.readdirSync(directory).sort();
-  } catch (_) {
-    return blockers;
-  }
-  for (const name of names) {
-    const match = LEGACY_JOURNAL_NAME.exec(name);
-    if (!match) continue;
-    const journalPath = path.join(directory, name);
-    const relPath = `${hostDir}/${name}`;
-    let phase = 'unreadable';
-    let journalVersion = null;
-    try {
-      const doc = JSON.parse(fs.readFileSync(journalPath, 'utf8'));
-      phase = HOST_JOURNAL_PHASES.has(doc && doc.phase) ? doc.phase : 'unreadable';
-      if (doc && typeof doc.plugin_version === 'string') journalVersion = doc.plugin_version;
-    } catch (_) {
-      phase = 'unreadable';
-    }
-    if (phase === 'active' || phase === 'rollback_incomplete' || phase === 'unreadable') {
-      blockers.push(planBoundary.blocker({
-        reasonCode: 'LEGACY_HOST_JOURNAL',
-        journalVersion,
-        message: `${relPath}: ${surface} transaction ${match[1]} is ${phase}`,
-        affectedPaths: [relPath],
-        remediation: planBoundary.transitionRecoverRemediation({
-          transitionVersion: '0.74.x',
-          recoverCommand: 'dhpk-install --recover',
-        }),
-      }));
-    }
-  }
-  return blockers;
-}
-
 function nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface) {
   const relPath = `${hostDir}/.dhpk-installed.json`;
   const receiptPath = path.join(projectRoot, relPath);
@@ -993,73 +952,6 @@ function nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface) 
   return blockers;
 }
 
-function projectionBoundaryBlockers(projectRoot, surface) {
-  return inspectProjectProjectionBoundaries({ projectRoot }).map((finding) => {
-    const base = { message: `${finding.path}: ${finding.message}`, affectedPaths: [finding.path] };
-    const receiptVersion = finding.generatorVersion || finding.sourceVersion || null;
-    switch (finding.kind) {
-      case 'journal-held':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'HELD_PROJECTION_JOURNAL',
-          journalVersion: finding.schema,
-          remediation: planBoundary.transitionRecoverRemediation({
-            transitionVersion: finding.recoveryRelease,
-            recoverCommand: 'dhpk-install --recover',
-          }),
-        });
-      case 'journal-schema':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'UNSUPPORTED_PROJECTION_TRANSACTION',
-          journalVersion: finding.schema,
-          remediation: finding.recoveryRelease
-            ? planBoundary.transitionRecoverRemediation({
-              transitionVersion: finding.recoveryRelease,
-              recoverCommand: 'dhpk-install --recover',
-            })
-            : planBoundary.manualRemediation(`Inspect ${finding.path}; no release recovers this schema.`),
-        });
-      case 'receipt-fingerprint-missing':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'MISSING_FINGERPRINT_ALGORITHM',
-          receiptVersion,
-          remediation: planBoundary.versionBoundaryRemediation({
-            updateCommand: `dhpk-install ${surface} update --project-root ${planBoundary.shellWord(projectRoot)}`,
-            uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-          }),
-        });
-      case 'receipt-fingerprint-unsupported':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'UNSUPPORTED_FINGERPRINT_ALGORITHM',
-          receiptVersion,
-          remediation: planBoundary.versionBoundaryRemediation({
-            updateCommand: `dhpk-install ${surface} update --project-root ${planBoundary.shellWord(projectRoot)}`,
-            uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-          }),
-        });
-      case 'receipt-generator-superseded':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'SUPERSEDED_GENERATOR_VERSION',
-          receiptVersion,
-          remediation: planBoundary.versionBoundaryRemediation({
-            updateCommand: `dhpk-install ${surface} update --project-root ${planBoundary.shellWord(projectRoot)}`,
-            uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-          }),
-        });
-      default:
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: finding.kind === 'receipt-unreadable' ? 'INVALID_SHARED_PROJECTION_RECEIPT' : 'UNSAFE_SHARED_PROJECTION',
-          remediation: planBoundary.manualRemediation(`Inspect ${finding.path}; this release cannot read it.`),
-        });
-    }
-  });
-}
-
 function inspectProjectHostSyncSurface({
   surface,
   hostKind,
@@ -1077,8 +969,7 @@ function inspectProjectHostSyncSurface({
   const diagnostics = [];
   const effectivePaths = [];
   const boundaryBlockers = [
-    ...legacyHostTransactionBlockers(projectRoot, hostDir, surface),
-    ...projectionBoundaryBlockers(projectRoot, surface),
+    ...inspectProjectionBlockers({ projectRoot, installerHosts: [hostDir], surface }).blockers,
     ...nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface),
   ];
 
@@ -1449,7 +1340,7 @@ function inspectCodexNativeSurface({
 function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sourceCommitSha }) {
   const diagnostics = [];
   const effectivePaths = [];
-  const boundaryBlockers = projectionBoundaryBlockers(projectRoot, 'agent-plugin');
+  const boundaryBlockers = inspectSharedProjectionBlockers(projectRoot, { surface: 'agent-plugin' });
   for (const blocker of boundaryBlockers) {
     diagnostics.push({
       surface: 'agent-plugin',

@@ -48,7 +48,7 @@ const BUILD_ONLY_FILES = Object.freeze([
   // Checkout installer chain.  harness-setup ships its own installer modules under the skill directory;
   // the two scripts/hooks/install-*.sh entries stay because they tell a plugin-only user to use a checkout.
   'scripts/dhpk-install.js', 'scripts/dhpk-harness.js', 'scripts/install.sh', 'scripts/setup/install-assets.sh',
-  ...['codex', 'codex-cli', 'cursor-plan', 'python-compat'].map((name) => `scripts/lib/install-adapters/${name}.js`),
+  ...['codex', 'codex-cli', 'codex-filesystem', 'codex-reconciliation', 'project-sync', 'python-compat'].map((name) => `scripts/lib/install-adapters/${name}.js`),
   ...[
     'agent-frontmatter', 'capability-bundle-selection', 'consumer-runtime-preflight', 'cursor-consumer-evidence',
     'dhpk-install-lifecycle', 'dhpk-install-recover', 'dhpk-install-status', 'harness', 'harness-receipt', 'harness-result',
@@ -56,7 +56,7 @@ const BUILD_ONLY_FILES = Object.freeze([
     'portable-skill-metadata', 'profile-projection-sets', 'project-agent-projection-publisher',
     'projection-artifact-store', 'projection-journal', 'receipt-json-primitives', 'receipt-primitives',
     'receipt-store-budget', 'redaction', 'release-artifact-manifest', 'release-evidence', 'secret-patterns',
-    'standalone-skill-dependencies',
+    'shared-projection-bindings', 'standalone-skill-dependencies',
     'agent-plugin-package', 'agents-skills-package', 'agents-skills-retirement', 'agy-plugin-install',
     'agy-plugin-package', 'assertion-evidence', 'bounded-child-process', 'capability-bundle-activation',
     'changelog-fragments', 'ci-plan', 'claude-capability-bundle', 'claude-directory-reduction',

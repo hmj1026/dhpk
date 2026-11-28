@@ -21,13 +21,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const childProcess = require('node:child_process');
 const compat = require('./python-compat');
+const { createInstallerFilesystem } = require('./codex-filesystem');
+const { createInstallerReconciliation } = require('./codex-reconciliation');
 const {
   versionBoundaryMessage: nodeVersionBoundaryMessage,
   TREE_FINGERPRINT_ALGORITHM,
   isBytecodeName,
-  fileLeafDigest,
-  linkLeafDigest,
-  directoryDigest,
 } = require('../content-fingerprint');
 const { runSafeProbe: runHostCliProbe } = require('../host-observation');
 
@@ -58,9 +57,8 @@ const {
   realpath,
   sha256,
   utcStamp,
-  uuidHex,
 } = compat;
-const { addCursorCacheDriftWarnings } = require('./cursor-plan');
+const { addCursorCacheDriftWarnings } = require('./project-sync');
 
 // The installer's own code. These are static requires on purpose: they resolve
 // against this file, so a checkout runs the checkout's modules and
@@ -69,14 +67,12 @@ const { addCursorCacheDriftWarnings } = require('./cursor-plan');
 // DHPK_INSTALLER_ROOT), which is data and may be user supplied.
 const journalCore = require('../projection-journal');
 const publisherModule = require('../project-agent-projection-publisher');
-const nativeSharedSkillInstall = require('../native-shared-skill-install');
-const cursorConsumerEvidence = require('../cursor-consumer-evidence');
+const sharedBindings = require('../shared-projection-bindings');
 const portableSkillMetadata = require('../portable-skill-metadata');
 const planBoundary = require('../plan-boundary-envelope');
 
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
 const O_NONBLOCK = fs.constants.O_NONBLOCK || 0;
-const O_DIRECTORY = fs.constants.O_DIRECTORY || 0;
 
 // One row per Host: the shell entry's DHPK_* shape (read by codex-cli.js) and
 // the Host-specific names the installer itself needs.
@@ -112,8 +108,6 @@ const PROVIDER_RECEIPT_BYTES_LIMIT = 1024 * 1024;
 const PROVIDER_RECEIPT_ENTRY_LIMIT = 512;
 const PROVIDER_RECEIPT_PATH_LIMIT = 64;
 const PROVIDER_RECEIPT_VERSION_LIMIT = 128;
-// treeFileDigest is synchronous, so one scratch buffer is never shared across calls in flight.
-const TREE_READ_BUFFER = Buffer.allocUnsafe(1024 * 1024);
 const ENTRY_LEGACY_MARKER = 'legacy';
 const DEPENDENCY_GATED_KINDS = Object.freeze(['commands', 'agents']);
 const SKILL_REF_RE = /skills\/([A-Za-z0-9._-]+)\//g;
@@ -175,7 +169,7 @@ function which(name, env) {
 // Path-based stand-ins for the Python's directory descriptors. A "directory
 // handle" is an absolute path whose every component below the root has been
 // checked to be a physical directory.
-function createInstaller(env, io) {
+function createInstaller(env, io = {}) {
   const PLUGIN_ROOT = env.DHPK_PLUGIN_ROOT;
   // Data only: a second tree the source symlinks of PLUGIN_ROOT may point into.
   // Nothing is ever loaded or executed from it.
@@ -208,12 +202,19 @@ function createInstaller(env, io) {
   const PROVIDER_QUERY_TIMEOUT_SECONDS = resolveProviderQueryTimeoutSeconds(env);
 
   // print(): stdout, with the installer name substituted into the tag.
+  const stdout = [];
+  const errors = [];
+  let resultPlan = null;
+  let counts = null;
+  let outcomeBoundary = null;
+  const reasonCodes = new Set();
   const print = (text = '', { stderr = false } = {}) => {
     const line = String(text).replace('[install-codex-skills]', `[${INSTALLER_NAME}]`);
-    (stderr ? io.stderr : io.stdout)(`${line}\n`);
+    (stderr ? errors : stdout).push(`${line}\n`);
   };
   const printErr = (text) => print(text, { stderr: true });
-  const exit = (code) => {
+  const exit = (code, reasonCode) => {
+    if (reasonCode) reasonCodes.add(reasonCode);
     throw new InstallerExit(code);
   };
 
@@ -438,333 +439,14 @@ function createInstaller(env, io) {
   // Source and destination path safety
 
   // Reject unsafe source links; rollback may retain broken links.
-  function validateSourceTree(source, label = 'distribution source', allowedRoots = null, allowBrokenSymlinks = false) {
-    const roots = allowedRoots || [PLUGIN_ROOT];
-    const contained = (candidate) => roots.some((root) => isWithin(candidate, root));
-    if (!lexists(source) || !contained(source)) throw new ValueError(`${label} escapes the plugin root: ${source}`);
-    if (!allowBrokenSymlinks && isLink(source) && !pathExists(source)) throw new ValueError(`${label} is a broken symlink: ${source}`);
-    if (!isDirFollow(source)) return;
-    // os.walk(followlinks=False): descend only into physical directories.
-    const visit = (current) => {
-      let names;
-      try {
-        names = fs.readdirSync(current);
-      } catch (_) {
-        return;
-      }
-      const directories = [];
-      for (const name of names) {
-        const child = path.join(current, name);
-        const stat = lstatOrNull(child);
-        if (!stat) continue;
-        if (stat.isSymbolicLink()) {
-          if (!contained(child)) throw new ValueError(`${label} symlink escapes the plugin root: ${child}`);
-          if (!allowBrokenSymlinks && !pathExists(child)) throw new ValueError(`${label} contains a broken symlink: ${child}`);
-        } else if (stat.isDirectory()) directories.push(child);
-      }
-      for (const directory of directories) visit(directory);
-    };
-    visit(source);
-  }
+  const {
+    validateSourceTree, ensureCodexRootSafe, ensureManifestSafe, normpath, safeDestination, validateFdName,
+    openRelativeDirectory, fdEntryExists, fsyncFdEntry, removeFdEntry, copyFdEntry, treeFingerprintFdEntry,
+    treeFingerprintFdDirectory, treeFingerprintPath,
+  } = createInstallerFilesystem({
+    CODEX_ROOT, DEST_REL, MANIFEST, PLUGIN_ROOT, isWithin,
+  });
 
-  function ensureCodexRootSafe() {
-    if (lexists(CODEX_ROOT) && isLink(CODEX_ROOT)) throw new ValueError(`project ${DEST_REL} is a symlink; refusing to mutate outside the project`);
-  }
-
-  function ensureManifestSafe() {
-    ensureCodexRootSafe();
-    if (!lexists(MANIFEST)) return;
-    if (isLink(MANIFEST)) throw new ValueError(`project ${DEST_REL} receipt is a symlink; refusing to follow it`);
-    if (!isFileFollow(MANIFEST)) throw new ValueError(`project ${DEST_REL} receipt is not a regular file; refusing to mutate it`);
-  }
-
-  // Reject aliases in the destination parent chain, not just the leaf.
-  function hasSymlinkAncestor(candidate) {
-    let current = path.resolve(candidate);
-    const root = path.resolve(CODEX_ROOT);
-    while (current !== root) {
-      if (!isWithin(current, root)) return true;
-      if (isLink(current)) return true;
-      const parent = path.dirname(current);
-      if (parent === current) return true;
-      current = parent;
-    }
-    return false;
-  }
-
-  // os.path.normpath for a POSIX relative path.
-  function normpath(relative) {
-    const parts = [];
-    for (const part of relative.split('/')) {
-      if (part === '' || part === '.') continue;
-      if (part === '..' && parts.length && parts[parts.length - 1] !== '..') parts.pop();
-      else parts.push(part);
-    }
-    const joined = parts.join('/');
-    return joined || '.';
-  }
-
-  function safeDestination(relative) {
-    if (!isStr(relative) || !relative || relative.includes('\x00') || relative.includes('\\')) throw new ValueError('receipt destination is not a valid relative path');
-    const normalized = normpath(relative);
-    if (path.isAbsolute(relative) || (relative.length > 1 && relative[1] === ':') || normalized !== relative || normalized === '.' || normalized === '..' || normalized.startsWith('../')) {
-      throw new ValueError(`receipt destination escapes project ${DEST_REL}: ${relative}`);
-    }
-    ensureCodexRootSafe();
-    const destination = path.join(CODEX_ROOT, ...relative.split('/'));
-    const rootReal = realpath(CODEX_ROOT);
-    const parent = path.dirname(destination);
-    if (hasSymlinkAncestor(parent)) throw new ValueError(`receipt destination has a symlinked parent: ${relative}`);
-    if (!isWithin(parent, rootReal)) throw new ValueError(`receipt destination parent escapes project ${DEST_REL}: ${relative}`);
-    if (lexists(destination) && !isLink(destination) && !isWithin(destination, rootReal)) throw new ValueError(`receipt destination escapes project ${DEST_REL}: ${relative}`);
-    return destination;
-  }
-
-  // Require every directory-handle leaf to be exactly one path component.
-  function validateFdName(name) {
-    if (!isStr(name) || !name || name === '.' || name === '..' || name.includes('\x00') || name.includes('/')) {
-      throw new ValueError(`file descriptor entry name is not a single component: ${pyRepr(name)}`);
-    }
-    return name;
-  }
-
-  // Walks a destination-root descendant one component at a time, refusing
-  // symlinked components; creates missing ones with mode 0700 when asked.
-  function openRelativeDirectory(relative, { create = false } = {}) {
-    const components = relative.split('/').filter(Boolean).map(validateFdName);
-    let current = CODEX_ROOT;
-    const rootStat = lstatOrNull(current);
-    if (!rootStat) {
-      if (!create) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${current}'`), { code: 'ENOENT', errno: -2, path: current });
-      fs.mkdirSync(current, { mode: 0o700 });
-    } else if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-      throw Object.assign(new Error(`ENOTDIR: not a directory, open '${current}'`), { code: rootStat.isSymbolicLink() ? 'ELOOP' : 'ENOTDIR', errno: rootStat.isSymbolicLink() ? -62 : -20, path: current });
-    }
-    for (const component of components) {
-      const next = path.join(current, component);
-      const stat = lstatOrNull(next);
-      if (!stat) {
-        if (!create) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${component}'`), { code: 'ENOENT', errno: -2, path: component });
-        fs.mkdirSync(next, { mode: 0o700 });
-      } else if (stat.isSymbolicLink()) {
-        throw new ValueError(`symlinked managed directory ${DEST_REL}/${relative}; replace it with a physical directory before retrying`);
-      } else if (!stat.isDirectory()) {
-        throw Object.assign(new Error(`ENOTDIR: not a directory, open '${component}'`), { code: 'ENOTDIR', errno: -20, path: component });
-      }
-      current = next;
-    }
-    return current;
-  }
-
-  function fdEntryExists(directory, name) {
-    validateFdName(name);
-    return lstatOrNull(path.join(directory, name)) !== null;
-  }
-
-  function fsyncPath(target, directory = false) {
-    let descriptor;
-    try {
-      descriptor = fs.openSync(target, fs.constants.O_RDONLY | (directory ? O_DIRECTORY : 0) | O_NOFOLLOW);
-    } catch (error) {
-      if (errnoIs(error, 'ENOENT')) return;
-      throw error;
-    }
-    try {
-      fs.fsyncSync(descriptor);
-    } finally {
-      fs.closeSync(descriptor);
-    }
-  }
-
-  // Flush a tree beneath a parent without following user links.
-  function fsyncFdEntry(parent, name) {
-    validateFdName(name);
-    const target = path.join(parent, name);
-    const stat = lstatOrNull(target);
-    if (!stat || stat.isSymbolicLink()) return;
-    if (stat.isDirectory()) {
-      for (const child of fs.readdirSync(target).sort()) fsyncFdEntry(target, child);
-      fsyncPath(target, true);
-    } else {
-      fsyncPath(target);
-    }
-  }
-
-  function removeFdEntry(directory, name) {
-    validateFdName(name);
-    if (!fdEntryExists(directory, name)) return;
-    const target = path.join(directory, name);
-    const stat = fs.lstatSync(target);
-    if (stat.isDirectory()) {
-      const tombstone = `.dhpk-remove-${uuidHex()}`;
-      fs.renameSync(target, path.join(directory, tombstone));
-      const tombstonePath = path.join(directory, tombstone);
-      for (const child of fs.readdirSync(tombstonePath).sort()) removeFdEntry(tombstonePath, child);
-      fs.rmdirSync(tombstonePath);
-    } else {
-      fs.unlinkSync(target);
-    }
-  }
-
-  // Copy a tree without following any link in it.
-  function copyFdEntry(sourceDirectory, sourceName, destinationDirectory, destinationName) {
-    validateFdName(sourceName);
-    validateFdName(destinationName);
-    const source = path.join(sourceDirectory, sourceName);
-    const destination = path.join(destinationDirectory, destinationName);
-    const sourceStat = fs.lstatSync(source);
-    if (sourceStat.isSymbolicLink()) {
-      fs.symlinkSync(fs.readlinkSync(source), destination);
-      return;
-    }
-    if (sourceStat.isDirectory()) {
-      fs.mkdirSync(destination, { mode: sourceStat.mode & 0o7777 });
-      try {
-        if (isLink(destination)) throw new ValueError(`copy destination became a symlink: ${destinationName}`);
-        for (const child of fs.readdirSync(source).sort()) copyFdEntry(source, child, destination, child);
-        fs.chmodSync(destination, sourceStat.mode & 0o7777);
-        fsyncPath(destination, true);
-      } catch (error) {
-        try {
-          removeFdEntry(destinationDirectory, destinationName);
-        } catch (cleanupError) {
-          if (!isOSError(cleanupError)) throw cleanupError;
-        }
-        throw error;
-      }
-      return;
-    }
-    if (!sourceStat.isFile()) throw new ValueError(`unsupported rollback entry type: ${sourceName}`);
-    const input = fs.openSync(source, fs.constants.O_RDONLY | O_NOFOLLOW);
-    try {
-      const output = fs.openSync(destination, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | O_NOFOLLOW, sourceStat.mode & 0o7777);
-      let closed = false;
-      try {
-        const buffer = Buffer.alloc(1024 * 1024);
-        while (true) {
-          const count = fs.readSync(input, buffer, 0, buffer.length, null);
-          if (count === 0) break;
-          let offset = 0;
-          while (offset < count) offset += fs.writeSync(output, buffer, offset, count - offset);
-        }
-        fs.fchmodSync(output, sourceStat.mode & 0o7777);
-        fs.fsyncSync(output);
-      } catch (error) {
-        fs.closeSync(output);
-        closed = true;
-        try {
-          fs.unlinkSync(destination);
-        } catch (cleanupError) {
-          if (!isOSError(cleanupError)) throw cleanupError;
-        }
-        throw error;
-      } finally {
-        if (!closed) fs.closeSync(output);
-      }
-    } finally {
-      fs.closeSync(input);
-    }
-  }
-
-  // ---------------------------------------------------------------------
-  // Tree fingerprints (tree-merkle-v1)
-
-  function treeFileDigest(target) {
-    const digest = crypto.createHash('sha256').update('file\0');
-    const descriptor = fs.openSync(target, fs.constants.O_RDONLY | O_NOFOLLOW);
-    try {
-      while (true) {
-        const count = fs.readSync(descriptor, TREE_READ_BUFFER, 0, TREE_READ_BUFFER.length, null);
-        if (count === 0) break;
-        digest.update(TREE_READ_BUFFER.subarray(0, count));
-      }
-    } finally {
-      fs.closeSync(descriptor);
-    }
-    return digest.digest('hex');
-  }
-
-  // The tree-merkle-v1 leaf and directory recipes live in content-fingerprint.
-  function treeDirectoryDigest(children) {
-    return directoryDigest(Object.keys(children), (name) => children[name]);
-  }
-
-  function treeRefuseLink(relative) {
-    throw new ValueError(`cannot fingerprint symlink '${relative}'`);
-  }
-
-  function treeRefuseSpecial(relative) {
-    throw new ValueError(`cannot fingerprint special entry '${relative}'`);
-  }
-
-  // Digest one entry beneath a checked parent, or null for an empty directory.
-  function treeNodeFd(parent, name, relative, recordLinks, skipBytecode, isRoot) {
-    const target = path.join(parent, name);
-    const stat = fs.lstatSync(target);
-    if (stat.isSymbolicLink()) {
-      if (!recordLinks) treeRefuseLink(relative);
-      return linkLeafDigest(fs.readlinkSync(target));
-    }
-    if (stat.isFile()) return treeFileDigest(target);
-    if (!stat.isDirectory()) treeRefuseSpecial(relative);
-    return treeChildrenFd(target, relative, recordLinks, skipBytecode, isRoot);
-  }
-
-  function treeChildrenFd(directory, relative, recordLinks, skipBytecode, isRoot) {
-    const children = {};
-    for (const name of fs.readdirSync(directory)) {
-      if (skipBytecode && isBytecodeName(name)) continue;
-      const childRelative = relative ? `${relative}/${name}` : name;
-      const digest = treeNodeFd(directory, name, childRelative, recordLinks, skipBytecode, false);
-      if (digest !== null) children[name] = digest;
-    }
-    if (Object.keys(children).length === 0 && !isRoot) return null;
-    return treeDirectoryDigest(children);
-  }
-
-  // Fingerprint one entry beneath a parent; an empty directory is a root.
-  function treeFingerprintFdEntry(parent, name, { recordLinks = false, skipBytecode = true } = {}) {
-    return treeNodeFd(parent, name, name, recordLinks, skipBytecode, true);
-  }
-
-  function treeFingerprintFdDirectory(directory, { recordLinks = false, skipBytecode = true } = {}) {
-    return treeChildrenFd(directory, '', recordLinks, skipBytecode, true);
-  }
-
-  function treeNodePath(target, relative, symlinks, skipBytecode, isRoot, ancestors = []) {
-    let current = target;
-    if (isLink(current)) {
-      if (symlinks === 'record') return linkLeafDigest(fs.readlinkSync(current));
-      if (symlinks !== 'follow') treeRefuseLink(relative);
-      current = realpath(current);
-      if (!pathExists(current)) {
-        if (isRoot) return null;
-        throw new ValueError(`cannot fingerprint dangling symlink '${relative}'`);
-      }
-    }
-    if (isFileFollow(current)) {
-      return fileLeafDigest(fs.readFileSync(current));
-    }
-    if (!isDirFollow(current)) treeRefuseSpecial(relative);
-    const realDirectory = realpath(current);
-    if (ancestors.includes(realDirectory)) throw new ValueError(`cannot fingerprint symlink cycle at '${relative}'`);
-    const nextAncestors = [...ancestors, realDirectory];
-    const children = {};
-    for (const name of fs.readdirSync(current)) {
-      if (skipBytecode && isBytecodeName(name)) continue;
-      const childRelative = relative ? `${relative}/${name}` : name;
-      const digest = treeNodePath(path.join(current, name), childRelative, symlinks, skipBytecode, false, nextAncestors);
-      if (digest !== null) children[name] = digest;
-    }
-    if (Object.keys(children).length === 0 && !isRoot) return null;
-    return treeDirectoryDigest(children);
-  }
-
-  // Fingerprint a file or directory by path; symlinks: refuse, record or follow.
-  function treeFingerprintPath(target, { symlinks = 'refuse', skipBytecode = true } = {}) {
-    if (!['refuse', 'record', 'follow'].includes(symlinks)) throw new ValueError(`unknown symlink policy: ${symlinks}`);
-    return treeNodePath(target, '', symlinks, skipBytecode, true) || '';
-  }
 
   function versionBoundaryMessage(field, ...observed) {
     return observed.length === 0 ? nodeVersionBoundaryMessage(field) : nodeVersionBoundaryMessage(field, observed[0]);
@@ -949,13 +631,14 @@ function createInstaller(env, io) {
   // The `--json` report of a run. A Cursor plan also carries the marketplace
   // hash-cache drift warnings the Python shell entry used to add afterwards.
   function printJsonReport(report) {
-    const printed = HARNESS_KIND === 'cursor' && PLAN && JSON_OUTPUT ? addCursorCacheDriftWarnings(report, env) : report;
-    print(pyJsonDumps(printed, { indent: 2, sortKeys: true }));
+    outcomeBoundary = report;
+    if (PLAN) resultPlan = HARNESS_KIND === 'cursor' ? addCursorCacheDriftWarnings(report, env) : report;
+    if (JSON_OUTPUT) print(pyJsonDumps(resultPlan || report, { indent: 2, sortKeys: true }));
   }
 
   function printReceiptProfileUpdateBlock(blocked) {
-    if (JSON_OUTPUT) printJsonReport(blocked);
-    else {
+    printJsonReport(blocked);
+    if (!JSON_OUTPUT) {
       print('[install-codex-skills] BLOCKED: this receipt belongs to a retired or unsupported collection');
       print(`[install-codex-skills] ACTION REQUIRED: ${blocked.next_action}`);
     }
@@ -2021,28 +1704,7 @@ function createInstaller(env, io) {
   let PROVIDER_CHECK = { status: 'NOT_APPLICABLE' };
 
   function classifyHostBindings() {
-    const host = sharedProjectionHost() || 'cursor';
-    const label = SURFACE_LABEL;
-    const fallback = { bindingShape: 'native-link', reason: `${label} discovery consumer probe classifier is unavailable` };
-    const evidenceKey = consumerEvidenceEnvKey();
-    const evidence = evidenceKey ? env[evidenceKey] : null;
-    let payload;
-    try {
-      payload = cursorConsumerEvidence.classifyHostBinding(host, { consumerEvidencePath: evidence || null });
-    } catch (error) {
-      rethrowExit(error);
-      return { bindingShape: 'native-link', reason: `${label} discovery consumer probe classifier failed` };
-    }
-    // The Python read the classifier's JSON output; round-trip it the same way.
-    try {
-      payload = JSON.parse(JSON.stringify(payload));
-    } catch (_) {
-      return fallback;
-    }
-    const shape = isDict(payload) ? payload.bindingShape : null;
-    const reason = isDict(payload) ? payload.reason : null;
-    if (!['direct', 'native-link'].includes(shape) || !isStr(reason) || !reason) return fallback;
-    return { bindingShape: shape, reason };
+    return sharedBindings.classifyHostBinding(sharedProjectionHost() || 'cursor', { env });
   }
 
   function declaredSkillPublicNames(context) {
@@ -2629,8 +2291,8 @@ function createInstaller(env, io) {
   }
 
   function printPlan(report) {
-    if (JSON_OUTPUT) printJsonReport({ ...report, ...planEnvelope(report) });
-    else {
+    printJsonReport({ ...report, ...planEnvelope(report) });
+    if (!JSON_OUTPUT) {
       print(`[install-codex-skills] plan: state=${report.state} receipt_state=${pyStr(report.receipt_state)}`);
       for (const item of report.excluded || []) {
         print(`[install-codex-skills] excluded: ${pyStr(item.kind)}/${pyStr(item.name)} reason=${pyStr(item.reason)} missing=${(item.missing || []).join(',')}`);
@@ -3017,15 +2679,6 @@ function createInstaller(env, io) {
     }
   }
 
-  // Filled in by the reconciliation section.
-  let releaseUnmarkedReceiptForUninstall = () => {
-    throw new Error('uninstall of an unmarked receipt is not ported yet');
-  };
-  let reconcile = () => {
-    throw new Error('reconciliation is not ported yet');
-  };
-
-
   // ---------------------------------------------------------------------
   // One Projection Journal per project (ADR-0036, tasks 3.4-3.5)
   //
@@ -3338,10 +2991,9 @@ function createInstaller(env, io) {
   // one (UNSAFE_TRANSACTION), so "recovery complete" is never reported over it.
   function recoverPublisherJournal() {
     if (!RECOVER || !lexists(path.join(AGENTS_ROOT, '.dhpk-installed.transaction.json'))) return;
-    try {
-      publisherModule.recoverAgentsSkillsProjection({ projectRoot: PROJECT_ROOT });
-    } catch (error) {
-      throw new ValueError(`shared projection transaction recovery failed: ${errorText(error)}`);
+    const recovery = sharedBindings.recoverSharedProjection({ projectRoot: PROJECT_ROOT });
+    if (!recovery.ok) {
+      throw withReasonCode(new ValueError(`shared projection transaction recovery failed: ${recovery.message}`), recovery.code);
     }
   }
 
@@ -3370,972 +3022,18 @@ function createInstaller(env, io) {
     });
   }
 
-  function txRelative(absolute) {
-    return journalCore.effectRelative(PROJECT_ROOT, absolute);
-  }
 
-  // open_relative_directory(create=True) inside the transaction: missing
-  // components are recorded, then created with mode 0700.
-  function txDirectory(relative) {
-    const target = relative ? path.join(CODEX_ROOT, ...relative.split('/')) : CODEX_ROOT;
-    if (TX && !lexists(target)) journalCore.recordParents(TX, path.join(target, '.x'), PROJECT_ROOT, 0o700);
-    return openRelativeDirectory(relative, { create: true });
-  }
-
-  function txTransientDirectory(name) {
-    const target = path.join(CODEX_ROOT, name);
-    if (!lexists(target)) {
-      txDirectory('');
-      journalCore.recordTransientDirectory(TX, target);
-    }
-    return target;
-  }
-
-  function backupRunDirectory() {
-    const relative = `${BACKUP_DIR}/${BACKUP_RUN}`;
-    const target = path.join(CODEX_ROOT, BACKUP_DIR, BACKUP_RUN);
-    if (!lexists(target)) {
-      txDirectory(BACKUP_DIR);
-      TX.journal.native.backups = relative;
-      // Kept after the commit as receipt evidence; removed by a rollback.
-      journalCore.recordTransientDirectory(TX, target);
-      fs.chmodSync(target, 0o700 & ~process.umask());
-    }
-    return target;
-  }
-
-  // Detach an entry into the run's tombstones; it is deleted only after the
-  // commit point, so a rollback can put it back.
-  function detachEntry(parent, name) {
-    const tombstones = txTransientDirectory(NATIVE_TOMBSTONES);
-    const target = path.join(tombstones, uuidHex());
-    journalCore.recordRename(TX, path.join(parent, name), target);
-    return target;
-  }
-
-  // Remove one receipt-relative entry (detach now, delete after commit).
-  function removeRelativePath(relative, expectedFingerprint = null) {
-    safeDestination(relative);
-    const index = relative.lastIndexOf('/');
-    const parent = openRelativeDirectory(index < 0 ? '' : relative.slice(0, index));
-    const name = relative.slice(index + 1);
-    if (!fdEntryExists(parent, name)) return;
-    if (expectedFingerprint !== null && fingerprintFdEntry(parent, name) !== expectedFingerprint) throw new ValueError(`destination changed before removal: ${relative}`);
-    const detached = detachEntry(parent, name);
-    if (expectedFingerprint !== null && fingerprintFdEntry(path.dirname(detached), path.basename(detached)) !== expectedFingerprint) {
-      journalCore.recordRename(TX, detached, path.join(parent, name));
-      throw new ValueError(`destination changed during removal: ${relative}`);
-    }
-  }
-
-  // Copy a proven managed target into the run's rollback-addressable backups.
-  function backupDestination(relative, destination, reason) {
-    safeDestination(relative);
-    const index = relative.lastIndexOf('/');
-    const sourceParent = openRelativeDirectory(index < 0 ? '' : relative.slice(0, index));
-    const name = relative.slice(index + 1);
-    if (!fdEntryExists(sourceParent, name)) return null;
-    backupRunDirectory();
-    const backupRelative = `${BACKUP_DIR}/${BACKUP_RUN}/${relative}`;
-    const backupIndex = backupRelative.lastIndexOf('/');
-    const backupParent = openRelativeDirectory(backupRelative.slice(0, backupIndex), { create: true });
-    const backupName = backupRelative.slice(backupIndex + 1);
-    if (fdEntryExists(backupParent, backupName)) throw new ValueError(`rollback backup already exists: ${relative}`);
-    copyFdEntry(sourceParent, name, backupParent, backupName);
-    fsyncFdEntry(backupParent, backupName);
-    const originalFingerprint = fingerprintFdEntry(sourceParent, name);
-    const publicBackup = `${DEST_REL}/${backupRelative}`;
-    backupRecords.push({ path: publicBackup, original: relative, reason, fingerprint: originalFingerprint });
-    recordPath('backed_up', relative);
-    return publicBackup;
-  }
-
-  // Build the new projection in the run's stage, verify it, and publish it
-  // with one recorded rename; an existing destination is detached first.
-  function installDescriptorSafe(source, destination, replaceExisting = true) {
-    const relative = path.relative(CODEX_ROOT, destination).split(path.sep).join('/');
-    safeDestination(relative);
-    validateSourceTree(source, 'install source', [PLUGIN_ROOT, INSTALLER_ROOT]);
-    const sourceFp = fingerprintSource(source);
-    const index = relative.lastIndexOf('/');
-    const parentRelative = index < 0 ? '' : relative.slice(0, index);
-    const name = relative.slice(index + 1);
-    const stageRoot = txTransientDirectory(NATIVE_STAGE);
-    const stage = path.join(stageRoot, uuidHex());
-    fs.mkdirSync(stage, { mode: 0o700 });
-    if (effectiveMaterializationMode(relative) === 'symlink') fs.symlinkSync(source, path.join(stage, name), isDirFollow(source) ? 'dir' : 'file');
-    else copySourceIntoStage(source, name, stage, relative);
-    fsyncFdEntry(stage, name);
-    if (fingerprintSource(source) !== sourceFp) throw new ValueError(`install source changed during materialization: ${relative}; run a fresh update`);
-    const expectedProjection = fingerprintFdEntry(stage, name, false);
-    if (!verifyStagedMaterialization(source, relative, stage, name, sourceFp, expectedProjection)) throw new ValueError(`install materialization changed: ${relative}; run a fresh update`);
-    const parent = txDirectory(parentRelative);
-    if (fdEntryExists(parent, name)) {
-      if (!replaceExisting) throw new ValueError(`install destination already exists: ${relative}`);
-      detachEntry(parent, name);
-    }
-    journalCore.recordRename(TX, path.join(stage, name), path.join(parent, name));
-    let publishedMatches = false;
-    try {
-      publishedMatches = verifyStagedMaterialization(source, relative, parent, name, sourceFp, expectedProjection);
-    } catch (error) {
-      if (!isOSOrValueError(error)) throw error;
-    }
-    let sourceMatches = false;
-    try {
-      sourceMatches = fingerprintSource(source) === sourceFp;
-    } catch (error) {
-      if (!isOSOrValueError(error)) throw error;
-    }
-    if (!publishedMatches || !sourceMatches) throw new ValueError(`install ${publishedMatches ? 'source' : 'published materialization'} changed: ${relative}; run a fresh update`);
-  }
-
-  function install(source, destination) {
-    installDescriptorSafe(source, destination, true);
-  }
-
-  function installAtomic(source, destination) {
-    installDescriptorSafe(source, destination, false);
-  }
-
-  // Publish one adoption: back up and quarantine the original, stage and
-  // publish the replacement; the quarantine is deleted after the commit.
-  function adoptMaterialized(source, destination, relative, expectedSource, expectedDestination) {
-    const index = relative.lastIndexOf('/');
-    const parentRelative = index < 0 ? '' : relative.slice(0, index);
-    const name = relative.slice(index + 1);
-    const parent = openRelativeDirectory(parentRelative);
-    backupRunDirectory();
-    const backupRelative = `${BACKUP_DIR}/${BACKUP_RUN}/${relative}`;
-    const backupIndex = backupRelative.lastIndexOf('/');
-    const backupParent = openRelativeDirectory(backupRelative.slice(0, backupIndex), { create: true });
-    const backupName = backupRelative.slice(backupIndex + 1);
-    if (!fdEntryExists(parent, name)) throw new ValueError(`adoption target disappeared: ${relative}; run a fresh plan`);
-    if (fdEntryExists(backupParent, backupName)) throw new ValueError(`adoption backup already exists: ${relative}; retry with a fresh plan`);
-    copyFdEntry(parent, name, backupParent, backupName);
-    const actual = fingerprintFdEntry(backupParent, backupName);
-    if (actual !== expectedDestination) {
-      removeFdEntry(backupParent, backupName);
-      throw new ValueError(`adoption preflight changed: ${relative}; run a fresh plan`);
-    }
-    fsyncFdEntry(backupParent, backupName);
-    const publicBackup = `${DEST_REL}/${backupRelative}`;
-    backupRecords.push({ path: publicBackup, original: relative, reason: 'explicit-adoption', fingerprint: actual });
-    recordPath('backed_up', relative);
-    const quarantine = detachEntry(parent, name);
-    if (fingerprintFdEntry(path.dirname(quarantine), path.basename(quarantine)) !== expectedDestination) throw new ValueError(`adoption preflight changed: ${relative}; run a fresh plan`);
-    if (fingerprintSource(source) !== expectedSource) throw new ValueError(`adoption source changed: ${relative}; run a fresh plan`);
-    const stageRoot = txTransientDirectory(NATIVE_STAGE);
-    const stage = path.join(stageRoot, uuidHex());
-    fs.mkdirSync(stage, { mode: 0o700 });
-    if (effectiveMaterializationMode(relative) === 'symlink') fs.symlinkSync(source, path.join(stage, name), isDirFollow(source) ? 'dir' : 'file');
-    else copySourceIntoStage(source, name, stage, relative);
-    fsyncFdEntry(stage, name);
-    const expectedProjection = fingerprintFdEntry(stage, name, false);
-    if (!verifyStagedMaterialization(source, relative, stage, name, expectedSource, expectedProjection)) throw new ValueError(`adoption materialization changed: ${relative}; run a fresh plan`);
-    if (fingerprintSource(source) !== expectedSource) throw new ValueError(`adoption source changed: ${relative}; run a fresh plan`);
-    if (fdEntryExists(parent, name)) throw new ValueError(`adoption target reappeared: ${relative}; run a fresh plan`);
-    journalCore.recordRename(TX, path.join(stage, name), path.join(parent, name));
-    let publishedMatches = false;
-    try {
-      publishedMatches = verifyStagedMaterialization(source, relative, parent, name, expectedSource, expectedProjection);
-    } catch (error) {
-      if (!isOSOrValueError(error)) throw error;
-    }
-    let sourceMatches = false;
-    try {
-      sourceMatches = fingerprintSource(source) === expectedSource;
-    } catch (error) {
-      if (!isOSOrValueError(error)) throw error;
-    }
-    if (!publishedMatches || !sourceMatches) throw new ValueError(`adoption ${publishedMatches ? 'source' : 'published materialization'} changed: ${relative}; run a fresh plan`);
-    return publicBackup;
-  }
-
-  // Quarantine the receipt into the run's backups (kept as evidence).
-  function archiveReceiptForUninstall(expectedFingerprint = null) {
-    ensureManifestSafe();
-    const root = openRelativeDirectory('', { create: false });
-    const receiptName = path.basename(MANIFEST);
-    if (!fdEntryExists(root, receiptName)) return null;
-    backupRunDirectory();
-    const backupRelative = `${BACKUP_DIR}/${BACKUP_RUN}/receipt.json`;
-    if (lexists(path.join(CODEX_ROOT, ...backupRelative.split('/')))) throw new ValueError('uninstall receipt backup already exists; retry with a fresh transaction');
-    if (expectedFingerprint !== null && fingerprintFdEntry(root, receiptName) !== expectedFingerprint) throw new ValueError('uninstall receipt changed before quarantine');
-    journalCore.recordRename(TX, MANIFEST, path.join(CODEX_ROOT, ...backupRelative.split('/')));
-    const publicBackup = `${DEST_REL}/${backupRelative}`;
-    backupRecords.push({ path: publicBackup, original: `${DEST_REL}/.dhpk-installed.json`, reason: 'uninstall-receipt' });
-    return publicBackup;
-  }
-
-  // Write the receipt as a recorded effect; the previous one is detached first.
-  function saveReceipt(pluginVersion, fingerprint, entries, orphaned, counts, { legacyPending = false, state = null } = {}) {
-    ensureManifestSafe();
-    const receipt = receiptDocument(pluginVersion, fingerprint, entries, orphaned, counts, { legacyPending, state, transactionId: BACKUP_RUN, transactionFinal: true });
-    const text = receiptText(receipt);
-    const root = txDirectory('');
-    if (fdEntryExists(root, path.basename(MANIFEST))) detachEntry(root, path.basename(MANIFEST));
-    const relative = txRelative(MANIFEST);
-    const digest = sha256(Buffer.from(text, 'utf8'));
-    TX.effect('write-file', { path: relative, digest }, { kind: 'remove', args: { paths: [relative], mode: 'file', digest } }, () => {
-      const descriptor = fs.openSync(MANIFEST, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | O_NOFOLLOW, 0o600);
-      try {
-        fs.writeSync(descriptor, text);
-        fs.fsyncSync(descriptor);
-      } finally {
-        fs.closeSync(descriptor);
-      }
-    });
-    return receipt;
-  }
-
-  // The single commit point, then the cleanup that follows it.
-  function commitTransaction() {
-    const cleanups = [];
-    const native = [NATIVE_STAGE, NATIVE_TOMBSTONES].map((name) => path.join(CODEX_ROOT, name)).filter((target) => lexists(target)).map(txRelative);
-    if (native.length) cleanups.push({ kind: 'remove', args: { paths: native, mode: 'tree' } });
-    const projection = TX.journal.projection;
-    if (isDict(projection) && Array.isArray(projection.cleanups)) cleanups.push(...projection.cleanups);
-    TX.publish(cleanups);
-    TX.finish();
-    TX = null;
-  }
-
-  // Receipt publication plus commit; a failure before the commit rolls back.
-  function saveReceiptAndCommit(pluginVersion, fingerprint, entries, orphaned, counts, options = {}) {
-    try {
-      const receipt = saveReceipt(pluginVersion, fingerprint, entries, orphaned, counts, options);
-      commitTransaction();
-      return receipt;
-    } catch (error) {
-      if (journalCore.isSimulatedCrash(error)) throw error;
-      if (TX && !TX.committed) rollbackPending();
-      throw error;
-    }
-  }
-
-  function rollbackPending() {
-    if (!TX || TX.committed) return [];
-    const errors = [];
-    try {
-      TX.rollBack();
-    } catch (error) {
-      if (journalCore.isSimulatedCrash(error)) throw error;
-      errors.push(errorText(error));
-      markRollbackIncomplete(TX.journal, error);
-    }
-    TX = null;
-    if (errors.length) printErr(`[install-codex-skills] ERROR: rollback incomplete: ${errors.join('; ')}`);
-    return errors;
-  }
-
-  // Roll back the open transaction, report, then exit 2.
-  function failOpenTransaction(error) {
-    rollbackPending();
-    printErr(`[install-codex-skills] ERROR: ${error instanceof Error ? errorText(error) : String(error)}`);
-    exit(2);
-  }
-
-  // ---------------------------------------------------------------------
-  // Shared projection writes (in-process; recorded into the same journal)
-
-  function sharedFailure(error, fallback) {
-    const detail = error && error.message ? `FAIL [install-native-shared-skills]: ${error.message}` : '';
-    return new ValueError(detail || fallback);
-  }
-
-  function installSharedProjection(selected = null) {
-    const host = sharedProjectionHost();
-    if (!host) throw new ValueError('shared projection install requires a cursor or codex Host');
-    const ids = selected === null ? (SELECTION_EMITTED_IDS || []).slice() : selected.slice();
-    if (ids.length === 0) throw new ValueError(`${SURFACE_LABEL} native-link install has an empty declared skill set`);
-    const evidenceKey = consumerEvidenceEnvKey();
-    try {
-      nativeSharedSkillInstall.installNativeSharedSkills({
-        sourceRoot: PLUGIN_ROOT,
-        projectRoot: PROJECT_ROOT,
-        host,
-        selectedStableIds: ids,
-        declaredSelection: true,
-        update: UPDATE,
-        consumerEvidencePath: (evidenceKey && env[evidenceKey]) || null,
-        env,
-        journal: TX,
-      });
-    } catch (error) {
-      if (journalCore.isSimulatedCrash(error) || isExit(error)) throw error;
-      throw sharedFailure(error, `${SURFACE_LABEL} shared projection install failed`);
-    }
-  }
-
-  function maybeInstallSharedProjection(context, adopted = null) {
-    if (UNINSTALL || !sharedProjectionAvailable()) return;
-    if (relocatableProjectOverlapsSource()) {
-      noteSharedProjectionSkip('install');
-      return;
-    }
-    if (receiptOwnedNativeDeclaredDestsBlockSharedProjection(context)) return;
-    const selected = selectedSharedProjectionIds(context, adopted);
-    if (selected.length === 0) return;
-    installSharedProjection(selected);
-  }
-
-  function unlinkNativeLinks() {
-    const host = sharedProjectionHost();
-    if (!host) return;
-    ensureCodexRootSafe();
-    const receiptPath = path.join(PROJECT_ROOT, '.agents', '.dhpk-installed.json');
-    if (!isFileFollow(receiptPath)) return;
-    let projection;
-    try {
-      projection = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    } catch (_) {
-      return;
-    }
-    const bindingPaths = isDict(projection) && isDict(projection.bindingPaths) ? projection.bindingPaths : {};
-    const bindings = bindingPaths[host] || [];
-    if (!Array.isArray(bindings)) return;
-    const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-    const destPrefix = `${DEST_REL}/skills/`;
-    for (const entry of bindings) {
-      if (!isDict(entry)) continue;
-      const relative = entry.path;
-      const target = entry.target;
-      if (!isStr(relative) || !isStr(target)) continue;
-      const name = relative.split('/').pop();
-      if (relative !== `${destPrefix}${name}` || !skillName.test(name)) continue;
-      const expectedTarget = `../../.agents/skills/${name}`;
-      if (target !== expectedTarget) continue;
-      const destRel = `skills/${name}`;
-      try {
-        const destination = safeDestination(destRel);
-        if (!isLink(destination) || fs.readlinkSync(destination) !== expectedTarget) continue;
-        removeRelativePath(destRel);
-      } catch (error) {
-        if (!isOSOrValueError(error)) throw error;
-      }
-    }
-  }
-
-  function uninstallSharedProjection() {
-    if (relocatableProjectOverlapsSource() && sharedProjectionAvailable()) {
-      noteSharedProjectionSkip('uninstall');
-      unlinkNativeLinks();
-      return;
-    }
-    if (!sharedProjectionAvailable()) {
-      unlinkNativeLinks();
-      return;
-    }
-    const host = sharedProjectionHost();
-    if (!host) return;
-    let result;
-    try {
-      result = nativeSharedSkillInstall.uninstallNativeSharedSkills({ sourceRoot: PLUGIN_ROOT, projectRoot: PROJECT_ROOT, host, journal: TX });
-    } catch (error) {
-      if (journalCore.isSimulatedCrash(error) || isExit(error)) throw error;
-      throw sharedFailure(error, `${SURFACE_LABEL} shared projection uninstall failed`);
-    }
-    if (result && result.ok === false) {
-      const detail = result.error && result.error.message ? result.error.message : (result.state || 'uninstall blocked');
-      throw new ValueError(`FAIL [install-native-shared-skills]: ${detail}`);
-    }
-  }
-
-  // Remove adopted leftover native copies so Host Bindings can replace them.
-  function handoverAdoptedLegacyNativeSkills(context, adopted, counts) {
-    if (!pyTruthy(adopted)) return;
-    for (const item of classifyLegacyNativeDeclaredSkills(context)) {
-      if (item.handling !== 'keep-modified' || !Object.prototype.hasOwnProperty.call(adopted, item.path)) continue;
-      const relative = item.path;
-      const destination = targetFor(relative);
-      if (safeDestinationFingerprint(destination) !== item.destination_fingerprint || item.source_fingerprint !== adopted[relative]) {
-        throw new ValueError(`adoption preflight changed: ${relative}; run a fresh plan`);
-      }
-      const backup = backupDestination(relative, destination, 'adopt-legacy-native');
-      if (backup) counts.backed_up += 1;
-      removeRelativePath(relative, item.destination_fingerprint);
-      if (isDict(RUN_ENTRIES.skills)) delete RUN_ENTRIES.skills[item.name];
-      delete RUN_ORPHANED[relative];
-      counts.adopted += 1;
-      recordPath('adopted', relative);
-      recordOwnership(relative, 'dhpk-managed');
-    }
-  }
-
-
-  // ---------------------------------------------------------------------
-  // Reconciliation (lines 5285-5781 of the Python)
-
-  // Uninstall over a receipt this installer cannot interpret: release every
-  // entry, quarantine the receipt, touch no destination, exit 0.
-  releaseUnmarkedReceiptForUninstall = (receipt) => {
-    const released = [];
-    const managed = receipt.managed_entries;
-    for (const [kind, values] of Object.entries(isDict(managed) ? managed : {})) {
-      for (const [name, entry] of Object.entries(isDict(values) ? values : {})) {
-        const fallback = `${kind}/${name}`;
-        released.push(isDict(entry) ? (entry.destination || entry.source || fallback) : fallback);
-      }
-    }
-    const orphanedRecords = receipt.orphaned_entries;
-    if (isDict(orphanedRecords)) released.push(...Object.keys(orphanedRecords));
-    try {
-      const root = openRelativeDirectory('', { create: false });
-      const receiptFingerprint = fingerprintFdEntry(root, path.basename(MANIFEST));
-      if (pyJsonDumps(pyJsonLoads(fs.readFileSync(MANIFEST, 'utf8')), { sortKeys: true }) !== pyJsonDumps(receipt, { sortKeys: true })) {
-        throw new ValueError('uninstall receipt changed before transaction');
-      }
-      beginTransaction();
-      archiveReceiptForUninstall(receiptFingerprint);
-      commitTransaction();
-    } catch (error) {
-      if (!isOSOrValueError(error)) throw error;
-      failOpenTransaction(`uninstall receipt quarantine failed: ${errorText(error)}`);
-    }
-    for (const relative of pySorted(new Set(released))) print(`[install-codex-skills] released: ${relative} (removed from the receipt; its files stay in place)`);
-    print('[install-codex-skills] receipt removed; no destination file was deleted');
-    exit(0);
-  };
-
-  // Adopt receipt-owned legacy skill destinations under their public names;
-  // every unproven shape is kept as an orphan or conflict.
-  function migrateLegacySkillNames(run) {
-    const { entries, orphaned, counts, collisions, sources, skillMetadata: metadata } = run;
-    const legacyToPublic = {};
-    const ambiguous = new Set();
-    for (const [publicName, skill] of Object.entries(metadata)) {
-      for (const legacyName of skill.legacy_names || []) {
-        if (legacyName === publicName) continue;
-        const prior = legacyToPublic[legacyName];
-        if (prior && prior !== publicName) ambiguous.add(legacyName);
-        else legacyToPublic[legacyName] = publicName;
-      }
-    }
-    const receiptMatches = (legacyName) => {
-      const relative = `skills/${legacyName}`;
-      return Object.entries(entries.skills).filter(([key, value]) => key === legacyName || (isDict(value) && (value.destination === relative || value.source === relative)));
-    };
-    const conflict = (key, old, relative, reason) => {
-      const preserved = isDict(old) ? { ...old } : { destination: relative, source: relative };
-      preserved.orphaned = true;
-      entries.skills[key] = preserved;
-      orphaned[relative] = { ...preserved, reason };
-      if (!collisions.includes(relative)) collisions.push(relative);
-      counts.skipped_collision += 1;
-      counts.preserved += 1;
-      counts.orphaned += 1;
-      recordPath('collisions', relative);
-      recordPath('orphaned', relative);
-      recordOwnership(relative, 'unowned-collision');
-      print(`[install-codex-skills] legacy conflict preserved: ${relative} (${reason})`);
-    };
-    for (const legacyName of pySorted(Object.keys(legacyToPublic))) {
-      const publicName = legacyToPublic[legacyName];
-      const relative = `skills/${legacyName}`;
-      const matches = receiptMatches(legacyName);
-      if (matches.length === 0) {
-        let legacyDestination = null;
-        try {
-          legacyDestination = targetFor(relative);
-        } catch (error) {
-          if (!isValueError(error)) throw error;
-        }
-        if (legacyDestination !== null && lexists(legacyDestination)) {
-          if (!collisions.includes(relative)) collisions.push(relative);
-          counts.skipped_collision += 1;
-          counts.preserved += 1;
-          recordPath('collisions', relative);
-          recordOwnership(relative, 'unowned-collision');
-          print(`[install-codex-skills] legacy conflict preserved: ${relative} (destination is unowned or has no receipt ownership)`);
-        }
-        continue;
-      }
-      if (ambiguous.has(legacyName) || matches.length !== 1) {
-        for (const [key, old] of matches) conflict(key, old, relative, 'ambiguous legacy inventory mapping');
-        continue;
-      }
-      const [key, old] = matches[0];
-      try {
-        const oldDestination = receiptDestination('skills', key, old);
-        const newRelative = `skills/${publicName}`;
-        const newDestination = targetFor(newRelative);
-        const source = Object.prototype.hasOwnProperty.call(sources.skills, publicName) ? sources.skills[publicName][0] : null;
-        if (source === null || !lexists(source)) {
-          conflict(key, old, relative, 'current public skill source is missing');
-          continue;
-        }
-        if (!lexists(oldDestination)) {
-          conflict(key, old, relative, 'legacy destination is missing');
-          continue;
-        }
-        if (!isOwned(old, oldDestination)) {
-          conflict(key, old, relative, 'legacy destination is edited, unowned, or retargeted');
-          continue;
-        }
-        const currentEntry = entries.skills[publicName];
-        if (lexists(newDestination)) {
-          if (!(isDict(currentEntry) && isOwned(currentEntry, newDestination))) {
-            conflict(key, old, relative, `current public destination already exists: ${newRelative}`);
-            continue;
-          }
-          if (backupDestination(relative, oldDestination, 'legacy-migration')) counts.backed_up += 1;
-          removeRelativePath(relative, recordedCopyFingerprint(old));
-        } else {
-          if (backupDestination(relative, oldDestination, 'legacy-migration')) counts.backed_up += 1;
-          // Publish the new destination first; only then remove the legacy path.
-          installAtomic(source, newDestination);
-          removeRelativePath(relative, recordedCopyFingerprint(old));
-        }
-        if (key !== publicName) delete entries.skills[key];
-        entries.skills[publicName] = makeEntry(source, newRelative, newDestination, metadata[publicName]);
-        clearOrphaned(run, relative, newRelative);
-        counts.migrated += 1;
-        recordPath('migrated', relative);
-        recordPath('migrated', newRelative);
-        recordOwnership(newRelative, 'dhpk-managed');
-      } catch (error) {
-        if (!isValueError(error)) throw error;
-        conflict(key, old, relative, errorText(error));
-      }
-    }
-  }
-
-  function clearOrphaned(run, ...relatives) {
-    for (const relative of relatives) if (isStr(relative) && relative) delete run.orphaned[relative];
-  }
-
-  function entryRelative(kind, name, old) {
-    const relative = isDict(old) ? (old.destination || old.source) : `${kind}/${name}`;
-    return relative || `${kind}/${name}`;
-  }
-
-  // Protect a failure that the Python turned into fail_open_transaction.
-  function guarded(action, message = null) {
-    try {
-      return action();
-    } catch (error) {
-      rethrowExit(error);
-      if (journalCore.isSimulatedCrash(error)) throw error;
-      if (message === null && !isValueError(error)) throw error;
-      failOpenTransaction(message === null ? error : `${message}: ${errorText(error)}`);
-    }
-    return undefined;
-  }
-
-  function uninstallRun(run) {
-    const { entries, orphaned, counts, collisions, receipt, pluginVersion, fingerprint, legacyPending } = run;
-    guarded(() => {
-      ensureCodexRootSafe();
-      if (sharedProjectionHost()) uninstallSharedProjection();
-    });
-    if (!MANAGED_KINDS.some((kind) => Object.keys(entries[kind]).length) && Object.keys(orphaned).length === 0) {
-      guarded(() => {
-        archiveReceiptForUninstall();
-        commitTransaction();
-      }, 'uninstall receipt quarantine failed');
-      print('[install-codex-skills] no managed receipt entries to uninstall');
-      exit(0);
-    }
-    const remaining = Object.fromEntries(MANAGED_KINDS.map((kind) => [kind, {}]));
-    const managedRelatives = new Set();
-    guarded(() => {
-      for (const kind of MANAGED_KINDS) {
-        for (const [name, old] of Object.entries(entries[kind])) {
-          const relative = entryRelative(kind, name, old);
-          managedRelatives.add(relative);
-          let destination;
-          let missing;
-          try {
-            destination = receiptDestination(kind, name, old);
-            missing = receiptPathMissing(relative);
-          } catch (error) {
-            if (!isOSOrValueError(error)) throw error;
-            remaining[kind][name] = isDict(old) ? { ...old, orphaned: true } : { destination: relative, orphaned: true };
-            orphaned[relative] = { ...remaining[kind][name], reason: 'unsafe-receipt-path' };
-            counts.orphaned += 1;
-            print(`[install-codex-skills] orphaned preserved: ${relative} (${errorText(error)})`);
-            continue;
-          }
-          if (missing) {
-            clearOrphaned(run, relative);
-            counts.retired += 1;
-            recordPath('retired', relative);
-            recordOwnership(relative, 'missing');
-            continue;
-          }
-          if (isOwned(old, destination)) {
-            if (backupDestination(relative, destination, 'uninstall')) counts.backed_up += 1;
-            removeRelativePath(relative, recordedCopyFingerprint(old));
-            clearOrphaned(run, relative);
-            counts.pruned += 1;
-            counts.retired += 1;
-            recordPath('retired', relative);
-            recordOwnership(relative, 'dhpk-managed');
-          } else {
-            remaining[kind][name] = { ...old, orphaned: true };
-            orphaned[relative] = { ...old, reason: 'modified-before-uninstall' };
-            counts.orphaned += 1;
-            recordPath('orphaned', relative);
-            recordOwnership(relative, 'orphaned');
-          }
-        }
-      }
-      for (const [relative, old] of Object.entries({ ...orphaned })) {
-        if (managedRelatives.has(relative)) continue;
-        if (!isDict(old) || (old.destination || old.source) !== relative || ![undefined, null, relative].includes(old.source)) continue;
-        let missing;
-        try {
-          missing = receiptPathMissing(relative);
-        } catch (error) {
-          if (!isOSOrValueError(error)) throw error;
-          print(`[install-codex-skills] orphaned preserved: ${relative} (${errorText(error)})`);
-          continue;
-        }
-        if (missing) {
-          clearOrphaned(run, relative);
-          counts.retired += 1;
-          recordPath('retired', relative);
-          recordOwnership(relative, 'missing');
-        }
-      }
-      if (Object.keys(orphaned).length === 0 && !Object.values(remaining).some((values) => Object.keys(values).length)) {
-        archiveReceiptForUninstall();
-        commitTransaction();
-      } else {
-        const verifiedRetiredResidue = receiptHasRetiredProfile(receipt) && isOrphanOnlyProjection(remaining, orphaned);
-        saveReceiptAndCommit(pluginVersion, fingerprint, remaining, orphaned, counts, {
-          legacyPending: verifiedRetiredResidue ? false : legacyPending,
-          state: verifiedRetiredResidue ? 'partial' : null,
-        });
-      }
-    }, 'uninstall failed; removed entries restored where possible');
-    printSummary(counts, collisions, pySorted(Object.keys(orphaned)));
-    exit(0);
-  }
-
-  // `always`: the Python appended to collisions without a membership check.
-  function orphanCollision(run, relative, entry, ownership, { preserved = true, message = null, always = false } = {}) {
-    const { orphaned, counts, collisions } = run;
-    orphaned[relative] = entry;
-    counts.orphaned += 1;
-    if (preserved) counts.preserved += 1;
-    counts.skipped_collision += 1;
-    if (always || !collisions.includes(relative)) collisions.push(relative);
-    recordPath('collisions', relative);
-    recordPath('orphaned', relative);
-    recordOwnership(relative, ownership);
-    if (message) print(message);
-  }
-
-  // Reconcile entries removed from the source (explicit --update only).
-  function pruneRemovedSources(run) {
-    const { entries, orphaned, counts, collisions, sources, skillRetirements } = run;
-    for (const kind of MANAGED_KINDS) {
-      if (ADOPT_PATHS.length && !skipNativeSkillKind(kind)) continue;
-      for (const name of Object.keys(entries[kind])) {
-        if (Object.prototype.hasOwnProperty.call(sources[kind], name)) continue;
-        const old = entries[kind][name];
-        const relative = entryRelative(kind, name, old);
-        const retirement = retirementForEntry(skillRetirements, kind, name, old, relative);
-        let destination;
-        try {
-          destination = receiptDestination(kind, name, old);
-        } catch (error) {
-          if (!isValueError(error)) throw error;
-          entries[kind][name] = isDict(old) ? { ...old, orphaned: true } : { destination: relative, orphaned: true };
-          const orphanedEntry = { ...entries[kind][name], reason: 'unsafe-receipt-path' };
-          if (retirement) orphanedEntry.retirement = { ...retirement };
-          orphanCollision(run, relative, orphanedEntry, 'unsafe-receipt-path', { message: `[install-codex-skills] orphaned preserved: ${relative} (${errorText(error)})` });
-          continue;
-        }
-        if (!lexists(destination)) {
-          if (retirement) {
-            entries[kind][name] = { ...old, orphaned: true };
-            const orphanedEntry = { ...old, reason: 'retired-destination-missing', retirement: { ...retirement } };
-            orphanCollision(run, relative, orphanedEntry, 'missing');
-          } else {
-            delete entries[kind][name];
-            clearOrphaned(run, relative);
-          }
-        } else if (isOwned(old, destination)) {
-          if (backupDestination(relative, destination, 'retired-entry')) counts.backed_up += 1;
-          removeRelativePath(relative, recordedCopyFingerprint(old));
-          delete entries[kind][name];
-          counts.pruned += 1;
-          counts.retired += 1;
-          recordPath('retired', relative);
-          recordOwnership(relative, 'dhpk-managed');
-        } else {
-          entries[kind][name] = { ...old, orphaned: true };
-          let keepModifiedLegacy = skipNativeSkillKind(kind) && declaredSkillPublicNames(run.inventory).includes(name);
-          const orphanedEntry = { ...old, reason: keepModifiedLegacy ? 'keep-modified-legacy-native' : 'modified-removed-source' };
-          if (retirement) {
-            orphanedEntry.reason = 'retired-entry-modified-or-retargeted';
-            orphanedEntry.retirement = { ...retirement };
-            keepModifiedLegacy = false;
-          }
-          orphaned[relative] = orphanedEntry;
-          counts.orphaned += 1;
-          counts.preserved += 1;
-          recordPath('orphaned', relative);
-          if (keepModifiedLegacy) recordOwnership(relative, 'keep-modified');
-          else {
-            counts.skipped_collision += 1;
-            if (!collisions.includes(relative)) collisions.push(relative);
-            recordPath('collisions', relative);
-            recordOwnership(relative, retirement ? 'retired-orphaned' : 'orphaned');
-          }
-        }
-      }
-    }
-  }
-
-  // Preserve retired destinations present on disk without a receipt entry:
-  // the ledger is guidance, never a deletion authority.
-  function preserveUnownedRetirements(run) {
-    const { entries, skillRetirements } = run;
-    const represented = new Set();
-    for (const kind of MANAGED_KINDS) {
-      for (const [name, old] of Object.entries(entries[kind])) {
-        const relative = isDict(old) ? (old.destination || old.source) : '';
-        const retirement = retirementForEntry(skillRetirements, kind, name, old, relative);
-        if (retirement) represented.add(retirement.canonicalPath);
-      }
-    }
-    for (const retirement of uniqueRetirementRows(skillRetirements)) {
-      const relative = retirement.canonicalPath;
-      if (!isStr(relative) || represented.has(relative)) continue;
-      let destination;
-      try {
-        destination = targetFor(relative);
-      } catch (error) {
-        if (!isValueError(error)) throw error;
-        const entry = { destination: relative, source: relative, reason: 'unsafe-retirement-path', retirement: { ...retirement }, orphaned: true };
-        orphanCollision(run, relative, entry, 'unsafe-retirement-path', { always: true, message: `[install-codex-skills] orphaned preserved: ${relative} (${errorText(error)})` });
-        continue;
-      }
-      if (!lexists(destination)) continue;
-      const entry = {
-        destination: relative,
-        source: relative,
-        reason: 'retired-destination-unowned',
-        destination_fingerprint: safeDestinationFingerprint(destination),
-        retirement: { ...retirement },
-        orphaned: true,
-      };
-      orphanCollision(run, relative, entry, 'unowned-collision', { always: true });
-    }
-  }
-
-  // The per-source install loop (lines 5596-5747 of the Python).
-  function installSources(run) {
-    const { entries, counts, collisions, sources, skillMetadata, plan, adoptPaths, legacyPending } = run;
-    const metadataFor = (kind, name) => (kind === 'skills' ? skillMetadata[name] || null : null);
-    for (const kind of MANAGED_KINDS) {
-      for (const [name, [source, relative]] of Object.entries(sources[kind])) {
-        if (kind === 'skills' && compatibilityProvesSkill(name)) continue;
-        const destination = guarded(() => targetFor(relative));
-        const old = Object.prototype.hasOwnProperty.call(entries[kind], name) ? entries[kind][name] : null;
-        if (ADOPT_PATHS.length && !Object.prototype.hasOwnProperty.call(adoptPaths, relative)) {
-          // An explicit adoption authorizes only the reported paths.
-          if (!lexists(destination) || !isOwned(old, destination) || old.mode !== effectiveMaterializationMode(relative) || !exactSourceMatch(source, destination, relative, old)) {
-            recordPath('deferred', relative);
-            if (!collisions.includes(relative)) {
-              collisions.push(relative);
-              counts.skipped_collision += 1;
-              counts.preserved += 1;
-              recordPath('collisions', relative);
-              recordOwnership(relative, 'deferred-adoption');
-            }
-          }
-          continue;
-        }
-        if (lexists(destination)) {
-          const owned = isOwned(old, destination);
-          if (legacyPending && MIGRATE && matchesEffectiveMaterialization(relative, destination) && exactSourceMatch(source, destination, relative, old)) {
-            entries[kind][name] = makeEntry(source, relative, destination, metadataFor(kind, name));
-            counts.preserved += 1;
-            clearOrphaned(run, relative);
-            recordPath('migrated', relative);
-            recordOwnership(relative, 'dhpk-managed');
-            continue;
-          }
-          if (!owned) {
-            if (Object.prototype.hasOwnProperty.call(adoptPaths, relative)) {
-              const expected = (plan.collisions || []).find((item) => item.path === relative).destination_fingerprint;
-              const expectedSource = adoptPaths[relative];
-              if (safeDestinationFingerprint(destination) !== expected || fingerprintSource(source) !== expectedSource) {
-                failOpenTransaction(`adoption preflight changed: ${relative}; run a fresh plan`);
-              }
-              counts.backed_up += 1;
-              try {
-                adoptMaterialized(source, destination, relative, expectedSource, expected);
-              } catch (error) {
-                rethrowExit(error);
-                if (journalCore.isSimulatedCrash(error)) throw error;
-                if (!isOSOrValueError(error)) throw error;
-                failOpenTransaction(`adoption rolled back: ${errorText(error)}`);
-              }
-              entries[kind][name] = makeEntry(source, relative, destination, metadataFor(kind, name));
-              clearOrphaned(run, relative);
-              counts.adopted += 1;
-              recordPath('adopted', relative);
-              recordOwnership(relative, 'dhpk-managed');
-              continue;
-            }
-            collisions.push(relative);
-            counts.skipped_collision += 1;
-            counts.preserved += 1;
-            recordPath('collisions', relative);
-            recordOwnership(relative, 'unowned-collision');
-            continue;
-          }
-          if (pyTruthy(old.orphaned)) {
-            collisions.push(relative);
-            counts.skipped_collision += 1;
-            counts.preserved += 1;
-            recordPath('collisions', relative);
-            recordOwnership(relative, 'orphaned');
-            continue;
-          }
-          if (old.mode === effectiveMaterializationMode(relative) && exactSourceMatch(source, destination, relative, old)) {
-            entries[kind][name] = makeEntry(source, relative, destination, metadataFor(kind, name));
-            clearOrphaned(run, relative);
-            recordOwnership(relative, 'dhpk-managed');
-            continue;
-          }
-          if (backupDestination(relative, destination, 'updated-entry')) counts.backed_up += 1;
-          else throw new OSError(`cannot create rollback backup for managed destination: ${relative}`);
-          install(source, destination);
-          entries[kind][name] = makeEntry(source, relative, destination, metadataFor(kind, name));
-          clearOrphaned(run, relative);
-          counts.updated += 1;
-          recordPath('updated', relative);
-          recordOwnership(relative, 'dhpk-managed');
-        } else {
-          install(source, destination);
-          entries[kind][name] = makeEntry(source, relative, destination, metadataFor(kind, name));
-          clearOrphaned(run, relative);
-          counts.created += 1;
-          recordPath('created', relative);
-          recordOwnership(relative, 'dhpk-managed');
-        }
-      }
-    }
-  }
-
-  reconcile = (run) => {
-    const { classification, receipt, pluginVersion, fingerprint, legacy, releasedEntries, orphaned, counts, collisions, adoptPaths } = run;
-    if (classification.requires_structural_migration && !MIGRATE && UNINSTALL === false) {
-      printErr('[install-codex-skills] state=stale_receipt: explicit migration is required before changing this projection');
-      for (const reason of classification.reasons || []) printErr(`[install-codex-skills] stale evidence: ${reason}`);
-      printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${MODE === 'copy' ? '--copy ' : ''}--migrate --update --force`);
-      exit(2);
-    }
-    const priorReconciliation = isDict(receipt) ? receipt.reconciliation : {};
-    const hasPendingConflicts = Object.keys(orphaned).length > 0 || Boolean(isDict(priorReconciliation) && pyTruthy(priorReconciliation.skipped_collision));
-    if (!UPDATE && !MIGRATE && !UNINSTALL && !legacy && !releasedEntries.length && !hasPendingConflicts && receipt.plugin_version === pluginVersion && receipt.source_fingerprint === fingerprint) {
-      try {
-        maybeInstallSharedProjection(run.inventory, adoptPaths);
-      } catch (error) {
-        if (!isValueError(error)) throw error;
-        printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
-        exit(2);
-      }
-      print(`[install-codex-skills] already up-to-date for dhpk v${pluginVersion}`);
-      exit(0);
-    }
-    try {
-      beginTransaction();
-    } catch (error) {
-      if (!isOSOrValueError(error)) throw error;
-      printErr(`[install-codex-skills] ERROR: cannot start transaction journal: ${errorText(error)}`);
-      exit(2);
-    }
-    if (UNINSTALL) uninstallRun(run);
-    try {
-      ensureCodexRootSafe();
-    } catch (error) {
-      if (!isValueError(error)) throw error;
-      rollbackPending();
-      printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
-      exit(2);
-    }
-    try {
-      for (const kind of pySorted(new Set([...SOURCE_KINDS, 'skills', 'agents']))) txDirectory(kind);
-    } catch (error) {
-      if (!isOSOrValueError(error)) throw error;
-      rollbackPending();
-      printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
-      exit(2);
-    }
-    // Public-name migration runs before the update prune: an old receipt key
-    // stays protected when the inventory cannot prove ownership.
-    if ((UPDATE || MIGRATE) && !ADOPT_PATHS.length) migrateLegacySkillNames(run);
-    if (UPDATE) pruneRemovedSources(run);
-    if (UPDATE && !ADOPT_PATHS.length) preserveUnownedRetirements(run);
-    guarded(() => retireCompatibilityDuplicates(run));
-    if (sharedProjectionAvailable() && !UNINSTALL) {
-      guarded(() => {
-        handoverAdoptedLegacyNativeSkills(run.inventory, adoptPaths, counts);
-        maybeInstallSharedProjection(run.inventory, adoptPaths);
-      });
-    }
-    try {
-      installSources(run);
-    } catch (error) {
-      rethrowExit(error);
-      if (journalCore.isSimulatedCrash(error)) throw error;
-      // The Python's excepthook rolled the transaction back, then crashed.
-      rollbackPending();
-      throw error;
-    }
-    let { legacyPending } = run;
-    if (legacyPending && MIGRATE && collisions.length === 0) legacyPending = false;
-    const reconciliationState = legacyPending ? 'stale' : ((collisions.length || Object.keys(orphaned).length || evidencePaths.deferred.length) ? 'partial' : 'current');
-    guarded(() => saveReceiptAndCommit(pluginVersion, fingerprint, run.entries, orphaned, counts, { legacyPending, state: reconciliationState }),
-      'reconciliation receipt update failed; retired entries restored where possible');
-    counts.collided = counts.skipped_collision || 0;
-    counts.backed_up = counts.backed_up || 0;
-    printSummary(counts, collisions, pySorted(Object.keys(orphaned)));
-    print(`[install-codex-skills] synced dhpk v${pluginVersion} ${SRC_REL}/ → project-local ${DEST_REL}/ (mode=${MODE})`);
-    if (UPDATE && collisions.length && !ADOPT_PATHS.length) {
-      printErr('[install-codex-skills] ACTION REQUIRED: review collision evidence, then re-run with --update --adopt=<reported-relative-path>@<destination-fingerprint>@<source-fingerprint>');
-      exit(1);
-    }
-  };
 
   // ---------------------------------------------------------------------
   // Entry point: lines 5114-5781 of the Python, in order.
 
   // The Shared Projection boundaries a publication would refuse (#1584).
   function sharedProjectionBoundaryBlockers() {
-    if (!sharedProjectionRelocatable()) return [];
-    const versionBoundary = () => planBoundary.versionBoundaryRemediation({ updateCommand: lifecycleCommand('update'), uninstallCommand: lifecycleCommand('uninstall') });
-    return publisherModule.inspectProjectProjectionBoundaries({ projectRoot: PROJECT_ROOT }).map((finding) => {
-      const base = { message: `${finding.path}: ${finding.message}`, affectedPaths: [finding.path] };
-      const receiptVersion = finding.generatorVersion || finding.sourceVersion || null;
-      switch (finding.kind) {
-        case 'journal-held':
-          return planBoundary.blocker({ ...base, reasonCode: 'HELD_PROJECTION_JOURNAL', journalVersion: finding.schema,
-            remediation: planBoundary.transitionRecoverRemediation({ transitionVersion: finding.recoveryRelease, recoverCommand: RECOVER_COMMAND }) });
-        case 'journal-schema':
-          return planBoundary.blocker({ ...base, reasonCode: 'UNSUPPORTED_PROJECTION_TRANSACTION', journalVersion: finding.schema,
-            remediation: finding.recoveryRelease
-              ? planBoundary.transitionRecoverRemediation({ transitionVersion: finding.recoveryRelease, recoverCommand: RECOVER_COMMAND })
-              : planBoundary.manualRemediation(`Inspect ${finding.path}; no release recovers this schema.`) });
-        case 'receipt-fingerprint-missing':
-          return planBoundary.blocker({ ...base, reasonCode: 'MISSING_FINGERPRINT_ALGORITHM', receiptVersion, remediation: versionBoundary() });
-        case 'receipt-fingerprint-unsupported':
-          return planBoundary.blocker({ ...base, reasonCode: 'UNSUPPORTED_FINGERPRINT_ALGORITHM', receiptVersion, remediation: versionBoundary() });
-        case 'receipt-generator-superseded':
-          return planBoundary.blocker({ ...base, reasonCode: 'SUPERSEDED_GENERATOR_VERSION', receiptVersion, remediation: versionBoundary() });
-        default:
-          return planBoundary.blocker({ ...base, reasonCode: finding.kind === 'receipt-unreadable' ? 'INVALID_SHARED_PROJECTION_RECEIPT' : 'UNSAFE_SHARED_PROJECTION',
-            remediation: planBoundary.manualRemediation(`Inspect ${finding.path}; this release cannot read it.`) });
-      }
-    });
+    return sharedProjectionRelocatable()
+      ? sharedBindings.inspectSharedProjectionBlockers(PROJECT_ROOT, {
+        surface: declaredProjectionHostKey(), recoverCommand: RECOVER_COMMAND,
+      })
+      : [];
   }
 
   // The native receipt's version boundary, read without changing a file.
@@ -4364,8 +3062,8 @@ function createInstaller(env, io) {
   }
 
   function printBlockedPlan(report, blockers) {
-    if (JSON_OUTPUT) printJsonReport({ ...report, ...planBoundary.blockedEnvelope(blockers) });
-    else {
+    printJsonReport({ ...report, ...planBoundary.blockedEnvelope(blockers) });
+    if (!JSON_OUTPUT) {
       print(`[install-codex-skills] BLOCKED: ${blockers.map((item) => item.message).join('; ')}`);
       print(`[install-codex-skills] ACTION REQUIRED: ${report.next_action}`);
     }
@@ -4376,7 +3074,7 @@ function createInstaller(env, io) {
   // answers on stdout.
   function failClosed(error, prefix = '') {
     printErr(`[install-codex-skills] ERROR: ${prefix}${errorText(error)}`);
-    if (PLAN && JSON_OUTPUT) {
+    if (PLAN) {
       printJsonReport({
         schema_version: SCHEMA_VERSION,
         state: 'blocked',
@@ -4389,7 +3087,7 @@ function createInstaller(env, io) {
         })]),
       });
     }
-    exit(2);
+    exit(2, error.reasonCode);
   }
 
   function main() {
@@ -4405,16 +3103,14 @@ function createInstaller(env, io) {
         receipt_state: 'blocked',
         next_action: `disable ${SURFACE_LABEL} plugin dhpk@dhpk, then re-run project-local sync`,
       };
-      if (JSON_OUTPUT) {
-        printJsonReport({
+      printJsonReport({
           ...blockedReport,
           ...planBoundary.envelope('BLOCKED', {
             reasonCode: 'CODEX_NATIVE_PLUGIN_ENABLED',
             remediation: planBoundary.manualRemediation(blockedReport.next_action),
           }),
-        });
-      }
-      else {
+      });
+      if (!JSON_OUTPUT) {
         print(`[install-codex-skills] BLOCKED: native ${SURFACE_LABEL} plugin dhpk@dhpk is enabled`);
         print(`[install-codex-skills] ACTION REQUIRED: ${blockedReport.next_action}`);
       }
@@ -4436,7 +3132,7 @@ function createInstaller(env, io) {
       } catch (error) {
         if (!isOSOrValueError(error)) throw error;
         printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
-        exit(2);
+        exit(2, error.reasonCode);
       }
       if (earlyProfileBlock) {
         printReceiptProfileUpdateBlock(earlyProfileBlock);
@@ -4576,6 +3272,7 @@ function createInstaller(env, io) {
       counts: Object.fromEntries(['created', 'updated', 'adopted', 'migrated', 'preserved', 'skipped_collision', 'collided', 'pruned', 'retired', 'backed_up', 'orphaned'].map((key) => [key, 0])),
       collisions: [],
     };
+    counts = run.counts;
     RUN_ENTRIES = run.entries;
     RUN_ORPHANED = run.orphaned;
 
@@ -4601,23 +3298,86 @@ function createInstaller(env, io) {
   }
 
 
-  // Releases the install lock; the Python did this in an atexit handler.
-  function close() {
-    releaseInstallLock();
-  }
-
-  // The Python's excepthook: an unexpected exception still rolls the open
-  // transaction back before the run fails.
   function run() {
+    let exitCode = 0;
     try {
       main();
     } catch (error) {
-      if (!isExit(error) && !journalCore.isSimulatedCrash(error) && TX && !TX.committed) rollbackPending();
-      throw error;
+      if (isExit(error)) exitCode = error.code;
+      else {
+        if (io.rethrow && io.rethrow(error)) throw error;
+        if (!journalCore.isSimulatedCrash(error) && TX && !TX.committed) rollbackPending();
+        printErr(`[install-codex-skills] ERROR: unexpected failure: ${error && error.stack ? error.stack : error}`);
+        reasonCodes.add('UNEXPECTED_FAILURE');
+        exitCode = 1;
+      }
     }
+    try {
+      releaseInstallLock();
+    } catch (error) {
+      printErr(`[install-codex-skills] ERROR: could not release the install lock: ${errorText(error)}`);
+      reasonCodes.add('LOCK_RELEASE_FAILED');
+      if (exitCode === 0) exitCode = 2;
+    }
+
+    if (PLAN && !resultPlan && exitCode !== 0) {
+      printJsonReport({
+        schema_version: SCHEMA_VERSION,
+        state: 'blocked',
+        ...planBoundary.blockedEnvelope([planBoundary.blocker({
+          reasonCode: [...reasonCodes][0] || 'INSTALL_FAILED',
+          message: 'The installer could not produce a plan.',
+          remediation: planBoundary.manualRemediation('Resolve the reported installer failure and re-run the plan.'),
+        })]),
+      });
+    }
+    const boundary = outcomeBoundary || {};
+    const blockers = boundary.blockers || [];
+    if (boundary.reasonCode) reasonCodes.add(boundary.reasonCode);
+    for (const blocker of blockers) reasonCodes.add(blocker.reasonCode);
+    if (!reasonCodes.size && exitCode !== 0) {
+      const partial = PLAN ? 'CHANGES_PENDING' : 'RECONCILIATION_INCOMPLETE';
+      reasonCodes.add(exitCode === 1 ? partial : 'INSTALL_FAILED');
+    }
+    const verdict = PLAN
+      ? boundary.verdict || (exitCode === 0 ? 'READY' : exitCode === 1 ? 'CHANGES_PENDING' : 'BLOCKED')
+      : exitCode === 0 ? 'INSTALL_PASS' : exitCode === 1 ? 'PARTIAL' : 'BLOCKED';
+    return {
+      ok: exitCode === 0, exitCode, verdict, reasonCodes: [...reasonCodes],
+      blockers, remediation: boundary.remediation || [], plan: resultPlan, counts,
+      stdout: stdout.join(''), stderr: errors.join(''),
+    };
   }
 
-  return { main: run, close };
+  const {
+    removeRelativePath, backupDestination, rollbackPending, releaseUnmarkedReceiptForUninstall, reconcile,
+  } = createInstallerReconciliation({
+    session: {
+      get BACKUP_RUN() { return BACKUP_RUN; },
+      get MODE() { return MODE; },
+      get RUN_ENTRIES() { return RUN_ENTRIES; },
+      get RUN_ORPHANED() { return RUN_ORPHANED; },
+      get SELECTION_EMITTED_IDS() { return SELECTION_EMITTED_IDS; },
+      get TX() { return TX; },
+      set TX(value) { TX = value; },
+    },
+    ADOPT_PATHS, CODEX_ROOT, DEST_REL, INSTALLER_ROOT, INSTALLER_SCRIPT, MANAGED_KINDS, MANIFEST, MIGRATE,
+    NATIVE_STAGE, NATIVE_TOMBSTONES, PLUGIN_ROOT, PROJECT_ROOT, SOURCE_KINDS, SRC_REL, SURFACE_LABEL,
+    UNINSTALL, UPDATE, backupRecords, beginTransaction, classifyLegacyNativeDeclaredSkills,
+    compatibilityProvesSkill, consumerEvidenceEnvKey, copyFdEntry, copySourceIntoStage,
+    declaredSkillPublicNames, effectiveMaterializationMode, ensureCodexRootSafe, ensureManifestSafe, env,
+    evidencePaths, exactSourceMatch, exit, fdEntryExists, fingerprintFdEntry, fingerprintSource,
+    fsyncFdEntry, isOrphanOnlyProjection, isOwned, makeEntry, markRollbackIncomplete,
+    matchesEffectiveMaterialization, noteSharedProjectionSkip, openRelativeDirectory, print, printErr,
+    printSummary, pyTruthy, receiptDestination, receiptDocument, receiptHasRetiredProfile,
+    receiptOwnedNativeDeclaredDestsBlockSharedProjection, receiptPathMissing, receiptText, recordOwnership,
+    recordPath, recordedCopyFingerprint, relocatableProjectOverlapsSource, removeFdEntry,
+    retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
+    selectedSharedProjectionIds, sharedProjectionAvailable, sharedProjectionHost, skipNativeSkillKind,
+    targetFor, uniqueRetirementRows, validateSourceTree, verifyStagedMaterialization,
+  });
+
+  return run();
 }
 
 module.exports = { createInstaller, HOSTS, SCHEMA_VERSION, TREE_FINGERPRINT_ALGORITHM };

@@ -18,6 +18,12 @@ const REPO_ROOT = path.join(__dirname, '..', '..');
 const ENTRY = 'scripts/lib/install-adapters/codex-cli.js';
 const MAX_MODULE_BYTES = 256 * 1024;
 
+const MODULE_LIMITS_KIB = Object.freeze({
+  'scripts/lib/host-observation.js': 45,
+  'scripts/lib/install-adapters/codex.js': 160,
+  'scripts/lib/shared-projection-bindings.js': 60,
+});
+
 const BUILTINS = new Set(builtinModules.map((name) => name.replace(/^node:/, '')));
 const STATIC_REQUIRE = /\brequire\(\s*(['"])([^'"\n]+)\1\s*\)/g;
 const ANY_REQUIRE = /\brequire\s*(?:\.\s*resolve\s*)?\(/g;
@@ -73,8 +79,9 @@ function collectClosure(root, entry) {
   const visit = (id) => {
     if (modules.has(id)) return;
     const source = fs.readFileSync(path.join(root, id), 'utf8');
-    if (id === 'scripts/lib/host-observation.js' && Buffer.byteLength(source) >= 45 * 1024) {
-      throw new Error(`installer modules: ${id} must be smaller than 45 KiB`);
+    const limit = MODULE_LIMITS_KIB[id];
+    if (limit && Buffer.byteLength(source) >= limit * 1024) {
+      throw new Error(`installer modules: ${id} must be smaller than ${limit} KiB`);
     }
     const entryRecord = { id, source, deps: {} };
     modules.set(id, entryRecord);

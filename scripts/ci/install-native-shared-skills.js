@@ -2,8 +2,8 @@
 'use strict';
 
 const path = require('node:path');
-const { installNativeSharedSkills, uninstallNativeSharedSkills, recoverSharedProjection } = require('../lib/native-shared-skill-install');
-const { classifyHostBinding } = require('../lib/cursor-consumer-evidence');
+const { syncHostSkillBindings, unbindHostSkills, recoverSharedProjection } = require('../lib/shared-projection-bindings');
+const { classifyHostBinding } = require('../lib/shared-projection-bindings');
 
 function parseArgs(argv) {
   const args = {
@@ -64,7 +64,7 @@ try {
     if (!args.sourceRoot || !args.projectRoot) {
       fail('usage: install-native-shared-skills.js uninstall --source <plugin> --project-root <dir> --host cursor|codex [--json]');
     }
-    const result = uninstallNativeSharedSkills({
+    const result = unbindHostSkills({
       sourceRoot: path.resolve(args.sourceRoot),
       projectRoot: path.resolve(args.projectRoot),
       host: args.host,
@@ -99,7 +99,7 @@ try {
   if (!args.sourceRoot || !args.projectRoot || args.selectedStableIds.length === 0) {
     fail('usage: install-native-shared-skills.js install --source <plugin> --project-root <dir> --host cursor|codex --selected-id <id> [--declared-selection] [--update] [--consumer-evidence <file>] [--json]');
   }
-  const result = installNativeSharedSkills({
+  const result = syncHostSkillBindings({
     sourceRoot: path.resolve(args.sourceRoot),
     projectRoot: path.resolve(args.projectRoot),
     host: args.host,

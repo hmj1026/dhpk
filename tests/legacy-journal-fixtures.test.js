@@ -12,7 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 const publisher = require('../scripts/lib/project-agent-projection-publisher');
 const projectionJournal = require('../scripts/lib/projection-journal');
-const { recoverSharedProjection } = require('../scripts/lib/native-shared-skill-install');
+const { recoverSharedProjection } = require('../scripts/lib/shared-projection-bindings');
 const { recoverProject, formatRecoverReport } = require('../scripts/lib/dhpk-install-recover');
 const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtures');
 

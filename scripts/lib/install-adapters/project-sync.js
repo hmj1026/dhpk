@@ -1,21 +1,8 @@
 'use strict';
 
-// Cursor `--plan --json` post-processor (js-projection-journal stage 4).
-//
-// The Python shell entry (scripts/hooks/install-cursor-harness.sh) re-read the
-// plan report and added `cursor_marketplace_hash_cache_drift` warnings for
-// every ~/.cursor/plugins/cache/dhpk/dhpk/<hash>/.claude-plugin/plugin.json
-// whose version is not one the project trusts: the plugin version in the
-// report and the two local Cursor package manifests. This is that step as a
-// pure function of the report and the environment; the adapter calls it before
-// printing a Cursor plan (codex.js printJsonReport).
-//
-// Two intentional deviations from the Python program, both on input it could
-// not handle: a cache plugin.json with invalid UTF-8 is read with replacement
-// characters (Python raised UnicodeDecodeError and lost the report), and one
-// holding NaN or Infinity is rejected by pyJsonLoads and so ignored (Python's
-// json.load accepted them). Neither occurs in a manifest Cursor writes.
-
+// In-process interface for Codex and Cursor project synchronization.
+const path = require('node:path');
+const { DELEGATED_ENV } = require('../install-history');
 const fs = require('node:fs');
 const { isDict, isDirFollow, pyJsonLoads, pySorted } = require('./python-compat');
 
@@ -105,4 +92,91 @@ function addCursorCacheDriftWarnings(report, env = process.env) {
   return { ...report, warnings };
 }
 
-module.exports = { addCursorCacheDriftWarnings };
+
+function installerEnv({
+  host = 'codex',
+  pluginRoot,
+  installerRoot = pluginRoot,
+  projectRoot,
+  mode = 'symlink',
+  modeExplicit = false,
+  update = false,
+  migrate = false,
+  uninstall = false,
+  plan = false,
+  recover = false,
+  json = false,
+  adoptPaths = [],
+  skillIds = [],
+  historyDelegated = false,
+  baseEnv = process.env,
+}) {
+  const { HOSTS } = require('./codex');
+  const shape = Object.hasOwn(HOSTS, host) ? HOSTS[host] : null;
+  if (!shape) throw new Error(`unsupported installer host: ${host}`);
+  const env = {
+    ...baseEnv,
+    DHPK_HARNESS_KIND: host,
+    DHPK_SRC_REL: shape.srcRel,
+    DHPK_DEST_REL: shape.destRel,
+    DHPK_SOURCE_KINDS: shape.sourceKinds,
+    DHPK_INSTALLER_NAME: shape.installerName,
+    DHPK_PLUGIN_ROOT: pluginRoot,
+    DHPK_INSTALLER_ROOT: installerRoot,
+    DHPK_PROJECT_ROOT: projectRoot,
+    DHPK_MODE: mode,
+    DHPK_MODE_EXPLICIT: modeExplicit ? '1' : '0',
+    DHPK_UPDATE: update ? '1' : '0',
+    DHPK_MIGRATE: migrate ? '1' : '0',
+    DHPK_UNINSTALL: uninstall ? '1' : '0',
+    DHPK_PLAN: plan ? '1' : '0',
+    DHPK_RECOVER: recover ? '1' : '0',
+    DHPK_JSON_OUTPUT: json ? '1' : '0',
+    DHPK_ADOPT_PATHS: adoptPaths.map((value) => `${value}\n`).join(''),
+    DHPK_SKILL_IDS: skillIds.map((value) => `${value}\n`).join(''),
+  };
+  if (historyDelegated) env[DELEGATED_ENV] = '1';
+  return env;
+}
+
+function resolveInstallerAction(env) {
+  if (env.DHPK_PLAN === '1') return 'plan';
+  if (env.DHPK_RECOVER === '1') return 'recover';
+  if (env.DHPK_UNINSTALL === '1') return 'uninstall';
+  if (env.DHPK_MIGRATE === '1') return 'migrate';
+  if (env.DHPK_UPDATE === '1') return 'update';
+  return 'install';
+}
+
+function looksLikeProjectRoot(projectRoot) {
+  return ['.git', '.claude', '.codex', '.cursor', 'package.json', 'composer.json'].some((name) => fs.existsSync(path.join(projectRoot, name)));
+}
+
+
+function executeInstallerEnv(env, hooks = {}) {
+  const { createInstaller } = require('./codex');
+  return createInstaller(env, hooks);
+}
+
+function planProjectSync(options, hooks) {
+  return executeInstallerEnv(installerEnv({ ...options, plan: true }), hooks);
+}
+
+function applyProjectSync(options, hooks) {
+  return executeInstallerEnv(installerEnv(options), hooks);
+}
+
+function recoverProjectSync(options, hooks) {
+  return executeInstallerEnv(installerEnv({ ...options, recover: true }), hooks);
+}
+
+module.exports = {
+  planProjectSync,
+  applyProjectSync,
+  recoverProjectSync,
+  executeInstallerEnv,
+  installerEnv,
+  looksLikeProjectRoot,
+  resolveInstallerAction,
+  addCursorCacheDriftWarnings,
+};
