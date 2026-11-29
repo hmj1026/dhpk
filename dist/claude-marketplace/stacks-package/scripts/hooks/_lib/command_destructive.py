@@ -12,7 +12,7 @@ import credential_verdict as verdict
 
 DOWNLOADERS = frozenset(('curl', 'wget', 'fetch'))
 EXEC_SINKS = frozenset(('sh', 'bash', 'dash', 'zsh', 'ksh', 'ash', 'mksh', 'rbash', 'fish', 'eval'))
-ENV_SAFE_BASENAMES = frozenset(('.env.example', '.env.sample', '.env.template', '.env.schema'))
+ENV_SAFE_BASENAMES = frozenset(credential_policy.TEMPLATES)
 SYSTEM_RM_PATHS = frozenset((
     '/', '/*', '/bin', '/boot', '/dev', '/etc', '/home', '/lib', '/lib64',
     '/opt', '/private', '/proc', '/root', '/sbin', '/sys', '/System',
@@ -28,7 +28,7 @@ INLINE_STRING_RE = re.compile(r"""(['"])((?:\\.|(?!\1).)+)\1""")
 
 
 def _env_target_is_secret(raw_path):
-    """True when target points to a .env secret file (excluding example/sample/template/schema)."""
+    """True when target points to a .env secret file outside the credential-policy templates."""
     if not raw_path:
         return False
     base = posixpath.basename(raw_path.rstrip('/'))
