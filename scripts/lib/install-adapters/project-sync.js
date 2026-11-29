@@ -162,6 +162,29 @@ function planProjectSync(options, hooks) {
   return executeInstallerEnv(installerEnv({ ...options, plan: true }), hooks);
 }
 
+// Status uses the update plan without running a Host CLI or recording history.
+function inspectProjectSyncPlan({ host, projectRoot, sourceRoot, mode, env }) {
+  const { plan } = planProjectSync({
+    host,
+    pluginRoot: sourceRoot,
+    projectRoot,
+    mode: mode === 'copy' ? 'copy' : 'symlink',
+    modeExplicit: Boolean(mode),
+    update: true,
+    baseEnv: { ...env, PATH: '' },
+  });
+  const collisions = Array.isArray(plan?.collisions) ? plan.collisions : [];
+  const blockers = new Map();
+  if (plan?.verdict === 'BLOCKED' && Array.isArray(plan.blockers)) {
+    for (const blocker of plan.blockers) {
+      if (blocker.reasonCode !== 'UNOWNED_COLLISION' && !blockers.has(blocker.reasonCode)) {
+        blockers.set(blocker.reasonCode, blocker);
+      }
+    }
+  }
+  return { plan, collisions, blockers: [...blockers.values()] };
+}
+
 function applyProjectSync(options, hooks) {
   return executeInstallerEnv(installerEnv(options), hooks);
 }
@@ -172,6 +195,7 @@ function recoverProjectSync(options, hooks) {
 
 module.exports = {
   planProjectSync,
+  inspectProjectSyncPlan,
   applyProjectSync,
   recoverProjectSync,
   executeInstallerEnv,

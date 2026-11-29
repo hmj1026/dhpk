@@ -92,8 +92,20 @@ const isRuntimeFile = (destination) => {
     || !NEVER_SHIPPED.some((prefix) => destination.startsWith(prefix));
 };
 
+// These installer dependencies also serve entrypoints in the Full Plugin root.
+const SHARED_INSTALLER_RUNTIME = new Set([
+  'bounded-filesystem', 'content-fingerprint', 'distribution-compiler',
+  'distribution-projection-contract', 'host-registry-state', 'plan-boundary-envelope',
+  'project-agent-projection-plan', 'skill-usage',
+].map((name) => `scripts/lib/${name}.js`));
+
 function selectRuntimeFiles(files) {
-  return new Map([...files].filter(([destination]) => isRuntimeFile(destination)));
+  return new Map([...files].filter(([destination]) => {
+    if (!isRuntimeFile(destination)) return false;
+    const copiedIntoInstaller = destination.startsWith('scripts/lib/')
+      && files.has(`skills/harness-setup/${destination}`);
+    return !copiedIntoInstaller || SHARED_INSTALLER_RUNTIME.has(destination);
+  }));
 }
 
 module.exports = { selectRuntimeFiles, isRuntimeFile, stackSkillDestination, NEVER_SHIPPED, BUILD_ONLY_FILES, STACK_SKILL_IDS };
