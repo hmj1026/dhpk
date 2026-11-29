@@ -72,6 +72,16 @@ test('every relative require in the committed Directory Plugin resolves inside t
   assert.deepStrictEqual(missing, []);
 });
 
+test('installer modules copied into harness-setup do not leak into the Full Plugin root', () => {
+  const installerModule = 'scripts/lib/install-adapters/example-helper.js';
+  const sharedModule = 'scripts/lib/content-fingerprint.js';
+  const skillCopy = (file) => `skills/harness-setup/${file}`;
+  assert.deepStrictEqual(
+    selected([installerModule, sharedModule, skillCopy(installerModule), skillCopy(sharedModule)]),
+    [sharedModule, skillCopy(sharedModule), skillCopy(installerModule)],
+  );
+});
+
 test('selection returns a new Map and leaves its input intact', () => {
   const input = tree(['docs/a.md', 'skills/a/SKILL.md']);
   const output = selectRuntimeFiles(input);

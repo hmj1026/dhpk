@@ -369,6 +369,36 @@ function replaceSymlinkAtomically(target, linkPath) {
   fs.renameSync(tempLink, linkPath);
 }
 
+function rehearseSharedProjection(options, observeUpgradedProject) {
+  const codex = runProjectSyncPhase({
+    ...options,
+    host: 'codex',
+    installerRelPath: path.join('scripts', 'hooks', 'install-codex-skills.sh'),
+    receiptRelPath: path.join('.codex', '.dhpk-installed.json'),
+    thirdPartySkillDir: path.join('.codex', 'skills', 'third-party-custom'),
+  });
+  const cursor = runProjectSyncPhase({
+    ...options,
+    host: 'cursor',
+    installerRelPath: path.join('scripts', 'hooks', 'install-cursor-harness.sh'),
+    receiptRelPath: path.join('.cursor', '.dhpk-installed.json'),
+    thirdPartySkillDir: path.join('.cursor', 'skills', 'third-party-cursor-custom'),
+  });
+
+  // Both Hosts must share the baseline before either changes the Projection.
+  codex.installBaseline();
+  cursor.installBaseline();
+  codex.upgradeToHead();
+  cursor.upgradeToHead();
+  codex.rerunHead();
+  cursor.rerunHead();
+  const observations = observeUpgradedProject();
+  cursor.rollback();
+  codex.rollback();
+
+  return { codexSync: codex.result(), cursorSync: cursor.result(), ...observations };
+}
+
 function validateCursorLocalLink(linkPath, expectedTargetDir, expectedVersion, validatorRoot, surface, sandboxEnv, probeRunner) {
   const stat = fs.lstatSync(linkPath);
   if (!stat.isSymbolicLink()) {
@@ -1050,11 +1080,9 @@ function rehearseReleaseUpgrade({
       };
     }
 
-    const codexRunner = runProjectSyncPhase({
-      host: 'codex',
-      installerRelPath: path.join('scripts', 'hooks', 'install-codex-skills.sh'),
-      receiptRelPath: path.join('.codex', '.dhpk-installed.json'),
-      thirdPartySkillDir: path.join('.codex', 'skills', 'third-party-custom'),
+    const {
+      codexSync, cursorSync, cursorLocalPlugins, agyPlugin, claudeMarketplaceMigration, duplicateDiscovery,
+    } = rehearseSharedProjection({
       baselineRepo,
       repoRoot: resolvedRoot,
       projectDir,
@@ -1062,81 +1090,54 @@ function rehearseReleaseUpgrade({
       priorVersion: priorResolution.priorVersion,
       targetVersion,
       probeRunner,
+    }, () => {
+      const cursorLocalPlugins = runCursorLocalPluginsLifecycle({
+        baselineRepo,
+        repoRoot: resolvedRoot,
+        baselinePackages,
+        headPackages,
+        projectDir,
+        sandboxHome,
+        sandboxEnv,
+        priorVersion: priorResolution.priorVersion,
+        targetVersion,
+        probeRunner,
+      });
+
+      const agyPlugin = runAgyLifecycle({
+        baselineRepo,
+        repoRoot: resolvedRoot,
+        baselinePackages,
+        headPackages,
+        sandboxHome,
+        sandboxEnv,
+        priorVersion: priorResolution.priorVersion,
+        targetVersion,
+        probeRunner,
+      });
+
+      const claudeMarketplaceMigration = runMarketplaceMigration({
+        repoRoot: resolvedRoot,
+        baselineRepo,
+        workRoot,
+        sandboxHome,
+        sandboxEnv,
+        priorVersion: priorResolution.priorVersion,
+        targetVersion,
+        offline: Boolean(offline),
+        probeRunner,
+      });
+
+      const duplicateDiscovery = runDuplicateDiscoveryCheck({
+        repoRoot: resolvedRoot,
+        projectDir,
+        sandboxHome,
+        sandboxEnv,
+        offline: Boolean(offline),
+        probeRunner,
+      });
+      return { cursorLocalPlugins, agyPlugin, claudeMarketplaceMigration, duplicateDiscovery };
     });
-
-    const cursorRunner = runProjectSyncPhase({
-      host: 'cursor',
-      installerRelPath: path.join('scripts', 'hooks', 'install-cursor-harness.sh'),
-      receiptRelPath: path.join('.cursor', '.dhpk-installed.json'),
-      thirdPartySkillDir: path.join('.cursor', 'skills', 'third-party-cursor-custom'),
-      baselineRepo,
-      repoRoot: resolvedRoot,
-      projectDir,
-      sandboxEnv,
-      priorVersion: priorResolution.priorVersion,
-      targetVersion,
-      probeRunner,
-    });
-
-    // Install v(N-1) across both shared-projection Hosts before upgrading either to HEAD.
-    codexRunner.installBaseline();
-    cursorRunner.installBaseline();
-    codexRunner.upgradeToHead();
-    cursorRunner.upgradeToHead();
-    codexRunner.rerunHead();
-    cursorRunner.rerunHead();
-    const codexSync = codexRunner.result();
-    const cursorSync = cursorRunner.result();
-
-    const cursorLocalPlugins = runCursorLocalPluginsLifecycle({
-      baselineRepo,
-      repoRoot: resolvedRoot,
-      baselinePackages,
-      headPackages,
-      projectDir,
-      sandboxHome,
-      sandboxEnv,
-      priorVersion: priorResolution.priorVersion,
-      targetVersion,
-      probeRunner,
-    });
-
-    const agyPlugin = runAgyLifecycle({
-      baselineRepo,
-      repoRoot: resolvedRoot,
-      baselinePackages,
-      headPackages,
-      sandboxHome,
-      sandboxEnv,
-      priorVersion: priorResolution.priorVersion,
-      targetVersion,
-      probeRunner,
-    });
-
-    const claudeMarketplaceMigration = runMarketplaceMigration({
-      repoRoot: resolvedRoot,
-      baselineRepo,
-      workRoot,
-      sandboxHome,
-      sandboxEnv,
-      priorVersion: priorResolution.priorVersion,
-      targetVersion,
-      offline: Boolean(offline),
-      probeRunner,
-    });
-
-    const duplicateDiscovery = runDuplicateDiscoveryCheck({
-      repoRoot: resolvedRoot,
-      projectDir,
-      sandboxHome,
-      sandboxEnv,
-      offline: Boolean(offline),
-      probeRunner,
-    });
-
-    // Roll back project-local sync hosts (Cursor first, then Codex) after Duplicate Discovery inspects the upgraded state.
-    cursorRunner.rollback();
-    codexRunner.rollback();
 
     const liveFreshSession = checkLiveFreshSessionHosts({
       repoRoot: resolvedRoot,

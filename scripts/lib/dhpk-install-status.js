@@ -18,8 +18,7 @@ const {
 } = require('./host-observation');
 const { recordAppliesToProject, resolveApplicableClaudePluginRecords, evaluateVersionPins } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
-const { addCursorCacheDriftWarnings } = require('./install-adapters/project-sync');
-const { installerEnv, runCaptured } = require('./install-adapters/codex-cli');
+const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
 const { inspectProjectionBlockers, inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
@@ -981,39 +980,10 @@ function inspectProjectHostSyncSurface({
   const sharedReceipt = readBoundedJson(sharedReceiptPath);
   const hasProjectDirs = Boolean(lstatOrNull(hostPath) || lstatOrNull(agentsPath));
 
-  let planReport = null;
-  let collisions = [];
-  if (hasProjectDirs && boundaryBlockers.length === 0) {
-    const outcome = runCaptured(installerEnv({
-      host: hostKind,
-      pluginRoot: root,
-      installerRoot: root,
-      projectRoot,
-      mode: nativeReceipt.valid && nativeReceipt.data && nativeReceipt.data.mode === 'copy' ? 'copy' : 'symlink',
-      modeExplicit: Boolean(nativeReceipt.valid && nativeReceipt.data && nativeReceipt.data.mode),
-      update: true,
-      plan: true,
-      json: true,
-      historyDelegated: true,
-      baseEnv: { ...env, PATH: '' },
-    }));
-    try {
-      planReport = JSON.parse(outcome.stdout);
-    } catch (_) {
-      planReport = null;
-    }
-    if (planReport && Array.isArray(planReport.collisions)) {
-      collisions = planReport.collisions;
-    }
-    if (planReport && planReport.verdict === 'BLOCKED' && Array.isArray(planReport.blockers)) {
-      for (const blocker of planReport.blockers) {
-        if (blocker.reasonCode === 'UNOWNED_COLLISION') continue;
-        if (!boundaryBlockers.some((b) => b.reasonCode === blocker.reasonCode)) {
-          boundaryBlockers.push(blocker);
-        }
-      }
-    }
-  }
+  const { plan: planReport, collisions, blockers } = hasProjectDirs && boundaryBlockers.length === 0
+    ? inspectProjectSyncPlan({ host: hostKind, projectRoot, sourceRoot: root, mode: nativeReceipt.valid ? nativeReceipt.data?.mode : null, env })
+    : { plan: null, collisions: [], blockers: [] };
+  boundaryBlockers.push(...blockers);
 
   for (const blocker of boundaryBlockers) {
     diagnostics.push({
