@@ -33,7 +33,7 @@ const {
   validateAgyPluginPackage,
 } = require('./agy-plugin-package');
 const { validateSurfaceReceipt, resolveGeneratedFromTree, assertCleanSourceCheckout } = require('./platform-provenance');
-const { resolveCapabilitySelection, bindSurfaceSelection } = require('./capability-bundle-selection');
+const { resolveCapabilitySurfaceSelection } = require('./capability-bundle-selection');
 const { createPreviewSourceSnapshot } = require('./distribution-preview');
 const { lstatOrNull } = require('./bounded-filesystem');
 const {
@@ -267,7 +267,11 @@ function runtime(root, request) {
       && !standalone) {
       profileSelection = resolveCodexNativeProfileSelection({ root, inventory, profiles, moduleCatalog });
     } else {
-      const resolved = resolveCapabilitySelection({
+      const supportedStableIds = request.surface === 'codex-native'
+        ? inventory.skills.filter((entry) => Array.isArray(entry.surfaces) && entry.surfaces.includes('codex-native')).map((entry) => entry.id)
+        : null;
+      const resolved = resolveCapabilitySurfaceSelection({
+        supportedStableIds,
         inventory,
         profiles,
         moduleCatalog,
@@ -279,12 +283,7 @@ function runtime(root, request) {
         policyVersion: inventory.profile_policy && inventory.profile_policy.version,
       });
       if (!resolved.ok) throw new Error(resolved.error.message);
-      const supportedStableIds = request.surface === 'codex-native'
-        ? inventory.skills.filter((entry) => Array.isArray(entry.surfaces) && entry.surfaces.includes('codex-native')).map((entry) => entry.id)
-        : null;
-      const bound = bindSurfaceSelection({ selection: resolved.value, surface: request.surface, supportedStableIds });
-      if (!bound.ok) throw new Error(bound.error.message);
-      profileSelection = bound.value;
+      profileSelection = resolved.value;
     }
   }
   const sourceCommit = resolveSourceCommit(root);

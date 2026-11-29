@@ -7,15 +7,12 @@
 // the build only; canonical skill sources are never edited.
 
 const path = require('node:path');
+const { rewriteNestedSkillMentions } = require('./package-reduction');
 
 const REFERENCE_ENTRY = 'REFERENCE.md';
 const ASSETS_DIR = 'assets';
 const ICON_FIELDS = Object.freeze(['composerIcon', 'logo', 'composerIconDark', 'logoDark']);
 const TOP_LEVEL_SKILL_MARKDOWN = /^skills\/[^/]+\/SKILL\.md$/;
-// A SKILL.md mention with an optional relative directory prefix, not part of a
-// longer path (a leading slash, word character, dot or dash blocks a match).
-const SKILL_MARKDOWN_MENTION = /(?<![\w/.-])((?:\.{1,2}\/|[\w.-]+\/)*)SKILL\.md/g;
-const BARE_SKILL_MARKDOWN = /(?<![\w/.-])SKILL\.md/g;
 
 // Prose that points at dhpk-repo harness paths (`.claude/rules/`, `.codex/agents/`)
 // a plugin-only install lacks. Each entry names the consumer-neutral wording that
@@ -68,28 +65,17 @@ function renamedReferenceDirs(files) {
   return files.filter((file) => isNestedSkillMarkdown(file.path)).map((file) => path.posix.dirname(file.path));
 }
 
-function insideAny(file, dirs) {
-  return dirs.some((dir) => file.startsWith(`${dir}/`));
-}
-
-// Rewrites mentions that resolve (relative to the file) to a renamed entry;
-// inside a renamed directory a bare SKILL.md means that directory's entry.
-function rewriteEntryMentions(file, entries, dirs) {
-  const base = path.posix.dirname(file.path);
-  const resolved = Buffer.from(file.bytes).toString('utf8').replace(SKILL_MARKDOWN_MENTION, (match, prefix) => (
-    entries.has(path.posix.normalize(path.posix.join(base, `${prefix}SKILL.md`)))
-      ? `${prefix}${REFERENCE_ENTRY}`
-      : match
-  ));
-  return insideAny(file.path, dirs) ? resolved.replace(BARE_SKILL_MARKDOWN, REFERENCE_ENTRY) : resolved;
-}
-
 function renameReferenceEntry(file, dirs, entries) {
   const renamed = isNestedSkillMarkdown(file.path)
     ? path.posix.join(path.posix.dirname(file.path), REFERENCE_ENTRY)
     : file.path;
   const bytes = file.path.endsWith('.md')
-    ? Buffer.from(rewriteEntryMentions(file, entries, dirs), 'utf8')
+    ? Buffer.from(rewriteNestedSkillMentions(Buffer.from(file.bytes).toString('utf8'), {
+      filePath: file.path,
+      entries,
+      dirs,
+      referenceEntry: REFERENCE_ENTRY,
+    }), 'utf8')
     : file.bytes;
   return { ...file, path: renamed, bytes };
 }
