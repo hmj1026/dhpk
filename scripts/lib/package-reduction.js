@@ -5,8 +5,8 @@ const path = require('node:path');
 // A Markdown mention may be file-relative (for example ../SKILL.md) or
 // package-root-relative (for example skills/a/references/b/SKILL.md). Only
 // known nested entries are rewritten; unrelated prose keeps its original text.
-const SKILL_MARKDOWN_MENTION = /(?<![\w/.-])((?:\.{1,2}\/|[\w.-]+\/)*)SKILL\.md/g;
-const BARE_SKILL_MARKDOWN = /(?<![\w/.-])SKILL\.md/g;
+const SKILL_MARKDOWN_MENTION = /(?<![\w/.-])((?:\.{1,2}\/|[\w.-]+\/)*)SKILL\.md(?![\w/-]|\.[\w-])/g;
+const BARE_SKILL_MARKDOWN = /(?<![\w/.-])SKILL\.md(?![\w/-]|\.[\w-])/g;
 
 function rewriteNestedSkillMentions(text, { filePath, entries, dirs, referenceEntry = 'REFERENCE.md' } = {}) {
   const base = path.posix.dirname(filePath);
