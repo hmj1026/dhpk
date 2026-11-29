@@ -461,4 +461,62 @@ test('read-only history path emits warning to stderr only and never fails or alt
   }
 });
 
+test('recovery history samples the selected Host and leaves unidentified versions unknown', () => {
+  const root = makeTempDir('dhpk-hist-recover-');
+  const historyFile = path.join(root, 'history.jsonl');
+  const journal = path.join(root, '.agents', '.dhpk-projection-journal.json');
+  const cursorReceipt = path.join(root, '.cursor', '.dhpk-installed.json');
+  for (const [host, version] of [['codex', '1.0.0'], ['cursor', '2.0.0']]) {
+    fs.mkdirSync(path.join(root, '.' + host));
+    fs.writeFileSync(path.join(root, '.' + host, '.dhpk-installed.json'), JSON.stringify({ plugin_version: version }));
+  }
+  fs.mkdirSync(path.dirname(journal));
+
+  function recover(journalContent) {
+    fs.writeFileSync(journal, journalContent);
+    const result = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', root, '--json'], {
+      cwd: ROOT, encoding: 'utf8',
+      env: { ...process.env, HOME: root, DHPK_INSTALL_HISTORY_FILE: historyFile },
+    });
+    assert.equal(result.status, 2, result.stderr);
+    return readJsonl(historyFile).at(-1);
+  }
+
+  const cursor = recover(JSON.stringify({ host: 'cursor' }));
+  assert.equal(cursor.surface, 'cursor');
+  assert.deepEqual(cursor.versions, {
+    before: { version: '2.0.0', state: 'present' },
+    after: { version: '2.0.0', state: 'present' },
+  });
+  fs.writeFileSync(cursorReceipt, '{');
+  assert.deepEqual(recover(JSON.stringify({ host: 'cursor' })).versions.before, { version: null, state: 'invalid' });
+  fs.unlinkSync(cursorReceipt);
+  assert.deepEqual(recover(JSON.stringify({ host: 'cursor' })).versions.before, { version: null, state: 'absent' });
+  const unknown = recover('{}');
+  assert.equal(unknown.surface, 'dhpk-install');
+  assert.deepEqual(unknown.versions, {
+    before: { version: null, state: 'unknown' },
+    after: { version: null, state: 'unknown' },
+  });
+  assert.equal(readJsonl(historyFile).length, 4);
+
+  fs.unlinkSync(journal);
+  fs.mkdirSync(path.join(root, '.git'));
+  const lock = path.join(root, '.agents', '.dhpk-install.lock');
+  fs.writeFileSync(lock, JSON.stringify({ host: 'cursor', pid: 2147483647 }));
+  const result = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', root, '--json'], {
+    cwd: ROOT, encoding: 'utf8',
+    env: { ...process.env, HOME: root, DHPK_INSTALL_HISTORY_FILE: historyFile },
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(JSON.parse(result.stdout).projectionJournal.state, 'RECOVERED');
+  const records = readJsonl(historyFile);
+  assert.equal(records.length, 5);
+  assert.equal(records[4].surface, 'cursor');
+  assert.deepEqual(records[4].versions, {
+    before: { version: null, state: 'absent' },
+    after: { version: null, state: 'absent' },
+  });
+});
+
 run('install-history');
