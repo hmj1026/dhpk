@@ -11,6 +11,11 @@ const path = require('node:path');
 const { recoverSharedProjection, inspectProjectionBlockers } = require('./shared-projection-bindings');
 const { recoverProjectSync } = require('./install-adapters/project-sync');
 const { lstatOrNull } = require('./bounded-filesystem');
+const { readHostReceiptSummary } = require('./install-history');
+
+// Internal metadata for Install History. Recovery reports serialize only the operation result.
+const recoveryReceiptSamples = Symbol('recoveryReceiptSamples');
+
 function parseRecoverArgs(argv) {
   const options = { projectRoot: process.cwd(), json: false, help: false };
   for (let index = 0; index < argv.length; index += 1) {
@@ -52,15 +57,25 @@ function recoverProjectionJournal(projectRoot, installerRoot, { historyDelegated
   if (!host) {
     return { ok: false, state: 'BLOCKED', code: 'HOST_UNKNOWN', message: 'neither .agents/.dhpk-projection-journal.json nor .agents/.dhpk-install.lock names a readable Host; inspect or remove them by hand, then rerun the Codex installer' };
   }
-  try {
-    if (host !== 'codex' && host !== 'cursor') return { ok: false, state: 'BLOCKED', code: 'UNKNOWN_HOST', message: `the Projection Journal names an unknown Host: ${host}` };
-    const outcome = recoverProjectSync({ host, pluginRoot: installerRoot, installerRoot, projectRoot, historyDelegated });
-    const output = `${outcome.stdout}${outcome.stderr}`.trim();
-    if (outcome.ok) return { ok: true, state: 'RECOVERED', host };
-    return { ok: false, state: 'BLOCKED', code: 'RECOVERY_FAILED', host, message: output };
-  } catch (error) {
-    return { ok: false, state: 'BLOCKED', code: 'RECOVERY_FAILED', host, message: `the ${host} installer could not run: ${error && error.message ? error.message : error}` };
+  if (host !== 'codex' && host !== 'cursor') {
+    return { ok: false, state: 'BLOCKED', code: 'UNKNOWN_HOST', message: `the Projection Journal names an unknown Host: ${host}` };
   }
+  const destRel = `.${host}`;
+  const before = historyDelegated ? readHostReceiptSummary(projectRoot, destRel) : null;
+  let result;
+  try {
+    const outcome = recoverProjectSync({ host, pluginRoot: installerRoot, installerRoot, projectRoot, historyDelegated });
+    result = outcome.ok
+      ? { ok: true, state: 'RECOVERED', host }
+      : { ok: false, state: 'BLOCKED', code: 'RECOVERY_FAILED', host, message: `${outcome.stdout}${outcome.stderr}`.trim() };
+  } catch (error) {
+    result = { ok: false, state: 'BLOCKED', code: 'RECOVERY_FAILED', host, message: `the ${host} installer could not run: ${error && error.message ? error.message : error}` };
+  }
+  if (!historyDelegated) return result;
+  return {
+    ...result,
+    [recoveryReceiptSamples]: { before, after: readHostReceiptSummary(projectRoot, destRel) },
+  };
 }
 
 function pathExists(file) {
@@ -108,4 +123,5 @@ module.exports = {
   parseRecoverArgs,
   recoverProject,
   formatRecoverReport,
+  recoveryReceiptSamples,
 };

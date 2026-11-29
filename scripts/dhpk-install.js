@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseRequest, helpFor, execute } = require('./lib/dhpk-install-lifecycle');
 const { formatStatusReport } = require('./lib/dhpk-install-status');
-const { formatRecoverReport } = require('./lib/dhpk-install-recover');
+const { formatRecoverReport, recoveryReceiptSamples } = require('./lib/dhpk-install-recover');
 const { appendInstallHistory, readPackageSourceVersion, readHostReceiptSummary } = require('./lib/install-history');
 
 const root = path.resolve(__dirname, '..');
@@ -57,18 +57,24 @@ function main(argv) {
     }
     const projectRoot = request.projectRoot ? path.resolve(request.projectRoot) : null;
     const receipt = (hostDir) => projectRoot && hostDir ? readHostReceiptSummary(projectRoot, hostDir) : null;
-    const destRel = hostDirs[request.surface];
-    const beforeCodex = request.recover ? receipt('.codex') : null;
-    const before = request.recover ? (beforeCodex?.state !== 'absent' ? beforeCodex : receipt('.cursor')) : receipt(destRel);
+    const recovering = request.action === 'recover';
+    const before = recovering ? null : receipt(hostDirs[request.surface]);
     const { inventory, ...manifests } = request.action === 'recover' ? {} : loadManifests();
     const result = execute(request, inventory, { ...manifests, root, sourceVersion });
     const exitCode = result.exitCode ?? (result.lifecycle.verdict === 'BLOCKED' ? 2 : 0);
     formatResult(request, result);
     if (request.action !== 'status') {
       const recoveredHost = result.projectionJournal?.host;
-      const surface = recoveredHost ? (recoveredHost === 'cursor' ? 'cursor' : 'codex-sync') : request.surface || 'dhpk-install';
-      const beforeVersion = before && { ...before, version: before.version || result.receiptVersion || null };
-      const afterVersion = request.action === 'plan' ? beforeVersion : receipt(hostDirs[surface]) || beforeVersion;
+      const recoverySurface = { cursor: 'cursor', codex: 'codex-sync' }[recoveredHost];
+      const surface = (recovering ? recoverySurface : request.surface) || 'dhpk-install';
+      const samples = result.projectionJournal?.[recoveryReceiptSamples];
+      const unknown = { version: null, state: 'unknown' };
+      const beforeVersion = recovering
+        ? samples?.before || unknown
+        : before && { ...before, version: before.version || result.receiptVersion || null };
+      const afterVersion = recovering
+        ? samples?.after || unknown
+        : request.action === 'plan' ? beforeVersion : receipt(hostDirs[surface]) || beforeVersion;
       appendInstallHistory({
         surface, action: request.action, scope: request.scope, projectRoot, sourceVersion,
         exitCode, verdict: result.verdict || result.lifecycle.verdict, reasonCodes: result.reasonCodes,
