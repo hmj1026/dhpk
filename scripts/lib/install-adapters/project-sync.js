@@ -174,15 +174,18 @@ function inspectProjectSyncPlan({ host, projectRoot, sourceRoot, mode, env }) {
     baseEnv: { ...env, PATH: '' },
   });
   const collisions = Array.isArray(plan?.collisions) ? plan.collisions : [];
-  const blockers = new Map();
+  const blockers = [];
+  const seenReasons = new Set();
   if (plan?.verdict === 'BLOCKED' && Array.isArray(plan.blockers)) {
     for (const blocker of plan.blockers) {
-      if (blocker.reasonCode !== 'UNOWNED_COLLISION' && !blockers.has(blocker.reasonCode)) {
-        blockers.set(blocker.reasonCode, blocker);
+      // Each unowned path has its own adoption instruction.
+      if (blocker.reasonCode === 'UNOWNED_COLLISION' || !seenReasons.has(blocker.reasonCode)) {
+        blockers.push(blocker);
+        seenReasons.add(blocker.reasonCode);
       }
     }
   }
-  return { plan, collisions, blockers: [...blockers.values()] };
+  return { plan, collisions, blockers };
 }
 
 function applyProjectSync(options, hooks) {
