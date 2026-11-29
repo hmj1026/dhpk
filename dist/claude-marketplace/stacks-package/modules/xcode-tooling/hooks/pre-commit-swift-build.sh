@@ -39,7 +39,13 @@ cmd="$(extract_tool_input command "$stdin_data")"
 [ -z "$cmd" ] && exit 0
 
 dhpk_inspect_command "$cmd"
-dhpk_load_commit_roots '[skip-swift-build]' 'pre-commit-swift' || exit 0
+commit_rc=0
+dhpk_load_commit_roots '[skip-swift-build]' 'pre-commit-swift' || commit_rc=$?
+case "$commit_rc" in
+    0) ;;
+    1) exit 0 ;;
+    *) exit 2 ;;
+esac
 
 swift_check_root() {
 local ROOT="$1"

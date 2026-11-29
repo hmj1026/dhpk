@@ -37,15 +37,24 @@ export DHPK_PROJECT_CONFIG_LOADED=1
 : "${DHPK_ACTIVE_MODULES:=$(dhpk_config_modules)}"
 [ -n "${DHPK_ACTIVE_MODULES:-}" ] || exit 0
 
-unset DHPK_INSPECT_CACHE DHPK_INSPECT_CACHE_CMD DHPK_INSPECT_CACHE_CWD
+export DHPK_ACTIVE_MODULES
+
+unset DHPK_GATE_ENVELOPE DHPK_GATE_CACHE_CMD DHPK_GATE_CACHE_CWD
 . "$PLUGIN_ROOT/scripts/hooks/_lib/payload.sh"
 . "$PLUGIN_ROOT/scripts/hooks/_lib/command-inspect.sh"
+
 _cmd="$(extract_tool_input command "$payload")"
+[ -n "$_cmd" ] && dhpk_inspect_command "$_cmd"
+
 _is_commit=0
-if [ -n "$_cmd" ]; then
-    dhpk_inspect_command "$_cmd"
-    dhpk_inspect_export_cache "$_cmd"
-    dhpk_command_has_commit && _is_commit=1
+if [ -n "$_cmd" ] && ! dhpk_command_is_trivial "$_cmd"; then
+    commit_rc=0
+    dhpk_command_has_commit || commit_rc=$?
+    case "$commit_rc" in
+        0) _is_commit=1 ;;
+        1) ;;
+        *) exit 2 ;;
+    esac
 fi
 
 # Inner deadlines and the 1800 second outer ceiling match the core Bash
