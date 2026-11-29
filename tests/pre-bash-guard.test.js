@@ -10,6 +10,15 @@
 const { test, run, assert } = require('./_lib/tinytest');
 const { runHook: runHookRaw } = require('./_lib/hookharness');
 
+test('core Bash hooks block a missing PreToolUse payload', () => {
+  for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+    for (const payload of ['', '   ']) {
+      const result = runHookRaw(hook, { payload });
+      assert.strictEqual(result.status, 2, `${hook}: ${result.stderr}`);
+    }
+  }
+});
+
 test('recursive scan blocks a tree exceeding its shared budget', () => {
   const fs = require('node:fs');
   const os = require('node:os');
