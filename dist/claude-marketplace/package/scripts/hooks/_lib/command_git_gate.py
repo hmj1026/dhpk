@@ -15,21 +15,14 @@ from credential_code import (
     COMMAND_LONG_OPTIONS,
     DATA_PRODUCERS,
     DIRECTORY_SAFE_OPTIONS,
-    GETOPT_OPTIONAL_LETTERS,
     GETOPT_VALUE_LETTERS,
     LONG_VALUE_OPTIONS,
     RELOCATING_WRAPPERS,
     SHELLS,
     STARTUP_WORDS,
     WRAPPERS,
-    _argument_text,
-    _flock_code,
-    _getopt_code,
-    _sg_code,
-    _shell_code,
-    _trap_action,
-    _watch_code,
     cluster_takes_next,
+    command_code,
     expand_aliases,
     option_keeps_directory,
 )
@@ -3144,7 +3137,8 @@ def inspect_command(command, cwd):
                             tail = ' '.join(w.value for w in sws[sh_idx + 1:])
                             if 'SHELL' in var_values and any(verb in tail for verb in GATED_GIT_VERBS):
                                 note_unsupported('dynamic command word before git')
-                            scode, sargs = _shell_code(sws[sh_idx + 1:])
+                            coded = command_code('bash', sws[sh_idx + 1:])
+                            scode, sargs = coded['shell_code'], coded['shell_args']
                             if sargs and any(
                                 w.value in GATED_GIT_VERBS or _is_risky_flag_value(w.value, 'commit')
                                 for w in sargs
@@ -3231,7 +3225,7 @@ def inspect_command(command, cwd):
                                         if is_risky_folded_git_command(hv):
                                             note_unsupported('risky git in function eval')
                             elif bh in SHELLS:
-                                scode, _ = _shell_code(bws[1:])
+                                scode = command_code('bash', bws[1:])['shell_code']
                                 if scode is not None:
                                     c_tok = next((w for w in bws[1:] if w.value == scode), None)
                                     c_hits = _resolve_word_taints(c_tok, fn_pos, fn_locals) if c_tok else [scode]
@@ -3244,7 +3238,7 @@ def inspect_command(command, cwd):
                                 if is_risky_folded_git_command(tv):
                                     note_unsupported('risky git command in eval')
                     elif hname in SHELLS:
-                        scode, _ = _shell_code(sws[sh_idx + 1:])
+                        scode = command_code('bash', sws[sh_idx + 1:])['shell_code']
                         if scode is not None:
                             c_tok = next((w for w in sws[sh_idx + 1:] if w.value == scode), None)
                             for tv in (_resolve_word_taints(c_tok, taint_pos) if c_tok else []):
@@ -3596,7 +3590,7 @@ def inspect_command(command, cwd):
                 # The action runs later, outside the cwd this walk can follow.
                 # A parameter that is the whole action has no visible command.
                 # A parameter later in a visible command (`rm -f $tmp`) does not.
-                act = _trap_action(rest)
+                act = command_code('trap', rest)['shell_code']
                 before_ops = len(result.git_ops)
                 act_unseen = bool(act) and (
                     act.lstrip().startswith('${')
@@ -3884,7 +3878,7 @@ def inspect_command(command, cwd):
                     if remote_code.strip():
                         walk_text(remote_code, '', 'unresolved', depth + 1, via_ssh=True)
             elif cmd_name == 'flock':
-                fc = _flock_code(rest)
+                fc = command_code('flock', rest)['strings']
                 if fc:
                     nested.extend(fc)
                 else:
@@ -3892,7 +3886,7 @@ def inspect_command(command, cwd):
                     if gp is not None:
                         nested.append(' '.join(shlex.quote(w.value) for w in rest[gp:]))
             elif cmd_name == 'watch':
-                wc = _watch_code(rest)
+                wc = command_code('watch', rest)['shell_code']
                 if wc:
                     nested.append(wc)
                 if any(w.value.startswith('--unknown') for w in rest):
@@ -3900,7 +3894,7 @@ def inspect_command(command, cwd):
                 elif rest and any(getattr(w, '_quoted', False) and 'git' in w.value and any(v in w.value for v in GATED_GIT_VERBS) for w in rest):
                     note_unsupported('unmodelled wrapper before git')
             elif cmd_name in GETOPT_VALUE_LETTERS:
-                nested.extend(_getopt_code(rest, GETOPT_VALUE_LETTERS[cmd_name], GETOPT_OPTIONAL_LETTERS.get(cmd_name, '')))
+                nested.extend(command_code(cmd_name, rest)['strings'])
                 if any(w.value.startswith('--unknown') for w in rest) and any('git' in w.value for w in rest):
                     note_unsupported('wrapper with unmodelled options before git')
             elif cmd_name in ('awk', 'gawk', 'mawk', 'sed'):
@@ -3914,7 +3908,7 @@ def inspect_command(command, cwd):
                     if inv.sub in GATED_GIT_VERBS or not inv.sub or inv.no_verify > 0 or dyn_sub or trans_flag:
                         note_unsupported('unmodelled wrapper before git')
             elif cmd_name == 'sg':
-                sc = _sg_code(rest)
+                sc = command_code('sg', rest)['shell_code']
                 if sc:
                     nested.append(sc)
 
@@ -4035,7 +4029,7 @@ def inspect_command(command, cwd):
                 return False
             # `bash -c 'echo hi'` or `bash script.sh` ignores stdin unless `-s` / `/dev/stdin` is given
             s_rest = s.words[s.head_index + 1:]
-            sc, _ = _shell_code(s_rest)
+            sc = command_code('bash', s_rest)['shell_code']
             if sc is not None:
                 return any(w.value in ('-s', '/dev/stdin', '/dev/fd/0') for w in s_rest)
             non_opts = [w.value for w in s_rest if not w.value.startswith('-')]

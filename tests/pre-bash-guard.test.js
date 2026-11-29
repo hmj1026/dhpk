@@ -264,6 +264,16 @@ test('redirection to .env.template is allowed (template allowlist)', () => {
   assert.strictEqual(res.status, 0, `expected allowed, got blocked: ${res.stderr}`);
 });
 
+test('redirection to .env.dist is allowed by the credential-policy templates', () => {
+  const res = runHook('echo x > .env.dist');
+  assert.strictEqual(res.status, 0, `expected allowed, got blocked: ${res.stderr}`);
+});
+
+test('redirection to .env.schema is blocked because it is not a credential-policy template', () => {
+  const res = runHook('echo x > .env.schema');
+  assert.strictEqual(res.status, 2, `expected blocked, got ${res.status} / ${res.stderr}`);
+});
+
 test('redirection to .env.template.production is blocked', () => {
   const res = runHook('echo x > .env.template.production');
   assert.strictEqual(res.status, 2, `expected blocked, got ${res.status} / ${res.stderr}`);
