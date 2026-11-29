@@ -8,6 +8,7 @@
 const path = require('node:path');
 const { normalizePortableFrontmatter } = require('./agent-plugin-package');
 const { buildRuntimeDataFile } = require('./public-plugin-tree');
+const { rewriteNestedSkillMentions: rewritePackageSkillMentions } = require('./package-reduction');
 
 const DIRECTORY_PLUGIN_NAME = 'dhpk-lite';
 const DIRECTORY_DISPLAY_NAME = 'DHPK Dev Harness (Lite)';
@@ -39,8 +40,6 @@ const DIRECTORY_MANUAL_ENTRY_BODIES = Object.freeze({
 });
 const REFERENCE_ENTRY = 'REFERENCE.md';
 const TOP_LEVEL_SKILL_MARKDOWN = /^skills\/[^/]+\/SKILL\.md$/;
-const SKILL_MARKDOWN_MENTION = /(?<![\w/.-])((?:\.{1,2}\/|[\w.-]+\/)*)SKILL\.md/g;
-const BARE_SKILL_MARKDOWN = /(?<![\w/.-])SKILL\.md/g;
 
 // Public catalog skills shipped by the Directory Plugin (all 17 skills; the 6
 // script-backed skills run via references/manual-procedure.md in mode: manual).
@@ -275,17 +274,7 @@ function stripYamlFrontmatter(markdownText) {
 }
 
 function rewriteNestedSkillMentions(filePath, text, entries, dirs) {
-  const base = path.posix.dirname(filePath);
-  const resolved = String(text).replace(SKILL_MARKDOWN_MENTION, (match, prefix) => {
-    const relTarget = path.posix.normalize(path.posix.join(base, `${prefix}SKILL.md`));
-    const rootTarget = prefix ? path.posix.normalize(`${prefix}SKILL.md`) : '';
-    return (entries.has(relTarget) || (rootTarget && entries.has(rootTarget)))
-      ? `${prefix}${REFERENCE_ENTRY}`
-      : match;
-  });
-  return dirs.some((dir) => filePath.startsWith(`${dir}/`))
-    ? resolved.replace(BARE_SKILL_MARKDOWN, REFERENCE_ENTRY)
-    : resolved;
+  return rewritePackageSkillMentions(text, { filePath, entries, dirs, referenceEntry: REFERENCE_ENTRY });
 }
 
 // A removed script is first replaced by this sentinel. Then each code block that

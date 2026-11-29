@@ -6,6 +6,7 @@
 
 const { findInternalPathReferences } = require('./public-plugin-paths');
 const { unquote } = require('./agent-frontmatter');
+const { checkDirectoryPluginReport } = require('./directory-plugin-conformance');
 
 const MANIFEST_PATHS = Object.freeze(['plugin.json', '.codex-plugin/plugin.json']);
 const CLAUDE_VALIDATE_TIMEOUT_MS = 120000;
@@ -518,4 +519,4 @@ function checkAgyPlugin(files, { version } = {}) {
   return [...errors, ...foreignTokenErrors(files, AGY_LABEL)];
 }
 
-module.exports = { checkPublicPlugin, checkDirectoryPlugin, checkCursorPlugin, checkAgyPlugin, runClaudeValidate };
+module.exports = { checkPublicPlugin, checkDirectoryPlugin, checkDirectoryPluginReport, checkCursorPlugin, checkAgyPlugin, runClaudeValidate };

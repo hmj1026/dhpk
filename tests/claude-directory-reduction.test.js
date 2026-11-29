@@ -588,6 +588,16 @@ test('reduceToDirectoryPlugin reduces a Full Plugin map purely, admits manual-pr
   }
 });
 
+test('Directory reduction rewrites root-relative mentions of a known nested entry', () => {
+  const input = sampleFullPluginMap();
+  input.set('skills/change-verdict/guide.md', entry('See skills/change-verdict/references/project-audit/SKILL.md.\n'));
+  const output = reduceToDirectoryPlugin(input, { version: VERSION });
+  assert.strictEqual(
+    output.get('skills/change-verdict/guide.md').content.toString('utf8'),
+    'See skills/change-verdict/references/project-audit/REFERENCE.md.\n',
+  );
+});
+
 test('reduceToDirectoryPlugin README counts follow the shipped skills and agents', () => {
   const output = reduceToDirectoryPlugin(sampleFullPluginMap(), { version: VERSION });
   const keys = [...output.keys()];

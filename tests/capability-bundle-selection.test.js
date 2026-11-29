@@ -347,6 +347,17 @@ test('receipt selection preserves compat-v1 until explicit migration', () => {
   assert.strictEqual(migration.value.newSelection.profileId, 'minimal');
 });
 
+test('canonical surface selection preserves the resolver and binding results', () => {
+  const { inventory, profiles, moduleCatalog } = fixture();
+  const surface = 'agent-plugin';
+  const input = { inventory, profiles, moduleCatalog, surface, profileId: 'common' };
+  const canonical = selection.resolveCapabilitySelection(input);
+  assert.strictEqual(canonical.ok, true);
+  assert.deepStrictEqual(selection.resolveCapabilitySurfaceSelection(input),
+    selection.bindSurfaceSelection({ selection: canonical.value, surface }));
+  assert.strictEqual(selection.resolveCapabilitySurfaceSelection({ ...input, profileId: 'missing' }).stage, 'resolve');
+});
+
 test('historical receipt selection preserves exact retired IDs without materializing them', () => {
   const source = fixture();
   const recordedIds = ['retired-id', 'core-01'];

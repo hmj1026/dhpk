@@ -51,7 +51,7 @@ const {
 } = require('../lib/publication-conformance');
 const { validateDirectoryPlugin } = require('./validate-directory-plugin');
 const { NATIVE_RECEIPT_FILES, publicPluginTreeDrift } = require('../lib/public-plugin-tree');
-const { resolveCapabilitySelection, bindSurfaceSelection } = require('../lib/capability-bundle-selection');
+const { resolveCapabilitySelection, bindSurfaceSelection, resolveCapabilitySurfaceSelection } = require('../lib/capability-bundle-selection');
 const {
   isOnDemandSurface,
   onDemandPackageDir,
@@ -168,7 +168,7 @@ function profileSelectionFromReceipt({ root, receipt, surface, inventory, profil
   // compiler plan includes its normalized profile definition and source
   // fingerprints too, so reconstruct the same complete selection used by the
   // distribution command instead of fabricating a partial authority object.
-  const resolved = resolveCapabilitySelection({
+  const resolved = resolveCapabilitySurfaceSelection({
     inventory,
     profiles,
     moduleCatalog,
@@ -179,11 +179,11 @@ function profileSelectionFromReceipt({ root, receipt, surface, inventory, profil
     sourceInputs: { profileId: standalone ? null : receipt.profileId, skillIds: [], standaloneSkillIds: standalone ? receipt.requestedStableIds : [] },
     policyVersion: inventory.profile_policy && inventory.profile_policy.version,
   });
-  if (!resolved.ok) throw new Error(`${surface} profile selection cannot be resolved: ${resolved.error.message}`);
-  const bound = bindSurfaceSelection({ selection: resolved.value, surface });
-  if (!bound.ok) throw new Error(`${surface} profile selection cannot be bound: ${bound.error.message}`);
-
-  const expected = bound.value;
+  if (!resolved.ok) {
+    const action = resolved.stage === 'bind' ? 'bound' : 'resolved';
+    throw new Error(`${surface} profile selection cannot be ${action}: ${resolved.error.message}`);
+  }
+  const expected = resolved.value;
   const receiptEmitted = receipt.emittedStableIds || receipt.selectedStableIds;
   if (JSON.stringify(receipt.selectedStableIds) !== JSON.stringify(expected.selectedStableIds)
     || JSON.stringify(receiptEmitted) !== JSON.stringify(expected.emittedStableIds)
