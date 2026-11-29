@@ -353,6 +353,20 @@ test('Directory Plugin built from the committed tree passes conformance and clau
   assert.strictEqual(result.conformance, 'PASS');
 });
 
+test('directory verification fails when the required dhpk-lite package is missing', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-missing-lite-'));
+  try {
+    fs.cpSync(path.join(ROOT, 'dist', 'claude-marketplace'), path.join(root, 'dist', 'claude-marketplace'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(root, 'package.json'));
+    const result = verifyDirectoryPlugin({ root });
+    assert.strictEqual(result.structural, 'FAIL');
+    assert.strictEqual(result.conformance, 'FAIL');
+    assert.ok(result.errors.some((error) => error.startsWith('dhpk-lite is missing:')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('directory-plugin is a selectable verifier surface with no dependencies', () => {
   assert.deepStrictEqual(resolveSurfaceSelection(['directory-plugin']), {
     ok: true, requested: ['directory-plugin'], resolved: ['directory-plugin'],

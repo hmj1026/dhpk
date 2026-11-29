@@ -252,7 +252,12 @@ function inspectLocalMarketplaceFreshness({ pluginsDir, pluginKey, pluginName, p
     const records = document.plugins?.[pluginKey];
     if (!Array.isArray(records)) return null;
     const applicable = resolveApplicableClaudePluginRecords(document, { projectRoot, pluginIds: [pluginKey] });
-    const record = applicable.find(({ scope }) => scope === 'local' || scope === 'project')
+    const currentProject = isNonEmptyString(projectRoot) ? realpathOrResolve(projectRoot) : null;
+    // Freshness uses the exact project receipt before falling back to user scope.
+    const record = applicable.find((entry) => {
+      if (!currentProject || (entry.scope !== 'local' && entry.scope !== 'project')) return false;
+      return realpathOrResolve(entry.projectPath || entry.project_path) === currentProject;
+    })
       || applicable.find(({ scope }) => scope === 'user')
       || records.find((entry) => isObject(entry) && entry.scope && !entry.projectPath && !entry.project_path);
     const installed = record?.version;

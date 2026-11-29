@@ -2645,7 +2645,7 @@
       "sourcePath": "scripts/lib/host-registry-state.js",
       "destination": "skills/harness-setup/scripts/lib/host-registry-state.js",
       "kind": "packaging-resource",
-      "sha256": "d5aaa127adf3cfe9bc9bd4a98e6bef2e6d49ba4b30ac62e0d5e8a31618577314"
+      "sha256": "64f1a1134e155cc5685da4fdf718bcc369d6f9dec2d74c8c1919c269abae1f56"
     },
     {
       "skillId": "harness-setup",

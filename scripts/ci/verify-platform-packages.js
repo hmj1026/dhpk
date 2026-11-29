@@ -349,7 +349,7 @@ function verifyPublicPlugin({ root, inventory }) {
   return publicPluginResult(errors, compiled.files.length);
 }
 
-// Directory Plugin: read each committed Claude package (core and dhpk-stacks),
+// Directory Plugin: read the committed Core, Stacks, and Lite Claude packages,
 // run the conformance rules, then let the Claude CLI validate it with the
 // directory profile.  The reported file count is the core package's.
 const DIRECTORY_PACKAGES = Object.freeze([
@@ -372,7 +372,9 @@ function verifyDirectoryPlugin({ root }) {
     errors.push(...found.map((error) => (label === 'Directory Plugin' ? error : `${label}: ${error}`)));
   }
   const directoryPluginDir = path.join(root, 'dist', 'claude-directory', 'package');
-  if (fs.existsSync(directoryPluginDir)) {
+  if (!fs.existsSync(directoryPluginDir)) {
+    errors.push(`dhpk-lite is missing: ${directoryPluginDir}`);
+  } else {
     const gate = validateDirectoryPlugin(directoryPluginDir, { root, version: readSourceVersion(root) });
     for (const err of gate.errors) errors.push(`dhpk-lite: ${err.file} (${err.rule}): ${err.message}`);
     for (const error of runClaudeValidate(directoryPluginDir)) errors.push(`dhpk-lite: ${error}`);
