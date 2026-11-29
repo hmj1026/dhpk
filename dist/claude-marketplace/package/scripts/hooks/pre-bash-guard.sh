@@ -13,7 +13,6 @@ _GATE_PY="$_HOOK_LIB/command_gate.py"
 . "$_HOOK_LIB/command-inspect.sh"
 
 payload="$(dhpk_read_payload)"
-[ -z "$payload" ] && exit 0
 
 if [ "${DHPK_PROJECT_CONFIG_LOADED:-0}" != "1" ]; then
     . "$_HOOK_LIB/load-project-config.sh"

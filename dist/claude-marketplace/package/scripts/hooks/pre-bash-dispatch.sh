@@ -25,7 +25,6 @@ dhpk_plugin_root "$_dhpk_hooks_dir" || {
 
 . "$PLUGIN_ROOT/scripts/hooks/_lib/session-env.sh"
 payload="$(dhpk_read_payload)"
-[ -z "$payload" ] && exit 0
 
 # Overlay project pluginConfigs so module selection respects per-project settings.
 . "$PLUGIN_ROOT/scripts/hooks/_lib/load-project-config.sh"
