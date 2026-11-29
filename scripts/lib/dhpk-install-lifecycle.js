@@ -135,6 +135,10 @@ function parseRequest(argv) {
     validateTrailingHelpArgs(argv.slice(1));
     return Object.freeze({ help: true, surface: null, action: null });
   }
+  if (argv.includes('--recover')) {
+    const { parseRecoverArgs } = require('./dhpk-install-recover');
+    return Object.freeze({ ...parseRecoverArgs(argv), recover: true, action: 'recover', scope: 'project', surface: null });
+  }
   if (argv[0] === 'status') return parseAllStatusRequest(argv.slice(1));
   const [surface, action, ...rest] = argv;
   if (surface.startsWith('-')) rejectLeadingOption(surface, action);
@@ -148,7 +152,7 @@ function parseRequest(argv) {
   }
   if (!action) throw failure('usage: dhpk install <surface> <action> [options]');
   if (action.startsWith('-')) rejectLeadingOption(action, rest[0]);
-  if (!ACTIONS.includes(action)) throw failure(`unknown action '${action}'`);
+  if (!ACTIONS.includes(action) && !(action === 'recover' && ['codex-sync', 'cursor'].includes(surface))) throw failure(`unknown action '${action}'`);
   let help = false;
   const request = {
     surface,
@@ -412,15 +416,10 @@ function readOnlyResult(request, inventory, selectionConfig) {
 }
 
 function unsupportedWriteResult(request) {
-  const legacy = request.surface === 'codex-sync'
-    ? 'Use scripts/hooks/install-codex-skills.sh for the retained schema-v3 Codex sync route.'
-    : request.surface === 'cursor'
-      ? 'Use scripts/hooks/install-cursor-harness.sh for the supported schema-v3 Cursor project-local route.'
-      : 'This lifecycle action is not enabled until its adapter has receipt and ArtifactStore characterization.';
   return createLifecycleResult({
     lifecycleVerdict: 'BLOCKED', request,
     diagnostics: [{ code: 'NOT_IMPLEMENTED', message: `${request.surface} ${request.action} is not enabled` }],
-    remediation: [legacy],
+    remediation: ['This lifecycle action is not enabled until its adapter has receipt and ArtifactStore characterization.'],
   });
 }
 
@@ -444,10 +443,108 @@ function statusResult(request, inventory, selectionConfig = {}) {
   });
 }
 
-function execute(request, inventory, selectionConfig = {}) {
+const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'cursor' });
+
+function projectSyncResult(request, host, selectionConfig) {
+  const { planProjectSync, applyProjectSync, looksLikeProjectRoot } = require('./install-adapters/project-sync');
+  const boundary = require('./plan-boundary-envelope');
+  const planning = request.action === 'plan';
+  const blocked = (reasonCode, message, guidance) => {
+    const remediation = guidance ? boundary.manualRemediation(guidance) : [];
+    const blocker = boundary.blocker({ reasonCode, message, remediation });
+    return {
+      ...createLifecycleResult({ lifecycleVerdict: 'BLOCKED', request, diagnostics: [{ code: reasonCode, message }], remediation }),
+      ...boundary.blockedEnvelope([blocker]),
+      ok: false,
+      exitCode: 2,
+      reasonCodes: [reasonCode],
+    };
+  };
+  if (!request.projectRoot) return blocked('PROJECT_ROOT_REQUIRED', `${request.surface} ${request.action} requires --project-root <dir>`);
+  const projectRoot = path.resolve(request.projectRoot);
+  if (request.mode === 'client-managed') {
+    return blocked('UNSUPPORTED_MODE', `${request.surface} supports --mode copy, symlink, or auto`, 'Re-run with --mode copy, symlink, or auto.');
+  }
+  if (request.action !== 'uninstall' && !request.yes && !looksLikeProjectRoot(projectRoot)) {
+    return blocked('NOT_A_PROJECT_ROOT', `'${projectRoot}' does not look like a project root`, 'Re-run with --yes to bypass this check.');
+  }
+  const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
+  const run = planning ? planProjectSync : applyProjectSync;
+  const outcome = run({
+    host,
+    pluginRoot: root,
+    projectRoot,
+    mode: request.mode === 'copy' ? 'copy' : 'symlink',
+    modeExplicit: request.mode !== 'auto',
+    update: planning || request.action === 'update',
+    uninstall: request.action === 'uninstall',
+    plan: request.dryRun,
+    skillIds: request.skillIds || [],
+    baseEnv: selectionConfig.env || process.env,
+  }, selectionConfig.installerHooks);
+  const { plan, exitCode, verdict, reasonCodes, blockers, remediation, counts, stdout, stderr } = outcome;
+  const lifecycleVerdict = planning && exitCode !== 2 ? 'NOT_RUN'
+    : !outcome.ok ? 'BLOCKED'
+      : request.dryRun ? 'NOT_RUN' : 'INSTALL_PASS';
+  const diagnostics = reasonCodes.map((code) => ({
+    code, message: blockers.find((item) => item.reasonCode === code)?.message || code,
+  }));
+  const installer = { exitCode, stderr: stderr.split('\n').filter(Boolean) };
+  if (!planning) installer.stdout = stdout.split('\n').filter(Boolean);
+  return {
+    ...createLifecycleResult({ lifecycleVerdict, request, plan: planning ? plan : null, diagnostics, remediation }),
+    ...(planning && plan ? boundary.envelope(verdict, { ...plan, remediation }) : { verdict: lifecycleVerdict }),
+    ok: outcome.ok,
+    exitCode: planning ? exitCode : lifecycleVerdict === 'BLOCKED' ? 2 : 0,
+    reasonCodes,
+    blockers,
+    counts,
+    installer,
+  };
+}
+
+function recoveryResult(request, selectionConfig) {
+  const { recoverProject } = require('./dhpk-install-recover');
+  const installerRoot = selectionConfig.root || path.resolve(__dirname, '..', '..');
+  if (!request.projectRoot) {
+    return {
+      ...createLifecycleResult({
+        lifecycleVerdict: 'BLOCKED', request,
+        diagnostics: [{ code: 'PROJECT_ROOT_REQUIRED', message: 'Recovery requires --project-root <dir>.' }],
+      }),
+      ok: false, exitCode: 2, verdict: 'BLOCKED', reasonCodes: ['PROJECT_ROOT_REQUIRED'],
+    };
+  }
+  const projectRoot = path.resolve(request.projectRoot);
+  let report;
+  try {
+    report = recoverProject({ projectRoot, installerRoot, historyDelegated: true });
+  } catch (error) {
+    report = { ok: false, projectRoot, sharedProjection: { state: 'BLOCKED', code: 'RECOVERY_FAILED', message: error.message }, installerJournals: [] };
+  }
+  const reasonCodes = report.ok ? [] : [...new Set([
+    report.projectionJournal?.code, report.sharedProjection?.code,
+    ...report.installerJournals.map((item) => item.code || 'UNREADABLE_TRANSACTION_JOURNAL'),
+  ].filter(Boolean))];
+  const verdict = report.ok ? 'INSTALL_PASS' : 'BLOCKED';
+  return { ...report, request, lifecycle: { verdict }, verdict, reasonCodes, exitCode: report.ok ? 0 : 2 };
+}
+
+function executeAction(request, inventory, selectionConfig = {}) {
+  const host = request.scope === 'project' && PROJECT_SYNC_HOSTS[request.surface];
+  if (request.action === 'recover') return request.recover || host ? recoveryResult(request, selectionConfig) : unsupportedWriteResult(request);
+  if (host && (['install', 'update', 'uninstall'].includes(request.action) || (request.action === 'plan' && request.projectRoot))) {
+    return projectSyncResult(request, host, selectionConfig);
+  }
   if (request.action === 'status') return statusResult(request, inventory, selectionConfig);
   if (request.action === 'plan' || request.action === 'verify') return readOnlyResult(request, inventory, selectionConfig);
   return unsupportedWriteResult(request);
+}
+
+function execute(request, inventory, selectionConfig = {}) {
+  const result = executeAction(request, inventory, selectionConfig);
+  if (result.reasonCodes) return result;
+  return { ...result, reasonCodes: (result.diagnostics || []).map((diagnostic) => diagnostic.code).filter(Boolean) };
 }
 
 module.exports = {

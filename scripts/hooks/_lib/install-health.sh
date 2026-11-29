@@ -38,177 +38,19 @@ DHPK_PLUGIN_NAME="${DHPK_PLUGIN_NAME:-dhpk}"
 # (design D6: minor or major, never patch; design D4: never for a
 # directory-source marketplace). Project-level pin policy is applied by
 # dhpk_version_message, not here.
-dhpk_version_state() {
-    local project_root="${CLAUDE_PROJECT_DIR:-$PWD}"
-    command -v python3 >/dev/null 2>&1 || return 0
-    [ -d "$DHPK_PLUGINS_DIR" ] || return 0
-
-    DHPK_PLUGINS_DIR="$DHPK_PLUGINS_DIR" \
-    DHPK_PLUGIN_KEY="$DHPK_PLUGIN_KEY" \
-    DHPK_PLUGIN_NAME="$DHPK_PLUGIN_NAME" \
-    DHPK_PROJECT_DIR="$project_root" \
-    python3 <<'PY' 2>/dev/null || return 0
-import json, os, sys
-from datetime import datetime, timezone
-
-root = os.environ["DHPK_PLUGINS_DIR"]
-key = os.environ["DHPK_PLUGIN_KEY"]
-name = os.environ["DHPK_PLUGIN_NAME"]
-project_root = os.environ.get("DHPK_PROJECT_DIR") or os.getcwd()
-
-
-def load(path):
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
-def bail():
-    sys.exit(0)
-
-
-try:
-    installed_state = load(os.path.join(root, "installed_plugins.json"))
-    marketplaces = load(os.path.join(root, "known_marketplaces.json"))
-except Exception:
-    bail()
-
-records = (installed_state.get("plugins") or {}).get(key)
-if not isinstance(records, list) or not records:
-    bail()
-
-
-def normalized_path(path):
-    try:
-        return os.path.normcase(os.path.realpath(os.path.abspath(str(path))))
-    except Exception:
-        return ""
-
-
-current_project = normalized_path(project_root)
-selected = None
-for record in records:
-    if not isinstance(record, dict):
-        continue
-    scope = record.get("scope") or "user"
-    record_project = record.get("projectPath") or record.get("project_path")
-    if scope != "user" and record_project and normalized_path(record_project) == current_project:
-        selected = record
-        break
-
-if selected is None:
-    for record in records:
-        if isinstance(record, dict) and (record.get("scope") or "user") == "user":
-            selected = record
-            break
-
-if selected is None:
-    # A project record with an explicit path belongs to that project only. Do
-    # not silently advise updating another project's installation when there
-    # is no user-scoped fallback. Legacy records without a path remain usable.
-    selected = next(
-        (
-            record
-            for record in records
-            if isinstance(record, dict)
-            and (record.get("scope") or "user") != "user"
-            and not (record.get("projectPath") or record.get("project_path"))
-        ),
-        None,
-    )
-if selected is None:
-    bail()
-
-installed = selected.get("version") or ""
-if not installed or installed == "unknown":
-    bail()
-scope = selected.get("scope") or "user"
-
-# The marketplace is the part of the key after "@"; fall back to the plugin name.
-marketplace_name = key.split("@", 1)[1] if "@" in key else name
-entry = marketplaces.get(marketplace_name)
-if not isinstance(entry, dict):
-    bail()
-
-source = ((entry.get("source") or {}).get("source")) or "unknown"
-location = entry.get("installLocation") or ""
-if not location:
-    bail()
-
-try:
-    catalog = load(os.path.join(location, ".claude-plugin", "marketplace.json"))
-except Exception:
-    bail()
-
-# Select by NAME. A marketplace commonly lists many plugins.
-plugin_entry = None
-for candidate in catalog.get("plugins") or []:
-    if isinstance(candidate, dict) and candidate.get("name") == name:
-        plugin_entry = candidate
-        break
-if plugin_entry is None:
-    bail()
-
-src = plugin_entry.get("source")
-if isinstance(src, dict):
-    rel = src.get("path") or "./"
-elif isinstance(src, str):
-    rel = src
-else:
-    rel = "./"
-
-try:
-    plugin_dir = os.path.normpath(os.path.join(location, rel))
-    available = load(os.path.join(plugin_dir, ".claude-plugin", "plugin.json")).get("version") or ""
-except Exception:
-    bail()
-if not available:
-    bail()
-
-
-def parts(v):
-    out = []
-    for chunk in str(v).split("-")[0].split(".")[:3]:
-        try:
-            out.append(int(chunk))
-        except ValueError:
-            out.append(0)
-    while len(out) < 3:
-        out.append(0)
-    return out
-
-
-a, b = parts(installed), parts(available)
-if a == b:
-    gap = "none"
-elif a > b:
-    gap = "ahead"
-elif a[0] != b[0]:
-    gap = "major"
-elif a[1] != b[1]:
-    gap = "minor"
-else:
-    gap = "patch"
-
-# D4: a directory-source marketplace's "available version" is a live working
-# tree that moves with development. Never a question.
-ask = 1 if (gap in ("minor", "major") and source != "directory") else 0
-
-age_days = -1
-stamp = entry.get("lastUpdated")
-if stamp:
-    try:
-        parsed = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        age_days = max(0, int((datetime.now(timezone.utc) - parsed).total_seconds() // 86400))
-    except Exception:
-        age_days = -1
-
-print(
-    "installed=%s available=%s gap=%s ask=%d scope=%s source=%s age_days=%d"
-    % (installed, available, gap, ask, scope, source, age_days)
+dhpk__host_registry() (
+    command -v node >/dev/null 2>&1 || exit 0
+    local hooks_dir
+    hooks_dir="$(cd -P "${BASH_SOURCE[0]%/*}/.." 2>/dev/null && pwd)" || exit 0
+    . "$hooks_dir/_lib/plugin-root.sh"
+    dhpk_plugin_root "$hooks_dir" 2>/dev/null || exit 0
+    node "$PLUGIN_ROOT/scripts/lib/host-registry-state.js" "$@" 2>/dev/null || true
 )
-PY
+
+dhpk_version_state() {
+    [ -d "$DHPK_PLUGINS_DIR" ] || return 0
+    dhpk__host_registry --mode session-freshness --project-root "${CLAUDE_PROJECT_DIR:-$PWD}" \
+        --plugins-dir "$DHPK_PLUGINS_DIR" --plugin-key "$DHPK_PLUGIN_KEY" --plugin-name "$DHPK_PLUGIN_NAME"
 }
 
 # dhpk__version_field <state-line> <key> — pull one value out of a state line.
@@ -226,37 +68,6 @@ dhpk__fetch_age_phrase() {
         1)  printf '1 day ago' ;;
         *)  printf '%s days ago' "$1" ;;
     esac
-}
-
-# dhpk__pin_ranges <project-root> — prints the pin file's verified range
-# prefixes, one per line. Prints nothing when there is no pin file.
-dhpk__pin_ranges() {
-    local pin="$1/.claude/dhpk-versions.json"
-    [ -f "$pin" ] || return 0
-    command -v python3 >/dev/null 2>&1 || return 0
-    python3 - "$pin" <<'PY' 2>/dev/null || true
-import json, sys
-try:
-    with open(sys.argv[1], "r", encoding="utf-8") as f:
-        pins = json.load(f)
-except Exception:
-    sys.exit(0)
-for item in pins.get("verified") or []:
-    rng = (item.get("range") or "").strip().replace(".x", "").rstrip(".")
-    if rng:
-        print(rng)
-PY
-}
-
-dhpk__version_covered() {
-    local version="$1" prefix
-    shift
-    while IFS= read -r prefix; do
-        [ -n "$prefix" ] || continue
-        [ "$version" = "$prefix" ] && return 0
-        case "$version" in "$prefix".*) return 0 ;; esac
-    done
-    return 1
 }
 
 # dhpk__version_update_command <scope> — render the non-interactive update
@@ -283,11 +94,11 @@ dhpk__version_update_command() {
 # project has still expressed a policy; recommending an upgrade it has not
 # blessed would push the user into the exact state the next session flags.
 # Optional $1: a state line from a prior dhpk_version_state call. Passing it
-# avoids a second python3 spawn on the session-start hot path; omitting it
+# avoids a second Node.js invocation on the session-start hot path; omitting it
 # keeps the function usable on its own.
 dhpk_version_message() {
     local root="${CLAUDE_PROJECT_DIR:-$PWD}"
-    local line="$1" installed available gap scope age phrase ranges update_cmd
+    local line="$1" installed available gap scope age phrase coverage update_cmd
 
     [ -n "$line" ] || line="$(dhpk_version_state)"
     [ -n "$line" ] || return 0
@@ -320,11 +131,12 @@ dhpk_version_message() {
             return 0 ;;
     esac
 
-    ranges="$(dhpk__pin_ranges "$root")"
     if [ -f "$root/.claude/dhpk-versions.json" ]; then
         # A policy exists. Only an already-blessed version may be recommended.
-        if dhpk__version_covered "$installed" < <(printf '%s\n' "$ranges"); then
-            if dhpk__version_covered "$available" < <(printf '%s\n' "$ranges"); then
+        coverage="$(dhpk__host_registry --mode check-pins --format coverage --project-root "$root" \
+            --installed "$installed" --available "$available")"
+        if [[ "$coverage" == '1 '* ]]; then
+            if [ "$coverage" = '1 1' ]; then
                 printf 'dhpk %s installed; %s available and covered by this project'"'"'s verified ranges (marketplace last fetched %s). Run `%s` — a hook cannot run it, and it only takes effect in a fresh session. To inspect effective setup, use `$harness-setup --show`.' \
                     "$installed" "$available" "$phrase" "$update_cmd"
             else

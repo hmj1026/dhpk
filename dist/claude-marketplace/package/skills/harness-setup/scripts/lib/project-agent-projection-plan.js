@@ -10,11 +10,9 @@ const {
   fingerprint,
   projectionError,
 } = require('./distribution-projection-contract');
-const {
-  DIRECTORY_SHAPE,
-  DIRECT_FILE_SHAPE,
-  AGY_DIRECT_FILE_TRANSFORM_ID,
-} = require('./project-agent-provider-adapters');
+const DIRECTORY_SHAPE = 'project-skill-directory';
+const DIRECT_FILE_SHAPE = 'project-skill-direct-file';
+const AGY_DIRECT_FILE_TRANSFORM_ID = 'agy-project-direct-file';
 
 const PROJECT_AGENT_PROJECTION_SCHEMA = 'dhpk.project-agent-projection.v1';
 const PROJECT_AGENT_PROFILE_ID = 'portable-core';
@@ -696,6 +694,9 @@ function compileProjectAgentProjection({
 }
 
 module.exports = {
+  DIRECTORY_SHAPE,
+  DIRECT_FILE_SHAPE,
+  AGY_DIRECT_FILE_TRANSFORM_ID,
   PROJECT_AGENT_PROJECTION_SCHEMA,
   PROJECT_AGENT_PROFILE_ID,
   PROJECT_AGENT_HOST_IDS,

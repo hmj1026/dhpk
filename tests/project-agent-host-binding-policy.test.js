@@ -1,7 +1,7 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-const policy = require('../scripts/lib/project-agent-host-binding-policy');
+const policy = require('../scripts/lib/shared-projection-bindings');
 
 const V3 = 'dhpk.project-agent-projection-receipt.v3';
 const DIGEST = 'a'.repeat(64);

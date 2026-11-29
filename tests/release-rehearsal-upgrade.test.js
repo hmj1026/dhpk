@@ -80,11 +80,13 @@ function seedFixtureRepo({
   copyLocalModuleClosure(repo, [
     'scripts/ci/install-agy-plugin.js',
     'scripts/ci/check-duplicate-discovery.js',
+    'scripts/lib/host-registry-state.js',
   ]);
   copyFromRoot(repo, 'scripts/hooks/_lib/install-health.sh');
   copyFromRoot(repo, 'scripts/hooks/_lib/advise-once.sh');
   copyFromRoot(repo, 'scripts/hooks/_lib/detect-stack-hints.sh');
   copyFromRoot(repo, 'scripts/hooks/_lib/session-env.sh');
+  copyFromRoot(repo, 'scripts/hooks/_lib/plugin-root.sh');
 
   writeJson(path.join(repo, 'manifests', 'distribution-inventory.json'), {
     schema: 'dhpk.distribution-inventory.v2',

@@ -34,7 +34,13 @@ cmd="$(extract_tool_input command "$stdin_data")"
 [ -z "$cmd" ] && exit 0
 
 dhpk_inspect_command "$cmd"
-dhpk_load_commit_roots '[skip-python-lint]' 'pre-commit-py' || exit 0
+commit_rc=0
+dhpk_load_commit_roots '[skip-python-lint]' 'pre-commit-py' || commit_rc=$?
+case "$commit_rc" in
+    0) ;;
+    1) exit 0 ;;
+    *) exit 2 ;;
+esac
 
 py_check_root() {
 local ROOT="$1"

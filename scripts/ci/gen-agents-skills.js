@@ -12,7 +12,7 @@ const {
 const {
   normalizeClaudePluginStateOverride,
   resolveClaudePluginProvision,
-} = require('../lib/claude-plugin-provision');
+} = require('../lib/host-observation');
 
 function usage() {
   return [

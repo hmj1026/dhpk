@@ -96,22 +96,29 @@ test('a non-ASCII value that is never case-converted stays allowed', () => {
   });
 });
 
-function lowerWithNoProcesses(text) {
-  const res = spawnSync('/bin/bash', ['-c', '. "$DHPK_CI_LIB"; PATH=/nonexistent; _dhpk_ci_lower "$DHPK_CI_TEXT"; printf %s "$_dhpk_ci_lc"'], {
+function foldCasePython(text, enc = 'latin1') {
+  const res = spawnSync('python3', ['-B', '-c', `
+import sys
+sys.path.insert(0, sys.argv[1])
+from command_git_gate import fold_case
+enc = sys.argv[2]
+sys.stdout.buffer.write(fold_case(sys.stdin.buffer.read().decode(enc)).encode(enc))
+  `, path.dirname(LIB), enc], {
     encoding: 'buffer',
-    env: { PATH: process.env.PATH, DHPK_CI_LIB: LIB, DHPK_CI_TEXT: text, LANG: 'en_US.UTF-8' },
+    input: Buffer.from(text, enc),
+    env: { ...process.env, LANG: 'C' },
   });
   assert.strictEqual(res.status, 0, String(res.stderr));
   return res.stdout;
 }
 
-test('_dhpk_ci_lower folds ASCII upper case with no child process', () => {
-  assert.strictEqual(lowerWithNoProcesses('GIT Commit --NO-VERIFY Z9_').toString('latin1'), 'git commit --no-verify z9_');
+test('fold_case folds ASCII upper case independent of locale', () => {
+  assert.strictEqual(foldCasePython('GIT Commit --NO-VERIFY Z9_').toString('latin1'), 'git commit --no-verify z9_');
 });
 
-test('_dhpk_ci_lower keeps an illegal byte and a non-ASCII letter unchanged', () => {
-  assert.deepStrictEqual([...lowerWithNoProcesses('AÿB')], [...Buffer.from('aÿb')]);
-  assert.deepStrictEqual([...lowerWithNoProcesses('GİT')], [...Buffer.from('gİt')]);
+test('fold_case folds Turkish dotted capital İ and keeps Latin-1 ÿ unchanged', () => {
+  assert.strictEqual(foldCasePython('A\u00ffB', 'latin1').toString('latin1'), 'a\u00ffb');
+  assert.strictEqual(foldCasePython('G\u0130T', 'utf8').toString('utf8'), 'git');
 });
 
 run('command-inspect-case-fold');

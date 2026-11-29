@@ -1,0 +1,182 @@
+'use strict';
+
+// In-process interface for Codex and Cursor project synchronization.
+const path = require('node:path');
+const { DELEGATED_ENV } = require('../install-history');
+const fs = require('node:fs');
+const { isDict, isDirFollow, pyJsonLoads, pySorted } = require('./python-compat');
+
+const DRIFT_MESSAGE = 'Cursor marketplace hash cache is not SSOT; local packages '
+  + 'and the project-local receipt are. Disable/remove the '
+  + 'marketplace dhpk plugin in Cursor UI. Do not hand-delete '
+  + 'the hash cache unless Cursor has already uninstalled that '
+  + 'marketplace plugin.';
+
+// posixpath.join: components are joined with "/" and never normalized, so a
+// HOME with a trailing slash or dots is reported exactly as given.
+function pyJoin(...parts) {
+  let result = parts[0];
+  for (const part of parts.slice(1)) {
+    if (part.startsWith('/')) result = part;
+    else if (result === '' || result.endsWith('/')) result += part;
+    else result += `/${part}`;
+  }
+  return result;
+}
+
+// The manifest's non-empty string `version`, or null when the file is missing,
+// unreadable, not JSON, not an object, or has no such version.
+function readVersion(file) {
+  try {
+    const manifest = pyJsonLoads(fs.readFileSync(file, 'utf8'));
+    return isDict(manifest) && typeof manifest.version === 'string' && manifest.version ? manifest.version : null;
+  } catch (error) {
+    if (error && (error.name === 'ValueError' || error.code)) return null;
+    throw error;
+  }
+}
+
+// glob(<cacheRoot>/*/.claude-plugin/plugin.json): `*` skips dot-names and the
+// rest of the path only has to exist (a dangling link counts, as in glob).
+function cacheManifests(cacheRoot) {
+  let names;
+  try {
+    names = fs.readdirSync(cacheRoot);
+  } catch (error) {
+    return [];
+  }
+  const found = [];
+  for (const name of names) {
+    if (name.startsWith('.')) continue;
+    const manifest = pyJoin(cacheRoot, name, '.claude-plugin', 'plugin.json');
+    try {
+      fs.lstatSync(manifest);
+    } catch (error) {
+      continue;
+    }
+    found.push(manifest);
+  }
+  return pySorted(found);
+}
+
+// Returns a copy of `report` whose `warnings` holds its object warnings plus a
+// drift warning per cached marketplace plugin.json with an untrusted version.
+function addCursorCacheDriftWarnings(report, env = process.env) {
+  const home = env.HOME || '';
+  const cacheRoot = pyJoin(home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk');
+  const localManifests = [
+    pyJoin(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'),
+    pyJoin(home, '.cursor', 'plugins', 'local', 'dhpk-cursor', '.cursor-plugin', 'plugin.json'),
+  ];
+  const ssot = new Set();
+  if (typeof report.plugin_version === 'string' && report.plugin_version) ssot.add(report.plugin_version);
+  for (const manifest of localManifests) {
+    const version = readVersion(manifest);
+    if (version) ssot.add(version);
+  }
+  const warnings = (Array.isArray(report.warnings) ? report.warnings : []).filter(isDict);
+  if (ssot.size > 0 && isDirFollow(cacheRoot)) {
+    for (const manifest of cacheManifests(cacheRoot)) {
+      const cacheVersion = readVersion(manifest);
+      if (cacheVersion && !ssot.has(cacheVersion)) {
+        warnings.push({
+          code: 'cursor_marketplace_hash_cache_drift',
+          path: manifest,
+          cache_version: cacheVersion,
+          ssot_versions: pySorted(ssot),
+          message: DRIFT_MESSAGE,
+        });
+      }
+    }
+  }
+  return { ...report, warnings };
+}
+
+
+function installerEnv({
+  host = 'codex',
+  pluginRoot,
+  installerRoot = pluginRoot,
+  projectRoot,
+  mode = 'symlink',
+  modeExplicit = false,
+  update = false,
+  migrate = false,
+  uninstall = false,
+  plan = false,
+  recover = false,
+  json = false,
+  adoptPaths = [],
+  skillIds = [],
+  historyDelegated = false,
+  baseEnv = process.env,
+}) {
+  const { HOSTS } = require('./codex');
+  const shape = Object.hasOwn(HOSTS, host) ? HOSTS[host] : null;
+  if (!shape) throw new Error(`unsupported installer host: ${host}`);
+  const env = {
+    ...baseEnv,
+    DHPK_HARNESS_KIND: host,
+    DHPK_SRC_REL: shape.srcRel,
+    DHPK_DEST_REL: shape.destRel,
+    DHPK_SOURCE_KINDS: shape.sourceKinds,
+    DHPK_INSTALLER_NAME: shape.installerName,
+    DHPK_PLUGIN_ROOT: pluginRoot,
+    DHPK_INSTALLER_ROOT: installerRoot,
+    DHPK_PROJECT_ROOT: projectRoot,
+    DHPK_MODE: mode,
+    DHPK_MODE_EXPLICIT: modeExplicit ? '1' : '0',
+    DHPK_UPDATE: update ? '1' : '0',
+    DHPK_MIGRATE: migrate ? '1' : '0',
+    DHPK_UNINSTALL: uninstall ? '1' : '0',
+    DHPK_PLAN: plan ? '1' : '0',
+    DHPK_RECOVER: recover ? '1' : '0',
+    DHPK_JSON_OUTPUT: json ? '1' : '0',
+    DHPK_ADOPT_PATHS: adoptPaths.map((value) => `${value}\n`).join(''),
+    DHPK_SKILL_IDS: skillIds.map((value) => `${value}\n`).join(''),
+  };
+  if (historyDelegated) env[DELEGATED_ENV] = '1';
+  return env;
+}
+
+function resolveInstallerAction(env) {
+  if (env.DHPK_PLAN === '1') return 'plan';
+  if (env.DHPK_RECOVER === '1') return 'recover';
+  if (env.DHPK_UNINSTALL === '1') return 'uninstall';
+  if (env.DHPK_MIGRATE === '1') return 'migrate';
+  if (env.DHPK_UPDATE === '1') return 'update';
+  return 'install';
+}
+
+function looksLikeProjectRoot(projectRoot) {
+  return ['.git', '.claude', '.codex', '.cursor', 'package.json', 'composer.json'].some((name) => fs.existsSync(path.join(projectRoot, name)));
+}
+
+
+function executeInstallerEnv(env, hooks = {}) {
+  const { createInstaller } = require('./codex');
+  return createInstaller(env, hooks);
+}
+
+function planProjectSync(options, hooks) {
+  return executeInstallerEnv(installerEnv({ ...options, plan: true }), hooks);
+}
+
+function applyProjectSync(options, hooks) {
+  return executeInstallerEnv(installerEnv(options), hooks);
+}
+
+function recoverProjectSync(options, hooks) {
+  return executeInstallerEnv(installerEnv({ ...options, recover: true }), hooks);
+}
+
+module.exports = {
+  planProjectSync,
+  applyProjectSync,
+  recoverProjectSync,
+  executeInstallerEnv,
+  installerEnv,
+  looksLikeProjectRoot,
+  resolveInstallerAction,
+  addCursorCacheDriftWarnings,
+};

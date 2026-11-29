@@ -51,7 +51,7 @@ const {
   CURSOR_PROJECT_DISCOVERY_DESTINATION_ROOT,
   CODEX_PROJECT_DISCOVERY_DESTINATION_ROOT,
   renderAgyDirectFile,
-} = require('./project-agent-provider-adapters');
+} = require('./shared-projection-bindings');
 const {
   DIRECT_SHAPE,
   NATIVE_LINK_SHAPE,
@@ -64,7 +64,7 @@ const {
   validateLegacyUnboundFlag,
   validateReceiptBindingState,
   validateReceiptBindings: validateHostReceiptBindings,
-} = require('./project-agent-host-binding-policy');
+} = require('./shared-projection-bindings');
 
 const PROJECT_RECEIPT_SCHEMA = 'dhpk.project-agent-projection-receipt.v3';
 const PREVIOUS_PROJECT_RECEIPT_SCHEMA = 'dhpk.project-agent-projection-receipt.v2';
@@ -2703,6 +2703,20 @@ function operationRoots(options = {}) {
   return resolveRoots({ sourceRoot: options.sourceRoot || null, projectRoot, outDir: options.outDir, inventory, allowMissingSource: true });
 }
 
+// Read a planning snapshot. The publisher validates ownership again at
+// the mutation boundary.
+function inspectHostBindingReceipt(options = {}) {
+  const roots = operationRoots(options);
+  const stat = lstatOrNull(roots.receiptPath);
+  if (!stat) return { present: false, receipt: null };
+  try {
+    const receipt = readJsonFile(roots.receiptPath, 'project projection receipt');
+    return { present: true, receipt: receipt && typeof receipt === 'object' && !Array.isArray(receipt) ? receipt : null };
+  } catch (_) {
+    return { present: true, receipt: null };
+  }
+}
+
 function uninstallAgentsSkillsProjection(options = {}) {
   try {
     refuseHold(options);
@@ -2879,6 +2893,7 @@ module.exports = {
   projectionJournalParticipant,
   recoverAgentsSkillsProjection: (options = {}) => recoverProjectProjectionTransaction(operationRoots(options), { afterStep: options.afterStep || null }),
   readProjectProjectionReceipt,
+  inspectHostBindingReceipt,
   inspectProjectProjectionBoundaries,
   // Test seams for the effect journal; not part of the installer contract.
   __testing: { SimulatedCrash },

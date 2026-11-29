@@ -23,7 +23,8 @@ import re
 
 OPERATOR_CHARS = ';&|<>()'
 TWO_CHAR_OPERATORS = ('&&', '||', '<<', '>>', '<>', '>&', '<&', ';;', '|&')
-WORD_SPACES = ' \t\r\n'
+# `\r` is not IFS. `x\r#` is one word, so the `#` does not start a comment.
+WORD_SPACES = ' \t\n'
 # 雙引號中的反斜線只跳脫這些字元；其他情況反斜線本身保留為字面值。
 DOUBLE_QUOTE_ESCAPES = '$`"\\\n'
 HEREDOC_SHELLS = ('sh', 'bash', 'dash', 'zsh', 'ksh', 'ash', 'mksh', 'fish', 'csh', 'tcsh', 'busybox', 'rbash', 'yash', 'posh', 'script', 'at', 'su', 'source', 'eval', '.')
@@ -247,6 +248,12 @@ def tokenize(text):
         kind, ch = cursor.next()
         if kind in (CONTINUATION, COMMENT):
             continue
+        # A parameter expansion already consumed this span. Operators and spaces
+        # inside `${...}` are data (`${x#>}`, `${x:-<<2}`), not shell syntax.
+        if skip_until and start < skip_until:
+            value.append(ch)
+            started = True
+            continue
         if kind == QUOTE:
             started = True
             if cursor.ansi:
@@ -303,8 +310,19 @@ def tokenize(text):
         if ch == '$' and cursor.quote != "'" and not inside:
             found = _parse_expansion(text, cursor.i, cursor.quote == '"')
             if found:
-                piece, skip_until = found
+                expansion, end = found
+                # The span is already one word. Seeking past it keeps quotes
+                # inside `${...}` (`"${x:-"'"}"`, `${x:-'}'}`) from flipping
+                # the cursor and swallowing the rest of the command.
+                value.append(text[start:end])
+                pieces.append(expansion)
                 has_expansion = True
+                dynamic = started = True
+                bare = bare or (cursor.quote is None and bool(PARAMETER.match(text, start)))
+                cursor.seek(end)
+                # `$#` is a finished parameter. A following `'` is not `$'...'`.
+                cursor._dollar = False
+                continue
         if ch in '$`' and cursor.quote != "'":
             dynamic = True
             bare = bare or (not quoted and bool(PARAMETER.match(text, start)))
@@ -340,26 +358,40 @@ def _brace_list(pieces):
 def _ansi_c(text, i):
     """Decode the `$'...'` body that starts at `i`; return (decoded, index past the closing quote).
 
-    Mirrors the shell: simple escapes, 1-3 digit octal, `\\xHH`, `\\uHHHH`,
-    `\\UHHHHHHHH`, `\\cX`; an unknown escape stays as written; a NUL ends the
-    value (the rest of the quoted text is dropped).
+    The closing quote is found first: a backslash pairs with exactly one character,
+    so `\\c` cannot swallow the quote. The body is decoded after that. Simple
+    escapes, 1-3 digit octal, `\\xHH`, ASCII `\\u`/`\\U`, and `\\cX` are decoded.
+    An unknown escape stays as written. A non-ASCII `\\u`/`\\U` stays in
+    backslash form. A NUL ends the value and drops the rest of the quoted text.
     """
+    j = i
+    n = len(text)
+    while j < n:
+        if text[j] == '\\':
+            if j + 1 >= n:
+                raise ValueError('unfinished quote')
+            j += 2
+            continue
+        if text[j] == "'":
+            break
+        j += 1
+    else:
+        raise ValueError('unfinished quote')
+    body = text[i:j]
     out = []
     truncated = False
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "'":
-            return ''.join(out), i + 1
-        if ch != '\\' or i + 1 >= n:
-            piece, i = ch, i + 1
+    k = 0
+    while k < len(body):
+        ch = body[k]
+        if ch != '\\' or k + 1 >= len(body):
+            piece, k = ch, k + 1
         else:
-            piece, i = _ansi_c_escape(text, i + 1)
+            piece, k = _ansi_c_escape(body, k + 1)
         if piece == '\x00':
             truncated = True
         elif not truncated:
             out.append(piece)
-    raise ValueError('unfinished quote')
+    return ''.join(out), j + 1
 
 
 def _ansi_c_escape(text, i):
@@ -380,10 +412,89 @@ def _ansi_c_escape(text, i):
         code = int(text[i + 1:end], base) if end > i + 1 else None
         if code is None or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
             return '\\' + letter, i + 1
+        # ASCII `\u`/`\U` decode (`\u0067` → g). A non-ASCII code stays the escape text.
+        if letter in ('u', 'U') and code > 0x7F:
+            return text[i - 1:end], end
         return chr(code), end
     if letter == 'c' and i + 1 < len(text) and text[i + 1] != "'":
+        # `\c\\` is control-backslash (the operand is one escaped backslash).
+        # `\c\x` is control-backslash and then a literal x: only one backslash
+        # is the operand. bash 5.2, $'a\c\\b' → a, 0x1c, b.
+        if text[i + 1] == '\\' and i + 2 < len(text) and text[i + 2] == '\\':
+            return chr(ord('\\') & 0x1F), i + 3
         return chr(ord(text[i + 1]) & 0x1F), i + 2
     return '\\' + letter, i + 1
+
+
+def _braced_expansion_end(text, open_brace):
+    """Index past the `}` that closes the `${` whose `{` is at `open_brace`.
+
+    A quote, a backtick, or a `$(...)` hides that brace. Inside either quote,
+    `}` is data (`${x:-'}'}`, `${x:-"}"}`). An unclosed span returns None.
+    """
+    depth = 1
+    k = open_brace + 1
+    n = len(text)
+    quote = ''
+    while k < n and depth:
+        ch = text[k]
+        if quote == "'":
+            if ch == "'":
+                quote = ''
+            k += 1
+            continue
+        if ch == '\\':
+            k += 2 if k + 1 < n else 1
+            continue
+        if quote == '"':
+            if ch == '"':
+                quote = ''
+                k += 1
+                continue
+            if ch == '`':
+                try:
+                    k = _backtick_end(text, k + 1, False) + 1
+                except ValueError:
+                    return None
+                continue
+            if ch == '$' and text.startswith('(', k + 1):
+                try:
+                    k = _paren_end(text, k + 2, True)
+                except ValueError:
+                    return None
+                continue
+            if text.startswith('${', k):
+                depth += 1
+                k += 2
+                continue
+            k += 1
+            continue
+        if ch in "'\"":
+            quote = ch
+            k += 1
+            continue
+        if ch == '`':
+            try:
+                k = _backtick_end(text, k + 1, False) + 1
+            except ValueError:
+                return None
+            continue
+        if ch == '$' and text.startswith('(', k + 1):
+            try:
+                k = _paren_end(text, k + 2, True)
+            except ValueError:
+                return None
+            continue
+        if text.startswith('${', k):
+            depth += 1
+            k += 2
+            continue
+        if ch == '}':
+            depth -= 1
+        k += 1
+    if depth:
+        return None
+    return k
 
 
 def _parse_expansion(text, i, quoted):
@@ -401,16 +512,8 @@ def _parse_expansion(text, i, quoted):
         return Expansion(text[i - 1:special.end()], special.group(), '', '', quoted), special.end()
     if not text.startswith('{', i):
         return None
-    depth, k = 1, i + 1
-    while k < len(text) and depth:
-        if text[k] == '\\':
-            k += 1
-        elif text.startswith('${', k):
-            depth, k = depth + 1, k + 1
-        elif text[k] == '}':
-            depth -= 1
-        k += 1
-    if depth:
+    k = _braced_expansion_end(text, i)
+    if k is None:
         return None
     inner = text[i + 1:k - 1]
     named = NAME.match(inner)

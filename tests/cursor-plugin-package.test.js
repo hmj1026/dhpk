@@ -182,7 +182,7 @@ test('Cursor validator rejects .md rules and leftover plugin-root interpolation'
     classifyCodexHostBinding,
     classifyCursorHostBinding,
     loadCursorConsumerEvidence,
-  } = require('../scripts/lib/cursor-consumer-evidence');
+  } = require('../scripts/lib/shared-projection-bindings');
 
   function passRecord(overrides = {}) {
     return {

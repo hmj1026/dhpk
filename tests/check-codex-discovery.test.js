@@ -558,7 +558,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
   const {
     inspectCodexActivation,
     inspectCodexDiscovery,
-  } = require('../scripts/lib/codex-discovery-registry');
+  } = require('../scripts/lib/host-observation');
 
   function provider(overrides = {}) {
     return {
