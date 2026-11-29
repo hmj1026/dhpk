@@ -70,7 +70,7 @@ dhpk__fetch_age_phrase() {
     esac
 }
 
-dhpk__version_update_command <scope> — render the non-interactive update
+# dhpk__version_update_command <scope> — render the non-interactive update
 # command for the installation selected by dhpk_version_state. Claude defaults
 # to user scope, so project/local/managed installations must carry their scope
 # explicitly or the CLI updates a different installation.

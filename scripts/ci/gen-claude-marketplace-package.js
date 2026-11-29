@@ -61,8 +61,10 @@ const STACKS_ROOT_FILES = [
 // Each package resolves its own copy; the stacks package never reads the core cache.
 const STACKS_SHARED_HOOK_LIBS = [
   'activate-modules.py',
-  'command-inspect.sh', 'command-inspect-api.sh', 'command-inspect-copies.sh', 'command-inspect-fn.sh',
-  'command-inspect-scan.sh', 'command-inspect-unwrap.sh',
+  'command-inspect.sh', 'command_gate.py', 'command_git_gate.py', 'command_destructive.py',
+  'credential_code.py', 'credential_expand.py', 'credential_find.py', 'credential_git.py',
+  'credential_options.py', 'credential_policy.py', 'credential_scan.py', 'credential_shell.py',
+  'credential_verdict.py',
   'load-project-config.sh', 'modules.sh', 'payload.sh', 'plugin-root.sh',
   'portable-timeout.sh', 'runtime-config.sh', 'session-env.sh',
 ];

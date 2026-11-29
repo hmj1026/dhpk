@@ -1,16 +1,9 @@
 #!/usr/bin/env bash
-# pre-bash-dispatch.sh — PreToolUse (Bash) dispatcher.
+# pre-bash-dispatch.sh — Core PreToolUse (Bash) dispatcher.
 #
 # Runs the core security guard and Git branch-safety gate first (any non-zero
 # exit aborts the Bash call). Then, if modules are active, runs their
-# pre-bash-* and pre-commit-*
-# hooks synchronously — these gates intentionally block the bash call when
-# they exit non-zero (e.g. JS lint failure blocking a commit).
-#
-# Convention: module PreToolUse Bash hooks live at
-#   modules/<m>/hooks/pre-bash-*.sh
-#   modules/<m>/hooks/pre-commit-*.sh
-# and receive the same stdin payload Claude Code passed us.
+# pre-bash-* and pre-commit-* hooks synchronously.
 
 set -o pipefail
 
@@ -32,53 +25,75 @@ dhpk_plugin_root "$_dhpk_hooks_dir" || {
 
 . "$PLUGIN_ROOT/scripts/hooks/_lib/session-env.sh"
 payload="$(dhpk_read_payload)"
+[ -z "$payload" ] && exit 0
 
-# Overlay project pluginConfigs so module selection respects per-project
-# .claude/settings.local.json (Claude Code only injects global pluginConfigs).
+# Overlay project pluginConfigs so module selection respects per-project settings.
 . "$PLUGIN_ROOT/scripts/hooks/_lib/load-project-config.sh"
-# The composed Git/review gate runs as a child process below. Export a receipt
-# so it reuses this normalized project overlay instead of parsing settings a
-# second time; direct invocations still load the config themselves.
 export DHPK_PROJECT_CONFIG_LOADED=1
 . "$PLUGIN_ROOT/scripts/hooks/_lib/modules.sh"
 : "${DHPK_ACTIVE_MODULES:=$(dhpk_config_modules)}"
+export DHPK_ACTIVE_MODULES
+DHPK_BRANCH_SAFETY="$(dhpk_config_get branch_safety warn DHPK_BRANCH_SAFETY)"
+export DHPK_BRANCH_SAFETY
 
-# Inspect the Bash command once and export the parsed state for child hooks
-# (pre-bash-guard.sh, pretool-git-gate.sh, and any pre-commit-*.sh gates).
-# Child hooks still validate stdin independently and re-parse when invoked
-# directly without DHPK_INSPECT_CACHE*.
-unset DHPK_INSPECT_CACHE DHPK_INSPECT_CACHE_CMD DHPK_INSPECT_CACHE_CWD
+unset DHPK_GATE_ENVELOPE DHPK_GATE_CACHE_CMD DHPK_GATE_CACHE_CWD
 . "$PLUGIN_ROOT/scripts/hooks/_lib/payload.sh"
 . "$PLUGIN_ROOT/scripts/hooks/_lib/command-inspect.sh"
+
 _cmd="$(extract_tool_input command "$payload")"
-if [ -n "$_cmd" ]; then
-    dhpk_inspect_command "$_cmd"
-    dhpk_inspect_export_cache "$_cmd"
+_gate_py="$PLUGIN_ROOT/scripts/hooks/_lib/command_gate.py"
+
+# Zero-fork trivial command fast-path: only when dependencies and policy config are verified clean
+# and payload carries a JSON string `command`.
+_fast_ok=0
+_str_cmd_re='"command"[[:space:]]*:[[:space:]]*"'
+if [ -n "$_cmd" ] && \
+   [[ "$payload" =~ $_str_cmd_re ]] && \
+   [ "${DHPK_CREDENTIAL_CONFIG_ERROR:-0}" != "1" ] && \
+   [ "${CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS:-[]}" = "[]" ] && \
+   command -v python3 >/dev/null 2>&1 && \
+   [ -f "$_gate_py" ] && \
+   dhpk_command_is_trivial "$_cmd"; then
+    _fast_ok=1
 fi
 
-# Any non-zero child status becomes exit 2: Claude Code blocks a PreToolUse
-# call only on exit 2, so a crashed child (for example 139) must not pass.
-# Each `printf | bash child` below reads the child's own status via
-# PIPESTATUS[1]: a child that exits 0 without draining stdin can SIGPIPE
-# printf, and pipefail would otherwise report 141 for the whole pipeline.
-# Core guard — exit code bubbles up so dangerous-pattern blocks still work.
+if [ "$_fast_ok" -eq 1 ]; then
+    export DHPK_GATE_ENVELOPE="dhpk-gate-v1|0||0|||0|"
+else
+    if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$_gate_py" ]; then
+        echo "[bash-guard] blocked: credential inspection failure: internal; use controlled extraction or provide non-secret information." >&2
+        exit 2
+    fi
+    _env_out="$(printf '%s' "$payload" | python3 -B "$_gate_py" --mode dispatch)"
+    _gate_rc=$?
+    if [ "$_gate_rc" -ne 0 ] || [ -z "$_env_out" ]; then
+        exit 2
+    fi
+    export DHPK_GATE_ENVELOPE="$_env_out"
+fi
+export DHPK_GATE_CACHE_CMD="$_cmd"
+export DHPK_GATE_CACHE_CWD="$PWD"
+
 printf '%s' "$payload" | bash "$PLUGIN_ROOT/scripts/hooks/pre-bash-guard.sh"
 rc=${PIPESTATUS[1]}
 [ "$rc" -ne 0 ] && exit 2
 
-# The former separate PreToolUse entry is deliberately composed here so Bash
-# has one lifecycle hook while preserving protected-branch enforcement.
 printf '%s' "$payload" | bash "$PLUGIN_ROOT/scripts/hooks/pretool-git-gate.sh"
 rc=${PIPESTATUS[1]}
 [ "$rc" -ne 0 ] && exit 2
 
 if [ -n "${DHPK_ACTIVE_MODULES:-}" ]; then
-    # Cheap pre-filter: pre-commit-* hooks only matter for `git commit` calls.
-    # Skipping the fork for every other Bash call saves a full process tree
-    # (bash + payload parse + jq) per active module on every command.
-    # The hooks still self-skip on non-commit payloads, so this is purely perf.
     _is_commit=0
-    [ -n "$_cmd" ] && dhpk_command_has_commit && _is_commit=1
+    if [ "$_fast_ok" -eq 0 ]; then
+        dhpk_inspect_command "$_cmd"
+        commit_rc=0
+        dhpk_command_has_commit || commit_rc=$?
+        case "$commit_rc" in
+            0) _is_commit=1 ;;
+            1) ;;
+            *) exit 2 ;;
+        esac
+    fi
 
     # Claude Code 2.1.295+ reads timeout 1800 and onFailure block from the
     # Bash PreToolUse entry in hooks.json. That ceiling covers one commit
@@ -90,16 +105,15 @@ if [ -n "${DHPK_ACTIVE_MODULES:-}" ]; then
     # the ceiling can be interrupted. An interrupted check is not PASS.
     # Do not raise the inner deadlines. An unobserved host is not evidence
     # that this ceiling blocked the command.
-    # Process substitution keeps this loop in the current shell, so the
-    # `exit 2` below still aborts the whole bash call on a gate failure.
     while IFS= read -r _m; do
-        for hook in "$PLUGIN_ROOT/modules/$_m/hooks/"pre-bash-*.sh \
-                    "$PLUGIN_ROOT/modules/$_m/hooks/"pre-commit-*.sh; do
-            [ -f "$hook" ] || continue
-            case "$hook" in
-                */pre-commit-*.sh) [ "$_is_commit" -eq 1 ] || continue ;;
+        for _h in "$PLUGIN_ROOT/modules/$_m/hooks/"pre-bash-*.sh \
+                  "$PLUGIN_ROOT/modules/$_m/hooks/"pre-commit-*.sh; do
+            [ -f "$_h" ] || continue
+            # Guard: avoid executing heavy module commit gates on non-commit commands.
+            case "$(basename "$_h")" in
+                pre-commit-*) [ "$_is_commit" -eq 1 ] || continue ;;
             esac
-            printf '%s' "$payload" | bash "$hook"
+            printf '%s' "$payload" | bash "$_h"
             rc=${PIPESTATUS[1]}
             [ "$rc" -ne 0 ] && exit 2
         done

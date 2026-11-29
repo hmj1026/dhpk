@@ -680,9 +680,9 @@ function runMarketplaceMigration({
 
   // 3. Verify install-health.sh resolves generated/ -> dist/ migration cleanly
   const installHealthScript = path.join(repoRoot, 'scripts', 'hooks', '_lib', 'install-health.sh');
-  let installHealthMigration = { status: 'SKIPPED', reason: 'install-health.sh or python3 unavailable', probes: [] };
-  const pyCheck = invokeCli('python3', ['--version'], { cwd: repoRoot, env: sandboxEnv, probeRunner });
-  if (fs.existsSync(installHealthScript) && pyCheck.ok) {
+  let installHealthMigration = { status: 'SKIPPED', reason: 'install-health.sh or Node.js unavailable', probes: [] };
+  const nodeCheck = invokeCli('node', ['--version'], { cwd: repoRoot, env: sandboxEnv, probeRunner });
+  if (fs.existsSync(installHealthScript) && nodeCheck.ok) {
     const claudeDir = path.join(sandboxHome, '.claude', 'plugins');
     fs.mkdirSync(claudeDir, { recursive: true });
     const claudeProject = path.join(workRoot, 'health-project');
