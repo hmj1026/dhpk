@@ -502,23 +502,37 @@ test('cursor status reports hash-cache drift warnings and codex-native reports p
   assert.ok(report.surfaces['codex-native'].diagnostics.some((d) => d.code === 'VERSION_DRIFT'));
 });
 
-test('codex-sync status reports unowned collisions from plan-boundary inspection', () => {
-  const { project, home, codexHome } = setupCleanEnv('codex-collision');
-  const install = runInstallCli(['codex-sync', 'install', '--project-root', project, '--mode', 'copy', '--json'], { home, codexHome });
-  assert.strictEqual(install.status, 0, install.stderr);
-  // Introduce a local modification to a receipt-owned agent to create an unowned/modified collision or stale diff
-  const agentFile = path.join(project, '.codex', 'agents', 'explorer.toml');
-  fs.appendFileSync(agentFile, '\n# local edit\n');
-  const before = snapshotTree(project);
+for (const [surface, hostDir, extension] of [
+  ['codex-sync', '.codex', '.toml'],
+  ['cursor', '.cursor', '.md'],
+]) {
+  test(`${surface} status reports each unowned collision as blocked without writes`, () => {
+    const { root, project, home, codexHome } = setupCleanEnv(`${surface}-collisions`);
+    const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
+    const install = runInstallCli([surface, 'install', '--project-root', project, '--mode', 'copy', '--json'], cliOptions);
+    assert.strictEqual(install.status, 0, install.stderr);
 
-  const res = runInstallCli(['codex-sync', 'status', '--project-root', project, '--offline', '--strict', '--json'], { home, codexHome });
-  assert.strictEqual(res.status, 1, `${res.stdout}\n${res.stderr}`);
-  const report = parseJson(res, 'codex collision');
-  assert.strictEqual(report.surfaces['codex-sync'].installed, true);
-  assert.ok(['STALE', 'DRIFT'].includes(report.surfaces['codex-sync'].state));
-  assert.ok(report.surfaces['codex-sync'].diagnostics.some((d) => d.severity === 'drift'));
-  assert.strictEqual(snapshotTree(project), before);
-});
+    const agents = path.join(project, hostDir, 'agents');
+    const changed = fs.readdirSync(agents).filter((name) => name.endsWith(extension)).sort().slice(0, 2);
+    assert.strictEqual(changed.length, 2, 'fixture needs two receipt-owned agents');
+    for (const name of changed) fs.appendFileSync(path.join(agents, name), '\n# local edit\n');
+    const before = snapshotTree(root);
+
+    const args = [surface, 'status', '--project-root', project, '--offline', '--json'];
+    for (const [flags, exitCode] of [[[], 0], [['--strict'], 2]]) {
+      const res = runInstallCli([...args, ...flags], cliOptions);
+      const report = parseJson(res, `${surface} collisions`).surfaces[surface];
+      assert.strictEqual(report.installed, true);
+      assert.strictEqual(report.state, 'BLOCKED');
+      assert.strictEqual(res.status, exitCode, `${res.stdout}\n${res.stderr}`);
+      const blockers = report.boundaryBlockers.filter((blocker) => blocker.reasonCode === 'UNOWNED_COLLISION');
+      assert.deepStrictEqual(blockers.flatMap((blocker) => blocker.affectedPaths).sort(),
+        changed.map((name) => `${hostDir}/agents/${name}`));
+      assert.ok(blockers.every((blocker) => blocker.remediation.some((item) => item.kind === 'adopt')));
+    }
+    assert.strictEqual(snapshotTree(root), before, 'status must leave project, home and Install History untouched');
+  });
+}
 
 test('status performs zero filesystem writes (including install-history) on installed codex-sync and cursor projects', () => {
   const { root, project, home, codexHome } = setupCleanEnv('installed-zero-writes');

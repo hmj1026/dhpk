@@ -354,7 +354,8 @@ write ownership; adapter characterization alone never enables mutation.
   `DUPLICATE_DISCOVERY`, `COLLISION`, `BROKEN_LINK`, `LEGACY_MIGRATED_LINK`,
   `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`), and exit `2` means blocked
   diagnostics exist (boundary blockers, failed probes, invalid registries or
-  receipts, `AMBIGUOUS_TARGETS`).
+  receipts, `AMBIGUOUS_TARGETS`). An `UNOWNED_COLLISION` in the Codex or Cursor
+  project-sync plan blocks status and reports adoption guidance for each affected path.
 
 <a id="plan-json-boundary-remediation"></a>
 
