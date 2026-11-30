@@ -87,6 +87,23 @@ function withCleanWorktree(callback) {
   }
 }
 
+function withShallowClone(callback) {
+  const parent = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-distribution-shallow-'));
+  const checkout = path.join(parent, 'checkout');
+  try {
+    execFileSync('git', ['clone', '--depth', '1', `file://${ROOT}`, checkout], { encoding: 'utf8' });
+    // The fixture is shallow by construction, while the implementation under
+    // test is the current worktree (not yet committed into the clone).
+    fs.copyFileSync(
+      path.join(ROOT, 'scripts', 'lib', 'dhpk-distribution.js'),
+      path.join(checkout, 'scripts', 'lib', 'dhpk-distribution.js'),
+    );
+    return callback(checkout);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+}
+
 function report(result) {
   return JSON.parse(result.stdout);
 }
@@ -570,6 +587,96 @@ test('keeps structural validation separate from evidence-bound verification', ()
       assert.ok(payload.evidence, `${surface} must return verification evidence`);
       if (surface === 'codex-native') assert.strictEqual(payload.deterministic, 'PASS', JSON.stringify(payload));
     }
+  });
+});
+
+test('blocks Codex verification when generated-input history is unavailable', () => {
+  withShallowClone((worktreeRoot) => {
+    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
+    assert.strictEqual(result.status, 1, result.stderr);
+    const payload = report(result);
+    assert.strictEqual(payload.verdict, 'BLOCKED', JSON.stringify(payload));
+    assert.strictEqual(payload.deterministic, 'BLOCKED', JSON.stringify(payload));
+    assert.match(payload.reason, /full history required.*git fetch --unshallow/i);
+    assert.match(payload.errors.join('\n'), /generated-input commit cannot be resolved/i);
+    assert.doesNotMatch(payload.errors.join('\n'), /drifted/i);
+  });
+});
+
+test('blocks a disconnected receipt commit and verifies it after deepening the checkout', () => {
+  withShallowClone((worktreeRoot) => {
+    const receipt = JSON.parse(fs.readFileSync(path.join(worktreeRoot, 'plugins', 'dhpk', 'provenance.json'), 'utf8'));
+    const generatedInput = receipt.generatedFromCommit || receipt.sourceCommit;
+    const git = (args) => execFileSync('git', args, { cwd: worktreeRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    git(['fetch', '--depth=1', 'origin', generatedInput]);
+    assert.equal(git(['rev-parse', `${generatedInput}^{commit}`]), generatedInput);
+    const blocked = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
+    assert.equal(blocked.status, 1, blocked.stderr);
+    assert.equal(report(blocked).verdict, 'BLOCKED', blocked.stdout);
+    assert.match(report(blocked).errors.join('\n'), /ancestry cannot be verified across a shallow boundary/);
+    assert.doesNotMatch(report(blocked).errors.join('\n'), /not an ancestor|drifted/);
+    const depth = Number(execFileSync('git', ['rev-list', '--count', `${generatedInput}..HEAD`], { cwd: ROOT, encoding: 'utf8' })) + 1;
+    git(['fetch', `--depth=${depth}`, 'origin']);
+    assert.equal(git(['rev-parse', '--is-shallow-repository']), 'true');
+    const fullEnough = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
+    assert.equal(fullEnough.status, 0, fullEnough.stderr || fullEnough.stdout);
+    assert.equal(report(fullEnough).verdict, 'PASS');
+  });
+});
+
+test('fails a shallow Codex checkout when package content is independently inconsistent', () => {
+  withShallowClone((worktreeRoot) => {
+    fs.appendFileSync(path.join(worktreeRoot, 'plugins', 'dhpk', 'skills', 'tdd-workflow', 'SKILL.md'), '\n<!-- drifted -->\n');
+    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
+    assert.strictEqual(result.status, 1, result.stderr);
+    const payload = report(result);
+    assert.strictEqual(payload.verdict, 'FAIL', JSON.stringify(payload));
+    assert.strictEqual(payload.deterministic, 'FAIL', JSON.stringify(payload));
+    assert.strictEqual(payload.reason, undefined);
+    assert.match(payload.errors.join('\n'), /fingerprint drifted/i);
+  });
+});
+
+test('fails a shallow Codex checkout when the available history disproves provenance ancestry', () => {
+  withShallowClone((worktreeRoot) => {
+    const git = (args) => execFileSync('git', args, { cwd: worktreeRoot, encoding: 'utf8' }).trim();
+    const tree = git(['rev-parse', 'HEAD^{tree}']);
+    const descendant = git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit-tree', tree, '-p', 'HEAD', '-m', 'Synthetic descendant']);
+    const provenancePath = path.join(worktreeRoot, 'plugins', 'dhpk', 'provenance.json');
+    const receipt = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
+    fs.writeFileSync(provenancePath, `${JSON.stringify({ ...receipt, sourceCommit: descendant, generatedFromCommit: descendant, generatedFromTree: tree }, null, 2)}\n`);
+    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
+    assert.equal(result.status, 1, result.stderr);
+    const payload = report(result);
+    assert.equal(payload.verdict, 'FAIL', result.stdout);
+    assert.match(payload.errors.join('\n'), /generated-input commit is not an ancestor/);
+  });
+});
+
+test('fails a shallow Codex checkout with a malformed provenance receipt', () => {
+  withShallowClone((worktreeRoot) => {
+    const provenancePath = path.join(worktreeRoot, 'plugins', 'dhpk', 'provenance.json');
+    const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
+    provenance.schema = 'invalid';
+    fs.writeFileSync(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`);
+    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
+    assert.strictEqual(result.status, 1, result.stderr);
+    const payload = report(result);
+    assert.strictEqual(payload.verdict, 'FAIL', JSON.stringify(payload));
+    assert.strictEqual(payload.reason, undefined);
+    assert.match(payload.errors.join('\n'), /provenance schema/i);
+  });
+});
+
+test('continues to fail Codex verification for a real package mismatch', () => {
+  withCleanWorktree((worktreeRoot) => {
+    fs.appendFileSync(path.join(worktreeRoot, 'plugins', 'dhpk', 'skills', 'tdd-workflow', 'SKILL.md'), '\n<!-- drifted -->\n');
+    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
+    assert.strictEqual(result.status, 1, result.stderr);
+    const payload = report(result);
+    assert.strictEqual(payload.verdict, 'FAIL', JSON.stringify(payload));
+    assert.strictEqual(payload.reason, undefined);
+    assert.match(payload.errors.join('\n'), /drifted/i);
   });
 });
 
