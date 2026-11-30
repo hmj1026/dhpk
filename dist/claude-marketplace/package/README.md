@@ -4,6 +4,13 @@ dhpk is a development harness for Claude Code. It adds role-based agents, and wo
 
 Requires Claude Code 2.1.295 or newer. The edit guard blocks on failure only from that version.
 
+## Install
+
+```text
+/plugin marketplace add hmj1026/dhpk
+/plugin install dhpk@dhpk
+```
+
 ## What this plugin installs
 
 - Skills and agents under `skills/` and `agents/`. The plugin ships no `commands/` directory.
