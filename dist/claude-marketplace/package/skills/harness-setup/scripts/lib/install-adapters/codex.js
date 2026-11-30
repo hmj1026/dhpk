@@ -28,7 +28,7 @@ const {
   TREE_FINGERPRINT_ALGORITHM,
   isBytecodeName,
 } = require('../content-fingerprint');
-const { runSafeProbe: runHostCliProbe } = require('../host-observation');
+const { runSafeProbe: runHostCliProbe, resolveCodexProbeTimeoutMs } = require('../host-observation');
 
 const {
   ValueError,
@@ -102,7 +102,6 @@ const HOSTS = Object.freeze({
 const SCHEMA_VERSION = 3;
 const BACKUP_DIR = '.dhpk-backups';
 const CODEX_NATIVE_PLUGIN_ID = 'dhpk@dhpk';
-const DEFAULT_PROVIDER_QUERY_TIMEOUT_SECONDS = 30;
 const PROVIDER_QUERY_OUTPUT_LIMIT = 1024 * 1024;
 const PROVIDER_RECEIPT_BYTES_LIMIT = 1024 * 1024;
 const PROVIDER_RECEIPT_ENTRY_LIMIT = 512;
@@ -130,22 +129,6 @@ function pyStr(value) {
   if (value instanceof compat.PyFloat) return compat.pyJsonDumps(value);
   if (typeof value === 'object') return compat.pyJsonDumps(value).replace(/"/g, "'");
   return String(value);
-}
-
-function positiveInt(raw) {
-  if (raw === undefined || raw === null || raw === '') return null;
-  const text = String(raw).trim();
-  if (!/^[+-]?\d+$/.test(text)) return null;
-  const value = Number.parseInt(text, 10);
-  return value > 0 ? value : null;
-}
-
-function resolveProviderQueryTimeoutSeconds(env) {
-  const seconds = positiveInt(env.DHPK_CODEX_PROBE_TIMEOUT_SECONDS);
-  if (seconds !== null) return seconds;
-  const ms = positiveInt(env.DHPK_CODEX_PROBE_TIMEOUT_MS);
-  if (ms !== null) return Math.max(1, Math.floor(ms / 1000));
-  return DEFAULT_PROVIDER_QUERY_TIMEOUT_SECONDS;
 }
 
 // shutil.which: the first executable regular file named `name` on PATH.
@@ -199,7 +182,7 @@ function createInstaller(env, io = {}) {
   const ADOPT_PATHS = String(env.DHPK_ADOPT_PATHS || '').split(/\r?\n/).filter(Boolean);
   const REQUESTED_SKILL_IDS = String(env.DHPK_SKILL_IDS || '').split(/\r?\n/).filter(Boolean);
   let BACKUP_RUN = `${utcStamp()}-${process.pid}`;
-  const PROVIDER_QUERY_TIMEOUT_SECONDS = resolveProviderQueryTimeoutSeconds(env);
+  const PROVIDER_QUERY_TIMEOUT_MS = resolveCodexProbeTimeoutMs(env);
 
   // print(): stdout, with the installer name substituted into the tag.
   const stdout = [];
@@ -275,7 +258,7 @@ function createInstaller(env, io = {}) {
   function runBoundedProviderQuery(codex) {
     const result = runHostCliProbe(codex, ['plugin', 'list', '--json'], {
       env,
-      timeoutMs: PROVIDER_QUERY_TIMEOUT_SECONDS * 1000,
+      timeoutMs: PROVIDER_QUERY_TIMEOUT_MS,
       maxBuffer: PROVIDER_QUERY_OUTPUT_LIMIT,
       encoding: 'buffer',
       reapGroup: 'always',

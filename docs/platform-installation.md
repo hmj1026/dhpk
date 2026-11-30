@@ -360,6 +360,16 @@ write ownership; adapter characterization alone never enables mutation.
   `CLI_NOT_INSTALLED`; failing or unparseable probes report `PROBE_FAILED` /
   `CLAUDE_TEXT_PROBE_FAILED` / `CLAUDE_JSON_PROBE_FAILED` / `CODEX_PROBE_FAILED`
   without turning failures into `PASS`.
+- **Codex probe timeout**: the `codex plugin list --json` probe of `codex-native`
+  status and the `codex-sync` plan provider check share one budget, 30 s by default.
+  Set `DHPK_CODEX_PROBE_TIMEOUT_MS` (milliseconds) or
+  `DHPK_CODEX_PROBE_TIMEOUT_SECONDS` (seconds) to change it; when both are set,
+  milliseconds win. Only plain decimal values up to one hour (3600000 ms) are
+  accepted; zero, negative, non-numeric, hex, exponent and larger values fall back
+  to the default. A probe that exceeds the budget is reported as the non-blocking
+  `CODEX_PROBE_TIMEOUT` warning (`cli.status: PROBE_TIMEOUT`), not as a blocked
+  `CODEX_PROBE_FAILED`: the surface state comes from the registry and receipts,
+  and `--strict` does not exit `2` because of it.
 - **Exit codes**: default runs exit `0` (`64` on invalid arguments such as bare
   `codex`). With `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
