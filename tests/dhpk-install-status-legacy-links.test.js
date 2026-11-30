@@ -8,6 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -35,7 +36,7 @@ function runCli(cli, args, { home, codexHome, cwd = ROOT }) {
       ...process.env,
       HOME: home,
       CODEX_HOME: codexHome,
-      PATH: '/usr/bin:/bin',
+      PATH: NODE_BASH_ONLY_PATH,
       XDG_STATE_HOME: path.join(path.dirname(home), 'xdg-state'),
     },
   });
@@ -128,7 +129,7 @@ test('cursor status agrees with the installer plan for a source checkout under a
   const plan = spawnSync('bash', [hook, '--plan', '--json'], {
     cwd: env.project,
     encoding: 'utf8',
-    env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: '/usr/bin:/bin' },
+    env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: NODE_BASH_ONLY_PATH },
   });
   assert.strictEqual(plan.status, 0, plan.stderr);
   const planReport = JSON.parse(plan.stdout);
