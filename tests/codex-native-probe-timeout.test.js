@@ -100,6 +100,22 @@ test('the shared resolver lets milliseconds win over seconds', () => {
   assert.deepStrictEqual(TIMEOUT_ENV_NAMES.map((name) => resolveCodexProbeTimeoutMs({ [name]: '0' })), [30000, 30000]);
 });
 
+test('the resolver bounds overrides to plain decimal values up to one hour', () => {
+  const ms = (value) => resolveCodexProbeTimeoutMs({ DHPK_CODEX_PROBE_TIMEOUT_MS: value });
+  const seconds = (value) => resolveCodexProbeTimeoutMs({ DHPK_CODEX_PROBE_TIMEOUT_SECONDS: value });
+  assert.strictEqual(ms('3600000'), 3600000);
+  assert.strictEqual(seconds('3600'), 3600000);
+  for (const bad of ['3600001', '9007199254741000', '0x10', '1e3', '1.5', ' ', '+5', '-5']) {
+    assert.strictEqual(ms(bad), 30000, `MS=${bad}`);
+  }
+  for (const bad of ['3601', '9007199254741', '0x10', '1e3', '1.5']) {
+    assert.strictEqual(seconds(bad), 30000, `SECONDS=${bad}`);
+  }
+  assert.strictEqual(resolveCodexProbeTimeoutMs({ DHPK_CODEX_PROBE_TIMEOUT_MS: '9007199254741000', DHPK_CODEX_PROBE_TIMEOUT_SECONDS: '9' }), 9000);
+  assert.doesNotThrow(() => recordedBudget({ DHPK_CODEX_PROBE_TIMEOUT_SECONDS: '9007199254741' }));
+  assert.strictEqual(recordedBudget({ DHPK_CODEX_PROBE_TIMEOUT_SECONDS: '9007199254741' }), 30000);
+});
+
 test('classifyProbeOutcome separates a timeout from other failures', () => {
   const timeout = classifyProbeOutcome({ timedOut: true, exitCode: null });
   assert.strictEqual(timeout.status, 'PROBE_TIMEOUT');

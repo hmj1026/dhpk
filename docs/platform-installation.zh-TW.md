@@ -334,7 +334,7 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
 - **Codex 探測逾時**：`codex-native` status 的 `codex plugin list --json` 探測與
   `codex-sync` plan 的 provider check 共用同一個時間預算，預設 30 秒。以
   `DHPK_CODEX_PROBE_TIMEOUT_MS`（毫秒）或 `DHPK_CODEX_PROBE_TIMEOUT_SECONDS`（秒）調整；
-  兩者同時設定時毫秒優先，零、負數或非數字則退回預設值。探測超過預算時回報不阻擋的
+  兩者同時設定時毫秒優先；僅接受純十進位且不超過 1 小時（3600000 毫秒）的值，零、負數、非數字、十六進位、指數寫法或超過上限則退回預設值。探測超過預算時回報不阻擋的
   `CODEX_PROBE_TIMEOUT` 警告（`cli.status: PROBE_TIMEOUT`），而非阻擋的 `CODEX_PROBE_FAILED`：
   surface 狀態改由 registry 與 receipt 判定，`--strict` 也不會因此以 `2` 結束。
 - **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。加上 `--strict`

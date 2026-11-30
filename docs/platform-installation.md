@@ -364,8 +364,9 @@ write ownership; adapter characterization alone never enables mutation.
   status and the `codex-sync` plan provider check share one budget, 30 s by default.
   Set `DHPK_CODEX_PROBE_TIMEOUT_MS` (milliseconds) or
   `DHPK_CODEX_PROBE_TIMEOUT_SECONDS` (seconds) to change it; when both are set,
-  milliseconds win, and zero, negative or non-numeric values fall back to the
-  default. A probe that exceeds the budget is reported as the non-blocking
+  milliseconds win. Only plain decimal values up to one hour (3600000 ms) are
+  accepted; zero, negative, non-numeric, hex, exponent and larger values fall back
+  to the default. A probe that exceeds the budget is reported as the non-blocking
   `CODEX_PROBE_TIMEOUT` warning (`cli.status: PROBE_TIMEOUT`), not as a blocked
   `CODEX_PROBE_FAILED`: the surface state comes from the registry and receipts,
   and `--strict` does not exit `2` because of it.
