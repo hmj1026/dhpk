@@ -513,6 +513,26 @@ test('DHPK_CODEX_PROBE_TIMEOUT_SECONDS bounds a hung provider query', () => {
   }
 });
 
+test('DHPK_CODEX_PROBE_TIMEOUT_MS wins over SECONDS and keeps sub-second precision', () => {
+  const scratch = projectRoot();
+  try {
+    const startedAt = Date.now();
+    const result = runInstaller(scratch, ['--copy', '--force', '--plan', '--json'], ROOT, {
+      DHPK_TEST_CODEX_PLUGIN_LIST_SLEEP_SECONDS: '4',
+      DHPK_CODEX_PROBE_TIMEOUT_MS: '1500',
+      DHPK_CODEX_PROBE_TIMEOUT_SECONDS: '9',
+    });
+    const elapsedMs = Date.now() - startedAt;
+    assert.strictEqual(result.status, 1, `${result.stdout}\n${result.stderr}`);
+    const providerCheck = JSON.parse(result.stdout).providerCheck;
+    assert.strictEqual(providerCheck.status, 'UNAVAILABLE');
+    assert.strictEqual(providerCheck.probe.timedOut, true, JSON.stringify(providerCheck));
+    assert.ok(elapsedMs < 3800, `expected the 1500ms override to expire before the 4s stub, took ${elapsedMs}ms`);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
 test('oversized provider output is capped before the child command finishes', () => {
   const scratch = projectRoot();
   try {

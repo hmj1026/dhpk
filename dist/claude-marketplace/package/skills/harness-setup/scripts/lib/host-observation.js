@@ -273,12 +273,21 @@ function unavailable(probe = null) {
   return result;
 }
 
+// An override is plain decimal digits and at most one hour; anything else
+// (hex, exponent, zero, negative, huge) is ignored so the probe never throws.
+const MAX_CODEX_PROBE_TIMEOUT_MS = 60 * 60 * 1000;
+
+function boundedProbeTimeoutMs(raw, unitMs) {
+  const text = String(raw === undefined || raw === null ? '' : raw);
+  if (!/^\d{1,15}$/.test(text)) return null;
+  const ms = Number(text) * unitMs;
+  return ms > 0 && ms <= MAX_CODEX_PROBE_TIMEOUT_MS ? ms : null;
+}
+
 function resolveCodexProbeTimeoutMs(env = {}) {
-  const fromMs = Number(env.DHPK_CODEX_PROBE_TIMEOUT_MS);
-  if (Number.isSafeInteger(fromMs) && fromMs > 0) return fromMs;
-  const fromSeconds = Number(env.DHPK_CODEX_PROBE_TIMEOUT_SECONDS);
-  if (Number.isSafeInteger(fromSeconds) && fromSeconds > 0) return fromSeconds * 1000;
-  return QUERY_TIMEOUT_MS;
+  return boundedProbeTimeoutMs(env.DHPK_CODEX_PROBE_TIMEOUT_MS, 1)
+    ?? boundedProbeTimeoutMs(env.DHPK_CODEX_PROBE_TIMEOUT_SECONDS, 1000)
+    ?? QUERY_TIMEOUT_MS;
 }
 
 function parseCodexInstalledPlugins(stdout) {
@@ -1029,7 +1038,7 @@ function runProbe(command, args, { cwd, env, spawn, timeoutMs = 15000 }) {
 function classifyProbeOutcome(probe) {
   if (!probe) return { status: 'NOT_RUN', reason: 'offline', failed: false };
   if (probe.errorCode === 'ENOENT') return { status: 'CLI_NOT_INSTALLED', reason: 'host-cli-missing', failed: false };
-  if (probe.timedOut) return { status: 'PROBE_FAILED', reason: 'host-cli-timeout', failed: true };
+  if (probe.timedOut) return { status: 'PROBE_TIMEOUT', reason: 'host-cli-timeout', failed: true, timedOut: true };
   if (probe.outputLimited || probe.errorCode || probe.exitCode !== 0) {
     return { status: 'PROBE_FAILED', reason: 'host-cli-failed', failed: true };
   }
@@ -1052,7 +1061,7 @@ module.exports = {
   probeClaudePluginProvision, probeClaudePluginState,
   normalizeClaudePluginStateOverride, resolveClaudePluginProvision,
   probeCodexNativeActivation: probeCodexPluginState, probeCodexPluginState, normalizeActivationOverride, parseCodexInstalledPlugins,
-  inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
+  resolveCodexProbeTimeoutMs, inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
   parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, codexLiveDuplicates, classifyProbeOutcome, runProbe,
   reportExitCode, runSafeProbe,
 };
