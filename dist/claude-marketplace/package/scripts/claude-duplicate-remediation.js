@@ -37,37 +37,52 @@ function parseArgs(argv) {
   return args;
 }
 
+function blocked(args, code, extra = {}) {
+  return { ok: false, state: 'BLOCKED', code, withdrawnPaths: [], projectRoot: args.projectRoot, ...extra };
+}
+
+// Planning runs before validation on purpose: validation recovers a pending
+// projection journal, which is a write.  The plan refuses a pending journal
+// first, so both preview and apply stop before any recovery happens.
+function planFor(args, provision) {
+  const provided = new Set((provision.providedIdentities || []).map((identity) => identity.stableId));
+  try {
+    return { plan: planClaudePluginBindings({ projectRoot: args.projectRoot, stableIds: [...provided].sort() }) };
+  } catch (error) {
+    return { blocked: blocked(args, error.projectionCode || error.code || 'REMEDIATION_BLOCKED', { errors: [error.message] }) };
+  }
+}
+
 function resultFor(args) {
   const observed = inspectHostBindingReceipt({ projectRoot: args.projectRoot });
-  if (!observed.present || !observed.receipt) {
-    return { ok: false, state: 'BLOCKED', code: 'MISSING_RECEIPT', withdrawnPaths: [], projectRoot: args.projectRoot };
-  }
-  const validation = validateRelocatableAgentsSkillsProjection({ projectRoot: args.projectRoot });
-  if (!validation.ok) {
-    return { ok: false, state: 'BLOCKED', code: validation.classification || 'INVALID_RECEIPT', errors: validation.errors, withdrawnPaths: [], projectRoot: args.projectRoot };
-  }
+  if (!observed.present || !observed.receipt) return blocked(args, 'MISSING_RECEIPT');
   const provision = resolveClaudePluginProvision({ projectRoot: args.projectRoot, override: 'auto' });
   if (provision.status !== 'ENABLED') {
-    return { ok: false, state: 'BLOCKED', code: 'CLAUDE_PLUGIN_STATE_UNKNOWN', reason: provision.reason || provision.status, withdrawnPaths: [], projectRoot: args.projectRoot };
+    return blocked(args, 'CLAUDE_PLUGIN_STATE_UNKNOWN', { reason: provision.reason || provision.status });
   }
-  const provided = new Set((provision.providedIdentities || []).map((identity) => identity.stableId));
-  let plan;
-  try {
-    plan = planClaudePluginBindings({
-      projectRoot: args.projectRoot,
-      stableIds: [...provided].sort(),
-    });
-  } catch (error) {
-    return { ok: false, state: 'BLOCKED', code: error.code || 'REMEDIATION_BLOCKED', errors: [error.message], withdrawnPaths: [], projectRoot: args.projectRoot };
+  const { plan, blocked: planBlocked } = planFor(args, provision);
+  if (planBlocked) return planBlocked;
+  const validation = validateRelocatableAgentsSkillsProjection({ projectRoot: args.projectRoot });
+  if (!validation.ok) {
+    return blocked(args, validation.classification || 'INVALID_RECEIPT', { errors: validation.errors });
   }
   const candidates = plan.candidates.map((binding) => {
-    const entry = observed.receipt.entries.find((candidate) => `${'.claude/skills'}/${candidate.name}` === binding.path);
+    const entry = plan.receipt.entries.find((candidate) => `.claude/skills/${candidate.name}` === binding.path);
     return { stableId: entry.stableId, path: binding.path };
   }).sort((left, right) => left.stableId.localeCompare(right.stableId));
   if (args.mode === 'preview') {
     return { ok: true, state: 'PREVIEW', candidates: candidates.map((candidate) => candidate.stableId), withdrawnPaths: candidates.map((candidate) => candidate.path), projectRoot: args.projectRoot };
   }
-  return { ...withdrawClaudePluginBindings({ projectRoot: args.projectRoot, stableIds: candidates.map((candidate) => candidate.stableId), pluginProvision: provision }), projectRoot: args.projectRoot };
+  try {
+    const applied = withdrawClaudePluginBindings({
+      projectRoot: args.projectRoot,
+      stableIds: candidates.map((candidate) => candidate.stableId),
+      pluginProvision: provision,
+    });
+    return { ok: applied.ok, state: applied.state, withdrawnPaths: applied.withdrawnPaths, projectRoot: args.projectRoot };
+  } catch (error) {
+    return blocked(args, error.projectionCode || error.code || 'REMEDIATION_BLOCKED', { errors: [error.message] });
+  }
 }
 
 function main(argv) {
