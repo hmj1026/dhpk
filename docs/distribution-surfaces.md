@@ -457,6 +457,9 @@ structural validation, and docs must still say "experimental" (see
 - PACKAGE — the tracked `plugins/dhpk/` artifact's layout, structural safety,
   version parity (including `provenance.json`), and deterministic-generation
   drift (`scripts/release/package-gate.js`, `bin/dhpk distribution codex-native verify`).
+  When a shallow checkout lacks the provenance history required by `verify`, the
+  command reports `BLOCKED` with exit code 1. Run `git fetch --unshallow` and
+  repeat verification.
 - CONSUMER — installs the exact tracked artifact via the real `codex` CLI
   into a sandboxed `CODEX_HOME`, deletes the source checkout, and verifies
   the installed cache contains exactly the allowlisted native skills as

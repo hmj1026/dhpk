@@ -326,5 +326,8 @@ bin/dhpk distribution codex-native verify --json
 node tests/run-all.js
 ```
 
+淺層 checkout 缺少 `verify` 所需的 provenance 歷史時，指令回報 `BLOCKED`，退出碼為 1。
+執行 `git fetch --unshallow` 取得歷史後再驗證。
+
 完整 deprecation schema、fingerprint/provenance、duplicate-surface matrix 與 release
 gate 細節以 [英文 canonical 文件](./distribution-surfaces.md) 為工程 SSOT。
