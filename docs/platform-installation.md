@@ -31,7 +31,7 @@ callable only after the named consumer probe discovers the projected content.
 | Codex project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` or `dhpk-install codex-sync install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `codex/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install codex-sync update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.codex/.dhpk-installed.json` schema-v3, `.agents/skills/` direct discovery, `$dhpk-<name>` / `$change-verdict` discovery, `dhpk-install codex-sync status` | Supported Codex path and canonical daily-use route; install does not prove runtime callability |
 | Codex Public Plugin (native) | `codex plugin marketplace add <repo-or-path>` then `codex plugin add dhpk@dhpk` where the real CLI supports it | Client marketplace commands; regenerate from source and check provenance | `plugins/dhpk/.codex-plugin/plugin.json`, physical `skills/`, provenance/fingerprints, real CLI probe, `dhpk-install codex-native status` | Experimental; test only in a disposable isolated `CODEX_HOME`; missing CLI/route is `UNAVAILABLE` or `BLOCKED` |
 | OpenAI Public Plugin Directory (Codex and ChatGPT Work) | Search for DHPK in the product's Plugins Directory after the public listing appears | Use that product's plugin manager | Approved public listing and a fresh-session workflow probe per Host | Candidate only; currently `NOT_PUBLISHED`; local/repository marketplaces are development sources |
-| Standard Agent Plugin | Download `dhpk-agent-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agent-plugin`; install `dist/on-demand/dhpk-agent/` through a verified client route | Client-owned update/remove; replace only the generated package | Root `plugin.json`, Agent Plugins schema, fixed `skills/`, optional `mcp.json`, provenance, `dhpk-install agent-plugin status` | Structural conformance is not Codex runtime proof |
+| Standard Agent Plugin | Download `dhpk-agent-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agent-plugin`; install `dist/on-demand/dhpk-agent/` through a verified client route | Client-owned update/remove; for a Cursor local link to the checkout package, first run `bin/dhpk distribution build agent-plugin --json`, then let the client reload the generated package; replace only the generated package | Root `plugin.json`, Agent Plugins schema, fixed `skills/`, optional `mcp.json`, provenance, `dhpk-install agent-plugin status` | Structural conformance is not Codex runtime proof |
 | Cursor standard Agent Plugin | Cursor Customize/Plugins, or local `~/.cursor/plugins/local/dhpk-agent` | Cursor reload/update/remove or replace that local package | Root `plugin.json`, discovered portable skills/MCP, client version | Portable skills/MCP only; no Cursor-native parity claim |
 | Cursor Plugin | Download `dhpk-cursor-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build cursor-plugin`; copy to `~/.cursor/plugins/local/dhpk-cursor` and install `dhpk-agent` alongside it for shared portable skills | Cursor refresh/update/remove; rollback Cursor-owned files only; update the shared Agent package separately | `.cursor-plugin/plugin.json`, rules, agents, commands, hooks, variables, shared-skill IDs | Native components require Cursor evidence; shared portable skills are owned by `dhpk-agent`; gaps are `SKIP_INCOMPATIBLE` |
 | Cursor project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` or `dhpk-install cursor install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `cursor/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install cursor update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.cursor/.dhpk-installed.json` schema-v3, `.mdc` rules, managed entries, `dhpk-install cursor status` | Supported Cursor project-local path; native hooks are out of v1; install does not prove runtime callability |
@@ -293,8 +293,9 @@ preflight `PASS` to `COMPLETE`.
 `dhpk-install <surface> <action>` is the common lifecycle entrypoint (with
 `dhpk-install status --all` and `dhpk-install --recover` as cross-surface
 commands). The accepted canonical surfaces are `claude`, `codex-sync`,
-`codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`; actions are `plan`,
-`install`, `verify`, `update`, `uninstall`, `rollback`, and `status`. Passing
+`codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`. For `agent-plugin`
+and `agy-plugin`, the wrapper supports `plan`, `verify`, and `status`. Their
+update routes are in the surface matrix. Passing
 the ambiguous bare surface `codex` fails with exit `64` (`INVALID_ARGUMENT`)
 and directs the caller to `codex-sync`, `codex-native`, or `dhpk-install status --all`.
 For example:
@@ -363,6 +364,10 @@ diagnostic before any mutation. Both installer scripts remain supported routes. 
 stays fail-closed until a future change explicitly transfers ArtifactStore
 write ownership; adapter characterization alone never enables mutation.
 
+For an owned legacy Codex Sync or Cursor projection, use
+`dhpk-install <surface> update --project-root <dir> --migrate --dry-run` to
+preview migration. Rerun without `--dry-run` to apply the migration when ready.
+
 <a id="dhpk-install-status"></a>
 
 ### Read-only cross-Host inspection (`dhpk-install status`)
@@ -384,8 +389,15 @@ write ownership; adapter characterization alone never enables mutation.
   Plain-text entries of scope `project` or `local` carry no `projectPath`, so they
   count for the current project only when an applicable JSON or registry record
   (same plugin id and scope, `projectPath` containing the project root)
-  corroborates them; otherwise they are ignored, so another project's install is
-  never reported for this one.
+  corroborates them. An unattributed observation for an uninstalled scope shows
+  `CLAUDE_SCOPE_UNATTRIBUTED`. Run `claude plugin list --json` from the inspected
+  project and check for a matching `projectPath`. Status preserves the install
+  verdict and exit code when the plain-text observation is the only evidence.
+- **Standard Agent Plugin user version** reads `~/.cursor/plugins/local/dhpk-agent/plugin.json`
+  first and uses `~/.agents/plugins/dhpk-agent/plugin.json` when the Cursor-local
+  manifest supplies no version. The JSON `scopes.user.versionSource` identifies
+  the manifest that supplied the version and whether it was the fallback. The
+  separate `resolvedPath` field continues to describe the installation location.
 - **Symlinked Claude settings (supported)**: the user `settings.json`, project
   `.claude/settings.json`, and `.claude/settings.local.json` may be symlinks, for
   example to a shared settings file. Status reads through the link when the target is
@@ -449,6 +461,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `VERSION_DRIFT`, `CACHE_DRIFT` (other surfaces) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
 | `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: `install-agy-plugin.js update` from a built package. Other surfaces: the matrix above |
+| `UNMET_SKILL_DEPENDENCY` (Cursor) | The named Cursor entry is intentionally excluded from the default `common` selection. Add every listed `--skill <stable-id>` to the next Cursor install/update to opt in while preserving existing overlays, then re-run status |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` lists adoption guidance per path; status never overwrites |
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex: `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |

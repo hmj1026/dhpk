@@ -73,13 +73,13 @@ function textListing(blocks) {
   return lines.join('\n');
 }
 
-function runClaudeStatus(args, { home, binDir, textFile, jsonFile, jsonExit }) {
+function runClaudeStatus(args, { home, binDir, textFile, jsonFile, jsonExit, human = false }) {
   const env = { ...process.env, HOME: home, PATH: `${binDir}:/usr/bin:/bin` };
   delete env.CODEX_HOME;
   if (textFile) env.DHPK_TEST_CLAUDE_TEXT_FILE = textFile;
   if (jsonFile) env.DHPK_TEST_CLAUDE_JSON_FILE = jsonFile;
   if (jsonExit) env.DHPK_TEST_CLAUDE_JSON_EXIT = String(jsonExit);
-  return spawnSync(process.execPath, [CLI, 'claude', 'status', ...args, '--json'], {
+  return spawnSync(process.execPath, [CLI, 'claude', 'status', ...args, ...(human ? [] : ['--json'])], {
     cwd: ROOT, encoding: 'utf8', timeout: 60000, env,
   });
 }
