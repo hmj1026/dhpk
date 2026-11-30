@@ -163,7 +163,7 @@ function planProjectSync(options, hooks) {
 }
 
 // Status uses the update plan without running a Host CLI or recording history.
-function inspectProjectSyncPlan({ host, projectRoot, sourceRoot, mode, env }) {
+function inspectProjectSyncPlan({ host, projectRoot, sourceRoot, mode, skillIds = [], env }) {
   const { plan } = planProjectSync({
     host,
     pluginRoot: sourceRoot,
@@ -171,6 +171,7 @@ function inspectProjectSyncPlan({ host, projectRoot, sourceRoot, mode, env }) {
     mode: mode === 'copy' ? 'copy' : 'symlink',
     modeExplicit: Boolean(mode),
     update: true,
+    skillIds,
     baseEnv: { ...env, PATH: '' },
   });
   const collisions = Array.isArray(plan?.collisions) ? plan.collisions : [];
