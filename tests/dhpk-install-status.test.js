@@ -717,23 +717,33 @@ test('Cursor status explains expected dependency exclusions and the supported op
   assert.match(notice.message, /--skill harness-setup/);
 });
 
-test('status preserves receipt-only selection drift after deriving overlays', () => {
+test('status and plan agree on receipt-only selection drift for an installed overlay', () => {
   const { root, project, home, codexHome } = setupCleanEnv('receipt-only-drift');
   const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
   const install = runInstallCli([
     'cursor', 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json', '--skill', 'harness-setup',
   ], cliOptions);
   assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
+  const planArgs = ['cursor', 'plan', '--project-root', project, '--mode', 'copy', '--offline', '--json', '--skill', 'harness-setup'];
+  const initialPlan = parseJson(runInstallCli(planArgs, cliOptions), 'unchanged plan');
+  assert.strictEqual(initialPlan.plan.state, 'current');
   const receiptPath = path.join(project, '.cursor', '.dhpk-installed.json');
   const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
   receipt.selectionFingerprint = 'receipt-only-drift';
   writeJson(receiptPath, receipt);
+  const projectFingerprint = () => createHash('sha256').update(snapshotTree(project)).digest('hex');
+  const before = projectFingerprint();
+  const plan = parseJson(runInstallCli(planArgs, cliOptions), 'drifted plan');
+  assert.strictEqual(plan.plan.state, 'stale');
+  assert.ok(plan.plan.reasons.includes('receipt capability selection fingerprint differs from the current selection'));
   const status = runInstallCli([
     'cursor', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
   ], cliOptions);
   assert.strictEqual(status.status, 1, `${status.stderr}\n${status.stdout}`);
   const report = parseJson(status, 'receipt-only drift').surfaces.cursor;
   assert.ok(report.diagnostics.some((diagnostic) => diagnostic.code === 'SURFACE_STALE'));
+  assert.strictEqual(report.scopes.project.receipt.state, plan.plan.state);
+  assert.strictEqual(projectFingerprint(), before);
 });
 
 run('dhpk-install-status');

@@ -59,6 +59,7 @@ const {
   utcStamp,
 } = compat;
 const { addCursorCacheDriftWarnings } = require('./project-sync');
+const { nativeReceiptFingerprintIssue } = require('./project-sync-receipts');
 
 // The installer's own code. These are static requires on purpose: they resolve
 // against this file, so a checkout runs the checkout's modules and
@@ -437,12 +438,10 @@ function createInstaller(env, io = {}) {
 
   // tree-merkle-v1 for a record that names it; anything else fails closed.
   function recordFingerprintAlgorithm(record) {
-    if (!isDict(record) || !Object.prototype.hasOwnProperty.call(record, 'fingerprint_algorithm')) {
-      throw withReasonCode(new ValueError(versionBoundaryMessage('fingerprint_algorithm')), 'MISSING_FINGERPRINT_ALGORITHM');
-    }
-    const value = record.fingerprint_algorithm;
-    if (value !== TREE_FINGERPRINT_ALGORITHM) {
-      throw withReasonCode(new ValueError(versionBoundaryMessage('fingerprint_algorithm', value)), 'UNSUPPORTED_FINGERPRINT_ALGORITHM');
+    const issue = nativeReceiptFingerprintIssue(record);
+    if (issue) {
+      const observed = issue === 'MISSING_FINGERPRINT_ALGORITHM' ? undefined : record.fingerprint_algorithm;
+      throw withReasonCode(new ValueError(versionBoundaryMessage('fingerprint_algorithm', observed)), issue);
     }
     return TREE_FINGERPRINT_ALGORITHM;
   }
