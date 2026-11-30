@@ -408,6 +408,17 @@ write ownership; adapter characterization alone never enables mutation.
   diagnostics exist (boundary blockers, failed probes, invalid registries or
   receipts, `AMBIGUOUS_TARGETS`). An `UNOWNED_COLLISION` in the Codex or Cursor
   project-sync plan blocks status and reports adoption guidance for each affected path.
+- **Claude duplicate remediation**: a Claude `DUPLICATE_DISCOVERY` names the
+  affected identities by class and adds structured `remediation[]` entries to
+  the Claude surface and to the aggregated `--all` result. A receipt-owned
+  project binding beside an enabled plugin skill gets an `update` entry whose
+  `command` runs the Claude-targeted project update with automatic plugin
+  detection: the plugin entry stays, the project Claude binding is withdrawn,
+  and shared content plus Codex, Cursor and AGY bindings are kept. When the
+  plugin catalog is unreadable the summary points to the
+  `CLAUDE_PLUGIN_STATE_UNKNOWN` recovery steps below. An entry dhpk does not own
+  or two overlapping plugins get a `manual-inspection` entry with `command:
+  null`; status never offers a command that deletes user-owned content.
 
 <a id="claude-plugin-cache-orphaned"></a>
 
@@ -814,6 +825,16 @@ node "$DHPK_ROOT/scripts/ci/check-duplicate-discovery.js" \
   `.codex/.dhpk-installed.json`, `.claude/.dhpk-installed.json`), and enabled
   plugins, classifying entries by `ownershipClass` (`plugin`, `receipt-owned`,
   `third-party`, `unmanaged`). Still produces `PASS` or `DUPLICATE` under `--offline`.
+  The Claude baseline scans only what Claude Code loads: the user
+  (`~/.claude/skills`) and project (`.claude/skills`) Claude skill directories
+  and enabled plugin skill roots. The shared projection (`.agents/skills`), the
+  project sibling artifact tree (`.agents/claude-skills`) and the user-level
+  shared tree (`~/.agents/skills`) are not Claude skill locations, so they are
+  not scanned; shared content counts for Claude only through a Host Binding
+  link in a Claude skill directory. Paths that resolve to the same physical
+  directory merge into one entry (the first path in sort order is kept), so a
+  symlink alias of one skill is not a duplicate; a plugin entry is never merged
+  with a non-plugin entry.
 - **Live layer**: runs the Host CLI probe (`codex debug prompt-input` for Codex,
   `claude plugin list --json` for Claude) and reports `PASS`, `DUPLICATE`,
   `NOT_RUN` (`--offline`), or `UNAVAILABLE` (`host-cli-missing`,

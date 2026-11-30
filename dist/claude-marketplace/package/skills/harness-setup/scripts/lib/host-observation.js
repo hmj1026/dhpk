@@ -14,6 +14,9 @@ const { isInside } = require('./bounded-filesystem');
 const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, extractReceiptSkillNames, resolveApplicableClaudePluginRecords, recordAppliesToProject } = require('./host-registry-state');
 const { hostCliProbeEvidence, refusedHostCliProbe, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
+const {
+  SKILL_NAME, familyOf, parseCodexSkillListing, parseClaudePluginListing, codexLiveDuplicates, liveLayer,
+} = require('./host-skill-listing');
 
 const CLAUDE_PLUGIN_ID = 'dhpk@dhpk';
 const CLAUDE_PLUGIN_PROVISION_SCHEMA = 'dhpk.claude-plugin-provision.v1';
@@ -340,18 +343,6 @@ function normalizeActivationOverride(value) {
 
 const SCHEMA = 'dhpk.duplicate-discovery.v1';
 const RECEIPT_LIMIT_BYTES = 1024 * 1024;
-const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const PROBE_ARGS = Object.freeze({
-  codex: Object.freeze(['debug', 'prompt-input']),
-  claude: Object.freeze(['plugin', 'list', '--json']),
-});
-
-function familyOf(id) {
-  if (id === 'dhpk@dhpk') return 'full';
-  if (id === 'dhpk-lite' || (typeof id === 'string' && id.startsWith('dhpk-lite@'))) return 'lite';
-  return null;
-}
-
 function readJsonCapped(file) {
   let stat;
   try {
@@ -489,6 +480,26 @@ function addEntries(entries, seen, batch) {
   }
 }
 
+function physicalPath(entryPath) {
+  try {
+    return fs.realpathSync(entryPath);
+  } catch (_) {
+    return entryPath;
+  }
+}
+
+// Claude loads one skill once however many Claude paths link to its
+// directory. Entries resolving to one physical directory merge into the
+// first by path order; plugin entries merge only with their own plugin.
+function mergeByPhysicalPath(entries) {
+  const merged = new Map();
+  for (const entry of entries.slice().sort((left, right) => left.path.localeCompare(right.path))) {
+    const key = `${entry.discoverySource === 'plugin' ? entry.pluginId : ''}\0${physicalPath(entry.path)}`;
+    if (!merged.has(key)) merged.set(key, entry);
+  }
+  return [...merged.values()];
+}
+
 function scanRoots(entries, seen, roots, options) {
   for (const root of roots) addEntries(entries, seen, skillEntries(root.dir, { ...options, ...root }));
 }
@@ -530,12 +541,13 @@ function scanHost({ host, projectRoot, home, codexHome, inventoryNames }) {
       ...receiptNames(path.join(home, '.claude', '.dhpk-installed.json')),
       ...userAgents,
     ]);
+    // Claude Code loads only the Claude skill directories and enabled plugin
+    // skills. Shared projection and sibling artifact trees reach it through a
+    // Host Binding link in a Claude skill directory, never as roots of their
+    // own; binding ownership still resolves from the shared receipts above.
     scanRoots(entries, seen, [
       { dir: path.join(projectRoot, '.claude', 'skills'), scope: 'project', discoverySource: 'claude-project-skills', owned: claudeProject },
-      { dir: path.join(projectRoot, '.agents', 'skills'), scope: 'project', discoverySource: 'shared-projection', owned: projectAgents },
-      { dir: path.join(projectRoot, '.agents', 'claude-skills'), scope: 'project', discoverySource: 'claude-managed-skills', owned: claudeProject },
       { dir: path.join(home, '.claude', 'skills'), scope: 'user', discoverySource: 'claude-user-skills', owned: claudeUser },
-      { dir: path.join(home, '.agents', 'skills'), scope: 'user', discoverySource: 'user-agents-skills', owned: userAgents },
     ], { plugin: false, pluginId: null, inventoryNames });
     for (const plugin of claudePluginRoots(home, projectRoot)) {
       addEntries(entries, seen, skillEntries(path.join(plugin.installPath, 'skills'), {
@@ -548,7 +560,7 @@ function scanHost({ host, projectRoot, home, codexHome, inventoryNames }) {
       }));
     }
   }
-  return baselineFrom(entries);
+  return baselineFrom(host === 'codex' ? entries : mergeByPhysicalPath(entries));
 }
 
 function publicEntry(entry) {
@@ -582,141 +594,6 @@ function baselineFrom(entries) {
     verdict: duplicates.length > 0 ? 'DUPLICATE' : 'PASS',
     duplicates,
     preserved,
-  };
-}
-
-function collectStrings(value, out, depth) {
-  if (depth > 8 || out.length > 32) return;
-  if (typeof value === 'string') out.push(value);
-  else if (Array.isArray(value)) {
-    for (const item of value) collectStrings(item, out, depth + 1);
-  } else if (value && typeof value === 'object') {
-    for (const item of Object.values(value)) collectStrings(item, out, depth + 1);
-  }
-}
-
-function parseCodexSkillListing(stdout) {
-  let payload;
-  try {
-    payload = JSON.parse(String(stdout || ''));
-  } catch (_) {
-    return { ok: false, reason: 'host-cli-unparseable' };
-  }
-  const texts = [];
-  collectStrings(payload, texts, 0);
-  const block = texts.find((text) => text.includes('<skills_instructions>') && text.includes('### Skill roots'));
-  if (!block) return { ok: false, reason: 'host-cli-unparseable' };
-  const roots = new Map();
-  for (const match of block.matchAll(/^- `(r\d+)` = `([^`]+)`/gm)) roots.set(match[1], match[2]);
-  const skills = [];
-  for (const match of block.matchAll(/^- ([^:\n]+):.*\(file: (r\d+)\/(\S+?)\)\s*$/gm)) {
-    const root = roots.get(match[2]);
-    if (!root) continue;
-    const relative = match[3].replace(/\/SKILL\.md$/, '');
-    skills.push({ name: match[1].trim(), path: path.resolve(root, relative) });
-  }
-  return { ok: true, skills };
-}
-
-function listedPluginRecords(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
-  if (Array.isArray(payload.plugins)) return payload.plugins;
-  if (Array.isArray(payload.items)) return payload.items;
-  if (Array.isArray(payload.installed)) return payload.installed;
-  return null;
-}
-
-function parseClaudePluginListing(stdout) {
-  let payload;
-  try {
-    payload = JSON.parse(String(stdout || ''));
-  } catch (_) {
-    return { ok: false, reason: 'host-cli-unparseable' };
-  }
-  const records = listedPluginRecords(payload);
-  if (!records) return { ok: false, reason: 'host-cli-unparseable' };
-  const enabled = [];
-  for (const record of records) {
-    if (!record || typeof record !== 'object' || Array.isArray(record)) return { ok: false, reason: 'host-cli-unparseable' };
-    if (!familyOf(record.id) || record.enabled !== true) continue;
-    enabled.push(record);
-  }
-  return { ok: true, enabled };
-}
-
-function codexLiveDuplicates(skills) {
-  const pathsByName = new Map();
-  for (const skill of skills) {
-    if (!SKILL_NAME.test(skill.name)) continue;
-    const paths = pathsByName.get(skill.name) || new Set();
-    paths.add(skill.path);
-    pathsByName.set(skill.name, paths);
-  }
-  const duplicates = [];
-  for (const skillIdentity of [...pathsByName.keys()].sort()) {
-    const paths = pathsByName.get(skillIdentity);
-    if (paths.size < 2) continue;
-    duplicates.push({
-      skillIdentity,
-      entries: [...paths].sort().map((skillPath) => ({
-        path: skillPath,
-        scope: null,
-        discoverySource: 'host-skill-list',
-        ownershipClass: null,
-        pluginId: null,
-      })),
-    });
-  }
-  return duplicates;
-}
-
-function claudeLiveDuplicates(records) {
-  const families = new Set(records.map((record) => familyOf(record.id)));
-  if (!families.has('full') || !families.has('lite')) return [];
-  return [{
-    skillIdentity: 'dhpk',
-    entries: records.map((record) => ({
-      path: typeof record.installPath === 'string' ? record.installPath : null,
-      scope: record.scope === 'project' || record.scope === 'local' ? 'project' : 'user',
-      discoverySource: 'host-plugin-list',
-      ownershipClass: 'plugin',
-      pluginId: record.id,
-    })).sort((left, right) => String(left.pluginId).localeCompare(String(right.pluginId))),
-  }];
-}
-
-function probeView(probe) {
-  return {
-    command: probe.command,
-    args: PROBE_ARGS[probe.host] || [],
-    exitCode: probe.exitCode,
-    signal: probe.signal,
-    timedOut: Boolean(probe.timedOut),
-    durationMs: probe.durationMs,
-    stdoutTail: probe.stdoutTail,
-    stderrTail: probe.stderrTail,
-  };
-}
-
-function liveLayer(host, { offline, probes }) {
-  if (offline) return { verdict: 'NOT_RUN', reason: 'offline', duplicates: [], probe: null };
-  const probe = probes && probes[host];
-  if (!probe) return { verdict: 'UNAVAILABLE', reason: 'host-cli-missing', duplicates: [], probe: null };
-  const view = probeView({ ...probe, host });
-  if (probe.errorCode === 'ENOENT') return { verdict: 'UNAVAILABLE', reason: 'host-cli-missing', duplicates: [], probe: view };
-  if (probe.timedOut) return { verdict: 'UNAVAILABLE', reason: 'host-cli-timeout', duplicates: [], probe: view };
-  if (probe.outputLimited || probe.errorCode || probe.exitCode !== 0) {
-    return { verdict: 'UNAVAILABLE', reason: 'host-cli-failed', duplicates: [], probe: view };
-  }
-  const parsed = host === 'codex' ? parseCodexSkillListing(probe.stdout) : parseClaudePluginListing(probe.stdout);
-  if (!parsed.ok) return { verdict: 'UNAVAILABLE', reason: parsed.reason, duplicates: [], probe: view };
-  const duplicates = host === 'codex' ? codexLiveDuplicates(parsed.skills) : claudeLiveDuplicates(parsed.enabled);
-  return {
-    verdict: duplicates.length > 0 ? 'DUPLICATE' : 'PASS',
-    reason: null,
-    duplicates,
-    probe: view,
   };
 }
 
@@ -1176,6 +1053,6 @@ module.exports = {
   normalizeClaudePluginStateOverride, resolveClaudePluginProvision,
   probeCodexNativeActivation: probeCodexPluginState, probeCodexPluginState, normalizeActivationOverride, parseCodexInstalledPlugins,
   inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
-  parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, classifyProbeOutcome, runProbe,
+  parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, codexLiveDuplicates, classifyProbeOutcome, runProbe,
   reportExitCode, runSafeProbe,
 };
