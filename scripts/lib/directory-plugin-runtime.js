@@ -64,7 +64,7 @@ const BUILD_ONLY_FILES = Object.freeze([
     'command-namespace', 'cross-cli-parity', 'cursor-harness-adapt', 'cursor-plugin-package',
     'cursor-session-home', 'cursor-sync-package', 'dhpk-distribution', 'directory-plugin-conformance', 'directory-plugin-runtime',
     'discovery-budget', 'dispatch-projection', 'distribution-preview', 'file-tree',
-    'gate-runner', 'host-cli-probe', 'host-observation', 'host-manifests', 'host-package-pipeline',
+    'gate-runner', 'host-cli-probe', 'host-observation', 'host-skill-listing', 'host-manifests', 'host-package-pipeline',
     'markdown-link-sanitizer', 'marketplace-host-publication',
     'marketplace-runtime-acceptance', 'marketplace-selection', 'native-agent-support',
     'openai-submission-assets', 'openai-submission-command', 'openai-submission-package',
