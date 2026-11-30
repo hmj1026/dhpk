@@ -472,6 +472,26 @@ function addEntries(entries, seen, batch) {
   }
 }
 
+function physicalPath(entryPath) {
+  try {
+    return fs.realpathSync(entryPath);
+  } catch (_) {
+    return entryPath;
+  }
+}
+
+// Claude loads one skill once however many Claude paths link to its
+// directory. Entries resolving to one physical directory merge into the
+// first by path order; plugin entries merge only with their own plugin.
+function mergeByPhysicalPath(entries) {
+  const merged = new Map();
+  for (const entry of entries.slice().sort((left, right) => left.path.localeCompare(right.path))) {
+    const key = `${entry.discoverySource === 'plugin' ? entry.pluginId : ''}\0${physicalPath(entry.path)}`;
+    if (!merged.has(key)) merged.set(key, entry);
+  }
+  return [...merged.values()];
+}
+
 function scanRoots(entries, seen, roots, options) {
   for (const root of roots) addEntries(entries, seen, skillEntries(root.dir, { ...options, ...root }));
 }
@@ -532,7 +552,7 @@ function scanHost({ host, projectRoot, home, codexHome, inventoryNames }) {
       }));
     }
   }
-  return baselineFrom(entries);
+  return baselineFrom(host === 'codex' ? entries : mergeByPhysicalPath(entries));
 }
 
 function publicEntry(entry) {

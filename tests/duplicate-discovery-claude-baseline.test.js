@@ -196,4 +196,92 @@ test('claude baseline reports exactly the binding and plugin entry when the proj
   assert.deepStrictEqual(sources(report.duplicates[0]), ['claude-project-skills', 'plugin']);
 });
 
+// #1604: entries that resolve to one physical directory merge into one.
+test('claude baseline merges a user Claude skill link to a user-level shared skill into one entry', () => {
+  const tree = newTree('alias-user');
+  writeSkill(path.join(tree.home, '.agents', 'skills'), 'code-review');
+  link('../../.agents/skills/code-review', path.join(tree.home, '.claude', 'skills', 'code-review'));
+  assert.strictEqual(baseline(tree).verdict, 'PASS');
+});
+
+test('claude baseline merges a project Claude skill link to a sibling artifact into the Claude skill path', () => {
+  const tree = newTree('alias-sibling');
+  writeSkill(path.join(tree.project, '.agents', 'claude-skills'), 'flow-guide');
+  link('../../.agents/claude-skills/flow-guide', path.join(tree.project, '.claude', 'skills', 'flow-guide'));
+  assert.strictEqual(baseline(tree).verdict, 'PASS');
+  enablePlugin(tree, ['flow-guide']);
+  const [group] = baseline(tree).duplicates;
+  assert.strictEqual(group.entries.length, 2);
+  assert.strictEqual(group.entries.find((entry) => entry.discoverySource !== 'plugin').path,
+    path.join(tree.project, '.claude', 'skills', 'flow-guide'));
+});
+
+test('claude baseline gives one entry per skill for a directory-level link to the shared tree', () => {
+  const tree = newTree('alias-dirlink');
+  writeSkill(path.join(tree.project, '.agents', 'skills'), 'flow-guide');
+  writeSkill(path.join(tree.project, '.agents', 'skills'), 'code-trace');
+  fs.mkdirSync(path.join(tree.project, '.claude'), { recursive: true });
+  link('../.agents/skills', path.join(tree.project, '.claude', 'skills'));
+  enablePlugin(tree, ['flow-guide']);
+  const report = baseline(tree);
+  assert.deepStrictEqual(report.duplicates.map((d) => d.skillIdentity), ['flow-guide']);
+  assert.strictEqual(report.duplicates[0].entries.length, 2);
+});
+
+test('claude baseline keeps two real directories with one name in user and project skills a duplicate', () => {
+  const tree = newTree('two-real');
+  writeSkill(path.join(tree.home, '.claude', 'skills'), 'vendor-skill');
+  writeSkill(path.join(tree.project, '.claude', 'skills'), 'vendor-skill');
+  const report = baseline(tree);
+  assert.strictEqual(report.duplicates.length, 1);
+  assert.deepStrictEqual(sources(report.duplicates[0]), ['claude-project-skills', 'claude-user-skills']);
+});
+
+test('claude baseline never merges a link into a plugin skill directory with the plugin entry', () => {
+  const tree = newTree('plugin-link');
+  const plugin = enablePlugin(tree, ['flow-guide']);
+  link(path.join(plugin, 'skills', 'flow-guide'), path.join(tree.home, '.claude', 'skills', 'flow-guide'));
+  const report = baseline(tree);
+  assert.strictEqual(report.duplicates.length, 1);
+  assert.deepStrictEqual(sources(report.duplicates[0]), ['claude-user-skills', 'plugin']);
+});
+
+test('claude baseline skips a dangling link and does not modify the tree', () => {
+  const tree = newTree('dangling');
+  link('../../.agents/skills/gone', path.join(tree.home, '.claude', 'skills', 'gone'));
+  writeSkill(path.join(tree.home, '.agents', 'skills'), 'code-review');
+  link('../../.agents/skills/code-review', path.join(tree.home, '.claude', 'skills', 'code-review'));
+  const before = treeListing(tree.root);
+  assert.strictEqual(baseline(tree).verdict, 'PASS');
+  assert.deepStrictEqual(treeListing(tree.root), before);
+});
+
+test('claude baseline merges user and project Claude skill links to one physical directory, keeping a stable path', () => {
+  const tree = newTree('alias-both');
+  const shared = writeSkill(path.join(tree.root, 'elsewhere'), 'flow-guide');
+  link(shared, path.join(tree.home, '.claude', 'skills', 'flow-guide'));
+  link(shared, path.join(tree.project, '.claude', 'skills', 'flow-guide'));
+  assert.strictEqual(baseline(tree).verdict, 'PASS');
+  enablePlugin(tree, ['flow-guide']);
+  const report = baseline(tree);
+  assert.strictEqual(report.duplicates.length, 1);
+  const kept = report.duplicates[0].entries.filter((entry) => entry.discoverySource !== 'plugin');
+  assert.deepStrictEqual(kept.map((entry) => entry.path), [path.join(tree.home, '.claude', 'skills', 'flow-guide')]);
+  assert.deepStrictEqual(baseline(tree), report);
+});
+
+function treeListing(dir) {
+  const out = [];
+  const walk = (current) => {
+    for (const name of fs.readdirSync(current).sort()) {
+      const full = path.join(current, name);
+      const stat = fs.lstatSync(full);
+      if (stat.isSymbolicLink()) out.push(`${full} -> ${fs.readlinkSync(full)}`);
+      else if (stat.isDirectory()) { out.push(full); walk(full); } else out.push(`${full} ${fs.readFileSync(full, 'utf8')}`);
+    }
+  };
+  walk(dir);
+  return out;
+}
+
 run('duplicate-discovery-claude-baseline');

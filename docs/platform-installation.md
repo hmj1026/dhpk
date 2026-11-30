@@ -742,7 +742,10 @@ node "$DHPK_ROOT/scripts/ci/check-duplicate-discovery.js" \
   project sibling artifact tree (`.agents/claude-skills`) and the user-level
   shared tree (`~/.agents/skills`) are not Claude skill locations, so they are
   not scanned; shared content counts for Claude only through a Host Binding
-  link in a Claude skill directory.
+  link in a Claude skill directory. Paths that resolve to the same physical
+  directory merge into one entry (the first path in sort order is kept), so a
+  symlink alias of one skill is not a duplicate; a plugin entry is never merged
+  with a non-plugin entry.
 - **Live layer**: runs the Host CLI probe (`codex debug prompt-input` for Codex,
   `claude plugin list --json` for Claude) and reports `PASS`, `DUPLICATE`,
   `NOT_RUN` (`--offline`), or `UNAVAILABLE` (`host-cli-missing`,
