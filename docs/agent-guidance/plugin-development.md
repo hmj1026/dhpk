@@ -12,6 +12,11 @@ surface validators only when the corresponding Host or package contract is
 affected. Release and publication gates remain explicit; see
 [Release acceptance](#release-acceptance).
 
+Run one repository test file with `node tests/<name>.test.js`; its result is
+the final `<name>: N/M passed` line, not `node --test` TAP output. Regenerate
+the Claude packages with `node scripts/ci/gen-claude-marketplace-package.js`
+and no arguments; it has no `--write` flag.
+
 ### Claude plugin source
 
 Run the official Claude validator when a change affects the Claude plugin

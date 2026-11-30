@@ -12,7 +12,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const publisher = require('../scripts/lib/project-agent-projection-publisher');
 const {
-  REPO, writeJson, writeSkill, pluginFixture, generate,
+  REPO, writeJson, writeSkill, pluginFixture, generate, TEST_PLUGIN_PROVISION, crashClaudeWithdrawalAt,
 } = require('./_lib/claude-plugin-fixture');
 
 const CLI = path.join(REPO, 'scripts', 'dhpk-install.js');
@@ -148,7 +148,7 @@ test('package remediation apply refuses a retargeted receipt-owned link without 
   assert.strictEqual(fs.readlinkSync(linkPath), path.join(fixture.project, 'foreign'));
 });
 
-test('package remediation preview refuses a pending projection journal without recovery writes', () => {
+test('package remediation preview refuses an unsupported projection journal without touching it', () => {
   const fixture = syncedWhileInactive('package-pending-journal');
   const journalPath = path.join(fixture.project, '.agents', '.dhpk-installed.transaction.json');
   const journal = Buffer.from('{"schema":"pending-test"}\n');
@@ -164,31 +164,9 @@ test('package remediation preview refuses a pending projection journal without r
   assert.deepStrictEqual(fs.readFileSync(receiptPath), beforeReceipt);
 });
 
-const TEST_PROVISION = Object.freeze({ schema: 'dhpk.claude-plugin-provision.v1', pluginId: 'dhpk@dhpk', pluginVersion: '1.0.0', catalogDigest: 'a'.repeat(64) });
-
-function crashWithdrawalAt(fixture, crashStep) {
-  let crashed = false;
-  try {
-    publisher.withdrawClaudePluginBindings({
-      projectRoot: fixture.project,
-      stableIds: ['flow-guide'],
-      pluginProvision: TEST_PROVISION,
-      afterStep: { after: (step) => {
-        if (step === crashStep) {
-          crashed = true;
-          throw new publisher.__testing.SimulatedCrash(step);
-        }
-      } },
-    });
-  } catch (error) {
-    if (!(error instanceof publisher.__testing.SimulatedCrash)) throw error;
-  }
-  return crashed;
-}
-
 test('package remediation preview leaves a real pending journal and its effects untouched', () => {
   const fixture = syncedWhileInactive('package-real-journal');
-  assert.strictEqual(crashWithdrawalAt(fixture, 2), true);
+  assert.strictEqual(crashClaudeWithdrawalAt(fixture, 2), true);
   const journalPath = path.join(fixture.project, '.agents', '.dhpk-installed.transaction.json');
   assert.ok(fs.existsSync(journalPath), 'crash must leave a journal');
   const before = snapshotTree(path.join(fixture.project, '.agents'));
@@ -221,7 +199,7 @@ test('targeted withdrawal recovers to a valid receipt from a crash at every step
     const fixture = syncedWhileInactive(`package-crash-step-${step}`);
     const binding = path.join(fixture.project, '.claude', 'skills', 'flow-guide');
     const originalTarget = fs.readlinkSync(binding);
-    if (!crashWithdrawalAt(fixture, step)) break;
+    if (!crashClaudeWithdrawalAt(fixture, step)) break;
     publisher.recoverAgentsSkillsProjection({ projectRoot: fixture.project });
     assert.strictEqual(fs.existsSync(path.join(fixture.project, '.agents', '.dhpk-installed.transaction.json')), false, `step ${step}`);
     const validation = publisher.validateRelocatableAgentsSkillsProjection({ projectRoot: fixture.project });
@@ -240,7 +218,7 @@ test('targeted withdrawal crash recovery leaves a valid receipt and no mixed bin
   assert.throws(() => publisher.withdrawClaudePluginBindings({
     projectRoot: fixture.project,
     stableIds: ['flow-guide'],
-    pluginProvision: { schema: 'dhpk.claude-plugin-provision.v1', pluginId: 'dhpk@dhpk', pluginVersion: '1.0.0', catalogDigest: 'a'.repeat(64) },
+    pluginProvision: TEST_PLUGIN_PROVISION,
     afterStep: { after: (step) => {
       if (step === 1) {
         crashed = true;
