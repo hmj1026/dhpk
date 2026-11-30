@@ -2,7 +2,8 @@
 
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { parseCodexSkillListing, codexLiveDuplicates } = require('../scripts/lib/host-observation');
+const { parseCodexSkillListing, codexLiveDuplicates } = require('../scripts/lib/host-skill-listing');
+const hostObservation = require('../scripts/lib/host-observation');
 
 const PROJECT_ROOT = '/work/proj/.agents/skills';
 const USER_ROOT = '/home/user/.agents/skills';
@@ -89,4 +90,10 @@ test('testParseCodexSkillListing_invalidJson_isUnparseable', () => {
   assert.deepStrictEqual(parseCodexSkillListing('not json'), { ok: false, reason: 'host-cli-unparseable' });
 });
 
-run('host-observation-codex-listing');
+test('testHostObservation_reExportsTheLiveLayerParsers_sameFunctions', () => {
+  assert.strictEqual(hostObservation.parseCodexSkillListing, parseCodexSkillListing);
+  assert.strictEqual(hostObservation.codexLiveDuplicates, codexLiveDuplicates);
+  assert.strictEqual(typeof hostObservation.parseClaudePluginListing, 'function');
+});
+
+run('host-skill-listing');
