@@ -5,13 +5,13 @@
 // has no source-checkout dependency: the installed package supplies the
 // catalog and publisher, while the consumer project supplies the receipt.
 const path = require('node:path');
-const { resolveClaudePluginProvision } = require('../lib/host-observation');
+const { resolveClaudePluginProvision } = require('./lib/host-observation');
 const {
   inspectHostBindingReceipt,
   planClaudePluginBindings,
   validateRelocatableAgentsSkillsProjection,
   withdrawClaudePluginBindings,
-} = require('../lib/project-agent-projection-publisher');
+} = require('./lib/project-agent-projection-publisher');
 
 function usage() {
   return 'usage: claude-duplicate-remediation --project-root <path> (--preview|--apply) [--json]';
