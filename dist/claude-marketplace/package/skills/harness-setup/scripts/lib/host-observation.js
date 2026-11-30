@@ -367,6 +367,23 @@ function readJsonCapped(file) {
   }
 }
 
+// Settings files may be symlinks to a shared file, which Claude Code reads through the
+// link; receipts and registry files keep the strict reader above.
+function readJsonCappedFollowingLinks(file) {
+  let stat;
+  try {
+    stat = fs.statSync(file);
+  } catch (_) {
+    return null;
+  }
+  if (!stat.isFile() || stat.size > RECEIPT_LIMIT_BYTES) return null;
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (_) {
+    return null;
+  }
+}
+
 function receiptNames(file) {
   return extractReceiptSkillNames(readJsonCapped(file));
 }
@@ -424,7 +441,7 @@ function skillEntries(rootDir, { scope, discoverySource, plugin, pluginId, owned
 }
 
 function enabledMap(file) {
-  const document = readJsonCapped(file);
+  const document = readJsonCappedFollowingLinks(file);
   if (!document || !document.enabledPlugins || typeof document.enabledPlugins !== 'object' || Array.isArray(document.enabledPlugins)) {
     return null;
   }
