@@ -513,12 +513,13 @@ function scanHost({ host, projectRoot, home, codexHome, inventoryNames }) {
       ...receiptNames(path.join(home, '.claude', '.dhpk-installed.json')),
       ...userAgents,
     ]);
+    // Claude Code loads only the Claude skill directories and enabled plugin
+    // skills. Shared projection and sibling artifact trees reach it through a
+    // Host Binding link in a Claude skill directory, never as roots of their
+    // own; binding ownership still resolves from the shared receipts above.
     scanRoots(entries, seen, [
       { dir: path.join(projectRoot, '.claude', 'skills'), scope: 'project', discoverySource: 'claude-project-skills', owned: claudeProject },
-      { dir: path.join(projectRoot, '.agents', 'skills'), scope: 'project', discoverySource: 'shared-projection', owned: projectAgents },
-      { dir: path.join(projectRoot, '.agents', 'claude-skills'), scope: 'project', discoverySource: 'claude-managed-skills', owned: claudeProject },
       { dir: path.join(home, '.claude', 'skills'), scope: 'user', discoverySource: 'claude-user-skills', owned: claudeUser },
-      { dir: path.join(home, '.agents', 'skills'), scope: 'user', discoverySource: 'user-agents-skills', owned: userAgents },
     ], { plugin: false, pluginId: null, inventoryNames });
     for (const plugin of claudePluginRoots(home, projectRoot)) {
       addEntries(entries, seen, skillEntries(path.join(plugin.installPath, 'skills'), {

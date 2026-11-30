@@ -736,6 +736,13 @@ node "$DHPK_ROOT/scripts/ci/check-duplicate-discovery.js" \
   `.codex/.dhpk-installed.json`, `.claude/.dhpk-installed.json`), and enabled
   plugins, classifying entries by `ownershipClass` (`plugin`, `receipt-owned`,
   `third-party`, `unmanaged`). Still produces `PASS` or `DUPLICATE` under `--offline`.
+  The Claude baseline scans only what Claude Code loads: the user
+  (`~/.claude/skills`) and project (`.claude/skills`) Claude skill directories
+  and enabled plugin skill roots. The shared projection (`.agents/skills`), the
+  project sibling artifact tree (`.agents/claude-skills`) and the user-level
+  shared tree (`~/.agents/skills`) are not Claude skill locations, so they are
+  not scanned; shared content counts for Claude only through a Host Binding
+  link in a Claude skill directory.
 - **Live layer**: runs the Host CLI probe (`codex debug prompt-input` for Codex,
   `claude plugin list --json` for Claude) and reports `PASS`, `DUPLICATE`,
   `NOT_RUN` (`--offline`), or `UNAVAILABLE` (`host-cli-missing`,
