@@ -319,6 +319,14 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
 - **Claude 雙重證據比對**：並列比對純文字 `claude plugin list`、JSON
   `claude plugin list --json` 與 `~/.claude/plugins/installed_plugins.json`，偵測並附帶
   原始 CLI 證據回報 `VERSION_DRIFT`、`SOURCE_MISMATCH` 與 `ENABLED_STATE_MISMATCH`。
+  純文字輸出中 scope 為 `project` 或 `local` 的項目不帶 `projectPath`，因此只有在適用的 JSON 或
+  registry 紀錄（相同 plugin id 與 scope，且 `projectPath` 包含 project root）佐證時，才會算作目前
+  專案；否則一律忽略，不會把其他專案的安裝回報成本專案的安裝。
+- **Claude settings 可為 symlink（支援）**：user `settings.json`、專案 `.claude/settings.json` 與
+  `.claude/settings.local.json` 可以是 symlink（例如指向共用 settings 檔）。目標為 4 MiB 以內的一般檔時，
+  status 會穿過 link 讀取，並像一般檔一樣套用其中的 `enabledPlugins`。link 失效、link 迴圈、目標不是一般檔、
+  目標超過大小上限或 JSON 無效時，回報 `INVALID_CLAUDE_SETTINGS`，訊息會指出原因。receipt、
+  `installed_plugins.json` 與 `known_marketplaces.json` 不穿過 link：該處的 symlink 仍會被拒絕。
 - **`--offline` 與即時探測**：`--offline` 會略過即時 Host CLI 探測，使其狀態維持
   `NOT_RUN`（`reason: 'offline'`）。找不到 CLI 時回報 `CLI_NOT_INSTALLED`；探測失敗或
   無法解析則回報 `PROBE_FAILED`／`CLAUDE_TEXT_PROBE_FAILED`／`CLAUDE_JSON_PROBE_FAILED`／
