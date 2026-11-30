@@ -105,7 +105,7 @@ Reconfigure any time with `/dhpk:harness-setup` (or `/dhpk:harness-setup --show`
 | Slash entries | Skills invoked as `/dhpk:<skill-name>`; no `commands/` directory. | `/dhpk:precommit`, `/dhpk:harness-setup`, `/dhpk:change-verdict pending`, `/dhpk:git-smart-commit`, `/dhpk:opsx-apply-resume`, `/dhpk:ui-ux-verify`, etc. |
 | Canonical skills | Inventory-owned packages | One named package per capability, rooted at `skills/<public-name>/`; non-family packages retain the `skills/dhpk-*/` contract; portable families provide consolidated interfaces. |
 | Stack modules | Opt-in stack modules | PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, `library-author`, and iOS/Swift modules. |
-| Hooks | 5 events | PreToolUse (edit safety and combined Bash safety/Git branch-safety gate), PostToolUse/PostToolUseFailure (validation diagnostics), SessionStart (module activation), SubagentStop (fast-worker liveness cleanup) |
+| Hooks | 5 events | PreToolUse (edit safety and combined Bash safety/Git branch-safety gate), PostToolUse/PostToolUseFailure (validation diagnostics), SessionStart (core dispatch guidance), SubagentStop (fast-worker liveness cleanup) |
 | Hook dispatchers | 1 | `pre-bash-dispatch.sh` combines deterministic shell and Git branch-safety gates |
 | Harness scripts | Repository-owned scripts | precommit-runner, verify-runner, codemap generator, dep-audit |
 | Codex distribution | Inventory-owned project and native surfaces | Project sync uses receipt-owned projections; the [distribution surfaces guide](./docs/distribution-surfaces.md) and [platform installation SSOT](./docs/platform-installation.md) document native packages and Host helpers. |
@@ -301,7 +301,7 @@ When enabled, a module:
 - Makes its skills invocable as `dhpk:<skill-name>` (e.g. `dhpk:laravel`, `dhpk:phpunit`, `dhpk:vue-2-notes`). *(Skill **descriptions** are listed for every shipped module regardless of `modules` — see the budget note below.)*
 - Contributes path triggers to reviewer dispatch for framework-specific paths.
 - May ship optional hook scripts under `modules/<m>/hooks/`; a consumer registers them explicitly. See [`docs/hook-extension.md`](./docs/hook-extension.md).
-- Prints a SessionStart activation line so Claude knows the module is in scope.
+- Appears in the `dhpk-stacks` SessionStart output as an enabled module.
 
 > **Skill listing is always-on, not module-gated.** Claude Code registers every shipped module's skill *descriptions* from the plugin manifest at load time, so `modules` gates **hooks, path triggers, and the SessionStart activation line — not** the skill listing ([#12](https://github.com/hmj1026/dhpk/issues/12); a plugin-manifest limitation — `skillOverrides` can't hide plugin skills either). On a machine running many stacks this can overflow Claude Code's skill-listing budget and truncate/drop descriptions (visible via `/doctor`). Raise `skillListingBudgetFraction` in `settings.json` (default ~1% of the context window — try `0.02`–`0.03`) to keep all descriptions intact; or install fewer modules / disable the whole plugin with `/plugin` on projects that don't need it.
 

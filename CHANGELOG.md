@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## 0.84.3 — 2026-11-30 — Installer status, Claude duplicate remediation and shallow-checkout verification fixes
+
+- **fix(agent-plugin)** — Tell linked Cursor installs to rebuild the generated Agent package when status detects version drift.
+- **fix(install)** — Show the manifest used for the Standard Agent Plugin user version and explain fallback to the home Agent Plugin.
+- **fix(install)** — Add a package-local Claude duplicate remediation command with explicit preview and apply modes; apply withdraws only receipt-owned Claude bindings through the projection journal.
+- **fix(install)** — Explain when the plain-text Claude plugin listing cannot establish a project or local installation.
+- **fix(codex-native)** — Report missing generated-input history as BLOCKED during native package verification instead of a false package failure.
+- **fix(installer-routes)** — Align AGY and Standard Agent Plugin help and status guidance with their supported update routes.
+- **fix(installer-migration)** — Forward project sync migration requests through the unified installer wrapper.
+- **fix(install)** — Preserve receipt-recorded Cursor and Codex Sync skill selections in status and explain the Cursor opt-in for excluded agents.
+- **fix(hooks)** — Keep stack module validation and activation in the dhpk-stacks SessionStart hook so the core package does not warn about modules it does not ship.
+- **docs(code-reviewer)** — The JavaScript review trap sheet now flags negative tests whose fixture is rejected by an earlier guard and so never reaches the asserted path.
+
 ## 0.84.2 — 2026-11-30 — Status accuracy: Duplicate Discovery, Codex probes, legacy links, settings symlinks, and remediation for every non-current surface
 
 - **fix(status)** — The Claude duplicate scan no longer counts shared projection trees as Claude skills, so unbound shared content and the plugin skill it mirrors stop reporting DUPLICATE_DISCOVERY.

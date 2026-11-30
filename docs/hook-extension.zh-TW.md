@@ -12,10 +12,10 @@ dhpk 刻意只註冊精簡的預設 lifecycle。完整 mapping 以
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety 加 Git branch-safety gate |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | 記錄驗證通過與相符的唯讀恢復證據 |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | 記錄連續驗證失敗；預設僅提示，可選擇阻擋編輯 |
-| `SessionStart` | `session-start.sh` | 驗證並啟用設定的 module；輸出固定的 dispatch delta（最多 6 行） |
+| `SessionStart` | `session-start.sh` | 核心輸出固定的 dispatch delta（最多 6 行）；技術棧 module 由 dhpk-stacks 的 SessionStart 驗證並啟用 |
 | `SubagentStop` | `subagent-stop-verify.sh` | 清理已停止 fast-worker 的 liveness state；並將每個 subagent 的 model（transcript 最後一則 assistant 的 model）與 effort（hook 輸入值，可能是 session 層級）附加寫入 `.claude/artifacts/sessions/subagent-dispatch.jsonl`，不產生任何輸出 |
 
-`session-start.sh` 啟用 module，並輸出一段固定的 dispatch delta：最多 6 行靜態文字，
+`session-start.sh` 輸出一段固定的核心 dispatch delta：最多 6 行靜態文字，
 只寫與預設不同的規則並連結 `rules/model-economics.md`，不重述其中的 tier 表。
 不建立 snapshot、不探測 Docker、不檢查安裝健康，也不輸出其他 orchestration 建議。
 

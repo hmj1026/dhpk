@@ -28,7 +28,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Codex project-local sync | checkout：`bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` 或 `dhpk-install codex-sync install --project-root <dir>`（資料來源：`DHPK_INSTALLER_ROOT`，絕不用 `CLAUDE_PLUGIN_ROOT`）。sync 需使用 repository checkout；已安裝的 Claude plugin 不含 `codex/` | `--update`、`--migrate`、`--uninstall`（或 `dhpk-install codex-sync update\|uninstall --project-root <dir>`）；`--force` 只繞過 project-root heuristic | `.codex/.dhpk-installed.json` schema-v3、`.agents/skills/` 直接探索、`$dhpk-<name>` / `$change-verdict` discovery、`dhpk-install codex-sync status` | Supported Codex path 與 canonical daily-use route；安裝不等於 runtime callable |
 | Codex Public Plugin（native） | 真實 CLI 支援時執行 `codex plugin marketplace add <repo-or-path>`、`codex plugin add dhpk@dhpk` | client marketplace 命令；從 source regenerate 並檢查 provenance | `plugins/dhpk/.codex-plugin/plugin.json`、physical `skills/`、provenance/fingerprints、real CLI probe、`dhpk-install codex-native status` | Experimental；只可在 disposable isolated `CODEX_HOME` 測試；CLI/route 缺少時為 `UNAVAILABLE` 或 `BLOCKED` |
 | OpenAI Public Plugin Directory（Codex 與 ChatGPT Work） | 公開 listing 出現後，在產品 Plugins Directory 搜尋 DHPK | 使用該產品的 plugin manager | 核准的公開 listing，以及每個 Host 的 fresh-session workflow probe | 目前僅為 candidate，狀態 `NOT_PUBLISHED`；local/repository marketplace 僅供開發 |
-| Standard Agent Plugin | 從 GitHub Release 下載 `dhpk-agent-<version>.tar.gz`，或執行 `bin/dhpk distribution build agent-plugin`；再透過已驗證 client route 安裝 `dist/on-demand/dhpk-agent/` | client-owned update/remove；只替換 generated package | root `plugin.json`、schema、固定 `skills/`、optional `mcp.json`、provenance、`dhpk-install agent-plugin status` | 結構合規不等於 Codex runtime proof |
+| Standard Agent Plugin | 從 GitHub Release 下載 `dhpk-agent-<version>.tar.gz`，或執行 `bin/dhpk distribution build agent-plugin`；再透過已驗證 client route 安裝 `dist/on-demand/dhpk-agent/` | 由 client 更新或移除。Cursor 的本機 symlink 若指向 checkout 的套件，先執行 `bin/dhpk distribution build agent-plugin --json`，再由 client 重新載入套件 | root `plugin.json`、schema、固定 `skills/`、optional `mcp.json`、provenance、`dhpk-install agent-plugin status` | 結構合規不等於 Codex runtime proof |
 | Cursor standard Agent Plugin | Cursor Customize/Plugins，或 local `~/.cursor/plugins/local/dhpk-agent` | Cursor reload/update/remove，或替換該 local package | root `plugin.json`、portable skills/MCP discovery、client version | 僅 portable skills/MCP；不宣稱 Cursor-native parity |
 | Cursor Plugin | 從 GitHub Release 下載 `dhpk-cursor-<version>.tar.gz`，或執行 `bin/dhpk distribution build cursor-plugin`；複製到 `~/.cursor/plugins/local/dhpk-cursor`，並另安裝 `dhpk-agent` 供 shared portable skills 使用 | Cursor refresh/update/remove；只 rollback Cursor-owned files；shared Agent package 另行更新 | `.cursor-plugin/plugin.json`、rules、agents、commands、hooks、variables、shared-skill IDs | native components 需 Cursor evidence；shared portable skills 由 `dhpk-agent` 單獨擁有；缺口為 `SKIP_INCOMPATIBLE` |
 | Cursor project-local sync | checkout：`bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` 或 `dhpk-install cursor install --project-root <dir>`（資料來源：`DHPK_INSTALLER_ROOT`，絕不用 `CLAUDE_PLUGIN_ROOT`）。sync 需使用 repository checkout；已安裝的 Claude plugin 不含 `cursor/` | `--update`、`--migrate`、`--uninstall`（或 `dhpk-install cursor update\|uninstall --project-root <dir>`）；`--force` 只繞過 project-root heuristic | `.cursor/.dhpk-installed.json` schema-v3、`.mdc` rules、managed entries、`dhpk-install cursor status` | Supported Cursor project-local path；native hooks 不在 v1；安裝不等於 runtime callable |
@@ -274,8 +274,9 @@ preflight `PASS` 升級成 `COMPLETE`。
 
 `dhpk-install <surface> <action>` 是共同 lifecycle entrypoint（並提供跨 surface 的
 `dhpk-install status --all` 與 `dhpk-install --recover`）。允許的 canonical surface
-為 `claude`、`codex-sync`、`codex-native`、`agent-plugin`、`cursor` 與 `agy-plugin`；
-action 為 `plan`、`install`、`verify`、`update`、`uninstall`、`rollback` 與 `status`。
+為 `claude`、`codex-sync`、`codex-native`、`agent-plugin`、`cursor` 與 `agy-plugin`。
+`agent-plugin` 和 `agy-plugin` 的 wrapper 支援 `plan`、`verify` 與 `status`，
+更新方式列在 surface matrix。
 傳入有歧義的裸名稱 `codex` 會以 exit `64`（`INVALID_ARGUMENT`）拒絕，並指示改用
 `codex-sync`、`codex-native` 或 `dhpk-install status --all`。例如：
 
@@ -335,6 +336,10 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。proj
 route。Generic route 會持續 fail-closed，直到未來變更明確
 移交 ArtifactStore write ownership；只有 adapter characterization 絕不會啟用 mutation。
 
+對有收據的舊版 Codex Sync 或 Cursor projection，可執行
+`dhpk-install <surface> update --project-root <dir> --migrate --dry-run` 預覽遷移。
+確認後，移除 `--dry-run` 再執行即可套用遷移。
+
 <a id="dhpk-install-status"></a>
 
 ### 跨 Host 唯讀檢查（`dhpk-install status`）
@@ -354,7 +359,11 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   原始 CLI 證據回報 `VERSION_DRIFT`、`SOURCE_MISMATCH` 與 `ENABLED_STATE_MISMATCH`。
   純文字輸出中 scope 為 `project` 或 `local` 的項目不帶 `projectPath`，因此只有在適用的 JSON 或
   registry 紀錄（相同 plugin id 與 scope，且 `projectPath` 包含 project root）佐證時，才會算作目前
-  專案；否則一律忽略，不會把其他專案的安裝回報成本專案的安裝。
+  專案的安裝。無法歸屬的純文字紀錄會顯示 `CLAUDE_SCOPE_UNATTRIBUTED`。在受檢查的專案中執行
+  `claude plugin list --json` 並確認 `projectPath` 是否吻合。此提示不影響安裝判定或退出碼。
+- **Standard Agent Plugin 的使用者版本** 優先取自 `~/.cursor/plugins/local/dhpk-agent/plugin.json`，
+  該檔案無法提供版本時才讀取 `~/.agents/plugins/dhpk-agent/plugin.json`。JSON 的
+  `scopes.user.versionSource` 記錄實際提供版本的 manifest 和是否使用備援，`resolvedPath` 仍表示安裝位置。
 - **Claude settings 可為 symlink（支援）**：user `settings.json`、專案 `.claude/settings.json` 與
   `.claude/settings.local.json` 可以是 symlink（例如指向共用 settings 檔）。目標為 4 MiB 以內的一般檔時，
   status 會穿過 link 讀取，並像一般檔一樣套用其中的 `enabledPlugins`。link 失效、link 迴圈、目標不是一般檔、
@@ -394,6 +403,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | dhpk 無法執行的 host 動作：在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
 | `VERSION_DRIFT`、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
+| `UNMET_SKILL_DEPENDENCY`（Cursor） | 預設 `common` 選取缺少代理需要的 skill。依提示將 `--skill harness-setup` 加到現有 skill 選取即可納入 `harness-reviser`。此提示不影響 `CURRENT` 判定 |
 | `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：以已建置的套件執行 `install-agy-plugin.js update`；其他 surface：上方矩陣 |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` 會逐一列出各路徑的 採用（adoption）指引；status 不會覆寫 |
 | `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
@@ -553,7 +563,7 @@ dependency 一律 fail closed。runtime-only support 只記錄為 support metada
 client-specific probe，否則明確回傳 `runtime: NOT_RUN`。
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.84.2 --json
+bin/dhpk distribution build agy-plugin --version=0.84.3 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1405,7 +1415,7 @@ Maintainer 準備新的 distribution 時，才可在 clean checkout 產生與驗
 package：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.84.2 --json
+bin/dhpk distribution build agy-plugin --version=0.84.3 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

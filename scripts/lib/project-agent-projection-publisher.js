@@ -1574,7 +1574,7 @@ function cleanupEffects(roots, journal) {
 }
 
 const TRANSIENT_NAME_PATTERNS = Object.freeze({
-  backupName: /^\.dhpk-projection-backup-[a-z0-9-]+$/i,
+  backupName: /^\.dhpk-(?:projection-backup|duplicate-remediation)-[a-z0-9-]+$/i,
   stageName: /^\.dhpk-projection-(?:artifact|rollback-candidate)-[a-z0-9-]+$/i,
   rollbackStageName: /^\.dhpk-projection-rollback-stage-[a-z0-9-]+$/i,
 });
@@ -2717,6 +2717,126 @@ function inspectHostBindingReceipt(options = {}) {
   }
 }
 
+// Withdraw only already-published Claude links whose stable identities are
+// supplied by an enabled package plugin.  This is intentionally narrower than
+// a projection update: the duplicate-remediation command must not rebuild
+// shared content or touch another Host's bindings.  The receipt and selected
+// links move through the same crash-safe journal used by projection writes.
+function planClaudePluginBindings({ projectRoot, stableIds = [] } = {}) {
+  const roots = operationRoots({ projectRoot });
+  if (!Array.isArray(stableIds) || stableIds.some((id) => typeof id !== 'string' || id.length === 0)) {
+    throw fail('INVALID_INPUT', 'stableIds must be a non-empty string array');
+  }
+  const requested = new Set(stableIds);
+  if (readTransactionJournal(roots)) {
+    throw fail('PENDING_PROJECTION_JOURNAL', 'project projection has a pending journal; run `dhpk-install --recover` before Claude duplicate remediation');
+  }
+  const receiptBytes = readPhysicalFile(roots.receiptPath, 'project projection receipt');
+  let receipt;
+  try {
+    receipt = validateReceipt(JSON.parse(receiptBytes.toString('utf8')), roots);
+  } catch (error) {
+    throw error.projectionCode ? error : fail('INVALID_RECEIPT', `project projection receipt is invalid: ${error.message}`);
+  }
+  if (!receipt) throw fail('MISSING_RECEIPT', 'project projection receipt is missing');
+  validateManagedFiles(roots, receipt);
+  const bindingPaths = normalizeBindingPaths(receipt.bindingPaths || {}, roots, 'project projection binding paths', {
+    allowClaudeRoot: receipt.schema === PROJECT_RECEIPT_SCHEMA,
+  });
+  const claudeBindings = bindingPaths.claude || [];
+  const candidates = claudeBindings.filter((binding) => {
+    const entry = (receipt.entries || []).find((candidate) => `${CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT}/${candidate.name}` === binding.path);
+    return entry && requested.has(entry.stableId) && entry.claudePluginProvided !== true;
+  });
+  return { roots, receipt, receiptDigest: sha256Hex(receiptBytes), bindingPaths, candidates, projectRoot: roots.projectRoot };
+}
+
+function withdrawClaudePluginBindings({ projectRoot, stableIds = [], pluginProvision = null, afterStep = null } = {}) {
+  const plan = planClaudePluginBindings({ projectRoot, stableIds });
+  const { roots, receipt, receiptDigest, bindingPaths, candidates } = plan;
+  if (candidates.length === 0) return { ok: true, state: 'UNCHANGED', withdrawnPaths: [], receipt };
+
+  if (!pluginProvision) throw fail('INVALID_INPUT', 'pluginProvision is required to withdraw Claude bindings');
+  const candidatePaths = new Set(candidates.map((binding) => binding.path));
+  const nextBindingPaths = Object.fromEntries(Object.entries(bindingPaths)
+    .map(([host, bindings]) => [host, bindings.filter((binding) => !candidatePaths.has(binding.path))]));
+  const nextEntries = (receipt.entries || []).map((entry) => candidatePaths.has(`${CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT}/${entry.name}`)
+    ? { ...entry, claudePluginProvided: true }
+    : entry);
+  // The descriptor must list every flagged entry, including identities an
+  // earlier projection run already withdrew, or the receipt fails validation.
+  const pluginProvidedStableIds = [...new Set(nextEntries
+    .filter((entry) => entry.claudePluginProvided === true).map((entry) => entry.stableId))].sort();
+  const nextHostBindings = {
+    ...receipt.hostBindings,
+    claude: { ...receipt.hostBindings.claude, pluginProvision: {
+      schema: pluginProvision.schema,
+      status: 'ENABLED',
+      pluginId: pluginProvision.pluginId,
+      pluginVersion: pluginProvision.pluginVersion,
+      catalogDigest: pluginProvision.catalogDigest,
+      pluginProvidedStableIds,
+    } },
+  };
+  const nextReceipt = {
+    ...receipt,
+    bindingPaths: nextBindingPaths,
+    hostBindings: nextHostBindings,
+    bindings: nextHostBindings,
+    entries: nextEntries,
+  };
+  const sealedNextReceipt = sealReceipt(nextReceipt);
+  validateReceipt(sealedNextReceipt, roots);
+  const token = transactionToken();
+  const backup = path.join(roots.agentsRoot, `.dhpk-duplicate-remediation-${token}`);
+  const receiptDigestBefore = receiptDigest;
+  const tx = beginTransaction(roots, { phase: 'prepared', backupName: path.basename(backup), rollbackStageName: '.none', stageName: '.none' }, afterStep);
+  let published = false;
+  try {
+    recordTransientDirectory(tx, backup);
+    const backupSteps = candidates.map((binding) => {
+      const source = bindingDestinationIn(roots, binding.path, 'Claude duplicate binding');
+      const target = path.join(backup, 'bindings', binding.path);
+      return {
+        kind: 'rename',
+        args: { from: effectRelative(roots, source), to: effectRelative(roots, target) },
+        inverse: { kind: 'rename', args: { from: effectRelative(roots, target), to: effectRelative(roots, source) } },
+        before: () => {
+          const stat = lstatOrNull(source);
+          if (!stat || !stat.isSymbolicLink() || fs.readlinkSync(source) !== binding.target) {
+            throw fail('MANAGED_CONTENT_CHANGED', `receipt-owned Claude binding changed before removal: ${binding.path}`, { paths: [binding.path] });
+          }
+        },
+      };
+    });
+    tx.setPhase('publishing');
+    const receiptBackup = path.join(backup, 'receipt.json');
+    backupSteps.push({
+      kind: 'rename',
+      args: { from: effectRelative(roots, roots.receiptPath), to: effectRelative(roots, receiptBackup) },
+      inverse: { kind: 'rename', args: { from: effectRelative(roots, receiptBackup), to: effectRelative(roots, roots.receiptPath) } },
+      before: () => {
+        if (!lstatOrNull(roots.receiptPath) || sha256Hex(fs.readFileSync(roots.receiptPath)) !== receiptDigestBefore) {
+          throw fail('RECEIPT_CHANGED', 'project projection receipt changed before remediation');
+        }
+      },
+    });
+    tx.effectBatch(backupSteps);
+    const receiptRelative = effectRelative(roots, roots.receiptPath);
+    const receiptDigest = receiptFileDigest(sealedNextReceipt);
+    tx.effect('write-file', { path: receiptRelative, digest: receiptDigest }, {
+      kind: 'remove', args: { paths: [receiptRelative], mode: 'file', digest: receiptDigest },
+    }, () => writeAtomicJson(roots.receiptPath, sealedNextReceipt, roots.projectRoot));
+    tx.publish(cleanupEffects(roots, tx.journal));
+    published = true;
+    tx.finish();
+    return { ok: true, state: 'UPDATED', withdrawnPaths: candidates.map((binding) => binding.path).sort(), receipt: sealedNextReceipt };
+  } catch (error) {
+    if (!published && !isSimulatedCrash(error)) tx.rollBack();
+    throw error;
+  }
+}
+
 function uninstallAgentsSkillsProjection(options = {}) {
   try {
     refuseHold(options);
@@ -2894,6 +3014,8 @@ module.exports = {
   recoverAgentsSkillsProjection: (options = {}) => recoverProjectProjectionTransaction(operationRoots(options), { afterStep: options.afterStep || null }),
   readProjectProjectionReceipt,
   inspectHostBindingReceipt,
+  planClaudePluginBindings,
+  withdrawClaudePluginBindings,
   inspectProjectProjectionBoundaries,
   // Test seams for the effect journal; not part of the installer contract.
   __testing: { SimulatedCrash },

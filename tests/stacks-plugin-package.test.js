@@ -225,6 +225,45 @@ test('testStacksSessionStart_noModules_isSilent', () => {
   assert.strictEqual(result.stdout, '');
 });
 
+test('testCoreSessionStart_doesNotValidateStackModulesFromCorePackage', () => {
+  const root = path.join(makeTempDir('dhpk-core-session-start-'), 'package');
+  generator.materialize({ out: root, kind: 'core' });
+  const project = makeTempDir('dhpk-core-session-start-project-');
+  const home = makeTempDir('dhpk-core-session-start-home-');
+  const settingsDir = path.join(project, '.claude');
+  fs.mkdirSync(settingsDir);
+  assert.ok(!fs.existsSync(path.join(root, 'modules')));
+  const stacks = stacksPackage();
+  assert.ok(fs.existsSync(path.join(stacks, 'modules', 'js')));
+  const runSessionStart = (packageRoot, script) => spawnSync('bash', [path.join(packageRoot, 'scripts', 'hooks', script)], {
+    cwd: project,
+    encoding: 'utf8',
+    env: {
+      HOME: home,
+      PATH: process.env.PATH,
+      CLAUDE_PROJECT_DIR: project,
+    },
+    input: JSON.stringify({ source: 'startup' }),
+    timeout: 30000,
+  });
+  for (const pluginConfigs of [
+    { 'dhpk@dhpk': { options: { modules: 'js' } } },
+    { 'dhpk-stacks@dhpk': { options: { modules: 'js' } } },
+    { 'dhpk@dhpk': { options: { modules: 'not-a-module' } }, 'dhpk-stacks@dhpk': { options: { modules: 'js' } } },
+  ]) {
+    fs.writeFileSync(path.join(settingsDir, 'settings.local.json'), JSON.stringify({ pluginConfigs }));
+    const core = runSessionStart(root, 'session-start.sh');
+    assert.strictEqual(core.status, 0, core.stderr);
+    assert.strictEqual(core.stderr, '');
+    assert.doesNotMatch(core.stdout, /module enabled:/);
+    assert.match(core.stdout, /\[dhpk dispatch\]/);
+    const stack = runSessionStart(stacks, 'stacks-session-start.sh');
+    assert.strictEqual(stack.status, 0, stack.stderr);
+    assert.strictEqual(stack.stderr, '');
+    assert.match(stack.stdout, /module enabled: js/);
+  }
+});
+
 test('planning dhpk-stacks from a tree without the distribution inventory fails instead of omitting stack skills', () => {
   const root = makeTempDir('dhpk-stacks-no-inventory-');
   fs.mkdirSync(path.join(root, 'modules', 'demo'), { recursive: true });

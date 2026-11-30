@@ -9,9 +9,15 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { inspectStatus } = require('./dhpk-install-status');
+const { surfaceUpdateOrDoc } = require('./dhpk-install-status-remediation');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const ACTIONS = Object.freeze(['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status']);
+const READ_ONLY_ACTIONS = Object.freeze(['plan', 'verify', 'status']);
+const SURFACE_ACTIONS = Object.freeze({
+  'agent-plugin': READ_ONLY_ACTIONS,
+  'agy-plugin': READ_ONLY_ACTIONS,
+});
 const SCOPES = Object.freeze(['project', 'user', 'local']);
 const MODES = Object.freeze(['auto', 'copy', 'symlink', 'client-managed']);
 const AGENT_PROFILES = Object.freeze(['core', 'extended', 'full']);
@@ -21,6 +27,10 @@ const INSTALL_OPTIONS_HELP = [
   'options: --scope <project|user|local> --mode <auto|copy|symlink|client-managed> --project-root <dir> --source <source>',
   '         --skill <id> --standalone <id> --agent-profile <core|extended|full> --agent <id> --offline --strict --dry-run --yes --json --help',
 ].join('\n');
+function installOptionsHelp(surface) {
+  if (!['codex-sync', 'cursor'].includes(surface)) return INSTALL_OPTIONS_HELP;
+  return INSTALL_OPTIONS_HELP.replace('--skill <id> --standalone <id>', '--migrate --update --skill <id> --standalone <id>');
+}
 const HELP = [
   'usage: dhpk install <surface> <action> [options]',
   '       dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]',
@@ -41,13 +51,14 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
       + 'options: --all --project-root <dir> --offline --strict --json --help\n';
   }
   if (!surface) return HELP;
+  const actions = SURFACE_ACTIONS[surface] || ACTIONS;
   if (!action) {
     return `usage: dhpk install ${surface} <action> [options]\n`
-      + `actions: ${ACTIONS.join(' | ')}\n`
-      + `${INSTALL_OPTIONS_HELP}\n`;
+      + `actions: ${actions.join(' | ')}\n`
+      + `${installOptionsHelp(surface)}\n`;
   }
   return `usage: dhpk install ${surface} ${action} [options]\n`
-    + `${INSTALL_OPTIONS_HELP}\n`;
+    + `${installOptionsHelp(surface)}\n`;
 }
 
 function rejectLeadingOption(token, nextToken) {
@@ -169,6 +180,7 @@ function parseRequest(argv) {
     agents: [],
     skillIds: [],
     standaloneSkillIds: [],
+    migrate: false,
   };
   let seenAll = false;
   for (let index = 0; index < rest.length; index += 1) {
@@ -180,6 +192,8 @@ function parseRequest(argv) {
     } else if (option === '--offline') request.offline = true;
     else if (option === '--strict') request.strict = true;
     else if (option === '--dry-run') request.dryRun = true;
+    else if (option === '--migrate') request.migrate = true;
+    else if (option === '--update') request.legacyUpdate = true;
     else if (option === '--yes') request.yes = true;
     else if (option === '--json') request.json = true;
     else if (VALUE_OPTIONS.has(option)) {
@@ -221,6 +235,9 @@ function parseRequest(argv) {
     request.scope = request.scope || defaultScope(surface);
     if (!request.scope && !help) throw failure(`--scope is required for '${surface}'`);
   }
+  if ((request.migrate || request.legacyUpdate) && (!['codex-sync', 'cursor'].includes(surface) || action !== 'update')) {
+    throw failure('--migrate and --update are only valid with codex-sync or cursor update');
+  }
   if (request.scope && !SCOPES.includes(request.scope)) throw failure(`unsupported scope '${request.scope}'`);
   if (!MODES.includes(request.mode)) throw failure(`unsupported mode '${request.mode}'`);
   if (typeof request.source !== 'string' || request.source.length === 0) throw failure('source must be non-empty');
@@ -238,6 +255,8 @@ function parseRequest(argv) {
   request.standaloneSkillIds = request.standaloneSkillIds.slice().sort();
   const normalized = { ...request };
   if (!normalized.strict) delete normalized.strict;
+  if (!normalized.migrate) delete normalized.migrate;
+  if (!normalized.legacyUpdate) delete normalized.legacyUpdate;
   if (normalized.skillIds.length === 0) delete normalized.skillIds;
   else normalized.skillIds = Object.freeze(normalized.skillIds);
   if (normalized.standaloneSkillIds.length === 0) delete normalized.standaloneSkillIds;
@@ -409,8 +428,15 @@ function readOnlyResult(request, inventory, selectionConfig) {
     planFingerprint: plan.value.distribution.planFingerprint,
     claims: ['deterministic-inventory-plan'],
   });
+  const remediation = ['agent-plugin', 'agy-plugin'].includes(request.surface)
+    ? surfaceUpdateOrDoc({ code: 'VERSION_DRIFT', severity: 'drift' }, {
+      surfaceName: request.surface,
+      projectRoot: request.projectRoot || process.cwd(),
+      root: selectionConfig.root || path.resolve(__dirname, '..', '..'),
+    })
+    : [];
   return Object.freeze({
-    ...createLifecycleResult({ lifecycleVerdict: 'NOT_RUN', request, plan: plan.value }),
+    ...createLifecycleResult({ lifecycleVerdict: 'NOT_RUN', request, plan: plan.value, remediation }),
     stages: Object.freeze({ compile: compileEvidence.value }),
   });
 }
@@ -477,6 +503,7 @@ function projectSyncResult(request, host, selectionConfig) {
     mode: request.mode === 'copy' ? 'copy' : 'symlink',
     modeExplicit: request.mode !== 'auto',
     update: planning || request.action === 'update',
+    migrate: request.migrate,
     uninstall: request.action === 'uninstall',
     plan: request.dryRun,
     skillIds: request.skillIds || [],
@@ -550,6 +577,7 @@ function execute(request, inventory, selectionConfig = {}) {
 module.exports = {
   SURFACES,
   ACTIONS,
+  SURFACE_ACTIONS,
   SCOPES,
   MODES,
   AGENT_PROFILES,

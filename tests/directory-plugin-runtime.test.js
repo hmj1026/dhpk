@@ -3,7 +3,11 @@
 const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
-const { selectRuntimeFiles } = require('../scripts/lib/directory-plugin-runtime');
+const { spawnSync } = require('node:child_process');
+const { selectRuntimeFiles, PACKAGE_RUNTIME_FILES } = require('../scripts/lib/directory-plugin-runtime');
+const { checkDirectoryPlugin } = require('../scripts/lib/publication-conformance');
+
+const REPO = path.resolve(__dirname, '..');
 
 const entry = (text) => ({ content: Buffer.from(text), mode: 0o644 });
 const tree = (paths) => new Map(paths.map((file) => [file, entry(file)]));
@@ -34,10 +38,9 @@ test('per-skill build metadata, OpenAI listing metadata, and eval fixtures are d
 test('build-only libraries and manifests are dropped while runtime ones are kept', () => {
   const dropped = [
     'scripts/lib/publication-conformance.js', 'scripts/lib/openai-submission-zip.js',
-    'scripts/lib/host-observation.js', 'scripts/lib/host-skill-listing.js', 'scripts/lib/host-cli-probe.js', 'scripts/lib/terminate-process-group.js',
     'manifests/skill-resources.json', 'scripts/dhpk-install.js',
   ];
-  const kept = ['scripts/lib/dispatch-config.js', 'manifests/host-profiles.json', 'scripts/hooks/install-codex-skills.sh'];
+  const kept = ['scripts/lib/dispatch-config.js', 'scripts/lib/host-observation.js', 'scripts/lib/host-skill-listing.js', 'scripts/lib/host-cli-probe.js', 'scripts/lib/terminate-process-group.js', 'manifests/host-profiles.json', 'scripts/hooks/install-codex-skills.sh'];
   assert.deepStrictEqual(selected([...dropped, ...kept]), [...kept].sort());
 });
 
@@ -87,6 +90,28 @@ test('selection returns a new Map and leaves its input intact', () => {
   const output = selectRuntimeFiles(input);
   assert.notStrictEqual(output, input);
   assert.strictEqual(input.size, 2);
+});
+
+test('package runtime files pass the Directory Plugin path rules', () => {
+  const files = new Map(PACKAGE_RUNTIME_FILES.map((file) => [file, Buffer.from('x')]));
+  const pathErrors = checkDirectoryPlugin(files).filter((message) => /non-runtime file/.test(message));
+  assert.deepStrictEqual(pathErrors, []);
+});
+
+test('package runtime files list the complete require closure of each listed entry script', () => {
+  const entries = PACKAGE_RUNTIME_FILES.filter((file) => !file.startsWith('scripts/lib/'));
+  const probe = `
+    const path = require('node:path');
+    for (const entry of JSON.parse(process.argv[1])) require(path.join(process.cwd(), entry));
+    const scripts = path.join(process.cwd(), 'scripts') + path.sep;
+    process.stdout.write(JSON.stringify(Object.keys(require.cache)
+      .filter((file) => file.startsWith(scripts))
+      .map((file) => path.relative(process.cwd(), file).split(path.sep).join('/'))));
+  `;
+  const result = spawnSync(process.execPath, ['-e', probe, JSON.stringify(entries)], { cwd: REPO, encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+  const missing = JSON.parse(result.stdout).filter((file) => !PACKAGE_RUNTIME_FILES.includes(file));
+  assert.deepStrictEqual(missing, []);
 });
 
 run('directory-plugin-runtime');

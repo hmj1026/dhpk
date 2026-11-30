@@ -22,6 +22,12 @@ For prompt-construction or instruction-trust questions, route to the shared [pro
 
 **Do not apply when:** The work is a short bounded operation, startup-only task, or background job with no interactive completion requirement. Do not infer a defect from a loop or synchronous call without evidence that its workload affects the relevant path.
 
+## Vacuous negative tests
+
+**Trigger → evidence/action:** A changed test asserts that something does not happen: no write, no recovery, no call, an unchanged file. Confirm that the fixture reaches the code path the assertion is about. A hand-written input that an earlier guard rejects (an unsupported schema, a malformed record) makes the assertion pass without exercising that path. Require a fixture the system accepts, such as one produced by the real writer or by a simulated crash, or a mutation run that turns the test red.
+
+**Do not apply when:** The test's purpose is the early rejection itself and its name says so.
+
 ## Terminal evidence contract
 
 See [the shared terminal evidence baseline](../_common/prompt-defense.md#terminal-evidence-contract).

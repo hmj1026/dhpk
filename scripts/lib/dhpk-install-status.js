@@ -547,15 +547,24 @@ function claudePluginCatalogProblem(groups) {
 }
 
 function claudeBindingUpdateRemediation(groups, { root, projectRoot }) {
-  const script = path.join(root, 'scripts', 'ci', 'gen-agents-skills.js');
-  const command = ['node', script, '--source-root', root, '--project-root', projectRoot, '--claude-plugin-state', 'auto', '--update']
+  const script = path.join(root, 'scripts', 'claude-duplicate-remediation.js');
+  const command = ['node', script, '--project-root', projectRoot, '--apply']
     .map(planBoundary.shellWord).join(' ');
   const problem = claudePluginCatalogProblem(groups);
   const recovery = problem
     ? ` The update stops with CLAUDE_PLUGIN_STATE_UNKNOWN until the plugin catalog is readable (${problem}): follow "If a run stops with CLAUDE_PLUGIN_STATE_UNKNOWN" in docs/platform-installation.md (make \`claude plugin list --json\` run in the project, or update dhpk@dhpk to 0.69.0 or later).`
     : '';
   return planBoundary.remediation('update',
-    `Run the Claude-targeted project update with automatic plugin detection: the dhpk@dhpk plugin entry stays and the project Claude binding is withdrawn; the shared content other Hosts use is kept, and Codex, Cursor and AGY bindings are not changed.${recovery}`,
+    `Run the package-local Claude duplicate remediation with automatic plugin detection (preview first with --preview): the dhpk@dhpk plugin entry stays and only receipt-owned Claude bindings are withdrawn; shared content plus Codex, Cursor and AGY bindings are kept.${recovery}`,
+    { command });
+}
+
+function claudeBindingPreviewRemediation({ root, projectRoot }) {
+  const script = path.join(root, 'scripts', 'claude-duplicate-remediation.js');
+  const command = ['node', script, '--project-root', projectRoot, '--preview', '--json']
+    .map(planBoundary.shellWord).join(' ');
+  return planBoundary.remediation('manual-inspection',
+    'Preview the exact receipt-owned Claude bindings that would be withdrawn; preview does not write files.',
     { command });
 }
 
@@ -581,7 +590,7 @@ function claudeManualDuplicateRemediation(groups) {
 function claudeDuplicateRemediation(duplicates, context) {
   const groups = classifyClaudeDuplicateGroups(duplicates);
   return [
-    ...(groups.binding.length > 0 ? [claudeBindingUpdateRemediation(groups.binding, context)] : []),
+    ...(groups.binding.length > 0 ? [claudeBindingPreviewRemediation(context), claudeBindingUpdateRemediation(groups.binding, context)] : []),
     ...claudeManualDuplicateRemediation(groups),
   ];
 }
@@ -743,6 +752,7 @@ function inspectClaudeSurface({
     }
   }
 
+  const textObservedScopes = new Set(textEntries.map((entry) => entry.scope));
   textEntries = attributeClaudeTextEntries(textEntries, [...registryEntries, ...jsonEntries]);
 
   for (const entry of jsonEntries) {
@@ -922,6 +932,15 @@ function inspectClaudeSurface({
     const primary = reg[0] || json[0] || txt[0] || null;
     if (!primary && scope === 'managed') continue;
     const installed = Boolean(primary);
+    if (!installed && (scope === 'project' || scope === 'local') && textObservedScopes.has(scope)) {
+      diagnostics.push({
+        surface: 'claude',
+        scope,
+        code: 'CLAUDE_SCOPE_UNATTRIBUTED',
+        severity: 'info',
+        message: `The plain-text Claude listing includes a ${scope} entry that could not be attributed to this project. Run claude plugin list --json from the inspected project and check for a matching projectPath, or check the installed plugin registry.`,
+      });
+    }
     const installedVersion = (primary && (primary.version || primary.folderVersion)) || null;
     const enabled = json[0] && typeof json[0].enabled === 'boolean'
       ? json[0].enabled
@@ -1126,9 +1145,39 @@ function inspectProjectHostSyncSurface({
   // for this host; the host directory, its own receipt, or its shared-receipt binding is.
   const sharedBound = hasSharedHostBinding(sharedReceipt, hostKind);
   const hasProjectDirs = Boolean(lstatOrNull(hostPath) || nativeReceipt.present || sharedBound);
+  const nativeSelectedStableIds = nativeReceipt.valid && nativeReceipt.data
+    && (Array.isArray(nativeReceipt.data.selectedStableIds) || Array.isArray(nativeReceipt.data.emittedStableIds))
+    ? (nativeReceipt.data.selectedStableIds || nativeReceipt.data.emittedStableIds)
+    : [];
+  const sharedBindingMap = sharedReceipt.valid && sharedReceipt.data
+    && (sharedReceipt.data.hostBindings || sharedReceipt.data.bindings)
+    && typeof (sharedReceipt.data.hostBindings || sharedReceipt.data.bindings) === 'object'
+    ? (sharedReceipt.data.hostBindings || sharedReceipt.data.bindings)
+    : null;
+  const sharedBinding = sharedBindingMap && !Array.isArray(sharedBindingMap)
+    ? sharedBindingMap[hostKind]
+    : null;
+  const sharedSelectedStableIds = sharedBinding && Array.isArray(sharedBinding.selectedStableIds)
+    ? sharedBinding.selectedStableIds
+    : [];
+  const recordedSelectedStableIds = [...nativeSelectedStableIds, ...sharedSelectedStableIds]
+    .filter((id, index, ids) => typeof id === 'string' && id.trim() !== '' && ids.indexOf(id) === index);
+  const commonStableIds = profiles && profiles.profiles && profiles.profiles.common
+    && Array.isArray(profiles.profiles.common.skillIds)
+    ? profiles.profiles.common.skillIds
+    : [];
+  const commonSet = new Set(commonStableIds);
+  const receiptSelectedStableIds = recordedSelectedStableIds.filter((id) => !commonSet.has(id));
 
   const { plan: planReport, collisions, blockers } = hasProjectDirs && boundaryBlockers.length === 0
-    ? inspectProjectSyncPlan({ host: hostKind, projectRoot, sourceRoot: root, mode: nativeReceipt.valid ? nativeReceipt.data?.mode : null, env })
+    ? inspectProjectSyncPlan({
+      host: hostKind,
+      projectRoot,
+      sourceRoot: root,
+      mode: nativeReceipt.valid ? nativeReceipt.data?.mode : null,
+      skillIds: receiptSelectedStableIds,
+      env,
+    })
     : { plan: null, collisions: [], blockers: [] };
   boundaryBlockers.push(...blockers);
 
@@ -1153,6 +1202,22 @@ function inspectProjectHostSyncSurface({
       message: `Collision at ${hostDir}/${collision.path} (ownership=${collision.ownership})`,
       affectedPaths: [`${hostDir}/${collision.path}`],
     });
+  }
+
+  if (hostKind === 'cursor' && planReport && Array.isArray(planReport.excluded)) {
+    for (const excluded of planReport.excluded) {
+      if (!excluded || excluded.reason !== 'unmet-skill-dependency') continue;
+      const missing = Array.isArray(excluded.missing) ? excluded.missing : [];
+      diagnostics.push({
+        surface,
+        scope: 'project',
+        code: 'UNMET_SKILL_DEPENDENCY',
+        severity: 'notice',
+        message: `Cursor excluded ${excluded.kind || 'entry'}/${excluded.name || 'unknown'} because required skill(s) are not selected: ${missing.join(', ') || 'unknown'}; to opt in while preserving existing overlays, add ${missing.map((id) => `--skill ${id}`).join(' ') || '--skill harness-setup'} to the next Cursor install/update`,
+        affectedPaths: excluded.name ? [`${excluded.kind || 'entry'}/${excluded.name}`] : [],
+        missingSkills: missing,
+      });
+    }
   }
 
   // Symlink / legacy migrated link inspection
@@ -1491,8 +1556,10 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
   const sharedReceiptPath = path.join(projectRoot, '.agents', '.dhpk-installed.json');
   const sharedReceipt = readBoundedJson(sharedReceiptPath);
 
-  const localManifest = readBoundedJsonFollow(path.join(localAgentDir, 'plugin.json'));
-  const homeManifest = readBoundedJsonFollow(path.join(homeAgentsPluginDir, 'plugin.json'));
+  const localManifestPath = path.join(localAgentDir, 'plugin.json');
+  const homeManifestPath = path.join(homeAgentsPluginDir, 'plugin.json');
+  const localManifest = readBoundedJsonFollow(localManifestPath);
+  const homeManifest = readBoundedJsonFollow(homeManifestPath);
   const onDemandManifest = readBoundedJsonFollow(path.join(onDemandDir, 'plugin.json'));
   effectivePaths.push(
     inspectLink(localAgentDir, { label: 'agent-plugin-cursor-local', scope: 'user' }),
@@ -1502,9 +1569,13 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'agent-plugin'));
 
   const userInstalled = localManifest.present || homeManifest.present;
-  const userVersion = (localManifest.valid && localManifest.data && localManifest.data.version)
-    || (homeManifest.valid && homeManifest.data && homeManifest.data.version)
-    || null;
+  const localVersion = localManifest.valid && localManifest.data && localManifest.data.version;
+  const homeVersion = homeManifest.valid && homeManifest.data && homeManifest.data.version;
+  const userVersion = localVersion || homeVersion || null;
+  const versionSource = userVersion ? {
+    manifestPath: normalizePathSafe(localVersion ? localManifestPath : homeManifestPath),
+    fallback: !localVersion,
+  } : null;
   const projectInstalled = sharedReceipt.present || boundaryBlockers.length > 0;
   const projectVersion = sharedReceipt.valid && sharedReceipt.data && sharedReceipt.data.sourceVersion
     ? sharedReceipt.data.sourceVersion
@@ -1553,6 +1624,7 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
       user: {
         installed: userInstalled,
         installedVersion: userVersion,
+        versionSource,
         resolvedPath: localManifest.present ? normalizePathSafe(localAgentDir) : (homeManifest.present ? normalizePathSafe(homeAgentsPluginDir) : null),
       },
     },
@@ -1932,6 +2004,8 @@ function formatStatusReport(report) {
     for (const [scopeName, scope] of Object.entries(surface.scopes || {})) {
       const parts = [`    scope=${scopeName}`, `installed=${scope.installed}`];
       if (scope.installedVersion) parts.push(`version=${scope.installedVersion}`);
+      if (scope.versionSource) parts.push(`version-manifest=${scope.versionSource.manifestPath}`);
+      if (scope.versionSource?.fallback) parts.push('(fallback: Cursor-local manifest supplied no version)');
       if (scope.sourceSha) parts.push(`sha=${scope.sourceSha.slice(0, 12)}`);
       if (scope.enabled !== undefined && scope.enabled !== null) parts.push(`enabled=${scope.enabled}`);
       if (scope.resolvedPath) parts.push(`path=${scope.resolvedPath}`);

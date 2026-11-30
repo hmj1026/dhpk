@@ -1829,7 +1829,7 @@
       "sourcePath": "rules/execution-policy.md",
       "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
       "kind": "dependency",
-      "sha256": "e190eff3d375f92237406aa02e36fbc745e3dbaa0e70550d763b41e02501890e"
+      "sha256": "36eef1854424a87f375046e6f49b95c05e15f7de1c97bb69ae40e76e12cf3787"
     },
     {
       "skillId": "flow-guide",
@@ -1957,7 +1957,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "kind": "entry",
-      "sha256": "e190eff3d375f92237406aa02e36fbc745e3dbaa0e70550d763b41e02501890e"
+      "sha256": "36eef1854424a87f375046e6f49b95c05e15f7de1c97bb69ae40e76e12cf3787"
     },
     {
       "skillId": "flow-guide",
@@ -2693,7 +2693,7 @@
       "sourcePath": "scripts/lib/install-adapters/project-sync.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
       "kind": "packaging-resource",
-      "sha256": "3908872ac5753b0f541ce20eb71e3a830d0a462b264fd2910c9acfd306003e5a"
+      "sha256": "53bdf8816048a806c77b9a5250f82b8a3e3d6926a26a6d54950bf69b3d0a3c75"
     },
     {
       "skillId": "harness-setup",
@@ -2757,7 +2757,7 @@
       "sourcePath": "scripts/lib/project-agent-projection-publisher.js",
       "destination": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
       "kind": "packaging-resource",
-      "sha256": "29666cffbc477a3a6583e3db541912a041fe2b0115a8e03fa60ac2273e974447"
+      "sha256": "f0048ffb9909fdacf450a4e3de1cc68c08d9a5fc3c29dc27f3e920341e2aeb74"
     },
     {
       "skillId": "harness-setup",

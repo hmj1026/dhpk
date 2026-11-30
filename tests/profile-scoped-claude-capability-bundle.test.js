@@ -254,14 +254,14 @@ test('compatibility fingerprint ignores only release version changes', () => {
   );
 });
 
-test('characterizes SessionStart as post-discovery runtime activation only', () => {
+test('characterizes core SessionStart as dispatch-only after package split', () => {
   const sessionStart = fs.readFileSync(path.join(ROOT, 'scripts', 'hooks', 'session-start.sh'), 'utf8');
   const plugin = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
 
   assert.strictEqual(plugin.skills, undefined, 'Claude uses its implicit ./skills/ discovery root');
-  assert.match(sessionStart, /DHPK_ACTIVE_MODULES/);
+  assert.doesNotMatch(sessionStart, /DHPK_ACTIVE_MODULES|activate-modules\.py/);
   assert.doesNotMatch(sessionStart, /plugin\.json|skills\[|generatedSkillIds|discovery.*filter/i);
-  assert.ok(sessionStart.indexOf('load-project-config.sh') < sessionStart.indexOf('activate-modules.py'));
+  assert.match(sessionStart, /Fixed dispatch delta/);
 });
 
 test('characterizes common and retained language preset closures before generation', () => {

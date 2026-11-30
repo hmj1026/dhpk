@@ -612,9 +612,10 @@ The retired standalone bridge is not a reviewer dispatch target.
 ### Hook lifecycle classes
 
 Hooks are classified as a blocking safety gate, liveness cleanup,
-module activation plus a fixed dispatch delta, or opt-in advisory. The default lifecycle registers
-only deterministic safety, fast-worker liveness cleanup, and module
-activation with the fixed dispatch delta. Prompt routing, precompact/postcompact handoff, and heuristic
+a fixed dispatch delta, or opt-in advisory. The default lifecycle registers
+only deterministic safety, fast-worker liveness cleanup, and the core dispatch
+delta. Stack module activation belongs to the separate dhpk-stacks SessionStart
+hook. Prompt routing, precompact/postcompact handoff, and heuristic
 quality work remain available only through explicit opt-in setup or run as
 optional events.
 
@@ -623,7 +624,7 @@ optional events.
 | `PreToolUse(Edit\|Write\|MultiEdit)` → `pre-edit-guard.sh` | blocking safety gate | enabled; reject protected-path and secret-unsafe edits |
 | `PreToolUse(Bash)` → `pre-bash-dispatch.sh` | blocking safety gate | enabled; preserve shell safety plus protected-branch checks |
 | `SubagentStop` → `subagent-stop-verify.sh` | liveness cleanup | enabled; clear a stopped fast-worker's active-liveness marker |
-| `SessionStart` → `session-start.sh` | module activation and dispatch delta | enabled; validate and activate configured modules, and print the fixed 4-6 line dispatch delta (Explore model/effort, sub-agent role reassignment, general-purpose model) that points to `${POLICY_BUNDLE_ROOT}/rules/model-economics.md`; static text, no config keys |
+| `SessionStart` → `session-start.sh` | core dispatch delta | enabled; print the fixed 4-6 line dispatch delta (Explore model/effort, sub-agent role reassignment, general-purpose model) that points to `${POLICY_BUNDLE_ROOT}/rules/model-economics.md`; stack module validation and activation are owned by the dhpk-stacks SessionStart hook |
 | `PostToolUse(Bash)` + `PostToolUseFailure(Bash)` → `validation-diagnostics.js` | opt-in advisory | enabled; track validation failures and advise on the second failure |
 | Prompt hints, precompact/postcompact handoff, failure logging, completion scans, and heuristic quality checks | opt-in advisory | not registered in the default lifecycle |
 
