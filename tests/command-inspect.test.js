@@ -1075,4 +1075,18 @@ assert inspect_command('for x in; do :; done', '/session').unsupported == ''
   assert.strictEqual(pyRes.status, 0, pyRes.stderr || pyRes.stdout);
 });
 
+test('a here-document script fed to an inline runner names the runner in its unsupported reason', () => {
+  const command = "python3 - <<'EOF'\nrows.append((i, 'USER'))\nEOF";
+  const { unsupported } = readGitInspection(command, '/session');
+  assert.match(unsupported, /^quote or backtick inside arithmetic/);
+  assert.match(unsupported, /here-document fed to python3/);
+  assert.match(unsupported, /write the script to a file/);
+});
+
+test('a here-document fed to a shell keeps its plain unsupported reason', () => {
+  const command = "bash <<'EOF'\necho $(( 'x' ))\nEOF";
+  const { unsupported } = readGitInspection(command, '/session');
+  assert.strictEqual(unsupported, 'quote or backtick inside arithmetic');
+});
+
 run('command-inspect');
