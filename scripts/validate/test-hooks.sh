@@ -175,7 +175,8 @@ if grep -q 'review:code-reviewer' "$repo/_grad.txt" && ! grep -q 'db-reviewer' "
 
 # 8b/8c/8d and the former SessionStart learning-context consumer were removed
 # with Review Sentinel (#376/#377). learning-db.sh remains independently
-# covered above; SessionStart now activates configured modules and prints the dispatch delta.
+# covered above; core SessionStart prints the dispatch delta. Stack module
+# activation is owned by the separate dhpk-stacks SessionStart hook.
 
 echo ""
 echo "== 9. stop-advisory-dispatch.sh (Phase 2.2) =="
@@ -280,7 +281,7 @@ echo ""
 echo "== 13. session-start.sh module activation =="
 repo="$(make_repo)"
 run_hook "$repo" session-start.sh '{"source":"startup"}' CLAUDE_PLUGIN_OPTION_MODULES=python CLAUDE_PLUGIN_OPTION_WORKER_TARGET= CLAUDE_PLUGIN_OPTION_REASONER_TARGET= CLAUDE_PLUGIN_OPTION_PLANNER_TARGET= CLAUDE_PLUGIN_OPTION_REVIEWER_TARGET= DHPK_DISPATCH_CONFIG_REPORT=0
-if [ "$RC" -eq 0 ] && grep -q '\[session-start\] module enabled: python — Python' "$STDOUT_F"; then ok "configured valid module is activated"; else fail "configured module activation missing (rc=$RC, $(cat "$STDOUT_F"))"; fi
+if [ "$RC" -eq 0 ] && [ ! -s "$STDERR_F" ] && ! grep -q 'module enabled:' "$STDOUT_F"; then ok "core SessionStart leaves stack module activation to dhpk-stacks"; else fail "core SessionStart unexpectedly activated a stack module (rc=$RC, $(cat "$STDOUT_F") $(cat "$STDERR_F"))"; fi
 
 repo="$(make_repo)"
 run_hook "$repo" session-start.sh '{"source":"startup"}' CLAUDE_PLUGIN_OPTION_MODULES= CLAUDE_PLUGIN_OPTION_WORKER_TARGET= CLAUDE_PLUGIN_OPTION_REASONER_TARGET= CLAUDE_PLUGIN_OPTION_PLANNER_TARGET= CLAUDE_PLUGIN_OPTION_REVIEWER_TARGET= DHPK_DISPATCH_CONFIG_REPORT=0
