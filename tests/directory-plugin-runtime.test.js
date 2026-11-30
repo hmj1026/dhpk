@@ -4,7 +4,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { selectRuntimeFiles, PACKAGE_RUNTIME_FILES } = require('../scripts/lib/directory-plugin-runtime');
+const { selectRuntimeFiles } = require('../scripts/lib/directory-plugin-runtime');
 const { checkDirectoryPlugin } = require('../scripts/lib/publication-conformance');
 
 const REPO = path.resolve(__dirname, '..');
@@ -40,8 +40,28 @@ test('build-only libraries and manifests are dropped while runtime ones are kept
     'scripts/lib/publication-conformance.js', 'scripts/lib/openai-submission-zip.js',
     'manifests/skill-resources.json', 'scripts/dhpk-install.js',
   ];
-  const kept = ['scripts/lib/dispatch-config.js', 'scripts/lib/host-observation.js', 'scripts/lib/host-skill-listing.js', 'scripts/lib/host-cli-probe.js', 'scripts/lib/terminate-process-group.js', 'manifests/host-profiles.json', 'scripts/hooks/install-codex-skills.sh'];
+  const kept = ['scripts/lib/dispatch-config.js', 'manifests/host-profiles.json', 'scripts/hooks/install-codex-skills.sh'];
   assert.deepStrictEqual(selected([...dropped, ...kept]), [...kept].sort());
+});
+
+test('a Full Plugin runtime entry keeps its transitive local dependencies', () => {
+  const script = 'scripts/claude-duplicate-remediation.js';
+  const helper = 'scripts/lib/host-observation.js';
+  const dependency = 'scripts/lib/publication-conformance.js';
+  const files = new Map([
+    [script, entry("require('./lib/host-observation')")],
+    [helper, entry("require('./publication-conformance')")],
+    [dependency, entry('module.exports = {}')],
+    ['scripts/lib/release-rehearsal.js', entry('module.exports = {}')],
+  ]);
+
+  assert.deepStrictEqual([...selectRuntimeFiles(files).keys()], [script, helper, dependency]);
+});
+
+test('a Full Plugin runtime entry reports an unresolved local dependency during selection', () => {
+  const script = 'scripts/claude-duplicate-remediation.js';
+  const files = new Map([[script, entry("require('./lib/missing-runtime')")]]);
+  assert.throws(() => selectRuntimeFiles(files), /claude-duplicate-remediation\.js requires \.\/lib\/missing-runtime/);
 });
 
 test('stack skills leave the core selection and map to top-level dhpk-stacks skills', () => {
@@ -55,7 +75,7 @@ test('stack skills leave the core selection and map to top-level dhpk-stacks ski
 });
 
 // A dropped module that a shipped script still requires would crash at runtime.
-test('every relative require in the committed Directory Plugin resolves inside the package', () => {
+test('every relative require in the committed Full Plugin resolves inside the package', () => {
   const root = path.join(__dirname, '..', 'dist', 'claude-marketplace', 'package');
   const files = new Set();
   const visit = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((entry) => {
@@ -92,26 +112,24 @@ test('selection returns a new Map and leaves its input intact', () => {
   assert.strictEqual(input.size, 2);
 });
 
-test('package runtime files pass the Directory Plugin path rules', () => {
-  const files = new Map(PACKAGE_RUNTIME_FILES.map((file) => [file, Buffer.from('x')]));
-  const pathErrors = checkDirectoryPlugin(files).filter((message) => /non-runtime file/.test(message));
-  assert.deepStrictEqual(pathErrors, []);
-});
-
-test('package runtime files list the complete require closure of each listed entry script', () => {
-  const entries = PACKAGE_RUNTIME_FILES.filter((file) => !file.startsWith('scripts/lib/'));
+test('the committed Full Plugin carries the modules loaded by the Claude remediation entry', () => {
+  const script = 'scripts/claude-duplicate-remediation.js';
   const probe = `
     const path = require('node:path');
-    for (const entry of JSON.parse(process.argv[1])) require(path.join(process.cwd(), entry));
+    require(path.join(process.cwd(), process.argv[1]));
     const scripts = path.join(process.cwd(), 'scripts') + path.sep;
     process.stdout.write(JSON.stringify(Object.keys(require.cache)
       .filter((file) => file.startsWith(scripts))
       .map((file) => path.relative(process.cwd(), file).split(path.sep).join('/'))));
   `;
-  const result = spawnSync(process.execPath, ['-e', probe, JSON.stringify(entries)], { cwd: REPO, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['-e', probe, script], { cwd: REPO, encoding: 'utf8' });
   assert.strictEqual(result.status, 0, result.stderr);
-  const missing = JSON.parse(result.stdout).filter((file) => !PACKAGE_RUNTIME_FILES.includes(file));
-  assert.deepStrictEqual(missing, []);
+  const loaded = JSON.parse(result.stdout);
+  assert.ok(loaded.includes(script));
+  const packaged = path.join(REPO, 'dist', 'claude-marketplace', 'package');
+  const files = new Map(loaded.map((file) => [file, fs.readFileSync(path.join(packaged, file))]));
+  const pathErrors = checkDirectoryPlugin(files).filter((message) => /non-runtime file/.test(message));
+  assert.deepStrictEqual(pathErrors, []);
 });
 
 run('directory-plugin-runtime');
