@@ -151,6 +151,33 @@ function readFileBounded(filePath, options = {}) {
   return budget.readFile(filePath);
 }
 
+function readBoundedJson(filePath, maxBytes = 4 * 1024 * 1024) {
+  let stat;
+  try {
+    stat = fs.lstatSync(filePath);
+  } catch (_) {
+    stat = null;
+  }
+  if (!stat) return { present: false, unsafe: false, valid: false, data: null, error: null };
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    return {
+      present: true,
+      unsafe: true,
+      valid: false,
+      data: null,
+      error: stat.isSymbolicLink() ? 'path is a symlink' : 'path is not a regular file',
+    };
+  }
+  if (stat.size > maxBytes) {
+    return { present: true, unsafe: false, valid: false, data: null, error: `file exceeds ${maxBytes} bytes` };
+  }
+  try {
+    return { present: true, unsafe: false, valid: true, data: JSON.parse(fs.readFileSync(filePath, 'utf8')), error: null };
+  } catch (error) {
+    return { present: true, unsafe: false, valid: false, data: null, error: error.message };
+  }
+}
+
 function readDirectoryEntries(directory, { budget = createTraversalBudget(), sort = false, localeSort = false } = {}) {
   const handle = fs.opendirSync(directory);
   const entries = [];
@@ -320,6 +347,7 @@ module.exports = {
   DEFAULT_TRAVERSAL_LIMITS,
   createTraversalBudget,
   readFileBounded,
+  readBoundedJson,
   readDirectoryEntries,
   listFilesNamedRecursively,
   listPhysicalFiles,
