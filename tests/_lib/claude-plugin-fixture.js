@@ -87,4 +87,38 @@ function generate(fixture, extra) {
   assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
 }
 
-module.exports = { REPO, writeJson, writeSkill, link, newTree, pluginFixture, generate };
+// A provision descriptor that passes receipt validation: catalogDigest is bare
+// 64-char hex, not a `sha256:`-prefixed string.
+const TEST_PLUGIN_PROVISION = Object.freeze({
+  schema: 'dhpk.claude-plugin-provision.v1', pluginId: 'dhpk@dhpk', pluginVersion: '1.0.0', catalogDigest: 'a'.repeat(64),
+});
+
+// Leave a real, supported Projection Journal by crashing a targeted Claude
+// withdrawal at `crashStep`. Use it for any "writes nothing / no recovery"
+// test: a hand-written journal is rejected before recovery runs, so the
+// assertion would pass without reaching the code under test.
+// Returns false when the withdrawal finished before reaching `crashStep`.
+function crashClaudeWithdrawalAt(fixture, crashStep, stableIds = ['flow-guide']) {
+  const publisher = require('../../scripts/lib/project-agent-projection-publisher');
+  let crashed = false;
+  try {
+    publisher.withdrawClaudePluginBindings({
+      projectRoot: fixture.project,
+      stableIds,
+      pluginProvision: TEST_PLUGIN_PROVISION,
+      afterStep: { after: (step) => {
+        if (step === crashStep) {
+          crashed = true;
+          throw new publisher.__testing.SimulatedCrash(step);
+        }
+      } },
+    });
+  } catch (error) {
+    if (!(error instanceof publisher.__testing.SimulatedCrash)) throw error;
+  }
+  return crashed;
+}
+
+module.exports = {
+  REPO, writeJson, writeSkill, link, newTree, pluginFixture, generate, TEST_PLUGIN_PROVISION, crashClaudeWithdrawalAt,
+};

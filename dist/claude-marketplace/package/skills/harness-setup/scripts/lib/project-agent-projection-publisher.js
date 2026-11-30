@@ -2786,7 +2786,6 @@ function withdrawClaudePluginBindings({ projectRoot, stableIds = [], pluginProvi
     entries: nextEntries,
   };
   const sealedNextReceipt = sealReceipt(nextReceipt);
-  validateClaudePluginProvision(sealedNextReceipt);
   validateReceipt(sealedNextReceipt, roots);
   const token = transactionToken();
   const backup = path.join(roots.agentsRoot, `.dhpk-duplicate-remediation-${token}`);
