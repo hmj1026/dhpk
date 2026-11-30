@@ -121,6 +121,7 @@ module.exports = {
   FINGERPRINT_TRANSITION_VERSION,
   PLAN_VERDICTS,
   remediation,
+  uniqueRemediation,
   envelope,
   blocker,
   blockedEnvelope,

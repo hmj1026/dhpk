@@ -2733,7 +2733,7 @@
       "sourcePath": "scripts/lib/plan-boundary-envelope.js",
       "destination": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
       "kind": "packaging-resource",
-      "sha256": "a08ef4f566b6acd57cdac3df73cb8e359d15accc613ee252ec17e58ee64c3436"
+      "sha256": "d1e7b63ee5e47b57d9803f416a43cde68c5946b2d48a03fc9c74dba28ec7c2ff"
     },
     {
       "skillId": "harness-setup",

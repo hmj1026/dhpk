@@ -1,0 +1,240 @@
+'use strict';
+
+// Remediation contract for `dhpk-install status` (#1620): every drift or
+// blocked diagnostic leaves its surface with at least one entry that names a
+// next step, and a status diagnostic code cannot ship without a mapping.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { test, run, assert } = require('./_lib/tinytest');
+const { makeTempDir } = require('./_lib/temp-dir');
+const {
+  AGY_BLOCKED_CLASSIFICATIONS, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
+} = require('../scripts/lib/dhpk-install-status-remediation');
+const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-status');
+
+const ROOT = path.join(__dirname, '..');
+const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
+const STATUS_SOURCE = fs.readFileSync(path.join(ROOT, 'scripts', 'lib', 'dhpk-install-status.js'), 'utf8');
+const SOURCE_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+const PROJECT = '/tmp/dhpk-remediation-project';
+
+function emittedCodes() {
+  const codes = new Set(AGY_BLOCKED_CLASSIFICATIONS);
+  for (const [, expression] of STATUS_SOURCE.matchAll(/^\s*code: (.*),$/gm)) {
+    for (const [, code] of expression.matchAll(/'([A-Z][A-Z0-9_]+)'/g)) codes.add(code);
+  }
+  return codes;
+}
+
+function diag(code, surface, extra = {}) {
+  return { surface, scope: 'project', code, severity: 'drift', message: `${code} on ${surface}`, affectedPaths: [`${PROJECT}/affected`], ...extra };
+}
+
+function completed(surface, diagnostics, remediation = []) {
+  return completeSurfaceRemediation({ surface, state: 'DRIFT', diagnostics, remediation }, { projectRoot: PROJECT, root: ROOT });
+}
+
+function githubSlug(heading) {
+  return heading.toLowerCase().replace(/`/g, '').replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
+}
+
+function docAnchors(file) {
+  const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const ids = [...text.matchAll(/<a id="([^"]+)">/g)].map((match) => match[1]);
+  const headings = [...text.matchAll(/^#{1,6} (.+)$/gm)].map((match) => githubSlug(match[1]));
+  return new Set([...ids, ...headings]);
+}
+
+function assertSupportedCommand(command) {
+  const tokens = command.split(' ');
+  if (tokens[0] === 'dhpk-install') {
+    const [, surface, action] = tokens;
+    assert.ok(ALL_SURFACES.includes(surface), command);
+    const projectWrite = ['codex-sync', 'cursor'].includes(surface) && ['update', 'install', 'uninstall'].includes(action);
+    assert.ok(['status', 'plan'].includes(action) || projectWrite, `not an enabled action: ${command}`);
+    assert.ok(!/\bclaude (update|install|uninstall|rollback)\b/.test(command), command);
+    return;
+  }
+  if (['node', 'bash'].includes(tokens[0])) {
+    const script = tokens[1].replace(/'/g, '');
+    assert.ok(fs.existsSync(script), `script does not exist: ${script}`);
+    return;
+  }
+  assert.ok(/^(claude plugin list|codex plugin list --json|codex debug prompt-input)/.test(command), command);
+}
+
+test('guard: every status diagnostic code has a remediation mapping or is warning-only', () => {
+  const missing = [...emittedCodes()].filter((code) => !REMEDIATION_BY_CODE[code] && !WARNING_ONLY_CODES.includes(code));
+  assert.deepStrictEqual(missing, [], `status emits codes with no remediation mapping: ${missing.join(', ')}`);
+});
+
+test('guard: the mapping has no entry for a code status never emits', () => {
+  const emitted = emittedCodes();
+  const stale = Object.keys(REMEDIATION_BY_CODE).filter((code) => !emitted.has(code));
+  assert.deepStrictEqual(stale, []);
+});
+
+test('every documentation section a remediation entry points to exists', () => {
+  for (const [name, section] of Object.entries(DOC_SECTIONS)) {
+    assert.ok(docAnchors(section.file).has(section.anchor), `${name}: ${section.file}#${section.anchor} does not exist`);
+  }
+});
+
+test('each mapped code yields a non-empty, supported remediation on every surface for both drift and blocked', () => {
+  for (const surface of ALL_SURFACES) {
+    for (const code of Object.keys(REMEDIATION_BY_CODE)) {
+      for (const severity of ['drift', 'blocked']) {
+        const { remediation } = completed(surface, [diag(code, surface, { severity })]);
+        assert.ok(remediation.length > 0, `${surface} ${code} ${severity}`);
+        for (const entry of remediation) {
+          assert.ok(entry.kind && entry.summary, JSON.stringify(entry));
+          assert.ok(entry.command !== null || /\bdocs\/[\w.-]+\.md#|`\/plugin marketplace update dhpk`/.test(entry.summary), `${code}: entry names no command or doc section: ${entry.summary}`);
+          assert.ok(!/claude update/.test(`${entry.summary} ${entry.command || ''}`), `${code}: ${entry.summary}`);
+          if (entry.command) assertSupportedCommand(entry.command);
+        }
+      }
+    }
+  }
+});
+
+test('an unmapped code still gets a documented fallback entry', () => {
+  const { remediation } = completed('claude', [diag('FUTURE_CODE', 'claude', { severity: 'blocked' })]);
+  assert.ok(remediation.length > 0);
+});
+
+test('warning diagnostics and a blocker that carries its own remediation add nothing', () => {
+  assert.deepStrictEqual(completed('codex-native', [diag('CODEX_PROBE_TIMEOUT', 'codex-native', { severity: 'warning' })]).remediation, []);
+  const own = [{ kind: 'recover', summary: 'own', command: null, transitionVersion: null, releasesEntries: false }];
+  const result = completed('codex-sync', [diag('LEGACY_HOST_JOURNAL', 'codex-sync', { severity: 'blocked', remediation: own })], own);
+  assert.deepStrictEqual(result.remediation, own);
+});
+
+test('the Claude duplicate entries from the duplicate path are not doubled', () => {
+  const existing = [{ kind: 'update', summary: 'existing', command: 'node x', transitionVersion: null, releasesEntries: false }];
+  assert.deepStrictEqual(completed('claude', [diag('DUPLICATE_DISCOVERY', 'claude')], existing).remediation, existing);
+  assert.ok(completed('claude', [diag('DUPLICATE_DISCOVERY', 'claude')]).remediation.length > 0);
+});
+
+test('identical entries from repeated diagnostics appear once, and the input is not mutated', () => {
+  const diagnostics = [diag('VERSION_DRIFT', 'claude', { scope: 'user' }), diag('VERSION_DRIFT', 'claude', { scope: 'project' })];
+  const single = completed('claude', diagnostics.slice(0, 1)).remediation;
+  const report = { surface: 'claude', diagnostics, remediation: [] };
+  const result = completeSurfaceRemediation(report, { projectRoot: PROJECT, root: ROOT });
+  assert.deepStrictEqual(result.remediation, single);
+  assert.deepStrictEqual(report.remediation, []);
+});
+
+test('the Claude host update is named as a host action and never as dhpk-install claude update', () => {
+  const { remediation } = completed('claude', [diag('VERSION_DRIFT', 'claude')]);
+  const text = remediation.map((entry) => entry.summary).join('\n');
+  assert.match(text, /\/plugin marketplace update dhpk/);
+  assert.match(text, /\/reload-plugins/);
+  assert.match(text, /dhpk cannot update Claude Code plugin state/);
+  assert.ok(!remediation.some((entry) => /dhpk-install claude (update|install)/.test(`${entry.summary} ${entry.command}`)));
+});
+
+function setup(label) {
+  const root = makeTempDir(`dhpk-remediation-${label}-`);
+  const project = path.join(root, 'project');
+  const home = path.join(root, 'home');
+  const binDir = path.join(root, 'bin');
+  fs.mkdirSync(path.join(project, '.git'), { recursive: true });
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(binDir, { recursive: true });
+  return { root, project, home, codexHome: path.join(home, '.codex'), binDir };
+}
+
+function stub(binDir, name, body) {
+  fs.writeFileSync(path.join(binDir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+}
+
+function status(env, args) {
+  const result = spawnSync(process.execPath, [CLI, ...args, '--project-root', env.project, '--json'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 60000,
+    env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: `${env.binDir}:/usr/bin:/bin` },
+  });
+  assert.strictEqual(result.error, undefined, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+function assertContract(report) {
+  const keys = new Set();
+  for (const [name, surface] of Object.entries(report.surfaces)) {
+    const needsNextStep = ['DRIFT', 'STALE', 'BLOCKED'].includes(surface.state);
+    const unresolved = surface.diagnostics.some((d) => d.severity === 'drift' || d.severity === 'blocked');
+    if (needsNextStep) assert.ok(surface.remediation.length > 0, `${name} is ${surface.state} with no remediation`);
+    if (!unresolved) assert.deepStrictEqual(surface.remediation.filter((e) => !/DHPK_CODEX_PROBE_TIMEOUT/.test(e.summary)), [], `${name} is ${surface.state}`);
+    for (const entry of surface.remediation) if (entry.command) assertSupportedCommand(entry.command);
+    surface.remediation.forEach((entry) => keys.add(JSON.stringify(entry)));
+  }
+  assert.strictEqual(report.remediation.length, new Set(report.remediation.map((e) => JSON.stringify(e))).size, 'top-level entries repeat');
+  assert.deepStrictEqual(new Set(report.remediation.map((e) => JSON.stringify(e))), keys);
+}
+
+test('codex-sync CODEX_PROBE_FAILED carries remediation naming the probe command', () => {
+  const env = setup('codex-probe');
+  stub(env.binDir, 'codex', 'exit 7');
+  const report = status(env, ['status', '--all']);
+  const sync = report.surfaces['codex-sync'];
+  assert.strictEqual(sync.state, 'BLOCKED');
+  assert.ok(sync.diagnostics.some((d) => d.code === 'CODEX_PROBE_FAILED'));
+  assert.ok(sync.remediation.some((e) => e.command === 'codex debug prompt-input'), JSON.stringify(sync.remediation));
+  assertContract(report);
+});
+
+test('claude probe failure and invalid Asset Receipt carry remediation', () => {
+  const env = setup('claude-blocked');
+  stub(env.binDir, 'claude', 'exit 7');
+  fs.mkdirSync(path.join(env.project, '.claude', 'dhpk'), { recursive: true });
+  fs.writeFileSync(path.join(env.project, '.claude', 'dhpk', '.dhpk-asset-receipt.json'), '{not-json');
+  const report = status(env, ['status', '--all']);
+  const claude = report.surfaces.claude;
+  assert.strictEqual(claude.state, 'BLOCKED');
+  const codes = claude.diagnostics.map((d) => d.code);
+  assert.ok(codes.includes('CLAUDE_JSON_PROBE_FAILED') && codes.includes('INVALID_ASSET_RECEIPT'), codes.join(','));
+  assert.ok(claude.remediation.some((e) => e.command === 'claude plugin list --json'));
+  assertContract(report);
+});
+
+test('an AGY target that dhpk does not own carries remediation with a read-only plan command', () => {
+  const env = setup('agy');
+  const target = path.join(env.home, '.gemini', 'antigravity-cli', 'plugins', 'dhpk', 'agents');
+  fs.mkdirSync(target, { recursive: true });
+  fs.writeFileSync(path.join(target, 'sample.md'), '# unowned\n');
+  const report = status(env, ['status', '--all', '--offline']);
+  const agy = report.surfaces['agy-plugin'];
+  assert.strictEqual(agy.state, 'BLOCKED');
+  assert.ok(agy.remediation.some((e) => / plan /.test(e.command || '')), JSON.stringify(agy.remediation));
+  assertContract(report);
+});
+
+test('a stale Claude plugin version gets the host update entry and the surface stays CURRENT elsewhere', () => {
+  const env = setup('claude-drift');
+  fs.mkdirSync(path.join(env.home, '.claude', 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(env.home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
+    version: 2,
+    plugins: { 'dhpk@dhpk': [{ scope: 'user', installPath: path.join(env.home, 'cache'), version: '0.0.1' }] },
+  }));
+  const report = status(env, ['status', '--all', '--offline']);
+  assert.strictEqual(report.surfaces.claude.state, 'DRIFT');
+  assert.match(report.surfaces.claude.remediation.map((e) => e.summary).join('\n'), /\/plugin marketplace update dhpk/);
+  assertContract(report);
+});
+
+test('surfaces that are CURRENT or ABSENT keep an empty remediation', () => {
+  const env = setup('current');
+  fs.mkdirSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent'), { recursive: true });
+  fs.writeFileSync(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), JSON.stringify({ name: 'dhpk-agent', version: SOURCE_VERSION }));
+  const report = status(env, ['status', '--all', '--offline']);
+  assert.strictEqual(report.surfaces['agent-plugin'].state, 'CURRENT');
+  assert.deepStrictEqual(report.surfaces['agent-plugin'].remediation, []);
+  assert.strictEqual(report.surfaces['codex-sync'].state, 'ABSENT');
+  assert.deepStrictEqual(report.surfaces['codex-sync'].remediation, []);
+  assert.deepStrictEqual(report.remediation, []);
+});
+
+run('dhpk-install-status-remediation');

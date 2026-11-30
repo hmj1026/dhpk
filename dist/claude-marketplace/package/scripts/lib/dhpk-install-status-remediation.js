@@ -1,0 +1,219 @@
+'use strict';
+
+// Remediation contract for `dhpk-install status` (#1620). Every drift or
+// blocked diagnostic must leave its surface with at least one remediation
+// entry that names a next step: a command that works today or a documentation
+// section. Entries reuse the plan-boundary shape (kind, summary, command).
+//
+// Rules for the table below:
+// - An entry says what the user can do, never why the state happened. Codes
+//   whose cause is still under investigation point to the verification command
+//   or the documentation section only.
+// - `dhpk-install claude update` is NOT_IMPLEMENTED. The supported Claude
+//   update is a host action (`/plugin marketplace update dhpk`, then
+//   `/reload-plugins`), so the entry says dhpk cannot run it.
+// - Status never offers a command that deletes user-owned content.
+
+const planBoundary = require('./plan-boundary-envelope');
+
+const PLATFORM_DOC = 'docs/platform-installation.md';
+const BASIC_OPS_DOC = 'docs/basic-operations.md';
+
+// Documentation sections the entries point to. The dedicated test checks that
+// each one exists, so a renamed heading cannot leave a dead pointer.
+const DOC_SECTIONS = Object.freeze({
+  status: { file: PLATFORM_DOC, anchor: 'dhpk-install-status' },
+  map: { file: PLATFORM_DOC, anchor: 'dhpk-install-status-remediation' },
+  duplicates: { file: PLATFORM_DOC, anchor: 'duplicate-discovery-diagnostics' },
+  codexDuplicates: { file: PLATFORM_DOC, anchor: 'check-for-duplicate-codex-discovery' },
+  boundary: { file: PLATFORM_DOC, anchor: 'plan-json-boundary-remediation' },
+  matrix: { file: PLATFORM_DOC, anchor: 'cross-host-installation-matrix' },
+  claudeBindings: { file: PLATFORM_DOC, anchor: 'claude-plugin-and-project-bindings' },
+  assetReceipt: { file: PLATFORM_DOC, anchor: 'claude-project-asset-installer-and-standalone-asset-receipt' },
+  agy: { file: PLATFORM_DOC, anchor: 'agy-install-path-contract' },
+  troubleshooting: { file: BASIC_OPS_DOC, anchor: 'install-troubleshooting' },
+});
+
+// AGY target classifications that block status; shared with the AGY surface.
+const AGY_BLOCKED_CLASSIFICATIONS = Object.freeze([
+  'FOREIGN_CHECKOUT', 'INVALID_RECEIPT', 'MODIFIED_MANAGED', 'UNOWNED_TARGET', 'UNSAFE_TARGET', 'LEGACY_UNBOUND',
+]);
+
+// Codes status emits only as a warning. They need no remediation entry.
+const WARNING_ONLY_CODES = Object.freeze(['CODEX_PROBE_TIMEOUT']);
+
+const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
+
+function docRef(section) {
+  return `${section.file}#${section.anchor}`;
+}
+
+function inspect(summary, command = null) {
+  return planBoundary.remediation('manual-inspection', summary, { command });
+}
+
+function seePath(diag) {
+  const paths = [...new Set(diag.affectedPaths || [])];
+  return paths.length > 0 ? paths.join(', ') : 'the reported location';
+}
+
+function statusCommand(surface, ctx) {
+  return `dhpk-install ${surface} status --project-root ${planBoundary.shellWord(ctx.projectRoot)} --json`;
+}
+
+function verifyAgain(ctx) {
+  return inspect('Re-run status for this surface to confirm the result.', statusCommand(ctx.surfaceName, ctx));
+}
+
+function pointToDoc(lead, section) {
+  return inspect(`${lead} See ${docRef(section)}.`);
+}
+
+function inspectFile(section) {
+  return (diag, ctx) => [
+    pointToDoc(`Inspect ${seePath(diag)} and fix or restore it yourself; status never rewrites it.`, section),
+    verifyAgain(ctx),
+  ];
+}
+
+function docAndVerify(lead, section) {
+  return (diag, ctx) => [pointToDoc(lead, section), verifyAgain(ctx)];
+}
+
+function hostCommand(command, lead, section) {
+  return () => [inspect(`${lead} See ${docRef(section)}.`, command)];
+}
+
+function claudeHostUpdate(diag, ctx) {
+  return [
+    inspect(`dhpk cannot update Claude Code plugin state. ${CLAUDE_HOST_UPDATE} See ${docRef(DOC_SECTIONS.matrix)}.`),
+    verifyAgain(ctx),
+  ];
+}
+
+function surfaceUpdateOrDoc(diag, ctx) {
+  if (ctx.surfaceName === 'claude') return claudeHostUpdate(diag, ctx);
+  return [
+    pointToDoc('Check the installed and source versions, then use the update route for this surface in the "Update / remove" column.', DOC_SECTIONS.matrix),
+    verifyAgain(ctx),
+  ];
+}
+
+function staleSurface(diag, ctx) {
+  const syncHosts = ['codex-sync', 'cursor'];
+  if (syncHosts.includes(ctx.surfaceName)) {
+    return [planBoundary.remediation('update',
+      'Apply the project update for this host; preview it first with `plan`. Status never writes.',
+      { command: `dhpk-install ${ctx.surfaceName} update --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
+  }
+  if (ctx.surfaceName === 'agy-plugin') {
+    return [planBoundary.remediation('update',
+      `Update the receipt-owned AGY package from a built package (build it with \`bin/dhpk distribution build agy-plugin\` first). See ${docRef(DOC_SECTIONS.agy)}.`,
+      { command: agyCommand('update', ctx) })];
+  }
+  return surfaceUpdateOrDoc(diag, ctx);
+}
+
+function agyCommand(action, ctx) {
+  const script = `${ctx.root}/scripts/ci/install-agy-plugin.js`;
+  const source = `${ctx.root}/dist/on-demand/dhpk-agy`;
+  return ['node', script, action, '--source', source, '--json'].map(planBoundary.shellWord).join(' ');
+}
+
+function agyTarget(diag, ctx) {
+  return [
+    inspect(`Inspect ${seePath(diag)} yourself; status never adopts, overwrites or removes an AGY target. Read-only plan shows the evidence. See ${docRef(DOC_SECTIONS.agy)}.`,
+      agyCommand('plan', ctx)),
+  ];
+}
+
+function duplicateDiscovery(diag, ctx) {
+  // The Claude duplicate path already attaches class-specific entries (#1608).
+  if (ctx.surfaceName === 'claude' && ctx.surface.remediation.length > 0) return [];
+  const host = ctx.surfaceName === 'claude' ? 'claude' : 'codex';
+  const section = host === 'claude' ? DOC_SECTIONS.duplicates : DOC_SECTIONS.codexDuplicates;
+  const command = ['node', `${ctx.root}/scripts/ci/check-duplicate-discovery.js`, '--project-root', ctx.projectRoot, '--host', host]
+    .map(planBoundary.shellWord).join(' ');
+  return [inspect(`List the duplicated skill entries and keep one activation path. See ${docRef(section)}.`, command)];
+}
+
+function claudeProbe(args) {
+  return hostCommand(`claude plugin ${args}`,
+    'Run this from the project directory to see the error the probe hit; `--offline` skips live probes.',
+    DOC_SECTIONS.claudeBindings);
+}
+
+function codexProbe(diag, ctx) {
+  const command = ctx.surfaceName === 'codex-native' ? 'codex plugin list --json' : 'codex debug prompt-input';
+  return hostCommand(command,
+    'Run this from the project directory to see the error the probe hit; `--offline` skips live probes.',
+    DOC_SECTIONS.status)(diag, ctx);
+}
+
+function collision(diag, ctx) {
+  return [inspect(
+    `Preview the plan: it lists adoption guidance for each collision. Status never overwrites. See ${docRef(DOC_SECTIONS.status)}.`,
+    `dhpk-install ${ctx.surfaceName} plan --project-root ${planBoundary.shellWord(ctx.projectRoot)} --json`)];
+}
+
+function assetReceiptStale(diag, ctx) {
+  const target = `${ctx.projectRoot}/.claude/dhpk`;
+  const command = ['bash', `${ctx.root}/scripts/setup/install-assets.sh`, '--source', ctx.root, '--target', target, '--install', 'all', '--plan', '--json']
+    .map(planBoundary.shellWord).join(' ');
+  return [inspect(`Preview the asset plan, which lists modified and missing files, before you update. See ${docRef(DOC_SECTIONS.assetReceipt)}.`, command)];
+}
+
+const REMEDIATION_BY_CODE = Object.freeze({
+  INVALID_CLAUDE_REGISTRY: inspectFile(DOC_SECTIONS.status),
+  INVALID_CLAUDE_SETTINGS: inspectFile(DOC_SECTIONS.status),
+  INVALID_CODEX_PLUGIN_REGISTRY: inspectFile(DOC_SECTIONS.status),
+  CLAUDE_TEXT_PROBE_FAILED: claudeProbe('list'),
+  CLAUDE_JSON_PROBE_FAILED: claudeProbe('list --json'),
+  CLAUDE_JSON_PROBE_UNPARSEABLE: claudeProbe('list --json'),
+  CODEX_PROBE_FAILED: codexProbe,
+  CODEX_PROBE_UNPARSEABLE: codexProbe,
+  VERSION_DRIFT: surfaceUpdateOrDoc,
+  CACHE_DRIFT: surfaceUpdateOrDoc,
+  SOURCE_MISMATCH: docAndVerify('Compare the text, JSON and registry evidence in this report.', DOC_SECTIONS.status),
+  ENABLED_STATE_MISMATCH: docAndVerify('Compare the text and JSON evidence in this report.', DOC_SECTIONS.status),
+  SURFACE_STALE: staleSurface,
+  COLLISION: collision,
+  DUPLICATE_DISCOVERY: duplicateDiscovery,
+  BROKEN_LINK: inspectFile(DOC_SECTIONS.status),
+  LEGACY_MIGRATED_LINK: inspectFile(DOC_SECTIONS.status),
+  INVALID_VERSION_PIN: inspectFile(DOC_SECTIONS.troubleshooting),
+  VERSION_PIN_MISMATCH: inspectFile(DOC_SECTIONS.troubleshooting),
+  INVALID_ASSET_RECEIPT: inspectFile(DOC_SECTIONS.assetReceipt),
+  ASSET_RECEIPT_STALE: assetReceiptStale,
+  AMBIGUOUS_TARGETS: agyTarget,
+  ...Object.fromEntries(AGY_BLOCKED_CLASSIFICATIONS.map((code) => [code, agyTarget])),
+});
+
+function generatedFor(diag, ctx) {
+  const build = REMEDIATION_BY_CODE[diag.code];
+  if (build) return build(diag, ctx);
+  // A boundary blocker carries its own entries; anything else gets the pointer.
+  return [pointToDoc('Resolve the reported blocker or drift before the next run.', DOC_SECTIONS.map), verifyAgain(ctx)];
+}
+
+function needsRemediation(diag) {
+  return diag.severity === 'drift' || diag.severity === 'blocked';
+}
+
+function completeSurfaceRemediation(report, { projectRoot, root }) {
+  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root };
+  const generated = (report.diagnostics || [])
+    .filter(needsRemediation)
+    .filter((diag) => !(diag.remediation || []).length)
+    .flatMap((diag) => generatedFor(diag, ctx));
+  return { ...report, remediation: planBoundary.uniqueRemediation([...(report.remediation || []), ...generated]) };
+}
+
+module.exports = {
+  AGY_BLOCKED_CLASSIFICATIONS,
+  DOC_SECTIONS,
+  REMEDIATION_BY_CODE,
+  WARNING_ONLY_CODES,
+  completeSurfaceRemediation,
+  docRef,
+};

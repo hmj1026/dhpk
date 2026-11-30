@@ -62,7 +62,7 @@ test('status gives an update remediation for a project binding beside an enabled
   assert.ok(!update.command.includes('--host'), 'the update must keep every Host binding in the receipt');
   assert.match(update.summary, /plugin entry stays/i);
   assert.match(update.summary, /Codex, Cursor and AGY/);
-  assert.deepStrictEqual(report.remediation.filter((entry) => entry.kind === 'update'), [update]);
+  assert.deepStrictEqual(report.remediation.filter((entry) => entry.command && entry.command.includes('gen-agents-skills.js')), [update]);
 });
 
 test('the update remediation command clears the duplicate and leaves other Host bindings and shared content unchanged', () => {
@@ -81,7 +81,7 @@ test('status gives manual remediation naming both paths for an unmanaged same-na
   const own = writeSkill(path.join(fixture.project, '.claude', 'skills'), 'flow-guide');
   const claude = status(fixture).surfaces.claude;
   assert.strictEqual(duplicateDiagnostics(claude).length, 1);
-  const manual = claude.remediation.filter((entry) => entry.kind === 'manual-inspection');
+  const manual = claude.remediation.filter((entry) => /more than once|overlapping plugins/.test(entry.summary));
   assert.strictEqual(manual.length, 1, JSON.stringify(claude.remediation));
   assert.strictEqual(manual[0].command, null);
   assert.ok(manual[0].summary.includes(own), manual[0].summary);
@@ -122,7 +122,7 @@ test('status gives manual remediation to disable one plugin when two plugin fami
     },
   });
   const claude = status(fixture).surfaces.claude;
-  const manual = claude.remediation.filter((entry) => entry.kind === 'manual-inspection');
+  const manual = claude.remediation.filter((entry) => /more than once|overlapping plugins/.test(entry.summary));
   assert.strictEqual(manual.length, 1, JSON.stringify(claude.remediation));
   assert.strictEqual(manual[0].command, null);
   assert.match(manual[0].summary, /disable/i);
