@@ -153,11 +153,23 @@ test('claude baseline gives one entry per skill for a directory-level link to th
   assert.strictEqual(report.duplicates[0].entries.length, 2);
 });
 
-test('claude baseline keeps two real directories with one name in user and project skills a duplicate', () => {
+test('claude baseline reports two real third-party directories with one name as a foreign collision, not a duplicate', () => {
   const tree = newTree('two-real');
   writeSkill(path.join(tree.home, '.claude', 'skills'), 'vendor-skill');
   writeSkill(path.join(tree.project, '.claude', 'skills'), 'vendor-skill');
   const report = baseline(tree);
+  assert.strictEqual(report.verdict, 'PASS');
+  assert.deepStrictEqual(report.duplicates, []);
+  assert.strictEqual(report.foreignCollisions.length, 1);
+  assert.deepStrictEqual(sources(report.foreignCollisions[0]), ['claude-project-skills', 'claude-user-skills']);
+});
+
+test('claude baseline keeps two real directories of a dhpk inventory skill in user and project skills a duplicate', () => {
+  const tree = newTree('two-real-inventory');
+  writeSkill(path.join(tree.home, '.claude', 'skills'), 'flow-guide');
+  writeSkill(path.join(tree.project, '.claude', 'skills'), 'flow-guide');
+  const report = baseline(tree);
+  assert.strictEqual(report.verdict, 'DUPLICATE');
   assert.strictEqual(report.duplicates.length, 1);
   assert.deepStrictEqual(sources(report.duplicates[0]), ['claude-project-skills', 'claude-user-skills']);
 });

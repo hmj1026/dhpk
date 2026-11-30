@@ -15,7 +15,7 @@ const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, ex
 const { hostCliProbeEvidence, refusedHostCliProbe, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
-  SKILL_NAME, familyOf, parseCodexSkillListing, parseClaudePluginListing, codexLiveDuplicates, liveLayer,
+  SKILL_NAME, familyOf, parseCodexSkillListing, parseClaudePluginListing, codexLiveDuplicates, liveLayer, splitDuplicateGroups,
 } = require('./host-skill-listing');
 
 const CLAUDE_PLUGIN_ID = 'dhpk@dhpk';
@@ -504,7 +504,7 @@ function scanRoots(entries, seen, roots, options) {
   for (const root of roots) addEntries(entries, seen, skillEntries(root.dir, { ...options, ...root }));
 }
 
-function scanHost({ host, projectRoot, home, codexHome, inventoryNames }) {
+function scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames }) {
   const entries = [];
   const seen = new Set();
   const projectAgents = unionNames([
@@ -560,7 +560,7 @@ function scanHost({ host, projectRoot, home, codexHome, inventoryNames }) {
       }));
     }
   }
-  return baselineFrom(host === 'codex' ? entries : mergeByPhysicalPath(entries));
+  return host === 'codex' ? entries : mergeByPhysicalPath(entries);
 }
 
 function publicEntry(entry) {
@@ -580,19 +580,21 @@ function baselineFrom(entries) {
     group.push(entry);
     groups.set(entry.skillIdentity, group);
   }
-  const duplicates = [];
+  const collisions = [];
   const preserved = [];
   for (const skillIdentity of [...groups.keys()].sort()) {
     const grouped = groups.get(skillIdentity).slice().sort((left, right) => left.path.localeCompare(right.path));
     if (grouped.length > 1) {
-      duplicates.push({ skillIdentity, entries: grouped.map(publicEntry) });
+      collisions.push({ skillIdentity, entries: grouped.map(publicEntry) });
     } else if (grouped[0].ownershipClass === 'third-party') {
       preserved.push({ skillIdentity, ...publicEntry(grouped[0]) });
     }
   }
+  const { duplicates, foreignCollisions } = splitDuplicateGroups(collisions);
   return {
     verdict: duplicates.length > 0 ? 'DUPLICATE' : 'PASS',
     duplicates,
+    foreignCollisions,
     preserved,
   };
 }
@@ -1038,9 +1040,16 @@ function classifyProbeOutcome(probe) {
 
 
 function inspectDuplicateDiscovery({ projectRoot, home, codexHome, host, offline, inventory, probeRunner }) {
+  const baselineEntries = scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames: inventory });
   return {
-    baseline: scanHost({ host, projectRoot, home, codexHome, inventoryNames: inventory }),
-    live: liveLayer(host, { offline, probes: offline || !probeRunner ? {} : { [host]: probeRunner(host) } }),
+    baseline: baselineFrom(baselineEntries),
+    live: liveLayer(host, {
+      offline,
+      probes: offline || !probeRunner ? {} : { [host]: probeRunner(host) },
+      baselineEntries,
+      inventoryNames: inventory,
+      systemRoots: host === 'codex' && codexHome ? [path.join(codexHome, 'skills', '.system')] : [],
+    }),
   };
 }
 
