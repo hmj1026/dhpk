@@ -2765,7 +2765,7 @@
       "sourcePath": "scripts/lib/project-agent-projection-publisher.js",
       "destination": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
       "kind": "packaging-resource",
-      "sha256": "f0048ffb9909fdacf450a4e3de1cc68c08d9a5fc3c29dc27f3e920341e2aeb74"
+      "sha256": "2e6ec09dbb62dc26f7117383bd603130668cafc7e8c502614ffadd88b3a560a1"
     },
     {
       "skillId": "harness-setup",

@@ -8,8 +8,7 @@ const path = require('node:path');
 const { resolveClaudePluginProvision } = require('./lib/host-observation');
 const {
   inspectHostBindingReceipt,
-  planClaudePluginBindings,
-  validateRelocatableAgentsSkillsProjection,
+  previewClaudePluginBindingWithdrawal,
   withdrawClaudePluginBindings,
 } = require('./lib/project-agent-projection-publisher');
 
@@ -41,18 +40,13 @@ function blocked(args, code, extra = {}) {
   return { ok: false, state: 'BLOCKED', code, withdrawnPaths: [], projectRoot: args.projectRoot, ...extra };
 }
 
-// Planning runs before validation on purpose: validation recovers a pending
-// projection journal, which is a write.  The plan refuses a pending journal
-// first, so both preview and apply stop before any recovery happens.
-function planFor(args, provision) {
-  const provided = new Set((provision.providedIdentities || []).map((identity) => identity.stableId));
-  try {
-    return { plan: planClaudePluginBindings({ projectRoot: args.projectRoot, stableIds: [...provided].sort() }) };
-  } catch (error) {
-    return { blocked: blocked(args, error.projectionCode || error.code || 'REMEDIATION_BLOCKED', { errors: [error.message] }) };
-  }
+function blockedBy(args, error) {
+  const errors = error.projectionDetails?.errors || [error.message];
+  return blocked(args, error.projectionCode || error.code || 'REMEDIATION_BLOCKED', { errors });
 }
 
+// Preview only reads; apply revalidates ownership inside the publisher and
+// records its effects in the Projection Journal.
 function resultFor(args) {
   const observed = inspectHostBindingReceipt({ projectRoot: args.projectRoot });
   if (!observed.present || !observed.receipt) return blocked(args, 'MISSING_RECEIPT');
@@ -60,28 +54,17 @@ function resultFor(args) {
   if (provision.status !== 'ENABLED') {
     return blocked(args, 'CLAUDE_PLUGIN_STATE_UNKNOWN', { reason: provision.reason || provision.status });
   }
-  const { plan, blocked: planBlocked } = planFor(args, provision);
-  if (planBlocked) return planBlocked;
-  const validation = validateRelocatableAgentsSkillsProjection({ projectRoot: args.projectRoot });
-  if (!validation.ok) {
-    return blocked(args, validation.classification || 'INVALID_RECEIPT', { errors: validation.errors });
-  }
-  const candidates = plan.candidates.map((binding) => {
-    const entry = plan.receipt.entries.find((candidate) => `.claude/skills/${candidate.name}` === binding.path);
-    return { stableId: entry.stableId, path: binding.path };
-  }).sort((left, right) => left.stableId.localeCompare(right.stableId));
-  if (args.mode === 'preview') {
-    return { ok: true, state: 'PREVIEW', candidates: candidates.map((candidate) => candidate.stableId), withdrawnPaths: candidates.map((candidate) => candidate.path), projectRoot: args.projectRoot };
-  }
+  const stableIds = [...new Set((provision.providedIdentities || []).map((identity) => identity.stableId))].sort();
   try {
-    const applied = withdrawClaudePluginBindings({
-      projectRoot: args.projectRoot,
-      stableIds: candidates.map((candidate) => candidate.stableId),
-      pluginProvision: provision,
-    });
+    if (args.mode === 'preview') {
+      const preview = previewClaudePluginBindingWithdrawal({ projectRoot: args.projectRoot, stableIds });
+      if (!preview.ok) return blocked(args, preview.classification, { errors: preview.errors });
+      return { ok: true, state: 'PREVIEW', candidates: preview.candidates.map((candidate) => candidate.stableId), withdrawnPaths: preview.candidates.map((candidate) => candidate.path), projectRoot: args.projectRoot };
+    }
+    const applied = withdrawClaudePluginBindings({ projectRoot: args.projectRoot, stableIds, pluginProvision: provision });
     return { ok: applied.ok, state: applied.state, withdrawnPaths: applied.withdrawnPaths, projectRoot: args.projectRoot };
   } catch (error) {
-    return blocked(args, error.projectionCode || error.code || 'REMEDIATION_BLOCKED', { errors: [error.message] });
+    return blockedBy(args, error);
   }
 }
 

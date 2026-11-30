@@ -182,6 +182,32 @@ test('package remediation preview leaves a real pending journal and its effects 
   assert.deepStrictEqual(snapshotTree(path.join(fixture.project, '.claude')), beforeClaude);
 });
 
+test('withdrawal preview selects receipt-owned candidates and writes nothing', () => {
+  const fixture = syncedWhileInactive('withdrawal-preview-api');
+  const before = hostTrees(fixture.project);
+  const beforeClaude = snapshotTree(path.join(fixture.project, '.claude'));
+  const preview = publisher.previewClaudePluginBindingWithdrawal({
+    projectRoot: fixture.project, stableIds: ['flow-guide', 'not-installed'],
+  });
+  assert.strictEqual(preview.ok, true, JSON.stringify(preview.errors));
+  assert.deepStrictEqual(preview.candidates, [{ stableId: 'flow-guide', path: '.claude/skills/flow-guide' }]);
+  assert.deepStrictEqual(hostTrees(fixture.project), before);
+  assert.deepStrictEqual(snapshotTree(path.join(fixture.project, '.claude')), beforeClaude);
+});
+
+test('withdrawal preview refuses a real pending journal without recovering it', () => {
+  const fixture = syncedWhileInactive('withdrawal-preview-journal');
+  assert.strictEqual(crashClaudeWithdrawalAt(fixture, 2), true);
+  const before = snapshotTree(path.join(fixture.project, '.agents'));
+  const beforeClaude = snapshotTree(path.join(fixture.project, '.claude'));
+  assert.throws(
+    () => publisher.previewClaudePluginBindingWithdrawal({ projectRoot: fixture.project, stableIds: ['flow-guide'] }),
+    (error) => error.projectionCode === 'PENDING_PROJECTION_JOURNAL',
+  );
+  assert.deepStrictEqual(snapshotTree(path.join(fixture.project, '.agents')), before);
+  assert.deepStrictEqual(snapshotTree(path.join(fixture.project, '.claude')), beforeClaude);
+});
+
 test('package remediation apply output omits the receipt body', () => {
   const fixture = syncedWhileInactive('package-apply-output');
   const result = spawnSync(process.execPath, [REMEDIATION, '--project-root', fixture.project, '--apply', '--json'], {
