@@ -917,7 +917,7 @@ The marketplace install path (`claude plugin install`) copies the plugin into `~
 
 The root `package.json` is private and has zero dependencies. It offers two kinds of commands.
 
-**For package installers (`bin`)** — available through `npx` or after a global install. A marketplace-only install does not put `dhpk-install` on `PATH`; see [Running `dhpk-install` after a marketplace install](./platform-installation.md#running-dhpk-install):
+**For package installers (`bin`)** — available through `npx` or after a global install. A marketplace-only install does not put `dhpk-install` on `PATH`; see [`dhpk-install` on `PATH` after a marketplace install](./platform-installation.md#dhpk-install-on-path):
 
 | Command | Purpose |
 |---------|---------|

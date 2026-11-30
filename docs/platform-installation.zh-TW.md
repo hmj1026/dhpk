@@ -18,7 +18,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 ## Surface matrix
 
 > 以下指令使用簡短的 `dhpk-install ...` 形式。僅透過 marketplace 安裝時它不在 `PATH` 上；
-> 見 [Marketplace 安裝後執行 `dhpk-install`](#running-dhpk-install)。
+> 見 [Marketplace 安裝後的 `dhpk-install` 與 `PATH`](#dhpk-install-on-path)。
 
 | Surface | 安裝 | 更新／移除 | 驗證 | 支援邊界 |
 |---|---|---|---|---|
@@ -284,9 +284,9 @@ dhpk-install cursor plan --scope project --json
 dhpk-install status --all --project-root /path/to/project --strict --json
 ```
 
-<a id="running-dhpk-install"></a>
+<a id="dhpk-install-on-path"></a>
 
-#### Marketplace 安裝後執行 `dhpk-install`
+### Marketplace 安裝後的 `dhpk-install` 與 `PATH`
 
 `/plugin install dhpk@dhpk` 不會把 `dhpk-install` 放進 `PATH`：Claude Code plugin
 cache 內的 plugin 副本沒有 `bin/` 目錄，也沒有 Codex 或 Cursor installer payload。

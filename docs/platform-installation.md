@@ -21,7 +21,7 @@ callable only after the named consumer probe discovers the projected content.
 
 > Commands below use the short `dhpk-install ...` form. A marketplace-only
 > install does not put it on `PATH`; see
-> [Running `dhpk-install` after a marketplace install](#running-dhpk-install).
+> [`dhpk-install` on `PATH` after a marketplace install](#dhpk-install-on-path).
 
 | Surface | Install | Update / remove | Verify | Support boundary |
 |---|---|---|---|---|
@@ -304,9 +304,9 @@ dhpk-install cursor plan --scope project --json
 dhpk-install status --all --project-root /path/to/project --strict --json
 ```
 
-<a id="running-dhpk-install"></a>
+<a id="dhpk-install-on-path"></a>
 
-#### Running `dhpk-install` after a marketplace install
+### `dhpk-install` on `PATH` after a marketplace install
 
 `/plugin install dhpk@dhpk` does not put `dhpk-install` on `PATH`: the plugin
 copy in the Claude Code plugin cache has no `bin/` directory and no Codex or

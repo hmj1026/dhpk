@@ -65,7 +65,7 @@ profile（預設 `standard`）。需要 `claude` CLI。
 `BLOCKED/NOT_IMPLEMENTED`。請使用上表已 characterization 的 adapter。完整指令、
 collision、選裝與 rollback 見[平台安裝 SSOT](./docs/platform-installation.zh-TW.md)。僅透過 marketplace 安裝時
 `dhpk-install` 不在 `PATH` 上，見
-[Marketplace 安裝後執行 `dhpk-install`](./docs/platform-installation.zh-TW.md#running-dhpk-install)。
+[Marketplace 安裝後的 `dhpk-install` 與 `PATH`](./docs/platform-installation.zh-TW.md#dhpk-install-on-path)。
 
 dhpk 遵循 [Claude Code plugin 標準發布模式](https://docs.claude.com/en/docs/claude-code/plugins)。最快的路徑（不用 clone）：
 

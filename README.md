@@ -68,7 +68,7 @@ release. `install`, `update`, `uninstall`, and `rollback` return
 commands, collision handling, optional capability selection, and rollback are
 in the [platform installation SSOT](./docs/platform-installation.md). A marketplace-only
 install does not put `dhpk-install` on `PATH`; see
-[Running `dhpk-install` after a marketplace install](./docs/platform-installation.md#running-dhpk-install).
+[`dhpk-install` on `PATH` after a marketplace install](./docs/platform-installation.md#dhpk-install-on-path).
 
 dhpk follows the standard [Claude Code plugin distribution model](https://docs.claude.com/en/docs/claude-code/plugins). Fastest path (no clone needed):
 
