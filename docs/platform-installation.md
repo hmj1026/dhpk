@@ -19,6 +19,10 @@ callable only after the named consumer probe discovers the projected content.
 
 ## Surface matrix
 
+> Commands below use the short `dhpk-install ...` form. A marketplace-only
+> install does not put it on `PATH`; see
+> [`dhpk-install` on `PATH` after a marketplace install](#dhpk-install-on-path).
+
 | Surface | Install | Update / remove | Verify | Support boundary |
 |---|---|---|---|---|
 | Claude Code Full Plugin (Repository Marketplace) | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk` (from a checkout: `bash scripts/install.sh`) | `/plugin marketplace update dhpk`, then `/reload-plugins`; remove with `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`; `dhpk-install claude status --strict` | Structural checks can pass; consumer discovery stays `NOT_RUN` until observed |
@@ -300,8 +304,43 @@ dhpk-install cursor plan --scope project --json
 dhpk-install status --all --project-root /path/to/project --strict --json
 ```
 
-When running from a source checkout, invoke the bundled entrypoint directly:
-`bash /path/to/dhpk/bin/dhpk-install cursor plan --scope project --json`.
+<a id="dhpk-install-on-path"></a>
+
+### `dhpk-install` on `PATH` after a marketplace install
+
+`/plugin install dhpk@dhpk` does not put `dhpk-install` on `PATH`: the plugin
+copy in the Claude Code plugin cache has no `bin/` directory and no Codex or
+Cursor installer payload. The runnable CLI exists in two places only: the
+marketplace checkout that Claude Code keeps after `/plugin marketplace add
+hmj1026/dhpk` (by default `~/.claude/plugins/marketplaces/dhpk/`) and your own
+clone. Confirm the checkout exists before you rely on it:
+
+```bash
+ls ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install
+```
+
+Then choose one of these, once:
+
+- Call it by absolute path:
+  `bash ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install status --all --strict`.
+- Link it onto `PATH` (the link keeps working because the script resolves its
+  own real location):
+
+  ```bash
+  mkdir -p ~/.local/bin
+  ln -s ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install ~/.local/bin/dhpk-install
+  dhpk-install status --all --offline
+  ```
+
+  Make sure `~/.local/bin` is on your `PATH`.
+
+If you added the marketplace from a local path, or no marketplace checkout
+exists, use the path of your own clone instead
+(`bash /path/to/dhpk/bin/dhpk-install ...` or a link to that file). Claude Code
+owns the marketplace checkout, and this guide does not promise that it keeps
+that path across Claude Code versions; re-run the `ls` check after an upgrade.
+Examples elsewhere in this guide show the short `dhpk-install ...` form and
+assume this setup.
 
 The JSON result binds the normalized request to a versioned
 `dhpk.installation-plan.v1` identity. It records source version, target scope,
@@ -420,6 +459,32 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `INVALID_ASSET_RECEIPT`, `ASSET_RECEIPT_STALE` | Inspect the receipt; for a stale receipt preview `install-assets.sh ... --plan --json` ([Asset Receipt](#claude-project-asset-installer-and-standalone-asset-receipt)) |
 | `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself; the read-only `install-agy-plugin.js plan` shows the evidence ([AGY install-path contract](#agy-install-path-contract)) |
 | Plan-boundary blockers (`MISSING_FINGERPRINT_ALGORITHM`, `HELD_PROJECTION_JOURNAL`, and others) | The entries the blocker already carries ([boundary remediation](#plan-json-boundary-remediation)) |
+
+<a id="claude-plugin-cache-orphaned"></a>
+
+### Claude plugin cache and orphaned versions
+
+Claude Code owns `~/.claude/plugins/cache`. It keeps previous dhpk versions there
+after an update, so `claude.caches` in the status JSON can list many version
+directories. Each entry has `package`, `version`, `path`, `orphaned`, and `stale`:
+
+- `orphaned: true` means the directory holds a `.orphaned_at` marker. Claude Code
+  writes that marker, not dhpk, when a version is no longer active.
+- `stale: true` means the cached version matches no active install and is not the
+  source version.
+
+| `orphaned` | `stale` | Meaning |
+|---|---|---|
+| `false` | `false` | The active (or current source) version. |
+| `true` | `true` | An old version Claude Code retired. Reported for information only: it does not raise `CACHE_DRIFT`, does not change the surface state, and is not a `DUPLICATE_DISCOVERY` path. |
+| `false` | `true` | A real `CACHE_DRIFT`: a cached version that is neither active nor marked retired. |
+
+Removing an orphaned directory is safe when no Claude Code session still uses
+that version. dhpk never deletes cache directories and has no command or flag
+that does; remove them through Claude Code, or by hand after closing every
+Claude Code session. To move to the current version, use the supported update
+path: `/plugin marketplace update dhpk`, then `/reload-plugins` (see the
+[Surface matrix](#surface-matrix)).
 
 <a id="plan-json-boundary-remediation"></a>
 

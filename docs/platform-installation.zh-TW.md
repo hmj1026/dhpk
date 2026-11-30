@@ -17,6 +17,9 @@ projection 內容後，才能宣稱 client 可呼叫。
 
 ## Surface matrix
 
+> 以下指令使用簡短的 `dhpk-install ...` 形式。僅透過 marketplace 安裝時它不在 `PATH` 上；
+> 見 [Marketplace 安裝後的 `dhpk-install` 與 `PATH`](#dhpk-install-on-path)。
+
 | Surface | 安裝 | 更新／移除 | 驗證 | 支援邊界 |
 |---|---|---|---|---|
 | Claude Code 預設（Repository Marketplace） | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`（checkout：`bash scripts/install.sh`） | `/plugin marketplace update dhpk`，再 `/reload-plugins`；移除用 `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`；`dhpk-install claude status --strict` | 結構檢查可通過；consumer discovery 在實際觀察前維持 `NOT_RUN` |
@@ -281,8 +284,38 @@ dhpk-install cursor plan --scope project --json
 dhpk-install status --all --project-root /path/to/project --strict --json
 ```
 
-從 source checkout 執行時，直接使用 bundled entrypoint：
-`bash /path/to/dhpk/bin/dhpk-install cursor plan --scope project --json`。
+<a id="dhpk-install-on-path"></a>
+
+### Marketplace 安裝後的 `dhpk-install` 與 `PATH`
+
+`/plugin install dhpk@dhpk` 不會把 `dhpk-install` 放進 `PATH`：Claude Code plugin
+cache 內的 plugin 副本沒有 `bin/` 目錄，也沒有 Codex 或 Cursor installer payload。
+可執行的 CLI 只存在兩處：執行 `/plugin marketplace add hmj1026/dhpk` 後 Claude Code
+保留的 marketplace checkout（預設為 `~/.claude/plugins/marketplaces/dhpk/`），以及你自己的
+clone。使用前先確認該 checkout 存在：
+
+```bash
+ls ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install
+```
+
+接著擇一，只需做一次：
+
+- 以絕對路徑呼叫：
+  `bash ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install status --all --strict`。
+- 連結到 `PATH`（script 會解析自身真實位置，所以連結可正常運作）：
+
+  ```bash
+  mkdir -p ~/.local/bin
+  ln -s ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install ~/.local/bin/dhpk-install
+  dhpk-install status --all --offline
+  ```
+
+  請確認 `~/.local/bin` 已在 `PATH` 中。
+
+若 marketplace 是從本機路徑加入，或根本沒有 marketplace checkout，請改用自己 clone 的路徑
+（`bash /path/to/dhpk/bin/dhpk-install ...`，或連結到該檔案）。marketplace checkout 由 Claude
+Code 擁有，本指南不保證 Claude Code 跨版本沿用同一路徑；升級後請重新執行 `ls` 確認。
+本指南其他位置的範例使用簡短的 `dhpk-install ...` 形式，並假設已完成此設定。
 
 JSON result 會將 normalized request 綁定到具版本的
 `dhpk.installation-plan.v1` identity，記錄 source version、target scope、profile、
@@ -372,6 +405,29 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `INVALID_ASSET_RECEIPT`、`ASSET_RECEIPT_STALE` | 檢查 receipt；receipt 過期時先預覽 `install-assets.sh ... --plan --json`（[Asset Receipt](#claude-專案資產安裝程式與獨立-asset-receipt)） |
 | `AMBIGUOUS_TARGETS`、`FOREIGN_CHECKOUT`、`INVALID_RECEIPT`、`MODIFIED_MANAGED`、`UNOWNED_TARGET`、`UNSAFE_TARGET`、`LEGACY_UNBOUND`（`agy-plugin`） | 自行檢查目標；唯讀的 `install-agy-plugin.js plan` 會顯示證據（[AGY install-path contract](#agy-install-path-contract)） |
 | Plan-boundary blocker（`MISSING_FINGERPRINT_ALGORITHM`、`HELD_PROJECTION_JOURNAL` 等） | blocker 本身帶的項目（[boundary remediation](#plan-json-boundary-remediation)） |
+
+<a id="claude-plugin-cache-orphaned"></a>
+
+### Claude plugin cache 與 orphaned 版本
+
+`~/.claude/plugins/cache` 由 Claude Code 擁有。更新後它會在其中保留先前的 dhpk 版本，
+因此 status JSON 的 `claude.caches` 可能列出許多版本目錄。每個項目含 `package`、
+`version`、`path`、`orphaned` 與 `stale`：
+
+- `orphaned: true` 表示該目錄含 `.orphaned_at` marker。該 marker 由 Claude Code 寫入，
+  不是 dhpk；代表該版本已不再 active。
+- `stale: true` 表示該 cache 版本不符合任何 active 安裝，也不是 source 版本。
+
+| `orphaned` | `stale` | 意義 |
+|---|---|---|
+| `false` | `false` | active（或目前 source）版本。 |
+| `true` | `true` | Claude Code 已淘汰的舊版本。僅供參考：不會產生 `CACHE_DRIFT`、不改變 surface 狀態，也不屬於 `DUPLICATE_DISCOVERY` 路徑。 |
+| `false` | `true` | 真正的 `CACHE_DRIFT`：cache 版本既非 active，也未被標記為已淘汰。 |
+
+當沒有任何 Claude Code session 仍在使用該版本時，移除 orphaned 目錄是安全的。dhpk 從不刪除
+cache 目錄，也沒有任何指令或旗標會這麼做；請透過 Claude Code 移除，或關閉所有 Claude Code
+session 後手動移除。若要升級到目前版本，使用支援的更新路徑：`/plugin marketplace update dhpk`，
+再 `/reload-plugins`（見 [Surface matrix](#surface-matrix)）。
 
 <a id="plan-json-boundary-remediation"></a>
 
