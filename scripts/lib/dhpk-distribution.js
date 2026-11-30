@@ -7,7 +7,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const {
   compileAgentPluginPackage,
   materializeAgentPluginPackage,
@@ -54,6 +54,8 @@ const SURFACES = Object.freeze({
 });
 
 const DISTRIBUTION_OPTIONS_HELP = 'options: --output <dir> --version <version> --manifest <path> --skill <id> --standalone <id> --json --help';
+const CODEX_DETERMINISTIC_DRIFT = 'tracked Codex native package drifted from a fresh generation';
+const GENERATED_INPUT_NOT_ANCESTOR = 'provenance generated-input commit is not an ancestor of target checkout';
 
 function helpFor({ building = false, surface = null, operation = null } = {}) {
   if (!building && !surface) {
@@ -333,6 +335,40 @@ function mergeReceipt(surface, output, result, context) {
   return { ok: result.ok && errors.length === 0, details: { ...result.details, errors } };
 }
 
+function ancestryCrossesShallowBoundary({ root, sourceCommit }, availableGeneratedInput) {
+  const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    if (git(['rev-parse', '--is-shallow-repository']) !== 'true') return false;
+    const shallowPath = path.resolve(root, git(['rev-parse', '--git-path', 'shallow']));
+    const shallowRoots = new Set(fs.readFileSync(shallowPath, 'utf8').trim().split('\n'));
+    let commonBases = [];
+    if (availableGeneratedInput) {
+      const bases = spawnSync('git', ['merge-base', '--all', sourceCommit, availableGeneratedInput], { cwd: root, encoding: 'utf8' });
+      if (bases.status === 0) commonBases = bases.stdout.trim().split('\n');
+      else if (bases.status !== 1) return false;
+    }
+    // Boundaries below a visible common base cannot conceal a missing path
+    // to the generated input. A boundary on another arm may still conceal it.
+    const visibleRoots = git(['rev-list', '--max-parents=0', sourceCommit,
+      ...commonBases.map((base) => `^${base}`), '--']).split('\n');
+    return visibleRoots.some((commit) => shallowRoots.has(commit));
+  } catch (_) {
+    return false;
+  }
+}
+
+function missingGeneratedHistory(context, errors, generatedInput) {
+  const unresolvedCommit = 'provenance generated-input commit cannot be resolved in target checkout';
+  const unresolvedAncestry = 'provenance generated-input ancestry cannot be verified in target checkout';
+  const allowed = new Set([
+    unresolvedCommit, unresolvedAncestry, GENERATED_INPUT_NOT_ANCESTOR, CODEX_DETERMINISTIC_DRIFT,
+  ]);
+  const historyGap = (errors.includes(unresolvedCommit) && errors.includes(unresolvedAncestry))
+    || errors.includes(GENERATED_INPUT_NOT_ANCESTOR);
+  const availableGeneratedInput = errors.includes(GENERATED_INPUT_NOT_ANCESTOR) ? generatedInput : null;
+  return historyGap && errors.every((error) => allowed.has(error)) && ancestryCrossesShallowBoundary(context, availableGeneratedInput);
+}
+
 function assertOwnedGenerationTarget(surface, output) {
   const stat = lstatOrNull(output);
   if (!stat) return;
@@ -390,15 +426,35 @@ function runCodex(operation, context) {
       // A receipt records the commit that materialized this projection.  It is
       // provenance, not source content: comparing it to the command's current
       // HEAD would make every later commit look like package drift.
-      const sourceCommit = readJson(path.join(context.output, 'provenance.json')).sourceCommit;
+      const receipt = readJson(path.join(context.output, 'provenance.json'));
+      const sourceCommit = receipt.sourceCommit;
       const compiledProjection = compileNativePackage({ inventory: context.inventory, root: context.root, outDir: temporary, name: 'dhpk', version: context.version, sourceCommit, profileSelection: context.profileSelection });
       materializeNativePackage({ inventory: context.inventory, root: context.root, outDir: temporary, name: 'dhpk', version: context.version, sourceCommit, compiledProjection, profileSelection: context.profileSelection });
       const validation = verifyNativePackage({ packageRoot: context.output, inventory: context.inventory, sourceRoot: context.root, stage: 'structural', profileSelection: context.profileSelection });
       const deterministic = fingerprintNative(temporary) === fingerprintNative(context.output);
-      return mergeReceipt('codex-native', context.output, {
+      const merged = mergeReceipt('codex-native', context.output, {
         ok: validation.ok && deterministic,
-        details: { deterministic: deterministic ? 'PASS' : 'FAIL', errors: [...validation.errors, ...(deterministic ? [] : ['tracked Codex native package drifted from a fresh generation'])] },
+        details: { deterministic: deterministic ? 'PASS' : 'FAIL', errors: [...validation.errors, ...(deterministic ? [] : [CODEX_DETERMINISTIC_DRIFT])] },
       }, context);
+      // Missing provenance history is a checkout prerequisite, not evidence
+      // that the tracked package is inconsistent. Keep other diagnostics
+      // (including malformed receipts and real drift) as failures.
+      if (missingGeneratedHistory(context, merged.details.errors, receipt.generatedFromCommit || sourceCommit)) {
+        return {
+          ...merged,
+          blocked: true,
+          details: {
+            ...merged.details,
+            deterministic: 'BLOCKED',
+            reason: 'full history required (run `git fetch --unshallow`)',
+            errors: merged.details.errors.filter((error) => error !== CODEX_DETERMINISTIC_DRIFT)
+              .map((error) => error === GENERATED_INPUT_NOT_ANCESTOR
+                ? 'provenance generated-input ancestry cannot be verified across a shallow boundary'
+                : error),
+          },
+        };
+      }
+      return merged;
     } finally {
       fs.rmSync(temporary, { recursive: true, force: true });
     }
@@ -555,7 +611,7 @@ function execute(argv, root) {
       payload: {
         surface: request.surface,
         operation: request.operation,
-        verdict: result.ok ? 'PASS' : 'FAIL',
+        verdict: result.blocked ? 'BLOCKED' : (result.ok ? 'PASS' : 'FAIL'),
         output: context.output,
         evidence,
         ...result.details,
