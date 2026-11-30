@@ -433,10 +433,16 @@ preview migration. Rerun without `--dry-run` to apply the migration when ready.
 - **Claude duplicate remediation**: a Claude `DUPLICATE_DISCOVERY` names the
   affected identities by class and adds structured `remediation[]` entries to
   the Claude surface and to the aggregated `--all` result. A receipt-owned
-  project binding beside an enabled plugin skill gets an `update` entry whose
-  `command` runs the Claude-targeted project update with automatic plugin
-  detection: the plugin entry stays, the project Claude binding is withdrawn,
-  and shared content plus Codex, Cursor and AGY bindings are kept. When the
+  project binding beside an enabled plugin skill gets a read-only preview
+  command and an apply command for the package-local
+  `scripts/claude-duplicate-remediation.js` executable. Preview is
+  `node <package-root>/scripts/claude-duplicate-remediation.js
+  --project-root <dir> --preview --json`; apply adds `--apply` instead.
+  The plugin entry stays, only receipt-owned Claude links are withdrawn, and
+  shared content plus Codex, Cursor and AGY bindings are kept. The executable
+  and its local require closure ship in the Repository Marketplace Full/core
+  package; they are not added to the instruction-only Directory Plugin. When
+  the
   plugin catalog is unreadable the summary points to the
   `CLAUDE_PLUGIN_STATE_UNKNOWN` recovery steps below. An entry dhpk does not own
   or two overlapping plugins get a `manual-inspection` entry with `command:

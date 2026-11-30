@@ -547,15 +547,24 @@ function claudePluginCatalogProblem(groups) {
 }
 
 function claudeBindingUpdateRemediation(groups, { root, projectRoot }) {
-  const script = path.join(root, 'scripts', 'ci', 'gen-agents-skills.js');
-  const command = ['node', script, '--source-root', root, '--project-root', projectRoot, '--claude-plugin-state', 'auto', '--update']
+  const script = path.join(root, 'scripts', 'claude-duplicate-remediation.js');
+  const command = ['node', script, '--project-root', projectRoot, '--apply']
     .map(planBoundary.shellWord).join(' ');
   const problem = claudePluginCatalogProblem(groups);
   const recovery = problem
     ? ` The update stops with CLAUDE_PLUGIN_STATE_UNKNOWN until the plugin catalog is readable (${problem}): follow "If a run stops with CLAUDE_PLUGIN_STATE_UNKNOWN" in docs/platform-installation.md (make \`claude plugin list --json\` run in the project, or update dhpk@dhpk to 0.69.0 or later).`
     : '';
   return planBoundary.remediation('update',
-    `Run the Claude-targeted project update with automatic plugin detection: the dhpk@dhpk plugin entry stays and the project Claude binding is withdrawn; the shared content other Hosts use is kept, and Codex, Cursor and AGY bindings are not changed.${recovery}`,
+    `Run the package-local Claude duplicate remediation with automatic plugin detection (preview first with --preview): the dhpk@dhpk plugin entry stays and only receipt-owned Claude bindings are withdrawn; shared content plus Codex, Cursor and AGY bindings are kept.${recovery}`,
+    { command });
+}
+
+function claudeBindingPreviewRemediation({ root, projectRoot }) {
+  const script = path.join(root, 'scripts', 'claude-duplicate-remediation.js');
+  const command = ['node', script, '--project-root', projectRoot, '--preview', '--json']
+    .map(planBoundary.shellWord).join(' ');
+  return planBoundary.remediation('manual-inspection',
+    'Preview the exact receipt-owned Claude bindings that would be withdrawn; preview does not write files.',
     { command });
 }
 
@@ -581,7 +590,7 @@ function claudeManualDuplicateRemediation(groups) {
 function claudeDuplicateRemediation(duplicates, context) {
   const groups = classifyClaudeDuplicateGroups(duplicates);
   return [
-    ...(groups.binding.length > 0 ? [claudeBindingUpdateRemediation(groups.binding, context)] : []),
+    ...(groups.binding.length > 0 ? [claudeBindingPreviewRemediation(context), claudeBindingUpdateRemediation(groups.binding, context)] : []),
     ...claudeManualDuplicateRemediation(groups),
   ];
 }
