@@ -430,6 +430,36 @@ write ownership; adapter characterization alone never enables mutation.
   or two overlapping plugins get a `manual-inspection` entry with `command:
   null`; status never offers a command that deletes user-owned content.
 
+<a id="dhpk-install-status-remediation"></a>
+
+#### Status remediation map
+
+Every `DRIFT`, `STALE` or `BLOCKED` surface in a status result carries at least
+one `remediation[]` entry (the shared entry shape: `kind`, `summary`,
+`command`). The `--all` result repeats each entry once. A `CURRENT` or `ABSENT`
+surface keeps `remediation: []`. An entry names one thing to do next: a command
+that works today or a documentation section. It never names a command the
+installer rejects as `NOT_IMPLEMENTED`, and it does not say why the state
+happened. A guard test fails when a status diagnostic code has no mapping
+(`scripts/lib/dhpk-install-status-remediation.js`).
+
+| Diagnostic code | Next step in the entry |
+| --- | --- |
+| `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | A host action dhpk cannot run: in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
+| `VERSION_DRIFT`, `CACHE_DRIFT` (other surfaces) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
+| `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
+| `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: `install-agy-plugin.js update` from a built package. Other surfaces: the matrix above |
+| `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` lists adoption guidance per path; status never overwrites |
+| `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex: `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
+| `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
+| `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json` (`codex-native`) or `codex debug prompt-input` (`codex-sync`) from the project directory to see the error |
+| `INVALID_CLAUDE_REGISTRY`, `INVALID_CLAUDE_SETTINGS`, `INVALID_CODEX_PLUGIN_REGISTRY` | Inspect and fix or restore the file named in the diagnostic; status never rewrites it |
+| `BROKEN_LINK`, `LEGACY_MIGRATED_LINK` | Inspect the link named in the diagnostic; status never repairs links |
+| `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
+| `INVALID_ASSET_RECEIPT`, `ASSET_RECEIPT_STALE` | Inspect the receipt; for a stale receipt preview `install-assets.sh ... --plan --json` ([Asset Receipt](#claude-project-asset-installer-and-standalone-asset-receipt)) |
+| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself; the read-only `install-agy-plugin.js plan` shows the evidence ([AGY install-path contract](#agy-install-path-contract)) |
+| Plan-boundary blockers (`MISSING_FINGERPRINT_ALGORITHM`, `HELD_PROJECTION_JOURNAL`, and others) | The entries the blocker already carries ([boundary remediation](#plan-json-boundary-remediation)) |
+
 <a id="claude-plugin-cache-orphaned"></a>
 
 ### Claude plugin cache and orphaned versions

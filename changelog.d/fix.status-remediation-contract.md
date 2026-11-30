@@ -1,0 +1,2 @@
+scope: status
+note: Every `DRIFT`, `STALE` or `BLOCKED` surface in `dhpk-install status` now carries at least one `remediation[]` entry that names a command that works today or a documentation section; the Claude plugin update is named as the host action `/plugin marketplace update dhpk` then `/reload-plugins`, never `dhpk-install claude update`. A guard test fails when a status diagnostic code has no mapping.

@@ -21,6 +21,7 @@ const {
   recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
+const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
 const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
 const { inspectProjectionBlockers, inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
@@ -1614,7 +1615,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
     installedVersion = (prov.valid && prov.data && prov.data.sourceVersion)
       || (manifest.valid && manifest.data && manifest.data.version)
       || null;
-    if (['FOREIGN_CHECKOUT', 'INVALID_RECEIPT', 'MODIFIED_MANAGED', 'UNOWNED_TARGET', 'UNSAFE_TARGET', 'LEGACY_UNBOUND'].includes(classification)) {
+    if (AGY_BLOCKED_CLASSIFICATIONS.includes(classification)) {
       diagnostics.push({
         surface: 'agy-plugin',
         scope: 'user',
@@ -1840,12 +1841,18 @@ function inspectStatus({
     }
   }
 
+  // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
+  for (const [name, surfaceReport] of Object.entries(surfaces)) {
+    surfaces[name] = completeSurfaceRemediation(surfaceReport, { projectRoot, root });
+  }
+
   const diagnostics = [];
-  const remediation = [];
+  const remediationEntries = [];
   for (const surfaceReport of Object.values(surfaces)) {
     diagnostics.push(...(surfaceReport.diagnostics || []));
-    remediation.push(...(surfaceReport.remediation || []));
+    remediationEntries.push(...(surfaceReport.remediation || []));
   }
+  const remediation = planBoundary.uniqueRemediation(remediationEntries);
 
   const assetReceipt = surfaces.claude
     ? surfaces.claude.assetReceipt
