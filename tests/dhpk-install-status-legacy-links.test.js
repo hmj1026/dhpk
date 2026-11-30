@@ -70,6 +70,7 @@ for (const [label, targetFor] of [
   ['marketplace-checkout', (env) => path.join(env.home, '.claude', 'plugins', 'marketplaces', 'dhpk', 'cursor', 'agents')],
   ['plugin-cache', (env) => path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', 'dhpk', SOURCE_VERSION, 'skills', 'flow-guide')],
   ['user-agents-plugin-root', (env) => path.join(env.home, '.agents', 'plugins', 'dhpk-agent')],
+  ['checkout-codex-public-plugin', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk', 'skills')],
   ['agy-canonical-root', (env) => path.join(env.home, '.gemini', 'antigravity-cli', 'plugins', 'dhpk')],
   ['cursor-local-plugin', (env) => path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent')],
 ]) {
@@ -81,7 +82,6 @@ for (const [label, targetFor] of [
 
 for (const [label, targetFor, reason] of [
   ['plugins/dhpk-agent', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk-agent'), 'legacy-plugins-target'],
-  ['plugins/dhpk', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk'), 'legacy-plugins-target'],
   ['plugins/dhpk-agy', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk-agy'), 'legacy-plugins-target'],
   ['plugins/dhpk-cursor', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk-cursor', 'skills'), 'legacy-plugins-target'],
   ['generated', (env) => path.join(env.root, 'checkout', 'generated', 'skills', 'flow-guide'), 'legacy-generated-target'],

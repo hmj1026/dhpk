@@ -32,9 +32,10 @@ const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'age
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
 // Retired in-checkout package roots (release 0.79.0 moved them to dist/). A bare `plugins`
-// segment is not legacy: Claude Code keeps marketplaces and caches under ~/.claude/plugins.
-// The user `.agents/plugins/dhpk-agent` and AGY `antigravity-cli/plugins/dhpk` roots are current.
-const LEGACY_PLUGINS_RE = /(?<!(?:^|[\\/])(?:\.agents|antigravity-cli))(?:^|[\\/])plugins[\\/]dhpk(?:-agent|-agy|-cursor)?(?:[\\/]|$)/;
+// segment is not legacy: Claude Code keeps marketplaces and caches under ~/.claude/plugins, and
+// the repo-root plugins/dhpk is the current Codex Public Plugin. The user `.agents/plugins/dhpk-agent`
+// root is current too.
+const LEGACY_PLUGINS_RE = /(?<!(?:^|[\\/])\.agents)(?:^|[\\/])plugins[\\/]dhpk-(?:agent|agy|cursor)(?:[\\/]|$)/;
 const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/;
 
 function lstatOrNull(targetPath) {
