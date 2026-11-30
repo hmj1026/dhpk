@@ -2637,7 +2637,7 @@
       "sourcePath": "scripts/lib/host-observation.js",
       "destination": "skills/harness-setup/scripts/lib/host-observation.js",
       "kind": "packaging-resource",
-      "sha256": "e8db937bd79c8a2ebe82447053c3c4ea6383e2e2b831d617567124f93d1fd481"
+      "sha256": "9317c0e4da0146cfef6cc4f8be94ade536a5fb64cccfa220f7bfb33f9482259b"
     },
     {
       "skillId": "harness-setup",
@@ -2653,7 +2653,7 @@
       "sourcePath": "scripts/lib/host-skill-listing.js",
       "destination": "skills/harness-setup/scripts/lib/host-skill-listing.js",
       "kind": "packaging-resource",
-      "sha256": "373b80b762f5436187c1aecb22415d583826428dd23e8bac631ca47029aa32d3"
+      "sha256": "4491a0bcfd2aacbc4cedbb50faf8b8049ea044cd17b662ba8aebcbe3acb75b13"
     },
     {
       "skillId": "harness-setup",
