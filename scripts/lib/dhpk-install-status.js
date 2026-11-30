@@ -16,7 +16,9 @@ const {
   createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
   probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins,
 } = require('./host-observation');
-const { recordAppliesToProject, resolveApplicableClaudePluginRecords, evaluateVersionPins } = require('./host-registry-state');
+const {
+  recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
+} = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
 const { inspectProjectionBlockers, inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
@@ -55,6 +57,35 @@ function readBoundedJson(filePath, maxBytes = MAX_READ_BYTES) {
     };
   }
   if (stat.size > maxBytes) {
+    return { present: true, unsafe: false, valid: false, data: null, error: `file exceeds ${maxBytes} bytes` };
+  }
+  try {
+    return { present: true, unsafe: false, valid: true, data: JSON.parse(fs.readFileSync(filePath, 'utf8')), error: null };
+  } catch (error) {
+    return { present: true, unsafe: false, valid: false, data: null, error: error.message };
+  }
+}
+
+function describeSettingsLinkFailure(error) {
+  if (error && error.code === 'ENOENT') return 'symlink target does not exist (broken link)';
+  if (error && error.code === 'ELOOP') return 'symlink loop';
+  return `symlink target cannot be read (${(error && error.code) || 'unknown error'})`;
+}
+
+// Claude Code reads a symlinked settings.json, so the three settings layers follow a
+// symlink to a regular file. Every other caller of readBoundedJson keeps refusing links.
+function readSettingsJson(filePath, maxBytes = MAX_READ_BYTES) {
+  const link = lstatOrNull(filePath);
+  if (!link || !link.isSymbolicLink()) return readBoundedJson(filePath, maxBytes);
+  const refuse = (error) => ({ present: true, unsafe: true, valid: false, data: null, error });
+  let target;
+  try {
+    target = fs.statSync(filePath);
+  } catch (error) {
+    return refuse(describeSettingsLinkFailure(error));
+  }
+  if (!target.isFile()) return refuse('symlink target is not a regular file');
+  if (target.size > maxBytes) {
     return { present: true, unsafe: false, valid: false, data: null, error: `file exceeds ${maxBytes} bytes` };
   }
   try {
@@ -268,7 +299,7 @@ function normalizePathSafe(candidate) {
 }
 
 function readEnabledPluginsMap(filePath) {
-  const parsed = readBoundedJson(filePath);
+  const parsed = readSettingsJson(filePath);
   if (!parsed.present) return { present: false, valid: true, map: {} };
   if (!parsed.valid || !parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
     return { present: true, valid: false, map: {}, error: parsed.error || 'invalid settings JSON' };
@@ -621,6 +652,8 @@ function inspectClaudeSurface({
       }
     }
   }
+
+  textEntries = attributeClaudeTextEntries(textEntries, [...registryEntries, ...jsonEntries]);
 
   for (const entry of jsonEntries) {
     if (entry.readFromFolder) effectivePaths.push(inspectLink(entry.readFromFolder, { label: `cli-json-readFromFolder:${entry.id}`, scope: entry.scope || 'user' }));

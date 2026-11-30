@@ -236,6 +236,40 @@ function resolveApplicableClaudePluginRecords(document, { projectRoot, pluginIds
   return applicable;
 }
 
+const PROJECT_BOUND_SCOPES = new Set(['project', 'local']);
+
+function sameIdAndScope(left, right) {
+  return left.id === right.id && (left.scope || 'user') === (right.scope || 'user');
+}
+
+function textEntryMatchesRecord(entry, record) {
+  const versions = [record.version, record.folderVersion].filter(isNonEmptyString);
+  if (!isNonEmptyString(entry.version) || !versions.includes(entry.version)) return false;
+  const textSource = entry.readFromFolder || entry.path;
+  const recordSources = [record.readFromFolder, record.installPath, record.path].filter(isNonEmptyString);
+  if (!isNonEmptyString(textSource) || recordSources.length === 0) return true;
+  return recordSources.some((source) => realpathOrResolve(source) === realpathOrResolve(textSource));
+}
+
+// `claude plugin list` text output lists project-scope and local-scope plugins of every
+// project and carries no projectPath. An entry of those scopes belongs to the current project
+// only when an applicable JSON or registry record (same id and scope) corroborates it; with
+// sibling entries of the same id and scope it must also pair with a record unambiguously.
+function attributeClaudeTextEntries(textEntries, applicableRecords) {
+  const entries = Array.isArray(textEntries) ? textEntries : [];
+  const records = Array.isArray(applicableRecords) ? applicableRecords : [];
+  return entries.filter((entry) => {
+    if (!PROJECT_BOUND_SCOPES.has(entry.scope || 'user')) return true;
+    const candidates = records.filter((record) => sameIdAndScope(record, entry));
+    if (candidates.length === 0) return false;
+    const siblings = entries.filter((other) => other !== entry && sameIdAndScope(other, entry));
+    if (siblings.length === 0) return true;
+    const paired = candidates.filter((record) => textEntryMatchesRecord(entry, record));
+    if (paired.length === 0) return false;
+    return siblings.every((other) => !paired.some((record) => textEntryMatchesRecord(other, record)));
+  });
+}
+
 function readStateJson(file) {
   const physical = fs.realpathSync(file);
   return JSON.parse(readFileBounded(physical, { maxBytes: 4 * 1024 * 1024 }).toString('utf8'));
@@ -354,6 +388,6 @@ if (require.main === module) {
 module.exports = {
   CLAUDE_PLUGIN_CATALOG_SCHEMA,
   isObject, isNonEmptyString, failure, recordAppliesToProject,
-  resolveApplicableClaudePluginRecords, inspectLocalMarketplaceFreshness,
+  resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, inspectLocalMarketplaceFreshness,
   evaluateVersionPins, inspectProjectVersionPins, readVerifiedClaudePluginCatalog, extractReceiptSkillNames,
 };
