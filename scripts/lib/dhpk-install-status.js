@@ -31,7 +31,10 @@ const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
-const LEGACY_PLUGINS_RE = /(?:^|[\\/])plugins(?:[\\/]|$)/;
+// Retired in-checkout package roots (release 0.79.0 moved them to dist/). A bare `plugins`
+// segment is not legacy: Claude Code keeps marketplaces and caches under ~/.claude/plugins.
+// The user `.agents/plugins/dhpk-agent` and AGY `antigravity-cli/plugins/dhpk` roots are current.
+const LEGACY_PLUGINS_RE = /(?<!(?:^|[\\/])(?:\.agents|antigravity-cli))(?:^|[\\/])plugins[\\/]dhpk(?:-agent|-agy|-cursor)?(?:[\\/]|$)/;
 const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/;
 
 function lstatOrNull(targetPath) {
