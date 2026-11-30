@@ -342,6 +342,11 @@ write ownership; adapter characterization alone never enables mutation.
   `claude plugin list --json`, and `~/.claude/plugins/installed_plugins.json`
   side-by-side, reporting `VERSION_DRIFT`, `SOURCE_MISMATCH`, and
   `ENABLED_STATE_MISMATCH` alongside raw CLI evidence.
+  Plain-text entries of scope `project` or `local` carry no `projectPath`, so they
+  count for the current project only when an applicable JSON or registry record
+  (same plugin id and scope, `projectPath` containing the project root)
+  corroborates them; otherwise they are ignored, so another project's install is
+  never reported for this one.
 - **`--offline` vs live probes**: `--offline` skips live Host CLI probes and
   keeps their status as `NOT_RUN` (`reason: 'offline'`). Missing CLIs report
   `CLI_NOT_INSTALLED`; failing or unparseable probes report `PROBE_FAILED` /

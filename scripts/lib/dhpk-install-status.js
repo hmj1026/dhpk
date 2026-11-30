@@ -16,7 +16,9 @@ const {
   createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
   probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins,
 } = require('./host-observation');
-const { recordAppliesToProject, resolveApplicableClaudePluginRecords, evaluateVersionPins } = require('./host-registry-state');
+const {
+  recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
+} = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
 const { inspectProjectionBlockers, inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
@@ -621,6 +623,8 @@ function inspectClaudeSurface({
       }
     }
   }
+
+  textEntries = attributeClaudeTextEntries(textEntries, [...registryEntries, ...jsonEntries]);
 
   for (const entry of jsonEntries) {
     if (entry.readFromFolder) effectivePaths.push(inspectLink(entry.readFromFolder, { label: `cli-json-readFromFolder:${entry.id}`, scope: entry.scope || 'user' }));

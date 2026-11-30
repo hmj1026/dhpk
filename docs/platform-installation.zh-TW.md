@@ -319,6 +319,9 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
 - **Claude 雙重證據比對**：並列比對純文字 `claude plugin list`、JSON
   `claude plugin list --json` 與 `~/.claude/plugins/installed_plugins.json`，偵測並附帶
   原始 CLI 證據回報 `VERSION_DRIFT`、`SOURCE_MISMATCH` 與 `ENABLED_STATE_MISMATCH`。
+  純文字輸出中 scope 為 `project` 或 `local` 的項目不帶 `projectPath`，因此只有在適用的 JSON 或
+  registry 紀錄（相同 plugin id 與 scope，且 `projectPath` 包含 project root）佐證時，才會算作目前
+  專案；否則一律忽略，不會把其他專案的安裝回報成本專案的安裝。
 - **`--offline` 與即時探測**：`--offline` 會略過即時 Host CLI 探測，使其狀態維持
   `NOT_RUN`（`reason: 'offline'`）。找不到 CLI 時回報 `CLI_NOT_INSTALLED`；探測失敗或
   無法解析則回報 `PROBE_FAILED`／`CLAUDE_TEXT_PROBE_FAILED`／`CLAUDE_JSON_PROBE_FAILED`／
