@@ -277,7 +277,7 @@ Stack modules and the stack skills (`swift`, `php`, `laravel`, `yii1`, `js-stati
 
 | Key | Type | Default | Options | Purpose |
 |-----|------|---------|---------|---------|
-| `modules` | string[] | `[]` | any shipped module — see [`docs/basic-operations.md`](./basic-operations.md) or `manifests/module-catalog.json` | Stack modules to activate. SessionStart validates `requires:` and reports enabled modules; module selection influences reviewer triggers and combined Bash/pre-commit gates. Post-edit lint/format/Stop work is not default-wired. **Precedence**: project `.claude/settings.local.json` `pluginConfigs["dhpk-stacks@dhpk"].options.modules` overrides the global value. |
+| `modules` | string[] | `[]` | any shipped module — see [`docs/basic-operations.md`](./basic-operations.md) or `manifests/module-catalog.json` | Stack modules to activate. The dhpk-stacks SessionStart hook validates `requires:` and reports enabled modules; module selection influences reviewer triggers and combined Bash/pre-commit gates. Post-edit lint/format/Stop work is not default-wired. **Precedence**: project `.claude/settings.local.json` `pluginConfigs["dhpk-stacks@dhpk"].options.modules` overrides the global value. |
 
 ## Review triggers & risk heuristics
 
