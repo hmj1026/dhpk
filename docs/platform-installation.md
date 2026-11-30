@@ -411,7 +411,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
 | `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: `install-agy-plugin.js update` from a built package. Other surfaces: the matrix above |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` lists adoption guidance per path; status never overwrites |
-| `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; otherwise `check-duplicate-discovery.js` ([Duplicate Discovery](#duplicate-discovery-diagnostics)) and keep one activation path |
+| `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex: `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
 | `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json` (`codex-native`) or `codex debug prompt-input` (`codex-sync`) from the project directory to see the error |
 | `INVALID_CLAUDE_REGISTRY`, `INVALID_CLAUDE_SETTINGS`, `INVALID_CODEX_PLUGIN_REGISTRY` | Inspect and fix or restore the file named in the diagnostic; status never rewrites it |
