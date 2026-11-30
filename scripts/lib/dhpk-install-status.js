@@ -14,7 +14,7 @@ const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
   createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
-  probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins,
+  probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins, resolveCodexProbeTimeoutMs,
 } = require('./host-observation');
 const {
   recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
@@ -1255,12 +1255,27 @@ function inspectCodexNativeSurface({
   let cliStatus = offline ? 'NOT_RUN' : 'CLI_NOT_INSTALLED';
   let cliProbe = null;
   let cliRecord = null;
+  const remediation = [];
   if (!offline) {
     const probeEnv = { ...env, HOME: home, CODEX_HOME: codexHome };
-    const probe = probeCodexPluginState({ projectRoot, env: probeEnv, spawn, timeoutMs: 15000, includeProbe: true });
+    const timeoutMs = resolveCodexProbeTimeoutMs(probeEnv);
+    const probe = probeCodexPluginState({ projectRoot, env: probeEnv, spawn, timeoutMs, includeProbe: true });
     cliProbe = hostCliProbeEvidence(probe, redactSensitiveText);
     const outcome = classifyProbeOutcome(probe);
-    if (outcome.failed) {
+    if (outcome.timedOut) {
+      cliStatus = 'PROBE_TIMEOUT';
+      diagnostics.push({
+        surface: 'codex-native',
+        scope: 'user',
+        code: 'CODEX_PROBE_TIMEOUT',
+        severity: 'warning',
+        message: `codex plugin list --json probe timed out after ${probe.durationMs} ms (budget ${timeoutMs} ms); the CLI view is unavailable. Raise the budget with DHPK_CODEX_PROBE_TIMEOUT_MS or DHPK_CODEX_PROBE_TIMEOUT_SECONDS`,
+        probe: cliProbe,
+      });
+      remediation.push(...planBoundary.manualRemediation(
+        'Re-run with a larger budget, for example DHPK_CODEX_PROBE_TIMEOUT_MS=120000 or DHPK_CODEX_PROBE_TIMEOUT_SECONDS=120 (default 30 s; milliseconds win when both are set).',
+      ));
+    } else if (outcome.failed) {
       cliStatus = 'PROBE_FAILED';
       diagnostics.push({
         surface: 'codex-native',
@@ -1344,7 +1359,7 @@ function inspectCodexNativeSurface({
     collisions: [],
     cli: { status: cliStatus, probe: cliProbe, record: cliRecord },
     diagnostics,
-    remediation: [],
+    remediation,
   };
 }
 

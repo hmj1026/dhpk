@@ -1008,7 +1008,7 @@ function runProbe(command, args, { cwd, env, spawn, timeoutMs = 15000 }) {
 function classifyProbeOutcome(probe) {
   if (!probe) return { status: 'NOT_RUN', reason: 'offline', failed: false };
   if (probe.errorCode === 'ENOENT') return { status: 'CLI_NOT_INSTALLED', reason: 'host-cli-missing', failed: false };
-  if (probe.timedOut) return { status: 'PROBE_FAILED', reason: 'host-cli-timeout', failed: true };
+  if (probe.timedOut) return { status: 'PROBE_TIMEOUT', reason: 'host-cli-timeout', failed: true, timedOut: true };
   if (probe.outputLimited || probe.errorCode || probe.exitCode !== 0) {
     return { status: 'PROBE_FAILED', reason: 'host-cli-failed', failed: true };
   }
@@ -1031,7 +1031,7 @@ module.exports = {
   probeClaudePluginProvision, probeClaudePluginState,
   normalizeClaudePluginStateOverride, resolveClaudePluginProvision,
   probeCodexNativeActivation: probeCodexPluginState, probeCodexPluginState, normalizeActivationOverride, parseCodexInstalledPlugins,
-  inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
+  resolveCodexProbeTimeoutMs, inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
   parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, codexLiveDuplicates, classifyProbeOutcome, runProbe,
   reportExitCode, runSafeProbe,
 };
