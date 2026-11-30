@@ -964,6 +964,7 @@ function nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface) 
 }
 
 function hasSharedHostBinding(sharedReceipt, hostKind) {
+  if (sharedReceipt && sharedReceipt.present && !sharedReceipt.valid) return true;
   const data = sharedReceipt && sharedReceipt.valid ? sharedReceipt.data : null;
   if (!data || typeof data !== 'object') return false;
   return ['hostBindings', 'bindings'].some((key) => {

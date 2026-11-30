@@ -167,6 +167,24 @@ test('both hosts installed report CURRENT, and a half-removed host dir with its 
   assert.strictEqual(report.state, 'STALE');
 });
 
+for (const [label, corrupt] of [
+  ['unparsable', (file) => fs.writeFileSync(file, '{not json')],
+  ['symlinked', (file) => fs.symlinkSync(path.join(path.dirname(file), 'missing-receipt'), file)],
+]) {
+  test(`a ${label} shared receipt stays install evidence and surfaces its diagnostic instead of ABSENT`, () => {
+    const env = setup(`${label}-shared-receipt`);
+    install('codex-sync', env);
+    const receipt = path.join(env.project, '.agents', '.dhpk-installed.json');
+    fs.rmSync(receipt);
+    corrupt(receipt);
+
+    const { report } = statusReport('cursor', env);
+    assert.strictEqual(report.scopes.project.installed, true);
+    assert.strictEqual(report.state, 'BLOCKED');
+    assert.ok(report.diagnostics.some((d) => d.code === 'INVALID_SHARED_PROJECTION_RECEIPT'), JSON.stringify(report.diagnostics));
+  });
+}
+
 test('a really stale cursor install still reports STALE', () => {
   const env = setup('stale-cursor');
   install('cursor', env);
