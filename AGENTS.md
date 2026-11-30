@@ -3,7 +3,7 @@
 
 This project is indexed by GitNexus as **dhpk**.
 
-> Index stale? Run `node .gitnexus/run.cjs analyze --skip-agents-md` from the project root to refresh the index while preserving repository guidance. Check `analyze --help` before using version-specific options. No `.gitnexus/run.cjs` yet? Bootstrap with `npx`, `bunx`, or `pnpm dlx` — e.g. `bunx gitnexus@latest analyze --skip-agents-md` (npm 11 npx crash; #1939).
+> Index stale? Run `node .gitnexus/run.cjs analyze --skip-agents-md --skip-skills` from the project root to refresh the index while preserving repository guidance and the user-level GitNexus skills. Check `analyze --help` before using version-specific options. No `.gitnexus/run.cjs` yet? Bootstrap with `npx`, `bunx`, or `pnpm dlx` — e.g. `bunx gitnexus@latest analyze --skip-agents-md --skip-skills` (npm 11 npx crash; #1939).
 
 ## Always Do
 
