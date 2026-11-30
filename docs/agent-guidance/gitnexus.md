@@ -10,8 +10,9 @@ this page carries only the tool order and the recovery paths.
 Impact applies before a function, class, or method change. Skill, guidance,
 and other prose have no call-graph symbol. Run `detect_changes` before commit.
 A target-not-found impact is not a gate for those files. Refresh the index
-with `node .gitnexus/run.cjs analyze --skip-agents-md` so this repository's
-wording in the root GitNexus block stays in place.
+with `node .gitnexus/run.cjs analyze --skip-agents-md --skip-skills` so this
+repository's wording in the root GitNexus block stays in place and no
+project-level copy of the GitNexus skills shadows the user-level ones.
 
 ## Exploration order
 
@@ -25,7 +26,7 @@ wording in the root GitNexus block stays in place.
 
 ## Recovery
 
-- **Stale index:** run `node .gitnexus/run.cjs analyze --skip-agents-md` from the
+- **Stale index:** run `node .gitnexus/run.cjs analyze --skip-agents-md --skip-skills` from the
   repository root before relying on impact or process results. This preserves
   checked-in repository guidance. Check `analyze --help` for the installed
   version: `--index-only` is not supported by every runner.

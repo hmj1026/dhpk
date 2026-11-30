@@ -152,6 +152,7 @@ _Avoid_: Canonical source, generated artifact, physical copy count
 
 **Duplicate Discovery**:
 Multiple visible entries for the same Skill Identity within one Host and consumer context, including entries under old and new public names.
+A same-name collision between third-party or Host system entries is reported (as a foreign collision) but is not Duplicate Discovery of a dhpk Skill Identity: it is not dhpk drift and changes no surface state.
 _Avoid_: Generated copies, shared content across different Hosts, same-name collision between distinct capabilities
 
 **Self-Contained Skill**:

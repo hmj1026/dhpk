@@ -378,8 +378,8 @@ test('claude status reports shared caches, version pins, Asset Receipt status, b
   const legacyTarget = path.join(root, 'generated', 'skills', 'flow-guide');
   writeSkill(path.join(root, 'generated', 'skills'), 'flow-guide');
   fs.symlinkSync(legacyTarget, path.join(project, '.claude', 'skills', 'flow-guide'));
-  // Duplicate skill in .agents/skills as well
-  writeSkill(path.join(project, '.agents', 'skills'), 'flow-guide');
+  // Same-name skill in the user Claude skills as well (a different physical directory)
+  writeSkill(path.join(home, '.claude', 'skills'), 'flow-guide');
 
   const res = runInstallCli([
     'claude', 'status', '--project-root', project, '--offline', '--strict', '--json',

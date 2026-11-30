@@ -17,6 +17,9 @@ projection 內容後，才能宣稱 client 可呼叫。
 
 ## Surface matrix
 
+> 以下指令使用簡短的 `dhpk-install ...` 形式。僅透過 marketplace 安裝時它不在 `PATH` 上；
+> 見 [Marketplace 安裝後的 `dhpk-install` 與 `PATH`](#dhpk-install-on-path)。
+
 | Surface | 安裝 | 更新／移除 | 驗證 | 支援邊界 |
 |---|---|---|---|---|
 | Claude Code 預設（Repository Marketplace） | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`（checkout：`bash scripts/install.sh`） | `/plugin marketplace update dhpk`，再 `/reload-plugins`；移除用 `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`；`dhpk-install claude status --strict` | 結構檢查可通過；consumer discovery 在實際觀察前維持 `NOT_RUN` |
@@ -281,8 +284,38 @@ dhpk-install cursor plan --scope project --json
 dhpk-install status --all --project-root /path/to/project --strict --json
 ```
 
-從 source checkout 執行時，直接使用 bundled entrypoint：
-`bash /path/to/dhpk/bin/dhpk-install cursor plan --scope project --json`。
+<a id="dhpk-install-on-path"></a>
+
+### Marketplace 安裝後的 `dhpk-install` 與 `PATH`
+
+`/plugin install dhpk@dhpk` 不會把 `dhpk-install` 放進 `PATH`：Claude Code plugin
+cache 內的 plugin 副本沒有 `bin/` 目錄，也沒有 Codex 或 Cursor installer payload。
+可執行的 CLI 只存在兩處：執行 `/plugin marketplace add hmj1026/dhpk` 後 Claude Code
+保留的 marketplace checkout（預設為 `~/.claude/plugins/marketplaces/dhpk/`），以及你自己的
+clone。使用前先確認該 checkout 存在：
+
+```bash
+ls ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install
+```
+
+接著擇一，只需做一次：
+
+- 以絕對路徑呼叫：
+  `bash ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install status --all --strict`。
+- 連結到 `PATH`（script 會解析自身真實位置，所以連結可正常運作）：
+
+  ```bash
+  mkdir -p ~/.local/bin
+  ln -s ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install ~/.local/bin/dhpk-install
+  dhpk-install status --all --offline
+  ```
+
+  請確認 `~/.local/bin` 已在 `PATH` 中。
+
+若 marketplace 是從本機路徑加入，或根本沒有 marketplace checkout，請改用自己 clone 的路徑
+（`bash /path/to/dhpk/bin/dhpk-install ...`，或連結到該檔案）。marketplace checkout 由 Claude
+Code 擁有，本指南不保證 Claude Code 跨版本沿用同一路徑；升級後請重新執行 `ls` 確認。
+本指南其他位置的範例使用簡短的 `dhpk-install ...` 形式，並假設已完成此設定。
 
 JSON result 會將 normalized request 綁定到具版本的
 `dhpk.installation-plan.v1` identity，記錄 source version、target scope、profile、
@@ -319,10 +352,24 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
 - **Claude 雙重證據比對**：並列比對純文字 `claude plugin list`、JSON
   `claude plugin list --json` 與 `~/.claude/plugins/installed_plugins.json`，偵測並附帶
   原始 CLI 證據回報 `VERSION_DRIFT`、`SOURCE_MISMATCH` 與 `ENABLED_STATE_MISMATCH`。
+  純文字輸出中 scope 為 `project` 或 `local` 的項目不帶 `projectPath`，因此只有在適用的 JSON 或
+  registry 紀錄（相同 plugin id 與 scope，且 `projectPath` 包含 project root）佐證時，才會算作目前
+  專案；否則一律忽略，不會把其他專案的安裝回報成本專案的安裝。
+- **Claude settings 可為 symlink（支援）**：user `settings.json`、專案 `.claude/settings.json` 與
+  `.claude/settings.local.json` 可以是 symlink（例如指向共用 settings 檔）。目標為 4 MiB 以內的一般檔時，
+  status 會穿過 link 讀取，並像一般檔一樣套用其中的 `enabledPlugins`。link 失效、link 迴圈、目標不是一般檔、
+  目標超過大小上限或 JSON 無效時，回報 `INVALID_CLAUDE_SETTINGS`，訊息會指出原因。receipt、
+  `installed_plugins.json` 與 `known_marketplaces.json` 不穿過 link：該處的 symlink 仍會被拒絕。
 - **`--offline` 與即時探測**：`--offline` 會略過即時 Host CLI 探測，使其狀態維持
   `NOT_RUN`（`reason: 'offline'`）。找不到 CLI 時回報 `CLI_NOT_INSTALLED`；探測失敗或
   無法解析則回報 `PROBE_FAILED`／`CLAUDE_TEXT_PROBE_FAILED`／`CLAUDE_JSON_PROBE_FAILED`／
   `CODEX_PROBE_FAILED`，絕不把失敗誤判為 `PASS`。
+- **Codex 探測逾時**：`codex-native` status 的 `codex plugin list --json` 探測與
+  `codex-sync` plan 的 provider check 共用同一個時間預算，預設 30 秒。以
+  `DHPK_CODEX_PROBE_TIMEOUT_MS`（毫秒）或 `DHPK_CODEX_PROBE_TIMEOUT_SECONDS`（秒）調整；
+  兩者同時設定時毫秒優先；僅接受純十進位且不超過 1 小時（3600000 毫秒）的值，零、負數、非數字、十六進位、指數寫法或超過上限則退回預設值。探測超過預算時回報不阻擋的
+  `CODEX_PROBE_TIMEOUT` 警告（`cli.status: PROBE_TIMEOUT`），而非阻擋的 `CODEX_PROBE_FAILED`：
+  surface 狀態改由 registry 與 receipt 判定，`--strict` 也不會因此以 `2` 結束。
 - **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。加上 `--strict`
   時，無診斷且為 `CURRENT`/`ABSENT` 回傳 `0`；存在漂移診斷（`VERSION_DRIFT`、
   `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、`SURFACE_STALE`、
@@ -330,6 +377,57 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   `ASSET_RECEIPT_STALE`、`VERSION_PIN_MISMATCH`）回傳 `1`；存在阻擋診斷（邊界阻擋、探測失敗、
   無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。Codex 或 Cursor 的專案同步計畫
   若有 `UNOWNED_COLLISION`，status 會回報 `BLOCKED` 並列出各路徑的採用指引。
+- **Claude 重複的修復建議**：Claude 的 `DUPLICATE_DISCOVERY` 會依類別列出受影響的 identity，並在 Claude surface 與彙總的 `--all` 結果加入結構化 `remediation[]`。receipt-owned 的專案 binding 與已啟用的 plugin skill 並存時，會得到 `update` 項目，其 `command` 以自動偵測 plugin 的方式執行 Claude 專案更新：保留 plugin 項目、撤回專案 Claude binding，共用內容與 Codex、Cursor、AGY 的 binding 不變。plugin catalog 無法讀取時，summary 會指向下方的 `CLAUDE_PLUGIN_STATE_UNKNOWN` 復原步驟。dhpk 不擁有的項目或兩個重疊的 plugin 則得到 `command: null` 的 `manual-inspection` 項目；status 不會提供刪除使用者內容的指令。
+
+<a id="dhpk-install-status-remediation"></a>
+
+#### Status 修復建議對照表
+
+status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶一個 `remediation[]` 項目
+（共用項目形狀：`kind`、`summary`、`command`）。`--all` 結果中每個項目只出現一次；`CURRENT` 或
+`ABSENT` 的 surface 維持 `remediation: []`。項目只指出下一步：一個現在可用的指令，或一個文件章節；
+不會指向安裝器以 `NOT_IMPLEMENTED` 拒絕的指令，也不會說明狀態為何發生。status 診斷碼若沒有對應，
+守門測試會失敗（`scripts/lib/dhpk-install-status-remediation.js`）。
+
+| 診斷碼 | 項目中的下一步 |
+| --- | --- |
+| `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | dhpk 無法執行的 host 動作：在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
+| `VERSION_DRIFT`、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
+| `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
+| `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：以已建置的套件執行 `install-agy-plugin.js update`；其他 surface：上方矩陣 |
+| `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` 會逐一列出各路徑的 採用（adoption）指引；status 不會覆寫 |
+| `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
+| `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
+| `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json`（`codex-native`）或 `codex debug prompt-input`（`codex-sync`）查看錯誤 |
+| `INVALID_CLAUDE_REGISTRY`、`INVALID_CLAUDE_SETTINGS`、`INVALID_CODEX_PLUGIN_REGISTRY` | 檢查診斷中指出的檔案並自行修正或還原；status 不會改寫它 |
+| `BROKEN_LINK`、`LEGACY_MIGRATED_LINK` | 檢查診斷中指出的連結；status 不會修復連結 |
+| `INVALID_VERSION_PIN`、`VERSION_PIN_MISMATCH` | 檢查 `.claude/dhpk-versions.json`（[Install troubleshooting](basic-operations.md#install-troubleshooting)） |
+| `INVALID_ASSET_RECEIPT`、`ASSET_RECEIPT_STALE` | 檢查 receipt；receipt 過期時先預覽 `install-assets.sh ... --plan --json`（[Asset Receipt](#claude-專案資產安裝程式與獨立-asset-receipt)） |
+| `AMBIGUOUS_TARGETS`、`FOREIGN_CHECKOUT`、`INVALID_RECEIPT`、`MODIFIED_MANAGED`、`UNOWNED_TARGET`、`UNSAFE_TARGET`、`LEGACY_UNBOUND`（`agy-plugin`） | 自行檢查目標；唯讀的 `install-agy-plugin.js plan` 會顯示證據（[AGY install-path contract](#agy-install-path-contract)） |
+| Plan-boundary blocker（`MISSING_FINGERPRINT_ALGORITHM`、`HELD_PROJECTION_JOURNAL` 等） | blocker 本身帶的項目（[boundary remediation](#plan-json-boundary-remediation)） |
+
+<a id="claude-plugin-cache-orphaned"></a>
+
+### Claude plugin cache 與 orphaned 版本
+
+`~/.claude/plugins/cache` 由 Claude Code 擁有。更新後它會在其中保留先前的 dhpk 版本，
+因此 status JSON 的 `claude.caches` 可能列出許多版本目錄。每個項目含 `package`、
+`version`、`path`、`orphaned` 與 `stale`：
+
+- `orphaned: true` 表示該目錄含 `.orphaned_at` marker。該 marker 由 Claude Code 寫入，
+  不是 dhpk；代表該版本已不再 active。
+- `stale: true` 表示該 cache 版本不符合任何 active 安裝，也不是 source 版本。
+
+| `orphaned` | `stale` | 意義 |
+|---|---|---|
+| `false` | `false` | active（或目前 source）版本。 |
+| `true` | `true` | Claude Code 已淘汰的舊版本。僅供參考：不會產生 `CACHE_DRIFT`、不改變 surface 狀態，也不屬於 `DUPLICATE_DISCOVERY` 路徑。 |
+| `false` | `true` | 真正的 `CACHE_DRIFT`：cache 版本既非 active，也未被標記為已淘汰。 |
+
+當沒有任何 Claude Code session 仍在使用該版本時，移除 orphaned 目錄是安全的。dhpk 從不刪除
+cache 目錄，也沒有任何指令或旗標會這麼做；請透過 Claude Code 移除，或關閉所有 Claude Code
+session 後手動移除。若要升級到目前版本，使用支援的更新路徑：`/plugin marketplace update dhpk`，
+再 `/reload-plugins`（見 [Surface matrix](#surface-matrix)）。
 
 <a id="plan-json-boundary-remediation"></a>
 
@@ -455,7 +553,7 @@ dependency 一律 fail closed。runtime-only support 只記錄為 support metada
 client-specific probe，否則明確回傳 `runtime: NOT_RUN`。
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.84.1 --json
+bin/dhpk distribution build agy-plugin --version=0.84.2 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -669,7 +767,9 @@ node "$DHPK_ROOT/scripts/ci/check-duplicate-discovery.js" \
 ```
 
 - **Baseline 層**：唯讀掃描檔案系統、receipt（`.agents/.dhpk-installed.json`、`.agents/skills/.dhpk-projection.json`、`.codex/.dhpk-installed.json`、`.claude/.dhpk-installed.json`）與已啟用 plugin，依 `ownershipClass`（`plugin`、`receipt-owned`、`third-party`、`unmanaged`）分類；`--offline` 時仍獨立產生 `PASS` 或 `DUPLICATE`。
+  Claude baseline 只掃描 Claude Code 實際載入的位置：使用者（`~/.claude/skills`）與專案（`.claude/skills`）的 Claude skill 目錄，以及已啟用 plugin 的 skill 根目錄。shared projection（`.agents/skills`）、專案 sibling artifact 樹（`.agents/claude-skills`）與使用者層 shared 樹（`~/.agents/skills`）都不是 Claude 的 skill 位置，因此不掃描；共用內容只會經由 Claude skill 目錄中的 Host Binding 連結被計入。解析到同一個實體目錄的路徑會合併為一筆（保留排序後的第一個路徑），因此同一個 skill 的 symlink 別名不算重複；plugin 項目永遠不與非 plugin 項目合併。
 - **Live 層**：執行即時 Host CLI 探測（Codex 使用 `codex debug prompt-input`，Claude 使用 `claude plugin list --json`），獨立輸出 `PASS`、`DUPLICATE`、`NOT_RUN`（`--offline`）或 `UNAVAILABLE`（`host-cli-missing`、`host-cli-timeout`、`host-cli-failed`、`host-cli-unparseable`）。兩層判定互不覆寫。
+- **擁有權分流（兩層皆適用）**：同名群組只有在牽涉 dhpk capability 時才算 dhpk drift（列於 `duplicates`、verdict 為 `DUPLICATE`、產生 `DUPLICATE_DISCOVERY` diagnostic）：Skill Identity 在 dhpk distribution inventory 中，或任一項目為 `plugin`、`receipt-owned`，或是 inventory skill 的 `unmanaged` 副本。僅由 third-party 或 Host system 項目組成的群組改列於 `foreignCollisions`，附上每個路徑、`ownershipClass` 與 scope，以及 `managedByDhpk: false` 和「請自行移除或改名其中一份」的指引；它不改變 verdict、不產生 diagnostic、不改變 surface 狀態或 exit code，dhpk 也不會編輯或刪除這些項目。Live 項目的 `ownershipClass` 與 scope 取自路徑相同的 baseline 項目；位於 Codex system 根目錄（`<codex-home>/skills/.system`）的項目為 `host-system`，對不上任何路徑者維持 `null`。
 - **Exit codes**：無重複為 `0`，任一 Host 的 `baseline` 或 `live` 為 `DUPLICATE` 時回傳 `1`，參數錯誤回傳 `2`。`dhpk-install status` 也會內嵌此報告。
 
 針對 Codex provider 專屬的 `check-codex-discovery.js` 檢查，可先設定 `DHPK_ROOT`
@@ -1305,7 +1405,7 @@ Maintainer 準備新的 distribution 時，才可在 clean checkout 產生與驗
 package：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.84.1 --json
+bin/dhpk distribution build agy-plugin --version=0.84.2 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

@@ -19,6 +19,10 @@ callable only after the named consumer probe discovers the projected content.
 
 ## Surface matrix
 
+> Commands below use the short `dhpk-install ...` form. A marketplace-only
+> install does not put it on `PATH`; see
+> [`dhpk-install` on `PATH` after a marketplace install](#dhpk-install-on-path).
+
 | Surface | Install | Update / remove | Verify | Support boundary |
 |---|---|---|---|---|
 | Claude Code Full Plugin (Repository Marketplace) | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk` (from a checkout: `bash scripts/install.sh`) | `/plugin marketplace update dhpk`, then `/reload-plugins`; remove with `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`; `dhpk-install claude status --strict` | Structural checks can pass; consumer discovery stays `NOT_RUN` until observed |
@@ -300,8 +304,43 @@ dhpk-install cursor plan --scope project --json
 dhpk-install status --all --project-root /path/to/project --strict --json
 ```
 
-When running from a source checkout, invoke the bundled entrypoint directly:
-`bash /path/to/dhpk/bin/dhpk-install cursor plan --scope project --json`.
+<a id="dhpk-install-on-path"></a>
+
+### `dhpk-install` on `PATH` after a marketplace install
+
+`/plugin install dhpk@dhpk` does not put `dhpk-install` on `PATH`: the plugin
+copy in the Claude Code plugin cache has no `bin/` directory and no Codex or
+Cursor installer payload. The runnable CLI exists in two places only: the
+marketplace checkout that Claude Code keeps after `/plugin marketplace add
+hmj1026/dhpk` (by default `~/.claude/plugins/marketplaces/dhpk/`) and your own
+clone. Confirm the checkout exists before you rely on it:
+
+```bash
+ls ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install
+```
+
+Then choose one of these, once:
+
+- Call it by absolute path:
+  `bash ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install status --all --strict`.
+- Link it onto `PATH` (the link keeps working because the script resolves its
+  own real location):
+
+  ```bash
+  mkdir -p ~/.local/bin
+  ln -s ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install ~/.local/bin/dhpk-install
+  dhpk-install status --all --offline
+  ```
+
+  Make sure `~/.local/bin` is on your `PATH`.
+
+If you added the marketplace from a local path, or no marketplace checkout
+exists, use the path of your own clone instead
+(`bash /path/to/dhpk/bin/dhpk-install ...` or a link to that file). Claude Code
+owns the marketplace checkout, and this guide does not promise that it keeps
+that path across Claude Code versions; re-run the `ls` check after an upgrade.
+Examples elsewhere in this guide show the short `dhpk-install ...` form and
+assume this setup.
 
 The JSON result binds the normalized request to a versioned
 `dhpk.installation-plan.v1` identity. It records source version, target scope,
@@ -342,11 +381,34 @@ write ownership; adapter characterization alone never enables mutation.
   `claude plugin list --json`, and `~/.claude/plugins/installed_plugins.json`
   side-by-side, reporting `VERSION_DRIFT`, `SOURCE_MISMATCH`, and
   `ENABLED_STATE_MISMATCH` alongside raw CLI evidence.
+  Plain-text entries of scope `project` or `local` carry no `projectPath`, so they
+  count for the current project only when an applicable JSON or registry record
+  (same plugin id and scope, `projectPath` containing the project root)
+  corroborates them; otherwise they are ignored, so another project's install is
+  never reported for this one.
+- **Symlinked Claude settings (supported)**: the user `settings.json`, project
+  `.claude/settings.json`, and `.claude/settings.local.json` may be symlinks, for
+  example to a shared settings file. Status reads through the link when the target is
+  a regular file within the 4 MiB limit and applies its `enabledPlugins` like a
+  regular file. A broken link, a link loop, a non-regular target, an oversized
+  target, or invalid JSON reports `INVALID_CLAUDE_SETTINGS` with the cause in the
+  message. Receipts, `installed_plugins.json`, and `known_marketplaces.json` are not
+  followed: a symlink there stays refused.
 - **`--offline` vs live probes**: `--offline` skips live Host CLI probes and
   keeps their status as `NOT_RUN` (`reason: 'offline'`). Missing CLIs report
   `CLI_NOT_INSTALLED`; failing or unparseable probes report `PROBE_FAILED` /
   `CLAUDE_TEXT_PROBE_FAILED` / `CLAUDE_JSON_PROBE_FAILED` / `CODEX_PROBE_FAILED`
   without turning failures into `PASS`.
+- **Codex probe timeout**: the `codex plugin list --json` probe of `codex-native`
+  status and the `codex-sync` plan provider check share one budget, 30 s by default.
+  Set `DHPK_CODEX_PROBE_TIMEOUT_MS` (milliseconds) or
+  `DHPK_CODEX_PROBE_TIMEOUT_SECONDS` (seconds) to change it; when both are set,
+  milliseconds win. Only plain decimal values up to one hour (3600000 ms) are
+  accepted; zero, negative, non-numeric, hex, exponent and larger values fall back
+  to the default. A probe that exceeds the budget is reported as the non-blocking
+  `CODEX_PROBE_TIMEOUT` warning (`cli.status: PROBE_TIMEOUT`), not as a blocked
+  `CODEX_PROBE_FAILED`: the surface state comes from the registry and receipts,
+  and `--strict` does not exit `2` because of it.
 - **Exit codes**: default runs exit `0` (`64` on invalid arguments such as bare
   `codex`). With `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
@@ -356,6 +418,73 @@ write ownership; adapter characterization alone never enables mutation.
   diagnostics exist (boundary blockers, failed probes, invalid registries or
   receipts, `AMBIGUOUS_TARGETS`). An `UNOWNED_COLLISION` in the Codex or Cursor
   project-sync plan blocks status and reports adoption guidance for each affected path.
+- **Claude duplicate remediation**: a Claude `DUPLICATE_DISCOVERY` names the
+  affected identities by class and adds structured `remediation[]` entries to
+  the Claude surface and to the aggregated `--all` result. A receipt-owned
+  project binding beside an enabled plugin skill gets an `update` entry whose
+  `command` runs the Claude-targeted project update with automatic plugin
+  detection: the plugin entry stays, the project Claude binding is withdrawn,
+  and shared content plus Codex, Cursor and AGY bindings are kept. When the
+  plugin catalog is unreadable the summary points to the
+  `CLAUDE_PLUGIN_STATE_UNKNOWN` recovery steps below. An entry dhpk does not own
+  or two overlapping plugins get a `manual-inspection` entry with `command:
+  null`; status never offers a command that deletes user-owned content.
+
+<a id="dhpk-install-status-remediation"></a>
+
+#### Status remediation map
+
+Every `DRIFT`, `STALE` or `BLOCKED` surface in a status result carries at least
+one `remediation[]` entry (the shared entry shape: `kind`, `summary`,
+`command`). The `--all` result repeats each entry once. A `CURRENT` or `ABSENT`
+surface keeps `remediation: []`. An entry names one thing to do next: a command
+that works today or a documentation section. It never names a command the
+installer rejects as `NOT_IMPLEMENTED`, and it does not say why the state
+happened. A guard test fails when a status diagnostic code has no mapping
+(`scripts/lib/dhpk-install-status-remediation.js`).
+
+| Diagnostic code | Next step in the entry |
+| --- | --- |
+| `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | A host action dhpk cannot run: in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
+| `VERSION_DRIFT`, `CACHE_DRIFT` (other surfaces) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
+| `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
+| `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: `install-agy-plugin.js update` from a built package. Other surfaces: the matrix above |
+| `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` lists adoption guidance per path; status never overwrites |
+| `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex: `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
+| `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
+| `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json` (`codex-native`) or `codex debug prompt-input` (`codex-sync`) from the project directory to see the error |
+| `INVALID_CLAUDE_REGISTRY`, `INVALID_CLAUDE_SETTINGS`, `INVALID_CODEX_PLUGIN_REGISTRY` | Inspect and fix or restore the file named in the diagnostic; status never rewrites it |
+| `BROKEN_LINK`, `LEGACY_MIGRATED_LINK` | Inspect the link named in the diagnostic; status never repairs links |
+| `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
+| `INVALID_ASSET_RECEIPT`, `ASSET_RECEIPT_STALE` | Inspect the receipt; for a stale receipt preview `install-assets.sh ... --plan --json` ([Asset Receipt](#claude-project-asset-installer-and-standalone-asset-receipt)) |
+| `AMBIGUOUS_TARGETS`, `FOREIGN_CHECKOUT`, `INVALID_RECEIPT`, `MODIFIED_MANAGED`, `UNOWNED_TARGET`, `UNSAFE_TARGET`, `LEGACY_UNBOUND` (`agy-plugin`) | Inspect the target yourself; the read-only `install-agy-plugin.js plan` shows the evidence ([AGY install-path contract](#agy-install-path-contract)) |
+| Plan-boundary blockers (`MISSING_FINGERPRINT_ALGORITHM`, `HELD_PROJECTION_JOURNAL`, and others) | The entries the blocker already carries ([boundary remediation](#plan-json-boundary-remediation)) |
+
+<a id="claude-plugin-cache-orphaned"></a>
+
+### Claude plugin cache and orphaned versions
+
+Claude Code owns `~/.claude/plugins/cache`. It keeps previous dhpk versions there
+after an update, so `claude.caches` in the status JSON can list many version
+directories. Each entry has `package`, `version`, `path`, `orphaned`, and `stale`:
+
+- `orphaned: true` means the directory holds a `.orphaned_at` marker. Claude Code
+  writes that marker, not dhpk, when a version is no longer active.
+- `stale: true` means the cached version matches no active install and is not the
+  source version.
+
+| `orphaned` | `stale` | Meaning |
+|---|---|---|
+| `false` | `false` | The active (or current source) version. |
+| `true` | `true` | An old version Claude Code retired. Reported for information only: it does not raise `CACHE_DRIFT`, does not change the surface state, and is not a `DUPLICATE_DISCOVERY` path. |
+| `false` | `true` | A real `CACHE_DRIFT`: a cached version that is neither active nor marked retired. |
+
+Removing an orphaned directory is safe when no Claude Code session still uses
+that version. dhpk never deletes cache directories and has no command or flag
+that does; remove them through Claude Code, or by hand after closing every
+Claude Code session. To move to the current version, use the supported update
+path: `/plugin marketplace update dhpk`, then `/reload-plugins` (see the
+[Surface matrix](#surface-matrix)).
 
 <a id="plan-json-boundary-remediation"></a>
 
@@ -501,7 +630,7 @@ Release, so consumers can download them instead of building:
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.84.1 --json
+bin/dhpk distribution build agy-plugin --version=0.84.2 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -736,11 +865,33 @@ node "$DHPK_ROOT/scripts/ci/check-duplicate-discovery.js" \
   `.codex/.dhpk-installed.json`, `.claude/.dhpk-installed.json`), and enabled
   plugins, classifying entries by `ownershipClass` (`plugin`, `receipt-owned`,
   `third-party`, `unmanaged`). Still produces `PASS` or `DUPLICATE` under `--offline`.
+  The Claude baseline scans only what Claude Code loads: the user
+  (`~/.claude/skills`) and project (`.claude/skills`) Claude skill directories
+  and enabled plugin skill roots. The shared projection (`.agents/skills`), the
+  project sibling artifact tree (`.agents/claude-skills`) and the user-level
+  shared tree (`~/.agents/skills`) are not Claude skill locations, so they are
+  not scanned; shared content counts for Claude only through a Host Binding
+  link in a Claude skill directory. Paths that resolve to the same physical
+  directory merge into one entry (the first path in sort order is kept), so a
+  symlink alias of one skill is not a duplicate; a plugin entry is never merged
+  with a non-plugin entry.
 - **Live layer**: runs the Host CLI probe (`codex debug prompt-input` for Codex,
   `claude plugin list --json` for Claude) and reports `PASS`, `DUPLICATE`,
   `NOT_RUN` (`--offline`), or `UNAVAILABLE` (`host-cli-missing`,
   `host-cli-timeout`, `host-cli-failed`, `host-cli-unparseable`). Neither layer
   overwrites the other.
+- **Ownership split (both layers)**: a same-name group is dhpk drift
+  (`duplicates`, verdict `DUPLICATE`, `DUPLICATE_DISCOVERY` diagnostic) only when
+  it involves a dhpk capability: the Skill Identity is in the dhpk distribution
+  inventory, or an entry is `plugin`, `receipt-owned`, or an `unmanaged` copy of an
+  inventory skill. A group made only of third-party or Host system entries is
+  listed under `foreignCollisions` with every path, `ownershipClass`, and scope,
+  plus `managedByDhpk: false` and guidance to remove or rename one copy yourself.
+  It does not change the verdict, create a diagnostic, change a surface state, or
+  change the exit code; dhpk never edits or deletes those entries. Live entries
+  take their `ownershipClass` and scope from the baseline entry with the same
+  path; entries under the Codex system root (`<codex-home>/skills/.system`) are
+  `host-system`, and entries that match nothing stay `null`.
 - **Exit codes**: `0` when clean, `1` when any Host `baseline` or `live`
   verdict is `DUPLICATE`, `2` on invalid CLI arguments. `dhpk-install status`
   embeds this same diagnostic.
@@ -1481,7 +1632,7 @@ Maintainers may build and validate the package from a clean checkout (the build
 also writes the release archive beside it):
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.84.1 --json
+bin/dhpk distribution build agy-plugin --version=0.84.2 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
