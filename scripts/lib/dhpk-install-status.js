@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { readBoundedJson } = require('./bounded-filesystem');
 const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
@@ -23,7 +24,7 @@ const {
 const planBoundary = require('./plan-boundary-envelope');
 const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
 const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
-const { inspectProjectionBlockers, inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
+const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
   resolveAgyInstallCandidates,
@@ -47,28 +48,6 @@ function lstatOrNull(targetPath) {
     return fs.lstatSync(targetPath);
   } catch (_) {
     return null;
-  }
-}
-
-function readBoundedJson(filePath, maxBytes = MAX_READ_BYTES) {
-  const stat = lstatOrNull(filePath);
-  if (!stat) return { present: false, unsafe: false, valid: false, data: null, error: null };
-  if (stat.isSymbolicLink() || !stat.isFile()) {
-    return {
-      present: true,
-      unsafe: true,
-      valid: false,
-      data: null,
-      error: stat.isSymbolicLink() ? 'path is a symlink' : 'path is not a regular file',
-    };
-  }
-  if (stat.size > maxBytes) {
-    return { present: true, unsafe: false, valid: false, data: null, error: `file exceeds ${maxBytes} bytes` };
-  }
-  try {
-    return { present: true, unsafe: false, valid: true, data: JSON.parse(fs.readFileSync(filePath, 'utf8')), error: null };
-  } catch (error) {
-    return { present: true, unsafe: false, valid: false, data: null, error: error.message };
   }
 }
 
@@ -1046,74 +1025,6 @@ function inspectClaudeSurface({
   };
 }
 
-function nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface) {
-  const relPath = `${hostDir}/.dhpk-installed.json`;
-  const receiptPath = path.join(projectRoot, relPath);
-  const stat = lstatOrNull(receiptPath);
-  if (!stat) return [];
-  const parsed = readBoundedJson(receiptPath);
-  if (!parsed.valid || !parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
-    return [planBoundary.blocker({
-      reasonCode: 'INVALID_RECEIPT',
-      message: `${relPath}: ${parsed.error || 'unreadable or unsafe receipt'}`,
-      affectedPaths: [relPath],
-      remediation: planBoundary.manualRemediation(`Inspect ${relPath}; this release cannot read it.`),
-    })];
-  }
-  const receipt = parsed.data;
-  const receiptVersion = typeof receipt.plugin_version === 'string' ? receipt.plugin_version : null;
-  const blockers = [];
-  if (!Object.prototype.hasOwnProperty.call(receipt, 'fingerprint_algorithm')) {
-    blockers.push(planBoundary.blocker({
-      reasonCode: 'MISSING_FINGERPRINT_ALGORITHM',
-      receiptVersion,
-      message: `${relPath}: receipt is missing fingerprint_algorithm`,
-      affectedPaths: [relPath],
-      remediation: planBoundary.versionBoundaryRemediation({
-        updateCommand: `dhpk-install ${surface} update --project-root ${planBoundary.shellWord(projectRoot)}`,
-        uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-      }),
-    }));
-  } else if (receipt.fingerprint_algorithm !== 'tree-merkle-v1') {
-    blockers.push(planBoundary.blocker({
-      reasonCode: 'UNSUPPORTED_FINGERPRINT_ALGORITHM',
-      receiptVersion,
-      message: `${relPath}: unsupported fingerprint_algorithm '${receipt.fingerprint_algorithm}'`,
-      affectedPaths: [relPath],
-      remediation: planBoundary.versionBoundaryRemediation({
-        updateCommand: `dhpk-install ${surface} update --project-root ${planBoundary.shellWord(projectRoot)}`,
-        uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-      }),
-    }));
-  }
-  const legacyProfiles = profiles && profiles.legacy_profiles ? profiles.legacy_profiles : {};
-  if (typeof receipt.profileId === 'string' && receipt.profileId !== 'common'
-    && Object.prototype.hasOwnProperty.call(legacyProfiles, receipt.profileId)) {
-    blockers.push(planBoundary.blocker({
-      reasonCode: 'LEGACY_PROFILE_UPDATE_UNSUPPORTED',
-      receiptVersion,
-      message: `${relPath}: receipt uses retired profile '${receipt.profileId}'`,
-      affectedPaths: [relPath],
-      remediation: planBoundary.retiredProfileRemediation({
-        uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-        installCommand: `dhpk-install ${surface} install --project-root ${planBoundary.shellWord(projectRoot)}`,
-      }),
-    }));
-  }
-  return blockers;
-}
-
-function hasSharedHostBinding(sharedReceipt, hostKind) {
-  if (sharedReceipt && sharedReceipt.present && !sharedReceipt.valid) return true;
-  const data = sharedReceipt && sharedReceipt.valid ? sharedReceipt.data : null;
-  if (!data || typeof data !== 'object') return false;
-  return ['hostBindings', 'bindings'].some((key) => {
-    const map = data[key];
-    return Boolean(map) && typeof map === 'object' && !Array.isArray(map)
-      && Object.prototype.hasOwnProperty.call(map, hostKind);
-  });
-}
-
 function inspectProjectHostSyncSurface({
   surface,
   hostKind,
@@ -1130,56 +1041,10 @@ function inspectProjectHostSyncSurface({
 }) {
   const diagnostics = [];
   const effectivePaths = [];
-  const boundaryBlockers = [
-    ...inspectProjectionBlockers({ projectRoot, installerHosts: [hostDir], surface }).blockers,
-    ...nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface),
-  ];
-
-  const hostPath = path.join(projectRoot, hostDir);
-  const agentsPath = path.join(projectRoot, '.agents');
-  const receiptPath = path.join(hostPath, '.dhpk-installed.json');
-  const sharedReceiptPath = path.join(agentsPath, '.dhpk-installed.json');
-  const nativeReceipt = readBoundedJson(receiptPath);
-  const sharedReceipt = readBoundedJson(sharedReceiptPath);
-  // The shared `.agents/` directory is written by every project-sync host, so it is not evidence
-  // for this host; the host directory, its own receipt, or its shared-receipt binding is.
-  const sharedBound = hasSharedHostBinding(sharedReceipt, hostKind);
-  const hasProjectDirs = Boolean(lstatOrNull(hostPath) || nativeReceipt.present || sharedBound);
-  const nativeSelectedStableIds = nativeReceipt.valid && nativeReceipt.data
-    && (Array.isArray(nativeReceipt.data.selectedStableIds) || Array.isArray(nativeReceipt.data.emittedStableIds))
-    ? (nativeReceipt.data.selectedStableIds || nativeReceipt.data.emittedStableIds)
-    : [];
-  const sharedBindingMap = sharedReceipt.valid && sharedReceipt.data
-    && (sharedReceipt.data.hostBindings || sharedReceipt.data.bindings)
-    && typeof (sharedReceipt.data.hostBindings || sharedReceipt.data.bindings) === 'object'
-    ? (sharedReceipt.data.hostBindings || sharedReceipt.data.bindings)
-    : null;
-  const sharedBinding = sharedBindingMap && !Array.isArray(sharedBindingMap)
-    ? sharedBindingMap[hostKind]
-    : null;
-  const sharedSelectedStableIds = sharedBinding && Array.isArray(sharedBinding.selectedStableIds)
-    ? sharedBinding.selectedStableIds
-    : [];
-  const recordedSelectedStableIds = [...nativeSelectedStableIds, ...sharedSelectedStableIds]
-    .filter((id, index, ids) => typeof id === 'string' && id.trim() !== '' && ids.indexOf(id) === index);
-  const commonStableIds = profiles && profiles.profiles && profiles.profiles.common
-    && Array.isArray(profiles.profiles.common.skillIds)
-    ? profiles.profiles.common.skillIds
-    : [];
-  const commonSet = new Set(commonStableIds);
-  const receiptSelectedStableIds = recordedSelectedStableIds.filter((id) => !commonSet.has(id));
-
-  const { plan: planReport, collisions, blockers } = hasProjectDirs && boundaryBlockers.length === 0
-    ? inspectProjectSyncPlan({
-      host: hostKind,
-      projectRoot,
-      sourceRoot: root,
-      mode: nativeReceipt.valid ? nativeReceipt.data?.mode : null,
-      skillIds: receiptSelectedStableIds,
-      env,
-    })
-    : { plan: null, collisions: [], blockers: [] };
-  boundaryBlockers.push(...blockers);
+  const {
+    plan: planReport, collisions, blockers: boundaryBlockers, project,
+  } = inspectProjectSyncPlan({ host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env });
+  const { installed: projectInstalled, installedVersion } = project;
 
   for (const blocker of boundaryBlockers) {
     diagnostics.push({
@@ -1253,12 +1118,6 @@ function inspectProjectHostSyncSurface({
     }
   }
 
-  const installedVersion = nativeReceipt.valid && nativeReceipt.data && typeof nativeReceipt.data.plugin_version === 'string'
-    ? nativeReceipt.data.plugin_version
-    : (sharedReceipt.valid && sharedReceipt.data && typeof sharedReceipt.data.sourceVersion === 'string'
-      ? sharedReceipt.data.sourceVersion
-      : null);
-  const projectInstalled = Boolean(nativeReceipt.present || sharedBound || boundaryBlockers.length > 0);
   if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
     diagnostics.push({
       surface,
@@ -1350,19 +1209,10 @@ function inspectProjectHostSyncSurface({
         installedVersion,
         sourceVersion,
         sourceSha: sourceCommitSha,
-        mode: nativeReceipt.valid && nativeReceipt.data ? nativeReceipt.data.mode || null : null,
-        resolvedPath: projectInstalled ? normalizePathSafe(hostPath) : null,
-        receipt: nativeReceipt.present ? {
-          path: receiptPath,
-          valid: nativeReceipt.valid,
-          state: planReport ? planReport.state : (boundaryBlockers.length ? 'blocked' : null),
-          profileId: nativeReceipt.data && nativeReceipt.data.profileId ? nativeReceipt.data.profileId : null,
-        } : null,
-        sharedProjectionReceipt: sharedReceipt.present ? {
-          path: sharedReceiptPath,
-          valid: sharedReceipt.valid,
-          generatorVersion: sharedReceipt.data && sharedReceipt.data.generatorVersion ? sharedReceipt.data.generatorVersion : null,
-        } : null,
+        mode: project.mode,
+        resolvedPath: projectInstalled ? normalizePathSafe(path.join(projectRoot, hostDir)) : null,
+        receipt: project.receipt,
+        sharedProjectionReceipt: project.sharedProjectionReceipt,
       },
       user: {
         installed: userInstalled,
