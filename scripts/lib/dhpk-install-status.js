@@ -962,6 +962,16 @@ function nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface) 
   return blockers;
 }
 
+function hasSharedHostBinding(sharedReceipt, hostKind) {
+  const data = sharedReceipt && sharedReceipt.valid ? sharedReceipt.data : null;
+  if (!data || typeof data !== 'object') return false;
+  return ['hostBindings', 'bindings'].some((key) => {
+    const map = data[key];
+    return Boolean(map) && typeof map === 'object' && !Array.isArray(map)
+      && Object.prototype.hasOwnProperty.call(map, hostKind);
+  });
+}
+
 function inspectProjectHostSyncSurface({
   surface,
   hostKind,
@@ -989,7 +999,10 @@ function inspectProjectHostSyncSurface({
   const sharedReceiptPath = path.join(agentsPath, '.dhpk-installed.json');
   const nativeReceipt = readBoundedJson(receiptPath);
   const sharedReceipt = readBoundedJson(sharedReceiptPath);
-  const hasProjectDirs = Boolean(lstatOrNull(hostPath) || lstatOrNull(agentsPath));
+  // The shared `.agents/` directory is written by every project-sync host, so it is not evidence
+  // for this host; the host directory, its own receipt, or its shared-receipt binding is.
+  const sharedBound = hasSharedHostBinding(sharedReceipt, hostKind);
+  const hasProjectDirs = Boolean(lstatOrNull(hostPath) || nativeReceipt.present || sharedBound);
 
   const { plan: planReport, collisions, blockers } = hasProjectDirs && boundaryBlockers.length === 0
     ? inspectProjectSyncPlan({ host: hostKind, projectRoot, sourceRoot: root, mode: nativeReceipt.valid ? nativeReceipt.data?.mode : null, env })
@@ -1057,7 +1070,7 @@ function inspectProjectHostSyncSurface({
     : (sharedReceipt.valid && sharedReceipt.data && typeof sharedReceipt.data.sourceVersion === 'string'
       ? sharedReceipt.data.sourceVersion
       : null);
-  const projectInstalled = Boolean(nativeReceipt.present || sharedReceipt.present || boundaryBlockers.length > 0);
+  const projectInstalled = Boolean(nativeReceipt.present || sharedBound || boundaryBlockers.length > 0);
   if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
     diagnostics.push({
       surface,

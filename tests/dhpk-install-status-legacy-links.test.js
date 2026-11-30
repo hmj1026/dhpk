@@ -136,4 +136,44 @@ test('cursor status agrees with the installer plan for a source checkout under a
   assert.deepStrictEqual(planReport.updates, []);
 });
 
+for (const [installed, inspected] of [['codex-sync', 'cursor'], ['cursor', 'codex-sync']]) {
+  test(`${inspected} project scope is ABSENT when only ${installed} created the shared .agents/ projection`, () => {
+    const env = setup(`${installed}-only`);
+    install(installed, env);
+    assert.ok(fs.existsSync(path.join(env.project, '.agents', '.dhpk-installed.json')), 'fixture needs the shared receipt');
+
+    const { exit, report } = statusReport(inspected, env, { extra: ['--strict'] });
+    assert.strictEqual(report.scopes.project.installed, false);
+    assert.strictEqual(report.scopes.project.resolvedPath, null);
+    assert.ok(!report.diagnostics.some((d) => d.code === 'SURFACE_STALE'), JSON.stringify(report.diagnostics));
+    assert.strictEqual(report.state, 'ABSENT', JSON.stringify(report.diagnostics));
+    assert.strictEqual(exit, 0);
+  });
+}
+
+test('both hosts installed report CURRENT, and a half-removed host dir with its shared binding stays visible', () => {
+  const env = setup('both-hosts');
+  install('codex-sync', env);
+  install('cursor', env);
+  for (const surface of ['cursor', 'codex-sync']) {
+    const { report } = statusReport(surface, env);
+    assert.strictEqual(report.state, 'CURRENT', `${surface}: ${JSON.stringify(report.diagnostics)}`);
+    assert.strictEqual(report.scopes.project.installed, true);
+  }
+
+  fs.rmSync(path.join(env.project, '.cursor'), { recursive: true, force: true });
+  const { report } = statusReport('cursor', env);
+  assert.strictEqual(report.scopes.project.installed, true, 'shared binding keeps the half-removed install visible');
+  assert.strictEqual(report.state, 'STALE');
+});
+
+test('a really stale cursor install still reports STALE', () => {
+  const env = setup('stale-cursor');
+  install('cursor', env);
+  fs.rmSync(path.join(env.project, '.cursor', 'agents', 'architect.md'), { force: true });
+  const { report } = statusReport('cursor', env);
+  assert.strictEqual(report.state, 'STALE');
+  assert.ok(report.diagnostics.some((d) => d.code === 'SURFACE_STALE'), JSON.stringify(report.diagnostics));
+});
+
 run('dhpk-install-status-legacy-links');
