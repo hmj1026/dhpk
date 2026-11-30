@@ -1,7 +1,8 @@
 'use strict';
 
-// SessionStart activates configured modules and prints a fixed, short dispatch
-// delta (#1297). It must not create lifecycle artifacts or run health or
+// Core SessionStart prints a fixed, short dispatch delta (#1297). Stack module
+// activation belongs to the separate dhpk-stacks SessionStart hook. It must
+// not create lifecycle artifacts or run health or
 // orchestration diagnostics.
 
 const fs = require('node:fs');
@@ -79,7 +80,7 @@ test('dispatch delta is 4-6 lines, points at the model-economics SSOT, and carri
   }
 });
 
-test('delta is emitted with modules configured too, and the hook finishes inside its hooks.json timeout', () => {
+test('delta is emitted with modules configured too, without core module activation, and the hook finishes inside its hooks.json timeout', () => {
   const budgetMs = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'))
     .hooks.SessionStart[0].hooks[0].timeout * 1000;
   const started = Date.now();
@@ -87,7 +88,8 @@ test('delta is emitted with modules configured too, and the hook finishes inside
   const elapsed = Date.now() - started;
   try {
     assert.strictEqual(res.status, 0, res.stderr);
-    assert.match(res.stdout, /module enabled: php-5\.6/);
+    assert.doesNotMatch(res.stdout, /module enabled:/);
+    assert.strictEqual(res.stderr, '');
     assert.strictEqual(res.stdout.split(/\r?\n/).filter((line) => line.startsWith(DELTA_PREFIX)).length >= 4, true);
     assert.ok(elapsed < budgetMs, `hook took ${elapsed}ms, budget ${budgetMs}ms`);
   } finally {
@@ -179,12 +181,12 @@ test('removed model settings print a blocked token on the dispatch config line',
   }
 });
 
-test('configured modules are validated and reported without lifecycle diagnostics', () => {
+test('configured modules are not validated by the core hook', () => {
   const { scratch, res } = runInScratch('php-5.6,not-a-module,php-5.6');
   try {
     assert.strictEqual(res.status, 0, res.stderr);
-    assert.match(res.stdout, /module enabled: php-5\.6/);
-    assert.match(res.stderr, /module 'not-a-module' not found/);
+    assert.doesNotMatch(res.stdout, /module enabled:/);
+    assert.strictEqual(res.stderr, '');
     assert.ok(!res.stdout.includes('snapshot') && !res.stdout.includes('orchestration'), res.stdout);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
