@@ -377,7 +377,8 @@ walk_tree() {
 
 run_receipt_installer() {
     local mode="$1"
-    DHPK_ASSETS_PLAN="$PLAN" python3 -I -S - "$mode" "$JSON" "$FORCE" "$INSTALL" "$SOURCE" "$TARGET" "${TREE_ARGS[@]}" <<'PY'
+    DHPK_ASSET_HISTORY_MODULE="$SCRIPT_ROOT/scripts/lib/install-history.js" \
+      DHPK_ASSETS_PLAN="$PLAN" python3 -I -S - "$mode" "$JSON" "$FORCE" "$INSTALL" "$SOURCE" "$TARGET" "${TREE_ARGS[@]}" <<'PY'
 import errno
 import hashlib
 import inspect
@@ -385,6 +386,8 @@ import json
 import os
 import re
 import stat
+import shutil
+import subprocess
 import sys
 import time
 
@@ -1241,6 +1244,40 @@ def record_history(history_state):
         return
     if os.environ.get('DHPK_INSTALL_HISTORY_DELEGATED', '').strip().lower() in ('1', 'true'):
         return
+    writer = os.environ.get('DHPK_ASSET_HISTORY_MODULE')
+    node = shutil.which('node') if writer and os.path.isfile(writer) and not os.path.islink(writer) else None
+    if node is not None:
+        payload = {
+            'surface': 'claude-assets',
+            'action': history_state.get('action') or 'install',
+            'scope': 'project',
+            'sourceVersion': history_state.get('source_version'),
+            'projectRoot': history_state.get('target_path'),
+            'exitCode': history_state.get('exit_code', 0),
+            'verdict': history_state.get('verdict') or 'BLOCKED',
+            'reasonCodes': history_state.get('reason_codes') or [],
+            'beforeVersion': {
+                'version': history_state.get('before_version'),
+                'state': history_state.get('before_state') or 'absent',
+            },
+            'afterVersion': {
+                'version': history_state.get('after_version'),
+                'state': history_state.get('after_state') or 'absent',
+            },
+        }
+        try:
+            result = subprocess.run(
+                [node, writer], input=json.dumps(payload), encoding='utf-8', errors='replace',
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10)
+            if result.stderr:
+                print(sanitize_history_text(result.stderr.strip()), file=sys.stderr)
+            elif result.returncode:
+                print('[install-assets] warning: shared history writer failed', file=sys.stderr)
+        except (OSError, subprocess.TimeoutExpired):
+            print('[install-assets] warning: shared history writer did not complete', file=sys.stderr)
+        # A timed-out writer may already have appended the record.
+        return
+    # The relocated Skill and Python-only installs retain the portable writer.
     try:
         target_path = history_state.get('target_path')
         project_id = None

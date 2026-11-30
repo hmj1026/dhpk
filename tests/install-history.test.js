@@ -225,6 +225,8 @@ test('dhpk-install appends exactly one record per passing or blocked lifecycle r
   assert.ok(records[1].reasonCodes.includes('MISSING_FINGERPRINT_ALGORITHM'), JSON.stringify(records[1].reasonCodes));
   assert.strictEqual(records[1].versions.before.version, '0.66.6'); // dhpk:historical-version-fixture
   assert.strictEqual(records[1].versions.after.version, '0.66.6'); // dhpk:historical-version-fixture
+  assert.strictEqual(records[1].versions.before.state, 'blocked');
+  assert.strictEqual(records[1].versions.after.state, 'blocked');
   assertDeidentifiedRecord(records[1], { rawPaths: [root, project] });
 });
 
@@ -322,52 +324,67 @@ test('install-agy-plugin records passing and blocked runs including --plan --jso
   assertDeidentifiedRecord(records[1], { rawPaths: [root, target, pkgV1] });
 });
 
-test('install-assets.sh logs history standalone without node and handles conflict exit 3', () => {
-  const root = makeTempDir('dhpk-hist-assets-');
-  const source = path.join(root, 'source');
-  const target = path.join(root, 'project', '.claude', 'dhpk');
-  const historyFile = path.join(root, 'assets-history.jsonl');
-  fs.mkdirSync(path.join(source, 'hooks'), { recursive: true });
-  fs.mkdirSync(path.join(source, 'scripts', 'hooks'), { recursive: true });
-  fs.writeFileSync(path.join(source, 'package.json'), JSON.stringify({ name: 'dhpk', version: '1.2.3' }));
-  fs.writeFileSync(path.join(source, 'hooks', 'hooks.json'), '{"hooks":{}}\n');
-  fs.writeFileSync(path.join(source, 'scripts', 'hooks', 'guard.sh'), '#!/usr/bin/env bash\necho ok\n');
+for (const [scenario, hasNode, relocated] of [
+  ['checkout without Node', false, false],
+  ['checkout with Node', true, false],
+  ['relocated Skill without Node', false, true],
+  ['relocated Skill without the shared module', true, true],
+]) {
+  test(`asset installer records install and plan outcomes in ${scenario}`, () => {
+    const root = makeTempDir('dhpk-hist-assets-');
+    const source = path.join(root, 'source');
+    const target = path.join(root, 'project', '.claude', 'dhpk');
+    const historyFile = path.join(root, 'assets-history.jsonl');
+    fs.mkdirSync(path.join(source, 'hooks'), { recursive: true });
+    fs.mkdirSync(path.join(source, 'scripts', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(source, 'package.json'), JSON.stringify({ name: 'dhpk', version: '1.2.3' }));
+    fs.writeFileSync(path.join(source, 'hooks', 'hooks.json'), '{"hooks":{}}\n');
+    fs.writeFileSync(path.join(source, 'scripts', 'hooks', 'guard.sh'), '#!/usr/bin/env bash\necho ok\n');
 
-  // Restricted PATH with python3 and NO node
-  const bin = makeRestrictedBin(['bash', 'dirname', 'find', 'cmp', 'mkdir', 'cp', 'chmod', 'mktemp', 'rm', 'cat', 'python3']);
-  const env = { ...process.env, PATH: bin, HOME: root, DHPK_INSTALL_HISTORY_FILE: historyFile };
+    let writer = ASSETS_SH;
+    if (relocated) {
+      writer = path.join(root, 'relocated skill', 'scripts', 'lib', 'install-assets-writer.sh');
+      fs.mkdirSync(path.dirname(writer), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, 'skills', 'harness-setup', 'scripts', 'lib', 'install-assets-writer.sh'), writer);
+    }
+    const bin = makeRestrictedBin(['bash', 'dirname', 'find', 'cmp', 'mkdir', 'cp', 'chmod', 'mktemp', 'rm', 'cat', 'python3', ...(hasNode ? ['node'] : [])]);
+    const env = { ...process.env, PATH: bin, HOME: root, DHPK_INSTALL_HISTORY_FILE: historyFile };
 
-  const okRes = spawnSync('bash', [ASSETS_SH, '--source', source, '--target', target, '--install', 'hooks'], {
-    encoding: 'utf8', env,
+    const okRes = spawnSync('bash', [writer, '--source', source, '--target', target, '--install', 'hooks'], {
+      encoding: 'utf8', env,
+    });
+    assert.strictEqual(okRes.status, 0, `${okRes.stdout}\n${okRes.stderr}`);
+
+    // Introduce local edit to trigger conflict exit 3 on --plan --json
+    fs.writeFileSync(path.join(target, 'hooks', 'hooks.json'), '{"hooks":{"edited":true}}\n');
+    const conflictPlan = spawnSync('bash', [writer, '--source', source, '--target', target, '--install', 'hooks', '--plan', '--json'], {
+      encoding: 'utf8', env,
+    });
+    assert.strictEqual(conflictPlan.status, 3, `${conflictPlan.stdout}\n${conflictPlan.stderr}`);
+    assert.strictEqual(JSON.parse(conflictPlan.stdout).verdict, 'CONFLICT');
+
+    const records = readJsonl(historyFile);
+    assert.strictEqual(records.length, 2);
+    if (hasNode && !relocated) {
+      assert.match(records[0].timestamp, /\.\d{3}Z$/, 'checkout uses the shared history writer');
+    }
+    assert.strictEqual(records[0].surface, 'claude-assets');
+    assert.strictEqual(records[0].action, 'install');
+    assert.strictEqual(records[0].sourceVersion, '1.2.3');
+    assert.strictEqual(records[0].exitCode, 0);
+    assert.strictEqual(records[0].verdict, 'INSTALL_PASS');
+    assert.strictEqual(records[0].versions.before.version, null);
+    assert.strictEqual(records[0].versions.after.version, '1.2.3');
+
+    assert.strictEqual(records[1].surface, 'claude-assets');
+    assert.strictEqual(records[1].action, 'plan');
+    assert.strictEqual(records[1].exitCode, 3);
+    assert.strictEqual(records[1].verdict, 'BLOCKED');
+    assert.ok(records[1].reasonCodes.includes('CONFLICT'));
+    assertDeidentifiedRecord(records[0], { rawPaths: [root, source, target] });
+    assertDeidentifiedRecord(records[1], { rawPaths: [root, source, target] });
   });
-  assert.strictEqual(okRes.status, 0, `${okRes.stdout}\n${okRes.stderr}`);
-
-  // Introduce local edit to trigger conflict exit 3 on --plan --json
-  fs.writeFileSync(path.join(target, 'hooks', 'hooks.json'), '{"hooks":{"edited":true}}\n');
-  const conflictPlan = spawnSync('bash', [ASSETS_SH, '--source', source, '--target', target, '--install', 'hooks', '--plan', '--json'], {
-    encoding: 'utf8', env,
-  });
-  assert.strictEqual(conflictPlan.status, 3, `${conflictPlan.stdout}\n${conflictPlan.stderr}`);
-  assert.strictEqual(JSON.parse(conflictPlan.stdout).verdict, 'CONFLICT');
-
-  const records = readJsonl(historyFile);
-  assert.strictEqual(records.length, 2);
-  assert.strictEqual(records[0].surface, 'claude-assets');
-  assert.strictEqual(records[0].action, 'install');
-  assert.strictEqual(records[0].sourceVersion, '1.2.3');
-  assert.strictEqual(records[0].exitCode, 0);
-  assert.strictEqual(records[0].verdict, 'INSTALL_PASS');
-  assert.strictEqual(records[0].versions.before.version, null);
-  assert.strictEqual(records[0].versions.after.version, '1.2.3');
-
-  assert.strictEqual(records[1].surface, 'claude-assets');
-  assert.strictEqual(records[1].action, 'plan');
-  assert.strictEqual(records[1].exitCode, 3);
-  assert.strictEqual(records[1].verdict, 'BLOCKED');
-  assert.ok(records[1].reasonCodes.includes('CONFLICT'));
-  assertDeidentifiedRecord(records[0], { rawPaths: [root, source, target] });
-  assertDeidentifiedRecord(records[1], { rawPaths: [root, source, target] });
-});
+}
 
 test('install.sh logs dry-run and install attempts without altering exit codes', () => {
   const root = makeTempDir('dhpk-hist-install-sh-');
@@ -468,7 +485,10 @@ test('recovery history samples the selected Host and leaves unidentified version
   const cursorReceipt = path.join(root, '.cursor', '.dhpk-installed.json');
   for (const [host, version] of [['codex', '1.0.0'], ['cursor', '2.0.0']]) {
     fs.mkdirSync(path.join(root, '.' + host));
-    fs.writeFileSync(path.join(root, '.' + host, '.dhpk-installed.json'), JSON.stringify({ plugin_version: version }));
+    fs.writeFileSync(path.join(root, '.' + host, '.dhpk-installed.json'), JSON.stringify({
+      plugin_version: version,
+      fingerprint_algorithm: 'tree-merkle-v1',
+    }));
   }
   fs.mkdirSync(path.dirname(journal));
 
