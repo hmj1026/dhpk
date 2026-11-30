@@ -409,6 +409,32 @@ write ownership; adapter characterization alone never enables mutation.
   receipts, `AMBIGUOUS_TARGETS`). An `UNOWNED_COLLISION` in the Codex or Cursor
   project-sync plan blocks status and reports adoption guidance for each affected path.
 
+<a id="claude-plugin-cache-orphaned"></a>
+
+### Claude plugin cache and orphaned versions
+
+Claude Code owns `~/.claude/plugins/cache`. It keeps previous dhpk versions there
+after an update, so `claude.caches` in the status JSON can list many version
+directories. Each entry has `package`, `version`, `path`, `orphaned`, and `stale`:
+
+- `orphaned: true` means the directory holds a `.orphaned_at` marker. Claude Code
+  writes that marker, not dhpk, when a version is no longer active.
+- `stale: true` means the cached version matches no active install and is not the
+  source version.
+
+| `orphaned` | `stale` | Meaning |
+|---|---|---|
+| `false` | `false` | The active (or current source) version. |
+| `true` | `true` | An old version Claude Code retired. Reported for information only: it does not raise `CACHE_DRIFT`, does not change the surface state, and is not a `DUPLICATE_DISCOVERY` path. |
+| `false` | `true` | A real `CACHE_DRIFT`: a cached version that is neither active nor marked retired. |
+
+Removing an orphaned directory is safe when no Claude Code session still uses
+that version. dhpk never deletes cache directories and has no command or flag
+that does; remove them through Claude Code, or by hand after closing every
+Claude Code session. To move to the current version, use the supported update
+path: `/plugin marketplace update dhpk`, then `/reload-plugins` (see the
+[Surface matrix](#surface-matrix)).
+
 <a id="plan-json-boundary-remediation"></a>
 
 ### Structured `--plan --json` boundary remediation

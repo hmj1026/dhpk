@@ -372,6 +372,29 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。Codex 或 Cursor 的專案同步計畫
   若有 `UNOWNED_COLLISION`，status 會回報 `BLOCKED` 並列出各路徑的採用指引。
 
+<a id="claude-plugin-cache-orphaned"></a>
+
+### Claude plugin cache 與 orphaned 版本
+
+`~/.claude/plugins/cache` 由 Claude Code 擁有。更新後它會在其中保留先前的 dhpk 版本，
+因此 status JSON 的 `claude.caches` 可能列出許多版本目錄。每個項目含 `package`、
+`version`、`path`、`orphaned` 與 `stale`：
+
+- `orphaned: true` 表示該目錄含 `.orphaned_at` marker。該 marker 由 Claude Code 寫入，
+  不是 dhpk；代表該版本已不再 active。
+- `stale: true` 表示該 cache 版本不符合任何 active 安裝，也不是 source 版本。
+
+| `orphaned` | `stale` | 意義 |
+|---|---|---|
+| `false` | `false` | active（或目前 source）版本。 |
+| `true` | `true` | Claude Code 已淘汰的舊版本。僅供參考：不會產生 `CACHE_DRIFT`、不改變 surface 狀態，也不屬於 `DUPLICATE_DISCOVERY` 路徑。 |
+| `false` | `true` | 真正的 `CACHE_DRIFT`：cache 版本既非 active，也未被標記為已淘汰。 |
+
+當沒有任何 Claude Code session 仍在使用該版本時，移除 orphaned 目錄是安全的。dhpk 從不刪除
+cache 目錄，也沒有任何指令或旗標會這麼做；請透過 Claude Code 移除，或關閉所有 Claude Code
+session 後手動移除。若要升級到目前版本，使用支援的更新路徑：`/plugin marketplace update dhpk`，
+再 `/reload-plugins`（見 [Surface matrix](#surface-matrix)）。
+
 <a id="plan-json-boundary-remediation"></a>
 
 ### 結構化 `--plan --json` 邊界修復建議
