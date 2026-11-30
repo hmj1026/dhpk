@@ -358,6 +358,7 @@ function inspectAssetReceipt(projectRoot, sourceVersion) {
   const modifiedPaths = [];
   const missingPaths = [];
   const unsafePaths = [];
+  const classifications = [];
   for (const entry of parsed.data.entries) {
     if (!entry || typeof entry !== 'object' || !anchors[entry.anchor] || typeof entry.path !== 'string'
       || typeof entry.sha256 !== 'string') {
@@ -380,18 +381,24 @@ function inspectAssetReceipt(projectRoot, sourceVersion) {
     }
     const filePath = path.join(anchors[entry.anchor], ...entry.path.split('/'));
     const stat = lstatOrNull(filePath);
+    let classification;
     if (!stat) {
+      classification = 'missing';
       summary.missing += 1;
       missingPaths.push(filePath);
     } else if (stat.isSymbolicLink() || !stat.isFile()) {
+      classification = 'unsafe';
       summary.unsafe += 1;
       unsafePaths.push(filePath);
     } else if (sha256File(filePath) === entry.sha256) {
+      classification = 'unchanged';
       summary.unchanged += 1;
     } else {
+      classification = 'user-modified';
       summary.modified += 1;
       modifiedPaths.push(filePath);
     }
+    classifications.push({ anchor: entry.anchor, path: entry.path, state: classification });
   }
 
   const receiptVersion = typeof parsed.data.source_version === 'string' ? parsed.data.source_version : null;
@@ -411,6 +418,7 @@ function inspectAssetReceipt(projectRoot, sourceVersion) {
     sourceVersion: receiptVersion,
     entryCount: parsed.data.entries.length,
     summary,
+    classifications,
     modifiedPaths,
     missingPaths,
     unsafePaths,

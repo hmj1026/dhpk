@@ -2,6 +2,7 @@
 
 // Behavioral tests for `dhpk-install <surface> status` and `dhpk-install status --all` (#1586).
 
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -397,6 +398,36 @@ test('claude status reports shared caches, version pins, Asset Receipt status, b
   assert.strictEqual(report.assetReceipt.state, 'STALE');
   assert.strictEqual(report.assetReceipt.sourceVersion, '0.0.1');
   assert.strictEqual(claude.discovery.baseline.verdict, 'DUPLICATE');
+});
+
+test('status reports unchanged target-parent assets and edited receipt-owned assets per path', () => {
+  const { root, project, home, codexHome } = setupCleanEnv('asset-entry-status');
+  const assetTarget = path.join(project, '.claude', 'dhpk');
+  const rulesPath = 'rules/dhpk-overrides.md';
+  const rules = '# project rules\n';
+  const digest = createHash('sha256').update(rules).digest('hex');
+  writeFile(path.join(project, '.claude', rulesPath), rules);
+  writeJson(path.join(assetTarget, '.dhpk-asset-receipt.json'), {
+    schema: 'dhpk.asset-receipt.v1',
+    source_version: SOURCE_VERSION,
+    entries: [{ anchor: 'target-parent', path: rulesPath, sha256: digest }],
+  });
+  const args = ['claude', 'status', '--project-root', project, '--offline', '--strict', '--json'];
+  for (const [contents, state, exitCode, classification] of [
+    [rules, 'CURRENT', 0, 'unchanged'],
+    ['# edited project rules\n', 'STALE', 1, 'user-modified'],
+  ]) {
+    writeFile(path.join(project, '.claude', rulesPath), contents);
+    const before = snapshotTree(root);
+    const result = runInstallCli(args, { home, codexHome });
+    assert.strictEqual(result.status, exitCode, result.stderr);
+    const { assetReceipt } = parseJson(result, 'asset entry');
+    assert.strictEqual(assetReceipt.state, state);
+    assert.deepStrictEqual(assetReceipt.classifications, [
+      { anchor: 'target-parent', path: rulesPath, state: classification },
+    ]);
+    assert.strictEqual(snapshotTree(root), before);
+  }
 });
 
 test('strict exits 2 on blocked receipts (boundary blockers, invalid asset receipt, AGY blocked) and probe failures', () => {
