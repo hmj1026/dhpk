@@ -344,6 +344,7 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   `ASSET_RECEIPT_STALE`、`VERSION_PIN_MISMATCH`）回傳 `1`；存在阻擋診斷（邊界阻擋、探測失敗、
   無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。Codex 或 Cursor 的專案同步計畫
   若有 `UNOWNED_COLLISION`，status 會回報 `BLOCKED` 並列出各路徑的採用指引。
+- **Claude 重複的修復建議**：Claude 的 `DUPLICATE_DISCOVERY` 會依類別列出受影響的 identity，並在 Claude surface 與彙總的 `--all` 結果加入結構化 `remediation[]`。receipt-owned 的專案 binding 與已啟用的 plugin skill 並存時，會得到 `update` 項目，其 `command` 以自動偵測 plugin 的方式執行 Claude 專案更新：保留 plugin 項目、撤回專案 Claude binding，共用內容與 Codex、Cursor、AGY 的 binding 不變。plugin catalog 無法讀取時，summary 會指向下方的 `CLAUDE_PLUGIN_STATE_UNKNOWN` 復原步驟。dhpk 不擁有的項目或兩個重疊的 plugin 則得到 `command: null` 的 `manual-inspection` 項目；status 不會提供刪除使用者內容的指令。
 
 <a id="plan-json-boundary-remediation"></a>
 
@@ -683,6 +684,7 @@ node "$DHPK_ROOT/scripts/ci/check-duplicate-discovery.js" \
 ```
 
 - **Baseline 層**：唯讀掃描檔案系統、receipt（`.agents/.dhpk-installed.json`、`.agents/skills/.dhpk-projection.json`、`.codex/.dhpk-installed.json`、`.claude/.dhpk-installed.json`）與已啟用 plugin，依 `ownershipClass`（`plugin`、`receipt-owned`、`third-party`、`unmanaged`）分類；`--offline` 時仍獨立產生 `PASS` 或 `DUPLICATE`。
+  Claude baseline 只掃描 Claude Code 實際載入的位置：使用者（`~/.claude/skills`）與專案（`.claude/skills`）的 Claude skill 目錄，以及已啟用 plugin 的 skill 根目錄。shared projection（`.agents/skills`）、專案 sibling artifact 樹（`.agents/claude-skills`）與使用者層 shared 樹（`~/.agents/skills`）都不是 Claude 的 skill 位置，因此不掃描；共用內容只會經由 Claude skill 目錄中的 Host Binding 連結被計入。解析到同一個實體目錄的路徑會合併為一筆（保留排序後的第一個路徑），因此同一個 skill 的 symlink 別名不算重複；plugin 項目永遠不與非 plugin 項目合併。
 - **Live 層**：執行即時 Host CLI 探測（Codex 使用 `codex debug prompt-input`，Claude 使用 `claude plugin list --json`），獨立輸出 `PASS`、`DUPLICATE`、`NOT_RUN`（`--offline`）或 `UNAVAILABLE`（`host-cli-missing`、`host-cli-timeout`、`host-cli-failed`、`host-cli-unparseable`）。兩層判定互不覆寫。
 - **Exit codes**：無重複為 `0`，任一 Host 的 `baseline` 或 `live` 為 `DUPLICATE` 時回傳 `1`，參數錯誤回傳 `2`。`dhpk-install status` 也會內嵌此報告。
 

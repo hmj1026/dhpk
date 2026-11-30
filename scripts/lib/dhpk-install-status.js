@@ -14,7 +14,8 @@ const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
   createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
-  probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins, resolveCodexProbeTimeoutMs,
+  probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins, readClaudePluginCatalog,
+  resolveCodexProbeTimeoutMs,
 } = require('./host-observation');
 const {
   recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
@@ -33,7 +34,11 @@ const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
-const LEGACY_PLUGINS_RE = /(?:^|[\\/])plugins(?:[\\/]|$)/;
+// Retired in-checkout package roots (release 0.79.0 moved them to dist/). A bare `plugins`
+// segment is not legacy: Claude Code keeps marketplaces and caches under ~/.claude/plugins, and
+// the repo-root plugins/dhpk is the current Codex Public Plugin. The user `.agents/plugins/dhpk-agent`
+// root is current too.
+const LEGACY_PLUGINS_RE = /(?<!(?:^|[\\/])\.agents)(?:^|[\\/])plugins[\\/]dhpk-(?:agent|agy|cursor)(?:[\\/]|$)/;
 const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/;
 
 function lstatOrNull(targetPath) {
@@ -497,8 +502,92 @@ function scopeMatchesRequest(requestedScope, scope) {
   return requestedScope === scope;
 }
 
+// Groups a Claude duplicate report (baseline or live) by what the user can do
+// about it (#1608). One receipt-owned project binding beside a plugin entry is
+// the ADR-0039 case the project update withdraws; any other pairing is left to
+// the user, because status never offers to delete content it does not own.
+function classifyClaudeDuplicateGroups(duplicates) {
+  const groups = { binding: [], overlappingPlugins: [], manual: [] };
+  for (const group of duplicates || []) {
+    const plugins = group.entries.filter((entry) => entry.ownershipClass === 'plugin');
+    const others = group.entries.filter((entry) => entry.ownershipClass !== 'plugin');
+    const [only] = others;
+    if (others.length === 0 && plugins.length > 1) groups.overlappingPlugins.push(group);
+    else if (others.length === 1 && plugins.length > 0 && only.ownershipClass === 'receipt-owned'
+      && only.scope === 'project' && only.discoverySource === 'claude-project-skills') groups.binding.push(group);
+    else groups.manual.push(group);
+  }
+  return groups;
+}
+
+function claudeDuplicateSummary(groups) {
+  const names = (list) => list.map((group) => group.skillIdentity).join(', ');
+  const parts = [
+    groups.binding.length > 0 ? `project binding and plugin: ${names(groups.binding)}` : null,
+    groups.manual.length > 0 ? `entries dhpk does not own: ${names(groups.manual)}` : null,
+    groups.overlappingPlugins.length > 0 ? `overlapping plugins: ${names(groups.overlappingPlugins)}` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? ` (${parts.join('; ')})` : '';
+}
+
+// The reason the project update would stop with CLAUDE_PLUGIN_STATE_UNKNOWN
+// because a plugin root has no readable catalog (a plugin older than 0.69.0).
+function claudePluginCatalogProblem(groups) {
+  const roots = new Set(groups.flatMap((group) => group.entries
+    .filter((entry) => entry.ownershipClass === 'plugin')
+    .map((entry) => path.dirname(path.dirname(entry.path)))));
+  for (const root of [...roots].sort()) {
+    const manifest = readBoundedJsonFollow(path.join(root, '.claude-plugin', 'plugin.json'));
+    const version = manifest.valid && manifest.data && typeof manifest.data.version === 'string' ? manifest.data.version : null;
+    const catalog = version ? readClaudePluginCatalog(root, { expectedVersion: version }) : { ok: false, reason: 'PLUGIN_MANIFEST_INVALID' };
+    if (!catalog.ok) return catalog.reason;
+  }
+  return null;
+}
+
+function claudeBindingUpdateRemediation(groups, { root, projectRoot }) {
+  const script = path.join(root, 'scripts', 'ci', 'gen-agents-skills.js');
+  const command = ['node', script, '--source-root', root, '--project-root', projectRoot, '--claude-plugin-state', 'auto', '--update']
+    .map(planBoundary.shellWord).join(' ');
+  const problem = claudePluginCatalogProblem(groups);
+  const recovery = problem
+    ? ` The update stops with CLAUDE_PLUGIN_STATE_UNKNOWN until the plugin catalog is readable (${problem}): follow "If a run stops with CLAUDE_PLUGIN_STATE_UNKNOWN" in docs/platform-installation.md (make \`claude plugin list --json\` run in the project, or update dhpk@dhpk to 0.69.0 or later).`
+    : '';
+  return planBoundary.remediation('update',
+    `Run the Claude-targeted project update with automatic plugin detection: the dhpk@dhpk plugin entry stays and the project Claude binding is withdrawn; the shared content other Hosts use is kept, and Codex, Cursor and AGY bindings are not changed.${recovery}`,
+    { command });
+}
+
+function claudeManualDuplicateRemediation(groups) {
+  const entries = [];
+  for (const group of groups.manual) {
+    const paths = group.entries.map((entry) => entry.path).filter(Boolean);
+    entries.push(...planBoundary.manualRemediation(
+      `Claude loads ${group.skillIdentity} more than once (${paths.join(', ')}); dhpk does not own every entry, so keep one and remove or rename the other yourself. Status never deletes it.`));
+  }
+  const overlaps = new Map();
+  for (const group of groups.overlappingPlugins) {
+    const ids = [...new Set(group.entries.map((entry) => entry.pluginId).filter(Boolean))].sort().join(', ');
+    overlaps.set(ids, [...(overlaps.get(ids) || []), group.skillIdentity]);
+  }
+  for (const [ids, identities] of overlaps) {
+    entries.push(...planBoundary.manualRemediation(
+      `Disable one of the overlapping plugins (${ids}) in Claude Code (\`/plugin\`); they overlap on ${identities.join(', ')}.`));
+  }
+  return entries;
+}
+
+function claudeDuplicateRemediation(duplicates, context) {
+  const groups = classifyClaudeDuplicateGroups(duplicates);
+  return [
+    ...(groups.binding.length > 0 ? [claudeBindingUpdateRemediation(groups.binding, context)] : []),
+    ...claudeManualDuplicateRemediation(groups),
+  ];
+}
+
 function inspectClaudeSurface({
   projectRoot,
+  root,
   home,
   sourceVersion,
   sourceCommitSha,
@@ -872,9 +961,10 @@ function inspectClaudeSurface({
         scope: 'all',
         code: 'DUPLICATE_DISCOVERY',
         severity: 'drift',
-        message: `Claude baseline duplicate discovery detected ${claudeDiscovery.baseline.duplicates.length} duplicate skill(s)`,
+        message: `Claude baseline duplicate discovery detected ${claudeDiscovery.baseline.duplicates.length} duplicate skill(s)${claudeDuplicateSummary(classifyClaudeDuplicateGroups(claudeDiscovery.baseline.duplicates))}`,
         affectedPaths: claudeDiscovery.baseline.duplicates.flatMap((d) => d.entries.map((e) => e.path)),
       });
+      remediation.push(...claudeDuplicateRemediation(claudeDiscovery.baseline.duplicates, { root, projectRoot }));
     }
     if (claudeDiscovery.live && claudeDiscovery.live.verdict === 'DUPLICATE') {
       diagnostics.push({
@@ -885,6 +975,7 @@ function inspectClaudeSurface({
         message: 'Claude live plugin listing has overlapping dhpk and dhpk-lite plugins enabled',
         affectedPaths: claudeDiscovery.live.duplicates.flatMap((d) => d.entries.map((e) => e.path).filter(Boolean)),
       });
+      remediation.push(...claudeDuplicateRemediation(claudeDiscovery.live.duplicates, { root, projectRoot }));
     }
   }
 
@@ -992,6 +1083,17 @@ function nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface) 
   return blockers;
 }
 
+function hasSharedHostBinding(sharedReceipt, hostKind) {
+  if (sharedReceipt && sharedReceipt.present && !sharedReceipt.valid) return true;
+  const data = sharedReceipt && sharedReceipt.valid ? sharedReceipt.data : null;
+  if (!data || typeof data !== 'object') return false;
+  return ['hostBindings', 'bindings'].some((key) => {
+    const map = data[key];
+    return Boolean(map) && typeof map === 'object' && !Array.isArray(map)
+      && Object.prototype.hasOwnProperty.call(map, hostKind);
+  });
+}
+
 function inspectProjectHostSyncSurface({
   surface,
   hostKind,
@@ -1019,7 +1121,10 @@ function inspectProjectHostSyncSurface({
   const sharedReceiptPath = path.join(agentsPath, '.dhpk-installed.json');
   const nativeReceipt = readBoundedJson(receiptPath);
   const sharedReceipt = readBoundedJson(sharedReceiptPath);
-  const hasProjectDirs = Boolean(lstatOrNull(hostPath) || lstatOrNull(agentsPath));
+  // The shared `.agents/` directory is written by every project-sync host, so it is not evidence
+  // for this host; the host directory, its own receipt, or its shared-receipt binding is.
+  const sharedBound = hasSharedHostBinding(sharedReceipt, hostKind);
+  const hasProjectDirs = Boolean(lstatOrNull(hostPath) || nativeReceipt.present || sharedBound);
 
   const { plan: planReport, collisions, blockers } = hasProjectDirs && boundaryBlockers.length === 0
     ? inspectProjectSyncPlan({ host: hostKind, projectRoot, sourceRoot: root, mode: nativeReceipt.valid ? nativeReceipt.data?.mode : null, env })
@@ -1087,7 +1192,7 @@ function inspectProjectHostSyncSurface({
     : (sharedReceipt.valid && sharedReceipt.data && typeof sharedReceipt.data.sourceVersion === 'string'
       ? sharedReceipt.data.sourceVersion
       : null);
-  const projectInstalled = Boolean(nativeReceipt.present || sharedReceipt.present || boundaryBlockers.length > 0);
+  const projectInstalled = Boolean(nativeReceipt.present || sharedBound || boundaryBlockers.length > 0);
   if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
     diagnostics.push({
       surface,
@@ -1646,6 +1751,7 @@ function inspectStatus({
     });
     claudeReport = inspectClaudeSurface({
       projectRoot,
+      root,
       home,
       sourceVersion,
       sourceCommitSha,

@@ -489,6 +489,26 @@ function addEntries(entries, seen, batch) {
   }
 }
 
+function physicalPath(entryPath) {
+  try {
+    return fs.realpathSync(entryPath);
+  } catch (_) {
+    return entryPath;
+  }
+}
+
+// Claude loads one skill once however many Claude paths link to its
+// directory. Entries resolving to one physical directory merge into the
+// first by path order; plugin entries merge only with their own plugin.
+function mergeByPhysicalPath(entries) {
+  const merged = new Map();
+  for (const entry of entries.slice().sort((left, right) => left.path.localeCompare(right.path))) {
+    const key = `${entry.discoverySource === 'plugin' ? entry.pluginId : ''}\0${physicalPath(entry.path)}`;
+    if (!merged.has(key)) merged.set(key, entry);
+  }
+  return [...merged.values()];
+}
+
 function scanRoots(entries, seen, roots, options) {
   for (const root of roots) addEntries(entries, seen, skillEntries(root.dir, { ...options, ...root }));
 }
@@ -530,12 +550,13 @@ function scanHost({ host, projectRoot, home, codexHome, inventoryNames }) {
       ...receiptNames(path.join(home, '.claude', '.dhpk-installed.json')),
       ...userAgents,
     ]);
+    // Claude Code loads only the Claude skill directories and enabled plugin
+    // skills. Shared projection and sibling artifact trees reach it through a
+    // Host Binding link in a Claude skill directory, never as roots of their
+    // own; binding ownership still resolves from the shared receipts above.
     scanRoots(entries, seen, [
       { dir: path.join(projectRoot, '.claude', 'skills'), scope: 'project', discoverySource: 'claude-project-skills', owned: claudeProject },
-      { dir: path.join(projectRoot, '.agents', 'skills'), scope: 'project', discoverySource: 'shared-projection', owned: projectAgents },
-      { dir: path.join(projectRoot, '.agents', 'claude-skills'), scope: 'project', discoverySource: 'claude-managed-skills', owned: claudeProject },
       { dir: path.join(home, '.claude', 'skills'), scope: 'user', discoverySource: 'claude-user-skills', owned: claudeUser },
-      { dir: path.join(home, '.agents', 'skills'), scope: 'user', discoverySource: 'user-agents-skills', owned: userAgents },
     ], { plugin: false, pluginId: null, inventoryNames });
     for (const plugin of claudePluginRoots(home, projectRoot)) {
       addEntries(entries, seen, skillEntries(path.join(plugin.installPath, 'skills'), {
@@ -548,7 +569,7 @@ function scanHost({ host, projectRoot, home, codexHome, inventoryNames }) {
       }));
     }
   }
-  return baselineFrom(entries);
+  return baselineFrom(host === 'codex' ? entries : mergeByPhysicalPath(entries));
 }
 
 function publicEntry(entry) {
