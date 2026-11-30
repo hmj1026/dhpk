@@ -40,7 +40,7 @@ const AGY_BLOCKED_CLASSIFICATIONS = Object.freeze([
 ]);
 
 // Codes status emits only as a warning. They need no remediation entry.
-const WARNING_ONLY_CODES = Object.freeze(['CODEX_PROBE_TIMEOUT']);
+const WARNING_ONLY_CODES = Object.freeze(['CODEX_PROBE_TIMEOUT', 'CLAUDE_SCOPE_UNATTRIBUTED']);
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
 
@@ -93,6 +93,17 @@ function claudeHostUpdate(diag, ctx) {
 
 function surfaceUpdateOrDoc(diag, ctx) {
   if (ctx.surfaceName === 'claude') return claudeHostUpdate(diag, ctx);
+  if (ctx.surfaceName === 'agy-plugin') {
+    return [
+      planBoundary.remediation('update',
+        `Preview the built AGY package, then run its direct installer update route. See ${docRef(DOC_SECTIONS.agy)}.`,
+        { command: agyCommand('plan', ctx) }),
+      verifyAgain(ctx),
+    ];
+  }
+  if (ctx.surfaceName === 'agent-plugin') {
+    return [pointToDoc('Use the client-owned update route for a managed package, or follow the linked-checkout rebuild step in the matrix.', DOC_SECTIONS.matrix), verifyAgain(ctx)];
+  }
   return [
     pointToDoc('Check the installed and source versions, then use the update route for this surface in the "Update / remove" column.', DOC_SECTIONS.matrix),
     verifyAgain(ctx),
@@ -176,6 +187,7 @@ const REMEDIATION_BY_CODE = Object.freeze({
   CACHE_DRIFT: surfaceUpdateOrDoc,
   SOURCE_MISMATCH: docAndVerify('Compare the text, JSON and registry evidence in this report.', DOC_SECTIONS.status),
   ENABLED_STATE_MISMATCH: docAndVerify('Compare the text and JSON evidence in this report.', DOC_SECTIONS.status),
+  UNMET_SKILL_DEPENDENCY: docAndVerify('Review the excluded dependency details in this report.', DOC_SECTIONS.status),
   SURFACE_STALE: staleSurface,
   COLLISION: collision,
   DUPLICATE_DISCOVERY: duplicateDiscovery,
@@ -216,4 +228,5 @@ module.exports = {
   WARNING_ONLY_CODES,
   completeSurfaceRemediation,
   docRef,
+  surfaceUpdateOrDoc,
 };

@@ -565,6 +565,43 @@ for (const [surface, hostDir, extension] of [
   });
 }
 
+test('agent-plugin status records the selected version manifest in JSON and text', () => {
+  const { home, codexHome, projectRoot, binDir } = setupCleanEnv('agent-version-source');
+  const preferred = path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json');
+  const fallback = path.join(home, '.agents', 'plugins', 'dhpk-agent', 'plugin.json');
+  const options = { home, codexHome, binDir };
+  const flags = ['--project-root', projectRoot, '--offline', '--strict'];
+  const single = ['agent-plugin', 'status', ...flags];
+  writeJson(fallback, { version: '0.82.0' });
+  for (const scenario of [
+    { local: JSON.stringify({ version: SOURCE_VERSION }), version: SOURCE_VERSION, path: preferred, fallback: false, state: 'CURRENT', exit: 0 },
+    { local: '{}', version: '0.82.0', path: fallback, fallback: true, state: 'DRIFT', exit: 1 },
+    { local: '{', version: '0.82.0', path: fallback, fallback: true, state: 'DRIFT', exit: 1 },
+  ]) {
+    writeFile(preferred, scenario.local);
+    const before = snapshotTree(home);
+    for (const args of [single, ['status', '--all', ...flags]]) {
+      const result = runInstallCli([...args, '--json'], options);
+      const surface = parseJson(result, 'agent-plugin version source').surfaces['agent-plugin'];
+      assert.equal(result.status, scenario.exit, result.stderr);
+      assert.equal(surface.state, scenario.state);
+      assert.equal(surface.scopes.user.installedVersion, scenario.version);
+      assert.equal(surface.scopes.user.resolvedPath, fs.realpathSync(path.dirname(preferred)));
+      assert.deepEqual(surface.scopes.user.versionSource, { manifestPath: fs.realpathSync(scenario.path), fallback: scenario.fallback });
+    }
+    const human = runInstallCli(single, options);
+    assert.ok(human.stdout.includes(`version-manifest=${fs.realpathSync(scenario.path)}`));
+    assert.equal(human.stdout.includes('Cursor-local manifest supplied no version'), scenario.fallback);
+    assert.deepEqual(snapshotTree(home), before);
+  }
+  writeJson(fallback, {});
+  const result = runInstallCli([...single, '--json'], options);
+  const { user } = parseJson(result, 'no version source').surfaces['agent-plugin'].scopes;
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(user.installedVersion, null);
+  assert.equal(user.versionSource, null);
+});
+
 test('status performs zero filesystem writes (including install-history) on installed codex-sync and cursor projects', () => {
   const { root, project, home, codexHome } = setupCleanEnv('installed-zero-writes');
   const xdgStateHome = path.join(root, 'xdg-state');
@@ -590,6 +627,88 @@ test('status performs zero filesystem writes (including install-history) on inst
 
   assert.strictEqual(fs.readFileSync(historyFile, 'utf8'), historyAfterInstall, 'status must not append install-history');
   assert.strictEqual(snapshotTree(root), beforeRoot, 'status must perform zero filesystem writes across project, home, and XDG_STATE_HOME');
+});
+
+test('status reuses receipt-recorded additive skill selections for Cursor and Codex Sync', () => {
+  const { root, project, home, codexHome } = setupCleanEnv('receipt-selection');
+  const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
+  const selections = [
+    ['codex-sync', 'merge-prep'],
+    ['cursor', 'harness-setup'],
+  ];
+  for (const [surface, skill] of selections) {
+    const install = runInstallCli([
+      surface, 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json', '--skill', skill,
+    ], cliOptions);
+    assert.strictEqual(install.status, 0, `${surface} install: ${install.stderr}`);
+
+    const status = runInstallCli([
+      surface, 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
+    ], cliOptions);
+    assert.strictEqual(status.status, 0, `${surface} status: ${status.stderr}\n${status.stdout}`);
+    const report = parseJson(status, `${surface} receipt selection`).surfaces[surface];
+    assert.strictEqual(report.state, 'CURRENT');
+    assert.ok(!report.diagnostics.some((diagnostic) => diagnostic.code === 'SURFACE_STALE'));
+    if (surface === 'cursor') assert.ok(!report.diagnostics.some((diagnostic) => diagnostic.code === 'UNMET_SKILL_DEPENDENCY'));
+  }
+});
+
+test('status reads historical shared bindings when hostBindings is absent', () => {
+  const { root, project, home, codexHome } = setupCleanEnv('historical-bindings');
+  const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
+  const install = runInstallCli([
+    'codex-sync', 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json', '--skill', 'merge-prep',
+  ], cliOptions);
+  assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
+  const sharedReceiptPath = path.join(project, '.agents', '.dhpk-installed.json');
+  const sharedReceipt = JSON.parse(fs.readFileSync(sharedReceiptPath, 'utf8'));
+  sharedReceipt.bindings = sharedReceipt.hostBindings;
+  delete sharedReceipt.hostBindings;
+  writeJson(sharedReceiptPath, sharedReceipt);
+  const status = runInstallCli([
+    'codex-sync', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
+  ], cliOptions);
+  assert.strictEqual(status.status, 0, `${status.stderr}\n${status.stdout}`);
+  assert.strictEqual(parseJson(status, 'historical bindings').surfaces['codex-sync'].state, 'CURRENT');
+});
+
+test('Cursor status explains expected dependency exclusions and the supported opt-in', () => {
+  const { root, project, home, codexHome } = setupCleanEnv('cursor-exclusion-notice');
+  const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
+  const install = runInstallCli([
+    'cursor', 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json',
+  ], cliOptions);
+  assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
+  const status = runInstallCli([
+    'cursor', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
+  ], cliOptions);
+  assert.strictEqual(status.status, 0, `${status.stderr}\n${status.stdout}`);
+  const report = parseJson(status, 'cursor exclusion notice').surfaces.cursor;
+  assert.strictEqual(report.state, 'CURRENT');
+  const notice = report.diagnostics.find((diagnostic) => diagnostic.code === 'UNMET_SKILL_DEPENDENCY');
+  assert.ok(notice, JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(notice.missingSkills, ['harness-setup']);
+  assert.match(notice.message, /harness-reviser/);
+  assert.match(notice.message, /--skill harness-setup/);
+});
+
+test('status preserves receipt-only selection drift after deriving overlays', () => {
+  const { root, project, home, codexHome } = setupCleanEnv('receipt-only-drift');
+  const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
+  const install = runInstallCli([
+    'cursor', 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json', '--skill', 'harness-setup',
+  ], cliOptions);
+  assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
+  const receiptPath = path.join(project, '.cursor', '.dhpk-installed.json');
+  const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+  receipt.selectionFingerprint = 'receipt-only-drift';
+  writeJson(receiptPath, receipt);
+  const status = runInstallCli([
+    'cursor', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
+  ], cliOptions);
+  assert.strictEqual(status.status, 1, `${status.stderr}\n${status.stdout}`);
+  const report = parseJson(status, 'receipt-only drift').surfaces.cursor;
+  assert.ok(report.diagnostics.some((diagnostic) => diagnostic.code === 'SURFACE_STALE'));
 });
 
 run('dhpk-install-status');

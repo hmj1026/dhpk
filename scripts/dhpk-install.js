@@ -60,7 +60,7 @@ function main(argv) {
     const recovering = request.action === 'recover';
     const before = recovering ? null : receipt(hostDirs[request.surface]);
     const { inventory, ...manifests } = request.action === 'recover' ? {} : loadManifests();
-    const result = execute(request, inventory, { ...manifests, root, sourceVersion });
+    const result = execute(request, inventory, { ...manifests, root, sourceVersion, env: process.env });
     const exitCode = result.exitCode ?? (result.lifecycle.verdict === 'BLOCKED' ? 2 : 0);
     formatResult(request, result);
     if (request.action !== 'status') {
