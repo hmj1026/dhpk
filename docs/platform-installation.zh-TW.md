@@ -330,6 +330,7 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   `ASSET_RECEIPT_STALE`、`VERSION_PIN_MISMATCH`）回傳 `1`；存在阻擋診斷（邊界阻擋、探測失敗、
   無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。Codex 或 Cursor 的專案同步計畫
   若有 `UNOWNED_COLLISION`，status 會回報 `BLOCKED` 並列出各路徑的採用指引。
+- **Claude 重複的修復建議**：Claude 的 `DUPLICATE_DISCOVERY` 會依類別列出受影響的 identity，並在 Claude surface 與彙總的 `--all` 結果加入結構化 `remediation[]`。receipt-owned 的專案 binding 與已啟用的 plugin skill 並存時，會得到 `update` 項目，其 `command` 以自動偵測 plugin 的方式執行 Claude 專案更新：保留 plugin 項目、撤回專案 Claude binding，共用內容與 Codex、Cursor、AGY 的 binding 不變。plugin catalog 無法讀取時，summary 會指向下方的 `CLAUDE_PLUGIN_STATE_UNKNOWN` 復原步驟。dhpk 不擁有的項目或兩個重疊的 plugin 則得到 `command: null` 的 `manual-inspection` 項目；status 不會提供刪除使用者內容的指令。
 
 <a id="plan-json-boundary-remediation"></a>
 

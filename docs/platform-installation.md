@@ -356,6 +356,17 @@ write ownership; adapter characterization alone never enables mutation.
   diagnostics exist (boundary blockers, failed probes, invalid registries or
   receipts, `AMBIGUOUS_TARGETS`). An `UNOWNED_COLLISION` in the Codex or Cursor
   project-sync plan blocks status and reports adoption guidance for each affected path.
+- **Claude duplicate remediation**: a Claude `DUPLICATE_DISCOVERY` names the
+  affected identities by class and adds structured `remediation[]` entries to
+  the Claude surface and to the aggregated `--all` result. A receipt-owned
+  project binding beside an enabled plugin skill gets an `update` entry whose
+  `command` runs the Claude-targeted project update with automatic plugin
+  detection: the plugin entry stays, the project Claude binding is withdrawn,
+  and shared content plus Codex, Cursor and AGY bindings are kept. When the
+  plugin catalog is unreadable the summary points to the
+  `CLAUDE_PLUGIN_STATE_UNKNOWN` recovery steps below. An entry dhpk does not own
+  or two overlapping plugins get a `manual-inspection` entry with `command:
+  null`; status never offers a command that deletes user-owned content.
 
 <a id="plan-json-boundary-remediation"></a>
 
