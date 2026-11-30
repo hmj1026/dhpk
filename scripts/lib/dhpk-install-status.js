@@ -33,7 +33,11 @@ const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
-const LEGACY_PLUGINS_RE = /(?:^|[\\/])plugins(?:[\\/]|$)/;
+// Retired in-checkout package roots (release 0.79.0 moved them to dist/). A bare `plugins`
+// segment is not legacy: Claude Code keeps marketplaces and caches under ~/.claude/plugins, and
+// the repo-root plugins/dhpk is the current Codex Public Plugin. The user `.agents/plugins/dhpk-agent`
+// root is current too.
+const LEGACY_PLUGINS_RE = /(?<!(?:^|[\\/])\.agents)(?:^|[\\/])plugins[\\/]dhpk-(?:agent|agy|cursor)(?:[\\/]|$)/;
 const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/;
 
 function lstatOrNull(targetPath) {
@@ -1078,6 +1082,17 @@ function nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface) 
   return blockers;
 }
 
+function hasSharedHostBinding(sharedReceipt, hostKind) {
+  if (sharedReceipt && sharedReceipt.present && !sharedReceipt.valid) return true;
+  const data = sharedReceipt && sharedReceipt.valid ? sharedReceipt.data : null;
+  if (!data || typeof data !== 'object') return false;
+  return ['hostBindings', 'bindings'].some((key) => {
+    const map = data[key];
+    return Boolean(map) && typeof map === 'object' && !Array.isArray(map)
+      && Object.prototype.hasOwnProperty.call(map, hostKind);
+  });
+}
+
 function inspectProjectHostSyncSurface({
   surface,
   hostKind,
@@ -1105,7 +1120,10 @@ function inspectProjectHostSyncSurface({
   const sharedReceiptPath = path.join(agentsPath, '.dhpk-installed.json');
   const nativeReceipt = readBoundedJson(receiptPath);
   const sharedReceipt = readBoundedJson(sharedReceiptPath);
-  const hasProjectDirs = Boolean(lstatOrNull(hostPath) || lstatOrNull(agentsPath));
+  // The shared `.agents/` directory is written by every project-sync host, so it is not evidence
+  // for this host; the host directory, its own receipt, or its shared-receipt binding is.
+  const sharedBound = hasSharedHostBinding(sharedReceipt, hostKind);
+  const hasProjectDirs = Boolean(lstatOrNull(hostPath) || nativeReceipt.present || sharedBound);
 
   const { plan: planReport, collisions, blockers } = hasProjectDirs && boundaryBlockers.length === 0
     ? inspectProjectSyncPlan({ host: hostKind, projectRoot, sourceRoot: root, mode: nativeReceipt.valid ? nativeReceipt.data?.mode : null, env })
@@ -1173,7 +1191,7 @@ function inspectProjectHostSyncSurface({
     : (sharedReceipt.valid && sharedReceipt.data && typeof sharedReceipt.data.sourceVersion === 'string'
       ? sharedReceipt.data.sourceVersion
       : null);
-  const projectInstalled = Boolean(nativeReceipt.present || sharedReceipt.present || boundaryBlockers.length > 0);
+  const projectInstalled = Boolean(nativeReceipt.present || sharedBound || boundaryBlockers.length > 0);
   if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
     diagnostics.push({
       surface,
