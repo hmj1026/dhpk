@@ -10,7 +10,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { addCursorCacheDriftWarnings } = require('../scripts/lib/install-adapters/cursor-plan');
+const { addCursorCacheDriftWarnings } = require('../scripts/lib/install-adapters/project-sync');
 const { installerEnv, runCaptured } = require('../scripts/lib/install-adapters/codex-cli');
 const { projectRoot } = require('./_lib/install-codex-skills-fixtures');
 

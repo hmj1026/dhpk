@@ -2,7 +2,7 @@
 
 // Read-only cross-scope and cross-Host installation inspection (#1586).
 // Performs zero filesystem writes; reuses plan-boundary-envelope (#1584),
-// duplicate-discovery (#1583), host-cli-probe (#1581), cursor-plan,
+// duplicate-discovery (#1583), host-cli-probe (#1581), project-sync,
 // agy-plugin-install, and project-agent-projection-publisher.
 
 const crypto = require('node:crypto');
@@ -10,13 +10,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
+const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
-const { createDuplicateDiscoveryReport } = require('./duplicate-discovery');
+const {
+  createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
+  probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins,
+} = require('./host-observation');
+const { recordAppliesToProject, resolveApplicableClaudePluginRecords, evaluateVersionPins } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
-const { addCursorCacheDriftWarnings } = require('./install-adapters/cursor-plan');
-const { installerEnv, runCaptured } = require('./install-adapters/codex-cli');
-const { inspectProjectProjectionBoundaries } = require('./project-agent-projection-publisher');
+const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
+const { inspectProjectionBlockers, inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
   resolveAgyInstallCandidates,
@@ -27,13 +30,9 @@ const {
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const MAX_READ_BYTES = 4 * 1024 * 1024;
-const PROBE_TIMEOUT_MS = 15000;
-const ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]|\r/g;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
 const LEGACY_PLUGINS_RE = /(?:^|[\\/])plugins(?:[\\/]|$)/;
 const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/;
-const LEGACY_JOURNAL_NAME = /^\.dhpk-transaction-(\d{8}T\d{6}Z-\d+)\.json$/;
-const HOST_JOURNAL_PHASES = new Set(['committed', 'rolled_back', 'active', 'rollback_incomplete']);
 
 function lstatOrNull(targetPath) {
   try {
@@ -268,135 +267,6 @@ function normalizePathSafe(candidate) {
   }
 }
 
-function recordAppliesToProject(record, projectRoot) {
-  const scope = record && record.scope ? record.scope : 'user';
-  if (scope === 'user' || scope === 'managed') return true;
-  if (scope !== 'project' && scope !== 'local') return false;
-  if (typeof record.projectPath !== 'string' || !path.isAbsolute(record.projectPath)) return false;
-  const root = normalizePathSafe(record.projectPath);
-  const project = normalizePathSafe(projectRoot);
-  const relative = path.relative(root, project);
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-}
-
-function parseClaudeTextPluginList(stdout) {
-  const clean = String(stdout || '').replace(ANSI_PATTERN, '');
-  const lines = clean.split('\n');
-  let section = 'installed';
-  const blocks = [];
-  let current = null;
-  let lastField = null;
-
-  const flush = () => {
-    if (!current) return;
-    while (current.rawLines.length > 0 && current.rawLines[current.rawLines.length - 1].trim() === '') {
-      current.rawLines.pop();
-    }
-    blocks.push({
-      id: current.id,
-      section: current.section,
-      version: current.version,
-      readFromFolder: current.readFromFolder,
-      path: current.path,
-      scope: current.scope,
-      enabled: current.enabled,
-      statusText: current.statusText,
-      rawBlock: current.rawLines.join('\n'),
-    });
-    current = null;
-    lastField = null;
-  };
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (/^Installed\s+plugins:/i.test(trimmed)) { flush(); section = 'installed'; continue; }
-    if (/^Session-only\s+plugins/i.test(trimmed)) { flush(); section = 'session'; continue; }
-    if (/^Synced\s+from/i.test(trimmed)) { flush(); section = 'synced'; continue; }
-    if (/^Built-in\s+plugins:/i.test(trimmed)) { flush(); section = 'builtin'; continue; }
-
-    const headerMatch = /^\s*(?:[❯•*-]\s*)?([A-Za-z0-9._-]+@[A-Za-z0-9._-]+)\s*$/.exec(line);
-    if (headerMatch) {
-      flush();
-      current = {
-        id: headerMatch[1],
-        section,
-        version: null,
-        readFromFolder: null,
-        path: null,
-        scope: null,
-        enabled: null,
-        statusText: null,
-        rawLines: [line],
-      };
-      continue;
-    }
-
-    if (!current) continue;
-    if (trimmed === '') {
-      current.rawLines.push(line);
-      lastField = null;
-      continue;
-    }
-    current.rawLines.push(line);
-
-    const fieldMatch = /^\s*(Version|Read\s*from|Path|Scope|Status)\s*:\s*(.*)$/i.exec(line);
-    if (fieldMatch) {
-      const key = fieldMatch[1].toLowerCase().replace(/\s+/g, '');
-      const val = fieldMatch[2].trim();
-      lastField = key;
-      if (key === 'version') current.version = val || null;
-      else if (key === 'readfrom') current.readFromFolder = val || null;
-      else if (key === 'path') current.path = val || null;
-      else if (key === 'scope') current.scope = val ? val.toLowerCase() : null;
-      else if (key === 'status') {
-        current.statusText = val;
-        if (/\b(?:enabled|loaded)\b/i.test(val)) current.enabled = true;
-        else if (/\bdisabled\b/i.test(val)) current.enabled = false;
-      }
-    } else if (lastField === 'path' || lastField === 'readfrom') {
-      const fieldName = lastField === 'path' ? 'path' : 'readFromFolder';
-      current[fieldName] = `${current[fieldName] || ''}${trimmed}`;
-    }
-  }
-  flush();
-  return blocks;
-}
-
-function runProbe(command, args, { cwd, env, spawn }) {
-  const result = runHostCliProbe(command, args, {
-    cwd,
-    env,
-    timeoutMs: PROBE_TIMEOUT_MS,
-    reapGroup: 'always',
-    spawn,
-  });
-  const evidence = hostCliProbeEvidence(result, redactSensitiveText);
-  return {
-    command: result.command,
-    args,
-    exitCode: evidence.exitCode,
-    signal: evidence.signal,
-    timedOut: evidence.timedOut,
-    durationMs: evidence.durationMs,
-    stdoutTail: evidence.stdoutTail,
-    stderrTail: evidence.stderrTail,
-    stdout: result.stdout,
-    stderr: result.stderr,
-    errorCode: result.error && result.error.code ? result.error.code : null,
-    outputLimited: Boolean(result.outputLimited),
-  };
-}
-
-function classifyProbeOutcome(probe) {
-  if (!probe) return { status: 'NOT_RUN', reason: 'offline', failed: false };
-  if (probe.errorCode === 'ENOENT') return { status: 'CLI_NOT_INSTALLED', reason: 'host-cli-missing', failed: false };
-  if (probe.timedOut) return { status: 'PROBE_FAILED', reason: 'host-cli-timeout', failed: true };
-  if (probe.outputLimited || probe.errorCode || probe.exitCode !== 0) {
-    return { status: 'PROBE_FAILED', reason: 'host-cli-failed', failed: true };
-  }
-  return { status: 'OK', reason: null, failed: false };
-}
-
 function readEnabledPluginsMap(filePath) {
   const parsed = readBoundedJson(filePath);
   if (!parsed.present) return { present: false, valid: true, map: {} };
@@ -408,17 +278,6 @@ function readEnabledPluginsMap(filePath) {
     return { present: true, valid: false, map: {}, error: 'enabledPlugins must be an object' };
   }
   return { present: true, valid: true, map: enabled || {} };
-}
-
-function effectiveEnabledFromSettings(pluginId, settingsLayers) {
-  let value = null;
-  for (const layer of settingsLayers) {
-    if (layer && layer.valid && Object.prototype.hasOwnProperty.call(layer.map, pluginId)
-      && typeof layer.map[pluginId] === 'boolean') {
-      value = layer.map[pluginId];
-    }
-  }
-  return value;
 }
 
 function checkVersionPins(projectRoot, versionsToCheck) {
@@ -440,30 +299,7 @@ function checkVersionPins(projectRoot, versionsToCheck) {
       error: parsed.error || 'invalid dhpk-versions.json', verifiedRanges: [], incompatibleRanges: [], flagged: [],
     };
   }
-  const toPrefixes = (entries) => (Array.isArray(entries) ? entries : [])
-    .map((item) => (item && typeof item.range === 'string' ? item.range.trim().replace(/\.x$/, '').replace(/\.+$/, '') : ''))
-    .filter(Boolean);
-  const verifiedPrefixes = toPrefixes(parsed.data.verified);
-  const incompatPrefixes = toPrefixes(parsed.data.incompatible);
-  const matches = (ver, prefixes) => prefixes.some((prefix) => ver === prefix || ver.startsWith(`${prefix}.`));
-  const flagged = [];
-  for (const ver of [...new Set(versionsToCheck.filter(Boolean))].sort()) {
-    if (matches(ver, incompatPrefixes)) flagged.push({ version: ver, status: 'incompatible' });
-    else if (!matches(ver, verifiedPrefixes)) flagged.push({ version: ver, status: 'unverified' });
-  }
-  let state = 'verified';
-  if (flagged.some((item) => item.status === 'incompatible')) state = 'incompatible';
-  else if (flagged.length > 0) state = 'unverified';
-  return {
-    present: true,
-    valid: true,
-    state,
-    path: pinPath,
-    linkHealth,
-    verifiedRanges: verifiedPrefixes,
-    incompatibleRanges: incompatPrefixes,
-    flagged,
-  };
+  return { present: true, valid: true, path: pinPath, linkHealth, ...evaluateVersionPins(parsed.data, versionsToCheck) };
 }
 
 function inspectAssetReceipt(projectRoot, sourceVersion) {
@@ -522,6 +358,7 @@ function inspectAssetReceipt(projectRoot, sourceVersion) {
   const modifiedPaths = [];
   const missingPaths = [];
   const unsafePaths = [];
+  const classifications = [];
   for (const entry of parsed.data.entries) {
     if (!entry || typeof entry !== 'object' || !anchors[entry.anchor] || typeof entry.path !== 'string'
       || typeof entry.sha256 !== 'string') {
@@ -544,18 +381,24 @@ function inspectAssetReceipt(projectRoot, sourceVersion) {
     }
     const filePath = path.join(anchors[entry.anchor], ...entry.path.split('/'));
     const stat = lstatOrNull(filePath);
+    let classification;
     if (!stat) {
+      classification = 'missing';
       summary.missing += 1;
       missingPaths.push(filePath);
     } else if (stat.isSymbolicLink() || !stat.isFile()) {
+      classification = 'unsafe';
       summary.unsafe += 1;
       unsafePaths.push(filePath);
     } else if (sha256File(filePath) === entry.sha256) {
+      classification = 'unchanged';
       summary.unchanged += 1;
     } else {
+      classification = 'user-modified';
       summary.modified += 1;
       modifiedPaths.push(filePath);
     }
+    classifications.push({ anchor: entry.anchor, path: entry.path, state: classification });
   }
 
   const receiptVersion = typeof parsed.data.source_version === 'string' ? parsed.data.source_version : null;
@@ -575,6 +418,7 @@ function inspectAssetReceipt(projectRoot, sourceVersion) {
     sourceVersion: receiptVersion,
     entryCount: parsed.data.entries.length,
     summary,
+    classifications,
     modifiedPaths,
     missingPaths,
     unsafePaths,
@@ -675,32 +519,20 @@ function inspectClaudeSurface({
     }
   }
 
-  const registryEntries = [];
-  if (installedRead.valid && installedRead.data && installedRead.data.plugins && typeof installedRead.data.plugins === 'object') {
-    for (const [pluginId, rawRecords] of Object.entries(installedRead.data.plugins)) {
-      if (!isDhpkPluginId(pluginId)) continue;
-      for (const record of Array.isArray(rawRecords) ? rawRecords : [rawRecords]) {
-        if (!record || typeof record !== 'object') continue;
-        const scope = record.scope || 'user';
-        if (!recordAppliesToProject({ ...record, scope }, projectRoot)) continue;
-        const explicitEnabled = effectiveEnabledFromSettings(pluginId, settingsLayers);
-        const enabled = explicitEnabled !== null ? explicitEnabled : (typeof record.enabled === 'boolean' ? record.enabled : null);
-        if (record.installPath) {
-          effectivePaths.push(inspectLink(record.installPath, { label: `registry:${pluginId}`, scope }));
-        }
-        registryEntries.push({
-          id: pluginId,
-          scope,
-          version: typeof record.version === 'string' ? record.version : null,
-          installPath: typeof record.installPath === 'string' ? record.installPath : null,
-          gitCommitSha: typeof record.gitCommitSha === 'string' ? record.gitCommitSha : null,
-          projectPath: typeof record.projectPath === 'string' ? record.projectPath : null,
-          enabled,
-          raw: record,
-        });
-      }
-    }
-  }
+  const registryEntries = resolveApplicableClaudePluginRecords(installedRead.valid ? installedRead.data : null, {
+    projectRoot,
+    pluginIds: isDhpkPluginId,
+    settingsChain: settingsLayers,
+  }).map(({ id, scope, enabled, raw }) => {
+    if (raw.installPath) effectivePaths.push(inspectLink(raw.installPath, { label: `registry:${id}`, scope }));
+    return {
+      id, scope, enabled, raw,
+      version: typeof raw.version === 'string' ? raw.version : null,
+      installPath: typeof raw.installPath === 'string' ? raw.installPath : null,
+      gitCommitSha: typeof raw.gitCommitSha === 'string' ? raw.gitCommitSha : null,
+      projectPath: typeof raw.projectPath === 'string' ? raw.projectPath : null,
+    };
+  });
 
   let marketplaceInfo = null;
   if (marketplacesRead.valid && marketplacesRead.data && marketplacesRead.data.dhpk && typeof marketplacesRead.data.dhpk === 'object') {
@@ -726,9 +558,9 @@ function inspectClaudeSurface({
   let jsonEntries = [];
 
   if (!offline) {
-    textProbe = runProbe('claude', ['plugin', 'list'], { cwd: projectRoot, env: probeEnv, spawn });
+    textProbe = probeClaudePluginState({ projectRoot, env: probeEnv, spawn, format: 'text', includeProbe: true });
     textOutcome = classifyProbeOutcome(textProbe);
-    jsonProbe = preJsonProbe || runProbe('claude', ['plugin', 'list', '--json'], { cwd: projectRoot, env: probeEnv, spawn });
+    jsonProbe = preJsonProbe || probeClaudePluginState({ projectRoot, env: probeEnv, spawn, includeProbe: true });
     jsonOutcome = classifyProbeOutcome(jsonProbe);
 
     if (textOutcome.failed) {
@@ -1070,45 +902,6 @@ function inspectClaudeSurface({
   };
 }
 
-function legacyHostTransactionBlockers(projectRoot, hostDir, surface) {
-  const blockers = [];
-  const directory = path.join(projectRoot, hostDir);
-  let names;
-  try {
-    names = fs.readdirSync(directory).sort();
-  } catch (_) {
-    return blockers;
-  }
-  for (const name of names) {
-    const match = LEGACY_JOURNAL_NAME.exec(name);
-    if (!match) continue;
-    const journalPath = path.join(directory, name);
-    const relPath = `${hostDir}/${name}`;
-    let phase = 'unreadable';
-    let journalVersion = null;
-    try {
-      const doc = JSON.parse(fs.readFileSync(journalPath, 'utf8'));
-      phase = HOST_JOURNAL_PHASES.has(doc && doc.phase) ? doc.phase : 'unreadable';
-      if (doc && typeof doc.plugin_version === 'string') journalVersion = doc.plugin_version;
-    } catch (_) {
-      phase = 'unreadable';
-    }
-    if (phase === 'active' || phase === 'rollback_incomplete' || phase === 'unreadable') {
-      blockers.push(planBoundary.blocker({
-        reasonCode: 'LEGACY_HOST_JOURNAL',
-        journalVersion,
-        message: `${relPath}: ${surface} transaction ${match[1]} is ${phase}`,
-        affectedPaths: [relPath],
-        remediation: planBoundary.transitionRecoverRemediation({
-          transitionVersion: '0.74.x',
-          recoverCommand: 'dhpk-install --recover',
-        }),
-      }));
-    }
-  }
-  return blockers;
-}
-
 function nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface) {
   const relPath = `${hostDir}/.dhpk-installed.json`;
   const receiptPath = path.join(projectRoot, relPath);
@@ -1166,73 +959,6 @@ function nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface) 
   return blockers;
 }
 
-function projectionBoundaryBlockers(projectRoot, surface) {
-  return inspectProjectProjectionBoundaries({ projectRoot }).map((finding) => {
-    const base = { message: `${finding.path}: ${finding.message}`, affectedPaths: [finding.path] };
-    const receiptVersion = finding.generatorVersion || finding.sourceVersion || null;
-    switch (finding.kind) {
-      case 'journal-held':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'HELD_PROJECTION_JOURNAL',
-          journalVersion: finding.schema,
-          remediation: planBoundary.transitionRecoverRemediation({
-            transitionVersion: finding.recoveryRelease,
-            recoverCommand: 'dhpk-install --recover',
-          }),
-        });
-      case 'journal-schema':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'UNSUPPORTED_PROJECTION_TRANSACTION',
-          journalVersion: finding.schema,
-          remediation: finding.recoveryRelease
-            ? planBoundary.transitionRecoverRemediation({
-              transitionVersion: finding.recoveryRelease,
-              recoverCommand: 'dhpk-install --recover',
-            })
-            : planBoundary.manualRemediation(`Inspect ${finding.path}; no release recovers this schema.`),
-        });
-      case 'receipt-fingerprint-missing':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'MISSING_FINGERPRINT_ALGORITHM',
-          receiptVersion,
-          remediation: planBoundary.versionBoundaryRemediation({
-            updateCommand: `dhpk-install ${surface} update --project-root ${planBoundary.shellWord(projectRoot)}`,
-            uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-          }),
-        });
-      case 'receipt-fingerprint-unsupported':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'UNSUPPORTED_FINGERPRINT_ALGORITHM',
-          receiptVersion,
-          remediation: planBoundary.versionBoundaryRemediation({
-            updateCommand: `dhpk-install ${surface} update --project-root ${planBoundary.shellWord(projectRoot)}`,
-            uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-          }),
-        });
-      case 'receipt-generator-superseded':
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: 'SUPERSEDED_GENERATOR_VERSION',
-          receiptVersion,
-          remediation: planBoundary.versionBoundaryRemediation({
-            updateCommand: `dhpk-install ${surface} update --project-root ${planBoundary.shellWord(projectRoot)}`,
-            uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-          }),
-        });
-      default:
-        return planBoundary.blocker({
-          ...base,
-          reasonCode: finding.kind === 'receipt-unreadable' ? 'INVALID_SHARED_PROJECTION_RECEIPT' : 'UNSAFE_SHARED_PROJECTION',
-          remediation: planBoundary.manualRemediation(`Inspect ${finding.path}; this release cannot read it.`),
-        });
-    }
-  });
-}
-
 function inspectProjectHostSyncSurface({
   surface,
   hostKind,
@@ -1250,8 +976,7 @@ function inspectProjectHostSyncSurface({
   const diagnostics = [];
   const effectivePaths = [];
   const boundaryBlockers = [
-    ...legacyHostTransactionBlockers(projectRoot, hostDir, surface),
-    ...projectionBoundaryBlockers(projectRoot, surface),
+    ...inspectProjectionBlockers({ projectRoot, installerHosts: [hostDir], surface }).blockers,
     ...nativeReceiptBoundaryBlockers(projectRoot, hostDir, profiles, surface),
   ];
 
@@ -1263,39 +988,10 @@ function inspectProjectHostSyncSurface({
   const sharedReceipt = readBoundedJson(sharedReceiptPath);
   const hasProjectDirs = Boolean(lstatOrNull(hostPath) || lstatOrNull(agentsPath));
 
-  let planReport = null;
-  let collisions = [];
-  if (hasProjectDirs && boundaryBlockers.length === 0) {
-    const outcome = runCaptured(installerEnv({
-      host: hostKind,
-      pluginRoot: root,
-      installerRoot: root,
-      projectRoot,
-      mode: nativeReceipt.valid && nativeReceipt.data && nativeReceipt.data.mode === 'copy' ? 'copy' : 'symlink',
-      modeExplicit: Boolean(nativeReceipt.valid && nativeReceipt.data && nativeReceipt.data.mode),
-      update: true,
-      plan: true,
-      json: true,
-      historyDelegated: true,
-      baseEnv: { ...env, PATH: '' },
-    }));
-    try {
-      planReport = JSON.parse(outcome.stdout);
-    } catch (_) {
-      planReport = null;
-    }
-    if (planReport && Array.isArray(planReport.collisions)) {
-      collisions = planReport.collisions;
-    }
-    if (planReport && planReport.verdict === 'BLOCKED' && Array.isArray(planReport.blockers)) {
-      for (const blocker of planReport.blockers) {
-        if (blocker.reasonCode === 'UNOWNED_COLLISION') continue;
-        if (!boundaryBlockers.some((b) => b.reasonCode === blocker.reasonCode)) {
-          boundaryBlockers.push(blocker);
-        }
-      }
-    }
-  }
+  const { plan: planReport, collisions, blockers } = hasProjectDirs && boundaryBlockers.length === 0
+    ? inspectProjectSyncPlan({ host: hostKind, projectRoot, sourceRoot: root, mode: nativeReceipt.valid ? nativeReceipt.data?.mode : null, env })
+    : { plan: null, collisions: [], blockers: [] };
+  boundaryBlockers.push(...blockers);
 
   for (const blocker of boundaryBlockers) {
     diagnostics.push({
@@ -1528,7 +1224,7 @@ function inspectCodexNativeSurface({
   let cliRecord = null;
   if (!offline) {
     const probeEnv = { ...env, HOME: home, CODEX_HOME: codexHome };
-    const probe = runProbe('codex', ['plugin', 'list', '--json'], { cwd: projectRoot, env: probeEnv, spawn });
+    const probe = probeCodexPluginState({ projectRoot, env: probeEnv, spawn, timeoutMs: 15000, includeProbe: true });
     cliProbe = hostCliProbeEvidence(probe, redactSensitiveText);
     const outcome = classifyProbeOutcome(probe);
     if (outcome.failed) {
@@ -1543,11 +1239,7 @@ function inspectCodexNativeSurface({
       });
     } else if (outcome.status === 'OK') {
       try {
-        const payload = JSON.parse(String(probe.stdout || ''));
-        if (!payload || typeof payload !== 'object' || !Array.isArray(payload.installed)) {
-          throw new Error('expected object with installed array');
-        }
-        const match = payload.installed.find((entry) => entry && entry.pluginId === 'dhpk@dhpk');
+        const match = parseCodexInstalledPlugins(probe.stdout).find((entry) => entry && entry.pluginId === 'dhpk@dhpk');
         if (!match) cliStatus = 'AVAILABLE';
         else {
           cliRecord = match;
@@ -1626,7 +1318,7 @@ function inspectCodexNativeSurface({
 function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sourceCommitSha }) {
   const diagnostics = [];
   const effectivePaths = [];
-  const boundaryBlockers = projectionBoundaryBlockers(projectRoot, 'agent-plugin');
+  const boundaryBlockers = inspectSharedProjectionBlockers(projectRoot, { surface: 'agent-plugin' });
   for (const blocker of boundaryBlockers) {
     diagnostics.push({
       surface: 'agent-plugin',
@@ -1892,7 +1584,7 @@ function inspectStatus({
   if (needClaudeDiscovery) {
     let preJsonProbe = null;
     if (!offline) {
-      preJsonProbe = runProbe('claude', ['plugin', 'list', '--json'], { cwd: projectRoot, env: { ...env, HOME: home }, spawn });
+      preJsonProbe = probeClaudePluginState({ projectRoot, env: { ...env, HOME: home }, spawn, includeProbe: true });
       probes.claude = preJsonProbe;
     }
     const claudeDiscoveryPre = createDuplicateDiscoveryReport({

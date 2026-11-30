@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## 0.84.1 — 2026-11-30 — Install-history, status, and Bash-guard fixes with package conformance and architecture consolidation
+
+- **fix(install-status)** — Report a classification for each path recorded in a valid Asset Receipt.
+- **fix(distribution)** — Fix nested project version advice, require dhpk-lite in package verification, and preserve filenames that extend SKILL.md during reference rewriting.
+- **fix(install-status)** — Report unowned Codex and Cursor Project Sync collisions as blocked in status, with adoption guidance for each path.
+- **fix(install-history)** — Reuse the shared Install History writer for asset installation when available, retain Python-only recording, and report legacy Host receipts as blocked.
+- **fix(bash-guard)** — Writing .env templates uses the credential-policy exemption list, so .env.dist stays writable and .env.schema does not.
+- **fix(install)** — Record recovery receipt versions from the selected Host in Install History.
+- **fix(distribution)** — Fix published package links to nested skill references written relative to the package root.
+- **refactor(bash-guard)** — Credential Verdict and Git Verdict read command-head code through one command_code interface.
+
 ## 0.84.0 — 2026-11-27 — Installation reliability: status inspection, boundary envelopes, asset receipts, and cross-Host duplicate discovery
 
 - **feat(install-codex-sync)** — `codex-sync` now discovers the Shared Project Projection directly (ADR-0042), and `--update` retires unchanged receipt-owned Codex skill links or copies that the projection proves; a stale source-checkout projection keeps the copy and reports `COMPATIBILITY_PROJECTION_STALE`.

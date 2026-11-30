@@ -33,7 +33,7 @@ const {
   AGY_PROJECT_PROBE_ADAPTER,
   AGY_PROJECT_PROBE_CLAIMS,
   DIRECT_FILE_SHAPE,
-} = require('../lib/project-agent-provider-adapters');
+} = require('../lib/shared-projection-bindings');
 
 const STATUSES = ['PASS', 'FAIL', 'NOT_RUN', 'NOT_CONFIGURED', 'SKIP_INCOMPATIBLE', 'BLOCKED', 'UNAVAILABLE'];
 const DEFAULT_CODEX_PROBE_TIMEOUT_MS = 30_000;

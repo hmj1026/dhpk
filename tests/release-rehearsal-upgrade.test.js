@@ -80,11 +80,13 @@ function seedFixtureRepo({
   copyLocalModuleClosure(repo, [
     'scripts/ci/install-agy-plugin.js',
     'scripts/ci/check-duplicate-discovery.js',
+    'scripts/lib/host-registry-state.js',
   ]);
   copyFromRoot(repo, 'scripts/hooks/_lib/install-health.sh');
   copyFromRoot(repo, 'scripts/hooks/_lib/advise-once.sh');
   copyFromRoot(repo, 'scripts/hooks/_lib/detect-stack-hints.sh');
   copyFromRoot(repo, 'scripts/hooks/_lib/session-env.sh');
+  copyFromRoot(repo, 'scripts/hooks/_lib/plugin-root.sh');
 
   writeJson(path.join(repo, 'manifests', 'distribution-inventory.json'), {
     schema: 'dhpk.distribution-inventory.v2',
@@ -537,12 +539,39 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   writeClaudeStub(stubs);
   writeCodexStub(stubs);
   const callLog = path.join(tmp, 'claude-calls.log');
+  const { runHostCliProbe } = require('../scripts/lib/host-cli-probe');
+  const projectSteps = [];
+  const projectScripts = {
+    'install-codex-skills.sh': 'codex',
+    'install-cursor-harness.sh': 'cursor',
+  };
+  const probeRunner = (command, args, options) => {
+    const script = path.basename(args[0] || '');
+    if (script === 'check-duplicate-discovery.js') {
+      const project = args[args.indexOf('--project-root') + 1];
+      for (const host of ['codex', 'cursor']) {
+        assert.strictEqual(JSON.parse(fs.readFileSync(
+          path.join(project, `.${host}`, '.dhpk-installed.json'), 'utf8',
+        )).plugin_version, '1.1.0');
+      }
+      projectSteps.push('observe');
+    } else if (command === 'bash' && Object.hasOwn(projectScripts, script) && !args.includes('--plan')) {
+      const step = args.includes('--uninstall') ? 'rollback' : args.includes('--update') ? 'update' : 'baseline';
+      projectSteps.push(`${projectScripts[script]}:${step}`);
+    }
+    return runHostCliProbe(command, args, options);
+  };
 
   const report = rehearseReleaseUpgrade({
     repoRoot: repo,
+    probeRunner,
     env: { ...process.env, PATH: minimalPathWithoutHosts(stubs), CLAUDE_CALL_LOG: callLog },
   });
   assert.strictEqual(report.verdict, 'PASS', JSON.stringify(report.diagnostics));
+  assert.deepStrictEqual(projectSteps, [
+    'codex:baseline', 'cursor:baseline', 'codex:update', 'cursor:update',
+    'codex:update', 'cursor:update', 'observe', 'cursor:rollback', 'codex:rollback',
+  ]);
   assert.strictEqual(report.stages.claudeMarketplaceMigration.cliMigration.status, 'PASS');
   const calls = fs.readFileSync(callLog, 'utf8');
   assert.match(calls, /legacy-marketplace/);

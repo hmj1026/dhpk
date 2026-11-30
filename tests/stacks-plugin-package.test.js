@@ -146,8 +146,7 @@ function installFakeModule(root, name, hookFile, body) {
   fs.writeFileSync(path.join(dir, hookFile), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
 }
 
-function runHook(script, { modules, command, project } = {}) {
-  const root = stacksPackage();
+function runHook(script, { modules, command, project, root = stacksPackage() } = {}) {
   const env = { ...process.env, CLAUDE_PROJECT_DIR: project || makeTempDir('dhpk-stacks-proj-') };
   delete env.CLAUDE_PLUGIN_OPTION_MODULES;
   delete env.DHPK_ACTIVE_MODULES;
@@ -169,10 +168,38 @@ test('testStacksBashDispatch_enabledModuleGateFailsOnCommit_blocksWithExit2', ()
   assert.match(result.stderr, /gate-failed/);
 });
 
+test('Core dispatcher normalizes a module failure and stops before the next gate', () => {
+  const root = path.join(makeTempDir('dhpk-core-module-failure-'), 'package');
+  generator.materialize({ out: root, kind: 'core' });
+  installFakeModule(root, 'zz-gate', 'pre-bash-a.sh', 'echo first-gate >&2; exit 7');
+  installFakeModule(root, 'zz-gate', 'pre-bash-b.sh', 'echo second-gate >&2');
+  const result = runHook('pre-bash-dispatch.sh', { root, modules: 'zz-gate', command: 'echo fixture' });
+  assert.strictEqual(result.status, 2, result.stderr);
+  assert.match(result.stderr, /first-gate/);
+  assert.doesNotMatch(result.stderr, /second-gate/);
+});
+
 test('testStacksBashDispatch_commitGateSkippedForNonCommitCommands', () => {
   installFakeModule(stacksPackage(), 'zz-gate', 'pre-commit-gate.sh', 'exit 1');
   const result = runHook('stacks-pre-bash-dispatch.sh', { modules: 'zz-gate', command: 'ls -la' });
   assert.strictEqual(result.status, 0, result.stderr);
+});
+
+test('Stacks dispatcher and standalone module block when their packaged parser cannot initialize', () => {
+  const root = path.join(makeTempDir('dhpk-stacks-parser-failure-'), 'package');
+  generator.materialize({ out: root, kind: 'stacks' });
+  fs.writeFileSync(path.join(root, 'scripts', 'hooks', '_lib', 'command_gate.py'), 'raise SystemExit(1)\n');
+  installFakeModule(root, 'zz-gate', 'pre-commit-gate.sh', 'exit 0');
+  const result = runHook('stacks-pre-bash-dispatch.sh', { root, modules: 'zz-gate', command: 'git status' });
+  assert.strictEqual(result.status, 2, result.stderr);
+  assert.match(result.stderr, /commit inspection failed/);
+
+  const standalone = spawnSync('bash', [path.join(root, 'modules', 'js', 'hooks', 'pre-commit-js-validation.sh')], {
+    input: JSON.stringify({ tool_input: { command: 'git status' } }),
+    encoding: 'utf8',
+  });
+  assert.strictEqual(standalone.status, 2, standalone.stderr);
+  assert.match(standalone.stderr, /commit inspection failed/);
 });
 
 test('testStacksBashDispatch_modulesFromProjectDhpkStacksOptions_areHonored', () => {

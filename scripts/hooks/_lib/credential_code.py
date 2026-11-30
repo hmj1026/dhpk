@@ -325,6 +325,32 @@ def _trap_action(operands):
     return args[0] if args and args[0] not in ('-', '') else None
 
 
+def command_code(name, rest):
+    """Code one command head runs. Credential Verdict and Git Verdict both read this."""
+    if name == 'eval':
+        text = ' '.join(w.value for w in rest) if rest else None
+        return {'shell_code': text, 'shell_args': [], 'strings': [text] if text else []}
+    if name == 'trap':
+        action = _trap_action(rest)
+        return {'shell_code': action, 'shell_args': [], 'strings': [action] if action else []}
+    if name == 'flock':
+        strings = list(_flock_code(rest))
+        return {'shell_code': None, 'shell_args': [], 'strings': strings}
+    if name == 'watch':
+        code = _watch_code(rest)
+        return {'shell_code': code, 'shell_args': [], 'strings': [code] if code else []}
+    if name == 'sg':
+        code = _sg_code(rest)
+        return {'shell_code': code, 'shell_args': [], 'strings': [code] if code else []}
+    if name in GETOPT_VALUE_LETTERS:
+        strings = list(_getopt_code(rest, GETOPT_VALUE_LETTERS[name], GETOPT_OPTIONAL_LETTERS.get(name, '')))
+        return {'shell_code': None, 'shell_args': [], 'strings': strings}
+    if name in SHELLS:
+        code, args = _shell_code(rest)
+        return {'shell_code': code, 'shell_args': args, 'strings': [code] if code is not None else []}
+    return {'shell_code': None, 'shell_args': [], 'strings': []}
+
+
 def _segment_strings(segment):
     """Code strings one segment runs directly."""
     operands = _operands(segment)
@@ -333,29 +359,19 @@ def _segment_strings(segment):
         return []
     name = posixpath.basename(operands[head].value)
     rest = operands[head + 1:]
-    if name == 'eval':
-        return [' '.join(w.value for w in rest)] if rest else []
-    if name == 'trap':
-        action = _trap_action(rest)
-        return [action] if action else []
-    if name == 'flock':
-        return _flock_code(rest)
     if name == 'find':
         return _find_strings(operands, head)
     if name == 'xargs':
         return _xargs_strings(operands, head)
-    if name == 'sg' or name in GETOPT_VALUE_LETTERS:
-        if name != 'sg':
-            return _getopt_code(rest, GETOPT_VALUE_LETTERS[name], GETOPT_OPTIONAL_LETTERS.get(name, ''))
-        code = _sg_code(rest)
-        return [code] if code else []
-    if name == 'watch':
-        code = _watch_code(rest)
-        return [code] if code else []
+    if name in ('eval', 'trap', 'flock', 'watch', 'sg') or name in GETOPT_VALUE_LETTERS:
+        return command_code(name, rest)['strings']
     shell = name in SHELLS or operands[head].dynamic
     if name in SCRIPT_RUNNERS or shell:
         found = _here_strings(segment)
-        code, args = _shell_code(rest) if shell else (None, [])
+        if not shell:
+            return found
+        coded = command_code(name if name in SHELLS else 'sh', rest)
+        code, args = coded['shell_code'], coded['shell_args']
         return found + ([_positional_prefix(args) + code] if code is not None else [])
     return []
 

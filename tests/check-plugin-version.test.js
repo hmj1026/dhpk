@@ -30,6 +30,11 @@ function mkPluginRoot(version) {
   for (const lib of ['session-env.sh', 'plugin-root.sh']) {
     fs.copyFileSync(path.join(ROOT, 'scripts', 'hooks', '_lib', lib), path.join(hooks, '_lib', lib));
   }
+  const runtime = path.join(dir, 'scripts', 'lib');
+  fs.mkdirSync(runtime);
+  for (const lib of ['host-registry-state.js', 'bounded-filesystem.js']) {
+    fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', lib), path.join(runtime, lib));
+  }
   fs.mkdirSync(path.join(dir, '.claude-plugin'), { recursive: true });
   fs.writeFileSync(
     path.join(dir, '.claude-plugin', 'plugin.json'),

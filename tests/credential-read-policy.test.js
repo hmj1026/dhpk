@@ -374,7 +374,7 @@ test('missing runtime or analyzer fails closed through both hook entrypoints', (
       const hookPath = path.join(hooks, hook);
       const missingPython = runHook(hookPath, {...options, env: {PATH: bin}});
       assert.strictEqual(missingPython.status, 2, `${hook}: ${missingPython.stderr}`);
-      const analyzer = path.join(hooks, '_lib/credential-read.py');
+      const analyzer = path.join(hooks, '_lib/command_gate.py');
       fs.renameSync(analyzer, `${analyzer}.off`);
       try {
         const missingAnalyzer = runHook(hookPath, options);

@@ -1,7 +1,7 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-const { checkPublicPlugin, checkDirectoryPlugin, checkCursorPlugin, checkAgyPlugin, runClaudeValidate } = require('../scripts/lib/publication-conformance');
+const { checkPublicPlugin, checkDirectoryPlugin, checkDirectoryPluginReport, checkCursorPlugin, checkAgyPlugin, runClaudeValidate } = require('../scripts/lib/publication-conformance');
 
 const VERSION = '1.2.3';
 const LISTING = {
@@ -132,6 +132,14 @@ const directoryErrors = (overrides) => checkDirectoryPlugin(directoryTree(overri
 
 test('conformant Directory Plugin passes', () => {
   assert.deepStrictEqual(directoryErrors(), []);
+});
+
+test('Directory Plugin report shares structured CLI rules', () => {
+  const files = directoryTree({
+    'skills/a/SKILL.md': Buffer.from('---\nname: a\ndescription: "a"\n---\nUse `dhpk:code-reviewer`.\n'),
+  });
+  const report = checkDirectoryPluginReport(files, { version: VERSION });
+  assert.ok(report.errors.some((error) => error.file === 'skills/a/SKILL.md' && error.rule === 'namespace-rewrite'), JSON.stringify(report));
 });
 
 test('Directory Plugin carrying docs, CI, or release files fails', () => {

@@ -841,7 +841,7 @@ const { test, run, assert } = require('./_lib/tinytest');
         fs.unlinkSync(link);
         fs.symlinkSync('../../.agents/skills/dhpk-sample', link);
         fs.rmSync(path.join(projectRoot, '.agents/claude-skills'), { recursive: true, force: true });
-        const update = () => require('../scripts/lib/native-shared-skill-install').installNativeSharedSkills({ sourceRoot, projectRoot, inventory, host, selectedStableIds: ['sample'], update: true });
+        const update = () => require('../scripts/lib/shared-projection-bindings').syncHostSkillBindings({ sourceRoot, projectRoot, inventory, host, selectedStableIds: ['sample'], update: true });
         const migrated = update();
         assert.strictEqual(migrated.receipt.hostBindings.claude.discovery.sourceRoot, '.agents/claude-skills');
         assert.strictEqual(fs.readlinkSync(link), '../../.agents/claude-skills/dhpk-sample');

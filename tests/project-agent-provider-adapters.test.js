@@ -14,7 +14,7 @@ const { test, run, assert } = require('./_lib/tinytest');
     DIRECT_SHAPE,
     createProjectAgentProviderAdapters,
     renderAgyDirectFile,
-  } = require('../scripts/lib/project-agent-provider-adapters');
+  } = require('../scripts/lib/shared-projection-bindings');
 
   function bindings() {
     return {
@@ -271,10 +271,10 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 {
   // Source suite: tests/project-agent-host-binding-policy.test.js
-  const policy = require('../scripts/lib/project-agent-host-binding-policy');
+  const policy = require('../scripts/lib/shared-projection-bindings');
   const {
     createProjectAgentProviderAdapters,
-  } = require('../scripts/lib/project-agent-provider-adapters');
+  } = require('../scripts/lib/shared-projection-bindings');
 
   test('Host selection precedence and Codex discovery visibility are explicit', () => {
     assert.deepStrictEqual(policy.boundStableIds({

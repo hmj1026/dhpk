@@ -833,6 +833,13 @@ function resolveReceiptSelection({ receipt, ...input } = {}) {
   }) };
 }
 
+function resolveCapabilitySurfaceSelection({ surface, supportedStableIds, ...input } = {}) {
+  const resolved = resolveCapabilitySelection({ ...input, surface });
+  if (!resolved.ok) return { ...resolved, stage: 'resolve' };
+  const bound = bindSurfaceSelection({ selection: resolved.value, surface, supportedStableIds });
+  return bound.ok ? bound : { ...bound, stage: 'bind' };
+}
+
 function planProfileMigration({ receipt, targetProfileId, targetStandaloneSkillIds, ...input } = {}) {
   const standaloneTarget = targetStandaloneSkillIds !== undefined && targetStandaloneSkillIds !== null;
   if (standaloneTarget && targetProfileId) return fail('MIXED_SELECTION_MODES', 'migration target cannot combine a profile and standalone selection');
@@ -889,6 +896,7 @@ module.exports = {
   validateSurfaceSelection,
   parseSelectionArgs,
   resolveReceiptSelection,
+  resolveCapabilitySurfaceSelection,
   planProfileMigration,
   evaluateActivation,
 };

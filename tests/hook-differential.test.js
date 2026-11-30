@@ -470,24 +470,24 @@ defineTable('credential reader allow', CRED_ALLOWED, ALLOW, guardRun);
 
 // ---------------------------------------------------------------------------
 // Decoder direct: every attack must yield a no-verify git record or
-// DHPK_UNSUPPORTED from command-inspect.sh itself (no Python layer).
+// unsupported verdict from command_gate.py.
 // ---------------------------------------------------------------------------
 
-const INSPECT_LIB = path.join(ROOT, 'scripts', 'hooks', '_lib', 'command-inspect.sh');
+const GATE_PY = path.join(ROOT, 'scripts', 'hooks', '_lib', 'command_gate.py');
 
 function inspectVerdict(command) {
-  const res = spawnSync('bash', ['-c', `
-    set -u
-    . "$L"
-    dhpk_inspect_command "$C" /s
-    hit=0; [ -n "$DHPK_UNSUPPORTED" ] && hit="u:$DHPK_UNSUPPORTED"
-    i=0; while [ "$i" -lt "$DHPK_GIT_COUNT" ]; do [ "\${DHPK_GIT_NO_VERIFY[$i]}" = 1 ] && hit=nv; i=$((i + 1)); done
-    printf '%s' "$hit"
-  `], { encoding: 'utf8', env: { ...process.env, L: INSPECT_LIB, C: command }, timeout: 20000 });
-  return { status: res.status, hit: res.stdout, stderr: res.stderr };
+  const res = spawnSync('python3', ['-B', GATE_PY, '--mode', 'dispatch'], {
+    input: JSON.stringify({ tool_input: { command } }),
+    encoding: 'utf8',
+    timeout: 20000,
+  });
+  if (res.status !== 0) return { status: res.status, hit: `fail:${res.status}`, stderr: res.stderr };
+  const parts = res.stdout.split('|');
+  const guardRc = parts[1] || '0';
+  return { status: 0, hit: guardRc !== '0' ? 'nv' : '0', stderr: parts[2] || res.stderr };
 }
 
-test('command-inspect.sh flags every desync attack as no-verify or unsupported', () => {
+test('command_gate.py flags every desync attack', () => {
   const misses = [];
   const rows = GUARD_ATTACKS.filter(([, , command]) => command.includes(NV));
   for (const [, label, command] of rows) {

@@ -25,7 +25,7 @@ const {
   runCodexNamedRoleProbe,
   validateCodexAgentMaterialization,
 } = require(CLI);
-const { inspectCodexDiscovery } = require('../scripts/lib/codex-discovery-registry');
+const { inspectCodexDiscovery } = require('../scripts/lib/host-observation');
 const { normalizeConsumerEvidence } = require('../scripts/lib/release-evidence');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { installBuiltPackage } = require('./_lib/on-demand-packages-fixture');

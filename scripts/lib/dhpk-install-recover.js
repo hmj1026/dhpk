@@ -8,13 +8,13 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { recoverSharedProjection } = require('./native-shared-skill-install');
+const { recoverSharedProjection, inspectProjectionBlockers } = require('./shared-projection-bindings');
+const { recoverProjectSync } = require('./install-adapters/project-sync');
 const { lstatOrNull } = require('./bounded-filesystem');
-const { LEGACY_JOURNAL_RECOVERY_RELEASE } = require('./projection-journal');
+const { readHostReceiptSummary } = require('./install-history');
 
-const INSTALLER_HOSTS = Object.freeze(['.codex', '.cursor']);
-const HOST_JOURNAL_PHASES = Object.freeze(['committed', 'rolled_back', 'active', 'rollback_incomplete']);
-const JOURNAL_NAME = /^\.dhpk-transaction-(\d{8}T\d{6}Z-\d+)\.json$/;
+// Internal metadata for Install History. Recovery reports serialize only the operation result.
+const recoveryReceiptSamples = Symbol('recoveryReceiptSamples');
 
 function parseRecoverArgs(argv) {
   const options = { projectRoot: process.cwd(), json: false, help: false };
@@ -31,45 +31,6 @@ function parseRecoverArgs(argv) {
   }
   options.projectRoot = path.resolve(options.projectRoot);
   return options;
-}
-
-function legacyHostJournals(projectRoot) {
-  const found = [];
-  for (const hostRoot of INSTALLER_HOSTS) {
-    const directory = path.join(projectRoot, hostRoot);
-    let names;
-    try {
-      names = fs.readdirSync(directory);
-    } catch (error) {
-      if (error && error.code === 'ENOENT') continue;
-      throw error;
-    }
-    for (const name of names.sort()) {
-      const match = JOURNAL_NAME.exec(name);
-      if (!match) continue;
-      const journalPath = path.join(directory, name);
-      let phase;
-      let error = null;
-      try {
-        phase = JSON.parse(fs.readFileSync(journalPath, 'utf8')).phase;
-        // A phase this release cannot classify is not a finished journal: block, never all-clear.
-        if (!HOST_JOURNAL_PHASES.includes(phase)) {
-          error = `unsupported phase: ${JSON.stringify(phase === undefined ? null : phase)}`;
-          phase = 'unreadable';
-        }
-      } catch (readError) {
-        phase = 'unreadable';
-        error = readError.message;
-      }
-      if (phase === 'active' || phase === 'rollback_incomplete') {
-        found.push({ host: hostRoot, run: match[1], phase, code: 'LEGACY_HOST_JOURNAL', action: `recover it with dhpk ${LEGACY_JOURNAL_RECOVERY_RELEASE} --recover` });
-      } else if (phase === 'unreadable') {
-        // No release can replay a journal it cannot read; say so instead of suggesting it.
-        found.push({ host: hostRoot, run: match[1], phase, journalPath, error, action: 'inspect or restore this journal by hand; the installer cannot replay it' });
-      }
-    }
-  }
-  return found;
 }
 
 // js-projection-journal stage 3: one Projection Journal and one install lock
@@ -96,16 +57,25 @@ function recoverProjectionJournal(projectRoot, installerRoot, { historyDelegated
   if (!host) {
     return { ok: false, state: 'BLOCKED', code: 'HOST_UNKNOWN', message: 'neither .agents/.dhpk-projection-journal.json nor .agents/.dhpk-install.lock names a readable Host; inspect or remove them by hand, then rerun the Codex installer' };
   }
-  try {
-    const { HOSTS, installerEnv, runCaptured } = require('./install-adapters/codex-cli');
-    if (!HOSTS[host]) return { ok: false, state: 'BLOCKED', code: 'UNKNOWN_HOST', message: `the Projection Journal names an unknown Host: ${host}` };
-    const outcome = runCaptured(installerEnv({ host, pluginRoot: installerRoot, installerRoot, projectRoot, recover: true, historyDelegated }));
-    const output = `${outcome.stdout}${outcome.stderr}`.trim();
-    if (outcome.code === 0) return { ok: true, state: 'RECOVERED', host };
-    return { ok: false, state: 'BLOCKED', code: 'RECOVERY_FAILED', host, message: output };
-  } catch (error) {
-    return { ok: false, state: 'BLOCKED', code: 'RECOVERY_FAILED', host, message: `the ${host} installer could not run: ${error && error.message ? error.message : error}` };
+  if (host !== 'codex' && host !== 'cursor') {
+    return { ok: false, state: 'BLOCKED', code: 'UNKNOWN_HOST', message: `the Projection Journal names an unknown Host: ${host}` };
   }
+  const destRel = `.${host}`;
+  const before = historyDelegated ? readHostReceiptSummary(projectRoot, destRel) : null;
+  let result;
+  try {
+    const outcome = recoverProjectSync({ host, pluginRoot: installerRoot, installerRoot, projectRoot, historyDelegated });
+    result = outcome.ok
+      ? { ok: true, state: 'RECOVERED', host }
+      : { ok: false, state: 'BLOCKED', code: 'RECOVERY_FAILED', host, message: `${outcome.stdout}${outcome.stderr}`.trim() };
+  } catch (error) {
+    result = { ok: false, state: 'BLOCKED', code: 'RECOVERY_FAILED', host, message: `the ${host} installer could not run: ${error && error.message ? error.message : error}` };
+  }
+  if (!historyDelegated) return result;
+  return {
+    ...result,
+    [recoveryReceiptSamples]: { before, after: readHostReceiptSummary(projectRoot, destRel) },
+  };
 }
 
 function pathExists(file) {
@@ -115,7 +85,7 @@ function pathExists(file) {
 function recoverProject({ projectRoot, installerRoot, historyDelegated = false }) {
   // Host journals first: when one blocks, neither mutating recovery may run
   // (it would change the tree this release then tells the user to hand to 0.74.x).
-  const installerJournals = legacyHostJournals(projectRoot);
+  const { legacyHostJournals: installerJournals } = inspectProjectionBlockers({ projectRoot });
   if (installerJournals.length > 0) {
     const skipped = { ok: false, state: 'SKIPPED', code: 'LEGACY_HOST_JOURNAL', message: 'not run: a Host journal this release cannot recover blocks every mutating recovery' };
     return { ok: false, projectRoot, projectionJournal: { ...skipped }, sharedProjection: { ...skipped }, installerJournals };
@@ -153,4 +123,5 @@ module.exports = {
   parseRecoverArgs,
   recoverProject,
   formatRecoverReport,
+  recoveryReceiptSamples,
 };

@@ -10,6 +10,15 @@
 const { test, run, assert } = require('./_lib/tinytest');
 const { runHook: runHookRaw } = require('./_lib/hookharness');
 
+test('core Bash hooks block a missing PreToolUse payload', () => {
+  for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+    for (const payload of ['', '   ']) {
+      const result = runHookRaw(hook, { payload });
+      assert.strictEqual(result.status, 2, `${hook}: ${result.stderr}`);
+    }
+  }
+});
+
 test('recursive scan blocks a tree exceeding its shared budget', () => {
   const fs = require('node:fs');
   const os = require('node:os');
@@ -253,6 +262,16 @@ test('redirection to .env.example is allowed (template allowlist)', () => {
 test('redirection to .env.template is allowed (template allowlist)', () => {
   const res = runHook('echo x > .env.template');
   assert.strictEqual(res.status, 0, `expected allowed, got blocked: ${res.stderr}`);
+});
+
+test('redirection to .env.dist is allowed by the credential-policy templates', () => {
+  const res = runHook('echo x > .env.dist');
+  assert.strictEqual(res.status, 0, `expected allowed, got blocked: ${res.stderr}`);
+});
+
+test('redirection to .env.schema is blocked because it is not a credential-policy template', () => {
+  const res = runHook('echo x > .env.schema');
+  assert.strictEqual(res.status, 2, `expected blocked, got ${res.status} / ${res.stderr}`);
 });
 
 test('redirection to .env.template.production is blocked', () => {
@@ -673,7 +692,7 @@ test('a one-second stub blocks an outer timeout and stops the managed child', ()
 }
 // End merged tests from tests/pre-bash-dispatch.test.js.
 
-test('pre-bash-dispatch shares one command-inspect parse across child hooks (#1409)', () => {
+test('pre-bash-dispatch shares one command_gate parse across child hooks (#1409)', () => {
   const fs = require('node:fs');
   const os = require('node:os');
   const path = require('node:path');
@@ -705,12 +724,10 @@ test('pre-bash-dispatch shares one command-inspect parse across child hooks (#14
     );
     assert.strictEqual(res.status, 0, res.stderr);
     const trace = fs.readFileSync(traceLog, 'utf8');
-    const fullLexCalls = trace.split('\n').filter((line) => line.includes('_dhpk_ci_list '));
-    const cacheLoadHits = trace.split('\n').filter((line) => line.includes('DHPK_INSPECT_CACHE_HIT=1'));
-    const inspectEntries = trace.split('\n').filter((line) => line.includes('|dhpk_inspect_command|'));
-    assert.strictEqual(fullLexCalls.length, 1, `expected _dhpk_ci_list once, got:\n${fullLexCalls.join('\n')}`);
-    assert.ok(cacheLoadHits.length >= 2, `expected >=2 cache hits in child hooks, got ${cacheLoadHits.length}`);
-    assert.ok(inspectEntries.length >= 3, `expected >=3 dhpk_inspect_command entries across hooks`);
+    const pythonGateCalls = trace.split('\n').filter((line) => line.includes('python3 ') && line.includes('command_gate.py'));
+    const cacheLoadHits = trace.split('\n').filter((line) => line.includes('DHPK_GATE_HIT=1'));
+    assert.strictEqual(pythonGateCalls.length, 1, `expected command_gate.py once, got:\n${pythonGateCalls.join('\n')}`);
+    assert.ok(cacheLoadHits.length >= 2, `expected >=2 envelope hits in child hooks, got ${cacheLoadHits.length}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -56,6 +56,12 @@ test('layout repoints links to a renamed entry from outside its directory', () =
   assert.strictEqual(text(layout(), 'skills/a/SKILL.md'), '---\nname: a\n---\nsee [ref](references/b/REFERENCE.md)\n');
 });
 
+test('layout rewrites root-relative mentions of a known nested entry', () => {
+  const files = [...baseFiles(), file('skills/a/guide.md', 'See skills/a/references/b/SKILL.md.\n')];
+  const result = layoutPublicPlugin({ files, manifest: manifest(), counts });
+  assert.strictEqual(text(result, 'skills/a/guide.md'), 'See skills/a/references/b/REFERENCE.md.\n');
+});
+
 test('layout leaves unresolvable SKILL.md mentions outside renamed directories alone', () => {
   const files = [...baseFiles(), file('skills/a/references/other.md', 'see skills/php/SKILL.md and [x](../SKILL.md) and [y](nowhere/SKILL.md)\n')];
   const result = layoutPublicPlugin({ files, manifest: manifest(), counts });

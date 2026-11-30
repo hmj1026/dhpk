@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { snapshot: snapshotTree } = require('./_lib/adapter-journal-sweep');
-const { installNativeSharedSkills, uninstallNativeSharedSkills } = require('../scripts/lib/native-shared-skill-install');
+const { syncHostSkillBindings, unbindHostSkills } = require('../scripts/lib/shared-projection-bindings');
 const {
   validateRelocatableAgentsSkillsProjection,
   rollbackAgentsSkillsProjection,
@@ -132,11 +132,11 @@ function fixture() {
   return sourceRoot;
 }
 
-test('installNativeSharedSkills materializes shared skills and Cursor native-link bindings', () => {
+test('syncHostSkillBindings materializes shared skills and Cursor native-link bindings', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-project-');
   try {
-    const result = installNativeSharedSkills({
+    const result = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'cursor',
@@ -158,11 +158,11 @@ test('installNativeSharedSkills materializes shared skills and Cursor native-lin
   }
 });
 
-test('installNativeSharedSkills records direct bindings when a PASS probe record is injected', () => {
+test('syncHostSkillBindings records direct bindings when a PASS probe record is injected', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-direct-');
   try {
-    const result = installNativeSharedSkills({
+    const result = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'cursor',
@@ -195,9 +195,9 @@ test('installNativeSharedSkills records direct bindings when a PASS probe record
   }
 });
 
-test('installNativeSharedSkills rejects an unsupported Host', () => {
+test('syncHostSkillBindings rejects an unsupported Host', () => {
   assert.throws(
-    () => installNativeSharedSkills({
+    () => syncHostSkillBindings({
       sourceRoot: '/tmp/dhpk-native-shared-unused-source',
       projectRoot: '/tmp/dhpk-native-shared-unused-project',
       host: 'claude',
@@ -246,17 +246,17 @@ for (const scenario of ['initial selection', 'prior Host selection', 'remaining 
     const projectRoot = tmpDir('dhpk-native-shared-overlap-');
     try {
       if (scenario === 'initial selection') addOverlappingModule(sourceRoot);
-      let result = installNativeSharedSkills({
+      let result = syncHostSkillBindings({
         sourceRoot, projectRoot, host: 'cursor', selectedStableIds: ['sample'], declaredSelection: true,
       });
       if (scenario !== 'initial selection') {
         if (scenario === 'prior Host selection') addOverlappingModule(sourceRoot);
-        result = installNativeSharedSkills({
+        result = syncHostSkillBindings({
           sourceRoot, projectRoot, host: 'codex', selectedStableIds: ['other'], declaredSelection: true,
         });
         if (scenario === 'remaining Host selection') {
           addOverlappingModule(sourceRoot);
-          result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex' });
+          result = unbindHostSkills({ sourceRoot, projectRoot, host: 'codex' });
           assert.strictEqual(result.ok, true, result.error && result.error.message);
           assert.strictEqual(result.receipt.hostBindings.codex, undefined);
         } else {
@@ -326,11 +326,11 @@ function hiddenVisibleFixture() {
   return sourceRoot;
 }
 
-test('installNativeSharedSkills binds Codex directly to the Shared Project Projection by default', () => {
+test('syncHostSkillBindings binds Codex directly to the Shared Project Projection by default', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-codex-direct-');
   try {
-    const result = installNativeSharedSkills({
+    const result = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -348,11 +348,11 @@ test('installNativeSharedSkills binds Codex directly to the Shared Project Proje
   }
 });
 
-test('installNativeSharedSkills materializes Codex native-link bindings for a non-PASS override', () => {
+test('syncHostSkillBindings materializes Codex native-link bindings for a non-PASS override', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-codex-');
   try {
-    const result = installNativeSharedSkills({
+    const result = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -375,11 +375,11 @@ test('installNativeSharedSkills materializes Codex native-link bindings for a no
   }
 });
 
-test('installNativeSharedSkills unions shared skills and preserves the first Host bindings', () => {
+test('syncHostSkillBindings unions shared skills and preserves the first Host bindings', () => {
   const sourceRoot = dualFixture();
   const projectRoot = tmpDir('dhpk-native-shared-union-');
   try {
-    const cursor = installNativeSharedSkills({
+    const cursor = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'cursor',
@@ -388,7 +388,7 @@ test('installNativeSharedSkills unions shared skills and preserves the first Hos
     });
     const cursorBindings = JSON.parse(JSON.stringify(cursor.receipt.hostBindings.cursor));
     const cursorPaths = JSON.parse(JSON.stringify(cursor.receipt.bindingPaths.cursor));
-    const second = installNativeSharedSkills({
+    const second = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -405,7 +405,7 @@ test('installNativeSharedSkills unions shared skills and preserves the first Hos
     assert.deepStrictEqual(second.receipt.hostBindings.cursor, cursorBindings);
     assert.deepStrictEqual(second.receipt.bindingPaths.cursor, cursorPaths);
     assert.deepStrictEqual(second.receipt.hostBindings.codex.selectedStableIds, ['other']);
-    const again = installNativeSharedSkills({
+    const again = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -420,14 +420,14 @@ test('installNativeSharedSkills unions shared skills and preserves the first Hos
   }
 });
 
-test('installNativeSharedSkills keeps a hidden Codex skill materialized across another Host lifecycle', () => {
+test('syncHostSkillBindings keeps a hidden Codex skill materialized across another Host lifecycle', () => {
   const sourceRoot = hiddenVisibleFixture();
   const projectRoot = tmpDir('dhpk-native-shared-hidden-codex-');
   const hiddenSkill = path.join(projectRoot, '.agents', 'skills', 'dhpk-hidden', 'SKILL.md');
   const visibleSkill = path.join(projectRoot, '.agents', 'skills', 'dhpk-visible', 'SKILL.md');
   const foreignSkill = path.join(projectRoot, '.agents', 'skills', 'user-owned', 'README.md');
   try {
-    const codex = installNativeSharedSkills({
+    const codex = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -442,7 +442,7 @@ test('installNativeSharedSkills keeps a hidden Codex skill materialized across a
     assert.ok(fs.existsSync(hiddenSkill), 'Codex hidden selection should be materialized initially');
 
     write(foreignSkill, '# User-owned skill\n');
-    const cursor = installNativeSharedSkills({
+    const cursor = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'cursor',
@@ -454,7 +454,7 @@ test('installNativeSharedSkills keeps a hidden Codex skill materialized across a
     assert.ok(fs.existsSync(visibleSkill), 'installing Cursor should retain the visible skill');
     assert.strictEqual(fs.readFileSync(foreignSkill, 'utf8'), '# User-owned skill\n');
 
-    const removed = uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'cursor' });
+    const removed = unbindHostSkills({ sourceRoot, projectRoot, host: 'cursor' });
     assert.strictEqual(removed.ok, true, removed.error && removed.error.message);
     assert.ok(fs.existsSync(hiddenSkill), 'removing Cursor should retain the selected Codex hidden skill');
     assert.ok(fs.existsSync(visibleSkill), 'removing Cursor should retain the visible skill');
@@ -465,11 +465,11 @@ test('installNativeSharedSkills keeps a hidden Codex skill materialized across a
   }
 });
 
-test('installNativeSharedSkills recreates missing Host dests without --update', () => {
+test('syncHostSkillBindings recreates missing Host dests without --update', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-rebind-');
   try {
-    installNativeSharedSkills({
+    syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -479,7 +479,7 @@ test('installNativeSharedSkills recreates missing Host dests without --update', 
     });
     const nativeSkill = path.join(projectRoot, '.codex', 'skills', 'dhpk-sample');
     fs.rmSync(nativeSkill, { force: true });
-    const again = installNativeSharedSkills({
+    const again = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -496,18 +496,18 @@ test('installNativeSharedSkills recreates missing Host dests without --update', 
   }
 });
 
-test('uninstallNativeSharedSkills drops one Host and keeps skills the other Host still binds', () => {
+test('unbindHostSkills drops one Host and keeps skills the other Host still binds', () => {
   const sourceRoot = dualFixture();
   const projectRoot = tmpDir('dhpk-native-shared-uninstall-keep-');
   try {
-    installNativeSharedSkills({
+    syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'cursor',
       selectedStableIds: ['sample'],
       declaredSelection: true,
     });
-    installNativeSharedSkills({
+    syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -538,7 +538,7 @@ test('uninstallNativeSharedSkills drops one Host and keeps skills the other Host
     const beforeUninstall = validateRelocatableAgentsSkillsProjection({ projectRoot });
     assert.strictEqual(beforeUninstall.ok, true, (beforeUninstall.errors || []).join('\n'));
     write(path.join(projectRoot, '.agents', 'skills', 'foreign', 'README.md'), '# keep\n');
-    const result = uninstallNativeSharedSkills({
+    const result = unbindHostSkills({
       sourceRoot,
       projectRoot,
       host: 'cursor',
@@ -559,7 +559,7 @@ test('uninstallNativeSharedSkills drops one Host and keeps skills the other Host
   }
 });
 
-test('uninstallNativeSharedSkills rejects invalid current inventories before retirement removal', () => {
+test('unbindHostSkills rejects invalid current inventories before retirement removal', () => {
   const mutations = [
     (inventory) => ({ ...inventory, skills: [], project_agent_projection: { ...inventory.project_agent_projection, profiles: {} } }),
     (inventory) => ({ ...inventory, skills: inventory.skills.filter((entry) => entry.id === 'other'), project_agent_projection: { ...inventory.project_agent_projection, profiles: {} } }),
@@ -571,15 +571,15 @@ test('uninstallNativeSharedSkills rejects invalid current inventories before ret
     const sourceRoot = dualFixture();
     const projectRoot = tmpDir('dhpk-native-shared-invalid-retirement-');
     try {
-      installNativeSharedSkills({ sourceRoot, projectRoot, host: 'cursor', selectedStableIds: ['sample'], declaredSelection: true });
-      installNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex', selectedStableIds: ['sample'], declaredSelection: true });
+      syncHostSkillBindings({ sourceRoot, projectRoot, host: 'cursor', selectedStableIds: ['sample'], declaredSelection: true });
+      syncHostSkillBindings({ sourceRoot, projectRoot, host: 'codex', selectedStableIds: ['sample'], declaredSelection: true });
       const receiptPath = path.join(projectRoot, '.agents', '.dhpk-installed.json');
       const skillPath = path.join(projectRoot, '.agents', 'skills', 'dhpk-sample', 'SKILL.md');
       const beforeReceipt = fs.readFileSync(receiptPath, 'utf8');
       const beforeSkill = fs.readFileSync(skillPath, 'utf8');
       write(path.join(projectRoot, '.agents', 'skills', 'foreign', 'README.md'), '# keep\n');
       const inventory = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'manifests', 'distribution-inventory.json'), 'utf8'));
-      assert.throws(() => uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex', inventory: mutate(inventory) }));
+      assert.throws(() => unbindHostSkills({ sourceRoot, projectRoot, host: 'codex', inventory: mutate(inventory) }));
       assert.strictEqual(fs.readFileSync(receiptPath, 'utf8'), beforeReceipt);
       assert.strictEqual(fs.readFileSync(skillPath, 'utf8'), beforeSkill);
       assert.strictEqual(fs.readlinkSync(path.join(projectRoot, '.cursor', 'skills', 'dhpk-sample')), '../../.agents/skills/dhpk-sample');
@@ -592,11 +592,11 @@ test('uninstallNativeSharedSkills rejects invalid current inventories before ret
   }
 });
 
-test('installNativeSharedSkills prunes retired selections while preserving another Host active bindings', () => {
+test('syncHostSkillBindings prunes retired selections while preserving another Host active bindings', () => {
   const sourceRoot = dualFixture();
   const projectRoot = tmpDir('dhpk-native-shared-install-retired-');
   try {
-    installNativeSharedSkills({ sourceRoot, projectRoot, host: 'cursor', selectedStableIds: ['sample', 'other'] });
+    syncHostSkillBindings({ sourceRoot, projectRoot, host: 'cursor', selectedStableIds: ['sample', 'other'] });
     const { fingerprint } = require('../scripts/lib/distribution-projection-contract');
     const receiptPath = path.join(projectRoot, '.agents', '.dhpk-installed.json');
     const previous = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
@@ -621,7 +621,7 @@ test('installNativeSharedSkills prunes retired selections while preserving anoth
     };
     write(inventoryPath, `${JSON.stringify(retiredInventory, null, 2)}\n`);
 
-    const result = installNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex', selectedStableIds: ['other'], update: true });
+    const result = syncHostSkillBindings({ sourceRoot, projectRoot, host: 'codex', selectedStableIds: ['other'], update: true });
 
     assert.deepStrictEqual(result.receipt.selectedIds, ['other']);
     assert.deepStrictEqual(result.receipt.emittedIds, ['other']);
@@ -641,7 +641,7 @@ test('installNativeSharedSkills prunes retired selections while preserving anoth
   }
 });
 
-test('uninstallNativeSharedSkills prunes a retired skill when removing an unbound Host', () => {
+test('unbindHostSkills prunes a retired skill when removing an unbound Host', () => {
   const sourceRoot = dualFixture();
   const projectRoot = tmpDir('dhpk-native-shared-uninstall-retired-');
   const retiredNativeSkill = path.join(projectRoot, '.cursor', 'skills', 'dhpk-sample');
@@ -650,7 +650,7 @@ test('uninstallNativeSharedSkills prunes a retired skill when removing an unboun
   const remainingSharedSkill = path.join(projectRoot, '.agents', 'skills', 'dhpk-other', 'SKILL.md');
   const foreignFile = path.join(projectRoot, '.agents', 'skills', 'user-owned', 'README.md');
   try {
-    installNativeSharedSkills({
+    syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'cursor',
@@ -678,7 +678,7 @@ test('uninstallNativeSharedSkills prunes a retired skill when removing an unboun
     write(inventoryPath, `${JSON.stringify(retiredInventory, null, 2)}\n`);
     write(foreignFile, '# keep\n');
 
-    const result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex' });
+    const result = unbindHostSkills({ sourceRoot, projectRoot, host: 'codex' });
 
     assert.strictEqual(result.ok, true, result.error && result.error.message);
     assert.ok(!fs.existsSync(retiredNativeSkill));
@@ -732,7 +732,7 @@ test('retirement reconciliation keeps hidden skills and independent Claude disco
       declaredSelection: true, selectedStableIds: ['hidden', 'retired', 'visible'],
       hostSelections: { agy: ['retired'], claude: ['visible'], codex: ['hidden', 'visible'], cursor: ['retired'] },
     });
-    const result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, inventory, host: 'cursor' });
+    const result = unbindHostSkills({ sourceRoot, projectRoot, inventory, host: 'cursor' });
     assert.strictEqual(result.ok, true);
     assert.deepStrictEqual(result.receipt.emittedIds, ['hidden', 'visible']);
     assert.deepStrictEqual(result.receipt.hostBindings.agy.emittedStableIds, []);
@@ -771,7 +771,7 @@ test('retirement reconciliation prunes selected-only IDs without reclassifying d
         profiles: { 'portable-core': { ...oldInventory.project_agent_projection.profiles['portable-core'], stable_ids: ['sample'] } },
       },
     };
-    const result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, inventory, host: 'codex' });
+    const result = unbindHostSkills({ sourceRoot, projectRoot, inventory, host: 'codex' });
     assert.deepStrictEqual(result.receipt.hostBindings.cursor.selectedStableIds, ['sample']);
     assert.deepStrictEqual(result.receipt.hostBindings.cursor.emittedStableIds, ['sample']);
     assert.strictEqual(result.receipt.hostBindings.cursor.bindingShape, 'direct');
@@ -786,11 +786,11 @@ test('retirement reconciliation prunes selected-only IDs without reclassifying d
   }
 });
 
-test('uninstallNativeSharedSkills removes an entirely retired projection using a valid current profile', () => {
+test('unbindHostSkills removes an entirely retired projection using a valid current profile', () => {
   const sourceRoot = dualFixture();
   const projectRoot = tmpDir('dhpk-native-shared-all-retired-');
   try {
-    installNativeSharedSkills({ sourceRoot, projectRoot, host: 'cursor', selectedStableIds: ['sample'], declaredSelection: true });
+    syncHostSkillBindings({ sourceRoot, projectRoot, host: 'cursor', selectedStableIds: ['sample'], declaredSelection: true });
     const oldInventory = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'manifests', 'distribution-inventory.json'), 'utf8'));
     const inventory = {
       ...oldInventory,
@@ -801,7 +801,7 @@ test('uninstallNativeSharedSkills removes an entirely retired projection using a
       },
     };
     write(path.join(projectRoot, '.agents', 'skills', 'foreign', 'README.md'), '# keep\n');
-    const result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex', inventory });
+    const result = unbindHostSkills({ sourceRoot, projectRoot, host: 'codex', inventory });
     assert.strictEqual(result.ok, true);
     assert.strictEqual(result.state, 'REMOVED');
     assert.ok(!fs.existsSync(path.join(projectRoot, '.agents', '.dhpk-installed.json')));
@@ -819,8 +819,8 @@ test('retirement reconciliation preserves rollback and blocks modified retired a
     const sourceRoot = dualFixture();
     const projectRoot = tmpDir('dhpk-native-shared-retirement-safety-');
     try {
-      installNativeSharedSkills({ sourceRoot, projectRoot, host: 'cursor', selectedStableIds: ['sample', 'other'], declaredSelection: true });
-      installNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex', selectedStableIds: ['other'], declaredSelection: true });
+      syncHostSkillBindings({ sourceRoot, projectRoot, host: 'cursor', selectedStableIds: ['sample', 'other'], declaredSelection: true });
+      syncHostSkillBindings({ sourceRoot, projectRoot, host: 'codex', selectedStableIds: ['other'], declaredSelection: true });
       const inventoryPath = path.join(sourceRoot, 'manifests', 'distribution-inventory.json');
       const oldInventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
       const inventory = {
@@ -843,12 +843,12 @@ test('retirement reconciliation preserves rollback and blocks modified retired a
       const beforeContent = fs.readFileSync(retiredFile, 'utf8');
       const beforeLink = fs.readlinkSync(retiredLink);
       if (damage !== 'none') {
-        assert.throws(() => uninstallNativeSharedSkills({ sourceRoot, projectRoot, inventory, host: 'codex' }));
+        assert.throws(() => unbindHostSkills({ sourceRoot, projectRoot, inventory, host: 'codex' }));
         assert.strictEqual(fs.readFileSync(receiptPath, 'utf8'), beforeReceipt);
         assert.strictEqual(fs.readFileSync(retiredFile, 'utf8'), beforeContent);
         assert.strictEqual(fs.readlinkSync(retiredLink), beforeLink);
       } else {
-        const result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, inventory, host: 'codex' });
+        const result = unbindHostSkills({ sourceRoot, projectRoot, inventory, host: 'codex' });
         assert.strictEqual(result.ok, true);
         assert.deepStrictEqual(Object.keys(result.receipt.hostBindings), ['cursor']);
         assert.deepStrictEqual(result.receipt.hostBindings.cursor.emittedStableIds, ['other']);
@@ -868,18 +868,18 @@ test('retirement reconciliation preserves rollback and blocks modified retired a
   }
 });
 
-test('uninstallNativeSharedSkills fails closed when remaining shared content was modified', () => {
+test('unbindHostSkills fails closed when remaining shared content was modified', () => {
   const sourceRoot = dualFixture();
   const projectRoot = tmpDir('dhpk-native-shared-uninstall-modified-');
   try {
-    installNativeSharedSkills({
+    syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'cursor',
       selectedStableIds: ['sample'],
       declaredSelection: true,
     });
-    installNativeSharedSkills({
+    syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -888,7 +888,7 @@ test('uninstallNativeSharedSkills fails closed when remaining shared content was
     });
     fs.appendFileSync(path.join(projectRoot, '.agents', 'skills', 'dhpk-other', 'SKILL.md'), '\n# edited\n');
     assert.throws(
-      () => uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'cursor' }),
+      () => unbindHostSkills({ sourceRoot, projectRoot, host: 'cursor' }),
       /modified|fingerprint|ownership/i,
     );
     assert.ok(fs.existsSync(path.join(projectRoot, '.cursor', 'skills', 'dhpk-sample')));
@@ -899,11 +899,11 @@ test('uninstallNativeSharedSkills fails closed when remaining shared content was
   }
 });
 
-test('uninstallNativeSharedSkills blocks a corrupt receipt and leaves the install in place', () => {
+test('unbindHostSkills blocks a corrupt receipt and leaves the install in place', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-corrupt-');
   try {
-    installNativeSharedSkills({
+    syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -914,7 +914,7 @@ test('uninstallNativeSharedSkills blocks a corrupt receipt and leaves the instal
     const receipt = path.join(projectRoot, '.agents', '.dhpk-installed.json');
     assert.ok(fs.existsSync(skill));
     fs.writeFileSync(receipt, '{ corrupted receipt');
-    const result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex' });
+    const result = unbindHostSkills({ sourceRoot, projectRoot, host: 'codex' });
     assert.strictEqual(result.ok, false);
     assert.strictEqual(result.state, 'BLOCKED');
     assert.strictEqual(result.code, 'INVALID_RECEIPT');
@@ -926,7 +926,7 @@ test('uninstallNativeSharedSkills blocks a corrupt receipt and leaves the instal
   }
 });
 
-test('installNativeSharedSkills repairs a fingerprint-valid v3 Claude discovery defect', () => {
+test('syncHostSkillBindings repairs a fingerprint-valid v3 Claude discovery defect', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-claude-repair-install-');
   try {
@@ -936,7 +936,7 @@ test('installNativeSharedSkills repairs a fingerprint-valid v3 Claude discovery 
     assert.strictEqual(receiptFingerprint, crypto.createHash('sha256').update(JSON.stringify(canonical(payload))).digest('hex'));
     assert.strictEqual(validateRelocatableAgentsSkillsProjection({ projectRoot }).ok, false);
 
-    const result = installNativeSharedSkills({
+    const result = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       inventory,
@@ -960,13 +960,13 @@ test('installNativeSharedSkills repairs a fingerprint-valid v3 Claude discovery 
   }
 });
 
-test('uninstallNativeSharedSkills repairs Claude discovery while removing another Host', () => {
+test('unbindHostSkills repairs Claude discovery while removing another Host', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-claude-repair-uninstall-');
   try {
     const inventory = seedClaudeAndCodexProjection(sourceRoot, projectRoot);
     const corrupted = corruptV3ClaudeDiscovery(projectRoot);
-    const result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, inventory, host: 'codex' });
+    const result = unbindHostSkills({ sourceRoot, projectRoot, inventory, host: 'codex' });
 
     assert.strictEqual(result.ok, true, result.error && result.error.message);
     assert.strictEqual(result.receipt.hostBindings.codex, undefined);
@@ -983,11 +983,11 @@ test('uninstallNativeSharedSkills repairs Claude discovery while removing anothe
   }
 });
 
-test('uninstallNativeSharedSkills reports ABSENT only when the receipt is missing', () => {
+test('unbindHostSkills reports ABSENT only when the receipt is missing', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-absent-');
   try {
-    const result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex' });
+    const result = unbindHostSkills({ sourceRoot, projectRoot, host: 'codex' });
     assert.strictEqual(result.ok, true);
     assert.strictEqual(result.state, 'ABSENT');
     assert.deepStrictEqual(result.removedPaths, []);
@@ -997,11 +997,11 @@ test('uninstallNativeSharedSkills reports ABSENT only when the receipt is missin
   }
 });
 
-test('uninstallNativeSharedSkills blocks a non-file receipt without removing skills', () => {
+test('unbindHostSkills blocks a non-file receipt without removing skills', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-receipt-type-');
   try {
-    installNativeSharedSkills({
+    syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -1012,7 +1012,7 @@ test('uninstallNativeSharedSkills blocks a non-file receipt without removing ski
     const receipt = path.join(projectRoot, '.agents', '.dhpk-installed.json');
     fs.rmSync(receipt);
     fs.mkdirSync(receipt);
-    const result = uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex' });
+    const result = unbindHostSkills({ sourceRoot, projectRoot, host: 'codex' });
     assert.strictEqual(result.ok, false);
     assert.strictEqual(result.state, 'BLOCKED');
     assert.strictEqual(result.code, 'INVALID_RECEIPT');
@@ -1024,11 +1024,11 @@ test('uninstallNativeSharedSkills blocks a non-file receipt without removing ski
   }
 });
 
-test('uninstallNativeSharedSkills removes shared content when the last Host unbinds', () => {
+test('unbindHostSkills removes shared content when the last Host unbinds', () => {
   const sourceRoot = fixture();
   const projectRoot = tmpDir('dhpk-native-shared-uninstall-last-');
   try {
-    installNativeSharedSkills({
+    syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -1036,7 +1036,7 @@ test('uninstallNativeSharedSkills removes shared content when the last Host unbi
       declaredSelection: true,
     });
     write(path.join(projectRoot, '.agents', 'skills', 'foreign', 'keep.md'), '# keep\n');
-    const result = uninstallNativeSharedSkills({
+    const result = unbindHostSkills({
       sourceRoot,
       projectRoot,
       host: 'codex',
@@ -1052,9 +1052,9 @@ test('uninstallNativeSharedSkills removes shared content when the last Host unbi
   }
 });
 
-test('uninstallNativeSharedSkills rejects an unsupported Host', () => {
+test('unbindHostSkills rejects an unsupported Host', () => {
   assert.throws(
-    () => uninstallNativeSharedSkills({
+    () => unbindHostSkills({
       sourceRoot: '/tmp/dhpk-native-shared-unused-source',
       projectRoot: '/tmp/dhpk-native-shared-unused-project',
       host: 'claude',
@@ -1440,14 +1440,14 @@ const crypto = require('node:crypto');
     const sourceRoot = fixture();
     const projectRoot = tmpDir('dhpk-install-native-libhold-');
     try {
-      const { installNativeSharedSkills, uninstallNativeSharedSkills } = require('../scripts/lib/native-shared-skill-install');
+      const { syncHostSkillBindings, unbindHostSkills } = require('../scripts/lib/shared-projection-bindings');
       const hold = { transactionId: 'run-1', host: 'codex' };
       assert.throws(
-        () => installNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex', selectedStableIds: ['sample'], declaredSelection: true, hold }),
+        () => syncHostSkillBindings({ sourceRoot, projectRoot, host: 'codex', selectedStableIds: ['sample'], declaredSelection: true, hold }),
         (error) => error.projectionCode === 'INVALID_HOLD' && /no longer produced/.test(error.message),
       );
       assert.throws(
-        () => uninstallNativeSharedSkills({ sourceRoot, projectRoot, host: 'codex', hold }),
+        () => unbindHostSkills({ sourceRoot, projectRoot, host: 'codex', hold }),
         (error) => error.projectionCode === 'INVALID_HOLD',
       );
       assert.deepStrictEqual(fs.readdirSync(projectRoot), [], 'a refused request must not write');
@@ -1548,7 +1548,7 @@ test('testCodexInstallAfterWithdraw_doesNotRebuildClaudeBinding', () => {
     });
     const claudeLink = path.join(projectRoot, '.claude', 'skills', 'dhpk-sample');
     assert.strictEqual(fs.existsSync(claudeLink), false, 'precondition: Claude binding is withdrawn');
-    const result = installNativeSharedSkills({
+    const result = syncHostSkillBindings({
       sourceRoot,
       projectRoot,
       host: 'codex',

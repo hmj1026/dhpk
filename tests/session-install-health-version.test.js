@@ -107,6 +107,22 @@ function withPlugins(opts, fn) {
   }
 }
 
+test('an ancestor receipt does not override an exact project or user receipt', () => {
+  const projectPath = path.join(ROOT, 'tests');
+  const ancestor = { scope: 'project', projectPath: ROOT, version: '1.0.0' };
+  for (const receipt of [
+    { scope: 'local', project_path: projectPath, version: '2.0.0' },
+    { scope: 'user', version: '2.0.0' },
+  ]) {
+    withPlugins({ available: '2.0.0', installedRecords: [ancestor, receipt] }, (dir) => {
+      const current = state(dir, projectPath);
+      assert.strictEqual(current.installed, '2.0.0');
+      assert.strictEqual(current.scope, receipt.scope);
+      assert.strictEqual(current.ask, '0');
+    });
+  }
+});
+
 // ---- 4.1 version resolution ----
 
 test('installed behind by a minor version raises the question', () => {

@@ -201,7 +201,7 @@ with tempfile.TemporaryDirectory() as root:
 });
 
 test('entrypoint maps every payload and policy failure to exit 2 without a traceback', () => {
-  const entry = path.join(ROOT, 'scripts/hooks/_lib/credential-read.py');
+  const entry = path.join(ROOT, 'scripts/hooks/_lib/command_gate.py');
   // Far past Python's recursion limit, yet under Linux's 128 KiB single-env-string limit.
   const nested = '['.repeat(20000) + ']'.repeat(20000);
   for (const [input, env, detail] of [

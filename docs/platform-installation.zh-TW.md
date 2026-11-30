@@ -328,7 +328,8 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、`SURFACE_STALE`、
   `DUPLICATE_DISCOVERY`、`COLLISION`、`BROKEN_LINK`、`LEGACY_MIGRATED_LINK`、
   `ASSET_RECEIPT_STALE`、`VERSION_PIN_MISMATCH`）回傳 `1`；存在阻擋診斷（邊界阻擋、探測失敗、
-  無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。
+  無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。Codex 或 Cursor 的專案同步計畫
+  若有 `UNOWNED_COLLISION`，status 會回報 `BLOCKED` 並列出各路徑的採用指引。
 
 <a id="plan-json-boundary-remediation"></a>
 
@@ -454,7 +455,7 @@ dependency 一律 fail closed。runtime-only support 只記錄為 support metada
 client-specific probe，否則明確回傳 `runtime: NOT_RUN`。
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.84.0 --json
+bin/dhpk distribution build agy-plugin --version=0.84.1 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1304,7 +1305,7 @@ Maintainer 準備新的 distribution 時，才可在 clean checkout 產生與驗
 package：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.84.0 --json
+bin/dhpk distribution build agy-plugin --version=0.84.1 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

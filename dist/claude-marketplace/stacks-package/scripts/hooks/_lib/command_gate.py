@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Unified fail-closed command gate entrypoint for Bash PreToolUse hooks."""
+
+import argparse
+import json
+import os
+import sys
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+try:
+    from command_destructive import evaluate_guard  # noqa: E402
+    from command_git_gate import evaluate_git_gate, extract_commit_roots, inspect_command  # noqa: E402
+    from credential_policy import validate_patterns  # noqa: E402
+    import credential_verdict as verdict  # noqa: E402
+except Exception:
+    sys.stderr.write(
+        '[bash-guard] blocked: credential inspection failure: runtime; '
+        'use controlled extraction or provide non-secret information.\n'
+    )
+    sys.exit(2)
+
+
+def _octal_escape(text):
+    """Escape delimiters and control chars with 4-digit POSIX octal for Bash printf '%b'."""
+    if not text:
+        return ''
+    return (
+        text.replace('\\', '\\0134')
+        .replace('|', '\\0174')
+        .replace('\t', '\\0011')
+        .replace('\n', '\\0012')
+        .replace('\r', '\\0015')
+        .replace('\x1e', '\\0036')
+        .replace('\x1f', '\\0037')
+    )
+
+
+def _read_payload():
+    raw = sys.stdin.read()
+    obj = json.loads(raw)
+    if not isinstance(obj, dict):
+        raise ValueError('payload not object')
+    tool_input = obj.get('tool_input')
+    if not isinstance(tool_input, dict):
+        raise ValueError('tool_input not object')
+    command = tool_input.get('command')
+    if not isinstance(command, str):
+        raise ValueError('command not string')
+    return obj, command
+
+
+def _validate_policy_env(env):
+    if env.get('DHPK_CREDENTIAL_CONFIG_ERROR') == '1':
+        msg = verdict.inspection_failure('policy').message()
+        return f'[bash-guard] blocked: {msg}\n'
+    raw_paths = env.get('CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS') or '[]'
+    try:
+        validate_patterns(json.loads(raw_paths))
+    except (ValueError, TypeError, RecursionError):
+        msg = verdict.inspection_failure('policy').message()
+        return f'[bash-guard] blocked: {msg}\n'
+    return ''
+
+
+def _encode_commit_records(inspect_res, cwd):
+    """Encode commit ops as unit-separated records safe for single-line Bash envelope."""
+    encoded_ops = []
+    for op in inspect_res.git_ops:
+        if op.sub != 'commit' or op.exempt:
+            continue
+        repo = (op.repo or cwd) if op.repo_state in ('cwd', 'literal') else ''
+        enc_repo = _octal_escape(repo).replace(',', '\\0054').replace(';', '\\0073')
+        enc_msgs = [
+            _octal_escape(m).replace(',', '\\0054').replace(';', '\\0073')
+            for m in op.commit_messages
+        ]
+        encoded_ops.append(','.join(['literal' if repo else 'unresolved', enc_repo] + enc_msgs))
+    return ';'.join(encoded_ops)
+
+
+def _run(mode, marker, cmd_env):
+    cwd = os.getcwd()
+    env = os.environ
+    if cmd_env:
+        command = env.get(cmd_env, '')
+        obj = {}
+    else:
+        obj, command = _read_payload()
+
+    if not command:
+        policy_err = _validate_policy_env(env)
+        if policy_err:
+            sys.stderr.write(policy_err)
+            return 2
+        if mode == 'dispatch':
+            sys.stdout.write('dhpk-gate-v1|0||0|||0|\n')
+            return 0
+        return 0
+
+    inspect_res = inspect_command(command, cwd)
+
+    if mode == 'guard':
+        rc, err = evaluate_guard(command, env, cwd, inspect_res)
+        if err:
+            sys.stderr.write(err)
+        return rc
+
+    if mode == 'git-gate':
+        rc, out, err = evaluate_git_gate(inspect_res, env, obj)
+        if out:
+            sys.stdout.write(out)
+        if err:
+            sys.stderr.write(err)
+        return rc
+
+    if mode == 'has-commit':
+        if any(op.sub == 'commit' and not op.exempt for op in inspect_res.git_ops):
+            sys.stdout.write('commit\n')
+        return 0
+
+    if mode == 'commit-roots':
+        roots = extract_commit_roots(inspect_res, marker, cwd)
+        for r in roots:
+            sys.stdout.write(r + '\n')
+        return 0
+
+    if mode == 'dispatch':
+        guard_rc, guard_err = evaluate_guard(command, env, cwd, inspect_res)
+        git_rc, git_out, git_err = evaluate_git_gate(inspect_res, env, obj)
+        has_commit = 1 if any(op.sub == 'commit' and not op.exempt for op in inspect_res.git_ops) else 0
+        fields = [
+            'dhpk-gate-v1',
+            str(guard_rc),
+            _octal_escape(guard_err),
+            str(git_rc),
+            _octal_escape(git_out),
+            _octal_escape(git_err),
+            str(has_commit),
+            _encode_commit_records(inspect_res, cwd),
+        ]
+        sys.stdout.write('|'.join(fields) + '\n')
+        return 0
+
+    raise ValueError(f'unknown mode: {mode}')
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('--mode', default='guard')
+    parser.add_argument('--marker', default='')
+    parser.add_argument('--command-env', default='')
+    args, _ = parser.parse_known_args(argv)
+    try:
+        return _run(args.mode, args.marker, args.command_env)
+    except (ValueError, TypeError, OSError, RecursionError):
+        msg = verdict.inspection_failure('payload').message()
+        sys.stderr.write(f'[bash-guard] blocked: {msg}\n')
+        return 2
+    except Exception:
+        msg = verdict.inspection_failure('internal').message()
+        sys.stderr.write(f'[bash-guard] blocked: {msg}\n')
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

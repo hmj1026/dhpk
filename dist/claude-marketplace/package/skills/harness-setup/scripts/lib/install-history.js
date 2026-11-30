@@ -270,6 +270,7 @@ function readHostReceiptSummary(projectRoot, destRel) {
     const version = typeof doc.plugin_version === 'string' && doc.plugin_version.trim()
       ? doc.plugin_version.trim()
       : null;
+    if (doc.fingerprint_algorithm !== 'tree-merkle-v1') return { version, state: 'blocked' };
     const state = typeof doc.state === 'string' && doc.state.trim()
       ? doc.state.trim()
       : (version ? 'present' : 'present');
@@ -277,6 +278,17 @@ function readHostReceiptSummary(projectRoot, destRel) {
   } catch (error) {
     if (error && error.code === 'ENOENT') return { version: null, state: 'absent' };
     return { version: null, state: 'invalid' };
+  }
+}
+
+if (require.main === module) {
+  try {
+    const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('invalid input');
+    appendInstallHistory(input);
+  } catch (_) {
+    process.stderr.write('[install-history] warning: invalid history input\n');
+    process.exitCode = 1;
   }
 }
 

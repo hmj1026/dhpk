@@ -34,7 +34,7 @@ test('per-skill build metadata, OpenAI listing metadata, and eval fixtures are d
 test('build-only libraries and manifests are dropped while runtime ones are kept', () => {
   const dropped = [
     'scripts/lib/publication-conformance.js', 'scripts/lib/openai-submission-zip.js',
-    'scripts/lib/duplicate-discovery.js', 'scripts/lib/host-cli-probe.js', 'scripts/lib/terminate-process-group.js',
+    'scripts/lib/host-observation.js', 'scripts/lib/host-cli-probe.js', 'scripts/lib/terminate-process-group.js',
     'manifests/skill-resources.json', 'scripts/dhpk-install.js',
   ];
   const kept = ['scripts/lib/dispatch-config.js', 'manifests/host-profiles.json', 'scripts/hooks/install-codex-skills.sh'];
@@ -70,6 +70,16 @@ test('every relative require in the committed Directory Plugin resolves inside t
     }
   }
   assert.deepStrictEqual(missing, []);
+});
+
+test('installer modules copied into harness-setup do not leak into the Full Plugin root', () => {
+  const installerModule = 'scripts/lib/install-adapters/example-helper.js';
+  const sharedModule = 'scripts/lib/content-fingerprint.js';
+  const skillCopy = (file) => `skills/harness-setup/${file}`;
+  assert.deepStrictEqual(
+    selected([installerModule, sharedModule, skillCopy(installerModule), skillCopy(sharedModule)]),
+    [sharedModule, skillCopy(sharedModule), skillCopy(installerModule)],
+  );
 });
 
 test('selection returns a new Map and leaves its input intact', () => {
