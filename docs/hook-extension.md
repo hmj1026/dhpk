@@ -16,10 +16,10 @@ them; optional events are not registered by default and are not silently active.
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety plus Git branch-safety gates |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | record validation passes and correlated successful read-only recovery evidence |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | latch repeated validation failures; advisory by default, optionally edit-blocking |
-| `SessionStart` | `session-start.sh` | validate and activate configured modules; print a fixed dispatch delta (at most 6 lines) |
+| `SessionStart` | `session-start.sh` | core dispatch delta (at most 6 lines); stack module validation and activation run in the dhpk-stacks SessionStart hook |
 | `SubagentStop` | `subagent-stop-verify.sh` | clean up stopped fast-worker liveness state; append each subagent's model (last transcript assistant model) and effort (hook-input value, may be session-level) to `.claude/artifacts/sessions/subagent-dispatch.jsonl` with no output |
 
-`session-start.sh` activates modules and prints one fixed dispatch delta: at
+`session-start.sh` prints one fixed core dispatch delta: at
 most 6 static lines that state only the rules that differ from the defaults and
 link to `rules/model-economics.md`, without restating its tier table. It does not
 create snapshots, probe Docker, inspect install health, or emit any other
