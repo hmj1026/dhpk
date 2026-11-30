@@ -1081,6 +1081,8 @@ test('a here-document script fed to an inline runner names the runner in its uns
   assert.match(unsupported, /^quote or backtick inside arithmetic/);
   assert.match(unsupported, /here-document fed to python3/);
   assert.match(unsupported, /write the script to a file/);
+  const absolute = readGitInspection("/usr/bin/python3 - <<'EOF'\nrows.append((i, 'USER'))\nEOF", '/session');
+  assert.match(absolute.unsupported, /here-document fed to python3/);
 });
 
 test('a here-document fed to a shell keeps its plain unsupported reason', () => {
