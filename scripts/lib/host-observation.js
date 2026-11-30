@@ -568,8 +568,13 @@ function baselineFrom(entries) {
   };
 }
 
+// Real codex prompt-input payloads hold a few hundred strings; the bound exists only to
+// stop a pathological payload, so it sits far above anything a normal prompt produces.
+const MAX_COLLECTED_STRINGS = 20000;
+const MAX_PAYLOAD_DEPTH = 8;
+
 function collectStrings(value, out, depth) {
-  if (depth > 8 || out.length > 32) return;
+  if (depth > MAX_PAYLOAD_DEPTH || out.length >= MAX_COLLECTED_STRINGS) return;
   if (typeof value === 'string') out.push(value);
   else if (Array.isArray(value)) {
     for (const item of value) collectStrings(item, out, depth + 1);
@@ -577,6 +582,16 @@ function collectStrings(value, out, depth) {
     for (const item of Object.values(value)) collectStrings(item, out, depth + 1);
   }
 }
+
+// Codex may prefix an entry with a namespace (`<project>:<name>`, `<plugin>:<name>`). The Skill
+// Identity is the part after the last colon.
+function skillIdentityOf(exposedName) {
+  return String(exposedName).slice(String(exposedName).lastIndexOf(':') + 1);
+}
+
+// The name is the first whitespace-free token that is followed by ": ", so a colon inside the
+// description never ends it.
+const CODEX_SKILL_ENTRY = /^- (\S+?): .*\(file: (r\d+)\/(\S+?)\)\s*$/gm;
 
 function parseCodexSkillListing(stdout) {
   let payload;
@@ -592,11 +607,11 @@ function parseCodexSkillListing(stdout) {
   const roots = new Map();
   for (const match of block.matchAll(/^- `(r\d+)` = `([^`]+)`/gm)) roots.set(match[1], match[2]);
   const skills = [];
-  for (const match of block.matchAll(/^- ([^:\n]+):.*\(file: (r\d+)\/(\S+?)\)\s*$/gm)) {
+  for (const match of block.matchAll(CODEX_SKILL_ENTRY)) {
     const root = roots.get(match[2]);
     if (!root) continue;
     const relative = match[3].replace(/\/SKILL\.md$/, '');
-    skills.push({ name: match[1].trim(), path: path.resolve(root, relative) });
+    skills.push({ name: skillIdentityOf(match[1]), exposedName: match[1], path: path.resolve(root, relative) });
   }
   return { ok: true, skills };
 }
@@ -631,10 +646,11 @@ function parseClaudePluginListing(stdout) {
 function codexLiveDuplicates(skills) {
   const pathsByName = new Map();
   for (const skill of skills) {
-    if (!SKILL_NAME.test(skill.name)) continue;
-    const paths = pathsByName.get(skill.name) || new Set();
+    const identity = skillIdentityOf(skill.name);
+    if (!SKILL_NAME.test(identity)) continue;
+    const paths = pathsByName.get(identity) || new Set();
     paths.add(skill.path);
-    pathsByName.set(skill.name, paths);
+    pathsByName.set(identity, paths);
   }
   const duplicates = [];
   for (const skillIdentity of [...pathsByName.keys()].sort()) {
@@ -1159,6 +1175,6 @@ module.exports = {
   normalizeClaudePluginStateOverride, resolveClaudePluginProvision,
   probeCodexNativeActivation: probeCodexPluginState, probeCodexPluginState, normalizeActivationOverride, parseCodexInstalledPlugins,
   inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
-  parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, classifyProbeOutcome, runProbe,
+  parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, codexLiveDuplicates, classifyProbeOutcome, runProbe,
   reportExitCode, runSafeProbe,
 };
