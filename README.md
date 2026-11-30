@@ -66,7 +66,9 @@ The generic `dhpk-install` lifecycle CLI is read-only for write actions in this
 release. `install`, `update`, `uninstall`, and `rollback` return
 `BLOCKED/NOT_IMPLEMENTED`; use the named, characterized adapter above. Full
 commands, collision handling, optional capability selection, and rollback are
-in the [platform installation SSOT](./docs/platform-installation.md).
+in the [platform installation SSOT](./docs/platform-installation.md). A marketplace-only
+install does not put `dhpk-install` on `PATH`; see
+[Running `dhpk-install` after a marketplace install](./docs/platform-installation.md#running-dhpk-install).
 
 dhpk follows the standard [Claude Code plugin distribution model](https://docs.claude.com/en/docs/claude-code/plugins). Fastest path (no clone needed):
 

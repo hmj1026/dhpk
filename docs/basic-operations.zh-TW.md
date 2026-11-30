@@ -855,7 +855,7 @@ Marketplace install path（`claude plugin install`）會將 plugin 複製到
 
 Root `package.json` 為 private、零 dependency，提供兩類指令。
 
-**套件安裝者（`bin`）**：可透過 `npx` 或全域安裝後使用：
+**套件安裝者（`bin`）**：可透過 `npx` 或全域安裝後使用。僅透過 marketplace 安裝時 `dhpk-install` 不在 `PATH` 上，見 [Marketplace 安裝後執行 `dhpk-install`](./platform-installation.zh-TW.md#running-dhpk-install)：
 
 | 指令 | 用途 |
 |------|------|

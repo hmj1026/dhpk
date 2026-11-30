@@ -17,6 +17,9 @@ projection 內容後，才能宣稱 client 可呼叫。
 
 ## Surface matrix
 
+> 以下指令使用簡短的 `dhpk-install ...` 形式。僅透過 marketplace 安裝時它不在 `PATH` 上；
+> 見 [Marketplace 安裝後執行 `dhpk-install`](#running-dhpk-install)。
+
 | Surface | 安裝 | 更新／移除 | 驗證 | 支援邊界 |
 |---|---|---|---|---|
 | Claude Code 預設（Repository Marketplace） | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`（checkout：`bash scripts/install.sh`） | `/plugin marketplace update dhpk`，再 `/reload-plugins`；移除用 `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`；`dhpk-install claude status --strict` | 結構檢查可通過；consumer discovery 在實際觀察前維持 `NOT_RUN` |
@@ -281,8 +284,38 @@ dhpk-install cursor plan --scope project --json
 dhpk-install status --all --project-root /path/to/project --strict --json
 ```
 
-從 source checkout 執行時，直接使用 bundled entrypoint：
-`bash /path/to/dhpk/bin/dhpk-install cursor plan --scope project --json`。
+<a id="running-dhpk-install"></a>
+
+#### Marketplace 安裝後執行 `dhpk-install`
+
+`/plugin install dhpk@dhpk` 不會把 `dhpk-install` 放進 `PATH`：Claude Code plugin
+cache 內的 plugin 副本沒有 `bin/` 目錄，也沒有 Codex 或 Cursor installer payload。
+可執行的 CLI 只存在兩處：執行 `/plugin marketplace add hmj1026/dhpk` 後 Claude Code
+保留的 marketplace checkout（預設為 `~/.claude/plugins/marketplaces/dhpk/`），以及你自己的
+clone。使用前先確認該 checkout 存在：
+
+```bash
+ls ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install
+```
+
+接著擇一，只需做一次：
+
+- 以絕對路徑呼叫：
+  `bash ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install status --all --strict`。
+- 連結到 `PATH`（script 會解析自身真實位置，所以連結可正常運作）：
+
+  ```bash
+  mkdir -p ~/.local/bin
+  ln -s ~/.claude/plugins/marketplaces/dhpk/bin/dhpk-install ~/.local/bin/dhpk-install
+  dhpk-install status --all --offline
+  ```
+
+  請確認 `~/.local/bin` 已在 `PATH` 中。
+
+若 marketplace 是從本機路徑加入，或根本沒有 marketplace checkout，請改用自己 clone 的路徑
+（`bash /path/to/dhpk/bin/dhpk-install ...`，或連結到該檔案）。marketplace checkout 由 Claude
+Code 擁有，本指南不保證 Claude Code 跨版本沿用同一路徑；升級後請重新執行 `ls` 確認。
+本指南其他位置的範例使用簡短的 `dhpk-install ...` 形式，並假設已完成此設定。
 
 JSON result 會將 normalized request 綁定到具版本的
 `dhpk.installation-plan.v1` identity，記錄 source version、target scope、profile、
