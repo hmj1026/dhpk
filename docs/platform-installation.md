@@ -347,6 +347,14 @@ write ownership; adapter characterization alone never enables mutation.
   (same plugin id and scope, `projectPath` containing the project root)
   corroborates them; otherwise they are ignored, so another project's install is
   never reported for this one.
+- **Symlinked Claude settings (supported)**: the user `settings.json`, project
+  `.claude/settings.json`, and `.claude/settings.local.json` may be symlinks, for
+  example to a shared settings file. Status reads through the link when the target is
+  a regular file within the 4 MiB limit and applies its `enabledPlugins` like a
+  regular file. A broken link, a link loop, a non-regular target, an oversized
+  target, or invalid JSON reports `INVALID_CLAUDE_SETTINGS` with the cause in the
+  message. Receipts, `installed_plugins.json`, and `known_marketplaces.json` are not
+  followed: a symlink there stays refused.
 - **`--offline` vs live probes**: `--offline` skips live Host CLI probes and
   keeps their status as `NOT_RUN` (`reason: 'offline'`). Missing CLIs report
   `CLI_NOT_INSTALLED`; failing or unparseable probes report `PROBE_FAILED` /
