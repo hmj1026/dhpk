@@ -880,6 +880,18 @@ node "$DHPK_ROOT/scripts/ci/check-duplicate-discovery.js" \
   `NOT_RUN` (`--offline`), or `UNAVAILABLE` (`host-cli-missing`,
   `host-cli-timeout`, `host-cli-failed`, `host-cli-unparseable`). Neither layer
   overwrites the other.
+- **Ownership split (both layers)**: a same-name group is dhpk drift
+  (`duplicates`, verdict `DUPLICATE`, `DUPLICATE_DISCOVERY` diagnostic) only when
+  it involves a dhpk capability: the Skill Identity is in the dhpk distribution
+  inventory, or an entry is `plugin`, `receipt-owned`, or an `unmanaged` copy of an
+  inventory skill. A group made only of third-party or Host system entries is
+  listed under `foreignCollisions` with every path, `ownershipClass`, and scope,
+  plus `managedByDhpk: false` and guidance to remove or rename one copy yourself.
+  It does not change the verdict, create a diagnostic, change a surface state, or
+  change the exit code; dhpk never edits or deletes those entries. Live entries
+  take their `ownershipClass` and scope from the baseline entry with the same
+  path; entries under the Codex system root (`<codex-home>/skills/.system`) are
+  `host-system`, and entries that match nothing stay `null`.
 - **Exit codes**: `0` when clean, `1` when any Host `baseline` or `live`
   verdict is `DUPLICATE`, `2` on invalid CLI arguments. `dhpk-install status`
   embeds this same diagnostic.

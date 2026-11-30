@@ -2,8 +2,10 @@
 
 // The live layer of Duplicate Discovery: parses what a Host CLI itself lists (Codex prompt-input
 // skills, Claude plugin list) and groups entries by Skill Identity. Pure parsing and grouping over
-// probe output; the probe itself runs elsewhere.
+// probe output; the probe itself runs elsewhere. It also owns the ownership split shared by both
+// layers (#1619): a same-name group is dhpk drift only when it involves a dhpk capability.
 
+const fs = require('node:fs');
 const path = require('node:path');
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -120,6 +122,71 @@ function codexLiveDuplicates(skills) {
   return duplicates;
 }
 
+// Ownership classes that tie an entry to dhpk. 'unmanaged' is a copy of a dhpk inventory skill that
+// no receipt owns, so it is dhpk-relevant too; 'third-party' and 'host-system' are not.
+const DHPK_OWNERSHIP = new Set(['plugin', 'receipt-owned', 'unmanaged']);
+const FOREIGN_GUIDANCE = 'dhpk does not manage these entries. Keep one copy and remove or rename the others yourself; dhpk never edits or deletes them.';
+
+function isDhpkRelevantGroup(group, inventoryNames) {
+  if (inventoryNames && inventoryNames.has(group.skillIdentity)) return true;
+  return group.entries.some((entry) => DHPK_OWNERSHIP.has(entry.ownershipClass));
+}
+
+// `duplicates` keeps the dhpk-relevant groups (drift). Third-party-only groups move to
+// `foreignCollisions`, which never changes a verdict, diagnostic or exit code.
+function splitDuplicateGroups(groups, inventoryNames) {
+  const duplicates = [];
+  const foreignCollisions = [];
+  for (const group of groups) {
+    if (isDhpkRelevantGroup(group, inventoryNames)) duplicates.push(group);
+    else foreignCollisions.push({ ...group, managedByDhpk: false, guidance: FOREIGN_GUIDANCE });
+  }
+  return { duplicates, foreignCollisions };
+}
+
+function physicalPath(entryPath) {
+  try {
+    return fs.realpathSync(entryPath);
+  } catch (_) {
+    return entryPath;
+  }
+}
+
+function isWithin(child, root) {
+  const relative = path.relative(root, child);
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+// Live entries only carry a path. Ownership comes from the baseline scan of the same host: an
+// entry whose path (or physical path) matches a baseline entry takes that entry's class, scope and
+// plugin; an entry under a Host system root is 'host-system'; anything else stays unclassified.
+function baselineOwners(baselineEntries) {
+  const owners = new Map();
+  for (const entry of baselineEntries) {
+    for (const key of new Set([entry.path, physicalPath(entry.path)])) {
+      const current = owners.get(key);
+      if (!current || (!DHPK_OWNERSHIP.has(current.ownershipClass) && DHPK_OWNERSHIP.has(entry.ownershipClass))) owners.set(key, entry);
+    }
+  }
+  return owners;
+}
+
+function classifyLiveGroups(groups, { baselineEntries = [], systemRoots = [] } = {}) {
+  const owners = baselineOwners(baselineEntries);
+  const roots = systemRoots.flatMap((root) => [root, physicalPath(root)]);
+  return groups.map((group) => ({
+    ...group,
+    entries: group.entries.map((entry) => {
+      const owner = owners.get(entry.path) || owners.get(physicalPath(entry.path));
+      if (owner) return { ...entry, scope: owner.scope, ownershipClass: owner.ownershipClass, pluginId: owner.pluginId };
+      if (roots.some((root) => isWithin(entry.path, root) || isWithin(physicalPath(entry.path), root))) {
+        return { ...entry, scope: 'system', ownershipClass: 'host-system' };
+      }
+      return entry;
+    }),
+  }));
+}
+
 function claudeLiveDuplicates(records) {
   const families = new Set(records.map((record) => familyOf(record.id)));
   if (!families.has('full') || !families.has('lite')) return [];
@@ -148,28 +215,30 @@ function probeView(probe) {
   };
 }
 
-function liveLayer(host, { offline, probes }) {
-  if (offline) return { verdict: 'NOT_RUN', reason: 'offline', duplicates: [], probe: null };
+function liveResult(verdict, reason, probe, groups = {}) {
+  return { verdict, reason, duplicates: [], foreignCollisions: [], ...groups, probe };
+}
+
+function liveLayer(host, { offline, probes, baselineEntries = [], inventoryNames = null, systemRoots = [] }) {
+  if (offline) return liveResult('NOT_RUN', 'offline', null);
   const probe = probes && probes[host];
-  if (!probe) return { verdict: 'UNAVAILABLE', reason: 'host-cli-missing', duplicates: [], probe: null };
+  if (!probe) return liveResult('UNAVAILABLE', 'host-cli-missing', null);
   const view = probeView({ ...probe, host });
-  if (probe.errorCode === 'ENOENT') return { verdict: 'UNAVAILABLE', reason: 'host-cli-missing', duplicates: [], probe: view };
-  if (probe.timedOut) return { verdict: 'UNAVAILABLE', reason: 'host-cli-timeout', duplicates: [], probe: view };
+  if (probe.errorCode === 'ENOENT') return liveResult('UNAVAILABLE', 'host-cli-missing', view);
+  if (probe.timedOut) return liveResult('UNAVAILABLE', 'host-cli-timeout', view);
   if (probe.outputLimited || probe.errorCode || probe.exitCode !== 0) {
-    return { verdict: 'UNAVAILABLE', reason: 'host-cli-failed', duplicates: [], probe: view };
+    return liveResult('UNAVAILABLE', 'host-cli-failed', view);
   }
   const parsed = host === 'codex' ? parseCodexSkillListing(probe.stdout) : parseClaudePluginListing(probe.stdout);
-  if (!parsed.ok) return { verdict: 'UNAVAILABLE', reason: parsed.reason, duplicates: [], probe: view };
-  const duplicates = host === 'codex' ? codexLiveDuplicates(parsed.skills) : claudeLiveDuplicates(parsed.enabled);
-  return {
-    verdict: duplicates.length > 0 ? 'DUPLICATE' : 'PASS',
-    reason: null,
-    duplicates,
-    probe: view,
-  };
+  if (!parsed.ok) return liveResult('UNAVAILABLE', parsed.reason, view);
+  const groups = host === 'codex'
+    ? classifyLiveGroups(codexLiveDuplicates(parsed.skills), { baselineEntries, systemRoots })
+    : claudeLiveDuplicates(parsed.enabled);
+  const { duplicates, foreignCollisions } = splitDuplicateGroups(groups, inventoryNames);
+  return liveResult(duplicates.length > 0 ? 'DUPLICATE' : 'PASS', null, view, { duplicates, foreignCollisions });
 }
 
 module.exports = {
   SKILL_NAME, familyOf, skillIdentityOf, parseCodexSkillListing, parseClaudePluginListing,
-  codexLiveDuplicates, claudeLiveDuplicates, liveLayer,
+  codexLiveDuplicates, claudeLiveDuplicates, liveLayer, splitDuplicateGroups, classifyLiveGroups,
 };
