@@ -164,6 +164,76 @@ test('package remediation preview refuses a pending projection journal without r
   assert.deepStrictEqual(fs.readFileSync(receiptPath), beforeReceipt);
 });
 
+const TEST_PROVISION = Object.freeze({ schema: 'dhpk.claude-plugin-provision.v1', pluginId: 'dhpk@dhpk', pluginVersion: '1.0.0', catalogDigest: 'a'.repeat(64) });
+
+function crashWithdrawalAt(fixture, crashStep) {
+  let crashed = false;
+  try {
+    publisher.withdrawClaudePluginBindings({
+      projectRoot: fixture.project,
+      stableIds: ['flow-guide'],
+      pluginProvision: TEST_PROVISION,
+      afterStep: { after: (step) => {
+        if (step === crashStep) {
+          crashed = true;
+          throw new publisher.__testing.SimulatedCrash(step);
+        }
+      } },
+    });
+  } catch (error) {
+    if (!(error instanceof publisher.__testing.SimulatedCrash)) throw error;
+  }
+  return crashed;
+}
+
+test('package remediation preview leaves a real pending journal and its effects untouched', () => {
+  const fixture = syncedWhileInactive('package-real-journal');
+  assert.strictEqual(crashWithdrawalAt(fixture, 2), true);
+  const journalPath = path.join(fixture.project, '.agents', '.dhpk-installed.transaction.json');
+  assert.ok(fs.existsSync(journalPath), 'crash must leave a journal');
+  const before = snapshotTree(path.join(fixture.project, '.agents'));
+  const beforeClaude = snapshotTree(path.join(fixture.project, '.claude'));
+  const result = spawnSync(process.execPath, [REMEDIATION, '--project-root', fixture.project, '--preview', '--json'], {
+    encoding: 'utf8', env: fixture.env, timeout: 60000,
+  });
+  assert.strictEqual(result.status, 2, `${result.stdout}\n${result.stderr}`);
+  const report = JSON.parse(result.stdout);
+  assert.strictEqual(report.state, 'BLOCKED');
+  assert.strictEqual(report.code, 'PENDING_PROJECTION_JOURNAL');
+  assert.deepStrictEqual(snapshotTree(path.join(fixture.project, '.agents')), before);
+  assert.deepStrictEqual(snapshotTree(path.join(fixture.project, '.claude')), beforeClaude);
+});
+
+test('package remediation apply output omits the receipt body', () => {
+  const fixture = syncedWhileInactive('package-apply-output');
+  const result = spawnSync(process.execPath, [REMEDIATION, '--project-root', fixture.project, '--apply', '--json'], {
+    encoding: 'utf8', env: fixture.env, timeout: 60000,
+  });
+  assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  const report = JSON.parse(result.stdout);
+  assert.strictEqual(report.state, 'UPDATED');
+  assert.deepStrictEqual(report.withdrawnPaths, ['.claude/skills/flow-guide']);
+  assert.strictEqual(report.receipt, undefined);
+});
+
+test('targeted withdrawal recovers to a valid receipt from a crash at every step', () => {
+  for (let step = 1; step <= 20; step += 1) {
+    const fixture = syncedWhileInactive(`package-crash-step-${step}`);
+    const binding = path.join(fixture.project, '.claude', 'skills', 'flow-guide');
+    const originalTarget = fs.readlinkSync(binding);
+    if (!crashWithdrawalAt(fixture, step)) break;
+    publisher.recoverAgentsSkillsProjection({ projectRoot: fixture.project });
+    assert.strictEqual(fs.existsSync(path.join(fixture.project, '.agents', '.dhpk-installed.transaction.json')), false, `step ${step}`);
+    const validation = publisher.validateRelocatableAgentsSkillsProjection({ projectRoot: fixture.project });
+    assert.strictEqual(validation.ok, true, `step ${step}: ${JSON.stringify(validation)}`);
+    const receipt = JSON.parse(fs.readFileSync(path.join(fixture.project, '.agents', '.dhpk-installed.json'), 'utf8'));
+    const flagged = receipt.entries.some((entry) => entry.stableId === 'flow-guide' && entry.claudePluginProvided === true);
+    const linked = fs.existsSync(binding) || (() => { try { fs.readlinkSync(binding); return true; } catch { return false; } })();
+    assert.strictEqual(linked, !flagged, `step ${step}: receipt flag and binding disagree`);
+    if (linked) assert.strictEqual(fs.readlinkSync(binding), originalTarget, `step ${step}`);
+  }
+});
+
 test('targeted withdrawal crash recovery leaves a valid receipt and no mixed bindings', () => {
   const fixture = syncedWhileInactive('package-crash-recovery');
   let crashed = false;
