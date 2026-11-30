@@ -293,8 +293,9 @@ preflight `PASS` to `COMPLETE`.
 `dhpk-install <surface> <action>` is the common lifecycle entrypoint (with
 `dhpk-install status --all` and `dhpk-install --recover` as cross-surface
 commands). The accepted canonical surfaces are `claude`, `codex-sync`,
-`codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`; actions are `plan`,
-`install`, `verify`, `update`, `uninstall`, `rollback`, and `status`. Passing
+`codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`. For `agent-plugin`
+and `agy-plugin`, the wrapper supports `plan`, `verify`, and `status`. Their
+update routes are in the surface matrix. Passing
 the ambiguous bare surface `codex` fails with exit `64` (`INVALID_ARGUMENT`)
 and directs the caller to `codex-sync`, `codex-native`, or `dhpk-install status --all`.
 For example:
@@ -362,6 +363,10 @@ other write action returns `BLOCKED` with the stable `NOT_IMPLEMENTED`
 diagnostic before any mutation. Both installer scripts remain supported routes. The generic route
 stays fail-closed until a future change explicitly transfers ArtifactStore
 write ownership; adapter characterization alone never enables mutation.
+
+For an owned legacy Codex Sync or Cursor projection, use
+`dhpk-install <surface> update --project-root <dir> --migrate --dry-run` to
+preview migration. Rerun without `--dry-run` to apply the migration when ready.
 
 <a id="dhpk-install-status"></a>
 
