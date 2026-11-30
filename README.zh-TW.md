@@ -103,7 +103,7 @@ Codex CLI 與外部 app-server 整合見[Codex integration surfaces](#codex-整�
 | Slash entries | 以 `/dhpk:<skill-name>` 呼叫的 skill；沒有 `commands/` 目錄 | `/dhpk:precommit`、`/dhpk:harness-setup`、`/dhpk:change-verdict pending`、`/dhpk:git-smart-commit`、`/dhpk:opsx-apply-resume`、`/dhpk:ui-ux-verify` 等 |
 | Canonical skills | Inventory 管理的 package | 每個 capability 只有一個具名 package，來源固定在 `skills/<public-name>/`；非 family package 維持 `skills/dhpk-*/` contract；portable family 負責整併介面。 |
 | 技術棧模組 | 可選技術棧模組 | PHP、Yii、PHPUnit、Laravel、JavaScript、Vue、Laravel Mix、Next.js、React、Python、`library-author` 與 iOS/Swift 模組 |
-| Hooks | 5 個事件 | PreToolUse（編輯安全與合併 Bash safety/Git branch-safety gate）、PostToolUse/PostToolUseFailure（validation diagnostics）、SessionStart（module activation）、SubagentStop（fast-worker liveness cleanup） |
+| Hooks | 5 個事件 | PreToolUse（編輯安全與合併 Bash safety/Git branch-safety gate）、PostToolUse/PostToolUseFailure（validation diagnostics）、SessionStart（核心 dispatch 指引）、SubagentStop（fast-worker liveness cleanup） |
 | Hook dispatchers | 1 | `pre-bash-dispatch.sh` 合併 deterministic shell 與 Git branch-safety gate |
 | Harness 腳本 | Repository 管理的 scripts | precommit-runner、verify-runner、codemap generator、dep-audit |
 | Codex 發布 | Inventory 管理的 project 與 native surface | 專案同步使用 receipt 管理的 projection；[distribution surfaces 指南](./docs/distribution-surfaces.md)與[平台安裝 SSOT](./docs/platform-installation.zh-TW.md)說明 native package 與 Host helper。 |
@@ -289,7 +289,7 @@ OnePassword 驗證是 operator action，不是可 discovery 的 skill：需要 c
 - 將其 skill 以 `dhpk:<skill-name>` 形式暴露（例如 `dhpk:laravel`、`dhpk:phpunit`、`dhpk:vue-2-notes`）。
 - 為 reviewer 派工貢獻框架特定路徑的觸發規則。
 - 可在 `modules/<m>/hooks/` 提供選用 hook 腳本；由 consumer 明確註冊。詳見 [`docs/hook-extension.zh-TW.md`](./docs/hook-extension.zh-TW.md)。
-- 在 SessionStart 印出一行模組啟用訊息，讓 Claude 知道該模組已生效。
+- 由 `dhpk-stacks` 的 SessionStart 回報為已啟用模組。
 
 ### 新增模組
 
