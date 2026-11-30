@@ -547,7 +547,7 @@ function claudePluginCatalogProblem(groups) {
 }
 
 function claudeBindingUpdateRemediation(groups, { root, projectRoot }) {
-  const script = path.join(root, 'scripts', 'ci', 'claude-duplicate-remediation.js');
+  const script = path.join(root, 'scripts', 'claude-duplicate-remediation.js');
   const command = ['node', script, '--project-root', projectRoot, '--apply']
     .map(planBoundary.shellWord).join(' ');
   const problem = claudePluginCatalogProblem(groups);
@@ -560,7 +560,7 @@ function claudeBindingUpdateRemediation(groups, { root, projectRoot }) {
 }
 
 function claudeBindingPreviewRemediation({ root, projectRoot }) {
-  const script = path.join(root, 'scripts', 'ci', 'claude-duplicate-remediation.js');
+  const script = path.join(root, 'scripts', 'claude-duplicate-remediation.js');
   const command = ['node', script, '--project-root', projectRoot, '--preview', '--json']
     .map(planBoundary.shellWord).join(' ');
   return planBoundary.remediation('manual-inspection',

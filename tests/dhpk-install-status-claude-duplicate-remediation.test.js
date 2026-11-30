@@ -16,7 +16,7 @@ const {
 } = require('./_lib/claude-plugin-fixture');
 
 const CLI = path.join(REPO, 'scripts', 'dhpk-install.js');
-const REMEDIATION = path.join(REPO, 'scripts', 'ci', 'claude-duplicate-remediation.js');
+const REMEDIATION = path.join(REPO, 'scripts', 'claude-duplicate-remediation.js');
 
 function status(fixture, args = ['status', '--all']) {
   const result = spawnSync(process.execPath, [
@@ -110,7 +110,7 @@ test('generated marketplace package exposes the remediation executable without a
     path.join(REPO, 'scripts', 'ci', 'gen-claude-marketplace-package.js'), '--out', packageRoot,
   ], { cwd: REPO, encoding: 'utf8', env: fixture.env, timeout: 60000 });
   assert.strictEqual(generated.status, 0, `${generated.stdout}\n${generated.stderr}`);
-  const packageRemediation = path.join(packageRoot, 'scripts', 'ci', 'claude-duplicate-remediation.js');
+  const packageRemediation = path.join(packageRoot, 'scripts', 'claude-duplicate-remediation.js');
   assert.ok(fs.existsSync(packageRemediation), packageRemediation);
   const result = spawnSync(process.execPath, [packageRemediation, '--project-root', fixture.project, '--preview', '--json'], {
     encoding: 'utf8', env: fixture.env, timeout: 60000,

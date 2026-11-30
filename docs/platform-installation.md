@@ -423,8 +423,8 @@ write ownership; adapter characterization alone never enables mutation.
   the Claude surface and to the aggregated `--all` result. A receipt-owned
   project binding beside an enabled plugin skill gets a read-only preview
   command and an apply command for the package-local
-  `scripts/ci/claude-duplicate-remediation.js` executable. Preview is
-  `node <package-root>/scripts/ci/claude-duplicate-remediation.js
+  `scripts/claude-duplicate-remediation.js` executable. Preview is
+  `node <package-root>/scripts/claude-duplicate-remediation.js
   --project-root <dir> --preview --json`; apply adds `--apply` instead.
   The plugin entry stays, only receipt-owned Claude links are withdrawn, and
   shared content plus Codex, Cursor and AGY bindings are kept. The executable

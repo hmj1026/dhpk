@@ -25,7 +25,7 @@ const RUNTIME_EXCEPTIONS = Object.freeze(['scripts/ci/_lib/']);
 // require closure. These files remain runtime resources even though the
 // broader installer/generator stack is intentionally excluded.
 const PACKAGE_RUNTIME_FILES = Object.freeze([
-  'scripts/ci/claude-duplicate-remediation.js',
+  'scripts/claude-duplicate-remediation.js',
   'scripts/lib/agent-frontmatter.js', 'scripts/lib/bounded-child-process.js',
   'scripts/lib/bounded-filesystem.js', 'scripts/lib/content-fingerprint.js',
   'scripts/lib/distribution-compiler.js', 'scripts/lib/distribution-projection-contract.js',
