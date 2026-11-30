@@ -61,6 +61,31 @@ test('own project text entry: project A keeps the version and enabled state from
   assert.strictEqual(claude.cli.text.entries.length, 1, 'corroborated text entry stays as evidence');
   assert.ok(claude.diagnostics.some((d) => d.code === 'VERSION_DRIFT' && d.scope === 'project'),
     `source ${SOURCE_VERSION} vs installed ${OLD_VERSION} must still drift for the owning project`);
+  assert.ok(!claude.diagnostics.some((d) => d.code === 'CLAUDE_SCOPE_UNATTRIBUTED'));
+});
+
+test('project and local text observations without structured evidence explain the attribution gap', () => {
+  const fx = setupClaudeEnv('1637-text-only');
+  const project = makeProject(fx.root, 'consumer');
+  const textFile = path.join(fx.root, 'claude.txt');
+  writeFile(textFile, textListing(['project', 'local'].map((scope) => ({ id: ID, version: OLD_VERSION, scope }))));
+  const args = ['--project-root', project, '--strict'];
+  const result = runClaudeStatus(args, { ...fx, textFile });
+  const claude = claudeSurface(result, 'unattributed scopes');
+  assert.equal(result.status, 0);
+  assert.equal(claude.state, 'ABSENT');
+  assert.deepEqual(claude.cli.text.entries, []);
+  for (const scope of ['project', 'local']) {
+    assert.equal(claude.scopes[scope].installed, false);
+    assert.equal(claude.scopes[scope].enabled, null);
+    const note = claude.diagnostics.find((item) => item.scope === scope);
+    assert.equal(note?.code, 'CLAUDE_SCOPE_UNATTRIBUTED');
+    assert.equal(note.severity, 'info');
+    assert.match(note.message, /claude plugin list --json.*projectPath/);
+  }
+  const human = runClaudeStatus(args, { ...fx, textFile, human: true });
+  assert.equal(human.status, 0, human.stderr);
+  assert.match(human.stdout, /\[CLAUDE_SCOPE_UNATTRIBUTED\].*claude plugin list --json/);
 });
 
 test('subdirectory of the owning project still attributes; sibling with a common prefix does not', () => {

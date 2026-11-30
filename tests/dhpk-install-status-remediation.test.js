@@ -49,6 +49,14 @@ function docAnchors(file) {
 
 function assertSupportedCommand(command) {
   const tokens = command.split(' ');
+  if (tokens[0] === 'bin/dhpk') {
+    assert.strictEqual(tokens[1], 'distribution', command);
+    assert.strictEqual(tokens[2], 'build', command);
+    assert.strictEqual(tokens[3], 'agent-plugin', command);
+    assert.strictEqual(tokens[4], '--json', command);
+    assert.ok(fs.existsSync(path.join(ROOT, 'bin', 'dhpk')), command);
+    return;
+  }
   if (tokens[0] === 'dhpk-install') {
     const [, surface, action] = tokens;
     assert.ok(ALL_SURFACES.includes(surface), command);
