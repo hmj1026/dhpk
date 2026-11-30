@@ -1795,7 +1795,7 @@ function inspectStatus({
     ...(needCodexDiscovery ? ['codex'] : []),
   ];
 
-  // Collect duplicate-discovery probes once; claude result is reused below if offline/unneeded
+  // Reuse the same observation for surface diagnostics and the top-level report.
   const probes = {};
   if (!offline && needCodexDiscovery) {
     probes.codex = runProbe('codex', ['debug', 'prompt-input'], {
@@ -1804,37 +1804,8 @@ function inspectStatus({
       spawn,
     });
   }
-
-  // Run Claude surface first if selected so its `claude plugin list --json` probe feeds duplicate-discovery too
-  let claudeReport = null;
-  if (needClaudeDiscovery) {
-    let preJsonProbe = null;
-    if (!offline) {
-      preJsonProbe = probeClaudePluginState({ projectRoot, env: { ...env, HOME: home }, spawn, includeProbe: true });
-      probes.claude = preJsonProbe;
-    }
-    const claudeDiscoveryPre = createDuplicateDiscoveryReport({
-      projectRoot,
-      home,
-      codexHome,
-      hosts: ['claude'],
-      offline,
-      inventoryNames: inventorySkillNames(inventory),
-      probes,
-    });
-    claudeReport = inspectClaudeSurface({
-      projectRoot,
-      root,
-      home,
-      sourceVersion,
-      sourceCommitSha,
-      requestedScope,
-      offline,
-      env,
-      spawn,
-      discoveryReport: claudeDiscoveryPre,
-      preJsonProbe,
-    });
+  if (!offline && needClaudeDiscovery) {
+    probes.claude = probeClaudePluginState({ projectRoot, env: { ...env, HOME: home }, spawn, includeProbe: true });
   }
 
   const discoveryReport = discoveryHosts.length > 0
@@ -1852,7 +1823,19 @@ function inspectStatus({
   const surfaces = {};
   for (const surface of selectedSurfaces) {
     if (surface === 'claude') {
-      surfaces.claude = claudeReport;
+      surfaces.claude = inspectClaudeSurface({
+        projectRoot,
+        root,
+        home,
+        sourceVersion,
+        sourceCommitSha,
+        requestedScope,
+        offline,
+        env,
+        spawn,
+        discoveryReport,
+        preJsonProbe: probes.claude,
+      });
     } else if (surface === 'codex-sync') {
       surfaces['codex-sync'] = inspectProjectHostSyncSurface({
         surface: 'codex-sync',
