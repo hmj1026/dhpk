@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## 0.84.2 — 2026-11-30 — Status accuracy: Duplicate Discovery, Codex probes, legacy links, settings symlinks, and remediation for every non-current surface
+
+- **fix(status)** — The Claude duplicate scan no longer counts shared projection trees as Claude skills, so unbound shared content and the plugin skill it mirrors stop reporting DUPLICATE_DISCOVERY.
+- **fix(status)** — dhpk-install status now gives an update command for a Claude project binding that duplicates the enabled dhpk plugin, and manual remediation for other Claude duplicates, instead of an empty remediation list.
+- **fix(status)** — Claude skill paths that resolve to the same physical directory, such as a user skill link to a user-level shared skill, count as one entry in the duplicate scan instead of reporting DUPLICATE_DISCOVERY.
+- **fix(status)** — Give the codex-native `codex plugin list --json` status probe the same 30 s budget and `DHPK_CODEX_PROBE_TIMEOUT_MS` / `DHPK_CODEX_PROBE_TIMEOUT_SECONDS` overrides as the codex-sync plan provider check (milliseconds win), and report a timeout as the non-blocking `CODEX_PROBE_TIMEOUT` warning instead of a BLOCKED `CODEX_PROBE_FAILED`.
+- **fix(status)** — Fix the Codex live skill-listing parser so codex-sync status finds the skills block on codex-cli 0.172.0 and groups namespaced entries by Skill Identity.
+- **fix(status)** — A same-name collision between third-party or Codex system skills, such as two copies of a vendor skill in the user and project skill roots, is now reported under foreignCollisions with ownership and paths instead of DUPLICATE_DISCOVERY drift; only duplicates that involve a dhpk skill, plugin entry, or receipt keep the drift verdict, in both the baseline and live layers.
+- **fix(status)** — Claude status and duplicate-discovery now read a symlinked user, project, or local settings.json through the link instead of blocking with INVALID_CLAUDE_SETTINGS, and report the specific cause when the link cannot be followed.
+- **fix(status)** — Claude status no longer reports another project's project-scope or local-scope dhpk install for the current project when only the plain-text plugin listing mentions it.
+- **fix(status)** — Stop `dhpk-install status` from reporting current Claude Code marketplace, plugin-cache, and `~/.cursor/plugins/local` links as `LEGACY_MIGRATED_LINK`; only the retired `plugins/dhpk-agent`, `plugins/dhpk-agy`, and `plugins/dhpk-cursor` package roots, `generated/`, and `.gemini/config/plugins` count as legacy.
+- **fix(status)** — Every `DRIFT`, `STALE` or `BLOCKED` surface in `dhpk-install status` now carries at least one `remediation[]` entry that names a command that works today or a documentation section; the Claude plugin update is named as the host action `/plugin marketplace update dhpk` then `/reload-plugins`, never `dhpk-install claude update`. A guard test fails when a status diagnostic code has no mapping.
+- **fix(status)** — Report a host project scope as installed only when that host has its own directory, receipt, or shared-receipt binding, so `.agents/` created by another host no longer makes `dhpk-install cursor status` or `codex-sync status` report a stale install.
+- **docs(install)** — The install guide now explains that Claude Code keeps old dhpk versions in its plugin cache, how `orphaned` and `stale` in `dhpk-install status` read (only stale and not orphaned is `CACHE_DRIFT`), and that you remove orphaned versions with Claude Code, not dhpk.
+- **docs(install)** — The install guide now explains how a marketplace-only user runs `dhpk-install` (absolute path or a symlink on `PATH`), since the marketplace install does not put it on `PATH`.
+- **docs(marketplace)** — The Full Plugin README now has an Install section with the marketplace install lines, so `claude plugin validate --strict` no longer advises adding one.
+
 ## 0.84.1 — 2026-11-30 — Install-history, status, and Bash-guard fixes with package conformance and architecture consolidation
 
 - **fix(install-status)** — Report a classification for each path recorded in a valid Asset Receipt.

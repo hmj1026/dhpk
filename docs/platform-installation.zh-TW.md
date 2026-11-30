@@ -553,7 +553,7 @@ dependency 一律 fail closed。runtime-only support 只記錄為 support metada
 client-specific probe，否則明確回傳 `runtime: NOT_RUN`。
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.84.1 --json
+bin/dhpk distribution build agy-plugin --version=0.84.2 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1405,7 +1405,7 @@ Maintainer 準備新的 distribution 時，才可在 clean checkout 產生與驗
 package：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.84.1 --json
+bin/dhpk distribution build agy-plugin --version=0.84.2 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
