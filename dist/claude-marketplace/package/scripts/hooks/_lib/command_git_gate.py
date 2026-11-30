@@ -183,6 +183,24 @@ def _header_runs_as_shell(seg_text, line_ctx):
     return _SHELL_HEADER_RE.search(f' {seg_text} {line_ctx} ') is not None
 
 
+def _name_runner_heredoc(result, before_reason, seg_text):
+    """Name the inline runner when its here-document script produced the unsupported reason.
+
+    The guard reads such a body as shell text, so a reason like an arithmetic
+    quote points at the script, not at the command the author wrote.
+    """
+    if before_reason or not result.unsupported:
+        return
+    parts = seg_text.split()
+    runner = posixpath.basename(parts[0]) if parts else ''
+    if runner not in INLINE_RUNNERS:
+        return
+    result.unsupported = (
+        f'{result.unsupported} in a here-document fed to {runner}; the guard reads that '
+        'body as shell text, so write the script to a file and run the file'
+    )
+
+
 def _is_data_heredoc_consumer(seg_text, piped_tail, in_subst=False, line_ctx=''):
     """True ONLY when heredoc feeds a passive data sink and NOT command substitution, eval, fifo, or alias."""
     if piped_tail:
@@ -4007,10 +4025,12 @@ def inspect_command(command, cwd):
 
     from credential_code import _substitutions
     heredoc_pos = list(getattr(result, 'shell_positionals', []) or [])
-    for body_text, quoted_delim, _seg, is_exec in collected_heredocs:
+    for body_text, quoted_delim, seg_text, is_exec in collected_heredocs:
         if is_exec and body_text.strip():
             result.executable_texts.append(body_text)
+            before_reason = result.unsupported
             walk_text(body_text, cur_cwd, cur_state, 1, initial_positionals=heredoc_pos)
+            _name_runner_heredoc(result, before_reason, seg_text)
         elif not quoted_delim:
             for sub in _substitutions(body_text):
                 if sub.strip():
