@@ -634,6 +634,36 @@ test('--force saves a timestamped backup inside the target before overwriting di
   } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
 });
 
+test('asset plan and relocated Skill install work with Python and no Node on PATH', () => {
+  const ctx = fixture();
+  try {
+    const env = {
+      ...process.env,
+      PATH: allowlistedToolPath(ctx, [
+        'bash', 'basename', 'dirname', 'find', 'cmp', 'mkdir', 'cp', 'chmod', 'mktemp', 'rm', 'cat', 'python3',
+      ]),
+      DHPK_NO_INSTALL_HISTORY: '1',
+    };
+    const plan = install(ctx, ['--install', 'hooks', '--plan', '--json'], env);
+    assert.strictEqual(plan.status, 0, plan.stderr);
+    assert.strictEqual(JSON.parse(plan.stdout).verdict, 'READY');
+    assert.ok(!fs.existsSync(ctx.target));
+
+    const relocated = path.join(ctx.root, 'relocated skill', 'scripts');
+    fs.mkdirSync(path.join(relocated, 'lib'), { recursive: true });
+    const sourceScripts = path.join(ROOT, 'skills', 'harness-setup', 'scripts');
+    for (const file of ['install-assets.sh', 'lib/install-assets-writer.sh']) {
+      fs.copyFileSync(path.join(sourceScripts, file), path.join(relocated, file));
+    }
+    const result = spawnSync('bash', [
+      path.join(relocated, 'install-assets.sh'), '--source-artifact', ctx.source,
+      '--target', ctx.target, '--install', 'hooks',
+    ], { cwd: ctx.root, env, encoding: 'utf8', timeout: 10000 });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.ok(fs.existsSync(path.join(ctx.target, '.dhpk-asset-receipt.json')));
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
 test('--plan --json reports a structured blocker when Python3 is unavailable', () => {
   const ctx = fixture();
   try {
