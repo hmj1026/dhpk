@@ -8,11 +8,11 @@ the rule that the current Host and Model perform every step of the task.
 ## Context
 
 ADR-0029 made Flow Drive a self-contained instruction entry in which the
-current Host and Model do all of the work. A retrospective over November 2026
-sessions (578 Claude Code and Codex sessions) found 53 user reminders in 48
-sessions asking the agent to dispatch sub-agents, 29 of them pastes of the same
-model-routing table, and 26 of them before any sub-agent had been used. The
-reminders cluster by task kind: broad search and log or database reading,
+current Host and Model do all of the work. A `$lesson-learn` run over 2026-11
+sessions (local evidence report) covered 578 Claude Code and Codex sessions. It found 53 user
+reminders in 48 sessions asking the agent to dispatch sub-agents. 29 of them
+were pastes of the same model-routing table. 26 came before any sub-agent had
+been used. The reminders cluster by task kind: broad search and log or database reading,
 live verification after a deploy, document review, multi-step
 implementation, and code review.
 
@@ -24,7 +24,7 @@ task kind when it has a sub-agent tool and the named role is available:
 
 | Task kind | Role |
 | --- | --- |
-| Broad search, code, log, or data reading before an edit | read-only search agent on a small model |
+| Broad search, code, log, or data reading before an edit | `Explore` (or the Host's read-only search agent) on a small model |
 | Root cause that needs multi-file reasoning | `deep-reasoner` |
 | Implementation from a settled spec | `fast-worker` |
 | Code review of the finished change | `diff-review` axes (`code-reviewer` for Standards) |
@@ -34,7 +34,11 @@ task kind when it has a sub-agent tool and the named role is available:
 When a role or the sub-agent tool is unavailable, the current Host performs
 that step itself and reports the step as `inline`. Code changes follow the
 Implementation Pipeline: test-first build, behavior-preserving
-simplification, review along each applicable Review Axis, then fixes.
+simplification, review along every applicable Review Axis, then fixes.
+
+The Flow Drive table is a standalone summary for a self-contained skill. Where
+it differs from the shared execution policy's implementation-dispatch rules,
+the execution policy wins.
 
 ## Consequences
 

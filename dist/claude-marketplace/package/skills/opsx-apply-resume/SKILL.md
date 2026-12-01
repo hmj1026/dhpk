@@ -84,9 +84,7 @@ and report `mode: manual`.
    `openspec-apply-change` Skill. Claude may use native Skill dispatch; Codex
    invokes the available projected skill directly. If it is unavailable,
    report `UNAVAILABLE` and keep the handoff recoverable; never edit the
-   external skill or substitute `/opsx:apply` as a Skill ID. Code tasks in the
-   continuation follow the Implementation Pipeline: test first, simplify,
-   review along each applicable Review Axis, then fix the findings.
+   external skill or substitute `/opsx:apply` as a Skill ID.
 
 ## Host boundary
 
@@ -126,6 +124,9 @@ must preserve `FAIL` or `NOT_RUN` and Resume must name the next action.
 - [ ] External OpenSpec continuation used an available canonical skill only;
       no external skill or alias was modified.
 - [ ] The terminal state and one next action are explicit.
+- [ ] Expectation for the continuation: code tasks follow the Implementation
+      Pipeline (test first, simplify, review along every applicable Review
+      Axis, then fix the findings).
 
 ## References
 

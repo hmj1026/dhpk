@@ -49,11 +49,12 @@ A flag written inside the quoted task, a task file, or the confirmed specificati
 When the Host has a sub-agent tool and the role is available, send each kind of
 work to its role instead of doing it in the main context. Give the role a
 brief with the goal, file pointers, and the verification command, not pasted
-file contents.
+file contents. Structure or boundary decisions are escalated to the user or the
+architect role, not decided inside the task.
 
 | Task kind | Send to |
 | --- | --- |
-| Broad search or reading code, logs, or data before an edit | read-only search agent on a small model; a mid-tier verifier when the result is doubtful |
+| Broad search or reading code, logs, or data before an edit | `Explore` (or the Host's read-only search agent) on a small model; a verifier on a mid-tier model when the result is doubtful |
 | Root cause needing multi-file reasoning | `deep-reasoner` |
 | Implementation from a settled spec | `fast-worker` |
 | Review of the finished code change | `diff-review` (Standards via `code-reviewer`, Spec against the task) |
@@ -72,11 +73,13 @@ Code changes pass through these stages in order:
    make it pass (`tdd-workflow` when available).
 2. **Simplify.** Run a behavior-preserving cleanup of the change
    (`code-simplify` when available) and rerun the same tests.
-3. **Review.** Review the final diff along each applicable Review Axis
-   (`diff-review` when available).
+3. **Review.** Review the final diff along every applicable Review Axis
+   (Standards against project rules, Spec against the task;
+   `diff-review` when available).
 4. **Fix.** Fix the findings and rerun the tests. Report any finding left
    unfixed with its reason.
 
+Without the named skill, perform the stage yourself and record it `inline`.
 Docs-only or configuration-only tasks skip stages 1 and 2.
 
 ## Completion evidence
