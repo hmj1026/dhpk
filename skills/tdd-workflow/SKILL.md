@@ -39,8 +39,10 @@ when present before choosing domain vocabulary or a seam.
 1. Identify the caller-visible behavior and its public API, command, event, or
    other boundary.
 2. Write down each proposed seam with one line naming what it catches and what
-   it misses. Agree the seams with the user before writing tests, then reuse the
-   approved seam and its existing test owner. See
+   it misses. Agree each proposed seam with the user before writing tests unless
+   the request, an approved plan, or the caller (`flow-drive`, `tdd-guide`)
+   already settled it. Reuse the settled seam, its existing test owner, and
+   adequate evidence without repeating approvals. See
    [Seam tradeoff](references/tests.md#seam-tradeoff).
 3. Find the smallest safe verification command and isolate tests from shared
    services and data unless their use is explicitly authorized.
