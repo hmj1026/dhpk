@@ -45,6 +45,16 @@ test('scanLeaks ignores the Node runtime compile cache', () => {
   }
 });
 
+test('scanLeaks ignores the Claude CLI per-user temp directory', () => {
+  const root = scratch();
+  try {
+    fs.mkdirSync(path.join(root, `claude-${process.getuid()}`));
+    assert.deepStrictEqual(scanLeaks(root), {});
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('scanLeaks reports an empty or missing root as clean', () => {
   const root = scratch();
   try {

@@ -25,8 +25,13 @@ function leakPrefix(name) {
   return match ? match[1] : name;
 }
 
-// Created by the Node runtime itself (NODE_COMPILE_CACHE), not by a test.
-const RUNTIME_ENTRIES = new Set(['node-compile-cache']);
+// Created by a runtime itself, not by a test: the Node compile cache
+// (NODE_COMPILE_CACHE) and the Claude CLI's per-user temp directory, which an
+// installed `claude` creates whenever a test file invokes it.
+const RUNTIME_ENTRIES = new Set([
+  'node-compile-cache',
+  `claude-${typeof process.getuid === 'function' ? process.getuid() : 'user'}`,
+]);
 
 function scanLeaks(root) {
   let entries;
