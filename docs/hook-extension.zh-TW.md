@@ -3,7 +3,10 @@
 > **語言**：[English](./hook-extension.md) · **繁體中文**
 
 dhpk 刻意只註冊精簡的預設 lifecycle。完整 mapping 以
-[`hooks/hooks.json`](../hooks/hooks.json) 為準：
+[`hooks/hooks.json`](../hooks/hooks.json) 為準。機器可讀的預設事件清單是
+[`hooks/default-events.json`](../hooks/default-events.json)：其中列出的五個事件群組
+預設即已接線。列在 `optionalEvents` 的事件仍只是 source assets，直到消費端明確註冊；
+optional events 預設不註冊，也不會悄悄啟用。
 
 | Event | Script | 確定性責任 |
 |---|---|---|
@@ -13,6 +16,7 @@ dhpk 刻意只註冊精簡的預設 lifecycle。完整 mapping 以
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | 記錄驗證通過與相符的唯讀恢復證據 |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | 記錄連續驗證失敗；預設僅提示，可選擇阻擋編輯 |
 | `SessionStart` | `session-start.sh` | 核心輸出固定的 dispatch delta（最多 6 行）；技術棧 module 由 dhpk-stacks 的 SessionStart 驗證並啟用 |
+| `SubagentStop` | `validation-diagnostics.js` | 清理已停止 subagent 的 validation-diagnostics state；主 session 會被忽略 |
 | `SubagentStop` | `subagent-stop-verify.sh` | 清理已停止 fast-worker 的 liveness state；並將每個 subagent 的 model（transcript 最後一則 assistant 的 model）與 effort（hook 輸入值，可能是 session 層級）附加寫入 `.claude/artifacts/sessions/subagent-dispatch.jsonl`，不產生任何輸出 |
 
 `session-start.sh` 輸出一段固定的核心 dispatch delta：最多 6 行靜態文字，

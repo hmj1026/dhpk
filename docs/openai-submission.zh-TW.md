@@ -19,7 +19,8 @@ Host。`NOT_RUN`、`UNAVAILABLE`、`BLOCKED` 保持真實，不會改成 `PASS`�
 
 Portable package 根目錄使用 `plugin.json`，並從已接受的
 [marketplace catalog](./contracts/marketplace-catalog.md) 產生 `skills/`。
-內容包含 15 個公開 workflow entries 與 45 個 bundled 子資源。子資源提供所屬
+內容包含公開 workflow entries 與其 bundled 子資源，選取結果記錄於
+[`manifests/marketplace-selection.json`](../manifests/marketplace-selection.json)。子資源提供所屬
 skill 內的條件式指引；不會另外成為公開 listing 或 selector entry。Host-only
 與 withdrawn skills 會排除。Optional agent-role/custom-role 分發有獨立驗收，
 不屬於此 skills-only 候選版。
@@ -30,8 +31,7 @@ listing 來源）；建置器由它產生送審 manifest，版本一律取自 `p
 指示設為 `hmj1026`；Portal identity verification 仍是 `NOT_RUN`。
 Privacy 與 support URL 指向 GitHub Pages（`https://hmj1026.github.io/dhpk/privacy.html`
 與 `.../support.html`），由 `.github/workflows/pages.yml` 從 `docs/privacy.md` 與
-`docs/support.md` 發布。Repository 的 Pages source 必須設為「GitHub Actions」；在 workflow
-公開可達性為 `PASS`：v0.79.0 release 後，Pages run 44490296699 從 `main` 部署，
+`docs/support.md` 發布。Repository 的 Pages source 必須設為「GitHub Actions」。公開可達性為 `PASS`：v0.79.0 release 後，Pages run 44490296699 從 `main` 部署，
 2026-11-19 兩個 URL 皆回應 HTTP 200。
 
 | 證據 | 目前狀態 |

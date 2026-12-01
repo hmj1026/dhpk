@@ -2,7 +2,7 @@
 
 > **Languages**: **English** · [繁體中文](./configuration.zh-TW.md)
 
-dhpk exposes **18 `userConfig` knobs** on the `dhpk` plugin and **19** on `dhpk-stacks`. This page documents every knob: where you set it, what values it accepts, and what it actually changes. For platform installation routes and support status, see the [platform installation SSOT](./platform-installation.md). For the day-to-day command flow (install, common workflows, review cycle), see [`docs/basic-operations.md`](./basic-operations.md) and the [Skill & Slash Command quick reference](./skill-command-cheat-sheet.zh-TW.md).
+dhpk exposes **19 `userConfig` knobs** on the `dhpk` plugin and **19** on `dhpk-stacks`. This page documents every knob: where you set it, what values it accepts, and what it actually changes. For platform installation routes and support status, see the [platform installation SSOT](./platform-installation.md). For the day-to-day command flow (install, common workflows, review cycle), see [`docs/basic-operations.md`](./basic-operations.md) and the [Skill & Slash Command quick reference](./skill-command-cheat-sheet.zh-TW.md).
 
 The `common` collection in `manifests/install-profiles.json` is the sole main
 installation default. Former `minimal`, `full`, and `compat-v1` selections are
@@ -366,4 +366,4 @@ Shared delegated-dispatch settings govern their supported callers only;
 Flow Drive accepts task input and read-only `--help`, and does not expose
 worker, reasoner, cross-provider, planner, architect, or runner options.
 Delegated external targets still require current Host grants before external
-probes or launches. The standalone bridge retires in 0.66.2.
+probes or launches. The standalone bridge was retired in 0.66.2.

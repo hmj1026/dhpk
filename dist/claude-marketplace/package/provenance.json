@@ -647,7 +647,7 @@
       "sourcePath": "skills/create-pr/references/workflow.md",
       "destination": "skills/create-pr/references/workflow.md",
       "kind": "entry",
-      "sha256": "5a2e2e907f68837ed5b8a5cd103da68c6b59cc42274ea14af36922ca4cb32386"
+      "sha256": "e0d6545bdd0157227a2a9e8c3817926d0fac213d146467f9393c360471ed9b9a"
     },
     {
       "skillId": "diff-review",
@@ -1823,7 +1823,7 @@
       "sourcePath": "docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
       "kind": "dependency",
-      "sha256": "ba88c34cbbe81b6e1595f6abc4c33df6811009599030d99504ed6c6d2562b3dd"
+      "sha256": "1aed8a2fbe6933f593b4e8330e2d383c616cae0fc77047597276fcfaefda3256"
     },
     {
       "skillId": "flow-guide",
@@ -1927,7 +1927,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "kind": "entry",
-      "sha256": "ba88c34cbbe81b6e1595f6abc4c33df6811009599030d99504ed6c6d2562b3dd"
+      "sha256": "1aed8a2fbe6933f593b4e8330e2d383c616cae0fc77047597276fcfaefda3256"
     },
     {
       "skillId": "flow-guide",

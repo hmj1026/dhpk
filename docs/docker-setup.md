@@ -21,7 +21,11 @@ adopt the following convention:
 2. **Container-name convention** — the list can be positional: first for PHP,
    second for MySQL. The registered script owns any environment exports.
 
-Without a registered consumer workflow, dhpk does nothing with Docker.
+Without a registered consumer workflow, dhpk's hooks do nothing with Docker.
+The one exception is the optional statusline (`scripts/statusline/statusline.sh`):
+when `CLAUDE_PLUGIN_OPTION_DOCKER_CONTAINERS` is set, it reads that
+comma-separated list and shows container status. See
+[hook extension](./hook-extension.md).
 
 ## Prerequisites
 

@@ -4,7 +4,7 @@ description: 'Navigation index for dhpk plugin skills. Internal documentation; n
 
 # Skills index
 
-This index describes the 39 canonical skill packages currently published. The inventory is
+This index describes the canonical skill packages currently published. The inventory is
 the source of truth for lifecycle, stable IDs, public names, profile selection,
 and publication surfaces; this page is a navigation aid. Every package lives
 under `skills/<public-name>/SKILL.md` and keeps its procedure and completion

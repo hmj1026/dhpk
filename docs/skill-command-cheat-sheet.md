@@ -17,7 +17,7 @@ list of the selected collection:
 |---|---|---|
 | `flow-guide` | You need help, routing, policy, the next step, or closeout advice | Read-only guidance or one bounded eligible handoff; never implements an explicit-only target |
 | `code-trace` | You need to explore code, diagnose a failure, inspect history, or select a navigation tool | Evidence-backed trace or an explicit blocker; does not apply a fix |
-| `flow-drive` | You have one bounded task to complete | Current-Host implementation and observed verification; `--help` is read-only |
+| `flow-drive` | You have one bounded task to complete | Current-Host implementation, dispatched by task kind to the roles named in its `SKILL.md` when the Host has a sub-agent tool, and observed verification; `--help` is read-only |
 | `change-verdict` | You need a read-only verdict on code, PRs, security, tests, docs, or risk | Findings plus `READY`, `BLOCKED`, or `INCONCLUSIVE`; never edits the reviewed scope |
 
 Host support, selected collection membership, and supported skill selection are
@@ -53,7 +53,14 @@ $code-trace --mode=diagnose <failure>
 $flow-drive "Fix the receipt total and verify it against the receipt lines."
 $flow-drive --help
 $change-verdict pending
+$diff-review <fixed-point> [spec locator]
+$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]
 ```
+
+`diff-review` gives read-only Standards and Spec findings for changes since a
+commit, branch, or merge-base; `change-verdict code` wraps it. `lesson-learn`
+is explicit-only: it runs an evidence-based retrospective over agent session
+logs and proposes ranked environment improvements without applying fixes.
 
 Proposal authoring belongs to the external `$openspec-propose` owner. Git,
 release, setup, review, and maintenance skill entries are listed in

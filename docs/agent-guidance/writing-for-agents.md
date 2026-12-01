@@ -3,8 +3,7 @@
 Use this page when editing any skill, agent, rule, command, trap sheet,
 `AGENTS.md`, or `CLAUDE.md`. It is a compact repository contract; detailed
 skill mechanics live in the upstream `writing-for-agents` skill
-(<https://github.com/mattpocock/skills/tree/main/skills/productivity/writing-for-agents>,
-applied at 1.2.3) and in the owning files. Link to that upstream skill rather
+(applied at 1.2.3) and in the owning files. Link to that upstream skill rather
 than copying it into this repository.
 
 ## Six checks
