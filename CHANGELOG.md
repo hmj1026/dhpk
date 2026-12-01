@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## 0.84.5 — 2026-12-01 — Local release gate no longer reports the Claude CLI temp dir as a TMPDIR leak
+
+- **fix(tests)** — The test runner's temp-directory leak check ignores the Claude CLI's per-user temp directory, so the release gate no longer fails when `claude` is installed locally.
+
 ## 0.84.4 — 2026-12-01 — Bash-guard heredoc hint and consistent installer status discovery
 
 - **fix(hooks)** — bash-guard names the inline runner, such as `python3`, when it refuses a here-document script fed to that runner, and suggests running the script from a file.
