@@ -1,0 +1,24 @@
+input[type="text"]:not(.a):not(.b) {
+  border: 1px solid #ccc;
+  border-color: #ccc;
+}
+
+/* Higher specificity than the generic text input rule */
+input[type="text"].is-invalid {
+  border-color: #d00;
+}
+
+.form-row {
+  display: flex;
+  align-items: center;
+  height: 40px;
+}
+
+.dialog {
+  width: 320px;
+}
+
+.hint {
+  color: #d00;
+  font-size: 12px;
+}
