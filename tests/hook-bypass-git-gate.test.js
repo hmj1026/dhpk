@@ -24,13 +24,21 @@ const {
   BLOCK,
   ALLOW,
   BLOCK_MODE,
-  ALL_BASH_HOOKS,
-  GUARD_AND_DISPATCH,
   withRepos,
   mkBranchRepo,
   bashHook,
   expectStatus,
 } = require('./_lib/hookbypass');
+const {
+  ALL_BASH_HOOKS,
+  GUARD_AND_DISPATCH,
+  GATE_AND_DISPATCH,
+  MAIN,
+  FEATURE,
+  BOTH,
+  runGate,
+  gateRows,
+} = require('./_lib/hookbypass-gate');
 
 // ---------------------------------------------------------------------------
 // #1435: read-only wrappers (watch, su, unbuffer, flock, $SHELL -c, $EDITOR,
@@ -60,17 +68,9 @@ const READ_ONLY_WRAPPER_ALLOWED_1435 = [
   ['find -execdir grep git', 'find . -execdir grep -n git {} \\;'],
 ];
 
-for (const [label, command] of READ_ONLY_WRAPPER_ALLOWED_1435) {
-  test(`#1435 allows read-only/data wrapper form on main and feature: ${label}`, () => {
-    withRepos(({ protectedRepo, featureRepo }) => {
-      for (const cwd of [protectedRepo, featureRepo]) {
-        for (const hook of ALL_BASH_HOOKS) {
-          expectStatus(bashHook(hook, command, { cwd, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-        }
-      }
-    });
-  });
-}
+gateRows(READ_ONLY_WRAPPER_ALLOWED_1435,
+  { name: ([label]) => `#1435 allows read-only/data wrapper form on main and feature: ${label}`, repos: BOTH, hooks: ALL_BASH_HOOKS, status: ALLOW },
+);
 
 const WRAPPER_MUTATION_ON_MAIN_1435 = [
   ['watch -n1 git commit', 'watch -n1 git commit -m x'],
@@ -80,15 +80,9 @@ const WRAPPER_MUTATION_ON_MAIN_1435 = [
   ['$SHELL -c git commit', '$SHELL -c "git commit -m x"'],
 ];
 
-for (const [label, command] of WRAPPER_MUTATION_ON_MAIN_1435) {
-  test(`#1435 blocks mutating git on main behind unwrapped/inspected wrapper: ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        expectStatus(bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(WRAPPER_MUTATION_ON_MAIN_1435,
+  { name: ([label]) => `#1435 blocks mutating git on main behind unwrapped/inspected wrapper: ${label}`, repos: MAIN, hooks: GATE_AND_DISPATCH, status: BLOCK },
+);
 
 const WRAPPER_NO_VERIFY_1435 = [
   ['watch -n1 --no-verify', 'watch -n1 git commit --no-verify -m x'],
@@ -100,15 +94,9 @@ const WRAPPER_NO_VERIFY_1435 = [
   ['find -exec git commit --no-verify', 'find . -exec git commit --no-verify -m x \\;'],
 ];
 
-for (const [label, command] of WRAPPER_NO_VERIFY_1435) {
-  test(`#1435 blocks --no-verify behind wrapper: ${label}`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(WRAPPER_NO_VERIFY_1435,
+  { name: ([label]) => `#1435 blocks --no-verify behind wrapper: ${label}`, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+);
 
 const WRAPPER_ALL_HOOKS_BLOCKED_1435 = [
   ['watch quoted command string', "watch -n1 'git commit -m x'", /unmodelled wrapper before git/],
@@ -128,21 +116,17 @@ const WRAPPER_ALL_HOOKS_BLOCKED_1435 = [
   ['dynamic git subcommand with --no-verify', 'git "$sub" --no-verify', /dynamic git subcommand|--no-verify/],
 ];
 
-for (const [label, command, reason] of WRAPPER_ALL_HOOKS_BLOCKED_1435) {
-  test(`#1435 keeps blocking across all three hooks: ${label}`, () => {
-    withRepos(({ protectedRepo, featureRepo }) => {
-      for (const cwd of [protectedRepo, featureRepo]) {
-        for (const hook of ALL_BASH_HOOKS) {
-          const res = bashHook(hook, command, { cwd, env: BLOCK_MODE });
-          expectStatus(res, BLOCK, `${hook}: ${command}`);
-          assert.match(res.stderr, reason);
-          assert.doesNotMatch(res.stderr, /DHPK_BRANCH_SAFETY=off/);
-          assert.doesNotMatch(res.stderr, /disable the guard/);
-        }
-      }
-    });
-  });
-}
+gateRows(WRAPPER_ALL_HOOKS_BLOCKED_1435, {
+  name: ([label]) => `#1435 keeps blocking across all three hooks: ${label}`,
+  repos: BOTH,
+  hooks: ALL_BASH_HOOKS,
+  status: BLOCK,
+  check: (res, hook, [, , reason]) => {
+    assert.match(res.stderr, reason);
+    assert.doesNotMatch(res.stderr, /DHPK_BRANCH_SAFETY=off/);
+    assert.doesNotMatch(res.stderr, /disable the guard/);
+  },
+});
 
 // Review follow-up: SHELL reassigned by an untracked form, trailing words
 // after the -c payload, and a dynamic or {} find -exec head stay blocked.
@@ -157,15 +141,9 @@ const WRAPPER_REVIEW_BLOCKED_1435 = [
   ['find -exec {} head', 'find . -exec cat {} \\; -exec {} commit \\;'],
 ];
 
-for (const [label, command] of WRAPPER_REVIEW_BLOCKED_1435) {
-  test(`#1435 blocks reassigned or unprovable wrapper heads on main: ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        expectStatus(bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(WRAPPER_REVIEW_BLOCKED_1435,
+  { name: ([label]) => `#1435 blocks reassigned or unprovable wrapper heads on main: ${label}`, repos: MAIN, hooks: GATE_AND_DISPATCH, status: BLOCK },
+);
 
 test('#1435 keeps existing conservative source-before-git restriction unchanged', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
@@ -249,24 +227,13 @@ for (const repo of Object.values(SEEDED_REPOS)) {
 }
 process.on('exit', () => Object.values(SEEDED_REPOS).forEach(rmRepo));
 
-for (const [label, command] of STARTUP_FILE_BLOCKED_1449) {
-  test(`#1449 blocks a startup-file shell input on main and a feature branch: ${label}`, () => {
-    for (const cwd of Object.values(SEEDED_REPOS)) {
-      for (const hook of ALL_BASH_HOOKS) {
-        expectStatus(bashHook(hook, command, { cwd, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    }
-  });
-}
-
-for (const [label, command] of STARTUP_FILE_ALLOWED_1449) {
-  test(`#1449 allows a startup file that carries no visible git text: ${label}`, () => {
-    for (const cwd of Object.values(SEEDED_REPOS)) {
-      for (const hook of ALL_BASH_HOOKS) {
-        expectStatus(bashHook(hook, command, { cwd, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-      }
-    }
-  });
+for (const [rows, status, title] of [
+  [STARTUP_FILE_BLOCKED_1449, BLOCK, 'blocks a startup-file shell input on main and a feature branch'],
+  [STARTUP_FILE_ALLOWED_1449, ALLOW, 'allows a startup file that carries no visible git text'],
+]) {
+  for (const [label, command] of rows) {
+    test(`#1449 ${title}: ${label}`, () => runGate(Object.values(SEEDED_REPOS), command, { hooks: ALL_BASH_HOOKS, status }));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -312,28 +279,25 @@ const EXEC_ENTRANCE_BLOCKED_1448 = [
   ['bash -c wrapping (( x )) (N02)', "bash -c \"x='a[\\$(git commit -m x)]'; (( x ))\"", /arithmetic/],
 ];
 
-for (const [label, command, reason] of EXEC_ENTRANCE_BLOCKED_1448) {
-  test(`#1448 blocks on main across all hooks: ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      for (const hook of ALL_BASH_HOOKS) {
-        const res = bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE });
-        expectStatus(res, BLOCK, `${hook}: ${command}`);
-        assert.match(res.stderr, reason);
-        assert.doesNotMatch(res.stderr, /DHPK_BRANCH_SAFETY=off/);
-      }
-    });
-  });
-
-  test(`#1448 blocks on the feature branch through guard and dispatcher: ${label}`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        const res = bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE });
-        expectStatus(res, BLOCK, `${hook}: ${command}`);
-        assert.match(res.stderr, reason);
-      }
-    });
-  });
-}
+gateRows(EXEC_ENTRANCE_BLOCKED_1448,
+  {
+    name: ([label]) => `#1448 blocks on main across all hooks: ${label}`,
+    repos: MAIN,
+    hooks: ALL_BASH_HOOKS,
+    status: BLOCK,
+    check: (res, hook, [, , reason]) => {
+      assert.match(res.stderr, reason);
+      assert.doesNotMatch(res.stderr, /DHPK_BRANCH_SAFETY=off/);
+    },
+  },
+  {
+    name: ([label]) => `#1448 blocks on the feature branch through guard and dispatcher: ${label}`,
+    repos: FEATURE,
+    hooks: GUARD_AND_DISPATCH,
+    status: BLOCK,
+    check: (res, hook, [, , reason]) => assert.match(res.stderr, reason),
+  },
+);
 
 // Legitimate neighbours of each entrance stay allowed on both fixtures.
 const EXEC_ENTRANCE_ALLOWED_1448 = [
@@ -348,17 +312,9 @@ const EXEC_ENTRANCE_ALLOWED_1448 = [
   ['let over plain integers', "let 'j=1+2'; (( j++ )); [[ j -eq 4 ]]"],
 ];
 
-for (const [label, command] of EXEC_ENTRANCE_ALLOWED_1448) {
-  test(`#1448 allows on main and feature: ${label}`, () => {
-    withRepos(({ protectedRepo, featureRepo }) => {
-      for (const cwd of [protectedRepo, featureRepo]) {
-        for (const hook of ALL_BASH_HOOKS) {
-          expectStatus(bashHook(hook, command, { cwd, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-        }
-      }
-    });
-  });
-}
+gateRows(EXEC_ENTRANCE_ALLOWED_1448,
+  { name: ([label]) => `#1448 allows on main and feature: ${label}`, repos: BOTH, hooks: ALL_BASH_HOOKS, status: ALLOW },
+);
 
 // #1452: a variable whose value is visibly assigned in the same command and
 // then used as the command word (or as a shell -c payload) is command-word
@@ -381,22 +337,10 @@ const GIT_VAR_BLOCKED_1452 = [
   ['push value', "l='git push --force origin main'; $l"],
 ];
 
-for (const [label, command] of GIT_VAR_BLOCKED_1452) {
-  test(`#1452 blocks on main (gate and dispatcher): ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        expectStatus(bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-  test(`#1452 blocks on feature (guard and dispatcher): ${label}`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_VAR_BLOCKED_1452,
+  { name: ([label]) => `#1452 blocks on main (gate and dispatcher): ${label}`, repos: MAIN, hooks: GATE_AND_DISPATCH, status: BLOCK },
+  { name: ([label]) => `#1452 blocks on feature (guard and dispatcher): ${label}`, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+);
 
 test('#1452 names the dynamic command word and a rewrite direction', () => {
   withRepos(({ featureRepo }) => {
@@ -418,17 +362,9 @@ const GIT_VAR_ALLOWED_1452 = [
   ['git text inside echo', "echo \"l='git commit'\""],
 ];
 
-for (const [label, command] of GIT_VAR_ALLOWED_1452) {
-  test(`#1452 allows on main and feature: ${label}`, () => {
-    withRepos(({ protectedRepo, featureRepo }) => {
-      for (const cwd of [protectedRepo, featureRepo]) {
-        for (const hook of ALL_BASH_HOOKS) {
-          expectStatus(bashHook(hook, command, { cwd, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-        }
-      }
-    });
-  });
-}
+gateRows(GIT_VAR_ALLOWED_1452,
+  { name: ([label]) => `#1452 allows on main and feature: ${label}`, repos: BOTH, hooks: ALL_BASH_HOOKS, status: ALLOW },
+);
 
 // #1452 round 2: taint is kept per variable over the whole command text, the
 // --no-verify and mutation tests never skip on substitution or bracket text,
@@ -450,22 +386,10 @@ const GIT_VAR_ROUND2_1452 = [
   ['custom IFS rebuilds the words', 'IFS=_; m=git_commit_-m_x; $m', 'IFS=_; m=git_commit_--no-verify_-m_x; $m'],
 ];
 
-for (const [label, mainCmd, featureCmd] of GIT_VAR_ROUND2_1452) {
-  test(`#1452 r2 blocks on main (gate and dispatcher): ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        expectStatus(bashHook(hook, mainCmd, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${mainCmd}`);
-      }
-    });
-  });
-  test(`#1452 r2 blocks on feature (guard and dispatcher): ${label}`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, featureCmd, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${featureCmd}`);
-      }
-    });
-  });
-}
+gateRows(GIT_VAR_ROUND2_1452,
+  { name: ([label]) => `#1452 r2 blocks on main (gate and dispatcher): ${label}`, repos: MAIN, hooks: GATE_AND_DISPATCH, status: BLOCK },
+  { name: ([label]) => `#1452 r2 blocks on feature (guard and dispatcher): ${label}`, cmd: 2, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+);
 
 // Taint follows the variable that holds git text, not the whole command; a
 // provably read-only value stays usable as a command word.
@@ -478,15 +402,9 @@ const GIT_VAR_ROUND2_ALLOWED_1452 = [
   ['read-only worktree list', "g='git worktree list'; $g"],
 ];
 
-for (const [label, command] of GIT_VAR_ROUND2_ALLOWED_1452) {
-  test(`#1452 r2 allows on feature: ${label}`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of ALL_BASH_HOOKS) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_VAR_ROUND2_ALLOWED_1452,
+  { name: ([label]) => `#1452 r2 allows on feature: ${label}`, repos: FEATURE, hooks: ALL_BASH_HOOKS, status: ALLOW },
+);
 
 // #1452 round 3: namerefs, indirect expansion, case-changing expansion and
 // find -exec shells carry the taint of the variable they resolve to. Each row:
@@ -512,22 +430,10 @@ const GIT_VAR_ROUND3_1452 = [
   ['suffix removal assigned then run', "l='git log'; x=${l%log}push; $x origin main", "l='git log'; x=${l%log}commit; $x --no-verify -m x"],
 ];
 
-for (const [label, mainCmd, featureCmd] of GIT_VAR_ROUND3_1452) {
-  test(`#1452 r3 blocks on main (gate and dispatcher): ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        expectStatus(bashHook(hook, mainCmd, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${mainCmd}`);
-      }
-    });
-  });
-  test(`#1452 r3 blocks on feature (guard and dispatcher): ${label}`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, featureCmd, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${featureCmd}`);
-      }
-    });
-  });
-}
+gateRows(GIT_VAR_ROUND3_1452,
+  { name: ([label]) => `#1452 r3 blocks on main (gate and dispatcher): ${label}`, repos: MAIN, hooks: GATE_AND_DISPATCH, status: BLOCK },
+  { name: ([label]) => `#1452 r3 blocks on feature (guard and dispatcher): ${label}`, cmd: 2, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+);
 
 const GIT_VAR_ROUND3_ALLOWED_1452 = [
   ['nameref to a plain variable', 'declare -n r=p; p=ls; $r'],
@@ -539,17 +445,9 @@ const GIT_VAR_ROUND3_ALLOWED_1452 = [
   ['assigned substitution of a plain value', 'p=ls; x=${p/s/s}; $x'],
 ];
 
-for (const [label, command] of GIT_VAR_ROUND3_ALLOWED_1452) {
-  test(`#1452 r3 allows on main and feature: ${label}`, () => {
-    withRepos(({ protectedRepo, featureRepo }) => {
-      for (const cwd of [protectedRepo, featureRepo]) {
-        for (const hook of ALL_BASH_HOOKS) {
-          expectStatus(bashHook(hook, command, { cwd, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-        }
-      }
-    });
-  });
-}
+gateRows(GIT_VAR_ROUND3_ALLOWED_1452,
+  { name: ([label]) => `#1452 r3 allows on main and feature: ${label}`, repos: BOTH, hooks: ALL_BASH_HOOKS, status: ALLOW },
+);
 
 // #1460: git rebuilt in the command word by an array transform or a default operator, and flag
 // variables expanded in argument position. Plain (non-template) strings keep ${...} literal.
@@ -560,22 +458,10 @@ const GIT_GATE_WORD_1460 = [
   ['assign-default operator', 'l=; ${l:=git push} origin main', 'l=; ${l:=git commit} --no-verify -m x'],
 ];
 
-for (const [label, mainCmd, featureCmd] of GIT_GATE_WORD_1460) {
-  test(`#1460 blocks on main (gate and dispatcher): ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        expectStatus(bashHook(hook, mainCmd, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${mainCmd}`);
-      }
-    });
-  });
-  test(`#1460 blocks on feature (guard and dispatcher): ${label}`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, featureCmd, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${featureCmd}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_WORD_1460,
+  { name: ([label]) => `#1460 blocks on main (gate and dispatcher): ${label}`, repos: MAIN, hooks: GATE_AND_DISPATCH, status: BLOCK },
+  { name: ([label]) => `#1460 blocks on feature (guard and dispatcher): ${label}`, cmd: 2, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+);
 
 const GIT_GATE_FLAG_1460 = [
   ['flag variable', 'o=--no-verify; git commit $o -m x'],
@@ -586,15 +472,9 @@ const GIT_GATE_FLAG_1460 = [
   ['flag copied into another variable (#1460 review)', 'p=--no-verify; o=$p; git commit $o -m x'],
 ];
 
-for (const [label, command] of GIT_GATE_FLAG_1460) {
-  test(`#1460 blocks on feature (guard and dispatcher): ${label}`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_FLAG_1460,
+  { name: ([label]) => `#1460 blocks on feature (guard and dispatcher): ${label}`, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+);
 
 const GIT_GATE_ALLOWED_1460 = [
   ['benign flag variable', 'o=--amend; git commit $o -m x'],
@@ -604,15 +484,9 @@ const GIT_GATE_ALLOWED_1460 = [
   ['option value with variable (#1460 review)', 'a=fix; git commit --author="$a" -m x'],
 ];
 
-for (const [label, command] of GIT_GATE_ALLOWED_1460) {
-  test(`#1460 allows on feature: ${label}`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of ALL_BASH_HOOKS) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_ALLOWED_1460,
+  { name: ([label]) => `#1460 allows on feature: ${label}`, repos: FEATURE, hooks: ALL_BASH_HOOKS, status: ALLOW },
+);
 
 // #1462: flag sources beyond NAME=value, and harmless default operators.
 const GIT_GATE_FLAG_1462 = [
@@ -713,15 +587,9 @@ const GIT_GATE_FLAG_1462 = [
   ["G16o", "if false; then\no=-q\nfi; : ${o:=-n}; git commit ${o:-} -m y"],
 ];
 
-for (const [id, command] of GIT_GATE_FLAG_1462) {
-  test(`#1462 ${id} blocks on feature (guard and dispatcher)`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_FLAG_1462,
+  { name: ([id]) => `#1462 ${id} blocks on feature (guard and dispatcher)`, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+);
 
 const GIT_GATE_ALLOWED_1462 = [
   ['F3', 'o=-q; git push ${o:-} origin main'],
@@ -741,15 +609,9 @@ const GIT_GATE_ALLOWED_1462 = [
   ["C12", "git commit -m \"${msg:-wip}\""],
 ];
 
-for (const [id, command] of GIT_GATE_ALLOWED_1462) {
-  test(`#1462 ${id} allows on feature`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of ALL_BASH_HOOKS) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_ALLOWED_1462,
+  { name: ([id]) => `#1462 ${id} allows on feature`, repos: FEATURE, hooks: ALL_BASH_HOOKS, status: ALLOW },
+);
 
 // Pinned reasons: a flag from a visible source names --no-verify; an unreadable one reports the
 // transformed flag with its rewrite hint.
@@ -769,18 +631,16 @@ const GIT_GATE_REASON_1462 = [
   ["G13a", "touch ./-n; nv='-?'; git commit ${nv:-x} -m x", REASON_TRANSFORMED_1462],
 ];
 
-for (const [id, command, reason] of GIT_GATE_REASON_1462) {
-  test(`#1462 ${id} blocks with a stable reason (guard and dispatcher)`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        const res = bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE });
-        expectStatus(res, BLOCK, `${hook}: ${command}`);
-        assert.match(String(res.stderr), /\[bash-guard\] blocked:/, `${hook}: ${command}`);
-        assert.match(String(res.stderr), reason, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_REASON_1462, {
+  name: ([id]) => `#1462 ${id} blocks with a stable reason (guard and dispatcher)`,
+  repos: FEATURE,
+  hooks: GUARD_AND_DISPATCH,
+  status: BLOCK,
+  check: (res, hook, [, command, reason]) => {
+    assert.match(String(res.stderr), /\[bash-guard\] blocked:/, `${hook}: ${command}`);
+    assert.match(String(res.stderr), reason, `${hook}: ${command}`);
+  },
+});
 
 // On a protected branch commit and push stay blocked by branch safety (existing behavior).
 for (const command of ['git commit "$@"', 'b=main; git push origin $b']) {
@@ -867,15 +727,9 @@ const GIT_GATE_BLOCK_1468 = [
   ['source-here-string-substitution', 'read o <<< $(echo --no-verify); git commit -m m $o'],
 ];
 
-for (const [id, command] of GIT_GATE_BLOCK_1468) {
-  test(`#1468 ${id} blocks on feature (guard and dispatcher)`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_BLOCK_1468,
+  { name: ([id]) => `#1468 ${id} blocks on feature (guard and dispatcher)`, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+);
 
 // git -c core.hooksPath=... disables the repository hooks for one invocation, so commit and push with it
 // are blocked like --no-verify. Without branch safety in block mode only the guard itself can block.
@@ -885,23 +739,20 @@ const GIT_GATE_HOOKSPATH_1468 = [
   ['hookspath-push-upper', 'git -c CORE.HOOKSPATH=x push origin x'],
 ];
 
-for (const [id, command] of GIT_GATE_HOOKSPATH_1468) {
-  test(`#1468 ${id} blocks on feature (guard and dispatcher)`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-  test(`#1468 ${id} is blocked by the guard itself without branch safety, with a stable reason`, () => {
-    withRepos(({ featureRepo }) => {
-      const res = bashHook('pre-bash-guard.sh', command, { cwd: featureRepo });
-      expectStatus(res, BLOCK, command);
+gateRows(GIT_GATE_HOOKSPATH_1468,
+  { name: ([id]) => `#1468 ${id} blocks on feature (guard and dispatcher)`, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+  {
+    name: ([id]) => `#1468 ${id} is blocked by the guard itself without branch safety, with a stable reason`,
+    repos: FEATURE,
+    hooks: ['pre-bash-guard.sh'],
+    status: BLOCK,
+    env: {},
+    check: (res, hook, [, command]) => {
       assert.match(String(res.stderr), /\[bash-guard\] blocked:/, command);
       assert.match(String(res.stderr), REASON_HOOKSPATH_1468, command);
-    });
-  });
-}
+    },
+  },
+);
 
 const GIT_GATE_REASON_1468 = [
   ['abbrev-veri', 'git commit --no-veri -m x', REASON_NO_VERIFY_1462],
@@ -931,15 +782,9 @@ const GIT_GATE_ADV_1468 = [
   ['adv-assign-after', 'o=-q; git push ${o:-} origin "$b"; o=--no-verify'],
 ];
 
-for (const [id, command] of GIT_GATE_ADV_1468) {
-  test(`#1468 ${id} stays blocked on feature (guard and dispatcher)`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_ADV_1468,
+  { name: ([id]) => `#1468 ${id} stays blocked on feature (guard and dispatcher)`, repos: FEATURE, hooks: GUARD_AND_DISPATCH, status: BLOCK },
+);
 
 const GIT_GATE_ALLOW_1468 = [
   ['allow-empty-default', 'o=-q; git push ${o:-} origin "$b"'],
@@ -955,27 +800,19 @@ const GIT_GATE_ALLOW_1468 = [
   ['allow-mapfile-unused-variable', 'mapfile -t l < notes.txt; git push origin main'],
 ];
 
-for (const [id, command] of GIT_GATE_ALLOW_1468) {
-  test(`#1468 ${id} allows on feature`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of ALL_BASH_HOOKS) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_ALLOW_1468,
+  { name: ([id]) => `#1468 ${id} allows on feature`, repos: FEATURE, hooks: ALL_BASH_HOOKS, status: ALLOW },
+);
 
-for (const [id, command, reason] of GIT_GATE_REASON_1468) {
-  test(`#1468 ${id} blocks with a stable reason (guard and dispatcher)`, () => {
-    withRepos(({ featureRepo }) => {
-      for (const hook of GUARD_AND_DISPATCH) {
-        const res = bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE });
-        expectStatus(res, BLOCK, `${hook}: ${command}`);
-        assert.match(String(res.stderr), /\[bash-guard\] blocked:/, `${hook}: ${command}`);
-        assert.match(String(res.stderr), reason, `${hook}: ${command}`);
-      }
-    });
-  });
-}
+gateRows(GIT_GATE_REASON_1468, {
+  name: ([id]) => `#1468 ${id} blocks with a stable reason (guard and dispatcher)`,
+  repos: FEATURE,
+  hooks: GUARD_AND_DISPATCH,
+  status: BLOCK,
+  check: (res, hook, [, command, reason]) => {
+    assert.match(String(res.stderr), /\[bash-guard\] blocked:/, `${hook}: ${command}`);
+    assert.match(String(res.stderr), reason, `${hook}: ${command}`);
+  },
+});
 
 run('hook-bypass-git-gate');

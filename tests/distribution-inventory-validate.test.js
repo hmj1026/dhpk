@@ -41,6 +41,22 @@ const {
   validateInternalRuntimeSkills,
 } = require('../scripts/lib/internal-runtime-skills');
 
+const MANIFEST_PATH = path.join(ROOT, 'manifests', 'distribution-inventory.json');
+const REQUIRED = ['claude-core', 'codex-sync', 'codex-native', 'cursor-sync', 'cursor-plugin', 'agent-plugin', 'agy-plugin'];
+const REQUIRED_RUNTIME = ['claude-core', 'codex-sync', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'];
+const SKILL_PATHS = ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'];
+const V2 = 'dhpk.distribution-inventory.v2';
+const CAPABILITY_MATRIX_SCHEMA = 'dhpk.platform-capability-matrix.v1';
+const PROJECTION_SCHEMA = 'dhpk.distribution-projection-contract.v1';
+
+const clone = (value) => JSON.parse(JSON.stringify(value));
+const checkedInInventory = () => clone(require('../manifests/distribution-inventory.json'));
+const readJson = (...parts) => JSON.parse(fs.readFileSync(path.join(...parts), 'utf8'));
+// Asserts that some error matches every given pattern.
+const errorsMatch = (result, ...patterns) => assert.ok(result.errors.some((e) => patterns.every((pattern) => pattern.test(e))), result.errors.join('\n'));
+const validateBase = (inventory, extra = {}) =>
+  validateDistributionInventory({ inventory, canonicalSkillPaths: SKILL_PATHS, canonicalModulePaths: ['modules/vue-2'], ...extra });
+
 function baseInventory() {
   return {
     schema: 'dhpk.distribution-inventory.v1',
@@ -56,20 +72,37 @@ function baseInventory() {
   };
 }
 
+// baseInventory() with the first skill patched.
+function baseWith(patch) {
+  const inventory = baseInventory();
+  Object.assign(inventory.skills[0], patch);
+  return inventory;
+}
+
+const oneSkill = () => ({ id: 'one', name: 'dhpk-one', path: 'skills/dhpk-one', capability_id: 'dhpk.skill.one', lifecycle: 'promoted', tier: 'core', profiles: ['core'], surfaces: ['claude-core'] });
+const gitnexusRow = (stableIds) => ({
+  id: 'gitnexus', owner: 'upstream',
+  repository: 'https://github.com/abhigyanpatwari/GitNexus',
+  policy: 'protect-existing', license_review: 'open',
+  stable_ids: stableIds,
+});
+const laravelFamily = (overrides) => ({
+  id: 'laravel', invocation_class: 'implicit-eligible', surfaces: ['claude-module'], ...overrides,
+});
+
 test('LIFECYCLES exports the four canonical states', () => {
   assert.deepStrictEqual([...LIFECYCLES].sort(), ['deprecated', 'experimental', 'optional', 'promoted']);
 });
 
 test('routing families preserve every Laravel and PHPUnit legacy identifier as one explicit router selector', () => {
-  const families = [{
-    id: 'laravel', router_id: 'php-runtime-router', invocation_class: 'implicit-eligible',
-    surfaces: ['claude-module'],
+  const families = [laravelFamily({
+    router_id: 'php-runtime-router',
     selectors: { '5.4': 'skills/dhpk-laravel/references/5-4.md', mix: 'skills/dhpk-laravel/references/mix.md' },
     aliases: [
       { id: 'laravel-5.4-notes', selector: '5.4', invocation_class: 'implicit-eligible', surfaces: ['claude-module'] },
       { id: 'laravel-mix-notes', selector: 'mix', invocation_class: 'implicit-eligible', surfaces: ['claude-module'] },
     ],
-  }];
+  })];
   assert.deepStrictEqual(validateSkillRoutingFamilies({ families, skillIds: new Set(['php-runtime-router']) }).errors, []);
   assert.deepStrictEqual(resolveSkillRoutingAlias({ families, id: 'laravel-mix-notes' }), {
     familyId: 'laravel', routerId: 'php-runtime-router', selector: 'mix', reference: 'skills/dhpk-laravel/references/mix.md',
@@ -77,22 +110,18 @@ test('routing families preserve every Laravel and PHPUnit legacy identifier as o
 });
 
 test('routing families reject duplicate aliases, missing router targets, ambiguous selectors, unsupported surfaces, unsafe references, and invocation drift', () => {
-  const families = [{
-    id: 'laravel', router_id: 'missing', invocation_class: 'implicit-eligible', surfaces: ['wrong'],
+  const families = [laravelFamily({
+    router_id: 'missing', surfaces: ['wrong'],
     selectors: { '11': '../unsafe.md', '10': 'skills/not-canonical/SKILL.md' },
     aliases: [
       { id: 'legacy', selector: '11', invocation_class: 'explicit-only', surfaces: ['wrong'] },
       { id: 'legacy', selector: '10', invocation_class: 'implicit-eligible', surfaces: ['claude-module'] },
     ],
-  }];
+  })];
   const errors = validateSkillRoutingFamilies({
     families, skillIds: new Set(['php-runtime-router', 'legacy']),
   }).errors.join('\n');
-  assert.match(errors, /missing router/);
-  assert.match(errors, /unsupported surface/);
-  assert.match(errors, /safe relative path/);
-  assert.match(errors, /conflicting invocation/);
-  assert.match(errors, /duplicate alias/);
+  for (const pattern of [/missing router/, /unsupported surface/, /safe relative path/, /conflicting invocation/, /duplicate alias/]) assert.match(errors, pattern);
 });
 
 test('checked-in families resolve selectors directly while retired version IDs remain alias-free', () => {
@@ -114,16 +143,13 @@ test('checked-in families resolve selectors directly while retired version IDs r
 });
 
 test('routing resolution fails closed for unsafe conditional references and reports stable diagnostics', () => {
-  const families = [{
-    id: 'laravel',
+  const families = [laravelFamily({
     router_id: 'php-pro',
-    invocation_class: 'implicit-eligible',
-    surfaces: ['claude-module'],
     selectors: { '11': '../outside/SKILL.md', '10': 'skills/dhpk-laravel-10-notes/SKILL.md' },
     aliases: [
       { id: 'laravel-11-notes', selector: '11', invocation_class: 'implicit-eligible', surfaces: ['claude-module'] },
     ],
-  }];
+  })];
   const diagnostics = validateSkillRoutingFamilies({
     families,
     skillIds: new Set(['php-pro', 'laravel-11-notes']),
@@ -167,8 +193,7 @@ test('routing resolution fails closed for unsafe conditional references and repo
 });
 
 test('Claude projection compiler freezes roots and inventory-view intent without filesystem writes', () => {
-  const inventory = baseInventory();
-  const compiled = compileClaudeProjection({ inventory });
+  const compiled = compileClaudeProjection({ inventory: baseInventory() });
   assert.strictEqual(compiled.ok, true, compiled.error && compiled.error.message);
   assert.ok(Object.isFrozen(compiled.plan));
   assert.strictEqual(compiled.plan.surface, 'claude-core');
@@ -192,13 +217,7 @@ test('Claude projection verification binds structural evidence to the compiled p
 });
 
 test('passes when every canonical skill/module has one valid entry', () => {
-  const inv = baseInventory();
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-  });
-  assert.deepStrictEqual(result.errors, []);
+  assert.deepStrictEqual(validateBase(baseInventory()).errors, []);
 });
 
 test('validates receipt-managed supporting assets against safe repository paths', () => {
@@ -222,10 +241,7 @@ test('rejects duplicate, absolute, and traversal supporting asset mappings', () 
     { id: 'bad', source: '../outside.md', destination: '/tmp/outside.md' },
   ];
   const result = validateSupportingAssets({ inventory: inv, root: '/repo', exists: () => false });
-  assert.ok(result.errors.some((e) => /duplicate .*id/i.test(e)), result.errors.join('\n'));
-  assert.ok(result.errors.some((e) => /duplicate .*destination/i.test(e)), result.errors.join('\n'));
-  assert.ok(result.errors.some((e) => /safe relative path|traversal|absolute/i.test(e)), result.errors.join('\n'));
-  assert.ok(result.errors.some((e) => /does not exist/i.test(e)), result.errors.join('\n'));
+  for (const pattern of [/duplicate .*id/i, /duplicate .*destination/i, /safe relative path|traversal|absolute/i, /does not exist/i]) errorsMatch(result, pattern);
 });
 
 test('requires canonical and projection digests for transformed supporting assets', () => {
@@ -247,149 +263,79 @@ test('requires canonical and projection digests for transformed supporting asset
 });
 
 test('fails when a canonical skill has no lifecycle entry', () => {
-  const inv = baseInventory();
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes', 'skills/new-skill'],
-    canonicalModulePaths: ['modules/vue-2'],
-  });
-  assert.ok(result.errors.some((e) => /skills\/new-skill/.test(e) && /missing/i.test(e)), result.errors.join('\n'));
+  const result = validateBase(baseInventory(), { canonicalSkillPaths: [...SKILL_PATHS, 'skills/new-skill'] });
+  errorsMatch(result, /skills\/new-skill/, /missing/i);
 });
 
 test('fails when a canonical module has no lifecycle entry', () => {
-  const inv = baseInventory();
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2', 'modules/new-module'],
-  });
-  assert.ok(result.errors.some((e) => /modules\/new-module/.test(e) && /missing/i.test(e)), result.errors.join('\n'));
+  const result = validateBase(baseInventory(), { canonicalModulePaths: ['modules/vue-2', 'modules/new-module'] });
+  errorsMatch(result, /modules\/new-module/, /missing/i);
 });
 
 test('fails on an invalid lifecycle value', () => {
-  const inv = baseInventory();
-  inv.skills[0].lifecycle = 'bogus';
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-  });
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /invalid lifecycle/i.test(e)), result.errors.join('\n'));
+  errorsMatch(validateBase(baseWith({ lifecycle: 'bogus' })), /tdd/, /invalid lifecycle/i);
 });
 
 test('fails on an invalid surface value', () => {
-  const inv = baseInventory();
-  inv.skills[0].surfaces = ['claude-cor'];
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-  });
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /invalid surface/i.test(e)), result.errors.join('\n'));
+  errorsMatch(validateBase(baseWith({ surfaces: ['claude-cor'] })), /tdd/, /invalid surface/i);
 });
 
 test('fails on duplicate surface membership within one entry', () => {
-  const inv = baseInventory();
-  inv.skills[0].surfaces = ['claude-core', 'claude-core'];
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-  });
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /duplicate surface/i.test(e)), result.errors.join('\n'));
+  errorsMatch(validateBase(baseWith({ surfaces: ['claude-core', 'claude-core'] })), /tdd/, /duplicate surface/i);
 });
 
 test('fails on a duplicate skill id across entries', () => {
   const inv = baseInventory();
   inv.skills.push({ id: 'tdd', path: 'skills/tdd-workflow', lifecycle: 'promoted', surfaces: ['claude-core'] });
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-  });
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /duplicate/i.test(e)), result.errors.join('\n'));
+  errorsMatch(validateBase(inv), /tdd/, /duplicate/i);
 });
 
 test('fails when a deprecated skill leaks into generated promoted output', () => {
-  const inv = baseInventory();
-  inv.skills[0].lifecycle = 'deprecated';
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-    generatedPromotedSkillIds: ['tdd'],
-  });
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /deprecated/i.test(e) && /promoted/i.test(e)), result.errors.join('\n'));
+  const result = validateBase(baseWith({ lifecycle: 'deprecated' }), { generatedPromotedSkillIds: ['tdd'] });
+  errorsMatch(result, /tdd/, /deprecated/i, /promoted/i);
 });
 
 test('passes when a deprecated skill is correctly absent from generated promoted output and carries deprecation metadata', () => {
-  const inv = baseInventory();
-  inv.skills[0].lifecycle = 'deprecated';
-  inv.skills[0].deprecation = {
-    since: '2026-07-27',
-    compatibilityWindowEnds: '2026-10-27',
-    migrationNote: 'Use vue-2-notes instead.',
-  };
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-    generatedPromotedSkillIds: ['vue-2-notes'],
+  const inv = baseWith({
+    lifecycle: 'deprecated',
+    deprecation: { since: '2026-07-27', compatibilityWindowEnds: '2026-10-27', migrationNote: 'Use vue-2-notes instead.' },
   });
-  assert.deepStrictEqual(result.errors, []);
+  assert.deepStrictEqual(validateBase(inv, { generatedPromotedSkillIds: ['vue-2-notes'] }).errors, []);
 });
 
 test('fails when a deprecated skill has no deprecation metadata', () => {
-  const inv = baseInventory();
-  inv.skills[0].lifecycle = 'deprecated';
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-  });
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /deprecation metadata/i.test(e)), result.errors.join('\n'));
+  errorsMatch(validateBase(baseWith({ lifecycle: 'deprecated' })), /tdd/, /deprecation metadata/i);
 });
 
 test('fails when a deprecated skill has incomplete deprecation metadata', () => {
-  const inv = baseInventory();
-  inv.skills[0].lifecycle = 'deprecated';
-  inv.skills[0].deprecation = { since: '2026-07-27' };
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-  });
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /compatibilityWindowEnds/.test(e)), result.errors.join('\n'));
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /migrationNote/.test(e)), result.errors.join('\n'));
+  const result = validateBase(baseWith({ lifecycle: 'deprecated', deprecation: { since: '2026-07-27' } }));
+  errorsMatch(result, /tdd/, /compatibilityWindowEnds/);
+  errorsMatch(result, /tdd/, /migrationNote/);
 });
 
 test('fails when deprecation metadata fields are whitespace-only strings, not just absent', () => {
-  const inv = baseInventory();
-  inv.skills[0].lifecycle = 'deprecated';
-  inv.skills[0].deprecation = { since: '   ', compatibilityWindowEnds: '2026-10-27', migrationNote: '' };
-  const result = validateDistributionInventory({
-    inventory: inv,
-    canonicalSkillPaths: ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'],
-    canonicalModulePaths: ['modules/vue-2'],
-  });
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /deprecation\.since/.test(e)), result.errors.join('\n'));
-  assert.ok(result.errors.some((e) => /tdd/.test(e) && /deprecation\.migrationNote/.test(e)), result.errors.join('\n'));
+  const result = validateBase(baseWith({
+    lifecycle: 'deprecated',
+    deprecation: { since: '   ', compatibilityWindowEnds: '2026-10-27', migrationNote: '' },
+  }));
+  errorsMatch(result, /tdd/, /deprecation\.since/);
+  errorsMatch(result, /tdd/, /deprecation\.migrationNote/);
   assert.ok(!result.errors.some((e) => /deprecation\.compatibilityWindowEnds/.test(e)), result.errors.join('\n'));
 });
 
 test('accepts explicit portable and Cursor surface membership with capability evidence', () => {
   const inv = {
-    schema: 'dhpk.distribution-inventory.v2',
-    skills: [{ id: 'one', name: 'dhpk-one', path: 'skills/dhpk-one', capability_id: 'dhpk.skill.one', lifecycle: 'promoted', tier: 'core', profiles: ['core'], surfaces: ['claude-core'] }],
+    schema: V2,
+    skills: [oneSkill()],
     surface_membership: { 'agent-plugin': ['one'], 'cursor-plugin': ['one'], 'cursor-sync': ['one'] },
     portable_frontmatter: {
       allowlist: ['name', 'description', 'metadata'],
       client_owned: ['agents/openai.yaml', 'hooks'],
     },
     platform_matrix: {
-      schema: 'dhpk.platform-capability-matrix.v1',
-      required_surfaces: ['claude-core', 'codex-sync', 'codex-native', 'cursor-sync', 'cursor-plugin', 'agent-plugin', 'agy-plugin'],
-      required_runtime_surfaces: ['claude-core', 'codex-sync', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'],
+      schema: CAPABILITY_MATRIX_SCHEMA,
+      required_surfaces: REQUIRED,
+      required_runtime_surfaces: REQUIRED_RUNTIME,
       entries: [{
         id: 'dhpk.platform.agent-plugin.skills',
         public_name: 'agent-plugin-portable-skills',
@@ -407,7 +353,7 @@ test('accepts explicit portable and Cursor surface membership with capability ev
 
 test('accepts only reviewed portable-family public names and keeps prefixed names for unmarked entries', () => {
   const portable = {
-    schema: 'dhpk.distribution-inventory.v2',
+    schema: V2,
     skills: [{
       id: 'skill-scope', name: 'skill-scope', name_style: 'portable-family',
       path: 'skills/skill-scope', capability_id: 'dhpk.skill.skill-scope',
@@ -415,23 +361,23 @@ test('accepts only reviewed portable-family public names and keeps prefixed name
       profiles: ['core'], surfaces: ['claude-core'],
     }],
   };
+  const errorsAfter = (mutate) => {
+    const variant = clone(portable);
+    mutate(variant.skills[0]);
+    return validateDistributionInventoryV2({ inventory: variant }).errors;
+  };
   assert.deepStrictEqual(validateDistributionInventoryV2({ inventory: portable }).errors, []);
-
-  const unmarked = JSON.parse(JSON.stringify(portable));
-  delete unmarked.skills[0].name_style;
-  assert.ok(validateDistributionInventoryV2({ inventory: unmarked }).errors.some((error) => /name.*dhpk-|portable-family/i.test(error)));
-
-  const prefixed = JSON.parse(JSON.stringify(portable));
-  prefixed.skills[0].name = 'dhpk-skill-scope';
-  prefixed.skills[0].path = 'skills/dhpk-skill-scope';
-  assert.ok(validateDistributionInventoryV2({ inventory: prefixed }).errors.some((error) => /portable-family|unprefixed|reviewed/i.test(error)));
-
-  const unreviewed = JSON.parse(JSON.stringify(portable));
-  unreviewed.skills[0].id = 'unreviewed-family';
-  unreviewed.skills[0].name = 'unreviewed-family';
-  unreviewed.skills[0].path = 'skills/unreviewed-family';
-  unreviewed.skills[0].capability_id = 'dhpk.skill.unreviewed-family';
-  assert.ok(validateDistributionInventoryV2({ inventory: unreviewed }).errors.some((error) => /portable-family|reviewed|family/i.test(error)));
+  assert.ok(errorsAfter((skill) => { delete skill.name_style; }).some((error) => /name.*dhpk-|portable-family/i.test(error)));
+  assert.ok(errorsAfter((skill) => {
+    skill.name = 'dhpk-skill-scope';
+    skill.path = 'skills/dhpk-skill-scope';
+  }).some((error) => /portable-family|unprefixed|reviewed/i.test(error)));
+  assert.ok(errorsAfter((skill) => {
+    skill.id = 'unreviewed-family';
+    skill.name = 'unreviewed-family';
+    skill.path = 'skills/unreviewed-family';
+    skill.capability_id = 'dhpk.skill.unreviewed-family';
+  }).some((error) => /portable-family|reviewed|family/i.test(error)));
 });
 
 test('v2 validation requires a closed usage contract for Codex-selected skills', () => {
@@ -448,7 +394,7 @@ test('v2 validation requires a closed usage contract for Codex-selected skills',
     examples: [{ prompt: '$dhpk-demo inspect this task', summary: 'Inspect a demo task' }],
   };
   const inventory = {
-    schema: 'dhpk.distribution-inventory.v2',
+    schema: V2,
     skills: [{
       id: 'demo',
       name: 'dhpk-demo',
@@ -470,14 +416,9 @@ test('v2 validation requires a closed usage contract for Codex-selected skills',
 });
 
 test('validates and normalizes the external skill package ledger', () => {
-  const row = {
-    id: 'gitnexus', owner: 'upstream',
-    repository: 'https://github.com/abhigyanpatwari/GitNexus',
-    policy: 'protect-existing', license_review: 'open',
-    stable_ids: ['gitnexus-cli', 'gitnexus-refactoring'],
-  };
+  const row = gitnexusRow(['gitnexus-cli', 'gitnexus-refactoring']);
   const inventory = {
-    schema: 'dhpk.distribution-inventory.v2',
+    schema: V2,
     skills: row.stable_ids.map((id) => ({
       id, name: `dhpk-${id}`, path: `skills/dhpk-${id}`,
       capability_id: `dhpk.skill.${id}`, lifecycle: 'promoted', tier: 'core',
@@ -486,13 +427,8 @@ test('validates and normalizes the external skill package ledger', () => {
     external_skill_packages: [row],
   };
   assert.deepStrictEqual(validateExternalSkillPackages({ inventory }).errors, []);
-  assert.deepStrictEqual(normalizeExternalSkillPackages({ inventory }), [{
-    id: 'gitnexus', owner: 'upstream',
-    repository: 'https://github.com/abhigyanpatwari/GitNexus',
-    policy: 'protect-existing', license_review: 'open',
-    stable_ids: ['gitnexus-cli', 'gitnexus-refactoring'],
-  }]);
-  const reversed = JSON.parse(JSON.stringify(inventory));
+  assert.deepStrictEqual(normalizeExternalSkillPackages({ inventory }), [gitnexusRow(['gitnexus-cli', 'gitnexus-refactoring'])]);
+  const reversed = clone(inventory);
   reversed.external_skill_packages[0].stable_ids.reverse();
   assert.strictEqual(
     externalSkillPackagesFingerprint({ inventory }),
@@ -502,7 +438,7 @@ test('validates and normalizes the external skill package ledger', () => {
 
 test('rejects malformed external package rows and lifecycle overlap', () => {
   const inventory = {
-    schema: 'dhpk.distribution-inventory.v2',
+    schema: V2,
     skills: [{ id: 'gitnexus-cli', name: 'dhpk-gitnexus-cli', path: 'skills/dhpk-gitnexus-cli' }],
     retired_skills: [{ id: 'gitnexus-cli' }],
     external_skill_packages: [{
@@ -511,25 +447,20 @@ test('rejects malformed external package rows and lifecycle overlap', () => {
     }],
   };
   const errors = validateExternalSkillPackages({ inventory }).errors.join('\n');
-  assert.match(errors, /id.*kebab|lowercase/i);
-  assert.match(errors, /owner.*upstream/i);
-  assert.match(errors, /HTTPS|https/i);
-  assert.match(errors, /policy.*protect-existing/i);
-  assert.match(errors, /license_review/i);
-  assert.match(errors, /stable_ids/i);
-  assert.match(errors, /not allowed|unknown field|extra/i);
-  assert.match(errors, /missing.*live|canonical|unknown stable id/i);
-  assert.match(errors, /retired|overlap/i);
+  for (const pattern of [
+    /id.*kebab|lowercase/i, /owner.*upstream/i, /HTTPS|https/i, /policy.*protect-existing/i, /license_review/i,
+    /stable_ids/i, /not allowed|unknown field|extra/i, /missing.*live|canonical|unknown stable id/i, /retired|overlap/i,
+  ]) assert.match(errors, pattern);
 });
 
 test('rejects unknown surface members, unsafe matrix paths, and non-portable frontmatter', () => {
   const inv = {
-    schema: 'dhpk.distribution-inventory.v2',
-    skills: [{ id: 'one', name: 'dhpk-one', path: 'skills/dhpk-one', capability_id: 'dhpk.skill.one', lifecycle: 'promoted', tier: 'core', profiles: ['core'], surfaces: ['claude-core'] }],
+    schema: V2,
+    skills: [oneSkill()],
     surface_membership: { 'agent-plugin': ['missing'], 'cursor-plugin': ['one'] },
     portable_frontmatter: { allowlist: ['name', 'x-client-only'], client_owned: [] },
     platform_matrix: {
-      schema: 'dhpk.platform-capability-matrix.v1',
+      schema: CAPABILITY_MATRIX_SCHEMA,
       entries: [{
         id: 'dhpk.platform.agent-plugin.skills',
         public_name: 'skills',
@@ -543,22 +474,19 @@ test('rejects unknown surface members, unsafe matrix paths, and non-portable fro
     },
   };
   const result = validateDistributionInventory({ inventory: inv });
-  assert.ok(result.errors.some((e) => /unknown stable id/.test(e)), result.errors.join('\n'));
-  assert.ok(result.errors.some((e) => /safe relative paths/.test(e)), result.errors.join('\n'));
-  assert.ok(result.errors.some((e) => /non-portable field/.test(e)), result.errors.join('\n'));
-  assert.ok(result.errors.some((e) => /evidence/.test(e)), result.errors.join('\n'));
+  for (const pattern of [/unknown stable id/, /safe relative paths/, /non-portable field/, /evidence/]) errorsMatch(result, pattern);
   assert.ok(validatePlatformCapabilityMatrix(inv.platform_matrix).errors.length > 0);
   assert.ok(validatePortableFrontmatterContract(inv.portable_frontmatter).errors.length > 0);
 });
 
 test('inventory bootstrap preserves projection contracts on regeneration', () => {
-  const generated = { schema: 'dhpk.distribution-inventory.v2', skills: [], modules: [], surfaces: ['codex-native'] };
+  const generated = { schema: V2, skills: [], modules: [], surfaces: ['codex-native'] };
   const existing = {
     surfaces: ['codex-native', 'agent-plugin', 'cursor-plugin'],
     surface_membership: { 'agent-plugin': ['stable'], 'cursor-plugin': ['stable'] },
-    platform_matrix: { schema: 'dhpk.platform-capability-matrix.v1', entries: [] },
+    platform_matrix: { schema: CAPABILITY_MATRIX_SCHEMA, entries: [] },
     portable_frontmatter: { allowlist: ['name'], client_owned: ['agents/openai.yaml'] },
-    projection_contract: { schema: 'dhpk.distribution-projection-contract.v1' },
+    projection_contract: { schema: PROJECTION_SCHEMA },
     installation_contract: {
       schema: 'dhpk.installation-lifecycle.v1',
       operations: ['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status'],
@@ -566,41 +494,30 @@ test('inventory bootstrap preserves projection contracts on regeneration', () =>
     },
   };
   const merged = preserveProjectionContract(generated, existing);
-  assert.deepStrictEqual(merged.surfaces, existing.surfaces);
-  assert.deepStrictEqual(merged.surface_membership, existing.surface_membership);
-  assert.deepStrictEqual(merged.platform_matrix, existing.platform_matrix);
-  assert.deepStrictEqual(merged.portable_frontmatter, existing.portable_frontmatter);
-  assert.deepStrictEqual(merged.projection_contract, existing.projection_contract);
-  assert.deepStrictEqual(merged.installation_contract, existing.installation_contract);
+  for (const key of ['surfaces', 'surface_membership', 'platform_matrix', 'portable_frontmatter', 'projection_contract', 'installation_contract']) {
+    assert.deepStrictEqual(merged[key], existing[key]);
+  }
 });
 
 test('inventory regeneration preserves the external package ledger', () => {
-  const generated = { schema: 'dhpk.distribution-inventory.v2', skills: [], modules: [] };
-  const existing = {
-    external_skill_packages: [{
-      id: 'gitnexus', owner: 'upstream',
-      repository: 'https://github.com/abhigyanpatwari/GitNexus',
-      policy: 'protect-existing', license_review: 'open',
-      stable_ids: ['gitnexus-cli'],
-    }],
-  };
+  const generated = { schema: V2, skills: [], modules: [] };
+  const existing = { external_skill_packages: [gitnexusRow(['gitnexus-cli'])] };
   const merged = preserveProjectionContract(generated, existing);
   assert.deepStrictEqual(merged.external_skill_packages, existing.external_skill_packages);
 });
 
 test('installation lifecycle contract requires the exact surface and operation matrix', () => {
-  const inventory = require('../manifests/distribution-inventory.json');
-  assert.deepStrictEqual(validateInstallationLifecycleContract(inventory.installation_contract).errors, []);
+  const contract = checkedInInventory().installation_contract;
+  assert.deepStrictEqual(validateInstallationLifecycleContract(contract).errors, []);
 
-  const missing = JSON.parse(JSON.stringify(inventory.installation_contract));
+  const missing = clone(contract);
   delete missing.surfaces.cursor;
   assert.ok(validateInstallationLifecycleContract(missing).errors.some((error) => /missing 'cursor'/i));
 
-  const extra = JSON.parse(JSON.stringify(inventory.installation_contract));
+  const extra = clone(contract);
   extra.surfaces.claude.operations.typo = 'BLOCKED';
   assert.ok(validateInstallationLifecycleContract(extra).errors.some((error) => /unsupported operation 'typo'/i));
 });
-
 
 // Merged from tests/distribution-scoped-counts.test.js. The fixture and
 // literal outcomes keep each published count tied to its intended scope.
@@ -619,16 +536,13 @@ function fixtureInventory() {
 
 test('computes independent canonical/promoted-core/optional/experimental/deprecated counts', () => {
   const counts = computeScopedCounts(fixtureInventory());
-  assert.strictEqual(counts.canonical, 5);
-  assert.strictEqual(counts.promotedCore, 2);
-  assert.strictEqual(counts.optional, 1);
-  assert.strictEqual(counts.experimental, 1);
-  assert.strictEqual(counts.deprecated, 1);
+  for (const [key, expected] of Object.entries({ canonical: 5, promotedCore: 2, optional: 1, experimental: 1, deprecated: 1 })) {
+    assert.strictEqual(counts[key], expected);
+  }
 });
 
 test('Claude-published count excludes deprecated (host still lists the root, but the count is the inventory-derived intent)', () => {
-  const counts = computeScopedCounts(fixtureInventory());
-  assert.strictEqual(counts.claudePublished, 4);
+  assert.strictEqual(computeScopedCounts(fixtureInventory()).claudePublished, 4);
 });
 
 test('Claude-published count is the same inventory-derived set used by structural verification', () => {
@@ -642,10 +556,8 @@ test('Claude-published count is the same inventory-derived set used by structura
 });
 
 test('Codex-published count is the codex-sync/codex-native surface count, distinct from promoted-core', () => {
-  const counts = computeScopedCounts(fixtureInventory());
-  assert.strictEqual(counts.codexPublished, 1);
+  assert.strictEqual(computeScopedCounts(fixtureInventory()).codexPublished, 1);
 });
-
 
 test('module lifecycle counts are computed with the same rigor as skill lifecycle counts', () => {
   const inv = fixtureInventory();
@@ -666,20 +578,17 @@ test('module lifecycle counts are computed with the same rigor as skill lifecycl
 });
 
 test('against the real checked-in inventory, canonical and scoped counts remain independently derived', () => {
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
+  const inventory = readJson(MANIFEST_PATH);
   const counts = computeScopedCounts(inventory);
   assert.strictEqual(counts.canonical, inventory.skills.length);
   assert.strictEqual(counts.promotedCore + counts.optional + counts.experimental + counts.deprecated, counts.canonical);
 });
 
-
-
-
 test('checked-in inventory declares a complete projection contract', () => {
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests/distribution-inventory.json'), 'utf8'));
+  const inventory = readJson(MANIFEST_PATH);
   const result = validateDistributionInventory({ inventory });
   assert.deepStrictEqual(result.errors, [], result.errors.join('\n'));
-  assert.strictEqual(inventory.projection_contract.schema, 'dhpk.distribution-projection-contract.v1');
+  assert.strictEqual(inventory.projection_contract.schema, PROJECTION_SCHEMA);
   for (const surface of ['agent-plugin', 'cursor-plugin', 'codex-native']) {
     const policy = inventory.projection_contract.surfaces[surface].selection_policy;
     assert.ok(policy && typeof policy === 'object', `${surface} selection policy is required`);
@@ -690,7 +599,7 @@ test('checked-in inventory declares a complete projection contract', () => {
 
 test('projection contract rejects missing surfaces, unsupported links, and invalid stages', () => {
   const result = validateProjectionContract({
-    schema: 'dhpk.distribution-projection-contract.v1',
+    schema: PROJECTION_SCHEMA,
     compiler: { id: 'distribution-compiler', version: '1' },
     symlink_policies: ['absolute'],
     surfaces: {
@@ -704,7 +613,7 @@ test('projection contract rejects missing surfaces, unsupported links, and inval
 
 test('projection contract rejects missing, unknown, conflicting, and broadened selection policies', () => {
   const base = {
-    schema: 'dhpk.distribution-projection-contract.v1',
+    schema: PROJECTION_SCHEMA,
     compiler: { id: 'distribution-compiler', version: '1' },
     symlink_policies: ['forbid'],
     surfaces: {},
@@ -717,42 +626,34 @@ test('projection contract rejects missing, unknown, conflicting, and broadened s
       verification_stages: ['structural'],
     };
   }
-  const missing = validateProjectionContract(base);
-  assert.ok(missing.errors.some((error) => /selection_policy/.test(error)));
+  const withPolicy = (surface, selectionPolicy) => {
+    const variant = clone(base);
+    variant.surfaces[surface].selection_policy = selectionPolicy;
+    return validateProjectionContract(variant);
+  };
+  assert.ok(validateProjectionContract(base).errors.some((error) => /selection_policy/.test(error)));
 
-  const unknown = JSON.parse(JSON.stringify(base));
-  unknown.surfaces['agent-plugin'].selection_policy = { source: 'ambient-directory', precedence: ['ambient-directory'] };
-  const unknownResult = validateProjectionContract(unknown);
+  const unknownResult = withPolicy('agent-plugin', { source: 'ambient-directory', precedence: ['ambient-directory'] });
   assert.ok(unknownResult.errors.some((error) => /unsupported selection policy source/.test(error)));
 
-  const conflicting = JSON.parse(JSON.stringify(base));
-  conflicting.surfaces['agent-plugin'].selection_policy = {
-    source: 'surface_membership',
-    precedence: ['surface_membership', 'surface_membership'],
-  };
-  const conflictingResult = validateProjectionContract(conflicting);
+  const conflictingResult = withPolicy('agent-plugin', { source: 'surface_membership', precedence: ['surface_membership', 'surface_membership'] });
   assert.ok(conflictingResult.errors.some((error) => /duplicate|conflicting.*precedence/.test(error)));
 
-  const broadened = JSON.parse(JSON.stringify(base));
-  broadened.surfaces['codex-native'].selection_policy = {
-    source: 'entry_surfaces',
-    precedence: ['surface_membership', 'entry_surfaces'],
-  };
-  const broadenedResult = validateProjectionContract(broadened);
+  const broadenedResult = withPolicy('codex-native', { source: 'entry_surfaces', precedence: ['surface_membership', 'entry_surfaces'] });
   assert.ok(broadenedResult.errors.some((error) => /entry_surfaces.*precedence|broaden/.test(error)));
 });
 
 // Shared CLI support is distributed as supporting assets for native roles;
 // Flow Drive is not a runtime owner or internal runtime Skill.
 test('Flow Drive remains a native entry without owning a shared runtime closure', () => {
-  const inventory = JSON.parse(JSON.stringify(require('../manifests/distribution-inventory.json')));
+  const inventory = checkedInInventory();
   const retiredIds = ['agy-fast-worker', 'cli-dispatch-context', 'cli-transport', 'codex-bridge'];
   for (const id of retiredIds) assert.ok(!inventory.skills.some((skill) => skill.id === id), id);
   const entry = inventory.skills.find((skill) => skill.id === 'flow-drive');
   assert.ok(entry);
   const source = path.join(ROOT, entry.path);
   assert.deepStrictEqual(fs.readdirSync(source).sort(), ['SKILL.md', 'agents', 'distribution.yaml', 'references']);
-  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(source, 'distribution.yaml'), 'utf8')).resource_copies, []);
+  assert.deepStrictEqual(readJson(source, 'distribution.yaml').resource_copies, []);
   const validation = validateDistributionInventory({ inventory });
   assert.deepStrictEqual(validation.errors, [], validation.errors.join('\n'));
   const generated = generateClaudeSkillRoots(inventory);
@@ -769,7 +670,7 @@ test('Flow Drive remains a native entry without owning a shared runtime closure'
   assert.deepStrictEqual(inventory.internal_runtime_skills['agy-plugin'], ['flow-guide'],
     'AGY must explicitly carry the flow-guide runtime closure');
 
-  const unknownSupport = JSON.parse(JSON.stringify(inventory));
+  const unknownSupport = clone(inventory);
   unknownSupport.internal_runtime_skills['agent-plugin'] = ['missing-runtime'];
   const invalid = validateDistributionInventory({ inventory: unknownSupport });
   assert.ok(invalid.errors.some((error) => error.includes("internal_runtime_skills.agent-plugin references unknown stable id 'missing-runtime'")));
@@ -777,26 +678,21 @@ test('Flow Drive remains a native entry without owning a shared runtime closure'
 
 // Merged from tests/internal-runtime-skills.test.js.
 
-function inventory() {
-  return JSON.parse(JSON.stringify(require('../manifests/distribution-inventory.json')));
-}
-
 test('resolves declared runtime support without making it an invokable selection', () => {
-  const source = inventory();
-  const expected = [];
+  const source = checkedInInventory();
   assert.deepStrictEqual(INTERNAL_RUNTIME_SURFACES, ['agent-plugin', 'cursor-plugin', 'agy-plugin', 'codex-native']);
-  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'agent-plugin'), expected);
-  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'cursor-plugin'), expected);
-  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'agy-plugin'), [...expected, 'flow-guide']);
-  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'codex-native'), expected);
+  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'agent-plugin'), []);
+  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'cursor-plugin'), []);
+  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'agy-plugin'), ['flow-guide']);
+  assert.deepStrictEqual(runtimeSupportSkillIds(source, 'codex-native'), []);
 });
 
 test('rejects malformed and unsupported runtime-support declarations', () => {
-  const duplicate = inventory();
+  const duplicate = checkedInInventory();
   duplicate.internal_runtime_skills['agent-plugin'] = ['flow-guide', 'flow-guide'];
   assert.throws(() => runtimeSupportSkillIds(duplicate, 'agent-plugin'), /duplicate stable id/);
 
-  const unsupported = inventory();
+  const unsupported = checkedInInventory();
   unsupported.internal_runtime_skills['unsupported-surface'] = ['flow-guide'];
   const validation = validateInternalRuntimeSkills({ inventory: unsupported });
   assert.ok(validation.errors.some((error) => error.includes("unsupported surface 'unsupported-surface'")));
@@ -807,28 +703,9 @@ test('rejects malformed and unsupported runtime-support declarations', () => {
 // The inventory platform matrix is the required-surface SSOT; projection
 // contracts and consumer evidence remain separate boundaries.
 
-
-const REQUIRED = [
-  'claude-core',
-  'codex-sync',
-  'codex-native',
-  'cursor-sync',
-  'cursor-plugin',
-  'agent-plugin',
-  'agy-plugin',
-];
-const REQUIRED_RUNTIME = [
-  'claude-core',
-  'codex-sync',
-  'codex-native',
-  'cursor-plugin',
-  'agent-plugin',
-  'agy-plugin',
-];
-
 function matrix(overrides = {}) {
   return {
-    schema: 'dhpk.platform-capability-matrix.v1',
+    schema: CAPABILITY_MATRIX_SCHEMA,
     required_surfaces: [...REQUIRED],
     required_runtime_surfaces: [...REQUIRED_RUNTIME],
     entries: [],
@@ -836,7 +713,7 @@ function matrix(overrides = {}) {
   };
 }
 
-function projectionContract(overrides = {}) {
+function projectionContract() {
   const surfaces = Object.fromEntries(REQUIRED.map((surface) => [surface, {
     adapter: surface,
     owner: surface,
@@ -844,25 +721,25 @@ function projectionContract(overrides = {}) {
     verification_stages: ['structural', 'package', 'consumer-runtime'],
   }]));
   return {
-    schema: 'dhpk.distribution-projection-contract.v1',
+    schema: PROJECTION_SCHEMA,
     compiler: { id: 'distribution-compiler', version: '1' },
     symlink_policies: ['forbid'],
     surfaces,
-    ...overrides,
   };
 }
 
 test('checked-in inventory owns the seven canonical required surfaces and projection contracts', () => {
   assert.deepStrictEqual(REQUIRED_SURFACES, REQUIRED);
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests/distribution-inventory.json'), 'utf8'));
+  const inventory = readJson(MANIFEST_PATH);
   assert.deepStrictEqual(inventory.surfaces.slice(-4), ['agent-plugin', 'cursor-plugin', 'cursor-sync', 'agy-plugin']);
   for (const surface of ['agent-plugin', 'cursor-plugin', 'cursor-sync', 'agy-plugin']) {
     assert.ok(Array.isArray(inventory.surface_membership[surface]));
   }
-  const agentSkills = inventory.platform_matrix.entries.find((entry) => entry.id === 'dhpk.platform.agent-plugin.skills');
-  const cursorSkills = inventory.platform_matrix.entries.find((entry) => entry.id === 'dhpk.platform.cursor-plugin.skills');
-  const agy = inventory.platform_matrix.entries.find((entry) => entry.id === 'dhpk.platform.agy-plugin.native');
-  assert.strictEqual(inventory.platform_matrix.schema, 'dhpk.platform-capability-matrix.v1');
+  const platform = (id) => inventory.platform_matrix.entries.find((entry) => entry.id === id);
+  const agentSkills = platform('dhpk.platform.agent-plugin.skills');
+  const cursorSkills = platform('dhpk.platform.cursor-plugin.skills');
+  const agy = platform('dhpk.platform.agy-plugin.native');
+  assert.strictEqual(inventory.platform_matrix.schema, CAPABILITY_MATRIX_SCHEMA);
   assert.ok(inventory.platform_matrix.entries.length >= 5);
   assert.strictEqual(agentSkills.projection_mode, 'owner');
   assert.strictEqual(cursorSkills.projection_mode, 'shared');
@@ -880,23 +757,25 @@ test('checked-in inventory owns the seven canonical required surfaces and projec
 });
 
 test('generated Agent and Cursor manifests and provenance match inventory selections', () => {
-  const agent = JSON.parse(fs.readFileSync(path.join(builtPackage('agent-plugin'), 'plugin.json'), 'utf8'));
-  const cursor = JSON.parse(fs.readFileSync(path.join(builtPackage('cursor-plugin'), '.cursor-plugin/plugin.json'), 'utf8'));
-  const marketplace = JSON.parse(fs.readFileSync(path.join(builtPackage('cursor-plugin'), '.cursor-plugin/marketplace.json'), 'utf8'));
+  const agentRoot = builtPackage('agent-plugin');
+  const cursorRoot = builtPackage('cursor-plugin');
+  const agent = readJson(agentRoot, 'plugin.json');
+  const cursor = readJson(cursorRoot, '.cursor-plugin/plugin.json');
+  const marketplace = readJson(cursorRoot, '.cursor-plugin/marketplace.json');
   assert.strictEqual(agent.name, 'dhpk');
   assert.strictEqual(cursor.name, 'dhpk-cursor');
   assert.strictEqual(cursor.hooks, './hooks/hooks.json');
-  const cursorProvenance = JSON.parse(fs.readFileSync(path.join(builtPackage('cursor-plugin'), 'provenance.json'), 'utf8'));
+  const cursorProvenance = readJson(cursorRoot, 'provenance.json');
   assert.strictEqual(cursorProvenance.skillProjectionMode, 'shared');
   assert.deepStrictEqual(cursorProvenance.selectedSkillIds, []);
   assert.strictEqual(cursor.skills, undefined);
-  assert.ok(!fs.existsSync(path.join(builtPackage('cursor-plugin'), 'skills')));
+  assert.ok(!fs.existsSync(path.join(cursorRoot, 'skills')));
   assert.strictEqual(cursorProvenance.sharedSkillSurface, 'agent-plugin');
   assert.strictEqual(cursorProvenance.sharedSkillSource, 'plugins/dhpk-agent/skills/');
-  const agentProvenance = JSON.parse(fs.readFileSync(path.join(builtPackage('agent-plugin'), 'provenance.json'), 'utf8'));
+  const agentProvenance = readJson(agentRoot, 'provenance.json');
   assert.deepStrictEqual(cursorProvenance.sharedSkillIds, agentProvenance.marketplacePublication.publicEntryIds);
   for (const name of cursorProvenance.sharedSkillNames) {
-    assert.ok(fs.existsSync(path.join(builtPackage('agent-plugin'), 'skills', name, 'SKILL.md')), name);
+    assert.ok(fs.existsSync(path.join(agentRoot, 'skills', name, 'SKILL.md')), name);
   }
   assert.strictEqual(marketplace.plugins.length, 1);
   assert.strictEqual(marketplace.plugins[0].source, '.');
@@ -935,50 +814,29 @@ test('platform matrix rejects missing, duplicate, unknown, and reordered require
     [...REQUIRED.slice(0, -1), 'unknown-surface'],
     [...REQUIRED].reverse(),
   ]) {
-    const result = validatePlatformCapabilityMatrix(matrix({ required_surfaces }), {
-      requireRequiredSurfaces: true,
-    });
+    const result = validatePlatformCapabilityMatrix(matrix({ required_surfaces }), { requireRequiredSurfaces: true });
     assert.ok(result.errors.length > 0, JSON.stringify(required_surfaces));
     assert.match(result.errors.join('\n'), /required_surfaces|duplicate|unknown|canonical|order/i);
   }
 });
 
 test('required surface plan rejects incomplete or foreign full-release lists and allows declared subsets only as scoped', () => {
-  const inventory = {
-    platform_matrix: matrix(),
-    projection_contract: projectionContract(),
-  };
-  const incomplete = validateRequiredSurfacePlan({
-    inventory,
-    requiredSurfaces: REQUIRED.slice(0, -1),
-    fullRelease: true,
-  });
-  assert.ok(incomplete.errors.length > 0);
+  const inventory = { platform_matrix: matrix(), projection_contract: projectionContract() };
+  const plan = (requiredSurfaces, fullRelease) => validateRequiredSurfacePlan({ inventory, requiredSurfaces, fullRelease });
+  assert.ok(plan(REQUIRED.slice(0, -1), true).errors.length > 0);
 
-  const foreign = validateRequiredSurfacePlan({
-    inventory,
-    requiredSurfaces: [...REQUIRED.slice(0, -1), 'foreign-surface'],
-    fullRelease: true,
-  });
+  const foreign = plan([...REQUIRED.slice(0, -1), 'foreign-surface'], true);
   assert.ok(foreign.errors.length > 0);
   assert.match(foreign.errors.join('\n'), /unknown|canonical|required/i);
 
-  const scoped = validateRequiredSurfacePlan({
-    inventory,
-    requiredSurfaces: ['agent-plugin', 'cursor-plugin'],
-    fullRelease: false,
-  });
-  assert.deepStrictEqual(scoped.errors, []);
+  assert.deepStrictEqual(plan(['agent-plugin', 'cursor-plugin'], false).errors, []);
 });
 
 test('required surfaces must have matching projection contracts', () => {
   const contract = projectionContract();
   delete contract.surfaces['agy-plugin'];
   const result = validateRequiredSurfacePlan({
-    inventory: {
-      platform_matrix: matrix(),
-      projection_contract: contract,
-    },
+    inventory: { platform_matrix: matrix(), projection_contract: contract },
     fullRelease: true,
   });
   assert.ok(result.errors.some((error) => /agy-plugin.*projection|projection.*agy-plugin/i.test(error)), result.errors.join('\n'));
@@ -992,9 +850,7 @@ test('required runtime surfaces are an ordered subset and exclude cursor-sync', 
     ['agent-plugin', 'codex-native', 'codex-sync', 'claude-core', 'cursor-plugin', 'agy-plugin'],
     [...REQUIRED_RUNTIME.slice(0, -1)],
   ]) {
-    const result = validatePlatformCapabilityMatrix(matrix({ required_runtime_surfaces }), {
-      requireRequiredSurfaces: true,
-    });
+    const result = validatePlatformCapabilityMatrix(matrix({ required_runtime_surfaces }), { requireRequiredSurfaces: true });
     assert.ok(result.errors.length > 0, JSON.stringify(required_runtime_surfaces));
     assert.match(result.errors.join('\n'), /required_runtime_surfaces|duplicate|cursor-sync|canonical|order|include/i);
   }

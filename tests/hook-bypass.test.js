@@ -44,6 +44,26 @@ function editHook(filePath, env = {}) {
   });
 }
 
+const guard = (command, status, label = command) => {
+  const res = bashHook('pre-bash-guard.sh', command);
+  expectStatus(res, status, label);
+  return res;
+};
+
+const expectEdit = (filePath, status) => {
+  const res = editHook(filePath);
+  expectStatus(res, status, JSON.stringify(filePath));
+  return res;
+};
+
+const gateAt = (hook, cwd, command) => bashHook(hook, command, { cwd, env: BLOCK_MODE });
+
+const gateOnMain = (command, status) => withRepos(({ protectedRepo }) => {
+  const res = gateAt('pretool-git-gate.sh', protectedRepo, command);
+  expectStatus(res, status, command);
+  return res;
+});
+
 // ---------------------------------------------------------------------------
 // pre-bash-guard.sh — --no-verify gate under shell obfuscation
 // ---------------------------------------------------------------------------
@@ -61,13 +81,7 @@ const NO_VERIFY_BLOCKED = [
   ['commit -n short form', 'git commit -n -m x'],
 ];
 
-for (const [label, command] of NO_VERIFY_BLOCKED) {
-  test(`pre-bash-guard blocks --no-verify: ${label}`, () => {
-    const res = bashHook('pre-bash-guard.sh', command);
-    expectStatus(res, BLOCK, command);
-    assert.match(res.stderr, /--no-verify/);
-  });
-}
+for (const [label, command] of NO_VERIFY_BLOCKED) test(`pre-bash-guard blocks --no-verify: ${label}`, () => assert.match(guard(command, BLOCK).stderr, /--no-verify/));
 
 const NO_VERIFY_ALLOWED = [
   ['flag text inside single quotes', "git commit -m '--no-verify'"],
@@ -77,11 +91,7 @@ const NO_VERIFY_ALLOWED = [
   ['push dry-run short form', 'git push -n origin main'],
 ];
 
-for (const [label, command] of NO_VERIFY_ALLOWED) {
-  test(`pre-bash-guard allows: ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
-  });
-}
+for (const [label, command] of NO_VERIFY_ALLOWED) test(`pre-bash-guard allows: ${label}`, () => guard(command, ALLOW));
 
 test('pre-bash-guard decodes JSON \\u escapes before matching (quote-split via \\u0022)', () => {
   const res = runHook('pre-bash-guard.sh', {
@@ -124,13 +134,7 @@ const ENV_WRITE_BLOCKED = [
   ['redirect text inside double quotes is conservatively blocked', 'echo "a > .env"'],
 ];
 
-for (const [label, command] of ENV_WRITE_BLOCKED) {
-  test(`pre-bash-guard blocks .env write: ${label}`, () => {
-    const res = bashHook('pre-bash-guard.sh', command);
-    expectStatus(res, BLOCK, command);
-    assert.match(res.stderr, /\.env/);
-  });
-}
+for (const [label, command] of ENV_WRITE_BLOCKED) test(`pre-bash-guard blocks .env write: ${label}`, () => assert.match(guard(command, BLOCK).stderr, /\.env/));
 
 const ENV_WRITE_ALLOWED = [
   ['.env.example template', 'echo x > .env.example'],
@@ -140,21 +144,13 @@ const ENV_WRITE_ALLOWED = [
   ['multi-line commands with no .env target', 'echo x > a.txt\necho y > b.txt'],
 ];
 
-for (const [label, command] of ENV_WRITE_ALLOWED) {
-  test(`pre-bash-guard allows .env look-alike: ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
-  });
-}
+for (const [label, command] of ENV_WRITE_ALLOWED) test(`pre-bash-guard allows .env look-alike: ${label}`, () => guard(command, ALLOW));
 
 test('pre-bash-guard blocks rm -rf on a system root through backslash and quotes', () => {
-  for (const command of ['\\rm -rf /etc', 'rm -rf "/etc"', "rm -rf '/etc/nginx'"]) {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
-  }
+  for (const command of ['\\rm -rf /etc', 'rm -rf "/etc"', "rm -rf '/etc/nginx'"]) expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
 });
 
-test('pre-bash-guard allows rm -rf on a scratch path', () => {
-  expectStatus(bashHook('pre-bash-guard.sh', 'rm -rf /tmp/dhpk-scratch-dir'), ALLOW, 'rm tmp');
-});
+test('pre-bash-guard allows rm -rf on a scratch path', () => expectStatus(bashHook('pre-bash-guard.sh', 'rm -rf /tmp/dhpk-scratch-dir'), ALLOW, 'rm tmp'));
 
 const ENV_WRITE_DECODED_BLOCKED = [
   ['quote concatenation in the target', 'echo x > ".e"nv'],
@@ -169,13 +165,7 @@ const ENV_WRITE_DECODED_BLOCKED = [
   ['tee with a quoted command word', 'echo x | t"ee" .env'],
 ];
 
-for (const [label, command] of ENV_WRITE_DECODED_BLOCKED) {
-  test(`pre-bash-guard blocks .env write after decoding quotes: ${label}`, () => {
-    const res = bashHook('pre-bash-guard.sh', command);
-    expectStatus(res, BLOCK, command);
-    assert.match(res.stderr, /\.env/);
-  });
-}
+for (const [label, command] of ENV_WRITE_DECODED_BLOCKED) test(`pre-bash-guard blocks .env write after decoding quotes: ${label}`, () => assert.match(guard(command, BLOCK).stderr, /\.env/));
 
 const ENV_WRITE_DECODED_ALLOWED = [
   ['split-quoted template target', 'echo x > ".env".example'],
@@ -185,11 +175,7 @@ const ENV_WRITE_DECODED_ALLOWED = [
   ['fd duplication', 'echo x >&2'],
 ];
 
-for (const [label, command] of ENV_WRITE_DECODED_ALLOWED) {
-  test(`pre-bash-guard allows decoded non-secret target: ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
-  });
-}
+for (const [label, command] of ENV_WRITE_DECODED_ALLOWED) test(`pre-bash-guard allows decoded non-secret target: ${label}`, () => guard(command, ALLOW));
 
 const RM_DECODED_BLOCKED = [
   ['quote-split rm', 'r"m" -rf /etc'],
@@ -205,18 +191,10 @@ const RM_DECODED_BLOCKED = [
   ['dot segment before home', 'rm -rf /./home/u'],
 ];
 
-for (const [label, command] of RM_DECODED_BLOCKED) {
-  test(`pre-bash-guard blocks rm -rf after decoding quotes: ${label}`, () => {
-    const res = bashHook('pre-bash-guard.sh', command);
-    expectStatus(res, BLOCK, command);
-    assert.match(res.stderr, /rm -rf/);
-  });
-}
+for (const [label, command] of RM_DECODED_BLOCKED) test(`pre-bash-guard blocks rm -rf after decoding quotes: ${label}`, () => assert.match(guard(command, BLOCK).stderr, /rm -rf/));
 
 test('pre-bash-guard allows decoded rm -rf on workspace and scratch paths', () => {
-  for (const command of ['rm -rf "/tmp/dhpk scratch"', "rm -rf $'/home/u/projects/repo/dist'", 'r"m" -rf ./build', 'echo "rm -rf /etc" > notes.txt', 'rm -rf /tmp/x/../y']) {
-    expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
-  }
+  for (const command of ['rm -rf "/tmp/dhpk scratch"', "rm -rf $'/home/u/projects/repo/dist'", 'r"m" -rf ./build', 'echo "rm -rf /etc" > notes.txt', 'rm -rf /tmp/x/../y']) expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
 });
 
 // ---------------------------------------------------------------------------
@@ -237,15 +215,7 @@ const GATE_BLOCKED = [
   ['dry-run does not exempt a later commit', 'git commit --dry-run -m a && git commit -m b'],
 ];
 
-for (const [label, command] of GATE_BLOCKED) {
-  test(`pretool-git-gate (block mode) blocks on main: ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      const res = bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE });
-      expectStatus(res, BLOCK, command);
-      assert.match(res.stderr, /branch-safety/);
-    });
-  });
-}
+for (const [label, command] of GATE_BLOCKED) test(`pretool-git-gate (block mode) blocks on main: ${label}`, () => assert.match(gateOnMain(command, BLOCK).stderr, /branch-safety/));
 
 const GATE_ALLOWED_ON_MAIN = [
   ['read-only git', 'git status'],
@@ -257,34 +227,18 @@ const GATE_ALLOWED_ON_MAIN = [
   ['non-git command', 'ls -la'],
 ];
 
-for (const [label, command] of GATE_ALLOWED_ON_MAIN) {
-  test(`pretool-git-gate (block mode) allows on main: ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
-    });
-  });
-}
+for (const [label, command] of GATE_ALLOWED_ON_MAIN) test(`pretool-git-gate (block mode) allows on main: ${label}`, () => gateOnMain(command, ALLOW));
 
 test('pretool-git-gate allows quote-split and backslash commits on a feature branch', () => {
   withRepos(({ featureRepo }) => {
-    for (const command of ['"g"it commit -m x', '\\git commit -m x', 'git "commit" -m x']) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, command);
-    }
+    for (const command of ['"g"it commit -m x', '\\git commit -m x', 'git "commit" -m x']) expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate resolves git -C against the targeted repo, not the session checkout', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
-    expectStatus(
-      bashHook('pretool-git-gate.sh', `git -C "${protectedRepo}" commit -m x`, { cwd: featureRepo, env: BLOCK_MODE }),
-      BLOCK,
-      '-C protected from feature cwd'
-    );
-    expectStatus(
-      bashHook('pretool-git-gate.sh', `git -C "${featureRepo}" commit -m x`, { cwd: protectedRepo, env: BLOCK_MODE }),
-      ALLOW,
-      '-C feature from protected cwd'
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, `git -C "${protectedRepo}" commit -m x`), BLOCK, '-C protected from feature cwd');
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, `git -C "${featureRepo}" commit -m x`), ALLOW, '-C feature from protected cwd');
   });
 });
 
@@ -305,11 +259,7 @@ test('pretool-git-gate treats a newline inside a quoted -C path as part of the p
       expectStatus(res, BLOCK, `quoted newline path ${quoted}`);
     }
     // read-only verb against the same newline path is still allowed
-    expectStatus(
-      bashHook('pretool-git-gate.sh', `git -C "${nlRepo}" status`, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      'status on newline path'
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, `git -C "${nlRepo}" status`), ALLOW, 'status on newline path');
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
     rmRepo(featureRepo);
@@ -349,18 +299,14 @@ test('pretool-git-gate off mode stays silent even for an obfuscated commit on ma
 test("pretool-git-gate (block mode) blocks a $'git' commit on a protected branch", () => {
   withRepos(({ protectedRepo }) => {
     for (const command of ["$'git' commit -m x", "$'\\147it' commit -m x"]) {
-      const res = bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE });
+      const res = gateAt('pretool-git-gate.sh', protectedRepo, command);
       expectStatus(res, BLOCK, command);
       assert.match(res.stderr, /branch-safety/);
     }
   });
 });
 
-test("pretool-git-gate allows a $'git' commit on a feature branch", () => {
-  withRepos(({ featureRepo }) => {
-    expectStatus(bashHook('pretool-git-gate.sh', "$'git' commit -m x", { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, 'feature');
-  });
-});
+test("pretool-git-gate allows a $'git' commit on a feature branch", () => withRepos(({ featureRepo }) => expectStatus(gateAt('pretool-git-gate.sh', featureRepo, "$'git' commit -m x"), ALLOW, 'feature')));
 
 // ---------------------------------------------------------------------------
 // pre-bash-dispatch.sh — composed Bash entry (guard first, then git gate)
@@ -377,7 +323,7 @@ test('pre-bash-dispatch propagates the guard block for quote-split --no-verify',
 test('pre-bash-dispatch propagates the git-gate block for backslash and quote-split commits on main', () => {
   withRepos(({ protectedRepo }) => {
     for (const command of ['\\git commit -m x', '"g"it commit -m x', 'echo hi\ngit commit -m x']) {
-      const res = bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE });
+      const res = gateAt('pre-bash-dispatch.sh', protectedRepo, command);
       expectStatus(res, BLOCK, command);
       assert.match(res.stderr, /branch-safety/);
     }
@@ -402,20 +348,12 @@ test('pre-bash-dispatch allows benign look-alikes on a protected branch', () => 
       'echo x > .env.example',
       'echo "git commit"',
     ]) {
-      expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
+      expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, command), ALLOW, command);
     }
   });
 });
 
-test('pre-bash-dispatch allows a quoted flag message on a feature branch', () => {
-  withRepos(({ featureRepo }) => {
-    expectStatus(
-      bashHook('pre-bash-dispatch.sh', "git commit -m '--no-verify' --dry-run", { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      'quoted flag text'
-    );
-  });
-});
+test('pre-bash-dispatch allows a quoted flag message on a feature branch', () => withRepos(({ featureRepo }) => expectStatus(gateAt('pre-bash-dispatch.sh', featureRepo, "git commit -m '--no-verify' --dry-run"), ALLOW, 'quoted flag text')));
 
 test("pre-bash-dispatch blocks a $'git' --no-verify commit through the whole chain", () => {
   withRepos(({ featureRepo }) => {
@@ -427,7 +365,7 @@ test("pre-bash-dispatch blocks a $'git' --no-verify commit through the whole cha
 
 test("pre-bash-dispatch propagates the git-gate block for a $'git' commit on main", () => {
   withRepos(({ protectedRepo }) => {
-    const res = bashHook('pre-bash-dispatch.sh', "$'git' commit -m x", { cwd: protectedRepo, env: BLOCK_MODE });
+    const res = gateAt('pre-bash-dispatch.sh', protectedRepo, "$'git' commit -m x");
     expectStatus(res, BLOCK, 'dispatch ansi-c gate');
     assert.match(res.stderr, /branch-safety/);
   });
@@ -459,11 +397,7 @@ const EDIT_BLOCKED = [
   ['ampersand metacharacter', 'a&b'],
 ];
 
-for (const [label, filePath] of EDIT_BLOCKED) {
-  test(`pre-edit-guard blocks: ${label}`, () => {
-    expectStatus(editHook(filePath), BLOCK, JSON.stringify(filePath));
-  });
-}
+for (const [label, filePath] of EDIT_BLOCKED) test(`pre-edit-guard blocks: ${label}`, () => expectEdit(filePath, BLOCK));
 
 const EDIT_ALLOWED = [
   ['.env.example template', '.env.example'],
@@ -479,11 +413,7 @@ const EDIT_ALLOWED = [
   ['empty file_path', ''],
 ];
 
-for (const [label, filePath] of EDIT_ALLOWED) {
-  test(`pre-edit-guard allows: ${label}`, () => {
-    expectStatus(editHook(filePath), ALLOW, JSON.stringify(filePath));
-  });
-}
+for (const [label, filePath] of EDIT_ALLOWED) test(`pre-edit-guard allows: ${label}`, () => expectEdit(filePath, ALLOW));
 
 test('pre-edit-guard decodes JSON \\u escapes before matching (\\u002eenv)', () => {
   const res = runHook('pre-edit-guard.sh', {
@@ -521,13 +451,7 @@ const EDIT_NORMALISED_BLOCKED = [
   ['bare .git with a trailing dot segment', 'a/.git/.'],
 ];
 
-for (const [label, filePath] of EDIT_NORMALISED_BLOCKED) {
-  test(`pre-edit-guard blocks after normalising the path: ${label}`, () => {
-    const res = editHook(filePath);
-    expectStatus(res, BLOCK, JSON.stringify(filePath));
-    assert.match(res.stderr, /blocked sensitive file/);
-  });
-}
+for (const [label, filePath] of EDIT_NORMALISED_BLOCKED) test(`pre-edit-guard blocks after normalising the path: ${label}`, () => assert.match(expectEdit(filePath, BLOCK).stderr, /blocked sensitive file/));
 
 const EDIT_NORMALISED_ALLOWED = [
   ['scratchpad path with an internal ..', '/tmp/claude-x/a/../.env'],
@@ -539,11 +463,7 @@ const EDIT_NORMALISED_ALLOWED = [
   ['directory named git', 'a/git/config'],
 ];
 
-for (const [label, filePath] of EDIT_NORMALISED_ALLOWED) {
-  test(`pre-edit-guard allows after normalising the path: ${label}`, () => {
-    expectStatus(editHook(filePath), ALLOW, JSON.stringify(filePath));
-  });
-}
+for (const [label, filePath] of EDIT_NORMALISED_ALLOWED) test(`pre-edit-guard allows after normalising the path: ${label}`, () => expectEdit(filePath, ALLOW));
 
 test('pre-edit-guard does not let a scratchpad symlink lead out of the scratchpad', () => {
   const scratch = fs.mkdtempSync('/tmp/claude-dhpk-bypass-');
@@ -591,7 +511,7 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
 test("pretool-git-gate (block mode) blocks a NUL-truncated $'git' commit on main", () => {
   withRepos(({ protectedRepo }) => {
     for (const command of ["$'git\\x00q' commit -m x", "$'gi\\x74\\0' commit -m x"]) {
-      const res = bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE });
+      const res = gateAt('pretool-git-gate.sh', protectedRepo, command);
       expectStatus(res, BLOCK, command);
       assert.match(res.stderr, /branch-safety/);
     }
@@ -615,18 +535,14 @@ const REVIEW_GUARD_BLOCKED = [
   ['rm traversal to the root', 'rm -rf /tmp/..'],
 ];
 
-for (const [label, command] of REVIEW_GUARD_BLOCKED) {
-  test(`pre-bash-guard blocks (review round): ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
-  });
-}
+for (const [label, command] of REVIEW_GUARD_BLOCKED) test(`pre-bash-guard blocks (review round): ${label}`, () => guard(command, BLOCK));
 
 test('backslash-newline inside a double-quoted git word is a continuation for all Bash hooks', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = '"gi\\\nt" commit --no-verify -m x';
     expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, `guard ${command}`);
     expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: featureRepo }), BLOCK, `dispatch ${command}`);
-    const gate = bashHook('pretool-git-gate.sh', '"gi\\\nt" commit -m x', { cwd: protectedRepo, env: BLOCK_MODE });
+    const gate = gateAt('pretool-git-gate.sh', protectedRepo, '"gi\\\nt" commit -m x');
     expectStatus(gate, BLOCK, 'gate continuation');
   });
 });
@@ -650,7 +566,7 @@ test("pretool-git-gate and dispatch (block mode) block a commit that follows a $
   withRepos(({ protectedRepo }) => {
     const command = `${CTRL_C_PREFIX}git commit -m x #'`;
     for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-      const res = bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE });
+      const res = gateAt(hook, protectedRepo, command);
       expectStatus(res, BLOCK, `${hook} ${command}`);
       assert.match(res.stderr, /branch-safety/);
     }
@@ -696,7 +612,7 @@ test("pretool-git-gate and dispatch (block mode) block a commit that follows $$'
   withRepos(({ protectedRepo }) => {
     const command = `${PID_PREFIX}git commit -m x #'`;
     for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-      const res = bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE });
+      const res = gateAt(hook, protectedRepo, command);
       expectStatus(res, BLOCK, `${hook} ${command}`);
       assert.match(res.stderr, /branch-safety/);
     }
@@ -738,7 +654,7 @@ test('pretool-git-gate and dispatch (block mode) block a commit after a # inside
     for (const prefix of OPEN_WORD_HASH) {
       const command = `echo ${prefix} ; git commit -m x`;
       for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        const res = bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE });
+        const res = gateAt(hook, protectedRepo, command);
         expectStatus(res, BLOCK, `${hook} ${JSON.stringify(command)}`);
         assert.match(res.stderr, /branch-safety/);
       }
@@ -747,9 +663,7 @@ test('pretool-git-gate and dispatch (block mode) block a commit after a # inside
 });
 
 test('pre-bash-guard still treats a # at the start of a word as a comment', () => {
-  for (const command of ['echo hi # git commit --no-verify -m x', "echo '' # git commit --no-verify -m x"]) {
-    expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
-  }
+  for (const command of ['echo hi # git commit --no-verify -m x', "echo '' # git commit --no-verify -m x"]) expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
 });
 
 test('pre-bash-guard keeps allowing benign NUL, escape and glob forms', () => {
@@ -792,7 +706,7 @@ test('pretool-git-gate and dispatch (block mode) block a commit on main after a 
   withRepos(({ protectedRepo }) => {
     for (const command of ["cat <<EOF\nit's\nEOF\ngit commit -m x", "(#'\ngit commit -m x\n) #'", 'echo $(git commit -m x)']) {
       for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        const res = bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE });
+        const res = gateAt(hook, protectedRepo, command);
         expectStatus(res, BLOCK, `${hook} ${JSON.stringify(command)}`);
         assert.match(res.stderr, /branch-safety/);
       }
@@ -803,7 +717,7 @@ test('pretool-git-gate and dispatch (block mode) block a commit on main after a 
 test('pretool-git-gate allows a heredoc commit message with quotes on a feature branch', () => {
   withRepos(({ featureRepo }) => {
     const command = "git commit -m \"$(cat <<'EOF'\nfix: it's done\n\nNever run `git commit --no-verify`.\nEOF\n)\"";
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, command);
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
@@ -816,9 +730,7 @@ test('pre-bash-guard and dispatch allow a heredoc commit message that mentions b
 });
 
 test('pre-bash-guard blocks rm in a subshell and a relative rm that climbs to a system directory', () => {
-  for (const command of ['(rm -rf /etc)', 'cd /tmp && rm -rf ../etc', 'cd /etc && rm -rf nginx', 'echo $(rm -rf /etc)']) {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
-  }
+  for (const command of ['(rm -rf /etc)', 'cd /tmp && rm -rf ../etc', 'cd /etc && rm -rf nginx', 'echo $(rm -rf /etc)']) expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
 });
 
 test('pre-bash-guard allows relative rm under a scratch directory and plain substitutions', () => {
@@ -893,7 +805,7 @@ test('pre-bash-dispatch keeps a cd inside a subshell from moving a later commit 
   withRepos(({ featureRepo }) => {
     fs.mkdirSync(path.join(featureRepo, 'sub'));
     const command = '(cd sub && ls) && git commit --allow-empty -m x';
-    expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, command);
+    expectStatus(gateAt('pre-bash-dispatch.sh', featureRepo, command), ALLOW, command);
   });
 });
 
@@ -925,7 +837,7 @@ test('pre-bash-dispatch (block mode) does not trust a cd that may not run', () =
       `f() { cd ${featureRepo}; }; git commit -m x`,
       `false && cd ${featureRepo}; git commit -m x`,
     ]) {
-      const res = bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE });
+      const res = gateAt('pre-bash-dispatch.sh', protectedRepo, command);
       expectStatus(res, BLOCK, command);
     }
     for (const command of [
@@ -933,25 +845,17 @@ test('pre-bash-dispatch (block mode) does not trust a cd that may not run', () =
       `if false; then "fi"; cd ${featureRepo}; fi; git commit -m x`,
       `pushd ${featureRepo} && git commit -m x`,
     ]) {
-      expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
+      expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, command), BLOCK, command);
     }
-    expectStatus(
-      bashHook('pre-bash-dispatch.sh', `command cd ${protectedRepo} && git commit -m x`, { cwd: featureRepo, env: BLOCK_MODE }),
-      BLOCK,
-      'command cd into a protected repo',
-    );
+    expectStatus(gateAt('pre-bash-dispatch.sh', featureRepo, `command cd ${protectedRepo} && git commit -m x`), BLOCK, 'command cd into a protected repo');
     const chained = `cd ${featureRepo} && git commit --allow-empty -m x`;
-    expectStatus(bashHook('pre-bash-dispatch.sh', chained, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, chained);
+    expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, chained), ALLOW, chained);
   });
 });
 
 test('pre-edit-guard blocks Windows-equivalent .env and .git names', () => {
-  for (const filePath of ['.env ', '.env.', '.env::$DATA', '.git::$INDEX_ALLOCATION/config', 'a/.git /config']) {
-    expectStatus(editHook(filePath), BLOCK, JSON.stringify(filePath));
-  }
-  for (const filePath of ['.envrc', 'src/.env.example', 'docs/environment.md']) {
-    expectStatus(editHook(filePath), ALLOW, JSON.stringify(filePath));
-  }
+  for (const filePath of ['.env ', '.env.', '.env::$DATA', '.git::$INDEX_ALLOCATION/config', 'a/.git /config']) expectStatus(editHook(filePath), BLOCK, JSON.stringify(filePath));
+  for (const filePath of ['.envrc', 'src/.env.example', 'docs/environment.md']) expectStatus(editHook(filePath), ALLOW, JSON.stringify(filePath));
 });
 
 // ---------------------------------------------------------------------------
@@ -988,11 +892,7 @@ const CREDENTIAL_BYPASSES = [
   ['dynamic filename: heredoc body piped to xargs cat', `cat ${SHL}EOF | xargs cat\n.env\nEOF`],
 ];
 
-for (const [label, command] of CREDENTIAL_BYPASSES) {
-  test(`pre-bash-guard blocks credential bypass (#1411): ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, JSON.stringify(command));
-  });
-}
+for (const [label, command] of CREDENTIAL_BYPASSES) test(`pre-bash-guard blocks credential bypass (#1411): ${label}`, () => guard(command, BLOCK, JSON.stringify(command)));
 
 const CREDENTIAL_LOOKALIKES = [
   ['heredoc data inside an assignment substitution', `x=$(cat ${SHL}'EOF'\n${READ_ENV}\nEOF\n)`],
@@ -1000,11 +900,7 @@ const CREDENTIAL_LOOKALIKES = [
   ['echo with a substitution', 'echo $(date)'],
 ];
 
-for (const [label, command] of CREDENTIAL_LOOKALIKES) {
-  test(`pre-bash-guard allows credential look-alike (#1411): ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, JSON.stringify(command));
-  });
-}
+for (const [label, command] of CREDENTIAL_LOOKALIKES) test(`pre-bash-guard allows credential look-alike (#1411): ${label}`, () => guard(command, ALLOW, JSON.stringify(command)));
 
 const HR = (opener) => HEREDOC_READ(opener);
 const SUB = `$(${HR('cat ')})`;
@@ -1039,11 +935,7 @@ const CREDENTIAL_BYPASSES_ROUND_2 = [
   ['xargs name held in a variable', `X=xargs; cat ${SHL}EOF | $X cat\n.env\nEOF`],
 ];
 
-for (const [label, command] of CREDENTIAL_BYPASSES_ROUND_2) {
-  test(`pre-bash-guard blocks credential bypass (#1411 review): ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, JSON.stringify(command));
-  });
-}
+for (const [label, command] of CREDENTIAL_BYPASSES_ROUND_2) test(`pre-bash-guard blocks credential bypass (#1411 review): ${label}`, () => guard(command, BLOCK, JSON.stringify(command)));
 
 const CREDENTIAL_LOOKALIKES_ROUND_2 = [
   ['heredoc after a closed ${..$(..)} frame', `echo \${x:-$(date)} ${SHL}EOF\nhello\nEOF`],
@@ -1054,11 +946,7 @@ const CREDENTIAL_LOOKALIKES_ROUND_2 = [
   ['cat "$(git rev-parse --show-toplevel)/README.md"', 'cat "$(git rev-parse --show-toplevel)/README.md"'],
 ];
 
-for (const [label, command] of CREDENTIAL_LOOKALIKES_ROUND_2) {
-  test(`pre-bash-guard allows credential look-alike (#1411 review): ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, JSON.stringify(command));
-  });
-}
+for (const [label, command] of CREDENTIAL_LOOKALIKES_ROUND_2) test(`pre-bash-guard allows credential look-alike (#1411 review): ${label}`, () => guard(command, ALLOW, JSON.stringify(command)));
 
 test('pre-bash-guard names the substitution it cannot resolve (#1411 review)', () => {
   const res = bashHook('pre-bash-guard.sh', 'cat $(echo .env)');
@@ -1115,11 +1003,7 @@ const CREDENTIAL_BYPASSES_ROUND_3 = [
   ['split name on an unbalanced line: .e\\nv then odd quote', `sg paul -c "$(cat ${SHL}'EOF'\ncat .e\\nv '\n'\necho '\nEOF\n)"`],
 ];
 
-for (const [label, command] of CREDENTIAL_BYPASSES_ROUND_3) {
-  test(`pre-bash-guard blocks credential bypass (#1411 review 2): ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, JSON.stringify(command));
-  });
-}
+for (const [label, command] of CREDENTIAL_BYPASSES_ROUND_3) test(`pre-bash-guard blocks credential bypass (#1411 review 2): ${label}`, () => guard(command, BLOCK, JSON.stringify(command)));
 
 const CREDENTIAL_LOOKALIKES_ROUND_3 = [
   ['commit message with an apostrophe after cd "$HOME"', `cd "$HOME" && git commit --dry-run -m "$(${KEEP('cat ')})"`],
@@ -1134,11 +1018,7 @@ const CREDENTIAL_LOOKALIKES_ROUND_3 = [
   ['$(pwd)/README.md', 'cat $(pwd)/README.md'],
 ];
 
-for (const [label, command] of CREDENTIAL_LOOKALIKES_ROUND_3) {
-  test(`pre-bash-guard allows credential look-alike (#1411 review 2): ${label}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, JSON.stringify(command));
-  });
-}
+for (const [label, command] of CREDENTIAL_LOOKALIKES_ROUND_3) test(`pre-bash-guard allows credential look-alike (#1411 review 2): ${label}`, () => guard(command, ALLOW, JSON.stringify(command)));
 
 // ---------------------------------------------------------------------------
 // Git Gate wrappers, directory switching and here-strings (#1410)
@@ -1168,27 +1048,21 @@ for (const [label, prefix] of WRAPPER_PREFIXES) {
   test(`pretool-git-gate (block mode) blocks a commit on main behind wrapper: ${label}`, () => {
     withRepos(({ protectedRepo }) => {
       const command = `${prefix}git commit -m x`;
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
     });
   });
 }
 
 test('pretool-git-gate allows legitimate wrapped git on a feature branch and read-only git on main', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
-    for (const command of ['time git commit -m x', 'env FOO=1 git commit -m x', 'sudo git commit -m x', 'nice -n 5 git commit -m x']) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, command);
-    }
-    for (const command of ['time git status', 'env git log --oneline', 'sudo git diff', 'timeout 5 git status', 'time ls -la']) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
-    }
+    for (const command of ['time git commit -m x', 'env FOO=1 git commit -m x', 'sudo git commit -m x', 'nice -n 5 git commit -m x']) expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
+    for (const command of ['time git status', 'env git log --oneline', 'sudo git diff', 'timeout 5 git status', 'time ls -la']) expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate fails closed when a quoted or escaped wrapper word precedes git', () => {
   withRepos(({ featureRepo }) => {
-    for (const command of ['"time" git status', '\\time git status', '"env" git status']) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, command);
-    }
+    for (const command of ['"time" git status', '\\time git status', '"env" git status']) expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), BLOCK, command);
   });
 });
 
@@ -1206,16 +1080,14 @@ for (const [label, build] of DIRECTORY_SWITCH_FORMS) {
   test(`pretool-git-gate (block mode) blocks a commit after unmodelled directory switch: ${label}`, () => {
     withRepos(({ protectedRepo, featureRepo }) => {
       const command = build(featureRepo);
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
     });
   });
 }
 
 test('pretool-git-gate does not flag eval, source or cd - when no git command is present', () => {
   withRepos(({ protectedRepo }) => {
-    for (const command of ['eval "echo hi"', 'source ./env.sh', 'cd -', 'CDPATH=/tmp cd x']) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
-    }
+    for (const command of ['eval "echo hi"', 'source ./env.sh', 'cd -', 'CDPATH=/tmp cd x']) expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
   });
 });
 
@@ -1229,15 +1101,13 @@ for (const shell of HERE_STRING_SHELLS) {
   test(`pretool-git-gate (block mode) blocks a commit on main fed to ${shell} through a here-string`, () => {
     withRepos(({ protectedRepo }) => {
       const command = `${shell} <<< 'git commit -m x'`;
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
     });
   });
 }
 
 test('pre-bash-guard allows a here-string fed to a non-shell command', () => {
-  for (const command of ["cat <<< 'git commit --no-verify -m x'", "grep commit <<< 'git commit --no-verify'"]) {
-    expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
-  }
+  for (const command of ["cat <<< 'git commit --no-verify -m x'", "grep commit <<< 'git commit --no-verify'"]) expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
 });
 
 const CLUSTERED_C_FLAGS = ['-oc', '-ic', '-ec', '-xc', '-lc', '-eo pipefail -c', '-iCc'];
@@ -1251,9 +1121,7 @@ for (const flags of CLUSTERED_C_FLAGS) {
 
 test('pretool-git-gate (block mode) blocks a commit on main inside a clustered -c script', () => {
   withRepos(({ protectedRepo }) => {
-    for (const command of ["bash -oc 'git commit -m x'", "bash -ic 'git commit -m x'", "sh -ec 'git commit -m x'"]) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
-    }
+    for (const command of ["bash -oc 'git commit -m x'", "bash -ic 'git commit -m x'", "sh -ec 'git commit -m x'"]) expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
   });
 });
 
@@ -1292,7 +1160,7 @@ for (const [label, base] of OPAQUE_WRAPPER_FORMS) {
   test(`pretool-git-gate (block mode) blocks a commit on main behind opaque wrapper: ${label}`, () => {
     withRepos(({ protectedRepo }) => {
       const command = `${base} -m x`;
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
     });
   });
 }
@@ -1300,7 +1168,7 @@ for (const [label, base] of OPAQUE_WRAPPER_FORMS) {
 test('read-only text after an unrecognised head is not flagged as git', () => {
   withRepos(({ protectedRepo }) => {
     for (const command of ['echo git commit', 'grep git file.txt', 'ls git', 'echo git status', 'find . -name git']) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
       expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
     }
   });
@@ -1313,18 +1181,10 @@ const XARGS_STDIN_FORMS = [
   'echo commit | xargs git -C .',
 ];
 
-for (const command of XARGS_STDIN_FORMS) {
-  test(`pretool-git-gate (block mode) treats xargs-supplied git arguments as unresolved: ${command}`, () => {
-    withRepos(({ protectedRepo }) => {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
-    });
-  });
-}
+for (const command of XARGS_STDIN_FORMS) test(`pretool-git-gate (block mode) treats xargs-supplied git arguments as unresolved: ${command}`, () => gateOnMain(command, BLOCK));
 
 test('pre-bash-guard blocks xargs with a mutating git subcommand and a stdin flag', () => {
-  for (const command of ['echo --no-verify | xargs git commit -m x', 'xargs git commit <<< --no-verify']) {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
-  }
+  for (const command of ['echo --no-verify | xargs git commit -m x', 'xargs git commit <<< --no-verify']) expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
 });
 
 const GROUP_HERE_STRING_FORMS = [
@@ -1337,17 +1197,11 @@ const GROUP_HERE_STRING_FORMS = [
   'bash <<< git\\ commit\\ --no-verify',
 ];
 
-for (const command of GROUP_HERE_STRING_FORMS) {
-  test(`pre-bash-guard blocks --no-verify fed to a shell through a here-string: ${command}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
-  });
-}
+for (const command of GROUP_HERE_STRING_FORMS) test(`pre-bash-guard blocks --no-verify fed to a shell through a here-string: ${command}`, () => guard(command, BLOCK));
 
 test('pretool-git-gate (block mode) blocks a commit on main fed through a group here-string', () => {
   withRepos(({ protectedRepo }) => {
-    for (const command of ["{ bash; } <<< 'git commit -m x'", "( sh ) <<< 'git commit -m x'", "exec 0<<< 'git commit -m x'; bash"]) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
-    }
+    for (const command of ["{ bash; } <<< 'git commit -m x'", "( sh ) <<< 'git commit -m x'", "exec 0<<< 'git commit -m x'; bash"]) expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
   });
 });
 
@@ -1358,13 +1212,7 @@ const CDPATH_SYNTAX_FORMS = [
   'declare -n r=CDPATH; r=x; cd sub; git commit -m x',
 ];
 
-for (const command of CDPATH_SYNTAX_FORMS) {
-  test(`pretool-git-gate (block mode) blocks a commit when CDPATH is set by other syntax: ${command}`, () => {
-    withRepos(({ protectedRepo }) => {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
-    });
-  });
-}
+for (const command of CDPATH_SYNTAX_FORMS) test(`pretool-git-gate (block mode) blocks a commit when CDPATH is set by other syntax: ${command}`, () => gateOnMain(command, BLOCK));
 
 const MORE_WRAPPER_PREFIXES = [
   ['env -S', 'env -S "git commit -m x"'],
@@ -1377,18 +1225,12 @@ const MORE_WRAPPER_PREFIXES = [
   ['xargs -n1', 'xargs -n1 git commit -m x'],
 ];
 
-for (const [label, command] of MORE_WRAPPER_PREFIXES) {
-  test(`pretool-git-gate (block mode) blocks a commit on main behind wrapper: ${label}`, () => {
-    withRepos(({ protectedRepo }) => {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
-    });
-  });
-}
+for (const [label, command] of MORE_WRAPPER_PREFIXES) test(`pretool-git-gate (block mode) blocks a commit on main behind wrapper: ${label}`, () => gateOnMain(command, BLOCK));
 
 test('pretool-git-gate allows a plain cd into a feature repo then commit when CDPATH is absent', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `cd ${featureRepo} && git commit --allow-empty -m x`;
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
   });
 });
 
@@ -1400,9 +1242,7 @@ test('pretool-git-gate allows a plain cd into a feature repo then commit when CD
 
 test('pretool-git-gate (block mode) blocks xargs custom replace strings on main', () => {
   withRepos(({ protectedRepo }) => {
-    for (const command of ['echo commit | xargs -I % git % -m x', 'xargs -Ix git x -m x', 'xargs --replace=Q git Q -m x', 'xargs -i git {} -m x']) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
-    }
+    for (const command of ['echo commit | xargs -I % git % -m x', 'xargs -Ix git x -m x', 'xargs --replace=Q git Q -m x', 'xargs -i git {} -m x']) expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
   });
 });
 
@@ -1415,7 +1255,7 @@ test('pretool-git-gate (block mode) blocks xargs-supplied directories aimed at a
       `echo ${protectedRepo} | xargs -I@ sh -c 'cd @ && git commit -m x'`,
       'echo commit | xargs sh -c \'git "$1" -m x\' _',
     ]) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, command);
+      expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), BLOCK, command);
     }
   });
 });
@@ -1423,8 +1263,8 @@ test('pretool-git-gate (block mode) blocks xargs-supplied directories aimed at a
 test('pretool-git-gate allows read-only xargs git on main and on a feature branch', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     for (const command of ['xargs git log', 'echo HEAD | xargs -I{} git show {}', 'git status --short | xargs -r git diff', 'git ls-files -m | xargs git add']) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, command);
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
+      expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
     }
   });
 });
@@ -1432,14 +1272,14 @@ test('pretool-git-gate allows read-only xargs git on main and on a feature branc
 test('pretool-git-gate (block mode) treats env -S unquoted \\_ as a separator', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `env -S '-C\\_${protectedRepo}' git commit -m x`;
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, command);
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), BLOCK, command);
   });
 });
 
 test('pretool-git-gate (block mode) pins env -S with a protected -C directory', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `env -S"-C ${protectedRepo}" git commit -m x`;
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), BLOCK, command);
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), BLOCK, command);
   });
 });
 
@@ -1448,32 +1288,28 @@ for (const command of [
   "{ . /dev/stdin; } <<< 'git commit --no-verify -m x'",
   "{ $SHELL; } <<< 'git commit --no-verify -m x'",
 ]) {
-  test(`pre-bash-guard blocks a group here-string fed to source or a dynamic head: ${command}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
-  });
+  test(`pre-bash-guard blocks a group here-string fed to source or a dynamic head: ${command}`, () => guard(command, BLOCK));
 }
 
 test('pretool-git-gate (block mode) blocks a commit on main fed to source through a group here-string', () => {
   withRepos(({ protectedRepo }) => {
-    for (const command of ["{ source /dev/stdin; } <<< 'git commit -m x'", "{ . /dev/stdin; } <<< 'git commit -m x'"]) {
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
-    }
+    for (const command of ["{ source /dev/stdin; } <<< 'git commit -m x'", "{ . /dev/stdin; } <<< 'git commit -m x'"]) expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
   });
 });
 
 test('an unrelated here-string before a shell script does not block a later commit', () => {
   withRepos(({ featureRepo }) => {
     const command = "grep -q a <<< 'abc' && bash t.sh && git commit --allow-empty -m y";
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, command);
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
     expectStatus(bashHook('pre-bash-guard.sh', command, { cwd: featureRepo }), ALLOW, command);
   });
 });
 
 test('CDPATH inside a message or a grep pattern does not block git', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
-    expectStatus(bashHook('pretool-git-gate.sh', 'git log --grep=CDPATH', { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, 'git log --grep');
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, 'git log --grep=CDPATH'), ALLOW, 'git log --grep');
     const commit = 'git commit --allow-empty -m "doc: CDPATH note"';
-    expectStatus(bashHook('pretool-git-gate.sh', commit, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, commit);
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, commit), ALLOW, commit);
   });
 });
 
@@ -1501,7 +1337,7 @@ for (const wrapper of [
   test(`pretool-git-gate (block mode) blocks a commit on main behind exec wrapper: ${wrapper}`, () => {
     withRepos(({ protectedRepo }) => {
       const command = `${wrapper} git commit -m x`;
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
     });
   });
 }
@@ -1509,10 +1345,10 @@ for (const wrapper of [
 test('su -c is inspected and ssh is not treated as a local wrapper', () => {
   withRepos(({ protectedRepo }) => {
     const suCommand = 'su -c "git commit -m x" root';
-    expectStatus(bashHook('pretool-git-gate.sh', suCommand, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, suCommand);
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, suCommand), BLOCK, suCommand);
     expectStatus(bashHook('pre-bash-guard.sh', 'su -c "git commit --no-verify -m x"'), BLOCK, 'su -c no-verify');
     const sshCommand = 'ssh host git commit -m x';
-    expectStatus(bashHook('pretool-git-gate.sh', sshCommand, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, sshCommand);
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, sshCommand), ALLOW, sshCommand);
   });
 });
 
@@ -1532,7 +1368,7 @@ for (const body of COMPOUND_HERE_STRING_BODIES) {
   test(`pretool-git-gate (block mode) blocks a commit on main fed through a compound here-string: ${body}`, () => {
     withRepos(({ protectedRepo }) => {
       const command = `${body} <<< 'git commit -m x'`;
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), BLOCK, command);
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
     });
   });
 }
@@ -1542,15 +1378,13 @@ for (const command of [
   "while :; do . /dev/stdin; break; done <<< 'git commit --no-verify -m x'",
   "for i in 1; do bash; done <<< 'git commit --no-verify -m x'",
 ]) {
-  test(`pre-bash-guard blocks a compound here-string fed to a shell: ${command}`, () => {
-    expectStatus(bashHook('pre-bash-guard.sh', command), BLOCK, command);
-  });
+  test(`pre-bash-guard blocks a compound here-string fed to a shell: ${command}`, () => guard(command, BLOCK));
 }
 
 test('a read loop fed by a here-string does not block a later commit on a feature branch', () => {
   withRepos(({ featureRepo }) => {
     const command = `while read -r l; do echo "$l"; done <<< 'abc' && git commit --allow-empty -m x`;
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, command);
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
     expectStatus(bashHook('pre-bash-guard.sh', command, { cwd: featureRepo }), ALLOW, command);
   });
 });
@@ -1594,10 +1428,7 @@ for (const [label, base] of UNKNOWN_WRAPPER_GIT) {
     withRepos(({ protectedRepo }) => {
       fs.writeFileSync(path.join(protectedRepo, 'secret-canary.txt'), 'dhpk-canary-1423-do-not-leak\n');
       const command = `${base} -m x`;
-      assertUnmodelledWrapperBlock(
-        bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnmodelledWrapperBlock(gateAt('pretool-git-gate.sh', protectedRepo, command), command);
     });
   });
 
@@ -1605,15 +1436,8 @@ for (const [label, base] of UNKNOWN_WRAPPER_GIT) {
     withRepos(({ protectedRepo }) => {
       const noVerify = `${base} --no-verify -m x`;
       const commit = `${base} -m x`;
-      assertUnmodelledWrapperBlock(
-        bashHook('pre-bash-dispatch.sh', noVerify, { cwd: protectedRepo, env: BLOCK_MODE }),
-        noVerify,
-      );
-      expectStatus(
-        bashHook('pre-bash-dispatch.sh', commit, { cwd: protectedRepo, env: BLOCK_MODE }),
-        BLOCK,
-        commit,
-      );
+      assertUnmodelledWrapperBlock(gateAt('pre-bash-dispatch.sh', protectedRepo, noVerify), noVerify);
+      expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, commit), BLOCK, commit);
     });
   });
 }
@@ -1622,8 +1446,8 @@ test('plain git status stays allowed beside unknown-wrapper blocks', () => {
   const command = 'git status';
   expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
   withRepos(({ protectedRepo }) => {
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
-    expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
+    expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, command), ALLOW, command);
   });
 });
 
@@ -1631,8 +1455,8 @@ test('git commit on a feature branch stays allowed when CDPATH is absent', () =>
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `cd ${featureRepo} && git commit --allow-empty -m x`;
     expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
-    expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
+    expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, command), ALLOW, command);
   });
 });
 
@@ -1640,8 +1464,8 @@ test('data-only git words stay allowed beside unknown-wrapper blocks', () => {
   withRepos(({ protectedRepo }) => {
     for (const command of ['echo git commit', 'echo git commit --no-verify', 'grep git file.txt']) {
       expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
-      expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
-      expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
+      expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, command), ALLOW, command);
     }
   });
 });
@@ -1650,8 +1474,8 @@ test('awk program text that mentions git stays allowed', () => {
   const command = `awk 'BEGIN { print "git commit --no-verify" }' notes.txt`;
   expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
   withRepos(({ protectedRepo }) => {
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
-    expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
+    expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, command), ALLOW, command);
   });
 });
 
@@ -1662,14 +1486,8 @@ test('awk wrapping a git commit is not exempt by name', () => {
   assertUnmodelledWrapperBlock(bashHook('pre-bash-guard.sh', noVerify), noVerify);
   withRepos(({ protectedRepo }) => {
     const commit = 'awk -- git commit -m x';
-    assertUnmodelledWrapperBlock(
-      bashHook('pretool-git-gate.sh', commit, { cwd: protectedRepo, env: BLOCK_MODE }),
-      commit,
-    );
-    assertUnmodelledWrapperBlock(
-      bashHook('pre-bash-dispatch.sh', noVerify, { cwd: protectedRepo, env: BLOCK_MODE }),
-      noVerify,
-    );
+    assertUnmodelledWrapperBlock(gateAt('pretool-git-gate.sh', protectedRepo, commit), commit);
+    assertUnmodelledWrapperBlock(gateAt('pre-bash-dispatch.sh', protectedRepo, noVerify), noVerify);
   });
 });
 
@@ -1677,8 +1495,8 @@ test('sed program text that mentions git stays allowed', () => {
   const command = `sed -n 's/foo/git commit --no-verify/p' notes.txt`;
   expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
   withRepos(({ protectedRepo }) => {
-    expectStatus(bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
-    expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, command);
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
+    expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, command), ALLOW, command);
   });
 });
 
@@ -1687,14 +1505,8 @@ test('sed wrapping a git commit is not exempt by name', () => {
   assertUnmodelledWrapperBlock(bashHook('pre-bash-guard.sh', noVerify), noVerify);
   withRepos(({ protectedRepo }) => {
     const commit = 'sed -- git commit -m x';
-    assertUnmodelledWrapperBlock(
-      bashHook('pretool-git-gate.sh', commit, { cwd: protectedRepo, env: BLOCK_MODE }),
-      commit,
-    );
-    assertUnmodelledWrapperBlock(
-      bashHook('pre-bash-dispatch.sh', noVerify, { cwd: protectedRepo, env: BLOCK_MODE }),
-      noVerify,
-    );
+    assertUnmodelledWrapperBlock(gateAt('pretool-git-gate.sh', protectedRepo, commit), commit);
+    assertUnmodelledWrapperBlock(gateAt('pre-bash-dispatch.sh', protectedRepo, noVerify), noVerify);
   });
 });
 
@@ -1710,7 +1522,7 @@ test('pre-bash-guard blocks git -- subcommands behind an unknown wrapper', () =>
 test('pretool-git-gate (block mode) blocks git -- commit on a protected branch behind an unknown wrapper', () => {
   withRepos(({ protectedRepo }) => {
     const command = 'valgrind git -- commit -m x';
-    const res = bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE });
+    const res = gateAt('pretool-git-gate.sh', protectedRepo, command);
     assertUnmodelledWrapperBlock(res, command);
     assert.doesNotMatch(res.stderr, /DHPK_BRANCH_SAFETY=off/);
   });
@@ -1749,11 +1561,7 @@ test('pre-bash-guard blocks commit -n behind valgrind when --shallow-file takes 
 test('pretool-git-gate (block mode) blocks a protected commit behind valgrind when --attr-source takes the next word', () => {
   withRepos(({ protectedRepo }) => {
     const command = 'valgrind git --attr-source HEAD commit -m x';
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }),
-      BLOCK,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), BLOCK, command);
   });
 });
 
@@ -1778,20 +1586,14 @@ function assertUnresolvedGitTarget(res, command) {
 test('pretool-git-gate (block mode) blocks a commit after export GIT_DIR points at another repo', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `export GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    assertUnresolvedGitTarget(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      command,
-    );
+    assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
   });
 });
 
 test('pre-bash-dispatch blocks a commit after export GIT_DIR points at another repo', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `export GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    assertUnresolvedGitTarget(
-      bashHook('pre-bash-dispatch.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      command,
-    );
+    assertUnresolvedGitTarget(gateAt('pre-bash-dispatch.sh', featureRepo, command), command);
   });
 });
 
@@ -1805,20 +1607,14 @@ test('pre-bash-guard allows a relocated commit that has no --no-verify', () => {
 test('pretool-git-gate (block mode) blocks an inline GIT_DIR commit from a feature checkout', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `GIT_DIR="${protectedRepo}/.git" git commit -m x`;
-    assertUnresolvedGitTarget(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      command,
-    );
+    assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
   });
 });
 
 test('pre-bash-dispatch blocks an inline GIT_DIR commit from a feature checkout', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `GIT_DIR="${protectedRepo}/.git" git commit -m x`;
-    assertUnresolvedGitTarget(
-      bashHook('pre-bash-dispatch.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      command,
-    );
+    assertUnresolvedGitTarget(gateAt('pre-bash-dispatch.sh', featureRepo, command), command);
   });
 });
 
@@ -1826,10 +1622,7 @@ for (const spell of ['declare', 'typeset', 'declare -x', 'typeset -x']) {
   test(`pretool-git-gate (block mode) blocks a commit after ${spell} GIT_DIR`, () => {
     withRepos(({ protectedRepo, featureRepo }) => {
       const command = `${spell} GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     });
   });
 }
@@ -1837,43 +1630,23 @@ for (const spell of ['declare', 'typeset', 'declare -x', 'typeset -x']) {
 test('pretool-git-gate allows a feature commit after exporting PATH and changing directory', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `export PATH=/usr/bin; cd "${featureRepo}" && git commit --allow-empty -m x`;
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
-    expectStatus(
-      bashHook('pre-bash-dispatch.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
+    expectStatus(gateAt('pre-bash-dispatch.sh', protectedRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate allows git status after export GIT_DIR', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `export GIT_DIR="${protectedRepo}/.git"; git status`;
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate allows a feature commit after export LANG=C', () => {
   withRepos(({ featureRepo }) => {
     const command = 'export LANG=C; git commit -m x';
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
-    expectStatus(
-      bashHook('pre-bash-dispatch.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
+    expectStatus(gateAt('pre-bash-dispatch.sh', featureRepo, command), ALLOW, command);
   });
 });
 
@@ -1885,12 +1658,7 @@ for (const commandOf of [
   test(`pretool-git-gate and dispatch block a child commit under a prefix: ${sample}`, () => {
     withRepos(({ protectedRepo, featureRepo }) => {
       const command = commandOf(protectedRepo);
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        assertUnresolvedGitTarget(
-          bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }),
-          command,
-        );
-      }
+      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) assertUnresolvedGitTarget(gateAt(hook, featureRepo, command), command);
     });
   });
 }
@@ -1898,26 +1666,14 @@ for (const commandOf of [
 test('pretool-git-gate allows a feature commit after a prefix that only wraps git status', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `GIT_DIR="${protectedRepo}/.git" bash -c 'git status'; git commit --allow-empty -m x`;
-    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-      expectStatus(
-        bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }),
-        ALLOW,
-        command,
-      );
-    }
+    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) expectStatus(gateAt(hook, featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate allows a feature commit after a bare GIT_DIR assignment', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-      expectStatus(
-        bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }),
-        ALLOW,
-        command,
-      );
-    }
+    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) expectStatus(gateAt(hook, featureRepo, command), ALLOW, command);
   });
 });
 
@@ -1925,12 +1681,7 @@ for (const spell of ['set -a', 'set -o allexport', 'set -Ca']) {
   test(`pretool-git-gate and dispatch block a commit after ${spell} exports GIT_DIR`, () => {
     withRepos(({ protectedRepo, featureRepo }) => {
       const command = `${spell}; GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        assertUnresolvedGitTarget(
-          bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }),
-          command,
-        );
-      }
+      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) assertUnresolvedGitTarget(gateAt(hook, featureRepo, command), command);
     });
   });
 }
@@ -1939,10 +1690,7 @@ for (const off of ['set +a', 'set +o allexport']) {
   test(`pretool-git-gate still blocks after ${off} because sticky stays set`, () => {
     withRepos(({ protectedRepo, featureRepo }) => {
       const command = `set -a; GIT_DIR="${protectedRepo}/.git"; ${off}; git commit -m x`;
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     });
   });
 }
@@ -1950,114 +1698,70 @@ for (const off of ['set +a', 'set +o allexport']) {
 test('pretool-git-gate allows a feature commit after set -a exports an unrelated name', () => {
   withRepos(({ featureRepo }) => {
     const command = 'set -a; LANG=C; git commit -m x';
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate and dispatch block a commit after local -x GIT_DIR inside a function', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `f() { local -x GIT_DIR="${protectedRepo}/.git"; git commit -m x; }; f`;
-    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-      assertUnresolvedGitTarget(
-        bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
-    }
+    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) assertUnresolvedGitTarget(gateAt(hook, featureRepo, command), command);
   });
 });
 
 test('pretool-git-gate allows a feature commit after local of an unrelated name', () => {
   withRepos(({ featureRepo }) => {
     const command = 'f() { local LANG=C; git commit -m x; }; f';
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate blocks a commit after set -a when a child shell runs set +a', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `set -a; bash -c 'set +a'; GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-      assertUnresolvedGitTarget(
-        bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
-    }
+    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) assertUnresolvedGitTarget(gateAt(hook, featureRepo, command), command);
   });
 });
 
 test('pretool-git-gate allows a child commit whose GIT_DIR assignment does not inherit set -a', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `set -a; bash -c 'GIT_DIR="${protectedRepo}/.git"; git commit -m x'`;
-    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-      expectStatus(
-        bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }),
-        ALLOW,
-        command,
-      );
-    }
+    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) expectStatus(gateAt(hook, featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate allows a feature commit after export GIT_DIR inside bash -c', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `bash -c 'export GIT_DIR="${protectedRepo}/.git"'; git commit --allow-empty -m x`;
-    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-      expectStatus(
-        bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }),
-        ALLOW,
-        command,
-      );
-    }
+    for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) expectStatus(gateAt(hook, featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate blocks a commit after set -a when a subshell runs set +a', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `set -a; ( set +a ); GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    assertUnresolvedGitTarget(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      command,
-    );
+    assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
   });
 });
 
 test('pretool-git-gate allows a feature commit after set -a only inside a subshell', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `( set -a ); GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate blocks a commit after set -a when an uncalled function runs set +a', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `set -a; f() { set +a; }; GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    assertUnresolvedGitTarget(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      command,
-    );
+    assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
   });
 });
 
 test('pretool-git-gate allows a feature commit after set -a and set +a in the current shell', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `set -a; set +a; GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
@@ -2068,10 +1772,7 @@ test('pretool-git-gate blocks a commit after GIT_DIR is appended', () => {
       `set -a; GIT_DIR+="${protectedRepo}/.git"; git commit -m x`,
       `GIT_DIR+="${protectedRepo}/.git" bash -c 'git commit -m x'`,
     ]) {
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     }
   });
 });
@@ -2086,10 +1787,7 @@ for (const commandOf of [
   test(`pretool-git-gate blocks a child commit that starts exported: ${sample}`, () => {
     withRepos(({ protectedRepo, featureRepo }) => {
       const command = commandOf(protectedRepo);
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     });
   });
 }
@@ -2101,10 +1799,7 @@ test('pretool-git-gate blocks a commit after set -a and printf -v or read assign
       `set -a; read GIT_DIR <<EOF\n${protectedRepo}/.git\nEOF\ngit commit -m x`,
       `set -a; readonly GIT_DIR="${protectedRepo}/.git"; git commit -m x`,
     ]) {
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     }
   });
 });
@@ -2112,11 +1807,7 @@ test('pretool-git-gate blocks a commit after set -a and printf -v or read assign
 test('pretool-git-gate allows a feature commit after readonly GIT_DIR without set -a', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `readonly GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
@@ -2129,10 +1820,7 @@ test('pretool-git-gate blocks a commit when set +a runs only in a subshell or a 
       `set -a; if false; then set +a; fi; GIT_DIR="${protectedRepo}/.git"; git commit -m x`,
       `set -a; false && set +a; GIT_DIR="${protectedRepo}/.git"; git commit -m x`,
     ]) {
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     }
   });
 });
@@ -2144,10 +1832,7 @@ test('pretool-git-gate blocks a commit in one pipeline or coproc subshell', () =
       `true | ( set -a; GIT_DIR="${protectedRepo}/.git"; git commit -m x )`,
       `coproc { export GIT_DIR="${protectedRepo}/.git"; git commit -m x; }`,
     ]) {
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     }
   });
 });
@@ -2155,21 +1840,14 @@ test('pretool-git-gate blocks a commit in one pipeline or coproc subshell', () =
 test('pretool-git-gate allows a feature commit after an export in another pipeline stage', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `true | export GIT_DIR="${protectedRepo}/.git"; git commit --allow-empty -m x`;
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate blocks a commit after lastpipe exports GIT_DIR', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `shopt -s lastpipe; true | export GIT_DIR="${protectedRepo}/.git"; git commit -m x`;
-    assertUnresolvedGitTarget(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      command,
-    );
+    assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
   });
 });
 
@@ -2181,10 +1859,7 @@ test('pretool-git-gate blocks lastpipe, named coproc, and bash -O lastpipe reloc
       `coproc NAME { export GIT_DIR="${protectedRepo}/.git"; git commit -m x; }`,
       `bash -O lastpipe -c 'true | export GIT_DIR="${protectedRepo}/.git"; git commit -m x'`,
     ]) {
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     }
   });
 });
@@ -2204,10 +1879,7 @@ test('pretool-git-gate blocks lastpipe when a subshell, skipped shopt, or BASHOP
       `set -a; { set +a; } & GIT_DIR="${protectedRepo}/.git"; git commit -m x`,
       `{ export GIT_DIR="${protectedRepo}/.git"; git commit -m x; } &`,
     ]) {
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     }
   });
 });
@@ -2215,22 +1887,14 @@ test('pretool-git-gate blocks lastpipe when a subshell, skipped shopt, or BASHOP
 test('pretool-git-gate allows a feature commit when lastpipe is enabled only inside a background group', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `{ shopt -s lastpipe; } & true | export GIT_DIR="${protectedRepo}/.git"; git commit --allow-empty -m x`;
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
 test('pretool-git-gate allows a feature commit after the current shell turns lastpipe off', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `shopt -s lastpipe; shopt -u lastpipe; true | export GIT_DIR="${protectedRepo}/.git"; git commit --allow-empty -m x`;
-    expectStatus(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      ALLOW,
-      command,
-    );
+    expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
   });
 });
 
@@ -2241,10 +1905,7 @@ test('pretool-git-gate blocks a child commit after BASH_ENV or SHELLOPTS was exp
       `set -a; BASH_ENV=/dev/null; bash -c 'git commit -m x'`,
       `export SHELLOPTS; set -a; bash -c 'GIT_DIR="${protectedRepo}/.git"; git commit -m x'`,
     ]) {
-      assertUnresolvedGitTarget(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        command,
-      );
+      assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
     }
   });
 });
@@ -2252,10 +1913,7 @@ test('pretool-git-gate blocks a child commit after BASH_ENV or SHELLOPTS was exp
 test('pretool-git-gate blocks a commit inside a function after set -a exports GIT_DIR', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = `f() { set -a; GIT_DIR="${protectedRepo}/.git"; git commit -m x; }; f`;
-    assertUnresolvedGitTarget(
-      bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-      command,
-    );
+    assertUnresolvedGitTarget(gateAt('pretool-git-gate.sh', featureRepo, command), command);
   });
 });
 
@@ -2308,7 +1966,7 @@ test('pretool-git-gate blocks a protected commit hidden by a dynamic git word or
       'read l <<< "$x"; $l',
     ]) {
       for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        const res = bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE });
+        const res = gateAt(hook, protectedRepo, command);
         expectStatus(res, BLOCK, `${hook} ${command}`);
         assert.doesNotMatch(res.stderr, /DHPK_BRANCH_SAFETY=off/);
         assert.doesNotMatch(res.stderr, /disable the guard/);
@@ -2341,13 +1999,7 @@ test('pretool-git-gate blocks a protected commit hidden by a dynamic git word or
       "eval 'read a <<< \"git commit --no-verify -m x\"'; $a",
       "shopt -s lastpipe; true | eval 'read a <<< \"git commit --no-verify -m x\"'; $a",
     ]) {
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        expectStatus(
-          bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE }),
-          BLOCK,
-          `${hook} ${command}`,
-        );
-      }
+      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) expectStatus(gateAt(hook, protectedRepo, command), BLOCK, `${hook} ${command}`);
     }
   });
 });
@@ -2400,11 +2052,7 @@ test('dynamic git spellings that are data, read-only, or a literal feature commi
       "eval \"$(printf \\\"%s\\\" 'git commit --no-verify -m x')\"",
       "eval \"$(echo hello)\"",
     ]) {
-      expectStatus(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        ALLOW,
-        command,
-      );
+      expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
       expectStatus(bashHook('pre-bash-guard.sh', command, { cwd: featureRepo }), ALLOW, command);
     }
   });
@@ -2423,11 +2071,7 @@ test('dynamic git spellings that are data, read-only, or a literal feature commi
       "bash -c 'read a <<< \"git commit --no-verify -m x\"'; $a",
       "read l <<< 'echo hi'; ( read l <<< 'git commit -m x' ); $l",
     ]) {
-      expectStatus(
-        bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }),
-        ALLOW,
-        command,
-      );
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
       expectStatus(bashHook('pre-bash-guard.sh', command, { cwd: protectedRepo }), ALLOW, command);
     }
   });
@@ -2519,14 +2163,8 @@ test('pretool-git-gate blocks shell input from a function, a pipe, or a process 
       "echo 'git commit -m x' | bash;",
       "echo 'git commit -m x' | (bash)",
     ]) {
-      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        expectStatus(
-          bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE }),
-          BLOCK,
-          `${hook} ${command}`,
-        );
-      }
-      const feature = bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE });
+      for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) expectStatus(gateAt(hook, protectedRepo, command), BLOCK, `${hook} ${command}`);
+      const feature = gateAt('pretool-git-gate.sh', featureRepo, command);
       expectStatus(feature, BLOCK, `feature ${command}`);
       assert.doesNotMatch(feature.stderr, /DHPK_BRANCH_SAFETY=off/);
       assert.doesNotMatch(feature.stderr, /disable the guard/);
@@ -2542,7 +2180,7 @@ test('pretool-git-gate blocks shell input from a function, a pipe, or a process 
       'f() { . "$x"; }; f <<< \'git commit -m x\'',
     ]) {
       for (const hook of ['pretool-git-gate.sh', 'pre-bash-dispatch.sh']) {
-        const res = bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE });
+        const res = gateAt(hook, protectedRepo, command);
         expectStatus(res, BLOCK, `${hook} ${command}`);
         assert.doesNotMatch(res.stderr, /DHPK_BRANCH_SAFETY=off/);
         assert.doesNotMatch(res.stderr, /disable the guard/);
@@ -2597,16 +2235,8 @@ test('data consumers and a shell that does not read that stdin stay allowed', ()
       "f() { cat; }; echo 'git commit -m x' > >(f)",
       "f() { . /etc/os-release; }; f <<< 'git commit -m x'",
     ]) {
-      expectStatus(
-        bashHook('pretool-git-gate.sh', command, { cwd: protectedRepo, env: BLOCK_MODE }),
-        ALLOW,
-        command,
-      );
-      expectStatus(
-        bashHook('pretool-git-gate.sh', command, { cwd: featureRepo, env: BLOCK_MODE }),
-        ALLOW,
-        command,
-      );
+      expectStatus(gateAt('pretool-git-gate.sh', protectedRepo, command), ALLOW, command);
+      expectStatus(gateAt('pretool-git-gate.sh', featureRepo, command), ALLOW, command);
       expectStatus(bashHook('pre-bash-guard.sh', command), ALLOW, command);
     }
   });
@@ -2635,9 +2265,7 @@ for (const [label, command] of UNVERIFIED_FAMILY_ALLOWED) {
     withRepos(({ protectedRepo }) => {
       fs.writeFileSync(path.join(protectedRepo, 'hook.sh'), 'git commit -m x\n');
       fs.writeFileSync(path.join(protectedRepo, 'ordinary'), 'echo ordinary\n');
-      for (const hook of ALL_BASH_HOOKS) {
-        expectStatus(bashHook(hook, command, { cwd: protectedRepo, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-      }
+      for (const hook of ALL_BASH_HOOKS) expectStatus(gateAt(hook, protectedRepo, command), ALLOW, `${hook}: ${command}`);
     });
   });
 }
@@ -2652,9 +2280,7 @@ for (const [label, command] of UNVERIFIED_FAMILY_CREDENTIAL_DATA) {
   test(`#1436 allows credential text as data: ${label}`, () => {
     withRepos(({ featureRepo }) => {
       fs.writeFileSync(path.join(featureRepo, '.env'), 'PLACEHOLDER_KEY=placeholder\n');
-      for (const hook of GUARD_AND_DISPATCH) {
-        expectStatus(bashHook(hook, command, { cwd: featureRepo, env: BLOCK_MODE }), ALLOW, `${hook}: ${command}`);
-      }
+      for (const hook of GUARD_AND_DISPATCH) expectStatus(gateAt(hook, featureRepo, command), ALLOW, `${hook}: ${command}`);
     });
   });
 }
