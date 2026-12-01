@@ -23,6 +23,9 @@ function using(prefixes, fn, base = os.tmpdir()) {
   const dirs = prefixes.map((prefix) => fs.mkdtempSync(path.join(base, prefix)));
   try { return fn(...dirs); } finally { rm(...dirs); }
 }
+function withDir(dir, fn) {
+  try { return fn(dir); } finally { rm(dir); }
+}
 function put(file, content) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content);
@@ -43,7 +46,7 @@ function expectedAgentPluginSkillIds() {
   return selectPortableSkills(inventory, 'agent-plugin').map((skill) => skill.id).sort();
 }
 
-test('gen-agents-skills CLI materializes a project-local compatibility tree', () => using(['.dhpk-test-scratch-agents-skills-cli-'], (scratch) => {
+test('gen-agents-skills CLI materializes a project-local compatibility tree', () => withDir(fs.mkdtempSync(path.join(ROOT, '.dhpk-test-scratch-agents-skills-cli-')), (scratch) => {
   const outDir = path.join(scratch, 'skills');
   const result = invokeCli(GENERATOR, ['--repo-root', ROOT, '--out-dir', outDir]);
   assert.strictEqual(result.status, 0, result.stderr);
@@ -63,9 +66,9 @@ test('gen-agents-skills CLI materializes a project-local compatibility tree', ()
   assert.ok(fs.existsSync(skillFile));
   assert.match(fs.readFileSync(skillFile, 'utf8'), /^name: flow-guide$/m);
   assert.ok(exists(outDir, 'flow-guide.md'));
-}, ROOT));
+}));
 
-test('gen-agents-skills CLI lists each Released Entry when it rewrites a marker-less 1.1.0 receipt', () => using(['.dhpk-test-scratch-agents-skills-cli-released-'], (scratch) => {
+test('gen-agents-skills CLI lists each Released Entry when it rewrites a marker-less 1.1.0 receipt', () => withDir(fs.mkdtempSync(path.join(ROOT, '.dhpk-test-scratch-agents-skills-cli-released-')), (scratch) => {
   const outDir = path.join(scratch, 'skills');
   const generate = () => invokeCli(GENERATOR, ['--repo-root', ROOT, '--out-dir', outDir]);
   assert.strictEqual(generate().status, 0);
@@ -92,7 +95,7 @@ test('gen-agents-skills CLI lists each Released Entry when it rewrites a marker-
   assert.strictEqual(rewritten.fingerprint_algorithm, 'tree-merkle-v1');
   assert.ok(!rewritten.entries.some((entry) => entry.name === 'zz-old'));
   assert.ok(exists(outDir, 'zz-old', 'SKILL.md'));
-}, ROOT));
+}));
 
 test('gen-agents-skills CLI --update keeps unmanaged skill directories and prints the preserved line', () => using(['dhpk-agents-skills-cli-preserve-'], (root) => {
   const skillFile = path.join(root, RETIREMENT_ACTIVE.path, 'SKILL.md');
@@ -292,13 +295,13 @@ test('gen-agents-skills CLI still exits nonzero for unknown options', () => usin
   assert.notStrictEqual(result.status, 0, outputOf(result));
 }));
 
-test('validate-agents-skills CLI still exits nonzero for unknown options', () => using(['.dhpk-test-scratch-agents-skills-validator-unknown-'], (tempRoot) => {
+test('validate-agents-skills CLI still exits nonzero for unknown options', () => withDir(fs.mkdtempSync(path.join(ROOT, '.dhpk-test-scratch-agents-skills-validator-unknown-')), (tempRoot) => {
   const outDir = path.join(tempRoot, 'projection');
   const generated = invokeCli(GENERATOR, ['--repo-root', ROOT, '--out-dir', outDir]);
   assert.strictEqual(generated.status, 0, outputOf(generated));
   const result = invokeCli(VALIDATOR, ['--repo-root', ROOT, '--out-dir', outDir, '--unknown-option']);
   assert.notStrictEqual(result.status, 0, outputOf(result));
-}, ROOT));
+}));
 
 const fixtureSkillEntry = (id, name) => ({ id, name, path: `skills/${name}`, lifecycle: 'promoted', surfaces: ['agent-plugin'] });
 const RETIREMENT_ACTIVE = fixtureSkillEntry('active', 'dhpk-active-skill');
@@ -663,7 +666,7 @@ test('gen-agents-skills --update prunes 0.66.0 consolidated skills and validatio
   materializeAgentsSkillsProjection({ root: historicalRoot, outDir: historicalOut, inventory: retirementInventory(skills) });
   // Canonical --update only plans retirements when the output stays inside the
   // source checkout. This scratch directory is not the developer .agents tree.
-  using(['.dhpk-test-scratch-agents-skills-0660-'], (scratch) => {
+  withDir(fs.mkdtempSync(path.join(ROOT, '.dhpk-test-scratch-agents-skills-0660-')), (scratch) => {
     const outDir = path.join(scratch, 'skills');
     fs.cpSync(historicalOut, outDir, { recursive: true });
     const before = readReceipt(outDir);
@@ -693,7 +696,7 @@ test('gen-agents-skills --update prunes 0.66.0 consolidated skills and validatio
     assert.strictEqual(checked.status, 0, checked.stderr || checked.stdout);
     assert.match(checked.stdout, /^PASS \[agents-skills\]:/);
     assert.doesNotMatch(outputOf(checked), /unverified ownership/);
-  }, ROOT);
+  });
 }));
 
 // #1344: receipt-less initialization beside third-party entries.
