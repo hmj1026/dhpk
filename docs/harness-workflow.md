@@ -103,42 +103,38 @@ the receipt identity. A ready marker, mtime, or file existence alone is not
 readiness proof; the consuming phase re-reads and re-hashes referenced bytes.
 
 See [distribution surface ownership](distribution-surfaces.md) for the
-inventory/compiler boundary and [platform installation](platform-installation.zh-TW.md)
+inventory/compiler boundary and [platform installation](platform-installation.md)
 for consumer installation and verification details.
 
-## Controlled consumer runtime-proof runner
+## Consumer runtime preflight
 
-The local runner is the exact-head promotion wrapper for a complete
-consumer-runtime proof. The installation and support policy remains in the
-[platform installation SSOT](platform-installation.md). Run this wrapper from
-a clean checkout of the exact merged commit. It starts an empty disposable
-`HOME`, lets each consumer adapter clone only its allowlisted provider session
-files from the explicitly supplied `DHPK_CURSOR_HOST_HOME` and
-`DHPK_AGY_HOST_HOME` directories, executes the public `bin/dhpk harness
-release` facade, and writes a redacted `0600` runner receipt under the
-requested receipt root. The disposable HOME is removed after the attempt.
+The installation and support policy remains in the
+[platform installation SSOT](platform-installation.md). A complete
+consumer-runtime proof runs from a clean checkout of the exact merged commit
+through the public `bin/dhpk harness release` facade. The earlier wrapper
+`scripts/release/issue-237-runtime-proof.js` was removed together with the
+Review Gate subsystem; no script wraps the facade with a disposable `HOME`
+or a runner receipt any more.
+
+Run `scripts/release/consumer-runtime-preflight.js` first, with the task and
+attempt IDs intended for the release call:
 
 ```sh
-export DHPK_CURSOR_HOST_HOME=/absolute/path/to/disposable-cursor-session-source
-export DHPK_AGY_HOST_HOME=/absolute/path/to/disposable-agy-session-source
-
-node scripts/release/issue-237-runtime-proof.js \
-  --root /absolute/path/to/dhpk \
-  --receipt-root /tmp/runtime-receipts \
-  --task-id issue-237-runtime-proof \
-  --attempt-id attempt-unique \
-  --json
+node scripts/release/consumer-runtime-preflight.js \
+  --root /absolute/path/to/dhpk --task-id <task-id> --attempt-id <attempt-id> --json
 ```
 
-### Preflight and attempt identity
+Invoke the preflight and the release call with the same minimal environment.
+The preflight JSON reports readiness and selected tool versions; it does not
+capture a complete tool snapshot. The operator must separately record the
+resolved path, version, and SHA-256 of `node`, `git`, `bwrap`, `claude`,
+`codex`, `cursor-agent`, `agy`, and `python3` before and after the run.
 
-Run `scripts/release/consumer-runtime-preflight.js` first with the task and
-attempt IDs intended for the wrapper. Invoke both commands with the same
-minimal environment. The preflight JSON reports readiness and selected tool
-versions; it does not capture a complete tool snapshot. The operator must
-separately record the resolved path, version, and SHA-256 of `node`, `git`,
-`bwrap`, `claude`, `codex`, `cursor-agent`, `agy`, and `python3` before and
-after the controlled run.
+The preflight reads provider session files from `DHPK_CURSOR_HOST_HOME`
+(falling back to `HOME`) and `DHPK_AGY_HOST_HOME`, using an allowlist of
+session files. These variables name session sources, not destinations. Do not
+point them at a whole developer home, put credentials in command arguments, or
+copy unallowlisted files.
 
 Executable preflight is containment-aware. A `cursor-agent` symlink whose
 target is outside its `PATH` directory is skipped; `command -v` alone is not
@@ -149,52 +145,20 @@ older Codex from shadowing the recorded tools while still exposing a contained
 `cursor-agent`. Keep the complete Cursor bundle intact because its launcher
 uses sibling runtime assets.
 
-Treat an attempt ID used by a non-`PASS` standalone preflight as retired before
-the wrapper starts. Record that retirement in the operator log: standalone
-preflight does not reserve the ID or persist a runner receipt. A tool-path,
-version, or hash correction also uses a fresh exact-head checkout and a new
-attempt ID. Do not automatically retry a controlled wrapper call; each
-invocation is one immutable attempt.
-
-### Runner-receipt projection
-
-Publish and hash the persisted `runtime-proof.json`, not the raw stdout JSON.
-The persisted file is an immutable redacted projection created before stdout
-receives `runnerReceiptReference`: it adds `receiptReference` and `recordedAt`,
-and the redactor may replace deeply nested evidence with `<truncated>`. Direct
-byte equality or raw-object equality between the two representations is
-therefore invalid.
-
-To compare them, remove `runnerReceiptReference` from stdout, add the persisted
-file's `receiptReference` and `recordedAt`, apply the repository receipt
-redactor, and compare canonical JSON. Independently run `validateReceipt`
-against the exact checkout and require the canonical seven surface rows in
-order, all six required-runtime rows `PASS`, `cursor-sync` `PASS` or `NOT_RUN`,
-one terminal `COMPLETE` event, valid event/chain hashes, contained receipt
-paths, `0600` files, and `0700` receipt directories.
+A non-`PASS` preflight stops before any consumer process is started; missing
+tools, sandbox, or login are returned as `UNAVAILABLE` or `BLOCKED` with exit
+2. Treat an attempt ID used by a non-`PASS` standalone preflight as retired:
+preflight does not reserve the ID or persist a receipt. A tool-path, version,
+or hash correction also uses a fresh exact-head checkout and a new attempt ID.
+Do not automatically retry a release call; each invocation is one immutable
+attempt. Missing runtime rows remain non-terminal, so the harness result is
+not `PASS` (see the [result and exit contract](#result-and-exit-contract)).
 
 Before publishing a GitHub evidence comment, confirm the complete comment is
 redacted and no larger than the project's 50,000-byte safety limit. Stream it
 with `gh issue comment <number> --body-file -`; keep Markdown and JSON out of a
-shell `--body` or `--comment` argument. Preserve the exact checkout and receipt
-through the explicit human close gate.
-
-The two host-home variables are session sources, not destinations. Do not point
-them at a whole developer home, put credentials in command arguments, or copy
-unallowlisted files. A non-`PASS` preflight stops before any consumer process is
-started. A successful run is promoted only when the harness returns `COMPLETE`,
-all six required-runtime rows are `PASS`, `cursor-sync` is `PASS` or `NOT_RUN`,
-the preflight identity matches, the checkout remains clean, and the harness
-receipt validates against the same commit and tree. Missing tools, sandbox,
-or login stop before the consumer process. Missing runtime rows remain
-non-terminal: the underlying harness may report `PUBLISHED_PENDING`, while the
-wrapper returns `NO_SHIP` and exit 2. Preflight failures are returned as
-`UNAVAILABLE` or `BLOCKED` with exit 2.
-
-This runner is deliberately local and supervised. It does not install tools,
-publish packages, alter the checkout, or make a GitHub merge decision. Preserve
-the runner receipt for the release review; remove only the disposable runtime
-home after the attempt and retry from a fresh exact-head checkout.
+shell `--body` or `--comment` argument. Preserve the exact checkout and the
+harness receipt through the explicit human close gate.
 
 ## Compatibility boundary
 

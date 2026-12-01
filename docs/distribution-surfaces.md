@@ -27,7 +27,7 @@ consumer workflows, platform scans, and marketplace publication remain separate
 acceptance states; see the [submission preparation SSOT](./openai-submission.md)
 for commands and the current release checklist.
 
-Default retained Host builders use the same 15 common entries and 45 bundled
+Default retained Host builders use the same common entries and their bundled
 child resources. Their Host-specific rows remain separate from the public
 submission catalog. Cursor references the Agent-owned common entries. Physical
 package membership is recorded in generated metadata, not maintained as another
@@ -83,10 +83,10 @@ Each entry also declares its publication `surfaces`: `claude-core`,
 `codex-native` (the experimental marketplace package — see
 [ADR-0006](adr/0006-codex-native-publication-artifact.md)
 and [Codex native plugin package](#codex-native-plugin-package)
-below), `agent-plugin`, `cursor-plugin`, and `cursor-sync` (the supported
-`install-cursor-harness.sh` project-local path). `agent-plugin` and
-`cursor-plugin` identify the generated Agent Plugin and Cursor publication
-packages; their shared portable skill ownership and Cursor-native overlay
+below), `agent-plugin`, `cursor-plugin`, `agy-plugin`, and `cursor-sync` (the
+supported `install-cursor-harness.sh` project-local path). `agent-plugin`,
+`cursor-plugin`, and `agy-plugin` identify the generated Agent Plugin, Cursor,
+and AGY publication packages; their shared portable skill ownership and Cursor-native overlay
 rules are defined below. `cursor-sync` is the Codex analog for consumer
 `.cursor/` files.
 
@@ -155,9 +155,9 @@ claims runtime support. Evidence verdicts remain the closed vocabulary
 ## Published Packages and on-demand builds
 
 Three Published Packages are committed (plus the `dhpk-stacks` companion), per
-[ADR-0040](adr/0040-two-published-packages.md) and
-[ADR-0041](adr/0041-instruction-only-directory-plugin.md); every other Host
-package is built on demand. Do not enable both `dhpk` (Full Plugin) and
+[ADR-0041](adr/0041-instruction-only-directory-plugin.md); under
+[ADR-0040](adr/0040-two-published-packages.md) every other Host package is
+built on demand. Do not enable both `dhpk` (Full Plugin) and
 `dhpk-lite` (Directory Plugin) in the same Claude session because their skills
 and subagents overlap.
 
@@ -225,14 +225,14 @@ modules live in `dhpk-stacks`.
 The instruction-only Directory Plugin (`dhpk-lite`) lives at
 `dist/claude-directory/package` and is derived deterministically from the Full
 Plugin with no `hooks/`, `scripts/`, `manifests/`, `userConfig`, `agents/INDEX.md`, or
-external CLI agents (17 catalog skills, 29 agents). The 6 script-backed skills run via
+external CLI agents (every catalog skill, plus the agents that need no external CLI). The 6 script-backed skills run via
 `references/manual-procedure.md` (`mode: manual`), nested Specialist Reference
 entry files are normalized to `REFERENCE.md` without frontmatter, and
 `skill-next-map.json` is relocated to the package root. Call Directory Plugin
 skills as `/dhpk-lite:<skill-name>`. Do not enable `dhpk` and `dhpk-lite` in
 the same session.
 
-The catalog owns the 15 common public entries, folded branches/references, and
+The catalog owns the common public entries, folded branches/references, and
 necessary Host support. Canonical totals and physical directory counts are
 separate scopes and do not prove native discovery. See the
 [catalog contract](./contracts/marketplace-catalog.md) and

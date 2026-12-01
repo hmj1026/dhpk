@@ -27,7 +27,7 @@ callable only after the named consumer probe discovers the projected content.
 |---|---|---|---|---|
 | Claude Code Full Plugin (Repository Marketplace) | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk` (from a checkout: `bash scripts/install.sh`) | `/plugin marketplace update dhpk`, then `/reload-plugins`; remove with `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`; `dhpk-install claude status --strict` | Structural checks can pass; consumer discovery stays `NOT_RUN` until observed |
 | Claude Code stack modules | `/plugin install dhpk-stacks@dhpk` (requires Full Plugin `dhpk`) | Same as above; `modules` lives in this plugin's settings | Fresh-session `/dhpk:harness-setup --show` | Stack skills and modules only; no module is active until `modules` selects it |
-| Claude Code Directory Plugin (`dhpk-lite`, instruction-only) | Official Claude Plugin Directory (`dist/claude-directory/package`); mutually exclusive with Full Plugin `dhpk` | Disable/uninstall `dhpk-lite` via `/plugin uninstall dhpk-lite` before installing `dhpk@dhpk` | Fresh-session `/dhpk-lite:flow-drive` | Instruction-only (`/dhpk-lite:<skill>`); ships all 17 catalog skills (6 via Manual Procedures in `mode: manual`) and 29 agents; omits hooks, scripts, `userConfig`, `agents/INDEX.md`, and external CLI agents |
+| Claude Code Directory Plugin (`dhpk-lite`, instruction-only) | Official Claude Plugin Directory (`dist/claude-directory/package`); mutually exclusive with Full Plugin `dhpk` | Disable/uninstall `dhpk-lite` via `/plugin uninstall dhpk-lite` before installing `dhpk@dhpk` | Fresh-session `/dhpk-lite:flow-drive` | Instruction-only (`/dhpk-lite:<skill>`); ships every catalog skill in the package (6 via Manual Procedures in `mode: manual`) and its agents; omits hooks, scripts, `userConfig`, `agents/INDEX.md`, and external CLI agents |
 | Codex project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` or `dhpk-install codex-sync install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `codex/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install codex-sync update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.codex/.dhpk-installed.json` schema-v3, `.agents/skills/` direct discovery, `$dhpk-<name>` / `$change-verdict` discovery, `dhpk-install codex-sync status` | Supported Codex path and canonical daily-use route; install does not prove runtime callability |
 | Codex Public Plugin (native) | `codex plugin marketplace add <repo-or-path>` then `codex plugin add dhpk@dhpk` where the real CLI supports it | Client marketplace commands; regenerate from source and check provenance | `plugins/dhpk/.codex-plugin/plugin.json`, physical `skills/`, provenance/fingerprints, real CLI probe, `dhpk-install codex-native status` | Experimental; test only in a disposable isolated `CODEX_HOME`; missing CLI/route is `UNAVAILABLE` or `BLOCKED` |
 | OpenAI Public Plugin Directory (Codex and ChatGPT Work) | Search for DHPK in the product's Plugins Directory after the public listing appears | Use that product's plugin manager | Approved public listing and a fresh-session workflow probe per Host | Candidate only; currently `NOT_PUBLISHED`; local/repository marketplaces are development sources |
@@ -36,7 +36,7 @@ callable only after the named consumer probe discovers the projected content.
 | Cursor Plugin | Download `dhpk-cursor-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build cursor-plugin`; copy to `~/.cursor/plugins/local/dhpk-cursor` and install `dhpk-agent` alongside it for shared portable skills | Cursor refresh/update/remove; rollback Cursor-owned files only; update the shared Agent package separately | `.cursor-plugin/plugin.json`, rules, agents, commands, hooks, variables, shared-skill IDs | Native components require Cursor evidence; shared portable skills are owned by `dhpk-agent`; gaps are `SKIP_INCOMPATIBLE` |
 | Cursor project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` or `dhpk-install cursor install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `cursor/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install cursor update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.cursor/.dhpk-installed.json` schema-v3, `.mdc` rules, managed entries, `dhpk-install cursor status` | Supported Cursor project-local path; native hooks are out of v1; install does not prove runtime callability |
 | Cursor CLI launch-scoped probe | `cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package>` after login | No persistent CLI install; update the source package or local symlink, then start a new session | `cursor-agent --version`, `cursor-agent status`, and a read-only `--mode ask` probe | Experimental/conditional: CLI help exposes the flag, but official CLI docs do not establish plugin component discovery; release probes use an isolated shared-network bubblewrap namespace, never unrestricted execution |
-| AGY native plugin | Download `dhpk-agy-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agy-plugin`, then receipt-owned install to the inventory-owned canonical path `~/.gemini/antigravity-cli/plugins/dhpk/` | `install-agy-plugin.js update`, explicit `migrate`, `uninstall`, or `rollback`; foreign files are preserved and collisions fail closed | AGY package validator; `agy plugins list` is import-only; isolated `agy agents` is native load; `dhpk-install agy-plugin status`; optional bounded Subagent probe | Experimental: package/discovery evidence is separate from runtime; absent `agy` is `UNAVAILABLE` |
+| AGY native plugin | Download `dhpk-agy-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agy-plugin`, then receipt-owned install to the inventory-owned canonical path `~/.gemini/antigravity-cli/plugins/dhpk/` | `install-agy-plugin.js update`, explicit `migrate`, `uninstall`, or `rollback`; foreign files are preserved and collisions fail closed | AGY package validator; `agy plugins list` is import-only; isolated `agy agents` is native load; `dhpk-install agy-plugin status`; optional bounded Subagent probe | Package tier `supported`; runtime evidence is Experimental because package/discovery evidence is separate from runtime; absent `agy` is `UNAVAILABLE` |
 
 <a id="cross-host-installation-matrix"></a>
 
@@ -133,7 +133,7 @@ an absent Host capability is `UNAVAILABLE`.
 DHPK offers two Claude Code distributions. Install **one** of them (never enable both `dhpk` and `dhpk-lite` simultaneously because their skills and agents overlap):
 
 1. **Full Plugin (`dhpk`, Repository Marketplace — recommended for local development):** includes runtime hooks, guardrails, helper scripts, `userConfig`, stack modules (`dhpk-stacks`), and `/dhpk:<skill>` commands.
-2. **Directory Plugin (`dhpk-lite`, Official Claude Plugin Directory — instruction-only):** ships all 17 catalog skills and 29 agents, omitting hooks, scripts, `manifests/`, `userConfig`, `agents/INDEX.md`, and the 3 external-CLI agents (`codex-worker`, `codex-reasoner`, `agy-worker`). The 6 script-backed skills (`flow-guide`, `git-smart-commit`, `harness-setup`, `precommit`, `release-creator`, `opsx-apply-resume`) run via their `references/manual-procedure.md` workflows (`mode: manual`), and `skill-next-map.json` lives at the package root for pure-instruction routing under `/dhpk-lite:<skill>`. To upgrade from `dhpk-lite` to the Full Plugin, run `/plugin uninstall dhpk-lite` first, then follow the marketplace instructions below.
+2. **Directory Plugin (`dhpk-lite`, Official Claude Plugin Directory — instruction-only):** ships every catalog skill and the agents that need no external CLI, omitting hooks, scripts, `manifests/`, `userConfig`, `agents/INDEX.md`, and the 3 external-CLI agents (`codex-worker`, `codex-reasoner`, `agy-worker`). The 6 script-backed skills (`flow-guide`, `git-smart-commit`, `harness-setup`, `precommit`, `release-creator`, `opsx-apply-resume`) run via their `references/manual-procedure.md` workflows (`mode: manual`), and `skill-next-map.json` lives at the package root for pure-instruction routing under `/dhpk-lite:<skill>`. To upgrade from `dhpk-lite` to the Full Plugin, run `/plugin uninstall dhpk-lite` first, then follow the marketplace instructions below.
 
 ## Claude Code marketplace installation (recommended)
 
@@ -176,7 +176,7 @@ bash scripts/install.sh --non-interactive --yes
 `--hook-profile minimal|standard|strict` selects the hook profile (default
 `standard`).
 
-`dhpk@dhpk` publishes the shared catalog's 15 common entries and required Host runtime/reference content. Start a fresh Claude session and run `/dhpk:flow-guide help`; runtime evidence remains `NOT_RUN` until observed. The installer does not create a separate common variant.
+`dhpk@dhpk` publishes the shared catalog's `common` entries and required Host runtime/reference content. Start a fresh Claude session and run `/dhpk:flow-guide help`; runtime evidence remains `NOT_RUN` until observed. The installer does not create a separate common variant.
 
 ### Migrate a marketplace that points at `generated/`
 
@@ -738,6 +738,12 @@ bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --migrate --update
 bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
 ```
 
+After a skill-selection change, a Codex or Cursor upgrade can stop with
+`STALE_RECEIPT` (exit 2) and print
+`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force`. Run
+that command exactly as printed. Here `--force` only bypasses the project-root
+heuristic.
+
 `codex-sync` is the supported and canonical daily-use route. Before an
 `install`, `update`, `migrate`, or `plan` operation, the installer queries
 `codex plugin list --json`. A positively enabled `dhpk@dhpk` blocks the
@@ -757,7 +763,9 @@ symlink by default. Retargeted, edited, or unowned paths remain collisions and
 are not overwritten.
 
 `--force` bypasses only the project-root heuristic. It never bypasses receipt
-ownership or path safety. The schema-v3 receipt records stable ID, public name,
+ownership or path safety. The one sanctioned use is the installer's own
+`ACTION REQUIRED ... --migrate --update --force` output; any other use of
+`--force` to bypass ownership or fingerprint checks stays forbidden. The schema-v3 receipt records stable ID, public name,
 destination, source, mode, and fingerprint. Edited, user-owned, retargeted,
 malformed, ambiguous, or colliding files are preserved and reported.
 `--update` without `--adopt` exits non-zero while any reported collision
@@ -1212,8 +1220,8 @@ interrupted transaction automatically.
   Host's installer to apply it.
 - The packaged `harness-setup` copy runs the same JS installer as a checkout
   or plugin cache (its readable installer source modules sit in the skill's `scripts/lib/`), so
-  it takes the same project lock and Projection Journal. No installer needs
-  `python3`; Node.js is required. `TRANSACTION_HELD` is no longer produced, and
+  it takes the same project lock and Projection Journal. Neither the Codex nor the
+  Cursor installer needs `python3`; Node.js is required. `TRANSACTION_HELD` is no longer produced, and
   from 0.75.0 a transaction left unfinished by 0.72 or 0.73 (an `active` or
   `rollback_incomplete` Python Host journal, or a publisher journal with a
   `hold`) is no longer recovered: the installer blocks before changing files and
@@ -1304,7 +1312,9 @@ alone does not restore receipt integrity.
    validation and update complete recovery.
    If another affected path is reported, repeat the checks for that path;
    retain diagnostics if receipt validation fails. Never delete receipt entries
-   or use `--force` to work around ownership or fingerprint validation.
+   or use `--force` to work around ownership or fingerprint validation. The
+   only sanctioned `--force` is the installer's printed
+   `ACTION REQUIRED ... --migrate --update --force` command.
 
 ## Cursor standard Agent Plugin
 
@@ -1531,10 +1541,18 @@ bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --migrate --update
 bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --uninstall
 ```
 
+After a skill-selection change, a Codex or Cursor upgrade can stop with
+`STALE_RECEIPT` (exit 2) and print
+`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force`. Run
+that command exactly as printed. Here `--force` only bypasses the project-root
+heuristic.
+
 New Cursor installs also use `common`, retain additive `--skill` overlays, and reject public `--profile` flags. Historical named-profile receipts preserve exact stored scope for read, plan, uninstall, and recovery; update is `BLOCKED` before mutation. Unannotated older receipts retain the existing structural migration route. Unknown, retired, deprecated, duplicate, or surface-incompatible IDs in new selections fail before changing `.cursor/`.
 
 `--force` bypasses only the project-root heuristic. It never bypasses receipt
-ownership or path safety. The schema-v3 receipt records stable ID, public name,
+ownership or path safety. The one sanctioned use is the installer's own
+`ACTION REQUIRED ... --migrate --update --force` output; any other use of
+`--force` to bypass ownership or fingerprint checks stays forbidden. The schema-v3 receipt records stable ID, public name,
 destination, source, mode, and fingerprint. Edited, user-owned, retargeted,
 malformed, ambiguous, or colliding files are preserved and reported.
 `--update` without `--adopt` exits non-zero while any reported collision
@@ -1588,6 +1606,8 @@ delete the whole `.cursor/` directory. `dhpk-install cursor install|update|unins
 
 ## AGY / Antigravity CLI plugin (Experimental)
 
+The package tier is `supported` in `manifests/distribution-inventory.json`; "Experimental" in this heading refers to runtime evidence, which stays separate from package and discovery evidence.
+
 The AGY projection is a separate owner-scoped package. It adapts canonical
 agent frontmatter into the package and does not edit the canonical `agents/`
 tree. Generated agents locate prompt-defense and trap sheets at
@@ -1616,7 +1636,7 @@ but new default installations always use the canonical path.
 
 Evidence (agy 1.4.12, probed 2026-11-01): `agy agents` listed all 29
 agents of the receipt-owned copy installed at that time, which predates
-`qa-executor` and `docs-writer` (the current package has 31), from `~/.gemini/antigravity-cli/plugins/dhpk/`, while
+`qa-executor` and `docs-writer`, from `~/.gemini/antigravity-cli/plugins/dhpk/`, while
 `agy plugin list` returned `[]`, which is expected for a receipt-owned install.
 An agent declaring `model: flash_lite` ran successfully at runtime even though
 the vendor subagent page lists only `inherit`, `flash`, and `pro`. Agents that
