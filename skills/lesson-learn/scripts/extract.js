@@ -15,7 +15,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { readClaudeSession, readCodexRollout, listSessionFiles } = require('./lib/transcript-reader');
+const { readClaudeSession, readCodexRollout, listSessionFiles, parseWindowBound } = require('./lib/transcript-reader');
+const { trackGuardBlocks, summarizeGuardBlocks } = require('./lib/guard-blocks');
 
 const OBSERVER_MARKER = 'claude-mem-observer-sessions';
 const DEFAULT_MAX_EXCERPT = 400;
@@ -119,7 +120,7 @@ function sessionIdOf(file) {
   return path.basename(file).replace(/\.jsonl$/, '');
 }
 
-function candidatesFor(item, events, maxExcerpt) {
+function candidatesFor(item, events, maxExcerpt, select) {
   const out = [];
   let agentCalls = 0;
   const base = { host: item.host, project: item.project, sessionId: sessionIdOf(item.file) };
@@ -131,6 +132,8 @@ function candidatesFor(item, events, maxExcerpt) {
     const signals = event.kind === 'user_prompt' ? matchedSignals(event.text) : [];
     if (event.kind === 'user_prompt' && signals.length === 0) continue;
     if (event.kind !== 'user_prompt' && event.kind !== 'tool_error') continue;
+    const fields = select(event);
+    if (fields === null) continue;
     out.push({
       ...base,
       ts: event.ts,
@@ -138,6 +141,7 @@ function candidatesFor(item, events, maxExcerpt) {
       text: redact(event.text).slice(0, maxExcerpt),
       signals,
       prevAgentCalls: agentCalls,
+      ...fields,
     });
   }
   return out;
@@ -162,45 +166,88 @@ function writePrivate(file, content) {
 }
 
 function run(opts) {
+  const from = parseWindowBound(opts.since, false);
+  const to = parseWindowBound(opts.until, true);
   const files = listSessionFiles({
     claudeRoot: opts.claudeRoot,
     codexRoot: opts.codexRoot,
     since: opts.since,
     until: opts.until,
     excludeProjects: opts.excludeProjects,
+    includeAllClaude: true,
   }).filter((item) => !isExcluded(item, opts));
 
   fs.mkdirSync(opts.out, { recursive: true });
+  const firstByCall = new Map();
+  const sessions = [];
+  const candidates = [];
+  for (const item of files) {
+    const includeOrdinary = item.mtimeMs >= from && item.mtimeMs <= to;
+    const tracker = item.host === 'claude-code' ? trackGuardBlocks() : null;
+    const read = tracker ? readClaudeSession(item.file, tracker.observe) : readCodexRollout(item.file);
+    const blocks = tracker?.blocks();
+    const rows = candidatesFor(item, read.events, opts.maxExcerpt, (event) => {
+      const block = blocks?.events.get(event);
+      if (!block || !Number.isFinite(block.timestamp)) return includeOrdinary ? {} : null;
+      const first = firstByCall.get(block.callId);
+      if (block.timestamp > to || (first !== undefined && first <= block.timestamp)) return null;
+      // Files arrive in existing session order. Keep the first event at a tie.
+      firstByCall.set(block.callId, block.timestamp);
+      if (block.timestamp < from) return null;
+      return { guardBlock: {
+        callId: block.callId,
+        reason: block.reason,
+        target: block.target === null ? null : redact(block.target).slice(0, opts.maxExcerpt),
+        ...blocks.outcomeFor(block),
+      } };
+    });
+    for (const candidate of rows) candidates.push({ file: item.file, candidate });
+    if (includeOrdinary || rows.length > 0) {
+      sessions.push({
+        includeOrdinary,
+        records: read.records,
+        line: {
+          host: item.host,
+          project: item.project,
+          sessionId: sessionIdOf(item.file),
+          file: item.file,
+          counts: countKinds(read.events),
+          skipped: read.skipped,
+          ...(read.error ? { error: read.error } : {}),
+        },
+      });
+    }
+  }
+  const guardSessions = new Set();
+  const retained = [];
+  for (const { file, candidate } of candidates) {
+    if (candidate.guardBlock) {
+      if (Date.parse(candidate.ts) !== firstByCall.get(candidate.guardBlock.callId)) continue;
+      guardSessions.add(file);
+    }
+    retained.push(candidate);
+  }
   const sessionLines = [];
-  const candidateLines = [];
   const skipped = { corruptJson: 0, unknown: 0, unreadable: 0 };
   let totalRecords = 0;
-  for (const item of files) {
-    const read = item.host === 'codex' ? readCodexRollout(item.file) : readClaudeSession(item.file);
-    totalRecords += read.records;
-    skipped.corruptJson += read.skipped.corruptJson;
-    skipped.unknown += read.skipped.unknown;
-    if (read.error) skipped.unreadable += 1;
-    sessionLines.push(JSON.stringify({
-      host: item.host,
-      project: item.project,
-      sessionId: sessionIdOf(item.file),
-      file: item.file,
-      counts: countKinds(read.events),
-      skipped: read.skipped,
-      ...(read.error ? { error: read.error } : {}),
-    }));
-    for (const candidate of candidatesFor(item, read.events, opts.maxExcerpt)) candidateLines.push(JSON.stringify(candidate));
+  for (const { includeOrdinary, records, line } of sessions) {
+    if (!includeOrdinary && !guardSessions.has(line.file)) continue;
+    totalRecords += records;
+    skipped.corruptJson += line.skipped.corruptJson;
+    skipped.unknown += line.skipped.unknown;
+    if (line.error) skipped.unreadable += 1;
+    sessionLines.push(JSON.stringify(line));
   }
   const join = (lines) => (lines.length ? `${lines.join('\n')}\n` : '');
   writePrivate(path.join(opts.out, 'sessions.jsonl'), join(sessionLines));
-  writePrivate(path.join(opts.out, 'candidates.jsonl'), join(candidateLines));
+  writePrivate(path.join(opts.out, 'candidates.jsonl'), join(retained.map(candidate => JSON.stringify(candidate))));
   return {
-    sessions: files.length,
+    sessions: sessionLines.length,
     records: totalRecords,
-    candidates: candidateLines.length,
-    ratio: totalRecords === 0 ? 0 : Number((candidateLines.length / totalRecords).toFixed(4)),
+    candidates: retained.length,
+    ratio: totalRecords === 0 ? 0 : Number((retained.length / totalRecords).toFixed(4)),
     skipped,
+    guardBlocks: summarizeGuardBlocks(retained),
   };
 }
 

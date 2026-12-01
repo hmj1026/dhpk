@@ -35,7 +35,10 @@ sessions it came from.
    transcript record; if it is above 5%, report that and narrow the window
    before classifying. `--project` matches the Claude project dir name, a Claude
    dir name ending in `-<project>`, or the Codex cwd basename; zero matches
-   print a warning on stderr.
+   print a warning on stderr. Guard Blocks use the date of the first refusal
+   in the selected project scope. Other candidates use the transcript file's
+   modification time. The session total includes transcripts selected by
+   either rule.
 3. **Classify.** Follow [`references/classify-protocol.md`](references/classify-protocol.md):
    split candidates into at most 8 batches for fast read-only sub-agents, then
    send doubtful clusters to one stronger verifier. Without a sub-agent tool,
@@ -65,6 +68,21 @@ sessions it came from.
 evidence rows) → observations → proposed issues awaiting approval`.
 Quote only redacted excerpts. Report extraction skips and any batch that was
 not classified as `NOT_RUN`.
+
+### Guard Block Recovery
+
+Under the extraction summary, report the Guard Block total and affected
+session count from `guardBlocks`. Build one Markdown table from
+`guardBlocks.byReason`, with one row per reason and these columns:
+
+| Reason | Guard Blocks | Recovered | Re-blocked | Abandoned | Unmatched | Recovery turns total | Recovery turns median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+
+Use the same columns each month. Recovery turns count the assistant turns
+from the refusal to the first successful read within the five-turn window.
+Show `—` for a `null` median. Copy `guardBlocks` unchanged into the JSON
+sidecar, including zero totals and `null` medians. Use the same per-reason
+totals for any Guard Block counts in the report.
 
 ## Verification
 

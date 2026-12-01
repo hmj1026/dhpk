@@ -6,6 +6,8 @@
       "agents/openai.yaml",
       "references/categories.md",
       "references/classify-protocol.md",
+      "scripts/lib/guard-blocks.js",
+      "scripts/lib/read-targets.js",
       "scripts/lib/transcript-reader.js"
     ],
     "executable_entries": [
@@ -18,9 +20,22 @@
     ],
     "internal_helpers": [
       {
-        "path": "scripts/lib/transcript-reader.js",
+        "path": "scripts/lib/guard-blocks.js",
         "required_by": [
           "scripts/extract.js"
+        ]
+      },
+      {
+        "path": "scripts/lib/read-targets.js",
+        "required_by": [
+          "scripts/lib/guard-blocks.js"
+        ]
+      },
+      {
+        "path": "scripts/lib/transcript-reader.js",
+        "required_by": [
+          "scripts/extract.js",
+          "scripts/lib/guard-blocks.js"
         ]
       }
     ],

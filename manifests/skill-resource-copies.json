@@ -214,7 +214,7 @@
     "skills/lesson-learn/scripts/lib/transcript-reader.js": {
       "skill_id": "lesson-learn",
       "source": "scripts/lib/transcript-reader.js",
-      "sha256": "sha256:51e6fa8ba7f10c2a6ca4f64760bd44fce5609f18b53cb756ff2842eaa26ea78c",
+      "sha256": "sha256:c239e2eab80e2b969d29ef33a14d5fcdf4eb9a13bdab4bfeec31aedf93241df7",
       "mode": "0644"
     },
     "skills/opsx-apply-resume/scripts/lib/portable-sed.sh": {

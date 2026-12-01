@@ -182,7 +182,7 @@ function claudeRecordEvents(record) {
   return [];
 }
 
-function readClaudeSession(file) {
+function readClaudeSession(file, observeRecord) {
   const events = [];
   const skipped = newSkipped();
   let records = 0;
@@ -194,7 +194,9 @@ function readClaudeSession(file) {
       skipped.unknown += 1;
       return;
     }
-    for (const event of claudeRecordEvents(record)) events.push(event);
+    const recordEvents = claudeRecordEvents(record);
+    observeRecord?.(record, recordEvents);
+    for (const event of recordEvents) events.push(event);
   });
   return { events, skipped, error, records };
 }
@@ -383,7 +385,10 @@ function listSessionFiles(options) {
   const to = parseWindowBound(opts.until, true);
   const excluded = new Set(Array.isArray(opts.excludeProjects) ? opts.excludeProjects : []);
   const files = [];
-  if (opts.claudeRoot) files.push(...listClaudeFiles(opts.claudeRoot, excluded, from, to));
+  if (opts.claudeRoot) {
+    files.push(...listClaudeFiles(opts.claudeRoot, excluded,
+      opts.includeAllClaude ? null : from, opts.includeAllClaude ? null : to));
+  }
   if (opts.codexRoot) {
     for (const item of listCodexFiles(opts.codexRoot, from, to)) {
       if (!excluded.has(item.project)) files.push(item);
@@ -401,4 +406,5 @@ module.exports = {
   readClaudeSession,
   readCodexRollout,
   listSessionFiles,
+  parseWindowBound,
 };
