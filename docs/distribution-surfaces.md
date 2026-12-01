@@ -309,7 +309,7 @@ explicit `--out`, validated additive skill overlays, and module presets remain
 available through their existing owners.
 
 The formal Codex native package has a separate active `codex-native` profile
-that records the exact 14 public catalog skill IDs physically published by that package.
+that records the exact public catalog skill IDs physically published by that package.
 Native generation and release staging both require this explicit selection;
 omitting it fails closed. This package provenance profile does not change the
 `common` default used by the other installation surfaces. A legacy native

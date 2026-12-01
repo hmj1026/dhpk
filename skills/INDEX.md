@@ -30,6 +30,7 @@ are finite and disclosed by the family package.
 | [flow-guide](flow-guide/SKILL.md) | `flow-guide` | `help`, `route`, `rules`, `next`, `close` |
 | [flow-drive](flow-drive/SKILL.md) | `flow-drive` | bounded task, task file, or confirmed specification/change; task/help only |
 | [change-verdict](change-verdict/SKILL.md) | `change-verdict` | Six verdict modes, `pending`, dependency audit and explicit bounded fix |
+| [diff-review](diff-review/SKILL.md) | `diff-review` | Read-only Standards and Spec review from a fixed point |
 | [code-trace](code-trace/SKILL.md) | `code-trace` | `explore`, `diagnose`, `history`, `select-tool` |
 | [laravel](laravel/SKILL.md) | `laravel` | selectors `5.4`, `6`, `7`, `8`, `9`, `10`, `11`, `mix` |
 | [phpunit](phpunit/SKILL.md) | `phpunit` | selectors `9`, `10`, `11` |

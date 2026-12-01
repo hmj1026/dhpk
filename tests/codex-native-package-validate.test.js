@@ -441,7 +441,7 @@ test('verifyNativePackage checks per-skill tree-merkle-v1 hashes in fingerprints
     const result = validateNativeMembership({ candidateSkillNames, inventory, publicationView });
 
     assert.deepStrictEqual(publicationView.errors, []);
-    assert.strictEqual(expectedPublicIds.length, 14);
+    assert.strictEqual(expectedPublicIds.length, 15);
     assert.deepStrictEqual(result.errors, []);
     assert.ok(result.ok);
     assert.deepStrictEqual(candidateSkillNames.sort(), expectedNames);
@@ -1259,7 +1259,7 @@ test('verifyNativePackage checks per-skill tree-merkle-v1 hashes in fingerprints
       const actualNames = fs.readdirSync(path.join(packageRoot, 'skills')).filter((name) => fs.existsSync(path.join(packageRoot, 'skills', name, 'SKILL.md'))).sort();
 
       assert.ok(verified.ok, verified.errors.join('\n'));
-      assert.strictEqual(commonIds.length, 14);
+      assert.strictEqual(commonIds.length, 15);
       assert.deepStrictEqual(actualNames, expectedIds.map((id) => inventoryById.get(id).name).sort());
       assert.deepStrictEqual(generated.skillIds, expectedIds);
       assert.deepStrictEqual(provenance.marketplacePublication.publicEntryIds, commonIds);

@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-Source inventory revision: `sha256:560469128847f107ddc939a9fff33ed82c77f85ffdfd2d4b9ec2beb165001c61`. Use `$flow-guide help` for read-only progressive usage cards.
+Source inventory revision: `sha256:c25f106f300ced02f729a7c6cd8e424f83139529f32374701916126463e35991`. Use `$flow-guide help` for read-only progressive usage cards.
 
 ## Available skills
 
@@ -84,6 +84,19 @@ Options:
 
 Examples:
 - `$create-pr --dry-run` — Use create pr with its declared interface
+
+### `$diff-review`
+
+Summary: Review a fixed diff against standards and the originating spec
+Syntax: `$diff-review <fixed-point> [spec locator]`
+Invocation class: `implicit-eligible`
+Maximum authority: `read-only`
+
+Inputs:
+- `fixed-point` `<fixed-point>` (required, string) — Commit, branch, or merge-base for the review
+
+Examples:
+- `$diff-review origin/develop` — Review branch changes against develop
 
 ### `$doc-maintain`
 

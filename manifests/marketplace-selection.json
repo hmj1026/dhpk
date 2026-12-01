@@ -278,6 +278,13 @@
       "kind": "entry",
       "owner": "change-verdict",
       "selection": "common"
+    },
+    {
+      "id": "diff-review",
+      "authority": "read-only",
+      "kind": "entry",
+      "owner": "diff-review",
+      "selection": "common"
     }
   ]
 }

@@ -2876,6 +2876,50 @@
           }
         ]
       }
+    },
+    {
+      "id": "diff-review",
+      "name": "diff-review",
+      "name_style": "portable-skill",
+      "path": "skills/diff-review",
+      "capability_id": "dhpk.skill.diff-review",
+      "invocation_class": "implicit-eligible",
+      "lifecycle": "promoted",
+      "tier": "core",
+      "profiles": [
+        "core"
+      ],
+      "surfaces": [
+        "claude-core",
+        "cursor-sync",
+        "codex-sync",
+        "codex-native"
+      ],
+      "usage": {
+        "display_name": "Diff Review",
+        "summary": "Review a fixed diff against standards and the originating spec",
+        "syntax": "$diff-review <fixed-point> [spec locator]",
+        "input_kind": "mixed",
+        "invocation_class": "implicit-eligible",
+        "effect_authority": "read-only",
+        "inputs": [
+          {
+            "id": "fixed-point",
+            "syntax": "<fixed-point>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "Commit, branch, or merge-base for the review"
+          }
+        ],
+        "actions": [],
+        "options": [],
+        "examples": [
+          {
+            "prompt": "$diff-review origin/develop",
+            "summary": "Review branch changes against develop"
+          }
+        ]
+      }
     }
   ],
   "modules": [
@@ -3131,6 +3175,7 @@
   "surface_membership": {
     "agent-plugin": [
       "change-verdict",
+      "diff-review",
       "code-simplify",
       "code-trace",
       "library-author",
@@ -3159,6 +3204,7 @@
     ],
     "cursor-plugin": [
       "change-verdict",
+      "diff-review",
       "code-simplify",
       "code-trace",
       "library-author",
@@ -3189,6 +3235,7 @@
     ],
     "agy-plugin": [
       "change-verdict",
+      "diff-review",
       "code-simplify",
       "code-trace",
       "library-author",
@@ -3217,6 +3264,7 @@
     ],
     "cursor-sync": [
       "change-verdict",
+      "diff-review",
       "code-simplify",
       "code-trace",
       "library-author",
