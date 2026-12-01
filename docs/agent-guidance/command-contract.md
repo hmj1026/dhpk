@@ -1,7 +1,10 @@
 # Command Contract
 
-Every command keeps its frontmatter invocation class and route semantics in
-the command file. This page defines the shared writing boundary:
+dhpk no longer ships a `commands/` directory (removed in #1491). This page is
+the shared writing boundary for commands a consumer project owns; skills read
+it from `$PROJECT_DIR/docs/agent-guidance/command-contract.md` when present.
+Every such command keeps its frontmatter invocation class and route semantics
+in the command file. The boundary:
 
 - State the trigger and nearest non-use boundary before detailed mechanics.
 - Preserve accepted arguments, flags, target routes, and tool entitlements.

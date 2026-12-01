@@ -97,8 +97,8 @@ plans, using a pinned GitHub-release binary. Canonical-content light plans
 skip that step because those diffs cannot change hook scripts. Required CI
 fails if the binary is missing, mismatched, or the install fails; a local
 optional mode may SKIP when the tool is absent and must not claim PASS.
-This repository has no npm lockfile, so this change does not add OSV or a
-lockfile solely for scanning. The two extra workflow-policy rules
+The repository tracks `package-lock.json`, but this change does not add OSV
+dependency scanning solely for that lockfile. The two extra workflow-policy rules
 (`persist-credentials: false` on read-only `actions/checkout`, and no
 `${{ }}` interpolation inside `run:` shells) are bounded repository-owned
 checks beside actionlint; they do not replace `zizmor` and are not a weekly

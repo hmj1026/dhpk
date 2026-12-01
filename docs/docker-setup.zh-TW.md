@@ -10,7 +10,10 @@ Docker，可略過本文件；dhpk 的預設 hook 不會探測 Docker。
 dhpk 沒有 `docker_containers` plugin option。Consumer 自行註冊 Docker workflow
 時自行管理設定；dhpk 不會自動執行 SessionStart check 或 export container variable。
 Consumer script 可以執行 `docker ps --format '{{.Names}}'`，並採用「第一個名稱為
-PHP、第二個為 MySQL」的 positional convention。未註冊 consumer workflow 時，dhpk 不處理 Docker。
+PHP、第二個為 MySQL」的 positional convention。未註冊 consumer workflow 時，dhpk 的 hook 不處理 Docker。
+唯一例外是選用的 statusline（`scripts/statusline/statusline.sh`）：設定
+`CLAUDE_PLUGIN_OPTION_DOCKER_CONTAINERS` 時，會讀取該以逗號分隔的清單並顯示 container
+狀態。見 [hook extension](./hook-extension.zh-TW.md)。
 
 ## 前置需求
 

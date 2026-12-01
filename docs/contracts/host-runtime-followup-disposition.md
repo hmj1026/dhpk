@@ -46,9 +46,9 @@ cancelled. A disposition never changes historical `NOT_RUN` or `FAIL` into
 
 ## Traceability register
 
-The exact source is `/home/paul/projects/dhpk/openspec/changes` in the original
-checkout. SHA-256 hashes identify the provenance even when ignored plans are
-absent from a fresh checkout.
+The source is the ignored `openspec/changes/` directory of the original
+checkout. It is local evidence, unavailable in a fresh checkout; the SHA-256
+hashes identify the provenance even when those plans are absent.
 
 | Follow-up | Source | SHA-256 | Disposition | Owner / required evidence |
 |---|---|---|---|---|

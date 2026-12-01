@@ -9,9 +9,11 @@ the row-level catalog.
 
 ## Naming decision
 
-On 2026-10-02 the user decided to keep every current inventory `name`. There
-is no broader rename, the six IDs whose slug differs from their `name` stay as
-they are, and unprefixed names do not gain a `dhpk-` prefix. Public names are
+The decision date and summary are the `naming_decision` record in
+[`manifests/marketplace-selection.json`](../../manifests/marketplace-selection.json).
+Unrelated inventory `name` values are kept. There is no broader rename, IDs
+whose slug differs from their `name` (listed in the inventory) stay as they
+are, and unprefixed names do not gain a `dhpk-` prefix. Public names are
 the inventory `name`. No selected name may be a runtime alias (the `legacy`,
 `renamed`, and `retired` aliases in the usage catalog's `runtimeIndex`).
 

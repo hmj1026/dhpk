@@ -422,7 +422,7 @@
       "id": "codex-supporting-contracts-artifact-contract-md",
       "source": "codex/supporting/contracts/artifact-contract.md",
       "canonical_source": "docs/contracts/artifact-contract.md",
-      "canonical_digest": "d247f5fec20fb073f223500215eb11aa38b588f0d51ebb7755ca17de58afcecf",
+      "canonical_digest": "6a5ada394091da9780e1f83691ffeaa0de64773795b2e7361cfc9450e4cb2715",
       "projection_digest": "03890c7948b7c29051ebe3a75b96675850f726d37fba148626eb3ec31993129b",
       "destination": "dhpk/contracts/artifact-contract.md"
     },
@@ -474,7 +474,7 @@
       "id": "codex-supporting-docs-docker-setup-md",
       "source": "codex/supporting/docs/docker-setup.md",
       "canonical_source": "docs/docker-setup.md",
-      "canonical_digest": "a1043890a8af8f6c02e6c77d297c791d3bcd202558e159c88d324bff67fb09d8",
+      "canonical_digest": "6e9caf30366350b1a28951cb06e9613c591be6c4bed81af69d43f4909daaaf54",
       "projection_digest": "50224ef2144ee5d801f906427862febcafba404bc3f2b68dd63d1402246ef306",
       "destination": "dhpk/docs/docker-setup.md"
     },
