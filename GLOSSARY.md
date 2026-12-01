@@ -234,6 +234,12 @@ _Avoid_: Remote reader
 The credential guard's single decision about one agent command: allowed, or blocked for one named reason with the recovery advice for that reason. A guard that cannot inspect the command reaches a blocked verdict, never an allowed one.
 _Avoid_: Block reason, guard result
 
+**Guard Block**:
+One tool call that the Bash guard refused.
+
+**Block Recovery**:
+A successful read of the same read target as a Guard Block within the recovery window.
+
 ## Git Gate
 
 **Git Gate**:

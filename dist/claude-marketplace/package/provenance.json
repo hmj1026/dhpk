@@ -2863,7 +2863,7 @@
       "sourcePath": "skills/lesson-learn/SKILL.md",
       "destination": "skills/lesson-learn/SKILL.md",
       "kind": "entry",
-      "sha256": "73449bc4b1d9c1399a5b673b1a531f9b72439f88235ece5a64d0b7fd347ca0e4"
+      "sha256": "2f3bfa3c53bc365006d2d93fd49cca5c0cdee96d7544b7d3bab64af270a68d12"
     },
     {
       "skillId": "lesson-learn",
@@ -2879,7 +2879,7 @@
       "sourcePath": "skills/lesson-learn/distribution.yaml",
       "destination": "skills/lesson-learn/distribution.yaml",
       "kind": "entry",
-      "sha256": "26c1ddfc44167cd2b1aac12cd785dfc0b5ce1d51d71c4e9997e102db4af93939"
+      "sha256": "f52f8ddf00b59507de3f39fd6ed3965a929bceb38042090ec773aaaee63f8a41"
     },
     {
       "skillId": "lesson-learn",
@@ -2903,7 +2903,23 @@
       "sourcePath": "skills/lesson-learn/scripts/extract.js",
       "destination": "skills/lesson-learn/scripts/extract.js",
       "kind": "entry",
-      "sha256": "51684e534322405dd02af4f5f6ea2b6ebf49583a1331921a222cde77ad2456d5"
+      "sha256": "5dbcbfa6c45c964f4a1ba5d14762fc4ef1d4366ef830c5d718f1d9a10c922015"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/scripts/lib/guard-blocks.js",
+      "destination": "skills/lesson-learn/scripts/lib/guard-blocks.js",
+      "kind": "entry",
+      "sha256": "8eb0fe0ff4ac9964cc6adb9e57bdd66617e80f0ca6aeb6995d7fe23f86885bff"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/scripts/lib/read-targets.js",
+      "destination": "skills/lesson-learn/scripts/lib/read-targets.js",
+      "kind": "entry",
+      "sha256": "304ade20ab2628109a6a40aaf2810b97c3c05ae73f03885c2ec079b9268ad6fb"
     },
     {
       "skillId": "lesson-learn",
@@ -2911,7 +2927,7 @@
       "sourcePath": "skills/lesson-learn/scripts/lib/transcript-reader.js",
       "destination": "skills/lesson-learn/scripts/lib/transcript-reader.js",
       "kind": "entry",
-      "sha256": "51e6fa8ba7f10c2a6ca4f64760bd44fce5609f18b53cb756ff2842eaa26ea78c"
+      "sha256": "c239e2eab80e2b969d29ef33a14d5fcdf4eb9a13bdab4bfeec31aedf93241df7"
     },
     {
       "skillId": "library-author",

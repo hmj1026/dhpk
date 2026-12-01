@@ -412,4 +412,246 @@ test('extract.js: --max-excerpt truncates after redaction', () => {
   assert.strictEqual(candidate.text, 'stop 1');
 });
 
+const NOV = '2026-11-29T10:00:00.000Z';
+const DEC = '2026-12-02T10:00:00.000Z';
+const CWD = '/test/project';
+const AMBIGUOUS = 'ambiguous read target';
+const INSPECTION = 'credential inspection failure';
+
+function assistantTurn(id, content = [], cwd = CWD, timestamp = NOV) {
+  return { type: 'assistant', cwd, timestamp, message: { id, role: 'assistant', content } };
+}
+
+function use(id, name, input) {
+  return { type: 'tool_use', id, name, input };
+}
+
+function result(id, content = 'ok', { failed = false, timestamp = NOV, cwd = CWD } = {}) {
+  return { type: 'user', cwd, timestamp, message: { role: 'user', content: [
+    { type: 'tool_result', tool_use_id: id, is_error: failed, content },
+  ] } };
+}
+
+function denied(id, reason, options = {}) {
+  return result(id, `<tool_use_error>PreToolUse:Bash hook error: [bash-guard] blocked: ${reason}; check the input.</tool_use_error>`, {
+    failed: true, ...options,
+  });
+}
+
+function block(id, target, { message = target ? `${AMBIGUOUS}: target '${target}'` : `${INSPECTION}: git listing failed`, command = 'cat docs/file.md', cwd = CWD } = {}) {
+  return [assistantTurn(id, [use(id, 'Bash', { command })], cwd), denied(id, message, { cwd })];
+}
+
+function retry(id, name, input, options = {}) {
+  return [assistantTurn(id, [use(id, name, input)], options.cwd, options.timestamp), result(id, 'ok', options)];
+}
+
+function guardFixture() {
+  const root = makeTempDir('dhpk-guard-block-');
+  const claude = path.join(root, 'claude');
+  return {
+    write(file, rows, mtime = NOV) {
+      const dest = path.join(claude, file);
+      writeJsonl(dest, rows);
+      fs.utimesSync(dest, new Date(mtime), new Date(mtime));
+    },
+    extract(month = '11', extraArgs = []) {
+      const out = path.join(root, 'out');
+      const cli = spawnSync(process.execPath, [extractPath,
+        '--since', `2026-${month}-01`, '--until', `2026-${month}-30`,
+        '--claude-root', claude, '--codex-root', path.join(root, 'codex'),
+        '--out', out, ...extraArgs,
+      ], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } });
+      assert.strictEqual(cli.status, 0, cli.stderr);
+      const raw = fs.readFileSync(path.join(out, 'candidates.jsonl'), 'utf8');
+      const candidates = raw.trim() ? raw.trim().split('\n').map(line => JSON.parse(line)) : [];
+      const blocks = candidates.filter(row => row.guardBlock);
+      return { summary: JSON.parse(cli.stdout), raw, candidates, blocks };
+    },
+  };
+}
+
+test('deduplicates across files and months and keeps the earliest source for pairing', () => {
+  const tree = guardFixture();
+  tree.write('-selected/original.jsonl', [
+    ...block('b1', 'docs/*.md'),
+    ...retry('parent-search', 'Grep', { pattern: 'needle', path: 'docs' }, { timestamp: DEC }),
+    denied('b1', `${AMBIGUOUS}: target 'docs/*.md'`, { timestamp: DEC }),
+    result('ordinary-dec', 'ordinary December error', { failed: true, timestamp: DEC }),
+  ], DEC);
+  tree.write('-selected/copied.jsonl', [
+    assistantTurn('copy', [use('b1', 'Bash', { command: 'cat docs/file.md' })]),
+    denied('b1', `${AMBIGUOUS}: target 'docs/*.md'`, { timestamp: '2026-11-30T08:00:00Z' }),
+    result('ordinary-nov', 'ordinary November error', { failed: true }),
+  ]);
+  tree.write('-other/excluded.jsonl', [
+    assistantTurn('older-copy', [use('b1', 'Bash', { command: 'cat docs/file.md' })]),
+    denied('b1', `${AMBIGUOUS}: target 'docs/*.md'`, { timestamp: '2026-10-20T08:00:00Z' }),
+  ]);
+  tree.write('-selected/subagents/nested.jsonl', block('nested', 'docs/nested.md'));
+
+  const november = tree.extract('11', ['--project', 'selected']);
+  assert.deepStrictEqual(november.blocks.map(row => [row.sessionId, row.kind, row.ts, row.guardBlock]), [[
+    'original', 'tool_error', NOV,
+    { callId: 'b1', reason: AMBIGUOUS, target: 'docs/*.md', outcome: 'recovered', recoveryTurns: 1 },
+  ]]);
+  assert.deepStrictEqual(november.candidates.filter(row => !row.guardBlock).map(row => row.text), ['ordinary November error']);
+  const december = tree.extract('12', ['--project', 'selected']);
+  assert.deepStrictEqual(december.summary.guardBlocks, { total: 0, sessions: 0, byReason: {} });
+  assert.deepStrictEqual(december.candidates.map(row => row.text), ['ordinary December error']);
+  assert.deepStrictEqual(tree.extract().blocks, []);
+  assert.strictEqual(tree.extract('11', ['--exclude-project', '-other']).blocks.length, 1);
+});
+
+test('ties preserve session sort order and first denial within the file', () => {
+  const tree = guardFixture();
+  tree.write('-selected/a.jsonl', [
+    ...block('tie', 'docs/first.md'),
+    denied('tie', `${AMBIGUOUS}: target 'docs/second.md'`),
+  ]);
+  tree.write('-selected/b.jsonl', [
+    ...block('tie', 'docs/first.md'),
+    ...retry('only-in-copy', 'Read', { file_path: 'docs/first.md' }),
+  ]);
+  const { blocks } = tree.extract();
+  assert.deepStrictEqual(blocks.map(row => [row.sessionId, row.guardBlock.target, row.guardBlock.outcome]), [
+    ['a', 'docs/first.md', 'abandoned'],
+  ]);
+});
+
+test('matches successful reads by path across tools without using shell output or unrelated compound operands', () => {
+  const tree = guardFixture();
+  const cases = [
+    ['read', 'docs/*.md', 'Read', { file_path: '/test/project/docs/guide.md' }, 'recovered'],
+    ['glob', 'docs/deep/guide.md', 'Glob', { path: '/test/project/docs', pattern: '**/*.md' }, 'recovered'],
+    ['glob-default', 'docs/guide.md', 'Glob', { pattern: 'docs/*.md' }, 'recovered'],
+    ['grep', 'docs/*.md', 'Grep', { path: './docs/../docs', pattern: 'needle' }, 'recovered'],
+    ['grep-default', 'docs/guide.md', 'Grep', { pattern: 'needle' }, 'recovered'],
+    ['bash', 'docs/a file.md', 'Bash', { command: "cat -- 'docs/a file.md'" }, 'recovered'],
+    ['bash-grep', 'docs/guide.md', 'Bash', { command: "cd docs && rg -n 'a needle' -- ." }, 'recovered'],
+    ['bash-find', 'docs/guide.md', 'Bash', { command: "rg --files docs" }, 'recovered'],
+    ['git-grep', 'docs/guide.md', 'Bash', { command: "git -C docs grep -n needle -- ." }, 'recovered'],
+    ['git-ref', 'docs/guide.md', 'Bash', { command: "git grep -n needle latest" }, 'abandoned'],
+    ['shell-pattern', 'docs/guide.md', 'Bash', { command: "rg -e docs/guide.md other" }, 'abandoned'],
+    ['shell-output', 'docs/guide.md', 'Bash', { command: "printf 'docs/guide.md'" }, 'abandoned'],
+    ['shell-redirect', 'docs/guide.md', 'Bash', { command: 'cat other.md > docs/guide.md' }, 'abandoned'],
+    ['shell-variable', 'docs/guide.md', 'Bash', { command: 'cat "$DYNAMIC_FILE"' }, 'abandoned'],
+    ['shell-literal-star', 'docs/*.md', 'Bash', { command: "cat 'docs/*.md'" }, 'abandoned'],
+    ['compound', 'docs/real.md', 'Read', { file_path: 'docs/other.md' }, 'abandoned'],
+    ['parent-prefix', 'docs/file.md', 'Grep', { path: '/test/proj', pattern: 'needle' }, 'abandoned'],
+    ['directory-cwd', 'docs/file.md', 'Read', { file_path: 'docs/file.md' }, 'abandoned', '/test/other'],
+    ['failed-read', 'docs/file.md', 'Read', { file_path: 'docs/file.md' }, 'abandoned', CWD, true],
+    ['target-missing', null, 'Read', { file_path: 'docs/file.md' }, 'unmatched'],
+  ];
+  for (const [id, target, name, input, , cwd, failed] of cases) {
+    tree.write(`-selected/${id}.jsonl`, [
+      ...block(id, target, { command: 'cat docs/other.md && cat docs/real.md' }),
+      ...retry(`retry-${id}`, name, input, { cwd, failed }),
+    ]);
+  }
+  const { blocks } = tree.extract();
+  assert.deepStrictEqual(
+    Object.fromEntries(blocks.map(row => [row.guardBlock.callId, [row.guardBlock.outcome, row.guardBlock.recoveryTurns]])),
+    Object.fromEntries(cases.map(([id, , , , outcome]) => [id, [outcome, outcome === 'recovered' ? 1 : null]])),
+  );
+});
+
+test('merges split assistant batches and measures exactly five subsequent turns', () => {
+  const tree = guardFixture();
+  tree.write('-selected/batch.jsonl', [
+    ...block('batch', 'docs/guide.md'),
+    assistantTurn('batch', [use('sibling', 'Read', { file_path: 'docs/guide.md' })]),
+    result('sibling'),
+    assistantTurn('batch', [{ type: 'text', text: 'another segment of the same reply' }]),
+  ]);
+  for (const distance of [5, 6]) {
+    const id = `turn-${distance}`;
+    tree.write(`-selected/${id}.jsonl`, [
+      ...block(id, 'docs/guide.md'),
+      ...Array.from({ length: distance - 1 }, (_, i) => [
+        assistantTurn(`later-${i}`), assistantTurn(`later-${i}`),
+      ]).flat(),
+      ...retry(`retry-${distance}`, 'Read', { file_path: 'docs/guide.md' }),
+    ]);
+  }
+  const { blocks } = tree.extract();
+  assert.deepStrictEqual(
+    blocks.map(row => [row.guardBlock.callId, row.guardBlock.outcome, row.guardBlock.recoveryTurns]),
+    [['batch', 'abandoned', null], ['turn-5', 'recovered', 5], ['turn-6', 'abandoned', null]],
+  );
+});
+
+test('retry success takes precedence and per-reason totals reconcile with masked candidate rows', () => {
+  const tree = guardFixture();
+  const fakePath = 'docs/synthetic@example.test.md';
+  tree.write('-selected/a.jsonl', [
+    ...block('b1', fakePath),
+    ...block('b2', `./${fakePath}`),
+    ...retry('read', 'Read', { file_path: fakePath }),
+    ...block('b3', 'docs/second.md'),
+    ...block('b4', 'docs/second.md'),
+    ...block('b5', null),
+  ]);
+  tree.write('-selected/b.jsonl', [
+    ...block('b6', 'docs/third.md'),
+    ...retry('read-2', 'Read', { file_path: 'docs/third.md' }),
+    assistantTurn('other-tool', [use('not-bash', 'Read', { file_path: 'x' })]),
+    denied('not-bash', `${AMBIGUOUS}: target 'x'`),
+  ]);
+
+  const { summary, blocks, raw, candidates } = tree.extract();
+  assert.deepStrictEqual(summary.guardBlocks, {
+    total: 6,
+    sessions: 2,
+    byReason: {
+      [AMBIGUOUS]: { total: 5, recovered: 3, 're-blocked': 1, abandoned: 1, unmatched: 0, recoveryTurnsTotal: 4, recoveryTurnsMedian: 1 },
+      [INSPECTION]: { total: 1, recovered: 0, 're-blocked': 0, abandoned: 0, unmatched: 1, recoveryTurnsTotal: 0, recoveryTurnsMedian: null },
+    },
+  });
+  assert.deepStrictEqual(blocks.map(row => row.guardBlock.outcome), [
+    'recovered', 'recovered', 're-blocked', 'abandoned', 'unmatched', 'recovered',
+  ]);
+  assert.strictEqual(candidates.length, 7);
+  assert.ok(blocks[0].guardBlock.target.includes('[REDACTED]'));
+  assert.ok(!raw.includes('synthetic@example.test'));
+  for (const reason of Object.keys(summary.guardBlocks.byReason)) {
+    const perReason = summary.guardBlocks.byReason[reason];
+    assert.strictEqual(perReason.total, perReason.recovered + perReason['re-blocked'] + perReason.abandoned + perReason.unmatched);
+    assert.strictEqual(perReason.total, blocks.filter(row => row.guardBlock.reason === reason).length);
+  }
+});
+
+test('uses the mean of the middle distances for an even median', () => {
+  const tree = guardFixture();
+  tree.write('-selected/a.jsonl', [
+    ...block('b1', 'docs/file.md'),
+    assistantTurn('delay'),
+    ...block('b2', 'docs/file.md'),
+    ...retry('r1', 'Read', { file_path: 'docs/file.md' }),
+  ]);
+  const reason = tree.extract().summary.guardBlocks?.byReason[AMBIGUOUS];
+  assert.strictEqual(reason?.recoveryTurnsTotal, 4);
+  assert.strictEqual(reason.recoveryTurnsMedian, 2);
+});
+
+test('recognizes historical Bash hook wrappers and pairs escaped and repeated dynamic targets', () => {
+  const tree = guardFixture();
+  const hook = '/synthetic/path/' + 'x'.repeat(110) + '/pre-bash-dispatch.sh';
+  const message = 'PreToolUse:Bash hook error: [bash ' + hook + ']: '
+    + "[bash-guard] blocked: ambiguous read target: target 'docs/\\U00020000.md'";
+  tree.write('-selected/a.jsonl', [
+    assistantTurn('escaped', [use('escaped', 'Bash', { command: 'cat docs/*.md' })]),
+    result('escaped', [{ type: 'text', text: message }], { failed: true }),
+    ...retry('read', 'Read', { file_path: 'docs/\u{20000}.md' }),
+    ...block('dynamic', 'docs/$TOPIC.md'),
+    ...block('dynamic-again', 'docs/$TOPIC.md'),
+  ]);
+  const { blocks } = tree.extract();
+  assert.deepStrictEqual(blocks.map(row => [row.guardBlock.target, row.guardBlock.outcome]), [
+    ['docs/\u{20000}.md', 'recovered'],
+    ['docs/$TOPIC.md', 're-blocked'],
+    ['docs/$TOPIC.md', 'abandoned'],
+  ]);
+});
+
 run('transcript-reader');
