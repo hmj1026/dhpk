@@ -8,7 +8,7 @@ Dispatch the dhpk `code-reviewer` role. It owns project-standard discovery and s
 
 ## Spec
 
-Assign a Sonnet sub-agent to locate, read, and check the originating specification. Pass an explicit GitHub issue or OpenSpec locator when supplied. Otherwise look for issue references in the reviewed commits and matching OpenSpec changes, including archived changes. Resolve ambiguous origins with the caller. Report `NOT_RUN` if no originating spec is found and `BLOCKED` if a known source or its complete comments cannot be read.
+Assign a general-purpose sub-agent with a mid-tier model to locate, read, and check the originating specification. Pass an explicit GitHub issue or OpenSpec locator when supplied. Otherwise look for issue references in the reviewed commits and matching OpenSpec changes, including archived changes. Resolve ambiguous origins with the caller. Report `NOT_RUN` if no originating spec is found and `BLOCKED` if a known source or its complete comments cannot be read.
 
 - **GitHub issue**. Read the full body and all comments. Use `gh issue view <number> --comments` for issue context and verify completeness using the paginated issue comments endpoint (`gh api --method GET --paginate repos/<owner>/<repo>/issues/<number>/comments`). An authoritative comment headed **Agent Brief** supersedes the issue body. Use the latest such brief if it explicitly supersedes earlier briefs, and ask for clarification if multiple briefs conflict without a clear successor. Use the other comments for clarifications and cite the controlling issue or comment.
 - **OpenSpec change**. Read its proposal, applicable spec deltas and scenarios, and any design or tasks that define acceptance. Cite the requirement or scenario for each finding.

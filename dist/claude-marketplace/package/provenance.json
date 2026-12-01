@@ -30,7 +30,7 @@
       "sourcePath": "skills/change-verdict/SKILL.md",
       "destination": "skills/change-verdict/SKILL.md",
       "kind": "entry",
-      "sha256": "9a58967c64c72897c31535d1df6361324bcf994c2fa56345ef57b49f94c8ae56"
+      "sha256": "2effcb11c2f5c6510c01e9384998d75df44a0ac3c23af3db581724e9a84d065e"
     },
     {
       "skillId": "change-verdict",
@@ -190,7 +190,7 @@
       "sourcePath": "skills/change-verdict/references/shared/codex-research-instructions.md",
       "destination": "skills/change-verdict/references/shared/codex-research-instructions.md",
       "kind": "entry",
-      "sha256": "5586b3a015f3da9d7c2785bd7f9bd382a32edee4ea2565fd822e960fc3e8a6bc"
+      "sha256": "a0c835c0088305fe1d56b76d9ac9a4d4f915443469e719a70cebe4066e9def61"
     },
     {
       "skillId": "change-verdict",
@@ -206,7 +206,7 @@
       "sourcePath": "skills/change-verdict/references/shared/review-common.md",
       "destination": "skills/change-verdict/references/shared/review-common.md",
       "kind": "entry",
-      "sha256": "fea9f98fb28ba8265edee4931cb06eadd6f343f0326400060f0cef7a8725cb5e"
+      "sha256": "20a994853f4248df65ad3e288f3e8b4203e5e69145d924d0e810d6993667ddad"
     },
     {
       "skillId": "change-verdict",
@@ -222,7 +222,7 @@
       "sourcePath": "skills/change-verdict/references/shared/review-workflow.md",
       "destination": "skills/change-verdict/references/shared/review-workflow.md",
       "kind": "entry",
-      "sha256": "4149f4899d1ae07012066d85519111ea5a71b085411e3bfe46e9265f64300e2a"
+      "sha256": "54ca54cece8aa996eb52ab267d1dabb41496972528a72c48cfa260cc3087f959"
     },
     {
       "skillId": "change-verdict",
@@ -294,7 +294,7 @@
       "sourcePath": "skills/change-verdict/templates/review_output.md",
       "destination": "skills/change-verdict/templates/review_output.md",
       "kind": "entry",
-      "sha256": "72076b64b8ed63baaa84a25a2be02725f8cdd2985117ab75dce9bb64503cc1c8"
+      "sha256": "d848ccff123f611f5b067b9550ad2d9d410c4b429ee96f4ecd7feb8e0d7aa1e1"
     },
     {
       "skillId": "code-trace",
@@ -654,7 +654,7 @@
       "sourcePath": "skills/diff-review/SKILL.md",
       "destination": "skills/diff-review/SKILL.md",
       "kind": "entry",
-      "sha256": "d34252cfe3b5ee05800585154e0462cdc0252e9ed2adcf746287a25834dcd457"
+      "sha256": "a6f1bc897d99ea6cc97b5981b855d845a63b07889727db71a085209167395ab7"
     },
     {
       "skillId": "diff-review",
@@ -678,7 +678,7 @@
       "sourcePath": "skills/diff-review/references/axes.md",
       "destination": "skills/diff-review/references/axes.md",
       "kind": "entry",
-      "sha256": "d5f3064e630a747a4296de4528b2e357b681e6616c3b88b327a98f7acfe2fbaa"
+      "sha256": "4172d947f0877a903a3bb89bd7ff3db0ff3b25ebc3fdb0b0b78f08ebc9d96660"
     },
     {
       "skillId": "doc-maintain",
@@ -1790,7 +1790,7 @@
       "sourcePath": "skills/flow-guide/SKILL.md",
       "destination": "skills/flow-guide/SKILL.md",
       "kind": "entry",
-      "sha256": "a8f9493b351a090a64ccaf2b2c953eb61d76164364698ccc18b3941412bc7f5e"
+      "sha256": "081e8a0a5172d9549037a1f7780cacf89691105b3e8e8269030df4e93298c0b3"
     },
     {
       "skillId": "flow-guide",
@@ -3662,7 +3662,7 @@
       "sourcePath": "skills/tdd-workflow/SKILL.md",
       "destination": "skills/tdd-workflow/SKILL.md",
       "kind": "entry",
-      "sha256": "43eda32c081b98d3e15e22f69e282abce0e9873ea51dff965636f398a61fae67"
+      "sha256": "261df4fb5e0b89142b5a556190f62663c9714462ebb8c1087b10f9bcef9cc752"
     },
     {
       "skillId": "tdd",
