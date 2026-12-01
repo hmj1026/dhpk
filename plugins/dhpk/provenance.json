@@ -4,9 +4,9 @@
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
   "sourceVersion": "0.84.5",
-  "sourceCommit": "0b14cb32039821c7186fd39dd1ed8310771d70e3",
-  "generatedFromCommit": "0b14cb32039821c7186fd39dd1ed8310771d70e3",
-  "generatedFromTree": "0bdcc5f91bc5b4b938c9615b1af8dea9419c4b6f",
+  "sourceCommit": "a3514499c63e732e03b140ac44a8e86a2d23d70d",
+  "generatedFromCommit": "a3514499c63e732e03b140ac44a8e86a2d23d70d",
+  "generatedFromTree": "43e3a1067d48a8754aba7fa97fe419764ee9dfe5",
   "inventoryDigest": "ca875e35f3f2c767ad55f44ef59502a865e31d0b1597b333545af9c5c338077e",
   "inventoryRevision": "sha256:6b98f2584b7ebcee4e620c8cdfc2300160352f99be5a0422a994b434a5230d6a",
   "generatorVersion": "2.4.0",
@@ -5993,9 +5993,9 @@
   "profileId": "codex-native",
   "selectedStableIds": [
     "change-verdict",
-    "diff-review",
     "code-trace",
     "create-pr",
+    "diff-review",
     "doc-maintain",
     "flow-drive",
     "flow-guide",
@@ -6010,9 +6010,9 @@
   ],
   "canonicalSelectedStableIds": [
     "change-verdict",
-    "diff-review",
     "code-trace",
     "create-pr",
+    "diff-review",
     "doc-maintain",
     "flow-drive",
     "flow-guide",
@@ -6027,9 +6027,9 @@
   ],
   "emittedStableIds": [
     "change-verdict",
-    "diff-review",
     "code-trace",
     "create-pr",
+    "diff-review",
     "doc-maintain",
     "flow-drive",
     "flow-guide",
@@ -6044,6 +6044,6 @@
   ],
   "compatibilityMode": "profile",
   "selectionPolicyVersion": "dhpk.capability-bundle-selection.v1",
-  "selectionFingerprint": "1a1f3ec8d06e037c0aed259664a76cdc176ee0ea3540450dd25b77056a71cf2b",
-  "surfaceSelectionFingerprint": "bcd5f8fa6ce735a59f9876577b4a778db324b127e8527836accf5f22f8920dc1"
+  "selectionFingerprint": "99d411e092b9783b21436c25cba454bf6dcaf6304445e0a6bf65b931291d408c",
+  "surfaceSelectionFingerprint": "fc6d0ef609e59642cb8e4277d996fb94d188dcdc673cc30cee66c9aedad15aa2"
 }
