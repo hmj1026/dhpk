@@ -18,6 +18,7 @@ and assert the outcome a user or caller observes.
   Smoke checks show that an operational script parses and safely starts; they
   do not claim full behavior coverage.
 - Do not add a project-wide fixed coverage percentage or test-count target.
+- `npm run coverage` is a local measurement, not a CI gate; run `npm install` first so the `tools/test-coverage` workspace provides c8.
 
 ## Suite organization
 
