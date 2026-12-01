@@ -68,6 +68,10 @@
     "gen:marketplace": "node scripts/ci/gen-claude-marketplace-package.js",
     "gen:codex-agents": "node scripts/gen-codex-agents.js",
     "gen:fixpoint": "node scripts/ci/gen-fixpoint.js",
-    "gen:all": "npm run catalog:write && npm run gen:manifest && npm run gen:marketplace && npm run gen:codex-agents"
-  }
+    "gen:all": "npm run catalog:write && npm run gen:manifest && npm run gen:marketplace && npm run gen:codex-agents",
+    "coverage": "rm -rf .coverage/raw && NODE_V8_COVERAGE=.coverage/raw node tests/run-all.js && c8 report --temp-directory .coverage/raw --include \"scripts/**\" --reporter=json-summary --reporter=text-summary --reports-dir .coverage --merge-async"
+  },
+  "workspaces": [
+    "tools/test-coverage"
+  ]
 }

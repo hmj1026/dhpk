@@ -47,6 +47,7 @@ openspec/specs/**/.*/
 # Test coverage & runner reports
 /.dhpk-test-scratch-*/
 coverage/
+.coverage/
 .nyc_output/
 test-results/
 playwright-report/
