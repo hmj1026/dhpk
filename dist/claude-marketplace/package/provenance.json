@@ -735,7 +735,7 @@
       "sourcePath": "skills/flow-drive/SKILL.md",
       "destination": "skills/flow-drive/SKILL.md",
       "kind": "entry",
-      "sha256": "3c44ba41bd5da0faaef30ae52eeac0ac0df97a2b60ddbd0d79a52e79e094639f"
+      "sha256": "dd329b3550bb587fb564eba43d2560fbdfd6e264769e3dfcbd77ff995f66006b"
     },
     {
       "skillId": "flow-drive",
@@ -759,7 +759,7 @@
       "sourcePath": "skills/code-simplify/SKILL.md",
       "destination": "skills/flow-drive/references/code-simplify/SKILL.md",
       "kind": "branch",
-      "sha256": "3680987b3a39bba1bb368ad2e9cebfeb81a793e4044eab0b52fcb475becff46f"
+      "sha256": "da70ea0580d09209c9e4763aca2df8eac4f32511370af166fa552e318229f360"
     },
     {
       "skillId": "code-simplify",
@@ -783,7 +783,7 @@
       "sourcePath": "skills/code-simplify/references/refactor-contract.md",
       "destination": "skills/flow-drive/references/code-simplify/references/refactor-contract.md",
       "kind": "branch",
-      "sha256": "1d7b7d583ff10272d094a08238ad9f9c4a783f5d8e1670eb3d27c505daedc10a"
+      "sha256": "1c84702bbb8ccfe8c466d5b8884504d9f6a28fab1d360f755c5e404da3f43e6d"
     },
     {
       "skillId": "js-static-checks",
@@ -1839,7 +1839,7 @@
       "sourcePath": "rules/execution-policy.md",
       "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
       "kind": "dependency",
-      "sha256": "36eef1854424a87f375046e6f49b95c05e15f7de1c97bb69ae40e76e12cf3787"
+      "sha256": "04c5bd793946ea14736799344b19ed6568aeafbcf8d89855bd7f497207738bd8"
     },
     {
       "skillId": "flow-guide",
@@ -1967,7 +1967,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "kind": "entry",
-      "sha256": "36eef1854424a87f375046e6f49b95c05e15f7de1c97bb69ae40e76e12cf3787"
+      "sha256": "04c5bd793946ea14736799344b19ed6568aeafbcf8d89855bd7f497207738bd8"
     },
     {
       "skillId": "flow-guide",
@@ -3015,7 +3015,7 @@
       "sourcePath": "skills/opsx-apply-resume/SKILL.md",
       "destination": "skills/opsx-apply-resume/SKILL.md",
       "kind": "entry",
-      "sha256": "b5d8cf0db1ac7ccb319ee4771ff1c76a7f58b1b474491240f5a345cb7c85ed26"
+      "sha256": "b93fa822d4d3a0348231506cd34566b1117f781673fa3ada0363c426b81f8fb3"
     },
     {
       "skillId": "opsx-apply-resume",

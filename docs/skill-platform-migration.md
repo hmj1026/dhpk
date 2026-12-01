@@ -46,8 +46,9 @@ stable ID `legacy-code-characterization`.
 only `flow-guide` retains `standalone_dependencies`. Commit safety is inlined
 and consumer Project Convention takes precedence over bundled formatting.
 `tdd-workflow` and `code-simplify` run directly on the current Host and Model.
-Single-pass four-angle review is standard, with optional native fan-out. Both
-Methods and `code-trace` return control for all five outcomes. Public Workflow
+`code-simplify` runs four parallel read-only angle agents by default when the
+Host has a sub-agent tool; single-pass four-angle review is the fallback
+([ADR-0043](adr/0043-flow-drive-dispatches-by-task-kind.md)). Both Methods and `code-trace` return control for all five outcomes. Public Workflow
 progression remains configured.
 
 | Concern | Current implementation |

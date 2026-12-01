@@ -40,8 +40,9 @@ ownership-aware installer。Characterization 保留 `legacy-code-characterizatio
 `git-smart-commit` 與 `code-trace` 可直接搬移技能目錄，不需注入外部政策檔；
 只有 `flow-guide` 保留 `standalone_dependencies`。Commit 安全邊界內聚於技能，
 訊息格式優先遵循消費專案 Project Convention，再使用 bundled fallback。
-`tdd-workflow` 與 `code-simplify` 由目前 Host／Model 直接執行，單趟四角度檢視
-是標準模式，可選用原生 fan-out。兩個 Method 及 `code-trace` 的五種結果都返回
+`tdd-workflow` 與 `code-simplify` 由目前 Host／Model 直接執行，Host 有
+sub-agent 工具時，`code-simplify` 預設平行執行四個唯讀角度 agent，單趟四角度檢視
+為後備（見 [ADR-0043](adr/0043-flow-drive-dispatches-by-task-kind.md)）。兩個 Method 及 `code-trace` 的五種結果都返回
 caller 並終止；Public Workflow 保留既有 progression。
 
 | 關注點 | 目前實作 |

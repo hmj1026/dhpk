@@ -256,4 +256,5 @@ _Avoid_: implementation flow, dev loop
 
 **Review Axis**:
 One independent question a review answers about a change, such as Standards (does it follow the project's rules) or Spec (does it do what the originating issue or change asked); each axis yields its own findings.
+`code-simplify`'s cleanup angles (Reuse, Simplification, Efficiency, Altitude) are not Review Axes.
 _Avoid_: review dimension, review angle

@@ -34,18 +34,20 @@ read-only review workflow such as `/dhpk-lite:change-verdict --mode code`.
 2. **Establish the baseline.** Resolve the repository’s relevant test command,
    run it before editing, and record the exact command and result. Stop when it
    fails unless the caller explicitly accepts that known failure.
-3. **Review four angles.** The current Host and Model review all four angles
-   directly in one pass as the standard path. When requested and supported by
-   the Host, optional read-only subagents may review separate angles. Complete
-   missing angles inline and record any angle that remains unreviewed. Each
-   finding records `file`, `line`, a one-line summary, and its concrete cost.
+3. **Review four angles.** When the Host has a sub-agent tool, launch four
+   read-only review agents in one message, one per angle, each given the
+   resolved diff and its angle only. Without that tool, review all four angles
+   in one pass yourself. Complete any angle an agent did not return, and record
+   an angle that remains unreviewed. Each finding records `file`, `line`, a
+   one-line summary, its concrete cost, and the named replacement (the helper,
+   simpler form, cheaper alternative, or deeper fix).
 
    | Angle | Look for |
    | --- | --- |
-   | Reuse | New code reimplementing an existing helper or pattern |
-   | Simplification | Derivable state, copy-paste variation, deep nesting, dead code |
-   | Efficiency | Repeated computation/I/O, sequential independent work, retained closures |
-   | Altitude | Symptom patches or special cases where shared infrastructure is the root fix |
+   | Reuse | New code reimplementing something the codebase has; search shared and utility modules and files next to the change, and name the helper to call |
+   | Simplification | Redundant or derivable state, copy-paste with slight variation, deep nesting, dead code left behind |
+   | Efficiency | Repeated computation or I/O, independent work run sequentially, blocking work on startup or hot paths, long-lived closures that keep a large enclosing scope alive |
+   | Altitude | Symptom patches or special cases layered on shared infrastructure where a simpler change to the underlying mechanism is the root fix |
 
 4. **Apply safely.** Deduplicate findings at the same line or mechanism. Apply
    only behavior-preserving findings inside the resolved scope. Skip findings
@@ -66,7 +68,7 @@ Use the following report and record the actual execution mode:
 ```markdown
 ## Refactoring Summary
 
-Execution Mode: current Host/Model single-pass | optional fan-out | mixed
+Execution Mode: parallel angle agents | single-pass | mixed
 
 ### Applied
 
@@ -82,8 +84,8 @@ Execution Mode: current Host/Model single-pass | optional fan-out | mixed
 - Final: PASS/FAIL/NOT_RUN — `<same command>`
 ```
 
-Record the reviewed angles and any missing evidence. Single-pass execution is
-standard; optional fan-out supplies independent observations when used.
+Record the reviewed angles and any missing evidence. Parallel angle agents are
+the default when the Host supports them; single-pass is the fallback.
 Return control to the caller after delivering findings and verification.
 
 ## Verification

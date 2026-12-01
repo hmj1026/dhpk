@@ -1,6 +1,6 @@
 # Native Flow Drive and shared CLI dispatch support
 
-Status: accepted
+Status: accepted; partially superseded by [ADR-0043](0043-flow-drive-dispatches-by-task-kind.md)
 
 ## Context
 

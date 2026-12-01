@@ -4,11 +4,11 @@
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
   "sourceVersion": "0.84.5",
-  "sourceCommit": "8e39a5b6295edc5b7611bc4c4278c1244dedbb40",
-  "generatedFromCommit": "8e39a5b6295edc5b7611bc4c4278c1244dedbb40",
-  "generatedFromTree": "d252aef01c4beb1528051991ea198b6227a22c4d",
-  "inventoryDigest": "bb6d3f853027e172a3ef2335b5223585f49785671e49581d8bba58764e5d6a98",
-  "inventoryRevision": "sha256:a77b14559074513f23da16c3a067bb3300eaf4c8dde4cbcbe9ee5423b9e3815a",
+  "sourceCommit": "f581ef659054f22a602114389e835df585fae008",
+  "generatedFromCommit": "f581ef659054f22a602114389e835df585fae008",
+  "generatedFromTree": "f05b32a9d8202990defc5fb80a9c2349dfb33339",
+  "inventoryDigest": "cd8d1c0cb661bb70e5664b456d0e1f0257aac835f27c75f56576d50af1f1217c",
+  "inventoryRevision": "sha256:41961356a1a8fbcb02d3564b55d64d00fab2e27be6f91045394c53b73b6556e7",
   "generatorVersion": "2.4.0",
   "fingerprintAlgorithm": "tree-merkle-v1",
   "selectedSkillIds": [
@@ -629,7 +629,7 @@
         "ownerId": "flow-drive",
         "source": "skills/flow-drive/SKILL.md",
         "destination": "skills/flow-drive/SKILL.md",
-        "originalGitBlobDigest": "9284b5619fb9fbc71c18de0c88cc5dc9e63a2a76"
+        "originalGitBlobDigest": "3b2f475a2f76ca74f2149b1b1fde16a1f981ce9b"
       },
       {
         "ownerId": "flow-drive",
@@ -641,7 +641,7 @@
         "ownerId": "flow-drive",
         "source": "skills/code-simplify/SKILL.md",
         "destination": "skills/flow-drive/references/code-simplify/REFERENCE.md",
-        "originalGitBlobDigest": "1704f8d29a82bebbb9b86570f5cd65757659e7af"
+        "originalGitBlobDigest": "b4d3ed5616f263ea27f4ade8b9b10d21175e5dd1"
       },
       {
         "ownerId": "flow-drive",
@@ -653,7 +653,7 @@
         "ownerId": "flow-drive",
         "source": "skills/code-simplify/references/refactor-contract.md",
         "destination": "skills/flow-drive/references/code-simplify/references/refactor-contract.md",
-        "originalGitBlobDigest": "20c3815700d313a0a8b84346c704fdd5c2c93210"
+        "originalGitBlobDigest": "6ba4dcdc87a5cd576c366ded561ebaadec14902b"
       },
       {
         "ownerId": "flow-drive",
@@ -1379,7 +1379,7 @@
         "ownerId": "flow-guide",
         "source": "rules/execution-policy.md",
         "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-        "originalGitBlobDigest": "cc4f12df645023f6df707b46aa0ff9434aaf8e88"
+        "originalGitBlobDigest": "c68b319de37342f8736bc5369959f440dcf9c851"
       },
       {
         "ownerId": "flow-guide",
@@ -1475,7 +1475,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
         "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-        "originalGitBlobDigest": "cc4f12df645023f6df707b46aa0ff9434aaf8e88"
+        "originalGitBlobDigest": "c68b319de37342f8736bc5369959f440dcf9c851"
       },
       {
         "ownerId": "flow-guide",
@@ -5023,8 +5023,8 @@
     "create-pr": "4f1045b4b1968a78fc8e199e0131fd922f48239356d74c2bdd2e14cc0d59b9ec",
     "diff-review": "3a8a32cd32356d94cc26a6a790033f054bf411840d52de3bf956e6efa6fd3d73",
     "doc-maintain": "a606ad626865600214a7d00c1703a5ab3d852d07583f0f5385b043068764aeb6",
-    "flow-drive": "2e01b162b89f6f9208881882779f92fd68c3579e0373246a213396922b62658e",
-    "flow-guide": "656cf6b677501a4658a64d839add900399c73f0afd1efef357a2e5601be3ec3a",
+    "flow-drive": "33596829283b3905a9ad1ac18ea1f190ba375be0248c36d73e2356eaa0c6cab3",
+    "flow-guide": "e1668cce60f0cd7fe705079dc4a8b25048c6cc3d999903a6c654447eec86d0ac",
     "git-smart-commit": "bba14c6579dc9bcb9f80e0cb5180997c9b836d67f8f23cb65ca3b8fcd3f95fea",
     "git-worktree": "937ecd20112e34ac279e56ba9de95e7c533fdb9b7c0d82b9661496e3d8651388",
     "lesson-learn": "ee95f5e8009308b274f696214cfe739dab65193b5505ae28ec81646ee99e1605",
@@ -5037,7 +5037,7 @@
   },
   "installation": {
     "schema": "dhpk.installation-receipt.v1",
-    "planId": "661dc65f70446c02edd1bb5e3009651a2805f8f30ef54245671064b7cb09ae4e",
+    "planId": "969721f32ed25cc27822260507fb065c6a8c23d8dcde5d746cf8ba0e74973962",
     "scope": "project",
     "profileId": "codex-native",
     "selectedStableIds": [
@@ -5085,10 +5085,10 @@
       ]
     },
     "fingerprints": {
-      "plan": "661dc65f70446c02edd1bb5e3009651a2805f8f30ef54245671064b7cb09ae4e",
-      "inventory": "bb6d3f853027e172a3ef2335b5223585f49785671e49581d8bba58764e5d6a98"
+      "plan": "969721f32ed25cc27822260507fb065c6a8c23d8dcde5d746cf8ba0e74973962",
+      "inventory": "cd8d1c0cb661bb70e5664b456d0e1f0257aac835f27c75f56576d50af1f1217c"
     },
-    "rollbackIdentity": "2e697c57f963aba190b57fdf2297756b284120b590bab916772204b14e879b3f"
+    "rollbackIdentity": "bf0b79778d7f61d3c7ae429d841d2f9fa8519c5afce65f13a57c6bb48c8486c2"
   },
   "routingProjection": {
     "schema": "dhpk.skill-routing-projection.v1",
