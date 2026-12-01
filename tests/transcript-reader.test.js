@@ -42,9 +42,9 @@ const claudeCases = [
     [{ kind: 'command', ts: TS, name: '/foo' }],
   ],
   [
-    'tool_result is_error yields a truncated tool_error',
-    [user([{ type: 'tool_result', tool_use_id: 't9', is_error: true, content: 'x'.repeat(900) }])],
-    [{ kind: 'tool_error', ts: TS, tool_use_id: 't9', text: 'x'.repeat(500) }],
+    'tool_result is_error yields a tool_error capped at 4000 characters',
+    [user([{ type: 'tool_result', tool_use_id: 't9', is_error: true, content: 'x'.repeat(5000) }])],
+    [{ kind: 'tool_error', ts: TS, tool_use_id: 't9', text: 'x'.repeat(4000) }],
   ],
   [
     'Agent tool_use yields an agent_call',
@@ -187,6 +187,156 @@ test('redact: masks secrets and emails', () => {
   const text = 'key sk-abcdefghijklmnop1234 ghp_abcdefghijklmnopqrst1 AKIAABCDEFGHIJKLMNOP Bearer tok.en password=hunter2 a@b.io';
   const out = extract.redact(text);
   assert.strictEqual(out, 'key [REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED]');
+});
+
+const SECRET_CASES = [
+  ['github fine-grained pat', 'a github_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz b'],
+  ['github oauth token', 'a gho_abcdefghijklmnopqrstuvwx b'],
+  ['github server token', 'a ghs_abcdefghijklmnopqrstuvwx b'],
+  ['github user token', 'a ghu_abcdefghijklmnopqrstuvwx b'],
+  ['github refresh token', 'a ghr_abcdefghijklmnopqrstuvwx b'],
+  ['slack token', 'a xoxb-1234567890-abcdefghij b'],
+  ['pem block', 'a -----BEGIN RSA PRIVATE KEY-----\nMIIabc\ndef\n-----END RSA PRIVATE KEY----- b'],
+  ['jwt', 'a eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.sig_nature-1 b'],
+  ['generic api_key assignment', 'a api_key: "abc123secretvalue" b'],
+  ['generic token assignment', 'a token=abcdef b'],
+  ['generic authorization header', 'a Authorization: Basic dXNlcjpwYXNz b'],
+  ['aws secret assignment', 'a aws_secret_access_key=wJalrXUtnFEMI/K7MDENG b'],
+  ['lowercase bearer', 'a bearer abc.def.ghi b'],
+  ['basic auth value', 'a Basic dXNlcjpwYXNzd29yZA== b'],
+  ['google api key', 'a AIzaSyA1234567890abcdefghijkl b'],
+  ['stripe live key', 'a sk_live_abcdefghijklmnop b'],
+  ['stripe test key', 'a sk_test_abcdefghijklmnop b'],
+  ['npm token', 'a npm_abcdefghijklmnopqrstuvwx b'],
+  ['short anthropic key', 'a sk-ant-abc b'],
+];
+
+for (const [name, text] of SECRET_CASES) {
+  test(`redact: ${name}`, () => {
+    const out = extract.redact(text);
+    assert.strictEqual(out, 'a [REDACTED] b');
+  });
+}
+
+test('redact: url credentials are masked but host stays', () => {
+  const out = extract.redact('clone https://alice:s3cret@example.com/repo.git now');
+  assert.strictEqual(out, 'clone https://[REDACTED]@example.com/repo.git now');
+});
+
+test('redact: unterminated pem block is masked to the end of the string', () => {
+  const out = extract.redact('a -----BEGIN PRIVATE KEY-----\nMIIabc');
+  assert.strictEqual(out, 'a [REDACTED]');
+});
+
+test('redact: a secret cut at the string end leaks nothing past its prefix', () => {
+  const prefixes = ['sk-ant-api03-', 'sk-', 'ghp_', 'github_pat_', 'gho_', 'xoxb-', 'AKIA', 'AIza', 'npm_', 'eyJ'];
+  for (const prefix of prefixes) {
+    const secret = `${prefix}ZQXWVUTSRQ`;
+    // Cut two characters past the class prefix, as a truncation would.
+    const out = extract.redact(`${'x'.repeat(495)}${secret}`.slice(0, 495 + prefix.length + 2));
+    assert.strictEqual(out, `${'x'.repeat(495)}[REDACTED]`, `prefix ${prefix}`);
+  }
+});
+
+test('redact: boundary secret at offset 495 of a long tool error does not leak after the reader cap', () => {
+  const secret = 'sk-ant-api03-ZQXWVUTSRQPONMLKJIHG';
+  const file = writeJsonl(path.join(makeTempDir('dhpk-tr-'), 's.jsonl'), [
+    user([{ type: 'tool_result', tool_use_id: 'b1', is_error: true, content: `${'x'.repeat(495)}${secret}${'y'.repeat(6000)}` }]),
+  ]);
+  const [event] = reader.readClaudeSession(file).events;
+  const out = extract.redact(event.text).slice(0, 600);
+  assert.ok(!out.includes('ZQXW'));
+  assert.ok(!out.includes('api03'));
+  assert.ok(out.includes('[REDACTED]'));
+});
+
+test('redact: a secret cut by the reader cap at 3995 is fully masked', () => {
+  const file = writeJsonl(path.join(makeTempDir('dhpk-tr-'), 's.jsonl'), [
+    user([{ type: 'tool_result', tool_use_id: 'b2', is_error: true, content: `${'x'.repeat(3995)}ghp_ZQXWVUTSRQPONMLKJIHGFEDCBA` }]),
+  ]);
+  const [event] = reader.readClaudeSession(file).events;
+  assert.strictEqual(extract.redact(event.text), `${'x'.repeat(3995)}[REDACTED]`);
+});
+
+function cli(args) {
+  return spawnSync(process.execPath, [extractPath, ...args], { encoding: 'utf8' });
+}
+
+test('extract.js: --since with trailing garbage exits 2', () => {
+  assert.strictEqual(cli(['--since', '2026-11-30T99', '--until', '2026-11-30', '--out', '/tmp/x']).status, 2);
+});
+
+test('extract.js: an impossible calendar date exits 2', () => {
+  assert.strictEqual(cli(['--since', '2026-13-45', '--until', '2026-11-30', '--out', '/tmp/x']).status, 2);
+});
+
+test('extract.js: since after until exits 2', () => {
+  const result = cli(['--since', '2026-12-02', '--until', '2026-12-01', '--out', '/tmp/x']);
+  assert.strictEqual(result.status, 2);
+  assert.ok(/since/.test(result.stderr));
+});
+
+test('run: an unreadable session is counted and flagged on its session line', () => {
+  const base = makeTempDir('dhpk-tr-unread-');
+  const claudeRoot = path.join(base, 'claude');
+  fs.mkdirSync(path.join(claudeRoot, '-proj-a', 'x.jsonl'), { recursive: true });
+  const stamp = new Date('2026-11-30T12:00:00');
+  fs.utimesSync(path.join(claudeRoot, '-proj-a', 'x.jsonl'), stamp, stamp);
+  const out = path.join(base, 'o');
+  const summary = extract.run({
+    claudeRoot, codexRoot: path.join(base, 'none'), since: '2026-11-30', until: '2026-11-30',
+    out, excludeProjects: [], maxExcerpt: 400,
+  });
+  assert.strictEqual(summary.skipped.unreadable, 1);
+  const [session] = fs.readFileSync(path.join(out, 'sessions.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.strictEqual(session.error, 'EISDIR');
+});
+
+test('run: --project also matches a claude dir whose encoded name ends with -project', () => {
+  const t = fixtureTree();
+  const out = path.join(makeTempDir('dhpk-tr-proj-'), 'o');
+  const summary = extract.run({
+    claudeRoot: t.claudeRoot, codexRoot: t.codexRoot, since: '2026-11-30', until: '2026-11-30',
+    out, excludeProjects: [], maxExcerpt: 400, project: 'proj-a',
+  });
+  assert.strictEqual(summary.sessions, 1);
+});
+
+test('extract.js: --project with no matches warns on stderr', () => {
+  const t = fixtureTree();
+  const out = path.join(makeTempDir('dhpk-tr-proj-'), 'o');
+  const result = cli([
+    '--since', '2026-11-30', '--until', '2026-11-30', '--out', out, '--project', 'nonesuch',
+    '--claude-root', t.claudeRoot, '--codex-root', t.codexRoot,
+  ]);
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.ok(/no sessions/i.test(result.stderr));
+});
+
+test('extract.js: output files are mode 0600', () => {
+  const t = fixtureTree();
+  const out = path.join(makeTempDir('dhpk-tr-mode-'), 'o');
+  const result = cli([
+    '--since', '2026-11-30', '--until', '2026-11-30', '--out', out,
+    '--claude-root', t.claudeRoot, '--codex-root', t.codexRoot,
+  ]);
+  assert.strictEqual(result.status, 0, result.stderr);
+  for (const name of ['sessions.jsonl', 'candidates.jsonl']) {
+    assert.strictEqual(fs.statSync(path.join(out, name)).mode & 0o777, 0o600);
+  }
+});
+
+test('SIGNALS: bare single characters no longer match, phrases do', () => {
+  const names = (text) => extract.SIGNALS.filter((s) => s.re.test(text)).map((s) => s.name);
+  assert.deepStrictEqual(names('別'), []);
+  assert.deepStrictEqual(names('錯'), []);
+  assert.deepStrictEqual(names('停'), []);
+  assert.ok(names('別再這樣').includes('negation'));
+  assert.ok(names('不要這樣').includes('negation'));
+  assert.ok(names('不對').includes('wrong'));
+  assert.ok(names('搞錯了').includes('wrong'));
+  assert.ok(names('先停').includes('stop'));
+  assert.ok(names('停止').includes('stop'));
 });
 
 test('parseArgs: accepts --flag=value and --flag value forms', () => {

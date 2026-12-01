@@ -18,8 +18,11 @@ sessions it came from.
    `extract.js` (not shipped in the Directory Plugin).
    It streams Claude Code transcripts and Codex rollouts, skips claude-mem
    observer sessions, redacts secrets, and writes `sessions.jsonl` and
-   `candidates.jsonl`. Record its JSON summary. If the candidate ratio is above
-   5% of events, report that and narrow the window before classifying.
+   `candidates.jsonl`. Record its JSON summary. The ratio is candidates per
+   transcript record; if it is above 5%, report that and narrow the window
+   before classifying. `--project` matches the Claude project dir name, a Claude
+   dir name ending in `-<project>`, or the Codex cwd basename; zero matches
+   print a warning on stderr.
 3. **Classify.** Follow [`references/classify-protocol.md`](references/classify-protocol.md):
    split candidates into at most 8 batches for fast read-only sub-agents, then
    send doubtful clusters to one stronger verifier. Without a sub-agent tool,

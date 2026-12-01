@@ -10,7 +10,7 @@ const path = require('node:path');
 const { StringDecoder } = require('node:string_decoder');
 
 const CHUNK_BYTES = 64 * 1024;
-const ERROR_TEXT_MAX = 500;
+const ERROR_TEXT_MAX = 4000;
 const FIRST_LINE_MAX_BYTES = 1024 * 1024;
 
 function isRecord(value) {
@@ -350,7 +350,7 @@ function listClaudeFiles(root, excluded, from, to) {
     if (!dirent.isDirectory() || excluded.has(dirent.name)) continue;
     const dir = path.join(root, dirent.name);
     for (const entry of safeReaddir(dir)) {
-      if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
+      if (!entry.name.endsWith('.jsonl')) continue;
       const file = path.join(dir, entry.name);
       const mtimeMs = safeMtimeMs(file);
       if (inWindow(mtimeMs, from, to)) out.push({ host: 'claude-code', project: dirent.name, file, mtimeMs });

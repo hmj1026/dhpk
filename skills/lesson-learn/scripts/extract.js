@@ -7,7 +7,7 @@
 //
 //   node extract.js --since YYYY-MM-DD --until YYYY-MM-DD --out DIR
 //        [--claude-root DIR] [--codex-root DIR] [--exclude-project NAME ...]
-//        [--max-excerpt N]
+//        [--project NAME] [--max-excerpt N]
 //
 // Writes DIR/sessions.jsonl and DIR/candidates.jsonl and prints a JSON summary.
 // Exit 2 on a usage error.
@@ -24,29 +24,54 @@ const SIGNALS = [
   { name: 'subagent', re: /子代理|sub-?agent/i },
   { name: 'dispatch', re: /派(?:發|送|給)/ },
   { name: 'agent', re: /\bagents?\b/i },
-  { name: 'negation', re: /不要|別/ },
-  { name: 'wrong', re: /錯|\bwrong\b/i },
+  { name: 'negation', re: /不要|別再/ },
+  { name: 'wrong', re: /不對|搞錯|錯了|\bwrong\b/i },
   { name: 'redo', re: /重來|\bagain\b|\binstead\b/i },
   { name: 'why', re: /為什麼|\bwhy did\b/i },
-  { name: 'stop', re: /\bstop\b|停/i },
+  { name: 'stop', re: /\bstop\b|停止|先停/i },
   { name: 'forgot', re: /忘了|\bforgot\b/i },
   { name: 'remind', re: /提醒|\bremind/i },
 ];
 
+const MASK = '[REDACTED]';
+const PREFIXED = 'sk-ant-|sk-|ghp_|github_pat_|gh[osur]_|xox[abprs]-|AKIA|AIza|npm_|eyJ';
+
+// Order matters: structured credentials first, then generic assignments, then
+// emails. Each entry is [pattern, replacement].
 const REDACTIONS = [
-  /sk-[A-Za-z0-9_-]{16,}/g,
-  /ghp_[A-Za-z0-9]{20,}/g,
-  /AKIA[0-9A-Z]{16}/g,
-  /Bearer\s+\S+/g,
-  /password=\S+/gi,
-  /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, MASK],
+  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi, `$1${MASK}@`],
+  [/eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, MASK],
+  [/github_pat_[A-Za-z0-9_]{20,}/g, MASK],
+  [/gh[opsur]_[A-Za-z0-9]{20,}/g, MASK],
+  [/xox[abprs]-[A-Za-z0-9-]{10,}/g, MASK],
+  [/sk-ant-[A-Za-z0-9_-]+/g, MASK],
+  [/sk-[A-Za-z0-9_-]{16,}/g, MASK],
+  [/sk_(?:live|test)_[A-Za-z0-9]{8,}/g, MASK],
+  [/npm_[A-Za-z0-9]{20,}/g, MASK],
+  [/AIza[0-9A-Za-z_-]{20,}/g, MASK],
+  [/AKIA[0-9A-Z]{16}/g, MASK],
+  [/\bbearer\s+\S+/gi, MASK],
+  [/\bbasic\s+(?=[A-Za-z0-9+/]*(?:[0-9+/]|[A-Z][a-z0-9+/]*[A-Z]))[A-Za-z0-9+/]{8,}=*/gi, MASK],
+  [/\b[\w-]*(?:api[_-]?key|secret|token|passw(?:or)?d|authorization)[\w-]*["']?\s*[:=]\s*["']?[^\s"',;]+["']?/gi, MASK],
+  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, MASK],
+  // A prefixed secret cut off by truncation at the end of the string.
+  [new RegExp(`(?:${PREFIXED})[A-Za-z0-9_.-]*$`), MASK],
 ];
 
 function redact(text) {
-  return REDACTIONS.reduce((acc, re) => acc.replace(re, '[REDACTED]'), String(text));
+  return REDACTIONS.reduce((acc, [re, replacement]) => acc.replace(re, replacement), String(text));
 }
 
 class UsageError extends Error {}
+
+function isCalendarDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [y, m, d] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
 
 function parseArgs(argv) {
   const opts = { excludeProjects: [], maxExcerpt: DEFAULT_MAX_EXCERPT };
@@ -67,11 +92,13 @@ function parseArgs(argv) {
     else if (flag === '--max-excerpt') opts.maxExcerpt = Number(value);
     else opts[flag.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = value;
   }
-  const dateRe = /^\d{4}-\d{2}-\d{2}/;
   for (const key of ['since', 'until', 'out']) {
     if (!opts[key]) throw new UsageError(`--${key} is required`);
   }
-  if (!dateRe.test(opts.since) || !dateRe.test(opts.until)) throw new UsageError('--since/--until must be ISO dates');
+  for (const key of ['since', 'until']) {
+    if (!isCalendarDate(opts[key])) throw new UsageError(`--${key} must be a valid YYYY-MM-DD date`);
+  }
+  if (opts.since > opts.until) throw new UsageError('--since must not be after --until');
   if (!Number.isInteger(opts.maxExcerpt) || opts.maxExcerpt < 1) throw new UsageError('--max-excerpt must be a positive integer');
   opts.claudeRoot = opts.claudeRoot || path.join(os.homedir(), '.claude', 'projects');
   opts.codexRoot = opts.codexRoot || path.join(os.homedir(), '.codex', 'sessions');
@@ -116,10 +143,22 @@ function candidatesFor(item, events, maxExcerpt) {
   return out;
 }
 
+// --project matches the stored project name, or a Claude dir whose encoded
+// name ends with "-<project>" (Claude encodes a path as dash-joined segments).
+function matchesProject(item, project) {
+  if (item.project === project) return true;
+  return item.host === 'claude-code' && item.project.endsWith(`-${project}`);
+}
+
 function isExcluded(item, opts) {
-  if (opts.project && item.project !== opts.project) return true;
+  if (opts.project && !matchesProject(item, opts.project)) return true;
   if (opts.excludeProjects.includes(item.project)) return true;
   return item.host === 'claude-code' && item.project.includes(OBSERVER_MARKER);
+}
+
+function writePrivate(file, content) {
+  fs.writeFileSync(file, content, { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
 }
 
 function run(opts) {
@@ -134,13 +173,14 @@ function run(opts) {
   fs.mkdirSync(opts.out, { recursive: true });
   const sessionLines = [];
   const candidateLines = [];
-  const skipped = { corruptJson: 0, unknown: 0 };
+  const skipped = { corruptJson: 0, unknown: 0, unreadable: 0 };
   let totalRecords = 0;
   for (const item of files) {
     const read = item.host === 'codex' ? readCodexRollout(item.file) : readClaudeSession(item.file);
     totalRecords += read.records;
     skipped.corruptJson += read.skipped.corruptJson;
     skipped.unknown += read.skipped.unknown;
+    if (read.error) skipped.unreadable += 1;
     sessionLines.push(JSON.stringify({
       host: item.host,
       project: item.project,
@@ -148,12 +188,13 @@ function run(opts) {
       file: item.file,
       counts: countKinds(read.events),
       skipped: read.skipped,
+      ...(read.error ? { error: read.error } : {}),
     }));
     for (const candidate of candidatesFor(item, read.events, opts.maxExcerpt)) candidateLines.push(JSON.stringify(candidate));
   }
   const join = (lines) => (lines.length ? `${lines.join('\n')}\n` : '');
-  fs.writeFileSync(path.join(opts.out, 'sessions.jsonl'), join(sessionLines));
-  fs.writeFileSync(path.join(opts.out, 'candidates.jsonl'), join(candidateLines));
+  writePrivate(path.join(opts.out, 'sessions.jsonl'), join(sessionLines));
+  writePrivate(path.join(opts.out, 'candidates.jsonl'), join(candidateLines));
   return {
     sessions: files.length,
     records: totalRecords,
@@ -165,14 +206,19 @@ function run(opts) {
 
 function main(argv) {
   let opts;
+  let summary;
   try {
     opts = parseArgs(argv);
+    summary = run(opts);
   } catch (error) {
-    if (!(error instanceof UsageError)) throw error;
-    process.stderr.write(`extract.js: ${error.message}\nusage: extract.js --since D --until D --out DIR [--claude-root DIR] [--codex-root DIR] [--exclude-project NAME] [--max-excerpt N]\n`);
+    if (!(error instanceof UsageError) && !(error instanceof TypeError)) throw error;
+    process.stderr.write(`extract.js: ${error.message}\nusage: extract.js --since D --until D --out DIR [--project NAME] [--claude-root DIR] [--codex-root DIR] [--exclude-project NAME] [--max-excerpt N]\n`);
     return 2;
   }
-  process.stdout.write(`${JSON.stringify(run(opts))}\n`);
+  if (opts.project && summary.sessions === 0) {
+    process.stderr.write(`extract.js: warning: no sessions matched --project "${opts.project}"\n`);
+  }
+  process.stdout.write(`${JSON.stringify(summary)}\n`);
   return 0;
 }
 

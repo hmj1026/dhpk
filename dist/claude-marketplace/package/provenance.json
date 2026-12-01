@@ -2863,7 +2863,7 @@
       "sourcePath": "skills/lesson-learn/SKILL.md",
       "destination": "skills/lesson-learn/SKILL.md",
       "kind": "entry",
-      "sha256": "efa1d544eb76693bf417996649e430bb48b68bf58363b17076399c2c1b13a8a8"
+      "sha256": "73449bc4b1d9c1399a5b673b1a531f9b72439f88235ece5a64d0b7fd347ca0e4"
     },
     {
       "skillId": "lesson-learn",
@@ -2903,7 +2903,7 @@
       "sourcePath": "skills/lesson-learn/scripts/extract.js",
       "destination": "skills/lesson-learn/scripts/extract.js",
       "kind": "entry",
-      "sha256": "e3cdff62f590699ae807603fcaddbe994072c1a2479b42fd23af71675793116c"
+      "sha256": "51684e534322405dd02af4f5f6ea2b6ebf49583a1331921a222cde77ad2456d5"
     },
     {
       "skillId": "lesson-learn",
@@ -2911,7 +2911,7 @@
       "sourcePath": "skills/lesson-learn/scripts/lib/transcript-reader.js",
       "destination": "skills/lesson-learn/scripts/lib/transcript-reader.js",
       "kind": "entry",
-      "sha256": "5a9e0ee59286cca514d24e3f44fbbd03431b25ec75d68e1ae11a04ca12386caa"
+      "sha256": "51e6fa8ba7f10c2a6ca4f64760bd44fce5609f18b53cb756ff2842eaa26ea78c"
     },
     {
       "skillId": "library-author",
