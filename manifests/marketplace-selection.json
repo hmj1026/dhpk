@@ -224,6 +224,13 @@
       "selection": "host-only"
     },
     {
+      "id": "lesson-learn",
+      "authority": "workspace-write",
+      "kind": "entry",
+      "owner": "lesson-learn",
+      "selection": "common"
+    },
+    {
       "id": "react",
       "authority": "workspace-write",
       "kind": "reference",

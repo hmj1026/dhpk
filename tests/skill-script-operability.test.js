@@ -46,6 +46,7 @@ const EXPECTED_REMAINING_ENTRIES = Object.freeze({
   'remaining-change-verdict-review-cli-stub': ['change-verdict', 'scripts/review-cli.sh'],
   'remaining-flow-guide-pre-route-local-table': ['flow-guide', 'scripts/pre-route.sh'],
   'remaining-git-smart-commit-collect-changes-scope-readonly': ['git-smart-commit', 'scripts/collect-changes.js'],
+  'remaining-lesson-learn-extract-redacted-candidates': ['lesson-learn', 'scripts/extract.js'],
 });
 
 function ignored(name) {
@@ -190,6 +191,8 @@ const CLASSIFICATION = Object.freeze({
   // No --help parser; unknown argv asks which Laravel version (exit 2).
   'laravel/scripts/resolve-version.js': { kind: 'cli', args: ['--help'], expectedStatus: 2 },
   'laravel/scripts/version-resolver.js': { kind: 'module', reason: 'require()\'d family resolver, CLI is resolve-version.js' },
+  'lesson-learn/scripts/extract.js': { kind: 'cli', remainingEntry: true },
+  'lesson-learn/scripts/lib/transcript-reader.js': { kind: 'module', reason: 'library under scripts/lib/' },
   'opsx-apply-resume/scripts/detect-phase.sh': { kind: 'cli', args: [], expectedStatus: 0 },
   'opsx-apply-resume/scripts/extract-compact.sh': { kind: 'cli', args: [], expectedStatus: 1 },
   'opsx-apply-resume/scripts/lib/portable-sed.sh': { kind: 'module', reason: 'library under scripts/lib/' },

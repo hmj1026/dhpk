@@ -123,6 +123,7 @@ const COMMON_PROJECTION_SKILLS = Object.freeze([
   'flow-guide',
   'git-smart-commit',
   'git-worktree',
+  'lesson-learn',
   'precommit',
   'proposal-analyze',
   'release-creator',
@@ -161,7 +162,7 @@ test('every install profile declares a projection set for the cursor and codex-s
   }
 });
 
-test('the common profile projects the exact 15 core skills into Cursor and Codex-sync', () => {
+test('the common profile projects the exact 16 core skills into Cursor and Codex-sync', () => {
   const declared = readProjectionSets(ROOT).profiles.common;
   for (const host of PROJECTION_HOSTS) {
     assert.deepStrictEqual(declared[host], COMMON_PROJECTION_SKILLS,

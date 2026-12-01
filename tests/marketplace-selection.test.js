@@ -59,10 +59,10 @@ test('optional library-author publishes only to its declared hosts and stays out
   }
 });
 
-test('the accepted catalog compiles to 15 public entries with every child folded under its owner', () => {
+test('the accepted catalog compiles to 16 public entries with every child folded under its owner', () => {
   const result = compile();
   assert.deepStrictEqual(result.errors, []);
-  assert.strictEqual(result.publicEntries.length, 15);
+  assert.strictEqual(result.publicEntries.length, 16);
   const folded = Object.values(result.bundledChildren).reduce((total, children) => total + children.length, 0);
   assert.strictEqual(folded, 22);
   for (const owner of Object.keys(result.bundledChildren)) {
@@ -75,7 +75,7 @@ test('the accepted catalog compiles to 15 public entries with every child folded
 test('the publication view preserves full catalog descriptors and folds all common children', () => {
   const result = compilePublication();
   assert.deepStrictEqual(result.errors, []);
-  assert.strictEqual(result.publicEntries.length, 15);
+  assert.strictEqual(result.publicEntries.length, 16);
   assert.strictEqual(Object.values(result.bundledChildren).reduce((total, rows) => total + rows.length, 0), 22);
   assert.strictEqual(result.hostOnly.length, 0);
   assert.strictEqual(result.withdrawn.length, 0);
@@ -101,7 +101,7 @@ test('common entries ignore old inventory surface membership in a host view', ()
   const result = compilePublication({ inventory, hostSurface: 'agent-plugin' });
   assert.deepStrictEqual(result.errors, []);
   assert.ok(result.publicEntries.some((entry) => entry.id === 'flow-drive'));
-  assert.strictEqual(result.publicEntries.length, 15);
+  assert.strictEqual(result.publicEntries.length, 16);
 });
 
 test('host-only rows follow the requested inventory surface and no surface is implied', () => {

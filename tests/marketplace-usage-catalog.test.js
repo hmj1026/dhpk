@@ -13,7 +13,7 @@ const inventory = read('manifests/distribution-inventory.json');
 const selection = read('manifests/marketplace-selection.json');
 const publicNames = [
   'change-verdict', 'code-trace', 'create-pr', 'diff-review', 'doc-maintain', 'flow-drive',
-  'flow-guide', 'git-smart-commit', 'git-worktree', 'precommit',
+  'flow-guide', 'git-smart-commit', 'git-worktree', 'lesson-learn', 'precommit',
   'proposal-analyze', 'release-creator', 'repo-verify', 'tdd-workflow',
   'ui-ux-verify',
 ];
@@ -22,7 +22,7 @@ function view() {
   return selectionApi.compileMarketplacePublicationView({ inventory, selection });
 }
 
-test('official usage lists exactly the fifteen approved public owners', () => {
+test('official usage lists exactly the sixteen approved public owners', () => {
   const catalog = compileSkillUsageCatalog({ inventory, publicationView: view() });
   assert.deepStrictEqual(catalog.entries.map((entry) => entry.name).sort(), publicNames);
   assert.strictEqual(catalog.runtimeIndex.targets['dep-audit'], undefined);

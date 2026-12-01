@@ -82,6 +82,16 @@
     "harness-setup": {
       "invocationClass": "explicit-only"
     },
+    "lesson-learn": {
+      "invocationClass": "explicit-only",
+      "next": {
+        "BLOCKED": "none",
+        "FAIL": "none",
+        "NOT_RUN": "none",
+        "PASS": "none",
+        "UNAVAILABLE": "none"
+      }
+    },
     "library-author": {
       "invocationClass": "implicit-eligible"
     },

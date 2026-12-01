@@ -2085,6 +2085,64 @@
       }
     },
     {
+      "id": "lesson-learn",
+      "name": "lesson-learn",
+      "name_style": "portable-skill",
+      "path": "skills/lesson-learn",
+      "capability_id": "dhpk.skill.lesson-learn",
+      "lifecycle": "promoted",
+      "tier": "core",
+      "profiles": [
+        "core"
+      ],
+      "invocation_class": "explicit-only",
+      "surfaces": [
+        "claude-core",
+        "codex-sync",
+        "codex-native",
+        "cursor-sync"
+      ],
+      "usage": {
+        "display_name": "Lesson Learn",
+        "summary": "Review agent session logs and propose evidence-backed fixes",
+        "syntax": "$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]",
+        "input_kind": "none",
+        "invocation_class": "explicit-only",
+        "effect_authority": "workspace-write",
+        "inputs": [],
+        "actions": [],
+        "options": [
+          {
+            "id": "since",
+            "syntax": "--since=<YYYY-MM-DD>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "First day of the session window"
+          },
+          {
+            "id": "until",
+            "syntax": "--until=<YYYY-MM-DD>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "Last day of the session window, inclusive"
+          },
+          {
+            "id": "project",
+            "syntax": "--project=<dir>",
+            "value_kind": "string",
+            "required": false,
+            "summary": "Limit to one session project directory"
+          }
+        ],
+        "examples": [
+          {
+            "prompt": "$lesson-learn --since=2026-11-01 --until=2026-11-30",
+            "summary": "Review one month of sessions and propose improvements"
+          }
+        ]
+      }
+    },
+    {
       "id": "react",
       "name": "react",
       "name_style": "portable-family",
@@ -3189,6 +3247,7 @@
       "git-worktree",
       "issue-analyze",
       "js-static-checks",
+      "lesson-learn",
       "merge-prep",
       "opsx-apply-resume",
       "pr-summary",
@@ -3219,6 +3278,7 @@
       "harness-setup",
       "issue-analyze",
       "js-static-checks",
+      "lesson-learn",
       "merge-prep",
       "opsx-apply-resume",
       "pr-summary",
@@ -3249,6 +3309,7 @@
       "git-worktree",
       "issue-analyze",
       "js-static-checks",
+      "lesson-learn",
       "merge-prep",
       "opsx-apply-resume",
       "pr-summary",
@@ -3279,6 +3340,7 @@
       "harness-setup",
       "issue-analyze",
       "js-static-checks",
+      "lesson-learn",
       "merge-prep",
       "opsx-apply-resume",
       "pr-summary",
@@ -5594,6 +5656,7 @@
           "git-worktree",
           "issue-analyze",
           "js-static-checks",
+          "lesson-learn",
           "merge-prep",
           "opsx-apply-resume",
           "pr-summary",

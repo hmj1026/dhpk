@@ -32,6 +32,7 @@ const COMMON_SKILL_IDS = [
   'tdd',
   'create-pr',
   'git-worktree',
+  'lesson-learn',
   'proposal-analyze',
   'doc-maintain',
   'precommit',
