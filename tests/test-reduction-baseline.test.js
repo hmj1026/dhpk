@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 
 test('writes test line counts, hook size, and script coverage', () => {
@@ -20,6 +20,7 @@ test('writes test line counts, hook size, and script coverage', () => {
       '.coverage/coverage-summary.json': JSON.stringify({
         total: { lines: { total: 4, covered: 3, pct: 75 } },
         [path.join(root, 'scripts/example.js')]: { lines: { pct: 75 } },
+        [path.join(root, 'scripts/uncovered.js')]: { lines: { pct: 0 } },
         [path.join(root, 'scripts-other/excluded.js')]: { lines: { pct: 0 } },
       }),
     };
@@ -40,9 +41,22 @@ test('writes test line counts, hook size, and script coverage', () => {
       hookTestLines: 3,
       scriptCoverage: {
         lines: { total: 4, covered: 3, pct: 75 },
-        linePctByFile: { 'scripts/example.js': 75 },
+        linePctByFile: { 'scripts/example.js': 75, 'scripts/uncovered.js': 0 },
       },
     });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('exits 2 with guidance when the coverage summary is missing', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-reduction-baseline-missing-'));
+  const script = path.resolve(__dirname, '../scripts/ci/test-reduction-baseline.js');
+
+  try {
+    const result = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 2);
+    assert.ok(result.stderr.includes('run `npm run coverage` first'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
