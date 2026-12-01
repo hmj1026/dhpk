@@ -377,13 +377,13 @@ test('inventory regeneration preserves the project projection contract', () => {
     assert.strictEqual(first.selection.currentAgentPlugin.surface, FIXTURE.currentSelection.surface);
     const historicalAgentIds = FIXTURE.currentSelection.selectedStableIds.filter((id) => !id.startsWith('gitnexus-') && !['harness-govern', 'harness-audit', 'skill-scope', 'session-usage-audit', 'project-setup', 'prompt-optimize', 'opsx-apply-goal'].includes(id));
     const expectedCurrentAgentIds = currentFamilyIds(historicalAgentIds);
-    assert.deepStrictEqual(first.selection.currentAgentPlugin.selectedStableIds, expectedCurrentAgentIds);
+    assert.deepStrictEqual(first.selection.currentAgentPlugin.selectedStableIds, [...expectedCurrentAgentIds, 'diff-review'].sort());
     assert.strictEqual(first.selection.currentAgentPlugin.evidenceOnly, FIXTURE.currentSelection.evidenceOnly);
     assert.strictEqual(first.selection.currentAgentPlugin.portableCoreExpansion, FIXTURE.currentSelection.portableCoreExpansion);
     assert.strictEqual(first.selection.currentAgentPlugin.contract, FIXTURE.currentSelection.contract);
     const codex = first.hosts.find((host) => host.host === 'Codex');
     assert.strictEqual(codex.selection.count, codex.selection.selectedStableIds.length);
-    assert.deepStrictEqual(codex.selection.selectedStableIds, currentFamilyIds([...FIXTURE.compatibilityMatrix.currentCodexSyncSubset.selectedStableIds.filter((id) => !['harness-govern', 'harness-audit', 'skill-scope'].includes(id)), 'change-verdict', 'ui-ux-verify']));
+    assert.deepStrictEqual(codex.selection.selectedStableIds, currentFamilyIds([...FIXTURE.compatibilityMatrix.currentCodexSyncSubset.selectedStableIds.filter((id) => !['harness-govern', 'harness-audit', 'skill-scope'].includes(id)), 'change-verdict', 'diff-review', 'ui-ux-verify']));
     assert.strictEqual(first.selection.portableCore.declared, true);
     assert.strictEqual(first.selection.portableCore.profileId, FIXTURE.portableCore.profileId);
     assert.deepStrictEqual(first.selection.portableCore.selectedStableIds, expectedCurrentAgentIds.map((id) => id === 'library-author' ? 'skill:library-author' : id).sort());

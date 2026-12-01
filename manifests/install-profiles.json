@@ -30,9 +30,9 @@
       "modules": [],
       "skillIds": [
         "change-verdict",
-        "diff-review",
         "code-trace",
         "create-pr",
+        "diff-review",
         "doc-maintain",
         "flow-drive",
         "flow-guide",
