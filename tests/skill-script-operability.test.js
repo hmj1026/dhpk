@@ -192,6 +192,8 @@ const CLASSIFICATION = Object.freeze({
   'laravel/scripts/resolve-version.js': { kind: 'cli', args: ['--help'], expectedStatus: 2 },
   'laravel/scripts/version-resolver.js': { kind: 'module', reason: 'require()\'d family resolver, CLI is resolve-version.js' },
   'lesson-learn/scripts/extract.js': { kind: 'cli', remainingEntry: true },
+  'lesson-learn/scripts/lib/guard-blocks.js': { kind: 'module', reason: 'library under scripts/lib/' },
+  'lesson-learn/scripts/lib/read-targets.js': { kind: 'module', reason: 'library under scripts/lib/' },
   'lesson-learn/scripts/lib/transcript-reader.js': { kind: 'module', reason: 'library under scripts/lib/' },
   'opsx-apply-resume/scripts/detect-phase.sh': { kind: 'cli', args: [], expectedStatus: 0 },
   'opsx-apply-resume/scripts/extract-compact.sh': { kind: 'cli', args: [], expectedStatus: 1 },
