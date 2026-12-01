@@ -10,6 +10,7 @@
         "flow-guide",
         "code-trace",
         "change-verdict",
+        "diff-review",
         "flow-drive",
         "git-smart-commit",
         "release-creator",
@@ -25,12 +26,13 @@
       "compatibilityMode": "profile"
     },
     "codex-native": {
-      "description": "Formal selection identity for the Codex native package, which is the Public Plugin tree: its skill set is exactly the 14 public catalog entries; this is package-specific and does not change the common installation default.",
+      "description": "Formal selection identity for the Codex native package, which is the Public Plugin tree: its skill set is exactly the public catalog entries; this is package-specific and does not change the common installation default.",
       "modules": [],
       "skillIds": [
         "change-verdict",
         "code-trace",
         "create-pr",
+        "diff-review",
         "doc-maintain",
         "flow-drive",
         "flow-guide",
@@ -108,6 +110,7 @@
       "modules": [],
       "skillIds": [
         "change-verdict",
+        "diff-review",
         "code-trace",
         "flow-drive",
         "flow-guide"
@@ -140,6 +143,7 @@
         "flow-guide",
         "code-trace",
         "change-verdict",
+        "diff-review",
         "composer-package-hygiene",
         "deploy-list",
         "flow-drive",
@@ -208,6 +212,7 @@
         "flow-guide",
         "code-trace",
         "change-verdict",
+        "diff-review",
         "composer-package-hygiene",
         "deploy-list",
         "flow-drive",

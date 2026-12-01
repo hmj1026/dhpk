@@ -47,8 +47,9 @@ fixed point for every follow-up read.
 ## Code-only evidence
 
 Assess Standards and Spec separately as described by the sibling
-`review-common.md`. Report unavailable evidence as a visible gap and use the
-sibling `review-rubric.md` for the final verdict.
+`review-common.md`, using the `PASS`, `FAIL`, `NOT_RUN`, or `BLOCKED` axis
+verdicts. Report unavailable evidence as a visible gap and use the sibling
+`review-rubric.md` for the final verdict.
 ```
 
 ## Variant: Document Review

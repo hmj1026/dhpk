@@ -366,9 +366,6 @@
         "agents/openai.yaml",
         "references/actions/deps.md",
         "references/actions/pending.md",
-        "references/code/codex-prompt-branch.md",
-        "references/code/codex-prompt-fast.md",
-        "references/code/codex-prompt-full.md",
         "references/docs/codex-prompt-doc.md",
         "references/docs/review-loop-doc.md",
         "references/risk/output-template.md",
@@ -1101,6 +1098,23 @@
       ],
       "executable_entries": [],
       "host_capabilities": []
+    },
+    "diff-review": {
+      "entry": "SKILL.md",
+      "references": [
+        "agents/openai.yaml",
+        "references/axes.md"
+      ],
+      "executable_entries": [],
+      "host_capabilities": [
+        "parallel-review-axes"
+      ],
+      "host_evidence": {
+        "parallel-review-axes": {
+          "status": "NOT_RUN",
+          "reason": "Parallel role and model dispatch requires a supported Host probe."
+        }
+      }
     }
   }
 }

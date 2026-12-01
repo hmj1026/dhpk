@@ -41,6 +41,9 @@
         "UNAVAILABLE": "none"
       }
     },
+    "diff-review": {
+      "invocationClass": "implicit-eligible"
+    },
     "doc-maintain": {
       "invocationClass": "implicit-eligible",
       "modes": [

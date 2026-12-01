@@ -441,7 +441,7 @@ test('verifyNativePackage checks per-skill tree-merkle-v1 hashes in fingerprints
     const result = validateNativeMembership({ candidateSkillNames, inventory, publicationView });
 
     assert.deepStrictEqual(publicationView.errors, []);
-    assert.strictEqual(expectedPublicIds.length, 14);
+    assert.strictEqual(expectedPublicIds.length, 15);
     assert.deepStrictEqual(result.errors, []);
     assert.ok(result.ok);
     assert.deepStrictEqual(candidateSkillNames.sort(), expectedNames);
@@ -639,11 +639,11 @@ test('verifyNativePackage checks per-skill tree-merkle-v1 hashes in fingerprints
     } finally { fs.rmSync(out, { recursive: true, force: true }); }
   });
 
-  test('Codex native generation requires the named profile for its exact 14-skill Public Plugin package', () => {
+  test('Codex native generation requires the named profile for its exact 15-skill Public Plugin package', () => {
     const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
     const profiles = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'install-profiles.json'), 'utf8'));
     const expectedIds = [
-      'change-verdict', 'code-trace', 'create-pr', 'doc-maintain', 'flow-drive', 'flow-guide',
+      'change-verdict', 'code-trace', 'create-pr', 'diff-review', 'doc-maintain', 'flow-drive', 'flow-guide',
       'git-smart-commit', 'git-worktree', 'precommit',
       'proposal-analyze', 'release-creator', 'repo-verify', 'tdd', 'ui-ux-verify',
     ].sort();
@@ -1259,7 +1259,7 @@ test('verifyNativePackage checks per-skill tree-merkle-v1 hashes in fingerprints
       const actualNames = fs.readdirSync(path.join(packageRoot, 'skills')).filter((name) => fs.existsSync(path.join(packageRoot, 'skills', name, 'SKILL.md'))).sort();
 
       assert.ok(verified.ok, verified.errors.join('\n'));
-      assert.strictEqual(commonIds.length, 14);
+      assert.strictEqual(commonIds.length, 15);
       assert.deepStrictEqual(actualNames, expectedIds.map((id) => inventoryById.get(id).name).sort());
       assert.deepStrictEqual(generated.skillIds, expectedIds);
       assert.deepStrictEqual(provenance.marketplacePublication.publicEntryIds, commonIds);

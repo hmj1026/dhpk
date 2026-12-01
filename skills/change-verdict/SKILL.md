@@ -1,7 +1,7 @@
 ---
 name: change-verdict
 description: 'Review code, PRs, security, tests, documents, change risk, pending changes, or dependency vulnerabilities. Verdicts are read-only; explicit dependency fixes go to an authorized writer. Not for source repair or architecture-only design. Output: evidence-backed findings and review status.'
-allowed-tools: 'Bash(git diff:*), Bash(git status:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git show:*), Bash(git log:*), Bash(git ls-files:*), Bash(git hash-object:*), Bash(gh pr view:*), Bash(node ${CLAUDE_SKILL_DIR}/scripts/risk-analyze.js:*), Bash(bash ${CLAUDE_SKILL_DIR}/scripts/check-unrelated-changes.sh:*), Read, Grep, Glob, Agent'
+allowed-tools: 'Bash(git diff:*), Bash(git status:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git show:*), Bash(git log:*), Bash(git ls-files:*), Bash(git hash-object:*), Bash(gh pr view:*), Bash(gh issue view:*), Bash(gh api --method GET --paginate:*), Bash(node ${CLAUDE_SKILL_DIR}/scripts/risk-analyze.js:*), Bash(bash ${CLAUDE_SKILL_DIR}/scripts/check-unrelated-changes.sh:*), Read, Grep, Glob, Agent'
 metadata:
   dhpk-capability-id: dhpk.skill.change-verdict
   dhpk-name-style: portable-family
@@ -62,16 +62,24 @@ observation and load only its local procedure.
 
 ## Procedure
 
-Follow [`references/shared/review-workflow.md`](references/shared/review-workflow.md)
+For `code`, invoke the installed `diff-review` skill with the requested
+scope, fixed point, and any explicit specification locator. Use its pinned
+scope for an explicitly requested CLI second opinion. Return its Standards
+and Spec report unchanged, including Spec `NOT_RUN` when no spec is found.
+Derive the final change-verdict gate from the axis verdicts with the
+[verdict rubric](references/shared/review-rubric.md): a P0 or P1 finding on
+any axis gives `BLOCKED`; a `BLOCKED` axis leaves the evidence set
+insufficient, which gives `INCONCLUSIVE`; all completed axes without P0 or P1
+findings give `READY`, and a Spec `NOT_RUN` is stated as an evidence gap in
+that verdict. Keep findings within their original axes. If
+`diff-review` is unavailable, report `UNAVAILABLE` with the missing capability.
+
+For the remaining modes, follow [`references/shared/review-workflow.md`](references/shared/review-workflow.md)
 for scope resolution, fixed-point handling, evidence collection, and aggregation.
 It owns the shared read-only sequence.
 
 Load only the selected mode's references:
 
-- `code`: use the branch prompt for a branch scope; otherwise use the fast or
-  full prompt matching the selected depth. The shared code research instructions
-  own Git reads; apply the code-only Standards and Spec status rules in
-  [`references/shared/review-common.md`](references/shared/review-common.md).
 - `pr`: read PR metadata and use `bash ${CLAUDE_SKILL_DIR}/scripts/check-unrelated-changes.sh` only as a
   read-only advisory scan when PR metadata is available.
 - `security`: use `references/security/codex-prompt-security.md` and label
@@ -89,9 +97,8 @@ Load only the selected mode's references:
 `${CLAUDE_SKILL_DIR}` is the directory containing this `SKILL.md`. Claude substitutes it in these helper commands and in `allowed-tools`. Hosts that do not substitute it, and references that write `$SKILL_DIR`, resolve that same directory. The working
 directory stays the consumer repository. `risk-analyze.js` and `check-unrelated-changes.sh` are the helper paths granted by `allowed-tools`; the grant is not unrestricted Bash. `codex review` and `review-cli.sh` stay explicit opt-in and do not start by themselves.
 
-For every mode, report evidence gaps and use the response shape in
-[`templates/review_output.md`](templates/review_output.md). The code-only
-Standards and Spec section is omitted from all other modes. Severity and final
+For the remaining modes, report evidence gaps and use the non-code sections of
+[`templates/review_output.md`](templates/review_output.md). Severity and final
 verdict meanings are owned by
 [`references/shared/review-rubric.md`](references/shared/review-rubric.md).
 
@@ -120,18 +127,18 @@ ambient source checkout.
 - `references/shared/review-workflow.md` — shared sequence and fixed-point handling.
 - `references/shared/review-common.md` — evidence, source labels, and finding normalization.
 - `references/shared/review-rubric.md` — severity and final verdict definitions.
-- `references/shared/codex-research-instructions.md` — research guidance used by code prompts.
+- `references/shared/codex-research-instructions.md` — research guidance used by the remaining prompts.
 - `references/shared/cli-backend.md` — explicit CLI transport contract.
 - `references/actions/pending.md`, `references/actions/deps.md` — delegated
   pending review and dependency audit/remediation procedures.
-- `references/code/`, `references/security/`, `references/tests/`, `references/docs/`, `references/risk/` — mode-specific instructions.
+- `references/security/`, `references/tests/`, `references/docs/`, `references/risk/` — mode-specific instructions.
 - `scripts/review-cli.sh`, `scripts/check-unrelated-changes.sh`, `scripts/risk-analyze.js` — read-only helpers.
 
 ## Completion check
 
 - One mode or action and a readable, resolved scope are recorded.
 - The reported fixed point and evidence anchors match the reviewed snapshot.
-- Findings are normalized and ranked; missing evidence remains visible.
+- Findings have evidence anchors, and gaps remain visible.
 - Only an explicitly requested CLI opinion is reported, with its actual status.
 - Read-only observations leave repository state unchanged; an explicit
   dependency fix records the authorized writer, bounded changes, and a

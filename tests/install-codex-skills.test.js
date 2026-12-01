@@ -25,6 +25,7 @@ const COMMON_SKILL_IDS = [
   'flow-guide',
   'code-trace',
   'change-verdict',
+  'diff-review',
   'flow-drive',
   'git-smart-commit',
   'release-creator',
