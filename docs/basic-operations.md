@@ -41,7 +41,7 @@ change proposals, specifications, and task evidence live under
 `openspec/changes/`; a passing validator is not version-control delivery.
 
 If you want a one-page reference that tells you which skill/command to use first,
-also use: [技能與 Slash Command 快速速查（非專業版）](./skill-command-cheat-sheet.zh-TW.md).
+also use the [Skill & Slash Command cheat sheet](./skill-command-cheat-sheet.md) ([繁體中文](./skill-command-cheat-sheet.zh-TW.md)).
 
 When a destination is unclear and the work will span sessions, first record a
 wayfinder checkpoint with destination candidates, current frontier, and one
@@ -116,7 +116,7 @@ claude plugin install dhpk@dhpk \
   --config hook_profile=standard
 ```
 
-Pin a specific release by appending a version: `claude plugin install dhpk@dhpk@v0.6.0`. Available stacks/versions live in `manifests/module-catalog.json` (SSOT); curated module presets are in `manifests/install-profiles.json`. Docker prerequisites: see [`docs/docker-setup.md`](./docker-setup.md).
+To pin a specific release, pin the marketplace to a tag; see the [platform installation SSOT](./platform-installation.md). `claude plugin install` takes `<plugin>@<marketplace>` and has no separate version argument. Available stacks/versions live in `manifests/module-catalog.json` (SSOT); curated module presets are in `manifests/install-profiles.json`. Docker prerequisites: see [`docs/docker-setup.md`](./docker-setup.md).
 
 After install, reconfigure any time from inside Claude Code:
 
@@ -396,14 +396,14 @@ owns the requested outcome. The vocabulary and boundary are defined in
 #### Step 4: Review, Audit & Quality Gates
 
 - **Actions**:
-  - **Advisory Specialist Review**: Dispatch matching reviewers based on modified file extensions and paths:
+  - **Pending-Change Review**: A read-only review of the modified files, delegated to `code-reviewer`; `UNAVAILABLE` when that agent is absent, with no substitute:
     ```text
     /dhpk:change-verdict pending                              # review all currently modified files
     /dhpk:change-verdict pending --files="app/Models/User.php" # review designated file subset
     ```
   - **Standalone Quality Verdicts**: Evaluate code standards, security vulnerabilities, test adequacy, or change risk:
     ```text
-    /dhpk:change-verdict --mode code                  # code quality and specification conformance
+    /dhpk:change-verdict --mode code                  # code verdict via diff-review: independent Standards and Spec axes
     /dhpk:change-verdict --mode security              # OWASP security and secrets audit
     /dhpk:change-verdict --mode tests --ac-trace      # acceptance criteria traced to test results
     /dhpk:change-verdict --mode risk                  # blast radius and breaking change risk
@@ -461,7 +461,7 @@ the core capabilities used in the project-defined workflow:
 #### 1. flow-guide (Workflow Consultation, Routing & Policy Guidance)
 
 - **Purpose**: Read-only workflow consultant and routing hub. Handles navigation, policy queries, readiness verification, and bounded handoffs. Never mutates workspace code or invokes explicit-only commands.
-- **Invocation Syntax**: `/dhpk:flow-guide <action> [--go] [<query>]` (Codex: `$flow-guide <action> [--go] [<query>]`)
+- **Invocation Syntax**: `/dhpk:flow-guide <action> [--go] [--host <host>] [<query>]` (Codex: `$flow-guide <action> [--go] [--host <host>] [<query>]`)
 - **Parameter Breakdown**:
 
   | Parameter | Type / Choices | Required | Description |
@@ -473,6 +473,7 @@ the core capabilities used in the project-defined workflow:
   | `next` | Subcommand | — | Recommend the next action based on current workspace, Git branch, and status. |
   | `close` | Subcommand | — | Closeout gate check: inspect changed files, test evidence, review obligations, and open risks. |
   | `[--go]` | Boolean flag | No | Valid only with `route`. If the matched target is implicit-eligible, executes a single bounded handoff; if explicit-only, outputs the exact command syntax without executing. |
+  | `[--host <host>]` | String | No | Valid only with `next`. Selects the Host for invocation formatting and handoff; Codex passes `codex-cli`. |
   | `[query]` | String | No | Free-text task description, error symptom, or skill name. |
 
 - **Practical Examples**:
@@ -488,6 +489,9 @@ the core capabilities used in the project-defined workflow:
 
   # Query suggested next action in the current workspace
   /dhpk:flow-guide next
+
+  # Format the suggested next action for the Codex Host
+  $flow-guide next --host codex-cli
 
   # Run full closeout gate checks before committing or finalizing
   /dhpk:flow-guide close
@@ -512,6 +516,17 @@ the core capabilities used in the project-defined workflow:
 /dhpk:flow-drive --help
 ```
 
+Inside the task, Flow Drive dispatches each kind of work to a matching role when
+the Host provides one: broad search to `Explore`, multi-file root-cause
+reasoning to `deep-reasoner`, implementation from a settled spec to
+`fast-worker`, final-diff review to `diff-review`, document review to
+`doc-reviewer`, and live verification to `smoke-tester` or `qa-executor`. A
+missing role is performed inline and marked `inline` in the report. Code changes
+follow a four-stage pipeline: test first (`tdd-workflow`), simplify
+(`code-simplify`), review (`diff-review`), then fix and rerun the tests;
+docs-only and configuration-only tasks skip the first two stages. Dispatch is
+automatic and is not a user-facing selector.
+
 The previous worker, reasoner, cross-provider, planner, architect, backend, and
 programmatic runner interfaces are retired. See the
 [Flow Drive migration guide](../skills/flow-drive/references/migration.md) for
@@ -526,9 +541,9 @@ legacy dispositions and the pinned release that retains those interfaces.
   | Parameter | Type / Choices | Default | Description |
   |---|---|---|---|
   | `--mode <mode>` | `explore` \| `diagnose` \| `history` \| `select-tool` | Inferred | Trace mode. `explore` (symbols/flows), `diagnose` (bugs/regressions), `history` (Git evolution), `select-tool` (navigation tool selection). |
-  | `--depth <depth>` | `brief` \| `normal` \| `deep` | `normal` | Report verbosity and traversal depth. |
-  | `--dual` | Boolean flag | Off | Dispatches two fully isolated exploration perspectives and reconciles consensus vs differences. |
-  | `--explain` | Boolean flag | Off | Generates step-by-step explanatory prose and dataflow narrative. |
+  | `--depth <depth>` | `brief` \| `normal` \| `deep` | `normal` | `explore` mode only: report verbosity and traversal depth. |
+  | `--dual` | Boolean flag | Off | `explore` mode only: dispatches two fully isolated exploration perspectives and reconciles consensus vs differences. |
+  | `--explain` | Boolean flag | Off | `explore` mode only: generates step-by-step explanatory prose and dataflow narrative. |
   | `<target>` | String | (Required) | Symbol name, class, file path, error message, or symptom description. |
 
 - **Practical Examples**:
@@ -557,8 +572,9 @@ legacy dispositions and the pinned release that retains those interfaces.
 
   | Parameter | Type / Choices | Default | Description |
   |---|---|---|---|
-  | `--mode <mode>` | `code` \| `pr` \| `security` \| `tests` \| `docs` \| `risk` | (Required) | Review dimension. `code` (standards/spec), `pr` (PR hygiene), `security` (OWASP/secrets), `tests` (coverage), `docs` (consistency), `risk` (blast radius). |
+  | `--mode <mode>` | `code` \| `pr` \| `security` \| `tests` \| `docs` \| `risk` | (Required) | Review dimension. `code` (delegates to `diff-review` and returns its Standards and Spec axis report unchanged; `UNAVAILABLE` when `diff-review` is missing), `pr` (PR hygiene), `security` (OWASP/secrets), `tests` (coverage), `docs` (consistency), `risk` (blast radius). |
   | `--ac-trace` | Boolean flag | Off | Used in `tests` mode: traces acceptance criteria to concrete test cases and outcomes. |
+  | `--coverage` | Boolean flag | Off | Used in `tests` mode: includes coverage evidence in the review. |
   | `--second-opinion=codex-exec` | String | None | Requests an independent blind review pass via Codex CLI, presented in isolation. |
   | `[scope]` | Commit range / branch / file list | Uncommitted diff | Review scope (e.g., `HEAD~1..HEAD`, `main..feature`, or `app/Models/`). |
 
@@ -582,7 +598,7 @@ legacy dispositions and the pinned release that retains those interfaces.
 
 #### 5. change-verdict pending (Pending Changes Review)
 
-- **Purpose**: Performs a read-only review of working tree changes, using the matching available reviewers for the selected paths. If the required reviewer is unavailable, report `UNAVAILABLE`.
+- **Purpose**: Performs a read-only review of working tree changes by delegating to `code-reviewer` and relaying its report. If `code-reviewer` is unavailable, it reports `UNAVAILABLE`; no other agent or self-review substitutes.
 - **Invocation Syntax**: `/dhpk:change-verdict pending [--files=<rel-paths>]`
 - **Parameter Breakdown**:
 
@@ -602,27 +618,23 @@ legacy dispositions and the pinned release that retains those interfaces.
 #### 6. tdd-workflow (Test-Driven Development Workflow)
 
 - **Purpose**: Guides strict behavior-first unit and integration testing following RED → GREEN → REFACTOR, eliminating tautological test antipatterns.
-- **Invocation Syntax**: `/dhpk:tdd-workflow <mode> [target]`
+- **Invocation Syntax**: `/dhpk:tdd-workflow [test-generation] <task>` (Codex: `$tdd-workflow [test-generation] <task>`)
 - **Parameter Breakdown**:
 
   | Parameter | Type / Choices | Required | Description |
   |---|---|---|---|
-  | `<mode>` | `standard` \| `test-generation` \| `worker-handback` | Yes | Method mode executed by the current Host and Model. |
-  | `standard` | Mode | — | Full TDD cycle: write failing test (RED) -> minimal code to pass (GREEN) -> clean up (REFACTOR). |
-  | `test-generation` | Mode | — | Generate a minimal behavior-focused test scaffold for an existing production seam. |
-  | `worker-handback` | Mode | — | Bounded GREEN or scaffold task using the caller's settled seam and verification contract. |
-  | `[target]` | String | No | Target file, method, or production seam name. |
+  | `[test-generation]` | Optional keyword | No | Generate a minimal behavior-focused failing-test scaffold for a named production seam; production code stays unchanged unless implementation is separately requested. Omit it for the default standard TDD cycle: failing test (RED) -> minimal code to pass (GREEN) -> clean up (REFACTOR). |
+  | `<task>` | String | Yes | The behavior-first development task, or the production seam or file for `test-generation`. |
+
+  A worker handback (a bounded GREEN or scaffold task using the caller's settled seam and verification command) is chosen by the dispatching caller, not passed as an argument.
 
 - **Practical Examples**:
   ```text
-  # Initiate standard TDD cycle for a new behavior
-  /dhpk:tdd-workflow standard "lock account for 15 minutes after three invalid login attempts"
+  # Standard TDD cycle for a new behavior (default)
+  /dhpk:tdd-workflow lock account for 15 minutes after three invalid login attempts
 
-  # Generate behavior test scaffold for an existing controller
-  /dhpk:tdd-workflow test-generation "app/Http/Controllers/Api/OrderController.php"
-
-  # Current Host/Model executes a settled GREEN task and returns evidence
-  /dhpk:tdd-workflow worker-handback "tests/Unit/DiscountCalculatorTest.php"
+  # Generate a behavior test scaffold for an existing controller
+  /dhpk:tdd-workflow test-generation app/Http/Controllers/Api/OrderController.php
   ```
 
 #### 7. precommit (Pre-Commit Quality Pipeline)
@@ -730,7 +742,7 @@ legacy dispositions and the pinned release that retains those interfaces.
   | `--tag <[TAG]>` | String | Yes | Release tag metadata (must match bracket format `^\[.+\]$`, e.g. `[PROD-20261006]`). |
   | `--description "<text>"` | String | Yes | Freeform release summary. |
   | `--deploy-commits <shas>` | Comma-separated string | No | Pinned commit SHAs; diff union forms the primary deployment group. |
-  | `--anchor "<string>"` | String | No | Search source files for an inline anchor marker (mutually exclusive with `--deploy-commits`). |
+  | `--anchor "<string>"` | String | No | Search source files for an inline anchor marker (mutually exclusive with `--deploy-commits` and `--auto-detect-tag`). |
   | `--base <ref>` / `--head <ref>` | Git ref | No | Git revision comparison range (default: `main..HEAD`). |
   | `--preset <preset>` | String | No | Ecosystem preset rule (`php-yii`, `laravel`, `node`, `python`, `generic`). |
   | `--lang <en\|zh-TW>` | String | No | Output checklist language (default: `en`). |
@@ -748,20 +760,58 @@ legacy dispositions and the pinned release that retains those interfaces.
 #### 12. opsx-apply-resume (Long-Running Task Context Save & Resume)
 
 - **Purpose**: Snapshots live workspace state when approaching context/token limits in long apply sessions, and restores execution progress and verification gates in a fresh session.
-- **Invocation Syntax**: `/dhpk:opsx-apply-resume [<change-id>]`
+- **Invocation Syntax**: `/dhpk:opsx-apply-resume [save|resume] [<change-id>]`
 - **Parameter Breakdown**:
 
   | Parameter | Type | Description |
   |---|---|---|
-  | `<change-id>` | String (optional) | Target OpenSpec Change ID. If omitted, automatically detects latest active change. |
+  | `save` \| `resume` | Optional keyword | Names the task: `save` snapshots current apply progress; `resume` restores it. With only a change ID, the skill detects the phase. |
+  | `<change-id>` | String (optional) | Target OpenSpec Change ID; the handoff lives at `.scratch/<change-id>/apply-resume.md`. Without an ID, Resume selects the single saved or consuming handoff under `.scratch/`; if none exists it checks the two legacy handoff files and otherwise asks. |
 
 - **Practical Examples**:
   ```text
-  # Save live state before context exhaustion in current session
-  /dhpk:opsx-apply-resume change-refactor-auth-v2
+  # Save live state before context exhaustion in the current session
+  /dhpk:opsx-apply-resume save change-refactor-auth-v2
 
-  # Resume in-progress change in a fresh session
-  /dhpk:opsx-apply-resume
+  # Resume the single saved handoff in a fresh session
+  /dhpk:opsx-apply-resume resume
+
+  # Resume a specific change
+  /dhpk:opsx-apply-resume resume change-refactor-auth-v2
+  ```
+
+#### 13. diff-review (Standards and Spec Review of a Commit Range)
+
+- **Purpose**: Independent, read-only review of changes since a commit, branch, or merge-base. It reports one verdict per Review Axis, Standards (via `code-reviewer`) and Spec, and keeps findings with their axis. `change-verdict --mode code` wraps this skill.
+- **Invocation Syntax**: `/dhpk:diff-review <fixed-point> [spec locator]`
+- **Parameter Breakdown**:
+
+  | Parameter | Type | Required | Description |
+  |---|---|---|---|
+  | `<fixed-point>` | String | Yes | Commit, branch, or merge-base to review from; the skill asks when it is missing. |
+  | `[spec locator]` | String | No | Where to find the specification for the Spec axis (for example a tracker issue). Without a spec the Spec axis reports `NOT_RUN`. |
+
+- **Practical Examples**:
+  ```text
+  # Review the current branch against its target branch
+  /dhpk:diff-review origin/develop
+  ```
+
+#### 14. lesson-learn (Session-Log Retrospective)
+
+- **Purpose**: Explicit-only retrospective over Claude Code and Codex session logs. It finds what you had to correct, repeat, or remind the agent about, and proposes ranked environment improvements with session-id evidence. It does not review a diff, diagnose one failure, or apply fixes.
+- **Invocation Syntax**: `/dhpk:lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+- **Parameter Breakdown**:
+
+  | Parameter | Type | Required | Description |
+  |---|---|---|---|
+  | `--since=<YYYY-MM-DD>` | Date | Yes | First day of the session window. |
+  | `--until=<YYYY-MM-DD>` | Date | Yes | Last day of the session window, inclusive. |
+  | `--project=<dir>` | String | No | Limit to one session project directory. |
+
+- **Practical Examples**:
+  ```text
+  /dhpk:lesson-learn --since=2026-11-01 --until=2026-11-30
   ```
 
 ## Sync Codex CLI content

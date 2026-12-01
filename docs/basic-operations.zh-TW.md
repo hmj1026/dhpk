@@ -42,7 +42,7 @@ Claude 用 `/dhpk:<name>`，Cursor 用同步的 skill，Codex 用 `$<name>`
 目前 frontier，以及一個下一步決策。單一 session 且目的明確的請求直接進入路由。
 
 不知道先用哪一個入口時，先看：
-[技能與 Slash Command 快速速查（非專業版）](./skill-command-cheat-sheet.zh-TW.md)。
+[技能與 Slash Command 快速速查（非專業版）](./skill-command-cheat-sheet.zh-TW.md)（[English](./skill-command-cheat-sheet.md)）。
 
 ## 分發面政策
 
@@ -113,7 +113,7 @@ claude plugin install dhpk@dhpk \
   --config hook_profile=standard
 ```
 
-若要固定 release，可在最後附加版本，例如 `claude plugin install dhpk@dhpk@v0.6.0`。
+若要固定 release，請把 marketplace 固定到某個 tag，見[平台安裝 SSOT](./platform-installation.zh-TW.md)。`claude plugin install` 接受 `<plugin>@<marketplace>`，沒有獨立的版本參數。
 可用 stack／版本以 `manifests/module-catalog.json`（SSOT）為準，整理好的 bundle
 位於 `manifests/install-profiles.json`。Docker 前置條件請看
 [`docs/docker-setup.zh-TW.md`](./docker-setup.zh-TW.md)。
@@ -363,14 +363,14 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 #### 步驟四：變更審查與品質門禁
 
 - **操作**：
-  - **即時專業審查**：修改代碼後，依變更檔案路徑自動分派對應領域 Reviewer：
+  - **待審變更審查**：對修改中的檔案做唯讀審查，委派給 `code-reviewer`；該 agent 不存在時回報 `UNAVAILABLE`，不以其他方式替代：
     ```text
     /dhpk:change-verdict pending                              # 審查當前所有修改中檔案
     /dhpk:change-verdict pending --files="app/Models/User.php" # 審查指定檔案清單
     ```
   - **獨立品質裁決**：以唯讀方式評審代碼規範、安全漏洞、測試覆蓋或變更風險：
     ```text
-    /dhpk:change-verdict --mode code                  # 程式碼品質與架構規格
+    /dhpk:change-verdict --mode code                  # 經由 diff-review 的 code verdict：獨立的 Standards 與 Spec 兩軸
     /dhpk:change-verdict --mode security              # OWASP 與敏感資料審計
     /dhpk:change-verdict --mode tests --ac-trace      # 驗收條件與測試對齊
     /dhpk:change-verdict --mode risk                  # 變更爆炸半徑與破壞性風險
@@ -426,7 +426,7 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 #### 1. flow-guide（工作流諮詢、路由與政策導引）
 
 - **定位**：唯讀的工作流程顧問與路由中心。負責導航、策略查詢、狀態檢查與有界交接。不具備修改代碼或執行 explicit-only 命令的權限。
-- **呼叫語法**：`/dhpk:flow-guide <action> [--go] [<query>]`（Codex: `$flow-guide <action> [--go] [<query>]`）
+- **呼叫語法**：`/dhpk:flow-guide <action> [--go] [--host <host>] [<query>]`（Codex: `$flow-guide <action> [--go] [--host <host>] [<query>]`）
 - **參數說明**：
 
   | 參數 | 類型 / 選項 | 必填 | 說明 |
@@ -438,6 +438,7 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
   | `next` | 子指令 | — | 根據當前工作目錄、Git 分支與狀態，建議下一步行動。 |
   | `close` | 子指令 | — | 收尾門禁檢查：核對改動檔案、測試證據、Review 狀態與風險。 |
   | `[--go]` | 布林旗標 | 否 | 僅在 `route` 動作生效。若目標為可隱式執行（implicit-eligible），自動進行一次有界交接；若為 explicit-only 目標則僅提示語法。 |
+  | `[--host <host>]` | 字串 | 否 | 僅在 `next` 動作生效。選擇呼叫格式與 handoff 的 Host；Codex 傳入 `codex-cli`。 |
   | `[query]` | 字串 | 否 | 欲諮詢的任務描述、錯誤現象、或特定技能名稱。 |
 
 - **實戰範例**：
@@ -453,6 +454,9 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 
   # 查詢當前工作階段的建議下一步
   /dhpk:flow-guide next
+
+  # 以 Codex Host 的格式輸出建議的下一步
+  $flow-guide next --host codex-cli
 
   # 在準備提交或結案前進行全面門禁審核
   /dhpk:flow-guide close
@@ -477,6 +481,14 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 /dhpk:flow-drive --help
 ```
 
+在 task 內，Flow Drive 會依工作類型把工作派給 Host 提供的對應 role：廣泛搜尋給
+`Explore`，多檔根因推理給 `deep-reasoner`，依已定規格的實作給 `fast-worker`，最終 diff
+審查給 `diff-review`，文件審查給 `doc-reviewer`，live 驗證給 `smoke-tester` 或
+`qa-executor`。缺少 role 時由本身內聯完成，並在報告中標為 `inline`。程式碼變更依四階段
+管線進行：先寫測試（`tdd-workflow`）、簡化（`code-simplify`）、審查（`diff-review`），
+最後修正並重跑測試；只改文件或只改設定的 task 略過前兩階段。dispatch 是自動的，不是
+使用者可見的 selector。
+
 舊 worker、reasoner、cross-provider、planner、architect、backend 與程式化
 runner 介面均已退役。舊介面的處置與保留這些功能的固定版本，請見
 [Flow Drive 遷移指南](../skills/flow-drive/references/migration.md)。
@@ -490,9 +502,9 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
   | 參數 | 類型 / 選項 | 預設值 | 說明 |
   |---|---|---|---|
   | `--mode <mode>` | `explore` \| `diagnose` \| `history` \| `select-tool` | 自動推斷 | 追蹤模式。`explore`（探索符號/流程）、`diagnose`（排查 Bug/回歸）、`history`（Git 演進）、`select-tool`（工具挑選）。 |
-  | `--depth <depth>` | `brief` \| `normal` \| `deep` | `normal` | 報告詳盡程度。 |
-  | `--dual` | 布林旗標 | 關閉 | 派發兩個完全隔離的獨立探索視角，最後交叉比對共識與分歧。 |
-  | `--explain` | 布林旗標 | 關閉 | 針對探索目標輸出逐步的白話解釋與資料流說明。 |
+  | `--depth <depth>` | `brief` \| `normal` \| `deep` | `normal` | 僅限 `explore` 模式：報告詳盡程度。 |
+  | `--dual` | 布林旗標 | 關閉 | 僅限 `explore` 模式：派發兩個完全隔離的獨立探索視角，最後交叉比對共識與分歧。 |
+  | `--explain` | 布林旗標 | 關閉 | 僅限 `explore` 模式：針對探索目標輸出逐步的白話解釋與資料流說明。 |
   | `<target>` | 字串 | （必填） | 符號名稱、類別、檔案路徑、錯誤訊息或異常現象描述。 |
 
 - **實戰範例**：
@@ -521,8 +533,9 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
 
   | 參數 | 類型 / 選項 | 預設值 | 說明 |
   |---|---|---|---|
-  | `--mode <mode>` | `code` \| `pr` \| `security` \| `tests` \| `docs` \| `risk` | （必填） | 審查維度。`code`（代碼規範/規格）、`pr`（PR 衛生度）、`security`（OWASP 安全）、`tests`（測試覆蓋）、`docs`（文件一致）、`risk`（變更爆炸半徑）。 |
+  | `--mode <mode>` | `code` \| `pr` \| `security` \| `tests` \| `docs` \| `risk` | （必填） | 審查維度。`code`（委派給 `diff-review`，原樣回傳其 Standards 與 Spec 兩軸報告；`diff-review` 缺少時為 `UNAVAILABLE`）、`pr`（PR 衛生度）、`security`（OWASP 安全）、`tests`（測試覆蓋）、`docs`（文件一致）、`risk`（變更爆炸半徑）。 |
   | `--ac-trace` | 布林旗標 | 關閉 | 僅用於 `tests` 模式。將驗收條件逐條追蹤對應到具體測試案例與運行結果。 |
+  | `--coverage` | 布林旗標 | 關閉 | 僅用於 `tests` 模式。在審查中納入 coverage 證據。 |
   | `--second-opinion=codex-exec` | 字串 | 無 | 請求外部獨立的 Codex CLI 執行盲審第二意見，並將其結果隔離呈現。 |
   | `[scope]` | Git commit / branch / 檔案列表 | 當前未提交變更 | 審查範圍（例如 `HEAD~1..HEAD`、`main..feature` 或 `app/Models/`）。 |
 
@@ -546,7 +559,7 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
 
 #### 5. change-verdict pending（待審變更審查）
 
-- **定位**：以唯讀方式審查當前工作目錄變更，依據選取路徑使用可用的專業 Reviewer；必要 reviewer 不可用時回報 `UNAVAILABLE`。
+- **定位**：以唯讀方式審查當前工作目錄變更，委派給 `code-reviewer` 並轉述其報告；`code-reviewer` 不可用時回報 `UNAVAILABLE`，不以其他 agent 或自我審查替代。
 - **呼叫語法**：`/dhpk:change-verdict pending [--files=<rel-paths>]`
 - **參數說明**：
 
@@ -566,27 +579,23 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
 #### 6. tdd-workflow（測試驅動開發工作流）
 
 - **定位**：引導嚴格遵循 RED → GREEN → REFACTOR 的行為驅動開發流程，拒絕無效的套套邏輯測試（Tautological Tests）。
-- **呼叫語法**：`/dhpk:tdd-workflow <mode> [target]`
+- **呼叫語法**：`/dhpk:tdd-workflow [test-generation] <task>`（Codex：`$tdd-workflow [test-generation] <task>`）
 - **參數說明**：
 
   | 參數 | 類型 / 選項 | 必填 | 說明 |
   |---|---|---|---|
-  | `<mode>` | `standard` \| `test-generation` \| `worker-handback` | 是 | 由目前 Host 與 Model 執行的方法模式。 |
-  | `standard` | 模式 | — | 標準 TDD 流程。依序推進 RED（失敗測試）→ GREEN（最小通過代碼）→ REFACTOR（重構）。 |
-  | `test-generation` | 模式 | — | 針對現有生產代碼接縫，生成以可觀察行為為核心的最小測試骨架。 |
-  | `worker-handback` | 模式 | — | 依呼叫端已確認的接縫與驗證契約執行有界 GREEN 或測試骨架工作。 |
-  | `[target]` | 字串 | 否 | 目標檔案、函式或功能接縫名稱。 |
+  | `[test-generation]` | 選用關鍵字 | 否 | 針對指定的生產接縫產生最小、以可觀察行為為核心的失敗測試骨架；除非另行要求實作，否則不改動生產代碼。省略時走預設的標準 TDD 流程：失敗測試（RED）→ 最小通過代碼（GREEN）→ 重構（REFACTOR）。 |
+  | `<task>` | 字串 | 是 | 行為驅動的開發任務；`test-generation` 時則為生產接縫或檔案。 |
+
+  Worker handback（依呼叫端已確認的接縫與驗證指令執行有界 GREEN 或測試骨架工作）由派發的呼叫端選擇，不是參數。
 
 - **實戰範例**：
   ```text
-  # 啟動標準 TDD 流程實作新行為
-  /dhpk:tdd-workflow standard "使用者輸入錯誤密碼三次後鎖定帳號 15 分鐘"
+  # 以標準 TDD 流程實作新行為（預設）
+  /dhpk:tdd-workflow 使用者輸入錯誤密碼三次後鎖定帳號 15 分鐘
 
   # 針對現有 API Controller 產生可觀察行為的測試骨架
-  /dhpk:tdd-workflow test-generation "app/Http/Controllers/Api/OrderController.php"
-
-  # 機械化完成 GREEN 測試通過階段
-  /dhpk:tdd-workflow worker-handback "tests/Unit/DiscountCalculatorTest.php"
+  /dhpk:tdd-workflow test-generation app/Http/Controllers/Api/OrderController.php
   ```
 
 #### 7. precommit（提交前品質驗證管線）
@@ -694,7 +703,7 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
   | `--tag <[TAG]>` | 字串 | 是 | 發布標籤元資料（格式必須為中括號，如 `[PROD-20261006]`）。 |
   | `--description "<text>"` | 字串 | 是 | 發布簡要說明。 |
   | `--deploy-commits <shas>` | 逗號分隔字串 | 否 | 指定 Commit SHA 清單，將其 Diff 作為主要部署群組。 |
-  | `--anchor "<string>"` | 字串 | 否 | 以程式碼內的標記字串搜尋異動檔案（與 `--deploy-commits` 互斥）。 |
+  | `--anchor "<string>"` | 字串 | 否 | 以程式碼內的標記字串搜尋異動檔案（與 `--deploy-commits` 及 `--auto-detect-tag` 互斥）。 |
   | `--base <ref>` / `--head <ref>` | Git ref | 否 | 比對的 Git 範圍（預設 `main..HEAD`）。 |
   | `--preset <preset>` | 字串 | 否 | 指定技術棧規則（`php-yii`、`laravel`、`node`、`python`、`generic`）。 |
   | `--lang <zh-TW\|en>` | 字串 | 否 | 輸出語言（預設 `en`）。 |
@@ -712,20 +721,58 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
 #### 12. opsx-apply-resume（長任務跨 Context 狀態保存與接續）
 
 - **定位**：在長時間大型 OpenSpec 任務接近 Token 上限時保存現場快照，或在開啟新 Session 後恢復執行進度與門禁證據。
-- **呼叫語法**：`/dhpk:opsx-apply-resume [<change-id>]`
+- **呼叫語法**：`/dhpk:opsx-apply-resume [save|resume] [<change-id>]`
 - **參數說明**：
 
   | 參數 | 類型 | 說明 |
   |---|---|---|
-  | `<change-id>` | 字串（可選） | 目標 OpenSpec Change 名稱。若省略，自動偵測最近一次進行中的 Change。 |
+  | `save` \| `resume` | 選用關鍵字 | 指明任務：`save` 保存目前 apply 進度快照；`resume` 還原。只給 change ID 時，skill 會自行偵測階段。 |
+  | `<change-id>` | 字串（可選） | 目標 OpenSpec Change ID；handoff 檔位於 `.scratch/<change-id>/apply-resume.md`。省略時，Resume 會選取 `.scratch/` 下唯一處於 saved 或 consuming 狀態的 handoff；若不存在，則檢查兩個舊版 handoff 檔，否則詢問。 |
 
 - **實戰範例**：
   ```text
   # 在當前 Session 上下文耗盡前執行儲存
-  /dhpk:opsx-apply-resume change-refactor-auth-v2
+  /dhpk:opsx-apply-resume save change-refactor-auth-v2
 
-  # 在新 Session 中接續未完任務
-  /dhpk:opsx-apply-resume
+  # 在新 Session 中接續唯一已保存的 handoff
+  /dhpk:opsx-apply-resume resume
+
+  # 接續指定的 Change
+  /dhpk:opsx-apply-resume resume change-refactor-auth-v2
+  ```
+
+#### 13. diff-review（Commit 範圍的 Standards 與 Spec 審查）
+
+- **定位**：對某個 commit、branch 或 merge-base 之後的變更做獨立、唯讀的審查。每個 Review Axis 各給一項裁決：Standards（經由 `code-reviewer`）與 Spec，且發現項目保留在各自的 axis。`change-verdict --mode code` 會包裝此 skill。
+- **呼叫語法**：`/dhpk:diff-review <fixed-point> [spec locator]`
+- **參數說明**：
+
+  | 參數 | 類型 | 必填 | 說明 |
+  |---|---|---|---|
+  | `<fixed-point>` | 字串 | 是 | 審查起點的 commit、branch 或 merge-base；缺少時 skill 會詢問。 |
+  | `[spec locator]` | 字串 | 否 | Spec axis 取得規格的位置（例如 tracker issue）。沒有規格時 Spec axis 回報 `NOT_RUN`。 |
+
+- **實戰範例**：
+  ```text
+  # 對照目標分支審查目前分支
+  /dhpk:diff-review origin/develop
+  ```
+
+#### 14. lesson-learn（Session log 回顧）
+
+- **定位**：僅限明確呼叫、針對 Claude Code 與 Codex session log 的回顧。找出你必須糾正、重複說明或提醒 agent 的事項，並提出附 session-id 證據、已排序的環境改進建議。不審查 diff、不診斷單一失敗，也不套用修正。
+- **呼叫語法**：`/dhpk:lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+- **參數說明**：
+
+  | 參數 | 類型 | 必填 | 說明 |
+  |---|---|---|---|
+  | `--since=<YYYY-MM-DD>` | 日期 | 是 | session 視窗的第一天。 |
+  | `--until=<YYYY-MM-DD>` | 日期 | 是 | session 視窗的最後一天（含）。 |
+  | `--project=<dir>` | 字串 | 否 | 限定單一 session 專案目錄。 |
+
+- **實戰範例**：
+  ```text
+  /dhpk:lesson-learn --since=2026-11-01 --until=2026-11-30
   ```
 
 ## 同步 Codex CLI 內容

@@ -2,12 +2,15 @@
 
 > **語言**: [English](./configuration.md) · **繁體中文**
 
-`dhpk` plugin 暴露 **18 個 `userConfig` 旋鈕**，`dhpk-stacks` 暴露 **19 個**。本頁完整記錄每個旋鈕：在哪裡設定、可接受哪些值、實際會改變什麼。平台安裝路徑與支援 status 請見[平台安裝 SSOT](./platform-installation.zh-TW.md)；日常操作流程（安裝、常見工作流、review 循環）請見 [`docs/basic-operations.zh-TW.md`](./basic-operations.zh-TW.md)。如果你不確定要先呼叫哪個技能/指令，先看 [技能與 Slash Command 快速速查（非專業版）](./skill-command-cheat-sheet.zh-TW.md)。
+`dhpk` plugin 暴露 **19 個 `userConfig` 旋鈕**，`dhpk-stacks` 暴露 **19 個**。本頁完整記錄每個旋鈕：在哪裡設定、可接受哪些值、實際會改變什麼。平台安裝路徑與支援 status 請見[平台安裝 SSOT](./platform-installation.zh-TW.md)；日常操作流程（安裝、常見工作流、review 循環）請見 [`docs/basic-operations.zh-TW.md`](./basic-operations.zh-TW.md)。如果你不確定要先呼叫哪個技能/指令，先看 [技能與 Slash Command 快速速查（非專業版）](./skill-command-cheat-sheet.zh-TW.md)。
 
 `manifests/install-profiles.json` 的 `common` collection 是唯一主要安裝預設。
 舊 `minimal`、`full` 與 `compat-v1` 選擇只保留作為歷史 receipt metadata，不是
 發布選項。Module preset 仍是獨立設定。Host 選擇與 receipt 規則請見
 [`docs/platform-installation.zh-TW.md`](./platform-installation.zh-TW.md)。
+
+已追蹤的 Codex native package 使用獨立的 `codex-native` provenance profile 綁定其已發布的
+skill ID。這是 package 產生用的身分，不會新增使用者可選的安裝 profile，也不會改變 `common` 預設。
 
 ## 在哪裡設定
 
@@ -52,20 +55,24 @@ Profile 該 Role 的 `role_defaults`。共用 delegated-dispatch 設定只適用
 
 ### Provider-neutral 派發設定
 
-canonical 派發設定分開表示 Host、Target Agent、Provider、Model、Role、Effort 與
-Transport。公開 target 格式為 `agent/model[:effort]`，四個 canonical keys 為
-`worker_target`、`reasoner_target`、`planner_target`、`reviewer_target`。不可只給裸 Model 名稱。
-`auto` 會依目前 Host-native target 選取；`preference_order` 只在 Host policy
-與明確的 `cross_provider` opt-in 都允許時才會採用外部候選。
+canonical 派發設定分開表示 Current Host、Target Agent、Provider、Model、Role、Effort、
+邏輯 Route 與實體 Transport 等概念。公開 target 格式為 `agent/model[:effort]`；
+不可只給裸 Model 名稱。migration 期間，較舊的 `provider/model[:effort]` 寫法只在輸入
+相容邊界被接受，並在 capability 查詢前轉換。
+
+`auto` 使用目前 Host/Role 的預設 `(target, effort)` 配對；在 side effect 前確認 availability
+failure 後，才依明確排序的 fallback 配對繼續。不同廠商的 Model 仍可使用目前 Host 的
+`native` route；`headless-cli` 保留給跨 Agent 呼叫。公開 target 中，`claude-code` 與
+`codex-cli` 可寫成 `claude` 與 `codex`；這是 target-Agent 別名，不是 Model 或 Provider 名稱。
 
 | Key | 型別 | 預設值 | 用途 |
 |-----|------|--------|------|
-| `worker_target` | string | `auto` | `worker` Role 的 Provider-scoped target。 |
-| `reasoner_target` | string | `auto` | 唯讀 `reasoner` Role 的 Provider-scoped target。 |
-| `planner_target` | string | `auto` | 唯讀 `planner` Role 的 Provider-scoped target。 |
-| `reviewer_target` | string | `auto` | 唯讀 `reviewer` Role 的 Provider-scoped target。 |
-| `preference_order` | string[] | `[]` | 自動解析時的 Provider 或 Provider/Model 順序。 |
-| `fallback_allow` | boolean | `true` | 只允許 side effect 前已確認的 availability failure fallback。 |
+| `worker_target` | string | `auto` | canonical `worker` Role 的 Target-Agent/model。 |
+| `reasoner_target` | string | `auto` | canonical `reasoner` Role 的 Target-Agent/model。 |
+| `planner_target` | string | `auto` | canonical `planner` Role 的 Target-Agent/model。 |
+| `reviewer_target` | string | `auto` | canonical `reviewer` Role 的 Target-Agent/model。 |
+| `preference_order` | string[] | `[]` | 僅為 legacy 相容順序；不取代 Host Profile 宣告的 fallback 配對。 |
+| `fallback_allow` | boolean | `true` | 只允許在 side effect 前已確認 availability failure 後，採用 Host Profile 宣告的 fallback 配對。 |
 
 原生 Claude Code `Agent` dispatch 的 `worker_target` 是 Role 設定，顯示在
 SessionStart 摘要中。實際 effort 由 Host 決定：Agent 呼叫上明確的 `effort`，
@@ -78,7 +85,15 @@ dispatch resolver 層為 project > global > environment。`auto` 使用已知 Ho
 profile 預設值。欄位無效時只將該欄位標為
 `BLOCKED`，不會污染其他設定。diagnostics 分開記錄 catalog support、Host
 access、runtime availability 與 fallback permission；靜態 catalog 或 package
-discovery 絕不是 runtime proof。舊的 `fast_worker_*`、`*_model`、`*_effort`
+discovery 絕不是 runtime proof。
+派發 Role 為 `planner`、`reasoner`、`worker` 與 `reviewer`。`orchestrator` 對應 `planner`，
+`architect`/`deep-reasoner` 對應 `reasoner`，`codex-worker`/`agy-worker` 對應 `worker`，
+`doc-reviewer`/`code-reviewer`/`security-reviewer` 對應 `reviewer`。這些 policy 別名/子角色
+不會產生額外的預設集合。靜態 catalog capability 使用 `SUPPORTED`/`UNSUPPORTED`；目前的
+access/runtime 證據使用 `AVAILABLE`/`UNAVAILABLE`/`BLOCKED`/`NOT_RUN`。
+公開的 `:effort` 後綴使用 canonical 的 `low`、`medium`、`high` 或 `max`；`xhigh` 這類值
+仍是 Provider 專屬的相容值，由 Adapter 內部轉換。
+舊的 `fast_worker_*`、`*_model`、`*_effort`
 與 Provider-specific Model key 已移除（見 [0.69.0 移除的設定](#0690-移除的設定)）；
 `<role>_target` 是唯一的公開 Role 權威。`scripts/hooks/session-start.sh` 只在明確
 非預設 canonical target（或 `DHPK_DISPATCH_CONFIG_REPORT=1`）時發出條件式
@@ -86,6 +101,10 @@ discovery 絕不是 runtime proof。舊的 `fast_worker_*`、`*_model`、`*_effo
 最多 300 字元的一行摘要，完整 JSON 寫入
 `.claude/artifacts/sessions/dispatch-config.json`；有 diagnostics 時直接輸出
 完整 JSON。
+
+先前的 skill-bundle 選擇（含 `compat-v1`）只保留作為歷史 receipt metadata。目前主要安裝預設是
+`manifests/install-profiles.json` 的 `common` collection。這些 skill 安裝選擇與 Model 的
+預設/fallback 配對彼此獨立。
 
 ## 核心派發與 Review
 
@@ -98,9 +117,9 @@ option。Scope selection 不會改變已設定的 planner model、effort 或 wor
 | Key | 型別 | 預設值 | 選項 | 用途 |
 |-----|------|--------|------|------|
 | `credential_read_paths` | string | `[]` | 路徑 pattern 字串的 JSON array | 在 Claude Bash credential-read 預設規則之外增加路徑；project settings 也接受原生 array。無效值會阻擋 gate。詳見[比對與擷取](./hook-extension.zh-TW.md#credential-read-保護)。 |
-| `hook_profile` | string | `standard` | `minimal` \| `standard` \| `strict` | Hook 輸出的詳細程度。`minimal` 抑制 Stop 提醒；`strict` 增加額外警告。 |
+| `hook_profile` | string | `standard` | `minimal` \| `standard` \| `strict` | 作用中 deterministic hook 輸出的詳細程度。已退休的 Stop 提醒不會預設接線。 |
 | `validation_failure_mode` | string | `advisory` | `advisory` \| `block` | 連續失敗後，`block` 會阻擋 Edit/Write/MultiEdit，但保留唯讀檢查；必須記錄相符目標的前提、觀察、建議修改與原目標重跑計畫才可恢復。同一目標通過驗證也會恢復編輯；失敗的重試、無關讀取與其他目標不會清除 latch。Bash 不在阻擋範圍內，因此 shell 寫入不會被擋下，也不會清除 latch。 |
-| `review_agents` | string[] | `["code-reviewer","database-reviewer","security-reviewer","frontend-reviewer","doc-reviewer","polyfill-reviewer","migration-reviewer"]` | 任意 7 個 agent 名稱 | 依 role 順序（code、db、sec、frontend、doc、polyfill、migration）由建議性 reviewer 派工使用的 agent。可覆寫指向專案特定的 agent 名稱；較短的覆寫會以預設值補齊其餘 role。Slot 5–6（polyfill、migration）僅在 opt-in trigger 時選取。 |
+| `review_agents` | string[] | `["code-reviewer","database-reviewer","security-reviewer","frontend-reviewer","doc-reviewer","polyfill-reviewer","migration-reviewer"]` | 任意 7 個 agent 名稱 | 依 role 順序（code、db、sec、frontend、doc、polyfill、migration）由建議性 reviewer 派工使用的 agent。可覆寫指向專案特定的 agent 名稱；較短的覆寫會以預設值補齊其餘 role。 |
 | `codex_worker_timeout_secs` | string | `360` | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-worker` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。 |
 | `codex_reasoner_timeout_secs` | string | `360` | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-reasoner` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。值格式錯誤時 fail closed。 |
 | `codex_reviewer_timeout_secs` | string | `360` | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-reviewer` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。 |
@@ -215,7 +234,7 @@ docs/basic-operations.zh-TW.md）也與已退休的 MCP 機制
 `CODEX=on` 與 `/dhpk:do --codex` 曾是單次 session 的 legacy MCP-peer interface。
 兩者現在都已移除，不是持久化的 `userConfig` 值，也不會靜默重新解讀成
 `codex exec`、`--worker=codex`、`--reasoner=codex/<model>[:<effort>]` 或外部 plugin。裸值
-`--reasoner=codex` 是相容性 shorthand。請用 `$flow-drive` 以 current Host
+`--reasoner=codex` 選取目前的 role 設定。請用 `$flow-drive` 以 current Host
 執行 task；需要 CLI role 時走支援的 delegated route，並以具名 `codex exec`
 opt-in 請求第二意見。
 
