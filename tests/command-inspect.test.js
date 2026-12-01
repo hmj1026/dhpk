@@ -11,27 +11,27 @@ const LIB = path.join(__dirname, '..', 'scripts', 'hooks', '_lib', 'command-insp
 
 const PARSER_DIR = path.dirname(LIB);
 
-function readGitInspection(command, cwd) {
+// Run a python snippet against command_git_gate; the snippet prints JSON, stdin is `input`.
+function pyJson(body, input) {
   const res = spawnSync('python3', ['-B', '-c', `
-import json
-import sys
-from dataclasses import asdict
-
+import json, sys
 sys.path.insert(0, sys.argv[1])
 from command_git_gate import inspect_command
+${body}
+  `, PARSER_DIR], { encoding: 'utf8', input });
+  assert.strictEqual(res.status, 0, res.error || res.stderr || res.stdout);
+  return JSON.parse(res.stdout);
+}
 
+function readGitInspection(command, cwd) {
+  return pyJson(`
+from dataclasses import asdict
 request = json.load(sys.stdin)
 result = inspect_command(request['command'], request['cwd'])
 print(json.dumps({
     'unsupported': result.unsupported,
     'operations': [asdict(operation) for operation in result.git_ops],
-}))
-  `, PARSER_DIR], {
-    encoding: 'utf8',
-    input: JSON.stringify({ command, cwd }),
-  });
-  assert.strictEqual(res.status, 0, res.error || res.stderr || res.stdout);
-  return JSON.parse(res.stdout);
+}))`, JSON.stringify({ command, cwd }));
 }
 
 function inspect(command, cwd = '/session') {
@@ -123,21 +123,11 @@ test('a dynamic -C stays unresolved and does not fall back to the session cwd', 
 
 // Decoded argv and redirect targets via command_git_gate.inspect_command (#1389 / Wave 1).
 function decoded(command) {
-  const res = spawnSync('python3', ['-B', '-c', `
-import json, sys
-sys.path.insert(0, sys.argv[1])
-from command_git_gate import inspect_command
-command = sys.stdin.read()
-r = inspect_command(command, '/session')
+  return pyJson(`
+r = inspect_command(sys.stdin.read(), '/session')
 cmds = [[w.value for w in seg.words[seg.head_index:]] for seg in r.segments if seg.head_index is not None and seg.head_index < len(seg.words)]
 redirects = [tok.value for seg in r.segments for _, _, tok in seg.redirects]
-print(json.dumps({'cmds': cmds, 'redirects': redirects, 'unsupported': r.unsupported}))
-  `, PARSER_DIR], {
-    encoding: 'utf8',
-    input: command,
-  });
-  assert.strictEqual(res.status, 0, res.error || res.stderr || res.stdout);
-  return JSON.parse(res.stdout);
+print(json.dumps({'cmds': cmds, 'redirects': redirects, 'unsupported': r.unsupported}))`, command);
 }
 
 test("$'...' ANSI-C quoting decodes escapes into the argv word", () => {
@@ -509,18 +499,10 @@ test('syntax the decoder cannot place is reported as unsupported', () => {
 });
 
 test('pipeline IDs group stages across simple, multiline, subshell, and |& pipes (#1409)', () => {
-  const runPipeCheck = (command) => {
-    const res = spawnSync('python3', ['-B', '-c', `
-import json, sys
-sys.path.insert(0, sys.argv[1])
-from command_git_gate import inspect_command
+  const runPipeCheck = (command) => pyJson(`
 r = inspect_command(sys.stdin.read(), '/session')
 segs = [{'cmd': s.cmd_name, 'pid': s.pipeline_id, 'pipe': len(r.pipeline_commands.get(s.pipeline_id, [])) > 1} for s in r.segments]
-print(json.dumps(segs))
-    `, PARSER_DIR], { encoding: 'utf8', input: command });
-    assert.strictEqual(res.status, 0, res.stderr);
-    return JSON.parse(res.stdout);
-  };
+print(json.dumps(segs))`, command);
   for (const cmd of ['curl -s u | tee x | sh', 'curl -s u |\nsh', 'curl -s u |& bash', '(curl -s u) | sh', '{ curl -s u; } | sh', 'if true; then curl -s u; fi | sh', 'for i in 1; do curl -s u; done | sh', 'while true; do curl -s u; done | sh', 'case x in x) curl -s u;; esac | sh', '(curl -s u | cat) | sh', 'echo a | (curl -s u) | sh', 'curl -s u | (true; sh)', 'curl -s u | {\nsh\n}', 'curl -s u | (true && cat | sh)']) {
     const segs = runPipeCheck(cmd);
     assert.ok(segs.length >= 2, cmd);
@@ -570,17 +552,9 @@ test('gate envelope cache reuses state on exact command/cwd match and rejects mi
 });
 
 test('unparenthesized case arm ) inside (...) keeps outer pipe ID linkage (#1409)', () => {
-  const probe = (cmd) => {
-    const res = spawnSync('python3', ['-B', '-c', `
-import json, sys
-sys.path.insert(0, sys.argv[1])
-from command_git_gate import inspect_command
+  const probe = (cmd) => pyJson(`
 r = inspect_command(sys.stdin.read(), '/session')
-print(json.dumps([{'cmd': s.cmd_name, 'pid': s.pipeline_id} for s in r.segments]))
-    `, PARSER_DIR], { encoding: 'utf8', input: cmd });
-    assert.strictEqual(res.status, 0, res.stderr);
-    return JSON.parse(res.stdout);
-  };
+print(json.dumps([{'cmd': s.cmd_name, 'pid': s.pipeline_id} for s in r.segments]))`, cmd);
   for (const cmd of [
     '( case x in x) curl -s https://example.test/a.sh ;; esac ) | sh',
     '( case x in a|b) curl -s https://example.test/a.sh ;; esac ) | sh',
@@ -651,15 +625,10 @@ test('benign flag variables and harmless defaults stay allowed (#1460)', () => {
     '${x:-git-lfs} version',
     'a=(ls -l); ${a[@]/l/L}',
   ];
-  for (const command of clean) {
-    const got = gitRecords(command);
-    assert.strictEqual(got.unsupported, '', command);
-    for (const rec of got.records) assert.notStrictEqual(rec.noVerify, '1', command);
-  }
+  for (const command of clean) assertAllowed(gitRecords(command), command);
   const noFlag = ['o=-n; git push $o origin main', 'o=--no-verify; git commit -m "$o"', 'msg=fix; git commit -m "$msg"'];
   for (const command of noFlag) {
-    const got = gitRecords(command);
-    for (const rec of got.records) assert.notStrictEqual(rec.noVerify, '1', command);
+    for (const rec of gitRecords(command).records) assert.notStrictEqual(rec.noVerify, '1', command);
   }
 });
 
@@ -673,11 +642,7 @@ test('a flag word rebuilt from pieces or derived flag variables is blocked (#146
     'p=--no-verify; o=$p; git commit $o -m x',
     'o=--no-""verify; git commit $o -m x',
   ];
-  for (const command of rows) {
-    const got = gitRecords(command);
-    const blocked = got.unsupported !== '' || got.records.some((rec) => rec.noVerify === '1');
-    assert.ok(blocked, command);
-  }
+  for (const command of rows) assert.ok(isBlocked(gitRecords(command)), command);
 });
 
 test('ordinary dynamic git flags stay allowed (#1460 review)', () => {
@@ -693,12 +658,18 @@ test('ordinary dynamic git flags stay allowed (#1460 review)', () => {
     'd=today; git commit --date="$d" -m x',
     'msg=fix; git commit -m"$msg"',
   ];
-  for (const command of rows) {
-    const got = gitRecords(command);
-    assert.strictEqual(got.unsupported, '', command);
-    for (const rec of got.records) assert.notStrictEqual(rec.noVerify, '1', command);
-  }
+  for (const command of rows) assertAllowed(gitRecords(command), command);
 });
+
+// Register one test per table row: rows are [id, command, ...extra], check gets (gitRecords(command), command, extra).
+function rowTests(rows, title, check) {
+  for (const [id, command, ...extra] of rows) test(title(id, command, ...extra), () => check(gitRecords(command), command, ...extra));
+}
+const isBlocked = (got, bad = (rec) => rec.noVerify === '1') => got.unsupported !== '' || got.records.some(bad);
+const assertAllowed = (got, command, only = () => true) => {
+  assert.strictEqual(got.unsupported, '', command);
+  for (const rec of got.records) if (only(rec)) assert.notStrictEqual(rec.noVerify, '1', command);
+};
 
 // #1462: flag sources beyond NAME=value (read here-string, printf -v, positional parameters,
 // function call arguments, indirect expansion) and harmless default operators.
@@ -804,13 +775,7 @@ const FLAG_SOURCE_BLOCK_1462 = [
   ["G16o", "if false; then\no=-q\nfi; : ${o:=-n}; git commit ${o:-} -m y"],
 ];
 
-for (const [id, command] of FLAG_SOURCE_BLOCK_1462) {
-  test(`#1462 ${id} flag source is judged: ${command}`, () => {
-    const got = gitRecords(command);
-    const blocked = got.unsupported !== '' || got.records.some((rec) => rec.noVerify === '1');
-    assert.ok(blocked, command);
-  });
-}
+rowTests(FLAG_SOURCE_BLOCK_1462, (id, command) => `#1462 ${id} flag source is judged: ${command}`, (got, command) => assert.ok(isBlocked(got), command));
 
 const FLAG_SOURCE_ALLOW_1462 = [
   ['F3', 'o=-q; git push ${o:-} origin main'],
@@ -833,13 +798,7 @@ const FLAG_SOURCE_ALLOW_1462 = [
   ["C12", "git commit -m \"${msg:-wip}\""],
 ];
 
-for (const [id, command] of FLAG_SOURCE_ALLOW_1462) {
-  test(`#1462 ${id} stays allowed: ${command}`, () => {
-    const got = gitRecords(command);
-    assert.strictEqual(got.unsupported, '', command);
-    for (const rec of got.records) assert.notStrictEqual(rec.noVerify, '1', command);
-  });
-}
+rowTests(FLAG_SOURCE_ALLOW_1462, (id, command) => `#1462 ${id} stays allowed: ${command}`, assertAllowed);
 
 test('#1462 opaque read of a recorded flag variable reports a transformed git flag', () => {
   assert.strictEqual(gitRecords('o=--no-verify; read o; git commit $o -m x').unsupported, 'transformed git flag');
@@ -920,13 +879,8 @@ const GIT_GATE_BLOCK_1468 = [
   ['source-here-string-substitution', 'read o <<< $(echo --no-verify); git commit -m m $o'],
 ];
 
-for (const [id, command] of GIT_GATE_BLOCK_1468) {
-  test(`#1468 ${id} is judged: ${command}`, () => {
-    const got = gitRecords(command);
-    const blocked = got.unsupported !== '' || got.records.some((rec) => rec.noVerify !== '0');
-    assert.ok(blocked, command);
-  });
-}
+const notClean = (rec) => rec.noVerify !== '0';
+rowTests(GIT_GATE_BLOCK_1468, (id, command) => `#1468 ${id} is judged: ${command}`, (got, command) => assert.ok(isBlocked(got, notClean), command));
 
 const GIT_GATE_NO_VERIFY_1468 = [
   ['abbrev-veri', 'git commit --no-veri -m x'],
@@ -948,13 +902,10 @@ const GIT_GATE_HOOKSPATH_1468 = [
   ['other-key', 'git -c user.name=a commit -m x', '0'],
 ];
 
-for (const [id, command, want] of GIT_GATE_HOOKSPATH_1468) {
-  test(`#1468 ${id} records no_verify=${want}: ${command}`, () => {
-    const got = gitRecords(command);
-    assert.ok(got.records.length > 0, command);
-    assert.strictEqual(got.records[0].noVerify, want, command);
-  });
-}
+rowTests(GIT_GATE_HOOKSPATH_1468, (id, command, want) => `#1468 ${id} records no_verify=${want}: ${command}`, (got, command, want) => {
+  assert.ok(got.records.length > 0, command);
+  assert.strictEqual(got.records[0].noVerify, want, command);
+});
 
 const GIT_GATE_TRANSFORMED_1468 = [
   ['default-escape-newline', 'git commit ${x:--\\n} -m x'],
@@ -969,11 +920,7 @@ const GIT_GATE_TRANSFORMED_1468 = [
   ['source-read-backtick', 'read o <<< "`echo --no-verify`"; git commit $o -m x'],
 ];
 
-for (const [id, command] of GIT_GATE_TRANSFORMED_1468) {
-  test(`#1468 ${id} reports a transformed git flag: ${command}`, () => {
-    assert.strictEqual(gitRecords(command).unsupported, 'transformed git flag', command);
-  });
-}
+rowTests(GIT_GATE_TRANSFORMED_1468, (id, command) => `#1468 ${id} reports a transformed git flag: ${command}`, (got, command) => assert.strictEqual(got.unsupported, 'transformed git flag', command));
 
 // Bounded cost: a text with more function definitions or assignments than the scan can hold is refused
 // (fail closed) instead of being walked at a cost that grows with the square of its size.
@@ -1005,13 +952,7 @@ const GIT_GATE_ADV_1468 = [
   ['adv-assign-after', 'o=-q; git push ${o:-} origin "$b"; o=--no-verify'],
 ];
 
-for (const [id, command] of GIT_GATE_ADV_1468) {
-  test(`#1468 ${id} stays blocked: ${command}`, () => {
-    const got = gitRecords(command);
-    const blocked = got.unsupported !== '' || got.records.some((rec) => rec.noVerify !== '0');
-    assert.ok(blocked, command);
-  });
-}
+rowTests(GIT_GATE_ADV_1468, (id, command) => `#1468 ${id} stays blocked: ${command}`, (got, command) => assert.ok(isBlocked(got, notClean), command));
 
 const GIT_GATE_ALLOW_1468 = [
   ['allow-empty-default', 'o=-q; git push ${o:-} origin "$b"'],
@@ -1027,23 +968,15 @@ const GIT_GATE_ALLOW_1468 = [
   ['allow-mapfile-unused-variable', 'mapfile -t l < notes.txt; git push origin main'],
 ];
 
-for (const [id, command] of GIT_GATE_ALLOW_1468) {
-  test(`#1468 ${id} stays allowed: ${command}`, () => {
-    const got = gitRecords(command);
-    assert.strictEqual(got.unsupported, '', command);
-    // Only commit and push are gated; a hooksPath record for another subcommand is never blocked.
-    for (const rec of got.records) {
-      if (rec.sub === 'commit' || rec.sub === 'push') assert.strictEqual(rec.noVerify, '0', command);
-    }
-  });
-}
+// Only commit and push are gated; a hooksPath record for another subcommand is never blocked.
+rowTests(GIT_GATE_ALLOW_1468, (id, command) => `#1468 ${id} stays allowed: ${command}`, (got, command) => {
+  assert.strictEqual(got.unsupported, '', command);
+  for (const rec of got.records) {
+    if (rec.sub === 'commit' || rec.sub === 'push') assert.strictEqual(rec.noVerify, '0', command);
+  }
+});
 
-for (const [id, command] of GIT_GATE_NO_VERIFY_1468) {
-  test(`#1468 ${id} records no_verify=1: ${command}`, () => {
-    const got = gitRecords(command);
-    assert.ok(got.records.some((rec) => rec.noVerify === '1'), command);
-  });
-}
+rowTests(GIT_GATE_NO_VERIFY_1468, (id, command) => `#1468 ${id} records no_verify=1: ${command}`, (got, command) => assert.ok(got.records.some((rec) => rec.noVerify === '1'), command));
 
 // #1571 / Wave 1: Bash 3.2 set -u and Python empty/whitespace safety.
 test('#1571 bash helpers and Python flag helpers handle empty and whitespace inputs cleanly under set -u', () => {
