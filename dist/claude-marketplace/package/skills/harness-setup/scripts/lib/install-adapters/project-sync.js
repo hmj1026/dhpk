@@ -4,6 +4,8 @@
 const path = require('node:path');
 const { DELEGATED_ENV } = require('../install-history');
 const fs = require('node:fs');
+const { inspectProjectionBlockers } = require('../shared-projection-bindings');
+const { inspectProjectSyncReceipts } = require('./project-sync-receipts');
 const { isDict, isDirFollow, pyJsonLoads, pySorted } = require('./python-compat');
 
 const DRIFT_MESSAGE = 'Cursor marketplace hash cache is not SSOT; local packages '
@@ -162,20 +164,31 @@ function planProjectSync(options, hooks) {
   return executeInstallerEnv(installerEnv({ ...options, plan: true }), hooks);
 }
 
+function hasHostPath(projectRoot, hostDir) {
+  try {
+    return Boolean(fs.lstatSync(path.join(projectRoot, hostDir), { throwIfNoEntry: false }));
+  } catch (_) {
+    return false;
+  }
+}
+
 // Status uses the update plan without running a Host CLI or recording history.
-function inspectProjectSyncPlan({ host, projectRoot, sourceRoot, mode, skillIds = [], env }) {
-  const { plan } = planProjectSync({
+function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env }) {
+  const projectionBlockers = inspectProjectionBlockers({ projectRoot, installerHosts: [hostDir], surface }).blockers;
+  const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles });
+  const blockers = [...projectionBlockers, ...evidence.blockers];
+  const shouldPlan = blockers.length === 0 && (evidence.hasInstallEvidence || hasHostPath(projectRoot, hostDir));
+  const { plan } = shouldPlan ? planProjectSync({
     host,
     pluginRoot: sourceRoot,
     projectRoot,
-    mode: mode === 'copy' ? 'copy' : 'symlink',
-    modeExplicit: Boolean(mode),
+    mode: evidence.mode === 'copy' ? 'copy' : 'symlink',
+    modeExplicit: Boolean(evidence.mode),
     update: true,
-    skillIds,
+    skillIds: evidence.skillIds,
     baseEnv: { ...env, PATH: '' },
-  });
+  }) : { plan: null };
   const collisions = Array.isArray(plan?.collisions) ? plan.collisions : [];
-  const blockers = [];
   const seenReasons = new Set();
   if (plan?.verdict === 'BLOCKED' && Array.isArray(plan.blockers)) {
     for (const blocker of plan.blockers) {
@@ -186,7 +199,21 @@ function inspectProjectSyncPlan({ host, projectRoot, sourceRoot, mode, skillIds 
       }
     }
   }
-  return { plan, collisions, blockers };
+  return {
+    plan, collisions, blockers,
+    project: {
+      installed: evidence.hasInstallEvidence || blockers.length > 0,
+      installedVersion: evidence.installedVersion,
+      mode: evidence.mode,
+      receipt: evidence.receipt ? {
+        path: evidence.receipt.path,
+        valid: evidence.receipt.valid,
+        state: plan ? plan.state : (blockers.length > 0 ? 'blocked' : null),
+        profileId: evidence.receipt.profileId,
+      } : null,
+      sharedProjectionReceipt: evidence.sharedProjectionReceipt,
+    },
+  };
 }
 
 function applyProjectSync(options, hooks) {

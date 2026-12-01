@@ -2532,6 +2532,12 @@ function materializeRelocatableAgentsSkillsProjection(options = {}) {
 }
 
 function validateRelocatableAgentsSkillsProjection(options = {}) {
+  return inspectRelocatableProjection(options, { recoverJournal: true });
+}
+
+// Projection checks without journal recovery when `recoverJournal` is false,
+// so a read-only caller never applies a pending journal's effects.
+function inspectRelocatableProjection(options, { recoverJournal }) {
   const errors = [];
   let roots;
   try {
@@ -2550,7 +2556,7 @@ function validateRelocatableAgentsSkillsProjection(options = {}) {
       inventory,
       allowMissingSource: true,
     });
-    recoverProjectProjectionTransaction(roots);
+    if (recoverJournal) recoverProjectProjectionTransaction(roots);
     const managedStat = lstatOrNull(roots.managedRoot);
     if (!managedStat || managedStat.isSymbolicLink() || !managedStat.isDirectory()) throw fail('MISSING_PROJECTION', 'project projection managed root is missing or unsafe');
     const receipt = readProjectProjectionReceipt(roots);
@@ -2751,9 +2757,29 @@ function planClaudePluginBindings({ projectRoot, stableIds = [] } = {}) {
   return { roots, receipt, receiptDigest: sha256Hex(receiptBytes), bindingPaths, candidates, projectRoot: roots.projectRoot };
 }
 
-function withdrawClaudePluginBindings({ projectRoot, stableIds = [], pluginProvision = null, afterStep = null } = {}) {
+// Preview of a Claude Host Binding withdrawal; it only reads. The plan
+// refuses a pending journal, and the projection check skips journal recovery.
+function previewClaudePluginBindingWithdrawal({ projectRoot, stableIds = [] } = {}) {
   const plan = planClaudePluginBindings({ projectRoot, stableIds });
-  const { roots, receipt, receiptDigest, bindingPaths, candidates } = plan;
+  const validation = inspectRelocatableProjection({ projectRoot }, { recoverJournal: false });
+  if (!validation.ok) {
+    return { ok: false, classification: validation.classification || 'INVALID_RECEIPT', errors: validation.errors, candidates: [], plan };
+  }
+  const candidates = plan.candidates.map((binding) => {
+    const entry = plan.receipt.entries.find((candidate) => `${CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT}/${candidate.name}` === binding.path);
+    return { stableId: entry.stableId, path: binding.path };
+  }).sort((left, right) => left.stableId.localeCompare(right.stableId));
+  return { ok: true, classification: validation.classification, errors: [], candidates, plan };
+}
+
+// Withdrawal requires a fully valid projection: any validation error, even
+// one unrelated to Claude bindings, refuses the change.
+function withdrawClaudePluginBindings({ projectRoot, stableIds = [], pluginProvision = null, afterStep = null } = {}) {
+  const preview = previewClaudePluginBindingWithdrawal({ projectRoot, stableIds });
+  if (!preview.ok) {
+    throw fail(preview.classification, `Claude binding withdrawal refused: ${preview.errors.join('; ')}`, { errors: preview.errors });
+  }
+  const { roots, receipt, receiptDigest, bindingPaths, candidates } = preview.plan;
   if (candidates.length === 0) return { ok: true, state: 'UNCHANGED', withdrawnPaths: [], receipt };
 
   if (!pluginProvision) throw fail('INVALID_INPUT', 'pluginProvision is required to withdraw Claude bindings');
@@ -3015,6 +3041,7 @@ module.exports = {
   readProjectProjectionReceipt,
   inspectHostBindingReceipt,
   planClaudePluginBindings,
+  previewClaudePluginBindingWithdrawal,
   withdrawClaudePluginBindings,
   inspectProjectProjectionBoundaries,
   // Test seams for the effect journal; not part of the installer contract.

@@ -49,6 +49,9 @@ if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then
   exit "\${DHPK_TEST_CLAUDE_JSON_EXIT:-0}"
 fi
 if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ -z "$3" ]; then
+  if [ -n "\${DHPK_TEST_CLAUDE_SKILL_TO_ACTIVATE:-}" ]; then
+    /bin/mv "$DHPK_TEST_CLAUDE_SKILL_TO_ACTIVATE" "$HOME/.claude/skills/" || exit 2
+  fi
   if [ -n "\${DHPK_TEST_CLAUDE_TEXT_STDERR:-}" ]; then
     printf '%s\\n' "$DHPK_TEST_CLAUDE_TEXT_STDERR" >&2
   fi
@@ -351,6 +354,28 @@ test('claude status compares plain-text plugin list vs JSON vs registry and emit
   assert.match(humanRes.stdout, /SOURCE_MISMATCH/);
   assert.match(humanRes.stdout, /other-folder/);
   assert.match(humanRes.stdout, /folder-checkout/);
+});
+
+test('Claude diagnostics and top-level discovery use the same observation within one status request', () => {
+  const { root, project, home, codexHome, binDir } = setupCleanEnv('claude-discovery-snapshot');
+  writeStub(binDir, 'claude', CLAUDE_DUAL_STUB);
+  writeSkill(path.join(project, '.claude', 'skills'), 'flow-guide');
+  const userSkills = path.join(home, '.claude', 'skills');
+  fs.mkdirSync(userSkills, { recursive: true });
+  const incoming = writeSkill(path.join(root, 'incoming'), 'flow-guide');
+  const args = ['claude', 'status', '--project-root', project, '--json'];
+  const result = runInstallCli(args, {
+    home, codexHome, binDir, env: { DHPK_TEST_CLAUDE_SKILL_TO_ACTIVATE: incoming },
+  });
+  const report = parseJson(result, 'status while user skills change');
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.ok(fs.existsSync(path.join(userSkills, 'flow-guide', 'SKILL.md')));
+  assert.ok(!report.surfaces.claude.diagnostics.some(({ code }) => code === 'DUPLICATE_DISCOVERY'));
+  assert.strictEqual(report.discovery.hosts.claude.baseline.verdict, 'PASS');
+
+  const next = parseJson(runInstallCli([...args, '--offline'], { home, codexHome, binDir }), 'next status');
+  assert.strictEqual(next.discovery.hosts.claude.baseline.verdict, 'DUPLICATE');
+  assert.ok(next.surfaces.claude.diagnostics.some(({ code }) => code === 'DUPLICATE_DISCOVERY'));
 });
 
 test('claude status reports shared caches, version pins, Asset Receipt status, broken links, legacy migrated links, and duplicates', () => {
@@ -692,23 +717,33 @@ test('Cursor status explains expected dependency exclusions and the supported op
   assert.match(notice.message, /--skill harness-setup/);
 });
 
-test('status preserves receipt-only selection drift after deriving overlays', () => {
+test('status and plan agree on receipt-only selection drift for an installed overlay', () => {
   const { root, project, home, codexHome } = setupCleanEnv('receipt-only-drift');
   const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
   const install = runInstallCli([
     'cursor', 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json', '--skill', 'harness-setup',
   ], cliOptions);
   assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
+  const planArgs = ['cursor', 'plan', '--project-root', project, '--mode', 'copy', '--offline', '--json', '--skill', 'harness-setup'];
+  const initialPlan = parseJson(runInstallCli(planArgs, cliOptions), 'unchanged plan');
+  assert.strictEqual(initialPlan.plan.state, 'current');
   const receiptPath = path.join(project, '.cursor', '.dhpk-installed.json');
   const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
   receipt.selectionFingerprint = 'receipt-only-drift';
   writeJson(receiptPath, receipt);
+  const projectFingerprint = () => createHash('sha256').update(snapshotTree(project)).digest('hex');
+  const before = projectFingerprint();
+  const plan = parseJson(runInstallCli(planArgs, cliOptions), 'drifted plan');
+  assert.strictEqual(plan.plan.state, 'stale');
+  assert.ok(plan.plan.reasons.includes('receipt capability selection fingerprint differs from the current selection'));
   const status = runInstallCli([
     'cursor', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
   ], cliOptions);
   assert.strictEqual(status.status, 1, `${status.stderr}\n${status.stdout}`);
   const report = parseJson(status, 'receipt-only drift').surfaces.cursor;
   assert.ok(report.diagnostics.some((diagnostic) => diagnostic.code === 'SURFACE_STALE'));
+  assert.strictEqual(report.scopes.project.receipt.state, plan.plan.state);
+  assert.strictEqual(projectFingerprint(), before);
 });
 
 run('dhpk-install-status');

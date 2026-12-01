@@ -63,31 +63,32 @@ function codeOnly(source) {
   return out;
 }
 
-function resolveRelative(root, fromId, spec) {
+function resolveRelative(fromId, spec, { hasFile, label, location }) {
   const base = path.posix.join(path.posix.dirname(fromId), spec);
-  for (const candidate of [base, `${base}.js`, `${base}.json`, `${base}/index.js`]) {
-    const full = path.join(root, candidate);
-    if (fs.existsSync(full) && fs.statSync(full).isFile()) return candidate;
+  if (base !== '..' && !base.startsWith('../') && !path.posix.isAbsolute(base)) {
+    const candidate = [base, `${base}.js`, `${base}.json`, `${base}/index.js`].find(hasFile);
+    if (candidate) return candidate;
   }
-  throw new Error(`installer modules: ${fromId} requires ${spec}, which does not resolve inside the repository`);
+  throw new Error(`${label}: ${fromId} requires ${spec}, which does not resolve inside the ${location}`);
 }
 
 // The module closure of `entry`: id (repo-relative POSIX path) -> source and
 // the specifier -> id map of its relative requires.
-function collectClosure(root, entry) {
+function collectCommonJsClosure(entry, sourceTree) {
+  const { readSource, label, limitsKiB = {} } = sourceTree;
   const modules = new Map();
   const visit = (id) => {
     if (modules.has(id)) return;
-    const source = fs.readFileSync(path.join(root, id), 'utf8');
-    const limit = MODULE_LIMITS_KIB[id];
+    const source = readSource(id);
+    const limit = limitsKiB[id];
     if (limit && Buffer.byteLength(source) >= limit * 1024) {
-      throw new Error(`installer modules: ${id} must be smaller than ${limit} KiB`);
+      throw new Error(`${label}: ${id} must be smaller than ${limit} KiB`);
     }
     const entryRecord = { id, source, deps: {} };
     modules.set(id, entryRecord);
     if (id.endsWith('.json')) return;
     const code = codeOnly(source);
-    if (DYNAMIC_IMPORT.test(code)) throw new Error(`installer modules: ${id} uses dynamic import()`);
+    if (DYNAMIC_IMPORT.test(code)) throw new Error(`${label}: ${id} uses dynamic import()`);
     const literal = new Set();
     for (const match of source.matchAll(STATIC_REQUIRE)) {
       // Only matches that survive in the comment/string-stripped text are calls.
@@ -96,19 +97,41 @@ function collectClosure(root, entry) {
       literal.add(offset);
       const spec = match[2];
       if (spec.startsWith('.')) {
-        const dependency = resolveRelative(root, id, spec);
+        const dependency = resolveRelative(id, spec, sourceTree);
         entryRecord.deps[spec] = dependency;
         visit(dependency);
       } else if (!BUILTINS.has(spec.replace(/^node:/, ''))) {
-        throw new Error(`installer modules: ${id} requires ${spec}; only relative modules and node: built-ins may be shipped`);
+        throw new Error(`${label}: ${id} requires ${spec}; only relative modules and node: built-ins may be shipped`);
       }
     }
     for (const match of code.matchAll(ANY_REQUIRE)) {
-      if (!literal.has(match.index)) throw new Error(`installer modules: ${id} has a require that is not a string literal (offset ${match.index})`);
+      if (!literal.has(match.index)) throw new Error(`${label}: ${id} has a require that is not a string literal (offset ${match.index})`);
     }
   };
   visit(entry);
   return [...modules.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+function collectClosure(root, entry) {
+  return collectCommonJsClosure(entry, {
+    label: 'installer modules',
+    location: 'repository',
+    limitsKiB: MODULE_LIMITS_KIB,
+    hasFile(id) {
+      const candidate = path.join(root, id);
+      return fs.existsSync(candidate) && fs.statSync(candidate).isFile();
+    },
+    readSource: (id) => fs.readFileSync(path.join(root, id), 'utf8'),
+  });
+}
+
+function collectFileMapClosure(files, entry) {
+  return collectCommonJsClosure(entry, {
+    label: 'package runtime',
+    location: 'package',
+    hasFile: (id) => files.has(id),
+    readSource: (id) => files.get(id).content.toString('utf8'),
+  }).map(({ id }) => id);
 }
 
 // Ids (repo-relative POSIX paths) of every module the installer entry loads.
@@ -116,4 +139,4 @@ function installerModuleIds({ root = REPO_ROOT, entry = ENTRY } = {}) {
   return collectClosure(root, entry).map((record) => record.id);
 }
 
-module.exports = { ENTRY, REPO_ROOT, MAX_MODULE_BYTES, collectClosure, installerModuleIds, codeOnly };
+module.exports = { ENTRY, REPO_ROOT, MAX_MODULE_BYTES, collectClosure, collectFileMapClosure, installerModuleIds, codeOnly };

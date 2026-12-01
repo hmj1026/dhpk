@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## 0.84.4 — 2026-12-01 — Bash-guard heredoc hint and consistent installer status discovery
+
+- **fix(hooks)** — bash-guard names the inline runner, such as `python3`, when it refuses a here-document script fed to that runner, and suggests running the script from a file.
+- **fix(install)** — Reuse a single Duplicate Discovery observation per Host so installer status diagnostics and aggregate evidence agree when skills change during a request.
+
 ## 0.84.3 — 2026-11-30 — Installer status, Claude duplicate remediation and shallow-checkout verification fixes
 
 - **fix(agent-plugin)** — Tell linked Cursor installs to rebuild the generated Agent package when status detects version drift.

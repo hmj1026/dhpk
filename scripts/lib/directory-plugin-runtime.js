@@ -1,5 +1,7 @@
 'use strict';
 
+const { collectFileMapClosure } = require('./installer-modules');
+
 // Runtime-file selection for the Full Plugin (Claude Code package distributed
 // through the Repository Marketplace at dist/claude-marketplace/package). The
 // instruction-only Directory Plugin (dhpk-lite at dist/claude-directory/package)
@@ -21,23 +23,8 @@ const NEVER_SHIPPED = Object.freeze([
 // two modules only the generators use.
 const RUNTIME_EXCEPTIONS = Object.freeze(['scripts/ci/_lib/']);
 
-// Package-supported Claude duplicate remediation and its complete local
-// require closure. These files remain runtime resources even though the
-// broader installer/generator stack is intentionally excluded.
-const PACKAGE_RUNTIME_FILES = Object.freeze([
-  'scripts/claude-duplicate-remediation.js',
-  'scripts/lib/agent-frontmatter.js', 'scripts/lib/bounded-child-process.js',
-  'scripts/lib/bounded-filesystem.js', 'scripts/lib/content-fingerprint.js',
-  'scripts/lib/distribution-compiler.js', 'scripts/lib/distribution-projection-contract.js',
-  'scripts/lib/host-cli-probe.js', 'scripts/lib/host-observation.js',
-  'scripts/lib/host-registry-state.js', 'scripts/lib/host-skill-listing.js',
-  'scripts/lib/plan-boundary-envelope.js', 'scripts/lib/portable-skill-metadata.js',
-  'scripts/lib/project-agent-projection-plan.js', 'scripts/lib/project-agent-projection-publisher.js',
-  'scripts/lib/projection-artifact-store.js', 'scripts/lib/projection-journal.js',
-  'scripts/lib/redaction.js', 'scripts/lib/release-evidence.js', 'scripts/lib/secret-patterns.js',
-  'scripts/lib/shared-projection-bindings.js', 'scripts/lib/skill-usage.js',
-  'scripts/lib/standalone-skill-dependencies.js', 'scripts/lib/terminate-process-group.js',
-]);
+// Runtime entries that carry a package-local CommonJS closure.
+const PACKAGE_RUNTIME_ENTRIES = Object.freeze(['scripts/claude-duplicate-remediation.js']);
 
 // Files under a skill directory that Claude never reads: the per-skill
 // distribution record, the OpenAI listing metadata, and eval fixtures.
@@ -101,12 +88,10 @@ const BUILD_ONLY_FILES = Object.freeze([
   ].map((name) => `manifests/${name}.json`),
 ]);
 
-const isBuildOnly = (destination) => !PACKAGE_RUNTIME_FILES.includes(destination)
-  && (BUILD_ONLY_FILES.includes(destination)
-  || SKILL_BUILD_FILE.test(destination) || SKILL_EVAL_FILE.test(destination));
+const isBuildOnly = (destination) => BUILD_ONLY_FILES.includes(destination)
+  || SKILL_BUILD_FILE.test(destination) || SKILL_EVAL_FILE.test(destination);
 
 const isRuntimeFile = (destination) => {
-  if (PACKAGE_RUNTIME_FILES.includes(destination)) return true;
   if (isBuildOnly(destination) || STACK_SKILL_FILE.test(destination)) return false;
   return RUNTIME_EXCEPTIONS.some((prefix) => destination.startsWith(prefix))
     || !NEVER_SHIPPED.some((prefix) => destination.startsWith(prefix));
@@ -120,13 +105,17 @@ const SHARED_INSTALLER_RUNTIME = new Set([
 ].map((name) => `scripts/lib/${name}.js`));
 
 function selectRuntimeFiles(files) {
+  // The Stacks package and partial source trees may omit these entry scripts.
+  const runtimeClosure = new Set(PACKAGE_RUNTIME_ENTRIES
+    .filter((entry) => files.has(entry))
+    .flatMap((entry) => collectFileMapClosure(files, entry)));
   return new Map([...files].filter(([destination]) => {
+    if (runtimeClosure.has(destination)) return true;
     if (!isRuntimeFile(destination)) return false;
-    if (PACKAGE_RUNTIME_FILES.includes(destination)) return true;
     const copiedIntoInstaller = destination.startsWith('scripts/lib/')
       && files.has(`skills/harness-setup/${destination}`);
     return !copiedIntoInstaller || SHARED_INSTALLER_RUNTIME.has(destination);
   }));
 }
 
-module.exports = { selectRuntimeFiles, isRuntimeFile, stackSkillDestination, NEVER_SHIPPED, BUILD_ONLY_FILES, PACKAGE_RUNTIME_FILES, STACK_SKILL_IDS };
+module.exports = { selectRuntimeFiles, isRuntimeFile, stackSkillDestination, NEVER_SHIPPED, BUILD_ONLY_FILES, STACK_SKILL_IDS };

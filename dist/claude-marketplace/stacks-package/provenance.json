@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "1a6972c0d1f177b2c5f91b6c8bc47fc89e3127598f839662950747523ad4ea9c"
+      "sha256": "15d2710a973eef8f46afc72bc406aff8878c6b0029e4cc9ee143985b8e3fb7b8"
     },
     {
       "destination": "LICENSE",
@@ -1035,7 +1035,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "dc83f3a8bd020b4b9b69751becc52aed44b5fbb7d878b17a31f5b61047cab8b2"
+      "sha256": "9790d3387dc70de079f88ca52fa4c6a6cc53be177d0e78812daa911e7dd0ea0f"
     },
     {
       "destination": "scripts/hooks/_lib/credential_code.py",
