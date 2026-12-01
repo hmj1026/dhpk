@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
-const NODE_BASELINE = '24';
+const NODE_BASELINE = '26';
 const NODE_VERSION_FILE = '.nvmrc';
 // Every Linux job pins one explicit image so CI and Release never diverge and
 // a GitHub label migration (ubuntu-latest) is a reviewed change, not a surprise.
