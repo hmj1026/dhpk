@@ -3,10 +3,10 @@
   "surface": "codex-native",
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
-  "sourceVersion": "0.84.5",
-  "sourceCommit": "d120657eadf808e3068e164e751d8f905786eb41",
-  "generatedFromCommit": "d120657eadf808e3068e164e751d8f905786eb41",
-  "generatedFromTree": "135a0aa4e71e9118df42377742813a2387e497b1",
+  "sourceVersion": "0.85.0",
+  "sourceCommit": "2f1ddd0ee55c56e63844b7da85201e9ee53dffd3",
+  "generatedFromCommit": "2f1ddd0ee55c56e63844b7da85201e9ee53dffd3",
+  "generatedFromTree": "29d0408f6fb7bf3b56a221c80a77976b66a675c5",
   "inventoryDigest": "5a941126a037e680afbff8850a5e0061584c63933c2a01b1d2cc4dbf4938801b",
   "inventoryRevision": "sha256:ffdacccd773870342ddb8568675e8f6957d132076aa8d01eab4848d92fac2234",
   "generatorVersion": "2.4.0",
@@ -5063,7 +5063,7 @@
   },
   "installation": {
     "schema": "dhpk.installation-receipt.v1",
-    "planId": "f87e617413b92e8c7bf73ad4e71cdaaa1d276ec191d3df23a8035917e200e0a7",
+    "planId": "a61effe23a30a12d20d6b01619601277c7adb090022487b632ea04c865680f63",
     "scope": "project",
     "profileId": "codex-native",
     "selectedStableIds": [
@@ -5111,10 +5111,10 @@
       ]
     },
     "fingerprints": {
-      "plan": "f87e617413b92e8c7bf73ad4e71cdaaa1d276ec191d3df23a8035917e200e0a7",
+      "plan": "a61effe23a30a12d20d6b01619601277c7adb090022487b632ea04c865680f63",
       "inventory": "5a941126a037e680afbff8850a5e0061584c63933c2a01b1d2cc4dbf4938801b"
     },
-    "rollbackIdentity": "02465ab53893187d1515e3259a5f738447964a233a7127f6b23438e382b1dd51"
+    "rollbackIdentity": "11c9f387118e85639575d05b9d0c8aa8464a26c44dfa486b991d1fc691953230"
   },
   "routingProjection": {
     "schema": "dhpk.skill-routing-projection.v1",
