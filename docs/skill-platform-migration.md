@@ -4,7 +4,7 @@
 
 This guide is the upgrade contract for the collision-safe skill platform. It
 applies to maintainers, Claude marketplace consumers, projects that sync dhpk
-into `.codex/`, and users who also have Matt Pocock or other global skills
+into `.codex/`, and users who also have other external or global skills
 installed.
 
 Current Codex/Cursor installation routes and rollback boundaries live in the

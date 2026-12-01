@@ -66,7 +66,7 @@ The command contract is `[--head <branch>] [--base <branch>] [--title <text>]
 ## PR body
 
 Section names and Door / Blast Radius grading are adapted from the
-engineering [`pr` skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/pr/SKILL.md),
+an external engineering `pr` skill,
 which credits Dex Horthy's [`show-me`](https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md).
 The allowed Summary forms are the five in the table below. The examples are
 dhpk's and use standalone snippets.

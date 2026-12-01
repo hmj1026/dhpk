@@ -3,8 +3,7 @@
 > **語言**：[English](./skill-platform-migration.md) · **繁體中文**
 
 本指南是 collision-safe skill platform 的升級契約，適用於維護者、Claude
-marketplace 使用者、會把 dhpk 同步到 `.codex/` 的專案，以及同時安裝 Matt
-Pocock 或其他全域 skill 的使用者。
+marketplace 使用者、會把 dhpk 同步到 `.codex/` 的專案，以及同時安裝其他外部或全域 skill 的使用者。
 
 目前 Codex/Cursor 安裝路徑與 rollback 邊界請以[平台安裝 SSOT](./platform-installation.zh-TW.md)為準。
 

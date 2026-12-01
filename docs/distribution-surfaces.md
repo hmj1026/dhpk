@@ -103,7 +103,7 @@ workflow. A canonical path outside the two recognized shapes fails closed and
 reports the unclassified path instead of guessing ownership or surface policy.
 `scripts/ci/validate-distribution.js` reconciles the checked-in file against
 canonical packages, the module catalog, and per-skill Codex metadata
-(`agents/openai.yaml`).
+(`skills/<name>/agents/openai.yaml`).
 
 The same inventory also owns Codex projection support files through
 `supporting_assets`. Each mapping declares a repository source and a safe
