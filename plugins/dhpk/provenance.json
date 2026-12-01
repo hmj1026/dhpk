@@ -4,17 +4,18 @@
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
   "sourceVersion": "0.84.5",
-  "sourceCommit": "2b4e7a4680c3722fbde6446d3bf08d5acab57468",
-  "generatedFromCommit": "2b4e7a4680c3722fbde6446d3bf08d5acab57468",
-  "generatedFromTree": "370e49257bd90af28c800ecd4e201b6f832329e3",
-  "inventoryDigest": "da7db84a52734c9d81622f467b032c6cb414713fe134748a0382260c1b42c379",
-  "inventoryRevision": "sha256:1065387c1ae5f57b077683e2a0cfcc00291443ec7b4306511fac0c3e8e1694d3",
+  "sourceCommit": "0b14cb32039821c7186fd39dd1ed8310771d70e3",
+  "generatedFromCommit": "0b14cb32039821c7186fd39dd1ed8310771d70e3",
+  "generatedFromTree": "0bdcc5f91bc5b4b938c9615b1af8dea9419c4b6f",
+  "inventoryDigest": "ca875e35f3f2c767ad55f44ef59502a865e31d0b1597b333545af9c5c338077e",
+  "inventoryRevision": "sha256:6b98f2584b7ebcee4e620c8cdfc2300160352f99be5a0422a994b434a5230d6a",
   "generatorVersion": "2.4.0",
   "fingerprintAlgorithm": "tree-merkle-v1",
   "selectedSkillIds": [
     "change-verdict",
     "code-trace",
     "create-pr",
+    "diff-review",
     "doc-maintain",
     "flow-drive",
     "flow-guide",
@@ -31,6 +32,7 @@
     "change-verdict",
     "code-trace",
     "create-pr",
+    "diff-review",
     "doc-maintain",
     "flow-drive",
     "flow-guide",
@@ -47,6 +49,7 @@
     "change-verdict",
     "code-trace",
     "create-pr",
+    "diff-review",
     "doc-maintain",
     "flow-drive",
     "flow-guide",
@@ -63,6 +66,7 @@
     "change-verdict",
     "code-trace",
     "create-pr",
+    "diff-review",
     "doc-maintain",
     "flow-drive",
     "flow-guide",
@@ -77,11 +81,12 @@
   ],
   "runtimeSupportStableIds": [],
   "marketplacePublication": {
-    "selectionDigest": "4be71fd7150e3946d7d48f90b0690f6eabcd1d245a4305534434d29261cfbeaf",
+    "selectionDigest": "5e22708f516663ccfa24cb1fc8df3168d49121f7b70edc645da5e61e342d2920",
     "publicEntryIds": [
       "change-verdict",
       "code-trace",
       "create-pr",
+      "diff-review",
       "doc-maintain",
       "flow-drive",
       "flow-guide",
@@ -97,11 +102,12 @@
     "hostOnlyIds": []
   },
   "bundledContentProvenance": {
-    "selectionDigest": "4be71fd7150e3946d7d48f90b0690f6eabcd1d245a4305534434d29261cfbeaf",
+    "selectionDigest": "5e22708f516663ccfa24cb1fc8df3168d49121f7b70edc645da5e61e342d2920",
     "entryIds": [
       "change-verdict",
       "code-trace",
       "create-pr",
+      "diff-review",
       "doc-maintain",
       "flow-drive",
       "flow-guide",
@@ -143,7 +149,7 @@
         "ownerId": "change-verdict",
         "source": "skills/change-verdict/SKILL.md",
         "destination": "skills/change-verdict/SKILL.md",
-        "originalGitBlobDigest": "bc35923c9137082811d0f4cf0503df073e5112c6"
+        "originalGitBlobDigest": "b77c7dfd41a162ee9dd130e7e19066c12942d2d8"
       },
       {
         "ownerId": "change-verdict",
@@ -162,24 +168,6 @@
         "source": "skills/change-verdict/references/actions/pending.md",
         "destination": "skills/change-verdict/references/actions/pending.md",
         "originalGitBlobDigest": "e588465a34420d18ad5533a2ceb354dc3009f5f5"
-      },
-      {
-        "ownerId": "change-verdict",
-        "source": "skills/change-verdict/references/code/codex-prompt-branch.md",
-        "destination": "skills/change-verdict/references/code/codex-prompt-branch.md",
-        "originalGitBlobDigest": "6e177a2b9274ef00ea3afb54b914be879c36c32c"
-      },
-      {
-        "ownerId": "change-verdict",
-        "source": "skills/change-verdict/references/code/codex-prompt-fast.md",
-        "destination": "skills/change-verdict/references/code/codex-prompt-fast.md",
-        "originalGitBlobDigest": "658b5d760b747d121235a3abeb8b3f554a51c53c"
-      },
-      {
-        "ownerId": "change-verdict",
-        "source": "skills/change-verdict/references/code/codex-prompt-full.md",
-        "destination": "skills/change-verdict/references/code/codex-prompt-full.md",
-        "originalGitBlobDigest": "70cf6e053e10bed168806d179fa2c19f90c9484d"
       },
       {
         "ownerId": "change-verdict",
@@ -582,6 +570,24 @@
         "source": "skills/create-pr/references/workflow.md",
         "destination": "skills/create-pr/references/workflow.md",
         "originalGitBlobDigest": "a7c78265ca3091a4085956dcf9119084b05dc190"
+      },
+      {
+        "ownerId": "diff-review",
+        "source": "skills/diff-review/SKILL.md",
+        "destination": "skills/diff-review/SKILL.md",
+        "originalGitBlobDigest": "b2eba5be8bf3c06b21c3dcb95f17a9e442ddc8b9"
+      },
+      {
+        "ownerId": "diff-review",
+        "source": "skills/diff-review/agents/openai.yaml",
+        "destination": "skills/diff-review/agents/openai.yaml",
+        "originalGitBlobDigest": "563d803f979cfb9a17373b0fa0f6b9ec99cf5301"
+      },
+      {
+        "ownerId": "diff-review",
+        "source": "skills/diff-review/references/axes.md",
+        "destination": "skills/diff-review/references/axes.md",
+        "originalGitBlobDigest": "7413d2191caa10927426014cf869a5e1d0c6f2e1"
       },
       {
         "ownerId": "doc-maintain",
@@ -1391,7 +1397,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/codex-usage-catalog.json",
         "destination": "skills/flow-guide/references/codex-usage-catalog.json",
-        "originalGitBlobDigest": "e4f2ac16aaef6ae594958c060d95be56cf81f494"
+        "originalGitBlobDigest": "938ca7a64eaa0fa8c4f8e6f175cd97aec0dc6b94"
       },
       {
         "ownerId": "flow-guide",
@@ -2243,7 +2249,7 @@
         "ownerId": "tdd",
         "source": "skills/tdd-workflow/SKILL.md",
         "destination": "skills/tdd-workflow/SKILL.md",
-        "originalGitBlobDigest": "60d0c6f1792a802f418803e216fc2ffe92cceedb"
+        "originalGitBlobDigest": "818b6e9383df578347b1210495055848c0f31ba5"
       },
       {
         "ownerId": "tdd",
@@ -2375,27 +2381,6 @@
         "skillId": "change-verdict",
         "sourcePath": "skills/change-verdict/references/actions/pending.md",
         "destination": "skills/change-verdict/references/actions/pending.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "change-verdict",
-        "skillId": "change-verdict",
-        "sourcePath": "skills/change-verdict/references/code/codex-prompt-branch.md",
-        "destination": "skills/change-verdict/references/code/codex-prompt-branch.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "change-verdict",
-        "skillId": "change-verdict",
-        "sourcePath": "skills/change-verdict/references/code/codex-prompt-fast.md",
-        "destination": "skills/change-verdict/references/code/codex-prompt-fast.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "change-verdict",
-        "skillId": "change-verdict",
-        "sourcePath": "skills/change-verdict/references/code/codex-prompt-full.md",
-        "destination": "skills/change-verdict/references/code/codex-prompt-full.md",
         "kind": "entry"
       },
       {
@@ -2865,6 +2850,27 @@
         "skillId": "create-pr",
         "sourcePath": "skills/create-pr/references/workflow.md",
         "destination": "skills/create-pr/references/workflow.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "diff-review",
+        "skillId": "diff-review",
+        "sourcePath": "skills/diff-review/SKILL.md",
+        "destination": "skills/diff-review/SKILL.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "diff-review",
+        "skillId": "diff-review",
+        "sourcePath": "skills/diff-review/agents/openai.yaml",
+        "destination": "skills/diff-review/agents/openai.yaml",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "diff-review",
+        "skillId": "diff-review",
+        "sourcePath": "skills/diff-review/references/axes.md",
+        "destination": "skills/diff-review/references/axes.md",
         "kind": "entry"
       },
       {
@@ -4928,30 +4934,32 @@
     ]
   },
   "fingerprints": {
-    "change-verdict": "afa6d225ede8437c6c157c1a495f3b0bc43c8e4d11622bcae10452841ef36187",
+    "change-verdict": "ae5cb50c886afc5d0cd6306827315f45bab7c2e384f426898921965e28ed9741",
     "code-trace": "9723d4b670adc5ad404cc46c1ca09561bde4a92fc9ccdd638d1d5ff5c0efe253",
     "create-pr": "4f1045b4b1968a78fc8e199e0131fd922f48239356d74c2bdd2e14cc0d59b9ec",
+    "diff-review": "89ac59e19f2e942af3afd91aa99b57e059cbcb055ebeaba4f6198b3728678aab",
     "doc-maintain": "a606ad626865600214a7d00c1703a5ab3d852d07583f0f5385b043068764aeb6",
     "flow-drive": "2e01b162b89f6f9208881882779f92fd68c3579e0373246a213396922b62658e",
-    "flow-guide": "8589f1d56b504f68ab47cb72bb020a592a1048403bb31092e722e506bd46cf7b",
+    "flow-guide": "90684e79182c580751128165c6b1745f4998203c4a755d2d299e09d620cdedad",
     "git-smart-commit": "bba14c6579dc9bcb9f80e0cb5180997c9b836d67f8f23cb65ca3b8fcd3f95fea",
     "git-worktree": "937ecd20112e34ac279e56ba9de95e7c533fdb9b7c0d82b9661496e3d8651388",
     "precommit": "86dbc4b393ec4c09ff38e04f66fd8504baa87017c2f9cfe2d9ac65831ee0a090",
     "proposal-analyze": "30beae79ada0acb4ee2906a99abf5029e36dcf5a411fa3cb573319b429884bd4",
     "release-creator": "3d4ca5ad428c3d0d6d1d625b020fba5940ccfd672da6b85b4076b2d4b8db3e4b",
     "repo-verify": "e69a12af65398ffe2153861568e6dfd63afd937c451cc6c1e36aca397403f999",
-    "tdd-workflow": "f56265cc2c19233ecb9a61e847859f5dc779f466cd6e0f9aeae46be736823fdf",
+    "tdd-workflow": "dc45d95739b5c6087e2afd3eb772b8307c9e355642d9d62071ec99001cb0e675",
     "ui-ux-verify": "1db558c9689975b6c6c15d4a442d9923df25404f8dd2007da972963f3f65e5c5"
   },
   "installation": {
     "schema": "dhpk.installation-receipt.v1",
-    "planId": "81b03fedadb85dd13c75e083283ac67346b38b9cf00e43da08fe3fe09e9e2e03",
+    "planId": "6f1cb38fbc199703ef4f1e232145de554eaa10d688a69bd057963ed38feb5e9a",
     "scope": "project",
     "profileId": "codex-native",
     "selectedStableIds": [
       "change-verdict",
       "code-trace",
       "create-pr",
+      "diff-review",
       "doc-maintain",
       "flow-drive",
       "flow-guide",
@@ -4969,6 +4977,7 @@
         "change-verdict",
         "code-trace",
         "create-pr",
+        "diff-review",
         "doc-maintain",
         "flow-drive",
         "flow-guide",
@@ -4989,10 +4998,10 @@
       ]
     },
     "fingerprints": {
-      "plan": "81b03fedadb85dd13c75e083283ac67346b38b9cf00e43da08fe3fe09e9e2e03",
-      "inventory": "da7db84a52734c9d81622f467b032c6cb414713fe134748a0382260c1b42c379"
+      "plan": "6f1cb38fbc199703ef4f1e232145de554eaa10d688a69bd057963ed38feb5e9a",
+      "inventory": "ca875e35f3f2c767ad55f44ef59502a865e31d0b1597b333545af9c5c338077e"
     },
-    "rollbackIdentity": "5720cb2dae51c30af654f60752386cc95c0551364c8f6eb8feb6ae7512ff47e3"
+    "rollbackIdentity": "36edb11131d3e1d2b01d353896b6cd72d3afdbebfcaf49d3ae297086d04322c8"
   },
   "routingProjection": {
     "schema": "dhpk.skill-routing-projection.v1",
@@ -5326,6 +5335,31 @@
         {
           "prompt": "$create-pr --dry-run",
           "summary": "Use create pr with its declared interface"
+        }
+      ]
+    },
+    "diff-review": {
+      "display_name": "Diff Review",
+      "summary": "Review a fixed diff against standards and the originating spec",
+      "syntax": "$diff-review <fixed-point> [spec locator]",
+      "input_kind": "mixed",
+      "invocation_class": "implicit-eligible",
+      "effect_authority": "read-only",
+      "inputs": [
+        {
+          "id": "fixed-point",
+          "syntax": "<fixed-point>",
+          "value_kind": "string",
+          "required": true,
+          "summary": "Commit, branch, or merge-base for the review"
+        }
+      ],
+      "actions": [],
+      "options": [],
+      "examples": [
+        {
+          "prompt": "$diff-review origin/develop",
+          "summary": "Review branch changes against develop"
         }
       ]
     },
@@ -5942,6 +5976,7 @@
     "change-verdict": "dc7f30de580718892ca0abb59ceae93254bb786ca9a6d4482c4401c7cd5b6834",
     "code-trace": "48654b9393cc852db2f54b7801cc7b40eee7b13eeab8b85ee8244d8248a9d438",
     "create-pr": "f0da5b3f83857f6bb3b5f4a0cc91fde5a2e046f267c0899b0fce16276ba77ec0",
+    "diff-review": "604d024353018a114fd2ee27e61f85df273d4839611631c7f85c155c24e423f7",
     "doc-maintain": "8263cf5ab3a270870efee69d56234c1eacecf84a15fe7e2894546ecab68cabf9",
     "flow-drive": "c1542051eb8524be1d355987035ddb0f778236a3f415fe0afe9fa07064d46bea",
     "flow-guide": "5651f5d6d7823e350a348c7f34d0c07711e70acbb676ad755e61118a1f6e4bb5",
@@ -5958,6 +5993,7 @@
   "profileId": "codex-native",
   "selectedStableIds": [
     "change-verdict",
+    "diff-review",
     "code-trace",
     "create-pr",
     "doc-maintain",
@@ -5974,6 +6010,7 @@
   ],
   "canonicalSelectedStableIds": [
     "change-verdict",
+    "diff-review",
     "code-trace",
     "create-pr",
     "doc-maintain",
@@ -5990,6 +6027,7 @@
   ],
   "emittedStableIds": [
     "change-verdict",
+    "diff-review",
     "code-trace",
     "create-pr",
     "doc-maintain",
@@ -6006,6 +6044,6 @@
   ],
   "compatibilityMode": "profile",
   "selectionPolicyVersion": "dhpk.capability-bundle-selection.v1",
-  "selectionFingerprint": "8f6f358fa95dc6528efb0e1ee0f62355cf38ce3f3400eef21808815fd07bdbfa",
-  "surfaceSelectionFingerprint": "e1494f0f9c1c6781ec749625dd96e0de6947d9acb2bcc15064ad9e8dbf11213f"
+  "selectionFingerprint": "1a1f3ec8d06e037c0aed259664a76cdc176ee0ea3540450dd25b77056a71cf2b",
+  "surfaceSelectionFingerprint": "bcd5f8fa6ce735a59f9876577b4a778db324b127e8527836accf5f22f8920dc1"
 }

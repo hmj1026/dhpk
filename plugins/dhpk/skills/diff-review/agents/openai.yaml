@@ -1,0 +1,4 @@
+interface:
+  display_name: "Diff Review"
+  short_description: "Review a fixed diff against standards and the originating spec"
+  default_prompt: "Use $diff-review to review changes since the supplied fixed point. Report Standards and Spec findings side by side."
