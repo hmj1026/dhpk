@@ -17,7 +17,10 @@ const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtur
 
 const REPO = path.join(__dirname, '..');
 const CURSOR_HOOK = path.join(REPO, 'scripts', 'hooks', 'install-cursor-harness.sh');
-
+const DHPK_INSTALL = path.join(REPO, 'scripts', 'dhpk-install.js');
+const RECOVERY_DOC = /docs\/platform-installation\.md#recover-receipt-owned-shared-skills/i;
+const SKIPPED_CHECKOUT = /Shared Project Projection install skipped:.*canonical source checkout/;
+const OVERLAP_ERROR = /PROJECT_ROOT_OVERLAP|relocatable projectRoot must not overlap/;
 
 function runCursorInstaller(project, args, pluginRoot, extraEnv) {
   return spawnSync('bash', [CURSOR_HOOK, ...args], {
@@ -26,6 +29,51 @@ function runCursorInstaller(project, args, pluginRoot, extraEnv) {
     encoding: 'utf8',
     timeout: 20000,
   });
+}
+
+function outputOf(result) {
+  return `${result.stdout}\n${result.stderr}`;
+}
+
+function ok(result) {
+  assert.strictEqual(result.status, 0, outputOf(result));
+  return result;
+}
+
+function fails(result) {
+  assert.notStrictEqual(result.status, 0, outputOf(result));
+  return result;
+}
+
+const removeAll = (...dirs) => dirs.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true }));
+const has = (...segments) => fs.existsSync(path.join(...segments));
+const readJson = (...segments) => JSON.parse(fs.readFileSync(path.join(...segments), 'utf8'));
+const readProjection = (root) => readJson(root, '.agents', '.dhpk-installed.json');
+const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const codexOnlyNative = (root) => path.join(root, '.codex', 'skills', 'dhpk-codex-only');
+const PLAN_ARGS = ['--copy', '--update', '--plan', '--json', '--force'];
+
+function cleaned(dirs, body) {
+  try {
+    return body();
+  } finally {
+    removeAll(...dirs);
+  }
+}
+
+function withScratch(body) {
+  const scratch = projectRoot();
+  const plugin = fakePlugin();
+  return cleaned([scratch, plugin], () => body(scratch, plugin));
+}
+
+function withProject(make, body) {
+  const project = make();
+  return cleaned([project], () => body(project));
+}
+
+function recoverCli(scratch, ...extra) {
+  return spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', scratch, ...extra], { encoding: 'utf8' });
 }
 
 const sharedSkillRecoveryEntrypoints = [
@@ -38,10 +86,8 @@ function prepareManagedSkillSymlinkScenario(entrypoint) {
   const plugin = fakePlugin();
   const externalRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-931-recovery-')));
   try {
-    const cursor = runCursorInstaller(project, ['--copy', '--force'], plugin);
-    assert.strictEqual(cursor.status, 0, `${cursor.stdout}\n${cursor.stderr}`);
-    const codex = runCodexInstaller(project, ['--copy', '--force'], plugin);
-    assert.strictEqual(codex.status, 0, `${codex.stdout}\n${codex.stderr}`);
+    ok(runCursorInstaller(project, ['--copy', '--force'], plugin));
+    ok(runCodexInstaller(project, ['--copy', '--force'], plugin));
 
     const receiptPath = path.join(project, '.agents', '.dhpk-installed.json');
     const receiptText = fs.readFileSync(receiptPath, 'utf8');
@@ -53,37 +99,33 @@ function prepareManagedSkillSymlinkScenario(entrypoint) {
     const originalFile = path.join(managedSkill, 'SKILL.md');
     const originalStat = fs.lstatSync(originalFile);
     assert.ok(originalStat.isFile() && !originalStat.isSymbolicLink(), 'managed source must be a physical file');
-    assert.strictEqual(crypto.createHash('sha256').update(fs.readFileSync(originalFile)).digest('hex'), expectedDigest, 'fixture content must match the fingerprint in the current receipt');
+    assert.strictEqual(sha256(originalFile), expectedDigest, 'fixture content must match the fingerprint in the current receipt');
 
     const preservedSkill = path.join(externalRoot, 'receipt-matching-copy');
     fs.cpSync(managedSkill, preservedSkill, { recursive: true });
     const preservedFile = path.join(preservedSkill, 'SKILL.md');
     const preservedStat = fs.lstatSync(preservedFile);
     assert.ok(preservedStat.isFile() && !preservedStat.isSymbolicLink(), 'recovery copy must contain physical files');
-    assert.strictEqual(crypto.createHash('sha256').update(fs.readFileSync(preservedFile)).digest('hex'), expectedDigest, 'recovery copy must match the current receipt fingerprint');
-    assert.strictEqual(fs.existsSync(path.join(project, '.agents', '.dhpk-installed.transaction.json')), false, 'the recovery scenario must not have a pending projection transaction');
+    assert.strictEqual(sha256(preservedFile), expectedDigest, 'recovery copy must match the current receipt fingerprint');
+    assert.strictEqual(has(project, '.agents', '.dhpk-installed.transaction.json'), false, 'the recovery scenario must not have a pending projection transaction');
 
-    assert.strictEqual(fs.lstatSync(path.join(project, '.codex', 'skills', 'dhpk-codex-only'), { throwIfNoEntry: false }), undefined);
-    const nativeBindings = {
-      cursor: path.join(project, '.cursor', 'skills', 'dhpk-portable'),
-    };
+    assert.strictEqual(fs.lstatSync(codexOnlyNative(project), { throwIfNoEntry: false }), undefined);
+    const nativeBindings = { cursor: path.join(project, '.cursor', 'skills', 'dhpk-portable') };
     const nativeBindingTargets = Object.fromEntries(Object.entries(nativeBindings).map(([host, binding]) => [host, fs.readlinkSync(binding)]));
     const foreignSkill = path.join(externalRoot, 'custom-skill');
     write(path.join(foreignSkill, 'README.md'), '# Consumer-owned skill\n');
     fs.rmSync(managedSkill, { recursive: true, force: true });
     fs.symlinkSync(foreignSkill, managedSkill, 'dir');
 
-    const otherHost = entrypoint.host === 'codex' ? 'cursor' : 'codex';
     const otherSkillName = entrypoint.host === 'codex' ? 'dhpk-portable' : 'dhpk-codex-only';
-    const otherSkill = path.join(project, '.agents', 'skills', otherSkillName);
     return {
       project,
       plugin,
       externalRoot,
       foreignSkill,
       managedSkill,
-      otherHost,
-      otherSkill,
+      otherHost: entrypoint.host === 'codex' ? 'cursor' : 'codex',
+      otherSkill: path.join(project, '.agents', 'skills', otherSkillName),
       preservedSkill,
       receiptPath,
       receiptText,
@@ -93,20 +135,33 @@ function prepareManagedSkillSymlinkScenario(entrypoint) {
       nativeBindingTargets,
     };
   } catch (error) {
-    fs.rmSync(project, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-    fs.rmSync(externalRoot, { recursive: true, force: true });
+    removeAll(project, plugin, externalRoot);
     throw error;
   }
+}
+
+function withManagedSkillScenario(entrypoint, body) {
+  const scenario = prepareManagedSkillSymlinkScenario(entrypoint);
+  return cleaned([scenario.project, scenario.plugin, scenario.externalRoot], () => body(scenario));
 }
 
 function updateSharedSkillThrough(entrypoint, project, plugin) {
   return entrypoint.run(project, ['--copy', '--migrate', '--update', '--force'], plugin);
 }
 
-function outputOf(result) {
-  return `${result.stdout}\n${result.stderr}`;
+function oldInventoryWithRetiredSkill(inventory) {
+  return {
+    ...inventory,
+    skills: [...inventory.skills, { id: 'retired', name: 'dhpk-retired', path: 'skills/dhpk-retired', lifecycle: 'promoted', surfaces: ['codex-sync', 'codex-native', 'cursor-sync', 'cursor-plugin'], legacy_names: [] }],
+    project_agent_projection: {
+      ...inventory.project_agent_projection,
+      profiles: { 'portable-core': { ...inventory.project_agent_projection.profiles['portable-core'], stable_ids: ['codex-only', 'portable', 'retired'] } },
+    },
+  };
 }
+
+const RETIRED_SURFACES = ['skills', 'codex/skills', 'cursor/skills'];
+
 for (const entrypoint of sharedSkillRecoveryEntrypoints) {
   test(`${entrypoint.host} migrates a 0.65.x v1 receipt and retires another Host stale selection`, () => {
     const { fingerprint } = require('../scripts/lib/distribution-projection-contract');
@@ -114,32 +169,23 @@ for (const entrypoint of sharedSkillRecoveryEntrypoints) {
     const plugin = fakePlugin();
     const isolatedHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-legacy-installer-home-'));
     const isolatedState = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-legacy-installer-state-'));
-    try {
+    return cleaned([project, plugin, isolatedHome, isolatedState], () => {
       const env = { HOME: isolatedHome, XDG_STATE_HOME: isolatedState };
       write(path.join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: '0.65.9' }));
       const inventoryPath = path.join(plugin, 'manifests', 'distribution-inventory.json');
-      const inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
-      const oldInventory = {
-        ...inventory,
-        skills: [...inventory.skills, { id: 'retired', name: 'dhpk-retired', path: 'skills/dhpk-retired', lifecycle: 'promoted', surfaces: ['codex-sync', 'codex-native', 'cursor-sync', 'cursor-plugin'], legacy_names: [] }],
-        project_agent_projection: {
-          ...inventory.project_agent_projection,
-          profiles: { 'portable-core': { ...inventory.project_agent_projection.profiles['portable-core'], stable_ids: ['codex-only', 'portable', 'retired'] } },
-        },
-      };
-      write(inventoryPath, JSON.stringify(oldInventory));
+      const inventory = readJson(inventoryPath);
+      write(inventoryPath, JSON.stringify(oldInventoryWithRetiredSkill(inventory)));
       const profilesPath = path.join(plugin, 'manifests', 'profile-projection-sets.json');
-      const profiles = JSON.parse(fs.readFileSync(profilesPath, 'utf8'));
+      const profiles = readJson(profilesPath);
       write(profilesPath, JSON.stringify({ ...profiles, profiles: { common: { cursor: ['portable', 'retired'], 'codex-sync': ['codex-only', 'retired'] } } }));
-      for (const surface of ['skills', 'codex/skills', 'cursor/skills']) {
+      for (const surface of RETIRED_SURFACES) {
         write(path.join(plugin, surface, 'dhpk-retired', 'SKILL.md'), skillBody('dhpk-retired', 'Retired'));
       }
       for (const previousEntrypoint of sharedSkillRecoveryEntrypoints) {
-        const installed = previousEntrypoint.run(project, ['--copy', '--force'], plugin, env);
-        assert.strictEqual(installed.status, 0, outputOf(installed));
+        ok(previousEntrypoint.run(project, ['--copy', '--force'], plugin, env));
       }
       const receiptPath = path.join(project, '.agents', '.dhpk-installed.json');
-      const legacy = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+      const legacy = readJson(receiptPath);
       legacy.schema = 'dhpk.project-agent-projection-receipt.v1';
       delete legacy.selectedIdentities;
       delete legacy.emittedIdentities;
@@ -156,15 +202,12 @@ for (const entrypoint of sharedSkillRecoveryEntrypoints) {
       write(inventoryPath, JSON.stringify(inventory));
       write(profilesPath, JSON.stringify(profiles));
       write(path.join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: '9.9.9' }));
-      for (const surface of ['skills', 'codex/skills', 'cursor/skills']) {
-        fs.rmSync(path.join(plugin, surface, 'dhpk-retired'), { recursive: true, force: true });
-      }
+      removeAll(...RETIRED_SURFACES.map((surface) => path.join(plugin, surface, 'dhpk-retired')));
       write(path.join(project, '.agents', 'skills', 'consumer-owned', 'README.md'), '# keep\n');
 
-      const migrated = entrypoint.run(project, ['--copy', '--migrate', '--update', '--force'], plugin, env);
+      ok(entrypoint.run(project, ['--copy', '--migrate', '--update', '--force'], plugin, env));
 
-      assert.strictEqual(migrated.status, 0, outputOf(migrated));
-      const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+      const receipt = readJson(receiptPath);
       assert.strictEqual(receipt.schema, 'dhpk.project-agent-projection-receipt.v3');
       assert.deepStrictEqual(receipt.selectedIds, ['codex-only', 'portable']);
       assert.deepStrictEqual(receipt.emittedIds, ['codex-only', 'portable']);
@@ -183,104 +226,82 @@ for (const entrypoint of sharedSkillRecoveryEntrypoints) {
         assert.deepStrictEqual(receipt.bindingPaths.codex || [], []);
         assert.strictEqual(fs.lstatSync(path.join(project, '.codex', 'skills', otherName), { throwIfNoEntry: false }), undefined);
       }
-      assert.ok(!fs.existsSync(path.join(project, '.agents', 'skills', 'dhpk-retired')));
-      assert.ok(!fs.existsSync(path.join(project, `.${otherHost}`, 'skills', 'dhpk-retired')));
+      assert.ok(!has(project, '.agents', 'skills', 'dhpk-retired'));
+      assert.ok(!has(project, `.${otherHost}`, 'skills', 'dhpk-retired'));
       assert.strictEqual(fs.readFileSync(path.join(project, '.agents', 'skills', 'consumer-owned', 'README.md'), 'utf8'), '# keep\n');
       assert.deepStrictEqual(fs.readdirSync(isolatedHome), []);
-    } finally {
-      fs.rmSync(project, { recursive: true, force: true });
-      fs.rmSync(plugin, { recursive: true, force: true });
-      fs.rmSync(isolatedHome, { recursive: true, force: true });
-      fs.rmSync(isolatedState, { recursive: true, force: true });
-    }
+    });
   });
 
-  test(`${entrypoint.host} symlink and missing-content diagnostics point to receipt recovery`, () => {
-    const scenario = prepareManagedSkillSymlinkScenario(entrypoint);
+  test(`${entrypoint.host} symlink and missing-content diagnostics point to receipt recovery`, () => withManagedSkillScenario(entrypoint, (scenario) => {
     const foreignBefore = snapshotTree(scenario.externalRoot);
-    try {
-      const collision = updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin);
-      const symlinkWasPreserved = fs.lstatSync(scenario.managedSkill).isSymbolicLink();
-      const symlinkTarget = fs.readlinkSync(scenario.managedSkill);
-      const receiptAfterCollision = fs.readFileSync(scenario.receiptPath, 'utf8');
+    const collision = updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin);
+    const symlinkWasPreserved = fs.lstatSync(scenario.managedSkill).isSymbolicLink();
+    const symlinkTarget = fs.readlinkSync(scenario.managedSkill);
+    const receiptAfterCollision = fs.readFileSync(scenario.receiptPath, 'utf8');
 
-      fs.unlinkSync(scenario.managedSkill);
-      const missing = updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin);
+    fs.unlinkSync(scenario.managedSkill);
+    const missing = updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin);
 
-      assert.notStrictEqual(collision.status, 0, `${collision.stdout}\n${collision.stderr}`);
-      assert.match(outputOf(collision), /docs\/platform-installation\.md#recover-receipt-owned-shared-skills/i);
-      assert.match(outputOf(collision), /preserve the symlink and its target/i);
-      assert.match(outputOf(collision), /current receipt fingerprints/i);
-      assert.ok(symlinkWasPreserved, 'failed collision check must leave the consumer link in place');
-      assert.strictEqual(symlinkTarget, scenario.foreignSkill);
-      assert.strictEqual(receiptAfterCollision, scenario.receiptText);
+    fails(collision);
+    assert.match(outputOf(collision), RECOVERY_DOC);
+    assert.match(outputOf(collision), /preserve the symlink and its target/i);
+    assert.match(outputOf(collision), /current receipt fingerprints/i);
+    assert.ok(symlinkWasPreserved, 'failed collision check must leave the consumer link in place');
+    assert.strictEqual(symlinkTarget, scenario.foreignSkill);
+    assert.strictEqual(receiptAfterCollision, scenario.receiptText);
 
-      assert.notStrictEqual(missing.status, 0, `${missing.stdout}\n${missing.stderr}`);
-      assert.match(outputOf(missing), new RegExp(`expected SHA-256:\\s*${scenario.expectedDigest}`, 'i'));
-      assert.match(outputOf(missing), /docs\/platform-installation\.md#recover-receipt-owned-shared-skills/i);
-      assert.strictEqual(fs.readFileSync(scenario.receiptPath, 'utf8'), scenario.receiptText);
-      assert.strictEqual(fs.existsSync(scenario.managedSkill), false, 'missing-content retry must not invent files');
-      assert.strictEqual(snapshotTree(scenario.externalRoot), foreignBefore, 'foreign target and saved copy must remain unchanged');
-    } finally {
-      fs.rmSync(scenario.project, { recursive: true, force: true });
-      fs.rmSync(scenario.plugin, { recursive: true, force: true });
-      fs.rmSync(scenario.externalRoot, { recursive: true, force: true });
-    }
-  });
-  test(`${entrypoint.host} accepts only matching current-receipt recovery content`, () => {
-    const scenario = prepareManagedSkillSymlinkScenario(entrypoint);
+    fails(missing);
+    assert.match(outputOf(missing), new RegExp(`expected SHA-256:\\s*${scenario.expectedDigest}`, 'i'));
+    assert.match(outputOf(missing), RECOVERY_DOC);
+    assert.strictEqual(fs.readFileSync(scenario.receiptPath, 'utf8'), scenario.receiptText);
+    assert.strictEqual(fs.existsSync(scenario.managedSkill), false, 'missing-content retry must not invent files');
+    assert.strictEqual(snapshotTree(scenario.externalRoot), foreignBefore, 'foreign target and saved copy must remain unchanged');
+  }));
+
+  test(`${entrypoint.host} accepts only matching current-receipt recovery content`, () => withManagedSkillScenario(entrypoint, (scenario) => {
     const otherSkillBefore = snapshotTree(scenario.otherSkill);
     const otherBindingBefore = JSON.stringify(scenario.receipt.hostBindings[scenario.otherHost]);
     const otherBindingPathsBefore = JSON.stringify(scenario.receipt.bindingPaths[scenario.otherHost]);
     const agentsRoot = path.join(scenario.project, '.agents');
-    try {
-      const collision = updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin);
-      assert.notStrictEqual(collision.status, 0, `${collision.stdout}\n${collision.stderr}`);
-      const preservedLink = path.join(scenario.externalRoot, 'preserved-symlink');
-      fs.renameSync(scenario.managedSkill, preservedLink);
-      const preservedLinkTarget = fs.readlinkSync(preservedLink);
-      assert.strictEqual(preservedLinkTarget, scenario.foreignSkill);
-      const externalBefore = snapshotTree(scenario.externalRoot);
-      const missing = updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin);
-      assert.notStrictEqual(missing.status, 0, `${missing.stdout}\n${missing.stderr}`);
-      assert.strictEqual(fs.readFileSync(scenario.receiptPath, 'utf8'), scenario.receiptText);
+    fails(updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin));
+    const preservedLink = path.join(scenario.externalRoot, 'preserved-symlink');
+    fs.renameSync(scenario.managedSkill, preservedLink);
+    const preservedLinkTarget = fs.readlinkSync(preservedLink);
+    assert.strictEqual(preservedLinkTarget, scenario.foreignSkill);
+    const externalBefore = snapshotTree(scenario.externalRoot);
+    fails(updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin));
+    assert.strictEqual(fs.readFileSync(scenario.receiptPath, 'utf8'), scenario.receiptText);
 
-      assert.ok(fs.lstatSync(path.join(scenario.project, '.agents')).isDirectory(), 'shared root must be physical');
-      assert.ok(fs.lstatSync(path.dirname(scenario.managedSkill)).isDirectory(), 'receipt-owned parent must be physical');
-      fs.mkdirSync(scenario.managedSkill);
-      assert.ok(fs.lstatSync(scenario.managedSkill).isDirectory(), 'restored skill directory must be physical');
-      const restoredFile = path.join(scenario.managedSkill, 'SKILL.md');
-      fs.copyFileSync(path.join(scenario.preservedSkill, 'SKILL.md'), restoredFile);
-      assert.ok(fs.lstatSync(restoredFile).isFile(), 'restored receipt-owned file must be physical');
-      fs.appendFileSync(restoredFile, '\n# Mismatched recovery copy\n');
-      const mismatchedState = snapshotTree(agentsRoot);
-      const mismatch = updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin);
-      assert.notStrictEqual(mismatch.status, 0, `${mismatch.stdout}\n${mismatch.stderr}`);
-      assert.match(outputOf(mismatch), /fingerprint|modified|changed/i);
-      assert.strictEqual(snapshotTree(agentsRoot), mismatchedState, 'rejected recovery must preserve the mismatched content and receipt');
-      const mismatchOutput = outputOf(mismatch);
-      assert.strictEqual(snapshotTree(scenario.externalRoot), externalBefore, 'rejected recovery must preserve the foreign target and saved copy');
-      assert.ok(fs.lstatSync(scenario.managedSkill).isDirectory(), 'rejected recovery must leave the physical managed directory');
-      assert.ok(fs.lstatSync(restoredFile).isFile(), 'rejected recovery must leave the physical managed file');
-      fs.copyFileSync(path.join(scenario.preservedSkill, 'SKILL.md'), restoredFile);
-      assert.strictEqual(crypto.createHash('sha256').update(fs.readFileSync(restoredFile)).digest('hex'), scenario.expectedDigest, 'restored file must match the current receipt');
-      const recovered = updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin);
-      assert.strictEqual(recovered.status, 0, `${recovered.stdout}\n${recovered.stderr}`);
-      assert.match(mismatchOutput, /docs\/platform-installation\.md#recover-receipt-owned-shared-skills/i);
-      const receiptAfterRecovery = JSON.parse(fs.readFileSync(scenario.receiptPath, 'utf8'));
-      assert.deepStrictEqual(receiptAfterRecovery.hostBindings[scenario.otherHost], JSON.parse(otherBindingBefore));
-      assert.deepStrictEqual(receiptAfterRecovery.bindingPaths[scenario.otherHost], JSON.parse(otherBindingPathsBefore));
-      assert.strictEqual(snapshotTree(scenario.otherSkill), otherSkillBefore, 'the other Host skill content must remain intact');
-      assert.strictEqual(snapshotTree(scenario.externalRoot), externalBefore, 'recovery must leave consumer-owned content untouched');
-      assert.strictEqual(fs.readlinkSync(preservedLink), preservedLinkTarget, 'the saved consumer symlink target must remain unchanged');
-      assert.strictEqual(fs.existsSync(path.join(scenario.project, '.agents', '.dhpk-installed.transaction.json')), false);
-      assert.deepStrictEqual(Object.fromEntries(Object.entries(scenario.nativeBindings).map(([host, binding]) => [host, fs.readlinkSync(binding)])), scenario.nativeBindingTargets);
-    } finally {
-      fs.rmSync(scenario.project, { recursive: true, force: true });
-      fs.rmSync(scenario.plugin, { recursive: true, force: true });
-      fs.rmSync(scenario.externalRoot, { recursive: true, force: true });
-    }
-  });
+    assert.ok(fs.lstatSync(agentsRoot).isDirectory(), 'shared root must be physical');
+    assert.ok(fs.lstatSync(path.dirname(scenario.managedSkill)).isDirectory(), 'receipt-owned parent must be physical');
+    fs.mkdirSync(scenario.managedSkill);
+    assert.ok(fs.lstatSync(scenario.managedSkill).isDirectory(), 'restored skill directory must be physical');
+    const restoredFile = path.join(scenario.managedSkill, 'SKILL.md');
+    const savedFile = path.join(scenario.preservedSkill, 'SKILL.md');
+    fs.copyFileSync(savedFile, restoredFile);
+    assert.ok(fs.lstatSync(restoredFile).isFile(), 'restored receipt-owned file must be physical');
+    fs.appendFileSync(restoredFile, '\n# Mismatched recovery copy\n');
+    const mismatchedState = snapshotTree(agentsRoot);
+    const mismatch = fails(updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin));
+    assert.match(outputOf(mismatch), /fingerprint|modified|changed/i);
+    assert.strictEqual(snapshotTree(agentsRoot), mismatchedState, 'rejected recovery must preserve the mismatched content and receipt');
+    assert.strictEqual(snapshotTree(scenario.externalRoot), externalBefore, 'rejected recovery must preserve the foreign target and saved copy');
+    assert.ok(fs.lstatSync(scenario.managedSkill).isDirectory(), 'rejected recovery must leave the physical managed directory');
+    assert.ok(fs.lstatSync(restoredFile).isFile(), 'rejected recovery must leave the physical managed file');
+    fs.copyFileSync(savedFile, restoredFile);
+    assert.strictEqual(sha256(restoredFile), scenario.expectedDigest, 'restored file must match the current receipt');
+    ok(updateSharedSkillThrough(entrypoint, scenario.project, scenario.plugin));
+    assert.match(outputOf(mismatch), RECOVERY_DOC);
+    const receiptAfterRecovery = readJson(scenario.receiptPath);
+    assert.deepStrictEqual(receiptAfterRecovery.hostBindings[scenario.otherHost], JSON.parse(otherBindingBefore));
+    assert.deepStrictEqual(receiptAfterRecovery.bindingPaths[scenario.otherHost], JSON.parse(otherBindingPathsBefore));
+    assert.strictEqual(snapshotTree(scenario.otherSkill), otherSkillBefore, 'the other Host skill content must remain intact');
+    assert.strictEqual(snapshotTree(scenario.externalRoot), externalBefore, 'recovery must leave consumer-owned content untouched');
+    assert.strictEqual(fs.readlinkSync(preservedLink), preservedLinkTarget, 'the saved consumer symlink target must remain unchanged');
+    assert.strictEqual(has(scenario.project, '.agents', '.dhpk-installed.transaction.json'), false);
+    assert.deepStrictEqual(Object.fromEntries(Object.entries(scenario.nativeBindings).map(([host, binding]) => [host, fs.readlinkSync(binding)])), scenario.nativeBindingTargets);
+  }));
 }
 
 function writeCodexEvidence(dir, status) {
@@ -314,217 +335,106 @@ function skillEntries(root) {
 
 function assertOnlySymlinks(skillsRoot) {
   for (const name of skillEntries(skillsRoot)) {
-    const entry = path.join(skillsRoot, name);
-    assert.ok(fs.lstatSync(entry).isSymbolicLink(), `${name} must be a native-link, not a copied directory`);
+    assert.ok(fs.lstatSync(path.join(skillsRoot, name)).isSymbolicLink(), `${name} must be a native-link, not a copied directory`);
   }
 }
 
-test('fresh Codex install defaults to direct Shared Project Projection discovery and keeps native agents', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const planned = runCodexInstaller(scratch, ['--copy', '--plan', '--json', '--force'], plugin);
-    const planReport = JSON.parse(planned.stdout);
-    assert.strictEqual(planReport.codexBindingShape, 'direct');
-    assert.match(String(planReport.codexBindingReason || ''), /ADR-0042/);
+test('fresh Codex install defaults to direct Shared Project Projection discovery and keeps native agents', () => withScratch((scratch, plugin) => {
+  const planReport = JSON.parse(runCodexInstaller(scratch, ['--copy', '--plan', '--json', '--force'], plugin).stdout);
+  assert.strictEqual(planReport.codexBindingShape, 'direct');
+  assert.match(String(planReport.codexBindingReason || ''), /ADR-0042/);
 
-    const res = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    const shared = path.join(scratch, '.agents', 'skills', 'dhpk-codex-only');
-    const nativeSkill = path.join(scratch, '.codex', 'skills', 'dhpk-codex-only');
-    assert.ok(fs.existsSync(path.join(shared, 'SKILL.md')));
-    assert.ok(!fs.lstatSync(shared).isSymbolicLink());
-    assert.ok(!fs.existsSync(nativeSkill), 'direct discovery must not emit per-skill .codex/skills/<name> links');
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', 'dhpk-portable')));
-    assert.ok(fs.existsSync(path.join(scratch, '.codex', 'agents', 'explorer.toml')));
-    const receipt = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
-    assert.ok(!receipt.managed_entries.skills || !receipt.managed_entries.skills['dhpk-codex-only']);
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.codex.bindingShape, 'direct');
-    assert.deepStrictEqual(projection.bindingPaths.codex || [], []);
-    assert.deepStrictEqual(projection.hostBindings.codex.selectedStableIds, ['codex-only']);
-    const rerun = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(rerun.status, 0, `${rerun.stdout}\n${rerun.stderr}`);
-    assert.match(rerun.stdout + rerun.stderr, /already up-to-date/);
-    const again = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.deepStrictEqual(again.hostBindings.codex, projection.hostBindings.codex);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  const shared = path.join(scratch, '.agents', 'skills', 'dhpk-codex-only');
+  assert.ok(has(shared, 'SKILL.md'));
+  assert.ok(!fs.lstatSync(shared).isSymbolicLink());
+  assert.ok(!fs.existsSync(codexOnlyNative(scratch)), 'direct discovery must not emit per-skill .codex/skills/<name> links');
+  assert.ok(!has(scratch, '.codex', 'skills', 'dhpk-portable'));
+  assert.ok(has(scratch, '.codex', 'agents', 'explorer.toml'));
+  const receipt = readJson(scratch, '.codex', '.dhpk-installed.json');
+  assert.ok(!receipt.managed_entries.skills || !receipt.managed_entries.skills['dhpk-codex-only']);
+  const projection = readProjection(scratch);
+  assert.strictEqual(projection.hostBindings.codex.bindingShape, 'direct');
+  assert.deepStrictEqual(projection.bindingPaths.codex || [], []);
+  assert.deepStrictEqual(projection.hostBindings.codex.selectedStableIds, ['codex-only']);
+  const rerun = ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  assert.match(outputOf(rerun), /already up-to-date/);
+  assert.deepStrictEqual(readProjection(scratch).hostBindings.codex, projection.hostBindings.codex);
+}));
 
-test('an explicit non-PASS Codex Consumer Evidence override emits native-link bindings', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const evidence = writeCodexEvidence(scratch, 'FAIL');
-    const overrideEnv = { DHPK_CODEX_CONSUMER_EVIDENCE: evidence };
-    const planned = runCodexInstaller(scratch, ['--copy', '--plan', '--json', '--force'], plugin, overrideEnv);
-    assert.strictEqual(JSON.parse(planned.stdout).codexBindingShape, 'native-link');
+test('an explicit non-PASS Codex Consumer Evidence override emits native-link bindings', () => withScratch((scratch, plugin) => {
+  const overrideEnv = { DHPK_CODEX_CONSUMER_EVIDENCE: writeCodexEvidence(scratch, 'FAIL') };
+  const planned = runCodexInstaller(scratch, ['--copy', '--plan', '--json', '--force'], plugin, overrideEnv);
+  assert.strictEqual(JSON.parse(planned.stdout).codexBindingShape, 'native-link');
 
-    const res = runCodexInstaller(scratch, ['--copy', '--force'], plugin, overrideEnv);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    const nativeSkill = path.join(scratch, '.codex', 'skills', 'dhpk-codex-only');
-    assert.strictEqual(fs.readlinkSync(nativeSkill), '../../.agents/skills/dhpk-codex-only');
-    assertOnlySymlinks(path.join(scratch, '.codex', 'skills'));
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.codex.bindingShape, 'native-link');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin, overrideEnv));
+  assert.strictEqual(fs.readlinkSync(codexOnlyNative(scratch)), '../../.agents/skills/dhpk-codex-only');
+  assertOnlySymlinks(path.join(scratch, '.codex', 'skills'));
+  assert.strictEqual(readProjection(scratch).hostBindings.codex.bindingShape, 'native-link');
+}));
 
-test('Codex --update retires native-link bindings left by an earlier install and keeps shared content', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const evidence = writeCodexEvidence(scratch, 'FAIL');
-    const linked = runCodexInstaller(scratch, ['--copy', '--force'], plugin, { DHPK_CODEX_CONSUMER_EVIDENCE: evidence });
-    assert.strictEqual(linked.status, 0, outputOf(linked));
-    const nativeSkill = path.join(scratch, '.codex', 'skills', 'dhpk-codex-only');
-    assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-    const shared = path.join(scratch, '.agents', 'skills', 'dhpk-codex-only');
-    const sharedBefore = snapshotTree(shared);
+test('Codex --update retires native-link bindings left by an earlier install and keeps shared content', () => withScratch((scratch, plugin) => {
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin, { DHPK_CODEX_CONSUMER_EVIDENCE: writeCodexEvidence(scratch, 'FAIL') }));
+  const nativeSkill = codexOnlyNative(scratch);
+  assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
+  const shared = path.join(scratch, '.agents', 'skills', 'dhpk-codex-only');
+  const sharedBefore = snapshotTree(shared);
 
-    const updated = runCodexInstaller(scratch, ['--copy', '--update', '--force'], plugin);
-    assert.strictEqual(updated.status, 0, outputOf(updated));
-    assert.strictEqual(fs.lstatSync(nativeSkill, { throwIfNoEntry: false }), undefined);
-    assert.strictEqual(snapshotTree(shared), sharedBefore);
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.codex.bindingShape, 'direct');
-    assert.deepStrictEqual(projection.bindingPaths.codex || [], []);
-    assert.ok(fs.existsSync(path.join(scratch, '.codex', 'agents', 'explorer.toml')));
-    assert.strictEqual(fs.existsSync(path.join(scratch, '.agents', '.dhpk-installed.transaction.json')), false);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  ok(runCodexInstaller(scratch, ['--copy', '--update', '--force'], plugin));
+  assert.strictEqual(fs.lstatSync(nativeSkill, { throwIfNoEntry: false }), undefined);
+  assert.strictEqual(snapshotTree(shared), sharedBefore);
+  const projection = readProjection(scratch);
+  assert.strictEqual(projection.hostBindings.codex.bindingShape, 'direct');
+  assert.deepStrictEqual(projection.bindingPaths.codex || [], []);
+  assert.ok(has(scratch, '.codex', 'agents', 'explorer.toml'));
+  assert.strictEqual(has(scratch, '.agents', '.dhpk-installed.transaction.json'), false);
+}));
 
-test('injected Codex discovery PASS binds declared skills as direct Host Bindings', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const evidence = writeCodexEvidence(scratch, 'PASS');
-    const res = runCodexInstaller(scratch, ['--copy', '--force'], plugin, {
-      DHPK_CODEX_CONSUMER_EVIDENCE: evidence,
-    });
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', 'dhpk-codex-only')));
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.codex.bindingShape, 'direct');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('injected Codex discovery PASS binds declared skills as direct Host Bindings', () => withScratch((scratch, plugin) => {
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin, { DHPK_CODEX_CONSUMER_EVIDENCE: writeCodexEvidence(scratch, 'PASS') }));
+  assert.ok(has(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md'));
+  assert.ok(!fs.existsSync(codexOnlyNative(scratch)));
+  assert.strictEqual(readProjection(scratch).hostBindings.codex.bindingShape, 'direct');
+}));
 
-test('Cursor then Codex unions shared skills and leaves the first Host bindings unchanged', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const cursor = runCursorInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(cursor.status, 0, `${cursor.stdout}\n${cursor.stderr}`);
-    const before = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    const cursorBindings = JSON.parse(JSON.stringify(before.hostBindings.cursor));
-    const cursorPaths = JSON.parse(JSON.stringify(before.bindingPaths.cursor));
-    const codex = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(codex.status, 0, `${codex.stdout}\n${codex.stderr}`);
-    assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-portable', 'SKILL.md')));
-    assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md')));
-    assert.ok(fs.lstatSync(path.join(scratch, '.cursor', 'skills', 'dhpk-portable')).isSymbolicLink());
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', 'dhpk-codex-only')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.cursor', 'skills', 'dhpk-codex-only')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', 'dhpk-portable')));
-    const after = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.deepStrictEqual(after.hostBindings.cursor, cursorBindings);
-    assert.deepStrictEqual(after.bindingPaths.cursor, cursorPaths);
-    assert.strictEqual(after.hostBindings.codex.bindingShape, 'direct');
-    assert.deepStrictEqual(after.hostBindings.codex.selectedStableIds, ['codex-only']);
-    const again = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(again.status, 0, `${again.stdout}\n${again.stderr}`);
-    const rerun = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.deepStrictEqual(rerun.hostBindings.cursor, cursorBindings);
-    assert.deepStrictEqual(rerun.hostBindings.codex.selectedStableIds, ['codex-only']);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('Cursor then Codex unions shared skills and leaves the first Host bindings unchanged', () => withScratch((scratch, plugin) => {
+  ok(runCursorInstaller(scratch, ['--copy', '--force'], plugin));
+  const before = readProjection(scratch);
+  const cursorBindings = JSON.parse(JSON.stringify(before.hostBindings.cursor));
+  const cursorPaths = JSON.parse(JSON.stringify(before.bindingPaths.cursor));
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  assert.ok(has(scratch, '.agents', 'skills', 'dhpk-portable', 'SKILL.md'));
+  assert.ok(has(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md'));
+  assert.ok(fs.lstatSync(path.join(scratch, '.cursor', 'skills', 'dhpk-portable')).isSymbolicLink());
+  assert.ok(!fs.existsSync(codexOnlyNative(scratch)));
+  assert.ok(!has(scratch, '.cursor', 'skills', 'dhpk-codex-only'));
+  assert.ok(!has(scratch, '.codex', 'skills', 'dhpk-portable'));
+  const after = readProjection(scratch);
+  assert.deepStrictEqual(after.hostBindings.cursor, cursorBindings);
+  assert.deepStrictEqual(after.bindingPaths.cursor, cursorPaths);
+  assert.strictEqual(after.hostBindings.codex.bindingShape, 'direct');
+  assert.deepStrictEqual(after.hostBindings.codex.selectedStableIds, ['codex-only']);
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  const rerun = readProjection(scratch);
+  assert.deepStrictEqual(rerun.hostBindings.cursor, cursorBindings);
+  assert.deepStrictEqual(rerun.hostBindings.codex.selectedStableIds, ['codex-only']);
+}));
 
-test('Codex --plan sees declared shared-skill source drift without --update', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const current = runCodexInstaller(scratch, ['--copy', '--force', '--plan', '--json'], plugin);
-    assert.strictEqual(current.status, 0, `${current.stdout}\n${current.stderr}`);
-    assert.strictEqual(JSON.parse(current.stdout).state, 'current');
-    fs.writeFileSync(
-      path.join(plugin, 'skills', 'dhpk-codex-only', 'SKILL.md'),
-      skillBody('dhpk-codex-only', 'Codex only edited'),
-    );
-    const planned = runCodexInstaller(scratch, ['--copy', '--force', '--plan', '--json'], plugin);
-    assert.notStrictEqual(planned.status, 0, `${planned.stdout}\n${planned.stderr}`);
-    const report = JSON.parse(planned.stdout);
-    assert.notStrictEqual(report.state, 'current');
-    assert.match((report.reasons || []).join('\n'), /source fingerprint/);
-    const unchanged = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.notStrictEqual(unchanged.status, 0, `${unchanged.stdout}\n${unchanged.stderr}`);
-    assert.match(`${unchanged.stdout}\n${unchanged.stderr}`, /SOURCE_DRIFT|explicit update authority|source fingerprint/);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
-
-test('receipt-owned native Codex skill copies stay until --update', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.codex', 'skills', 'dhpk-codex-only');
-    fs.rmSync(path.join(scratch, '.agents'), { recursive: true, force: true });
-    fs.rmSync(nativeSkill, { recursive: true, force: true });
-    fs.cpSync(path.join(plugin, 'skills', 'dhpk-codex-only'), nativeSkill, { recursive: true });
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const fingerprint = completeTreeFingerprint(nativeSkill);
-    receipt.managed_entries.skills = receipt.managed_entries.skills || {};
-    receipt.managed_entries.skills['dhpk-codex-only'] = {
-      destination: 'skills/dhpk-codex-only',
-      source: 'skills/dhpk-codex-only',
-      mode: 'copy',
-      source_fingerprint: fingerprint,
-      destination_fingerprint: fingerprint,
-      fingerprint,
-      ownership_marker: 'copy:skills/dhpk-codex-only',
-    };
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-
-    const kept = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(kept.status, 0, `${kept.stdout}\n${kept.stderr}`);
-    assert.ok(!fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.ok(fs.existsSync(path.join(nativeSkill, 'SKILL.md')));
-
-    const updated = runCodexInstaller(scratch, ['--copy', '--update', '--force'], plugin);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.strictEqual(fs.lstatSync(nativeSkill, { throwIfNoEntry: false }), undefined);
-    assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md')));
-    const nextReceipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    assert.ok(!nextReceipt.managed_entries.skills || !nextReceipt.managed_entries.skills['dhpk-codex-only']);
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.codex.bindingShape, 'direct');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('Codex --plan sees declared shared-skill source drift without --update', () => withScratch((scratch, plugin) => {
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  const current = ok(runCodexInstaller(scratch, ['--copy', '--force', '--plan', '--json'], plugin));
+  assert.strictEqual(JSON.parse(current.stdout).state, 'current');
+  fs.writeFileSync(
+    path.join(plugin, 'skills', 'dhpk-codex-only', 'SKILL.md'),
+    skillBody('dhpk-codex-only', 'Codex only edited'),
+  );
+  const planned = fails(runCodexInstaller(scratch, ['--copy', '--force', '--plan', '--json'], plugin));
+  const report = JSON.parse(planned.stdout);
+  assert.notStrictEqual(report.state, 'current');
+  assert.match((report.reasons || []).join('\n'), /source fingerprint/);
+  const unchanged = fails(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  assert.match(outputOf(unchanged), /SOURCE_DRIFT|explicit update authority|source fingerprint/);
+}));
 
 function snapshotTree(root) {
   const lines = [];
@@ -535,187 +445,148 @@ function snapshotTree(root) {
       const stat = fs.lstatSync(full);
       if (stat.isSymbolicLink()) lines.push(`${rel}->${fs.readlinkSync(full)}`);
       else if (stat.isDirectory()) walk(full);
-      else lines.push(`${rel}:${crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex')}`);
+      else lines.push(`${rel}:${sha256(full)}`);
     }
   }
   if (fs.existsSync(root)) walk(root);
   return lines.join('\n');
 }
 
-test('--plan --json reports a legacy Codex native skill copy as migrate without writing', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.codex', 'skills', 'dhpk-codex-only');
-    fs.rmSync(path.join(scratch, '.agents'), { recursive: true, force: true });
-    fs.rmSync(nativeSkill, { recursive: true, force: true });
-    fs.cpSync(path.join(plugin, 'skills', 'dhpk-codex-only'), nativeSkill, { recursive: true });
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const fingerprint = completeTreeFingerprint(nativeSkill);
-    receipt.managed_entries.skills = receipt.managed_entries.skills || {};
-    receipt.managed_entries.skills['dhpk-codex-only'] = {
-      destination: 'skills/dhpk-codex-only',
-      source: 'skills/dhpk-codex-only',
-      mode: 'copy',
-      source_fingerprint: fingerprint,
-      destination_fingerprint: fingerprint,
-      fingerprint,
-      ownership_marker: 'copy:skills/dhpk-codex-only',
-    };
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const before = snapshotTree(scratch);
-    const planned = runCodexInstaller(scratch, ['--copy', '--update', '--plan', '--json', '--force'], plugin);
-    assert.notStrictEqual(planned.status, 0, `${planned.stdout}\n${planned.stderr}`);
-    const report = JSON.parse(planned.stdout);
-    const row = (report.legacyNativeSkills || []).find((entry) => entry.path === 'skills/dhpk-codex-only');
-    assert.ok(row, planned.stdout);
-    assert.strictEqual(row.handling, 'migrate');
-    assert.strictEqual(before, snapshotTree(scratch));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+// A fresh install whose Codex skill is moved back to a native copy (the legacy layout).
+function legacyNativeCopy(scratch, plugin) {
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  const nativeSkill = codexOnlyNative(scratch);
+  removeAll(path.join(scratch, '.agents'), nativeSkill);
+  fs.cpSync(path.join(plugin, 'skills', 'dhpk-codex-only'), nativeSkill, { recursive: true });
+  const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
+  return { nativeSkill, receiptPath, receipt: readJson(receiptPath) };
+}
 
-test('a hand-edited legacy Codex skill survives --update and migrates only with --adopt', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.codex', 'skills', 'dhpk-codex-only');
-    fs.rmSync(path.join(scratch, '.agents'), { recursive: true, force: true });
-    fs.rmSync(nativeSkill, { recursive: true, force: true });
-    fs.cpSync(path.join(plugin, 'skills', 'dhpk-codex-only'), nativeSkill, { recursive: true });
-    fs.appendFileSync(path.join(nativeSkill, 'SKILL.md'), '\n# local edit\n');
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const recorded = completeTreeFingerprint(path.join(plugin, 'skills', 'dhpk-codex-only'));
-    receipt.managed_entries.skills = receipt.managed_entries.skills || {};
-    receipt.managed_entries.skills['dhpk-codex-only'] = {
-      destination: 'skills/dhpk-codex-only',
-      source: 'skills/dhpk-codex-only',
-      mode: 'copy',
-      source_fingerprint: recorded,
-      destination_fingerprint: recorded,
-      fingerprint: recorded,
-      ownership_marker: 'copy:skills/dhpk-codex-only',
-    };
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const planned = runCodexInstaller(scratch, ['--copy', '--update', '--plan', '--json', '--force'], plugin);
-    const report = JSON.parse(planned.stdout);
-    const row = (report.legacyNativeSkills || []).find((entry) => entry.path === 'skills/dhpk-codex-only');
-    assert.ok(row, planned.stdout);
-    assert.strictEqual(row.handling, 'keep-modified');
-    assert.match(String(row.action || ''), /--adopt=skills\/dhpk-codex-only@/);
-    const updated = runCodexInstaller(scratch, ['--copy', '--update', '--force'], plugin);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.ok(!fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.match(fs.readFileSync(path.join(nativeSkill, 'SKILL.md'), 'utf8'), /# local edit/);
-    const collision = (report.collisions || []).find((entry) => entry.path === 'skills/dhpk-codex-only') || row;
-    const adopted = runCodexInstaller(scratch, [
-      '--copy',
-      '--update',
-      `--adopt=skills/dhpk-codex-only@${collision.destination_fingerprint}@${collision.source_fingerprint}`,
-      '--force',
-    ], plugin);
-    assert.strictEqual(adopted.status, 0, `${adopted.stdout}\n${adopted.stderr}`);
-    assert.strictEqual(fs.lstatSync(nativeSkill, { throwIfNoEntry: false }), undefined);
-    assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md')));
-    const checked = require('../scripts/lib/project-agent-projection-publisher')
-      .validateRelocatableAgentsSkillsProjection({ projectRoot: scratch });
-    assert.strictEqual(checked.ok, true, (checked.errors || []).join('\n'));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+function writeReceipt(receiptPath, receipt) {
+  fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+}
 
-test('unowned Codex native skill copies stay put and are reported as unowned', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.codex', 'skills', 'dhpk-codex-only');
-    fs.rmSync(path.join(scratch, '.agents'), { recursive: true, force: true });
-    fs.rmSync(nativeSkill, { recursive: true, force: true });
-    fs.cpSync(path.join(plugin, 'skills', 'dhpk-codex-only'), nativeSkill, { recursive: true });
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    if (receipt.managed_entries && receipt.managed_entries.skills) {
-      delete receipt.managed_entries.skills['dhpk-codex-only'];
-    }
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const planned = runCodexInstaller(scratch, ['--copy', '--update', '--plan', '--json', '--force'], plugin);
-    const report = JSON.parse(planned.stdout);
-    const row = (report.legacyNativeSkills || []).find((entry) => entry.path === 'skills/dhpk-codex-only');
-    assert.ok(row, planned.stdout);
-    assert.strictEqual(row.handling, 'unowned');
-    const updated = runCodexInstaller(scratch, ['--copy', '--update', '--force'], plugin);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.ok(!fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.ok(fs.existsSync(path.join(nativeSkill, 'SKILL.md')));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+function recordNativeOwnership({ receiptPath, receipt }, fingerprint) {
+  receipt.managed_entries.skills = receipt.managed_entries.skills || {};
+  receipt.managed_entries.skills['dhpk-codex-only'] = {
+    destination: 'skills/dhpk-codex-only',
+    source: 'skills/dhpk-codex-only',
+    mode: 'copy',
+    source_fingerprint: fingerprint,
+    destination_fingerprint: fingerprint,
+    fingerprint,
+    ownership_marker: 'copy:skills/dhpk-codex-only',
+  };
+  writeReceipt(receiptPath, receipt);
+}
 
-test('uninstalling Cursor leaves Codex-bound shared skills and Codex native assets', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const cursor = runCursorInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(cursor.status, 0, `${cursor.stdout}\n${cursor.stderr}`);
-    const codex = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(codex.status, 0, `${codex.stdout}\n${codex.stderr}`);
-    write(path.join(scratch, '.agents', 'skills', 'foreign', 'keep.md'), '# keep\n');
-    write(path.join(scratch, '.cursor', 'skills', 'unrelated', 'keep.txt'), 'keep\n');
-    const removed = runCursorInstaller(scratch, ['--uninstall', '--force'], plugin);
-    assert.strictEqual(removed.status, 0, `${removed.stdout}\n${removed.stderr}`);
-    assert.ok(!fs.existsSync(path.join(scratch, '.cursor', 'skills', 'dhpk-portable')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-portable', 'SKILL.md')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.cursor', 'agents', 'reviewer.md')));
-    assert.ok(fs.existsSync(path.join(scratch, '.cursor', 'skills', 'unrelated', 'keep.txt')));
-    assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', 'dhpk-codex-only')));
-    assert.ok(fs.existsSync(path.join(scratch, '.codex', 'agents', 'explorer.toml')));
-    assert.strictEqual(fs.readFileSync(path.join(scratch, '.agents', 'skills', 'foreign', 'keep.md'), 'utf8'), '# keep\n');
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.cursor, undefined);
-    assert.strictEqual(projection.hostBindings.codex.bindingShape, 'direct');
-    assert.deepStrictEqual(projection.hostBindings.codex.selectedStableIds, ['codex-only']);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+function planLegacyRow(scratch, plugin) {
+  const planned = runCodexInstaller(scratch, PLAN_ARGS, plugin);
+  const report = JSON.parse(planned.stdout);
+  const row = (report.legacyNativeSkills || []).find((entry) => entry.path === 'skills/dhpk-codex-only');
+  assert.ok(row, planned.stdout);
+  return { planned, report, row };
+}
 
-test('uninstalling the last Host removes shared skills and leaves unowned files', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runCodexInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    write(path.join(scratch, '.agents', 'skills', 'foreign', 'keep.md'), '# keep\n');
-    write(path.join(scratch, '.codex', 'skills', 'unrelated', 'keep.txt'), 'keep\n');
-    const removed = runCodexInstaller(scratch, ['--uninstall', '--force'], plugin);
-    assert.strictEqual(removed.status, 0, `${removed.stdout}\n${removed.stderr}`);
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', 'dhpk-codex-only')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.agents', '.dhpk-installed.json')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'agents', 'explorer.toml')));
-    assert.strictEqual(fs.readFileSync(path.join(scratch, '.agents', 'skills', 'foreign', 'keep.md'), 'utf8'), '# keep\n');
-    assert.ok(fs.existsSync(path.join(scratch, '.codex', 'skills', 'unrelated', 'keep.txt')));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
+function assertNativeCopyKept(nativeSkill) {
+  assert.ok(!fs.lstatSync(nativeSkill).isSymbolicLink());
+  assert.ok(has(nativeSkill, 'SKILL.md'));
+}
+
+test('receipt-owned native Codex skill copies stay until --update', () => withScratch((scratch, plugin) => {
+  const legacy = legacyNativeCopy(scratch, plugin);
+  const { nativeSkill, receiptPath } = legacy;
+  recordNativeOwnership(legacy, completeTreeFingerprint(nativeSkill));
+
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  assertNativeCopyKept(nativeSkill);
+
+  ok(runCodexInstaller(scratch, ['--copy', '--update', '--force'], plugin));
+  assert.strictEqual(fs.lstatSync(nativeSkill, { throwIfNoEntry: false }), undefined);
+  assert.ok(has(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md'));
+  const nextReceipt = readJson(receiptPath);
+  assert.ok(!nextReceipt.managed_entries.skills || !nextReceipt.managed_entries.skills['dhpk-codex-only']);
+  assert.strictEqual(readProjection(scratch).hostBindings.codex.bindingShape, 'direct');
+}));
+
+test('--plan --json reports a legacy Codex native skill copy as migrate without writing', () => withScratch((scratch, plugin) => {
+  const legacy = legacyNativeCopy(scratch, plugin);
+  recordNativeOwnership(legacy, completeTreeFingerprint(legacy.nativeSkill));
+  const before = snapshotTree(scratch);
+  const { planned, row } = planLegacyRow(scratch, plugin);
+  fails(planned);
+  assert.strictEqual(row.handling, 'migrate');
+  assert.strictEqual(before, snapshotTree(scratch));
+}));
+
+test('a hand-edited legacy Codex skill survives --update and migrates only with --adopt', () => withScratch((scratch, plugin) => {
+  const legacy = legacyNativeCopy(scratch, plugin);
+  const { nativeSkill } = legacy;
+  fs.appendFileSync(path.join(nativeSkill, 'SKILL.md'), '\n# local edit\n');
+  recordNativeOwnership(legacy, completeTreeFingerprint(path.join(plugin, 'skills', 'dhpk-codex-only')));
+  const { report, row } = planLegacyRow(scratch, plugin);
+  assert.strictEqual(row.handling, 'keep-modified');
+  assert.match(String(row.action || ''), /--adopt=skills\/dhpk-codex-only@/);
+  ok(runCodexInstaller(scratch, ['--copy', '--update', '--force'], plugin));
+  assertNativeCopyKept(nativeSkill);
+  assert.match(fs.readFileSync(path.join(nativeSkill, 'SKILL.md'), 'utf8'), /# local edit/);
+  const collision = (report.collisions || []).find((entry) => entry.path === 'skills/dhpk-codex-only') || row;
+  ok(runCodexInstaller(scratch, [
+    '--copy',
+    '--update',
+    `--adopt=skills/dhpk-codex-only@${collision.destination_fingerprint}@${collision.source_fingerprint}`,
+    '--force',
+  ], plugin));
+  assert.strictEqual(fs.lstatSync(nativeSkill, { throwIfNoEntry: false }), undefined);
+  assert.ok(has(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md'));
+  const checked = require('../scripts/lib/project-agent-projection-publisher')
+    .validateRelocatableAgentsSkillsProjection({ projectRoot: scratch });
+  assert.strictEqual(checked.ok, true, (checked.errors || []).join('\n'));
+}));
+
+test('unowned Codex native skill copies stay put and are reported as unowned', () => withScratch((scratch, plugin) => {
+  const { nativeSkill, receiptPath, receipt } = legacyNativeCopy(scratch, plugin);
+  if (receipt.managed_entries && receipt.managed_entries.skills) {
+    delete receipt.managed_entries.skills['dhpk-codex-only'];
   }
-});
+  writeReceipt(receiptPath, receipt);
+  assert.strictEqual(planLegacyRow(scratch, plugin).row.handling, 'unowned');
+  ok(runCodexInstaller(scratch, ['--copy', '--update', '--force'], plugin));
+  assertNativeCopyKept(nativeSkill);
+}));
+
+test('uninstalling Cursor leaves Codex-bound shared skills and Codex native assets', () => withScratch((scratch, plugin) => {
+  ok(runCursorInstaller(scratch, ['--copy', '--force'], plugin));
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  write(path.join(scratch, '.agents', 'skills', 'foreign', 'keep.md'), '# keep\n');
+  write(path.join(scratch, '.cursor', 'skills', 'unrelated', 'keep.txt'), 'keep\n');
+  ok(runCursorInstaller(scratch, ['--uninstall', '--force'], plugin));
+  assert.ok(!has(scratch, '.cursor', 'skills', 'dhpk-portable'));
+  assert.ok(!has(scratch, '.agents', 'skills', 'dhpk-portable', 'SKILL.md'));
+  assert.ok(!has(scratch, '.cursor', 'agents', 'reviewer.md'));
+  assert.ok(has(scratch, '.cursor', 'skills', 'unrelated', 'keep.txt'));
+  assert.ok(has(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md'));
+  assert.ok(!fs.existsSync(codexOnlyNative(scratch)));
+  assert.ok(has(scratch, '.codex', 'agents', 'explorer.toml'));
+  assert.strictEqual(fs.readFileSync(path.join(scratch, '.agents', 'skills', 'foreign', 'keep.md'), 'utf8'), '# keep\n');
+  const projection = readProjection(scratch);
+  assert.strictEqual(projection.hostBindings.cursor, undefined);
+  assert.strictEqual(projection.hostBindings.codex.bindingShape, 'direct');
+  assert.deepStrictEqual(projection.hostBindings.codex.selectedStableIds, ['codex-only']);
+}));
+
+test('uninstalling the last Host removes shared skills and leaves unowned files', () => withScratch((scratch, plugin) => {
+  ok(runCodexInstaller(scratch, ['--copy', '--force'], plugin));
+  write(path.join(scratch, '.agents', 'skills', 'foreign', 'keep.md'), '# keep\n');
+  write(path.join(scratch, '.codex', 'skills', 'unrelated', 'keep.txt'), 'keep\n');
+  ok(runCodexInstaller(scratch, ['--uninstall', '--force'], plugin));
+  assert.ok(!fs.existsSync(codexOnlyNative(scratch)));
+  assert.ok(!has(scratch, '.agents', 'skills', 'dhpk-codex-only', 'SKILL.md'));
+  assert.ok(!has(scratch, '.agents', '.dhpk-installed.json'));
+  assert.ok(!has(scratch, '.codex', 'agents', 'explorer.toml'));
+  assert.strictEqual(fs.readFileSync(path.join(scratch, '.agents', 'skills', 'foreign', 'keep.md'), 'utf8'), '# keep\n');
+  assert.ok(has(scratch, '.codex', 'skills', 'unrelated', 'keep.txt'));
+}));
 
 function selfOverlapPlugin() {
   const plugin = fakePlugin();
@@ -728,51 +599,43 @@ function activeTransactionJournals(hostRoot) {
   return fs.readdirSync(hostRoot).filter((name) => {
     if (!/^\.dhpk-transaction-\d{8}T\d{6}Z-\d+\.json$/.test(name)) return false;
     try {
-      return JSON.parse(fs.readFileSync(path.join(hostRoot, name), 'utf8')).phase === 'active';
+      return readJson(hostRoot, name).phase === 'active';
     } catch {
       return true;
     }
   });
 }
 
-test('Codex --update inside the canonical source checkout skips relocatable Shared Project Projection', () => {
-  const project = selfOverlapPlugin();
-  try {
-    const first = runCodexInstaller(project, ['--copy', '--force'], project);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    assert.match(`${first.stdout}\n${first.stderr}`, /Shared Project Projection install skipped:.*canonical source checkout/);
-    assert.doesNotMatch(`${first.stdout}\n${first.stderr}`, /PROJECT_ROOT_OVERLAP|relocatable projectRoot must not overlap/);
-    assert.ok(!fs.existsSync(path.join(project, '.agents', '.dhpk-installed.json')));
-    assert.ok(fs.existsSync(path.join(project, '.codex', 'agents', 'explorer.toml')));
-    assert.ok(fs.existsSync(path.join(project, '.codex', 'skills', 'dhpk-codex-only', 'SKILL.md')));
-    assert.ok(!fs.existsSync(path.join(project, '.codex', 'skills', 'dhpk-codex-only'))
-      || !fs.lstatSync(path.join(project, '.codex', 'skills', 'dhpk-codex-only')).isSymbolicLink()
-      || fs.readlinkSync(path.join(project, '.codex', 'skills', 'dhpk-codex-only')) !== '../../.agents/skills/dhpk-codex-only');
-    assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.codex')), []);
+test('Codex --update inside the canonical source checkout skips relocatable Shared Project Projection', () => withProject(selfOverlapPlugin, (project) => {
+  const first = ok(runCodexInstaller(project, ['--copy', '--force'], project));
+  assert.match(outputOf(first), SKIPPED_CHECKOUT);
+  assert.doesNotMatch(outputOf(first), OVERLAP_ERROR);
+  assert.ok(!has(project, '.agents', '.dhpk-installed.json'));
+  assert.ok(has(project, '.codex', 'agents', 'explorer.toml'));
+  assert.ok(has(project, '.codex', 'skills', 'dhpk-codex-only', 'SKILL.md'));
+  assert.ok(!fs.existsSync(codexOnlyNative(project))
+    || !fs.lstatSync(codexOnlyNative(project)).isSymbolicLink()
+    || fs.readlinkSync(codexOnlyNative(project)) !== '../../.agents/skills/dhpk-codex-only');
+  assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.codex')), []);
 
-    const updated = runCodexInstaller(project, ['--copy', '--update', '--force'], project);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.match(`${updated.stdout}\n${updated.stderr}`, /Shared Project Projection install skipped:.*canonical source checkout/);
-    assert.ok(!fs.existsSync(path.join(project, '.agents', '.dhpk-installed.json')));
-    assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.codex')), []);
+  const updated = ok(runCodexInstaller(project, ['--copy', '--update', '--force'], project));
+  assert.match(outputOf(updated), SKIPPED_CHECKOUT);
+  assert.ok(!has(project, '.agents', '.dhpk-installed.json'));
+  assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.codex')), []);
 
-    const planned = runCodexInstaller(project, ['--copy', '--update', '--plan', '--json', '--force'], project);
-    assert.notStrictEqual(planned.status, 2, `${planned.stdout}\n${planned.stderr}`);
-    const report = JSON.parse(planned.stdout);
-    assert.notStrictEqual(report.state, 'blocked');
-    assert.ok(!report.blocking_recovery);
+  const planned = runCodexInstaller(project, ['--copy', '--update', '--plan', '--json', '--force'], project);
+  assert.notStrictEqual(planned.status, 2, outputOf(planned));
+  const report = JSON.parse(planned.stdout);
+  assert.notStrictEqual(report.state, 'blocked');
+  assert.ok(!report.blocking_recovery);
 
-    const removed = runCodexInstaller(project, ['--uninstall', '--force'], project);
-    assert.strictEqual(removed.status, 0, `${removed.stdout}\n${removed.stderr}`);
-    assert.match(`${removed.stdout}\n${removed.stderr}`, /Shared Project Projection uninstall skipped:.*canonical source checkout/);
-    assert.doesNotMatch(`${removed.stdout}\n${removed.stderr}`, /PROJECT_ROOT_OVERLAP|relocatable projectRoot must not overlap/);
-    assert.ok(!fs.existsSync(path.join(project, '.codex', 'agents', 'explorer.toml')));
-    assert.ok(!fs.existsSync(path.join(project, '.agents', '.dhpk-installed.json')));
-    assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.codex')), []);
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-});
+  const removed = ok(runCodexInstaller(project, ['--uninstall', '--force'], project));
+  assert.match(outputOf(removed), /Shared Project Projection uninstall skipped:.*canonical source checkout/);
+  assert.doesNotMatch(outputOf(removed), OVERLAP_ERROR);
+  assert.ok(!has(project, '.codex', 'agents', 'explorer.toml'));
+  assert.ok(!has(project, '.agents', '.dhpk-installed.json'));
+  assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.codex')), []);
+}));
 
 // A source checkout whose inventory carries the review skill under its real
 // identity. `.agents/skills` is always written by the public generator.
@@ -796,10 +659,9 @@ function reviewSkillCheckout() {
 }
 
 function projectCompatibilitySkills(project) {
-  const result = spawnSync(process.execPath, [
+  ok(spawnSync(process.execPath, [
     path.join(REPO, 'scripts', 'ci', 'gen-agents-skills.js'), '--repo-root', project, '--update', '--preserve-unmanaged',
-  ], { cwd: project, encoding: 'utf8', timeout: 20000 });
-  assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  ], { cwd: project, encoding: 'utf8', timeout: 20000 }));
 }
 
 function discoverableReviewSkills(project) {
@@ -819,71 +681,53 @@ function addThirdPartyReview(project) {
   return () => [fs.readFileSync(path.join(owned, 'SKILL.md'), 'utf8'), ...links.map((link) => fs.readlinkSync(link))];
 }
 
-test('Codex --update leaves one review source after a two-source install and keeps third-party code-review', () => {
-  const project = reviewSkillCheckout();
-  try {
-    const first = runCodexInstaller(project, ['--copy', '--force'], project);
-    assert.strictEqual(first.status, 0, outputOf(first));
-    projectCompatibilitySkills(project);
-    const thirdParty = addThirdPartyReview(project);
-    const before = thirdParty();
-    const portable = completeTreeFingerprint(path.join(project, '.agents', 'skills', 'change-verdict'));
-    assert.deepStrictEqual(discoverableReviewSkills(project), [
-      '.agents/skills/change-verdict/SKILL.md', '.codex/skills/change-verdict/SKILL.md',
-    ]);
+const AGENTS_REVIEW_SKILL = ['.agents/skills/change-verdict/SKILL.md'];
 
-    const updated = runCodexInstaller(project, ['--copy', '--update', '--force'], project);
-    assert.strictEqual(updated.status, 0, outputOf(updated));
-    assert.match(outputOf(updated), /retired=1/);
-    assert.deepStrictEqual(discoverableReviewSkills(project), ['.agents/skills/change-verdict/SKILL.md']);
-    assert.deepStrictEqual(thirdParty(), before);
+test('Codex --update leaves one review source after a two-source install and keeps third-party code-review', () => withProject(reviewSkillCheckout, (project) => {
+  ok(runCodexInstaller(project, ['--copy', '--force'], project));
+  projectCompatibilitySkills(project);
+  const thirdParty = addThirdPartyReview(project);
+  const before = thirdParty();
+  const portable = completeTreeFingerprint(path.join(project, '.agents', 'skills', 'change-verdict'));
+  assert.deepStrictEqual(discoverableReviewSkills(project), [
+    '.agents/skills/change-verdict/SKILL.md', '.codex/skills/change-verdict/SKILL.md',
+  ]);
 
-    const again = runCodexInstaller(project, ['--copy', '--update', '--force'], project);
-    assert.strictEqual(again.status, 0, outputOf(again));
-    assert.deepStrictEqual(discoverableReviewSkills(project), ['.agents/skills/change-verdict/SKILL.md']);
-    assert.strictEqual(completeTreeFingerprint(path.join(project, '.agents', 'skills', 'change-verdict')), portable);
-    assert.deepStrictEqual(thirdParty(), before);
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-});
+  const updated = ok(runCodexInstaller(project, ['--copy', '--update', '--force'], project));
+  assert.match(outputOf(updated), /retired=1/);
+  assert.deepStrictEqual(discoverableReviewSkills(project), AGENTS_REVIEW_SKILL);
+  assert.deepStrictEqual(thirdParty(), before);
 
-test('Codex fresh install beside the generated projection adds no second review source', () => {
-  const project = reviewSkillCheckout();
-  try {
-    projectCompatibilitySkills(project);
-    const installed = runCodexInstaller(project, ['--copy', '--force'], project);
-    assert.strictEqual(installed.status, 0, outputOf(installed));
-    assert.deepStrictEqual(discoverableReviewSkills(project), ['.agents/skills/change-verdict/SKILL.md']);
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-});
+  ok(runCodexInstaller(project, ['--copy', '--update', '--force'], project));
+  assert.deepStrictEqual(discoverableReviewSkills(project), AGENTS_REVIEW_SKILL);
+  assert.strictEqual(completeTreeFingerprint(path.join(project, '.agents', 'skills', 'change-verdict')), portable);
+  assert.deepStrictEqual(thirdParty(), before);
+}));
+
+test('Codex fresh install beside the generated projection adds no second review source', () => withProject(reviewSkillCheckout, (project) => {
+  projectCompatibilitySkills(project);
+  ok(runCodexInstaller(project, ['--copy', '--force'], project));
+  assert.deepStrictEqual(discoverableReviewSkills(project), AGENTS_REVIEW_SKILL);
+}));
 
 for (const { label, edited } of [
   { label: 'a user-modified Codex copy', edited: '.codex/skills/change-verdict/SKILL.md' },
   { label: 'the Codex copy when the projection was modified', edited: '.agents/skills/change-verdict/SKILL.md' },
 ]) {
-  test(`Codex --update preserves ${label}`, () => {
-    const project = reviewSkillCheckout();
-    try {
-      const first = runCodexInstaller(project, ['--copy', '--force'], project);
-      assert.strictEqual(first.status, 0, outputOf(first));
-      projectCompatibilitySkills(project);
-      fs.appendFileSync(path.join(project, edited), '\nLocal note.\n');
-      const content = fs.readFileSync(path.join(project, edited), 'utf8');
+  test(`Codex --update preserves ${label}`, () => withProject(reviewSkillCheckout, (project) => {
+    ok(runCodexInstaller(project, ['--copy', '--force'], project));
+    projectCompatibilitySkills(project);
+    fs.appendFileSync(path.join(project, edited), '\nLocal note.\n');
+    const content = fs.readFileSync(path.join(project, edited), 'utf8');
 
-      const updated = runCodexInstaller(project, ['--copy', '--update'], project);
-      assert.doesNotMatch(outputOf(updated), /retired=1/);
-      assert.strictEqual(discoverableReviewSkills(project).length, 2, outputOf(updated));
-      assert.strictEqual(fs.readFileSync(path.join(project, edited), 'utf8'), content);
-      if (edited.startsWith('.agents/')) {
-        assert.match(outputOf(updated), /COMPATIBILITY_PROJECTION_STALE: skills\/change-verdict kept: the projected files do not match/);
-      }
-    } finally {
-      fs.rmSync(project, { recursive: true, force: true });
+    const updated = runCodexInstaller(project, ['--copy', '--update'], project);
+    assert.doesNotMatch(outputOf(updated), /retired=1/);
+    assert.strictEqual(discoverableReviewSkills(project).length, 2, outputOf(updated));
+    assert.strictEqual(fs.readFileSync(path.join(project, edited), 'utf8'), content);
+    if (edited.startsWith('.agents/')) {
+      assert.match(outputOf(updated), /COMPATIBILITY_PROJECTION_STALE: skills\/change-verdict kept: the projected files do not match/);
     }
-  });
+  }));
 }
 
 // A source checkout whose compatibility projection covers several Codex
@@ -892,7 +736,7 @@ const OVERLAPPING = ['change-verdict', 'code-trace', 'git-worktree', 'tdd-workfl
 function overlapCheckout() {
   const project = selfOverlapPlugin();
   const inventoryPath = path.join(project, 'manifests', 'distribution-inventory.json');
-  const inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
+  const inventory = readJson(inventoryPath);
   const codexSkills = [...OVERLAPPING, 'codex-local'];
   inventory.skills = inventory.skills.filter((entry) => entry.id !== 'codex-only').concat(codexSkills.map((name) => ({
     id: name, name, path: `skills/${name}`, lifecycle: 'promoted', surfaces: ['codex-sync', 'codex-native'], legacy_names: [],
@@ -901,7 +745,7 @@ function overlapCheckout() {
   inventory.surface_membership = { 'agent-plugin': OVERLAPPING.slice() };
   write(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
   const profilesPath = path.join(project, 'manifests', 'profile-projection-sets.json');
-  const profiles = JSON.parse(fs.readFileSync(profilesPath, 'utf8'));
+  const profiles = readJson(profilesPath);
   profiles.profiles.common['codex-sync'] = codexSkills.slice();
   write(profilesPath, `${JSON.stringify(profiles, null, 2)}\n`);
   for (const surface of ['skills', 'codex/skills']) {
@@ -915,118 +759,101 @@ function codexSkillNames(project) {
   return skillEntries(path.join(project, '.codex', 'skills'));
 }
 
-test('Codex --update in a source checkout retires every proved overlapping copy and preserves the rest', () => {
-  const project = overlapCheckout();
-  try {
-    const first = runCodexInstaller(project, ['--copy', '--force'], project);
-    assert.strictEqual(first.status, 0, outputOf(first));
-    projectCompatibilitySkills(project);
-    const thirdParty = addThirdPartyReview(project);
-    const thirdPartyBefore = thirdParty();
-    const modified = path.join(project, '.codex', 'skills', 'code-trace', 'SKILL.md');
-    fs.appendFileSync(modified, '\nLocal note.\n');
-    const retargeted = path.join(project, '.codex', 'skills', 'git-worktree');
-    fs.rmSync(retargeted, { recursive: true, force: true });
-    fs.symlinkSync('../../third-party/code-review', retargeted, 'dir');
-    const nonOverlapping = snapshotTree(path.join(project, '.codex', 'skills', 'codex-local'));
-    const agentToml = fs.readFileSync(path.join(project, '.codex', 'agents', 'explorer.toml'), 'utf8');
-    const projected = snapshotTree(path.join(project, '.agents', 'skills'));
-    assert.deepStrictEqual(codexSkillNames(project), ['change-verdict', 'code-review', 'code-trace', 'codex-local', 'git-worktree', 'tdd-workflow']);
+function handlingOf(report) {
+  return Object.fromEntries((report.compatibilityRetirements || []).map((row) => [row.path, row.handling]));
+}
 
-    const before = snapshotTree(project);
-    const planned = runCodexInstaller(project, ['--copy', '--update', '--plan', '--json', '--force'], project);
-    assert.strictEqual(snapshotTree(project), before, '--plan must not write');
-    const report = JSON.parse(planned.stdout);
-    const handling = Object.fromEntries((report.compatibilityRetirements || []).map((row) => [row.path, row.handling]));
-    assert.deepStrictEqual(handling, {
-      'skills/change-verdict': 'retire',
-      'skills/code-trace': 'keep-modified',
-      'skills/git-worktree': 'keep-modified',
-      'skills/tdd-workflow': 'retire',
-    });
-    assert.deepStrictEqual(report.diagnostics || [], []);
-    assert.notStrictEqual(report.state, 'current');
+test('Codex --update in a source checkout retires every proved overlapping copy and preserves the rest', () => withProject(overlapCheckout, (project) => {
+  ok(runCodexInstaller(project, ['--copy', '--force'], project));
+  projectCompatibilitySkills(project);
+  const thirdParty = addThirdPartyReview(project);
+  const thirdPartyBefore = thirdParty();
+  const modified = path.join(project, '.codex', 'skills', 'code-trace', 'SKILL.md');
+  fs.appendFileSync(modified, '\nLocal note.\n');
+  const retargeted = path.join(project, '.codex', 'skills', 'git-worktree');
+  fs.rmSync(retargeted, { recursive: true, force: true });
+  fs.symlinkSync('../../third-party/code-review', retargeted, 'dir');
+  const codexLocal = path.join(project, '.codex', 'skills', 'codex-local');
+  const nonOverlapping = snapshotTree(codexLocal);
+  const agentTomlPath = path.join(project, '.codex', 'agents', 'explorer.toml');
+  const agentToml = fs.readFileSync(agentTomlPath, 'utf8');
+  const projected = snapshotTree(path.join(project, '.agents', 'skills'));
+  assert.deepStrictEqual(codexSkillNames(project), ['change-verdict', 'code-review', 'code-trace', 'codex-local', 'git-worktree', 'tdd-workflow']);
 
-    const updated = runCodexInstaller(project, ['--copy', '--update', '--force'], project);
-    assert.strictEqual(updated.status, 1, outputOf(updated));
-    assert.match(outputOf(updated), /retired=2/);
-    assert.match(outputOf(updated), /collision preserved: skills\/code-trace/);
-    assert.match(outputOf(updated), /collision preserved: skills\/git-worktree/);
-    assert.deepStrictEqual(codexSkillNames(project), ['code-review', 'code-trace', 'codex-local', 'git-worktree']);
-    assert.match(fs.readFileSync(modified, 'utf8'), /Local note\./);
-    assert.strictEqual(fs.readlinkSync(retargeted), '../../third-party/code-review');
-    assert.strictEqual(snapshotTree(path.join(project, '.codex', 'skills', 'codex-local')), nonOverlapping);
-    assert.deepStrictEqual(thirdParty(), thirdPartyBefore);
-    assert.strictEqual(fs.readFileSync(path.join(project, '.codex', 'agents', 'explorer.toml'), 'utf8'), agentToml);
-    assert.strictEqual(snapshotTree(path.join(project, '.agents', 'skills')), projected);
-    const receipt = JSON.parse(fs.readFileSync(path.join(project, '.codex', '.dhpk-installed.json'), 'utf8'));
-    assert.deepStrictEqual(Object.keys(receipt.managed_entries.skills).filter((name) => ['change-verdict', 'tdd-workflow'].includes(name)), []);
-    assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.codex')), []);
+  const before = snapshotTree(project);
+  const planned = runCodexInstaller(project, PLAN_ARGS, project);
+  assert.strictEqual(snapshotTree(project), before, '--plan must not write');
+  const report = JSON.parse(planned.stdout);
+  assert.deepStrictEqual(handlingOf(report), {
+    'skills/change-verdict': 'retire',
+    'skills/code-trace': 'keep-modified',
+    'skills/git-worktree': 'keep-modified',
+    'skills/tdd-workflow': 'retire',
+  });
+  assert.deepStrictEqual(report.diagnostics || [], []);
+  assert.notStrictEqual(report.state, 'current');
 
-    const replanned = JSON.parse(runCodexInstaller(project, ['--copy', '--update', '--plan', '--json', '--force'], project).stdout);
-    assert.deepStrictEqual((replanned.missing || []).map((item) => item.path).filter((relative) => /change-verdict|tdd-workflow/.test(relative)), []);
-    const again = runCodexInstaller(project, ['--copy', '--update', '--force'], project);
-    assert.match(outputOf(again), /retired=0/);
-    assert.deepStrictEqual(codexSkillNames(project), ['code-review', 'code-trace', 'codex-local', 'git-worktree']);
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-});
+  const updated = runCodexInstaller(project, ['--copy', '--update', '--force'], project);
+  assert.strictEqual(updated.status, 1, outputOf(updated));
+  assert.match(outputOf(updated), /retired=2/);
+  assert.match(outputOf(updated), /collision preserved: skills\/code-trace/);
+  assert.match(outputOf(updated), /collision preserved: skills\/git-worktree/);
+  assert.deepStrictEqual(codexSkillNames(project), ['code-review', 'code-trace', 'codex-local', 'git-worktree']);
+  assert.match(fs.readFileSync(modified, 'utf8'), /Local note\./);
+  assert.strictEqual(fs.readlinkSync(retargeted), '../../third-party/code-review');
+  assert.strictEqual(snapshotTree(codexLocal), nonOverlapping);
+  assert.deepStrictEqual(thirdParty(), thirdPartyBefore);
+  assert.strictEqual(fs.readFileSync(agentTomlPath, 'utf8'), agentToml);
+  assert.strictEqual(snapshotTree(path.join(project, '.agents', 'skills')), projected);
+  const receipt = readJson(project, '.codex', '.dhpk-installed.json');
+  assert.deepStrictEqual(Object.keys(receipt.managed_entries.skills).filter((name) => ['change-verdict', 'tdd-workflow'].includes(name)), []);
+  assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.codex')), []);
 
-test('a stale compatibility projection keeps the overlapping Codex copy and reports COMPATIBILITY_PROJECTION_STALE', () => {
-  const project = overlapCheckout();
-  try {
-    const first = runCodexInstaller(project, ['--copy', '--force'], project);
-    assert.strictEqual(first.status, 0, outputOf(first));
-    projectCompatibilitySkills(project);
-    fs.appendFileSync(path.join(project, 'skills', 'change-verdict', 'SKILL.md'), '\nEdited after projection.\n');
-    const copy = snapshotTree(path.join(project, '.codex', 'skills', 'change-verdict'));
+  const replanned = JSON.parse(runCodexInstaller(project, PLAN_ARGS, project).stdout);
+  assert.deepStrictEqual((replanned.missing || []).map((item) => item.path).filter((relative) => /change-verdict|tdd-workflow/.test(relative)), []);
+  const again = runCodexInstaller(project, ['--copy', '--update', '--force'], project);
+  assert.match(outputOf(again), /retired=0/);
+  assert.deepStrictEqual(codexSkillNames(project), ['code-review', 'code-trace', 'codex-local', 'git-worktree']);
+}));
 
-    const planned = runCodexInstaller(project, ['--copy', '--update', '--plan', '--json', '--force'], project);
-    const report = JSON.parse(planned.stdout);
-    const stale = (report.diagnostics || []).filter((item) => item.code === 'COMPATIBILITY_PROJECTION_STALE');
-    assert.deepStrictEqual(stale.map((item) => item.path), ['skills/change-verdict']);
-    assert.match(stale[0].action, /npm run sync:local-skills/);
-    const handling = Object.fromEntries((report.compatibilityRetirements || []).map((row) => [row.path, row.handling]));
-    assert.strictEqual(handling['skills/change-verdict'], undefined);
-    assert.strictEqual(handling['skills/tdd-workflow'], 'retire');
+test('a stale compatibility projection keeps the overlapping Codex copy and reports COMPATIBILITY_PROJECTION_STALE', () => withProject(overlapCheckout, (project) => {
+  ok(runCodexInstaller(project, ['--copy', '--force'], project));
+  projectCompatibilitySkills(project);
+  fs.appendFileSync(path.join(project, 'skills', 'change-verdict', 'SKILL.md'), '\nEdited after projection.\n');
+  const copy = snapshotTree(path.join(project, '.codex', 'skills', 'change-verdict'));
 
-    const updated = runCodexInstaller(project, ['--copy', '--update', '--force'], project);
-    assert.strictEqual(updated.status, 0, outputOf(updated));
-    assert.match(outputOf(updated), /COMPATIBILITY_PROJECTION_STALE: skills\/change-verdict/);
-    assert.match(outputOf(updated), /npm run sync:local-skills/);
-    assert.strictEqual(snapshotTree(path.join(project, '.codex', 'skills', 'change-verdict')), copy);
-    assert.ok(!fs.existsSync(path.join(project, '.codex', 'skills', 'tdd-workflow')));
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-});
+  const report = JSON.parse(runCodexInstaller(project, PLAN_ARGS, project).stdout);
+  const stale = (report.diagnostics || []).filter((item) => item.code === 'COMPATIBILITY_PROJECTION_STALE');
+  assert.deepStrictEqual(stale.map((item) => item.path), ['skills/change-verdict']);
+  assert.match(stale[0].action, /npm run sync:local-skills/);
+  const handling = handlingOf(report);
+  assert.strictEqual(handling['skills/change-verdict'], undefined);
+  assert.strictEqual(handling['skills/tdd-workflow'], 'retire');
 
-test('Cursor --update inside the canonical source checkout skips relocatable Shared Project Projection', () => {
-  const project = selfOverlapPlugin();
-  try {
-    const first = runCursorInstaller(project, ['--copy', '--force'], project);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    assert.match(`${first.stdout}\n${first.stderr}`, /Shared Project Projection install skipped:.*canonical source checkout/);
-    assert.doesNotMatch(`${first.stdout}\n${first.stderr}`, /PROJECT_ROOT_OVERLAP|relocatable projectRoot must not overlap/);
-    assert.ok(!fs.existsSync(path.join(project, '.agents', '.dhpk-installed.json')));
-    assert.ok(fs.existsSync(path.join(project, '.cursor', 'agents', 'reviewer.md')));
-    assert.ok(fs.existsSync(path.join(project, '.cursor', 'skills', 'dhpk-portable', 'SKILL.md')));
-    assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.cursor')), []);
+  const updated = ok(runCodexInstaller(project, ['--copy', '--update', '--force'], project));
+  assert.match(outputOf(updated), /COMPATIBILITY_PROJECTION_STALE: skills\/change-verdict/);
+  assert.match(outputOf(updated), /npm run sync:local-skills/);
+  assert.strictEqual(snapshotTree(path.join(project, '.codex', 'skills', 'change-verdict')), copy);
+  assert.ok(!has(project, '.codex', 'skills', 'tdd-workflow'));
+}));
 
-    const updated = runCursorInstaller(project, ['--copy', '--update', '--force'], project);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.ok(!fs.existsSync(path.join(project, '.agents', '.dhpk-installed.json')));
-    assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.cursor')), []);
+test('Cursor --update inside the canonical source checkout skips relocatable Shared Project Projection', () => withProject(selfOverlapPlugin, (project) => {
+  const first = ok(runCursorInstaller(project, ['--copy', '--force'], project));
+  assert.match(outputOf(first), SKIPPED_CHECKOUT);
+  assert.doesNotMatch(outputOf(first), OVERLAP_ERROR);
+  assert.ok(!has(project, '.agents', '.dhpk-installed.json'));
+  assert.ok(has(project, '.cursor', 'agents', 'reviewer.md'));
+  assert.ok(has(project, '.cursor', 'skills', 'dhpk-portable', 'SKILL.md'));
+  assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.cursor')), []);
 
-    const planned = runCursorInstaller(project, ['--copy', '--update', '--plan', '--json', '--force'], project);
-    assert.notStrictEqual(planned.status, 2, `${planned.stdout}\n${planned.stderr}`);
-    const report = JSON.parse(planned.stdout);
-    assert.notStrictEqual(report.state, 'blocked');
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-});
+  ok(runCursorInstaller(project, ['--copy', '--update', '--force'], project));
+  assert.ok(!has(project, '.agents', '.dhpk-installed.json'));
+  assert.deepStrictEqual(activeTransactionJournals(path.join(project, '.cursor')), []);
+
+  const planned = runCursorInstaller(project, PLAN_ARGS, project);
+  assert.notStrictEqual(planned.status, 2, outputOf(planned));
+  assert.notStrictEqual(JSON.parse(planned.stdout).state, 'blocked');
+}));
 
 // --- Projection Journal: one commit point across installer and publisher (#1235, ADR-0033) ---
 
@@ -1038,20 +865,16 @@ test('Cursor --update inside the canonical source checkout skips relocatable Sha
 // journal fails closed and names the dhpk 0.74.x line that still recovers it.
 // The projects below are recordings of what it left
 // (tests/fixtures/legacy-journals/README.md).
-const DHPK_INSTALL = path.join(REPO, 'scripts', 'dhpk-install.js');
 
 // The recorded committed install, with its last Host journal turned into an
 // incomplete rollback that still owes one restore: `.codex/agents/explorer.toml`
 // from its backup.
-function incompleteRollbackScenario() {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  const recording = loadLegacyFixture('python-codex-host-journal');
-  restoreTree(recording.before, scratch, { '@@PROJECT@@': scratch, '@@PLUGIN@@': plugin });
+function incompleteRollbackScenario(scratch, plugin) {
+  restoreInterrupted('before', scratch, plugin);
   const hostRoot = path.join(scratch, '.codex');
   const name = fs.readdirSync(hostRoot).filter((entry) => /^\.dhpk-transaction-.*\.json$/.test(entry)).sort().pop();
   const journalPath = path.join(hostRoot, name);
-  const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8'));
+  const journal = readJson(journalPath);
   const relative = 'agents/explorer.toml';
   const backup = `.dhpk-backups/${journal.run}/${relative}`;
   const live = path.join(hostRoot, relative);
@@ -1065,145 +888,110 @@ function incompleteRollbackScenario() {
   journal.mutations = [];
   journal.adoptions = [];
   journal.receipt_snapshot_present = true;
-  journal.receipt_snapshot = JSON.parse(fs.readFileSync(path.join(hostRoot, '.dhpk-installed.json'), 'utf8'));
+  journal.receipt_snapshot = readJson(hostRoot, '.dhpk-installed.json');
   fs.writeFileSync(journalPath, `${JSON.stringify(journal, null, 2)}\n`);
-  return { scratch, plugin, hostRoot, journalPath, run: journal.run };
+  return journal.run;
 }
 
-test('an incomplete rollback fails closed naming dhpk 0.74.x, with and without --recover, and changes nothing', () => {
-  const { scratch, plugin } = incompleteRollbackScenario();
-  try {
-    const before = snapshotTree(scratch);
-    for (const args of [['--copy', '--force'], ['--recover']]) {
-      const result = runCodexInstaller(scratch, args, plugin);
-      assert.strictEqual(result.status, 2, outputOf(result));
-      assert.match(outputOf(result), /dhpk 0\.74\.x/);
-      assert.match(outputOf(result), /--recover/);
-      assert.strictEqual(snapshotTree(scratch), before, `${args.join(' ')} must change nothing`);
-    }
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+function restoreInterrupted(which, scratch, plugin) {
+  restoreTree(loadLegacyFixture('python-codex-host-journal')[which], scratch, { '@@PROJECT@@': scratch, '@@PLUGIN@@': plugin });
+}
 
-test('dhpk-install --recover reports an incomplete installer rollback as LEGACY_HOST_JOURNAL without a command', () => {
-  const { scratch, plugin, run } = incompleteRollbackScenario();
-  try {
-    const before = snapshotTree(scratch);
-    const result = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', scratch, '--json'], { encoding: 'utf8' });
+test('an incomplete rollback fails closed naming dhpk 0.74.x, with and without --recover, and changes nothing', () => withScratch((scratch, plugin) => {
+  incompleteRollbackScenario(scratch, plugin);
+  const before = snapshotTree(scratch);
+  for (const args of [['--copy', '--force'], ['--recover']]) {
+    const result = runCodexInstaller(scratch, args, plugin);
     assert.strictEqual(result.status, 2, outputOf(result));
-    const report = JSON.parse(result.stdout);
-    assert.strictEqual(report.ok, false);
-    assert.strictEqual(report.sharedProjection.state, 'SKIPPED');
-    assert.strictEqual(report.installerJournals.length, 1);
-    const [entry] = report.installerJournals;
-    assert.strictEqual(entry.host, '.codex');
-    assert.strictEqual(entry.run, run);
-    assert.strictEqual(entry.phase, 'rollback_incomplete');
-    assert.strictEqual(entry.code, 'LEGACY_HOST_JOURNAL');
-    assert.ok(!('command' in entry), 'no command can replay a journal this release does not recover');
-    assert.match(entry.action, /dhpk 0\.74\.x/);
-    assert.strictEqual(snapshotTree(scratch), before);
-    const text = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', scratch], { encoding: 'utf8' });
-    assert.strictEqual(text.status, 2, outputOf(text));
-    assert.ok(outputOf(text).includes(`.codex transaction ${run} is rollback_incomplete; recover it with dhpk 0.74.x --recover`), outputOf(text));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
+    assert.match(outputOf(result), /dhpk 0\.74\.x/);
+    assert.match(outputOf(result), /--recover/);
+    assert.strictEqual(snapshotTree(scratch), before, `${args.join(' ')} must change nothing`);
   }
-});
+}));
+
+test('dhpk-install --recover reports an incomplete installer rollback as LEGACY_HOST_JOURNAL without a command', () => withScratch((scratch, plugin) => {
+  const run = incompleteRollbackScenario(scratch, plugin);
+  const before = snapshotTree(scratch);
+  const result = recoverCli(scratch, '--json');
+  assert.strictEqual(result.status, 2, outputOf(result));
+  const report = JSON.parse(result.stdout);
+  assert.strictEqual(report.ok, false);
+  assert.strictEqual(report.sharedProjection.state, 'SKIPPED');
+  assert.strictEqual(report.installerJournals.length, 1);
+  const [entry] = report.installerJournals;
+  assert.strictEqual(entry.host, '.codex');
+  assert.strictEqual(entry.run, run);
+  assert.strictEqual(entry.phase, 'rollback_incomplete');
+  assert.strictEqual(entry.code, 'LEGACY_HOST_JOURNAL');
+  assert.ok(!('command' in entry), 'no command can replay a journal this release does not recover');
+  assert.match(entry.action, /dhpk 0\.74\.x/);
+  assert.strictEqual(snapshotTree(scratch), before);
+  const text = recoverCli(scratch);
+  assert.strictEqual(text.status, 2, outputOf(text));
+  assert.ok(outputOf(text).includes(`.codex transaction ${run} is rollback_incomplete; recover it with dhpk 0.74.x --recover`), outputOf(text));
+}));
 
 function hostJournalProject(scratch, content) {
   fs.mkdirSync(path.join(scratch, '.codex'), { recursive: true });
   fs.writeFileSync(path.join(scratch, '.codex', '.dhpk-transaction-20260101T000000Z-1.json'), content);
 }
 
-test('dhpk-install --recover with a blocking Host journal skips every mutating recovery and changes nothing', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    restoreTree(loadLegacyFixture('python-codex-host-journal').interrupted, scratch, { '@@PROJECT@@': scratch, '@@PLUGIN@@': plugin });
-    // The recording also holds a v3 Publisher journal; unheld, recovery rolls it back.
-    const publisherJournal = path.join(scratch, '.agents', '.dhpk-installed.transaction.json');
-    const journal = JSON.parse(fs.readFileSync(publisherJournal, 'utf8'));
-    delete journal.hold;
-    journal.phase = 'publishing';
-    fs.writeFileSync(publisherJournal, `${JSON.stringify(journal, null, 2)}\n`);
-    assert.ok(activeTransactionJournals(path.join(scratch, '.codex')).length > 0, 'the Host journal must be active');
-    const before = snapshotTree(scratch);
-    const result = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', scratch, '--json'], { encoding: 'utf8' });
-    assert.strictEqual(result.status, 2, outputOf(result));
-    const report = JSON.parse(result.stdout);
-    assert.strictEqual(snapshotTree(scratch), before, 'no mutating recovery may run while a Host journal blocks');
-    assert.strictEqual(report.ok, false);
-    assert.ok(report.installerJournals.some((entry) => entry.code === 'LEGACY_HOST_JOURNAL'), outputOf(result));
-    assert.strictEqual(report.sharedProjection.state, 'SKIPPED', 'the skipped step must be marked, not shown as run');
-    assert.strictEqual(report.projectionJournal.state, 'SKIPPED');
-    const text = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', scratch], { encoding: 'utf8' });
-    assert.match(outputOf(text), /shared projection: SKIPPED/);
-    assert.strictEqual(snapshotTree(scratch), before);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('dhpk-install --recover with a blocking Host journal skips every mutating recovery and changes nothing', () => withScratch((scratch, plugin) => {
+  restoreInterrupted('interrupted', scratch, plugin);
+  // The recording also holds a v3 Publisher journal; unheld, recovery rolls it back.
+  const publisherJournal = path.join(scratch, '.agents', '.dhpk-installed.transaction.json');
+  const journal = readJson(publisherJournal);
+  delete journal.hold;
+  journal.phase = 'publishing';
+  fs.writeFileSync(publisherJournal, `${JSON.stringify(journal, null, 2)}\n`);
+  assert.ok(activeTransactionJournals(path.join(scratch, '.codex')).length > 0, 'the Host journal must be active');
+  const before = snapshotTree(scratch);
+  const result = recoverCli(scratch, '--json');
+  assert.strictEqual(result.status, 2, outputOf(result));
+  const report = JSON.parse(result.stdout);
+  assert.strictEqual(snapshotTree(scratch), before, 'no mutating recovery may run while a Host journal blocks');
+  assert.strictEqual(report.ok, false);
+  assert.ok(report.installerJournals.some((entry) => entry.code === 'LEGACY_HOST_JOURNAL'), outputOf(result));
+  assert.strictEqual(report.sharedProjection.state, 'SKIPPED', 'the skipped step must be marked, not shown as run');
+  assert.strictEqual(report.projectionJournal.state, 'SKIPPED');
+  assert.match(outputOf(recoverCli(scratch)), /shared projection: SKIPPED/);
+  assert.strictEqual(snapshotTree(scratch), before);
+}));
 
 for (const [label, content] of [['an empty object', '{}'], ['an unknown phase', '{"phase":"weird"}'], ['a null phase', '{"phase":null}'], ['a numeric phase', '{"phase":3}']]) {
-  test(`dhpk-install --recover blocks on a Host journal with ${label}`, () => {
-    const scratch = projectRoot();
-    const plugin = fakePlugin();
-    try {
-      hostJournalProject(scratch, content);
-      const before = snapshotTree(scratch);
-      const result = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', scratch, '--json'], { encoding: 'utf8' });
-      assert.strictEqual(result.status, 2, outputOf(result));
-      const report = JSON.parse(result.stdout);
-      assert.strictEqual(report.ok, false);
-      assert.strictEqual(report.installerJournals.length, 1, outputOf(result));
-      assert.match(report.installerJournals[0].error, /unsupported phase/);
-      assert.strictEqual(snapshotTree(scratch), before);
-    } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
-      fs.rmSync(plugin, { recursive: true, force: true });
-    }
-  });
+  test(`dhpk-install --recover blocks on a Host journal with ${label}`, () => withScratch((scratch) => {
+    hostJournalProject(scratch, content);
+    const before = snapshotTree(scratch);
+    const result = recoverCli(scratch, '--json');
+    assert.strictEqual(result.status, 2, outputOf(result));
+    const report = JSON.parse(result.stdout);
+    assert.strictEqual(report.ok, false);
+    assert.strictEqual(report.installerJournals.length, 1, outputOf(result));
+    assert.match(report.installerJournals[0].error, /unsupported phase/);
+    assert.strictEqual(snapshotTree(scratch), before);
+  }));
 }
 
 for (const phase of ['committed', 'rolled_back']) {
-  test(`dhpk-install --recover ignores a ${phase} Host journal`, () => {
-    const scratch = projectRoot();
-    const plugin = fakePlugin();
-    try {
-      hostJournalProject(scratch, JSON.stringify({ phase }));
-      const result = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', scratch, '--json'], { encoding: 'utf8' });
-      assert.strictEqual(JSON.parse(result.stdout).installerJournals.length, 0, outputOf(result));
-    } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
-      fs.rmSync(plugin, { recursive: true, force: true });
-    }
-  });
+  test(`dhpk-install --recover ignores a ${phase} Host journal`, () => withScratch((scratch) => {
+    hostJournalProject(scratch, JSON.stringify({ phase }));
+    const result = recoverCli(scratch, '--json');
+    assert.strictEqual(JSON.parse(result.stdout).installerJournals.length, 0, outputOf(result));
+  }));
 }
 
-test('dhpk-install --recover reports the active journal of the recorded killed update as LEGACY_HOST_JOURNAL', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    restoreTree(loadLegacyFixture('python-codex-host-journal').interrupted, scratch, { '@@PROJECT@@': scratch, '@@PLUGIN@@': plugin });
-    const [active] = activeTransactionJournals(path.join(scratch, '.codex'));
-    assert.ok(active, 'the recording must hold an active Host journal');
-    const before = snapshotTree(scratch);
-    const result = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', scratch, '--json'], { encoding: 'utf8' });
-    assert.strictEqual(result.status, 2, outputOf(result));
-    const entry = JSON.parse(result.stdout).installerJournals.find((item) => item.phase === 'active');
-    assert.ok(entry, outputOf(result));
-    assert.strictEqual(entry.code, 'LEGACY_HOST_JOURNAL');
-    assert.ok(!('command' in entry));
-    assert.strictEqual(snapshotTree(scratch), before, 'the refused recovery changes nothing');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('dhpk-install --recover reports the active journal of the recorded killed update as LEGACY_HOST_JOURNAL', () => withScratch((scratch, plugin) => {
+  restoreInterrupted('interrupted', scratch, plugin);
+  const [active] = activeTransactionJournals(path.join(scratch, '.codex'));
+  assert.ok(active, 'the recording must hold an active Host journal');
+  const before = snapshotTree(scratch);
+  const result = recoverCli(scratch, '--json');
+  assert.strictEqual(result.status, 2, outputOf(result));
+  const entry = JSON.parse(result.stdout).installerJournals.find((item) => item.phase === 'active');
+  assert.ok(entry, outputOf(result));
+  assert.strictEqual(entry.code, 'LEGACY_HOST_JOURNAL');
+  assert.ok(!('command' in entry));
+  assert.strictEqual(snapshotTree(scratch), before, 'the refused recovery changes nothing');
+}));
 
 run('install-codex-sync-shared');
