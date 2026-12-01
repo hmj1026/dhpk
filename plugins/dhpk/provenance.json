@@ -4,9 +4,9 @@
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
   "sourceVersion": "0.84.5",
-  "sourceCommit": "b52c5e80c11bcb371c19dc4d6d81e0f07b6aabc7",
-  "generatedFromCommit": "b52c5e80c11bcb371c19dc4d6d81e0f07b6aabc7",
-  "generatedFromTree": "18ce68298741957e08200f477775bceff83c16d0",
+  "sourceCommit": "8e39a5b6295edc5b7611bc4c4278c1244dedbb40",
+  "generatedFromCommit": "8e39a5b6295edc5b7611bc4c4278c1244dedbb40",
+  "generatedFromTree": "d252aef01c4beb1528051991ea198b6227a22c4d",
   "inventoryDigest": "bb6d3f853027e172a3ef2335b5223585f49785671e49581d8bba58764e5d6a98",
   "inventoryRevision": "sha256:a77b14559074513f23da16c3a067bb3300eaf4c8dde4cbcbe9ee5423b9e3815a",
   "generatorVersion": "2.4.0",
@@ -1871,7 +1871,7 @@
         "ownerId": "lesson-learn",
         "source": "skills/lesson-learn/SKILL.md",
         "destination": "skills/lesson-learn/SKILL.md",
-        "originalGitBlobDigest": "02ed7cf686d7e1dd7e4903dc97f1d59b3b8129e2"
+        "originalGitBlobDigest": "f7dc31cce5e163aae4f32b0ffdabf7e23e88c8eb"
       },
       {
         "ownerId": "lesson-learn",
@@ -1895,13 +1895,13 @@
         "ownerId": "lesson-learn",
         "source": "skills/lesson-learn/scripts/extract.js",
         "destination": "skills/lesson-learn/scripts/extract.js",
-        "originalGitBlobDigest": "702dcab56e62708dcab993f1bf001fb26e5b6b9f"
+        "originalGitBlobDigest": "71f0af06b40d7a808fa1679e246bed0a7e2fdacb"
       },
       {
         "ownerId": "lesson-learn",
         "source": "skills/lesson-learn/scripts/lib/transcript-reader.js",
         "destination": "skills/lesson-learn/scripts/lib/transcript-reader.js",
-        "originalGitBlobDigest": "3e6f007204e321a78c08dc7159453be2f375c9b0"
+        "originalGitBlobDigest": "db2db79b9653f1044741afa153929d04998ebc13"
       },
       {
         "ownerId": "precommit",
@@ -5027,7 +5027,7 @@
     "flow-guide": "656cf6b677501a4658a64d839add900399c73f0afd1efef357a2e5601be3ec3a",
     "git-smart-commit": "bba14c6579dc9bcb9f80e0cb5180997c9b836d67f8f23cb65ca3b8fcd3f95fea",
     "git-worktree": "937ecd20112e34ac279e56ba9de95e7c533fdb9b7c0d82b9661496e3d8651388",
-    "lesson-learn": "4b00db1989eb97cd13a2cc61e4efd5f3ed441be4264c8bf3cfadcad97c53ba01",
+    "lesson-learn": "ee95f5e8009308b274f696214cfe739dab65193b5505ae28ec81646ee99e1605",
     "precommit": "86dbc4b393ec4c09ff38e04f66fd8504baa87017c2f9cfe2d9ac65831ee0a090",
     "proposal-analyze": "30beae79ada0acb4ee2906a99abf5029e36dcf5a411fa3cb573319b429884bd4",
     "release-creator": "3d4ca5ad428c3d0d6d1d625b020fba5940ccfd672da6b85b4076b2d4b8db3e4b",
