@@ -4,9 +4,9 @@
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
   "sourceVersion": "0.84.5",
-  "sourceCommit": "15c870fdcf4f07ff09744bd83ccd365d46ae8e48",
-  "generatedFromCommit": "15c870fdcf4f07ff09744bd83ccd365d46ae8e48",
-  "generatedFromTree": "750c55e4d5fc923ba92dd0507cd4ef00754bfee6",
+  "sourceCommit": "2b4e7a4680c3722fbde6446d3bf08d5acab57468",
+  "generatedFromCommit": "2b4e7a4680c3722fbde6446d3bf08d5acab57468",
+  "generatedFromTree": "370e49257bd90af28c800ecd4e201b6f832329e3",
   "inventoryDigest": "da7db84a52734c9d81622f467b032c6cb414713fe134748a0382260c1b42c379",
   "inventoryRevision": "sha256:1065387c1ae5f57b077683e2a0cfcc00291443ec7b4306511fac0c3e8e1694d3",
   "generatorVersion": "2.4.0",
@@ -1475,7 +1475,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
         "destination": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
-        "originalGitBlobDigest": "c7e6c1da52e5fd2a76e2ff81af4da9773b2d4da4"
+        "originalGitBlobDigest": "73f4948dc4c16fca71b49f4c8cda5310d610f196"
       },
       {
         "ownerId": "flow-guide",
@@ -4933,7 +4933,7 @@
     "create-pr": "4f1045b4b1968a78fc8e199e0131fd922f48239356d74c2bdd2e14cc0d59b9ec",
     "doc-maintain": "a606ad626865600214a7d00c1703a5ab3d852d07583f0f5385b043068764aeb6",
     "flow-drive": "2e01b162b89f6f9208881882779f92fd68c3579e0373246a213396922b62658e",
-    "flow-guide": "a5603bc2a711aaf07f4b83c3cbeed7d2eeaa95cda7be2755ca4e00a5213a58ad",
+    "flow-guide": "8589f1d56b504f68ab47cb72bb020a592a1048403bb31092e722e506bd46cf7b",
     "git-smart-commit": "bba14c6579dc9bcb9f80e0cb5180997c9b836d67f8f23cb65ca3b8fcd3f95fea",
     "git-worktree": "937ecd20112e34ac279e56ba9de95e7c533fdb9b7c0d82b9661496e3d8651388",
     "precommit": "86dbc4b393ec4c09ff38e04f66fd8504baa87017c2f9cfe2d9ac65831ee0a090",
