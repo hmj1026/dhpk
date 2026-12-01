@@ -83,6 +83,14 @@ the public target; these are target-Agent aliases, not Model or Provider names.
 | `preference_order` | string[] | `[]` | Legacy compatibility order only; it does not replace the Host Profile's declared fallback pairs. |
 | `fallback_allow` | boolean | `true` | Permit only the Host Profile's declared fallback pairs after confirmed pre-side-effect availability failure. |
 
+For a native Claude Code `Agent` dispatch, `worker_target` is a Role setting
+shown in the SessionStart summary. The Host decides the effective effort: an
+explicit `effort` on the Agent call, otherwise the agent's frontmatter. Example:
+the summary shows `sonnet:high`, the call omits `effort`, and the Host records
+`medium` from the `fast-worker` frontmatter. To check one dispatch, run
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/dispatch-telemetry-report.js --dispatch <toolUseId>`.
+Automatic effort fill-in is tracked separately.
+
 The dispatch resolver layers are project > global > environment. `auto` uses the known Host/Role profile defaults. Invalid fields are
 reported as `BLOCKED` without invalidating unrelated settings. Diagnostics keep
 catalog support, Host access, runtime availability, and fallback permission

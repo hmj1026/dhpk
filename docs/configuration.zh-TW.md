@@ -67,6 +67,13 @@ Transport。公開 target 格式為 `agent/model[:effort]`，四個 canonical ke
 | `preference_order` | string[] | `[]` | 自動解析時的 Provider 或 Provider/Model 順序。 |
 | `fallback_allow` | boolean | `true` | 只允許 side effect 前已確認的 availability failure fallback。 |
 
+原生 Claude Code `Agent` dispatch 的 `worker_target` 是 Role 設定，顯示在
+SessionStart 摘要中。實際 effort 由 Host 決定：Agent 呼叫上明確的 `effort`，
+否則取 agent 的 frontmatter。範例：摘要顯示 `sonnet:high`，呼叫省略 `effort`，
+Host 依 `fast-worker` frontmatter 記錄為 `medium`。要檢查單一 dispatch，執行
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/dispatch-telemetry-report.js --dispatch <toolUseId>`。
+自動補上 effort 另案追蹤。
+
 dispatch resolver 層為 project > global > environment。`auto` 使用已知 Host／Role
 profile 預設值。欄位無效時只將該欄位標為
 `BLOCKED`，不會污染其他設定。diagnostics 分開記錄 catalog support、Host

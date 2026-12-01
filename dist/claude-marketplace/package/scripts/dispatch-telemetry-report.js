@@ -8,6 +8,14 @@
 //   node scripts/dispatch-telemetry-report.js [--root DIR] [--since T] [--until T]
 //        [--project SUBSTR] [--agents-dir DIR] [--host LABEL] [--json]
 //   node scripts/dispatch-telemetry-report.js --merge FILE [--merge FILE ...] [--json]
+//   node scripts/dispatch-telemetry-report.js --dispatch TOOL_USE_ID [--root DIR] [--project SUBSTR] [--json]
+//
+// Single dispatch (#1659): `--dispatch` looks up the subagent whose meta
+// toolUseId equals the parent Agent call id and prints the Host-recorded
+// `Model/effort: <model|UNKNOWN> / <effort|UNKNOWN>` (first value in its
+// transcript) plus the `Requested (Agent call)` model/effort from the meta
+// (`omitted` when absent). Not found: stderr message, exit 1. It cannot be
+// combined with --merge, --since, --until or --host (exit 64).
 //
 // Multi-host merge (#1335): transcripts never leave a host. Each host runs the
 // report with `--json --host LABEL` (pass absolute times with a zone, e.g.
@@ -1313,9 +1321,101 @@ function formatText(report) {
   return `${lines.join('\n')}\n`;
 }
 
+function readMetaFile(file) {
+  try {
+    const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return isRecord(meta) ? meta : null;
+  } catch {
+    return null;
+  }
+}
+
+function listDirs(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+
+function listMetaFiles(subDir) {
+  try {
+    return fs.readdirSync(subDir).filter((n) => /^agent-.+\.meta\.json$/.test(n)).sort().map((n) => path.join(subDir, n));
+  } catch {
+    return [];
+  }
+}
+
+function findDispatchMeta(root, project, toolUseId) {
+  const filter = project ? String(project) : '';
+  for (const projectName of listDirs(root).filter((n) => filter === '' || n.includes(filter)).sort()) {
+    for (const session of listDirs(path.join(root, projectName)).sort()) {
+      for (const file of listMetaFiles(path.join(root, projectName, session, 'subagents'))) {
+        const meta = readMetaFile(file);
+        if (meta && meta.toolUseId === toolUseId) return { file, meta };
+      }
+    }
+  }
+  return null;
+}
+
+// A value that fails safeName is unknown here, never the generic `other`.
+function nameOrNull(value) {
+  if (typeof value !== 'string' || !value) return null;
+  const name = safeName(value);
+  return name === 'other' ? null : name;
+}
+
+function evidenceOf(error) {
+  if (error === null) return 'ok';
+  return error === 'ENOENT' ? 'missing' : 'unreadable';
+}
+
+// Requested values: the meta wins, the parent Agent call input fills the gaps.
+function requestedFor(found, toolUseId) {
+  const sessionDir = path.dirname(path.dirname(found.file));
+  const needsParent = !nameOrNull(found.meta.model) || !nameOrNull(found.meta.effort);
+  const parent = needsParent ? scanParent(`${sessionDir}.jsonl`, { corruptJson: 0 }) : { calls: new Map() };
+  const call = parent.calls.get(toolUseId) || {};
+  return {
+    model: nameOrNull(found.meta.model) || nameOrNull(call.model),
+    effort: nameOrNull(found.meta.effort) || nameOrNull(call.effort),
+  };
+}
+
+// Effective model/effort recorded by the Host for ONE dispatch, keyed by the
+// parent Agent call's toolUseId. Returns null when no subagent matches.
+function resolveDispatch(options = {}) {
+  const root = options.root || path.join(os.homedir(), '.claude', 'projects');
+  const toolUseId = String(options.dispatch);
+  const found = findDispatchMeta(root, options.project, toolUseId);
+  if (!found) return null;
+  const transcript = found.file.replace(/\.meta\.json$/, '.jsonl');
+  const scan = scanSubagent(transcript, { corruptJson: 0, unreadable: 0, total: 0 });
+  const requested = requestedFor(found, toolUseId);
+  return {
+    toolUseId,
+    agentType: nameOrNull(found.meta.agentType),
+    model: nameOrNull(scan.model),
+    effort: nameOrNull(scan.effort),
+    requestedModel: requested.model,
+    requestedEffort: requested.effort,
+    evidence: evidenceOf(scan.error),
+  };
+}
+
+function formatDispatch(result) {
+  const lines = [
+    `Model/effort: ${result.model || 'UNKNOWN'} / ${result.effort || 'UNKNOWN'}`,
+    `Requested (Agent call): ${result.requestedModel || 'omitted'} / ${result.requestedEffort || 'omitted'}`,
+  ];
+  if (result.evidence !== 'ok') lines.push(`Evidence: ${result.evidence} transcript`);
+  return `${lines.join('\n')}\n`;
+}
+
 function parseArgs(argv) {
   const options = {};
-  const valued = { '--root': 'root', '--since': 'since', '--until': 'until', '--project': 'project', '--agents-dir': 'agentsDir', '--host': 'host' };
+  const valued = { '--dispatch': 'dispatch', '--root': 'root', '--since': 'since', '--until': 'until', '--project': 'project', '--agents-dir': 'agentsDir', '--host': 'host' };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--json') {
@@ -1339,7 +1439,21 @@ function parseArgs(argv) {
       throw new UsageError(`--merge cannot be combined with ${flag}`);
     }
   }
+  if (options.dispatch !== undefined) {
+    const clash = ['merge', 'since', 'until', 'host'].find((key) => options[key] !== undefined);
+    if (clash) throw new UsageError(`--dispatch cannot be combined with --${clash}`);
+  }
   return options;
+}
+
+function runDispatch(options, stdout, stderr) {
+  const result = resolveDispatch(options);
+  if (!result) {
+    stderr.write(`dispatch-telemetry-report: no subagent dispatch with toolUseId ${JSON.stringify(String(options.dispatch))}\n`);
+    return 1;
+  }
+  stdout.write(options.json ? `${JSON.stringify(result, null, 2)}\n` : formatDispatch(result));
+  return 0;
 }
 
 function main(argv = process.argv.slice(2), io = {}) {
@@ -1350,6 +1464,7 @@ function main(argv = process.argv.slice(2), io = {}) {
   let output;
   try {
     options = parseArgs(argv);
+    if (options.dispatch !== undefined) return runDispatch(options, stdout, stderr);
     report = options.merge ? buildMergedReport(options.merge) : buildReport(options);
     output = options.json ? `${JSON.stringify(report, null, 2)}\n` : formatText(report);
   } catch (error) {
@@ -1362,7 +1477,7 @@ function main(argv = process.argv.slice(2), io = {}) {
 }
 
 module.exports = Object.freeze({
-  PRICE_TABLE, UsageError, MergeError, buildMergedReport, buildReport, formatText, main, mergeReports, modelMatches, parseArgs, parseBound,
+  PRICE_TABLE, UsageError, MergeError, buildMergedReport, buildReport, formatText, main, mergeReports, modelMatches, parseArgs, parseBound, resolveDispatch,
 });
 
 if (require.main === module) process.exitCode = main();
