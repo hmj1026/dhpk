@@ -11,8 +11,8 @@ edits. Loads the following on demand:
 
 - `modules/js/references/static-checks.md` — toolchain + tier index.
 - `modules/js/references/frontend-review-patterns.md` — JS-module-specific
-  detection grep templates (loaded automatically when the `js` module is
-  active).
+  detection grep templates plus scope, specificity, layout and re-position
+  procedures (loaded automatically when the `js` module is active).
 - skill `js-lint-config` — ESLint flat-config tier model, AST selectors,
   legacy-globals three-list sync.
 - skill `js-static-check-strategy` — per-leaf `// @ts-check` rollout,
@@ -45,6 +45,8 @@ edits. Loads the following on demand:
 | View-layer template→JS data-passing scattered: a `<script>` block contains multiple inline template expressions (`<?= ?>`, `<%= %>`, `{{ ... }}`) interspersed with JS rather than consolidated into a single `const pageConfig = <json-encoded blob>;` | Grep the template-embedded `<script>` block for repeated interpolations. |
 | E2E spec duplicates a helper inline (e.g. `async function login(...) { ... }`) instead of `require('./_helpers/login').login` | Grep the test directory for the helper-name definition; only the canonical helper file should match. |
 | `page.on('pageerror', ...)` listener registered AFTER the login helper invocation instead of before | Order check via grep line numbers. |
+| A new or changed handler (JS/TS or template-embedded script) references a free identifier that is neither declared in a lexical scope visible from the handler nor a provable global. Exclude browser/ES built-ins, `$`/`jQuery`, the project's legacy-globals three-list, and top-level declarations in scripts loaded earlier on the same page. Only a declaration nested inside another function/callback body (e.g. a different `$(document).ready` callback) that is not reachable from the handler counts | List the free identifiers of each changed handler, then check each declaration site's scope (see "Template script identifier scope" in `frontend-review-patterns.md`). |
+| A new or toggled state class rule (`.is-*`, `*-invalid`, etc.) loses to an existing rule on the same element and the same property (`!important` and inline styles override specificity); also flag a CSS comment that contradicts the actual specificity | Compare specificity (a,b,c) including `:not()` arguments, then cascade order (see "State-class specificity" in `frontend-review-patterns.md`). |
 
 ### MEDIUM
 
@@ -53,6 +55,8 @@ edits. Loads the following on demand:
 | Tier 1.7 deferred-migration file gains new legacy callsites rather than reducing them | Compare git diff: count added vs removed callsites; report when added > removed. |
 | `var` used in new function-body code (legacy module-top is tolerated, new bodies are not) | Grep + read surrounding context. |
 | Wrong AJAX wrapper variant chosen for the use case (e.g. callback-style `ajaxQuery` where promise-style `ajaxPromise` is the documented default) | Cross-check against the project's frontend rule. |
+| A message node inserted via `insertAfter` / `after` / `append` becomes a sibling/child inside a row that aligns its items (`align-items`, fixed height, or table cells), which can change row height and break label/input alignment. Insertion into a dedicated message slot outside the row is not a finding | Locate the insertion target's container; report only when the row aligns its items and the node lands inside it. |
+| A centered or positioned container whose child show/hide/remove changes its height has a path without a matching re-position call, and the layout does not absorb the change by itself | Pair every show/hide/remove path with the re-position call; ignore containers that center via CSS alone. |
 
 ### LOW
 
@@ -101,6 +105,17 @@ Follow with the severity table, then:
 File: path:line
 Issue / Fix
 ```
+
+Make the last line(s) of the reply `Browser-only checks:`, listing items that
+reading code cannot confirm (computed style, geometry, runtime errors), each
+with a suggested E2E assertion, or `none`. Items you can settle from source
+belong in the findings, not here.
+
+Examples:
+
+- state styles: `toHaveCSS` on the toggled element.
+- layout: `boundingBox()` of label and input before and after showing a hint.
+- runtime errors: `page.on('pageerror')` registered before load and interaction.
 
 ## Closing — Artifact Output
 
