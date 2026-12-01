@@ -71,6 +71,7 @@ function makeSession(root, { project = '-fake-project-a', session = 'session-000
       description: DESCRIPTION_SENTINEL,
       ...(d.noToolUseId ? {} : { toolUseId: `toolu-${d.id}` }),
       ...(d.callModel ? { model: d.callModel } : {}),
+      ...(d.metaEffort ? { effort: d.metaEffort } : {}),
     }));
     if (!d.noTranscript) writeJsonl(path.join(subDir, `agent-${d.id}.jsonl`), d.records);
   }
@@ -1773,6 +1774,119 @@ test('merge: escalations track host+session uniqueness, strip unknown dispatch k
     assertRejected(res, 'bad escalations or gp group');
     assert.ok(!res.stderr.includes(secretKey), 'secret key leaked in error');
   }
+});
+
+// --dispatch <toolUseId>: Host-recorded effective model/effort of one dispatch (#1659).
+function dispatchFixture(records, extra = {}, session = {}) {
+  const root = mkdtemp();
+  makeSession(root, {
+    ...session,
+    dispatches: [{ id: 'd1', agentType: 'dhpk:fast-worker', callModel: 'sonnet', records, ...extra }],
+  });
+  return root;
+}
+
+const SONNET_REC = [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5', effort: 'high' })];
+
+test('--dispatch: meta effort and the transcript effort are both reported when the Agent call passes effort', () => {
+  const root = dispatchFixture(SONNET_REC, { callEffort: 'high', metaEffort: 'high' });
+  const r = cli(['--root', root, '--dispatch', 'toolu-d1']);
+  assert.ok(r.stdout.includes('Model/effort: claude-sonnet-5-5 / high\n'), r.stdout);
+  assert.ok(r.stdout.includes('Requested (Agent call): sonnet / high\n'), r.stdout);
+});
+
+test('--dispatch: requested effort falls back to the parent Agent call when the meta lacks it', () => {
+  const root = dispatchFixture(SONNET_REC, { callEffort: 'high' });
+  const r = cli(['--root', root, '--dispatch', 'toolu-d1', '--json']);
+  assert.strictEqual(JSON.parse(r.stdout).requestedEffort, 'high');
+});
+
+test('--dispatch: a missing transcript still exits 0 with UNKNOWN fields and an evidence line', () => {
+  const root = dispatchFixture(SONNET_REC, { noTranscript: true });
+  const r = cli(['--root', root, '--dispatch', 'toolu-d1']);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('Model/effort: UNKNOWN / UNKNOWN\n'), r.stdout);
+  assert.ok(r.stdout.includes('Evidence: missing transcript\n'), r.stdout);
+  const j = JSON.parse(cli(['--root', root, '--dispatch', 'toolu-d1', '--json']).stdout);
+  assert.strictEqual(j.evidence, 'missing');
+});
+
+test('--dispatch: a transcript without a model reports model UNKNOWN', () => {
+  const rec = assistant({ ts: '2026-11-05T01:00:00Z', model: 'x', effort: 'low' });
+  delete rec.message.model;
+  const root = dispatchFixture([rec]);
+  const r = cli(['--root', root, '--dispatch', 'toolu-d1']);
+  assert.ok(r.stdout.includes('Model/effort: UNKNOWN / low\n'), r.stdout);
+});
+
+test('--dispatch: a name failing the safe-name rule is UNKNOWN, not "other"', () => {
+  const root = dispatchFixture([assistant({ ts: '2026-11-05T01:00:00Z', model: 'bad model!', effort: 'low' })]);
+  const r = cli(['--root', root, '--dispatch', 'toolu-d1']);
+  assert.ok(r.stdout.includes('Model/effort: UNKNOWN / low\n'), r.stdout);
+  assert.ok(!r.stdout.includes('other'), r.stdout);
+});
+
+test('--dispatch: --project narrows the search to the named project only', () => {
+  const root = mkdtemp();
+  makeSession(root, { project: '-proj-one', dispatches: [{ id: 'd1', agentType: 'dhpk:fast-worker', records: SONNET_REC }] });
+  assert.strictEqual(cli(['--root', root, '--dispatch', 'toolu-d1', '--project', 'proj-one']).status, 0);
+  assert.strictEqual(cli(['--root', root, '--dispatch', 'toolu-d1', '--project', 'proj-two']).status, 1);
+});
+
+test('--dispatch without a value is a usage error (exit 64)', () => {
+  assert.strictEqual(cli(['--dispatch']).status, 64);
+});
+
+test('--dispatch: Agent call omits effort, so the requested line says omitted next to the recorded effort', () => {
+  // Dispatch config role says sonnet:high; the Agent call passes model only.
+  const root = dispatchFixture([
+    assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium' }),
+  ]);
+  const r = cli(['--root', root, '--dispatch', 'toolu-d1']);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('Model/effort: claude-sonnet-5-5 / medium\n'), r.stdout);
+  assert.ok(r.stdout.includes('Requested (Agent call): sonnet / omitted\n'), r.stdout);
+  assert.ok(!r.stdout.includes(PROMPT_SENTINEL) && !r.stdout.includes(DESCRIPTION_SENTINEL));
+});
+
+test('--dispatch: records without effort give effort UNKNOWN and keep the model', () => {
+  const root = dispatchFixture([assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5' })]);
+  const r = cli(['--root', root, '--dispatch', 'toolu-d1']);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('Model/effort: claude-sonnet-5-5 / UNKNOWN\n'), r.stdout);
+});
+
+test('--dispatch: an unknown toolUseId exits 1 and never leaks prompt or description content', () => {
+  const root = dispatchFixture([assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5', effort: 'low' })]);
+  const r = cli(['--root', root, '--dispatch', 'toolu-nope']);
+  assert.strictEqual(r.status, 1);
+  assert.ok(r.stderr.includes('dispatch-telemetry-report: no subagent dispatch with toolUseId "toolu-nope"'), r.stderr);
+  for (const text of [r.stdout, r.stderr]) {
+    assert.ok(!text.includes(PROMPT_SENTINEL) && !text.includes(DESCRIPTION_SENTINEL));
+  }
+});
+
+test('--dispatch cannot be combined with --merge, --since, --until or --host (exit 64)', () => {
+  for (const extra of [['--merge', 'y'], ['--since', '2026-11-01'], ['--until', '2026-11-02'], ['--host', 'h1']]) {
+    const r = cli(['--dispatch', 'x', ...extra]);
+    assert.strictEqual(r.status, 64, extra.join(' '));
+    assert.match(r.stderr, /--dispatch cannot be combined with/);
+  }
+});
+
+test('--dispatch --json has the documented shape with null for missing values', () => {
+  const root = dispatchFixture([assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5' })]);
+  const r = cli(['--root', root, '--dispatch', 'toolu-d1', '--json']);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.deepStrictEqual(JSON.parse(r.stdout), {
+    toolUseId: 'toolu-d1',
+    agentType: 'dhpk:fast-worker',
+    model: 'claude-sonnet-5-5',
+    effort: null,
+    requestedModel: 'sonnet',
+    requestedEffort: null,
+    evidence: 'ok',
+  });
 });
 
 run('dispatch-telemetry-report');

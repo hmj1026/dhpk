@@ -90,6 +90,14 @@ Every report also identifies `Requested target agent: claude-code` and
 `node ${CLAUDE_PLUGIN_ROOT}/scripts/fast-worker-selector.js`; a non-`RESOLVED`
 status is a stop, not a prompt to pick another target.
 
+The `Model/effort:` field reports only what the Host states. Model: the model
+ID the Host states in your own context. Effort: write `UNKNOWN` unless the Host
+states the effort in your context. Never infer effort from the SessionStart
+dispatch summary, the Role target, frontmatter, or the task text. Fill each
+field on its own; an unknown effort keeps the known model. The orchestrator
+reads the Host-recorded values with
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/dispatch-telemetry-report.js --dispatch <toolUseId>`.
+
 ## Output
 
 ```
@@ -99,7 +107,7 @@ Requested target agent: claude-code
 Selected target agent: claude-code
 Availability: in-process Target Agent available
 Fallback reason: none
-Model/effort: <effective model> / <effective effort>
+Model/effort: <Host-stated model | UNKNOWN> / <Host-stated effort | UNKNOWN>
 Verify: <command> → PASS | FAIL (N attempts)
 Spec: <one-line summary of what was requested>
 Edited files (assigned-scope):
