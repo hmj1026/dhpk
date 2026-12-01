@@ -3,7 +3,6 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { makeTempDir } = require('./_lib/temp-dir');
-const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
@@ -15,9 +14,18 @@ const INVENTORY = JSON.parse(
 );
 const SKILL_REF_RE = /skills\/([A-Za-z0-9._-]+)\//g;
 const ROOT_INSTALL_TIMEOUT_MS = 60_000;
+const LINK_TARGET = '../../.agents/skills/dhpk-portable';
+const PLAN = ['--copy', '--update', '--plan', '--json', '--force'];
+
+const tmp = (prefix) => fs.realpathSync(makeTempDir(prefix));
+const rm = (...dirs) => dirs.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true }));
+const json = (...parts) => JSON.parse(fs.readFileSync(path.join(...parts), 'utf8'));
+const saveJson = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+const ok = (res) => assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+const fm = (name, description, extra = '') => `---\nname: ${name}\ndescription: ${description}\n${extra}---\n`;
 
 function projectRoot() {
-  const dir = fs.realpathSync(makeTempDir('dhpk-ich-project-'));
+  const dir = tmp('dhpk-ich-project-');
   fs.mkdirSync(path.join(dir, '.git'));
   return dir;
 }
@@ -27,25 +35,25 @@ function write(file, content) {
   fs.writeFileSync(file, content);
 }
 
-function cursorDiscoveryEvidence(status, extra = {}) {
+function cursorDiscoveryEvidence(status) {
+  const pass = status === 'PASS';
+  const adapter = { id: 'cursor-project-discovery', version: '1.0.0' };
   return {
     stage: 'CONSUMER',
     producer: 'consumer-platform-probe',
-    adapter: { id: 'cursor-project-discovery', version: '1.0.0' },
+    adapter,
     surfaceResults: [{
       surface: 'cursor-project',
       status,
-      adapter: { id: 'cursor-project-discovery', version: '1.0.0' },
+      adapter,
       commands: [{
         cmd: 'node scripts/release/consumer-platform-probe.js --platform cursor-project',
-        exitCode: status === 'PASS' ? 0 : 1,
+        exitCode: pass ? 0 : 1,
       }],
       environment: { CI: 'true', DHPK_CONSUMER_PROBE_NETWORK: 'disabled' },
       artifacts: [],
       diagnostics: [],
-      reasons: extra.reasons || [status === 'PASS'
-        ? 'bounded Cursor project probe PASS'
-        : 'Cursor project probe failed'],
+      reasons: [pass ? 'bounded Cursor project probe PASS' : 'Cursor project probe failed'],
       checkedClaims: ['project-artifact-structure', 'cursor-project-discovery', 'consumer-route'],
     }],
   };
@@ -57,16 +65,29 @@ function writeCursorEvidence(dir, record) {
   return file;
 }
 
+function projectionHost(surface, shape, transformId) {
+  return {
+    surface,
+    evidence_source: 'entry_surfaces',
+    shape,
+    transform: { id: transformId, version: '1' },
+  };
+}
+
 function fakePlugin() {
-  const plugin = fs.realpathSync(makeTempDir('dhpk-ich-plugin-'));
-  write(path.join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: '9.9.9' }));
-  write(path.join(plugin, 'skills', 'dhpk-portable', 'SKILL.md'), '---\nname: dhpk-portable\ndescription: portable\n---\n# Portable\n');
-  write(path.join(plugin, 'cursor', 'skills', 'dhpk-portable', 'SKILL.md'), '---\nname: dhpk-portable\ndescription: portable\n---\n# Portable\n');
-  write(path.join(plugin, 'cursor', 'agents', 'reviewer.md'), '---\nname: reviewer\ndescription: review\nmodel: inherit\nreadonly: true\n---\n# Reviewer\n');
-  write(path.join(plugin, 'cursor', 'rules', 'prefer-const.mdc'), '---\nname: prefer-const\ndescription: prefer const\nalwaysApply: false\n---\n# Prefer const\n');
-  write(path.join(plugin, 'cursor', 'commands', 'review.md'), '---\nname: review\ndescription: review command\n---\n# Review\n');
-  write(path.join(plugin, 'agent-traps', '_common', 'prompt-defense.md'), '# defense\n');
-  write(path.join(plugin, 'cursor', 'config.toml.example'), 'model = "fixture"\n');
+  const plugin = tmp('dhpk-ich-plugin-');
+  const portable = fm('dhpk-portable', 'portable') + '# Portable\n';
+  const files = {
+    '.claude-plugin/plugin.json': JSON.stringify({ name: 'dhpk', version: '9.9.9' }),
+    'skills/dhpk-portable/SKILL.md': portable,
+    'cursor/skills/dhpk-portable/SKILL.md': portable,
+    'cursor/agents/reviewer.md': `${fm('reviewer', 'review', 'model: inherit\nreadonly: true\n')}# Reviewer\n`,
+    'cursor/rules/prefer-const.mdc': `${fm('prefer-const', 'prefer const', 'alwaysApply: false\n')}# Prefer const\n`,
+    'cursor/commands/review.md': `${fm('review', 'review command')}# Review\n`,
+    'agent-traps/_common/prompt-defense.md': '# defense\n',
+    'cursor/config.toml.example': 'model = "fixture"\n',
+  };
+  for (const [rel, content] of Object.entries(files)) write(path.join(plugin, rel), content);
   write(path.join(plugin, 'manifests', 'distribution-inventory.json'), `${JSON.stringify({
     skills: [{
       id: 'portable',
@@ -87,11 +108,7 @@ function fakePlugin() {
         source: 'agent-traps/_common/prompt-defense.md',
         destination: 'dhpk/agent-traps/_common/prompt-defense.md',
       },
-      {
-        id: 'codex-config',
-        source: 'cursor/config.toml.example',
-        destination: 'config.toml.example',
-      },
+      { id: 'codex-config', source: 'cursor/config.toml.example', destination: 'config.toml.example' },
     ],
     project_agent_projection: {
       schema: 'dhpk.project-agent-projection.v1',
@@ -108,30 +125,10 @@ function fakePlugin() {
         },
       },
       hosts: {
-        claude: {
-          surface: 'claude-core',
-          evidence_source: 'entry_surfaces',
-          shape: 'project-skill-directory',
-          transform: { id: 'claude-project-skill', version: '1' },
-        },
-        codex: {
-          surface: 'codex-sync',
-          evidence_source: 'entry_surfaces',
-          shape: 'project-skill-directory',
-          transform: { id: 'codex-project-skill', version: '1' },
-        },
-        cursor: {
-          surface: 'cursor-plugin',
-          evidence_source: 'entry_surfaces',
-          shape: 'project-skill-directory',
-          transform: { id: 'cursor-project-skill', version: '1' },
-        },
-        agy: {
-          surface: 'agy-plugin',
-          evidence_source: 'entry_surfaces',
-          shape: 'project-skill-direct-file',
-          transform: { id: 'agy-project-direct-file', version: '1' },
-        },
+        claude: projectionHost('claude-core', 'project-skill-directory', 'claude-project-skill'),
+        codex: projectionHost('codex-sync', 'project-skill-directory', 'codex-project-skill'),
+        cursor: projectionHost('cursor-plugin', 'project-skill-directory', 'cursor-project-skill'),
+        agy: projectionHost('agy-plugin', 'project-skill-direct-file', 'agy-project-direct-file'),
       },
       dependencies: {},
     },
@@ -139,9 +136,7 @@ function fakePlugin() {
   write(path.join(plugin, 'manifests', 'profile-projection-sets.json'), `${JSON.stringify({
     schema: 'dhpk.profile-projection-sets.v1',
     hostSurfaces: { cursor: 'cursor-sync' },
-    profiles: {
-      common: { cursor: ['portable'] },
-    },
+    profiles: { common: { cursor: ['portable'] } },
   }, null, 2)}\n`);
   return plugin;
 }
@@ -155,12 +150,13 @@ function dependencyFixturePlugin() {
   inventory.project_agent_projection.profiles['portable-core'].stable_ids.push('code-trace');
   write(path.join(plugin, 'manifests', 'install-profiles.json'), `${JSON.stringify({ version: 1, profiles: { common: { modules: [], skillIds: ['portable'], commandIds: [], compatibilityMode: 'profile' } } })}\n`);
   write(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
-  const skill = '---\nname: code-trace\ndescription: dependency fixture\n---\n# Code trace\n';
+  const skill = `${fm('code-trace', 'dependency fixture')}# Code trace\n`;
+  const agent = (name, desc, body) => `${fm(name, desc, 'model: inherit\nreadonly: true\n')}${body}\n`;
   write(path.join(plugin, 'skills', 'code-trace', 'SKILL.md'), skill);
   write(path.join(plugin, 'cursor', 'skills', 'code-trace', 'SKILL.md'), skill);
   write(path.join(plugin, 'cursor', 'commands', 'trace-fixture.md'), '# Trace\nRead skills/code-trace/SKILL.md\n');
-  write(path.join(plugin, 'cursor', 'agents', 'trace-reviewer.md'), '---\nname: trace-reviewer\ndescription: fixture reviewer\nmodel: inherit\nreadonly: true\n---\nRead skills/code-trace/SKILL.md\n');
-  write(path.join(plugin, 'cursor', 'agents', 'ui-ux-verifier.md'), '---\nname: ui-ux-verifier\ndescription: external dependency fixture\nmodel: inherit\nreadonly: true\n---\nRead ~/.agents/skills/playwright-cli/SKILL.md and .claude/skills/openspec-new-change/SKILL.md\n');
+  write(path.join(plugin, 'cursor', 'agents', 'trace-reviewer.md'), agent('trace-reviewer', 'fixture reviewer', 'Read skills/code-trace/SKILL.md'));
+  write(path.join(plugin, 'cursor', 'agents', 'ui-ux-verifier.md'), agent('ui-ux-verifier', 'external dependency fixture', 'Read ~/.agents/skills/playwright-cli/SKILL.md and .claude/skills/openspec-new-change/SKILL.md'));
   return plugin;
 }
 
@@ -171,6 +167,24 @@ function runInstaller(project, args, pluginRoot, extraEnv, timeoutMs) {
     encoding: 'utf8',
     timeout: timeoutMs || 20000,
   });
+}
+
+// Run the installer, assert success, return the result.
+function install(project, args, plugin, env, timeoutMs) {
+  const res = runInstaller(project, args, plugin, env, timeoutMs);
+  ok(res);
+  return res;
+}
+
+// Run a body against a fresh project + plugin fixture, always cleaning up.
+function withFixture(body, makePlugin = fakePlugin) {
+  const scratch = projectRoot();
+  const plugin = makePlugin();
+  try {
+    return body(scratch, plugin);
+  } finally {
+    rm(scratch, plugin);
+  }
 }
 
 function skillTokenMap() {
@@ -212,18 +226,12 @@ function readProjectedText(target) {
 }
 
 function projectedSkillIds(projectDir) {
-  const ids = new Set();
   const names = new Set();
-  const cursorSkills = path.join(projectDir, '.cursor', 'skills');
-  const sharedSkills = path.join(projectDir, '.agents', 'skills');
-  for (const dir of [cursorSkills, sharedSkills]) {
+  for (const dir of [path.join(projectDir, '.cursor', 'skills'), path.join(projectDir, '.agents', 'skills')]) {
     if (!fs.existsSync(dir)) continue;
     for (const name of fs.readdirSync(dir)) names.add(name);
   }
-  for (const skill of INVENTORY.skills || []) {
-    if (skill && names.has(skill.name)) ids.add(skill.id);
-  }
-  return ids;
+  return new Set((INVENTORY.skills || []).filter((skill) => skill && names.has(skill.name)).map((skill) => skill.id));
 }
 
 function assertProjectedDependencyClosure(projectDir) {
@@ -244,17 +252,13 @@ function assertProjectedDependencyClosure(projectDir) {
 }
 
 function hashCopiedFile(file) {
-  const digest = crypto.createHash('sha256');
-  digest.update('file\0');
-  digest.update(fs.readFileSync(file));
-  return digest.digest('hex');
+  return crypto.createHash('sha256').update('file\0').update(fs.readFileSync(file)).digest('hex');
 }
 
 // tree-merkle-v1 for a tree without empty subdirectories (the recipe the
 // installer writes next to `fingerprint_algorithm` in its receipt).
 function hashCopiedPath(target) {
-  const stat = fs.lstatSync(target);
-  if (stat.isFile()) return hashCopiedFile(target);
+  if (fs.lstatSync(target).isFile()) return hashCopiedFile(target);
   const digest = crypto.createHash('sha256');
   digest.update('directory\0');
   for (const name of fs.readdirSync(target).sort()) {
@@ -292,11 +296,15 @@ function copyDir(source, destination) {
   }
 }
 
+function setManagedEntry(receipt, kind, name, entry) {
+  receipt.managed_entries[kind] = receipt.managed_entries[kind] || {};
+  receipt.managed_entries[kind][name] = entry;
+}
+
 function copyManagedEntry(receipt, kind, name, source, destination) {
   const fingerprint = hashCopiedFile(destination);
   const relative = `${kind}/${name}`;
-  receipt.managed_entries[kind] = receipt.managed_entries[kind] || {};
-  receipt.managed_entries[kind][name] = {
+  setManagedEntry(receipt, kind, name, {
     destination: relative,
     source: relative,
     mode: 'copy',
@@ -304,7 +312,81 @@ function copyManagedEntry(receipt, kind, name, source, destination) {
     destination_fingerprint: fingerprint,
     fingerprint,
     ownership_marker: `copy:${relative}`,
-  };
+  });
+}
+
+const projectionOf = (scratch) => json(scratch, '.agents', '.dhpk-installed.json');
+const assertBindingShape = (scratch, shape) => assert.strictEqual(projectionOf(scratch).hostBindings.cursor.bindingShape, shape);
+const nativeSkillOf = (scratch) => path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
+const receiptPathOf = (scratch) => path.join(scratch, '.cursor', '.dhpk-installed.json');
+const hasSkillEntry = (receipt) => Boolean(receipt.managed_entries.skills && receipt.managed_entries.skills['dhpk-portable']);
+const assertNativeLink = (skill) => {
+  assert.ok(fs.lstatSync(skill).isSymbolicLink());
+  assert.strictEqual(fs.readlinkSync(skill), LINK_TARGET);
+};
+
+// Install in copy mode, then rewind the native skill to a legacy physical copy.
+// Returns the pieces tests need; the receipt is left untouched on disk.
+function legacyNativeCopy(scratch, plugin, { receiptFingerprint } = {}) {
+  install(scratch, ['--copy', '--force'], plugin);
+  const nativeSkill = nativeSkillOf(scratch);
+  rm(path.join(scratch, '.agents'), nativeSkill);
+  copyDir(path.join(plugin, 'skills', 'dhpk-portable'), nativeSkill);
+  const receiptPath = receiptPathOf(scratch);
+  const receipt = json(receiptPath);
+  const own = (fingerprint) => setManagedEntry(receipt, 'skills', 'dhpk-portable', {
+    destination: 'skills/dhpk-portable',
+    source: 'skills/dhpk-portable',
+    mode: 'copy',
+    source_fingerprint: fingerprint,
+    destination_fingerprint: fingerprint,
+    fingerprint,
+    ownership_marker: 'copy:skills/dhpk-portable',
+  });
+  return { nativeSkill, receiptPath, receipt, own, save: () => saveJson(receiptPath, receipt) };
+}
+
+function collisionFor(planned, relPath) {
+  assert.notStrictEqual(planned.status, 0, `${planned.stdout}\n${planned.stderr}`);
+  const report = JSON.parse(planned.stdout);
+  const collision = report.collisions.find((entry) => entry.path === relPath);
+  assert.ok(collision, planned.stdout);
+  return collision;
+}
+
+const adoptArg = (relPath, collision) => `--adopt=${relPath}@${collision.destination_fingerprint}@${collision.source_fingerprint}`;
+
+function legacyRow(plugin, scratch) {
+  const planned = runInstaller(scratch, PLAN, plugin);
+  const report = JSON.parse(planned.stdout);
+  const row = (report.legacyNativeSkills || []).find((entry) => entry.path === 'skills/dhpk-portable');
+  assert.ok(row, planned.stdout);
+  return { planned, report, row };
+}
+
+// Make prefer-const.mdc unowned (drop it from the receipt) with user content on disk.
+function unownRule(scratch, receipt, receiptPath) {
+  delete receipt.managed_entries.rules['prefer-const.mdc'];
+  saveJson(receiptPath, receipt);
+  const target = path.join(scratch, '.cursor', 'rules', 'prefer-const.mdc');
+  fs.writeFileSync(target, '# keep me\n');
+  return target;
+}
+
+function cacheDriftReport(homePrefix, setup) {
+  return withFixture((scratch, plugin) => {
+    const home = tmp(homePrefix);
+    try {
+      const versioned = (version) => JSON.stringify({ name: 'dhpk', version });
+      setup(home, versioned);
+      install(scratch, ['--copy', '--force'], plugin, { HOME: home });
+      const planned = runInstaller(scratch, ['--update', '--plan', '--json', '--force'], plugin, { HOME: home });
+      const report = JSON.parse(planned.stdout);
+      return { planned, report, warning: (report.warnings || []).find((entry) => entry.code === 'cursor_marketplace_hash_cache_drift') };
+    } finally {
+      rm(home);
+    }
+  });
 }
 
 test('bash -n syntax check passes', () => {
@@ -313,7 +395,7 @@ test('bash -n syntax check passes', () => {
 });
 
 test('--help is a no-op and documents Codex-parity flags', () => {
-  const scratch = fs.realpathSync(makeTempDir('dhpk-ich-help-'));
+  const scratch = tmp('dhpk-ich-help-');
   try {
     const res = spawnSync('bash', [HOOK, '--help'], {
       cwd: scratch,
@@ -326,751 +408,375 @@ test('--help is a no-op and documents Codex-parity flags', () => {
     assert.match(res.stdout, /--uninstall/);
     assert.ok(!fs.existsSync(path.join(scratch, '.cursor')));
   } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
+    rm(scratch);
   }
 });
 
-test('copy mode materializes native assets and delegates skills via native-link bindings', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const res = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    const cursor = path.join(scratch, '.cursor');
-    const sharedSkill = path.join(scratch, '.agents', 'skills', 'dhpk-portable');
-    const nativeSkill = path.join(cursor, 'skills', 'dhpk-portable');
-    assert.ok(fs.existsSync(path.join(sharedSkill, 'SKILL.md')));
-    assert.ok(!fs.lstatSync(sharedSkill).isSymbolicLink());
-    assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.strictEqual(fs.readlinkSync(nativeSkill), '../../.agents/skills/dhpk-portable');
-    assert.ok(fs.existsSync(path.join(cursor, 'agents', 'reviewer.md')));
-    assert.ok(fs.existsSync(path.join(cursor, 'rules', 'prefer-const.mdc')));
-    assert.ok(fs.existsSync(path.join(cursor, 'commands', 'review.md')));
-    assert.ok(fs.existsSync(path.join(cursor, 'dhpk', 'agent-traps', '_common', 'prompt-defense.md')));
-    assert.ok(!fs.existsSync(path.join(cursor, 'config.toml.example')));
-    assert.ok(!fs.existsSync(path.join(cursor, 'hooks.json')));
-    const receipt = JSON.parse(fs.readFileSync(path.join(cursor, '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(receipt.schema_version, 3);
-    assert.strictEqual(receipt.mode, 'copy');
-    assert.ok(!receipt.managed_entries.skills || !receipt.managed_entries.skills['dhpk-portable']);
-    assert.ok(receipt.managed_entries.rules['prefer-const.mdc']);
-    assert.ok(receipt.managed_entries.commands['review.md']);
-    assert.ok(receipt.managed_entries.supporting_assets['dhpk/agent-traps/_common/prompt-defense.md']);
-    assert.ok(!receipt.managed_entries.supporting_assets['config.toml.example']);
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'native-link');
-    const binding = (projection.hostBindings.cursor.bindings || []).find((entry) => entry.stableId === 'portable');
-    assert.ok(binding, JSON.stringify(projection.hostBindings.cursor));
-    assert.strictEqual(binding.shape, 'native-link');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
+test('copy mode materializes native assets and delegates skills via native-link bindings', () => withFixture((scratch, plugin) => {
+  install(scratch, ['--copy', '--force'], plugin);
+  const cursor = path.join(scratch, '.cursor');
+  const sharedSkill = path.join(scratch, '.agents', 'skills', 'dhpk-portable');
+  const nativeSkill = path.join(cursor, 'skills', 'dhpk-portable');
+  assert.ok(fs.existsSync(path.join(sharedSkill, 'SKILL.md')));
+  assert.ok(!fs.lstatSync(sharedSkill).isSymbolicLink());
+  assertNativeLink(nativeSkill);
+  for (const rel of [['agents', 'reviewer.md'], ['rules', 'prefer-const.mdc'], ['commands', 'review.md'], ['dhpk', 'agent-traps', '_common', 'prompt-defense.md']]) {
+    assert.ok(fs.existsSync(path.join(cursor, ...rel)));
   }
-});
+  assert.ok(!fs.existsSync(path.join(cursor, 'config.toml.example')));
+  assert.ok(!fs.existsSync(path.join(cursor, 'hooks.json')));
+  const receipt = json(cursor, '.dhpk-installed.json');
+  assert.strictEqual(receipt.schema_version, 3);
+  assert.strictEqual(receipt.mode, 'copy');
+  assert.ok(!hasSkillEntry(receipt));
+  assert.ok(receipt.managed_entries.rules['prefer-const.mdc']);
+  assert.ok(receipt.managed_entries.commands['review.md']);
+  assert.ok(receipt.managed_entries.supporting_assets['dhpk/agent-traps/_common/prompt-defense.md']);
+  assert.ok(!receipt.managed_entries.supporting_assets['config.toml.example']);
+  const projection = projectionOf(scratch);
+  assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'native-link');
+  const binding = (projection.hostBindings.cursor.bindings || []).find((entry) => entry.stableId === 'portable');
+  assert.ok(binding, JSON.stringify(projection.hostBindings.cursor));
+  assert.strictEqual(binding.shape, 'native-link');
+}));
 
 test('copy and symlink installs both project the Cursor skill through the shared native link', () => {
   for (const args of [['--copy', '--force'], ['--force']]) {
-    const scratch = projectRoot();
-    const plugin = fakePlugin();
-    try {
-      const result = runInstaller(scratch, args, plugin);
-      assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
-      const cursor = path.join(scratch, '.cursor');
-      const receipt = JSON.parse(fs.readFileSync(path.join(cursor, '.dhpk-installed.json'), 'utf8'));
-      const skill = path.join(cursor, 'skills', 'dhpk-portable');
-      assert.strictEqual(receipt.mode, args.includes('--copy') ? 'copy' : 'symlink');
-      assert.ok(fs.lstatSync(skill).isSymbolicLink());
-      assert.strictEqual(fs.readlinkSync(skill), '../../.agents/skills/dhpk-portable');
+    withFixture((scratch, plugin) => {
+      install(scratch, args, plugin);
+      const skill = nativeSkillOf(scratch);
+      assert.strictEqual(json(receiptPathOf(scratch)).mode, args.includes('--copy') ? 'copy' : 'symlink');
+      assertNativeLink(skill);
       assert.match(fs.readFileSync(path.join(skill, 'SKILL.md'), 'utf8'), /# Portable/);
-    } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
-      fs.rmSync(plugin, { recursive: true, force: true });
-    }
+    });
   }
 });
 
-test('cursor supporting assets prefer the rewritten cursor/dhpk projection', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
+test('cursor supporting assets prefer the rewritten cursor/dhpk projection', () => withFixture((scratch, plugin) => {
   const token = '${' + 'CLAUDE_PLUGIN_ROOT}';
-  write(path.join(plugin, 'codex', 'supporting', 'agent-traps', '_common', 'prompt-defense.md'), [
+  const trap = ['agent-traps', '_common', 'prompt-defense.md'];
+  write(path.join(plugin, 'codex', 'supporting', ...trap), [
     '# Codex copy',
     'Read .codex/dhpk/agent-traps/_common/prompt-defense.md',
     `Load ${token}/agent-traps/_common/prompt-defense.md`,
     '',
   ].join('\n'));
-  write(path.join(plugin, 'cursor', 'dhpk', 'agent-traps', '_common', 'prompt-defense.md'), [
-    '# Cursor copy',
-    'Read .cursor/dhpk/agent-traps/_common/prompt-defense.md',
-    '',
-  ].join('\n'));
-  const inventory = JSON.parse(fs.readFileSync(path.join(plugin, 'manifests', 'distribution-inventory.json'), 'utf8'));
+  write(path.join(plugin, 'cursor', 'dhpk', ...trap), '# Cursor copy\nRead .cursor/dhpk/agent-traps/_common/prompt-defense.md\n');
+  const inventoryPath = path.join(plugin, 'manifests', 'distribution-inventory.json');
+  const inventory = json(inventoryPath);
   inventory.supporting_assets[0].source = 'codex/supporting/agent-traps/_common/prompt-defense.md';
-  write(path.join(plugin, 'manifests', 'distribution-inventory.json'), `${JSON.stringify(inventory, null, 2)}\n`);
-  try {
-    const res = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    const installed = fs.readFileSync(path.join(scratch, '.cursor', 'dhpk', 'agent-traps', '_common', 'prompt-defense.md'), 'utf8');
-    assert.match(installed, /Cursor copy/);
-    assert.match(installed, /\.cursor\/dhpk\/agent-traps\/_common\/prompt-defense\.md/);
-    assert.ok(!installed.includes('.codex/dhpk'));
-    assert.ok(!installed.includes(token));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  saveJson(inventoryPath, inventory);
+  install(scratch, ['--copy', '--force'], plugin);
+  const installed = fs.readFileSync(path.join(scratch, '.cursor', 'dhpk', ...trap), 'utf8');
+  assert.match(installed, /Cursor copy/);
+  assert.match(installed, /\.cursor\/dhpk\/agent-traps\/_common\/prompt-defense\.md/);
+  assert.ok(!installed.includes('.codex/dhpk'));
+  assert.ok(!installed.includes(token));
+}));
 
-test('native-link cursor skills stay linked on --update and user-owned skills stay untouched', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const linked = runInstaller(scratch, ['--force'], plugin);
-    assert.strictEqual(linked.status, 0, `${linked.stdout}\n${linked.stderr}`);
-    const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-    assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-    const userSkill = path.join(scratch, '.cursor', 'skills', 'my-own-skill');
-    fs.mkdirSync(userSkill, { recursive: true });
-    fs.writeFileSync(path.join(userSkill, 'SKILL.md'), '# mine\n');
+test('native-link cursor skills stay linked on --update and user-owned skills stay untouched', () => withFixture((scratch, plugin) => {
+  install(scratch, ['--force'], plugin);
+  const nativeSkill = nativeSkillOf(scratch);
+  assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
+  const userSkill = path.join(scratch, '.cursor', 'skills', 'my-own-skill');
+  fs.mkdirSync(userSkill, { recursive: true });
+  fs.writeFileSync(path.join(userSkill, 'SKILL.md'), '# mine\n');
 
-    const updated = runInstaller(scratch, ['--copy', '--update', '--force'], plugin);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.strictEqual(fs.readFileSync(path.join(userSkill, 'SKILL.md'), 'utf8'), '# mine\n');
-    const rerun = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(rerun.status, 0, `${rerun.stdout}\n${rerun.stderr}`);
-    assert.strictEqual(fs.readFileSync(path.join(userSkill, 'SKILL.md'), 'utf8'), '# mine\n');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  install(scratch, ['--copy', '--update', '--force'], plugin);
+  assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
+  assert.strictEqual(fs.readFileSync(path.join(userSkill, 'SKILL.md'), 'utf8'), '# mine\n');
+  install(scratch, ['--copy', '--force'], plugin);
+  assert.strictEqual(fs.readFileSync(path.join(userSkill, 'SKILL.md'), 'utf8'), '# mine\n');
+}));
 
-test('symlinked Cursor skills directory fails with a clean diagnostic', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    fs.mkdirSync(path.join(scratch, '.cursor'), { recursive: true });
-    fs.mkdirSync(path.join(scratch, '.agents', 'skills'), { recursive: true });
-    fs.symlinkSync('../../.agents/skills', path.join(scratch, '.cursor', 'skills'));
-    const result = runInstaller(scratch, ['--copy', '--update', '--force', '--json'], plugin);
-    assert.notStrictEqual(result.status, 0);
-    assert.match(result.stderr, /symlinked managed directory|symlinked directory/i);
-    assert.match(result.stderr, /replace|physical directory/i);
-    assert.doesNotMatch(result.stderr, /Traceback|NotADirectoryError/);
-    assert.ok(fs.lstatSync(path.join(scratch, '.cursor', 'skills')).isSymbolicLink());
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('symlinked Cursor skills directory fails with a clean diagnostic', () => withFixture((scratch, plugin) => {
+  fs.mkdirSync(path.join(scratch, '.cursor'), { recursive: true });
+  fs.mkdirSync(path.join(scratch, '.agents', 'skills'), { recursive: true });
+  fs.symlinkSync('../../.agents/skills', path.join(scratch, '.cursor', 'skills'));
+  const result = runInstaller(scratch, ['--copy', '--update', '--force', '--json'], plugin);
+  assert.notStrictEqual(result.status, 0);
+  assert.match(result.stderr, /symlinked managed directory|symlinked directory/i);
+  assert.match(result.stderr, /replace|physical directory/i);
+  assert.doesNotMatch(result.stderr, /Traceback|NotADirectoryError/);
+  assert.ok(fs.lstatSync(path.join(scratch, '.cursor', 'skills')).isSymbolicLink());
+}));
 
-test('copy-mode --update replaces unchanged receipt-owned native skills with native-link bindings', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-    fs.rmSync(path.join(scratch, '.agents'), { recursive: true, force: true });
-    fs.rmSync(nativeSkill, { recursive: true, force: true });
-    copyDir(path.join(plugin, 'skills', 'dhpk-portable'), nativeSkill);
-    const receiptPath = path.join(scratch, '.cursor', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const fingerprint = hashCopiedPath(nativeSkill);
-    receipt.managed_entries.skills = receipt.managed_entries.skills || {};
-    receipt.managed_entries.skills['dhpk-portable'] = {
-      destination: 'skills/dhpk-portable',
-      source: 'skills/dhpk-portable',
-      mode: 'copy',
-      source_fingerprint: fingerprint,
-      destination_fingerprint: fingerprint,
-      fingerprint,
-      ownership_marker: 'copy:skills/dhpk-portable',
-    };
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+test('copy-mode --update replaces unchanged receipt-owned native skills with native-link bindings', () => withFixture((scratch, plugin) => {
+  const legacy = legacyNativeCopy(scratch, plugin);
+  legacy.own(hashCopiedPath(legacy.nativeSkill));
+  legacy.save();
 
-    const updated = runInstaller(scratch, ['--copy', '--update', '--force'], plugin);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.strictEqual(fs.readlinkSync(nativeSkill), '../../.agents/skills/dhpk-portable');
-    const nextReceipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    assert.ok(!nextReceipt.managed_entries.skills || !nextReceipt.managed_entries.skills['dhpk-portable']);
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'native-link');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  install(scratch, ['--copy', '--update', '--force'], plugin);
+  assertNativeLink(legacy.nativeSkill);
+  assert.ok(!hasSkillEntry(json(legacy.receiptPath)));
+  assertBindingShape(scratch, 'native-link');
+}));
 
-test('--update --adopt of a rule still replaces unchanged receipt-owned native skills with native-link bindings', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-    fs.rmSync(path.join(scratch, '.agents'), { recursive: true, force: true });
-    fs.rmSync(nativeSkill, { recursive: true, force: true });
-    copyDir(path.join(plugin, 'skills', 'dhpk-portable'), nativeSkill);
-    const receiptPath = path.join(scratch, '.cursor', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const fingerprint = hashCopiedPath(nativeSkill);
-    receipt.managed_entries.skills = receipt.managed_entries.skills || {};
-    receipt.managed_entries.skills['dhpk-portable'] = {
-      destination: 'skills/dhpk-portable',
-      source: 'skills/dhpk-portable',
-      mode: 'copy',
-      source_fingerprint: fingerprint,
-      destination_fingerprint: fingerprint,
-      fingerprint,
-      ownership_marker: 'copy:skills/dhpk-portable',
-    };
-    delete receipt.managed_entries.rules['prefer-const.mdc'];
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const target = path.join(scratch, '.cursor', 'rules', 'prefer-const.mdc');
-    fs.writeFileSync(target, '# keep me\n');
+test('--update --adopt of a rule still replaces unchanged receipt-owned native skills with native-link bindings', () => withFixture((scratch, plugin) => {
+  const legacy = legacyNativeCopy(scratch, plugin);
+  legacy.own(hashCopiedPath(legacy.nativeSkill));
+  unownRule(scratch, legacy.receipt, legacy.receiptPath);
+  const collision = collisionFor(runInstaller(scratch, PLAN, plugin), 'rules/prefer-const.mdc');
 
-    const planned = runInstaller(scratch, ['--copy', '--update', '--plan', '--json', '--force'], plugin);
-    assert.notStrictEqual(planned.status, 0, `${planned.stdout}\n${planned.stderr}`);
-    const report = JSON.parse(planned.stdout);
-    const collision = report.collisions.find((entry) => entry.path === 'rules/prefer-const.mdc');
-    assert.ok(collision, planned.stdout);
+  install(scratch, ['--copy', '--update', adoptArg('rules/prefer-const.mdc', collision), '--force'], plugin);
+  assertNativeLink(legacy.nativeSkill);
+  const after = json(legacy.receiptPath);
+  assert.ok(!hasSkillEntry(after));
+  assert.ok(after.managed_entries.rules['prefer-const.mdc']);
+  assertBindingShape(scratch, 'native-link');
+}));
 
-    const adopted = runInstaller(scratch, [
-      '--copy',
-      '--update',
-      `--adopt=rules/prefer-const.mdc@${collision.destination_fingerprint}@${collision.source_fingerprint}`,
-      '--force',
-    ], plugin);
-    assert.strictEqual(adopted.status, 0, `${adopted.stdout}\n${adopted.stderr}`);
-    assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.strictEqual(fs.readlinkSync(nativeSkill), '../../.agents/skills/dhpk-portable');
-    const after = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    assert.ok(!after.managed_entries.skills || !after.managed_entries.skills['dhpk-portable']);
-    assert.ok(after.managed_entries.rules['prefer-const.mdc']);
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'native-link');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('unowned native skill directories are preserved; --plan --json then --adopt still works for rules', () => withFixture((scratch, plugin) => {
+  install(scratch, ['--copy', '--force'], plugin);
+  const receiptPath = receiptPathOf(scratch);
+  const target = unownRule(scratch, json(receiptPath), receiptPath);
+  const collision = collisionFor(runInstaller(scratch, PLAN, plugin), 'rules/prefer-const.mdc');
+  assert.strictEqual(fs.readFileSync(target, 'utf8'), '# keep me\n');
 
-test('unowned native skill directories are preserved; --plan --json then --adopt still works for rules', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const receiptPath = path.join(scratch, '.cursor', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    delete receipt.managed_entries.rules['prefer-const.mdc'];
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const target = path.join(scratch, '.cursor', 'rules', 'prefer-const.mdc');
-    fs.writeFileSync(target, '# keep me\n');
+  install(scratch, ['--update', adoptArg('rules/prefer-const.mdc', collision), '--force'], plugin);
+  const after = json(receiptPath);
+  assert.ok(after.managed_entries.rules['prefer-const.mdc']);
+  assert.ok(after.reconciliation.adopted >= 1, JSON.stringify(after.reconciliation));
+}));
 
-    const planned = runInstaller(scratch, ['--copy', '--update', '--plan', '--json', '--force'], plugin);
-    assert.notStrictEqual(planned.status, 0, `${planned.stdout}\n${planned.stderr}`);
-    const report = JSON.parse(planned.stdout);
-    const collision = report.collisions.find((entry) => entry.path === 'rules/prefer-const.mdc');
-    assert.ok(collision, planned.stdout);
-    assert.strictEqual(fs.readFileSync(target, 'utf8'), '# keep me\n');
-
-    const adopted = runInstaller(scratch, [
-      '--update',
-      `--adopt=rules/prefer-const.mdc@${collision.destination_fingerprint}@${collision.source_fingerprint}`,
-      '--force',
-    ], plugin);
-    assert.strictEqual(adopted.status, 0, `${adopted.stdout}\n${adopted.stderr}`);
-    const after = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    assert.ok(after.managed_entries.rules['prefer-const.mdc']);
-    assert.ok(after.reconciliation.adopted >= 1, JSON.stringify(after.reconciliation));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
-
-test('--uninstall removes unchanged owned entries and leaves unowned files and hooks.json alone', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const hooks = path.join(scratch, '.cursor', 'hooks.json');
-    fs.writeFileSync(hooks, '{"hooks":{"afterFileEdit":[]}}\n');
-    const unrelated = path.join(scratch, '.cursor', 'skills', 'unrelated');
-    fs.mkdirSync(unrelated, { recursive: true });
-    fs.writeFileSync(path.join(unrelated, 'keep.txt'), 'keep\n');
-    const removed = runInstaller(scratch, ['--uninstall', '--force'], plugin);
-    assert.strictEqual(removed.status, 0, `${removed.stdout}\n${removed.stderr}`);
-    assert.ok(!fs.existsSync(path.join(scratch, '.cursor', 'skills', 'dhpk-portable')));
-    assert.ok(fs.existsSync(path.join(unrelated, 'keep.txt')));
-    assert.strictEqual(fs.readFileSync(hooks, 'utf8'), '{"hooks":{"afterFileEdit":[]}}\n');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('--uninstall removes unchanged owned entries and leaves unowned files and hooks.json alone', () => withFixture((scratch, plugin) => {
+  install(scratch, ['--copy', '--force'], plugin);
+  const hooks = path.join(scratch, '.cursor', 'hooks.json');
+  fs.writeFileSync(hooks, '{"hooks":{"afterFileEdit":[]}}\n');
+  const unrelated = path.join(scratch, '.cursor', 'skills', 'unrelated');
+  fs.mkdirSync(unrelated, { recursive: true });
+  fs.writeFileSync(path.join(unrelated, 'keep.txt'), 'keep\n');
+  install(scratch, ['--uninstall', '--force'], plugin);
+  assert.ok(!fs.existsSync(nativeSkillOf(scratch)));
+  assert.ok(fs.existsSync(path.join(unrelated, 'keep.txt')));
+  assert.strictEqual(fs.readFileSync(hooks, 'utf8'), '{"hooks":{"afterFileEdit":[]}}\n');
+}));
 
 test('project-root heuristic requires a project marker unless --force is passed', () => {
-  const empty = fs.realpathSync(makeTempDir('dhpk-ich-empty-'));
+  const empty = tmp('dhpk-ich-empty-');
+  const marked = tmp('dhpk-ich-marked-');
   const plugin = fakePlugin();
   try {
     const blocked = runInstaller(empty, [], plugin);
     assert.notStrictEqual(blocked.status, 0);
     assert.match(`${blocked.stdout}\n${blocked.stderr}`, /does not look like a project root/);
-    const forced = runInstaller(empty, ['--force'], plugin);
-    assert.strictEqual(forced.status, 0, `${forced.stdout}\n${forced.stderr}`);
-    const marked = fs.realpathSync(makeTempDir('dhpk-ich-marked-'));
-    try {
-      fs.mkdirSync(path.join(marked, '.cursor'));
-      const allowed = runInstaller(marked, ['--copy'], plugin);
-      assert.strictEqual(allowed.status, 0, `${allowed.stdout}\n${allowed.stderr}`);
-    } finally {
-      fs.rmSync(marked, { recursive: true, force: true });
-    }
+    install(empty, ['--force'], plugin);
+    fs.mkdirSync(path.join(marked, '.cursor'));
+    install(marked, ['--copy'], plugin);
   } finally {
-    fs.rmSync(empty, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
+    rm(empty, marked, plugin);
   }
 });
 
 test('--plan --json warns when marketplace hash cache version drifts from local packages', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  const home = fs.realpathSync(makeTempDir('dhpk-ich-home-'));
-  try {
-    write(path.join(home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'deadbeefcafe', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: '0.38.2' }));
-    write(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: '9.9.9' }));
-    write(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-cursor', '.cursor-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: '9.9.9' }));
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin, { HOME: home });
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const planned = runInstaller(scratch, ['--update', '--plan', '--json', '--force'], plugin, { HOME: home });
-    const report = JSON.parse(planned.stdout);
-    const warning = (report.warnings || []).find((entry) => entry.code === 'cursor_marketplace_hash_cache_drift');
-    assert.ok(warning, planned.stdout);
-    assert.strictEqual(warning.cache_version, '0.38.2');
-    assert.ok((warning.ssot_versions || []).includes('9.9.9'), JSON.stringify(warning));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-    fs.rmSync(home, { recursive: true, force: true });
-  }
+  const { planned, warning } = cacheDriftReport('dhpk-ich-home-', (home, versioned) => {
+    write(path.join(home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'deadbeefcafe', '.claude-plugin', 'plugin.json'), versioned('0.38.2'));
+    write(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), versioned('9.9.9'));
+    write(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-cursor', '.cursor-plugin', 'plugin.json'), versioned('9.9.9'));
+  });
+  assert.ok(warning, planned.stdout);
+  assert.strictEqual(warning.cache_version, '0.38.2');
+  assert.ok((warning.ssot_versions || []).includes('9.9.9'), JSON.stringify(warning));
 });
 
 test('--plan --json does not warn when hash cache version matches local packages', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  const home = fs.realpathSync(makeTempDir('dhpk-ich-home-match-'));
-  try {
-    write(path.join(home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'cafebabe0001', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: '9.9.9' }));
-    write(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), JSON.stringify({ name: 'dhpk', version: '9.9.9' }));
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin, { HOME: home });
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const planned = runInstaller(scratch, ['--update', '--plan', '--json', '--force'], plugin, { HOME: home });
-    const report = JSON.parse(planned.stdout);
-    const warning = (report.warnings || []).find((entry) => entry.code === 'cursor_marketplace_hash_cache_drift');
-    assert.ok(!warning, JSON.stringify(report.warnings || []));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-    fs.rmSync(home, { recursive: true, force: true });
-  }
+  const { report, warning } = cacheDriftReport('dhpk-ich-home-match-', (home, versioned) => {
+    write(path.join(home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'cafebabe0001', '.claude-plugin', 'plugin.json'), versioned('9.9.9'));
+    write(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), versioned('9.9.9'));
+  });
+  assert.ok(!warning, JSON.stringify(report.warnings || []));
 });
 
-test('default common Cursor install keeps command and agent skill-path dependencies closed', () => {
-  const scratch = projectRoot();
-  const plugin = dependencyFixturePlugin();
-  try {
-    const planned = runInstaller(
-      scratch,
-      ['--copy', '--plan', '--json', '--force'],
-      plugin,
-      undefined,
-      ROOT_INSTALL_TIMEOUT_MS,
-    );
-    const report = JSON.parse(planned.stdout);
-    const excluded = report.excluded || [];
-    const ghostCommand = excluded.find((item) => item.kind === 'commands' && item.name === 'trace-fixture.md');
-    const ghostAgent = excluded.find((item) => item.kind === 'agents' && item.name === 'trace-reviewer.md');
-    assert.ok(ghostCommand, planned.stdout);
-    assert.strictEqual(ghostCommand.reason, 'unmet-skill-dependency');
-    assert.ok(ghostCommand.missing.includes('code-trace'), JSON.stringify(ghostCommand));
-    assert.ok(ghostAgent, planned.stdout);
-    assert.strictEqual(ghostAgent.reason, 'unmet-skill-dependency');
-    assert.ok(ghostAgent.missing.includes('code-trace'), JSON.stringify(ghostAgent));
-    assert.ok(
-      !excluded.some((item) => item.kind === 'agents' && item.name === 'ui-ux-verifier.md'),
-      'external skill paths must not exclude ui-ux-verifier.md',
-    );
-
-    const human = runInstaller(
-      scratch,
-      ['--copy', '--plan', '--force'],
-      plugin,
-      undefined,
-      ROOT_INSTALL_TIMEOUT_MS,
-    );
-    assert.match(`${human.stdout}\n${human.stderr}`, /excluded: commands\/trace-fixture\.md/);
-    assert.match(`${human.stdout}\n${human.stderr}`, /reason=unmet-skill-dependency/);
-    assert.match(`${human.stdout}\n${human.stderr}`, /missing=code-trace/);
-
-    const installed = runInstaller(
-      scratch,
-      ['--copy', '--force'],
-      plugin,
-      undefined,
-      ROOT_INSTALL_TIMEOUT_MS,
-    );
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-    const cursor = path.join(scratch, '.cursor');
-    assert.ok(!fs.existsSync(path.join(cursor, 'commands', 'trace-fixture.md')));
-    assert.ok(!fs.existsSync(path.join(cursor, 'agents', 'trace-reviewer.md')));
-    assert.ok(fs.existsSync(path.join(cursor, 'commands', 'review.md')));
-    assert.ok(fs.existsSync(path.join(cursor, 'agents', 'ui-ux-verifier.md')), 'external-only dependency agent must remain installed');
-    const flowGuide = path.join(cursor, 'skills', 'dhpk-portable');
-    assert.ok(fs.lstatSync(flowGuide).isSymbolicLink());
-    assert.strictEqual(fs.readlinkSync(flowGuide), '../../.agents/skills/dhpk-portable');
-    assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-portable', 'SKILL.md')));
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'native-link');
-    assertProjectedDependencyClosure(scratch);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
+test('default common Cursor install keeps command and agent skill-path dependencies closed', () => withFixture((scratch, plugin) => {
+  const planned = runInstaller(scratch, ['--copy', '--plan', '--json', '--force'], plugin, undefined, ROOT_INSTALL_TIMEOUT_MS);
+  const excluded = JSON.parse(planned.stdout).excluded || [];
+  const ghostCommand = excluded.find((item) => item.kind === 'commands' && item.name === 'trace-fixture.md');
+  const ghostAgent = excluded.find((item) => item.kind === 'agents' && item.name === 'trace-reviewer.md');
+  for (const ghost of [ghostCommand, ghostAgent]) {
+    assert.ok(ghost, planned.stdout);
+    assert.strictEqual(ghost.reason, 'unmet-skill-dependency');
+    assert.ok(ghost.missing.includes('code-trace'), JSON.stringify(ghost));
   }
-});
+  assert.ok(
+    !excluded.some((item) => item.kind === 'agents' && item.name === 'ui-ux-verifier.md'),
+    'external skill paths must not exclude ui-ux-verifier.md',
+  );
 
-test('an explicit skill overlay that includes code-trace projects the gated command and agent', () => {
-  const scratch = projectRoot();
-  const plugin = dependencyFixturePlugin();
-  try {
-    const res = runInstaller(
-      scratch,
-      ['--copy', '--force', '--skill', 'code-trace'],
-      plugin,
-      undefined,
-      ROOT_INSTALL_TIMEOUT_MS,
-    );
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    const cursor = path.join(scratch, '.cursor');
-    assert.ok(fs.existsSync(path.join(cursor, 'skills', 'code-trace')));
-    assert.ok(fs.existsSync(path.join(cursor, 'commands', 'trace-fixture.md')));
-    assert.ok(fs.existsSync(path.join(cursor, 'agents', 'trace-reviewer.md')));
-    assertProjectedDependencyClosure(scratch);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  const human = runInstaller(scratch, ['--copy', '--plan', '--force'], plugin, undefined, ROOT_INSTALL_TIMEOUT_MS);
+  const humanText = `${human.stdout}\n${human.stderr}`;
+  assert.match(humanText, /excluded: commands\/trace-fixture\.md/);
+  assert.match(humanText, /reason=unmet-skill-dependency/);
+  assert.match(humanText, /missing=code-trace/);
 
-test('--update removes unchanged excluded commands and keeps modified ones', () => {
-  const scratch = projectRoot();
-  const plugin = dependencyFixturePlugin();
-  try {
-    const installed = runInstaller(
-      scratch,
-      ['--copy', '--force'],
-      plugin,
-      undefined,
-      ROOT_INSTALL_TIMEOUT_MS,
-    );
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-    const cursor = path.join(scratch, '.cursor');
-    const receiptPath = path.join(cursor, '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    assert.strictEqual(receipt.profileId, 'common');
+  install(scratch, ['--copy', '--force'], plugin, undefined, ROOT_INSTALL_TIMEOUT_MS);
+  const cursor = path.join(scratch, '.cursor');
+  assert.ok(!fs.existsSync(path.join(cursor, 'commands', 'trace-fixture.md')));
+  assert.ok(!fs.existsSync(path.join(cursor, 'agents', 'trace-reviewer.md')));
+  assert.ok(fs.existsSync(path.join(cursor, 'commands', 'review.md')));
+  assert.ok(fs.existsSync(path.join(cursor, 'agents', 'ui-ux-verifier.md')), 'external-only dependency agent must remain installed');
+  assertNativeLink(path.join(cursor, 'skills', 'dhpk-portable'));
+  assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-portable', 'SKILL.md')));
+  assertBindingShape(scratch, 'native-link');
+  assertProjectedDependencyClosure(scratch);
+}, dependencyFixturePlugin));
 
-    const unchangedSource = path.join(plugin, 'cursor', 'commands', 'trace-fixture.md');
-    const unchangedDest = path.join(cursor, 'commands', 'trace-fixture.md');
-    fs.copyFileSync(unchangedSource, unchangedDest);
-    copyManagedEntry(receipt, 'commands', 'trace-fixture.md', unchangedSource, unchangedDest);
+test('an explicit skill overlay that includes code-trace projects the gated command and agent', () => withFixture((scratch, plugin) => {
+  install(scratch, ['--copy', '--force', '--skill', 'code-trace'], plugin, undefined, ROOT_INSTALL_TIMEOUT_MS);
+  const cursor = path.join(scratch, '.cursor');
+  assert.ok(fs.existsSync(path.join(cursor, 'skills', 'code-trace')));
+  assert.ok(fs.existsSync(path.join(cursor, 'commands', 'trace-fixture.md')));
+  assert.ok(fs.existsSync(path.join(cursor, 'agents', 'trace-reviewer.md')));
+  assertProjectedDependencyClosure(scratch);
+}, dependencyFixturePlugin));
 
-    const modifiedSource = path.join(plugin, 'cursor', 'agents', 'trace-reviewer.md');
-    const modifiedDest = path.join(cursor, 'agents', 'trace-reviewer.md');
-    fs.copyFileSync(modifiedSource, modifiedDest);
-    copyManagedEntry(receipt, 'agents', 'trace-reviewer.md', modifiedSource, modifiedDest);
-    fs.appendFileSync(modifiedDest, '\nuser edit\n');
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+test('--update removes unchanged excluded commands and keeps modified ones', () => withFixture((scratch, plugin) => {
+  const slow = [undefined, ROOT_INSTALL_TIMEOUT_MS];
+  install(scratch, ['--copy', '--force'], plugin, ...slow);
+  const cursor = path.join(scratch, '.cursor');
+  const receiptPath = path.join(cursor, '.dhpk-installed.json');
+  const receipt = json(receiptPath);
+  assert.strictEqual(receipt.profileId, 'common');
 
-    const planned = runInstaller(
-      scratch,
-      ['--copy', '--update', '--plan', '--json', '--force'],
-      plugin,
-      undefined,
-      ROOT_INSTALL_TIMEOUT_MS,
-    );
-    const report = JSON.parse(planned.stdout);
-    const excludedCommand = (report.excluded || []).find(
-      (item) => item.kind === 'commands' && item.name === 'trace-fixture.md',
-    );
-    assert.ok(excludedCommand, planned.stdout);
-    assert.strictEqual(excludedCommand.reason, 'unmet-skill-dependency');
-    const retiredUnchanged = (report.retired || []).find((item) => item.path === 'commands/trace-fixture.md');
-    const retiredModified = (report.retired || []).find((item) => item.path === 'agents/trace-reviewer.md');
-    assert.ok(retiredUnchanged, planned.stdout);
-    assert.strictEqual(retiredUnchanged.reason, 'unchanged-receipt-owned');
-    assert.ok(retiredModified, planned.stdout);
-    assert.ok(/modified|unowned|orphaned/.test(retiredModified.reason || retiredModified.ownership || ''), JSON.stringify(retiredModified));
+  const unchangedSource = path.join(plugin, 'cursor', 'commands', 'trace-fixture.md');
+  const unchangedDest = path.join(cursor, 'commands', 'trace-fixture.md');
+  fs.copyFileSync(unchangedSource, unchangedDest);
+  copyManagedEntry(receipt, 'commands', 'trace-fixture.md', unchangedSource, unchangedDest);
 
-    const updated = runInstaller(
-      scratch,
-      ['--copy', '--update', '--force'],
-      plugin,
-      undefined,
-      ROOT_INSTALL_TIMEOUT_MS,
-    );
-    assert.notStrictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.match(`${updated.stdout}\n${updated.stderr}`, /orphaned preserved: agents\/trace-reviewer\.md/);
-    assert.ok(!fs.existsSync(unchangedDest), 'unchanged excluded command must be pruned');
-    assert.ok(fs.existsSync(modifiedDest), 'modified excluded agent must be preserved');
-    assert.match(fs.readFileSync(modifiedDest, 'utf8'), /user edit/);
-    const nextReceipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    assert.ok(!nextReceipt.managed_entries.commands['trace-fixture.md']);
-    assert.ok(nextReceipt.managed_entries.agents['trace-reviewer.md']);
-    assert.strictEqual(nextReceipt.managed_entries.agents['trace-reviewer.md'].orphaned, true);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  const modifiedSource = path.join(plugin, 'cursor', 'agents', 'trace-reviewer.md');
+  const modifiedDest = path.join(cursor, 'agents', 'trace-reviewer.md');
+  fs.copyFileSync(modifiedSource, modifiedDest);
+  copyManagedEntry(receipt, 'agents', 'trace-reviewer.md', modifiedSource, modifiedDest);
+  fs.appendFileSync(modifiedDest, '\nuser edit\n');
+  saveJson(receiptPath, receipt);
 
-test('PASS probe record installs Cursor direct bindings without native skill entries', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
+  const planned = runInstaller(scratch, PLAN, plugin, ...slow);
+  const report = JSON.parse(planned.stdout);
+  const excludedCommand = (report.excluded || []).find(
+    (item) => item.kind === 'commands' && item.name === 'trace-fixture.md',
+  );
+  assert.ok(excludedCommand, planned.stdout);
+  assert.strictEqual(excludedCommand.reason, 'unmet-skill-dependency');
+  const retiredUnchanged = (report.retired || []).find((item) => item.path === 'commands/trace-fixture.md');
+  const retiredModified = (report.retired || []).find((item) => item.path === 'agents/trace-reviewer.md');
+  assert.ok(retiredUnchanged, planned.stdout);
+  assert.strictEqual(retiredUnchanged.reason, 'unchanged-receipt-owned');
+  assert.ok(retiredModified, planned.stdout);
+  assert.ok(/modified|unowned|orphaned/.test(retiredModified.reason || retiredModified.ownership || ''), JSON.stringify(retiredModified));
+
+  const updated = runInstaller(scratch, ['--copy', '--update', '--force'], plugin, ...slow);
+  assert.notStrictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
+  assert.match(`${updated.stdout}\n${updated.stderr}`, /orphaned preserved: agents\/trace-reviewer\.md/);
+  assert.ok(!fs.existsSync(unchangedDest), 'unchanged excluded command must be pruned');
+  assert.ok(fs.existsSync(modifiedDest), 'modified excluded agent must be preserved');
+  assert.match(fs.readFileSync(modifiedDest, 'utf8'), /user edit/);
+  const nextReceipt = json(receiptPath);
+  assert.ok(!nextReceipt.managed_entries.commands['trace-fixture.md']);
+  assert.ok(nextReceipt.managed_entries.agents['trace-reviewer.md']);
+  assert.strictEqual(nextReceipt.managed_entries.agents['trace-reviewer.md'].orphaned, true);
+}, dependencyFixturePlugin));
+
+test('PASS probe record installs Cursor direct bindings without native skill entries', () => withFixture((scratch, plugin) => {
   const evidence = writeCursorEvidence(scratch, cursorDiscoveryEvidence('PASS'));
-  try {
-    const res = runInstaller(scratch, ['--copy', '--force'], plugin, {
-      DHPK_CURSOR_CONSUMER_EVIDENCE: evidence,
-    });
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-    assert.ok(!fs.existsSync(nativeSkill), 'direct bindings must not create dhpk native skill entries');
-    assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-portable', 'SKILL.md')));
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'direct');
-    assert.deepStrictEqual(projection.bindingPaths.cursor || [], []);
-    const binding = (projection.hostBindings.cursor.bindings || []).find((entry) => entry.stableId === 'portable');
-    assert.ok(binding, JSON.stringify(projection.hostBindings.cursor));
-    assert.strictEqual(binding.shape, 'direct');
-    assert.ok(!binding.path && !binding.target);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  install(scratch, ['--copy', '--force'], plugin, { DHPK_CURSOR_CONSUMER_EVIDENCE: evidence });
+  assert.ok(!fs.existsSync(nativeSkillOf(scratch)), 'direct bindings must not create dhpk native skill entries');
+  assert.ok(fs.existsSync(path.join(scratch, '.agents', 'skills', 'dhpk-portable', 'SKILL.md')));
+  const projection = projectionOf(scratch);
+  assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'direct');
+  assert.deepStrictEqual(projection.bindingPaths.cursor || [], []);
+  const binding = (projection.hostBindings.cursor.bindings || []).find((entry) => entry.stableId === 'portable');
+  assert.ok(binding, JSON.stringify(projection.hostBindings.cursor));
+  assert.strictEqual(binding.shape, 'direct');
+  assert.ok(!binding.path && !binding.target);
+}));
 
 test('FAIL or missing probe record keeps Cursor native-link bindings', () => {
   for (const evidence of [null, cursorDiscoveryEvidence('FAIL')]) {
-    const scratch = projectRoot();
-    const plugin = fakePlugin();
-    const extraEnv = {};
-    if (evidence) extraEnv.DHPK_CURSOR_CONSUMER_EVIDENCE = writeCursorEvidence(scratch, evidence);
-    try {
-      const res = runInstaller(scratch, ['--copy', '--force'], plugin, extraEnv);
-      assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-      const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-      assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-      const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-      assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'native-link');
-    } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
-      fs.rmSync(plugin, { recursive: true, force: true });
-    }
-  }
-});
-
-test('--plan --json reports the Cursor binding shape and evidence reason', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const missing = runInstaller(scratch, ['--copy', '--plan', '--json', '--force'], plugin);
-    const missingReport = JSON.parse(missing.stdout);
-    assert.strictEqual(missingReport.cursorBindingShape, 'native-link');
-    assert.match(String(missingReport.cursorBindingReason || ''), /missing/i);
-
-    const evidence = writeCursorEvidence(scratch, cursorDiscoveryEvidence('PASS'));
-    const passing = runInstaller(scratch, ['--copy', '--plan', '--json', '--force'], plugin, {
-      DHPK_CURSOR_CONSUMER_EVIDENCE: evidence,
+    withFixture((scratch, plugin) => {
+      const extraEnv = {};
+      if (evidence) extraEnv.DHPK_CURSOR_CONSUMER_EVIDENCE = writeCursorEvidence(scratch, evidence);
+      install(scratch, ['--copy', '--force'], plugin, extraEnv);
+      assert.ok(fs.lstatSync(nativeSkillOf(scratch)).isSymbolicLink());
+      assertBindingShape(scratch, 'native-link');
     });
-    const passingReport = JSON.parse(passing.stdout);
-    assert.strictEqual(passingReport.cursorBindingShape, 'direct');
-    assert.match(String(passingReport.cursorBindingReason || ''), /PASS/i);
-    assert.ok(!fs.existsSync(path.join(scratch, '.agents', '.dhpk-installed.json')));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
   }
 });
 
-test('reinstall after PASS converts native-link bindings to direct and removes the links', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-    assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-    const evidence = writeCursorEvidence(scratch, cursorDiscoveryEvidence('PASS'));
-    const second = runInstaller(scratch, ['--copy', '--force'], plugin, {
-      DHPK_CURSOR_CONSUMER_EVIDENCE: evidence,
-    });
-    assert.strictEqual(second.status, 0, `${second.stdout}\n${second.stderr}`);
-    assert.ok(!fs.existsSync(nativeSkill), 'PASS reinstall must remove previous native-link dests');
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'direct');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('--plan --json reports the Cursor binding shape and evidence reason', () => withFixture((scratch, plugin) => {
+  const planArgs = ['--copy', '--plan', '--json', '--force'];
+  const missingReport = JSON.parse(runInstaller(scratch, planArgs, plugin).stdout);
+  assert.strictEqual(missingReport.cursorBindingShape, 'native-link');
+  assert.match(String(missingReport.cursorBindingReason || ''), /missing/i);
 
-test('a static .agents skill tree is not treated as Cursor discovery PASS evidence', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    write(path.join(scratch, '.agents', 'notes.md'), 'planted\n');
-    const res = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-    assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-    const projection = JSON.parse(fs.readFileSync(path.join(scratch, '.agents', '.dhpk-installed.json'), 'utf8'));
-    assert.strictEqual(projection.hostBindings.cursor.bindingShape, 'native-link');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+  const evidence = writeCursorEvidence(scratch, cursorDiscoveryEvidence('PASS'));
+  const passingReport = JSON.parse(runInstaller(scratch, planArgs, plugin, { DHPK_CURSOR_CONSUMER_EVIDENCE: evidence }).stdout);
+  assert.strictEqual(passingReport.cursorBindingShape, 'direct');
+  assert.match(String(passingReport.cursorBindingReason || ''), /PASS/i);
+  assert.ok(!fs.existsSync(path.join(scratch, '.agents', '.dhpk-installed.json')));
+}));
 
-test('--plan --json reports a legacy native skill copy as migrate without writing', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-    fs.rmSync(path.join(scratch, '.agents'), { recursive: true, force: true });
-    fs.rmSync(nativeSkill, { recursive: true, force: true });
-    copyDir(path.join(plugin, 'skills', 'dhpk-portable'), nativeSkill);
-    const receiptPath = path.join(scratch, '.cursor', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const fingerprint = hashCopiedPath(nativeSkill);
-    receipt.managed_entries.skills = receipt.managed_entries.skills || {};
-    receipt.managed_entries.skills['dhpk-portable'] = {
-      destination: 'skills/dhpk-portable',
-      source: 'skills/dhpk-portable',
-      mode: 'copy',
-      source_fingerprint: fingerprint,
-      destination_fingerprint: fingerprint,
-      fingerprint,
-      ownership_marker: 'copy:skills/dhpk-portable',
-    };
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const before = snapshotTree(scratch);
-    const planned = runInstaller(scratch, ['--copy', '--update', '--plan', '--json', '--force'], plugin);
-    assert.notStrictEqual(planned.status, 0, `${planned.stdout}\n${planned.stderr}`);
-    const report = JSON.parse(planned.stdout);
-    const row = (report.legacyNativeSkills || []).find((entry) => entry.path === 'skills/dhpk-portable');
-    assert.ok(row, planned.stdout);
-    assert.strictEqual(row.handling, 'migrate');
-    assert.strictEqual(before, snapshotTree(scratch));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('reinstall after PASS converts native-link bindings to direct and removes the links', () => withFixture((scratch, plugin) => {
+  install(scratch, ['--copy', '--force'], plugin);
+  const nativeSkill = nativeSkillOf(scratch);
+  assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
+  const evidence = writeCursorEvidence(scratch, cursorDiscoveryEvidence('PASS'));
+  install(scratch, ['--copy', '--force'], plugin, { DHPK_CURSOR_CONSUMER_EVIDENCE: evidence });
+  assert.ok(!fs.existsSync(nativeSkill), 'PASS reinstall must remove previous native-link dests');
+  assertBindingShape(scratch, 'direct');
+}));
 
-test('a hand-edited legacy Cursor skill survives --update and migrates only with --adopt', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-    fs.rmSync(path.join(scratch, '.agents'), { recursive: true, force: true });
-    fs.rmSync(nativeSkill, { recursive: true, force: true });
-    copyDir(path.join(plugin, 'skills', 'dhpk-portable'), nativeSkill);
-    fs.appendFileSync(path.join(nativeSkill, 'SKILL.md'), '\n# local edit\n');
-    const receiptPath = path.join(scratch, '.cursor', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const recorded = hashCopiedPath(path.join(plugin, 'skills', 'dhpk-portable'));
-    receipt.managed_entries.skills = receipt.managed_entries.skills || {};
-    receipt.managed_entries.skills['dhpk-portable'] = {
-      destination: 'skills/dhpk-portable',
-      source: 'skills/dhpk-portable',
-      mode: 'copy',
-      source_fingerprint: recorded,
-      destination_fingerprint: recorded,
-      fingerprint: recorded,
-      ownership_marker: 'copy:skills/dhpk-portable',
-    };
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const planned = runInstaller(scratch, ['--copy', '--update', '--plan', '--json', '--force'], plugin);
-    const report = JSON.parse(planned.stdout);
-    const row = (report.legacyNativeSkills || []).find((entry) => entry.path === 'skills/dhpk-portable');
-    assert.ok(row, planned.stdout);
-    assert.strictEqual(row.handling, 'keep-modified');
-    assert.match(String(row.action || ''), /--adopt=skills\/dhpk-portable@/);
-    const updated = runInstaller(scratch, ['--copy', '--update', '--force'], plugin);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.ok(!fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.match(fs.readFileSync(path.join(nativeSkill, 'SKILL.md'), 'utf8'), /# local edit/);
-    const collision = (report.collisions || []).find((entry) => entry.path === 'skills/dhpk-portable') || row;
-    const adopted = runInstaller(scratch, [
-      '--copy',
-      '--update',
-      `--adopt=skills/dhpk-portable@${collision.destination_fingerprint}@${collision.source_fingerprint}`,
-      '--force',
-    ], plugin);
-    assert.strictEqual(adopted.status, 0, `${adopted.stdout}\n${adopted.stderr}`);
-    assert.ok(fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.strictEqual(fs.readlinkSync(nativeSkill), '../../.agents/skills/dhpk-portable');
-    const checked = require('../scripts/lib/project-agent-projection-publisher')
-      .validateRelocatableAgentsSkillsProjection({ projectRoot: scratch });
-    assert.strictEqual(checked.ok, true, (checked.errors || []).join('\n'));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('a static .agents skill tree is not treated as Cursor discovery PASS evidence', () => withFixture((scratch, plugin) => {
+  write(path.join(scratch, '.agents', 'notes.md'), 'planted\n');
+  install(scratch, ['--copy', '--force'], plugin);
+  assert.ok(fs.lstatSync(nativeSkillOf(scratch)).isSymbolicLink());
+  assertBindingShape(scratch, 'native-link');
+}));
 
-test('unowned Cursor native skill copies stay put and are reported as unowned', () => {
-  const scratch = projectRoot();
-  const plugin = fakePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], plugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const nativeSkill = path.join(scratch, '.cursor', 'skills', 'dhpk-portable');
-    fs.rmSync(path.join(scratch, '.agents'), { recursive: true, force: true });
-    fs.rmSync(nativeSkill, { recursive: true, force: true });
-    copyDir(path.join(plugin, 'skills', 'dhpk-portable'), nativeSkill);
-    const receiptPath = path.join(scratch, '.cursor', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    if (receipt.managed_entries && receipt.managed_entries.skills) {
-      delete receipt.managed_entries.skills['dhpk-portable'];
-    }
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const planned = runInstaller(scratch, ['--copy', '--update', '--plan', '--json', '--force'], plugin);
-    const report = JSON.parse(planned.stdout);
-    const row = (report.legacyNativeSkills || []).find((entry) => entry.path === 'skills/dhpk-portable');
-    assert.ok(row, planned.stdout);
-    assert.strictEqual(row.handling, 'unowned');
-    const updated = runInstaller(scratch, ['--copy', '--update', '--force'], plugin);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.ok(!fs.lstatSync(nativeSkill).isSymbolicLink());
-    assert.ok(fs.existsSync(path.join(nativeSkill, 'SKILL.md')));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
+test('--plan --json reports a legacy native skill copy as migrate without writing', () => withFixture((scratch, plugin) => {
+  const legacy = legacyNativeCopy(scratch, plugin);
+  legacy.own(hashCopiedPath(legacy.nativeSkill));
+  legacy.save();
+  const before = snapshotTree(scratch);
+  const planned = runInstaller(scratch, PLAN, plugin);
+  assert.notStrictEqual(planned.status, 0, `${planned.stdout}\n${planned.stderr}`);
+  const row = (JSON.parse(planned.stdout).legacyNativeSkills || []).find((entry) => entry.path === 'skills/dhpk-portable');
+  assert.ok(row, planned.stdout);
+  assert.strictEqual(row.handling, 'migrate');
+  assert.strictEqual(before, snapshotTree(scratch));
+}));
 
-test('Cursor wrapper accepts a bound historical terminal journal in plan and install', () => {
-  const project = projectRoot();
-  const plugin = fakePlugin();
+test('a hand-edited legacy Cursor skill survives --update and migrates only with --adopt', () => withFixture((scratch, plugin) => {
+  const legacy = legacyNativeCopy(scratch, plugin);
+  const nativeSkill = legacy.nativeSkill;
+  fs.appendFileSync(path.join(nativeSkill, 'SKILL.md'), '\n# local edit\n');
+  legacy.own(hashCopiedPath(path.join(plugin, 'skills', 'dhpk-portable')));
+  legacy.save();
+  const { report, row } = legacyRow(plugin, scratch);
+  assert.strictEqual(row.handling, 'keep-modified');
+  assert.match(String(row.action || ''), /--adopt=skills\/dhpk-portable@/);
+  install(scratch, ['--copy', '--update', '--force'], plugin);
+  assert.ok(!fs.lstatSync(nativeSkill).isSymbolicLink());
+  assert.match(fs.readFileSync(path.join(nativeSkill, 'SKILL.md'), 'utf8'), /# local edit/);
+  const collision = (report.collisions || []).find((entry) => entry.path === 'skills/dhpk-portable') || row;
+  install(scratch, ['--copy', '--update', adoptArg('skills/dhpk-portable', collision), '--force'], plugin);
+  assertNativeLink(nativeSkill);
+  const checked = require('../scripts/lib/project-agent-projection-publisher')
+    .validateRelocatableAgentsSkillsProjection({ projectRoot: scratch });
+  assert.strictEqual(checked.ok, true, (checked.errors || []).join('\n'));
+}));
+
+test('unowned Cursor native skill copies stay put and are reported as unowned', () => withFixture((scratch, plugin) => {
+  const legacy = legacyNativeCopy(scratch, plugin);
+  if (legacy.receipt.managed_entries && legacy.receipt.managed_entries.skills) {
+    delete legacy.receipt.managed_entries.skills['dhpk-portable'];
+  }
+  legacy.save();
+  assert.strictEqual(legacyRow(plugin, scratch).row.handling, 'unowned');
+  install(scratch, ['--copy', '--update', '--force'], plugin);
+  assert.ok(!fs.lstatSync(legacy.nativeSkill).isSymbolicLink());
+  assert.ok(fs.existsSync(path.join(legacy.nativeSkill, 'SKILL.md')));
+}));
+
+test('Cursor wrapper accepts a bound historical terminal journal in plan and install', () => withFixture((project, plugin) => {
   const root = path.join(project, '.cursor');
   fs.mkdirSync(root);
   const runId = '20261102T000000Z-4194302';
@@ -1081,11 +787,11 @@ test('Cursor wrapper accepts a bound historical terminal journal in plan and ins
     receipt_snapshot_present: false, receipt_snapshot: null,
   };
   write(path.join(root, name), JSON.stringify(journal));
-  const plan = runInstaller(project, ['--copy', '--plan', '--json', '--force'], plugin);
-  assert.notStrictEqual(plan.status, 2, `${plan.stdout}\n${plan.stderr}`);
-  const installed = runInstaller(project, ['--copy', '--force'], plugin);
-  assert.notStrictEqual(installed.status, 2, `${installed.stdout}\n${installed.stderr}`);
-  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(root, name), 'utf8')), journal);
-});
+  for (const args of [['--copy', '--plan', '--json', '--force'], ['--copy', '--force']]) {
+    const res = runInstaller(project, args, plugin);
+    assert.notStrictEqual(res.status, 2, `${res.stdout}\n${res.stderr}`);
+  }
+  assert.deepStrictEqual(json(root, name), journal);
+}));
 
 run('install-cursor-harness');
