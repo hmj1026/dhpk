@@ -26,7 +26,7 @@ The canonical checkout keeps `codex/skills/` as symlinks to skill sources, where
 
 The default projection is hybrid: inventory-declared supporting assets are symlinked into the project, while skills and every `.codex/agents/*.toml` are materialized as physical files. `--copy` makes the remaining projection physical. `codex/config.toml.example` is placed alongside any existing `.codex/config.toml`. The installer records these destinations in the schema-v3 `.dhpk-installed.json` receipt, including each entry's effective mode and each skill's stable ID/current public name, and never replaces an unowned same-name asset. Codex CLI then discovers the skills/agents the same way it discovers any project-local Codex content, and generated roles resolve their trap sheets/contracts through `.codex/dhpk/`.
 
-The current Codex projection contains 29 skill entries: 27 invokable skills and
+The current Codex projection contains 28 skill entries: 26 invokable skills and
 two internal transport/dispatch-context runtimes. The inventory and generated
 receipt, not this file, own that selection.
 

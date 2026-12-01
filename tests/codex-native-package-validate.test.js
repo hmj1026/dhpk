@@ -639,11 +639,11 @@ test('verifyNativePackage checks per-skill tree-merkle-v1 hashes in fingerprints
     } finally { fs.rmSync(out, { recursive: true, force: true }); }
   });
 
-  test('Codex native generation requires the named profile for its exact 14-skill Public Plugin package', () => {
+  test('Codex native generation requires the named profile for its exact 15-skill Public Plugin package', () => {
     const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
     const profiles = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'install-profiles.json'), 'utf8'));
     const expectedIds = [
-      'change-verdict', 'code-trace', 'create-pr', 'doc-maintain', 'flow-drive', 'flow-guide',
+      'change-verdict', 'code-trace', 'create-pr', 'diff-review', 'doc-maintain', 'flow-drive', 'flow-guide',
       'git-smart-commit', 'git-worktree', 'precommit',
       'proposal-analyze', 'release-creator', 'repo-verify', 'tdd', 'ui-ux-verify',
     ].sort();
