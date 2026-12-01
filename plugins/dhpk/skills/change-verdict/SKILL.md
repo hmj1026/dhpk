@@ -52,8 +52,12 @@ For `code`, invoke the installed `diff-review` skill with the requested
 scope, fixed point, and any explicit specification locator. Use its pinned
 scope for an explicitly requested CLI second opinion. Return its Standards
 and Spec report unchanged, including Spec `NOT_RUN` when no spec is found.
-Use the [verdict rubric](references/shared/review-rubric.md) for the final
-change-verdict decision, and keep findings within their original axes. If
+Derive the final change-verdict gate from the axis verdicts with the
+[verdict rubric](references/shared/review-rubric.md): a P0 or P1 finding on
+any axis gives `BLOCKED`; a `BLOCKED` axis leaves the evidence set
+insufficient, which gives `INCONCLUSIVE`; all completed axes without P0 or P1
+findings give `READY`, and a Spec `NOT_RUN` is stated as an evidence gap in
+that verdict. Keep findings within their original axes. If
 `diff-review` is unavailable, report `UNAVAILABLE` with the missing capability.
 
 For the remaining modes, follow [`references/shared/review-workflow.md`](references/shared/review-workflow.md)

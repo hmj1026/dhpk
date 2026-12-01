@@ -4,9 +4,9 @@
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
   "sourceVersion": "0.84.5",
-  "sourceCommit": "a3514499c63e732e03b140ac44a8e86a2d23d70d",
-  "generatedFromCommit": "a3514499c63e732e03b140ac44a8e86a2d23d70d",
-  "generatedFromTree": "43e3a1067d48a8754aba7fa97fe419764ee9dfe5",
+  "sourceCommit": "885a1dcf0391801ea2052387ec484f0ab4c4144f",
+  "generatedFromCommit": "885a1dcf0391801ea2052387ec484f0ab4c4144f",
+  "generatedFromTree": "e5c9c80448e842424852c9d884aaeacbf4f4e0d0",
   "inventoryDigest": "ca875e35f3f2c767ad55f44ef59502a865e31d0b1597b333545af9c5c338077e",
   "inventoryRevision": "sha256:6b98f2584b7ebcee4e620c8cdfc2300160352f99be5a0422a994b434a5230d6a",
   "generatorVersion": "2.4.0",
@@ -149,7 +149,7 @@
         "ownerId": "change-verdict",
         "source": "skills/change-verdict/SKILL.md",
         "destination": "skills/change-verdict/SKILL.md",
-        "originalGitBlobDigest": "b77c7dfd41a162ee9dd130e7e19066c12942d2d8"
+        "originalGitBlobDigest": "9dc606d9d0c663b5db24d90ffa27486268abdb25"
       },
       {
         "ownerId": "change-verdict",
@@ -257,7 +257,7 @@
         "ownerId": "change-verdict",
         "source": "skills/change-verdict/references/shared/codex-research-instructions.md",
         "destination": "skills/change-verdict/references/shared/codex-research-instructions.md",
-        "originalGitBlobDigest": "1ec836c43606f4dd352b790b1fc329d75fa99d6a"
+        "originalGitBlobDigest": "3fa4643b9fb22c42fe34e525993cffad03830d61"
       },
       {
         "ownerId": "change-verdict",
@@ -269,7 +269,7 @@
         "ownerId": "change-verdict",
         "source": "skills/change-verdict/references/shared/review-common.md",
         "destination": "skills/change-verdict/references/shared/review-common.md",
-        "originalGitBlobDigest": "cd5a704eeeaedd61e516d520c0c4d524e55dbf10"
+        "originalGitBlobDigest": "46f7b3a42c97e8f9ebbd5a9960d3e3e674236e46"
       },
       {
         "ownerId": "change-verdict",
@@ -281,7 +281,7 @@
         "ownerId": "change-verdict",
         "source": "skills/change-verdict/references/shared/review-workflow.md",
         "destination": "skills/change-verdict/references/shared/review-workflow.md",
-        "originalGitBlobDigest": "fbd5c9facf953c09d8fa2f4201aa061bc3267767"
+        "originalGitBlobDigest": "68b79ac91a91339712ba611191b5660458e35f47"
       },
       {
         "ownerId": "change-verdict",
@@ -335,7 +335,7 @@
         "ownerId": "change-verdict",
         "source": "skills/change-verdict/templates/review_output.md",
         "destination": "skills/change-verdict/templates/review_output.md",
-        "originalGitBlobDigest": "9bd4be928362d463d55e0f62c73fce24765bba0b"
+        "originalGitBlobDigest": "e996f586789a07b3c5d17cc387d2012bd76ff5b4"
       },
       {
         "ownerId": "code-trace",
@@ -575,7 +575,7 @@
         "ownerId": "diff-review",
         "source": "skills/diff-review/SKILL.md",
         "destination": "skills/diff-review/SKILL.md",
-        "originalGitBlobDigest": "b2eba5be8bf3c06b21c3dcb95f17a9e442ddc8b9"
+        "originalGitBlobDigest": "6f641102d54400e74dc7eafb3c565f55c6c9e9e9"
       },
       {
         "ownerId": "diff-review",
@@ -587,7 +587,7 @@
         "ownerId": "diff-review",
         "source": "skills/diff-review/references/axes.md",
         "destination": "skills/diff-review/references/axes.md",
-        "originalGitBlobDigest": "7413d2191caa10927426014cf869a5e1d0c6f2e1"
+        "originalGitBlobDigest": "373392225df096c3392fdc92b34c796245dbb4d6"
       },
       {
         "ownerId": "doc-maintain",
@@ -1343,7 +1343,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/SKILL.md",
         "destination": "skills/flow-guide/SKILL.md",
-        "originalGitBlobDigest": "bdb882aa8bc414304f5b6be902b3a90650604d39"
+        "originalGitBlobDigest": "f1400d5d96a6f4e4fb9588277f65a7021f9c8f4e"
       },
       {
         "ownerId": "flow-guide",
@@ -2249,7 +2249,7 @@
         "ownerId": "tdd",
         "source": "skills/tdd-workflow/SKILL.md",
         "destination": "skills/tdd-workflow/SKILL.md",
-        "originalGitBlobDigest": "818b6e9383df578347b1210495055848c0f31ba5"
+        "originalGitBlobDigest": "886d9211e9dbe2c500f2cad0d667769ca6db0834"
       },
       {
         "ownerId": "tdd",
@@ -4934,20 +4934,20 @@
     ]
   },
   "fingerprints": {
-    "change-verdict": "ae5cb50c886afc5d0cd6306827315f45bab7c2e384f426898921965e28ed9741",
+    "change-verdict": "ab8f05cd5a06c5e1bd1cd898e5ff0d2d9807828cbc8afea4c145cdd72378bfc8",
     "code-trace": "9723d4b670adc5ad404cc46c1ca09561bde4a92fc9ccdd638d1d5ff5c0efe253",
     "create-pr": "4f1045b4b1968a78fc8e199e0131fd922f48239356d74c2bdd2e14cc0d59b9ec",
-    "diff-review": "89ac59e19f2e942af3afd91aa99b57e059cbcb055ebeaba4f6198b3728678aab",
+    "diff-review": "3a8a32cd32356d94cc26a6a790033f054bf411840d52de3bf956e6efa6fd3d73",
     "doc-maintain": "a606ad626865600214a7d00c1703a5ab3d852d07583f0f5385b043068764aeb6",
     "flow-drive": "2e01b162b89f6f9208881882779f92fd68c3579e0373246a213396922b62658e",
-    "flow-guide": "90684e79182c580751128165c6b1745f4998203c4a755d2d299e09d620cdedad",
+    "flow-guide": "0a5da8fff56fa1da92e89c8bced62228e718d4c916a247a24c214fe5a231bbf8",
     "git-smart-commit": "bba14c6579dc9bcb9f80e0cb5180997c9b836d67f8f23cb65ca3b8fcd3f95fea",
     "git-worktree": "937ecd20112e34ac279e56ba9de95e7c533fdb9b7c0d82b9661496e3d8651388",
     "precommit": "86dbc4b393ec4c09ff38e04f66fd8504baa87017c2f9cfe2d9ac65831ee0a090",
     "proposal-analyze": "30beae79ada0acb4ee2906a99abf5029e36dcf5a411fa3cb573319b429884bd4",
     "release-creator": "3d4ca5ad428c3d0d6d1d625b020fba5940ccfd672da6b85b4076b2d4b8db3e4b",
     "repo-verify": "e69a12af65398ffe2153861568e6dfd63afd937c451cc6c1e36aca397403f999",
-    "tdd-workflow": "dc45d95739b5c6087e2afd3eb772b8307c9e355642d9d62071ec99001cb0e675",
+    "tdd-workflow": "67d4ec99ded7257ff5e1cb5566c95698c753ccf522110a625cd27c5b9786fd8c",
     "ui-ux-verify": "1db558c9689975b6c6c15d4a442d9923df25404f8dd2007da972963f3f65e5c5"
   },
   "installation": {
