@@ -235,6 +235,16 @@ const hostDir = '${host === 'codex' ? '.codex' : '.cursor'}';
 const receiptPath = path.join(project, hostDir, '.dhpk-installed.json');
 const sharedReceiptPath = path.join(project, '.agents', '.dhpk-installed.json');
 
+if (process.env.DHPK_TEST_ARGV_LOG) {
+  fs.appendFileSync(process.env.DHPK_TEST_ARGV_LOG, '${host} ' + args.join(' ') + '\\n');
+}
+
+if (process.env.DHPK_TEST_REQUIRE_MIGRATE === '${host}' && args.includes('--update') && !args.includes('--migrate')) {
+  process.stderr.write('[fixture] state=stale_receipt: explicit migration is required\\n');
+  process.stderr.write('[fixture] ACTION REQUIRED: bash install.sh --migrate --update --force\\n');
+  process.exit(2);
+}
+
 if (process.env.DHPK_TEST_FAIL_INSTALLER === '${host}') {
   process.stderr.write('simulated ${host} installer failure\\n');
   process.exit(Number(process.env.DHPK_TEST_FAIL_CODE || '7'));
@@ -584,6 +594,53 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   assert.strictEqual(report.stages.liveFreshSession.hosts.codex.status, 'NOT_RUN');
   assert.strictEqual(report.stages.liveFreshSession.hosts.cursor.status, 'UNAVAILABLE');
   assert.strictEqual(report.stages.liveFreshSession.hosts.agy.status, 'UNAVAILABLE');
+});
+
+function rehearseWithArgvLog(requireMigrate) {
+  const { rehearseReleaseUpgrade } = require(REHEARSAL_LIB);
+  const { repo, stubs } = seedFixtureRepo({ versions: ['1.0.0'], headVersion: '1.1.0' });
+  const logFile = path.join(path.dirname(repo), 'installer-argv.log');
+  const env = { ...process.env, PATH: minimalPathWithoutHosts(stubs), DHPK_TEST_ARGV_LOG: logFile };
+  if (requireMigrate) env.DHPK_TEST_REQUIRE_MIGRATE = requireMigrate;
+  const report = rehearseReleaseUpgrade({ repoRoot: repo, offline: true, env });
+  const lines = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean) : [];
+  return { report, lines };
+}
+
+test('codex plain --update --force upgrade records migration_required false and never passes --migrate', () => {
+  const { report, lines } = rehearseWithArgvLog(null);
+  const upgrade = report.stages.codexSync.upgrade;
+  assert.strictEqual(upgrade.status, 'PASS');
+  assert.strictEqual(upgrade.migration_required, false);
+  assert.strictEqual(upgrade.firstExitCode, 0);
+  assert.ok(!lines.some((l) => l.startsWith('codex ') && l.includes('--migrate')), lines.join('\n'));
+  assert.strictEqual(lines.filter((l) => l === 'codex --update --force').length, 2, lines.join('\n'));
+});
+
+test('codex stale-receipt ACTION REQUIRED --migrate failure retries with --migrate and records migration_required', () => {
+  const { report, lines } = rehearseWithArgvLog('codex');
+  const upgrade = report.stages.codexSync.upgrade;
+  assert.strictEqual(upgrade.status, 'PASS', JSON.stringify(upgrade));
+  assert.strictEqual(upgrade.migration_required, true);
+  assert.strictEqual(upgrade.firstExitCode, 2);
+  assert.ok(lines.includes('codex --migrate --update --force'), lines.join('\n'));
+  assert.ok(lines.indexOf('codex --update --force') < lines.indexOf('codex --migrate --update --force'));
+});
+
+test('cursor plain success never receives --migrate; ACTION REQUIRED failure retries with --migrate', () => {
+  const plain = rehearseWithArgvLog(null);
+  const plainUpgrade = plain.report.stages.cursorSync.upgrade;
+  assert.strictEqual(plainUpgrade.status, 'PASS');
+  assert.strictEqual(plainUpgrade.migration_required, false);
+  assert.strictEqual(plainUpgrade.firstExitCode, 0);
+  assert.ok(!plain.lines.some((l) => l.startsWith('cursor ') && l.includes('--migrate')), plain.lines.join('\n'));
+
+  const stale = rehearseWithArgvLog('cursor');
+  const staleUpgrade = stale.report.stages.cursorSync.upgrade;
+  assert.strictEqual(staleUpgrade.status, 'PASS', JSON.stringify(staleUpgrade));
+  assert.strictEqual(staleUpgrade.migration_required, true);
+  assert.strictEqual(staleUpgrade.firstExitCode, 2);
+  assert.ok(stale.lines.includes('cursor --migrate --update --force'), stale.lines.join('\n'));
 });
 
 test('offline mode keeps duplicate discovery live checks and fresh-session checks strictly NOT_RUN', () => {

@@ -252,6 +252,14 @@ function buildOnDemandPackages(checkoutRoot, version, outBase, env, probeRunner)
   return { status: 'PASS', outputs, probes };
 }
 
+// The shared Codex/Cursor installer exits 2 (STALE_RECEIPT) and prints "ACTION REQUIRED ... --migrate"
+// when a plain update would change the projection structure.
+function needsExplicitMigration(run) {
+  if (run.ok) return false;
+  const output = `${run.stdoutTail || ''}\n${run.stderrTail || ''}`;
+  return output.includes('ACTION REQUIRED') && output.includes('--migrate');
+}
+
 function runProjectSyncPhase({
   host,
   installerRelPath,
@@ -306,12 +314,18 @@ function runProjectSyncPhase({
     },
     upgradeToHead() {
       if (state.status !== 'PASS') return false;
-      const upgradeRun = runInstaller(repoRoot, ['--migrate', '--update', '--force']);
+      const firstRun = runInstaller(repoRoot, ['--update', '--force']);
+      const migrationRequired = needsExplicitMigration(firstRun);
+      const upgradeRun = migrationRequired
+        ? runInstaller(repoRoot, ['--migrate', '--update', '--force'])
+        : firstRun;
       const upgradeReceipt = readReceipt();
       const ok = upgradeRun.ok && upgradeReceipt && upgradeReceipt.plugin_version === targetVersion && fs.existsSync(thirdPartyFile);
       state.upgrade = {
         status: ok ? 'PASS' : 'FAIL',
         version: upgradeReceipt ? upgradeReceipt.plugin_version : null,
+        migration_required: migrationRequired,
+        firstExitCode: firstRun.exitCode,
         probe: compactProbe(upgradeRun),
       };
       if (!ok) {
