@@ -747,7 +747,7 @@ test('merged mismatches keep their host because agentId is only unique per host'
   const m = mergedJson([a, b]);
   assert.strictEqual(m.mismatches.length, 7);
   assert.deepStrictEqual(
-    m.mismatches .map((x) => [x.host, x.agentId, x.agentType, x.fields]) .sort((x, y) => `${x[0]}:${x[1]}`.localeCompare(`${y[0]}:${y[1]}`)),
+    m.mismatches .map((x) => [x.host, x.agentId, x.agentType, x.fields]).sort((x, y) => `${x[0]}:${x[1]}`.localeCompare(`${y[0]}:${y[1]}`)),
     [
       ['host-a', 'dup1', 'dhpk:architect', ['model']], ['host-a', 'gp1', 'general-purpose', ['model']],
       ['host-a', 'gp2', 'general-purpose', ['model']], ['host-a', 'u1', 'Explore', ['model']],
@@ -1341,7 +1341,7 @@ test('built-in agents: !callModel enforces Explore/Plan/general-purpose rules in
   assert.strictEqual(report.noDeclaredTier, 10);
   assert.deepStrictEqual(report.escalations.dispatches, []);
   assert.deepStrictEqual(
-    report.mismatches .map((m) => [m.agentId, m.agentType, m.declaredModel, m.actualModel, m.callModel]) .sort((a, b) => a[0].localeCompare(b[0])),
+    report.mismatches .map((m) => [m.agentId, m.agentType, m.declaredModel, m.actualModel, m.callModel]).sort((a, b) => a[0].localeCompare(b[0])),
     [
       ['ex-bad', 'Explore', 'haiku', OPUS, null], ['gp-cmd-bad', 'general-purpose', 'haiku', SONNET, null],
       ['gp-edit-bad', 'general-purpose', 'sonnet', HAIKU, null], ['pl-bad', 'Plan', 'opus', SONNET, null],
