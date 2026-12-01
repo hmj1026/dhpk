@@ -347,6 +347,7 @@ function legacyNativeCopy(scratch, plugin, { receiptFingerprint } = {}) {
 }
 
 function collisionFor(planned, relPath) {
+  assert.notStrictEqual(planned.status, 0, `${planned.stdout}\n${planned.stderr}`);
   const report = JSON.parse(planned.stdout);
   const collision = report.collisions.find((entry) => entry.path === relPath);
   assert.ok(collision, planned.stdout);
