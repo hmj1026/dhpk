@@ -1,6 +1,6 @@
 {
   "schema": "dhpk.claude-marketplace-catalog.v1",
-  "selectionDigest": "5e22708f516663ccfa24cb1fc8df3168d49121f7b70edc645da5e61e342d2920",
+  "selectionDigest": "8c603dcbcf54affbdd7d33321bfa562e4a3e9558fc808d4bc57b30be545cb43e",
   "publicEntryIds": [
     "flow-guide",
     "code-trace",
@@ -15,6 +15,7 @@
     "precommit",
     "repo-verify",
     "ui-ux-verify",
+    "lesson-learn",
     "change-verdict",
     "diff-review"
   ],
@@ -1870,7 +1871,7 @@
       "sourcePath": "skills/flow-guide/references/codex-usage-catalog.json",
       "destination": "skills/flow-guide/references/codex-usage-catalog.json",
       "kind": "entry",
-      "sha256": "9a051d7021374c1d942c6904021a1ac8f95fd6d0a3e3d6186aff145af04821e6"
+      "sha256": "c1577e5773090db50db3ff03d6fdfa466042babf9a3e210f04c07b8585232714"
     },
     {
       "skillId": "flow-guide",
@@ -2174,7 +2175,7 @@
       "sourcePath": "skills/flow-guide/references/progression-tables.md",
       "destination": "skills/flow-guide/references/progression-tables.md",
       "kind": "entry",
-      "sha256": "cbd77e48916f58074d24df901efcaac4961ad32e20d2189fb51fbd2fc9a0b71b"
+      "sha256": "6f70b3b1223fb5182237de13d7f0a719228bb03072108953df9469b4318a8685"
     },
     {
       "skillId": "flow-guide",
@@ -2855,6 +2856,62 @@
       "destination": "skills/harness-setup/templates/settings.local.example.json",
       "kind": "entry",
       "sha256": "aa4b88f7f19c6637fb5b05c20e274e96dee4891459d8f418cbd1b1edf82a9ea5"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/SKILL.md",
+      "destination": "skills/lesson-learn/SKILL.md",
+      "kind": "entry",
+      "sha256": "73449bc4b1d9c1399a5b673b1a531f9b72439f88235ece5a64d0b7fd347ca0e4"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/agents/openai.yaml",
+      "destination": "skills/lesson-learn/agents/openai.yaml",
+      "kind": "entry",
+      "sha256": "c701e4e5d4849b81150149dbc9d3b7f7c9a880dbef1476be20e5e76a1e288f1d"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/distribution.yaml",
+      "destination": "skills/lesson-learn/distribution.yaml",
+      "kind": "entry",
+      "sha256": "26c1ddfc44167cd2b1aac12cd785dfc0b5ce1d51d71c4e9997e102db4af93939"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/references/categories.md",
+      "destination": "skills/lesson-learn/references/categories.md",
+      "kind": "entry",
+      "sha256": "c8a73b81b82926bcc56fb26c4c368573955151f047f9093ddc1a5bb1400d0157"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/references/classify-protocol.md",
+      "destination": "skills/lesson-learn/references/classify-protocol.md",
+      "kind": "entry",
+      "sha256": "a4a0dc3e704f2e7404dd80722bc82e24b7b7b20ec77d8e17a58363afbe2082a9"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/scripts/extract.js",
+      "destination": "skills/lesson-learn/scripts/extract.js",
+      "kind": "entry",
+      "sha256": "51684e534322405dd02af4f5f6ea2b6ebf49583a1331921a222cde77ad2456d5"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/scripts/lib/transcript-reader.js",
+      "destination": "skills/lesson-learn/scripts/lib/transcript-reader.js",
+      "kind": "entry",
+      "sha256": "51e6fa8ba7f10c2a6ca4f64760bd44fce5609f18b53cb756ff2842eaa26ea78c"
     },
     {
       "skillId": "library-author",

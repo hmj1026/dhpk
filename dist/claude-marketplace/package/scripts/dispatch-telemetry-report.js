@@ -140,8 +140,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { StringDecoder } = require('node:string_decoder');
 const { sha256Hex } = require('./lib/content-fingerprint');
+const { forEachLine, parseLine, isRecord, toolUses, commandNameOf } = require('./lib/transcript-reader');
 
 // Single declared price table, USD per million tokens, one rate per token
 // class. Cache read is not a fixed multiple of input: 0.025x on Fable 5.1/5.2,
@@ -203,7 +203,6 @@ const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
 const ABSOLUTE_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 const SAFE_NAME = /^[A-Za-z0-9:_./@-]{1,80}$/;
-const CHUNK_BYTES = 64 * 1024;
 
 const SCHEMA_VERSION = 2;
 const OVERSIZE_TURNS = 120;
@@ -235,10 +234,6 @@ function declaredTiersDigest(tiers) {
 
 function safeName(value) {
   return typeof value === 'string' && SAFE_NAME.test(value) ? value : 'other';
-}
-
-function isRecord(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function parseBound(value, kind) {
@@ -430,70 +425,6 @@ function summarizeEscalations(dispatches, capPerSession, byHost = false) {
     bySession,
     overCapSessions: bySession.filter((row) => row.overCap),
   };
-}
-
-// Reads a file in fixed-size chunks and calls onLine for every non-empty line,
-// so a large transcript is never held in memory. Returns null on success or the
-// fs error code (ENOENT, EACCES, ...) when the file could not be read.
-function forEachLine(file, onLine) {
-  let fd;
-  try {
-    fd = fs.openSync(file, 'r');
-  } catch (error) {
-    return (error && error.code) || 'EUNKNOWN';
-  }
-  try {
-    const buffer = Buffer.allocUnsafe(CHUNK_BYTES);
-    const decoder = new StringDecoder('utf8');
-    let pending = '';
-    for (;;) {
-      const bytes = fs.readSync(fd, buffer, 0, CHUNK_BYTES, null);
-      if (bytes === 0) break;
-      pending += decoder.write(buffer.subarray(0, bytes));
-      let newline = pending.indexOf('\n');
-      while (newline !== -1) {
-        const line = pending.slice(0, newline);
-        pending = pending.slice(newline + 1);
-        if (line.trim() !== '') onLine(line);
-        newline = pending.indexOf('\n');
-      }
-    }
-    pending += decoder.end();
-    if (pending.trim() !== '') onLine(pending);
-    return null;
-  } catch (error) {
-    return (error && error.code) || 'EUNKNOWN';
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
-function parseLine(line, skipped) {
-  try {
-    const parsed = JSON.parse(line);
-    if (isRecord(parsed)) return parsed;
-  } catch {
-    // fall through to the counted skip
-  }
-  skipped.corruptJson += 1;
-  return null;
-}
-
-function toolUses(record) {
-  const content = record && record.message && record.message.content;
-  if (record.type !== 'assistant' || !Array.isArray(content)) return [];
-  return content.filter((c) => isRecord(c) && c.type === 'tool_use');
-}
-
-// Only the harness's own slash-command record qualifies: plain-string content
-// that starts with <command-message> or <command-name>, not isMeta.
-function commandNameOf(record) {
-  if (record.type !== 'user' || record.isMeta === true || !isRecord(record.message)) return null;
-  const content = record.message.content;
-  if (typeof content !== 'string') return null;
-  if (!/^\s*<command-(?:message|name)>/.test(content)) return null;
-  const match = /<command-name>\s*([^<\s]+)\s*<\/command-name>/.exec(content);
-  return match ? match[1] : null;
 }
 
 function scanParent(file, skipped) {

@@ -24,6 +24,7 @@ const SOURCES = Object.freeze({
   'change-verdict': 'change-verdict',
   'flow-guide': 'flow-guide',
   'git-smart-commit': 'git-smart-commit',
+  'lesson-learn': 'lesson-learn',
 });
 
 function resolveTool(name) {
@@ -449,6 +450,37 @@ function registerRemainingFixtures() {
           cached: git(context, ['diff', '--cached', '--numstat']),
           working: git(context, ['diff', '--numstat']),
         }, state.before, 'collector must leave the repository unchanged');
+      },
+    },
+    {
+      id: 'remaining-lesson-learn-extract-redacted-candidates',
+      skill: 'lesson-learn', entry: 'scripts/extract.js',
+      argsFactory(_context, state) {
+        return [
+          '--since', '2026-11-30', '--until', '2026-11-30', '--out', state.outDir,
+          '--claude-root', state.claudeRoot, '--codex-root', state.codexRoot,
+        ];
+      },
+      prepare(context) {
+        const claudeRoot = path.join(context.projectDir, 'sessions', 'claude');
+        const codexRoot = path.join(context.projectDir, 'sessions', 'codex');
+        const session = path.join(claudeRoot, '-proj-a', 'session.jsonl');
+        const record = {
+          type: 'user',
+          timestamp: '2026-11-30T10:00:00.000Z',
+          message: { role: 'user', content: 'please do not use the subagent again, token sk-abcdefghijklmnop1234' },
+        };
+        writeFile(session, `${JSON.stringify(record)}\n`);
+        fs.mkdirSync(codexRoot, { recursive: true });
+        const moment = new Date('2026-11-30T12:00:00');
+        fs.utimesSync(session, moment, moment);
+        return { claudeRoot, codexRoot, outDir: path.join(context.projectDir, 'out') };
+      },
+      expected: { status: 0, output: ['"sessions":1', '"candidates":1'] },
+      verify(_result, _context, state) {
+        const candidates = fs.readFileSync(path.join(state.outDir, 'candidates.jsonl'), 'utf8');
+        assert.match(candidates, /\[REDACTED\]/);
+        assert.doesNotMatch(candidates, /sk-abcdefghijklmnop1234/);
       },
     },
   ];

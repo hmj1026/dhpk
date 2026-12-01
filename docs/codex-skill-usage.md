@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-Source inventory revision: `sha256:c25f106f300ced02f729a7c6cd8e424f83139529f32374701916126463e35991`. Use `$flow-guide help` for read-only progressive usage cards.
+Source inventory revision: `sha256:7fef3819450cb29f6f4f671522a56bc703c52c792f3809d91dd7bae845456980`. Use `$flow-guide help` for read-only progressive usage cards.
 
 ## Available skills
 
@@ -200,6 +200,21 @@ Options:
 
 Examples:
 - `$git-worktree list` — Use git worktree with its declared interface
+
+### `$lesson-learn`
+
+Summary: Review agent session logs and propose evidence-backed fixes
+Syntax: `$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+Invocation class: `explicit-only`
+Maximum authority: `workspace-write`
+
+Options:
+- `since` `--since=<YYYY-MM-DD>` (required, string) — First day of the session window
+- `until` `--until=<YYYY-MM-DD>` (required, string) — Last day of the session window, inclusive
+- `project` `--project=<dir>` (optional, string) — Limit to one session project directory
+
+Examples:
+- `$lesson-learn --since=2026-11-01 --until=2026-11-30` — Review one month of sessions and propose improvements
 
 ### `$precommit`
 

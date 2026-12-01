@@ -148,6 +148,12 @@
         "destination": "templates/settings.local.example.json"
       }
     ],
+    "lesson-learn": [
+      {
+        "source": "scripts/lib/transcript-reader.js",
+        "destination": "scripts/lib/transcript-reader.js"
+      }
+    ],
     "opsx-apply-resume": [
       {
         "source": "scripts/hooks/_lib/portable-sed.sh",

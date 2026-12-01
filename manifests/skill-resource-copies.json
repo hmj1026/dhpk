@@ -211,6 +211,12 @@
       "sha256": "sha256:aa4b88f7f19c6637fb5b05c20e274e96dee4891459d8f418cbd1b1edf82a9ea5",
       "mode": "0644"
     },
+    "skills/lesson-learn/scripts/lib/transcript-reader.js": {
+      "skill_id": "lesson-learn",
+      "source": "scripts/lib/transcript-reader.js",
+      "sha256": "sha256:51e6fa8ba7f10c2a6ca4f64760bd44fce5609f18b53cb756ff2842eaa26ea78c",
+      "mode": "0644"
+    },
     "skills/opsx-apply-resume/scripts/lib/portable-sed.sh": {
       "skill_id": "opsx-apply-resume",
       "source": "scripts/hooks/_lib/portable-sed.sh",

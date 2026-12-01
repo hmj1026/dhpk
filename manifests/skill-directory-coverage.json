@@ -1115,6 +1115,32 @@
           "reason": "Parallel role and model dispatch requires a supported Host probe."
         }
       }
+    },
+    "lesson-learn": {
+      "entry": "SKILL.md",
+      "references": [
+        "agents/openai.yaml",
+        "references/categories.md",
+        "references/classify-protocol.md",
+        "scripts/lib/transcript-reader.js"
+      ],
+      "executable_entries": [
+        {
+          "path": "scripts/extract.js",
+          "fixture_ids": [
+            "remaining-lesson-learn-extract-redacted-candidates"
+          ]
+        }
+      ],
+      "internal_helpers": [
+        {
+          "path": "scripts/lib/transcript-reader.js",
+          "required_by": [
+            "scripts/extract.js"
+          ]
+        }
+      ],
+      "host_capabilities": []
     }
   }
 }

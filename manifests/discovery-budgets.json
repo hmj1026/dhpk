@@ -5,7 +5,7 @@
   "marketplaceCatalog": {
     "scope": "static-selection",
     "selection": "manifests/marketplace-selection.json",
-    "maxCommonEntries": 15,
+    "maxCommonEntries": 16,
     "maxBundledChildren": 45,
     "maxHostOnlyRows": {
       "openai-submission": 0,
@@ -27,7 +27,7 @@
   "aggregate": {
     "profile": "common",
     "surface": "claude-core",
-    "maxEntries": 15,
+    "maxEntries": 16,
     "minReductionPercent": 70,
     "baseline": {
       "scope": "raw-compatibility/claude-core",

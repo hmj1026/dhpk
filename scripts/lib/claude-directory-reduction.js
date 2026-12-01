@@ -54,6 +54,7 @@ const DIRECTORY_SKILL_NAMES = Object.freeze([
   'git-smart-commit',
   'git-worktree',
   'harness-setup',
+  'lesson-learn',
   'library-author',
   'opsx-apply-resume',
   'precommit',

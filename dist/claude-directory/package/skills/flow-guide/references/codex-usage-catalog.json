@@ -1,6 +1,6 @@
 {
   "schema": "dhpk.skill-usage-catalog.v1",
-  "sourceInventoryRevision": "sha256:c25f106f300ced02f729a7c6cd8e424f83139529f32374701916126463e35991",
+  "sourceInventoryRevision": "sha256:7fef3819450cb29f6f4f671522a56bc703c52c792f3809d91dd7bae845456980",
   "entries": [
     {
       "id": "change-verdict",
@@ -739,6 +739,50 @@
       "usageFingerprint": "19a9b67ed3aa298fcc3751cfb899180cc488f4c001376a7674dffb5c6d43d689"
     },
     {
+      "id": "lesson-learn",
+      "name": "lesson-learn",
+      "usage": {
+        "display_name": "Lesson Learn",
+        "summary": "Review agent session logs and propose evidence-backed fixes",
+        "syntax": "/dhpk-lite:lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]",
+        "input_kind": "none",
+        "invocation_class": "explicit-only",
+        "effect_authority": "workspace-write",
+        "inputs": [],
+        "actions": [],
+        "options": [
+          {
+            "id": "since",
+            "syntax": "--since=<YYYY-MM-DD>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "First day of the session window"
+          },
+          {
+            "id": "until",
+            "syntax": "--until=<YYYY-MM-DD>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "Last day of the session window, inclusive"
+          },
+          {
+            "id": "project",
+            "syntax": "--project=<dir>",
+            "value_kind": "string",
+            "required": false,
+            "summary": "Limit to one session project directory"
+          }
+        ],
+        "examples": [
+          {
+            "prompt": "/dhpk-lite:lesson-learn --since=2026-11-01 --until=2026-11-30",
+            "summary": "Review one month of sessions and propose improvements"
+          }
+        ]
+      },
+      "usageFingerprint": "7c39e22eeda97183264695be17a1f25e0df8cd188450ea2779bac32015777b81"
+    },
+    {
       "id": "precommit",
       "name": "precommit",
       "usage": {
@@ -1039,7 +1083,7 @@
       "usageFingerprint": "74662b383f8b0e7065d76c754c00cac7e85501018556b80d5b6205898d6e28bd"
     }
   ],
-  "sourceSelectionDigest": "5e22708f516663ccfa24cb1fc8df3168d49121f7b70edc645da5e61e342d2920",
+  "sourceSelectionDigest": "8c603dcbcf54affbdd7d33321bfa562e4a3e9558fc808d4bc57b30be545cb43e",
   "runtimeIndex": {
     "targets": {
       "change-verdict": {
@@ -1202,6 +1246,13 @@
         "invocationClass": "implicit-eligible",
         "command": "$legacy-characterization-tests <input>",
         "codexInvokable": false
+      },
+      "lesson-learn": {
+        "id": "lesson-learn",
+        "publicName": "lesson-learn",
+        "invocationClass": "explicit-only",
+        "command": "/dhpk-lite:lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]",
+        "codexInvokable": true
       },
       "library-author": {
         "id": "library-author",

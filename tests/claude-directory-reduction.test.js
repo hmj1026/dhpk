@@ -185,7 +185,7 @@ test('reviewed omission lists and allowlists match the specification', () => {
   assert.strictEqual(DIRECTORY_PLUGIN_NAME, 'dhpk-lite');
   assert.strictEqual(SKILL_NEXT_MAP_PATH, 'skill-next-map.json');
   assert.strictEqual(reduction.OMITTED_SKILLS, undefined);
-  assert.strictEqual(DIRECTORY_SKILL_NAMES.length, 18);
+  assert.strictEqual(DIRECTORY_SKILL_NAMES.length, 19);
   assert.deepStrictEqual([...OMITTED_AGENTS].sort(), [
     'agy-worker',
     'codex-reasoner',
