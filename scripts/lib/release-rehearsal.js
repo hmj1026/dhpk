@@ -306,7 +306,7 @@ function runProjectSyncPhase({
     },
     upgradeToHead() {
       if (state.status !== 'PASS') return false;
-      const upgradeRun = runInstaller(repoRoot, ['--update', '--force']);
+      const upgradeRun = runInstaller(repoRoot, ['--migrate', '--update', '--force']);
       const upgradeReceipt = readReceipt();
       const ok = upgradeRun.ok && upgradeReceipt && upgradeReceipt.plugin_version === targetVersion && fs.existsSync(thirdPartyFile);
       state.upgrade = {
