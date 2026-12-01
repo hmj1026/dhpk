@@ -4,11 +4,11 @@
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
   "sourceVersion": "0.84.5",
-  "sourceCommit": "885a1dcf0391801ea2052387ec484f0ab4c4144f",
-  "generatedFromCommit": "885a1dcf0391801ea2052387ec484f0ab4c4144f",
-  "generatedFromTree": "e5c9c80448e842424852c9d884aaeacbf4f4e0d0",
-  "inventoryDigest": "ca875e35f3f2c767ad55f44ef59502a865e31d0b1597b333545af9c5c338077e",
-  "inventoryRevision": "sha256:6b98f2584b7ebcee4e620c8cdfc2300160352f99be5a0422a994b434a5230d6a",
+  "sourceCommit": "b52c5e80c11bcb371c19dc4d6d81e0f07b6aabc7",
+  "generatedFromCommit": "b52c5e80c11bcb371c19dc4d6d81e0f07b6aabc7",
+  "generatedFromTree": "18ce68298741957e08200f477775bceff83c16d0",
+  "inventoryDigest": "bb6d3f853027e172a3ef2335b5223585f49785671e49581d8bba58764e5d6a98",
+  "inventoryRevision": "sha256:a77b14559074513f23da16c3a067bb3300eaf4c8dde4cbcbe9ee5423b9e3815a",
   "generatorVersion": "2.4.0",
   "fingerprintAlgorithm": "tree-merkle-v1",
   "selectedSkillIds": [
@@ -21,6 +21,7 @@
     "flow-guide",
     "git-smart-commit",
     "git-worktree",
+    "lesson-learn",
     "precommit",
     "proposal-analyze",
     "release-creator",
@@ -38,6 +39,7 @@
     "flow-guide",
     "git-smart-commit",
     "git-worktree",
+    "lesson-learn",
     "precommit",
     "proposal-analyze",
     "release-creator",
@@ -55,6 +57,7 @@
     "flow-guide",
     "git-smart-commit",
     "git-worktree",
+    "lesson-learn",
     "precommit",
     "proposal-analyze",
     "release-creator",
@@ -72,6 +75,7 @@
     "flow-guide",
     "git-smart-commit",
     "git-worktree",
+    "lesson-learn",
     "precommit",
     "proposal-analyze",
     "release-creator",
@@ -81,7 +85,7 @@
   ],
   "runtimeSupportStableIds": [],
   "marketplacePublication": {
-    "selectionDigest": "5e22708f516663ccfa24cb1fc8df3168d49121f7b70edc645da5e61e342d2920",
+    "selectionDigest": "8c603dcbcf54affbdd7d33321bfa562e4a3e9558fc808d4bc57b30be545cb43e",
     "publicEntryIds": [
       "change-verdict",
       "code-trace",
@@ -92,6 +96,7 @@
       "flow-guide",
       "git-smart-commit",
       "git-worktree",
+      "lesson-learn",
       "precommit",
       "proposal-analyze",
       "release-creator",
@@ -102,7 +107,7 @@
     "hostOnlyIds": []
   },
   "bundledContentProvenance": {
-    "selectionDigest": "5e22708f516663ccfa24cb1fc8df3168d49121f7b70edc645da5e61e342d2920",
+    "selectionDigest": "8c603dcbcf54affbdd7d33321bfa562e4a3e9558fc808d4bc57b30be545cb43e",
     "entryIds": [
       "change-verdict",
       "code-trace",
@@ -113,6 +118,7 @@
       "flow-guide",
       "git-smart-commit",
       "git-worktree",
+      "lesson-learn",
       "precommit",
       "proposal-analyze",
       "release-creator",
@@ -1397,7 +1403,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/codex-usage-catalog.json",
         "destination": "skills/flow-guide/references/codex-usage-catalog.json",
-        "originalGitBlobDigest": "938ca7a64eaa0fa8c4f8e6f175cd97aec0dc6b94"
+        "originalGitBlobDigest": "25047e9fe34fca50737abe854ccf35c47c3c08b9"
       },
       {
         "ownerId": "flow-guide",
@@ -1625,7 +1631,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/progression-tables.md",
         "destination": "skills/flow-guide/references/progression-tables.md",
-        "originalGitBlobDigest": "2cbe21d8c8988aa2107020721db451da34ebc6dc"
+        "originalGitBlobDigest": "43e095039cfd6753a5a8673544cca4a609085363"
       },
       {
         "ownerId": "flow-guide",
@@ -1860,6 +1866,42 @@
         "source": "skills/git-worktree/references/workflow.md",
         "destination": "skills/git-worktree/references/workflow.md",
         "originalGitBlobDigest": "7b0d96aa07b0ef0200b4b1ab88cfc8e787dcf1ad"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "source": "skills/lesson-learn/SKILL.md",
+        "destination": "skills/lesson-learn/SKILL.md",
+        "originalGitBlobDigest": "02ed7cf686d7e1dd7e4903dc97f1d59b3b8129e2"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "source": "skills/lesson-learn/agents/openai.yaml",
+        "destination": "skills/lesson-learn/agents/openai.yaml",
+        "originalGitBlobDigest": "4256fd665fe99d11929fbc87414ca3588ed7aed4"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "source": "skills/lesson-learn/references/categories.md",
+        "destination": "skills/lesson-learn/references/categories.md",
+        "originalGitBlobDigest": "3d758f921fe3fd3ebf32a0f5506d61934419f40e"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "source": "skills/lesson-learn/references/classify-protocol.md",
+        "destination": "skills/lesson-learn/references/classify-protocol.md",
+        "originalGitBlobDigest": "caed209de009103f6f4c372036379f764ea83ae7"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "source": "skills/lesson-learn/scripts/extract.js",
+        "destination": "skills/lesson-learn/scripts/extract.js",
+        "originalGitBlobDigest": "702dcab56e62708dcab993f1bf001fb26e5b6b9f"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "source": "skills/lesson-learn/scripts/lib/transcript-reader.js",
+        "destination": "skills/lesson-learn/scripts/lib/transcript-reader.js",
+        "originalGitBlobDigest": "3e6f007204e321a78c08dc7159453be2f375c9b0"
       },
       {
         "ownerId": "precommit",
@@ -4351,6 +4393,48 @@
         "kind": "entry"
       },
       {
+        "ownerId": "lesson-learn",
+        "skillId": "lesson-learn",
+        "sourcePath": "skills/lesson-learn/SKILL.md",
+        "destination": "skills/lesson-learn/SKILL.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "skillId": "lesson-learn",
+        "sourcePath": "skills/lesson-learn/agents/openai.yaml",
+        "destination": "skills/lesson-learn/agents/openai.yaml",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "skillId": "lesson-learn",
+        "sourcePath": "skills/lesson-learn/references/categories.md",
+        "destination": "skills/lesson-learn/references/categories.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "skillId": "lesson-learn",
+        "sourcePath": "skills/lesson-learn/references/classify-protocol.md",
+        "destination": "skills/lesson-learn/references/classify-protocol.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "skillId": "lesson-learn",
+        "sourcePath": "skills/lesson-learn/scripts/extract.js",
+        "destination": "skills/lesson-learn/scripts/extract.js",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "lesson-learn",
+        "skillId": "lesson-learn",
+        "sourcePath": "skills/lesson-learn/scripts/lib/transcript-reader.js",
+        "destination": "skills/lesson-learn/scripts/lib/transcript-reader.js",
+        "kind": "entry"
+      },
+      {
         "ownerId": "precommit",
         "skillId": "precommit",
         "sourcePath": "skills/precommit/SKILL.md",
@@ -4940,9 +5024,10 @@
     "diff-review": "3a8a32cd32356d94cc26a6a790033f054bf411840d52de3bf956e6efa6fd3d73",
     "doc-maintain": "a606ad626865600214a7d00c1703a5ab3d852d07583f0f5385b043068764aeb6",
     "flow-drive": "2e01b162b89f6f9208881882779f92fd68c3579e0373246a213396922b62658e",
-    "flow-guide": "0a5da8fff56fa1da92e89c8bced62228e718d4c916a247a24c214fe5a231bbf8",
+    "flow-guide": "656cf6b677501a4658a64d839add900399c73f0afd1efef357a2e5601be3ec3a",
     "git-smart-commit": "bba14c6579dc9bcb9f80e0cb5180997c9b836d67f8f23cb65ca3b8fcd3f95fea",
     "git-worktree": "937ecd20112e34ac279e56ba9de95e7c533fdb9b7c0d82b9661496e3d8651388",
+    "lesson-learn": "4b00db1989eb97cd13a2cc61e4efd5f3ed441be4264c8bf3cfadcad97c53ba01",
     "precommit": "86dbc4b393ec4c09ff38e04f66fd8504baa87017c2f9cfe2d9ac65831ee0a090",
     "proposal-analyze": "30beae79ada0acb4ee2906a99abf5029e36dcf5a411fa3cb573319b429884bd4",
     "release-creator": "3d4ca5ad428c3d0d6d1d625b020fba5940ccfd672da6b85b4076b2d4b8db3e4b",
@@ -4952,7 +5037,7 @@
   },
   "installation": {
     "schema": "dhpk.installation-receipt.v1",
-    "planId": "6f1cb38fbc199703ef4f1e232145de554eaa10d688a69bd057963ed38feb5e9a",
+    "planId": "661dc65f70446c02edd1bb5e3009651a2805f8f30ef54245671064b7cb09ae4e",
     "scope": "project",
     "profileId": "codex-native",
     "selectedStableIds": [
@@ -4965,6 +5050,7 @@
       "flow-guide",
       "git-smart-commit",
       "git-worktree",
+      "lesson-learn",
       "precommit",
       "proposal-analyze",
       "release-creator",
@@ -4983,6 +5069,7 @@
         "flow-guide",
         "git-smart-commit",
         "git-worktree",
+        "lesson-learn",
         "precommit",
         "proposal-analyze",
         "release-creator",
@@ -4998,10 +5085,10 @@
       ]
     },
     "fingerprints": {
-      "plan": "6f1cb38fbc199703ef4f1e232145de554eaa10d688a69bd057963ed38feb5e9a",
-      "inventory": "ca875e35f3f2c767ad55f44ef59502a865e31d0b1597b333545af9c5c338077e"
+      "plan": "661dc65f70446c02edd1bb5e3009651a2805f8f30ef54245671064b7cb09ae4e",
+      "inventory": "bb6d3f853027e172a3ef2335b5223585f49785671e49581d8bba58764e5d6a98"
     },
-    "rollbackIdentity": "36edb11131d3e1d2b01d353896b6cd72d3afdbebfcaf49d3ae297086d04322c8"
+    "rollbackIdentity": "2e697c57f963aba190b57fdf2297756b284120b590bab916772204b14e879b3f"
   },
   "routingProjection": {
     "schema": "dhpk.skill-routing-projection.v1",
@@ -5701,6 +5788,45 @@
         }
       ]
     },
+    "lesson-learn": {
+      "display_name": "Lesson Learn",
+      "summary": "Review agent session logs and propose evidence-backed fixes",
+      "syntax": "$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]",
+      "input_kind": "none",
+      "invocation_class": "explicit-only",
+      "effect_authority": "workspace-write",
+      "inputs": [],
+      "actions": [],
+      "options": [
+        {
+          "id": "since",
+          "syntax": "--since=<YYYY-MM-DD>",
+          "value_kind": "string",
+          "required": true,
+          "summary": "First day of the session window"
+        },
+        {
+          "id": "until",
+          "syntax": "--until=<YYYY-MM-DD>",
+          "value_kind": "string",
+          "required": true,
+          "summary": "Last day of the session window, inclusive"
+        },
+        {
+          "id": "project",
+          "syntax": "--project=<dir>",
+          "value_kind": "string",
+          "required": false,
+          "summary": "Limit to one session project directory"
+        }
+      ],
+      "examples": [
+        {
+          "prompt": "$lesson-learn --since=2026-11-01 --until=2026-11-30",
+          "summary": "Review one month of sessions and propose improvements"
+        }
+      ]
+    },
     "precommit": {
       "display_name": "Precommit",
       "summary": "Run the packaged deterministic pre-commit pipeline",
@@ -5982,6 +6108,7 @@
     "flow-guide": "5651f5d6d7823e350a348c7f34d0c07711e70acbb676ad755e61118a1f6e4bb5",
     "git-smart-commit": "bf7f04db7306d231b79a4e95374595c27fd56c8cd665f04394085a23af15b9f5",
     "git-worktree": "19a9b67ed3aa298fcc3751cfb899180cc488f4c001376a7674dffb5c6d43d689",
+    "lesson-learn": "7c39e22eeda97183264695be17a1f25e0df8cd188450ea2779bac32015777b81",
     "precommit": "aaf9311f021b41665056b6fdb7ffe3762853b3d72efc4354395d0437053f3e4e",
     "proposal-analyze": "89e3a151663d1389f14f9c10b547d09fb58dee3ab10a126491f546f0070f5e33",
     "release-creator": "7e3c907d8a22657cdfb8f3ba4f4962b13368f6621905bf23e9b8210ef8ae0e8c",
@@ -6001,6 +6128,7 @@
     "flow-guide",
     "git-smart-commit",
     "git-worktree",
+    "lesson-learn",
     "precommit",
     "proposal-analyze",
     "release-creator",
@@ -6018,6 +6146,7 @@
     "flow-guide",
     "git-smart-commit",
     "git-worktree",
+    "lesson-learn",
     "precommit",
     "proposal-analyze",
     "release-creator",
@@ -6035,6 +6164,7 @@
     "flow-guide",
     "git-smart-commit",
     "git-worktree",
+    "lesson-learn",
     "precommit",
     "proposal-analyze",
     "release-creator",
@@ -6044,6 +6174,6 @@
   ],
   "compatibilityMode": "profile",
   "selectionPolicyVersion": "dhpk.capability-bundle-selection.v1",
-  "selectionFingerprint": "99d411e092b9783b21436c25cba454bf6dcaf6304445e0a6bf65b931291d408c",
-  "surfaceSelectionFingerprint": "fc6d0ef609e59642cb8e4277d996fb94d188dcdc673cc30cee66c9aedad15aa2"
+  "selectionFingerprint": "4a5ad44d86c9f6cd3b36c81d31698a8900cfb8689af83e997ac1ceb3213c7ace",
+  "surfaceSelectionFingerprint": "7af6d7b825b279f6f4ce4c4b76ac2303bb217669e62905548b0c6a109dbeecc0"
 }

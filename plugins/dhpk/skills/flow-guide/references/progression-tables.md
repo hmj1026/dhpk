@@ -39,6 +39,11 @@ Agent fallback only. The next analyzer follows canonical frontmatter declaration
 | git-smart-commit | BLOCKED | none |
 | git-smart-commit | NOT_RUN | none |
 | git-smart-commit | UNAVAILABLE | none |
+| lesson-learn | PASS | none |
+| lesson-learn | FAIL | none |
+| lesson-learn | BLOCKED | none |
+| lesson-learn | NOT_RUN | none |
+| lesson-learn | UNAVAILABLE | none |
 | opsx-apply-resume | PASS | none |
 | opsx-apply-resume | FAIL | none |
 | opsx-apply-resume | BLOCKED | none |
