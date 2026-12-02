@@ -1,7 +1,6 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const { test, run } = require('./_lib/tinytest');
 const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
