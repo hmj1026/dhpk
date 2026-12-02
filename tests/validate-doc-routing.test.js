@@ -121,4 +121,29 @@ test('retired route: successor on the adjacent wrapped line passes', () => {
   });
 });
 
+test('retired route: successor in an unrelated next sentence still fails', () => {
+  withFixture({ 'docs/a.md': 'Use `code-trace` for diagnosis.\nSee `failure-diagnose` elsewhere.\n' }, (r) => {
+    assert.strictEqual(r.status, 1, r.output);
+    assert.match(r.output, /docs\/a\.md:1: retired route/);
+  });
+});
+
+test('root-cause keyword with code-trace fails', () => {
+  withFixture({ 'docs/a.md': 'Unknown root cause: route to `$code-trace` first.\n' }, (r) => {
+    assert.strictEqual(r.status, 1, r.output);
+  });
+});
+
+test('unparseable distribution.yaml fails with its file name', () => {
+  const tmp = writeFixture({});
+  try {
+    fs.writeFileSync(path.join(tmp, 'skills', 'code-trace', 'distribution.yaml'), '{ not json');
+    const r = runValidator(tmp);
+    assert.strictEqual(r.status, 1, r.output);
+    assert.match(r.output, /skills\/code-trace\/distribution\.yaml: cannot parse/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 run('validate-doc-routing');

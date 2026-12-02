@@ -29,7 +29,7 @@ independently discovered; otherwise hand the boundary question to the available
 | Phase | Default route | Explicit optional backend or second opinion |
 |------|---------------|----------------------------------------------|
 | Planning（跨模組 / DDD） | `module-design --mode design` | `--mode review\|compare\|adversarial`；需要額外 CLI 視角時使用 `--second-opinion=codex-exec` |
-| Planning（根因未知） | `failure-diagnose` | `code-trace --dual` 的 isolated perspective，或明確使用 `--second-opinion=codex-exec`；多重原因才使用 `module-design --mode adversarial` |
+| Planning（根因未知） | `failure-diagnose` | 多重原因才使用 `module-design --mode adversarial` |
 | Implementation hand-off | `flow-drive`（current Host and Model） | Flow Drive 不提供 CLI selector；需要額外 blind 意見時使用支援此能力的獨立 owner |
 | Test gate | `tdd-workflow` + `change-verdict` | 依 owner 支援度選 isolated reviewer；或明確使用 `--second-opinion=codex-exec` |
 | Review gate | `change-verdict`（current model） | `change-verdict --backend cli`；額外意見使用 owner 支援的 `--second-opinion=codex-exec` |

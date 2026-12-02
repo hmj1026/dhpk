@@ -65,7 +65,9 @@ function collectDocs(root) {
     && !EXCLUDED_PREFIXES.some((p) => rel.startsWith(p)));
 }
 
-function loadSkills(root) {
+// distribution.yaml files are JSON documents; a parse failure must fail the
+// validator (reported in `errors`) rather than silently disable the mode check.
+function loadSkills(root, errors) {
   const skills = new Map();
   const dir = path.join(root, 'skills');
   let entries = [];
@@ -84,7 +86,7 @@ function loadSkills(root) {
       const mode = options.find((o) => o && o.id === 'mode');
       if (mode && Array.isArray(mode.enum_values)) modes = new Set(mode.enum_values);
     } catch (e) {
-      modes = null;
+      errors.push(`${path.relative(root, file)}: cannot parse distribution document: ${e.message}`);
     }
     skills.set(entry.name, modes);
   }
@@ -129,8 +131,21 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// A wrapped sentence may name the successor on the adjacent line, so the
-// successor check looks at `context` (previous, current, next line).
+function endsSentence(line) {
+  return /(?:[.。|:：]|^\s*)$/.test(line.trimEnd());
+}
+
+// Text of the sentence a line belongs to: the line itself, plus the next line
+// when this line does not end a sentence, plus the previous line when that one
+// does not end a sentence.
+function sentenceContext(lines, i) {
+  const parts = [lines[i]];
+  if (i + 1 < lines.length && !endsSentence(lines[i])) parts.push(lines[i + 1]);
+  if (i > 0 && !endsSentence(lines[i - 1])) parts.unshift(lines[i - 1]);
+  return parts.join('\n');
+}
+
+// The successor check looks at `context`, the sentence text around the line.
 function checkRetired(line, routes, context = line) {
   const problems = [];
   const lower = line.toLowerCase();
@@ -160,15 +175,15 @@ function checkLine(line, skills, agents, routes = [], context = line) {
 }
 
 function validateRepository(root) {
-  const skills = loadSkills(root);
+  const errors = [];
+  const skills = loadSkills(root, errors);
   const agents = loadAgents(root);
   const routes = loadRetiredRoutes(root);
   const docs = collectDocs(root);
-  const errors = [];
   for (const rel of docs) {
     const lines = fs.readFileSync(path.join(root, rel), 'utf8').split('\n');
     lines.forEach((line, i) => {
-      for (const problem of checkLine(line, skills, agents, routes, lines.slice(Math.max(0, i - 1), i + 2).join('\n'))) {
+      for (const problem of checkLine(line, skills, agents, routes, sentenceContext(lines, i))) {
         errors.push(`${rel}:${i + 1}: ${problem}`);
       }
     });
