@@ -4,12 +4,60 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test, run } = require('./_lib/tinytest');
 const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
-const { buildCursorExtension, KNOWN_GAPS } = require('../scripts/build/cursor-extension');
+const {
+  buildCursorExtension,
+  extractKernelSections,
+  KERNEL_SECTIONS,
+  KNOWN_GAPS,
+} = require('../scripts/build/cursor-extension');
 
 const root = path.resolve(__dirname, '..');
 const inventory = require('../manifests/distribution-inventory.json');
 const version = '1.2.3';
 const rootReference = '${CURSOR_PLUGIN_ROOT}/';
+const KERNEL_START = '<!-- dhpk:rule-kernel:start (subagent subset generated from rules/execution-policy-kernel.md; do not edit) -->';
+const KERNEL_END = '<!-- dhpk:rule-kernel:end -->';
+const FULL_POLICY_LINE = 'Full policy: ' + rootReference + 'com.cursor/rules/execution-policy.mdc';
+
+// Removes the generated kernel section (and its separating blank line) from an agent body.
+function stripKernel(body) {
+  const start = body.indexOf(KERNEL_START);
+  if (start === -1) return body;
+  const end = body.indexOf(KERNEL_END);
+  return body.slice(0, start - 1) + body.slice(end + KERNEL_END.length + 1);
+}
+
+test('every Cursor agent embeds the execution-policy kernel subset exactly once', () => {
+  const output = buildCursorExtension({ root, inventory, version });
+  const agents = [...output].filter(([relPath]) => /^com\.cursor\/agents\/[^/]+\.md$/.test(relPath));
+  assert.ok(agents.length > 0);
+  for (const [relPath, { content }] of agents) {
+    const body = content.toString();
+    assert.equal(body.split(KERNEL_START).length - 1, 1, relPath);
+    assert.equal(body.split(KERNEL_END).length - 1, 1, relPath);
+    const start = body.indexOf(KERNEL_START);
+    const end = body.indexOf(KERNEL_END);
+    assert.ok(start < end, relPath);
+    const section = body.slice(start, end + KERNEL_END.length);
+    for (const name of KERNEL_SECTIONS) assert.ok(section.includes(`## ${name}\n`), `${relPath} lacks ${name}`);
+    for (const absent of ['Invocation and route boundary', 'Planning and composition', 'Conditional references', 'POLICY_BUNDLE_ROOT']) {
+      assert.ok(!section.includes(absent), `${relPath} embeds ${absent}`);
+    }
+    assert.ok(section.includes(FULL_POLICY_LINE), relPath);
+    assert.ok(body.endsWith(KERNEL_END + '\n'), relPath);
+    const size = Buffer.byteLength(section);
+    assert.ok(size < 2500, `${relPath} kernel section is ${size} bytes`);
+  }
+});
+
+test('kernel extraction keeps the allowlisted sections in order and drops the rest', () => {
+  const text = '# T\n\npre\n\n## B\n\nb1\n\n## X\n\nx\n\n## A\n\na1\na2\n';
+  assert.equal(extractKernelSections(text, ['A', 'B']), '## A\n\na1\na2\n\n## B\n\nb1');
+});
+
+test('kernel extraction throws when an allowlisted heading is missing', () => {
+  assert.throws(() => extractKernelSections('# T\n\n## A\n\na\n', ['A', 'Gone']), /"Gone" is missing/);
+});
 
 test('Cursor extension preserves the native documents and relocates the plugin paths', () => {
   const options = { root, inventory, version };
@@ -40,7 +88,7 @@ test('Cursor extension preserves the native documents and relocates the plugin p
   for (const { destination, content, mode } of [...documents, ...trapFiles]) {
     const projected = output.get('com.cursor/' + destination);
     assert.equal(projected.mode, mode, destination);
-    const body = projected.content.toString();
+    const body = stripKernel(projected.content.toString());
     const expected = content.toString().replace(
       /\$\{CURSOR_PLUGIN_ROOT\}\/(?=(?:rules|agent-traps|agents)\/)/g,
       rootReference + 'com.cursor/',
