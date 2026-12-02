@@ -54,7 +54,9 @@ test('Cursor extension preserves the native documents and relocates the plugin p
   }
 
   const manifest = JSON.parse(output.get(manifestPath).content);
-  assert.equal(manifest.name, compiled.manifest.name);
+  // The Portable Core plugin is named dhpk on every Host (ADR-0045).
+  assert.equal(manifest.name, 'dhpk');
+  assert.doesNotMatch(manifest.description, /projection/i);
   assert.equal(manifest.version, version);
   assert.equal(manifest.agents, './com.cursor/agents/');
   assert.equal(manifest.rules, './com.cursor/rules/');

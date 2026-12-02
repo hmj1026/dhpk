@@ -41,6 +41,9 @@ function buildCursorExtension({ root, inventory, version }) {
   entries.push(['.cursor-plugin/plugin.json', {
     content: JSON.stringify({
       ...manifest,
+      // The Portable Core plugin is named dhpk on every Host (ADR-0045).
+      name: 'dhpk',
+      description: 'Reusable software-development workflows, role-based subagents, and rules for Cursor.',
       agents: './com.cursor/agents/',
       rules: './com.cursor/rules/',
       skills: './skills/',
