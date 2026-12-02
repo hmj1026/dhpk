@@ -7,6 +7,7 @@ import re
 import shlex
 
 from command_git_gate import InspectResult, norm_path
+import command_shapes
 import credential_policy
 import credential_verdict as verdict
 
@@ -205,9 +206,11 @@ def _extract_inline_payloads(inspect_res):
     return payloads
 
 
-def evaluate_guard(command, env, cwd, inspect_res=None):
+def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
     """Run credential verdict + unsupported syntax + destructive Patterns 1..6.
 
+    `shape` is an allowlisted command shape (#1682, ADR 0046); when its own proof holds it replaces the
+    credential verdict. The destructive checks always run.
     Returns (exit_code, stderr_msg). Caller enforces fail-closed try/except!
     """
     if env.get('DHPK_CREDENTIAL_CONFIG_ERROR') == '1':
@@ -222,7 +225,10 @@ def evaluate_guard(command, env, cwd, inspect_res=None):
         msg = verdict.inspection_failure('policy').message()
         return 2, f'[bash-guard] blocked: {msg}\n'
 
-    cred = credential_policy.analyze(command, patterns, cwd)
+    if shape is not None and command_shapes.shape_allows(shape, patterns):
+        cred = verdict.allow()
+    else:
+        cred = credential_policy.analyze(command, patterns, cwd)
     if not cred.allowed:
         return 2, f'[bash-guard] blocked: {cred.message()}\n'
 
@@ -255,7 +261,10 @@ def evaluate_guard(command, env, cwd, inspect_res=None):
                 return 2, err + '\n'
 
     # Check literal string arguments inside inline scripts (python -c, node -e, ...)
-    for code in _extract_inline_payloads(inspect_res):
+    payloads = _extract_inline_payloads(inspect_res)
+    if shape is not None and shape.kind == command_shapes.RUNNER_HEREDOC:
+        payloads.append(shape.body)
+    for code in payloads:
         if re.search(r'(curl|wget|fetch)\b[^|]*\|\s*(sh|bash|zsh|dash)\b', code):
             return 2, '[bash-guard] blocked: piping remote download into shell execution.\n'
         if re.search(r'\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+)+(\/|\/etc|\/usr|\/var|\/Users|\/home|~|\$HOME)\b', code):
@@ -264,5 +273,8 @@ def evaluate_guard(command, env, cwd, inspect_res=None):
             return 2, '[bash-guard] blocked: world-writable permission (chmod 777/666).\n'
         if re.search(r'\bgit\b[^;\n]*--(no-verify)\b', code):
             return 2, '[bash-guard] blocked: --no-verify / -n on git commit/push/merge skips verification hooks; run without --no-verify.\n'
+        for m in re.finditer(r'(?:^|\s)>>?\s*\|?\s*([^\s;&|()\'"]+)', code):
+            if _env_target_is_secret(m.group(1)):
+                return 2, f'[bash-guard] blocked: writing to .env via shell redirection/tee ({m.group(1)}).\n'
 
     return 0, ''

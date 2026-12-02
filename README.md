@@ -138,7 +138,7 @@ After installation, daily development follows this 5-step standard workflow (usi
    ```text
    /dhpk:flow-guide route how does the login flow work        # deterministic route to code-trace; advice only
    /dhpk:flow-guide route --go how does the login flow work  # one bounded handoff; code-trace is implicit-eligible
-   /dhpk:code-trace --mode diagnose login redirect loop      # root-cause failure evidence
+   /dhpk:failure-diagnose login redirect loop                        # root-cause failure evidence
    ```
 2. **Implement Confirmed Work**: Once requirements and boundaries are settled, invoke implementation (or lead test-first via `tdd-workflow`):
    ```text

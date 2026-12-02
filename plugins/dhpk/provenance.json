@@ -3,12 +3,12 @@
   "surface": "codex-native",
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
-  "sourceVersion": "0.85.0",
-  "sourceCommit": "2f1ddd0ee55c56e63844b7da85201e9ee53dffd3",
-  "generatedFromCommit": "2f1ddd0ee55c56e63844b7da85201e9ee53dffd3",
-  "generatedFromTree": "29d0408f6fb7bf3b56a221c80a77976b66a675c5",
-  "inventoryDigest": "5a941126a037e680afbff8850a5e0061584c63933c2a01b1d2cc4dbf4938801b",
-  "inventoryRevision": "sha256:ffdacccd773870342ddb8568675e8f6957d132076aa8d01eab4848d92fac2234",
+  "sourceVersion": "0.86.0",
+  "sourceCommit": "9d0f67cd80d23e52975283df319528f29efc1dca",
+  "generatedFromCommit": "9d0f67cd80d23e52975283df319528f29efc1dca",
+  "generatedFromTree": "e58a09b3b2a841ab8d4ec5171987017cd4c73a23",
+  "inventoryDigest": "110e3cfb28ce35ae6b3e9b4b2936b73dc9b582185f518c97e2f67cad47739109",
+  "inventoryRevision": "sha256:668e2e7752c0d31fd90e6667916217c229c6a893f43034fc3bd6fed3ec330118",
   "generatorVersion": "2.4.0",
   "fingerprintAlgorithm": "tree-merkle-v1",
   "selectedSkillIds": [
@@ -17,6 +17,7 @@
     "create-pr",
     "diff-review",
     "doc-maintain",
+    "failure-diagnose",
     "flow-drive",
     "flow-guide",
     "git-smart-commit",
@@ -35,6 +36,7 @@
     "create-pr",
     "diff-review",
     "doc-maintain",
+    "failure-diagnose",
     "flow-drive",
     "flow-guide",
     "git-smart-commit",
@@ -53,6 +55,7 @@
     "create-pr",
     "diff-review",
     "doc-maintain",
+    "failure-diagnose",
     "flow-drive",
     "flow-guide",
     "git-smart-commit",
@@ -71,6 +74,7 @@
     "create-pr",
     "diff-review",
     "doc-maintain",
+    "failure-diagnose",
     "flow-drive",
     "flow-guide",
     "git-smart-commit",
@@ -85,13 +89,14 @@
   ],
   "runtimeSupportStableIds": [],
   "marketplacePublication": {
-    "selectionDigest": "8c603dcbcf54affbdd7d33321bfa562e4a3e9558fc808d4bc57b30be545cb43e",
+    "selectionDigest": "8f1ed9ae9d73ea2658179250c4b1eaeaab539061d32b0e2870558bb04033bdd0",
     "publicEntryIds": [
       "change-verdict",
       "code-trace",
       "create-pr",
       "diff-review",
       "doc-maintain",
+      "failure-diagnose",
       "flow-drive",
       "flow-guide",
       "git-smart-commit",
@@ -107,13 +112,14 @@
     "hostOnlyIds": []
   },
   "bundledContentProvenance": {
-    "selectionDigest": "8c603dcbcf54affbdd7d33321bfa562e4a3e9558fc808d4bc57b30be545cb43e",
+    "selectionDigest": "8f1ed9ae9d73ea2658179250c4b1eaeaab539061d32b0e2870558bb04033bdd0",
     "entryIds": [
       "change-verdict",
       "code-trace",
       "create-pr",
       "diff-review",
       "doc-maintain",
+      "failure-diagnose",
       "flow-drive",
       "flow-guide",
       "git-smart-commit",
@@ -347,67 +353,13 @@
         "ownerId": "code-trace",
         "source": "skills/code-trace/SKILL.md",
         "destination": "skills/code-trace/SKILL.md",
-        "originalGitBlobDigest": "31360523111b7949f529a40dcaa8006861735b83"
+        "originalGitBlobDigest": "0e8004a60e9e91fbb38c4b4d654f850570e4b930"
       },
       {
         "ownerId": "code-trace",
         "source": "skills/code-trace/agents/openai.yaml",
         "destination": "skills/code-trace/agents/openai.yaml",
         "originalGitBlobDigest": "5470072625cc8b5644ef3aff6a0939007a598ac4"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/references/diagnose/checklists.md",
-        "destination": "skills/code-trace/references/diagnose/checklists.md",
-        "originalGitBlobDigest": "010352f94b8d1d58a3db0772c4fd5dec617fe4d4"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/references/diagnose/condition-based-waiting.md",
-        "destination": "skills/code-trace/references/diagnose/condition-based-waiting.md",
-        "originalGitBlobDigest": "2bd90b641b97c2f03d0fc5ac4cdd191636bfdce0"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/references/diagnose/defense-in-depth.md",
-        "destination": "skills/code-trace/references/diagnose/defense-in-depth.md",
-        "originalGitBlobDigest": "e36627fcbc35a49d9ebef71bf04003284f613f36"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/references/diagnose/examples.md",
-        "destination": "skills/code-trace/references/diagnose/examples.md",
-        "originalGitBlobDigest": "c93e9453a753cc330c4ad69d752ce8fa84286995"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/references/diagnose/phase-templates.md",
-        "destination": "skills/code-trace/references/diagnose/phase-templates.md",
-        "originalGitBlobDigest": "af0f22481ca28136afae7243d5dce17fca8c01e3"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/references/diagnose/reproduction-evidence.md",
-        "destination": "skills/code-trace/references/diagnose/reproduction-evidence.md",
-        "originalGitBlobDigest": "2b6469374fa73869ddd285c54b31f771e060f114"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/references/diagnose/root-cause-tracing.md",
-        "destination": "skills/code-trace/references/diagnose/root-cause-tracing.md",
-        "originalGitBlobDigest": "bfe352dde0dab65f1727b7d78498dfa6fe3bebd7"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/references/diagnose/scripts.md",
-        "destination": "skills/code-trace/references/diagnose/scripts.md",
-        "originalGitBlobDigest": "a62b056a52ff6aaa3a121d4e07fc6964dd1e505b"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/references/diagnose/wait-for-helper.ts",
-        "destination": "skills/code-trace/references/diagnose/wait-for-helper.ts",
-        "originalGitBlobDigest": "bfa06934778f36a437b4f5e29cfddbec9ea8af1f"
       },
       {
         "ownerId": "code-trace",
@@ -420,6 +372,18 @@
         "source": "skills/code-trace/references/explore/explain.md",
         "destination": "skills/code-trace/references/explore/explain.md",
         "originalGitBlobDigest": "eae0ab24becccd82285e298c0c25076a07e9c106"
+      },
+      {
+        "ownerId": "code-trace",
+        "source": "skills/code-trace/references/explore/root-cause-tracing.md",
+        "destination": "skills/code-trace/references/explore/root-cause-tracing.md",
+        "originalGitBlobDigest": "d9dac5a98c121f72dd1a1d69bc57a75a441703dd"
+      },
+      {
+        "ownerId": "code-trace",
+        "source": "skills/code-trace/references/explore/scripts.md",
+        "destination": "skills/code-trace/references/explore/scripts.md",
+        "originalGitBlobDigest": "482a39d8d0b7e0c26b9ec9a9d2e20b0b2daf3324"
       },
       {
         "ownerId": "code-trace",
@@ -489,38 +453,32 @@
       },
       {
         "ownerId": "code-trace",
-        "source": "skills/code-trace/scripts/diagnose/analyze-function-calls.sh",
-        "destination": "skills/code-trace/scripts/diagnose/analyze-function-calls.sh",
+        "source": "skills/code-trace/scripts/explore/analyze-function-calls.sh",
+        "destination": "skills/code-trace/scripts/explore/analyze-function-calls.sh",
         "originalGitBlobDigest": "0256dd8ef2e05ffc56aeadd07c0286958a4170ea"
       },
       {
         "ownerId": "code-trace",
-        "source": "skills/code-trace/scripts/diagnose/check-tools.sh",
-        "destination": "skills/code-trace/scripts/diagnose/check-tools.sh",
+        "source": "skills/code-trace/scripts/explore/check-tools.sh",
+        "destination": "skills/code-trace/scripts/explore/check-tools.sh",
         "originalGitBlobDigest": "93e6fc6036e20f73f679f1559fff577e6682b827"
       },
       {
         "ownerId": "code-trace",
-        "source": "skills/code-trace/scripts/diagnose/find-polluter.sh",
-        "destination": "skills/code-trace/scripts/diagnose/find-polluter.sh",
-        "originalGitBlobDigest": "c5a9e147df84d4d739ae415819d60050e78429a1"
-      },
-      {
-        "ownerId": "code-trace",
-        "source": "skills/code-trace/scripts/diagnose/generate-flow-diagram.sh",
-        "destination": "skills/code-trace/scripts/diagnose/generate-flow-diagram.sh",
+        "source": "skills/code-trace/scripts/explore/generate-flow-diagram.sh",
+        "destination": "skills/code-trace/scripts/explore/generate-flow-diagram.sh",
         "originalGitBlobDigest": "984dc63671163402957f7c0c21cd8ce111158ac5"
       },
       {
         "ownerId": "code-trace",
-        "source": "skills/code-trace/scripts/diagnose/search-database-queries.sh",
-        "destination": "skills/code-trace/scripts/diagnose/search-database-queries.sh",
+        "source": "skills/code-trace/scripts/explore/search-database-queries.sh",
+        "destination": "skills/code-trace/scripts/explore/search-database-queries.sh",
         "originalGitBlobDigest": "09787a57eae5dca09a0564903749a7a2144eb510"
       },
       {
         "ownerId": "code-trace",
-        "source": "skills/code-trace/scripts/diagnose/trace-data-flow.sh",
-        "destination": "skills/code-trace/scripts/diagnose/trace-data-flow.sh",
+        "source": "skills/code-trace/scripts/explore/trace-data-flow.sh",
+        "destination": "skills/code-trace/scripts/explore/trace-data-flow.sh",
         "originalGitBlobDigest": "14879a07b6e2ac1a3cf3e842bc6b409a4645b40b"
       },
       {
@@ -626,10 +584,70 @@
         "originalGitBlobDigest": "e6057aee2bf5876c6b398fc60be30b16be004017"
       },
       {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/SKILL.md",
+        "destination": "skills/failure-diagnose/SKILL.md",
+        "originalGitBlobDigest": "10cef32026250ffa6137f98cd3922924cb2f327a"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/agents/openai.yaml",
+        "destination": "skills/failure-diagnose/agents/openai.yaml",
+        "originalGitBlobDigest": "145ef2c4fabb67227e8f3157c59468f054123d41"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/references/checklists.md",
+        "destination": "skills/failure-diagnose/references/checklists.md",
+        "originalGitBlobDigest": "ca40af47bc6d39524697da22f54485b242c3b88d"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/references/condition-based-waiting.md",
+        "destination": "skills/failure-diagnose/references/condition-based-waiting.md",
+        "originalGitBlobDigest": "c323cc23493967ae3c81912968afa76d0992e160"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/references/examples.md",
+        "destination": "skills/failure-diagnose/references/examples.md",
+        "originalGitBlobDigest": "ae3fb0d06a3eba766f7de20cf65384069c4dab67"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/references/feedback-loops.md",
+        "destination": "skills/failure-diagnose/references/feedback-loops.md",
+        "originalGitBlobDigest": "9708190b2132dda8d3c4cda240276eaed1a1f474"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/references/phase-templates.md",
+        "destination": "skills/failure-diagnose/references/phase-templates.md",
+        "originalGitBlobDigest": "73b6e2f81ec20a7f4fd043cca569b9bda34658cd"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/references/reproduction-evidence.md",
+        "destination": "skills/failure-diagnose/references/reproduction-evidence.md",
+        "originalGitBlobDigest": "1d20d66d302c2c0ee61461a9ea35ee490c9c19d2"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/references/wait-for-helper.ts",
+        "destination": "skills/failure-diagnose/references/wait-for-helper.ts",
+        "originalGitBlobDigest": "bfa06934778f36a437b4f5e29cfddbec9ea8af1f"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "source": "skills/failure-diagnose/scripts/find-polluter.sh",
+        "destination": "skills/failure-diagnose/scripts/find-polluter.sh",
+        "originalGitBlobDigest": "c5a9e147df84d4d739ae415819d60050e78429a1"
+      },
+      {
         "ownerId": "flow-drive",
         "source": "skills/flow-drive/SKILL.md",
         "destination": "skills/flow-drive/SKILL.md",
-        "originalGitBlobDigest": "3b2f475a2f76ca74f2149b1b1fde16a1f981ce9b"
+        "originalGitBlobDigest": "357d63178a7e6441c529a8f868a019721edd5b5d"
       },
       {
         "ownerId": "flow-drive",
@@ -1307,7 +1325,7 @@
         "ownerId": "flow-drive",
         "source": "skills/yii1/references/development.md",
         "destination": "skills/flow-drive/references/yii1/references/development.md",
-        "originalGitBlobDigest": "cc111728692210b4305aa52a8ee839201403e598"
+        "originalGitBlobDigest": "89ca6cf6396c44c7591ca81c12431e52a4fa1088"
       },
       {
         "ownerId": "flow-drive",
@@ -1349,7 +1367,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/SKILL.md",
         "destination": "skills/flow-guide/SKILL.md",
-        "originalGitBlobDigest": "f1400d5d96a6f4e4fb9588277f65a7021f9c8f4e"
+        "originalGitBlobDigest": "cdd374b987911df121270487768d3b247b293d06"
       },
       {
         "ownerId": "flow-guide",
@@ -1379,7 +1397,7 @@
         "ownerId": "flow-guide",
         "source": "rules/execution-policy.md",
         "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-        "originalGitBlobDigest": "c68b319de37342f8736bc5369959f440dcf9c851"
+        "originalGitBlobDigest": "b397717f2cd882ec0da0e71c4d38be6797f88234"
       },
       {
         "ownerId": "flow-guide",
@@ -1397,13 +1415,13 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/codex-mode.md",
         "destination": "skills/flow-guide/references/codex-mode.md",
-        "originalGitBlobDigest": "2b0372178446c711d152639b8e36102b1adfacac"
+        "originalGitBlobDigest": "3c742834fc3c43b6271387386141590e3b58bcb9"
       },
       {
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/codex-usage-catalog.json",
         "destination": "skills/flow-guide/references/codex-usage-catalog.json",
-        "originalGitBlobDigest": "25047e9fe34fca50737abe854ccf35c47c3c08b9"
+        "originalGitBlobDigest": "ff6f1b3ea4249181fbb38f549a2f2cf7694a1d68"
       },
       {
         "ownerId": "flow-guide",
@@ -1475,7 +1493,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
         "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-        "originalGitBlobDigest": "c68b319de37342f8736bc5369959f440dcf9c851"
+        "originalGitBlobDigest": "b397717f2cd882ec0da0e71c4d38be6797f88234"
       },
       {
         "ownerId": "flow-guide",
@@ -1583,7 +1601,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/handoff-and-verification.md",
         "destination": "skills/flow-guide/references/handoff-and-verification.md",
-        "originalGitBlobDigest": "340a720b548f5534d96f9305aecce94f09609e10"
+        "originalGitBlobDigest": "ad0692818d7ed17a2cb1ae9910c1d9d62627e438"
       },
       {
         "ownerId": "flow-guide",
@@ -1631,7 +1649,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/progression-tables.md",
         "destination": "skills/flow-guide/references/progression-tables.md",
-        "originalGitBlobDigest": "43e095039cfd6753a5a8673544cca4a609085363"
+        "originalGitBlobDigest": "0c217471b40959f79338225b87096cd32925267d"
       },
       {
         "ownerId": "flow-guide",
@@ -1673,7 +1691,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/task-modes.md",
         "destination": "skills/flow-guide/references/task-modes.md",
-        "originalGitBlobDigest": "23236686c1deb27a9c22ef34aab93785f7811361"
+        "originalGitBlobDigest": "bf9513dc63574c2f0d4937661bb5ace477a61416"
       },
       {
         "ownerId": "flow-guide",
@@ -1697,7 +1715,7 @@
         "ownerId": "flow-guide",
         "source": "skills/flow-guide/references/workflow-bugfix.md",
         "destination": "skills/flow-guide/references/workflow-bugfix.md",
-        "originalGitBlobDigest": "743fe7ea3105da59f2c16ea59e9200513328788c"
+        "originalGitBlobDigest": "af44c01bf83acc20dbaa49c6788f8765a035bc9f"
       },
       {
         "ownerId": "flow-guide",
@@ -1871,7 +1889,7 @@
         "ownerId": "lesson-learn",
         "source": "skills/lesson-learn/SKILL.md",
         "destination": "skills/lesson-learn/SKILL.md",
-        "originalGitBlobDigest": "0cd1963c339a8bf9c236d5617a98ce8c84567bb5"
+        "originalGitBlobDigest": "720482658afcfbf382ad2010610ced401efef578"
       },
       {
         "ownerId": "lesson-learn",
@@ -1901,13 +1919,13 @@
         "ownerId": "lesson-learn",
         "source": "skills/lesson-learn/scripts/lib/guard-blocks.js",
         "destination": "skills/lesson-learn/scripts/lib/guard-blocks.js",
-        "originalGitBlobDigest": "6e3d4bc83064d53cc565bc49c0ed2a70f62f0970"
+        "originalGitBlobDigest": "5e88b804165578ad2764ba682ceb23c23f10983c"
       },
       {
         "ownerId": "lesson-learn",
         "source": "skills/lesson-learn/scripts/lib/read-targets.js",
         "destination": "skills/lesson-learn/scripts/lib/read-targets.js",
-        "originalGitBlobDigest": "7f86550edae6e2a530e6927836263151543d7bbe"
+        "originalGitBlobDigest": "5487494b399e54d5f9bfe8175dced3336fe839c5"
       },
       {
         "ownerId": "lesson-learn",
@@ -1967,7 +1985,7 @@
         "ownerId": "proposal-analyze",
         "source": "skills/issue-analyze/SKILL.md",
         "destination": "skills/proposal-analyze/references/issue-analyze/REFERENCE.md",
-        "originalGitBlobDigest": "8a87a9eb95377ec1a04ad8afd17cbe8fcd4562d3"
+        "originalGitBlobDigest": "00ab5c6ef0542d8153e99bda16a5055463f66641"
       },
       {
         "ownerId": "proposal-analyze",
@@ -1979,7 +1997,7 @@
         "ownerId": "proposal-analyze",
         "source": "skills/issue-analyze/references/classification.md",
         "destination": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
-        "originalGitBlobDigest": "a7b55c9ff676b9d1d91e3f67b54e1868a868ca41"
+        "originalGitBlobDigest": "7b2f0c7f577ed091954c5741916a6ae3ae9153cc"
       },
       {
         "ownerId": "proposal-analyze",
@@ -2303,13 +2321,19 @@
         "ownerId": "tdd",
         "source": "skills/tdd-workflow/SKILL.md",
         "destination": "skills/tdd-workflow/SKILL.md",
-        "originalGitBlobDigest": "886d9211e9dbe2c500f2cad0d667769ca6db0834"
+        "originalGitBlobDigest": "4593e0d442d867caad9bc6f1390011a553f61c97"
       },
       {
         "ownerId": "tdd",
         "source": "skills/tdd-workflow/agents/openai.yaml",
         "destination": "skills/tdd-workflow/agents/openai.yaml",
         "originalGitBlobDigest": "3fd83276c1886134f1b8536bdb8003282ea99d2b"
+      },
+      {
+        "ownerId": "tdd",
+        "source": "skills/tdd-workflow/references/defense-in-depth.md",
+        "destination": "skills/tdd-workflow/references/defense-in-depth.md",
+        "originalGitBlobDigest": "e36627fcbc35a49d9ebef71bf04003284f613f36"
       },
       {
         "ownerId": "tdd",
@@ -2650,69 +2674,6 @@
       {
         "ownerId": "code-trace",
         "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/references/diagnose/checklists.md",
-        "destination": "skills/code-trace/references/diagnose/checklists.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/references/diagnose/condition-based-waiting.md",
-        "destination": "skills/code-trace/references/diagnose/condition-based-waiting.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/references/diagnose/defense-in-depth.md",
-        "destination": "skills/code-trace/references/diagnose/defense-in-depth.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/references/diagnose/examples.md",
-        "destination": "skills/code-trace/references/diagnose/examples.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/references/diagnose/phase-templates.md",
-        "destination": "skills/code-trace/references/diagnose/phase-templates.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/references/diagnose/reproduction-evidence.md",
-        "destination": "skills/code-trace/references/diagnose/reproduction-evidence.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/references/diagnose/root-cause-tracing.md",
-        "destination": "skills/code-trace/references/diagnose/root-cause-tracing.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/references/diagnose/scripts.md",
-        "destination": "skills/code-trace/references/diagnose/scripts.md",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/references/diagnose/wait-for-helper.ts",
-        "destination": "skills/code-trace/references/diagnose/wait-for-helper.ts",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
         "sourcePath": "skills/code-trace/references/explore/dual-perspective.md",
         "destination": "skills/code-trace/references/explore/dual-perspective.md",
         "kind": "entry"
@@ -2722,6 +2683,20 @@
         "skillId": "code-trace",
         "sourcePath": "skills/code-trace/references/explore/explain.md",
         "destination": "skills/code-trace/references/explore/explain.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "code-trace",
+        "skillId": "code-trace",
+        "sourcePath": "skills/code-trace/references/explore/root-cause-tracing.md",
+        "destination": "skills/code-trace/references/explore/root-cause-tracing.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "code-trace",
+        "skillId": "code-trace",
+        "sourcePath": "skills/code-trace/references/explore/scripts.md",
+        "destination": "skills/code-trace/references/explore/scripts.md",
         "kind": "entry"
       },
       {
@@ -2804,43 +2779,36 @@
       {
         "ownerId": "code-trace",
         "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/scripts/diagnose/analyze-function-calls.sh",
-        "destination": "skills/code-trace/scripts/diagnose/analyze-function-calls.sh",
+        "sourcePath": "skills/code-trace/scripts/explore/analyze-function-calls.sh",
+        "destination": "skills/code-trace/scripts/explore/analyze-function-calls.sh",
         "kind": "entry"
       },
       {
         "ownerId": "code-trace",
         "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/scripts/diagnose/check-tools.sh",
-        "destination": "skills/code-trace/scripts/diagnose/check-tools.sh",
+        "sourcePath": "skills/code-trace/scripts/explore/check-tools.sh",
+        "destination": "skills/code-trace/scripts/explore/check-tools.sh",
         "kind": "entry"
       },
       {
         "ownerId": "code-trace",
         "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/scripts/diagnose/find-polluter.sh",
-        "destination": "skills/code-trace/scripts/diagnose/find-polluter.sh",
+        "sourcePath": "skills/code-trace/scripts/explore/generate-flow-diagram.sh",
+        "destination": "skills/code-trace/scripts/explore/generate-flow-diagram.sh",
         "kind": "entry"
       },
       {
         "ownerId": "code-trace",
         "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/scripts/diagnose/generate-flow-diagram.sh",
-        "destination": "skills/code-trace/scripts/diagnose/generate-flow-diagram.sh",
+        "sourcePath": "skills/code-trace/scripts/explore/search-database-queries.sh",
+        "destination": "skills/code-trace/scripts/explore/search-database-queries.sh",
         "kind": "entry"
       },
       {
         "ownerId": "code-trace",
         "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/scripts/diagnose/search-database-queries.sh",
-        "destination": "skills/code-trace/scripts/diagnose/search-database-queries.sh",
-        "kind": "entry"
-      },
-      {
-        "ownerId": "code-trace",
-        "skillId": "code-trace",
-        "sourcePath": "skills/code-trace/scripts/diagnose/trace-data-flow.sh",
-        "destination": "skills/code-trace/scripts/diagnose/trace-data-flow.sh",
+        "sourcePath": "skills/code-trace/scripts/explore/trace-data-flow.sh",
+        "destination": "skills/code-trace/scripts/explore/trace-data-flow.sh",
         "kind": "entry"
       },
       {
@@ -2960,6 +2928,76 @@
         "skillId": "doc-maintain",
         "sourcePath": "skills/doc-maintain/references/update.md",
         "destination": "skills/doc-maintain/references/update.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/SKILL.md",
+        "destination": "skills/failure-diagnose/SKILL.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/agents/openai.yaml",
+        "destination": "skills/failure-diagnose/agents/openai.yaml",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/references/checklists.md",
+        "destination": "skills/failure-diagnose/references/checklists.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/references/condition-based-waiting.md",
+        "destination": "skills/failure-diagnose/references/condition-based-waiting.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/references/examples.md",
+        "destination": "skills/failure-diagnose/references/examples.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/references/feedback-loops.md",
+        "destination": "skills/failure-diagnose/references/feedback-loops.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/references/phase-templates.md",
+        "destination": "skills/failure-diagnose/references/phase-templates.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/references/reproduction-evidence.md",
+        "destination": "skills/failure-diagnose/references/reproduction-evidence.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/references/wait-for-helper.ts",
+        "destination": "skills/failure-diagnose/references/wait-for-helper.ts",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "failure-diagnose",
+        "skillId": "failure-diagnose",
+        "sourcePath": "skills/failure-diagnose/scripts/find-polluter.sh",
+        "destination": "skills/failure-diagnose/scripts/find-polluter.sh",
         "kind": "entry"
       },
       {
@@ -4924,6 +4962,13 @@
       },
       {
         "ownerId": "tdd",
+        "skillId": "tdd",
+        "sourcePath": "skills/tdd-workflow/references/defense-in-depth.md",
+        "destination": "skills/tdd-workflow/references/defense-in-depth.md",
+        "kind": "entry"
+      },
+      {
+        "ownerId": "tdd",
         "skillId": "legacy-code-characterization",
         "sourcePath": "skills/legacy-characterization-tests/SKILL.md",
         "destination": "skills/tdd-workflow/references/legacy-characterization-tests/REFERENCE.md",
@@ -5045,25 +5090,26 @@
   },
   "fingerprints": {
     "change-verdict": "ab8f05cd5a06c5e1bd1cd898e5ff0d2d9807828cbc8afea4c145cdd72378bfc8",
-    "code-trace": "9723d4b670adc5ad404cc46c1ca09561bde4a92fc9ccdd638d1d5ff5c0efe253",
+    "code-trace": "330e1314eefab1d8924fc609d38d2680ab7e74041fbd2ae2be38f2a0c779a0a8",
     "create-pr": "e888d869382d5ef50c7937108eef61330f85fd59ccc6062d78c480143c52d060",
     "diff-review": "3a8a32cd32356d94cc26a6a790033f054bf411840d52de3bf956e6efa6fd3d73",
     "doc-maintain": "a606ad626865600214a7d00c1703a5ab3d852d07583f0f5385b043068764aeb6",
-    "flow-drive": "33596829283b3905a9ad1ac18ea1f190ba375be0248c36d73e2356eaa0c6cab3",
-    "flow-guide": "b82a5d601ab224efe57d052ccfd803ae211c7ad421b785badb135b0f1aa5913e",
+    "failure-diagnose": "16df1afbb2e9336833ad727798aa2ded6dd86755e144ae8b013517a189f4b4fc",
+    "flow-drive": "4b3c16c1b973ba1a07071a611069ef3a7d42396b84e29054a947576d939483cb",
+    "flow-guide": "750704e70f15bda97c049c12b1471ce54ef69893124de185522a158c3e21f641",
     "git-smart-commit": "bba14c6579dc9bcb9f80e0cb5180997c9b836d67f8f23cb65ca3b8fcd3f95fea",
     "git-worktree": "937ecd20112e34ac279e56ba9de95e7c533fdb9b7c0d82b9661496e3d8651388",
-    "lesson-learn": "439a3416fa66dc413a0b02fcf230fbbfe659c589832aa2f824b11fd58e6e51f2",
+    "lesson-learn": "31cb7164761ecb7508a6a6f95a4baaa2bf3a2a003ce984075bc4626bd89fcbe1",
     "precommit": "86dbc4b393ec4c09ff38e04f66fd8504baa87017c2f9cfe2d9ac65831ee0a090",
-    "proposal-analyze": "30beae79ada0acb4ee2906a99abf5029e36dcf5a411fa3cb573319b429884bd4",
+    "proposal-analyze": "59d144c8eb2aef10a8bf47c99ba353f4824a82293cd754ddd101c1c8596e1d7f",
     "release-creator": "3d4ca5ad428c3d0d6d1d625b020fba5940ccfd672da6b85b4076b2d4b8db3e4b",
     "repo-verify": "e69a12af65398ffe2153861568e6dfd63afd937c451cc6c1e36aca397403f999",
-    "tdd-workflow": "67d4ec99ded7257ff5e1cb5566c95698c753ccf522110a625cd27c5b9786fd8c",
+    "tdd-workflow": "7da72f6ae7327e6940a3474c6082944517a7787b0290a8e16d5ddea58ac3f395",
     "ui-ux-verify": "1db558c9689975b6c6c15d4a442d9923df25404f8dd2007da972963f3f65e5c5"
   },
   "installation": {
     "schema": "dhpk.installation-receipt.v1",
-    "planId": "a61effe23a30a12d20d6b01619601277c7adb090022487b632ea04c865680f63",
+    "planId": "3e2fd2c41d3b42ff334e98d96a529511f27aa2aaaa6af78bfce9b939f397393d",
     "scope": "project",
     "profileId": "codex-native",
     "selectedStableIds": [
@@ -5072,6 +5118,7 @@
       "create-pr",
       "diff-review",
       "doc-maintain",
+      "failure-diagnose",
       "flow-drive",
       "flow-guide",
       "git-smart-commit",
@@ -5091,6 +5138,7 @@
         "create-pr",
         "diff-review",
         "doc-maintain",
+        "failure-diagnose",
         "flow-drive",
         "flow-guide",
         "git-smart-commit",
@@ -5111,10 +5159,10 @@
       ]
     },
     "fingerprints": {
-      "plan": "a61effe23a30a12d20d6b01619601277c7adb090022487b632ea04c865680f63",
-      "inventory": "5a941126a037e680afbff8850a5e0061584c63933c2a01b1d2cc4dbf4938801b"
+      "plan": "3e2fd2c41d3b42ff334e98d96a529511f27aa2aaaa6af78bfce9b939f397393d",
+      "inventory": "110e3cfb28ce35ae6b3e9b4b2936b73dc9b582185f518c97e2f67cad47739109"
     },
-    "rollbackIdentity": "11c9f387118e85639575d05b9d0c8aa8464a26c44dfa486b991d1fc691953230"
+    "rollbackIdentity": "6f30c08e725ab7094891fe63eddfe2635e4ff80802d345da9ab57bcf72c7b10c"
   },
   "routingProjection": {
     "schema": "dhpk.skill-routing-projection.v1",
@@ -5291,7 +5339,6 @@
           "summary": "Describe the symbol, failure, or history to trace",
           "applies_to": [
             "explore",
-            "diagnose",
             "history",
             "select-tool"
           ]
@@ -5304,13 +5351,6 @@
           "id": "explore",
           "summary": "Trace an unfamiliar symbol, file, module, or flow",
           "syntax": "$code-trace --mode=explore <query>",
-          "input_kind": "free-text",
-          "effect_authority": "read-only"
-        },
-        {
-          "id": "diagnose",
-          "summary": "Confirm the cause of a failure or regression",
-          "syntax": "$code-trace --mode=diagnose <query>",
           "input_kind": "free-text",
           "effect_authority": "read-only"
         },
@@ -5337,7 +5377,6 @@
           "required": false,
           "enum_values": [
             "explore",
-            "diagnose",
             "history",
             "select-tool"
           ],
@@ -5520,6 +5559,42 @@
         {
           "prompt": "$doc-maintain update docs/guide.md",
           "summary": "Run the selected mode"
+        }
+      ]
+    },
+    "failure-diagnose": {
+      "display_name": "Diagnose",
+      "summary": "Confirm the cause of a failure with a Reproduction Check",
+      "syntax": "$failure-diagnose <symptom>",
+      "input_kind": "free-text",
+      "invocation_class": "implicit-eligible",
+      "effect_authority": "workspace-write",
+      "inputs": [
+        {
+          "id": "symptom",
+          "syntax": "<symptom>",
+          "value_kind": "string",
+          "required": true,
+          "summary": "Describe the failure, regression, flaky test, or inconsistency to diagnose",
+          "applies_to": [
+            "failure-diagnose"
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "failure-diagnose",
+          "summary": "Confirm the cause of a failure or regression",
+          "syntax": "$failure-diagnose <symptom>",
+          "input_kind": "free-text",
+          "effect_authority": "workspace-write"
+        }
+      ],
+      "options": [],
+      "examples": [
+        {
+          "prompt": "$failure-diagnose checkout total is off by one after coupon",
+          "summary": "Build a Reproduction Check and confirm the cause"
         }
       ]
     },
@@ -6126,10 +6201,11 @@
   },
   "usageFingerprints": {
     "change-verdict": "dc7f30de580718892ca0abb59ceae93254bb786ca9a6d4482c4401c7cd5b6834",
-    "code-trace": "48654b9393cc852db2f54b7801cc7b40eee7b13eeab8b85ee8244d8248a9d438",
+    "code-trace": "156d009bea7666539660c132085dde53df53b7b38d31127804f7b1722cd3dc01",
     "create-pr": "f0da5b3f83857f6bb3b5f4a0cc91fde5a2e046f267c0899b0fce16276ba77ec0",
     "diff-review": "604d024353018a114fd2ee27e61f85df273d4839611631c7f85c155c24e423f7",
     "doc-maintain": "8263cf5ab3a270870efee69d56234c1eacecf84a15fe7e2894546ecab68cabf9",
+    "failure-diagnose": "841469134df6ec271f65d9c34f70e9bb3b7d710cc145c8170499b43ea54589d6",
     "flow-drive": "c1542051eb8524be1d355987035ddb0f778236a3f415fe0afe9fa07064d46bea",
     "flow-guide": "5651f5d6d7823e350a348c7f34d0c07711e70acbb676ad755e61118a1f6e4bb5",
     "git-smart-commit": "bf7f04db7306d231b79a4e95374595c27fd56c8cd665f04394085a23af15b9f5",
@@ -6150,6 +6226,7 @@
     "create-pr",
     "diff-review",
     "doc-maintain",
+    "failure-diagnose",
     "flow-drive",
     "flow-guide",
     "git-smart-commit",
@@ -6168,6 +6245,7 @@
     "create-pr",
     "diff-review",
     "doc-maintain",
+    "failure-diagnose",
     "flow-drive",
     "flow-guide",
     "git-smart-commit",
@@ -6186,6 +6264,7 @@
     "create-pr",
     "diff-review",
     "doc-maintain",
+    "failure-diagnose",
     "flow-drive",
     "flow-guide",
     "git-smart-commit",
@@ -6200,6 +6279,6 @@
   ],
   "compatibilityMode": "profile",
   "selectionPolicyVersion": "dhpk.capability-bundle-selection.v1",
-  "selectionFingerprint": "4a5ad44d86c9f6cd3b36c81d31698a8900cfb8689af83e997ac1ceb3213c7ace",
-  "surfaceSelectionFingerprint": "7af6d7b825b279f6f4ce4c4b76ac2303bb217669e62905548b0c6a109dbeecc0"
+  "selectionFingerprint": "3d54f2b0c2af639473ed72f9019fad5b40629301bc4c1e9e6fb5e1ff201ed3cf",
+  "surfaceSelectionFingerprint": "6232692b88741b4e3472df9ad41b235c715a8edd6df381792313b5b9c7876b40"
 }

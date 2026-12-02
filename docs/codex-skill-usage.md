@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-Source inventory revision: `sha256:7fef3819450cb29f6f4f671522a56bc703c52c792f3809d91dd7bae845456980`. Use `$flow-guide help` for read-only progressive usage cards.
+Source inventory revision: `sha256:24b0ee5695e8bc7fb6feafe87013bb7207334def5bde72d84c151f5aba0db73f`. Use `$flow-guide help` for read-only progressive usage cards.
 
 ## Available skills
 
@@ -52,12 +52,11 @@ Inputs:
 
 Actions:
 - `explore` `$code-trace --mode=explore <query>` — Trace an unfamiliar symbol, file, module, or flow
-- `diagnose` `$code-trace --mode=diagnose <query>` — Confirm the cause of a failure or regression
 - `history` `$code-trace --mode=history <query>` — Investigate when and why behavior changed
 - `select-tool` `$code-trace --mode=select-tool <query>` — Select one code-navigation tool and fallback
 
 Options:
-- `mode` `--mode=<mode>` (optional, enum, values=explore|diagnose|history|select-tool) — Choose the code-trace mode
+- `mode` `--mode=<mode>` (optional, enum, values=explore|history|select-tool) — Choose the code-trace mode
 - `dual` `--dual` (optional, boolean, default=false) — Request an independent read-only perspective
 - `explain` `--explain` (optional, boolean, default=false) — Request a bounded explanation of the trace
 - `depth` `--depth=<brief|normal|deep>` (optional, enum, values=brief|normal|deep) — Set the requested explanation depth
@@ -115,6 +114,22 @@ Actions:
 
 Examples:
 - `$doc-maintain update docs/guide.md` — Run the selected mode
+
+### `$failure-diagnose`
+
+Summary: Confirm the cause of a failure with a Reproduction Check
+Syntax: `$failure-diagnose <symptom>`
+Invocation class: `implicit-eligible`
+Maximum authority: `workspace-write`
+
+Inputs:
+- `symptom` `<symptom>` (required, string) — Describe the failure, regression, flaky test, or inconsistency to diagnose
+
+Actions:
+- `failure-diagnose` `$failure-diagnose <symptom>` — Confirm the cause of a failure or regression
+
+Examples:
+- `$failure-diagnose checkout total is off by one after coupon` — Build a Reproduction Check and confirm the cause
 
 ### `$flow-drive`
 

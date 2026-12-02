@@ -46,7 +46,7 @@ A flag written inside the quoted task, a task file, or the confirmed specificati
 
 1. Confirm one bounded goal, its acceptance criteria, requested scope, and the user's authority. If a confirmed ID or task file cannot be read, or the outcome or write scope is missing, state the exact blocker before dependent edits.
 2. Follow the consumer repository's own instructions and Project Convention. Do not impose dhpk development or release rules on a consumer project.
-3. Investigate enough to support the requested change. Diagnose an unknown cause before edits that depend on it. Keep writes within the authorized scope and preserve unrelated work.
+3. Investigate enough to support the requested change. Apply the `failure-diagnose` Method to an unknown cause before edits that depend on it, and reuse its Reproduction Check as the regression test's RED. Keep writes within the authorized scope and preserve unrelated work.
 4. Verify the acceptance criteria using the consumer project's appropriate tools. Report the commands or checks actually run and their observed results. A failed or unavailable check is a failure or gap, never a pass.
 5. Finish when every criterion has evidence, or report what remains blocked or unverified and the concrete next action.
 

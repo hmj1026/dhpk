@@ -279,7 +279,7 @@ Single-skill start: diagnose first.
 
 - **Input**: a failing observation (error, failing test, or log) that still
   needs a cause.
-- **Entry**: `/dhpk:code-trace --mode diagnose <symptom>`.
+- **Entry**: `/dhpk:failure-diagnose <symptom>`.
 - **Output**: a falsifiable cause. After the cause is confirmed, a bounded
   repair (`tdd-workflow` or `/dhpk:flow-drive <confirmed-spec>`) plus the
   same-behavior check.
@@ -369,13 +369,13 @@ owns the requested outcome. The vocabulary and boundary are defined in
     /dhpk:flow-guide route --go how does the login flow work
     ```
     Adding `--go` (e.g., `/dhpk:flow-guide route --go <task>`) triggers a single bounded handoff if the matched target is `implicit-eligible`; `explicit-only` targets report exact command syntax without executing. `implement password reset notification email` is outside the high-precision route table (`NO_MATCH`). A miss stays deliberate classification. `--go` does not hand off a miss.
-  - **Code Exploration & Root-Cause Diagnosis**: For unfamiliar modules, history investigations, or regressions, use read-only inspection:
+  - **Code Exploration & Root-Cause Diagnosis**: For unfamiliar modules, history investigations, or regressions, use read-only `code-trace` inspection; `failure-diagnose` may add only scratch harnesses, tagged instrumentation it removes before returning, and one uncommitted failing test:
     ```text
     /dhpk:code-trace --mode explore <module-or-class>      # inspect symbols, callers, and structure
-    /dhpk:code-trace --mode diagnose <error-or-symptom>   # gather falsifiable root-cause evidence
     /dhpk:code-trace --mode history <function-or-file>    # trace Git timeline and breaking changes
+    /dhpk:failure-diagnose <error-or-symptom>              # confirm a cause with a Reproduction Check
     ```
-- **Completion Criterion**: Clear ownership boundary identified or a single falsifiable root cause supported by evidence; no code is modified in this step.
+- **Completion Criterion**: Clear ownership boundary identified or a single falsifiable root cause supported by a Reproduction Check; no production code is modified or committed in this step.
 
 #### Step 3: Implement Confirmed Work with TDD
 
@@ -532,15 +532,15 @@ programmatic runner interfaces are retired. See the
 [Flow Drive migration guide](../skills/flow-drive/references/migration.md) for
 legacy dispositions and the pinned release that retains those interfaces.
 
-#### 3. code-trace (Code Exploration, Root-Cause Diagnosis & Tool Selection)
+#### 3. code-trace (Code Exploration, History & Tool Selection)
 
-- **Purpose**: Read-only code exploration and diagnostic tool. Traces call hierarchies, reproduces failures, inspects Git history, or selects optimal code-navigation tools.
+- **Purpose**: Read-only code exploration tool. Traces call hierarchies, inspects Git history, or selects optimal code-navigation tools.
 - **Invocation Syntax**: `/dhpk:code-trace [--mode <mode>] [options] <target>`
 - **Parameter Breakdown**:
 
   | Parameter | Type / Choices | Default | Description |
   |---|---|---|---|
-  | `--mode <mode>` | `explore` \| `diagnose` \| `history` \| `select-tool` | Inferred | Trace mode. `explore` (symbols/flows), `diagnose` (bugs/regressions), `history` (Git evolution), `select-tool` (navigation tool selection). |
+  | `--mode <mode>` | `explore` \| `history` \| `select-tool` | Inferred | Trace mode. `explore` (symbols/flows), `history` (Git evolution), `select-tool` (navigation tool selection). |
   | `--depth <depth>` | `brief` \| `normal` \| `deep` | `normal` | `explore` mode only: report verbosity and traversal depth. |
   | `--dual` | Boolean flag | Off | `explore` mode only: dispatches two fully isolated exploration perspectives and reconciles consensus vs differences. |
   | `--explain` | Boolean flag | Off | `explore` mode only: generates step-by-step explanatory prose and dataflow narrative. |
@@ -555,7 +555,7 @@ legacy dispositions and the pinned release that retains those interfaces.
   /dhpk:code-trace --mode explore --dual "OrderStateMachine"
 
   # Diagnose bug root-cause and reproduction conditions
-  /dhpk:code-trace --mode diagnose "OAuth2 redirect loop on Safari"
+  /dhpk:failure-diagnose "OAuth2 redirect loop on Safari"
 
   # Trace recent commit history and breaking changes for a function
   /dhpk:code-trace --mode history "UserController::updateProfile"

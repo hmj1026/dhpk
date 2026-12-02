@@ -125,7 +125,9 @@ slash-command router. The nine portable families
 `phpunit`, `js-static-checks`, `php`, and `yii1`) use their unprefixed
 public names. For every other skill, use its inventory-declared public name
 without inferring a prefix. The standalone `git-smart-commit` skill keeps its
-existing public name (`$git-smart-commit`).
+existing public name (`$git-smart-commit`). The standalone `failure-diagnose` skill
+likewise keeps its own public name (`$failure-diagnose <symptom>`); it is no longer a
+`code-trace` mode.
 Codex built-in commands such as `/hooks` and `/agent` are not custom dhpk
 `/dhpk:*` commands; Claude plugin slash commands and sentinel hooks are
 Claude-only.

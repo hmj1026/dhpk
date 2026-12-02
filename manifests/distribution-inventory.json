@@ -430,7 +430,7 @@
       "id": "codex-supporting-policies-execution-policy-md",
       "source": "codex/supporting/policies/execution-policy.md",
       "canonical_source": "rules/execution-policy.md",
-      "canonical_digest": "04c5bd793946ea14736799344b19ed6568aeafbcf8d89855bd7f497207738bd8",
+      "canonical_digest": "d18445e678b7e48014b66e385095b68b5d654f18659e172e51e2abaf8d68b1b2",
       "projection_digest": "c28fe7bd0a96e3b92fe5247ac11e11ca515d5df19dedcbcde2b654419662b8ac",
       "destination": "dhpk/policies/execution-policy.md"
     },
@@ -777,7 +777,6 @@
             "summary": "Describe the symbol, failure, or history to trace",
             "applies_to": [
               "explore",
-              "diagnose",
               "history",
               "select-tool"
             ]
@@ -790,13 +789,6 @@
             "id": "explore",
             "summary": "Trace an unfamiliar symbol, file, module, or flow",
             "syntax": "$code-trace --mode=explore <query>",
-            "input_kind": "free-text",
-            "effect_authority": "read-only"
-          },
-          {
-            "id": "diagnose",
-            "summary": "Confirm the cause of a failure or regression",
-            "syntax": "$code-trace --mode=diagnose <query>",
             "input_kind": "free-text",
             "effect_authority": "read-only"
           },
@@ -823,7 +815,6 @@
             "required": false,
             "enum_values": [
               "explore",
-              "diagnose",
               "history",
               "select-tool"
             ],
@@ -1285,6 +1276,61 @@
         ]
       },
       "name_style": "portable-skill"
+    },
+    {
+      "id": "failure-diagnose",
+      "name": "failure-diagnose",
+      "name_style": "portable-skill",
+      "path": "skills/failure-diagnose",
+      "capability_id": "dhpk.skill.failure-diagnose",
+      "lifecycle": "promoted",
+      "tier": "core",
+      "profiles": [
+        "core"
+      ],
+      "invocation_class": "implicit-eligible",
+      "surfaces": [
+        "claude-core",
+        "codex-sync",
+        "codex-native",
+        "cursor-sync"
+      ],
+      "usage": {
+        "display_name": "Diagnose",
+        "summary": "Confirm the cause of a failure with a Reproduction Check",
+        "syntax": "$failure-diagnose <symptom>",
+        "input_kind": "free-text",
+        "invocation_class": "implicit-eligible",
+        "effect_authority": "workspace-write",
+        "inputs": [
+          {
+            "id": "symptom",
+            "syntax": "<symptom>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "Describe the failure, regression, flaky test, or inconsistency to diagnose",
+            "applies_to": [
+              "failure-diagnose"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "id": "failure-diagnose",
+            "summary": "Confirm the cause of a failure or regression",
+            "syntax": "$failure-diagnose <symptom>",
+            "input_kind": "free-text",
+            "effect_authority": "workspace-write"
+          }
+        ],
+        "options": [],
+        "examples": [
+          {
+            "prompt": "$failure-diagnose checkout total is off by one after coupon",
+            "summary": "Build a Reproduction Check and confirm the cause"
+          }
+        ]
+      }
     },
     {
       "id": "create-pr",
@@ -3239,6 +3285,7 @@
       "library-author",
       "create-pr",
       "deploy-list",
+      "failure-diagnose",
       "doc-maintain",
       "feature-verify",
       "flow-drive",
@@ -3269,6 +3316,7 @@
       "library-author",
       "create-pr",
       "deploy-list",
+      "failure-diagnose",
       "doc-maintain",
       "feature-verify",
       "flow-drive",
@@ -3301,6 +3349,7 @@
       "library-author",
       "create-pr",
       "deploy-list",
+      "failure-diagnose",
       "doc-maintain",
       "feature-verify",
       "flow-drive",
@@ -3331,6 +3380,7 @@
       "library-author",
       "create-pr",
       "deploy-list",
+      "failure-diagnose",
       "doc-maintain",
       "feature-verify",
       "flow-drive",
@@ -4255,8 +4305,7 @@
       "replacements": [
         {
           "kind": "skill",
-          "id": "code-trace",
-          "mode": "diagnose"
+          "id": "failure-diagnose"
         }
       ],
       "rollback": {
@@ -5648,6 +5697,7 @@
           "skill:library-author",
           "create-pr",
           "deploy-list",
+          "failure-diagnose",
           "doc-maintain",
           "feature-verify",
           "flow-drive",

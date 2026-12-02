@@ -14,7 +14,7 @@
 ## Recommended Handoff
 
 - OpenSpec apply-ready：`/opsx:apply`
-- bug root cause investigation in progress：`code-trace`
+- bug root cause investigation in progress：`failure-diagnose`
 - implementation with failing tests ready：`tdd-guide` agent
 - tiny localized cleanup after direct edit：`dhpk:code-reviewer`
 

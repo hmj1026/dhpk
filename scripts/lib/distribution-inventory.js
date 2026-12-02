@@ -89,7 +89,7 @@ const CAPABILITY_FAMILY_RETIREMENTS = Object.freeze({
   'doc-review': Object.freeze({ family: 'change-verdict', mode: 'docs' }),
   'risk-assess': Object.freeze({ family: 'change-verdict', mode: 'risk' }),
   'code-explore': Object.freeze({ family: 'code-trace', mode: 'explore' }),
-  'bug-investigation': Object.freeze({ family: 'code-trace', mode: 'diagnose' }),
+  'bug-investigation': Object.freeze({ family: 'failure-diagnose' }),
   'git-investigate': Object.freeze({ family: 'code-trace', mode: 'history' }),
   'tool-routing': Object.freeze({ family: 'code-trace', mode: 'select-tool' }),
 });

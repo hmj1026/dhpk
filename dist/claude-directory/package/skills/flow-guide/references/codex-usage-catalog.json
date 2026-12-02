@@ -1,6 +1,6 @@
 {
   "schema": "dhpk.skill-usage-catalog.v1",
-  "sourceInventoryRevision": "sha256:7fef3819450cb29f6f4f671522a56bc703c52c792f3809d91dd7bae845456980",
+  "sourceInventoryRevision": "sha256:24b0ee5695e8bc7fb6feafe87013bb7207334def5bde72d84c151f5aba0db73f",
   "entries": [
     {
       "id": "change-verdict",
@@ -179,7 +179,6 @@
             "required": true,
             "summary": "Describe the symbol, failure, or history to trace",
             "applies_to": [
-              "diagnose",
               "explore",
               "history",
               "select-tool"
@@ -191,13 +190,6 @@
             "id": "explore",
             "summary": "Trace an unfamiliar symbol, file, module, or flow",
             "syntax": "/dhpk-lite:code-trace --mode=explore <query>",
-            "input_kind": "free-text",
-            "effect_authority": "read-only"
-          },
-          {
-            "id": "diagnose",
-            "summary": "Confirm the cause of a failure or regression",
-            "syntax": "/dhpk-lite:code-trace --mode=diagnose <query>",
             "input_kind": "free-text",
             "effect_authority": "read-only"
           },
@@ -225,7 +217,6 @@
             "summary": "Choose the code-trace mode",
             "enum_values": [
               "explore",
-              "diagnose",
               "history",
               "select-tool"
             ]
@@ -275,7 +266,7 @@
           }
         ]
       },
-      "usageFingerprint": "48654b9393cc852db2f54b7801cc7b40eee7b13eeab8b85ee8244d8248a9d438"
+      "usageFingerprint": "156d009bea7666539660c132085dde53df53b7b38d31127804f7b1722cd3dc01"
     },
     {
       "id": "create-pr",
@@ -426,6 +417,47 @@
         ]
       },
       "usageFingerprint": "8263cf5ab3a270870efee69d56234c1eacecf84a15fe7e2894546ecab68cabf9"
+    },
+    {
+      "id": "failure-diagnose",
+      "name": "failure-diagnose",
+      "usage": {
+        "display_name": "Diagnose",
+        "summary": "Confirm the cause of a failure with a Reproduction Check",
+        "syntax": "/dhpk-lite:failure-diagnose <symptom>",
+        "input_kind": "free-text",
+        "invocation_class": "implicit-eligible",
+        "effect_authority": "workspace-write",
+        "inputs": [
+          {
+            "id": "symptom",
+            "syntax": "<symptom>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "Describe the failure, regression, flaky test, or inconsistency to diagnose",
+            "applies_to": [
+              "failure-diagnose"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "id": "failure-diagnose",
+            "summary": "Confirm the cause of a failure or regression",
+            "syntax": "/dhpk-lite:failure-diagnose <symptom>",
+            "input_kind": "free-text",
+            "effect_authority": "workspace-write"
+          }
+        ],
+        "options": [],
+        "examples": [
+          {
+            "prompt": "/dhpk-lite:failure-diagnose checkout total is off by one after coupon",
+            "summary": "Build a Reproduction Check and confirm the cause"
+          }
+        ]
+      },
+      "usageFingerprint": "841469134df6ec271f65d9c34f70e9bb3b7d710cc145c8170499b43ea54589d6"
     },
     {
       "id": "flow-drive",
@@ -1083,7 +1115,7 @@
       "usageFingerprint": "74662b383f8b0e7065d76c754c00cac7e85501018556b80d5b6205898d6e28bd"
     }
   ],
-  "sourceSelectionDigest": "8c603dcbcf54affbdd7d33321bfa562e4a3e9558fc808d4bc57b30be545cb43e",
+  "sourceSelectionDigest": "8f1ed9ae9d73ea2658179250c4b1eaeaab539061d32b0e2870558bb04033bdd0",
   "runtimeIndex": {
     "targets": {
       "change-verdict": {
@@ -1119,7 +1151,6 @@
         "codexInvokable": true,
         "actions": {
           "explore": "/dhpk-lite:code-trace --mode=explore <query>",
-          "diagnose": "/dhpk-lite:code-trace --mode=diagnose <query>",
           "history": "/dhpk-lite:code-trace --mode=history <query>",
           "select-tool": "/dhpk-lite:code-trace --mode=select-tool <query>"
         }
@@ -1158,6 +1189,16 @@
           "update": "/dhpk-lite:doc-maintain update <target>",
           "codemap": "/dhpk-lite:doc-maintain codemap <target>",
           "refactor": "/dhpk-lite:doc-maintain refactor <target>"
+        }
+      },
+      "failure-diagnose": {
+        "id": "failure-diagnose",
+        "publicName": "failure-diagnose",
+        "invocationClass": "implicit-eligible",
+        "command": "/dhpk-lite:failure-diagnose <symptom>",
+        "codexInvokable": true,
+        "actions": {
+          "failure-diagnose": "/dhpk-lite:failure-diagnose <symptom>"
         }
       },
       "feature-verify": {
@@ -1737,7 +1778,7 @@
         "disposition": "retired"
       },
       "dhpk-root-cause-investigation": {
-        "target": "code-trace",
+        "target": "failure-diagnose",
         "disposition": "retired"
       },
       "dhpk-rules-distill": {

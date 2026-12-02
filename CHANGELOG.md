@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## 0.86.0 — 2026-12-02 — Adds failure-diagnose, doc-routing validation, bash-guard shape allowlist, and Guard Block recovery parsing in lesson-learn
+
+- **feat(doc-routing)** — Add `validate:doc-routing`, which fails on unknown skill modes and on retired routes such as `code-trace` diagnosis, and fix the stale pointers it found.
+- **feat(failure-diagnose)** — Add the `failure-diagnose` Method skill, which requires an executed Reproduction Check before naming a cause, and remove the `diagnose` mode from `code-trace`.
+- **feat(bash-guard)** — Allow three exact command shapes the guard used to block: a clean glob read (`cat docs/*.md`), `cd /abs && git grep ... -- dir`, and a whole-command `python3 - <<'EOF'` script; the hook now uses the payload `cwd`.
+- **fix(lesson-learn)** — Guard Block recovery now derives the read target from the blocked command when the refusal names none, and parses compound shell lines, so far fewer blocks are reported as unmatched.
+
 ## 0.85.0 — 2026-12-02 — Adds diff review, lesson-learn, Guard Block recovery measurement, and Flow Drive task-kind dispatch; raises CI baseline to Node 26
 
 - **feat(Review and TDD skills)** — Add a read-only diff review with separate Standards and Spec findings, routed from change-verdict code mode. Agree on test seams before writing tests and favor integration tests through public interfaces.

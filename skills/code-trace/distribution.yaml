@@ -4,17 +4,10 @@
     "entry": "SKILL.md",
     "references": [
       "agents/openai.yaml",
-      "references/diagnose/checklists.md",
-      "references/diagnose/condition-based-waiting.md",
-      "references/diagnose/defense-in-depth.md",
-      "references/diagnose/examples.md",
-      "references/diagnose/phase-templates.md",
-      "references/diagnose/reproduction-evidence.md",
-      "references/diagnose/root-cause-tracing.md",
-      "references/diagnose/scripts.md",
-      "references/diagnose/wait-for-helper.ts",
       "references/explore/dual-perspective.md",
       "references/explore/explain.md",
+      "references/explore/root-cause-tracing.md",
+      "references/explore/scripts.md",
       "references/explore/search-patterns.md",
       "references/history/commands.md",
       "references/history/wsl-traps.md",
@@ -22,37 +15,31 @@
     ],
     "executable_entries": [
       {
-        "path": "scripts/diagnose/find-polluter.sh",
-        "fixture_ids": [
-          "remaining-code-trace-find-polluter-multi-file"
-        ]
-      },
-      {
-        "path": "scripts/diagnose/analyze-function-calls.sh",
+        "path": "scripts/explore/analyze-function-calls.sh",
         "fixture_ids": [
           "remaining-code-trace-analyze-function-calls"
         ]
       },
       {
-        "path": "scripts/diagnose/check-tools.sh",
+        "path": "scripts/explore/check-tools.sh",
         "fixture_ids": [
           "remaining-code-trace-check-tools-unavailable"
         ]
       },
       {
-        "path": "scripts/diagnose/generate-flow-diagram.sh",
+        "path": "scripts/explore/generate-flow-diagram.sh",
         "fixture_ids": [
           "remaining-code-trace-generate-flow-diagram"
         ]
       },
       {
-        "path": "scripts/diagnose/search-database-queries.sh",
+        "path": "scripts/explore/search-database-queries.sh",
         "fixture_ids": [
           "remaining-code-trace-search-database-queries"
         ]
       },
       {
-        "path": "scripts/diagnose/trace-data-flow.sh",
+        "path": "scripts/explore/trace-data-flow.sh",
         "fixture_ids": [
           "remaining-code-trace-trace-data-flow"
         ]
@@ -74,7 +61,6 @@
         "summary": "Describe the symbol, failure, or history to trace",
         "applies_to": [
           "explore",
-          "diagnose",
           "history",
           "select-tool"
         ]
@@ -87,13 +73,6 @@
         "id": "explore",
         "summary": "Trace an unfamiliar symbol, file, module, or flow",
         "syntax": "$code-trace --mode=explore <query>",
-        "input_kind": "free-text",
-        "effect_authority": "read-only"
-      },
-      {
-        "id": "diagnose",
-        "summary": "Confirm the cause of a failure or regression",
-        "syntax": "$code-trace --mode=diagnose <query>",
         "input_kind": "free-text",
         "effect_authority": "read-only"
       },
@@ -120,7 +99,6 @@
         "required": false,
         "enum_values": [
           "explore",
-          "diagnose",
           "history",
           "select-tool"
         ],

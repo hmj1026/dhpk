@@ -224,6 +224,13 @@
       "selection": "host-only"
     },
     {
+      "id": "failure-diagnose",
+      "authority": "workspace-write",
+      "kind": "entry",
+      "owner": "failure-diagnose",
+      "selection": "common"
+    },
+    {
       "id": "lesson-learn",
       "authority": "workspace-write",
       "kind": "entry",

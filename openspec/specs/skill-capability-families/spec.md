@@ -44,7 +44,7 @@ selection is decided independently.
 
 ### Requirement: Family modes preserve predecessor behavior and authority
 
-The family interfaces SHALL provide these modes and selectors: `skill-scope` has `health`, `judge`, `stocktake`, and `scout`; `flow-guide` has `route`, `rules`, `next`, and `close`, plus a read-only `help` metadata action that is not a workflow mode; `flow-drive` has one explicit task action for task text, task files, or confirmed specifications/changes and a separate read-only help action, with no workflow modes; `change-verdict` has `code`, `pr`, `security`, `tests`, `docs`, and `risk`, plus `pending` and `deps` actions with the authority contract below; `code-trace` has `explore`, `diagnose`, `history`, and `select-tool`; `laravel` has selectors `5.4`, `6`, `7`, `8`, `9`, `10`, `11`, and `mix`; `phpunit` has selectors `9`, `10`, and `11`; and `harness-govern` has modes `health`, `budget`, `fill`, `revise`, and `sync`. A mode or selector SHALL preserve the applicable predecessor's authorization boundary and terminal evidence. These interface contracts do not require every family to be selected as a public workflow.
+The family interfaces SHALL provide these modes and selectors: `skill-scope` has `health`, `judge`, `stocktake`, and `scout`; `flow-guide` has `route`, `rules`, `next`, and `close`, plus a read-only `help` metadata action that is not a workflow mode; `flow-drive` has one explicit task action for task text, task files, or confirmed specifications/changes and a separate read-only help action, with no workflow modes; `change-verdict` has `code`, `pr`, `security`, `tests`, `docs`, and `risk`, plus `pending` and `deps` actions with the authority contract below; `code-trace` has `explore`, `history`, and `select-tool`; `laravel` has selectors `5.4`, `6`, `7`, `8`, `9`, `10`, `11`, and `mix`; `phpunit` has selectors `9`, `10`, and `11`; and `harness-govern` has modes `health`, `budget`, `fill`, `revise`, and `sync`. A mode or selector SHALL preserve the applicable predecessor's authorization boundary and terminal evidence. These interface contracts do not require every family to be selected as a public workflow.
 
 SCF-REQ-007: `change-verdict`'s six existing modes, `pending`, and default `deps` audit SHALL remain read-only. Only an explicit user request for dependency fix/remediation SHALL authorize workspace writes, limited to that dependency remediation; the request SHALL NOT require repeated authorization for the same bounded fix or grant arbitrary source repair. Fix execution SHALL be followed by an independent security verdict and SHALL NOT itself clear a gate. `pending` SHALL delegate to an available `code-reviewer`; its absence SHALL return `UNAVAILABLE`. Description, authority instructions, inventory usage, and action authority SHALL consistently distinguish audit from remediation instead of retaining a blanket read-only promise or marking default audit workspace-write.
 
@@ -117,7 +117,7 @@ an invokable alias:
 | `doc-review` | `change-verdict` | `docs` |
 | `risk-assess` | `change-verdict` | `risk` |
 | `code-explore` | `code-trace` | `explore` |
-| `bug-investigation` | `code-trace` | `diagnose` |
+| `bug-investigation` | `failure-diagnose` (standalone Method, ADR-0044) | — |
 | `git-investigate` | `code-trace` | `history` |
 | `tool-routing` | `code-trace` | `select-tool` |
 | `laravel-5.4-notes` | `laravel` | `5.4` |
@@ -411,3 +411,32 @@ closed mapping.
 - **WHEN** a consolidation step maps a keep-separate stable ID onto
   `library-author` or `doc-maintain`
 - **THEN** validation fails with the identity and the keep-separate reason
+
+### Requirement: Failure diagnosis is an evidence-gated Method
+
+The `failure-diagnose` skill SHALL be a standalone Method with `workspace-write`
+authority. It SHALL NOT produce a ranked hypothesis list or name a root cause
+until it holds a Reproduction Check: one already-executed command whose
+redacted invocation and output are reported and that goes red on the user's
+exact symptom. Without one it SHALL return `BLOCKED` with the approaches tried
+and a request for environment access, a redacted artifact, or permission for
+temporary instrumentation. Its writes SHALL be limited to throwaway harnesses
+outside the tracked tree, `[DEBUG-<id>]`-tagged instrumentation removed before
+return, and at most one uncommitted failing test; it SHALL NOT apply a
+production fix, commit, or write a shared database. Its handoff SHALL carry
+the confirmed cause, the Reproduction Check, a seam verdict, and cleanup proof.
+
+#### Scenario: No red-capable check can be built
+
+- **WHEN** `failure-diagnose` cannot execute a check that goes red on the reported symptom
+- **THEN** it returns `BLOCKED` with the attempted approaches and the specific access, artifact, or permission requested, and reports no hypothesis list or root cause
+
+#### Scenario: A Reproduction Check is red
+
+- **WHEN** `failure-diagnose` has executed a check that goes red on the reported symptom
+- **THEN** it may minimise the scenario, rank 3 to 5 falsifiable hypotheses, and instrument one variable at a time, and its handoff names the cause, the check, the seam verdict, and a zero-hit grep for its debug tag
+
+#### Scenario: A fix is requested inside diagnosis
+
+- **WHEN** a confirmed cause invites a production-code fix
+- **THEN** `failure-diagnose` hands the Reproduction Check to `tdd-workflow` or `flow-drive` as the RED start and does not edit production code or commit

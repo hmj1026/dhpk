@@ -41,7 +41,7 @@ const DIRECTORY_MANUAL_ENTRY_BODIES = Object.freeze({
 const REFERENCE_ENTRY = 'REFERENCE.md';
 const TOP_LEVEL_SKILL_MARKDOWN = /^skills\/[^/]+\/SKILL\.md$/;
 
-// Public catalog skills shipped by the Directory Plugin (all 18 skills; the 6
+// Public catalog skills shipped by the Directory Plugin (the full public skill set; the
 // script-backed skills run via references/manual-procedure.md in mode: manual).
 const DIRECTORY_SKILL_NAMES = Object.freeze([
   'change-verdict',
@@ -49,6 +49,7 @@ const DIRECTORY_SKILL_NAMES = Object.freeze([
   'create-pr',
   'diff-review',
   'doc-maintain',
+  'failure-diagnose',
   'flow-drive',
   'flow-guide',
   'git-smart-commit',

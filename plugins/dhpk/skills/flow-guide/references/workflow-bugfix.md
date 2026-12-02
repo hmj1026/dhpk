@@ -12,7 +12,7 @@
 
 1. **Evidence**：沿用仍適用的輸出、輸入條件、影響範圍與目前狀態證據。已
    充分說明症狀與範圍的報告可直接採用；只追查可能改變修復路徑的缺口。
-2. **Root cause**：根因未明時，先用 `code-trace` 建立根因結果；已有充分診斷
+2. **Root cause**：根因未明時，先用 `failure-diagnose` 建立根因結果；已有充分診斷
    時不重跑調查。記錄必要的檔案/行號、影響與 non-goals。
 3. **Artifacts**：確認現有 issue、OpenSpec 或其他追蹤項目是否提供所需範圍與
    驗收結果。只有專案要求或必要結果缺失時才建立新文件；`profile` 可選且不能
@@ -34,4 +34,4 @@
 - delivery-loop 的 test、adequacy、freshness 或適用的 review outcome 尚未 PASS：
   不得宣稱 ready
 
-若根因調查已在進行中，沿用其最新且適用的 evidence；只有未解問題仍會改變修復路徑時才 hand off 給 `code-trace`，不要重複展開已完成的調查流程。
+若根因調查已在進行中，沿用其最新且適用的 evidence；只有未解問題仍會改變修復路徑時才 hand off 給 `failure-diagnose`，不要重複展開已完成的調查流程。
