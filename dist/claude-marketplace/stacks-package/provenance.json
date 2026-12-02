@@ -1031,7 +1031,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_gate.py",
-      "sha256": "1e4078187ef2cc0f6127d9ab445b385170aa0e1502b7f8e34dc2344723031a7b"
+      "sha256": "3d08da69e714874bbc3e5781062ae50e92468c993b98fb9cf4fe7e889c149217"
     },
     {
       "destination": "scripts/hooks/_lib/command_git_gate.py",
@@ -1039,7 +1039,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_shapes.py",
-      "sha256": "d991aa7ce9330d578a847107461f04a4c43424cf211e8517538cc6f5769f4019"
+      "sha256": "2cb803e50952fb990238933ae6f3fbedbe178d4fa80365c34367d03d1e61e077"
     },
     {
       "destination": "scripts/hooks/_lib/credential_code.py",
