@@ -8,7 +8,7 @@
       "name": "dhpk",
       "source": {
         "source": "local",
-        "path": "./plugins/dhpk"
+        "path": "./dist/plugin"
       },
       "policy": {
         "installation": "AVAILABLE",
