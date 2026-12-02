@@ -267,7 +267,7 @@ retirement. Current public names are owned by
 | `flow-drive` | confirmed specification or change; no mode | explicit-only implementation |
 | `change-verdict` | `code`, `pr`, `security`, `tests`, `docs`, `risk` | read-only review |
 | `code-trace` | `explore`, `history`, `select-tool` | evidence-backed investigation |
-| `diagnose` | standalone; no mode | Reproduction Check-gated failure diagnosis (formerly `code-trace --mode diagnose`) |
+| `failure-diagnose` | standalone; no mode | Reproduction Check-gated failure diagnosis (formerly `code-trace --mode diagnose`) |
 | `laravel` | selectors `5.4`, `6`, `7`, `8`, `9`, `10`, `11`, `mix` | version selection; one reference loaded |
 | `phpunit` | selectors `9`, `10`, `11` | version selection; one reference loaded |
 | `harness-govern` | `health`, `budget`, `fill`, `revise`, `sync` | explicit harness governance |

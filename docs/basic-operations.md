@@ -532,9 +532,9 @@ programmatic runner interfaces are retired. See the
 [Flow Drive migration guide](../skills/flow-drive/references/migration.md) for
 legacy dispositions and the pinned release that retains those interfaces.
 
-#### 3. code-trace (Code Exploration, Root-Cause Diagnosis & Tool Selection)
+#### 3. code-trace (Code Exploration, History & Tool Selection)
 
-- **Purpose**: Read-only code exploration and diagnostic tool. Traces call hierarchies, reproduces failures, inspects Git history, or selects optimal code-navigation tools.
+- **Purpose**: Read-only code exploration tool. Traces call hierarchies, inspects Git history, or selects optimal code-navigation tools.
 - **Invocation Syntax**: `/dhpk:code-trace [--mode <mode>] [options] <target>`
 - **Parameter Breakdown**:
 

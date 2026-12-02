@@ -40,7 +40,8 @@
 | [`flow-drive`](../skills/flow-drive/SKILL.md) | specification、目標與 acceptance 已確認 | 無 mode；confirmed change/spec；Host 有 sub-agent 工具時依 task kind 將工作派給 `SKILL.md` 所列 role | 不分類、選 route、author proposal 或 release |
 | [`change-verdict`](../skills/change-verdict/SKILL.md) | 對 code、PR、security、tests、docs 或 risk 做唯讀判斷 | `code`、`pr`、`security`、`tests`、`docs`、`risk`、`pending`、`deps` | 不代替修復或 commit；`deps fix` 只在明確授權時交給 writer |
 | [`diff-review`](../skills/diff-review/SKILL.md) | 針對 commit、branch 或 merge-base 以來的變更做獨立 Standards 與 Spec 審查 | `<fixed-point> [spec locator]` | 唯讀；docs、security、tests、risk verdict 改用 `change-verdict`；`change-verdict code` 包裝此 skill |
-| [`code-trace`](../skills/code-trace/SKILL.md) | 探索程式、診斷、查歷史或選工具 | `explore`、`diagnose`、`history`、`select-tool` | 不在未確認根因時直接修復 |
+| [`code-trace`](../skills/code-trace/SKILL.md) | 探索程式、查歷史或選工具 | `explore`、`history`、`select-tool` | 不直接套用修復 |
+| [`failure-diagnose`](../skills/failure-diagnose/SKILL.md) | 遇到原因未知的失敗、回歸或不穩定測試 | 無 mode；`<failure>` | 只回報由 Reproduction Check 支持的根因或 `BLOCKED`；不套用修復 |
 | [`laravel`](../skills/laravel/SKILL.md) | Laravel 版本相容性與實作指引 | `5.4`、`6`、`7`、`8`、`9`、`10`、`11`、`mix` | 不再使用版本 note skill 名稱 |
 | [`phpunit`](../skills/phpunit/SKILL.md) | PHPUnit 版本與測試相容性 | `9`、`10`、`11` | 不再使用版本 note skill 名稱 |
 

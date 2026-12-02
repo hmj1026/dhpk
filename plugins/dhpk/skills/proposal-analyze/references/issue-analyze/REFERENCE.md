@@ -33,7 +33,7 @@ When input is a **Review Thread**:
 ## Workflow
 
 1. **Read** the issue with `gh issue view --json ...`, or use the supplied review-thread fields. Extract symptoms, reproduction, errors, and file clues.
-2. **Classify** with [classification.md](references/classification.md): unfamiliar → `code-trace`; regression → `code-trace`; complex root → `code-trace --dual`; multiple causes → `module-design --mode adversarial`.
+2. **Classify** with [classification.md](references/classification.md): unfamiliar → `code-trace`; regression or unknown cause → `failure-diagnose`; multiple causes → `module-design --mode adversarial`.
 3. **Verdict** from the current Host and Model. Only when explicitly requested, obtain an isolated read-only blind second opinion without the primary classification. Triage mode stops after this phase.
 4. **Investigate** unless policy maps the verdict to `DISMISS_VERIFIED`.
 5. **Report** the combined evidence, verdict, root-cause hypothesis, and recommendation.

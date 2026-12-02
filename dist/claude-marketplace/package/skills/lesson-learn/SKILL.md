@@ -59,7 +59,7 @@ sessions it came from.
 ## When NOT to Use
 
 - Reviewing a finished change: use `diff-review` or `change-verdict`.
-- Diagnosing one reproducible failure: use `code-trace`.
+- Diagnosing one reproducible failure: use `failure-diagnose`.
 - Applying a fix: proposals become issues; implementation is a separate task.
 
 ## Output
