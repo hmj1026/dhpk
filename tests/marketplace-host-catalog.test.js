@@ -24,7 +24,7 @@ const SELECTION = readJson('manifests/marketplace-selection.json');
 const PROFILES = readJson('manifests/install-profiles.json');
 const MODULE_CATALOG = readJson('manifests/module-catalog.json');
 const COMMON_IDS = [
-  'change-verdict', 'code-trace', 'create-pr', 'diff-review', 'doc-maintain', 'flow-drive',
+  'change-verdict', 'code-trace', 'create-pr', 'diff-review', 'doc-maintain', 'failure-diagnose', 'flow-drive',
   'flow-guide', 'git-smart-commit', 'git-worktree', 'lesson-learn', 'precommit',
   'proposal-analyze', 'release-creator', 'repo-verify', 'tdd',
   'ui-ux-verify',
@@ -193,11 +193,11 @@ function provenanceRecords(value) {
 }
 
 for (const host of HOSTS) {
-  test(`${host.name} default generation publishes 16 common owners and only its supported Host-only identities`, () => withFixture((state) => {
+  test(`${host.name} default generation publishes 17 common owners and only its supported Host-only identities`, () => withFixture((state) => {
     generate(host, state);
     const hostOnly = expectedHostOnly(host);
     const commonNames = COMMON_IDS.map((id) => inventoryById.get(id).name).sort();
-    assert.strictEqual(commonNames.length, 16);
+    assert.strictEqual(commonNames.length, 17);
     if (host.name === 'Cursor') {
       const receipt = readReceipt(state.outDir);
       assert.deepStrictEqual(receipt.sharedSkillIds.slice().sort(), COMMON_IDS);

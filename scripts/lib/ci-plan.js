@@ -79,8 +79,9 @@ const OWNER_GROUPS = Object.freeze([
     // Internal modules and new scripts retain the full-verification fallback.
     paths: [
       /^skills\/change-verdict\/scripts\/(?:(?:check-unrelated-changes|review-cli)\.sh|risk-analyze\.js)$/,
-      /^skills\/code-trace\/scripts\/diagnose\/(?:analyze-function-calls|check-tools|find-polluter|generate-flow-diagram|search-database-queries|trace-data-flow)\.sh$/,
+      /^skills\/code-trace\/scripts\/explore\/(?:analyze-function-calls|check-tools|generate-flow-diagram|search-database-queries|trace-data-flow)\.sh$/,
       /^skills\/deploy-list\/scripts\/(?:check-golden|deploy-list)\.sh$/,
+      /^skills\/failure-diagnose\/scripts\/find-polluter\.sh$/,
       /^skills\/feature-verify\/scripts\/(?:api-exec|health-probe)\.sh$/,
       /^skills\/project-audit\/scripts\/audit\.js$/,
       /^skills\/repo-intake\/scripts\/(?:intake_cached|scan_delta|scan_repo)\.js$/,

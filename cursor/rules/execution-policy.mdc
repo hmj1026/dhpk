@@ -70,7 +70,7 @@ entrypoint continues to follow this shared policy and its Host grants.
 
 | Change type | Planning / OpenSpec | Flow |
 |---|---|---|
-| Bug Fix (unknown root cause) | Ask only when acceptance or tracking outcomes are missing; reuse an applicable diagnosis | Reuse sufficient root-cause evidence; use `code-trace` to resolve a material gap before dependent writes → establish regression evidence for behavior changes → patch |
+| Bug Fix (unknown root cause) | Ask only when acceptance or tracking outcomes are missing; reuse an applicable diagnosis | Reuse sufficient root-cause evidence; use `failure-diagnose` to resolve a material gap before dependent writes and take its Reproduction Check as the regression RED → establish regression evidence for behavior changes → patch |
 | Feature Delivery (cross-module / DDD) | Ask only when acceptance, dependency, or tracking outcomes remain open; reuse an approved design | Consult `dhpk:architect` only for an unresolved boundary or ownership decision → establish behavior tests first when behavior changes → implement |
 | Feature Delivery (normal) | Ask only when acceptance or tracking outcomes remain open; reuse a sufficient plan | Clarify missing decisions → establish behavior tests first when behavior changes → implement |
 | Bug Fix (known root cause) | No new work item when existing evidence establishes scope and acceptance | Reuse confirmed cause → add/run a focused regression test for behavior changes → patch |

@@ -49,6 +49,7 @@ const DIRECTORY_SKILL_NAMES = Object.freeze([
   'create-pr',
   'diff-review',
   'doc-maintain',
+  'failure-diagnose',
   'flow-drive',
   'flow-guide',
   'git-smart-commit',

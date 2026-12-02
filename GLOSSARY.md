@@ -181,6 +181,10 @@ _Avoid_: Available, installed, verified
 A supported capability has current Consumer Evidence showing that the selected environment can use it.
 _Avoid_: Supported (when no environment-specific observation exists)
 
+**Reproduction Check**:
+One already-executed check that goes red on the user's exact reported symptom and is expected to go green once the cause is fixed; it is the evidence a failure diagnosis must hold before naming any root cause.
+_Avoid_: Repro, feedback loop, smoke check, plausible trace
+
 ## Boundaries
 
 - A complete Model Catalog covers every supported Host–Target-Agent–Provider–Model–Route combination; it does not claim that every vendor model is supported.

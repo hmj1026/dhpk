@@ -1,0 +1,61 @@
+{
+  "schema": "dhpk.skill-distribution.v1",
+  "coverage": {
+    "entry": "SKILL.md",
+    "references": [
+      "agents/openai.yaml",
+      "references/checklists.md",
+      "references/condition-based-waiting.md",
+      "references/examples.md",
+      "references/feedback-loops.md",
+      "references/phase-templates.md",
+      "references/reproduction-evidence.md",
+      "references/wait-for-helper.ts"
+    ],
+    "executable_entries": [
+      {
+        "path": "scripts/find-polluter.sh",
+        "fixture_ids": [
+          "remaining-failure-diagnose-find-polluter-multi-file"
+        ]
+      }
+    ],
+    "host_capabilities": []
+  },
+  "usage": {
+    "display_name": "Diagnose",
+    "summary": "Confirm the cause of a failure with a Reproduction Check",
+    "syntax": "$failure-diagnose <symptom>",
+    "input_kind": "free-text",
+    "invocation_class": "implicit-eligible",
+    "effect_authority": "workspace-write",
+    "inputs": [
+      {
+        "id": "symptom",
+        "syntax": "<symptom>",
+        "value_kind": "string",
+        "required": true,
+        "summary": "Describe the failure, regression, flaky test, or inconsistency to diagnose",
+        "applies_to": [
+          "failure-diagnose"
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "failure-diagnose",
+        "summary": "Confirm the cause of a failure or regression",
+        "syntax": "$failure-diagnose <symptom>",
+        "input_kind": "free-text",
+        "effect_authority": "workspace-write"
+      }
+    ],
+    "options": [],
+    "examples": [
+      {
+        "prompt": "$failure-diagnose checkout total is off by one after coupon",
+        "summary": "Build a Reproduction Check and confirm the cause"
+      }
+    ]
+  }
+}

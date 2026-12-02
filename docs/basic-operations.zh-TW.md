@@ -262,7 +262,7 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 單技能起步：先診斷。
 
 - **輸入**：仍缺原因的失敗現象（錯誤、失敗測試、或 log）。
-- **入口**：`/dhpk:code-trace --mode diagnose <symptom>`。
+- **入口**：`/dhpk:failure-diagnose <symptom>`。
 - **產物**：可證偽的原因。原因確認後，有界修復（`tdd-workflow` 或
   `/dhpk:flow-drive <confirmed-spec>`）加上同一行為的驗證。
 - **完成**：原現象已被解釋，且同一項檢查通過。
@@ -336,13 +336,13 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
     /dhpk:flow-guide route --go 釐清登入流程
     ```
     加上 `--go` 旗標（如 `/dhpk:flow-guide route --go <task>`）可對 `implicit-eligible` 目標自動觸發一次有界交接；若目標為 `explicit-only` 則僅顯示建議語法，不自動執行。`實作密碼重設郵件通知` 不在高精確率 route table 裡（`NO_MATCH`）。沒有命中的查詢維持 deliberate classification。`--go` 不會為 miss 建立 handoff。
-  - **程式碼探索與根因排查**：面對陌生模組、歷史變更或 Bug 時，使用唯讀診斷：
+  - **程式碼探索與根因排查**：面對陌生模組、歷史變更或 Bug 時，`code-trace` 維持唯讀；`failure-diagnose` 只會寫暫存 harness、回報前移除的標記插樁，以及一個不 commit 的失敗測試：
     ```text
     /dhpk:code-trace --mode explore <模組或類別名稱>       # 探索符號、呼叫鏈與架構
-    /dhpk:code-trace --mode diagnose <錯誤訊息或異常現象>    # 收集可證偽的失敗證據
     /dhpk:code-trace --mode history <函式或檔案>          # 比對 Git 演進與破壞性原因
+    /dhpk:failure-diagnose <錯誤訊息或異常現象>            # 以 Reproduction Check 確認失敗原因
     ```
-- **完成標準**：產出明確的責任歸屬與任務邊界，或確定一項有證據支持的可證偽根因；不在此步驟修改程式碼。
+- **完成標準**：產出明確的責任歸屬與任務邊界，或確定一項由 Reproduction Check 支持的根因；不在此步驟修改或 commit 正式程式碼。
 
 #### 步驟三：規格確認後實作與 TDD
 
@@ -501,7 +501,7 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
 
   | 參數 | 類型 / 選項 | 預設值 | 說明 |
   |---|---|---|---|
-  | `--mode <mode>` | `explore` \| `diagnose` \| `history` \| `select-tool` | 自動推斷 | 追蹤模式。`explore`（探索符號/流程）、`diagnose`（排查 Bug/回歸）、`history`（Git 演進）、`select-tool`（工具挑選）。 |
+  | `--mode <mode>` | `explore` \| `history` \| `select-tool` | 自動推斷 | 追蹤模式。`explore`（探索符號/流程）、`history`（Git 演進）、`select-tool`（工具挑選）。 |
   | `--depth <depth>` | `brief` \| `normal` \| `deep` | `normal` | 僅限 `explore` 模式：報告詳盡程度。 |
   | `--dual` | 布林旗標 | 關閉 | 僅限 `explore` 模式：派發兩個完全隔離的獨立探索視角，最後交叉比對共識與分歧。 |
   | `--explain` | 布林旗標 | 關閉 | 僅限 `explore` 模式：針對探索目標輸出逐步的白話解釋與資料流說明。 |
@@ -516,7 +516,7 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
   /dhpk:code-trace --mode explore --dual "OrderStateMachine"
 
   # 排查具體 Bug 根因與重現條件
-  /dhpk:code-trace --mode diagnose "OAuth2 redirect loop on Safari"
+  /dhpk:failure-diagnose "OAuth2 redirect loop on Safari"
 
   # 調查特定函式近期變更歷史與破壞性原因
   /dhpk:code-trace --mode history "UserController::updateProfile"

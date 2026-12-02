@@ -306,7 +306,7 @@ test('the tracked package contains exactly the public catalog and no Host-only e
   const result = validateNativeMembership({ candidateSkillNames, inventory, publicationView });
 
   assert.deepStrictEqual(publicationView.errors, []);
-  assert.strictEqual(expectedPublicIds.length, 16);
+  assert.strictEqual(expectedPublicIds.length, 17);
   assert.deepStrictEqual(result.errors, []);
   assert.ok(result.ok);
   assert.deepStrictEqual(candidateSkillNames.sort(), expectedNames);
@@ -436,11 +436,11 @@ test('the tracked package contains exactly the public catalog and no Host-only e
     assert.strictEqual(provenance.profileId, 'minimal');
   }));
 
-  test('Codex native generation requires the named profile for its exact 16-skill Public Plugin package', () => using(['dhpk-native-missing-profile-'], (out) => {
+  test('Codex native generation requires the named profile for its exact 17-skill Public Plugin package', () => using(['dhpk-native-missing-profile-'], (out) => {
     const inventory = loadRoot('manifests', 'distribution-inventory.json');
     const profiles = loadRoot('manifests', 'install-profiles.json');
     const expectedIds = [
-      'change-verdict', 'code-trace', 'create-pr', 'diff-review', 'doc-maintain', 'flow-drive', 'flow-guide',
+      'change-verdict', 'code-trace', 'create-pr', 'diff-review', 'doc-maintain', 'failure-diagnose', 'flow-drive', 'flow-guide',
       'git-smart-commit', 'git-worktree', 'lesson-learn', 'precommit',
       'proposal-analyze', 'release-creator', 'repo-verify', 'tdd', 'ui-ux-verify',
     ].sort();
@@ -815,7 +815,7 @@ test('the tracked package contains exactly the public catalog and no Host-only e
     const actualNames = fs.readdirSync(path.join(packageRoot, 'skills')).filter((name) => exists(packageRoot, 'skills', name, 'SKILL.md')).sort();
 
     assert.ok(verified.ok, verified.errors.join('\n'));
-    assert.strictEqual(commonIds.length, 16);
+    assert.strictEqual(commonIds.length, 17);
     assert.deepStrictEqual(actualNames, commonIds.map((id) => inventoryById.get(id).name).sort());
     assert.deepStrictEqual(generated.skillIds, commonIds);
     assert.deepStrictEqual(provenance.marketplacePublication.publicEntryIds, commonIds);

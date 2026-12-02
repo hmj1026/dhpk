@@ -9,6 +9,7 @@
       "skillIds": [
         "flow-guide",
         "code-trace",
+        "failure-diagnose",
         "change-verdict",
         "diff-review",
         "flow-drive",
@@ -35,6 +36,7 @@
         "create-pr",
         "diff-review",
         "doc-maintain",
+        "failure-diagnose",
         "flow-drive",
         "flow-guide",
         "git-smart-commit",

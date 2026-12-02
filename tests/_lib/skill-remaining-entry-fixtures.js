@@ -20,6 +20,7 @@ const SOURCES = Object.freeze({
   swift: 'swift',
   'code-trace': 'code-trace',
   'deploy-list': 'deploy-list',
+  'failure-diagnose': 'failure-diagnose',
   'feature-verify': 'feature-verify',
   'change-verdict': 'change-verdict',
   'flow-guide': 'flow-guide',
@@ -270,7 +271,7 @@ function registerRemainingFixtures() {
       expected: { status: 0, output: ['Browse symbols in SF Symbols.app'] },
     },
     {
-      id: 'remaining-code-trace-analyze-function-calls', skill: 'code-trace', entry: 'scripts/diagnose/analyze-function-calls.sh',
+      id: 'remaining-code-trace-analyze-function-calls', skill: 'code-trace', entry: 'scripts/explore/analyze-function-calls.sh',
       args: ['fixture.js', 'analysis.txt'], stubs: fixtureTools('rg'),
       prepare(context) {
         writeFile(path.join(context.projectDir, 'fixture.js'), 'function outer() { inner(); }\nfunction inner() { return 1; }\nouter();\n');
@@ -279,7 +280,7 @@ function registerRemainingFixtures() {
       verify(_result, context) { assert.match(fs.readFileSync(path.join(context.projectDir, 'analysis.txt'), 'utf8'), /function outer/); },
     },
     {
-      id: 'remaining-code-trace-check-tools-unavailable', skill: 'code-trace', entry: 'scripts/diagnose/check-tools.sh',
+      id: 'remaining-code-trace-check-tools-unavailable', skill: 'code-trace', entry: 'scripts/explore/check-tools.sh',
       stubs: { jq: { status: 0, stdout: 'jq-fixture 1.0\n' }, rg: { status: 0, stdout: 'rg-fixture 1.0\n' } },
       expected: {
         status: unavailableCodeTraceTools().length,
@@ -287,7 +288,7 @@ function registerRemainingFixtures() {
       },
     },
     {
-      id: 'remaining-code-trace-find-polluter-multi-file', skill: 'code-trace', entry: 'scripts/diagnose/find-polluter.sh',
+      id: 'remaining-failure-diagnose-find-polluter-multi-file', skill: 'failure-diagnose', entry: 'scripts/find-polluter.sh',
       args: ['pollution.marker', 'tests/*.test.js', './fixture-test'],
       prepare(context) {
         writeFile(path.join(context.projectDir, 'tests', 'first.test.js'), 'first\n');
@@ -301,20 +302,20 @@ function registerRemainingFixtures() {
       expected: { status: 1, output: ['FOUND POLLUTER', 'tests/second.test.js'] },
     },
     {
-      id: 'remaining-code-trace-generate-flow-diagram', skill: 'code-trace', entry: 'scripts/diagnose/generate-flow-diagram.sh',
+      id: 'remaining-code-trace-generate-flow-diagram', skill: 'code-trace', entry: 'scripts/explore/generate-flow-diagram.sh',
       args: ['outer', 'fixture.js', 'flow.md'], stubs: fixtureTools('rg'),
       prepare(context) { writeFile(path.join(context.projectDir, 'fixture.js'), 'function outer() { inner(); }\nfunction inner() {}\n'); },
       expected: { status: 0, output: ['流程圖已生成'] },
       verify(_result, context) { assert.match(fs.readFileSync(path.join(context.projectDir, 'flow.md'), 'utf8'), /mermaid/); },
     },
     {
-      id: 'remaining-code-trace-search-database-queries', skill: 'code-trace', entry: 'scripts/diagnose/search-database-queries.sh',
+      id: 'remaining-code-trace-search-database-queries', skill: 'code-trace', entry: 'scripts/explore/search-database-queries.sh',
       args: ['orders', 'src'], stubs: fixtureTools('rg'),
       prepare(context) { writeFile(path.join(context.projectDir, 'src', 'query.js'), 'const rows = "SELECT * FROM orders";\n'); },
       expected: { status: 0, output: ['搜尋完成', 'orders'] },
     },
     {
-      id: 'remaining-code-trace-trace-data-flow', skill: 'code-trace', entry: 'scripts/diagnose/trace-data-flow.sh',
+      id: 'remaining-code-trace-trace-data-flow', skill: 'code-trace', entry: 'scripts/explore/trace-data-flow.sh',
       args: ['orderStatus', 'src', 'js'], stubs: fixtureTools('rg'),
       prepare(context) { writeFile(path.join(context.projectDir, 'src', 'flow.js'), 'let orderStatus = "new";\nfunction read(orderStatus) { return orderStatus; }\n'); },
       expected: { status: 0, output: ['追蹤完成', 'orderStatus'] },

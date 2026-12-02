@@ -60,6 +60,16 @@
         "update:PASS": "git-smart-commit"
       }
     },
+    "failure-diagnose": {
+      "invocationClass": "implicit-eligible",
+      "next": {
+        "BLOCKED": "none",
+        "FAIL": "none",
+        "NOT_RUN": "none",
+        "PASS": "none",
+        "UNAVAILABLE": "none"
+      }
+    },
     "flow-drive": {
       "invocationClass": "explicit-only"
     },
