@@ -110,6 +110,7 @@ function category(name, before, after) {
   const has = new Set(after);
   return {
     name,
+    empty: before.length === 0,
     missing: sorted(before.filter((item) => !has.has(item))),
     added: sorted(after.filter((item) => !had.has(item))),
   };
@@ -126,19 +127,25 @@ function compareParity({ oldPackage, publicPlugin, oldStacks, newPlugin, newStac
     category('stack agents', manifestAgents(oldStacks), manifestAgents(newStacks)),
     category('stack hooks', hookBindings(oldStacks, 'hooks/hooks.json'), hookBindings(newStacks, 'hooks/hooks.json')),
   ];
-  return { ok: categories.every((entry) => entry.missing.length === 0), categories, knownGaps: [...KNOWN_GAPS] };
+  // An empty "before" set means the old package was unreadable or missing, which
+  // would make every comparison pass vacuously.
+  const unreadable = categories.filter((entry) => entry.empty).map((entry) => entry.name);
+  const ok = unreadable.length === 0 && categories.every((entry) => entry.missing.length === 0);
+  return { ok, categories, unreadable, knownGaps: [...KNOWN_GAPS] };
 }
 
 function formatReport(result) {
   const lines = [];
   for (const entry of result.categories) {
     lines.push(`${entry.name}: ${entry.missing.length} missing, ${entry.added.length} added`);
+    if (entry.empty) lines.push('  unreadable: the old package carried nothing here (missing or unreadable), so parity cannot be shown');
     for (const item of entry.missing) lines.push(`  missing: ${item}`);
     for (const item of entry.added) lines.push(`  added: ${item}`);
   }
   lines.push(`cursor known gaps (${result.knownGaps.length}):`);
   for (const gap of result.knownGaps) lines.push(`  ${gap}`);
-  lines.push(result.ok ? 'PASS [parity]: nothing the old packages carried is missing' : 'FAIL [parity]: the new packages miss content the old ones carried');
+  if (result.unreadable.length > 0) lines.push(`FAIL [parity]: no old content was read for: ${result.unreadable.join(', ')}`);
+  else lines.push(result.ok ? 'PASS [parity]: nothing the old packages carried is missing' : 'FAIL [parity]: the new packages miss content the old ones carried');
   return lines.join('\n');
 }
 

@@ -41,6 +41,24 @@ test('Bash resolves flat and nested skills from the physical hook package', () =
   }
 });
 
+test('a trailing slash on the plugin root still resolves the nested skills directory', () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-skills-root-slash-')));
+  try {
+    const skills = path.join(tmp, 'skills');
+    fs.mkdirSync(skills);
+    fs.mkdirSync(path.join(tmp, HOST));
+    for (const root of [`${path.join(tmp, HOST)}/`, `${path.join(tmp, HOST)}//`, `${tmp}/`]) {
+      const result = spawnSync('bash', ['-ec', '. "$1"\ndhpk_skills_root "$2"', 'bash',
+        path.join(SOURCE, 'plugin-root.sh'), root], { encoding: 'utf8' });
+      assert.ifError(result.error);
+      assert.strictEqual(result.status, 0, `${root}: ${result.stderr}`);
+      assert.strictEqual(result.stdout.trim(), skills, root);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 for (const [layout, extension] of [['flat', ''], ['nested', HOST], ['unrelated', 'com.cursor']]) {
   test(`invocation-class CLI resolves the skills directory in the ${layout} layout`, () => {
     const pkg = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-invocation-layout-'));

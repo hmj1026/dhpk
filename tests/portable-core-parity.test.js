@@ -155,4 +155,27 @@ test('parity: main exits 1 on a missing item and 0 otherwise, reading fixture di
   }
 });
 
+test('parity: an empty old package fails instead of passing vacuously', () => {
+  const parent = tempDir();
+  const messages = [];
+  const capture = { log: (line) => messages.push(line), error: (line) => messages.push(line) };
+  try {
+    const dirs = fixture(parent);
+    fs.rmSync(dirs.oldPackage, { recursive: true, force: true });
+    fs.mkdirSync(dirs.oldPackage);
+    const result = compare(dirs);
+    assert.strictEqual(result.ok, false);
+    assert.ok(result.unreadable.includes('skills (claude package)'));
+    assert.ok(result.unreadable.includes('hooks'));
+    const args = Object.entries({
+      '--old-package': dirs.oldPackage, '--public-plugin': dirs.publicPlugin, '--old-stacks': dirs.oldStacks,
+      '--new-plugin': dirs.newPlugin, '--new-stacks': dirs.newStacks,
+    }).flat();
+    assert.strictEqual(main(args, capture), 1);
+    assert.ok(messages.join('\n').includes('no old content was read for'));
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 run('portable-core-parity');

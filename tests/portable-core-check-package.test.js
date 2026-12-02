@@ -19,8 +19,25 @@ function cleanPackage() {
     ['skills/alpha/references/note.md', file('note')],
     ['.codex-plugin/plugin.json', file(JSON.stringify({ name: 'dhpk', skills: './skills/' }))],
     ['.antigravity-plugin/plugin.json', file(JSON.stringify({ name: 'dhpk', skills: ['./skills/'] }))],
+    ['.cursor-plugin/plugin.json', file(JSON.stringify({ name: 'dhpk', skills: './skills/' }))],
+    ['.claude-plugin/plugin.json', file(JSON.stringify({
+      name: 'dhpk',
+      icon: './com.anthropic.claude-code/icon.png',
+      agents: ['./com.anthropic.claude-code/agents/one.md'],
+      hooks: './com.anthropic.claude-code/hooks.json',
+      skills: './skills/',
+    }))],
+    ['com.anthropic.claude-code/icon.png', file('png')],
+    ['com.anthropic.claude-code/agents/one.md', file('agent')],
+    ['com.anthropic.claude-code/hooks.json', file('{}')],
     ['agents/one.md', file('agent')],
   ]);
+}
+
+function manifestWith(files, manifestPath, patch) {
+  const manifest = JSON.parse(files.get(manifestPath).content.toString());
+  files.set(manifestPath, file(JSON.stringify({ ...manifest, ...patch })));
+  return files;
 }
 
 test('FORBIDDEN_ROOT_ENTRIES lists exactly the spec entries', () => {
@@ -94,7 +111,11 @@ test('checkPackage reads a directory and detects real symlinks', () => {
   try {
     fs.mkdirSync(path.join(dir, 'skills', 'alpha'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'skills', 'alpha', 'SKILL.md'), '---\nname: alpha\n---\n');
-    assert.strictEqual(checkPackage(dir).ok, true);
+    for (const manifest of ['.claude-plugin', '.codex-plugin', '.cursor-plugin', '.antigravity-plugin']) {
+      fs.mkdirSync(path.join(dir, manifest));
+      fs.writeFileSync(path.join(dir, manifest, 'plugin.json'), JSON.stringify({ name: 'dhpk', skills: './skills/' }));
+    }
+    assert.deepStrictEqual(checkPackage(dir).violations, []);
     fs.symlinkSync('skills', path.join(dir, 'alias'));
     fs.writeFileSync(path.join(dir, 'hooks.json'), '{}');
     const result = checkPackage(dir);
@@ -104,6 +125,38 @@ test('checkPackage reads a directory and detects real symlinks', () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+for (const manifest of ['.claude-plugin', '.codex-plugin', '.cursor-plugin', '.antigravity-plugin']) {
+  test(`checkPackage fails when the ${manifest} Host manifest is absent`, () => {
+    const files = cleanPackage();
+    files.delete(`${manifest}/plugin.json`);
+    const result = checkPackage(files);
+    assert.strictEqual(result.ok, false);
+    assert.ok(result.violations.some((violation) => violation.rule === 'manifest-missing' && violation.entry === `${manifest}/plugin.json`));
+  });
+}
+
+test('checkPackage fails when the Claude icon, an agent entry, or the hooks file is absent from the package', () => {
+  for (const [field, removed] of [
+    ['icon', 'com.anthropic.claude-code/icon.png'],
+    ['agents', 'com.anthropic.claude-code/agents/one.md'],
+    ['hooks', 'com.anthropic.claude-code/hooks.json'],
+  ]) {
+    const files = cleanPackage();
+    files.delete(removed);
+    const result = checkPackage(files);
+    assert.strictEqual(result.ok, false, field);
+    assert.ok(result.violations.some((violation) => violation.rule === 'manifest-path-missing'
+      && violation.entry === '.claude-plugin/plugin.json' && violation.message.includes(removed)), field);
+  }
+});
+
+test('checkPackage fails on a component path to a directory the package does not hold', () => {
+  const files = manifestWith(cleanPackage(), '.cursor-plugin/plugin.json', { rules: './rules/' });
+  const result = checkPackage(files);
+  assert.strictEqual(result.ok, false);
+  assert.ok(result.violations.some((violation) => violation.rule === 'manifest-path-missing' && violation.message.includes('./rules/')));
 });
 
 run('portable-core-check-package');

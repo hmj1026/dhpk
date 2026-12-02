@@ -28,7 +28,7 @@ const MANIFESTS = Object.freeze([
 
 // Manifest fields whose string values are package-relative component paths.
 const COMPONENT_FIELDS = Object.freeze([
-  'skills', 'agents', 'hooks', 'commands', 'rules', 'mcpServers', 'lspServers', 'outputStyles',
+  'icon', 'skills', 'agents', 'hooks', 'commands', 'rules', 'mcpServers', 'lspServers', 'outputStyles',
 ]);
 const INTERFACE_PATH_FIELDS = Object.freeze(['composerIcon', 'logo']);
 
@@ -115,7 +115,24 @@ function componentPaths(manifest) {
   return values;
 }
 
-function checkManifest(entry) {
+// Every file path and every directory above one, so a component path resolves
+// to a file or a directory that holds at least one file.
+function packageLocations(entries) {
+  const locations = new Set();
+  for (const { path: relative } of entries) {
+    const parts = relative.split('/');
+    for (let length = 1; length <= parts.length; length += 1) locations.add(parts.slice(0, length).join('/'));
+  }
+  return locations;
+}
+
+function checkManifestFiles(entries) {
+  const present = new Set(entries.map((entry) => entry.path));
+  return MANIFESTS.filter((manifest) => !present.has(manifest))
+    .map((manifest) => violation(manifest, 'manifest-missing', `package must carry the Host manifest ${manifest}`));
+}
+
+function checkManifest(entry, locations) {
   let manifest;
   try {
     manifest = JSON.parse(entry.read().toString('utf8'));
@@ -132,13 +149,20 @@ function checkManifest(entry) {
     }
     if (value.split('/').includes('..')) {
       violations.push(violation(entry.path, 'manifest-path-escape', `${entry.path} ${field} path must not contain ..: ${value}`));
+      continue;
+    }
+    const target = path.posix.normalize(value).replace(/^\.\//, '').replace(/\/+$/, '');
+    if (target !== '.' && !locations.has(target)) {
+      violations.push(violation(entry.path, 'manifest-path-missing', `${entry.path} ${field} path does not exist in the package: ${value}`));
     }
   }
   return violations;
 }
 
 function checkManifests(entries) {
-  return entries.filter((entry) => MANIFESTS.includes(entry.path) && !entry.symlink).flatMap(checkManifest);
+  const locations = packageLocations(entries);
+  return entries.filter((entry) => MANIFESTS.includes(entry.path) && !entry.symlink)
+    .flatMap((entry) => checkManifest(entry, locations));
 }
 
 function checkPackage(input) {
@@ -147,6 +171,7 @@ function checkPackage(input) {
     ...checkForbiddenRoot(entries),
     ...checkSymlinks(entries),
     ...checkSkillsTree(entries),
+    ...checkManifestFiles(entries),
     ...checkManifests(entries),
   ];
   return { ok: violations.length === 0, violations };

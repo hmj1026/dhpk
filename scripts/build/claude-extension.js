@@ -67,6 +67,30 @@ function relocate(runtime) {
   return files;
 }
 
+// After relocation no reference may still point at the old package-root layout:
+// the bare $CLAUDE_PLUGIN_ROOT/ form (never rewritten), or a braced form whose
+// first directory is neither a core directory nor the extension directory.
+const BARE_REFERENCE = /\$CLAUDE_PLUGIN_ROOT(?![A-Za-z0-9_])"?\//;
+
+function staleReferences(files) {
+  const stale = [];
+  for (const [file, entry] of files) {
+    const buffer = Buffer.from(entry.content);
+    if (buffer.includes(0)) continue;
+    const text = buffer.toString('utf8');
+    if (BARE_REFERENCE.test(text)) stale.push(`${file}: bare $CLAUDE_PLUGIN_ROOT/ reference`);
+    for (const [match, , directory] of text.matchAll(new RegExp(REFERENCE.source, 'g'))) {
+      if (!ROOT_DIRECTORIES.includes(directory) && directory !== EXTENSION) stale.push(`${file}: un-rewritten reference ${match}`);
+    }
+  }
+  return stale;
+}
+
+function assertRelocated(files) {
+  const stale = staleReferences(files);
+  if (stale.length > 0) throw new Error(`Claude extension keeps ${PLUGIN_ROOT} references to the old layout:\n${stale.join('\n')}`);
+}
+
 function claudeManifest(runtime, files) {
   const source = runtime.get(MANIFEST);
   if (!source) throw new Error(`Claude runtime has no ${MANIFEST}`);
@@ -85,8 +109,9 @@ function claudeManifest(runtime, files) {
 function buildClaudeExtension({ root, version }) {
   const runtime = buildCanonicalRuntimeMap(fs.realpathSync(root), { version });
   const files = relocate(runtime);
+  assertRelocated(files);
   files.set(MANIFEST, { content: claudeManifest(runtime, files), mode: 0o644 });
   return new Map([...files].sort(([left], [right]) => (left < right ? -1 : (left > right ? 1 : 0))));
 }
 
-module.exports = { EXTENSION, buildClaudeExtension };
+module.exports = { EXTENSION, buildClaudeExtension, staleReferences };
