@@ -70,6 +70,7 @@ function buildManifests({ root = ROOT, skills } = {}) {
     version,
     description: 'dhpk native Antigravity CLI plugin',
     skills: ['./skills/'],
+    ...(iconSource ? { logo: ICON_DESTINATION } : {}),
   }));
   if (iconSource) {
     files.set(ICON_DESTINATION, { content: fs.readFileSync(path.join(root, iconSource)), mode: 0o644 });

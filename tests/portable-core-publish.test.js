@@ -6,7 +6,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { buildPackageFiles, check, publish } = require('../scripts/build/build');
+const {
+  buildPackageFiles, buildStacksFiles, check, mergeFiles, publish, publishAll, publishStacks,
+} = require('../scripts/build/build');
 const { checkPackage } = require('../scripts/build/check-package');
 const { fingerprint } = require('../scripts/ci/gen-claude-marketplace-package');
 
@@ -25,6 +27,40 @@ test('build map: merges skills, manifests, AGY form and passes the package check
   assert.ok([...files.keys()].some((relative) => relative.startsWith('agents/')));
   assert.ok(!files.has('plugin.json'));
   assert.strictEqual(checkPackage(files).ok, true);
+});
+
+test('build map: carries the Claude and Cursor extensions beside the AGY form', () => {
+  const files = buildPackageFiles({ root: ROOT });
+  assert.ok(files.has('com.anthropic.claude-code/hooks.json'), 'Claude extension hooks');
+  assert.ok([...files.keys()].some((relative) => relative.startsWith('com.anthropic.claude-code/agents/')));
+  assert.ok([...files.keys()].some((relative) => relative.startsWith('com.cursor/')), 'Cursor extension');
+  assert.ok(files.has('.cursor-plugin/plugin.json'));
+  assert.ok(files.has('.claude-plugin/plugin.json'));
+});
+
+test('merge: a path emitted by two builders fails loudly', () => {
+  const file = { content: Buffer.from('x'), mode: 0o644 };
+  assert.throws(() => mergeFiles(new Map([['a', file]]), new Map([['a', file]])), /a/);
+});
+
+test('stacks map: dependent package with its own receipt', () => {
+  const files = buildStacksFiles({ root: ROOT });
+  assert.ok(files.has('.claude-plugin/plugin.json'));
+  const manifest = JSON.parse(files.get('.claude-plugin/plugin.json').content.toString('utf8'));
+  assert.deepStrictEqual(manifest.dependencies, ['dhpk']);
+  assert.strictEqual(JSON.parse(files.get('provenance.json').content.toString('utf8')).schema, 'dhpk.portable-core-stacks.v1');
+  assert.deepStrictEqual([...files.keys()], [...files.keys()].sort());
+});
+
+test('publish: a plugin tree is not accepted as a stacks tree', () => {
+  const parent = tempDir();
+  try {
+    const out = path.join(parent, 'plugin');
+    publish({ root: ROOT, out });
+    assert.throws(() => publishStacks({ root: ROOT, out }), /not a generated/);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
 });
 
 test('build output holds no absolute path or timestamp in the receipt', () => {
@@ -52,13 +88,16 @@ test('check: passes on a fresh build and lists changed, missing, and extra files
   const parent = tempDir();
   try {
     const out = path.join(parent, 'plugin');
-    publish({ root: ROOT, out });
-    assert.deepStrictEqual(check({ root: ROOT, out }), { ok: true, drift: [] });
+    const stacksOut = path.join(parent, 'stacks');
+    publishAll({ root: ROOT, out, stacksOut });
+    assert.deepStrictEqual(check({ root: ROOT, out, stacksOut }), { ok: true, drift: [], stacksDrift: [] });
     fs.appendFileSync(path.join(out, 'skills', 'flow-guide', 'SKILL.md'), 'stale\n');
     fs.rmSync(path.join(out, '.antigravity-plugin', 'plugin.json'));
     fs.writeFileSync(path.join(out, 'stray.txt'), 'x');
-    const result = check({ root: ROOT, out });
+    fs.appendFileSync(path.join(stacksOut, 'provenance.json'), ' ');
+    const result = check({ root: ROOT, out, stacksOut });
     assert.strictEqual(result.ok, false);
+    assert.deepStrictEqual(result.stacksDrift, ['changed: provenance.json']);
     assert.deepStrictEqual(result.drift, [
       'changed: skills/flow-guide/SKILL.md',
       'extra: stray.txt',
@@ -72,9 +111,10 @@ test('check: passes on a fresh build and lists changed, missing, and extra files
 test('check: a missing output reports every file as missing', () => {
   const parent = tempDir();
   try {
-    const result = check({ root: ROOT, out: path.join(parent, 'plugin') });
+    const result = check({ root: ROOT, out: path.join(parent, 'plugin'), stacksOut: path.join(parent, 'stacks') });
     assert.strictEqual(result.ok, false);
     assert.ok(result.drift.includes('missing: provenance.json'));
+    assert.ok(result.stacksDrift.includes('missing: provenance.json'));
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
   }

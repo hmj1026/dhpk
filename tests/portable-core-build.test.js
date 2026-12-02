@@ -78,6 +78,13 @@ test('manifests: AGY manifest names dhpk, carries the version, and points at ./s
   assert.deepStrictEqual(agy.skills, ['./skills/']);
 });
 
+test('manifests: AGY manifest logo names an asset the package ships', () => {
+  const manifests = buildManifests({ root: ROOT });
+  const agy = JSON.parse(manifests.get('.antigravity-plugin/plugin.json').content.toString('utf8'));
+  assert.strictEqual(agy.logo, 'assets/dhpk-icon.svg');
+  assert.ok(manifests.has(agy.logo), 'logo asset must be emitted');
+});
+
 function listFiles(directory) {
   const found = [];
   const walk = (current, relative) => {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-// One-pass build of the single multi-Host core package, dist/plugin/ (spec:
-// portable-core-package). Each module under scripts/build/ is a pure function
+// One-pass build of the single multi-Host core package, dist/plugin/, and its
+// dependent dist/stacks/ (spec: portable-core-package). Each module under scripts/build/ is a pure function
 // returning Map<relPath, { content, mode }>; this file merges them and is the
 // only writer, through ProjectionArtifactStore.
 //
@@ -19,13 +19,22 @@ const { fingerprint } = require('../ci/gen-claude-marketplace-package');
 const { buildCoreSkills } = require('./core-skills');
 const { buildManifests } = require('./manifests');
 const { buildAgyForm } = require('./agy-form');
+const { buildClaudeExtension } = require('./claude-extension');
+const { buildCursorExtension } = require('./cursor-extension');
+const { buildStacks } = require('./stacks');
 const { checkPackage } = require('./check-package');
 
 const ROOT = path.join(__dirname, '..', '..');
 const DEFAULT_OUTPUT = path.join(ROOT, 'dist', 'plugin');
-const SURFACE = 'portable-core-package';
-const PROVENANCE_SCHEMA = 'dhpk.portable-core-package.v1';
+const DEFAULT_STACKS_OUTPUT = path.join(ROOT, 'dist', 'stacks');
+const PLUGIN_TREE = Object.freeze({ surface: 'portable-core-package', schema: 'dhpk.portable-core-package.v1', label: 'portable core package' });
+const STACKS_TREE = Object.freeze({ surface: 'portable-core-stacks', schema: 'dhpk.portable-core-stacks.v1', label: 'portable core stacks package' });
+const PROVENANCE_SCHEMA = PLUGIN_TREE.schema;
 const PROVENANCE_PATH = 'provenance.json';
+
+function readJson(root, ...segments) {
+  return JSON.parse(fs.readFileSync(path.join(root, ...segments), 'utf8'));
+}
 
 function sha256(content) {
   return crypto.createHash('sha256').update(content).digest('hex');
@@ -48,53 +57,70 @@ function mergeFiles(...maps) {
 }
 
 // The receipt holds constant values only: schema and the digest of every other file.
-function provenanceFile(files) {
+function provenanceFile(files, schema) {
   const document = {
-    schema: PROVENANCE_SCHEMA,
+    schema,
     files: [...files.keys()].sort().map((relative) => ({ path: relative, sha256: sha256(files.get(relative).content) })),
   };
   return { content: Buffer.from(`${JSON.stringify(document, null, 2)}\n`), mode: 0o644 };
 }
 
 function buildPackageFiles({ root = ROOT } = {}) {
+  const { version } = readJson(root, 'package.json');
+  const inventory = readJson(root, 'manifests', 'distribution-inventory.json');
   const skills = buildCoreSkills({ root });
-  const files = mergeFiles(skills, buildManifests({ root, skills }), buildAgyForm({ root }));
+  const files = mergeFiles(
+    skills,
+    buildManifests({ root, skills }),
+    buildAgyForm({ root }),
+    buildClaudeExtension({ root, version }),
+    buildCursorExtension({ root, inventory, version }),
+  );
   const checked = checkPackage(files);
   if (!checked.ok) {
     throw new Error(`package check failed: ${checked.violations.map((entry) => entry.message).join('; ')}`);
   }
-  files.set(PROVENANCE_PATH, provenanceFile(files));
+  files.set(PROVENANCE_PATH, provenanceFile(files, PLUGIN_TREE.schema));
   return sortedByPath(files);
 }
 
-function verifyOwnership(existingRoot) {
-  if (fs.readdirSync(existingRoot).length === 0) return { ok: true };
-  let recorded = null;
-  try { recorded = JSON.parse(fs.readFileSync(path.join(existingRoot, PROVENANCE_PATH), 'utf8')); } catch { /* reported below */ }
-  return recorded && recorded.schema === PROVENANCE_SCHEMA
-    ? { ok: true }
-    : { ok: false, code: 'FOREIGN_OWNER', message: 'existing tree is not a generated portable core package' };
+function buildStacksFiles({ root = ROOT } = {}) {
+  const { version } = readJson(root, 'package.json');
+  const files = mergeFiles(buildStacks({ root, version }));
+  files.set(PROVENANCE_PATH, provenanceFile(files, STACKS_TREE.schema));
+  return sortedByPath(files);
 }
 
-function planFiles(files) {
+function ownershipVerifier(tree) {
+  return (existingRoot) => {
+    if (fs.readdirSync(existingRoot).length === 0) return { ok: true };
+    let recorded = null;
+    try { recorded = JSON.parse(fs.readFileSync(path.join(existingRoot, PROVENANCE_PATH), 'utf8')); } catch { /* reported below */ }
+    return recorded && recorded.schema === tree.schema
+      ? { ok: true }
+      : { ok: false, code: 'FOREIGN_OWNER', message: `existing tree is not a generated ${tree.label}` };
+  };
+}
+
+function planFiles(files, tree) {
   const planned = createDistributionPlan({
-    surface: SURFACE,
+    surface: tree.surface,
     entries: [...files].map(([relative, file]) => ({
       stableId: relative, source: relative, destination: relative,
-      mode: file.mode, owner: SURFACE,
+      mode: file.mode, owner: tree.surface,
     })),
   });
   if (!planned.ok) throw new Error(planned.error.message);
   return planned.value;
 }
 
-function publish({ root = ROOT, out = DEFAULT_OUTPUT, files = buildPackageFiles({ root }) } = {}) {
+function publishTree({ root, out, files, tree }) {
   const publishRoot = path.resolve(out);
   const store = new ProjectionArtifactStore({
     root: path.dirname(publishRoot), sourceRoot: fs.realpathSync(root), publishRoot,
-    ownership: { verify: verifyOwnership },
+    ownership: { verify: ownershipVerifier(tree) },
   });
-  const session = store.begin(planFiles(files));
+  const session = store.begin(planFiles(files, tree));
   try {
     for (const [relative, file] of files) {
       session.write({ stableId: relative, destination: relative, content: file.content, mode: file.mode });
@@ -104,6 +130,19 @@ function publish({ root = ROOT, out = DEFAULT_OUTPUT, files = buildPackageFiles(
     session.abort();
     throw error;
   }
+}
+
+function publish({ root = ROOT, out = DEFAULT_OUTPUT, files = buildPackageFiles({ root }) } = {}) {
+  return publishTree({ root, out, files, tree: PLUGIN_TREE });
+}
+
+function publishStacks({ root = ROOT, out = DEFAULT_STACKS_OUTPUT, files = buildStacksFiles({ root }) } = {}) {
+  return publishTree({ root, out, files, tree: STACKS_TREE });
+}
+
+function publishAll({ root = ROOT, out = DEFAULT_OUTPUT, stacksOut = DEFAULT_STACKS_OUTPUT } = {}) {
+  publish({ root, out });
+  publishStacks({ root, out: stacksOut });
 }
 
 function listDirectory(directory) {
@@ -131,14 +170,21 @@ function driftedFiles(expectedRoot, actualRoot) {
   return drift.sort();
 }
 
-function check({ root = ROOT, out = DEFAULT_OUTPUT } = {}) {
-  const actualRoot = path.resolve(out);
+function treeDrift(expectedRoot, actualRoot) {
+  if (fs.existsSync(actualRoot) && fingerprint(expectedRoot) === fingerprint(actualRoot)) return [];
+  return driftedFiles(expectedRoot, actualRoot);
+}
+
+function check({ root = ROOT, out = DEFAULT_OUTPUT, stacksOut = path.join(path.dirname(path.resolve(out)), 'stacks') } = {}) {
   const temporary = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-portable-core-check-'));
   try {
-    const expectedRoot = path.join(temporary, 'plugin');
-    publish({ root, out: expectedRoot });
-    if (fs.existsSync(actualRoot) && fingerprint(expectedRoot) === fingerprint(actualRoot)) return { ok: true, drift: [] };
-    return { ok: false, drift: driftedFiles(expectedRoot, actualRoot) };
+    const expectedPlugin = path.join(temporary, 'plugin');
+    const expectedStacks = path.join(temporary, 'stacks');
+    publish({ root, out: expectedPlugin });
+    publishStacks({ root, out: expectedStacks });
+    const drift = treeDrift(expectedPlugin, path.resolve(out));
+    const stacksDrift = treeDrift(expectedStacks, path.resolve(stacksOut));
+    return { ok: drift.length === 0 && stacksDrift.length === 0, drift, stacksDrift };
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
@@ -153,13 +199,14 @@ function main(argv = process.argv.slice(2)) {
   try {
     if (argv.includes('--check')) {
       const result = check();
-      if (result.ok) { console.log('PASS [build]: dist/plugin is up to date'); return 0; }
-      console.error('FAIL [build]: dist/plugin is out of date; run npm run build. Drifted files:');
-      for (const line of result.drift) console.error(`  ${line}`);
+      if (result.ok) { console.log('PASS [build]: dist/plugin and dist/stacks are up to date'); return 0; }
+      console.error('FAIL [build]: dist/plugin or dist/stacks is out of date; run npm run build. Drifted files:');
+      for (const line of result.drift) console.error(`  plugin ${line}`);
+      for (const line of result.stacksDrift) console.error(`  stacks ${line}`);
       return 1;
     }
-    publish();
-    console.log('built dist/plugin');
+    publishAll();
+    console.log('built dist/plugin and dist/stacks');
     return 0;
   } catch (error) {
     console.error(`FAIL [build]: ${error.message}`);
@@ -169,4 +216,7 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { DEFAULT_OUTPUT, PROVENANCE_SCHEMA, buildPackageFiles, check, driftedFiles, main, publish };
+module.exports = {
+  DEFAULT_OUTPUT, DEFAULT_STACKS_OUTPUT, PROVENANCE_SCHEMA, buildPackageFiles, buildStacksFiles,
+  check, driftedFiles, main, mergeFiles, publish, publishAll, publishStacks,
+};
