@@ -9,7 +9,7 @@ Use this skill to work on generic Yii 1.x backend tasks in legacy PHP 5.6 enviro
 
 - Frontend-only work, documentation-only edits, or non-PHP stacks.
 - The workflow still needs classification or gate decisions — route to `$flow-guide` first, then return here for implementation.
-- The bug's root cause is unknown — route to `$code-trace` first, then return here for the PHP 5.6-safe fix.
+- The bug's root cause is unknown — route to `$failure-diagnose` first, then return here for the PHP 5.6-safe fix.
 - Modern PHP 7+/PHPUnit 6+ greenfield code with no PHP 5.6 runtime constraint.
 
 ## Core Rules
@@ -100,7 +100,7 @@ Use this default order:
 
 If the code is too legacy to isolate immediately, first write characterization tests around the current behavior.
 
-If the task is a bug and the failing behavior still cannot be isolated to a root cause, stop and recommend `$code-trace` before writing implementation guidance.
+If the task is a bug and the failing behavior still cannot be isolated to a root cause, stop and recommend `$failure-diagnose` before writing implementation guidance.
 
 ### 6. Implement with compatibility discipline
 

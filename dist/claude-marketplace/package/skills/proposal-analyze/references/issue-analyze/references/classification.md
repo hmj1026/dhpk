@@ -14,9 +14,9 @@
 
 | Temporality    | Certainty    | Complexity | Strategy                                 |
 | -------------- | ------------ | ---------- | ---------------------------------------- |
-| Regression     | Reproducible | Low        | `code-trace`                       |
-| Regression     | Reproducible | High       | `code-trace` + `code-trace --dual` |
-| Regression     | Intermittent | -          | `code-trace --dual`                      |
+| Regression     | Reproducible | Low        | `failure-diagnose`                 |
+| Regression     | Reproducible | High       | `failure-diagnose`                 |
+| Regression     | Intermittent | -          | `failure-diagnose`                       |
 | Always existed | Reproducible | Low        | `code-trace`                          |
 | Always existed | Reproducible | High       | `code-trace --dual`                      |
 | Always existed | Intermittent | -          | `module-design --mode adversarial`    |
@@ -24,7 +24,7 @@
 
 ## Keyword Triggers
 
-### Regression analysis -> `code-trace`
+### Regression analysis -> `failure-diagnose` (cause) or `code-trace` (history)
 
 - "It used to work" "after update" "it was fine last time" "regression"
 - "When did it break" "who changed it" "which commit"
