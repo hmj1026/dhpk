@@ -514,42 +514,6 @@
       "sha256": "749db7f9afe3fd58d6bed3c9ac2cddc3144fb2f89715267f26a30be5fa374069"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/build/agy-form.js",
-      "sha256": "30a1b190fa4b44cf1861365de5849c127844efa0b4ec95793559cf14aa771bdc"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/build/build.js",
-      "sha256": "6d85a02ad6d4dd2a1fd82b4d3f13e8ef3b3ccf1d2f6b29052459fe40c8f33907"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/build/check-package.js",
-      "sha256": "7d4a101db5fa835316e096674ab0ac64f9db417f8a0717a3cd2cb310de7a2ea9"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/build/claude-extension.js",
-      "sha256": "193a2b9315013d0e6b8c44690118256c216d924f2dbed620633a12b2fae8e256"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/build/core-skills.js",
-      "sha256": "87523869a4799ffa51a3108372c001b9052018ef50cdfed5e1ebe826fb9b300f"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/build/cursor-extension.js",
-      "sha256": "9a4a930240a53c196be0fe05dfc8e4602bbf9bda262fe9c3bb2eb269a2a7b287"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/build/manifests.js",
-      "sha256": "0119a7e1e36ec2e76cde7f6e8f4b23de0fdd64be8fb74036c6f39d610abea7f3"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/build/parity.js",
-      "sha256": "2aa978c9986c77837b3f8a92d76b23eff6528447e4e32734711d5630b74a6420"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/build/stacks.js",
-      "sha256": "f4b4c150497559bc8add686cbc2991cbcf2d3732a6b05d2a5ac46d9c51ac7da5"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/ci/_lib/frontmatter.js",
       "sha256": "c5e6ce0c517c68e0f74920b5adbdac6dc02d95d0098c536d4e3b1f54ee3b4c45"
     },
@@ -715,7 +679,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/plugin-root.sh",
-      "sha256": "31fb04046dc09684bdb8c4fa97ba83855953ed656ce71c1ea3e1bfa95efcc93b"
+      "sha256": "e1bb35022011c65af701e65c00b2e229f1f338890c8bb6edf946c776d15b7746"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/portable-sed.sh",
