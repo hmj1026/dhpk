@@ -163,8 +163,8 @@ and subagents overlap.
 
 | Package | Location | Audience | Acquire |
 | --- | --- | --- | --- |
-| Full Plugin (`dhpk`) | `dist/claude-marketplace/package` | Claude Code (Repository Marketplace) | `/plugin install dhpk@dhpk` |
-| `dhpk-stacks` | `dist/claude-marketplace/stacks-package` | Claude Code; requires the Full Plugin | `/plugin install dhpk-stacks@dhpk` |
+| Full Plugin (`dhpk`) | `dist/plugin` (Portable Core; `dist/claude-marketplace/package` until retirement) | Claude Code (Repository Marketplace) | `/plugin install dhpk@dhpk` |
+| `dhpk-stacks` | `dist/stacks` (`dist/claude-marketplace/stacks-package` until retirement) | Claude Code; requires the Full Plugin | `/plugin install dhpk-stacks@dhpk` |
 | Directory Plugin (`dhpk-lite`) | `dist/claude-directory/package` | Claude Code (Official Plugin Directory, instruction-only) | Official Claude Plugin Directory (`dhpk-lite`) |
 | Public Plugin (`dhpk`) | `plugins/dhpk` | Codex and ChatGPT Work | Public Plugins Directory, or `codex plugin add dhpk@dhpk` |
 | `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 clients | Release archive, or `bin/dhpk distribution build agent-plugin` |
@@ -185,9 +185,10 @@ build never changes the Published Packages.
 pass; `npm run build -- --check` fails on drift and `npm run build:parity`
 compares them with the packages above. The Cursor root marketplace
 (`.cursor-plugin/marketplace.json`) already sources `./dist/plugin`. The Claude
-and Codex marketplace entries keep their current sources until the parity gate
-and the manual Cursor probe (`scripts/release/portable-core-cursor-probe.js`)
-pass; the trees in the table above stay in place until the retirement change.
+marketplace entries (`dhpk`, `dhpk-stacks`) source `./dist/plugin` and
+`./dist/stacks`. The Codex entry keeps `./plugins/dhpk` until its session probe
+passes; the Cursor probe is `scripts/release/portable-core-cursor-probe.js`. The
+older trees stay in place until the retirement change.
 
 ## Standard Agent Plugin and Cursor native ownership
 
