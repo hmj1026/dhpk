@@ -107,7 +107,7 @@ test('the Claude marketplace sources point at dist/', () => {
   const marketplace = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
   assert.deepStrictEqual(
     marketplace.plugins.map((entry) => entry.source).sort(),
-    ['./dist/claude-marketplace/package', './dist/claude-marketplace/stacks-package'],
+    ['./dist/plugin', './dist/stacks'],
   );
 });
 

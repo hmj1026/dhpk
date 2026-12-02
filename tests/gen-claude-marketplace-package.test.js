@@ -96,7 +96,7 @@ function makeHarnessPackageRoot(parent) {
 
 test('Claude marketplace points at a physical package without root project context', () => {
   assert.ok(ENTRY, 'Claude marketplace must declare the dhpk plugin');
-  assert.strictEqual(ENTRY.source, './dist/claude-marketplace/package', 'marketplace must publish the canonical physical package path');
+  assert.strictEqual(ENTRY.source, './dist/plugin', 'marketplace must publish the canonical physical package path');
 
   const packageRoot = resolvePackagePath(ENTRY.source);
   assert.ok(fs.existsSync(path.join(packageRoot, '.claude-plugin', 'plugin.json')),
@@ -109,7 +109,9 @@ test('Claude marketplace points at a physical package without root project conte
 test('Claude marketplace package contains every manifest-declared asset root', () => {
   const packageRoot = resolvePackagePath(ENTRY.source);
   const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, '.claude-plugin', 'plugin.json'), 'utf8'));
-  for (const relative of [...(manifest.skills || []), ...(manifest.agents || []), ...(manifest.commands || [])]) {
+  // A component path field may be a single string or an array of strings.
+  const declared = (field) => [].concat(field || []);
+  for (const relative of [...declared(manifest.skills), ...declared(manifest.agents), ...declared(manifest.commands)]) {
     assert.ok(fs.existsSync(path.join(packageRoot, relative.replace(/^\.\//, ''))),
       `marketplace package is missing manifest asset '${relative}'`);
   }
