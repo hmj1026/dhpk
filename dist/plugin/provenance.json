@@ -1294,8 +1294,8 @@
       "sha256": "9b773bbbd6bba41b02d46a7c6fd210a064b83365515a267aa29935b0cf02ec31"
     },
     {
-      "path": "skills/change-verdict/references/project-audit/SKILL.md",
-      "sha256": "ea70d2804e796fc98d88b98380170a51712c797bf33bb86624150cb4926ef6ce"
+      "path": "skills/change-verdict/references/project-audit/REFERENCE.md",
+      "sha256": "787fe93849ad1ff17d18269ad6e55696c84664c421832149c7170a9173ec396d"
     },
     {
       "path": "skills/change-verdict/references/project-audit/references/check-catalog.md",
@@ -1426,8 +1426,8 @@
       "sha256": "ff0562a8eb3816049754973079857d7a93b3147332d7788ae7a49f8ee6b66a61"
     },
     {
-      "path": "skills/code-trace/references/repo-intake/SKILL.md",
-      "sha256": "33cf3e31e8dfd00eb4a89e16be5e9ec588ff6193bf23386f6856f21012a7a089"
+      "path": "skills/code-trace/references/repo-intake/REFERENCE.md",
+      "sha256": "df8f5f3aef9daab7acd95d9eb1ee26bebf474e1e720bbc79ef45cf2bc1ea8ad9"
     },
     {
       "path": "skills/code-trace/references/repo-intake/references/archived/MIDWAY_HEURISTICS.md",
@@ -1478,16 +1478,16 @@
       "sha256": "b8780cd4704ca8d0a567a9d450ef51d2e7e4d02d04c6280b553e41d1b9806521"
     },
     {
-      "path": "skills/create-pr/references/merge-prep/SKILL.md",
-      "sha256": "19f622dcd1fd0391bcb7bf7fe78e9d239be5e454a8f9cbbfaf52b730f0ca5fe3"
+      "path": "skills/create-pr/references/merge-prep/REFERENCE.md",
+      "sha256": "da3596012fe44ea77690d088c8ea53e53b1c42686ee08f8c3ac125ec668c002b"
     },
     {
       "path": "skills/create-pr/references/merge-prep/references/workflow.md",
       "sha256": "2a453a664759928ec9594fe2b74644712bf462401664216baabc4c27b539c15a"
     },
     {
-      "path": "skills/create-pr/references/pr-summary/SKILL.md",
-      "sha256": "1f5f830d831ca08a2976b29a9c3f0860ac7b1f6961d97029a2b5ada830ef6c84"
+      "path": "skills/create-pr/references/pr-summary/REFERENCE.md",
+      "sha256": "49c592d98f9acea865f0af5162d4affe6c5f537318eb005adba0a0de73a704d9"
     },
     {
       "path": "skills/create-pr/references/pr-summary/references/workflow.md",
@@ -1562,8 +1562,8 @@
       "sha256": "48d50e82f9cfbcc23fd1b29d5e82a93a9c38445c254f7c3cedfe4b96f92bfd9a"
     },
     {
-      "path": "skills/flow-drive/references/code-simplify/SKILL.md",
-      "sha256": "da70ea0580d09209c9e4763aca2df8eac4f32511370af166fa552e318229f360"
+      "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
+      "sha256": "0b428fe4ccd1af67187560121259969f2d82ca77df8fe8e5900bbd3674c14f39"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/references/refactor-contract.md",
@@ -1574,12 +1574,12 @@
       "sha256": "e52eba9ae64e0cd0bebaf39b82f446e347d9877804d018e3f2582b364030b983"
     },
     {
-      "path": "skills/flow-drive/references/openspec-artifact-guard/SKILL.md",
-      "sha256": "9c7b4e8b1fe4364586bb9d2edb1d25f36e6ee348823227a36f57e66e6aa17046"
+      "path": "skills/flow-drive/references/openspec-artifact-guard/REFERENCE.md",
+      "sha256": "242a4ad870686ebeaad27b7bdf962cd8abf2ba4befb90a2269ea3c37211928b3"
     },
     {
-      "path": "skills/flow-drive/references/vue-2-notes/SKILL.md",
-      "sha256": "44dc617861e03b3b7978ef5653ac573ed17c434fa1e37ed7fa4d8f1c50eb5385"
+      "path": "skills/flow-drive/references/vue-2-notes/REFERENCE.md",
+      "sha256": "fc768d8619a5374b0f78e797f701043864ea968073f6e6a52d4de91a93445739"
     },
     {
       "path": "skills/flow-guide/SKILL.md",
@@ -2230,8 +2230,8 @@
       "sha256": "9a7aa2417348bd120d59e255d3581eb5e08acd23ac5913325a06a924cc5bfa13"
     },
     {
-      "path": "skills/proposal-analyze/references/issue-analyze/SKILL.md",
-      "sha256": "c43086226edf0ee27c0a0aa4b5414720d67f4c011301f6e830d37782b3250543"
+      "path": "skills/proposal-analyze/references/issue-analyze/REFERENCE.md",
+      "sha256": "05f14b10c09f05ec53d57c4e57caea15d0622cc108a58b09a9f133d84716f41e"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
@@ -2242,24 +2242,24 @@
       "sha256": "08f3a2dfe90b6182e15b6496528b3979d2327ddc98c18c3330ec7647562777f5"
     },
     {
-      "path": "skills/proposal-analyze/references/module-design/SKILL.md",
-      "sha256": "21b5a1e06cb31d8c21c7881b376815435ddef4fb0eb325465cbc7f6633ce66f7"
+      "path": "skills/proposal-analyze/references/module-design/REFERENCE.md",
+      "sha256": "0fa5aed437bcf67dd2eb51c6a0d62c234464864c2e7cdc649e607c10acc71c34"
     },
     {
       "path": "skills/proposal-analyze/references/module-design/references/dependency-and-tests.md",
       "sha256": "952f4cf98f12f7edd9d7723c4a4717beb3a04472867bf127bc1c626125a0e8ae"
     },
     {
-      "path": "skills/proposal-analyze/references/project-brief/SKILL.md",
-      "sha256": "839da188e00ab0b01d01b6890dbd7f02b90a28eeba64aec45d7d2350f8fd0f4d"
+      "path": "skills/proposal-analyze/references/project-brief/REFERENCE.md",
+      "sha256": "fb3a66b80793e167547225e36b0943d761599b7b4d73a8116fea43d5519a8fdd"
     },
     {
       "path": "skills/release-creator/SKILL.md",
       "sha256": "280a8e49cc54f494e6c8339fd14bb40c2c07c34699d7a62536befc930880e623"
     },
     {
-      "path": "skills/release-creator/references/deploy-list/SKILL.md",
-      "sha256": "6c94482446596032495f3722db6d67c6c836f3535e2129df0e75622aaa0bafb2"
+      "path": "skills/release-creator/references/deploy-list/REFERENCE.md",
+      "sha256": "5afe1a55ef628206ad9d0a7a2d9b10a3d50a5623e6d60dac8383b5ccd3f1bf34"
     },
     {
       "path": "skills/release-creator/references/deploy-list/config.sh.example",
@@ -2299,11 +2299,11 @@
     },
     {
       "path": "skills/release-creator/references/deploy-list/references/presets.md",
-      "sha256": "ffd726ceaad1e47774147a6b330df387cfab5b18711f4eee4b3847ab4280e3b1"
+      "sha256": "591a613c2eca206409c2d6ab5d554e5e86b08fb5da48c7189fea39718a18d2dc"
     },
     {
       "path": "skills/release-creator/references/deploy-list/references/why-this-grouping.md",
-      "sha256": "85dda4a2bf3dc26fbe126a1f2dae4883d8ae8b1e2bec4a65a79f006a420d1a0f"
+      "sha256": "b5df543c38449c1f3a55c22198fd3090c4215657967df2f527a3d00ccdf0e298"
     },
     {
       "path": "skills/release-creator/references/deploy-list/scripts/deploy-list.sh",
@@ -2326,8 +2326,8 @@
       "sha256": "9123cb57546c07b27410b18c5ea70e114683c51a0f0497c800d124e55dbdbcb6"
     },
     {
-      "path": "skills/repo-verify/references/feature-verify/SKILL.md",
-      "sha256": "f53c5a48c2508837641a56dc1e15068cadce3f3a1aa246460ebf29accbe39b09"
+      "path": "skills/repo-verify/references/feature-verify/REFERENCE.md",
+      "sha256": "f5f73faa8b8b450cff94a47cf1dcfe62a3effe4adf18037a473384a2eec49ec1"
     },
     {
       "path": "skills/repo-verify/references/feature-verify/references/blackbox-testing.md",
@@ -2378,8 +2378,8 @@
       "sha256": "48829eb3666214677c71130fb8ccbffe1ec86a531d4e9e05bd24d36f76f1ec6d"
     },
     {
-      "path": "skills/tdd-workflow/references/legacy-characterization-tests/SKILL.md",
-      "sha256": "c742db094acc1e0c5809218714c23b28de47d47d6cfff36cf065a4ed55e3f6d7"
+      "path": "skills/tdd-workflow/references/legacy-characterization-tests/REFERENCE.md",
+      "sha256": "a700012262d2f4805c062b75ccfbf6ebad7b36562a2ce9bbde1529ba05ba5d94"
     },
     {
       "path": "skills/tdd-workflow/references/legacy-characterization-tests/references/php-yii-examples.md",
@@ -2390,8 +2390,8 @@
       "sha256": "febfc879aa20857ac74cf918b911d5849efe2b7a10e01090f4d716a5621a6f55"
     },
     {
-      "path": "skills/tdd-workflow/references/phpunit/SKILL.md",
-      "sha256": "d7ae1450b52077dd5fb046cf37b9de1e6f98259ec735799d4636fb7287e031f2"
+      "path": "skills/tdd-workflow/references/phpunit/REFERENCE.md",
+      "sha256": "4bdef253b20ae4686e2c64d8570c8c863b42c47a3a4836b36a59054a88ca7b35"
     },
     {
       "path": "skills/tdd-workflow/references/phpunit/references/10.md",

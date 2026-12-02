@@ -1,14 +1,3 @@
----
-name: issue-analyze
-disable-model-invocation: true
-description: 'GitHub Issue and PR review thread deep analysis with an optional blind verdict. Purpose: analyze issue root causes, classify problems, plan investigations, or triage PR review comments for actionability. Not for: fixing bugs (use flow-drive), code exploration (use code-trace). Output: classified analysis + verdict assessment + investigation strategy.'
-allowed-tools: 'Read, Grep, Glob, Bash(git:*), Bash(gh:*), Bash(codex:*), Agent'
-metadata:
-  dhpk-name-style: portable-skill
-  dhpk-capability-id: dhpk.skill.issue-analyze
-  dhpk-invocation-class: explicit-only
----
-
 # Issue Analyze Skill
 
 ## Input Types

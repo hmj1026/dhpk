@@ -1,16 +1,6 @@
----
-name: project-audit
-argument-hint: '[--dir <path>]'
-description: 'Project health audit with deterministic scoring. Use when: evaluating project quality, onboarding to new codebase, periodic health checks. Not for: runtime performance analysis, security-specific audits (use change-verdict --mode security). Output: 5-dimension score + actionable findings.'
-metadata:
-  dhpk-name-style: portable-skill
-  dhpk-capability-id: dhpk.skill.project-audit
-  dhpk-invocation-class: implicit-eligible
----
-
 # Project Audit
 
-`$SKILL_DIR` denotes the physical directory containing the selected `SKILL.md`;
+`$SKILL_DIR` denotes the physical directory containing the selected `REFERENCE.md`;
 it is path notation, not an ambient environment variable or repository-root
 lookup. Resolve it before running the audit from an arbitrary consumer cwd.
 
