@@ -13,6 +13,7 @@ if _HERE not in sys.path:
 try:
     from command_destructive import evaluate_guard  # noqa: E402
     from command_git_gate import evaluate_git_gate, extract_commit_roots, inspect_command  # noqa: E402
+    from command_shapes import RUNNER_HEREDOC, match_shape  # noqa: E402
     from credential_policy import validate_patterns  # noqa: E402
     import credential_verdict as verdict  # noqa: E402
 except Exception:
@@ -81,14 +82,32 @@ def _encode_commit_records(inspect_res, cwd):
     return ';'.join(encoded_ops)
 
 
+def _payload_cwd(obj):
+    """(#1682) The session cwd from the PreToolUse payload when it is an absolute directory, else the process cwd.
+
+    Claude Code sends `cwd` with every hook input; the hook process may run elsewhere.
+    """
+    cwd = obj.get('cwd') if isinstance(obj, dict) else None
+    if isinstance(cwd, str) and cwd.startswith('/') and '\x00' not in cwd and os.path.isdir(cwd):
+        return os.path.normpath(cwd)
+    return os.getcwd()
+
+
 def _run(mode, marker, cmd_env):
-    cwd = os.getcwd()
     env = os.environ
     if cmd_env:
         command = env.get(cmd_env, '')
         obj = {}
     else:
         obj, command = _read_payload()
+    cwd = _payload_cwd(obj)
+
+    # (#1682, ADR 0046) An exact allowlisted shape. A runner here-document body is interpreter code:
+    # every gate judges only the runner line, and the guard checks the body like a `-c` code string.
+    # Other shapes keep the full command for every gate.
+    shape = match_shape(command, cwd) if command else None
+    if shape is not None and shape.kind == RUNNER_HEREDOC:
+        command = shape.head
 
     if not command:
         policy_err = _validate_policy_env(env)
@@ -103,7 +122,7 @@ def _run(mode, marker, cmd_env):
     inspect_res = inspect_command(command, cwd)
 
     if mode == 'guard':
-        rc, err = evaluate_guard(command, env, cwd, inspect_res)
+        rc, err = evaluate_guard(command, env, cwd, inspect_res, shape)
         if err:
             sys.stderr.write(err)
         return rc
@@ -128,7 +147,7 @@ def _run(mode, marker, cmd_env):
         return 0
 
     if mode == 'dispatch':
-        guard_rc, guard_err = evaluate_guard(command, env, cwd, inspect_res)
+        guard_rc, guard_err = evaluate_guard(command, env, cwd, inspect_res, shape)
         git_rc, git_out, git_err = evaluate_git_gate(inspect_res, env, obj)
         has_commit = 1 if any(op.sub == 'commit' and not op.exempt for op in inspect_res.git_ops) else 0
         fields = [
