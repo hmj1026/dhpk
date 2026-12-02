@@ -20,14 +20,14 @@ function jsonFile(value) {
   return { content: Buffer.from(`${JSON.stringify(value, null, 2)}\n`), mode: 0o644 };
 }
 
-// workflowCount: top-level skill directories; referenceCount: skills nested below them.
+// workflowCount: top-level skill directories; referenceCount: Specialist Reference entries (REFERENCE.md) nested below them.
 function skillCounts(skills) {
   const top = new Set();
   let nested = 0;
   for (const relative of skills.keys()) {
     const parts = relative.split('/');
     if (parts.length === 3 && parts[2] === 'SKILL.md') top.add(parts[1]);
-    else if (parts[parts.length - 1] === 'SKILL.md') nested += 1;
+    else if (parts[parts.length - 1] === 'REFERENCE.md') nested += 1;
   }
   return { workflowCount: top.size, referenceCount: nested };
 }

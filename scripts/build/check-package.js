@@ -6,6 +6,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { isNestedSkillMarkdown } = require('../lib/claude-directory-reduction');
 
 // Entries at the package root that at least one Host loads or rejects by default.
 const FORBIDDEN_ROOT_ENTRIES = Object.freeze([
@@ -101,6 +102,17 @@ function checkSkillsTree(entries) {
   return violations;
 }
 
+// Codex scans skills/ recursively; a nested SKILL.md would surface as a
+// standalone skill, so Specialist Reference entries must be REFERENCE.md.
+function checkNestedSkillEntries(entries) {
+  return entries.filter((entry) => isNestedSkillMarkdown(entry.path))
+    .map((entry) => violation(
+      entry.path,
+      'no-nested-skill-md',
+      'nested Specialist Reference files under skills/*/references/** must be renamed to REFERENCE.md',
+    ));
+}
+
 function componentPaths(manifest) {
   const values = [];
   const collect = (field, value) => {
@@ -171,6 +183,7 @@ function checkPackage(input) {
     ...checkForbiddenRoot(entries),
     ...checkSymlinks(entries),
     ...checkSkillsTree(entries),
+    ...checkNestedSkillEntries(entries),
     ...checkManifestFiles(entries),
     ...checkManifests(entries),
   ];

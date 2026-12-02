@@ -44,6 +44,50 @@ test('core skills: every skill directory carries SKILL.md', () => {
   }
 });
 
+const NESTED_SKILL_MD = /^skills\/[^/]+\/references\/.+\/SKILL\.md$/;
+const NESTED_REFERENCE_MD = /^skills\/[^/]+\/references\/.+\/REFERENCE\.md$/;
+const FRONTMATTER_START = /^﻿?---\r?\n/;
+
+test('core skills: exactly the top-level skills carry SKILL.md and no nested SKILL.md remains', () => {
+  const skills = buildCoreSkills({ root: ROOT });
+  const keys = [...skills.keys()];
+  assert.deepStrictEqual(keys.filter((relative) => relative.endsWith('/SKILL.md') && relative.split('/').length !== 3), []);
+  assert.deepStrictEqual(keys.filter((relative) => NESTED_SKILL_MD.test(relative)), []);
+  assert.strictEqual(keys.filter((relative) => /^skills\/[^/]+\/SKILL\.md$/.test(relative)).length, topLevelSkillDirs(keys).length);
+});
+
+test('core skills: former nested skills ship as REFERENCE.md without standalone frontmatter', () => {
+  const skills = buildCoreSkills({ root: ROOT });
+  const nested = [...skills.keys()].filter((relative) => NESTED_REFERENCE_MD.test(relative));
+  assert.ok(nested.includes('skills/tdd-workflow/references/phpunit/REFERENCE.md'));
+  assert.ok(nested.includes('skills/flow-drive/references/vue-2-notes/REFERENCE.md'));
+  for (const relative of nested) {
+    assert.ok(!FRONTMATTER_START.test(skills.get(relative).content.toString('utf8')), `${relative} must not carry frontmatter`);
+  }
+});
+
+test('core skills: no text still points at a renamed references/.../SKILL.md path', () => {
+  const skills = buildCoreSkills({ root: ROOT });
+  const stale = [];
+  for (const [relative, file] of skills) {
+    if (!relative.endsWith('.md')) continue;
+    if (/references\/[\w.-]+(?:\/[\w.-]+)*\/SKILL\.md/.test(file.content.toString('utf8'))) stale.push(relative);
+  }
+  assert.deepStrictEqual(stale, []);
+});
+
+test('core skills: the nested REFERENCE.md set matches the committed Codex package for shared skills', () => {
+  const codexRoot = path.join(ROOT, 'plugins', 'dhpk', 'skills');
+  const skills = buildCoreSkills({ root: ROOT });
+  const owner = 'tdd-workflow';
+  const own = [...skills.keys()].filter((relative) => relative.startsWith(`skills/${owner}/`) && NESTED_REFERENCE_MD.test(relative))
+    .map((relative) => relative.slice('skills/'.length)).sort();
+  const codex = listFiles(path.join(codexRoot, owner)).map((relative) => `${owner}/${relative}`)
+    .filter((relative) => NESTED_REFERENCE_MD.test(`skills/${relative}`)).sort();
+  assert.ok(own.length > 0);
+  assert.deepStrictEqual(own, codex);
+});
+
 test('manifests: Codex manifest is native and no root plugin.json exists', () => {
   const version = readJson('package.json').version;
   const manifests = buildManifests({ root: ROOT });
