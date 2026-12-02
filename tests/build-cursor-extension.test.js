@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { test, run } = require('./_lib/tinytest');
 const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
@@ -10,6 +11,37 @@ const root = path.resolve(__dirname, '..');
 const inventory = require('../manifests/distribution-inventory.json');
 const version = '1.2.3';
 const rootReference = '${CURSOR_PLUGIN_ROOT}/';
+const KERNEL_START = '<!-- dhpk:rule-kernel:start (generated from rules/execution-policy-kernel.md; do not edit) -->';
+const KERNEL_END = '<!-- dhpk:rule-kernel:end -->';
+const kernelBody = fs.readFileSync(path.join(root, 'rules/execution-policy-kernel.md'), 'utf8')
+  .replace(/^---\n[\s\S]*?\n---\n/, '')
+  .trim();
+
+// Removes the generated kernel section (and its separating blank line) from an agent body.
+function stripKernel(body) {
+  const start = body.indexOf(KERNEL_START);
+  if (start === -1) return body;
+  const end = body.indexOf(KERNEL_END);
+  return body.slice(0, start - 1) + body.slice(end + KERNEL_END.length + 1);
+}
+
+test('every Cursor agent embeds the execution-policy kernel exactly once', () => {
+  const output = buildCursorExtension({ root, inventory, version });
+  const agents = [...output].filter(([relPath]) => /^com\.cursor\/agents\/[^/]+\.md$/.test(relPath));
+  assert.ok(agents.length > 0);
+  for (const [relPath, { content }] of agents) {
+    const body = content.toString();
+    assert.equal(body.split(KERNEL_START).length - 1, 1, relPath);
+    assert.equal(body.split(KERNEL_END).length - 1, 1, relPath);
+    const start = body.indexOf(KERNEL_START);
+    const end = body.indexOf(KERNEL_END);
+    assert.ok(start < end, relPath);
+    assert.equal(body.slice(start + KERNEL_START.length, end), '\n' + kernelBody + '\n', relPath);
+    assert.ok(body.endsWith(KERNEL_END + '\n'), relPath);
+    const size = Buffer.byteLength(body.slice(start, end + KERNEL_END.length));
+    assert.ok(size < 6000, `${relPath} kernel section is ${size} bytes`);
+  }
+});
 
 test('Cursor extension preserves the native documents and relocates the plugin paths', () => {
   const options = { root, inventory, version };
@@ -40,7 +72,7 @@ test('Cursor extension preserves the native documents and relocates the plugin p
   for (const { destination, content, mode } of [...documents, ...trapFiles]) {
     const projected = output.get('com.cursor/' + destination);
     assert.equal(projected.mode, mode, destination);
-    const body = projected.content.toString();
+    const body = stripKernel(projected.content.toString());
     const expected = content.toString().replace(
       /\$\{CURSOR_PLUGIN_ROOT\}\/(?=(?:rules|agent-traps|agents)\/)/g,
       rootReference + 'com.cursor/',

@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { compileCursorPackage } = require('../lib/cursor-plugin-package');
 
@@ -17,6 +18,19 @@ function rewriteReferences(content, destination) {
   });
 }
 
+const KERNEL_SOURCE = 'rules/execution-policy-kernel.md';
+const KERNEL_START = `<!-- dhpk:rule-kernel:start (generated from ${KERNEL_SOURCE}; do not edit) -->`;
+const KERNEL_END = '<!-- dhpk:rule-kernel:end -->';
+
+// Cursor CLI does not load plugin rules, so subagents carry the kernel text themselves.
+// The kernel only uses ${POLICY_BUNDLE_ROOT} placeholders, which are resolved at run time, so no relocation applies.
+function readKernelSection(root) {
+  const body = fs.readFileSync(path.join(root, KERNEL_SOURCE), 'utf8')
+    .replace(/^---\n[\s\S]*?\n---\n/, '')
+    .trim();
+  return `\n${KERNEL_START}\n${body}\n${KERNEL_END}\n`;
+}
+
 function buildCursorExtension({ root, inventory, version }) {
   const compiled = compileCursorPackage({
     root,
@@ -32,10 +46,12 @@ function buildCursorExtension({ root, inventory, version }) {
   const needsTraps = agents.some(({ content }) => content.includes(ROOT_REFERENCE + 'agent-traps/'));
   const traps = needsTraps ? outputs.filter(({ destination }) => destination.startsWith('agent-traps/')) : [];
 
-  const entries = [...agents, ...rules, ...traps].map(({ destination, content, mode }) => [
-    'com.cursor/' + destination,
-    { content: rewriteReferences(content.toString('utf8'), destination), mode },
-  ]);
+  const kernelSection = readKernelSection(root);
+  const entries = [...agents, ...rules, ...traps].map(({ destination, content, mode }) => {
+    const rewritten = rewriteReferences(content.toString('utf8'), destination);
+    const isAgent = /^agents\/[^/]+\.md$/.test(destination);
+    return ['com.cursor/' + destination, { content: isAgent ? rewritten + kernelSection : rewritten, mode }];
+  });
 
   const { hooks, commands, ...manifest } = compiled.manifest;
   entries.push(['.cursor-plugin/plugin.json', {
