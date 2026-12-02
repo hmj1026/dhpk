@@ -1027,15 +1027,19 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",
-      "sha256": "70160f1cb0165a2237bc7dec1c1768dc712ca5772d151dca0fe2c7a69c1ec8e4"
+      "sha256": "51925f6167edaef538a2b7dbcfec8117e32ff9d142f2681b132a4d485463abee"
     },
     {
       "destination": "scripts/hooks/_lib/command_gate.py",
-      "sha256": "49dae5dc84d6ba17c69feeff50fb1afa96348440af179dc484b57bc3e8a4f028"
+      "sha256": "1e4078187ef2cc0f6127d9ab445b385170aa0e1502b7f8e34dc2344723031a7b"
     },
     {
       "destination": "scripts/hooks/_lib/command_git_gate.py",
       "sha256": "9790d3387dc70de079f88ca52fa4c6a6cc53be177d0e78812daa911e7dd0ea0f"
+    },
+    {
+      "destination": "scripts/hooks/_lib/command_shapes.py",
+      "sha256": "5a0d042c591dfcfb5bbbf1ce4699bfd74ea30a2ffc2b4e045c257925e7036077"
     },
     {
       "destination": "scripts/hooks/_lib/credential_code.py",
