@@ -2,7 +2,11 @@
 
 Retirement release is frozen as `0.66.2`; rollback pins `0.66.1`. The inventory
 owns machine-readable skill rows, former public names, canonical paths and
-prior surfaces. This ledger records the closed wave and the three agents.
+prior surfaces for the skill rows. The three agent rows (`agy-fast-worker`,
+`codex-fast-worker`, `codex-deep-reasoner`) are not inventory rows; their
+source of truth is `RETIRED_ROLES` in `scripts/lib/codex-role-neighbors.js`,
+checked by `tests/library-doc-forwarder-retirement.test.js`. This ledger records
+the closed wave and the three agents.
 
 | Former public name | Canonical path | Replacement | Reason |
 | --- | --- | --- | --- |

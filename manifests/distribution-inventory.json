@@ -422,7 +422,7 @@
       "id": "codex-supporting-contracts-artifact-contract-md",
       "source": "codex/supporting/contracts/artifact-contract.md",
       "canonical_source": "docs/contracts/artifact-contract.md",
-      "canonical_digest": "d247f5fec20fb073f223500215eb11aa38b588f0d51ebb7755ca17de58afcecf",
+      "canonical_digest": "6a5ada394091da9780e1f83691ffeaa0de64773795b2e7361cfc9450e4cb2715",
       "projection_digest": "03890c7948b7c29051ebe3a75b96675850f726d37fba148626eb3ec31993129b",
       "destination": "dhpk/contracts/artifact-contract.md"
     },
@@ -430,7 +430,7 @@
       "id": "codex-supporting-policies-execution-policy-md",
       "source": "codex/supporting/policies/execution-policy.md",
       "canonical_source": "rules/execution-policy.md",
-      "canonical_digest": "36eef1854424a87f375046e6f49b95c05e15f7de1c97bb69ae40e76e12cf3787",
+      "canonical_digest": "04c5bd793946ea14736799344b19ed6568aeafbcf8d89855bd7f497207738bd8",
       "projection_digest": "c28fe7bd0a96e3b92fe5247ac11e11ca515d5df19dedcbcde2b654419662b8ac",
       "destination": "dhpk/policies/execution-policy.md"
     },
@@ -474,7 +474,7 @@
       "id": "codex-supporting-docs-docker-setup-md",
       "source": "codex/supporting/docs/docker-setup.md",
       "canonical_source": "docs/docker-setup.md",
-      "canonical_digest": "a1043890a8af8f6c02e6c77d297c791d3bcd202558e159c88d324bff67fb09d8",
+      "canonical_digest": "6e9caf30366350b1a28951cb06e9613c591be6c4bed81af69d43f4909daaaf54",
       "projection_digest": "50224ef2144ee5d801f906427862febcafba404bc3f2b68dd63d1402246ef306",
       "destination": "dhpk/docs/docker-setup.md"
     },
@@ -2085,6 +2085,64 @@
       }
     },
     {
+      "id": "lesson-learn",
+      "name": "lesson-learn",
+      "name_style": "portable-skill",
+      "path": "skills/lesson-learn",
+      "capability_id": "dhpk.skill.lesson-learn",
+      "lifecycle": "promoted",
+      "tier": "core",
+      "profiles": [
+        "core"
+      ],
+      "invocation_class": "explicit-only",
+      "surfaces": [
+        "claude-core",
+        "codex-sync",
+        "codex-native",
+        "cursor-sync"
+      ],
+      "usage": {
+        "display_name": "Lesson Learn",
+        "summary": "Review agent session logs and propose evidence-backed fixes",
+        "syntax": "$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]",
+        "input_kind": "none",
+        "invocation_class": "explicit-only",
+        "effect_authority": "workspace-write",
+        "inputs": [],
+        "actions": [],
+        "options": [
+          {
+            "id": "since",
+            "syntax": "--since=<YYYY-MM-DD>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "First day of the session window"
+          },
+          {
+            "id": "until",
+            "syntax": "--until=<YYYY-MM-DD>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "Last day of the session window, inclusive"
+          },
+          {
+            "id": "project",
+            "syntax": "--project=<dir>",
+            "value_kind": "string",
+            "required": false,
+            "summary": "Limit to one session project directory"
+          }
+        ],
+        "examples": [
+          {
+            "prompt": "$lesson-learn --since=2026-11-01 --until=2026-11-30",
+            "summary": "Review one month of sessions and propose improvements"
+          }
+        ]
+      }
+    },
+    {
       "id": "react",
       "name": "react",
       "name_style": "portable-family",
@@ -2876,6 +2934,50 @@
           }
         ]
       }
+    },
+    {
+      "id": "diff-review",
+      "name": "diff-review",
+      "name_style": "portable-skill",
+      "path": "skills/diff-review",
+      "capability_id": "dhpk.skill.diff-review",
+      "invocation_class": "implicit-eligible",
+      "lifecycle": "promoted",
+      "tier": "core",
+      "profiles": [
+        "core"
+      ],
+      "surfaces": [
+        "claude-core",
+        "cursor-sync",
+        "codex-sync",
+        "codex-native"
+      ],
+      "usage": {
+        "display_name": "Diff Review",
+        "summary": "Review a fixed diff against standards and the originating spec",
+        "syntax": "$diff-review <fixed-point> [spec locator]",
+        "input_kind": "mixed",
+        "invocation_class": "implicit-eligible",
+        "effect_authority": "read-only",
+        "inputs": [
+          {
+            "id": "fixed-point",
+            "syntax": "<fixed-point>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "Commit, branch, or merge-base for the review"
+          }
+        ],
+        "actions": [],
+        "options": [],
+        "examples": [
+          {
+            "prompt": "$diff-review origin/develop",
+            "summary": "Review branch changes against develop"
+          }
+        ]
+      }
     }
   ],
   "modules": [
@@ -3131,6 +3233,7 @@
   "surface_membership": {
     "agent-plugin": [
       "change-verdict",
+      "diff-review",
       "code-simplify",
       "code-trace",
       "library-author",
@@ -3144,6 +3247,7 @@
       "git-worktree",
       "issue-analyze",
       "js-static-checks",
+      "lesson-learn",
       "merge-prep",
       "opsx-apply-resume",
       "pr-summary",
@@ -3159,6 +3263,7 @@
     ],
     "cursor-plugin": [
       "change-verdict",
+      "diff-review",
       "code-simplify",
       "code-trace",
       "library-author",
@@ -3173,6 +3278,7 @@
       "harness-setup",
       "issue-analyze",
       "js-static-checks",
+      "lesson-learn",
       "merge-prep",
       "opsx-apply-resume",
       "pr-summary",
@@ -3189,6 +3295,7 @@
     ],
     "agy-plugin": [
       "change-verdict",
+      "diff-review",
       "code-simplify",
       "code-trace",
       "library-author",
@@ -3202,6 +3309,7 @@
       "git-worktree",
       "issue-analyze",
       "js-static-checks",
+      "lesson-learn",
       "merge-prep",
       "opsx-apply-resume",
       "pr-summary",
@@ -3217,6 +3325,7 @@
     ],
     "cursor-sync": [
       "change-verdict",
+      "diff-review",
       "code-simplify",
       "code-trace",
       "library-author",
@@ -3231,6 +3340,7 @@
       "harness-setup",
       "issue-analyze",
       "js-static-checks",
+      "lesson-learn",
       "merge-prep",
       "opsx-apply-resume",
       "pr-summary",
@@ -5546,6 +5656,7 @@
           "git-worktree",
           "issue-analyze",
           "js-static-checks",
+          "lesson-learn",
           "merge-prep",
           "opsx-apply-resume",
           "pr-summary",

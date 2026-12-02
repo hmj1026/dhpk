@@ -93,6 +93,15 @@ Pre-execution guards judge command text only (ADR-0037 `Text Guard Scope`): keep
 | Diff / inspect a ref without altering index | `git diff --stat <A> <B>` or `git worktree add --detach <dir> <ref>` | `GIT_INDEX_FILE=... git read-tree` with diff/content commands |
 | Filter `git diff` stat/names from a list file | `git diff --stat <A> <B> --pathspec-from-file=<non-protected-file>` | `--pathspec-from-file` on content-printing diff (`-p` / default) |
 
+## Scratch scripts
+
+When a multi-line script needs Bash to launch an interpreter, use the Host's
+file-writing tool to save it in the authorized scratch directory. Invoke the
+interpreter as a separate Bash call with the explicit script path (for example,
+`python3 /absolute/scratch/check.py`). The guard can treat an interpreter's
+stdin heredoc as shell text, so pass the file path for scripts containing
+language-specific syntax.
+
 ## Top anti-patterns
 
 - Read large file to find one function → use `cx definition`
@@ -104,4 +113,4 @@ Pre-execution guards judge command text only (ADR-0037 `Text Guard Scope`): keep
 ## Not in scope
 
 - **Carries no worked examples or sub-agent prompt boilerplate** — this file is the compact decision card only.
-- **Not a general coding-style guide** — covers tool selection for code exploration/navigation and safe read-only Bash routing only.
+- **Not a general coding-style guide** — covers tool selection for code exploration/navigation and Bash routing for read-only commands and scratch scripts.

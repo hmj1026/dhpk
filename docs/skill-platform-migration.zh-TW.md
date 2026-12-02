@@ -3,8 +3,7 @@
 > **語言**：[English](./skill-platform-migration.md) · **繁體中文**
 
 本指南是 collision-safe skill platform 的升級契約，適用於維護者、Claude
-marketplace 使用者、會把 dhpk 同步到 `.codex/` 的專案，以及同時安裝 Matt
-Pocock 或其他全域 skill 的使用者。
+marketplace 使用者、會把 dhpk 同步到 `.codex/` 的專案，以及同時安裝其他外部或全域 skill 的使用者。
 
 目前 Codex/Cursor 安裝路徑與 rollback 邊界請以[平台安裝 SSOT](./platform-installation.zh-TW.md)為準。
 
@@ -40,8 +39,9 @@ ownership-aware installer。Characterization 保留 `legacy-code-characterizatio
 `git-smart-commit` 與 `code-trace` 可直接搬移技能目錄，不需注入外部政策檔；
 只有 `flow-guide` 保留 `standalone_dependencies`。Commit 安全邊界內聚於技能，
 訊息格式優先遵循消費專案 Project Convention，再使用 bundled fallback。
-`tdd-workflow` 與 `code-simplify` 由目前 Host／Model 直接執行，單趟四角度檢視
-是標準模式，可選用原生 fan-out。兩個 Method 及 `code-trace` 的五種結果都返回
+`tdd-workflow` 與 `code-simplify` 由目前 Host／Model 直接執行，Host 有
+sub-agent 工具時，`code-simplify` 預設平行執行四個唯讀角度 agent，單趟四角度檢視
+為後備（見 [`skills/code-simplify/SKILL.md`](../skills/code-simplify/SKILL.md)）。兩個 Method 及 `code-trace` 的五種結果都返回
 caller 並終止；Public Workflow 保留既有 progression。
 
 | 關注點 | 目前實作 |
@@ -54,7 +54,7 @@ caller 並終止；Public Workflow 保留既有 progression。
 | Codex native package | `plugins/dhpk/skills/` 下由 inventory 選取的實體 package，不使用 symlink |
 | Codex 專案 receipt | `.codex/.dhpk-installed.json` schema v3（依 [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md) 使用 `DHPK_INSTALLER_ROOT` 指定資料來源，絕不用 `CLAUDE_PLUGIN_ROOT`） |
 | Claude 專案資產 | 透過 `scripts/setup/install-assets.sh` 維護獨立 Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json`（`dhpk.asset-receipt.v1`；未修改快照自動更新、`--force` 先時間戳記備份） |
-| 預設 hooks | `PreToolUse`、`PostToolUse`、`SessionStart`、`SubagentStop` |
+| 預設 hooks | `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`SessionStart`、`SubagentStop` |
 | 主要安裝預設 | `manifests/install-profiles.json` 的 `common` collection；舊選擇只保留為歷史 receipt metadata |
 | Host publication | Membership 與必要 Host helper 由 distribution inventory 與 projection manifest 管理 |
 
@@ -94,9 +94,9 @@ metadata 檔案推論可用。
 Codex 內建 command（`/hooks`、`/agent`）不是 dhpk 自訂 `/dhpk:*` command。
 `flow-guide` 擁有唯讀 usage help、routing、policy、progression 與 closeout；`flow-drive`
 是使用目前 Host 和 Model 的 explicit native task/help entry，沒有 dispatch selector。可用性證據是 receipt-owned 的
-`.agents/skills/flow-drive` 能解析為 `$flow-drive`；`codex plugin list` 只是管理層
+`.agents/skills/flow-guide` 或 `.agents/skills/flow-drive` 能解析為對應的 `$name`；`codex plugin list` 只是管理層
 證據。若 family 未被發現，instruction routing 與明確 `/opsx:*` OpenSpec command
-仍可用——不要宣稱 Codex 有可呼叫的 `/dhpk:do`。
+仍可用——不要宣稱 Codex 有可呼叫的缺少 `$name`。
 
 Codex 參數採 progressive discovery：`$flow-guide help` 列出目前 catalogue，
 `$flow-guide help <skill>` 回傳一張 metadata-only usage card。產生的 catalogue 是
@@ -123,9 +123,9 @@ generated usage catalog 可以保留原名稱，用來回傳退役診斷。這�
 
 | Former stable ID | Former public name | `reasonCode` | Replacement guidance | `rollback.release` |
 |---|---|---|---|---|
-| `bug-fix` | `dhpk-bug-fix` | `merged-into-adaptive-workflow` | current successor `flow-guide`（`classify` mode）；0.47.0 historical route was `adaptive-dev-workflow`（`bug` mode） | `0.46.1` |
-| `feature-dev` | `dhpk-feature-dev` | `merged-into-adaptive-workflow` | current successor `flow-guide`（`classify` mode）；0.47.0 historical route was `adaptive-dev-workflow`（`feature` mode） | `0.46.1` |
-| `post-dev-test` | `dhpk-post-dev-test` | `split-by-test-level` | stable ID `tdd`；Claude `/dhpk:dhpk-tdd-workflow`；Codex `$dhpk-tdd-workflow`（`unit-integration` mode）；agent `e2e-runner`（`playwright-journey` mode） | `0.46.1` |
+| `bug-fix` | `dhpk-bug-fix` | `merged-into-adaptive-workflow` | current successor `flow-guide` `route`；0.47.0 historical route was `adaptive-dev-workflow`（`bug` mode） | `0.46.1` |
+| `feature-dev` | `dhpk-feature-dev` | `merged-into-adaptive-workflow` | current successor `flow-guide` `route`；0.47.0 historical route was `adaptive-dev-workflow`（`feature` mode） | `0.46.1` |
+| `post-dev-test` | `dhpk-post-dev-test` | `split-by-test-level` | stable ID `tdd`；Claude `/dhpk:tdd-workflow`；Codex `$tdd-workflow`（`unit-integration` mode）；agent `e2e-runner`（`playwright-journey` mode） | `0.46.1` |
 | `codex-brainstorm` | `dhpk-codex-brainstorm` | `merged-into-architect-mode` | stable ID `software-architecture`；Claude `/dhpk:module-design`（`adversarial` mode）；目前未選入 Codex | `0.46.1` |
 | `de-ai-flavor` | `dhpk-de-ai-flavor` | `model-default-capability-removal` | `model-default` 指引；沒有 successor package | `0.46.1` |
 
@@ -169,8 +169,7 @@ target 或 hidden fallback。Parity matrix 記錄完整 capability evidence；�
 
 每一列的 rollback path 都相同：pin 並透過 receipt-bound installation flow 重新安裝仍帶有
 MCP grant 的最後相容 `0.51.0` release。不要在目前 release 把這些名稱恢復成 discovery
-alias，也不要加入靜默 MCP retry。八列（issue 與 feasibility owner 刻意共用一列）及其
-八列（issue 與 feasibility owner 刻意共用一列）及其 migration evidence 請見
+alias，也不要加入靜默 MCP retry。八列（issue 與 feasibility owner 刻意共用一列）及其 migration evidence 請見
 [capability-parity matrix](./codex-mcp-capability-parity.md)。
 
 ## 歷史 0.53 capability families
@@ -178,6 +177,17 @@ alias，也不要加入靜默 MCP retry。八列（issue 與 feasibility owner �
 前一波在 `0.53.0` 退休的 22 個 first-party discovery identity，當時由六個
 mode-shaped family 承接。本段保留為 0.53 歷史紀錄；目前 0.54 family 契約與第二波
 retirement ledger 見下方。前身 stable ID 只存在歷史 retirement metadata。
+
+| 0.53.0 的 family | Modes | 保留的 predecessor contract |
+|---|---|---|
+| `skill-scope` | `health`、`judge`、`stocktake`、`scout` | skill health、quality、inventory 與 discovery 檢查 |
+| `skill-forge` | `create`、`distill-rules` | skill authoring 與 rule distillation |
+| `flow-guide` | `classify`、`policy`、`next`、`checklist` | workflow classification、execution policy、progression 與 closeout |
+| `flow-drive` | `route`、`implement` | deterministic routing 與 ordered implementation |
+| `change-verdict` | `code`、`pr`、`security`、`tests`、`docs`、`risk` | 唯讀的 code、PR、security、test、documentation 與 risk verdict |
+| `code-trace` | `explore`、`diagnose`、`history`、`select-tool` | code exploration、root-cause、history 與 tool-selection trace |
+
+各 mode 的細節機制留在各 family 的 conditional reference；沒有 compatibility alias，也沒有重複的 predecessor package。
 
 ## Capability-family retirement ledger（0.53.0）
 
@@ -216,7 +226,7 @@ registry。
 
 ## 0.54 capability family 歷史與 retirement
 
-0.54 引入九個 portable family。0.65 的 optional-tool retirement 已移除
+0.54 引入下表所列的 portable family。0.65 的 optional-tool retirement 已移除
 `skill-scope` 與 `harness-govern`；它們不是目前的入口。下表記錄該次 release
 的介面，不代表目前可用選項。目前 public name 由
 `manifests/distribution-inventory.json` 管理。
@@ -285,12 +295,13 @@ vault scope。
 
 ## 整併後的 hooks 與 commands
 
-預設 hook surface 現在只有四項明確責任：
+預設 hook surface 有以下明確責任：
 
 1. 保護敏感路徑的編輯。
 2. Bash 前合併 shell safety 與 Git/review-debt 檢查。
-3. Session start 時驗證並啟用設定的 module。
-4. Subagent stop 時清理已停止 fast-worker 的 liveness state。
+3. Bash 後記錄驗證通過（`PostToolUse`），並鎖定連續驗證失敗（`PostToolUseFailure`）；預設僅提示。
+4. Session start 時輸出 core dispatch delta；stack module 的驗證與啟用由 `dhpk-stacks` 的 SessionStart hook 執行。
+5. Subagent stop 時清理已停止 fast-worker 的 liveness state。
 
 Reviewer 的選擇由 orchestrator 負責且為建議性質；hook 不會強制執行 review gate。
 
@@ -392,7 +403,7 @@ node tests/run-all.js
 ```
 
 Distribution validator 會檢查 inventory 管理的 canonical package 與 project/native
-projection，包含內部 transport 與 dispatch-context runtime；也會檢查 module/Codex
+projection；也會檢查 module/Codex
 projection 的相對 symlink，以及 native package 的實體檔案政策。上述九個 MCP
 capability identity 只存在 ledger，不屬於 active publication。
 

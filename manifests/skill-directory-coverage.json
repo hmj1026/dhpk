@@ -366,9 +366,6 @@
         "agents/openai.yaml",
         "references/actions/deps.md",
         "references/actions/pending.md",
-        "references/code/codex-prompt-branch.md",
-        "references/code/codex-prompt-fast.md",
-        "references/code/codex-prompt-full.md",
         "references/docs/codex-prompt-doc.md",
         "references/docs/review-loop-doc.md",
         "references/risk/output-template.md",
@@ -1100,6 +1097,64 @@
         "references/update.md"
       ],
       "executable_entries": [],
+      "host_capabilities": []
+    },
+    "diff-review": {
+      "entry": "SKILL.md",
+      "references": [
+        "agents/openai.yaml",
+        "references/axes.md"
+      ],
+      "executable_entries": [],
+      "host_capabilities": [
+        "parallel-review-axes"
+      ],
+      "host_evidence": {
+        "parallel-review-axes": {
+          "status": "NOT_RUN",
+          "reason": "Parallel role and model dispatch requires a supported Host probe."
+        }
+      }
+    },
+    "lesson-learn": {
+      "entry": "SKILL.md",
+      "references": [
+        "agents/openai.yaml",
+        "references/categories.md",
+        "references/classify-protocol.md",
+        "scripts/lib/guard-blocks.js",
+        "scripts/lib/read-targets.js",
+        "scripts/lib/transcript-reader.js"
+      ],
+      "executable_entries": [
+        {
+          "path": "scripts/extract.js",
+          "fixture_ids": [
+            "remaining-lesson-learn-extract-redacted-candidates"
+          ]
+        }
+      ],
+      "internal_helpers": [
+        {
+          "path": "scripts/lib/guard-blocks.js",
+          "required_by": [
+            "scripts/extract.js"
+          ]
+        },
+        {
+          "path": "scripts/lib/read-targets.js",
+          "required_by": [
+            "scripts/lib/guard-blocks.js"
+          ]
+        },
+        {
+          "path": "scripts/lib/transcript-reader.js",
+          "required_by": [
+            "scripts/extract.js",
+            "scripts/lib/guard-blocks.js"
+          ]
+        }
+      ],
       "host_capabilities": []
     }
   }

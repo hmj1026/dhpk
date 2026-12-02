@@ -14,46 +14,89 @@ const { extractMetadata } = require('../scripts/ci/_lib/frontmatter');
 const fixtures = require('./_lib/native-installer-lifecycle-fixture');
 
 const {
-  ROOT,
-  HOOK,
-  INSTALLER_CHILD_TIMEOUT_MS,
-  runInstaller,
-  projectRoot,
-  copyDistributionInventory,
-  completeTreeFingerprint,
-  rewriteAgentAsHistoricalManagedSymlink,
-  materializeFixtureSkill,
-  firstRuntimeSupportSkillName,
-  firstNativeManagedSkill,
-  runtimeSupportSkillNames,
-  collisionFixture,
-  transactionMetadataSnapshot,
-  provenanceDriftPlanFixture
+  ROOT, runInstaller, projectRoot, copyDistributionInventory, completeTreeFingerprint,
+  rewriteAgentAsHistoricalManagedSymlink, firstRuntimeSupportSkillName, firstNativeManagedSkill,
+  runtimeSupportSkillNames
 } = fixtures;
+
+const rm = (...dirs) => dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+const out = (r) => `${r.stdout}\n${r.stderr}`;
+const rd = (p) => fs.readFileSync(p, 'utf8');
+const rj = (p) => JSON.parse(rd(p));
+const wj = (p, v) => fs.writeFileSync(p, `${JSON.stringify(v, null, 2)}\n`);
+const mkTmp = (prefix) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+const succeeds = (r) => { assert.strictEqual(r.status, 0, out(r)); return r; };
+const fails = (r) => { assert.notStrictEqual(r.status, 0, out(r)); return r; };
+const using = (dirs, fn) => { try { return fn(); } finally { rm(...dirs); } };
+const receiptOf = (scratch) => path.join(scratch, '.codex', '.dhpk-installed.json');
+const skillsDir = (scratch) => path.join(scratch, '.codex', 'skills');
+const firstIn = (scratch, dir) => fs.readdirSync(path.join(scratch, '.codex', dir))[0];
+const inventoryOf = (plugin) => path.join(plugin, 'manifests', 'distribution-inventory.json');
+const copyPluginJson = (plugin) => {
+  fs.mkdirSync(path.join(plugin, '.claude-plugin'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(plugin, '.claude-plugin', 'plugin.json'));
+};
+const LEGACY_RECEIPT = { fingerprint_algorithm: 'tree-merkle-v1', plugin_version: 'legacy', mode: 'copy', installed_at: '2020-01-01T00:00:00Z' };
+
+// Runs fn(scratch) against a fresh project, always cleaning up the project and extra dirs.
+const withScratch = (fn, extra = []) => {
+  const scratch = projectRoot();
+  return using([scratch, ...extra], () => fn(scratch));
+};
+// Physical plugin fixture: codex/ + plugin.json (+ inventory). skills: 'all' | 'tdd' | 'none'.
+function makePlugin(prefix, { skills = 'all', inventory = true } = {}) {
+  const fakePlugin = mkTmp(prefix);
+  copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
+  if (skills !== 'all') rm(path.join(fakePlugin, 'codex', 'skills'));
+  if (skills === 'tdd') {
+    fs.mkdirSync(path.join(fakePlugin, 'codex', 'skills'), { recursive: true });
+    copyDereferenced(path.join(ROOT, 'skills', 'tdd-workflow'), path.join(fakePlugin, 'codex', 'skills', 'tdd-workflow'));
+  }
+  copyPluginJson(fakePlugin);
+  if (inventory) copyDistributionInventory(fakePlugin);
+  return fakePlugin;
+}
+const withPlugin = (prefix, fn, opts, extra = []) => withScratch(
+  (scratch) => {
+    const fakePlugin = makePlugin(prefix, opts);
+    return using([fakePlugin], () => fn(scratch, fakePlugin));
+  }, extra);
+// Installs a copy-mode baseline from the plugin fixture.
+const baseline = (scratch, fakePlugin, args = ['--copy', '--force']) => succeeds(runInstaller(scratch, args, fakePlugin));
+const editInventory = (plugin, fn) => { const inv = rj(inventoryOf(plugin)); fn(inv); wj(inventoryOf(plugin), inv); };
+const retiredSkill = (over = {}) => ({
+  id: 'retired-helper',
+  name: 'dhpk-retired-helper',
+  canonicalPath: 'skills/dhpk-retired-helper',
+  retiredIn: '0.47.0',
+  reasonCode: 'test-retirement',
+  priorSurfaces: ['claude-core'],
+  replacements: [{ kind: 'skill', id: 'tdd', mode: 'test-successor' }],
+  rollback: { release: '0.46.1' },
+  ...over,
+});
+const retiredFromRow = (entry) => retiredSkill({ id: entry.id, name: entry.name, canonicalPath: entry.path, priorSurfaces: entry.surfaces });
 
 // The production inventory is alias-free for renamed public skills, while the
 // installer still reads a small legacy-name projection when reconciling an
 // old receipt. Keep that projection in an isolated physical plugin fixture so
 // these tests exercise the oldName ledger without touching codex/ symlinks in
 // the repository checkout.
-
 function tddRenamePlugin() {
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-tdd-rename-plugin-')));
+  const fakePlugin = mkTmp('dhpk-ics-tdd-rename-plugin-');
   const currentName = 'tdd-workflow';
   const legacyName = 'dhpk-tdd-workflow';
-  const codexSkills = path.join(fakePlugin, 'codex', 'skills');
-  const skillDir = path.join(codexSkills, currentName);
+  const skillDir = path.join(fakePlugin, 'codex', 'skills', currentName);
   fs.mkdirSync(skillDir, { recursive: true });
   fs.writeFileSync(path.join(skillDir, 'SKILL.md'), `---\nname: ${currentName}\ndescription: Synthetic legacy-name fixture.\n---\n\nFixture skill.\n`);
-  fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
+  copyPluginJson(fakePlugin);
   fs.mkdirSync(path.join(fakePlugin, 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(
     path.join(ROOT, 'scripts', 'lib', 'portable-skill-metadata.js'),
     path.join(fakePlugin, 'scripts', 'lib', 'portable-skill-metadata.js'),
   );
   fs.mkdirSync(path.join(fakePlugin, 'manifests'), { recursive: true });
-  fs.writeFileSync(path.join(fakePlugin, 'manifests', 'distribution-inventory.json'), JSON.stringify({
+  fs.writeFileSync(inventoryOf(fakePlugin), JSON.stringify({
     skills: [{
       id: 'tdd',
       name: currentName,
@@ -78,39 +121,60 @@ function tddRenamePlugin() {
   return { fakePlugin, currentName, legacyName };
 }
 
+// Runs fn against a scratch project installed from the tdd rename plugin.
+function withRename(fn, extra = []) {
+  const { fakePlugin, currentName, legacyName } = tddRenamePlugin();
+  return withScratch((scratch) => {
+    baseline(scratch, fakePlugin);
+    const names = {
+      scratch, fakePlugin, currentName, legacyName, receiptPath: receiptOf(scratch),
+      currentTarget: path.join(skillsDir(scratch), currentName),
+      legacyTarget: path.join(skillsDir(scratch), legacyName),
+    };
+    return fn(names);
+  }, [fakePlugin, ...extra]);
+}
+// Rewrites the receipt as a schema-2 receipt that owns the legacy destination.
+function toLegacyReceipt({ receiptPath, currentName, legacyName, legacyTarget }, { pluginVersion = 'legacy', sourceFingerprint = 'legacy', fingerprint = true } = {}) {
+  const receipt = rj(receiptPath);
+  const entry = receipt.managed_entries.skills[currentName];
+  assert.ok(entry, `expected initial receipt entry for ${currentName}`);
+  delete receipt.managed_entries.skills[currentName];
+  Object.assign(entry, {
+    destination: `skills/${legacyName}`,
+    source: `skills/${legacyName}`,
+    ownership_marker: `copy:skills/${legacyName}`,
+  });
+  if (fingerprint) {
+    entry.destination_fingerprint = completeTreeFingerprint(legacyTarget);
+    entry.fingerprint = entry.destination_fingerprint;
+  }
+  Object.assign(receipt, { schema_version: 2, plugin_version: pluginVersion, source_fingerprint: sourceFingerprint });
+  receipt.managed_entries.skills[legacyName] = entry;
+  wj(receiptPath, receipt);
+}
+
 function rewriteSkillAsHistoricalManagedSymlink(project, skillName, pluginRoot = ROOT) {
   const codex = path.join(project, '.codex');
   const receiptPath = path.join(codex, '.dhpk-installed.json');
-  const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+  const receipt = rj(receiptPath);
   const relative = `skills/${skillName}`;
   const source = path.join(pluginRoot, 'codex', relative);
   const destination = path.join(codex, relative);
   const linkTarget = path.resolve(source);
-  fs.rmSync(destination, { recursive: true, force: true });
+  rm(destination);
   fs.symlinkSync(linkTarget, destination, 'dir');
   const entry = receipt.managed_entries.skills[skillName];
   assert.ok(entry, `receipt must own ${skillName} before synthesizing history`);
-  entry.mode = 'symlink';
-  entry.destination_target = linkTarget;
-  entry.ownership_marker = `symlink:${relative}`;
+  Object.assign(entry, { mode: 'symlink', destination_target: linkTarget, ownership_marker: `symlink:${relative}` });
   delete entry.metadata_projection;
-  fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+  wj(receiptPath, receipt);
   return { receiptPath, source, destination, relative, linkTarget };
 }
 
-function reconciliationPlugin() {
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-recovery-plugin-')));
-  copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-  fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-  copyDistributionInventory(fakePlugin);
-  return fakePlugin;
-}
-
 function recoveryJournal(project, receipt, pid, run, { mutations = [], adoptions = [] } = {}) {
-  const codexRoot = path.join(project, '.codex');
   const relative = `.dhpk-transaction-${run}.json`;
-  const journal = {
+  wj(path.join(project, '.codex', relative), {
     run,
     pid,
     relative,
@@ -124,10 +188,7 @@ function recoveryJournal(project, receipt, pid, run, { mutations = [], adoptions
     prunes: [],
     mutations,
     adoptions,
-  };
-  const journalPath = path.join(codexRoot, relative);
-  fs.writeFileSync(journalPath, `${JSON.stringify(journal, null, 2)}\n`);
-  return journalPath;
+  });
 }
 
 // Every entry's type, mode and content, so "changes nothing" is byte-exact.
@@ -146,20 +207,15 @@ function treeState(root) {
 }
 
 test('copy mode materializes skills/agents and records the install manifest', () => {
-  const scratch = projectRoot();
-  try {
-    const res = runInstaller(scratch, ['--copy', '--force']);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  withScratch((scratch) => {
+    succeeds(runInstaller(scratch, ['--copy', '--force']));
     const codex = path.join(scratch, '.codex');
     const skillName = firstNativeManagedSkill(scratch);
-    const agents = fs.readdirSync(path.join(codex, 'agents'));
-    assert.ok(agents.length > 0, 'expected copied Codex agents');
+    assert.ok(fs.readdirSync(path.join(codex, 'agents')).length > 0, 'expected copied Codex agents');
     assert.ok(!fs.lstatSync(path.join(codex, 'skills', skillName)).isSymbolicLink(), 'copy mode must materialize runtime-support files');
-    const manifest = JSON.parse(fs.readFileSync(path.join(codex, '.dhpk-installed.json'), 'utf8'));
+    const manifest = rj(receiptOf(scratch));
     assert.strictEqual(manifest.schema_version, 3);
-    assert.ok(manifest.managed_entries && manifest.managed_entries.skills);
-    assert.ok(manifest.managed_entries && manifest.managed_entries.agents);
-    assert.ok(manifest.managed_entries && manifest.managed_entries.supporting_assets);
+    for (const kind of ['skills', 'agents', 'supporting_assets']) assert.ok(manifest.managed_entries && manifest.managed_entries[kind]);
     const supporting = manifest.managed_entries.supporting_assets['dhpk/agent-traps/_common/prompt-defense.md'];
     assert.ok(supporting, 'expected the Codex prompt-defense trap sheet to be receipt-managed');
     assert.strictEqual(supporting.destination, 'dhpk/agent-traps/_common/prompt-defense.md');
@@ -172,30 +228,22 @@ test('copy mode materializes skills/agents and records the install manifest', ()
     assert.strictEqual(skillEntry.destination, `skills/${skillName}`);
     assert.strictEqual(skillEntry.source, `skills/${skillName}`);
     assert.strictEqual(skillEntry.mode, 'copy');
-    assert.match(skillEntry.source_fingerprint, /^[a-f0-9]{64}$/);
-    assert.match(skillEntry.destination_fingerprint, /^[a-f0-9]{64}$/);
-    assert.match(skillEntry.fingerprint, /^[a-f0-9]{64}$/);
+    for (const key of ['source_fingerprint', 'destination_fingerprint', 'fingerprint']) assert.match(skillEntry[key], /^[a-f0-9]{64}$/);
     assert.ok(typeof skillEntry.id === 'string' && skillEntry.id.length > 0);
     assert.strictEqual(skillEntry.name, skillName);
     assert.ok(skillEntry.ownership_marker);
     assert.strictEqual(manifest.mode, 'copy');
     assert.strictEqual(manifest.plugin_version, JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin/plugin.json'))).version);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test('default mode materializes portable skills and Codex agent role files', () => {
-  const scratch = projectRoot();
-  try {
-    const res = runInstaller(scratch, ['--force']);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-
+  withScratch((scratch) => {
+    succeeds(runInstaller(scratch, ['--force']));
     const codex = path.join(scratch, '.codex');
     const skillName = firstNativeManagedSkill(scratch);
-    const agentName = fs.readdirSync(path.join(codex, 'agents'))[0];
-    const receipt = JSON.parse(fs.readFileSync(path.join(codex, '.dhpk-installed.json'), 'utf8'));
-
+    const agentName = firstIn(scratch, 'agents');
+    const receipt = rj(receiptOf(scratch));
     assert.ok(fs.lstatSync(path.join(codex, 'skills', skillName)).isDirectory(),
       'default mode must materialize a physical portable skill tree');
     assert.ok(fs.lstatSync(path.join(codex, 'agents', agentName)).isFile(),
@@ -204,318 +252,179 @@ test('default mode materializes portable skills and Codex agent role files', () 
     assert.strictEqual(receipt.managed_entries.skills[skillName].mode, 'copy');
     assert.strictEqual(receipt.managed_entries.skills[skillName].metadata_projection, 'portable-skill-metadata.v1');
     assert.strictEqual(receipt.managed_entries.agents[agentName].mode, 'copy');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test('ordinary update migrates a historical managed agent symlink only once', () => {
-  const scratch = projectRoot();
-  try {
-    const installed = runInstaller(scratch, ['--force']);
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-    const codex = path.join(scratch, '.codex');
-    const agentName = fs.readdirSync(path.join(codex, 'agents'))[0];
-    const skillName = fs.readdirSync(path.join(codex, 'skills'))[0];
-    const skillTarget = path.join(codex, 'skills', skillName);
+  withScratch((scratch) => {
+    succeeds(runInstaller(scratch, ['--force']));
+    const agentName = firstIn(scratch, 'agents');
+    const skillTarget = path.join(skillsDir(scratch), firstIn(scratch, 'skills'));
     const skillSource = fs.realpathSync(skillTarget);
     const historical = rewriteAgentAsHistoricalManagedSymlink(scratch, agentName);
 
     const planned = runInstaller(scratch, ['--update', '--plan', '--json', '--force']);
-    assert.strictEqual(planned.status, 1, `${planned.stdout}\n${planned.stderr}`);
+    assert.strictEqual(planned.status, 1, out(planned));
     const plan = JSON.parse(planned.stdout);
     assert.deepStrictEqual(plan.updates.map((entry) => entry.path), [historical.relative]);
     assert.deepStrictEqual(plan.collisions, []);
 
-    const updated = runInstaller(scratch, ['--update', '--force']);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
+    succeeds(runInstaller(scratch, ['--update', '--force']));
     assert.ok(fs.lstatSync(historical.destination).isFile(), 'managed role must migrate to a physical file');
-    assert.strictEqual(fs.readFileSync(historical.destination, 'utf8'), fs.readFileSync(historical.source, 'utf8'));
+    assert.strictEqual(rd(historical.destination), rd(historical.source));
     assert.strictEqual(fs.realpathSync(skillTarget), skillSource, 'unrelated skill symlink must remain unchanged');
-    const receipt = JSON.parse(fs.readFileSync(historical.receiptPath, 'utf8'));
+    const receipt = rj(historical.receiptPath);
     assert.strictEqual(receipt.mode, 'symlink');
     assert.strictEqual(receipt.managed_entries.agents[agentName].mode, 'copy');
     assert.strictEqual(receipt.reconciliation.updated, 1);
 
-    const repeated = runInstaller(scratch, ['--update', '--force']);
-    assert.strictEqual(repeated.status, 0, `${repeated.stdout}\n${repeated.stderr}`);
-    const repeatedReceipt = JSON.parse(fs.readFileSync(historical.receiptPath, 'utf8'));
+    succeeds(runInstaller(scratch, ['--update', '--force']));
+    const repeatedReceipt = rj(historical.receiptPath);
     assert.strictEqual(repeatedReceipt.reconciliation.updated, 0);
     assert.strictEqual(repeatedReceipt.reconciliation.backed_up, 0);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test('explicit legacy migration rematerializes exact agent symlinks as physical files', () => {
-  const scratch = projectRoot();
-  try {
-    const installed = runInstaller(scratch, ['--force']);
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-    const agentName = fs.readdirSync(path.join(scratch, '.codex', 'agents'))[0];
+  withScratch((scratch) => {
+    succeeds(runInstaller(scratch, ['--force']));
+    const agentName = firstIn(scratch, 'agents');
     const historical = rewriteAgentAsHistoricalManagedSymlink(scratch, agentName);
-    const legacyReceipt = JSON.parse(fs.readFileSync(historical.receiptPath, 'utf8'));
-    legacyReceipt.schema_version = 2;
-    legacyReceipt.plugin_version = 'legacy';
-    legacyReceipt.source_fingerprint = 'legacy';
-    fs.writeFileSync(historical.receiptPath, `${JSON.stringify(legacyReceipt, null, 2)}\n`);
+    const legacyReceipt = rj(historical.receiptPath);
+    Object.assign(legacyReceipt, { schema_version: 2, plugin_version: 'legacy', source_fingerprint: 'legacy' });
+    wj(historical.receiptPath, legacyReceipt);
 
-    const migrated = runInstaller(scratch, ['--migrate', '--update', '--force']);
-    assert.strictEqual(migrated.status, 0, `${migrated.stdout}\n${migrated.stderr}`);
+    succeeds(runInstaller(scratch, ['--migrate', '--update', '--force']));
     assert.ok(fs.lstatSync(historical.destination).isFile(),
       'legacy migration must not record copy ownership while leaving an agent symlink');
-    const receipt = JSON.parse(fs.readFileSync(historical.receiptPath, 'utf8'));
+    const receipt = rj(historical.receiptPath);
     assert.strictEqual(receipt.schema_version, 3);
     assert.strictEqual(receipt.managed_entries.agents[agentName].mode, 'copy');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test('ordinary update preserves a retargeted historical agent symlink as a collision', () => {
-  const scratch = projectRoot();
-  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-agent-retarget-')));
-  try {
-    const installed = runInstaller(scratch, ['--force']);
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-    const agentName = fs.readdirSync(path.join(scratch, '.codex', 'agents'))[0];
-    const source = path.join(ROOT, 'codex', 'agents', agentName);
+  const outside = mkTmp('dhpk-agent-retarget-');
+  withScratch((scratch) => {
+    succeeds(runInstaller(scratch, ['--force']));
+    const agentName = firstIn(scratch, 'agents');
     const replacement = path.join(outside, agentName);
-    fs.copyFileSync(source, replacement);
+    fs.copyFileSync(path.join(ROOT, 'codex', 'agents', agentName), replacement);
     const historical = rewriteAgentAsHistoricalManagedSymlink(scratch, agentName, replacement);
 
     const planned = runInstaller(scratch, ['--update', '--plan', '--json', '--force']);
-    assert.strictEqual(planned.status, 1, `${planned.stdout}\n${planned.stderr}`);
+    assert.strictEqual(planned.status, 1, out(planned));
     const collision = JSON.parse(planned.stdout).collisions.find((entry) => entry.path === historical.relative);
     assert.ok(collision, planned.stdout);
     assert.strictEqual(collision.ownership, 'unowned-collision');
 
-    const updated = runInstaller(scratch, ['--update', '--force']);
-    assert.notStrictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.match(`${updated.stdout}\n${updated.stderr}`, /--adopt/);
+    const updated = fails(runInstaller(scratch, ['--update', '--force']));
+    assert.match(out(updated), /--adopt/);
     assert.ok(fs.lstatSync(historical.destination).isSymbolicLink());
     assert.strictEqual(fs.realpathSync(historical.destination), replacement);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(outside, { recursive: true, force: true });
-  }
+  }, [outside]);
 });
 
 test('copy-mode legacy migration preserves a receipt-owned retargeted symlink with identical content', () => {
-  const scratch = projectRoot();
-  const { fakePlugin, currentName, legacyName } = tddRenamePlugin();
-  const userOwned = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-migrate-identical-target-')));
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const currentTarget = path.join(scratch, '.codex', 'skills', currentName);
-    const legacyTarget = path.join(scratch, '.codex', 'skills', legacyName);
-    const source = path.join(fakePlugin, 'codex', 'skills', currentName);
-    const replacement = path.join(userOwned, currentName);
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const currentEntry = receipt.managed_entries.skills[currentName];
-    assert.ok(currentEntry, `expected initial receipt entry for ${currentName}`);
-
-    fs.renameSync(currentTarget, legacyTarget);
+  const userOwned = mkTmp('dhpk-ics-migrate-identical-target-');
+  withRename((n) => {
+    const source = path.join(n.fakePlugin, 'codex', 'skills', n.currentName);
+    const replacement = path.join(userOwned, n.currentName);
+    fs.renameSync(n.currentTarget, n.legacyTarget);
     copyDereferenced(source, replacement);
-    fs.rmSync(legacyTarget, { recursive: true, force: true });
-    fs.symlinkSync(replacement, legacyTarget, 'dir');
-    delete receipt.managed_entries.skills[currentName];
-    currentEntry.destination = `skills/${legacyName}`;
-    currentEntry.source = `skills/${legacyName}`;
-    currentEntry.ownership_marker = `copy:skills/${legacyName}`;
-    receipt.schema_version = 2;
-    receipt.plugin_version = 'legacy';
-    receipt.source_fingerprint = 'legacy';
-    receipt.managed_entries.skills[legacyName] = currentEntry;
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+    rm(n.legacyTarget);
+    fs.symlinkSync(replacement, n.legacyTarget, 'dir');
+    toLegacyReceipt(n, { fingerprint: false });
 
-    const migrated = runInstaller(scratch, ['--copy', '--migrate', '--force'], fakePlugin);
-    assert.strictEqual(migrated.status, 0, `${migrated.stdout}\n${migrated.stderr}`);
-    assert.ok(fs.lstatSync(legacyTarget).isSymbolicLink(), 'retargeted legacy symlink must be preserved');
-    assert.strictEqual(fs.realpathSync(legacyTarget), fs.realpathSync(replacement));
-    const after = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    assert.ok(after.orphaned_entries[`skills/${legacyName}`], 'retargeted legacy path must be recorded as orphaned');
-    assert.match(`${migrated.stdout}\n${migrated.stderr}`, /legacy conflict|orphaned|preserved/i);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-    fs.rmSync(userOwned, { recursive: true, force: true });
-  }
+    const migrated = succeeds(runInstaller(n.scratch, ['--copy', '--migrate', '--force'], n.fakePlugin));
+    assert.ok(fs.lstatSync(n.legacyTarget).isSymbolicLink(), 'retargeted legacy symlink must be preserved');
+    assert.strictEqual(fs.realpathSync(n.legacyTarget), fs.realpathSync(replacement));
+    assert.ok(rj(n.receiptPath).orphaned_entries[`skills/${n.legacyName}`], 'retargeted legacy path must be recorded as orphaned');
+    assert.match(out(migrated), /legacy conflict|orphaned|preserved/i);
+  }, [userOwned]);
 });
 
 test('skill sources fail closed when distribution metadata is missing', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-missing-metadata-plugin-')));
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.rmSync(path.join(fakePlugin, 'codex', 'skills'), { recursive: true, force: true });
-    fs.mkdirSync(path.join(fakePlugin, 'codex', 'skills'), { recursive: true });
-    copyDereferenced(path.join(ROOT, 'skills', 'tdd-workflow'), path.join(fakePlugin, 'codex', 'skills', 'tdd-workflow'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-    const res = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    assert.match(`${res.stdout}\n${res.stderr}`, /skill metadata|distribution inventory|id|name/i);
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', '.dhpk-installed.json')),
-      'metadata validation must fail before writing a schema-v3 receipt');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  withPlugin('dhpk-ics-missing-metadata-plugin-', (scratch, fakePlugin) => {
+    const res = fails(runInstaller(scratch, ['--copy', '--force'], fakePlugin));
+    assert.match(out(res), /skill metadata|distribution inventory|id|name/i);
+    assert.ok(!fs.existsSync(receiptOf(scratch)), 'metadata validation must fail before writing a schema-v3 receipt');
+  }, { skills: 'tdd', inventory: false });
 });
 
 test('skill sources fail closed when distribution metadata is incomplete', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-incomplete-metadata-plugin-')));
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.rmSync(path.join(fakePlugin, 'codex', 'skills'), { recursive: true, force: true });
-    fs.mkdirSync(path.join(fakePlugin, 'codex', 'skills'), { recursive: true });
-    copyDereferenced(path.join(ROOT, 'skills', 'tdd-workflow'), path.join(fakePlugin, 'codex', 'skills', 'tdd-workflow'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
+  withPlugin('dhpk-ics-incomplete-metadata-plugin-', (scratch, fakePlugin) => {
     fs.mkdirSync(path.join(fakePlugin, 'manifests'), { recursive: true });
-    fs.writeFileSync(path.join(fakePlugin, 'manifests', 'distribution-inventory.json'), JSON.stringify({
+    fs.writeFileSync(inventoryOf(fakePlugin), JSON.stringify({
       skills: [{ name: 'tdd-workflow', legacy_names: ['dhpk-tdd-workflow'] }],
       supporting_assets: [],
     }));
-    const res = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    assert.match(`${res.stdout}\n${res.stderr}`, /skill metadata|id|incomplete|distribution inventory/i);
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', '.dhpk-installed.json')),
-      'incomplete metadata must fail before writing a schema-v3 receipt');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+    const res = fails(runInstaller(scratch, ['--copy', '--force'], fakePlugin));
+    assert.match(out(res), /skill metadata|id|incomplete|distribution inventory/i);
+    assert.ok(!fs.existsSync(receiptOf(scratch)), 'incomplete metadata must fail before writing a schema-v3 receipt');
+  }, { skills: 'tdd', inventory: false });
 });
 
 for (const brokenSource of [false, true]) {
   test(`${brokenSource ? 'broken' : 'external'} source symlink is rejected before receipt mutation`, () => {
-    const scratch = projectRoot();
-    const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-source-symlink-plugin-')));
-    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-source-symlink-outside-')));
-    try {
-      copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-      fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-      fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-      copyDistributionInventory(fakePlugin);
-
-      const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-      assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-      const sourceNames = fs.readdirSync(path.join(fakePlugin, 'codex', 'skills')).sort();
+    const outside = mkTmp('dhpk-ics-source-symlink-outside-');
+    withPlugin('dhpk-ics-source-symlink-plugin-', (scratch, fakePlugin) => {
+      baseline(scratch, fakePlugin);
       const malicious = 'flow-guide';
-      assert.ok(sourceNames.includes(malicious), 'fixture needs a selected common skill source');
-
+      assert.ok(fs.readdirSync(path.join(fakePlugin, 'codex', 'skills')).includes(malicious), 'fixture needs a selected common skill source');
       const outsideSource = path.join(outside, malicious);
       fs.mkdirSync(outsideSource, { recursive: true });
       fs.writeFileSync(path.join(outsideSource, 'escaped.txt'), 'outside source\n');
       const maliciousSource = path.join(fakePlugin, 'codex', 'skills', malicious);
-      fs.rmSync(maliciousSource, { recursive: true, force: true });
+      rm(maliciousSource);
       const sourceLinkTarget = brokenSource ? path.join(fakePlugin, 'codex/skills/missing-target') : outsideSource;
       fs.symlinkSync(sourceLinkTarget, maliciousSource, 'dir');
 
-      const receiptBefore = fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8');
-      const updated = runInstaller(scratch, ['--copy', '--update', '--force'], fakePlugin);
-      assert.notStrictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-      assert.match(`${updated.stdout}\n${updated.stderr}`, brokenSource ? /broken symlink/i : /(source|symlink|outside|escape)/i);
+      const receiptBefore = rd(receiptOf(scratch));
+      const updated = fails(runInstaller(scratch, ['--copy', '--update', '--force'], fakePlugin));
+      assert.match(out(updated), brokenSource ? /broken symlink/i : /(source|symlink|outside|escape)/i);
       assert.ok(fs.lstatSync(maliciousSource).isSymbolicLink());
       assert.strictEqual(fs.readlinkSync(maliciousSource), sourceLinkTarget);
-      assert.strictEqual(
-        fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'),
-        receiptBefore,
-        'source validation must fail before receipt mutation',
-      );
-    } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
-      fs.rmSync(fakePlugin, { recursive: true, force: true });
-      fs.rmSync(outside, { recursive: true, force: true });
-    }
+      assert.strictEqual(rd(receiptOf(scratch)), receiptBefore, 'source validation must fail before receipt mutation');
+    }, {}, [outside]);
   });
 }
 
 test('malformed retirement metadata fails closed before receipt mutation', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-retirement-metadata-plugin-')));
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-    copyDistributionInventory(fakePlugin);
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-
-    const inventoryPath = path.join(fakePlugin, 'manifests', 'distribution-inventory.json');
-    const inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
-    inventory.retired_skills = [{
-      id: 'retired-helper',
-      name: 'dhpk-retired-helper',
-      canonicalPath: 'skills/dhpk-retired-helper',
-      retiredIn: '0.47.0',
-      reasonCode: 'test-retirement',
-      priorSurfaces: ['claude-core'],
-      replacements: [{ kind: 'skill', id: 'tdd', mode: 'test-successor', unexpected: 'must-not-leak' }],
-      rollback: { release: '0.46.1' },
-    }];
-    fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
-
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receiptBefore = fs.readFileSync(receiptPath, 'utf8');
-    const updated = runInstaller(scratch, ['--copy', '--update', '--force'], fakePlugin);
-    assert.notStrictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.match(`${updated.stdout}\n${updated.stderr}`, /(retirement|metadata|unknown|not allowed)/i);
-    assert.strictEqual(fs.readFileSync(receiptPath, 'utf8'), receiptBefore, 'malformed metadata must not mutate the receipt');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  withPlugin('dhpk-ics-retirement-metadata-plugin-', (scratch, fakePlugin) => {
+    baseline(scratch, fakePlugin);
+    editInventory(fakePlugin, (inventory) => {
+      inventory.retired_skills = [retiredSkill({
+        replacements: [{ kind: 'skill', id: 'tdd', mode: 'test-successor', unexpected: 'must-not-leak' }],
+      })];
+    });
+    const receiptBefore = rd(receiptOf(scratch));
+    const updated = fails(runInstaller(scratch, ['--copy', '--update', '--force'], fakePlugin));
+    assert.match(out(updated), /(retirement|metadata|unknown|not allowed)/i);
+    assert.strictEqual(rd(receiptOf(scratch)), receiptBefore, 'malformed metadata must not mutate the receipt');
+  });
 });
 
 test('agent retirement successors must exist in the inventory-owned roster', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-agent-roster-plugin-')));
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-    copyDistributionInventory(fakePlugin);
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-
-    const inventoryPath = path.join(fakePlugin, 'manifests', 'distribution-inventory.json');
-    const inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
-    inventory.retired_skills = [{
-      id: 'retired-helper',
-      name: 'dhpk-retired-helper',
-      canonicalPath: 'skills/dhpk-retired-helper',
-      retiredIn: '0.47.0',
-      reasonCode: 'test-retirement',
-      priorSurfaces: ['claude-core'],
-      replacements: [{ kind: 'agent', id: 'not-an-agent', mode: 'playwright-journey' }],
-      rollback: { release: '0.46.1' },
-    }];
-    fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
-
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receiptBefore = fs.readFileSync(receiptPath, 'utf8');
-    const updated = runInstaller(scratch, ['--copy', '--update', '--force'], fakePlugin);
-    assert.notStrictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.match(`${updated.stdout}\n${updated.stderr}`, /inventory-owned active agent|agent.*roster/i);
-    assert.strictEqual(fs.readFileSync(receiptPath, 'utf8'), receiptBefore, 'invalid agent successor must not mutate the receipt');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  withPlugin('dhpk-ics-agent-roster-plugin-', (scratch, fakePlugin) => {
+    baseline(scratch, fakePlugin);
+    editInventory(fakePlugin, (inventory) => {
+      inventory.retired_skills = [retiredSkill({
+        replacements: [{ kind: 'agent', id: 'not-an-agent', mode: 'playwright-journey' }],
+      })];
+    });
+    const receiptBefore = rd(receiptOf(scratch));
+    const updated = fails(runInstaller(scratch, ['--copy', '--update', '--force'], fakePlugin));
+    assert.match(out(updated), /inventory-owned active agent|agent.*roster/i);
+    assert.strictEqual(rd(receiptOf(scratch)), receiptBefore, 'invalid agent successor must not mutate the receipt');
+  });
 });
 
 for (const brokenSymlink of [false, true]) {
   test(`retirement prune restores ${brokenSymlink ? 'a broken symlink' : 'a directory'} when a later destination path fails preflight`, () => {
-    const scratch = projectRoot();
-    const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-prune-rollback-plugin-')));
-    const external = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-prune-rollback-outside-')));
-    try {
+    const external = mkTmp('dhpk-ics-prune-rollback-outside-');
+    const fakePlugin = mkTmp('dhpk-ics-prune-rollback-plugin-');
+    withScratch((scratch) => {
       copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
       const fixtureSkills = path.join(fakePlugin, 'codex', 'skills');
       for (const name of fs.readdirSync(fixtureSkills)) {
@@ -528,51 +437,37 @@ for (const brokenSymlink of [false, true]) {
         assert.ok(fs.lstatSync(skillRoot).isDirectory(), 'fixture skill roots must be physical directories');
         assert.ok(fs.realpathSync(skillRoot).startsWith(`${fakePlugin}${path.sep}`), 'fixture skill roots must remain inside the plugin');
       }
-      fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-      fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
+      copyPluginJson(fakePlugin);
       copyDistributionInventory(fakePlugin);
-      const first = runInstaller(scratch, [...(brokenSymlink ? [] : ['--copy']), '--force', '--skill', 'legacy-code-characterization'], fakePlugin);
-      assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
+      succeeds(runInstaller(scratch, [...(brokenSymlink ? [] : ['--copy']), '--force', '--skill', 'legacy-code-characterization'], fakePlugin));
 
       const retired = 'legacy-characterization-tests';
-      const inventoryPath = path.join(fakePlugin, 'manifests', 'distribution-inventory.json');
-      const inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
-      const retiredEntry = inventory.skills.find((entry) => entry.name === retired);
-      inventory.skills = inventory.skills.filter((entry) => entry.name !== retired);
-      inventory.retired_skills = [{
-        id: retiredEntry.id,
-        name: retiredEntry.name,
-        canonicalPath: retiredEntry.path,
-        retiredIn: '0.47.0',
-        reasonCode: 'test-retirement',
-        priorSurfaces: retiredEntry.surfaces,
-        replacements: [{ kind: 'skill', id: 'tdd', mode: 'test-successor' }],
-        rollback: { release: '0.46.1' },
-      }];
-      fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
+      editInventory(fakePlugin, (inventory) => {
+        const retiredEntry = inventory.skills.find((entry) => entry.name === retired);
+        inventory.skills = inventory.skills.filter((entry) => entry.name !== retired);
+        inventory.retired_skills = [retiredFromRow(retiredEntry)];
+      });
 
       const externalDhpk = path.join(external, 'dhpk');
       fs.mkdirSync(externalDhpk, { recursive: true });
       fs.writeFileSync(path.join(externalDhpk, 'keep.txt'), 'external keep\n');
-      fs.rmSync(path.join(scratch, '.codex', 'dhpk'), { recursive: true, force: true });
-      fs.symlinkSync(externalDhpk, path.join(scratch, '.codex', 'dhpk'), 'dir');
-      const retiredTarget = path.join(scratch, '.codex', 'skills', retired);
+      const dhpkLink = path.join(scratch, '.codex', 'dhpk');
+      rm(dhpkLink);
+      fs.symlinkSync(externalDhpk, dhpkLink, 'dir');
+      const retiredTarget = path.join(skillsDir(scratch), retired);
       const brokenLinkTarget = path.join(fakePlugin, 'codex', 'skills', retired);
       if (brokenSymlink) {
         rewriteSkillAsHistoricalManagedSymlink(scratch, retired, fakePlugin);
         assert.ok(fs.lstatSync(retiredTarget).isSymbolicLink());
         assert.strictEqual(fs.readlinkSync(retiredTarget), brokenLinkTarget);
       }
-      fs.rmSync(path.join(fakePlugin, 'codex', 'skills', retired), { recursive: true, force: true });
-      if (brokenSymlink) {
-        assert.ok(!fs.existsSync(retiredTarget), 'retired source removal must leave a dangling managed link');
-      }
+      rm(path.join(fakePlugin, 'codex', 'skills', retired));
+      if (brokenSymlink) assert.ok(!fs.existsSync(retiredTarget), 'retired source removal must leave a dangling managed link');
       const journalsBefore = fs.readdirSync(path.join(scratch, '.codex'));
-      const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-      const receiptBefore = fs.readFileSync(receiptPath, 'utf8');
+      const receiptPath = receiptOf(scratch);
+      const receiptBefore = rd(receiptPath);
 
-      const updated = runInstaller(scratch, ['--copy', '--migrate', '--update', '--force'], fakePlugin);
-      assert.notStrictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
+      const updated = fails(runInstaller(scratch, ['--copy', '--migrate', '--update', '--force'], fakePlugin));
       if (brokenSymlink) {
         assert.doesNotThrow(() => fs.lstatSync(retiredTarget), 'retired broken symlink must be restored');
         assert.ok(fs.lstatSync(retiredTarget).isSymbolicLink());
@@ -588,111 +483,67 @@ for (const brokenSymlink of [false, true]) {
       } else {
         assert.ok(fs.existsSync(retiredTarget), 'retirement target must be restored after later preflight failure');
       }
-      assert.strictEqual(fs.readFileSync(receiptPath, 'utf8'), receiptBefore, 'failed transaction must retain the prior receipt');
-      assert.strictEqual(fs.readFileSync(path.join(externalDhpk, 'keep.txt'), 'utf8'), 'external keep\n');
+      assert.strictEqual(rd(receiptPath), receiptBefore, 'failed transaction must retain the prior receipt');
+      assert.strictEqual(rd(path.join(externalDhpk, 'keep.txt')), 'external keep\n');
       if (brokenSymlink) {
-        fs.unlinkSync(path.join(scratch, '.codex', 'dhpk'));
-        const retried = runInstaller(scratch, ['--copy', '--migrate', '--update', '--force'], fakePlugin);
-        assert.strictEqual(retried.status, 0, `${retried.stdout}\n${retried.stderr}`);
+        fs.unlinkSync(dhpkLink);
+        succeeds(runInstaller(scratch, ['--copy', '--migrate', '--update', '--force'], fakePlugin));
         assert.ok(!fs.existsSync(retiredTarget));
         assert.throws(() => fs.lstatSync(retiredTarget), { code: 'ENOENT' });
       }
-    } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
-      fs.rmSync(fakePlugin, { recursive: true, force: true });
-      fs.rmSync(external, { recursive: true, force: true });
-    }
+    }, [fakePlugin, external]);
   });
-}
-
-for (const crashAfterPublish of [false, true]) {
 }
 
 // Recovering a dhpk 0.72/0.73 Host journal (adoption, mutation, prune rollback)
 // is retired (issue #1321): every such journal fails closed before anything is
 // touched, however its lists are shaped.
 test('an active Host journal with rollback lists fails closed naming dhpk 0.74.x and changes nothing', () => {
-  const scratch = projectRoot();
-  const fakePlugin = reconciliationPlugin();
-  const relative = 'skills/tdd-workflow';
-  const codexRoot = path.join(scratch, '.codex');
-  const destination = path.join(codexRoot, relative);
-  try {
-    const installed = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-    const receipt = JSON.parse(fs.readFileSync(path.join(codexRoot, '.dhpk-installed.json'), 'utf8'));
+  withPlugin('dhpk-ics-recovery-plugin-', (scratch, fakePlugin) => {
+    const relative = 'skills/tdd-workflow';
+    const codexRoot = path.join(scratch, '.codex');
+    const destination = path.join(codexRoot, relative);
+    const installed = baseline(scratch, fakePlugin);
+    const receipt = rj(receiptOf(scratch));
     const run = `20990101T000002Z-${installed.pid}`;
     const backupRelative = `.dhpk-backups/${run}/${relative}`;
     const backup = path.join(codexRoot, backupRelative);
-    fs.rmSync(destination, { recursive: true, force: true });
+    rm(destination);
     fs.writeFileSync(destination, 'published transaction bytes\n');
     fs.mkdirSync(path.dirname(backup), { recursive: true });
     fs.writeFileSync(backup, 'regular rollback copy\n');
+    const zero = '0'.repeat(64);
     recoveryJournal(scratch, receipt, installed.pid, run, {
-      mutations: [{ relative, destination: relative, backup: backupRelative, expected: '0'.repeat(64) }],
-      adoptions: [{ relative, destination: relative, backup: backupRelative, quarantine: null, expected_source: receipt.source_fingerprint, expected_destination: '0'.repeat(64), published: null, phase: 'prepared' }],
+      mutations: [{ relative, destination: relative, backup: backupRelative, expected: zero }],
+      adoptions: [{ relative, destination: relative, backup: backupRelative, quarantine: null, expected_source: receipt.source_fingerprint, expected_destination: zero, published: null, phase: 'prepared' }],
     });
     const before = treeState(scratch);
 
     for (const args of [['--copy', '--update', '--force'], ['--recover']]) {
       const refused = runInstaller(scratch, args, fakePlugin);
-      assert.strictEqual(refused.status, 2, `${refused.stdout}\n${refused.stderr}`);
-      assert.match(`${refused.stdout}\n${refused.stderr}`, /dhpk 0\.74\.x/);
-      assert.match(`${refused.stdout}\n${refused.stderr}`, /--recover/);
+      assert.strictEqual(refused.status, 2, out(refused));
+      assert.match(out(refused), /dhpk 0\.74\.x/);
+      assert.match(out(refused), /--recover/);
       assert.deepStrictEqual(treeState(scratch), before, `${args.join(' ')} must change nothing`);
     }
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  });
 });
 
 test('supporting-only installs remain compatible without skill metadata', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-supporting-only-plugin-')));
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.rmSync(path.join(fakePlugin, 'codex', 'skills'), { recursive: true, force: true });
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-    const res = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    const receipt = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
+  withPlugin('dhpk-ics-supporting-only-plugin-', (scratch, fakePlugin) => {
+    succeeds(runInstaller(scratch, ['--copy', '--force'], fakePlugin));
+    const receipt = rj(receiptOf(scratch));
     assert.deepStrictEqual(receipt.managed_entries.skills, {});
     assert.ok(Object.keys(receipt.managed_entries.agents).length > 0);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  }, { skills: 'none', inventory: false });
 });
 
 test('copy mode excludes ignored Python bytecode from projection and fingerprints', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-bytecode-plugin-')));
-  const bytecodeDir = path.join(
-    fakePlugin,
-    'codex',
-    'skills',
-    'code-trace',
-    'scripts',
-    'fixture_runtime_lib',
-    '__pycache__',
-  );
-  const bytecode = path.join(bytecodeDir, 'fixture.pyc');
-  const standaloneBytecode = path.join(
-    fakePlugin,
-    'codex',
-    'skills',
-    'code-trace',
-    'scripts',
-    'fixture_runtime_lib',
-    'standalone-fixture.pyc',
-  );
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-    copyDistributionInventory(fakePlugin);
+  withPlugin('dhpk-ics-bytecode-plugin-', (scratch, fakePlugin) => {
+    const libParts = ['codex', 'skills', 'code-trace', 'scripts', 'fixture_runtime_lib'];
+    const bytecodeDir = path.join(fakePlugin, ...libParts, '__pycache__');
+    const bytecode = path.join(bytecodeDir, 'fixture.pyc');
+    const standaloneBytecode = path.join(fakePlugin, ...libParts, 'standalone-fixture.pyc');
     // cpSync keeps nested directory symlinks (codex/skills/code-trace ->
     // skills/code-trace) even with dereference, so materialize a real copy.
     const skillDir = path.join(fakePlugin, 'codex', 'skills', 'code-trace');
@@ -711,651 +562,403 @@ test('copy mode excludes ignored Python bytecode from projection and fingerprint
     fs.writeFileSync(bytecode, 'fixture-bytecode-v1\n');
     fs.writeFileSync(standaloneBytecode, 'standalone-bytecode-v1\n');
 
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const before = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const copiedBytecode = path.join(
-      scratch,
-      '.codex',
-      'skills',
-      'code-trace',
-      'scripts',
-      'fixture_runtime_lib',
-      '__pycache__',
-      'fixture.pyc',
-    );
-    const copiedStandaloneBytecode = path.join(
-      scratch,
-      '.codex',
-      'skills',
-      'code-trace',
-      'scripts',
-      'fixture_runtime_lib',
-      'standalone-fixture.pyc',
-    );
+    baseline(scratch, fakePlugin);
+    const before = rj(receiptOf(scratch));
+    const copiedBytecode = path.join(scratch, '.codex', 'skills', 'code-trace', 'scripts', 'fixture_runtime_lib', '__pycache__', 'fixture.pyc');
+    const copiedStandaloneBytecode = path.join(scratch, '.codex', 'skills', 'code-trace', 'scripts', 'fixture_runtime_lib', 'standalone-fixture.pyc');
     assert.ok(!fs.existsSync(copiedBytecode), 'copy mode must omit ignored Python bytecode');
     assert.ok(!fs.existsSync(copiedStandaloneBytecode), 'copy mode must omit standalone .pyc files');
 
     fs.writeFileSync(bytecode, 'fixture-bytecode-v2\n');
     fs.writeFileSync(standaloneBytecode, 'standalone-bytecode-v2\n');
-    const second = runInstaller(scratch, ['--copy', '--update', '--force'], fakePlugin);
-    assert.strictEqual(second.status, 0, `${second.stdout}\n${second.stderr}`);
-    const after = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    baseline(scratch, fakePlugin, ['--copy', '--update', '--force']);
+    const after = rj(receiptOf(scratch));
     assert.strictEqual(after.source_fingerprint, before.source_fingerprint,
       'ignored bytecode changes must not alter the source fingerprint');
     assert.ok(!fs.existsSync(copiedBytecode), 'update mode must continue omitting ignored Python bytecode');
     assert.ok(!fs.existsSync(copiedStandaloneBytecode), 'update mode must continue omitting standalone .pyc files');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  });
 });
 
 test('copy update cleans legacy bytecode from a historical pre-projection receipt', () => {
-  const scratch = projectRoot();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force']);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+  withScratch((scratch) => {
+    succeeds(runInstaller(scratch, ['--copy', '--force']));
+    const receiptPath = receiptOf(scratch);
+    const receipt = rj(receiptPath);
     const skillName = firstNativeManagedSkill(scratch);
-    const skillTarget = path.join(scratch, '.codex', 'skills', skillName);
+    const skillTarget = path.join(skillsDir(scratch), skillName);
     const legacyBytecode = path.join(skillTarget, 'scripts', 'fixture_runtime_lib', '__pycache__', 'legacy.pyc');
     fs.mkdirSync(path.dirname(legacyBytecode), { recursive: true });
     fs.writeFileSync(legacyBytecode, 'legacy-bytecode\n');
 
     const entry = receipt.managed_entries.skills[skillName];
     assert.ok(entry, 'expected the native runtime-support receipt entry to exist');
-    const legacyDestinationFingerprint = completeTreeFingerprint(skillTarget);
-    entry.destination_fingerprint = legacyDestinationFingerprint;
-    entry.fingerprint = legacyDestinationFingerprint;
+    entry.destination_fingerprint = completeTreeFingerprint(skillTarget);
+    entry.fingerprint = entry.destination_fingerprint;
     delete entry.metadata_projection;
-    delete entry.metadata_projection;
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+    wj(receiptPath, receipt);
 
-    const updated = runInstaller(scratch, ['--copy', '--update', '--force']);
-    assert.strictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
+    succeeds(runInstaller(scratch, ['--copy', '--update', '--force']));
     assert.ok(!fs.existsSync(legacyBytecode), 'legacy ignored bytecode must be removed by a managed update');
-    const after = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    const after = rj(receiptPath);
     assert.strictEqual(after.reconciliation.state, 'current');
     assert.strictEqual(after.reconciliation.skipped_collision, 0);
     assert.ok(after.reconciliation.updated >= 1, 'legacy bytecode should trigger a clean destination refresh');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test('default mode copies skill trees and --update preserves edited copied content', () => {
-  const scratch = projectRoot();
-  try {
-    const linked = runInstaller(scratch, ['--force']);
-    assert.strictEqual(linked.status, 0, `${linked.stdout}\n${linked.stderr}`);
+  withScratch((scratch) => {
+    succeeds(runInstaller(scratch, ['--force']));
     const skillName = firstNativeManagedSkill(scratch);
-    const skillTarget = path.join(scratch, '.codex', 'skills', skillName);
+    const skillTarget = path.join(skillsDir(scratch), skillName);
     assert.ok(fs.lstatSync(skillTarget).isDirectory());
     assert.ok(!fs.lstatSync(skillTarget).isSymbolicLink());
 
-    const copied = runInstaller(scratch, ['--copy', '--update', '--force']);
-    assert.strictEqual(copied.status, 0, `${copied.stdout}\n${copied.stderr}`);
-    const skillFile = path.join(scratch, '.codex', 'skills', skillName, 'SKILL.md');
+    succeeds(runInstaller(scratch, ['--copy', '--update', '--force']));
+    const skillFile = path.join(skillTarget, 'SKILL.md');
     fs.writeFileSync(skillFile, 'stale target\n');
-    const updated = runInstaller(scratch, ['--copy', '--update', '--force']);
-    assert.notStrictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.match(`${updated.stdout}\n${updated.stderr}`, /--adopt/);
-    assert.strictEqual(fs.readFileSync(skillFile, 'utf8'), 'stale target\n',
+    const updated = fails(runInstaller(scratch, ['--copy', '--update', '--force']));
+    assert.match(out(updated), /--adopt/);
+    assert.strictEqual(rd(skillFile), 'stale target\n',
       'edited copied content must be preserved as a remaining collision, not overwritten');
-    const manifest = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
+    const manifest = rj(receiptOf(scratch));
     assert.strictEqual(manifest.mode, 'copy');
     assert.notStrictEqual(manifest.reconciliation.state, 'current');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test('same plugin version but changed source content is not treated as up-to-date', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-plugin-')));
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.rmSync(path.join(fakePlugin, 'codex', 'skills'), { recursive: true, force: true });
-    copyDereferenced(path.join(ROOT, 'skills', 'tdd-workflow'),
-      path.join(fakePlugin, 'codex', 'skills', 'tdd-workflow'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-    copyDistributionInventory(fakePlugin);
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-
+  withPlugin('dhpk-ics-plugin-', (scratch, fakePlugin) => {
+    baseline(scratch, fakePlugin);
     const sourceFiles = [];
-    function collect(dir) {
+    const collect = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const fp = path.join(dir, entry.name);
         if (entry.isDirectory()) collect(fp);
         else if (entry.isFile()) sourceFiles.push(fp);
       }
-    }
-    collect(path.join(fakePlugin, 'codex', 'skills'));
+    };
+    const sourceSkills = path.join(fakePlugin, 'codex', 'skills');
+    collect(sourceSkills);
     assert.ok(sourceFiles.length > 0, 'fixture plugin must contain a regular Codex skill file');
     const sourceFile = sourceFiles[0];
     fs.appendFileSync(sourceFile, '\nsource changed without version bump\n');
-    const relative = path.relative(path.join(fakePlugin, 'codex', 'skills'), sourceFile);
-    const targetFile = path.join(scratch, '.codex', 'skills', relative);
-    const second = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(second.status, 0, `${second.stdout}\n${second.stderr}`);
-    assert.strictEqual(fs.readFileSync(targetFile, 'utf8'), fs.readFileSync(sourceFile, 'utf8'));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+    const targetFile = path.join(skillsDir(scratch), path.relative(sourceSkills, sourceFile));
+    baseline(scratch, fakePlugin);
+    assert.strictEqual(rd(targetFile), rd(sourceFile));
+  }, { skills: 'tdd' });
 });
 
 test('re-running without --update when version and source fingerprint are unchanged is a reported no-op', () => {
-  const scratch = projectRoot();
   const { fakePlugin } = tddRenamePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const manifestPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const before = fs.readFileSync(manifestPath, 'utf8');
-
+  withScratch((scratch) => {
+    baseline(scratch, fakePlugin);
+    const before = rd(receiptOf(scratch));
     // No --update this time — the idempotency check should short-circuit
     // before touching .codex/ at all.
-    const second = runInstaller(scratch, ['--copy'], fakePlugin);
-    assert.strictEqual(second.status, 0, `${second.stdout}\n${second.stderr}`);
+    const second = succeeds(runInstaller(scratch, ['--copy'], fakePlugin));
     assert.match(second.stdout, /already up-to-date/);
-    assert.strictEqual(fs.readFileSync(manifestPath, 'utf8'), before, 'manifest must be untouched by a reported no-op run');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+    assert.strictEqual(rd(receiptOf(scratch)), before, 'manifest must be untouched by a reported no-op run');
+  }, [fakePlugin]);
 });
 
 test('--update does not back up unchanged receipt-owned destinations', () => {
-  const scratch = projectRoot();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force']);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const second = runInstaller(scratch, ['--copy', '--update', '--force']);
-    assert.strictEqual(second.status, 0, `${second.stdout}\n${second.stderr}`);
-    const manifest = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
+  withScratch((scratch) => {
+    succeeds(runInstaller(scratch, ['--copy', '--force']));
+    succeeds(runInstaller(scratch, ['--copy', '--update', '--force']));
+    const manifest = rj(receiptOf(scratch));
     assert.strictEqual(manifest.reconciliation.updated, 0, JSON.stringify(manifest.reconciliation));
     assert.strictEqual(manifest.reconciliation.backed_up, 0, JSON.stringify(manifest.reconciliation));
     assert.deepStrictEqual(manifest.reconciliation.evidence.backups, []);
     assert.strictEqual(manifest.reconciliation.state, 'current');
     assert.strictEqual(manifest.reconciliation.complete, true);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test('managed-target replacement: re-sync replaces a historical managed skill symlink with a physical tree', () => {
-  const scratch = projectRoot();
-  try {
-    const installed = runInstaller(scratch, ['--force']);
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  withScratch((scratch) => {
+    succeeds(runInstaller(scratch, ['--force']));
     const skillName = firstNativeManagedSkill(scratch);
-    const target = path.join(scratch, '.codex', 'skills', skillName);
+    const target = path.join(skillsDir(scratch), skillName);
     const historical = rewriteSkillAsHistoricalManagedSymlink(scratch, skillName);
     assert.ok(fs.lstatSync(target).isSymbolicLink(), 'fixture must reproduce the historical managed symlink');
 
     // Switching to copy --update must replace that exact managed symlink
     // target with a real materialized directory, not merge into it or fail
     // because a symlink already occupies the path.
-    const copied = runInstaller(scratch, ['--copy', '--update', '--force']);
-    assert.strictEqual(copied.status, 0, `${copied.stdout}\n${copied.stderr}`);
+    succeeds(runInstaller(scratch, ['--copy', '--update', '--force']));
     assert.ok(!fs.lstatSync(target).isSymbolicLink(), 'copy --update must replace the prior symlink target with a real directory');
     assert.ok(fs.existsSync(path.join(target, 'SKILL.md')), 'replaced managed target must contain real skill content');
-    const rawMetadata = extractMetadata(fs.readFileSync(path.join(historical.source, 'SKILL.md'), 'utf8')).values;
-    const projectedMetadata = parseFrontmatter(fs.readFileSync(path.join(target, 'SKILL.md'), 'utf8')).metadata;
+    const rawMetadata = extractMetadata(rd(path.join(historical.source, 'SKILL.md'))).values;
+    const projectedMetadata = parseFrontmatter(rd(path.join(target, 'SKILL.md'))).metadata;
     assert.strictEqual(projectedMetadata['dhpk-next'], JSON.stringify(rawMetadata['dhpk-next']));
     assert.strictEqual(projectedMetadata['dhpk-modes'], JSON.stringify(rawMetadata['dhpk-modes']));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test('hybrid mode adopts a new plugin root while keeping agent roles physical', () => {
-  const scratch = projectRoot();
-  const firstPlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-plugin-v1-')));
-  const secondPlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-plugin-v2-')));
-  const preparePlugin = (plugin) => {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(plugin, 'codex'));
-    fs.mkdirSync(path.join(plugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(plugin, '.claude-plugin', 'plugin.json'));
-    copyDistributionInventory(plugin);
-  };
-  try {
-    preparePlugin(firstPlugin);
-    preparePlugin(secondPlugin);
-    const first = runInstaller(scratch, ['--force'], firstPlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const skillName = fs.readdirSync(path.join(scratch, '.codex', 'skills'))[0];
-    const skillTarget = path.join(scratch, '.codex', 'skills', skillName);
-    const agentName = fs.readdirSync(path.join(scratch, '.codex', 'agents'))[0];
+  const secondPlugin = makePlugin('dhpk-ics-plugin-v2-');
+  withPlugin('dhpk-ics-plugin-v1-', (scratch, firstPlugin) => {
+    succeeds(runInstaller(scratch, ['--force'], firstPlugin));
+    const skillTarget = path.join(skillsDir(scratch), firstIn(scratch, 'skills'));
+    const agentName = firstIn(scratch, 'agents');
     const target = path.join(scratch, '.codex', 'agents', agentName);
     assert.ok(!fs.lstatSync(skillTarget).isSymbolicLink(), 'default skill projection must be physical');
     assert.ok(fs.lstatSync(target).isFile(), 'agent role must be a physical file');
     const secondAgent = path.join(secondPlugin, 'codex', 'agents', agentName);
     fs.appendFileSync(secondAgent, '\n# second plugin source\n');
-    const second = runInstaller(scratch, ['--update', '--force'], secondPlugin);
-    assert.strictEqual(second.status, 0, `${second.stdout}\n${second.stderr}`);
+    succeeds(runInstaller(scratch, ['--update', '--force'], secondPlugin));
     assert.ok(!fs.lstatSync(skillTarget).isSymbolicLink(), 'updated skill projection must remain physical');
     assert.ok(fs.lstatSync(target).isFile(), 'updated agent role must remain a physical file');
-    assert.strictEqual(fs.readFileSync(target, 'utf8'), fs.readFileSync(secondAgent, 'utf8'));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(firstPlugin, { recursive: true, force: true });
-    fs.rmSync(secondPlugin, { recursive: true, force: true });
-  }
+    assert.strictEqual(rd(target), rd(secondAgent));
+  }, {}, [secondPlugin]);
 });
 
 test('path-safe install handles apostrophes in plugin and project roots', () => {
-  const baseProject = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-apostrophe-project-')));
-  const basePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-apostrophe-plugin-')));
+  const baseProject = mkTmp('dhpk-ics-apostrophe-project-');
+  const basePlugin = mkTmp('dhpk-ics-apostrophe-plugin-');
   const scratch = `${baseProject}'project`;
   const fakePlugin = `${basePlugin}'plugin`;
   fs.renameSync(baseProject, scratch);
   fs.renameSync(basePlugin, fakePlugin);
   fs.mkdirSync(path.join(scratch, '.git'));
-  try {
+  using([scratch, fakePlugin], () => {
     copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
+    copyPluginJson(fakePlugin);
     copyDistributionInventory(fakePlugin);
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const second = runInstaller(scratch, ['--copy'], fakePlugin);
-    assert.strictEqual(second.status, 0, `${second.stdout}\n${second.stderr}`);
+    baseline(scratch, fakePlugin);
+    const second = succeeds(runInstaller(scratch, ['--copy'], fakePlugin));
     assert.match(second.stdout, /already up-to-date/);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  });
 });
 
 test('inventory supporting sources reject unsafe paths before materialization', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-inventory-')));
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-    copyDistributionInventory(fakePlugin);
+  withPlugin('dhpk-ics-inventory-', (scratch, fakePlugin) => {
     fs.mkdirSync(path.join(fakePlugin, 'manifests'), { recursive: true });
     fs.writeFileSync(path.join(fakePlugin, 'private.txt'), 'must not escape the mapped file boundary\n');
     for (const source of ['.', 'codex\\supporting']) {
-      const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
+      const inventory = rj(path.join(ROOT, 'manifests', 'distribution-inventory.json'));
       inventory.supporting_assets = [{ id: 'bad-source', source, destination: 'dhpk/root-copy' }];
-      fs.writeFileSync(path.join(fakePlugin, 'manifests', 'distribution-inventory.json'), JSON.stringify(inventory));
+      fs.writeFileSync(inventoryOf(fakePlugin), JSON.stringify(inventory));
       const res = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-      assert.notStrictEqual(res.status, 0, `${source}: ${res.stdout}\n${res.stderr}`);
+      assert.notStrictEqual(res.status, 0, `${source}: ${out(res)}`);
       assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'dhpk', 'root-copy', 'private.txt')),
         `${source} must never copy outside the mapped file boundary`);
     }
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  });
 });
 
+// Pre-creates a user-owned directory at the first runtime-support skill path.
+function userOwnedSkill(scratch, content) {
+  const skillName = firstRuntimeSupportSkillName();
+  const target = path.join(skillsDir(scratch), skillName);
+  fs.mkdirSync(target, { recursive: true });
+  fs.writeFileSync(path.join(target, 'user-owned.txt'), content);
+  return { skillName, target };
+}
+
 test('fresh sync preserves an unowned copy collision and continues with other entries', () => {
-  const scratch = projectRoot();
-  try {
-    const skillName = firstRuntimeSupportSkillName();
-    const target = path.join(scratch, '.codex', 'skills', skillName);
-    fs.mkdirSync(target, { recursive: true });
-    fs.writeFileSync(path.join(target, 'user-owned.txt'), 'keep me\n');
-    const res = runInstaller(scratch, ['--copy', '--force']);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    assert.match(`${res.stdout}\n${res.stderr}`, /collision/i);
-    assert.strictEqual(fs.readFileSync(path.join(target, 'user-owned.txt'), 'utf8'), 'keep me\n');
-    const manifest = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
+  withScratch((scratch) => {
+    const { skillName, target } = userOwnedSkill(scratch, 'keep me\n');
+    const res = succeeds(runInstaller(scratch, ['--copy', '--force']));
+    assert.match(out(res), /collision/i);
+    assert.strictEqual(rd(path.join(target, 'user-owned.txt')), 'keep me\n');
+    const manifest = rj(receiptOf(scratch));
     assert.ok(!manifest.managed_entries.skills[skillName], 'unowned collision must not enter receipt inventory');
-    const other = Object.keys(manifest.managed_entries.skills).find((name) => name !== skillName);
-    assert.ok(other, 'non-conflicting skill should still be installed');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+    assert.ok(Object.keys(manifest.managed_entries.skills).find((name) => name !== skillName), 'non-conflicting skill should still be installed');
+  });
 });
 
 test('fresh sync beside the stable-id name installs the public name without creating aliases', () => {
-  const scratch = projectRoot();
-  try {
-    const generic = path.join(scratch, '.codex', 'skills', 'tdd');
+  withScratch((scratch) => {
+    const generic = path.join(skillsDir(scratch), 'tdd');
     fs.mkdirSync(generic, { recursive: true });
     fs.writeFileSync(path.join(generic, 'global.md'), 'Matt/global skill\n');
-    const res = runInstaller(scratch, ['--copy', '--force']);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    assert.strictEqual(fs.readFileSync(path.join(generic, 'global.md'), 'utf8'), 'Matt/global skill\n');
-    assert.ok(fs.existsSync(path.join(scratch, '.codex', 'skills', 'tdd-workflow', 'SKILL.md')));
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', 'tdd', 'SKILL.md')));
-    assert.doesNotMatch(`${res.stdout}\n${res.stderr}`, /legacy conflict/i,
+    const res = succeeds(runInstaller(scratch, ['--copy', '--force']));
+    assert.strictEqual(rd(path.join(generic, 'global.md')), 'Matt/global skill\n');
+    assert.ok(fs.existsSync(path.join(skillsDir(scratch), 'tdd-workflow', 'SKILL.md')));
+    assert.ok(!fs.existsSync(path.join(skillsDir(scratch), 'tdd', 'SKILL.md')));
+    assert.doesNotMatch(out(res), /legacy conflict/i,
       'the stable-id directory is not a compatibility alias or collision for the public name');
-    const receipt = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
-    assert.ok(!receipt.managed_entries.skills.tdd, 'generic legacy alias must never enter the dhpk receipt');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+    assert.ok(!rj(receiptOf(scratch)).managed_entries.skills.tdd, 'generic legacy alias must never enter the dhpk receipt');
+  });
 });
 
 test('a resolved collision is retried on the next idempotent sync', () => {
-  const scratch = projectRoot();
-  try {
-    const skillName = firstRuntimeSupportSkillName();
-    const target = path.join(scratch, '.codex', 'skills', skillName);
-    fs.mkdirSync(target, { recursive: true });
-    fs.writeFileSync(path.join(target, 'user-owned.txt'), 'resolve me\n');
-    const first = runInstaller(scratch, ['--copy', '--force']);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    fs.rmSync(target, { recursive: true, force: true });
-    const second = runInstaller(scratch, ['--copy', '--force']);
-    assert.strictEqual(second.status, 0, `${second.stdout}\n${second.stderr}`);
+  withScratch((scratch) => {
+    const { skillName, target } = userOwnedSkill(scratch, 'resolve me\n');
+    succeeds(runInstaller(scratch, ['--copy', '--force']));
+    rm(target);
+    succeeds(runInstaller(scratch, ['--copy', '--force']));
     assert.ok(fs.existsSync(path.join(target, 'SKILL.md')));
-    const manifest = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
-    assert.ok(manifest.managed_entries.skills[skillName]);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+    assert.ok(rj(receiptOf(scratch)).managed_entries.skills[skillName]);
+  });
 });
 
 test('legacy receipt and unowned symlink are fail-closed until explicit --migrate --update', () => {
-  const scratch = projectRoot();
-  const external = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-external-')));
-  try {
+  const external = mkTmp('dhpk-ics-external-');
+  withScratch((scratch) => {
     const skillName = firstRuntimeSupportSkillName();
-    const target = path.join(scratch, '.codex', 'skills', skillName);
+    const target = path.join(skillsDir(scratch), skillName);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.symlinkSync(external, target, 'dir');
-    fs.writeFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), JSON.stringify({
+    fs.writeFileSync(receiptOf(scratch), JSON.stringify({
       fingerprint_algorithm: 'tree-merkle-v1', plugin_version: '0.1.0', mode: 'symlink', installed_at: '2020-01-01T00:00:00Z',
     }));
-    const before = fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8');
-    const res = runInstaller(scratch, ['--force']);
-    assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    assert.match(`${res.stdout}\n${res.stderr}`, /stale.*receipt|STALE_RECEIPT/i);
-    assert.match(`${res.stdout}\n${res.stderr}`, /--migrate --update/);
+    const before = rd(receiptOf(scratch));
+    const res = fails(runInstaller(scratch, ['--force']));
+    assert.match(out(res), /stale.*receipt|STALE_RECEIPT/i);
+    assert.match(out(res), /--migrate --update/);
     assert.ok(fs.lstatSync(target).isSymbolicLink());
     assert.strictEqual(fs.realpathSync(target), external);
-    assert.strictEqual(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'), before);
-    const migrated = runInstaller(scratch, ['--migrate', '--update', '--force']);
-    assert.notStrictEqual(migrated.status, 0, `${migrated.stdout}\n${migrated.stderr}`);
-    assert.match(`${migrated.stdout}\n${migrated.stderr}`, /--adopt/);
-    const manifest = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
+    assert.strictEqual(rd(receiptOf(scratch)), before);
+    const migrated = fails(runInstaller(scratch, ['--migrate', '--update', '--force']));
+    assert.match(out(migrated), /--adopt/);
+    const manifest = rj(receiptOf(scratch));
     assert.strictEqual(manifest.schema_version, 3);
     assert.ok(!manifest.managed_entries.skills[skillName]);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(external, { recursive: true, force: true });
-  }
+  }, [external]);
 });
 
 test('--update prunes only unchanged removed sources and preserves edited/unrelated targets', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-prune-plugin-')));
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-    copyDistributionInventory(fakePlugin);
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
+  withPlugin('dhpk-ics-prune-plugin-', (scratch, fakePlugin) => {
+    baseline(scratch, fakePlugin);
     const skills = fs.readdirSync(path.join(fakePlugin, 'codex', 'skills'));
     const removed = 'change-verdict';
     const edited = 'flow-guide';
     assert.ok(skills.includes(removed) && skills.includes(edited), 'fixture needs selected common skills');
-    const unrelated = 'project-owned-skill';
-    fs.rmSync(path.join(fakePlugin, 'codex', 'skills', removed), { recursive: true, force: true });
-    const editedTarget = path.join(scratch, '.codex', 'skills', edited);
+    rm(path.join(fakePlugin, 'codex', 'skills', removed));
+    const editedTarget = path.join(skillsDir(scratch), edited);
     fs.writeFileSync(path.join(editedTarget, 'user-edit.txt'), 'edited\n');
-    const unrelatedTarget = path.join(scratch, '.codex', 'skills', unrelated);
+    const unrelatedTarget = path.join(skillsDir(scratch), 'project-owned-skill');
     fs.mkdirSync(unrelatedTarget, { recursive: true });
     fs.writeFileSync(path.join(unrelatedTarget, 'keep.txt'), 'keep\n');
-    const updated = runInstaller(scratch, ['--copy', '--update', '--force'], fakePlugin);
-    assert.notStrictEqual(updated.status, 0, `${updated.stdout}\n${updated.stderr}`);
-    assert.match(`${updated.stdout}\n${updated.stderr}`, /--adopt/);
-    assert.match(`${updated.stdout}\n${updated.stderr}`, /pruned/i);
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', removed)), 'unchanged removed source should be pruned');
-    assert.strictEqual(fs.readFileSync(path.join(editedTarget, 'user-edit.txt'), 'utf8'), 'edited\n');
-    assert.strictEqual(fs.readFileSync(path.join(unrelatedTarget, 'keep.txt'), 'utf8'), 'keep\n');
-    const manifest = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
+    const updated = fails(runInstaller(scratch, ['--copy', '--update', '--force'], fakePlugin));
+    assert.match(out(updated), /--adopt/);
+    assert.match(out(updated), /pruned/i);
+    assert.ok(!fs.existsSync(path.join(skillsDir(scratch), removed)), 'unchanged removed source should be pruned');
+    assert.strictEqual(rd(path.join(editedTarget, 'user-edit.txt')), 'edited\n');
+    assert.strictEqual(rd(path.join(unrelatedTarget, 'keep.txt')), 'keep\n');
+    const manifest = rj(receiptOf(scratch));
     assert.ok(!manifest.managed_entries.skills[removed]);
     assert.ok(manifest.managed_entries.skills[edited]);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  });
 });
 
 test('--migrate adopts exact legacy copies but never overwrites mismatches', () => {
-  const scratch = projectRoot();
-  try {
+  withScratch((scratch) => {
     const names = runtimeSupportSkillNames();
     const skillName = names[0];
-    const source = path.join(ROOT, 'codex', 'skills', skillName);
-    const exactTarget = path.join(scratch, '.codex', 'skills', skillName);
+    const exactTarget = path.join(skillsDir(scratch), skillName);
     fs.mkdirSync(path.dirname(exactTarget), { recursive: true });
-    copyDereferenced(source, exactTarget);
+    copyDereferenced(path.join(ROOT, 'codex', 'skills', skillName), exactTarget);
     const mismatch = names[1] || 'user-owned-skill';
-    const mismatchTarget = path.join(scratch, '.codex', 'skills', mismatch);
+    const mismatchTarget = path.join(skillsDir(scratch), mismatch);
     fs.mkdirSync(mismatchTarget, { recursive: true });
     fs.writeFileSync(path.join(mismatchTarget, 'user-owned.txt'), 'do not replace\n');
-    fs.writeFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), JSON.stringify({
-      fingerprint_algorithm: 'tree-merkle-v1', plugin_version: 'legacy', mode: 'copy', installed_at: '2020-01-01T00:00:00Z',
-    }));
-    const res = runInstaller(scratch, ['--copy', '--migrate', '--force']);
-    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-    const manifest = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
+    fs.writeFileSync(receiptOf(scratch), JSON.stringify(LEGACY_RECEIPT));
+    succeeds(runInstaller(scratch, ['--copy', '--migrate', '--force']));
+    const manifest = rj(receiptOf(scratch));
     assert.strictEqual(manifest.schema_version, 3);
     assert.ok(manifest.managed_entries.skills[skillName], 'exact source match should be adopted');
     assert.ok(!manifest.managed_entries.skills[mismatch], 'mismatched legacy destination must remain unowned');
-    assert.strictEqual(fs.readFileSync(path.join(mismatchTarget, 'user-owned.txt'), 'utf8'), 'do not replace\n');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+    assert.strictEqual(rd(path.join(mismatchTarget, 'user-owned.txt')), 'do not replace\n');
+  });
 });
 
 test('legacy migration remains available after stale inspection', () => {
-  const scratch = projectRoot();
-  try {
+  withScratch((scratch) => {
     const skillName = firstRuntimeSupportSkillName();
-    const source = path.join(ROOT, 'codex', 'skills', skillName);
-    const target = path.join(scratch, '.codex', 'skills', skillName);
+    const target = path.join(skillsDir(scratch), skillName);
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    copyDereferenced(source, target);
-    fs.writeFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), JSON.stringify({
-      fingerprint_algorithm: 'tree-merkle-v1', plugin_version: 'legacy', mode: 'copy', installed_at: '2020-01-01T00:00:00Z',
-    }));
-    const normal = runInstaller(scratch, ['--copy', '--force']);
-    assert.notStrictEqual(normal.status, 0, `${normal.stdout}\n${normal.stderr}`);
-    assert.match(`${normal.stdout}\n${normal.stderr}`, /stale.*receipt|STALE_RECEIPT/i);
-    const migrated = runInstaller(scratch, ['--copy', '--migrate', '--update', '--force']);
-    assert.strictEqual(migrated.status, 0, `${migrated.stdout}\n${migrated.stderr}`);
-    const manifest = JSON.parse(fs.readFileSync(path.join(scratch, '.codex', '.dhpk-installed.json'), 'utf8'));
-    assert.ok(manifest.managed_entries.skills[skillName], 'exact legacy copy should become receipt-owned after explicit migration');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+    copyDereferenced(path.join(ROOT, 'codex', 'skills', skillName), target);
+    fs.writeFileSync(receiptOf(scratch), JSON.stringify(LEGACY_RECEIPT));
+    const normal = fails(runInstaller(scratch, ['--copy', '--force']));
+    assert.match(out(normal), /stale.*receipt|STALE_RECEIPT/i);
+    succeeds(runInstaller(scratch, ['--copy', '--migrate', '--update', '--force']));
+    assert.ok(rj(receiptOf(scratch)).managed_entries.skills[skillName], 'exact legacy copy should become receipt-owned after explicit migration');
+  });
 });
 
 test('--migrate renames a receipt-owned unchanged legacy skill destination to its current public name', () => {
-  const scratch = projectRoot();
-  const { fakePlugin, currentName, legacyName } = tddRenamePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const currentEntry = receipt.managed_entries.skills[currentName];
-    assert.ok(currentEntry, `expected initial receipt entry for ${currentName}`);
-    fs.renameSync(
-      path.join(scratch, '.codex', 'skills', currentName),
-      path.join(scratch, '.codex', 'skills', legacyName)
-    );
-    const legacyBytecode = path.join(
-      scratch,
-      '.codex',
-      'skills',
-      legacyName,
-      'scripts',
-      'fixture_runtime_lib',
-      '__pycache__',
-      'legacy.pyc',
-    );
+  withRename((n) => {
+    fs.renameSync(n.currentTarget, n.legacyTarget);
+    const legacyBytecode = path.join(n.legacyTarget, 'scripts', 'fixture_runtime_lib', '__pycache__', 'legacy.pyc');
     fs.mkdirSync(path.dirname(legacyBytecode), { recursive: true });
     fs.writeFileSync(legacyBytecode, 'legacy-bytecode\n');
-    delete receipt.managed_entries.skills[currentName];
-    currentEntry.destination = `skills/${legacyName}`;
-    currentEntry.source = `skills/${legacyName}`;
-    currentEntry.ownership_marker = `copy:skills/${legacyName}`;
-    currentEntry.destination_fingerprint = completeTreeFingerprint(
-      path.join(scratch, '.codex', 'skills', legacyName),
-    );
-    currentEntry.fingerprint = currentEntry.destination_fingerprint;
-    receipt.schema_version = 2;
-    receipt.plugin_version = 'legacy';
-    receipt.source_fingerprint = 'legacy';
-    receipt.managed_entries.skills[legacyName] = currentEntry;
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+    toLegacyReceipt(n);
 
-    const migrated = runInstaller(scratch, ['--copy', '--migrate', '--force'], fakePlugin);
-    assert.strictEqual(migrated.status, 0, `${migrated.stdout}\n${migrated.stderr}`);
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', legacyName)), 'unchanged legacy destination must be removed');
+    const migrated = succeeds(runInstaller(n.scratch, ['--copy', '--migrate', '--force'], n.fakePlugin));
+    assert.ok(!fs.existsSync(n.legacyTarget), 'unchanged legacy destination must be removed');
     assert.ok(!fs.existsSync(legacyBytecode), 'legacy migration must not preserve ignored bytecode');
-    assert.ok(fs.existsSync(path.join(scratch, '.codex', 'skills', currentName, 'SKILL.md')));
-    const after = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    assert.ok(fs.existsSync(path.join(n.currentTarget, 'SKILL.md')));
+    const after = rj(n.receiptPath);
     assert.strictEqual(after.schema_version, 3);
-    const entry = after.managed_entries.skills[currentName];
+    const entry = after.managed_entries.skills[n.currentName];
     assert.ok(entry, 'current public name must own the migrated destination');
     assert.strictEqual(entry.id, 'tdd');
-    assert.strictEqual(entry.name, currentName);
-    assert.strictEqual(entry.destination, `skills/${currentName}`);
+    assert.strictEqual(entry.name, n.currentName);
+    assert.strictEqual(entry.destination, `skills/${n.currentName}`);
     assert.strictEqual(after.reconciliation.state, 'current');
     assert.strictEqual(after.reconciliation.skipped_collision, 0);
-    assert.ok(!after.managed_entries.skills[legacyName]);
-    assert.match(`${migrated.stdout}\n${migrated.stderr}`, /migrat|updated/i);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+    assert.ok(!after.managed_entries.skills[n.legacyName]);
+    assert.match(out(migrated), /migrat|updated/i);
+  });
 });
 
 test('--migrate preserves an edited old name and a third-party canonical destination', () => {
-  const scratch = projectRoot();
-  const { fakePlugin, currentName, legacyName } = tddRenamePlugin();
-  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-tdd-rename-third-party-')));
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const currentTarget = path.join(scratch, '.codex', 'skills', currentName);
-    const legacyTarget = path.join(scratch, '.codex', 'skills', legacyName);
-    const currentEntry = receipt.managed_entries.skills[currentName];
-    assert.ok(currentEntry, `expected initial receipt entry for ${currentName}`);
-
-    fs.renameSync(currentTarget, legacyTarget);
-    fs.appendFileSync(path.join(legacyTarget, 'SKILL.md'), '\nedited old destination\n');
+  const outside = mkTmp('dhpk-ics-tdd-rename-third-party-');
+  withRename((n) => {
+    fs.renameSync(n.currentTarget, n.legacyTarget);
+    fs.appendFileSync(path.join(n.legacyTarget, 'SKILL.md'), '\nedited old destination\n');
     fs.writeFileSync(path.join(outside, 'third-party.txt'), 'do not replace\n');
-    fs.symlinkSync(outside, currentTarget, 'dir');
-    delete receipt.managed_entries.skills[currentName];
-    currentEntry.destination = `skills/${legacyName}`;
-    currentEntry.source = `skills/${legacyName}`;
-    currentEntry.ownership_marker = `copy:skills/${legacyName}`;
-    currentEntry.destination_fingerprint = completeTreeFingerprint(legacyTarget);
-    currentEntry.fingerprint = currentEntry.destination_fingerprint;
-    receipt.schema_version = 2;
-    receipt.plugin_version = 'legacy';
-    receipt.source_fingerprint = 'legacy';
-    receipt.managed_entries.skills[legacyName] = currentEntry;
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+    fs.symlinkSync(outside, n.currentTarget, 'dir');
+    toLegacyReceipt(n);
 
-    const migrated = runInstaller(scratch, ['--copy', '--migrate', '--force'], fakePlugin);
-    assert.strictEqual(migrated.status, 0, `${migrated.stdout}\n${migrated.stderr}`);
-    assert.strictEqual(fs.readFileSync(path.join(legacyTarget, 'SKILL.md'), 'utf8').includes('edited old destination'), true);
-    assert.ok(fs.lstatSync(currentTarget).isSymbolicLink(), 'third-party canonical destination must remain a symlink');
-    assert.strictEqual(fs.realpathSync(currentTarget), outside);
-    assert.strictEqual(fs.readFileSync(path.join(outside, 'third-party.txt'), 'utf8'), 'do not replace\n');
-    const after = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    assert.ok(after.orphaned_entries[`skills/${legacyName}`], 'edited legacy destination must be orphaned');
-    assert.ok(after.orphaned_entries[`skills/${currentName}`] || after.reconciliation.evidence.paths.collisions.includes(`skills/${currentName}`),
+    const migrated = succeeds(runInstaller(n.scratch, ['--copy', '--migrate', '--force'], n.fakePlugin));
+    assert.strictEqual(rd(path.join(n.legacyTarget, 'SKILL.md')).includes('edited old destination'), true);
+    assert.ok(fs.lstatSync(n.currentTarget).isSymbolicLink(), 'third-party canonical destination must remain a symlink');
+    assert.strictEqual(fs.realpathSync(n.currentTarget), outside);
+    assert.strictEqual(rd(path.join(outside, 'third-party.txt')), 'do not replace\n');
+    const after = rj(n.receiptPath);
+    assert.ok(after.orphaned_entries[`skills/${n.legacyName}`], 'edited legacy destination must be orphaned');
+    assert.ok(after.orphaned_entries[`skills/${n.currentName}`] || after.reconciliation.evidence.paths.collisions.includes(`skills/${n.currentName}`),
       'third-party canonical destination must be recorded as a collision');
-    assert.match(`${migrated.stdout}\n${migrated.stderr}`, /legacy conflict|orphaned|collision|preserved/i);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-    fs.rmSync(outside, { recursive: true, force: true });
-  }
+    assert.match(out(migrated), /legacy conflict|orphaned|collision|preserved/i);
+  }, [outside]);
 });
 
 test('pre-consolidation receipts report an explicit stale state and stay untouched until migration/update', () => {
-  const scratch = projectRoot();
-  const { fakePlugin, currentName, legacyName } = tddRenamePlugin();
-  try {
-    const first = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-    const currentTarget = path.join(scratch, '.codex', 'skills', currentName);
-    const legacyTarget = path.join(scratch, '.codex', 'skills', legacyName);
-    const currentEntry = receipt.managed_entries.skills[currentName];
-    assert.ok(currentEntry, `expected initial receipt entry for ${currentName}`);
+  withRename((n) => {
+    fs.renameSync(n.currentTarget, n.legacyTarget);
+    toLegacyReceipt(n, { pluginVersion: 'pre-consolidation', sourceFingerprint: 'pre-consolidation-fingerprint', fingerprint: false });
+    const before = rd(n.receiptPath);
 
-    fs.renameSync(currentTarget, legacyTarget);
-    delete receipt.managed_entries.skills[currentName];
-    currentEntry.destination = `skills/${legacyName}`;
-    currentEntry.source = `skills/${legacyName}`;
-    currentEntry.ownership_marker = `copy:skills/${legacyName}`;
-    receipt.managed_entries.skills[legacyName] = currentEntry;
-    receipt.schema_version = 2;
-    receipt.plugin_version = 'pre-consolidation';
-    receipt.source_fingerprint = 'pre-consolidation-fingerprint';
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const before = fs.readFileSync(receiptPath, 'utf8');
+    const blocked = fails(runInstaller(n.scratch, ['--copy', '--force'], n.fakePlugin));
+    assert.match(out(blocked), /stale.*receipt|STALE_RECEIPT/i);
+    assert.match(out(blocked), /--migrate --update/);
+    assert.strictEqual(rd(n.receiptPath), before, 'stale inspection must not rewrite the receipt before explicit migration');
+    assert.ok(fs.existsSync(n.legacyTarget), 'legacy destination must remain recoverable while stale');
+    assert.ok(!fs.existsSync(n.currentTarget), 'canonical destination must not be created during stale inspection');
 
-    const blocked = runInstaller(scratch, ['--copy', '--force'], fakePlugin);
-    assert.notStrictEqual(blocked.status, 0, `${blocked.stdout}\n${blocked.stderr}`);
-    assert.match(`${blocked.stdout}\n${blocked.stderr}`, /stale.*receipt|STALE_RECEIPT/i);
-    assert.match(`${blocked.stdout}\n${blocked.stderr}`, /--migrate --update/);
-    assert.strictEqual(fs.readFileSync(receiptPath, 'utf8'), before,
-      'stale inspection must not rewrite the receipt before explicit migration');
-    assert.ok(fs.existsSync(legacyTarget), 'legacy destination must remain recoverable while stale');
-    assert.ok(!fs.existsSync(currentTarget), 'canonical destination must not be created during stale inspection');
-
-    const migrated = runInstaller(scratch, ['--copy', '--migrate', '--update', '--force'], fakePlugin);
-    assert.strictEqual(migrated.status, 0, `${migrated.stdout}\n${migrated.stderr}`);
-    assert.ok(fs.existsSync(path.join(currentTarget, 'SKILL.md')));
-    assert.ok(!fs.existsSync(legacyTarget));
-    const after = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    succeeds(runInstaller(n.scratch, ['--copy', '--migrate', '--update', '--force'], n.fakePlugin));
+    assert.ok(fs.existsSync(path.join(n.currentTarget, 'SKILL.md')));
+    assert.ok(!fs.existsSync(n.legacyTarget));
+    const after = rj(n.receiptPath);
     assert.strictEqual(after.schema_version, 3);
     assert.strictEqual(after.reconciliation.state, 'current');
     assert.strictEqual(after.reconciliation.complete, true);
     assert.ok(after.reconciliation.migrated >= 1);
-    assert.ok(JSON.stringify(after.reconciliation.evidence).includes(`skills/${currentName}`));
-    assert.ok(JSON.stringify(after.reconciliation.evidence).includes(`skills/${legacyName}`));
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+    assert.ok(JSON.stringify(after.reconciliation.evidence).includes(`skills/${n.currentName}`));
+    assert.ok(JSON.stringify(after.reconciliation.evidence).includes(`skills/${n.legacyName}`));
+  });
 });
 
 test('reconciliation evidence records updates, retired entries, backups, and unowned collisions without overwriting', () => {
-  const scratch = projectRoot();
-  const fakePlugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ics-evidence-plugin-')));
-  try {
-    copyDereferenced(path.join(ROOT, 'codex'), path.join(fakePlugin, 'codex'));
-    fs.mkdirSync(path.join(fakePlugin, '.claude-plugin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(fakePlugin, '.claude-plugin', 'plugin.json'));
-    copyDistributionInventory(fakePlugin);
-
-    const first = runInstaller(
-      scratch,
-      ['--copy', '--force', '--skill', 'code-simplify', '--skill', 'js-static-checks'],
-      fakePlugin,
-    );
-    assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-    const inventoryPath = path.join(fakePlugin, 'manifests', 'distribution-inventory.json');
-    const inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
+  withPlugin('dhpk-ics-evidence-plugin-', (scratch, fakePlugin) => {
+    baseline(scratch, fakePlugin, ['--copy', '--force', '--skill', 'code-simplify', '--skill', 'js-static-checks']);
+    const inventory = rj(inventoryOf(fakePlugin));
     const codexRuntimeNames = new Set((inventory.internal_runtime_skills['codex-native'] || [])
       .map((stableId) => inventory.skills.find((entry) => entry.id === stableId))
       .filter(Boolean)
@@ -1374,47 +977,31 @@ test('reconciliation evidence records updates, retired entries, backups, and uno
     for (const name of [retired, modifiedRetired, updated, collision]) {
       assert.ok(sourceNames.includes(name), `missing selected Codex source ${name}`);
     }
-    fs.rmSync(path.join(fakePlugin, 'codex', 'skills', retired), { recursive: true, force: true });
-    fs.rmSync(path.join(fakePlugin, 'codex', 'skills', modifiedRetired), { recursive: true, force: true });
+    rm(path.join(fakePlugin, 'codex', 'skills', retired), path.join(fakePlugin, 'codex', 'skills', modifiedRetired));
 
     const retiredRows = inventory.skills.filter((entry) => entry.name === retired || entry.name === modifiedRetired);
     inventory.skills = inventory.skills.filter((entry) => entry.name !== retired && entry.name !== modifiedRetired);
-    inventory.retired_skills = retiredRows.map((entry) => ({
-      id: entry.id,
-      name: entry.name,
-      canonicalPath: entry.path,
-      retiredIn: '0.47.0',
-      reasonCode: 'test-retirement',
-      priorSurfaces: entry.surfaces,
-      replacements: [{ kind: 'skill', id: 'tdd', mode: 'test-successor' }],
-      rollback: { release: '0.46.1' },
-    }));
-    fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
+    inventory.retired_skills = retiredRows.map(retiredFromRow);
+    wj(inventoryOf(fakePlugin), inventory);
 
-    const modifiedRetiredTarget = path.join(scratch, '.codex', 'skills', modifiedRetired);
-    const retiredUserMarker = path.join(modifiedRetiredTarget, 'user-retired-edit.txt');
+    const retiredUserMarker = path.join(skillsDir(scratch), modifiedRetired, 'user-retired-edit.txt');
     fs.writeFileSync(retiredUserMarker, 'preserve retired edit\n');
     const updatedPath = path.join(fakePlugin, 'codex', 'skills', updated);
     if (fs.lstatSync(updatedPath).isSymbolicLink()) {
-      fs.rmSync(updatedPath, { recursive: true, force: true });
+      rm(updatedPath);
       copyDereferenced(path.join(ROOT, 'skills', updated), updatedPath);
     }
     fs.appendFileSync(path.join(updatedPath, 'SKILL.md'), '\nsource update for evidence\n');
 
-    const receiptPath = path.join(scratch, '.codex', '.dhpk-installed.json');
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    const receiptPath = receiptOf(scratch);
+    const receipt = rj(receiptPath);
     delete receipt.managed_entries.skills[collision];
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-    const collisionTarget = path.join(scratch, '.codex', 'skills', collision);
-    const userMarker = path.join(collisionTarget, 'user-owned.txt');
+    wj(receiptPath, receipt);
+    const userMarker = path.join(skillsDir(scratch), collision, 'user-owned.txt');
     fs.writeFileSync(userMarker, 'do not overwrite\n');
 
-    const receiptBeforePlan = fs.readFileSync(receiptPath, 'utf8');
-    const planRun = runInstaller(
-      scratch,
-      ['--copy', '--update', '--migrate', '--plan', '--json', '--force'],
-      fakePlugin,
-    );
+    const receiptBeforePlan = rd(receiptPath);
+    const planRun = runInstaller(scratch, ['--copy', '--update', '--migrate', '--plan', '--json', '--force'], fakePlugin);
     assert.notStrictEqual(planRun.status, 0, 'plan remains non-pass while an unowned collision requires adoption');
     const plan = JSON.parse(planRun.stdout);
     for (const name of [retired, modifiedRetired]) {
@@ -1424,22 +1011,19 @@ test('reconciliation evidence records updates, retired entries, backups, and uno
       assert.strictEqual(item.retirement.reasonCode, 'test-retirement');
       assert.deepStrictEqual(item.retirement.replacements, [{ kind: 'skill', id: 'tdd', mode: 'test-successor' }]);
     }
-    assert.strictEqual(fs.readFileSync(receiptPath, 'utf8'), receiptBeforePlan, 'retirement plan must not mutate receipt');
-    assert.strictEqual(fs.readFileSync(retiredUserMarker, 'utf8'), 'preserve retired edit\n', 'retirement plan must not mutate destination');
+    assert.strictEqual(rd(receiptPath), receiptBeforePlan, 'retirement plan must not mutate receipt');
+    assert.strictEqual(rd(retiredUserMarker), 'preserve retired edit\n', 'retirement plan must not mutate destination');
 
-    const updatedRun = runInstaller(scratch, ['--copy', '--update', '--migrate', '--force'], fakePlugin);
-    assert.notStrictEqual(updatedRun.status, 0, `${updatedRun.stdout}\n${updatedRun.stderr}`);
-    assert.match(`${updatedRun.stdout}\n${updatedRun.stderr}`, /--adopt/);
-    assert.strictEqual(fs.readFileSync(userMarker, 'utf8'), 'do not overwrite\n');
-    assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', retired)), 'unchanged receipt-owned retired entry must prune');
-    assert.strictEqual(fs.readFileSync(retiredUserMarker, 'utf8'), 'preserve retired edit\n', 'modified retired entry must be preserved');
-    const after = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    const updatedRun = fails(runInstaller(scratch, ['--copy', '--update', '--migrate', '--force'], fakePlugin));
+    assert.match(out(updatedRun), /--adopt/);
+    assert.strictEqual(rd(userMarker), 'do not overwrite\n');
+    assert.ok(!fs.existsSync(path.join(skillsDir(scratch), retired)), 'unchanged receipt-owned retired entry must prune');
+    assert.strictEqual(rd(retiredUserMarker), 'preserve retired edit\n', 'modified retired entry must be preserved');
+    const after = rj(receiptPath);
     const reconciliation = after.reconciliation;
-    assert.ok(reconciliation.updated >= 1, JSON.stringify(reconciliation));
-    assert.ok(reconciliation.retired >= 1, JSON.stringify(reconciliation));
-    assert.ok(reconciliation.backed_up >= 1, JSON.stringify(reconciliation));
-    assert.ok(reconciliation.skipped_collision >= 1, JSON.stringify(reconciliation));
-    assert.ok(reconciliation.collided >= 1, JSON.stringify(reconciliation));
+    for (const key of ['updated', 'retired', 'backed_up', 'skipped_collision', 'collided']) {
+      assert.ok(reconciliation[key] >= 1, JSON.stringify(reconciliation));
+    }
     assert.strictEqual(reconciliation.state, 'stale', 'a collision keeps explicit migration pending');
     assert.strictEqual(reconciliation.complete, false);
     const evidence = reconciliation.evidence;
@@ -1457,10 +1041,7 @@ test('reconciliation evidence records updates, retired entries, backups, and uno
     }
     assert.ok(!after.managed_entries.skills[collision], 'unowned collision must remain outside receipt ownership');
     assert.ok(after.orphaned_entries[`skills/${modifiedRetired}`], 'modified retired path must be receipt-tracked as orphaned');
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-    fs.rmSync(fakePlugin, { recursive: true, force: true });
-  }
+  });
 });
 
 run('install-codex-skills-reconciliation');

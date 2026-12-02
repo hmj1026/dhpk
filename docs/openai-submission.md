@@ -23,8 +23,10 @@ approved, or published.
 
 The portable package is built from the accepted
 [marketplace catalog](./contracts/marketplace-catalog.md) and uses root
-`plugin.json` plus `skills/`. It contains 15 public workflow entries and 45
-bundled child resources. Child resources provide conditional guidance inside
+`plugin.json` plus `skills/`. It contains the public workflow entries and
+their bundled child resources, as selected in
+[`manifests/marketplace-selection.json`](../manifests/marketplace-selection.json).
+Child resources provide conditional guidance inside
 their owning skill; they are not separate public listings or selector entries.
 Host-only and withdrawn skills are excluded. Optional agent-role/custom-role
 distribution has separate acceptance and is outside this skills-only candidate.

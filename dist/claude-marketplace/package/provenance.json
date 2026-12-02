@@ -1,6 +1,6 @@
 {
   "schema": "dhpk.claude-marketplace-catalog.v1",
-  "selectionDigest": "4be71fd7150e3946d7d48f90b0690f6eabcd1d245a4305534434d29261cfbeaf",
+  "selectionDigest": "8c603dcbcf54affbdd7d33321bfa562e4a3e9558fc808d4bc57b30be545cb43e",
   "publicEntryIds": [
     "flow-guide",
     "code-trace",
@@ -15,7 +15,9 @@
     "precommit",
     "repo-verify",
     "ui-ux-verify",
-    "change-verdict"
+    "lesson-learn",
+    "change-verdict",
+    "diff-review"
   ],
   "hostOnlyIds": [
     "library-author",
@@ -29,7 +31,7 @@
       "sourcePath": "skills/change-verdict/SKILL.md",
       "destination": "skills/change-verdict/SKILL.md",
       "kind": "entry",
-      "sha256": "ce08ed6c1eb28a30902f20fb0be8e57fab327b19d822fc84065b90b13b2db137"
+      "sha256": "2effcb11c2f5c6510c01e9384998d75df44a0ac3c23af3db581724e9a84d065e"
     },
     {
       "skillId": "change-verdict",
@@ -45,7 +47,7 @@
       "sourcePath": "skills/change-verdict/distribution.yaml",
       "destination": "skills/change-verdict/distribution.yaml",
       "kind": "entry",
-      "sha256": "7e0b3bebc4da5bdb60d5c3e989c4d1488445ecbc3ce98ba532b9dc2c9657a250"
+      "sha256": "9c5e2ef503ffd136071125ceed4f62999e21662268a69723f106bc271cb79c1b"
     },
     {
       "skillId": "change-verdict",
@@ -62,30 +64,6 @@
       "destination": "skills/change-verdict/references/actions/pending.md",
       "kind": "entry",
       "sha256": "5dcd981a844878f57ea3a9ce4a4699deb87702a568c15ed90c190031b104201c"
-    },
-    {
-      "skillId": "change-verdict",
-      "ownerId": "change-verdict",
-      "sourcePath": "skills/change-verdict/references/code/codex-prompt-branch.md",
-      "destination": "skills/change-verdict/references/code/codex-prompt-branch.md",
-      "kind": "entry",
-      "sha256": "15f3969db250580262242b2ef75a98255fe6f04b6c082a813aae69e804fcf096"
-    },
-    {
-      "skillId": "change-verdict",
-      "ownerId": "change-verdict",
-      "sourcePath": "skills/change-verdict/references/code/codex-prompt-fast.md",
-      "destination": "skills/change-verdict/references/code/codex-prompt-fast.md",
-      "kind": "entry",
-      "sha256": "818aee129fc0120170953f583c5c34aa0c184c305ac5bebcb641dcc02642ca5f"
-    },
-    {
-      "skillId": "change-verdict",
-      "ownerId": "change-verdict",
-      "sourcePath": "skills/change-verdict/references/code/codex-prompt-full.md",
-      "destination": "skills/change-verdict/references/code/codex-prompt-full.md",
-      "kind": "entry",
-      "sha256": "0515b66ff0a781ce89794f6773072f1008669c2d9dcc73976c612fccf28b8fb8"
     },
     {
       "skillId": "change-verdict",
@@ -213,7 +191,7 @@
       "sourcePath": "skills/change-verdict/references/shared/codex-research-instructions.md",
       "destination": "skills/change-verdict/references/shared/codex-research-instructions.md",
       "kind": "entry",
-      "sha256": "5586b3a015f3da9d7c2785bd7f9bd382a32edee4ea2565fd822e960fc3e8a6bc"
+      "sha256": "a0c835c0088305fe1d56b76d9ac9a4d4f915443469e719a70cebe4066e9def61"
     },
     {
       "skillId": "change-verdict",
@@ -229,7 +207,7 @@
       "sourcePath": "skills/change-verdict/references/shared/review-common.md",
       "destination": "skills/change-verdict/references/shared/review-common.md",
       "kind": "entry",
-      "sha256": "fea9f98fb28ba8265edee4931cb06eadd6f343f0326400060f0cef7a8725cb5e"
+      "sha256": "20a994853f4248df65ad3e288f3e8b4203e5e69145d924d0e810d6993667ddad"
     },
     {
       "skillId": "change-verdict",
@@ -245,7 +223,7 @@
       "sourcePath": "skills/change-verdict/references/shared/review-workflow.md",
       "destination": "skills/change-verdict/references/shared/review-workflow.md",
       "kind": "entry",
-      "sha256": "4149f4899d1ae07012066d85519111ea5a71b085411e3bfe46e9265f64300e2a"
+      "sha256": "54ca54cece8aa996eb52ab267d1dabb41496972528a72c48cfa260cc3087f959"
     },
     {
       "skillId": "change-verdict",
@@ -317,7 +295,7 @@
       "sourcePath": "skills/change-verdict/templates/review_output.md",
       "destination": "skills/change-verdict/templates/review_output.md",
       "kind": "entry",
-      "sha256": "72076b64b8ed63baaa84a25a2be02725f8cdd2985117ab75dce9bb64503cc1c8"
+      "sha256": "d848ccff123f611f5b067b9550ad2d9d410c4b429ee96f4ecd7feb8e0d7aa1e1"
     },
     {
       "skillId": "code-trace",
@@ -669,7 +647,39 @@
       "sourcePath": "skills/create-pr/references/workflow.md",
       "destination": "skills/create-pr/references/workflow.md",
       "kind": "entry",
-      "sha256": "5a2e2e907f68837ed5b8a5cd103da68c6b59cc42274ea14af36922ca4cb32386"
+      "sha256": "e0d6545bdd0157227a2a9e8c3817926d0fac213d146467f9393c360471ed9b9a"
+    },
+    {
+      "skillId": "diff-review",
+      "ownerId": "diff-review",
+      "sourcePath": "skills/diff-review/SKILL.md",
+      "destination": "skills/diff-review/SKILL.md",
+      "kind": "entry",
+      "sha256": "a6f1bc897d99ea6cc97b5981b855d845a63b07889727db71a085209167395ab7"
+    },
+    {
+      "skillId": "diff-review",
+      "ownerId": "diff-review",
+      "sourcePath": "skills/diff-review/agents/openai.yaml",
+      "destination": "skills/diff-review/agents/openai.yaml",
+      "kind": "entry",
+      "sha256": "a36ae9ac2529144a6ff80ed38a9550e93fe9eb610c6ad6eb77b2fcbda0dd10c1"
+    },
+    {
+      "skillId": "diff-review",
+      "ownerId": "diff-review",
+      "sourcePath": "skills/diff-review/distribution.yaml",
+      "destination": "skills/diff-review/distribution.yaml",
+      "kind": "entry",
+      "sha256": "bf5772055cfb74c704e37b62aa643fe0dbd15773a70692d1df928393e427dab7"
+    },
+    {
+      "skillId": "diff-review",
+      "ownerId": "diff-review",
+      "sourcePath": "skills/diff-review/references/axes.md",
+      "destination": "skills/diff-review/references/axes.md",
+      "kind": "entry",
+      "sha256": "4172d947f0877a903a3bb89bd7ff3db0ff3b25ebc3fdb0b0b78f08ebc9d96660"
     },
     {
       "skillId": "doc-maintain",
@@ -725,7 +735,7 @@
       "sourcePath": "skills/flow-drive/SKILL.md",
       "destination": "skills/flow-drive/SKILL.md",
       "kind": "entry",
-      "sha256": "3c44ba41bd5da0faaef30ae52eeac0ac0df97a2b60ddbd0d79a52e79e094639f"
+      "sha256": "dd329b3550bb587fb564eba43d2560fbdfd6e264769e3dfcbd77ff995f66006b"
     },
     {
       "skillId": "flow-drive",
@@ -749,7 +759,7 @@
       "sourcePath": "skills/code-simplify/SKILL.md",
       "destination": "skills/flow-drive/references/code-simplify/SKILL.md",
       "kind": "branch",
-      "sha256": "3680987b3a39bba1bb368ad2e9cebfeb81a793e4044eab0b52fcb475becff46f"
+      "sha256": "da70ea0580d09209c9e4763aca2df8eac4f32511370af166fa552e318229f360"
     },
     {
       "skillId": "code-simplify",
@@ -773,7 +783,7 @@
       "sourcePath": "skills/code-simplify/references/refactor-contract.md",
       "destination": "skills/flow-drive/references/code-simplify/references/refactor-contract.md",
       "kind": "branch",
-      "sha256": "1d7b7d583ff10272d094a08238ad9f9c4a783f5d8e1670eb3d27c505daedc10a"
+      "sha256": "1c84702bbb8ccfe8c466d5b8884504d9f6a28fab1d360f755c5e404da3f43e6d"
     },
     {
       "skillId": "js-static-checks",
@@ -1781,7 +1791,7 @@
       "sourcePath": "skills/flow-guide/SKILL.md",
       "destination": "skills/flow-guide/SKILL.md",
       "kind": "entry",
-      "sha256": "a8f9493b351a090a64ccaf2b2c953eb61d76164364698ccc18b3941412bc7f5e"
+      "sha256": "081e8a0a5172d9549037a1f7780cacf89691105b3e8e8269030df4e93298c0b3"
     },
     {
       "skillId": "flow-guide",
@@ -1813,7 +1823,7 @@
       "sourcePath": "docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
       "kind": "dependency",
-      "sha256": "ba88c34cbbe81b6e1595f6abc4c33df6811009599030d99504ed6c6d2562b3dd"
+      "sha256": "1aed8a2fbe6933f593b4e8330e2d383c616cae0fc77047597276fcfaefda3256"
     },
     {
       "skillId": "flow-guide",
@@ -1829,7 +1839,7 @@
       "sourcePath": "rules/execution-policy.md",
       "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
       "kind": "dependency",
-      "sha256": "36eef1854424a87f375046e6f49b95c05e15f7de1c97bb69ae40e76e12cf3787"
+      "sha256": "04c5bd793946ea14736799344b19ed6568aeafbcf8d89855bd7f497207738bd8"
     },
     {
       "skillId": "flow-guide",
@@ -1861,7 +1871,7 @@
       "sourcePath": "skills/flow-guide/references/codex-usage-catalog.json",
       "destination": "skills/flow-guide/references/codex-usage-catalog.json",
       "kind": "entry",
-      "sha256": "177595ecfbea921f32d61df8c84da7c07ad86d7ca0db3925dc67db94e62b94a7"
+      "sha256": "c1577e5773090db50db3ff03d6fdfa466042babf9a3e210f04c07b8585232714"
     },
     {
       "skillId": "flow-guide",
@@ -1917,7 +1927,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "kind": "entry",
-      "sha256": "ba88c34cbbe81b6e1595f6abc4c33df6811009599030d99504ed6c6d2562b3dd"
+      "sha256": "1aed8a2fbe6933f593b4e8330e2d383c616cae0fc77047597276fcfaefda3256"
     },
     {
       "skillId": "flow-guide",
@@ -1957,7 +1967,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "kind": "entry",
-      "sha256": "36eef1854424a87f375046e6f49b95c05e15f7de1c97bb69ae40e76e12cf3787"
+      "sha256": "04c5bd793946ea14736799344b19ed6568aeafbcf8d89855bd7f497207738bd8"
     },
     {
       "skillId": "flow-guide",
@@ -1973,7 +1983,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
       "kind": "entry",
-      "sha256": "b060ab137c4d17c19918d4aa78689e9f8db42b97d96b1aa3b6c3c84a278b5e81"
+      "sha256": "749db7f9afe3fd58d6bed3c9ac2cddc3144fb2f89715267f26a30be5fa374069"
     },
     {
       "skillId": "flow-guide",
@@ -2165,7 +2175,7 @@
       "sourcePath": "skills/flow-guide/references/progression-tables.md",
       "destination": "skills/flow-guide/references/progression-tables.md",
       "kind": "entry",
-      "sha256": "cbd77e48916f58074d24df901efcaac4961ad32e20d2189fb51fbd2fc9a0b71b"
+      "sha256": "6f70b3b1223fb5182237de13d7f0a719228bb03072108953df9469b4318a8685"
     },
     {
       "skillId": "flow-guide",
@@ -2848,6 +2858,78 @@
       "sha256": "aa4b88f7f19c6637fb5b05c20e274e96dee4891459d8f418cbd1b1edf82a9ea5"
     },
     {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/SKILL.md",
+      "destination": "skills/lesson-learn/SKILL.md",
+      "kind": "entry",
+      "sha256": "2f3bfa3c53bc365006d2d93fd49cca5c0cdee96d7544b7d3bab64af270a68d12"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/agents/openai.yaml",
+      "destination": "skills/lesson-learn/agents/openai.yaml",
+      "kind": "entry",
+      "sha256": "c701e4e5d4849b81150149dbc9d3b7f7c9a880dbef1476be20e5e76a1e288f1d"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/distribution.yaml",
+      "destination": "skills/lesson-learn/distribution.yaml",
+      "kind": "entry",
+      "sha256": "f52f8ddf00b59507de3f39fd6ed3965a929bceb38042090ec773aaaee63f8a41"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/references/categories.md",
+      "destination": "skills/lesson-learn/references/categories.md",
+      "kind": "entry",
+      "sha256": "c8a73b81b82926bcc56fb26c4c368573955151f047f9093ddc1a5bb1400d0157"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/references/classify-protocol.md",
+      "destination": "skills/lesson-learn/references/classify-protocol.md",
+      "kind": "entry",
+      "sha256": "a4a0dc3e704f2e7404dd80722bc82e24b7b7b20ec77d8e17a58363afbe2082a9"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/scripts/extract.js",
+      "destination": "skills/lesson-learn/scripts/extract.js",
+      "kind": "entry",
+      "sha256": "5dbcbfa6c45c964f4a1ba5d14762fc4ef1d4366ef830c5d718f1d9a10c922015"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/scripts/lib/guard-blocks.js",
+      "destination": "skills/lesson-learn/scripts/lib/guard-blocks.js",
+      "kind": "entry",
+      "sha256": "8eb0fe0ff4ac9964cc6adb9e57bdd66617e80f0ca6aeb6995d7fe23f86885bff"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/scripts/lib/read-targets.js",
+      "destination": "skills/lesson-learn/scripts/lib/read-targets.js",
+      "kind": "entry",
+      "sha256": "304ade20ab2628109a6a40aaf2810b97c3c05ae73f03885c2ec079b9268ad6fb"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/scripts/lib/transcript-reader.js",
+      "destination": "skills/lesson-learn/scripts/lib/transcript-reader.js",
+      "kind": "entry",
+      "sha256": "c239e2eab80e2b969d29ef33a14d5fcdf4eb9a13bdab4bfeec31aedf93241df7"
+    },
+    {
       "skillId": "library-author",
       "ownerId": "library-author",
       "sourcePath": "skills/library-author/SKILL.md",
@@ -2949,7 +3031,7 @@
       "sourcePath": "skills/opsx-apply-resume/SKILL.md",
       "destination": "skills/opsx-apply-resume/SKILL.md",
       "kind": "entry",
-      "sha256": "b5d8cf0db1ac7ccb319ee4771ff1c76a7f58b1b474491240f5a345cb7c85ed26"
+      "sha256": "b93fa822d4d3a0348231506cd34566b1117f781673fa3ada0363c426b81f8fb3"
     },
     {
       "skillId": "opsx-apply-resume",
@@ -3653,7 +3735,7 @@
       "sourcePath": "skills/tdd-workflow/SKILL.md",
       "destination": "skills/tdd-workflow/SKILL.md",
       "kind": "entry",
-      "sha256": "54ec6f25323dff39108cf3f086ce3139e8080a07cba7e0e6eb9455fd48cc634c"
+      "sha256": "261df4fb5e0b89142b5a556190f62663c9714462ebb8c1087b10f9bcef9cc752"
     },
     {
       "skillId": "tdd",

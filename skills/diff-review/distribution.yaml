@@ -1,0 +1,40 @@
+{
+  "schema": "dhpk.skill-distribution.v1",
+  "coverage": {
+    "entry": "SKILL.md",
+    "references": ["agents/openai.yaml", "references/axes.md"],
+    "executable_entries": [],
+    "host_capabilities": ["parallel-review-axes"],
+    "host_evidence": {
+      "parallel-review-axes": {
+        "status": "NOT_RUN",
+        "reason": "Parallel role and model dispatch requires a supported Host probe."
+      }
+    }
+  },
+  "usage": {
+    "display_name": "Diff Review",
+    "summary": "Review a fixed diff against standards and the originating spec",
+    "syntax": "$diff-review <fixed-point> [spec locator]",
+    "input_kind": "mixed",
+    "invocation_class": "implicit-eligible",
+    "effect_authority": "read-only",
+    "inputs": [
+      {
+        "id": "fixed-point",
+        "syntax": "<fixed-point>",
+        "value_kind": "string",
+        "required": true,
+        "summary": "Commit, branch, or merge-base for the review"
+      }
+    ],
+    "actions": [],
+    "options": [],
+    "examples": [
+      {
+        "prompt": "$diff-review origin/develop",
+        "summary": "Review branch changes against develop"
+      }
+    ]
+  }
+}

@@ -8,7 +8,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins) [![Codex project sync](https://img.shields.io/badge/Codex%20project%20sync-supported-412991)](./docs/platform-installation.md#codex-project-local-sync-supported) [![Cursor project sync](https://img.shields.io/badge/Cursor%20project%20sync-supported-F2A900)](./docs/platform-installation.md#cursor-project-local-sync-supported) [![Native packages](https://img.shields.io/badge/native%20packages-experimental-orange)](./docs/platform-installation.md#surface-matrix)
 
-A generic, install-and-go Claude Code harness. It ships **33 role-based agents** (32 root-level agents plus one module-scoped reviewer), skills invoked as `/dhpk:<skill-name>`, six task-shaped capability families, a cross-session learning DB (opt-in), advisory reviewer dispatch (code / db / sec / frontend / doc / polyfill / migration), statusline, harness scripts, and **31 opt-in stack modules** across PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, and iOS/Swift. Modules contribute hooks at runtime via the **wrapper-dispatch** model (see [`docs/hook-extension.md`](./docs/hook-extension.md)). A curated Codex CLI projection is included for dual-assistant projects.
+A generic, install-and-go Claude Code harness. It ships a **role-based agent roster** (root-level agents plus one module-scoped reviewer; see [`agents/INDEX.md`](./agents/INDEX.md)), skills invoked as `/dhpk:<skill-name>`, task-shaped portable capability families, a cross-session learning DB (opt-in), advisory reviewer dispatch (code / db / sec / frontend / doc / polyfill / migration), statusline, harness scripts, and **31 opt-in stack modules** across PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, and iOS/Swift. Modules contribute hooks at runtime via the **wrapper-dispatch** model (see [`docs/hook-extension.md`](./docs/hook-extension.md)). A curated Codex CLI projection is included for dual-assistant projects.
 
 > **Harness engineering over prompt engineering.** dhpk treats the agent's operating environment — hooks, reviewer dispatch, routing rules, and stack-aware modules — as the unit of leverage. Rather than hand-tuning one-off prompts, you install a reusable harness that makes the right checks fire automatically and keeps the model on the rails across sessions.
 
@@ -21,13 +21,14 @@ If you are not sure which skill or command to start with, use the **[Skill & Sla
 | Tool | Status | Why |
 |------|--------|-----|
 | `bash` | Required | All hook and helper scripts |
+| `node` | Required for the dhpk CLI | `bin/dhpk`, validators, and installers; Node 24 or newer (the CI baseline is Node 26) |
 | `git` | Required | Artifact path resolution; `git rev-parse --show-toplevel` |
 | `python3` | Required for the Claude Bash gate | Inspects credential reads and parses `module.yaml` for opt-in module activation and routing |
 | `jq` | Optional (python3 fallback exists) | Faster JSON payload extraction |
 | `docker` | Optional | Used only by an explicitly registered consumer Docker workflow (see `docs/docker-setup.md`) |
 | Codex CLI binary | Optional | Required only for CLI-backed roles/reviews, `codex exec` second opinions, or `install-codex-skills.sh` when Codex should load the synced content |
 | Cursor | Optional | Required ONLY if you run `install-cursor-harness.sh` and want Cursor to load the project-local `.cursor/` harness |
-| `cx` CLI | Optional | Semantic code navigation. Primary tool in `rules/tool-routing.md` for `cx overview` / `cx definition` / `cx references`. Referenced by 6 reviewer agents and the `code-trace` family. Missing → falls back to `Grep` / `Read`. |
+| `cx` CLI | Optional | Semantic code navigation. Primary tool in `rules/tool-routing.md` for `cx overview` / `cx definition` / `cx references`. Referenced by the reviewer agents and the `code-trace` family. Missing → falls back to `Grep` / `Read`. |
 | `gitnexus` MCP server | Optional | Use MCP or `.gitnexus/run.cjs` directly for impact, query, context, and detect-changes. The six wrapper skills are retired. Missing or unresolved graph evidence stays unresolved and needs source confirmation under project rules. |
 | `claude-mem` | Optional | Cross-session memory search (`mem-search`). Referenced by `rules/tool-routing.md` for past-decision lookups. Missing → skip. |
 
@@ -102,7 +103,7 @@ Reconfigure any time with `/dhpk:harness-setup` (or `/dhpk:harness-setup --show`
 | Component | Count | Notes |
 |-----------|------:|-------|
 | Agents | Role-based agents | Trigger-table-driven reviewers plus situational architecture, testing, security, documentation, platform, and runtime roles. |
-| Slash entries | Skills invoked as `/dhpk:<skill-name>`; no `commands/` directory. | `/dhpk:precommit`, `/dhpk:harness-setup`, `/dhpk:change-verdict pending`, `/dhpk:git-smart-commit`, `/dhpk:opsx-apply-resume`, `/dhpk:ui-ux-verify`, etc. |
+| Slash entries | Skills invoked as `/dhpk:<skill-name>`; no `commands/` directory. | `/dhpk:precommit`, `/dhpk:harness-setup`, `/dhpk:change-verdict pending`, `/dhpk:git-smart-commit`, `/dhpk:opsx-apply-resume`, `/dhpk:ui-ux-verify`, `/dhpk:diff-review` (Standards and Spec review of a commit range; `change-verdict --mode code` wraps it), `/dhpk:lesson-learn` (explicit-only retrospective over agent session logs), etc. |
 | Canonical skills | Inventory-owned packages | One named package per capability, rooted at `skills/<public-name>/`; non-family packages retain the `skills/dhpk-*/` contract; portable families provide consolidated interfaces. |
 | Stack modules | Opt-in stack modules | PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, `library-author`, and iOS/Swift modules. |
 | Hooks | 5 events | PreToolUse (edit safety and combined Bash safety/Git branch-safety gate), PostToolUse/PostToolUseFailure (validation diagnostics), SessionStart (core dispatch guidance), SubagentStop (fast-worker liveness cleanup) |
@@ -146,8 +147,9 @@ After installation, daily development follows this 5-step standard workflow (usi
    ```
 3. **Review Changes**: After editing code, dispatch specialized reviewers:
    ```text
-   /dhpk:change-verdict pending                       # trigger applicable reviewers (code, security, db)
-   /dhpk:change-verdict --mode code                  # produce read-only change verdict
+   /dhpk:change-verdict pending                       # read-only review of pending changes by code-reviewer
+   /dhpk:change-verdict --mode code                  # read-only code verdict (wraps diff-review: Standards and Spec axes)
+   /dhpk:diff-review <fixed-point> [spec locator]    # independent Standards and Spec review of a commit range
    ```
 4. **Pre-Commit Verification**: Run pre-commit quality gates (lint, typecheck, tests):
    ```text
@@ -167,8 +169,10 @@ implicit-eligible target and never executes an explicit-only target.
 route table (`NO_MATCH`). A miss stays deliberate classification. `--go` does not hand off a miss.
 `flow-drive` is an explicit native task/help entry. It accepts one bounded
 task, task-file path, or confirmed specification/change ID and uses the current
-Host and Model. It has no worker, reasoner, provider, planner, or architecture
-selector. Proposal authoring belongs to the external
+Host and Model. Within the task it dispatches each kind of work (search,
+root-cause reasoning, implementation, review, verification) to the matching
+role when the Host provides one. It has no user-facing worker, reasoner,
+provider, planner, or architecture selector. Proposal authoring belongs to the external
 `$openspec-propose` skill. See the [OpenSpec authoring handoff](./docs/agent-guidance/openspec-authoring.md)
 and [feasibility comparison guidance](./docs/agent-guidance/feasibility-comparison.md).
 This 5-step list is the generic cadence, not a required pipeline. File count
@@ -184,7 +188,7 @@ for the full inspect → route → implement → review → verify → handoff f
 
 ## userConfig
 
-18 knobs on `dhpk` and 19 on `dhpk-stacks`, all settable at install time with `--config <key>=<value>`, reconfigurable any time via `/dhpk:harness-setup`. Full reference (where to set each one, every option, project-level override syntax): **[`docs/configuration.md`](./docs/configuration.md)**.
+19 knobs on `dhpk` and 19 on `dhpk-stacks`, all settable at install time with `--config <key>=<value>`, reconfigurable any time via `/dhpk:harness-setup`. Full reference (where to set each one, every option, project-level override syntax): **[`docs/configuration.md`](./docs/configuration.md)**.
 
 ```bash
 claude plugin install dhpk-stacks@dhpk \
@@ -245,7 +249,7 @@ and generated projections.
 
 | Tool | Used by (selected) | What you lose if missing |
 |------|-------------------|--------------------------|
-| `cx` CLI | Agents: `code-reviewer`, `doc-reviewer`, `doc-updater`, `frontend-reviewer`, `migration-reviewer`, `refactor-cleaner`. Skills: `code-trace`, `polyfill-version-matrix-audit`. Rule: `tool-routing.md` (primary for `cx overview` / `cx definition` / `cx references`). | Sub-200-token file overviews and AST-precise symbol reads — falls back to `Grep` + `Read` (more tokens, less precision). |
+| `cx` CLI | Agents: `code-reviewer`, `doc-reviewer`, `doc-updater`, `frontend-reviewer`, `migration-reviewer`, `refactor-cleaner`. Skills: `code-trace`, `library-author` (`polyfill-audit` mode). Rule: `tool-routing.md` (primary for `cx overview` / `cx definition` / `cx references`). | Sub-200-token file overviews and AST-precise symbol reads — falls back to `Grep` + `Read` (more tokens, less precision). |
 | `gitnexus` MCP | Agents and execution/tool-routing rules use external graph tools directly; no bundled wrapper skill. | Cross-file impact, safe rename, and graph change evidence are unavailable. Confirm source under applicable project rules; UNKNOWN is unresolved and find-and-replace rename is forbidden. |
 | `claude-mem` | Rule: `tool-routing.md` entry "Past decisions (cross-session)". | Cross-session memory recall — current-session context still works via scrollback. |
 
@@ -253,12 +257,14 @@ Detailed routing tie-breakers live in [`rules/tool-routing.md`](./rules/tool-rou
 
 ## Rules (resource layer)
 
-`rules/` ships four plain-markdown files that are **not** registered in `plugin.json` and are opt-in per consuming project. Load them from your project's `CLAUDE.md` with `@${CLAUDE_PLUGIN_ROOT}/rules/<file>.md`. Currently shipped:
+`rules/` ships six plain-markdown files that are **not** registered in `plugin.json` and are opt-in per consuming project. Load them from your project's `CLAUDE.md` with `@${CLAUDE_PLUGIN_ROOT}/rules/<file>.md`. Currently shipped:
 
 - `execution-policy.md` — pre-plan checklist, anti-loop, self-check gates.
 - `tool-routing.md` — the `cx` / `gitnexus` / `claude-mem` decision tree referenced above.
 - `anti-rationalization.md` — guard against post-hoc justification when checks fail.
 - `model-economics.md` — cost/tier SSOT: role→model-tier map, reviewer-escalation rules, and the deep-reasoner/fast-worker effort dials.
+- `execution-policy-kernel.md` — the compact kernel of the execution policy.
+- `dhpk-project-conventions.md` — conventions for developing dhpk itself; consumer projects supply their own.
 
 ## Modules
 
@@ -287,8 +293,13 @@ A **module** is a labeled, version-tagged bundle of skills + references + hooks 
 - **`react-18`** — React 18 (March 2022). `createRoot`/`hydrateRoot` (`react-dom/client`), automatic batching, opt-in concurrent features (`startTransition`/`useTransition`/`useDeferredValue`), streaming SSR (`renderToPipeableStream`), new hooks (`useId`/`useSyncExternalStore`/`useInsertionEffect`), and StrictMode dev-only effect double-invocation. React 18.2+ is the floor Next.js 16 supports.
 - **`react-19`** — React 19 (December 2024). Actions + async transitions, new hooks (`useActionState`/`useOptimistic`/`useFormStatus`, `use()`), `ref` as a prop (no `forwardRef`), `<Context>` as provider, document metadata hoisting, resource preloading (`preload`/`preinit`), stable Server Components. Removes `ReactDOM.render`/`hydrate`, `propTypes`/`defaultProps` on function components, legacy Context, and string refs. Recommended (not required) for Next.js 16.
 
+**Python**:
+- **`python`** — Python 3.10+ baseline: type hints, dataclasses / pydantic, async-await discipline, logging, plus a post-edit ruff feedback hook and a pre-commit ruff + type-check (pyright or mypy) gate. Project root is auto-detected from the nearest `pyproject.toml`.
+- **`fastapi`** — async web-API guidance: routers and dependency injection, Pydantic schemas, SQLAlchemy 2.0 async sessions, Alembic migration safety. Adds db / sec path triggers. Requires `python`.
+- **`pytest`** — pytest + pytest-asyncio strategy, in-memory fixtures, `httpx.AsyncClient` API tests, coverage floors. Requires `python`.
+
 **Cross-cutting**:
-- **`library-author`** — Cross-cutting glue for multi-major-version PHP libraries (Laravel 6–11, Monolog 2/3, PHPUnit 8–11, Flysystem 1/3 etc.). Ships the **sixth-color** `polyfill-reviewer` agent (recommended by the reviewer trigger table), the `polyfill-version-matrix-audit` skill, the `matrix-cell-onboard` skill (+ root-level `/dhpk:library-author cell-onboard` alias), an OpenSpec artifact guard, and a dual-testsuite mapping helper. Auto-selects the reviewer on `.php` edits containing runtime version guards (`version_compare`, `class_exists`, `method_exists`, `Composer\InstalledVersions::*`).
+- **`library-author`** — Cross-cutting glue for multi-major-version PHP libraries (Laravel 6–11, Monolog 2/3, PHPUnit 8–11, Flysystem 1/3 etc.). Ships the **sixth-color** `polyfill-reviewer` agent (recommended by the reviewer trigger table), the `library-author` skill (`polyfill-audit` and `cell-onboard` modes; `/dhpk:library-author cell-onboard`), an OpenSpec artifact guard, and a dual-testsuite mapping helper. Auto-selects the reviewer on `.php` edits containing runtime version guards (`version_compare`, `class_exists`, `method_exists`, `Composer\InstalledVersions::*`).
 
 **iOS / Swift** (dependency-chained — each `requires: swift`; enable the whole set via the `ios-app` install profile):
 - **`swift`** — Swift 6 strict-concurrency baseline + Swift 5.10 / iOS 17 compatibility + Swift 6.2 approachable-concurrency. The foundation the rest of the suite requires.
@@ -424,22 +435,23 @@ dhpk/
 ├── .claude-plugin/
 │   ├── marketplace.json          # dhpk and dhpk-stacks entries (sources under dist/claude-marketplace/)
 │   └── plugin.json               # authoring-tree manifest with userConfig
-├── agents/                       # 33 role-based agents (32 root + 1 module-scoped reviewer; INDEX.md is navigation)
-├── skills/                       # SSOT: 39 flat canonical packages rooted at skills/<public-name>/ (six portable family names are unprefixed)
+├── agents/                       # role-based agents (root-level, plus one module-scoped reviewer; INDEX.md is navigation)
+├── skills/                       # SSOT: flat canonical packages rooted at skills/<public-name>/ (portable family names are unprefixed; inventory-owned)
 ├── templates/                    # hook-bootstrap templates (graduation-candidates.md — copied to .claude/artifacts/ on first graduation run)
-├── rules/                        # plain-markdown governance rules (execution-policy, tool-routing, anti-rationalization) — not in plugin.json; opt-in via ${CLAUDE_PLUGIN_ROOT}/rules/*.md from a consuming project's CLAUDE.md
+├── rules/                        # plain-markdown governance rules (execution-policy, tool-routing, anti-rationalization, model-economics, and others) — not in plugin.json; opt-in via ${CLAUDE_PLUGIN_ROOT}/rules/*.md from a consuming project's CLAUDE.md
 ├── modules/                      # 31 opt-in modules; skills/ entries are relative symlink projections
-│   ├── php-5.6/, php-7.4/, php-8.x/        # {module.yaml, skills/, references/, hooks/ (php-7.4 only)}
+│   ├── php-5.6/, php-7.4/, php-8.x/        # {module.yaml, references/, hooks/ (php-5.6 and php-7.4 only)}
 │   ├── yii-1.1/                            # Yii 1.1 framework
 │   ├── phpunit-5.7/, phpunit-9/, phpunit-10/, phpunit-11/
 │   ├── laravel-5.4/, laravel-6/ … laravel-11/  # one per major (5.4 requires php-5.6)
 │   ├── js/{module.yaml, hooks/, references/}
+│   ├── python/{module.yaml, hooks/}, fastapi/, pytest/   # Python baseline + web-API + test strategy
 │   ├── vue-2/, laravel-mix/                # frontend: Vue 2 SFC + Laravel Mix 5 asset pipeline
 │   ├── nextjs-15.5/, nextjs-16/         # Next.js React framework
 │   ├── react-18/, react-19/             # React library (per-major)
-│   ├── library-author/{module.yaml, agents/, skills/, hooks/, references/}
+│   ├── library-author/{module.yaml, agents/, skills/, references/}
 │   └── swift/, swiftui/, ios-platform/, swift-testing/, xcode-tooling/  # iOS/Swift suite (xcode-tooling adds hooks/ + skill scripts)
-├── hooks/hooks.json              # PreToolUse / SessionStart / SubagentStop wiring
+├── hooks/hooks.json              # PreToolUse / PostToolUse / PostToolUseFailure / SessionStart / SubagentStop wiring
 ├── scripts/
 │   ├── hooks/                    # core hooks incl. pre-edit-guard.sh, pre-bash-dispatch.sh, session-start.sh, subagent-stop-verify.sh, _lib/{payload,portable-sed,portable-timeout}.sh
 │   ├── statusline/statusline.sh
@@ -460,7 +472,7 @@ dhpk/
 ├── codex/                        # Codex CLI dual-track (Claude Code does NOT auto-load)
 │   ├── AGENTS.md                 # Codex-specific guidance
 │   ├── README.md, README.zh-TW.md # how to sync into a project
-│   ├── skills/                   # 24 relative symlinks to canonical skills
+│   ├── skills/                   # relative symlinks to canonical skills
 │   ├── agents/, config.toml.example
 ├── dist/claude-marketplace/      # committed Directory Plugin (package/) and dhpk-stacks (stacks-package/)
 ├── distribution/                 # hand-authored sources for those two packages

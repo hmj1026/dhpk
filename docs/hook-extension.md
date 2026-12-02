@@ -17,6 +17,7 @@ them; optional events are not registered by default and are not silently active.
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | record validation passes and correlated successful read-only recovery evidence |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | latch repeated validation failures; advisory by default, optionally edit-blocking |
 | `SessionStart` | `session-start.sh` | core dispatch delta (at most 6 lines); stack module validation and activation run in the dhpk-stacks SessionStart hook |
+| `SubagentStop` | `validation-diagnostics.js` | clean up the stopped subagent's validation-diagnostics state; ignored for the main session |
 | `SubagentStop` | `subagent-stop-verify.sh` | clean up stopped fast-worker liveness state; append each subagent's model (last transcript assistant model) and effort (hook-input value, may be session-level) to `.claude/artifacts/sessions/subagent-dispatch.jsonl` with no output |
 
 `session-start.sh` prints one fixed core dispatch delta: at

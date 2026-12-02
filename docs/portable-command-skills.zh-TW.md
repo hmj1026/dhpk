@@ -100,7 +100,8 @@ probe 結果會另外記錄。
   `$change-verdict deps fix` 才能執行限定範圍的依賴修正，之後須進行獨立 security review；
   修正結果與安全審查 verdict 分別回報。
 - `create-pr` 預設預覽；release 與 Git 操作保留明確執行及授權邊界。
-- `change-verdict pending` 提供 reviewer 證據；gate clearance 是獨立的 runtime 操作。
+- `change-verdict pending` 只提供 reviewer 證據。其結果僅供參考，不是 merge-gate clearance
+  （[ADR-0026](adr/0026-remove-review-gate.md)）。
 - `harness-setup`、`opsx-apply-resume`、`ui-ux-verify` 有 Host 專用適配。
   Codex 發布需要 consumer 證據；工具或設定不足時明確回報不可用或受阻。
 

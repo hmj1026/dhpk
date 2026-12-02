@@ -2,6 +2,8 @@
 
 Status: accepted
 
+Later change: [ADR-0043](0043-flow-drive-dispatches-by-task-kind.md) sets the new default for `code-simplify` review.
+
 ## Decision
 
 Reusable workflows have one canonical Skill owner. Claude commands remain

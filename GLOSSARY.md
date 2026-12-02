@@ -234,6 +234,12 @@ _Avoid_: Remote reader
 The credential guard's single decision about one agent command: allowed, or blocked for one named reason with the recovery advice for that reason. A guard that cannot inspect the command reaches a blocked verdict, never an allowed one.
 _Avoid_: Block reason, guard result
 
+**Guard Block**:
+One tool call that the Bash guard refused.
+
+**Block Recovery**:
+A successful read of the same read target as a Guard Block within the recovery window.
+
 ## Git Gate
 
 **Git Gate**:
@@ -247,3 +253,14 @@ _Avoid_: gate result
 **Text Guard Scope**:
 What a pre-execution guard can judge: only what the command text itself states. Content produced or written at run time, such as a script written then executed or an interpreter's code string, lies outside it.
 _Avoid_: guard coverage, threat model
+
+## Implementation Workflow
+
+**Implementation Pipeline**:
+The fixed order a code change passes through before it is done: test-first build, behavior-preserving simplification, review along every applicable **Review Axis**, then fixes for the findings.
+_Avoid_: implementation flow, dev loop
+
+**Review Axis**:
+One independent question a review answers about a change, such as Standards (does it follow the project's rules) or Spec (does it do what the originating issue or change asked); each axis yields its own findings.
+`code-simplify`'s cleanup angles (Reuse, Simplification, Efficiency, Altitude) are not Review Axes.
+_Avoid_: review dimension, review angle

@@ -22,7 +22,7 @@
     "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md": {
       "skill_id": "flow-guide",
       "source": "docs/subagent-prompt-template.md",
-      "sha256": "sha256:ba88c34cbbe81b6e1595f6abc4c33df6811009599030d99504ed6c6d2562b3dd",
+      "sha256": "sha256:1aed8a2fbe6933f593b4e8330e2d383c616cae0fc77047597276fcfaefda3256",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json": {
@@ -52,7 +52,7 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy.md",
-      "sha256": "sha256:36eef1854424a87f375046e6f49b95c05e15f7de1c97bb69ae40e76e12cf3787",
+      "sha256": "sha256:04c5bd793946ea14736799344b19ed6568aeafbcf8d89855bd7f497207738bd8",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
@@ -64,7 +64,7 @@
     "skills/flow-guide/references/execution-bundle/rules/tool-routing.md": {
       "skill_id": "flow-guide",
       "source": "rules/tool-routing.md",
-      "sha256": "sha256:b060ab137c4d17c19918d4aa78689e9f8db42b97d96b1aa3b6c3c84a278b5e81",
+      "sha256": "sha256:749db7f9afe3fd58d6bed3c9ac2cddc3144fb2f89715267f26a30be5fa374069",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js": {
@@ -209,6 +209,12 @@
       "skill_id": "harness-setup",
       "source": "templates/settings.local.example.json",
       "sha256": "sha256:aa4b88f7f19c6637fb5b05c20e274e96dee4891459d8f418cbd1b1edf82a9ea5",
+      "mode": "0644"
+    },
+    "skills/lesson-learn/scripts/lib/transcript-reader.js": {
+      "skill_id": "lesson-learn",
+      "source": "scripts/lib/transcript-reader.js",
+      "sha256": "sha256:c239e2eab80e2b969d29ef33a14d5fcdf4eb9a13bdab4bfeec31aedf93241df7",
       "mode": "0644"
     },
     "skills/opsx-apply-resume/scripts/lib/portable-sed.sh": {

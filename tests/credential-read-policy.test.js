@@ -19,6 +19,15 @@ fs.mkdirSync(path.join(FIXTURE_CWD, 'config'));
 fs.writeFileSync(path.join(FIXTURE_CWD, 'config', 'private.key'), 'synthetic');
 process.on('exit', () => fs.rmSync(FIXTURE_CWD, { recursive: true, force: true }));
 const runHook = (hook, options = {}) => runHookAt(hook, { cwd: FIXTURE_CWD, ...options });
+const bash = (hook, command, options = {}) => runHook(hook, { ...options, payload: { tool_input: { command } } });
+// Run each command through `decide` and assert its status plus optional stderr matchers.
+function expectAll(decide, commands, status, ...matchers) {
+  for (const command of commands) {
+    const result = decide(command);
+    assert.strictEqual(result.status, status, `${JSON.stringify(command)}: ${result.stderr}`);
+    for (const matcher of matchers) assert.match(result.stderr, matcher, JSON.stringify(command));
+  }
+}
 
 for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   test(`${hook} blocks reading .env`, () => {
@@ -153,18 +162,8 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   });
 }
 for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
-  test(`${hook} protects target-scoped reads`, () => {
-    for (const command of blocked) {
-      const result = runHook(hook, { payload: { tool_input: { command } } });
-      assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
-    }
-  });
-  test(`${hook} allows safe controls`, () => {
-    for (const command of allowed) {
-      const result = runHook(hook, { payload: { tool_input: { command } } });
-      assert.strictEqual(result.status, 0, `${command}: ${result.stderr}`);
-    }
-  });
+  test(`${hook} protects target-scoped reads`, () => expectAll((command) => bash(hook, command), blocked, 2));
+  test(`${hook} allows safe controls`, () => expectAll((command) => bash(hook, command), allowed, 0));
   test(`${hook} names the block reason`, () => {
     const syntax = runHook(hook, { payload: { tool_input: { command: 'grep -Z needle ordinary' } } });
     assert.strictEqual(syntax.status, 2, syntax.stderr);
@@ -248,10 +247,7 @@ function assertGitReadsJudged(hookEnv, label) {
         assert.match(result.stderr, reason, `${label}${hook} ${command}`);
         assert.doesNotMatch(result.stderr, /--glob|--exclude/, `${hook} ${command}`);
       }
-      for (const command of ['git status', 'git diff --stat', 'git log --oneline', 'git grep -n x -- ordinary.js', 'git show HEAD:ordinary.js']) {
-        const result = invoke(command);
-        assert.strictEqual(result.status, 0, `${label}${hook} ${command}: ${result.stderr}`);
-      }
+      expectAll(invoke, ['git status', 'git diff --stat', 'git log --oneline', 'git grep -n x -- ordinary.js', 'git show HEAD:ordinary.js'], 0);
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
@@ -482,15 +478,13 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
       for (const command of ["c''d ../other; echo \"$(rg foo .)\"", 'c\\d ../other; echo "$(rg foo .)"',
         'command cd ../other; echo "$(rg foo .)"', 'pushd ../other; echo "$(rg foo .)"',
         'source ordinary.js; echo "$(rg foo .)"', '$CMD ../other; echo "$(rg foo .)"']) {
-        const result = invoke(command);
-        if (result.status !== 2) failures.push(command);
+        if (invoke(command).status !== 2) failures.push(command);
       }
       fs.symlinkSync(path.join(other, '.env'), path.join(dir, 'alias'));
       for (const command of ['rg --ignore-file alias foo ordinary.js', 'grep --exclude-from alias foo ordinary.js',
         'grep -f alias ordinary.js', 'rg --ignore-file "$VAR" foo ordinary.js',
         "rg --glob '!*' --ignore-file alias foo .", 'grep -f missing ordinary.js']) {
-        const result = invoke(command);
-        if (result.status !== 2) failures.push(command);
+        if (invoke(command).status !== 2) failures.push(command);
       }
       fs.unlinkSync(path.join(dir, 'alias'));
       assert.strictEqual(invoke('grep -f ordinary.js ordinary.js').status, 0);
@@ -509,20 +503,11 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
     try {
       fs.writeFileSync(path.join(dir, '.env.example'), 'synthetic');
       fs.writeFileSync(path.join(dir, 'ordinary.js'), 'synthetic');
-      for (const command of ['rg -l foo .', 'rg --no-ignore-parent foo .', 'grep -rn --include=*.js foo .']) {
-        const result = invoke(command);
-        assert.strictEqual(result.status, 0, result.stderr);
-      }
+      expectAll(invoke, ['rg -l foo .', 'rg --no-ignore-parent foo .', 'grep -rn --include=*.js foo .'], 0);
       const customTemplate = invoke('rg foo .', {CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS: '[".env.example"]'});
       assert.strictEqual(customTemplate.status, 2, customTemplate.stderr);
-      for (const command of ['cd . && rg foo .', 'echo $(cd .; rg foo .)', 'rg -L foo .', 'rg foo "$ROOT"', 'env rg foo .', 'ssh example "rg foo ."']) {
-        const result = invoke(command);
-        assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
-      }
-      for (const command of ['rg --pre tool foo ordinary.js', 'rg --files-from list foo ordinary.js', 'rg -L foo ordinary.js', "rg -L --glob '!*' foo ."]) {
-        const result = invoke(command);
-        assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
-      }
+      expectAll(invoke, ['cd . && rg foo .', 'echo $(cd .; rg foo .)', 'rg -L foo .', 'rg foo "$ROOT"', 'env rg foo .', 'ssh example "rg foo ."'], 2);
+      expectAll(invoke, ['rg --pre tool foo ordinary.js', 'rg --files-from list foo ordinary.js', 'rg -L foo ordinary.js', "rg -L --glob '!*' foo ."], 2);
       fs.writeFileSync(path.join(dir, '.env'), 'synthetic');
       let result = invoke('rg foo .');
       assert.strictEqual(result.status, 2, result.stderr);
@@ -629,10 +614,7 @@ const heredocAttacks = [
 ];
 for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   test(`${hook} allows a heredoc commit message whose body holds quotes (#1396)`, () => {
-    for (const command of heredocMessages) {
-      const result = runHook(hook, { payload: { tool_input: { command } } });
-      assert.strictEqual(result.status, 0, `${JSON.stringify(command)}: ${result.stderr}`);
-    }
+    expectAll((command) => bash(hook, command), heredocMessages, 0);
   });
   test(`${hook} still blocks unterminated syntax outside heredoc bodies (#1396)`, () => {
     for (const [command, reason] of heredocAttacks) {
@@ -702,10 +684,7 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
     }
   });
   test(`${hook} keeps the pwd and git toplevel shortcuts when no function shadows them (#1432)`, () => {
-    for (const command of unshadowedSubstitutions) {
-      const result = decide(command);
-      assert.strictEqual(result.status, 0, `${JSON.stringify(command)}: ${result.stderr}`);
-    }
+    expectAll(decide, unshadowedSubstitutions, 0);
     assert.strictEqual(decide('cat $(pwd)/.env').status, 2);
     assert.strictEqual(decide('cat $(git rev-parse --show-toplevel)/.env').status, 2);
   });
@@ -768,10 +747,7 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
     }
   });
   test(`${hook} allows ordinary xargs pipelines and inert consumers (#1433)`, () => {
-    for (const command of xargsAllowed) {
-      const result = decide(command);
-      assert.strictEqual(result.status, 0, `${JSON.stringify(command)}: ${result.stderr}`);
-    }
+    expectAll(decide, xargsAllowed, 0);
   });
   test(`${hook} judges a multiline xargs pipeline like its single-line form (#1433)`, () => {
     for (const [single, multi] of xargsPipelines) {
@@ -810,16 +786,10 @@ const heredocBlocked = [
 for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   const decide = (command) => runHook(hook, { payload: { tool_input: { command } } });
   test(`${hook} keeps heredoc text read by an inert consumer as data (#1433)`, () => {
-    for (const command of heredocInert) {
-      const result = decide(command);
-      assert.strictEqual(result.status, 0, `${JSON.stringify(command)}: ${result.stderr}`);
-    }
+    expectAll(decide, heredocInert, 0);
   });
   test(`${hook} keeps blocking heredoc text an xargs, parallel, exec or read consumer may run or read as paths (#1433)`, () => {
-    for (const command of heredocBlocked) {
-      const result = decide(command);
-      assert.strictEqual(result.status, 2, `${JSON.stringify(command)}: ${result.stderr}`);
-    }
+    expectAll(decide, heredocBlocked, 2);
   });
   test(`${hook} still reads an expansion inside an unquoted heredoc given to an inert consumer (#1433)`, () => {
     const result = decide(`xargs echo ${SHL}EOF\n$(cat .env)\nEOF\n`);
@@ -850,10 +820,7 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
     }
   });
   test(`${hook} still allows ordinary positional parameters and unrelated command substitutions (#1456)`, () => {
-    for (const command of positionalAllowed) {
-      const result = decide(command);
-      assert.strictEqual(result.status, 0, `${JSON.stringify(command)}: ${result.stderr}`);
-    }
+    expectAll(decide, positionalAllowed, 0);
   });
 }
 
@@ -872,17 +839,10 @@ const positionalLimitAllowed = [
 for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   const decide = (command) => runHook(hook, { payload: { tool_input: { command } } });
   test(`${hook} blocks a Protected Path read through positional parameters past the modelling limit (#1456)`, () => {
-    for (const command of positionalLimitBlocked) {
-      const result = decide(command);
-      assert.strictEqual(result.status, 2, `${JSON.stringify(command)}: ${result.stderr}`);
-      assert.match(result.stderr, /\[bash-guard\] blocked:/, JSON.stringify(command));
-    }
+    expectAll(decide, positionalLimitBlocked, 2, /\[bash-guard\] blocked:/);
   });
   test(`${hook} still allows ordinary positional use near the limit (#1456)`, () => {
-    for (const command of positionalLimitAllowed) {
-      const result = decide(command);
-      assert.strictEqual(result.status, 0, `${JSON.stringify(command)}: ${result.stderr}`);
-    }
+    expectAll(decide, positionalLimitAllowed, 0);
   });
 }
 
@@ -898,17 +858,10 @@ const positionalDefaultAllowed = [
 for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
   const decide = (command) => runHook(hook, { payload: { tool_input: { command } } });
   test(`${hook} blocks a Protected Path spelled by a positional parameter default (#1460)`, () => {
-    for (const command of positionalDefaultBlocked) {
-      const result = decide(command);
-      assert.strictEqual(result.status, 2, `${JSON.stringify(command)}: ${result.stderr}`);
-      assert.match(result.stderr, /\[bash-guard\] blocked:/, JSON.stringify(command));
-    }
+    expectAll(decide, positionalDefaultBlocked, 2, /\[bash-guard\] blocked:/);
   });
   test(`${hook} still allows ordinary positional parameter defaults (#1460)`, () => {
-    for (const command of positionalDefaultAllowed) {
-      const result = decide(command);
-      assert.strictEqual(result.status, 0, `${JSON.stringify(command)}: ${result.stderr}`);
-    }
+    expectAll(decide, positionalDefaultAllowed, 0);
   });
 }
 

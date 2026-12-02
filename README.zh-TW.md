@@ -8,7 +8,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins) [![Codex project sync](https://img.shields.io/badge/Codex%20project%20sync-supported-412991)](./docs/platform-installation.zh-TW.md#codex-project-local-syncsupported) [![Cursor project sync](https://img.shields.io/badge/Cursor%20project%20sync-supported-F2A900)](./docs/platform-installation.zh-TW.md#cursor-project-local-syncsupported) [![Native packages](https://img.shields.io/badge/native%20packages-experimental-orange)](./docs/platform-installation.zh-TW.md#surface-matrix)
 
-通用、安裝即用的 Claude Code harness。內含 **33 個角色導向 agent**（32 個 root-level agent 加 1 個模組範圍 reviewer）、以 `/dhpk:<skill-name>` 呼叫的 skill、六個 task-shaped capability family、跨 session 學習 DB（預設關閉）、建議性的 reviewer 派工（code / db / sec / frontend / doc / polyfill / migration）、statusline、harness 腳本，以及 **31 個可選技術棧模組**，涵蓋 PHP、Yii、PHPUnit、Laravel、JavaScript、Vue、Laravel Mix、Next.js、React、Python 與 iOS/Swift。模組可透過 **wrapper-dispatch** 模型在 runtime 提供 hook（詳見 [`docs/hook-extension.zh-TW.md`](./docs/hook-extension.zh-TW.md)）。內附策展過的 Codex CLI projection，適用於雙助理（Claude + Codex）專案。
+通用、安裝即用的 Claude Code harness。內含**角色導向 agent 名冊**（root-level agent 加 1 個模組範圍 reviewer；見 [`agents/INDEX.md`](./agents/INDEX.md)）、以 `/dhpk:<skill-name>` 呼叫的 skill、task-shaped portable capability family、跨 session 學習 DB（預設關閉）、建議性的 reviewer 派工（code / db / sec / frontend / doc / polyfill / migration）、statusline、harness 腳本，以及 **31 個可選技術棧模組**，涵蓋 PHP、Yii、PHPUnit、Laravel、JavaScript、Vue、Laravel Mix、Next.js、React、Python 與 iOS/Swift。模組可透過 **wrapper-dispatch** 模型在 runtime 提供 hook（詳見 [`docs/hook-extension.zh-TW.md`](./docs/hook-extension.zh-TW.md)）。內附策展過的 Codex CLI projection，適用於雙助理（Claude + Codex）專案。
 
 > **Harness engineering 重於 prompt engineering。** dhpk 把 agent 的運作環境——hooks、reviewer 派工、路由規則、技術棧感知模組——當作施力點。你安裝的不是逐次微調的 one-off prompt，而是一套可重用的 harness，讓正確的檢查自動觸發，並讓模型跨 session 維持在軌道上。
 
@@ -21,17 +21,18 @@ OpenSpec 是**可選的外部整合**——若需要 OpenSpec 工作流指令，
 | 工具 | 狀態 | 用途 |
 |------|------|------|
 | `bash` | 必要 | 所有 hook 與輔助腳本 |
+| `node` | dhpk CLI 必要 | `bin/dhpk`、validator 與 installer；Node 24 以上（CI 基線為 Node 26） |
 | `git` | 必要 | Artifact 路徑解析；`git rev-parse --show-toplevel` |
-| `python3` | 啟用 `modules` 時為必要 | 為選用模組啟用與路由解析 `module.yaml` |
+| `python3` | Claude Bash gate 必要 | 檢查 credential 讀取，並為選用模組啟用與路由解析 `module.yaml` |
 | `jq` | 選用（有 python3 後援） | 較快的 JSON payload 擷取 |
 | `docker` | 選用 | 僅由 consumer 明確註冊的 Docker workflow 使用（見 `docs/docker-setup.md`） |
 | Codex CLI 執行檔 | 選用 | 只有使用 CLI-backed role/review、`codex exec` 第二意見，或執行 `install-codex-skills.sh` 且希望 Codex 載入同步內容時才需要 |
 | Cursor | 選用 | 僅在執行 `install-cursor-harness.sh` 且希望 Cursor 載入專案本地 `.cursor/` harness 時才需要 |
-| `cx` CLI | 選用 | 語意化程式碼導覽。`rules/tool-routing.md` 將 `cx overview` / `cx definition` / `cx references` 列為首選工具；6 個 reviewer agent 與 `code-trace` family 會引用。未安裝時 → 降級為 `Grep` / `Read`。 |
+| `cx` CLI | 選用 | 語意化程式碼導覽。`rules/tool-routing.md` 將 `cx overview` / `cx definition` / `cx references` 列為首選工具；reviewer agent 與 `code-trace` family 會引用。未安裝時 → 降級為 `Grep` / `Read`。 |
 | `gitnexus` MCP server | 選用 | 透過 MCP 或 `.gitnexus/run.cjs` 直接做 impact、query、context、detect-changes；不再內附六份 wrapper skills。缺少或無法解析的 graph evidence 維持 unresolved，依專案規則用來源證據補足。 |
 | `claude-mem` | 選用 | 跨 session 記憶搜尋（`mem-search`）。`rules/tool-routing.md` 用於查找過往決策。未安裝時 → 直接略過。 |
 
-缺少選用工具會以優雅退化處理（腳本 no-op 或跳過該功能）。缺少必要工具則會在生效 hook 需要它時以單行 `[hook-name] WARN: …` 寫到 stderr，方便你採取行動。
+缺少選用工具會以優雅退化處理（腳本 no-op 或跳過該功能）。`python3` 不可用時，Claude Bash gate 會以 exit 2 阻擋。其範圍與限制見 [credential read protection](./docs/hook-extension.zh-TW.md#credential-read-保護)。
 
 外部 code-navigation 工具（`cx`、`gitnexus`、`claude-mem`）**不由 dhpk 內附**，是否安裝由各 consuming 專案決定。dhpk 內附的 rules 與 agents 寫法已預設它們可能不在，會依 [`rules/tool-routing.md`](./rules/tool-routing.md) 自動降級。
 
@@ -100,13 +101,13 @@ Codex CLI 與外部 app-server 整合見[Codex integration surfaces](#codex-整�
 | 元件 | 數量 | 說明 |
 |------|----:|------|
 | Agents | Role-based agents | Trigger table 驅動的 reviewer，以及架構、測試、安全、文件、平台與 runtime 等情境型角色。 |
-| Slash entries | 以 `/dhpk:<skill-name>` 呼叫的 skill；沒有 `commands/` 目錄 | `/dhpk:precommit`、`/dhpk:harness-setup`、`/dhpk:change-verdict pending`、`/dhpk:git-smart-commit`、`/dhpk:opsx-apply-resume`、`/dhpk:ui-ux-verify` 等 |
+| Slash entries | 以 `/dhpk:<skill-name>` 呼叫的 skill；沒有 `commands/` 目錄 | `/dhpk:precommit`、`/dhpk:harness-setup`、`/dhpk:change-verdict pending`、`/dhpk:git-smart-commit`、`/dhpk:opsx-apply-resume`、`/dhpk:ui-ux-verify`、`/dhpk:diff-review`（對 commit 範圍做 Standards 與 Spec 審查；`change-verdict --mode code` 會包裝它）、`/dhpk:lesson-learn`（僅限明確呼叫、針對 agent session log 的回顧）等 |
 | Canonical skills | Inventory 管理的 package | 每個 capability 只有一個具名 package，來源固定在 `skills/<public-name>/`；非 family package 維持 `skills/dhpk-*/` contract；portable family 負責整併介面。 |
 | 技術棧模組 | 可選技術棧模組 | PHP、Yii、PHPUnit、Laravel、JavaScript、Vue、Laravel Mix、Next.js、React、Python、`library-author` 與 iOS/Swift 模組 |
 | Hooks | 5 個事件 | PreToolUse（編輯安全與合併 Bash safety/Git branch-safety gate）、PostToolUse/PostToolUseFailure（validation diagnostics）、SessionStart（核心 dispatch 指引）、SubagentStop（fast-worker liveness cleanup） |
 | Hook dispatchers | 1 | `pre-bash-dispatch.sh` 合併 deterministic shell 與 Git branch-safety gate |
 | Harness 腳本 | Repository 管理的 scripts | precommit-runner、verify-runner、codemap generator、dep-audit |
-| Codex 發布 | Inventory 管理的 project 與 native surface | 專案同步使用 receipt 管理的 projection；[distribution surfaces 指南](./docs/distribution-surfaces.md)與[平台安裝 SSOT](./docs/platform-installation.zh-TW.md)說明 native package 與 Host helper。 |
+| Codex 發布 | Inventory 管理的 project 與 native surface | 專案同步使用 receipt 管理的 projection；[distribution surfaces 指南](./docs/distribution-surfaces.zh-TW.md)與[平台安裝 SSOT](./docs/platform-installation.zh-TW.md)說明 native package 與 Host helper。 |
 
 呼叫語法會依 surface 不同：
 
@@ -143,8 +144,9 @@ Codex 使用者不必猜參數：執行 `$flow-guide help` 查看可用的 Codex
    ```
 3. **變更審查**：程式碼修改完成後，派遣各專業領域 Reviewer：
    ```text
-   /dhpk:change-verdict pending                       # 觸發適用路徑的 reviewer（代碼、安全、資料庫等）
-   /dhpk:change-verdict --mode code                  # 產出獨立且不可修改的唯讀評審結論
+   /dhpk:change-verdict pending                       # 由 code-reviewer 對待審變更做唯讀審查
+   /dhpk:change-verdict --mode code                  # 唯讀 code verdict（包裝 diff-review：Standards 與 Spec 兩軸）
+   /dhpk:diff-review <fixed-point> [spec locator]    # 對 commit 範圍做獨立的 Standards 與 Spec 審查
    ```
 4. **提交前驗證**：品質把關，確保 Lint、型別與測試全數通過：
    ```text
@@ -162,8 +164,9 @@ Codex 使用者不必猜參數：執行 `$flow-guide help` 查看可用的 Codex
 explicit-only target。`實作密碼重設郵件通知` 不在高精確率 route table 裡（`NO_MATCH`）。
 沒有命中的查詢維持 deliberate classification。`--go` 不會為 miss 建立 handoff。
 `flow-drive` 是 explicit native task/help entry，只接受一個有界 task、task-file
-路徑或已確認的 specification/change ID，並使用目前 Host 與 Model。它沒有
-worker、reasoner、provider、planner 或 architecture selector。提案 authoring 由外部
+路徑或已確認的 specification/change ID，並使用目前 Host 與 Model。在 task 內，
+它會依工作類型（搜尋、根因推理、實作、審查、驗證）派給 Host 提供的對應 role。它沒有
+使用者可見的 worker、reasoner、provider、planner 或 architecture selector。提案 authoring 由外部
 `$openspec-propose` skill 負責。另見
 [OpenSpec authoring handoff](./docs/agent-guidance/openspec-authoring.md) 與
 [feasibility comparison guidance](./docs/agent-guidance/feasibility-comparison.md)。
@@ -179,7 +182,7 @@ worker、reasoner、provider、planner 或 architecture selector。提案 author
 
 ## userConfig
 
-`dhpk` 有 18 個旋鈕、`dhpk-stacks` 有 19 個，全部可在安裝時用 `--config <key>=<value>` 設定，也可隨時用 `/dhpk:harness-setup` 重新設定。完整參考（每個旋鈕在哪裡設定、所有選項、專案層級覆寫語法）見 **[`docs/configuration.zh-TW.md`](./docs/configuration.zh-TW.md)**。
+`dhpk` 有 19 個旋鈕、`dhpk-stacks` 有 19 個，全部可在安裝時用 `--config <key>=<value>` 設定，也可隨時用 `/dhpk:harness-setup` 重新設定。完整參考（每個旋鈕在哪裡設定、所有選項、專案層級覆寫語法）見 **[`docs/configuration.zh-TW.md`](./docs/configuration.zh-TW.md)**。
 
 ```bash
 claude plugin install dhpk-stacks@dhpk \
@@ -192,7 +195,7 @@ claude plugin install dhpk@dhpk --config hook_profile=standard
 common collection 是唯一主要安裝預設。舊 `minimal`、`full` 與 `compat-v1`
 選擇只保留作為歷史 receipt metadata，不是目前的發布選項。Host 支援與安裝
 細節請見[平台安裝指南](./docs/platform-installation.zh-TW.md)，發布責任請見
-[distribution surfaces 指南](./docs/distribution-surfaces.md)。source tree 仍是 authoring tree。
+[distribution surfaces 指南](./docs/distribution-surfaces.zh-TW.md)。source tree 仍是 authoring tree。
 
 ## Codex 整合面
 
@@ -219,7 +222,7 @@ delegated-dispatch caller 使用。若支援的 migrated skill 需要第二意�
 不會選到 hidden backend。
 
 過去 `/dhpk:codex-security` 的語義現在由 backend-neutral `change-verdict` security
-mode 與一般 routing 負責；過去的 review family 若需要 CLI review，請使用
+mode 負責；過去的 review family 若需要 CLI review，請使用
 `change-verdict --mode code --backend cli`。兩者都不會抵達已退休的 MCP server。
 Migration guide 同時記錄歷史九項 MCP ledger 與本次 0.54 的 21 筆 retirement wave。
 
@@ -233,7 +236,7 @@ OnePassword 驗證是 operator action，不是可 discovery 的 skill：需要 c
 
 | 工具 | 主要使用者（節錄） | 缺失時影響 |
 |------|------------------|-----------|
-| `cx` CLI | Agents：`code-reviewer`、`doc-reviewer`、`doc-updater`、`frontend-reviewer`、`migration-reviewer`、`refactor-cleaner`。Skills：`code-trace`、`polyfill-version-matrix-audit`。Rule：`tool-routing.md`（`cx overview` / `cx definition` / `cx references` 為首選）。 | 失去 sub-200 token 的檔案概覽與 AST 等級的符號讀取——降級為 `Grep` + `Read`（耗 token 較多，精度較低）。 |
+| `cx` CLI | Agents：`code-reviewer`、`doc-reviewer`、`doc-updater`、`frontend-reviewer`、`migration-reviewer`、`refactor-cleaner`。Skills：`code-trace`、`library-author`（`polyfill-audit` mode）。Rule：`tool-routing.md`（`cx overview` / `cx definition` / `cx references` 為首選）。 | 失去 sub-200 token 的檔案概覽與 AST 等級的符號讀取——降級為 `Grep` + `Read`（耗 token 較多，精度較低）。 |
 | `gitnexus` MCP | Agents 與 execution/tool-routing rules 直接使用外部 graph tools；不另發 wrapper skill。 | 缺少跨檔案 impact、safe rename 與 graph change evidence；依適用專案規則補足來源證據，不能把 UNKNOWN 視為安全或用 find-and-replace rename。 |
 | `claude-mem` | Rule：`tool-routing.md` 的「Past decisions (cross-session)」入口。 | 失去跨 session 記憶搜尋；當前 session 仍可從 scrollback 取得脈絡。 |
 
@@ -241,12 +244,14 @@ OnePassword 驗證是 operator action，不是可 discovery 的 skill：需要 c
 
 ## Rules（資源層）
 
-`rules/` 內附四份 plain-markdown 資源，**不註冊於 `plugin.json`**，由 consuming 專案自行 opt-in。在專案 `CLAUDE.md` 內以 `@${CLAUDE_PLUGIN_ROOT}/rules/<file>.md` 載入。目前提供：
+`rules/` 內附六份 plain-markdown 資源，**不註冊於 `plugin.json`**，由 consuming 專案自行 opt-in。在專案 `CLAUDE.md` 內以 `@${CLAUDE_PLUGIN_ROOT}/rules/<file>.md` 載入。目前提供：
 
 - `execution-policy.md` — pre-plan checklist、anti-loop、self-check gate。
 - `tool-routing.md` — 上述 `cx` / `gitnexus` / `claude-mem` 決策樹。
 - `anti-rationalization.md` — 防止檢查失敗時的事後合理化。
 - `model-economics.md` — 成本/分級 SSOT：role→model-tier 對照表、reviewer 升級規則，以及 deep-reasoner/fast-worker 的 effort 調節。
+- `execution-policy-kernel.md` — execution policy 的精簡核心。
+- `dhpk-project-conventions.md` — 開發 dhpk 本身的慣例；consumer 專案自行提供各自的慣例。
 
 ## 模組
 
@@ -275,8 +280,13 @@ OnePassword 驗證是 operator action，不是可 discovery 的 skill：需要 c
 - **`react-18`** — React 18（2022 年 3 月）。`createRoot`/`hydrateRoot`（`react-dom/client`）、automatic batching、可選用的 concurrent features（`startTransition`/`useTransition`/`useDeferredValue`）、streaming SSR（`renderToPipeableStream`）、新 hooks（`useId`/`useSyncExternalStore`/`useInsertionEffect`），以及 StrictMode 於 dev 重複執行 effect。React 18.2+ 是 Next.js 16 支援的下限。
 - **`react-19`** — React 19（2024 年 12 月）。Actions 與 async transitions、新 hooks（`useActionState`/`useOptimistic`/`useFormStatus`、`use()`）、`ref` 作為一般 prop（免 `forwardRef`）、`<Context>` 直接當 provider、document metadata 自動 hoist、資源預載（`preload`/`preinit`）、穩定的 Server Components。移除 `ReactDOM.render`/`hydrate`、function component 的 `propTypes`/`defaultProps`、legacy Context 與 string refs。Next.js 16 建議但非必需。
 
+**Python**：
+- **`python`** — Python 3.10+ 基線：type hints、dataclasses / pydantic、async-await 紀律、logging，以及 post-edit ruff 回饋 hook 與 pre-commit ruff + 型別檢查（pyright 或 mypy）gate。專案根目錄由最近的 `pyproject.toml` 自動偵測。
+- **`fastapi`** — 非同步 web-API 指引：router 與 dependency injection、Pydantic schema、SQLAlchemy 2.0 async session、Alembic migration 安全。新增 db / sec 路徑觸發。需要 `python`。
+- **`pytest`** — pytest + pytest-asyncio 策略、in-memory fixture、`httpx.AsyncClient` API 測試、coverage 下限。需要 `python`。
+
 **跨版本**：
-- **`library-author`** — 多主版本 PHP 函式庫（Laravel 6–11、Monolog 2/3、PHPUnit 8–11、Flysystem 1/3 等）的跨版本膠水。附帶**第六色** `polyfill-reviewer` agent（由 reviewer trigger table 建議）、`polyfill-version-matrix-audit` skill、`matrix-cell-onboard` skill（+ 根目錄 `/dhpk:library-author cell-onboard` 別名）、OpenSpec artifact guard，以及雙測試套件映射輔助。在包含 runtime 版本 guard（`version_compare`、`class_exists`、`method_exists`、`Composer\InstalledVersions::*`）的 `.php` 編輯時自動選取。
+- **`library-author`** — 多主版本 PHP 函式庫（Laravel 6–11、Monolog 2/3、PHPUnit 8–11、Flysystem 1/3 等）的跨版本膠水。附帶**第六色** `polyfill-reviewer` agent（由 reviewer trigger table 建議）、`library-author` skill（`polyfill-audit` 與 `cell-onboard` mode；`/dhpk:library-author cell-onboard`）、OpenSpec artifact guard，以及雙測試套件映射輔助。在包含 runtime 版本 guard（`version_compare`、`class_exists`、`method_exists`、`Composer\InstalledVersions::*`）的 `.php` 編輯時自動選取。
 
 **iOS / Swift**（依賴鏈式——每個都 `requires: swift`；可用 `ios-app` 安裝 profile 一次啟用整套）：
 - **`swift`** — Swift 6 strict-concurrency 基線 + Swift 5.10 / iOS 17 相容性 + Swift 6.2 approachable-concurrency。整套套件的基礎。
@@ -286,10 +296,12 @@ OnePassword 驗證是 operator action，不是可 discovery 的 skill：需要 c
 - **`xcode-tooling`** — SwiftLint 指引、xcodebuild/SPM pre-commit build+test gate（generic build destination、模擬器自動回退、工具鏈不存在時自動跳過），以及 `ios-icon-gen` skill。需要 `swift`；任何 SwiftLint hook 由 consumer 明確註冊。
 
 啟用後，模組會：
-- 將其 skill 以 `dhpk:<skill-name>` 形式暴露（例如 `dhpk:laravel`、`dhpk:phpunit`、`dhpk:vue-2-notes`）。
+- 將其 skill 以 `dhpk:<skill-name>` 形式暴露（例如 `dhpk:laravel`、`dhpk:phpunit`、`dhpk:vue-2-notes`）。*（無論 `modules` 為何，所有內附模組的 skill **描述**都會列出——見下方預算說明。）*
 - 為 reviewer 派工貢獻框架特定路徑的觸發規則。
 - 可在 `modules/<m>/hooks/` 提供選用 hook 腳本；由 consumer 明確註冊。詳見 [`docs/hook-extension.zh-TW.md`](./docs/hook-extension.zh-TW.md)。
 - 由 `dhpk-stacks` 的 SessionStart 回報為已啟用模組。
+
+> **Skill 列表永遠載入，不受模組控管。** Claude Code 在載入時就會從 plugin manifest 註冊每個內附模組的 skill *描述*，因此 `modules` 控管的是 **hook、路徑觸發與 SessionStart 啟用行，而不是** skill 列表（[#12](https://github.com/hmj1026/dhpk/issues/12)；這是 plugin manifest 的限制，`skillOverrides` 也無法隱藏 plugin skill）。在啟用多個技術棧的機器上，這可能超出 Claude Code 的 skill 列表預算，使描述被截斷或遺漏（可用 `/doctor` 查看）。請在 `settings.json` 調高 `skillListingBudgetFraction`（預設約為 context window 的 1%，可試 `0.02`–`0.03`）以保留完整描述；或安裝較少模組，或在不需要的專案以 `/plugin` 停用整個 plugin。
 
 ### 新增模組
 
@@ -323,11 +335,18 @@ node scripts/ci/validate-plugin.js
 node scripts/ci/validate-skills.js --strict
 ```
 
-這些檢查涵蓋 repository source。若要取得 Claude CLI official evidence，請對
-consumer-shaped staged package 的 manifest 執行 `claude plugin validate <manifest> --strict`。
-直接驗證 development checkout 時可能回報 root `CLAUDE.md`。該檔案也可能實體存在於
-checkout 或 installed cache，但不會作為 plugin context 載入，且 official consumer validation
-staging 會排除它。並在本 README 中說明新模組。
+這些檢查涵蓋 repository source。Marketplace 使用產生出來的實體 package
+`dist/claude-marketplace/package`，其中不含僅供開發使用的 root `CLAUDE.md`。若要取得
+Claude CLI official evidence，請直接驗證已安裝的 cache：
+
+```bash
+claude plugin validate <installed>/.claude-plugin/plugin.json --strict
+```
+
+release consumer gate 會記錄 staged 檢查；當 `claude plugin list --json` 回報
+`installPath` 時，也會驗證該 installed cache。結果非零即阻擋完成。若 CLI 沒有提供
+`installPath`，gate 會記錄 installed-cache 證明為 `NOT RUN`、回傳 `FAIL` 並阻擋完成；
+不得宣稱 official PASS。請在本 README 中說明新模組。
 
 模組可在 `modules/<stack>-<version>/hooks/` 內提供 hook 腳本；啟用方式依 hook 類型而異：
 
@@ -398,21 +417,23 @@ dhpk/
 ├── .claude-plugin/
 │   ├── marketplace.json          # dhpk 與 dhpk-stacks 條目（source 位於 dist/claude-marketplace/）
 │   └── plugin.json               # authoring tree 的 manifest，含 userConfig
-├── agents/                       # 33 個角色 agent（32 root + 1 模組 reviewer；INDEX.md 為導覽用）
-├── skills/                       # SSOT：39 個扁平 canonical package，根目錄為 skills/<public-name>/（六個 portable family 名稱不加前綴）
+├── agents/                       # 角色 agent（root-level agent 加 1 個模組 reviewer；INDEX.md 為導覽用）
+├── skills/                       # SSOT：Inventory 管理的扁平 canonical package，根目錄為 skills/<public-name>/（portable family 名稱不加前綴）
 ├── templates/                    # hook 引導用範本（graduation-candidates.md — 首次 graduation 執行時複製到 .claude/artifacts/）
+├── rules/                        # plain-markdown 治理規則（execution-policy、tool-routing、anti-rationalization、model-economics 等）— 不在 plugin.json 內；由 consuming 專案的 CLAUDE.md 以 ${CLAUDE_PLUGIN_ROOT}/rules/*.md opt-in
 ├── modules/                      # 31 個可選用模組；skills/ 項目為相對 symlink projection
-│   ├── php-5.6/, php-7.4/, php-8.x/        # {module.yaml, skills/, references/, hooks/（僅 php-7.4）}
+│   ├── php-5.6/, php-7.4/, php-8.x/        # {module.yaml, references/, hooks/（僅 php-5.6 與 php-7.4）}
 │   ├── yii-1.1/                            # Yii 1.1 框架
 │   ├── phpunit-5.7/, phpunit-9/, phpunit-10/, phpunit-11/
 │   ├── laravel-5.4/, laravel-6/ … laravel-11/  # 每個主版本一個（5.4 需要 php-5.6）
 │   ├── js/{module.yaml, hooks/, references/}
+│   ├── python/{module.yaml, hooks/}、fastapi/、pytest/   # Python 基線 + web-API + 測試策略
 │   ├── vue-2/, laravel-mix/                # 前端：Vue 2 SFC + Laravel Mix 5 資產管線
 │   ├── nextjs-15.5/, nextjs-16/         # Next.js React 框架
 │   ├── react-18/, react-19/             # React 函式庫（各主版本）
-│   ├── library-author/{module.yaml, agents/, skills/, hooks/, references/}
+│   ├── library-author/{module.yaml, agents/, skills/, references/}
 │   └── swift/, swiftui/, ios-platform/, swift-testing/, xcode-tooling/  # iOS/Swift 套件（xcode-tooling 另含 hooks/ 與 skill 腳本）
-├── hooks/hooks.json              # PreToolUse / SessionStart / SubagentStop 連線設定
+├── hooks/hooks.json              # PreToolUse / PostToolUse / PostToolUseFailure / SessionStart / SubagentStop 連線設定
 ├── scripts/
 │   ├── hooks/                    # 核心 hook，含 pre-edit-guard.sh、pre-bash-dispatch.sh、session-start.sh、subagent-stop-verify.sh、_lib/{payload,portable-sed,portable-timeout}.sh
 │   ├── statusline/statusline.sh
@@ -433,7 +454,7 @@ dhpk/
 ├── codex/                        # Codex CLI 雙軌（Claude Code 不會自動載入）
 │   ├── AGENTS.md                 # Codex 專屬指引
 │   ├── README.md、README.zh-TW.md # 如何同步進專案
-│   ├── skills/                   # 24 個指向 canonical skill 的相對 symlink
+│   ├── skills/                   # 指向 canonical skill 的相對 symlink
 │   ├── agents/、config.toml.example
 ├── dist/claude-marketplace/      # 已提交的 Directory Plugin（package/）與 dhpk-stacks（stacks-package/）
 ├── distribution/                 # 這兩個 package 的手寫來源

@@ -124,6 +124,9 @@ must preserve `FAIL` or `NOT_RUN` and Resume must name the next action.
 - [ ] External OpenSpec continuation used an available canonical skill only;
       no external skill or alias was modified.
 - [ ] The terminal state and one next action are explicit.
+- [ ] Expectation for the continuation: code tasks follow the Implementation
+      Pipeline (test first, simplify, review along every applicable Review
+      Axis, then fix the findings).
 
 ## References
 

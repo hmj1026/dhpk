@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-Source inventory revision: `sha256:560469128847f107ddc939a9fff33ed82c77f85ffdfd2d4b9ec2beb165001c61`. Use `$flow-guide help` for read-only progressive usage cards.
+Source inventory revision: `sha256:7fef3819450cb29f6f4f671522a56bc703c52c792f3809d91dd7bae845456980`. Use `$flow-guide help` for read-only progressive usage cards.
 
 ## Available skills
 
@@ -84,6 +84,19 @@ Options:
 
 Examples:
 - `$create-pr --dry-run` — Use create pr with its declared interface
+
+### `$diff-review`
+
+Summary: Review a fixed diff against standards and the originating spec
+Syntax: `$diff-review <fixed-point> [spec locator]`
+Invocation class: `implicit-eligible`
+Maximum authority: `read-only`
+
+Inputs:
+- `fixed-point` `<fixed-point>` (required, string) — Commit, branch, or merge-base for the review
+
+Examples:
+- `$diff-review origin/develop` — Review branch changes against develop
 
 ### `$doc-maintain`
 
@@ -187,6 +200,21 @@ Options:
 
 Examples:
 - `$git-worktree list` — Use git worktree with its declared interface
+
+### `$lesson-learn`
+
+Summary: Review agent session logs and propose evidence-backed fixes
+Syntax: `$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+Invocation class: `explicit-only`
+Maximum authority: `workspace-write`
+
+Options:
+- `since` `--since=<YYYY-MM-DD>` (required, string) — First day of the session window
+- `until` `--until=<YYYY-MM-DD>` (required, string) — Last day of the session window, inclusive
+- `project` `--project=<dir>` (optional, string) — Limit to one session project directory
+
+Examples:
+- `$lesson-learn --since=2026-11-01 --until=2026-11-30` — Review one month of sessions and propose improvements
 
 ### `$precommit`
 

@@ -13,7 +13,8 @@ description: 'Navigation index for dhpk plugin commands. Internal documentation;
 
 | Command | 用途 |
 |---------|------|
-| `/dhpk:flow-guide` / `/dhpk:flow-drive` | 唯讀 usage discovery、路由與已確認工作的 explicit-only 實作 front door。 |
+| `/dhpk:flow-guide` / `/dhpk:flow-drive` | 唯讀 usage discovery、路由與已確認工作的 explicit-only 實作 front door；`flow-drive` 依 task kind 將工作派給對應 role（見 `skills/flow-drive/SKILL.md` 的 Dispatch by task kind）。 |
+| `/dhpk:lesson-learn` | 對 agent session log 做有證據的回顧並提出環境改善建議；僅限明確呼叫。 |
 | `/dhpk:proposal-analyze` | 深入分析提案並產出 roadmap。 |
 | `/dhpk:opsx-apply-resume` | 長時間 `opsx:apply` 的 context handoff。 |
 
@@ -23,6 +24,7 @@ description: 'Navigation index for dhpk plugin commands. Internal documentation;
 |---------|------|
 | `/dhpk:tdd-workflow test-generation` | 使用保留的 TDD skill 產生測試；review 使用 `change-verdict` 的 `tests` mode。 |
 | `/dhpk:change-verdict --mode tests --coverage` | 使用保留的唯讀 review skill 檢查 coverage。 |
+| `/dhpk:diff-review` | 針對 commit、branch 或 merge-base 以來的變更，依 Standards 與 Spec 兩個 Review Axis 做唯讀審查；`change-verdict code` 包裝此 skill。 |
 | `/dhpk:precommit` / `/dhpk:repo-verify` | 提交前或完整驗證。 |
 | `$change-verdict deps` | 依賴安全風險唯讀稽核；明確要求 `deps fix` 才進行限定修正。 |
 | `$change-verdict pending` | 針對指定路徑或目前 diff 派遣 code-reviewer 進行唯讀審查。 |
@@ -74,10 +76,8 @@ OnePassword authentication is the operator action `op signin`.
 retired without an alias. Dedicated harness governance and its predecessor
 commands are retired; their former modes are no longer callable.
 
-- `/dhpk:<name>` — 本 plugin 實際註冊的 command namespace。
-- `dhpk-<skill-name>` — 一般 public skill identity，不是 command alias。
-  portable capability-family 例外使用無前綴名稱：  `flow-guide`、`flow-drive`、`change-verdict`、`code-trace`、`laravel`、
-  `phpunit`。
+- `/dhpk:<name>` — 本 plugin 實際註冊的 Claude plugin namespace；`<name>` 是 canonical public skill 名稱。
+- 所有 canonical public skill 名稱都不加前綴（例如 `flow-guide`、`change-verdict`、`git-smart-commit`）；舊的 `dhpk-*` 名稱已退役，不是 command alias。
 
 ## 修改本檔時
 

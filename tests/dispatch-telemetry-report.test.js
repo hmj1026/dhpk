@@ -41,13 +41,25 @@ function assistant({ ts, model, effort, usage, tools = [], id }) {
   };
 }
 
-function makeAgentsDir() {
+// A dispatch whose transcript holds one assistant turn.
+const one = (id, agentType, ts, model, effort, { tools, usage, ...extra } = {}) => ({
+  id, agentType, ...extra, records: [assistant({ ts, model, effort, tools, usage })],
+});
+
+const FABLE = 'claude-fable-5-1';
+const OPUS = 'claude-opus-5-5';
+const SONNET = 'claude-sonnet-5-5';
+const HAIKU = 'claude-haiku-5-5';
+const arch = (id, ts, extra) => one(id, 'architect', ts, FABLE, 'low', extra);
+
+function agentsDirOf(specs) {
   const dir = path.join(mkdtemp(), 'agents');
   fs.mkdirSync(dir);
-  fs.writeFileSync(path.join(dir, 'architect.md'), '---\nname: architect\nmodel: fable\neffort: low\n---\nbody\n');
-  fs.writeFileSync(path.join(dir, 'fast-worker.md'), '---\nname: fast-worker\nmodel: sonnet\neffort: medium\n---\nbody\n');
+  for (const [name, model, effort] of specs) fs.writeFileSync(path.join(dir, `${name}.md`), `---\nname: ${name}\nmodel: ${model}\neffort: ${effort}\n---\nbody\n`);
   return dir;
 }
+
+const makeAgentsDir = () => agentsDirOf([['architect', 'fable', 'low'], ['fast-worker', 'sonnet', 'medium']]);
 
 // One session with the given dispatches. Each dispatch:
 // { id, agentType, isBuiltIn, callModel, callEffort, records, trigger, toolUseId }
@@ -66,22 +78,19 @@ function makeSession(root, { project = '-fake-project-a', session = 'session-000
     const subDir = path.join(root, project, session, 'subagents');
     fs.mkdirSync(subDir, { recursive: true });
     fs.writeFileSync(path.join(subDir, `agent-${d.id}.meta.json`), JSON.stringify({
-      agentType: d.agentType,
-      isBuiltIn: Boolean(d.isBuiltIn),
-      description: DESCRIPTION_SENTINEL,
-      ...(d.noToolUseId ? {} : { toolUseId: `toolu-${d.id}` }),
-      ...(d.callModel ? { model: d.callModel } : {}),
+      agentType: d.agentType, isBuiltIn: Boolean(d.isBuiltIn), description: DESCRIPTION_SENTINEL,
+      ...(d.noToolUseId ? {} : { toolUseId: `toolu-${d.id}` }), ...(d.callModel ? { model: d.callModel } : {}),
+      ...(d.metaEffort ? { effort: d.metaEffort } : {}),
     }));
     if (!d.noTranscript) writeJsonl(path.join(subDir, `agent-${d.id}.jsonl`), d.records);
   }
   if (!skipParent) writeJsonl(path.join(root, project, `${session}.jsonl`), [...parent, ...parentExtra]);
 }
 
+const env = () => ({ root: mkdtemp(), agentsDir: makeAgentsDir() });
+
 function cli(args, env = {}) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], {
-    encoding: 'utf8',
-    env: { ...process.env, ...env },
-  });
+  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
 }
 
 function findAgent(report, agentType, model, effort) {
@@ -89,25 +98,21 @@ function findAgent(report, agentType, model, effort) {
 }
 
 test('normal dispatch: counts agentType x model@effort, sums tokens, prices from the declared table', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   makeSession(root, {
     dispatches: [
       { id: 'a1', agentType: 'architect', records: [
-        assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' }),
-        assistant({ ts: '2026-11-05T01:01:00Z', model: 'claude-fable-5-1', effort: 'low', usage: { input_tokens: 2000, output_tokens: 100 } }),
+        assistant({ ts: '2026-11-05T01:00:00Z', model: FABLE, effort: 'low' }),
+        assistant({ ts: '2026-11-05T01:01:00Z', model: FABLE, effort: 'low', usage: { input_tokens: 2000, output_tokens: 100 } }),
       ] },
-      { id: 'a2', agentType: 'architect', records: [
-        assistant({ ts: '2026-11-05T02:00:00Z', model: 'claude-fable-5-1', effort: 'low' }),
-      ] },
+      arch('a2', '2026-11-05T02:00:00Z'),
     ],
   });
   const report = buildReport({ root, agentsDir });
-  const entry = findAgent(report, 'architect', 'claude-fable-5-1', 'low');
+  const entry = findAgent(report, 'architect', FABLE, 'low');
   assert.ok(entry, 'architect fable@low group present');
   assert.strictEqual(entry.count, 2);
-  assert.strictEqual(entry.usage.inputTokens, 4000);
-  assert.strictEqual(entry.usage.outputTokens, 1100);
+  fields(entry.usage, { inputTokens: 4000, outputTokens: 1100 });
   // 4000 in * $10/M + 1100 out * $50/M = 0.04 + 0.055
   assert.ok(Math.abs(entry.estimatedCost - 0.095) < 1e-9, `cost ${entry.estimatedCost}`);
   assert.deepStrictEqual(report.mismatches, []);
@@ -116,55 +121,34 @@ test('normal dispatch: counts agentType x model@effort, sums tokens, prices from
 });
 
 test('call-time upgrades move to escalations while downgrades and unoverridden deviations stay in mismatches', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   makeSession(root, {
     dispatches: [
-      { id: 'o1', agentType: 'dhpk:architect', callModel: 'opus', callEffort: 'high', records: [
-        assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-opus-5-5', effort: 'high' }),
-      ] },
-      { id: 'o2', agentType: 'dhpk:fast-worker', records: [
-        assistant({ ts: '2026-11-05T01:10:00Z', model: 'claude-sonnet-5-5', effort: 'medium' }),
-      ] },
-      { id: 'o3', agentType: 'dhpk:fast-worker', callModel: 'haiku', records: [
-        assistant({ ts: '2026-11-05T01:20:00Z', model: 'claude-haiku-5-5', effort: 'medium' }),
-      ] },
+      one('o1', 'dhpk:architect', '2026-11-05T01:00:00Z', OPUS, 'high', { callModel: 'opus', callEffort: 'high' }),
+      one('o2', 'dhpk:fast-worker', '2026-11-05T01:10:00Z', SONNET, 'medium'),
+      one('o3', 'dhpk:fast-worker', '2026-11-05T01:20:00Z', HAIKU, 'medium', { callModel: 'haiku' }),
     ],
   });
   const report = buildReport({ root, agentsDir });
   assert.deepStrictEqual(report.callOverrides, { total: 3, withModel: 2, withEffort: 1 });
   assert.strictEqual(report.mismatches.length, 2);
   const arch = report.mismatches.find((m) => m.agentType === 'dhpk:architect');
-  assert.strictEqual(arch.declaredModel, 'fable');
-  assert.strictEqual(arch.declaredEffort, 'low');
-  assert.strictEqual(arch.actualModel, 'claude-opus-5-5');
-  assert.strictEqual(arch.actualEffort, 'high');
-  assert.deepStrictEqual(arch.fields, ['model']);
-  assert.strictEqual(arch.callModel, 'opus');
-  assert.strictEqual(arch.callEffort, 'high');
+  fields(arch, {
+    declaredModel: 'fable', declaredEffort: 'low', actualModel: OPUS, actualEffort: 'high', fields: ['model'], callModel: 'opus', callEffort: 'high',
+  });
   const worker = report.mismatches.find((m) => m.agentType === 'dhpk:fast-worker');
   assert.deepStrictEqual(worker.fields, ['model']);
   assert.strictEqual(report.escalations.dispatches.length, 1);
-  assert.strictEqual(report.escalations.dispatches[0].agentId, 'o1');
-  assert.deepStrictEqual(report.escalations.dispatches[0].fields, ['effort']);
-  assert.strictEqual(report.escalations.dispatches[0].declaredEffort, 'low');
-  assert.strictEqual(report.escalations.dispatches[0].actualEffort, 'high');
-  assert.strictEqual(report.escalations.dispatches[0].callEffort, 'high');
+  fields(report.escalations.dispatches[0], { agentId: 'o1', fields: ['effort'], declaredEffort: 'low', actualEffort: 'high', callEffort: 'high' });
 });
 
 test('built-in agent with callModel override is "no declared tier", not a mismatch; unpriced model is "unknown", not 0', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   makeSession(root, {
-    dispatches: [
-      { id: 'e1', agentType: 'Explore', callModel: 'claude-unpriced-9-9', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-unpriced-9-9', effort: 'medium' }),
-      ] },
-    ],
+    dispatches: [one('e1', 'Explore', '2026-11-05T01:00:00Z', 'claude-unpriced-9-9', 'medium', { callModel: 'claude-unpriced-9-9', isBuiltIn: true })],
   });
   const report = buildReport({ root, agentsDir });
-  assert.deepStrictEqual(report.mismatches, []);
-  assert.strictEqual(report.noDeclaredTier, 1);
+  fields(report, { mismatches: [], noDeclaredTier: 1 });
   const entry = findAgent(report, 'Explore', 'claude-unpriced-9-9', 'medium');
   assert.strictEqual(entry.estimatedCost, 'unknown');
   const text = cli(['--root', root, '--agents-dir', agentsDir]).stdout;
@@ -172,31 +156,21 @@ test('built-in agent with callModel override is "no declared tier", not a mismat
 });
 
 test('corrupt JSON, missing transcript, and missing root are counted as skipped and do not abort', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   makeSession(root, {
     dispatches: [
-      { id: 'g1', agentType: 'architect', records: [
-        assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' }),
-        '{not json',
-      ] },
-      { id: 'g2', agentType: 'architect', noTranscript: true, records: [
-        assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' }),
-      ] },
+      { id: 'g1', agentType: 'architect', records: [assistant({ ts: '2026-11-05T01:00:00Z', model: FABLE, effort: 'low' }), '{not json'] },
+      arch('g2', '2026-11-05T01:00:00Z', { noTranscript: true }),
     ],
   });
   const subDir = path.join(root, '-fake-project-a', 'session-0001', 'subagents');
   fs.writeFileSync(path.join(subDir, 'agent-g3.meta.json'), '{broken');
   const report = buildReport({ root, agentsDir });
-  assert.strictEqual(findAgent(report, 'architect', 'claude-fable-5-1', 'low').count, 1);
-  assert.strictEqual(report.skipped.missingTranscript, 1);
-  assert.strictEqual(report.skipped.corruptJson, 2);
-  assert.strictEqual(report.skipped.missingRoot, 0);
-  assert.strictEqual(report.skipped.total, 3);
+  assert.strictEqual(findAgent(report, 'architect', FABLE, 'low').count, 1);
+  fields(report.skipped, { missingTranscript: 1, corruptJson: 2, missingRoot: 0, total: 3 });
 
   const absent = buildReport({ root: path.join(root, 'does-not-exist'), agentsDir });
-  assert.strictEqual(absent.skipped.missingRoot, 1);
-  assert.strictEqual(absent.skipped.total, 1);
+  fields(absent.skipped, { missingRoot: 1, total: 1 });
   assert.deepStrictEqual(absent.byAgent, []);
   const text = cli(['--root', path.join(root, 'does-not-exist'), '--agents-dir', agentsDir]);
   assert.strictEqual(text.status, 0);
@@ -204,14 +178,9 @@ test('corrupt JSON, missing transcript, and missing root are counted as skipped 
 });
 
 test('time window: date-only bounds are local-timezone days, until is inclusive of the whole day', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   // 2026-11-03T16:30Z is 2026-11-04 00:30 in UTC+8 but still 2026-11-03 in UTC.
-  makeSession(root, {
-    dispatches: [
-      { id: 't1', agentType: 'architect', records: [assistant({ ts: '2026-11-03T16:30:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-    ],
-  });
+  makeSession(root, { dispatches: [arch('t1', '2026-11-03T16:30:00Z')] });
   const count = (env, args) => {
     const r = cli(['--root', root, '--agents-dir', agentsDir, '--json', ...args], env);
     assert.strictEqual(r.status, 0, r.stderr);
@@ -227,14 +196,8 @@ test('time window: date-only bounds are local-timezone days, until is inclusive 
 });
 
 test('time window: since is inclusive, datetime until is inclusive, next day midnight is excluded', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  makeSession(root, {
-    dispatches: [
-      { id: 'b1', agentType: 'architect', records: [assistant({ ts: '2026-11-05T00:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-      { id: 'b2', agentType: 'architect', records: [assistant({ ts: '2026-11-06T00:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-    ],
-  });
+  const { root, agentsDir } = env();
+  makeSession(root, { dispatches: [arch('b1', '2026-11-05T00:00:00Z'), arch('b2', '2026-11-06T00:00:00Z')] });
   const n = (since, until) => {
     const report = buildReport({ root, agentsDir, since, until });
     const entry = report.byAgent.find((e) => e.agentType === 'architect');
@@ -248,21 +211,9 @@ test('time window: since is inclusive, datetime until is inclusive, next day mid
 });
 
 test('callOverrides honour the time window and project filter', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  makeSession(root, {
-    project: '-fake-project-a',
-    dispatches: [
-      { id: 'p1', agentType: 'architect', callEffort: 'low', records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-    ],
-  });
-  makeSession(root, {
-    project: '-fake-project-b',
-    dispatches: [
-      { id: 'p2', agentType: 'architect', records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-      { id: 'p3', agentType: 'architect', records: [assistant({ ts: '2026-12-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-    ],
-  });
+  const { root, agentsDir } = env();
+  makeSession(root, { project: '-fake-project-a', dispatches: [arch('p1', '2026-11-05T01:00:00Z', { callEffort: 'low' })] });
+  makeSession(root, { project: '-fake-project-b', dispatches: [arch('p2', '2026-11-05T01:00:00Z'), arch('p3', '2026-12-05T01:00:00Z')] });
   const all = buildReport({ root, agentsDir, until: '2026-11-30T00:00:00Z' });
   assert.deepStrictEqual(all.callOverrides, { total: 2, withModel: 0, withEffort: 1 });
   const onlyB = buildReport({ root, agentsDir, project: 'project-b', until: '2026-11-30T00:00:00Z' });
@@ -270,13 +221,7 @@ test('callOverrides honour the time window and project filter', () => {
 });
 
 test('general-purpose: deterministic tool buckets, actual model, trigger source, haikuEdits', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  const skill = (ts, name) => ({
-    type: 'assistant',
-    timestamp: ts,
-    message: { id: `sk-${ts}`, content: [{ type: 'tool_use', id: `sk-${ts}`, name: 'Skill', input: { skill: name } }] },
-  });
+  const { root, agentsDir } = env();
   const command = (ts, name) => ({
     type: 'user',
     timestamp: ts,
@@ -284,34 +229,19 @@ test('general-purpose: deterministic tool buckets, actual model, trigger source,
   });
   makeSession(root, {
     dispatches: [
-      { id: 'gp1', agentType: 'general-purpose', isBuiltIn: true, trigger: skill('2026-11-05T00:50:00Z', 'fake-skill'), records: [
-        assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-haiku-5-5', effort: 'medium', tools: ['Read', 'Edit'] }),
-      ] },
-      { id: 'gp2', agentType: 'general-purpose', isBuiltIn: true, trigger: command('2026-11-05T01:50:00Z', '/fake-command'), records: [
-        assistant({ ts: '2026-11-05T02:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Read', 'Bash'] }),
-      ] },
-      { id: 'gp3', agentType: 'general-purpose', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-05T03:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Grep', 'Read'] }),
-      ] },
-      { id: 'gp4', agentType: 'general-purpose', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-05T04:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Write'] }),
-      ] },
+      one('gp1', 'general-purpose', '2026-11-05T01:00:00Z', HAIKU, 'medium', { isBuiltIn: true, trigger: skillTrigger('2026-11-05T00:50:00Z', 'fake-skill'), tools: ['Read', 'Edit'] }),
+      one('gp2', 'general-purpose', '2026-11-05T02:00:00Z', SONNET, 'medium', { isBuiltIn: true, trigger: command('2026-11-05T01:50:00Z', '/fake-command'), tools: ['Read', 'Bash'] }),
+      one('gp3', 'general-purpose', '2026-11-05T03:00:00Z', SONNET, 'medium', { isBuiltIn: true, tools: ['Grep', 'Read'] }),
+      one('gp4', 'general-purpose', '2026-11-05T04:00:00Z', SONNET, 'medium', { isBuiltIn: true, tools: ['Write'] }),
     ],
   });
   // A session that never started a skill or command: trigger is not determinable.
   makeSession(root, {
     session: 'session-0002',
-    dispatches: [
-      { id: 'gp5', agentType: 'general-purpose', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-05T05:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Read'] }),
-      ] },
-    ],
+    dispatches: [one('gp5', 'general-purpose', '2026-11-05T05:00:00Z', SONNET, 'medium', { isBuiltIn: true, tools: ['Read'] })],
   });
   const gp = buildReport({ root, agentsDir }).generalPurpose;
-  assert.strictEqual(gp.total, 5);
-  assert.deepStrictEqual(gp.buckets, { edits: 2, commandsOnly: 1, readOnly: 2 });
-  assert.deepStrictEqual(gp.byModel, { 'claude-haiku-5-5': 1, 'claude-sonnet-5-5': 4 });
-  assert.strictEqual(gp.haikuEdits, 1);
+  fields(gp, { total: 5, buckets: { edits: 2, commandsOnly: 1, readOnly: 2 }, byModel: { [HAIKU]: 1, [SONNET]: 4 }, haikuEdits: 1 });
   assert.strictEqual(gp.byTrigger['skill:fake-skill'], 1);
   // The most recently started skill/command before the call wins, so gp3 and gp4 inherit the command.
   assert.strictEqual(gp.byTrigger['command:/fake-command'], 3);
@@ -319,15 +249,8 @@ test('general-purpose: deterministic tool buckets, actual model, trigger source,
 });
 
 test('--json output is valid JSON with the documented shape and never leaks prompt or description text', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  makeSession(root, {
-    dispatches: [
-      { id: 'j1', agentType: 'dhpk:architect', callModel: 'opus', records: [
-        assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-opus-5-5', effort: 'low', tools: ['Read'] }),
-      ] },
-    ],
-  });
+  const { root, agentsDir } = env();
+  makeSession(root, { dispatches: [one('j1', 'dhpk:architect', '2026-11-05T01:00:00Z', OPUS, 'low', { callModel: 'opus', tools: ['Read'] })] });
   const json = cli(['--root', root, '--agents-dir', agentsDir, '--json']);
   assert.strictEqual(json.status, 0, json.stderr);
   const report = JSON.parse(json.stdout);
@@ -356,46 +279,34 @@ test('invalid CLI arguments exit 64 with a descriptive message', () => {
 });
 
 test('streaming reader: lines larger than a read chunk with multibyte text are parsed intact', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  const big = assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' });
+  const { root, agentsDir } = env();
+  const big = assistant({ ts: '2026-11-05T01:00:00Z', model: FABLE, effort: 'low' });
   big.padding = '漢字🙂'.repeat(60000); // ~600 KB on one line, crosses many 64 KB chunks
   makeSession(root, { dispatches: [{ id: 'big1', agentType: 'architect', records: [big] }] });
   const report = buildReport({ root, agentsDir });
-  assert.strictEqual(findAgent(report, 'architect', 'claude-fable-5-1', 'low').count, 1);
+  assert.strictEqual(findAgent(report, 'architect', FABLE, 'low').count, 1);
   assert.strictEqual(report.skipped.total, 0);
 });
 
 test('files whose mtime is older than --since are not opened', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  makeSession(root, {
-    dispatches: [
-      { id: 'm1', agentType: 'architect', records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-      { id: 'm2', agentType: 'architect', records: [assistant({ ts: '2026-11-05T02:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-    ],
-  });
+  const { root, agentsDir } = env();
+  makeSession(root, { dispatches: [arch('m1', '2026-11-05T01:00:00Z'), arch('m2', '2026-11-05T02:00:00Z')] });
   const old = new Date('2020-01-01T00:00:00Z');
   fs.utimesSync(path.join(root, '-fake-project-a', 'session-0001', 'subagents', 'agent-m2.jsonl'), old, old);
   const report = buildReport({ root, agentsDir, since: '2026-11-01' });
-  assert.strictEqual(findAgent(report, 'architect', 'claude-fable-5-1', 'low').count, 1);
+  assert.strictEqual(findAgent(report, 'architect', FABLE, 'low').count, 1);
   assert.strictEqual(report.skipped.total, 0, 'mtime pruning is not a skip');
-  assert.strictEqual(findAgent(buildReport({ root, agentsDir }), 'architect', 'claude-fable-5-1', 'low').count, 2);
+  assert.strictEqual(findAgent(buildReport({ root, agentsDir }), 'architect', FABLE, 'low').count, 2);
 });
 
 test('skipped is never silent: missingParent, unreadable, undated Agent calls, noAssistantTurn split from missingTranscript', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  makeSession(root, {
-    session: 'session-noparent',
-    skipParent: true,
-    dispatches: [{ id: 'np1', agentType: 'architect', records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] }],
-  });
+  const { root, agentsDir } = env();
+  makeSession(root, { session: 'session-noparent', skipParent: true, dispatches: [arch('np1', '2026-11-05T01:00:00Z')] });
   makeSession(root, {
     session: 'session-empty',
     dispatches: [
       { id: 'na1', agentType: 'architect', records: [{ type: 'user', timestamp: '2026-11-05T01:00:00Z', message: { role: 'user', content: 'x' } }] },
-      { id: 'mt1', agentType: 'architect', noTranscript: true, records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
+      arch('mt1', '2026-11-05T01:00:00Z', { noTranscript: true }),
     ],
     parentExtra: [{
       type: 'assistant',
@@ -404,10 +315,7 @@ test('skipped is never silent: missingParent, unreadable, undated Agent calls, n
     }],
   });
   const noWindow = buildReport({ root, agentsDir });
-  assert.strictEqual(noWindow.skipped.missingParent, 1);
-  assert.strictEqual(noWindow.skipped.noAssistantTurn, 1);
-  assert.strictEqual(noWindow.skipped.missingTranscript, 1);
-  assert.strictEqual(noWindow.skipped.undated, 0);
+  fields(noWindow.skipped, { missingParent: 1, noAssistantTurn: 1, missingTranscript: 1, undated: 0 });
   assert.strictEqual(noWindow.callOverrides.total, 3, 'without a window the undated call is still an Agent call');
   const windowed = buildReport({ root, agentsDir, since: '2026-11-01' });
   assert.strictEqual(windowed.skipped.undated, 1);
@@ -419,65 +327,46 @@ test('skipped is never silent: missingParent, unreadable, undated Agent calls, n
 
 test('unreadable directories are counted, not treated as empty', () => {
   if (typeof process.getuid === 'function' && process.getuid() === 0) return; // root ignores chmod
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  makeSession(root, {
-    dispatches: [{ id: 'u1', agentType: 'architect', records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] }],
-  });
+  const { root, agentsDir } = env();
+  makeSession(root, { dispatches: [arch('u1', '2026-11-05T01:00:00Z')] });
   const subDir = path.join(root, '-fake-project-a', 'session-0001', 'subagents');
   fs.chmodSync(subDir, 0o000);
   try {
     const report = buildReport({ root, agentsDir });
-    assert.strictEqual(report.skipped.unreadable, 1);
-    assert.strictEqual(report.skipped.total, 1);
+    fields(report.skipped, { unreadable: 1, total: 1 });
   } finally {
     fs.chmodSync(subDir, 0o755);
   }
 });
 
 test('names from logs are sanitized; trigger commands only come from harness invocation records', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   const userText = (ts, content, extra = {}) => ({ type: 'user', timestamp: ts, message: { role: 'user', content }, ...extra });
-  const skill = (ts, name) => ({
-    type: 'assistant',
-    timestamp: ts,
-    message: { id: `sk-${ts}`, content: [{ type: 'tool_use', id: `sk-${ts}`, name: 'Skill', input: { skill: name } }] },
-  });
   makeSession(root, {
     session: 's-real',
     dispatches: [
-      { id: 'r1', agentType: 'general-purpose', trigger: userText('2026-11-05T00:50:00Z', '<command-message>real</command-message>\n<command-name>/real-cmd</command-name>'),
-        records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium' })] },
+      one('r1', 'general-purpose', '2026-11-05T01:00:00Z', SONNET, 'medium', { trigger: userText('2026-11-05T00:50:00Z', '<command-message>real</command-message>\n<command-name>/real-cmd</command-name>') }),
     ],
   });
   makeSession(root, {
     session: 's-pasted',
     dispatches: [
-      { id: 'r2', agentType: 'general-purpose', trigger: userText('2026-11-05T00:50:00Z', `please look at this <command-name>/pasted</command-name> ${PROMPT_SENTINEL}`),
-        records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium' })] },
+      one('r2', 'general-purpose', '2026-11-05T01:00:00Z', SONNET, 'medium', { trigger: userText('2026-11-05T00:50:00Z', `please look at this <command-name>/pasted</command-name> ${PROMPT_SENTINEL}`) }),
     ],
   });
   makeSession(root, {
     session: 's-meta',
     dispatches: [
-      { id: 'r3', agentType: 'general-purpose', trigger: userText('2026-11-05T00:50:00Z', '<command-name>/metaonly</command-name>', { isMeta: true }),
-        records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium' })] },
+      one('r3', 'general-purpose', '2026-11-05T01:00:00Z', SONNET, 'medium', { trigger: userText('2026-11-05T00:50:00Z', '<command-name>/metaonly</command-name>', { isMeta: true }) }),
     ],
   });
   makeSession(root, {
     session: 's-badskill',
     dispatches: [
-      { id: 'r4', agentType: 'general-purpose', trigger: skill('2026-11-05T00:50:00Z', 'bad skill name with spaces'),
-        records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium' })] },
+      one('r4', 'general-purpose', '2026-11-05T01:00:00Z', SONNET, 'medium', { trigger: skillTrigger('2026-11-05T00:50:00Z', 'bad skill name with spaces') }),
     ],
   });
-  makeSession(root, {
-    session: 's-badnames',
-    dispatches: [
-      { id: 'r5', agentType: 'evil agent\nname', records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'model with space', effort: 'x'.repeat(200) })] },
-    ],
-  });
+  makeSession(root, { session: 's-badnames', dispatches: [one('r5', 'evil agent\nname', '2026-11-05T01:00:00Z', 'model with space', 'x'.repeat(200))] });
   const report = buildReport({ root, agentsDir });
   const triggers = report.generalPurpose.byTrigger;
   assert.strictEqual(triggers['command:/real-cmd'], 1);
@@ -487,26 +376,20 @@ test('names from logs are sanitized; trigger commands only come from harness inv
   assert.ok(!JSON.stringify(report).includes('metaonly'));
   const entry = report.byAgent.find((e) => e.agentType === 'other');
   assert.ok(entry, 'unsafe agentType bucketed as other');
-  assert.strictEqual(entry.model, 'other');
-  assert.strictEqual(entry.effort, 'other');
-  assert.strictEqual(entry.estimatedCost, 'unknown');
+  fields(entry, { model: 'other', effort: 'other', estimatedCost: 'unknown' });
   assert.ok(!JSON.stringify(report).includes('evil'));
 });
 
 test('a meta without toolUseId is counted and its trigger is unknown', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   makeSession(root, {
     dispatches: [
-      { id: 'nt1', agentType: 'general-purpose', noToolUseId: true,
-        trigger: { type: 'assistant', timestamp: '2026-11-05T00:50:00Z', message: { id: 'sk', content: [{ type: 'tool_use', id: 'sk', name: 'Skill', input: { skill: 'fake-skill' } }] } },
-        records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Read'] })] },
+      one('nt1', 'general-purpose', '2026-11-05T01:00:00Z', SONNET, 'medium', { noToolUseId: true, trigger: { type: 'assistant', timestamp: '2026-11-05T00:50:00Z', message: { id: 'sk', content: [{ type: 'tool_use', id: 'sk', name: 'Skill', input: { skill: 'fake-skill' } }] } }, tools: ['Read'] }),
     ],
   });
   const report = buildReport({ root, agentsDir });
-  assert.strictEqual(findAgent(report, 'general-purpose', 'claude-sonnet-5-5', 'medium').count, 1);
-  assert.strictEqual(report.generalPurpose.total, 1);
-  assert.deepStrictEqual(report.generalPurpose.byTrigger, { unknown: 1 });
+  assert.strictEqual(findAgent(report, 'general-purpose', SONNET, 'medium').count, 1);
+  fields(report.generalPurpose, { total: 1, byTrigger: { unknown: 1 } });
 });
 
 test('--since later than --until is a usage error (exit 64)', () => {
@@ -517,23 +400,20 @@ test('--since later than --until is a usage error (exit 64)', () => {
 });
 
 test('modelMatches compares whole tokens of the alias family, not substrings', () => {
-  assert.strictEqual(modelMatches('opus', 'claude-opus-5-5'), true);
+  assert.strictEqual(modelMatches('opus', OPUS), true);
   assert.strictEqual(modelMatches('opus', 'claude-opusplus-1'), false);
-  assert.strictEqual(modelMatches('opus', 'claude-fable-5-1'), false);
-  assert.strictEqual(modelMatches('claude-opus-5-5', 'claude-opus-5-5'), true);
+  assert.strictEqual(modelMatches('opus', FABLE), false);
+  assert.strictEqual(modelMatches(OPUS, OPUS), true);
   assert.strictEqual(modelMatches('haiku', 'claude-3-haiku-20240307'), true);
-  assert.strictEqual(modelMatches('sonnet', 'claude-sonnet-5-5'), true);
+  assert.strictEqual(modelMatches('sonnet', SONNET), true);
 });
 
 test('effort mismatch is ignored when the actual effort is null', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  makeSession(root, {
-    dispatches: [{ id: 'ne1', agentType: 'architect', records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: undefined })] }],
-  });
+  const { root, agentsDir } = env();
+  makeSession(root, { dispatches: [one('ne1', 'architect', '2026-11-05T01:00:00Z', FABLE, undefined)] });
   const report = buildReport({ root, agentsDir });
   assert.deepStrictEqual(report.mismatches, []);
-  assert.ok(findAgent(report, 'architect', 'claude-fable-5-1', null));
+  assert.ok(findAgent(report, 'architect', FABLE, null));
 });
 
 // Fixed usage fixture for #1331: every token class present, cache writes split
@@ -546,24 +426,25 @@ const CACHE_FIXTURE_USAGE = Object.freeze({
   cache_creation: { ephemeral_5m_input_tokens: 200000, ephemeral_1h_input_tokens: 100000 },
 });
 
+// Assert every listed property of `actual` against its expected value.
+function fields(actual, expected) {
+  for (const [key, value] of Object.entries(expected)) assert.deepStrictEqual(actual[key], value, key);
+}
+
+function nears(actual, expected) {
+  for (const [key, value] of Object.entries(expected)) near(actual[key], value, key);
+}
+
 function near(actual, expected, label) {
   assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: ${actual} != ${expected}`);
 }
 
 test('cost includes input, output, cache read and both cache-write TTLs at their own rates', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
-  makeSession(root, {
-    dispatches: [{ id: 'c1', agentType: 'Explore', records: [
-      assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-opus-5-5', effort: 'medium', usage: CACHE_FIXTURE_USAGE }),
-    ] }],
-  });
+  const { root, agentsDir } = env();
+  makeSession(root, { dispatches: [one('c1', 'Explore', '2026-11-05T01:00:00Z', OPUS, 'medium', { usage: CACHE_FIXTURE_USAGE })] });
   const report = buildReport({ root, agentsDir });
-  const entry = findAgent(report, 'Explore', 'claude-opus-5-5', 'medium');
-  assert.strictEqual(entry.usage.cacheReadTokens, 1000000);
-  assert.strictEqual(entry.usage.cacheCreationTokens, 300000);
-  assert.strictEqual(entry.usage.cacheWrite5mTokens, 200000);
-  assert.strictEqual(entry.usage.cacheWrite1hTokens, 100000);
+  const entry = findAgent(report, 'Explore', OPUS, 'medium');
+  fields(entry.usage, { cacheReadTokens: 1000000, cacheCreationTokens: 300000, cacheWrite5mTokens: 200000, cacheWrite1hTokens: 100000 });
   const b = entry.estimatedCostBreakdown;
   near(b.input, 0.004, 'input'); // 1000 * $4/M
   near(b.output, 0.04, 'output'); // 2000 * $20/M
@@ -576,16 +457,13 @@ test('cost includes input, output, cache read and both cache-write TTLs at their
 });
 
 test('haiku long-prompt rate applies when cache reads push the prompt over the threshold', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   makeSession(root, {
-    dispatches: [{ id: 'h1', agentType: 'Explore', records: [
-      assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-haiku-5-5', effort: 'low', usage: {
+    dispatches: [one('h1', 'Explore', '2026-11-05T01:00:00Z', HAIKU, 'low', { usage: {
         input_tokens: 1000, output_tokens: 1000, cache_read_input_tokens: 150000, cache_creation_input_tokens: 0,
-      } }),
-    ] }],
+      } })],
   });
-  const b = findAgent(buildReport({ root, agentsDir }), 'Explore', 'claude-haiku-5-5', 'low').estimatedCostBreakdown;
+  const b = findAgent(buildReport({ root, agentsDir }), 'Explore', HAIKU, 'low').estimatedCostBreakdown;
   near(b.input, 0.0005, 'input'); // 1000 * $0.50/M
   near(b.cacheRead, 0.0075, 'cacheRead'); // 150,000 * $0.05/M
   near(b.output, 0.0025, 'output'); // 1000 * $2.50/M
@@ -593,43 +471,29 @@ test('haiku long-prompt rate applies when cache reads push the prompt over the t
 });
 
 test('cache writes without a TTL breakdown are priced as 5-minute writes', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   makeSession(root, {
-    dispatches: [{ id: 'w1', agentType: 'fast-worker', records: [
-      assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium', usage: {
+    dispatches: [one('w1', 'fast-worker', '2026-11-05T01:00:00Z', SONNET, 'medium', { usage: {
         input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 400000,
-      } }),
-    ] }],
+      } })],
   });
-  const entry = findAgent(buildReport({ root, agentsDir }), 'fast-worker', 'claude-sonnet-5-5', 'medium');
-  assert.strictEqual(entry.usage.cacheWrite5mTokens, 400000);
-  assert.strictEqual(entry.usage.cacheWrite1hTokens, 0);
+  const entry = findAgent(buildReport({ root, agentsDir }), 'fast-worker', SONNET, 'medium');
+  fields(entry.usage, { cacheWrite5mTokens: 400000, cacheWrite1hTokens: 0 });
   near(entry.estimatedCostBreakdown.cacheWrite5m, 1.0, 'cacheWrite5m'); // 400,000 * $2.50/M
   near(entry.estimatedCostBreakdown.cacheWrite1h, 0, 'cacheWrite1h');
 });
 
 test('report cost totals sum priced groups and count unpriced groups instead of treating them as 0', () => {
-  const root = mkdtemp();
-  const agentsDir = makeAgentsDir();
+  const { root, agentsDir } = env();
   makeSession(root, {
     dispatches: [
-      { id: 't1', agentType: 'Explore', records: [
-        assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-opus-5-5', effort: 'medium', usage: CACHE_FIXTURE_USAGE }),
-      ] },
-      { id: 't2', agentType: 'Explore', records: [
-        assistant({ ts: '2026-11-05T02:00:00Z', model: 'claude-unpriced-9-9', effort: 'medium', usage: CACHE_FIXTURE_USAGE }),
-      ] },
+      one('t1', 'Explore', '2026-11-05T01:00:00Z', OPUS, 'medium', { usage: CACHE_FIXTURE_USAGE }),
+      one('t2', 'Explore', '2026-11-05T02:00:00Z', 'claude-unpriced-9-9', 'medium', { usage: CACHE_FIXTURE_USAGE }),
     ],
   });
   const report = buildReport({ root, agentsDir });
   const t = report.costTotals;
-  near(t.input, 0.004, 'input');
-  near(t.output, 0.04, 'output');
-  near(t.cacheRead, 0.2, 'cacheRead');
-  near(t.cacheWrite5m, 1.0, 'cacheWrite5m');
-  near(t.cacheWrite1h, 0.8, 'cacheWrite1h');
-  near(t.total, 2.044, 'total');
+  nears(t, { input: 0.004, output: 0.04, cacheRead: 0.2, cacheWrite5m: 1.0, cacheWrite1h: 0.8, total: 2.044 });
   assert.strictEqual(t.unpricedGroups, 1);
   assert.strictEqual(findAgent(report, 'Explore', 'claude-unpriced-9-9', 'medium').estimatedCostBreakdown, 'unknown');
 
@@ -660,21 +524,13 @@ function hostRoot(which) {
   if (which === 'a') {
     makeSession(root, {
       dispatches: [
-        { id: 'a1', agentType: 'architect', records: [assistant({ ts: '2026-11-05T01:00:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-        { id: 'a2', agentType: 'architect', callEffort: 'low', records: [
-          assistant({ ts: '2026-11-05T02:00:00Z', model: 'claude-fable-5-1', effort: 'low', usage: { input_tokens: 2000, output_tokens: 100 } }),
-        ] },
-        { id: 'dup1', agentType: 'dhpk:architect', callModel: 'opus', callEffort: 'high', records: [
-          assistant({ ts: '2026-11-05T03:00:00Z', model: 'claude-opus-5-5', effort: 'high' }),
-        ] },
-        { id: 'h1', agentType: 'Explore', records: [assistant({ ts: '2026-11-05T04:00:00Z', model: 'claude-haiku-5-5', effort: 'low', usage: LONG_PROMPT_A })] },
-        { id: 'u1', agentType: 'Explore', records: [assistant({ ts: '2026-11-05T05:00:00Z', model: 'claude-unpriced-9-9', effort: 'medium' })] },
-        { id: 'gp1', agentType: 'general-purpose', trigger: skillTrigger('2026-11-05T06:00:00Z', 'fake-skill'), records: [
-          assistant({ ts: '2026-11-05T06:10:00Z', model: 'claude-haiku-5-5', effort: 'medium', tools: ['Read', 'Edit'] }),
-        ] },
-        { id: 'gp2', agentType: 'general-purpose', records: [
-          assistant({ ts: '2026-11-05T07:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Read'] }),
-        ] },
+        arch('a1', '2026-11-05T01:00:00Z'),
+        one('a2', 'architect', '2026-11-05T02:00:00Z', FABLE, 'low', { callEffort: 'low', usage: { input_tokens: 2000, output_tokens: 100 } }),
+        one('dup1', 'dhpk:architect', '2026-11-05T03:00:00Z', OPUS, 'high', { callModel: 'opus', callEffort: 'high' }),
+        one('h1', 'Explore', '2026-11-05T04:00:00Z', HAIKU, 'low', { usage: LONG_PROMPT_A }),
+        one('u1', 'Explore', '2026-11-05T05:00:00Z', 'claude-unpriced-9-9', 'medium'),
+        one('gp1', 'general-purpose', '2026-11-05T06:10:00Z', HAIKU, 'medium', { trigger: skillTrigger('2026-11-05T06:00:00Z', 'fake-skill'), tools: ['Read', 'Edit'] }),
+        one('gp2', 'general-purpose', '2026-11-05T07:00:00Z', SONNET, 'medium', { tools: ['Read'] }),
       ],
     });
     // A corrupt meta so that skipped.total is non-zero on this host.
@@ -682,17 +538,11 @@ function hostRoot(which) {
   } else {
     makeSession(root, {
       dispatches: [
-        { id: 'b1', agentType: 'architect', records: [assistant({ ts: '2026-11-05T01:30:00Z', model: 'claude-fable-5-1', effort: 'low' })] },
-        { id: 'dup1', agentType: 'dhpk:architect', callModel: 'opus', records: [
-          assistant({ ts: '2026-11-05T03:30:00Z', model: 'claude-opus-5-5', effort: 'high' }),
-        ] },
-        { id: 'h1', agentType: 'Explore', records: [assistant({ ts: '2026-11-05T04:30:00Z', model: 'claude-haiku-5-5', effort: 'low', usage: LONG_PROMPT_B })] },
-        { id: 'gp1', agentType: 'general-purpose', trigger: { type: 'user', timestamp: '2026-11-05T06:00:00Z', message: { role: 'user', content: '<command-name>/fake-command</command-name>' } }, records: [
-          assistant({ ts: '2026-11-05T06:10:00Z', model: 'claude-haiku-5-5', effort: 'medium', tools: ['Write'] }),
-        ] },
-        { id: 'gp2', agentType: 'general-purpose', records: [
-          assistant({ ts: '2026-11-05T07:00:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Bash'] }),
-        ] },
+        arch('b1', '2026-11-05T01:30:00Z'),
+        one('dup1', 'dhpk:architect', '2026-11-05T03:30:00Z', OPUS, 'high', { callModel: 'opus' }),
+        one('h1', 'Explore', '2026-11-05T04:30:00Z', HAIKU, 'low', { usage: LONG_PROMPT_B }),
+        one('gp1', 'general-purpose', '2026-11-05T06:10:00Z', HAIKU, 'medium', { trigger: { type: 'user', timestamp: '2026-11-05T06:00:00Z', message: { role: 'user', content: '<command-name>/fake-command</command-name>' } }, tools: ['Write'] }),
+        one('gp2', 'general-purpose', '2026-11-05T07:00:00Z', SONNET, 'medium', { tools: ['Bash'] }),
       ],
     });
   }
@@ -734,14 +584,11 @@ function twoHosts() {
 test('single-host --json --host includes schemaVersion, host, and a sha256 declaredTiersDigest without paths', () => {
   const agentsDir = makeAgentsDir();
   const report = hostJson('host-a', 'a', agentsDir);
-  assert.strictEqual(report.schemaVersion, 2);
-  assert.strictEqual(report.host, 'host-a');
+  fields(report, { schemaVersion: 2, host: 'host-a' });
   assert.match(report.declaredTiersDigest, /^[0-9a-f]{64}$/);
   assert.ok(!JSON.stringify(report).includes(agentsDir), 'agents dir path leaked');
   assert.strictEqual(hostJson('host-b', 'b', agentsDir).declaredTiersDigest, report.declaredTiersDigest);
-  const other = path.join(mkdtemp(), 'agents');
-  fs.mkdirSync(other);
-  fs.writeFileSync(path.join(other, 'architect.md'), '---\nname: architect\nmodel: opus\neffort: low\n---\nbody\n');
+  const other = agentsDirOf([['architect', 'opus', 'low']]);
   assert.notStrictEqual(hostJson('host-a', 'a', other).declaredTiersDigest, report.declaredTiersDigest);
   assert.strictEqual(hostJson(null, 'a', agentsDir).host, null);
   assert.strictEqual(cli(['--root', mkdtemp(), '--host', 'bad/host']).status, 64);
@@ -751,14 +598,11 @@ test('single-host --json --host includes schemaVersion, host, and a sha256 decla
 test('two-host merge sums byAgent, costTotals, callOverrides, skipped, noDeclaredTier and generalPurpose with nested maps', () => {
   const [a, b] = twoHosts();
   const m = mergedJson([a, b]);
-  assert.strictEqual(m.schemaVersion, 2);
-  assert.deepStrictEqual(m.window, a.window);
-  assert.deepStrictEqual(m.pricing, a.pricing);
+  fields(m, { schemaVersion: 2, window: a.window, pricing: a.pricing });
 
-  const arch = findAgent(m, 'architect', 'claude-fable-5-1', 'low');
+  const arch = findAgent(m, 'architect', FABLE, 'low');
   assert.strictEqual(arch.count, 3);
-  assert.strictEqual(arch.usage.inputTokens, 4000);
-  assert.strictEqual(arch.usage.outputTokens, 1100);
+  fields(arch.usage, { inputTokens: 4000, outputTokens: 1100 });
   near(arch.estimatedCost, 0.095, 'architect cost'); // 0.035 + 0.025 on host-a, 0.035 on host-b
   near(arch.estimatedCostBreakdown.input, 0.04, 'architect input cost');
   near(arch.estimatedCostBreakdown.total, 0.095, 'architect breakdown total');
@@ -770,8 +614,7 @@ test('two-host merge sums byAgent, costTotals, callOverrides, skipped, noDeclare
   }, {});
   for (const group of m.byAgent) {
     const rows = [a, b].map((r) => findAgent(r, group.agentType, group.model, group.effort)).filter(Boolean);
-    assert.strictEqual(group.count, rows.reduce((n, r) => n + r.count, 0));
-    assert.deepStrictEqual(group.usage, sumKeys(rows, (r) => r.usage));
+    fields(group, { count: rows.reduce((n, r) => n + r.count, 0), usage: sumKeys(rows, (r) => r.usage) });
     if (group.estimatedCost === 'unknown') continue;
     near(group.estimatedCost, rows.reduce((n, r) => n + r.estimatedCost, 0), `${group.agentType} cost`);
     for (const [k, v] of Object.entries(sumKeys(rows, (r) => r.estimatedCostBreakdown))) {
@@ -785,37 +628,26 @@ test('two-host merge sums byAgent, costTotals, callOverrides, skipped, noDeclare
     near(m.costTotals[key], a.costTotals[key] + b.costTotals[key], `costTotals.${key}`);
   }
   assert.strictEqual(m.costTotals.unpricedGroups, 1, 'recounted on merged groups');
-  assert.deepStrictEqual(m.callOverrides, { total: 12, withModel: 2, withEffort: 2 });
-  assert.strictEqual(m.noDeclaredTier, a.noDeclaredTier + b.noDeclaredTier);
-  assert.strictEqual(m.noDeclaredTier, 7);
-  assert.deepStrictEqual(m.skipped, sumKeys([a, b], (r) => r.skipped));
-  assert.strictEqual(m.skipped.corruptJson, 1);
-  assert.strictEqual(m.skipped.total, 1);
+  fields(m, { callOverrides: { total: 12, withModel: 2, withEffort: 2 }, noDeclaredTier: a.noDeclaredTier + b.noDeclaredTier });
+  fields(m, { noDeclaredTier: 7, skipped: sumKeys([a, b], (r) => r.skipped) });
+  fields(m.skipped, { corruptJson: 1, total: 1 });
 
   const gp = m.generalPurpose;
-  assert.strictEqual(gp.total, 4);
-  assert.deepStrictEqual(gp.buckets, { edits: 2, commandsOnly: 1, readOnly: 1 });
-  assert.deepStrictEqual(gp.byModel, { 'claude-haiku-5-5': 2, 'claude-sonnet-5-5': 2 });
-  assert.deepStrictEqual(gp.byTrigger, { 'skill:fake-skill': 2, 'command:/fake-command': 2 });
-  assert.strictEqual(gp.haikuEdits, 2);
-  assert.deepStrictEqual(gp.builtinCommand, {
-    total: 0,
-    buckets: { edits: 0, commandsOnly: 0, readOnly: 0 },
-    byModel: {},
-    byTrigger: {},
-  });
-  assert.deepStrictEqual(gp.roleCandidates, {
-    total: 4,
-    buckets: { edits: 2, commandsOnly: 1, readOnly: 1 },
-    byModel: { 'claude-haiku-5-5': 2, 'claude-sonnet-5-5': 2 },
+  fields(gp, {
+    total: 4, buckets: { edits: 2, commandsOnly: 1, readOnly: 1 }, byModel: { [HAIKU]: 2, [SONNET]: 2 },
+    byTrigger: { 'skill:fake-skill': 2, 'command:/fake-command': 2 }, haikuEdits: 2,
+    builtinCommand: { total: 0, buckets: { edits: 0, commandsOnly: 0, readOnly: 0 }, byModel: {}, byTrigger: {} },
+    roleCandidates: {
+    total: 4, buckets: { edits: 2, commandsOnly: 1, readOnly: 1 }, byModel: { [HAIKU]: 2, [SONNET]: 2 },
     byTrigger: { 'skill:fake-skill': 2, 'command:/fake-command': 2 },
+  },
   });
 });
 
 test('merge never recomputes cost: the Haiku long-prompt group equals the sum of the host costs', () => {
   const [a, b] = twoHosts();
   const m = mergedJson([a, b]);
-  const haiku = findAgent(m, 'Explore', 'claude-haiku-5-5', 'low');
+  const haiku = findAgent(m, 'Explore', HAIKU, 'low');
   assert.strictEqual(haiku.count, 2);
   near(haiku.estimatedCost, 0.0105 + 0.01325, 'haiku merged cost'); // each host priced at the long-prompt rate
   assert.ok(haiku.estimatedCost > 0.01, 'a base-rate recompute from the merged tokens would be ~0.0048');
@@ -826,14 +658,12 @@ test('merge never recomputes cost: the Haiku long-prompt group equals the sum of
 test('unknown cost stays unknown: one unknown contributor makes the merged group unknown and unpricedGroups is recounted', () => {
   const [a, b] = twoHosts();
   const forced = JSON.parse(JSON.stringify(b));
-  const haiku = findAgent(forced, 'Explore', 'claude-haiku-5-5', 'low');
+  const haiku = findAgent(forced, 'Explore', HAIKU, 'low');
   haiku.estimatedCost = null;
   haiku.estimatedCostBreakdown = 'unknown';
   const m = mergedJson([a, forced]);
-  const merged = findAgent(m, 'Explore', 'claude-haiku-5-5', 'low');
-  assert.strictEqual(merged.count, 2);
-  assert.strictEqual(merged.estimatedCost, 'unknown');
-  assert.strictEqual(merged.estimatedCostBreakdown, 'unknown');
+  const merged = findAgent(m, 'Explore', HAIKU, 'low');
+  fields(merged, { count: 2, estimatedCost: 'unknown', estimatedCostBreakdown: 'unknown' });
   assert.strictEqual(findAgent(m, 'Explore', 'claude-unpriced-9-9', 'medium').estimatedCost, 'unknown');
   assert.strictEqual(m.costTotals.unpricedGroups, 2);
   const text = mergeCli([a, forced]);
@@ -865,7 +695,7 @@ test('merge rejects inputs whose since, until, timezone, or pricing differ (exit
   assert.strictEqual(pricing.status, 1);
   assert.match(pricing.stderr, /pricing/);
   const nestedPrice = JSON.parse(JSON.stringify(b));
-  nestedPrice.pricing.models['claude-haiku-5-5'].longPrompt.threshold = 1;
+  nestedPrice.pricing.models[HAIKU].longPrompt.threshold = 1;
   assert.strictEqual(mergeCli([a, nestedPrice]).status, 1, 'nested price differences count');
 });
 
@@ -917,24 +747,17 @@ test('merged mismatches keep their host because agentId is only unique per host'
   const m = mergedJson([a, b]);
   assert.strictEqual(m.mismatches.length, 7);
   assert.deepStrictEqual(
-    m.mismatches
-      .map((x) => [x.host, x.agentId, x.agentType, x.fields])
-      .sort((x, y) => `${x[0]}:${x[1]}`.localeCompare(`${y[0]}:${y[1]}`)),
+    m.mismatches .map((x) => [x.host, x.agentId, x.agentType, x.fields]).sort((x, y) => `${x[0]}:${x[1]}`.localeCompare(`${y[0]}:${y[1]}`)),
     [
-      ['host-a', 'dup1', 'dhpk:architect', ['model']],
-      ['host-a', 'gp1', 'general-purpose', ['model']],
-      ['host-a', 'gp2', 'general-purpose', ['model']],
-      ['host-a', 'u1', 'Explore', ['model']],
-      ['host-b', 'dup1', 'dhpk:architect', ['model', 'effort']],
-      ['host-b', 'gp1', 'general-purpose', ['model']],
+      ['host-a', 'dup1', 'dhpk:architect', ['model']], ['host-a', 'gp1', 'general-purpose', ['model']],
+      ['host-a', 'gp2', 'general-purpose', ['model']], ['host-a', 'u1', 'Explore', ['model']],
+      ['host-b', 'dup1', 'dhpk:architect', ['model', 'effort']], ['host-b', 'gp1', 'general-purpose', ['model']],
       ['host-b', 'gp2', 'general-purpose', ['model']],
     ]
   );
   const arch = m.mismatches.filter((x) => x.agentType === 'dhpk:architect');
-  assert.strictEqual(arch[0].actualModel, 'claude-opus-5-5');
-  assert.strictEqual(arch[0].callEffort, 'high');
-  assert.strictEqual(arch[1].actualModel, 'claude-opus-5-5');
-  assert.strictEqual(arch[1].callEffort, null);
+  fields(arch[0], { actualModel: OPUS, callEffort: 'high' });
+  fields(arch[1], { actualModel: OPUS, callEffort: null });
   assert.strictEqual(m.escalations.dispatches.length, 1);
   assert.deepStrictEqual(
     [m.escalations.dispatches[0].host, m.escalations.dispatches[0].agentId, m.escalations.dispatches[0].fields],
@@ -951,15 +774,15 @@ test('merge reports sources and marks declaredTiers consistent or mixed from the
   const a = hostJson('host-a', 'a', agentsDir);
   const b = hostJson('host-b', 'b', agentsDir);
   const same = mergedJson([a, b]);
-  assert.strictEqual(same.declaredTiers, 'consistent');
-  assert.deepStrictEqual(same.sources, [
+  fields(same, {
+    declaredTiers: 'consistent',
+    sources: [
     { host: 'host-a', declaredTiersDigest: a.declaredTiersDigest, skippedTotal: 1 },
     { host: 'host-b', declaredTiersDigest: b.declaredTiersDigest, skippedTotal: 0 },
-  ]);
+  ],
+  });
 
-  const otherAgents = path.join(mkdtemp(), 'agents');
-  fs.mkdirSync(otherAgents);
-  fs.writeFileSync(path.join(otherAgents, 'architect.md'), '---\nname: architect\nmodel: opus\neffort: low\n---\nbody\n');
+  const otherAgents = agentsDirOf([['architect', 'opus', 'low']]);
   const c = hostJson('host-c', 'b', otherAgents);
   assert.notStrictEqual(c.declaredTiersDigest, a.declaredTiersDigest);
   const mixed = mergedJson([a, c]);
@@ -1066,7 +889,7 @@ test('merge rejects byAgent groups with missing or malformed usage or cost break
   };
   for (const [name, mutate] of Object.entries(mutations)) {
     const broken = clone(b);
-    mutate(findAgent(broken, 'architect', 'claude-fable-5-1', 'low'));
+    mutate(findAgent(broken, 'architect', FABLE, 'low'));
     assertRejected(mergeCli([a, broken]), name);
     assertRejected(mergeCli([a, broken], ['--json']), `${name} (json)`);
   }
@@ -1109,9 +932,8 @@ test('merge keeps keys such as __proto__ and constructor out of the prototype ch
   assert.strictEqual(ctor.status, 0, ctor.stderr);
   const merged = JSON.parse(ctor.stdout);
   assert.strictEqual(Object.getOwnPropertyDescriptor(merged.generalPurpose.byModel, 'constructor').value, 5);
-  assert.strictEqual(merged.generalPurpose.byModel['claude-haiku-5-5'], 2);
-  assert.strictEqual(({}).constructor, Object);
-  assert.strictEqual(({}).polluted, undefined);
+  assert.strictEqual(merged.generalPurpose.byModel[HAIKU], 2);
+  fields({}, { constructor: Object, polluted: undefined });
   const inProcess = mergeReports([JSON.parse(withKey(a, 'constructor', 2)), JSON.parse(withKey(b, 'constructor', 3))]);
   assert.strictEqual(Object.getPrototypeOf(inProcess.generalPurpose.byModel), Object.prototype);
   assert.strictEqual(inProcess.generalPurpose.byModel.hasOwnProperty('constructor'), true);
@@ -1152,12 +974,12 @@ test('estimatedCost "unknown" as a string stays unknown whatever the breakdown h
   const [a, b] = twoHosts();
   for (const breakdown of ['unknown', null, undefined, 'keep']) {
     const forced = clone(b);
-    const group = findAgent(forced, 'Explore', 'claude-haiku-5-5', 'low');
+    const group = findAgent(forced, 'Explore', HAIKU, 'low');
     group.estimatedCost = 'unknown';
     if (breakdown === undefined) delete group.estimatedCostBreakdown;
     else if (breakdown !== 'keep') group.estimatedCostBreakdown = breakdown;
     const m = mergedJson([a, forced]);
-    const merged = findAgent(m, 'Explore', 'claude-haiku-5-5', 'low');
+    const merged = findAgent(m, 'Explore', HAIKU, 'low');
     assert.strictEqual(merged.count, 2, String(breakdown));
     assert.strictEqual(merged.estimatedCost, 'unknown', String(breakdown));
     assert.strictEqual(merged.estimatedCostBreakdown, 'unknown', String(breakdown));
@@ -1197,7 +1019,7 @@ function sizedRecords(turns, peakPrompt, startHour = 1) {
     out.push(assistant({
       ts,
       id: `sz-${startHour}-${i}`,
-      model: 'claude-sonnet-5-5',
+      model: SONNET,
       effort: 'medium',
       usage: { input_tokens: i === turns - 1 ? peakPrompt : 10, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
     }));
@@ -1217,12 +1039,8 @@ function sizedReport(specs, extraArgs = [], host = 'host-s') {
 
 test('oversized: flags by turns only, by context only, or both; exactly at the thresholds is not flagged', () => {
   const report = sizedReport([
-    { id: 'turns-only', turns: 121, peak: 1000 },
-    { id: 'ctx-only', turns: 3, peak: 200001 },
-    { id: 'both', turns: 130, peak: 250000 },
-    { id: 'edge-turns', turns: 120, peak: 1000 },
-    { id: 'edge-ctx', turns: 3, peak: 200000 },
-    { id: 'small', turns: 2, peak: 500 },
+    { id: 'turns-only', turns: 121, peak: 1000 }, { id: 'ctx-only', turns: 3, peak: 200001 }, { id: 'both', turns: 130, peak: 250000 },
+    { id: 'edge-turns', turns: 120, peak: 1000 }, { id: 'edge-ctx', turns: 3, peak: 200000 }, { id: 'small', turns: 2, peak: 500 },
   ]);
   assert.deepStrictEqual(report.oversized.thresholds, { turns: 120, promptTokens: 200000 });
   const rows = report.oversized.dispatches;
@@ -1231,9 +1049,7 @@ test('oversized: flags by turns only, by context only, or both; exactly at the t
   assert.deepStrictEqual(rows.map((r) => r.turns), [130, 3, 121]);
   assert.deepStrictEqual(rows.map((r) => r.peakPromptTokens), [250000, 200001, 1000]);
   assert.deepStrictEqual(Object.keys(rows[0]).sort(), ['agentId', 'agentType', 'complete', 'effort', 'model', 'peakPromptTokens', 'reasons', 'turns', 'usageMissingTurns']);
-  assert.strictEqual(rows[0].agentType, 'fast-worker');
-  assert.strictEqual(rows[0].model, 'claude-sonnet-5-5');
-  assert.strictEqual(rows[0].effort, 'medium');
+  fields(rows[0], { agentType: 'fast-worker', model: SONNET, effort: 'medium' });
   assert.ok(!JSON.stringify(report).includes(PROMPT_SENTINEL));
 });
 
@@ -1272,10 +1088,7 @@ test('oversized: merge concatenates with host, sorts by peak desc, agentType, ag
   const m = mergedJson([a, b]);
   assert.deepStrictEqual(m.oversized.thresholds, { turns: 120, promptTokens: 200000 });
   assert.deepStrictEqual(m.oversized.dispatches.map((d) => [d.host, d.agentId, d.peakPromptTokens]), [
-    ['host-a', 'x2', 300000],
-    ['host-b', 'y1', 220000],
-    ['host-a', 'x1', 1000],
-    ['host-b', 'x1', 1000],
+    ['host-a', 'x2', 300000], ['host-b', 'y1', 220000], ['host-a', 'x1', 1000], ['host-b', 'x1', 1000],
   ]);
   assert.deepStrictEqual(m.oversized.dispatches[2].reasons, ['turns']);
   assert.deepStrictEqual(Object.keys(m.oversized.dispatches[0]).sort(),
@@ -1346,6 +1159,8 @@ function noUsage(record) {
   return copy;
 }
 
+const rootJson = (root) => JSON.parse(runRoot(root, ['--json']).stdout);
+
 function runRoot(root, extra = []) {
   const r = cli(['--root', root, '--agents-dir', makeAgentsDir(), '--host', 'host-s', ...extra], { TZ: 'UTC' });
   assert.strictEqual(r.status, 0, r.stderr);
@@ -1355,8 +1170,7 @@ function runRoot(root, extra = []) {
 test('oversized: JSON names the metric and every listed entry says it is complete when all turns carry usage', () => {
   const report = sizedReport([{ id: 'ctx', turns: 3, peak: 200001 }]);
   assert.strictEqual(report.oversized.metric, METRIC);
-  assert.strictEqual(report.oversized.dispatches[0].complete, true);
-  assert.strictEqual(report.oversized.dispatches[0].usageMissingTurns, 0);
+  fields(report.oversized.dispatches[0], { complete: true, usageMissingTurns: 0 });
 });
 
 test('oversized: duplicated message ids count once for turns and for the peak (last duplicate wins)', () => {
@@ -1365,12 +1179,12 @@ test('oversized: duplicated message ids count once for turns and for the peak (l
   const records = sizedRecords(120, 1000);
   const root = mkdtemp();
   makeSession(root, { dispatches: [{ id: 'dup', agentType: 'fast-worker', records: [...records, withUsage(records[119], 1000), withUsage(records[119], 1000), withUsage(records[119], 1000)] }] });
-  assert.deepStrictEqual(JSON.parse(runRoot(root, ['--json']).stdout).oversized.dispatches, []);
+  assert.deepStrictEqual(rootJson(root).oversized.dispatches, []);
   // Repeats of one id: the peak is that id's last usage once, not a sum or a max over repeats.
   const small = sizedRecords(3, 1000);
   const root2 = mkdtemp();
   makeSession(root2, { dispatches: [{ id: 'dup2', agentType: 'fast-worker', records: [...small, withUsage(small[2], 250000), withUsage(small[2], 210000)] }] });
-  const rows = JSON.parse(runRoot(root2, ['--json']).stdout).oversized.dispatches;
+  const rows = rootJson(root2).oversized.dispatches;
   assert.deepStrictEqual(rows.map((r) => [r.turns, r.peakPromptTokens]), [[3, 210000]]);
 });
 
@@ -1379,21 +1193,18 @@ test('oversized: a continued dispatch (transcript with appended turns) is one en
   const first = sizedRecords(70, 1000, 1);
   const second = sizedRecords(60, 150000, 2);
   makeSession(root, { dispatches: [{ id: 'cont', agentType: 'fast-worker', records: first }] });
-  assert.deepStrictEqual(JSON.parse(runRoot(root, ['--json']).stdout).oversized.dispatches, []);
+  assert.deepStrictEqual(rootJson(root).oversized.dispatches, []);
   makeSession(root, { dispatches: [{ id: 'cont', agentType: 'fast-worker', records: [...first, ...second] }] });
-  const rows = JSON.parse(runRoot(root, ['--json']).stdout).oversized.dispatches;
+  const rows = rootJson(root).oversized.dispatches;
   assert.strictEqual(rows.length, 1);
-  assert.strictEqual(rows[0].agentId, 'cont');
-  assert.strictEqual(rows[0].turns, 130);
-  assert.strictEqual(rows[0].peakPromptTokens, 150000);
-  assert.deepStrictEqual(rows[0].reasons, ['turns']);
+  fields(rows[0], { agentId: 'cont', turns: 130, peakPromptTokens: 150000, reasons: ['turns'] });
 });
 
 test('oversized: two sessions with the same agent id stay two separate entries', () => {
   const root = mkdtemp();
   makeSession(root, { session: 'session-A', dispatches: [{ id: 'same', agentType: 'fast-worker', records: sizedRecords(3, 250000, 1) }] });
   makeSession(root, { session: 'session-B', dispatches: [{ id: 'same', agentType: 'fast-worker', records: sizedRecords(3, 210000, 2) }] });
-  const rows = JSON.parse(runRoot(root, ['--json']).stdout).oversized.dispatches;
+  const rows = rootJson(root).oversized.dispatches;
   assert.deepStrictEqual(rows.map((r) => [r.agentId, r.peakPromptTokens]), [['same', 250000], ['same', 210000]]);
 });
 
@@ -1401,13 +1212,9 @@ test('oversized: turns missing usage make a below-threshold dispatch listed as i
   const root = mkdtemp();
   const base = sizedRecords(4, 1000);
   makeSession(root, { dispatches: [{ id: 'partial', agentType: 'fast-worker', records: [base[0], noUsage(base[1]), { ...clone(base[2]), message: { ...clone(base[2].message), usage: { output_tokens: 5 } } }, base[3]] }] });
-  const rows = JSON.parse(runRoot(root, ['--json']).stdout).oversized.dispatches;
+  const rows = rootJson(root).oversized.dispatches;
   assert.strictEqual(rows.length, 1);
-  assert.strictEqual(rows[0].complete, false);
-  assert.strictEqual(rows[0].usageMissingTurns, 2);
-  assert.strictEqual(rows[0].turns, 4);
-  assert.strictEqual(rows[0].peakPromptTokens, 1000);
-  assert.deepStrictEqual(rows[0].reasons, []);
+  fields(rows[0], { complete: false, usageMissingTurns: 2, turns: 4, peakPromptTokens: 1000, reasons: [] });
   const text = runRoot(root).stdout;
   assert.match(text, /^oversized dispatches \(>120 turns or >200k prompt tokens; prompt proxy\): 1$/m);
   assert.match(text, /^  fast-worker partial: turns 4, peak 1k \[-\] UNKNOWN: 2 turn\(s\) without usage$/m);
@@ -1418,7 +1225,7 @@ test('oversized: an incomplete dispatch that is also over a threshold keeps its 
   const recs = sizedRecords(121, 1000);
   recs[5] = noUsage(recs[5]);
   makeSession(root, { dispatches: [{ id: 'both', agentType: 'fast-worker', records: recs }] });
-  const rows = JSON.parse(runRoot(root, ['--json']).stdout).oversized.dispatches;
+  const rows = rootJson(root).oversized.dispatches;
   assert.deepStrictEqual(rows.map((r) => [r.reasons, r.complete, r.usageMissingTurns]), [[['turns'], false, 1]]);
   assert.match(runRoot(root).stdout, /^  fast-worker both: turns 121, peak 1k \[turns\] UNKNOWN: 1 turn\(s\) without usage$/m);
 });
@@ -1432,7 +1239,7 @@ test('oversized: merge keeps complete and usageMissingTurns and carries the metr
   const root = mkdtemp();
   const base = sizedRecords(3, 1000);
   makeSession(root, { dispatches: [{ id: 'p', agentType: 'fast-worker', records: [base[0], noUsage(base[1]), base[2]] }] });
-  const a = JSON.parse(runRoot(root, ['--json']).stdout);
+  const a = rootJson(root);
   const b = sizedHost('host-b', [{ id: 'x2', turns: 130, peak: 1000 }]);
   const m = mergedJson([a, b]);
   assert.strictEqual(m.oversized.metric, METRIC);
@@ -1446,7 +1253,7 @@ test('oversized: a turn carrying only some prompt fields is unmeasured and canno
   const base = sizedRecords(2, 1000);
   const partial = { ...clone(base[1]), message: { ...clone(base[1].message), usage: { input_tokens: 5, output_tokens: 5 } } };
   makeSession(root, { dispatches: [{ id: 'partial-fields', agentType: 'fast-worker', records: [base[0], partial] }] });
-  const rows = JSON.parse(runRoot(root, ['--json']).stdout).oversized.dispatches;
+  const rows = rootJson(root).oversized.dispatches;
   assert.deepStrictEqual(rows.map((r) => [r.agentId, r.complete, r.usageMissingTurns, r.peakPromptTokens]), [['partial-fields', false, 1, 10]]);
 });
 
@@ -1454,7 +1261,7 @@ test('oversized: a dispatch with no measured turn reports a null peak and UNKNOW
   const root = mkdtemp();
   const base = sizedRecords(2, 1000);
   makeSession(root, { dispatches: [{ id: 'blind', agentType: 'fast-worker', records: base.map(noUsage) }] });
-  const rows = JSON.parse(runRoot(root, ['--json']).stdout).oversized.dispatches;
+  const rows = rootJson(root).oversized.dispatches;
   assert.deepStrictEqual(rows.map((r) => [r.peakPromptTokens, r.complete, r.usageMissingTurns]), [[null, false, 2]]);
   assert.match(runRoot(root).stdout, /^  fast-worker blind: turns 2, peak UNKNOWN \[-\] UNKNOWN: 2 turn\(s\) without usage$/m);
   const merged = mergedJson([JSON.parse(runRoot(root, ['--json', '--host', 'host-s']).stdout)]);
@@ -1479,15 +1286,9 @@ test('oversized: merge rejects complete that contradicts usageMissingTurns, and 
 
 // ---- #1412: escalations, built-in mismatch rules, and built-in command separation ----
 
-function makeRoleAgentsDir() {
-  const dir = path.join(mkdtemp(), 'agents');
-  fs.mkdirSync(dir);
-  fs.writeFileSync(path.join(dir, 'architect.md'), '---\nname: architect\nmodel: fable\neffort: medium\n---\nbody\n');
-  fs.writeFileSync(path.join(dir, 'code-reviewer.md'), '---\nname: code-reviewer\nmodel: sonnet\neffort: high\n---\nbody\n');
-  fs.writeFileSync(path.join(dir, 'doc-reviewer.md'), '---\nname: doc-reviewer\nmodel: haiku\neffort: medium\n---\nbody\n');
-  fs.writeFileSync(path.join(dir, 'tdd-guide.md'), '---\nname: tdd-guide\nmodel: sonnet\neffort: medium\n---\nbody\n');
-  return dir;
-}
+const makeRoleAgentsDir = () => agentsDirOf([
+  ['architect', 'fable', 'medium'], ['code-reviewer', 'sonnet', 'high'], ['doc-reviewer', 'haiku', 'medium'], ['tdd-guide', 'sonnet', 'medium'],
+]);
 
 test('declared agents: pure model/effort upgrades go to escalations only; unoverridden or unverified deviations stay in mismatches', () => {
   const root = mkdtemp();
@@ -1495,50 +1296,27 @@ test('declared agents: pure model/effort upgrades go to escalations only; unover
   makeSession(root, {
     session: 'session-esc-1',
     dispatches: [
-      { id: 'cr1', agentType: 'dhpk:code-reviewer', callModel: 'opus', records: [
-        assistant({ ts: '2026-11-12T01:00:00Z', model: 'claude-opus-5-5', effort: 'high' }),
-      ] },
-      { id: 'dr1', agentType: 'dhpk:doc-reviewer', callModel: 'sonnet', records: [
-        assistant({ ts: '2026-11-12T01:05:00Z', model: 'claude-sonnet-5-5', effort: 'medium' }),
-      ] },
-      { id: 'tg1', agentType: 'dhpk:tdd-guide', callModel: 'opus', callEffort: 'high', records: [
-        assistant({ ts: '2026-11-12T01:10:00Z', model: 'claude-opus-5-5', effort: 'high' }),
-      ] },
-      { id: 'ar-eff', agentType: 'dhpk:architect', callEffort: 'max', records: [
-        assistant({ ts: '2026-11-12T01:15:00Z', model: 'claude-fable-5-1', effort: 'max' }),
-      ] },
-      { id: 'ar-unoverridden', agentType: 'dhpk:architect', callModel: 'fable', records: [
-        assistant({ ts: '2026-11-12T01:20:00Z', model: 'claude-fable-5-1', effort: 'low' }),
-      ] },
-      { id: 'dr-unverified', agentType: 'dhpk:doc-reviewer', callModel: 'opus', records: [
-        assistant({ ts: '2026-11-12T01:25:00Z', model: 'claude-sonnet-5-5', effort: 'medium' }),
-      ] },
+      one('cr1', 'dhpk:code-reviewer', '2026-11-12T01:00:00Z', OPUS, 'high', { callModel: 'opus' }),
+      one('dr1', 'dhpk:doc-reviewer', '2026-11-12T01:05:00Z', SONNET, 'medium', { callModel: 'sonnet' }),
+      one('tg1', 'dhpk:tdd-guide', '2026-11-12T01:10:00Z', OPUS, 'high', { callModel: 'opus', callEffort: 'high' }),
+      one('ar-eff', 'dhpk:architect', '2026-11-12T01:15:00Z', FABLE, 'max', { callEffort: 'max' }),
+      one('ar-unoverridden', 'dhpk:architect', '2026-11-12T01:20:00Z', FABLE, 'low', { callModel: 'fable' }),
+      one('dr-unverified', 'dhpk:doc-reviewer', '2026-11-12T01:25:00Z', SONNET, 'medium', { callModel: 'opus' }),
     ],
   });
 
   const report = buildReport({ root, agentsDir });
   assert.deepStrictEqual(
     report.escalations.dispatches.map((d) => [d.agentId, d.fields]).sort((a, b) => a[0].localeCompare(b[0])),
-    [
-      ['ar-eff', ['effort']],
-      ['cr1', ['model']],
-      ['dr1', ['model']],
-      ['tg1', ['model', 'effort']],
-    ]
+    [['ar-eff', ['effort']], ['cr1', ['model']], ['dr1', ['model']], ['tg1', ['model', 'effort']]]
   );
   assert.deepStrictEqual(
     report.mismatches.map((m) => [m.agentId, m.fields]).sort((a, b) => a[0].localeCompare(b[0])),
-    [
-      ['ar-unoverridden', ['effort']],
-      ['dr-unverified', ['model']],
-    ]
+    [['ar-unoverridden', ['effort']], ['dr-unverified', ['model']]]
   );
-  assert.deepStrictEqual(report.escalations.bySession, [
-    { session: 'session-esc-1', count: 4, overCap: true },
-  ]);
-  assert.deepStrictEqual(report.escalations.overCapSessions, [
-    { session: 'session-esc-1', count: 4, overCap: true },
-  ]);
+  fields(report.escalations, {
+    bySession: [{ session: 'session-esc-1', count: 4, overCap: true }], overCapSessions: [{ session: 'session-esc-1', count: 4, overCap: true }],
+  });
 });
 
 test('built-in agents: !callModel enforces Explore/Plan/general-purpose rules in mismatches, while explicit callModel never enters mismatches or escalations', () => {
@@ -1546,36 +1324,16 @@ test('built-in agents: !callModel enforces Explore/Plan/general-purpose rules in
   const agentsDir = makeRoleAgentsDir();
   makeSession(root, {
     dispatches: [
-      { id: 'ex-bad', agentType: 'Explore', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:00:00Z', model: 'claude-opus-5-5', effort: 'low' }),
-      ] },
-      { id: 'ex-ok', agentType: 'Explore', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:02:00Z', model: 'claude-haiku-5-5', effort: 'low' }),
-      ] },
-      { id: 'pl-bad', agentType: 'Plan', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:04:00Z', model: 'claude-sonnet-5-5', effort: 'high' }),
-      ] },
-      { id: 'pl-ok', agentType: 'Plan', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:06:00Z', model: 'claude-opus-5-5', effort: 'high' }),
-      ] },
-      { id: 'gp-edit-bad', agentType: 'general-purpose', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:08:00Z', model: 'claude-haiku-5-5', effort: 'medium', tools: ['Edit'] }),
-      ] },
-      { id: 'gp-cmd-bad', agentType: 'general-purpose', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:10:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Bash'] }),
-      ] },
-      { id: 'gp-ro-ok', agentType: 'general-purpose', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:12:00Z', model: 'claude-haiku-5-5', effort: 'medium', tools: ['Read'] }),
-      ] },
-      { id: 'ex-explicit', agentType: 'Explore', callModel: 'opus', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:14:00Z', model: 'claude-opus-5-5', effort: 'low' }),
-      ] },
-      { id: 'pl-explicit', agentType: 'Plan', callModel: 'fable', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:16:00Z', model: 'claude-fable-5-1', effort: 'high' }),
-      ] },
-      { id: 'gp-explicit', agentType: 'general-purpose', callModel: 'fable', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T01:18:00Z', model: 'claude-fable-5-1', effort: 'medium', tools: ['Write'] }),
-      ] },
+      one('ex-bad', 'Explore', '2026-11-12T01:00:00Z', OPUS, 'low', { isBuiltIn: true }),
+      one('ex-ok', 'Explore', '2026-11-12T01:02:00Z', HAIKU, 'low', { isBuiltIn: true }),
+      one('pl-bad', 'Plan', '2026-11-12T01:04:00Z', SONNET, 'high', { isBuiltIn: true }),
+      one('pl-ok', 'Plan', '2026-11-12T01:06:00Z', OPUS, 'high', { isBuiltIn: true }),
+      one('gp-edit-bad', 'general-purpose', '2026-11-12T01:08:00Z', HAIKU, 'medium', { isBuiltIn: true, tools: ['Edit'] }),
+      one('gp-cmd-bad', 'general-purpose', '2026-11-12T01:10:00Z', SONNET, 'medium', { isBuiltIn: true, tools: ['Bash'] }),
+      one('gp-ro-ok', 'general-purpose', '2026-11-12T01:12:00Z', HAIKU, 'medium', { isBuiltIn: true, tools: ['Read'] }),
+      one('ex-explicit', 'Explore', '2026-11-12T01:14:00Z', OPUS, 'low', { callModel: 'opus', isBuiltIn: true }),
+      one('pl-explicit', 'Plan', '2026-11-12T01:16:00Z', FABLE, 'high', { callModel: 'fable', isBuiltIn: true }),
+      one('gp-explicit', 'general-purpose', '2026-11-12T01:18:00Z', FABLE, 'medium', { callModel: 'fable', isBuiltIn: true, tools: ['Write'] }),
     ],
   });
 
@@ -1583,14 +1341,10 @@ test('built-in agents: !callModel enforces Explore/Plan/general-purpose rules in
   assert.strictEqual(report.noDeclaredTier, 10);
   assert.deepStrictEqual(report.escalations.dispatches, []);
   assert.deepStrictEqual(
-    report.mismatches
-      .map((m) => [m.agentId, m.agentType, m.declaredModel, m.actualModel, m.callModel])
-      .sort((a, b) => a[0].localeCompare(b[0])),
+    report.mismatches .map((m) => [m.agentId, m.agentType, m.declaredModel, m.actualModel, m.callModel]).sort((a, b) => a[0].localeCompare(b[0])),
     [
-      ['ex-bad', 'Explore', 'haiku', 'claude-opus-5-5', null],
-      ['gp-cmd-bad', 'general-purpose', 'haiku', 'claude-sonnet-5-5', null],
-      ['gp-edit-bad', 'general-purpose', 'sonnet', 'claude-haiku-5-5', null],
-      ['pl-bad', 'Plan', 'opus', 'claude-sonnet-5-5', null],
+      ['ex-bad', 'Explore', 'haiku', OPUS, null], ['gp-cmd-bad', 'general-purpose', 'haiku', SONNET, null],
+      ['gp-edit-bad', 'general-purpose', 'sonnet', HAIKU, null], ['pl-bad', 'Plan', 'opus', SONNET, null],
     ]
   );
 });
@@ -1598,48 +1352,31 @@ test('built-in agents: !callModel enforces Explore/Plan/general-purpose rules in
 test('escalations: session cap (>2) flagging, sorting, and text formatting', () => {
   const root = mkdtemp();
   const agentsDir = makeRoleAgentsDir();
-  const upDispatch = (id, ts) => ({
-    id,
-    agentType: 'dhpk:code-reviewer',
-    callModel: 'opus',
-    records: [assistant({ ts, model: 'claude-opus-5-5', effort: 'high' })],
-  });
+  const upDispatch = (id, ts) => ({ id, agentType: 'dhpk:code-reviewer', callModel: 'opus', records: [assistant({ ts, model: OPUS, effort: 'high' })] });
   makeSession(root, {
     session: 'session-gamma',
-    dispatches: [
-      upDispatch('g1', '2026-11-12T01:00:00Z'),
-      upDispatch('g2', '2026-11-12T01:01:00Z'),
-      upDispatch('g3', '2026-11-12T01:02:00Z'),
-    ],
+    dispatches: [upDispatch('g1', '2026-11-12T01:00:00Z'), upDispatch('g2', '2026-11-12T01:01:00Z'), upDispatch('g3', '2026-11-12T01:02:00Z')],
   });
-  makeSession(root, {
-    session: 'session-beta',
-    dispatches: [
-      upDispatch('b1', '2026-11-12T02:00:00Z'),
-      upDispatch('b2', '2026-11-12T02:01:00Z'),
-    ],
-  });
+  makeSession(root, { session: 'session-beta', dispatches: [upDispatch('b1', '2026-11-12T02:00:00Z'), upDispatch('b2', '2026-11-12T02:01:00Z')] });
   makeSession(root, {
     session: 'session-alpha',
-    dispatches: [
-      upDispatch('a1', '2026-11-12T03:00:00Z'),
-      upDispatch('a2', '2026-11-12T03:01:00Z'),
-      upDispatch('a3', '2026-11-12T03:02:00Z'),
-    ],
+    dispatches: [upDispatch('a1', '2026-11-12T03:00:00Z'), upDispatch('a2', '2026-11-12T03:01:00Z'), upDispatch('a3', '2026-11-12T03:02:00Z')],
   });
 
   const report = buildReport({ root, agentsDir });
   assert.strictEqual(report.escalations.capPerSession, 2);
   assert.deepStrictEqual(report.mismatches, []);
-  assert.deepStrictEqual(report.escalations.bySession, [
+  fields(report.escalations, {
+    bySession: [
     { session: 'session-alpha', count: 3, overCap: true },
     { session: 'session-gamma', count: 3, overCap: true },
     { session: 'session-beta', count: 2, overCap: false },
-  ]);
-  assert.deepStrictEqual(report.escalations.overCapSessions, [
+  ],
+    overCapSessions: [
     { session: 'session-alpha', count: 3, overCap: true },
     { session: 'session-gamma', count: 3, overCap: true },
-  ]);
+  ],
+  });
 
   const text = cli(['--root', root, '--agents-dir', agentsDir]).stdout;
   assert.match(text, /mismatches vs role defaults & built-in rules: 0 \(0 dispatches have no declared tier\)/);
@@ -1652,61 +1389,38 @@ test('escalations: session cap (>2) flagging, sorting, and text formatting', () 
 test('generalPurpose separates built-in command triggers from role-candidate triggers in JSON and text', () => {
   const root = mkdtemp();
   const agentsDir = makeRoleAgentsDir();
-  const cmd = (ts, name) => ({
-    type: 'user',
-    timestamp: ts,
-    message: { role: 'user', content: `<command-name>${name}</command-name>` },
-  });
-  const skill = (ts, name) => ({
-    type: 'assistant',
-    timestamp: ts,
-    message: { id: `sk-${ts}`, content: [{ type: 'tool_use', id: `sk-${ts}`, name: 'Skill', input: { skill: name } }] },
-  });
+  const cmd = (ts, name) => ({ type: 'user', timestamp: ts, message: { role: 'user', content: `<command-name>${name}</command-name>` } });
   makeSession(root, {
     session: 'session-gp-1',
     dispatches: [
-      { id: 'bi1', agentType: 'general-purpose', callModel: 'sonnet', isBuiltIn: true, trigger: cmd('2026-11-12T01:00:00Z', '/simplify'), records: [
-        assistant({ ts: '2026-11-12T01:01:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Edit'] }),
-      ] },
-      { id: 'bi2', agentType: 'general-purpose', callModel: 'haiku', isBuiltIn: true, trigger: cmd('2026-11-12T02:00:00Z', '/model'), records: [
-        assistant({ ts: '2026-11-12T02:01:00Z', model: 'claude-haiku-5-5', effort: 'low', tools: ['Read'] }),
-      ] },
-      { id: 'bi3', agentType: 'general-purpose', callModel: 'sonnet', isBuiltIn: true, trigger: cmd('2026-11-12T03:00:00Z', '/compact'), records: [
-        assistant({ ts: '2026-11-12T03:01:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Bash'] }),
-      ] },
-      { id: 'rc1', agentType: 'general-purpose', callModel: 'sonnet', isBuiltIn: true, trigger: cmd('2026-11-12T04:00:00Z', '/dhpk:simplify'), records: [
-        assistant({ ts: '2026-11-12T04:01:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Write'] }),
-      ] },
-      { id: 'rc2', agentType: 'general-purpose', callModel: 'sonnet', isBuiltIn: true, trigger: cmd('2026-11-12T05:00:00Z', '/flow-drive'), records: [
-        assistant({ ts: '2026-11-12T05:01:00Z', model: 'claude-sonnet-5-5', effort: 'medium', tools: ['Bash'] }),
-      ] },
-      { id: 'rc3', agentType: 'general-purpose', callModel: 'haiku', isBuiltIn: true, trigger: skill('2026-11-12T06:00:00Z', 'simplify'), records: [
-        assistant({ ts: '2026-11-12T06:01:00Z', model: 'claude-haiku-5-5', effort: 'low', tools: ['Grep'] }),
-      ] },
+      one('bi1', 'general-purpose', '2026-11-12T01:01:00Z', SONNET, 'medium', { callModel: 'sonnet', isBuiltIn: true, trigger: cmd('2026-11-12T01:00:00Z', '/simplify'), tools: ['Edit'] }),
+      one('bi2', 'general-purpose', '2026-11-12T02:01:00Z', HAIKU, 'low', { callModel: 'haiku', isBuiltIn: true, trigger: cmd('2026-11-12T02:00:00Z', '/model'), tools: ['Read'] }),
+      one('bi3', 'general-purpose', '2026-11-12T03:01:00Z', SONNET, 'medium', { callModel: 'sonnet', isBuiltIn: true, trigger: cmd('2026-11-12T03:00:00Z', '/compact'), tools: ['Bash'] }),
+      one('rc1', 'general-purpose', '2026-11-12T04:01:00Z', SONNET, 'medium', { callModel: 'sonnet', isBuiltIn: true, trigger: cmd('2026-11-12T04:00:00Z', '/dhpk:simplify'), tools: ['Write'] }),
+      one('rc2', 'general-purpose', '2026-11-12T05:01:00Z', SONNET, 'medium', { callModel: 'sonnet', isBuiltIn: true, trigger: cmd('2026-11-12T05:00:00Z', '/flow-drive'), tools: ['Bash'] }),
+      one('rc3', 'general-purpose', '2026-11-12T06:01:00Z', HAIKU, 'low', { callModel: 'haiku', isBuiltIn: true, trigger: skillTrigger('2026-11-12T06:00:00Z', 'simplify'), tools: ['Grep'] }),
     ],
   });
   makeSession(root, {
     session: 'session-gp-2',
-    dispatches: [
-      { id: 'rc4', agentType: 'general-purpose', callModel: 'haiku', isBuiltIn: true, records: [
-        assistant({ ts: '2026-11-12T07:00:00Z', model: 'claude-haiku-5-5', effort: 'low', tools: ['Read'] }),
-      ] },
-    ],
+    dispatches: [one('rc4', 'general-purpose', '2026-11-12T07:00:00Z', HAIKU, 'low', { callModel: 'haiku', isBuiltIn: true, tools: ['Read'] })],
   });
 
   const gp = buildReport({ root, agentsDir }).generalPurpose;
-  assert.strictEqual(gp.total, 7);
-  assert.deepStrictEqual(gp.builtinCommand, {
+  fields(gp, {
+    total: 7,
+    builtinCommand: {
     total: 3,
     buckets: { edits: 1, commandsOnly: 1, readOnly: 1 },
-    byModel: { 'claude-sonnet-5-5': 2, 'claude-haiku-5-5': 1 },
+    byModel: { [SONNET]: 2, [HAIKU]: 1 },
     byTrigger: { 'command:/simplify': 1, 'command:/model': 1, 'command:/compact': 1 },
-  });
-  assert.deepStrictEqual(gp.roleCandidates, {
+  },
+    roleCandidates: {
     total: 4,
     buckets: { edits: 1, commandsOnly: 1, readOnly: 2 },
-    byModel: { 'claude-sonnet-5-5': 2, 'claude-haiku-5-5': 2 },
+    byModel: { [SONNET]: 2, [HAIKU]: 2 },
     byTrigger: { 'command:/dhpk:simplify': 1, 'command:/flow-drive': 1, 'skill:simplify': 1, unknown: 1 },
+  },
   });
 
   const text = cli(['--root', root, '--agents-dir', agentsDir]).stdout;
@@ -1725,7 +1439,7 @@ test('merge: escalations track host+session uniqueness, strip unknown dispatch k
           id,
           agentType: 'dhpk:code-reviewer',
           callModel: 'opus',
-          records: [assistant({ ts: `2026-11-12T0${i + 1}:00:00Z`, model: 'claude-opus-5-5', effort: 'high' })],
+          records: [assistant({ ts: `2026-11-12T0${i + 1}:00:00Z`, model: OPUS, effort: 'high' })],
         })),
       });
     }
@@ -1742,14 +1456,14 @@ test('merge: escalations track host+session uniqueness, strip unknown dispatch k
   const merged = mergedJson([aStrippable, hostB]);
   assert.strictEqual(merged.escalations.capPerSession, 2);
   assert.strictEqual(merged.escalations.dispatches[0].extraInjectedField, undefined);
-  assert.deepStrictEqual(merged.escalations.bySession, [
+  fields(merged.escalations, {
+    bySession: [
     { host: 'host-a', session: 'over-session', count: 3, overCap: true },
     { host: 'host-a', session: 'shared-session', count: 2, overCap: false },
     { host: 'host-b', session: 'shared-session', count: 2, overCap: false },
-  ]);
-  assert.deepStrictEqual(merged.escalations.overCapSessions, [
-    { host: 'host-a', session: 'over-session', count: 3, overCap: true },
-  ]);
+  ],
+    overCapSessions: [{ host: 'host-a', session: 'over-session', count: 3, overCap: true }],
+  });
   const mergedText = mergeCli([hostA, hostB]).stdout;
   assert.match(mergedText, /escalations \(explicit call upgrades; cap 2\/session\): 7 dispatches, 3 sessions, 1 over cap \(>2\)/);
   assert.match(mergedText, /^  session host-a over-session: 3 escalations \[OVER CAP >2\]$/m);
@@ -1773,6 +1487,100 @@ test('merge: escalations track host+session uniqueness, strip unknown dispatch k
     assertRejected(res, 'bad escalations or gp group');
     assert.ok(!res.stderr.includes(secretKey), 'secret key leaked in error');
   }
+});
+
+// --dispatch <toolUseId>: Host-recorded effective model/effort of one dispatch (#1659).
+function dispatchFixture(records, extra = {}, session = {}) {
+  const root = mkdtemp();
+  makeSession(root, { ...session, dispatches: [{ id: 'd1', agentType: 'dhpk:fast-worker', callModel: 'sonnet', records, ...extra }] });
+  return root;
+}
+
+const DISPATCH_TS = '2026-11-05T01:00:00Z';
+const SONNET_REC = [assistant({ ts: DISPATCH_TS, model: SONNET, effort: 'high' })];
+const dispatchCli = (root, ...args) => cli(['--root', root, '--dispatch', 'toolu-d1', ...args]);
+const dispatchRun = (records, extra, ...args) => dispatchCli(dispatchFixture(records, extra), ...args);
+const turnOf = (model, effort) => [assistant({ ts: DISPATCH_TS, model, effort })];
+const hasLines = (r, ...lines) => lines.forEach((line) => assert.ok(r.stdout.includes(line), r.stdout));
+
+test('--dispatch: meta effort and the transcript effort are both reported when the Agent call passes effort', () => {
+  const r = dispatchRun(SONNET_REC, { callEffort: 'high', metaEffort: 'high' });
+  hasLines(r, 'Model/effort: claude-sonnet-5-5 / high\n', 'Requested (Agent call): sonnet / high\n');
+});
+
+test('--dispatch: requested effort falls back to the parent Agent call when the meta lacks it', () => {
+  const r = dispatchRun(SONNET_REC, { callEffort: 'high' }, '--json');
+  assert.strictEqual(JSON.parse(r.stdout).requestedEffort, 'high');
+});
+
+test('--dispatch: a missing transcript still exits 0 with UNKNOWN fields and an evidence line', () => {
+  const root = dispatchFixture(SONNET_REC, { noTranscript: true });
+  const r = dispatchCli(root);
+  assert.strictEqual(r.status, 0, r.stderr);
+  hasLines(r, 'Model/effort: UNKNOWN / UNKNOWN\n', 'Evidence: missing transcript\n');
+  assert.strictEqual(JSON.parse(dispatchCli(root, '--json').stdout).evidence, 'missing');
+});
+
+test('--dispatch: a transcript without a model reports model UNKNOWN', () => {
+  const rec = assistant({ ts: DISPATCH_TS, model: 'x', effort: 'low' });
+  delete rec.message.model;
+  hasLines(dispatchRun([rec]), 'Model/effort: UNKNOWN / low\n');
+});
+
+test('--dispatch: a name failing the safe-name rule is UNKNOWN, not "other"', () => {
+  const r = dispatchRun(turnOf('bad model!', 'low'));
+  hasLines(r, 'Model/effort: UNKNOWN / low\n');
+  assert.ok(!r.stdout.includes('other'), r.stdout);
+});
+
+test('--dispatch: --project narrows the search to the named project only', () => {
+  const root = mkdtemp();
+  makeSession(root, { project: '-proj-one', dispatches: [{ id: 'd1', agentType: 'dhpk:fast-worker', records: SONNET_REC }] });
+  assert.strictEqual(dispatchCli(root, '--project', 'proj-one').status, 0);
+  assert.strictEqual(dispatchCli(root, '--project', 'proj-two').status, 1);
+});
+
+test('--dispatch without a value is a usage error (exit 64)', () => {
+  assert.strictEqual(cli(['--dispatch']).status, 64);
+});
+
+test('--dispatch: Agent call omits effort, so the requested line says omitted next to the recorded effort', () => {
+  // Dispatch config role says sonnet:high; the Agent call passes model only.
+  const r = dispatchRun(turnOf(SONNET, 'medium'));
+  assert.strictEqual(r.status, 0, r.stderr);
+  hasLines(r, 'Model/effort: claude-sonnet-5-5 / medium\n', 'Requested (Agent call): sonnet / omitted\n');
+  assert.ok(!r.stdout.includes(PROMPT_SENTINEL) && !r.stdout.includes(DESCRIPTION_SENTINEL));
+});
+
+test('--dispatch: records without effort give effort UNKNOWN and keep the model', () => {
+  const r = dispatchRun(turnOf(SONNET));
+  assert.strictEqual(r.status, 0, r.stderr);
+  hasLines(r, 'Model/effort: claude-sonnet-5-5 / UNKNOWN\n');
+});
+
+test('--dispatch: an unknown toolUseId exits 1 and never leaks prompt or description content', () => {
+  const r = cli(['--root', dispatchFixture(turnOf(SONNET, 'low')), '--dispatch', 'toolu-nope']);
+  assert.strictEqual(r.status, 1);
+  assert.ok(r.stderr.includes('dispatch-telemetry-report: no subagent dispatch with toolUseId "toolu-nope"'), r.stderr);
+  for (const text of [r.stdout, r.stderr]) {
+    assert.ok(!text.includes(PROMPT_SENTINEL) && !text.includes(DESCRIPTION_SENTINEL));
+  }
+});
+
+test('--dispatch cannot be combined with --merge, --since, --until or --host (exit 64)', () => {
+  for (const extra of [['--merge', 'y'], ['--since', '2026-11-01'], ['--until', '2026-11-02'], ['--host', 'h1']]) {
+    const r = cli(['--dispatch', 'x', ...extra]);
+    assert.strictEqual(r.status, 64, extra.join(' '));
+    assert.match(r.stderr, /--dispatch cannot be combined with/);
+  }
+});
+
+test('--dispatch --json has the documented shape with null for missing values', () => {
+  const r = dispatchRun(turnOf(SONNET), {}, '--json');
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.deepStrictEqual(JSON.parse(r.stdout), {
+    toolUseId: 'toolu-d1', agentType: 'dhpk:fast-worker', model: SONNET, effort: null, requestedModel: 'sonnet', requestedEffort: null, evidence: 'ok',
+  });
 });
 
 run('dispatch-telemetry-report');

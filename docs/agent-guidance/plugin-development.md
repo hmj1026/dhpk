@@ -85,9 +85,13 @@ distribution surfaces copy.
    repeated until no file changes; digests use the non-destructive
    `--refresh-supporting-digests`), then `npm run check:marketplace`.
 3. Commit that tree. Package generation requires a clean checkout.
-4. Generate the affected surfaces outside the checkout and copy the owned
-   directories back, using the command list in
-   [platform installation](../platform-installation.md). Commit those copies.
+4. Generate the affected tracked surface (`codex-native`, `plugins/dhpk`)
+   outside the checkout and copy the owned directories back, using the command
+   list in [platform installation](../platform-installation.md). Commit those
+   copies. The Claude packages are managed by
+   `scripts/ci/gen-claude-marketplace-package.js`. The `agent-plugin`,
+   `cursor-plugin`, and `agy-plugin` surfaces are built on demand under
+   `dist/on-demand`, then verified; they are not copied back or committed.
 5. Run `node scripts/ci/verify-platform-packages.js` on that clean package
    commit.
 
@@ -113,7 +117,8 @@ before regenerating the usage catalog. Include synchronized resources,
 required digests, and the resulting catalog diff in the canonical-source
 commit. Provenance-bound distribution generators run from that clean commit.
 Generate only the affected surface for scoped work, stage it outside the
-checkout, copy its owned outputs, and commit those outputs. Selecting Cursor
+checkout, and for a tracked surface copy its owned outputs and commit them.
+On-demand surfaces are built and verified, not committed. Selecting Cursor
 also includes its Agent-owned skills. Every formal generation requires a clean
 checkout; dirty-source previews with `releaseEligible: false` are review
 evidence only.
@@ -177,8 +182,9 @@ if [[ -n "$dhpk_surfaces_csv" ]]; then
 fi
 ```
 
-Copy only generated outputs owned by the selected surfaces and commit those
-outputs as commit G. Then run selected platform verification on G. The preflight
+Copy only generated outputs owned by the selected tracked surfaces and commit
+those outputs as commit G; selected on-demand surfaces are verified from their
+`dist/on-demand` build and add nothing to G. Then run selected platform verification on G. The preflight
 plan is bound to source commit S; final CI builds a fresh B..G plan. Keep the S
 plan as source-commit evidence and never validate it on G.
 
@@ -195,7 +201,8 @@ fi
 Regenerate and check the Claude marketplace when the plan records that
 companion. For a release or explicit unfiltered platform request, generate and
 verify all four platforms from the same clean source commit, regenerate and
-check the Claude marketplace, commit all owned outputs, and run `npm run ci`
+check the Claude marketplace, commit the tracked owned outputs (on-demand
+surfaces are built and verified, not committed), and run `npm run ci`
 on the clean generated-output commit. That aggregate includes repository
 validation, generated-output checks, catalog checks, and the complete test
 suite. Report its result separately from scoped checks and hosted CI.

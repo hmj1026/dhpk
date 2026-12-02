@@ -22,8 +22,8 @@ finding or mark it for human confirmation.
 
 ## Execution evidence
 
-- `current Host/Model single-pass`: the standard path completes all four angles.
-- `optional fan-out`: supported read-only subagents supply independent angles.
+- `parallel angle agents`: the default when the Host has a sub-agent tool; four read-only agents, one per angle, run in one message.
+- `single-pass`: the fallback without a sub-agent tool; the current Host reviews all four angles.
 - `mixed`: subagent observations and inline review complete the four angles.
 
 Name every unreviewed angle as incomplete evidence; preserve completed angles.

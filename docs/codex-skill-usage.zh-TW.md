@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-來源 inventory revision：`sha256:560469128847f107ddc939a9fff33ed82c77f85ffdfd2d4b9ec2beb165001c61`。使用 `$flow-guide help` 取得唯讀、逐步揭露的參數卡。
+來源 inventory revision：`sha256:7fef3819450cb29f6f4f671522a56bc703c52c792f3809d91dd7bae845456980`。使用 `$flow-guide help` 取得唯讀、逐步揭露的參數卡。
 
 ## 可用技能
 
@@ -84,6 +84,19 @@ Actions：
 
 範例：
 - `$create-pr --dry-run` — Use create pr with its declared interface
+
+### `$diff-review`
+
+摘要：Review a fixed diff against standards and the originating spec
+語法：`$diff-review <fixed-point> [spec locator]`
+呼叫類別：`implicit-eligible`
+最高 authority：`read-only`
+
+輸入：
+- `fixed-point` `<fixed-point>` (必要, string) — Commit, branch, or merge-base for the review
+
+範例：
+- `$diff-review origin/develop` — Review branch changes against develop
 
 ### `$doc-maintain`
 
@@ -187,6 +200,21 @@ Actions：
 
 範例：
 - `$git-worktree list` — Use git worktree with its declared interface
+
+### `$lesson-learn`
+
+摘要：Review agent session logs and propose evidence-backed fixes
+語法：`$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+呼叫類別：`explicit-only`
+最高 authority：`workspace-write`
+
+選項：
+- `since` `--since=<YYYY-MM-DD>` (必要, string) — First day of the session window
+- `until` `--until=<YYYY-MM-DD>` (必要, string) — Last day of the session window, inclusive
+- `project` `--project=<dir>` (可選, string) — Limit to one session project directory
+
+範例：
+- `$lesson-learn --since=2026-11-01 --until=2026-11-30` — Review one month of sessions and propose improvements
 
 ### `$precommit`
 

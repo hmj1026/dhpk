@@ -12,43 +12,48 @@ const receipts = require('../scripts/lib/harness-receipt');
 const ROOT = path.join(__dirname, '..');
 const PLAN = 'sha256:' + '1'.repeat(64);
 const ARTIFACT = 'sha256:' + '2'.repeat(64);
+const FOREIGN = 'sha256:' + 'f'.repeat(64);
 
-function temporaryReceiptRoot() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-harness-identity-'));
+const temporaryReceiptRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-harness-identity-'));
+const rmAll = (...dirs) => dirs.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true }));
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+
+// Runs fn(receiptRoot[, checkoutRoot]) and always removes the scratch directories.
+function withRoot(fn, makeCheckout = null) {
+  const root = temporaryReceiptRoot();
+  const checkoutRoot = makeCheckout ? makeCheckout() : null;
+  try {
+    return fn(root, checkoutRoot);
+  } finally {
+    rmAll(root, ...(checkoutRoot ? [checkoutRoot] : []));
+  }
 }
 
 function sourceBinding(revision = 'HEAD', root = ROOT) {
-  const sourceCommit = execFileSync('git', ['rev-parse', `${revision}^{commit}`], {
-    cwd: root,
-    encoding: 'utf8',
-  }).trim();
+  const sourceCommit = git(root, 'rev-parse', `${revision}^{commit}`);
   return { sourceCommit, sourceTree: receipts.resolveGitTree(root, sourceCommit) };
 }
 
-function temporaryCleanCheckout() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-harness-checkout-clean-'));
+function temporaryCheckout(prefix, finish) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   fs.writeFileSync(path.join(root, 'tracked.txt'), 'initial\n');
   execFileSync('git', ['init', '-q'], { cwd: root });
-  execFileSync('git', ['config', 'user.email', 'harness-test@example.invalid'], { cwd: root });
-  execFileSync('git', ['config', 'user.name', 'Harness Test'], { cwd: root });
-  execFileSync('git', ['add', 'tracked.txt'], { cwd: root });
-  execFileSync('git', ['commit', '-qm', 'fixture initial'], { cwd: root });
-  fs.writeFileSync(path.join(root, 'tracked.txt'), 'second\n');
-  execFileSync('git', ['commit', '-qam', 'fixture second'], { cwd: root });
+  git(root, 'config', 'user.email', 'harness-test@example.invalid');
+  git(root, 'config', 'user.name', 'Harness Test');
+  git(root, 'add', 'tracked.txt');
+  git(root, 'commit', '-qm', 'fixture initial');
+  finish(root);
   return root;
 }
 
-function temporaryDirtyCheckout() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-harness-checkout-'));
-  fs.writeFileSync(path.join(root, 'tracked.txt'), 'initial\n');
-  execFileSync('git', ['init', '-q'], { cwd: root });
-  execFileSync('git', ['config', 'user.email', 'harness-test@example.invalid'], { cwd: root });
-  execFileSync('git', ['config', 'user.name', 'Harness Test'], { cwd: root });
-  execFileSync('git', ['add', 'tracked.txt'], { cwd: root });
-  execFileSync('git', ['commit', '-qm', 'fixture initial'], { cwd: root });
-  fs.writeFileSync(path.join(root, 'tracked.txt'), 'dirty\n');
-  return root;
+function temporaryCleanCheckout() {
+  return temporaryCheckout('dhpk-harness-checkout-clean-', (root) => {
+    fs.writeFileSync(path.join(root, 'tracked.txt'), 'second\n');
+    git(root, 'commit', '-qam', 'fixture second');
+  });
 }
+
+const temporaryDirtyCheckout = () => temporaryCheckout('dhpk-harness-checkout-', (root) => fs.writeFileSync(path.join(root, 'tracked.txt'), 'dirty\n'));
 
 function makeAttempt(root, options = {}) {
   const checkoutRoot = options.checkoutRoot || ROOT;
@@ -85,31 +90,42 @@ function makeAttempt(root, options = {}) {
   });
 }
 
+// Receipt for a checkout fixture with an explicit identity block.
+function identityAttempt(root, taskId, current, identity, extra = {}) {
+  return receipts.createAttempt({
+    root,
+    command: 'harness verify --json',
+    taskId,
+    attemptId: 'attempt-1',
+    sourceCommit: current.sourceCommit,
+    sourceTree: current.sourceTree,
+    identity,
+    ...extra,
+  });
+}
+
+const CONSUMER = { surface: 'codex-sync', stage: 'CONSUMER', producer: 'consumer-gate' };
+const thrown = (fn) => {
+  try {
+    fn();
+  } catch (caught) {
+    return caught;
+  }
+  return null;
+};
+const requiredCheck = (id, surface, kind, reason, evidenceRef, status = 'PASS') => ({ id, surface, kind, reason, status, evidenceRef });
+const installCheck = (surface, reason = 'The selected installation contract passed.') =>
+  requiredCheck(`install.${surface}`, surface, 'installation', reason, `surfaceResults.${surface}.installationEvidence`);
+const nativeExcluded = (surface) =>
+  requiredCheck(`native.${surface}`, surface, 'native', 'Native execution was not required.', `surfaceResults.${surface}.runtimeEvidence`, 'NOT_RUN');
+
 function installationOnlyConsumerEvidence(observationStatus = 'NOT_RUN') {
   return {
     schemaVersion: 2,
     stage: 'CONSUMER',
     verdict: 'PASS',
     runtimeVerified: true,
-    acceptance: {
-      verdict: 'PASS',
-      requiredChecks: [{
-        id: 'install.codex-sync',
-        surface: 'codex-sync',
-        kind: 'installation',
-        reason: 'The selected installation contract passed.',
-        status: 'PASS',
-        evidenceRef: 'surfaceResults.codex-sync.installationEvidence',
-      }],
-      excludedChecks: [{
-        id: 'native.codex-sync',
-        surface: 'codex-sync',
-        kind: 'native',
-        reason: 'Native execution was not required.',
-        status: 'NOT_RUN',
-        evidenceRef: 'surfaceResults.codex-sync.runtimeEvidence',
-      }],
-    },
+    acceptance: { verdict: 'PASS', requiredChecks: [installCheck('codex-sync')], excludedChecks: [nativeExcluded('codex-sync')] },
     surfaceResults: [{
       surface: 'codex-sync',
       status: observationStatus,
@@ -131,6 +147,27 @@ function installationOnlyConsumerEvidence(observationStatus = 'NOT_RUN') {
 // This follows requirementEvidenceReport in tests/release-evidence.test.js:
 // aggregate runtimeVerified is absent, while the required native capability
 // record carries the typed proof and its own runtimeVerified claim.
+const NATIVE_IDENTITY = {
+  contractVersion: 'consumer-check-identity.v1',
+  sourceFingerprint: `sha256:${'3'.repeat(64)}`,
+  artifactFingerprint: `sha256:${'4'.repeat(64)}`,
+  selectionFingerprint: `sha256:${'5'.repeat(64)}`,
+  hostVersion: 'codex-cli fixture',
+  configFingerprint: `sha256:${'6'.repeat(64)}`,
+};
+const NATIVE_REGISTRY = { disposableCodexHome: true, authReference: 'symlink', projectTrust: 'trusted', userConfigIgnored: false };
+const NATIVE_REUSE = {
+  decision: 'REUSED',
+  origin: { envelopeIndex: 0, surface: 'codex-sync', slot: 'check1', checkId: 'selected-capability' },
+  mismatchFields: [],
+};
+const REDACTED = {
+  apiToken: '<redacted>',
+  diagnostic: 'Authorization: <redacted>',
+  summary: 'password: <redacted>',
+  transcript: '<redacted>',
+};
+
 function nativeRequirementConsumerEvidence() {
   return {
     version: '0.43.0',
@@ -177,32 +214,11 @@ function nativeRequirementConsumerEvidence() {
             executionOrigin: 'native',
             adapterRoute: 'codex-named-role',
             roles: [{ id: 'security-reviewer', agentTypeAccepted: true, threadId: 'thread-1', childCompleted: true }],
-            registryPreconditions: {
-              disposableCodexHome: true,
-              authReference: 'symlink',
-              projectTrust: 'trusted',
-              userConfigIgnored: false,
-            },
+            registryPreconditions: { ...NATIVE_REGISTRY },
             cliVersion: 'codex-cli fixture',
           },
-          identity: {
-            contractVersion: 'consumer-check-identity.v1',
-            sourceFingerprint: `sha256:${'3'.repeat(64)}`,
-            artifactFingerprint: `sha256:${'4'.repeat(64)}`,
-            selectionFingerprint: `sha256:${'5'.repeat(64)}`,
-            hostVersion: 'codex-cli fixture',
-            configFingerprint: `sha256:${'6'.repeat(64)}`,
-          },
-          evidenceReuse: {
-            decision: 'REUSED',
-            origin: {
-              envelopeIndex: 0,
-              surface: 'codex-sync',
-              slot: 'check1',
-              checkId: 'selected-capability',
-            },
-            mismatchFields: [],
-          },
+          identity: { ...NATIVE_IDENTITY },
+          evidenceReuse: JSON.parse(JSON.stringify(NATIVE_REUSE)),
           runtimeVerified: true,
         },
       },
@@ -210,22 +226,8 @@ function nativeRequirementConsumerEvidence() {
     acceptance: {
       verdict: 'PASS',
       requiredChecks: [
-        {
-          id: 'install.codex-sync',
-          surface: 'codex-sync',
-          kind: 'installation',
-          reason: 'Selected installation contract passed.',
-          status: 'PASS',
-          evidenceRef: 'surfaceResults.codex-sync.installationEvidence',
-        },
-        {
-          id: 'requirement.selected-capability',
-          surface: 'codex-sync',
-          kind: 'native',
-          reason: 'Verify only the selected capability.',
-          status: 'PASS',
-          evidenceRef: 'surfaceResults.codex-sync.requirementEvidence.check1',
-        },
+        installCheck('codex-sync', 'Selected installation contract passed.'),
+        requiredCheck('requirement.selected-capability', 'codex-sync', 'native', 'Verify only the selected capability.', 'surfaceResults.codex-sync.requirementEvidence.check1'),
       ],
       excludedChecks: [],
     },
@@ -239,29 +241,11 @@ function claudeContractConsumerEvidence() {
     verdict: 'PASS',
     acceptance: {
       verdict: 'PASS',
-      requiredChecks: [{
-        id: 'install.claude-core',
-        surface: 'claude-core',
-        kind: 'installation',
-        reason: 'The selected Claude installation contract passed.',
-        status: 'PASS',
-        evidenceRef: 'surfaceResults.claude-core.installationEvidence',
-      }, {
-        id: 'requirement.claude-installation',
-        surface: 'claude-core',
-        kind: 'contract',
-        reason: 'The selected Claude installation contract passed.',
-        status: 'PASS',
-        evidenceRef: 'surfaceResults.claude-core.requirementEvidence.check1',
-      }],
-      excludedChecks: [{
-        id: 'native.claude-core',
-        surface: 'claude-core',
-        kind: 'native',
-        reason: 'Native execution was not required.',
-        status: 'NOT_RUN',
-        evidenceRef: 'surfaceResults.claude-core.runtimeEvidence',
-      }],
+      requiredChecks: [
+        installCheck('claude-core', 'The selected Claude installation contract passed.'),
+        requiredCheck('requirement.claude-installation', 'claude-core', 'contract', 'The selected Claude installation contract passed.', 'surfaceResults.claude-core.requirementEvidence.check1'),
+      ],
+      excludedChecks: [nativeExcluded('claude-core')],
     },
     surfaceResults: [{
       surface: 'claude-core',
@@ -304,17 +288,17 @@ function claudeContractConsumerEvidence() {
   };
 }
 
-function writeConsumerEvidence(attempt, consumerEvidence) {
+function rewriteEnvelope(attempt, mutate) {
   const envelopePath = path.join(attempt.path, 'attempt.json');
   const envelope = JSON.parse(fs.readFileSync(envelopePath, 'utf8'));
-  envelope.consumerEvidence = consumerEvidence;
+  mutate(envelope);
   fs.writeFileSync(envelopePath, JSON.stringify(envelope, null, 2) + '\n');
 }
 
+const writeConsumerEvidence = (attempt, consumerEvidence) => rewriteEnvelope(attempt, (envelope) => { envelope.consumerEvidence = consumerEvidence; });
+
 test('exact source commit and resolved tree must match the consuming checkout', () => {
-  const root = temporaryReceiptRoot();
-  const checkoutRoot = temporaryCleanCheckout();
-  try {
+  withRoot((root, checkoutRoot) => {
     const current = sourceBinding('HEAD', checkoutRoot);
     const attempt = makeAttempt(root, { checkoutRoot });
     const accepted = receipts.validateReceipt(attempt.path, {
@@ -332,38 +316,16 @@ test('exact source commit and resolved tree must match the consuming checkout', 
     });
     assert.strictEqual(rejected.ok, false);
     assert.match(rejected.errors.join('\n'), /commit|tree|current|expected/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-    fs.rmSync(checkoutRoot, { recursive: true, force: true });
-  }
+  }, temporaryCleanCheckout);
 });
 
 test('receipt v1 preserves the current consumer acceptance envelope as optional evidence', () => {
-  const root = temporaryReceiptRoot();
   const consumerEvidence = {
     schemaVersion: 2,
     stage: 'CONSUMER',
     verdict: 'PASS',
     runtimeVerified: false,
-    acceptance: {
-      verdict: 'PASS',
-      requiredChecks: [{
-        id: 'install.codex-sync',
-        surface: 'codex-sync',
-        kind: 'installation',
-        reason: 'The selected installation contract passed.',
-        status: 'PASS',
-        evidenceRef: 'surfaceResults.codex-sync.installationEvidence',
-      }],
-      excludedChecks: [{
-        id: 'native.codex-sync',
-        surface: 'codex-sync',
-        kind: 'native',
-        reason: 'Native execution was not required.',
-        status: 'NOT_RUN',
-        evidenceRef: 'surfaceResults.codex-sync.runtimeEvidence',
-      }],
-    },
+    acceptance: { verdict: 'PASS', requiredChecks: [installCheck('codex-sync')], excludedChecks: [nativeExcluded('codex-sync')] },
     surfaceResults: [{
       surface: 'codex-sync',
       status: 'NOT_RUN',
@@ -375,12 +337,10 @@ test('receipt v1 preserves the current consumer acceptance envelope as optional 
       runtimeEvidence: { status: 'NOT_RUN' },
     }],
   };
-  try {
+  withRoot((root) => {
     const attempt = makeAttempt(root, {
-      surface: 'codex-sync',
+      ...CONSUMER,
       adapter: 'codex-sync-installer',
-      stage: 'CONSUMER',
-      producer: 'consumer-gate',
       surfaceResults: consumerEvidence.surfaceResults,
       consumerEvidence,
       outcome: 'PASS',
@@ -390,101 +350,67 @@ test('receipt v1 preserves the current consumer acceptance envelope as optional 
     assert.strictEqual(checked.envelope.schema, 'dhpk.harness.receipt.v1');
     assert.deepStrictEqual(checked.envelope.surfaceResults, consumerEvidence.surfaceResults);
     assert.deepStrictEqual(checked.envelope.consumerEvidence, consumerEvidence);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('receipt validation rejects acceptance references that do not resolve to the selected observation', () => {
-  const root = temporaryReceiptRoot();
-  const surfaceResults = [{
-    surface: 'codex-sync',
-    status: 'PASS',
-    installationEvidence: { status: 'FAIL' },
-  }];
-  const attempt = makeAttempt(root, {
-    surface: 'codex-sync',
-    stage: 'CONSUMER',
-    producer: 'consumer-gate',
-    surfaceResults,
-    outcome: 'PASS',
-  });
-  try {
-    const envelopePath = path.join(attempt.path, 'attempt.json');
-    const envelope = JSON.parse(fs.readFileSync(envelopePath, 'utf8'));
-    envelope.consumerEvidence = {
+  withRoot((root) => {
+    const surfaceResults = [{ surface: 'codex-sync', status: 'PASS', installationEvidence: { status: 'FAIL' } }];
+    const attempt = makeAttempt(root, { ...CONSUMER, surfaceResults, outcome: 'PASS' });
+    writeConsumerEvidence(attempt, {
       schemaVersion: 2,
       stage: 'CONSUMER',
       verdict: 'PASS',
       acceptance: {
         verdict: 'PASS',
-        requiredChecks: [{
-          id: 'install.codex-sync',
-          surface: 'codex-sync',
-          kind: 'installation',
-          reason: 'The selected installation contract passed.',
-          status: 'PASS',
-          evidenceRef: 'surfaceResults.cursor-sync.installationEvidence',
-        }],
+        requiredChecks: [{ ...installCheck('codex-sync'), evidenceRef: 'surfaceResults.cursor-sync.installationEvidence' }],
         excludedChecks: [],
       },
       surfaceResults,
-    };
-    fs.writeFileSync(envelopePath, JSON.stringify(envelope, null, 2) + '\n');
+    });
 
     const checked = receipts.validateReceipt(attempt.path);
     assert.strictEqual(checked.ok, false);
     assert.match(checked.errors.join('\n'), /acceptance|evidence|surface|reference/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('receipt validation rejects v2 installation PASS beside runtime NOT_RUN with aggregate runtimeVerified true', () => {
-  const root = temporaryReceiptRoot();
-  try {
-    const attempt = makeAttempt(root, {
-      surface: 'codex-sync',
-      stage: 'CONSUMER',
-      producer: 'consumer-gate',
-    });
+  withRoot((root) => {
+    const attempt = makeAttempt(root, CONSUMER);
     writeConsumerEvidence(attempt, installationOnlyConsumerEvidence('NOT_RUN'));
 
     const rejected = receipts.validateReceipt(attempt.path);
     assert.strictEqual(rejected.ok, false);
     assert.match(rejected.errors.join('\n'), /runtimeVerified|runtime proof|runtime evidence/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('receipt validation rejects v2 aggregate runtimeVerified based only on an unrelated surface PASS', () => {
-  const root = temporaryReceiptRoot();
-  try {
-    const attempt = makeAttempt(root, {
-      surface: 'codex-sync',
-      stage: 'CONSUMER',
-      producer: 'consumer-gate',
-    });
+  withRoot((root) => {
+    const attempt = makeAttempt(root, CONSUMER);
     writeConsumerEvidence(attempt, installationOnlyConsumerEvidence('PASS'));
 
     const rejected = receipts.validateReceipt(attempt.path);
     assert.strictEqual(rejected.ok, false);
     assert.match(rejected.errors.join('\n'), /runtimeVerified|runtime proof|runtime evidence/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
+// Redacted synthetic evidence appears on the nested and top-level surface rows and never leaks.
+function assertRedacted(result) {
+  for (const row of [result.envelope.consumerEvidence.surfaceResults[0], result.envelope.surfaceResults[0]]) {
+    assert.deepStrictEqual(row.syntheticEvidence, REDACTED);
+  }
+  assert.doesNotMatch(JSON.stringify(result.envelope), /wave1b-synthetic-(?:surface-token|bearer|password|private-key)-canary/);
+}
+
 test('receipt creation and replay preserve typed v2 native proof without an aggregate runtime claim', () => {
-  const root = temporaryReceiptRoot();
   const consumerEvidence = nativeRequirementConsumerEvidence();
-  try {
+  withRoot((root) => {
     const attempt = makeAttempt(root, {
-      surface: 'codex-sync',
+      ...CONSUMER,
       adapter: 'codex-named-role-probe',
-      stage: 'CONSUMER',
-      producer: 'consumer-gate',
       outcome: 'PASS',
       surfaceResults: consumerEvidence.surfaceResults,
       consumerEvidence,
@@ -503,73 +429,27 @@ test('receipt creation and replay preserve typed v2 native proof without an aggr
     const topLevelCheck = accepted.envelope.surfaceResults[0].requirementEvidence.check1;
     for (const check of [nestedCheck, topLevelCheck]) {
       assert.strictEqual(check.nativeProof.roles[0].id, 'security-reviewer');
-      assert.deepStrictEqual(check.nativeProof.registryPreconditions, {
-        disposableCodexHome: true,
-        authReference: 'symlink',
-        projectTrust: 'trusted',
-        userConfigIgnored: false,
-      });
-      assert.deepStrictEqual(check.identity, {
-        contractVersion: 'consumer-check-identity.v1',
-        sourceFingerprint: `sha256:${'3'.repeat(64)}`,
-        artifactFingerprint: `sha256:${'4'.repeat(64)}`,
-        selectionFingerprint: `sha256:${'5'.repeat(64)}`,
-        hostVersion: 'codex-cli fixture',
-        configFingerprint: `sha256:${'6'.repeat(64)}`,
-      });
-      assert.deepStrictEqual(check.evidenceReuse, {
-        decision: 'REUSED',
-        origin: {
-          envelopeIndex: 0,
-          surface: 'codex-sync',
-          slot: 'check1',
-          checkId: 'selected-capability',
-        },
-        mismatchFields: [],
-      });
+      assert.deepStrictEqual(check.nativeProof.registryPreconditions, NATIVE_REGISTRY);
+      assert.deepStrictEqual(check.identity, NATIVE_IDENTITY);
+      assert.deepStrictEqual(check.evidenceReuse, NATIVE_REUSE);
       assert.strictEqual(check.runtimeVerified, true);
     }
-    for (const row of [accepted.envelope.consumerEvidence.surfaceResults[0], accepted.envelope.surfaceResults[0]]) {
-      assert.deepStrictEqual(row.syntheticEvidence, {
-        apiToken: '<redacted>',
-        diagnostic: 'Authorization: <redacted>',
-        summary: 'password: <redacted>',
-        transcript: '<redacted>',
-      });
-    }
-    assert.doesNotMatch(
-      JSON.stringify(accepted.envelope),
-      /wave1b-synthetic-(?:surface-token|bearer|password|private-key)-canary/,
-    );
+    assertRedacted(accepted);
     assert.strictEqual(accepted.eventCount, 1);
 
     const replayed = receipts.validateReceipt(attempt.path);
     assert.strictEqual(replayed.ok, true, replayed.errors.join('; '));
     assert.strictEqual(replayed.eventCount, 1);
     assert.deepStrictEqual(replayed.lastEvent, accepted.lastEvent);
-    for (const row of [replayed.envelope.consumerEvidence.surfaceResults[0], replayed.envelope.surfaceResults[0]]) {
-      assert.deepStrictEqual(row.syntheticEvidence, {
-        apiToken: '<redacted>',
-        diagnostic: 'Authorization: <redacted>',
-        summary: 'password: <redacted>',
-        transcript: '<redacted>',
-      });
-    }
-    assert.doesNotMatch(
-      JSON.stringify(replayed.envelope),
-      /wave1b-synthetic-(?:surface-token|bearer|password|private-key)-canary/,
-    );
+    assertRedacted(replayed);
     assert.deepStrictEqual(fs.readFileSync(attempt.envelopePath), receiptBytes);
     assert.deepStrictEqual(fs.readFileSync(path.join(attempt.eventsPath, '0001.json')), eventBytes);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('receipt creation preserves the nested adapter and evidence reference in current Claude contract evidence', () => {
-  const root = temporaryReceiptRoot();
   const consumerEvidence = claudeContractConsumerEvidence();
-  try {
+  withRoot((root) => {
     const attempt = makeAttempt(root, {
       surface: 'claude-core',
       adapter: 'claude-plugin-cli',
@@ -584,15 +464,10 @@ test('receipt creation preserves the nested adapter and evidence reference in cu
     for (const row of [accepted.envelope.consumerEvidence.surfaceResults[0], accepted.envelope.surfaceResults[0]]) {
       const requirement = row.requirementEvidence.check1;
       assert.strictEqual(requirement.adapter.id, 'consumer-gate');
-      assert.strictEqual(
-        requirement.contractEvidence.evidenceRef,
-        'surfaceResults.claude-core.installationEvidence',
-      );
+      assert.strictEqual(requirement.contractEvidence.evidenceRef, 'surfaceResults.claude-core.installationEvidence');
       assert.strictEqual(requirement.contractEvidence.adapterRoute, 'consumer-gate-installation');
     }
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('current consumer evidence rejects unsafe nested values before creating an attempt', () => {
@@ -629,30 +504,21 @@ test('current consumer evidence rejects unsafe nested values before creating an 
   ];
 
   for (const [label, mutate] of unsafeInputs) {
-    const root = temporaryReceiptRoot();
-    const state = { getterCalls: 0 };
-    try {
+    withRoot((root) => {
+      const state = { getterCalls: 0 };
       const evidence = createEvidence();
       mutate(evidence, state);
-      let error = null;
-      try {
-        makeAttempt(root, { consumerEvidence: evidence });
-      } catch (caught) {
-        error = caught;
-      }
+      const error = thrown(() => makeAttempt(root, { consumerEvidence: evidence }));
       assert.ok(error, `${label} must be rejected`);
       assert.match(error.message, /consumer evidence/i);
       assert.doesNotMatch(error.message, /wave1b-private-getter-canary|unsafeValue|unsafe-property-canary/);
       assert.strictEqual(state.getterCalls, 0, `${label} getter must not be invoked`);
       assert.strictEqual(fs.existsSync(path.join(root, 'task-identity', 'attempt-1')), false, `${label} must reject before receipt creation`);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+    });
   }
 
-  const root = temporaryReceiptRoot();
-  const state = { schemaGetterCalls: 0 };
-  try {
+  withRoot((root) => {
+    const state = { schemaGetterCalls: 0 };
     const evidence = createEvidence();
     delete evidence.schemaVersion;
     Object.defineProperty(evidence, 'schemaVersion', {
@@ -663,24 +529,16 @@ test('current consumer evidence rejects unsafe nested values before creating an 
         return 2;
       },
     });
-    let error = null;
-    try {
-      makeAttempt(root, { consumerEvidence: evidence });
-    } catch (caught) {
-      error = caught;
-    }
+    const error = thrown(() => makeAttempt(root, { consumerEvidence: evidence }));
     assert.ok(error, 'schemaVersion accessor must be rejected');
     assert.match(error.message, /consumer evidence/i);
     assert.doesNotMatch(error.message, /schemaVersion|wave1b/);
     assert.strictEqual(state.schemaGetterCalls, 0);
     assert.strictEqual(fs.existsSync(path.join(root, 'task-identity', 'attempt-1')), false);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('receipt validation preserves historical non-v2 runtimeVerified compatibility', () => {
-  const root = temporaryReceiptRoot();
   const consumerEvidence = {
     stage: 'CONSUMER',
     verdict: 'PASS',
@@ -699,12 +557,10 @@ test('receipt validation preserves historical non-v2 runtimeVerified compatibili
       checkedClaims: ['consumer-route'],
     }],
   };
-  try {
+  withRoot((root) => {
     const attempt = makeAttempt(root, {
-      surface: 'codex-sync',
+      ...CONSUMER,
       adapter: 'codex-sync-installer',
-      stage: 'CONSUMER',
-      producer: 'consumer-gate',
       surfaceResults: consumerEvidence.surfaceResults,
       consumerEvidence,
       outcome: 'PASS',
@@ -714,135 +570,72 @@ test('receipt validation preserves historical non-v2 runtimeVerified compatibili
     assert.strictEqual(accepted.ok, true, accepted.errors.join('; '));
     assert.strictEqual(accepted.envelope.consumerEvidence.runtimeVerified, true);
     assert.strictEqual(accepted.envelope.consumerEvidence.schemaVersion, undefined);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('final target receipt identity must match the checkout independently of generated-input identity', () => {
-  const root = temporaryReceiptRoot();
-  const checkoutRoot = temporaryCleanCheckout();
-  try {
+  withRoot((root, checkoutRoot) => {
     const current = sourceBinding('HEAD', checkoutRoot);
     const generated = sourceBinding('HEAD^', checkoutRoot);
-    const attempt = receipts.createAttempt({
-      root,
-      command: 'harness verify --json',
-      taskId: 'task-target',
-      attemptId: 'attempt-1',
-      sourceCommit: current.sourceCommit,
-      sourceTree: current.sourceTree,
-      identity: {
-        generatedFromCommit: generated.sourceCommit,
-        generatedFromTree: generated.sourceTree,
-        targetCommit: current.sourceCommit,
-        targetTree: current.sourceTree,
-        worktree: receipts.resolveGitWorktree(checkoutRoot),
-      },
+    const attempt = identityAttempt(root, 'task-target', current, {
+      generatedFromCommit: generated.sourceCommit,
+      generatedFromTree: generated.sourceTree,
+      targetCommit: current.sourceCommit,
+      targetTree: current.sourceTree,
+      worktree: receipts.resolveGitWorktree(checkoutRoot),
     });
     const validated = receipts.validateReceipt(attempt.path, { root: checkoutRoot });
     assert.strictEqual(validated.ok, true, validated.errors?.join('; '));
 
-    const envelopePath = path.join(attempt.path, 'attempt.json');
-    const tampered = JSON.parse(fs.readFileSync(envelopePath, 'utf8'));
-    tampered.targetCommit = generated.sourceCommit;
-    tampered.targetTree = generated.sourceTree;
-    fs.writeFileSync(envelopePath, JSON.stringify(tampered, null, 2) + '\n');
+    rewriteEnvelope(attempt, (tampered) => {
+      tampered.targetCommit = generated.sourceCommit;
+      tampered.targetTree = generated.sourceTree;
+    });
     const rejected = receipts.validateReceipt(attempt.path, { root: checkoutRoot });
     assert.strictEqual(rejected.ok, false);
     assert.match(rejected.errors.join('\n'), /target (commit|tree)|current checkout/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-    fs.rmSync(checkoutRoot, { recursive: true, force: true });
-  }
+  }, temporaryCleanCheckout);
 });
 
 test('generated-input commit and tree must be a matching pair', () => {
-  const root = temporaryReceiptRoot();
-  const checkoutRoot = temporaryCleanCheckout();
-  try {
+  withRoot((root, checkoutRoot) => {
     const current = sourceBinding('HEAD', checkoutRoot);
     const generated = sourceBinding('HEAD^', checkoutRoot);
-    const attempt = receipts.createAttempt({
-      root,
-      command: 'harness verify --json',
-      taskId: 'task-generated-pair',
-      attemptId: 'attempt-1',
-      sourceCommit: current.sourceCommit,
-      sourceTree: current.sourceTree,
-      identity: {
-        generatedFromCommit: generated.sourceCommit,
-        generatedFromTree: current.sourceTree,
-        targetCommit: current.sourceCommit,
-        targetTree: current.sourceTree,
-        worktree: 'DIRTY',
-      },
+    const target = { targetCommit: current.sourceCommit, targetTree: current.sourceTree, worktree: 'DIRTY' };
+    const attempt = identityAttempt(root, 'task-generated-pair', current, {
+      generatedFromCommit: generated.sourceCommit,
+      generatedFromTree: current.sourceTree,
+      ...target,
     });
     const mismatchedTree = receipts.validateReceipt(attempt.path, { root: checkoutRoot });
     assert.strictEqual(mismatchedTree.ok, false);
     assert.match(mismatchedTree.errors.join('\n'), /generated|tree|commit/i);
 
-    const missingTree = receipts.createAttempt({
-      root,
-      command: 'harness verify --json',
-      taskId: 'task-generated-pair-missing',
-      attemptId: 'attempt-1',
-      sourceCommit: current.sourceCommit,
-      sourceTree: current.sourceTree,
-      identity: {
-        generatedFromCommit: generated.sourceCommit,
-        targetCommit: current.sourceCommit,
-        targetTree: current.sourceTree,
-        worktree: 'DIRTY',
-      },
-    });
+    const missingTree = identityAttempt(root, 'task-generated-pair-missing', current, { generatedFromCommit: generated.sourceCommit, ...target });
     const missing = receipts.validateReceipt(missingTree.path, { root: checkoutRoot });
     assert.strictEqual(missing.ok, false);
     assert.match(missing.errors.join('\n'), /generated.*tree|pair|missing/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-    fs.rmSync(checkoutRoot, { recursive: true, force: true });
-  }
+  }, temporaryCleanCheckout);
 });
 
 test('receipt validation rejects a forged CLEAN declaration on a dirty checkout', () => {
-  const root = temporaryReceiptRoot();
-  const checkoutRoot = temporaryDirtyCheckout();
-  try {
-    const current = {
-      sourceCommit: execFileSync('git', ['rev-parse', 'HEAD^{commit}'], {
-        cwd: checkoutRoot,
-        encoding: 'utf8',
-      }).trim(),
-    };
-    current.sourceTree = receipts.resolveGitTree(checkoutRoot, current.sourceCommit);
-    const attempt = receipts.createAttempt({
+  withRoot((root, checkoutRoot) => {
+    const current = sourceBinding('HEAD', checkoutRoot);
+    const attempt = identityAttempt(
       root,
-      command: 'harness verify --json',
-      taskId: 'task-forged-clean',
-      attemptId: 'attempt-1',
-      sourceCommit: current.sourceCommit,
-      sourceTree: current.sourceTree,
-      identity: {
-        targetCommit: current.sourceCommit,
-        targetTree: current.sourceTree,
-        worktree: 'CLEAN',
-      },
-      outcome: 'COMPLETE',
-      lifecyclePhase: 'COMPLETE',
-    });
+      'task-forged-clean',
+      current,
+      { targetCommit: current.sourceCommit, targetTree: current.sourceTree, worktree: 'CLEAN' },
+      { outcome: 'COMPLETE', lifecyclePhase: 'COMPLETE' },
+    );
     const rejected = receipts.validateReceipt(attempt.path, { root: checkoutRoot });
     assert.strictEqual(rejected.ok, false);
     assert.match(rejected.errors.join('\n'), /worktree|clean|dirty/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-    fs.rmSync(checkoutRoot, { recursive: true, force: true });
-  }
+  }, temporaryDirtyCheckout);
 });
 
 test('plan, artifact, and strong identity bindings reject foreign evidence', () => {
-  const root = temporaryReceiptRoot();
-  try {
+  withRoot((root) => {
     const attempt = makeAttempt(root);
     const expected = {
       taskId: 'task-identity',
@@ -859,22 +652,19 @@ test('plan, artifact, and strong identity bindings reject foreign evidence', () 
       producer: 'harness-test',
     };
     assert.strictEqual(receipts.compareIdentity(expected, attempt.envelope).ok, true);
-    const foreign = receipts.compareIdentity({ ...expected, artifactFingerprint: 'sha256:' + 'f'.repeat(64) }, attempt.envelope);
+    const foreign = receipts.compareIdentity({ ...expected, artifactFingerprint: FOREIGN }, attempt.envelope);
     assert.strictEqual(foreign.ok, false);
     assert.match(foreign.errors.join('\n'), /artifact|fingerprint|identity/i);
 
     const rejected = receipts.validateReceipt(attempt.path, { expectedIdentity: { ...expected, sessionId: 'foreign-session' } });
     assert.strictEqual(rejected.ok, false);
     assert.match(rejected.errors.join('\n'), /session|identity|foreign/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('readiness revalidates artifact bytes instead of trusting a marker or mtime', () => {
-  const root = temporaryReceiptRoot();
-  const artifactPath = path.join(root, 'artifact.txt');
-  try {
+  withRoot((root) => {
+    const artifactPath = path.join(root, 'artifact.txt');
     fs.writeFileSync(artifactPath, 'artifact-v1');
     const reference = {
       path: artifactPath,
@@ -885,34 +675,26 @@ test('readiness revalidates artifact bytes instead of trusting a marker or mtime
     const stale = receipts.revalidateBytes(reference);
     assert.strictEqual(stale.ok, false);
     assert.match(stale.errors.join('\n'), /digest|fingerprint|modified|stale/i);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('lifecycle transitions are forward-only and keep outcome separate', () => {
-  const root = temporaryReceiptRoot();
-  try {
+  withRoot((root) => {
     const attempt = makeAttempt(root);
-    receipts.appendEvent(attempt, { lifecyclePhase: 'PLANNED', outcome: 'PASS' });
-    receipts.appendEvent(attempt, { lifecyclePhase: 'RED', outcome: 'FAIL' });
-    receipts.appendEvent(attempt, { lifecyclePhase: 'GREEN', outcome: 'PASS' });
-    receipts.appendEvent(attempt, { lifecyclePhase: 'REFACTOR', outcome: 'PASS' });
-    receipts.appendEvent(attempt, { lifecyclePhase: 'VERIFIED', outcome: 'PASS' });
+    for (const [lifecyclePhase, outcome] of [['PLANNED', 'PASS'], ['RED', 'FAIL'], ['GREEN', 'PASS'], ['REFACTOR', 'PASS'], ['VERIFIED', 'PASS']]) {
+      receipts.appendEvent(attempt, { lifecyclePhase, outcome });
+    }
     const complete = receipts.appendEvent(attempt, { lifecyclePhase: 'COMPLETE', outcome: 'COMPLETE' });
     assert.strictEqual(complete.lifecyclePhase, 'COMPLETE');
     assert.strictEqual(complete.outcome, 'COMPLETE');
     assert.throws(() => receipts.appendEvent(attempt, { lifecyclePhase: 'GREEN', outcome: 'PASS' }), /transition|monotonic|backward|terminal/i);
     assert.strictEqual(receipts.validateReceipt(attempt.path).ok, true);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('failed current surface serialization does not reserve the operation key', () => {
-  const root = temporaryReceiptRoot();
   const operationKey = 'publish:agent-plugin:surface-retry';
-  try {
+  withRoot((root) => {
     const unsafeSurfaceResults = nativeRequirementConsumerEvidence().surfaceResults;
     unsafeSurfaceResults[0].unsafePayload = {};
     unsafeSurfaceResults[0].unsafePayload.self = unsafeSurfaceResults[0].unsafePayload;
@@ -932,14 +714,11 @@ test('failed current surface serialization does not reserve the operation key', 
     });
     assert.strictEqual(receipts.findAttemptByOperationKey(root, operationKey).attemptId, 'attempt-2');
     assert.strictEqual(receipts.validateReceipt(retry.path).ok, true);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('operation keys are idempotent and retries preserve prior identity and backup references', () => {
-  const root = temporaryReceiptRoot();
-  try {
+  withRoot((root) => {
     const first = makeAttempt(root, {
       operationKey: 'publish:agent-plugin:1',
       backupReference: { path: '/runtime/backups/agent-plugin-1', fingerprint: ARTIFACT },
@@ -962,9 +741,7 @@ test('operation keys are idempotent and retries preserve prior identity and back
     });
     assert.deepStrictEqual(retry.envelope.retryOf, { taskId: 'task-identity', attemptId: 'attempt-1' });
     assert.strictEqual(receipts.validateReceipt(retry.path).ok, true);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('rollback ownership fails closed for foreign surface or artifact identity', () => {
@@ -982,7 +759,7 @@ test('rollback ownership fails closed for foreign surface or artifact identity',
   const foreignSurface = receipts.validateRollbackOwnership(target, { ...target, surface: 'cursor-plugin' });
   assert.strictEqual(foreignSurface.ok, false);
   assert.match(foreignSurface.errors.join('\n'), /surface|ownership|identity/i);
-  assert.throws(() => receipts.assertRollbackOwnership(target, { ...target, artifactFingerprint: 'sha256:' + 'f'.repeat(64) }), /rollback|ownership|artifact|fingerprint/i);
+  assert.throws(() => receipts.assertRollbackOwnership(target, { ...target, artifactFingerprint: FOREIGN }), /rollback|ownership|artifact|fingerprint/i);
 });
 
 run('harness-receipt-identity-lifecycle');

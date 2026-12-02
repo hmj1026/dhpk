@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "6d66190480606023e878c5145dd81c4b1163759c9380a232c9014b4c46a96c70"
+      "sha256": "4db7e4299befad202c7425d4c654528545c57d0c7416f349ff46cf07c5219a4d"
     },
     {
       "destination": "LICENSE",
@@ -83,7 +83,7 @@
     },
     {
       "destination": "modules/js/references/frontend-review-patterns.md",
-      "sha256": "de4315a00e0f1e64f9da6935fb15420f98ce2f28fd44d6933b11dbe27c6df8a3"
+      "sha256": "3fde65ef0004ae8e9c67775527755146f3fc4b69d4a014819677e571d227f686"
     },
     {
       "destination": "modules/js/references/static-checks.md",

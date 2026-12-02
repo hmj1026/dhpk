@@ -1,0 +1,89 @@
+{
+  "schema": "dhpk.skill-distribution.v1",
+  "coverage": {
+    "entry": "SKILL.md",
+    "references": [
+      "agents/openai.yaml",
+      "references/categories.md",
+      "references/classify-protocol.md",
+      "scripts/lib/guard-blocks.js",
+      "scripts/lib/read-targets.js",
+      "scripts/lib/transcript-reader.js"
+    ],
+    "executable_entries": [
+      {
+        "path": "scripts/extract.js",
+        "fixture_ids": [
+          "remaining-lesson-learn-extract-redacted-candidates"
+        ]
+      }
+    ],
+    "internal_helpers": [
+      {
+        "path": "scripts/lib/guard-blocks.js",
+        "required_by": [
+          "scripts/extract.js"
+        ]
+      },
+      {
+        "path": "scripts/lib/read-targets.js",
+        "required_by": [
+          "scripts/lib/guard-blocks.js"
+        ]
+      },
+      {
+        "path": "scripts/lib/transcript-reader.js",
+        "required_by": [
+          "scripts/extract.js",
+          "scripts/lib/guard-blocks.js"
+        ]
+      }
+    ],
+    "host_capabilities": []
+  },
+  "resource_copies": [
+    {
+      "source": "scripts/lib/transcript-reader.js",
+      "destination": "scripts/lib/transcript-reader.js"
+    }
+  ],
+  "usage": {
+    "display_name": "Lesson Learn",
+    "summary": "Review agent session logs and propose evidence-backed fixes",
+    "syntax": "$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]",
+    "input_kind": "none",
+    "invocation_class": "explicit-only",
+    "effect_authority": "workspace-write",
+    "inputs": [],
+    "actions": [],
+    "options": [
+      {
+        "id": "since",
+        "syntax": "--since=<YYYY-MM-DD>",
+        "value_kind": "string",
+        "required": true,
+        "summary": "First day of the session window"
+      },
+      {
+        "id": "until",
+        "syntax": "--until=<YYYY-MM-DD>",
+        "value_kind": "string",
+        "required": true,
+        "summary": "Last day of the session window, inclusive"
+      },
+      {
+        "id": "project",
+        "syntax": "--project=<dir>",
+        "value_kind": "string",
+        "required": false,
+        "summary": "Limit to one session project directory"
+      }
+    ],
+    "examples": [
+      {
+        "prompt": "$lesson-learn --since=2026-11-01 --until=2026-11-30",
+        "summary": "Review one month of sessions and propose improvements"
+      }
+    ]
+  }
+}

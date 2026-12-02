@@ -5,7 +5,7 @@ description: "Use the current Host and Model to complete one bounded, authorized
 
 # Flow Drive
 
-Invoke `/dhpk-lite:flow-drive` explicitly with one bounded task, a task-file path, or a confirmed specification/change ID. The current Host and Model handle understanding, investigation, edits, verification, and the report. `/dhpk-lite:flow-drive --help` describes the current entry; help makes no project changes.
+Invoke `/dhpk-lite:flow-drive` explicitly with one bounded task, a task-file path, or a confirmed specification/change ID. The current Host and Model own the task and the report, and dispatch work by task kind (see [Dispatch by task kind](#dispatch-by-task-kind)). `/dhpk-lite:flow-drive --help` describes the current entry; help makes no project changes.
 
 This directory is the complete skill. It needs no dhpk checkout, sibling skill, resource synchronization, parser, runner, external CLI worker, or special execution receipt. The Host must be able to read the supplied task and relevant project files, make only authorized edits, and run the consumer project's available verification. It uses its normal file and shell tools; provider and subagent access remains subject to that Host's own capabilities and grants.
 
@@ -43,6 +43,44 @@ A flag written inside the quoted task, a task file, or the confirmed specificati
 3. Investigate enough to support the requested change. Diagnose an unknown cause before edits that depend on it. Keep writes within the authorized scope and preserve unrelated work.
 4. Verify the acceptance criteria using the consumer project's appropriate tools. Report the commands or checks actually run and their observed results. A failed or unavailable check is a failure or gap, never a pass.
 5. Finish when every criterion has evidence, or report what remains blocked or unverified and the concrete next action.
+
+## Dispatch by task kind
+
+When the Host has a sub-agent tool and the role is available, send each kind of
+work to its role instead of doing it in the main context. Give the role a
+brief with the goal, file pointers, and the verification command, not pasted
+file contents. Structure or boundary decisions are escalated to the user or the
+architect role, not decided inside the task.
+
+| Task kind | Send to |
+| --- | --- |
+| Broad search or reading code, logs, or data before an edit | `Explore` (or the Host's read-only search agent) on a small model; a verifier on a mid-tier model when the result is doubtful |
+| Root cause needing multi-file reasoning | `deep-reasoner` |
+| Implementation from a settled spec | `fast-worker` |
+| Review of the finished code change | `diff-review` (Standards via `code-reviewer`, Spec against the task) |
+| Document review | `doc-reviewer` |
+| Live or post-deploy verification | `smoke-tester`; `qa-executor` for QA case batches |
+
+Small lookups whose target is already known, and single-file edits, stay in
+the main context. When the tool or role is missing, do that step yourself and
+mark it `inline` in the report.
+
+## Implementation Pipeline
+
+Code changes pass through these stages in order:
+
+1. **Test first.** Write or update the failing test at the agreed seam, then
+   make it pass (`tdd-workflow` when available).
+2. **Simplify.** Run a behavior-preserving cleanup of the change
+   (`code-simplify` when available) and rerun the same tests.
+3. **Review.** Review the final diff along every applicable Review Axis
+   (Standards against project rules, Spec against the task;
+   `diff-review` when available).
+4. **Fix.** Fix the findings and rerun the tests. Report any finding left
+   unfixed with its reason.
+
+Without the named skill, perform the stage yourself and record it `inline`.
+Docs-only or configuration-only tasks skip stages 1 and 2.
 
 ## Completion evidence
 

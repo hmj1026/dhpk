@@ -19,7 +19,7 @@ for (const surface of ['openai-submission', 'agent-plugin', 'codex-native', 'cur
       inventory, selection, ...(surface === 'openai-submission' ? {} : { hostSurface: surface }),
     });
     assert.deepStrictEqual(view.errors, []);
-    assert.strictEqual(view.publicEntries.length, 14);
+    assert.strictEqual(view.publicEntries.length, 16);
     assert.ok(view.publicEntries.length <= limits.maxCommonEntries);
     const children = Object.values(view.bundledChildren).flat();
     const expectedChildren = selection.skills

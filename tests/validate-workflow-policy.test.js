@@ -18,7 +18,7 @@ const ACTIONS = {
   setupNode: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6',
 };
 
-function makeRoot(workflows, dependabot = null, nodeVersion = '24') {
+function makeRoot(workflows, dependabot = null, nodeVersion = '26') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-workflow-policy-'));
   fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
   for (const [name, content] of Object.entries(workflows)) {
@@ -31,7 +31,7 @@ function makeRoot(workflows, dependabot = null, nodeVersion = '24') {
   return root;
 }
 
-function runInTemp(workflows, dependabot = null, nodeVersion = '24') {
+function runInTemp(workflows, dependabot = null, nodeVersion = '26') {
   const root = makeRoot(workflows, dependabot, nodeVersion);
   try {
     return main(root);
@@ -40,7 +40,7 @@ function runInTemp(workflows, dependabot = null, nodeVersion = '24') {
   }
 }
 
-function genericWorkflow({ action = ACTIONS.checkout, nodeVersion = '24', timeout = 7, runner = 'ubuntu-26.04' } = {}) {
+function genericWorkflow({ action = ACTIONS.checkout, nodeVersion = '26', timeout = 7, runner = 'ubuntu-26.04' } = {}) {
   return `name: Generic\non: push\njobs:\n  build:\n    runs-on: ${runner}\n    steps:\n      - uses: ${action}\n        with:\n          persist-credentials: false\n      - uses: ${ACTIONS.setupNode}\n        with:\n          node-version: ${nodeVersion}\n    timeout-minutes: ${timeout}\n`;
 }
 
@@ -51,7 +51,7 @@ function realRepoResult() {
 function releasePolicyRoot(mutator = (workflow) => workflow) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-release-policy-'));
   fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.nvmrc'), '24\n');
+  fs.writeFileSync(path.join(root, '.nvmrc'), '26\n');
   for (const file of ['ci.yml', 'release.yml']) {
     const source = fs.readFileSync(path.join(ROOT, '.github', 'workflows', file), 'utf8');
     fs.writeFileSync(
@@ -133,9 +133,9 @@ test('an Action without a readable version comment fails closed', () => {
   assert.ok(result.errors.some((error) => /version comment/i.test(error)), result.errors.join('\n'));
 });
 
-test('a Node baseline other than 24 fails closed', () => {
+test('a Node baseline other than 26 fails closed', () => {
   const result = runInTemp({ 'custom.yml': genericWorkflow({ nodeVersion: "'20'" }) });
-  assert.ok(result.errors.some((error) => /Node 24/i.test(error)), result.errors.join('\n'));
+  assert.ok(result.errors.some((error) => /Node 26/i.test(error)), result.errors.join('\n'));
 });
 
 test('the local version file must match the CI Runtime Baseline', () => {
@@ -148,7 +148,7 @@ test('a missing local version file fails closed', () => {
   assert.ok(result.errors.some((error) => /CI Runtime Baseline.*\.nvmrc|\.nvmrc.*CI Runtime Baseline/i.test(error)), result.errors.join('\n'));
 });
 
-test('every setup-node step must configure the Node 24 baseline', () => {
+test('every setup-node step must configure the Node 26 baseline', () => {
   const workflow = genericWorkflow().replace(
     '    timeout-minutes: 7',
     `      - uses: ${ACTIONS.setupNode}\n    timeout-minutes: 7`,
@@ -277,7 +277,7 @@ test('a job that checks out the repository may use git and gh without GH_REPO', 
   assert.deepStrictEqual(result.errors, [], result.errors.join('\n'));
 });
 
-function compositeAction({ action = ACTIONS.setupNode, nodeVersion = '24' } = {}) {
+function compositeAction({ action = ACTIONS.setupNode, nodeVersion = '26' } = {}) {
   return `name: Setup\nruns:\n  using: composite\n  steps:\n    - uses: ${action}\n      with:\n        node-version: ${nodeVersion}\n    - run: echo ok\n      shell: bash\n`;
 }
 
@@ -296,7 +296,7 @@ function runWithAction(actionContent, workflows = { 'custom.yml': genericWorkflo
 test('a composite action whose setup-node pins a non-baseline Node version fails closed', () => {
   const result = runWithAction(compositeAction({ nodeVersion: "'20'" }));
   assert.ok(
-    result.errors.some((error) => error.includes(path.join('.github', 'actions', 'setup-env', 'action.yml')) && /Node 24/.test(error)),
+    result.errors.some((error) => error.includes(path.join('.github', 'actions', 'setup-env', 'action.yml')) && /Node 26/.test(error)),
     result.errors.join('\n'),
   );
 });
@@ -308,7 +308,7 @@ test('a composite action with a mutable remote action reference fails closed', (
 
 test('a workflow may reference a repository-local composite action without a commit SHA', () => {
   const workflow = genericWorkflow().replace(
-    `      - uses: ${ACTIONS.setupNode}\n        with:\n          node-version: 24\n`,
+    `      - uses: ${ACTIONS.setupNode}\n        with:\n          node-version: 26\n`,
     '      - uses: ./.github/actions/setup-env\n',
   );
   assert.ok(workflow.includes('./.github/actions/setup-env'), 'fixture must reference the local action');
@@ -337,7 +337,7 @@ jobs:
 ${withYaml}
       - uses: ${ACTIONS.setupNode}
         with:
-          node-version: 24
+          node-version: 26
 ${extraStep}`;
 }
 

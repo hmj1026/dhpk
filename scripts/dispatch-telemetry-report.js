@@ -8,6 +8,14 @@
 //   node scripts/dispatch-telemetry-report.js [--root DIR] [--since T] [--until T]
 //        [--project SUBSTR] [--agents-dir DIR] [--host LABEL] [--json]
 //   node scripts/dispatch-telemetry-report.js --merge FILE [--merge FILE ...] [--json]
+//   node scripts/dispatch-telemetry-report.js --dispatch TOOL_USE_ID [--root DIR] [--project SUBSTR] [--json]
+//
+// Single dispatch (#1659): `--dispatch` looks up the subagent whose meta
+// toolUseId equals the parent Agent call id and prints the Host-recorded
+// `Model/effort: <model|UNKNOWN> / <effort|UNKNOWN>` (first value in its
+// transcript) plus the `Requested (Agent call)` model/effort from the meta
+// (`omitted` when absent). Not found: stderr message, exit 1. It cannot be
+// combined with --merge, --since, --until or --host (exit 64).
 //
 // Multi-host merge (#1335): transcripts never leave a host. Each host runs the
 // report with `--json --host LABEL` (pass absolute times with a zone, e.g.
@@ -132,8 +140,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { StringDecoder } = require('node:string_decoder');
 const { sha256Hex } = require('./lib/content-fingerprint');
+const { forEachLine, parseLine, isRecord, toolUses, commandNameOf } = require('./lib/transcript-reader');
 
 // Single declared price table, USD per million tokens, one rate per token
 // class. Cache read is not a fixed multiple of input: 0.025x on Fable 5.1/5.2,
@@ -195,7 +203,6 @@ const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
 const ABSOLUTE_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 const SAFE_NAME = /^[A-Za-z0-9:_./@-]{1,80}$/;
-const CHUNK_BYTES = 64 * 1024;
 
 const SCHEMA_VERSION = 2;
 const OVERSIZE_TURNS = 120;
@@ -227,10 +234,6 @@ function declaredTiersDigest(tiers) {
 
 function safeName(value) {
   return typeof value === 'string' && SAFE_NAME.test(value) ? value : 'other';
-}
-
-function isRecord(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function parseBound(value, kind) {
@@ -422,70 +425,6 @@ function summarizeEscalations(dispatches, capPerSession, byHost = false) {
     bySession,
     overCapSessions: bySession.filter((row) => row.overCap),
   };
-}
-
-// Reads a file in fixed-size chunks and calls onLine for every non-empty line,
-// so a large transcript is never held in memory. Returns null on success or the
-// fs error code (ENOENT, EACCES, ...) when the file could not be read.
-function forEachLine(file, onLine) {
-  let fd;
-  try {
-    fd = fs.openSync(file, 'r');
-  } catch (error) {
-    return (error && error.code) || 'EUNKNOWN';
-  }
-  try {
-    const buffer = Buffer.allocUnsafe(CHUNK_BYTES);
-    const decoder = new StringDecoder('utf8');
-    let pending = '';
-    for (;;) {
-      const bytes = fs.readSync(fd, buffer, 0, CHUNK_BYTES, null);
-      if (bytes === 0) break;
-      pending += decoder.write(buffer.subarray(0, bytes));
-      let newline = pending.indexOf('\n');
-      while (newline !== -1) {
-        const line = pending.slice(0, newline);
-        pending = pending.slice(newline + 1);
-        if (line.trim() !== '') onLine(line);
-        newline = pending.indexOf('\n');
-      }
-    }
-    pending += decoder.end();
-    if (pending.trim() !== '') onLine(pending);
-    return null;
-  } catch (error) {
-    return (error && error.code) || 'EUNKNOWN';
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
-function parseLine(line, skipped) {
-  try {
-    const parsed = JSON.parse(line);
-    if (isRecord(parsed)) return parsed;
-  } catch {
-    // fall through to the counted skip
-  }
-  skipped.corruptJson += 1;
-  return null;
-}
-
-function toolUses(record) {
-  const content = record && record.message && record.message.content;
-  if (record.type !== 'assistant' || !Array.isArray(content)) return [];
-  return content.filter((c) => isRecord(c) && c.type === 'tool_use');
-}
-
-// Only the harness's own slash-command record qualifies: plain-string content
-// that starts with <command-message> or <command-name>, not isMeta.
-function commandNameOf(record) {
-  if (record.type !== 'user' || record.isMeta === true || !isRecord(record.message)) return null;
-  const content = record.message.content;
-  if (typeof content !== 'string') return null;
-  if (!/^\s*<command-(?:message|name)>/.test(content)) return null;
-  const match = /<command-name>\s*([^<\s]+)\s*<\/command-name>/.exec(content);
-  return match ? match[1] : null;
 }
 
 function scanParent(file, skipped) {
@@ -1313,9 +1252,101 @@ function formatText(report) {
   return `${lines.join('\n')}\n`;
 }
 
+function readMetaFile(file) {
+  try {
+    const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return isRecord(meta) ? meta : null;
+  } catch {
+    return null;
+  }
+}
+
+function listDirs(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+
+function listMetaFiles(subDir) {
+  try {
+    return fs.readdirSync(subDir).filter((n) => /^agent-.+\.meta\.json$/.test(n)).sort().map((n) => path.join(subDir, n));
+  } catch {
+    return [];
+  }
+}
+
+function findDispatchMeta(root, project, toolUseId) {
+  const filter = project ? String(project) : '';
+  for (const projectName of listDirs(root).filter((n) => filter === '' || n.includes(filter)).sort()) {
+    for (const session of listDirs(path.join(root, projectName)).sort()) {
+      for (const file of listMetaFiles(path.join(root, projectName, session, 'subagents'))) {
+        const meta = readMetaFile(file);
+        if (meta && meta.toolUseId === toolUseId) return { file, meta };
+      }
+    }
+  }
+  return null;
+}
+
+// A value that fails safeName is unknown here, never the generic `other`.
+function nameOrNull(value) {
+  if (typeof value !== 'string' || !value) return null;
+  const name = safeName(value);
+  return name === 'other' ? null : name;
+}
+
+function evidenceOf(error) {
+  if (error === null) return 'ok';
+  return error === 'ENOENT' ? 'missing' : 'unreadable';
+}
+
+// Requested values: the meta wins, the parent Agent call input fills the gaps.
+function requestedFor(found, toolUseId) {
+  const sessionDir = path.dirname(path.dirname(found.file));
+  const needsParent = !nameOrNull(found.meta.model) || !nameOrNull(found.meta.effort);
+  const parent = needsParent ? scanParent(`${sessionDir}.jsonl`, { corruptJson: 0 }) : { calls: new Map() };
+  const call = parent.calls.get(toolUseId) || {};
+  return {
+    model: nameOrNull(found.meta.model) || nameOrNull(call.model),
+    effort: nameOrNull(found.meta.effort) || nameOrNull(call.effort),
+  };
+}
+
+// Effective model/effort recorded by the Host for ONE dispatch, keyed by the
+// parent Agent call's toolUseId. Returns null when no subagent matches.
+function resolveDispatch(options = {}) {
+  const root = options.root || path.join(os.homedir(), '.claude', 'projects');
+  const toolUseId = String(options.dispatch);
+  const found = findDispatchMeta(root, options.project, toolUseId);
+  if (!found) return null;
+  const transcript = found.file.replace(/\.meta\.json$/, '.jsonl');
+  const scan = scanSubagent(transcript, { corruptJson: 0, unreadable: 0, total: 0 });
+  const requested = requestedFor(found, toolUseId);
+  return {
+    toolUseId,
+    agentType: nameOrNull(found.meta.agentType),
+    model: nameOrNull(scan.model),
+    effort: nameOrNull(scan.effort),
+    requestedModel: requested.model,
+    requestedEffort: requested.effort,
+    evidence: evidenceOf(scan.error),
+  };
+}
+
+function formatDispatch(result) {
+  const lines = [
+    `Model/effort: ${result.model || 'UNKNOWN'} / ${result.effort || 'UNKNOWN'}`,
+    `Requested (Agent call): ${result.requestedModel || 'omitted'} / ${result.requestedEffort || 'omitted'}`,
+  ];
+  if (result.evidence !== 'ok') lines.push(`Evidence: ${result.evidence} transcript`);
+  return `${lines.join('\n')}\n`;
+}
+
 function parseArgs(argv) {
   const options = {};
-  const valued = { '--root': 'root', '--since': 'since', '--until': 'until', '--project': 'project', '--agents-dir': 'agentsDir', '--host': 'host' };
+  const valued = { '--dispatch': 'dispatch', '--root': 'root', '--since': 'since', '--until': 'until', '--project': 'project', '--agents-dir': 'agentsDir', '--host': 'host' };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--json') {
@@ -1339,7 +1370,21 @@ function parseArgs(argv) {
       throw new UsageError(`--merge cannot be combined with ${flag}`);
     }
   }
+  if (options.dispatch !== undefined) {
+    const clash = ['merge', 'since', 'until', 'host'].find((key) => options[key] !== undefined);
+    if (clash) throw new UsageError(`--dispatch cannot be combined with --${clash}`);
+  }
   return options;
+}
+
+function runDispatch(options, stdout, stderr) {
+  const result = resolveDispatch(options);
+  if (!result) {
+    stderr.write(`dispatch-telemetry-report: no subagent dispatch with toolUseId ${JSON.stringify(String(options.dispatch))}\n`);
+    return 1;
+  }
+  stdout.write(options.json ? `${JSON.stringify(result, null, 2)}\n` : formatDispatch(result));
+  return 0;
 }
 
 function main(argv = process.argv.slice(2), io = {}) {
@@ -1350,6 +1395,7 @@ function main(argv = process.argv.slice(2), io = {}) {
   let output;
   try {
     options = parseArgs(argv);
+    if (options.dispatch !== undefined) return runDispatch(options, stdout, stderr);
     report = options.merge ? buildMergedReport(options.merge) : buildReport(options);
     output = options.json ? `${JSON.stringify(report, null, 2)}\n` : formatText(report);
   } catch (error) {
@@ -1362,7 +1408,7 @@ function main(argv = process.argv.slice(2), io = {}) {
 }
 
 module.exports = Object.freeze({
-  PRICE_TABLE, UsageError, MergeError, buildMergedReport, buildReport, formatText, main, mergeReports, modelMatches, parseArgs, parseBound,
+  PRICE_TABLE, UsageError, MergeError, buildMergedReport, buildReport, formatText, main, mergeReports, modelMatches, parseArgs, parseBound, resolveDispatch,
 });
 
 if (require.main === module) process.exitCode = main();

@@ -4,7 +4,7 @@
 
 This guide is the upgrade contract for the collision-safe skill platform. It
 applies to maintainers, Claude marketplace consumers, projects that sync dhpk
-into `.codex/`, and users who also have Matt Pocock or other global skills
+into `.codex/`, and users who also have other external or global skills
 installed.
 
 Current Codex/Cursor installation routes and rollback boundaries live in the
@@ -46,8 +46,9 @@ stable ID `legacy-code-characterization`.
 only `flow-guide` retains `standalone_dependencies`. Commit safety is inlined
 and consumer Project Convention takes precedence over bundled formatting.
 `tdd-workflow` and `code-simplify` run directly on the current Host and Model.
-Single-pass four-angle review is standard, with optional native fan-out. Both
-Methods and `code-trace` return control for all five outcomes. Public Workflow
+`code-simplify` runs four parallel read-only angle agents by default when the
+Host has a sub-agent tool; single-pass four-angle review is the fallback
+([`skills/code-simplify/SKILL.md`](../skills/code-simplify/SKILL.md)). Both Methods and `code-trace` return control for all five outcomes. Public Workflow
 progression remains configured.
 
 | Concern | Current implementation |
@@ -60,7 +61,7 @@ progression remains configured.
 | Codex native package | Inventory-selected physical packages under `plugins/dhpk/skills/`; no symlinks |
 | Codex project receipt | `.codex/.dhpk-installed.json` schema v3 (with `DHPK_INSTALLER_ROOT` as the explicit data-source selector per [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md), never `CLAUDE_PLUGIN_ROOT`) |
 | Claude project assets | Standalone Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json` (`dhpk.asset-receipt.v1`) via `scripts/setup/install-assets.sh` (auto-updates unchanged snapshots; timestamped backup before `--force`) |
-| Default hooks | `PreToolUse`, `PostToolUse`, `SessionStart`, `SubagentStop` |
+| Default hooks | `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SessionStart`, `SubagentStop` |
 | Main installation default | The `common` collection from `manifests/install-profiles.json`; legacy selections remain historical receipt metadata |
 | Host publication | Membership and required Host helpers are owned by the distribution inventory and projection manifests |
 
@@ -141,9 +142,9 @@ add it to discovery or package membership.
 
 | Former stable ID | Former public name | `reasonCode` | Replacement guidance | `rollback.release` |
 |---|---|---|---|---|
-| `bug-fix` | `dhpk-bug-fix` | `merged-into-adaptive-workflow` | current successor `flow-guide` (`classify` mode); the historical 0.47.0 route was `adaptive-dev-workflow` (`bug` mode) | `0.46.1` |
-| `feature-dev` | `dhpk-feature-dev` | `merged-into-adaptive-workflow` | current successor `flow-guide` (`classify` mode); the historical 0.47.0 route was `adaptive-dev-workflow` (`feature` mode) | `0.46.1` |
-| `post-dev-test` | `dhpk-post-dev-test` | `split-by-test-level` | stable ID `tdd`; Claude `/dhpk:dhpk-tdd-workflow`; Codex `$dhpk-tdd-workflow` (`unit-integration` mode); agent `e2e-runner` (`playwright-journey` mode) | `0.46.1` |
+| `bug-fix` | `dhpk-bug-fix` | `merged-into-adaptive-workflow` | current successor `flow-guide` `route`; the historical 0.47.0 route was `adaptive-dev-workflow` (`bug` mode) | `0.46.1` |
+| `feature-dev` | `dhpk-feature-dev` | `merged-into-adaptive-workflow` | current successor `flow-guide` `route`; the historical 0.47.0 route was `adaptive-dev-workflow` (`feature` mode) | `0.46.1` |
+| `post-dev-test` | `dhpk-post-dev-test` | `split-by-test-level` | stable ID `tdd`; Claude `/dhpk:tdd-workflow`; Codex `$tdd-workflow` (`unit-integration` mode); agent `e2e-runner` (`playwright-journey` mode) | `0.46.1` |
 | `codex-brainstorm` | `dhpk-codex-brainstorm` | `merged-into-architect-mode` | stable ID `software-architecture`; Claude `/dhpk:module-design` (`adversarial` mode); not currently Codex-selected | `0.46.1` |
 | `de-ai-flavor` | `dhpk-de-ai-flavor` | `model-default-capability-removal` | `model-default` guidance; no successor package | `0.46.1` |
 
@@ -253,7 +254,7 @@ point to the model default instead of a family mode.
 
 ## 0.54 capability-family history and retirement
 
-The 0.54 release introduced nine portable families. The optional-tool
+The 0.54 release introduced the portable families listed below. The optional-tool
 retirement in 0.65 removed `skill-scope` and `harness-govern`; they are not
 current entry points. The table records release-time interfaces before that
 retirement. Current public names are owned by
@@ -322,12 +323,13 @@ delete that file on the operator's behalf. Future access uses an interactive
 
 ## Hooks and commands after consolidation
 
-The default hook surface now has four focused responsibilities:
+The default hook surface has these focused responsibilities:
 
 1. Protect edits to sensitive paths.
 2. Combine shell safety and Git/review-debt checks before Bash.
-3. Validate and activate configured modules at session start.
-4. Clean up stopped fast-worker liveness state at subagent stop.
+3. Record validation passes after Bash (`PostToolUse`) and latch repeated validation failures (`PostToolUseFailure`); advisory by default.
+4. Print the core dispatch delta at session start; stack module validation and activation run in the `dhpk-stacks` SessionStart hook.
+5. Clean up stopped fast-worker liveness state at subagent stop.
 
 Reviewer selection is orchestrator-owned and advisory; hooks never enforce a
 review gate.
@@ -441,8 +443,7 @@ node tests/run-all.js
 ```
 
 The distribution validator checks inventory-owned canonical packages and
-project/native projections, including internal transport and dispatch-context
-runtimes. It also checks relative symlinks in module/Codex projections and the
+project/native projections. It also checks relative symlinks in module/Codex projections and the
 native package's physical-file policy. The nine MCP capability identities above
 are ledger rows only and are excluded from active publication.
 

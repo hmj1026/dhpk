@@ -13,7 +13,8 @@ owner's authority.
 ## When NOT to Use
 
 - Implementing a bounded task: invoke `$flow-drive <task-text|task-file|confirmed-spec-or-change-id>` directly.
-- Reviewing a completed diff: use `change-verdict`.
+- Reviewing a branch or PR for Standards and Spec: use `diff-review`
+  (`change-verdict code` wraps it). Other review kinds stay with `change-verdict`.
 - Tracing code or diagnosing a failure: use `code-trace`.
 
 ## Actions

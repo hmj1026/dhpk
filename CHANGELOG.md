@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## 0.85.0 — 2026-12-02 — Adds diff review, lesson-learn, Guard Block recovery measurement, and Flow Drive task-kind dispatch; raises CI baseline to Node 26
+
+- **feat(Review and TDD skills)** — Add a read-only diff review with separate Standards and Spec findings, routed from change-verdict code mode. Agree on test seams before writing tests and favor integration tests through public interfaces.
+- **feat(skills)** — Flow Drive dispatches work by task kind to native roles with an inline fallback and runs code changes through the Implementation Pipeline (test first, simplify, diff review, fix); code-simplify defaults to four parallel read-only angle agents and names a replacement for every finding.
+- **feat(frontend-reviewer)** — Add cross-script-block scope, state-class specificity, row-insert layout, and re-position checks plus a Browser-only checks output line.
+- **feat(skills)** — Measure Claude Code Guard Block recovery in `lesson-learn` with deduplicated monthly counts, outcomes, and recovery turns per reason.
+- **feat(skills)** — Add the explicit-only `lesson-learn` skill, which extracts corrections, reminders, and tool errors from Claude Code and Codex session logs and proposes ranked, evidence-backed environment improvements.
+- **fix(fast-worker)** — Fast Worker reports `Model/effort:` from Host-stated values only (`UNKNOWN` otherwise), and the configuration docs explain how the Host picks effort and how to check one dispatch.
+- **fix(release)** — Release rehearsal records when Codex or Cursor consumers must run `--migrate` after a skill-selection change.
+- **docs(bash-guard)** — Document how to write and run a multi-line scratch script from an explicit path.
+- **docs(docs)** — Fix stale skill, script, and plugin references in documentation and drop external skill-set attributions.
+- **ci(ci)** — Raise the CI Runtime Baseline (`.nvmrc`, CI and release workflows) from Node 24 to Node 26 to match local development; the consumer `engines.node >=24` floor is unchanged and no longer exercised by CI.
+
 ## 0.84.5 — 2026-12-01 — Local release gate no longer reports the Claude CLI temp dir as a TMPDIR leak
 
 - **fix(tests)** — The test runner's temp-directory leak check ignores the Claude CLI's per-user temp directory, so the release gate no longer fails when `claude` is installed locally.

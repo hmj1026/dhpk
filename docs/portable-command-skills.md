@@ -116,8 +116,9 @@ after publication.
   separately.
 - `create-pr` previews by default; release and Git operations retain their
   explicit execution and authorization boundaries.
-- `change-verdict pending` returns reviewer evidence; gate clearance remains
-  a separate runtime operation.
+- `change-verdict pending` returns reviewer evidence only. Its result is
+  informational and is not merge-gate clearance
+  ([ADR-0026](adr/0026-remove-review-gate.md)).
 - `harness-setup`, `opsx-apply-resume`, and `ui-ux-verify` have Host-specific
   adapters. Their Codex publication requires consumer evidence; missing tools
   or configuration produce an explicit unavailable or blocked result.

@@ -4,7 +4,7 @@ description: 'Navigation index for dhpk plugin skills. Internal documentation; n
 
 # Skills index
 
-This index describes the 39 canonical skill packages currently published. The inventory is
+This index describes the canonical skill packages currently published. The inventory is
 the source of truth for lifecycle, stable IDs, public names, profile selection,
 and publication surfaces; this page is a navigation aid. Every package lives
 under `skills/<public-name>/SKILL.md` and keeps its procedure and completion
@@ -30,6 +30,7 @@ are finite and disclosed by the family package.
 | [flow-guide](flow-guide/SKILL.md) | `flow-guide` | `help`, `route`, `rules`, `next`, `close` |
 | [flow-drive](flow-drive/SKILL.md) | `flow-drive` | bounded task, task file, or confirmed specification/change; task/help only |
 | [change-verdict](change-verdict/SKILL.md) | `change-verdict` | Six verdict modes, `pending`, dependency audit and explicit bounded fix |
+| [diff-review](diff-review/SKILL.md) | `diff-review` | Read-only Standards and Spec review from a fixed point |
 | [code-trace](code-trace/SKILL.md) | `code-trace` | `explore`, `diagnose`, `history`, `select-tool` |
 | [laravel](laravel/SKILL.md) | `laravel` | selectors `5.4`, `6`, `7`, `8`, `9`, `10`, `11`, `mix` |
 | [phpunit](phpunit/SKILL.md) | `phpunit` | selectors `9`, `10`, `11` |
@@ -74,6 +75,7 @@ front doors. Invoke the public name directly from Codex.
 | [feature-verify](feature-verify/SKILL.md) | `feature-verify` | Read-only post-deploy verification |
 | [git-smart-commit](git-smart-commit/SKILL.md) | `git-smart-commit` | Group and execute cohesive Git commits |
 | [issue-analyze](issue-analyze/SKILL.md) | `issue-analyze` | GitHub issue and review-thread triage |
+| [lesson-learn](lesson-learn/SKILL.md) | `lesson-learn` | Session-log retrospective with evidence-backed proposals |
 | [module-design](module-design/SKILL.md) | `software-architecture` | Architecture boundaries and deep-module design |
 | [project-audit](project-audit/SKILL.md) | `project-audit` | Deterministic project health audit |
 | [release-creator](release-creator/SKILL.md) | `release-creator` | Release preparation workflow |

@@ -151,7 +151,8 @@ At completion, report:
 
 - External `$openspec-propose` — proposal, design, delta-spec, and task
   authoring entry.
-- `openspec/config.yaml` — project-local OpenSpec schema and conventions.
+- `openspec/config.yaml` — local, ignored OpenSpec schema and conventions
+  (absent from a fresh checkout).
 - `docs/agent-guidance/writing-for-agents.md` — durable agent-facing writing
   and verification contract.
 - `docs/skill-platform-migration.md` — retirement mapping and rollback boundary

@@ -31,22 +31,22 @@
 
 ## Portable family
 
-family 名稱刻意不加 `dhpk-` 前綴；其他 first-party skill 維持 collision-safe 的
-`dhpk-*` 名稱。每個 family 只保留一個窄入口，mode/selector 由 usage card 揭露。
+所有 canonical public name 都不加前綴；`/dhpk:` 只是 Claude plugin namespace。
+每個 family 只保留一個窄入口，mode/selector 由 usage card 揭露。
 
 | Family | 何時使用 | 可用 action / selector | 不負責 |
 |---|---|---|---|
 | [`flow-guide`](../skills/flow-guide/SKILL.md) | 需要 usage、路由、政策、下一步或收尾建議 | `help`、`route`、`rules`、`next`、`close` | 不執行 explicit-only target |
-| [`flow-drive`](../skills/flow-drive/SKILL.md) | specification、目標與 acceptance 已確認 | 無 mode；confirmed change/spec | 不分類、選 route、author proposal 或 release |
-| [`change-verdict`](../skills/change-verdict/SKILL.md) | 對 code、PR、security、tests、docs 或 risk 做唯讀判斷 | `code`、`pr`、`security`、`tests`、`docs`、`risk` | 不代替修復或 commit |
+| [`flow-drive`](../skills/flow-drive/SKILL.md) | specification、目標與 acceptance 已確認 | 無 mode；confirmed change/spec；Host 有 sub-agent 工具時依 task kind 將工作派給 `SKILL.md` 所列 role | 不分類、選 route、author proposal 或 release |
+| [`change-verdict`](../skills/change-verdict/SKILL.md) | 對 code、PR、security、tests、docs 或 risk 做唯讀判斷 | `code`、`pr`、`security`、`tests`、`docs`、`risk`、`pending`、`deps` | 不代替修復或 commit；`deps fix` 只在明確授權時交給 writer |
+| [`diff-review`](../skills/diff-review/SKILL.md) | 針對 commit、branch 或 merge-base 以來的變更做獨立 Standards 與 Spec 審查 | `<fixed-point> [spec locator]` | 唯讀；docs、security、tests、risk verdict 改用 `change-verdict`；`change-verdict code` 包裝此 skill |
 | [`code-trace`](../skills/code-trace/SKILL.md) | 探索程式、診斷、查歷史或選工具 | `explore`、`diagnose`、`history`、`select-tool` | 不在未確認根因時直接修復 |
 | [`laravel`](../skills/laravel/SKILL.md) | Laravel 版本相容性與實作指引 | `5.4`、`6`、`7`、`8`、`9`、`10`、`11`、`mix` | 不再使用版本 note skill 名稱 |
 | [`phpunit`](../skills/phpunit/SKILL.md) | PHPUnit 版本與測試相容性 | `9`、`10`、`11` | 不再使用版本 note skill 名稱 |
 
-Flow Drive accepts task input and read-only `--help`; it has no provider,
-worker, reasoner, planner, or architect modifiers. A flag inside quoted task
-content remains task data. `flow-guide route --go` remains a separate bounded
-handoff and does not invoke Flow Drive automatically.
+Flow Drive 接受 task 輸入與唯讀 `--help`；沒有 provider、worker、reasoner、planner
+或 architect modifier。引號內 task 內容中的 flag 仍是 task 資料。`flow-guide route --go`
+仍是獨立的有界 handoff，不會自動呼叫 Flow Drive。
 
 ## 仍常用的窄技能
 
@@ -54,7 +54,8 @@ handoff and does not invoke Flow Drive automatically.
 
 | 技能 | 觸發 | 主要邊界 |
 |---|---|---|
-| [`tdd-workflow`](../skills/tdd-workflow/SKILL.md) | 需要 tests-first RED/GREEN/REFACTOR | 不負責瀏覽器旅程或未確認的需求 authoring |
+| [`tdd-workflow`](../skills/tdd-workflow/SKILL.md) | 透過已議定的 public seam 進行 tests-first 的功能或 bug 實作與 regression test（RED-GREEN-REFACTOR），或為指定 production seam 產生測試 | 不負責 Playwright 旅程（`e2e-runner`）、coverage／acceptance audit（`change-verdict`），以及僅 docs、格式或改名的工作 |
+| [`lesson-learn`](../skills/lesson-learn/SKILL.md) | 對 agent session log 做有證據的回顧並提出排序後的環境改善建議；僅限明確呼叫 | 不審查 diff、不診斷單一失敗、不套用修正 |
 | [`module-design`](../skills/module-design/SKILL.md) | 需要 module boundary、deep-module 或 architecture decision | 不取代 OpenSpec proposal owner |
 | [`php`](../skills/php/SKILL.md) | PHP 5.6／7.4／8.x 實作、審查、測試與 runtime 相容性 | 不用於框架專屬工作 |
 | [`yii1`](../skills/yii1/SKILL.md) | Yii 1.1 backend 開發、回歸測試與靜態安全審計 | 不用於 Yii2 或非 PHP 專案 |
@@ -74,7 +75,7 @@ Git、release、setup、review 與其他 skill 入口的完整清單在
 - `op-session` 不再是 skill；需要登入時由 operator 在 terminal 執行 `op signin`。
 
 完整 21 筆 predecessor → replacement 對照、reason code 與 rollback pin 見
-[`skill-platform-migration.zh-TW.md`](./skill-platform-migration.zh-TW.md#目前-054-capability-families-與-retirement)。
+[`skill-platform-migration.zh-TW.md`](./skill-platform-migration.zh-TW.md#capability-family-retirement-ledger0540)。
 歷史 0.47、0.52、0.53 ledger 保留在遷移文件，不代表目前可用 alias。
 
 ## Host 語法與選裝

@@ -57,7 +57,10 @@ task file, or confirmed specification/change ID and uses the current Host and
 Model to investigate, make authorized edits, verify, and report. Its only option
 is read-only `--help`; it exposes no worker, reasoner, provider, planning,
 architect, runner, or execution-receipt interface. A flag embedded in task
-content remains task data. Delegated dispatch performed by another supported
+content remains task data. Flow Drive's Host dispatches work by task kind to
+available native roles with an inline fallback
+(ADR-0043) and still
+selects no external provider or target. Delegated dispatch performed by another supported
 entrypoint continues to follow this shared policy and its Host grants.
 
 | Change type | Planning / OpenSpec | Flow |
@@ -406,8 +409,9 @@ pluginConfig > `false`; `.claude/settings.local.json` is preferred over
 `.claude/settings.json`. Dispatch
 selection never creates a review PASS or a retired Sentinel state.
 
-Flow Drive's task-only entry does not select a delegated target or widen
-provider scope. Other supported dispatch callers may express role-scoped target
+Flow Drive's task-only entry selects no external delegated target and does
+not widen provider scope; native role dispatch by task kind remains the Host's
+decision. Other supported dispatch callers may express role-scoped target
 intent; an external target still requires a current Host grant before probe or
 launch. An exact target grant includes Provider, Agent, Model, Effort, Role,
 and authority; read-only cannot authorize workspace-write. Initial capability

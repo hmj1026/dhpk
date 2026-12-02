@@ -24,24 +24,15 @@ relevant tests or documentation before assigning severity. Caller summaries
 are navigation hints, not proof. Redact secrets, tokens, cookies, private
 keys, and personal data from all output.
 
-## Code-only Standards and Spec status
+## Code mode axes
 
-Use these axes only in `code` mode. Report each separately in the human
-response and cite its governing source and evidence.
-
-| Status | Meaning |
-|---|---|
-| `MET` | Available applicable evidence supports the axis. |
-| `GAP` | Available evidence shows a mismatch or leaves a requested criterion unverified. |
-| `UNAVAILABLE` | No applicable normative source was found, or a source could not be read. State which case applies. |
-
-For Spec, no applicable normative specification found is `UNAVAILABLE` and
-must remain a visible evidence gap; do not infer satisfaction from the
-implementation. If the request names a specification that cannot be read,
-state that failure. Return `INCONCLUSIVE` when the missing comparison prevents
-the requested judgment. A bounded review can still report an established
-outcome when no normative specification applies and the requested judgment does
-not depend on one.
+`code` mode returns the `diff-review` report unchanged: one `PASS`, `FAIL`,
+`NOT_RUN`, or `BLOCKED` verdict per Review Axis (Standards and Spec), each with
+its governing source and evidence. Do not restate the axes with another status
+vocabulary. A missing normative specification is Spec `NOT_RUN` and stays a
+visible evidence gap; do not infer satisfaction from the implementation. If the
+request names a specification that cannot be read, Spec is `BLOCKED`; state
+that failure.
 
 ## Optional CLI comparison
 

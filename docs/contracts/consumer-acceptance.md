@@ -64,12 +64,13 @@ are the consumer-gate-owned map for this contract; they apply ADR-0002's
 | `claude-core` | `.claude-plugin/plugin.json` |
 | `codex-sync`, `codex-native` | `.codex/config.toml` |
 | `cursor-sync`, `agent-plugin`, `cursor-plugin` | Any existing marker in the list below |
-| `agy-plugin` | `.agents/.dhpk-installed.json` or `plugins/dhpk-agy/plugin.json` |
+| `agy-plugin` | Any of `.agents/.dhpk-installed.json`, `plugins/dhpk-agy/plugin.json`, or `dist/on-demand/dhpk-agy/plugin.json` |
 
 The Cursor-family marker list is:
 
 - `.cursor/.dhpk-installed.json`
 - `plugins/dhpk-agent/plugin.json`
+- `dist/on-demand/dhpk-agent/plugin.json`
 - `.cursor-plugin/plugin.json`
 - `.cursor/plugins/local/dhpk-agent/plugin.json`
 - `.cursor/plugins/local/dhpk-cursor/.cursor-plugin/plugin.json`

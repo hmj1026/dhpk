@@ -73,7 +73,8 @@ artifact. A command that writes a cache is also outside this workflow.
 
 Read the selected evidence independently and follow the evidence and finding
 rules in [`review-common.md`](review-common.md). In `code` mode, assess the
-Standards and Spec axes separately. Other modes use only their relevant
+Standards and Spec axes separately, each with a `PASS`, `FAIL`, `NOT_RUN`, or
+`BLOCKED` verdict. Other modes use only their relevant
 dimensions. Keep unsupported claims and unavailable evidence visible.
 
 ## Step 4: compare an optional CLI opinion

@@ -25,7 +25,7 @@ Skills-only OpenAI submission builder 已實作；產物仍是 submission candid
 marketplace publication 是分開的驗收狀態；命令與目前 release checklist 見
 [提交準備 SSOT](./openai-submission.zh-TW.md)。
 
-保留 Host 的預設 builder 共用 15 個入口與 45 個 bundled 子技能資源；
+保留 Host 的預設 builder 共用相同的入口與其 bundled 子技能資源；
 Host 專用列與公開提交 catalog 分開。Cursor 引用 Agent-owned common 入口。
 實體 package membership 由 generated metadata 記錄，不另維護數量表，也不能
 當作 consumer discovery 證據。Standalone 保留既有規則；publication profile
@@ -74,9 +74,9 @@ portal submission 與公開 publication 是分開的證據狀態。
 
 Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（支援的
 `install-codex-skills.sh` 路徑）、`codex-native`（實驗性的 marketplace package）、
-`agent-plugin`、`cursor-plugin` 與 `cursor-sync`（支援的
-`install-cursor-harness.sh` project-local 路徑）。`agent-plugin` 與
-`cursor-plugin` 分別代表 Agent Plugin 與 Cursor publication package；
+`agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（支援的
+`install-cursor-harness.sh` project-local 路徑）。`agent-plugin`、
+`cursor-plugin` 與 `agy-plugin` 分別代表 Agent Plugin、Cursor 與 AGY publication package；
 `cursor-sync` 是 consumer `.cursor/` 的 Codex 對應路徑。shared portable skill
 ownership 與 Cursor-native overlay 規則見下節。
 目錄位置與 README prose 不是權威來源。`gen-distribution-inventory.js --write` 只會在
@@ -128,14 +128,16 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 
 ## Published Package 與 on-demand 建置
 
-依 [ADR-0040](adr/0040-two-published-packages.md)，repository 只提交兩個 Published Package；
-其餘 Host 套件在需要時才建置。
+依 [ADR-0041](adr/0041-instruction-only-directory-plugin.md)，repository 提交三個 Published Package（另加 `dhpk-stacks`）；依 [ADR-0040](adr/0040-two-published-packages.md)，
+其餘 Host 套件在需要時才建置。請勿在同一個 Claude session 同時啟用 `dhpk`（Full Plugin）與
+`dhpk-lite`（Directory Plugin），因為兩者的 skill 與 subagent 重疊。
 
 | 套件 | 位置 | 對象 | 取得方式 |
 | --- | --- | --- | --- |
-| Directory Plugin | `dist/claude-marketplace/package` | Claude Code | `/plugin install dhpk@dhpk` |
-| `dhpk-stacks` | `dist/claude-marketplace/stacks-package` | Claude Code；需要 Directory Plugin | `/plugin install dhpk-stacks@dhpk` |
-| Public Plugin | `plugins/dhpk` | Codex 與 ChatGPT Work | Public Plugins Directory，或 `codex plugin add dhpk@dhpk` |
+| Full Plugin（`dhpk`） | `dist/claude-marketplace/package` | Claude Code（Repository Marketplace） | `/plugin install dhpk@dhpk` |
+| `dhpk-stacks` | `dist/claude-marketplace/stacks-package` | Claude Code；需要 Full Plugin | `/plugin install dhpk-stacks@dhpk` |
+| Directory Plugin（`dhpk-lite`） | `dist/claude-directory/package` | Claude Code（Official Plugin Directory，純指引） | Official Claude Plugin Directory（`dhpk-lite`） |
+| Public Plugin（`dhpk`） | `plugins/dhpk` | Codex 與 ChatGPT Work | Public Plugins Directory，或 `codex plugin add dhpk@dhpk` |
 | `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 client | Release 壓縮檔，或 `bin/dhpk distribution build agent-plugin` |
 | `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release 壓縮檔，或 `bin/dhpk distribution build cursor-plugin` |
 | `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Release 壓縮檔，或 `bin/dhpk distribution build agy-plugin` |
@@ -172,13 +174,20 @@ reference。它不會把 canonical skill 改成新 owner，也不會把 `.agents
 
 Source checkout 是 authoring tree；`scripts/ci/gen-claude-manifest.js` 從 inventory
 產生註冊的 skill roots，這些 roots 不代表安裝後的 discovery catalog。主
-`dhpk@dhpk` marketplace 項目指向 `dist/claude-marketplace/package`，`dhpk-stacks@dhpk`
+`dhpk@dhpk` marketplace 項目指向 Full Plugin `dist/claude-marketplace/package`，`dhpk-stacks@dhpk`
 項目指向 `dist/claude-marketplace/stacks-package`，兩者皆由
 `scripts/ci/gen-claude-marketplace-package.js` 依 shared catalog 產生。套件只含
 skill 與 agent，沒有 `commands/` 目錄；以 `/dhpk:<skill-name>` 呼叫 skill。
 技術棧 skill 與模組位於 `dhpk-stacks`。
 
-Catalog 擁有 15 個 common 公開入口、folded branches/references 與必要 Host support。
+純指引的 Directory Plugin（`dhpk-lite`）位於 `dist/claude-directory/package`，由 Full Plugin
+確定性衍生，不含 `hooks/`、`scripts/`、`manifests/`、`userConfig`、`agents/INDEX.md` 或外部 CLI
+agent（每個 catalog skill，加上不需外部 CLI 的 agents）。6 個 script-backed skill 透過
+`references/manual-procedure.md`（`mode: manual`）執行，巢狀 Specialist Reference 入口檔正規化為
+不含 frontmatter 的 `REFERENCE.md`，`skill-next-map.json` 移到套件根目錄。以
+`/dhpk-lite:<skill-name>` 呼叫 Directory Plugin skill。請勿在同一個 session 同時啟用 `dhpk` 與 `dhpk-lite`。
+
+Catalog 擁有 common 公開入口、folded branches/references 與必要 Host support。
 Canonical 總數、實體目錄數量與原生 discovery 是不同 scope，不能互相當成證據。
 請參閱 [catalog 契約](./contracts/marketplace-catalog.md) 與
 [安裝指南](./platform-installation.zh-TW.md)。Claude manifest 註冊 directory root，
@@ -267,7 +276,7 @@ bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh
 
 已安裝的 Claude plugin 不含 `codex/`；sync 需使用 repository checkout。
 
-目前 `codex/skills/` 有 24 個指向 canonical `skills/` 的相對 symlink（皆為可呼叫 skill；內部 `cli-transport` 與
+目前 `codex/skills/` 有指向 canonical `skills/` 的相對 symlink（皆為可呼叫 skill；內部 `cli-transport` 與
 `cli-dispatch-context` runtime 已於 0.66.2 退役）。專案同步可
 選預設 symlink 或 `--copy` 實體檔，並以 schema-v3 receipt 管理 `--update`、
 `--migrate` 與 `--uninstall`。`--force` 只略過 project-root heuristic，不會繞過
@@ -315,7 +324,7 @@ precedence 不能將這類 runtime 重疊降為 `WARN` 或 `PASS`。
 
 ## 維護與驗證
 
-只編輯 canonical `skills/dhpk-*/` 與 inventory，不直接手改 module/Codex symlink
+只編輯 canonical `skills/<public-name>/` 與 inventory，不直接手改 module/Codex symlink
 projection 或 native package。Native package 必須重新產生並與 source 一起提交：
 
 ```bash

@@ -1,6 +1,6 @@
 {
   "schema": "dhpk.skill-usage-catalog.v1",
-  "sourceInventoryRevision": "sha256:560469128847f107ddc939a9fff33ed82c77f85ffdfd2d4b9ec2beb165001c61",
+  "sourceInventoryRevision": "sha256:7fef3819450cb29f6f4f671522a56bc703c52c792f3809d91dd7bae845456980",
   "entries": [
     {
       "id": "change-verdict",
@@ -344,6 +344,36 @@
         ]
       },
       "usageFingerprint": "f0da5b3f83857f6bb3b5f4a0cc91fde5a2e046f267c0899b0fce16276ba77ec0"
+    },
+    {
+      "id": "diff-review",
+      "name": "diff-review",
+      "usage": {
+        "display_name": "Diff Review",
+        "summary": "Review a fixed diff against standards and the originating spec",
+        "syntax": "$diff-review <fixed-point> [spec locator]",
+        "input_kind": "mixed",
+        "invocation_class": "implicit-eligible",
+        "effect_authority": "read-only",
+        "inputs": [
+          {
+            "id": "fixed-point",
+            "syntax": "<fixed-point>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "Commit, branch, or merge-base for the review"
+          }
+        ],
+        "actions": [],
+        "options": [],
+        "examples": [
+          {
+            "prompt": "$diff-review origin/develop",
+            "summary": "Review branch changes against develop"
+          }
+        ]
+      },
+      "usageFingerprint": "604d024353018a114fd2ee27e61f85df273d4839611631c7f85c155c24e423f7"
     },
     {
       "id": "doc-maintain",
@@ -709,6 +739,50 @@
       "usageFingerprint": "19a9b67ed3aa298fcc3751cfb899180cc488f4c001376a7674dffb5c6d43d689"
     },
     {
+      "id": "lesson-learn",
+      "name": "lesson-learn",
+      "usage": {
+        "display_name": "Lesson Learn",
+        "summary": "Review agent session logs and propose evidence-backed fixes",
+        "syntax": "$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]",
+        "input_kind": "none",
+        "invocation_class": "explicit-only",
+        "effect_authority": "workspace-write",
+        "inputs": [],
+        "actions": [],
+        "options": [
+          {
+            "id": "since",
+            "syntax": "--since=<YYYY-MM-DD>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "First day of the session window"
+          },
+          {
+            "id": "until",
+            "syntax": "--until=<YYYY-MM-DD>",
+            "value_kind": "string",
+            "required": true,
+            "summary": "Last day of the session window, inclusive"
+          },
+          {
+            "id": "project",
+            "syntax": "--project=<dir>",
+            "value_kind": "string",
+            "required": false,
+            "summary": "Limit to one session project directory"
+          }
+        ],
+        "examples": [
+          {
+            "prompt": "$lesson-learn --since=2026-11-01 --until=2026-11-30",
+            "summary": "Review one month of sessions and propose improvements"
+          }
+        ]
+      },
+      "usageFingerprint": "7c39e22eeda97183264695be17a1f25e0df8cd188450ea2779bac32015777b81"
+    },
+    {
       "id": "precommit",
       "name": "precommit",
       "usage": {
@@ -1009,7 +1083,7 @@
       "usageFingerprint": "74662b383f8b0e7065d76c754c00cac7e85501018556b80d5b6205898d6e28bd"
     }
   ],
-  "sourceSelectionDigest": "4be71fd7150e3946d7d48f90b0690f6eabcd1d245a4305534434d29261cfbeaf",
+  "sourceSelectionDigest": "8c603dcbcf54affbdd7d33321bfa562e4a3e9558fc808d4bc57b30be545cb43e",
   "runtimeIndex": {
     "targets": {
       "change-verdict": {
@@ -1066,6 +1140,13 @@
         "invocationClass": "implicit-eligible",
         "command": "$deploy-list <input>",
         "codexInvokable": false
+      },
+      "diff-review": {
+        "id": "diff-review",
+        "publicName": "diff-review",
+        "invocationClass": "implicit-eligible",
+        "command": "$diff-review <fixed-point> [spec locator]",
+        "codexInvokable": true
       },
       "doc-maintain": {
         "id": "doc-maintain",
@@ -1165,6 +1246,13 @@
         "invocationClass": "implicit-eligible",
         "command": "$legacy-characterization-tests <input>",
         "codexInvokable": false
+      },
+      "lesson-learn": {
+        "id": "lesson-learn",
+        "publicName": "lesson-learn",
+        "invocationClass": "explicit-only",
+        "command": "$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]",
+        "codexInvokable": true
       },
       "library-author": {
         "id": "library-author",
