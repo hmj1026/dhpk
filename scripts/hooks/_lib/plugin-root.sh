@@ -20,3 +20,21 @@ dhpk_plugin_root() {
         return 1
     fi
 }
+
+# dhpk_skills_root <plugin-root>   (echoes the skills directory)
+# Flat layout: <root>/skills. Nested host layout: when <root> is the
+# com.anthropic.claude-code extension directory, the sibling <parent>/skills.
+dhpk_skills_root() {
+    local root="${1:-}"
+    # A trailing slash would make the basename empty and hide the nested layout.
+    while [ "${#root}" -gt 1 ] && [ "${root%/}" != "$root" ]; do root="${root%/}"; done
+    if [ -d "$root/skills" ]; then
+        printf '%s\n' "$root/skills"
+        return 0
+    fi
+    if [ "${root##*/}" = "com.anthropic.claude-code" ] && [ -d "${root%/*}/skills" ]; then
+        printf '%s\n' "${root%/*}/skills"
+        return 0
+    fi
+    return 1
+}

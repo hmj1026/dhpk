@@ -83,6 +83,11 @@ const GENERATORS = Object.freeze([
     outputs: [{ path: '.agents/plugins/marketplace.json', read: null }],
   },
   {
+    id: 'cursor-marketplace-listing',
+    command: 'hand-maintained marketplace descriptor (no version field)',
+    outputs: [{ path: '.cursor-plugin/marketplace.json', read: null }],
+  },
+  {
     id: 'claude-marketplace-package',
     command: 'node scripts/ci/gen-claude-marketplace-package.js',
     outputs: [
@@ -103,6 +108,25 @@ const GENERATORS = Object.freeze([
     command: 'node scripts/ci/gen-claude-marketplace-package.js',
     outputs: [
       { path: 'dist/claude-directory/package/.claude-plugin/plugin.json', read: 'version' },
+    ],
+  },
+  {
+    id: 'portable-core-plugin-package',
+    command: 'node scripts/build/build.js',
+    outputs: [
+      { path: 'dist/plugin/.claude-plugin/plugin.json', read: 'version' },
+      { path: 'dist/plugin/.codex-plugin/plugin.json', read: 'version' },
+      { path: 'dist/plugin/.cursor-plugin/plugin.json', read: 'version' },
+      { path: 'dist/plugin/.antigravity-plugin/plugin.json', read: 'version' },
+      { path: 'dist/plugin/provenance.json', read: null },
+    ],
+  },
+  {
+    id: 'portable-core-stacks-package',
+    command: 'node scripts/build/build.js',
+    outputs: [
+      { path: 'dist/stacks/.claude-plugin/plugin.json', read: 'version' },
+      { path: 'dist/stacks/provenance.json', read: null },
     ],
   },
   {

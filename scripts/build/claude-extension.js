@@ -1,0 +1,117 @@
+'use strict';
+
+// Claude Code extension of the Portable Core package: every non-skill part of
+// the Claude runtime (agents, hooks, scripts, rules, ...) relocated under
+// com.anthropic.claude-code/, plus the Claude plugin manifest that registers it.
+// Pure function: returns Map<relPath, { content, mode }> and writes nothing.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { buildCanonicalRuntimeMap } = require('../ci/gen-claude-marketplace-package');
+
+const EXTENSION = 'com.anthropic.claude-code';
+const MANIFEST = '.claude-plugin/plugin.json';
+const SOURCE_ICON = '.claude-plugin/icon.png';
+const ICON = `${EXTENSION}/icon.png`;
+const HOOKS_SOURCE = 'hooks/hooks.json';
+const HOOKS = `${EXTENSION}/hooks.json`;
+const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}';
+// Runtime directories that move under the extension.
+const NESTED_DIRECTORIES = ['agent-traps', 'agents', 'hooks', 'manifests', 'rules', 'scripts', 'templates'];
+// Referenced directories that keep their package-root location (core skills).
+const ROOT_DIRECTORIES = ['skills'];
+// Root files of the runtime map that belong to the core package, not the extension.
+const CORE_ROOT_FILES = new Set(['LICENSE', 'README.md', 'provenance.json']);
+
+const REFERENCE = /\$\{CLAUDE_PLUGIN_ROOT\}("?)\/([A-Za-z0-9._-]+)/g;
+
+function rewriteReferences(text, file) {
+  return text.replace(REFERENCE, (match, quote, directory) => {
+    if (ROOT_DIRECTORIES.includes(directory)) return match;
+    if (!NESTED_DIRECTORIES.includes(directory)) {
+      throw new Error(`${file}: unmapped ${PLUGIN_ROOT} reference: ${match}`);
+    }
+    return `${PLUGIN_ROOT}${quote}/${EXTENSION}/${directory}`;
+  });
+}
+
+function rewriteJson(value, file) {
+  if (typeof value === 'string') return rewriteReferences(value, file);
+  if (Array.isArray(value)) return value.map((item) => rewriteJson(item, file));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewriteJson(item, file)]));
+  }
+  return value;
+}
+
+function relocatedContent(source, destination, entry) {
+  const buffer = Buffer.from(entry.content);
+  if (buffer.includes(0)) return buffer;
+  const original = buffer.toString('utf8');
+  if (!original.includes(PLUGIN_ROOT)) return buffer;
+  if (source === HOOKS_SOURCE) {
+    return Buffer.from(`${JSON.stringify(rewriteJson(JSON.parse(original), destination), null, 2)}\n`);
+  }
+  const rewritten = rewriteReferences(original, destination);
+  return rewritten === original ? buffer : Buffer.from(rewritten);
+}
+
+function relocate(runtime) {
+  const files = new Map();
+  for (const [source, entry] of runtime) {
+    if (source.startsWith('skills/') || CORE_ROOT_FILES.has(source) || source === MANIFEST) continue;
+    const destination = source === HOOKS_SOURCE ? HOOKS
+      : (source === SOURCE_ICON ? ICON : `${EXTENSION}/${source}`);
+    files.set(destination, { content: relocatedContent(source, destination, entry), mode: entry.mode });
+  }
+  return files;
+}
+
+// After relocation no reference may still point at the old package-root layout:
+// the bare $CLAUDE_PLUGIN_ROOT/ form (never rewritten), or a braced form whose
+// first directory is neither a core directory nor the extension directory.
+const BARE_REFERENCE = /\$CLAUDE_PLUGIN_ROOT(?![A-Za-z0-9_])"?\//;
+
+function staleReferences(files) {
+  const stale = [];
+  for (const [file, entry] of files) {
+    const buffer = Buffer.from(entry.content);
+    if (buffer.includes(0)) continue;
+    const text = buffer.toString('utf8');
+    if (BARE_REFERENCE.test(text)) stale.push(`${file}: bare $CLAUDE_PLUGIN_ROOT/ reference`);
+    for (const [match, , directory] of text.matchAll(new RegExp(REFERENCE.source, 'g'))) {
+      if (!ROOT_DIRECTORIES.includes(directory) && directory !== EXTENSION) stale.push(`${file}: un-rewritten reference ${match}`);
+    }
+  }
+  return stale;
+}
+
+function assertRelocated(files) {
+  const stale = staleReferences(files);
+  if (stale.length > 0) throw new Error(`Claude extension keeps ${PLUGIN_ROOT} references to the old layout:\n${stale.join('\n')}`);
+}
+
+function claudeManifest(runtime, files) {
+  const source = runtime.get(MANIFEST);
+  if (!source) throw new Error(`Claude runtime has no ${MANIFEST}`);
+  const base = JSON.parse(Buffer.from(source.content).toString('utf8'));
+  const agents = [...files.keys()]
+    .filter((file) => file.startsWith(`${EXTENSION}/agents/`) && file.endsWith('.md') && path.posix.basename(file) !== 'INDEX.md')
+    .sort()
+    .map((file) => `./${file}`);
+  const { commands, ...rest } = base;
+  const manifest = { ...rest, icon: `./${ICON}`, agents, hooks: `./${HOOKS}`, skills: './skills/' };
+  const commandFiles = [...files.keys()].filter((file) => file.startsWith(`${EXTENSION}/commands/`) && file.endsWith('.md')).sort();
+  if (commandFiles.length > 0) manifest.commands = commandFiles.map((file) => `./${file}`);
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+function buildClaudeExtension({ root, version }) {
+  const runtime = buildCanonicalRuntimeMap(fs.realpathSync(root), { version });
+  const files = relocate(runtime);
+  assertRelocated(files);
+  files.set(MANIFEST, { content: claudeManifest(runtime, files), mode: 0o644 });
+  return new Map([...files].sort(([left], [right]) => (left < right ? -1 : (left > right ? 1 : 0))));
+}
+
+module.exports = { EXTENSION, buildClaudeExtension, staleReferences };

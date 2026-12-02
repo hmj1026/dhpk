@@ -1187,13 +1187,13 @@ test('canonical content with owned evidence companions stays light and carries e
     ['plugins/dhpk-agent/skills/demo/SKILL.md', ['agent-plugin']],
     ['plugins/dhpk-agent/provenance.json', ['agent-plugin']],
     ['dist/claude-marketplace/package/docs/README.md', []],
-    ['manifests/skill-resource-copies.json', []],
+    ['manifests/skill-resource-copies.json', [], ['claude-marketplace', 'portable-core']],
     ['dist/claude-marketplace/package/manifests/skill-resource-copies.json', []],
   ];
-  for (const [companion, packageSurfaces] of cases) {
+  for (const [companion, packageSurfaces, generatedChecks = ['claude-marketplace']] of cases) {
     const fixture = gitFixture((root) => { put(root, 'docs/guide.md', 'old\n'); put(root, companion, 'old\n'); }, (root) => { put(root, 'docs/guide.md', 'new\n'); put(root, companion, 'new\n'); });
     try {
-      fields(fixture.plan, { mode: 'light', shardCount: 0, generatedChecks: ['claude-marketplace'], packageSurfaces: packageSurfaces });
+      fields(fixture.plan, { mode: 'light', shardCount: 0, generatedChecks, packageSurfaces: packageSurfaces });
       assert.ok(fixture.plan.skippedJobs.includes('tests'));
       assert.ok(fixture.plan.skippedJobs.includes('macos-installer'));
       const validation = validateCiPlan(fixture.plan, identityOf(fixture));

@@ -1,6 +1,6 @@
 # Codex direct Shared Project Projection discovery
 
-Status: accepted
+Status: accepted; install routes superseded by [ADR-0045](0045-one-portable-core-with-per-host-extensions.md)
 
 ## Context
 

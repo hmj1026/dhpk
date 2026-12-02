@@ -539,6 +539,7 @@ module.exports = {
   DEFAULT_DIRECTORY_OUTPUT,
   PACKAGE_PATHS,
   buildCanonicalRuntimeMap,
+  planStacksTree,
   STACKS_SHARED_HOOK_LIBS,
   check,
   // Host Adapter contract names: compile = plan the canonical tree, verify = check.

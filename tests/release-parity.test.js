@@ -152,6 +152,11 @@ test('MANIFEST_PATHS lists retained version-bearing manifests, including native 
     'distribution/stacks-plugin/plugin.json',
     'dist/claude-marketplace/stacks-package/.claude-plugin/plugin.json',
     'dist/claude-directory/package/.claude-plugin/plugin.json',
+    'dist/plugin/.claude-plugin/plugin.json',
+    'dist/plugin/.codex-plugin/plugin.json',
+    'dist/plugin/.cursor-plugin/plugin.json',
+    'dist/plugin/.antigravity-plugin/plugin.json',
+    'dist/stacks/.claude-plugin/plugin.json',
     'package.json',
   ];
   assert.deepStrictEqual([...MANIFEST_PATHS].sort(), [...expectedPaths].sort());

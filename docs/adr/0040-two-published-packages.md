@@ -1,6 +1,6 @@
 # Two Published Packages, everything else built on demand
 
-Status: accepted (2026-11-18); amends the package-topology parts of
+Status: accepted (2026-11-18); package topology superseded by [ADR-0045](0045-one-portable-core-with-per-host-extensions.md); amends the package-topology parts of
 [ADR-0024](0024-current-plugin-distribution-and-unique-discovery.md). Its
 ownership, unique-discovery, and manual-authorization decisions stay in force.
 

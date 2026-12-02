@@ -163,6 +163,22 @@ _Avoid_: Dependency-free skill, packaged-only completeness, cross-Host support
 A Skill whose functionality requires capabilities specific to a declared Host. A Host-Bound Skill can also be a Self-Contained Skill.
 _Avoid_: Incomplete skill, unavailable skill
 
+**Agent Plugin**:
+A package in the vendor-neutral Agent Plugins format (agent-plugins.org): a manifest, Agent Skills, and optional MCP servers, loadable by any conforming Host without translation.
+_Avoid_: Agents, AGENTS.md, subagent package, Host plugin
+
+**Portable Core**:
+The part of dhpk that every Host loads unchanged: its skills, packaged as an Agent Plugin.
+_Avoid_: Lowest common denominator, shared projection, lite package
+
+**Host Extension**:
+A dhpk addition that only one Host understands, such as its subagents, hooks, or rules, produced for that Host from a Canonical Source and optional on that Host.
+_Avoid_: Host fork, native parity, Host copy
+
+**Canonical Source**:
+The one hand-edited file from which every Host's form of a skill or subagent is produced; no other form is edited by hand.
+_Avoid_: Discovery Source, generated copy, SSOT copy
+
 ## Support and Evidence
 
 **Model Catalog**:

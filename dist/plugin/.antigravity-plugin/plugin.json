@@ -1,0 +1,9 @@
+{
+  "name": "dhpk",
+  "version": "0.86.0",
+  "description": "dhpk native Antigravity CLI plugin",
+  "skills": [
+    "./skills/"
+  ],
+  "logo": "assets/dhpk-icon.svg"
+}

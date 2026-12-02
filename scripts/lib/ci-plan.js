@@ -13,6 +13,10 @@ const FULL_REQUIRED = Object.freeze(['preflight', 'tests', 'validate', 'macos-in
 const SELECTED_REQUIRED = Object.freeze(['preflight', 'tests', 'validate', 'lint']);
 const PACKAGE_SURFACES = Object.freeze(['agent-plugin', 'cursor-plugin', 'codex-native', 'agy-plugin']);
 const FULL_GENERATED_CHECKS = Object.freeze(['claude-marketplace']);
+const KNOWN_GENERATED_CHECKS = Object.freeze([...FULL_GENERATED_CHECKS, 'portable-core']);
+// Canonical sources feeding the Portable Core package, plus its generated output.
+const PORTABLE_CORE_PATHS = /^(?:(?:skills|agents|rules|manifests|distribution|hooks|agent-traps|templates|assets|\.claude-plugin)\/|scripts\/(?:hooks|build|lib)\/|scripts\/ci\/gen-claude-marketplace-package\.js$|package\.json$|dist\/(?:plugin|stacks)\/)/i;
+const PORTABLE_CORE_COMPANION = /^dist\/(?:plugin|stacks)\/.*\.md$/i;
 const MACOS_OWNERS = Object.freeze(['hooks', 'installer', 'resource']);
 const CLASSIFICATION_KINDS = Object.freeze(['wording', 'behavior', 'shared-core', 'unknown']);
 const SHARED_CORE_PATHS = Object.freeze([
@@ -37,6 +41,12 @@ const SHARED_CORE_FILES = Object.freeze([
 // Light plans skip the full validate job, so they check the retained generated
 // Claude marketplace package when canonical docs/content edits may affect it.
 const LIGHT_GENERATED_CHECKS = Object.freeze([...FULL_GENERATED_CHECKS].sort());
+
+function withPortableCore(checks, files) {
+  const result = new Set(checks);
+  if (files.some((file) => PORTABLE_CORE_PATHS.test(file))) result.add('portable-core');
+  return [...result].sort();
+}
 const RESOURCE_COMPANIONS = Object.freeze([
   'manifests/skill-resource-copies.json',
   'dist/claude-marketplace/package/manifests/skill-resource-copies.json',
@@ -226,6 +236,11 @@ function companionRoutingForFiles(files) {
       hasCompanion = true;
       companion = true;
     }
+    if (PORTABLE_CORE_COMPANION.test(file)) {
+      generatedChecks.add('portable-core');
+      hasCompanion = true;
+      companion = true;
+    }
     if (RESOURCE_COMPANIONS.includes(file)) {
       companion = true;
       hasCompanion = true;
@@ -329,7 +344,7 @@ function classifyChangedPaths(changes, { baseRef = 'develop', baseSha, headSha, 
   return {
     schema: 'dhpk.ci-plan.v1', mode, reason,
     changes: normalized.filter(Boolean), categories: [...new Set(categories)], files: files.sort(), requiredJobs, skippedJobs,
-    testFiles: [], shardCount: mode === 'light' ? 0 : 4, packageSurfaces: [], generatedChecks: mode === 'light' ? LIGHT_GENERATED_CHECKS.slice() : companionRouting.generatedChecks,
+    testFiles: [], shardCount: mode === 'light' ? 0 : 4, packageSurfaces: [], generatedChecks: mode === 'light' ? withPortableCore(LIGHT_GENERATED_CHECKS, files) : companionRouting.generatedChecks,
     classification: assessedClassification,
   };
 }
@@ -393,7 +408,7 @@ function createCiPlan({ root = process.cwd(), baseSha, headSha, checkoutSha = he
         skippedJobs: JOBS.filter((job) => !LIGHT_REQUIRED.includes(job)),
         testFiles: [], shardCount: 0,
         packageSurfaces: companionRouting.packageSurfaces,
-        generatedChecks: LIGHT_GENERATED_CHECKS.slice(),
+        generatedChecks: withPortableCore(LIGHT_GENERATED_CHECKS, classified.files),
         identities,
       };
     }
@@ -414,7 +429,7 @@ function createCiPlan({ root = process.cwd(), baseSha, headSha, checkoutSha = he
       ...classified,
       mode: 'selected', reason: 'selected-owner-suites', testFiles: selected.testFiles,
       shardCount: 1, packageSurfaces: packageSurfacesForFiles(classified.files),
-      generatedChecks: hasCanonicalContent ? LIGHT_GENERATED_CHECKS.slice() : [], requiredJobs, skippedJobs, identities,
+      generatedChecks: withPortableCore(hasCanonicalContent ? LIGHT_GENERATED_CHECKS : [], classified.files), requiredJobs, skippedJobs, identities,
     };
   } catch (error) {
     const fallback = classifyChangedPaths([{ status: 'M', path: '__invalid_diff__' }], {
@@ -456,7 +471,7 @@ function validateCiPlan(plan, expected = {}) {
   if (!Array.isArray(plan && plan.changes) || !Array.isArray(plan && plan.files) || !Array.isArray(plan && plan.categories)) errors.push('plan change fields are missing');
   if (!Array.isArray(plan && plan.requiredJobs) || !Array.isArray(plan && plan.skippedJobs) || !Number.isInteger(plan && plan.shardCount) || !Array.isArray(plan && plan.testFiles) || !Array.isArray(plan && plan.packageSurfaces) || !Array.isArray(plan && plan.generatedChecks)) errors.push('plan execution fields are missing');
   if (Array.isArray(plan && plan.generatedChecks)) {
-    for (const check of plan.generatedChecks) if (!FULL_GENERATED_CHECKS.includes(check)) errors.push(`unknown generated companion check ${check}`);
+    for (const check of plan.generatedChecks) if (!KNOWN_GENERATED_CHECKS.includes(check)) errors.push(`unknown generated companion check ${check}`);
   }
   if (plan && plan.requiredJobs && plan.skippedJobs && plan.requiredJobs.some((job) => plan.skippedJobs.includes(job))) errors.push('job is both required and skipped');
   if (plan && Array.isArray(plan.changes) && plan.identities) {

@@ -1,0 +1,23 @@
+{
+  "name": "dhpk-cursor",
+  "version": "0.86.0",
+  "description": "dhpk Cursor Plugin projection (generated from canonical sources).",
+  "author": {
+    "name": "hmj1026"
+  },
+  "homepage": "https://github.com/hmj1026/dhpk",
+  "repository": "https://github.com/hmj1026/dhpk",
+  "license": "MIT",
+  "keywords": [
+    "dhpk",
+    "agent",
+    "cursor"
+  ],
+  "rules": "./com.cursor/rules/",
+  "agents": "./com.cursor/agents/",
+  "variables": {
+    "type": "object",
+    "properties": {}
+  },
+  "skills": "./skills/"
+}

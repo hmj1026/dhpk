@@ -1,0 +1,12 @@
+{
+  "schema": "dhpk.skill-distribution.v1",
+  "coverage": {
+    "entry": "SKILL.md",
+    "references": [
+      "agents/openai.yaml",
+      "evals/evals.json"
+    ],
+    "executable_entries": [],
+    "host_capabilities": []
+  }
+}
