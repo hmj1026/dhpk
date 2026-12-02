@@ -4,9 +4,9 @@
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
   "sourceVersion": "0.85.0",
-  "sourceCommit": "908ebbc66ac588fa6dffd0be02e38ebbb6b9f80b",
-  "generatedFromCommit": "908ebbc66ac588fa6dffd0be02e38ebbb6b9f80b",
-  "generatedFromTree": "b81cf4ff1d539b756903df5c5e0d74ddf3022ee0",
+  "sourceCommit": "da942c7ba7bd29511d9a8333542fd0baea1afeda",
+  "generatedFromCommit": "da942c7ba7bd29511d9a8333542fd0baea1afeda",
+  "generatedFromTree": "3e58d72b2bac869597b4e71b82efc63bdf6f31b4",
   "inventoryDigest": "110e3cfb28ce35ae6b3e9b4b2936b73dc9b582185f518c97e2f67cad47739109",
   "inventoryRevision": "sha256:668e2e7752c0d31fd90e6667916217c229c6a893f43034fc3bd6fed3ec330118",
   "generatorVersion": "2.4.0",
@@ -599,7 +599,7 @@
         "ownerId": "failure-diagnose",
         "source": "skills/failure-diagnose/references/checklists.md",
         "destination": "skills/failure-diagnose/references/checklists.md",
-        "originalGitBlobDigest": "e757501ee32432836a19c920684a380a9739ffda"
+        "originalGitBlobDigest": "ca40af47bc6d39524697da22f54485b242c3b88d"
       },
       {
         "ownerId": "failure-diagnose",
@@ -5094,7 +5094,7 @@
     "create-pr": "e888d869382d5ef50c7937108eef61330f85fd59ccc6062d78c480143c52d060",
     "diff-review": "3a8a32cd32356d94cc26a6a790033f054bf411840d52de3bf956e6efa6fd3d73",
     "doc-maintain": "a606ad626865600214a7d00c1703a5ab3d852d07583f0f5385b043068764aeb6",
-    "failure-diagnose": "2e3ea4342985178b2935fce730ed1ceeb988e12e1d245d75dc2001accd6f5fc3",
+    "failure-diagnose": "16df1afbb2e9336833ad727798aa2ded6dd86755e144ae8b013517a189f4b4fc",
     "flow-drive": "29f1f1eebe21f8edcb8c436604aa0acddc8c7fbae38446437c747f55b1e9a647",
     "flow-guide": "a41280478b4b0c15cc851148567c750a05b9801d86a1f30cd62da4b07346554b",
     "git-smart-commit": "bba14c6579dc9bcb9f80e0cb5180997c9b836d67f8f23cb65ca3b8fcd3f95fea",
