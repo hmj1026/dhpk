@@ -31,6 +31,7 @@
     "test:gate": "node scripts/release/source-gate.js --only repository-tests",
     "test:hooks": "bash scripts/validate/test-hooks.sh",
     "test:one": "node",
+    "build": "node scripts/build/build.js",
     "test:research-budgets": "node tests/on-demand/context-budget.test.js && node tests/on-demand/marketplace-catalog-budget.test.js && node tests/on-demand/subagent-context-budget.test.js && node tests/on-demand/worker-context-benchmark.test.js",
     "validate:agents": "node scripts/ci/validate-agents.js --strict",
     "validate:skills": "node scripts/ci/validate-skills.js --strict",
