@@ -2936,7 +2936,7 @@
       "sourcePath": "skills/lesson-learn/scripts/lib/guard-blocks.js",
       "destination": "skills/lesson-learn/scripts/lib/guard-blocks.js",
       "kind": "entry",
-      "sha256": "e4e31f818fc3d82779801a484e913a12f195e74985bcb431043b566e1afc2a01"
+      "sha256": "d41c3ea4a54510f0c2a821588e8806f0738c6cbb2469d31ff2b2d1f66a805a37"
     },
     {
       "skillId": "lesson-learn",
@@ -2944,7 +2944,7 @@
       "sourcePath": "skills/lesson-learn/scripts/lib/read-targets.js",
       "destination": "skills/lesson-learn/scripts/lib/read-targets.js",
       "kind": "entry",
-      "sha256": "b73106de58883b2a8956a5ef21fae0f2999345195ceedc63a32f23355abb56bf"
+      "sha256": "9c5ccf927f97f687ac3d15b2702ad07a9089c4ecfff8bf89347f6010d13262b9"
     },
     {
       "skillId": "lesson-learn",

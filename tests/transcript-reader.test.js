@@ -646,6 +646,11 @@ test('derives the read target from the blocked call when the refusal names none'
     ...block('no-reader', null, opts('git status', 'unsupported shell syntax: command substitution')),
     ...retry('unrelated', 'Read', { file_path: '/repo/docs/a.md' }),
   ]);
+  // Only read-related reasons derive a target from the blocked call.
+  tree.write('-selected/other-reason.jsonl', [
+    ...block('other-reason', null, opts('cat /repo/a.md', 'unsupported shell syntax: command substitution')),
+    ...retry('would-match', 'Read', { file_path: '/repo/a.md' }),
+  ]);
   const { blocks, summary } = tree.extract();
   const outcomes = Object.fromEntries(blocks.map(row => [
     row.guardBlock.callId, [row.guardBlock.outcome, row.guardBlock.recoveryTurns],
@@ -657,6 +662,7 @@ test('derives the read target from the blocked call when the refusal names none'
     'reblocked-again': ['abandoned', null],
     'any-target': ['recovered', 1],
     'no-reader': ['unmatched', null],
+    'other-reason': ['unmatched', null],
   });
   assert.deepStrictEqual(
     Object.keys(summary.guardBlocks.byReason['recursive read without credential exclusions']).sort(),
@@ -679,7 +685,26 @@ test('readTargets: splits compound shell lines, tracks cwd and simple variables'
     ['cd "$X"; cat /repo/abs.md', ['/repo/abs.md']],
     ['cat a.md; ((broken; cat /repo/c.md', ['/test/project/a.md', '/repo/c.md']],
     ["grep -n ';' /repo/d.md | head", ['/repo/d.md']],
-    ['cat /repo/e.md || cat /repo/f.md', ['/repo/e.md', '/repo/f.md']],
+    // Only segments that must have run are credited: not those after `||`.
+    ['cat /repo/e.md || cat /repo/f.md', ['/repo/e.md']],
+    ['cat /repo/e.md && cat /repo/f.md | head', ['/repo/e.md', '/repo/f.md']],
+    ['cat /repo/e.md; cat /repo/f.md', ['/repo/e.md', '/repo/f.md']],
+    ['cat /repo/e.md ||\n cat /repo/f.md', ['/repo/e.md']],
+    ['cd /repo || cd /other; cat a.md', []],
+    ['cat a.md \\\n b.md', ['/test/project/a.md', '/test/project/b.md']],
+    ['git grep -n x \\\n -- docs', ['/test/project/docs']],
+    ['cd /repo; cd -; cat a.md', []],
+    ['W=/old; W=$(pwd); cat $W/a.md', []],
+    ['W=/old; export W=$X; cat $W/a.md', []],
+    ['W=/old; unset W; cat $W/a.md', []],
+    ['W=/old; read W; cat $W/a.md', []],
+    ["cat <<\\EOF\ncat /repo/hidden.md\nEOF\ncat /repo/b.md", ['/repo/b.md']],
+    ['cat <<EOF\nbody\n  EOF\ncat /repo/hidden.md\nEOF\ncat /repo/b.md', ['/repo/b.md']],
+    ['cat <<-EOF\n\tcat /repo/hidden.md\n\tEOF\ncat /repo/b.md', ['/repo/b.md']],
+    ['W=/repo; cat "\\$W/a.md"', []],
+    ['W=/repo; cat "$W/a.md"', ['/repo/a.md']],
+    ['cat /r/f#1.md', ['/r/f#1.md']],
+    ['cat /r/a.md # cat /r/c.md', ['/r/a.md']],
   ];
   for (const [command, expected] of cases) assert.deepStrictEqual(targets(command), expected, command);
 });

@@ -16,6 +16,13 @@ const REASONS = [
   [/^unsupported shell syntax\b/, 'unsupported shell syntax'],
 ];
 
+const DERIVE_REASONS = new Set([
+  'recursive read without credential exclusions',
+  'credential inspection failure',
+  'ambiguous read target',
+  'unsupported reader syntax',
+]);
+
 function namedTarget(message) {
   const match = /\b(?:target|path|input file)(?:\s*:\s*|\s+)('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")/.exec(message);
   const hint = message.indexOf(';');
@@ -76,13 +83,15 @@ function trackGuardBlocks() {
       const target = namedTarget(message);
       const workdir = call?.cwd || resultCwd;
       const targetPath = resolveTarget(target, workdir);
-      // A refusal without a named target falls back to the blocked call's own read targets.
-      const derived = target || !call ? [] : [...new Set(readTargets(call).flatMap(read => read.path ?? []))].sort();
+      const reason = REASONS.find(([pattern]) => pattern.test(message))?.[1] ?? 'other bash guard block';
+      // A read-related refusal without a named target falls back to the blocked call's own read targets.
+      const derived = target || !call || !DERIVE_REASONS.has(reason)
+        ? [] : [...new Set(readTargets(call).flatMap(read => read.path ?? []))].sort();
       result.set(event, {
         call,
         timestamp: Date.parse(event.ts),
         callId: event.tool_use_id,
-        reason: REASONS.find(([pattern]) => pattern.test(message))?.[1] ?? 'other bash guard block',
+        reason,
         target,
         paths: targetPath ? [targetPath] : derived,
         targetKey: targetPath ?? (target && JSON.stringify([workdir, target]))
