@@ -176,6 +176,19 @@ on-demand packages and attaches `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy`
 archives to each GitHub Release. Host surfaces stay independent: a Cursor or AGY
 build never changes the Published Packages.
 
+### Portable Core package (maintainers)
+
+[ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md) adds
+`dist/plugin/` (one shared `skills/` with a manifest per Host and the
+`com.anthropic.claude-code/` and `com.cursor/` extension directories) and
+`dist/stacks/`. Both are committed and written only by `npm run build`, in one
+pass; `npm run build -- --check` fails on drift and `npm run build:parity`
+compares them with the packages above. The Cursor root marketplace
+(`.cursor-plugin/marketplace.json`) already sources `./dist/plugin`. The Claude
+and Codex marketplace entries keep their current sources until the parity gate
+and the manual Cursor probe (`scripts/release/portable-core-cursor-probe.js`)
+pass; the trees in the table above stay in place until the retirement change.
+
 ## Standard Agent Plugin and Cursor native ownership
 
 The platform capability matrix gives identical portable skills one physical
