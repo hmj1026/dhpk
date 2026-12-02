@@ -142,6 +142,30 @@ jobs:
         if: needs.plan.outputs.mode != 'light' || needs.plan.outputs.surfaces != '[]'
         run: npm install -g "@anthropic-ai/claude-code@$(cat scripts/ci/claude-code-cli-version.txt)"
 
+      - name: Select Portable Core check
+        id: portable-core
+        env:
+          CI_PLAN_MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          enabled=false
+          if [ "$CI_PLAN_MODE" = "full" ]; then
+            enabled=true
+          elif node -e 'const fs = require("node:fs"); const path = require("node:path"); process.exit(JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, "dhpk-ci-plan/ci-plan.json"), "utf8")).generatedChecks.includes("portable-core") ? 0 : 1)'; then
+            enabled=true
+          fi
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+      - name: Portable Core build drift check
+        if: steps.portable-core.outputs.enabled == 'true'
+        run: npm run build -- --check
+      - name: Install agy CLI for Portable Core validation
+        if: steps.portable-core.outputs.enabled == 'true'
+        run: |
+          bash scripts/ci/install-agy-cli.sh "$RUNNER_TEMP/agy-bin"
+          echo "$RUNNER_TEMP/agy-bin" >> "$GITHUB_PATH"
+      - name: Validate Portable Core with host CLIs
+        if: steps.portable-core.outputs.enabled == 'true'
+        run: bash scripts/ci/validate-portable-core.sh
+
       - name: Validate retained distribution packages
         if: needs.plan.outputs.mode != 'light' || needs.plan.outputs.surfaces != '[]'
         env:
@@ -166,6 +190,7 @@ jobs:
           for check in "${checks[@]}"; do
             case "$check" in
               claude-marketplace) node scripts/ci/gen-claude-marketplace-package.js --check ;;
+              portable-core) echo "portable-core is verified by the dedicated Portable Core steps." ;;
               *) echo "Unknown generated companion check: $check" >&2; exit 64 ;;
             esac
           done
