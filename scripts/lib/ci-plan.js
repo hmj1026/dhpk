@@ -15,7 +15,7 @@ const PACKAGE_SURFACES = Object.freeze(['agent-plugin', 'cursor-plugin', 'codex-
 const FULL_GENERATED_CHECKS = Object.freeze(['claude-marketplace']);
 const KNOWN_GENERATED_CHECKS = Object.freeze([...FULL_GENERATED_CHECKS, 'portable-core']);
 // Canonical sources feeding the Portable Core package, plus its generated output.
-const PORTABLE_CORE_PATHS = /^(?:(?:skills|agents|rules|manifests|distribution)\/|scripts\/(?:hooks|build)\/|dist\/(?:plugin|stacks)\/)/i;
+const PORTABLE_CORE_PATHS = /^(?:(?:skills|agents|rules|manifests|distribution|hooks|agent-traps|templates|assets|\.claude-plugin)\/|scripts\/(?:hooks|build|lib)\/|scripts\/ci\/gen-claude-marketplace-package\.js$|package\.json$|dist\/(?:plugin|stacks)\/)/i;
 const PORTABLE_CORE_COMPANION = /^dist\/(?:plugin|stacks)\/.*\.md$/i;
 const MACOS_OWNERS = Object.freeze(['hooks', 'installer', 'resource']);
 const CLASSIFICATION_KINDS = Object.freeze(['wording', 'behavior', 'shared-core', 'unknown']);

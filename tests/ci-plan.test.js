@@ -344,6 +344,20 @@ test('selected hook changes schedule the Portable Core check', () => {
   }, HOOK_SUITES);
 });
 
+test('every Portable Core build input schedules the Portable Core check', () => {
+  const inputs = [
+    'hooks/hooks.json', 'agent-traps/_common/prompt-defense.md', 'templates/example.md',
+    '.claude-plugin/plugin.json', 'scripts/lib/ci-plan.js', 'scripts/ci/gen-claude-marketplace-package.js',
+    'package.json', 'assets/dhpk-icon.svg',
+  ];
+  for (const input of inputs) {
+    withChangedFiles([input], (plan) => {
+      // A full plan enables the check unconditionally in the workflow.
+      assert.ok(plan.mode === 'full' || plan.generatedChecks.includes('portable-core'), `${input}: ${plan.mode}`);
+    }, AVAILABLE_SUITES, () => 'wording');
+  }
+});
+
 test('unrelated light changes skip the Portable Core check', () => {
   withChangedFiles(['docs/guide.md'], (plan) => {
     assert.strictEqual(plan.mode, 'light');
