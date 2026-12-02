@@ -61,7 +61,8 @@ PROFILE="$(dhpk_config_profile)"
 [ "$PROFILE" = "minimal" ] && exit 0
 [ "$(dhpk_config_bool skill_hint_enabled true)" = "false" ] && exit 0
 dhpk_plugin_root "$_dhpk_hooks_dir" || exit 1
-PRE_ROUTE="$PLUGIN_ROOT/skills/flow-guide/scripts/pre-route.sh"
+SKILLS_ROOT="$(dhpk_skills_root "$PLUGIN_ROOT")" || SKILLS_ROOT="$PLUGIN_ROOT/skills"
+PRE_ROUTE="$SKILLS_ROOT/flow-guide/scripts/pre-route.sh"
 [ -f "$PRE_ROUTE" ] || exit 0
 
 # ---- Bounded stdin read (portable; degrades instead of hanging) ----
@@ -163,7 +164,7 @@ case "$HINT" in
             bare_skill="${skill#dhpk:}"
             routed_command="/dhpk:$bare_skill"
             if [ -n "$skill_action" ]; then
-                routed_command="$(_dhpk_resolve_skill_action_command "$PLUGIN_ROOT/skills/flow-guide/scripts/route-result.js" "$PROMPT" "${DHPK_ROUTE_TABLE:-}" "$skill_action")"
+                routed_command="$(_dhpk_resolve_skill_action_command "$SKILLS_ROOT/flow-guide/scripts/route-result.js" "$PROMPT" "${DHPK_ROUTE_TABLE:-}" "$skill_action")"
                 [ -z "$routed_command" ] && exit 0
             fi
             case "$invocation_class" in

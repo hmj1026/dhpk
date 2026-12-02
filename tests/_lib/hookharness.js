@@ -24,7 +24,10 @@ const ROOT = path.join(__dirname, '..', '..');
 
 // hookPath('stop-review-reminder.sh') → absolute path under scripts/hooks/.
 function hookPath(name) {
-  return path.join(ROOT, 'scripts', 'hooks', name);
+  // DHPK_HOOK_PACKAGE_ROOT optionally points hook tests (also via hookbatch,
+  // which resolves hooks through this function) at another package root.
+  const packageRoot = process.env.DHPK_HOOK_PACKAGE_ROOT || ROOT;
+  return path.join(packageRoot, 'scripts', 'hooks', name);
 }
 
 // mkRepo() → realpath'd throwaway git repo. gitConfig adds user identity for

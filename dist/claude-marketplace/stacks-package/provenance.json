@@ -1091,7 +1091,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/plugin-root.sh",
-      "sha256": "72c6d57574a18bf05eb0c90f2ef7a7cf11f9323657ac890d02cff222bc43916b"
+      "sha256": "31fb04046dc09684bdb8c4fa97ba83855953ed656ce71c1ea3e1bfa95efcc93b"
     },
     {
       "destination": "scripts/hooks/_lib/portable-timeout.sh",
