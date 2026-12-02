@@ -675,8 +675,8 @@ function runMarketplaceMigration({
     for (const entry of headMarketplace.plugins) {
       const src = entry && typeof entry.source === 'string' ? entry.source : '';
       targetSources.push({ name: entry && entry.name, source: src });
-      if (!src.startsWith('./dist/claude-marketplace/') || /(?:^|\/)generated(?:\/|$)/.test(src)) {
-        structuralErrors.push(`marketplace plugin '${entry && entry.name}' source must migrate to ./dist/claude-marketplace/* (got '${src}')`);
+      if (!src.startsWith('./dist/') || /(?:^|\/)generated(?:\/|$)/.test(src)) {
+        structuralErrors.push(`marketplace plugin '${entry && entry.name}' source must migrate to ./dist/* (got '${src}')`);
         continue;
       }
       const pkgManifest = readJsonSafe(path.join(repoRoot, src, '.claude-plugin', 'plugin.json'));
@@ -685,6 +685,9 @@ function runMarketplaceMigration({
       }
     }
   }
+  const headCoreEntry = targetSources.find((e) => e.name === 'dhpk');
+  const headCoreSource = headCoreEntry && headCoreEntry.source ? headCoreEntry.source : './dist/claude-marketplace/package';
+  const headCorePath = path.join(repoRoot, headCoreSource);
   const structuralMigration = {
     status: structuralErrors.length === 0 ? 'PASS' : 'FAIL',
     targetSources,
@@ -746,7 +749,7 @@ function runMarketplaceMigration({
     }));
     const beforeHealth = runHealth();
 
-    // Migrate marketplace installLocation to HEAD (./dist/claude-marketplace/package)
+    // Migrate marketplace installLocation to HEAD (the dhpk source declared in marketplace.json)
     fs.writeFileSync(path.join(claudeDir, 'known_marketplaces.json'), JSON.stringify({
       dhpk: { installLocation: repoRoot, source: { source: 'directory' } },
     }));
@@ -754,7 +757,7 @@ function runMarketplaceMigration({
 
     fs.writeFileSync(path.join(claudeDir, 'installed_plugins.json'), JSON.stringify({
       version: 2,
-      plugins: { 'dhpk@dhpk': [{ scope: 'user', version: targetVersion, installPath: path.join(repoRoot, 'dist', 'claude-marketplace', 'package') }] },
+      plugins: { 'dhpk@dhpk': [{ scope: 'user', version: targetVersion, installPath: headCorePath }] },
     }));
     const afterHealth = runHealth();
 
@@ -794,7 +797,7 @@ function runMarketplaceMigration({
     } else if (!verProbe.ok) {
       cliMigration = { status: 'FAIL', reason: `claude --version failed (exit=${verProbe.exitCode}, timedOut=${verProbe.timedOut})`, probes: cliProbes };
     } else {
-      const strictManifest = path.join(repoRoot, 'dist', 'claude-marketplace', 'package', '.claude-plugin', 'plugin.json');
+      const strictManifest = path.join(headCorePath, '.claude-plugin', 'plugin.json');
       const strictRun = runClaude(['plugin', 'validate', strictManifest, '--strict'], repoRoot);
       const addLegacy = strictRun.ok ? runClaude(['plugin', 'marketplace', 'add', legacyMarketplace, '--scope', 'project']) : null;
       const installLegacy = addLegacy && addLegacy.ok ? runClaude(['plugin', 'install', 'dhpk@dhpk', '--scope', 'project']) : null;
