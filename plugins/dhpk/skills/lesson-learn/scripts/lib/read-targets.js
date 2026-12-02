@@ -31,32 +31,78 @@ function paths(values, cwd, search = false) {
     .map(file => ({ path: file, search }));
 }
 
-// Parse a small literal Bash subset. Only && chains establish that each
-// segment succeeded when the Bash result succeeds.
+// Parse a small literal Bash subset for measurement. Segments are split on
+// &&, ||, ;, | and newlines outside quotes. A segment with syntax outside the
+// subset (redirects, groups, background, substitutions) is flagged `bad`: it
+// contributes no targets but never discards the other segments.
+const HEREDOC = /(?<!<)<<(?!<)-?[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|([A-Za-z_]\w*))/;
+
+function stripHeredocs(command) {
+  const lines = command.split('\n');
+  const kept = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = HEREDOC.exec(lines[i]);
+    if (!match) {
+      kept.push(lines[i]);
+      continue;
+    }
+    kept.push(lines[i].replace(HEREDOC, ''));
+    const delimiter = match[1] ?? match[2] ?? match[3];
+    while (i + 1 < lines.length) {
+      i += 1;
+      if (lines[i].trim() === delimiter) break;
+    }
+  }
+  return kept.join('\n');
+}
+
 function shellSegments(command) {
   if (typeof command !== 'string') return [];
   const segments = [];
   let words = [];
-  let end = 0;
-  const tokens = /[ \t]+|&&|(?:'[^'\n]*'|"[^"\\\n]*(?:\\.[^"\\\n]*)*"|\\[^\n]|[^\s'"\\;&|<>()#])+/gy;
-  for (const token of command.matchAll(tokens)) {
-    end += token[0].length;
-    const raw = token[0];
-    if (/^[ \t]/.test(raw)) continue;
-    if (raw === '&&') {
-      if (words.length === 0) return [];
-      segments.push(words);
-      words = [];
+  let bad = false;
+  const flush = () => {
+    if (words.length > 0 || bad) segments.push({ words, bad });
+    words = [];
+    bad = false;
+  };
+  const source = stripHeredocs(command);
+  const tokens = /[ \t\r]+|&&|\|\||[;|\n]|(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\[^\n]|[^\s'"\;&|<>()#])+/y;
+  let position = 0;
+  while (position < source.length) {
+    tokens.lastIndex = position;
+    const token = tokens.exec(source);
+    if (!token) {
+      // A comment runs to the end of the line; any other stray character marks the segment bad.
+      if (source[position] === '#') {
+        const newline = source.indexOf('\n', position);
+        position = newline < 0 ? source.length : newline;
+      } else {
+        bad = true;
+        position += 1;
+      }
       continue;
     }
-    // Decode quote fragments after finding the word boundary. Double-quoted
-    // backslashes before other characters are literal in Bash.
-    const value = raw.replace(/'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)/g,
-      (_, single, double, escaped) => single ?? double?.replace(/\\(["\\$\x60])/g, '$1') ?? escaped);
-    words.push(value);
+    position += token[0].length;
+    const raw = token[0];
+    if (/^[ \t\r]/.test(raw)) continue;
+    if (raw === '&&' || raw === '||' || raw === ';' || raw === '|' || raw === '\n') flush();
+    else words.push(raw);
   }
-  if (end !== command.length || words.length === 0) return [];
-  return [...segments, words];
+  flush();
+  return segments;
+}
+
+const VARIABLE = /\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g;
+
+// Decode quote fragments; expand known variables outside single quotes.
+// Double-quoted backslashes before other characters are literal in Bash.
+function decodeWord(raw, variables) {
+  const expand = text => text.replace(VARIABLE, (whole, braced, plain) => variables.get(braced ?? plain) ?? whole);
+  return raw.replace(/'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)|([^'"\\]+)/gs,
+    (_, single, double, escaped, bare) => single
+      ?? (double === undefined ? undefined : expand(double.replace(/\\(["\\$\x60])/g, '$1')))
+      ?? escaped ?? expand(bare));
 }
 
 const SEARCH_FLAGS = {
@@ -157,12 +203,22 @@ function filePaths(name, args, cwd) {
 
 function shellReadTargets(command, cwd) {
   const targets = [];
+  const variables = new Map();
+  // `directory` is undefined once a cd cannot be resolved; absolute targets still count.
   let directory = cwd;
-  for (const words of shellSegments(command)) {
+  for (const segment of shellSegments(command)) {
+    const words = segment.words.map(word => decodeWord(word, variables));
     const [commandName, ...args] = words;
-    if (commandName === 'cd') {
-      if (args.length !== 1 || !resolveTarget(args[0], directory) || GLOB_META.test(args[0])) return [];
-      directory = resolveTarget(args[0], directory);
+    if (commandName === 'cd' || commandName === 'pushd' || commandName === 'popd' || (segment.bad && words.includes('cd'))) {
+      const next = args.length === 1 && !GLOB_META.test(args[0]) ? resolveTarget(args[0], directory) : null;
+      directory = commandName === 'cd' && !segment.bad ? next ?? undefined : undefined;
+      continue;
+    }
+    if (segment.bad) continue;
+    const assignment = words.length === 1 ? /^([A-Za-z_]\w*)=(.*)$/s.exec(words[0]) : null;
+    if (assignment) {
+      if (/[$\x60]/.test(assignment[2])) variables.delete(assignment[1]);
+      else variables.set(assignment[1], assignment[2]);
       continue;
     }
     let name = commandName;
@@ -183,6 +239,10 @@ function shellReadTargets(command, cwd) {
       const end = args.findIndex(arg => /^[-!(]/.test(arg));
       const roots = end < 0 ? args : args.slice(0, end);
       targets.push(...paths(roots.length > 0 ? roots : ['.'], workdir, true));
+    }
+    if (name === 'git diff' || name === 'git log' || name === 'git show') {
+      const separator = operands.indexOf('--');
+      if (separator >= 0) targets.push(...paths(operands.slice(separator + 1), workdir, true));
     }
     if (name === 'git show') {
       const match = operands.length === 1 && /^[\w./^~@{}-]+:(.+)$/.exec(operands[0]);
