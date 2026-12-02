@@ -135,7 +135,7 @@ Codex 使用者不必猜參數：執行 `$flow-guide help` 查看可用的 Codex
    ```text
    /dhpk:flow-guide route 釐清登入流程          # 命中 code-trace；只給建議
    /dhpk:flow-guide route --go 釐清登入流程    # 單一有界 handoff；code-trace 是 implicit-eligible
-   /dhpk:code-trace --mode diagnose 登入 redirect loop # 追查 Bug 根因證據
+   /dhpk:failure-diagnose 登入 redirect loop                   # 追查 Bug 根因證據
    ```
 2. **規格確認後實作**：需求與邊界確認後，呼叫實作入口（或由 `tdd-workflow` 引導測試先寫）：
    ```text

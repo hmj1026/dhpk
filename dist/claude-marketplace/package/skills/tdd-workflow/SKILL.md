@@ -49,6 +49,11 @@ when present before choosing domain vocabulary or a seam.
 4. Check supplied RED/GREEN evidence against current behavior, test, seam, and
    source revision. Reuse adequate evidence. Rerun scoped checks after drift or
    when the failure reason is missing.
+5. When `failure-diagnose` hands over a Reproduction Check, rerun it and use it as the
+   RED start at its reported seam instead of writing a new failing test. If its
+   seam verdict is "no correct seam", raise that with the user before choosing
+   a shallower one. For fixes where invalid data can arrive by several paths,
+   see [defense-in-depth.md](references/defense-in-depth.md).
 
 Execute the method directly with the current Host and Model. Reuse settled
 ownership for a bounded handback. Report `BLOCKED` with the action needed to

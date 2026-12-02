@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-來源 inventory revision：`sha256:7fef3819450cb29f6f4f671522a56bc703c52c792f3809d91dd7bae845456980`。使用 `$flow-guide help` 取得唯讀、逐步揭露的參數卡。
+來源 inventory revision：`sha256:24b0ee5695e8bc7fb6feafe87013bb7207334def5bde72d84c151f5aba0db73f`。使用 `$flow-guide help` 取得唯讀、逐步揭露的參數卡。
 
 ## 可用技能
 
@@ -52,12 +52,11 @@ Actions：
 
 Actions：
 - `explore` `$code-trace --mode=explore <query>` — Trace an unfamiliar symbol, file, module, or flow
-- `diagnose` `$code-trace --mode=diagnose <query>` — Confirm the cause of a failure or regression
 - `history` `$code-trace --mode=history <query>` — Investigate when and why behavior changed
 - `select-tool` `$code-trace --mode=select-tool <query>` — Select one code-navigation tool and fallback
 
 選項：
-- `mode` `--mode=<mode>` (可選, enum, values=explore|diagnose|history|select-tool) — Choose the code-trace mode
+- `mode` `--mode=<mode>` (可選, enum, values=explore|history|select-tool) — Choose the code-trace mode
 - `dual` `--dual` (可選, boolean, default=false) — Request an independent read-only perspective
 - `explain` `--explain` (可選, boolean, default=false) — Request a bounded explanation of the trace
 - `depth` `--depth=<brief|normal|deep>` (可選, enum, values=brief|normal|deep) — Set the requested explanation depth
@@ -115,6 +114,22 @@ Actions：
 
 範例：
 - `$doc-maintain update docs/guide.md` — Run the selected mode
+
+### `$failure-diagnose`
+
+摘要：Confirm the cause of a failure with a Reproduction Check
+語法：`$failure-diagnose <symptom>`
+呼叫類別：`implicit-eligible`
+最高 authority：`workspace-write`
+
+輸入：
+- `symptom` `<symptom>` (必要, string) — Describe the failure, regression, flaky test, or inconsistency to diagnose
+
+Actions：
+- `failure-diagnose` `$failure-diagnose <symptom>` — Confirm the cause of a failure or regression
+
+範例：
+- `$failure-diagnose checkout total is off by one after coupon` — Build a Reproduction Check and confirm the cause
 
 ### `$flow-drive`
 

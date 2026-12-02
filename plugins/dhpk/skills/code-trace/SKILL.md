@@ -1,21 +1,20 @@
 ---
 name: code-trace
-description: "Trace unfamiliar code, diagnose a reproducible failure, investigate history, or pick a code-navigation tool, following symbols, callers, data flow, or regressions. Not for implementing a fix, reviewing a diff, or plain-text search. Output: an evidence-backed trace or root cause."
+description: "Trace unfamiliar code, investigate history, or pick a code-navigation tool, following symbols, callers, data flow, or when behavior changed. Not for finding the cause of a failure (use failure-diagnose), implementing a fix, reviewing a diff, or plain-text search. Output: an evidence-backed trace."
 ---
 
 # Code Trace
 
 Use the smallest mode that answers the question. The default stance is
 evidence-first and read-only: inspect the repository, trace the relevant
-boundary, and report what remains unknown. A diagnosis may recommend a repair
-or a regression test, but it does not implement the repair.
+boundary, and report what remains unknown. Finding the cause of a failure
+belongs to `failure-diagnose`, which builds an executed Reproduction Check first.
 
 ## Modes
 
 | Mode | Use when | Completion criterion |
 |---|---|---|
 | `explore` | You need to understand an unfamiliar symbol, file, module, or flow. | Entry point, caller/callee path, evidence, assumptions, and gaps are recorded. |
-| `diagnose` | A failure, regression, performance problem, data inconsistency, or timing issue needs a confirmed cause. | One falsifiable root cause is supported by evidence, or the current blocker and next check are explicit. |
 | `history` | You need to know when, why, or by whom behavior changed. | Blame, timeline, original/problematic comparison, and actionable conclusion are reported. |
 | `select-tool` | You need one code-navigation tool and a fallback chosen. | One intent row, executable primary call, and concrete fallback or `none` are returned. |
 
@@ -25,6 +24,7 @@ before any implementation lane touches it; this skill only reports the impact.
 
 ## When NOT to Use
 
+- Find the cause of a failure, regression, or slowdown → use `failure-diagnose`.
 - Implement a confirmed change → use `flow-drive`.
 - Review a proposed change → use `change-verdict`.
 - Review an existing skill document or change → use `change-verdict` in its `docs` or `risk` mode.
@@ -42,46 +42,11 @@ before any implementation lane touches it; this skill only reports the impact.
    the primary trace; never seed the second perspective with a conclusion.
 5. For `--explain --depth brief|normal|deep`, keep the response within the
    requested depth. Load `references/explore/` only for the selected branch.
-
-## `diagnose`
-
-Use the five-phase loop:
-
-`Clarify → Gather evidence → Trace and confirm → Design the fix → Preserve knowledge`
-
-Before broad theorizing, run the smallest symptom-specific reproduction or
-probe that is available and safe. Record the command or interaction, relevant
-output, and the expected-versus-actual assertion. If reproduction is
-unavailable, blocked, or flaky, state that; for flaky behavior, include the
-observed attempts, successes, and known conditions. For performance symptoms,
-record a baseline from a comparable workload when available. Reduce one input
-at a time only while the check is bounded and preserves the signal. When
-changed code, an injected fault, or an altered fixture is what forced that
-check red, the red result counts as reproduction evidence only after the
-forced-mutation check passes. Confirm a mutation that is already present.
-Applying a mutation, or repairing a setup, belongs to the authorized isolated
-workflow in `references/diagnose/root-cause-tracing.md`. See
-`references/diagnose/reproduction-evidence.md` for these evidence details,
-including the clean-copy `git diff`, and
-`references/diagnose/root-cause-tracing.md` when following a call or data path.
-
-Keep diagnosis read-only: do not reproduce a destructive action or write to a
-shared database by default. Use existing evidence and authorized read-only
-queries; route any side-effecting confirmation through an authorized isolated
-environment. Maintain ranked, falsifiable hypotheses with a discriminating
-check and evidence that could reject each one. Redact secrets from commands,
-logs, traces, and handoffs. Do not promote a plausible explanation to root
-cause without a confirming check.
-
-Load the phase-specific material from `references/diagnose/` only when that
-phase requires it. Inspect a selected bundled script's operation and effects
-before running it, keep output bounded, and preserve its actual exit status.
-Bundled diagnose scripts are not pre-approved; an unlisted shell command uses
-the host's normal permission flow.
-Return the phase report in the response and name the single next handoff by
-default. Write an investigation artifact only when explicitly authorized; this
-skill does not create directories or files and does not implement the proposed
-repair.
+6. For a data path that crosses layers, `references/explore/root-cause-tracing.md`
+   gives the backward-tracing steps and `references/explore/scripts.md` the
+   bundled static tracing scripts. Inspect a script's operation before running
+   it, keep output bounded, and preserve its exit status; bundled scripts are
+   not pre-approved.
 
 ## `history`
 
@@ -132,17 +97,12 @@ Fallback: <exact command or MCP call, or none>
 - <one handoff, or none>
 ```
 
-For `diagnose`, include expected/actual behavior, reproduction status, the
-clean-copy diff verdict when a forced mutation produced the red result, ranked
-hypotheses, one confirmed cause or blocker, options/risks/verification intent,
-and stop-loss state. The verdict words are defined in
-`references/diagnose/reproduction-evidence.md`. For `explore --dual`, keep primary and independent
-findings separate before the agreement/difference table.
+For `explore --dual`, keep primary and independent findings separate before
+the agreement/difference table.
 
 ## References
 
-- `references/explore/` — search patterns, explanation depth, and independent perspective.
-- `references/diagnose/` — reproduction evidence, phase templates, tracing, waiting, defense-in-depth, checklists, and scripts.
+- `references/explore/` — search patterns, explanation depth, independent perspective, backward data-path tracing, and static tracing scripts.
 - `references/history/` — git command/report reference and environment traps.
 - `references/select-tool/decision-tree.md` — edge cases and routing rationale.
 

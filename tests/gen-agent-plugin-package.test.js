@@ -573,7 +573,7 @@ test('default Agent Plugin generation publishes the canonical owner catalog', ()
     const expectedIds = [...commonIds, ...hostOnlyIds].sort();
     const provenance = readJson(out, 'provenance.json');
     const actualNames = generatedSkillNames(out);
-    assert.strictEqual(commonIds.length, 16);
+    assert.strictEqual(commonIds.length, 17);
     for (const id of ['agy-fast-worker', 'cli-dispatch-context', 'cli-transport', 'codex-bridge']) {
       assert.ok(!expectedIds.includes(id), `${id} remains retired`);
     }

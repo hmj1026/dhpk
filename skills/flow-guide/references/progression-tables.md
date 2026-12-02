@@ -34,6 +34,11 @@ Agent fallback only. The next analyzer follows canonical frontmatter declaration
 | doc-maintain | NOT_RUN | none |
 | doc-maintain | UNAVAILABLE | none |
 | doc-maintain | update:PASS | git-smart-commit |
+| failure-diagnose | PASS | none |
+| failure-diagnose | FAIL | none |
+| failure-diagnose | BLOCKED | none |
+| failure-diagnose | NOT_RUN | none |
+| failure-diagnose | UNAVAILABLE | none |
 | git-smart-commit | PASS | change-verdict:pr |
 | git-smart-commit | FAIL | none |
 | git-smart-commit | BLOCKED | none |

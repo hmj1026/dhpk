@@ -213,8 +213,9 @@ for (const file of [
 // These entry paths come from the independently audited executable inventory.
 const SMOKE_ENTRIES = {
   'change-verdict': ['check-unrelated-changes.sh', 'review-cli.sh', 'risk-analyze.js'],
-  'code-trace': ['diagnose/analyze-function-calls.sh', 'diagnose/check-tools.sh', 'diagnose/find-polluter.sh', 'diagnose/generate-flow-diagram.sh', 'diagnose/search-database-queries.sh', 'diagnose/trace-data-flow.sh'],
+  'code-trace': ['explore/analyze-function-calls.sh', 'explore/check-tools.sh', 'explore/generate-flow-diagram.sh', 'explore/search-database-queries.sh', 'explore/trace-data-flow.sh'],
   'deploy-list': ['check-golden.sh', 'deploy-list.sh'],
+  'failure-diagnose': ['find-polluter.sh'],
   'feature-verify': ['api-exec.sh', 'health-probe.sh'],
   'project-audit': ['audit.js'],
   'repo-intake': ['intake_cached.js', 'scan_delta.js', 'scan_repo.js'],

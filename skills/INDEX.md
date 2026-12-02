@@ -31,7 +31,7 @@ are finite and disclosed by the family package.
 | [flow-drive](flow-drive/SKILL.md) | `flow-drive` | bounded task, task file, or confirmed specification/change; task/help only |
 | [change-verdict](change-verdict/SKILL.md) | `change-verdict` | Six verdict modes, `pending`, dependency audit and explicit bounded fix |
 | [diff-review](diff-review/SKILL.md) | `diff-review` | Read-only Standards and Spec review from a fixed point |
-| [code-trace](code-trace/SKILL.md) | `code-trace` | `explore`, `diagnose`, `history`, `select-tool` |
+| [code-trace](code-trace/SKILL.md) | `code-trace` | `explore`, `history`, `select-tool` |
 | [laravel](laravel/SKILL.md) | `laravel` | selectors `5.4`, `6`, `7`, `8`, `9`, `10`, `11`, `mix` |
 | [phpunit](phpunit/SKILL.md) | `phpunit` | selectors `9`, `10`, `11` |
 | [react](react/SKILL.md) | `react` | React tasks; target 18 or 19 resolved before specialized guidance |
@@ -72,6 +72,7 @@ front doors. Invoke the public name directly from Codex.
 | Public skill | Stable ID | Purpose |
 | --- | --- | --- |
 | [deploy-list](deploy-list/SKILL.md) | `deploy-list` | Deployment file-list and checklist |
+| [failure-diagnose](failure-diagnose/SKILL.md) | `failure-diagnose` | Confirm a failure cause with a Reproduction Check |
 | [feature-verify](feature-verify/SKILL.md) | `feature-verify` | Read-only post-deploy verification |
 | [git-smart-commit](git-smart-commit/SKILL.md) | `git-smart-commit` | Group and execute cohesive Git commits |
 | [issue-analyze](issue-analyze/SKILL.md) | `issue-analyze` | GitHub issue and review-thread triage |

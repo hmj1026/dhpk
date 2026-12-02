@@ -244,7 +244,7 @@ closed mapping; it is not a discovery or compatibility registry.
 | `doc-review` | `dhpk-doc-review` | `change-verdict` / `docs` | `capability-family-consolidation` | `0.52.0` |
 | `risk-assess` | `dhpk-risk-assess` | `change-verdict` / `risk` | `capability-family-consolidation` | `0.52.0` |
 | `code-explore` | `dhpk-codebase-exploration` | `code-trace` / `explore` | `capability-family-consolidation` | `0.52.0` |
-| `bug-investigation` | `dhpk-root-cause-investigation` | `code-trace` / `diagnose` | `capability-family-consolidation` | `0.52.0` |
+| `bug-investigation` | `dhpk-root-cause-investigation` | `failure-diagnose` | `capability-family-consolidation` | `0.52.0` |
 | `git-investigate` | `dhpk-git-history-investigation` | `code-trace` / `history` | `capability-family-consolidation` | `0.52.0` |
 | `tool-routing` | `dhpk-tool-routing` | `code-trace` / `select-tool` | `capability-family-consolidation` | `0.52.0` |
 
@@ -266,7 +266,8 @@ retirement. Current public names are owned by
 | `flow-guide` | `help`, `route`, `rules`, `next`, `close` | read-only guidance; `route --go` is one bounded handoff |
 | `flow-drive` | confirmed specification or change; no mode | explicit-only implementation |
 | `change-verdict` | `code`, `pr`, `security`, `tests`, `docs`, `risk` | read-only review |
-| `code-trace` | `explore`, `diagnose`, `history`, `select-tool` | evidence-backed investigation |
+| `code-trace` | `explore`, `history`, `select-tool` | evidence-backed investigation |
+| `diagnose` | standalone; no mode | Reproduction Check-gated failure diagnosis (formerly `code-trace --mode diagnose`) |
 | `laravel` | selectors `5.4`, `6`, `7`, `8`, `9`, `10`, `11`, `mix` | version selection; one reference loaded |
 | `phpunit` | selectors `9`, `10`, `11` | version selection; one reference loaded |
 | `harness-govern` | `health`, `budget`, `fill`, `revise`, `sync` | explicit harness governance |

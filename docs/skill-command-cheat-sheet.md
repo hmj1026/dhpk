@@ -16,7 +16,8 @@ list of the selected collection:
 | Capability | Use it when | Output / stopping boundary |
 |---|---|---|
 | `flow-guide` | You need help, routing, policy, the next step, or closeout advice | Read-only guidance or one bounded eligible handoff; never implements an explicit-only target |
-| `code-trace` | You need to explore code, diagnose a failure, inspect history, or select a navigation tool | Evidence-backed trace or an explicit blocker; does not apply a fix |
+| `code-trace` | You need to explore code, inspect history, or select a navigation tool | Evidence-backed trace or an explicit blocker; does not apply a fix |
+| `failure-diagnose` | You have a failure, regression, or flaky test with an unknown cause | A confirmed cause backed by a Reproduction Check, or `BLOCKED`; does not apply a fix |
 | `flow-drive` | You have one bounded task to complete | Current-Host implementation, dispatched by task kind to the roles named in its `SKILL.md` when the Host has a sub-agent tool, and observed verification; `--help` is read-only |
 | `change-verdict` | You need a read-only verdict on code, PRs, security, tests, docs, or risk | Findings plus `READY`, `BLOCKED`, or `INCONCLUSIVE`; never edits the reviewed scope |
 
@@ -49,7 +50,7 @@ documented in the [platform installation SSOT](./platform-installation.md).
 ```text
 $flow-guide route <task>
 $flow-guide route --go <task>
-$code-trace --mode=diagnose <failure>
+$failure-diagnose <failure>
 $flow-drive "Fix the receipt total and verify it against the receipt lines."
 $flow-drive --help
 $change-verdict pending

@@ -63,7 +63,8 @@ Skill invocation is chat syntax, not a plugin-management command — `codex
 plugin list` / `codex plugin add` only install or report status; they never
 execute a skill. Every synced skill carries its public trigger in
 `agents/openai.yaml`. The four general capability families use unprefixed names
-(`flow-guide`, `flow-drive`, `change-verdict`, `code-trace`); other first-party skills retain the `dhpk-` prefix. Do not
+(`flow-guide`, `flow-drive`, `change-verdict`, `code-trace`); other first-party skills retain the `dhpk-` prefix. Failure diagnosis is the
+standalone `$failure-diagnose <symptom>` skill, not a `code-trace` mode. Do not
 write `$dhpk:<name>` or a retired predecessor name. Confirm that the selected
 family or `dhpk-*` trigger resolves.
 

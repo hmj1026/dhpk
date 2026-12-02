@@ -1,6 +1,6 @@
 # Separate Public Workflows, Methods, and Project Conventions
 
-Status: accepted
+Status: accepted (classification table amended by [ADR-0044](0044-extract-failure-diagnose-from-code-trace.md))
 
 ## Context
 
@@ -41,11 +41,11 @@ Current classification:
 
 | Kind | Skills |
 | --- | --- |
-| Method | `tdd-workflow`, `code-trace`, `code-simplify`, `dhpk-legacy-characterization-tests`, `module-design` |
+| Method | `tdd-workflow`, `code-trace`, `failure-diagnose`, `code-simplify`, `dhpk-legacy-characterization-tests`, `module-design` |
 | Public Workflow | `flow-drive`, `change-verdict`, `create-pr`, `precommit`, `repo-verify`, `proposal-analyze`, `release-creator`, and the remaining task entries |
 | Specialist Reference | stack and version skills such as `laravel`, `php`, `nextjs`; their discovery surface is out of scope here |
 
-The test for a borderline skill is whose outcome it delivers. `code-trace` can
+The test for a borderline skill is whose outcome it delivers. `failure-diagnose` can
 be called alone to find a root cause, but it hands over evidence; whether and
 how to fix belongs to a Public Workflow or the user.
 
