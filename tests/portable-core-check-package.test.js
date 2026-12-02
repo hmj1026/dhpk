@@ -106,6 +106,18 @@ test('checkPackage rejects a loose file and a SKILL.md-less directory under skil
   assert.ok(result.violations.some((violation) => violation.entry === 'skills/empty'));
 });
 
+test('checkPackage fails on a nested SKILL.md under skills/*/references/** and accepts REFERENCE.md', () => {
+  const files = cleanPackage();
+  files.set('skills/alpha/references/beta/REFERENCE.md', file('body'));
+  assert.strictEqual(checkPackage(files).ok, true);
+  files.set('skills/alpha/references/beta/SKILL.md', file('---\nname: beta\n---\n'));
+  const result = checkPackage(files);
+  assert.strictEqual(result.ok, false);
+  assert.ok(result.violations.some((violation) => violation.rule === 'no-nested-skill-md'
+    && violation.entry === 'skills/alpha/references/beta/SKILL.md'
+    && violation.message.includes('REFERENCE.md')), JSON.stringify(result.violations));
+});
+
 test('checkPackage reads a directory and detects real symlinks', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-check-package-'));
   try {

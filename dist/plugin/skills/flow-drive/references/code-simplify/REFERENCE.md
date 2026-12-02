@@ -1,20 +1,3 @@
----
-name: code-simplify
-argument-hint: '[<target>]'
-description: 'Use when cleaning changed code for reuse, simplicity, efficiency, and the right abstraction level without changing behavior. Not for correctness review, broad redesign, or unbounded cleanup. Output: four-angle findings, applied/skipped changes, and baseline/final test evidence.'
-allowed-tools: 'Read, Grep, Glob, Edit, Bash, Agent'
-metadata:
-  dhpk-capability-id: dhpk.skill.code-simplify
-  dhpk-name-style: portable-skill
-  dhpk-invocation-class: implicit-eligible
-  dhpk-next:
-    PASS: none
-    FAIL: none
-    BLOCKED: none
-    NOT_RUN: none
-    UNAVAILABLE: none
----
-
 # Code simplification
 
 This is a behavior-preserving quality pass over the resolved change scope.

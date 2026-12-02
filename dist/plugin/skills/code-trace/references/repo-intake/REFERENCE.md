@@ -1,18 +1,6 @@
----
-name: repo-intake
-description: 'Project initialization inventory (one-time), for first onboarding a project or rebuilding cache after structural changes. Not for: day-to-day development (read cache directly), finding specific files (use code-trace). Output: project map with entrypoints + test map + next steps.'
-allowed-tools: 'Bash(bash:*), Bash(git:*), Bash(node:*), Read, Write, Grep, Glob'
-context: fork
-disable-model-invocation: true
-metadata:
-  dhpk-name-style: portable-skill
-  dhpk-capability-id: dhpk.skill.repo-intake
-  dhpk-invocation-class: explicit-only
----
-
 # Repo Intake
 
-`$SKILL_DIR` denotes the physical directory containing the selected `SKILL.md`;
+`$SKILL_DIR` denotes the physical directory containing the selected `REFERENCE.md`;
 it is path notation, not an ambient environment variable or repository-root
 lookup. Resolve it before running intake from an arbitrary consumer cwd.
 
