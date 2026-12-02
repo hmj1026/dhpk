@@ -1027,7 +1027,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",
-      "sha256": "51925f6167edaef538a2b7dbcfec8117e32ff9d142f2681b132a4d485463abee"
+      "sha256": "e74d3b44bef47953c5f28c3463733a9a18e7739098123dc8b25983eaa10c7072"
     },
     {
       "destination": "scripts/hooks/_lib/command_gate.py",
@@ -1039,7 +1039,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_shapes.py",
-      "sha256": "5a0d042c591dfcfb5bbbf1ce4699bfd74ea30a2ffc2b4e045c257925e7036077"
+      "sha256": "d991aa7ce9330d578a847107461f04a4c43424cf211e8517538cc6f5769f4019"
     },
     {
       "destination": "scripts/hooks/_lib/credential_code.py",

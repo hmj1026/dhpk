@@ -273,5 +273,8 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
             return 2, '[bash-guard] blocked: world-writable permission (chmod 777/666).\n'
         if re.search(r'\bgit\b[^;\n]*--(no-verify)\b', code):
             return 2, '[bash-guard] blocked: --no-verify / -n on git commit/push/merge skips verification hooks; run without --no-verify.\n'
+        for m in re.finditer(r'(?:^|\s)>>?\s*\|?\s*([^\s;&|()\'"]+)', code):
+            if _env_target_is_secret(m.group(1)):
+                return 2, f'[bash-guard] blocked: writing to .env via shell redirection/tee ({m.group(1)}).\n'
 
     return 0, ''

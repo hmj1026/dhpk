@@ -342,13 +342,13 @@ def wildcard_match(pattern, name):
     star = -1
     mark = 0
     while n < len(n_text):
-        if p < len(p_text) and (p_text[p] == '?' or p_text[p] == n_text[n]):
-            p += 1
-            n += 1
-        elif p < len(p_text) and p_text[p] == '*':
+        if p < len(p_text) and p_text[p] == '*':
             star = p
             mark = n
             p += 1
+        elif p < len(p_text) and (p_text[p] == '?' or p_text[p] == n_text[n]):
+            p += 1
+            n += 1
         elif star != -1:
             p = star + 1
             mark += 1
@@ -402,7 +402,9 @@ def _expand(operand, cwd, root, patterns, deadline, budget):
             if time.monotonic() > deadline:
                 return None
             # A non-ASCII name may match under byte or locale rules the matcher does not model: check it too.
-            if entry.name.isascii() and not wildcard_match(name_pattern, entry.name):
+            # A name carrying a glob metacharacter is always a candidate, whatever the matcher says.
+            plain = entry.name.isascii() and not any(c in '*?[]\\' for c in entry.name)
+            if plain and not wildcard_match(name_pattern, entry.name):
                 continue
             budget[0] -= 1
             if budget[0] < 0:
