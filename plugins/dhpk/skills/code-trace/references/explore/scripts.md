@@ -1,6 +1,6 @@
-# Bug Investigation Scripts
+# Static Tracing Scripts
 
-此文件整理 `scripts/` 內工具與用法，供需要時查閱。
+此文件整理 explore 腳本目錄內的靜態追蹤工具與用法，供需要時查閱。測試污染定位腳本 `find-polluter.sh` 已移到 `failure-diagnose` 技能。
 
 `$PROJECT_DIR` 代表下方輸入與輸出範例中的消費者專案根目錄。這是路徑表示法，
 不是必須存在的環境變數；腳本路徑仍相對於技能目錄，專案檔案與產生的報告則使用
@@ -8,12 +8,12 @@
 
 ## 快速開始
 
-1. 進入技能資料夾的 `scripts/` 目錄
+1. 進入技能資料夾中 explore 的腳本目錄
 2. 執行工具檢查
 3. 若腳本無執行權限，設定權限
 
 ```bash
-cd <skill-root>/scripts
+cd <skill-root>/scripts/explore
 ./check-tools.sh
 chmod +x *.sh
 ```
@@ -88,21 +88,6 @@ $PROJECT_DIR/docs/knowledge/[feature-name]/function-analysis.txt
 建議輸出路徑：
 ```text
 $PROJECT_DIR/docs/knowledge/[feature-name]/diagrams/flow.md
-```
-
-### find-polluter.sh
-
-功能：逐一執行測試，找出造成檔案/狀態污染的測試檔。
-
-用法：
-```bash
-./find-polluter.sh <pollution_path> <test_glob> [test_command...]
-```
-
-範例：
-```bash
-./find-polluter.sh .git 'src/**/*.test.ts'
-./find-polluter.sh tmp/output.json 'tests/**/*.spec.ts' pnpm test
 ```
 
 ## 常見使用情境

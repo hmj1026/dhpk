@@ -78,7 +78,7 @@ async function waitFor<T>(
 }
 ```
 
-可直接複製 `references/diagnose/wait-for-helper.ts` 作為通用 helper。
+可直接複製 `references/wait-for-helper.ts` 作為通用 helper。
 
 ## 常見錯誤
 

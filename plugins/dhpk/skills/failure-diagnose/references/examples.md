@@ -5,19 +5,18 @@ response. Replace placeholders with observed facts; they are not pass-rate or
 performance thresholds. See [`reproduction-evidence.md`](reproduction-evidence.md)
 for the probe details.
 
-## Reproduction unavailable
+## No Reproduction Check
 
 ```text
+Status: BLOCKED
 Expected: [observable behavior]
-Observed: [symptom in the report or existing evidence]
-Reproduction: BLOCKED — [missing environment, input, or access]
-Probe run: none; [why it could not be run safely or with current access]
-Finding: root cause unconfirmed; current evidence shows [fact], not [inference]
-Next handoff: [owner/workflow] to provide [smallest missing evidence]
+Observed: [symptom in the report]
+Loops tried: [each rung attempted and why it did not reach the code path]
+Request: [one of: environment access / redacted artifact / instrumentation permission]
 ```
 
-The blocked status does not prevent reporting a code path or existing trace,
-but those observations remain separate from a confirmed reproduction.
+No hypothesis list or cause is reported until the request is met and a check
+goes red.
 
 ## Intermittent signal
 
@@ -46,14 +45,15 @@ If a comparable baseline is unavailable, state that limitation and leave the
 performance cause unconfirmed. Do not label a run a regression based only on
 an arbitrary duration or a different workload.
 
-## Read-only diagnosis handoff
+## Confirmed diagnosis handoff
 
 ```text
-Confirmed cause: [cause and confirming evidence] / not confirmed
-Evidence: [commands, output excerpts, code locations, or authorized read-only records]
-Hypotheses: [ranked alternatives with discriminating checks]
-Constraints: [access, shared-resource, or side-effect boundary]
-Next handoff: [existing workflow/owner and one next check]
+Status: CONFIRMED
+Reproduction Check: [redacted command] -> [red output excerpt]
+Cause: [cause] confirmed by [probe that turned the check green]
+Seam verdict: [test level at the call site] / no correct seam because [reason]
+Cleanup: [tag search] -> 0 hits; harnesses [deleted | path]
+Next handoff: tdd-workflow with the Reproduction Check as RED
 ```
 
 Return this report in the response by default. A knowledge document or other

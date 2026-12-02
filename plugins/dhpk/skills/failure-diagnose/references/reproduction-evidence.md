@@ -1,8 +1,7 @@
 # Reproduction and Probe Evidence
 
-Use this reference during symptom clarification and evidence gathering. The
-main skill owns the read-only, shared-resource, and artifact-writing
-boundaries.
+Use this reference while building and minimising the Reproduction Check. The
+main skill owns the gate, the write boundaries, and the artifact rule.
 
 ## Choose a symptom-specific check
 
@@ -18,18 +17,18 @@ Record:
 - the expected result and the assertion that matched or failed;
 - the environment and input context needed to interpret that result.
 
-If the reproduction cannot be run, say why and separate existing evidence from
-inference. Name the smallest missing input, permission, or environment fact
-that would unblock the next check. Do not treat a static code path or a
-plausible report as a confirmed reproduction.
+If the reproduction cannot be run, the diagnosis is `BLOCKED`: say why, list
+the approaches tried, and name the smallest missing input, permission, or
+environment fact that would unblock it. A static code path or a plausible
+report is not a Reproduction Check.
 
 ## Confirm a forced mutation
 
 Use this section when a reproduction or probe is already red because code was
 edited, a fault was injected, or a fixture was altered. The clean copy is the
 executed tree without that mutation. Confirm the mutation that is already
-present. Applying a new mutation, or repairing a setup, belongs to the
-authorized isolated workflow named by the main skill.
+present. Apply a new mutation or repair a setup only inside the main skill's
+write boundaries (scratch harness or tagged instrumentation).
 
 1. Name the clean copy and the mutated tree that produced the red result.
    - Uncommitted mutation: the clean copy is `HEAD` and the mutated tree is
@@ -45,9 +44,8 @@ authorized isolated workflow named by the main skill.
 4. The verdict is `setup problem` when the diff contains an edit that is not
    the intended mutation, such as an unrelated syntax error or missing
    dependency, or when the failure is an environment problem the mutation
-   does not explain. Hand the setup repair to the authorized isolated
-   workflow, rerun the check, and replace this verdict only when a later diff
-   meets step 3.
+   does not explain. Repair the setup within the write boundaries, rerun the
+   check, and replace this verdict only when a later diff meets step 3.
 
 Record the clean copy, the mutated tree, the diff command, the redacted diff
 summary, the failing assertion, and the verdict.
@@ -70,13 +68,13 @@ Include the measured quantity and the observation method. If the baseline or a
 comparable workload is unavailable, mark that gap; do not substitute an
 arbitrary time limit or infer a regression from incomparable runs.
 
-## Minimize only when useful
+## Minimise to load-bearing elements
 
-When changing inputs can distinguish hypotheses, vary one relevant input at a
-time and check whether the symptom remains. Keep the exploration bounded to
-plausible causes, preserve the original failing case, and stop once the
-evidence answers the question or the signal is lost. Do not require reducing
-every factor, and do not continue if the check risks a destructive effect or
+After the check is red and repeatable, remove one input, caller, configuration
+value, data row, or step at a time and re-run after each cut. Keep a cut when
+the check stays red; restore it when the check turns green. Stop when every
+remaining element is load-bearing. Preserve the original failing case for the
+final re-run, and skip a cut that would cause a destructive effect or touch
 shared state.
 
 ## Keep facts and conclusions separate

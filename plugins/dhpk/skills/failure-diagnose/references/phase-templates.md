@@ -1,8 +1,7 @@
 # Phase Templates
 
 Use these prompts in the response by default. Create an investigation artifact
-only when explicitly authorized, following the main skill's read-only and
-artifact-writing boundary.
+only when the user asks for one, following the main skill's write boundaries.
 
 ## Investigation report
 
@@ -11,15 +10,16 @@ artifact-writing boundary.
 
 ## 預期與觀察
 - 預期行為與可檢查的症狀：
-- 重現狀態：可重現 / 無法重現 / 受阻 / 間歇發生
-- 執行的命令或操作：
-- 相關輸出與症狀判定：
-- 若為間歇問題，觀察到的成功次數、嘗試次數與已知條件：
+- Reproduction Check 狀態：紅燈已確認 / BLOCKED / 間歇（附失敗率）
+- 執行的命令（已去敏）：
+- 紅燈輸出與症狀判定：
+- 最小化後仍不可或缺的元素：
+- 若為間歇問題，觀察到的失敗次數、嘗試次數與已知條件：
 
 ## 證據與追蹤
 - 已確認的入口與呼叫或資料路徑：
-- 排序後的假設、支持與反證：
-- 最小區辨檢查及結果：
+- 排序後的假設與各自的預測：
+- 每個插樁探針（一次一個變數）及結果：
 - 效能問題才填：可比較的工作負載、環境與基準數據：
 - 尚未取得的證據或安全／權限限制：
 
@@ -28,9 +28,9 @@ artifact-writing boundary.
 - 根據與證據位置：
 
 ## 修正交接
-- 可行方案、取捨與風險：
-- 驗證意圖：
-- 下一個負責工作流程或角色：
+- Seam 判定（或「沒有正確的 seam」）：
+- 清理證明（`[DEBUG-xxxx]` 搜尋結果為 0）：
+- 交給 tdd-workflow / flow-drive 的 Reproduction Check：
 ```
 
 ## Illustrative database query
@@ -62,7 +62,7 @@ LIMIT :approved_row_limit;
 - 結論：已確認 / 未確認
 - 最早有證據支持的分歧點：
 - 觸發條件：
-- 確認檢查及實際結果：
+- 使 Reproduction Check 轉綠的確認探針及結果：
 - 仍缺少的證據：
 ```
 
@@ -72,6 +72,6 @@ LIMIT :approved_row_limit;
 | --- | --- | --- | --- |
 | [supported option] | [evidence] | [impact or uncertainty] | [observable result] |
 
-Name the existing implementation workflow or owner for the next step. This
-template stops at diagnosis and does not direct the reader to edit code or
-apply a repair.
+Name `tdd-workflow` or `flow-drive` as the next step and pass the
+Reproduction Check as its RED start. This template stops at diagnosis and does
+not edit production code or apply a repair.
