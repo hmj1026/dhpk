@@ -307,7 +307,7 @@ test('a complete current wording declaration keeps canonical content on the ligh
     assert.strictEqual(plan.mode, 'light');
     assert.strictEqual(plan.classification.status, 'accepted');
     assert.deepStrictEqual(plan.classification.entries.map((entry) => entry.path), ['skills/demo/SKILL.md']);
-    assert.deepStrictEqual(plan.generatedChecks, ['claude-marketplace']);
+    assert.deepStrictEqual(plan.generatedChecks, ['claude-marketplace', 'portable-core']);
   }, AVAILABLE_SUITES, () => 'wording');
 });
 
@@ -319,9 +319,35 @@ test('a wording edit with its required .none marker and generated companion rema
   ], (plan) => {
     assert.strictEqual(plan.mode, 'light');
     assert.strictEqual(plan.classification.status, 'accepted');
-    assert.deepStrictEqual(plan.generatedChecks, ['claude-marketplace']);
+    assert.deepStrictEqual(plan.generatedChecks, ['claude-marketplace', 'portable-core']);
     assert.ok(plan.requiredJobs.includes('preflight'));
     assert.ok(plan.skippedJobs.includes('tests'));
+  }, AVAILABLE_SUITES, () => 'wording');
+});
+
+test('Portable Core Markdown companions preserve the light route', () => {
+  withChangedFiles([
+    'skills/demo/SKILL.md',
+    'dist/plugin/skills/demo/SKILL.md',
+    'dist/stacks/skills/demo-stack/SKILL.md',
+  ], (plan) => {
+    assert.strictEqual(plan.mode, 'light');
+    assert.strictEqual(plan.reason, 'canonical-with-bounded-companions');
+    assert.ok(plan.generatedChecks.includes('portable-core'));
+  }, AVAILABLE_SUITES, () => 'wording');
+});
+
+test('selected hook changes schedule the Portable Core check', () => {
+  withChangedFiles(['scripts/hooks/session-start.sh'], (plan) => {
+    assert.strictEqual(plan.mode, 'selected');
+    assert.deepStrictEqual(plan.generatedChecks, ['portable-core']);
+  }, HOOK_SUITES);
+});
+
+test('unrelated light changes skip the Portable Core check', () => {
+  withChangedFiles(['docs/guide.md'], (plan) => {
+    assert.strictEqual(plan.mode, 'light');
+    assert.deepStrictEqual(plan.generatedChecks, ['claude-marketplace']);
   }, AVAILABLE_SUITES, () => 'wording');
 });
 
@@ -330,7 +356,7 @@ test('a Markdown behavior declaration selects its checked-in installer owner sui
     assert.strictEqual(plan.mode, 'selected');
     assert.deepStrictEqual(plan.testFiles, INSTALLER_SUITES.slice().sort());
     assert.ok(plan.requiredJobs.includes('macos-installer'));
-    assert.deepStrictEqual(plan.generatedChecks, ['claude-marketplace']);
+    assert.deepStrictEqual(plan.generatedChecks, ['claude-marketplace', 'portable-core']);
   }, INSTALLER_SUITES, () => 'behavior');
 });
 
@@ -338,7 +364,7 @@ test('mixed wording and behavior changes keep generated checks and union behavio
   withChangedFiles(['docs/guide.md', 'skills/harness-setup/SKILL.md'], (plan) => {
     assert.strictEqual(plan.mode, 'selected');
     assert.deepStrictEqual(plan.testFiles, INSTALLER_SUITES.slice().sort());
-    assert.deepStrictEqual(plan.generatedChecks, ['claude-marketplace']);
+    assert.deepStrictEqual(plan.generatedChecks, ['claude-marketplace', 'portable-core']);
   }, INSTALLER_SUITES, (file) => file === 'skills/harness-setup/SKILL.md' ? 'behavior' : 'wording');
 });
 

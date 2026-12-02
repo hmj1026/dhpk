@@ -1,0 +1,14 @@
+{
+  "name": "dhpk",
+  "owner": {
+    "name": "hmj1026",
+    "url": "https://github.com/hmj1026"
+  },
+  "plugins": [
+    {
+      "name": "dhpk",
+      "source": "./dist/plugin",
+      "description": "dhpk Cursor Plugin projection"
+    }
+  ]
+}

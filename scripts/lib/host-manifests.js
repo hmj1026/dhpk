@@ -83,6 +83,11 @@ const GENERATORS = Object.freeze([
     outputs: [{ path: '.agents/plugins/marketplace.json', read: null }],
   },
   {
+    id: 'cursor-marketplace-listing',
+    command: 'hand-maintained marketplace descriptor (no version field)',
+    outputs: [{ path: '.cursor-plugin/marketplace.json', read: null }],
+  },
+  {
     id: 'claude-marketplace-package',
     command: 'node scripts/ci/gen-claude-marketplace-package.js',
     outputs: [
