@@ -545,7 +545,7 @@ test('matches successful reads by path across tools without using shell output o
   ];
   for (const [id, target, name, input, , cwd, failed] of cases) {
     tree.write(`-selected/${id}.jsonl`, [
-      ...block(id, target, { command: 'cat docs/other.md && cat docs/real.md' }),
+      ...block(id, target, { command: target === null ? 'git status' : 'cat docs/other.md && cat docs/real.md' }),
       ...retry(`retry-${id}`, name, input, { cwd, failed }),
     ]);
   }
@@ -590,7 +590,7 @@ test('retry success takes precedence and per-reason totals reconcile with masked
     ...retry('read', 'Read', { file_path: fakePath }),
     ...block('b3', 'docs/second.md'),
     ...block('b4', 'docs/second.md'),
-    ...block('b5', null),
+    ...block('b5', null, { command: 'git status' }),
   ]);
   tree.write('-selected/b.jsonl', [
     ...block('b6', 'docs/third.md'),
@@ -619,6 +619,69 @@ test('retry success takes precedence and per-reason totals reconcile with masked
     assert.strictEqual(perReason.total, perReason.recovered + perReason['re-blocked'] + perReason.abandoned + perReason.unmatched);
     assert.strictEqual(perReason.total, blocks.filter(row => row.guardBlock.reason === reason).length);
   }
+});
+
+test('derives the read target from the blocked call when the refusal names none', () => {
+  const tree = guardFixture();
+  const recursive = 'recursive read without credential exclusions: git listing needs a known working directory; '
+    + 'run git as the first word without cd, pushd, popd, eval, source, or a wrapper such as env or timeout '
+    + 'in the same command; select another repository with git -C <literal-path>.';
+  const cdGrep = 'cd /repo && git grep -n x -- docs';
+  const opts = (command, message = recursive) => ({ message, command });
+  tree.write('-selected/recovered.jsonl', [
+    ...block('recovered', null, opts(cdGrep)),
+    assistantTurn('pause'),
+    ...retry('fixed', 'Bash', { command: 'git -C /repo grep -n x -- docs' }),
+  ]);
+  tree.write('-selected/abandoned.jsonl', [...block('abandoned', null, opts(cdGrep))]);
+  tree.write('-selected/reblocked.jsonl', [
+    ...block('reblocked', null, opts(cdGrep)),
+    ...block('reblocked-again', null, opts(cdGrep)),
+  ]);
+  tree.write('-selected/any-target.jsonl', [
+    ...block('any-target', null, opts('cat /repo/a.md && cat /repo/b.md')),
+    ...retry('second-only', 'Read', { file_path: '/repo/b.md' }),
+  ]);
+  tree.write('-selected/no-reader.jsonl', [
+    ...block('no-reader', null, opts('git status', 'unsupported shell syntax: command substitution')),
+    ...retry('unrelated', 'Read', { file_path: '/repo/docs/a.md' }),
+  ]);
+  const { blocks, summary } = tree.extract();
+  const outcomes = Object.fromEntries(blocks.map(row => [
+    row.guardBlock.callId, [row.guardBlock.outcome, row.guardBlock.recoveryTurns],
+  ]));
+  assert.deepStrictEqual(outcomes, {
+    recovered: ['recovered', 2],
+    abandoned: ['abandoned', null],
+    reblocked: ['re-blocked', null],
+    'reblocked-again': ['abandoned', null],
+    'any-target': ['recovered', 1],
+    'no-reader': ['unmatched', null],
+  });
+  assert.deepStrictEqual(
+    Object.keys(summary.guardBlocks.byReason['recursive read without credential exclusions']).sort(),
+    ['abandoned', 're-blocked', 'recovered', 'recoveryTurnsMedian', 'recoveryTurnsTotal', 'total', 'unmatched'],
+  );
+});
+
+test('readTargets: splits compound shell lines, tracks cwd and simple variables', () => {
+  const { readTargets } = require(path.join(root, 'skills', 'lesson-learn', 'scripts', 'lib', 'read-targets.js'));
+  const targets = command => readTargets({ name: 'Bash', input: { command }, cwd: '/test/project' })
+    .map(read => read.path);
+  const cases = [
+    ['cd /repo; git diff -- a.md | tail -5', ['/repo/a.md']],
+    ['cd /repo && git grep -n x -- docs ; ls | head', ['/repo/docs']],
+    ['W=/repo; cd $W; cat a.md', ['/repo/a.md']],
+    ['W=/repo\ncd ${W}/sub\ncat a.md', ['/repo/sub/a.md']],
+    ["python3 - <<'E'\nopen('x')\nE\ncat /repo/b.md", ['/repo/b.md']],
+    ['cat <<-EOF\ncat /repo/hidden.md\nEOF\ncat /repo/b.md', ['/repo/b.md']],
+    ['cd "$X"; cat a.md', []],
+    ['cd "$X"; cat /repo/abs.md', ['/repo/abs.md']],
+    ['cat a.md; ((broken; cat /repo/c.md', ['/test/project/a.md', '/repo/c.md']],
+    ["grep -n ';' /repo/d.md | head", ['/repo/d.md']],
+    ['cat /repo/e.md || cat /repo/f.md', ['/repo/e.md', '/repo/f.md']],
+  ];
+  for (const [command, expected] of cases) assert.deepStrictEqual(targets(command), expected, command);
 });
 
 test('uses the mean of the middle distances for an even median', () => {

@@ -76,14 +76,17 @@ function trackGuardBlocks() {
       const target = namedTarget(message);
       const workdir = call?.cwd || resultCwd;
       const targetPath = resolveTarget(target, workdir);
+      // A refusal without a named target falls back to the blocked call's own read targets.
+      const derived = target || !call ? [] : [...new Set(readTargets(call).flatMap(read => read.path ?? []))].sort();
       result.set(event, {
         call,
         timestamp: Date.parse(event.ts),
         callId: event.tool_use_id,
         reason: REASONS.find(([pattern]) => pattern.test(message))?.[1] ?? 'other bash guard block',
         target,
-        path: targetPath,
-        targetKey: targetPath ?? (target && JSON.stringify([workdir, target])),
+        paths: targetPath ? [targetPath] : derived,
+        targetKey: targetPath ?? (target && JSON.stringify([workdir, target]))
+          ?? (derived.length > 0 ? JSON.stringify(derived) : null),
       });
     }
     const firstByCall = new Map();
@@ -101,7 +104,7 @@ function trackGuardBlocks() {
     }
     const readsByTurn = new Map();
     function outcomeFor(block) {
-      if (!block.target) return { outcome: 'unmatched', recoveryTurns: null };
+      if (!block.targetKey) return { outcome: 'unmatched', recoveryTurns: null };
       let reblocked = false;
       if (block.call) {
         const start = block.call.index + 1;
@@ -110,7 +113,7 @@ function trackGuardBlocks() {
           if (!readsByTurn.has(index)) {
             readsByTurn.set(index, turns[index].filter(call => call.success).flatMap(readTargets));
           }
-          if (block.path && readsByTurn.get(index).some(read => matchesReadTarget(block.path, read))) {
+          if (block.paths.some(target => readsByTurn.get(index).some(read => matchesReadTarget(target, read)))) {
             return { outcome: 'recovered', recoveryTurns: index - block.call.index };
           }
           reblocked ||= blockedByTurn.get(index)?.has(block.targetKey) === true;
