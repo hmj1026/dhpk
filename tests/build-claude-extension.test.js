@@ -1,0 +1,48 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { test } = require('node:test');
+const { buildClaudeExtension } = require('../scripts/build/claude-extension');
+
+const root = path.join(__dirname, '..');
+const version = '1.0.0';
+const extension = 'com.anthropic.claude-code';
+const pluginRoot = '${CLAUDE_PLUGIN_ROOT}';
+
+test('Claude extension relocates the runtime and registers its agents and hooks', () => {
+  const files = buildClaudeExtension({ root, version });
+  const agents = [...files.keys()].filter((file) => file.startsWith(`${extension}/agents/`));
+  const reference = fs.readdirSync(path.join(root, 'dist/claude-marketplace/package/agents'));
+  assert.deepEqual(agents.map((file) => path.basename(file)), reference.sort());
+
+  const manifest = JSON.parse(files.get('.claude-plugin/plugin.json').content);
+  assert.equal(manifest.version, version);
+  assert.deepEqual(manifest.agents, agents
+    .filter((file) => file.endsWith('.md') && path.basename(file) !== 'INDEX.md')
+    .map((file) => `./${file}`));
+  assert.equal(manifest.hooks, `./${extension}/hooks.json`);
+  assert.equal(manifest.skills, './skills/');
+  assert.ok(files.has(manifest.icon.slice(2)));
+
+  const hooks = JSON.parse(files.get(manifest.hooks.slice(2)).content);
+  let hookPaths = 0;
+  for (const event of Object.values(hooks.hooks)) {
+    for (const group of event) {
+      for (const hook of group.hooks) {
+        for (const argument of hook.args ?? []) {
+          if (!argument.startsWith(`${pluginRoot}/`)) continue;
+          assert.ok(files.has(argument.slice(pluginRoot.length + 1)), argument);
+          hookPaths += 1;
+        }
+      }
+    }
+  }
+  assert.ok(hookPaths > 0);
+  for (const [file, entry] of files) {
+    assert.ok(!entry.content.includes(`${pluginRoot}/scripts/`), file);
+    assert.ok(file === '.claude-plugin/plugin.json' || file.startsWith(`${extension}/`), file);
+  }
+  assert.deepEqual([...files], [...buildClaudeExtension({ root, version })]);
+});
