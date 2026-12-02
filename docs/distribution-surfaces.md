@@ -191,9 +191,11 @@ passes; the Cursor probe is `scripts/release/portable-core-cursor-probe.js`. The
 older trees stay in place until the retirement change.
 
 Cursor CLI does not load plugin rules (the Cursor IDE does), so the build embeds
-`rules/execution-policy-kernel.md` at the end of every
-`com.cursor/agents/*.md` body under a generated
-`dhpk:rule-kernel` marker section. Edit the kernel source, never the section.
+a subset of `rules/execution-policy-kernel.md` (the "Safety and authorization",
+"Completion boundary", and "Evidence snapshots" sections, plus a pointer to the
+full `execution-policy.mdc`) at the end of every `com.cursor/agents/*.md` body
+under a generated `dhpk:rule-kernel` marker section. The build fails if an
+allowlisted heading disappears. Edit the kernel source, never the section.
 
 ## Standard Agent Plugin and Cursor native ownership
 
