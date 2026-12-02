@@ -94,3 +94,9 @@ owning-package root from
 directory, not the package root. Hooks that read a skill resolve `skills/`
 through a separate skills-root helper that steps out of the extension
 directory.
+
+CI runs `agy plugin validate --strict` with the CLI from the official
+installer, which serves only the latest release and checks a digest from the
+same origin. The resulting supply-chain risk is accepted: the job has a
+read-only token and no secrets, and the binary is called by absolute path
+instead of being added to `PATH`.
