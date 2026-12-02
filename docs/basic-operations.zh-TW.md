@@ -493,9 +493,9 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 runner 介面均已退役。舊介面的處置與保留這些功能的固定版本，請見
 [Flow Drive 遷移指南](../skills/flow-drive/references/migration.md)。
 
-#### 3. code-trace（程式碼追蹤、根因診斷與工具選取）
+#### 3. code-trace（程式碼追蹤、歷史與工具選取）
 
-- **定位**：唯讀的代碼探索與診斷工具。追查呼叫鏈、重現失敗、回溯 Git 變更，或挑選最佳代碼導航工具。
+- **定位**：唯讀的代碼探索工具。追查呼叫鏈、回溯 Git 變更，或挑選最佳代碼導航工具。
 - **呼叫語法**：`/dhpk:code-trace [--mode <mode>] [options] <target>`
 - **參數說明**：
 

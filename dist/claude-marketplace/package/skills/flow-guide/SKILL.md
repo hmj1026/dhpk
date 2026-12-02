@@ -21,7 +21,7 @@ owner's authority.
 - Implementing a bounded task: invoke `$flow-drive <task-text|task-file|confirmed-spec-or-change-id>` directly.
 - Reviewing a branch or PR for Standards and Spec: use `diff-review`
   (`change-verdict code` wraps it). Other review kinds stay with `change-verdict`.
-- Tracing code or diagnosing a failure: use `code-trace`.
+- Tracing code: use `code-trace`. Diagnosing a failure: use `failure-diagnose`.
 
 ## Actions
 

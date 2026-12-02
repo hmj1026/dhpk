@@ -238,7 +238,7 @@ registry。
 | `flow-drive` | confirmed specification 或 change；無 mode | explicit-only implementation |
 | `change-verdict` | `code`、`pr`、`security`、`tests`、`docs`、`risk` | read-only review |
 | `code-trace` | `explore`、`history`、`select-tool` | evidence-backed investigation |
-| `diagnose` | 獨立 skill；無 mode | 以 Reproduction Check 把關的失敗診斷（原 `code-trace --mode diagnose`） |
+| `failure-diagnose` | 獨立 skill；無 mode | 以 Reproduction Check 把關的失敗診斷（原 `code-trace --mode diagnose`） |
 | `laravel` | selectors `5.4`、`6`、`7`、`8`、`9`、`10`、`11`、`mix` | version selection；只載入一份 reference |
 | `phpunit` | selectors `9`、`10`、`11` | version selection；只載入一份 reference |
 | `harness-govern` | `health`、`budget`、`fill`、`revise`、`sync` | explicit harness governance |

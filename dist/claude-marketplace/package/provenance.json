@@ -1816,7 +1816,7 @@
       "sourcePath": "skills/flow-guide/SKILL.md",
       "destination": "skills/flow-guide/SKILL.md",
       "kind": "entry",
-      "sha256": "081e8a0a5172d9549037a1f7780cacf89691105b3e8e8269030df4e93298c0b3"
+      "sha256": "c12ced779b4b3581648b06c893b112f2958d1fbcd43db254de4f8b429ac005b3"
     },
     {
       "skillId": "flow-guide",
@@ -1888,7 +1888,7 @@
       "sourcePath": "skills/flow-guide/references/codex-mode.md",
       "destination": "skills/flow-guide/references/codex-mode.md",
       "kind": "entry",
-      "sha256": "e4b9e0767ff510843f60099f3aaa272381324af0c7050e54eedbe76ae5c87912"
+      "sha256": "a311cdd6d8b46261dda6b137105a7378b15501242f79b9c6860d73551205507c"
     },
     {
       "skillId": "flow-guide",
@@ -2256,7 +2256,7 @@
       "sourcePath": "skills/flow-guide/references/task-modes.md",
       "destination": "skills/flow-guide/references/task-modes.md",
       "kind": "entry",
-      "sha256": "ac583875f1ed0b12dd3adbbbf29733250714c8be1a522083846299f82f10099a"
+      "sha256": "324428cb8e0e86cff9aed028f17af7184ae45d7609440e20b9fa3054f655b1b2"
     },
     {
       "skillId": "flow-guide",
@@ -2288,7 +2288,7 @@
       "sourcePath": "skills/flow-guide/references/workflow-bugfix.md",
       "destination": "skills/flow-guide/references/workflow-bugfix.md",
       "kind": "entry",
-      "sha256": "e864fff6cd50308cf882ab5d5a629628e43cd6e9f2532dbbff4ed071fe742889"
+      "sha256": "a163b7bada82b55693397014329d5941de48e39ee0785a90c6cbb9f9435a4468"
     },
     {
       "skillId": "flow-guide",
@@ -2888,7 +2888,7 @@
       "sourcePath": "skills/lesson-learn/SKILL.md",
       "destination": "skills/lesson-learn/SKILL.md",
       "kind": "entry",
-      "sha256": "2f3bfa3c53bc365006d2d93fd49cca5c0cdee96d7544b7d3bab64af270a68d12"
+      "sha256": "28d1a9ecec75f8f344588534a4ebcbb7d74d97528f60fd12a2460768528a0b0c"
     },
     {
       "skillId": "lesson-learn",

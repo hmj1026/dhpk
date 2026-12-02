@@ -6,7 +6,7 @@ SSOT for the six change types, their flow, and OpenSpec ask-behavior: `_dependen
 
 You can describe the symptom but not the cause. Example: "intermittent 500 on /checkout, no useful stack trace".
 
-`code-trace` drives gitnexus_impact + log review + hypothesis testing BEFORE writing any code when the cause is not established. Reuse a sufficient diagnosis or evidence report; continue only when root cause and the safe repair are settled. Ask about OpenSpec when its acceptance or task outcomes are still missing (✅ per the SSOT table) — y: `/opsx:new`; n: resolve only the remaining planning gap, then use the applicable test-first implementation path.
+`failure-diagnose` drives gitnexus_impact + log review + hypothesis testing BEFORE writing any code when the cause is not established. Reuse a sufficient diagnosis or evidence report; continue only when root cause and the safe repair are settled. Ask about OpenSpec when its acceptance or task outcomes are still missing (✅ per the SSOT table) — y: `/opsx:new`; n: resolve only the remaining planning gap, then use the applicable test-first implementation path.
 
 ## Feature Delivery (cross-module / DDD)
 

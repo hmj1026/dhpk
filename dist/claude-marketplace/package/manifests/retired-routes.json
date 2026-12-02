@@ -1,0 +1,1 @@
+{"schema":"dhpk.retired-routes.v1","routes":[{"owner":"code-trace","mode":"diagnose","successor":"failure-diagnose","keywords":["diagnos","診斷","根因"],"since":"0.86.0"}]}
