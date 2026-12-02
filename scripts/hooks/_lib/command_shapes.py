@@ -1,4 +1,4 @@
-"""(#1682, ADR 0045) Exact command shapes the Bash guard may allow when its general analysis blocks them.
+"""(#1682, ADR 0046) Exact command shapes the Bash guard may allow when its general analysis blocks them.
 
 A shape matches only when the whole command text is one of three fixed forms. Two parsers must agree:
 a strict word splitter over a small character set (it keeps the quoting the lexer drops) and the
@@ -189,8 +189,12 @@ def _cd_target(path):
 # Grammar
 # ---------------------------------------------------------------------------
 
+def _is_digits(text):
+    return text.isdigit() and text.isascii()
+
+
 def _digits(word):
-    return word[1] == PLAIN and word[0].isdigit() and word[0].isascii()
+    return word[1] == PLAIN and _is_digits(word[0])
 
 
 def _parse_pattern(words, i):
@@ -209,12 +213,8 @@ def _relative_path(value):
     return all(part not in ('', '.', '..') for part in value.split('/'))
 
 
-def _parse_glob_read(words):
-    """Return (reader, flags, pattern, operands, tail) or None."""
-    reader = words[0]
-    if reader[1] != PLAIN or reader[0] not in READERS:
-        return None
-    name = reader[0]
+def _parse_flags(words, name):
+    """Leading flags of a reader; returns (flags, next index) or None."""
     i = 1
     flags = []
     while i < len(words) and words[i][1] == PLAIN and words[i][0].startswith('-'):
@@ -227,7 +227,7 @@ def _parse_glob_read(words):
         if option not in COUNT_OPTIONS.get(name, ()):
             break
         if len(value) > 2:
-            if not (value[2:].isdigit() and value[2:].isascii()):
+            if not _is_digits(value[2:]):
                 return None
             flags.append(value)
             i += 1
@@ -236,6 +236,41 @@ def _parse_glob_read(words):
             return None
         flags += [value, words[i + 1][0]]
         i += 2
+    return flags, i
+
+
+def _operands_ok(operands):
+    """At least one glob; plain relative paths; one directory level with wildcards only in the last segment."""
+    if not operands or not any(kind == GLOB for _, kind in operands):
+        return False
+    if any(not _relative_path(value) for value, _ in operands):
+        return False
+    return not any(kind == GLOB and ('**' in value or any(c in WILDCARDS for c in value.rpartition('/')[0]))
+                   for value, kind in operands)
+
+
+def _tail_words_ok(words, i):
+    """No tail, or `| FORM` from the fixed tail list; returns the tail tuple or None."""
+    if i >= len(words):
+        return ()
+    if words[i] != ('|', OP):
+        return None
+    tail = tuple(value for value, _ in words[i + 1:])
+    if not all(kind == PLAIN for _, kind in words[i + 1:]) or not _tail_ok(tail):
+        return None
+    return tail
+
+
+def _parse_glob_read(words):
+    """Return (reader, flags, pattern, operands, tail) or None."""
+    reader = words[0]
+    if reader[1] != PLAIN or reader[0] not in READERS:
+        return None
+    name = reader[0]
+    parsed_flags = _parse_flags(words, name)
+    if parsed_flags is None:
+        return None
+    flags, i = parsed_flags
     pattern = None
     if name == 'grep':
         parsed = _parse_pattern(words, i)
@@ -246,21 +281,11 @@ def _parse_glob_read(words):
     while i < len(words) and words[i][1] in (PLAIN, GLOB):
         operands.append(words[i])
         i += 1
-    if not operands or not any(kind == GLOB for _, kind in operands):
+    if not _operands_ok(operands):
         return None
-    if any(not _relative_path(value) for value, _ in operands):
+    tail = _tail_words_ok(words, i)
+    if tail is None:
         return None
-    # One directory level: wildcards only in the last segment, never `**`.
-    if any(kind == GLOB and ('**' in value or any(c in WILDCARDS for c in value.rpartition('/')[0]))
-           for value, kind in operands):
-        return None
-    tail = ()
-    if i < len(words):
-        if words[i] != ('|', OP):
-            return None
-        tail = tuple(value for value, _ in words[i + 1:])
-        if not all(kind == PLAIN for _, kind in words[i + 1:]) or not _tail_ok(tail):
-            return None
     return name, flags, pattern, operands, tail
 
 
@@ -268,7 +293,7 @@ def _tail_ok(tail):
     for form in TAILS:
         if len(form) != len(tail):
             continue
-        if all(expected is None and part.isdigit() and part.isascii() or part == expected
+        if all(expected is None and _is_digits(part) or part == expected
                for expected, part in zip(form, tail)):
             return True
     return False

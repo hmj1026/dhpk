@@ -86,6 +86,7 @@ def _payload_cwd(obj):
     """(#1682) The session cwd from the PreToolUse payload when it is an absolute directory, else the process cwd.
 
     Claude Code sends `cwd` with every hook input; the hook process may run elsewhere.
+    `--command-env` mode has no payload and uses `os.getcwd()`; it never reaches `shape_allows`.
     """
     cwd = obj.get('cwd') if isinstance(obj, dict) else None
     if isinstance(cwd, str) and cwd.startswith('/') and '\x00' not in cwd and os.path.isdir(cwd):

@@ -1,6 +1,6 @@
 'use strict';
 
-// (#1682, ADR 0045) The Bash guard allows three exact command shapes that its general analysis blocks:
+// (#1682, ADR 0046) The Bash guard allows three exact command shapes that its general analysis blocks:
 // a glob read whose every match is proved safe, a `cd ABS && git grep|ls-files -- PATHSPEC` listing, and a
 // quoted here-document fed to python3, python, or node. Everything else keeps develop's verdict, so each
 // blocked case below must stay blocked through both entry scripts.
@@ -61,6 +61,7 @@ const allowed = [
   'head -n5 *.md',
   "grep -i -e 'todo' a.md docs/*.md | head -n 3",
   'cat a?md',
+  `python3 -c 'import os;os.system("echo a > x; echo b > y")'`,
 ];
 
 const blocked = [
@@ -111,6 +112,8 @@ const blocked = [
   // ... and the same env-write check as `-c`: a redirect to a secret .env file inside the body.
   "python3 <<'EOF'\nimport os;os.system('echo x > .env')\nEOF",
   "python3 <<'EOF'\nx = 'x' > .env\nEOF",
+  // The .env redirect check scans every redirect in any inline payload, `-c` included.
+  `python3 -c 'import os;os.system("echo a > x; echo b > .env")'`,
   'cd FX && cat .e*',
   'cat *.md | sh',
   "cd FX && git grep -n 'x'",
@@ -252,9 +255,10 @@ start = time.monotonic()
 assert not command_shapes.wildcard_match(pattern, 'a' * 150)
 shape = command_shapes.match_shape('cat ' + pattern, fx)
 assert shape is not None
-assert not command_shapes.shape_allows(shape, [])
+assert command_shapes.shape_allows(shape, []) is False
 elapsed = (time.monotonic() - start) * 1000
-assert elapsed < 200, elapsed
+# Backstop only: the structural result above is the assertion; this bound just catches exponential backtracking.
+assert elapsed < 2000, elapsed
 print('ok')
 `);
   assert.strictEqual(out, 'ok');

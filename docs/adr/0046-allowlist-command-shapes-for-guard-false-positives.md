@@ -32,8 +32,10 @@ shapes, implemented in `scripts/hooks/_lib/command_shapes.py`:
   equivalent `git -C ABS ...` command passes the existing listing judge.
 - **Runner here-document**: the whole command is
   `RUNNER [-] <<'DELIM'`, a body, and `DELIM`, with RUNNER `python3`, `python`,
-  or `node`. The body is interpreter code; the guards judge only the runner
-  line.
+  or `node`. The body is interpreter code and is not parsed as shell, but it
+  receives the same code-string checks as a `-c`/`-e` payload: `curl|sh`,
+  `rm -rf` of root or home, `chmod 777`, `--no-verify`, and `.env` writes. The
+  `.env` redirect check scans every redirect in any inline payload.
 
 The whole command text must match a shape. A word splitter that keeps quoting
 and the existing credential lexer must agree on every word. Any other text,
