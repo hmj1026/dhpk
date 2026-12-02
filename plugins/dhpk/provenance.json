@@ -4,9 +4,9 @@
   "selectionMode": "compiler",
   "owner": "plugins/dhpk",
   "sourceVersion": "0.85.0",
-  "sourceCommit": "27011996485a6a1c4171526a17e4bcd3da873490",
-  "generatedFromCommit": "27011996485a6a1c4171526a17e4bcd3da873490",
-  "generatedFromTree": "62a83f7029fe69ad406678a4bfbef4cc58901c86",
+  "sourceCommit": "3c2ba14ecbba9e09791099c2e0aeac6a4031c965",
+  "generatedFromCommit": "3c2ba14ecbba9e09791099c2e0aeac6a4031c965",
+  "generatedFromTree": "ea75f5e9b994a28b5fdfd76a90c119639c411505",
   "inventoryDigest": "110e3cfb28ce35ae6b3e9b4b2936b73dc9b582185f518c97e2f67cad47739109",
   "inventoryRevision": "sha256:668e2e7752c0d31fd90e6667916217c229c6a893f43034fc3bd6fed3ec330118",
   "generatorVersion": "2.4.0",
@@ -1919,13 +1919,13 @@
         "ownerId": "lesson-learn",
         "source": "skills/lesson-learn/scripts/lib/guard-blocks.js",
         "destination": "skills/lesson-learn/scripts/lib/guard-blocks.js",
-        "originalGitBlobDigest": "508332f43f3d14bcbcb7e2f8dd67e6c245ed6631"
+        "originalGitBlobDigest": "5e88b804165578ad2764ba682ceb23c23f10983c"
       },
       {
         "ownerId": "lesson-learn",
         "source": "skills/lesson-learn/scripts/lib/read-targets.js",
         "destination": "skills/lesson-learn/scripts/lib/read-targets.js",
-        "originalGitBlobDigest": "c5e676e95b11460d094fb984aa53915429d38fbc"
+        "originalGitBlobDigest": "5487494b399e54d5f9bfe8175dced3336fe839c5"
       },
       {
         "ownerId": "lesson-learn",
@@ -5099,7 +5099,7 @@
     "flow-guide": "a41280478b4b0c15cc851148567c750a05b9801d86a1f30cd62da4b07346554b",
     "git-smart-commit": "bba14c6579dc9bcb9f80e0cb5180997c9b836d67f8f23cb65ca3b8fcd3f95fea",
     "git-worktree": "937ecd20112e34ac279e56ba9de95e7c533fdb9b7c0d82b9661496e3d8651388",
-    "lesson-learn": "9f610523f576a69d6e3749446034f749f604679ef196bfa46c21a4ff50d44cee",
+    "lesson-learn": "3ad463d82dc40332046bdfc011504e48b1734f5da8a0d9098347ea6696b28f3f",
     "precommit": "86dbc4b393ec4c09ff38e04f66fd8504baa87017c2f9cfe2d9ac65831ee0a090",
     "proposal-analyze": "30beae79ada0acb4ee2906a99abf5029e36dcf5a411fa3cb573319b429884bd4",
     "release-creator": "3d4ca5ad428c3d0d6d1d625b020fba5940ccfd672da6b85b4076b2d4b8db3e4b",
