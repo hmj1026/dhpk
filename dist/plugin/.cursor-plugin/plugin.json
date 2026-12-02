@@ -1,7 +1,7 @@
 {
-  "name": "dhpk-cursor",
+  "name": "dhpk",
   "version": "0.86.0",
-  "description": "dhpk Cursor Plugin projection (generated from canonical sources).",
+  "description": "Reusable software-development workflows, role-based subagents, and rules for Cursor.",
   "author": {
     "name": "hmj1026"
   },

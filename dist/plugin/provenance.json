@@ -15,7 +15,7 @@
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "8a6fdca663a713effabc89008f32328348f79248c75b5977aad385a8de5f3432"
+      "sha256": "e2e682c53fe7abb0695af25c242d12d5df794d54644fc55a40e4cc6e15baa15b"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
