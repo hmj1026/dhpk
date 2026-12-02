@@ -16,7 +16,7 @@ const { collectFileMapClosure } = require('./installer-modules');
 
 const NEVER_SHIPPED = Object.freeze([
   'docs/',
-  'scripts/ci/', 'scripts/release/', 'scripts/maintainer/', 'scripts/validate/', 'scripts/codemaps/',
+  'scripts/build/', 'scripts/ci/', 'scripts/release/', 'scripts/maintainer/', 'scripts/validate/', 'scripts/codemaps/',
 ]);
 
 // scripts/ci/_lib is a shared library that runtime scripts require, minus the

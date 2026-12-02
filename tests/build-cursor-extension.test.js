@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { test } = require('node:test');
+const { test, run } = require('./_lib/tinytest');
 const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 const { buildCursorExtension, KNOWN_GAPS } = require('../scripts/build/cursor-extension');
 
@@ -72,3 +72,5 @@ test('Cursor extension preserves the native documents and relocates the plugin p
   assert.deepEqual(KNOWN_GAPS, [rootReference + '../dhpk-agent/scripts/cli-dispatch']);
   assert.deepEqual([...buildCursorExtension(options)], [...output]);
 });
+
+run('build-cursor-extension');

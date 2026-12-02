@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { test } = require('node:test');
+const { test, run } = require('./_lib/tinytest');
 const { buildStacks } = require('../scripts/build/stacks');
 
 const root = path.join(__dirname, '..');
@@ -29,3 +29,5 @@ test('stacks retains the compiled skills and modules and declares its core depen
   assert.equal(files.has('.codex-plugin/plugin.json'), fs.existsSync(path.join(reference, '.codex-plugin/plugin.json')));
   assert.deepEqual([...files], [...buildStacks({ root, version })]);
 });
+
+run('build-stacks');

@@ -3,8 +3,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { test } = require('node:test');
-const { buildClaudeExtension } = require('../scripts/build/claude-extension');
+const { test, run } = require('./_lib/tinytest');
+const { buildClaudeExtension, staleReferences } = require('../scripts/build/claude-extension');
 
 const root = path.join(__dirname, '..');
 const version = '1.0.0';
@@ -46,3 +46,22 @@ test('Claude extension relocates the runtime and registers its agents and hooks'
   }
   assert.deepEqual([...files], [...buildClaudeExtension({ root, version })]);
 });
+
+test('relocation check flags bare and un-rewritten plugin root references', () => {
+  const file = (content) => ({ content: Buffer.from(content), mode: 0o644 });
+  const files = new Map([
+    ['com.anthropic.claude-code/ok.sh', file('${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/a.sh ${CLAUDE_PLUGIN_ROOT}/skills/x')],
+    ['com.anthropic.claude-code/bare.sh', file('bash $CLAUDE_PLUGIN_ROOT/scripts/a.sh')],
+    ['com.anthropic.claude-code/bare-quoted.sh', file('bash "$CLAUDE_PLUGIN_ROOT"/scripts/a.sh')],
+    ['com.anthropic.claude-code/braced.sh', file('bash ${CLAUDE_PLUGIN_ROOT}/scripts/a.sh')],
+    ['com.anthropic.claude-code/other-var.sh', file('$CLAUDE_PLUGIN_ROOT_EXTRA/x')],
+  ]);
+  const stale = staleReferences(files);
+  assert.equal(stale.length, 3, stale.join('\n'));
+  assert.ok(stale.some((line) => line.startsWith('com.anthropic.claude-code/bare.sh')));
+  assert.ok(stale.some((line) => line.startsWith('com.anthropic.claude-code/bare-quoted.sh')));
+  assert.ok(stale.some((line) => line.startsWith('com.anthropic.claude-code/braced.sh')));
+  assert.deepEqual(staleReferences(new Map([['skills/x.md', file('plain')]])), []);
+});
+
+run('build-claude-extension');

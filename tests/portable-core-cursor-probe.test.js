@@ -1,6 +1,6 @@
 'use strict';
 
-const test = require('node:test');
+const { test, run: runSuite } = require('./_lib/tinytest');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -49,3 +49,5 @@ test('testCursorProbe_nonEmptyOut_refuses', () => {
   assert.match(result.stderr, /must be empty/);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+runSuite('portable-core-cursor-probe');
