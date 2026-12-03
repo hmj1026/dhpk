@@ -1,0 +1,54 @@
+# Hooks cache Python bytecode in the package
+
+Status: accepted
+
+## Context
+
+Every non-trivial Bash command runs `python3 -B scripts/hooks/_lib/command_gate.py`
+from the pre-bash hooks. Issue [#1702](https://github.com/hmj1026/dhpk/issues/1702)
+measured the cost of the `-B` flag:
+
+- With `-B` Python never writes bytecode, so each call recompiles about 11k
+  lines of `_lib/*.py`: roughly 150-250 ms per gate call, against 48-55 ms
+  with a warm `__pycache__`. The first call with a cache is not slower.
+- `-B` came from commit 1675e665 (#1206) with no stated reason and no ADR, and
+  was copied unchanged by later hooks.
+- `-B` only stops Python from writing bytecode. Python still reads an existing
+  `.pyc`: a tampered `.pyc` with a matching header was executed under `-B`. The
+  flag therefore protects nothing; anyone who can write the plugin directory
+  can already edit the `.py` source.
+
+## Decision
+
+The four hook call sites drop `-B` and run plain `python3`:
+`pre-bash-dispatch.sh`, `pre-bash-guard.sh`, `pretool-git-gate.sh`, and
+`_lib/command-inspect.sh`. Python caches bytecode in the installed plugin's
+`scripts/hooks/_lib/__pycache__`.
+
+When `_lib` is not writable, the import system swallows the write error and
+Python compiles in memory, so the verdict is unchanged and only the speed
+benefit is lost. Package fingerprint, inventory, and artifact walkers already
+skip bytecode, and `scripts/build/parity.js` skips it as part of this change.
+
+## Considered Options
+
+- Keep `-B`. Rejected: it costs about 100-200 ms on every gate call and gives
+  no protection, because an existing `.pyc` is still read.
+- Set `PYTHONPYCACHEPREFIX` to a cache directory outside the package.
+  Rejected: the first call took 294-364 ms and the setting moves stdlib
+  bytecode into a user-writable directory.
+- Ship `.pyc` files in the package. Rejected: bytecode is tied to the Python
+  minor version, and generated surfaces would carry binary artifacts.
+- Precompile at install time. Rejected: the Host owns plugin installation and
+  dhpk has no install step to hook for the Claude Code package.
+
+## Consequences
+
+Python now writes into the Host-managed plugin snapshot on the first
+non-trivial command. A corrupt `.pyc` makes the gate exit non-zero, so the Bash
+call is blocked (fail-closed); the remedy is to delete
+`scripts/hooks/_lib/__pycache__`. Running the gate with `-I` for further
+hardening is tracked in
+[#1703](https://github.com/hmj1026/dhpk/issues/1703). Test runs still
+precompile once per run (`tests/_lib/hook-bytecode.js`) because a fresh CI
+checkout has no cache and parallel workers would otherwise race to compile.
