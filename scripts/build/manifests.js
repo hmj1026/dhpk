@@ -51,8 +51,7 @@ function codexInterface(root, listing, skills) {
   return { listing: rewritten, iconSource: [...iconSources][0] || null };
 }
 
-function buildManifests({ root = ROOT, skills } = {}) {
-  const { version } = readJson(root, 'package.json');
+function buildManifests({ root = ROOT, skills, version = readJson(root, 'package.json').version } = {}) {
   const listing = readJson(root, 'manifests/listing-metadata.json');
   const base = listing.extensions['com.openai'].interface;
   const { listing: codexListing, iconSource } = codexInterface(root, base, skills || buildCoreSkills({ root, version }));

@@ -14,6 +14,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { writeVersionManifests } = require('./_lib/release-manifest-fixtures');
 const { STACKS_SHARED_HOOK_LIBS, compileStacksPackage, check: checkClaudePackage } = require('../scripts/ci/gen-claude-marketplace-package');
+const { check: checkPortableCore } = require('../scripts/build/build');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'release', 'prepare-release.js');
@@ -32,6 +33,10 @@ function seedPackageSources(root) {
   };
   for (const relative of [
     'distribution/directory-plugin/README.md', 'LICENSE',
+    // Portable Core build inputs (scripts/build/): listing metadata and the
+    // execution-policy kernel embedded into Cursor subagents.
+    'manifests/listing-metadata.json', 'rules/execution-policy-kernel.md',
+    'skills/flow-guide/assets/dhpk-icon.svg', 'hooks/hooks.json',
     'distribution/stacks-plugin/README.md', 'distribution/stacks-plugin/hooks/hooks.json',
     'distribution/stacks-plugin/scripts/hooks/stacks-pre-bash-dispatch.sh',
     'distribution/stacks-plugin/scripts/hooks/stacks-session-start.sh',
@@ -328,6 +333,21 @@ testWithRepo('write mode leaves the Claude packages fresh against the version-bu
   assert.strictEqual(entry.sha256, require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(stacksRoot, '.claude-plugin', 'plugin.json'))).digest('hex'));
 });
 
+testWithRepo('write mode rebuilds the Portable Core package at the target version', (repo) => {
+  fs.writeFileSync(path.join(repo, 'changelog.d', 'feat.widget.md'), 'scope: widget\nnote: Add the widget.\n');
+  const res = runCli(repo, ['write', '--version', '1.1.0', '--date', '2026-07-27', '--summary', 'Add widget']);
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.match(res.stdout, /dist\/plugin\//);
+  assert.match(res.stdout, /dist\/stacks\//);
+
+  for (const manifest of ['plugin/.claude-plugin/plugin.json', 'plugin/.codex-plugin/plugin.json', 'stacks/.claude-plugin/plugin.json']) {
+    const parsed = JSON.parse(fs.readFileSync(path.join(repo, 'dist', manifest), 'utf8'));
+    assert.strictEqual(parsed.version, '1.1.0', `dist/${manifest} must carry the target version`);
+  }
+  const verdict = checkPortableCore({ root: repo, out: path.join(repo, 'dist', 'plugin') });
+  assert.ok(verdict.ok, `Portable Core must match a fresh build of the bumped tree: ${[...verdict.drift, ...verdict.stacksDrift].join(', ')}`);
+});
+
 testWithRepo('write mode retains a durable rollback manifest and rollback restores the prior release tree', (repo) => {
   fs.writeFileSync(path.join(repo, 'changelog.d', 'feat.widget.md'), 'scope: widget\nnote: Add the widget.\n');
   const before = snapshotReleaseTargets(repo);
@@ -578,6 +598,8 @@ test('paths prints the release scope covering every surface a version bump rewri
     'dist/claude-marketplace/stacks-package/provenance.json',
     'dist/claude-directory/package/.claude-plugin/plugin.json',
     'plugins/dhpk/.codex-plugin/plugin.json', 'plugins/dhpk/provenance.json',
+    'dist/plugin/.claude-plugin/plugin.json', 'dist/plugin/provenance.json',
+    'dist/plugin/skills/tdd-workflow/SKILL.md', 'dist/stacks/provenance.json',
   ];
   for (const changed of bump) assert.ok(permits(changed), `release scope must permit ${changed}`);
   for (const profile of ['minimal', 'full', 'compat-v1']) {

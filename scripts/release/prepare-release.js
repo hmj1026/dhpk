@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const { SEMVER_PATTERN, AGY_GENERATOR_DOC_PATHS, checkParity, releaseScope, writeAgyGeneratorDocPins } = require('../lib/release-parity');
 const { VERSION_SOURCE, versionSyncOutputs } = require('../lib/host-manifests');
+const { buildPackageFiles, buildStacksFiles, publish: publishPortableCore, publishStacks: publishPortableStacks } = require('../build/build');
 const { readFragments, validateFragments, promote } = require('../lib/changelog-fragments');
 const { materializeNativePackage, resolveCodexNativeProfileSelection } = require('../lib/codex-native-package');
 const { materializeAgentPluginPackage } = require('../lib/agent-plugin-package');
@@ -129,6 +130,8 @@ function isCanonicalReleaseTarget(root, target) {
     path.join(resolvedRoot, 'dist', 'claude-marketplace', 'package'),
     path.join(resolvedRoot, 'dist', 'claude-marketplace', 'stacks-package'),
     path.join(resolvedRoot, 'dist', 'claude-directory', 'package'),
+    path.join(resolvedRoot, 'dist', 'plugin'),
+    path.join(resolvedRoot, 'dist', 'stacks'),
   ]);
   if (canonicalFiles.has(resolvedTarget) || canonicalDirectories.has(resolvedTarget)) return true;
   const fragmentDirectory = path.join(resolvedRoot, 'changelog.d');
@@ -655,6 +658,10 @@ function main() {
     const stagedDirectory = path.join(stagingRoot, 'claude-directory-package');
     materialize({ root: args.root, out: stagedDirectory, kind: 'directory', version: args.version });
     fs.mkdirSync(path.join(args.root, 'dist', 'claude-directory'), { recursive: true });
+    const stagedPortableCore = path.join(stagingRoot, 'portable-core', 'plugin');
+    const stagedPortableStacks = path.join(stagingRoot, 'portable-core', 'stacks');
+    publishPortableCore({ root: args.root, out: stagedPortableCore, files: buildPackageFiles({ root: args.root, version: args.version }) });
+    publishPortableStacks({ root: args.root, out: stagedPortableStacks, files: buildStacksFiles({ root: args.root, version: args.version }) });
 
     const stagedChangelog = path.join(stagingRoot, 'CHANGELOG.md');
     fs.copyFileSync(changelogPath, stagedChangelog);
@@ -699,6 +706,8 @@ function main() {
       { target: path.join(args.root, 'dist', 'claude-marketplace', 'package'), source: stagedClaude },
       { target: path.join(args.root, 'dist', 'claude-marketplace', 'stacks-package'), source: stagedStacks },
       { target: path.join(args.root, 'dist', 'claude-directory', 'package'), source: stagedDirectory },
+      { target: path.join(args.root, 'dist', 'plugin'), source: stagedPortableCore },
+      { target: path.join(args.root, 'dist', 'stacks'), source: stagedPortableStacks },
       ...promoted.consumed.map((relative) => ({ target: path.join(fragmentDir, relative), source: null })),
     ];
     const operationKey = args.operationKey || `release-${args.version}-${Date.now()}`;
@@ -711,6 +720,8 @@ function main() {
     changed.push('dist/claude-marketplace/package/ (regenerated Claude marketplace package)');
     changed.push('dist/claude-marketplace/stacks-package/ (regenerated dhpk-stacks package)');
     changed.push('dist/claude-directory/package/ (regenerated Claude Directory Plugin package)');
+    changed.push('dist/plugin/ (regenerated Portable Core package)');
+    changed.push('dist/stacks/ (regenerated Portable Core stacks package)');
 
     console.log(`prepare-release: write PASS (target ${args.version}); changed files:`);
     for (const f of changed) console.log(`  - ${f}`);
