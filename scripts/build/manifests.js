@@ -60,6 +60,7 @@ function buildManifests({ root = ROOT, skills, version = readJson(root, 'package
   files.set('.codex-plugin/plugin.json', jsonFile({
     description: listing.description,
     interface: codexListing,
+    keywords: listing.keywords,
     name: 'dhpk',
     skills: './skills/',
     version,

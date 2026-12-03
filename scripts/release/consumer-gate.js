@@ -16,11 +16,10 @@
 //     absent from PATH rather than skipped silently.
 //   - Native Codex marketplace (experimental support tier, but a REAL
 //     verified proof — make-codex-plugin-distribution-install-safe): runs
-//     tests/codex-native-install-smoke.test.js, which installs the EXACT
-//     tracked plugins/dhpk/ artifact via the real codex CLI into a sandboxed
-//     CODEX_HOME, deletes the source checkout, and verifies the installed
-//     cache contains exactly the allowlisted native skills with zero
-//     symlinks. Reported UNAVAILABLE (never PASS) when the codex CLI is
+//     tests/codex-native-install-smoke.test.js, which uses the real codex CLI
+//     to install dist/plugin/ (Portable Core) into a sandboxed CODEX_HOME,
+//     removes the staged marketplace, and verifies the cached skills and
+//     absence of symlinks. Reported UNAVAILABLE (never PASS) when the codex CLI is
 //     absent — matching design.md decision 7: missing consumer tooling
 //     blocks graduation but never blocks an ordinary release, since native
 //     support stays Experimental regardless (task 4.3). Always reported
@@ -2723,9 +2722,9 @@ function codexCliVersion() {
   return res.exitCode === 0 ? res.stdout.trim() : null;
 }
 
-// Native Codex marketplace consumer proof (task 3.4/4.1-4.3): installs the
-// EXACT tracked plugins/dhpk/ artifact via the real codex CLI, deletes the
-// source checkout, and verifies the installed cache. Reported UNAVAILABLE —
+// Native Codex marketplace consumer proof installs dist/plugin/ (Portable Core)
+// via the real codex CLI, removes the staged marketplace, and verifies the
+// installed cache. Reported UNAVAILABLE —
 // never PASS — when the codex CLI is absent; a missing/failed native probe
 // never fails or blocks the supported-tier (codex-sync/Claude) verdict below,
 // and native support stays Experimental regardless of this result (design.md

@@ -104,6 +104,13 @@ test('manifests: Codex manifest is native and no root plugin.json exists', () =>
   assert.ok(!/\{(workflowCount|referenceCount)\}/.test(codex.interface.longDescription), 'listing tokens must be resolved');
 });
 
+test('manifests: Codex manifest carries the listing keywords and only fields Codex reads', () => {
+  const codex = JSON.parse(buildManifests({ root: ROOT }).get('.codex-plugin/plugin.json').content.toString('utf8'));
+  assert.deepStrictEqual(codex.keywords, readJson('manifests', 'listing-metadata.json').keywords);
+  // Codex RawPluginManifest has no author, homepage, or license field.
+  for (const ignored of ['author', 'homepage', 'license']) assert.ok(!(ignored in codex), `${ignored} is not a Codex manifest field`);
+});
+
 test('manifests: the Codex icon asset the interface references ships in the package', () => {
   const manifests = buildManifests({ root: ROOT });
   const codex = JSON.parse(manifests.get('.codex-plugin/plugin.json').content.toString('utf8'));
