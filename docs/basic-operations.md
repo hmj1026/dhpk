@@ -799,18 +799,21 @@ legacy dispositions and the pinned release that retains those interfaces.
 
 #### 14. lesson-learn (Session-Log Retrospective)
 
-- **Purpose**: Explicit-only retrospective over Claude Code and Codex session logs. It finds what you had to correct, repeat, or remind the agent about, and proposes ranked environment improvements with session-id evidence. It does not review a diff, diagnose one failure, or apply fixes.
-- **Invocation Syntax**: `/dhpk:lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+- **Purpose**: Explicit-only retrospective over Claude Code and Codex session logs (date window or single/current session) plus repository guardrails and `Repeat-mistake rules`. It finds what you had to correct, repeat, or remind the agent about, and proposes ranked improvements on the four-level **Enforcement Ladder** with evidence and proof/acceptance criteria. It does not review a diff, diagnose one failure, or apply fixes.
+- **Invocation Syntax**: `/dhpk:lesson-learn [--since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]] | [--session=<id|current>] [--write]`
 - **Parameter Breakdown**:
 
   | Parameter | Type | Required | Description |
   |---|---|---|---|
-  | `--since=<YYYY-MM-DD>` | Date | Yes | First day of the session window. |
-  | `--until=<YYYY-MM-DD>` | Date | Yes | Last day of the session window, inclusive. |
-  | `--project=<dir>` | String | No | Limit to one session project directory. |
+  | `--since=<YYYY-MM-DD>` | Date | No | First day of the session window (pairs with `--until`). |
+  | `--until=<YYYY-MM-DD>` | Date | No | Last day of the session window, inclusive (pairs with `--since`). |
+  | `--project=<dir>` | String | No | Limit window mode to one session project directory. |
+  | `--session=<id\|current>` | String | No | Inspect one historical session ID or `current` (default when no args). |
+  | `--write` | Boolean | No | Write report files and propose issues in single-session mode. |
 
 - **Practical Examples**:
   ```text
+  /dhpk:lesson-learn
   /dhpk:lesson-learn --since=2026-11-01 --until=2026-11-30
   ```
 
@@ -870,14 +873,12 @@ the `supporting_assets` section of `manifests/distribution-inventory.json`, copi
 under `.codex/dhpk/`, and tracked in the same schema-v3 receipt. The runtime
 projection validator rejects unreachable references or Claude plugin-root paths.
 
-### Codex Plugin Marketplace (experimental support tier)
+### Codex Plugin Marketplace
 
-The repository ships a Codex plugin manifest and marketplace wrapper backed
-by a tracked, physical publication package at `plugins/dhpk/` — generated
-from `manifests/distribution-inventory.json`'s explicit `codex-native`
-surface, containing zero symlinks. Use this route only with a fresh disposable
-isolated `CODEX_HOME`, with no project-local `.codex/` projection. These
-surfaces are separately published/acquired, but must not be activated together.
+Codex installs the Portable Core Public Plugin from `dist/plugin/`. The
+directory submission is built outside this checkout, and no tracked native
+package is maintained here. Use this route with a fresh disposable isolated
+`CODEX_HOME`, with no project-local `.codex/` projection.
 
 ```bash
 codex plugin marketplace add hmj1026/dhpk   # or a local path during development
@@ -903,26 +904,9 @@ codex plugin remove dhpk@dhpk
 codex plugin marketplace remove dhpk
 ```
 
-`codex plugin list` is management evidence only; it does not by itself prove
-the installed cache contains working files. That proof is a real,
-CLI-driven test: `tests/codex-native-install-smoke.test.js` installs the
-exact tracked `plugins/dhpk/` artifact into a sandboxed `CODEX_HOME`,
-deletes the source checkout, and verifies every allowlisted native skill
-materialized as a real (non-symlink) file — the exact failure mode
-[issue #88](https://github.com/hmj1026/dhpk/issues/88) tracked is closed at
-the manifest level (`plugins/dhpk/.codex-plugin/plugin.json` resolves to the
-tracked physical tree, and the Codex plugin root is `plugins/dhpk/`: the repository root carries no `.codex-plugin/` or root `plugin.json`). This proof runs as part of the release CONSUMER gate
-whenever a `codex` CLI is available; see
-[`docs/distribution-surfaces.md`](./distribution-surfaces.md#codex-native-plugin-package)
-for the full gate model.
-
-A passing install proof is necessary evidence, not sufficient by itself:
-native Codex marketplace support remains **experimental** until a later,
-separately approved graduation decision (see
-[ADR-0006](./adr/0006-codex-native-publication-artifact.md)). The two packages
-are separately published and acquired, but runtime activation is mutually
-exclusive. For production work, use `install-codex-skills.sh` as the canonical
-project-local sync route; do not activate the native package on the same host.
+`codex plugin list` is management evidence only. For production work, use
+`install-codex-skills.sh` as the canonical project-local sync route; do not
+activate the marketplace plugin on the same host.
 
 If the native plugin is enabled and you choose project-local sync, remove it
 manually with `codex plugin remove dhpk@dhpk`, then start a new Codex session.
@@ -932,8 +916,6 @@ before writes, and `--force` cannot bypass the gate. `--uninstall` remains
 available. If the query is missing or unsupported, the result reports
 `providerCheck: UNAVAILABLE` and sync may proceed; the installer never removes
 the global plugin automatically. Do not delete the whole `.codex/` directory.
-
-See `plugins/dhpk/README.md` for details.
 
 ## Migrating an existing project
 

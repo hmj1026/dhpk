@@ -8,7 +8,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { createCiPlan } = require('../scripts/lib/ci-plan');
 
 const CI_PLAN_CLI = path.join(__dirname, '..', 'scripts/ci/ci-plan.js');
-const ALL_PACKAGE_SURFACES = ['agent-plugin', 'cursor-plugin', 'codex-native', 'agy-plugin'];
+const ALL_PACKAGE_SURFACES = ['agent-plugin', 'cursor-plugin', 'agy-plugin'];
 
 const SMOKE_SUITE = 'skill-script-operability.test.js';
 const RESOURCE_SUITES = [
@@ -512,7 +512,7 @@ test('validate accepts equals forms of surface selectors', () => {
 test('validate expands Cursor dependency closure when comparing selected and planned surfaces', () => {
   withCiPlanCliFixture(({ plan, validate }) => {
     assert.deepStrictEqual(plan.packageSurfaces, ALL_PACKAGE_SURFACES);
-    assertCliPass(validate(['--surface', 'cursor-plugin', '--surface', 'codex-native', '--surface', 'agy-plugin', '--require-clean']));
+    assertCliPass(validate(['--surface', 'cursor-plugin', '--surface', 'agy-plugin', '--require-clean']));
   });
 });
 

@@ -76,8 +76,8 @@ test('core skills: no text still points at a renamed references/.../SKILL.md pat
   assert.deepStrictEqual(stale, []);
 });
 
-test('core skills: the nested REFERENCE.md set matches the committed Codex package for shared skills', () => {
-  const codexRoot = path.join(ROOT, 'plugins', 'dhpk', 'skills');
+test('core skills: the nested REFERENCE.md set matches the committed Portable Core for shared skills', () => {
+  const codexRoot = path.join(ROOT, 'dist', 'plugin', 'skills');
   const skills = buildCoreSkills({ root: ROOT });
   const owner = 'tdd-workflow';
   const own = [...skills.keys()].filter((relative) => relative.startsWith(`skills/${owner}/`) && NESTED_REFERENCE_MD.test(relative))
@@ -102,6 +102,13 @@ test('manifests: Codex manifest is native and no root plugin.json exists', () =>
   assert.strictEqual(codex.interface.developerName, listing.developerName);
   assert.deepStrictEqual(codex.interface.defaultPrompt, listing.defaultPrompt);
   assert.ok(!/\{(workflowCount|referenceCount)\}/.test(codex.interface.longDescription), 'listing tokens must be resolved');
+});
+
+test('manifests: Codex manifest carries the listing keywords and only fields Codex reads', () => {
+  const codex = JSON.parse(buildManifests({ root: ROOT }).get('.codex-plugin/plugin.json').content.toString('utf8'));
+  assert.deepStrictEqual(codex.keywords, readJson('manifests', 'listing-metadata.json').keywords);
+  // Codex RawPluginManifest has no author, homepage, or license field.
+  for (const ignored of ['author', 'homepage', 'license']) assert.ok(!(ignored in codex), `${ignored} is not a Codex manifest field`);
 });
 
 test('manifests: the Codex icon asset the interface references ships in the package', () => {

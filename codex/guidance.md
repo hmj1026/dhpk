@@ -57,9 +57,8 @@ canonical flat package under `skills/<public-name>/`. Editing a projection edits
 the canonical source, and the change applies to both worlds. The projection
 names are the inventory's public `name` values (for example,
 `codex/skills/tdd-workflow` -> `../../skills/tdd-workflow`). There are
-no physical skill copies in this tree; the separate `plugins/dhpk/` package is
-the tracked physical `codex-native` publication artifact and is maintained by
-the native-package migration task.
+no physical skill copies in this tree. The Codex Public Plugin is built from
+`dist/plugin/` outside the checkout.
 
 The installer and layout validator enforce the complete projection set,
 relative targets, metadata/invocation/reference/output contracts, and

@@ -10,8 +10,8 @@ agent 轉成 Codex CLI 格式，讓同時使用 Claude Code 與 Codex CLI 的專
 [平台安裝 SSOT](../docs/platform-installation.zh-TW.md)。
 
 `codex/skills/` 每個項目都是指向 `../../skills/<public-name>/` flat canonical
-package 的 repo-relative symlink；這個 projection 沒有實體 skill copy。獨立的
-`plugins/dhpk/` 才是追蹤中的 native physical package。
+package 的 repo-relative symlink；這個 projection 沒有實體 skill copy。Codex
+Public Plugin 由 checkout 外的 `dist/plugin/` 建置。
 
 ## 同步到專案
 

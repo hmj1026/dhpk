@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## 0.89.0 — 2026-12-03 — Portable Core becomes the Codex install surface, lesson-learn gains retro-correct retrospectives, and install status and history reporting tighten.
+
+- **feat(portable-core)** — The Codex manifest in the Portable Core package carries the listing keywords that the retired plugins/dhpk manifest carried.
+- **feat(lesson-learn)** — Lesson Learn now supports single-session and current-session retrospectives, audits repository guardrails and Repeat-Mistake Rules alongside session logs, enforces the four-level Enforcement Ladder with proof checks, and routes judgment rules by implementation-vs-review context pressure.
+- **fix(install-history)** — Install History records a Host receipt that has no version and no state as absent instead of present.
+- **fix(install-status)** — Install status reports a Codex binding to the retired plugins/dhpk path as legacy and names dist/plugin as the replacement.
+- **refactor(distribution)** — The tracked Codex native package plugins/dhpk and the codex-native generator are removed; Codex installs dhpk from dist/plugin with `codex plugin add dhpk@dhpk`.
+
 ## 0.88.0 — 2026-12-03 — Bash hook bytecode cache, dedicated hook-replay test lane, and release verification hardening
 
 - **perf(hooks)** — Bash hooks now cache Python bytecode in the plugin's `scripts/hooks/_lib/__pycache__`, cutting each command gate call from about 150-250 ms to about 50 ms.

@@ -1,21 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
+  "sourceVersion": "0.89.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "bb7d1d2d47cf155ecfe9126e70dccca4c8129b6c0526187321e7e313d6aad34b"
+      "sha256": "ea1b77d14e1132b3abd11510f3846c61f53311e93b1de397d44af3b83a4eef09"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "eb7aff044b23316f1255e1ac21da03a421b7e8723bfe3a0df40a47e73b0d3a7c"
+      "sha256": "7a354800b722dd193361d5a1b303bedaff7e96667fa15fa243602c681bfc2474"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "c97be0e5a44bb075cfb96d65420e1c5dabe4a76bfbb3b20923cfadde0d9765a0"
+      "sha256": "92cc970f7d86e1fac987a7c9be9342536b5f7c17ab4cc732863024293836f339"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "2eb87b77aead5b0e4ac0da3b953e1ff704cb0000604b88614e2183e1fc39c657"
+      "sha256": "71acc320fd67e546c202c755fb34f710c435abc7a36b93cdff813f1b47252ad2"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -463,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "722c6482bc418b5e552f97ef0f7520c67bf64a806f875713f848b6532e0a5568"
+      "sha256": "e2eeb5a162f7b980e8ae2bbce5cf364815860b51263ffa8c1bc0d1a570785f80"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -471,7 +472,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/install-profiles.json",
-      "sha256": "05b20f473e91d3f942113e664609b06e8e70c0e81ea0259558b918bfca5d88d4"
+      "sha256": "a4815933ace6823a69e61325b16088f12ee43d4109d36854e4a902fe16b7e097"
     },
     {
       "path": "com.anthropic.claude-code/manifests/module-catalog.json",
@@ -479,7 +480,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/profile-projection-sets.json",
-      "sha256": "e2b6605c669f8c13b15777b813acc0e8ef72fce0fa88f0294b7bc68e784ef74c"
+      "sha256": "e3f52ee7697ea866ef632bce272d7d74c26b8437b723d85da1b233e68e6fb9f2"
     },
     {
       "path": "com.anthropic.claude-code/manifests/provider-model-catalog.json",
@@ -959,7 +960,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-topology.js",
-      "sha256": "5eb8cc1975f9a4d4f493eb6b61d25e3040af79c8d7d28f861428bad3bb9a7f9c"
+      "sha256": "2f7cf9bc6f5a1cdbb4f0e133f4539acab5537db19129a9cb695d609a56fb3a5a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-usage.js",
@@ -1571,7 +1572,7 @@
     },
     {
       "path": "skills/flow-drive/references/migration.md",
-      "sha256": "e52eba9ae64e0cd0bebaf39b82f446e347d9877804d018e3f2582b364030b983"
+      "sha256": "9da84c147d2c089c779e69394bde3bb0a1842a315244a19b276394cdb9ae2a05"
     },
     {
       "path": "skills/flow-drive/references/openspec-artifact-guard/REFERENCE.md",
@@ -1615,7 +1616,7 @@
     },
     {
       "path": "skills/flow-guide/references/codex-usage-catalog.json",
-      "sha256": "56a0e793c45849de0f57841ed2f8e61a467e6914df8fa0f3c7caa46bfe21a87e"
+      "sha256": "9501a8c65258b57ea06a7a2c089de2ca93b21e149890e787fe2f44bf527846f1"
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",
@@ -2031,7 +2032,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-history.js",
-      "sha256": "cbfa23563bafeae8c6c182b76b3aa58cd91a6146cf83c4ca8467e1468e3d3235"
+      "sha256": "a7c60bcc2b1367b5741fdc040497c0865c3f8ec93859551f48d0c4ff120111a3"
     },
     {
       "path": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
@@ -2091,19 +2092,23 @@
     },
     {
       "path": "skills/lesson-learn/SKILL.md",
-      "sha256": "28d1a9ecec75f8f344588534a4ebcbb7d74d97528f60fd12a2460768528a0b0c"
+      "sha256": "f8729d1dd49a81cf41167d0c2d78aa732ccc6d23213878fd1bad5fb43d9e36d6"
     },
     {
       "path": "skills/lesson-learn/references/categories.md",
-      "sha256": "c8a73b81b82926bcc56fb26c4c368573955151f047f9093ddc1a5bb1400d0157"
+      "sha256": "ecd65dc3885fa666b41a5695d37dcc5e69c8c82a158e7b400698845eaceb4370"
     },
     {
       "path": "skills/lesson-learn/references/classify-protocol.md",
-      "sha256": "a4a0dc3e704f2e7404dd80722bc82e24b7b7b20ec77d8e17a58363afbe2082a9"
+      "sha256": "0f42e84ea5097cd8d13288f6ec6086ac78e8ea762ead8ec7279187bac08532fe"
+    },
+    {
+      "path": "skills/lesson-learn/references/enforcement-ladder.md",
+      "sha256": "23a49fb149f4a6a6d365726da075214752f91fc43ad39159bc8e519a042eba09"
     },
     {
       "path": "skills/lesson-learn/scripts/extract.js",
-      "sha256": "5dbcbfa6c45c964f4a1ba5d14762fc4ef1d4366ef830c5d718f1d9a10c922015"
+      "sha256": "15b5297c7b29abaf8b2caf475f2cff95cecb095f31fab508eec35d6a45091996"
     },
     {
       "path": "skills/lesson-learn/scripts/lib/guard-blocks.js",

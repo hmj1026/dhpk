@@ -41,7 +41,7 @@ function createHostProjectionConformance({ root, assert, packageRoots = {} }) {
     },
     {
       platform: 'codex',
-      manifest: 'plugins/dhpk/.codex-plugin/plugin.json',
+      manifest: 'dist/plugin/.codex-plugin/plugin.json',
       assertFormat(value) {
         assert.strictEqual(value.name, 'dhpk');
         assert.strictEqual(value.skills, './skills/');

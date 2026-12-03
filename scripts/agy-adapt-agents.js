@@ -53,7 +53,7 @@ function usage() {
     '  node scripts/agy-adapt-agents.js --staging-root <package-dir>',
     '',
     'The package dir must contain plugin.json, provenance.json, fingerprints.json, and agents/.',
-    'The installed ~/.gemini/config/plugins/dhpk tree is never a valid adapter target.',
+    'Use an owner-controlled staging directory outside installed AGY plugin directories.',
     'Rewrites tools/model metadata to the AGY contract and removes unsupported Claude fields.'
   ].join('\n');
 }

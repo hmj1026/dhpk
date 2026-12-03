@@ -156,12 +156,10 @@ test('testDhpkCli_subcommandHelp_handlesZeroArgsFlagsPrefixesAndErrorsAcrossAllE
       name: 'distribution',
       entrypoints: [['dhpk', ['distribution']], ['dhpk-distribution', []]],
       canonical: 'usage: dhpk distribution ',
-      topLevelTokens: ['build <surface>', 'openai-submission', 'agent-plugin', 'cursor-plugin', 'codex-native', 'agy-plugin', 'generate', 'preview', 'validate', 'verify'],
+      topLevelTokens: ['build <surface>', 'openai-submission', 'agent-plugin', 'cursor-plugin', 'agy-plugin', 'generate', 'preview', 'validate', 'verify'],
       validPrefixCases: [
         ['build', '--help'],
         ['build', 'agent-plugin', '--help'],
-        ['codex-native', '--help'],
-        ['codex-native', 'validate', '--help'],
         ['agent-plugin', 'validate', '--json', '-h'],
       ],
       invalidCases: [
@@ -171,6 +169,8 @@ test('testDhpkCli_subcommandHelp_handlesZeroArgsFlagsPrefixesAndErrorsAcrossAllE
         ['--output', '--help'],
         ['build', 'codex-native', '--help'],
         ['codex-native', 'bogus', '--help'],
+        ['codex-native', '--help'],
+        ['codex-native', 'validate', '--help'],
       ],
     },
   ];

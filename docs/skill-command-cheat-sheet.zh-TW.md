@@ -56,7 +56,7 @@ Flow Drive 接受 task 輸入與唯讀 `--help`；沒有 provider、worker、rea
 | 技能 | 觸發 | 主要邊界 |
 |---|---|---|
 | [`tdd-workflow`](../skills/tdd-workflow/SKILL.md) | 透過已議定的 public seam 進行 tests-first 的功能或 bug 實作與 regression test（RED-GREEN-REFACTOR），或為指定 production seam 產生測試 | 不負責 Playwright 旅程（`e2e-runner`）、coverage／acceptance audit（`change-verdict`），以及僅 docs、格式或改名的工作 |
-| [`lesson-learn`](../skills/lesson-learn/SKILL.md) | 對 agent session log 做有證據的回顧並提出排序後的環境改善建議；僅限明確呼叫 | 不審查 diff、不診斷單一失敗、不套用修正 |
+| [`lesson-learn`](../skills/lesson-learn/SKILL.md) | 對日期視窗或單一／當前 session、repo guardrail 與重複錯誤表做有證據的回顧，依 Enforcement Ladder 提出環境改善建議；僅限明確呼叫 | 不審查 diff、不診斷單一失敗、不套用修正 |
 | [`module-design`](../skills/module-design/SKILL.md) | 需要 module boundary、deep-module 或 architecture decision | 不取代 OpenSpec proposal owner |
 | [`php`](../skills/php/SKILL.md) | PHP 5.6／7.4／8.x 實作、審查、測試與 runtime 相容性 | 不用於框架專屬工作 |
 | [`yii1`](../skills/yii1/SKILL.md) | Yii 1.1 backend 開發、回歸測試與靜態安全審計 | 不用於 Yii2 或非 PHP 專案 |

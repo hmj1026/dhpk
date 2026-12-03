@@ -25,7 +25,14 @@
     "composerIcon": "./assets/dhpk-icon.svg",
     "logo": "./assets/dhpk-icon.svg"
   },
+  "keywords": [
+    "software development",
+    "code review",
+    "testing",
+    "debugging",
+    "documentation"
+  ],
   "name": "dhpk",
   "skills": "./skills/",
-  "version": "0.88.0"
+  "version": "0.89.0"
 }

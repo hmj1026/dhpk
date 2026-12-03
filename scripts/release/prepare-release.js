@@ -25,7 +25,6 @@ const { SEMVER_PATTERN, AGY_GENERATOR_DOC_PATHS, REGENERATED_RELEASE_DIRS, check
 const { VERSION_SOURCE, versionSyncOutputs } = require('../lib/host-manifests');
 const { buildPackageFiles, buildStacksFiles, publish: publishPortableCore, publishStacks: publishPortableStacks } = require('../build/build');
 const { readFragments, validateFragments, promote } = require('../lib/changelog-fragments');
-const { materializeNativePackage, resolveCodexNativeProfileSelection } = require('../lib/codex-native-package');
 const { materializeAgentPluginPackage } = require('../lib/agent-plugin-package');
 const { validateAgentPluginPackage } = require('../lib/agent-plugin-package');
 const { materializeCursorPackage } = require('../lib/cursor-plugin-package');
@@ -38,7 +37,7 @@ const { resolveCapabilitySelection, bindSurfaceSelection } = require('../lib/cap
 
 // Only the generator-declared version-sync manifests (and package.json, the
 // version source) are field-patched. Every other declared manifest is generated
-// output (native, Agent, AGY, Cursor packages and the generated Claude
+// output (Agent, AGY, Cursor packages and the generated Claude
 // marketplace package): `write` mode regenerates those wholesale so
 // skills/fingerprints/provenance never drift from the version bump.
 const FIELD_PATCH_MANIFESTS = [
@@ -550,9 +549,6 @@ function main() {
   const targetTree = resolveGeneratedFromTree(args.root, sourceCommit);
   if (!targetTree) throw new Error('unable to resolve release target source tree');
   function resolveSurfaceProfile(surface) {
-    if (surface === 'codex-native') {
-      return resolveCodexNativeProfileSelection({ root: args.root, inventory, profiles, moduleCatalog });
-    }
     if (!Array.isArray(inventory.surfaces) || !inventory.surfaces.includes(surface)) {
       return null;
     }
@@ -574,25 +570,14 @@ function main() {
     if (!bound.ok) throw new Error(`${surface} profile selection cannot be bound: ${bound.error.message}`);
     return bound.value;
   }
-  const codexNativeProfileSelection = resolveSurfaceProfile('codex-native');
   const agentProfileSelection = resolveSurfaceProfile('agent-plugin');
   const cursorProfileSelection = resolveSurfaceProfile('cursor-plugin');
   const agyProfileSelection = resolveSurfaceProfile('agy-plugin');
   const stagingRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-release-packages-'));
-  const stagedNative = path.join(stagingRoot, 'dhpk');
   const stagedAgent = path.join(stagingRoot, 'dhpk-agent');
   const stagedCursor = path.join(stagingRoot, 'dhpk-cursor');
   const stagedAgy = path.join(stagingRoot, 'dhpk-agy');
   try {
-    materializeNativePackage({
-      inventory,
-      root: args.root,
-      outDir: stagedNative,
-      name: 'dhpk',
-      version: args.version,
-      sourceCommit,
-      profileSelection: codexNativeProfileSelection,
-    });
     const stagedAgentResult = materializeAgentPluginPackage({
       inventory,
       root: args.root,
@@ -705,7 +690,6 @@ function main() {
         target: path.join(args.root, relPath),
         source: path.join(stagedFiles, relPath),
       })),
-      { target: path.join(args.root, 'plugins', 'dhpk'), source: stagedNative },
       { target: path.join(args.root, 'dist', 'claude-marketplace', 'package'), source: stagedClaude },
       { target: path.join(args.root, 'dist', 'claude-marketplace', 'stacks-package'), source: stagedStacks },
       { target: path.join(args.root, 'dist', 'claude-directory', 'package'), source: stagedDirectory },
@@ -720,7 +704,6 @@ function main() {
       operationKey,
       root: args.root,
     });
-    changed.push('plugins/dhpk/ (regenerated codex-native package: manifest, skills/, fingerprints.json, provenance.json)');
     changed.push('dist/claude-marketplace/package/ (regenerated Claude marketplace package)');
     changed.push('dist/claude-marketplace/stacks-package/ (regenerated dhpk-stacks package)');
     changed.push('dist/claude-directory/package/ (regenerated Claude Directory Plugin package)');

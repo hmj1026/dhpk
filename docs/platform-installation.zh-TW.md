@@ -26,7 +26,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Claude Code 技術棧模組 | `/plugin install dhpk-stacks@dhpk`（需要 `dhpk`） | 同上；`modules` 在此 plugin 的設定 | Fresh-session `/dhpk:harness-setup --show` | 只含技術棧 skill 與模組；`modules` 選取前沒有任何模組啟用 |
 | Claude Code Directory Plugin（`dhpk-lite`，純指引） | 官方 Claude Plugin Directory（`dist/claude-directory/package`）；與 Full Plugin `dhpk` 互斥 | 安裝 `dhpk@dhpk` 前先透過 `/plugin uninstall dhpk-lite` 停用／移除 `dhpk-lite` | Fresh-session `/dhpk-lite:flow-drive` | 純指引（`/dhpk-lite:<skill>`）；隨附套件內的每個 catalog skill（其中 6 個透過 `mode: manual` 的 Manual Procedure 執行）及其 agents；不含 hooks、scripts、`userConfig`、`agents/INDEX.md` 與外部 CLI agents |
 | Codex project-local sync | checkout：`bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` 或 `dhpk-install codex-sync install --project-root <dir>`（資料來源：`DHPK_INSTALLER_ROOT`，絕不用 `CLAUDE_PLUGIN_ROOT`）。sync 需使用 repository checkout；已安裝的 Claude plugin 不含 `codex/` | `--update`、`--migrate`、`--uninstall`（或 `dhpk-install codex-sync update\|uninstall --project-root <dir>`）；`--force` 只繞過 project-root heuristic | `.codex/.dhpk-installed.json` schema-v3、`.agents/skills/` 直接探索、`$dhpk-<name>` / `$change-verdict` discovery、`dhpk-install codex-sync status` | Supported Codex path 與 canonical daily-use route；安裝不等於 runtime callable |
-| Codex Public Plugin（native） | 真實 CLI 支援時執行 `codex plugin marketplace add <repo-or-path>`、`codex plugin add dhpk@dhpk` | client marketplace 命令；從 source regenerate 並檢查 provenance | `plugins/dhpk/.codex-plugin/plugin.json`、physical `skills/`、provenance/fingerprints、real CLI probe、`dhpk-install codex-native status` | Experimental；只可在 disposable isolated `CODEX_HOME` 測試；CLI/route 缺少時為 `UNAVAILABLE` 或 `BLOCKED` |
+| Codex Public Plugin（native） | 真實 CLI 支援時執行 `codex plugin marketplace add <repo-or-path>`、`codex plugin add dhpk@dhpk` | client marketplace 命令；從 checkout 外建置 Portable Core `dist/plugin/` | `dist/plugin/.codex-plugin/plugin.json`、Portable Core 檔案、real CLI probe、`dhpk-install codex-native status` | Experimental；只可在 disposable isolated `CODEX_HOME` 測試；CLI/route 缺少時為 `UNAVAILABLE` 或 `BLOCKED` |
 | OpenAI Public Plugin Directory（Codex 與 ChatGPT Work） | 公開 listing 出現後，在產品 Plugins Directory 搜尋 DHPK | 使用該產品的 plugin manager | 核准的公開 listing，以及每個 Host 的 fresh-session workflow probe | 目前僅為 candidate，狀態 `NOT_PUBLISHED`；local/repository marketplace 僅供開發 |
 | Standard Agent Plugin | 從 GitHub Release 下載 `dhpk-agent-<version>.tar.gz`，或執行 `bin/dhpk distribution build agent-plugin`；再透過已驗證 client route 安裝 `dist/on-demand/dhpk-agent/` | 由 client 更新或移除。Cursor 的本機 symlink 若指向 checkout 的套件，先執行 `bin/dhpk distribution build agent-plugin --json`，再由 client 重新載入套件 | root `plugin.json`、schema、固定 `skills/`、optional `mcp.json`、provenance、`dhpk-install agent-plugin status` | 結構合規不等於 Codex runtime proof |
 | Cursor standard Agent Plugin | Cursor Customize/Plugins，或 local `~/.cursor/plugins/local/dhpk-agent` | Cursor reload/update/remove，或替換該 local package | root `plugin.json`、portable skills/MCP discovery、client version | 僅 portable skills/MCP；不宣稱 Cursor-native parity |
@@ -46,7 +46,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Claude Code（`claude`） | `/plugin install dhpk@dhpk`、`/plugin install dhpk-stacks@dhpk`、`bash scripts/install.sh`、`scripts/setup/install-assets.sh`（或 Skill 內 `skills/harness-setup/scripts/install-assets.sh`） | 所屬 plugin/package root（`dhpk_plugin_root` / `package-root.js`）；`install-assets.sh` 使用 `--source <dir>` / `--source-artifact <dir>` | 勿同時啟用 `dhpk@dhpk` 與 `dhpk-lite`；專案 asset 使用獨立 Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json`（`dhpk.asset-receipt.v1`） | `dhpk-install claude status --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --host claude --project-root <dir>`、`claude plugin validate /path/to/dhpk --strict` |
 | Claude Code Directory（`dhpk-lite`） | 官方 Claude Plugin Directory（`dist/claude-directory/package`） | 自包含精簡套件（script-backed skill 使用 `mode: manual`） | 安裝 `dhpk@dhpk` 前先移除 `dhpk-lite` | `npm run validate:directory-plugin`、fresh-session `/dhpk-lite:flow-drive` |
 | Codex project-local sync（`codex-sync`） | `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` 或 `dhpk-install codex-sync <plan\|install\|update\|uninstall> --project-root <dir>` | `DHPK_INSTALLER_ROOT`（絕不用 `CLAUDE_PLUGIN_ROOT`）；可執行碼永遠從 installer 自身套件載入 | 直接由 `.agents/skills/` 探索（[ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)）；`--update` 退役未變更的 `.codex/skills/<name>` link；若 native `dhpk@dhpk` 已啟用則阻擋 | `dhpk-install codex-sync status --project-root <dir> --strict`、`bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --update --plan --json`、`node scripts/ci/check-duplicate-discovery.js --host codex --project-root <dir>` |
-| Codex Public Plugin（`codex-native`） | `codex plugin marketplace add <repo-or-path>` + `codex plugin add dhpk@dhpk` | 實體 `plugins/dhpk/` 套件（零 symlink） | Experimental；僅限 disposable isolated `CODEX_HOME`；與 `codex-sync` 互斥 | `bin/dhpk distribution codex-native verify --json`、`dhpk-install codex-native status --strict`、`node tests/codex-native-install-smoke.test.js` |
+| Codex Public Plugin（`codex-native`） | `codex plugin marketplace add <repo-or-path>` + `codex plugin add dhpk@dhpk` | checkout 外建置的 Portable Core `dist/plugin/` | Experimental；僅限 disposable isolated `CODEX_HOME`；與 `codex-sync` 互斥 | `dhpk-install codex-native status --strict` 與 real CLI probe |
 | Cursor project-local sync（`cursor`） | `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` 或 `dhpk-install cursor <plan\|install\|update\|uninstall> --project-root <dir>` | `DHPK_INSTALLER_ROOT`（絕不用 `CLAUDE_PLUGIN_ROOT`）；可執行碼永遠從 installer 自身套件載入 | Schema-v3 `.cursor/.dhpk-installed.json` + shared `.agents/.dhpk-installed.json`；保留 Consumer Evidence gate（[ADR-0023](adr/0023-native-installers-delegate-skills-to-the-shared-projection.md)） | `dhpk-install cursor status --project-root <dir> --strict`、`bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --update --plan --json`、`node scripts/ci/validate-cursor-sync.js` |
 | Cursor／Standard Agent Plugin（`agent-plugin`、`cursor-plugin`） | `bin/dhpk distribution build agent-plugin` / `cursor-plugin` -> `~/.cursor/plugins/local/dhpk-{agent,cursor}` | 隨選建置封存檔或 `dist/on-demand/dhpk-{agent,cursor}` | Portable skills 由 `dhpk-agent` 擁有；Cursor UI marketplace hash cache（`~/.cursor/plugins/cache/dhpk/`）非 SSOT（`CACHE_DRIFT`） | `bin/dhpk distribution agent-plugin validate --json`、`bin/dhpk distribution cursor-plugin validate --json`、`dhpk-install agent-plugin status --strict` |
 | AGY native plugin（`agy-plugin`） | `bin/dhpk distribution build agy-plugin` + `node scripts/ci/install-agy-plugin.js install --source dist/on-demand/dhpk-agy --json` | `--source <package>`（建置產物或 staging 目錄）；canonical target 為 `~/.gemini/antigravity-cli/plugins/dhpk/` | 舊版 `$HOME/.gemini/config/plugins/dhpk/` 需明確執行 `install-agy-plugin.js migrate`；`FOREIGN_CHECKOUT` 與 `AMBIGUOUS_TARGETS` fail closed | `bin/dhpk distribution agy-plugin validate --json`、`node scripts/ci/install-agy-plugin.js status --json`、`dhpk-install agy-plugin status --strict` |
@@ -567,8 +567,8 @@ client-specific probe，否則明確回傳 `runtime: NOT_RUN`。
 
 只有 Published Package 會 commit：Full Plugin（`dhpk`）與 `dhpk-stacks` 位於
 `dist/claude-marketplace/`，純指引的 Directory Plugin（`dhpk-lite`）位於
-`dist/claude-directory/package/`，Public Plugin 位於 `plugins/dhpk/`（`codex-native`）。
-Agent、Cursor 與 AGY package 改為需要時才建置：
+`dist/claude-directory/package/`，Public Plugin 位於 `dist/plugin/`（`codex-native`）。
+Directory submission 在 checkout 外建置。Agent、Cursor 與 AGY package 改為需要時才建置：
 `bin/dhpk distribution build <surface>` 會把 package 產生到被 gitignore 的
 `dist/on-demand/<name>/`、驗證，並在旁邊寫出
 `dist/on-demand/<name>-<version>.tar.gz`。release workflow 對這三個 surface 執行
@@ -577,7 +577,7 @@ Agent、Cursor 與 AGY package 改為需要時才建置：
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.88.0 --json
+bin/dhpk distribution build agy-plugin --version=0.89.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -597,15 +597,8 @@ bin/dhpk distribution agent-plugin preview \
 # JSON 回傳的輸出路徑是暫存的；正式驗證會拒絕 preview receipt。
 ```
 
-提交的 Public Plugin 以 `generate` 產生時要求 clean checkout。從 clean commit
-將它生成到 checkout 外的新目錄，再複製到 `plugins/dhpk/` 並一次提交：
-
-```bash
-packages=$(mktemp -d /tmp/dhpk-packages.XXXXXX)
-bin/dhpk distribution codex-native generate --output "$packages/dhpk" --version=<version> --json
-```
-
-失敗就停止；替換前先驗證 tracked target，複製 owner directory 時保留 bytes 與 mode。
+Public Plugin 由 Portable Core 的 `dist/plugin/` 建置。Directory submission
+輸出寫到 checkout 外的目錄，repository 不追蹤該輸出。
 
 `openai-submission` surface 會從公開 catalog 建立另一份完整 skills-only
 candidate。Manifest、checkout 外輸出目錄、receipt 檢查與 submission gate 見
@@ -802,7 +795,7 @@ node "$DHPK_ROOT/scripts/ci/check-duplicate-discovery.js" \
 node "$DHPK_ROOT/scripts/ci/check-codex-discovery.js" \
   --repo-root "$DHPK_ROOT" \
   --project-root "$PWD" \
-  --native-root "$DHPK_ROOT/plugins/dhpk"
+  --native-root "$DHPK_ROOT/dist/plugin"
 ```
 
 Report 會把 artifact integrity 與 runtime activation 分開判定。`--native-root`
@@ -852,7 +845,7 @@ Prerequisites：具 marketplace route 的實際 `codex` CLI、POSIX shell，以�
 路徑只能使用 disposable isolated `CODEX_HOME`，不可與支援的 project-local
 sync 同時啟用。
 
-native artifact 是 `plugins/dhpk/` 的 Public Plugin，含
+native artifact 是 `dist/plugin/` 的 Portable Core Public Plugin，含
 `.codex-plugin/plugin.json`，不含 hook。真實 CLI 支援時：
 
 ```bash
@@ -1436,7 +1429,7 @@ node scripts/ci/install-agy-plugin.js migrate \
 Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.88.0 --json
+bin/dhpk distribution build agy-plugin --version=0.89.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

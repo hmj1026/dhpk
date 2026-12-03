@@ -835,15 +835,15 @@ function failedProbeRow(
 }
 
 function releaseVersion(root) {
-  for (const relative of [
-    path.join('plugins', 'dhpk', '.codex-plugin', 'plugin.json'),
-    path.join('.claude-plugin', 'plugin.json'),
+  for (const [relative, field] of [
+    ['dist/plugin/provenance.json', 'sourceVersion'],
+    ['.claude-plugin/plugin.json', 'version'],
   ]) {
     const file = path.join(root, relative);
     if (!fs.existsSync(file)) continue;
     try {
       const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (typeof manifest.version === 'string') return manifest.version;
+      if (typeof manifest[field] === 'string') return manifest[field];
     } catch (_) {
       return null;
     }

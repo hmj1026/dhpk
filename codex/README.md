@@ -9,9 +9,9 @@ Plugin routes, see the [platform installation SSOT](../docs/platform-installatio
 
 > **Layout note**: every entry under `codex/skills/` is an in-repo relative
 > symlink to its flat canonical package at `../../skills/<public-name>/`. There
-> are no physical skill copies in this projection; the separate
-> `plugins/dhpk/` tree is the tracked native-package surface. See `guidance.md`
-> for the canonical mapping and maintenance rule.
+> are no physical skill copies in this projection. The Codex Public Plugin is
+> built from `dist/plugin/` outside this checkout. See `guidance.md` for the
+> canonical mapping and maintenance rule.
 
 ## Sync into a project
 

@@ -8,6 +8,9 @@
 //   node extract.js --since YYYY-MM-DD --until YYYY-MM-DD --out DIR
 //        [--claude-root DIR] [--codex-root DIR] [--exclude-project NAME ...]
 //        [--project NAME] [--max-excerpt N]
+//   node extract.js --session ID --out DIR
+//        [--claude-root DIR] [--codex-root DIR] [--exclude-project NAME ...]
+//        [--project NAME] [--max-excerpt N]
 //
 // Writes DIR/sessions.jsonl and DIR/candidates.jsonl and prints a JSON summary.
 // Exit 2 on a usage error.
@@ -76,7 +79,7 @@ function isCalendarDate(value) {
 
 function parseArgs(argv) {
   const opts = { excludeProjects: [], maxExcerpt: DEFAULT_MAX_EXCERPT };
-  const takesValue = new Set(['--since', '--until', '--out', '--project', '--claude-root', '--codex-root', '--exclude-project', '--max-excerpt']);
+  const takesValue = new Set(['--since', '--until', '--session', '--out', '--project', '--claude-root', '--codex-root', '--exclude-project', '--max-excerpt']);
   for (let i = 0; i < argv.length; i += 1) {
     const eq = argv[i].indexOf('=');
     const flag = eq === -1 ? argv[i] : argv[i].slice(0, eq);
@@ -93,13 +96,17 @@ function parseArgs(argv) {
     else if (flag === '--max-excerpt') opts.maxExcerpt = Number(value);
     else opts[flag.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = value;
   }
-  for (const key of ['since', 'until', 'out']) {
-    if (!opts[key]) throw new UsageError(`--${key} is required`);
+  if (!opts.out) throw new UsageError('--out is required');
+  if (opts.session) {
+    if (opts.since || opts.until) throw new UsageError('--session cannot be combined with --since or --until');
+    if (opts.session === 'current') throw new UsageError('--session current is inspected from the active conversation without extract.js');
+  } else {
+    for (const key of ['since', 'until']) {
+      if (!opts[key]) throw new UsageError(`--${key} is required`);
+      if (!isCalendarDate(opts[key])) throw new UsageError(`--${key} must be a valid YYYY-MM-DD date`);
+    }
+    if (opts.since > opts.until) throw new UsageError('--since must not be after --until');
   }
-  for (const key of ['since', 'until']) {
-    if (!isCalendarDate(opts[key])) throw new UsageError(`--${key} must be a valid YYYY-MM-DD date`);
-  }
-  if (opts.since > opts.until) throw new UsageError('--since must not be after --until');
   if (!Number.isInteger(opts.maxExcerpt) || opts.maxExcerpt < 1) throw new UsageError('--max-excerpt must be a positive integer');
   opts.claudeRoot = opts.claudeRoot || path.join(os.homedir(), '.claude', 'projects');
   opts.codexRoot = opts.codexRoot || path.join(os.homedir(), '.codex', 'sessions');
@@ -154,8 +161,15 @@ function matchesProject(item, project) {
   return item.host === 'claude-code' && item.project.endsWith(`-${project}`);
 }
 
+function matchesSession(item, sessionQuery) {
+  const id = sessionIdOf(item.file);
+  if (id === sessionQuery) return true;
+  return sessionQuery.length >= 6 && (id.startsWith(sessionQuery) || id.endsWith(sessionQuery));
+}
+
 function isExcluded(item, opts) {
   if (opts.project && !matchesProject(item, opts.project)) return true;
+  if (opts.session && !matchesSession(item, opts.session)) return true;
   if (opts.excludeProjects.includes(item.project)) return true;
   return item.host === 'claude-code' && item.project.includes(OBSERVER_MARKER);
 }
@@ -166,13 +180,13 @@ function writePrivate(file, content) {
 }
 
 function run(opts) {
-  const from = parseWindowBound(opts.since, false);
-  const to = parseWindowBound(opts.until, true);
+  const hasSession = Boolean(opts.session);
+  const from = hasSession ? null : parseWindowBound(opts.since, false);
+  const to = hasSession ? null : parseWindowBound(opts.until, true);
   const files = listSessionFiles({
     claudeRoot: opts.claudeRoot,
     codexRoot: opts.codexRoot,
-    since: opts.since,
-    until: opts.until,
+    ...(hasSession ? {} : { since: opts.since, until: opts.until }),
     excludeProjects: opts.excludeProjects,
     includeAllClaude: true,
   }).filter((item) => !isExcluded(item, opts));
@@ -182,7 +196,7 @@ function run(opts) {
   const sessions = [];
   const candidates = [];
   for (const item of files) {
-    const includeOrdinary = item.mtimeMs >= from && item.mtimeMs <= to;
+    const includeOrdinary = hasSession ? true : (item.mtimeMs >= from && item.mtimeMs <= to);
     const tracker = item.host === 'claude-code' ? trackGuardBlocks() : null;
     const read = tracker ? readClaudeSession(item.file, tracker.observe) : readCodexRollout(item.file);
     const blocks = tracker?.blocks();
@@ -190,10 +204,10 @@ function run(opts) {
       const block = blocks?.events.get(event);
       if (!block || !Number.isFinite(block.timestamp)) return includeOrdinary ? {} : null;
       const first = firstByCall.get(block.callId);
-      if (block.timestamp > to || (first !== undefined && first <= block.timestamp)) return null;
+      if ((to !== null && block.timestamp > to) || (first !== undefined && first <= block.timestamp)) return null;
       // Files arrive in existing session order. Keep the first event at a tie.
       firstByCall.set(block.callId, block.timestamp);
-      if (block.timestamp < from) return null;
+      if (from !== null && block.timestamp < from) return null;
       return { guardBlock: {
         callId: block.callId,
         reason: block.reason,
@@ -259,11 +273,14 @@ function main(argv) {
     summary = run(opts);
   } catch (error) {
     if (!(error instanceof UsageError) && !(error instanceof TypeError)) throw error;
-    process.stderr.write(`extract.js: ${error.message}\nusage: extract.js --since D --until D --out DIR [--project NAME] [--claude-root DIR] [--codex-root DIR] [--exclude-project NAME] [--max-excerpt N]\n`);
+    process.stderr.write(`extract.js: ${error.message}\nusage: extract.js (--since D --until D | --session ID) --out DIR [--project NAME] [--claude-root DIR] [--codex-root DIR] [--exclude-project NAME] [--max-excerpt N]\n`);
     return 2;
   }
   if (opts.project && summary.sessions === 0) {
     process.stderr.write(`extract.js: warning: no sessions matched --project "${opts.project}"\n`);
+  }
+  if (opts.session && summary.sessions === 0) {
+    process.stderr.write(`extract.js: warning: no sessions matched --session "${opts.session}"\n`);
   }
   process.stdout.write(`${JSON.stringify(summary)}\n`);
   return 0;

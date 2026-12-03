@@ -11,7 +11,7 @@ content from the canonical skill.
 
 ### Requirement: Codex-invokable skills declare an inventory-owned usage contract
 
-Every skill selected by the `codex-native` or `codex-sync` surface SHALL have
+Every skill selected by the `codex-sync` surface SHALL have
 one normalized `usage` object in the distribution inventory. The object SHALL
 contain `display_name`, `summary`, `syntax`, `input_kind`,
 `invocation_class`, `effect_authority`, `inputs`, `actions`, `options`, and
@@ -28,7 +28,9 @@ with `$` plus the inventory public skill name, and
 object and child records are closed schemas: unsupported fields, duplicate
 IDs, unknown `applies_to` action IDs, invalid enum defaults, empty examples,
 or child effect authority above the parent maximum SHALL fail. Skills not
-selected by either Codex surface MAY omit `usage`.
+selected by the `codex-sync` surface MAY omit `usage`. The Portable Core
+package `dist/plugin/` ships one skill set to every Host and does not by itself
+select a skill for this requirement.
 
 REQ-5: The Skill directory SHALL declare that usage object. The distribution
 inventory SHALL store the compiled copy as the projection input. Canonical
@@ -52,7 +54,7 @@ copy as a second editable source.
 
 #### Scenario: A Codex skill has no usage contract
 
-- **WHEN** a skill is selected by `codex-native` or `codex-sync` without one of
+- **WHEN** a skill is selected by `codex-sync` without one of
   the required usage fields
 - **THEN** inventory validation fails with the stable ID and missing field
 
@@ -70,7 +72,7 @@ copy as a second editable source.
 
 #### Scenario: A non-Codex skill omits usage
 
-- **WHEN** a skill is not selected by either Codex surface and has no `usage`
+- **WHEN** a skill is not selected by the `codex-sync` surface and has no `usage`
   object
 - **THEN** the usage-contract gate does not require a fabricated Codex grammar
 

@@ -118,7 +118,7 @@ const GENERATORS = Object.freeze([
       { path: 'dist/plugin/.codex-plugin/plugin.json', read: 'version' },
       { path: 'dist/plugin/.cursor-plugin/plugin.json', read: 'version' },
       { path: 'dist/plugin/.antigravity-plugin/plugin.json', read: 'version' },
-      { path: 'dist/plugin/provenance.json', read: null },
+      { path: 'dist/plugin/provenance.json', read: 'sourceVersion' },
     ],
   },
   {
@@ -127,15 +127,6 @@ const GENERATORS = Object.freeze([
     outputs: [
       { path: 'dist/stacks/.claude-plugin/plugin.json', read: 'version' },
       { path: 'dist/stacks/provenance.json', read: null },
-    ],
-  },
-  {
-    id: 'codex-native-package',
-    command: 'bin/dhpk distribution codex-native generate',
-    outputs: [
-      { path: 'plugins/dhpk/.codex-plugin/plugin.json', read: 'version' },
-      { path: 'plugins/dhpk/plugin.json', read: 'version' },
-      { path: 'plugins/dhpk/provenance.json', read: 'sourceVersion' },
     ],
   },
 ]);

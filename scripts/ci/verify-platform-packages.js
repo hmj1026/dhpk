@@ -23,13 +23,6 @@ const {
   sanitizeMarkdownLinks: sanitizeCursorLinks,
 } = require('../lib/cursor-plugin-package');
 const {
-  materializeNativePackage,
-  verifyNativePackage,
-  fingerprintDir: fingerprintNative,
-  resolveCodexNativeProfileSelection,
-  recognizesLegacyCodexNativeReceipt,
-} = require('../lib/codex-native-package');
-const {
   materializeAgyPluginPackage,
   validateAgyPluginPackage,
   sanitizeMarkdownLinks: sanitizeAgyLinks,
@@ -42,15 +35,12 @@ const {
   assertCleanSourceCheckout,
 } = require('../lib/platform-provenance');
 const { sha256Hex } = require('../lib/content-fingerprint');
-const { compileMarketplacePublicationView } = require('../lib/marketplace-selection');
-const { compileOpenaiSubmissionPackage } = require('../lib/openai-submission-package');
-const { renderOpenaiSubmissionManifest, readSourceVersion } = require('../lib/host-manifests');
-const { readTree, listTrackedFiles } = require('../lib/file-tree');
+const { readSourceVersion } = require('../lib/host-manifests');
+const { readTree } = require('../lib/file-tree');
 const {
-  checkPublicPlugin, checkDirectoryPlugin, checkCursorPlugin, checkAgyPlugin, runClaudeValidate,
+  checkDirectoryPlugin, checkCursorPlugin, checkAgyPlugin, runClaudeValidate,
 } = require('../lib/publication-conformance');
 const { validateDirectoryPlugin } = require('./validate-directory-plugin');
-const { NATIVE_RECEIPT_FILES, publicPluginTreeDrift } = require('../lib/public-plugin-tree');
 const { resolveCapabilitySelection, bindSurfaceSelection, resolveCapabilitySurfaceSelection } = require('../lib/capability-bundle-selection');
 const {
   isOnDemandSurface,
@@ -62,13 +52,11 @@ const { execute: executeDistribution } = require('../lib/dhpk-distribution');
 const { rewriteCursorHarnessBody, cursorDocumentDestinationName } = require('../lib/cursor-harness-adapt');
 
 const ROOT = path.join(__dirname, '..', '..');
-const SURFACES = Object.freeze(['agent-plugin', 'cursor-plugin', 'codex-native', 'agy-plugin', 'public-plugin', 'directory-plugin']);
+const SURFACES = Object.freeze(['agent-plugin', 'cursor-plugin', 'agy-plugin', 'directory-plugin']);
 const SURFACE_DEPENDENCIES = Object.freeze({
   'agent-plugin': Object.freeze([]),
   'cursor-plugin': Object.freeze(['agent-plugin']),
-  'codex-native': Object.freeze([]),
   'agy-plugin': Object.freeze([]),
-  'public-plugin': Object.freeze([]),
   'directory-plugin': Object.freeze([]),
 });
 
@@ -153,9 +141,6 @@ function sourceCommit(root, fallback) {
 
 function profileSelectionFromReceipt({ root, receipt, surface, inventory, profiles, moduleCatalog }) {
   if (!receipt) return null;
-  if (surface === 'codex-native' && recognizesLegacyCodexNativeReceipt({ receipt, root, inventory })) {
-    return resolveCodexNativeProfileSelection({ root, inventory, profiles, moduleCatalog });
-  }
   const standalone = receipt && (receipt.selectionMode === 'standalone' || receipt.profileId === 'standalone');
   if (!receipt.profileId && !standalone) return null;
   const required = ['selectedStableIds', 'selectionFingerprint', 'selectionPolicyVersion'];
@@ -249,35 +234,6 @@ function verifyCursor({ root, targetCommit, targetTree, inventory, profiles, mod
   };
 }
 
-function verifyCodex({ root, targetCommit, targetTree, inventory, profiles, moduleCatalog, version, tracked, temp }) {
-  const trackedProvenance = readJson(path.join(tracked, 'provenance.json'));
-  const profileSelection = profileSelectionFromReceipt({
-    root, receipt: trackedProvenance, surface: 'codex-native', inventory, profiles, moduleCatalog,
-  });
-  const generated = materializeNativePackage({
-    inventory,
-    root,
-    outDir: temp,
-    name: 'dhpk',
-    version,
-    sourceCommit: trackedProvenance.sourceCommit || sourceCommit(root, 'unknown'),
-    profileSelection,
-  });
-  const structural = verifyNativePackage({
-    packageRoot: temp, inventory, sourceRoot: root, profileSelection, stage: 'structural',
-  });
-  const receipt = validateSurfaceReceipt(trackedProvenance, 'codex-native', { root, targetCommit, targetTree });
-  const fingerprintMatches = fingerprintNative(temp) === fingerprintNative(tracked);
-  return {
-    structural: structural.ok ? 'PASS' : 'FAIL',
-    receipt: receipt.ok ? 'PASS' : 'FAIL',
-    deterministic: fingerprintMatches ? 'PASS' : 'FAIL',
-    selectedSkills: generated.skillIds.length,
-    selectedSkillIds: generated.skillIds,
-    errors: [...structural.errors, ...receipt.errors, ...(fingerprintMatches ? [] : ['tracked Codex native package fingerprint drifted'])],
-  };
-}
-
 function verifyAgy({ root, targetCommit, targetTree, inventory, profiles, moduleCatalog, version, tracked, temp }) {
   const trackedProvenance = readJson(path.join(tracked, 'provenance.json'));
   const profileSelection = profileSelectionFromReceipt({
@@ -313,41 +269,8 @@ function verifyAgy({ root, targetCommit, targetTree, inventory, profiles, module
   };
 }
 
-// Committed Public Plugin tree (plugins/dhpk): path -> bytes, receipt files excluded.
-const readCommittedPublicPlugin = (dir) => readTree(dir, (relative) => !NATIVE_RECEIPT_FILES.includes(relative));
-
 // A committed package directory: path -> bytes for its regular files.
 const readDirectoryTree = (dir) => readTree(dir, (relative, entry) => entry.isFile());
-
-// Public Plugin: build the skills-only tree in memory from the committed
-// sources, run the publication conformance rules on it, and require the
-// committed Public Plugin tree (the Codex native package, plugins/dhpk) to
-// equal it. The OpenAI ZIP is that same tree.
-function verifyPublicPlugin({ root, inventory }) {
-  const version = readSourceVersion(root);
-  const selection = readJson(path.join(root, 'manifests', 'marketplace-selection.json'));
-  const view = compileMarketplacePublicationView({ inventory, selection });
-  if (view.errors.length > 0) return publicPluginResult([`marketplace selection: ${view.errors.join('; ')}`]);
-  const tracked = listTrackedFiles(root);
-  if (tracked === null) return publicPluginResult(['git ls-files failed; cannot build the Public Plugin']);
-  const compiled = compileOpenaiSubmissionPackage({
-    root,
-    inventory,
-    selection,
-    manifest: renderOpenaiSubmissionManifest(root, version),
-    sourceIdentity: { version, commit: sourceCommit(root, 'unknown') },
-    sourceFileAllowlist: new Set(tracked),
-  });
-  if (!compiled.ok) return publicPluginResult(compiled.errors);
-  const files = new Map(compiled.files.map((file) => [file.path, file.bytes]));
-  const committedRoot = path.join(root, 'plugins', 'dhpk');
-  const committed = fs.existsSync(committedRoot) ? readCommittedPublicPlugin(committedRoot) : null;
-  const errors = [
-    ...checkPublicPlugin(files, { version }),
-    ...(committed ? publicPluginTreeDrift(files, committed) : ['committed Public Plugin plugins/dhpk is missing']),
-  ];
-  return publicPluginResult(errors, compiled.files.length);
-}
 
 // Directory Plugin: read the committed Core, Stacks, and Lite Claude packages,
 // run the conformance rules, then let the Claude CLI validate it with the
@@ -406,35 +329,11 @@ function policyProjectionPaths(inventory) {
   if (!codex || !codex.canonical_source) return null;
   return {
     claude: codex.canonical_source,
-    codex: codex.source,
     agy: agyRule && agyContract && agyContract.owner === 'agy-plugin'
       ? path.posix.join(physicalPackageRelative('agy-plugin'), agyRule) : null,
     cursor: cursorContract && cursorContract.owner === 'cursor-plugin'
       ? path.posix.join(physicalPackageRelative('cursor-plugin'), 'rules', cursorDocumentDestinationName('rules', path.basename(codex.canonical_source))) : null,
-    codexEntry: codex,
   };
-}
-
-function verifySupportingAssetParity(root, inventory, errors) {
-  const assets = Array.isArray(inventory.supporting_assets) ? inventory.supporting_assets : [];
-  let checked = 0;
-  for (const asset of assets) {
-    if (!asset || !asset.canonical_source || !asset.canonical_digest || !asset.projection_digest) continue;
-    const canonical = path.join(root, asset.canonical_source);
-    const projection = path.join(root, asset.source);
-    if (!fs.existsSync(canonical) || !fs.existsSync(projection)) {
-      errors.push(`supporting asset is missing for parity check: ${asset.id || asset.source}`);
-      continue;
-    }
-    checked += 1;
-    if (sha256Hex(fs.readFileSync(canonical)) !== asset.canonical_digest) {
-      errors.push(`supporting asset canonical digest is stale: ${asset.id || asset.source}`);
-    }
-    if (sha256Hex(fs.readFileSync(projection)) !== asset.projection_digest) {
-      errors.push(`supporting asset projection digest is stale: ${asset.id || asset.source}`);
-    }
-  }
-  return checked;
 }
 
 function verifySharedSkillParity(root, inventory, errors, selectedSurfaces = SURFACES) {
@@ -453,7 +352,6 @@ function verifySharedSkillParity(root, inventory, errors, selectedSurfaces = SUR
   const selected = new Set(selectedSurfaces);
   const roots = {};
   if (selected.has('agent-plugin')) roots['agent-plugin'] = physicalPackageRelative('agent-plugin');
-  if (selected.has('codex-native')) roots['codex-native'] = SURFACE_OWNERS['codex-native'];
   if (selected.has('agy-plugin')) roots['agy-plugin'] = physicalPackageRelative('agy-plugin');
   // Cursor intentionally consumes the Agent Plugin-owned shared skill tree.
   if (selected.has('cursor-plugin')) roots['cursor-plugin'] = physicalPackageRelative('agent-plugin');
@@ -493,10 +391,8 @@ function verifyPolicyParity(root, inventory, selectedSurfaces = SURFACES) {
   const selected = new Set(selectedSurfaces);
   const policyPaths = {};
   if (selected.has('agent-plugin')) policyPaths.claude = paths.claude;
-  if (selected.has('codex-native')) policyPaths.codex = paths.codex;
   if (selected.has('agy-plugin')) policyPaths.agy = paths.agy;
   if (selected.has('cursor-plugin')) policyPaths.cursor = paths.cursor;
-  const supportingAssetCount = selected.has('codex-native') ? verifySupportingAssetParity(root, inventory, errors) : 0;
   const sharedSkillProjections = verifySharedSkillParity(root, inventory, errors, selectedSurfaces);
   for (const [platform, relative] of Object.entries(policyPaths)) {
     if (!relative) {
@@ -509,10 +405,7 @@ function verifyPolicyParity(root, inventory, selectedSurfaces = SURFACES) {
     if (!content) errors.push(`${platform} policy projection is missing: ${relative}`);
     const canonicalDigest = sha256Hex(canonical);
     const projectionDigest = sha256Hex(projectionBytes);
-    if (platform === 'codex') {
-      if (paths.codexEntry.canonical_digest !== canonicalDigest) errors.push('Codex policy canonical digest is stale');
-      if (paths.codexEntry.projection_digest !== projectionDigest) errors.push('Codex policy projection digest is stale');
-    } else if (platform === 'agy' && content !== expectedAgyPolicy(canonical, canonicalPath, root)) {
+    if (platform === 'agy' && content !== expectedAgyPolicy(canonical, canonicalPath, root)) {
       errors.push('AGY policy projection drifted from the canonical policy');
     } else if (platform === 'cursor') {
       const expectedBody = expectedCursorPolicyBody(canonical, canonicalPath, root);
@@ -521,7 +414,7 @@ function verifyPolicyParity(root, inventory, selectedSurfaces = SURFACES) {
     projections[platform] = {
       source: relative,
       canonicalSource: paths.claude,
-      platformSurface: platform === 'codex' ? 'codex-sync' : platform,
+      platformSurface: platform,
       canonicalDigest,
       projectionDigest,
     };
@@ -529,9 +422,7 @@ function verifyPolicyParity(root, inventory, selectedSurfaces = SURFACES) {
   return {
     verdict: errors.length === 0 ? 'PASS' : 'FAIL',
     canonicalSource: paths.claude,
-    codexProjectionSurface: 'codex-sync',
     projections,
-    supportingAssetCount,
     sharedSkillProjections,
     errors,
   };
@@ -599,7 +490,6 @@ function main(argv = process.argv.slice(2)) {
   const tempRoot = fs.realpathSync(os.tmpdir());
   const tempAgent = fs.mkdtempSync(path.join(tempRoot, 'dhpk-agent-package-verify-'));
   const tempCursor = fs.mkdtempSync(path.join(tempRoot, 'dhpk-cursor-package-verify-'));
-  const tempCodex = fs.mkdtempSync(path.join(tempRoot, 'dhpk-codex-package-verify-'));
   const tempAgy = fs.mkdtempSync(path.join(tempRoot, 'dhpk-agy-package-verify-'));
   // AGY's atomic publisher accepts a missing destination or an owned package,
   // not an empty pre-created directory.
@@ -613,9 +503,7 @@ function main(argv = process.argv.slice(2)) {
       const verified = {
         ...(selectedSurfaces.includes('agent-plugin') ? { 'agent-plugin': verifyAgent({ root, targetCommit, targetTree, inventory, profiles, moduleCatalog, version, tracked: buildOnDemandPackage(root, 'agent-plugin'), temp: tempAgent }) } : {}),
         ...(selectedSurfaces.includes('cursor-plugin') ? { 'cursor-plugin': verifyCursor({ root, targetCommit, targetTree, inventory, profiles, moduleCatalog, version, tracked: buildOnDemandPackage(root, 'cursor-plugin'), temp: tempCursor }) } : {}),
-        ...(selectedSurfaces.includes('codex-native') ? { 'codex-native': verifyCodex({ root, targetCommit, targetTree, inventory, profiles, moduleCatalog, version, tracked: path.join(root, 'plugins/dhpk'), temp: tempCodex }) } : {}),
         ...(selectedSurfaces.includes('agy-plugin') ? { 'agy-plugin': verifyAgy({ root, targetCommit, targetTree, inventory, profiles, moduleCatalog, version, tracked: buildOnDemandPackage(root, 'agy-plugin'), temp: tempAgy }) } : {}),
-        ...(selectedSurfaces.includes('public-plugin') ? { 'public-plugin': verifyPublicPlugin({ root, inventory }) } : {}),
         ...(selectedSurfaces.includes('directory-plugin') ? { 'directory-plugin': verifyDirectoryPlugin({ root }) } : {}),
       };
       return { surfaces: verified, policyParity: verifyPolicyParity(root, inventory, selectedSurfaces) };
@@ -627,7 +515,6 @@ function main(argv = process.argv.slice(2)) {
   } finally {
     fs.rmSync(tempAgent, { recursive: true, force: true });
     fs.rmSync(tempCursor, { recursive: true, force: true });
-    fs.rmSync(tempCodex, { recursive: true, force: true });
     fs.rmSync(tempAgy, { recursive: true, force: true });
   }
   console.log(JSON.stringify(report, null, 2));
@@ -644,6 +531,5 @@ module.exports = {
   expectedAgyPolicy,
   expectedCursorPolicyBody,
   cleanCheckoutReport,
-  verifyPublicPlugin,
   verifyDirectoryPlugin,
 };

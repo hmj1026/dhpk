@@ -28,7 +28,6 @@ const TREE = /^[a-f0-9]{40}$/i;
 const PACKAGE_SURFACES = Object.freeze([
   'agent-plugin',
   'cursor-plugin',
-  'codex-native',
   'agy-plugin',
 ]);
 // Committed packages sit at their owner path; the on-demand ones are bound at

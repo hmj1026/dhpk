@@ -1008,7 +1008,7 @@
       "sourcePath": "skills/flow-drive/references/migration.md",
       "destination": "skills/flow-drive/references/migration.md",
       "kind": "entry",
-      "sha256": "e52eba9ae64e0cd0bebaf39b82f446e347d9877804d018e3f2582b364030b983"
+      "sha256": "9da84c147d2c089c779e69394bde3bb0a1842a315244a19b276394cdb9ae2a05"
     },
     {
       "skillId": "nextjs",
@@ -1896,7 +1896,7 @@
       "sourcePath": "skills/flow-guide/references/codex-usage-catalog.json",
       "destination": "skills/flow-guide/references/codex-usage-catalog.json",
       "kind": "entry",
-      "sha256": "56a0e793c45849de0f57841ed2f8e61a467e6914df8fa0f3c7caa46bfe21a87e"
+      "sha256": "9501a8c65258b57ea06a7a2c089de2ca93b21e149890e787fe2f44bf527846f1"
     },
     {
       "skillId": "flow-guide",
@@ -2768,7 +2768,7 @@
       "sourcePath": "scripts/lib/install-history.js",
       "destination": "skills/harness-setup/scripts/lib/install-history.js",
       "kind": "packaging-resource",
-      "sha256": "cbfa23563bafeae8c6c182b76b3aa58cd91a6146cf83c4ca8467e1468e3d3235"
+      "sha256": "a7c60bcc2b1367b5741fdc040497c0865c3f8ec93859551f48d0c4ff120111a3"
     },
     {
       "skillId": "harness-setup",
@@ -2888,7 +2888,7 @@
       "sourcePath": "skills/lesson-learn/SKILL.md",
       "destination": "skills/lesson-learn/SKILL.md",
       "kind": "entry",
-      "sha256": "28d1a9ecec75f8f344588534a4ebcbb7d74d97528f60fd12a2460768528a0b0c"
+      "sha256": "f8729d1dd49a81cf41167d0c2d78aa732ccc6d23213878fd1bad5fb43d9e36d6"
     },
     {
       "skillId": "lesson-learn",
@@ -2896,7 +2896,7 @@
       "sourcePath": "skills/lesson-learn/agents/openai.yaml",
       "destination": "skills/lesson-learn/agents/openai.yaml",
       "kind": "entry",
-      "sha256": "c701e4e5d4849b81150149dbc9d3b7f7c9a880dbef1476be20e5e76a1e288f1d"
+      "sha256": "7345a7815b6aafe3e787f11ba73c23d2cabf518563b5d5163ba1bee9730841b6"
     },
     {
       "skillId": "lesson-learn",
@@ -2904,7 +2904,7 @@
       "sourcePath": "skills/lesson-learn/distribution.yaml",
       "destination": "skills/lesson-learn/distribution.yaml",
       "kind": "entry",
-      "sha256": "f52f8ddf00b59507de3f39fd6ed3965a929bceb38042090ec773aaaee63f8a41"
+      "sha256": "8f7d71ddf01f4b3bd2b8dd8640b411a9e87de3680b00d2f9539ed5664f331b81"
     },
     {
       "skillId": "lesson-learn",
@@ -2912,7 +2912,7 @@
       "sourcePath": "skills/lesson-learn/references/categories.md",
       "destination": "skills/lesson-learn/references/categories.md",
       "kind": "entry",
-      "sha256": "c8a73b81b82926bcc56fb26c4c368573955151f047f9093ddc1a5bb1400d0157"
+      "sha256": "ecd65dc3885fa666b41a5695d37dcc5e69c8c82a158e7b400698845eaceb4370"
     },
     {
       "skillId": "lesson-learn",
@@ -2920,7 +2920,15 @@
       "sourcePath": "skills/lesson-learn/references/classify-protocol.md",
       "destination": "skills/lesson-learn/references/classify-protocol.md",
       "kind": "entry",
-      "sha256": "a4a0dc3e704f2e7404dd80722bc82e24b7b7b20ec77d8e17a58363afbe2082a9"
+      "sha256": "0f42e84ea5097cd8d13288f6ec6086ac78e8ea762ead8ec7279187bac08532fe"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/references/enforcement-ladder.md",
+      "destination": "skills/lesson-learn/references/enforcement-ladder.md",
+      "kind": "entry",
+      "sha256": "23a49fb149f4a6a6d365726da075214752f91fc43ad39159bc8e519a042eba09"
     },
     {
       "skillId": "lesson-learn",
@@ -2928,7 +2936,7 @@
       "sourcePath": "skills/lesson-learn/scripts/extract.js",
       "destination": "skills/lesson-learn/scripts/extract.js",
       "kind": "entry",
-      "sha256": "5dbcbfa6c45c964f4a1ba5d14762fc4ef1d4366ef830c5d718f1d9a10c922015"
+      "sha256": "15b5297c7b29abaf8b2caf475f2cff95cecb095f31fab508eec35d6a45091996"
     },
     {
       "skillId": "lesson-learn",

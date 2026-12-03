@@ -20,7 +20,6 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 const { loadPrivateFunction } = require('./_lib/private-function');
 const receipts = require('../scripts/lib/receipt-primitives');
-const { fingerprintDir: codexFingerprintDir } = require('../scripts/lib/codex-native-package');
 const { fingerprintDir: agentFingerprintDir } = require('../scripts/lib/agent-plugin-package');
 const { fingerprintPath: cursorFingerprintPath } = require('../scripts/lib/cursor-plugin-package');
 const { fingerprintPath: gateFingerprintPath, fingerprintDir: gateFingerprintDir } = require('../scripts/release/consumer-gate');
@@ -70,9 +69,7 @@ function readJson(file) {
 
 // Recipe named by the tracked package's provenance marker.
 function packageAlgorithm(packageName) {
-  const packageRoot = packageName === 'dhpk'
-    ? path.join(ROOT, 'plugins', 'dhpk')
-    : builtPackage({ 'dhpk-agent': 'agent-plugin', 'dhpk-cursor': 'cursor-plugin', 'dhpk-agy': 'agy-plugin' }[packageName]);
+  const packageRoot = builtPackage({ 'dhpk-agent': 'agent-plugin', 'dhpk-cursor': 'cursor-plugin', 'dhpk-agy': 'agy-plugin' }[packageName]);
   return resolveFingerprintAlgorithm(readJson(path.join(packageRoot, 'provenance.json')));
 }
 
@@ -126,15 +123,6 @@ test('tree-merkle-v1 pins the adversarial tree: complete view keeps bytecode, so
 // Rows 2-7 (MIGRATE) package verifiers against the checked-in fingerprints
 // ---------------------------------------------------------------------------
 
-test('rows 2-3: Codex fingerprintDir reproduces every plugins/dhpk fingerprints.json entry', () => {
-  const recorded = readJson(path.join(ROOT, 'plugins', 'dhpk', 'fingerprints.json'));
-  const algorithm = packageAlgorithm('dhpk');
-  assert.ok(Object.keys(recorded).length > 0);
-  for (const [name, value] of Object.entries(recorded)) {
-    assert.strictEqual(codexFingerprintDir(path.join(ROOT, 'plugins', 'dhpk', 'skills', name), { algorithm }), value, name);
-  }
-});
-
 test('rows 4-5: Agent fingerprintDir reproduces every plugins/dhpk-agent fingerprints.json entry', () => {
   const recorded = readJson(path.join(builtPackage('agent-plugin'), 'fingerprints.json')).skills;
   const algorithm = packageAlgorithm('dhpk-agent');
@@ -180,12 +168,6 @@ test('row 8: gate fingerprintPath follows an approved-root symlink and returns e
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
-
-test('row 3: gate fingerprintDir (project skill verifier) reproduces a plugins/dhpk fingerprints.json entry', () => {
-  const recorded = readJson(path.join(ROOT, 'plugins', 'dhpk', 'fingerprints.json'));
-  const name = Object.keys(recorded)[0];
-  assert.strictEqual(gateFingerprintDir(path.join(ROOT, 'plugins', 'dhpk', 'skills', name), { algorithm: packageAlgorithm('dhpk') }), recorded[name]);
 });
 
 // ---------------------------------------------------------------------------

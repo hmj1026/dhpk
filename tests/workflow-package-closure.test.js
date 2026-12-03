@@ -134,7 +134,7 @@ test('nested bytecode is ignored and a skill-package.json name has no special me
 
   const ROOT = path.join(__dirname, '..');
   const SURFACES = [
-    'plugins/dhpk',
+    'dist/plugin',
     'dist/claude-marketplace/package',
   ];
 
@@ -214,12 +214,12 @@ test('nested bytecode is ignored and a skill-package.json name has no special me
   test('action-runner wires next to the package-local analyzer', () => {
     const env = isolatedEnvironment();
     const actionRunner = runIsolated(
-      'plugins/dhpk/skills/flow-guide/scripts/action-runner.js',
+      'dist/plugin/skills/flow-guide/scripts/action-runner.js',
       ['next'],
       env,
     );
     const analyzer = runIsolated(
-      'plugins/dhpk/skills/flow-guide/scripts/analyze.js',
+      'dist/plugin/skills/flow-guide/scripts/analyze.js',
       [],
       env,
     );
@@ -237,10 +237,10 @@ test('nested bytecode is ignored and a skill-package.json name has no special me
   });
 
   test('action-runner rejects multiple or cross-action options', () => {
-    const invalid = runIsolated('plugins/dhpk/skills/flow-guide/scripts/action-runner.js', ['route', 'rules']);
+    const invalid = runIsolated('dist/plugin/skills/flow-guide/scripts/action-runner.js', ['route', 'rules']);
     assert.strictEqual(invalid.status, 2, invalid.stdout + '\n' + invalid.stderr);
     assert.match(invalid.stderr, /exactly one action/i);
-    const crossAction = runIsolated('plugins/dhpk/skills/flow-guide/scripts/action-runner.js', ['help', '--go']);
+    const crossAction = runIsolated('dist/plugin/skills/flow-guide/scripts/action-runner.js', ['help', '--go']);
     assert.strictEqual(crossAction.status, 2);
     assert.match(crossAction.stderr, /only valid for the route action/i);
   });
@@ -386,10 +386,10 @@ test('shipped next-edge data fills missing frontmatter keys and never overrides 
   const tmp = tempRoot('dhpk-next-data-');
   try {
     const copy = path.join(tmp, 'plugin');
-    fs.cpSync(path.join(ROOT, 'plugins/dhpk'), copy, { recursive: true });
+    fs.cpSync(path.join(ROOT, 'dist/plugin'), copy, { recursive: true });
     const skillFile = path.join(copy, 'skills/doc-maintain/SKILL.md');
     const text = fs.readFileSync(skillFile, 'utf8');
-    fs.writeFileSync(skillFile, text.replace(/^---\n/, '---\nmetadata:\n  dhpk-next:\n    update:PASS: none\n'));
+    fs.writeFileSync(skillFile, text.replace("    'update:PASS': git-smart-commit", "    'update:PASS': none"));
     const script = `
       const helper = require(process.argv[1] + '/skills/flow-guide/scripts/skill-next-actions.js');
       const meta = helper.collectSkillMetadata();

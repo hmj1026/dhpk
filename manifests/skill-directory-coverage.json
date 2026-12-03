@@ -1109,6 +1109,7 @@
         "agents/openai.yaml",
         "references/categories.md",
         "references/classify-protocol.md",
+        "references/enforcement-ladder.md",
         "scripts/lib/guard-blocks.js",
         "scripts/lib/read-targets.js",
         "scripts/lib/transcript-reader.js"

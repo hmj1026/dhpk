@@ -88,3 +88,17 @@ Before the marketplace move, the change SHALL record Consumer Evidence from disp
 
 - **WHEN** a required client is unavailable in the probe environment
 - **THEN** that probe is recorded as `UNAVAILABLE` and the dependent marketplace move does not proceed
+
+### Requirement: The Codex manifest carries the public listing keywords
+
+`dist/plugin/.codex-plugin/plugin.json` SHALL carry the listing `keywords`, so the Portable Core package is a complete Codex listing source after `plugins/dhpk/` is retired. `dist/plugin/` SHALL NOT carry a `fingerprints.json`; `npm run build -- --check` is the drift guard and compares the package byte for byte.
+
+#### Scenario: Codex manifest lists keywords
+
+- **WHEN** `dist/plugin/.codex-plugin/plugin.json` is read
+- **THEN** it carries the listing `keywords`
+
+#### Scenario: Package drift is detected without fingerprints
+
+- **WHEN** a tracked file under `dist/plugin/` differs from a fresh build
+- **THEN** `npm run build -- --check` fails, and `dist/plugin/` contains no `fingerprints.json`

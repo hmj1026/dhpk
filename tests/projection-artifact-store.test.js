@@ -127,19 +127,17 @@ test('store rejects a non-normalized link target at link() time', () => {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('current plans of agent-plugin, codex-native, cursor-plugin, and claude profile stay valid under the shared predicates', () => {
+test('current plans of agent-plugin, cursor-plugin, and claude profile stay valid under the shared predicates', () => {
   const ROOT = path.join(__dirname, '..');
   const readJson = (relative) => JSON.parse(fs.readFileSync(path.join(ROOT, relative), 'utf8'));
   const inventory = readJson('manifests/distribution-inventory.json');
   const outDir = path.join(os.tmpdir(), 'dhpk-enumeration-out');
   const { compileAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
-  const { compileNativePackage, resolveCodexNativeProfileSelection } = require('../scripts/lib/codex-native-package');
   const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
   const { compileClaudeCapabilityBundle } = require('../scripts/lib/claude-capability-bundle');
   const sourceCommit = require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
   const plans = {
     'agent-plugin': compileAgentPluginPackage({ inventory, root: ROOT, outDir, name: 'dhpk', version: '0.0.0', sourceCommit, manifestMetadata: readJson('.claude-plugin/plugin.json') }).plan,
-    'codex-native': compileNativePackage({ inventory, root: ROOT, outDir, name: 'dhpk', version: '0.0.0', sourceCommit, profileSelection: resolveCodexNativeProfileSelection({ root: ROOT, inventory }) }).plan,
     'cursor-plugin': compileCursorPackage({ inventory, root: ROOT, outDir, version: '0.0.0', sourceCommit }).plan,
     'claude-profile': (() => {
       const compiled = compileClaudeCapabilityBundle({
@@ -709,19 +707,6 @@ test('caller cursor-plugin refuses a foreign existing output root', () => {
     const { materializeCursorPackage } = require('../scripts/lib/cursor-plugin-package');
     assert.throws(() => materializeCursorPackage({
       inventory: repoJson('manifests/distribution-inventory.json'), root: REPO, outDir, version: '0.0.0', sourceCommit: headCommit(),
-    }), /refusing to replace/);
-    assertForeignUntouched(outDir);
-  } finally { fs.rmSync(parent, { recursive: true, force: true }); }
-});
-
-test('caller codex-native refuses a foreign existing output root', () => {
-  const parent = tempRoot();
-  try {
-    const outDir = foreignRoot(parent);
-    const { materializeNativePackage, resolveCodexNativeProfileSelection } = require('../scripts/lib/codex-native-package');
-    const inventory = repoJson('manifests/distribution-inventory.json');
-    assert.throws(() => materializeNativePackage({
-      inventory, root: REPO, outDir, name: 'dhpk', version: '0.0.0', sourceCommit: headCommit(), profileSelection: resolveCodexNativeProfileSelection({ root: REPO, inventory }),
     }), /refusing to replace/);
     assertForeignUntouched(outDir);
   } finally { fs.rmSync(parent, { recursive: true, force: true }); }

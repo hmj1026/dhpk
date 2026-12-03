@@ -2150,8 +2150,8 @@
       ],
       "usage": {
         "display_name": "Lesson Learn",
-        "summary": "Review agent session logs and propose evidence-backed fixes",
-        "syntax": "$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]",
+        "summary": "Review sessions and repo guardrails with Enforcement Ladder",
+        "syntax": "$lesson-learn [--since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]] | [--session=<id|current>] [--write]",
         "input_kind": "none",
         "invocation_class": "explicit-only",
         "effect_authority": "workspace-write",
@@ -2162,28 +2162,47 @@
             "id": "since",
             "syntax": "--since=<YYYY-MM-DD>",
             "value_kind": "string",
-            "required": true,
-            "summary": "First day of the session window"
+            "required": false,
+            "summary": "First day of the session window (pairs with --until)"
           },
           {
             "id": "until",
             "syntax": "--until=<YYYY-MM-DD>",
             "value_kind": "string",
-            "required": true,
-            "summary": "Last day of the session window, inclusive"
+            "required": false,
+            "summary": "Last day of the session window, inclusive (pairs with --since)"
           },
           {
             "id": "project",
             "syntax": "--project=<dir>",
             "value_kind": "string",
             "required": false,
-            "summary": "Limit to one session project directory"
+            "summary": "Limit window mode to one session project directory"
+          },
+          {
+            "id": "session",
+            "syntax": "--session=<id|current>",
+            "value_kind": "string",
+            "required": false,
+            "summary": "Inspect one historical session id or the current session"
+          },
+          {
+            "id": "write",
+            "syntax": "--write",
+            "value_kind": "boolean",
+            "required": false,
+            "default": false,
+            "summary": "Write report files and propose issues in single-session mode"
           }
         ],
         "examples": [
           {
+            "prompt": "$lesson-learn",
+            "summary": "Review the current session and repo guardrails in chat"
+          },
+          {
             "prompt": "$lesson-learn --since=2026-11-01 --until=2026-11-30",
-            "summary": "Review one month of sessions and propose improvements"
+            "summary": "Review one month of sessions and propose Enforcement Ladder fixes"
           }
         ]
       }
@@ -3523,14 +3542,14 @@
         }
       },
       "codex-native": {
-        "adapter": "scripts/dhpk-distribution.js",
+        "adapter": "scripts/build/build.js",
         "support_tier": "package-only",
-        "owner": "plugins/dhpk",
+        "owner": "dist/plugin",
         "owned_roots": [
-          "plugins/dhpk"
+          "dist/plugin"
         ],
         "backup": "release-artifact",
-        "recovery": "regenerate-package",
+        "recovery": "rebuild-portable-core",
         "operations": {
           "plan": "READ_ONLY",
           "install": "BLOCKED",

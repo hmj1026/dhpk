@@ -7,7 +7,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const {
   compileAgentPluginPackage,
   materializeAgentPluginPackage,
@@ -18,15 +18,6 @@ const {
   materializeCursorPackage,
   verifyCursorPackage,
 } = require('./cursor-plugin-package');
-const {
-  compileNativePackage,
-  materializeNativePackage,
-  verifyNativePackage,
-  CODEX_NATIVE_PROFILE_ID,
-  resolveCodexNativeProfileSelection,
-  recognizesLegacyCodexNativeReceipt,
-  fingerprintDir: fingerprintNative,
-} = require('./codex-native-package');
 const {
   GENERATOR_VERSION: AGY_GENERATOR_VERSION,
   materializeAgyPluginPackage,
@@ -49,14 +40,10 @@ const SURFACES = Object.freeze({
   'openai-submission': Object.freeze({ output: 'dist/openai-submission', adapter: 'openai-submission-package', runtimeProbe: 'OpenAI consumer execution' }),
   'agent-plugin': Object.freeze({ output: onDemandRelativeDir('agent-plugin'), adapter: 'agent-plugin-package', runtimeProbe: 'Agent Plugin client discovery', run: runAgent }),
   'cursor-plugin': Object.freeze({ output: onDemandRelativeDir('cursor-plugin'), adapter: 'cursor-plugin-package', runtimeProbe: 'Cursor client discovery', run: runCursor }),
-  'codex-native': Object.freeze({ output: 'plugins/dhpk', adapter: 'codex-native-package', runtimeProbe: 'Codex native client discovery', run: runCodex }),
   'agy-plugin': Object.freeze({ output: onDemandRelativeDir('agy-plugin'), adapter: 'agy-plugin-package', runtimeProbe: 'AGY native client discovery', run: runAgy }),
 });
 
 const DISTRIBUTION_OPTIONS_HELP = 'options: --output <dir> --version <version> --manifest <path> --skill <id> --standalone <id> --json --help';
-const CODEX_DETERMINISTIC_DRIFT = 'tracked Codex native package drifted from a fresh generation';
-const GENERATED_INPUT_NOT_ANCESTOR = 'provenance generated-input commit is not an ancestor of target checkout';
-
 function helpFor({ building = false, surface = null, operation = null } = {}) {
   if (!building && !surface) {
     return [
@@ -125,7 +112,7 @@ function missingValueError(optionName) {
 function validateDistributionOptions({ surface = null, operation = null, options }) {
   if (surface === 'openai-submission') {
     if (operation === 'preview') {
-      return { ok: false, status: 64, error: 'preview is supported only for agent-plugin, cursor-plugin, codex-native, and agy-plugin' };
+      return { ok: false, status: 64, error: 'preview is supported only for agent-plugin, cursor-plugin, and agy-plugin' };
     }
     if (options.skillIds.length || options.standaloneSkillIds.length) {
       return { ok: false, status: 64, error: 'OpenAI submission requires the complete public catalog; partial selectors are forbidden' };
@@ -143,6 +130,13 @@ function validateDistributionOptions({ surface = null, operation = null, options
 }
 
 function parseRequest(argv = []) {
+  if (argv[0] === 'codex-native' || (argv[0] === 'build' && argv[1] === 'codex-native')) {
+    return {
+      ok: false,
+      status: 64,
+      error: 'codex-native was retired by ADR-0045; Codex installs dhpk from dist/plugin (codex plugin add dhpk@dhpk)',
+    };
+  }
   const positional = [];
   let help = false;
   const options = { json: false, output: null, version: null, manifest: null, skillIds: [], standaloneSkillIds: [] };
@@ -249,44 +243,27 @@ function runtime(root, request) {
       receiptStandaloneSkillIds = Array.isArray(receipt.requestedStableIds) ? receipt.requestedStableIds : [];
     } catch (_) { /* validation reports the missing/invalid receipt later */ }
   }
-  const legacyCodexReceipt = request.surface === 'codex-native'
-    && recognizesLegacyCodexNativeReceipt({ receipt, root, inventory });
   const standaloneSkillIds = request.options.standaloneSkillIds.length > 0
     ? request.options.standaloneSkillIds
     : (receiptSelectionMode === 'standalone' ? receiptStandaloneSkillIds : []);
   const standalone = standaloneSkillIds.length > 0;
   const defaultToCommon = request.operation === 'generate' || request.operation === 'preview' || request.options.skillIds.length > 0;
-  const defaultProfileId = request.surface === 'codex-native' ? CODEX_NATIVE_PROFILE_ID : 'common';
-  const profileId = standalone ? null : legacyCodexReceipt
-    ? CODEX_NATIVE_PROFILE_ID
-    : receiptProfileId || ((defaultToCommon || (request.surface === 'codex-native' && request.operation === 'verify')) ? defaultProfileId : null);
+  const profileId = standalone ? null : receiptProfileId || (defaultToCommon ? 'common' : null);
   let profileSelection = null;
-  if (profileId || request.options.skillIds.length > 0 || standalone) {
-    const selectionProfileId = profileId || 'common';
-    if (request.surface === 'codex-native'
-      && selectionProfileId === CODEX_NATIVE_PROFILE_ID
-      && request.options.skillIds.length === 0
-      && !standalone) {
-      profileSelection = resolveCodexNativeProfileSelection({ root, inventory, profiles, moduleCatalog });
-    } else {
-      const supportedStableIds = request.surface === 'codex-native'
-        ? inventory.skills.filter((entry) => Array.isArray(entry.surfaces) && entry.surfaces.includes('codex-native')).map((entry) => entry.id)
-        : null;
-      const resolved = resolveCapabilitySurfaceSelection({
-        supportedStableIds,
-        inventory,
-        profiles,
-        moduleCatalog,
-        profileId: standalone ? null : selectionProfileId,
-        skillIds: request.options.skillIds,
-        standaloneSkillIds: standaloneSkillIds.length > 0 ? standaloneSkillIds : undefined,
-        surface: request.surface,
-        sourceInputs: { profileId: standalone ? null : selectionProfileId, skillIds: request.options.skillIds, standaloneSkillIds },
-        policyVersion: inventory.profile_policy && inventory.profile_policy.version,
-      });
-      if (!resolved.ok) throw new Error(resolved.error.message);
-      profileSelection = resolved.value;
-    }
+  if (profileId || standalone) {
+    const resolved = resolveCapabilitySurfaceSelection({
+      inventory,
+      profiles,
+      moduleCatalog,
+      profileId,
+      skillIds: request.options.skillIds,
+      standaloneSkillIds: standalone ? standaloneSkillIds : undefined,
+      surface: request.surface,
+      sourceInputs: { profileId, skillIds: request.options.skillIds, standaloneSkillIds },
+      policyVersion: inventory.profile_policy && inventory.profile_policy.version,
+    });
+    if (!resolved.ok) throw new Error(resolved.error.message);
+    profileSelection = resolved.value;
   }
   const sourceCommit = resolveSourceCommit(root);
   const targetTree = resolveGeneratedFromTree(root, sourceCommit);
@@ -335,40 +312,6 @@ function mergeReceipt(surface, output, result, context) {
   return { ok: result.ok && errors.length === 0, details: { ...result.details, errors } };
 }
 
-function ancestryCrossesShallowBoundary({ root, sourceCommit }, availableGeneratedInput) {
-  const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  try {
-    if (git(['rev-parse', '--is-shallow-repository']) !== 'true') return false;
-    const shallowPath = path.resolve(root, git(['rev-parse', '--git-path', 'shallow']));
-    const shallowRoots = new Set(fs.readFileSync(shallowPath, 'utf8').trim().split('\n'));
-    let commonBases = [];
-    if (availableGeneratedInput) {
-      const bases = spawnSync('git', ['merge-base', '--all', sourceCommit, availableGeneratedInput], { cwd: root, encoding: 'utf8' });
-      if (bases.status === 0) commonBases = bases.stdout.trim().split('\n');
-      else if (bases.status !== 1) return false;
-    }
-    // Boundaries below a visible common base cannot conceal a missing path
-    // to the generated input. A boundary on another arm may still conceal it.
-    const visibleRoots = git(['rev-list', '--max-parents=0', sourceCommit,
-      ...commonBases.map((base) => `^${base}`), '--']).split('\n');
-    return visibleRoots.some((commit) => shallowRoots.has(commit));
-  } catch (_) {
-    return false;
-  }
-}
-
-function missingGeneratedHistory(context, errors, generatedInput) {
-  const unresolvedCommit = 'provenance generated-input commit cannot be resolved in target checkout';
-  const unresolvedAncestry = 'provenance generated-input ancestry cannot be verified in target checkout';
-  const allowed = new Set([
-    unresolvedCommit, unresolvedAncestry, GENERATED_INPUT_NOT_ANCESTOR, CODEX_DETERMINISTIC_DRIFT,
-  ]);
-  const historyGap = (errors.includes(unresolvedCommit) && errors.includes(unresolvedAncestry))
-    || errors.includes(GENERATED_INPUT_NOT_ANCESTOR);
-  const availableGeneratedInput = errors.includes(GENERATED_INPUT_NOT_ANCESTOR) ? generatedInput : null;
-  return historyGap && errors.every((error) => allowed.has(error)) && ancestryCrossesShallowBoundary(context, availableGeneratedInput);
-}
-
 function assertOwnedGenerationTarget(surface, output) {
   const stat = lstatOrNull(output);
   if (!stat) return;
@@ -411,56 +354,6 @@ function runCursor(operation, context) {
   }
   const validation = verifyCursorPackage({ packageRoot: context.output, stage: 'structural', inventory: context.inventory }).structural;
   return mergeReceipt('cursor-plugin', context.output, { ok: validation.ok, details: { warnings: validation.warnings, errors: validation.errors } }, context);
-}
-
-function runCodex(operation, context) {
-  if (operation === 'generate' || operation === 'preview') {
-    const compiledProjection = compileNativePackage({ inventory: context.inventory, root: context.root, outDir: context.output, name: 'dhpk', version: context.version, sourceCommit: context.sourceCommit, profileSelection: context.profileSelection, publication: context.publication });
-    const result = materializeNativePackage({ inventory: context.inventory, root: context.root, outDir: context.output, name: 'dhpk', version: context.version, sourceCommit: context.sourceCommit, compiledProjection, profileSelection: context.profileSelection, publication: context.publication });
-    const validation = verifyNativePackage({ packageRoot: context.output, inventory: context.inventory, sourceRoot: context.root, stage: 'structural', profileSelection: context.profileSelection });
-    return mergeReceipt('codex-native', context.output, { ok: validation.ok, details: { skillCount: result.skillIds.length, errors: validation.errors } }, context);
-  }
-  if (operation === 'verify') {
-    const temporary = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-codex-native-verify-'));
-    try {
-      // A receipt records the commit that materialized this projection.  It is
-      // provenance, not source content: comparing it to the command's current
-      // HEAD would make every later commit look like package drift.
-      const receipt = readJson(path.join(context.output, 'provenance.json'));
-      const sourceCommit = receipt.sourceCommit;
-      const compiledProjection = compileNativePackage({ inventory: context.inventory, root: context.root, outDir: temporary, name: 'dhpk', version: context.version, sourceCommit, profileSelection: context.profileSelection });
-      materializeNativePackage({ inventory: context.inventory, root: context.root, outDir: temporary, name: 'dhpk', version: context.version, sourceCommit, compiledProjection, profileSelection: context.profileSelection });
-      const validation = verifyNativePackage({ packageRoot: context.output, inventory: context.inventory, sourceRoot: context.root, stage: 'structural', profileSelection: context.profileSelection });
-      const deterministic = fingerprintNative(temporary) === fingerprintNative(context.output);
-      const merged = mergeReceipt('codex-native', context.output, {
-        ok: validation.ok && deterministic,
-        details: { deterministic: deterministic ? 'PASS' : 'FAIL', errors: [...validation.errors, ...(deterministic ? [] : [CODEX_DETERMINISTIC_DRIFT])] },
-      }, context);
-      // Missing provenance history is a checkout prerequisite, not evidence
-      // that the tracked package is inconsistent. Keep other diagnostics
-      // (including malformed receipts and real drift) as failures.
-      if (missingGeneratedHistory(context, merged.details.errors, receipt.generatedFromCommit || sourceCommit)) {
-        return {
-          ...merged,
-          blocked: true,
-          details: {
-            ...merged.details,
-            deterministic: 'BLOCKED',
-            reason: 'full history required (run `git fetch --unshallow`)',
-            errors: merged.details.errors.filter((error) => error !== CODEX_DETERMINISTIC_DRIFT)
-              .map((error) => error === GENERATED_INPUT_NOT_ANCESTOR
-                ? 'provenance generated-input ancestry cannot be verified across a shallow boundary'
-                : error),
-          },
-        };
-      }
-      return merged;
-    } finally {
-      fs.rmSync(temporary, { recursive: true, force: true });
-    }
-  }
-  const validation = verifyNativePackage({ packageRoot: context.output, inventory: context.inventory, sourceRoot: context.root, stage: 'structural', profileSelection: context.profileSelection });
-  return mergeReceipt('codex-native', context.output, { ok: validation.ok, details: { errors: validation.errors } }, context);
 }
 
 function runAgy(operation, context) {

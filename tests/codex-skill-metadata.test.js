@@ -167,7 +167,7 @@ test('direct supporting assets stay byte-identical to canonical sources', () => 
     const source = path.join(ROOT, entry.source);
     const projected = projectionPath(entry);
     assert.ok(Buffer.from(fs.readFileSync(source)).equals(Buffer.from(fs.readFileSync(projected))),
-      `${entry.id} drifted from ${entry.source}`);
+      `${entry.id} drifted from ${entry.source}; run \`npm run gen:fixpoint\` (never hand-edit codex/supporting)`);
   }
 });
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-// PACKAGE-gate version parity (task 3.2): validates the version recorded in
-// the TRACKED codex-native publication artifact at plugins/dhpk/ — the exact
-// artifact a consumer installs — rather than a disposable temp candidate
+// PACKAGE-gate version parity validates the version recorded in the tracked
+// Portable Core package at dist/plugin/ — the artifact a Codex consumer
+// installs — rather than a disposable temp candidate
 // materialized fresh at whatever version is passed on the command line
 // (which would trivially "pass" regardless of what the tracked tree actually
 // contains). Name kept for minimal call-site churn (scripts/release/package-gate.js);
@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const { SEMVER_PATTERN } = require('../lib/release-parity');
+const { validatePortableCoreProvenance } = require('../build/check-package');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
 
@@ -23,7 +24,9 @@ function parseArgs(argv) {
   const args = { root: DEFAULT_ROOT };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--version') args.version = argv[++i];
+    else if (argv[i].startsWith('--version=')) args.version = argv[i].slice('--version='.length);
     else if (argv[i] === '--repo-root') args.root = argv[++i];
+    else if (argv[i].startsWith('--repo-root=')) args.root = argv[i].slice('--repo-root='.length);
   }
   return args;
 }
@@ -34,32 +37,33 @@ if (!args.version || !SEMVER_PATTERN.test(args.version)) {
   process.exit(2);
 }
 
-const pkgDir = path.join(args.root, 'plugins', 'dhpk');
+const pkgDir = path.join(args.root, 'dist', 'plugin');
 const manifestPath = path.join(pkgDir, '.codex-plugin', 'plugin.json');
 const provenancePath = path.join(pkgDir, 'provenance.json');
 
 if (!fs.existsSync(manifestPath)) {
-  console.error(`verify-staged-package-version: tracked manifest not found at ${manifestPath}`);
+  console.error(`verify-staged-package-version: tracked Portable Core manifest not found at ${manifestPath}`);
   process.exit(1);
 }
 if (!fs.existsSync(provenancePath)) {
-  console.error(`verify-staged-package-version: tracked provenance.json not found at ${provenancePath}`);
+  console.error(`verify-staged-package-version: tracked Portable Core provenance.json not found at ${provenancePath}`);
   process.exit(1);
 }
 
-const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
+const validation = validatePortableCoreProvenance(pkgDir, args.version);
+if (!validation.ok) {
+  for (const error of validation.errors) console.error(`verify-staged-package-version: ${error}`);
+  process.exit(1);
+}
+const provenance = validation.provenance;
 
 const errors = [];
-if (manifest.version !== args.version) {
-  errors.push(`tracked manifest version '${manifest.version}' does not match target '${args.version}'`);
-}
 if (provenance.sourceVersion !== args.version) {
-  errors.push(`tracked provenance sourceVersion '${provenance.sourceVersion}' does not match target '${args.version}'`);
+  errors.push(`tracked Portable Core provenance sourceVersion '${provenance.sourceVersion}' does not match target '${args.version}'`);
 }
 
 if (errors.length > 0) {
   for (const e of errors) console.error(`verify-staged-package-version: ${e}`);
   process.exit(1);
 }
-console.log(`verify-staged-package-version: PASS (tracked package version ${manifest.version})`);
+console.log(`verify-staged-package-version: PASS (tracked Portable Core package version ${provenance.sourceVersion})`);

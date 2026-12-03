@@ -760,18 +760,21 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
 
 #### 14. lesson-learn（Session log 回顧）
 
-- **定位**：僅限明確呼叫、針對 Claude Code 與 Codex session log 的回顧。找出你必須糾正、重複說明或提醒 agent 的事項，並提出附 session-id 證據、已排序的環境改進建議。不審查 diff、不診斷單一失敗，也不套用修正。
-- **呼叫語法**：`/dhpk:lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+- **定位**：僅限明確呼叫、針對 Claude Code 與 Codex session log（日期視窗或單一／當前 session）、repo guardrail 與 `Repeat-mistake rules` 的回顧。找出你必須糾正、重複說明或提醒 agent 的事項，並依四階 **Enforcement Ladder** 提出附證據與反證條件的環境改進建議。不審查 diff、不診斷單一失敗，也不套用修正。
+- **呼叫語法**：`/dhpk:lesson-learn [--since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]] | [--session=<id|current>] [--write]`
 - **參數說明**：
 
   | 參數 | 類型 | 必填 | 說明 |
   |---|---|---|---|
-  | `--since=<YYYY-MM-DD>` | 日期 | 是 | session 視窗的第一天。 |
-  | `--until=<YYYY-MM-DD>` | 日期 | 是 | session 視窗的最後一天（含）。 |
-  | `--project=<dir>` | 字串 | 否 | 限定單一 session 專案目錄。 |
+  | `--since=<YYYY-MM-DD>` | 日期 | 否 | session 視窗的第一天（與 `--until` 成對使用）。 |
+  | `--until=<YYYY-MM-DD>` | 日期 | 否 | session 視窗的最後一天（含，與 `--since` 成對使用）。 |
+  | `--project=<dir>` | 字串 | 否 | 限定視窗模式為單一 session 專案目錄。 |
+  | `--session=<id\|current>` | 字串 | 否 | 檢視單一歷史 session ID 或 `current`（無參數時的預設模式）。 |
+  | `--write` | 布林 | 否 | 在單次模式寫入報告檔案並列出待核准 issue。 |
 
 - **實戰範例**：
   ```text
+  /dhpk:lesson-learn
   /dhpk:lesson-learn --since=2026-11-01 --until=2026-11-30
   ```
 
@@ -815,13 +818,12 @@ Generated role 可能依賴共用的 prompt-defense、trap-sheet、artifact-cont
 `supporting_assets` section mapping，複製到 `.codex/dhpk/`，並用同一份 schema-v3 receipt 追蹤。
 Runtime projection validator 會拒絕 unreachable reference 或 Claude plugin-root path。
 
-### Codex Plugin Marketplace（實驗性支援等級）
+### Codex Plugin Marketplace
 
-Repository 提供 Codex plugin manifest 與 marketplace wrapper，底層是 tracked、physical 的
-`plugins/dhpk/` publication package，由 `manifests/distribution-inventory.json` 的明確
-`codex-native` surface 產生，零 symlink。這條 route 只能使用全新的 disposable
-isolated `CODEX_HOME`，且不得建立 project-local `.codex/` projection；兩個 surface
-雖然分開發布／取得，runtime activation 仍互斥：
+Codex 從 `dist/plugin/` 的 Portable Core Public Plugin 安裝。Directory
+submission 在 checkout 外建置，repository 不再追蹤 native package。這條 route
+只能使用全新的 disposable isolated `CODEX_HOME`，且不得建立 project-local
+`.codex/` projection：
 
 ```bash
 codex plugin marketplace add hmj1026/dhpk   # or a local path during development
@@ -845,18 +847,9 @@ codex plugin remove dhpk@dhpk
 codex plugin marketplace remove dhpk
 ```
 
-`codex plugin list` 只代表管理證據，不代表安裝 cache 內的檔案可運作。真正證據是由
-`tests/codex-native-install-smoke.test.js` 驅動 CLI，在隔離的 `CODEX_HOME` 安裝精確的 tracked
-`plugins/dhpk/` artifact，刪除 source checkout，並確認 allowlisted native skill 都成為實體
-（非 symlink）檔案。Release CONSUMER gate 在有 `codex` CLI 時會執行這份證據；完整 gate model
-請看 [`docs/distribution-surfaces.zh-TW.md#codex-native-plugin-package`](./distribution-surfaces.zh-TW.md#codex-native-plugin-package)，
-以及 [Issue #88](https://github.com/hmj1026/dhpk/issues/88) 的原始追蹤。
-
-安裝 proof 是必要但不充分的證據：原生 Codex marketplace support 在另外通過升級決策前仍是
-**experimental**（見 [ADR-0006](./adr/0006-codex-native-publication-artifact.md)）。兩個
-package 分開發布／取得，但 runtime activation 互斥。Production 工作請使用
-`install-codex-skills.sh` 作為 canonical project-local sync route，不要在同一個 host
-啟用 native package。
+`codex plugin list` 只代表管理證據，不代表安裝 cache 內的檔案可運作。Production
+工作請使用 `install-codex-skills.sh` 作為 canonical project-local sync route，
+不要在同一個 host 啟用 marketplace plugin。
 
 若 native plugin 已啟用而要採用 project-local sync，請手動執行
 `codex plugin remove dhpk@dhpk`，再啟動新的 Codex session。Installer 會在
@@ -864,8 +857,6 @@ install、update、migrate 與 plan 前查詢 `codex plugin list --json`：若�
 native plugin 已 enabled，會在寫入前阻擋，`--force` 不能繞過；`--uninstall` 仍可用。
 若 query 缺少或不受支援，結果回報 `providerCheck: UNAVAILABLE`，sync 可繼續；installer
 不會自動移除 global plugin。不要刪除整個 `.codex/` 目錄。
-
-細節請看 `plugins/dhpk/README.md`。
 
 ## 遷移現有專案
 

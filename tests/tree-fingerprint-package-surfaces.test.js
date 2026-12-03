@@ -20,7 +20,6 @@ const {
   collectDirectoryEntries,
   versionBoundaryMessage,
 } = require('../scripts/lib/content-fingerprint');
-const codex = require('../scripts/lib/codex-native-package');
 const agent = require('../scripts/lib/agent-plugin-package');
 const cursor = require('../scripts/lib/cursor-plugin-package');
 
@@ -73,55 +72,6 @@ test('treeNodeFingerprint: a file prefix is its bare leaf, a directory prefix eq
   assert.strictEqual(treeNodeFingerprint(entries, 'rules'), '');
   assert.strictEqual(treeNodeFingerprint(entries, 'hooks/hooks.json/x'), '');
 });
-
-// ---------------------------------------------------------------------------
-// Codex native
-// ---------------------------------------------------------------------------
-
-function materializeCodex(outDir) {
-  const inventory = { skills: [{ ...TDD, surfaces: ['claude-core', 'codex-native'] }] };
-  return { inventory, result: codex.materializeNativePackage({ inventory, root: ROOT, outDir, version: '1.2.3', sourceCommit: 'abc123' }) };
-}
-
-test('Codex native: writer emits tree-merkle-v1 values, the marker, and the bumped generator version', () => withDir('codex', (out) => {
-  assert.strictEqual(codex.GENERATOR_VERSION, '2.4.0');
-  materializeCodex(out);
-  const provenance = readJson(path.join(out, 'provenance.json'));
-  assert.strictEqual(provenance.fingerprintAlgorithm, TREE_FINGERPRINT_ALGORITHM);
-  assert.strictEqual(provenance.generatorVersion, '2.4.0');
-  const recorded = readJson(path.join(out, 'fingerprints.json'));
-  const skillDir = path.join(out, 'skills', 'tdd-workflow');
-  assert.strictEqual(recorded['tdd-workflow'], oracleTree(skillDir));
-}));
-
-test('Codex native: fingerprintDir computes the tree recipe and rejects any other algorithm', () => withDir('codex-dir', (out) => {
-  materializeCodex(out);
-  const skillDir = path.join(out, 'skills', 'tdd-workflow');
-  assert.strictEqual(codex.fingerprintDir(skillDir), oracleTree(skillDir));
-  assert.strictEqual(codex.fingerprintDir(skillDir, { algorithm: TREE_FINGERPRINT_ALGORITHM }), oracleTree(skillDir));
-  assert.throws(() => codex.fingerprintDir(skillDir, { algorithm: 'tree-merkle-v9' }), (error) => error.message === UNKNOWN_MARKER);
-  assert.throws(() => codex.fingerprintDir(skillDir, { algorithm: 'legacy' }), /0\.70\.0 accepts only records written by 0\.69\.x/);
-}));
-
-test('Codex native: verifyNativePackage accepts the marker and fails closed on a missing, absent, or unknown marker', () => withDir('codex-verify', (out) => {
-  const { inventory } = materializeCodex(out);
-  const verify = () => codex.verifyNativePackage({ packageRoot: out, inventory, sourceRoot: ROOT, stage: 'structural' });
-  assert.strictEqual(verify().ok, true, verify().errors.join('; '));
-  const provenancePath = path.join(out, 'provenance.json');
-  const provenance = readJson(provenancePath);
-  const expectFailClosed = (message, label) => {
-    const rejected = verify();
-    assert.strictEqual(rejected.ok, false, label);
-    assert.ok(rejected.errors.some((error) => error.includes(message)), `${label}: ${rejected.errors.join('; ')}`);
-  };
-  const { fingerprintAlgorithm: _removed, ...markerless } = provenance;
-  writeJson(provenancePath, markerless);
-  expectFailClosed(ABSENT_MARKER, 'provenance without the marker');
-  writeJson(provenancePath, { ...provenance, fingerprintAlgorithm: 'tree-merkle-v9' });
-  expectFailClosed(UNKNOWN_MARKER, 'unknown marker');
-  fs.rmSync(provenancePath);
-  expectFailClosed(ABSENT_MARKER, 'package without provenance.json');
-}));
 
 // ---------------------------------------------------------------------------
 // Agent Plugin (the AGY package holds only per-file sha256 values, row 17)

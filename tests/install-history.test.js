@@ -539,4 +539,18 @@ test('recovery history samples the selected Host and leaves unidentified version
   });
 });
 
+test('Host receipt summary reports absent when a tree-merkle-v1 receipt has no version or state', () => {
+  const { readHostReceiptSummary } = require('../scripts/lib/install-history');
+  const project = makeTempDir('dhpk-history-receipt-');
+  const hostDir = path.join(project, '.codex');
+  fs.mkdirSync(hostDir, { recursive: true });
+  const receiptPath = path.join(hostDir, '.dhpk-installed.json');
+
+  fs.writeFileSync(receiptPath, JSON.stringify({ fingerprint_algorithm: 'tree-merkle-v1' }));
+  assert.deepStrictEqual(readHostReceiptSummary(project, '.codex'), { version: null, state: 'absent' });
+
+  fs.writeFileSync(receiptPath, JSON.stringify({ fingerprint_algorithm: 'tree-merkle-v1', plugin_version: '1.2.3' }));
+  assert.deepStrictEqual(readHostReceiptSummary(project, '.codex'), { version: '1.2.3', state: 'present' });
+});
+
 run('install-history');

@@ -55,13 +55,14 @@ $flow-drive "Fix the receipt total and verify it against the receipt lines."
 $flow-drive --help
 $change-verdict pending
 $diff-review <fixed-point> [spec locator]
-$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]
+$lesson-learn [--since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]] | [--session=<id|current>] [--write]
 ```
 
 `diff-review` gives read-only Standards and Spec findings for changes since a
 commit, branch, or merge-base; `change-verdict code` wraps it. `lesson-learn`
 is explicit-only: it runs an evidence-based retrospective over agent session
-logs and proposes ranked environment improvements without applying fixes.
+logs (date window or single/current session) and repo guardrails, proposing
+ranked Enforcement Ladder improvements without applying fixes.
 
 Proposal authoring belongs to the external `$openspec-propose` owner. Git,
 release, setup, review, and maintenance skill entries are listed in

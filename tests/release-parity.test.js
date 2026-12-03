@@ -4,14 +4,15 @@
 // version-bearing manifest and the CHANGELOG.md release heading, checked
 // against one target SemVer version. Composes (does not duplicate) the
 // manifest-to-manifest parity already covered by
-// tests/codex-native-package-validate.test.js — this suite covers the target-version
-// dimension and the changelog heading, which that suite does not.
+// package validation suites cover structure; this suite covers the target-version
+// dimension and the changelog heading.
 
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { buildPackageFiles } = require('../scripts/build/build');
 const { MANIFEST_PATHS, REGENERATED_RELEASE_DIRS, checkParity } = require('../scripts/lib/release-parity');
 const { writeVersionManifests } = require('./_lib/release-manifest-fixtures');
 
@@ -50,9 +51,6 @@ function withRepo(options, callback) {
 function allAtVersion(version) {
   return {
     '.claude-plugin/plugin.json': version,
-    'plugins/dhpk/.codex-plugin/plugin.json': version,
-    'plugins/dhpk/plugin.json': version,
-    'plugins/dhpk/provenance.json': version,
     'dist/claude-marketplace/package/.claude-plugin/plugin.json': version,
     'distribution/stacks-plugin/plugin.json': version,
     'dist/claude-marketplace/stacks-package/.claude-plugin/plugin.json': version,
@@ -75,6 +73,21 @@ test('checkParity fails when a tracked Claude package manifest lags the target',
       assert.ok(result.errors.some((e) => e.includes(rel) && e.includes('1.2.2') && e.includes('1.2.3')));
     });
   }
+});
+
+test('checkParity fails when Portable Core provenance drifts from the target', () => {
+  withRepo({
+    versions: allAtVersion('1.2.3'),
+    changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
+    agyDocVersion: '1.2.3',
+  }, (root) => {
+    const rel = 'dist/plugin/provenance.json';
+    const provenance = buildPackageFiles({ version: '1.2.2' }).get('provenance.json');
+    fs.writeFileSync(path.join(root, rel), provenance.content);
+    const result = checkParity(root, '1.2.3');
+    assert.deepStrictEqual(result.errors, [`${rel}: version '1.2.2' does not match target '1.2.3'`]);
+    assert.strictEqual(result.ok, false);
+  });
 });
 
 test('checkParity ignores leftover manifests from retired Claude profile outputs', () => {
@@ -141,13 +154,10 @@ test('checkParity fails when the rendered OpenAI manifest version differs from t
   });
 });
 
-test('MANIFEST_PATHS lists retained version-bearing manifests, including native package provenance', () => {
+test('MANIFEST_PATHS lists retained version-bearing manifests', () => {
   const originalPaths = [...MANIFEST_PATHS];
   const expectedPaths = [
     '.claude-plugin/plugin.json',
-    'plugins/dhpk/.codex-plugin/plugin.json',
-    'plugins/dhpk/plugin.json',
-    'plugins/dhpk/provenance.json',
     'dist/claude-marketplace/package/.claude-plugin/plugin.json',
     'distribution/stacks-plugin/plugin.json',
     'dist/claude-marketplace/stacks-package/.claude-plugin/plugin.json',
@@ -156,6 +166,7 @@ test('MANIFEST_PATHS lists retained version-bearing manifests, including native 
     'dist/plugin/.codex-plugin/plugin.json',
     'dist/plugin/.cursor-plugin/plugin.json',
     'dist/plugin/.antigravity-plugin/plugin.json',
+    'dist/plugin/provenance.json',
     'dist/stacks/.claude-plugin/plugin.json',
     'package.json',
   ];
@@ -171,45 +182,32 @@ test('checkParity rejects a non-semver target version', () => {
   });
 });
 
-test('checkParity passes when every manifest, native package provenance, and the changelog heading match the target', () => {
+test('checkParity passes when every manifest and the changelog heading match the target', () => {
   withRepo({ versions: Object.fromEntries(MANIFEST_PATHS.map((rel) => [rel, '1.2.3'])), changelogHeading: '## 1.2.3 — 2026-07-27 — Summary', agyDocVersion: '1.2.3' }, (root) => {
     const result = checkParity(root, '1.2.3');
     assert.strictEqual(result.ok, true, JSON.stringify(result.errors));
   });
 });
 
-test('checkParity fails when native package provenance drifts from the target', () => {
-  withRepo({ versions: { '.claude-plugin/plugin.json': '1.2.3', 'plugins/dhpk/.codex-plugin/plugin.json': '1.2.3', 'plugins/dhpk/plugin.json': '1.2.3', 'plugins/dhpk/provenance.json': '1.2.2' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary', agyDocVersion: '1.2.3' }, (root) => {
-    const result = checkParity(root, '1.2.3');
-    assert.strictEqual(result.ok, false);
-    assert.ok(result.errors.some((e) => e.includes('plugins/dhpk/provenance.json') && e.includes('1.2.2') && e.includes('1.2.3')));
-  });
-});
-
 test('checkParity fails when the dhpk-stacks package manifest drifts from the target', () => {
-  withRepo({ versions: { '.claude-plugin/plugin.json': '1.2.3', 'plugins/dhpk/.codex-plugin/plugin.json': '1.2.3', 'plugins/dhpk/plugin.json': '1.2.3', 'plugins/dhpk/provenance.json': '1.2.3', 'dist/claude-marketplace/stacks-package/.claude-plugin/plugin.json': '1.2.2' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary', agyDocVersion: '1.2.3' }, (root) => {
+  withRepo({ versions: { ...allAtVersion('1.2.3'), 'dist/claude-marketplace/stacks-package/.claude-plugin/plugin.json': '1.2.2' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary', agyDocVersion: '1.2.3' }, (root) => {
     const result = checkParity(root, '1.2.3');
     assert.strictEqual(result.ok, false);
     assert.ok(result.errors.some((e) => e.includes('dist/claude-marketplace/stacks-package/.claude-plugin/plugin.json') && e.includes('1.2.2') && e.includes('1.2.3')));
   });
 });
 
-test('checkParity reports every manifest that drifts from the target, with observed values', () => {
-  withRepo({ versions: { 'plugins/dhpk/.codex-plugin/plugin.json': '1.2.4' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary', agyDocVersion: '1.2.3' }, (root) => {
+test('checkParity reports every Portable Core manifest that drifts from the target, with observed values', () => {
+  withRepo({ versions: { 'dist/plugin/.codex-plugin/plugin.json': '1.2.4' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary', agyDocVersion: '1.2.3' }, (root) => {
     const result = checkParity(root, '1.2.3');
     assert.strictEqual(result.ok, false);
-    assert.ok(result.errors.some((e) => e.includes('plugins/dhpk/.codex-plugin/plugin.json') && e.includes('1.2.4') && e.includes('1.2.3')));
+    assert.ok(result.errors.some((e) => e.includes('dist/plugin/.codex-plugin/plugin.json') && e.includes('1.2.4') && e.includes('1.2.3')));
   });
 });
 
 test('checkParity fails when the bilingual AGY generator pin lags the target', () => {
   withRepo({
-    versions: {
-      '.claude-plugin/plugin.json': '1.2.3',
-      'plugins/dhpk/.codex-plugin/plugin.json': '1.2.3',
-      'plugins/dhpk/plugin.json': '1.2.3',
-      'plugins/dhpk/provenance.json': '1.2.3',
-    },
+    versions: allAtVersion('1.2.3'),
     changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
     agyDocVersion: '1.2.2',
   }, (root) => {
@@ -269,10 +267,10 @@ test('checkParity fails when the changelog heading for the target version is mis
     test('fails and lists every mismatched surface when a manifest drifts from the tag', () => {
       const repo = mkRepo('1.2.3');
       try {
-        fs.writeFileSync(path.join(repo, 'plugins/dhpk/.codex-plugin/plugin.json'), JSON.stringify({ name: 'dhpk', version: '1.2.4' }));
+        fs.writeFileSync(path.join(repo, 'dist/plugin/.codex-plugin/plugin.json'), JSON.stringify({ name: 'dhpk', version: '1.2.4' }));
         const res = spawnSync('node', [CLI, '--repo-root', repo, '--version', '1.2.3'], { encoding: 'utf8' });
         assert.notStrictEqual(res.status, 0);
-        assert.match(res.stderr, /plugins\/dhpk\/\.codex-plugin\/plugin\.json/);
+        assert.match(res.stderr, /dist\/plugin\/\.codex-plugin\/plugin\.json/);
       } finally {
         fs.rmSync(repo, { recursive: true, force: true });
       }

@@ -2193,7 +2193,7 @@ test('Codex native-link Host Bindings count as owned project-local skills', () =
     const project = path.join(root, 'project');
     const shared = path.join(project, '.agents', 'skills', 'demo-skill');
     const dest = path.join(project, '.codex', 'skills', 'demo-skill');
-    const nativeRoot = path.join(root, 'plugins', 'dhpk');
+    const nativeRoot = path.join(root, 'dist', 'plugin');
     const nativeSkill = path.join(nativeRoot, 'skills', 'demo-skill');
     fs.mkdirSync(shared, { recursive: true });
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -2472,7 +2472,7 @@ test('native surface ownership requires a tracked content fingerprint, not prove
 });
 
 test('consumer failure evidence redacts sandbox and repository paths', () => {
-  const privateText = `installer failed at ${path.join(os.tmpdir(), 'private-project')} from ${ROOT}/plugins/dhpk Authorization: Bearer AUTH_MARKER_SHOULD_NOT_LEAK postgres://u:DB_MARKER@db.example`;
+  const privateText = `installer failed at ${path.join(os.tmpdir(), 'private-project')} from ${ROOT}/dist/plugin Authorization: Bearer AUTH_MARKER_SHOULD_NOT_LEAK postgres://u:DB_MARKER@db.example`;
   const redacted = redactEvidence(privateText, ROOT);
   assert.doesNotMatch(redacted, new RegExp(os.tmpdir().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.doesNotMatch(redacted, new RegExp(ROOT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
@@ -2483,10 +2483,10 @@ test('consumer failure evidence redacts sandbox and repository paths', () => {
 
 test('consumer failure evidence keeps repository identity when the checkout is under the sandbox', () => {
   const sandboxRoot = path.join(os.tmpdir(), `dhpk-redaction-repo-${process.pid}`);
-  const privateText = `installer failed at ${path.join(os.tmpdir(), 'private-project')} from ${sandboxRoot}/plugins/dhpk`;
+  const privateText = `installer failed at ${path.join(os.tmpdir(), 'private-project')} from ${sandboxRoot}/dist/plugin`;
   const redacted = redactEvidence(privateText, sandboxRoot);
   assert.match(redacted, /<sandbox>/);
-  assert.match(redacted, /<repo>\/plugins\/dhpk/);
+  assert.match(redacted, /<repo>\/dist\/plugin/);
 });
 
 test('Claude consumer-gate uninstalls the project-scope plugin before deleting the temp project', () => {
