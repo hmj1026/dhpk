@@ -42,6 +42,8 @@ const REGENERATED_RELEASE_DIRS = [
   'dist/claude-marketplace/package/',
   'dist/claude-marketplace/stacks-package/',
   'dist/claude-directory/package/',
+  'dist/plugin/',
+  'dist/stacks/',
 ];
 
 const CHANGELOG_FRAGMENT_DIR = 'changelog.d/';

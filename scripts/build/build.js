@@ -65,14 +65,13 @@ function provenanceFile(files, schema) {
   return { content: Buffer.from(`${JSON.stringify(document, null, 2)}\n`), mode: 0o644 };
 }
 
-function buildPackageFiles({ root = ROOT } = {}) {
-  const { version } = readJson(root, 'package.json');
+function buildPackageFiles({ root = ROOT, version = readJson(root, 'package.json').version } = {}) {
   const inventory = readJson(root, 'manifests', 'distribution-inventory.json');
   const skills = buildCoreSkills({ root });
   const files = mergeFiles(
     skills,
-    buildManifests({ root, skills }),
-    buildAgyForm({ root }),
+    buildManifests({ root, skills, version }),
+    buildAgyForm({ root, version }),
     buildClaudeExtension({ root, version }),
     buildCursorExtension({ root, inventory, version }),
   );
@@ -84,8 +83,7 @@ function buildPackageFiles({ root = ROOT } = {}) {
   return sortedByPath(files);
 }
 
-function buildStacksFiles({ root = ROOT } = {}) {
-  const { version } = readJson(root, 'package.json');
+function buildStacksFiles({ root = ROOT, version = readJson(root, 'package.json').version } = {}) {
   const files = mergeFiles(buildStacks({ root, version }));
   files.set(PROVENANCE_PATH, provenanceFile(files, STACKS_TREE.schema));
   return sortedByPath(files);
