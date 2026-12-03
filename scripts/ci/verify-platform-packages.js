@@ -274,7 +274,7 @@ function verifyCodex({ root, targetCommit, targetTree, inventory, profiles, modu
     deterministic: fingerprintMatches ? 'PASS' : 'FAIL',
     selectedSkills: generated.skillIds.length,
     selectedSkillIds: generated.skillIds,
-    errors: [...structural.errors, ...receipt.errors, ...(fingerprintMatches ? [] : ['tracked Codex native package fingerprint drifted'])],
+    errors: [...structural.errors, ...receipt.errors, ...(fingerprintMatches ? [] : ['tracked Codex native package fingerprint drifted; run `npm run gen:codex-package` from a clean commit (never hand-copy into plugins/dhpk)'])],
   };
 }
 

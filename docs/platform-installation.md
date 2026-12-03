@@ -669,9 +669,12 @@ bin/dhpk distribution agent-plugin preview \
 # The JSON output path is disposable; formal validation rejects its preview receipt.
 ```
 
-When producing the committed Public Plugin, `generate` requires a clean source
-checkout. Generate it into a new directory outside the checkout from the clean
-commit, then copy the owned output into `plugins/dhpk/` and commit once:
+When producing the committed Public Plugin, commit the source change and run
+`npm run gen:codex-package`, then commit `plugins/dhpk/`. The command does
+the steps below and does nothing when the package is current. Manual steps:
+`generate` requires a clean source checkout. Generate it into a new directory
+outside the checkout from the clean commit, then copy the owned output into
+`plugins/dhpk/` and commit once:
 
 ```bash
 packages=$(mktemp -d /tmp/dhpk-packages.XXXXXX)

@@ -61,6 +61,18 @@ GitHub Issues 是本專案的 issue tracker。依 `docs/agents/issue-tracker.md`
 
 本專案採 single-context。讀取根目錄的 `GLOSSARY.md` 和相關 `docs/adr/`。詳見 `docs/agents/domain.md`。
 
+## Repeat-mistake rules
+
+Each rule pairs with what enforces it. When a correction repeats a listed rule, move its enforcement up a level instead of adding prose.
+
+| Rule | Enforced by |
+| --- | --- |
+| Edit canonical sources, never the `codex/supporting/` copies. | `npm run gen:fixpoint` writes them; `tests/codex-skill-metadata.test.js` fails on drift. |
+| Refresh `plugins/dhpk/` only with `npm run gen:codex-package` from a clean commit, also after a merge or rebase. | `npm run check:packages` drift error names the command. |
+| Run `npm run gen:fixpoint` after an OpenSpec archive or spec sync. | `tests/format-openspec-specs.test.js` fails on heading spacing. |
+| Run `git` as the first word (`git -C <path>`), name explicit paths, and add files one by one. | bash-guard hooks block the other shapes. |
+| A merge into `develop` leaves `Closes #N` issues open; close them per [issue tracker](docs/agents/issue-tracker.md) only when the task says so. | Judgment; docs only. |
+
 ## Guidance ownership
 
 `AGENTS.md` is the only repository instruction entrypoint source. Edit it directly; `CLAUDE.md`, `codex/AGENTS.md`, and `cursor/AGENTS.md` are relative symlinks to this file. Resolve reference links from the repository root. Load [Codex guidance](codex/guidance.md) for Codex work and [Cursor guidance](cursor/guidance.md) for Cursor work; these are topic references, not separate instruction entrypoints.

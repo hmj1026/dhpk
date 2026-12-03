@@ -71,6 +71,7 @@
     "gen:marketplace": "node scripts/ci/gen-claude-marketplace-package.js",
     "gen:codex-agents": "node scripts/gen-codex-agents.js",
     "gen:fixpoint": "node scripts/ci/gen-fixpoint.js",
+    "gen:codex-package": "node scripts/ci/gen-codex-package.js",
     "gen:all": "npm run catalog:write && npm run gen:manifest && npm run gen:marketplace && npm run gen:codex-agents",
     "coverage": "node scripts/ci/run-coverage.js"
   },

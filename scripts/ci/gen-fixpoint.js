@@ -20,6 +20,8 @@ const MAX_PASSES = 5;
 // -> projections built from both.
 const GENERATORS = [
   { name: 'sync-skill-resources', args: ['scripts/ci/sync-skill-resources.js', '--write'] },
+  { name: 'sync-codex-supporting', args: ['scripts/ci/sync-codex-supporting.js', '--write'] },
+  { name: 'format-openspec-specs', args: ['scripts/ci/format-openspec-specs.js', '--write'] },
   { name: 'gen-distribution-inventory', args: ['scripts/ci/gen-distribution-inventory.js', '--refresh-supporting-digests'] },
   { name: 'catalog', args: ['scripts/ci/catalog.js', '--write'] },
   { name: 'gen-skill-usage', args: ['scripts/ci/gen-skill-usage.js', '--write'] },
@@ -29,7 +31,7 @@ const GENERATORS = [
   { name: 'gen-claude-marketplace-package', args: ['scripts/ci/gen-claude-marketplace-package.js'] },
 ];
 
-const NEXT_STEP = 'next: commit, then generate the distribution packages outside the checkout (see docs/platform-installation.md)';
+const NEXT_STEP = 'next: commit, then run `npm run gen:codex-package` to refresh plugins/dhpk (see docs/platform-installation.md)';
 
 function defaultRunner(name, args) {
   const res = spawnSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' });
