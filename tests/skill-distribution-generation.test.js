@@ -20,6 +20,7 @@ test('coverage check rejects aggregate-only data and writes only directory-autho
     const io = { write: text => output.push(text) };
     assert.strictEqual(generate({ root, argv: ['--check'], stdout: io, stderr: io }).status, 1);
     assert.match(output.join(''), /fixture|orphan/);
+    assert.match(output.join(''), /npm run gen:fixpoint/);
     assert.strictEqual(fs.readFileSync(file, 'utf8'), before);
     assert.strictEqual(generate({ root, argv: ['--write'], stdout: io, stderr: io }).status, 0);
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(file)).skills, { fixture: { entry: 'SKILL.md', references: ['references/a.md'], executable_entries: [], host_capabilities: [] } });

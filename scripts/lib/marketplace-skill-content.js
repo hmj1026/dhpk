@@ -487,7 +487,7 @@ function compileMarketplaceSkillContent({ root, inventory, publicationView, sour
 
   const addFile = ({ sourceRelative, destination, owner, skill, kind, sourcePath }) => {
     if (allowedSourcePaths && !allowedSourcePaths.has(sourceRelative)) {
-      errors.push(`${sourceRelative} is not included in the source file allowlist`);
+      errors.push(`${sourceRelative} is not included in the source file allowlist (declare it in distribution.yaml and run npm run gen:fixpoint, or commit it first)`);
       return;
     }
     const safeSource = safePath(physicalRoot, sourceRelative, `${skill.id} source`, errors);

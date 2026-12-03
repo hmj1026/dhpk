@@ -69,6 +69,7 @@ Each rule pairs with what enforces it. When a correction repeats a listed rule, 
 | --- | --- |
 | Edit canonical sources, never the `codex/supporting/` copies. | `npm run gen:fixpoint` writes them; `tests/codex-skill-metadata.test.js` fails on drift. |
 | Run `npm run gen:fixpoint` after an OpenSpec archive or spec sync. | `tests/format-openspec-specs.test.js` fails on heading spacing. |
+| Run `npm run gen:fixpoint` after editing skills, `distribution.yaml`, rules, or merging `develop`. | `npm run check:generated` (and `npm run ci`) fails on `dist/plugin`, `dist/stacks`, or `manifests/` drift, naming `npm run gen:fixpoint`. |
 | Run `git` as the first word (`git -C <path>`), name explicit paths, and add files one by one. | bash-guard hooks block the other shapes. |
 | A merge into `develop` leaves `Closes #N` issues open; close them per [issue tracker](docs/agents/issue-tracker.md) only when the task says so. | Judgment; docs only. |
 

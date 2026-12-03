@@ -22,6 +22,10 @@ const GENERATORS = [
   { name: 'sync-skill-resources', args: ['scripts/ci/sync-skill-resources.js', '--write'] },
   { name: 'sync-codex-supporting', args: ['scripts/ci/sync-codex-supporting.js', '--write'] },
   { name: 'format-openspec-specs', args: ['scripts/ci/format-openspec-specs.js', '--write'] },
+  { name: 'gen-distribution-inventory-skills', args: ['scripts/ci/gen-distribution-inventory.js', '--sync-skills'] },
+  { name: 'gen-skill-directory-coverage', args: ['scripts/ci/gen-skill-directory-coverage.js', '--write'] },
+  { name: 'gen-skill-resources', args: ['scripts/ci/gen-skill-resources.js', '--write'] },
+  { name: 'gen-command-skill-dispositions', args: ['scripts/ci/gen-command-skill-dispositions.js', '--write'] },
   { name: 'gen-distribution-inventory', args: ['scripts/ci/gen-distribution-inventory.js', '--refresh-supporting-digests'] },
   { name: 'catalog', args: ['scripts/ci/catalog.js', '--write'] },
   { name: 'gen-skill-usage', args: ['scripts/ci/gen-skill-usage.js', '--write'] },
@@ -29,9 +33,10 @@ const GENERATORS = [
   { name: 'gen-codex-agents', args: ['scripts/gen-codex-agents.js'] },
   { name: 'gen-claude-manifest', args: ['scripts/ci/gen-claude-manifest.js'] },
   { name: 'gen-claude-marketplace-package', args: ['scripts/ci/gen-claude-marketplace-package.js'] },
+  { name: 'build', args: ['scripts/build/build.js'] },
 ];
 
-const NEXT_STEP = 'next: commit, then rebuild dist/plugin with `npm run build` (see docs/platform-installation.md)';
+const NEXT_STEP = 'done: all in-checkout generated trees (including dist/plugin and dist/stacks) are current (see docs/platform-installation.md)';
 
 function defaultRunner(name, args) {
   const res = spawnSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' });

@@ -23,8 +23,8 @@ function runGenerator(kind, options = {}) {
     const drift = skillMapDrift(existing, generated, key);
     const expected = serialize(generated);
     if (!write && (drift.length || expected !== actual)) {
-      for (const item of drift) stderr.write(`FAIL [${kind}]: ${item}\n`);
-      if (!drift.length) stderr.write(`FAIL [${kind}]: ${path.relative(root, file)} byte drift\n`);
+      for (const item of drift) stderr.write(`FAIL [${kind}]: ${item} (run npm run gen:fixpoint)\n`);
+      if (!drift.length) stderr.write(`FAIL [${kind}]: ${path.relative(root, file)} byte drift (run npm run gen:fixpoint)\n`);
       return { status: 1 };
     }
     if (write) writeInventoryAtomically(file, expected);
