@@ -428,6 +428,14 @@ tag, so a workflow fix merged after tagging cannot reach it. Leave the tag in
 place unreleased, land the workflow fix on `develop`, and ship the next patch
 release; that tag carries the corrected workflow and publishes normally.
 
+A per-file test timeout (`ETIMEDOUT`) in the `release` job's "Verify bounded
+repository tests" step is different: the workflow definition is sound, and
+the same commit already passed release PR CI. Rerun all jobs of that run
+(`gh run rerun <run-id>`, never `--failed`); the tag and its workflow stay
+unchanged. Then raise that file's `TIMEOUT_HINTS` floor in `tests/run-all.js`
+on `develop`. A repeated timeout on the rerun follows the patch-release path
+above.
+
 The durable release evidence is the version, tag SHA, CI run, GitHub Release,
 and develop-reconciliation result. Session-local reports may supplement that
 evidence but are not themselves proof of publication.
