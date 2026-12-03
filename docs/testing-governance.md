@@ -123,7 +123,10 @@ The local runner defaults to `min(cpus, 4)` parallel jobs (at least 1); CI pins
 `DHPK_TEST_JOBS` explicitly. Each worker child runs with `DHPK_TEST_JOBS=1`, and
 the runner sets `DHPK_HOOK_BATCH_JOBS` per worker to
 `max(1, floor(cpus / workers))` so batched hook suites do not nest on top of the
-workers; a value you set yourself is kept. Set `DHPK_TEST_JOBS` explicitly as a
+workers; a value you set yourself is kept. When parallel workers are active and
+enough non-hook files remain, hook-replay suites run alone in a batch lane first
+so their `DHPK_HOOK_BATCH_JOBS` keeps the full CPU count instead of a per-worker
+share. Set `DHPK_TEST_JOBS` explicitly as a
 cap, for example `2` on machines with fewer than four cpus or under load. A
 typical progress-enabled run is:
 
