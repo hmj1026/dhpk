@@ -3,6 +3,7 @@
 // Lifecycle orchestration deliberately reuses the projection contracts. It is
 // read-only until a surface adapter is characterized for ArtifactStore writes.
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { sha256Hex } = require('./content-fingerprint');
 const { compileDistribution } = require('./distribution-compiler');
@@ -449,8 +450,35 @@ function unsupportedWriteResult(request) {
   });
 }
 
+function resolveSourceRoot(request, selectionConfig) {
+  const localRoot = selectionConfig.root || path.resolve(__dirname, '..', '..');
+  if (!['codex-sync', 'cursor'].includes(request.surface) || !request.source || request.source === 'local') return { root: localRoot };
+  const root = path.resolve(request.source);
+  const hostDirectory = request.surface === 'cursor' ? 'cursor' : 'codex';
+  try {
+    if (fs.statSync(root).isDirectory()
+      && fs.statSync(path.join(root, hostDirectory)).isDirectory()
+      && fs.statSync(path.join(root, 'manifests', 'distribution-inventory.json')).isFile()
+      && JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8')).name === 'dhpk') return { root };
+  } catch (_) {
+    // Missing or inaccessible explicit sources are rejected below.
+  }
+  return { root, error: `Invalid ${request.surface} source root: ${root}` };
+}
+
 function statusResult(request, inventory, selectionConfig = {}) {
-  const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
+  const { root, error } = resolveSourceRoot(request, selectionConfig);
+  if (error) {
+    const diagnostic = { surface: request.surface, scope: request.scope || 'project', code: 'INVALID_SOURCE', severity: 'blocked', message: error };
+    const surface = { surface: request.surface, state: 'BLOCKED', installed: null, enabled: null, scopes: {}, diagnostics: [diagnostic] };
+    return {
+      schema: 'dhpk.install-status.v1', mode: 'single', strict: request.strict, offline: request.offline,
+      projectRoot: request.projectRoot || null, requestedSurface: request.surface, requestedScope: request.scope,
+      source: { version: selectionConfig.sourceVersion || '0.0.0', commitSha: null, root }, request, plan: null,
+      lifecycle: { verdict: 'BLOCKED' }, summary: { verdict: 'BLOCKED', counts: { surfaces: 1, installed: 0, current: 0, stale: 0, absent: 0, blocked: 1, drift: 0, duplicates: 0 }, blockedReasons: ['INVALID_SOURCE'], driftReasons: [] },
+      surfaces: { [request.surface]: surface }, surfaceReport: surface, diagnostics: [diagnostic], remediation: [], mutation: { performed: false }, exitCode: 2,
+    };
+  }
   let plan = null;
   if (!request.all && request.surface) {
     const planRequest = request.scope ? request : { ...request, scope: defaultScope(request.surface) || 'project' };
@@ -494,7 +522,8 @@ function projectSyncResult(request, host, selectionConfig) {
   if (request.action !== 'uninstall' && !request.yes && !looksLikeProjectRoot(projectRoot)) {
     return blocked('NOT_A_PROJECT_ROOT', `'${projectRoot}' does not look like a project root`, 'Re-run with --yes to bypass this check.');
   }
-  const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
+  const { root, error } = resolveSourceRoot(request, selectionConfig);
+  if (error) return blocked('INVALID_SOURCE', error, 'Provide an existing dhpk source checkout for this surface.');
   const run = planning ? planProjectSync : applyProjectSync;
   const outcome = run({
     host,
