@@ -1,14 +1,13 @@
 'use strict';
 
 // Version-parity checks for one release target across every retained
-// version-bearing surface: the Claude plugin manifest, root Codex manifest, thin
-// Codex wrapper manifest, standard Agent Plugin, native AGY plugin, Cursor
-// Plugin manifests plus owner-scoped receipts, marketplace descriptor, the
-// tracked generated Claude marketplace package manifest, the CHANGELOG.md
-// release heading, and the bilingual AGY generator pin in platform-installation
+// version-bearing surface: the Claude plugin manifest, Portable Core host
+// manifests, standard Agent Plugin, native AGY plugin, Cursor Plugin manifests
+// plus owner-scoped receipts, marketplace descriptor, the tracked generated
+// Claude marketplace package manifest, the CHANGELOG.md release heading, and
+// the bilingual AGY generator pin in platform-installation
 // SSOT. Composes (does not replace)
-// the pairwise manifest parity already covered by
-// tests/codex-native-package-validate.test.js.
+// the pairwise manifest parity already covered by the package validation tests.
 
 const fs = require('fs');
 const path = require('path');
@@ -38,7 +37,6 @@ const AGY_GENERATOR_PIN_RE = /bin\/dhpk distribution build agy-plugin --version=
 // field-patched manifests, doc pins, and CHANGELOG.md they form the complete
 // set of paths a release-preparation commit may touch.
 const REGENERATED_RELEASE_DIRS = [
-  'plugins/dhpk/',
   'dist/claude-marketplace/package/',
   'dist/claude-marketplace/stacks-package/',
   'dist/claude-directory/package/',

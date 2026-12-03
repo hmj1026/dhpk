@@ -15,7 +15,7 @@
 //     `claude plugin install` writes to the shared global plugin cache) —
 //     absent from PATH rather than skipped silently.
 //   - Native Codex marketplace (experimental support tier, but a REAL
-//     verified proof — make-codex-plugin-distribution-install-safe): runs
+//     verified proof): runs
 //     tests/codex-native-install-smoke.test.js, which uses the real codex CLI
 //     to install dist/plugin/ (Portable Core) into a sandboxed CODEX_HOME,
 //     removes the staged marketplace, and verifies the cached skills and
@@ -35,25 +35,24 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { onDemandPackageDir, onDemandRelativeDir } = require('../lib/on-demand-packages');
+const { validatePortableCoreProvenance } = require('../build/check-package');
 const {
   VERDICTS,
   normalizeConsumerEvidence,
   matchConsumerCheckEvidence,
 } = require('../lib/release-evidence');
 const { fingerprint: fingerprintStructuredValue } = require('../lib/distribution-projection-contract');
-const { packageInventoryDigest } = require('../lib/platform-provenance');
-const { fingerprintDir } = require('../lib/codex-native-package');
 const {
   requireTreeMerkle,
   sha256Hex,
   treeFingerprint,
+  collectDirectoryEntries,
 } = require('../lib/content-fingerprint');
 const { createTraversalBudget, readFileBounded, readDirectoryEntries } = require('../lib/bounded-filesystem');
 const { collectCodexProjectionReferenceErrors } = require('../ci/_lib/codex-runtime');
 const { redactSensitiveText } = require('../lib/redaction');
 const { TIMEOUT_EXIT_CODE, hostCliProbeEvidence, runHostCliProbe } = require('../lib/host-cli-probe');
 const { inspectCodexDiscovery } = require('../lib/host-observation');
-const { loadMarketplaceHostPublication } = require('../lib/marketplace-host-publication');
 const { validateAgentPluginPackage } = require('../lib/agent-plugin-package');
 const { validateAgyPluginPackage } = require('../lib/agy-plugin-package');
 const {
@@ -365,6 +364,21 @@ function fingerprintPath(target, options = {}) {
   }
 }
 
+// Keep the discovery module's public fingerprint helper stable while the
+// retired native-package generator is removed. Portable Core uses the same
+// tree-merkle recipe for its Codex projection, with the same strict physical
+// tree checks as the former native verifier.
+function fingerprintDir(target, options = {}) {
+  requireTreeMerkle(options.algorithm === undefined ? 'tree-merkle-v1' : options.algorithm, 'fingerprintAlgorithm');
+  const budget = createTraversalBudget(options);
+  if (path.resolve(target) !== fs.realpathSync(target)) {
+    throw new Error(`cannot fingerprint symlinked root or ancestor: ${target}`);
+  }
+  const entries = collectDirectoryEntries(target, { budget, skipBytecode: true, symlinks: 'refuse' })
+    .filter((entry) => entry.type === 'file');
+  return treeFingerprint(entries);
+}
+
 // Recipe named by a receipt's `fingerprint_algorithm`: tree-merkle-v1 or a
 // throw. An absent or unrecognized value fails closed with the version-boundary
 // diagnostic naming the field and value.
@@ -446,7 +460,9 @@ function discoverCodexSurface({
     const ownershipFn = ownershipFingerprintFn || contentFingerprintFn;
     const enumerationRoot = resolveSurfaceRoot(kindRoot, {
       allowedRoots,
-      rejectSymlinkAncestors: contentFingerprintFn === fingerprintDir,
+      rejectSymlinkAncestors: contentFingerprintFn === fingerprintPath
+        || contentFingerprintFn === fingerprintProjectSkill
+        || contentFingerprintFn === fingerprintDir,
     });
     const managed = manifest && manifest.managed_entries && manifest.managed_entries[kind];
     return readDirectoryEntries(enumerationRoot, { sort: true }).map((entry) => entry.name).flatMap((id) => {
@@ -598,7 +614,27 @@ function readNativePackageAlgorithm(provenance) {
   return resolveAlgorithmOrError(() => requireTreeMerkle(value, 'fingerprintAlgorithm'));
 }
 
-function discoverCodexSurfaces({ root, project, version, nativeRoot = path.join(root, 'plugins', 'dhpk') }) {
+function verifyPortableCoreFiles(packageRoot, provenance) {
+  return validatePortableCoreProvenance(packageRoot).ok
+    && provenance
+    && provenance.schema === 'dhpk.portable-core-package.v1';
+}
+
+function portableCoreEntryFingerprints(packageRoot) {
+  const expected = {};
+  for (const kind of ['skills', 'agents']) {
+    const directory = path.join(packageRoot, kind);
+    let entries;
+    try { entries = readDirectoryEntries(directory, { sort: true }); } catch (_) { continue; }
+    for (const entry of entries) {
+      const target = path.join(directory, entry.name);
+      try { expected[entry.name] = fingerprintDir(target); } catch (_) { /* discovery reports the failure */ }
+    }
+  }
+  return expected;
+}
+
+function discoverCodexSurfaces({ root, project, version, nativeRoot = path.join(root, 'dist', 'plugin') }) {
   const manifestPath = path.join(project, '.codex', '.dhpk-installed.json');
   let manifest = null;
   try { manifest = readJsonBounded(manifestPath); } catch (_) { manifest = null; }
@@ -606,7 +642,9 @@ function discoverCodexSurfaces({ root, project, version, nativeRoot = path.join(
   const provenancePath = path.join(nativeRoot, 'provenance.json');
   let provenance = null;
   try { provenance = readJsonBounded(provenancePath); } catch (_) { provenance = null; }
-  const nativeAlgorithm = readNativePackageAlgorithm(provenance);
+  const nativeAlgorithm = provenance && provenance.schema === 'dhpk.portable-core-package.v1'
+    ? { algorithm: undefined, error: null }
+    : readNativePackageAlgorithm(provenance);
   // A project with no receipt has nothing to verify by marker.
   const receiptAlgorithm = manifest
     ? resolveAlgorithmOrError(() => receiptFingerprintAlgorithm(manifest))
@@ -624,101 +662,38 @@ function discoverCodexSurfaces({ root, project, version, nativeRoot = path.join(
   });
   let nativeVersion = version;
   const nativeManifestPath = path.join(nativeRoot, '.codex-plugin', 'plugin.json');
-  try { nativeVersion = readJsonBounded(nativeManifestPath).version || version; } catch (_) { /* keep target version */ }
+  try {
+    nativeVersion = readJsonBounded(nativeManifestPath).version || version;
+  } catch (_) {
+    nativeVersion = provenance && provenance.sourceVersion ? provenance.sourceVersion : version;
+  }
   let nativeProvenance = { valid: false, current: false, packageVersion: nativeVersion, sourceVersion: null };
-  let nativeFingerprints = {};
-  const fingerprintsPath = path.join(nativeRoot, 'fingerprints.json');
+  let nativeFingerprints = portableCoreEntryFingerprints(nativeRoot);
   const inventoryPath = path.join(root, 'manifests', 'distribution-inventory.json');
   let inventory = null;
   try {
     inventory = readJsonBounded(inventoryPath);
-    nativeFingerprints = readJsonBounded(fingerprintsPath);
+    if (!(provenance && provenance.schema === 'dhpk.portable-core-package.v1')) {
+      nativeFingerprints = readJsonBounded(path.join(nativeRoot, 'fingerprints.json'));
+    }
   } catch (_) {
     inventory = null;
-    nativeFingerprints = {};
+    if (!(provenance && provenance.schema === 'dhpk.portable-core-package.v1')) nativeFingerprints = {};
   }
   if (provenance !== null) {
     try {
-      const validCommit = typeof provenance.sourceCommit === 'string' && /^[a-f0-9]{40}$/i.test(provenance.sourceCommit);
-      const validDigest = typeof provenance.inventoryDigest === 'string' && /^[a-f0-9]{64}$/i.test(provenance.inventoryDigest);
-      const validVersion = provenance.sourceVersion === nativeVersion && nativeVersion === version;
-      const selectedStableIds = Array.isArray(provenance.emittedStableIds)
-        ? provenance.emittedStableIds
-        : Array.isArray(provenance.selectedStableIds)
-          ? provenance.selectedStableIds
-          : Array.isArray(provenance.selectedSkillIds)
-            ? provenance.selectedSkillIds
-            : null;
-      const selectedSet = selectedStableIds ? new Set(selectedStableIds) : null;
-      const runtimeSupportSet = new Set(Array.isArray(provenance.runtimeSupportStableIds)
-        ? provenance.runtimeSupportStableIds
-        : []);
-      const hasMarketplacePublication = Object.prototype.hasOwnProperty.call(provenance, 'marketplacePublication');
-      let marketplacePublicationMatches = true;
-      let expectedNativeSkills;
-      if (hasMarketplacePublication) {
-        let hostPublication = null;
-        try {
-          hostPublication = loadMarketplaceHostPublication({ root, inventory, hostSurface: 'codex-native' });
-        } catch (_) { /* claimed marketplace provenance must fail closed */ }
-        if (hostPublication) {
-          expectedNativeSkills = [...hostPublication.publicEntries, ...hostPublication.hostOnly];
-          const expectedPublicEntryIds = hostPublication.publicEntries.map((skill) => skill.id).sort();
-          const expectedHostOnlyIds = hostPublication.hostOnly.map((skill) => skill.id).sort();
-          const claimedPublication = provenance.marketplacePublication;
-          marketplacePublicationMatches = Boolean(
-            claimedPublication
-            && claimedPublication.selectionDigest === hostPublication.selectionDigest
-            && JSON.stringify(claimedPublication.publicEntryIds) === JSON.stringify(expectedPublicEntryIds)
-            && JSON.stringify(claimedPublication.hostOnlyIds) === JSON.stringify(expectedHostOnlyIds)
-          );
-        } else {
-          expectedNativeSkills = [];
-          marketplacePublicationMatches = false;
-        }
-      } else {
-        expectedNativeSkills = inventory && Array.isArray(inventory.skills)
-          ? inventory.skills.filter((skill) => (
-            (skill.surfaces || []).includes('codex-native')
-            && skill.lifecycle !== 'deprecated'
-            && (!selectedSet || selectedSet.has(skill.id) || runtimeSupportSet.has(skill.id))
-          ))
-          : [];
-      }
-      const expectedNativeIds = expectedNativeSkills.map((skill) => skill.id).sort();
-      const expectedNativeNames = expectedNativeSkills.map((skill) => skill.name || skill.id).sort();
-      const selectedNativeIds = Array.isArray(provenance.materializedSkillIds)
-        ? [...provenance.materializedSkillIds].sort()
-        : Array.isArray(provenance.selectedSkillIds) ? [...provenance.selectedSkillIds].sort() : [];
-      const selectedNativeNames = Array.isArray(provenance.materializedSkillNames)
-        ? [...provenance.materializedSkillNames].sort()
-        : Array.isArray(provenance.selectedSkillNames) ? [...provenance.selectedSkillNames].sort() : [];
-      const membershipMatches = marketplacePublicationMatches
-        && JSON.stringify(selectedNativeIds) === JSON.stringify(expectedNativeIds)
-        && JSON.stringify(selectedNativeNames) === JSON.stringify(expectedNativeNames)
-        && JSON.stringify(Object.keys(nativeFingerprints).sort()) === JSON.stringify(expectedNativeNames);
-      const expectedInventoryDigest = inventory
-        ? sha256Hex(JSON.stringify(inventory))
-        : null;
-      // Pre-profile packages deliberately bind the legacy inventory contract,
-      // which excludes profile policy, standalone dependencies, and the
-      // compiler-owned project-agent projection. Accept that digest while the
-      // package carries no selection identity; profile-aware packages use the
-      // same source digest and are checked against their selected/emitted IDs
-      // above.
-      const legacyInventoryDigest = inventory ? packageInventoryDigest('codex-native', inventory) : null;
-      const inventoryMatches = Boolean(
-        (expectedInventoryDigest && provenance.inventoryDigest === expectedInventoryDigest)
-        || (legacyInventoryDigest && provenance.inventoryDigest === legacyInventoryDigest),
-      );
-      const fingerprintsWellFormed = expectedNativeNames.every((name) => /^[a-f0-9]{64}$/i.test(nativeFingerprints[name] || ''));
+      const portableCore = provenance.schema === 'dhpk.portable-core-package.v1';
+      const validCommit = portableCore;
+      const validDigest = portableCore && verifyPortableCoreFiles(nativeRoot, provenance);
+      const validVersion = portableCore && provenance.sourceVersion === version;
+      const fingerprintsWellFormed = Object.keys(nativeFingerprints).length > 0 && Object.values(nativeFingerprints).every((value) => /^[a-f0-9]{64}$/i.test(value));
       nativeProvenance = {
-        valid: Boolean(validCommit && validDigest && validVersion && inventoryMatches && membershipMatches && fingerprintsWellFormed),
-        current: Boolean(validVersion && inventoryMatches && membershipMatches),
+        valid: Boolean(validCommit && validDigest && validVersion && fingerprintsWellFormed),
+        current: Boolean(validVersion && validDigest),
         packageVersion: nativeVersion,
         sourceVersion: provenance.sourceVersion || null,
-        sourceCommit: validCommit ? provenance.sourceCommit : null,
-        inventoryDigest: validDigest ? provenance.inventoryDigest : null,
+        sourceCommit: null,
+        inventoryDigest: null,
         generatorVersion: provenance.generatorVersion || null,
       };
     } catch (_) { /* retain invalid provenance */ }

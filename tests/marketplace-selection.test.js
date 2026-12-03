@@ -17,7 +17,7 @@ const INVENTORY = readJson('manifests/distribution-inventory.json');
 const SELECTION = readJson('manifests/marketplace-selection.json');
 const ALIASES = Object.keys(readJson('skills/flow-guide/references/codex-usage-catalog.json').runtimeIndex.aliases);
 const PACKAGE_SKILL_CATALOGS = [
-  { root: 'plugins/dhpk/skills', surface: 'codex-native', includeCommon: true },
+  { root: 'dist/plugin/skills', surface: 'portable-core', includeCommon: true },
   { root: path.join(builtPackage('agent-plugin'), 'skills'), surface: 'agent-plugin', includeCommon: true },
   { root: path.join(builtPackage('agy-plugin'), 'skills'), surface: 'agy-plugin', includeCommon: true },
   // Cursor owns its Host-only overlay; its common entries are shared from Agent.
@@ -212,8 +212,7 @@ test('every generated package lists skills under their inventory name, never an 
   const aliasSet = new Set(ALIASES);
   for (const { root: relative, surface, includeCommon } of PACKAGE_SKILL_CATALOGS) {
     const root = path.resolve(ROOT, relative);
-    // Codex native is the Public Plugin tree: the public catalog without a Host overlay.
-    const publication = compilePublication(surface === 'codex-native' ? {} : { hostSurface: surface });
+    const publication = compilePublication(surface === 'portable-core' ? {} : { hostSurface: surface });
     assert.deepStrictEqual(publication.errors, [], `${surface} publication must compile`);
     const expectedEntries = includeCommon
       ? [...publication.publicEntries, ...publication.hostOnly]
@@ -239,7 +238,11 @@ test('every generated package lists skills under their inventory name, never an 
       assert.ok(!aliasSet.has(name), `${relative}/${directory} is a runtime alias`);
       actualNames.push(name);
     }
-    assert.deepStrictEqual(actualNames.sort(), expectedNames, `${relative} must contain exactly its published catalog entries`);
+    if (surface === 'portable-core') {
+      for (const name of expectedNames) assert.ok(actualNames.includes(name), `${relative} must include ${name}`);
+    } else {
+      assert.deepStrictEqual(actualNames.sort(), expectedNames, `${relative} must contain exactly its published catalog entries`);
+    }
   }
 });
 

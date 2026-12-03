@@ -10,7 +10,6 @@ const ROOT = path.resolve(__dirname, '..');
 const HOST_ADAPTERS = [
   { id: 'agent-plugin', module: 'scripts/lib/agent-plugin-package.js', compile: 'compileAgentPluginPackage', materialize: 'materializeAgentPluginPackage', verify: 'verifyAgentPluginPackage' },
   { id: 'cursor-plugin', module: 'scripts/lib/cursor-plugin-package.js', compile: 'compileCursorPackage', materialize: 'materializeCursorPackage', verify: 'verifyCursorPackage' },
-  { id: 'codex-native', module: 'scripts/lib/codex-native-package.js', compile: 'compileNativePackage', materialize: 'materializeNativePackage', verify: 'verifyNativePackage' },
   { id: 'agy-plugin', module: 'scripts/lib/agy-plugin-package.js', compile: 'compileAgyPluginPackage', materialize: 'materializeAgyPluginPackage', verify: 'verifyAgyPluginPackage' },
   { id: 'cursor-sync', module: 'scripts/lib/cursor-sync-package.js', compile: 'compileCursorSyncProjection', materialize: 'materializeCursorSyncTree', verify: 'verifyCursorSyncTree' },
   { id: 'claude-marketplace', module: 'scripts/ci/gen-claude-marketplace-package.js', compile: 'compileClaudeMarketplacePackage', materialize: 'materialize', verify: 'verifyClaudeMarketplacePackage' },

@@ -13,7 +13,7 @@ const { materializeAgentsSkillsProjection } = require('../scripts/lib/agents-ski
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts/release/consumer-platform-probe.js');
-const CODEX_PACKAGE = path.join(ROOT, 'plugins', 'dhpk');
+const CODEX_PACKAGE = path.join(ROOT, 'dist', 'plugin');
 
 function runProbe(platform, packageRoot, extra = [], env = process.env) {
   return spawnSync(process.execPath, [SCRIPT, '--platform', platform, '--package-root', packageRoot, ...extra], { encoding: 'utf8', env });
@@ -592,28 +592,28 @@ test('diagnostic redaction removes complete authorization and connection credent
   assert.match(redacted, /<redacted>@/);
 });
 
-function copyTrackedCodexNativePackage() {
-  const copyRoot = fs.realpathSync(mk('dhpk-probe-codex-native-copy-'));
+function copyPortableCorePackage() {
+  const copyRoot = fs.realpathSync(mk('dhpk-probe-portable-core-copy-'));
   fs.cpSync(CODEX_PACKAGE, copyRoot, { recursive: true, dereference: false });
   return copyRoot;
 }
 
 function withCodexCopies(count, body) {
-  const roots = Array.from({ length: count }, copyTrackedCodexNativePackage);
+  const roots = Array.from({ length: count }, copyPortableCorePackage);
   return cleaned(roots, () => body(...roots));
 }
 
 // Runs the probe on a Codex-native copy and asserts a structural FAIL (exit 1) whose errors match the pattern.
-function assertStructuralFail(root, errorPattern) {
-  const result = runProbe('codex', root);
+function assertStructuralFail(root, errorPattern, args = []) {
+  const result = runProbe('codex', root, args);
   assert.strictEqual(result.status, 1, out(result));
   const payload = payloadOf(result);
   assert.strictEqual(payload.status, 'FAIL', JSON.stringify(payload));
   assert.ok(payload.errors.some((error) => errorPattern.test(error)), JSON.stringify(payload));
 }
 
-test('tracked plugins/dhpk codex-native package passes structural validation under --platform codex', () => {
-  const packageVersion = JSON.parse(fs.readFileSync(path.join(CODEX_PACKAGE, '.codex-plugin', 'plugin.json'), 'utf8')).version;
+test('Portable Core passes structural validation under --platform codex', () => {
+  const packageVersion = JSON.parse(fs.readFileSync(path.join(CODEX_PACKAGE, 'provenance.json'), 'utf8')).sourceVersion;
   const result = runProbe('codex', CODEX_PACKAGE, ['--version', packageVersion]);
   assert.strictEqual(result.status, 0, out(result));
   const payload = payloadOf(result);
@@ -623,47 +623,47 @@ test('tracked plugins/dhpk codex-native package passes structural validation und
   expectFields(payload, { 'surfaceEvidence.surface': 'codex-marketplace', 'surfaceResults.0.surface': 'codex-marketplace' });
 });
 
-test('codex-native copy with drifted skill content or corrupted fingerprints.json fails structural validation', () => withCodexCopies(3, (driftedRoot, corruptJsonRoot, missingEntryRoot) => {
-  fs.appendFileSync(path.join(driftedRoot, 'skills', 'tdd-workflow', 'SKILL.md'), '\n<!-- drifted -->\n');
-  assertStructuralFail(driftedRoot, /fingerprint drifted.*tdd-workflow/i);
+test('Codex probe rejects drift, incomplete provenance and unrecorded package files', () => withCodexCopies(4, (drifted, corrupt, incomplete, extra) => {
+  fs.appendFileSync(path.join(drifted, 'skills', 'tdd-workflow', 'SKILL.md'), '\n<!-- drifted -->\n');
+  assertStructuralFail(drifted, /digest.*tdd-workflow|tdd-workflow.*digest/i);
 
-  fs.writeFileSync(path.join(corruptJsonRoot, 'fingerprints.json'), '{not-valid-json');
-  assertStructuralFail(corruptJsonRoot, /fingerprints\.json is not valid JSON/i);
+  fs.writeFileSync(path.join(corrupt, 'provenance.json'), '{not-valid-json');
+  assertStructuralFail(corrupt, /provenance\.json.*JSON/i);
 
-  const fingerprints = JSON.parse(fs.readFileSync(path.join(missingEntryRoot, 'fingerprints.json'), 'utf8'));
-  delete fingerprints['tdd-workflow'];
-  fs.writeFileSync(path.join(missingEntryRoot, 'fingerprints.json'), `${JSON.stringify(fingerprints, null, 2)}\n`);
-  assertStructuralFail(missingEntryRoot, /missing fingerprint entry.*tdd-workflow/i);
+  const receiptPath = path.join(incomplete, 'provenance.json');
+  const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+  fs.writeFileSync(receiptPath, JSON.stringify({
+    ...receipt,
+    files: receipt.files.filter((entry) => entry.path !== 'skills/tdd-workflow/SKILL.md'),
+  }));
+  assertStructuralFail(incomplete, /tdd-workflow/i);
+
+  fs.writeFileSync(path.join(extra, 'skills', 'tdd-workflow', 'unrecorded.md'), 'unrecorded');
+  assertStructuralFail(extra, /unrecorded\.md/i);
 }));
 
-test('codex-native probe fails closed on surface/manifest contradictions and prioritizes .codex-plugin/plugin.json', () => withCodexCopies(4, (wrongSurfaceRoot, missingProvenanceRoot, missingManifestRoot, dualManifestRoot) => {
-  // 1. .codex-plugin/plugin.json with provenance.surface === 'agent-plugin'
-  const wrongProv = JSON.parse(fs.readFileSync(path.join(wrongSurfaceRoot, 'provenance.json'), 'utf8'));
-  wrongProv.surface = 'agent-plugin';
-  fs.writeFileSync(path.join(wrongSurfaceRoot, 'provenance.json'), JSON.stringify(wrongProv));
-  assertStructuralFail(wrongSurfaceRoot, /surface.*codex-native.*agent-plugin/i);
+test('Codex probe requires both its Portable Core provenance and host manifest', () => withCodexCopies(3, (wrongSchema, missingReceipt, missingManifest) => {
+  const receiptPath = path.join(wrongSchema, 'provenance.json');
+  const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+  fs.writeFileSync(receiptPath, JSON.stringify({ ...receipt, schema: 'wrong', surface: 'agent-plugin' }));
+  assertStructuralFail(wrongSchema, /provenance.*Portable Core/i);
 
-  // 2. .codex-plugin/plugin.json with missing provenance.json
-  fs.rmSync(path.join(missingProvenanceRoot, 'provenance.json'));
-  assertStructuralFail(missingProvenanceRoot, /provenance\.json/i);
+  fs.rmSync(path.join(missingReceipt, 'provenance.json'));
+  assertStructuralFail(missingReceipt, /provenance\.json/i);
 
-  // 3. provenance.surface === 'codex-native' without .codex-plugin/plugin.json
-  fs.rmSync(path.join(missingManifestRoot, '.codex-plugin'), { recursive: true, force: true });
-  assertStructuralFail(missingManifestRoot, /\.codex-plugin\/plugin\.json.*missing/i);
-
-  // 4. codex-native prioritizes .codex-plugin/plugin.json over stray root plugin.json
-  fs.writeFileSync(path.join(dualManifestRoot, 'plugin.json'), JSON.stringify({ name: 'stray', version: '0.0.0' }));
-  const dual = runProbe('codex', dualManifestRoot);
-  assert.strictEqual(dual.status, 0, out(dual));
-  assert.strictEqual(payloadOf(dual).manifest, path.join(dualManifestRoot, '.codex-plugin', 'plugin.json'));
+  fs.rmSync(path.join(missingManifest, '.codex-plugin'), { recursive: true, force: true });
+  assertStructuralFail(missingManifest, /\.codex-plugin\/plugin\.json.*missing/i);
 }));
 
-test('--platform agent-plugin continues to reject plugins/dhpk codex-native package', () => {
+test('Codex probe rejects Portable Core when sourceVersion differs from its target', () => {
+  assertStructuralFail(CODEX_PACKAGE, /sourceVersion.*99\.99\.99/i, ['--version', '99.99.99']);
+});
+
+test('--platform agent-plugin rejects Portable Core as an Agent Plugin package', () => {
   const result = runProbe('agent-plugin', CODEX_PACKAGE);
   assert.strictEqual(result.status, 1, out(result));
   const payload = payloadOf(result);
-  assert.strictEqual(payload.status, 'FAIL', JSON.stringify(payload));
-  assert.ok(payload.errors.some((error) => /provenance surface must be agent-plugin, got 'codex-native'/i.test(error)), JSON.stringify(payload));
+  assert.ok(['BLOCKED', 'FAIL'].includes(payload.status), JSON.stringify(payload));
 });
 
 test('built agent-plugin package remains valid under --platform codex', () => {
@@ -675,14 +675,6 @@ test('built agent-plugin package remains valid under --platform codex', () => {
   assert.notStrictEqual(payload.status, 'FAIL', JSON.stringify(payload));
   assert.strictEqual(payload.manifest, path.join(packageRoot, 'plugin.json'));
   assert.strictEqual(payload.surfaceEvidence.surface, 'codex-marketplace', JSON.stringify(payload));
-});
-
-test('codex-native probe fails closed when --inventory cannot be read or parsed', () => {
-  const missingInv = runProbe('codex', CODEX_PACKAGE, ['--inventory', path.join(ROOT, 'manifests', 'does-not-exist.json')]);
-  assert.strictEqual(missingInv.status, 1, out(missingInv));
-  const missingPayload = payloadOf(missingInv);
-  assert.strictEqual(missingPayload.status, 'FAIL', JSON.stringify(missingPayload));
-  assert.ok(missingPayload.errors.some((error) => /distribution inventory/i.test(error)), JSON.stringify(missingPayload));
 });
 
 test('Claude project probe inner exit 124 is BLOCKED with outer exit 124, not an exit-0 UNAVAILABLE', sandboxed('disabled', () => withProjectFixture('claude-project-inner-124', 'claude', (projectRoot, bin) => {

@@ -129,15 +129,6 @@ const GENERATORS = Object.freeze([
       { path: 'dist/stacks/provenance.json', read: null },
     ],
   },
-  {
-    id: 'codex-native-package',
-    command: 'bin/dhpk distribution codex-native generate',
-    outputs: [
-      { path: 'plugins/dhpk/.codex-plugin/plugin.json', read: 'version' },
-      { path: 'plugins/dhpk/plugin.json', read: 'version' },
-      { path: 'plugins/dhpk/provenance.json', read: 'sourceVersion' },
-    ],
-  },
 ]);
 
 // Manifest file names a generator must declare when found anywhere in the tree.

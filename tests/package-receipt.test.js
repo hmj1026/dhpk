@@ -17,13 +17,11 @@ const ROOT = path.join(__dirname, '..');
 const PACKAGES = [
   { surface: 'agent-plugin', root: 'plugins/dhpk-agent', order: 'key-sorted' },
   { surface: 'cursor-plugin', root: 'plugins/dhpk-cursor', order: 'insertion' },
-  { surface: 'codex-native', root: 'plugins/dhpk', order: 'insertion' },
   { surface: 'agy-plugin', root: 'plugins/dhpk-agy', order: 'key-sorted' },
 ];
 
-// The Agent, Cursor and AGY packages are built on demand; Codex native is committed.
 function packageDir(pkg) {
-  return pkg.root === 'plugins/dhpk' ? path.join(ROOT, pkg.root) : builtPackage(pkg.surface);
+  return builtPackage(pkg.surface);
 }
 
 function copyReceipt(pkg) {

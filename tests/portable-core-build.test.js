@@ -76,8 +76,8 @@ test('core skills: no text still points at a renamed references/.../SKILL.md pat
   assert.deepStrictEqual(stale, []);
 });
 
-test('core skills: the nested REFERENCE.md set matches the committed Codex package for shared skills', () => {
-  const codexRoot = path.join(ROOT, 'plugins', 'dhpk', 'skills');
+test('core skills: the nested REFERENCE.md set matches the committed Portable Core for shared skills', () => {
+  const codexRoot = path.join(ROOT, 'dist', 'plugin', 'skills');
   const skills = buildCoreSkills({ root: ROOT });
   const owner = 'tdd-workflow';
   const own = [...skills.keys()].filter((relative) => relative.startsWith(`skills/${owner}/`) && NESTED_REFERENCE_MD.test(relative))

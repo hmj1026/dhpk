@@ -46,7 +46,7 @@ function gitFixture(setup, mutate, baseRef = 'develop', kindForPath = () => 'wor
   }
 }
 
-const ALL_SURFACES = ['agent-plugin', 'cursor-plugin', 'codex-native', 'agy-plugin'];
+const ALL_SURFACES = ['agent-plugin', 'cursor-plugin', 'agy-plugin'];
 const CI_PLAN_CLI = path.join(__dirname, '..', 'scripts/ci/ci-plan.js');
 const ciPlanCli = (cwd, args, env) => spawnSync(process.execPath, [CI_PLAN_CLI, ...args], { cwd, encoding: 'utf8', ...(env ? { env } : {}) });
 const cleanEnv = () => { const env = { ...process.env }; delete env.GITHUB_EVENT_PATH; return env; };
@@ -1074,7 +1074,7 @@ test('CI plan CLI writes full plans to artifacts and keeps routing outputs bound
     fields(plan, { mode: 'full', shardCount: 4, packageSurfaces: ALL_SURFACES });
     assert.ok(plan.requiredJobs.includes('macos-installer'));
     assert.deepStrictEqual(fs.readFileSync(githubOutputPath, 'utf8').trim().split('\n'), [
-      'mode=full', 'shards=[0,1,2,3]', 'macos=true', 'surfaces=["agent-plugin","cursor-plugin","codex-native","agy-plugin"]',
+      'mode=full', 'shards=[0,1,2,3]', 'macos=true', 'surfaces=["agent-plugin","cursor-plugin","agy-plugin"]',
     ]);
     assert.ok(fs.statSync(githubOutputPath).size < 1024, 'job outputs must contain only bounded routing metadata');
 
@@ -1116,7 +1116,7 @@ test('public CI plan validation rejects forged identity, missing fields, and una
 const HOOK_OWNERS = ['hooks-wiring.test.js', 'postcompact-restore.test.js', 'pre-agent-warmstart.test.js', 'pre-bash-guard.test.js', 'pre-edit-guard.test.js', 'pre-route.test.js',
   'pretool-branch-safety-dedup.test.js', 'session-end.test.js', 'session-install-health-ask.test.js', 'session-install-health-version.test.js', 'session-start.test.js',
   'stop-advisory-dispatch-graduation.test.js', 'subagent-stop-quality.test.js', 'subagent-stop-verify.test.js', 'userpromptsubmit-skill-hint.test.js', 'validate-test-hooks.test.js'];
-const ADAPTER_OWNERS = ['agy-adapt-agents.test.js', 'agy-plugin-install.test.js', 'agents-skills-package.test.js', 'codex-native-package-validate.test.js', 'cursor-plugin-package.test.js',
+const ADAPTER_OWNERS = ['agy-adapt-agents.test.js', 'agy-plugin-install.test.js', 'agents-skills-package.test.js', 'cursor-plugin-package.test.js',
   'gen-agent-plugin-package.test.js', 'gen-claude-marketplace-package.test.js', 'gen-claude-manifest.test.js', 'gen-cursor-plugin-package.test.js'];
 const putAll = (root, dir, names, content) => names.forEach((name) => put(root, `${dir}/${name}`, content));
 const identityOf = (fixture) => ({ root: fixture.root, baseSha: fixture.baseSha, headSha: fixture.headSha, checkoutSha: fixture.checkoutSha, baseRef: 'develop', classification: fixture.classification });

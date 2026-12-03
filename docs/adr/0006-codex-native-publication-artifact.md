@@ -1,6 +1,8 @@
 # Publish Codex native skills as an inventory-generated package
 
-Status: accepted
+Status: superseded by ADR-0045
+
+See [ADR-0045 — One Portable Core with per-Host extensions](0045-one-portable-core-with-per-host-extensions.md).
 
 dhpk will publish its native Codex marketplace surface from a generated
 physical package at `plugins/dhpk/`, using an explicit `codex-native`

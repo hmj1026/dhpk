@@ -58,7 +58,7 @@ progression remains configured.
 | Inventory SSOT | `manifests/distribution-inventory.json` schema v2 |
 | Module projection | Inventory-selected relative symlinks under `modules/*/skills/` |
 | Codex project projection | Direct `.agents/skills/` discovery ([ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)) plus physical `.codex/agents/*.toml` and supporting assets; `--update` retires unchanged `.codex/skills/<name>` links |
-| Codex native package | Inventory-selected physical packages under `plugins/dhpk/skills/`; no symlinks |
+| Codex Public Plugin | Portable Core under `dist/plugin/`, built outside the checkout |
 | Codex project receipt | `.codex/.dhpk-installed.json` schema v3 (with `DHPK_INSTALLER_ROOT` as the explicit data-source selector per [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md), never `CLAUDE_PLUGIN_ROOT`) |
 | Claude project assets | Standalone Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json` (`dhpk.asset-receipt.v1`) via `scripts/setup/install-assets.sh` (auto-updates unchanged snapshots; timestamped backup before `--force`) |
 | Default hooks | `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SessionStart`, `SubagentStop` |
@@ -438,7 +438,7 @@ dhpk-install status --all --project-root "$PWD" --strict --json
 node scripts/ci/check-duplicate-discovery.js --project-root "$PWD"
 node scripts/ci/validate-distribution.js
 node scripts/ci/validate-openai-metadata.js
-bin/dhpk distribution codex-native verify --json
+npm run build -- --check
 node scripts/release/release-rehearsal.js --offline --json
 node tests/run-all.js
 ```

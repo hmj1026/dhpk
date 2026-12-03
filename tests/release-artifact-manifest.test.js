@@ -33,11 +33,11 @@ function resealManifest(manifest) {
   manifest.manifestFingerprint = `sha256:${crypto.createHash('sha256').update(JSON.stringify(canonical(body))).digest('hex')}`;
 }
 
-test('release artifact manifest binds all four package surfaces and validates cleanly', () => {
+test('release artifact manifest binds all on-demand package surfaces and validates cleanly', () => {
   const identity = currentIdentity();
   const manifest = buildReleaseArtifactManifest({ root: ROOT, targetCommit: identity.commit, targetTree: identity.tree, runId: 'test-run', version: '0.57.1' });
   assert.deepStrictEqual(manifest.packageSurfaces, PACKAGE_SURFACES);
-  assert.strictEqual(manifest.packages.length, 4);
+  assert.strictEqual(manifest.packages.length, 3);
   assert.ok(manifest.packages.every((entry) => entry.bindingFingerprint.startsWith('sha256:')));
   const checked = validateReleaseArtifactManifest(manifest, {
     root: ROOT,

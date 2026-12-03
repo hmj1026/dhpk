@@ -13,7 +13,6 @@ const {
   assertCleanSourceCheckout,
   resolveGeneratedFromTree,
   validateSurfaceReceipt,
-  assertRollbackOwnership,
   resolveSourceCommitOrUnknown,
   readProvenanceForValidation,
 } = require('../scripts/lib/platform-provenance');
@@ -163,12 +162,11 @@ test('installation receipt identity rejects cross-owner cleanup roots and mismat
   assert.match(errors, /fingerprints\.inventory must match inventoryDigest/);
 });
 
-test('tracked native package receipts emit the shared installation identity', () => {
+test('tracked package receipts emit the shared installation identity', () => {
   const root = path.join(__dirname, '..');
   for (const relative of [
     path.join(builtPackage('agent-plugin'), 'provenance.json'),
     path.join(builtPackage('cursor-plugin'), 'provenance.json'),
-    'plugins/dhpk/provenance.json',
     path.join(builtPackage('agy-plugin'), 'provenance.json'),
   ]) {
     const receipt = JSON.parse(fs.readFileSync(path.resolve(root, relative), 'utf8'));
@@ -288,19 +286,6 @@ test('receipt validation rejects an owner or surface swap', () => {
   assert.ok(result.errors.some((error) => /owner/i.test(error)));
 });
 
-test('rollback guard refuses to mutate a different surface owner', () => {
-  const receipt = createSurfaceReceipt({
-    surface: 'codex-native',
-    sourceVersion: '1.2.3',
-    sourceCommit: 'a'.repeat(40),
-    inventoryDigest: 'b'.repeat(64),
-    fingerprints: {},
-  });
-  assert.doesNotThrow(() => assertRollbackOwnership(receipt, 'codex-native'));
-  assert.throws(() => assertRollbackOwnership(receipt, 'agent-plugin'), /ownership|surface/i);
-});
-
-
   // Merged from tests/platform-boundary.test.js.
   {
 
@@ -311,15 +296,6 @@ test('rollback guard refuses to mutate a different surface owner', () => {
 
     const ROOT = path.join(__dirname, '..');
     const INVENTORY = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests/distribution-inventory.json'), 'utf8'));
-
-    test('Codex native package is not counted as standard Agent Plugin conformance', () => {
-      const result = validateAgentPluginPackage(path.join(ROOT, 'plugins/dhpk'));
-      assert.strictEqual(result.ok, false);
-      assert.ok(result.errors.some((error) => /plugin\.json|provenance surface/i.test(error)));
-      const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests/distribution-inventory.json'), 'utf8'));
-      assert.ok(!inventory.surfaces.includes('legacy-agent-plugin'));
-      assert.ok(inventory.surfaces.includes('codex-native'));
-    });
 
     test('Cursor native package is not accepted as a portable Agent Plugin package', () => {
       const result = validateAgentPluginPackage(builtPackage('cursor-plugin'));

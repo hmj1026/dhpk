@@ -65,7 +65,7 @@ const BUILD_ONLY_FILES = Object.freeze([
     'agent-plugin-package', 'agents-skills-package', 'agents-skills-retirement', 'agy-plugin-install',
     'agy-plugin-package', 'assertion-evidence', 'bounded-child-process', 'capability-bundle-activation',
     'changelog-fragments', 'ci-plan', 'claude-capability-bundle', 'claude-directory-reduction', 'package-reduction',
-    'codex-native-package', 'codex-role-neighbors',
+    'codex-role-neighbors',
     'command-namespace', 'cross-cli-parity', 'cursor-harness-adapt', 'cursor-plugin-package',
     'cursor-session-home', 'cursor-sync-package', 'dhpk-distribution', 'directory-plugin-conformance', 'directory-plugin-runtime',
     'discovery-budget', 'dispatch-projection', 'distribution-preview', 'file-tree',

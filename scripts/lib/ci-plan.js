@@ -11,7 +11,7 @@ const JOBS = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer',
 const LIGHT_REQUIRED = Object.freeze(['preflight', 'validate', 'lint']);
 const FULL_REQUIRED = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'lint']);
 const SELECTED_REQUIRED = Object.freeze(['preflight', 'tests', 'validate', 'lint']);
-const PACKAGE_SURFACES = Object.freeze(['agent-plugin', 'cursor-plugin', 'codex-native', 'agy-plugin']);
+const PACKAGE_SURFACES = Object.freeze(['agent-plugin', 'cursor-plugin', 'agy-plugin']);
 const FULL_GENERATED_CHECKS = Object.freeze(['claude-marketplace']);
 const KNOWN_GENERATED_CHECKS = Object.freeze([...FULL_GENERATED_CHECKS, 'portable-core']);
 // Canonical sources feeding the Portable Core package, plus its generated output.
@@ -139,7 +139,7 @@ const OWNER_GROUPS = Object.freeze([
       /^scripts\/ci\/(?:gen-(?:.*package|.*manifest|cursor-sync)|validate-agent-plugin-package|validate-directory-plugin)\.js$/i,
       /^plugins\//i,
     ],
-    tests: ['agy-adapt-agents.test.js', 'agy-plugin-install.test.js', 'agents-skills-package.test.js', 'claude-directory-reduction.test.js', 'codex-native-package-validate.test.js', 'cursor-plugin-package.test.js', 'gen-agent-plugin-package.test.js', 'gen-claude-marketplace-package.test.js', 'manual-procedure-drift.test.js', 'stacks-plugin-package.test.js', 'gen-claude-manifest.test.js', 'gen-cursor-plugin-package.test.js', 'validate-directory-plugin.test.js'],
+    tests: ['agy-adapt-agents.test.js', 'agy-plugin-install.test.js', 'agents-skills-package.test.js', 'claude-directory-reduction.test.js', 'cursor-plugin-package.test.js', 'gen-agent-plugin-package.test.js', 'gen-claude-marketplace-package.test.js', 'manual-procedure-drift.test.js', 'stacks-plugin-package.test.js', 'gen-claude-manifest.test.js', 'gen-cursor-plugin-package.test.js', 'validate-directory-plugin.test.js'],
   },
   {
     name: 'manual-procedure',
@@ -197,7 +197,6 @@ function packageSurfacesForFiles(files) {
     }
     if (/^(?:scripts\/lib\/agent(?:s)?-.*package|scripts\/ci\/(?:gen-agent-plugin-package|validate-agent-plugin-package)\.js$)/i.test(file)) surfaces.add('agent-plugin');
     if (/^(?:scripts\/lib\/cursor-.*package|scripts\/ci\/gen-cursor-plugin-package\.js$)/i.test(file)) surfaces.add('cursor-plugin');
-    if (/^(?:plugins\/dhpk\/|scripts\/lib\/codex-native-.*package|scripts\/ci\/(?:gen|verify)-codex-native-package\.js$)/i.test(file)) surfaces.add('codex-native');
     if (/^(?:scripts\/lib\/agy-.*package|scripts\/ci\/(?:gen|validate)-agy-plugin-package\.js$)/i.test(file)) surfaces.add('agy-plugin');
   }
   return PACKAGE_SURFACES.filter((surface) => surfaces.has(surface));

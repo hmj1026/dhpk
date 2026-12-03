@@ -9,8 +9,8 @@
 發布選項。Module preset 仍是獨立設定。Host 選擇與 receipt 規則請見
 [`docs/platform-installation.zh-TW.md`](./platform-installation.zh-TW.md)。
 
-已追蹤的 Codex native package 使用獨立的 `codex-native` provenance profile 綁定其已發布的
-skill ID。這是 package 產生用的身分，不會新增使用者可選的安裝 profile，也不會改變 `common` 預設。
+Codex Public Plugin 由 Portable Core 的 `dist/plugin/` 建置。這個發布身分不會新增
+使用者可選的安裝 profile，也不會改變 `common` 預設。
 
 ## 在哪裡設定
 

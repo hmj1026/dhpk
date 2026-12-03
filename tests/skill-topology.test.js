@@ -70,13 +70,12 @@ function makeTopologyFixture() {
     '../../skills/dhpk-tdd',
     path.join(root, 'codex', 'skills', 'dhpk-tdd')
   );
-  writeSkill(root, 'plugins/dhpk/skills/dhpk-tdd', 'dhpk-tdd');
   return root;
 }
 
 function topologyResult(root, inv = inventory()) {
   assert.strictEqual(typeof validateSkillTopology, 'function', 'canonical Task 1 topology validator is required');
-  return validateSkillTopology({ root, inventory: inv, nativeRoots: ['plugins/dhpk'] });
+  return validateSkillTopology({ root, inventory: inv });
 }
 
 function errorsFor(root, inv = inventory()) {
@@ -148,7 +147,7 @@ test('Claude generator publishes one flat skill root and all live ids for v2 inv
   ])), { roots: [], registeredSkillIds: [], generatedSkillIds: [] });
 });
 
-test('topology accepts one physical canonical package with relative module and Codex projections and a physical native package', () => {
+test('topology accepts one physical canonical package with relative module and Codex projections', () => {
   const root = makeTopologyFixture();
   try {
     assert.deepStrictEqual(errorsFor(root), []);
@@ -210,18 +209,16 @@ test('topology rejects duplicate live capability identities even when public nam
   }
 });
 
-test('topology rejects physical module/Codex projections, absolute/dangling/outside/wrong symlinks, and native-package symlinks', () => {
+test('topology rejects physical module/Codex projections, absolute/dangling/outside/wrong symlinks', () => {
   const root = makeTopologyFixture();
   try {
     fs.rmSync(path.join(root, 'modules', 'js', 'skills', 'dhpk-tdd'));
     writeSkill(root, 'modules/js/skills/dhpk-tdd', 'dhpk-tdd');
     fs.rmSync(path.join(root, 'codex', 'skills', 'dhpk-tdd'));
     fs.symlinkSync('/tmp/dhpk-outside', path.join(root, 'codex', 'skills', 'dhpk-tdd'));
-    fs.symlinkSync('../../skills/dhpk-tdd', path.join(root, 'plugins', 'dhpk', 'skills', 'dhpk-symlink'));
     const errors = errorsFor(root);
     assert.ok(errors.some((error) => /module/i.test(error) && /symlink|projection|physical/i.test(error)), errors.join('\n'));
     assert.ok(errors.some((error) => /absolute|outside|repository|target/i.test(error)), errors.join('\n'));
-    assert.ok(errors.some((error) => /native|symlink/i.test(error)), errors.join('\n'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

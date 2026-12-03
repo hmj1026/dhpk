@@ -33,7 +33,7 @@ function parseArgs(argv) {
   }
   args.repoRoot = path.resolve(args.repoRoot || process.cwd());
   args.projectRoot = path.resolve(args.projectRoot || args.repoRoot);
-  args.nativeRoot = path.resolve(args.nativeRoot || path.join(args.repoRoot, 'plugins', 'dhpk'));
+  args.nativeRoot = path.resolve(args.nativeRoot || path.join(args.repoRoot, 'dist', 'plugin'));
   return args;
 }
 
@@ -47,6 +47,10 @@ function readJson(file) {
 
 function inferVersion(args) {
   if (args.version) return args.version;
+  const provenance = readJson(path.join(args.nativeRoot, 'provenance.json'));
+  if (provenance?.schema === 'dhpk.portable-core-package.v1' && typeof provenance.sourceVersion === 'string') {
+    return provenance.sourceVersion;
+  }
   const native = readJson(path.join(args.nativeRoot, '.codex-plugin', 'plugin.json'));
   if (native && typeof native.version === 'string') return native.version;
   const root = readJson(path.join(args.repoRoot, '.claude-plugin', 'plugin.json'));

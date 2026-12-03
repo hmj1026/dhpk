@@ -9,8 +9,8 @@
 // Compares skill ids, agent names, hook event->script bindings, and stack
 // membership. Exit 1 when anything the old packages carried is missing from the
 // new ones; additions are reported and allowed. Takes the committed old packages
-// through git ls-files; --old-package, --public-plugin, --old-stacks,
-// --new-plugin and --new-stacks substitute a directory for fixtures.
+// through git ls-files; --old-package, --old-stacks, --new-plugin and --new-stacks
+// substitute a directory for fixtures.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,14 +22,12 @@ const CLAUDE_EXTENSION = 'com.anthropic.claude-code/';
 
 const DEFAULT_SOURCES = Object.freeze({
   oldPackage: { tracked: 'dist/claude-marketplace/package' },
-  publicPlugin: { tracked: 'plugins/dhpk' },
   oldStacks: { tracked: 'dist/claude-marketplace/stacks-package' },
   newPlugin: { directory: 'dist/plugin' },
   newStacks: { directory: 'dist/stacks' },
 });
 const OPTION_KEYS = Object.freeze({
   '--old-package': 'oldPackage',
-  '--public-plugin': 'publicPlugin',
   '--old-stacks': 'oldStacks',
   '--new-plugin': 'newPlugin',
   '--new-stacks': 'newStacks',
@@ -118,10 +116,9 @@ function category(name, before, after) {
   };
 }
 
-function compareParity({ oldPackage, publicPlugin, oldStacks, newPlugin, newStacks }) {
+function compareParity({ oldPackage, oldStacks, newPlugin, newStacks }) {
   const categories = [
     category('skills (claude package)', skillIds(oldPackage), skillIds(newPlugin)),
-    category('skills (public plugin)', skillIds(publicPlugin), skillIds(newPlugin)),
     category('agents', agentFileNames(oldPackage, 'agents/'), agentFileNames(newPlugin, `${CLAUDE_EXTENSION}agents/`)),
     category('hooks', hookBindings(oldPackage, 'hooks/hooks.json'), hookBindings(newPlugin, `${CLAUDE_EXTENSION}hooks.json`)),
     category('stack skills', skillIds(oldStacks), skillIds(newStacks)),

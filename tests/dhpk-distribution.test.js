@@ -15,12 +15,11 @@ const distribution = require('../scripts/lib/dhpk-distribution');
 const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
 const agentPackage = require('../scripts/lib/agent-plugin-package');
 const cursorPackage = require('../scripts/lib/cursor-plugin-package');
-const codexPackage = require('../scripts/lib/codex-native-package');
 const agyPackage = require('../scripts/lib/agy-plugin-package');
 const { createPreviewSourceSnapshot } = require('../scripts/lib/distribution-preview');
 
 const ROOT = path.join(__dirname, '..');
-const SURFACES = ['agent-plugin', 'cursor-plugin', 'codex-native', 'agy-plugin'];
+const SURFACES = ['agent-plugin', 'cursor-plugin', 'agy-plugin'];
 const ON_DEMAND = ['agent-plugin', 'cursor-plugin', 'agy-plugin'];
 // A preview snapshots the checkout (git archive + untracked copy); under the
 // four-way local publish gate for 0.73.0 that overran 30s and the child was
@@ -87,26 +86,17 @@ function withCleanWorktree(callback) {
   }
 }
 
-function withShallowClone(callback) {
-  const parent = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-distribution-shallow-'));
-  const checkout = path.join(parent, 'checkout');
-  try {
-    execFileSync('git', ['clone', '--depth', '1', `file://${ROOT}`, checkout], { encoding: 'utf8' });
-    // The fixture is shallow by construction, while the implementation under
-    // test is the current worktree (not yet committed into the clone).
-    fs.copyFileSync(
-      path.join(ROOT, 'scripts', 'lib', 'dhpk-distribution.js'),
-      path.join(checkout, 'scripts', 'lib', 'dhpk-distribution.js'),
-    );
-    return callback(checkout);
-  } finally {
-    fs.rmSync(parent, { recursive: true, force: true });
-  }
-}
-
 function report(result) {
   return JSON.parse(result.stdout);
 }
+
+test('retired codex-native CLI surface points to the Portable Core', () => {
+  for (const operation of ['generate', 'preview', 'validate', 'verify', '--help']) {
+    const result = invoke(['codex-native', operation]);
+    assert.strictEqual(result.status, 64, operation);
+    assert.match(result.stderr, /codex-native.*retired.*dist\/plugin/);
+  }
+});
 
 test('rejects an unknown retained surface before any package operation runs', () => {
   const result = invoke(['unknown-plugin', 'validate']);
@@ -226,24 +216,6 @@ test('a successful default-output preview reports its output path, which is kept
     assert.ok(output.startsWith(path.join(privateTmp, 'dhpk-preview-output-')), output);
     assert.ok(fs.existsSync(path.join(output, 'provenance.json')), 'the reported preview must exist for the caller');
   } finally { fs.rmSync(privateTmp, { recursive: true, force: true }); }
-});
-
-test('Codex native previews use the exact named package selection by default', () => {
-  const result = invoke(['codex-native', 'preview', '--json']);
-  assert.strictEqual(result.status, 0, result.stderr);
-  const payload = report(result);
-  assert.strictEqual(payload.verdict, 'PASS');
-  assert.strictEqual(payload.skillCount, 17);
-  const output = payload.output;
-  try {
-    const receipt = JSON.parse(fs.readFileSync(path.join(output, 'provenance.json'), 'utf8'));
-    const profileIds = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'install-profiles.json'), 'utf8'))
-      .profiles['codex-native'].skillIds;
-    assert.strictEqual(receipt.profileId, 'codex-native');
-    assert.deepStrictEqual(receipt.selectedStableIds.slice().sort(), profileIds.slice().sort());
-    assert.strictEqual(receipt.installation.profileId, 'codex-native');
-    assert.deepStrictEqual(receipt.installation.selectedStableIds.slice().sort(), profileIds.slice().sort());
-  } finally { fs.rmSync(path.dirname(output), { recursive: true, force: true }); }
 });
 
 test('generates a disposable AGY package and validates that exact output', () => {
@@ -537,7 +509,6 @@ test('standalone flow-guide materializes its declared dependency closure on ever
     const compileCases = [
       ['agent-plugin', agentPackage.compileAgentPluginPackage],
       ['cursor-plugin', cursorPackage.compileCursorPackage],
-      ['codex-native', codexPackage.compileNativePackage],
     ];
     for (const [surface, compile] of compileCases) {
       const selection = resolveCapabilitySelection({ inventory, surface, standaloneSkillIds: ['flow-guide'] });
@@ -585,98 +556,7 @@ test('keeps structural validation separate from evidence-bound verification', ()
       assert.strictEqual(payload.operation, 'verify');
       assert.strictEqual(payload.verdict, 'PASS', JSON.stringify(payload));
       assert.ok(payload.evidence, `${surface} must return verification evidence`);
-      if (surface === 'codex-native') assert.strictEqual(payload.deterministic, 'PASS', JSON.stringify(payload));
     }
-  });
-});
-
-test('blocks Codex verification when generated-input history is unavailable', () => {
-  withShallowClone((worktreeRoot) => {
-    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
-    assert.strictEqual(result.status, 1, result.stderr);
-    const payload = report(result);
-    assert.strictEqual(payload.verdict, 'BLOCKED', JSON.stringify(payload));
-    assert.strictEqual(payload.deterministic, 'BLOCKED', JSON.stringify(payload));
-    assert.match(payload.reason, /full history required.*git fetch --unshallow/i);
-    assert.match(payload.errors.join('\n'), /generated-input commit cannot be resolved/i);
-    assert.doesNotMatch(payload.errors.join('\n'), /drifted/i);
-  });
-});
-
-test('blocks a disconnected receipt commit and verifies it after deepening the checkout', () => {
-  withShallowClone((worktreeRoot) => {
-    const receipt = JSON.parse(fs.readFileSync(path.join(worktreeRoot, 'plugins', 'dhpk', 'provenance.json'), 'utf8'));
-    const generatedInput = receipt.generatedFromCommit || receipt.sourceCommit;
-    const git = (args) => execFileSync('git', args, { cwd: worktreeRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    git(['fetch', '--depth=1', 'origin', generatedInput]);
-    assert.equal(git(['rev-parse', `${generatedInput}^{commit}`]), generatedInput);
-    const blocked = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
-    assert.equal(blocked.status, 1, blocked.stderr);
-    assert.equal(report(blocked).verdict, 'BLOCKED', blocked.stdout);
-    assert.match(report(blocked).errors.join('\n'), /ancestry cannot be verified across a shallow boundary/);
-    assert.doesNotMatch(report(blocked).errors.join('\n'), /not an ancestor|drifted/);
-    const depth = Number(execFileSync('git', ['rev-list', '--count', `${generatedInput}..HEAD`], { cwd: ROOT, encoding: 'utf8' })) + 1;
-    git(['fetch', `--depth=${depth}`, 'origin']);
-    assert.equal(git(['rev-parse', '--is-shallow-repository']), 'true');
-    const fullEnough = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
-    assert.equal(fullEnough.status, 0, fullEnough.stderr || fullEnough.stdout);
-    assert.equal(report(fullEnough).verdict, 'PASS');
-  });
-});
-
-test('fails a shallow Codex checkout when package content is independently inconsistent', () => {
-  withShallowClone((worktreeRoot) => {
-    fs.appendFileSync(path.join(worktreeRoot, 'plugins', 'dhpk', 'skills', 'tdd-workflow', 'SKILL.md'), '\n<!-- drifted -->\n');
-    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
-    assert.strictEqual(result.status, 1, result.stderr);
-    const payload = report(result);
-    assert.strictEqual(payload.verdict, 'FAIL', JSON.stringify(payload));
-    assert.strictEqual(payload.deterministic, 'FAIL', JSON.stringify(payload));
-    assert.strictEqual(payload.reason, undefined);
-    assert.match(payload.errors.join('\n'), /fingerprint drifted/i);
-  });
-});
-
-test('fails a shallow Codex checkout when the available history disproves provenance ancestry', () => {
-  withShallowClone((worktreeRoot) => {
-    const git = (args) => execFileSync('git', args, { cwd: worktreeRoot, encoding: 'utf8' }).trim();
-    const tree = git(['rev-parse', 'HEAD^{tree}']);
-    const descendant = git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit-tree', tree, '-p', 'HEAD', '-m', 'Synthetic descendant']);
-    const provenancePath = path.join(worktreeRoot, 'plugins', 'dhpk', 'provenance.json');
-    const receipt = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
-    fs.writeFileSync(provenancePath, `${JSON.stringify({ ...receipt, sourceCommit: descendant, generatedFromCommit: descendant, generatedFromTree: tree }, null, 2)}\n`);
-    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
-    assert.equal(result.status, 1, result.stderr);
-    const payload = report(result);
-    assert.equal(payload.verdict, 'FAIL', result.stdout);
-    assert.match(payload.errors.join('\n'), /generated-input commit is not an ancestor/);
-  });
-});
-
-test('fails a shallow Codex checkout with a malformed provenance receipt', () => {
-  withShallowClone((worktreeRoot) => {
-    const provenancePath = path.join(worktreeRoot, 'plugins', 'dhpk', 'provenance.json');
-    const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
-    provenance.schema = 'invalid';
-    fs.writeFileSync(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`);
-    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
-    assert.strictEqual(result.status, 1, result.stderr);
-    const payload = report(result);
-    assert.strictEqual(payload.verdict, 'FAIL', JSON.stringify(payload));
-    assert.strictEqual(payload.reason, undefined);
-    assert.match(payload.errors.join('\n'), /provenance schema/i);
-  });
-});
-
-test('continues to fail Codex verification for a real package mismatch', () => {
-  withCleanWorktree((worktreeRoot) => {
-    fs.appendFileSync(path.join(worktreeRoot, 'plugins', 'dhpk', 'skills', 'tdd-workflow', 'SKILL.md'), '\n<!-- drifted -->\n');
-    const result = invoke(['codex-native', 'verify', '--json'], worktreeRoot);
-    assert.strictEqual(result.status, 1, result.stderr);
-    const payload = report(result);
-    assert.strictEqual(payload.verdict, 'FAIL', JSON.stringify(payload));
-    assert.strictEqual(payload.reason, undefined);
-    assert.match(payload.errors.join('\n'), /drifted/i);
   });
 });
 
@@ -699,8 +579,8 @@ test('build writes the package and its archive into the ignored on-demand direct
   });
 });
 
-test('build refuses surfaces that are committed Published Packages', () => {
-  const result = invoke(['build', 'codex-native', '--json']);
+test('build refuses the OpenAI submission surface', () => {
+  const result = invoke(['build', 'openai-submission', '--json']);
   assert.strictEqual(result.status, 64, result.stderr);
   assert.match(result.stderr, /build is supported only for/);
 });
@@ -718,15 +598,13 @@ test('help flags, zero args, and valid prefixes emit canonical usage on stdout w
       assert.strictEqual(result.stderr, '', label);
       assert.match(result.stdout, /^usage: dhpk distribution <surface> <operation> \[options\]/m, label);
       assert.match(result.stdout, /dhpk distribution build <surface> \[options\]/, label);
-      assert.match(result.stdout, /surfaces: openai-submission \| agent-plugin \| cursor-plugin \| codex-native \| agy-plugin/, label);
+      assert.match(result.stdout, /surfaces: openai-submission \| agent-plugin \| cursor-plugin \| agy-plugin/, label);
       assert.match(result.stdout, /operations: generate \| preview \| validate \| verify/, label);
     }
     const validPrefixes = [
       ['build', '--help'],
       ['build', '-h'],
       ['build', 'agent-plugin', '--help'],
-      ['codex-native', '--help'],
-      ['codex-native', 'validate', '--help'],
       ['agent-plugin', 'validate', '--json', '--help'],
       ['agent-plugin', 'validate', '--json', '-h'],
     ];

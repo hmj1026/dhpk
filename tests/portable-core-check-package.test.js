@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { FORBIDDEN_ROOT_ENTRIES, checkPackage } = require('../scripts/build/check-package');
+const { FORBIDDEN_ROOT_ENTRIES, checkPackage, validatePortableCoreProvenance } = require('../scripts/build/check-package');
 
 function file(content = '{}') {
   return { content: Buffer.from(content), mode: 0o644 };
@@ -38,6 +38,23 @@ function manifestWith(files, manifestPath, patch) {
   const manifest = JSON.parse(files.get(manifestPath).content.toString());
   files.set(manifestPath, file(JSON.stringify({ ...manifest, ...patch })));
   return files;
+}
+
+function writePortableFixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-portable-provenance-'));
+  const files = {
+    'skills/alpha/SKILL.md': '---\nname: alpha\n---\n',
+    '.codex-plugin/plugin.json': JSON.stringify({ name: 'dhpk', skills: './skills/' }),
+  };
+  const records = [];
+  for (const [relative, content] of Object.entries(files)) {
+    const target = path.join(dir, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+    records.push({ path: relative, sha256: require('node:crypto').createHash('sha256').update(content).digest('hex') });
+  }
+  fs.writeFileSync(path.join(dir, 'provenance.json'), `${JSON.stringify({ schema: 'dhpk.portable-core-package.v1', sourceVersion: '1.2.3', files: records })}\n`);
+  return dir;
 }
 
 test('FORBIDDEN_ROOT_ENTRIES lists exactly the spec entries', () => {
@@ -161,6 +178,34 @@ test('checkPackage fails when the Claude icon, an agent entry, or the hooks file
     assert.strictEqual(result.ok, false, field);
     assert.ok(result.violations.some((violation) => violation.rule === 'manifest-path-missing'
       && violation.entry === '.claude-plugin/plugin.json' && violation.message.includes(removed)), field);
+  }
+});
+
+test('validatePortableCoreProvenance rejects version, missing-file, and extra-file drift', () => {
+  const dir = writePortableFixture();
+  try {
+    assert.strictEqual(validatePortableCoreProvenance(dir, '1.2.3').ok, true);
+    assert.strictEqual(validatePortableCoreProvenance(dir, '9.9.9').ok, false);
+    fs.unlinkSync(path.join(dir, 'skills', 'alpha', 'SKILL.md'));
+    assert.ok(validatePortableCoreProvenance(dir, '1.2.3').errors.some((error) => error.includes('missing file')));
+    fs.writeFileSync(path.join(dir, 'extra.txt'), 'extra');
+    assert.ok(validatePortableCoreProvenance(dir, '1.2.3').errors.some((error) => error.includes('unlisted file')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('validatePortableCoreProvenance requires a non-empty sourceVersion without a target', () => {
+  const dir = writePortableFixture();
+  try {
+    const provenancePath = path.join(dir, 'provenance.json');
+    const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
+    provenance.sourceVersion = '';
+    fs.writeFileSync(provenancePath, `${JSON.stringify(provenance)}\n`);
+    assert.strictEqual(validatePortableCoreProvenance(dir).ok, false);
+    assert.ok(validatePortableCoreProvenance(dir).errors.some((error) => error.includes('sourceVersion')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

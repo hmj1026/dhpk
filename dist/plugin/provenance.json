@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "722c6482bc418b5e552f97ef0f7520c67bf64a806f875713f848b6532e0a5568"
+      "sha256": "c51b26b0e03bdfa8b904fa18a3ac85cbec89ce64ef459e173de1f696f067ca1e"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -472,7 +472,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/install-profiles.json",
-      "sha256": "05b20f473e91d3f942113e664609b06e8e70c0e81ea0259558b918bfca5d88d4"
+      "sha256": "a4815933ace6823a69e61325b16088f12ee43d4109d36854e4a902fe16b7e097"
     },
     {
       "path": "com.anthropic.claude-code/manifests/module-catalog.json",
@@ -480,7 +480,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/profile-projection-sets.json",
-      "sha256": "e2b6605c669f8c13b15777b813acc0e8ef72fce0fa88f0294b7bc68e784ef74c"
+      "sha256": "e3f52ee7697ea866ef632bce272d7d74c26b8437b723d85da1b233e68e6fb9f2"
     },
     {
       "path": "com.anthropic.claude-code/manifests/provider-model-catalog.json",
@@ -960,7 +960,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-topology.js",
-      "sha256": "5eb8cc1975f9a4d4f493eb6b61d25e3040af79c8d7d28f861428bad3bb9a7f9c"
+      "sha256": "2f7cf9bc6f5a1cdbb4f0e133f4539acab5537db19129a9cb695d609a56fb3a5a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-usage.js",
@@ -1572,7 +1572,7 @@
     },
     {
       "path": "skills/flow-drive/references/migration.md",
-      "sha256": "e52eba9ae64e0cd0bebaf39b82f446e347d9877804d018e3f2582b364030b983"
+      "sha256": "9da84c147d2c089c779e69394bde3bb0a1842a315244a19b276394cdb9ae2a05"
     },
     {
       "path": "skills/flow-drive/references/openspec-artifact-guard/REFERENCE.md",
