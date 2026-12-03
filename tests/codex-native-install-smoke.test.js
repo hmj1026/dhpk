@@ -1,20 +1,9 @@
 'use strict';
 
-// Task 4.1/4.2: clean temporary marketplace install/cache smoke test for the
-// EXACT TRACKED codex-native publication artifact at plugins/dhpk/ — copies
-// that real tracked tree (not a freshly materialized candidate) into a local
-// Codex marketplace inside a fully sandboxed CODEX_HOME (never touches the
-// real user ~/.codex), installs it via the actual `codex` CLI, then DELETES
-// the staged source tree entirely and verifies every expected codex-native
-// skill name is still discoverable as a REAL file (not a symlink) from the
-// installed cache alone — this is the exact acceptance criterion from GitHub
-// issue #88: "A clean temporary Codex plugin install loads all declared
-// skills without symlink targets," now proven against the artifact a
-// consumer actually installs, not a staged candidate generated separately
-// from it (spec.md: "Consumer proof validates the exact publication
-// artifact"). Skips (does not fail) when the `codex` CLI is unavailable,
-// since CI environments may not have it installed — this is a live-CLI
-// integration test, not a fallback substitute for it.
+// Install the repository's Portable Core package (dist/plugin/) with the
+// real Codex CLI in a temporary CODEX_HOME. Remove the staged marketplace
+// and verify the installed skill files still match the package. CI can skip
+// this live integration test when the CLI is unavailable.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -58,15 +47,14 @@ if (!codexAvailable()) {
   process.exit(0);
 }
 
-const trackedPluginDir = path.join(ROOT, 'plugins', 'dhpk');
-const trackedManifest = JSON.parse(fs.readFileSync(path.join(trackedPluginDir, '.codex-plugin', 'plugin.json'), 'utf8'));
-const trackedProvenance = JSON.parse(fs.readFileSync(path.join(trackedPluginDir, 'provenance.json'), 'utf8'));
-const expectedSkillNames = [...trackedProvenance.materializedSkillNames].sort();
+const portablePluginDir = path.join(ROOT, 'dist', 'plugin');
+const portableManifest = JSON.parse(fs.readFileSync(path.join(portablePluginDir, '.codex-plugin', 'plugin.json'), 'utf8'));
+const expectedSkillNames = fs.readdirSync(path.join(portablePluginDir, 'skills')).sort();
 
 const stageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-codex-smoke-stage-'));
 const codexHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-codex-smoke-home-'));
 const marketName = 'dhpk-smoke-market';
-const pluginName = trackedManifest.name;
+const pluginName = portableManifest.name;
 
 process.on('exit', () => {
   for (const d of [stageRoot, codexHome]) {
@@ -78,23 +66,17 @@ function codex(args) {
   return spawnSync('codex', args, { encoding: 'utf8', env: { ...process.env, CODEX_HOME: codexHome } });
 }
 
-// Stage a local marketplace: .agents/plugins/marketplace.json pointing at a
-// concrete plugin subdirectory (codex refuses a marketplace root of "./" —
-// see plugins/dhpk/README.md and openai/codex#26037), matching the real
-// repo's own marketplace-target-wrapper convention. Copies the EXACT tracked
-// artifact rather than materializing a fresh candidate — a candidate
-// generated separately from the publication artifact does not satisfy the
-// consumer-proof requirement (spec.md).
-const pluginDir = path.join(stageRoot, 'plugins', pluginName);
+// Mirror the repository marketplace's relative path to the Portable Core.
+const pluginDir = path.join(stageRoot, 'dist', 'plugin');
 fs.mkdirSync(path.dirname(pluginDir), { recursive: true });
-fs.cpSync(trackedPluginDir, pluginDir, { recursive: true });
+fs.cpSync(portablePluginDir, pluginDir, { recursive: true });
 
 fs.mkdirSync(path.join(stageRoot, '.agents', 'plugins'), { recursive: true });
 fs.writeFileSync(
   path.join(stageRoot, '.agents', 'plugins', 'marketplace.json'),
   JSON.stringify({
     name: marketName,
-    plugins: [{ name: pluginName, source: { source: 'local', path: `./plugins/${pluginName}` } }],
+    plugins: [{ name: pluginName, source: { source: 'local', path: './dist/plugin' } }],
   }, null, 2)
 );
 
@@ -133,15 +115,15 @@ test('the CLI reports an installed cache root distinct from the staged source, i
   );
 });
 
-// Withhold the source checkout entirely — the crux of issue #88.
+// Verify the cache with the staged marketplace removed.
 fs.rmSync(stageRoot, { recursive: true, force: true });
 
-test('every expected codex-native skill materialized as a real (non-symlink) file in the installed cache after the source checkout is deleted', () => {
+test('every expected Portable Core skill materialized as a real (non-symlink) file in the installed cache after the staged marketplace is deleted', () => {
   const installedSkillsDir = path.join(installedRoot, 'skills');
   assert.ok(fs.existsSync(installedSkillsDir), `installed skills/ directory missing at ${installedSkillsDir}`);
 
   const installedNames = fs.readdirSync(installedSkillsDir).sort();
-  assert.deepStrictEqual(installedNames, expectedSkillNames, 'installed skill directory names must exactly match the tracked codex-native public-name set');
+  assert.deepStrictEqual(installedNames, expectedSkillNames, 'installed skill directory names must exactly match Portable Core');
 
   assert.deepStrictEqual(findSymlinks(installedRoot), [], 'installed cache must contain zero symlinks');
 
@@ -149,16 +131,16 @@ test('every expected codex-native skill materialized as a real (non-symlink) fil
     const skillMd = path.join(installedSkillsDir, name, 'SKILL.md');
     assert.ok(fs.existsSync(skillMd) && fs.statSync(skillMd).size > 0, `${name}/SKILL.md missing or empty in installed cache`);
 
-    const sourceSkillDir = path.join(trackedPluginDir, 'skills', name);
+    const sourceSkillDir = path.join(portablePluginDir, 'skills', name);
     const installedSkillDir = path.join(installedSkillsDir, name);
     const sourceFiles = relativeFiles(sourceSkillDir);
     const installedFiles = relativeFiles(installedSkillDir);
-    assert.deepStrictEqual(installedFiles, sourceFiles, `${name}: installed relative file set must match the tracked codex-native artifact`);
+    assert.deepStrictEqual(installedFiles, sourceFiles, `${name}: installed relative file set must match Portable Core`);
     for (const relativePath of sourceFiles) {
       assert.deepStrictEqual(
         fs.readFileSync(path.join(installedSkillDir, relativePath)),
         fs.readFileSync(path.join(sourceSkillDir, relativePath)),
-        `${name}/${relativePath}: installed bytes must match the tracked codex-native artifact`,
+        `${name}/${relativePath}: installed bytes must match Portable Core`,
       );
     }
   }
