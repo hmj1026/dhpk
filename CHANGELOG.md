@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## 0.88.0 — 2026-12-03 — Bash hook bytecode cache, dedicated hook-replay test lane, and release verification hardening
+
+- **perf(hooks)** — Bash hooks now cache Python bytecode in the plugin's `scripts/hooks/_lib/__pycache__`, cutting each command gate call from about 150-250 ms to about 50 ms.
+
 ## 0.87.0 — 2026-12-03 — Portable Core package for Claude, Codex, Cursor, and AGY
 
 - **feat(portable-core)** — The Claude marketplace entries `dhpk` and `dhpk-stacks` now install from the Portable Core package (`dist/plugin`, `dist/stacks`); plugin names, skills, agents, and hooks are unchanged.
