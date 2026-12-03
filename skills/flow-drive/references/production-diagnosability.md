@@ -37,13 +37,13 @@ A signal that was never seen firing is not verified. Add a check that triggers b
 
 1. Trigger the success path and observe the success signal, with the expected fields and identifier.
 2. Trigger the failure path (a test double, fixture, injected fault, or non-production input) and observe the failure signal.
-3. If an alert or threshold depends on the signal, check that its input is present and its query or rule matches the emitted field names, using only what the task authorizes.
+3. If an alert or threshold depends on the signal, check that its input is present and its query or rule matches the emitted field names, using only what the task authorizes. If reading the alert or rule definition is not authorized, record that check as `NOT_RUN`.
 
 Prefer the cheapest place the signal can be seen: a unit or integration test that captures log output or a metrics registry, then a check in an authorized pre-production environment. Report the command, the observed signal, and its exit result. Do not run the exercise against production unless the task explicitly authorizes it.
 
 ## 4. Retain redacted evidence for a later Reproduction Check
 
-The Reproduction Check requirement of ADR-0044 stays in force: a later `failure-diagnose` run still needs a Reproduction Check before it names a cause. This design step does not replace that check. Its job is to leave material from which one can be built.
+A Reproduction Check is one check that was already run, goes red on the reported symptom, and goes green once the cause is fixed. That requirement (recorded in dhpk as ADR-0044) stays in force: a later `failure-diagnose` run still needs a Reproduction Check before it names a cause. This design step does not replace that check. Its job is to leave material from which one can be built.
 
 Retain, redacted and within the project's retention and access rules:
 
@@ -64,6 +64,8 @@ If the signal cannot be exercised, say so and never report a pass:
 | The check was not run (no environment, no authorization, out of scope) | `NOT_RUN`, with the reason |
 | The telemetry stack, environment, or capability is not available to the Host | `UNAVAILABLE`, with the reason |
 | The check ran and the signal did not fire or had wrong fields | `FAIL`, with the observed output |
+
+These values follow the skill's own vocabulary: a missing capability is `UNAVAILABLE`, a skipped check is `NOT_RUN`, and `FAIL` means the check ran and the signal was absent or malformed.
 
 Add the smallest missing input or permission that would allow the check, and who owns it. Static reading of the code or the logging statement is not evidence that the signal fires.
 
