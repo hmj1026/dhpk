@@ -760,7 +760,7 @@
       "sourcePath": "skills/flow-drive/SKILL.md",
       "destination": "skills/flow-drive/SKILL.md",
       "kind": "entry",
-      "sha256": "48d50e82f9cfbcc23fd1b29d5e82a93a9c38445c254f7c3cedfe4b96f92bfd9a"
+      "sha256": "cb7375736fa21dfbc7d674b47d545d8cba09da9041078261c1df09183b16c8f7"
     },
     {
       "skillId": "flow-drive",
@@ -776,7 +776,7 @@
       "sourcePath": "skills/flow-drive/distribution.yaml",
       "destination": "skills/flow-drive/distribution.yaml",
       "kind": "entry",
-      "sha256": "c80c46353bb1c77297559edfb7a5a927bf1e63c057a5122cc739baad322442b0"
+      "sha256": "5247c288e350ca2db3f9e4a7a20cbac45498f86943d7a446eda8a494df3e7e9a"
     },
     {
       "skillId": "code-simplify",
@@ -1265,6 +1265,14 @@
       "destination": "skills/flow-drive/references/php/references/testing-quality.md",
       "kind": "branch",
       "sha256": "f41ed61cd1aa35cb7b7fc79715dacbd3cfd6eeaf6d3066d68fc4d247e6d8e3a1"
+    },
+    {
+      "skillId": "flow-drive",
+      "ownerId": "flow-drive",
+      "sourcePath": "skills/flow-drive/references/production-diagnosability.md",
+      "destination": "skills/flow-drive/references/production-diagnosability.md",
+      "kind": "entry",
+      "sha256": "6fcd9e53d762762d6bf0f2c290fa5a4c5a458e802536d049342954d4fe237861"
     },
     {
       "skillId": "python",
@@ -2000,7 +2008,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
       "kind": "entry",
-      "sha256": "4278de98434ee00c5f53cdacdb9788f1284a7d8432f584340bd299edca0c78aa"
+      "sha256": "37a39804a6a2e78123db4be1a93d46db58a7ecbc1e3d152a30ab5f448a529de9"
     },
     {
       "skillId": "flow-guide",

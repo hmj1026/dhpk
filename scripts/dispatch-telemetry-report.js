@@ -474,6 +474,16 @@ function roundCost(cost) {
   return out;
 }
 
+// Only unambiguous descendants of known temporary directories are excluded.
+function isScratchWrite(input) {
+  if (!isRecord(input)) return false;
+  const target = input.file_path ?? input.notebook_path;
+  if (typeof target !== 'string' || !target.trim() || target.includes('\0')) return false;
+  const normalized = path.posix.normalize(target);
+  if (/^\/(?:tmp|var\/tmp|\.scratch)\/.+/.test(normalized) || /^\.scratch\/.+/.test(normalized)) return true;
+  return /^(?:~|\/[^/]+(?:\/[^/]+)*)\/\.claude\/(?:[^/]+\/)*scratchpad[^/]*\/.+/.test(normalized);
+}
+
 // Streaming writes the same message more than once; the last copy is final.
 function scanSubagent(file, skipped) {
   const byMessage = new Map();
@@ -486,7 +496,9 @@ function scanSubagent(file, skipped) {
     const ts = Date.parse(record.timestamp);
     if (!Number.isNaN(ts) && (firstTs === null || ts < firstTs)) firstTs = ts;
     if (record.type !== 'assistant' || !isRecord(record.message)) return;
-    for (const use of toolUses(record)) if (typeof use.name === 'string') tools.add(use.name);
+    for (const use of toolUses(record)) {
+      if (typeof use.name === 'string' && (!EDIT_TOOLS.has(use.name) || !isScratchWrite(use.input))) tools.add(use.name);
+    }
     const usage = isRecord(record.message.usage) ? record.message.usage : {};
     const hasUsage = USAGE_PROMPT_FIELDS.every((field) => isFiniteNumber(usage[field]));
     const input = Number(usage.input_tokens) || 0;

@@ -75,7 +75,7 @@ test('default common receipts retain canonical IDs and the platform verifier rep
       const curatedChildren = selection.skills
         .filter((entry) => entry.owner === 'flow-drive' && entry.kind !== 'entry')
         .map((entry) => byId.get(entry.id).name);
-      assert.deepStrictEqual(flowDriveReferences, ['migration.md', ...curatedChildren].sort());
+      assert.deepStrictEqual(flowDriveReferences, ['migration.md', 'production-diagnosability.md', ...curatedChildren].sort());
       assert.ok(!flowDriveReferences.includes('execution-bundle'), 'retired Flow Drive runtime resources stay absent');
       const provenance = JSON.parse(fs.readFileSync(path.join(output, 'provenance.json'), 'utf8'));
       assert.strictEqual(provenance.profileId, 'common', `${surface} must record its named default selection`);

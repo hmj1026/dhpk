@@ -508,7 +508,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
-      "sha256": "4278de98434ee00c5f53cdacdb9788f1284a7d8432f584340bd299edca0c78aa"
+      "sha256": "37a39804a6a2e78123db4be1a93d46db58a7ecbc1e3d152a30ab5f448a529de9"
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
@@ -580,7 +580,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/dispatch-telemetry-report.js",
-      "sha256": "22052a666a83b043cb77f50d97dbe1fcf027f756a84beee5811212739755786e"
+      "sha256": "66c058220bf104e05512d250b4e85d9211e512066ac346b7115a4c436fc16b0b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/fast-worker-selector.js",
@@ -1180,7 +1180,7 @@
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
-      "sha256": "f6822d6c7320c54ab9c34f558b6cf532aa9a90f6a79625d6f85c3ec9fed18d8f"
+      "sha256": "d0e09d89b9db42d480ee5e53ab2a34de3f8647e8796b0dc50d1e7f0853f523bb"
     },
     {
       "path": "com.cursor/rules/tool-routing.mdc",
@@ -1208,7 +1208,7 @@
     },
     {
       "path": "rules/model-economics.md",
-      "sha256": "e2c12a852e661add7dc4925e84b812c8e3ec23a0ffa89e7b4ddda71213d97e2c"
+      "sha256": "d2b129aa1673407f1a4f28e30e4ebe219c162ce670f5f3e9ce5c41cb9587dc5e"
     },
     {
       "path": "rules/tool-routing.md",
@@ -1560,7 +1560,7 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "48d50e82f9cfbcc23fd1b29d5e82a93a9c38445c254f7c3cedfe4b96f92bfd9a"
+      "sha256": "cb7375736fa21dfbc7d674b47d545d8cba09da9041078261c1df09183b16c8f7"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
@@ -1577,6 +1577,10 @@
     {
       "path": "skills/flow-drive/references/openspec-artifact-guard/REFERENCE.md",
       "sha256": "242a4ad870686ebeaad27b7bdf962cd8abf2ba4befb90a2269ea3c37211928b3"
+    },
+    {
+      "path": "skills/flow-drive/references/production-diagnosability.md",
+      "sha256": "6fcd9e53d762762d6bf0f2c290fa5a4c5a458e802536d049342954d4fe237861"
     },
     {
       "path": "skills/flow-drive/references/vue-2-notes/REFERENCE.md",
@@ -1668,7 +1672,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
-      "sha256": "4278de98434ee00c5f53cdacdb9788f1284a7d8432f584340bd299edca0c78aa"
+      "sha256": "37a39804a6a2e78123db4be1a93d46db58a7ecbc1e3d152a30ab5f448a529de9"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",

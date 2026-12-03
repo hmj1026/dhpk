@@ -4,7 +4,8 @@
     "entry": "SKILL.md",
     "references": [
       "agents/openai.yaml",
-      "references/migration.md"
+      "references/migration.md",
+      "references/production-diagnosability.md"
     ],
     "executable_entries": [],
     "host_capabilities": [

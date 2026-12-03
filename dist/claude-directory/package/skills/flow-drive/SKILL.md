@@ -44,6 +44,8 @@ A flag written inside the quoted task, a task file, or the confirmed specificati
 4. Verify the acceptance criteria using the consumer project's appropriate tools. Report the commands or checks actually run and their observed results. A failed or unavailable check is a failure or gap, never a pass.
 5. Finish when every criterion has evidence, or report what remains blocked or unverified and the concrete next action.
 
+When a change affects production behavior and the task requires designing how to verify that behavior, read [production diagnosability](references/production-diagnosability.md). It uses the consumer project's own telemetry, thresholds, and authorized environments, and grants no access.
+
 ## Dispatch by task kind
 
 When the Host has a sub-agent tool and the role is available, send each kind of
