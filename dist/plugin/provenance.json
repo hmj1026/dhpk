@@ -3,19 +3,19 @@
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "65aae7e2e89eef1a096633088922c2d8c28ac4f726af81d2afd1133a349a9432"
+      "sha256": "5b6a8d7d15401af11e51ea54a89237ea7dd45f419c98de592488df1d85e5af83"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "f03f404f18893fe6abe0176e1ea44f31363283bd090c16979102a8c55fcc4e1d"
+      "sha256": "c8017f4f7ded5907ca1daa1e33bfc8bebdd7bb0f714fbe8090319375618fd917"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "7991f91a0bb51a823bceacefbfcfca491b695c0a130ed5e8eec06bb1cf14d39d"
+      "sha256": "fc4001357e98351b589af56a7199b40da5de4190413d7c4928d9f9519c716ddd"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "e2e682c53fe7abb0695af25c242d12d5df794d54644fc55a40e4cc6e15baa15b"
+      "sha256": "71ba0a223455055a6ca62a35c7446b7a3eef88635ab971d83495f920af988e52"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
