@@ -2031,7 +2031,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-history.js",
-      "sha256": "cbfa23563bafeae8c6c182b76b3aa58cd91a6146cf83c4ca8467e1468e3d3235"
+      "sha256": "a7c60bcc2b1367b5741fdc040497c0865c3f8ec93859551f48d0c4ff120111a3"
     },
     {
       "path": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
