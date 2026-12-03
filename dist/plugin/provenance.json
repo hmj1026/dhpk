@@ -1,5 +1,6 @@
 {
   "schema": "dhpk.portable-core-package.v1",
+  "sourceVersion": "0.88.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",

@@ -12,6 +12,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { buildPackageFiles } = require('../scripts/build/build');
 const { MANIFEST_PATHS, REGENERATED_RELEASE_DIRS, checkParity } = require('../scripts/lib/release-parity');
 const { writeVersionManifests } = require('./_lib/release-manifest-fixtures');
 
@@ -75,6 +76,21 @@ test('checkParity fails when a tracked Claude package manifest lags the target',
       assert.ok(result.errors.some((e) => e.includes(rel) && e.includes('1.2.2') && e.includes('1.2.3')));
     });
   }
+});
+
+test('checkParity fails when Portable Core provenance drifts from the target', () => {
+  withRepo({
+    versions: allAtVersion('1.2.3'),
+    changelogHeading: '## 1.2.3 — 2026-07-27 — Summary',
+    agyDocVersion: '1.2.3',
+  }, (root) => {
+    const rel = 'dist/plugin/provenance.json';
+    const provenance = buildPackageFiles({ version: '1.2.2' }).get('provenance.json');
+    fs.writeFileSync(path.join(root, rel), provenance.content);
+    const result = checkParity(root, '1.2.3');
+    assert.deepStrictEqual(result.errors, [`${rel}: version '1.2.2' does not match target '1.2.3'`]);
+    assert.strictEqual(result.ok, false);
+  });
 });
 
 test('checkParity ignores leftover manifests from retired Claude profile outputs', () => {
@@ -156,6 +172,7 @@ test('MANIFEST_PATHS lists retained version-bearing manifests, including native 
     'dist/plugin/.codex-plugin/plugin.json',
     'dist/plugin/.cursor-plugin/plugin.json',
     'dist/plugin/.antigravity-plugin/plugin.json',
+    'dist/plugin/provenance.json',
     'dist/stacks/.claude-plugin/plugin.json',
     'package.json',
   ];

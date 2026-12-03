@@ -56,10 +56,11 @@ function mergeFiles(...maps) {
   return merged;
 }
 
-// The receipt holds constant values only: schema and the digest of every other file.
-function provenanceFile(files, schema) {
+// The receipt records the schema, optional source version, and file digests.
+function provenanceFile(files, schema, sourceVersion) {
   const document = {
     schema,
+    ...(sourceVersion === undefined ? {} : { sourceVersion }),
     files: [...files.keys()].sort().map((relative) => ({ path: relative, sha256: sha256(files.get(relative).content) })),
   };
   return { content: Buffer.from(`${JSON.stringify(document, null, 2)}\n`), mode: 0o644 };
@@ -79,7 +80,7 @@ function buildPackageFiles({ root = ROOT, version = readJson(root, 'package.json
   if (!checked.ok) {
     throw new Error(`package check failed: ${checked.violations.map((entry) => entry.message).join('; ')}`);
   }
-  files.set(PROVENANCE_PATH, provenanceFile(files, PLUGIN_TREE.schema));
+  files.set(PROVENANCE_PATH, provenanceFile(files, PLUGIN_TREE.schema, version));
   return sortedByPath(files);
 }
 
