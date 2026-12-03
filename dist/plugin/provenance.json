@@ -596,7 +596,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "4fbddaf3771a407ee8d756b92c53d8417718cf4cdbe962185ac3cc69295ae47c"
+      "sha256": "df3c799fc67c828bbe57090b83f2aab5565002d6a3f00606da2c4b06170fe05b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_destructive.py",
@@ -744,11 +744,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-dispatch.sh",
-      "sha256": "942eca37cea8020fafcd9fcb6b7e6e3be974ca869af3120322818a558ac94ff5"
+      "sha256": "25bbacb0ea6d8e0a2c06e453f7aa22fd7ddcbbe4cdfd2e10c266b8f6ef20a8ff"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-guard.sh",
-      "sha256": "c246bde93f3c8ae15a245012cc4a00d1b945e9c6a611fc4083721669828b7bdd"
+      "sha256": "ccd1c97195002d9ac92bc43738089d72922bb32fbcbda2d51f6b3101a92bfc6c"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-edit-batch-gate.sh",
@@ -764,7 +764,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",
-      "sha256": "9c3059399619ebc87b18cc17cb6a6b28f5c707a7dcb29a444a9199f191327679"
+      "sha256": "c182cbbe4af8524304f1272a4ac4e1fc25274f43ccf29408b88c734d0d909464"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-end.sh",
