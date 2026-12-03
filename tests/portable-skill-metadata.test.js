@@ -11,7 +11,6 @@ const {
   normalizePortableFrontmatter,
   validateAgentPluginPackage,
 } = require('../scripts/lib/agent-plugin-package');
-const { materializeNativePackage, verifyNativePackage } = require('../scripts/lib/codex-native-package');
 const { materializeAgyPluginPackage, validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { materializeCursorPackage, validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 const { compileOpenaiSubmissionPackage } = require('../scripts/lib/openai-submission-package');
@@ -244,21 +243,6 @@ test('portable metadata fails closed when a scalar list item has an unsupported 
   assert.strictEqual(validatePortableSkillMetadata(source).ok, false, 'raw metadata must also fail closed');
 });
 
-test('Codex Native output serializes non-string metadata', () => {
-  const root = temporaryRoot('dhpk-portable-metadata-codex-');
-  try {
-    writeSkill(root, 'package-owner');
-    const inventory = surfaceInventory('codex-native');
-    delete inventory.skills[0].name;
-    const output = path.join(root, 'codex-native');
-    materializeNativePackage({ inventory, root, outDir: output, sourceCommit: SOURCE_COMMIT });
-    const projected = fs.readFileSync(path.join(output, 'skills/package-owner/SKILL.md'), 'utf8');
-    assertPortableMetadata(projected, 'package-owner', 'Codex Native output');
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test('AGY output serializes non-string metadata', () => {
   const root = temporaryRoot('dhpk-portable-metadata-agy-');
   try {
@@ -427,24 +411,6 @@ test('Agent Plugin materialization serializes nested bundled SKILL.md metadata',
     const projected = fs.readFileSync(path.join(output, nestedPath), 'utf8');
     assertPortableMetadata(projected, 'child-guide', 'Agent Plugin nested bundled output');
     assert.strictEqual(validateAgentPluginPackage(output).ok, true);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('Codex Native validation rejects structured metadata in raw package output', () => {
-  const root = temporaryRoot('dhpk-portable-metadata-codex-validator-');
-  try {
-    writeSkill(root, 'package-owner');
-    const inventory = surfaceInventory('codex-native');
-    delete inventory.skills[0].name;
-    const output = path.join(root, 'codex-native');
-    materializeNativePackage({ inventory, root, outDir: output, sourceCommit: SOURCE_COMMIT });
-    fs.writeFileSync(path.join(output, 'skills/package-owner/SKILL.md'), skillMarkdown('package-owner'));
-
-    const result = verifyNativePackage({ packageRoot: output, inventory });
-    assert.strictEqual(result.ok, false, 'raw map/list metadata must be rejected by the package validator');
-    assert.ok(result.errors.some((error) => /metadata/i.test(error)), result.errors.join('\n'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

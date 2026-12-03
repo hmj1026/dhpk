@@ -1,6 +1,0 @@
-interface:
-  display_name: "Lesson Learn"
-  short_description: "Retrospective over sessions and repo guardrails"
-  default_prompt: "Use $lesson-learn to review the current session or a date range, audit repo guardrails and Repeat-Mistake Rules, and propose ranked Enforcement Ladder fixes."
-policy:
-  allow_implicit_invocation: false

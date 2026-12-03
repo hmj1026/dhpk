@@ -11,7 +11,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { SURFACE_OWNERS } = require('../scripts/lib/platform-provenance');
 const pipeline = require('../scripts/lib/host-package-pipeline');
 
-const SURFACE = 'codex-native';
+const SURFACE = 'agent-plugin';
 const OWNER = SURFACE_OWNERS[SURFACE];
 
 function tempOut() {

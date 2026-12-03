@@ -1,21 +1,17 @@
 #!/usr/bin/env node
 'use strict';
 
-// PACKAGE release gate: validates the TRACKED codex-native publication
-// artifact at plugins/dhpk/ (see scripts/lib/codex-native-package.js and
-// openspec/changes/make-codex-plugin-distribution-install-safe) — layout,
-// structural (no symlinks / no parent-relative escape), version parity, and
-// deterministic-generation (no drift from a fresh inventory-controlled
-// regeneration). Composes into one release-evidence stage.
+// PACKAGE release gate validates the generated platform packages and Portable
+// Core release artifact — layout, structural integrity, version parity, and
+// deterministic generation. It composes these checks into one release stage.
 //
 // Claude's marketplace source is the tracked generated package under
 // dist/claude-marketplace/package. The authoring checkout remains
 // separate so project-level CLAUDE.md instructions never enter the consumer
 // cache. The package generator check below prevents the tracked projection
 // from drifting from canonical Claude sources.
-// Real-CLI install/cache-discovery proof for the exact tracked artifact is a
-// CONSUMER-gate concern (scripts/release/consumer-gate.js), not this one —
-// PACKAGE validates the artifact itself, CONSUMER proves it installs.
+// Real-CLI install/cache-discovery proof is a CONSUMER-gate concern
+// (scripts/release/consumer-gate.js), not this one.
 //
 // Prints the stage as JSON on stdout; exit code mirrors the verdict.
 //
@@ -50,6 +46,7 @@ function defaultSteps(root, version) {
     { name: 'claude-marketplace-package-deterministic-generation', cmd: 'node', args: [path.join(root, 'scripts/ci/gen-claude-marketplace-package.js'), '--check'] },
     { name: 'claude-distribution-layout', cmd: 'node', args: [path.join(root, 'scripts/ci/validate-distribution.js'), '--strict'] },
     { name: 'staged-package-version', cmd: 'node', args: [path.join(root, 'scripts/ci/verify-staged-package-version.js'), '--version', version] },
+    { name: 'portable-core-deterministic-generation', cmd: 'node', args: [path.join(root, 'scripts/build/build.js'), '--check'] },
     { name: 'cursor-sync-layout', cmd: 'node', args: [path.join(root, 'scripts/ci/validate-cursor-sync.js')] },
     { name: 'projected-platform-deterministic-generation', cmd: 'node', args: [path.join(root, 'scripts/ci/verify-platform-packages.js')] },
   ];

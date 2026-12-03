@@ -220,7 +220,7 @@ requirement stands.
    Each line is `file <path>` (field-patched manifests, the
    `## X.Y.Z — YYYY-MM-DD — summary` heading in `CHANGELOG.md`, and the
    version-pinned installation docs), `dir <prefix>` (the wholesale
-   regenerated `plugins/dhpk/`, `dist/claude-marketplace/package/`,
+   regenerated `dist/claude-marketplace/package/`,
    `dist/claude-marketplace/stacks-package/`, `dist/claude-directory/package/`,
    and Portable Core `dist/plugin/` and `dist/stacks/` packages), or `deleted changelog.d/` (promoted fragments). A standard bump
    touches about two dozen files. Every manifest must contain the same SemVer

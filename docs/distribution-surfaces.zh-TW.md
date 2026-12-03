@@ -137,7 +137,7 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 | Full Plugin（`dhpk`） | `dist/claude-marketplace/package` | Claude Code（Repository Marketplace） | `/plugin install dhpk@dhpk` |
 | `dhpk-stacks` | `dist/claude-marketplace/stacks-package` | Claude Code；需要 Full Plugin | `/plugin install dhpk-stacks@dhpk` |
 | Directory Plugin（`dhpk-lite`） | `dist/claude-directory/package` | Claude Code（Official Plugin Directory，純指引） | Official Claude Plugin Directory（`dhpk-lite`） |
-| Public Plugin（`dhpk`） | `plugins/dhpk` | Codex 與 ChatGPT Work | Public Plugins Directory，或 `codex plugin add dhpk@dhpk` |
+| Public Plugin（`dhpk`） | Codex 從 `dist/plugin` 安裝；directory submission 在 checkout 外建置 | Codex 與 ChatGPT Work | Public Plugins Directory，或 `codex plugin add dhpk@dhpk` |
 | `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 client | Release 壓縮檔，或 `bin/dhpk distribution build agent-plugin` |
 | `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release 壓縮檔，或 `bin/dhpk distribution build cursor-plugin` |
 | `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Release 壓縮檔，或 `bin/dhpk distribution build agy-plugin` |
@@ -283,60 +283,19 @@ bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh
 ownership 或 filesystem safety。完整操作見
 [`basic-operations.zh-TW.md`](./basic-operations.zh-TW.md#同步-codex-cli-內容)。
 
-## Codex native plugin package
-
-Native marketplace artifact 位於 `plugins/dhpk/`，由
-`bin/dhpk distribution codex-native generate` 從 inventory 的明確 `codex-native`
-surface 產生。它就是 Public Plugin tree：skill、`plugin.json` 與
-`.codex-plugin/plugin.json` 的位元組與 OpenAI submission ZIP 相同
-（兩者都由 `scripts/lib/public-plugin-tree.js` 建置），沒有 Host-only skill，也不含
-hook。只有 `provenance.json`、`fingerprints.json` 與 README 是 native package
-額外加入。所有 skill 檔都是追蹤中的實體檔，零 symlink；
-`.codex-plugin/plugin.json` 的 `skills` 解析到這份 physical tree。
-
-三個獨立 release gate 分別驗證：
-
-1. **SOURCE**：inventory 與 canonical source。
-2. **PACKAGE**：tracked artifact layout、版本、provenance、fingerprint 與 deterministic drift。
-3. **CONSUMER**：用真實 Codex CLI 安裝 tracked artifact，刪除 source checkout，再確認 cache 內每個 skill 仍是可發現的實體檔。
-
-[Issue #88](https://github.com/hmj1026/dhpk/issues/88) 的 symlink-mirror 與 parent-relative
-escape 失效模式目前已在正式 manifest/package 上通過結構與 consumer 驗證。不過這
-只是畢業的必要證據，不會自動改變支援等級；Codex marketplace 仍為
-**experimental**，直到另有獨立核准的 graduation decision。`codex-sync` 是正式工作
-支援且 canonical 的日常路徑；`codex-native` 只能在沒有 project-local projection 的
-disposable isolated `CODEX_HOME` 測試。兩者雖分開發布與取得，runtime activation
-仍互斥。
-
-Artifact integrity 與 runtime activation 是兩個獨立判定。相同 fingerprint 加上有效
-provenance 可讓 release integrity matrix 回傳 `PASS`；project 與 native surface
-若有相同的 invokable public name，只有在 native Codex plugin（`dhpk@dhpk`）
-確實已啟用時，`check-codex-discovery` 才會以
-`reasonCode: DUPLICATE_CODEX_PROVIDER` 回傳 runtime `BLOCKED`，即使 fingerprint
-相同也一樣——單純在 `--native-root` 底下存在 package/artifact，不會被當成
-已啟用的 runtime provider。受影響名稱列在 `duplicateInvokableNames`；重疊但
-未啟用的名稱則另外列在 `inactiveDuplicateInvokableNames`，不會擋下；
-precedence 不能將這類 runtime 重疊降為 `WARN` 或 `PASS`。
-
-可執行的 duplicate-discovery 檢查與唯讀處理步驟，請以平台安裝 SSOT 的
-[檢查 Codex 重複 discovery](./platform-installation.zh-TW.md#檢查-codex-重複-discovery)
-為準。
-
 ## 維護與驗證
 
 只編輯 canonical `skills/<public-name>/` 與 inventory，不直接手改 module/Codex symlink
-projection 或 native package。Native package 必須重新產生並與 source 一起提交：
+projection。Portable Core 的 `dist/plugin/` 由 checkout 外的建置產生，並用既有
+generated-output 檢查驗證：
 
 ```bash
-bin/dhpk distribution codex-native generate --output plugins/dhpk --version=<version> --json
 node scripts/ci/validate-distribution.js
 node scripts/ci/validate-openai-metadata.js
-bin/dhpk distribution codex-native verify --json
+npm run build
+npm run check:generated
 node tests/run-all.js
 ```
-
-淺層 checkout 缺少 `verify` 所需的 provenance 歷史時，指令回報 `BLOCKED`，退出碼為 1。
-執行 `git fetch --unshallow` 取得歷史後再驗證。
 
 完整 deprecation schema、fingerprint/provenance、duplicate-surface matrix 與 release
 gate 細節以 [英文 canonical 文件](./distribution-surfaces.md) 為工程 SSOT。

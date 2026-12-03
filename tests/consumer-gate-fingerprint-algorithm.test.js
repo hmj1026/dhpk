@@ -64,7 +64,7 @@ function legacyProject() {
 }
 
 function projectEntries({ project, plugin }) {
-  const emptyNative = path.join(plugin, 'plugins', 'dhpk');
+  const emptyNative = path.join(plugin, 'dist', 'plugin');
   const { project: entries } = discoverCodexSurfaces({ root: plugin, project, version: '0.0.0', nativeRoot: emptyNative });
   return entries;
 }

@@ -54,14 +54,6 @@ function isPlainCommonProfile(profileSelection) {
     && !hasValues(profileSelection.moduleClosure);
 }
 
-function isPlainCodexNativeProfile(profileSelection) {
-  return Boolean(profileSelection)
-    && profileSelection.profileId === 'codex-native'
-    && profileSelection.selectionMode === 'profile'
-    && !hasValues(profileSelection.overlayStableIds)
-    && !hasValues(profileSelection.moduleClosure);
-}
-
 function sameUniqueIdSet(left, right) {
   if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
   const leftIds = new Set(left);
@@ -76,11 +68,7 @@ function loadMarketplaceHostPublication({ root, inventory, hostSurface, profileS
     throw new Error('marketplace host surface is required');
   }
   const commonProfile = isPlainCommonProfile(profileSelection);
-  const codexNativeProfile = isPlainCodexNativeProfile(profileSelection);
-  if (profileSelection && profileSelection.profileId === 'codex-native' && !codexNativeProfile) {
-    throw new Error('codex-native profile selection must be a plain named profile without overlays or modules');
-  }
-  if (!commonProfile && !codexNativeProfile) return null;
+  if (!commonProfile) return null;
   const selection = readSelection(root);
   if (selection === null) return null;
   // Many package-unit fixtures point at the repository root while supplying a
@@ -92,8 +80,8 @@ function loadMarketplaceHostPublication({ root, inventory, hostSurface, profileS
     }
     return null;
   }
-  // The Codex native package is the Public Plugin tree: public catalog only,
-  // never the Host-only skills a per-Host overlay would add.
+  // The Codex Portable Core manifest is the Public Plugin view: public catalog
+  // only, never the Host-only skills a per-Host overlay would add.
   const view = compileMarketplacePublicationView({
     inventory,
     selection,
@@ -105,9 +93,7 @@ function loadMarketplaceHostPublication({ root, inventory, hostSurface, profileS
   if (profileSelection) {
     const publicEntryIds = view.publicEntries.map((entry) => entry.id);
     if (!sameUniqueIdSet(profileSelection.selectedStableIds, publicEntryIds)) {
-      throw new Error(codexNativeProfile
-        ? 'codex-native profile selection does not match marketplace public entries'
-        : 'common profile selection does not match marketplace public entries');
+      throw new Error('common profile selection does not match marketplace public entries');
     }
   }
   return view;

@@ -45,21 +45,6 @@ function walkSkillFiles(dir) {
   return files.sort();
 }
 
-function walkSymlinks(dir) {
-  const links = [];
-  if (!fs.existsSync(dir)) return links;
-
-  for (const entry of readDirectoryEntries(dir)) {
-    const filePath = path.join(dir, entry.name);
-    if (entry.isSymbolicLink()) {
-      links.push(filePath);
-    } else if (entry.isDirectory()) {
-      links.push(...walkSymlinks(filePath));
-    }
-  }
-  return links.sort();
-}
-
 function liveSkillByName(inventory) {
   const result = new Map();
   for (const entry of (inventory && Array.isArray(inventory.skills) ? inventory.skills : [])) {
@@ -178,7 +163,7 @@ function validateProjectionRoot({ root, projectionRoot, kind, byName, errors }) 
 }
 
 function validateSkillTopology(options, inventoryArg, extraOptions) {
-  const { root, inventory, nativeRoots, nativePackageRoots } = asTopologyOptions(options, inventoryArg, extraOptions);
+  const { root, inventory } = asTopologyOptions(options, inventoryArg, extraOptions);
   const errors = [];
   if (typeof root !== 'string' || root.trim() === '') {
     return { ok: false, errors: ['topology root is required'] };
@@ -255,17 +240,6 @@ function validateSkillTopology(options, inventoryArg, extraOptions) {
       byName,
       errors,
     });
-  }
-
-  const configuredNativeRoots = nativeRoots || nativePackageRoots || ['plugins/dhpk'];
-  const nativeRootList = Array.isArray(configuredNativeRoots)
-    ? configuredNativeRoots
-    : [configuredNativeRoots];
-  for (const configuredRoot of nativeRootList) {
-    const nativeRoot = path.resolve(repoRoot, configuredRoot);
-    for (const link of walkSymlinks(nativeRoot)) {
-      errors.push(`native package content contains a symlink: ${relativePosix(repoRoot, link)}`);
-    }
   }
 
   return { ok: errors.length === 0, errors };

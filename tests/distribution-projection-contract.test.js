@@ -22,7 +22,6 @@ const { ProjectionArtifactStore } = require('../scripts/lib/projection-artifact-
 const { compareDistributionProjections } = require('../scripts/lib/distribution-projection-parity');
 const { generateClaudeSkillRoots, compileClaudeProjection } = require('../scripts/lib/claude-projection-adapter');
 const { materializeAgentPluginPackage, compileAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
-const { materializeNativePackage, compileNativePackage, resolveCodexNativeProfileSelection } = require('../scripts/lib/codex-native-package');
 const { materializeCursorPackage, compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 const { compileMarketplacePublicationView } = require('../scripts/lib/marketplace-selection');
 const { normalizeSkillUsage, usageFingerprint } = require('../scripts/lib/skill-usage');
@@ -668,32 +667,6 @@ test('plans can derive the ownership binding from an inventory without changing 
     assert.deepStrictEqual(leftoverStages(outputParent), []);
   }));
 
-  test('failed Codex native staging retains the previously accepted package tree and diagnostic cause', () => using(['dhpk-codex-rollback-source-', 'dhpk-codex-rollback-output-'], (root, outputParent) => {
-    const output = path.join(outputParent, 'dhpk');
-    stableSkill(root, { description: false, bin: true });
-    const inventory = stableInventory('codex-native');
-    materializeNativePackage({ inventory, root, outDir: output, name: 'dhpk', version: '1.0.0', sourceCommit: '1'.repeat(40) });
-    const beforeManifest = read(output, '.codex-plugin', 'plugin.json');
-    const beforeSkill = read(output, 'skills', 'dhpk-stable', 'SKILL.md');
-    const beforeTree = snapshotTree(output);
-    const beforeMode = runMode(output);
-
-    const realStore = new ProjectionArtifactStore({ root: outputParent, sourceRoot: root, publishRoot: output });
-    const artifactStore = failingStore(realStore, 'synthetic Codex native staging failure', (error) => {
-      error.projectionCode = 'CODEX_NATIVE_STAGE_FAILED';
-      return error;
-    });
-    assert.throws(
-      () => materializeNativePackage({ inventory, root, outDir: output, artifactStore }),
-      /synthetic Codex native staging failure/,
-    );
-    assert.deepStrictEqual(read(output, '.codex-plugin', 'plugin.json'), beforeManifest);
-    assert.deepStrictEqual(read(output, 'skills', 'dhpk-stable', 'SKILL.md'), beforeSkill);
-    assert.deepStrictEqual(snapshotTree(output), beforeTree);
-    assert.strictEqual(runMode(output), beforeMode);
-    assert.deepStrictEqual(leftoverStages(outputParent), []);
-  }));
-
   test('failed Cursor staging retains the previously accepted package tree and executable modes', () => using(['dhpk-cursor-rollback-source-', 'dhpk-cursor-rollback-output-'], (root, outputParent) => {
     const output = path.join(outputParent, 'dhpk-cursor');
     stableSkill(root, { bin: true });
@@ -717,14 +690,12 @@ test('plans can derive the ownership binding from an inventory without changing 
 {
   const INVENTORY = loadRoot('manifests', 'distribution-inventory.json');
   const SELECTION = loadRoot('manifests', 'marketplace-selection.json');
-  const CODEX_NATIVE_PROFILE = resolveCodexNativeProfileSelection({ root: ROOT, inventory: INVENTORY });
 
   function expectedMarketplacePublication(surface) {
-    // Codex native is the Public Plugin tree: the public catalog without a Host overlay.
     const publication = compileMarketplacePublicationView({
       inventory: INVENTORY,
       selection: SELECTION,
-      hostSurface: surface === 'codex-native' ? undefined : surface,
+      hostSurface: surface,
     });
     assert.deepStrictEqual(publication.errors, [], `${surface} publication must compile`);
     return {
@@ -737,7 +708,6 @@ test('plans can derive the ownership binding from an inventory without changing 
     const surfaces = [
       ['agent-plugin', (outDir) => compileAgentPluginPackage({ inventory: INVENTORY, root: ROOT, outDir })],
       ['cursor-plugin', (outDir) => compileCursorPackage({ inventory: INVENTORY, root: ROOT, outDir })],
-      ['codex-native', (outDir) => compileNativePackage({ inventory: INVENTORY, root: ROOT, outDir, profileSelection: CODEX_NATIVE_PROFILE })],
     ];
     for (const [surface, compile] of surfaces) {
       using([`dhpk-selection-plan-${surface}-`], (outDir) => {
@@ -755,11 +725,10 @@ test('plans can derive the ownership binding from an inventory without changing 
           assert.deepStrictEqual(projection.provenance.sharedSkillIds, expectedPublication.publicEntryIds,
             'Cursor common entries must remain bound to the shared Agent package');
         }
-        const native = surface === 'codex-native';
         assert.deepStrictEqual(
           projection.plan.selectedStableIds,
-          native ? CODEX_NATIVE_PROFILE.selectedStableIds : projection.plan.entries.map((entry) => entry.stableId),
-          native ? 'Codex native selected IDs must bind the exact named profile, independently of generated file IDs' : `${surface} output plan IDs must bind every emitted file`,
+          projection.plan.entries.map((entry) => entry.stableId),
+          `${surface} output plan IDs must bind every emitted file`,
         );
       });
     }

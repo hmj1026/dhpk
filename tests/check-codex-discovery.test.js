@@ -3,15 +3,11 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
-  discoverCodexSurfaces,
-  fingerprintDir,
   fingerprintPath,
 } = require('../scripts/release/consumer-gate');
-const { loadMarketplaceHostPublication } = require('../scripts/lib/marketplace-host-publication');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'ci', 'check-codex-discovery.js');
@@ -54,145 +50,6 @@ function fixture() {
   return { root, project, native };
 }
 
-function nativePublicationFixture({ marker = 'valid', profile = false, removeSelection = false } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-native-publication-'));
-  const nativeRoot = path.join(root, 'native');
-  const project = path.join(root, 'project');
-  fs.mkdirSync(path.join(root, 'manifests'), { recursive: true });
-  fs.mkdirSync(project, { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), path.join(root, 'manifests', 'distribution-inventory.json'));
-  fs.copyFileSync(path.join(ROOT, 'manifests', 'marketplace-selection.json'), path.join(root, 'manifests', 'marketplace-selection.json'));
-  const inventory = JSON.parse(fs.readFileSync(path.join(root, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const selectionPath = path.join(root, 'manifests', 'marketplace-selection.json');
-  const selection = JSON.parse(fs.readFileSync(selectionPath, 'utf8'));
-  const view = loadMarketplaceHostPublication({ root, inventory, hostSurface: 'codex-native' });
-  const legacyExpected = inventory.skills.filter((skill) => (
-    (skill.surfaces || []).includes('codex-native') && skill.lifecycle !== 'deprecated'
-  ));
-  const selectedSkills = marker === 'absent'
-    ? legacyExpected
-    : [...view.publicEntries, ...view.hostOnly];
-  const materializedSkills = profile ? [legacyExpected[0]] : selectedSkills;
-  const names = materializedSkills.map((skill) => skill.name || skill.id).sort();
-  const ids = materializedSkills.map((skill) => skill.id).sort();
-
-  fs.mkdirSync(path.join(nativeRoot, '.codex-plugin'), { recursive: true });
-  fs.mkdirSync(path.join(nativeRoot, 'skills'), { recursive: true });
-  fs.writeFileSync(path.join(nativeRoot, '.codex-plugin', 'plugin.json'), JSON.stringify({ version: '1.2.3' }));
-  const fingerprints = {};
-  for (const name of names) {
-    const skillRoot = path.join(nativeRoot, 'skills', name);
-    fs.mkdirSync(skillRoot, { recursive: true });
-    fs.writeFileSync(path.join(skillRoot, 'SKILL.md'), `# ${name}\n`);
-    fingerprints[name] = fingerprintDir(skillRoot);
-  }
-  fs.writeFileSync(path.join(nativeRoot, 'fingerprints.json'), `${JSON.stringify(fingerprints)}\n`);
-
-  const provenance = {
-    fingerprintAlgorithm: 'tree-merkle-v1',
-    sourceCommit: 'a'.repeat(40),
-    sourceVersion: '1.2.3',
-    inventoryDigest: crypto.createHash('sha256').update(JSON.stringify(inventory)).digest('hex'),
-    materializedSkillIds: ids,
-    materializedSkillNames: names,
-  };
-  if (marker !== 'absent') {
-    provenance.marketplacePublication = {
-      selectionDigest: marker === 'tampered-digest' ? '0'.repeat(64) : view.selectionDigest,
-      publicEntryIds: [...view.publicEntries.map((entry) => entry.id)].sort(),
-      hostOnlyIds: [...view.hostOnly.map((entry) => entry.id)].sort(),
-    };
-    if (marker === 'tampered-list') provenance.marketplacePublication.publicEntryIds.pop();
-  }
-  if (profile) {
-    provenance.emittedStableIds = [ids[0]];
-    provenance.materializedSkillIds = [ids[0]];
-    provenance.materializedSkillNames = [names[0]];
-    provenance.runtimeSupportStableIds = [];
-  }
-  fs.writeFileSync(path.join(nativeRoot, 'provenance.json'), `${JSON.stringify(provenance)}\n`);
-  if (removeSelection) fs.rmSync(selectionPath);
-
-  return { root, project, nativeRoot, inventory, selection, view };
-}
-
-function discoverNativeFixture(paths) {
-  return discoverCodexSurfaces({ root: paths.root, project: paths.project, version: '1.2.3', nativeRoot: paths.nativeRoot });
-}
-
-test('native marketplace publication provenance accepts the complete canonical Codex catalog', () => {
-  const paths = nativePublicationFixture();
-  try {
-    const expectedPublication = [...paths.view.publicEntries, ...paths.view.hostOnly]
-      .map((skill) => ({ id: skill.id, name: skill.name || skill.id }))
-      .sort((left, right) => left.id.localeCompare(right.id));
-    const surfaces = discoverNativeFixture(paths);
-    const inventoryIdsByName = new Map(paths.inventory.skills.map((skill) => [skill.name || skill.id, skill.id]));
-    const observedPublication = surfaces.native
-      .map((entry) => ({ id: inventoryIdsByName.get(entry.id), name: entry.id }))
-      .sort((left, right) => String(left.id).localeCompare(String(right.id)));
-    assert.deepStrictEqual(observedPublication, expectedPublication,
-      'native directories must exactly match the selected Codex stable ID to name mapping');
-    assert.ok(surfaces.native.every((entry) => entry.owned && entry.current), JSON.stringify(surfaces.native.map((entry) => ({ id: entry.id, owned: entry.owned, current: entry.current }))));
-  } finally {
-    fs.rmSync(paths.root, { recursive: true, force: true });
-  }
-});
-
-test('native marketplace publication provenance rejects a tampered selection digest', () => {
-  const paths = nativePublicationFixture({ marker: 'tampered-digest' });
-  try {
-    const surfaces = discoverNativeFixture(paths);
-    assert.ok(surfaces.native.length > 0);
-    assert.ok(surfaces.native.every((entry) => !entry.owned && !entry.current));
-  } finally {
-    fs.rmSync(paths.root, { recursive: true, force: true });
-  }
-});
-
-test('native marketplace publication provenance rejects a tampered public ID list', () => {
-  const paths = nativePublicationFixture({ marker: 'tampered-list' });
-  try {
-    const surfaces = discoverNativeFixture(paths);
-    assert.ok(surfaces.native.length > 0);
-    assert.ok(surfaces.native.every((entry) => !entry.owned && !entry.current));
-  } finally {
-    fs.rmSync(paths.root, { recursive: true, force: true });
-  }
-});
-
-test('native marketplace publication marker fails closed when its canonical selection is unavailable', () => {
-  const paths = nativePublicationFixture({ marker: 'absent', removeSelection: true });
-  try {
-    const provenancePath = path.join(paths.nativeRoot, 'provenance.json');
-    const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
-    provenance.marketplacePublication = {
-      selectionDigest: 'b'.repeat(64),
-      publicEntryIds: [],
-      hostOnlyIds: [],
-    };
-    fs.writeFileSync(provenancePath, `${JSON.stringify(provenance)}\n`);
-    const surfaces = discoverNativeFixture(paths);
-    assert.ok(surfaces.native.length > 0);
-    assert.ok(surfaces.native.every((entry) => !entry.owned && !entry.current));
-  } finally {
-    fs.rmSync(paths.root, { recursive: true, force: true });
-  }
-});
-
-test('legacy and explicit-profile native provenance without a marketplace marker keeps its prior validation', () => {
-  for (const options of [{ marker: 'absent' }, { marker: 'absent', profile: true }]) {
-    const paths = nativePublicationFixture(options);
-    try {
-      const surfaces = discoverNativeFixture(paths);
-      assert.ok(surfaces.native.length > 0);
-      assert.ok(surfaces.native.every((entry) => entry.owned && entry.current));
-    } finally {
-      fs.rmSync(paths.root, { recursive: true, force: true });
-    }
-  }
-});
-
 test('check-codex-discovery reports a read-only PASS for a single surface', () => {
   const paths = fixture();
   try {
@@ -215,8 +72,8 @@ test('check-codex-discovery reports a read-only PASS for a single surface', () =
 
 test('check-codex-discovery blocks duplicate runtime providers while preserving PASS integrity evidence', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-dual-')));
-  const native = path.join(ROOT, 'plugins', 'dhpk');
-  const version = JSON.parse(fs.readFileSync(path.join(native, '.codex-plugin', 'plugin.json'), 'utf8')).version;
+  const native = path.join(ROOT, 'dist', 'plugin');
+  const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
@@ -235,8 +92,6 @@ test('check-codex-discovery blocks duplicate runtime providers while preserving 
       CLI,
       '--repo-root', ROOT,
       '--project-root', project,
-      '--native-root', native,
-      '--version', version,
     ], {
       cwd: ROOT,
       encoding: 'utf8',
@@ -261,8 +116,8 @@ test('check-codex-discovery blocks duplicate runtime providers while preserving 
 
 test('source-tree native artifact without an enabled Codex plugin passes', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-inactive-')));
-  const native = path.join(ROOT, 'plugins', 'dhpk');
-  const version = JSON.parse(fs.readFileSync(path.join(native, '.codex-plugin', 'plugin.json'), 'utf8')).version;
+  const native = path.join(ROOT, 'dist', 'plugin');
+  const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
@@ -300,8 +155,8 @@ test('source-tree native artifact without an enabled Codex plugin passes', () =>
 
 test('disabled native Codex plugin passes', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-disabled-')));
-  const native = path.join(ROOT, 'plugins', 'dhpk');
-  const version = JSON.parse(fs.readFileSync(path.join(native, '.codex-plugin', 'plugin.json'), 'utf8')).version;
+  const native = path.join(ROOT, 'dist', 'plugin');
+  const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
@@ -340,8 +195,8 @@ test('disabled native Codex plugin passes', () => {
 
 test('indeterminate Codex activation warns without blocking', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-unknown-')));
-  const native = path.join(ROOT, 'plugins', 'dhpk');
-  const version = JSON.parse(fs.readFileSync(path.join(native, '.codex-plugin', 'plugin.json'), 'utf8')).version;
+  const native = path.join(ROOT, 'dist', 'plugin');
+  const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
@@ -377,8 +232,8 @@ test('indeterminate Codex activation warns without blocking', () => {
 
 test('--native-activation override selects the runtime judgment without a CLI probe', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-override-')));
-  const native = path.join(ROOT, 'plugins', 'dhpk');
-  const version = JSON.parse(fs.readFileSync(path.join(native, '.codex-plugin', 'plugin.json'), 'utf8')).version;
+  const native = path.join(ROOT, 'dist', 'plugin');
+  const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
   try {
@@ -612,7 +467,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
       })],
       native: [provider({
         surface: 'native-experimental',
-        sourcePath: 'native/plugins/dhpk/skills/dhpk-demo',
+        sourcePath: 'dist/plugin/skills/dhpk-demo',
         fingerprint: 'native-good',
       })],
       precedence: ['project-local'],
@@ -658,7 +513,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
         id: 'dhpk-shared',
         name: 'dhpk-shared',
         surface: 'native-experimental',
-        sourcePath: 'native/plugins/dhpk/skills/dhpk-shared',
+        sourcePath: 'dist/plugin/skills/dhpk-shared',
         fingerprint: 'shared-good',
       })],
       precedence: ['project-local'],
@@ -675,7 +530,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
   test('same public name and fingerprint merge into one effective entry with providers', () => {
     const result = inspectCodexDiscovery({
       project: [provider()],
-      native: [provider({ surface: 'native-experimental', sourcePath: 'native/plugins/dhpk/skills/dhpk-demo', experimental: true })],
+      native: [provider({ surface: 'native-experimental', sourcePath: 'dist/plugin/skills/dhpk-demo', experimental: true })],
       precedence: ['project-local', 'native-experimental'],
     });
     assert.strictEqual(result.ok, true, JSON.stringify(result));
@@ -689,7 +544,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
   test('runtime activation blocks duplicate invokable names even when integrity fingerprints match', () => {
     const result = inspectCodexActivation({
       project: [provider()],
-      native: [provider({ surface: 'native-experimental', sourcePath: 'native/plugins/dhpk/skills/dhpk-demo' })],
+      native: [provider({ surface: 'native-experimental', sourcePath: 'dist/plugin/skills/dhpk-demo' })],
       precedence: ['project-local'],
     });
     assert.strictEqual(result.ok, false, JSON.stringify(result));
@@ -702,7 +557,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
   test('runtime activation ignores overlapping non-invokable support skills', () => {
     const result = inspectCodexActivation({
       project: [provider()],
-      native: [provider({ surface: 'native-experimental', sourcePath: 'native/plugins/dhpk/skills/dhpk-demo' })],
+      native: [provider({ surface: 'native-experimental', sourcePath: 'dist/plugin/skills/dhpk-demo' })],
       precedence: ['project-local'],
       nonInvokableSkillNames: ['dhpk-demo'],
     });
@@ -716,7 +571,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
   test('different fingerprints block without explicit precedence', () => {
     const result = inspectCodexDiscovery({
       project: [provider({ fingerprint: 'project' })],
-      native: [provider({ surface: 'native-experimental', fingerprint: 'native', sourcePath: 'native/plugins/dhpk/skills/dhpk-demo' })],
+      native: [provider({ surface: 'native-experimental', fingerprint: 'native', sourcePath: 'dist/plugin/skills/dhpk-demo' })],
     });
     assert.strictEqual(result.ok, false);
     assert.strictEqual(result.effective.length, 0);
@@ -727,7 +582,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
   test('explicit precedence selects a current owned provider and preserves conflict evidence', () => {
     const result = inspectCodexDiscovery({
       project: [provider({ fingerprint: 'project' })],
-      native: [provider({ surface: 'native-experimental', fingerprint: 'native', sourcePath: 'native/plugins/dhpk/skills/dhpk-demo', experimental: true })],
+      native: [provider({ surface: 'native-experimental', fingerprint: 'native', sourcePath: 'dist/plugin/skills/dhpk-demo', experimental: true })],
       precedence: ['project-local', 'native-experimental'],
     });
     assert.strictEqual(result.ok, true, JSON.stringify(result));
@@ -782,7 +637,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
       project: [provider()],
       native: [provider({
         surface: 'native-experimental',
-        sourcePath: 'plugins/dhpk/skills/dhpk-demo',
+        sourcePath: 'dist/plugin/skills/dhpk-demo',
         experimental: true,
         active: false,
       })],
@@ -800,7 +655,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
       project: [provider()],
       native: [provider({
         surface: 'native-experimental',
-        sourcePath: 'plugins/dhpk/skills/dhpk-demo',
+        sourcePath: 'dist/plugin/skills/dhpk-demo',
         experimental: true,
         active: true,
       })],
@@ -817,7 +672,7 @@ test('check-codex-discovery exposes help and rejects unknown arguments', () => {
       project: [provider()],
       native: [provider({
         surface: 'native-experimental',
-        sourcePath: 'plugins/dhpk/skills/dhpk-demo',
+        sourcePath: 'dist/plugin/skills/dhpk-demo',
         experimental: true,
       })],
       precedence: ['project-local'],

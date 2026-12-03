@@ -27,7 +27,6 @@ const SURFACE_OWNERS = Object.freeze({
   'cursor-plugin': 'plugins/dhpk-cursor',
   'cursor-sync': '.cursor/.dhpk-installed.json',
   'agy-plugin': 'plugins/dhpk-agy',
-  'codex-native': 'plugins/dhpk',
   'codex-sync': '.codex/.dhpk-installed.json',
   'claude-core': '.claude-plugin',
 });
@@ -441,7 +440,6 @@ const PACKAGE_RECEIPT_FILES = Object.freeze({ provenance: 'provenance.json', fin
 const PACKAGE_RECEIPT_SURFACES = Object.freeze({
   'agent-plugin': Object.freeze({ inventoryOrder: 'key-sorted', serialization: 'insertion', fingerprintsShape: 'skills', requiresFingerprintAlgorithm: true }),
   'cursor-plugin': Object.freeze({ inventoryOrder: 'insertion', serialization: 'insertion', fingerprintsShape: 'flat', requiresFingerprintAlgorithm: true }),
-  'codex-native': Object.freeze({ inventoryOrder: 'insertion', serialization: 'insertion', fingerprintsShape: 'flat', requiresFingerprintAlgorithm: true }),
   'agy-plugin': Object.freeze({
     inventoryOrder: 'key-sorted',
     serialization: 'canonical',

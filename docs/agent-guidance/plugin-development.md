@@ -26,28 +26,9 @@ manifest, metadata, or loading contract:
 claude plugin validate ~/projects/dhpk --strict
 ```
 
-This command validates the Claude plugin source at the checkout root. It does
-not validate the separate Codex-native package under `plugins/dhpk/`.
-
-### Codex-native package
-
-When a change affects the `plugins/dhpk/` Codex-native artifact, validate its
-metadata and package contract with these checks:
-
-```bash
-node scripts/ci/verify-codex-native-package.js
-node tests/codex-native-package-validate.test.js
-```
-
-Run the installation smoke test only for changes to the Codex installation,
-update, removal, receipt, ownership, conflict, or recovery contract:
-
-```bash
-node tests/codex-native-install-smoke.test.js
-```
-
-These checks do not replace Claude validation of the canonical repository
-root. Keep each result attached to the publication surface it validates.
+Codex installs from the generated Portable Core at `dist/plugin/`.
+Validate it with `npm run build -- --check`. The OpenAI directory submission
+is built outside the checkout.
 
 For an explicitly requested performance benchmark or comparison, run the same
 workload with `DHPK_TEST_TIMING_FILE=/path/to/timing.json`; the bounded runner
@@ -59,14 +40,13 @@ remain routine execution evidence.
 ### Release acceptance
 
 For release-shaped work also run distribution, OpenAI metadata, strict skill,
-native-package, changelog, consumer, and official Claude validation gates as
+package, changelog, consumer, and official Claude validation gates as
 available. A missing official consumer CLI is `NOT RUN`, never an official
 PASS; a non-zero official result blocks readiness.
 
 ## Generated and lifecycle boundaries
 
-The physical Codex-native package is generated from canonical sources; never
-hand-edit a mirror. For daily changes, use the authoritative plan to determine
+Generate Portable Core and the other package outputs from canonical sources. For daily changes, use the authoritative plan to determine
 whether a physical package or bounded companion is affected. A canonical-only
 content plan can skip unchanged physical packages. When selected outputs need
 an update, regenerate and verify the affected surface under the clean-source
@@ -85,10 +65,8 @@ distribution surfaces copy.
    repeated until no file changes; digests use the non-destructive
    `--refresh-supporting-digests`), then `npm run check:marketplace`.
 3. Commit that tree. Package generation requires a clean checkout.
-4. Generate the affected tracked surface (`codex-native`, `plugins/dhpk`)
-   outside the checkout and copy the owned directories back, using the command
-   list in [platform installation](../platform-installation.md). Commit those
-   copies. The Claude packages are managed by
+4. Generate the affected Portable Core surface (`dist/plugin`) with the
+   repository build. The Claude packages are managed by
    `scripts/ci/gen-claude-marketplace-package.js`. The `agent-plugin`,
    `cursor-plugin`, and `agy-plugin` surfaces are built on demand under
    `dist/on-demand`, then verified; they are not copied back or committed.
