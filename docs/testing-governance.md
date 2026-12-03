@@ -123,7 +123,10 @@ The local runner defaults to `min(cpus, 4)` parallel jobs (at least 1); CI pins
 `DHPK_TEST_JOBS` explicitly. Each worker child runs with `DHPK_TEST_JOBS=1`, and
 the runner sets `DHPK_HOOK_BATCH_JOBS` per worker to
 `max(1, floor(cpus / workers))` so batched hook suites do not nest on top of the
-workers; a value you set yourself is kept. `__pycache__/` is gitignored, so a fresh
+workers; a value you set yourself is kept. When parallel workers are active and
+enough non-hook files remain, hook-replay suites run alone in a batch lane first
+so their `DHPK_HOOK_BATCH_JOBS` keeps the full CPU count instead of a per-worker
+share. `__pycache__/` is gitignored, so a fresh
 checkout has no hook bytecode and parallel workers would race to compile it.
 The runner therefore precompiles `scripts/hooks/_lib` bytecode once per run
 (`checked-hash`, so edited modules still recompile); a failed precompile only
