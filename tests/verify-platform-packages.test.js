@@ -24,7 +24,7 @@ test('surface selection rejects unknown surfaces and dependency metadata', () =>
   assert.match(resolveSurfaceSelection(['cursor-plugin'], { 'cursor-plugin': ['missing-owner'] }).error, /unknown dependency/);
   assert.match(resolveSurfaceSelection(['cursor-plugin'], { 'cursor-plugin': ['agent-plugin'] }).error, /missing dependency metadata/);
   for (const retired of ['codex-native', 'public-plugin']) {
-    assert.match(resolveSurfaceSelection([retired]).error, /unknown surface/);
+    assert.match(resolveSurfaceSelection([retired]).error, /unknown package surface/);
   }
 });
 

@@ -31,7 +31,7 @@ const GENERATORS = [
   { name: 'gen-claude-marketplace-package', args: ['scripts/ci/gen-claude-marketplace-package.js'] },
 ];
 
-const NEXT_STEP = 'next: commit; dist/plugin is rebuilt with `npm run build`';
+const NEXT_STEP = 'next: commit, then rebuild dist/plugin with `npm run build` (see docs/platform-installation.md)';
 
 function defaultRunner(name, args) {
   const res = spawnSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' });
