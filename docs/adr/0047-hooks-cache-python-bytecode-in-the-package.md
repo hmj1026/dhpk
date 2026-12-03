@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-Every non-trivial Bash command runs `python3 -B scripts/hooks/_lib/command_gate.py`
+Every non-trivial Bash command ran `python3 -B scripts/hooks/_lib/command_gate.py`
 from the pre-bash hooks. Issue [#1702](https://github.com/hmj1026/dhpk/issues/1702)
 measured the cost of the `-B` flag:
 
@@ -20,10 +20,11 @@ measured the cost of the `-B` flag:
 
 ## Decision
 
-The four hook call sites drop `-B` and run plain `python3`:
-`pre-bash-dispatch.sh`, `pre-bash-guard.sh`, `pretool-git-gate.sh`, and
-`_lib/command-inspect.sh`. Python caches bytecode in the installed plugin's
-`scripts/hooks/_lib/__pycache__`.
+The four hook call sites drop `-B`: `pre-bash-dispatch.sh`,
+`pre-bash-guard.sh`, `pretool-git-gate.sh`, and `_lib/command-inspect.sh`.
+Hook Python runs isolated without `site` (`python3 -I -S`). Python still
+caches bytecode in the installed plugin's `scripts/hooks/_lib/__pycache__`;
+`-I` does not imply `-B`.
 
 When `_lib` is not writable, the import system swallows the write error and
 Python compiles in memory, so the verdict is unchanged and only the speed
@@ -52,9 +53,9 @@ recompiled. Because the same gate also blocks the cleanup command, the remedy
 is to delete `scripts/hooks/_lib/__pycache__` from a terminal outside the
 agent. Python creates `__pycache__` with the process umask, not with the mode
 of `_lib`, so the gate tightens its umask to at least `022` before importing
-its modules; group and others can never write the bytecode it loads. Running
-the gate with `-I` for further
-hardening is tracked in
-[#1703](https://github.com/hmj1026/dhpk/issues/1703). Test runs still
+its modules; group and others can never write the bytecode it loads. Hook
+Python runs isolated: [#1703](https://github.com/hmj1026/dhpk/issues/1703)
+added `-I`, and [#1723](https://github.com/hmj1026/dhpk/issues/1723) added
+`-S` and the remaining launches. Test runs still
 precompile once per run (`tests/_lib/hook-bytecode.js`) because a fresh CI
 checkout has no cache and parallel workers would otherwise race to compile.
