@@ -66,25 +66,25 @@ The Codex installer SHALL accept an explicit adoption request naming one or more
 
 ### Requirement: Codex projections expose flow-guide on both supported surfaces
 
-When the distribution inventory selects `flow-guide`, both the `codex-native`
-and `codex-sync` projections SHALL contain exactly one projection of the
-canonical `flow-guide` package at the inventory-selected path. The generated
-package SHALL resolve the public `$flow-guide` identity and carry the generated
-usage/help artifacts required by the Codex surface. Selection, package paths,
-and fingerprints SHALL be derived from the same inventory revision; a plugin
-manifest or installed/enabled status alone SHALL not prove runtime
-discoverability.
+When the distribution inventory selects `flow-guide`, both the Portable Core
+package `dist/plugin/` and the `codex-sync` projection SHALL contain exactly
+one projection of the canonical `flow-guide` package at the inventory-selected
+path. The generated package SHALL resolve the public `$flow-guide` identity and
+carry the generated usage/help artifacts required by the Codex surface.
+Selection, package paths, and fingerprints SHALL be derived from the same
+inventory revision; a plugin manifest or installed/enabled status alone SHALL
+not prove runtime discoverability.
 
 #### Scenario: Flow-guide is selected in the inventory
 
 - **WHEN** projection generation runs for an inventory revision that selects
-  `flow-guide` on `codex-native` and `codex-sync`
+  `flow-guide` for `dist/plugin/` and `codex-sync`
 - **THEN** both projections contain the same canonical identity, public name,
   usage contract, and source fingerprint
 
 #### Scenario: One Codex surface omits flow-guide
 
-- **WHEN** `codex-native` contains `flow-guide` but `codex-sync` does not, or
+- **WHEN** `dist/plugin/` contains `flow-guide` but `codex-sync` does not, or
   the reverse occurs
 - **THEN** projection-parity validation fails and reports the missing surface
   before publication
