@@ -101,6 +101,9 @@ const TIMEOUT_HINTS = Object.freeze({
   // About 160s alone after #1468: every case spawns the real Bash hooks. 300s overran
   // twice in CI shard 1, next to hook-bypass and the other credential suites, for #1482.
   'credential-read-policy.test.js': 480000,
+  // About 18s alone (598 cases spawning the real Bash hooks); 180s overran in the
+  // single-job Release workflow test step for v0.87.0 (run 47013556505).
+  'credential-code-strings.test.js': 300000,
   // 818 cases that each spawn the real Bash hooks after #1422; 180s overran in
   // CI shard 1 for #1426, and 300s overran there after #1457.
   'hook-bypass.test.js': 480000,
