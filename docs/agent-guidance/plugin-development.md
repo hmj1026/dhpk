@@ -62,16 +62,13 @@ distribution surfaces copy.
 1. Edit the canonical file and a changelog fragment. `cursor/skills` and
    `codex/skills` are symlinks to `skills/`.
 2. Run `npm run gen:fixpoint` (in-checkout generators in dependency order,
-   repeated until no file changes; digests use the non-destructive
-   `--refresh-supporting-digests`), then `npm run check:marketplace`.
-3. Commit that tree. Package generation requires a clean checkout.
-4. Generate the affected Portable Core surface (`dist/plugin`) with the
-   repository build. The Claude packages are managed by
-   `scripts/ci/gen-claude-marketplace-package.js`. The `agent-plugin`,
-   `cursor-plugin`, and `agy-plugin` surfaces are built on demand under
-   `dist/on-demand`, then verified; they are not copied back or committed.
-5. Run `node scripts/ci/verify-platform-packages.js` on that clean package
-   commit.
+   including skill manifests, Claude packages, and Portable Core `dist/plugin`
+   / `dist/stacks`; repeated until no file changes; digests use the
+   non-destructive `--refresh-supporting-digests`), then `npm run check:generated`.
+3. Commit that clean tree. The `agent-plugin`, `cursor-plugin`, and
+   `agy-plugin` surfaces are built on demand under `dist/on-demand`, then
+   verified; they are not copied back or committed.
+4. Run `node scripts/ci/verify-platform-packages.js` on that clean commit.
 
 Formal and release-shaped generation stays in the preflight below.
 
