@@ -249,6 +249,40 @@ fixtureTest('validated shard summary warns when a positive duration has a zero m
   assert.match(summary, /imbalance/i);
 });
 
+// Per-file timeout headroom: a file near its run-all budget in sharded PR CI
+// overruns it in the heavier single-job Release test step (v0.87.0:
+// credential-code-strings.test.js used 164s of 180s in CI, then timed out at release).
+function setFileDuration(directory, durationMs) {
+  writeChangedReport(directory, 0, (report) => {
+    report.files[0].duration_ms = durationMs;
+    syncReportFileAggregates(report);
+  });
+}
+
+fixtureTest('a file at or above 75% of its per-file timeout fails verification and names the fix', ({ root, directory }) => {
+  setFileDuration(directory, 135000);
+  const result = verify({ root, directory });
+  assert.strictEqual(result.ok, false);
+  assert.ok(result.errors.some((error) => /alpha\.test\.js/.test(error) && /75%/.test(error) && /TIMEOUT_HINTS/.test(error)),
+    result.errors.join('\n'));
+});
+
+fixtureTest('a file between 50% and 75% of its per-file timeout passes with a headroom warning', ({ root, directory }) => {
+  setFileDuration(directory, 100000);
+  verifyAccepted({ root, directory });
+  const { exitCode, summary } = runMainSummary({ root, directory });
+  assert.strictEqual(exitCode, 0);
+  assert.match(summary, /WARNING: .*alpha\.test\.js.*headroom/i);
+});
+
+fixtureTest('a file under 50% of its per-file timeout passes without a headroom warning', ({ root, directory }) => {
+  setFileDuration(directory, 80000);
+  verifyAccepted({ root, directory });
+  const { exitCode, summary } = runMainSummary({ root, directory });
+  assert.strictEqual(exitCode, 0);
+  assert.ok(!/headroom/i.test(summary), summary);
+});
+
 fixtureTest('an empty smoke suite accepts the partial evidence emitted by run-all', ({ root, directory }) => {
   writeChangedReport(directory, 0, (report) => {
     report.suites.smoke = { status: 'PARTIAL', files: 0, assertions: { total: 0, passed: 0, failed: 0, skipped: null } };
