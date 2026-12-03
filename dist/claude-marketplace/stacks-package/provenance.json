@@ -1023,7 +1023,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "4fbddaf3771a407ee8d756b92c53d8417718cf4cdbe962185ac3cc69295ae47c"
+      "sha256": "df3c799fc67c828bbe57090b83f2aab5565002d6a3f00606da2c4b06170fe05b"
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",
@@ -1079,7 +1079,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/load-project-config.sh",
-      "sha256": "5edf1991e431829d9013243e86f05b06a94217d1fd2cab6e65c0fe5595dd501a"
+      "sha256": "c7725d2e8daabc2a9b9067d861cb0609efe0aa19a8e153904a9d120af16c7d32"
     },
     {
       "destination": "scripts/hooks/_lib/modules.sh",
@@ -1087,7 +1087,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/payload.sh",
-      "sha256": "2a865d2a75f24da4039fe259d9cfa6d5e455a78c699af863472f4608a687c3a4"
+      "sha256": "f75e357f5ebe3410f73a25f451b91a3b6f8bd4dceb08f173ae827ddc2c0f7dc4"
     },
     {
       "destination": "scripts/hooks/_lib/plugin-root.sh",
