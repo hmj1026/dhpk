@@ -26,14 +26,15 @@ function freshPackage() {
 
 function withFixture(fn) {
   const pkg = freshPackage();
-  const repo = mkBranchRepo('feature/x', { prefix: 'dhpk-bytecode-repo-' });
   const lib = path.join(pkg, 'scripts', 'hooks', '_lib');
+  let repo = null;
   try {
+    repo = mkBranchRepo('feature/x', { prefix: 'dhpk-bytecode-repo-' });
     return fn({ lib, repo, dispatch: path.join(pkg, 'scripts', 'hooks', 'pre-bash-dispatch.sh') });
   } finally {
     fs.chmodSync(lib, 0o755);
     rmRepo(pkg);
-    rmRepo(repo);
+    if (repo) rmRepo(repo);
   }
 }
 
@@ -59,14 +60,19 @@ test('testDispatch_nonTrivialCommandOnFreshRoot_writesGateModuleBytecode', () =>
 });
 
 test('testDispatch_readOnlyLib_keepsVerdictAndWritesNothing', () => {
-  if (typeof process.getuid === 'function' && process.getuid() === 0) return;
+  if (typeof process.getuid === 'function' && process.getuid() === 0) {
+    console.log('  skip - read-only _lib cannot be enforced as root (chmod does not block uid 0)');
+    return;
+  }
   let writable;
   withFixture((fixture) => {
     writable = dispatch(fixture, FRESH_COMMAND);
+    expectStatus(writable, ALLOW, 'writable baseline');
   });
   withFixture((fixture) => {
     fs.chmodSync(fixture.lib, 0o555);
     const readOnly = dispatch(fixture, FRESH_COMMAND);
+    expectStatus(readOnly, ALLOW, 'read-only lib');
     assert.strictEqual(readOnly.status, writable.status);
     assert.strictEqual(readOnly.stderr, writable.stderr);
     assert.deepStrictEqual(pycacheFiles(fixture.lib), []);
@@ -76,7 +82,38 @@ test('testDispatch_readOnlyLib_keepsVerdictAndWritesNothing', () => {
 test('testDispatch_warmCache_blockedCommandStaysBlocked', () => {
   withFixture((fixture) => {
     expectStatus(dispatch(fixture, BLOCKED_COMMAND), BLOCK, 'cold');
+    assert.ok(pycacheFiles(fixture.lib).length > 0, 'cold call must leave a bytecode cache for the warm call');
     expectStatus(dispatch(fixture, BLOCKED_COMMAND), BLOCK, 'warm');
+  });
+});
+
+test('testDispatch_damagedBytecodeBody_blocksWithRuntimeFailure', () => {
+  withFixture((fixture) => {
+    expectStatus(dispatch(fixture, FRESH_COMMAND), ALLOW, 'warm-up');
+    const cacheDir = path.join(fixture.lib, '__pycache__');
+    const target = pycacheFiles(fixture.lib).find((name) => /^command_git_gate\.cpython-\d+\.pyc$/.test(name));
+    assert.ok(target, 'warm-up must cache command_git_gate');
+    const pyc = path.join(cacheDir, target);
+    const header = fs.readFileSync(pyc).subarray(0, 16);
+    fs.writeFileSync(pyc, Buffer.concat([header, Buffer.from([0xe3, 0x00])]));
+    const damaged = dispatch(fixture, FRESH_COMMAND);
+    expectStatus(damaged, BLOCK, 'damaged bytecode body');
+    assert.match(damaged.stderr, /credential inspection failure: runtime/);
+  });
+});
+
+test('testGate_bytecodeCacheDirectory_isNotGroupOrWorldWritable', () => {
+  withFixture((fixture) => {
+    const previous = process.umask(0o000);
+    let result;
+    try {
+      result = dispatch(fixture, FRESH_COMMAND);
+    } finally {
+      process.umask(previous);
+    }
+    expectStatus(result, ALLOW, 'permissive umask');
+    const mode = fs.statSync(path.join(fixture.lib, '__pycache__')).mode & 0o777;
+    assert.strictEqual(mode & 0o022, 0, `__pycache__ mode ${mode.toString(8)} must not be group/world writable`);
   });
 });
 

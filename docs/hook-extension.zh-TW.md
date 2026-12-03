@@ -168,8 +168,9 @@ deadline 加每次 1 秒 grace 是 JS 212、Python 255、Swift 842、PHP 423，�
 
 Bash hook 以一般 `python3` 執行 command gate（ADR 0047），因此 Python 會把
 bytecode 快取在已安裝 plugin 的 `scripts/hooks/_lib/__pycache__`。該目錄不可寫入時，
-Python 會靜默退回在記憶體中編譯，判定結果不變。若每個 Bash 命令都被阻擋，且
-stderr 出現 marshal 或 bad magic number 錯誤，請刪除該 `__pycache__` 目錄。
+Python 會靜默退回在記憶體中編譯，判定結果不變。若每個非 trivial 的 Bash 命令都被
+阻擋，且訊息為 `credential inspection failure: runtime`，多半是 bytecode 檔損毀：
+請在 agent 之外的終端機刪除該 `__pycache__` 目錄，因為 gate 也會擋下刪除指令。
 
 ## Reviewer evidence
 

@@ -212,9 +212,10 @@ is not released past the ceiling. Inner deadlines stay unchanged.
 The Bash hooks run the command gate with plain `python3` (ADR 0047), so Python
 caches bytecode in the installed plugin's `scripts/hooks/_lib/__pycache__`.
 When that directory is not writable, Python falls back silently to compiling in
-memory and the verdict is unchanged. If every Bash command is blocked and
-stderr shows a marshal or bad magic number error, delete that `__pycache__`
-directory.
+memory and the verdict is unchanged. If every non-trivial Bash command is
+blocked with `credential inspection failure: runtime`, a damaged bytecode file
+is the likely cause: delete that `__pycache__` directory from a terminal outside
+the agent, because the gate also blocks the cleanup command.
 
 ## Reviewer evidence
 

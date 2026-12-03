@@ -45,9 +45,15 @@ skip bytecode, and `scripts/build/parity.js` skips it as part of this change.
 ## Consequences
 
 Python now writes into the Host-managed plugin snapshot on the first
-non-trivial command. A corrupt `.pyc` makes the gate exit non-zero, so the Bash
-call is blocked (fail-closed); the remedy is to delete
-`scripts/hooks/_lib/__pycache__`. Running the gate with `-I` for further
+non-trivial command. A `.pyc` with a valid header but a damaged body makes the
+gate exit non-zero with `credential inspection failure: runtime`, so the Bash
+call is blocked (fail-closed); a damaged header is ignored and the module is
+recompiled. Because the same gate also blocks the cleanup command, the remedy
+is to delete `scripts/hooks/_lib/__pycache__` from a terminal outside the
+agent. Python creates `__pycache__` with the process umask, not with the mode
+of `_lib`, so the gate tightens its umask to at least `022` before importing
+its modules; group and others can never write the bytecode it loads. Running
+the gate with `-I` for further
 hardening is tracked in
 [#1703](https://github.com/hmj1026/dhpk/issues/1703). Test runs still
 precompile once per run (`tests/_lib/hook-bytecode.js`) because a fresh CI
