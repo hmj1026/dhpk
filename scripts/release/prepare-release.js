@@ -21,7 +21,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
-const { SEMVER_PATTERN, AGY_GENERATOR_DOC_PATHS, checkParity, releaseScope, writeAgyGeneratorDocPins } = require('../lib/release-parity');
+const { SEMVER_PATTERN, AGY_GENERATOR_DOC_PATHS, REGENERATED_RELEASE_DIRS, checkParity, releaseScope, writeAgyGeneratorDocPins } = require('../lib/release-parity');
 const { VERSION_SOURCE, versionSyncOutputs } = require('../lib/host-manifests');
 const { buildPackageFiles, buildStacksFiles, publish: publishPortableCore, publishStacks: publishPortableStacks } = require('../build/build');
 const { readFragments, validateFragments, promote } = require('../lib/changelog-fragments');
@@ -125,18 +125,21 @@ function isCanonicalReleaseTarget(root, target) {
     ...FIELD_PATCH_MANIFESTS.map((relPath) => path.join(resolvedRoot, relPath)),
     ...AGY_GENERATOR_DOC_PATHS.map((relPath) => path.join(resolvedRoot, relPath)),
   ]);
-  const canonicalDirectories = new Set([
-    path.join(resolvedRoot, 'plugins', 'dhpk'),
-    path.join(resolvedRoot, 'dist', 'claude-marketplace', 'package'),
-    path.join(resolvedRoot, 'dist', 'claude-marketplace', 'stacks-package'),
-    path.join(resolvedRoot, 'dist', 'claude-directory', 'package'),
-    path.join(resolvedRoot, 'dist', 'plugin'),
-    path.join(resolvedRoot, 'dist', 'stacks'),
-  ]);
+  const canonicalDirectories = new Set(REGENERATED_RELEASE_DIRS.map((dir) => path.resolve(resolvedRoot, dir)));
   if (canonicalFiles.has(resolvedTarget) || canonicalDirectories.has(resolvedTarget)) return true;
   const fragmentDirectory = path.join(resolvedRoot, 'changelog.d');
   return path.dirname(resolvedTarget) === fragmentDirectory
     && /^(?:[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*\.md|(?:[a-z0-9]+(?:-[a-z0-9]+)*\.)*[a-z0-9]+(?:-[a-z0-9]+)*\.none)$/i.test(path.basename(resolvedTarget));
+}
+
+// Every registered release directory must be rebuilt by write mode; a
+// registered directory without a staged replacement would ship stale.
+function assertEveryRegeneratedDirReplaced(root, replacements) {
+  const replaced = new Set(replacements
+    .filter((entry) => entry.source)
+    .map((entry) => `${path.relative(root, entry.target).split(path.sep).join('/')}/`));
+  const missing = REGENERATED_RELEASE_DIRS.filter((dir) => !replaced.has(dir));
+  if (missing.length > 0) throw new Error(`write mode does not regenerate registered release directories: ${missing.join(', ')}`);
 }
 
 function assertCanonicalReleaseTarget(root, target) {
@@ -710,6 +713,7 @@ function main() {
       { target: path.join(args.root, 'dist', 'stacks'), source: stagedPortableStacks },
       ...promoted.consumed.map((relative) => ({ target: path.join(fragmentDir, relative), source: null })),
     ];
+    assertEveryRegeneratedDirReplaced(args.root, replacements);
     const operationKey = args.operationKey || `release-${args.version}-${Date.now()}`;
     const transaction = applyReleaseTransaction(replacements, {
       backupRoot: path.join(args.root, '.claude', 'artifacts', 'release-backups'),
