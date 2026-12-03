@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-Source inventory revision: `sha256:24b0ee5695e8bc7fb6feafe87013bb7207334def5bde72d84c151f5aba0db73f`. Use `$flow-guide help` for read-only progressive usage cards.
+Source inventory revision: `sha256:2260cd9783281994d83f647f20e41235965508eefd438a26868068d3c3626a10`. Use `$flow-guide help` for read-only progressive usage cards.
 
 ## Available skills
 
@@ -218,18 +218,21 @@ Examples:
 
 ### `$lesson-learn`
 
-Summary: Review agent session logs and propose evidence-backed fixes
-Syntax: `$lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+Summary: Review sessions and repo guardrails with Enforcement Ladder
+Syntax: `$lesson-learn [--since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]] | [--session=<id|current>] [--write]`
 Invocation class: `explicit-only`
 Maximum authority: `workspace-write`
 
 Options:
-- `since` `--since=<YYYY-MM-DD>` (required, string) — First day of the session window
-- `until` `--until=<YYYY-MM-DD>` (required, string) — Last day of the session window, inclusive
-- `project` `--project=<dir>` (optional, string) — Limit to one session project directory
+- `since` `--since=<YYYY-MM-DD>` (optional, string) — First day of the session window (pairs with --until)
+- `until` `--until=<YYYY-MM-DD>` (optional, string) — Last day of the session window, inclusive (pairs with --since)
+- `project` `--project=<dir>` (optional, string) — Limit window mode to one session project directory
+- `session` `--session=<id|current>` (optional, string) — Inspect one historical session id or the current session
+- `write` `--write` (optional, boolean, default=false) — Write report files and propose issues in single-session mode
 
 Examples:
-- `$lesson-learn --since=2026-11-01 --until=2026-11-30` — Review one month of sessions and propose improvements
+- `$lesson-learn` — Review the current session and repo guardrails in chat
+- `$lesson-learn --since=2026-11-01 --until=2026-11-30` — Review one month of sessions and propose Enforcement Ladder fixes
 
 ### `$precommit`
 

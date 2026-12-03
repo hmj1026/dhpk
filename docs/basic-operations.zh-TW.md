@@ -760,18 +760,21 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
 
 #### 14. lesson-learn（Session log 回顧）
 
-- **定位**：僅限明確呼叫、針對 Claude Code 與 Codex session log 的回顧。找出你必須糾正、重複說明或提醒 agent 的事項，並提出附 session-id 證據、已排序的環境改進建議。不審查 diff、不診斷單一失敗，也不套用修正。
-- **呼叫語法**：`/dhpk:lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+- **定位**：僅限明確呼叫、針對 Claude Code 與 Codex session log（日期視窗或單一／當前 session）、repo guardrail 與 `Repeat-mistake rules` 的回顧。找出你必須糾正、重複說明或提醒 agent 的事項，並依四階 **Enforcement Ladder** 提出附證據與反證條件的環境改進建議。不審查 diff、不診斷單一失敗，也不套用修正。
+- **呼叫語法**：`/dhpk:lesson-learn [--since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]] | [--session=<id|current>] [--write]`
 - **參數說明**：
 
   | 參數 | 類型 | 必填 | 說明 |
   |---|---|---|---|
-  | `--since=<YYYY-MM-DD>` | 日期 | 是 | session 視窗的第一天。 |
-  | `--until=<YYYY-MM-DD>` | 日期 | 是 | session 視窗的最後一天（含）。 |
-  | `--project=<dir>` | 字串 | 否 | 限定單一 session 專案目錄。 |
+  | `--since=<YYYY-MM-DD>` | 日期 | 否 | session 視窗的第一天（與 `--until` 成對使用）。 |
+  | `--until=<YYYY-MM-DD>` | 日期 | 否 | session 視窗的最後一天（含，與 `--since` 成對使用）。 |
+  | `--project=<dir>` | 字串 | 否 | 限定視窗模式為單一 session 專案目錄。 |
+  | `--session=<id\|current>` | 字串 | 否 | 檢視單一歷史 session ID 或 `current`（無參數時的預設模式）。 |
+  | `--write` | 布林 | 否 | 在單次模式寫入報告檔案並列出待核准 issue。 |
 
 - **實戰範例**：
   ```text
+  /dhpk:lesson-learn
   /dhpk:lesson-learn --since=2026-11-01 --until=2026-11-30
   ```
 
