@@ -17,7 +17,7 @@ extract_transcript_path() {
         out="$(printf '%s' "$payload" | jq -r '.transcript_path // .transcript // empty' 2>/dev/null || true)"
     fi
     if [ -z "$out" ] && [ -n "$payload" ] && command -v python3 >/dev/null 2>&1; then
-        out="$(printf '%s' "$payload" | python3 -c '
+        out="$(printf '%s' "$payload" | python3 -I -S -c '
 import sys, json
 try:
     d = json.load(sys.stdin)

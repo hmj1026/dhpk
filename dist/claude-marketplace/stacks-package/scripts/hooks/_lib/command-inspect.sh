@@ -152,7 +152,7 @@ dhpk_query_commit_roots() {
         echo "[$label] blocked: command_gate.py unavailable." >&2
         return 2
     fi
-    if ! DHPK_GATE_CMD="${DHPK_GATE_LAST_CMD:-}" python3 -I "$gate_py" --mode "$mode" --marker "$marker" --command-env DHPK_GATE_CMD; then
+    if ! DHPK_GATE_CMD="${DHPK_GATE_LAST_CMD:-}" python3 -I -S "$gate_py" --mode "$mode" --marker "$marker" --command-env DHPK_GATE_CMD; then
         echo "[$label] blocked: commit inspection failed." >&2
         return 2
     fi

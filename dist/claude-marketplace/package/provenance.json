@@ -2408,7 +2408,7 @@
       "sourcePath": "skills/flow-guide/scripts/pre-route.sh",
       "destination": "skills/flow-guide/scripts/pre-route.sh",
       "kind": "entry",
-      "sha256": "a00954a2e86435235374499cc7ef66020c3ce0de8e93b410868d5ee559c9d0fb"
+      "sha256": "32f3bbf137b558d51a757a4e76c1cb1f5d6916917b23143ac385bc2add96b7ac"
     },
     {
       "skillId": "flow-guide",

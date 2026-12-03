@@ -82,7 +82,7 @@ PROMPT=""
 if command -v jq >/dev/null 2>&1; then
     PROMPT="$(printf '%s' "$PAYLOAD" | jq -r '[.prompt, .user_prompt, (.message.content?)] | map(select(. != null and . != false and . != "" and . != 0)) | (.[0] // null) | if type == "string" then . else "" end' 2>/dev/null || true)"
 elif command -v python3 >/dev/null 2>&1; then
-    PROMPT="$(printf '%s' "$PAYLOAD" | python3 -c '
+    PROMPT="$(printf '%s' "$PAYLOAD" | python3 -I -S -c '
 import json, sys
 try:
     d = json.load(sys.stdin)

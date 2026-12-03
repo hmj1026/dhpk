@@ -61,7 +61,7 @@ _dhpk_render_warmstart_json() {
     REVIEWER_AGENTS="${REVIEWER_AGENTS[*]}" \
     SUBAGENT_TYPE="$SUBAGENT_TYPE" \
     HANDOFF_PACKET="$HANDOFF_PACKET" \
-    python3 <<'PY' 2>/dev/null || printf '{}'
+    python3 -I -S <<'PY' 2>/dev/null || printf '{}'
 import json, os
 from pathlib import Path
 

@@ -65,7 +65,7 @@ else
     fi
     # -I (isolated) so PYTHON* variables cannot change the guard's imports (#1703); no -B so
     # bytecode is cached in _lib/__pycache__ (-I does not imply -B); see ADR 0047.
-    _env_out="$(printf '%s' "$payload" | python3 -I "$_gate_py" --mode dispatch)"
+    _env_out="$(printf '%s' "$payload" | python3 -I -S "$_gate_py" --mode dispatch)"
     _gate_rc=$?
     if [ "$_gate_rc" -ne 0 ] || [ -z "$_env_out" ]; then
         exit 2

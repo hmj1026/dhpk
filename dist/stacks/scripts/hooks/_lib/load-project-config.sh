@@ -45,7 +45,7 @@ fi
 # 其他 advisory hook 仍可繼續載入並沿用原有預設行為。
 if [ -n "$_dhpk_settings" ] && command -v python3 >/dev/null 2>&1; then
     _dhpk_load_project_config_exports() {
-        python3 -I - "$1" <<'PY' 2>/dev/null
+        python3 -I -S - "$1" <<'PY' 2>/dev/null
 import json, shlex, sys
 try:
     with open(sys.argv[1]) as f:
