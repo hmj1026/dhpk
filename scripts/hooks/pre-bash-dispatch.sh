@@ -63,7 +63,8 @@ else
         echo "[bash-guard] blocked: credential inspection failure: internal; use controlled extraction or provide non-secret information." >&2
         exit 2
     fi
-    _env_out="$(printf '%s' "$payload" | python3 -B "$_gate_py" --mode dispatch)"
+    # Plain python3 (no -B) so bytecode is cached in _lib/__pycache__; see ADR 0047.
+    _env_out="$(printf '%s' "$payload" | python3 "$_gate_py" --mode dispatch)"
     _gate_rc=$?
     if [ "$_gate_rc" -ne 0 ] || [ -z "$_env_out" ]; then
         exit 2

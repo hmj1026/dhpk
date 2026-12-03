@@ -10,6 +10,10 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+# Python creates _lib/__pycache__ with 0o777 & ~umask, not with _lib's mode.
+# Never let group or others write the bytecode the gate will load (ADR 0047).
+os.umask(os.umask(0o077) | 0o022)
+
 try:
     from command_destructive import evaluate_guard  # noqa: E402
     from command_git_gate import evaluate_git_gate, extract_commit_roots, inspect_command  # noqa: E402
