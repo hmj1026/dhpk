@@ -273,7 +273,7 @@ function readHostReceiptSummary(projectRoot, destRel) {
     if (doc.fingerprint_algorithm !== 'tree-merkle-v1') return { version, state: 'blocked' };
     const state = typeof doc.state === 'string' && doc.state.trim()
       ? doc.state.trim()
-      : (version ? 'present' : 'present');
+      : (version ? 'present' : 'absent');
     return { version, state };
   } catch (error) {
     if (error && error.code === 'ENOENT') return { version: null, state: 'absent' };
