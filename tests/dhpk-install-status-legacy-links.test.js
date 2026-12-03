@@ -71,7 +71,7 @@ for (const [label, targetFor] of [
   ['marketplace-checkout', (env) => path.join(env.home, '.claude', 'plugins', 'marketplaces', 'dhpk', 'cursor', 'agents')],
   ['plugin-cache', (env) => path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', 'dhpk', SOURCE_VERSION, 'skills', 'flow-guide')],
   ['user-agents-plugin-root', (env) => path.join(env.home, '.agents', 'plugins', 'dhpk-agent')],
-  ['checkout-codex-public-plugin', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk', 'skills')],
+  ['checkout-portable-core', (env) => path.join(env.root, 'checkout', 'dist', 'plugin', 'skills')],
   ['agy-canonical-root', (env) => path.join(env.home, '.gemini', 'antigravity-cli', 'plugins', 'dhpk')],
   ['cursor-local-plugin', (env) => path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent')],
 ]) {
@@ -82,6 +82,7 @@ for (const [label, targetFor] of [
 }
 
 for (const [label, targetFor, reason] of [
+  ['plugins/dhpk', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk', 'skills'), 'retired-codex-package-target'],
   ['plugins/dhpk-agent', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk-agent'), 'legacy-plugins-target'],
   ['plugins/dhpk-agy', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk-agy'), 'legacy-plugins-target'],
   ['plugins/dhpk-cursor', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk-cursor', 'skills'), 'legacy-plugins-target'],
@@ -92,6 +93,31 @@ for (const [label, targetFor, reason] of [
     const found = legacyDiagnosticsForTarget(`retired-${reason}`, targetFor);
     assert.strictEqual(found.length, 1, `expected one legacy diagnostic: ${JSON.stringify(found)}`);
     assert.ok(found[0].message.includes(`(${reason})`), found[0].message);
+  });
+}
+
+for (const [label, segments, legacy] of [
+  ['retired directory', ['checkout', 'plugins', 'dhpk'], true],
+  ['retired symlink target', ['checkout', 'plugins', 'dhpk'], true],
+  ['Portable Core', ['checkout', 'dist', 'plugin'], false],
+  ['Claude plugin directory', ['home', '.claude', 'plugins', 'dhpk'], false],
+  ['user agent plugin directory', ['home', '.agents', 'plugins', 'dhpk-agent'], false],
+]) {
+  test(`codex-native status classifies the ${label} binding`, () => {
+    const env = setup('codex-native-binding');
+    const target = path.join(env.root, ...segments);
+    fs.mkdirSync(target, { recursive: true });
+    fs.mkdirSync(path.join(env.codexHome, 'plugins'), { recursive: true });
+    const installPath = label === 'retired symlink target' ? path.join(env.codexHome, 'plugin-link') : target;
+    if (installPath !== target) fs.symlinkSync(target, installPath);
+    fs.writeFileSync(path.join(env.codexHome, 'plugins', 'installed_plugins.json'), JSON.stringify({
+      installed: [{ pluginId: 'dhpk@dhpk', installPath, version: SOURCE_VERSION }],
+    }));
+
+    const { report } = statusReport('codex-native', env);
+    assert.strictEqual(legacyDiagnostics(report).length, legacy ? 1 : 0);
+    assert.strictEqual(report.state, legacy ? 'DRIFT' : 'CURRENT');
+    assert.strictEqual(report.remediation.some((entry) => /reinstall.*dist\/plugin/i.test(entry.summary)), legacy);
   });
 }
 

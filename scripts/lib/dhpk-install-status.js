@@ -36,11 +36,11 @@ const STATUS_SCHEMA = 'dhpk.install-status.v1';
 const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
-// Retired in-checkout package roots (release 0.79.0 moved them to dist/). A bare `plugins`
-// segment is not legacy: Claude Code keeps marketplaces and caches under ~/.claude/plugins, and
-// the repo-root plugins/dhpk is the current Codex Public Plugin. The user `.agents/plugins/dhpk-agent`
-// root is current too.
+// Retired in-checkout package roots (release 0.79.0 moved them to dist/).
 const LEGACY_PLUGINS_RE = /(?<!(?:^|[\\/])\.agents)(?:^|[\\/])plugins[\\/]dhpk-(?:agent|agy|cursor)(?:[\\/]|$)/;
+// ADR-0045 retires the checkout's Codex package in favor of dist/plugin.
+const RETIRED_CODEX_PACKAGE_RE = /(?<!(?:^|[\\/])(?:\.(?:agents|claude)|antigravity-cli))(?:^|[\\/])plugins[\\/]dhpk(?:[\\/]|$)/;
+const RETIRED_CODEX_PACKAGE_REASON = 'retired-codex-package-target';
 const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/;
 
 function lstatOrNull(targetPath) {
@@ -154,6 +154,7 @@ function classifyLegacyLinkTarget(target) {
   if (LEGACY_AGY_CONFIG_RE.test(target)) return 'legacy-agy-config-target';
   if (LEGACY_GENERATED_RE.test(target)) return 'legacy-generated-target';
   if (LEGACY_PLUGINS_RE.test(target)) return 'legacy-plugins-target';
+  if (RETIRED_CODEX_PACKAGE_RE.test(target)) return RETIRED_CODEX_PACKAGE_REASON;
   return null;
 }
 
@@ -259,7 +260,9 @@ function collectLinkDiagnostics(linkEntries, surface) {
         scope: entry.scope || 'project',
         code: 'LEGACY_MIGRATED_LINK',
         severity: 'drift',
-        message: `Legacy migrated symlink at ${entry.path} -> ${entry.linkTarget || entry.resolvedPath} (${entry.legacyReason})`,
+        message: entry.isSymlink
+          ? `Legacy migrated symlink at ${entry.path} -> ${entry.linkTarget || entry.resolvedPath} (${entry.legacyReason})`
+          : `Legacy plugin binding at ${entry.path} (${entry.legacyReason})`,
         affectedPaths: [entry.path],
       });
     }
@@ -1234,6 +1237,13 @@ function inspectProjectHostSyncSurface({
   };
 }
 
+function inspectCodexBinding(installPath, label, scope) {
+  const entry = inspectLink(installPath, { label, scope: scope || 'user' });
+  const retired = [entry.path, entry.linkTarget, entry.resolvedPath]
+    .some((target) => target && RETIRED_CODEX_PACKAGE_RE.test(target));
+  return retired ? { ...entry, legacyLink: true, legacyReason: RETIRED_CODEX_PACKAGE_REASON } : entry;
+}
+
 function inspectCodexNativeSurface({
   projectRoot,
   home,
@@ -1270,7 +1280,7 @@ function inspectCodexNativeSurface({
     ? installedRead.data.installed.filter((r) => r && r.pluginId === 'dhpk@dhpk')
     : [];
   for (const record of registryRecords) {
-    if (record.installPath) effectivePaths.push(inspectLink(record.installPath, { label: 'codex-native-installPath', scope: record.scope || 'user' }));
+    if (record.installPath) effectivePaths.push(inspectCodexBinding(record.installPath, 'codex-native-installPath', record.scope));
   }
 
   let cliStatus = offline ? 'NOT_RUN' : 'CLI_NOT_INSTALLED';
@@ -1313,7 +1323,7 @@ function inspectCodexNativeSurface({
         else {
           cliRecord = match;
           cliStatus = match.enabled === true ? 'ENABLED' : 'DISABLED';
-          if (match.installPath) effectivePaths.push(inspectLink(match.installPath, { label: 'codex-cli-installPath', scope: match.scope || 'user' }));
+          if (match.installPath) effectivePaths.push(inspectCodexBinding(match.installPath, 'codex-cli-installPath', match.scope));
         }
       } catch (error) {
         cliStatus = 'PROBE_FAILED';
@@ -1330,6 +1340,11 @@ function inspectCodexNativeSurface({
   }
 
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'codex-native'));
+  if (effectivePaths.some((entry) => entry.exists && entry.legacyReason === RETIRED_CODEX_PACKAGE_REASON)) {
+    remediation.push(...planBoundary.manualRemediation(
+      'Reinstall dhpk from dist/plugin by running `codex plugin add dhpk@dhpk` from the repository marketplace.',
+    ));
+  }
 
   const installedVersion = (cliRecord && typeof cliRecord.version === 'string' && cliRecord.version)
     || (registryRecords[0] && typeof registryRecords[0].version === 'string' && registryRecords[0].version)
