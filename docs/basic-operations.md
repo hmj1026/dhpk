@@ -799,18 +799,21 @@ legacy dispositions and the pinned release that retains those interfaces.
 
 #### 14. lesson-learn (Session-Log Retrospective)
 
-- **Purpose**: Explicit-only retrospective over Claude Code and Codex session logs. It finds what you had to correct, repeat, or remind the agent about, and proposes ranked environment improvements with session-id evidence. It does not review a diff, diagnose one failure, or apply fixes.
-- **Invocation Syntax**: `/dhpk:lesson-learn --since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]`
+- **Purpose**: Explicit-only retrospective over Claude Code and Codex session logs (date window or single/current session) plus repository guardrails and `Repeat-mistake rules`. It finds what you had to correct, repeat, or remind the agent about, and proposes ranked improvements on the four-level **Enforcement Ladder** with evidence and proof/acceptance criteria. It does not review a diff, diagnose one failure, or apply fixes.
+- **Invocation Syntax**: `/dhpk:lesson-learn [--since=<YYYY-MM-DD> --until=<YYYY-MM-DD> [--project=<dir>]] | [--session=<id|current>] [--write]`
 - **Parameter Breakdown**:
 
   | Parameter | Type | Required | Description |
   |---|---|---|---|
-  | `--since=<YYYY-MM-DD>` | Date | Yes | First day of the session window. |
-  | `--until=<YYYY-MM-DD>` | Date | Yes | Last day of the session window, inclusive. |
-  | `--project=<dir>` | String | No | Limit to one session project directory. |
+  | `--since=<YYYY-MM-DD>` | Date | No | First day of the session window (pairs with `--until`). |
+  | `--until=<YYYY-MM-DD>` | Date | No | Last day of the session window, inclusive (pairs with `--since`). |
+  | `--project=<dir>` | String | No | Limit window mode to one session project directory. |
+  | `--session=<id\|current>` | String | No | Inspect one historical session ID or `current` (default when no args). |
+  | `--write` | Boolean | No | Write report files and propose issues in single-session mode. |
 
 - **Practical Examples**:
   ```text
+  /dhpk:lesson-learn
   /dhpk:lesson-learn --since=2026-11-01 --until=2026-11-30
   ```
 

@@ -742,4 +742,79 @@ test('recognizes historical Bash hook wrappers and pairs escaped and repeated dy
   ]);
 });
 
+test('extract.js: --session extracts one Claude or Codex session by exact id or prefix/suffix without --since/--until', () => {
+  const base = makeTempDir('dhpk-tr-sess-');
+  const claudeRoot = path.join(base, 'claude');
+  const codexRoot = path.join(base, 'codex');
+  writeJsonl(path.join(claudeRoot, '-proj-a', 'abc12345-dead-beef.jsonl'), [
+    user('please do not use token sk-abcdefghijklmnop1234 again'),
+    ...block('b1', 'docs/*.md'),
+  ]);
+  writeJsonl(path.join(claudeRoot, '-proj-a', 'other9999-session.jsonl'), [
+    user('stop doing this wrong thing'),
+  ]);
+  writeJsonl(path.join(codexRoot, '2026', '11', '30', 'rollout-2026-11-30T10-00-00-xyz98765.jsonl'), [
+    { type: 'session_meta', payload: { cwd: '/work/my-repo', source: 'cli' } },
+    codexMsg('user', ['why did this fail again']),
+  ]);
+
+  const outExact = path.join(base, 'out-exact');
+  const exact = cli([
+    '--session', 'abc12345-dead-beef', '--out', outExact,
+    '--claude-root', claudeRoot, '--codex-root', codexRoot,
+  ]);
+  assert.strictEqual(exact.status, 0, exact.stderr);
+  const exactSummary = JSON.parse(exact.stdout);
+  assert.strictEqual(exactSummary.sessions, 1);
+  assert.strictEqual(exactSummary.candidates, 2);
+  assert.strictEqual(exactSummary.guardBlocks.total, 1);
+  const candidatesText = fs.readFileSync(path.join(outExact, 'candidates.jsonl'), 'utf8');
+  assert.match(candidatesText, /\[REDACTED\]/);
+  assert.doesNotMatch(candidatesText, /sk-abcdefghijklmnop1234/);
+
+  const outPrefix = path.join(base, 'out-prefix');
+  const prefix = cli([
+    '--session', 'abc12345', '--out', outPrefix,
+    '--claude-root', claudeRoot, '--codex-root', codexRoot,
+  ]);
+  assert.strictEqual(prefix.status, 0, prefix.stderr);
+  assert.strictEqual(JSON.parse(prefix.stdout).sessions, 1);
+
+  const outCodex = path.join(base, 'out-codex');
+  const codexRes = cli([
+    '--session', 'xyz98765', '--out', outCodex,
+    '--claude-root', claudeRoot, '--codex-root', codexRoot,
+  ]);
+  assert.strictEqual(codexRes.status, 0, codexRes.stderr);
+  const codexSummary = JSON.parse(codexRes.stdout);
+  assert.strictEqual(codexSummary.sessions, 1);
+  assert.strictEqual(codexSummary.candidates, 1);
+});
+
+test('extract.js: --session validation rejects --since/--until and current', () => {
+  const withSince = cli(['--session', 'abc12345', '--since', '2026-11-30', '--out', '/tmp/x']);
+  assert.strictEqual(withSince.status, 2);
+  assert.match(withSince.stderr, /cannot be combined/);
+
+  const withUntil = cli(['--session', 'abc12345', '--until', '2026-11-30', '--out', '/tmp/x']);
+  assert.strictEqual(withUntil.status, 2);
+  assert.match(withUntil.stderr, /cannot be combined/);
+
+  const current = cli(['--session', 'current', '--out', '/tmp/x']);
+  assert.strictEqual(current.status, 2);
+  assert.match(current.stderr, /active conversation/);
+});
+
+test('extract.js: --session with no matches exits 0 and warns on stderr', () => {
+  const t = fixtureTree();
+  const out = path.join(makeTempDir('dhpk-tr-sess-none-'), 'o');
+  const result = cli([
+    '--session', 'nonexistent-id', '--out', out,
+    '--claude-root', t.claudeRoot, '--codex-root', t.codexRoot,
+  ]);
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.strictEqual(JSON.parse(result.stdout).sessions, 0);
+  assert.match(result.stderr, /no sessions matched --session/);
+});
+
 run('transcript-reader');

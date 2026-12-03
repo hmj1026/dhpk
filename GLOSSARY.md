@@ -284,3 +284,11 @@ _Avoid_: implementation flow, dev loop
 One independent question a review answers about a change, such as Standards (does it follow the project's rules) or Spec (does it do what the originating issue or change asked); each axis yields its own findings.
 `code-simplify`'s cleanup angles (Reuse, Simplification, Efficiency, Altitude) are not Review Axes.
 _Avoid_: review dimension, review angle
+
+**Enforcement Level**:
+One of four ordered prevention tiers for a recurring mistake, from strongest to weakest: architecture (`L1`), types/lint/CI (`L2`), behavior test (`L3`), and rule or doc (`L4`).
+_Avoid_: fix priority, severity tier, guardrail level
+
+**Repeat-Mistake Rule**:
+An entry in a repository's agent instruction table pairing a recurring mistake rule with what enforces it; a repeated violation escalates the rule to a higher **Enforcement Level**, and a rule whose mistake can no longer happen is dropped.
+_Avoid_: rule table row, permanent rule, prose guardrail
