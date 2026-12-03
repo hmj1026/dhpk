@@ -450,7 +450,8 @@ function unsupportedWriteResult(request) {
 }
 
 function statusResult(request, inventory, selectionConfig = {}) {
-  const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
+  const root = ['codex-sync', 'cursor'].includes(request.surface) && request.source && request.source !== 'local'
+    ? path.resolve(request.source) : (selectionConfig.root || path.resolve(__dirname, '..', '..'));
   let plan = null;
   if (!request.all && request.surface) {
     const planRequest = request.scope ? request : { ...request, scope: defaultScope(request.surface) || 'project' };
@@ -494,7 +495,8 @@ function projectSyncResult(request, host, selectionConfig) {
   if (request.action !== 'uninstall' && !request.yes && !looksLikeProjectRoot(projectRoot)) {
     return blocked('NOT_A_PROJECT_ROOT', `'${projectRoot}' does not look like a project root`, 'Re-run with --yes to bypass this check.');
   }
-  const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
+  const root = request.source && request.source !== 'local'
+    ? path.resolve(request.source) : (selectionConfig.root || path.resolve(__dirname, '..', '..'));
   const run = planning ? planProjectSync : applyProjectSync;
   const outcome = run({
     host,
