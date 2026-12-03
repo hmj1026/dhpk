@@ -8,7 +8,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { materializeAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
-const { materializeNativePackage, verifyNativePackage } = require('../scripts/lib/codex-native-package');
 const { materializeCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
@@ -31,7 +30,6 @@ const COMMON_IDS = [
 ];
 const HOSTS = [
   { name: 'Agent', surface: 'agent-plugin', generate: materializeAgentPluginPackage },
-  { name: 'Codex', surface: 'codex-native', generate: materializeNativePackage },
   { name: 'Cursor', surface: 'cursor-plugin', generate: materializeCursorPackage },
   { name: 'AGY', surface: 'agy-plugin', generate: materializeAgyPluginPackage },
   { name: 'Claude', surface: 'claude-core', generate: (options) => claude.materialize({ root: options.root, out: options.outDir }) },
@@ -46,9 +44,6 @@ function write(file, content) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content);
 }
-
-// The Public Plugin (Codex native) names nested reference entry files REFERENCE.md.
-const referenceEntry = (host) => (host.name === 'Codex' ? 'REFERENCE.md' : 'SKILL.md');
 
 function fixture() {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-host-catalog-'));
@@ -113,7 +108,6 @@ function fixture() {
 
 function generate(host, state, profileSelection = null) {
   if (host.name !== 'AGY') fs.mkdirSync(state.outDir, { recursive: true });
-  const selectedProfile = profileSelection || (host.name === 'Codex' ? codexNativeProfileSelection() : null);
   return host.generate({
     root: state.root,
     outDir: state.outDir,
@@ -121,7 +115,7 @@ function generate(host, state, profileSelection = null) {
     version: '1.2.3',
     sourceVersion: '1.2.3',
     sourceCommit: host.name === 'AGY' ? 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' : 'fixture-source',
-    ...(selectedProfile ? { profileSelection: selectedProfile } : {}),
+    ...(profileSelection ? { profileSelection } : {}),
   });
 }
 
@@ -140,18 +134,6 @@ function commonProfileSelection() {
   assert.strictEqual(result.value.profileId, 'common');
   assert.strictEqual(result.value.selectedStableIds.length, COMMON_IDS.length);
   assert.deepStrictEqual(result.value.moduleClosure, []);
-  return result.value;
-}
-
-function codexNativeProfileSelection() {
-  const result = resolveProfileSelection({
-    profileId: 'codex-native',
-    surface: 'codex-native',
-    sourceInputs: { profileId: 'codex-native', skillIds: [], standaloneSkillIds: [] },
-  });
-  assert.strictEqual(result.ok, true, result.error && result.error.message);
-  assert.strictEqual(result.value.profileId, 'codex-native');
-  assert.strictEqual(result.value.selectedStableIds.length, COMMON_IDS.length);
   return result.value;
 }
 
@@ -176,8 +158,6 @@ function rootSkillNames(packageRoot) {
 }
 
 function expectedHostOnly(host) {
-  // Codex native is the Public Plugin tree: it never carries Host-only entries.
-  if (host.name === 'Codex') return [];
   return SELECTION.skills.filter((row) => row.selection === 'host-only'
     && inventoryById.get(row.id).surfaces.includes(host.surface)).map((row) => inventoryById.get(row.id));
 }
@@ -217,7 +197,7 @@ for (const host of HOSTS) {
     // Cursor's common content is physically owned by its Agent Plugin dependency.
     const commonRoot = host.name === 'Cursor' ? path.join(state.temp, 'shared-agent') : state.outDir;
     if (host.name === 'Cursor') generate(HOSTS[0], { ...state, outDir: commonRoot });
-    const children = filesUnder(commonRoot).filter((relative) => new RegExp(`^skills/[^/]+/references/[^/]+/${referenceEntry(host)}$`).test(relative));
+    const children = filesUnder(commonRoot).filter((relative) => new RegExp(`^skills/[^/]+/references/[^/]+/SKILL.md$`).test(relative));
     assert.strictEqual(children.length, childrenOwnedBy(host).length);
     assert.strictEqual(children.length, host.name === 'Claude' ? 14 : 22);
     if (host.name === 'Claude') {
@@ -234,13 +214,13 @@ for (const host of HOSTS) {
       assert.strictEqual(fs.readFileSync(path.join(commonRoot, destination, 'references/catalog-probe.txt'), 'utf8'), `raw resource for ${child.id}\n`);
       assert.strictEqual(fs.readFileSync(path.join(commonRoot, destination, 'scripts/catalog-probe.cjs'), 'utf8'), "'use strict';\nmodule.exports = 'catalog-child-sentinel';\n");
       const ownerContent = fs.readFileSync(path.join(commonRoot, 'skills', owner.name, 'SKILL.md'), 'utf8');
-      assert.ok(ownerContent.includes(`](references/${source.name}/${referenceEntry(host)})`), `${child.id} owner link must resolve inside ${owner.name}`);
+      assert.ok(ownerContent.includes(`](references/${source.name}/SKILL.md)`), `${child.id} owner link must resolve inside ${owner.name}`);
       assert.ok(provenance.some((record) => {
         const fields = Object.values(record).filter((value) => typeof value === 'string');
         return fields.some((value) => value === child.id || value.includes(`:${child.id}:`))
           && fields.includes(child.owner)
           && fields.some((value) => value === source.path || value === `${source.path}/SKILL.md`)
-          && fields.includes(`${destination}/${referenceEntry(host)}`);
+          && fields.includes(`${destination}/SKILL.md`);
       }), `${child.id} provenance must associate its identity, canonical source, owner and emitted document`);
     }
     const content = fs.readFileSync(path.join(commonRoot, 'skills/flow-drive/SKILL.md'), 'utf8');
@@ -273,7 +253,7 @@ test('common profile selection preserves Host publication identities and folded 
   const outputs = new Map();
   for (const host of HOSTS.filter((candidate) => candidate.name !== 'Claude')) {
     const hostState = { ...state, outDir: path.join(state.temp, `${host.surface}-common-package`) };
-    generate(host, hostState, host.name === 'Codex' ? codexNativeProfileSelection() : profileSelection);
+    generate(host, hostState, profileSelection);
     outputs.set(host.name, hostState.outDir);
 
     const hostOnlyNames = expectedHostOnly(host).map((skill) => skill.name).sort();
@@ -283,7 +263,7 @@ test('common profile selection preserves Host publication identities and folded 
     assert.deepStrictEqual(rootSkillNames(hostState.outDir), expectedNames, `${host.name} common publication entries`);
 
     const commonRoot = host.name === 'Cursor' ? outputs.get('Agent') : hostState.outDir;
-    const childEntrypoints = filesUnder(commonRoot).filter((relative) => new RegExp(`^skills/[^/]+/references/[^/]+/${referenceEntry(host)}$`).test(relative));
+    const childEntrypoints = filesUnder(commonRoot).filter((relative) => new RegExp(`^skills/[^/]+/references/[^/]+/SKILL.md$`).test(relative));
     assert.strictEqual(childEntrypoints.length, 22, `${host.name} common publication retains every folded child`);
 
     if (host.name === 'Cursor') {
@@ -292,30 +272,6 @@ test('common profile selection preserves Host publication identities and folded 
       assert.strictEqual(receipt.sharedSkillSurface, 'agent-plugin');
     }
   }
-}));
-
-test('Codex verifies its named native selection and records no Host-only catalog entries', () => withFixture((state) => {
-  const host = HOSTS.find((candidate) => candidate.name === 'Codex');
-  const profileSelection = codexNativeProfileSelection();
-  generate(host, state, profileSelection);
-
-  const hostOnlyIds = expectedHostOnly(host).map((skill) => skill.id).sort();
-  const receipt = readReceipt(state.outDir);
-  assert.deepStrictEqual(receipt.selectedSkillIds.slice().sort(), [...COMMON_IDS, ...hostOnlyIds].sort());
-  assert.strictEqual(receipt.profileId, 'codex-native');
-  assert.deepStrictEqual(receipt.marketplacePublication.publicEntryIds, COMMON_IDS.slice().sort());
-  assert.deepStrictEqual(receipt.marketplacePublication.hostOnlyIds, hostOnlyIds);
-  assert.deepStrictEqual(receipt.selectedStableIds.slice().sort(), profileSelection.selectedStableIds.slice().sort());
-  assert.deepStrictEqual(receipt.emittedStableIds.slice().sort(), profileSelection.selectedStableIds.slice().sort());
-
-  const result = verifyNativePackage({
-    packageRoot: state.outDir,
-    inventory: INVENTORY,
-    sourceRoot: state.root,
-    profileSelection,
-    stage: 'structural',
-  });
-  assert.strictEqual(result.ok, true, result.errors.join('; '));
 }));
 
 test('common publication fails closed when its canonical selected IDs drift from public entries', () => withFixture((state) => {

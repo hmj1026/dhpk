@@ -458,9 +458,6 @@ dhpk/
 │   ├── agents/、config.toml.example
 ├── dist/claude-marketplace/      # 已提交的 Directory Plugin（package/）與 dhpk-stacks（stacks-package/）
 ├── distribution/                 # 這兩個 package 的手寫來源
-├── plugins/dhpk/                 # 已提交的 Public Plugin：實體 skill、零 symlink、不含 hook
-│   ├── .codex-plugin/plugin.json
-│   ├── README.md
 ├── .agents/plugins/marketplace.json  # repo-scoped Codex marketplace descriptor
 ├── manifests/
 │   ├── distribution-inventory.json  # lifecycle/name/surface SSOT（schema v2）

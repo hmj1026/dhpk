@@ -6,7 +6,9 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { isNestedSkillMarkdown } = require('../lib/claude-directory-reduction');
+const { collectDirectoryEntries } = require('../lib/content-fingerprint');
 
 // Entries at the package root that at least one Host loads or rejects by default.
 const FORBIDDEN_ROOT_ENTRIES = Object.freeze([
@@ -190,4 +192,79 @@ function checkPackage(input) {
   return { ok: violations.length === 0, violations };
 }
 
-module.exports = { FORBIDDEN_ROOT_ENTRIES, checkPackage };
+function sha256(content) {
+  return crypto.createHash('sha256').update(content).digest('hex');
+}
+
+function validatePortableCoreProvenance(directory, expectedVersion) {
+  const errors = [];
+  const packageRoot = path.resolve(directory);
+  try {
+    const rootStat = fs.lstatSync(packageRoot);
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) errors.push('Portable Core package root must be a regular directory');
+    if (fs.realpathSync(packageRoot) !== packageRoot) errors.push('Portable Core package root or ancestor must not be a symlink');
+  } catch (error) {
+    errors.push(`Portable Core package root cannot be inspected: ${error.message}`);
+    return { ok: false, errors, provenance: null };
+  }
+  let entries;
+  try {
+    entries = collectDirectoryEntries(packageRoot, { symlinks: 'refuse' });
+  } catch (error) {
+    errors.push(error.message);
+    return { ok: false, errors, provenance: null };
+  }
+  const provenanceEntry = entries.find((entry) => entry.path === 'provenance.json' && entry.type === 'file');
+  let provenance = null;
+  if (!provenanceEntry) {
+    errors.push('Portable Core package must contain a regular provenance.json');
+  } else {
+    try { provenance = JSON.parse(provenanceEntry.content.toString('utf8')); } catch (error) {
+      errors.push(`Portable Core provenance.json is not valid JSON: ${error.message}`);
+    }
+  }
+  if (!provenance || typeof provenance !== 'object' || Array.isArray(provenance)) {
+    errors.push('Portable Core provenance.json must be a JSON object');
+    return { ok: errors.length === 0, errors, provenance };
+  }
+  if (provenance.schema !== 'dhpk.portable-core-package.v1') errors.push('Portable Core provenance schema is invalid');
+  if (typeof provenance.sourceVersion !== 'string' || provenance.sourceVersion.trim().length === 0) {
+    errors.push('Portable Core provenance sourceVersion must be a non-empty string');
+  }
+  if (expectedVersion !== undefined && provenance.sourceVersion !== expectedVersion) {
+    errors.push(`Portable Core provenance sourceVersion '${provenance.sourceVersion}' does not match target '${expectedVersion}'`);
+  }
+  if (!Array.isArray(provenance.files) || provenance.files.length === 0) {
+    errors.push('Portable Core provenance.files must be a non-empty array');
+    return { ok: errors.length === 0, errors, provenance };
+  }
+  const expected = new Map();
+  for (const record of provenance.files) {
+    if (!record || typeof record.path !== 'string' || !record.path || record.path === 'provenance.json'
+      || record.path.startsWith('/') || record.path.includes('\\') || path.posix.normalize(record.path) !== record.path
+      || record.path.split('/').includes('..') || !/^[a-f0-9]{64}$/i.test(record.sha256 || '')) {
+      errors.push('Portable Core provenance.files contains an unsafe or malformed entry');
+      continue;
+    }
+    if (expected.has(record.path)) {
+      errors.push(`Portable Core provenance.files contains duplicate entry: ${record.path}`);
+      continue;
+    }
+    expected.set(record.path, record.sha256);
+  }
+  const actual = new Map();
+  for (const entry of entries) {
+    if (entry.path === 'provenance.json' || entry.type !== 'file') continue;
+    actual.set(entry.path, sha256(entry.content));
+  }
+  for (const [relative, digest] of expected) {
+    if (!actual.has(relative)) errors.push(`Portable Core provenance lists missing file: ${relative}`);
+    else if (actual.get(relative) !== digest) errors.push(`Portable Core file digest drifted: ${relative}`);
+  }
+  for (const relative of actual.keys()) {
+    if (!expected.has(relative)) errors.push(`Portable Core package contains an unlisted file: ${relative}`);
+  }
+  return { ok: errors.length === 0, errors, provenance };
+}
+
+module.exports = { FORBIDDEN_ROOT_ENTRIES, checkPackage, validatePortableCoreProvenance };

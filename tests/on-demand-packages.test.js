@@ -49,7 +49,6 @@ test('distribution surfaces default to the ignored build directory, not plugins/
   for (const surface of ON_DEMAND_SURFACES) {
     assert.strictEqual(SURFACES[surface].output, onDemandRelativeDir(surface));
   }
-  assert.strictEqual(SURFACES['codex-native'].output, 'plugins/dhpk');
 });
 
 test('build parses as an operation on an on-demand surface', () => {
@@ -66,12 +65,6 @@ test('build refuses committed and unknown surfaces', () => {
     assert.strictEqual(request.ok, false, surface);
     assert.strictEqual(request.status, 64);
   }
-});
-
-test('the classic surface-first form still parses', () => {
-  const request = parseRequest(['codex-native', 'verify']);
-  assert.strictEqual(request.ok, true);
-  assert.strictEqual(request.operation, 'verify');
 });
 
 test('archiving writes <name>-<version>.tar.gz holding the package under its own name', () => {
@@ -96,7 +89,7 @@ test('the repository commits only the Published Packages', () => {
     assert.deepStrictEqual(tracked(`plugins/${name}`), [], `plugins/${name} must not be tracked`);
   }
   assert.deepStrictEqual(tracked('generated'), [], 'generated/ is renamed dist/');
-  assert.ok(tracked('plugins/dhpk').length > 0, 'the Public Plugin stays committed');
+  assert.ok(tracked('dist/plugin').length > 0, 'the Portable Core stays committed');
   assert.ok(tracked('dist/claude-marketplace/package').length > 0, 'the Full Plugin (Repository Marketplace) stays committed');
   assert.ok(tracked('dist/claude-marketplace/stacks-package').length > 0, 'dhpk-stacks stays committed');
   assert.ok(publishedPackagePresent('dist/claude-directory/package'), 'the Directory Plugin stays committed (or present and trackable before commit)');

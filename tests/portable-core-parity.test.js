@@ -1,7 +1,7 @@
 'use strict';
 
-// scripts/build/parity.js: what the old Claude package, Public Plugin, and stacks
-// package carried must still be carried by dist/plugin and dist/stacks.
+// scripts/build/parity.js: what the old Claude and stacks packages carried must
+// still be carried by dist/plugin and dist/stacks.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -39,14 +39,13 @@ function manifest(agents) {
 // One old/new fixture family; each test removes or adds one thing.
 function fixture(parent, { dropSkill = false, dropAgent = false, dropHook = false, dropStack = false, extra = false } = {}) {
   const dirs = {};
-  for (const name of ['oldPackage', 'publicPlugin', 'oldStacks', 'newPlugin', 'newStacks']) dirs[name] = path.join(parent, name);
+  for (const name of ['oldPackage', 'oldStacks', 'newPlugin', 'newStacks']) dirs[name] = path.join(parent, name);
 
   put(dirs.oldPackage, 'skills/alpha/SKILL.md', 'a');
   put(dirs.oldPackage, 'skills/beta/SKILL.md', 'b');
   put(dirs.oldPackage, 'agents/planner.md', 'p');
   put(dirs.oldPackage, 'agents/INDEX.md', 'index');
   put(dirs.oldPackage, 'hooks/hooks.json', hooksJson('', [['PreToolUse', 'Bash', 'guard.sh'], ['SessionStart', '', 'start.sh']]));
-  put(dirs.publicPlugin, 'skills/alpha/SKILL.md', 'a');
   put(dirs.oldStacks, 'skills/php/SKILL.md', 'p');
   put(dirs.oldStacks, 'modules/php-8.x/MODULE.md', 'm');
   put(dirs.oldStacks, '.claude-plugin/plugin.json', manifest(['polyfill-reviewer']));
@@ -157,7 +156,7 @@ test('parity: main exits 1 on a missing item and 0 otherwise, reading fixture di
   const parent = tempDir();
   const silent = { log() {}, error() {} };
   const args = (dirs) => Object.entries({
-    '--old-package': dirs.oldPackage, '--public-plugin': dirs.publicPlugin, '--old-stacks': dirs.oldStacks,
+    '--old-package': dirs.oldPackage, '--old-stacks': dirs.oldStacks,
     '--new-plugin': dirs.newPlugin, '--new-stacks': dirs.newStacks,
   }).flat();
   try {
@@ -182,7 +181,7 @@ test('parity: an empty old package fails instead of passing vacuously', () => {
     assert.ok(result.unreadable.includes('skills (claude package)'));
     assert.ok(result.unreadable.includes('hooks'));
     const args = Object.entries({
-      '--old-package': dirs.oldPackage, '--public-plugin': dirs.publicPlugin, '--old-stacks': dirs.oldStacks,
+      '--old-package': dirs.oldPackage, '--old-stacks': dirs.oldStacks,
       '--new-plugin': dirs.newPlugin, '--new-stacks': dirs.newStacks,
     }).flat();
     assert.strictEqual(main(args, capture), 1);

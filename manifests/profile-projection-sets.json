@@ -6,46 +6,6 @@
     "cursor": "cursor-sync"
   },
   "profiles": {
-    "codex-native": {
-      "codex-sync": [
-        "change-verdict",
-        "code-trace",
-        "create-pr",
-        "diff-review",
-        "doc-maintain",
-        "failure-diagnose",
-        "flow-drive",
-        "flow-guide",
-        "git-smart-commit",
-        "git-worktree",
-        "lesson-learn",
-        "precommit",
-        "proposal-analyze",
-        "release-creator",
-        "repo-verify",
-        "tdd",
-        "ui-ux-verify"
-      ],
-      "cursor": [
-        "change-verdict",
-        "code-trace",
-        "create-pr",
-        "diff-review",
-        "doc-maintain",
-        "failure-diagnose",
-        "flow-drive",
-        "flow-guide",
-        "git-smart-commit",
-        "git-worktree",
-        "lesson-learn",
-        "precommit",
-        "proposal-analyze",
-        "release-creator",
-        "repo-verify",
-        "tdd",
-        "ui-ux-verify"
-      ]
-    },
     "common": {
       "codex-sync": [
         "change-verdict",

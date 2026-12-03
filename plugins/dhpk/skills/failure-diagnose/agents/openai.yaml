@@ -1,4 +1,0 @@
-interface:
-  display_name: "Diagnose"
-  short_description: "Confirm a failure cause with a Reproduction Check"
-  default_prompt: "Use $failure-diagnose to build a Reproduction Check for this symptom and return a confirmed cause or BLOCKED."

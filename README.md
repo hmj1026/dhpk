@@ -476,9 +476,6 @@ dhpk/
 │   ├── agents/, config.toml.example
 ├── dist/claude-marketplace/      # committed Directory Plugin (package/) and dhpk-stacks (stacks-package/)
 ├── distribution/                 # hand-authored sources for those two packages
-├── plugins/dhpk/                 # committed Public Plugin: physical skills, zero symlinks, no hooks
-│   ├── .codex-plugin/plugin.json
-│   ├── README.md
 ├── .agents/plugins/marketplace.json  # repo-scoped Codex marketplace descriptor
 ├── manifests/
 │   ├── distribution-inventory.json  # lifecycle/name/surface SSOT (schema v2)

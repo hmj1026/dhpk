@@ -149,7 +149,6 @@ test('checked-in provenance inventoryDigest values are reproduced from the real 
   const inventory = readJson('manifests/distribution-inventory.json');
   const insertion = fingerprint.inventoryDigestInsertionOrder(inventory);
   const sorted = fingerprint.inventoryDigestKeySorted(inventory);
-  assert.strictEqual(readJson('plugins/dhpk/provenance.json').inventoryDigest, insertion);
   assert.strictEqual(readJson(path.join(builtPackage('cursor-plugin'), 'provenance.json')).inventoryDigest, insertion);
   assert.strictEqual(readJson(path.join(builtPackage('agent-plugin'), 'provenance.json')).inventoryDigest, sorted);
   assert.strictEqual(readJson(path.join(builtPackage('agy-plugin'), 'provenance.json')).inventoryDigest, sorted);
@@ -176,18 +175,6 @@ test('supporting-asset canonical and projection digests are digests of the file 
 // ---------------------------------------------------------------------------
 // Real package fixtures: persisted fingerprints are the oracle
 // ---------------------------------------------------------------------------
-
-test('Codex native fingerprints.json entries are reproduced from the package on disk', () => {
-  const recorded = readJson('plugins/dhpk/fingerprints.json');
-  const algorithm = fingerprint.resolveFingerprintAlgorithm(readJson('plugins/dhpk/provenance.json'));
-  const names = Object.keys(recorded);
-  assert.ok(names.length > 0);
-  for (const name of names) {
-    const entries = fingerprint.collectDirectoryEntries(path.join(ROOT, 'plugins', 'dhpk', 'skills', name), { skipBytecode: true });
-    assert.strictEqual(algorithm, 'tree-merkle-v1');
-    assert.strictEqual(fingerprint.treeFingerprint(filesOnly(entries)), recorded[name], `codex skill ${name}`);
-  }
-});
 
 test('Agent plugin fingerprints.json entries are reproduced from the package on disk', () => {
   const recorded = readJson(path.join(builtPackage('agent-plugin'), 'fingerprints.json')).skills;

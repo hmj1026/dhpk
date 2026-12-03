@@ -1,6 +1,0 @@
-interface:
-  display_name: "Lesson Learn"
-  short_description: "Retrospective over agent session logs"
-  default_prompt: "Use $lesson-learn to review agent sessions from a date range and propose ranked improvements with evidence."
-policy:
-  allow_implicit_invocation: false

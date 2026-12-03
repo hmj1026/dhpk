@@ -10,10 +10,9 @@ historical receipt metadata, not publication choices. Module presets remain
 separate. See [`docs/platform-installation.md`](./platform-installation.md) for
 host-specific selection and receipt rules.
 
-The tracked Codex native package uses a separate `codex-native` provenance
-profile to bind its exact published skill IDs. This package-generation identity
-does not add a user-selectable installation profile or change the `common`
-default.
+The Codex Public Plugin is built from the Portable Core under `dist/plugin/`.
+This publication identity does not add a user-selectable installation profile
+or change the `common` default.
 
 ## Where to set a value
 

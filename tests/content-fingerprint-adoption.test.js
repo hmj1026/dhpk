@@ -10,7 +10,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
-const { fingerprintDir: codexFingerprintDir } = require('../scripts/lib/codex-native-package');
 const { fingerprintDir: agentFingerprintDir } = require('../scripts/lib/agent-plugin-package');
 const { fingerprintPath: cursorFingerprintPath, validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 
@@ -20,14 +19,12 @@ const ADVERSARIAL = path.join(__dirname, 'fixtures', 'content-fingerprint', 'adv
 // Old writers (nativeSkillFingerprint / fingerprintProjectedFiles): flat sort of
 // destination paths, so `a.txt` precedes `a/inner.txt`.
 const OLD_WRITER = Object.freeze({
-  codex: 'bccb2fd5c913a88ec051b2742f7f923a21c17d091cdf15e38af6a5c7229b406f',
   agent: '5210043f319dc84e262ddee0a77724c368655b6c2601abd5b2246d5bc89a2c62',
 });
 
 // Old disk verifiers (fingerprintDir): per-directory sort, so `a/inner.txt`
 // precedes `a.txt`. They disagreed with the writers on this tree.
 const OLD_VERIFIER = Object.freeze({
-  codex: '4b4bd3d47a947dad0b6bb88c8c1ee5839992753591309fa285dd2d645c74c55c',
   agent: '923bb5c74d70436ee00b69e799cca24a94023420f3818b69561b81feadbd3867',
 });
 
@@ -52,7 +49,6 @@ function buildAdversarialTree() {
 }
 
 test('old writer and old verifier disagreed on the prefix-colliding tree', () => {
-  assert.notStrictEqual(OLD_WRITER.codex, OLD_VERIFIER.codex);
   assert.notStrictEqual(OLD_WRITER.agent, OLD_VERIFIER.agent);
 });
 
@@ -60,17 +56,6 @@ test('old writer and old verifier disagreed on the prefix-colliding tree', () =>
 // remove-legacy-tree-fingerprints): every surface verifier now computes it.
 const TREE_ROOT = '7cd0eb904f97b8f1fb8739c89f8a769b1e5cc23c7eb53270d7aca42b451aa283';
 const { treeFingerprint } = require('../scripts/lib/content-fingerprint');
-
-test('Codex fingerprintDir returns the tree-merkle-v1 value on the prefix-colliding tree, not an old recipe value', () => {
-  const dir = buildAdversarialTree();
-  try {
-    assert.strictEqual(codexFingerprintDir(dir), TREE_ROOT);
-    assert.notStrictEqual(codexFingerprintDir(dir), OLD_WRITER.codex);
-    assert.notStrictEqual(codexFingerprintDir(dir), OLD_VERIFIER.codex);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 test('Agent fingerprintDir returns the tree-merkle-v1 value on the prefix-colliding tree, not an old recipe value', () => {
   const dir = buildAdversarialTree();

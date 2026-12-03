@@ -3523,14 +3523,14 @@
         }
       },
       "codex-native": {
-        "adapter": "scripts/dhpk-distribution.js",
+        "adapter": "scripts/build/build.js",
         "support_tier": "package-only",
-        "owner": "plugins/dhpk",
+        "owner": "dist/plugin",
         "owned_roots": [
-          "plugins/dhpk"
+          "dist/plugin"
         ],
         "backup": "release-artifact",
-        "recovery": "regenerate-package",
+        "recovery": "rebuild-portable-core",
         "operations": {
           "plan": "READ_ONLY",
           "install": "BLOCKED",

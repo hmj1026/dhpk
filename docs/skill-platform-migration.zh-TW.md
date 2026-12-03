@@ -51,7 +51,7 @@ caller 並終止；Public Workflow 保留既有 progression。
 | Inventory SSOT | `manifests/distribution-inventory.json` schema v2 |
 | Module projection | `modules/*/skills/` 下由 inventory 選取的相對 symlink |
 | Codex 專案 projection | 直接從 `.agents/skills/` 探索（[ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)）加上實體 `.codex/agents/*.toml` 與 supporting assets；`--update` 會退役未變更的 `.codex/skills/<name>` 連結 |
-| Codex native package | `plugins/dhpk/skills/` 下由 inventory 選取的實體 package，不使用 symlink |
+| Codex Public Plugin | checkout 外建置的 Portable Core `dist/plugin/` |
 | Codex 專案 receipt | `.codex/.dhpk-installed.json` schema v3（依 [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md) 使用 `DHPK_INSTALLER_ROOT` 指定資料來源，絕不用 `CLAUDE_PLUGIN_ROOT`） |
 | Claude 專案資產 | 透過 `scripts/setup/install-assets.sh` 維護獨立 Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json`（`dhpk.asset-receipt.v1`；未修改快照自動更新、`--force` 先時間戳記備份） |
 | 預設 hooks | `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`SessionStart`、`SubagentStop` |
@@ -398,7 +398,7 @@ dhpk-install status --all --project-root "$PWD" --strict --json
 node scripts/ci/check-duplicate-discovery.js --project-root "$PWD"
 node scripts/ci/validate-distribution.js
 node scripts/ci/validate-openai-metadata.js
-bin/dhpk distribution codex-native verify --json
+npm run build -- --check
 node scripts/release/release-rehearsal.js --offline --json
 node tests/run-all.js
 ```

@@ -7,55 +7,14 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
   resolveSurfaceSelection,
-  profileSelectionFromReceipt,
   reportFromSurfaces,
   expectedAgyPolicy,
   expectedCursorPolicyBody,
   cleanCheckoutReport,
-  verifyPublicPlugin,
   verifyDirectoryPlugin,
 } = require('../scripts/ci/verify-platform-packages');
 
 const ROOT = path.join(__dirname, '..');
-
-test('platform verifier maps only the exact owned legacy Codex receipt to the named native selection', () => {
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const profiles = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'install-profiles.json'), 'utf8'));
-  const moduleCatalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'module-catalog.json'), 'utf8'));
-  const ids = profiles.profiles['codex-native'].skillIds;
-  const owner = 'plugins/dhpk';
-  const receipt = {
-    surface: 'codex-native',
-    owner,
-    profileId: 'compat-v1',
-    selectedStableIds: ids,
-    selectedSkillIds: ids,
-    installation: {
-      profileId: 'compat-v1',
-      scope: 'project',
-      selectedStableIds: ids,
-      ownership: { owner, roots: [owner] },
-    },
-  };
-  const resolved = profileSelectionFromReceipt({
-    root: ROOT, receipt, surface: 'codex-native', inventory, profiles, moduleCatalog,
-  });
-  assert.strictEqual(resolved.profileId, 'codex-native');
-  assert.deepStrictEqual(resolved.selectedStableIds.slice().sort(), ids.slice().sort());
-
-  for (const mutate of [
-    (candidate) => candidate.installation.selectedStableIds.pop(),
-    (candidate) => { candidate.installation.ownership.owner = 'plugins/other'; },
-    (candidate) => { candidate.installation.scope = 'user'; },
-    (candidate) => { candidate.installation.ownership.roots = ['plugins/other']; },
-  ]) {
-    const candidate = JSON.parse(JSON.stringify(receipt));
-    mutate(candidate);
-    assert.throws(() => profileSelectionFromReceipt({
-      root: ROOT, receipt: candidate, surface: 'codex-native', inventory, profiles, moduleCatalog,
-    }), /unknown profile 'compat-v1'|missing profile selection field/i);
-  }
-});
 
 test('surface selection rejects unknown surfaces and dependency metadata', () => {
   assert.deepStrictEqual(resolveSurfaceSelection(['agent-plugin']), {
@@ -64,10 +23,13 @@ test('surface selection rejects unknown surfaces and dependency metadata', () =>
   assert.match(resolveSurfaceSelection(['missing-surface']).error, /unknown package surface/);
   assert.match(resolveSurfaceSelection(['cursor-plugin'], { 'cursor-plugin': ['missing-owner'] }).error, /unknown dependency/);
   assert.match(resolveSurfaceSelection(['cursor-plugin'], { 'cursor-plugin': ['agent-plugin'] }).error, /missing dependency metadata/);
+  for (const retired of ['codex-native', 'public-plugin']) {
+    assert.match(resolveSurfaceSelection([retired]).error, /unknown surface/);
+  }
 });
 
 test('subset reporting does not dereference absent Host surfaces', () => {
-  const report = reportFromSurfaces({ 'codex-native': { selectedSkillIds: [], errors: [] } });
+  const report = reportFromSurfaces({ 'agent-plugin': { selectedSkillIds: [], errors: [] } });
   assert.strictEqual(report.verdict, 'PASS');
   assert.deepStrictEqual(report.errors, []);
 });
@@ -87,15 +49,12 @@ test('default common receipts retain canonical IDs and the platform verifier rep
     const version = JSON.parse(fs.readFileSync(path.join(sourceRoot, '.claude-plugin', 'plugin.json'), 'utf8')).version;
     const commonIds = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'manifests', 'install-profiles.json'), 'utf8'))
       .profiles.common.skillIds;
-    const codexNativeIds = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'manifests', 'install-profiles.json'), 'utf8'))
-      .profiles['codex-native'].skillIds;
     assert.strictEqual(commonIds.length, 17);
-    assert.strictEqual(codexNativeIds.length, 17);
     const inventory = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'manifests/distribution-inventory.json'), 'utf8'));
     const selection = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'manifests/marketplace-selection.json'), 'utf8'));
     const byId = new Map(inventory.skills.map((entry) => [entry.id, entry]));
     const verificationFailures = [];
-    for (const surface of ['agent-plugin', 'agy-plugin', 'codex-native']) {
+    for (const surface of ['agent-plugin', 'agy-plugin']) {
       const output = path.join(root, surface);
       const result = spawnSync(path.join(sourceRoot, 'bin', 'dhpk'), [
         'distribution', surface, 'generate', '--output', output, '--version', version, '--json',
@@ -104,19 +63,14 @@ test('default common receipts retain canonical IDs and the platform verifier rep
       const report = JSON.parse(result.stdout);
       const hostOnlyIds = selection.skills.filter((entry) => entry.selection === 'host-only'
         && byId.get(entry.id).surfaces.includes(surface)).map((entry) => entry.id);
-      assert.deepStrictEqual(hostOnlyIds.sort(), surface === 'codex-native' ? ['library-author', 'opsx-apply-resume'] : []);
-      const selectedIds = surface === 'codex-native' ? codexNativeIds : commonIds;
-      const expectedPhysicalIds = [...new Set([...selectedIds, ...(surface === 'codex-native' ? [] : hostOnlyIds), ...inventory.internal_runtime_skills[surface]])].sort();
+      assert.deepStrictEqual(hostOnlyIds.sort(), []);
+      const expectedPhysicalIds = [...new Set([...commonIds, ...hostOnlyIds, ...inventory.internal_runtime_skills[surface]])].sort();
       assert.strictEqual(report.skillCount, expectedPhysicalIds.length, `${surface} must retain its declared physical entries`);
       assert.deepStrictEqual(fs.readdirSync(path.join(output, 'skills')).sort(), expectedPhysicalIds.map((id) => byId.get(id).name).sort());
       for (const id of ['agy-fast-worker', 'cli-dispatch-context', 'cli-transport', 'codex-bridge']) assert.ok(!expectedPhysicalIds.includes(id), id);
       const flowDrive = path.join(output, 'skills', byId.get('flow-drive').name);
-      const expectedFlowDriveEntries = surface === 'codex-native' ? ['SKILL.md', 'references'] : ['SKILL.md', 'distribution.yaml', 'references'];
-      if (surface === 'codex-native') expectedFlowDriveEntries.push('agents');
-      assert.deepStrictEqual(fs.readdirSync(flowDrive).sort(), expectedFlowDriveEntries.sort(), `${surface} Flow Drive package entries`);
-      if (surface === 'codex-native') {
-        assert.deepStrictEqual(fs.readdirSync(path.join(flowDrive, 'agents')), ['openai.yaml']);
-      }
+      assert.deepStrictEqual(fs.readdirSync(flowDrive).sort(), ['SKILL.md', 'distribution.yaml', 'references'],
+        `${surface} Flow Drive package entries`);
       const flowDriveReferences = fs.readdirSync(path.join(flowDrive, 'references')).sort();
       const curatedChildren = selection.skills
         .filter((entry) => entry.owner === 'flow-drive' && entry.kind !== 'entry')
@@ -124,28 +78,9 @@ test('default common receipts retain canonical IDs and the platform verifier rep
       assert.deepStrictEqual(flowDriveReferences, ['migration.md', ...curatedChildren].sort());
       assert.ok(!flowDriveReferences.includes('execution-bundle'), 'retired Flow Drive runtime resources stay absent');
       const provenance = JSON.parse(fs.readFileSync(path.join(output, 'provenance.json'), 'utf8'));
-      if (surface === 'codex-native') assert.deepStrictEqual(provenance.runtimeSupportStableIds, inventory.internal_runtime_skills[surface]);
-      assert.strictEqual(provenance.profileId, surface === 'codex-native' ? 'codex-native' : 'common', `${surface} must record its named default selection`);
-      assert.deepStrictEqual(provenance.selectedStableIds, selectedIds, `${surface} must retain canonical selected IDs`);
-      assert.deepStrictEqual(provenance.emittedStableIds, selectedIds, `${surface} must not claim unselected entries`);
-
-      // Only the Codex native package is committed; the AGY package is built on
-      // demand by the verifier itself, so there is nothing to track for it.
-      const packagePath = surface === 'codex-native' ? 'plugins/dhpk' : null;
-      if (!packagePath && surface !== 'agy-plugin') continue;
-      if (packagePath) {
-        const tracked = path.join(sourceRoot, packagePath);
-        fs.rmSync(tracked, { recursive: true, force: true });
-        fs.cpSync(output, tracked, { recursive: true });
-        const added = spawnSync('git', ['add', packagePath], { cwd: sourceRoot, encoding: 'utf8' });
-        assert.strictEqual(added.status, 0, added.stdout + added.stderr);
-        const committed = spawnSync('git', [
-          '-c', 'user.name=common-verifier-fixture',
-          '-c', 'user.email=test@example.invalid',
-          'commit', '--quiet', '-m', `refresh ${surface} common fixture`,
-        ], { cwd: sourceRoot, encoding: 'utf8' });
-        assert.strictEqual(committed.status, 0, committed.stdout + committed.stderr);
-      }
+      assert.strictEqual(provenance.profileId, 'common', `${surface} must record its named default selection`);
+      assert.deepStrictEqual(provenance.selectedStableIds, commonIds, `${surface} must retain canonical selected IDs`);
+      assert.deepStrictEqual(provenance.emittedStableIds, commonIds, `${surface} must not claim unselected entries`);
 
       const verified = spawnSync(process.execPath, [
         path.join(ROOT, 'scripts', 'ci', 'verify-platform-packages.js'),
@@ -331,20 +266,6 @@ test('public AGY selection runs the AGY conformance rules on the built package',
   } finally {
     fs.rmSync(cloneFixture.root, { recursive: true, force: true });
   }
-});
-
-test('Public Plugin built from the committed tree passes publication conformance', () => {
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const result = verifyPublicPlugin({ root: ROOT, inventory });
-  assert.deepStrictEqual(result.errors, []);
-  assert.strictEqual(result.conformance, 'PASS');
-  assert.ok(result.fileCount > 0);
-});
-
-test('public-plugin is a selectable verifier surface with no dependencies', () => {
-  assert.deepStrictEqual(resolveSurfaceSelection(['public-plugin']), {
-    ok: true, requested: ['public-plugin'], resolved: ['public-plugin'],
-  });
 });
 
 test('Directory Plugin built from the committed tree passes conformance and claude validate', () => {
