@@ -37,6 +37,11 @@ test('runs generators in dependency order, digests before catalogs before compan
   assert.ok(!GENERATORS.some((g) => g.args.includes('--write') && /distribution-inventory/.test(g.args[0])));
 });
 
+test('rebuilds the Portable Core package last, after every source it copies', () => {
+  assert.strictEqual(GENERATORS[GENERATORS.length - 1].name, 'build-portable-core');
+  assert.deepStrictEqual(GENERATORS[GENERATORS.length - 1].args, ['scripts/build/build.js']);
+});
+
 test('converges after one pass when nothing changes', () => {
   const h = harness();
   const r = runFixpoint({ ...h.opts, snapshot: seqSnapshot([[]]) });

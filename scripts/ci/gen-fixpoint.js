@@ -3,7 +3,8 @@
 
 // Run the in-checkout generators in dependency order, repeating the full pass
 // until a pass changes no tracked or untracked file (max 5 passes).
-// Distribution packages are NOT generated here: they need a clean checkout.
+// Portable Core (dist/plugin, dist/stacks) is rebuilt here; on-demand packages are
+// not, because they need a clean checkout.
 // Supporting-asset digests use the non-destructive --refresh-supporting-digests
 // (never gen-distribution-inventory --write, which is destructive).
 //   node scripts/ci/gen-fixpoint.js [--dry-run]
@@ -29,9 +30,11 @@ const GENERATORS = [
   { name: 'gen-codex-agents', args: ['scripts/gen-codex-agents.js'] },
   { name: 'gen-claude-manifest', args: ['scripts/ci/gen-claude-manifest.js'] },
   { name: 'gen-claude-marketplace-package', args: ['scripts/ci/gen-claude-marketplace-package.js'] },
+  // Portable Core (dist/plugin, dist/stacks) copies skills, rules and manifests, so it runs last.
+  { name: 'build-portable-core', args: ['scripts/build/build.js'] },
 ];
 
-const NEXT_STEP = 'next: commit, then rebuild dist/plugin with `npm run build` (see docs/platform-installation.md)';
+const NEXT_STEP = 'next: commit; on-demand packages are built outside the checkout (see docs/platform-installation.md)';
 
 function defaultRunner(name, args) {
   const res = spawnSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' });
