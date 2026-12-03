@@ -231,7 +231,7 @@ printf '%s' "$_advisory_payload" | (
     COUNTS_JSON="$COUNTS_JSON" \
     CANDIDATES_MD="$CANDIDATES_MD" \
     HOOK_REPO_ROOT="$ROOT" \
-    $TIMEOUT_CMD python3 <<'PY' || true
+    $TIMEOUT_CMD python3 -I -S <<'PY' || true
 import json, os, re, sys, datetime, pathlib
 
 transcript_path = os.environ["TRANSCRIPT"]

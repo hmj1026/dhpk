@@ -27,7 +27,7 @@
 json_escape() {
     local raw="$1"
     if command -v python3 >/dev/null 2>&1; then
-        RAW="$raw" python3 -c 'import os,json,sys; sys.stdout.write(json.dumps(os.environ.get("RAW","")))' 2>/dev/null && return 0
+        RAW="$raw" python3 -I -S -c 'import os,json,sys; sys.stdout.write(json.dumps(os.environ.get("RAW","")))' 2>/dev/null && return 0
     fi
     if command -v jq >/dev/null 2>&1; then
         printf '%s' "$raw" | jq -Rs . 2>/dev/null && return 0

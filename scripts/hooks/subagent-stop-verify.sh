@@ -71,7 +71,7 @@ python_subagent_name() {
     local payload="$1" out=""
     [ -z "$payload" ] && return 0
     command -v python3 >/dev/null 2>&1 || return 0
-    out="$(printf '%s' "$payload" | python3 -c '
+    out="$(printf '%s' "$payload" | python3 -I -S -c '
 import sys, json
 try:
     d = json.load(sys.stdin)
