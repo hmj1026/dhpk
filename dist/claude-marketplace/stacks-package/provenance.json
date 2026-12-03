@@ -1111,7 +1111,7 @@
     },
     {
       "destination": "scripts/hooks/stacks-session-start.sh",
-      "sha256": "42e8ec754af9fee339d348212e9d2b73c33d3f980ad869b897e1f5faf9e788ef"
+      "sha256": "7aec4ab369754435b7f8fa8be681b60d1bc2911a639e757df8acc7275ba0bad9"
     },
     {
       "destination": "skills/js-static-checks/SKILL.md",

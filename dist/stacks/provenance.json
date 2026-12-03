@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "f4f6a63b099ea3a0d971a52396b1955efb691928ca909f8d1eee291dd2a3d2d5"
+      "sha256": "e25cd038c0a174b1d8dc2e64988472dab6abec6fd943e31258647e9d947797e2"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1115,7 +1115,7 @@
     },
     {
       "path": "scripts/hooks/stacks-session-start.sh",
-      "sha256": "42e8ec754af9fee339d348212e9d2b73c33d3f980ad869b897e1f5faf9e788ef"
+      "sha256": "7aec4ab369754435b7f8fa8be681b60d1bc2911a639e757df8acc7275ba0bad9"
     },
     {
       "path": "skills/js-static-checks/SKILL.md",

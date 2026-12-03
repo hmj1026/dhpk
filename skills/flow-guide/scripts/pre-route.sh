@@ -37,7 +37,7 @@ if [ ! -f "$ROUTE_TABLE" ] || ! command -v python3 >/dev/null 2>&1; then
     exit 0
 fi
 
-QUERY="$QUERY" ROUTE_TABLE="$ROUTE_TABLE" python3 -c '
+QUERY="$QUERY" ROUTE_TABLE="$ROUTE_TABLE" python3 -I -S -c '
 import json, os, re, sys
 
 q = os.environ.get("QUERY", "")
