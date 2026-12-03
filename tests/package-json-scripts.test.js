@@ -61,6 +61,9 @@ test('testPackageJson_dependencies_remainZero', () => {
 
 test('generated entry validation includes directory-owned drift gates', () => {
   assert.ok(pkg.scripts['check:generated'].includes('check:skill-distribution'));
+  assert.ok(pkg.scripts['check:generated'].includes('check:portable-core'));
+  assert.ok(pkg.scripts['check:portable-core'].includes('npm run build -- --check'));
+  assert.ok(pkg.scripts['check:portable-core'].includes('npm run build:parity'));
   for (const target of ['gen-distribution-inventory.js', 'gen-skill-directory-coverage.js', 'gen-skill-resources.js', 'gen-command-skill-dispositions.js']) {
     assert.ok(pkg.scripts['check:skill-distribution'].includes(`${target} --check`), target);
   }

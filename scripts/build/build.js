@@ -199,7 +199,7 @@ function main(argv = process.argv.slice(2)) {
     if (argv.includes('--check')) {
       const result = check();
       if (result.ok) { console.log('PASS [build]: dist/plugin and dist/stacks are up to date'); return 0; }
-      console.error('FAIL [build]: dist/plugin or dist/stacks is out of date; run npm run build. Drifted files:');
+      console.error('FAIL [build]: dist/plugin or dist/stacks is out of date; run npm run gen:fixpoint (or npm run build). Drifted files:');
       for (const line of result.drift) console.error(`  plugin ${line}`);
       for (const line of result.stacksDrift) console.error(`  stacks ${line}`);
       return 1;
