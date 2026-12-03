@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "9e130a8ce0212167bdc4e4ae3506d633b154d1eb09047aaf442e3a070a2f9e66"
+      "sha256": "73c458c184e4659de0bbf76843784306ba226c1ceb91e0b6c9c1d6eb29f1d169"
     },
     {
       "destination": "LICENSE",
@@ -1091,7 +1091,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/plugin-root.sh",
-      "sha256": "72c6d57574a18bf05eb0c90f2ef7a7cf11f9323657ac890d02cff222bc43916b"
+      "sha256": "e1bb35022011c65af701e65c00b2e229f1f338890c8bb6edf946c776d15b7746"
     },
     {
       "destination": "scripts/hooks/_lib/portable-timeout.sh",

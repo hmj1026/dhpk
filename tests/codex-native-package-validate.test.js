@@ -346,13 +346,18 @@ test('the tracked package contains exactly the public catalog and no Host-only e
     assert.ok(!('version' in entry), 'Codex marketplace entry must not carry a version key');
   });
 
-  test('marketplace.json source.path resolves exactly to the tracked plugins/dhpk wrapper', () => {
+  test('marketplace.json source.path resolves exactly to the Portable Core package', () => {
+    // ADR-0045: Codex installs dist/plugin; plugins/dhpk stays only for the directory submission until retirement.
+    const portableCore = path.join(ROOT, 'dist', 'plugin');
     const sourcePath = fs.realpathSync(path.join(ROOT, marketplace.plugins[0].source.path.replace(/^\.\//, '')));
     assert.strictEqual(
       sourcePath,
-      fs.realpathSync(wrapperDir),
-      'source.path must resolve exactly to the tracked codex-native publication artifact at plugins/dhpk',
+      fs.realpathSync(portableCore),
+      'source.path must resolve exactly to the Portable Core package at dist/plugin',
     );
+    const codexManifest = JSON.parse(fs.readFileSync(path.join(portableCore, '.codex-plugin', 'plugin.json'), 'utf8'));
+    assert.strictEqual(codexManifest.name, marketplace.plugins[0].name);
+    assert.strictEqual(codexManifest.skills, './skills/');
   });
 }
 

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## 0.87.0 — 2026-12-03 — Portable Core package for Claude, Codex, Cursor, and AGY
+
+- **feat(portable-core)** — The Claude marketplace entries `dhpk` and `dhpk-stacks` now install from the Portable Core package (`dist/plugin`, `dist/stacks`); plugin names, skills, agents, and hooks are unchanged.
+- **feat(portable-core)** — The Codex marketplace entry `dhpk` now installs from the Portable Core package (`dist/plugin`), which adds the `harness-setup`, `library-author`, and `opsx-apply-resume` skills for Codex users.
+- **feat(portable-core)** — Cursor subagents in the Portable Core package now embed a subset of the execution-policy kernel (safety and authorization, completion boundary, evidence snapshots) with a pointer to the full policy, because Cursor CLI does not load plugin rules.
+- **feat(portable-core)** — Add `npm run build`, which writes one Portable Core package (`dist/plugin/`, `dist/stacks/`) for Claude Code, Codex, Cursor, and AGY in a single pass; existing packages and marketplaces are unchanged until the parity gate and Host probes clear the move.
+
 ## 0.86.0 — 2026-12-02 — Adds failure-diagnose, doc-routing validation, bash-guard shape allowlist, and Guard Block recovery parsing in lesson-learn
 
 - **feat(doc-routing)** — Add `validate:doc-routing`, which fails on unknown skill modes and on retired routes such as `code-trace` diagnosis, and fix the stale pointers it found.

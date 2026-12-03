@@ -1,0 +1,23 @@
+{
+  "name": "dhpk",
+  "version": "0.87.0",
+  "description": "Reusable software-development workflows, role-based subagents, and rules for Cursor.",
+  "author": {
+    "name": "hmj1026"
+  },
+  "homepage": "https://github.com/hmj1026/dhpk",
+  "repository": "https://github.com/hmj1026/dhpk",
+  "license": "MIT",
+  "keywords": [
+    "dhpk",
+    "agent",
+    "cursor"
+  ],
+  "rules": "./com.cursor/rules/",
+  "agents": "./com.cursor/agents/",
+  "variables": {
+    "type": "object",
+    "properties": {}
+  },
+  "skills": "./skills/"
+}

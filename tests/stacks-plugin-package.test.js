@@ -47,7 +47,7 @@ test('the marketplace lists dhpk-stacks beside core and the stacks entry require
   const names = MARKETPLACE.plugins.map((plugin) => plugin.name);
   assert.deepStrictEqual(names, ['dhpk', 'dhpk-stacks']);
   const stacks = MARKETPLACE.plugins.find((plugin) => plugin.name === 'dhpk-stacks');
-  assert.strictEqual(stacks.source, './dist/claude-marketplace/stacks-package');
+  assert.strictEqual(stacks.source, './dist/stacks');
   assert.deepStrictEqual(stacks.dependencies, ['dhpk']);
   assert.ok(fs.existsSync(path.join(ROOT, stacks.source, '.claude-plugin', 'plugin.json')));
 });

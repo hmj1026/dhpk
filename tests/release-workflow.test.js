@@ -545,8 +545,8 @@ test('CI and release install the exact Claude CLI version from one shared pin so
     if (!/^\d+\.\d+\.\d+$/.test(pinnedVersion)) {
       issues.push(`${pinPath} must contain one exact numeric semver`);
     }
-    if (pinnedVersion !== '2.1.309') {
-      issues.push(`${pinPath} must pin the observed current registry version 2.1.309`);
+    if (pinnedVersion !== '2.1.334') {
+      issues.push(`${pinPath} must pin the observed current registry version 2.1.334`);
     }
   }
 

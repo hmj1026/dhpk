@@ -1,6 +1,6 @@
 {
   "name": "dhpk",
-  "version": "0.86.0",
+  "version": "0.87.0",
   "private": true,
   "description": "Reusable Claude Code harness with role-based agents, routed commands, advisory reviewer dispatch, opt-in PHP, Yii, PHPUnit, Laravel, JavaScript, Python, React, Next.js, and iOS/Swift modules, plus a parallel Codex CLI projection.",
   "license": "MIT",
@@ -31,6 +31,8 @@
     "test:gate": "node scripts/release/source-gate.js --only repository-tests",
     "test:hooks": "bash scripts/validate/test-hooks.sh",
     "test:one": "node",
+    "build": "node scripts/build/build.js",
+    "build:parity": "node scripts/build/parity.js",
     "test:research-budgets": "node tests/on-demand/context-budget.test.js && node tests/on-demand/marketplace-catalog-budget.test.js && node tests/on-demand/subagent-context-budget.test.js && node tests/on-demand/worker-context-benchmark.test.js",
     "validate:agents": "node scripts/ci/validate-agents.js --strict",
     "validate:skills": "node scripts/ci/validate-skills.js --strict",

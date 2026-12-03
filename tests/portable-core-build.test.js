@@ -1,0 +1,173 @@
+'use strict';
+
+// Modules of scripts/build/ that produce the single multi-Host core package
+// (spec: portable-core-package).
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { test, run, assert } = require('./_lib/tinytest');
+const { buildCoreSkills } = require('../scripts/build/core-skills');
+const { buildManifests } = require('../scripts/build/manifests');
+const { buildAgyForm } = require('../scripts/build/agy-form');
+const { builtPackage } = require('./_lib/on-demand-packages-fixture');
+
+const ROOT = path.join(__dirname, '..');
+
+function readJson(...segments) {
+  return JSON.parse(fs.readFileSync(path.join(ROOT, ...segments), 'utf8'));
+}
+
+function topLevelSkillDirs(paths) {
+  return [...new Set(paths.filter((relative) => relative.startsWith('skills/') && relative.split('/').length > 2)
+    .map((relative) => relative.split('/')[1]))].sort();
+}
+
+test('core skills: skill directory set equals the Claude package skills', () => {
+  const skills = buildCoreSkills({ root: ROOT });
+  assert.ok(skills instanceof Map);
+  for (const [relative, file] of skills) {
+    assert.ok(relative.startsWith('skills/'), `${relative} must be under skills/`);
+    assert.ok(Buffer.isBuffer(file.content), `${relative} content must be a Buffer`);
+    assert.ok(file.mode === 0o644 || file.mode === 0o755, `${relative} mode ${file.mode}`);
+  }
+  const packaged = path.join(ROOT, 'dist', 'claude-marketplace', 'package', 'skills');
+  const expected = fs.readdirSync(packaged, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  assert.ok(expected.length > 0);
+  assert.deepStrictEqual(topLevelSkillDirs([...skills.keys()]), expected);
+});
+
+test('core skills: every skill directory carries SKILL.md', () => {
+  const skills = buildCoreSkills({ root: ROOT });
+  for (const name of topLevelSkillDirs([...skills.keys()])) {
+    assert.ok(skills.has(`skills/${name}/SKILL.md`), `skills/${name}/SKILL.md missing`);
+  }
+});
+
+const NESTED_SKILL_MD = /^skills\/[^/]+\/references\/.+\/SKILL\.md$/;
+const NESTED_REFERENCE_MD = /^skills\/[^/]+\/references\/.+\/REFERENCE\.md$/;
+const FRONTMATTER_START = /^﻿?---\r?\n/;
+
+test('core skills: exactly the top-level skills carry SKILL.md and no nested SKILL.md remains', () => {
+  const skills = buildCoreSkills({ root: ROOT });
+  const keys = [...skills.keys()];
+  assert.deepStrictEqual(keys.filter((relative) => relative.endsWith('/SKILL.md') && relative.split('/').length !== 3), []);
+  assert.deepStrictEqual(keys.filter((relative) => NESTED_SKILL_MD.test(relative)), []);
+  assert.strictEqual(keys.filter((relative) => /^skills\/[^/]+\/SKILL\.md$/.test(relative)).length, topLevelSkillDirs(keys).length);
+});
+
+test('core skills: former nested skills ship as REFERENCE.md without standalone frontmatter', () => {
+  const skills = buildCoreSkills({ root: ROOT });
+  const nested = [...skills.keys()].filter((relative) => NESTED_REFERENCE_MD.test(relative));
+  assert.ok(nested.includes('skills/tdd-workflow/references/phpunit/REFERENCE.md'));
+  assert.ok(nested.includes('skills/flow-drive/references/vue-2-notes/REFERENCE.md'));
+  for (const relative of nested) {
+    assert.ok(!FRONTMATTER_START.test(skills.get(relative).content.toString('utf8')), `${relative} must not carry frontmatter`);
+  }
+});
+
+test('core skills: no text still points at a renamed references/.../SKILL.md path', () => {
+  const skills = buildCoreSkills({ root: ROOT });
+  const stale = [];
+  for (const [relative, file] of skills) {
+    if (!relative.endsWith('.md')) continue;
+    if (/references\/[\w.-]+(?:\/[\w.-]+)*\/SKILL\.md/.test(file.content.toString('utf8'))) stale.push(relative);
+  }
+  assert.deepStrictEqual(stale, []);
+});
+
+test('core skills: the nested REFERENCE.md set matches the committed Codex package for shared skills', () => {
+  const codexRoot = path.join(ROOT, 'plugins', 'dhpk', 'skills');
+  const skills = buildCoreSkills({ root: ROOT });
+  const owner = 'tdd-workflow';
+  const own = [...skills.keys()].filter((relative) => relative.startsWith(`skills/${owner}/`) && NESTED_REFERENCE_MD.test(relative))
+    .map((relative) => relative.slice('skills/'.length)).sort();
+  const codex = listFiles(path.join(codexRoot, owner)).map((relative) => `${owner}/${relative}`)
+    .filter((relative) => NESTED_REFERENCE_MD.test(`skills/${relative}`)).sort();
+  assert.ok(own.length > 0);
+  assert.deepStrictEqual(own, codex);
+});
+
+test('manifests: Codex manifest is native and no root plugin.json exists', () => {
+  const version = readJson('package.json').version;
+  const manifests = buildManifests({ root: ROOT });
+  assert.ok(manifests instanceof Map);
+  assert.ok(!manifests.has('plugin.json'), 'package root must not carry plugin.json');
+  const codex = JSON.parse(manifests.get('.codex-plugin/plugin.json').content.toString('utf8'));
+  assert.strictEqual(codex.name, 'dhpk');
+  assert.strictEqual(codex.version, version);
+  assert.strictEqual(codex.skills, './skills/');
+  const listing = readJson('manifests', 'listing-metadata.json').extensions['com.openai'].interface;
+  assert.strictEqual(codex.interface.displayName, listing.displayName);
+  assert.strictEqual(codex.interface.developerName, listing.developerName);
+  assert.deepStrictEqual(codex.interface.defaultPrompt, listing.defaultPrompt);
+  assert.ok(!/\{(workflowCount|referenceCount)\}/.test(codex.interface.longDescription), 'listing tokens must be resolved');
+});
+
+test('manifests: the Codex icon asset the interface references ships in the package', () => {
+  const manifests = buildManifests({ root: ROOT });
+  const codex = JSON.parse(manifests.get('.codex-plugin/plugin.json').content.toString('utf8'));
+  for (const field of ['composerIcon', 'logo']) {
+    const reference = codex.interface[field];
+    assert.ok(reference.startsWith('./'), `${field} must start with ./`);
+    assert.ok(manifests.has(reference.slice(2)), `${field} target ${reference} is not emitted`);
+  }
+});
+
+test('manifests: AGY manifest names dhpk, carries the version, and points at ./skills/', () => {
+  const manifests = buildManifests({ root: ROOT });
+  const agy = JSON.parse(manifests.get('.antigravity-plugin/plugin.json').content.toString('utf8'));
+  assert.strictEqual(agy.name, 'dhpk');
+  assert.strictEqual(agy.version, readJson('package.json').version);
+  assert.deepStrictEqual(agy.skills, ['./skills/']);
+});
+
+test('manifests: AGY manifest logo names an asset the package ships', () => {
+  const manifests = buildManifests({ root: ROOT });
+  const agy = JSON.parse(manifests.get('.antigravity-plugin/plugin.json').content.toString('utf8'));
+  assert.strictEqual(agy.logo, 'assets/dhpk-icon.svg');
+  assert.ok(manifests.has(agy.logo), 'logo asset must be emitted');
+});
+
+function listFiles(directory) {
+  const found = [];
+  const walk = (current, relative) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const child = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(path.join(current, entry.name), child);
+      else found.push(child);
+    }
+  };
+  walk(directory, '');
+  return found.sort();
+}
+
+const NOT_EMITTED_BY_AGY_FORM = ['plugin.json', 'provenance.json', 'fingerprints.json'];
+
+test('agy form: agents/ and rules/ equal the on-demand AGY build for the same input', () => {
+  const form = buildAgyForm({ root: ROOT });
+  const reference = builtPackage('agy-plugin');
+  for (const group of ['agents', 'rules']) {
+    const expected = listFiles(path.join(reference, group)).map((name) => `${group}/${name}`);
+    const actual = [...form.keys()].filter((relative) => relative.startsWith(`${group}/`));
+    assert.ok(expected.length > 0, `${group}/ reference is empty`);
+    assert.deepStrictEqual(actual, expected);
+    for (const relative of expected) {
+      assert.ok(fs.readFileSync(path.join(reference, relative)).equals(form.get(relative).content), `${relative} differs`);
+    }
+  }
+});
+
+test('agy form: carries the support dirs and drops manifest, skills, and receipts', () => {
+  const form = buildAgyForm({ root: ROOT });
+  const reference = builtPackage('agy-plugin');
+  for (const relative of form.keys()) {
+    assert.ok(!relative.startsWith('skills/'), `${relative} must not be emitted`);
+    assert.ok(!NOT_EMITTED_BY_AGY_FORM.includes(relative), `${relative} must not be emitted`);
+  }
+  const expectedSupport = listFiles(reference).filter((relative) => !relative.startsWith('skills/')
+    && !NOT_EMITTED_BY_AGY_FORM.includes(relative));
+  assert.deepStrictEqual([...form.keys()], expectedSupport);
+});
+
+run('portable-core-build');

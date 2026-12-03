@@ -96,11 +96,19 @@ function resolveInvocationClass(root, rawTarget) {
 if (require.main === module) {
   // The root is the package that physically holds this script (ADR 0038);
   // CLAUDE_PLUGIN_ROOT is deliberately not consulted.
+  // Nested host layout: <package>/com.anthropic.claude-code/scripts/lib, with
+  // skills in <package>/skills, so retry one level higher.
   let root = null;
-  try {
-    root = resolveOwningPackageRoot({ fromDir: __dirname, levelsUp: 2, requiredAsset: 'skills' });
-  } catch (_error) {
-    root = null;
+  for (const levelsUp of [2, 3]) {
+    try {
+      root = resolveOwningPackageRoot({ fromDir: __dirname, levelsUp, requiredAsset: 'skills' });
+      if (levelsUp === 3 && path.basename(path.resolve(fs.realpathSync(__dirname), '..', '..')) !== 'com.anthropic.claude-code') {
+        root = null;
+      }
+    } catch (_error) {
+      root = null;
+    }
+    if (root) break;
   }
   const value = root ? resolveInvocationClass(root, process.argv[2]) : null;
   if (value) process.stdout.write(`${value}\n`);
