@@ -127,6 +127,20 @@ test('parity: an addition is reported and does not fail', () => {
   }
 });
 
+test('parity: bytecode caches written by hooks are ignored', () => {
+  const parent = tempDir();
+  try {
+    const dirs = fixture(parent);
+    put(dirs.newPlugin, 'com.anthropic.claude-code/scripts/hooks/_lib/__pycache__/x.cpython-312.pyc', 'pyc');
+    put(dirs.newPlugin, 'com.anthropic.claude-code/scripts/hooks/_lib/y.pyo', 'pyo');
+    const files = readDirectory(dirs.newPlugin);
+    assert.deepStrictEqual([...files.keys()].filter((name) => /__pycache__|\.py[co]$/.test(name)), []);
+    assert.strictEqual(compare(dirs).ok, true);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 test('parity: the report lists added, missing, and the Cursor known gaps', () => {
   const parent = tempDir();
   try {

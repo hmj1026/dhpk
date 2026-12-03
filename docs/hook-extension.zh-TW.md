@@ -164,6 +164,14 @@ deadline 加每次 1 秒 grace 是 JS 212、Python 255、Swift 842、PHP 423，�
 中斷。被中斷或未完成的檢查不是 PASS，觸發的 Bash 命令也不會越過這個上限被放行。
 內層 deadline 維持不變。`SubagentStop` 不在這個上限內。
 
+## Bytecode 快取
+
+Bash hook 以一般 `python3` 執行 command gate（ADR 0047），因此 Python 會把
+bytecode 快取在已安裝 plugin 的 `scripts/hooks/_lib/__pycache__`。該目錄不可寫入時，
+Python 會靜默退回在記憶體中編譯，判定結果不變。若每個非 trivial 的 Bash 命令都被
+阻擋，且訊息為 `credential inspection failure: runtime`，多半是 bytecode 檔損毀：
+請在 agent 之外的終端機刪除該 `__pycache__` 目錄，因為 gate 也會擋下刪除指令。
+
 ## Reviewer evidence
 
 Reviewer 派工由 orchestrator 負責，且為建議性質。Reviewer 會寫出 Markdown 報告；

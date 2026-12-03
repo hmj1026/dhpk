@@ -101,6 +101,9 @@ const TIMEOUT_HINTS = Object.freeze({
   // About 160s alone after #1468: every case spawns the real Bash hooks. 300s overran
   // twice in CI shard 1, next to hook-bypass and the other credential suites, for #1482.
   'credential-read-policy.test.js': 480000,
+  // About 18s alone (598 cases spawning the real Bash hooks); 180s overran in the
+  // single-job Release workflow test step for v0.87.0 (run 47013556505).
+  'credential-code-strings.test.js': 300000,
   // 818 cases that each spawn the real Bash hooks after #1422; 180s overran in
   // CI shard 1 for #1426, and 300s overran there after #1457.
   'hook-bypass.test.js': 480000,
@@ -166,6 +169,12 @@ function defaultJobs() {
 function hookBatchJobsFor(cpus, workerCount, env = process.env) {
   if (env.DHPK_HOOK_BATCH_JOBS) return env.DHPK_HOOK_BATCH_JOBS;
   return String(Math.max(1, Math.floor(cpus / Math.max(1, workerCount))));
+}
+
+function splitHookBatchLane(files, workerCount) {
+  const batchLane = path.join(__dirname, '_lib', 'batch-lane.js');
+  if (!fs.existsSync(batchLane)) return { lane: [], pooled: files };
+  return require(batchLane).splitHookBatchLane(files, workerCount);
 }
 
 function parseOptions(argv = process.argv.slice(2), sourceEnv = process.env) {
@@ -581,64 +590,112 @@ function runWorker(files, workerIndex, workerCount, env, progress) {
   });
 }
 
+function workerFileTimings(result) {
+  return result.timing && Array.isArray(result.timing.file_timings)
+    ? result.timing.file_timings
+    : result.files.map((file) => ({
+      file: relativeTestFile(file),
+      duration_ms: null,
+      status: result.status === 0 ? 'PASS' : 'FAIL',
+      assertions: { status: 'UNAVAILABLE', total: null, passed: null, failed: null, skipped: null },
+    }));
+}
+
+function workerDurationMs(result) {
+  return Math.round(result.timing && Number.isFinite(result.timing.duration_ms)
+    ? result.timing.duration_ms
+    : result.durationMs);
+}
+
+function workerPassStatus(result) {
+  return result.status === 0 && !result.error ? 'PASS' : 'FAIL';
+}
+
+function writeWorkerOutput(result) {
+  const visibleStdout = result.stdout
+    ? result.stdout.replace(/^DHPK_TEST_TIMING_PAYLOAD=.*\n?/m, '')
+    : '';
+  if (visibleStdout) process.stdout.write(visibleStdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+}
+
+function accumulateWorkerSummary(result, totals, failureLabel) {
+  const summary = parseWorkerSummary(
+    `${result.stdout}\n${result.stderr}`,
+    result.files.length
+  );
+  totals.failed += summary.failed;
+  totals.total += summary.total;
+  if (summary.failed > 0) {
+    const names = parseFailedFileNames(`${result.stdout}\n${result.stderr}`);
+    totals.failedFiles.push(...(names.length ? names : [failureLabel]));
+  }
+}
+
 async function runParallel(files, jobs, env) {
   if (files.length === 0) {
     return { failed: 0, failedFiles: [], total: 0, durationMs: 0, fileTimings: [], jobTimings: [] };
   }
   const startedAt = process.hrtime.bigint();
   const workerCount = Math.min(jobs, files.length);
-  const buckets = partitionFiles(files, workerCount);
+  const { lane, pooled } = splitHookBatchLane(files, workerCount);
+  const scheduleFiles = lane.length > 0 ? pooled : files;
   const progress = { completed: 0, total: files.length };
+  let laneResult = null;
+  if (lane.length > 0) {
+    laneResult = await runWorker(lane, 0, 1, env, progress);
+  }
   const results = await Promise.all(
-    buckets.map((bucket, index) => runWorker(bucket, index, workerCount, env, progress))
+    partitionFiles(scheduleFiles, workerCount).map((bucket, index) => runWorker(bucket, index, workerCount, env, progress))
   );
-  let failed = 0;
-  let total = 0;
-  const failedFiles = [];
+  const totals = { failed: 0, total: 0, failedFiles: [] };
   const fileTimings = [];
   const jobTimings = [];
+  let laneWorkerFiles = [];
+  let laneDurationMs = 0;
+  let laneStatus = 'PASS';
+  if (laneResult) {
+    console.log('\n# hook batch lane');
+    writeWorkerOutput(laneResult);
+    accumulateWorkerSummary(laneResult, totals, 'hook batch lane (no file summary)');
+    laneWorkerFiles = workerFileTimings(laneResult);
+    laneDurationMs = workerDurationMs(laneResult);
+    laneStatus = workerPassStatus(laneResult);
+    fileTimings.push(...laneWorkerFiles);
+    if (laneResult.error) {
+      console.error(`ERROR in hook batch lane: ${laneResult.error.message}`);
+    }
+  }
   for (const result of results.sort((left, right) => left.workerIndex - right.workerIndex)) {
     console.log(`\n# worker ${result.workerIndex + 1}/${result.workerCount}`);
-    const visibleStdout = result.stdout
-      ? result.stdout.replace(/^DHPK_TEST_TIMING_PAYLOAD=.*\n?/m, '')
-      : '';
-    if (visibleStdout) process.stdout.write(visibleStdout);
-    if (result.stderr) process.stderr.write(result.stderr);
-    const summary = parseWorkerSummary(
-      `${result.stdout}\n${result.stderr}`,
-      result.files.length
-    );
-    failed += summary.failed;
-    total += summary.total;
-    if (summary.failed > 0) {
-      const names = parseFailedFileNames(`${result.stdout}\n${result.stderr}`);
-      failedFiles.push(...(names.length ? names : [`worker ${result.workerIndex + 1} (no file summary)`]));
-    }
-    const workerFiles = result.timing && Array.isArray(result.timing.file_timings)
-      ? result.timing.file_timings
-      : result.files.map((file) => ({
-        file: relativeTestFile(file),
-        duration_ms: null,
-        status: result.status === 0 ? 'PASS' : 'FAIL',
-        assertions: { status: 'UNAVAILABLE', total: null, passed: null, failed: null, skipped: null },
-      }));
-    fileTimings.push(...workerFiles);
+    writeWorkerOutput(result);
+    accumulateWorkerSummary(result, totals, `worker ${result.workerIndex + 1} (no file summary)`);
+    const poolWorkerFiles = workerFileTimings(result);
+    fileTimings.push(...poolWorkerFiles);
+    const poolStatus = workerPassStatus(result);
+    const mergedFiles = result.workerIndex === 0 && laneResult
+      ? [...laneWorkerFiles, ...poolWorkerFiles]
+      : poolWorkerFiles;
+    const mergedDuration = result.workerIndex === 0 && laneResult
+      ? laneDurationMs + workerDurationMs(result)
+      : workerDurationMs(result);
+    const mergedStatus = result.workerIndex === 0 && laneResult
+      ? (laneStatus === 'PASS' && poolStatus === 'PASS' ? 'PASS' : 'FAIL')
+      : poolStatus;
     jobTimings.push({
       worker_index: result.workerIndex,
-      duration_ms: Math.round(result.timing && Number.isFinite(result.timing.duration_ms)
-        ? result.timing.duration_ms
-        : result.durationMs),
-      status: result.status === 0 && !result.error ? 'PASS' : 'FAIL',
-      files: workerFiles,
+      duration_ms: mergedDuration,
+      status: mergedStatus,
+      files: mergedFiles,
     });
     if (result.error) {
       console.error(`ERROR in worker ${result.workerIndex + 1}: ${result.error.message}`);
     }
   }
   return {
-    failed,
-    failedFiles,
-    total,
+    failed: totals.failed,
+    failedFiles: totals.failedFiles,
+    total: totals.total,
     durationMs: elapsedMilliseconds(startedAt),
     fileTimings,
     jobTimings,
@@ -713,12 +770,20 @@ function ensureOnDemandPackages(root, env, options) {
   require(prebuild).ensureOnDemandPackages(root, stripGitEnv(env), options);
 }
 
+// Same fixture-tree rule: skip when tests/_lib/hook-bytecode.js is absent.
+function ensureHookBytecode(root, env) {
+  const precompile = path.join(__dirname, '_lib', 'hook-bytecode.js');
+  if (!fs.existsSync(precompile)) return;
+  require(precompile).ensureHookBytecode(root, env);
+}
+
 async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
   const options = parseOptions(argv, sourceEnv);
   const env = prepareEnv(sourceEnv);
   const timeoutMs = readTimeoutMs(env);
   if (!options.worker) sweepStaleScratch(path.resolve(TESTS_DIR, '..'));
   if (!options.worker && options.files.length === 0) ensureOnDemandPackages(path.resolve(TESTS_DIR, '..'), env);
+  if (!options.worker) ensureHookBytecode(path.resolve(TESTS_DIR, '..'), env);
   let ownedTmpRoot = null;
   if (!env.DHPK_TEST_TMP_ROOT) {
     ownedTmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-run-'));

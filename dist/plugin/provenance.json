@@ -3,19 +3,19 @@
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "5b6a8d7d15401af11e51ea54a89237ea7dd45f419c98de592488df1d85e5af83"
+      "sha256": "bb7d1d2d47cf155ecfe9126e70dccca4c8129b6c0526187321e7e313d6aad34b"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "c8017f4f7ded5907ca1daa1e33bfc8bebdd7bb0f714fbe8090319375618fd917"
+      "sha256": "eb7aff044b23316f1255e1ac21da03a421b7e8723bfe3a0df40a47e73b0d3a7c"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "fc4001357e98351b589af56a7199b40da5de4190413d7c4928d9f9519c716ddd"
+      "sha256": "c97be0e5a44bb075cfb96d65420e1c5dabe4a76bfbb3b20923cfadde0d9765a0"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "71ba0a223455055a6ca62a35c7446b7a3eef88635ab971d83495f920af988e52"
+      "sha256": "2eb87b77aead5b0e4ac0da3b953e1ff704cb0000604b88614e2183e1fc39c657"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -595,7 +595,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "0c9f78fc733c3c50437f070816e6f56311c161ce3219de8ba31f9208b6e2a895"
+      "sha256": "4fbddaf3771a407ee8d756b92c53d8417718cf4cdbe962185ac3cc69295ae47c"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_destructive.py",
@@ -603,7 +603,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_gate.py",
-      "sha256": "3d08da69e714874bbc3e5781062ae50e92468c993b98fb9cf4fe7e889c149217"
+      "sha256": "4a0a90365b6f8f71ae140199b8f24835ec45310bfb5bb8601e429f663559f983"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_git_gate.py",
@@ -743,11 +743,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-dispatch.sh",
-      "sha256": "5184a80ab3cb70cc11f3b7ce9103500f8d6667337d3e7eed805a8e6129a8fe5b"
+      "sha256": "942eca37cea8020fafcd9fcb6b7e6e3be974ca869af3120322818a558ac94ff5"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-guard.sh",
-      "sha256": "b5500290b583324f69bb765cde7155d64b123c689fcbe88329edc22636f87b01"
+      "sha256": "c246bde93f3c8ae15a245012cc4a00d1b945e9c6a611fc4083721669828b7bdd"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-edit-batch-gate.sh",
@@ -763,7 +763,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",
-      "sha256": "f6167cdfe72617abd30055a6716a80642e0af5190721d4040de96d8604d3361d"
+      "sha256": "9c3059399619ebc87b18cc17cb6a6b28f5c707a7dcb29a444a9199f191327679"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-end.sh",

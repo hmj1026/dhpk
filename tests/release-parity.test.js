@@ -12,7 +12,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { MANIFEST_PATHS, checkParity } = require('../scripts/lib/release-parity');
+const { MANIFEST_PATHS, REGENERATED_RELEASE_DIRS, checkParity } = require('../scripts/lib/release-parity');
 const { writeVersionManifests } = require('./_lib/release-manifest-fixtures');
 
 function writeAgyInstallDocs(root, version) {
@@ -305,5 +305,31 @@ test('checkParity fails when the changelog heading for the target version is mis
       }
     });
   }
+
+// A generated package left out of REGENERATED_RELEASE_DIRS keeps its old
+// version and provenance after `prepare-release write`, and release-runner
+// refuses the bump (v0.87.0: dist/plugin/ and dist/stacks/ were missing).
+// Both directions are derived from the checkout, so a new generated tree
+// fails here until it is registered.
+const REPO_ROOT = path.join(__dirname, '..');
+const regeneratedDirFor = (relPath) => REGENERATED_RELEASE_DIRS.find((dir) => relPath.startsWith(dir));
+
+test('every tracked generated package (provenance.json) is a regenerated release directory', () => {
+  const listed = spawnSync('git', ['ls-files', '--', '*provenance.json'], { cwd: REPO_ROOT, encoding: 'utf8' });
+  assert.strictEqual(listed.status, 0, listed.stderr);
+  const packageRoots = listed.stdout.split('\n')
+    .filter((rel) => /(^|\/)provenance\.json$/.test(rel) && !rel.includes('/skills/'))
+    .map((rel) => `${path.posix.dirname(rel)}/`);
+  assert.ok(packageRoots.length > 0, 'expected tracked generated packages');
+  for (const root of packageRoots) {
+    assert.ok(regeneratedDirFor(root), `${root} carries provenance.json but is not in REGENERATED_RELEASE_DIRS`);
+  }
+});
+
+test('every version-bearing manifest under dist/ sits inside a regenerated release directory', () => {
+  for (const relPath of MANIFEST_PATHS.filter((rel) => rel.startsWith('dist/'))) {
+    assert.ok(regeneratedDirFor(relPath), `${relPath} is version-bearing but no REGENERATED_RELEASE_DIRS entry regenerates it`);
+  }
+});
 
 run('release-parity');

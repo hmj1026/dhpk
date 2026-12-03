@@ -7,7 +7,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "73c458c184e4659de0bbf76843784306ba226c1ceb91e0b6c9c1d6eb29f1d169"
+      "sha256": "431eef89ace57ba4d6f490fc72fd8d26e486c9217a6ba25dc92bc54a1e5aa32f"
     },
     {
       "path": "LICENSE",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "ae3ec16dfda1b067db4d2350d26948e49cca5cc84f6c58432360586a3b8fba21"
+      "sha256": "354cfc0e7613c623528d0979b0072f8c66569639a39bab13b1220dfc2b933bea"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1027,7 +1027,7 @@
     },
     {
       "path": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "0c9f78fc733c3c50437f070816e6f56311c161ce3219de8ba31f9208b6e2a895"
+      "sha256": "4fbddaf3771a407ee8d756b92c53d8417718cf4cdbe962185ac3cc69295ae47c"
     },
     {
       "path": "scripts/hooks/_lib/command_destructive.py",
@@ -1035,7 +1035,7 @@
     },
     {
       "path": "scripts/hooks/_lib/command_gate.py",
-      "sha256": "3d08da69e714874bbc3e5781062ae50e92468c993b98fb9cf4fe7e889c149217"
+      "sha256": "4a0a90365b6f8f71ae140199b8f24835ec45310bfb5bb8601e429f663559f983"
     },
     {
       "path": "scripts/hooks/_lib/command_git_gate.py",

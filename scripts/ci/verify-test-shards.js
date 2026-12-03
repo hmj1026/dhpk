@@ -3,13 +3,20 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { findTests } = require('../../tests/run-all');
+const { findTests, fileTimeoutMs } = require('../../tests/run-all');
 const { validateCiPlan, loadClassification } = require('../lib/ci-plan');
 const { validateAssertionSummary } = require('../lib/assertion-evidence');
 
 const TIMING_SCHEMA = 'dhpk.test-timing.v1';
 const EXPECTED_JOBS = 4;
 const SHARD_IMBALANCE_WARNING_RATIO = 2.0;
+// Per-file timeout headroom, as a share of the run-all budget for that file
+// (DHPK_TEST_TIMEOUT_MS default raised by TIMEOUT_HINTS). The single-job Release
+// test step runs slower than a CI shard, so a file near its budget here times
+// out at release (v0.87.0).
+const DEFAULT_FILE_TIMEOUT_MS = 180000;
+const HEADROOM_FAIL_RATIO = 0.75;
+const HEADROOM_WARN_RATIO = 0.5;
 const ARTIFACT_PREFIX = 'dhpk-test-timing-';
 const EMPTY_ASSERTIONS = Object.freeze({ total: 0, passed: 0, failed: 0, skipped: 0 });
 
@@ -57,6 +64,7 @@ function validateFileTiming(entry, label) {
     errors,
     file: normalized.file,
     assertions: entry.assertions,
+    durationMs: isNonNegativeNumber(entry.duration_ms) ? entry.duration_ms : null,
   };
 }
 
@@ -141,7 +149,7 @@ function validateShardReport(report, shardIndex, options) {
   fileResults.forEach((result) => errors.push(...result.errors));
   const files = fileResults
     .filter((result) => result.file !== null && result.assertions)
-    .map((result) => ({ file: result.file, assertions: result.assertions }));
+    .map((result) => ({ file: result.file, assertions: result.assertions, durationMs: result.durationMs }));
 
   const totals = report.totals;
   if (!totals || typeof totals !== 'object' || Array.isArray(totals)) {
@@ -197,6 +205,23 @@ function validateShardReport(report, shardIndex, options) {
   }
 
   return { errors, files, durationMs: isNonNegativeNumber(durationMs) ? durationMs : null };
+}
+
+function timeoutHeadroom(files) {
+  const errors = [];
+  const warnings = [];
+  for (const entry of files) {
+    if (entry.durationMs === null || entry.durationMs === undefined) continue;
+    const budgetMs = fileTimeoutMs(entry.file, DEFAULT_FILE_TIMEOUT_MS);
+    const share = entry.durationMs / budgetMs;
+    const used = `${entry.file} used ${Math.round(share * 100)}% of its ${budgetMs} ms per-file timeout (${Math.round(entry.durationMs)} ms)`;
+    if (share >= HEADROOM_FAIL_RATIO) {
+      errors.push(`${used}; at or above 75% it times out in the single-job Release test step. Raise its TIMEOUT_HINTS floor in tests/run-all.js or split the file.`);
+    } else if (share >= HEADROOM_WARN_RATIO) {
+      warnings.push(`${used}; low headroom before the 75% failure threshold.`);
+    }
+  }
+  return { errors, warnings };
 }
 
 function verifyShardReports(input = {}) {
@@ -303,6 +328,9 @@ function verifyShardReports(input = {}) {
       .filter((file) => fileCounts[file] > 1)
       .forEach((file) => errors.push(`test file appears in multiple shard reports: ${file}.`));
 
+    const headroom = timeoutHeadroom(allFiles);
+    errors.push(...headroom.errors);
+
     if (errors.length > 0) return failureResult(errors);
     const assertions = sumAssertionRecords(allFiles);
     return {
@@ -310,6 +338,7 @@ function verifyShardReports(input = {}) {
       errors: [],
       durationMs: Math.max(...shardDurations),
       shardDurations: shardDurations.slice(),
+      headroomWarnings: headroom.warnings,
       files: allFiles.length,
       assertions,
     };
@@ -377,6 +406,7 @@ function formatSummary(result) {
       lines.push(`WARNING: shard timing imbalance; slowest shard ${slowest.shardIndex} took ${slowest.durationMs} ms, fastest shard ${fastest.shardIndex} took ${fastest.durationMs} ms.`);
     }
   }
+  for (const warning of result.headroomWarnings || []) lines.push(`WARNING: ${warning}`);
   return `${lines.join('\n')}\n`;
 }
 
