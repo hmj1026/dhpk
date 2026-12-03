@@ -1,1 +1,0 @@
-reason: maintainer-only generators and checks (gen:fixpoint, npm test); no shipped plugin behavior changes.
