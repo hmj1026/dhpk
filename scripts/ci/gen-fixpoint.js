@@ -30,7 +30,7 @@ const GENERATORS = [
   { name: 'gen-claude-marketplace-package', args: ['scripts/ci/gen-claude-marketplace-package.js'] },
 ];
 
-const NEXT_STEP = 'next: commit, then generate the distribution packages outside the checkout (see docs/platform-installation.md)';
+const NEXT_STEP = 'next: commit, then run `npm run gen:codex-package` to refresh plugins/dhpk (see docs/platform-installation.md)';
 
 function defaultRunner(name, args) {
   const res = spawnSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' });
