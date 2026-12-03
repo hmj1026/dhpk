@@ -23,8 +23,8 @@ Content is classified by what it owns. The terms are defined in
 - A **Method** owns only evidence that the method was applied: RED/GREEN
   records, a root-cause trace, a before/after simplification. It can be
   invoked directly or applied by a Public Workflow.
-- A **Specialist Reference** supplies stack or version guidance and has no
-  discovery entry of its own.
+- A **Specialist Reference** supplies guidance for a language, framework,
+  version, or other specialist concern and has no discovery entry of its own.
 - A **Project Convention** belongs to the consumer project. A Public Workflow
   follows it and never supplies one.
 
@@ -43,7 +43,7 @@ Current classification:
 | --- | --- |
 | Method | `tdd-workflow`, `code-trace`, `failure-diagnose`, `code-simplify`, `dhpk-legacy-characterization-tests`, `module-design` |
 | Public Workflow | `flow-drive`, `change-verdict`, `create-pr`, `precommit`, `repo-verify`, `proposal-analyze`, `release-creator`, and the remaining task entries |
-| Specialist Reference | stack and version skills such as `laravel`, `php`, `nextjs`; their discovery surface is out of scope here |
+| Specialist Reference | guidance for a language, framework, version, or other specialist concern, such as `laravel`, `php`, `nextjs`, or the `flow-drive` production diagnosability reference; their discovery surface is out of scope here |
 
 The test for a borderline skill is whose outcome it delivers. `failure-diagnose` can
 be called alone to find a root cause, but it hands over evidence; whether and

@@ -14,6 +14,7 @@ const REQUIRED_FILES = [
   'agents/openai.yaml',
   'distribution.yaml',
   'references/migration.md',
+  'references/production-diagnosability.md',
 ];
 
 function physicalFiles(root, prefix = '') {

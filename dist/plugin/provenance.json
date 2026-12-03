@@ -1560,7 +1560,7 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "48d50e82f9cfbcc23fd1b29d5e82a93a9c38445c254f7c3cedfe4b96f92bfd9a"
+      "sha256": "cb7375736fa21dfbc7d674b47d545d8cba09da9041078261c1df09183b16c8f7"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
@@ -1577,6 +1577,10 @@
     {
       "path": "skills/flow-drive/references/openspec-artifact-guard/REFERENCE.md",
       "sha256": "242a4ad870686ebeaad27b7bdf962cd8abf2ba4befb90a2269ea3c37211928b3"
+    },
+    {
+      "path": "skills/flow-drive/references/production-diagnosability.md",
+      "sha256": "6fcd9e53d762762d6bf0f2c290fa5a4c5a458e802536d049342954d4fe237861"
     },
     {
       "path": "skills/flow-drive/references/vue-2-notes/REFERENCE.md",
