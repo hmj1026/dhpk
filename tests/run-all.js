@@ -716,12 +716,20 @@ function ensureOnDemandPackages(root, env, options) {
   require(prebuild).ensureOnDemandPackages(root, stripGitEnv(env), options);
 }
 
+// Same fixture-tree rule: skip when tests/_lib/hook-bytecode.js is absent.
+function ensureHookBytecode(root, env) {
+  const precompile = path.join(__dirname, '_lib', 'hook-bytecode.js');
+  if (!fs.existsSync(precompile)) return;
+  require(precompile).ensureHookBytecode(root, env);
+}
+
 async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
   const options = parseOptions(argv, sourceEnv);
   const env = prepareEnv(sourceEnv);
   const timeoutMs = readTimeoutMs(env);
   if (!options.worker) sweepStaleScratch(path.resolve(TESTS_DIR, '..'));
   if (!options.worker && options.files.length === 0) ensureOnDemandPackages(path.resolve(TESTS_DIR, '..'), env);
+  if (!options.worker) ensureHookBytecode(path.resolve(TESTS_DIR, '..'), env);
   let ownedTmpRoot = null;
   if (!env.DHPK_TEST_TMP_ROOT) {
     ownedTmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-run-'));

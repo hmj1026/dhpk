@@ -123,7 +123,10 @@ The local runner defaults to `min(cpus, 4)` parallel jobs (at least 1); CI pins
 `DHPK_TEST_JOBS` explicitly. Each worker child runs with `DHPK_TEST_JOBS=1`, and
 the runner sets `DHPK_HOOK_BATCH_JOBS` per worker to
 `max(1, floor(cpus / workers))` so batched hook suites do not nest on top of the
-workers; a value you set yourself is kept. Set `DHPK_TEST_JOBS` explicitly as a
+workers; a value you set yourself is kept. Hooks run with `python3 -B` and
+`__pycache__/` is gitignored, so the runner precompiles `scripts/hooks/_lib`
+bytecode once per run (`checked-hash`, so edited modules still recompile); a
+failed precompile only warns. Set `DHPK_TEST_JOBS` explicitly as a
 cap, for example `2` on machines with fewer than four cpus or under load. A
 typical progress-enabled run is:
 
