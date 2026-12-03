@@ -39,7 +39,7 @@ if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$_GATE_PY" ]; then
     exit 2
 fi
 
-printf '%s' "$payload" | python3 -B "$_GATE_PY" --mode git-gate
+printf '%s' "$payload" | python3 "$_GATE_PY" --mode git-gate
 rc=$?
 [ "$rc" -ne 0 ] && exit 2
 exit 0
