@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "ae3ec16dfda1b067db4d2350d26948e49cca5cc84f6c58432360586a3b8fba21"
+      "sha256": "ff9a706cfa02907d7c2c02ab62fe5134229dd70be5daa4bf24e84799f02e1759"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1027,7 +1027,7 @@
     },
     {
       "path": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "0c9f78fc733c3c50437f070816e6f56311c161ce3219de8ba31f9208b6e2a895"
+      "sha256": "4fbddaf3771a407ee8d756b92c53d8417718cf4cdbe962185ac3cc69295ae47c"
     },
     {
       "path": "scripts/hooks/_lib/command_destructive.py",
