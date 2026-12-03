@@ -51,7 +51,7 @@ as a blocker instead of choosing silently.
 
 #### Scenario: Persisted fingerprints are re-computed from disk
 
-- **WHEN** the verifier re-computes each `plugins/dhpk/fingerprints.json`, `plugins/dhpk-agent/fingerprints.json`, and `plugins/dhpk-cursor/fingerprints.json` entry from the package on disk
+- **WHEN** the verifier re-computes each `plugins/dhpk-agent/fingerprints.json` and `plugins/dhpk-cursor/fingerprints.json` entry from the package on disk
 - **THEN** every re-computed value equals the persisted value
 
 #### Scenario: Cursor persisted fingerprints are verified
@@ -231,7 +231,7 @@ The repository SHALL contain exactly one persisted directory-tree recipe, `tree-
 
 ### Requirement: Persisted records without a recognized marker fail closed
 
-Every verifier of a persisted tree fingerprint SHALL fail closed when the record that carries it lacks its algorithm field or holds a value other than `tree-merkle-v1`. The record kinds are: `provenance.json` `fingerprintAlgorithm` of the Codex native, Agent, and Cursor packages (a missing `provenance.json` is a missing marker); `fingerprint_algorithm` of an installer receipt and its transaction journal; the agents-skills receipt; and the project projection receipt and manifest. The diagnostic SHALL name the field and the observed value (or its absence) and SHALL state the 0.70.0 version boundary: this release accepts only records written by 0.69.x or later, and the two remediation paths are to upgrade through 0.69.x and run one install or update, or to uninstall and reinstall. A verifier SHALL NOT try another recipe. The agents-skills receipt precondition in `agents-skills-compatibility` is the only marker-less record that is read, and installer `--uninstall` over a marker-less receipt releases every entry instead of blocking (`codex-install-materialization`).
+Every verifier of a persisted tree fingerprint SHALL fail closed when the record that carries it lacks its algorithm field or holds a value other than `tree-merkle-v1`. The record kinds are: `provenance.json` `fingerprintAlgorithm` of the Agent and Cursor packages (a missing `provenance.json` is a missing marker); `fingerprint_algorithm` of an installer receipt and its transaction journal; the agents-skills receipt; and the project projection receipt and manifest. The diagnostic SHALL name the field and the observed value (or its absence) and SHALL state the 0.70.0 version boundary: this release accepts only records written by 0.69.x or later, and the two remediation paths are to upgrade through 0.69.x and run one install or update, or to uninstall and reinstall. A verifier SHALL NOT try another recipe. The agents-skills receipt precondition in `agents-skills-compatibility` is the only marker-less record that is read, and installer `--uninstall` over a marker-less receipt releases every entry instead of blocking (`codex-install-materialization`).
 
 #### Scenario: Package without provenance fails
 
@@ -255,7 +255,7 @@ Every verifier of a persisted tree fingerprint SHALL fail closed when the record
 
 ### Requirement: Regeneration after legacy removal changes no package byte
 
-Regenerating `plugins/dhpk`, `plugins/dhpk-agent`, `plugins/dhpk-agy`, and `plugins/dhpk-cursor` outside the checkout from the changed source SHALL produce packages byte-identical to the 0.69.0 packages after normalizing commit and tree identity fields. The package generators `codex-native-package`, `agent-plugin-package`, `cursor-plugin-package`, and `agy-plugin-package` SHALL NOT change `GENERATOR_VERSION`, because legacy removal changes no package output. The `agents-skills-package` and `project-agent-projection-publisher` generators SHALL keep their `GENERATOR_VERSION` and SHALL accept only that version in their read gates.
+Regenerating `plugins/dhpk-agent`, `plugins/dhpk-agy`, and `plugins/dhpk-cursor` outside the checkout from the changed source SHALL produce packages byte-identical to the 0.69.0 packages after normalizing commit and tree identity fields. The package generators `agent-plugin-package`, `cursor-plugin-package`, and `agy-plugin-package` SHALL NOT change `GENERATOR_VERSION`, because legacy removal changes no package output. The `agents-skills-package` and `project-agent-projection-publisher` generators SHALL keep their `GENERATOR_VERSION` and SHALL accept only that version in their read gates.
 
 #### Scenario: Regeneration changes no package byte
 
