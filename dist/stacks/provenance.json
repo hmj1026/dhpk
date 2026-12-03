@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "ff9a706cfa02907d7c2c02ab62fe5134229dd70be5daa4bf24e84799f02e1759"
+      "sha256": "162faf491e8f37ca3a17ff51358fabf5fccf8d801de2a07bc566a017164a367e"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1035,7 +1035,7 @@
     },
     {
       "path": "scripts/hooks/_lib/command_gate.py",
-      "sha256": "3d08da69e714874bbc3e5781062ae50e92468c993b98fb9cf4fe7e889c149217"
+      "sha256": "4a0a90365b6f8f71ae140199b8f24835ec45310bfb5bb8601e429f663559f983"
     },
     {
       "path": "scripts/hooks/_lib/command_git_gate.py",
