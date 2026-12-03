@@ -47,7 +47,7 @@ The validation report SHALL state whether Codex was checked as a standard instal
 
 ### Requirement: Every generated platform surface has owner-scoped provenance
 
-Generated `agent-plugin`, `codex-native`, `codex-sync`, `cursor-plugin`, and `agy-plugin` outputs SHALL carry or reference a receipt that identifies the
+Generated `agent-plugin`, Portable Core (`dist/plugin/`), `codex-sync`, `cursor-plugin`, and `agy-plugin` outputs SHALL carry or reference a receipt that identifies the
 owning generator, schema version, source commit/version, inventory digest,
 selected stable IDs, public names, transformations, and output fingerprints.
 A receipt for one surface SHALL not authorize mutation or parity claims for
@@ -61,7 +61,7 @@ another.
 
 #### Scenario: Cursor receipt is used for Codex output
 
-- **WHEN** a Cursor receipt is presented to validate a Codex-native or
+- **WHEN** a Cursor receipt is presented to validate a Portable Core Codex or
   project-local Codex projection
 - **THEN** validation reports an ownership mismatch and does not claim parity
 

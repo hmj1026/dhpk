@@ -37,8 +37,8 @@ contradictory command list.
 
 #### Scenario: A package README has surface-specific instructions
 
-- **WHEN** `plugins/dhpk/README*`, `plugins/dhpk-agent/README*`, or
-  `plugins/dhpk-cursor/README*` describes installation
+- **WHEN** `plugins/dhpk-agent/README*` or `plugins/dhpk-cursor/README*`
+  describes installation
 - **THEN** it names only its own surface, links to the canonical guide, and
   does not imply that a static manifest proves runtime support
 
@@ -83,13 +83,15 @@ not be automatically migrated or materialized.
 ### Requirement: Codex installation paths are explicit and evidence-scoped
 
 The canonical guide SHALL document three distinct Codex-related routes:
-Supported project-local sync through `install-codex-skills.sh`; retained
-legacy/native marketplace installation through the verified `codex plugin`
-route; and the standard Agent Plugin package as a separate interoperability
-artifact whose Codex install command remains `BLOCKED` or `UNAVAILABLE` until
-a real client probe proves it. Each route SHALL document prerequisites, exact
-command syntax, copy/symlink and receipt behavior, update/uninstall/rollback,
-discovery verification, and the support tier.
+Supported project-local sync through `install-codex-skills.sh`; Experimental
+marketplace installation of the Portable Core package `dist/plugin/` through
+`.agents/plugins/marketplace.json` and the verified `codex plugin` route; and
+the standard Agent Plugin package as a separate interoperability artifact whose
+Codex install command remains `BLOCKED` or `UNAVAILABLE` until a real client
+probe proves it. The guide SHALL state that `plugins/dhpk` is a retired path
+and name `dist/plugin` as its replacement. Each route SHALL document
+prerequisites, exact command syntax, copy/symlink and receipt behavior,
+update/uninstall/rollback, discovery verification, and the support tier.
 
 A new project-local sync install SHALL use the 15-entry `common` selection.
 The guides SHALL state that retired public profile choices and the public
@@ -158,6 +160,11 @@ state that an installed Claude plugin cannot supply `codex/` or `cursor/`.
 
 - **WHEN** installer and static validation pass but no named-role probe ran
 - **THEN** the guide labels runtime `NOT_RUN` rather than claiming PASS
+
+#### Scenario: A reader looks for the retired Codex package path
+
+- **WHEN** a reader follows a Codex marketplace route in the guide
+- **THEN** the route installs `dist/plugin/` and the guide marks `plugins/dhpk` as retired with `dist/plugin` as its replacement
 
 ### Requirement: Cursor standard and Cursor-native installation are separate
 
