@@ -520,4 +520,61 @@ test('inventory writer preserves the accepted manifest when atomic rename fails'
   }
 });
 
+test('--check names gen:fixpoint on distribution.yaml usage drift and --sync-skills repairs it non-destructively', () => {
+  const root = demoRoot();
+  const out = path.join(root, 'manifests/distribution-inventory.json');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(path.join(root, 'skills/demo/SKILL.md'), '---\nname: demo\ndescription: Demo skill\nmetadata:\n  dhpk-invocation-class: explicit-only\n---\n');
+  fs.writeFileSync(path.join(root, 'skills/demo/distribution.yaml'), JSON.stringify({
+    schema: 'dhpk.skill-distribution.v1',
+    coverage: { entry: 'SKILL.md', references: [], executable_entries: [], host_capabilities: [] },
+    usage: {
+      display_name: 'Demo',
+      summary: 'Updated demo summary for testing usage sync',
+      syntax: '$demo [--flag]',
+      input_kind: 'none',
+      invocation_class: 'explicit-only',
+      effect_authority: 'read-only',
+      inputs: [],
+      actions: [],
+      options: [],
+      examples: [],
+    },
+  }));
+  const original = {
+    schema: 'dhpk.distribution-inventory.v2',
+    skills: [{
+      id: 'demo', name: 'demo', path: 'skills/demo', capability_id: 'dhpk.skill.demo',
+      lifecycle: 'experimental', surfaces: ['claude-core'], profiles: ['editorial'],
+      usage: {
+        display_name: 'Demo',
+        summary: 'Stale demo summary',
+        syntax: '$demo',
+        input_kind: 'none',
+        invocation_class: 'explicit-only',
+        effect_authority: 'read-only',
+        inputs: [],
+        actions: [],
+        options: [],
+        examples: [],
+      },
+    }],
+    modules: [],
+  };
+  fs.writeFileSync(out, JSON.stringify(original, null, 2) + '\n');
+  try {
+    const drift = invokeRoute(['--check'], root, out);
+    assert.strictEqual(statusOf(drift.result), 1);
+    assert.match(drift.stderr, /npm run gen:fixpoint/);
+    const synced = invokeRoute(['--sync-skills'], root, out);
+    assert.strictEqual(statusOf(synced.result), 0, synced.stderr);
+    const row = JSON.parse(fs.readFileSync(out, 'utf8')).skills[0];
+    assert.strictEqual(row.usage.summary, 'Updated demo summary for testing usage sync');
+    assert.strictEqual(row.lifecycle, 'experimental');
+    assert.deepStrictEqual(row.surfaces, ['claude-core']);
+    assert.deepStrictEqual(row.profiles, ['editorial']);
+    assert.strictEqual(statusOf(invokeRoute(['--check'], root, out).result), 0);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 run('gen-distribution-inventory');

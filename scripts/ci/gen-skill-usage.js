@@ -202,7 +202,8 @@ function run(argv, io) {
     const runtimeValidation = validateRuntimeIndex(catalog.runtimeIndex);
     if (!runtimeValidation.ok) throw new Error(runtimeValidation.errors.join('; '));
   } catch (error) {
-    stderr.write('FAIL [gen-skill-usage]: ' + error.message + '\n');
+    const suffix = /differs from Skill directory|membership drift/.test(error.message) ? ' (run npm run gen:fixpoint)' : '';
+    stderr.write('FAIL [gen-skill-usage]: ' + error.message + suffix + '\n');
     return 1;
   }
   const expected = serializeSkillUsageCatalog(catalog);
@@ -218,12 +219,12 @@ function run(argv, io) {
       return 1;
     }
     if (actual !== expected) {
-      stderr.write('FAIL [gen-skill-usage]: generated catalog drifted from inventory: ' + outputPath + '\n');
+      stderr.write('FAIL [gen-skill-usage]: generated catalog drifted from inventory: ' + outputPath + ' (run npm run gen:fixpoint)\n');
       return 1;
     }
     for (const projection of projections) {
       if (!fs.existsSync(projection.path) || fs.readFileSync(projection.path, 'utf8') !== projection.content) {
-        stderr.write('FAIL [gen-skill-usage]: ' + projection.label + ' drifted from inventory: ' + projection.path + '\n');
+        stderr.write('FAIL [gen-skill-usage]: ' + projection.label + ' drifted from inventory: ' + projection.path + ' (run npm run gen:fixpoint)\n');
         return 1;
       }
     }

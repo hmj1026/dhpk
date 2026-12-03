@@ -73,6 +73,24 @@ function run(options = {}) {
     return { status: 0, stdout, stderr };
   }
 
+  if (argv.includes('--sync-skills')) {
+    if (!outputExists || !existing || existing.schema !== 'dhpk.distribution-inventory.v2' || !Array.isArray(existing.skills) || !Array.isArray(existing.modules)) {
+      error('gen-distribution-inventory: --sync-skills requires an existing v2 inventory');
+      return { status: 2, stdout, stderr };
+    }
+    let synced;
+    try {
+      synced = compileDirectoryInventory(root, existing, { skills: [] });
+    } catch (cause) {
+      error(`gen-distribution-inventory: ${cause.message}`);
+      return { status: 1, stdout, stderr };
+    }
+    if (!assertClaudeProjectionCompiles(synced, error)) return { status: 1, stdout, stderr };
+    (options.writeInventory || writeInventoryAtomically)(out, serializeInventory(synced));
+    print(`gen-distribution-inventory --sync-skills: synced ${synced.skills.length} directory-authored Skill rows.`);
+    return { status: 0, stdout, stderr };
+  }
+
   if (argv.includes('--write')) {
     const policy = classifyWritePolicy(outputExists, existing);
     if (policy.action === 'reject' && (!existing || existing.schema !== 'dhpk.distribution-inventory.v2' || !Array.isArray(existing.skills) || !Array.isArray(existing.modules))) {
@@ -98,7 +116,7 @@ function run(options = {}) {
       if (!existing || existing.schema !== 'dhpk.distribution-inventory.v2') throw new Error('--check requires an existing v2 inventory');
       const generated = compileDirectoryInventory(root, existing, { skills: [] });
       const drift = inventoryDrift(existing, generated);
-      if (drift.length) throw new Error(drift.join('; '));
+      if (drift.length) throw new Error(`${drift.join('; ')} (run npm run gen:fixpoint)`);
       print(`PASS [distribution-inventory]: ${generated.skills.length} directory-authored Skill rows`);
       return { status: 0, stdout, stderr };
     } catch (cause) { error(`gen-distribution-inventory: ${cause.message}`); return { status: 1, stdout, stderr }; }

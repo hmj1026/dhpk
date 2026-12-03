@@ -30,6 +30,8 @@ test('runs generators in dependency order, digests before catalogs before compan
   runFixpoint({ ...h.opts, snapshot: seqSnapshot([[['a', '1']]]) });
   assert.deepStrictEqual(h.calls, GENERATORS.map((g) => g.name));
   const idx = (n) => h.calls.indexOf(n);
+  assert.ok(idx('gen-distribution-inventory-skills') < idx('gen-skill-usage'));
+  assert.ok(idx('gen-skill-directory-coverage') < idx('gen-claude-marketplace-package'));
   assert.ok(idx('gen-distribution-inventory') < idx('gen-skill-usage'));
   assert.ok(idx('sync-skill-resources') < idx('gen-distribution-inventory'));
   assert.ok(idx('gen-skill-usage') < idx('gen-claude-marketplace-package'));

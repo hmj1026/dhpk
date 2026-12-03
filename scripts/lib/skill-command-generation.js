@@ -71,9 +71,9 @@ function runCommandGenerator(kind, options = {}) {
       const expected = serialize(generated);
       if (!write && actual !== expected) {
         for (const id of new Set([...(existing.commands || []).map(row => row.id), ...generated.commands.map(row => row.id)])) {
-          if (!same(existing.commands.find(row => row.id === id), generated.commands.find(row => row.id === id))) stderr.write(`FAIL [${kind}]: ${id} differs from Skill declaration\n`);
+          if (!same(existing.commands.find(row => row.id === id), generated.commands.find(row => row.id === id))) stderr.write(`FAIL [${kind}]: ${id} differs from Skill declaration (run npm run gen:fixpoint)\n`);
         }
-        stderr.write(`FAIL [${kind}]: manifests/command-skill-dispositions.json byte drift\n`);
+        stderr.write(`FAIL [${kind}]: manifests/command-skill-dispositions.json byte drift (run npm run gen:fixpoint)\n`);
         return { status: 1 };
       }
       if (write) writeInventoryAtomically(file, expected);
