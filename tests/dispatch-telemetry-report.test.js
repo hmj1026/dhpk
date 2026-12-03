@@ -248,6 +248,31 @@ test('general-purpose: deterministic tool buckets, actual model, trigger source,
   assert.strictEqual(gp.byTrigger.unknown, 1);
 });
 
+test('general-purpose edit paths distinguish scratch writes from project edits', () => {
+  const cases = [
+    { inputs: [['Write', { file_path: '/tmp/SENTINEL-PRIVATE/file' }], ['Edit', { file_path: '/home/test/.claude/projects/session/scratchpad/note' }], ['MultiEdit', { file_path: '/.scratch/note' }], ['NotebookEdit', { notebook_path: '/tmp/note.ipynb' }]], edits: 0 },
+    { inputs: [['Edit', { file_path: '/project/code.js' }]], edits: 1 },
+    { inputs: [['Write', { file_path: '/tmp/note' }], ['NotebookEdit', { notebook_path: '/project/note.ipynb' }]], edits: 1 },
+    { inputs: [['Edit', {}]], edits: 1 },
+    { inputs: [['Write', { file_path: '/tmp/../project/code.js' }]], edits: 1 },
+    { inputs: [['Write', { file_path: '/tmp' }]], edits: 1 },
+  ];
+  for (const [index, fixture] of cases.entries()) {
+    const { root, agentsDir } = env();
+    const record = assistant({ ts: '2026-11-05T01:00:00Z', model: HAIKU, effort: 'medium' });
+    record.message.content = fixture.inputs.map(([name, input], i) => ({ type: 'tool_use', id: `tool-${i}`, name, input }));
+    makeSession(root, { dispatches: [{ id: `fixture${index}`, agentType: 'general-purpose', isBuiltIn: true, records: [record] }] });
+    const gp = buildReport({ root, agentsDir }).generalPurpose;
+    assert.strictEqual(gp.buckets.edits, fixture.edits, `case ${index} edits`);
+    assert.strictEqual(gp.haikuEdits, fixture.edits, `case ${index} haikuEdits`);
+    for (const args of [[], ['--json']]) {
+      const result = cli(['--root', root, '--agents-dir', agentsDir, ...args]);
+      assert.strictEqual(result.status, 0);
+      assert.ok(!result.stdout.includes('SENTINEL-PRIVATE'), 'path leaked');
+    }
+  }
+});
+
 test('--json output is valid JSON with the documented shape and never leaks prompt or description text', () => {
   const { root, agentsDir } = env();
   makeSession(root, { dispatches: [one('j1', 'dhpk:architect', '2026-11-05T01:00:00Z', OPUS, 'low', { callModel: 'opus', tools: ['Read'] })] });
