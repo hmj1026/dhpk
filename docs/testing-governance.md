@@ -126,7 +126,10 @@ the runner sets `DHPK_HOOK_BATCH_JOBS` per worker to
 workers; a value you set yourself is kept. When parallel workers are active and
 enough non-hook files remain, hook-replay suites run alone in a batch lane first
 so their `DHPK_HOOK_BATCH_JOBS` keeps the full CPU count instead of a per-worker
-share. Set `DHPK_TEST_JOBS` explicitly as a
+share. Hooks run with `python3 -B` and
+`__pycache__/` is gitignored, so the runner precompiles `scripts/hooks/_lib`
+bytecode once per run (`checked-hash`, so edited modules still recompile); a
+failed precompile only warns. Set `DHPK_TEST_JOBS` explicitly as a
 cap, for example `2` on machines with fewer than four cpus or under load. A
 typical progress-enabled run is:
 
