@@ -20,6 +20,7 @@ const MAX_PASSES = 5;
 // -> projections built from both.
 const GENERATORS = [
   { name: 'sync-skill-resources', args: ['scripts/ci/sync-skill-resources.js', '--write'] },
+  { name: 'sync-codex-supporting', args: ['scripts/ci/sync-codex-supporting.js', '--write'] },
   { name: 'gen-distribution-inventory', args: ['scripts/ci/gen-distribution-inventory.js', '--refresh-supporting-digests'] },
   { name: 'catalog', args: ['scripts/ci/catalog.js', '--write'] },
   { name: 'gen-skill-usage', args: ['scripts/ci/gen-skill-usage.js', '--write'] },
