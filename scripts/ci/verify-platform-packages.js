@@ -38,7 +38,7 @@ const { sha256Hex } = require('../lib/content-fingerprint');
 const { readSourceVersion } = require('../lib/host-manifests');
 const { readTree } = require('../lib/file-tree');
 const {
-  checkPublicPlugin, checkDirectoryPlugin, checkCursorPlugin, checkAgyPlugin, runClaudeValidate,
+  checkDirectoryPlugin, checkCursorPlugin, checkAgyPlugin, runClaudeValidate,
 } = require('../lib/publication-conformance');
 const { validateDirectoryPlugin } = require('./validate-directory-plugin');
 const { resolveCapabilitySelection, bindSurfaceSelection, resolveCapabilitySurfaceSelection } = require('../lib/capability-bundle-selection');

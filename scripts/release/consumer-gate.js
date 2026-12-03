@@ -686,7 +686,7 @@ function discoverCodexSurfaces({ root, project, version, nativeRoot = path.join(
       const validCommit = portableCore;
       const validDigest = portableCore && verifyPortableCoreFiles(nativeRoot, provenance);
       const validVersion = portableCore && provenance.sourceVersion === version;
-      const fingerprintsWellFormed = Object.values(nativeFingerprints).every((value) => /^[a-f0-9]{64}$/i.test(value));
+      const fingerprintsWellFormed = Object.keys(nativeFingerprints).length > 0 && Object.values(nativeFingerprints).every((value) => /^[a-f0-9]{64}$/i.test(value));
       nativeProvenance = {
         valid: Boolean(validCommit && validDigest && validVersion && fingerprintsWellFormed),
         current: Boolean(validVersion && validDigest),
