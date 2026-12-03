@@ -623,7 +623,7 @@ test('Codex sync installs Flow Drive as instructions without a transport runtime
     const flowDrive = path.join(scratch, '.agents/skills/flow-drive');
     assert.deepStrictEqual(fs.readdirSync(flowDrive).sort(), ['SKILL.md', 'agents', 'distribution.yaml', 'references']);
     assert.deepStrictEqual(fs.readdirSync(path.join(flowDrive, 'agents')), ['openai.yaml']);
-    assert.deepStrictEqual(fs.readdirSync(path.join(flowDrive, 'references')), ['migration.md']);
+    assert.deepStrictEqual(fs.readdirSync(path.join(flowDrive, 'references')).sort(), ['migration.md', 'production-diagnosability.md']);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
