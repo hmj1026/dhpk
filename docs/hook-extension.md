@@ -207,6 +207,15 @@ interrupted or unfinished check is not PASS, and the triggering Bash command
 is not released past the ceiling. Inner deadlines stay unchanged.
 `SubagentStop` is outside this ceiling.
 
+## Bytecode cache
+
+The Bash hooks run the command gate with plain `python3` (ADR 0047), so Python
+caches bytecode in the installed plugin's `scripts/hooks/_lib/__pycache__`.
+When that directory is not writable, Python falls back silently to compiling in
+memory and the verdict is unchanged. If every Bash command is blocked and
+stderr shows a marshal or bad magic number error, delete that `__pycache__`
+directory.
+
 ## Reviewer evidence
 
 Reviewer dispatch is orchestrator-owned and advisory. A reviewer writes a

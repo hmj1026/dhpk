@@ -1,9 +1,10 @@
 'use strict';
 
-// Hooks run `python3 -B` on scripts/hooks/_lib/command_gate.py, so Python never
-// writes bytecode, and `__pycache__/` is gitignored. In a fresh checkout every
-// hook call therefore recompiles ~11k lines of _lib/*.py (about 140 ms instead
-// of 48 ms per call). Precompiling once per test run removes that cost.
+// Hooks run `python3` on scripts/hooks/_lib/command_gate.py and cache bytecode
+// in _lib/__pycache__ (ADR 0047), which is gitignored. A fresh checkout has no
+// cache, so parallel workers would each recompile ~11k lines of _lib/*.py
+// (about 140 ms instead of 48 ms per call) and race to write it. Precompiling
+// once per test run removes that cost.
 // checked-hash pycs are validated against the source hash, so an edited module
 // is recompiled instead of served stale. Failure never fails the run.
 

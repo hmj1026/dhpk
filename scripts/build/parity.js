@@ -41,8 +41,10 @@ function readDirectory(directory) {
   const walk = (current, relative) => {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const child = relative ? `${relative}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) walk(path.join(current, entry.name), child);
-      else if (entry.isFile()) files.set(child, fs.readFileSync(path.join(current, entry.name)));
+      if (entry.isDirectory()) {
+        // Hooks cache Python bytecode in the package (ADR 0047); it is not content.
+        if (entry.name !== '__pycache__') walk(path.join(current, entry.name), child);
+      } else if (entry.isFile() && !/\.py[co]$/.test(entry.name)) files.set(child, fs.readFileSync(path.join(current, entry.name)));
     }
   };
   walk(directory, '');
