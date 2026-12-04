@@ -39,6 +39,18 @@ const PLANNER_RULES = [
   { pattern: /['"](node:)?child_process['"]/, message: 'read-only planner spawns processes' },
 ];
 
+function plannerOpenContractErrors(relativePath, source) {
+  if (!/\bopenSync\b/.test(source)) return [];
+  const errors = [];
+  if (!/\bO_NOFOLLOW\b/.test(source)) {
+    errors.push(`${relativePath}: read-only planner uses openSync without O_NOFOLLOW`);
+  }
+  if (!/\bfstatSync\b/.test(source)) {
+    errors.push(`${relativePath}: read-only planner uses openSync without fstatSync descriptor validation`);
+  }
+  return errors;
+}
+
 function listFiles(root) {
   const output = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.js', '*.cjs'], {
     cwd: root,
@@ -59,9 +71,12 @@ function syntaxError(relativePath, source) {
 }
 
 function plannerErrors(relativePath, source) {
-  return PLANNER_RULES
-    .filter((rule) => rule.pattern.test(source))
-    .map((rule) => `${relativePath}: ${rule.message}`);
+  return [
+    ...PLANNER_RULES
+      .filter((rule) => rule.pattern.test(source))
+      .map((rule) => `${relativePath}: ${rule.message}`),
+    ...plannerOpenContractErrors(relativePath, source),
+  ];
 }
 
 function currentVersionLiteralErrors(relativePath, source, version) {

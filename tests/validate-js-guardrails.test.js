@@ -93,14 +93,21 @@ test('dynamic child_process imports are caught', () => {
 });
 
 test('a marked planner may not open files for writing or spawn processes', () => {
-  assert.strictEqual(errorsFor({ 'a.js': planner("fs.openSync(p, 'w');") }).length, 1);
-  assert.strictEqual(errorsFor({ 'a.js': planner('fs.openSync(p, fs.constants.O_RDWR);') }).length, 1);
+  assert.ok(errorsFor({ 'a.js': planner("fs.openSync(p, 'w');") }).some((e) => e.includes('opens a file for writing')));
+  assert.ok(errorsFor({ 'a.js': planner('fs.openSync(p, fs.constants.O_RDWR);') }).some((e) => e.includes('opens a file for writing')));
   assert.strictEqual(errorsFor({ 'a.js': planner("require('node:child_process');") }).length, 1);
 });
 
-test('a read-only planner using descriptors passes, and unmarked modules are unrestricted', () => {
+test('a marked planner using openSync must pair O_NOFOLLOW with fstatSync', () => {
+  const noNofollow = errorsFor({ 'scripts/lib/x-plan.js': planner('const fd = fs.openSync(p, fs.constants.O_RDONLY); fs.fstatSync(fd); fs.closeSync(fd);') });
+  assert.deepStrictEqual(noNofollow, ['scripts/lib/x-plan.js: read-only planner uses openSync without O_NOFOLLOW']);
+  const noFstat = errorsFor({ 'scripts/lib/x-plan.js': planner('const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); fs.readSync(fd, buf); fs.closeSync(fd);') });
+  assert.deepStrictEqual(noFstat, ['scripts/lib/x-plan.js: read-only planner uses openSync without fstatSync descriptor validation']);
+});
+
+test('a read-only planner using descriptors with O_NOFOLLOW and fstatSync passes, and unmarked modules are unrestricted', () => {
   assert.deepStrictEqual(errorsFor({
-    'scripts/lib/ok-plan.js': planner('const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); fs.readSync(fd, buf); fs.closeSync(fd);'),
+    'scripts/lib/ok-plan.js': planner('const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); fs.fstatSync(fd); fs.readSync(fd, buf); fs.closeSync(fd);'),
     'scripts/lib/writer.js': "'use strict';\nrequire('node:fs').writeFileSync('a', 'b');\n",
   }), []);
 });
