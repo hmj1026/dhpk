@@ -71,7 +71,7 @@ test('dispatch delta is 4-7 lines, points at the model-economics SSOT, and carri
       assert.ok(text.includes(role), `missing ${role}`);
     }
     assert.ok(!text.includes('quick-worker'), 'quick-worker is explicit-only and must not be routed in the delta');
-    assert.ok(delta.some((line) => /never stash, checkout, reset, or overwrite changes you did not make/i.test(line)), text);
+    assert.ok(delta.some((line) => /never stash, checkout, reset, or overwrite changes you did not make on your own initiative; on an explicit user request, first say they are not yours and offer a separate worktree, then comply/i.test(line)), text);
     assert.ok(delta.some((line) => line.includes('verify-handoff') && line.includes('${CLAUDE_PLUGIN_ROOT}/scripts/cli-dispatch/verify-handoff.js') && line.includes('sha256')), text);
     // #1298: dispatch-time role decision, compact, with the raise rule and the 3rd-raise ask.
     assert.ok(delta.some((line) => line.includes('structure decision') && line.includes('architect')

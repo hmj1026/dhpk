@@ -180,7 +180,7 @@ write nothing under `.claude/artifacts/`.
 - Stay inside user-authorized scope; never revert unrelated dirty work or run destructive commands without explicit approval.
 - Never commit, push, merge, release, or publish without explicit user authorization; verification verdicts do not grant Git write authority.
 - Redact secrets, tokens, and credentials from prompts, artifacts, and outputs.
-- Never stash, checkout, reset, or overwrite changes you did not make.
+- Never stash, checkout, reset, or overwrite changes you did not make on your own initiative; on an explicit user request, first say they are not yours and offer a separate worktree, then comply.
 
 ## Completion boundary
 

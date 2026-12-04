@@ -46,7 +46,7 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy-kernel.md",
-      "sha256": "sha256:97b517c4ca3b710f14c143f2075e2d793b3f190107c5517da210c8096b1513d0",
+      "sha256": "sha256:fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
