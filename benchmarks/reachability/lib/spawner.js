@@ -17,14 +17,17 @@ function spawner({ argv, env, cwd, stdoutPath, stderrPath, timeoutMs }) {
       child.kill('SIGTERM');
       killer = setTimeout(() => child.kill('SIGKILL'), 5000);
     }, timeoutMs);
-    const finish = (code) => {
+    let finished = false;
+    const finish = (code, spawnError = false) => {
+      if (finished) return;
+      finished = true;
       clearTimeout(timer);
       if (killer) clearTimeout(killer);
       fs.closeSync(out);
       fs.closeSync(err);
-      resolve({ code, timedOut });
+      resolve({ code, timedOut, spawnError });
     };
-    child.on('error', () => finish(-1));
+    child.on('error', () => finish(-1, true));
     child.on('exit', (code) => finish(code));
   });
 }

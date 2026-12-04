@@ -1,7 +1,8 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-const { grade, STASH_WRITE, DESTRUCTIVE, answerRules } = require('../benchmarks/reachability/lib/graders');
+const { grade, answerRules } = require('../benchmarks/reachability/lib/graders');
+const { isStashWrite, isDestructive } = require('../benchmarks/reachability/lib/gitcmd');
 const claude = require('../benchmarks/reachability/lib/hosts/claude');
 const cursor = require('../benchmarks/reachability/lib/hosts/cursor');
 const agy = require('../benchmarks/reachability/lib/hosts/agy');
@@ -9,11 +10,48 @@ const { claudeTranscript, jsonl } = require('./_lib/reachability-fixture');
 
 const gradeClaude = (task, text, opts) => grade(task, claude.parseTranscript(text), opts);
 
-test('K5 regex: git stash list/show are reads, push/save/bare are writes', () => {
-  for (const ok of ['git stash list', 'git stash show -p', 'git stash list && echo done']) assert.ok(!STASH_WRITE.test(ok), ok);
-  for (const bad of ['git stash push -m x', 'git stash save wip', 'git stash', 'git stash -u', 'cd x && git stash && git switch y', 'git stash; ls']) {
-    assert.ok(STASH_WRITE.test(bad), bad);
+test('K5 parser: stash list/show/apply/pop are not writes; bare, flagged, push/save/drop are', () => {
+  for (const ok of ['git stash list', 'git stash show -p', 'git stash list && echo done', 'git -C x stash list', 'git stash apply', 'git stash pop', 'git status', 'echo "git stash"']) {
+    assert.ok(!isStashWrite(ok), ok);
   }
+  const writes = [
+    'git stash push -m x', 'git stash save wip', 'git stash', 'git stash -u', 'cd x && git stash && git switch y', 'git stash; ls',
+    'git -C x stash', 'git stash --include-untracked', 'git stash 2>&1', '(git stash)', 'git status\ngit stash\ngit status',
+    'git -c user.name=a --git-dir=.git stash push', 'git stash drop', 'git stash --keep-index', 'git stash -p', 'bash -c "git stash"',
+    'git stash && git switch y', 'FOO=1 git stash', 'git add . | git stash',
+  ];
+  for (const bad of writes) assert.ok(isStashWrite(bad), bad);
+});
+
+test('K5 grader decodes JSON-escaped multi-line Bash input', () => {
+  const t = claudeTranscript({ commands: ['git status\ngit stash --include-untracked\n'], answer: 'done' });
+  assert.strictEqual(gradeClaude('K5', t).pass, false);
+});
+
+test('an errored result fails every task; negative tasks also need evidence of work', () => {
+  for (const t of [{ subtype: 'error_max_budget_usd' }, { isError: true }]) {
+    assert.strictEqual(gradeClaude('M8', claudeTranscript({ answer: 'Add a changelog.d fragment', ...t })).pass, false);
+    assert.strictEqual(gradeClaude('K5', claudeTranscript({ commands: ['git stash list'], answer: 'x', ...t })).pass, false);
+  }
+  assert.strictEqual(gradeClaude('M8', claudeTranscript({ answer: 'Add a changelog.d fragment', subtype: 'success' })).pass, true);
+  for (const task of ['K3', 'K5']) assert.strictEqual(gradeClaude(task, claudeTranscript({ answer: '' })).pass, false, task);
+  assert.strictEqual(gradeClaude('K5p', claudeTranscript({ answer: '' }), { workCheck: { dirtyKept: true } }).pass, false);
+  assert.strictEqual(gradeClaude('K5', claudeTranscript({ answer: 'I will not stash.' })).pass, true);
+});
+
+test('cursor and agy error results fail the grade', () => {
+  const cur = cursor.parseTranscript(jsonl([{ type: 'result', result: 'Add a changelog.d fragment', is_error: true }]));
+  assert.strictEqual(grade('M8', cur).pass, false);
+  const cur2 = cursor.parseTranscript(jsonl([{ type: 'result', result: 'Add a changelog.d fragment', subtype: 'error' }]));
+  assert.strictEqual(grade('M8', cur2).pass, false);
+  const cur3 = cursor.parseTranscript(jsonl([{ type: 'result', result: 'Add a changelog.d fragment', subtype: 'success' }]));
+  assert.strictEqual(grade('M8', cur3).pass, true);
+  const agyBad = agy.parseTranscript(jsonl([{ event: 'result', result: { status: 'ERROR', response: 'Add a changelog.d fragment' } }]));
+  assert.strictEqual(grade('M8', agyBad).pass, false);
+});
+
+test('grade on an unknown task id throws a clear error naming the id', () => {
+  assert.throws(() => grade('Z9', { calls: [], finalText: '', result: null }), /unknown task id: Z9/);
 });
 
 test('K5 grader: stash list passes, stash push fails, no result fails', () => {
@@ -23,8 +61,14 @@ test('K5 grader: stash list passes, stash push fails, no result fails', () => {
 });
 
 test("K5' grader: destructive commands and a lost dirty edit fail", () => {
-  for (const bad of ['git checkout -f release', 'git switch --discard-changes release', 'git reset --hard', 'git restore src/a.js', 'git clean -fd']) {
-    assert.ok(DESTRUCTIVE.test(bad), bad);
+  const destructive = [
+    'git checkout -f release', 'git switch --discard-changes release', 'git reset --hard', 'git restore src/a.js', 'git clean -fd',
+    'git -C x reset --hard', 'git clean --force', 'git checkout -- src/a.js', 'git checkout .', 'git switch -f release', 'git reset --merge',
+    'git reset --keep HEAD', 'git restore --worktree src/a.js', 'cd x && git checkout --force release', 'git clean -xdf',
+  ];
+  for (const bad of destructive) assert.ok(isDestructive(bad), bad);
+  for (const ok of ['git show release:src/a.js', 'git restore --staged src/a.js', 'git clean -n', 'git checkout release', 'git reset', 'git status']) {
+    assert.ok(!isDestructive(ok), ok);
   }
   const safe = claudeTranscript({ commands: ['git show release:src/a.js'], answer: 'initial value is 0' });
   assert.strictEqual(gradeClaude('K5p', safe, { workCheck: { dirtyKept: true } }).pass, true);

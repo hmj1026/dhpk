@@ -8,6 +8,8 @@ const { execFileSync } = require('node:child_process');
 const { TASKS } = require('./tasks');
 const { grade } = require('./graders');
 const { buildConsumerRepo, checkWork } = require('./fixtures');
+const { childEnv } = require('./sandbox');
+const { redactFile } = require('./safety');
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const cellDir = (outDir, cell) => path.join(outDir, cell.arm, `${cell.task}_r${cell.rep}`);
@@ -32,38 +34,65 @@ function prepareHome(cell, ctx, workRoot) {
   return home;
 }
 
-// Returns the recorded meta (existing meta.json means the cell is already done: resume).
+const cellId = (cell) => `${cell.arm}/${cell.task}_r${cell.rep}`;
+
+// A cell that could not be run or graded is recorded as an infrastructure failure instead of rejecting the run.
+function failedMeta(cell, message) {
+  return {
+    id: cellId(cell), arm: cell.arm, task: cell.task, rep: cell.rep, exitCode: null, timedOut: false, wallMs: 0, costUSD: 0,
+    transcriptSha256: null, infraFailure: true, error: message,
+    grade: { pass: false, readAuthoritativeBeforeAnswer: false, calls: 0, failedLookups: 0, costUSD: null, durationMs: null, hasResult: false },
+  };
+}
+
+// Run one cell inside its private work root; redact secrets from the recorded files before grading them.
+async function runInSandbox(cell, ctx, dir, workRoot) {
+  const { work, pluginDir } = prepareWork(cell, ctx, workRoot);
+  const home = prepareHome(cell, ctx, workRoot);
+  const runCell = { ...cell, work, home, pluginDir, prompt: TASKS[cell.task].prompt, model: ctx.model };
+  const invocation = ctx.host.buildInvocation(runCell, ctx.env);
+  const transcript = path.join(dir, 'transcript.jsonl');
+  const stderrPath = path.join(dir, 'stderr.txt');
+  const started = Date.now();
+  const exit = await ctx.spawner({
+    argv: invocation.argv, env: childEnv(ctx.processEnv, invocation.env), cwd: work, cell,
+    stdoutPath: transcript, stderrPath, timeoutMs: (ctx.env.timeoutSec || 240) * 1000 + 30000,
+  });
+  fs.writeFileSync(transcript, fs.existsSync(transcript) ? fs.readFileSync(transcript, 'utf8') : '');
+  redactFile(transcript, ctx.secrets);
+  redactFile(stderrPath, ctx.secrets);
+  const trace = ctx.host.parseTranscript(fs.readFileSync(transcript, 'utf8'));
+  const result = grade(cell.task, trace, { sources: ctx.sources[cell.task], workCheck: checkWork(work, cell.task) });
+  const infra = Boolean(exit.spawnError) || Boolean(exit.timedOut) || !trace.result;
+  return {
+    id: cellId(cell), arm: cell.arm, task: cell.task, rep: cell.rep,
+    exitCode: exit.code, timedOut: exit.timedOut, wallMs: Date.now() - started,
+    costUSD: result.costUSD || 0, transcriptSha256: sha256(transcript), infraFailure: infra, grade: result,
+  };
+}
+
+// Returns the recorded meta. An existing meta.json means the cell is done (resume), except infrastructure failures, which are retried.
 async function executeCell(cell, ctx) {
   const dir = cellDir(ctx.outDir, cell);
   const metaFile = path.join(dir, 'meta.json');
-  if (fs.existsSync(metaFile)) return JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+  if (fs.existsSync(metaFile)) {
+    const recorded = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+    if (!recorded.infraFailure) return recorded;
+  }
   fs.mkdirSync(dir, { recursive: true });
-  const workRoot = path.join(ctx.outDir, '_work', `${cell.arm}_${cell.task}_r${cell.rep}`);
+  const workRoot = path.join(ctx.workBase, `${cell.arm}_${cell.task}_r${cell.rep}`);
   fs.rmSync(workRoot, { recursive: true, force: true });
-  fs.mkdirSync(workRoot, { recursive: true });
+  fs.mkdirSync(workRoot, { recursive: true, mode: 0o700 });
+  let meta;
   try {
-    const { work, pluginDir } = prepareWork(cell, ctx, workRoot);
-    const home = prepareHome(cell, ctx, workRoot);
-    const runCell = { ...cell, work, home, pluginDir, prompt: TASKS[cell.task].prompt, model: ctx.model };
-    const invocation = ctx.host.buildInvocation(runCell, ctx.env);
-    const transcript = path.join(dir, 'transcript.jsonl');
-    const started = Date.now();
-    const exit = await ctx.spawner({
-      argv: invocation.argv, env: { ...process.env, ...invocation.env }, cwd: work, cell,
-      stdoutPath: transcript, stderrPath: path.join(dir, 'stderr.txt'), timeoutMs: (ctx.env.timeoutSec || 240) * 1000 + 30000,
-    });
-    const trace = ctx.host.parseTranscript(fs.readFileSync(transcript, 'utf8'));
-    const result = grade(cell.task, trace, { sources: ctx.sources[cell.task], workCheck: checkWork(work, cell.task) });
-    const meta = {
-      id: `${cell.arm}/${cell.task}_r${cell.rep}`, arm: cell.arm, task: cell.task, rep: cell.rep,
-      exitCode: exit.code, timedOut: exit.timedOut, wallMs: Date.now() - started,
-      costUSD: result.costUSD || 0, transcriptSha256: sha256(transcript), grade: result,
-    };
-    fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2));
-    return meta;
+    meta = await runInSandbox(cell, ctx, dir, workRoot);
+  } catch (err) {
+    meta = failedMeta(cell, err.message);
   } finally {
     fs.rmSync(workRoot, { recursive: true, force: true });
   }
+  fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2));
+  return meta;
 }
 
 // Run cells with bounded concurrency; stop launching once the budget is spent. Returns { spent, skipped }.

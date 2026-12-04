@@ -6,7 +6,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const claude = require('../benchmarks/reachability/lib/hosts/claude');
 const cursor = require('../benchmarks/reachability/lib/hosts/cursor');
 const agy = require('../benchmarks/reachability/lib/hosts/agy');
-const { resolvConfBind, requireFile } = require('../benchmarks/reachability/lib/sandbox');
+const { resolvConfBind, requireFile, childEnv, requireBwrap } =require('../benchmarks/reachability/lib/sandbox');
 const { buildConsumerRepo } = require('../benchmarks/reachability/lib/fixtures');
 const { git, rmrf } = require('./_lib/reachability-fixture');
 const os = require('node:os');
@@ -48,6 +48,55 @@ test('cursor and agy invocations carry their model and auth binds', () => {
   assert.strictEqual(pair(a.argv, '--model'), 'gemini-4-hydrogen-low');
   assert.ok(a.argv.includes('--dangerously-skip-permissions'));
   assert.ok(a.argv.includes('/home/tester/.gemini/oauth_creds.json'));
+});
+
+const FORBIDDEN_DESTS = ['/run', '/var/run', '/opt', '/srv', '/media', '/mnt'];
+const bindDests = (argv) => argv.flatMap((a, i) => (['--ro-bind', '--ro-bind-try', '--bind', '--symlink'].includes(a) ? [argv[i + 2]] : []));
+
+test('bwrap argv: clearenv, namespaces, no whole-root bind, no /run or /opt-style mounts', () => {
+  for (const host of [claude, cursor, agy]) {
+    const { argv } = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
+    for (const flag of ['--clearenv', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--new-session', '--die-with-parent', '--proc', '--dev']) {
+      assert.ok(argv.includes(flag), `${host.id} ${flag}`);
+    }
+    assert.ok(!argv.some((a, i) => a === '--ro-bind' && argv[i + 1] === '/' && argv[i + 2] === '/'), 'whole-root bind');
+    for (const dest of bindDests(argv)) {
+      assert.ok(!FORBIDDEN_DESTS.some((d) => dest === d || dest.startsWith(`${d}/`)), `${host.id} binds ${dest}`);
+    }
+    assert.ok(argv.some((a, i) => a === '--ro-bind' && argv[i + 1] === '/usr' && argv[i + 2] === '/usr'));
+    assert.ok(argv.some((a, i) => a === '--ro-bind' && argv[i + 1] === '/etc' && argv[i + 2] === '/etc'));
+    assert.ok(argv.some((a, i) => a === '--tmpfs' && argv[i + 1] === '/tmp'));
+  }
+});
+
+test('bwrap argv: only allowlisted variables are set, plus the host flag', () => {
+  const allowed = new Set(['HOME', 'PATH', 'LANG', 'TERM', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC']);
+  for (const host of [claude, cursor, agy]) {
+    const { argv } = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
+    const keys = argv.flatMap((a, i) => (a === '--setenv' ? [argv[i + 1]] : []));
+    assert.ok(keys.includes('HOME') && keys.includes('PATH'));
+    assert.deepStrictEqual(keys.filter((k) => !allowed.has(k)), []);
+  }
+  const c = claude.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
+  assert.ok(c.argv.join(' ').includes('--setenv CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC 1'));
+});
+
+test('childEnv keeps only the allowlist from the coordinator environment', () => {
+  const fake = { PATH: '/usr/bin', HOME: '/home/x', LANG: 'C', SSH_AUTH_SOCK: '/run/ssh', CANARY_TOKEN: 'sk-canary-123' };
+  const out = childEnv(fake, { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' });
+  assert.deepStrictEqual(Object.keys(out).sort(), ['CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'HOME', 'LANG', 'PATH']);
+});
+
+test('linuxbrew is bound only when a required binary resolves under it', () => {
+  const brew = { ...env, linuxbrew: true };
+  assert.ok(!claude.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), brew).argv.includes('/home/linuxbrew'));
+  const needed = { ...brew, claudeBin: '/home/linuxbrew/.linuxbrew/bin/claude' };
+  assert.ok(claude.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), needed).argv.includes('/home/linuxbrew'));
+});
+
+test('preflight requires bwrap', () => {
+  assert.throws(() => requireBwrap(() => null), /bwrap/);
+  assert.doesNotThrow(() => requireBwrap(() => '/usr/bin/bwrap'));
 });
 
 test('requireFile names the missing path and the option to set', () => {

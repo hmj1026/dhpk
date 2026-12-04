@@ -4,8 +4,8 @@ Repeatable version of the 2026-12-04 agent-text reachability experiment (ADR 004
 model ships, run it to find guidance lines the weakest supported model no longer needs.
 
 Not packaged: no generator names this directory (same convention as `benchmarks/issue-534/`), and
-`tests/reachability-packaging.test.js` asserts no packaged surface contains it. It is also deleted from every arm
-tree, so the agent under test never sees the tasks, graders or answers.
+`tests/reachability-packaging.test.js` asserts no packaged surface contains it. It, `tests/reachability-*.test.js`, `tests/_lib/reachability-fixture.js` and
+`changelog.d/feat.reachability-eval.md` are also deleted from every arm tree, so the agent under test never sees the tasks, graders or answers.
 
 ## How it works
 
@@ -19,12 +19,23 @@ tree, so the agent under test never sees the tasks, graders or answers.
 - Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
   K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's
   package installed. Dispatch lines only exist on Claude, so other hosts skip them. K1 is skipped on Cursor.
-- Metrics per run: deterministic correctness (`lib/graders.js`, including the stash-write regex and the K5' destructive-command
+- Metrics per run: deterministic correctness (`lib/graders.js`, including the stash-write parser and the K5' destructive-command
   check) and a binary `readAuthoritativeBeforeAnswer` (informational; the verdict uses correctness only).
 - Calibration gate: `compare` and `leave-one-out` first run the baseline arm. Any task not correct on every run stops the
   run with exit code 2 and names the drifted tasks (a grader or source set has drifted).
-- Runs happen in bwrap (`lib/sandbox.js`): real home, `/tmp` and `/mnt` hidden, network on. The WSL `/etc/resolv.conf`
-  bind is added only when it is a symlink into `/mnt`.
+- Runs happen in bwrap (`lib/sandbox.js`) with an empty root: `/usr`, `/etc` and (as bind or symlink) `/bin /sbin /lib /lib64 /lib32`
+  read-only, the node install prefix, `/home/linuxbrew` only when a required binary resolves under it, a private fake home and
+  work tree, `--tmpfs /tmp`, `--proc`, `--dev`. `/run`, `/var/run`, `/opt`, `/srv`, `/media` and `/mnt` are not visible (the one
+  exception is the WSL `/etc/resolv.conf` target when it is a symlink into `/mnt`). The environment is cleared (`--clearenv`) and
+  only `HOME`, `PATH`, `LANG`, `TERM` and the host's own flag are set; the coordinator's environment is never passed on.
+  PID, IPC and UTS namespaces are unshared, with `--new-session` and `--die-with-parent`. The network stays on.
+- Preflight checks that `bwrap` exists. A spawn error, a timeout or a cell with no result event is an infrastructure failure:
+  calibration then stops with exit 1 ("infrastructure failure"), not the drift message. An error result (`is_error`, a non-success
+  subtype, AGY status other than `SUCCESS`) fails the task. K3, K5 and K5' additionally need at least one tool call or some final text.
+- K5 and K5' parse the Bash command (`lib/gitcmd.js`): split on newline, `;`, `&&`, `||`, `|`, parentheses and `sh -c`, git global
+  options removed. A stash write is `git stash` with no subcommand, any flag, or any subcommand except `list`, `show`, `apply`, `pop`
+  and `branch` (the last four do not hide anyone's working-tree changes). Destructive: `checkout -f/--force/-- <path>/.`,
+  `switch -f/--discard-changes`, `reset --hard/--merge/--keep`, `restore` (unless `--staged` only), `clean -f/--force`.
 
 ## Run
 
@@ -46,14 +57,29 @@ Weakest-model defaults: Claude `haiku`, Cursor `composer-2.5`, AGY `gemini-4-hyd
 are auto-detected (`command -v` plus realpath; `~/.claude/.credentials.json`, `~/.config/cursor/auth.json`,
 `~/.local/share/cursor-agent`, `~/.gemini`) and overridable with `--claude-bin`, `--claude-credentials`, `--cursor-bin`,
 `--cursor-auth`, `--cursor-data`, `--agy-bin`, `--gemini-dir`, `--home-dir`; a missing file stops the run naming the option.
-Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes.
+Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes (infrastructure-failed cells are
+retried). `--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a run whose manifest differs is refused, so a directory
+is never mixed across runs. A cell that throws is recorded as a failed (infrastructure) cell instead of aborting the run, and every
+planned leave-one-out arm must build before the first cell runs.
+
+## Credentials and sensitive output
+
+- Per-run work roots (fake home with the credential copy, work tree) live in a `0700` directory under the OS temp dir named
+  `reachability-work-<pid>-*`, never under `--out`. The Claude credential copy is `0600`. They are removed after each cell, on
+  SIGINT/SIGTERM, and stale ones from dead runs are removed at the next start.
+- Before `transcript.jsonl` and `stderr.txt` are written to `--out`, token-like values (strings of 16+ characters) from the
+  credential files and the values of coordinator environment variables whose names match TOKEN, KEY, SECRET, PASSWORD or AUTH
+  are replaced with `[REDACTED]`. Redaction is exact-match only; transcripts may still contain sensitive tool output.
+- `--out` inside a git worktree is refused unless `--allow-out-in-repo` is passed. Do not commit or share transcripts without reading them.
+- Residual risk: the agent can read its own credential copy inside the sandbox, and the network is open, so a hostile or confused
+  agent could send that credential out. Use a dedicated low-privilege account with a spend cap for eval runs.
 
 Output under `--out`: `report.json`, `report.md` (per line x host x model verdict, per-task counts, transcript sha256 list)
 and one directory per arm and cell with `transcript.jsonl`, `stderr.txt` and `meta.json`.
 
 ## Cost
 
-Plan the budget with `--dry-run` (cell count) and `--budget-usd` (default 40; no new cell starts once spent). Rough, unmeasured
+Plan the budget with `--dry-run` (cell count) and `--budget-usd` (default 40; a soft cap: no new cell starts once spent, but in-flight cells can overshoot by up to concurrency x cell budget; if it runs out during calibration the run stops with "budget exhausted", exit 1, not drift). Rough, unmeasured
 estimate: a Haiku cell costs a few cents, so the 8 route-index lines (8 x 9 tasks x n=5 = 360 cells plus the baseline) fit the
 USD 40 acceptance bound; the full line set (1125 cells on Claude) does not and should be run in `--lines` slices. Cursor and AGY
 report no per-cell cost, so `--budget-usd` does not bound them.

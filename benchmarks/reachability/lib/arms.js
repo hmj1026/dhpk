@@ -8,7 +8,13 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 // Leakage guard: the eval itself must never be visible to the agent under test.
-const LEAKAGE_PATHS = ['benchmarks/reachability'];
+// A `*` in the last path segment matches any characters within that directory.
+const LEAKAGE_PATHS = [
+  'benchmarks/reachability',
+  'tests/reachability-*.test.js',
+  'tests/_lib/reachability-fixture.js',
+  'changelog.d/feat.reachability-eval.md',
+];
 
 const SOURCES = {
   agents: { file: 'AGENTS.md', copies: false },
@@ -113,7 +119,17 @@ function removeLine(tree, line) {
 }
 
 function removeLeakage(dest) {
-  for (const rel of LEAKAGE_PATHS) fs.rmSync(path.join(dest, rel), { recursive: true, force: true });
+  for (const rel of LEAKAGE_PATHS) {
+    const base = path.basename(rel);
+    if (!base.includes('*')) {
+      fs.rmSync(path.join(dest, rel), { recursive: true, force: true });
+      continue;
+    }
+    const dir = path.join(dest, path.dirname(rel));
+    const pattern = new RegExp(`^${base.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir)) if (pattern.test(name)) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+  }
 }
 
 function resolveRef(root, ref) {
@@ -139,4 +155,4 @@ function buildLeaveOneOutArm({ root, ref, dest, line }) {
   return { sha, changedFiles: removeLine(dest, line) };
 }
 
-module.exports = { LEAKAGE_PATHS, listLines, exportArm, removeLine, buildLeaveOneOutArm };
+module.exports = { LEAKAGE_PATHS, resolveRef, listLines, exportArm, removeLine, buildLeaveOneOutArm };

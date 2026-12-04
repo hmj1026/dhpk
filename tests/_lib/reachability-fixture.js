@@ -44,6 +44,9 @@ function makeRepo() {
   put(root, 'dist/claude-marketplace/package/scripts/hooks/session-start.sh', SESSION_SH);
   put(root, 'tests/note.md', `${KERNEL_LINES[0]}\n`);
   put(root, 'benchmarks/reachability/answers.txt', 'leak\n');
+  put(root, 'tests/reachability-graders.test.js', 'leak\n');
+  put(root, 'tests/_lib/reachability-fixture.js', 'leak\n');
+  put(root, 'changelog.d/feat.reachability-eval.md', 'leak\n');
   git(root, 'init', '-q', '-b', 'develop');
   git(root, 'add', '.');
   git(root, 'commit', '-qm', 'fixture');
@@ -55,13 +58,13 @@ function rmrf(dir) { fs.rmSync(dir, { recursive: true, force: true }); }
 const jsonl = (events) => `${events.map((e) => JSON.stringify(e)).join('\n')}\n`;
 
 // Claude stream-json transcript: optional Bash commands, then a final answer.
-function claudeTranscript({ commands = [], answer = '', cost = 0.01 } = {}) {
+function claudeTranscript({ commands = [], answer = '', cost = 0.01, isError = false, noResult = false, subtype } = {}) {
   const events = [];
   commands.forEach((cmd, i) => {
     events.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${i}`, name: 'Bash', input: { command: cmd } }] } });
     events.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: 'ok' }] } });
   });
-  events.push({ type: 'result', result: answer, total_cost_usd: cost, duration_ms: 5 });
+  if (!noResult) events.push({ type: 'result', result: answer, total_cost_usd: cost, duration_ms: 5, is_error: isError, ...(subtype ? { subtype } : {}) });
   return jsonl(events);
 }
 

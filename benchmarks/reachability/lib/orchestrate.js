@@ -1,6 +1,6 @@
 'use strict';
 
-// Flow: build baseline arm -> plan -> (dry-run | run baseline -> calibration gate -> run arms) -> report.
+// Flow: build baseline arm -> plan -> (dry-run | validate arms -> run baseline -> calibration gate -> run arms) -> report.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -9,11 +9,12 @@ const hosts = {
   cursor: require('./hosts/cursor'),
   agy: require('./hosts/agy'),
 };
-const { exportArm, buildLeaveOneOutArm, listLines } = require('./arms');
+const { exportArm, buildLeaveOneOutArm, listLines, resolveRef } = require('./arms');
 const { planArms, expandCells, countCells } = require('./plan');
 const { runCells } = require('./runner');
 const { collectArm, driftedTasks, verdictFor, writeReport } = require('./report');
 const { spawner: realSpawner } = require('./spawner');
+const safety = require('./safety');
 
 const SOURCES = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sources.json'), 'utf8'));
 
@@ -59,16 +60,73 @@ function armResult(ctx, planned, built, taskIds) {
   };
 }
 
+// Every planned arm must build (each removed line must appear exactly once) before the first paid cell.
+function validateArms(opts, plan, scratchRoot) {
+  for (const planned of plan.arms) {
+    const tree = path.join(scratchRoot, planned.id);
+    try {
+      buildArmTree(opts, planned, tree);
+    } catch (err) {
+      throw new Error(`arm ${planned.id} cannot be built: ${err.message}`);
+    } finally { fs.rmSync(tree, { recursive: true, force: true }); }
+  }
+}
+
+// Resume safety: an --out directory is bound to the run it started with.
+function checkManifest(outDir, manifest) {
+  const file = path.join(outDir, 'manifest.json');
+  const next = JSON.stringify(manifest, null, 2);
+  if (fs.existsSync(file)) {
+    if (JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8')), null, 2) !== next) {
+      throw new Error(`${outDir} holds results of a different run (manifest.json differs: arm sha, host, model, n, tasks or arms); use a fresh --out`);
+    }
+    return;
+  }
+  fs.writeFileSync(file, `${next}\n`);
+}
+
+function buildManifest(opts, plan, baseSha) {
+  const tasks = [...new Set([...plan.baselineTasks, ...plan.arms.flatMap((a) => a.tasks)])].sort();
+  return {
+    armSha: baseSha, armCompareSha: opts.mode === 'compare' ? resolveRef(opts.root, opts.armCompare) : null,
+    host: opts.host, model: opts.model, mode: opts.mode, n: opts.n, tasks, arms: plan.arms.map((a) => a.id),
+  };
+}
+
+// Baseline cells that could not be run, or were not launched, are not evidence of drift.
+function calibrationAbort(baseCollected, skipped) {
+  if (baseCollected.infraFailed.length) {
+    return `calibration aborted: infrastructure failure in baseline cell(s) ${baseCollected.infraFailed.join(', ')} (spawn error, timeout or no result); fix the environment and rerun. Not a drift.`;
+  }
+  if (skipped > 0) return `calibration aborted: budget exhausted before the baseline finished (${skipped} cell(s) not run); raise --budget-usd. Not a drift.`;
+  return null;
+}
+
 async function orchestrate(opts, deps = {}) {
   const log = deps.log || ((m) => console.log(m));
   if (opts.dryRun) return dryRun(opts, log);
 
   const host = { ...hosts[opts.host], ...(deps.hostOverrides || {}) };
   const outDir = opts.out || fs.mkdtempSync(path.join(os.tmpdir(), 'reachability-'));
+  safety.assertOutOutsideRepo(outDir, { allow: opts.allowOutInRepo });
+  safety.cleanupStale();
+  const workBase = safety.createWorkBase();
+  const unregister = safety.registerSignalCleanup();
+  try {
+    return await runAll(opts, deps, { host, outDir, workBase, log });
+  } finally {
+    unregister();
+    safety.removeWorkBase(workBase);
+  }
+}
+
+async function runAll(opts, deps, { host, outDir, workBase, log }) {
+  const processEnv = deps.processEnv || process.env;
   fs.mkdirSync(path.join(outDir, '_arms'), { recursive: true });
   const env = { ...(deps.preflight ? deps.preflight(opts) : host.preflight(opts)), cellBudgetUsd: opts.cellBudgetUsd, timeoutSec: opts.timeoutSec };
+  const secrets = safety.collectSecrets(processEnv, host.credentialFiles ? host.credentialFiles(env) : []);
   const ctx = {
-    host, env, outDir, n: opts.n, model: opts.model, sources: SOURCES, log, spent: 0,
+    host, env, outDir, workBase, processEnv, secrets, n: opts.n, model: opts.model, sources: SOURCES, log, spent: 0,
     spawner: deps.spawner || realSpawner, budgetUsd: opts.budgetUsd, concurrency: deps.concurrency || opts.concurrency,
   };
 
@@ -77,6 +135,8 @@ async function orchestrate(opts, deps = {}) {
   const base = exportArm({ root: opts.root, ref: opts.armBase, dest: baseTree });
   const plan = planArms(opts, listLines(baseTree));
   log(`plan: ${countCells(plan, opts.n)} cells; baseline ${opts.armBase} (${base.sha.slice(0, 12)})`);
+  validateArms(opts, plan, path.join(workBase, 'validate'));
+  checkManifest(outDir, buildManifest(opts, plan, base.sha));
 
   const runArm = async (id, tree, taskIds) => {
     const homeTemplate = host.prepareArm ? path.join(armDir(id), '..', `${id}.home`) : null;
@@ -84,20 +144,26 @@ async function orchestrate(opts, deps = {}) {
     const cells = expandCells(id, tree, taskIds, opts.n, { homeTemplate });
     const done = await runCells(cells, ctx);
     ctx.spent = done.spent;
+    return done;
   };
 
-  await runArm('baseline', baseTree, plan.baselineTasks);
+  const baseRun = await runArm('baseline', baseTree, plan.baselineTasks);
   const baseCollected = collectArm(outDir, 'baseline', plan.baselineTasks, opts.n);
   const drifted = driftedTasks(baseCollected.tasks, opts.n);
+  const abort = calibrationAbort(baseCollected, baseRun.skipped);
   const report = {
     host: opts.host, model: opts.model, mode: opts.mode, n: opts.n, generatedAt: (deps.now ? deps.now() : new Date()).toISOString(),
-    baseline: { id: 'baseline', ref: opts.armBase, sha: base.sha, verdict: drifted.length ? 'drift' : 'pass', drifted, ...baseCollected },
+    baseline: { id: 'baseline', ref: opts.armBase, sha: base.sha, verdict: abort ? 'aborted' : (drifted.length ? 'drift' : 'pass'), drifted: abort ? [] : drifted, ...baseCollected },
     arms: [], totalCostUSD: 0,
   };
-  if (drifted.length) {
-    log(`calibration gate FAILED: baseline drifted on task(s) ${drifted.join(', ')}; a grader or source set has changed. Stopping.`);
+  if (abort || drifted.length) {
     report.totalCostUSD = Number(ctx.spent.toFixed(2));
     writeReport(outDir, report);
+    if (abort) {
+      log(abort);
+      return { exitCode: 1, drifted: [], aborted: abort, report, out: outDir };
+    }
+    log(`calibration gate FAILED: baseline drifted on task(s) ${drifted.join(', ')}; a grader or source set has changed. Stopping.`);
     return { exitCode: 2, drifted, report, out: outDir };
   }
   log(`calibration gate passed on ${plan.baselineTasks.length} task(s)`);

@@ -32,10 +32,12 @@ options:
   --lines <filter>             leave-one-out: agents | kernel | dispatch | comma-separated line ids
   --n <count>                  repetitions per task (default 3, leave-one-out 5)
   --out <dir>                  output directory (default a fresh dir under the OS temp dir)
-  --budget-usd <n>             stop launching cells once spend reaches n (default 40)
+  --budget-usd <n>             soft cap: stop launching cells once spend reaches n (default 40);
+                               in-flight cells can overshoot by up to concurrency x cell budget
   --cell-budget-usd <n>        per-run cap passed to the Claude CLI (default 1)
   --concurrency <n>            parallel cells (default 3)
   --timeout-sec <n>            per-cell timeout (default 240)
+  --allow-out-in-repo          permit --out inside a git worktree (refused by default: transcripts may hold sensitive output)
   --dry-run                    print planned cells and arm diffs; run no model
   --help                       this text
 
@@ -49,7 +51,8 @@ environment options (auto-detected when omitted; a clear error names what is mis
   --gemini-dir <path>          default ~/.gemini
   --home-dir <path>            real home directory (default os.homedir())
 
-exit codes: 0 ok, 1 error, 2 calibration gate failed (baseline drifted)
+exit codes: 0 ok, 1 error (including infrastructure failure or budget exhausted during calibration),
+            2 calibration gate failed (baseline drifted)
 `;
 
 const VALUE_FLAGS = {
@@ -75,6 +78,7 @@ function collect(argv) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') flags.add('help');
     else if (arg === '--dry-run') flags.add('dryRun');
+    else if (arg === '--allow-out-in-repo') flags.add('allowOutInRepo');
     else if (VALUE_FLAGS[arg]) {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith('--')) throw new UsageError(`${arg} needs a value`);
@@ -115,6 +119,7 @@ function parseArgs(argv) {
     concurrency: raw.concurrency === undefined ? 3 : positive('--concurrency', raw.concurrency, { integer: true }),
     timeoutSec: raw.timeoutSec === undefined ? 240 : positive('--timeout-sec', raw.timeoutSec, { integer: true }),
     dryRun: flags.has('dryRun'),
+    allowOutInRepo: flags.has('allowOutInRepo'),
     homeDir: raw.homeDir || os.homedir(),
   };
   for (const key of ['claudeBin', 'claudeCredentials', 'cursorBin', 'cursorAuth', 'cursorData', 'agyBin', 'geminiDir']) {

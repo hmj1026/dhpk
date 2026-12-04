@@ -30,6 +30,11 @@ test('exportArm uses git archive: no .git, and the leakage guard removes benchma
     exportArm({ root, ref: 'HEAD', dest });
     assert.ok(!fs.existsSync(path.join(dest, '.git')));
     for (const leak of LEAKAGE_PATHS) assert.ok(!fs.existsSync(path.join(dest, leak)), leak);
+    for (const leak of ['tests/reachability-graders.test.js', 'tests/_lib/reachability-fixture.js', 'changelog.d/feat.reachability-eval.md']) {
+      assert.ok(!fs.existsSync(path.join(dest, leak)), leak);
+      assert.ok(fx.git(root, 'ls-files', leak).trim() === leak, `${leak} must exist in the source ref`);
+    }
+    assert.ok(fs.existsSync(path.join(dest, 'tests/note.md')));
     assert.ok(fs.existsSync(path.join(dest, 'AGENTS.md')));
     assert.ok(fs.lstatSync(path.join(dest, 'CLAUDE.md')).isSymbolicLink());
   });

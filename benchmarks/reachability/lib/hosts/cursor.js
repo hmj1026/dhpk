@@ -27,7 +27,10 @@ function parseTranscript(text) {
   const result = events.find((e) => e.type === 'result');
   if (result) {
     trace.finalText = String(result.result || '');
-    trace.result = { costUSD: 0, durationMs: result.duration_ms || null };
+    trace.result = {
+      costUSD: 0, durationMs: result.duration_ms || null,
+      isError: result.is_error === true || (typeof result.subtype === 'string' && result.subtype !== 'success'),
+    };
   }
   return trace;
 }
@@ -76,4 +79,4 @@ function buildInvocation(cell, env) {
   return { argv, env: {} };
 }
 
-module.exports = { id: 'cursor', parseTranscript, preflight, prepareHome, installRules, buildInvocation };
+module.exports = { id: 'cursor', parseTranscript, preflight, prepareHome, installRules, buildInvocation, credentialFiles: (env) => [env.cursorAuth] };

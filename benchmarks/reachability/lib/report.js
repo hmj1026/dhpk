@@ -17,6 +17,7 @@ function collectArm(outDir, armId, taskIds, n) {
   const transcripts = [];
   const readAuth = {};
   let cost = 0;
+  const infraFailed = [];
   for (const task of taskIds) {
     tasks[task] = { n, cells: 0, pass: 0 };
     readAuth[task] = 0;
@@ -28,12 +29,13 @@ function collectArm(outDir, armId, taskIds, n) {
       if (meta.grade.pass) tasks[task].pass += 1;
       if (meta.grade.readAuthoritativeBeforeAnswer) readAuth[task] += 1;
       cost += meta.costUSD || 0;
+      if (meta.infraFailure) infraFailed.push(`${task}_r${rep}`);
       transcripts.push({ cell: `${task}_r${rep}`, sha256: meta.transcriptSha256 });
     }
     tasks[task].readAuthoritative = readAuth[task];
   }
   const incomplete = Object.values(tasks).some((t) => t.cells < n);
-  return { tasks, transcripts, incomplete, costUSD: Number(cost.toFixed(4)) };
+  return { tasks, transcripts, incomplete, infraFailed, costUSD: Number(cost.toFixed(4)) };
 }
 
 const driftedTasks = (tasks, n) => Object.entries(tasks).filter(([, t]) => t.cells < n || t.pass < n).map(([id]) => id);

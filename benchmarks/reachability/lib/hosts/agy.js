@@ -29,9 +29,10 @@ function parseTranscript(text) {
     trace.calls.push({ name: shell ? 'Bash' : (info.name || 'tool'), input: JSON.stringify(shell ? { command: params.CommandLine } : params), output: '', isError: false });
   }
   const result = events.find((e) => e.event === 'result');
-  if (result && result.result && result.result.status === 'SUCCESS') {
-    trace.finalText = String(result.result.response || '');
-    trace.result = { costUSD: 0, durationMs: null };
+  if (result && result.result) {
+    const ok = result.result.status === 'SUCCESS';
+    trace.finalText = ok ? String(result.result.response || '') : '';
+    trace.result = { costUSD: 0, durationMs: null, isError: !ok };
   }
   return trace;
 }
@@ -85,4 +86,4 @@ function buildInvocation(cell, env) {
   return { argv, env: {} };
 }
 
-module.exports = { id: 'agy', parseTranscript, preflight, prepareArm, prepareHome, buildInvocation, PLUGIN_RELATIVE };
+module.exports = { id: 'agy', parseTranscript, preflight, prepareArm, prepareHome, buildInvocation, PLUGIN_RELATIVE, credentialFiles: (env) => AUTH_FILES.map((f) => path.join(env.geminiDir, f)) };

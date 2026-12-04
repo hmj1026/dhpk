@@ -37,6 +37,12 @@ test('--help returns the help flag and HELP names every option', () => {
   }
 });
 
+test('--allow-out-in-repo is off by default and documented', () => {
+  assert.strictEqual(parseArgs(['--mode', 'calibrate']).allowOutInRepo, false);
+  assert.strictEqual(parseArgs(['--mode', 'calibrate', '--allow-out-in-repo']).allowOutInRepo, true);
+  assert.ok(HELP.includes('--allow-out-in-repo'));
+});
+
 test('rejects bad input with UsageError', () => {
   const bad = [
     ['--host', 'codex', '--mode', 'calibrate'],
