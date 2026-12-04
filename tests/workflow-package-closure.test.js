@@ -10,6 +10,10 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
+  projectPhysicalSkillTree,
+  flowDriveOracleMessage,
+} = require('./_lib/flow-drive-published-files');
+const {
   isIgnoredTreeName,
   physicalSkillTree,
   resolveSafeSkillPath,
@@ -38,13 +42,7 @@ test('Flow Guide publishes its retained policy bundle from its own tree', () => 
 
 test('Flow Drive publishes only its portable native task contract', () => {
   const files = physicalSkillTree(ROOT, { id: 'flow-drive' }).map((file) => file.relative).sort();
-  assert.deepStrictEqual(files, [
-    'SKILL.md',
-    'agents/openai.yaml',
-    'distribution.yaml',
-    'references/migration.md',
-    'references/production-diagnosability.md',
-  ]);
+  assert.deepStrictEqual(files, projectPhysicalSkillTree(), flowDriveOracleMessage('physicalSkillTree'));
 });
 
 test('an inventory path outside the source root fails closed', () => {
