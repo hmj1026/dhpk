@@ -13,6 +13,7 @@ Node.js (`>=24`) CommonJS repository with zero runtime dependencies. `CLAUDE.md`
 - Promote recurring failures into code, types, validators, or tests rather than adding prose
 
 ## Where to look
+
 - Renaming or editing a symbol, or the code-intelligence index: `skills/code-trace/references/select-tool/gitnexus-runbook.md`
 - Delivering a branch to develop: `node scripts/maintainer/delivery-gate.js --help`
 - Verifying a worker handoff: `node scripts/cli-dispatch/verify-handoff.js --help`
