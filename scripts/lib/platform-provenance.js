@@ -148,19 +148,47 @@ function createSurfaceReceipt({
   };
 }
 
-function assertCleanSourceCheckout(root) {
+function parsePorcelainV1Z(raw) {
+  if (!raw) return [];
+  const tokens = String(raw).split('\0');
+  const paths = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const entry = tokens[index];
+    if (!entry) continue;
+    const xy = entry.slice(0, 2);
+    const filePath = entry.slice(3);
+    if (xy.includes('R') || xy.includes('C')) {
+      const originalPath = tokens[index + 1];
+      index += 1;
+      if (originalPath && filePath) paths.push(`${originalPath} -> ${filePath}`);
+      else if (filePath) paths.push(filePath);
+    } else if (filePath) {
+      paths.push(filePath);
+    }
+  }
+  return [...new Set(paths)].sort();
+}
+
+function listDirtyCheckoutPaths(root, { env } = {}) {
   if (typeof root !== 'string' || !root) throw new Error('source checkout root is required');
-  let status;
+  let raw;
   try {
-    status = execFileSync('git', ['status', '--porcelain=v1', '--untracked-files=all'], {
+    raw = execFileSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], {
       cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
+      maxBuffer: 16 * 1024 * 1024,
+      ...(env ? { env } : {}),
+    });
   } catch (error) {
     throw new Error(`unable to inspect source checkout cleanliness: ${error.message}`);
   }
-  if (status) throw new Error('source checkout must be clean before generating provenance-bound package');
+  return parsePorcelainV1Z(raw);
+}
+
+function assertCleanSourceCheckout(root) {
+  const dirtyPaths = listDirtyCheckoutPaths(root);
+  if (dirtyPaths.length > 0) throw new Error('source checkout must be clean before generating provenance-bound package');
   return true;
 }
 
@@ -654,6 +682,8 @@ module.exports = {
   createInstallationReceiptIdentity,
   resolveGeneratedFromTree,
   createSurfaceReceipt,
+  parsePorcelainV1Z,
+  listDirtyCheckoutPaths,
   assertCleanSourceCheckout,
   validateSurfaceReceipt,
   assertRollbackOwnership,

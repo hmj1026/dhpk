@@ -1,4 +1,5 @@
 'use strict';
+// dhpk:requires-on-demand-packages
 
 // CLI-level coverage for scripts/release/consumer-gate.js. Stubs the `claude`
 // and `codex` binaries (same pattern as tests/release-runner.test.js) so

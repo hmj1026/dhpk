@@ -60,6 +60,8 @@ test('testPackageJson_dependencies_remainZero', () => {
 });
 
 test('generated entry validation includes directory-owned drift gates', () => {
+  assert.strictEqual(pkg.scripts['check:clean-checkout'], 'node scripts/ci/check-clean-checkout.js');
+  assert.ok(pkg.scripts['check:generated'].startsWith('npm run check:clean-checkout && '), 'clean-checkout precondition must run first in check:generated');
   assert.ok(pkg.scripts['check:generated'].includes('check:skill-distribution'));
   assert.ok(pkg.scripts['check:generated'].includes('check:portable-core'));
   assert.ok(pkg.scripts['check:portable-core'].includes('npm run build -- --check'));

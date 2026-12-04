@@ -216,8 +216,14 @@ test('ensureOnDemandPackages skips and warns about missing and stale builds on a
     // agy-plugin is intentionally missing.
     fs.writeFileSync(path.join(root, 'dirty.txt'), 'uncommitted\n');
     const warnings = [];
-    ensureOnDemandPackages(root, process.env, { warn: (message) => warnings.push(message) });
+    const status = ensureOnDemandPackages(root, process.env, { warn: (message) => warnings.push(message) });
     assert.deepStrictEqual(calls(root), []);
+    assert.strictEqual(status.dirty, true);
+    assert.deepStrictEqual(status.dirtyPaths, ['dirty.txt']);
+    assert.deepStrictEqual(status.skippedSurfaces, [
+      { surface: 'cursor-plugin', condition: 'stale' },
+      { surface: 'agy-plugin', condition: 'missing' },
+    ]);
     assert.strictEqual(warnings.length, 2, warnings.join('\n'));
     assert.match(warnings.find((w) => w.includes('cursor-plugin')) || '', /package is stale and the checkout has uncommitted changes/);
     assert.match(warnings.find((w) => w.includes('agy-plugin')) || '', /package is missing and the checkout has uncommitted changes/);
