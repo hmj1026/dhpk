@@ -230,7 +230,11 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
     else:
         cred = credential_policy.analyze(command, patterns, cwd)
     if not cred.allowed:
-        return 2, f'[bash-guard] blocked: {cred.message()}\n'
+        glob_paths = ()
+        # A matched shape already ran the same bounded expansion. If it failed, keep its block message unchanged.
+        if cred.glob_target and not (shape is not None and shape.kind == command_shapes.GLOB_READ):
+            glob_paths = command_shapes.validated_glob_paths(cred.glob_target, cred.glob_cwd, patterns) or ()
+        return 2, f'[bash-guard] blocked: {cred.message(glob_paths)}\n'
 
     if inspect_res is None:
         return 2, '[bash-guard] blocked: internal inspection result missing.\n'

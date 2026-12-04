@@ -153,7 +153,7 @@ def _in_git_repo(cwd):
         cur = parent
 
 
-def judge(plan, patterns, cwd, wrapped):
+def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
     """Judge one Read Plan: auxiliary inputs, then targets, then recursion.
 
     `wrapped` is True when the Reader is not the segment's first word (for
@@ -172,8 +172,15 @@ def judge(plan, patterns, cwd, wrapped):
             return verdict.ambiguous('command substitution %s' % ascii(token.substitution),
                                      (recovery and recovery.ambiguous) or verdict.TARGET_SEARCH)
         if token.glob:
+            glob_target = None
+            glob_cwd = None
+            if (disclose_glob and not wrapped and cwd is not None and not token.dynamic and
+                    not token.substitution and not token.bare and token.parts is None and
+                    not token.unresolved and not token.residue):
+                glob_target, glob_cwd = token.value, cwd
             return verdict.ambiguous('target %s' % ascii(token.value),
-                                     (recovery and recovery.ambiguous) or verdict.TARGET_SEARCH)
+                                     (recovery and recovery.ambiguous) or verdict.TARGET_SEARCH,
+                                     glob_target=glob_target, glob_cwd=glob_cwd)
         if protected(token.value, patterns, cwd):
             return verdict.protected()
         found = opaque_expansion_verdict(token, patterns, cwd)
@@ -319,7 +326,7 @@ def _split_target(targets):
     return next((t for t in targets if t.value == '!' or (t.substitution and t.substitution not in t.value)), None)
 
 
-def _recursive_verdict(adapter, plan, args, inputs, outputs, tokens, patterns, cwd, wrapped):
+def _recursive_verdict(adapter, plan, args, inputs, outputs, tokens, patterns, cwd, wrapped, disclose_glob=True):
     """Judge a recursive Reader again without the redirects that could stand in for its search root; None when they cannot."""
     split = _split_target(outputs)
     if split is not None:
@@ -329,7 +336,7 @@ def _recursive_verdict(adapter, plan, args, inputs, outputs, tokens, patterns, c
     bare = adapter.plan(_without(args, inputs))
     if not isinstance(bare, ReadPlan):
         return verdict.unsupported(adapter.exclusion_syntax, bare.detail, bare.recovery)
-    found = judge(bare, patterns, cwd, wrapped)
+    found = judge(bare, patterns, cwd, wrapped, disclose_glob)
     return None if found.allowed else found
 
 
@@ -504,7 +511,7 @@ def startup_file_verdict(tokens, patterns, cwd):
     return None
 
 
-def segment_verdict(tokens, patterns, cwd, git_relocated=False):
+def segment_verdict(tokens, patterns, cwd, git_relocated=False, disclose_glob=True):
     """Judge one command segment between separators."""
     words = [t for t in tokens if not t.operator]
     if not words:
@@ -558,7 +565,7 @@ def segment_verdict(tokens, patterns, cwd, git_relocated=False):
             split = _split_target(outputs + inputs)
             if split is not None:
                 return verdict.ambiguous('redirect target %s' % ascii(split.value))
-            return _output_verdict(outputs, patterns, cwd) or judge(plan, patterns, cwd, bool(before))
+            return _output_verdict(outputs, patterns, cwd) or judge(plan, patterns, cwd, bool(before), disclose_glob)
     if index is None:
         return verdict.allow()
     if names[index] == 'ssh':
@@ -568,10 +575,11 @@ def segment_verdict(tokens, patterns, cwd, git_relocated=False):
     plan = adapter.plan(args)
     if not isinstance(plan, ReadPlan):
         return verdict.unsupported(adapter.exclusion_syntax, plan.detail, plan.recovery)
-    found = _output_verdict(outputs, patterns, cwd) or judge(plan, patterns, cwd, index != 0)
+    found = _output_verdict(outputs, patterns, cwd) or judge(plan, patterns, cwd, index != 0, disclose_glob)
     if not found.allowed or not plan.recursive:
         return found
-    return _recursive_verdict(adapter, plan, args, inputs, outputs, tokens, patterns, cwd, index != 0) or found
+    return _recursive_verdict(adapter, plan, args, inputs, outputs, tokens, patterns, cwd,
+                              index != 0, disclose_glob) or found
 
 
 TRANSFORM_MARKS = tuple('@/#%:^,~')
@@ -973,6 +981,10 @@ def analyze(command, patterns, cwd, remote=False, nested=False, executed=False, 
     except ValueError as error:
         # scanner 以固定字串拒絕有歧義的 shell 語法；這是語法不支援，不是檢查失敗。
         return verdict.unsupported(None, 'shell syntax: %s' % error)
+    disclose_glob = not nested and not any(
+        token.dynamic or token.substitution or token.parts or token.unresolved
+        for token in lexed.tokens if not token.operator
+    )
     # 同一段文字可見的函式若重新定義 pwd 或 git，受信任的替換捷徑就不再可信（#1432）。
     shadowed = shadowed | shadowed_commands(lexed.tokens)
     tokens, bodies = distrust_shadowed(lexed.tokens, shadowed), lexed.bodies
@@ -1012,7 +1024,7 @@ def analyze(command, patterns, cwd, remote=False, nested=False, executed=False, 
         variant = expand_aliases(variant)
         found = code_string_verdict(variant, patterns, cwd, remote, checked)
         if found.allowed:
-            found = _judge_segments(variant, patterns, cwd, git_relocated)
+            found = _judge_segments(variant, patterns, cwd, git_relocated, disclose_glob)
         if not found.allowed:
             return found
     return verdict.allow()
@@ -1104,7 +1116,7 @@ def _stdin_candidates(command, replace, stdin):
              for w in command] for item in stdin]
 
 
-def xargs_stdin_verdict(segment, producers, patterns, cwd, git_relocated):
+def xargs_stdin_verdict(segment, producers, patterns, cwd, git_relocated, disclose_glob=True):
     """Judge an `xargs` that reads the visible output of text producers earlier in the pipeline (#1433).
 
     The words a producer prints become operands of the command xargs runs, so
@@ -1137,7 +1149,7 @@ def xargs_stdin_verdict(segment, producers, patterns, cwd, git_relocated):
     if posixpath.basename(command[0].value) in EXEC_SHELLS - set(READERS) and any(protected(t.value, patterns, cwd) for t in stdin):
         return _stdin_ambiguous('names a protected path for a shell command', STDIN_SHELL_RECOVERY)
     for line in _stdin_candidates(command, replace, stdin):
-        result = segment_verdict(line, patterns, cwd, git_relocated)
+        result = segment_verdict(line, patterns, cwd, git_relocated, disclose_glob)
         if result.kind == verdict.AMBIGUOUS_TARGET:
             return _stdin_ambiguous('target: ' + result.detail, result.hint)
         if not result.allowed:
@@ -1180,7 +1192,7 @@ class _Feeders:
             self.producers, self.closed = [], []
 
 
-def _judge_segments(tokens, patterns, cwd, git_relocated):
+def _judge_segments(tokens, patterns, cwd, git_relocated, disclose_glob=True):
     """Judge each separator-delimited segment of one resolved token list."""
     segment = []
     uncertain_cwd = cwd
@@ -1193,9 +1205,10 @@ def _judge_segments(tokens, patterns, cwd, git_relocated):
             # when the outer command ends; judging every prefix again is quadratic.
             opens_substitution = not depth and token.value == '(' and segment and segment[-1].substitution
             if not opens_substitution:
-                found = segment_verdict(segment, patterns, uncertain_cwd, git_relocated)
+                found = segment_verdict(segment, patterns, uncertain_cwd, git_relocated, disclose_glob)
                 if found.allowed:
-                    found = xargs_stdin_verdict(segment, feeders.producers, patterns, uncertain_cwd, git_relocated)
+                    found = xargs_stdin_verdict(segment, feeders.producers, patterns, uncertain_cwd,
+                                                git_relocated, disclose_glob)
                 if not found.allowed:
                     return found
                 if any(not t.operator and posixpath.basename(t.value) == 'cd' for t in segment):
