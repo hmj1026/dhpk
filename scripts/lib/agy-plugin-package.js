@@ -89,7 +89,7 @@ const AGY_EXECUTION_POLICY_POINTER = [
 // Descriptions are fixed literals owned by ./rule-activation-map. Do not derive them from rule prose.
 const AGY_RULE_TRIGGER_MAP = Object.freeze(Object.fromEntries(
   Object.entries(RULE_ACTIVATION_MAP)
-    .filter(([, entry]) => !entry.cursorOnly)
+    .filter(([, entry]) => !entry.maintainerOnly)
     .map(([relative, entry]) => [relative, Object.freeze({
       trigger: entry.alwaysOn ? 'always_on' : 'model_decision',
       description: entry.description,

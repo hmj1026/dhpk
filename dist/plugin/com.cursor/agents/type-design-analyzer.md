@@ -50,6 +50,7 @@ Only when the user explicitly asks for a saved report, write it to the reviews c
 - Stay inside user-authorized scope; never revert unrelated dirty work or run destructive commands without explicit approval.
 - Never commit, push, merge, release, or publish without explicit user authorization; verification verdicts do not grant Git write authority.
 - Redact secrets, tokens, and credentials from prompts, artifacts, and outputs.
+- Never stash, checkout, reset, or overwrite changes you did not make.
 
 ## Completion boundary
 
@@ -61,6 +62,7 @@ Only when the user explicitly asks for a saved report, write it to the reviews c
 
 - Complete all edits before final review and verification; any later edit invalidates prior verdicts for touched scope.
 - Reuse valid evidence for untouched scope on the same snapshot; do not re-run unchanged checks merely because a different agent produced them.
+- Review the uncommitted working tree (`git status`, `git diff HEAD`), not only `base...HEAD`.
 
 Full policy: ${CURSOR_PLUGIN_ROOT}/com.cursor/rules/execution-policy.mdc
 <!-- dhpk:rule-kernel:end -->

@@ -7,6 +7,7 @@ Always-visible execution baseline. Resolve `${POLICY_BUNDLE_ROOT}` from the owni
 - Stay inside user-authorized scope; never revert unrelated dirty work or run destructive commands without explicit approval.
 - Never commit, push, merge, release, or publish without explicit user authorization; verification verdicts do not grant Git write authority.
 - Redact secrets, tokens, and credentials from prompts, artifacts, and outputs.
+- Never stash, checkout, reset, or overwrite changes you did not make.
 
 ## Completion boundary
 
@@ -18,6 +19,12 @@ Always-visible execution baseline. Resolve `${POLICY_BUNDLE_ROOT}` from the owni
 
 - Complete all edits before final review and verification; any later edit invalidates prior verdicts for touched scope.
 - Reuse valid evidence for untouched scope on the same snapshot; do not re-run unchanged checks merely because a different agent produced them.
+- Review the uncommitted working tree (`git status`, `git diff HEAD`), not only `base...HEAD`.
+
+## Loop limits
+
+- On the same failure 3x, an identical error or stack trace, or no progress across two consecutive checkpoints, stop and report what was tried, at least two alternatives, and a recommended next step.
+- In Codex auto-loop review skills, cap fix-and-re-review at 3 rounds per finding class; on round 4 stop and report the blocker for human review.
 
 ## Planning and composition
 
@@ -28,6 +35,9 @@ Always-visible execution baseline. Resolve `${POLICY_BUNDLE_ROOT}` from the owni
 ## Conditional references
 
 - `${POLICY_BUNDLE_ROOT}/rules/execution-policy.md` — orchestration, dispatch, and review rules
+- `${POLICY_BUNDLE_ROOT}/skills/flow-guide/references/invocation-precedence.md` — target classes and invocation ordering
+- `${POLICY_BUNDLE_ROOT}/skills/flow-guide/references/implementation-dispatch.md` — worker selection, premise gates, retries, and evidence contracts
+- `${POLICY_BUNDLE_ROOT}/skills/flow-guide/references/anti-loop.md` — worked example of the stop-and-escalate rule
 - `${POLICY_BUNDLE_ROOT}/rules/model-economics.md` — role tiers and escalation rules
 - `${POLICY_BUNDLE_ROOT}/rules/tool-routing.md` — code navigation priority and fallback
 - `${POLICY_BUNDLE_ROOT}/rules/anti-rationalization.md` — stop-loss checks when skipping gates
