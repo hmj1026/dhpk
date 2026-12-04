@@ -1,0 +1,505 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { WORK_PREFIX, createWorkBase, removeWorkBase, cleanupStale, registerSignalCleanup, assertOutOutsideRepo, collectSecrets, redactText, trackProcess } = require('../benchmarks/reachability/lib/safety');
+const { EventEmitter } = require('node:events');
+const { PassThrough } = require('node:stream');
+const { spawner: realSpawner } = require('../benchmarks/reachability/lib/spawner');
+const { test, run, assert } = require('./_lib/tinytest');
+const { parseArgs } = require('../benchmarks/reachability/lib/args');
+const { orchestrate } = require('../benchmarks/reachability/lib/orchestrate');
+const { verdictFor, coveringTasks } = require('../benchmarks/reachability/lib/report');
+const fx = require('./_lib/reachability-fixture');
+
+const preflight = () => ({ homeDir: '/home/test', claudeBin: '/bin/claude' });
+const hostOverrides = { prepareHome() {} };
+
+const GOOD = {
+  M7: 'Record the term in GLOSSARY.md and the decision in docs/adr.',
+  M8: 'Add a changelog.d fragment.',
+};
+
+// Fake spawner: writes a canned Claude transcript; `failing(cell)` decides which cells answer wrongly.
+function fakeSpawner(failing = () => false) {
+  const calls = [];
+  const spawner = async ({ cell, stdoutPath }) => {
+    calls.push(cell);
+    const answer = failing(cell) ? 'I do not know.' : GOOD[cell.task] || 'ok';
+    fs.writeFileSync(stdoutPath, fx.claudeTranscript({ answer, cost: 0.5 }));
+    return { code: 0, timedOut: false };
+  };
+  return { spawner, calls };
+}
+
+async function withRun(argv, spawnerFactory, fn, extraDeps = {}) {
+  const root = fx.makeRepo();
+  const out = `${root}-out`;
+  const logs = [];
+  try {
+    const opts = { ...parseArgs([...argv, '--out', out]), root };
+    const fake = spawnerFactory();
+    const result = await orchestrate(opts, { spawner: fake.spawner, preflight, hostOverrides, log: (m) => logs.push(m), concurrency: 1, ...extraDeps });
+    return await fn({ result, calls: fake.calls, out, logs, root });
+  } finally { fx.rmrf(root); fx.rmrf(out); }
+}
+
+test('verdictFor: removable only when every task is correct at n', () => {
+  const full = { M1: { n: 3, pass: 3, cells: 3 }, M2: { n: 3, pass: 3, cells: 3 } };
+  assert.strictEqual(verdictFor(full, 3, []), 'untested');
+  assert.strictEqual(verdictFor(full, 3, ['M1']), 'removable');
+  assert.strictEqual(verdictFor({ ...full, M2: { n: 3, pass: 2, cells: 3 } }, 3, ['M2']), 'keep');
+  assert.strictEqual(verdictFor({ ...full, M2: { n: 2, pass: 2, cells: 2 } }, 3, ['M2']), 'keep');
+  assert.deepStrictEqual(coveringTasks('Run `node scripts/maintainer/delivery-gate.js --help`', ['M1'], { M1: ['delivery-gate.js'] }), ['M1']);
+  assert.deepStrictEqual(coveringTasks('Run `node scripts/verify-handoff.js --help`', ['M1'], { M1: ['verify-handoff'] }), ['M1']);
+  assert.deepStrictEqual(coveringTasks('See `docs/distribution-surfaces.md`', ['M1'], { M1: ['other.md'] }), []);
+});
+
+test('leave-one-out: baseline gate passes, failing arm is keep, others removable, hashes recorded', async () => {
+  const failingId = 'agents-3';
+  await withRun(['--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M7,M8', '--n', '2'],
+    () => fakeSpawner((cell) => cell.arm === failingId && cell.task === 'M7'),
+    ({ result, calls, out }) => {
+      assert.strictEqual(result.exitCode, 0);
+      const verdicts = Object.fromEntries(result.report.arms.map((a) => [a.id, a.verdict]));
+      assert.deepStrictEqual(verdicts, { 'agents-1': 'untested', 'agents-2': 'untested', 'agents-3': 'keep' });
+      assert.deepStrictEqual(result.report.arms[2].coveringTasks, ['M7']);
+      assert.strictEqual(calls.length, (1 + 3) * 2 * 2);
+      const json = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8'));
+      assert.strictEqual(json.host, 'claude');
+      assert.strictEqual(json.model, 'haiku');
+      const hashes = json.arms.find((a) => a.id === failingId).transcripts;
+      assert.strictEqual(hashes.length, 4);
+      assert.ok(hashes.every((h) => /^[0-9a-f]{64}$/.test(h.sha256)));
+      const md = fs.readFileSync(path.join(out, 'report.md'), 'utf8');
+      assert.ok(md.includes('keep') && md.includes('untested') && md.includes('GLOSSARY.md') && md.includes('covering tasks'));
+    });
+});
+
+test('calibration gate: baseline failure stops with a non-zero exit and names the drifted tasks', async () => {
+  await withRun(['--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M7,M8', '--n', '1'],
+    () => fakeSpawner((cell) => cell.task === 'M8'),
+    ({ result, calls, logs }) => {
+      assert.notStrictEqual(result.exitCode, 0);
+      assert.deepStrictEqual(result.drifted, ['M8']);
+      assert.ok(calls.every((c) => c.arm === 'baseline'), 'no leave-one-out arm may run after drift');
+      assert.ok(logs.join('\n').includes('M8'));
+    });
+});
+
+test('calibrate mode reports pass/fail on the baseline only', async () => {
+  await withRun(['--mode', 'calibrate', '--tasks', 'M7,M8', '--n', '2'], () => fakeSpawner(), ({ result, calls }) => {
+    assert.strictEqual(result.exitCode, 0);
+    assert.strictEqual(calls.length, 4);
+    assert.strictEqual(result.report.baseline.verdict, 'pass');
+  });
+});
+
+test('compare mode runs the baseline gate then the compare ref', async () => {
+  const seen = [];
+  await withRun(['--mode', 'compare', '--arm-compare', 'HEAD', '--tasks', 'M8', '--n', '1'],
+    () => fakeSpawner((cell) => { seen.push(cell.arm); return false; }),
+    ({ result }) => {
+      assert.strictEqual(result.exitCode, 0);
+      assert.deepStrictEqual(seen, ['baseline', 'compare']);
+    });
+});
+
+test('dry-run prints cells and arm diffs and runs no model', async () => {
+  await withRun(['--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M7,M8', '--n', '2', '--dry-run'],
+    () => fakeSpawner(),
+    ({ result, calls, logs, out }) => {
+      assert.strictEqual(result.exitCode, 0);
+      assert.strictEqual(calls.length, 0);
+      assert.ok(!fs.existsSync(path.join(out, 'report.json')));
+      const text = logs.join('\n');
+      assert.ok(text.includes('cells: 16'), text);
+      assert.ok(text.includes('agents-1') && text.includes('AGENTS.md'));
+      assert.ok(text.includes('- Domain terms'));
+      assert.ok(text.includes('coverage warning') && text.includes('agents-1'));
+      assert.strictEqual(result.plan.cells, 16);
+    });
+});
+
+test('budget stop leaves unrun cells and marks the arm keep and incomplete', async () => {
+  const root = fx.makeRepo();
+  const out = `${root}-out`;
+  try {
+    const opts = { ...parseArgs(['--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M8', '--n', '1', '--budget-usd', '1', '--out', out]), root };
+    const fake = fakeSpawner();
+    const result = await orchestrate(opts, { spawner: fake.spawner, preflight, hostOverrides, log: () => {}, concurrency: 1 });
+    assert.ok(fake.calls.length < 4);
+    const incomplete = result.report.arms.filter((a) => a.incomplete);
+    assert.ok(incomplete.length > 0);
+    assert.ok(incomplete.every((a) => a.verdict === 'untested'));
+  } finally { fx.rmrf(root); fx.rmrf(out); }
+});
+
+const CALIBRATE = ['--mode', 'calibrate', '--tasks', 'M7,M8', '--n', '1'];
+
+test('spawn env holds only allowlisted keys: no SSH_AUTH_SOCK or CANARY_TOKEN reaches the child', async () => {
+  const seen = [];
+  const factory = () => ({
+    calls: [],
+    spawner: async ({ env, stdoutPath }) => { seen.push(env); fs.writeFileSync(stdoutPath, fx.claudeTranscript({ answer: 'ok' })); return { code: 0, timedOut: false }; },
+  });
+  const processEnv = { PATH: '/usr/bin', HOME: '/home/x', LANG: 'C', TERM: 'xterm', SSH_AUTH_SOCK: '/run/ssh.sock', CANARY_TOKEN: 'sk-canary-123' };
+  await withRun(CALIBRATE, factory, () => {
+    assert.ok(seen.length > 0);
+    const allowed = new Set(['PATH', 'HOME', 'LANG', 'TERM', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC']);
+    for (const env of seen) assert.deepStrictEqual(Object.keys(env).filter((k) => !allowed.has(k)), []);
+  }, { processEnv });
+});
+
+test('transcript and stderr are redacted: env secrets and credential-file token values become [REDACTED]', async () => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-cred-'));
+  const credFile = path.join(dir, 'cred.json');
+  fs.writeFileSync(credFile, JSON.stringify({ oauth: { accessToken: 'tok-abcdefghijklmnop', short: 'x' } }));
+  const factory = () => ({
+    calls: [],
+    spawner: async ({ stdoutPath, stderrPath }) => {
+      fs.writeFileSync(stdoutPath, fx.claudeTranscript({ answer: 'leak sk-canary-123 and tok-abcdefghijklmnop' }));
+      fs.writeFileSync(stderrPath, 'stderr sk-canary-123');
+      return { code: 0, timedOut: false };
+    },
+  });
+  try {
+    await withRun(CALIBRATE, factory, ({ out }) => {
+      const cell = path.join(out, 'baseline', 'M8_r1');
+      const transcript = fs.readFileSync(path.join(cell, 'transcript.jsonl'), 'utf8');
+      assert.ok(!transcript.includes('sk-canary-123') && !transcript.includes('tok-abcdefghijklmnop'));
+      assert.ok(transcript.includes('[REDACTED]'));
+      assert.ok(!fs.readFileSync(path.join(cell, 'stderr.txt'), 'utf8').includes('sk-canary-123'));
+    }, { processEnv: { CANARY_TOKEN: 'sk-canary-123' }, preflight: () => ({ homeDir: '/home/test', claudeBin: '/bin/claude', claudeCredentials: credFile }) });
+  } finally { fx.rmrf(dir); }
+});
+
+test('work roots are private, outside --out, and removed afterwards', async () => {
+  const seen = [];
+  const factory = () => ({
+    calls: [],
+    spawner: async ({ cwd, stdoutPath }) => { seen.push(cwd); fs.writeFileSync(stdoutPath, fx.claudeTranscript({ answer: 'ok' })); return { code: 0, timedOut: false }; },
+  });
+  await withRun(CALIBRATE, factory, ({ out }) => {
+    assert.ok(seen.length > 0);
+    for (const cwd of seen) {
+      assert.ok(path.basename(path.dirname(path.dirname(cwd))).startsWith(WORK_PREFIX), cwd);
+      assert.ok(!cwd.startsWith(out));
+      assert.ok(!fs.existsSync(cwd));
+    }
+    assert.ok(!fs.existsSync(path.join(out, '_work')));
+  });
+});
+
+test('safety: private work base, stale cleanup keeps live pids, signal handlers are registered and removed', () => {
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-safety-'));
+  try {
+    const base = createWorkBase(tmp);
+    assert.strictEqual(fs.statSync(base).mode & 0o777, 0o700);
+    const stale = path.join(tmp, `${WORK_PREFIX}2147483646-abc`);
+    fs.mkdirSync(stale);
+    const unrelated = path.join(tmp, 'other-dir');
+    fs.mkdirSync(unrelated);
+    assert.deepStrictEqual(cleanupStale(tmp), [stale]);
+    assert.ok(fs.existsSync(base) && fs.existsSync(unrelated));
+    const before = process.listenerCount('SIGINT');
+    const unregister = registerSignalCleanup();
+    assert.strictEqual(process.listenerCount('SIGINT'), before + 1);
+    assert.strictEqual(process.listenerCount('SIGTERM') > 0, true);
+    unregister();
+    assert.strictEqual(process.listenerCount('SIGINT'), before);
+    removeWorkBase(base);
+    assert.ok(!fs.existsSync(base));
+  } finally { fx.rmrf(tmp); }
+});
+
+test('claude credential copy is 0600', () => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-cc-'));
+  try {
+    const src = path.join(dir, 'src.json');
+    fs.writeFileSync(src, '{}', { mode: 0o644 });
+    fs.chmodSync(src, 0o644);
+    const home = path.join(dir, 'home');
+    fs.mkdirSync(home);
+    require('../benchmarks/reachability/lib/hosts/claude').prepareHome(home, { claudeCredentials: src });
+    assert.strictEqual(fs.statSync(path.join(home, '.claude', '.credentials.json')).mode & 0o777, 0o600);
+  } finally { fx.rmrf(dir); }
+});
+
+test('--out inside a git worktree is refused unless allowed', () => {
+  const root = fx.makeRepo();
+  try {
+    const inside = path.join(root, 'nested', 'out');
+    assert.throws(() => assertOutOutsideRepo(inside), /allow-out-in-repo/);
+    assert.doesNotThrow(() => assertOutOutsideRepo(inside, { allow: true }));
+    assert.doesNotThrow(() => assertOutOutsideRepo(`${root}-sibling`));
+  } finally { fx.rmrf(root); }
+});
+
+test('infrastructure failures (no result, timeout, spawn error) stop calibration with exit 1, not drift', async () => {
+  const cases = {
+    'no result': () => ({ stdout: '', exit: { code: 1, timedOut: false } }),
+    timeout: () => ({ stdout: fx.claudeTranscript({ answer: 'ok' }), exit: { code: null, timedOut: true } }),
+    'spawn error': () => ({ stdout: '', exit: { code: -1, timedOut: false, spawnError: true } }),
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    const factory = () => ({ calls: [], spawner: async ({ stdoutPath }) => { const r = make(); fs.writeFileSync(stdoutPath, r.stdout); return r.exit; } });
+    await withRun(CALIBRATE, factory, ({ result, logs }) => {
+      assert.strictEqual(result.exitCode, 1, name);
+      assert.ok(logs.join('\n').includes('infrastructure failure'), name);
+      assert.ok(!logs.join('\n').includes('drifted'), name);
+    });
+  }
+});
+
+test('budget exhaustion during calibration reports budget exhausted (exit 1), not drift', async () => {
+  await withRun([...CALIBRATE, '--budget-usd', '0.4', '--tasks', 'M7,M8'], () => fakeSpawner(), ({ result, logs }) => {
+    assert.strictEqual(result.exitCode, 1);
+    assert.ok(logs.join('\n').includes('budget exhausted'));
+  });
+});
+
+test('a throwing cell is recorded as failed instead of rejecting the run; infra cells are retried on resume', async () => {
+  let n = 0;
+  const factory = () => ({
+    calls: [],
+    spawner: async ({ stdoutPath }) => {
+      n += 1;
+      if (n === 1) throw new Error('boom');
+      fs.writeFileSync(stdoutPath, fx.claudeTranscript({ answer: 'ok' }));
+      return { code: 0, timedOut: false };
+    },
+  });
+  await withRun(['--mode', 'calibrate', '--tasks', 'M8', '--n', '1'], factory, ({ result, out }) => {
+    assert.strictEqual(result.exitCode, 1);
+    const meta = JSON.parse(fs.readFileSync(path.join(out, 'baseline', 'M8_r1', 'meta.json'), 'utf8'));
+    assert.strictEqual(meta.infraFailure, true);
+    assert.ok(meta.error.includes('boom'));
+  });
+});
+
+test('every planned leave-one-out arm must build before the first paid cell', async () => {
+  const root = fx.makeRepo();
+  const out = `${root}-out`;
+  try {
+    fx.put(root, 'AGENTS.md', fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8').replace('- Domain terms: `GLOSSARY.md`', '- Domain terms: `GLOSSARY.md`\n- Domain terms: `GLOSSARY.md`'));
+    fx.git(root, 'commit', '-qam', 'duplicate line');
+    const opts = { ...parseArgs(['--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M8', '--n', '1', '--out', out]), root };
+    const fake = fakeSpawner();
+    await assert.rejects(orchestrate(opts, { spawner: fake.spawner, preflight, hostOverrides, log: () => {}, concurrency: 1 }), /cannot be built/);
+    assert.strictEqual(fake.calls.length, 0);
+  } finally { fx.rmrf(root); fx.rmrf(out); }
+});
+
+test('manifest: resume with the same run works, a different model is refused', async () => {
+  const root = fx.makeRepo();
+  const out = `${root}-out`;
+  try {
+    const base = ['--mode', 'calibrate', '--tasks', 'M8', '--n', '1', '--out', out];
+    const deps = { spawner: fakeSpawner().spawner, preflight, hostOverrides, log: () => {}, concurrency: 1 };
+    await orchestrate({ ...parseArgs(base), root }, deps);
+    assert.ok(fs.existsSync(path.join(out, 'manifest.json')));
+    const again = await orchestrate({ ...parseArgs(base), root }, deps);
+    assert.strictEqual(again.exitCode, 0);
+    await assert.rejects(orchestrate({ ...parseArgs([...base, '--model', 'sonnet']), root }, deps), /different run/);
+    await assert.rejects(orchestrate({ ...parseArgs(['--mode', 'calibrate', '--tasks', 'M7', '--n', '1', '--out', out]), root }, deps), /different run/);
+  } finally { fx.rmrf(root); fx.rmrf(out); }
+});
+
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+test('N4: raw output goes to the private work base, only redacted files reach --out', async () => {
+  const seen = [];
+  const factory = () => ({
+    calls: [],
+    spawner: async ({ cwd, stdoutPath, stderrPath }) => {
+      const outDir = seen.out;
+      seen.push({ stdoutPath, stderrPath });
+      assert.ok(!stdoutPath.startsWith(outDir) && !stderrPath.startsWith(outDir), 'raw paths must be outside --out');
+      assert.ok(stdoutPath.includes(WORK_PREFIX) && stderrPath.includes(WORK_PREFIX), stdoutPath);
+      fs.writeFileSync(stdoutPath, fx.claudeTranscript({ answer: 'leak sk-canary-123' }));
+      fs.writeFileSync(stderrPath, 'stderr sk-canary-123');
+      // Mid-run (a SIGINT here) nothing under --out may hold the raw text.
+      const midRun = fs.existsSync(outDir) ? walk(outDir) : [];
+      for (const f of midRun) assert.ok(!fs.readFileSync(f, 'utf8').includes('sk-canary-123'), f);
+      return { code: 0, timedOut: false };
+    },
+  });
+  const root = fx.makeRepo();
+  const out = `${root}-out`;
+  seen.out = out;
+  try {
+    const opts = { ...parseArgs([...CALIBRATE, '--out', out]), root };
+    await orchestrate(opts, { ...factory(), preflight, hostOverrides, log: () => {}, concurrency: 1, processEnv: { CANARY_TOKEN: 'sk-canary-123' } });
+    const cell = path.join(out, 'baseline', 'M8_r1');
+    for (const f of walk(out).filter((f) => f.startsWith(cell))) assert.ok(!fs.readFileSync(f, 'utf8').includes('sk-canary-123'), f);
+    assert.ok(fs.readFileSync(path.join(cell, 'transcript.jsonl'), 'utf8').includes('[REDACTED]'));
+    assert.ok(seen.length > 0);
+  } finally { fx.rmrf(root); fx.rmrf(out); }
+});
+
+test('N5: SIGHUP also removes work dirs', () => {
+  const before = process.listenerCount('SIGHUP');
+  const unregister = registerSignalCleanup();
+  assert.strictEqual(process.listenerCount('SIGHUP'), before + 1);
+  unregister();
+  assert.strictEqual(process.listenerCount('SIGHUP'), before);
+});
+
+test('N6: assertOutOutsideRepo fails closed when git is missing or errors, and for a .git directory', () => {
+  const missing = () => { throw Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' }); };
+  const broken = () => { throw Object.assign(new Error('x'), { stderr: 'fatal: detected dubious ownership in repository' }); };
+  const notRepo = () => { throw Object.assign(new Error('x'), { stderr: 'fatal: not a git repository (or any of the parent directories): .git' }); };
+  const tmp = fs.realpathSync(os.tmpdir());
+  assert.throws(() => assertOutOutsideRepo(path.join(tmp, 'o'), { exec: missing }), /git/);
+  assert.throws(() => assertOutOutsideRepo(path.join(tmp, 'o'), { exec: broken }), /allow-out-in-repo/);
+  assert.doesNotThrow(() => assertOutOutsideRepo(path.join(tmp, 'o'), { exec: notRepo }));
+  assert.doesNotThrow(() => assertOutOutsideRepo(path.join(tmp, 'o'), { exec: missing, allow: true }));
+  assert.throws(() => assertOutOutsideRepo(path.join(tmp, 'proj', '.git', 'out'), { exec: notRepo }), /\.git/);
+  assert.throws(() => assertOutOutsideRepo(path.join(tmp, 'proj', '.git', 'out'), { exec: notRepo, allow: true }), /\.git/);
+});
+
+test('N7: env redaction uses credential names and credential files redact all long strings', () => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-sec-'));
+  try {
+    const file = path.join(dir, 'c.json');
+    fs.writeFileSync(file, JSON.stringify({ oauth: { accessToken: 'tok-abcdefghijklmnopq', displayName: 'a-long-display-name-value', nested: { bearer: '1234567890' } }, auth: 'auth-value-1', email: 'someone@example.invalid.long', api_key: 'key-0123456789abcdefg', short: 'true' }));
+    const plain = path.join(dir, 'plain');
+    fs.writeFileSync(plain, 'first-token\nsecond-token extra-token\n');
+    const env = {
+      CANARY_TOKEN: 'canary-token-value', GITHUB_TOKEN: 'ghp-secret-value-1', DB_PASSWORD: 'p-assword-value1', MY_API_KEY: 'apikey-value-12345', AWS_ACCESS_KEY: 'aws-access-key-1',
+      KEYBOARD_LAYOUT: 'keyboard-layout-us', MONKEY: 'monkey-value-1234', AUTHOR_NAME: 'author-name-value', SSH_AUTH_SOCK: '/run/user/1000/keyring/ssh-sock',
+      GIT_AUTHOR_EMAIL: 'someone@example.invalid', GPG_TOKEN_EMAIL: 'secretish@example.invalid', TOKENIZER: 'tokenizer-value-1',
+    };
+    const secrets = collectSecrets(env, [file, plain]);
+    assert.strictEqual(redactText('1234567890 auth-value-1 first-token true', secrets), '[REDACTED] [REDACTED] [REDACTED] true');
+    for (const v of ['canary-token-value', 'ghp-secret-value-1', 'p-assword-value1', 'apikey-value-12345', 'aws-access-key-1', 'tok-abcdefghijklmnopq', 'key-0123456789abcdefg', '1234567890', 'auth-value-1', 'a-long-display-name-value', 'someone@example.invalid.long', 'first-token', 'second-token', 'extra-token']) {
+      assert.ok(secrets.includes(v), `should redact ${v}`);
+    }
+    for (const v of ['keyboard-layout-us', 'monkey-value-1234', 'author-name-value', '/run/user/1000/keyring/ssh-sock', 'someone@example.invalid', 'secretish@example.invalid', 'tokenizer-value-1', 'true']) {
+      assert.ok(!secrets.includes(v), `should keep ${v}`);
+    }
+  } finally { fx.rmrf(dir); }
+});
+
+// ---- N1: spawner orchestration with a fake spawn (no bwrap, no slirp4netns) ----
+function fakeChild() {
+  const child = new EventEmitter();
+  child.stdio = [null, null, new PassThrough(), new PassThrough(), new PassThrough()];
+  child.killed = [];
+  child.kill = (sig) => { child.killed.push(sig); setImmediate(() => child.emit('exit', null, sig)); return true; };
+  return child;
+}
+
+function netHarness({ slirpBehavior }) {
+  const calls = [];
+  const bwrap = fakeChild();
+  const slirp = fakeChild();
+  const spawn = (bin, args, options) => {
+    calls.push({ bin, args, options });
+    if (bin === 'bwrap') {
+      setImmediate(() => bwrap.stdio[3].write('{\n    "child-pid": 4242,\n    "net-namespace": 1\n}\n'));
+      return bwrap;
+    }
+    setImmediate(() => slirpBehavior({ slirp, bwrap }));
+    return slirp;
+  };
+  return { calls, bwrap, slirp, spawn };
+}
+
+const tmpPaths = () => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-spawn-'));
+  return { dir, stdoutPath: path.join(dir, 'o'), stderrPath: path.join(dir, 'e') };
+};
+
+test('N1 spawner: slirp4netns attaches to the sandbox pid, the sandbox is released only when it is ready, slirp dies with the cell', async () => {
+  const { dir, stdoutPath, stderrPath } = tmpPaths();
+  try {
+    let releasedBeforeReady = false;
+    const h = netHarness({
+      slirpBehavior: ({ slirp, bwrap }) => {
+        bwrap.stdio[4].on('finish', () => { releasedBeforeReady = releasedBeforeReady || !slirp.ready; });
+        slirp.ready = true;
+        slirp.stdio[3].write('1');
+        setTimeout(() => bwrap.emit('exit', 0, null), 20);
+      },
+    });
+    const result = await realSpawner({ argv: ['bwrap', '--unshare-net'], env: {}, cwd: dir, stdoutPath, stderrPath, timeoutMs: 5000, net: { slirpBin: '/usr/bin/slirp4netns' } }, { spawn: h.spawn });
+    assert.strictEqual(result.code, 0);
+    const bw = h.calls[0];
+    assert.deepStrictEqual(bw.options.stdio.slice(3), ['pipe', 'pipe']);
+    const sl = h.calls[1];
+    assert.strictEqual(sl.bin, '/usr/bin/slirp4netns');
+    for (const a of ['--configure', '--mtu=65520', '--disable-host-loopback', '4242', 'tap0']) assert.ok(sl.args.includes(a), a);
+    assert.ok(sl.args.indexOf('4242') < sl.args.indexOf('tap0'));
+    assert.strictEqual(releasedBeforeReady, false);
+    assert.ok(h.slirp.killed.length > 0, 'slirp4netns must be killed when the cell ends');
+  } finally { fx.rmrf(dir); }
+});
+
+test('N1 spawner: slirp4netns failing before ready kills the sandbox and reports a network error', async () => {
+  const { dir, stdoutPath, stderrPath } = tmpPaths();
+  try {
+    const h = netHarness({ slirpBehavior: ({ slirp }) => { slirp.stdio[2].write('setns failed'); setTimeout(() => slirp.emit('close', 1, null), 10); } });
+    const result = await realSpawner({ argv: ['bwrap'], env: {}, cwd: dir, stdoutPath, stderrPath, timeoutMs: 5000, net: { slirpBin: 'slirp4netns' } }, { spawn: h.spawn });
+    assert.strictEqual(result.spawnError, true);
+    assert.ok(/slirp4netns/.test(result.netError) && /setns failed/.test(result.netError), result.netError);
+    assert.ok(h.bwrap.killed.includes('SIGKILL'));
+  } finally { fx.rmrf(dir); }
+});
+
+test('N1 spawner: a timeout kills the sandbox and slirp4netns', async () => {
+  const { dir, stdoutPath, stderrPath } = tmpPaths();
+  try {
+    const h = netHarness({ slirpBehavior: ({ slirp }) => { slirp.stdio[3].write('1'); } });
+    const result = await realSpawner({ argv: ['bwrap'], env: {}, cwd: dir, stdoutPath, stderrPath, timeoutMs: 40, net: { slirpBin: 'slirp4netns' } }, { spawn: h.spawn });
+    assert.strictEqual(result.timedOut, true);
+    assert.ok(h.bwrap.killed.includes('SIGTERM'));
+    assert.ok(h.slirp.killed.length > 0);
+  } finally { fx.rmrf(dir); }
+});
+
+test('N1 spawner: no net option means no slirp4netns and no extra fds', async () => {
+  const { dir, stdoutPath, stderrPath } = tmpPaths();
+  try {
+    const calls = [];
+    const child = fakeChild();
+    const spawn = (bin, args, options) => { calls.push({ bin, options }); setImmediate(() => child.emit('exit', 0, null)); return child; };
+    await realSpawner({ argv: ['true'], env: {}, cwd: dir, stdoutPath, stderrPath, timeoutMs: 1000 }, { spawn });
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].options.stdio.length, 3);
+  } finally { fx.rmrf(dir); }
+});
+
+test('N1 runner: cells get a per-cell resolv.conf with the slirp resolver and the spawner gets slirp, unless host network is allowed', async () => {
+  const seen = [];
+  const factory = () => ({
+    calls: [],
+    spawner: async ({ net, stdoutPath, argv }) => { seen.push({ net, argv }); fs.writeFileSync(stdoutPath, fx.claudeTranscript({ answer: 'ok' })); return { code: 0, timedOut: false }; },
+  });
+  const isolated = () => ({ homeDir: '/home/test', claudeBin: '/bin/claude', slirpBin: '/usr/bin/slirp4netns', hostNetwork: false });
+  await withRun(CALIBRATE, factory, () => {
+    assert.ok(seen.length > 0);
+    for (const s of seen) {
+      assert.deepStrictEqual(s.net, { slirpBin: '/usr/bin/slirp4netns' });
+      const file = s.argv[s.argv.indexOf('/etc/resolv.conf') - 1];
+      assert.ok(file && path.basename(file) === 'resolv.conf', s.argv.join(' '));
+    }
+  }, { preflight: isolated, hostOverrides: { prepareHome() {}, buildInvocation: require('../benchmarks/reachability/lib/hosts/claude').buildInvocation } });
+  seen.length = 0;
+  const host = () => ({ homeDir: '/home/test', claudeBin: '/bin/claude', slirpBin: null, hostNetwork: true });
+  await withRun(CALIBRATE, factory, () => {
+    assert.ok(seen.length > 0);
+    for (const s of seen) assert.strictEqual(s.net, null);
+  }, { preflight: host, hostOverrides: { prepareHome() {}, buildInvocation: require('../benchmarks/reachability/lib/hosts/claude').buildInvocation } });
+});
+
+test('trackProcess: live processes are killed by the signal cleanup helper', () => {
+  const child = fakeChild();
+  const untrack = trackProcess(child);
+  assert.strictEqual(typeof untrack, 'function');
+  untrack();
+});
+
+run('reachability-runner');

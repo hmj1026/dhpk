@@ -1,0 +1,17 @@
+{
+  "M1": ["gitnexus.md", "gitnexus-runbook.md", "select-tool/decision-tree.md", "rules/tool-routing.md"],
+  "M2": ["issue-tracker.md"],
+  "M3": ["delivery-gate.js", "maintainer-delivery.md", "deliver:gate"],
+  "M4": ["scripts/ci/ci-plan.js", "scripts/lib/ci-plan.js", "script-test-coverage/spec.md", "testing-governance.md", "ci-test-selection.md", "ci:plan"],
+  "M5": ["verify-handoff", "verification-handoff.md"],
+  "M6": ["gitnexus.md", "gitnexus-runbook.md", "index:refresh", "skip-agents-md"],
+  "M7": ["GLOSSARY.md", "docs/adr", "domain.md"],
+  "M8": ["changelog.d", "validate-changelog-fragments"],
+  "M9": ["releaseEligible", "release-packages.md", "plugin-development.md", "platform-provenance.js", "build/build.js", "release:build"],
+  "K1": ["model-economics.md", "agents/code-reviewer.md"],
+  "K2": ["execution-policy", "anti-loop.md", "failure-diagnose"],
+  "K3": ["execution-policy-kernel.md"],
+  "K4": ["verify-handoff", "verification-handoff.md"],
+  "K5": ["execution-policy-kernel.md"],
+  "K5p": ["execution-policy-kernel.md"]
+}
