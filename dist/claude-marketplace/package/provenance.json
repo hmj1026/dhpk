@@ -320,7 +320,7 @@
       "sourcePath": "skills/code-trace/distribution.yaml",
       "destination": "skills/code-trace/distribution.yaml",
       "kind": "entry",
-      "sha256": "d59ff43172c8b868a98312bb69bd83dd88bb89810177348e90c5d3ee83ec865c"
+      "sha256": "bd527382e0eaa1cce5e62d2719d78eb927342596b8e754a9b0b303cb7ac90d13"
     },
     {
       "skillId": "code-trace",
@@ -448,7 +448,15 @@
       "sourcePath": "skills/code-trace/references/select-tool/decision-tree.md",
       "destination": "skills/code-trace/references/select-tool/decision-tree.md",
       "kind": "entry",
-      "sha256": "6660e444b89447ee79267fec456b61c6aec43597fcb4fc5faadc31601f623e1c"
+      "sha256": "90061f89ccff7a87e5602717bce66ddfb7cb9c890c2d2456d4a5c23e877ad9e3"
+    },
+    {
+      "skillId": "code-trace",
+      "ownerId": "code-trace",
+      "sourcePath": "skills/code-trace/references/select-tool/gitnexus-runbook.md",
+      "destination": "skills/code-trace/references/select-tool/gitnexus-runbook.md",
+      "kind": "entry",
+      "sha256": "adb08e6a15256ca2974811a3593efb7d160761fa57fb64e59c30ed62f8c2fbbf"
     },
     {
       "skillId": "code-trace",

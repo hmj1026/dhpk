@@ -74,6 +74,7 @@
     "gen:codex-agents": "node scripts/gen-codex-agents.js",
     "gen:fixpoint": "node scripts/ci/gen-fixpoint.js",
     "gen:all": "npm run catalog:write && npm run gen:manifest && npm run gen:marketplace && npm run gen:codex-agents",
+    "index:refresh": "node .gitnexus/run.cjs analyze --skip-agents-md --skip-skills",
     "coverage": "node scripts/ci/run-coverage.js"
   },
   "workspaces": [

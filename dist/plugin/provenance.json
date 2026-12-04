@@ -1452,7 +1452,11 @@
     },
     {
       "path": "skills/code-trace/references/select-tool/decision-tree.md",
-      "sha256": "6660e444b89447ee79267fec456b61c6aec43597fcb4fc5faadc31601f623e1c"
+      "sha256": "90061f89ccff7a87e5602717bce66ddfb7cb9c890c2d2456d4a5c23e877ad9e3"
+    },
+    {
+      "path": "skills/code-trace/references/select-tool/gitnexus-runbook.md",
+      "sha256": "adb08e6a15256ca2974811a3593efb7d160761fa57fb64e59c30ed62f8c2fbbf"
     },
     {
       "path": "skills/code-trace/scripts/explore/analyze-function-calls.sh",

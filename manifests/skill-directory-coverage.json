@@ -311,7 +311,8 @@
         "references/explore/search-patterns.md",
         "references/history/commands.md",
         "references/history/wsl-traps.md",
-        "references/select-tool/decision-tree.md"
+        "references/select-tool/decision-tree.md",
+        "references/select-tool/gitnexus-runbook.md"
       ],
       "executable_entries": [
         {

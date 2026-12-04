@@ -189,7 +189,7 @@ function check({ root = ROOT, out = DEFAULT_OUTPUT, stacksOut = path.join(path.d
   }
 }
 
-function main(argv = process.argv.slice(2)) {
+function main(argv = process.argv.slice(2), { check: runCheck = check, error: logError = console.error } = {}) {
   const unknown = argv.filter((arg) => arg !== '--check');
   if (unknown.length > 0) {
     console.error(`FAIL [build]: unknown argument '${unknown[0]}'\nusage: node scripts/build/build.js [--check]`);
@@ -197,11 +197,11 @@ function main(argv = process.argv.slice(2)) {
   }
   try {
     if (argv.includes('--check')) {
-      const result = check();
+      const result = runCheck();
       if (result.ok) { console.log('PASS [build]: dist/plugin and dist/stacks are up to date'); return 0; }
-      console.error('FAIL [build]: dist/plugin or dist/stacks is out of date; run npm run gen:fixpoint (or npm run build). Drifted files:');
-      for (const line of result.drift) console.error(`  plugin ${line}`);
-      for (const line of result.stacksDrift) console.error(`  stacks ${line}`);
+      logError('FAIL [build]: dist/plugin or dist/stacks is out of date; run npm run gen:fixpoint (or npm run build). After merging develop, resolve dist/ conflicts with `git checkout --theirs -- dist` (develop\'s side), then run npm run gen:fixpoint. Drifted files:');
+      for (const line of result.drift) logError(`  plugin ${line}`);
+      for (const line of result.stacksDrift) logError(`  stacks ${line}`);
       return 1;
     }
     publishAll();

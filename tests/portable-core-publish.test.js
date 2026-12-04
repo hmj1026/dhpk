@@ -7,8 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
-  buildPackageFiles, buildStacksFiles, check, mergeFiles, publish, publishAll, publishStacks,
-} = require('../scripts/build/build');
+  buildPackageFiles, buildStacksFiles, check, main, mergeFiles, publish, publishAll, publishStacks,
+} =require('../scripts/build/build');
 const { checkPackage } = require('../scripts/build/check-package');
 const { fingerprint } = require('../scripts/ci/gen-claude-marketplace-package');
 
@@ -118,6 +118,20 @@ test('check: a missing output reports every file as missing', () => {
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
   }
+});
+
+test('main --check: drift failure names the dist/ merge-conflict fix', () => {
+  const lines = [];
+  const code = main(['--check'], {
+    check: () => ({ ok: false, drift: ['changed: provenance.json'], stacksDrift: [] }),
+    error: (line) => lines.push(line),
+  });
+  const output = lines.join('\n');
+  assert.strictEqual(code, 1);
+  assert.match(output, /npm run gen:fixpoint/);
+  assert.match(output, /conflict/);
+  assert.match(output, /git checkout --theirs -- dist/);
+  assert.match(output, /plugin changed: provenance\.json/);
 });
 
 run('portable-core-publish');

@@ -480,7 +480,7 @@ function check({ root = ROOT, out = DEFAULT_OUTPUT, kind = 'core' } = {}) {
     const expected = fingerprint(expectedRoot);
     const actual = fingerprint(output);
     if (expected !== actual) {
-      return { ok: false, output, expected, actual, error: 'generated Claude marketplace package is out of date' };
+      return { ok: false, output, expected, actual, error: 'generated Claude marketplace package is out of date; after merging develop, resolve dist/ conflicts with `git checkout --theirs -- dist` (develop\'s side), then run npm run gen:fixpoint' };
     }
     if (kind === 'directory') {
       const gate = validateDirectoryPlugin(output, { root });
