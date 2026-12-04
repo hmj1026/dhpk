@@ -189,7 +189,19 @@ function check({ root = ROOT, out = DEFAULT_OUTPUT, stacksOut = path.join(path.d
   }
 }
 
+const HELP = [
+  'usage: node scripts/build/build.js [--check]',
+  '- Formal build and generation need a clean checkout at the exact release commit (git status --porcelain=v1 --untracked-files=all prints nothing).',
+  '- A dirty tree produces preview output marked publicationMode: preview and releaseEligible: false; formal validation and release gates reject it.',
+  '- --check verifies generated outputs. Release flow: RELEASE.md.',
+  '',
+].join('\n');
+
 function main(argv = process.argv.slice(2), { check: runCheck = check, error: logError = console.error } = {}) {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    process.stdout.write(HELP);
+    return 0;
+  }
   const unknown = argv.filter((arg) => arg !== '--check');
   if (unknown.length > 0) {
     console.error(`FAIL [build]: unknown argument '${unknown[0]}'\nusage: node scripts/build/build.js [--check]`);

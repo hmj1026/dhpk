@@ -58,17 +58,18 @@ test('model-economics lists quick-worker and drops the per-dispatch haiku overri
   assert.ok(text.includes('do not pass `model: haiku` to a `fast-worker` dispatch'), 'explicit ban on the per-dispatch haiku override is missing');
 });
 
-test('execution-policy dispatch table routes literal sweeps to quick-worker', () => {
+test('execution-policy dispatch table sends small mechanical edits inline or to fast-worker; quick-worker is explicit-only', () => {
   const text = read('rules/execution-policy.md');
-  const row = text.split('\n').find((line) => line.startsWith('|') && line.includes('`dhpk:quick-worker`'));
-  assert.ok(row, 'dispatch table row for dhpk:quick-worker missing');
-  assert.ok(row.includes('admission gate'), row);
+  const row = text.split('\n').find((line) => line.startsWith('| Small mechanical edit'));
+  assert.ok(row, 'Small mechanical edit row missing');
+  assert.ok(row.includes('inline `Edit`') && row.includes('`dhpk:fast-worker`'), row);
+  assert.ok(row.includes('`dhpk:quick-worker` only when explicitly named') && row.includes('admission gate'), row);
   assert.ok(text.split('\n').some((line) => line.startsWith('|') && line.includes('`fast-worker`')), 'fast-worker row must remain');
 });
 
-test('review-fix wave guidance splits literal fixes from interpreted fixes', () => {
+test('review-fix wave guidance keeps quick-worker explicit-only', () => {
   const text = read('skills/flow-guide/references/implementation-dispatch.md');
-  assert.ok(text.includes('quick-worker'), 'quick-worker missing from implementation-dispatch');
+  assert.ok(/`dhpk:quick-worker`.{0,80}only when explicitly named/.test(text.replace(/\s+/g, ' ')), 'explicit-only quick-worker rule missing from implementation-dispatch');
 });
 
 test('provider catalog keeps quick-worker out of dispatch-engine role aliases (native-only tier)', () => {
@@ -77,9 +78,9 @@ test('provider catalog keeps quick-worker out of dispatch-engine role aliases (n
   assert.deepStrictEqual(catalog.role_aliases['fast-worker'], { role: 'worker', authority: 'workspace-write' });
 });
 
-test('fast-worker description points literal sweeps to quick-worker', () => {
+test('fast-worker description does not route literal sweeps to quick-worker', () => {
   const fields = frontmatter(read('agents/fast-worker.md'));
-  assert.ok(fields.description.includes('quick-worker'), fields.description);
+  assert.ok(!fields.description.includes('quick-worker'), fields.description);
 });
 
 test('agents INDEX lists quick-worker under the haiku tier', () => {

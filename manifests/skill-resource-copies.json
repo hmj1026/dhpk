@@ -46,19 +46,19 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy-kernel.md",
-      "sha256": "sha256:c8a88f23823ac888465dc5d37f5215961255a2b0b1a73ef9f5fba7a6b2abc4d3",
+      "sha256": "sha256:97b517c4ca3b710f14c143f2075e2d793b3f190107c5517da210c8096b1513d0",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy.md",
-      "sha256": "sha256:48efc2917d51bd47e5d03d67b6c42247cd72a184031f143062381d929b30dfdb",
+      "sha256": "sha256:f51e5f7232321f237eaa28b5a6284854e588d6a9fa6c4a426cf7c9e1e7946665",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
       "skill_id": "flow-guide",
       "source": "rules/model-economics.md",
-      "sha256": "sha256:9e2b7c965966076073cdecb0d9cde4b607c23cad085dccaee4efc43e41aafbad",
+      "sha256": "sha256:209c1fe59664e04e8ad822603254b8ae1770ab5e75b18197de4d6b38a562dd03",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/tool-routing.md": {
@@ -130,7 +130,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:f69acb991cd2c96cf883f001672b12cd9df8e9f0b718b602cd05077c2dd175e7",
+      "sha256": "sha256:c25c8e61b032986a7dec5b1950b47a854bd306d9ad8c437a8c93dde58a121da8",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md": {

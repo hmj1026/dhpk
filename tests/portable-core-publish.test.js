@@ -134,4 +134,29 @@ test('main --check: drift failure names the dist/ merge-conflict fix', () => {
   assert.match(output, /plugin changed: provenance\.json/);
 });
 
+test('build main: --help prints usage with the clean-tree and preview facts and exits 0', () => {
+  const originalLog = console.log;
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => { output += chunk; return true; };
+  console.log = (...args) => { output += `${args.join(' ')}\n`; };
+  let code;
+  try { code = main(['--help']); } finally { process.stdout.write = originalWrite; console.log = originalLog; }
+  assert.strictEqual(code, 0);
+  assert.match(output, /usage: node scripts\/build\/build\.js \[--check\]/);
+  assert.match(output, /publicationMode: preview/);
+  assert.match(output, /releaseEligible: false/);
+  assert.match(output, /RELEASE\.md/);
+});
+
+test('build main: unknown argument still fails with usage and exit 2', () => {
+  const originalError = console.error;
+  let output = '';
+  console.error = (...args) => { output += `${args.join(' ')}\n`; };
+  let code;
+  try { code = main(['--bogus']); } finally { console.error = originalError; }
+  assert.strictEqual(code, 2);
+  assert.match(output, /unknown argument '--bogus'/);
+});
+
 run('portable-core-publish');

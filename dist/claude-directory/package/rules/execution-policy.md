@@ -22,7 +22,7 @@ Record the dispatch decision (`assigned scope`, `reasoner result`, `verification
 | Work shape | Default role | Notes |
 |---|---|---|
 | Fast exploration / codebase survey | `Explore` | Read-only; cap parallel explores at 3. |
-| Small mechanical edit | `dhpk-lite:quick-worker` | Subject to the admission gate in `agents/quick-worker.md`. |
+| Small mechanical edit | inline `Edit` by the orchestrator; otherwise `dhpk-lite:fast-worker` | `dhpk-lite:quick-worker` only when explicitly named; it is subject to the admission gate in `agents/quick-worker.md`. |
 | Standard scoped implementation | `fast-worker` | Explicit file ownership; see `docs/subagent-prompt-template.md`. |
 | Architecture / boundary design | `architect` | Read-only pre-implementation. |
 | Root-cause diagnosis during impl | `deep-reasoner` | Read-only; blocks writes until cause is proven. |

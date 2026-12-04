@@ -108,7 +108,7 @@
     },
     {
       "path": "agents/fast-worker.md",
-      "sha256": "422d8272fd6408389ca8616ac81dcc346fce541dad3e0e80c76de41a55bfbf7a"
+      "sha256": "a416e698c16660764d9ed8342b9d8763567d05f1173e222d9a13e17d6b73218d"
     },
     {
       "path": "agents/frontend-reviewer.md",
@@ -388,7 +388,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/fast-worker.md",
-      "sha256": "8b8f463fec0b6c05e919d5c3ad97bb05c68b19f919a2dc0f687bcec10044c3f0"
+      "sha256": "436581620bb179ff72bf823bfb091a308900c814b8f92f8537ad8f19a8679f84"
     },
     {
       "path": "com.anthropic.claude-code/agents/frontend-reviewer.md",
@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "b64b5b6bfecae5f2892708fd789c6664df1b68049677d15307f819cc9b0c3c35"
+      "sha256": "580a8b93a03f3ee4596127dd1288c6e3f84d9d6e5e067ac6f67d70a61da1f9b2"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -496,15 +496,15 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy-kernel.md",
-      "sha256": "c8a88f23823ac888465dc5d37f5215961255a2b0b1a73ef9f5fba7a6b2abc4d3"
+      "sha256": "97b517c4ca3b710f14c143f2075e2d793b3f190107c5517da210c8096b1513d0"
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
-      "sha256": "48efc2917d51bd47e5d03d67b6c42247cd72a184031f143062381d929b30dfdb"
+      "sha256": "f51e5f7232321f237eaa28b5a6284854e588d6a9fa6c4a426cf7c9e1e7946665"
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
-      "sha256": "9e2b7c965966076073cdecb0d9cde4b607c23cad085dccaee4efc43e41aafbad"
+      "sha256": "209c1fe59664e04e8ad822603254b8ae1770ab5e75b18197de4d6b38a562dd03"
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
@@ -768,7 +768,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "5cf0d7438769d2541dc2bbd60c4bf9eff72fb009dfbc6cead85f91f594755d67"
+      "sha256": "20b92c5f725354adf7b7bfabfa880dadfdc5816451ce66146fcf73c85b35ee82"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
@@ -1040,123 +1040,123 @@
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
-      "sha256": "419960f775eaa5f5cdab16f1d497c6229b40c9586e5b67982dca7807077202ab"
+      "sha256": "180ebf67ed5c9a7be4d16770db47101d76d84219c31775ba1f9e1c26a128bc79"
     },
     {
       "path": "com.cursor/agents/architect.md",
-      "sha256": "f11434aaef00507dcebe4201a9b63920f303f787f0b6750e299ca7e6f44eb650"
+      "sha256": "2ae922d10fa4ab95786b550924c9e0cc5f405a7d5b6bf6b5ca348dea02489cb9"
     },
     {
       "path": "com.cursor/agents/build-resolver.md",
-      "sha256": "bb5199d96e70409b95739c60440a98f90f5688e0f1ec262489eb4fa936bff0fd"
+      "sha256": "4edf7892d615e95dc156aa5ddff6cdc83e80b49db0b8bbc429a09249d267ff39"
     },
     {
       "path": "com.cursor/agents/code-reviewer.md",
-      "sha256": "24826d8d8970a145fed1ce32a448ebbf18142f786b9fc463d1dd6b720b120d27"
+      "sha256": "63acfe8a774d5bbaa05cf81a06aa71e7afe05d9ffd14cfc7fa7462764daa4a69"
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
-      "sha256": "10390cfc36051a67c087b70c0283eda0dd9269a72d9852daaf67965a95b09637"
+      "sha256": "c079504478158368d0a4cc7d4a20a7f4f366fecd1db4ca755e4829e6ce0f0034"
     },
     {
       "path": "com.cursor/agents/codex-reviewer.md",
-      "sha256": "a29f2712ed85d01f0e9583d52bf7c8f0821b7e10bec73b9bd15f0c58662b6a9f"
+      "sha256": "eec6896c48c0a1f73009d5a7c47fa88b3ac0bf0a3f77beb93949a52abdd582c4"
     },
     {
       "path": "com.cursor/agents/codex-worker.md",
-      "sha256": "235b7f6290b86513f9eb2b04e3f17861ebeb3c3cb0cb10a339e29fdbc02a863c"
+      "sha256": "e74245d6c2c1a65cd944db542e420b0fc2975715ae15775d5d63c470c193f2c3"
     },
     {
       "path": "com.cursor/agents/database-reviewer.md",
-      "sha256": "75deb1d0306126c21603cce85a8bb48c1cea8bbb63985390caaa533bef82c5a4"
+      "sha256": "2b0c50f1a799abba85fe16778a0cce83f6e6cfb86576ed4c84bd30c3e57da8cb"
     },
     {
       "path": "com.cursor/agents/deep-reasoner.md",
-      "sha256": "050a3e4d9bafb5e3691415418f74f4153cc59caea05ddebb04144b5cf5273efa"
+      "sha256": "4114764e700e8e7db2679cbd6be843fcef89f0204720913716b084dd703d71de"
     },
     {
       "path": "com.cursor/agents/doc-reviewer.md",
-      "sha256": "84a7399136131f04d2affba79ef0e2c95149f941bc559f4974812939b45f61bf"
+      "sha256": "fe7cf2c6bf25f9ad9745e1e18979a84782feb91e54e2cb5c9a349b6c5a78052c"
     },
     {
       "path": "com.cursor/agents/doc-updater.md",
-      "sha256": "ede97390fc5ff163f11a6dd5ea4df7d83330f4e37a1482b1c228351b364599d7"
+      "sha256": "0727f9b11af2a5baa9f2af8271ba3b184c22b021ef1392560ed9af055b2cdb92"
     },
     {
       "path": "com.cursor/agents/docs-lookup.md",
-      "sha256": "02ba028491a490d7be8894b446895724c1fea3776870bcf19f70fce32b9c9f81"
+      "sha256": "813252bab403b6d3c988e83c91fd8ebcbc42ae209c2c8d11ef2d65852339b78f"
     },
     {
       "path": "com.cursor/agents/docs-writer.md",
-      "sha256": "6a40e19d902b7fa48f72c728f99d4f7a7c18400de2c0191078906b543c3986fb"
+      "sha256": "d1182928ccdcc199fcc1b6c5736be71b45883c4a63c410e08663833291b5e4d1"
     },
     {
       "path": "com.cursor/agents/e2e-runner.md",
-      "sha256": "06860fab9bac9f645b4a5b599081875ee236d1e0f2e69a8b8cf1e0c5e2d5c3da"
+      "sha256": "4e3dfabf3190f034df288a5ba36c473c11c290feba31a41e5a62420efd4006f3"
     },
     {
       "path": "com.cursor/agents/fast-worker.md",
-      "sha256": "a5798358f3a66c9cf3b4e8d8f877c43c4123c1ee7b9c20a6f7ad93c2a4945ae0"
+      "sha256": "6417b01c2b7fa576a03b071ba4dbb53a951eb08010b1e2b414438da374bdcd56"
     },
     {
       "path": "com.cursor/agents/frontend-reviewer.md",
-      "sha256": "fc083d16e1b970cdb272c1d8027e59f85f378214b80ba262163ddd3458d77832"
+      "sha256": "c103361a15f1e558d19e6cbc8ca40e52df816f606a60f30752bb328da587b015"
     },
     {
       "path": "com.cursor/agents/harness-reviser.md",
-      "sha256": "982d383194548137445341fbe7eaf1ec84f5400818e14401f9bb1869882c19d5"
+      "sha256": "b7f1e878bf5da639a77cc4c08d613597179eae2ef61840d777ce4cb44c06ac3c"
     },
     {
       "path": "com.cursor/agents/migration-reviewer.md",
-      "sha256": "a9140bff2f6e48b52c73a3637ac79cac63a5f0b44b877d391b82d51e4634747b"
+      "sha256": "8057f44700fbd4053ab92e4ec45a6147a570f373eb064783baf5865492befe20"
     },
     {
       "path": "com.cursor/agents/performance-analyzer.md",
-      "sha256": "04115ea30c4204b5bd173bbc7906afed7129392dfe193375d05826a5d154ebee"
+      "sha256": "b4bbee86173fe10e53d75e920180e50361fc7530fbe2cbc1dc89009b1d4fc3b6"
     },
     {
       "path": "com.cursor/agents/planner.md",
-      "sha256": "4d66247d48401a1a48adc970c90a764233b8bcef03deca1ffb56a35d5191da24"
+      "sha256": "2f6df7f4965f40ac0acffa167ae02d51c974a5ef47b424d983d3d688dfa020ed"
     },
     {
       "path": "com.cursor/agents/qa-executor.md",
-      "sha256": "eebcdab9d7483c8c01d87a4827cea8cef68b9a51d4e8539432c872152d3734d3"
+      "sha256": "7048c2647420b28263b8a237e64a2028d90646df5a7eab3537bf51a61dae46b7"
     },
     {
       "path": "com.cursor/agents/quick-worker.md",
-      "sha256": "5e3b11d200f0d1a368dc972c710cf1915f4b6036cba892563841d8adadf4f163"
+      "sha256": "9ae949fdebb1d2661db705fb739a5085e9c17ce278c8f4e4fc1acec32bad6ae6"
     },
     {
       "path": "com.cursor/agents/refactor-cleaner.md",
-      "sha256": "6f0dfb6937c99b959a20f664fccf2987a8f2b0fd7dd1042c2077c8eb0ad2518c"
+      "sha256": "087518e7f88ae4fc31fd8cdd02a63e3d44014415170d3e2f90dd42aca7073f52"
     },
     {
       "path": "com.cursor/agents/security-reviewer.md",
-      "sha256": "ea4b56913252a2c763d57d35e20392d4a5d7536530a999c55e89924f42a9d15c"
+      "sha256": "10e602791910f9f3448652d49738ce3d1f1cb310f44b56603c3caeb2e5957464"
     },
     {
       "path": "com.cursor/agents/silent-failure-hunter.md",
-      "sha256": "e22d2115be86724eebbeb896ea78c2dc2c478364664a51dd07a66f4f38253907"
+      "sha256": "1586f580c9f6021f455212727157bcd149ddf7f3a5da393e6ee910014abbe5e1"
     },
     {
       "path": "com.cursor/agents/smoke-tester.md",
-      "sha256": "9379d8c287a611a7e673ac3702f566a5abae42e8abdc9bbc31188224b16d3939"
+      "sha256": "b67b63a18a763d987ddb1d9f21a02d8f572a7d96601f6c43383db3b019804fcf"
     },
     {
       "path": "com.cursor/agents/tdd-guide.md",
-      "sha256": "ad8700f2c226552731c9df0b6aa7b803ab20494472f1969582ac242adee4cc52"
+      "sha256": "619f01ee0c3f1ff73590ba33d47603b1a496b7a91f3423a89d6c6f75b9b6eece"
     },
     {
       "path": "com.cursor/agents/type-design-analyzer.md",
-      "sha256": "74f2847cce324069488db1333cdc3e5e86a8e03aa3d2c323feae01c9cc4e5a6a"
+      "sha256": "1eaaa169161cc2c960914130cbb8afe3dc7063075fcfd80dc371c7f32f0202e9"
     },
     {
       "path": "com.cursor/agents/ui-ux-verifier.md",
-      "sha256": "ed3b15a755601ba664587673318d29d293c09dc6b6ff3722a1ec1cf8d2ef95e7"
+      "sha256": "28a0c5476fd4700efac3698baf95f60f207f8913f92f7d9f5d51b80dd9087ce7"
     },
     {
       "path": "com.cursor/agents/version-matrix-impact-reviewer.md",
-      "sha256": "c9cd4b04e214a506ed160d6439e7b746c00dc98027f898fc1536e6c145372ed6"
+      "sha256": "091d45fbc815999820bc2c7ba0314acaf0fd60eaae311bfe345f4e7d6edcfd56"
     },
     {
       "path": "com.cursor/rules/anti-rationalization.mdc",
@@ -1164,15 +1164,15 @@
     },
     {
       "path": "com.cursor/rules/execution-policy-kernel.mdc",
-      "sha256": "43a925240c82e7e52e479d46cfc94d5519ff66696a7ac1581c7d9ca02da95269"
+      "sha256": "57514ebeb9000ab9fdebc11b0bdfbd716097cb841f8dbafe630d302ec598840e"
     },
     {
       "path": "com.cursor/rules/execution-policy.mdc",
-      "sha256": "e78ead081b54d00f40c4726bb63df0dc2e41ad737655fe744c054cc7f71a87f0"
+      "sha256": "5fd7b7d2dceb86470f7e7986d61ac69defa38910d16a6c02f98027eb70913301"
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
-      "sha256": "5a03bc5f1e33294295508f0f19cef6c5424f7b88e74f4302f102b11fa0eeb386"
+      "sha256": "a9072dbb5f036f2e5507faba27c61989e25b0b9ac5e7a0ed9e570e79c9dd5ee7"
     },
     {
       "path": "com.cursor/rules/tool-routing.mdc",
@@ -1192,7 +1192,7 @@
     },
     {
       "path": "rules/execution-policy-kernel.md",
-      "sha256": "d527413b7f36d914c02eef79143a1217a7f6fd0f19302b9c3866eed81ca6694b"
+      "sha256": "83de362548960bd90b5d3e7d781e780063cf2e7cda0cc8664182b9c8e46a627b"
     },
     {
       "path": "rules/execution-policy.md",
@@ -1200,7 +1200,7 @@
     },
     {
       "path": "rules/model-economics.md",
-      "sha256": "85c5cebffa92d1f2f19584c4ce64635038defab48b3c1d0c5036ca76b93dc759"
+      "sha256": "4f858638d9baae5df6bb1b192db34e16947efa8abeadec68d57ab58f1d2473b6"
     },
     {
       "path": "rules/tool-routing.md",
@@ -1596,11 +1596,11 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
-      "sha256": "c8a88f23823ac888465dc5d37f5215961255a2b0b1a73ef9f5fba7a6b2abc4d3"
+      "sha256": "97b517c4ca3b710f14c143f2075e2d793b3f190107c5517da210c8096b1513d0"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-      "sha256": "48efc2917d51bd47e5d03d67b6c42247cd72a184031f143062381d929b30dfdb"
+      "sha256": "f51e5f7232321f237eaa28b5a6284854e588d6a9fa6c4a426cf7c9e1e7946665"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/scripts/lib/flow-handoff-contract.js",
@@ -1660,15 +1660,15 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md",
-      "sha256": "c8a88f23823ac888465dc5d37f5215961255a2b0b1a73ef9f5fba7a6b2abc4d3"
+      "sha256": "97b517c4ca3b710f14c143f2075e2d793b3f190107c5517da210c8096b1513d0"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-      "sha256": "48efc2917d51bd47e5d03d67b6c42247cd72a184031f143062381d929b30dfdb"
+      "sha256": "f51e5f7232321f237eaa28b5a6284854e588d6a9fa6c4a426cf7c9e1e7946665"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
-      "sha256": "9e2b7c965966076073cdecb0d9cde4b607c23cad085dccaee4efc43e41aafbad"
+      "sha256": "209c1fe59664e04e8ad822603254b8ae1770ab5e75b18197de4d6b38a562dd03"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
@@ -1716,7 +1716,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "f69acb991cd2c96cf883f001672b12cd9df8e9f0b718b602cd05077c2dd175e7"
+      "sha256": "c25c8e61b032986a7dec5b1950b47a854bd306d9ad8c437a8c93dde58a121da8"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1740,7 +1740,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "f69acb991cd2c96cf883f001672b12cd9df8e9f0b718b602cd05077c2dd175e7"
+      "sha256": "c25c8e61b032986a7dec5b1950b47a854bd306d9ad8c437a8c93dde58a121da8"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",

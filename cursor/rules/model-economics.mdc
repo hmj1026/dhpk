@@ -28,7 +28,7 @@ Live model IDs, timeouts, and Codex projections are owned by `agents/*.md`, `man
 ## Master cost rules
 
 1. **Default down, escalate on evidence**: start at the role's default tier; raise tier only after concrete ambiguity, failure, or material risk.
-2. **Never use expensive tiers for mechanical search or formatting**: route lookups to `Explore` and mechanical edits to `quick-worker` (when admitted).
+2. **Never use expensive tiers for mechanical search or formatting**: route lookups to `Explore` and mechanical edits inline or to `fast-worker`; use `quick-worker` only when explicitly requested (and admitted).
 3. **One parallel review wave**: dispatch all triggered reviewers concurrently on a single frozen snapshot instead of serial re-reviews.
 4. **No redundant re-verification**: reuse valid verdicts and test runs on an unchanged snapshot.
 5. **Bounded packets**: pass exact file paths, symbol names, and acceptance criteria to workers (`docs/subagent-prompt-template.md`); avoid dumping full transcripts.

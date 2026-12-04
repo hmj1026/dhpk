@@ -11,3 +11,13 @@ Node.js (`>=24`) CommonJS repository with zero runtime dependencies. `CLAUDE.md`
 - Another session may share this checkout and switch its branch; re-check the current branch before any git write
 - Issue, label, or close work: follow `docs/maintainer/issue-tracker.md`
 - Promote recurring failures into code, types, validators, or tests rather than adding prose
+
+## Where to look
+- Renaming or editing a symbol, or the code-intelligence index: `skills/code-trace/references/select-tool/gitnexus-runbook.md`
+- Delivering a branch to develop: `node scripts/maintainer/delivery-gate.js --help`
+- Verifying a worker handoff: `node scripts/cli-dispatch/verify-handoff.js --help`
+- CI test selection and new test files: `docs/maintainer/ci-test-selection.md`
+- Release-eligible packages: `docs/maintainer/release-packages.md`
+- Domain terms and hard-to-reverse decisions: `GLOSSARY.md`, `docs/adr/`
+- Dispatch roles and model tiers: `rules/model-economics.md`, `rules/execution-policy.md`
+- Distribution surfaces: `docs/distribution-surfaces.md`
