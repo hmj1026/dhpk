@@ -42,7 +42,7 @@ function preflight(opts) {
   const claudeBin = opts.claudeBin || sandbox.detectBinary('claude');
   const credentials = opts.claudeCredentials || path.join(opts.homeDir, '.claude', '.credentials.json');
   return {
-    ...sandbox.detectSystem(),
+    ...sandbox.detectSystem(opts),
     homeDir: opts.homeDir,
     claudeBin: sandbox.requireFile(claudeBin, '--claude-bin'),
     claudeCredentials: sandbox.requireFile(credentials, '--claude-credentials'),
@@ -71,7 +71,7 @@ function buildInvocation(cell, env) {
   const flags = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
   const argv = [
     ...sandbox.bwrapArgs({
-      env, home: cell.home, work: cell.work,
+      env, home: cell.home, work: cell.work, resolvConf: cell.resolvConf,
       roBinds: [[env.claudeBin, CLAUDE_MOUNT], ...plugin],
       path: sandbox.sandboxPath(env, ['/home/sbbin']),
       setenv: flags,

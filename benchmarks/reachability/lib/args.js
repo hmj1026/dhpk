@@ -38,6 +38,8 @@ options:
   --concurrency <n>            parallel cells (default 3)
   --timeout-sec <n>            per-cell timeout (default 240)
   --allow-out-in-repo          permit --out inside a git worktree (refused by default: transcripts may hold sensitive output)
+  --allow-host-network         share the host network namespace instead of a private one (needed only without
+                               slirp4netns; agents can then reach host loopback services, so use a dedicated account)
   --dry-run                    print planned cells and arm diffs; run no model
   --help                       this text
 
@@ -79,6 +81,7 @@ function collect(argv) {
     if (arg === '--help' || arg === '-h') flags.add('help');
     else if (arg === '--dry-run') flags.add('dryRun');
     else if (arg === '--allow-out-in-repo') flags.add('allowOutInRepo');
+    else if (arg === '--allow-host-network') flags.add('allowHostNetwork');
     else if (VALUE_FLAGS[arg]) {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith('--')) throw new UsageError(`${arg} needs a value`);
@@ -120,6 +123,7 @@ function parseArgs(argv) {
     timeoutSec: raw.timeoutSec === undefined ? 240 : positive('--timeout-sec', raw.timeoutSec, { integer: true }),
     dryRun: flags.has('dryRun'),
     allowOutInRepo: flags.has('allowOutInRepo'),
+    allowHostNetwork: flags.has('allowHostNetwork'),
     homeDir: raw.homeDir || os.homedir(),
   };
   for (const key of ['claudeBin', 'claudeCredentials', 'cursorBin', 'cursorAuth', 'cursorData', 'agyBin', 'geminiDir']) {

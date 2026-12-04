@@ -39,7 +39,7 @@ function preflight(opts) {
   const data = opts.cursorData || path.join(opts.homeDir, '.local', 'share', 'cursor-agent');
   const bin = opts.cursorBin || sandbox.detectBinary('cursor-agent');
   const env = {
-    ...sandbox.detectSystem(),
+    ...sandbox.detectSystem(opts),
     homeDir: opts.homeDir,
     cursorBin: sandbox.requireFile(bin, '--cursor-bin'),
     cursorData: sandbox.requireFile(data, '--cursor-data'),
@@ -69,7 +69,7 @@ function buildInvocation(cell, env) {
   const bin = path.join(dataMount, path.relative(env.cursorData, env.cursorBin));
   const argv = [
     ...sandbox.bwrapArgs({
-      env, home: cell.home, work: cell.work,
+      env, home: cell.home, work: cell.work, resolvConf: cell.resolvConf,
       roBinds: [[env.cursorAuth, path.join(home, '.config/cursor/auth.json')], [env.cursorData, dataMount]],
       path: sandbox.sandboxPath(env),
     }),

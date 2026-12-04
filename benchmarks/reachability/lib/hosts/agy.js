@@ -42,7 +42,7 @@ function preflight(opts) {
   const bin = opts.agyBin || sandbox.detectBinary('agy');
   sandbox.requireFile(gemini, '--gemini-dir');
   for (const f of AUTH_FILES) sandbox.requireFile(path.join(gemini, f), '--gemini-dir');
-  return { ...sandbox.detectSystem(), homeDir: opts.homeDir, agyBin: sandbox.requireFile(bin, '--agy-bin'), geminiDir: gemini };
+  return { ...sandbox.detectSystem(opts), homeDir: opts.homeDir, agyBin: sandbox.requireFile(bin, '--agy-bin'), geminiDir: gemini };
 }
 
 // Build the arm's AGY plugin with the arm's own generator and installer into a home template.
@@ -76,7 +76,7 @@ function buildInvocation(cell, env) {
   const auth = AUTH_FILES.map((f) => [path.join(env.geminiDir, f), path.join(home, '.gemini', f)]);
   const argv = [
     ...sandbox.bwrapArgs({
-      env, home: cell.home, work: cell.work,
+      env, home: cell.home, work: cell.work, resolvConf: cell.resolvConf,
       roBinds: [...auth, [env.agyBin, binMount]],
       path: sandbox.sandboxPath(env, [path.join(home, '.local/bin')]),
     }),

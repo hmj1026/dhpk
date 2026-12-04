@@ -43,6 +43,12 @@ test('--allow-out-in-repo is off by default and documented', () => {
   assert.ok(HELP.includes('--allow-out-in-repo'));
 });
 
+test('--allow-host-network is off by default and documented', () => {
+  assert.strictEqual(parseArgs(['--mode', 'calibrate']).allowHostNetwork, false);
+  assert.strictEqual(parseArgs(['--mode', 'calibrate', '--allow-host-network']).allowHostNetwork, true);
+  assert.ok(HELP.includes('--allow-host-network'));
+});
+
 test('rejects bad input with UsageError', () => {
   const bad = [
     ['--host', 'codex', '--mode', 'calibrate'],

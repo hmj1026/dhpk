@@ -8,12 +8,24 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const WORK_PREFIX = 'reachability-work-';
-const SECRET_KEY = /TOKEN|KEY|SECRET|PASSWORD|AUTH/i;
+// Environment variables whose values are scrubbed: credential-looking names only (TOKEN, SECRET, PASSWORD, API_KEY ...
+// as whole name parts), never KEYBOARD or AUTHOR style names, and never socket paths or email addresses.
+const SECRET_KEY = /(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS?)($|_)/i;
+const NOT_SECRET_KEY = /_(SOCK|EMAIL)$/i;
+// Credential-file JSON values are scrubbed only under keys that look like secrets (so display names and emails stay readable).
+const SECRET_JSON_KEY = /token|secret|key|password|credential/i;
 const MIN_FILE_SECRET = 16;
 const MIN_ENV_SECRET = 8;
 const REDACTED = '[REDACTED]';
 
 const liveDirs = new Set();
+const liveProcs = new Set();
+
+// Child processes (bwrap, slirp4netns) that the signal cleanup kills. Returns an untrack function.
+function trackProcess(child) {
+  liveProcs.add(child);
+  return () => liveProcs.delete(child);
+}
 
 // A private (0700) work root under the OS temp dir; its name carries the owner pid so stale ones can be found.
 function createWorkBase(tmpRoot = os.tmpdir()) {
@@ -45,11 +57,13 @@ function cleanupStale(tmpRoot = os.tmpdir()) {
   return removed;
 }
 
-// On SIGINT/SIGTERM remove every live work dir (they hold credential copies), then re-raise so the
-// default exit behaviour applies. Returns an unregister function.
+// On SIGINT/SIGTERM/SIGHUP kill the tracked sandbox processes, remove every live work dir (they hold credential copies
+// and unredacted output), then re-raise so the default exit behaviour applies. SIGKILL cannot be caught: it leaves the
+// copies until the next run's stale cleanup. Returns an unregister function.
 function registerSignalCleanup() {
-  const handlers = ['SIGINT', 'SIGTERM'].map((sig) => {
+  const handlers = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((sig) => {
     const handler = () => {
+      for (const child of [...liveProcs]) { try { child.kill('SIGKILL'); } catch { /* already gone */ } }
       for (const dir of [...liveDirs]) removeWorkBase(dir);
       process.kill(process.pid, sig);
     };
@@ -59,9 +73,15 @@ function registerSignalCleanup() {
   return () => { for (const [sig, handler] of handlers) process.removeListener(sig, handler); };
 }
 
-function stringValues(value, out = []) {
-  if (typeof value === 'string') out.push(value);
-  else if (value && typeof value === 'object') Object.values(value).forEach((v) => stringValues(v, out));
+// String values of a parsed credential file that sit under a secret-looking key (an ancestor key counts too).
+function secretStrings(value, underSecret = false, out = []) {
+  if (typeof value === 'string') {
+    if (underSecret) out.push(value);
+  } else if (Array.isArray(value)) {
+    value.forEach((v) => secretStrings(v, underSecret, out));
+  } else if (value && typeof value === 'object') {
+    for (const [key, v] of Object.entries(value)) secretStrings(v, underSecret || SECRET_JSON_KEY.test(key), out);
+  }
   return out;
 }
 
@@ -73,11 +93,11 @@ function collectSecrets(processEnv, credentialFiles = []) {
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
     let values;
-    try { values = stringValues(JSON.parse(text)); } catch { values = [text.trim()]; }
+    try { values = secretStrings(JSON.parse(text)); } catch { values = [text.trim()]; }
     values.filter((v) => v.length >= MIN_FILE_SECRET).forEach((v) => found.add(v));
   }
   for (const [key, value] of Object.entries(processEnv)) {
-    if (SECRET_KEY.test(key) && typeof value === 'string' && value.length >= MIN_ENV_SECRET) found.add(value);
+    if (SECRET_KEY.test(key) && !NOT_SECRET_KEY.test(key) && typeof value === 'string' && value.length >= MIN_ENV_SECRET) found.add(value);
   }
   // A secret also appears JSON-escaped inside a stream-json transcript.
   for (const s of [...found]) found.add(JSON.stringify(s).slice(1, -1));
@@ -99,17 +119,27 @@ function nearestExisting(dir) {
   return fs.realpathSync(current);
 }
 
-// Transcripts can hold sensitive tool output, so they must not land inside a git worktree.
-function assertOutOutsideRepo(outDir, { allow = false } = {}) {
+const refusal = (outDir, why) => new Error(`--out ${outDir} ${why}; transcripts may contain sensitive tool output. Pick another directory or pass --allow-out-in-repo`);
+
+// Transcripts can hold sensitive tool output, so they must not land inside a git worktree. Fails closed: when git is
+// missing or errors for any reason other than "not a git repository" the answer is unknown, so the path is refused
+// (unless allowed). A path inside a .git directory is always refused.
+function assertOutOutsideRepo(outDir, { allow = false, exec = execFileSync } = {}) {
+  const resolved = path.resolve(outDir);
+  if (resolved.split(path.sep).includes('.git')) throw new Error(`--out ${outDir} is inside a .git directory; pick another directory`);
   if (allow) return;
-  let top = null;
+  let top;
   try {
-    top = execFileSync('git', ['-C', nearestExisting(outDir), 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: 'pipe' }).trim();
-  } catch { return; }
-  throw new Error(`--out ${outDir} is inside the git worktree ${top}; transcripts may contain sensitive tool output. Pick another directory or pass --allow-out-in-repo`);
+    top = exec('git', ['-C', nearestExisting(outDir), 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, LC_ALL: 'C', LANGUAGE: 'C' } }).trim();
+  } catch (err) {
+    if (/not a git repository/i.test(String(err.stderr || ''))) return;
+    if (err.code === 'ENOENT') throw refusal(outDir, 'cannot be checked: git is not installed');
+    throw refusal(outDir, `cannot be checked (git rev-parse failed: ${String(err.stderr || err.message).trim().split('\n')[0]})`);
+  }
+  throw refusal(outDir, `is inside the git worktree ${top}`);
 }
 
 module.exports = {
   WORK_PREFIX, REDACTED, createWorkBase, removeWorkBase, cleanupStale, registerSignalCleanup,
-  collectSecrets, redactText, redactFile, assertOutOutsideRepo,
+  collectSecrets, redactText, redactFile, assertOutOutsideRepo, trackProcess,
 };

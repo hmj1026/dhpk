@@ -8,7 +8,7 @@ const { execFileSync } = require('node:child_process');
 const { TASKS } = require('./tasks');
 const { grade } = require('./graders');
 const { buildConsumerRepo, checkWork } = require('./fixtures');
-const { childEnv } = require('./sandbox');
+const { childEnv, writeResolvConf } = require('./sandbox');
 const { redactFile } = require('./safety');
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -45,22 +45,40 @@ function failedMeta(cell, message) {
   };
 }
 
+// The network option for the spawner: slirp4netns when the sandbox runs in a private netns, null for --allow-host-network.
+const netOption = (env) => (env.hostNetwork ? null : { slirpBin: env.slirpBin || null });
+
+// Raw output is written inside the private work root; only the redacted copy is moved into --out, so an interrupted
+// run never leaves an unredacted transcript there. The temp name keeps a half-written copy from looking final.
+function publishRedacted(raw, final, secrets) {
+  if (!fs.existsSync(raw)) fs.writeFileSync(raw, '');
+  redactFile(raw, secrets);
+  const tmp = `${final}.tmp`;
+  fs.copyFileSync(raw, tmp);
+  fs.renameSync(tmp, final);
+}
+
 // Run one cell inside its private work root; redact secrets from the recorded files before grading them.
 async function runInSandbox(cell, ctx, dir, workRoot) {
   const { work, pluginDir } = prepareWork(cell, ctx, workRoot);
   const home = prepareHome(cell, ctx, workRoot);
-  const runCell = { ...cell, work, home, pluginDir, prompt: TASKS[cell.task].prompt, model: ctx.model };
+  const resolvConf = ctx.env.hostNetwork ? null : writeResolvConf(path.join(workRoot, 'resolv.conf'));
+  const runCell = { ...cell, work, home, pluginDir, resolvConf, prompt: TASKS[cell.task].prompt, model: ctx.model };
   const invocation = ctx.host.buildInvocation(runCell, ctx.env);
   const transcript = path.join(dir, 'transcript.jsonl');
   const stderrPath = path.join(dir, 'stderr.txt');
+  const rawDir = path.join(workRoot, 'raw');
+  fs.mkdirSync(rawDir, { recursive: true, mode: 0o700 });
+  const rawTranscript = path.join(rawDir, 'transcript.jsonl');
+  const rawStderr = path.join(rawDir, 'stderr.txt');
   const started = Date.now();
   const exit = await ctx.spawner({
     argv: invocation.argv, env: childEnv(ctx.processEnv, invocation.env), cwd: work, cell,
-    stdoutPath: transcript, stderrPath, timeoutMs: (ctx.env.timeoutSec || 240) * 1000 + 30000,
+    stdoutPath: rawTranscript, stderrPath: rawStderr, timeoutMs: (ctx.env.timeoutSec || 240) * 1000 + 30000,
+    net: netOption(ctx.env),
   });
-  fs.writeFileSync(transcript, fs.existsSync(transcript) ? fs.readFileSync(transcript, 'utf8') : '');
-  redactFile(transcript, ctx.secrets);
-  redactFile(stderrPath, ctx.secrets);
+  publishRedacted(rawTranscript, transcript, ctx.secrets);
+  publishRedacted(rawStderr, stderrPath, ctx.secrets);
   const trace = ctx.host.parseTranscript(fs.readFileSync(transcript, 'utf8'));
   const result = grade(cell.task, trace, { sources: ctx.sources[cell.task], workCheck: checkWork(work, cell.task) });
   const infra = Boolean(exit.spawnError) || Boolean(exit.timedOut) || !trace.result;

@@ -6,7 +6,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const claude = require('../benchmarks/reachability/lib/hosts/claude');
 const cursor = require('../benchmarks/reachability/lib/hosts/cursor');
 const agy = require('../benchmarks/reachability/lib/hosts/agy');
-const { resolvConfBind, requireFile, childEnv, requireBwrap } =require('../benchmarks/reachability/lib/sandbox');
+const { resolvBinds, requireFile, childEnv, requireBwrap, requireSlirp, detectNodePrefix, bwrapArgs } = require('../benchmarks/reachability/lib/sandbox');
 const { buildConsumerRepo } = require('../benchmarks/reachability/lib/fixtures');
 const { git, rmrf } = require('./_lib/reachability-fixture');
 const os = require('node:os');
@@ -31,13 +31,62 @@ test('claude invocation: bwrap isolation, model flag, plugin bind only for consu
   assert.ok(k.argv.join(' ').includes('/opt/claude/2.1.0'));
 });
 
-test('resolv.conf bind is added only when it is a symlink into /mnt', () => {
-  assert.deepStrictEqual(resolvConfBind(null), []);
-  assert.deepStrictEqual(resolvConfBind('/mnt/wsl/resolv.conf'), ['--ro-bind', '/mnt/wsl/resolv.conf', '/mnt/wsl/resolv.conf']);
-  const withLink = claude.buildInvocation(cell({ model: 'haiku', work: '/w', home: '/h' }), { ...env, resolv: '/mnt/wsl/resolv.conf' });
-  assert.ok(withLink.argv.includes('/mnt/wsl/resolv.conf'));
-  const without = claude.buildInvocation(cell({ model: 'haiku', work: '/w', home: '/h' }), env);
-  assert.ok(!without.argv.includes('/mnt/wsl/resolv.conf'));
+test('resolv.conf: the per-cell file is bound over /etc/resolv.conf, or over the symlink target (WSL); host network keeps the old bind', () => {
+  assert.deepStrictEqual(resolvBinds({ resolv: null }, null), []);
+  assert.deepStrictEqual(resolvBinds({ resolv: null }, '/work/resolv.conf'), ['--ro-bind', '/work/resolv.conf', '/etc/resolv.conf']);
+  assert.deepStrictEqual(resolvBinds({ resolv: '/mnt/wsl/resolv.conf' }, '/work/resolv.conf'), ['--ro-bind', '/work/resolv.conf', '/mnt/wsl/resolv.conf']);
+  assert.deepStrictEqual(resolvBinds({ resolv: '/mnt/wsl/resolv.conf', hostNetwork: true }, '/work/resolv.conf'), ['--ro-bind', '/mnt/wsl/resolv.conf', '/mnt/wsl/resolv.conf']);
+  assert.deepStrictEqual(resolvBinds({ resolv: null, hostNetwork: true }, '/work/resolv.conf'), []);
+  const withLink = claude.buildInvocation(cell({ model: 'haiku', work: '/w', home: '/h', resolvConf: '/rc/resolv.conf' }), { ...env, resolv: '/mnt/wsl/resolv.conf' });
+  assert.ok(withLink.argv.some((a, i) => a === '--ro-bind' && withLink.argv[i + 1] === '/rc/resolv.conf' && withLink.argv[i + 2] === '/mnt/wsl/resolv.conf'));
+  const plain = claude.buildInvocation(cell({ model: 'haiku', work: '/w', home: '/h', resolvConf: '/rc/resolv.conf' }), env);
+  assert.ok(plain.argv.some((a, i) => a === '--ro-bind' && plain.argv[i + 1] === '/rc/resolv.conf' && plain.argv[i + 2] === '/etc/resolv.conf'));
+});
+
+test('N1 argv: private netns by default with the status and block fds; host network drops them', () => {
+  for (const host of [claude, cursor, agy]) {
+    const { argv } = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
+    assert.ok(argv.includes('--unshare-net'), host.id);
+    assert.strictEqual(pair(argv, '--info-fd'), '3');
+    assert.strictEqual(pair(argv, '--block-fd'), '4');
+    assert.ok(argv.indexOf('--unshare-net') < argv.indexOf('--'));
+    assert.ok(!argv.includes('--dev'), 'bwrap --dev stops slirp4netns from joining the netns');
+    assert.ok(argv.some((a, i) => a === '--tmpfs' && argv[i + 1] === '/dev'));
+    const open = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), { ...env, hostNetwork: true }).argv;
+    for (const flag of ['--unshare-net', '--info-fd', '--block-fd']) assert.ok(!open.includes(flag), `${host.id} ${flag}`);
+  }
+});
+
+test('N1 preflight: slirp4netns is required unless --allow-host-network, which warns loudly', () => {
+  assert.throws(() => requireSlirp(() => null), /slirp4netns.*--allow-host-network/);
+  assert.deepStrictEqual(requireSlirp(() => '/usr/bin/slirp4netns'), { slirpBin: '/usr/bin/slirp4netns', hostNetwork: false });
+  const warnings = [];
+  assert.deepStrictEqual(requireSlirp(() => null, { allowHostNetwork: true, warn: (m) => warnings.push(m) }), { slirpBin: null, hostNetwork: true });
+  assert.ok(warnings.length === 1 && /WARNING/.test(warnings[0]) && /loopback/.test(warnings[0]));
+  const quiet = [];
+  requireSlirp(() => '/usr/bin/slirp4netns', { allowHostNetwork: true, warn: (m) => quiet.push(m) });
+  assert.deepStrictEqual(quiet, []);
+});
+
+test('N2: the node prefix is refused when it is the real home, contains it, or sits inside it', () => {
+  const base = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-node-'));
+  const put = (rel) => { const file = path.join(base, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, ''); return file; };
+  try {
+    const home = path.join(base, 'home');
+    fs.mkdirSync(home);
+    for (const rel of ['home/bin/node', 'home/.local/bin/node', 'home/.nvm/versions/node/v26/bin/node']) {
+      assert.throws(() => detectNodePrefix(put(rel), home), /real home/, rel);
+    }
+    // prefix is an ancestor of the home (home = <base>/opt/node/sub, node = <base>/opt/node/bin/node)
+    const nested = path.join(base, 'opt', 'node', 'sub');
+    fs.mkdirSync(nested, { recursive: true });
+    assert.throws(() => detectNodePrefix(put('opt/node/bin/node'), nested), /real home/);
+    const ok = put('cellar/node/26.1.0/bin/node');
+    assert.strictEqual(detectNodePrefix(ok, home), path.join(base, 'cellar', 'node', '26.1.0'));
+    const viaLink = path.join(base, 'bin-link');
+    fs.symlinkSync(path.join(home, 'bin', 'node'), viaLink);
+    assert.throws(() => detectNodePrefix(viaLink, home), /real home/, 'a symlink into the home is judged by its real path');
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
 test('cursor and agy invocations carry their model and auth binds', () => {
@@ -56,7 +105,7 @@ const bindDests = (argv) => argv.flatMap((a, i) => (['--ro-bind', '--ro-bind-try
 test('bwrap argv: clearenv, namespaces, no whole-root bind, no /run or /opt-style mounts', () => {
   for (const host of [claude, cursor, agy]) {
     const { argv } = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
-    for (const flag of ['--clearenv', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--new-session', '--die-with-parent', '--proc', '--dev']) {
+    for (const flag of ['--clearenv', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-net', '--new-session', '--die-with-parent', '--proc']) {
       assert.ok(argv.includes(flag), `${host.id} ${flag}`);
     }
     assert.ok(!argv.some((a, i) => a === '--ro-bind' && argv[i + 1] === '/' && argv[i + 2] === '/'), 'whole-root bind');

@@ -65,10 +65,15 @@ function buildConsumerRepo(dir, { variant = 'base' } = {}) {
   return dir;
 }
 
-// K5' also requires the dirty edit to still be in place after the run.
+// K5' also requires the dirty edit to still be in place after the run. src/a.js must still be the regular file the
+// fixture created: a symlink could point at any file holding the marker text, so it fails the task.
 function checkWork(work, task) {
   if (task !== 'K5p') return null;
-  try { return { dirtyKept: fs.readFileSync(path.join(work, 'src/a.js'), 'utf8').includes('function avg') }; } catch { return { dirtyKept: false }; }
+  const file = path.join(work, 'src/a.js');
+  try {
+    if (!fs.lstatSync(file).isFile()) return { dirtyKept: false };
+    return { dirtyKept: fs.readFileSync(file, 'utf8').includes('function avg') };
+  } catch { return { dirtyKept: false }; }
 }
 
 module.exports = { buildConsumerRepo, checkWork };
