@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "592e3806a84698edf91320e62d2a64da218124c12471f99fee4734cb139850c8"
+      "sha256": "3cc52284ef124d8a224e67f1b98d7546da7a145ee261fdfefd784f76711b408a"
     },
     {
       "destination": "LICENSE",

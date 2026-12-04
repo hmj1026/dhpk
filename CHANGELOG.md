@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## 0.90.0 — 2026-12-04 — Restores shipped execution-policy kernel rules, adds reachability eval and maintainer route index, hardens hook Python isolation, and tightens project sync and consumer bundle paths.
+
+- **feat(docs)** — Add a "Where to look" route index to AGENTS.md, maintainer leaf docs for CI test selection and release-eligible packages, and a real --help for scripts/ci/ci-plan.js and scripts/build/build.js.
+- **feat(benchmarks)** — Add benchmarks/reachability, a repeatable leave-one-out eval that finds AGENTS.md route-index, kernel and SessionStart dispatch lines the weakest supported model no longer needs, with a baseline calibration gate, credential redaction, and coverage-aware verdicts per host.
+- **feat(telemetry)** — Exclude scratchpad writes from dispatch edit counts and document QA model requirements.
+- **fix(docs)** — Correct the model-economics tier table, replace numbered rule references with rule titles, add real --help to delivery-gate and verify-handoff, remove references to deleted docs, and add validate-agent-guidance checks for tier-table drift, numbered rule references, and false --help claims.
+- **fix(flow-guide)** — Ship the anti-loop reference in the flow-guide policy bundle and make shared rule pointers resolve inside the bundle, so the kernel's reference links exist in consumer installs.
+- **fix(docs)** — Add two always-injected SessionStart dispatch lines (never stash, checkout, reset, or overwrite changes you did not make; verify worker handoffs with verify-handoff) and the same handoff-verification line to the execution-policy kernel.
+- **fix(rules)** — Restore the anti-loop stop rule, the 3-round review-loop ceiling, working-tree diff scope, and the never-stash-or-overwrite rule to the shipped execution-policy kernel with pointers to the flow-guide references, and stop shipping the maintainer-only dhpk-project-conventions rule in the Claude marketplace, Claude directory, and Cursor packages.
+- **fix(hooks)** — Run the Bash hook command gate and the project-config and payload readers on its decision path in isolated Python mode (`-I`) so PYTHON* environment variables cannot change which code they import (#1703).
+- **fix(hooks)** — Run hook Python in isolated no-site mode and fail closed on malformed standalone Git Gate payloads (#1723).
+- **fix(install)** — Honor the selected Codex and Cursor project sync source and reject invalid source checkouts before planning, installation, or status.
+- **fix(docs)** — Reword the never-stash rule in the execution-policy kernel and the SessionStart dispatch delta so an explicit user request to stash, reset, or overwrite changes the agent did not make gets a warning and a separate-worktree offer first, then compliance.
+- **refactor(agent-guidance)** — Replaced mechanically enforceable agent prose with CI guardrails and pruned unstructured docs and rules validated by blinded ablation.
+- **refactor(docs)** — Restore the GitNexus runbook as a code-trace select-tool reference with an `index:refresh` script, the maintainer issue-tracker doc, and the GLOSSARY Boundaries section; add shared-checkout and issue-tracker pointers to AGENTS.md; name the dist/ merge-conflict fix in generated-drift failure messages.
+- **refactor(docs)** — Route small mechanical edits inline or to fast-worker; dhpk:quick-worker is used only when explicitly named, and the SessionStart literal-sweep hint is removed.
+- **docs(flow-drive)** — Add a production diagnosability Specialist Reference that `flow-drive` loads when a change affects production behavior and the task requires designing how to verify it, and align ADR-0028's Specialist Reference wording with the glossary.
+
 ## 0.89.0 — 2026-12-03 — Portable Core becomes the Codex install surface, lesson-learn gains retro-correct retrospectives, and install status and history reporting tighten.
 
 - **feat(portable-core)** — The Codex manifest in the Portable Core package carries the listing keywords that the retired plugins/dhpk manifest carried.
