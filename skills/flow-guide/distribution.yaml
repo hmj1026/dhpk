@@ -21,6 +21,7 @@
       "references/execution-bundle/rules/model-economics.md",
       "references/execution-bundle/rules/tool-routing.md",
       "references/execution-bundle/scripts/lib/partial-writer-handoff.js",
+      "references/execution-bundle/skills/flow-guide/references/anti-loop.md",
       "references/execution-bundle/skills/flow-guide/references/component-addition-policy.md",
       "references/execution-bundle/skills/flow-guide/references/deterministic-first.md",
       "references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
@@ -233,6 +234,10 @@
     {
       "source": "docs/subagent-prompt-template.md",
       "destination": "references/execution-bundle/docs/subagent-prompt-template.md"
+    },
+    {
+      "source": "skills/flow-guide/references/anti-loop.md",
+      "destination": "references/execution-bundle/skills/flow-guide/references/anti-loop.md"
     },
     {
       "source": "skills/flow-guide/references/invocation-precedence.md",

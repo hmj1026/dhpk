@@ -16,13 +16,13 @@
     "skills/flow-guide/references/execution-bundle/docs/agent-guidance/verification-handoff.md": {
       "skill_id": "flow-guide",
       "source": "docs/agent-guidance/verification-handoff.md",
-      "sha256": "sha256:a67dfacc452a319c28f82dd334b992add997dbf84c0342c036982d968d4904b5",
+      "sha256": "sha256:1cc8ea4bb773338f6e41800c40b98120d900d4cb0edaa65364c55f6e103fc122",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md": {
       "skill_id": "flow-guide",
       "source": "docs/subagent-prompt-template.md",
-      "sha256": "sha256:68a128b8abd7ec2359dc667c5811ce426df3ffec86c628146bdb4601940d5439",
+      "sha256": "sha256:08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json": {
@@ -52,13 +52,13 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy.md",
-      "sha256": "sha256:f51e5f7232321f237eaa28b5a6284854e588d6a9fa6c4a426cf7c9e1e7946665",
+      "sha256": "sha256:85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
       "skill_id": "flow-guide",
       "source": "rules/model-economics.md",
-      "sha256": "sha256:209c1fe59664e04e8ad822603254b8ae1770ab5e75b18197de4d6b38a562dd03",
+      "sha256": "sha256:00fd93ef7beb5d51012bdf1a44c7e9f56158e4d302355a2a73cdf75c35cfe5a0",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/tool-routing.md": {
@@ -113,6 +113,12 @@
       "skill_id": "flow-guide",
       "source": "scripts/lib/partial-writer-handoff.js",
       "sha256": "sha256:aa92ae684a6eb95532a8ca77d3e99fbda4013906f7e2447e2d327ec3c7de98ea",
+      "mode": "0644"
+    },
+    "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/anti-loop.md": {
+      "skill_id": "flow-guide",
+      "source": "skills/flow-guide/references/anti-loop.md",
+      "sha256": "sha256:01124e0ed6455a8f4155300445c65b20a000ed3b67152daf3d51eab75789c202",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/component-addition-policy.md": {

@@ -1,6 +1,6 @@
 # Model Economics
 
-Live model IDs, timeouts, and Codex projections are owned by `agents/*.md`, `manifests/host-profiles.json`, `manifests/provider-model-catalog.json`, `scripts/lib/dispatch-config.js`, and `scripts/gen-codex-agents.js`. This file keeps only tier-selection and cost-escalation judgment.
+Live model IDs, timeouts, and Codex projections are owned by `agents/*.md`, `manifests/host-profiles.json`, `manifests/provider-model-catalog.json`, `${POLICY_BUNDLE_ROOT}/scripts/lib/dispatch-config.js`, and the `gen-codex-agents.js` generator. This file keeps only tier-selection and cost-escalation judgment.
 
 ## Tier map
 
@@ -26,7 +26,7 @@ Live model IDs, timeouts, and Codex projections are owned by `agents/*.md`, `man
 2. **Never use expensive tiers for mechanical search or formatting**: route lookups to `Explore` and mechanical edits inline or to `fast-worker`; use `quick-worker` only when explicitly requested (and admitted).
 3. **One parallel review wave**: dispatch all triggered reviewers concurrently on a single frozen snapshot instead of serial re-reviews.
 4. **No redundant re-verification**: reuse valid verdicts and test runs on an unchanged snapshot.
-5. **Bounded packets**: pass exact file paths, symbol names, and acceptance criteria to workers (`docs/subagent-prompt-template.md`); avoid dumping full transcripts.
+5. **Bounded packets**: pass exact file paths, symbol names, and acceptance criteria to workers (`${POLICY_BUNDLE_ROOT}/docs/subagent-prompt-template.md`); avoid dumping full transcripts.
 6. **Raise effort before changing roles**: escalate `effort` or call `deep-reasoner` only when the current tier stalls on a non-trivial diagnosis or architectural contradiction.
 7. **Keep routine edits on `fast-worker` / `quick-worker`**: do not spend `opus` / `deep-reasoner` turns writing boilerplate or applying already-specified edits.
 8. **Respect configured `<role>_target` overrides**: honor explicit user/project dispatch targets without silently downgrading or fabricating unavailable external CLIs.

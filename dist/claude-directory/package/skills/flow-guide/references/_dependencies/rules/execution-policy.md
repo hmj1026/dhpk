@@ -23,7 +23,7 @@ Record the dispatch decision (`assigned scope`, `reasoner result`, `verification
 |---|---|---|
 | Fast exploration / codebase survey | `Explore` | Read-only; cap parallel explores at 3. |
 | Small mechanical edit | inline `Edit` by the orchestrator; otherwise `dhpk-lite:fast-worker` | `dhpk-lite:quick-worker` only when explicitly named; it is subject to the admission gate in `agents/quick-worker.md`. |
-| Standard scoped implementation | `fast-worker` | Explicit file ownership; see `docs/subagent-prompt-template.md`. |
+| Standard scoped implementation | `fast-worker` | Explicit file ownership; see `${POLICY_BUNDLE_ROOT}/docs/subagent-prompt-template.md`. |
 | Architecture / boundary design | `architect` | Read-only pre-implementation. |
 | Root-cause diagnosis during impl | `deep-reasoner` | Read-only; blocks writes until cause is proven. |
 | External CLI execution (when configured) | `codex-worker` / `codex-reasoner` / `agy-worker` | Opt-in via `<role>_target` config; Codex defaults use `gpt-6.1-sol` / `gpt-6-luna` per `manifests/host-profiles.json`. |

@@ -5,7 +5,7 @@ alwaysApply: false
 ---
 # Execution Policy
 
-Always-on baseline lives in `${POLICY_BUNDLE_ROOT}/rules/execution-policy-kernel.md`. Code-enforced contracts (`scripts/lib/dispatch-engine.js`, `scripts/lib/dispatch-contract.js`, `scripts/fast-worker-selector.js`, `skills/change-verdict/scripts/resolve-review-triggers.js`, `hooks/hooks.json`, `agents/INDEX.md`) are authoritative over prose.
+Always-on baseline lives in `${POLICY_BUNDLE_ROOT}/rules/execution-policy-kernel.md`. Code-enforced contracts (`${POLICY_BUNDLE_ROOT}/scripts/lib/dispatch-engine.js`, `${POLICY_BUNDLE_ROOT}/scripts/lib/dispatch-contract.js`, `${POLICY_BUNDLE_ROOT}/scripts/fast-worker-selector.js`, `skills/change-verdict/scripts/resolve-review-triggers.js`, `hooks/hooks.json`, `agents/INDEX.md`) are authoritative over prose.
 
 ## Change classification & test-first reuse
 
@@ -28,7 +28,7 @@ Record the dispatch decision (`assigned scope`, `reasoner result`, `verification
 |---|---|---|
 | Fast exploration / codebase survey | `Explore` | Read-only; cap parallel explores at 3. |
 | Small mechanical edit | inline `Edit` by the orchestrator; otherwise `dhpk:fast-worker` | `dhpk:quick-worker` only when explicitly named; it is subject to the admission gate in `agents/quick-worker.md`. |
-| Standard scoped implementation | `fast-worker` | Explicit file ownership; see `docs/subagent-prompt-template.md`. |
+| Standard scoped implementation | `fast-worker` | Explicit file ownership; see `${POLICY_BUNDLE_ROOT}/docs/subagent-prompt-template.md`. |
 | Architecture / boundary design | `architect` | Read-only pre-implementation. |
 | Root-cause diagnosis during impl | `deep-reasoner` | Read-only; blocks writes until cause is proven. |
 | External CLI execution (when configured) | `codex-worker` / `codex-reasoner` / `agy-worker` | Opt-in via `<role>_target` config; Codex defaults use `gpt-6.1-sol` / `gpt-6-luna` per `manifests/host-profiles.json`. |

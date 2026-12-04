@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "580a8b93a03f3ee4596127dd1288c6e3f84d9d6e5e067ac6f67d70a61da1f9b2"
+      "sha256": "8475b5a27aa175f52e210b628955d5530a91ffebe502c21942aa52d3660bbbdf"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -500,11 +500,11 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
-      "sha256": "f51e5f7232321f237eaa28b5a6284854e588d6a9fa6c4a426cf7c9e1e7946665"
+      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
-      "sha256": "209c1fe59664e04e8ad822603254b8ae1770ab5e75b18197de4d6b38a562dd03"
+      "sha256": "00fd93ef7beb5d51012bdf1a44c7e9f56158e4d302355a2a73cdf75c35cfe5a0"
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
@@ -1168,11 +1168,11 @@
     },
     {
       "path": "com.cursor/rules/execution-policy.mdc",
-      "sha256": "5fd7b7d2dceb86470f7e7986d61ac69defa38910d16a6c02f98027eb70913301"
+      "sha256": "092e2a8a8092fcaff4f6730b7862d255b6a19751cc8d02fbcf70ea718f76663c"
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
-      "sha256": "a9072dbb5f036f2e5507faba27c61989e25b0b9ac5e7a0ed9e570e79c9dd5ee7"
+      "sha256": "4e869be6f57d830493d41ed88b938b85c005abdb679ee77b9f293decbc7f2b56"
     },
     {
       "path": "com.cursor/rules/tool-routing.mdc",
@@ -1200,7 +1200,7 @@
     },
     {
       "path": "rules/model-economics.md",
-      "sha256": "4f858638d9baae5df6bb1b192db34e16947efa8abeadec68d57ab58f1d2473b6"
+      "sha256": "a66962a81c4851e57b3e8fc1c2774024ee82a8f3c8e4fae9d656ae0dbfc28c62"
     },
     {
       "path": "rules/tool-routing.md",
@@ -1592,7 +1592,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
-      "sha256": "68a128b8abd7ec2359dc667c5811ce426df3ffec86c628146bdb4601940d5439"
+      "sha256": "08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
@@ -1600,7 +1600,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-      "sha256": "f51e5f7232321f237eaa28b5a6284854e588d6a9fa6c4a426cf7c9e1e7946665"
+      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/scripts/lib/flow-handoff-contract.js",
@@ -1640,11 +1640,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/agent-guidance/verification-handoff.md",
-      "sha256": "a67dfacc452a319c28f82dd334b992add997dbf84c0342c036982d968d4904b5"
+      "sha256": "1cc8ea4bb773338f6e41800c40b98120d900d4cb0edaa65364c55f6e103fc122"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
-      "sha256": "68a128b8abd7ec2359dc667c5811ce426df3ffec86c628146bdb4601940d5439"
+      "sha256": "08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
@@ -1664,11 +1664,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-      "sha256": "f51e5f7232321f237eaa28b5a6284854e588d6a9fa6c4a426cf7c9e1e7946665"
+      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
-      "sha256": "209c1fe59664e04e8ad822603254b8ae1770ab5e75b18197de4d6b38a562dd03"
+      "sha256": "00fd93ef7beb5d51012bdf1a44c7e9f56158e4d302355a2a73cdf75c35cfe5a0"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
@@ -1707,6 +1707,10 @@
       "sha256": "aa92ae684a6eb95532a8ca77d3e99fbda4013906f7e2447e2d327ec3c7de98ea"
     },
     {
+      "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/anti-loop.md",
+      "sha256": "67a11bc047356074b52fca1cb3ea7817013f72bb122e5ee91030e33a59248f5d"
+    },
+    {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/component-addition-policy.md",
       "sha256": "97007c5be09a1845bd6beffd24b90da680933f03d37cce78c3e793a39b295978"
     },
@@ -1736,7 +1740,7 @@
     },
     {
       "path": "skills/flow-guide/references/handoff-and-verification.md",
-      "sha256": "7bc86ec240c8fd8100b98ce1c9d536703db8dc6d4853eeb9688ae4aefd48f8ee"
+      "sha256": "9951c2a97595e886f3388dbc6965b8731e64c31a316ce223bffdeaf0e02f6247"
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",

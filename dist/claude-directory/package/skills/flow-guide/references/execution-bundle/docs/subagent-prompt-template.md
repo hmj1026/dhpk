@@ -51,7 +51,7 @@ Observed in a 7-day dispatch retrospective (2026-10-31, 278 subagent runs; local
 ## Recoverable run checkpoint
 
 For dhpk maintainer delivery with an exclusive, recoverable verification run,
-run `verification-run.js` (not shipped in the Directory Plugin) for the run subcommands and flags.
+run the maintainer `verification-run.js` helper with `--help` for the run subcommands and flags.
 
 For a long verification, update one run-specific record under the ignored
 `docs/evidence/` directory when the command starts, when its status changes,
