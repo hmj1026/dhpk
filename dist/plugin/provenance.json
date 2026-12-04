@@ -52,7 +52,7 @@
     },
     {
       "path": "agents/agy-worker.md",
-      "sha256": "00c7acf96aab8b64804f5e23fce3b2c486ed527de3b01ba56cdf0f141771dcdf"
+      "sha256": "e3622d677d2a0dc26638c6e7425e9ae3b5c1a4ba6c6490bea001faa9e111b68c"
     },
     {
       "path": "agents/architect.md",
@@ -76,7 +76,7 @@
     },
     {
       "path": "agents/codex-worker.md",
-      "sha256": "200276e70e194add2bccaf08205bd1a5e23f190814f915011916e94ac321d9b7"
+      "sha256": "f98237e84b8430cb20004e2fc9c2cfda26f02a7c5f8c114cedc8b0bf66e4900b"
     },
     {
       "path": "agents/database-reviewer.md",
@@ -108,7 +108,7 @@
     },
     {
       "path": "agents/fast-worker.md",
-      "sha256": "a416e698c16660764d9ed8342b9d8763567d05f1173e222d9a13e17d6b73218d"
+      "sha256": "7166da81dbd43739001fac56f75d19e214452ed3b51696f1e2a4de30ff1691f8"
     },
     {
       "path": "agents/frontend-reviewer.md",
@@ -332,7 +332,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
-      "sha256": "478bd170bb6b5ab54e2b9781a71db3e4cdd3a306133f0951eed1a083850ae5c8"
+      "sha256": "d15296053a53b86d11dc60803ed07bebdc4baf08a6fb08c2e3e2abb387ae88c4"
     },
     {
       "path": "com.anthropic.claude-code/agents/architect.md",
@@ -356,7 +356,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-worker.md",
-      "sha256": "5a354e999437f202ef866beae27e19b0daede1c184a21bcbd0790cdbb678d62a"
+      "sha256": "41a1cef6f0feda450d3c4fe0480a7ee27d9506643711d6e9c139aa566af15ff8"
     },
     {
       "path": "com.anthropic.claude-code/agents/database-reviewer.md",
@@ -388,7 +388,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/fast-worker.md",
-      "sha256": "436581620bb179ff72bf823bfb091a308900c814b8f92f8537ad8f19a8679f84"
+      "sha256": "c74b8b0bb457e7e9b6b7b057da0891e304c790b139a5f397e8b585963fa14f0e"
     },
     {
       "path": "com.anthropic.claude-code/agents/frontend-reviewer.md",
@@ -1040,7 +1040,7 @@
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
-      "sha256": "68ef67d30eeee012721dfd3da8382d7f1e3f3c1e727fc8eda18862070094c47f"
+      "sha256": "e26ca3cef5cfbfe298340847f2ca48069904e5aa9e7370c620b477645439e9be"
     },
     {
       "path": "com.cursor/agents/architect.md",
@@ -1064,7 +1064,7 @@
     },
     {
       "path": "com.cursor/agents/codex-worker.md",
-      "sha256": "3064ce66536f0c82f440c2d19bcc71ce2c9271efd13b74c71a285a2a423dd540"
+      "sha256": "448590b8490e04cc2e84bf393b8e123a797829a9a29af1c8698e290d973b1baf"
     },
     {
       "path": "com.cursor/agents/database-reviewer.md",
@@ -1096,7 +1096,7 @@
     },
     {
       "path": "com.cursor/agents/fast-worker.md",
-      "sha256": "247d2699b22dbd771dbf6688367a905db8902914377d826ce022d3b1e7e854e5"
+      "sha256": "61da889434241cd24068b1e99770fd32eb8b5000c978a344dee9cf399fc5bd4e"
     },
     {
       "path": "com.cursor/agents/frontend-reviewer.md",
@@ -1592,7 +1592,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
-      "sha256": "08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a"
+      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
@@ -1644,7 +1644,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
-      "sha256": "08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a"
+      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",

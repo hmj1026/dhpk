@@ -29,6 +29,7 @@ Completion contract:
 - Report the changed files and the scoped verification commands/results.
 - Record unresolved failures as `BLOCKED` or `NOT RUN` with the reason and resume command.
 - Claim completion, a passing test, or a clean worktree only with direct evidence.
+- Claim a failure is pre-existing or unrelated only with the resolved merge-base or target-branch SHA, the same command, and a matching failure on that baseline (never starting branch `HEAD`); otherwise report `cause unverified`.
 - Leave git history, review, and release to the parent: do not commit, push, stash, or open a PR.
 - Keep the summary inline and separate from assigned edits, test traces, and runner output.
 - A complete inline summary is finished even when no summary file exists.

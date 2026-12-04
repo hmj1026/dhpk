@@ -76,6 +76,13 @@ In parallel mode, derive before/after edits only from path-scoped status/diff fo
 For verification greps on `$`, `§`, CJK, or other non-ASCII text, follow the
 fixed-string rule in `${CLAUDE_PLUGIN_ROOT}/agent-traps/_common/build-resolver-skeleton.md`.
 
+**Pre-existing or unrelated failure claims:** Never attribute a failing check to
+pre-existing or unrelated behavior using the starting branch `HEAD` as the
+baseline. To claim a failure is pre-existing or unrelated, cite the resolved
+merge-base or target-branch SHA, the exact same verification command, and a
+matching failure observed on that baseline. If comparable evidence on that fixed
+baseline is missing, report `cause unverified`.
+
 ## Edited-file list (mandatory)
 
 Every report — pass, fail, or escalation — includes the complete list of files
@@ -109,6 +116,7 @@ Availability: in-process Target Agent available
 Fallback reason: none
 Model/effort: <Host-stated model | UNKNOWN> / <Host-stated effort | UNKNOWN>
 Verify: <command> → PASS | FAIL (N attempts)
+Baseline evidence: <none | resolved merge-base/target-branch SHA + same command + matching failure | cause unverified>
 Spec: <one-line summary of what was requested>
 Edited files (assigned-scope):
 - path/a
