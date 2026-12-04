@@ -71,10 +71,10 @@ test('dispatch delta is 4-6 lines, points at the model-economics SSOT, and carri
       assert.ok(text.includes(role), `missing ${role}`);
     }
     assert.ok(delta.some((line) => line.includes('literal sweep') && line.includes('quick-worker') && line.includes('haiku')), text);
-    // #1298: dispatch-time role decision, compact, with rule 7 and the 3rd-raise ask.
+    // #1298: dispatch-time role decision, compact, with the raise rule and the 3rd-raise ask.
     assert.ok(delta.some((line) => line.includes('structure decision') && line.includes('architect')
       && line.includes('deep-reasoner') && line.includes('Role Default')
-      && line.includes('model-economics rule 7') && line.includes('3rd raise')), text);
+      && line.includes('Raise effort before changing roles') && line.includes('3rd raise')), text);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

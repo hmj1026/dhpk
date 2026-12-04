@@ -44,7 +44,7 @@ test('quick-worker owns the admission gate and the one-shot BLOCKED rule', () =>
   }
   assert.ok(prompt.includes('BLOCKED'), 'missing BLOCKED');
   assert.ok(prompt.includes('needs judgment'), 'missing needs judgment reason');
-  assert.ok(prompt.includes('rule 6'), 'missing model-economics rule 6 escalation');
+  assert.ok(prompt.includes('Raise effort before changing roles'), 'missing model-economics raise-rule escalation');
   assert.ok(prompt.includes('Edit tool discipline'), 'missing Edit tool discipline citation');
   assert.ok(prompt.includes('agents/fast-worker.md'), 'missing fast-worker shared contract citation');
 });

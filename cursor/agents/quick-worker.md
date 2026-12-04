@@ -35,7 +35,7 @@ Bash is for the verification command and read-only checks.
 
 Apply the spec, run the verification command once, and report.
 
-- The first failed verification, or any point that needs a judgment (an ambiguous match, a target the spec does not name, a surprising file state), returns `RESULT: BLOCKED` with reason `needs judgment`. Make no second attempt (unlike `fast-worker`'s 3 attempts); the orchestrator re-dispatches `fast-worker` per `.cursor/rules/model-economics.mdc` rule 6.
+- The first failed verification, or any point that needs a judgment (an ambiguous match, a target the spec does not name, a surprising file state), returns `RESULT: BLOCKED` with reason `needs judgment`. Make no second attempt (unlike `fast-worker`'s 3 attempts); the orchestrator re-dispatches `fast-worker` per `.cursor/rules/model-economics.mdc` "Raise effort before changing roles".
 - Do not commit, push, stash, checkout, restore, reset, or clean.
 
 ## Shared contract

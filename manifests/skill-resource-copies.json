@@ -22,7 +22,7 @@
     "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md": {
       "skill_id": "flow-guide",
       "source": "docs/subagent-prompt-template.md",
-      "sha256": "sha256:1aed8a2fbe6933f593b4e8330e2d383c616cae0fc77047597276fcfaefda3256",
+      "sha256": "sha256:68a128b8abd7ec2359dc667c5811ce426df3ffec86c628146bdb4601940d5439",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json": {
@@ -58,7 +58,7 @@
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
       "skill_id": "flow-guide",
       "source": "rules/model-economics.md",
-      "sha256": "sha256:a594049dc003fea3ae830b071490011a8c4a860fe5a1b834f2d08c8cce2606a0",
+      "sha256": "sha256:9e2b7c965966076073cdecb0d9cde4b607c23cad085dccaee4efc43e41aafbad",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/tool-routing.md": {
@@ -70,7 +70,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js": {
       "skill_id": "flow-guide",
       "source": "scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "sha256:04bbf2d70c13196489391bb40c16e6674c47cff2f0e761992b9a0162e46bdde7",
+      "sha256": "sha256:3581ed86aa2644bac410190084831f22d269a80a4d8c3ed31db14c0a0ca0ef07",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js": {

@@ -1,6 +1,6 @@
 'use strict';
 
-// Separate file by design (CODING_STANDARDS.md, Tests): owns the contract for
+// Separate file by design: owns the contract for
 // scripts/ci/validate-agent-guidance.js across isolated temporary repositories.
 
 const fs = require('node:fs');
@@ -12,9 +12,12 @@ const {
   checkGuidanceLinks,
   checkNoTrackedSuperpowers,
   checkInstallerTestClassification,
+  checkModelTierTable,
+  checkNumberedRuleReferences,
+  checkHelpClaims,
   validateCommitMessage,
   validateRepo,
-} = require('../scripts/ci/validate-agent-guidance');
+} =require('../scripts/ci/validate-agent-guidance');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -124,6 +127,106 @@ test('commit attribution guardrail rejects trailers and agent attribution lines'
   assert.strictEqual(validateCommitMessage('feat: x\n\nSigned-off-by: Bot <bot@example.com>\n').length, 1);
   assert.strictEqual(validateCommitMessage('feat: x\n\nGenerated-by: AI\n').length, 1);
   assert.strictEqual(validateCommitMessage('feat: x\n\nGenerated with Claude Code\n').length, 1);
+});
+
+const TIER_TABLE = [
+  '| Role | Default tier | Boundary |',
+  '|---|---|---|',
+  '| `Explore` | haiku @ low | search |',
+  '| `code-reviewer` / `fast-worker` | sonnet @ medium | review |',
+  '| `security-reviewer` | sonnet @ high | security |',
+  '',
+].join('\n');
+
+function agentFile(model, effort) {
+  return `---\nname: x\nmodel: ${model}\neffort: ${effort}\n---\nbody\n`;
+}
+
+test('tier table rows that match agent frontmatter pass, and roles without an agent file are skipped', () => {
+  const tmp = makeTempRepo({
+    'rules/model-economics.md': TIER_TABLE,
+    'agents/code-reviewer.md': agentFile('sonnet', 'medium'),
+    'agents/fast-worker.md': agentFile('sonnet', 'medium'),
+    'agents/security-reviewer.md': agentFile('sonnet', 'high'),
+  });
+  try {
+    assert.deepStrictEqual(checkModelTierTable(tmp), []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('tier table row that disagrees with agent frontmatter fails and names the fix', () => {
+  const tmp = makeTempRepo({
+    'rules/model-economics.md': TIER_TABLE,
+    'agents/code-reviewer.md': agentFile('sonnet', 'high'),
+    'agents/fast-worker.md': agentFile('sonnet', 'medium'),
+    'agents/security-reviewer.md': agentFile('sonnet', 'high'),
+  });
+  try {
+    const errors = checkModelTierTable(tmp);
+    assert.strictEqual(errors.length, 1, errors.join('\n'));
+    assert.match(errors[0], /code-reviewer/);
+    assert.match(errors[0], /sonnet @ medium/);
+    assert.match(errors[0], /sonnet @ high/);
+    assert.match(errors[0], /update the row in rules\/model-economics\.md/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('numbered rule cross-references to a rule file fail and name the fix', () => {
+  const tmp = makeTempRepo({
+    'rules/model-economics.md': '# Model Economics\n',
+    'scripts/hooks/a.sh': 'echo "(model-economics rule 7)"\n',
+    'agents/b.md': 'per `rules/model-economics.md` rule 6.\n',
+    'skills/c/SKILL.md': 'see model-economics "Raise effort before changing roles"\n',
+  });
+  try {
+    const errors = checkNumberedRuleReferences(tmp);
+    assert.strictEqual(errors.length, 2, errors.join('\n'));
+    assert.ok(errors.some((error) => error.startsWith('scripts/hooks/a.sh:1:')), errors.join('\n'));
+    assert.ok(errors.some((error) => error.startsWith('agents/b.md:1:')), errors.join('\n'));
+    assert.match(errors[0], /cite the rule title instead of its number/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('doc claiming --help for a script whose --help exits non-zero fails; a working --help passes', () => {
+  const tmp = makeTempRepo({
+    'scripts/bad.js': "console.error('BLOCKED: unknown argument'); process.exitCode = 2;\n",
+    'scripts/good.js': "if (process.argv[2] === '--help') console.log('usage');\n",
+    'rules/r.md': 'Use `node scripts/bad.js --help` first.\n',
+    'docs/d.md': 'Run `scripts/good.js` (`--help` documents flags).\nAlso `scripts/missing.js --help`.\n',
+  });
+  try {
+    const errors = checkHelpClaims(tmp);
+    assert.strictEqual(errors.length, 1, errors.join('\n'));
+    assert.match(errors[0], /^rules\/r\.md:1:/);
+    assert.match(errors[0], /scripts\/bad\.js/);
+    assert.match(errors[0], /add a --help that exits 0 or remove the claim/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('validateRepo includes the tier, numbered-reference, and help-claim checks', () => {
+  const tmp = makeTempRepo({
+    'AGENTS.md': '# Root\n',
+    'rules/model-economics.md': TIER_TABLE,
+    'agents/code-reviewer.md': agentFile('sonnet', 'high'),
+    'agents/fast-worker.md': agentFile('sonnet', 'medium'),
+    'agents/security-reviewer.md': agentFile('sonnet', 'high'),
+    'skills/c/SKILL.md': 'model-economics rule 3\n',
+  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']]);
+  try {
+    const { errors } = validateRepo(tmp);
+    assert.ok(errors.some((error) => /code-reviewer/.test(error)), errors.join('\n'));
+    assert.ok(errors.some((error) => /model-economics rule 3/.test(error)), errors.join('\n'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 run('validate-agent-guidance');

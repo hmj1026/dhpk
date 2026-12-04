@@ -2,8 +2,8 @@
 'use strict';
 
 // Mechanical CI guardrails for repository agent-facing guidance, replacing
-// prose rules from AGENTS.md, CODING_STANDARDS.md, writing-for-agents.md,
-// openspec-authoring.md, docs/README.md, and docs/testing-governance.md.
+// prose rules from AGENTS.md, writing-for-agents.md, openspec-authoring.md,
+// and docs/README.md.
 //
 // Checks:
 //   1. Root guidance entrypoint symlinks (CLAUDE.md, codex/AGENTS.md,
@@ -14,13 +14,16 @@
 //   3. No tracked files under docs/superpowers/ (OpenSpec storage override).
 //   4. Every tests/install-*.test.js and tests/*-darwin.test.js is classified
 //      in MACOS_INSTALLER_FILES or LINUX_ONLY_INSTALLER_FILES.
-//   5. Optional --check-commits <range> rejects author/tool/agent/model
+//   5. The rules/model-economics.md tier table matches agents/<role>.md
+//      model/effort; no numbered `<rulefile> rule <N>` cross-references; docs
+//      that claim `<script>.js ... --help` name a script whose --help exits 0.
+//   6. Optional --check-commits <range> rejects author/tool/agent/model
 //      attribution trailers or lines in commit messages.
 //
 // Usage:
 //   node scripts/ci/validate-agent-guidance.js [--root <dir>] [--check-commits <range>]
 
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -154,10 +157,10 @@ function checkRootGuidance(root, { maxRootLines = MAX_ROOT_GUIDANCE_LINES } = {}
 
 function collectGuidanceDocs(root) {
   const rels = [];
-  for (const file of ['AGENTS.md', 'CODING_STANDARDS.md', 'docs/README.md', 'codex/guidance.md', 'cursor/guidance.md']) {
+  for (const file of ['AGENTS.md', 'docs/README.md', 'codex/guidance.md']) {
     if (fs.existsSync(path.join(root, file))) rels.push(file);
   }
-  for (const dir of ['docs/agent-guidance', 'docs/agents', 'docs/contracts', 'rules']) {
+  for (const dir of ['docs/agent-guidance', 'docs/contracts', 'rules']) {
     const absDir = path.join(root, dir);
     if (!fs.existsSync(absDir)) continue;
     for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
@@ -304,6 +307,106 @@ function checkCommitRange(root, range) {
   return errors;
 }
 
+function frontmatterOf(text) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  return match ? match[1] : '';
+}
+
+function checkModelTierTable(root) {
+  const errors = [];
+  const tablePath = path.join(root, 'rules', 'model-economics.md');
+  if (!fs.existsSync(tablePath)) return errors;
+  const lines = fs.readFileSync(tablePath, 'utf8').split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    const row = /^\|([^|]+)\|\s*([a-z]+)\s*@\s*([a-z]+)\s*\|/.exec(line);
+    if (!row) return;
+    const claimed = `${row[2]} @ ${row[3]}`;
+    for (const [, role] of row[1].matchAll(/`([^`]+)`/g)) {
+      const agentPath = path.join(root, 'agents', `${role}.md`);
+      if (!fs.existsSync(agentPath)) continue;
+      const frontmatter = frontmatterOf(fs.readFileSync(agentPath, 'utf8'));
+      const model = /^model:\s*(\S+)/m.exec(frontmatter)?.[1];
+      const effort = /^effort:\s*(\S+)/m.exec(frontmatter)?.[1];
+      const actual = `${model} @ ${effort}`;
+      if (actual !== claimed) {
+        errors.push(`rules/model-economics.md:${idx + 1}: tier table says '${role}' is ${claimed} but agents/${role}.md declares ${actual}; update the row in rules/model-economics.md (split the row if roles differ) to match the agent frontmatter`);
+      }
+    }
+  });
+  return errors;
+}
+
+const NUMBERED_REFERENCE_DIRS = Object.freeze(['scripts/hooks', 'hooks', 'rules', 'skills', 'agents']);
+const NUMBERED_REFERENCE_EXTENSIONS = Object.freeze(['.md', '.sh', '.js', '.json', '.toml', '.yaml', '.yml', '.txt', '.py']);
+
+function collectTextFiles(root, relDir, files = []) {
+  const absDir = path.join(root, relDir);
+  if (!fs.existsSync(absDir)) return files;
+  for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === '.git') continue;
+    const rel = `${relDir}/${entry.name}`;
+    if (entry.isDirectory()) {
+      collectTextFiles(root, rel, files);
+    } else if (entry.isFile() && NUMBERED_REFERENCE_EXTENSIONS.includes(path.extname(entry.name))) {
+      files.push(rel);
+    }
+  }
+  return files;
+}
+
+function checkNumberedRuleReferences(root) {
+  const errors = [];
+  const rulesDir = path.join(root, 'rules');
+  if (!fs.existsSync(rulesDir)) return errors;
+  const names = fs.readdirSync(rulesDir)
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => name.slice(0, -3).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (names.length === 0) return errors;
+  const pattern = new RegExp(`(?:${names.join('|')})(?:\\.md)?\`?\\s+rule\\s+\\d+`, 'i');
+  for (const dir of NUMBERED_REFERENCE_DIRS) {
+    for (const rel of collectTextFiles(root, dir)) {
+      fs.readFileSync(path.join(root, rel), 'utf8').split(/\r?\n/).forEach((line, idx) => {
+        const match = pattern.exec(line);
+        if (match) {
+          errors.push(`${rel}:${idx + 1}: numbered rule reference '${match[0]}' drifts when rules are reordered; cite the rule title instead of its number`);
+        }
+      });
+    }
+  }
+  return errors;
+}
+
+function checkHelpClaims(root) {
+  const errors = [];
+  const verdicts = new Map();
+  const helpExitsZero = (scriptRel) => {
+    if (!verdicts.has(scriptRel)) {
+      const result = spawnSync(process.execPath, [path.join(root, scriptRel), '--help'], {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 15000,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      verdicts.set(scriptRel, result.status === 0);
+    }
+    return verdicts.get(scriptRel);
+  };
+  for (const dir of ['rules', 'docs', 'skills']) {
+    for (const rel of collectTextFiles(root, dir).filter((file) => file.endsWith('.md'))) {
+      fs.readFileSync(path.join(root, rel), 'utf8').split(/\r?\n/).forEach((line, idx) => {
+        const helpAt = line.indexOf('--help');
+        if (helpAt < 0) return;
+        const scripts = [...line.slice(0, helpAt).matchAll(/[A-Za-z0-9_./-]+\.js\b/g)];
+        if (scripts.length === 0) return;
+        const scriptRel = scripts[scripts.length - 1][0];
+        if (!fs.existsSync(path.join(root, scriptRel)) || helpExitsZero(scriptRel)) return;
+        errors.push(`${rel}:${idx + 1}: doc claims '${scriptRel} --help' but it exits non-zero; add a --help that exits 0 or remove the claim`);
+      });
+    }
+  }
+  return errors;
+}
+
 function validateRepo(root = ROOT, options = {}) {
   const linkCheck = checkGuidanceLinks(root);
   const errors = [
@@ -311,6 +414,9 @@ function validateRepo(root = ROOT, options = {}) {
     ...linkCheck.errors,
     ...checkNoTrackedSuperpowers(root),
     ...checkInstallerTestClassification(root),
+    ...checkModelTierTable(root),
+    ...checkNumberedRuleReferences(root),
+    ...checkHelpClaims(root),
   ];
   if (options.commitRange) {
     errors.push(...checkCommitRange(root, options.commitRange));
@@ -356,6 +462,9 @@ module.exports = {
   checkGuidanceLinks,
   checkNoTrackedSuperpowers,
   checkInstallerTestClassification,
+  checkModelTierTable,
+  checkNumberedRuleReferences,
+  checkHelpClaims,
   validateCommitMessage,
   checkCommitRange,
   validateRepo,

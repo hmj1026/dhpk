@@ -457,7 +457,7 @@ test('missing, stale, or incomplete declarations cannot lower canonical content 
 });
 
 test('shared policy paths and declared unknown impact always retain full verification', () => {
-  withChangedFiles(['docs/testing-governance.md'], (plan) => {
+  withChangedFiles(['rules/dhpk-project-conventions.md'], (plan) => {
     assert.strictEqual(plan.mode, 'full');
     assert.strictEqual(plan.reason, 'shared-core-change');
   }, AVAILABLE_SUITES, () => 'wording');

@@ -2,8 +2,7 @@
 set -euo pipefail
 
 # Executable CI preflight for generated and release-shaped changes.
-# Replaces the manual shell recipe previously embedded in
-# docs/agent-guidance/plugin-development.md.
+# Replaces the manual shell recipe that was previously embedded in guidance prose.
 
 usage() {
   cat <<'EOF'

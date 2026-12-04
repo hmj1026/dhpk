@@ -13,8 +13,11 @@ Live model IDs, timeouts, and Codex projections are owned by `agents/*.md`, `man
 | `Explore` / `docs-lookup` | haiku @ low | Read-only search and lookup. |
 | `quick-worker` | haiku @ medium | Mechanical edits passing the admission gate in `agents/quick-worker.md`; do not pass `model: haiku` to a `fast-worker` dispatch. |
 | `fast-worker` / `tdd-guide` / `doc-updater` / `refactor-cleaner` / `build-resolver` | sonnet @ medium | Standard scoped implementation and verification. |
-| `code-reviewer` / `security-reviewer` / `database-reviewer` / `frontend-reviewer` / `migration-reviewer` / `doc-reviewer` / `silent-failure-hunter` | sonnet @ high | Advisory read-only reviews; escalate only on concrete high-risk triggers. |
-| `architect` / `deep-reasoner` / `planner` | opus @ high | Pre-impl architecture, unresolved root cause, or high-ambiguity planning. |
+| `code-reviewer` / `database-reviewer` / `frontend-reviewer` / `migration-reviewer` / `silent-failure-hunter` | sonnet @ medium | Advisory read-only reviews; escalate only on concrete high-risk triggers. |
+| `security-reviewer` | sonnet @ high | Advisory read-only security review. |
+| `doc-reviewer` | haiku @ medium | Advisory read-only documentation review. |
+| `architect` | fable @ medium | Pre-impl architecture and unresolved module or contract boundaries. |
+| `deep-reasoner` / `planner` | opus @ high | Unresolved root cause or high-ambiguity planning. |
 
 ## Architect vs deep-reasoner
 

@@ -1856,7 +1856,7 @@
       "sourcePath": "docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
       "kind": "dependency",
-      "sha256": "1aed8a2fbe6933f593b4e8330e2d383c616cae0fc77047597276fcfaefda3256"
+      "sha256": "68a128b8abd7ec2359dc667c5811ce426df3ffec86c628146bdb4601940d5439"
     },
     {
       "skillId": "flow-guide",
@@ -1960,7 +1960,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "kind": "entry",
-      "sha256": "1aed8a2fbe6933f593b4e8330e2d383c616cae0fc77047597276fcfaefda3256"
+      "sha256": "68a128b8abd7ec2359dc667c5811ce426df3ffec86c628146bdb4601940d5439"
     },
     {
       "skillId": "flow-guide",
@@ -2008,7 +2008,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
       "kind": "entry",
-      "sha256": "a594049dc003fea3ae830b071490011a8c4a860fe5a1b834f2d08c8cce2606a0"
+      "sha256": "9e2b7c965966076073cdecb0d9cde4b607c23cad085dccaee4efc43e41aafbad"
     },
     {
       "skillId": "flow-guide",
@@ -2024,7 +2024,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "kind": "entry",
-      "sha256": "04bbf2d70c13196489391bb40c16e6674c47cff2f0e761992b9a0162e46bdde7"
+      "sha256": "3581ed86aa2644bac410190084831f22d269a80a4d8c3ed31db14c0a0ca0ef07"
     },
     {
       "skillId": "flow-guide",
@@ -2144,7 +2144,7 @@
       "sourcePath": "skills/flow-guide/references/handoff-and-verification.md",
       "destination": "skills/flow-guide/references/handoff-and-verification.md",
       "kind": "entry",
-      "sha256": "72dec4f2d5a7616cbfbc31473d72b6e9a4740dc821cb6a19d98c11198784bac2"
+      "sha256": "7bc86ec240c8fd8100b98ce1c9d536703db8dc6d4853eeb9688ae4aefd48f8ee"
     },
     {
       "skillId": "flow-guide",
@@ -2920,7 +2920,7 @@
       "sourcePath": "skills/lesson-learn/references/categories.md",
       "destination": "skills/lesson-learn/references/categories.md",
       "kind": "entry",
-      "sha256": "ecd65dc3885fa666b41a5695d37dcc5e69c8c82a158e7b400698845eaceb4370"
+      "sha256": "8bd812c98f95be2cac53c70bc7eb66d6c19bc8787911a907adef8c74852a82f8"
     },
     {
       "skillId": "lesson-learn",

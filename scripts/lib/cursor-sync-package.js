@@ -319,8 +319,8 @@ function materializeCursorSyncTree({ inventory, root, outDir }) {
   const { groups, outDir: resolvedOut, root: resolvedRoot } = compiled;
   preflightOwnership({ inventory, outDir: resolvedOut, names: groups.map((group) => group.name) });
   fs.mkdirSync(resolvedOut, { recursive: true });
-  // One store session per owned subdirectory; cursor/AGENTS.md and
-  // cursor/guidance.md are siblings of the publish roots and never touched.
+  // One store session per owned subdirectory; cursor/AGENTS.md is a sibling
+  // of the publish roots and never touched.
   // Phase 1 renders, writes, stages and validates every group without
   // activating; phase 2 activates them in sequence.  Any phase-1 failure aborts
   // every open session, so no subdirectory changes.  Remaining risk: an I/O
