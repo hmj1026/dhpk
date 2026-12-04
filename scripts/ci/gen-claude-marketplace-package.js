@@ -38,6 +38,9 @@ const PACKAGE_PATHS = [
   'templates',
 ];
 
+// Canonical files that apply only when developing dhpk; they never ship in a consumer package.
+const MAINTAINER_ONLY_PACKAGE_PATHS = ['rules/dhpk-project-conventions.md'];
+
 // Files the Directory Plugin adds at its root: [destination, source in the checkout].
 const DIRECTORY_ROOT_FILES = [
   ['README.md', 'distribution/directory-plugin/README.md'],
@@ -123,6 +126,7 @@ function addFile(files, destination, content, executable) {
 
 function collectPhysicalEntry(source, destination, root, files) {
   const relative = path.relative(root, source).split(path.sep).join('/');
+  if (MAINTAINER_ONLY_PACKAGE_PATHS.includes(relative)) return;
   if (['docs/design', 'docs/evidence', 'docs/knowledge'].some((local) =>
     relative === local || relative.startsWith(`${local}/`))) return;
   const stat = fs.lstatSync(source);
@@ -480,7 +484,7 @@ function check({ root = ROOT, out = DEFAULT_OUTPUT, kind = 'core' } = {}) {
     const expected = fingerprint(expectedRoot);
     const actual = fingerprint(output);
     if (expected !== actual) {
-      return { ok: false, output, expected, actual, error: 'generated Claude marketplace package is out of date' };
+      return { ok: false, output, expected, actual, error: 'generated Claude marketplace package is out of date; after merging develop, resolve dist/ conflicts with `git checkout --theirs -- dist` (develop\'s side), then run npm run gen:fixpoint' };
     }
     if (kind === 'directory') {
       const gate = validateDirectoryPlugin(output, { root });

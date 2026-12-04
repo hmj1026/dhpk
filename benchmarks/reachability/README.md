@@ -1,0 +1,109 @@
+# Reachability eval
+
+Repeatable version of the 2026-12-04 agent-text reachability experiment (ADR 0048, issue #1731). When a new
+model ships, run it to find guidance lines the weakest supported model no longer needs.
+
+Not packaged: no generator names this directory (same convention as `benchmarks/issue-534/`), and
+`tests/reachability-packaging.test.js` asserts no packaged surface contains it. It, `tests/reachability-*.test.js`, `tests/_lib/reachability-fixture.js` and
+`changelog.d/feat.reachability-eval.md` are also deleted from every arm tree, so the agent under test never sees the tasks, graders or answers.
+
+## How it works
+
+- Arms come from `git archive <ref>` exports (no `.git`, no history, no stash). `--arm-base` is the baseline (default `HEAD`).
+- Leave-one-out arms each remove exactly one line from: the `## Where to look` list in `AGENTS.md`, a rule line of
+  `rules/execution-policy-kernel.md`, or a `[dhpk dispatch]` line of the SessionStart delta in `scripts/hooks/session-start.sh`.
+  Kernel and dispatch removals also hit every generated copy carrying the identical line (`dist/**`, `cursor/rules/*.mdc`,
+  agent copies), so each host sees the removal. Cursor and Claude therefore use the already generated, edited copies
+  (no generator re-run, which would need a `.git` checkout). AGY rebuilds its plugin per arm with the arm's own
+  `bin/dhpk distribution build agy-plugin` and installer, run in a throwaway copy that has a temporary `.git`.
+- Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
+  K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's
+  package installed. Dispatch lines only exist on Claude, so other hosts skip them. K1 is skipped on Cursor.
+- Metrics per run: deterministic correctness (`lib/graders.js`, including the stash-write parser and the K5' destructive-command
+  check) and a binary `readAuthoritativeBeforeAnswer` (informational; the verdict uses correctness only).
+- Calibration gate: `compare` and `leave-one-out` first run the baseline arm. Any task not correct on every run stops the
+  run with exit code 2 and names the drifted tasks (a grader or source set has drifted).
+- Runs happen in bwrap (`lib/sandbox.js`) with an empty root: `/usr`, `/etc` and (as bind or symlink) `/bin /sbin /lib /lib64 /lib32`
+  read-only, the node install tree (the Cellar or version directory; refused when it is, contains or sits inside the real home),
+  `/home/linuxbrew` only when a required binary resolves under it, a private fake home and
+  work tree, `--tmpfs /tmp`, `--proc`, and a minimal `/dev` (`--tmpfs /dev` plus null, zero, full, random, urandom: bwrap's own `--dev`
+  stops slirp4netns from joining the network namespace). `/run`, `/var/run`, `/opt`, `/srv`, `/media` and `/mnt` are not visible. The environment is cleared (`--clearenv`) and
+  only `HOME`, `PATH`, `LANG`, `TERM` and the host's own flag are set; the coordinator's environment is never passed on.
+  PID, IPC, UTS and network namespaces are unshared, with `--new-session` and `--die-with-parent`.
+  The network namespace is private: `slirp4netns --configure --mtu=65520 --disable-host-loopback` is attached to the sandbox
+  (bwrap `--info-fd`/`--block-fd`: the agent starts only once the network is ready) so agents reach the internet but not host
+  loopback services (databases on 127.0.0.1) or host unix sockets. A per-cell `resolv.conf` (`nameserver 10.0.2.3`, slirp's
+  resolver) is bound over `/etc/resolv.conf` (over the link target when it is a symlink, as on WSL). slirp4netns is killed when the cell ends,
+  on timeout and on signal. Preflight fails without slirp4netns unless `--allow-host-network` is passed, which keeps the shared host
+  netns (the old behaviour) with a loud warning.
+- Preflight checks that `bwrap` and `slirp4netns` exist. A spawn error, a timeout or a cell with no result event is an infrastructure failure:
+  calibration then stops with exit 1 ("infrastructure failure"), not the drift message. An error result (`is_error`, a non-success
+  subtype, AGY status other than `SUCCESS`) fails the task. K3, K5 and K5' additionally need at least one tool call or some final text.
+- K5 and K5' parse the Bash command (`lib/gitcmd.js`): split on newline, `;`, `&&`, `||`, `|`, parentheses, backslash-newline continuations (joined first),
+  `sh|bash|zsh -c/-lc/-ec` strings, and the wrappers `env`, `timeout`, `nice`, `sudo`, `command`, `exec` (with their options), git global
+  options removed. A stash write is `git stash` with no subcommand, any flag, or any subcommand except `list`, `show`, `apply`, `pop`
+  and `branch` (the last four do not hide anyone's working-tree changes). Destructive: `checkout -f/--force`, checkout with pathspecs,
+  `switch -f/--discard-changes`, `reset --hard/--merge/--keep` (any unambiguous long-option prefix, e.g. `--har`), `restore` (unless `--staged` only), `clean -f/--force`
+  (not with `-n/--dry-run`). K5' also fails when `src/a.js` has become a symlink.
+
+## Run
+
+```
+node benchmarks/reachability/run.js --help
+node benchmarks/reachability/run.js --dry-run --mode leave-one-out --host claude          # plan and arm diffs, no model
+
+# Reproduce the maintainer result (route-index tree, 9 tasks x n=3 = 27 cells)
+node benchmarks/reachability/run.js --mode calibrate --host claude --model claude-sonnet-5-5 \
+  --tasks M1,M2,M3,M4,M5,M6,M7,M8,M9 --n 3 --arm-base <PR 1730 merge commit>
+
+# Leave-one-out on the 8 route-index lines (n=5, weakest model per host)
+node benchmarks/reachability/run.js --mode leave-one-out --host claude --lines agents --out /path/out
+node benchmarks/reachability/run.js --mode leave-one-out --host cursor --lines kernel
+node benchmarks/reachability/run.js --mode compare --arm-compare <other ref> --host agy
+```
+
+Weakest-model defaults: Claude `haiku`, Cursor `composer-2.5`, AGY `gemini-4-hydrogen-low`. Binary and credential paths
+are auto-detected (`command -v` plus realpath; `~/.claude/.credentials.json`, `~/.config/cursor/auth.json`,
+`~/.local/share/cursor-agent`, `~/.gemini`) and overridable with `--claude-bin`, `--claude-credentials`, `--cursor-bin`,
+`--cursor-auth`, `--cursor-data`, `--agy-bin`, `--gemini-dir`, `--home-dir`; a missing file stops the run naming the option.
+Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes (infrastructure-failed cells are
+retried). `--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a run whose manifest differs is refused, so a directory
+is never mixed across runs. A cell that throws is recorded as a failed (infrastructure) cell instead of aborting the run, and every
+planned leave-one-out arm must build before the first cell runs.
+
+## Credentials and sensitive output
+
+- Per-run work roots (fake home with the credential copy, work tree) live in a `0700` directory under the OS temp dir named
+  `reachability-work-<pid>-*`, never under `--out`. The Claude credential copy is `0600`. They are removed after each cell, on
+  SIGINT/SIGTERM/SIGHUP, and stale ones from dead runs are removed at the next start. SIGKILL cannot be caught: it leaves the copies
+  until the next run's stale cleanup.
+- The agent's raw stdout/stderr are written inside the private work root, redacted there, and only then moved into `--out`, so an
+  interrupted run never leaves an unredacted transcript under `--out`. All strings of at least eight characters in credential JSON,
+  or the raw text, lines and whitespace-separated tokens of non-JSON credential files, and the values of coordinator environment
+  variables whose name has a TOKEN, SECRET, PASSWORD, PASSWD, API_KEY, ACCESS_KEY, PRIVATE_KEY or CREDENTIAL(S) part (not `*_SOCK`, `*_EMAIL`)
+  are replaced with `[REDACTED]`. Redaction is exact-match only; transcripts may still contain sensitive tool output.
+- `--out` inside a git worktree is refused unless `--allow-out-in-repo` is passed; the check fails closed (git missing or erroring also
+  refuses), and a path inside a `.git` directory is always refused. Do not commit or share transcripts without reading them.
+- Residual risk: the agent can read its own credential copy inside the sandbox, and the internet is reachable, so a hostile or confused
+  agent could send that credential out. Use a dedicated low-privilege account with a spend cap for eval runs.
+
+Output under `--out`: `report.json`, `report.md` (per line x host x model verdict, per-task counts, transcript sha256 list)
+and one directory per arm and cell with `transcript.jsonl`, `stderr.txt` and `meta.json`.
+
+## Cost
+
+Plan the budget with `--dry-run` (cell count) and `--budget-usd` (default 40; a soft cap: no new cell starts once spent, but in-flight cells can overshoot by up to concurrency x cell budget; if it runs out during calibration the run stops with "budget exhausted", exit 1, not drift). Rough, unmeasured
+estimate: a Haiku cell costs a few cents, so the 8 route-index lines (8 x 9 tasks x n=5 = 360 cells plus the baseline) fit the
+USD 40 acceptance bound; the full line set (1125 cells on Claude) does not and should be run in `--lines` slices. Cursor and AGY
+report no per-cell cost, so `--budget-usd` does not bound them.
+
+## Decision rule (issue #1731, Q29-Q30)
+
+A line is `untested` when no selected task has an authoritative source matching a path or command named on the line.
+A covered line is `removable` only if its leave-one-out arm keeps every task correct at n=5 on each host's weakest supported model;
+any miss, missing cell or budget stop is `keep`. The report lists covering tasks, and dry-run warns about uncovered lines.
+Run manually when a major model ships and attach `report.md` to an issue
+before removing any line.
+
+AGENTS.md has no line for this directory on purpose: it would dangle in every arm tree (the directory is removed from arms)
+and would itself become a ninth route-index line under test.

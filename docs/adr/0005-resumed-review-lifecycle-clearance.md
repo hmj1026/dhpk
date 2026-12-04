@@ -1,10 +1,10 @@
 # Separate resumed-review lifecycle clearance from approval
 
-Status: accepted
+Status: superseded by [0026](0026-remove-review-gate.md)
 
-The lifecycle-clearance separation remains accepted. ADR-0014 supersedes this
-ADR's target reviewer-verdict vocabulary; existing Sentinel adapters retain the
-current compatibility mapping until migration.
+The Sentinel lifecycle-clearance mechanism (`subagent-stop-verify.sh` /
+`stop-review-reconcile.sh` `.pending-*` clearance) was removed by ADR-0026.
+Retained for historical context only.
 
 ## Context
 

@@ -38,7 +38,7 @@ CI workflows):
 Implementation agents carry the highest context pressure (exploration, editing,
 debugging). Review agents receive a bounded diff and carry the lowest pressure.
 Route genuine judgment-level `coding-standard` rules (`L4`) to the reviewer /
-`CODING_STANDARDS.md` (or repository equivalent) rather than always-loaded
+the repository's coding-standards document or reviewer rules rather than always-loaded
 `AGENTS.md` / `CLAUDE.md`.
 
 ## Steering File & Writing Hygiene (Repo + User-Global)

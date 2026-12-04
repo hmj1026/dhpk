@@ -21,7 +21,7 @@ DHPK_JS_VENDOR_GLOBS=()
 _dhpk_js_config_loaded=0
 
 _dhpk_js_parse_module_yaml() {
-    python3 - "$1" <<'PY' 2>/dev/null || true
+    python3 -I -S - "$1" <<'PY' 2>/dev/null || true
 import sys
 try:
     with open(sys.argv[1]) as f:

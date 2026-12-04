@@ -3,13 +3,17 @@
 
 // Zero-dependency JavaScript guardrail. Every tracked or new .js/.cjs file
 // must parse as CommonJS; tests must not embed the current package version
-// except for a same-line `dhpk:historical-version-fixture` annotation. Modules
-// with a line-start `// dhpk:read-only-planner`
-// comment observe untrusted on-disk state, so they read through descriptors opened
-// with O_NOFOLLOW and never write, spawn, or call readFileSync (which follows
-// a symlink swapped in after lstat). The planner check is lexical: it names
-// banned APIs wherever they appear, so keep them out of planner comments too.
-// See CODING_STANDARDS.md.
+// except for a same-line `dhpk:historical-version-fixture` annotation.
+// Modules with a line-start `// dhpk:read-only-planner` comment observe
+// untrusted on-disk state: they read through descriptors opened with O_NOFOLLOW
+// and validated with fstatSync, never write/spawn/call readFileSync, and must
+// not return raw error.message in summary/detail fields. Semantic invariants:
+// return BLOCKED with stable uppercase code (never throw), keep non-READY
+// actions preserve-only, and bound per-call work with named constants.
+// Modules with a line-start `// dhpk:json-cli` comment must set process.exitCode
+// instead of calling process.exit() so piped JSON stdout drains cleanly. The
+// marker covers internal JSON CLIs; public consumer entrypoints stay in the
+// explicit registry of scripts/ci/validate-json-cli-termination.js.
 //
 //   node scripts/ci/validate-js-guardrails.js
 
@@ -20,6 +24,8 @@ const vm = require('node:vm');
 
 const PLANNER_MARKER = 'dhpk:read-only-planner';
 const PLANNER_MARKER_LINE = new RegExp(`^// ${PLANNER_MARKER}\\b`, 'm');
+const JSON_CLI_MARKER = 'dhpk:json-cli';
+const JSON_CLI_MARKER_LINE = new RegExp(`^// ${JSON_CLI_MARKER}\\b`, 'm');
 const HISTORICAL_VERSION_FIXTURE_MARKER = 'dhpk:historical-version-fixture';
 const RUNTIME_GUIDANCE_MARKER_LINE = /^\/\/ dhpk:runtime-guidance-test\b/m;
 const CONTENT_READER = /\b(?:readFileSync|readFile|createReadStream)\b/;
@@ -37,7 +43,20 @@ const PLANNER_RULES = [
   { pattern: /\bO_(WRONLY|RDWR|CREAT|TRUNC|APPEND)\b/, message: 'read-only planner opens a file for writing' },
   { pattern: /\bopenSync\s*\([^,)]*,\s*['"](?!r['"])[^'"]*['"]/, message: 'read-only planner opens a file for writing' },
   { pattern: /['"](node:)?child_process['"]/, message: 'read-only planner spawns processes' },
+  { pattern: /\b(?:summary|detail)\s*:[^\n;]*\b(?:err|error)\.message\b/, message: 'read-only planner exposes raw error.message in summary/detail; return a sanitized message' },
 ];
+
+function plannerOpenContractErrors(relativePath, source) {
+  if (!/\bopenSync\b/.test(source)) return [];
+  const errors = [];
+  if (!/\bO_NOFOLLOW\b/.test(source)) {
+    errors.push(`${relativePath}: read-only planner uses openSync without O_NOFOLLOW`);
+  }
+  if (!/\bfstatSync\b/.test(source)) {
+    errors.push(`${relativePath}: read-only planner uses openSync without fstatSync descriptor validation`);
+  }
+  return errors;
+}
 
 function listFiles(root) {
   const output = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.js', '*.cjs'], {
@@ -59,9 +78,12 @@ function syntaxError(relativePath, source) {
 }
 
 function plannerErrors(relativePath, source) {
-  return PLANNER_RULES
-    .filter((rule) => rule.pattern.test(source))
-    .map((rule) => `${relativePath}: ${rule.message}`);
+  return [
+    ...PLANNER_RULES
+      .filter((rule) => rule.pattern.test(source))
+      .map((rule) => `${relativePath}: ${rule.message}`),
+    ...plannerOpenContractErrors(relativePath, source),
+  ];
 }
 
 function currentVersionLiteralErrors(relativePath, source, version) {
@@ -116,6 +138,9 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
     }
     if (testFiles.has(relativePath) && RUNTIME_GUIDANCE_MARKER_LINE.test(source) && CONTENT_READER.test(source)) {
       errors.push(`${relativePath}: runtime-guidance test uses a raw content reader; exercise runtime behavior, shared metadata parsers, or resource existence instead`);
+    }
+    if (JSON_CLI_MARKER_LINE.test(source) && /\bprocess\.exit\s*\(/.test(source)) {
+      errors.push(`${relativePath}: json-cli module calls process.exit(); set process.exitCode so piped stdout can drain`);
     }
     if (!PLANNER_MARKER_LINE.test(source)) continue;
     stats.plannerFiles.push(relativePath);

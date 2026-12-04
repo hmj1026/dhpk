@@ -43,6 +43,7 @@ test('Flow Drive publishes only its portable native task contract', () => {
     'agents/openai.yaml',
     'distribution.yaml',
     'references/migration.md',
+    'references/production-diagnosability.md',
   ]);
 });
 

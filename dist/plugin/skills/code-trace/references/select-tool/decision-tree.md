@@ -19,6 +19,8 @@ This local card owns tool selection for this skill. Tools are external capabilit
 | Past decisions (cross-session) | claude-mem `smart_search` / `search` | `get_observations([IDs])` |
 | Plain text / comments / docs | `Grep` | — |
 
+GitNexus gates and index recovery: [gitnexus-runbook.md](gitnexus-runbook.md).
+
 ## Tie-breakers
 
 1. **cx > gitnexus** when both apply (cheaper, local, no MCP round-trip)

@@ -5,6 +5,31 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
 
+const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <evidence.json> [--execute]
+
+Verifies a PR against delivery evidence and hosted checks. Read-only unless --execute is given,
+which merges the exact head after a second validation.
+
+Flags:
+  --repo      GitHub owner/name
+  --pr        PR number
+  --head      Expected PR head SHA (40 lowercase hex characters)
+  --evidence  Path to the evidence JSON file
+  --execute   Merge with --match-head-commit after validation (default: read-only)
+  --help      Print this help and exit 0
+
+Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals --head:
+  schema    "dhpk.delivery-evidence.v1"
+  headSha   head SHA
+  local     {headSha, status: "PASS", command, logPath}
+  review    {headSha, status: "APPROVE", reviewers: [non-empty strings], reportPath}
+  metadata  {title, bodySha256: 64 hex characters}
+  logPath and reportPath are non-empty files, resolved relative to the evidence file.
+
+Exit codes:
+  0  PASS (read-only validation, or merge confirmed)
+  2  BLOCKED (bad arguments, invalid evidence, failed gate; message on stderr)`;
+
 function requireGate(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -180,6 +205,10 @@ function validate(opts) {
 }
 
 function main() {
+  if (process.argv.length === 3 && process.argv[2] === '--help') {
+    console.log(HELP);
+    return;
+  }
   const opts = options(process.argv.slice(2));
   validate(opts);
   if (!opts['--execute']) {

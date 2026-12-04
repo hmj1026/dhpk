@@ -51,7 +51,7 @@ extract_tool_input() {
         out="$(printf '%s' "$payload" | jq -r ".tool_input.${field} // empty" 2>/dev/null || true)"
     fi
     if [ -z "$out" ] && command -v python3 >/dev/null 2>&1; then
-        out="$(printf '%s' "$payload" | FIELD="$field" python3 -c '
+        out="$(printf '%s' "$payload" | FIELD="$field" python3 -I -S -c '
 import sys, os, json
 try:
     d = json.load(sys.stdin)
@@ -80,7 +80,7 @@ extract_top_field() {
         out="$(printf '%s' "$payload" | jq -r ".${field} // empty" 2>/dev/null || true)"
     fi
     if [ -z "$out" ] && command -v python3 >/dev/null 2>&1; then
-        out="$(printf '%s' "$payload" | FIELD="$field" python3 -c '
+        out="$(printf '%s' "$payload" | FIELD="$field" python3 -I -S -c '
 import sys, os, json
 try:
     d = json.load(sys.stdin)

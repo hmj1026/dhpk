@@ -253,6 +253,20 @@ test('missing optional fields remain non-fatal on the default run', () => {
   }
 });
 
+test('plugin-ignored agent frontmatter keys fail the validator', () => {
+  const tmp = makeTempRepo();
+  try {
+    for (const [key, value] of [['hooks', 'none'], ['mcpServers', 'none'], ['permissionMode', 'default']]) {
+      writeAgent(tmp, agentFrontmatter({ effort: 'medium', [key]: value }));
+      const result = runValidator(tmp);
+      assert.strictEqual(result.status, 1, result.out);
+      assert.match(result.out, new RegExp(`architect\\.md — frontmatter key '${key}' is ignored on plugin-shipped agents`));
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('explicitly empty optional fields fail only in strict mode', () => {
   const tmp = makeTempRepo();
   try {

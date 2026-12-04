@@ -74,7 +74,20 @@ function planInputs(argv, classification) {
   };
 }
 
+const HELP = [
+  'usage: node scripts/ci/ci-plan.js <command> [options]',
+  'Decides CI jobs and tests per change. Commands: plan (default), validate, aggregate.',
+  '- New test files need no registration: tests/run-all.js discovers every tests/**/*.test.js except _lib/ and on-demand/.',
+  "- A PR body may carry exactly one fenced dhpk-ci-classification JSON block declaring each changed path's kind.",
+  '- A missing or invalid declaration produces the full plan: all jobs, all tests.',
+  '',
+].join('\n');
+
 function main(argv = process.argv.slice(2)) {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    process.stdout.write(HELP);
+    return 0;
+  }
   const command = argv[0] || 'plan';
   if (command !== 'validate' && hasValidateOnlyOptions(argv)) {
     throw new Error('--surface, --surfaces, and --require-clean are only supported by validate');

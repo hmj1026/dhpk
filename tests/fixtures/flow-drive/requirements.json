@@ -234,7 +234,6 @@
   ],
   "source_mapping_is_execution_evidence": false,
   "public_scenario_source": "https://github.com/hmj1026/dhpk/issues/917",
-  "acceptance_record": "docs/contracts/flow-drive-acceptance.md",
   "acceptance_status_contract": {
     "statuses": [
       "PASS",

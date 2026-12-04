@@ -58,11 +58,11 @@ test('no configured modules prints only the dispatch delta and creates no lifecy
   }
 });
 
-test('dispatch delta is 4-6 lines, points at the model-economics SSOT, and carries the dispatch rules', () => {
+test('dispatch delta is 4-7 lines, points at the model-economics SSOT, and carries the dispatch rules', () => {
   const { scratch, res } = runInScratch('');
   try {
     const delta = res.stdout.split(/\r?\n/).filter((line) => line.startsWith(DELTA_PREFIX));
-    assert.ok(delta.length >= 4 && delta.length <= 6, `delta has ${delta.length} lines`);
+    assert.ok(delta.length >= 4 && delta.length <= 7, `delta has ${delta.length} lines`);
     const text = delta.join('\n');
     assert.ok(text.includes('rules/model-economics.md'), 'missing SSOT pointer');
     assert.ok(text.includes('Explore') && text.includes('model: "haiku"') && text.includes('effort: "low"'), text);
@@ -70,11 +70,13 @@ test('dispatch delta is 4-6 lines, points at the model-economics SSOT, and carri
     for (const role of ['code-reviewer', 'fast-worker', 'docs-writer', 'qa-executor']) {
       assert.ok(text.includes(role), `missing ${role}`);
     }
-    assert.ok(delta.some((line) => line.includes('literal sweep') && line.includes('quick-worker') && line.includes('haiku')), text);
-    // #1298: dispatch-time role decision, compact, with rule 7 and the 3rd-raise ask.
+    assert.ok(!text.includes('quick-worker'), 'quick-worker is explicit-only and must not be routed in the delta');
+    assert.ok(delta.some((line) => /never stash, checkout, reset, or overwrite changes you did not make on your own initiative; on an explicit user request, first say they are not yours and offer a separate worktree, then comply/i.test(line)), text);
+    assert.ok(delta.some((line) => line.includes('verify-handoff') && line.includes('${CLAUDE_PLUGIN_ROOT}/scripts/cli-dispatch/verify-handoff.js') && line.includes('sha256')), text);
+    // #1298: dispatch-time role decision, compact, with the raise rule and the 3rd-raise ask.
     assert.ok(delta.some((line) => line.includes('structure decision') && line.includes('architect')
       && line.includes('deep-reasoner') && line.includes('Role Default')
-      && line.includes('model-economics rule 7') && line.includes('3rd raise')), text);
+      && line.includes('Raise effort before changing roles') && line.includes('3rd raise')), text);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

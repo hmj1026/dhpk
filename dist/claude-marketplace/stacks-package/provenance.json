@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "592e3806a84698edf91320e62d2a64da218124c12471f99fee4734cb139850c8"
+      "sha256": "3cc52284ef124d8a224e67f1b98d7546da7a145ee261fdfefd784f76711b408a"
     },
     {
       "destination": "LICENSE",
@@ -63,7 +63,7 @@
     },
     {
       "destination": "modules/js/hooks/_lib/js-tier-detect.sh",
-      "sha256": "89389d4964087f1647cf315eeee6bde7fbdc5ebd43347401a357ade4ea5feb18"
+      "sha256": "856cef91c715c72b3bf098eebe2d684934a6330106585c3104152a2ebd252dc1"
     },
     {
       "destination": "modules/js/hooks/post-edit-js-lint.sh",
@@ -1023,7 +1023,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "4fbddaf3771a407ee8d756b92c53d8417718cf4cdbe962185ac3cc69295ae47c"
+      "sha256": "7e901ae700b2cc88243ae1b0426080f150be0e5529e838f142a63eaae10accd1"
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",
@@ -1079,7 +1079,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/load-project-config.sh",
-      "sha256": "5edf1991e431829d9013243e86f05b06a94217d1fd2cab6e65c0fe5595dd501a"
+      "sha256": "6bdf5e6e823b528005869e09c471f3556c26d0bf5bd8f3567c9062e2e0448d53"
     },
     {
       "destination": "scripts/hooks/_lib/modules.sh",
@@ -1087,7 +1087,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/payload.sh",
-      "sha256": "2a865d2a75f24da4039fe259d9cfa6d5e455a78c699af863472f4608a687c3a4"
+      "sha256": "a50ed823e953aceb7da88f1d5b347e82bbbcc9699b5cf4a52a79e4a7fbf34431"
     },
     {
       "destination": "scripts/hooks/_lib/plugin-root.sh",
@@ -1111,7 +1111,7 @@
     },
     {
       "destination": "scripts/hooks/stacks-session-start.sh",
-      "sha256": "42e8ec754af9fee339d348212e9d2b73c33d3f980ad869b897e1f5faf9e788ef"
+      "sha256": "7aec4ab369754435b7f8fa8be681b60d1bc2911a639e757df8acc7275ba0bad9"
     },
     {
       "destination": "skills/js-static-checks/SKILL.md",

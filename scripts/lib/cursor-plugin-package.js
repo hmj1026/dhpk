@@ -52,7 +52,7 @@ const { hostPackageAdapter, publishHostPackage, skillEntryFields } = require('./
 const { sanitizeMarkdownLinks } = require('./markdown-link-sanitizer');
 const { bindSurfaceSelection } = require('./capability-bundle-selection');
 const { runtimeSupportSkillIds } = require('./internal-runtime-skills');
-const { RULE_ACTIVATION_MAP, canonicalRulePath } = require('./rule-activation-map');
+const { RULE_ACTIVATION_MAP, canonicalRulePath, isMaintainerOnlyRule } = require('./rule-activation-map');
 const { collectStandalonePackageAssets, collectNativeAgentTrapAssets } = require('./standalone-package-assets');
 const { cursorNativeAgentClosureErrors, rewriteCursorNativeSupportBody } = require('./native-agent-support');
 const { compileMarketplaceSkillContent } = require('./marketplace-skill-content');
@@ -576,6 +576,7 @@ function collectAdaptedCursorDocuments(sourceDir, destinationDir, kind, transfor
   const names = [];
   for (const source of listComponentFiles(sourceDir, COMPONENT_EXTENSIONS[kind])) {
     const name = path.basename(source);
+    if (kind === 'rules' && isMaintainerOnlyRule(name)) continue;
     const sourceStat = fs.statSync(source);
     const adapted = adaptNativeDocument(
       traversalBudget.readFile(source, sourceStat).toString('utf8'),

@@ -87,7 +87,7 @@ ldb_record() {
            >> "$file" 2>/dev/null || true
     elif command -v python3 >/dev/null 2>&1; then
         TS="$ts" EPOCH="$epoch" KIND="$kind" SIG="$sig" DETAIL="$detail" WEIGHT="$weight" \
-        python3 -c '
+        python3 -I -S -c '
 import os, json
 rec = {
     "ts": os.environ["TS"],

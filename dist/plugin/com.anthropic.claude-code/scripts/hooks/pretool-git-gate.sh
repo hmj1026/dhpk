@@ -21,10 +21,9 @@ payload="$(dhpk_read_payload)"
 [ -z "$payload" ] && exit 0
 
 _cmd="$(extract_tool_input command "$payload")"
-[ -z "$_cmd" ] && exit 0
 
 # Fast hit when pre-bash-dispatch.sh already ran command_gate.py for exact (_cmd, $PWD).
-if dhpk_gate_parse_envelope "$_cmd"; then
+if [ -n "$_cmd" ] && dhpk_gate_parse_envelope "$_cmd"; then
     [ -n "${DHPK_GATE_GIT_ERR:-}" ] && dhpk_decode_octal "$DHPK_GATE_GIT_ERR" >&2
     [ -n "${DHPK_GATE_GIT_OUT:-}" ] && dhpk_decode_octal "$DHPK_GATE_GIT_OUT"
     if [ "${DHPK_GATE_GIT_RC:-0}" != "0" ]; then
@@ -39,7 +38,7 @@ if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$_GATE_PY" ]; then
     exit 2
 fi
 
-printf '%s' "$payload" | python3 "$_GATE_PY" --mode git-gate
+printf '%s' "$payload" | python3 -I -S "$_GATE_PY" --mode git-gate
 rc=$?
 [ "$rc" -ne 0 ] && exit 2
 exit 0

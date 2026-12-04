@@ -38,6 +38,10 @@
         "destination": "references/execution-bundle/docs/subagent-prompt-template.md"
       },
       {
+        "source": "skills/flow-guide/references/anti-loop.md",
+        "destination": "references/execution-bundle/skills/flow-guide/references/anti-loop.md"
+      },
+      {
         "source": "skills/flow-guide/references/invocation-precedence.md",
         "destination": "references/execution-bundle/skills/flow-guide/references/invocation-precedence.md"
       },

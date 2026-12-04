@@ -351,4 +351,13 @@ test('empty artifacts block and unsafe or duplicate CLI arguments never reach gh
   assert.deepStrictEqual(calls(fixture), []);
 }));
 
+test('--help prints usage, flags, evidence schema, and exit codes with exit 0', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', timeout: 10000 });
+  assert.strictEqual(result.status, 0, result.stderr);
+  for (const text of ['--repo', '--pr', '--head', '--evidence', '--execute', 'dhpk.delivery-evidence.v1', 'bodySha256', 'reviewers', 'Exit codes:']) {
+    assert.ok(result.stdout.includes(text), `help missing ${text}`);
+  }
+  assert.ok(!result.stdout.includes(ROOT), 'help must not leak the checkout path');
+});
+
 run('maintainer-delivery-gate');

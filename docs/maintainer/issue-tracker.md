@@ -1,0 +1,32 @@
+# Maintainer issue tracker
+
+dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; use `gh` (repo inferred from the clone).
+
+## Rules
+
+- Create or comment with `--body-file -` and stream the body through a single-quoted heredoc. Keep shell-sensitive Markdown out of `--body`.
+- A merge into `develop` leaves `Closes #N` issues open. Close only when the delivery task says so.
+- Close in two steps: stream the closing evidence as a comment (`gh issue comment <n> --body-file -`), then `gh issue close <n> --reason completed` with no inline comment.
+- PRs are not a triage surface; "publish to the issue tracker" means a GitHub issue.
+- Read with `gh issue view <n> --comments`. Read an "Agent Brief" comment before the body; it supersedes it.
+- Durable full snapshot: `node scripts/maintainer/issue-snapshot.js --repo OWNER/REPO --issue N --out <absolute path>`.
+
+## Triage labels
+
+Labels record triage state. They grant no authorization for implementation, external writes, shared-data changes, deploy, merge, or release.
+
+| Label | Meaning |
+| --- | --- |
+| `needs-triage` | A maintainer must evaluate the issue. Clear after evaluation. |
+| `needs-info` | Waiting on the reporter after a specific question. Keep only while outstanding. |
+| `ready-for-agent` | Target, scope, acceptance evidence, inputs, and stop conditions are specified for unattended work. |
+| `ready-for-human` | A person must implement it; record the reason. |
+| `wontfix` | Will not be worked on; record the reason. Does not close the issue by itself. |
+
+## Wayfinder
+
+- Map: one issue labelled `wayfinder:map` (Notes, Decisions-so-far, Fog).
+- Child: a sub-issue of the map, labelled `wayfinder:<research|prototype|grilling|task>`. Without sub-issues, list it in the map body and start the child body with `Part of #<map>`.
+- `blocked_by`: `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>` (database id from `gh api repos/<owner>/<repo>/issues/<n> --jq .id`). Fallback: a `Blocked by: #<n>` line atop the child. Unblocked when every blocker is closed.
+- Frontier: open children with no open blocker and no assignee, in map order. Claim with `gh issue edit <n> --add-assignee @me`.
+- Resolve: comment the answer, close the child, then append a pointer to the map's Decisions-so-far.

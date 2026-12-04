@@ -32,5 +32,5 @@ while IFS=$'\t' read -r tag first second; do
         WARN) echo "[stacks-session-start] WARN: $first" >&2 ;;
         MODULE) echo "[stacks-session-start] module enabled: $first — $second" ;;
     esac
-done < <(python3 "$PLUGIN_ROOT/scripts/hooks/_lib/activate-modules.py" "$PLUGIN_ROOT" "$MODULES" 2>/dev/null)
+done < <(python3 -I -S "$PLUGIN_ROOT/scripts/hooks/_lib/activate-modules.py" "$PLUGIN_ROOT" "$MODULES" 2>/dev/null)
 exit 0

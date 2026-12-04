@@ -51,7 +51,7 @@ Observed in a 7-day dispatch retrospective (2026-10-31, 278 subagent runs; local
 ## Recoverable run checkpoint
 
 For dhpk maintainer delivery with an exclusive, recoverable verification run,
-use the [maintainer delivery guide](https://github.com/hmj1026/dhpk/blob/develop/docs/agent-guidance/maintainer-delivery.md#verification-run).
+run the maintainer `verification-run.js` helper with `--help` for the run subcommands and flags.
 
 For a long verification, update one run-specific record under the ignored
 `docs/evidence/` directory when the command starts, when its status changes,
