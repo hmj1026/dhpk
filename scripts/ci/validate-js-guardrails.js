@@ -11,7 +11,9 @@
 // return BLOCKED with stable uppercase code (never throw), keep non-READY
 // actions preserve-only, and bound per-call work with named constants.
 // Modules with a line-start `// dhpk:json-cli` comment must set process.exitCode
-// instead of calling process.exit() so piped JSON stdout drains cleanly.
+// instead of calling process.exit() so piped JSON stdout drains cleanly. The
+// marker covers internal JSON CLIs; public consumer entrypoints stay in the
+// explicit registry of scripts/ci/validate-json-cli-termination.js.
 //
 //   node scripts/ci/validate-js-guardrails.js
 
