@@ -1,0 +1,142 @@
+'use strict';
+
+// Arm builder. Every arm is a `git archive <ref>` export (no .git, no history, no stash).
+// Leave-one-out arms remove exactly one guidance line from the canonical source and from the
+// generated copies that carry the same line, so every host sees the removal.
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+// Leakage guard: the eval itself must never be visible to the agent under test.
+const LEAKAGE_PATHS = ['benchmarks/reachability'];
+
+const SOURCES = {
+  agents: { file: 'AGENTS.md', copies: false },
+  kernel: { file: 'rules/execution-policy-kernel.md', copies: true },
+  dispatch: { file: 'scripts/hooks/session-start.sh', copies: true },
+};
+// Copy scan skips these top-level trees (tests, docs and specs quote rule text but are not delivered rules).
+const COPY_SKIP_TOP = new Set(['tests', 'docs', 'benchmarks', 'openspec', 'node_modules', '.git']);
+const COPY_EXTENSIONS = new Set(['.md', '.mdc', '.sh', '.toml']);
+
+const splitLines = (text) => text.split('\n');
+
+function bulletsBetween(lines, startIdx, endIdx) {
+  const found = [];
+  for (let i = startIdx; i < endIdx; i += 1) {
+    if (lines[i].startsWith('- ')) found.push({ text: lines[i], line: i + 1 });
+  }
+  return found;
+}
+
+const indexOrEnd = (lines, from, pred) => {
+  const i = lines.findIndex((l, idx) => idx >= from && pred(l));
+  return i < 0 ? lines.length : i;
+};
+
+function agentsLines(lines) {
+  const start = lines.indexOf('## Where to look');
+  return start < 0 ? [] : bulletsBetween(lines, start + 1, indexOrEnd(lines, start + 1, (l) => l.startsWith('## ')));
+}
+
+// Rule lines are the bullets before the pointer section; the pointers are not rules.
+function kernelLines(lines) {
+  const first = lines.findIndex((l) => l.startsWith('## '));
+  if (first < 0) return [];
+  return bulletsBetween(lines, first, indexOrEnd(lines, first, (l) => l.startsWith('## Conditional references')));
+}
+
+function dispatchLines(lines) {
+  const start = lines.findIndex((l) => /<<\s*'DELTA'/.test(l));
+  if (start < 0) return [];
+  const found = [];
+  for (let i = start + 1; i < lines.length && lines[i] !== 'DELTA'; i += 1) {
+    if (lines[i].startsWith('[dhpk dispatch]')) found.push({ text: lines[i], line: i + 1 });
+  }
+  return found;
+}
+
+const EXTRACTORS = { agents: agentsLines, kernel: kernelLines, dispatch: dispatchLines };
+
+// Enumerate every removable line in a tree: [{ id, kind, file, text, line }].
+function listLines(tree) {
+  const all = [];
+  for (const [kind, { file }] of Object.entries(SOURCES)) {
+    const full = path.join(tree, file);
+    if (!fs.existsSync(full)) continue;
+    const lines = splitLines(fs.readFileSync(full, 'utf8'));
+    EXTRACTORS[kind](lines).forEach((entry, i) => all.push({ id: `${kind}-${i + 1}`, kind, file, text: entry.text, line: entry.line }));
+  }
+  return all;
+}
+
+function removeFirstExact(file, text, { requireOnce }) {
+  const lines = splitLines(fs.readFileSync(file, 'utf8'));
+  const hits = lines.flatMap((l, i) => (l.replace(/\r$/, '') === text ? [i] : []));
+  if (requireOnce && hits.length !== 1) {
+    throw new Error(`line must appear exactly once in ${file}, found ${hits.length}: ${text}`);
+  }
+  if (hits.length === 0) return false;
+  lines.splice(hits[0], 1);
+  fs.writeFileSync(file, lines.join('\n'));
+  return true;
+}
+
+function* walkTextFiles(tree) {
+  const stack = [''];
+  while (stack.length) {
+    const rel = stack.pop();
+    for (const entry of fs.readdirSync(path.join(tree, rel), { withFileTypes: true })) {
+      const child = path.join(rel, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        if (rel === '' && COPY_SKIP_TOP.has(entry.name)) continue;
+        if (entry.name !== 'node_modules') stack.push(child);
+      } else if (COPY_EXTENSIONS.has(path.extname(entry.name))) yield child;
+    }
+  }
+}
+
+// Remove `line` from its canonical file (must appear exactly once) and, for kernel and dispatch
+// lines, from every generated copy that carries the identical line. Returns changed repo-relative paths.
+function removeLine(tree, line) {
+  const canonical = path.join(tree, line.file);
+  removeFirstExact(canonical, line.text, { requireOnce: true });
+  const changed = [line.file];
+  if (SOURCES[line.kind] && SOURCES[line.kind].copies) {
+    for (const rel of walkTextFiles(tree)) {
+      if (rel === line.file) continue;
+      if (removeFirstExact(path.join(tree, rel), line.text, { requireOnce: false })) changed.push(rel);
+    }
+  }
+  return changed.sort();
+}
+
+function removeLeakage(dest) {
+  for (const rel of LEAKAGE_PATHS) fs.rmSync(path.join(dest, rel), { recursive: true, force: true });
+}
+
+function resolveRef(root, ref) {
+  if (ref.startsWith('-')) throw new Error(`invalid git ref: ${ref}`);
+  try {
+    return execFileSync('git', ['-C', root, 'rev-parse', '--verify', `${ref}^{commit}`], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  } catch {
+    throw new Error(`git ref not found in ${root}: ${ref}`);
+  }
+}
+
+function exportArm({ root, ref, dest }) {
+  const sha = resolveRef(root, ref);
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+  execFileSync('bash', ['-o', 'pipefail', '-c', 'git -C "$1" archive "$2" | tar -x -C "$3"', 'bash', root, sha, dest], { stdio: 'pipe' });
+  removeLeakage(dest);
+  return { sha };
+}
+
+function buildLeaveOneOutArm({ root, ref, dest, line }) {
+  const { sha } = exportArm({ root, ref, dest });
+  return { sha, changedFiles: removeLine(dest, line) };
+}
+
+module.exports = { LEAKAGE_PATHS, listLines, exportArm, removeLine, buildLeaveOneOutArm };
