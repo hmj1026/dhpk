@@ -52,6 +52,72 @@ function statusChecker(run) {
 }
 const expectStatus = statusChecker(runHook);
 
+test('process termination shapes are restricted in the direct guard and composed dispatcher', () => {
+  const hooks = ['pre-bash-guard.sh', 'pre-bash-dispatch.sh'];
+  const blocked = [
+    'pkill -f node',
+    'pkill -f npm',
+    'pkill node',
+    'pkill',
+    'pkill -9 -f node',
+    'killall node',
+    'killall',
+    'killall -s TERM node',
+    'kill -1',
+    'kill 0',
+    'kill -12345',
+    'kill -- -12345',
+    'kill -- 12345',
+    'kill 123 456',
+    'kill -9 12345',
+    'kill -TERM 12345',
+    'kill -s HUP 12345',
+    'kill -l',
+    'kill $PID',
+    'kill $(cat pid)',
+    'kill %1',
+    'command pkill -f node',
+    '/usr/bin/pkill node',
+    'builtin killall node',
+    '/bin/kill -9 12345',
+    '/usr/bin/kill $PID',
+    'builtin kill %1',
+    'echo safe && pkill -f npm',
+    'echo safe; kill -1',
+    'pkill node | cat',
+    '(kill 0)',
+    'echo safe $(kill $PID)',
+  ];
+  const allowed = [
+    'kill 12345',
+    'command kill 12345',
+    '/bin/kill 12345',
+    '/usr/bin/kill 12345',
+    'builtin kill 12345',
+    "ssh host 'pkill -f node'",
+    "ssh host 'kill -9 12345'",
+    'echo "pkill -f node"',
+  ];
+
+  for (const hook of hooks) {
+    for (const command of blocked) {
+      const res = runHookRaw(hook, {
+        payload: { tool_input: { command } },
+        deleteEnv: ['DHPK_ALLOW_NO_VERIFY'],
+      });
+      assert.strictEqual(res.status, 2, `${hook} should refuse ${command}: ${res.stderr}`);
+      assert.match(res.stderr, /process termination.*task's stop function.*kill <pid>/i, `${hook}: ${res.stderr}`);
+    }
+    for (const command of allowed) {
+      const res = runHookRaw(hook, {
+        payload: { tool_input: { command } },
+        deleteEnv: ['DHPK_ALLOW_NO_VERIFY'],
+      });
+      assert.strictEqual(res.status, 0, `${hook} should allow ${command}: ${res.stderr}`);
+    }
+  }
+});
+
 for (const [name, command, status] of [
   ['deep workspace path under /home passes (D4, observed command)', 'rm -rf /home/paul/projects/zdpos-217/openspec/changes/graduate-foo', 0],
   ['rm -rf /home is blocked (whole-home deletion)', 'rm -rf /home', 2],

@@ -76,6 +76,9 @@ test('shells, wrappers, readers, and destructive verbs force full inspection', (
     'find . -name x',
     'xargs echo',
     'chmod 755 a.sh',
+    'kill 12345',
+    'pkill -f node',
+    'killall node',
     'curl https://example.com',
   ]) {
     assert.strictEqual(isTrivial(command), false, `${command}: expected non-trivial`);

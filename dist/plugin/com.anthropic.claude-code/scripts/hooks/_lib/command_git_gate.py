@@ -114,6 +114,7 @@ class SegmentInfo:
     in_pipeline: bool
     has_quoted_wrapper: bool = False
     via_xargs: bool = False
+    via_ssh: bool = False
     is_shell_script: bool = False
     stream_index: int = 0
     stdin_group_start: int = -1
@@ -3669,6 +3670,7 @@ def inspect_command(command, cwd):
                 in_pipeline=(sep in PIPE_SEPARATORS),
                 has_quoted_wrapper=info['quoted_wrapper'],
                 via_xargs=info['via_xargs'],
+                via_ssh=via_ssh,
                 is_shell_script=(cmd_name in SHELLS),
                 stream_index=len(result.segments),
                 stdin_group_start=stdin_group_start,

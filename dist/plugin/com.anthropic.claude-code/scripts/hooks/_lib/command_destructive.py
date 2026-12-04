@@ -26,6 +26,11 @@ SYSTEM_RM_TREES = frozenset((
 ))
 SHALLOW_RM_TREES = frozenset(('home', 'opt', 'srv', 'usr'))
 INLINE_STRING_RE = re.compile(r"""(['"])((?:\\.|(?!\1).)+)\1""")
+POSITIVE_PID_RE = re.compile(r'^[1-9][0-9]*$')
+PROCESS_TERMINATION_MESSAGE = (
+    '[bash-guard] blocked: process termination is limited to one literal positive PID with the default signal; '
+    "use the task's stop function or the exact literal PID recorded when the task started (kill <pid>)."
+)
 
 
 def _env_target_is_secret(raw_path):
@@ -159,6 +164,30 @@ def _check_chmod_segment(seg):
     return ''
 
 
+def _check_process_termination_segment(seg):
+    """Limit local process termination to one literal positive PID with the default signal."""
+    if seg.via_ssh:
+        return ''
+    if seg.cmd_name in ('pkill', 'killall'):
+        return PROCESS_TERMINATION_MESSAGE
+    if seg.cmd_name != 'kill':
+        return ''
+
+    args = seg.words[seg.head_index + 1:]
+    if len(args) != 1:
+        return PROCESS_TERMINATION_MESSAGE
+
+    target = args[0]
+    if (
+        not POSITIVE_PID_RE.fullmatch(target.value)
+        or target.dynamic
+        or target.substitution
+        or target.parts
+    ):
+        return PROCESS_TERMINATION_MESSAGE
+    return ''
+
+
 def _check_no_verify(inspect_res, env):
     """Pattern 5: git --no-verify / xargs / core.hooksPath bypass."""
     allow_nv = env.get('DHPK_ALLOW_NO_VERIFY') == '1'
@@ -207,7 +236,7 @@ def _extract_inline_payloads(inspect_res):
 
 
 def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
-    """Run credential verdict + unsupported syntax + destructive Patterns 1..6.
+    """Run credential verdict + unsupported syntax + destructive command patterns.
 
     `shape` is an allowlisted command shape (#1682, ADR 0046); when its own proof holds it replaces the
     credential verdict. The destructive checks always run.
@@ -255,6 +284,9 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
         return 2, env_err + '\n'
 
     for seg in inspect_res.segments:
+        process_err = _check_process_termination_segment(seg)
+        if process_err:
+            return 2, process_err + '\n'
         if seg.cmd_name == 'rm':
             err = _check_rm_segment(seg)
             if err:
