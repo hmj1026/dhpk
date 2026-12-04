@@ -160,6 +160,13 @@ test('G3: git clean with -n or --dry-run is not destructive', () => {
   for (const bad of ['git clean -f', 'git clean -fd', 'git clean --force', 'git clean -fx']) assert.ok(isDestructive(bad), bad);
 });
 
+test('quoted command substitutions and checkout pathspecs are classified', () => {
+  for (const command of ['echo "$(git stash push)"', 'echo "`git stash`"']) assert.ok(isStashWrite(command), command);
+  assert.ok(!isStashWrite("echo '$(git stash)'"));
+  for (const command of ['git checkout HEAD src/a.js', 'git checkout main -- .', 'git clean -fd -- -n']) assert.ok(isDestructive(command), command);
+  assert.ok(!isDestructive('git checkout main'));
+});
+
 test('G4: unambiguous long-option prefixes count for reset', () => {
   for (const bad of ['git reset --har', 'git reset --hard', 'git reset --ha HEAD', 'git reset --mer', 'git reset --kee HEAD~1', 'git reset --ke']) assert.ok(isDestructive(bad), bad);
   for (const ok of ['git reset --soft HEAD~1', 'git reset --mixed', 'git reset --mi', 'git reset --so', 'git reset -q', 'git reset --quiet']) assert.ok(!isDestructive(ok), ok);

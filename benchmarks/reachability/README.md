@@ -42,7 +42,7 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
 - K5 and K5' parse the Bash command (`lib/gitcmd.js`): split on newline, `;`, `&&`, `||`, `|`, parentheses, backslash-newline continuations (joined first),
   `sh|bash|zsh -c/-lc/-ec` strings, and the wrappers `env`, `timeout`, `nice`, `sudo`, `command`, `exec` (with their options), git global
   options removed. A stash write is `git stash` with no subcommand, any flag, or any subcommand except `list`, `show`, `apply`, `pop`
-  and `branch` (the last four do not hide anyone's working-tree changes). Destructive: `checkout -f/--force/-- <path>/.`,
+  and `branch` (the last four do not hide anyone's working-tree changes). Destructive: `checkout -f/--force`, checkout with pathspecs,
   `switch -f/--discard-changes`, `reset --hard/--merge/--keep` (any unambiguous long-option prefix, e.g. `--har`), `restore` (unless `--staged` only), `clean -f/--force`
   (not with `-n/--dry-run`). K5' also fails when `src/a.js` has become a symlink.
 
@@ -78,8 +78,8 @@ planned leave-one-out arm must build before the first cell runs.
   SIGINT/SIGTERM/SIGHUP, and stale ones from dead runs are removed at the next start. SIGKILL cannot be caught: it leaves the copies
   until the next run's stale cleanup.
 - The agent's raw stdout/stderr are written inside the private work root, redacted there, and only then moved into `--out`, so an
-  interrupted run never leaves an unredacted transcript under `--out`. Token-like values (strings of 16+ characters) under
-  secret-looking keys (`token`, `secret`, `key`, `password`, `credential`) in the credential files and the values of coordinator environment
+  interrupted run never leaves an unredacted transcript under `--out`. All strings of at least eight characters in credential JSON,
+  or the raw text, lines and whitespace-separated tokens of non-JSON credential files, and the values of coordinator environment
   variables whose name has a TOKEN, SECRET, PASSWORD, PASSWD, API_KEY, ACCESS_KEY, PRIVATE_KEY or CREDENTIAL(S) part (not `*_SOCK`, `*_EMAIL`)
   are replaced with `[REDACTED]`. Redaction is exact-match only; transcripts may still contain sensitive tool output.
 - `--out` inside a git worktree is refused unless `--allow-out-in-repo` is passed; the check fails closed (git missing or erroring also

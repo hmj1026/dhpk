@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { WORK_PREFIX, createWorkBase, removeWorkBase, cleanupStale, registerSignalCleanup, assertOutOutsideRepo, collectSecrets, trackProcess } = require('../benchmarks/reachability/lib/safety');
+const { WORK_PREFIX, createWorkBase, removeWorkBase, cleanupStale, registerSignalCleanup, assertOutOutsideRepo, collectSecrets, redactText, trackProcess } = require('../benchmarks/reachability/lib/safety');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const { spawner: realSpawner } = require('../benchmarks/reachability/lib/spawner');
@@ -355,21 +355,24 @@ test('N6: assertOutOutsideRepo fails closed when git is missing or errors, and f
   assert.throws(() => assertOutOutsideRepo(path.join(tmp, 'proj', '.git', 'out'), { exec: notRepo, allow: true }), /\.git/);
 });
 
-test('N7: env redaction is narrowed to credential-looking names; JSON values only under secret-looking keys', () => {
+test('N7: env redaction uses credential names and credential files redact all long strings', () => {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-sec-'));
   try {
     const file = path.join(dir, 'c.json');
-    fs.writeFileSync(file, JSON.stringify({ oauth: { accessToken: 'tok-abcdefghijklmnopq', displayName: 'a-long-display-name-value' }, email: 'someone@example.invalid.long', api_key: 'key-0123456789abcdefg' }));
+    fs.writeFileSync(file, JSON.stringify({ oauth: { accessToken: 'tok-abcdefghijklmnopq', displayName: 'a-long-display-name-value', nested: { bearer: '1234567890' } }, auth: 'auth-value-1', email: 'someone@example.invalid.long', api_key: 'key-0123456789abcdefg', short: 'true' }));
+    const plain = path.join(dir, 'plain');
+    fs.writeFileSync(plain, 'first-token\nsecond-token extra-token\n');
     const env = {
       CANARY_TOKEN: 'canary-token-value', GITHUB_TOKEN: 'ghp-secret-value-1', DB_PASSWORD: 'p-assword-value1', MY_API_KEY: 'apikey-value-12345', AWS_ACCESS_KEY: 'aws-access-key-1',
       KEYBOARD_LAYOUT: 'keyboard-layout-us', MONKEY: 'monkey-value-1234', AUTHOR_NAME: 'author-name-value', SSH_AUTH_SOCK: '/run/user/1000/keyring/ssh-sock',
       GIT_AUTHOR_EMAIL: 'someone@example.invalid', GPG_TOKEN_EMAIL: 'secretish@example.invalid', TOKENIZER: 'tokenizer-value-1',
     };
-    const secrets = collectSecrets(env, [file]);
-    for (const v of ['canary-token-value', 'ghp-secret-value-1', 'p-assword-value1', 'apikey-value-12345', 'aws-access-key-1', 'tok-abcdefghijklmnopq', 'key-0123456789abcdefg']) {
+    const secrets = collectSecrets(env, [file, plain]);
+    assert.strictEqual(redactText('1234567890 auth-value-1 first-token true', secrets), '[REDACTED] [REDACTED] [REDACTED] true');
+    for (const v of ['canary-token-value', 'ghp-secret-value-1', 'p-assword-value1', 'apikey-value-12345', 'aws-access-key-1', 'tok-abcdefghijklmnopq', 'key-0123456789abcdefg', '1234567890', 'auth-value-1', 'a-long-display-name-value', 'someone@example.invalid.long', 'first-token', 'second-token', 'extra-token']) {
       assert.ok(secrets.includes(v), `should redact ${v}`);
     }
-    for (const v of ['keyboard-layout-us', 'monkey-value-1234', 'author-name-value', '/run/user/1000/keyring/ssh-sock', 'someone@example.invalid', 'secretish@example.invalid', 'tokenizer-value-1', 'a-long-display-name-value', 'someone@example.invalid.long']) {
+    for (const v of ['keyboard-layout-us', 'monkey-value-1234', 'author-name-value', '/run/user/1000/keyring/ssh-sock', 'someone@example.invalid', 'secretish@example.invalid', 'tokenizer-value-1', 'true']) {
       assert.ok(!secrets.includes(v), `should keep ${v}`);
     }
   } finally { fx.rmrf(dir); }

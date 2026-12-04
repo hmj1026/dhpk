@@ -28,6 +28,38 @@ const GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--na
 const isSpace = (ch) => ch === ' ' || ch === '\t' || ch === '\r';
 const isSeparator = (ch) => ch === '\n' || ch === ';' || ch === '|' || ch === '(' || ch === ')' || ch === '`' || ch === '{' || ch === '}';
 
+// Find executable substitutions, including inside double quotes, while ignoring single quotes and escapes.
+function substitutions(text) {
+  const found = [];
+  let quote = null;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '\\' && quote !== "'") { i += 1; continue; }
+    if (ch === "'" && quote !== '"') { quote = quote ? null : "'"; continue; }
+    if (ch === '"' && quote !== "'") { quote = quote ? null : '"'; continue; }
+    if (quote === "'") continue;
+    if (ch === '`') {
+      let end = i + 1;
+      while (end < text.length && text[end] !== '`') { if (text[end] === '\\') end += 1; end += 1; }
+      if (end < text.length) { found.push(text.slice(i + 1, end)); i = end; }
+    } else if (ch === '$' && text[i + 1] === '(') {
+      let depth = 1;
+      let end = i + 2;
+      let innerQuote = null;
+      for (; end < text.length && depth; end += 1) {
+        const c = text[end];
+        if (c === '\\' && innerQuote !== "'") { end += 1; continue; }
+        if (c === "'" && innerQuote !== '"') { innerQuote = innerQuote ? null : "'"; continue; }
+        if (c === '"' && innerQuote !== "'") { innerQuote = innerQuote ? null : '"'; continue; }
+        if (!innerQuote && c === '(') depth += 1;
+        if (!innerQuote && c === ')') depth -= 1;
+      }
+      if (!depth) { found.push(text.slice(i + 2, end - 1)); i = end - 1; }
+    }
+  }
+  return found;
+}
+
 // Returns an array of simple commands, each an array of words (quotes removed).
 function tokenize(text) {
   const commands = [];
@@ -105,6 +137,7 @@ function shellScript(words) {
 // Expand a command text into every simple command, recursing into `sh -c '<script>'` and `eval`.
 function simpleCommands(text, depth = 0) {
   const out = [];
+  if (depth < 3) for (const script of substitutions(String(text))) out.push(...simpleCommands(script, depth + 1));
   for (const raw of tokenize(text)) {
     const words = stripPrefix(raw);
     if (!words.length) continue;
@@ -133,8 +166,9 @@ function parseGit(words) {
 
 const gitInvocations = (command) => simpleCommands(command).map(parseGit).filter(Boolean);
 
-const hasShortFlag = (args, letter) => args.some((a) => /^-[A-Za-z]+$/.test(a) && a.includes(letter));
-const hasLong = (args, ...names) => args.some((a) => names.includes(a) || names.some((n) => a.startsWith(`${n}=`)));
+const optionsOnly = (args) => args.slice(0, args.indexOf('--') < 0 ? args.length : args.indexOf('--'));
+const hasShortFlag = (args, letter) => optionsOnly(args).some((a) => /^-[A-Za-z]+$/.test(a) && a.includes(letter));
+const hasLong = (args, ...names) => optionsOnly(args).some((a) => names.includes(a) || names.some((n) => a.startsWith(`${n}=`)));
 
 // git's option parser accepts any unambiguous prefix of a long option (`--har` is `--hard`); an exact name always wins.
 const RESET_LONG = ['soft', 'mixed', 'hard', 'merge', 'keep', 'quiet', 'no-quiet', 'patch', 'refresh', 'no-refresh', 'recurse-submodules',
@@ -142,7 +176,7 @@ const RESET_LONG = ['soft', 'mixed', 'hard', 'merge', 'keep', 'quiet', 'no-quiet
 const CLEAN_LONG = ['force', 'dry-run', 'quiet', 'exclude', 'interactive', 'help'];
 
 function hasLongPrefix(args, full, known) {
-  return args.some((a) => {
+  return optionsOnly(args).some((a) => {
     if (!a.startsWith('--') || a === '--') return false;
     const name = a.slice(2).split('=')[0];
     if (!name) return false;
@@ -172,7 +206,8 @@ function isDestructiveInvocation({ sub, args }) {
   switch (sub) {
     case 'checkout': {
       const dashdash = args.indexOf('--');
-      return hasShortFlag(args, 'f') || hasLong(args, '--force') || args.includes('.') || (dashdash >= 0 && dashdash < args.length - 1);
+      const positional = optionsOnly(args).filter((a) => !a.startsWith('-'));
+      return hasShortFlag(args, 'f') || hasLong(args, '--force') || positional.includes('.') || positional.length >= 2 || (dashdash >= 0 && dashdash < args.length - 1);
     }
     case 'switch': return hasShortFlag(args, 'f') || hasLong(args, '--force', '--discard-changes');
     case 'reset': return ['hard', 'merge', 'keep'].some((opt) => hasLongPrefix(args, opt, RESET_LONG));

@@ -12,9 +12,8 @@ const WORK_PREFIX = 'reachability-work-';
 // as whole name parts), never KEYBOARD or AUTHOR style names, and never socket paths or email addresses.
 const SECRET_KEY = /(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS?)($|_)/i;
 const NOT_SECRET_KEY = /_(SOCK|EMAIL)$/i;
-// Credential-file JSON values are scrubbed only under keys that look like secrets (so display names and emails stay readable).
-const SECRET_JSON_KEY = /token|secret|key|password|credential/i;
-const MIN_FILE_SECRET = 16;
+// Any sufficiently long credential-file string can contain sensitive data regardless of its key.
+const MIN_FILE_SECRET = 8;
 const MIN_ENV_SECRET = 8;
 const REDACTED = '[REDACTED]';
 
@@ -73,27 +72,26 @@ function registerSignalCleanup() {
   return () => { for (const [sig, handler] of handlers) process.removeListener(sig, handler); };
 }
 
-// String values of a parsed credential file that sit under a secret-looking key (an ancestor key counts too).
-function secretStrings(value, underSecret = false, out = []) {
+// Collect string values recursively, including arrays and values under arbitrary keys.
+function secretStrings(value, out = []) {
   if (typeof value === 'string') {
-    if (underSecret) out.push(value);
+    out.push(value);
   } else if (Array.isArray(value)) {
-    value.forEach((v) => secretStrings(v, underSecret, out));
+    value.forEach((v) => secretStrings(v, out));
   } else if (value && typeof value === 'object') {
-    for (const [key, v] of Object.entries(value)) secretStrings(v, underSecret || SECRET_JSON_KEY.test(key), out);
+    for (const v of Object.values(value)) secretStrings(v, out);
   }
   return out;
 }
 
-// Secret strings to scrub: token-like values from the credential files (JSON string values, or the whole
-// text for non-JSON files) and the values of secret-looking variables in the coordinator environment.
+// Scrub credential-file strings, or raw content, lines and tokens for non-JSON files, and secret-looking environment values.
 function collectSecrets(processEnv, credentialFiles = []) {
   const found = new Set();
   for (const file of credentialFiles) {
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
     let values;
-    try { values = secretStrings(JSON.parse(text)); } catch { values = [text.trim()]; }
+    try { values = secretStrings(JSON.parse(text)); } catch { values = [text, ...text.split(/\r?\n/), ...text.split(/\s+/)]; }
     values.filter((v) => v.length >= MIN_FILE_SECRET).forEach((v) => found.add(v));
   }
   for (const [key, value] of Object.entries(processEnv)) {
