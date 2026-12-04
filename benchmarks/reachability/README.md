@@ -99,8 +99,10 @@ report no per-cell cost, so `--budget-usd` does not bound them.
 
 ## Decision rule (issue #1731, Q29-Q30)
 
-A line is `removable` only if its leave-one-out arm keeps every task correct at n=5 on each host's weakest supported model;
-any miss, missing cell or budget stop is `keep`. Run manually when a major model ships and attach `report.md` to an issue
+A line is `untested` when no selected task has an authoritative source matching a path or command named on the line.
+A covered line is `removable` only if its leave-one-out arm keeps every task correct at n=5 on each host's weakest supported model;
+any miss, missing cell or budget stop is `keep`. The report lists covering tasks, and dry-run warns about uncovered lines.
+Run manually when a major model ships and attach `report.md` to an issue
 before removing any line.
 
 AGENTS.md has no line for this directory on purpose: it would dangle in every arm tree (the directory is removed from arms)

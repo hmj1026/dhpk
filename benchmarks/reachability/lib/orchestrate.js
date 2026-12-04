@@ -12,7 +12,7 @@ const hosts = {
 const { exportArm, buildLeaveOneOutArm, listLines, resolveRef } = require('./arms');
 const { planArms, expandCells, countCells } = require('./plan');
 const { runCells } = require('./runner');
-const { collectArm, driftedTasks, verdictFor, writeReport } = require('./report');
+const { collectArm, driftedTasks, coveringTasks, verdictFor, writeReport } = require('./report');
 const { spawner: realSpawner } = require('./spawner');
 const safety = require('./safety');
 
@@ -25,6 +25,8 @@ function buildArmTree(opts, planned, dest) {
 
 function describeDryRun(plan, opts, diffs, log) {
   log(`dry-run: host=${opts.host} model=${opts.model} mode=${opts.mode} n=${opts.n}`);
+  const uncovered = plan.arms.filter((a) => a.line && !coveringTasks(a.line.text, a.tasks, SOURCES).length);
+  if (uncovered.length) log(`coverage warning: uncovered lines ${uncovered.map((a) => `${a.id} [${a.line.file}:${a.line.line}] ${a.line.text}`).join('; ')}`);
   log(`cells: ${countCells(plan, opts.n)}`);
   log(`baseline (${opts.armBase}): tasks ${plan.baselineTasks.join(',') || '-'}`);
   for (const arm of plan.arms) {
@@ -56,7 +58,7 @@ function armResult(ctx, planned, built, taskIds) {
   return {
     id: planned.id, kind: planned.line ? planned.line.kind : 'ref', line: planned.line ? planned.line.text : null,
     ref: planned.ref || null, file: planned.line ? planned.line.file : null, changedFiles: built.changedFiles,
-    ...collected,
+    coveringTasks: planned.line ? coveringTasks(planned.line.text, taskIds, ctx.sources) : [], ...collected,
   };
 }
 
@@ -173,7 +175,7 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
     const built = buildArmTree(opts, planned, tree);
     await runArm(planned.id, tree, planned.tasks);
     const result = armResult(ctx, planned, built, planned.tasks);
-    result.verdict = opts.mode === 'compare' ? (verdictFor(result.tasks, opts.n) === 'removable' ? 'pass' : 'fail') : verdictFor(result.tasks, opts.n);
+    result.verdict = opts.mode === 'compare' ? (driftedTasks(result.tasks, opts.n).length ? 'fail' : 'pass') : verdictFor(result.tasks, opts.n, result.coveringTasks);
     report.arms.push(result);
     fs.rmSync(tree, { recursive: true, force: true });
   }

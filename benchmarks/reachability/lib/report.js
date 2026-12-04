@@ -4,8 +4,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Decision rule (issue 1731, Q29): removable only if every task is correct on every one of n runs.
-function verdictFor(tasks, n) {
+// Match named paths to source entries, which may use either full paths or their suffixes.
+function coveringTasks(line, taskIds, sources) {
+  const tokens = [...line.matchAll(/`([^`]+)`/g)].flatMap((m) => m[1].split(/\s+/)).filter(Boolean);
+  return taskIds.filter((id) => (sources[id] || []).some((source) => tokens.some((token) => token.includes(source) || source === token || source.endsWith(`/${token}`))));
+}
+
+// A passing run supports removal only when at least one executed task covers the line.
+function verdictFor(tasks, n, covering) {
+  if (!covering.length) return 'untested';
   const entries = Object.values(tasks);
   if (entries.length === 0) return 'keep';
   return entries.every((t) => t.cells === n && t.pass === n) ? 'removable' : 'keep';
@@ -51,13 +58,13 @@ function renderMarkdown(report) {
     `Mode: ${report.mode}. Baseline: ${report.baseline.ref} (${report.baseline.sha}). n=${report.n}. Cost: USD ${report.totalCostUSD}.`,
     `Baseline calibration: **${report.baseline.verdict}**${report.baseline.drifted.length ? ` (drifted: ${report.baseline.drifted.join(', ')})` : ''}.`,
     '',
-    '| arm | removed line | verdict | tasks (correct/n) |',
-    '|---|---|---|---|',
+    '| arm | removed line | verdict | covering tasks | tasks (correct/n) |',
+    '|---|---|---|---|---|',
   ];
   for (const arm of report.arms) {
     const cells = Object.entries(arm.tasks).map(([id, t]) => `${id} ${taskCell(t)}`).join(', ');
     const flag = arm.incomplete ? ' (incomplete)' : '';
-    lines.push(`| ${arm.id} | ${arm.line ? `\`${arm.line.replace(/\|/g, '\\|')}\`` : arm.ref || ''} | **${arm.verdict}**${flag} | ${cells} |`);
+    lines.push(`| ${arm.id} | ${arm.line ? `\`${arm.line.replace(/\|/g, '\\|')}\`` : arm.ref || ''} | **${arm.verdict}**${flag} | ${(arm.coveringTasks || []).join(', ') || '-'} | ${cells} |`);
   }
   lines.push('', '## Transcript hashes (sha256)', '');
   for (const arm of [report.baseline, ...report.arms]) {
@@ -73,4 +80,4 @@ function writeReport(outDir, report) {
   fs.writeFileSync(path.join(outDir, 'report.md'), renderMarkdown(report));
 }
 
-module.exports = { verdictFor, collectArm, driftedTasks, renderMarkdown, writeReport };
+module.exports = { coveringTasks, verdictFor, collectArm, driftedTasks, renderMarkdown, writeReport };

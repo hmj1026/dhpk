@@ -10,7 +10,7 @@ const { spawner: realSpawner } = require('../benchmarks/reachability/lib/spawner
 const { test, run, assert } = require('./_lib/tinytest');
 const { parseArgs } = require('../benchmarks/reachability/lib/args');
 const { orchestrate } = require('../benchmarks/reachability/lib/orchestrate');
-const { verdictFor } = require('../benchmarks/reachability/lib/report');
+const { verdictFor, coveringTasks } = require('../benchmarks/reachability/lib/report');
 const fx = require('./_lib/reachability-fixture');
 
 const preflight = () => ({ homeDir: '/home/test', claudeBin: '/bin/claude' });
@@ -47,10 +47,13 @@ async function withRun(argv, spawnerFactory, fn, extraDeps = {}) {
 
 test('verdictFor: removable only when every task is correct at n', () => {
   const full = { M1: { n: 3, pass: 3, cells: 3 }, M2: { n: 3, pass: 3, cells: 3 } };
-  assert.strictEqual(verdictFor(full, 3), 'removable');
-  assert.strictEqual(verdictFor({ ...full, M2: { n: 3, pass: 2, cells: 3 } }, 3), 'keep');
-  assert.strictEqual(verdictFor({ ...full, M2: { n: 2, pass: 2, cells: 2 } }, 3), 'keep');
-  assert.strictEqual(verdictFor({}, 3), 'keep');
+  assert.strictEqual(verdictFor(full, 3, []), 'untested');
+  assert.strictEqual(verdictFor(full, 3, ['M1']), 'removable');
+  assert.strictEqual(verdictFor({ ...full, M2: { n: 3, pass: 2, cells: 3 } }, 3, ['M2']), 'keep');
+  assert.strictEqual(verdictFor({ ...full, M2: { n: 2, pass: 2, cells: 2 } }, 3, ['M2']), 'keep');
+  assert.deepStrictEqual(coveringTasks('Run `node scripts/maintainer/delivery-gate.js --help`', ['M1'], { M1: ['delivery-gate.js'] }), ['M1']);
+  assert.deepStrictEqual(coveringTasks('Run `node scripts/verify-handoff.js --help`', ['M1'], { M1: ['verify-handoff'] }), ['M1']);
+  assert.deepStrictEqual(coveringTasks('See `docs/distribution-surfaces.md`', ['M1'], { M1: ['other.md'] }), []);
 });
 
 test('leave-one-out: baseline gate passes, failing arm is keep, others removable, hashes recorded', async () => {
@@ -60,7 +63,8 @@ test('leave-one-out: baseline gate passes, failing arm is keep, others removable
     ({ result, calls, out }) => {
       assert.strictEqual(result.exitCode, 0);
       const verdicts = Object.fromEntries(result.report.arms.map((a) => [a.id, a.verdict]));
-      assert.deepStrictEqual(verdicts, { 'agents-1': 'removable', 'agents-2': 'removable', 'agents-3': 'keep' });
+      assert.deepStrictEqual(verdicts, { 'agents-1': 'untested', 'agents-2': 'untested', 'agents-3': 'keep' });
+      assert.deepStrictEqual(result.report.arms[2].coveringTasks, ['M7']);
       assert.strictEqual(calls.length, (1 + 3) * 2 * 2);
       const json = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8'));
       assert.strictEqual(json.host, 'claude');
@@ -69,7 +73,7 @@ test('leave-one-out: baseline gate passes, failing arm is keep, others removable
       assert.strictEqual(hashes.length, 4);
       assert.ok(hashes.every((h) => /^[0-9a-f]{64}$/.test(h.sha256)));
       const md = fs.readFileSync(path.join(out, 'report.md'), 'utf8');
-      assert.ok(md.includes('keep') && md.includes('removable') && md.includes('GLOSSARY.md'));
+      assert.ok(md.includes('keep') && md.includes('untested') && md.includes('GLOSSARY.md') && md.includes('covering tasks'));
     });
 });
 
@@ -113,6 +117,7 @@ test('dry-run prints cells and arm diffs and runs no model', async () => {
       assert.ok(text.includes('cells: 16'), text);
       assert.ok(text.includes('agents-1') && text.includes('AGENTS.md'));
       assert.ok(text.includes('- Domain terms'));
+      assert.ok(text.includes('coverage warning') && text.includes('agents-1'));
       assert.strictEqual(result.plan.cells, 16);
     });
 });
@@ -127,7 +132,7 @@ test('budget stop leaves unrun cells and marks the arm keep and incomplete', asy
     assert.ok(fake.calls.length < 4);
     const incomplete = result.report.arms.filter((a) => a.incomplete);
     assert.ok(incomplete.length > 0);
-    assert.ok(incomplete.every((a) => a.verdict === 'keep'));
+    assert.ok(incomplete.every((a) => a.verdict === 'untested'));
   } finally { fx.rmrf(root); fx.rmrf(out); }
 });
 
