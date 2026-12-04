@@ -1,54 +1,19 @@
-# Writing-for-Agents Contract
+# Writing for Agents
 
-Use this page when editing any skill, agent, rule, command, trap sheet,
-`AGENTS.md`, or `CLAUDE.md`. It is a compact repository contract; detailed
-skill mechanics live in the upstream `writing-for-agents` skill
-(applied at 1.2.3) and in the owning files. Link to that upstream skill rather
-than copying it into this repository.
+Repo-local authoring rubric complementing the upstream `writing-for-agents` skill.
 
-## Six checks
+## Six checks before keeping prose
 
-1. **Pointer** — state the trigger and the nearest non-use boundary before
-   pointing to detailed mechanics.
-2. **Hierarchy** — keep the primary path in the document, disclose branch-only
-   mechanics behind a co-located reference, and keep each meaning in one SSOT.
-3. **Completion** — state observable verification, the handoff state, and the
-   boundary between a plan, an applied change, and an archived change.
-4. **Pruning** — delete no-op, duplicate, stale, or environment-cache prose;
-   prefer the repository command/config as the source when it is authoritative.
-5. **Boundary** — preserve invocation class, route target, agent/tool/model
-   boundary, rule precedence, command flags, and Claude/Codex support tier.
-6. **Phrasing** — state the target behaviour positively and reuse one leading
-   word per concept; keep a prohibition only as a hard guardrail, paired with
-   the positive target.
+1. **Pointer over copy:** link to canonical code, manifests, or `--help` instead of duplicating tables or flags.
+2. **Hierarchy:** put universal rules at the root, topic rules in scoped guides, and mechanics in validators.
+3. **Completion:** state observable exit conditions and failure boundaries, not vague intent.
+4. **Pruning:** delete prose once a linter, schema validator, hook, or test enforces the same invariant.
+5. **Boundary:** declare both when a doc/skill applies and when it does *not* apply.
+6. **Phrasing:** prefer concrete constraints over motivational filler.
 
-## Document-class contract
+## Document-class boundaries
 
-- Skills: frontmatter pointer, non-use boundary, output, verification, and
-  resolvable reference/handoff.
-- Agents: role scope, tools/model entitlement, completion evidence, and
-  escalation or next-role handoff.
-- Rules: owning SSOT, precedence, decision trigger, and a pointer outward
-  rather than a duplicated implementation policy.
-- Commands: invocation/route, accepted arguments, failure boundary, and
-  observable output or exit contract.
-- Root guidance: universal constraints plus links to the topic document; keep
-  the maintained root `AGENTS.md` index under 50 lines (excluding the GitNexus-managed block) and keep Host entrypoints as relative symlinks to the root source and Codex-specific details in
-  `codex/guidance.md`.
-- Trap sheets: unique agent×stack traps in `agent-traps/<agent>/<stack>.md`;
-  shared loader, prompt-defense, build-resolver skeleton, and CLI prompt
-  composition live only in `agent-traps/_common/`. Keep source credits beside
-  retained sourced material and use existing OpenSpec tasks for review decisions;
-  do not create a separate disposition report or restate per-stack traps here.
-
-## Verification
-
-Follow [testing governance](../testing-governance.md) for the route that
-matches the changed behavior and any affected distribution surface. Review
-Markdown content and links directly; run metadata, invocation, route,
-distribution, or contract validators only when their machine-readable
-contract or surface is affected. Skill and guidance Markdown review belongs
-to `doc-reviewer`, plus a spec check against the originating issue. A
-two-axis code review is for source diffs; its standards axis does not repeat
-the doc review. Release acceptance remains in the
-[plugin development contract](plugin-development.md#release-acceptance).
+- **Root guidance (`AGENTS.md`)**: minimal index (`<= 50` non-GitNexus lines) with relative symlinks (`CLAUDE.md`, `codex/AGENTS.md`, `cursor/AGENTS.md`), enforced by `npm run validate:agent-guidance`.
+- **Rules (`rules/*.md`)**: portable judgment rules only; never duplicate script code or manifests.
+- **Skills / Agents**: own their trigger boundary, inputs, failure modes, and output contract.
+- **Doc reviews**: `doc-reviewer` owns documentation review (not the two-axis code review). For release acceptance boundaries, see [plugin-development.md](plugin-development.md#release-acceptance).

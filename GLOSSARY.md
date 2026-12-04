@@ -201,19 +201,6 @@ _Avoid_: Supported (when no environment-specific observation exists)
 One already-executed check that goes red on the user's exact reported symptom and is expected to go green once the cause is fixed; it is the evidence a failure diagnosis must hold before naming any root cause.
 _Avoid_: Repro, feedback loop, smoke check, plausible trace
 
-## Boundaries
-
-- A complete Model Catalog covers every supported Host–Target-Agent–Provider–Model–Route combination; it does not claim that every vendor model is supported.
-- Catalog support and environment availability are separate facts and must not be inferred from one another.
-- `native` versus `headless-cli` is decided by whether the current Host can call the Target Agent directly; a different vendor does not automatically mean headless CLI.
-- An Invocation Alias selects a canonical Target Agent/CLI; it does not silently choose a different Model, Provider, or Route when the requested target is unavailable.
-- A user may specify Effort; when omitted, the current Host/Role default applies only if the selected target supports it.
-- A Host such as AGY and a Provider or worker backend such as `agy-fast-worker` are distinct concepts even when their names are related.
-- A Target Agent is an agent identity (`claude-code`, `codex-cli`, `cursor`, `agy`); the Route to it is looked up, so the same target may be `native` on one Host and `headless-cli` on another.
-- A Role Alias carries a Role, never a backend; Host/Role Defaults remain the only automatic selection policy.
-- A Host reads portable skills through Host Bindings to the Shared Project Projection; its Native Projection holds only what cannot be shared. Removing a Host removes its bindings, not shared content another Host still binds.
-- A **Projection Receipt**, a **Package Receipt**, and an **Asset Receipt** own distinct artifact sets; **Install History** owns no files and never replaces a **Projection Journal** for crash recovery.
-
 ## Release Evidence
 
 **CI Runtime Baseline**:
