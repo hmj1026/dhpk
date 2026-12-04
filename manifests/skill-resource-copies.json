@@ -64,7 +64,7 @@
     "skills/flow-guide/references/execution-bundle/rules/tool-routing.md": {
       "skill_id": "flow-guide",
       "source": "rules/tool-routing.md",
-      "sha256": "sha256:b1b02f8bbe4fc845103db72381e12b41f05a7fa7dc3cf0385921d7a811144279",
+      "sha256": "sha256:fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js": {

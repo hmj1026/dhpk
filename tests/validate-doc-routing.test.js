@@ -146,4 +146,20 @@ test('unparseable distribution.yaml fails with its file name', () => {
   }
 });
 
+test('validation reports errors in deterministic sorted path order', () => {
+  const tmp = writeFixture({
+    'docs/z-last.md': 'Run `/dhpk:code-trace --mode bogus`.\n',
+    'docs/a-first.md': 'Run `/dhpk:code-trace --mode bogus`.\n',
+    'docs/m-mid.md': 'Run `/dhpk:code-trace --mode bogus`.\n',
+  });
+  try {
+    const r = runValidator(tmp);
+    assert.strictEqual(r.status, 1, r.output);
+    const lines = r.output.split('\n').filter((l) => l.startsWith('docs/'));
+    assert.deepStrictEqual(lines.map((l) => l.split(':')[0]), ['docs/a-first.md', 'docs/m-mid.md', 'docs/z-last.md']);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 run('validate-doc-routing');

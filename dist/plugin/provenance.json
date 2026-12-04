@@ -496,7 +496,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/dhpk-project-conventions.md",
-      "sha256": "29537d3542d547bba94e475ad18616511c75af205bc902f08048499d6b6d0291"
+      "sha256": "a3613cfe3a679f884f3f89af0cf3b78675971f3a7466baedcb7fa044c7fc4215"
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy-kernel.md",
@@ -512,7 +512,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
-      "sha256": "b1b02f8bbe4fc845103db72381e12b41f05a7fa7dc3cf0385921d7a811144279"
+      "sha256": "fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84"
     },
     {
       "path": "com.anthropic.claude-code/scripts/ci/_lib/frontmatter.js",
@@ -1168,7 +1168,7 @@
     },
     {
       "path": "com.cursor/rules/dhpk-project-conventions.mdc",
-      "sha256": "625741682f1038199932b3c13163f4eeff087fa7c5ebb207c0e76bf1bb4993ce"
+      "sha256": "a57bce87b0110b3ce7d2490f1bac0a6e5612e5969af26ed51b1be693e18d12ab"
     },
     {
       "path": "com.cursor/rules/execution-policy-kernel.mdc",
@@ -1184,7 +1184,7 @@
     },
     {
       "path": "com.cursor/rules/tool-routing.mdc",
-      "sha256": "a635d060bc8d2225351d14873b589cafc3be84a532a85cdb04d1176a878d2b84"
+      "sha256": "1a99ec6da902865fd0b073c8ea63e3e1b59271b6364acc9c1f63ae91582accee"
     },
     {
       "path": "manifests/host-profiles.json",
@@ -1212,7 +1212,7 @@
     },
     {
       "path": "rules/tool-routing.md",
-      "sha256": "224a88cada0ba9d3a00cd7cb478bbabbe2ce6314245fdd72e01ab1d8bb282fa0"
+      "sha256": "5b3c07aa11330ac407d553cf811f79a8712cde27d3c98307557d44f4f04eea14"
     },
     {
       "path": "scripts/cli-dispatch/adapters/run-agy.sh",
@@ -1676,7 +1676,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
-      "sha256": "b1b02f8bbe4fc845103db72381e12b41f05a7fa7dc3cf0385921d7a811144279"
+      "sha256": "fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",

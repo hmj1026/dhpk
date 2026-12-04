@@ -31,4 +31,3 @@ External navigation tools (`cx`, `gitnexus`, `claude-mem`) are optional; fall ba
 - Start from the named file/path first; expand to callers only when needed. Cap parallel `Explore` dispatches at 3.
 - Verify four trust properties on every graph result: **Fresh** (not stale), **Right target** (matched intended symbol/file), **Covered** (not `risk: UNKNOWN`), and **Complete** (neither `partial: true` nor `truncated: true`).
 - Treat `cx [missing]` or CJK/non-ASCII misses as inconclusive and confirm with `Grep` + `Read`.
-- For GitNexus recovery and stale-index steps, see `docs/agent-guidance/gitnexus.md`.
