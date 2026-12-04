@@ -307,6 +307,8 @@ test('check reports a drifted generated Claude marketplace package as out of dat
     const result = GENERATOR.check({ root, out });
     assert.strictEqual(result.ok, false);
     assert.match(result.error, /out of date/i);
+    assert.match(result.error, /git checkout --theirs -- dist/);
+    assert.match(result.error, /npm run gen:fixpoint/);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }

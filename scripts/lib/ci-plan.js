@@ -20,8 +20,6 @@ const PORTABLE_CORE_COMPANION = /^dist\/(?:plugin|stacks)\/.*\.md$/i;
 const MACOS_OWNERS = Object.freeze(['hooks', 'installer', 'resource']);
 const CLASSIFICATION_KINDS = Object.freeze(['wording', 'behavior', 'shared-core', 'unknown']);
 const SHARED_CORE_PATHS = Object.freeze([
-  'docs/agent-guidance/plugin-development.md',
-  'docs/testing-governance.md',
   'rules/dhpk-project-conventions.md',
   'rules/execution-policy.md',
   'rules/execution-policy-kernel.md',
@@ -52,7 +50,7 @@ const RESOURCE_COMPANIONS = Object.freeze([
   'dist/claude-marketplace/package/manifests/skill-resource-copies.json',
 ]);
 const CANONICAL_PROSE = [
-  /^(?:README(?:\.zh-TW)?|AGENTS|CONTEXT|CODING_STANDARDS|RELEASE(?:\.zh-TW)?|CHANGELOG)\.md$/i,
+  /^(?:README(?:\.zh-TW)?|AGENTS|CONTEXT|RELEASE(?:\.zh-TW)?|CHANGELOG)\.md$/i,
   /^(?:skills|commands|agents|rules|docs|modules|templates|cursor|codex|openspec)\/.*\.md$/i,
   /^changelog\.d\/.*\.md$/i,
 ];

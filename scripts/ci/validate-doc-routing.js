@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+// dhpk:json-cli
 
 // Flags stale routing pointers in maintained Markdown: a skill named with a
 // --mode value its distribution.yaml no longer declares, and "use `<name>`"
@@ -62,7 +63,7 @@ function collectDocs(root) {
     // no codex directory
   }
   return [...found, ...codex].filter((rel) => !EXCLUDED_FILES.has(rel)
-    && !EXCLUDED_PREFIXES.some((p) => rel.startsWith(p)));
+    && !EXCLUDED_PREFIXES.some((p) => rel.startsWith(p))).sort();
 }
 
 // distribution.yaml files are JSON documents; a parse failure must fail the
@@ -198,7 +199,8 @@ function main() {
   if (result.errors.length > 0) {
     console.error(result.errors.join('\n'));
     console.error(`FAIL [doc-routing]: ${result.errors.length} stale pointer(s)`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   console.log(`PASS [doc-routing]: files=${result.files} skills=${result.skills}`);
 }

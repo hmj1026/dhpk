@@ -112,6 +112,7 @@
         "references/execution-bundle/rules/model-economics.md",
         "references/execution-bundle/rules/tool-routing.md",
         "references/execution-bundle/scripts/lib/partial-writer-handoff.js",
+        "references/execution-bundle/skills/flow-guide/references/anti-loop.md",
         "references/execution-bundle/skills/flow-guide/references/component-addition-policy.md",
         "references/execution-bundle/skills/flow-guide/references/deterministic-first.md",
         "references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
@@ -311,7 +312,8 @@
         "references/explore/search-patterns.md",
         "references/history/commands.md",
         "references/history/wsl-traps.md",
-        "references/select-tool/decision-tree.md"
+        "references/select-tool/decision-tree.md",
+        "references/select-tool/gitnexus-runbook.md"
       ],
       "executable_entries": [
         {

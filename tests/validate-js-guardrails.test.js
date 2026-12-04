@@ -93,14 +93,35 @@ test('dynamic child_process imports are caught', () => {
 });
 
 test('a marked planner may not open files for writing or spawn processes', () => {
-  assert.strictEqual(errorsFor({ 'a.js': planner("fs.openSync(p, 'w');") }).length, 1);
-  assert.strictEqual(errorsFor({ 'a.js': planner('fs.openSync(p, fs.constants.O_RDWR);') }).length, 1);
+  assert.ok(errorsFor({ 'a.js': planner("fs.openSync(p, 'w');") }).some((e) => e.includes('opens a file for writing')));
+  assert.ok(errorsFor({ 'a.js': planner('fs.openSync(p, fs.constants.O_RDWR);') }).some((e) => e.includes('opens a file for writing')));
   assert.strictEqual(errorsFor({ 'a.js': planner("require('node:child_process');") }).length, 1);
 });
 
-test('a read-only planner using descriptors passes, and unmarked modules are unrestricted', () => {
+test('a marked planner using openSync must pair O_NOFOLLOW with fstatSync', () => {
+  const noNofollow = errorsFor({ 'scripts/lib/x-plan.js': planner('const fd = fs.openSync(p, fs.constants.O_RDONLY); fs.fstatSync(fd); fs.closeSync(fd);') });
+  assert.deepStrictEqual(noNofollow, ['scripts/lib/x-plan.js: read-only planner uses openSync without O_NOFOLLOW']);
+  const noFstat = errorsFor({ 'scripts/lib/x-plan.js': planner('const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); fs.readSync(fd, buf); fs.closeSync(fd);') });
+  assert.deepStrictEqual(noFstat, ['scripts/lib/x-plan.js: read-only planner uses openSync without fstatSync descriptor validation']);
+});
+
+test('a marked planner may not expose raw error.message in summary or detail', () => {
+  const errors = errorsFor({ 'scripts/lib/x-plan.js': planner('return { status: "BLOCKED", summary: `failed: ${err.message}` };') });
+  assert.strictEqual(errors.length, 1, errors.join('\n'));
+  assert.ok(errors[0].includes('exposes raw error.message'), errors[0]);
+});
+
+test('a marked json-cli module may not call process.exit()', () => {
+  const bad = errorsFor({ 'scripts/ci/out.js': "'use strict';\n// dhpk:json-cli\nconsole.log(JSON.stringify({ ok: true }));\nprocess.exit(0);\n" });
+  assert.strictEqual(bad.length, 1, bad.join('\n'));
+  assert.ok(bad[0].includes('set process.exitCode'), bad[0]);
+  const good = errorsFor({ 'scripts/ci/out.js': "'use strict';\n// dhpk:json-cli\nconsole.log(JSON.stringify({ ok: true }));\nprocess.exitCode = 0;\n" });
+  assert.deepStrictEqual(good, []);
+});
+
+test('a read-only planner using descriptors with O_NOFOLLOW and fstatSync passes, and unmarked modules are unrestricted', () => {
   assert.deepStrictEqual(errorsFor({
-    'scripts/lib/ok-plan.js': planner('const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); fs.readSync(fd, buf); fs.closeSync(fd);'),
+    'scripts/lib/ok-plan.js': planner('const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); fs.fstatSync(fd); fs.readSync(fd, buf); fs.closeSync(fd);'),
     'scripts/lib/writer.js': "'use strict';\nrequire('node:fs').writeFileSync('a', 'b');\n",
   }), []);
 });

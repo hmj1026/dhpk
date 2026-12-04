@@ -1,6 +1,6 @@
 'use strict';
 
-// Separate file by design (CODING_STANDARDS.md, Tests): the owner suite
+// Separate file by design: the owner suite
 // tests/command-inspect.test.js is already past 1100 lines, over the 800-line
 // ceiling. These cases run the hook entrypoints in block mode.
 //

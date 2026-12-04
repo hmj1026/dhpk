@@ -19,6 +19,8 @@ const { collectCodexCoverageErrors, collectCodexRuntimeErrors } = require('./_li
 const ROOT = path.join(__dirname, '..', '..');
 const VALID_MODELS = ['haiku', 'sonnet', 'opus', 'fable', 'inherit'];
 const VALID_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+// Claude Code silently ignores these fields on plugin-shipped agents for security.
+const PLUGIN_IGNORED_AGENT_KEYS = ['hooks', 'mcpServers', 'permissionMode'];
 
 function parseRoot(argv) {
   const index = argv.indexOf('--root');
@@ -106,6 +108,11 @@ for (const fullPath of files) {
     else warnOptional(`${file} — missing 'effort'`);
   } else if (!VALID_EFFORTS.includes(fm.values.effort)) {
     r.err(`${file} — invalid effort '${fm.values.effort}' (expected: ${VALID_EFFORTS.join(', ')})`);
+  }
+  for (const key of PLUGIN_IGNORED_AGENT_KEYS) {
+    if (hasFrontmatterKey(fm.values, key)) {
+      r.err(`${file} — frontmatter key '${key}' is ignored on plugin-shipped agents; remove it from agent frontmatter`);
+    }
   }
   if (isEmpty(fm.values.maxTurns)) {
     if (hasFrontmatterKey(fm.values, 'maxTurns')) r.warn(`${file} — missing/empty 'maxTurns'`);

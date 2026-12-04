@@ -16,13 +16,13 @@
     "skills/flow-guide/references/execution-bundle/docs/agent-guidance/verification-handoff.md": {
       "skill_id": "flow-guide",
       "source": "docs/agent-guidance/verification-handoff.md",
-      "sha256": "sha256:f5a54e1b6abaaad0583b40924b74e951cc09f5143777c4dc153ea9be4729c7c9",
+      "sha256": "sha256:1cc8ea4bb773338f6e41800c40b98120d900d4cb0edaa65364c55f6e103fc122",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md": {
       "skill_id": "flow-guide",
       "source": "docs/subagent-prompt-template.md",
-      "sha256": "sha256:1aed8a2fbe6933f593b4e8330e2d383c616cae0fc77047597276fcfaefda3256",
+      "sha256": "sha256:08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json": {
@@ -40,37 +40,37 @@
     "skills/flow-guide/references/execution-bundle/rules/anti-rationalization.md": {
       "skill_id": "flow-guide",
       "source": "rules/anti-rationalization.md",
-      "sha256": "sha256:af4e49880d9420734e2cf3ed03fd84bdb55aeeaf1755f9211a67e42bf58b8352",
+      "sha256": "sha256:528dcd31de0f7671350e89495a66d309cdf25c50a90c9c82c04d33f838965835",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy-kernel.md",
-      "sha256": "sha256:234ae902161a9253dabae7190bab46ccb9b62a091188919523c11e1a5a4b962b",
+      "sha256": "sha256:fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy.md",
-      "sha256": "sha256:d18445e678b7e48014b66e385095b68b5d654f18659e172e51e2abaf8d68b1b2",
+      "sha256": "sha256:85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
       "skill_id": "flow-guide",
       "source": "rules/model-economics.md",
-      "sha256": "sha256:37a39804a6a2e78123db4be1a93d46db58a7ecbc1e3d152a30ab5f448a529de9",
+      "sha256": "sha256:00fd93ef7beb5d51012bdf1a44c7e9f56158e4d302355a2a73cdf75c35cfe5a0",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/tool-routing.md": {
       "skill_id": "flow-guide",
       "source": "rules/tool-routing.md",
-      "sha256": "sha256:749db7f9afe3fd58d6bed3c9ac2cddc3144fb2f89715267f26a30be5fa374069",
+      "sha256": "sha256:fe6d2d459a28d46d86f51ff23895903900a805fd69bfd81426ff42746bbbca84",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js": {
       "skill_id": "flow-guide",
       "source": "scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "sha256:04bbf2d70c13196489391bb40c16e6674c47cff2f0e761992b9a0162e46bdde7",
+      "sha256": "sha256:3581ed86aa2644bac410190084831f22d269a80a4d8c3ed31db14c0a0ca0ef07",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js": {
@@ -115,6 +115,12 @@
       "sha256": "sha256:aa92ae684a6eb95532a8ca77d3e99fbda4013906f7e2447e2d327ec3c7de98ea",
       "mode": "0644"
     },
+    "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/anti-loop.md": {
+      "skill_id": "flow-guide",
+      "source": "skills/flow-guide/references/anti-loop.md",
+      "sha256": "sha256:01124e0ed6455a8f4155300445c65b20a000ed3b67152daf3d51eab75789c202",
+      "mode": "0644"
+    },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/component-addition-policy.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/component-addition-policy.md",
@@ -130,7 +136,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:f69acb991cd2c96cf883f001672b12cd9df8e9f0b718b602cd05077c2dd175e7",
+      "sha256": "sha256:c25c8e61b032986a7dec5b1950b47a854bd306d9ad8c437a8c93dde58a121da8",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md": {

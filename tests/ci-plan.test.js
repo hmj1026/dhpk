@@ -457,7 +457,7 @@ test('missing, stale, or incomplete declarations cannot lower canonical content 
 });
 
 test('shared policy paths and declared unknown impact always retain full verification', () => {
-  withChangedFiles(['docs/testing-governance.md'], (plan) => {
+  withChangedFiles(['rules/dhpk-project-conventions.md'], (plan) => {
     assert.strictEqual(plan.mode, 'full');
     assert.strictEqual(plan.reason, 'shared-core-change');
   }, AVAILABLE_SUITES, () => 'wording');
@@ -614,6 +614,23 @@ test('surface and clean preflight flags are rejected outside validate', () => {
       assertCliFailure(result, /only supported by validate/);
     }
   });
+});
+
+test('ci-plan CLI: --help and -h print usage and exit 0 without requiring plan inputs', () => {
+  for (const flag of ['--help', '-h']) {
+    const result = spawnSync(process.execPath, [CI_PLAN_CLI, flag], { encoding: 'utf8' });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.match(result.stdout, /usage: node scripts\/ci\/ci-plan\.js/);
+    assert.match(result.stdout, /tests\/run-all\.js discovers every tests\/\*\*\/\*\.test\.js except _lib\/ and on-demand\//);
+    assert.match(result.stdout, /dhpk-ci-classification/);
+    assert.match(result.stdout, /full plan: all jobs, all tests/);
+  }
+});
+
+test('ci-plan CLI: unknown command still fails with exit 2', () => {
+  const result = spawnSync(process.execPath, [CI_PLAN_CLI, 'bogus'], { encoding: 'utf8' });
+  assert.strictEqual(result.status, 2);
+  assert.match(result.stderr, /unknown command|ci-plan:/);
 });
 
 run('ci-plan');

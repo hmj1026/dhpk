@@ -32,7 +32,7 @@ test('External agent skill installs are ignored without hiding project surfaces'
     'external OpenSpec installation metadata must be ignored');
   assert.notStrictEqual(checkIgnore('.agents/plugins/marketplace.json').status, 0,
     'repo-scoped marketplace metadata must remain trackable');
-  assert.notStrictEqual(checkIgnore('docs/agents/domain.md').status, 0,
+  assert.notStrictEqual(checkIgnore('docs/agent-guidance/verification-handoff.md').status, 0,
     'project agent documentation must remain trackable');
   assert.notStrictEqual(checkIgnore('skills/openspec-artifact-guard/SKILL.md').status, 0,
     'first-party OpenSpec adapter skills must remain trackable');

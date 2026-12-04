@@ -65,6 +65,10 @@ test('help prints portable usage and succeeds without verification arguments', (
   assert.strictEqual(result.status, 0, diagnostic(result));
   assert.match(diagnostic(result), /--assigned-file/);
   assert.ok(!diagnostic(result).includes(ROOT), 'help must not leak the checkout path');
+  assert.ok(result.stdout.includes('"status": "DONE"'), 'help must show the receipt status');
+  assert.ok(result.stdout.includes('"files"') && result.stdout.includes('sha256'), 'help must show the receipt files schema');
+  assert.match(result.stdout, /exactly\s+equal the receipt files/);
+  assert.match(result.stdout, /Exit codes:/);
 });
 
 test('missing parent-assigned file scope fails before the downstream command runs', () => {

@@ -48,8 +48,32 @@ if (require.main === module) {
   process.exitCode = main();
 }
 
+const LINUX_ONLY_INSTALLER_FILES = Object.freeze([
+  'tests/install-assets.test.js',
+  'tests/install-code-data-root.test.js',
+  'tests/install-codex-adapter-journal.test.js',
+  'tests/install-codex-fingerprint-algorithm.test.js',
+  'tests/install-codex-inventory-context.test.js',
+  'tests/install-codex-project-metadata.test.js',
+  'tests/install-codex-runtime-assets.test.js',
+  'tests/install-codex-skills-data-source.test.js',
+  'tests/install-codex-skills-planning.test.js',
+  'tests/install-codex-skills-reconciliation.test.js',
+  'tests/install-codex-skills-uninstall.test.js',
+  'tests/install-codex-sync-shared.test.js',
+  'tests/install-cursor-adapter-journal.test.js',
+  'tests/install-cursor-plan.test.js',
+  'tests/install-history.test.js',
+  'tests/install-plan-json-boundaries.test.js',
+  'tests/install-project-sync-source.test.js',
+  'tests/install-prompts.test.js',
+  'tests/install-shell-entry-parity.test.js',
+  'tests/install-shell-entry-thin.test.js',
+]);
+
 module.exports = {
   MACOS_INSTALLER_FILES,
+  LINUX_ONLY_INSTALLER_FILES,
   runMacosInstallerSubset,
   main,
 };

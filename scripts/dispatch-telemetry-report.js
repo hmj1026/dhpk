@@ -105,7 +105,7 @@
 //     an explicit call-time upgrade (call param present, matches actual, and
 //     higher rank than declared) are recorded in `escalations` instead of
 //     `mismatches`, with per-session counts flagging > 2 escalations/session
-//     (rule 7). Unoverridden or non-upgrade deviations remain in `mismatches`.
+//     (model-economics "Raise effort before changing roles"). Unoverridden or non-upgrade deviations remain in `mismatches`.
 //   * Built-in agents without frontmatter count in `noDeclaredTier`. When
 //     called without `model`, `Explore` (haiku), `Plan` (opus), and
 //     `general-purpose` (sonnet for edits, haiku otherwise) are checked against

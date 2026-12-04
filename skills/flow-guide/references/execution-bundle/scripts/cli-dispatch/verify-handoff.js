@@ -8,6 +8,27 @@ const { spawn } = require('node:child_process');
 
 const USAGE = 'usage: node verify-handoff.js --root <writer-repo> --handoff <receipt.json> --assigned-file <path> [--assigned-file <path> ...] -- <command> [args...]';
 
+const HELP = `${USAGE}
+
+Verifies a writer handoff receipt against the files on disk, runs the downstream command, then re-verifies.
+
+Options:
+  --root <writer-repo>     Writer checkout the receipt paths are relative to.
+  --handoff <receipt.json> Receipt written by the writer.
+  --assigned-file <path>   Parent-assigned file, repeatable and required. The set must exactly
+                           equal the receipt files: no missing and no extra paths.
+  --                       Separates options from the downstream command.
+
+Receipt schema (JSON object):
+  {"status": "DONE", "files": {"<relative/path>": "<sha256 hex, 64 chars>" | null}}
+  status must be "DONE". files must be non-empty. null means the file is deleted.
+  Paths are portable relative paths: no absolute paths, backslashes, "." or ".." components.
+
+Exit codes:
+  0   receipt verified and the downstream command exited 0
+  N   the downstream command's own non-zero exit code
+  1   usage error, receipt or hash mismatch, snapshot change, or downstream spawn failure or signal`;
+
 function usageError(message) {
   return new Error(`${message}\n${USAGE}`);
 }
@@ -263,7 +284,7 @@ function runCommand(command, commandArguments) {
 
 async function main(argv = process.argv.slice(2)) {
   if (argv.length === 1 && argv[0] === '--help') {
-    console.log(USAGE);
+    console.log(HELP);
     return 0;
   }
 

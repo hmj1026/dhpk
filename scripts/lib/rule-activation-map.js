@@ -25,11 +25,11 @@ const RULE_ACTIVATION_MAP = Object.freeze({
     alwaysOn: false,
     description: 'Tool routing reference card',
   }),
-  // Cursor-only: not projected to AGY.
+  // Maintainer-only: applies only when developing dhpk; never projected to a consumer package.
   'rules/dhpk-project-conventions.md': Object.freeze({
     alwaysOn: false,
     description: 'dhpk repository branch, changelog, and delivery conventions',
-    cursorOnly: true,
+    maintainerOnly: true,
   }),
 });
 
@@ -37,4 +37,9 @@ function canonicalRulePath(basename) {
   return `rules/${String(basename).replace(/\.(?:md|mdc|markdown|txt)$/i, '')}.md`;
 }
 
-module.exports = { RULE_ACTIVATION_MAP, canonicalRulePath };
+function isMaintainerOnlyRule(basename) {
+  const entry = RULE_ACTIVATION_MAP[canonicalRulePath(basename)];
+  return Boolean(entry && entry.maintainerOnly);
+}
+
+module.exports = { RULE_ACTIVATION_MAP, canonicalRulePath, isMaintainerOnlyRule };
