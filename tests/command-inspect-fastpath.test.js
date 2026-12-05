@@ -35,7 +35,6 @@ test('trivially safe commands take the fast path', () => {
     'node -v',
     'python3 -m pytest',
     'echo ok',
-    'mkdir -p tmp/out',
     'scripts/ci/check.sh --quick',
   ]) {
     assert.strictEqual(isTrivial(command), true, `${command}: expected trivial`);
@@ -64,6 +63,9 @@ test('shells, wrappers, readers, and destructive verbs force full inspection', (
     'pushd subdir',
     'popd',
     'rm -rf ./tmp',
+    'mkdir -p tmp/out',
+    'touch out.txt',
+    'unbuffer echo ok',
     'tee out.log',
     'eval true',
     'source ./env.sh',

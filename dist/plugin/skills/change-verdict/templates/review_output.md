@@ -21,6 +21,8 @@ Include this section only for `code` mode.
 | Standards | PASS / FAIL / NOT_RUN / BLOCKED | <standard and file:line evidence, or explicit gap> |
 | Spec | PASS / FAIL / NOT_RUN / BLOCKED | <spec and acceptance evidence, or explicit gap> |
 
+Shell-written files: none | <permitted paths and supplied authorization> | UNKNOWN
+
 ## Findings
 
 List normalized findings in severity order, highest first. Use one line per

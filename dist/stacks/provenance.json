@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "50ecf31b8c00b15c9b123dedd136d75838c6bb8f76fd9c8324e4f9b204bb5892"
+      "sha256": "57e2b1b89db1aa7179467e688aa35dcd5be40d8ec83138478f20aebc948d49e7"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1027,23 +1027,27 @@
     },
     {
       "path": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "064261bc95d5fea3eb7341d6beeb9f9cc3709d62a1f0033c8814fc09e50175ea"
+      "sha256": "85ff1de2747bdbe18a98dae77ced23f4f5144e6028e0fda62caff1e4857e6088"
     },
     {
       "path": "scripts/hooks/_lib/command_destructive.py",
-      "sha256": "0f30ee9c1a8ad85a4cc50c4ec52a7bb54802bda93647de4b44b54ceaf8ed2e73"
+      "sha256": "47b508bf313351723078177118017dbe2cc2c5873e83219ec7adc23cf6c092c9"
     },
     {
       "path": "scripts/hooks/_lib/command_gate.py",
-      "sha256": "6d1053c69dfa624e5b7b71b30436d4be8ecef049767693610f2968b9bded3ff8"
+      "sha256": "592750091ea850b1a1c6be7693809c70c94e7c86708562de0dc2349d09d07e1c"
     },
     {
       "path": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "ccbbc7eee7c22fa500aeb9e162c42b5ae0650d8b7a6dd7940ec46764857e3cd5"
+      "sha256": "61f6cce3757893603257968752ae1878c57a00e0e5fc95c43729c9b5590b648b"
     },
     {
       "path": "scripts/hooks/_lib/command_shapes.py",
       "sha256": "3617adfe4a53049e6c9f5b753cad943448fbd87808f1673c589090d2f2cfbc24"
+    },
+    {
+      "path": "scripts/hooks/_lib/command_worker_write.py",
+      "sha256": "d18b1a1491f519f8bce9343423dd41bcfe62798056b79ed2918e32311e03b56e"
     },
     {
       "path": "scripts/hooks/_lib/credential_code.py",
