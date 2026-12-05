@@ -1,0 +1,235 @@
+name: CI runner recovery
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+# Actions write covers run/job reads and the rerun POST; PR read checks the
+# current head SHA. No contents permission is needed because this workflow
+# never checks out or reads repository code.
+permissions:
+  actions: write
+  pull-requests: read
+
+concurrency:
+  group: ci-runner-recovery-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    name: Recover a runner-starved CI run
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3 }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const eventRun = context.payload.workflow_run;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const attempt = Number(eventRun.run_attempt);
+            const attemptCap = 3;
+            const expectedWorkflowPath = '.github/workflows/ci.yml';
+            const aggregateName = 'Validate harness assets';
+            const expectedSkipped = new Set(['macOS installer harness', 'Release rehearsal']);
+            // GitHub cancels unacquired hosted-runner jobs after ~15 minutes, with small
+            // timestamp jitter (e.g., 14m55s). A 14-minute floor absorbs clock/queue slack
+            // while still rejecting early cancellations; superseded runs are already
+            // rejected by live PR head and workflow-run history checks.
+            const minimumRunnerWaitMs = 14 * 60 * 1000;
+
+            const reject = (reason) => {
+              core.warning(`No full-run rerun for ${eventRun.id}: ${reason}`);
+            };
+
+            const initialRunResponse = await github.rest.actions.getWorkflowRun({
+              owner, repo, run_id: eventRun.id,
+            });
+            const run = initialRunResponse.data;
+            if (!run || Number(run.run_attempt) !== attempt) {
+              reject('this workflow run attempt has already changed');
+              return;
+            }
+            if (run.path !== expectedWorkflowPath) {
+              reject(`workflow path ${run.path || '(missing)'} is not ${expectedWorkflowPath}`);
+              return;
+            }
+            if (run.conclusion !== 'failure') {
+              core.info(`Run ${run.id} concluded ${run.conclusion}; no recovery is needed.`);
+              return;
+            }
+            if (!Number.isInteger(attempt) || attempt < 1 || attempt >= attemptCap) {
+              core.info(`Run ${run.id} is at or beyond the ${attemptCap}-attempt cap.`);
+              return;
+            }
+            if (run.event !== 'pull_request' || !run.head_sha || !run.head_branch) {
+              reject('the failed run is missing pull request source identity');
+              return;
+            }
+
+            const declaredPullRequestNumbers = new Set([
+              ...(Array.isArray(eventRun.pull_requests) ? eventRun.pull_requests : []),
+              ...(Array.isArray(run.pull_requests) ? run.pull_requests : []),
+            ].map((pullRequest) => Number(pullRequest.number)).filter((number) => Number.isInteger(number) && number > 0));
+            const headRepositoryFullName = run.head_repository && typeof run.head_repository.full_name === 'string'
+              ? run.head_repository.full_name
+              : '';
+            const headOwner = (run.head_repository && run.head_repository.owner && run.head_repository.owner.login)
+              || (headRepositoryFullName.includes('/') ? headRepositoryFullName.split('/')[0] : '');
+            const candidatePullRequests = headOwner
+              ? await github.paginate(github.rest.pulls.list, {
+                owner,
+                repo,
+                state: 'open',
+                head: `${headOwner}:${run.head_branch}`,
+                per_page: 100,
+              })
+              : await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
+                owner,
+                repo,
+                commit_sha: run.head_sha,
+                per_page: 100,
+              });
+            const associatedPullRequests = candidatePullRequests.filter((pullRequest) => (
+              pullRequest.state === 'open'
+              && pullRequest.head
+              && pullRequest.head.sha === run.head_sha
+              && pullRequest.head.ref === run.head_branch
+              && (!headRepositoryFullName || (pullRequest.head.repo && pullRequest.head.repo.full_name === headRepositoryFullName))
+              && (declaredPullRequestNumbers.size === 0 || declaredPullRequestNumbers.has(Number(pullRequest.number)))
+            ));
+            if (associatedPullRequests.length !== 1) {
+              reject('the run head commit did not identify exactly one open pull request');
+              return;
+            }
+            const pullRequestNumber = Number(associatedPullRequests[0].number);
+            const pullRequestResponse = await github.rest.pulls.get({ owner, repo, pull_number: pullRequestNumber });
+            if (pullRequestResponse.data.state !== 'open') {
+              reject('the pull request is no longer open');
+              return;
+            }
+            const currentHeadSha = pullRequestResponse.data.head && pullRequestResponse.data.head.sha;
+            if (!run.head_sha || currentHeadSha !== run.head_sha) {
+              reject('this run is superseded because the pull request head changed');
+              return;
+            }
+
+            const workflowRuns = await github.paginate(github.rest.actions.listWorkflowRuns, {
+              owner,
+              repo,
+              workflow_id: run.workflow_id,
+              branch: run.head_branch,
+              head_sha: run.head_sha,
+              event: 'pull_request',
+              per_page: 100,
+            });
+            const currentRunPresent = Array.isArray(workflowRuns)
+              && workflowRuns.some((candidate) => Number(candidate.id) === Number(run.id)
+                && candidate.event === 'pull_request' && candidate.head_sha === run.head_sha);
+            if (!currentRunPresent) {
+              reject('the Actions API did not return this run in pull-request history');
+              return;
+            }
+            const newerRunExists = workflowRuns.some((candidate) => Number(candidate.id) > Number(run.id)
+              && candidate.event === 'pull_request' && candidate.head_sha === currentHeadSha);
+            if (newerRunExists) {
+              reject('this run is superseded because a newer workflow run exists for this pull request');
+              return;
+            }
+
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner,
+              repo,
+              run_id: run.id,
+              filter: 'latest',
+              per_page: 100,
+            });
+            if (!Array.isArray(jobs) || jobs.length === 0) {
+              reject('the workflow jobs API returned no job evidence');
+              return;
+            }
+
+            const isExpectedSkipped = (job) => expectedSkipped.has(job.name)
+              || /^Tests \(shard \d+\)$/.test(job.name || '');
+            if (jobs.some((job) => job.conclusion === 'skipped' && !isExpectedSkipped(job))) {
+              reject('an unexpected job was skipped');
+              return;
+            }
+
+            const nonSuccessJobs = jobs.filter((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped');
+            const allAggregateJobs = jobs.filter((job) => job.name === aggregateName);
+            const aggregateJobs = nonSuccessJobs.filter((job) => job.name === aggregateName);
+            if (allAggregateJobs.length !== 1 || aggregateJobs.length !== 1) {
+              reject('expected exactly one plan-bound aggregate job');
+              return;
+            }
+            const aggregate = aggregateJobs[0];
+            if (!['failure', 'cancelled'].includes(aggregate.conclusion)) {
+              reject('the plan-bound aggregate is not the downstream failure');
+              return;
+            }
+
+            const runnerStarvedJobs = [];
+            const otherFailedJobs = [];
+            for (const job of nonSuccessJobs) {
+              if (job.name === aggregateName) continue;
+              const noRunnerId = job.runner_id === undefined || job.runner_id === null || job.runner_id === 0;
+              const noRunnerName = job.runner_name === undefined || job.runner_name === null || job.runner_name === '';
+              const createdAt = Date.parse(job.created_at);
+              const completedAt = Date.parse(job.completed_at);
+              const waitedLongEnough = Number.isFinite(createdAt) && Number.isFinite(completedAt)
+                && completedAt - createdAt >= minimumRunnerWaitMs;
+              const neverStarted = job.conclusion === 'cancelled'
+                && Array.isArray(job.steps) && job.steps.length === 0
+                && noRunnerId && noRunnerName && waitedLongEnough;
+              if (neverStarted) runnerStarvedJobs.push(job.name);
+              else otherFailedJobs.push(true);
+            }
+            if (otherFailedJobs.length > 0) {
+              reject('one or more non-aggregate jobs did not meet runner-starved criteria');
+              return;
+            }
+            if (runnerStarvedJobs.length === 0) {
+              reject('no cancelled zero-step job without a runner waited the full queue window');
+              return;
+            }
+
+            const [latestRunResponse, latestPullRequestResponse, latestRuns] = await Promise.all([
+              github.rest.actions.getWorkflowRun({ owner, repo, run_id: run.id }),
+              github.rest.pulls.get({ owner, repo, pull_number: pullRequestNumber }),
+              github.paginate(github.rest.actions.listWorkflowRuns, {
+                owner,
+                repo,
+                workflow_id: run.workflow_id,
+                branch: run.head_branch,
+                head_sha: run.head_sha,
+                event: 'pull_request',
+                per_page: 100,
+              }),
+            ]);
+            const latestRun = latestRunResponse.data;
+            if (!latestRun || Number(latestRun.run_attempt) !== attempt
+              || latestRun.conclusion !== 'failure' || latestRun.path !== expectedWorkflowPath) {
+              reject('this workflow run attempt changed while recovery was being checked');
+              return;
+            }
+            if (latestPullRequestResponse.data.state !== 'open'
+              || !latestPullRequestResponse.data.head
+              || latestPullRequestResponse.data.head.sha !== run.head_sha) {
+              reject('the pull request closed or its head changed while recovery was being checked');
+              return;
+            }
+            const latestRunPresent = Array.isArray(latestRuns)
+              && latestRuns.some((candidate) => Number(candidate.id) === Number(run.id)
+                && candidate.event === 'pull_request' && candidate.head_sha === run.head_sha);
+            if (!latestRunPresent || latestRuns.some((candidate) => Number(candidate.id) > Number(run.id)
+              && candidate.event === 'pull_request' && candidate.head_sha === run.head_sha)) {
+              reject('this run was superseded while recovery was being checked');
+              return;
+            }
+
+            await github.rest.actions.reRunWorkflow({ owner, repo, run_id: run.id });
+            core.info(`Full-run rerun queued for ${run.id} after runner starvation in ${runnerStarvedJobs.length} job(s). Manual command: gh run rerun ${run.id}`);

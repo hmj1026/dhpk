@@ -811,6 +811,10 @@
       "sha256": "96b00d297545930f498741ea9ddec16d38cd096590fbf6269f530fe3af0ce8bb"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/lib/ci-runner-recovery.js",
+      "sha256": "dc59c460331c53dab32005695609e4bd6c38ed72b52c9ba855463cffd4f30539"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
       "sha256": "77d6790a53d57004843bcbf0ca17e1335a169bcb1057f47227c55173b9cefbd5"
     },
