@@ -208,9 +208,9 @@ def _check_no_verify(inspect_res, env):
 
 def _check_env_writes(inspect_res):
     """Pattern 6: direct redirect or `tee` write (and quoted `> .env` text) to `.env*` secret files."""
-    for r_tok, _, _ in inspect_res.has_redirect_write:
-        if _env_target_is_secret(r_tok.value):
-            return f'[bash-guard] blocked: writing to .env via shell redirection/tee ({r_tok.value}).'
+    for redirect in inspect_res.redirects:
+        if redirect.writes_output and _env_target_is_secret(redirect.target.value):
+            return f'[bash-guard] blocked: writing to .env via shell redirection/tee ({redirect.target.value}).'
     for seg in inspect_res.segments:
         if seg.cmd_name == 'tee':
             for tok in seg.words[seg.head_index + 1:]:
@@ -286,6 +286,12 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None, agent_type=N
     env_err = _check_env_writes(inspect_res)
     if env_err:
         return 2, env_err + '\n'
+
+    for wrapper in inspect_res.unmodelled_wrappers:
+        for seg in wrapper.inner_segments:
+            process_err = _check_process_termination_segment(seg)
+            if process_err:
+                return 2, process_err + '\n'
 
     for seg in inspect_res.segments:
         process_err = _check_process_termination_segment(seg)

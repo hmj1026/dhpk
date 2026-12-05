@@ -356,6 +356,14 @@ test('production SSH policy blocks compound/standalone remote redirects and unmo
     "ssh prod 'ls /var/log &>> /tmp/x'",
     "ssh prod 'ls /var/log <> /tmp/x'",
     "ssh prod 'echo $(ls > /tmp/x)'",
+    "ssh prod 'echo hi > >(cat)'",
+    "ssh prod 'exec > >(cat)'",
+    "ssh prod 'echo hi 2> >(cat)'",
+    "ssh prod 'echo hi >& >(cat)'",
+    "ssh prod 'echo hi >'",
+    "ssh prod 'echo hi >|'",
+    "ssh prod 'f() { echo hi > /tmp/x; }; echo ok'",
+    "ssh prod 'function f { echo hi > /tmp/x; }; echo ok'",
     // Local unmodelled wrappers and xargs -I{}
     'unbuffer ssh prod rm /tmp/x',
     'strace ssh prod rm /tmp/x',
@@ -368,6 +376,7 @@ test('production SSH policy blocks compound/standalone remote redirects and unmo
     "ssh prod 'strace rm /tmp/x && uptime'",
     "ssh prod 'echo /tmp/x | xargs -I{} rm {}'",
     "ssh prod 'echo /tmp/x | parallel rm'",
+    "ssh prod 'nice -10 ssh prod rm /tmp/x'",
   ];
   for (const hook of hooks) {
     for (const command of blocked) {

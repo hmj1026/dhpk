@@ -114,6 +114,10 @@ const TIMEOUT_HINTS = Object.freeze({
   // About 48s alone; after #1506 it shares CI shard 1 with xargs-batched hook suites and ran
   // 158-180s there, timing out three times against the 180s default.
   'hook-differential.test.js': 300000,
+  // About 169s in the single CI harness run for #1751 (94% of the default floor);
+  // the suite invokes both Bash guard entry points across its adversarial matrix and
+  // needs headroom when the Release step shares a constrained runner.
+  'pre-bash-guard.test.js': 300000,
   // Crash and failure sweeps re-run the installer once per step: 130-155s
   // alone; 180s overran under the four-way local publish gate for 0.73.0.
   'install-codex-adapter-journal.test.js': 300000,

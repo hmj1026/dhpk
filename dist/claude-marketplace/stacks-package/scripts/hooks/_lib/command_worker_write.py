@@ -623,24 +623,26 @@ def worktree_write_error(inspect_res, agent_type, env, _depth=0):
     session_cwd = getattr(inspect_res, 'session_cwd', '') or ''
     recorded_redirects = getattr(inspect_res, 'redirects', None)
     if recorded_redirects:
-        for operator, _, target_word, r_cwd, r_state, r_via_ssh in recorded_redirects:
-            if r_via_ssh:
+        for redirect in recorded_redirects:
+            if redirect.via_ssh or not redirect.writes_output:
                 continue
-            if _check_redirect(operator, target_word, r_cwd, r_state, env, session_cwd):
+            if _check_redirect(
+                redirect.operator, redirect.target, redirect.cwd, redirect.cwd_state, env, session_cwd,
+            ):
                 return _diagnostic(agent_type)
 
-    extra_segments = list(getattr(inspect_res, 'extra_segments', ()) or ())
-    extra_ids = {id(seg) for seg in extra_segments}
+    wrapper_segments = [
+        segment
+        for wrapper in (getattr(inspect_res, 'unmodelled_wrappers', ()) or ())
+        for segment in wrapper.inner_segments
+    ]
+    wrapper_segment_ids = {id(segment) for segment in wrapper_segments}
 
-    for segment in list(inspect_res.segments) + extra_segments:
+    for segment in list(inspect_res.segments) + wrapper_segments:
         if getattr(segment, 'via_ssh', False):
             continue
-        if not recorded_redirects:
-            for operator, _, target_word in segment.redirects:
-                if _check_redirect(operator, target_word, segment.cwd, segment.cwd_state, env, session_cwd):
-                    return _diagnostic(agent_type)
         base_cwd = _resolve_base_cwd(segment.cwd, session_cwd)
-        if id(segment) in extra_ids and _depth < 3:
+        if id(segment) in wrapper_segment_ids and _depth < 3:
             cmd = segment.cmd_name.rsplit('/', 1)[-1]
             if cmd in SHELL_NAMES:
                 code = _extract_shell_c_code(segment.words[segment.head_index + 1:])

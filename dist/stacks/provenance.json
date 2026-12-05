@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "57e2b1b89db1aa7179467e688aa35dcd5be40d8ec83138478f20aebc948d49e7"
+      "sha256": "96cecc82d5af34b352df70c1b2c5e7ab137adf815ecc2d012db413d5e8c9b066"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1031,7 +1031,7 @@
     },
     {
       "path": "scripts/hooks/_lib/command_destructive.py",
-      "sha256": "47b508bf313351723078177118017dbe2cc2c5873e83219ec7adc23cf6c092c9"
+      "sha256": "83b15724232913483745bbb512a7f7e87615b102f2c3a09e5c6bd9adef6cb473"
     },
     {
       "path": "scripts/hooks/_lib/command_gate.py",
@@ -1039,7 +1039,7 @@
     },
     {
       "path": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "61f6cce3757893603257968752ae1878c57a00e0e5fc95c43729c9b5590b648b"
+      "sha256": "2e647503fb2a40890370b8d8804345bb62025bb103781d7def01098079d9ddcc"
     },
     {
       "path": "scripts/hooks/_lib/command_shapes.py",
@@ -1047,7 +1047,7 @@
     },
     {
       "path": "scripts/hooks/_lib/command_worker_write.py",
-      "sha256": "d18b1a1491f519f8bce9343423dd41bcfe62798056b79ed2918e32311e03b56e"
+      "sha256": "74e8b300c8dd085a843e58208492527e1d5352572d8341c5f3c11e7393038b24"
     },
     {
       "path": "scripts/hooks/_lib/credential_code.py",
@@ -1107,7 +1107,7 @@
     },
     {
       "path": "scripts/hooks/_lib/production_ssh_policy.py",
-      "sha256": "e4c999ed52c50e9019dd98bfc864e29b8806eb2170bf1b2f8839d9dbf561dcc9"
+      "sha256": "362d26ec4069a08da6af146cdde0804ed62a33d6087f5b0cb5dfa122381dcf4f"
     },
     {
       "path": "scripts/hooks/_lib/runtime-config.sh",

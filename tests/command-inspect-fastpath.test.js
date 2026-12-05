@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 
 const LIB = path.join(__dirname, '..', 'scripts', 'hooks', '_lib', 'command-inspect.sh');
+const PARSER_DIR = path.dirname(LIB);
 
 function isTrivial(command) {
   const res = spawnSync('bash', ['-c', `
@@ -25,6 +26,27 @@ function isTrivial(command) {
   });
   assert.strictEqual(res.status, 0, res.stderr || res.stdout);
   return res.stdout.trim() === 'trivial=1';
+}
+
+function extraExecWrappers() {
+  const res = spawnSync('python3', ['-B', '-c', `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from command_git_gate import EXTRA_EXEC_WRAPPERS
+print(json.dumps(sorted(EXTRA_EXEC_WRAPPERS)))
+`, PARSER_DIR], { encoding: 'utf8' });
+  assert.strictEqual(res.status, 0, res.error || res.stderr || res.stdout);
+  return JSON.parse(res.stdout);
+}
+
+function assertWrappersForceInspection(wrappers) {
+  for (const wrapper of wrappers) {
+    assert.strictEqual(
+      isTrivial(`${wrapper} echo hi`),
+      false,
+      `EXTRA_EXEC_WRAPPERS entry "${wrapper}" passed dhpk_command_is_trivial`,
+    );
+  }
 }
 
 test('trivially safe commands take the fast path', () => {
@@ -91,6 +113,17 @@ test('shells, wrappers, readers, and destructive verbs force full inspection', (
   ]) {
     assert.strictEqual(isTrivial(command), false, `${command}: expected non-trivial`);
   }
+});
+
+test('every EXTRA_EXEC_WRAPPERS entry is refused by the Bash trivial fastpath', () => {
+  assertWrappersForceInspection(extraExecWrappers());
+});
+
+test('the wrapper parity assertion names a synthetic missing wrapper', () => {
+  assert.throws(
+    () => assertWrappersForceInspection(['__issue1749_synthetic_missing_wrapper__']),
+    /__issue1749_synthetic_missing_wrapper__/,
+  );
 });
 
 test('empty or blank commands do not take the trivial fast path', () => {
