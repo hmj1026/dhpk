@@ -8,7 +8,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "a79cbdd63d150f9f597b9ff2b25f8efaf97d863ad792712a6110778ea9460543"
+      "sha256": "7d0169a757a1c84103870392b7f7c33d82d63f420065611900f7554829994aac"
     },
     {
       "path": ".codex-plugin/plugin.json",
@@ -592,7 +592,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "dcd484b0375833a6e2a1a0ce67eea917a35865c031951ffc9a0d3128c581807a"
+      "sha256": "064261bc95d5fea3eb7341d6beeb9f9cc3709d62a1f0033c8814fc09e50175ea"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_destructive.py",
@@ -600,11 +600,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_gate.py",
-      "sha256": "4a0a90365b6f8f71ae140199b8f24835ec45310bfb5bb8601e429f663559f983"
+      "sha256": "6d1053c69dfa624e5b7b71b30436d4be8ecef049767693610f2968b9bded3ff8"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "7325914e5b454db07af85f17fbedb7b3d42a5cc1bb6962dc1bbea9dcc8b307ad"
+      "sha256": "ccbbc7eee7c22fa500aeb9e162c42b5ae0650d8b7a6dd7940ec46764857e3cd5"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_shapes.py",
@@ -664,7 +664,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/load-project-config.sh",
-      "sha256": "6bdf5e6e823b528005869e09c471f3556c26d0bf5bd8f3567c9062e2e0448d53"
+      "sha256": "75d8b08e4010e25e195861adb2c92b1343aa0a89e3b797ee548c3864db35d525"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/modules.sh",
@@ -689,6 +689,10 @@
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/portable-timeout.sh",
       "sha256": "5ddee00dc3c49fa60a8652102901ee11aa1bf76bd35a4331fa8641e58097a019"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/hooks/_lib/production_ssh_policy.py",
+      "sha256": "e4c999ed52c50e9019dd98bfc864e29b8806eb2170bf1b2f8839d9dbf561dcc9"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/runtime-config.sh",
@@ -740,7 +744,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-dispatch.sh",
-      "sha256": "c83093f9eeeaee24d358f47c1191c409298762396583fb0a124af1fd60b6f2a9"
+      "sha256": "991895a79237005a98da551c5cc9b740e58ed882b4b40711a52aec4bdc614e39"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-guard.sh",
