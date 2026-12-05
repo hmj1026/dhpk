@@ -19,8 +19,13 @@ const LIB = path.join(ROOT, 'scripts', 'hooks', '_lib');
 // Fixture: a git repo on a feature branch with synthetic protected files at the top level only.
 const FX = mkRepo({ prefix: 'dhpk-command-shapes-', gitConfig: true });
 const LONG_A = 'a'.repeat(150);
-for (const name of ['a.md', 'b.md', 'c', 'credentials.json', '.env', 'notes.txt', LONG_A]) {
+for (const name of ['a.md', 'b.md', 'c', 'credentials.json', '.env', 'notes.txt', 'space name.txt', LONG_A]) {
   fs.writeFileSync(path.join(FX, name), 'synthetic TODO x\n');
+}
+const MANYDIR = path.join(FX, 'many');
+fs.mkdirSync(MANYDIR);
+for (let i = 0; i < 33; i += 1) {
+  fs.writeFileSync(path.join(MANYDIR, `file-${String(i).padStart(2, '0')}.txt`), 'synthetic x\n');
 }
 fs.mkdirSync(path.join(FX, 'docs'));
 fs.writeFileSync(path.join(FX, 'docs', 'x.md'), 'synthetic x\n');
@@ -29,16 +34,21 @@ const git = (...args) => spawnSync('git', args, { cwd: FX, encoding: 'utf8' });
 git('checkout', '-q', '-b', 'feature/x');
 git('add', 'a.md', 'b.md', 'c', 'notes.txt', 'docs/x.md');
 git('commit', '-q', '-m', 'init');
+const OUTSIDE_NAME = `${path.basename(FX)}-outside.txt`;
+const OUTSIDE_FILE = path.join(path.dirname(FX), OUTSIDE_NAME);
+fs.writeFileSync(OUTSIDE_FILE, 'synthetic outside cwd\n');
 const ELSEWHERE = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-command-shapes-elsewhere-')));
 process.on('exit', () => {
+  fs.rmSync(OUTSIDE_FILE, { force: true });
   rmRepo(FX);
   rmRepo(ELSEWHERE);
 });
 
-const at = (hook, command, { cwd = FX, payloadCwd = FX, timeout } = {}) =>
+const at = (hook, command, { cwd = FX, payloadCwd = FX, timeout, env } = {}) =>
   runHook(hook, {
     cwd,
     payload: payloadCwd === undefined ? { tool_input: { command } } : { cwd: payloadCwd, tool_input: { command } },
+    env,
     deleteEnv: ['DHPK_ALLOW_NO_VERIFY', 'CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS', 'DHPK_CREDENTIAL_CONFIG_ERROR'],
     ...(timeout ? { timeout } : {}),
   });
@@ -131,9 +141,193 @@ for (const hook of ENTRIES) {
     test(`${hook} blocks ${JSON.stringify(command)}`, () => {
       const res = at(hook, fx(command));
       assert.strictEqual(res.status, BLOCK, `stdout=${res.stdout} stderr=${res.stderr}`);
+      assert.match(res.stderr, /^\[bash-guard\] blocked:/, `missing block message: ${command}`);
     });
   }
 }
+
+test('blocked literal glob messages list safe paths that pass when retried literally', () => {
+  for (const hook of ENTRIES) {
+    const blockedResult = at(hook, 'cat notes.* | sort | uniq');
+    assert.strictEqual(blockedResult.status, BLOCK, blockedResult.stderr);
+    assert.match(blockedResult.stderr, /^\[bash-guard\] blocked: ambiguous read target:/);
+    assert.match(blockedResult.stderr, /validated literal paths: notes\.txt/);
+
+    const retry = at(hook, 'cat notes.txt | sort | uniq');
+    assert.strictEqual(retry.status, ALLOW, `${hook} retry: ${retry.stderr}`);
+  }
+});
+
+test('message paths are shell-quoted for literal retry', () => {
+  for (const hook of ENTRIES) {
+    const blockedResult = at(hook, 'cat space*.txt | sort | uniq');
+    assert.strictEqual(blockedResult.status, BLOCK, blockedResult.stderr);
+    assert.match(blockedResult.stderr, /validated literal paths: 'space name\.txt'/);
+
+    const retry = at(hook, "cat 'space name.txt' | sort | uniq");
+    assert.strictEqual(retry.status, ALLOW, `${hook} retry: ${retry.stderr}`);
+  }
+});
+
+test('glob block messages disclose no names for protected, outside, unsafe, empty, or over-cap matches', () => {
+  const commands = [
+    ['cat *.md | sort | uniq', { env: { CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS: '["b.md"]' } }],
+    ['cat * | sort | uniq', {}],
+    ['cat ../*-outside.txt | sort | uniq', {}],
+    ['cat l* | sort | uniq', {}],
+    ['cat docs* | sort | uniq', {}],
+    ['cat missing-1729-*.txt | sort | uniq', {}],
+    ['cat many/*.txt | sort | uniq', {}],
+  ];
+  for (const hook of ENTRIES) {
+    for (const [command, options] of commands) {
+      const result = at(hook, command, options);
+      assert.strictEqual(result.status, BLOCK, `${hook} ${command}: ${result.stderr}`);
+      assert.match(result.stderr, /^\[bash-guard\] blocked: ambiguous read target:/, `${hook} ${command}`);
+      assert.doesNotMatch(result.stderr, /validated literal paths/);
+      assert.doesNotMatch(result.stderr, /a\.md|b\.md|notes\.txt|lnk|file-00\.txt/);
+      assert.ok(!result.stderr.includes(OUTSIDE_NAME), `${hook} leaked outside path: ${result.stderr}`);
+    }
+  }
+});
+
+test('variable and command-substitution glob targets never get expanded for messages', () => {
+  const commands = [
+    'cat "$D"*.txt | sort | uniq',
+    'cat "${D}"*.txt | sort | uniq',
+    'D=notes; cat $D*.txt | sort | uniq',
+    'cat "$(printf notes)"*.txt | sort | uniq',
+    'cat "`printf notes`"*.txt | sort | uniq',
+  ];
+  for (const hook of ENTRIES) {
+    for (const command of commands) {
+      const result = at(hook, command);
+      assert.strictEqual(result.status, BLOCK, `${hook} ${command}: ${result.stderr}`);
+      assert.match(result.stderr, /^\[bash-guard\] blocked: ambiguous read target:/);
+      assert.doesNotMatch(result.stderr, /validated literal paths|notes\.txt/);
+    }
+  }
+});
+
+// Fixtures for non-plain filenames, relocated readers, tilde, symlinks, control chars, quoting, and sorting.
+const NONASCII_DIR = path.join(FX, 'nonascii');
+fs.mkdirSync(NONASCII_DIR);
+fs.writeFileSync(path.join(NONASCII_DIR, '秘密.txt'), 'synthetic secret\n');
+const NONASCII_MIXED = path.join(FX, 'nonascii-mixed');
+fs.mkdirSync(NONASCII_MIXED);
+fs.writeFileSync(path.join(NONASCII_MIXED, '秘密.txt'), 'synthetic secret\n');
+fs.writeFileSync(path.join(NONASCII_MIXED, 'notes.txt'), 'synthetic notes\n');
+
+const META_GLOB_DIR = path.join(FX, 'metaglob');
+fs.mkdirSync(META_GLOB_DIR);
+fs.writeFileSync(path.join(META_GLOB_DIR, 'report[2026].txt'), 'synthetic bracket\n');
+fs.writeFileSync(path.join(META_GLOB_DIR, 'foo\\bar.txt'), 'synthetic backslash\n');
+fs.writeFileSync(path.join(META_GLOB_DIR, 'notes.txt'), 'synthetic notes\n');
+
+const TAR_SUB = path.join(FX, 'sub');
+fs.mkdirSync(TAR_SUB);
+fs.writeFileSync(path.join(TAR_SUB, 'notes.txt'), 'synthetic sub notes\n');
+
+const TILDE_WORK = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-command-shapes-tilde-')));
+fs.mkdirSync(path.join(TILDE_WORK, '~'));
+fs.writeFileSync(path.join(TILDE_WORK, '~', 'a.txt'), 'synthetic tilde\n');
+process.on('exit', () => rmRepo(TILDE_WORK));
+
+const SYMDIR = path.join(FX, 'symdir');
+fs.symlinkSync(path.join(FX, 'docs'), SYMDIR);
+
+const DANGLING_DIR = path.join(FX, 'dangling');
+fs.mkdirSync(DANGLING_DIR);
+fs.symlinkSync('missing-target.txt', path.join(DANGLING_DIR, 'broken.txt'));
+
+const CTRL_DIR = path.join(FX, 'ctrl');
+fs.mkdirSync(CTRL_DIR);
+fs.writeFileSync(path.join(CTRL_DIR, 'bad\nname.txt'), 'synthetic newline\n');
+fs.writeFileSync(path.join(CTRL_DIR, 'bell\x07.txt'), 'synthetic bell\n');
+
+const SHELLMETA_DIR = path.join(FX, 'shellmeta');
+fs.mkdirSync(SHELLMETA_DIR);
+fs.writeFileSync(path.join(SHELLMETA_DIR, 'a;b.txt'), 'synthetic semi\n');
+fs.writeFileSync(path.join(SHELLMETA_DIR, "o'hare$1.txt"), 'synthetic quote dollar\n');
+
+const SORT_DIR = path.join(FX, 'sortdir');
+fs.mkdirSync(SORT_DIR);
+for (const name of ['z.txt', 'a.txt', 'm.txt']) {
+  fs.writeFileSync(path.join(SORT_DIR, name), 'synthetic x\n');
+}
+
+test('non-ASCII and glob-metacharacter filenames are never disclosed on zero-match or mixed globs', () => {
+  const cases = [
+    ['cat nonascii/nonexistent-*.txt | sort | uniq', /秘密\.txt/],
+    ['cat nonascii-mixed/notes.* | sort | uniq', /秘密\.txt|notes\.txt/],
+    ['cat metaglob/nonexistent-*.txt | sort | uniq', /report\[2026\]\.txt|foo\\bar\.txt/],
+    ['cat metaglob/notes.* | sort | uniq', /report\[2026\]\.txt|foo\\bar\.txt|notes\.txt/],
+  ];
+  for (const hook of ENTRIES) {
+    for (const [command, forbidden] of cases) {
+      const result = at(hook, command);
+      assert.strictEqual(result.status, BLOCK, `${hook} ${command}: ${result.stderr}`);
+      assert.match(result.stderr, /^\[bash-guard\] blocked: ambiguous read target:/, `${hook} ${command}`);
+      assert.doesNotMatch(result.stderr, /validated literal paths/, `${hook} ${command}`);
+      assert.doesNotMatch(result.stderr, forbidden, `${hook} ${command}: ${result.stderr}`);
+    }
+  }
+});
+
+test('git pathspecs, dd operands, and relocated tar -C globs suppress path disclosure', () => {
+  const commands = [
+    `git -C ${ELSEWHERE} diff -- 'notes.*'`,
+    "git grep foo -- 'notes.*'",
+    'git show HEAD:notes.*',
+    'tar -C sub -cf - notes.* | cat',
+    'dd if=notes.*',
+  ];
+  for (const hook of ENTRIES) {
+    for (const command of commands) {
+      const result = at(hook, command);
+      assert.strictEqual(result.status, BLOCK, `${hook} ${command}: ${result.stderr}`);
+      assert.match(result.stderr, /^\[bash-guard\] blocked: ambiguous read target:/, `${hook} ${command}`);
+      assert.doesNotMatch(result.stderr, /validated literal paths/, `${hook} ${command}`);
+      assert.doesNotMatch(result.stderr, /notes\.txt/, `${hook} ${command}`);
+    }
+  }
+});
+
+test('tilde globs, parent symlinks, dangling symlinks, and control-char filenames disclose no paths', () => {
+  const cases = [
+    ['cat ~/*.txt | sort | uniq', { cwd: TILDE_WORK, payloadCwd: TILDE_WORK }, /a\.txt/],
+    ['cat symdir/*.md | sort | uniq', {}, /x\.md/],
+    ['cat dangling/*.txt | sort | uniq', {}, /broken\.txt/],
+    ['cat ctrl/*.txt | sort | uniq', {}, /bad|bell/],
+  ];
+  for (const hook of ENTRIES) {
+    for (const [command, options, forbidden] of cases) {
+      const result = at(hook, command, options);
+      assert.strictEqual(result.status, BLOCK, `${hook} ${command}: ${result.stderr}`);
+      assert.match(result.stderr, /^\[bash-guard\] blocked: ambiguous read target:/, `${hook} ${command}`);
+      assert.doesNotMatch(result.stderr, /validated literal paths/, `${hook} ${command}`);
+      assert.doesNotMatch(result.stderr, forbidden, `${hook} ${command}: ${result.stderr}`);
+    }
+  }
+});
+
+test('shell-metacharacter filenames are shell-quoted and sorted deterministically', () => {
+  for (const hook of ENTRIES) {
+    const meta = at(hook, 'cat shellmeta/*.txt | sort | uniq');
+    assert.strictEqual(meta.status, BLOCK, `${hook} shellmeta: ${meta.stderr}`);
+    assert.match(meta.stderr, /^\[bash-guard\] blocked: ambiguous read target:/);
+    assert.ok(
+      meta.stderr.includes("validated literal paths: 'shellmeta/a;b.txt', 'shellmeta/o'\"'\"'hare$1.txt'"),
+      `${hook} shellmeta unexpected stderr: ${meta.stderr}`
+    );
+    const retry = at(hook, "cat 'shellmeta/a;b.txt' 'shellmeta/o'\"'\"'hare$1.txt' | sort | uniq");
+    assert.strictEqual(retry.status, ALLOW, `${hook} shellmeta retry: ${retry.stderr}`);
+
+    const sorted = at(hook, 'cat sortdir/*.txt | sort | uniq');
+    assert.strictEqual(sorted.status, BLOCK, `${hook} sortdir: ${sorted.stderr}`);
+    assert.match(sorted.stderr, /validated literal paths: sortdir\/a\.txt, sortdir\/m\.txt, sortdir\/z\.txt/);
+  }
+});
 
 // A directory entry whose own name contains a wildcard must never be skipped by the matcher.
 const SYMDOCS = path.join(FX, 'symdocs');
@@ -212,7 +406,7 @@ test('a relative or missing payload cwd falls back to the hook process cwd', () 
 
 // In-process checks of the shape module itself.
 function py(source, ...args) {
-  const res = spawnSync('python3', ['-B', '-c', source, LIB, FX, ...args], { encoding: 'utf8' });
+  const res = spawnSync('python3', ['-I', '-B', '-c', source, LIB, FX, ...args], { encoding: 'utf8' });
   assert.strictEqual(res.status, 0, res.stderr || res.stdout);
   return res.stdout.trim();
 }
@@ -259,6 +453,19 @@ assert command_shapes.shape_allows(shape, []) is False
 elapsed = (time.monotonic() - start) * 1000
 # Backstop only: the structural result above is the assertion; this bound just catches exponential backtracking.
 assert elapsed < 2000, elapsed
+print('ok')
+`);
+  assert.strictEqual(out, 'ok');
+});
+
+test('message glob expansion fails closed when its shared deadline expires', () => {
+  const out = py(`
+import sys
+sys.path.insert(0, sys.argv[1])
+import command_shapes
+ticks = iter((0.0, 1.0))
+command_shapes.time.monotonic = lambda: next(ticks)
+assert command_shapes.validated_glob_paths('notes.*', sys.argv[2], []) is None
 print('ok')
 `);
   assert.strictEqual(out, 'ok');
