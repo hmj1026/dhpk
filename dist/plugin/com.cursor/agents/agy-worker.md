@@ -29,7 +29,7 @@ Frontmatter `model`/`effort` apply to this outer agent only; the CLI backend run
 
 ## Shared mechanical contract
 
-Follow `agents/fast-worker.md` for the shared mechanical contract (task spec, parallel marker, escalation, surgical edits, edited-file list, 3-attempt stop).
+Follow `agents/fast-worker.md` for the shared mechanical contract (task spec, parallel marker, escalation, surgical edits, pre-existing failure attribution, edited-file list, 3-attempt stop).
 
 Edit mechanism exemption: the fast-worker "Edit mechanism" rule does not apply here, because the agy CLI writes files out-of-band and this role has no Edit tool; the edited-file list covers those writes. Self-editing remains `BLOCKED`.
 
@@ -140,6 +140,7 @@ Availability: <agy executable available | missing executable: agy>
 Fallback reason: <none | canonical failure class and dispatcher decision>
 Model/effort: <model> / baked into model name
 Verify: <command> → PASS | FAIL (N attempts)
+Baseline evidence: <none | resolved merge-base/target-branch SHA + same command + matching failure | cause unverified>
 Spec: <one-line summary of what was requested>
 Timeout state: not-applicable | first-timeout-retried | second-timeout-terminal
 Completion ledger: confirmed=<paths>; unconfirmed=<paths>; remaining=<paths>

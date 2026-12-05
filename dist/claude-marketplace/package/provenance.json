@@ -1864,7 +1864,7 @@
       "sourcePath": "docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
       "kind": "dependency",
-      "sha256": "08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a"
+      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
     },
     {
       "skillId": "flow-guide",
@@ -1968,7 +1968,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "kind": "entry",
-      "sha256": "08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a"
+      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
     },
     {
       "skillId": "flow-guide",

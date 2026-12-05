@@ -22,7 +22,7 @@
     "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md": {
       "skill_id": "flow-guide",
       "source": "docs/subagent-prompt-template.md",
-      "sha256": "sha256:08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a",
+      "sha256": "sha256:94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json": {

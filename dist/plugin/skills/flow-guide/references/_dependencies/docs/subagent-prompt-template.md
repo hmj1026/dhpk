@@ -34,6 +34,7 @@ Task identity and evidence:
 
 Output contract:
 - <required headings, evidence shape, edited-file report, and terminal status>
+- <any pre-existing or unrelated failure claim must cite the resolved merge-base or target-branch SHA, the same command, and a matching failure; otherwise report "cause unverified">
 ```
 
 ## Dispatch sizing and phrasing
@@ -47,6 +48,35 @@ Observed in a 7-day dispatch retrospective (2026-10-31, 278 subagent runs; local
 - State rules positively ("edit only the listed files"); back hard bans with hooks or the agent definition rather than repeating them in every prompt.
 - For a Fable recipient (tier map: `rules/model-economics.md`), give the goal, constraints, and done criterion rather than a step list; Anthropic's Fable 5.1 migration guidance (as of 2026-10-31) notes that prompts written for earlier models are often too prescriptive and can reduce output quality.
 - Send read-only discovery to a read-only discovery role and a live probe to the live-probe role; send writes and command execution to a named writer role rather than a general-purpose agent.
+
+## Pre-existing or unrelated failure claims
+
+Do not attribute a failed verification command to pre-existing or unrelated
+behavior using the worker's starting branch `HEAD` as the baseline. A
+pre-existing or unrelated failure claim in a worker handoff must cite:
+
+- the resolved merge-base or target-branch SHA (for example,
+  `git merge-base origin/develop HEAD` or the resolved target-branch SHA);
+- the exact same verification command; and
+- a matching failure observed on that baseline.
+
+If comparable evidence on that fixed baseline is missing (for example, the
+baseline was not run, ran a different command, or failed differently), report
+`cause unverified` instead of calling the failure pre-existing or unrelated.
+
+Example handoff with fixed base-branch evidence:
+
+```text
+Verify: node tests/example.test.js → FAIL (1 attempt) — exit 1: AssertionError in test "rejects expired token"
+Baseline evidence: merge-base origin/develop (a1b2c3d4e5f6) — `node tests/example.test.js` → FAIL (exit 1: AssertionError in test "rejects expired token"); matches working-tree failure (pre-existing)
+```
+
+Example handoff without comparable baseline evidence:
+
+```text
+Verify: node tests/example.test.js → FAIL (1 attempt) — exit 1: AssertionError in test "rejects expired token"
+Baseline evidence: cause unverified (no comparable run on merge-base or target branch; starting branch HEAD is not a valid baseline)
+```
 
 ## Recoverable run checkpoint
 
