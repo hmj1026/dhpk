@@ -65,6 +65,7 @@ const STACKS_ROOT_FILES = [
 const STACKS_SHARED_HOOK_LIBS = [
   'activate-modules.py',
   'command-inspect.sh', 'command_gate.py', 'production_ssh_policy.py', 'command_git_gate.py', 'command_destructive.py', 'command_shapes.py',
+  'command_worker_write.py',
   'credential_code.py', 'credential_expand.py', 'credential_find.py', 'credential_git.py',
   'credential_options.py', 'credential_policy.py', 'credential_scan.py', 'credential_shell.py',
   'credential_verdict.py',

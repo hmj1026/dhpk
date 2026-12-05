@@ -16,8 +16,27 @@ test('write-capable agent definitions cite the Edit mechanism rule', () => {
 
 test('fast-worker forbids sed -i and reports shell-written files', () => {
   const prompt = read('agents', 'fast-worker.md');
-  assert.ok(prompt.includes('sed -i'), 'fast-worker missing sed -i prohibition');
+  assert.ok(prompt.includes('sed -i'), 'fast-worker missing in-place edit coverage');
+  assert.match(prompt, /across tracked,\s+untracked,\s+ignored,\s+and newly created files/, 'fast-worker missing complete worktree target coverage');
+  assert.ok(prompt.includes('coordinator to run when authorized'), 'fast-worker missing coordinator generator/formatter route');
   assert.ok(prompt.includes('Shell-written files:'), 'fast-worker missing Shell-written files report line');
+});
+
+test('review guidance distinguishes authorized shell writes, violations, and unknown evidence', () => {
+  const reviewer = read('agents', 'code-reviewer.md');
+  const axes = read('skills', 'diff-review', 'references', 'axes.md');
+  const template = read('skills', 'change-verdict', 'templates', 'review_output.md');
+  for (const phrase of [
+    'original Host tool records',
+    'exceeded it',
+    'Shell-written files',
+    'Authorized exception',
+    'Evidenced violation',
+    'Insufficient evidence',
+    'UNKNOWN',
+  ]) assert.ok(reviewer.includes(phrase), `code-reviewer missing ${phrase}`);
+  assert.match(axes, /original Host tool records and applicable write\s+authorization/, 'diff-review coordinator must supply shell-write evidence');
+  assert.ok(template.includes('Shell-written files: none'), 'review template must record permitted shell-written files');
 });
 
 test('CLI worker variants carry the out-of-band exemption', () => {

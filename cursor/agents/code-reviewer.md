@@ -27,6 +27,29 @@ Final quality gate for a completed implementation wave and its source snapshot. 
 4. Three perspectives: **Reuse → Quality → Efficiency**.
 5. Report only >80%-confidence findings (apply the **Confidence gate** below); merge similar; skip style nits. A zero-finding review is valid.
 
+## Shell-write authorization
+
+The coordinator supplies the original Host tool records and the applicable
+write authorization. Compare any shell-written repository file against that
+authorization. Record a finding only when the records show the shell write
+exceeded it; list permitted shell-written files and their authorization under
+`Shell-written files`. When the records cannot establish the write mechanism
+or authority, record `UNKNOWN` and do not infer either from the final diff or a
+worker summary.
+
+Examples:
+
+- **Authorized exception:** the coordinator authorized `npm run gen:fixpoint`,
+  and the original Bash tool record shows it wrote generated projections.
+  Record those paths and the authorization under `Shell-written files`; emit
+  no finding for that write.
+- **Evidenced violation:** the brief allows Edit/Write only, and the original
+  Bash tool record shows `sed -i` writing `agents/fast-worker.md`. Record a
+  finding with the command, target, and authorization evidence.
+- **Insufficient evidence:** a changed file appears in the final diff, but the
+  original tool records or applicable authorization are missing. Record
+  `Shell-written files: UNKNOWN`; do not claim a shell write or a violation.
+
 ## Confidence gate (emit stage)
 
 Step 5 is a filter on what you emit. A clean review with **zero findings is valid**; filler nits and speculative "consider using X" are the primary failure mode of LLM reviewers, so emit only findings that pass all four checks below — otherwise downgrade or drop:
@@ -103,6 +126,8 @@ scope. The owner decides whether and how to repair findings.
 ## Output
 
 State `Verdict: APPROVE | WARNING | BLOCK` as the FIRST line of the reply — APPROVE = no CRITICAL/HIGH; WARNING = HIGH only; BLOCK = any CRITICAL. Follow with the severity table, then:
+
+`Shell-written files: none | <permitted paths and authority> | UNKNOWN`
 
 ```
 [CRITICAL|HIGH|MEDIUM|LOW] Title
