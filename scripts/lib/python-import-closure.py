@@ -55,12 +55,12 @@ def import_target(library_root, module_name):
     if any(not part.isidentifier() for part in parts):
         return None
     base = library_root.joinpath(*parts)
-    module_file = base.with_suffix('.py')
-    if module_file.is_file():
-        return module_file
     package_init = base / '__init__.py'
     if package_init.is_file():
         return package_init
+    module_file = base.with_suffix('.py')
+    if module_file.is_file():
+        return module_file
     if base.is_dir():
         return base
     return None
@@ -68,19 +68,18 @@ def import_target(library_root, module_name):
 
 def module_package_parts(library_root, source):
     relative = source.relative_to(library_root)
-    parts = list(relative.with_suffix('').parts)
-    if parts[-1] == '__init__':
-        return parts[:-1]
-    return parts[:-1]
+    return relative.with_suffix('').parts[:-1]
 
 
 def closure_for(library_root, entrypoint_names):
-    entrypoints = {}
+    entrypoints = set()
+    entrypoint_order = []
     for name in entrypoint_names:
         source = (library_root / name).resolve(strict=True)
         if not is_within(source, library_root) or not source.is_file() or source.suffix != '.py':
             raise ClosureError(f'Python entrypoint is not a file inside the hook library: {name}')
-        entrypoints[source] = name
+        entrypoints.add(source)
+        entrypoint_order.append(source)
 
     visited = set()
     closure = set()
@@ -104,7 +103,7 @@ def closure_for(library_root, entrypoint_names):
                     f"local Python import '{module_name}' in {source_name} "
                     f"crosses non-package module '{partial_name}'"
                 )
-            visit(target, partial_name)
+            visit(target)
         return True
 
     def imported_module(module_name, source_name, *, relative=False):
@@ -115,7 +114,7 @@ def closure_for(library_root, entrypoint_names):
         qualifier = 'relative local Python import' if relative else 'local Python import'
         raise ClosureError(f"{qualifier} '{module_name}' referenced by {source_name} does not exist")
 
-    def visit(source, module_name):
+    def visit(source):
         source = Path(source)
         if source in visited:
             return
@@ -140,7 +139,7 @@ def closure_for(library_root, entrypoint_names):
                         raise ClosureError(
                             f'relative local Python import in {relative} goes beyond the hook-library root'
                         )
-                    base_parts = package_parts[:len(package_parts) - node.level + 1]
+                    base_parts = list(package_parts[:len(package_parts) - node.level + 1])
                     if node.module:
                         base_parts.extend(node.module.split('.'))
                     imported_name = '.'.join(base_parts)
@@ -165,17 +164,23 @@ def closure_for(library_root, entrypoint_names):
                         if import_target(library_root, child_name) is not None:
                             imported_module(child_name, relative, relative=True)
                 elif node.level and not node.module:
+                    package_target = import_target(library_root, imported_name)
+                    package_has_initializer = (
+                        package_target is not None
+                        and package_target.is_file()
+                        and package_target.name == '__init__.py'
+                    )
                     for alias in node.names:
                         if alias.name == '*':
                             raise ClosureError(
                                 f'wildcard relative Python import in {relative} cannot be resolved'
                             )
                         child_name = '.'.join(base_parts + [alias.name])
-                        imported_module(child_name, relative, relative=True)
+                        if not package_has_initializer or import_target(library_root, child_name) is not None:
+                            imported_module(child_name, relative, relative=True)
 
-    for source, name in entrypoints.items():
-        module_name = Path(name).with_suffix('').as_posix().replace('/', '.')
-        visit(source, module_name)
+    for source in entrypoint_order:
+        visit(source)
 
     return sorted(closure)
 

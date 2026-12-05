@@ -11,7 +11,7 @@ function resolveLocalPythonImportClosure({ libraryRoot, entrypoints }) {
   }
   const result = spawnSync('python3', [
     '-I', '-S', '-B', RESOLVER, path.resolve(libraryRoot), ...entrypoints,
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', timeout: 10000 });
   if (result.error) {
     throw new Error(`could not start isolated Python import resolver: ${result.error.message}`);
   }

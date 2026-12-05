@@ -49,6 +49,7 @@ function stackSkillDestination(destination) {
 const BUILD_ONLY_FILES = Object.freeze([
   'scripts/agy-adapt-agents.js', 'scripts/check-cross-cli-drift.sh', 'scripts/check-portability.sh',
   'scripts/gen-codex-agents.js', 'scripts/dhpk-distribution.js',
+  'scripts/lib/python-import-closure.js', 'scripts/lib/python-import-closure.py',
   'scripts/ci/_lib/codex-runtime.js', 'scripts/ci/_lib/skill-distribution-generator.js',
   // Checkout installer chain.  harness-setup ships its own installer modules under the skill directory;
   // the two scripts/hooks/install-*.sh entries stay because they tell a plugin-only user to use a checkout.

@@ -42,8 +42,6 @@ const PACKAGE_PATHS = [
 // Canonical files that apply only when developing dhpk; they never ship in a consumer package.
 const MAINTAINER_ONLY_PACKAGE_PATHS = [
   'rules/dhpk-project-conventions.md',
-  'scripts/lib/python-import-closure.js',
-  'scripts/lib/python-import-closure.py',
 ];
 
 // Files the Directory Plugin adds at its root: [destination, source in the checkout].

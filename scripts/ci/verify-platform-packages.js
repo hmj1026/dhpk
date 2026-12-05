@@ -322,7 +322,7 @@ function verifyStacksCommandGatePackages({ root }) {
     ], {
       encoding: 'utf8',
       timeout: 10000,
-      env: { ...process.env, DHPK_GATE_CMD: 'echo dhpk-stacks-package-smoke' },
+      env: { PATH: process.env.PATH || '', DHPK_GATE_CMD: 'echo dhpk-stacks-package-smoke' },
     });
     if (smoke.error) {
       errors.push(`${packageRoot}: isolated command-gate smoke could not start: ${smoke.error.message}`);

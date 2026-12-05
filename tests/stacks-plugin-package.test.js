@@ -22,6 +22,10 @@ const readJson = (...parts) => JSON.parse(fs.readFileSync(path.join(...parts), '
 const MARKETPLACE = readJson(ROOT, '.claude-plugin', 'marketplace.json');
 const COMMITTED_CORE = path.join(ROOT, 'dist', 'claude-marketplace', 'package');
 const COMMITTED_STACKS = path.join(ROOT, 'dist', 'claude-marketplace', 'stacks-package');
+const STACKS_BUILD_FIXTURE_INPUTS = Object.freeze([
+  'modules', 'distribution', '.claude-plugin', 'manifests', 'skills', 'scripts', 'rules',
+  'docs/subagent-prompt-template.md', 'LICENSE', 'package.json',
+]);
 
 let builtStacks = null;
 function stacksPackage() {
@@ -103,10 +107,15 @@ test('the core Directory Plugin carries no stack modules and the stacks package 
   }
 });
 
-test('the core package does not ship the build-only Python import resolver', () => {
-  const files = readTree(COMMITTED_CORE);
-  assert.ok(!files.has('scripts/lib/python-import-closure.js'));
-  assert.ok(!files.has('scripts/lib/python-import-closure.py'));
+test('core packages do not ship the build-only Python import resolver', () => {
+  const packagedCoreRoots = [
+    path.join(ROOT, 'dist', 'plugin', 'com.anthropic.claude-code'),
+    COMMITTED_CORE,
+  ];
+  for (const root of packagedCoreRoots) {
+    assert.ok(!fs.existsSync(path.join(root, 'scripts', 'lib', 'python-import-closure.js')), `${root} omits the build-only JS resolver`);
+    assert.ok(!fs.existsSync(path.join(root, 'scripts', 'lib', 'python-import-closure.py')), `${root} omits the build-only Python resolver`);
+  }
 });
 
 test('every path the stacks manifest registers exists in the package', () => {
@@ -137,17 +146,18 @@ test('the packaged command gate includes its production SSH policy dependency', 
 test('Stacks packages derive the command-gate Python closure and report missing packaged helpers', () => {
   const fixtureDirectory = makeTempDir('dhpk-stacks-python-closure-');
   const fixtureRoot = path.join(fixtureDirectory, 'source');
-  const excludedFixtureRoots = new Set(['.git', 'node_modules', 'dist', '.scratch', 'coverage']);
   try {
-    fs.cpSync(ROOT, fixtureRoot, {
-      recursive: true,
-      dereference: true,
-      filter(source) {
-        const relative = path.relative(ROOT, source);
-        if (!relative) return true;
-        return !excludedFixtureRoots.has(relative.split(path.sep)[0]);
-      },
-    });
+    fs.mkdirSync(fixtureRoot, { recursive: true });
+    for (const relative of STACKS_BUILD_FIXTURE_INPUTS) {
+      const destination = path.join(fixtureRoot, relative);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.cpSync(path.join(ROOT, relative), destination, {
+        recursive: true,
+        dereference: true,
+      });
+    }
+    const fixtureTopLevel = [...new Set(STACKS_BUILD_FIXTURE_INPUTS.map((relative) => relative.split('/')[0]))].sort();
+    assert.deepStrictEqual(fs.readdirSync(fixtureRoot).sort(), fixtureTopLevel);
 
     const libraryRoot = path.join(fixtureRoot, 'scripts', 'hooks', '_lib');
     const transitiveModule = 'issue_1748_fixture_helper.py';
@@ -197,7 +207,7 @@ test('Stacks packages derive the command-gate Python closure and report missing 
 
     fs.rmSync(path.join(stacksDirectory, expectedPath));
     const failures = verifyStacksCommandGatePackages({ root: fixtureRoot }).join('\n');
-    assert.match(failures, /dist\/stacks.*issue_1748_fixture_helper\.py/);
+    assert.match(failures, /dist[/\\]stacks.*issue_1748_fixture_helper\.py/);
 
     fs.appendFileSync(path.join(libraryRoot, transitiveModule), '\nimport issue_1748_missing_helper\n');
     assert.throws(() => generator.planStacksTree(fixtureRoot), /issue_1748_missing_helper/);
