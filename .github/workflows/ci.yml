@@ -532,21 +532,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: markdownlint
-        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          globs: |
-            *.md
-            agent-traps/**/*.md
-            agents/**/*.md
-            changelog.d/**/*.md
-            codex/*.md
-            codex/supporting/**/*.md
-            # Lint installed Codex projections when present; runtime artifacts
-            # and transaction backups under .codex/ are intentionally excluded.
-            docs/**/*.md
-            rules/**/*.md
-            modules/**/*.md
-            openspec/**/*.md
-            skills/**/*.md
-            templates/**/*.md
+          node-version: '26'
+          cache: 'npm'
+      - name: Install Markdown lint dev tooling
+        run: npm ci --workspace=tools/markdown-lint --ignore-scripts
+      - name: Markdown lint
+        run: npm run validate:markdown

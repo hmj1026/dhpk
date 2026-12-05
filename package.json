@@ -51,8 +51,9 @@
     "validate:directory-plugin": "node scripts/ci/validate-directory-plugin.js",
     "validate:doc-routing": "node scripts/ci/validate-doc-routing.js",
     "validate:agent-guidance": "node scripts/ci/validate-agent-guidance.js",
+    "validate:markdown": "node scripts/ci/validate-markdown.js",
     "validate:harness": "bash scripts/validate/validate-harness.sh || [ $? -eq 2 ]",
-    "validate": "npm run validate:agents && npm run validate:skills && npm run validate:modules && npm run validate:plugin && npm run validate:distribution && npm run validate:workflow-policy && npm run validate:hook-shellcheck && npm run validate:json-cli && npm run validate:js-guardrails && npm run validate:plugin-root && npm run validate:references && npm run validate:invocation-policy && npm run validate:cursor-sync && npm run validate:directory-plugin && npm run validate:harness && npm run validate:doc-routing && npm run validate:agent-guidance",
+    "validate": "npm run validate:agents && npm run validate:skills && npm run validate:modules && npm run validate:plugin && npm run validate:distribution && npm run validate:workflow-policy && npm run validate:hook-shellcheck && npm run validate:json-cli && npm run validate:js-guardrails && npm run validate:plugin-root && npm run validate:references && npm run validate:invocation-policy && npm run validate:cursor-sync && npm run validate:directory-plugin && npm run validate:harness && npm run validate:doc-routing && npm run validate:agent-guidance && npm run validate:markdown",
     "check:manifest": "node scripts/ci/gen-claude-manifest.js --check",
     "check:host-manifests": "node scripts/ci/gen-host-manifests.js --check",
     "check:marketplace": "node scripts/ci/gen-claude-marketplace-package.js --check",
@@ -79,6 +80,7 @@
     "coverage": "node scripts/ci/run-coverage.js"
   },
   "workspaces": [
-    "tools/test-coverage"
+    "tools/test-coverage",
+    "tools/markdown-lint"
   ]
 }
