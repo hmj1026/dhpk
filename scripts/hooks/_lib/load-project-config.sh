@@ -33,6 +33,12 @@ if [ -z "${ROOT:-}" ]; then
     ROOT="$(dhpk_root)"
 fi
 
+# Preserve the consumer's global SSH policy before project options overlay the
+# compatibility environment; the Bash gate unions these two scopes.
+if [ "${DHPK_GLOBAL_OPTION_PRODUCTION_SSH_HOSTS+x}" != x ] && [ "${CLAUDE_PLUGIN_OPTION_PRODUCTION_SSH_HOSTS+x}" = x ]; then
+    export DHPK_GLOBAL_OPTION_PRODUCTION_SSH_HOSTS="$CLAUDE_PLUGIN_OPTION_PRODUCTION_SSH_HOSTS"
+fi
+
 # Prefer settings.local.json (gitignored, per-developer) over settings.json.
 _dhpk_settings=""
 if [ -e "$ROOT/.claude/settings.local.json" ] || [ -L "$ROOT/.claude/settings.local.json" ]; then
@@ -76,9 +82,9 @@ for plugin in ("dhpk@dhpk", "dhpk-stacks@dhpk"):
 for key, val in opts.items():
     if not isinstance(key, str) or not key.replace("_", "").isalnum():
         continue
-    # 路徑可能含逗號或引號，舊有 CSV 轉換會損壞規則；保留 JSON
-    # 結構，連無效類型也傳給驗證器，避免錯誤值退回安全預設。
-    if key == "credential_read_paths" and not isinstance(val, str):
+    # Path rules and production SSH host lists are JSON-shaped policies.
+    # Preserve native arrays and invalid types for their fail-closed validators.
+    if key in ("credential_read_paths", "production_ssh_hosts") and not isinstance(val, str):
         val = json.dumps(val, ensure_ascii=True, separators=(',', ':'))
     elif isinstance(val, list):
         val = ",".join(str(v) for v in val)
@@ -102,11 +108,13 @@ PY
         fi
     else
         export DHPK_CREDENTIAL_CONFIG_ERROR=1
+        export DHPK_PRODUCTION_SSH_CONFIG_ERROR=1
     fi
     unset -f _dhpk_load_project_config_exports
     unset _dhpk_exports
 elif [ -n "$_dhpk_settings" ]; then
     export DHPK_CREDENTIAL_CONFIG_ERROR=1
+    export DHPK_PRODUCTION_SSH_CONFIG_ERROR=1
 fi
 unset _dhpk_settings
 

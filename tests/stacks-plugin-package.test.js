@@ -118,6 +118,14 @@ test('every path the stacks manifest registers exists in the package', () => {
   }
 });
 
+test('the packaged command gate includes its production SSH policy dependency', () => {
+  const files = readTree(stacksPackage());
+  assert.ok(
+    files.has('scripts/hooks/_lib/production_ssh_policy.py'),
+    'the stacks package must include production_ssh_policy.py beside command_gate.py',
+  );
+});
+
 test('the stacks package passes the Directory Plugin conformance rules', () => {
   const errors = checkDirectoryPlugin(readTree(stacksPackage()), { version: VERSION });
   assert.deepStrictEqual(errors, []);

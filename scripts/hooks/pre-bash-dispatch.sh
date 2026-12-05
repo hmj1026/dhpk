@@ -49,6 +49,7 @@ _str_cmd_re='"command"[[:space:]]*:[[:space:]]*"'
 if [ -n "$_cmd" ] && \
    [[ "$payload" =~ $_str_cmd_re ]] && \
    [ "${DHPK_CREDENTIAL_CONFIG_ERROR:-0}" != "1" ] && \
+   [ "${DHPK_PRODUCTION_SSH_CONFIG_ERROR:-0}" != "1" ] && \
    [ "${CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS:-[]}" = "[]" ] && \
    command -v python3 >/dev/null 2>&1 && \
    [ -f "$_gate_py" ] && \
