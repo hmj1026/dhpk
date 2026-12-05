@@ -15,6 +15,7 @@ from credential_code import (
     COMMAND_LONG_OPTIONS,
     DATA_PRODUCERS,
     DIRECTORY_SAFE_OPTIONS,
+    FLOCK_VALUE_OPTIONS,
     GETOPT_VALUE_LETTERS,
     LONG_VALUE_OPTIONS,
     RELOCATING_WRAPPERS,
@@ -32,6 +33,7 @@ from credential_shell import ASSIGNMENT, EXEC_WRAPPERS, Token, lex, xargs_comman
 
 DEFAULT_PROTECTED_BRANCHES = ('main', 'master', 'develop', 'release/*', 'hotfix/*')
 GATED_GIT_VERBS = frozenset(('commit', 'merge', 'rebase', 'cherry-pick', 'reset', 'push'))
+PROCESS_TERMINATION_COMMANDS = frozenset(('kill', 'pkill', 'killall'))
 _RELOC_ASSIGN_RE = re.compile(
     r'^(?:GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY|GIT_ALTERNATE_OBJECT_DIRECTORIES|'
     r'GIT_CONFIG|GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_COMMON_DIR)\+?='
@@ -42,7 +44,7 @@ INLINE_RUNNERS = frozenset(('python', 'python3', 'python2', 'node', 'nodejs', 'p
 SPLIT_SEPARATORS = frozenset((';', '&&', '||', '|', '|&', '(', ')', ';;', '&', '&!', '\n'))
 PIPE_SEPARATORS = frozenset(('|', '|&'))
 REDIRECT_OPS = frozenset(('<', '<>', '>', '>>', '>|', '>&', '&>', '&>>', '<<', '<<-', '<<<'))
-OUTPUT_REDIRECT_OPS = frozenset(('>', '>>', '>|', '>&', '&>', '&>>'))
+OUTPUT_REDIRECT_OPS = frozenset(('>', '>>', '>|', '>&', '&>', '&>>', '<>'))
 PREFIX_KEYWORDS = frozenset(('!', '{', 'time', 'if', 'then', 'elif', 'else', 'do', 'while', 'until'))
 FUNCTION_KEYWORDS = frozenset(('function',))
 READONLY_GIT_FLAGS = frozenset(('--dry-run', '--short', '--porcelain'))
@@ -114,23 +116,118 @@ class SegmentInfo:
     in_pipeline: bool
     has_quoted_wrapper: bool = False
     via_xargs: bool = False
+    via_ssh: bool = False
+    find_roots: tuple = ()
+    xargs_operands: tuple = ()
+    xargs_replace: str = ''
     is_shell_script: bool = False
     stream_index: int = 0
     stdin_group_start: int = -1
     reads_inner_pipe: bool = False
     function_reads_stdin: bool = False
     tee_to_procsub: bool = False
+    unmodelled_wrapper: bool = False
+
+
+@dataclass(frozen=True)
+class RedirectRecord:
+    operator: str
+    fd: str
+    target: Token
+    cwd: str
+    cwd_state: str
+    via_ssh: bool
+
+    @property
+    def writes_output(self):
+        return self.operator in OUTPUT_REDIRECT_OPS
+
+
+@dataclass(frozen=True)
+class UnmodelledWrapperRecord:
+    wrapper_name: str
+    wrapper_words: tuple
+    via_xargs: bool
+    xargs_replace: str
+    xargs_operands: tuple
+    cwd: str
+    cwd_state: str
+    via_ssh: bool
+    redirects: tuple
+    inner_segments: tuple
+    stop_fail: bool
+    unmodelled_wrapper: bool
+
+    @property
+    def inner_segment(self):
+        return self.inner_segments[0] if self.inner_segments else None
 
 
 @dataclass
 class InspectResult:
     segments: list = field(default_factory=list)
+    redirects: list = field(default_factory=list)
+    unmodelled_wrappers: list = field(default_factory=list)
     git_ops: list = field(default_factory=list)
     unsupported: str = ''
     dynamic_no_verify: bool = False
-    has_redirect_write: list = field(default_factory=list)
     pipeline_commands: dict = field(default_factory=dict)
     executable_texts: list = field(default_factory=list)
+    session_cwd: str = ''
+
+    @property
+    def has_unmodelled_wrapper(self):
+        return bool(self.unmodelled_wrappers)
+
+
+SSH_VALUE_OPTIONS = frozenset('BbcDEeFIiJLlmOopQRSWw')
+SSH_FLAG_OPTIONS = frozenset('46AaCfgKkMNnqstTVvXxY')
+
+
+def parse_ssh_options(words):
+    """Parse OpenSSH short options before the destination host.
+
+    Returns (options, target_index, error) where:
+      - options is a list of (opt_char, opt_value_or_None, opt_token, val_token_or_None)
+      - target_index is the index in `words` of the destination operand (or len(words) if missing)
+      - error is '' on success or a short reason string on unrecognized/malformed options.
+    """
+    options = []
+    index = 0
+    while index < len(words):
+        tok = words[index]
+        value = tok.value
+        if value == '--':
+            index += 1
+            break
+        if not value.startswith('-') or value == '-':
+            break
+        if value.startswith('--'):
+            return options, index, 'unrecognized SSH option'
+        if tok.dynamic or tok.unresolved or tok.substitution:
+            return options, index, 'SSH option is unresolved'
+        cluster = value[1:]
+        cursor = 0
+        while cursor < len(cluster):
+            option = cluster[cursor]
+            if option in SSH_VALUE_OPTIONS:
+                if cursor + 1 < len(cluster):
+                    option_value = cluster[cursor + 1:]
+                    val_tok = tok
+                else:
+                    if index + 1 >= len(words):
+                        return options, index, 'SSH option has no value'
+                    index += 1
+                    val_tok = words[index]
+                    option_value = val_tok.value
+                options.append((option, option_value, tok, val_tok))
+                break
+            if option not in SSH_FLAG_OPTIONS:
+                return options, index, 'unrecognized SSH option'
+            options.append((option, None, tok, None))
+            cursor += 1
+        index += 1
+    return options, index, ''
 
 
 def norm_path(path, base=None):
@@ -916,18 +1013,47 @@ def _extract_words_and_redirects(tokens):
     """Return (command_words, raw_words, redirects) excluding redirect fd/targets from words."""
     words = []
     redirects = []
-    skip_next = False
+    skip_next = 0
     for idx, tok in enumerate(tokens):
         if skip_next:
-            skip_next = False
+            skip_next -= 1
             continue
         if tok.operator:
-            if tok.value in REDIRECT_OPS and idx + 1 < len(tokens) and not tokens[idx + 1].operator:
+            if tok.value in REDIRECT_OPS:
                 fd = ''
                 if idx > 0 and tokens[idx - 1].descriptor:
                     fd = tokens[idx - 1].value
-                redirects.append((tok.value, fd, tokens[idx + 1]))
-                skip_next = True
+                # Process substitutions are lexed as operators (`>`, `(`, `)`)
+                # rather than one word. Preserve the whole target so output
+                # redirects cannot disappear from the inspection contract.
+                if (idx + 2 < len(tokens) and tokens[idx + 1].operator
+                        and tokens[idx + 1].value in ('>', '<')
+                        and tokens[idx + 2].operator and tokens[idx + 2].value == '('):
+                    depth = 1
+                    end = idx + 3
+                    while end < len(tokens) and depth:
+                        if tokens[end].operator and tokens[end].value == '(':
+                            depth += 1
+                        elif tokens[end].operator and tokens[end].value == ')':
+                            depth -= 1
+                        end += 1
+                    if depth == 0:
+                        target = Token(''.join(t.value for t in tokens[idx + 1:end]))
+                        redirects.append((tok.value, fd, target))
+                        skip_next = end - idx - 1
+                    else:
+                        redirects.append((tok.value, fd, Token('')))
+                elif idx + 1 < len(tokens) and not tokens[idx + 1].operator:
+                    redirects.append((tok.value, fd, tokens[idx + 1]))
+                    skip_next = 1
+                elif (idx + 1 < len(tokens) and tokens[idx + 1].operator
+                      and tokens[idx + 1].value in ('>', '<')):
+                    redirects.append((tok.value, fd, Token('')))
+                    skip_next = 1
+                else:
+                    # A dangling output redirect is syntactically invalid in
+                    # Bash, so retain it as a fail-closed redirect record.
+                    redirects.append((tok.value, fd, Token('')))
             elif idx + 2 < len(tokens) and tok.value == '<<' and tokens[idx + 1].operator and tokens[idx + 1].value == '<':
                 redirects.append(('<<<', '', tokens[idx + 2]))
                 # Skip both `<` and operand
@@ -1053,6 +1179,8 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                 'stop_fail': True,
                 'unmodelled_wrapper': True,
                 'xargs_replace': None,
+                'wrapper_name': base,
+                'wrapper_index': k,
                 'used_command_p': used_command_p,
                 'cdpath': cdpath,
                 'cwd': cwd,
@@ -1106,6 +1234,8 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                     'stop_fail': True,
                     'unmodelled_wrapper': bad_xopt,
                     'xargs_replace': xrep,
+                    'wrapper_name': base,
+                    'wrapper_index': k,
                     'used_command_p': used_command_p,
                     'cdpath': cdpath,
                     'cwd': cwd,
@@ -1121,12 +1251,14 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                     continue
             stop_fail = True
             return {
-                'head_idx': k,
+                'head_idx': xi if xi < n else None,
                 'quoted_wrapper': quoted_wrapper,
                 'via_xargs': via_xargs,
                 'stop_fail': stop_fail,
                 'unmodelled_wrapper': False,
                 'xargs_replace': None,
+                'wrapper_name': base,
+                'wrapper_index': k,
                 'used_command_p': used_command_p,
                 'cdpath': cdpath,
                 'cwd': cwd,
@@ -1186,6 +1318,7 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                     'env_split_tail': words[split_end:],
                 }
         # Skip wrapper and its options
+        wrapper_index = k
         k += 1
         allow_assign = (base == 'env')
         if base in RELOCATING_WRAPPERS:
@@ -1229,6 +1362,7 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                 return {
                     'head_idx': k, 'quoted_wrapper': quoted_wrapper, 'via_xargs': via_xargs,
                     'stop_fail': True, 'unmodelled_wrapper': True, 'xargs_replace': None,
+                    'wrapper_name': base, 'wrapper_index': wrapper_index,
                     'used_command_p': used_command_p,
                     'cdpath': cdpath, 'cwd': cwd, 'cwd_state': 'unresolved',
                     'assigns': assigns, 'git_env_relocated': git_env_relocated,
@@ -2469,6 +2603,133 @@ def _visible_producer_text(words):
     return ''
 
 
+def _split_xargs_text(text):
+    if not text:
+        return []
+    normalized = (
+        text.replace('\\0', '\n')
+        .replace('\\x00', '\n')
+        .replace('\\n', '\n')
+        .replace('\\r', '\n')
+        .replace('\\t', ' ')
+        .replace('\x00', '\n')
+    )
+    return [part for part in normalized.split() if part]
+
+
+def _xargs_producer_operands(raw_segments, idx_seg, in_rhs_pipe, redirects):
+    """Visible operand tokens supplied to xargs from a pipe producer or here-string."""
+    operands = []
+    if in_rhs_pipe and idx_seg > 0:
+        prev_words, _ = _extract_words_and_redirects(raw_segments[idx_seg - 1][0])
+        while prev_words and prev_words[0].value in ('{', 'do', 'then', 'else', 'elif'):
+            prev_words = prev_words[1:]
+        if prev_words:
+            producer = posixpath.basename(prev_words[0].value)
+            if producer == 'echo':
+                i = 1
+                while i < len(prev_words) and re.fullmatch(r'-[neE]+', prev_words[i].value):
+                    i += 1
+                for tok in prev_words[i:]:
+                    if tok.dynamic or tok.substitution:
+                        operands.append(tok)
+                    else:
+                        for piece in _split_xargs_text(tok.value):
+                            operands.append(Token(piece))
+            elif producer == 'printf':
+                args = prev_words[1:]
+                if args and args[0].value == '--':
+                    args = args[1:]
+                if args:
+                    fmt_tok = args[0]
+                    rest = args[1:]
+                    if not rest:
+                        if fmt_tok.dynamic or fmt_tok.substitution:
+                            operands.append(fmt_tok)
+                        else:
+                            for piece in _split_xargs_text(fmt_tok.value):
+                                operands.append(Token(piece))
+                    elif not fmt_tok.dynamic and not fmt_tok.substitution and '%s' in fmt_tok.value:
+                        clean_fmt = (
+                            fmt_tok.value.replace('\\0', '')
+                            .replace('\\x00', '')
+                            .replace('\\n', '')
+                            .replace('\\r', '')
+                            .replace('\x00', '')
+                        )
+                        for tok in rest:
+                            if tok.dynamic or tok.substitution:
+                                operands.append(tok)
+                            else:
+                                rendered = clean_fmt.replace('%s', tok.value)
+                                for piece in _split_xargs_text(rendered):
+                                    operands.append(Token(piece))
+                    else:
+                        for tok in rest:
+                            if tok.dynamic or tok.substitution:
+                                operands.append(tok)
+                            else:
+                                for piece in _split_xargs_text(tok.value):
+                                    operands.append(Token(piece))
+            elif producer == 'find':
+                spec = find_spec(prev_words, 0)
+                if spec:
+                    operands.extend(spec.roots if spec.roots else [Token('.')])
+    for r_op, fd, r_tok in redirects:
+        if r_op == '<<<' and fd in ('', '0'):
+            if r_tok.dynamic or r_tok.substitution:
+                operands.append(r_tok)
+            else:
+                for piece in _split_xargs_text(r_tok.value):
+                    operands.append(Token(piece))
+    return tuple(operands)
+
+
+_WRAPPER_BOOL_FLAGS = frozenset((
+    '-p', '-f', '-v', '-q', '-i', '-h', '-V', '-k', '-r', '-n', '-a', '-e', '-d',
+))
+_SAFE_NON_OPTION_VALUES = frozenset((
+    'echo', 'printf', 'cat', 'head', 'tail', 'ls', 'grep', 'egrep', 'fgrep', 'rg',
+    'true', 'false', 'test', '[', 'pwd', 'id', 'whoami', 'date', 'uname', 'wc',
+))
+_WRITE_VERBS = frozenset((
+    'sed', 'perl', 'rm', 'rmdir', 'unlink', 'tee', 'cp', 'mv', 'ln', 'install',
+    'touch', 'truncate', 'mkdir', 'mkfifo', 'mknod', 'chmod', 'chown', 'chgrp',
+    'chflags', 'dd', 'find',
+))
+
+
+def _find_unmodelled_inner_head(words, start_idx):
+    """Best-effort inner executable index after an unmodelled exec wrapper."""
+    i = start_idx
+    n = len(words)
+    while i < n:
+        val = words[i].value
+        if val == '--':
+            return i + 1 if i + 1 < n else None
+        if val.startswith('-') and val != '-':
+            i += 1
+            if '=' not in val and i < n:
+                nxt = words[i].value
+                nxt_base = posixpath.basename(nxt)
+                if nxt.startswith('-'):
+                    continue
+                if (nxt_base in _SAFE_NON_OPTION_VALUES or nxt_base in ALL_WRAPPERS
+                        or nxt_base in SHELLS or nxt_base in _WRITE_VERBS
+                        or nxt_base in PROCESS_TERMINATION_COMMANDS or nxt_base == 'ssh'):
+                    return i
+                if re.fullmatch(r'-\d+', val):
+                    continue
+                if val not in _WRAPPER_BOOL_FLAGS or nxt.isdigit() or any(ch in nxt for ch in '/.+:'):
+                    i += 1
+            continue
+        if posixpath.basename(val) in ALL_WRAPPERS or posixpath.basename(val) in EXTRA_EXEC_WRAPPERS:
+            i += 1
+            continue
+        return i
+    return None
+
+
 def _words_export_reloc(words):
     for i, tok in enumerate(words):
         if tok.value not in ('export', 'declare', 'typeset', 'local'):
@@ -2890,7 +3151,7 @@ def _rewrite_read_reloc_heredoc(src):
 
 def inspect_command(command, cwd):
     """Parse and inspect `command` string starting from `cwd`, failing closed on unsupported syntax."""
-    result = InspectResult()
+    result = InspectResult(session_cwd=cwd or '')
     if not command or not command.strip():
         return result
 
@@ -2928,7 +3189,7 @@ def inspect_command(command, cwd):
             gs.pipeline_id = target_pid
             result.pipeline_commands.setdefault(target_pid, []).append(gs)
 
-    def walk_text(src_text, w_cwd, w_state, depth=0, inherit_pipe_id=None, via_ssh=False, initial_positionals=None, force_custom_ifs=False, inherit_allexport=False, inherit_lastpipe=False, inherit_ifs='', inherited_functions=None):
+    def walk_text(src_text, w_cwd, w_state, depth=0, inherit_pipe_id=None, via_ssh=False, initial_positionals=None, force_custom_ifs=False, inherit_allexport=False, inherit_lastpipe=False, inherit_ifs='', inherited_functions=None, find_roots=()):
         nonlocal cur_cwd, cur_state, cdpath_dirty, sticky_env_relocated, pipe_seq
         nonlocal saw_source, saw_eval, saw_cd_dash
         if depth > MAX_CODE_DEPTH or len(result.segments) > MAX_SEGMENTS:
@@ -3027,6 +3288,7 @@ def inspect_command(command, cwd):
         scope_by_token = {}
         function_tokens = {}
         skip_fn_ranges = []
+        uncalled_function_redirects = []
         # Detect function definitions `name() { ... }`, `name() ( ... )`, `function name { ... }`
         i_tok = 0
         conditional_definitions = []
@@ -3038,6 +3300,14 @@ def inspect_command(command, cwd):
                     note_unsupported('too many function definitions')
                     return
                 skip_fn_ranges.append((i_tok, k))
+                called_later = any(
+                    not token.operator and token.value == fn_name
+                    for token in tokens[k:]
+                )
+                if not called_later:
+                    for body_segment, _body_sep in _split_segments(body_toks):
+                        _body_words, _body_redirects = _extract_words_and_redirects(body_segment)
+                        uncalled_function_redirects.extend(_body_redirects)
                 preceding_command = tokens[i_tok - 2].value if i_tok >= 2 else ''
                 if False in conditional_definitions or (
                     i_tok >= 2 and tokens[i_tok - 1].operator and not tokens[i_tok - 2].operator
@@ -3292,6 +3562,10 @@ def inspect_command(command, cwd):
                 )
 
         raw_segments = _split_segments(exec_tokens)
+        for r_op, r_fd, r_tok in uncalled_function_redirects:
+            result.redirects.append(RedirectRecord(
+                r_op, r_fd, r_tok, w_cwd, w_state, via_ssh,
+            ))
         has_reloc_assignment = any(
             _RELOC_ASSIGN_RE.match(token.value)
             for segment, _ in raw_segments
@@ -3397,10 +3671,12 @@ def inspect_command(command, cwd):
                 'used_command_p': False, 'cdpath': False, 'cwd': w_cwd, 'cwd_state': w_state,
                 'assigns': [], 'git_env_relocated': False,
             }
+            closed_redirect_cwd = None
             if closed_kind and grp_stack:
                 matching = {'}': '{', 'fi': 'if', 'esac': 'case', 'done': grp_stack[-1][0]}
                 if grp_stack[-1][0] in (matching.get(closed_kind), 'for', 'while', 'until', 'elif', 'else'):
                     _, g_start, g_pid, from_rhs, s_cwd, s_state, was_cond, cd_touched = grp_stack.pop()
+                    closed_redirect_cwd = (s_cwd, s_state)
                     if was_cond:
                         if closed_kind != 'esac':
                             cond_depth = max(0, cond_depth - 1)
@@ -3413,6 +3689,22 @@ def inspect_command(command, cwd):
                         unify_segments_from(g_start, pipe_id)
                     elif from_rhs:
                         unify_segments_from(g_start, g_pid)
+
+            segment_redirects = []
+            if redirects:
+                if closed_redirect_cwd is not None and not words:
+                    r_cwd, r_state = closed_redirect_cwd
+                else:
+                    r_cwd, r_state = info['cwd'], info['cwd_state']
+                for r_op, r_fd, r_tok in redirects:
+                    record = RedirectRecord(r_op, r_fd, r_tok, r_cwd, r_state, via_ssh)
+                    result.redirects.append(record)
+                    segment_redirects.append(record)
+                    if r_tok.value.startswith(('>(', '<(')) and r_tok.value.endswith(')'):
+                        walk_text(
+                            r_tok.value[2:-1], r_cwd, 'unresolved',
+                            depth + 1, via_ssh=via_ssh,
+                        )
 
             if info.get('env_split_payload') is not None:
                 split_text = re.sub(r'\\_', ' ', info['env_split_payload'])
@@ -3450,8 +3742,85 @@ def inspect_command(command, cwd):
                 if fed:
                     walk_text(fed, '', 'unresolved', depth + 1, via_ssh=via_ssh)
 
-            # Check unmodelled wrapper / xargs -I before git (only block mutating/unknown git or --no-verify)
-            if info.get('stop_fail') and words:
+            # Keep every fail-closed wrapper decision and its visible inner context together.
+            if (info.get('stop_fail') or info.get('unmodelled_wrapper')) and words:
+                wrapper_inner_segments = []
+                wrapper_xargs_operands = (
+                    _xargs_producer_operands(raw_segments, idx_seg, in_rhs_pipe, redirects)
+                    if info.get('via_xargs') else ()
+                )
+                if not via_ssh:
+                    if info.get('via_xargs'):
+                        process_indices = [info.get('head_idx')]
+                    else:
+                        # An unmodelled wrapper has no trusted executable boundary. Fail closed
+                        # when its command text names a process-termination command.
+                        process_indices = range(1, len(words))
+                    process_pos = next((
+                        idx_w for idx_w in process_indices
+                        if idx_w is not None and idx_w < len(words)
+                        and posixpath.basename(words[idx_w].value).lower() in PROCESS_TERMINATION_COMMANDS
+                    ), None)
+                    if process_pos is not None:
+                        process_words = words[process_pos:]
+                        process_name = posixpath.basename(process_words[0].value).lower()
+                        wrapper_inner_segments.append(SegmentInfo(
+                            tokens=process_words,
+                            words=process_words,
+                            raw_words=process_words,
+                            redirects=[],
+                            head_index=0,
+                            cmd_name=process_name,
+                            cwd=seg_cwd,
+                            cwd_state='unresolved',
+                            pipeline_id=pipe_id,
+                            in_pipeline=(sep in PIPE_SEPARATORS),
+                            via_xargs=info.get('via_xargs', False),
+                            via_ssh=via_ssh,
+                            unmodelled_wrapper=True,
+                            stream_index=len(result.segments),
+                        ))
+                ssh_pos = next((idx_w for idx_w, w_tok in enumerate(words) if posixpath.basename(w_tok.value) == 'ssh'), None)
+                if ssh_pos is not None:
+                    wrapper_inner_segments.append(SegmentInfo(
+                        tokens=seg_tokens,
+                        words=words,
+                        raw_words=words,
+                        redirects=redirects,
+                        head_index=ssh_pos,
+                        cmd_name='ssh',
+                        cwd=seg_cwd,
+                        cwd_state=seg_state,
+                        pipeline_id=pipe_id,
+                        in_pipeline=(sep in PIPE_SEPARATORS),
+                        has_quoted_wrapper=info['quoted_wrapper'],
+                        via_xargs=info['via_xargs'],
+                        via_ssh=via_ssh,
+                        unmodelled_wrapper=True,
+                        stream_index=len(result.segments),
+                    ))
+                elif info.get('xargs_replace') and in_rhs_pipe and idx_seg:
+                    prev_words, _prev_re = _extract_words_and_redirects(raw_segments[idx_seg - 1][0])
+                    produced = _visible_producer_text(prev_words)
+                    if re.search(r'(?:^|[/\s])ssh(?:[/\s]|$)', produced):
+                        wrapper_inner_segments.append(SegmentInfo(
+                            tokens=seg_tokens,
+                            words=words,
+                            raw_words=words,
+                            redirects=redirects,
+                            head_index=0,
+                            cmd_name='ssh',
+                            cwd=seg_cwd,
+                            cwd_state=seg_state,
+                            pipeline_id=pipe_id,
+                            in_pipeline=(sep in PIPE_SEPARATORS),
+                            has_quoted_wrapper=info['quoted_wrapper'],
+                            via_xargs=True,
+                            via_ssh=via_ssh,
+                            unmodelled_wrapper=True,
+                            stream_index=len(result.segments),
+                        ))
+                # Check unmodelled wrapper / xargs -I before git (only block mutating/unknown git or --no-verify)
                 git_pos = next((idx_w for idx_w, w_tok in enumerate(words) if posixpath.basename(w_tok.value) == 'git'), None)
                 if git_pos is not None:
                     inv, dyn_sub, trans_flag, not_lit = _parse_git_invocation(
@@ -3479,6 +3848,83 @@ def inspect_command(command, cwd):
                                 sub='commit', repo='', repo_state='unresolved', no_verify=2, exempt=0,
                             ))
                             break
+
+                extra_idx = None
+                extra_words = words
+                extra_cwd = seg_cwd
+                extra_state = seg_state
+                if info.get('xargs_replace') and hidx is not None and hidx < len(words):
+                    extra_idx = hidx
+                else:
+                    wrapper_index = info.get('wrapper_index', 0)
+                    wrapper_index = wrapper_index if wrapper_index is not None else 0
+                    scan_from = wrapper_index + 1
+                    while scan_from < len(words) and (
+                        ASSIGNMENT.match(words[scan_from].value)
+                        or words[scan_from].value in PREFIX_KEYWORDS
+                    ):
+                        scan_from += 1
+                    if scan_from < len(words):
+                        base_w = posixpath.basename(words[scan_from].value)
+                        if scan_from > wrapper_index or base_w in EXTRA_EXEC_WRAPPERS or base_w in ALL_WRAPPERS or base_w == 'xargs':
+                            extra_idx = _find_unmodelled_inner_head(words, scan_from)
+                        elif hidx is not None and hidx < len(words):
+                            extra_idx = hidx
+                wrapper_index = info.get('wrapper_index', 0)
+                wrapper_index = wrapper_index if wrapper_index is not None else 0
+                if via_ssh and extra_idx is None:
+                    extra_idx = _find_unmodelled_inner_head(words, wrapper_index + 1)
+                if extra_idx is not None and extra_idx < len(extra_words):
+                    sub_info = _unwrap_segment_head(extra_words[extra_idx:], extra_cwd, extra_state)
+                    if sub_info.get('head_idx') is not None:
+                        extra_idx = extra_idx + sub_info['head_idx']
+                        extra_cwd = sub_info['cwd']
+                        extra_state = sub_info['cwd_state']
+                    if extra_idx < len(extra_words):
+                        extra_cmd = posixpath.basename(extra_words[extra_idx].value)
+                        if not any(segment.cmd_name == extra_cmd for segment in wrapper_inner_segments):
+                            wrapper_inner_segments.append(SegmentInfo(
+                                tokens=seg_tokens,
+                                words=extra_words,
+                                raw_words=extra_words,
+                                redirects=redirects,
+                                head_index=extra_idx,
+                                cmd_name=extra_cmd,
+                                cwd=extra_cwd,
+                                cwd_state=extra_state,
+                                pipeline_id=pipe_id,
+                                in_pipeline=(sep in PIPE_SEPARATORS),
+                                has_quoted_wrapper=info['quoted_wrapper'],
+                                via_xargs=info['via_xargs'],
+                                via_ssh=via_ssh,
+                                find_roots=find_roots,
+                                xargs_operands=wrapper_xargs_operands,
+                                xargs_replace=info.get('xargs_replace') or '',
+                                is_shell_script=(extra_cmd in SHELLS),
+                                unmodelled_wrapper=True,
+                            ))
+
+                wrapper_name = info.get('wrapper_name') or posixpath.basename(words[wrapper_index].value)
+                inner_start = extra_idx if extra_idx is not None else hidx
+                wrapper_words = (
+                    tuple(words[wrapper_index:])
+                    if inner_start is None or inner_start < wrapper_index
+                    else tuple(words[wrapper_index:inner_start])
+                )
+                result.unmodelled_wrappers.append(UnmodelledWrapperRecord(
+                    wrapper_name=wrapper_name,
+                    wrapper_words=wrapper_words,
+                    via_xargs=info.get('via_xargs', False),
+                    xargs_replace=info.get('xargs_replace') or '',
+                    xargs_operands=tuple(wrapper_xargs_operands),
+                    cwd=seg_cwd,
+                    cwd_state=seg_state,
+                    via_ssh=via_ssh,
+                    redirects=tuple(segment_redirects),
+                    inner_segments=tuple(wrapper_inner_segments),
+                    stop_fail=info.get('stop_fail', False),
+                    unmodelled_wrapper=bool(info.get('unmodelled_wrapper') or info.get('stop_fail')),
+                ))
                 finish_segment_boundary()
                 continue
 
@@ -3656,6 +4102,10 @@ def inspect_command(command, cwd):
 
             stdin_groups = [frame[1] for frame in grp_stack if frame[3]]
             stdin_group_start = stdin_groups[0] if stdin_groups else -1
+            seg_xargs_operands = (
+                _xargs_producer_operands(raw_segments, idx_seg, in_rhs_pipe, redirects)
+                if info['via_xargs'] else ()
+            )
             seg = SegmentInfo(
                 tokens=seg_tokens,
                 words=words,
@@ -3669,6 +4119,9 @@ def inspect_command(command, cwd):
                 in_pipeline=(sep in PIPE_SEPARATORS),
                 has_quoted_wrapper=info['quoted_wrapper'],
                 via_xargs=info['via_xargs'],
+                via_ssh=via_ssh,
+                find_roots=find_roots,
+                xargs_operands=seg_xargs_operands,
                 is_shell_script=(cmd_name in SHELLS),
                 stream_index=len(result.segments),
                 stdin_group_start=stdin_group_start,
@@ -3699,10 +4152,6 @@ def inspect_command(command, cwd):
                         result.executable_texts.append(supplied)
                         if is_risky_folded_git_command(supplied):
                             note_unsupported('git fed to a shell')
-
-            for r_op, _, r_tok in redirects:
-                if r_op in OUTPUT_REDIRECT_OPS:
-                    result.has_redirect_write.append((r_tok, seg_cwd, seg_state))
 
             if cmd_name == 'let' or (
                 cmd_name == '[[' and any(w.value in ('-eq', '-ne', '-lt', '-le', '-gt', '-ge') for w in rest)
@@ -3754,6 +4203,7 @@ def inspect_command(command, cwd):
                             walk_text(tok_r.value[len('--exec='):], seg_cwd, seg_state, depth + 1)
 
             nested = []
+            child_find_roots = find_roots
             shell_startup_untrusted = False
             shell_allexport = False
             shell_lastpipe = False
@@ -3863,6 +4313,7 @@ def inspect_command(command, cwd):
             elif cmd_name == 'find':
                 spec = find_spec(words, hidx)
                 if spec:
+                    child_find_roots = tuple(spec.roots) if spec.roots else (Token('.'),)
                     data_heads = {'echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'cat', 'ls'}
                     ifs_chars = env_flags.get('ifs_chars', '')
                     for clause in spec.clauses:
@@ -3879,20 +4330,9 @@ def inspect_command(command, cwd):
                                     note_unsupported('find -exec with git')
                                     break
             elif cmd_name == 'ssh':
-                s_idx = 0
-                ssh_value_opts = frozenset(('-b', '-c', '-D', '-E', '-e', '-F', '-I', '-i', '-J', '-L', '-l', '-m', '-O', '-o', '-p', '-Q', '-R', '-S', '-W', '-w'))
-                while s_idx < len(rest):
-                    sw = rest[s_idx].value
-                    if sw == '--':
-                        s_idx += 1
-                        break
-                    if sw.startswith('-'):
-                        s_idx += 2 if (sw in ssh_value_opts and s_idx + 1 < len(rest)) else 1
-                        continue
-                    s_idx += 1
-                    break
-                if s_idx < len(rest):
-                    remote_code = ' '.join(t.value for t in rest[s_idx:])
+                _ssh_opts, target_idx, ssh_err = parse_ssh_options(rest)
+                if not ssh_err and target_idx + 1 < len(rest):
+                    remote_code = ' '.join(t.value for t in rest[target_idx + 1:])
                     if remote_code.strip():
                         walk_text(remote_code, '', 'unresolved', depth + 1, via_ssh=True)
             elif cmd_name == 'flock':
@@ -3903,6 +4343,14 @@ def inspect_command(command, cwd):
                     gp = next((idx_w for idx_w, wt in enumerate(rest) if posixpath.basename(wt.value) == 'git'), None)
                     if gp is not None:
                         nested.append(' '.join(shlex.quote(w.value) for w in rest[gp:]))
+                    else:
+                        lock_idx = 0
+                        while lock_idx < len(rest) and rest[lock_idx].value.startswith('-'):
+                            lock_option = rest[lock_idx].value
+                            lock_idx += 2 if lock_option in FLOCK_VALUE_OPTIONS else 1
+                        command_idx = lock_idx + 1
+                        if command_idx < len(rest):
+                            nested.append(' '.join(shlex.quote(w.value) for w in rest[command_idx:]))
             elif cmd_name == 'watch':
                 wc = command_code('watch', rest)['shell_code']
                 if wc:
@@ -3964,7 +4412,7 @@ def inspect_command(command, cwd):
                     elif producer == 'printf' and len(prev_words) >= 2:
                         xargs_pos = [w.value for w in prev_words[2:]]
             for sub_code in nested:
-                key = ('code', sub_code, seg_cwd, sub_state, via_ssh, child_ifs, child_allexp, tuple(xargs_pos or ()))
+                key = ('code', sub_code, seg_cwd, sub_state, via_ssh, child_ifs, child_allexp, tuple(xargs_pos or ()), tuple(t.value for t in child_find_roots))
                 if key not in seen_texts:
                     seen_texts.add(key)
                     walk_text(
@@ -3981,6 +4429,7 @@ def inspect_command(command, cwd):
                         inherited_functions=(
                             active_functions if eval_in_current_process else ChainMap({}, active_functions)
                         ) if cmd_name == 'eval' else None,
+                        find_roots=child_find_roots,
                     )
             if cmd_name == 'find':
                 if any(op.sub in GATED_GIT_VERBS or not op.sub or op.no_verify > 0 for op in result.git_ops[before_ops:]):

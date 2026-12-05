@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## 0.91.0 — 2026-12-05 — Hardens the Bash guard with production SSH policy, worker write limits, process-termination blocks, and structured inspection records; derives stacks Python hook closure; and improves CI runner recovery plus local markdownlint validation.
+
+- **feat(bash-guard)** — The Bash guard now refuses process matching and broad termination commands, allowing only a single literal positive PID with the default signal.
+- **feat(bash-guard)** — Guard inspection now exposes structured redirect and unmodelled-wrapper context and verifies wrapper fastpath parity.
+- **feat(worker-edit-mechanism)** — The Bash guard blocks visible worktree writes from Claude Code fast-worker and tdd-guide roles and reviewers track authorized shell-write exceptions.
+- **feat(fast-worker)** — Require worker pre-existing or unrelated failure claims to cite a resolved merge-base or target-branch SHA, the same command, and a matching failure (or report `cause unverified`).
+- **fix(test-harness)** — Raise the pre-bash guard suite timeout floor after its adversarial matrix reached 94% of the default CI budget under runner contention.
+- **fix(bash-guard)** — Refuse writes and unclassified commands over SSH to configured production hosts while allowing recognized read-only queries.
+- **fix(guard)** — Blocked literal glob reads now include validated safe file paths when bounded expansion can prove them.
+- **fix(validation)** — Run pinned markdownlint-cli2 locally through npm run validate using the same CLI version, .markdownlint.json rules, and .markdownlint-cli2.jsonc globs as hosted CI.
+- **test(test-runner)** — Attribute dirty-working-tree preconditions (with dirty paths) at the head of `check:generated` and in the `npm test` summary instead of reporting unbuilt on-demand package suites as failures.
+- **ci(stacks-package)** — Stacks packages now derive shared Python hook dependencies and smoke-check the packaged command gate.
+- **ci(ci)** — Recover runner-starved CI runs with a bounded full-run retry while keeping required job evidence fail-closed.
+
 ## 0.90.0 — 2026-12-04 — Restores shipped execution-policy kernel rules, adds reachability eval and maintainer route index, hardens hook Python isolation, and tightens project sync and consumer bundle paths.
 
 - **feat(docs)** — Add a "Where to look" route index to AGENTS.md, maintainer leaf docs for CI test selection and release-eligible packages, and a real --help for scripts/ci/ci-plan.js and scripts/build/build.js.

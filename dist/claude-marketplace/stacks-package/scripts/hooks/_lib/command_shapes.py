@@ -57,6 +57,7 @@ RUNNERS = {'python3': True, 'python': True, 'node': False}  # value: a lone `-` 
 MATCH_CAP = 256
 DEADLINE_SECONDS = 0.3
 NAME_MAX = 255
+MESSAGE_MATCH_CAP = 32
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,37 @@ def shape_allows(shape, patterns):
     except (ValueError, OSError, RecursionError):
         return False
     return False
+
+
+def _is_plain_entry(name):
+    return name.isascii() and not any(c in '*?[]\\' for c in name)
+
+
+def validated_glob_paths(operand, cwd, patterns):
+    """Return bounded literal paths for a block message, or None when proof is incomplete."""
+    if not isinstance(operand, str) or not isinstance(cwd, str) or not os.path.isabs(cwd):
+        return None
+    if (not os.path.isdir(cwd) or operand.startswith('~') or
+            not _relative_path(operand) or not any(c in WILDCARDS for c in operand)):
+        return None
+    if any(c in '[]\\' for c in operand):
+        return None
+    parts = operand.split('/')
+    name_pattern = parts[-1]
+    if any(c in WILDCARDS for part in parts[:-1] for c in part) or '**' in name_pattern or len(name_pattern) > NAME_MAX:
+        return None
+    try:
+        root = os.path.realpath(cwd)
+        deadline = time.monotonic() + DEADLINE_SECONDS
+        found = _expand(operand, cwd, root, patterns, deadline, [MATCH_CAP])
+    except (OSError, ValueError, RecursionError):
+        return None
+    if found is None or len(found) > MESSAGE_MATCH_CAP:
+        return None
+    if any(not path or not _is_plain_entry(posixpath.basename(path)) or not all(char.isprintable() for char in path)
+           for path in found):
+        return None
+    return tuple(sorted(found))
 
 
 # ---------------------------------------------------------------------------
@@ -428,7 +460,7 @@ def _expand(operand, cwd, root, patterns, deadline, budget):
                 return None
             # A non-ASCII name may match under byte or locale rules the matcher does not model: check it too.
             # A name carrying a glob metacharacter is always a candidate, whatever the matcher says.
-            plain = entry.name.isascii() and not any(c in '*?[]\\' for c in entry.name)
+            plain = _is_plain_entry(entry.name)
             if plain and not wildcard_match(name_pattern, entry.name):
                 continue
             budget[0] -= 1

@@ -1,5 +1,6 @@
 """The credential guard's single decision type; every Verdict is built here."""
 
+import shlex
 from dataclasses import dataclass
 
 ALLOW = 'allow'
@@ -35,17 +36,23 @@ class Verdict:
     kind: str
     detail: str = ''
     hint: str = ''
+    glob_target: str = None
+    glob_cwd: str = None
 
     @property
     def allowed(self):
         return self.kind == ALLOW
 
-    def message(self):
+    def message(self, validated_glob_paths=()):
         if self.allowed:
             return ALLOW
         reason = REASONS[self.kind]
-        if self.detail:
-            reason += ': ' + self.detail
+        detail = self.detail
+        if self.kind == AMBIGUOUS_TARGET and self.glob_target and validated_glob_paths:
+            paths = ', '.join(shlex.quote(path) for path in validated_glob_paths)
+            detail = (detail + '; ' if detail else '') + 'validated literal paths: ' + paths
+        if detail:
+            reason += ': ' + detail
         return '%s; %s' % (reason, self.hint)
 
 
@@ -72,9 +79,9 @@ def unsupported(syntax, detail='', recovery=None):
     return Verdict(UNSUPPORTED, detail, '; '.join(parts) + '.')
 
 
-def ambiguous(detail='', recovery=None):
+def ambiguous(detail='', recovery=None, glob_target=None, glob_cwd=None):
     """`recovery` is Reader-specific advice that replaces the default hint."""
-    return Verdict(AMBIGUOUS_TARGET, detail, recovery or LITERAL_TARGETS + '.')
+    return Verdict(AMBIGUOUS_TARGET, detail, recovery or LITERAL_TARGETS + '.', glob_target, glob_cwd)
 
 
 def recursive_unproven(syntax, detail='', recovery=None):

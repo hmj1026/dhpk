@@ -7,7 +7,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "3cc52284ef124d8a224e67f1b98d7546da7a145ee261fdfefd784f76711b408a"
+      "sha256": "a4b9615a320cf23200b550ebe290788407439a2fe8f7b713c09f4fe6d62a92ce"
     },
     {
       "path": "LICENSE",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "fa2ad548e18ee320d75e0899dfed1aa97118375f396a24551d2c35b28caaa0e6"
+      "sha256": "f34247e8d6476d5ce8f2c2ffcac5ae8cfc0684d8ca96cba977965d5b468fb318"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1027,23 +1027,27 @@
     },
     {
       "path": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "7e901ae700b2cc88243ae1b0426080f150be0e5529e838f142a63eaae10accd1"
+      "sha256": "85ff1de2747bdbe18a98dae77ced23f4f5144e6028e0fda62caff1e4857e6088"
     },
     {
       "path": "scripts/hooks/_lib/command_destructive.py",
-      "sha256": "e74d3b44bef47953c5f28c3463733a9a18e7739098123dc8b25983eaa10c7072"
+      "sha256": "83b15724232913483745bbb512a7f7e87615b102f2c3a09e5c6bd9adef6cb473"
     },
     {
       "path": "scripts/hooks/_lib/command_gate.py",
-      "sha256": "4a0a90365b6f8f71ae140199b8f24835ec45310bfb5bb8601e429f663559f983"
+      "sha256": "592750091ea850b1a1c6be7693809c70c94e7c86708562de0dc2349d09d07e1c"
     },
     {
       "path": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "9790d3387dc70de079f88ca52fa4c6a6cc53be177d0e78812daa911e7dd0ea0f"
+      "sha256": "2e647503fb2a40890370b8d8804345bb62025bb103781d7def01098079d9ddcc"
     },
     {
       "path": "scripts/hooks/_lib/command_shapes.py",
-      "sha256": "2cb803e50952fb990238933ae6f3fbedbe178d4fa80365c34367d03d1e61e077"
+      "sha256": "3617adfe4a53049e6c9f5b753cad943448fbd87808f1673c589090d2f2cfbc24"
+    },
+    {
+      "path": "scripts/hooks/_lib/command_worker_write.py",
+      "sha256": "74e8b300c8dd085a843e58208492527e1d5352572d8341c5f3c11e7393038b24"
     },
     {
       "path": "scripts/hooks/_lib/credential_code.py",
@@ -1063,11 +1067,11 @@
     },
     {
       "path": "scripts/hooks/_lib/credential_options.py",
-      "sha256": "a43499d427068a12444367384bb7bdbff5002064132c4535e87896549b04a152"
+      "sha256": "855265378578717244d15061b20a7d8a2596aecff473a9d23c40d340f3dbf2f6"
     },
     {
       "path": "scripts/hooks/_lib/credential_policy.py",
-      "sha256": "c38848e30b53092d682d32a5d8000e6b99638355e1705faeda3768d30e3fc51f"
+      "sha256": "382687b8d40a7098bb65fc303ab6f80d1e11832b009a2ffeee24a01bbbbb432a"
     },
     {
       "path": "scripts/hooks/_lib/credential_scan.py",
@@ -1079,11 +1083,11 @@
     },
     {
       "path": "scripts/hooks/_lib/credential_verdict.py",
-      "sha256": "e34af88da7d99739f8727bff4d6294e20b99a3f9ba97a3a53550ec125cd82849"
+      "sha256": "b44a455b0fda68ab73de18adf0b89b2bc22fe35ffffc5651ce008f780366c8bf"
     },
     {
       "path": "scripts/hooks/_lib/load-project-config.sh",
-      "sha256": "6bdf5e6e823b528005869e09c471f3556c26d0bf5bd8f3567c9062e2e0448d53"
+      "sha256": "75d8b08e4010e25e195861adb2c92b1343aa0a89e3b797ee548c3864db35d525"
     },
     {
       "path": "scripts/hooks/_lib/modules.sh",
@@ -1100,6 +1104,10 @@
     {
       "path": "scripts/hooks/_lib/portable-timeout.sh",
       "sha256": "5ddee00dc3c49fa60a8652102901ee11aa1bf76bd35a4331fa8641e58097a019"
+    },
+    {
+      "path": "scripts/hooks/_lib/production_ssh_policy.py",
+      "sha256": "362d26ec4069a08da6af146cdde0804ed62a33d6087f5b0cb5dfa122381dcf4f"
     },
     {
       "path": "scripts/hooks/_lib/runtime-config.sh",

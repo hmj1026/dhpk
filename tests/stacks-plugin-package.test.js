@@ -11,6 +11,8 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const generator = require('../scripts/ci/gen-claude-marketplace-package');
+const { buildStacks } = require('../scripts/build/stacks');
+const { verifyStacksCommandGatePackages } = require('../scripts/ci/verify-platform-packages');
 const { checkDirectoryPlugin } = require('../scripts/lib/publication-conformance');
 const { declaredOutputs, undeclaredManifests } = require('../scripts/lib/host-manifests');
 
@@ -20,6 +22,10 @@ const readJson = (...parts) => JSON.parse(fs.readFileSync(path.join(...parts), '
 const MARKETPLACE = readJson(ROOT, '.claude-plugin', 'marketplace.json');
 const COMMITTED_CORE = path.join(ROOT, 'dist', 'claude-marketplace', 'package');
 const COMMITTED_STACKS = path.join(ROOT, 'dist', 'claude-marketplace', 'stacks-package');
+const STACKS_BUILD_FIXTURE_INPUTS = Object.freeze([
+  'modules', 'distribution', '.claude-plugin', 'manifests', 'skills', 'scripts', 'rules',
+  'docs/subagent-prompt-template.md', 'LICENSE', 'package.json',
+]);
 
 let builtStacks = null;
 function stacksPackage() {
@@ -101,6 +107,17 @@ test('the core Directory Plugin carries no stack modules and the stacks package 
   }
 });
 
+test('core packages do not ship the build-only Python import resolver', () => {
+  const packagedCoreRoots = [
+    path.join(ROOT, 'dist', 'plugin', 'com.anthropic.claude-code'),
+    COMMITTED_CORE,
+  ];
+  for (const root of packagedCoreRoots) {
+    assert.ok(!fs.existsSync(path.join(root, 'scripts', 'lib', 'python-import-closure.js')), `${root} omits the build-only JS resolver`);
+    assert.ok(!fs.existsSync(path.join(root, 'scripts', 'lib', 'python-import-closure.py')), `${root} omits the build-only Python resolver`);
+  }
+});
+
 test('every path the stacks manifest registers exists in the package', () => {
   const root = stacksPackage();
   const manifest = readJson(root, '.claude-plugin', 'plugin.json');
@@ -115,6 +132,87 @@ test('every path the stacks manifest registers exists in the package', () => {
       const resolved = arg.replace('${CLAUDE_PLUGIN_ROOT}', root);
       assert.ok(fs.existsSync(resolved), `hook script missing: ${arg}`);
     }
+  }
+});
+
+test('the packaged command gate includes its production SSH policy dependency', () => {
+  const files = readTree(stacksPackage());
+  assert.ok(
+    files.has('scripts/hooks/_lib/production_ssh_policy.py'),
+    'the stacks package must include production_ssh_policy.py beside command_gate.py',
+  );
+});
+
+test('Stacks packages derive the command-gate Python closure and report missing packaged helpers', () => {
+  const fixtureDirectory = makeTempDir('dhpk-stacks-python-closure-');
+  const fixtureRoot = path.join(fixtureDirectory, 'source');
+  try {
+    fs.mkdirSync(fixtureRoot, { recursive: true });
+    for (const relative of STACKS_BUILD_FIXTURE_INPUTS) {
+      const destination = path.join(fixtureRoot, relative);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.cpSync(path.join(ROOT, relative), destination, {
+        recursive: true,
+        dereference: true,
+      });
+    }
+    const fixtureTopLevel = [...new Set(STACKS_BUILD_FIXTURE_INPUTS.map((relative) => relative.split('/')[0]))].sort();
+    assert.deepStrictEqual(fs.readdirSync(fixtureRoot).sort(), fixtureTopLevel);
+
+    const libraryRoot = path.join(fixtureRoot, 'scripts', 'hooks', '_lib');
+    const transitiveModule = 'issue_1748_fixture_helper.py';
+    fs.appendFileSync(path.join(libraryRoot, 'production_ssh_policy.py'), '\nimport issue_1748_fixture_helper\n');
+    fs.writeFileSync(path.join(libraryRoot, transitiveModule), 'import issue_1748_fixture_package.entry\nFIXTURE_VALUE = True\n');
+    const fixturePackage = path.join(libraryRoot, 'issue_1748_fixture_package');
+    fs.mkdirSync(fixturePackage, { recursive: true });
+    fs.writeFileSync(path.join(fixturePackage, '__init__.py'), 'PACKAGE_VALUE = True\n');
+    fs.writeFileSync(path.join(fixturePackage, 'entry.py'), 'from . import nested\n');
+    fs.writeFileSync(path.join(fixturePackage, 'nested.py'), 'NESTED_VALUE = True\n');
+
+    const plannedStacks = generator.planStacksTree(fixtureRoot);
+    const builtStacks = buildStacks({ root: fixtureRoot });
+    const expectedPath = `scripts/hooks/_lib/${transitiveModule}`;
+    const expectedPackagePaths = [
+      'scripts/hooks/_lib/issue_1748_fixture_package/__init__.py',
+      'scripts/hooks/_lib/issue_1748_fixture_package/entry.py',
+      'scripts/hooks/_lib/issue_1748_fixture_package/nested.py',
+    ];
+    assert.ok(plannedStacks.outputs.some((output) => output.destination === expectedPath), 'marketplace Stacks plan contains the transitive helper');
+    assert.ok(builtStacks.has(expectedPath), 'dist/stacks build contains the transitive helper');
+    for (const relative of expectedPackagePaths) {
+      assert.ok(plannedStacks.outputs.some((output) => output.destination === relative), `${relative} is in the marketplace Stacks plan`);
+      assert.ok(builtStacks.has(relative), `${relative} is in the dist/stacks build`);
+    }
+
+    const stacksDirectory = path.join(fixtureRoot, 'dist', 'stacks');
+    for (const [relative, file] of builtStacks) {
+      const destination = path.join(stacksDirectory, relative);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.writeFileSync(destination, file.content, { mode: file.mode });
+    }
+    const marketplaceDirectory = path.join(fixtureRoot, 'dist', 'claude-marketplace', 'stacks-package');
+    for (const output of plannedStacks.outputs) {
+      const destination = path.join(marketplaceDirectory, output.destination);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.writeFileSync(destination, output.content, { mode: output.mode });
+    }
+
+    assert.deepStrictEqual(verifyStacksCommandGatePackages({ root: fixtureRoot }), []);
+    const gatePath = path.join(marketplaceDirectory, 'scripts', 'hooks', '_lib', 'command_gate.py');
+    const originalGate = fs.readFileSync(gatePath);
+    fs.writeFileSync(gatePath, "import sys\nsys.stderr.write('issue_1748 smoke stderr\\n')\nsys.exit(0)\n");
+    const stderrFailures = verifyStacksCommandGatePackages({ root: fixtureRoot }).join('\n');
+    assert.match(stderrFailures, /stacks-package.*smoke wrote stderr.*issue_1748 smoke stderr/);
+    fs.writeFileSync(gatePath, originalGate);
+
+    fs.rmSync(path.join(stacksDirectory, expectedPath));
+    const failures = verifyStacksCommandGatePackages({ root: fixtureRoot }).join('\n');
+    assert.match(failures, /dist[/\\]stacks.*issue_1748_fixture_helper\.py/);
+
+    fs.appendFileSync(path.join(libraryRoot, transitiveModule), '\nimport issue_1748_missing_helper\n');
+    assert.throws(() => generator.planStacksTree(fixtureRoot), /issue_1748_missing_helper/);
+  } finally {
+    fs.rmSync(fixtureDirectory, { recursive: true, force: true });
   }
 });
 

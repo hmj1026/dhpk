@@ -29,6 +29,9 @@ const WORKFLOW_TIMEOUTS = Object.freeze({
     'release-rehearsal': 10,
     lint: 5,
   }),
+  'ci-runner-recovery.yml': Object.freeze({
+    recover: 5,
+  }),
   'release.yml': Object.freeze({
     release: 30,
     publish: 5,
@@ -44,6 +47,11 @@ const RELEASE_JOB_PERMISSIONS = Object.freeze({
   'consumer-verify': Object.freeze({ contents: 'read' }),
   'sync-develop': Object.freeze({ contents: 'write' }),
   'release-check': Object.freeze({ contents: 'read' }),
+});
+
+const RECOVERY_WORKFLOW_PERMISSIONS = Object.freeze({
+  actions: 'write',
+  'pull-requests': 'read',
 });
 
 // Explicit workflow/job pairs that git-push with the job token. Job names
@@ -277,13 +285,46 @@ function validateTimeouts(root, file, content, errors) {
   }
 }
 
-function permissionMap(job) {
-  const permissionsIndex = job.lines.findIndex((line) => /^    permissions:\s*$/.test(line));
+function topLevelHeaderLines(content) {
+  const lines = content.split(/\r?\n/);
+  const jobsIndex = lines.findIndex((line) => /^jobs:\s*$/.test(line));
+  return jobsIndex === -1 ? lines : lines.slice(0, jobsIndex);
+}
+
+function topLevelPermissionMap(content) {
+  const lines = topLevelHeaderLines(content);
+  const permissionsIndex = lines.findIndex((line) => /^permissions:\s*/.test(line));
   if (permissionsIndex === -1) return null;
+  const inlineMatch = lines[permissionsIndex].match(/^permissions:\s*([^\s#]+)/);
+  if (inlineMatch) {
+    const scalar = unquote(inlineMatch[1]);
+    return scalar === '{}' ? {} : { __scalar__: scalar };
+  }
+  const permissions = {};
+  for (let index = permissionsIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    if (/^[A-Za-z0-9_-]+:\s*/.test(line)) break;
+    const match = line.match(/^  ([A-Za-z0-9_-]+):\s*(\S+)/);
+    if (match) permissions[match[1]] = unquote(match[2]);
+  }
+  return permissions;
+}
+
+function permissionMap(job) {
+  const permissionsIndex = job.lines.findIndex((line) => /^    permissions:\s*/.test(line));
+  if (permissionsIndex === -1) return null;
+  const inlineMatch = job.lines[permissionsIndex].match(/^    permissions:\s*([^\s#]+)/);
+  if (inlineMatch) {
+    const scalar = unquote(inlineMatch[1]);
+    return scalar === '{}' ? {} : { __scalar__: scalar };
+  }
   const permissions = {};
   for (let index = permissionsIndex + 1; index < job.lines.length; index += 1) {
-    if (/^    [A-Za-z0-9_-]+:\s*/.test(job.lines[index])) break;
-    const match = job.lines[index].match(/^      ([A-Za-z0-9_-]+):\s*(\S+)/);
+    const line = job.lines[index];
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    if (/^    [A-Za-z0-9_-]+:\s*/.test(line)) break;
+    const match = line.match(/^      ([A-Za-z0-9_-]+):\s*(\S+)/);
     if (match) permissions[match[1]] = unquote(match[2]);
   }
   return permissions;
@@ -334,6 +375,150 @@ function validateRunInterpolation(root, file, content, errors) {
       );
     }
   }
+}
+
+function extractWithKeySection(withSection, keyName) {
+  if (!withSection) return '';
+  const lines = withSection.split(/\r?\n/);
+  const keyPattern = new RegExp(`^(\\s+)${keyName}:\\s*`);
+  const startIndex = lines.findIndex((line, index) => index > 0 && keyPattern.test(line));
+  if (startIndex === -1) return '';
+  const keyIndent = lines[startIndex].match(/^(\s*)/)[1].length;
+  let endIndex = lines.length;
+  for (let index = startIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (!line.trim()) continue;
+    const indent = line.match(/^(\s*)/)[1].length;
+    if (indent <= keyIndent) {
+      endIndex = index;
+      break;
+    }
+  }
+  return lines.slice(startIndex, endIndex).join('\n');
+}
+
+function validateGithubScriptInterpolation(root, file, content, errors) {
+  const jobs = jobBlocks(content);
+  const containers = jobs.length > 0
+    ? jobs.map((job) => ({ label: `job '${job.name}'`, job, text: job.lines.join('\n') }))
+    : [{ label: 'composite action', job: null, text: content }];
+  for (const container of containers) {
+    for (const step of stepBlocks(container.text)) {
+      if (!step.lines.some((line) => /(?:-\s*)?uses:\s*['"]?actions\/github-script@/.test(line))) continue;
+      const scriptSection = extractWithKeySection(stepSections(step)('with'), 'script');
+      if (!scriptSection || !/\$\{\{/.test(scriptSection)) continue;
+      const line = container.job ? fileLineForStep(container.job, step) : step.line;
+      addError(
+        errors,
+        root,
+        file,
+        line,
+        `${container.label} actions/github-script with.script: must not interpolate GitHub expressions; read context or env: instead`,
+      );
+    }
+  }
+}
+
+function writePermissionsIn(permissions) {
+  if (!permissions) return [];
+  const writes = [];
+  if (permissions.__scalar__ && /write/i.test(permissions.__scalar__)) {
+    writes.push(permissions.__scalar__);
+  }
+  for (const [scope, level] of Object.entries(permissions)) {
+    if (scope === '__scalar__') continue;
+    if (/write/i.test(level)) writes.push(`${scope}: ${level}`);
+  }
+  return writes;
+}
+
+function validateCiWorkflowPolicy(root, file, content, errors) {
+  if (path.basename(file) !== 'ci.yml') return;
+  const topPermissions = topLevelPermissionMap(content);
+  if (topPermissions === null) {
+    addError(errors, root, file, 1, 'ci.yml must declare top-level read-only permissions');
+  } else {
+    const writes = writePermissionsIn(topPermissions);
+    if (writes.length > 0) {
+      addError(errors, root, file, 1, `ci.yml must not declare write permissions at workflow level (${writes.join(', ')})`);
+    }
+  }
+  for (const job of jobBlocks(content)) {
+    const writes = writePermissionsIn(permissionMap(job));
+    if (writes.length > 0) {
+      addError(errors, root, file, job.line, `ci.yml job '${job.name}' must not declare write permissions (${writes.join(', ')})`);
+    }
+  }
+}
+
+function validateCiRunnerRecoveryPolicy(root, file, content, errors) {
+  if (path.basename(file) !== 'ci-runner-recovery.yml') return;
+
+  const topPermissions = topLevelPermissionMap(content);
+  const expectedKeys = Object.keys(RECOVERY_WORKFLOW_PERMISSIONS);
+  const topMatches = topPermissions !== null
+    && !Object.prototype.hasOwnProperty.call(topPermissions, '__scalar__')
+    && Object.keys(topPermissions).length === expectedKeys.length
+    && expectedKeys.every((key) => topPermissions[key] === RECOVERY_WORKFLOW_PERMISSIONS[key]);
+  if (!topMatches) {
+    addError(
+      errors,
+      root,
+      file,
+      1,
+      `ci-runner-recovery workflow permissions must be exactly ${JSON.stringify(RECOVERY_WORKFLOW_PERMISSIONS)} (no contents permission)`,
+    );
+  }
+
+  for (const job of jobBlocks(content)) {
+    const jobPerms = permissionMap(job);
+    if (jobPerms !== null) {
+      const invalid = Object.prototype.hasOwnProperty.call(jobPerms, '__scalar__')
+        || Object.prototype.hasOwnProperty.call(jobPerms, 'contents')
+        || Object.entries(jobPerms).some(([key, value]) => RECOVERY_WORKFLOW_PERMISSIONS[key] !== value);
+      if (invalid) {
+        addError(
+          errors,
+          root,
+          file,
+          job.line,
+          `ci-runner-recovery job '${job.name}' must not grant permissions beyond ${JSON.stringify(RECOVERY_WORKFLOW_PERMISSIONS)}`,
+        );
+      }
+    }
+  }
+
+  const headerLines = topLevelHeaderLines(content);
+  const concurrencyIndex = headerLines.findIndex((line) => /^concurrency:\s*$/.test(line));
+  const concurrencyLines = [];
+  if (concurrencyIndex !== -1) {
+    for (let index = concurrencyIndex + 1; index < headerLines.length; index += 1) {
+      if (/^[A-Za-z0-9_-]+:\s*/.test(headerLines[index])) break;
+      concurrencyLines.push(headerLines[index]);
+    }
+  }
+  const groupLine = concurrencyLines.find((line) => /^  group:\s*/.test(line));
+  const cancelLine = concurrencyLines.find((line) => /^  cancel-in-progress:\s*/.test(line));
+  if (concurrencyIndex === -1
+    || !groupLine || !unquote(groupLine.replace(/^  group:\s*/, ''))
+    || !cancelLine || unquote(cancelLine.replace(/^  cancel-in-progress:\s*/, '')) !== 'false') {
+    addError(
+      errors,
+      root,
+      file,
+      concurrencyIndex === -1 ? 1 : concurrencyIndex + 1,
+      'ci-runner-recovery workflow must define concurrency with cancel-in-progress: false',
+    );
+  }
+
+  content.split(/\r?\n/).forEach((line, index) => {
+    if (/^\s*(?:-\s*)?uses:\s*['"]?actions\/checkout(?:@|\s|$)/.test(line)) {
+      addError(errors, root, file, index + 1, 'ci-runner-recovery workflow must not use actions/checkout');
+    }
+    if (/^\s*(?:-\s*)?uses:\s*['"]?actions\/download-artifact(?:@|\s|$)/.test(line)) {
+      addError(errors, root, file, index + 1, 'ci-runner-recovery workflow must not use actions/download-artifact');
+    }
+  });
 }
 
 function validateReleasePolicy(root, file, content, errors) {
@@ -397,6 +582,7 @@ function main(root = ROOT) {
     const content = fs.readFileSync(file, 'utf8');
     validateActions(root, file, content, errors);
     validateNodeBaseline(root, file, content, errors);
+    validateGithubScriptInterpolation(root, file, content, errors);
   }
   for (const file of files) {
     const content = fs.readFileSync(file, 'utf8');
@@ -407,6 +593,9 @@ function main(root = ROOT) {
     validateCheckoutlessRepoContext(root, file, content, errors);
     validateCheckoutCredentials(root, file, content, errors);
     validateRunInterpolation(root, file, content, errors);
+    validateGithubScriptInterpolation(root, file, content, errors);
+    validateCiWorkflowPolicy(root, file, content, errors);
+    validateCiRunnerRecoveryPolicy(root, file, content, errors);
     validateReleasePolicy(root, file, content, errors);
   }
   return { errors, warnings: [], files: [...files, ...actionFiles].map((file) => path.relative(root, file)) };

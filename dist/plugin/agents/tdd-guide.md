@@ -46,7 +46,8 @@ Detect the active stack, then load only the matching trap sheet(s); conventions 
   govern the handoff.
 - **Scoped RED→GREEN runs** — iterate with `--filter <TestClass::method>` or one affected testsuite. Run the full applicable suite once, at phase exit, rather than on every loop.
 - **Refactor under green** — restructure only while tests stay green, and keep refactoring and new behavior in separate steps. When the GREEN diff is minimal with no duplication or structure worth extracting, short-circuit with `REFACTOR: skipped (minimal diff)` and make no refactor edits.
-- **Edit mechanism** — change repo files with Edit/Write only, per `rules/execution-policy.md` "Edit tool discipline" (report any last-resort shell-written file); test fixtures go in temp dirs only.
+- **Edit mechanism** — change repository files with Edit/Write only. The Bash guard refuses visible direct write targets inside the worktree for this role, including tracked, untracked, ignored, and newly created files. Keep authorized scratch writes and test fixtures outside the worktree; identify repository-writing generators or formatters for the coordinator to run when authorized.
+- **Shell-written files** — report repository paths shown by the original tool records as written through Bash, including permitted exceptions and their authority. Use `none` when there were no such files; use `UNKNOWN` when the records cannot establish whether a repository file was shell-written.
 - **Cross-worker file-collision guard** — before editing, confirm no concurrent worker owns the same target test or production files; if ownership overlaps, stop and return the collision instead of racing writes.
 - **One behavior per test** — a test names a single observable outcome; split when a name needs "and".
 - **No logic in setup** — fixtures build state, not assertions or branching; keep the arrange step dumb.
@@ -70,6 +71,7 @@ Verification command: <command> → PASS | FAIL
 GREEN handback: none | worker-ready fix-spec (target files, acceptance criteria, test seam, exact change intent, scoped verification command)
 Test files:
 - <changed test file>
+Shell-written files: none | <repository paths written through Bash, including permitted exceptions and their authority> | UNKNOWN
 
 ## TDD Report
 New tests: ✅ XxxTest::testMethod()

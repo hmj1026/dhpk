@@ -1,0 +1,7 @@
+{
+  "name": "@dhpk/markdown-lint",
+  "private": true,
+  "devDependencies": {
+    "markdownlint-cli2": "0.24.2"
+  }
+}

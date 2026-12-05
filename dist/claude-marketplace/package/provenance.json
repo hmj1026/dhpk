@@ -296,7 +296,7 @@
       "sourcePath": "skills/change-verdict/templates/review_output.md",
       "destination": "skills/change-verdict/templates/review_output.md",
       "kind": "entry",
-      "sha256": "d848ccff123f611f5b067b9550ad2d9d410c4b429ee96f4ecd7feb8e0d7aa1e1"
+      "sha256": "ee2abd63e2b3ca3a1a2d1aeebcdf13b8ddd27d3153e147af2e8c5e67966611fb"
     },
     {
       "skillId": "code-trace",
@@ -624,7 +624,7 @@
       "sourcePath": "skills/diff-review/references/axes.md",
       "destination": "skills/diff-review/references/axes.md",
       "kind": "entry",
-      "sha256": "4172d947f0877a903a3bb89bd7ff3db0ff3b25ebc3fdb0b0b78f08ebc9d96660"
+      "sha256": "945d90e7131fbbe98a20f80dc53ab90881350682864f4828db8fe3f69dce11aa"
     },
     {
       "skillId": "doc-maintain",
@@ -1864,7 +1864,7 @@
       "sourcePath": "docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
       "kind": "dependency",
-      "sha256": "08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a"
+      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
     },
     {
       "skillId": "flow-guide",
@@ -1968,7 +1968,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "kind": "entry",
-      "sha256": "08a5edbfb1d64fc2c0887f850df2b894af11a7df8061829854a174f49c0bc41a"
+      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
     },
     {
       "skillId": "flow-guide",

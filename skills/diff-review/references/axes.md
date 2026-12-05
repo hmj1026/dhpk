@@ -4,7 +4,16 @@ Pass the base, head or captured working-tree diff, commit list, and any explicit
 
 ## Standards
 
-Dispatch the dhpk `code-reviewer` role. It owns project-standard discovery and stack-specific trap sheets. In inline mode, load the installed `code-reviewer` role instructions and follow its evidence procedure. Review source changes against applicable project rules and cite each rule. Return findings in the dispatch response and keep the workspace read-only even when the role offers an artifact handoff. Keep a role or source-access failure visible as `BLOCKED`.
+Dispatch the dhpk `code-reviewer` role. It owns project-standard discovery and
+stack-specific trap sheets. In inline mode, load the installed `code-reviewer`
+role instructions and follow its evidence procedure. Review source changes
+against applicable project rules and cite each rule. When shell-written files
+are in scope, supply the original Host tool records and applicable write
+authorization; without either, the reviewer records `Shell-written files:
+UNKNOWN` instead of inferring the mechanism or authority. Return findings in
+the dispatch response and keep the workspace read-only even when the role
+offers an artifact handoff. Keep a role or source-access failure visible as
+`BLOCKED`.
 
 ## Spec
 

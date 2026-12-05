@@ -38,6 +38,8 @@ class ReadPlan:
     location_unknown: bool = False
     # Reader-specific recovery text; None keeps the default hints.
     recovery: object = None
+    # True when an option such as `tar -C` relocates operands away from session cwd.
+    relocated: bool = False
 
 
 # failure: None, 'unknown', 'limit', or 'error'; detail explains a failure or ambiguity.
@@ -335,9 +337,9 @@ def _info_only(args):
     return len(args) == 1 and args[0].value in ('--help', '--version')
 
 
-def _plan(reader, targets, auxiliary, recursive, follow, exclusions, proof_valid, location_unknown=False):
+def _plan(reader, targets, auxiliary, recursive, follow, exclusions, proof_valid, location_unknown=False, relocated=False):
     return ReadPlan(reader, tuple(targets), tuple(auxiliary), recursive, follow, tuple(exclusions), proof_valid,
-                    location_unknown=location_unknown, recovery=FILE_INPUT_RECOVERY)
+                    location_unknown=location_unknown, recovery=FILE_INPUT_RECOVERY, relocated=relocated)
 
 
 TAR_MODES = {'-c': 'create', '--create': 'create', '-r': 'append', '--append': 'append', '-u': 'append',
@@ -411,7 +413,7 @@ class TarAdapter:
             return UnsupportedSyntax('tar needs exactly one operation mode')
         mode = modes.pop()
         archives, operands, auxiliary, exclusions = [], [], [], []
-        recursive, proof_valid, unknown = True, True, False
+        recursive, proof_valid, unknown, relocated = True, True, False, False
         directory = ''
         seen_dirs = []
         for event in events:
@@ -422,6 +424,7 @@ class TarAdapter:
             if effect == 'exec':
                 return UnsupportedSyntax('tar option %s runs another command' % ascii(flag))
             if effect == 'dir':
+                relocated = True
                 if token.dynamic or token.glob or token.substitution:
                     unknown = True
                 else:
@@ -455,7 +458,7 @@ class TarAdapter:
         if mode in TAR_SOURCE_MODES:
             targets.extend(_under(token, base) for token, base in operands)
         return _plan('tar', targets, auxiliary, recursive and mode in TAR_SOURCE_MODES and bool(operands), False,
-                     exclusions, proof_valid, unknown)
+                     exclusions, proof_valid, unknown, relocated=relocated)
 
 
 def _cp_grammar():

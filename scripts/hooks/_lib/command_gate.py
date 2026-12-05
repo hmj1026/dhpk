@@ -19,6 +19,7 @@ try:
     from command_git_gate import evaluate_git_gate, extract_commit_roots, inspect_command  # noqa: E402
     from command_shapes import RUNNER_HEREDOC, match_shape  # noqa: E402
     from credential_policy import validate_patterns  # noqa: E402
+    from production_ssh_policy import evaluate_production_ssh  # noqa: E402
     import credential_verdict as verdict  # noqa: E402
 except Exception:
     sys.stderr.write(
@@ -106,6 +107,7 @@ def _run(mode, marker, cmd_env):
     else:
         obj, command = _read_payload()
     cwd = _payload_cwd(obj)
+    agent_type = obj.get('agent_type') if isinstance(obj, dict) else None
 
     # (#1682, ADR 0046) An exact allowlisted shape. A runner here-document body is interpreter code:
     # every gate judges only the runner line, and the guard checks the body like a `-c` code string.
@@ -125,9 +127,15 @@ def _run(mode, marker, cmd_env):
         return 0
 
     inspect_res = inspect_command(command, cwd)
+    production_ssh_err = ''
+    if mode in ('guard', 'dispatch'):
+        production_ssh_err = evaluate_production_ssh(env, inspect_res, cwd)
 
     if mode == 'guard':
-        rc, err = evaluate_guard(command, env, cwd, inspect_res, shape)
+        rc, err = evaluate_guard(command, env, cwd, inspect_res, shape, agent_type)
+        if production_ssh_err:
+            err = production_ssh_err + '\n' + err
+            rc = 2
         if err:
             sys.stderr.write(err)
         return rc
@@ -152,7 +160,10 @@ def _run(mode, marker, cmd_env):
         return 0
 
     if mode == 'dispatch':
-        guard_rc, guard_err = evaluate_guard(command, env, cwd, inspect_res, shape)
+        guard_rc, guard_err = evaluate_guard(command, env, cwd, inspect_res, shape, agent_type)
+        if production_ssh_err:
+            guard_err = production_ssh_err + '\n' + guard_err
+            guard_rc = 2
         git_rc, git_out, git_err = evaluate_git_gate(inspect_res, env, obj)
         has_commit = 1 if any(op.sub == 'commit' and not op.exempt for op in inspect_res.git_ops) else 0
         fields = [

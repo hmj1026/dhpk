@@ -6,10 +6,11 @@ import posixpath
 import re
 import shlex
 
-from command_git_gate import InspectResult, norm_path
+from command_git_gate import InspectResult, PROCESS_TERMINATION_COMMANDS, norm_path
 import command_shapes
 import credential_policy
 import credential_verdict as verdict
+from command_worker_write import worktree_write_error
 
 DOWNLOADERS = frozenset(('curl', 'wget', 'fetch'))
 EXEC_SINKS = frozenset(('sh', 'bash', 'dash', 'zsh', 'ksh', 'ash', 'mksh', 'rbash', 'fish', 'eval'))
@@ -26,6 +27,11 @@ SYSTEM_RM_TREES = frozenset((
 ))
 SHALLOW_RM_TREES = frozenset(('home', 'opt', 'srv', 'usr'))
 INLINE_STRING_RE = re.compile(r"""(['"])((?:\\.|(?!\1).)+)\1""")
+POSITIVE_PID_RE = re.compile(r'^[1-9][0-9]*$')
+PROCESS_TERMINATION_MESSAGE = (
+    '[bash-guard] blocked: process termination is limited to one literal positive PID with the default signal; '
+    "use the task's stop function or the exact literal PID recorded when the task started (kill <pid>)."
+)
 
 
 def _env_target_is_secret(raw_path):
@@ -159,6 +165,33 @@ def _check_chmod_segment(seg):
     return ''
 
 
+def _check_process_termination_segment(seg):
+    """Limit local process termination to one literal positive PID with the default signal."""
+    if seg.via_ssh:
+        return ''
+    cmd_name = seg.cmd_name.lower()
+    if cmd_name not in PROCESS_TERMINATION_COMMANDS:
+        return ''
+    if seg.via_xargs:
+        return PROCESS_TERMINATION_MESSAGE
+    if cmd_name in ('pkill', 'killall'):
+        return PROCESS_TERMINATION_MESSAGE
+
+    args = seg.words[seg.head_index + 1:]
+    if len(args) != 1:
+        return PROCESS_TERMINATION_MESSAGE
+
+    target = args[0]
+    if (
+        not POSITIVE_PID_RE.fullmatch(target.value)
+        or target.dynamic
+        or target.substitution
+        or target.parts
+    ):
+        return PROCESS_TERMINATION_MESSAGE
+    return ''
+
+
 def _check_no_verify(inspect_res, env):
     """Pattern 5: git --no-verify / xargs / core.hooksPath bypass."""
     allow_nv = env.get('DHPK_ALLOW_NO_VERIFY') == '1'
@@ -175,9 +208,9 @@ def _check_no_verify(inspect_res, env):
 
 def _check_env_writes(inspect_res):
     """Pattern 6: direct redirect or `tee` write (and quoted `> .env` text) to `.env*` secret files."""
-    for r_tok, _, _ in inspect_res.has_redirect_write:
-        if _env_target_is_secret(r_tok.value):
-            return f'[bash-guard] blocked: writing to .env via shell redirection/tee ({r_tok.value}).'
+    for redirect in inspect_res.redirects:
+        if redirect.writes_output and _env_target_is_secret(redirect.target.value):
+            return f'[bash-guard] blocked: writing to .env via shell redirection/tee ({redirect.target.value}).'
     for seg in inspect_res.segments:
         if seg.cmd_name == 'tee':
             for tok in seg.words[seg.head_index + 1:]:
@@ -206,8 +239,8 @@ def _extract_inline_payloads(inspect_res):
     return payloads
 
 
-def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
-    """Run credential verdict + unsupported syntax + destructive Patterns 1..6.
+def evaluate_guard(command, env, cwd, inspect_res=None, shape=None, agent_type=None):
+    """Run credential verdict + unsupported syntax + destructive command patterns.
 
     `shape` is an allowlisted command shape (#1682, ADR 0046); when its own proof holds it replaces the
     credential verdict. The destructive checks always run.
@@ -230,7 +263,11 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
     else:
         cred = credential_policy.analyze(command, patterns, cwd)
     if not cred.allowed:
-        return 2, f'[bash-guard] blocked: {cred.message()}\n'
+        glob_paths = ()
+        # A matched shape already ran the same bounded expansion. If it failed, keep its block message unchanged.
+        if cred.glob_target and not (shape is not None and shape.kind == command_shapes.GLOB_READ):
+            glob_paths = command_shapes.validated_glob_paths(cred.glob_target, cred.glob_cwd, patterns) or ()
+        return 2, f'[bash-guard] blocked: {cred.message(glob_paths)}\n'
 
     if inspect_res is None:
         return 2, '[bash-guard] blocked: internal inspection result missing.\n'
@@ -250,7 +287,16 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
     if env_err:
         return 2, env_err + '\n'
 
+    for wrapper in inspect_res.unmodelled_wrappers:
+        for seg in wrapper.inner_segments:
+            process_err = _check_process_termination_segment(seg)
+            if process_err:
+                return 2, process_err + '\n'
+
     for seg in inspect_res.segments:
+        process_err = _check_process_termination_segment(seg)
+        if process_err:
+            return 2, process_err + '\n'
         if seg.cmd_name == 'rm':
             err = _check_rm_segment(seg)
             if err:
@@ -276,5 +322,9 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
         for m in re.finditer(r'(?:^|\s)>>?\s*\|?\s*([^\s;&|()\'"]+)', code):
             if _env_target_is_secret(m.group(1)):
                 return 2, f'[bash-guard] blocked: writing to .env via shell redirection/tee ({m.group(1)}).\n'
+
+    worker_write_err = worktree_write_error(inspect_res, agent_type, env)
+    if worker_write_err:
+        return 2, worker_write_err + '\n'
 
     return 0, ''

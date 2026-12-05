@@ -1,4 +1,5 @@
 'use strict';
+// dhpk:requires-on-demand-packages
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');

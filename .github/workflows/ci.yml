@@ -311,6 +311,10 @@ jobs:
     name: Validate harness assets
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     needs: [plan, preflight, tests, macos-installer, release-rehearsal, lint]
     if: always()
     steps:
@@ -343,6 +347,59 @@ jobs:
           echo "::error::CI plan dhpk-ci-plan-${RUN_ID}-${RUN_ATTEMPT} is missing. CI evidence is bound to one run attempt, so re-running only failed jobs cannot reuse an earlier plan. Re-run all jobs: gh run rerun ${RUN_ID}"
           exit 1
 
+      - id: runner-evidence
+        name: Load CI runner evidence
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const { loadCiRunnerEvidence } = require('./scripts/lib/ci-runner-recovery');
+            const repository = `${context.repo.owner}/${context.repo.repo}`;
+            const runId = Number(context.runId);
+            const pullRequestNumber = Number(context.payload.pull_request.number);
+            const base = `/repos/${repository}`;
+            let historyRoute = null;
+            const requestJson = async (endpoint) => {
+              const queryIndex = endpoint.indexOf('?');
+              const requestPath = queryIndex === -1 ? endpoint : endpoint.slice(0, queryIndex);
+              const query = queryIndex === -1 ? '' : endpoint.slice(queryIndex + 1);
+              const currentRunPath = `${base}/actions/runs/${runId}`;
+              const isCurrentRun = requestPath === currentRunPath && query === '';
+              const isCurrentJobs = requestPath === `${currentRunPath}/jobs`
+                && /^filter=latest&per_page=100&page=[1-9]\d*$/.test(query);
+              const isPullRequest = requestPath === `${base}/pulls/${pullRequestNumber}` && query === '';
+              const isRunHistory = Boolean(historyRoute)
+                && requestPath === historyRoute.path
+                && query.startsWith(historyRoute.queryPrefix)
+                && /^[1-9]\d*$/.test(query.slice(historyRoute.queryPrefix.length));
+              if (!isCurrentRun && !isCurrentJobs && !isPullRequest && !isRunHistory) {
+                throw new Error('runner evidence requested an endpoint outside the current PR run read allowlist');
+              }
+              const response = await github.request(`GET ${endpoint}`, {
+                headers: { 'X-GitHub-Api-Version': '2022-11-28' },
+              });
+              if (isCurrentRun) {
+                const { workflow_id: workflowId, head_branch: headBranch, head_sha: headSha } = response.data;
+                if (!workflowId || !headBranch || !headSha) throw new Error('workflow run details are incomplete');
+                historyRoute = {
+                  path: `${base}/actions/workflows/${encodeURIComponent(workflowId)}/runs`,
+                  queryPrefix: `branch=${encodeURIComponent(headBranch)}&event=pull_request&head_sha=${encodeURIComponent(headSha)}&per_page=100&page=`,
+                };
+              }
+              return response.data;
+            };
+            const evidence = await loadCiRunnerEvidence({
+              repository,
+              runId,
+              pullRequestNumber,
+              requestJson,
+            });
+            core.setOutput('evidence', JSON.stringify({
+              runId: evidence.runId,
+              superseded: evidence.superseded,
+              jobs: evidence.jobs,
+            }));
+
       - name: Verify plan-bound required jobs
         if: always()
         env:
@@ -355,20 +412,27 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           CHECKOUT_SHA: ${{ github.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
+          RUNNER_EVIDENCE_JSON: ${{ steps.runner-evidence.outputs.evidence }}
         run: |
           node - <<'NODE'
           const fs = require('node:fs');
           const path = require('node:path');
           const { verifyCiResults, loadClassification } = require('./scripts/lib/ci-plan');
-          const plan = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'dhpk-ci-plan/ci-plan.json'), 'utf8'));
-          const classification = loadClassification();
-          const result = verifyCiResults(plan, {
-            preflight: process.env.PREFLIGHT_RESULT, tests: process.env.TESTS_RESULT,
-            'macos-installer': process.env.MACOS_RESULT, 'release-rehearsal': process.env.RELEASE_RESULT,
-            lint: process.env.LINT_RESULT, validate: 'success',
-          }, { root: process.cwd(), baseSha: process.env.BASE_SHA, headSha: process.env.HEAD_SHA, checkoutSha: process.env.CHECKOUT_SHA, baseRef: process.env.BASE_REF, ...classification });
-          if (!result.ok) { result.errors.forEach((error) => console.error(`::error::${error}`)); process.exit(1); }
-          console.log('PASS: plan-bound required jobs');
+          (async () => {
+            const plan = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'dhpk-ci-plan/ci-plan.json'), 'utf8'));
+            const classification = loadClassification();
+            const runnerEvidence = JSON.parse(process.env.RUNNER_EVIDENCE_JSON);
+            const result = verifyCiResults(plan, {
+              preflight: process.env.PREFLIGHT_RESULT, tests: process.env.TESTS_RESULT,
+              'macos-installer': process.env.MACOS_RESULT, 'release-rehearsal': process.env.RELEASE_RESULT,
+              lint: process.env.LINT_RESULT, validate: 'success',
+            }, { root: process.cwd(), baseSha: process.env.BASE_SHA, headSha: process.env.HEAD_SHA, checkoutSha: process.env.CHECKOUT_SHA, baseRef: process.env.BASE_REF, ...classification }, runnerEvidence);
+            if (!result.ok) { result.errors.forEach((error) => console.error(`::error::${error}`)); process.exit(1); }
+            console.log('PASS: plan-bound required jobs');
+          })().catch((error) => {
+            console.error(`::error::Could not verify plan-bound job evidence; failing closed: ${error.message}`);
+            process.exit(1);
+          });
           NODE
 
       - name: Download full test timing evidence
@@ -532,21 +596,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: markdownlint
-        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          globs: |
-            *.md
-            agent-traps/**/*.md
-            agents/**/*.md
-            changelog.d/**/*.md
-            codex/*.md
-            codex/supporting/**/*.md
-            # Lint installed Codex projections when present; runtime artifacts
-            # and transaction backups under .codex/ are intentionally excluded.
-            docs/**/*.md
-            rules/**/*.md
-            modules/**/*.md
-            openspec/**/*.md
-            skills/**/*.md
-            templates/**/*.md
+          node-version: '26'
+          cache: 'npm'
+      - name: Install Markdown lint dev tooling
+        run: npm ci --workspace=tools/markdown-lint --ignore-scripts
+      - name: Markdown lint
+        run: npm run validate:markdown

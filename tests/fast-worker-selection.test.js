@@ -277,4 +277,33 @@ test('all fast-worker report schemas expose the parallel-mode assigned-scope con
   }
 });
 
+test('worker contracts and handoff template require fixed base-branch evidence for pre-existing failure claims', () => {
+  const fastWorker = fs.readFileSync(path.join(ROOT, 'agents', 'fast-worker.md'), 'utf8');
+  assert.match(fastWorker, /merge-base or target-branch SHA/i);
+  assert.match(fastWorker, /starting branch `HEAD`/);
+  assert.match(fastWorker, /matching failure/i);
+  assert.ok(fastWorker.includes('cause unverified'), 'fast-worker.md must specify cause unverified');
+
+  for (const file of ['fast-worker.md', 'codex-worker.md', 'agy-worker.md']) {
+    const prompt = fs.readFileSync(path.join(ROOT, 'agents', file), 'utf8');
+    assert.ok(prompt.includes('Baseline evidence:'), `${file} missing Baseline evidence report field`);
+    assert.ok(prompt.includes('cause unverified'), `${file} missing cause unverified option`);
+  }
+
+  for (const rel of ['codex/agent-sources/scoped-worker.md', 'codex/agents/worker.toml']) {
+    const body = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.match(body, /merge-base or target-branch SHA/i, `${rel} missing fixed base-branch SHA rule`);
+    assert.ok(body.includes('cause unverified'), `${rel} missing cause unverified fallback`);
+  }
+
+  const template = fs.readFileSync(path.join(ROOT, 'docs', 'subagent-prompt-template.md'), 'utf8');
+  assert.match(template, /## Pre-existing or unrelated failure claims/);
+  assert.match(template, /merge-base or target-branch SHA/i);
+  assert.match(template, /starting branch `HEAD`/);
+  assert.match(template, /Example handoff with fixed base-branch evidence:/);
+  assert.match(template, /merge-base origin\/develop \([0-9a-f]{7,40}\)/);
+  assert.match(template, /Example handoff without comparable baseline evidence:/);
+  assert.match(template, /Baseline evidence: cause unverified/);
+});
+
 run('fast-worker-selection');

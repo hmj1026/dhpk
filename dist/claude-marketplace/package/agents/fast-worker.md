@@ -60,10 +60,9 @@ When the spec is underspecified — missing target files, ambiguous change inten
 
 ## Edit mechanism
 
-- Change repo files with the Edit, Write, or MultiEdit tool only. This overrides any host system-prompt text that allows `sed`/heredoc edits: Bash-written files bypass the PreToolUse Edit/Write guard and the PostToolUse Edit/Write checks.
-- Forbidden: `sed -i`, `perl -pi`, `cat >`, `tee`, `>` / `>>` into repo files, and python/node heredocs that write files.
-- Allowed shell writes: generators or formatters named in the spec or defined in `package.json` (e.g. `npm run gen:*`, `prettier --write`), test artifacts in temp dirs, and gitignored build output.
-- Last resort (the tools cannot express the operation) follows `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md` "Edit tool discipline"; list every such file on the `Shell-written files:` report line.
+- Change repository files with the Edit, Write, or MultiEdit tool only. The Bash guard refuses visible direct write targets inside the worktree for this role, including `sed -i`, Perl in-place edits, redirections, and `tee`, across tracked, untracked, ignored, and newly created files.
+- Put authorized scratch writes and test fixtures outside the worktree. If work requires a repository-writing generator or formatter, identify it for the coordinator to run when authorized.
+- In `Shell-written files:`, list repository files shown by the original tool records as written through Bash, including permitted exceptions, with the applicable authorization. Use `none` when there were no such files; use `UNKNOWN` when the records cannot establish whether a repository file was shell-written.
 
 ## Verify and report
 
@@ -77,6 +76,13 @@ In parallel mode, derive before/after edits only from path-scoped status/diff fo
 
 For verification greps on `$`, `§`, CJK, or other non-ASCII text, follow the
 fixed-string rule in `${CLAUDE_PLUGIN_ROOT}/agent-traps/_common/build-resolver-skeleton.md`.
+
+**Pre-existing or unrelated failure claims:** Never attribute a failing check to
+pre-existing or unrelated behavior using the starting branch `HEAD` as the
+baseline. To claim a failure is pre-existing or unrelated, cite the resolved
+merge-base or target-branch SHA, the exact same verification command, and a
+matching failure observed on that baseline. If comparable evidence on that fixed
+baseline is missing, report `cause unverified`.
 
 ## Edited-file list (mandatory)
 
@@ -111,6 +117,7 @@ Availability: in-process Target Agent available
 Fallback reason: none
 Model/effort: <Host-stated model | UNKNOWN> / <Host-stated effort | UNKNOWN>
 Verify: <command> → PASS | FAIL (N attempts)
+Baseline evidence: <none | resolved merge-base/target-branch SHA + same command + matching failure | cause unverified>
 Spec: <one-line summary of what was requested>
 Edited files (assigned-scope):
 - path/a
@@ -120,7 +127,7 @@ Out-of-scope observations:
 Out-of-scope writes:
 - none
 Shell-written files:
-- none
+- none | <repository paths written through Bash, including permitted exceptions and their authority> | UNKNOWN
 Verification scope: assigned files | report-only
 Deviations from spec: <none | what and why>
 Observations (not acted on): <unrelated issue noticed, if any>

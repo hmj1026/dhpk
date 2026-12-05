@@ -1,0 +1,17 @@
+{
+  "gitignore": true,
+  "globs": [
+    "*.md",
+    "agent-traps/**/*.md",
+    "agents/**/*.md",
+    "changelog.d/**/*.md",
+    "codex/*.md",
+    "codex/supporting/**/*.md",
+    "docs/**/*.md",
+    "rules/**/*.md",
+    "modules/**/*.md",
+    "openspec/**/*.md",
+    "skills/**/*.md",
+    "templates/**/*.md"
+  ]
+}

@@ -77,6 +77,7 @@ function planInputs(argv, classification) {
 const HELP = [
   'usage: node scripts/ci/ci-plan.js <command> [options]',
   'Decides CI jobs and tests per change. Commands: plan (default), validate, aggregate.',
+  'aggregate accepts optional --runner-evidence <json> to classify cancelled jobs from the Actions API.',
   '- New test files need no registration: tests/run-all.js discovers every tests/**/*.test.js except _lib/ and on-demand/.',
   "- A PR body may carry exactly one fenced dhpk-ci-classification JSON block declaring each changed path's kind.",
   '- A missing or invalid declaration produces the full plan: all jobs, all tests.',
@@ -132,7 +133,11 @@ function main(argv = process.argv.slice(2)) {
   if (command === 'aggregate') {
     const plan = JSON.parse(fs.readFileSync(value(argv, '--plan'), 'utf8'));
     const results = JSON.parse(fs.readFileSync(value(argv, '--results'), 'utf8'));
-    const result = verifyCiResults(plan, results, planInputs(argv, classification));
+    const runnerEvidencePath = value(argv, '--runner-evidence', false);
+    const runnerEvidence = runnerEvidencePath
+      ? JSON.parse(fs.readFileSync(runnerEvidencePath, 'utf8'))
+      : null;
+    const result = verifyCiResults(plan, results, planInputs(argv, classification), runnerEvidence);
     if (!result.ok) result.errors.forEach((error) => process.stderr.write(`FAIL: ${error}\n`));
     else process.stdout.write('PASS: CI plan aggregate is valid\n');
     return result.ok ? 0 : 1;

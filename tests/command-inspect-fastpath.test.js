@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 
 const LIB = path.join(__dirname, '..', 'scripts', 'hooks', '_lib', 'command-inspect.sh');
+const PARSER_DIR = path.dirname(LIB);
 
 function isTrivial(command) {
   const res = spawnSync('bash', ['-c', `
@@ -27,6 +28,27 @@ function isTrivial(command) {
   return res.stdout.trim() === 'trivial=1';
 }
 
+function extraExecWrappers() {
+  const res = spawnSync('python3', ['-B', '-c', `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from command_git_gate import EXTRA_EXEC_WRAPPERS
+print(json.dumps(sorted(EXTRA_EXEC_WRAPPERS)))
+`, PARSER_DIR], { encoding: 'utf8' });
+  assert.strictEqual(res.status, 0, res.error || res.stderr || res.stdout);
+  return JSON.parse(res.stdout);
+}
+
+function assertWrappersForceInspection(wrappers) {
+  for (const wrapper of wrappers) {
+    assert.strictEqual(
+      isTrivial(`${wrapper} echo hi`),
+      false,
+      `EXTRA_EXEC_WRAPPERS entry "${wrapper}" passed dhpk_command_is_trivial`,
+    );
+  }
+}
+
 test('trivially safe commands take the fast path', () => {
   for (const command of [
     'ls -la scripts/hooks',
@@ -35,7 +57,6 @@ test('trivially safe commands take the fast path', () => {
     'node -v',
     'python3 -m pytest',
     'echo ok',
-    'mkdir -p tmp/out',
     'scripts/ci/check.sh --quick',
   ]) {
     assert.strictEqual(isTrivial(command), true, `${command}: expected trivial`);
@@ -64,6 +85,9 @@ test('shells, wrappers, readers, and destructive verbs force full inspection', (
     'pushd subdir',
     'popd',
     'rm -rf ./tmp',
+    'mkdir -p tmp/out',
+    'touch out.txt',
+    'unbuffer echo ok',
     'tee out.log',
     'eval true',
     'source ./env.sh',
@@ -76,10 +100,30 @@ test('shells, wrappers, readers, and destructive verbs force full inspection', (
     'find . -name x',
     'xargs echo',
     'chmod 755 a.sh',
+    'kill 12345',
+    'pkill -f node',
+    'killall node',
+    'strace pkill -f node',
+    'parallel pkill -f ::: node',
+    'taskset -c 0 pkill -f node',
+    'unbuffer pkill -f node',
+    'chrt -f 20 pkill -f node',
+    'fakeroot pkill -f node',
     'curl https://example.com',
   ]) {
     assert.strictEqual(isTrivial(command), false, `${command}: expected non-trivial`);
   }
+});
+
+test('every EXTRA_EXEC_WRAPPERS entry is refused by the Bash trivial fastpath', () => {
+  assertWrappersForceInspection(extraExecWrappers());
+});
+
+test('the wrapper parity assertion names a synthetic missing wrapper', () => {
+  assert.throws(
+    () => assertWrappersForceInspection(['__issue1749_synthetic_missing_wrapper__']),
+    /__issue1749_synthetic_missing_wrapper__/,
+  );
 });
 
 test('empty or blank commands do not take the trivial fast path', () => {

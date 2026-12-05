@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "dhpk",
   "displayName": "DHPK Dev Harness",
-  "version": "0.90.0",
+  "version": "0.91.0",
   "description": "Reusable Claude Code harness with role-based agents, skills, hooks, and advisory reviewer dispatch, plus a parallel Codex CLI projection. Stack modules and stack skills ship separately in dhpk-stacks.",
   "author": {
     "name": "hmj1026",
@@ -53,6 +53,12 @@
     "./com.anthropic.claude-code/agents/version-matrix-impact-reviewer.md"
   ],
   "userConfig": {
+    "production_ssh_hosts": {
+      "type": "string",
+      "title": "Production SSH hosts",
+      "description": "JSON array of literal SSH destination host names or aliases. Names are matched case-insensitively after removing an optional user@ prefix; include the alias used in the command. Project settings add to the global list; an empty effective list disables the policy. Invalid values block SSH commands.",
+      "default": "[]"
+    },
     "credential_read_paths": {
       "type": "string",
       "title": "Additional credential read paths",

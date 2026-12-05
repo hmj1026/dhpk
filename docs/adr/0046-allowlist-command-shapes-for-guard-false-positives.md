@@ -44,6 +44,27 @@ analysis. The working directory is the hook payload `cwd` when it is an
 absolute directory, and the hook process directory otherwise. The destructive
 and branch gates still judge glob reads and cd listings in full.
 
+## Block-message glob detail
+
+When the unchanged credential analysis blocks a direct, non-relocated literal
+shell-glob Reader operand that did not pass the exact glob-read shape, the
+ambiguous-target message may include validated literal paths to make a retry
+possible. Message enrichment reuses the glob expansion and file validation in
+`scripts/hooks/_lib/command_shapes.py`: at most 256 entries and 300 ms, with
+every candidate required to be a regular non-symlink file inside the working
+directory and not a Protected Path. A missing or invalid working directory,
+a leading `~` operand, expansion failure or timeout, any protected or unsafe
+candidate, any non-plain candidate (non-ASCII, glob metacharacter `*?[]\`, or
+control character), no matches, or more than 32 validated paths keeps the
+existing message with no file list. Git pathspecs, `dd` `if=` operands, and
+directory-relocated readers such as `tar -C` also fall back to the existing
+message with no file list. Returned paths are sorted deterministically and
+shell-quoted for literal retry operands. Variable and command-substitution
+targets are never expanded for messages. If an exact glob-read shape already
+ran and failed its proof, the guard keeps the existing message without
+expanding a second time. This only enriches a blocked message; the verdict and
+all allow paths stay unchanged.
+
 ## Considered Options
 
 - Relax the general parser (expand globs anywhere, trust a leading `cd`, skip

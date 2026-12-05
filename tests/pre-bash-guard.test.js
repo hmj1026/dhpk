@@ -8,7 +8,7 @@
 //     / tee, mirroring the pre-edit-guard.sh Write/Edit block and allowlist.
 
 const { test, run, assert } = require('./_lib/tinytest');
-const { runHook: runHookRaw } = require('./_lib/hookharness');
+const { runHook: runHookRaw, mkRepo, rmRepo } = require('./_lib/hookharness');
 
 test('core Bash hooks block a missing PreToolUse payload', () => {
   for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
@@ -42,6 +42,16 @@ function runHook(command, env = {}) {
   });
 }
 
+function runRoleHook(hook, repo, agentType, command, env = {}) {
+  return runHookRaw(hook, {
+    cwd: repo,
+    projectDir: repo,
+    payload: { agent_type: agentType, cwd: repo, tool_input: { command } },
+    env,
+    deleteEnv: ['DHPK_ALLOW_NO_VERIFY'],
+  });
+}
+
 // statusChecker(run) -> (command, status, env) asserting the hook exit status.
 function statusChecker(run) {
   return (command, status, env) => {
@@ -51,6 +61,451 @@ function statusChecker(run) {
   };
 }
 const expectStatus = statusChecker(runHook);
+
+test('process termination shapes are restricted in the direct guard and composed dispatcher', () => {
+  const hooks = ['pre-bash-guard.sh', 'pre-bash-dispatch.sh'];
+  const blocked = [
+    'pkill -f node',
+    'pkill -f npm',
+    'pkill node',
+    'pkill',
+    'pkill -9 -f node',
+    'killall node',
+    'killall',
+    'killall -s TERM node',
+    'kill -1',
+    'kill 0',
+    'kill -12345',
+    'kill -- -12345',
+    'kill -- 12345',
+    'kill 123 456',
+    'kill -9 12345',
+    'kill -TERM 12345',
+    'kill -s HUP 12345',
+    'kill -l',
+    'kill $PID',
+    'kill $(cat pid)',
+    'kill %1',
+    'command pkill -f node',
+    '/usr/bin/pkill node',
+    'builtin killall node',
+    '/bin/kill -9 12345',
+    '/usr/bin/kill $PID',
+    'builtin kill %1',
+    'echo safe && pkill -f npm',
+    'echo safe; kill -1',
+    'pkill node | cat',
+    '(kill 0)',
+    'echo safe $(kill $PID)',
+    'pgrep -f node | xargs kill 12345',
+    'echo -1 | xargs kill 12345',
+    'echo -9 123 | xargs kill 12345',
+    'xargs -a pids.txt kill 12345',
+    'echo node | xargs -I {} pkill -f {}',
+    'echo 12345 | xargs -I {} kill -9 {}',
+    'echo -1 | xargs -I {} kill {}',
+    'echo node | xargs -i pkill -f {}',
+    'echo 123 | xargs kill',
+    'nice -10 pkill -f node',
+    'sudo --chdir=/tmp pkill -f node',
+    'strace pkill -f node',
+    'parallel pkill -f ::: node',
+    'taskset -c 0 pkill -f node',
+    'chrt -f 20 pkill -f node',
+    'unbuffer pkill -f node',
+    'fakeroot pkill -f node',
+    'flock /tmp/x pkill -f node',
+    'flock /tmp/x kill -9 12345',
+    'PKILL -f node',
+    '/usr/bin/PKILL -f node',
+    'kill',
+    'kill --signal TERM 12345',
+    'kill --signal=TERM 12345',
+    'env pkill -f node',
+    'env kill -9 12345',
+    "ssh host 'echo hi' && pkill -f node",
+    'ssh host "echo $(pkill -f node)"',
+  ];
+  const allowed = [
+    'kill 12345',
+    'command kill 12345',
+    '/bin/kill 12345',
+    '/usr/bin/kill 12345',
+    'builtin kill 12345',
+    'env kill 12345',
+    "ssh host 'pkill -f node'",
+    "ssh host 'kill -9 12345'",
+    'echo "pkill -f node"',
+  ];
+
+  for (const hook of hooks) {
+    for (const command of blocked) {
+      const res = runHookRaw(hook, {
+        payload: { tool_input: { command } },
+        deleteEnv: ['DHPK_ALLOW_NO_VERIFY'],
+      });
+      assert.strictEqual(res.status, 2, `${hook} should refuse ${command}: ${res.stderr}`);
+      if (command === 'ssh host "echo $(pkill -f node)"') {
+        assert.match(res.stderr, /(?:process termination.*task's stop function.*kill <pid>|ambiguous read target)/i, `${hook}: ${res.stderr}`);
+      } else {
+        assert.match(res.stderr, /process termination.*task's stop function.*kill <pid>/i, `${hook}: ${res.stderr}`);
+      }
+    }
+    for (const command of allowed) {
+      const res = runHookRaw(hook, {
+        payload: { tool_input: { command } },
+        deleteEnv: ['DHPK_ALLOW_NO_VERIFY'],
+      });
+      assert.strictEqual(res.status, 0, `${hook} should allow ${command}: ${res.stderr}`);
+    }
+  }
+});
+
+function productionSshRun(hook, command, hosts, extra = {}) {
+  const payload = { tool_input: { command }, ...(extra.subagent ? { agent_type: 'subagent', agent_id: 'synthetic-worker' } : {}) };
+  const options = {
+    payload,
+    env: { CLAUDE_PLUGIN_OPTION_PRODUCTION_SSH_HOSTS: hosts },
+    deleteEnv: [
+      'DHPK_GLOBAL_OPTION_PRODUCTION_SSH_HOSTS', 'DHPK_PROJECT_OPTION_PRODUCTION_SSH_HOSTS',
+      'DHPK_PRODUCTION_SSH_CONFIG_ERROR',
+    ],
+  };
+  if (extra.cwd) options.cwd = extra.cwd;
+  if (extra.env) Object.assign(options.env, extra.env);
+  return runHookRaw(hook, options);
+}
+
+test('production SSH policy distinguishes remote writes from local output redirects in both Bash entry points', () => {
+  const hosts = '["prod"]';
+  const hooks = ['pre-bash-guard.sh', 'pre-bash-dispatch.sh'];
+  for (const hook of hooks) {
+    const read = productionSshRun(hook, "ssh prod 'grep x /var/log/nginx/a.log'", hosts);
+    assert.strictEqual(read.status, 0, `${hook}: ${read.stderr}`);
+    const localRedirect = productionSshRun(hook, "ssh prod 'grep x /var/log/nginx/a.log' > /tmp/dhpk-query.out", hosts);
+    assert.strictEqual(localRedirect.status, 0, `${hook}: ${localRedirect.stderr}`);
+    const remoteRedirect = productionSshRun(hook, "ssh prod 'grep x /var/log/nginx/a.log > /tmp/x'", hosts);
+    assert.strictEqual(remoteRedirect.status, 2, `${hook}: ${remoteRedirect.stderr}`);
+    assert.match(remoteRedirect.stderr, /production SSH host/i);
+    assert.match(remoteRedirect.stderr, /local scratch/i);
+    assert.match(remoteRedirect.stderr, /approved operations workflow/i);
+  }
+  const worker = productionSshRun('pre-bash-dispatch.sh', "ssh prod 'grep x /var/log/nginx/a.log > /tmp/x'", hosts, { subagent: true });
+  assert.strictEqual(worker.status, 2, worker.stderr);
+  assert.match(worker.stderr, /production SSH host/i);
+});
+
+test('production SSH policy accepts query and service status commands, and rejects every remote write stage', () => {
+  const hooks = ['pre-bash-guard.sh', 'pre-bash-dispatch.sh'];
+  const readOnly = [
+    "ssh -p 2222 -i /tmp/key -o BatchMode=yes -l svc prod 'grep x /var/log/nginx/a.log'",
+    "ssh svc@prod 'systemctl --no-pager status nginx'",
+    "ssh prod 'systemctl is-active nginx | head -n 1'",
+    "ssh prod 'systemctl list-units --type=service'",
+    "ssh prod 'service nginx status'",
+    "ssh prod 'journalctl -u nginx --since today | tail -n 20'",
+    "ssh prod 'journalctl -a -N -u nginx -S today -U now -n 20 -o short-iso | head -n 5'",
+    "ssh prod 'journalctl --after-cursor=cursor --no-pager'",
+    "ssh prod 'zgrep error /var/log/nginx/access.log.gz'",
+    "ssh prod 'zcat /var/log/syslog.gz | head -n 5'",
+    "ssh prod 'find /var/log -type f -name nginx.log | sort | uniq'",
+    "ssh prod 'wc -l /var/log/nginx/a.log | cat'",
+    "ssh prod 'ls -l /var/log/nginx && stat /var/log/nginx/a.log'",
+    "ssh prod 'ps aux | head -n 5'",
+    "ssh prod 'ss -ltn'", "ssh prod 'df -h'", "ssh prod 'free -m'", "ssh prod uptime",
+    String.raw`ssh prod 'awk "{print \$1}" /var/log/nginx/a.log'`,
+    "ssh prod 'sed -n 1,20p /var/log/nginx/a.log'",
+  ];
+  const blocked = [
+    "ssh prod 'grep x /var/log/nginx/a.log | tee /tmp/x'",
+    String.raw`ssh prod "sed -i 's/a/b/' /etc/nginx/nginx.conf"`,
+    "ssh prod 'rm /tmp/x'", "ssh prod 'mv /tmp/a /tmp/b'", "ssh prod 'cp /tmp/a /tmp/b'",
+    "ssh prod 'chmod 600 /tmp/x'", "ssh prod 'chown root /tmp/x'", "ssh prod 'truncate -s 0 /tmp/x'",
+    "ssh prod 'systemctl restart nginx'", "ssh prod 'systemctl stop nginx'",
+    "ssh prod 'systemctl start nginx'", "ssh prod 'systemctl reload nginx'",
+    "ssh prod 'systemctl enable nginx'", "ssh prod 'systemctl disable nginx'",
+    "ssh prod 'service nginx restart'", "ssh prod 'service --status-all'",
+    "ssh prod 'service ../../tmp/evil status'", "ssh prod 'find /var/log -delete'",
+    "/tmp/ssh prod 'grep x /var/log/nginx/a.log'",
+    "ssh -R 8080:localhost:80 prod 'grep x /var/log/nginx/a.log'",
+    "ssh prod 'journalctl --update-catalog'", "ssh prod 'journalctl --setup-keys'",
+    "ssh prod 'journalctl --relinquish-var'", "ssh prod 'journalctl --smart-relinquish-var'",
+    "ssh prod 'journalctl --synchronize-on-exit=true'", "ssh prod 'journalctl --cursor-file /tmp/cursor'",
+    "ssh prod 'journalctl --flush'", "ssh prod 'journalctl --sync'",
+    "ssh prod 'journalctl --vacuum-size=1M'",
+    "ssh prod '/tmp/grep x /var/log/nginx/a.log'",
+    "ssh prod './grep x /var/log/nginx/a.log'",
+    "ssh prod 'find /var/log -exec rm {} \\;'", "ssh prod 'sort -o /tmp/out /var/log/a.log'",
+    "ssh prod 'find /var/log -fprintf /tmp/out %f'",
+    "ssh prod 'rg --pre touch error /var/log/nginx/a.log'",
+    String.raw`ssh prod "awk 'BEGIN {system(\"touch /tmp/x\")}'"`,
+    String.raw`ssh prod "awk '@include \"/tmp/x.awk\"' /var/log/a.log"`,
+    String.raw`ssh prod "awk '@load \"/tmp/x.so\"' /var/log/a.log"`,
+    String.raw`ssh prod "sed '1e touch /tmp/x' /var/log/nginx/a.log"`,
+    String.raw`ssh prod "awk '{print > \\"/tmp/x\\"}' /var/log/a.log"`,
+    String.raw`ssh prod "sed 'w /tmp/x' /var/log/a.log"`, "ssh prod 'journalctl --rotate'",
+    "ssh -o RemoteCommand='rm /tmp/x' prod 'grep x /var/log/a.log'",
+    "ssh -o ProxyCommand='ssh prod rm /tmp/x' dev 'grep x /var/log/a.log'",
+    "ssh -F /tmp/ssh-config prod 'grep x /var/log/a.log'",
+    'ssh prod', 'ssh prod bash',
+  ];
+  for (const hook of hooks) {
+    for (const command of readOnly) {
+      const result = productionSshRun(hook, command, '["prod"]');
+      assert.strictEqual(result.status, 0, `${hook} ${command}: ${result.stderr}`);
+    }
+    for (const command of blocked) {
+      const result = productionSshRun(hook, command, '["prod"]');
+      assert.strictEqual(result.status, 2, `${hook} ${command}: expected block, got ${result.status} / ${result.stderr}`);
+    }
+  }
+});
+
+test('production SSH host lists union project and global settings and fail closed when malformed', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { mkRepo, rmRepo } = require('./_lib/hookharness');
+  const project = mkRepo({ prefix: 'dhpk-prod-ssh-config-' });
+  try {
+    fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(project, '.claude', 'settings.local.json'), JSON.stringify({
+      pluginConfigs: { 'dhpk@dhpk': { options: { production_ssh_hosts: ['project.prod'] } } },
+    }));
+    for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+      for (const host of ['global.prod', 'project.prod']) {
+        const result = productionSshRun(hook, `ssh ${host} 'grep x /var/log/a.log > /tmp/x'`, '["global.prod"]', { cwd: project });
+        assert.strictEqual(result.status, 2, `${hook} ${host}: ${result.stderr}`);
+      }
+      const unlisted = productionSshRun(hook, "ssh other 'grep x /var/log/a.log > /tmp/x'", '["global.prod"]', { cwd: project });
+      assert.strictEqual(unlisted.status, 0, unlisted.stderr);
+    }
+
+    fs.writeFileSync(path.join(project, '.claude', 'settings.local.json'), JSON.stringify({
+      pluginConfigs: { 'dhpk@dhpk': { options: { production_ssh_hosts: { invalid: true } } } },
+    }));
+    const wrongType = productionSshRun('pre-bash-dispatch.sh', 'ssh any-host grep x /var/log/a.log', '[]', { cwd: project });
+    assert.strictEqual(wrongType.status, 2, wrongType.stderr);
+    assert.match(wrongType.stderr, /invalid production_ssh_hosts configuration/i);
+
+    fs.writeFileSync(path.join(project, '.claude', 'settings.local.json'), JSON.stringify({
+      pluginConfigs: { 'dhpk@dhpk': { options: { production_ssh_hosts: '[broken' } } },
+    }));
+    const malformed = productionSshRun('pre-bash-guard.sh', 'ssh any-host grep x /var/log/a.log', '[]', { cwd: project });
+    assert.strictEqual(malformed.status, 2, malformed.stderr);
+    assert.match(malformed.stderr, /invalid production_ssh_hosts configuration/i);
+  } finally {
+    rmRepo(project);
+  }
+});
+
+test('empty production SSH policy disables, while unknown destinations fail closed when enabled', () => {
+  const write = "ssh prod 'grep x /var/log/a.log > /tmp/x'";
+  const disabled = productionSshRun('pre-bash-guard.sh', write, '[]');
+  assert.strictEqual(disabled.status, 0, disabled.stderr);
+  const unlisted = productionSshRun('pre-bash-guard.sh', "ssh dev 'grep x /var/log/a.log > /tmp/x'", '["prod"]');
+  assert.strictEqual(unlisted.status, 0, unlisted.stderr);
+  const nestedProduction = productionSshRun(
+    'pre-bash-dispatch.sh',
+    String.raw`ssh dev "ssh prod 'grep x /var/log/a.log > /tmp/x'"`,
+    '["prod"]',
+  );
+  assert.strictEqual(nestedProduction.status, 2, nestedProduction.stderr);
+  assert.match(nestedProduction.stderr, /production SSH host/i);
+  const nestedUnknown = productionSshRun(
+    'pre-bash-dispatch.sh',
+    String.raw`ssh dev "ssh \"\$HOST\" grep x /var/log/a.log"`,
+    '["prod"]',
+  );
+  assert.strictEqual(nestedUnknown.status, 2, nestedUnknown.stderr);
+  assert.match(nestedUnknown.stderr, /destination is unresolved/i);
+  for (const command of [
+    'ssh "$HOST" grep x /var/log/a.log',
+    "ssh \"$(printf prod)\" 'grep x /var/log/a.log'",
+    'ssh -Z prod grep x /var/log/a.log',
+  ]) {
+    const result = productionSshRun('pre-bash-dispatch.sh', command, '["prod"]');
+    assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
+    assert.match(result.stderr, /destination is unresolved|unrecognized SSH option/i);
+  }
+  const invalidEntry = productionSshRun('pre-bash-guard.sh', 'ssh prod grep x /var/log/a.log', '["bad host"]');
+  assert.strictEqual(invalidEntry.status, 2, invalidEntry.stderr);
+  assert.match(invalidEntry.stderr, /invalid production_ssh_hosts configuration/i);
+});
+
+test('production SSH policy composes with credential and Git checks', () => {
+  const credential = productionSshRun('pre-bash-guard.sh', "ssh prod 'cat .env'", '["prod"]');
+  assert.strictEqual(credential.status, 2, credential.stderr);
+  assert.match(credential.stderr, /credential|protected/i);
+  const git = productionSshRun('pre-bash-dispatch.sh', "ssh prod 'git commit --no-verify -m x'", '["prod"]');
+  assert.strictEqual(git.status, 2, git.stderr);
+  assert.match(git.stderr, /production SSH host/i);
+  assert.match(git.stderr, /no-verify/i);
+});
+
+test('production SSH policy blocks compound/standalone remote redirects and unmodelled wrappers', () => {
+  const hooks = ['pre-bash-guard.sh', 'pre-bash-dispatch.sh'];
+  const blocked = [
+    // Compound and standalone remote output redirects
+    "ssh prod '(echo hi) > /tmp/x'",
+    "ssh prod '{ echo hi; } > /tmp/x'",
+    "ssh prod 'echo hi | { cat; } > /tmp/x'",
+    "ssh prod 'ls /var/log && > /tmp/x'",
+    "ssh prod 'ls /var/log ; >> /tmp/x'",
+    "ssh prod 'ls /var/log >| /tmp/x'",
+    "ssh prod 'ls /var/log &> /tmp/x'",
+    "ssh prod 'ls /var/log &>> /tmp/x'",
+    "ssh prod 'ls /var/log <> /tmp/x'",
+    "ssh prod 'echo $(ls > /tmp/x)'",
+    "ssh prod 'echo hi > >(cat)'",
+    "ssh prod 'exec > >(cat)'",
+    "ssh prod 'echo hi 2> >(cat)'",
+    "ssh prod 'echo hi >& >(cat)'",
+    "ssh prod 'echo hi >'",
+    "ssh prod 'echo hi >|'",
+    "ssh prod 'f() { echo hi > /tmp/x; }; echo ok'",
+    "ssh prod 'function f { echo hi > /tmp/x; }; echo ok'",
+    // Local unmodelled wrappers and xargs -I{}
+    'unbuffer ssh prod rm /tmp/x',
+    'strace ssh prod rm /tmp/x',
+    'taskset -c 0 ssh prod rm /tmp/x',
+    'torsocks ssh prod rm /tmp/x',
+    "echo prod | xargs -I{} ssh {} 'rm /tmp/x'",
+    "echo prod | xargs -Ix ssh x 'rm /tmp/x'",
+    // Remote unmodelled wrappers and xargs -I{} / parallel
+    "ssh prod 'unbuffer rm /tmp/x && uptime'",
+    "ssh prod 'strace rm /tmp/x && uptime'",
+    "ssh prod 'echo /tmp/x | xargs -I{} rm {}'",
+    "ssh prod 'echo /tmp/x | parallel rm'",
+    "ssh prod 'nice -10 ssh prod rm /tmp/x'",
+  ];
+  for (const hook of hooks) {
+    for (const command of blocked) {
+      const result = productionSshRun(hook, command, '["prod"]');
+      assert.strictEqual(result.status, 2, `${hook} ${command}: expected block, got ${result.status} / ${result.stderr}`);
+      assert.match(result.stderr, /production SSH host/i);
+    }
+  }
+});
+
+test('production SSH policy hardens sed, awk, uniq, sort, systemctl, nested SSH, and SSH control/forwarding flags', () => {
+  const hooks = ['pre-bash-guard.sh', 'pre-bash-dispatch.sh'];
+  const allowed = [
+    "ssh prod 'sed -ne 1,20p /var/log/nginx/a.log'",
+    "ssh prod \"sed -ne '1,20p' /var/log/nginx/a.log\"",
+    "ssh prod 'uniq -c /var/log/nginx/a.log'",
+    "ssh prod 'sort -rn -k2,2 -t: /var/log/nginx/a.log'",
+    "ssh prod 'sort -u -z /var/log/nginx/a.log'",
+    String.raw`ssh prod "awk 'BEGIN { a = 1 / 2; print a }'"`,
+    String.raw`ssh prod "awk '/\"/ { print \$1 }' /var/log/nginx/a.log"`,
+    "ssh -- dev 'uptime'",
+    "ssh -4p 2222 -4o BatchMode=yes dev \"ssh prod 'uptime'\"",
+  ];
+  const blocked = [
+    // GNU sed option permutation after positional args
+    String.raw`ssh prod "sed 's/a/b/' -i /etc/nginx/nginx.conf"`,
+    String.raw`ssh prod "sed 's/a/b/' --in-place /etc/nginx/nginx.conf"`,
+    String.raw`ssh prod "sed p -e '1e touch /tmp/x' /var/log/a.log"`,
+    String.raw`ssh prod "sed p -e 'w /tmp/x' /var/log/a.log"`,
+    String.raw`ssh prod "sed '1e touch /tmp/x' -e p /var/log/a.log"`,
+    "ssh prod 'sed p -f /tmp/evil.sed /var/log/a.log'",
+    // awk regex-literal quote confusion and @fn indirect calls
+    String.raw`ssh prod 'awk '\''/"/; BEGIN{system("touch /tmp/x")}; /"/'\'' /var/log/a.log'`,
+    String.raw`ssh prod 'awk '\''/"/{print > "/tmp/x"}/"/'\'' /var/log/a.log'`,
+    String.raw`ssh prod 'awk '\''BEGIN{if (1) /"/; system("touch /tmp/x"); /"/}'\'' /var/log/a.log'`,
+    String.raw`ssh prod 'awk -v fn=system '\''BEGIN{@fn("touch /tmp/x")}'\'''`,
+    // uniq 2nd positional output file overwrite
+    "ssh prod 'uniq /var/log/a.log /tmp/out.txt'",
+    "ssh prod 'cat /var/log/a.log | uniq - /tmp/out.txt'",
+    "ssh prod 'uniq -- /var/log/a.log /tmp/out.txt'",
+    // sort strict allowlist (-zo, --out=, --compress-prog=)
+    "ssh prod 'sort -zo /tmp/x /var/log/a.log'",
+    "ssh prod 'sort --out=/tmp/x /var/log/a.log'",
+    "ssh prod 'sort --compress-prog=sh /var/log/a.log'",
+    // nested SSH parser parity (--, -B, -4p, -4o, -Tp, -4l)
+    String.raw`ssh -- dev "ssh prod 'rm /tmp/x'"`,
+    String.raw`ssh -B eth0 dev "ssh prod 'rm /tmp/x'"`,
+    String.raw`ssh -4p 2222 dev "ssh prod 'rm /tmp/x'"`,
+    String.raw`ssh -4o BatchMode=yes dev "ssh prod 'rm /tmp/x'"`,
+    String.raw`ssh -Tp 2222 dev "ssh prod 'rm /tmp/x'"`,
+    String.raw`ssh -4l svc dev "ssh prod 'rm /tmp/x'"`,
+    // ControlPath / forwarding / background / ProxyJump flags
+    "ssh -S /tmp/prod.sock dev 'rm /tmp/x'",
+    "ssh -M prod 'uptime'",
+    "ssh -O exit prod",
+    "ssh -L 8080:127.0.0.1:80 prod 'uptime'",
+    "ssh -D 1080 prod 'uptime'",
+    "ssh -W localhost:22 prod",
+    "ssh -f prod 'uptime'",
+    "ssh -N prod",
+    "ssh -s prod sftp",
+    "ssh -J prod dev 'rm /tmp/x'",
+    // systemctl dynamic token and post-verb options
+    "ssh prod 'systemctl --type=$T status nginx'",
+    "ssh prod 'systemctl status nginx --host=root@other'",
+    "ssh prod 'systemctl status nginx --root=/mnt'",
+  ];
+  for (const hook of hooks) {
+    for (const command of allowed) {
+      const result = productionSshRun(hook, command, '["prod"]');
+      assert.strictEqual(result.status, 0, `${hook} ${command}: ${result.stderr}`);
+    }
+    for (const command of blocked) {
+      const result = productionSshRun(hook, command, '["prod"]');
+      assert.strictEqual(result.status, 2, `${hook} ${command}: expected block, got ${result.status} / ${result.stderr}`);
+      assert.match(result.stderr, /production SSH host/i);
+    }
+  }
+});
+
+test('production SSH config preserves global hosts across re-sourcing and rejects empty string config', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const { mkRepo, rmRepo } = require('./_lib/hookharness');
+  const project = mkRepo({ prefix: 'dhpk-prod-ssh-resrc-' });
+  try {
+    fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(project, '.claude', 'settings.local.json'), JSON.stringify({
+      pluginConfigs: { 'dhpk@dhpk': { options: { production_ssh_hosts: ['project.prod'] } } },
+    }));
+    const loader = path.resolve(__dirname, '..', 'scripts', 'hooks', '_lib', 'load-project-config.sh');
+    const sourceEnv = {
+      ...process.env,
+      ROOT: project,
+      CLAUDE_PLUGIN_OPTION_PRODUCTION_SSH_HOSTS: '["global.prod"]',
+    };
+    delete sourceEnv.DHPK_GLOBAL_OPTION_PRODUCTION_SSH_HOSTS;
+    delete sourceEnv.DHPK_PROJECT_OPTION_PRODUCTION_SSH_HOSTS;
+    delete sourceEnv.DHPK_PRODUCTION_SSH_CONFIG_ERROR;
+    const sourced = spawnSync('bash', ['-c', `
+      . "${loader}"
+      . "${loader}"
+      printf '%s|%s\n' "$DHPK_GLOBAL_OPTION_PRODUCTION_SSH_HOSTS" "$DHPK_PROJECT_OPTION_PRODUCTION_SSH_HOSTS"
+    `], {
+      cwd: project,
+      env: sourceEnv,
+      encoding: 'utf8',
+    });
+    assert.strictEqual(sourced.status, 0, sourced.stderr);
+    assert.strictEqual(sourced.stdout.trim(), '["global.prod"]|["project.prod"]');
+
+    // Explicit empty string "" must fail closed, not silently disable
+    fs.writeFileSync(path.join(project, '.claude', 'settings.local.json'), JSON.stringify({
+      pluginConfigs: { 'dhpk@dhpk': { options: { production_ssh_hosts: '' } } },
+    }));
+    for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+      const emptyProj = productionSshRun(hook, 'ssh any-host uptime', '[]', { cwd: project });
+      assert.strictEqual(emptyProj.status, 2, `${hook} empty project string: ${emptyProj.stderr}`);
+      assert.match(emptyProj.stderr, /invalid production_ssh_hosts configuration/i);
+
+      const emptyEnv = productionSshRun(hook, 'ssh any-host uptime', '');
+      assert.strictEqual(emptyEnv.status, 2, `${hook} empty env string: ${emptyEnv.stderr}`);
+      assert.match(emptyEnv.stderr, /invalid production_ssh_hosts configuration/i);
+    }
+  } finally {
+    rmRepo(project);
+  }
+});
 
 for (const [name, command, status] of [
   ['deep workspace path under /home passes (D4, observed command)', 'rm -rf /home/paul/projects/zdpos-217/openspec/changes/graduate-foo', 0],
@@ -310,6 +765,16 @@ test('combined dispatcher preserves protected-branch commit block', () => {
   try {
     spawnSync('git', ['branch', '-M', 'main'], { cwd: repo });
     const res = runHook('git commit -m guarded', repo, { DHPK_BRANCH_SAFETY: 'block' });
+    assert.strictEqual(res.status, 2, res.stderr);
+    assert.match(res.stderr, /branch-safety/i);
+  } finally { rmRepo(repo); }
+});
+
+test('combined dispatcher preserves protected-branch commit block for fast-worker', () => {
+  const repo = mkRepo({ prefix: 'dhpk-pre-bash-compose-worker-' });
+  try {
+    spawnSync('git', ['branch', '-M', 'main'], { cwd: repo });
+    const res = runRoleHook('pre-bash-dispatch.sh', repo, 'dhpk:fast-worker', 'git commit -m guarded', { DHPK_BRANCH_SAFETY: 'block' });
     assert.strictEqual(res.status, 2, res.stderr);
     assert.match(res.stderr, /branch-safety/i);
   } finally { rmRepo(repo); }
@@ -696,6 +1161,216 @@ test('bash guard enforces #1572 recovery hints and non-content git diff --pathsp
       }
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('fast-worker and tdd-guide Bash writes to any worktree path are blocked by both guard entry points', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const repo = mkRepo({ prefix: 'dhpk-worker-write-' });
+  try {
+    fs.writeFileSync(path.join(repo, '.gitignore'), 'ignored.php\n');
+    fs.writeFileSync(path.join(repo, 'tracked.php'), 'old\n');
+    fs.writeFileSync(path.join(repo, 'untracked.php'), 'old\n');
+    fs.writeFileSync(path.join(repo, 'ignored.php'), 'old\n');
+    const added = spawnSync('git', ['add', '.gitignore', 'tracked.php'], { cwd: repo, encoding: 'utf8' });
+    assert.strictEqual(added.status, 0, added.stderr);
+    const ignored = spawnSync('git', ['check-ignore', '-q', 'ignored.php'], { cwd: repo });
+    assert.strictEqual(ignored.status, 0, 'ignored.php fixture must be ignored');
+
+    const commands = [
+      ['tracked in-place edit', "sed -i 's/old/new/' tracked.php"],
+      ['untracked in-place edit', "perl -i -pe 's/old/new/' untracked.php"],
+      ['untracked Perl in-place input', 'perl -i script.pl untracked.php'],
+      ['ignored heredoc redirect', "cat <<'EOF' > ignored.php\nnew\nEOF"],
+      ['new output redirect', 'printf new > new.php'],
+      ['forced output redirect', 'printf new >| forced.php'],
+      ['new append redirect', 'printf new >> appended.php'],
+      ['ignored tee target', 'printf new | tee ignored.php'],
+      ['tracked deletion', 'rm tracked.php'],
+      ['untracked unlink', 'unlink untracked.php'],
+      ['untracked copy destination', 'cp /tmp/source.php untracked.php'],
+      ['ignored move destination', 'mv /tmp/source.php ignored.php'],
+      ['tracked truncate target', 'truncate -s 0 tracked.php'],
+      ['new touch target', 'touch new.php'],
+      ['tracked timestamp target', 'touch -m tracked.php'],
+      ['new directory target', 'mkdir new-dir'],
+      ['new fifo target', 'mkfifo new.pipe'],
+      ['new device target', 'mknod new-node p'],
+      ['tracked mode target', 'chmod +x tracked.php'],
+      ['tracked dd output target', 'dd of=tracked.php'],
+    ];
+    const roles = ['fast-worker', 'dhpk:fast-worker', 'tdd-guide', 'dhpk:tdd-guide'];
+    for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+      for (const role of roles) {
+        for (const [label, command] of commands) {
+          const result = runRoleHook(hook, repo, role, command);
+          assert.strictEqual(result.status, 2, `${hook} ${role} ${label}: ${result.status} / ${result.stderr}`);
+          assert.match(result.stderr, /Edit\/Write/);
+          assert.match(result.stderr, /tracked, untracked, ignored, and newly created files/);
+          assert.match(result.stderr, /scratch writes.*outside the worktree/i);
+          assert.match(result.stderr, /coordinator.*generators.*formatters/i);
+        }
+      }
+    }
+  } finally {
+    rmRepo(repo);
+  }
+});
+
+test('role-scoped Bash write guard preserves reads, external scratch, and other role verdicts', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const repo = mkRepo({ prefix: 'dhpk-worker-write-allow-' });
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-worker-scratch-'));
+  const configuredScratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-worker-configured-scratch-'));
+  try {
+    fs.writeFileSync(path.join(repo, 'source.php'), 'old\n');
+    fs.writeFileSync(path.join(scratch, 'i.sed'), 's/a/b/\n');
+    const scratchCommand = `printf new > ${path.join(scratch, 'result.txt')}`;
+    const ddScratchCommand = `dd of=${path.join(scratch, 'dd-result.txt')}`;
+    const configuredScratchCommand = 'printf new > "$DHPK_SCRATCH_DIR/result.txt"';
+    for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+      for (const role of ['fast-worker', 'dhpk:tdd-guide']) {
+        for (const [command, env] of [
+          ['cat source.php', {}],
+          [scratchCommand, {}],
+          [ddScratchCommand, {}],
+          [configuredScratchCommand, { DHPK_SCRATCH_DIR: configuredScratch }],
+          ["perl -Mstrict -e 'print' source.php", {}],
+          ["perl -Mwarnings -MFile::Find -Ilib -e 'print' source.php", {}],
+          ["perl -e's/i/j/' source.php", {}],
+          ["perl -E'say \"hi\"' source.php", {}],
+          ["perl -pe's/i/j/' source.php", {}],
+          ["perl -finit -d:Trace -Cio -V:osname -e 'print' source.php", {}],
+          [`perl -i.edit script.pl ${path.join(scratch, 'perl-out.txt')}`, {}],
+          [`perl -i -pe's/a/b/' ${path.join(scratch, 'perl-pe.txt')}`, {}],
+          [`perl -pie's/a/b/' ${path.join(scratch, 'perl-pie.txt')}`, {}],
+          ["sed -n -e 's/a/b/' -e's/i/j/' source.php", {}],
+          ["sed -ne's/i/j/' source.php", {}],
+          [`sed -f${path.join(scratch, 'i.sed')} source.php`, {}],
+          [`sed -i '' 's/a/b/' ${path.join(scratch, 'sed-bsd-empty.txt')}`, {}],
+          [`sed -i .bak 's/a/b/' ${path.join(scratch, 'sed-bsd-bak.txt')}`, {}],
+          [`sed -i '' -e 's/a/b/' ${path.join(scratch, 'sed-bsd-expr.txt')}`, {}],
+          [`touch -mt 202601010000 ${path.join(scratch, 'touched.txt')}`, {}],
+          [`find ${scratch} -name foo -exec rm {} +`, {}],
+          [`find ${scratch} -name foo -delete`, {}],
+          [`find ${scratch} -name foo | xargs rm`, {}],
+          [`cd ${scratch} && printf x > scratch.txt`, {}],
+          ['ssh host "rm source.php"', {}],
+          [`ssh host "printf x > ${path.join(repo, 'source.php')}"`, {}],
+          [`unbuffer sed -i 's/a/b/' ${path.join(scratch, 'unbuf.txt')}`, {}],
+          [`echo ${path.join(scratch, 'xargs-rm.txt')} | xargs rm`, {}],
+          [`echo ${path.join(scratch, 'xargs-i.txt')} | xargs -I{} rm {}`, {}],
+        ]) {
+          const result = runRoleHook(hook, repo, role, command, env);
+          assert.strictEqual(result.status, 0, `${hook} ${role} ${command}: ${result.stderr}`);
+        }
+        const credential = runRoleHook(hook, repo, role, 'cat .env');
+        assert.strictEqual(credential.status, 2, `${hook} ${role} must keep credential guard verdicts`);
+        assert.match(credential.stderr, /protected path|credential/i);
+      }
+      for (const agentType of [undefined, 'dhpk:code-reviewer']) {
+        const payload = { cwd: repo, tool_input: { command: 'printf new > source.php' } };
+        if (agentType !== undefined) payload.agent_type = agentType;
+        const result = runHookRaw(hook, { cwd: repo, projectDir: repo, payload });
+        assert.strictEqual(result.status, 0, `${hook} ${agentType || 'main session'}: ${result.stderr}`);
+      }
+    }
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+    fs.rmSync(configuredScratch, { recursive: true, force: true });
+    rmRepo(repo);
+  }
+});
+
+test('role-scoped Bash write guard closes bypasses across redirects, wrappers, symlinks, find, xargs, and option parsing', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const repo = mkRepo({ prefix: 'dhpk-worker-write-bypasses-' });
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-worker-bypass-scratch-'));
+  try {
+    fs.mkdirSync(path.join(repo, 'sub'));
+    fs.writeFileSync(path.join(repo, 'tracked.php'), 'old\n');
+    const linkIntoRepoSub = path.join(scratch, 'link-sub');
+    fs.symlinkSync(path.join(repo, 'sub'), linkIntoRepoSub);
+
+    const bypassCommands = [
+      ['perl -i.edit with -e', "perl -i.edit -e 's/old/new/' tracked.php"],
+      ['perl -i.edit script operand', 'perl -i.edit script.pl tracked.php'],
+      ['perl -i -pe attached script', "perl -i -pe's/old/new/' tracked.php"],
+      ['perl -pi -e attached script', "perl -pi -e's/old/new/' tracked.php"],
+      ['perl -pie attached script', "perl -pie's/old/new/' tracked.php"],
+      ['sed -i -e attached expression', "sed -i -e's/old/new/' tracked.php"],
+      ['BSD sed -i empty suffix', "sed -i '' 's/old/new/' tracked.php"],
+      ['BSD sed -i .bak suffix', "sed -i .bak 's/old/new/' tracked.php"],
+      ['BSD sed -i empty suffix with -e', "sed -i '' -e's/old/new/' tracked.php"],
+      ['touch clustered -mt', 'touch -mt 202601010000 tracked.php'],
+      ['find . -delete', 'find . -name tracked.php -delete'],
+      ['find implicit root -delete', 'find -name tracked.php -delete'],
+      ['find . -exec rm', 'find . -name tracked.php -exec rm {} +'],
+      ['mv out of worktree', `mv tracked.php ${path.join(scratch, 'moved.php')}`],
+      ['mv -t out of worktree', `mv -t ${scratch} tracked.php`],
+      ['chmod -x', 'chmod -x tracked.php'],
+      ['chmod -w', 'chmod -w tracked.php'],
+      ['chmod -R -x', 'chmod -R -x tracked.php'],
+      ['read-write redirect <>', 'printf hi 1<> tracked.php'],
+      ['bare redirect', '> tracked.php'],
+      ['brace compound redirect', '{ echo hi; } > tracked.php'],
+      ['subshell compound redirect', '( echo hi ) > tracked.php'],
+      ['if compound redirect', 'if true; then echo hi; fi > tracked.php'],
+      ['exec redirect', 'exec > tracked.php'],
+      ['exec fd redirect', 'exec 3> tracked.php'],
+      ['cd with redirect', `cd ${scratch} > tracked.php`],
+      ['single-operand ln', `ln -s ${path.join(scratch, 'foo')}`],
+      ['trailing -S .bak on cp', `cp ${path.join(scratch, 'a')} ${path.join(repo, 'tracked.php')} -S .bak`],
+      ['local unresolved cwd relative write', 'if true; then cd .; fi; printf x > tracked.php'],
+      ['local unresolved cwd explicit absolute write', `if true; then cd ${scratch}; fi; printf x > ${path.join(repo, 'tracked.php')}`],
+      ['symlink + .. traversal', `cd ${scratch} && printf x > ${linkIntoRepoSub}/../tracked.php`],
+      ['echo | xargs rm', 'echo tracked.php | xargs rm'],
+      ['printf | xargs touch', "printf '%s\\n' tracked.php | xargs touch"],
+      ['echo | xargs truncate', 'echo tracked.php | xargs truncate -s 0'],
+      ['echo | xargs -I{} rm {}', 'echo tracked.php | xargs -I{} rm {}'],
+      ['echo | xargs -I{} sed -i', "echo tracked.php | xargs -I{} sed -i 's/old/new/' {}"],
+      ['xargs -I{} tee', 'printf hi | xargs -I{} tee tracked.php'],
+      ['unbuffer sed -i', "unbuffer sed -i 's/old/new/' tracked.php"],
+      ['unbuffer rm', 'unbuffer rm tracked.php'],
+      ['unbuffer -p tee', 'unbuffer -p tee tracked.php'],
+      ['unbuffer sh -c redirect', "unbuffer sh -c 'printf x > tracked.php'"],
+      ['find . | xargs rm', 'find . -name tracked.php | xargs rm'],
+    ];
+
+    for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+      for (const [label, command] of bypassCommands) {
+        const result = runRoleHook(hook, repo, 'dhpk:fast-worker', command);
+        assert.strictEqual(result.status, 2, `${hook} ${label} (${command}): expected 2, got ${result.status} / ${result.stderr}`);
+        assert.match(result.stderr, /Edit\/Write/, `${hook} ${label}: expected worker-write diagnostic, got: ${result.stderr}`);
+      }
+    }
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+    rmRepo(repo);
+  }
+});
+
+test('packaged stacks command_gate.py imports command_worker_write cleanly under python3 -I -S -B', () => {
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const { ROOT } = require('./_lib/hookharness');
+  for (const rel of [
+    'dist/stacks/scripts/hooks/_lib/command_gate.py',
+    'dist/claude-marketplace/stacks-package/scripts/hooks/_lib/command_gate.py',
+  ]) {
+    const gate = path.join(ROOT, rel);
+    const res = spawnSync('python3', ['-I', '-S', '-B', gate, '--mode', 'guard'], {
+      input: JSON.stringify({ tool_input: { command: 'echo ok' } }),
+      encoding: 'utf8',
+      timeout: 15000,
+    });
+    assert.strictEqual(res.status, 0, `${rel}: status=${res.status} stderr=${res.stderr}`);
+  }
 });
 
 run('pre-bash-guard');

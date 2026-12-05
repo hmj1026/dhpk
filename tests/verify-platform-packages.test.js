@@ -6,15 +6,31 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
+  projectBuiltPackage,
+  flowDriveOracleMessage,
+} = require('./_lib/flow-drive-published-files');
+const {
   resolveSurfaceSelection,
   reportFromSurfaces,
   expectedAgyPolicy,
   expectedCursorPolicyBody,
   cleanCheckoutReport,
   verifyDirectoryPlugin,
+  verifyStacksCommandGatePackages,
 } = require('../scripts/ci/verify-platform-packages');
 
 const ROOT = path.join(__dirname, '..');
+
+function collectRelativeFilesExcluding(root, excludedPrefixes, prefix = '') {
+  const files = [];
+  for (const entry of fs.readdirSync(path.join(root, prefix), { withFileTypes: true })) {
+    const relative = path.posix.join(prefix, entry.name);
+    if (excludedPrefixes.has(relative)) continue;
+    if (entry.isDirectory()) files.push(...collectRelativeFilesExcluding(root, excludedPrefixes, relative));
+    else files.push(relative);
+  }
+  return files.sort();
+}
 
 test('surface selection rejects unknown surfaces and dependency metadata', () => {
   assert.deepStrictEqual(resolveSurfaceSelection(['agent-plugin']), {
@@ -69,13 +85,26 @@ test('default common receipts retain canonical IDs and the platform verifier rep
       assert.deepStrictEqual(fs.readdirSync(path.join(output, 'skills')).sort(), expectedPhysicalIds.map((id) => byId.get(id).name).sort());
       for (const id of ['agy-fast-worker', 'cli-dispatch-context', 'cli-transport', 'codex-bridge']) assert.ok(!expectedPhysicalIds.includes(id), id);
       const flowDrive = path.join(output, 'skills', byId.get('flow-drive').name);
-      assert.deepStrictEqual(fs.readdirSync(flowDrive).sort(), ['SKILL.md', 'distribution.yaml', 'references'],
-        `${surface} Flow Drive package entries`);
-      const flowDriveReferences = fs.readdirSync(path.join(flowDrive, 'references')).sort();
       const curatedChildren = selection.skills
         .filter((entry) => entry.owner === 'flow-drive' && entry.kind !== 'entry')
         .map((entry) => byId.get(entry.id).name);
-      assert.deepStrictEqual(flowDriveReferences, ['migration.md', 'production-diagnosability.md', ...curatedChildren].sort());
+      const expectedFlowDrive = projectBuiltPackage({ curatedChildren });
+      assert.deepStrictEqual(
+        fs.readdirSync(flowDrive).sort(),
+        expectedFlowDrive.topLevelEntries,
+        `${surface}: ${flowDriveOracleMessage('built package entries')}`,
+      );
+      const flowDriveReferences = fs.readdirSync(path.join(flowDrive, 'references')).sort();
+      assert.deepStrictEqual(
+        flowDriveReferences,
+        expectedFlowDrive.referenceEntries,
+        `${surface}: ${flowDriveOracleMessage('built package references')}`,
+      );
+      assert.deepStrictEqual(
+        collectRelativeFilesExcluding(flowDrive, new Set(curatedChildren.map((name) => `references/${name}`))),
+        expectedFlowDrive.files,
+        `${surface}: ${flowDriveOracleMessage('built package file tree')}`,
+      );
       assert.ok(!flowDriveReferences.includes('execution-bundle'), 'retired Flow Drive runtime resources stay absent');
       const provenance = JSON.parse(fs.readFileSync(path.join(output, 'provenance.json'), 'utf8'));
       assert.strictEqual(provenance.profileId, 'common', `${surface} must record its named default selection`);
@@ -272,6 +301,10 @@ test('Directory Plugin built from the committed tree passes conformance and clau
   const result = verifyDirectoryPlugin({ root: ROOT });
   assert.deepStrictEqual(result.errors, []);
   assert.strictEqual(result.conformance, 'PASS');
+});
+
+test('package verifier smoke checks the isolated command gate in both Stacks packages', () => {
+  assert.deepStrictEqual(verifyStacksCommandGatePackages({ root: ROOT }), []);
 });
 
 test('directory verification fails when the required dhpk-lite package is missing', () => {

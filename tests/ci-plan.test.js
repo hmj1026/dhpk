@@ -190,8 +190,9 @@ for (const file of [
   '.github/workflows/ci.yml',
   'tests/_lib/fixture.js',
   'scripts/hooks/_lib/shared.sh',
+  'scripts/lib/ci-runner-recovery.js',
 ]) {
-  test(`shared-core directory changes report the shared-core reason: ${file}`, () => {
+  test(`shared-core path changes report the shared-core reason: ${file}`, () => {
     withChangedFiles([file], (plan) => {
       assert.strictEqual(plan.mode, 'full');
       assert.strictEqual(plan.reason, 'shared-core-change');

@@ -203,11 +203,12 @@ test('the agreed timeout budget is enforced for current CI jobs', () => {
   }
 });
 
-test('the CI timeout policy retains the aggregate required-check budget and assigns preflight and test budgets', () => {
+test('the CI timeout policy keeps aggregate, preflight, test, and runner-recovery budgets bounded', () => {
   const { WORKFLOW_TIMEOUTS } = require('../scripts/ci/validate-workflow-policy');
   assert.strictEqual(WORKFLOW_TIMEOUTS['ci.yml'].preflight, 10);
   assert.strictEqual(WORKFLOW_TIMEOUTS['ci.yml'].tests, 10);
   assert.strictEqual(WORKFLOW_TIMEOUTS['ci.yml'].validate, 10);
+  assert.strictEqual(WORKFLOW_TIMEOUTS['ci-runner-recovery.yml'].recover, 5);
 });
 
 test('the release rehearsal job has an agreed timeout budget', () => {
@@ -450,6 +451,130 @@ test('if: and with: GitHub expressions are outside the run interpolation rule', 
     }),
   });
   assert.deepStrictEqual(result.errors, [], result.errors.join('\n'));
+});
+
+function workflowFixtureRoot(targetFile, mutator = (workflow) => workflow) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-workflow-sec-policy-'));
+  fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.nvmrc'), '26\n');
+  const source = fs.readFileSync(path.join(ROOT, '.github', 'workflows', targetFile), 'utf8');
+  fs.writeFileSync(path.join(root, '.github', 'workflows', targetFile), mutator(source));
+  return root;
+}
+
+function runWorkflowPolicy(targetFile, mutator) {
+  const root = workflowFixtureRoot(targetFile, mutator);
+  try {
+    return main(root);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('actions/github-script with.script interpolating a GitHub expression fails closed while github-token expression is allowed', () => {
+  const githubScript = 'actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7';
+  const safeWorkflow = checkoutWorkflow({
+    withBlock: '          persist-credentials: false\n',
+    extraStep: [
+      `      - uses: ${githubScript}`,
+      '        with:',
+      '          github-token: ${{ secrets.GITHUB_TOKEN }}',
+      '          script: |',
+      '            console.log(context.sha);',
+      '',
+    ].join('\n'),
+  });
+  assert.deepStrictEqual(runInTemp({ 'custom.yml': safeWorkflow }).errors, []);
+
+  const blockInjected = safeWorkflow.replace('console.log(context.sha);', "console.log('${{ github.event.pull_request.title }}');");
+  const blockResult = runInTemp({ 'custom.yml': blockInjected });
+  assert.ok(
+    blockResult.errors.some((error) => /actions\/github-script with\.script:.*GitHub expression/i.test(error)),
+    blockResult.errors.join('\n'),
+  );
+
+  const inlineInjected = checkoutWorkflow({
+    withBlock: '          persist-credentials: false\n',
+    extraStep: [
+      `      - uses: ${githubScript}`,
+      '        with:',
+      '          github-token: ${{ secrets.GITHUB_TOKEN }}',
+      "          script: console.log('${{ github.sha }}')",
+      '',
+    ].join('\n'),
+  });
+  const inlineResult = runInTemp({ 'custom.yml': inlineInjected });
+  assert.ok(
+    inlineResult.errors.some((error) => /actions\/github-script with\.script:.*GitHub expression/i.test(error)),
+    inlineResult.errors.join('\n'),
+  );
+});
+
+test('ci-runner-recovery policy enforces exact permissions, no checkout, no artifact download, and cancel-in-progress false', () => {
+  const withContents = runWorkflowPolicy('ci-runner-recovery.yml', (workflow) => workflow.replace(
+    'permissions:\n  actions: write\n  pull-requests: read',
+    'permissions:\n  actions: write\n  pull-requests: read\n  contents: read',
+  ));
+  assert.ok(withContents.errors.some((error) => /ci-runner-recovery.*permissions/i.test(error)), withContents.errors.join('\n'));
+
+  const withJobContents = runWorkflowPolicy('ci-runner-recovery.yml', (workflow) => workflow.replace(
+    '    timeout-minutes: 5\n',
+    '    timeout-minutes: 5\n    permissions:\n      contents: read\n      actions: write\n',
+  ));
+  assert.ok(withJobContents.errors.some((error) => /ci-runner-recovery job 'recover'.*permissions/i.test(error)), withJobContents.errors.join('\n'));
+
+  const withCancelTrue = runWorkflowPolicy('ci-runner-recovery.yml', (workflow) => workflow.replace(
+    '  cancel-in-progress: false',
+    '  cancel-in-progress: true',
+  ));
+  assert.ok(withCancelTrue.errors.some((error) => /ci-runner-recovery.*cancel-in-progress: false/i.test(error)), withCancelTrue.errors.join('\n'));
+
+  const withCheckout = runWorkflowPolicy('ci-runner-recovery.yml', (workflow) => workflow.replace(
+    '    steps:\n',
+    `    steps:\n      - uses: ${ACTIONS.checkout}\n        with:\n          persist-credentials: false\n`,
+  ));
+  assert.ok(withCheckout.errors.some((error) => /ci-runner-recovery.*actions\/checkout/i.test(error)), withCheckout.errors.join('\n'));
+
+  const withDownloadArtifact = runWorkflowPolicy('ci-runner-recovery.yml', (workflow) => workflow.replace(
+    '    steps:\n',
+    '    steps:\n      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n',
+  ));
+  assert.ok(
+    withDownloadArtifact.errors.some((error) => /ci-runner-recovery.*actions\/download-artifact/i.test(error)),
+    withDownloadArtifact.errors.join('\n'),
+  );
+
+  const withScriptInjection = runWorkflowPolicy('ci-runner-recovery.yml', (workflow) => workflow.replace(
+    'const eventRun = context.payload.workflow_run;',
+    "const eventRun = '${{ github.event.workflow_run.head_branch }}';",
+  ));
+  assert.ok(
+    withScriptInjection.errors.some((error) => /actions\/github-script with\.script:/i.test(error)),
+    withScriptInjection.errors.join('\n'),
+  );
+});
+
+test('ci.yml policy forbids write permissions at workflow level and job level', () => {
+  const topWrite = runWorkflowPolicy('ci.yml', (workflow) => workflow.replace(
+    'permissions:\n  contents: read',
+    'permissions:\n  contents: write',
+  ));
+  assert.ok(topWrite.errors.some((error) => /ci\.yml.*write permissions/i.test(error)), topWrite.errors.join('\n'));
+
+  const jobActionsWrite = runWorkflowPolicy('ci.yml', (workflow) => workflow.replace(
+    '    permissions:\n      contents: read\n      actions: read\n      pull-requests: read',
+    '    permissions:\n      contents: read\n      actions: write\n      pull-requests: read',
+  ));
+  assert.ok(
+    jobActionsWrite.errors.some((error) => /ci\.yml job 'validate'.*write permissions.*actions: write/i.test(error)),
+    jobActionsWrite.errors.join('\n'),
+  );
+
+  const writeAll = runWorkflowPolicy('ci.yml', (workflow) => workflow.replace(
+    'permissions:\n  contents: read',
+    'permissions: write-all',
+  ));
+  assert.ok(writeAll.errors.some((error) => /ci\.yml.*write permissions.*write-all/i.test(error)), writeAll.errors.join('\n'));
 });
 
 run('workflow-policy');
