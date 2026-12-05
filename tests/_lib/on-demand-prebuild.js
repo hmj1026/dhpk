@@ -9,6 +9,9 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const COMMIT_SHA = /^[a-f0-9]{40}$/i;
+const ON_DEMAND_MARKER = /^\/\/ dhpk:requires-on-demand-packages(?:\s*:\s*([^\n]+))?$/m;
+const HEADER_READ_BYTES = 4096;
+const DIRTY_PATH_LIMIT = 50;
 
 function loadProvenanceLib(root) {
   for (const candidate of [
@@ -25,11 +28,43 @@ function loadProvenanceLib(root) {
   return null;
 }
 
-function isCheckoutClean(root, cleanEnv) {
+function parsePorcelainV1Z(raw) {
+  if (!raw) return [];
+  const tokens = String(raw).split('\0');
+  const paths = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const entry = tokens[index];
+    if (!entry) continue;
+    const xy = entry.slice(0, 2);
+    const filePath = entry.slice(3);
+    if (xy.includes('R') || xy.includes('C')) {
+      const originalPath = tokens[index + 1];
+      index += 1;
+      if (originalPath && filePath) paths.push(`${originalPath} -> ${filePath}`);
+      else if (filePath) paths.push(filePath);
+    } else if (filePath) {
+      paths.push(filePath);
+    }
+  }
+  return [...new Set(paths)].sort();
+}
+
+function inspectCheckoutCleanliness(root, cleanEnv) {
   const probe = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: root, env: cleanEnv, encoding: 'utf8' });
-  if (probe.status !== 0 || probe.stdout.trim() !== 'true') return true;
-  const status = spawnSync('git', ['status', '--porcelain=v1', '--untracked-files=all'], { cwd: root, env: cleanEnv, encoding: 'utf8' });
-  return status.status === 0 && status.stdout.trim() === '';
+  if (probe.status !== 0 || probe.stdout.trim() !== 'true') {
+    return { clean: true, dirtyPaths: [] };
+  }
+  const status = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], {
+    cwd: root,
+    env: cleanEnv,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (status.status !== 0) {
+    return { clean: false, dirtyPaths: [] };
+  }
+  const dirtyPaths = parsePorcelainV1Z(status.stdout);
+  return { clean: dirtyPaths.length === 0, dirtyPaths };
 }
 
 function readJsonOrNull(file) {
@@ -67,7 +102,7 @@ function isOnDemandPackageFresh(root, surface, packageDir, cleanEnv) {
 
 function warnSkippedPrebuild(surface, exists, warn) {
   const condition = exists ? 'stale' : 'missing';
-  warn(`[run-all] skipping on-demand ${surface} prebuild: package is ${condition} and the checkout has uncommitted changes; suites that read dist/on-demand may fail. Commit or stash, then rerun.`);
+  warn(`[run-all] skipping on-demand ${surface} prebuild: package is ${condition} and the checkout has uncommitted changes; dependent suites will be marked NOT RUN in the summary. Commit or stash, then rerun.`);
 }
 
 // Host packages built on demand (ADR 0040) are not committed, yet package and
@@ -77,20 +112,25 @@ function warnSkippedPrebuild(surface, exists, warn) {
 // stale surfaces before the full suite on a clean checkout. Trees without the
 // on-demand library (copied fixtures) are skipped; dirty git checkouts are
 // skipped with a warning because `distribution build` fails closed on
-// uncommitted changes.
+// uncommitted changes, and the returned status lets the runner mark dependent
+// suites NOT RUN in its final summary rather than failing them.
 function ensureOnDemandPackages(root, cleanEnv, { warn = console.warn } = {}) {
   const libFile = path.join(root, 'scripts', 'lib', 'on-demand-packages.js');
   const launcher = path.join(root, 'bin', 'dhpk');
-  if (!fs.existsSync(libFile) || !fs.existsSync(launcher)) return;
+  if (!fs.existsSync(libFile) || !fs.existsSync(launcher)) {
+    return { dirty: false, dirtyPaths: [], skippedSurfaces: [] };
+  }
   const { ON_DEMAND_SURFACES, onDemandPackageDir } = require(libFile);
-  let cleanCheckout = null;
+  let cleanliness = null;
+  const skippedSurfaces = [];
   for (const surface of ON_DEMAND_SURFACES) {
     const packageDir = onDemandPackageDir(root, surface);
     const exists = fs.existsSync(packageDir);
     if (exists && isOnDemandPackageFresh(root, surface, packageDir, cleanEnv)) continue;
-    if (cleanCheckout === null) cleanCheckout = isCheckoutClean(root, cleanEnv);
-    if (!cleanCheckout) {
+    if (cleanliness === null) cleanliness = inspectCheckoutCleanliness(root, cleanEnv);
+    if (!cleanliness.clean) {
       warnSkippedPrebuild(surface, exists, warn);
+      skippedSurfaces.push({ surface, condition: exists ? 'stale' : 'missing' });
       continue;
     }
     const built = spawnSync('bash', [launcher, 'distribution', 'build', surface, '--json'], { cwd: root, env: cleanEnv, encoding: 'utf8' });
@@ -98,6 +138,85 @@ function ensureOnDemandPackages(root, cleanEnv, { warn = console.warn } = {}) {
       throw new Error(`on-demand ${surface} build failed before the test run: ${String(built.stderr || built.stdout).trim()}`);
     }
   }
+  return {
+    dirty: Boolean(cleanliness && !cleanliness.clean),
+    dirtyPaths: cleanliness ? cleanliness.dirtyPaths : [],
+    skippedSurfaces,
+  };
 }
 
-module.exports = { ensureOnDemandPackages };
+function readHeader(filePath) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buffer = Buffer.alloc(HEADER_READ_BYTES);
+    const bytesRead = fs.readSync(fd, buffer, 0, HEADER_READ_BYTES, 0);
+    return buffer.toString('utf8', 0, bytesRead);
+  } catch (_) {
+    return '';
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+function requiredOnDemandSurfaces(filePath) {
+  const match = ON_DEMAND_MARKER.exec(readHeader(filePath));
+  if (!match) return null;
+  if (!match[1] || !match[1].trim()) return 'ALL';
+  const surfaces = match[1].split(',').map((entry) => entry.trim()).filter(Boolean);
+  return surfaces.length > 0 ? surfaces : 'ALL';
+}
+
+function partitionOnDemandDependentFiles(files, skippedSurfaces) {
+  if (!Array.isArray(skippedSurfaces) || skippedSurfaces.length === 0) {
+    return { runnable: files.slice(), skipped: [] };
+  }
+  const skippedSet = new Set(skippedSurfaces.map((entry) => (
+    typeof entry === 'string' ? entry : entry.surface
+  )));
+  const runnable = [];
+  const skipped = [];
+  for (const file of files) {
+    const required = requiredOnDemandSurfaces(file);
+    const blocked = required === 'ALL'
+      || (Array.isArray(required) && required.some((surface) => skippedSet.has(surface)));
+    if (blocked) skipped.push(file);
+    else runnable.push(file);
+  }
+  return { runnable, skipped };
+}
+
+function formatDirtyTreeSkipSummary(skippedFiles, prebuild, {
+  relativeFile = (file) => path.basename(file),
+  dirtyPathLimit = DIRTY_PATH_LIMIT,
+} = {}) {
+  if (!Array.isArray(skippedFiles) || skippedFiles.length === 0) return '';
+  const skippedSurfaces = (prebuild && Array.isArray(prebuild.skippedSurfaces) ? prebuild.skippedSurfaces : [])
+    .map((entry) => (typeof entry === 'string' ? entry : `${entry.surface}: ${entry.condition}`));
+  const dirtyPaths = prebuild && Array.isArray(prebuild.dirtyPaths) ? prebuild.dirtyPaths : [];
+  const surfaceDetail = skippedSurfaces.length > 0 ? ` (${skippedSurfaces.join(', ')})` : '';
+  const lines = [
+    `NOT RUN (precondition: dirty working tree): ${skippedFiles.length} test file(s) skipped because on-demand package prebuild was skipped${surfaceDetail}:`,
+    ...skippedFiles.map((file) => `  - ${relativeFile(file)}`),
+  ];
+  if (dirtyPaths.length > 0) {
+    const shown = dirtyPaths.slice(0, dirtyPathLimit);
+    const remainder = dirtyPaths.length - shown.length;
+    lines.push(`Dirty paths (${dirtyPaths.length}):`);
+    for (const dirtyPath of shown) lines.push(`  - ${dirtyPath}`);
+    if (remainder > 0) lines.push(`  - (+${remainder} more)`);
+  }
+  lines.push('Commit or stash uncommitted changes, then rerun to cover the NOT RUN suites.');
+  return lines.join('\n');
+}
+
+module.exports = {
+  ON_DEMAND_MARKER,
+  DIRTY_PATH_LIMIT,
+  parsePorcelainV1Z,
+  inspectCheckoutCleanliness,
+  ensureOnDemandPackages,
+  requiredOnDemandSurfaces,
+  partitionOnDemandDependentFiles,
+  formatDirtyTreeSkipSummary,
+};
