@@ -174,7 +174,8 @@ def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
         if token.glob:
             glob_target = None
             glob_cwd = None
-            if (disclose_glob and not wrapped and cwd is not None and not token.dynamic and
+            if (disclose_glob and plan.reader not in ('git', 'dd') and not plan.relocated and
+                    not wrapped and cwd is not None and not token.dynamic and
                     not token.substitution and not token.bare and token.parts is None and
                     not token.unresolved and not token.residue):
                 glob_target, glob_cwd = token.value, cwd
@@ -1116,7 +1117,7 @@ def _stdin_candidates(command, replace, stdin):
              for w in command] for item in stdin]
 
 
-def xargs_stdin_verdict(segment, producers, patterns, cwd, git_relocated, disclose_glob=True):
+def xargs_stdin_verdict(segment, producers, patterns, cwd, git_relocated):
     """Judge an `xargs` that reads the visible output of text producers earlier in the pipeline (#1433).
 
     The words a producer prints become operands of the command xargs runs, so
@@ -1149,7 +1150,7 @@ def xargs_stdin_verdict(segment, producers, patterns, cwd, git_relocated, disclo
     if posixpath.basename(command[0].value) in EXEC_SHELLS - set(READERS) and any(protected(t.value, patterns, cwd) for t in stdin):
         return _stdin_ambiguous('names a protected path for a shell command', STDIN_SHELL_RECOVERY)
     for line in _stdin_candidates(command, replace, stdin):
-        result = segment_verdict(line, patterns, cwd, git_relocated, disclose_glob)
+        result = segment_verdict(line, patterns, cwd, git_relocated)
         if result.kind == verdict.AMBIGUOUS_TARGET:
             return _stdin_ambiguous('target: ' + result.detail, result.hint)
         if not result.allowed:
@@ -1207,8 +1208,7 @@ def _judge_segments(tokens, patterns, cwd, git_relocated, disclose_glob=True):
             if not opens_substitution:
                 found = segment_verdict(segment, patterns, uncertain_cwd, git_relocated, disclose_glob)
                 if found.allowed:
-                    found = xargs_stdin_verdict(segment, feeders.producers, patterns, uncertain_cwd,
-                                                git_relocated, disclose_glob)
+                    found = xargs_stdin_verdict(segment, feeders.producers, patterns, uncertain_cwd, git_relocated)
                 if not found.allowed:
                     return found
                 if any(not t.operator and posixpath.basename(t.value) == 'cd' for t in segment):

@@ -608,7 +608,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_shapes.py",
-      "sha256": "69f8d30297ace9d1f077a7509100d6c90af9deaa1a0c7b56165c26bd8c7b4982"
+      "sha256": "3617adfe4a53049e6c9f5b753cad943448fbd87808f1673c589090d2f2cfbc24"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_code.py",
@@ -628,11 +628,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_options.py",
-      "sha256": "a43499d427068a12444367384bb7bdbff5002064132c4535e87896549b04a152"
+      "sha256": "855265378578717244d15061b20a7d8a2596aecff473a9d23c40d340f3dbf2f6"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_policy.py",
-      "sha256": "563293aede57fdfc5a30abd3c0d32d846b6c14bac50342bdb3e88613792065f5"
+      "sha256": "382687b8d40a7098bb65fc303ab6f80d1e11832b009a2ffeee24a01bbbbb432a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_scan.py",
