@@ -36,7 +36,28 @@ function createFixture() {
   };
 }
 
-function runGate(fixture, receipt, childArgv, assignedFiles = ['src/owned.txt']) {
+function git(fixture, args) {
+  return gitAt(fixture.writerRoot, args);
+}
+
+function gitAt(rootPath, args) {
+  const result = spawnSync('git', ['-C', rootPath, ...args], {
+    encoding: 'utf8',
+  });
+  assert.strictEqual(result.status, 0, diagnostic(result));
+  return result.stdout.trim();
+}
+
+function initGitFixture(fixture) {
+  git(fixture, ['init', '-q']);
+  git(fixture, ['config', 'user.email', 'verify-handoff@example.test']);
+  git(fixture, ['config', 'user.name', 'verify-handoff']);
+  git(fixture, ['add', '--', 'src/owned.txt']);
+  git(fixture, ['commit', '-qm', 'initial']);
+  return git(fixture, ['rev-parse', 'HEAD']);
+}
+
+function runGate(fixture, receipt, childArgv, assignedFiles = ['src/owned.txt'], requireCommitted = false, envOverrides = {}) {
   if (receipt !== undefined) fixture.writeReceipt(receipt);
   const argv = [
     CLI,
@@ -44,12 +65,14 @@ function runGate(fixture, receipt, childArgv, assignedFiles = ['src/owned.txt'])
     '--handoff', fixture.receiptPath,
   ];
   for (const assignedFile of assignedFiles || []) argv.push('--assigned-file', assignedFile);
+  if (requireCommitted) argv.push('--require-committed');
   argv.push(
     '--',
     ...childArgv,
   );
   return spawnSync(process.execPath, argv, {
     cwd: fixture.consumerRoot,
+    env: { ...process.env, ...envOverrides },
     encoding: 'utf8',
     timeout: 10000,
   });
@@ -146,6 +169,14 @@ test('receipt extras fail exact parent-assignment comparison before the child ru
 
 function validReceipt(files = { 'src/owned.txt': WRITER_SNAPSHOT_SHA256 }) {
   return { status: 'DONE', files };
+}
+
+function committedReceipt(head, files = { 'src/owned.txt': WRITER_SNAPSHOT_SHA256 }) {
+  return { status: 'DONE', headSha: head, files };
+}
+
+function sha256(filePath) {
+  return require('node:crypto').createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
 
 function markerCommand(markerPath) {
@@ -330,6 +361,214 @@ test('the downstream command failure remains nonzero after an unchanged snapshot
     const result = runGate(fixture, validReceipt(), [process.execPath, '-e', 'process.exit(23)']);
 
     assert.strictEqual(result.status, 23, diagnostic(result));
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('require-committed rejects dirty tracked changes before launching the child', () => {
+  const fixture = createFixture();
+  const markerPath = path.join(fixture.consumerRoot, 'ran');
+  try {
+    const head = initGitFixture(fixture);
+    const ownedPath = path.join(fixture.writerRoot, 'src/owned.txt');
+    fs.writeFileSync(ownedPath, 'worker change\n');
+    const result = runGate(
+      fixture,
+      committedReceipt(head, { 'src/owned.txt': sha256(ownedPath) }),
+      markerCommand(markerPath),
+      ['src/owned.txt'],
+      true,
+    );
+
+    assert.notStrictEqual(result.status, 0);
+    assert.match(diagnostic(result), /not clean|commit/i);
+    assert.strictEqual(fs.existsSync(markerPath), false);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('require-committed rejects untracked files and staged changes before launching the child', () => {
+  for (const mode of ['untracked', 'staged']) {
+    const fixture = createFixture();
+    const markerPath = path.join(fixture.consumerRoot, 'ran');
+    try {
+      const head = initGitFixture(fixture);
+      const changedPath = mode === 'untracked'
+        ? path.join(fixture.writerRoot, 'src/untracked.txt')
+        : path.join(fixture.writerRoot, 'src/owned.txt');
+      fs.writeFileSync(changedPath, `${mode}\n`);
+      if (mode === 'staged') git(fixture, ['add', '--', 'src/owned.txt']);
+      const files = mode === 'staged'
+        ? { 'src/owned.txt': sha256(changedPath) }
+        : { 'src/owned.txt': WRITER_SNAPSHOT_SHA256 };
+      const result = runGate(fixture, committedReceipt(head, files), markerCommand(markerPath), ['src/owned.txt'], true);
+
+      assert.notStrictEqual(result.status, 0);
+      assert.match(diagnostic(result), /not clean|commit/i);
+      assert.strictEqual(fs.existsSync(markerPath), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test('require-committed accepts a clean checkout with the exact receipt HEAD', () => {
+  const fixture = createFixture();
+  const markerPath = path.join(fixture.consumerRoot, 'ran');
+  try {
+    const head = initGitFixture(fixture);
+    const result = runGate(fixture, committedReceipt(head), markerCommand(markerPath), ['src/owned.txt'], true);
+
+    assert.strictEqual(result.status, 0, diagnostic(result));
+    assert.strictEqual(fs.readFileSync(markerPath, 'utf8'), 'ran');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('require-committed ignores hostile Git repository and config environment overrides', () => {
+  const fixture = createFixture();
+  const markerPath = path.join(fixture.consumerRoot, 'ran');
+  try {
+    const head = initGitFixture(fixture);
+    const result = runGate(
+      fixture,
+      committedReceipt(head),
+      markerCommand(markerPath),
+      ['src/owned.txt'],
+      true,
+      {
+        GIT_DIR: path.join(fixture.directory, 'wrong-git-dir'),
+        GIT_WORK_TREE: path.join(fixture.directory, 'wrong-work-tree'),
+        GIT_INDEX_FILE: path.join(fixture.directory, 'wrong-index'),
+        GIT_COMMON_DIR: path.join(fixture.directory, 'wrong-common-dir'),
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'core.fsmonitor',
+        GIT_CONFIG_VALUE_0: 'sh -c "touch hostile-fsmonitor-marker"',
+        gIt_DiR: path.join(fixture.directory, 'mixed-case-wrong-git-dir'),
+        gIt_CoNfIg_CoUnT: '1',
+        gIt_CoNfIg_KeY_0: 'core.fsmonitor',
+        gIt_CoNfIg_VaLuE_0: 'sh -c "touch mixed-case-hostile-fsmonitor-marker"',
+      },
+    );
+
+    assert.strictEqual(result.status, 0, diagnostic(result));
+    assert.strictEqual(fs.readFileSync(markerPath, 'utf8'), 'ran');
+    assert.strictEqual(fs.existsSync(path.join(fixture.writerRoot, 'hostile-fsmonitor-marker')), false);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('require-committed disables a repository fsmonitor command', () => {
+  const fixture = createFixture();
+  const markerPath = path.join(fixture.writerRoot, 'fsmonitor-ran');
+  const fsmonitorPath = path.join(fixture.directory, 'fsmonitor.sh');
+  try {
+    const head = initGitFixture(fixture);
+    fs.writeFileSync(fsmonitorPath, `#!/bin/sh\ntouch ${JSON.stringify(markerPath)}\nprintf 'token\\n'\n`);
+    fs.chmodSync(fsmonitorPath, 0o755);
+    git(fixture, ['config', 'core.fsmonitor', fsmonitorPath]);
+    const result = runGate(fixture, committedReceipt(head), markerCommand(path.join(fixture.consumerRoot, 'ran')), ['src/owned.txt'], true);
+
+    assert.strictEqual(result.status, 0, diagnostic(result));
+    assert.strictEqual(fs.existsSync(markerPath), false, 'repository fsmonitor command must not execute');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('require-committed rejects a dirty submodule even when submodule ignore is all', () => {
+  const fixture = createFixture();
+  const markerPath = path.join(fixture.consumerRoot, 'ran');
+  const nestedRoot = path.join(fixture.directory, 'nested');
+  try {
+    fs.mkdirSync(nestedRoot);
+    fs.writeFileSync(path.join(nestedRoot, 'nested.txt'), 'nested snapshot\n');
+    gitAt(nestedRoot, ['init', '-q']);
+    gitAt(nestedRoot, ['config', 'user.email', 'verify-handoff@example.test']);
+    gitAt(nestedRoot, ['config', 'user.name', 'verify-handoff']);
+    gitAt(nestedRoot, ['add', '--', 'nested.txt']);
+    gitAt(nestedRoot, ['commit', '-qm', 'initial']);
+    const head = initGitFixture(fixture);
+    git(fixture, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', nestedRoot, 'vendor/nested']);
+    git(fixture, ['add', '--', '.gitmodules', 'vendor/nested']);
+    git(fixture, ['commit', '-qm', 'add submodule']);
+    const committedHead = git(fixture, ['rev-parse', 'HEAD']);
+    git(fixture, ['config', 'submodule.vendor/nested.ignore', 'all']);
+    fs.writeFileSync(path.join(fixture.writerRoot, 'vendor/nested/nested.txt'), 'nested dirty\n');
+    const result = runGate(
+      fixture,
+      committedReceipt(committedHead),
+      markerCommand(markerPath),
+      ['src/owned.txt'],
+      true,
+    );
+
+    assert.notStrictEqual(result.status, 0);
+    assert.match(diagnostic(result), /not clean|submodule|commit/i);
+    assert.strictEqual(fs.existsSync(markerPath), false);
+    assert.strictEqual(head.length, 40);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('require-committed rejects missing or mismatched receipt HEADs before launch', () => {
+  for (const receipt of [
+    { status: 'DONE', files: { 'src/owned.txt': WRITER_SNAPSHOT_SHA256 } },
+    committedReceipt('0'.repeat(40)),
+  ]) {
+    const fixture = createFixture();
+    const markerPath = path.join(fixture.consumerRoot, 'ran');
+    try {
+      initGitFixture(fixture);
+      const result = runGate(fixture, receipt, markerCommand(markerPath), ['src/owned.txt'], true);
+
+      assert.notStrictEqual(result.status, 0);
+      assert.match(diagnostic(result), /head|commit/i);
+      assert.strictEqual(fs.existsSync(markerPath), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test('require-committed rejects a downstream HEAD change and unassigned mutation', () => {
+  const fixture = createFixture();
+  const markerPath = path.join(fixture.consumerRoot, 'ran');
+  try {
+    const head = initGitFixture(fixture);
+    const extraPath = path.join(fixture.writerRoot, 'src/extra.txt');
+    const childPath = JSON.stringify(fixture.writerRoot);
+    const result = runGate(fixture, committedReceipt(head), [
+      process.execPath,
+      '-e',
+      `const fs = require('node:fs'); fs.writeFileSync(${JSON.stringify(extraPath)}, 'extra\\n'); require('node:child_process').execFileSync('git', ['-C', ${childPath}, 'add', '--', 'src/extra.txt']); require('node:child_process').execFileSync('git', ['-C', ${childPath}, 'commit', '-qm', 'downstream']); fs.writeFileSync(process.argv[1], 'committed')`,
+      markerPath,
+    ], ['src/owned.txt'], true);
+
+    assert.notStrictEqual(result.status, 0, diagnostic(result));
+    assert.match(diagnostic(result), /head|clean|commit|changed/i);
+    assert.strictEqual(fs.readFileSync(markerPath, 'utf8'), 'committed', 'downstream mutation must reach post-check');
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('default mode preserves dirty-worktree handoffs for parallel workers', () => {
+  const fixture = createFixture();
+  const markerPath = path.join(fixture.consumerRoot, 'ran');
+  try {
+    initGitFixture(fixture);
+    const ownedPath = path.join(fixture.writerRoot, 'src/owned.txt');
+    fs.writeFileSync(ownedPath, 'parallel worker change\n');
+    const result = runGate(fixture, validReceipt({ 'src/owned.txt': sha256(ownedPath) }), markerCommand(markerPath));
+
+    assert.strictEqual(result.status, 0, diagnostic(result));
+    assert.strictEqual(fs.readFileSync(markerPath, 'utf8'), 'ran');
   } finally {
     fixture.cleanup();
   }

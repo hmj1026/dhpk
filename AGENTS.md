@@ -12,6 +12,13 @@ Node.js (`>=24`) CommonJS repository with zero runtime dependencies. `CLAUDE.md`
 - Issue, label, or close work: follow `docs/maintainer/issue-tracker.md`
 - Promote recurring failures into code, types, validators, or tests rather than adding prose
 
+## Repeat-mistake rules
+
+| Rule | Enforcement |
+| --- | --- |
+| Regenerate canonical projections before delivery | `npm run check:generated` |
+| Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed` |
+
 ## Where to look
 
 - Renaming or editing a symbol, or the code-intelligence index: `skills/code-trace/references/select-tool/gitnexus-runbook.md`
