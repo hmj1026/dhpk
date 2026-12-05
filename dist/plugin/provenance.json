@@ -560,7 +560,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "3581ed86aa2644bac410190084831f22d269a80a4d8c3ed31db14c0a0ca0ef07"
+      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-role-resolver.js",
@@ -1256,7 +1256,7 @@
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "3581ed86aa2644bac410190084831f22d269a80a4d8c3ed31db14c0a0ca0ef07"
+      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
     },
     {
       "path": "scripts/fast-worker-selector.js",
@@ -1652,7 +1652,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/agent-guidance/verification-handoff.md",
-      "sha256": "1cc8ea4bb773338f6e41800c40b98120d900d4cb0edaa65364c55f6e103fc122"
+      "sha256": "37e29a4f24173a4556cd487a8ac13f92192a8c3a2bff836634c2616dff963ca1"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
@@ -1688,7 +1688,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "3581ed86aa2644bac410190084831f22d269a80a4d8c3ed31db14c0a0ca0ef07"
+      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js",
@@ -1732,7 +1732,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "c25c8e61b032986a7dec5b1950b47a854bd306d9ad8c437a8c93dde58a121da8"
+      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1756,7 +1756,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "c25c8e61b032986a7dec5b1950b47a854bd306d9ad8c437a8c93dde58a121da8"
+      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",

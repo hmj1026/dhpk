@@ -3,10 +3,11 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
-const USAGE = 'usage: node verify-handoff.js --root <writer-repo> --handoff <receipt.json> --assigned-file <path> [--assigned-file <path> ...] -- <command> [args...]';
+const USAGE = 'usage: node verify-handoff.js --root <writer-repo> --handoff <receipt.json> --assigned-file <path> [--assigned-file <path> ...] [--require-committed] -- <command> [args...]';
 
 const HELP = `${USAGE}
 
@@ -17,6 +18,8 @@ Options:
   --handoff <receipt.json> Receipt written by the writer.
   --assigned-file <path>   Parent-assigned file, repeatable and required. The set must exactly
                            equal the receipt files: no missing and no extra paths.
+  --require-committed      Require a clean Git worktree and receipt headSha before and after
+                           the downstream command. Omit for ordinary dirty-worktree handoffs.
   --                       Separates options from the downstream command.
 
 Receipt schema (JSON object):
@@ -53,13 +56,20 @@ function parseArguments(argv) {
 
   let rootArgument;
   let handoffArgument;
+  let requireCommitted = false;
   const assignedFiles = [];
   const assignedFileSet = new Set();
   const options = argv.slice(0, separator);
   for (let index = 0; index < options.length;) {
     const option = options[index];
-    if (option !== '--root' && option !== '--handoff' && option !== '--assigned-file') {
+    if (option !== '--root' && option !== '--handoff' && option !== '--assigned-file' && option !== '--require-committed') {
       throw usageError(`unknown option: ${option}`);
+    }
+    if (option === '--require-committed') {
+      if (requireCommitted) throw usageError('duplicate --require-committed option');
+      requireCommitted = true;
+      index += 1;
+      continue;
     }
     const value = options[index + 1];
     if (value === undefined || value === '--') {
@@ -93,6 +103,7 @@ function parseArguments(argv) {
     rootPath: path.resolve(rootArgument),
     handoffPath: path.resolve(handoffArgument),
     assignedFiles,
+    requireCommitted,
     command: commandArgv[0],
     commandArguments: commandArgv.slice(1),
   };
@@ -131,7 +142,56 @@ function readReceipt(receiptPath) {
   });
 
   if (fileEntries.length === 0) throw new Error('handoff receipt files must not be empty');
-  return fileEntries;
+  const headSha = receipt.headSha;
+  if (headSha !== undefined && (typeof headSha !== 'string' || !/^[\da-f]{40}$/i.test(headSha))) {
+    throw new Error('handoff receipt headSha must be a 40-character commit SHA when present');
+  }
+  return { fileEntries, headSha: headSha === undefined ? undefined : headSha.toLowerCase() };
+}
+
+function gitCommand(rootPath, args) {
+  const environment = { ...process.env };
+  for (const key of Object.keys(environment)) {
+    if (key.toUpperCase().startsWith('GIT_')) delete environment[key];
+  }
+  environment.GIT_CONFIG_NOSYSTEM = '1';
+  environment.GIT_CONFIG_GLOBAL = os.devNull;
+  const result = spawnSync('git', [
+    '--no-pager',
+    '--no-optional-locks',
+    '-c', 'core.fsmonitor=false',
+    '-c', `core.hooksPath=${os.devNull}`,
+    '-C', rootPath,
+    ...args,
+  ], {
+    encoding: 'utf8',
+    env: environment,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  if (result.error) throw new Error(`cannot inspect writer Git checkout: ${result.error.message}`);
+  if (result.status !== 0) {
+    throw new Error(`cannot inspect writer Git checkout: ${String(result.stderr || '').trim() || `git exited ${result.status}`}`);
+  }
+  return result.stdout.trim();
+}
+
+function verifyCommittedCheckout(rootPath, expectedHeadSha) {
+  const gitRoot = gitCommand(rootPath, ['rev-parse', '--show-toplevel']);
+  if (path.resolve(gitRoot) !== path.resolve(rootPath)) {
+    throw new Error(`committed handoff root must be the Git worktree root: ${rootPath}`);
+  }
+  const headSha = gitCommand(rootPath, ['rev-parse', '--verify', 'HEAD^{commit}']).toLowerCase();
+  if (!expectedHeadSha) {
+    throw new Error('committed handoff receipt must include headSha; record the writer commit before verification');
+  }
+  if (headSha !== expectedHeadSha.toLowerCase()) {
+    throw new Error(`committed handoff HEAD mismatch: receipt ${expectedHeadSha}, checkout ${headSha}`);
+  }
+  const status = gitCommand(rootPath, ['status', '--ignore-submodules=none', '--porcelain=v1', '--untracked-files=all']);
+  if (status !== '') {
+    throw new Error(`writer checkout is not clean; commit changes before committed handoff:\n${status}`);
+  }
+  return headSha;
 }
 
 function assertExactAssignment(assignedFiles, fileEntries) {
@@ -290,14 +350,18 @@ async function main(argv = process.argv.slice(2)) {
 
   let options;
   let fileEntries;
+  let receiptHeadSha;
   let rootPath;
   let beforeSnapshot;
   try {
     options = parseArguments(argv);
     rootPath = fs.realpathSync(options.rootPath);
     if (!fs.statSync(rootPath).isDirectory()) throw new Error(`writer root is not a directory: ${options.rootPath}`);
-    fileEntries = readReceipt(options.handoffPath);
+    const receipt = readReceipt(options.handoffPath);
+    fileEntries = receipt.fileEntries;
+    receiptHeadSha = receipt.headSha;
     assertExactAssignment(options.assignedFiles, fileEntries);
+    if (options.requireCommitted) verifyCommittedCheckout(rootPath, receiptHeadSha);
     beforeSnapshot = verifyStableSnapshot(rootPath, fileEntries);
   } catch (error) {
     console.error(`verify-handoff: ${error.message}`);
@@ -307,6 +371,7 @@ async function main(argv = process.argv.slice(2)) {
   const childResult = await runCommand(options.command, options.commandArguments);
   let postCheckError;
   try {
+    if (options.requireCommitted) verifyCommittedCheckout(rootPath, receiptHeadSha);
     const afterSnapshot = verifyStableSnapshot(rootPath, fileEntries);
     if (!sameSnapshot(beforeSnapshot, afterSnapshot, fileEntries)) {
       throw new Error('assigned-file snapshot changed during downstream verification');
