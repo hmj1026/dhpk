@@ -123,6 +123,7 @@ class SegmentInfo:
     reads_inner_pipe: bool = False
     function_reads_stdin: bool = False
     tee_to_procsub: bool = False
+    unmodelled_wrapper: bool = False
 
 
 @dataclass
@@ -134,6 +135,57 @@ class InspectResult:
     has_redirect_write: list = field(default_factory=list)
     pipeline_commands: dict = field(default_factory=dict)
     executable_texts: list = field(default_factory=list)
+    has_unmodelled_wrapper: bool = False
+
+
+SSH_VALUE_OPTIONS = frozenset('BbcDEeFIiJLlmOopQRSWw')
+SSH_FLAG_OPTIONS = frozenset('46AaCfgKkMNnqstTVvXxY')
+
+
+def parse_ssh_options(words):
+    """Parse OpenSSH short options before the destination host.
+
+    Returns (options, target_index, error) where:
+      - options is a list of (opt_char, opt_value_or_None, opt_token, val_token_or_None)
+      - target_index is the index in `words` of the destination operand (or len(words) if missing)
+      - error is '' on success or a short reason string on unrecognized/malformed options.
+    """
+    options = []
+    index = 0
+    while index < len(words):
+        tok = words[index]
+        value = tok.value
+        if value == '--':
+            index += 1
+            break
+        if not value.startswith('-') or value == '-':
+            break
+        if value.startswith('--'):
+            return options, index, 'unrecognized SSH option'
+        if tok.dynamic or tok.unresolved or tok.substitution:
+            return options, index, 'SSH option is unresolved'
+        cluster = value[1:]
+        cursor = 0
+        while cursor < len(cluster):
+            option = cluster[cursor]
+            if option in SSH_VALUE_OPTIONS:
+                if cursor + 1 < len(cluster):
+                    option_value = cluster[cursor + 1:]
+                    val_tok = tok
+                else:
+                    if index + 1 >= len(words):
+                        return options, index, 'SSH option has no value'
+                    index += 1
+                    val_tok = words[index]
+                    option_value = val_tok.value
+                options.append((option, option_value, tok, val_tok))
+                break
+            if option not in SSH_FLAG_OPTIONS:
+                return options, index, 'unrecognized SSH option'
+            options.append((option, None, tok, None))
+            cursor += 1
+        index += 1
+    return options, index, ''
 
 
 def norm_path(path, base=None):
@@ -3455,6 +3507,7 @@ def inspect_command(command, cwd):
 
             # Check unmodelled wrapper / xargs -I before git (only block mutating/unknown git or --no-verify)
             if info.get('stop_fail') and words:
+                result.has_unmodelled_wrapper = True
                 if not via_ssh:
                     if info.get('via_xargs'):
                         process_indices = [info.get('head_idx')]
@@ -3483,6 +3536,48 @@ def inspect_command(command, cwd):
                             in_pipeline=(sep in PIPE_SEPARATORS),
                             via_xargs=info.get('via_xargs', False),
                             via_ssh=via_ssh,
+                            unmodelled_wrapper=True,
+                            stream_index=len(result.segments),
+                        ))
+                ssh_pos = next((idx_w for idx_w, w_tok in enumerate(words) if posixpath.basename(w_tok.value) == 'ssh'), None)
+                if ssh_pos is not None:
+                    result.segments.append(SegmentInfo(
+                        tokens=seg_tokens,
+                        words=words,
+                        raw_words=words,
+                        redirects=redirects,
+                        head_index=ssh_pos,
+                        cmd_name='ssh',
+                        cwd=seg_cwd,
+                        cwd_state=seg_state,
+                        pipeline_id=pipe_id,
+                        in_pipeline=(sep in PIPE_SEPARATORS),
+                        has_quoted_wrapper=info['quoted_wrapper'],
+                        via_xargs=info['via_xargs'],
+                        via_ssh=via_ssh,
+                        unmodelled_wrapper=True,
+                        stream_index=len(result.segments),
+                    ))
+                elif info.get('xargs_replace') and in_rhs_pipe and idx_seg:
+                    prev_words, _prev_re = _extract_words_and_redirects(raw_segments[idx_seg - 1][0])
+                    produced = _visible_producer_text(prev_words)
+                    if re.search(r'(?:^|[/\s])ssh(?:[/\s]|$)', produced):
+                        result.segments.append(SegmentInfo(
+                            tokens=seg_tokens,
+                            words=words,
+                            raw_words=words,
+                            redirects=redirects,
+                            head_index=0,
+                            cmd_name='ssh',
+                            cwd=seg_cwd,
+                            cwd_state=seg_state,
+                            pipeline_id=pipe_id,
+                            in_pipeline=(sep in PIPE_SEPARATORS),
+                            has_quoted_wrapper=info['quoted_wrapper'],
+                            via_xargs=True,
+                            via_ssh=via_ssh,
+                            unmodelled_wrapper=True,
+                            stream_index=len(result.segments),
                         ))
                 git_pos = next((idx_w for idx_w, w_tok in enumerate(words) if posixpath.basename(w_tok.value) == 'git'), None)
                 if git_pos is not None:
@@ -3912,20 +4007,9 @@ def inspect_command(command, cwd):
                                     note_unsupported('find -exec with git')
                                     break
             elif cmd_name == 'ssh':
-                s_idx = 0
-                ssh_value_opts = frozenset(('-b', '-c', '-D', '-E', '-e', '-F', '-I', '-i', '-J', '-L', '-l', '-m', '-O', '-o', '-p', '-Q', '-R', '-S', '-W', '-w'))
-                while s_idx < len(rest):
-                    sw = rest[s_idx].value
-                    if sw == '--':
-                        s_idx += 1
-                        break
-                    if sw.startswith('-'):
-                        s_idx += 2 if (sw in ssh_value_opts and s_idx + 1 < len(rest)) else 1
-                        continue
-                    s_idx += 1
-                    break
-                if s_idx < len(rest):
-                    remote_code = ' '.join(t.value for t in rest[s_idx:])
+                _ssh_opts, target_idx, ssh_err = parse_ssh_options(rest)
+                if not ssh_err and target_idx + 1 < len(rest):
+                    remote_code = ' '.join(t.value for t in rest[target_idx + 1:])
                     if remote_code.strip():
                         walk_text(remote_code, '', 'unresolved', depth + 1, via_ssh=True)
             elif cmd_name == 'flock':

@@ -71,9 +71,10 @@ dhpk_command_is_trivial() {
 
     shopt -q nocasematch && _ncm=1
     shopt -s nocasematch
-    # Reject .env, .git, git word/path, or credential-extract targets anywhere in trivial commands.
+    # Reject .env, .git, git word/path, ssh word/path, or credential-extract targets anywhere in trivial commands.
     local git_re='(^|[/ ])git([ /]|$)'
-    if [[ "$cmd" == *.env* || "$cmd" == *.git* || "$cmd" == *credential-extract* || "$cmd" =~ $git_re ]]; then
+    local ssh_re='(^|[/ ])ssh([ /]|$)'
+    if [[ "$cmd" == *.env* || "$cmd" == *.git* || "$cmd" == *credential-extract* || "$cmd" =~ $git_re || "$cmd" =~ $ssh_re ]]; then
         [ "$_ncm" -eq 0 ] && shopt -u nocasematch
         return 1
     fi
