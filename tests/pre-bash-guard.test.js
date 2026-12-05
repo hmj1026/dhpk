@@ -52,6 +52,105 @@ function statusChecker(run) {
 }
 const expectStatus = statusChecker(runHook);
 
+test('process termination shapes are restricted in the direct guard and composed dispatcher', () => {
+  const hooks = ['pre-bash-guard.sh', 'pre-bash-dispatch.sh'];
+  const blocked = [
+    'pkill -f node',
+    'pkill -f npm',
+    'pkill node',
+    'pkill',
+    'pkill -9 -f node',
+    'killall node',
+    'killall',
+    'killall -s TERM node',
+    'kill -1',
+    'kill 0',
+    'kill -12345',
+    'kill -- -12345',
+    'kill -- 12345',
+    'kill 123 456',
+    'kill -9 12345',
+    'kill -TERM 12345',
+    'kill -s HUP 12345',
+    'kill -l',
+    'kill $PID',
+    'kill $(cat pid)',
+    'kill %1',
+    'command pkill -f node',
+    '/usr/bin/pkill node',
+    'builtin killall node',
+    '/bin/kill -9 12345',
+    '/usr/bin/kill $PID',
+    'builtin kill %1',
+    'echo safe && pkill -f npm',
+    'echo safe; kill -1',
+    'pkill node | cat',
+    '(kill 0)',
+    'echo safe $(kill $PID)',
+    'pgrep -f node | xargs kill 12345',
+    'echo -1 | xargs kill 12345',
+    'echo -9 123 | xargs kill 12345',
+    'xargs -a pids.txt kill 12345',
+    'echo node | xargs -I {} pkill -f {}',
+    'echo 12345 | xargs -I {} kill -9 {}',
+    'echo -1 | xargs -I {} kill {}',
+    'echo node | xargs -i pkill -f {}',
+    'echo 123 | xargs kill',
+    'nice -10 pkill -f node',
+    'sudo --chdir=/tmp pkill -f node',
+    'strace pkill -f node',
+    'parallel pkill -f ::: node',
+    'taskset -c 0 pkill -f node',
+    'chrt -f 20 pkill -f node',
+    'unbuffer pkill -f node',
+    'fakeroot pkill -f node',
+    'flock /tmp/x pkill -f node',
+    'flock /tmp/x kill -9 12345',
+    'PKILL -f node',
+    '/usr/bin/PKILL -f node',
+    'kill',
+    'kill --signal TERM 12345',
+    'kill --signal=TERM 12345',
+    'env pkill -f node',
+    'env kill -9 12345',
+    "ssh host 'echo hi' && pkill -f node",
+    'ssh host "echo $(pkill -f node)"',
+  ];
+  const allowed = [
+    'kill 12345',
+    'command kill 12345',
+    '/bin/kill 12345',
+    '/usr/bin/kill 12345',
+    'builtin kill 12345',
+    'env kill 12345',
+    "ssh host 'pkill -f node'",
+    "ssh host 'kill -9 12345'",
+    'echo "pkill -f node"',
+  ];
+
+  for (const hook of hooks) {
+    for (const command of blocked) {
+      const res = runHookRaw(hook, {
+        payload: { tool_input: { command } },
+        deleteEnv: ['DHPK_ALLOW_NO_VERIFY'],
+      });
+      assert.strictEqual(res.status, 2, `${hook} should refuse ${command}: ${res.stderr}`);
+      if (command === 'ssh host "echo $(pkill -f node)"') {
+        assert.match(res.stderr, /(?:process termination.*task's stop function.*kill <pid>|ambiguous read target)/i, `${hook}: ${res.stderr}`);
+      } else {
+        assert.match(res.stderr, /process termination.*task's stop function.*kill <pid>/i, `${hook}: ${res.stderr}`);
+      }
+    }
+    for (const command of allowed) {
+      const res = runHookRaw(hook, {
+        payload: { tool_input: { command } },
+        deleteEnv: ['DHPK_ALLOW_NO_VERIFY'],
+      });
+      assert.strictEqual(res.status, 0, `${hook} should allow ${command}: ${res.stderr}`);
+    }
+  }
+});
+
 for (const [name, command, status] of [
   ['deep workspace path under /home passes (D4, observed command)', 'rm -rf /home/paul/projects/zdpos-217/openspec/changes/graduate-foo', 0],
   ['rm -rf /home is blocked (whole-home deletion)', 'rm -rf /home', 2],

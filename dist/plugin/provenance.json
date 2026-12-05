@@ -592,11 +592,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "7e901ae700b2cc88243ae1b0426080f150be0e5529e838f142a63eaae10accd1"
+      "sha256": "dcd484b0375833a6e2a1a0ce67eea917a35865c031951ffc9a0d3128c581807a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_destructive.py",
-      "sha256": "99e6ac1cda269af1c647f7bd527cefe6e9950b00a93e17231ac4329d633e9866"
+      "sha256": "0f30ee9c1a8ad85a4cc50c4ec52a7bb54802bda93647de4b44b54ceaf8ed2e73"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_gate.py",
@@ -604,7 +604,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "9790d3387dc70de079f88ca52fa4c6a6cc53be177d0e78812daa911e7dd0ea0f"
+      "sha256": "7325914e5b454db07af85f17fbedb7b3d42a5cc1bb6962dc1bbea9dcc8b307ad"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_shapes.py",
