@@ -37,6 +37,7 @@ const {
 const { sha256Hex } = require('../lib/content-fingerprint');
 const { readSourceVersion } = require('../lib/host-manifests');
 const { readTree } = require('../lib/file-tree');
+const { resolveStacksSharedHookPythonLibs } = require('./gen-claude-marketplace-package');
 const {
   checkDirectoryPlugin, checkCursorPlugin, checkAgyPlugin, runClaudeValidate,
 } = require('../lib/publication-conformance');
@@ -280,6 +281,63 @@ const DIRECTORY_PACKAGES = Object.freeze([
   { label: 'dhpk-stacks', name: 'stacks-package' },
 ]);
 
+const STACKS_COMMAND_GATE_PACKAGES = Object.freeze([
+  path.join('dist', 'stacks'),
+  path.join('dist', 'claude-marketplace', 'stacks-package'),
+]);
+
+function verifyStacksCommandGatePackages({ root }) {
+  let helperModules;
+  try {
+    helperModules = resolveStacksSharedHookPythonLibs(root);
+  } catch (error) {
+    return [`Stacks command-gate source dependency closure failed: ${error.message}`];
+  }
+
+  const errors = [];
+  for (const relativePackage of STACKS_COMMAND_GATE_PACKAGES) {
+    const packageRoot = path.join(root, relativePackage);
+    if (!fs.existsSync(packageRoot)) {
+      errors.push(`Stacks command-gate package is missing: ${packageRoot}`);
+      continue;
+    }
+
+    const libraryDirectory = path.join(packageRoot, 'scripts', 'hooks', '_lib');
+    const entrypoint = path.join(libraryDirectory, 'command_gate.py');
+    if (!fs.existsSync(entrypoint)) {
+      errors.push(`${packageRoot}: missing command-gate Python entrypoint scripts/hooks/_lib/command_gate.py`);
+      continue;
+    }
+    const missingModules = helperModules
+      .filter((module) => !fs.existsSync(path.join(libraryDirectory, module)))
+      .map((module) => `${packageRoot}: missing required command-gate Python helper module scripts/hooks/_lib/${module}`);
+    if (missingModules.length > 0) {
+      errors.push(...missingModules);
+      continue;
+    }
+
+    const smoke = spawnSync('python3', [
+      '-I', '-S', '-B', entrypoint,
+      '--mode', 'has-commit', '--command-env', 'DHPK_GATE_CMD',
+    ], {
+      encoding: 'utf8',
+      timeout: 10000,
+      env: { ...process.env, DHPK_GATE_CMD: 'echo dhpk-stacks-package-smoke' },
+    });
+    if (smoke.error) {
+      errors.push(`${packageRoot}: isolated command-gate smoke could not start: ${smoke.error.message}`);
+    } else if (smoke.status !== 0) {
+      const detail = (smoke.stderr || smoke.stdout || '').trim();
+      errors.push(`${packageRoot}: isolated command-gate smoke exited with status ${smoke.status}${detail ? `: ${detail}` : ''}`);
+    } else if (smoke.stderr.trim()) {
+      errors.push(`${packageRoot}: isolated command-gate smoke wrote stderr: ${smoke.stderr.trim()}`);
+    } else if (smoke.stdout !== '') {
+      errors.push(`${packageRoot}: isolated command-gate smoke wrote unexpected stdout: ${smoke.stdout.trim()}`);
+    }
+  }
+  return errors;
+}
+
 function verifyDirectoryPlugin({ root }) {
   const errors = [];
   let coreCount = 0;
@@ -294,6 +352,7 @@ function verifyDirectoryPlugin({ root }) {
     const found = [...checkDirectoryPlugin(files, { version: readSourceVersion(root) }), ...runClaudeValidate(directory)];
     errors.push(...found.map((error) => (label === 'Directory Plugin' ? error : `${label}: ${error}`)));
   }
+  errors.push(...verifyStacksCommandGatePackages({ root }));
   const directoryPluginDir = path.join(root, 'dist', 'claude-directory', 'package');
   if (!fs.existsSync(directoryPluginDir)) {
     errors.push(`dhpk-lite is missing: ${directoryPluginDir}`);
@@ -532,4 +591,5 @@ module.exports = {
   expectedCursorPolicyBody,
   cleanCheckoutReport,
   verifyDirectoryPlugin,
+  verifyStacksCommandGatePackages,
 };

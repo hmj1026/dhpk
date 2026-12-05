@@ -15,6 +15,7 @@ const { ProjectionArtifactStore } = require('../lib/projection-artifact-store');
 const { loadMarketplaceHostPublication } = require('../lib/marketplace-host-publication');
 const { buildRuntimeDataFile, RUNTIME_DATA_PATH } = require('../lib/public-plugin-tree');
 const { compileMarketplaceSkillContent } = require('../lib/marketplace-skill-content');
+const { resolveLocalPythonImportClosure } = require('../lib/python-import-closure');
 const { selectRuntimeFiles, stackSkillDestination } = require('../lib/directory-plugin-runtime');
 const { reduceToDirectoryPlugin } = require('../lib/claude-directory-reduction');
 const { validateDirectoryPlugin } = require('./validate-directory-plugin');
@@ -39,7 +40,11 @@ const PACKAGE_PATHS = [
 ];
 
 // Canonical files that apply only when developing dhpk; they never ship in a consumer package.
-const MAINTAINER_ONLY_PACKAGE_PATHS = ['rules/dhpk-project-conventions.md'];
+const MAINTAINER_ONLY_PACKAGE_PATHS = [
+  'rules/dhpk-project-conventions.md',
+  'scripts/lib/python-import-closure.js',
+  'scripts/lib/python-import-closure.py',
+];
 
 // Files the Directory Plugin adds at its root: [destination, source in the checkout].
 const DIRECTORY_ROOT_FILES = [
@@ -60,18 +65,35 @@ const STACKS_ROOT_FILES = [
   ['README.md', `${STACKS_SOURCE}/README.md`],
   ['LICENSE', 'LICENSE'],
 ];
-// Core hook libraries the module hooks source through ../../../scripts/hooks/_lib.
-// Each package resolves its own copy; the stacks package never reads the core cache.
-const STACKS_SHARED_HOOK_LIBS = [
-  'activate-modules.py',
-  'command-inspect.sh', 'command_gate.py', 'production_ssh_policy.py', 'command_git_gate.py', 'command_destructive.py', 'command_shapes.py',
-  'command_worker_write.py',
-  'credential_code.py', 'credential_expand.py', 'credential_find.py', 'credential_git.py',
-  'credential_options.py', 'credential_policy.py', 'credential_scan.py', 'credential_shell.py',
-  'credential_verdict.py',
+// Core hook files the module hooks source through ../../../scripts/hooks/_lib.
+// Python entrypoints and shell helpers stay explicit; Python helper modules
+// follow the local imports reachable from those entrypoints.
+const STACKS_SHARED_HOOK_PY_ENTRYPOINTS = Object.freeze(['activate-modules.py', 'command_gate.py']);
+const STACKS_SHARED_HOOK_SHELL_LIBS = Object.freeze([
+  'command-inspect.sh',
   'load-project-config.sh', 'modules.sh', 'payload.sh', 'plugin-root.sh',
   'portable-timeout.sh', 'runtime-config.sh', 'session-env.sh',
-];
+]);
+
+function resolveStacksSharedHookPythonLibs(root = ROOT) {
+  const sourceRoot = fs.realpathSync(root);
+  return resolveLocalPythonImportClosure({
+    libraryRoot: path.join(sourceRoot, 'scripts', 'hooks', '_lib'),
+    entrypoints: STACKS_SHARED_HOOK_PY_ENTRYPOINTS,
+  });
+}
+
+function stacksSharedHookLibraries(root = ROOT) {
+  return [...new Set([
+    ...STACKS_SHARED_HOOK_PY_ENTRYPOINTS,
+    ...STACKS_SHARED_HOOK_SHELL_LIBS,
+    ...resolveStacksSharedHookPythonLibs(root),
+  ])];
+}
+
+// Preserve the historical exported list for release tooling and tests while
+// deriving its Python helper portion from the source import graph.
+const STACKS_SHARED_HOOK_LIBS = Object.freeze(stacksSharedHookLibraries(ROOT));
 
 function usage() {
   console.error('usage: node scripts/ci/gen-claude-marketplace-package.js [--out <directory>] [--stacks-out <directory>] [--directory-out <directory>] [--check]');
@@ -321,7 +343,7 @@ function planStacksTree(root, { version } = {}) {
     if (!fs.existsSync(absolute)) throw new Error(`canonical dhpk-stacks package source is missing: ${source}`);
     addFile(files, destination, fs.readFileSync(absolute), (fs.statSync(absolute).mode & 0o111) !== 0);
   }
-  for (const library of STACKS_SHARED_HOOK_LIBS) {
+  for (const library of stacksSharedHookLibraries(sourceRoot)) {
     const source = `scripts/hooks/_lib/${library}`;
     const absolute = path.join(sourceRoot, source);
     if (!fs.existsSync(absolute)) throw new Error(`canonical dhpk-stacks package source is missing: ${source}`);
@@ -546,6 +568,7 @@ module.exports = {
   buildCanonicalRuntimeMap,
   planStacksTree,
   STACKS_SHARED_HOOK_LIBS,
+  resolveStacksSharedHookPythonLibs,
   check,
   // Host Adapter contract names: compile = plan the canonical tree, verify = check.
   compileClaudeMarketplacePackage: ({ root = ROOT } = {}) => planCanonicalTree(root),
