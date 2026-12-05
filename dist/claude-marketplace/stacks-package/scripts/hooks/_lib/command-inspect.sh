@@ -85,7 +85,7 @@ dhpk_command_is_trivial() {
         sh|bash|dash|zsh|ksh|ash|mksh|rbash|yash|posh|fish|busybox|\
         env|sudo|doas|nohup|nice|timeout|time|stdbuf|ionice|setsid|chroot|nsenter|unshare|su|runuser|script|sg|flock|watch|xargs|find|\
         chrt|taskset|numactl|fakeroot|systemd-run|xvfb-run|dbus-run-session|firejail|unbuffer|eatmydata|faketime|prlimit|pkexec|valgrind|gdb|rlwrap|torsocks|entr|chronic|ts|sem|bwrap|proot|setarch|cgexec|strace|ltrace|parallel|\
-        git|rm|rmdir|chmod|chown|kill|pkill|killall|curl|wget|fetch|tee|dd|cp|mv|ln|install|truncate|\
+        git|rm|rmdir|mkdir|mkfifo|mknod|unlink|chmod|chown|chgrp|chflags|kill|pkill|killall|curl|wget|fetch|tee|dd|cp|mv|ln|install|truncate|touch|\
         cat|head|tail|less|more|tac|nl|od|xxd|hexdump|strings|sed|awk|gawk|mawk|nawk|grep|egrep|fgrep|rg|ag|ack|ripgrep|\
         base64|base32|tar|zip|unzip|gzip|gunzip|bzip2|xz|sort|uniq|cut|paste|join|comm|diff|cmp|tr|fold|fmt|pr|rev|shuf|split|csplit|wc|jq|yq|sqlite3|psql|mysql|openssl|ssh|scp|sftp|rsync|nc|ncat|socat|file|stat|\
         perl|ruby|php|osascript)

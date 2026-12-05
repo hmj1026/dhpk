@@ -55,7 +55,7 @@ When the spec is underspecified — missing target files, ambiguous change inten
 
 ## Edit mechanism
 
-- Change repository files with the Edit, Write, or MultiEdit tool only. The Bash guard refuses visible direct write targets inside the worktree for this role, including `sed -i`, `perl -i`, redirections, and `tee`, across tracked, untracked, ignored, and newly created files.
+- Change repository files with the Edit, Write, or MultiEdit tool only. The Bash guard refuses visible direct write targets inside the worktree for this role, including `sed -i`, Perl in-place edits, redirections, and `tee`, across tracked, untracked, ignored, and newly created files.
 - Put authorized scratch writes and test fixtures outside the worktree. If work requires a repository-writing generator or formatter, identify it for the coordinator to run when authorized.
 - In `Shell-written files:`, list repository files shown by the original tool records as written through Bash, including permitted exceptions, with the applicable authorization. Use `none` when there were no such files; use `UNKNOWN` when the records cannot establish whether a repository file was shell-written.
 

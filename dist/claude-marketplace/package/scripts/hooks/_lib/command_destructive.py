@@ -10,6 +10,7 @@ from command_git_gate import InspectResult, PROCESS_TERMINATION_COMMANDS, norm_p
 import command_shapes
 import credential_policy
 import credential_verdict as verdict
+from command_worker_write import worktree_write_error
 
 DOWNLOADERS = frozenset(('curl', 'wget', 'fetch'))
 EXEC_SINKS = frozenset(('sh', 'bash', 'dash', 'zsh', 'ksh', 'ash', 'mksh', 'rbash', 'fish', 'eval'))
@@ -238,7 +239,7 @@ def _extract_inline_payloads(inspect_res):
     return payloads
 
 
-def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
+def evaluate_guard(command, env, cwd, inspect_res=None, shape=None, agent_type=None):
     """Run credential verdict + unsupported syntax + destructive command patterns.
 
     `shape` is an allowlisted command shape (#1682, ADR 0046); when its own proof holds it replaces the
@@ -315,5 +316,9 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None):
         for m in re.finditer(r'(?:^|\s)>>?\s*\|?\s*([^\s;&|()\'"]+)', code):
             if _env_target_is_secret(m.group(1)):
                 return 2, f'[bash-guard] blocked: writing to .env via shell redirection/tee ({m.group(1)}).\n'
+
+    worker_write_err = worktree_write_error(inspect_res, agent_type, env)
+    if worker_write_err:
+        return 2, worker_write_err + '\n'
 
     return 0, ''

@@ -107,6 +107,7 @@ def _run(mode, marker, cmd_env):
     else:
         obj, command = _read_payload()
     cwd = _payload_cwd(obj)
+    agent_type = obj.get('agent_type') if isinstance(obj, dict) else None
 
     # (#1682, ADR 0046) An exact allowlisted shape. A runner here-document body is interpreter code:
     # every gate judges only the runner line, and the guard checks the body like a `-c` code string.
@@ -131,7 +132,7 @@ def _run(mode, marker, cmd_env):
         production_ssh_err = evaluate_production_ssh(env, inspect_res, cwd)
 
     if mode == 'guard':
-        rc, err = evaluate_guard(command, env, cwd, inspect_res, shape)
+        rc, err = evaluate_guard(command, env, cwd, inspect_res, shape, agent_type)
         if production_ssh_err:
             err = production_ssh_err + '\n' + err
             rc = 2
@@ -159,7 +160,7 @@ def _run(mode, marker, cmd_env):
         return 0
 
     if mode == 'dispatch':
-        guard_rc, guard_err = evaluate_guard(command, env, cwd, inspect_res, shape)
+        guard_rc, guard_err = evaluate_guard(command, env, cwd, inspect_res, shape, agent_type)
         if production_ssh_err:
             guard_err = production_ssh_err + '\n' + guard_err
             guard_rc = 2
