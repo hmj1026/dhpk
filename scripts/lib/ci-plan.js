@@ -6,6 +6,7 @@ const { execFileSync } = require('node:child_process');
 
 const { findTests } = require('../../tests/run-all');
 const { SURFACE_OWNERS } = require('./platform-provenance');
+const { MINIMUM_RUNNER_WAIT_MS, classifyJobOutcome } = require('./ci-runner-recovery');
 
 const JOBS = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'release-rehearsal', 'lint']);
 const LIGHT_REQUIRED = Object.freeze(['preflight', 'validate', 'lint']);
@@ -35,6 +36,7 @@ const SHARED_CORE_FILES = Object.freeze([
   'scripts/ci/ci-plan.js',
   'scripts/ci/verify-test-shards.js',
   'scripts/lib/ci-plan.js',
+  'scripts/lib/ci-runner-recovery.js',
 ]);
 // Light plans skip the full validate job, so they check the retained generated
 // Claude marketplace package when canonical docs/content edits may affect it.
@@ -162,7 +164,7 @@ function selectedOwners(files, availableTests, classification, companionRouting)
     const declaration = declarations.get(file);
     const category = categoryFor(file);
     if (declaration && declaration.kind === 'wording' && (category === 'content' || category === 'metadata' || boundedCompanions.has(file))) continue;
-    if (/^(?:tests\/run-all\.js|tests\/_lib\/|scripts\/hooks\/_lib\/|scripts\/ci\/verify-test-shards\.js|scripts\/lib\/ci-plan\.js|scripts\/lib\/(?:provider-adapter|dispatch(?:\.js|-)|runner-utils|marketplace-host-publication|standalone-package-assets|workflow-package-closure)\.js|scripts\/ci\/ci-plan\.js|\.github\/workflows\/)/i.test(file)) {
+    if (/^(?:tests\/run-all\.js|tests\/_lib\/|scripts\/hooks\/_lib\/|scripts\/ci\/verify-test-shards\.js|scripts\/lib\/ci-plan\.js|scripts\/lib\/ci-runner-recovery\.js|scripts\/lib\/(?:provider-adapter|dispatch(?:\.js|-)|runner-utils|marketplace-host-publication|standalone-package-assets|workflow-package-closure)\.js|scripts\/ci\/ci-plan\.js|\.github\/workflows\/)/i.test(file)) {
       unmapped = true;
       continue;
     }
@@ -510,15 +512,83 @@ function validateCiPlan(plan, expected = {}) {
   return { ok: errors.length === 0, errors };
 }
 
-function verifyCiResults(plan, results, expected = {}) {
+function evidenceForJob(runnerEvidence, job, status) {
+  const value = runnerEvidence && runnerEvidence.jobs && runnerEvidence.jobs[job];
+  const candidates = Array.isArray(value) ? value : value ? [value] : [];
+  return candidates.find((entry) => entry && entry.conclusion === status)
+    || candidates.find((entry) => entry && !['success', 'skipped'].includes(entry.conclusion))
+    || candidates[0]
+    || null;
+}
+
+function runnerError(job, status, runnerEvidence) {
+  const jobEvidence = evidenceForJob(runnerEvidence, job, status);
+  if (!jobEvidence) return null;
+  const classification = classifyJobOutcome(jobEvidence, { superseded: runnerEvidence.superseded });
+  const runId = runnerEvidence.runId;
+  if (classification === 'never_started') {
+    const rerun = runId ? `; full-run rerun command: gh run rerun ${runId}` : '';
+    const minWaitMinutes = Math.round(MINIMUM_RUNNER_WAIT_MS / 60000);
+    return {
+      code: 'RUNNER_NEVER_STARTED',
+      classification,
+      message: `required job ${job} never started (cancelled after at least ${minWaitMinutes} minutes with zero steps and no runner)${rerun}`,
+    };
+  }
+  if (classification === 'superseded') {
+    return {
+      code: 'RUNNER_JOB_SUPERSEDED',
+      classification,
+      message: `required job ${job} was cancelled before a runner started because this run was superseded`,
+    };
+  }
+  if (classification === 'cancelled_before_start') {
+    return {
+      code: 'RUNNER_START_NOT_CONFIRMED',
+      classification,
+      message: `required job ${job} was cancelled before runner starvation could be confirmed`,
+    };
+  }
+  if (classification === 'failed') {
+    return {
+      code: 'REQUIRED_JOB_RAN_AND_FAILED',
+      classification,
+      message: `required job ${job} ran or had a runner and ended ${jobEvidence.conclusion || status}`,
+    };
+  }
+  if (classification === 'skipped') {
+    return {
+      code: 'REQUIRED_JOB_SKIPPED',
+      classification,
+      message: `required job ${job} reported skipped and has no success evidence`,
+    };
+  }
+  return {
+    code: 'REQUIRED_JOB_STATE_UNKNOWN',
+    classification,
+    message: `required job ${job} has no classifiable execution evidence (reported ${status || 'missing'})`,
+  };
+}
+
+function verifyCiResults(plan, results, expected = {}, runnerEvidence = null) {
   const errors = [];
+  const errorDetails = [];
   const planValidation = validateCiPlan(plan, expected);
-  if (!planValidation.ok) return { ok: false, errors: planValidation.errors };
+  if (!planValidation.ok) return { ok: false, errors: planValidation.errors, errorDetails };
   const statuses = results && typeof results === 'object' ? results : {};
-  for (const job of plan.requiredJobs) if (statuses[job] !== 'success') errors.push(`required job ${job} is ${statuses[job] || 'missing'}`);
+  for (const job of plan.requiredJobs) {
+    if (statuses[job] === 'success') continue;
+    const detail = runnerError(job, statuses[job], runnerEvidence);
+    if (detail) {
+      errorDetails.push({ ...detail, job });
+      errors.push(`[${detail.code}] ${detail.message}`);
+    } else {
+      errors.push(`required job ${job} is ${statuses[job] || 'missing'}`);
+    }
+  }
   for (const job of plan.skippedJobs) if (statuses[job] !== 'skipped') errors.push(`skipped job ${job} must report skipped`);
   for (const job of Object.keys(statuses)) if (!JOBS.includes(job)) errors.push(`unknown job result ${job}`);
-  return { ok: errors.length === 0, errors };
+  return { ok: errors.length === 0, errors, errorDetails };
 }
 
 module.exports = { JOBS, classifyChangedPaths, createCiPlan, validateCiPlan, verifyCiResults, loadClassification, categoryFor, packageSurfacesForFiles, companionRoutingForFiles };
