@@ -16,6 +16,7 @@ const {
   expectedCursorPolicyBody,
   cleanCheckoutReport,
   verifyDirectoryPlugin,
+  verifyStacksCommandGatePackages,
 } = require('../scripts/ci/verify-platform-packages');
 
 const ROOT = path.join(__dirname, '..');
@@ -300,6 +301,10 @@ test('Directory Plugin built from the committed tree passes conformance and clau
   const result = verifyDirectoryPlugin({ root: ROOT });
   assert.deepStrictEqual(result.errors, []);
   assert.strictEqual(result.conformance, 'PASS');
+});
+
+test('package verifier smoke checks the isolated command gate in both Stacks packages', () => {
+  assert.deepStrictEqual(verifyStacksCommandGatePackages({ root: ROOT }), []);
 });
 
 test('directory verification fails when the required dhpk-lite package is missing', () => {
