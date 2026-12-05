@@ -6,7 +6,7 @@ import posixpath
 import re
 import shlex
 
-from command_git_gate import InspectResult, norm_path
+from command_git_gate import InspectResult, PROCESS_TERMINATION_COMMANDS, norm_path
 import command_shapes
 import credential_policy
 import credential_verdict as verdict
@@ -168,10 +168,13 @@ def _check_process_termination_segment(seg):
     """Limit local process termination to one literal positive PID with the default signal."""
     if seg.via_ssh:
         return ''
-    if seg.cmd_name in ('pkill', 'killall'):
-        return PROCESS_TERMINATION_MESSAGE
-    if seg.cmd_name != 'kill':
+    cmd_name = seg.cmd_name.lower()
+    if cmd_name not in PROCESS_TERMINATION_COMMANDS:
         return ''
+    if seg.via_xargs:
+        return PROCESS_TERMINATION_MESSAGE
+    if cmd_name in ('pkill', 'killall'):
+        return PROCESS_TERMINATION_MESSAGE
 
     args = seg.words[seg.head_index + 1:]
     if len(args) != 1:

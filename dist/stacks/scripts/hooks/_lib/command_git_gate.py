@@ -15,6 +15,7 @@ from credential_code import (
     COMMAND_LONG_OPTIONS,
     DATA_PRODUCERS,
     DIRECTORY_SAFE_OPTIONS,
+    FLOCK_VALUE_OPTIONS,
     GETOPT_VALUE_LETTERS,
     LONG_VALUE_OPTIONS,
     RELOCATING_WRAPPERS,
@@ -32,6 +33,7 @@ from credential_shell import ASSIGNMENT, EXEC_WRAPPERS, Token, lex, xargs_comman
 
 DEFAULT_PROTECTED_BRANCHES = ('main', 'master', 'develop', 'release/*', 'hotfix/*')
 GATED_GIT_VERBS = frozenset(('commit', 'merge', 'rebase', 'cherry-pick', 'reset', 'push'))
+PROCESS_TERMINATION_COMMANDS = frozenset(('kill', 'pkill', 'killall'))
 _RELOC_ASSIGN_RE = re.compile(
     r'^(?:GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY|GIT_ALTERNATE_OBJECT_DIRECTORIES|'
     r'GIT_CONFIG|GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_COMMON_DIR)\+?='
@@ -1122,7 +1124,7 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                     continue
             stop_fail = True
             return {
-                'head_idx': k,
+                'head_idx': xi if xi < n else None,
                 'quoted_wrapper': quoted_wrapper,
                 'via_xargs': via_xargs,
                 'stop_fail': stop_fail,
@@ -3453,6 +3455,35 @@ def inspect_command(command, cwd):
 
             # Check unmodelled wrapper / xargs -I before git (only block mutating/unknown git or --no-verify)
             if info.get('stop_fail') and words:
+                if not via_ssh:
+                    if info.get('via_xargs'):
+                        process_indices = [info.get('head_idx')]
+                    else:
+                        # An unmodelled wrapper has no trusted executable boundary. Fail closed
+                        # when its command text names a process-termination command.
+                        process_indices = range(1, len(words))
+                    process_pos = next((
+                        idx_w for idx_w in process_indices
+                        if idx_w is not None and idx_w < len(words)
+                        and posixpath.basename(words[idx_w].value).lower() in PROCESS_TERMINATION_COMMANDS
+                    ), None)
+                    if process_pos is not None:
+                        process_words = words[process_pos:]
+                        process_name = posixpath.basename(process_words[0].value).lower()
+                        result.segments.append(SegmentInfo(
+                            tokens=process_words,
+                            words=process_words,
+                            raw_words=process_words,
+                            redirects=[],
+                            head_index=0,
+                            cmd_name=process_name,
+                            cwd=seg_cwd,
+                            cwd_state='unresolved',
+                            pipeline_id=pipe_id,
+                            in_pipeline=(sep in PIPE_SEPARATORS),
+                            via_xargs=info.get('via_xargs', False),
+                            via_ssh=via_ssh,
+                        ))
                 git_pos = next((idx_w for idx_w, w_tok in enumerate(words) if posixpath.basename(w_tok.value) == 'git'), None)
                 if git_pos is not None:
                     inv, dyn_sub, trans_flag, not_lit = _parse_git_invocation(
@@ -3905,6 +3936,14 @@ def inspect_command(command, cwd):
                     gp = next((idx_w for idx_w, wt in enumerate(rest) if posixpath.basename(wt.value) == 'git'), None)
                     if gp is not None:
                         nested.append(' '.join(shlex.quote(w.value) for w in rest[gp:]))
+                    else:
+                        lock_idx = 0
+                        while lock_idx < len(rest) and rest[lock_idx].value.startswith('-'):
+                            lock_option = rest[lock_idx].value
+                            lock_idx += 2 if lock_option in FLOCK_VALUE_OPTIONS else 1
+                        command_idx = lock_idx + 1
+                        if command_idx < len(rest):
+                            nested.append(' '.join(shlex.quote(w.value) for w in rest[command_idx:]))
             elif cmd_name == 'watch':
                 wc = command_code('watch', rest)['shell_code']
                 if wc:
