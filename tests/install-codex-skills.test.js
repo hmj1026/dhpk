@@ -10,6 +10,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const {
+  projectCodexInstall,
+  flowDriveOracleMessage,
+} = require('./_lib/flow-drive-published-files');
 const fixtures = require('./_lib/install-codex-skills-fixtures');
 
 const {
@@ -606,6 +610,16 @@ test('successful update emits no deprecation warning and preserves UTC receipt t
   }
 });
 
+function collectRelativeFiles(root, prefix = '') {
+  const files = [];
+  for (const entry of fs.readdirSync(path.join(root, prefix), { withFileTypes: true })) {
+    const relative = path.posix.join(prefix, entry.name);
+    if (entry.isDirectory()) files.push(...collectRelativeFiles(root, relative));
+    else files.push(relative);
+  }
+  return files.sort();
+}
+
 test('Codex sync installs Flow Drive as instructions without a transport runtime', () => {
   const scratch = projectRoot();
   try {
@@ -620,10 +634,28 @@ test('Codex sync installs Flow Drive as instructions without a transport runtime
     assert.ok(!receipt.managed_entries.skills['dhpk-cli-dispatch-context']);
     assert.ok(!receipt.managed_entries.skills['dhpk-cli-transport']);
     assert.ok(receipt.emittedStableIds.includes('flow-drive'));
+    const expectedFlowDrive = projectCodexInstall();
     const flowDrive = path.join(scratch, '.agents/skills/flow-drive');
-    assert.deepStrictEqual(fs.readdirSync(flowDrive).sort(), ['SKILL.md', 'agents', 'distribution.yaml', 'references']);
-    assert.deepStrictEqual(fs.readdirSync(path.join(flowDrive, 'agents')), ['openai.yaml']);
-    assert.deepStrictEqual(fs.readdirSync(path.join(flowDrive, 'references')).sort(), ['migration.md', 'production-diagnosability.md']);
+    assert.deepStrictEqual(
+      fs.readdirSync(flowDrive).sort(),
+      expectedFlowDrive.topLevelEntries,
+      flowDriveOracleMessage('Codex install entries'),
+    );
+    assert.deepStrictEqual(
+      fs.readdirSync(path.join(flowDrive, 'agents')).sort(),
+      expectedFlowDrive.agentEntries,
+      flowDriveOracleMessage('Codex install agents'),
+    );
+    assert.deepStrictEqual(
+      fs.readdirSync(path.join(flowDrive, 'references')).sort(),
+      expectedFlowDrive.referenceEntries,
+      flowDriveOracleMessage('Codex install references'),
+    );
+    assert.deepStrictEqual(
+      collectRelativeFiles(flowDrive),
+      expectedFlowDrive.files,
+      flowDriveOracleMessage('Codex install file tree'),
+    );
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

@@ -4,18 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { withIsolatedSkill } = require('./_lib/skill-directory-isolation');
+const {
+  projectSourceTree,
+  flowDriveOracleMessage,
+} = require('./_lib/flow-drive-published-files');
 const { validatePortableSkillMetadata } = require('../scripts/lib/portable-skill-metadata');
 const { extractMetadata } = require('../scripts/ci/_lib/frontmatter');
 
 const ROOT = path.join(__dirname, '..');
 const FLOW_DRIVE = path.join(ROOT, 'skills', 'flow-drive');
-const REQUIRED_FILES = [
-  'SKILL.md',
-  'agents/openai.yaml',
-  'distribution.yaml',
-  'references/migration.md',
-  'references/production-diagnosability.md',
-];
 
 function physicalFiles(root, prefix = '') {
   const files = [];
@@ -35,7 +32,11 @@ function physicalFiles(root, prefix = '') {
 test('the relocated Flow Drive directory is complete without executable runtime or checkout resources', () => {
   withIsolatedSkill({ source: FLOW_DRIVE }, (context) => {
     assert.notStrictEqual(context.skillDir, fs.realpathSync(FLOW_DRIVE), 'the consumer copy is a distinct directory');
-    assert.deepStrictEqual(physicalFiles(context.skillDir).sort(), [...REQUIRED_FILES].sort());
+    assert.deepStrictEqual(
+      physicalFiles(context.skillDir).sort(),
+      projectSourceTree(),
+      flowDriveOracleMessage('relocated source tree'),
+    );
 
     const skill = fs.readFileSync(path.join(context.skillDir, 'SKILL.md'), 'utf8');
     const portable = validatePortableSkillMetadata(skill);
