@@ -3,8 +3,7 @@
 
 import re
 
-from command_git_gate import OUTPUT_REDIRECT_OPS, inspect_command, parse_ssh_options
-from credential_shell import lex
+from command_git_gate import inspect_command, parse_ssh_options
 
 
 GLOBAL_ENV = 'DHPK_GLOBAL_OPTION_PRODUCTION_SSH_HOSTS'
@@ -41,7 +40,6 @@ _READ_COMMANDS = frozenset((
     'sort', 'ss', 'stat', 'systemctl', 'tail', 'test', 'true', 'uniq', 'uptime',
     'wc', 'zcat', 'zgrep', 'find', ':', '[',
 ))
-_OUTPUT_REDIRECTS = OUTPUT_REDIRECT_OPS | frozenset(('<>',))
 _MAX_REMOTE_DEPTH = 16
 
 _AWK_REGEX_KEYWORDS = frozenset((
@@ -151,26 +149,6 @@ def _ssh_target_and_command(segment):
 
 def _args(segment):
     return segment.words[segment.head_index + 1:]
-
-
-def _has_output_redirect(segment):
-    return any(operator in _OUTPUT_REDIRECTS for operator, _fd, _target in segment.redirects)
-
-
-def _remote_text_has_output_redirect(text, depth=0):
-    """Fail-closed check for any output-redirect operator in remote command text or nested bodies."""
-    if depth > _MAX_REMOTE_DEPTH:
-        return True
-    try:
-        lexed = lex(text)
-    except (ValueError, RecursionError):
-        return True
-    if any(token.operator and token.value in _OUTPUT_REDIRECTS for token in lexed.tokens):
-        return True
-    for body in (*lexed.bodies, *lexed.executed_bodies):
-        if _remote_text_has_output_redirect(body, depth + 1):
-            return True
-    return False
 
 
 def _is_dynamic_token(word):
@@ -844,8 +822,6 @@ def _segment_is_readonly(segment):
         return False
     if not segment.words or segment.words[0].value != segment.cmd_name:
         return False
-    if _has_output_redirect(segment):
-        return False
     args = _args(segment)
     command = segment.cmd_name
     if command == 'systemctl':
@@ -887,6 +863,12 @@ def _evaluate_ssh_segments(hosts, inspect_result, cwd, depth=0, seen=None):
         segment for segment in inspect_result.segments
         if segment.cmd_name == 'ssh'
     ]
+    ssh_segments.extend(
+        segment
+        for wrapper in inspect_result.unmodelled_wrappers
+        for segment in wrapper.inner_segments
+        if segment.cmd_name == 'ssh'
+    )
     for segment in ssh_segments:
         if segment.unmodelled_wrapper or segment.via_xargs:
             return _readonly_error('SSH invoked via an unmodelled wrapper or xargs cannot be classified')
@@ -911,9 +893,9 @@ def _evaluate_ssh_segments(hosts, inspect_result, cwd, depth=0, seen=None):
             continue
         if not remote_command:
             return _readonly_error('interactive SSH sessions to configured production hosts are blocked')
-        if _remote_text_has_output_redirect(remote_command):
-            return _readonly_error('remote output redirection is not allowed')
         remote = inspect_command(remote_command, cwd)
+        if any(redirect.writes_output for redirect in remote.redirects):
+            return _readonly_error('remote output redirection is not allowed')
         if remote.unsupported or remote.has_unmodelled_wrapper or not remote.segments:
             return _readonly_error('the remote SSH command could not be classified as read-only')
         if any(not _segment_is_readonly(child) for child in remote.segments):
@@ -927,6 +909,12 @@ def evaluate_production_ssh(env, inspect_result, cwd):
         segment for segment in inspect_result.segments
         if segment.cmd_name == 'ssh'
     ]
+    ssh_segments.extend(
+        segment
+        for wrapper in inspect_result.unmodelled_wrappers
+        for segment in wrapper.inner_segments
+        if segment.cmd_name == 'ssh'
+    )
     if not ssh_segments:
         return ''
     hosts, malformed = _configured_hosts(env)

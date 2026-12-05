@@ -129,19 +129,55 @@ class SegmentInfo:
     unmodelled_wrapper: bool = False
 
 
+@dataclass(frozen=True)
+class RedirectRecord:
+    operator: str
+    fd: str
+    target: Token
+    cwd: str
+    cwd_state: str
+    via_ssh: bool
+
+    @property
+    def writes_output(self):
+        return self.operator in OUTPUT_REDIRECT_OPS
+
+
+@dataclass(frozen=True)
+class UnmodelledWrapperRecord:
+    wrapper_name: str
+    wrapper_words: tuple
+    via_xargs: bool
+    xargs_replace: str
+    xargs_operands: tuple
+    cwd: str
+    cwd_state: str
+    via_ssh: bool
+    redirects: tuple
+    inner_segments: tuple
+    stop_fail: bool
+    unmodelled_wrapper: bool
+
+    @property
+    def inner_segment(self):
+        return self.inner_segments[0] if self.inner_segments else None
+
+
 @dataclass
 class InspectResult:
     segments: list = field(default_factory=list)
-    extra_segments: list = field(default_factory=list)
     redirects: list = field(default_factory=list)
+    unmodelled_wrappers: list = field(default_factory=list)
     git_ops: list = field(default_factory=list)
     unsupported: str = ''
     dynamic_no_verify: bool = False
-    has_redirect_write: list = field(default_factory=list)
     pipeline_commands: dict = field(default_factory=dict)
     executable_texts: list = field(default_factory=list)
-    has_unmodelled_wrapper: bool = False
     session_cwd: str = ''
+
+    @property
+    def has_unmodelled_wrapper(self):
+        return bool(self.unmodelled_wrappers)
 
 
 SSH_VALUE_OPTIONS = frozenset('BbcDEeFIiJLlmOopQRSWw')
@@ -1114,6 +1150,8 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                 'stop_fail': True,
                 'unmodelled_wrapper': True,
                 'xargs_replace': None,
+                'wrapper_name': base,
+                'wrapper_index': k,
                 'used_command_p': used_command_p,
                 'cdpath': cdpath,
                 'cwd': cwd,
@@ -1167,6 +1205,8 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                     'stop_fail': True,
                     'unmodelled_wrapper': bad_xopt,
                     'xargs_replace': xrep,
+                    'wrapper_name': base,
+                    'wrapper_index': k,
                     'used_command_p': used_command_p,
                     'cdpath': cdpath,
                     'cwd': cwd,
@@ -1188,6 +1228,8 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                 'stop_fail': stop_fail,
                 'unmodelled_wrapper': False,
                 'xargs_replace': None,
+                'wrapper_name': base,
+                'wrapper_index': k,
                 'used_command_p': used_command_p,
                 'cdpath': cdpath,
                 'cwd': cwd,
@@ -1247,6 +1289,7 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                     'env_split_tail': words[split_end:],
                 }
         # Skip wrapper and its options
+        wrapper_index = k
         k += 1
         allow_assign = (base == 'env')
         if base in RELOCATING_WRAPPERS:
@@ -1290,6 +1333,7 @@ def _unwrap_segment_head(words, start_cwd, start_state):
                 return {
                     'head_idx': k, 'quoted_wrapper': quoted_wrapper, 'via_xargs': via_xargs,
                     'stop_fail': True, 'unmodelled_wrapper': True, 'xargs_replace': None,
+                    'wrapper_name': base, 'wrapper_index': wrapper_index,
                     'used_command_p': used_command_p,
                     'cdpath': cdpath, 'cwd': cwd, 'cwd_state': 'unresolved',
                     'assigns': assigns, 'git_env_relocated': git_env_relocated,
@@ -3597,15 +3641,16 @@ def inspect_command(command, cwd):
                     elif from_rhs:
                         unify_segments_from(g_start, g_pid)
 
+            segment_redirects = []
             if redirects:
                 if closed_redirect_cwd is not None and not words:
                     r_cwd, r_state = closed_redirect_cwd
                 else:
                     r_cwd, r_state = info['cwd'], info['cwd_state']
                 for r_op, r_fd, r_tok in redirects:
-                    result.redirects.append((r_op, r_fd, r_tok, r_cwd, r_state, via_ssh))
-                    if r_op in OUTPUT_REDIRECT_OPS:
-                        result.has_redirect_write.append((r_tok, r_cwd, r_state))
+                    record = RedirectRecord(r_op, r_fd, r_tok, r_cwd, r_state, via_ssh)
+                    result.redirects.append(record)
+                    segment_redirects.append(record)
 
             if info.get('env_split_payload') is not None:
                 split_text = re.sub(r'\\_', ' ', info['env_split_payload'])
@@ -3643,9 +3688,13 @@ def inspect_command(command, cwd):
                 if fed:
                     walk_text(fed, '', 'unresolved', depth + 1, via_ssh=via_ssh)
 
-            # Check unmodelled wrapper / xargs -I before git (only block mutating/unknown git or --no-verify)
-            if info.get('stop_fail') and words:
-                result.has_unmodelled_wrapper = True
+            # Keep every fail-closed wrapper decision and its visible inner context together.
+            if (info.get('stop_fail') or info.get('unmodelled_wrapper')) and words:
+                wrapper_inner_segments = []
+                wrapper_xargs_operands = (
+                    _xargs_producer_operands(raw_segments, idx_seg, in_rhs_pipe, redirects)
+                    if info.get('via_xargs') else ()
+                )
                 if not via_ssh:
                     if info.get('via_xargs'):
                         process_indices = [info.get('head_idx')]
@@ -3661,7 +3710,7 @@ def inspect_command(command, cwd):
                     if process_pos is not None:
                         process_words = words[process_pos:]
                         process_name = posixpath.basename(process_words[0].value).lower()
-                        result.segments.append(SegmentInfo(
+                        wrapper_inner_segments.append(SegmentInfo(
                             tokens=process_words,
                             words=process_words,
                             raw_words=process_words,
@@ -3679,7 +3728,7 @@ def inspect_command(command, cwd):
                         ))
                 ssh_pos = next((idx_w for idx_w, w_tok in enumerate(words) if posixpath.basename(w_tok.value) == 'ssh'), None)
                 if ssh_pos is not None:
-                    result.segments.append(SegmentInfo(
+                    wrapper_inner_segments.append(SegmentInfo(
                         tokens=seg_tokens,
                         words=words,
                         raw_words=words,
@@ -3700,7 +3749,7 @@ def inspect_command(command, cwd):
                     prev_words, _prev_re = _extract_words_and_redirects(raw_segments[idx_seg - 1][0])
                     produced = _visible_producer_text(prev_words)
                     if re.search(r'(?:^|[/\s])ssh(?:[/\s]|$)', produced):
-                        result.segments.append(SegmentInfo(
+                        wrapper_inner_segments.append(SegmentInfo(
                             tokens=seg_tokens,
                             words=words,
                             raw_words=words,
@@ -3717,6 +3766,7 @@ def inspect_command(command, cwd):
                             unmodelled_wrapper=True,
                             stream_index=len(result.segments),
                         ))
+                # Check unmodelled wrapper / xargs -I before git (only block mutating/unknown git or --no-verify)
                 git_pos = next((idx_w for idx_w, w_tok in enumerate(words) if posixpath.basename(w_tok.value) == 'git'), None)
                 if git_pos is not None:
                     inv, dyn_sub, trans_flag, not_lit = _parse_git_invocation(
@@ -3744,57 +3794,79 @@ def inspect_command(command, cwd):
                                 sub='commit', repo='', repo_state='unresolved', no_verify=2, exempt=0,
                             ))
                             break
-                if not via_ssh:
-                    extra_idx = None
-                    extra_words = words
-                    extra_cwd = seg_cwd
-                    extra_state = seg_state
-                    extra_xargs_ops = (
-                        _xargs_producer_operands(raw_segments, idx_seg, in_rhs_pipe, redirects)
-                        if info.get('via_xargs') else ()
-                    )
-                    if info.get('xargs_replace') and hidx is not None and hidx < len(words):
-                        extra_idx = hidx
-                    else:
-                        scan_from = 0
-                        while scan_from < len(words) and (
-                            ASSIGNMENT.match(words[scan_from].value)
-                            or words[scan_from].value in PREFIX_KEYWORDS
-                        ):
-                            scan_from += 1
-                        if scan_from < len(words):
-                            base_w = posixpath.basename(words[scan_from].value)
-                            if base_w in EXTRA_EXEC_WRAPPERS or base_w in ALL_WRAPPERS or base_w == 'xargs':
-                                extra_idx = _find_unmodelled_inner_head(words, scan_from + 1)
-                            elif hidx is not None and hidx < len(words):
-                                extra_idx = hidx
-                    if extra_idx is not None and extra_idx < len(extra_words):
-                        sub_info = _unwrap_segment_head(extra_words[extra_idx:], extra_cwd, extra_state)
-                        if sub_info.get('head_idx') is not None:
-                            extra_idx = extra_idx + sub_info['head_idx']
-                            extra_cwd = sub_info['cwd']
-                            extra_state = sub_info['cwd_state']
-                        if extra_idx < len(extra_words):
-                            extra_cmd = posixpath.basename(extra_words[extra_idx].value)
-                            result.extra_segments.append(SegmentInfo(
-                                tokens=seg_tokens,
-                                words=extra_words,
-                                raw_words=extra_words,
-                                redirects=redirects,
-                                head_index=extra_idx,
-                                cmd_name=extra_cmd,
-                                cwd=extra_cwd,
-                                cwd_state=extra_state,
-                                pipeline_id=pipe_id,
-                                in_pipeline=(sep in PIPE_SEPARATORS),
-                                has_quoted_wrapper=info['quoted_wrapper'],
-                                via_xargs=info['via_xargs'],
-                                via_ssh=via_ssh,
-                                find_roots=find_roots,
-                                xargs_operands=extra_xargs_ops,
-                                xargs_replace=info.get('xargs_replace') or '',
-                                is_shell_script=(extra_cmd in SHELLS),
-                            ))
+
+                extra_idx = None
+                extra_words = words
+                extra_cwd = seg_cwd
+                extra_state = seg_state
+                if info.get('xargs_replace') and hidx is not None and hidx < len(words):
+                    extra_idx = hidx
+                else:
+                    scan_from = 0
+                    while scan_from < len(words) and (
+                        ASSIGNMENT.match(words[scan_from].value)
+                        or words[scan_from].value in PREFIX_KEYWORDS
+                    ):
+                        scan_from += 1
+                    if scan_from < len(words):
+                        base_w = posixpath.basename(words[scan_from].value)
+                        if base_w in EXTRA_EXEC_WRAPPERS or base_w in ALL_WRAPPERS or base_w == 'xargs':
+                            extra_idx = _find_unmodelled_inner_head(words, scan_from + 1)
+                        elif hidx is not None and hidx < len(words):
+                            extra_idx = hidx
+                wrapper_index = info.get('wrapper_index', 0)
+                wrapper_index = wrapper_index if wrapper_index is not None else 0
+                if via_ssh and extra_idx is None:
+                    extra_idx = _find_unmodelled_inner_head(words, wrapper_index + 1)
+                if extra_idx is not None and extra_idx < len(extra_words):
+                    sub_info = _unwrap_segment_head(extra_words[extra_idx:], extra_cwd, extra_state)
+                    if sub_info.get('head_idx') is not None:
+                        extra_idx = extra_idx + sub_info['head_idx']
+                        extra_cwd = sub_info['cwd']
+                        extra_state = sub_info['cwd_state']
+                    if extra_idx < len(extra_words):
+                        extra_cmd = posixpath.basename(extra_words[extra_idx].value)
+                        wrapper_inner_segments.append(SegmentInfo(
+                            tokens=seg_tokens,
+                            words=extra_words,
+                            raw_words=extra_words,
+                            redirects=redirects,
+                            head_index=extra_idx,
+                            cmd_name=extra_cmd,
+                            cwd=extra_cwd,
+                            cwd_state=extra_state,
+                            pipeline_id=pipe_id,
+                            in_pipeline=(sep in PIPE_SEPARATORS),
+                            has_quoted_wrapper=info['quoted_wrapper'],
+                            via_xargs=info['via_xargs'],
+                            via_ssh=via_ssh,
+                            find_roots=find_roots,
+                            xargs_operands=wrapper_xargs_operands,
+                            xargs_replace=info.get('xargs_replace') or '',
+                            is_shell_script=(extra_cmd in SHELLS),
+                        ))
+
+                wrapper_name = info.get('wrapper_name') or posixpath.basename(words[wrapper_index].value)
+                inner_start = extra_idx if extra_idx is not None else hidx
+                wrapper_words = (
+                    tuple(words[wrapper_index:])
+                    if inner_start is None or inner_start < wrapper_index
+                    else tuple(words[wrapper_index:inner_start])
+                )
+                result.unmodelled_wrappers.append(UnmodelledWrapperRecord(
+                    wrapper_name=wrapper_name,
+                    wrapper_words=wrapper_words,
+                    via_xargs=info.get('via_xargs', False),
+                    xargs_replace=info.get('xargs_replace') or '',
+                    xargs_operands=tuple(wrapper_xargs_operands),
+                    cwd=seg_cwd,
+                    cwd_state=seg_state,
+                    via_ssh=via_ssh,
+                    redirects=tuple(segment_redirects),
+                    inner_segments=tuple(wrapper_inner_segments),
+                    stop_fail=info.get('stop_fail', False),
+                    unmodelled_wrapper=bool(info.get('unmodelled_wrapper') or info.get('stop_fail')),
+                ))
                 finish_segment_boundary()
                 continue
 
