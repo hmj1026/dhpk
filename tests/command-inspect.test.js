@@ -96,6 +96,7 @@ print(json.dumps({
             'cwd': segment.cwd,
             'cwd_state': segment.cwd_state,
             'via_ssh': segment.via_ssh,
+            'unmodelled_wrapper': segment.unmodelled_wrapper,
         } for segment in wrapper.inner_segments],
         'inner_segment': ({
             'cmd_name': wrapper.inner_segment.cmd_name,
@@ -279,7 +280,7 @@ test('InspectResult redirect records retain targets, cwd, and SSH context', () =
   ];
 
   for (const [command, cwd, cwdState, viaSsh] of cases) {
-    const got = redirectRecords(command, cwd || '/session');
+    const got = redirectRecords(command, '/session');
     assert.strictEqual(got.unsupported, '', command);
     assert.deepStrictEqual(got.redirects, [{
       operator: '>',
@@ -289,6 +290,23 @@ test('InspectResult redirect records retain targets, cwd, and SSH context', () =
       cwd_state: cwdState,
       via_ssh: viaSsh,
     }], command);
+  }
+});
+
+test('output redirects keep process substitutions, dangling targets, and uncalled function bodies', () => {
+  for (const command of [
+    "ssh prod 'echo hi > >(cat)'",
+    "ssh prod 'exec > >(cat)'",
+    "ssh prod 'echo hi 2> >(cat)'",
+    "ssh prod 'echo hi >& >(cat)'",
+    "ssh prod 'echo hi >'",
+    "ssh prod 'echo hi >|'",
+    "ssh prod 'f() { echo hi > /tmp/x; }; echo ok'",
+    "ssh prod 'function f { echo hi > /tmp/x; }; echo ok'",
+  ]) {
+    const got = redirectRecords(command);
+    assert.ok(got.redirects.length > 0, command);
+    assert.ok(got.redirects.every((redirect) => redirect.via_ssh), command);
   }
 });
 
@@ -333,6 +351,31 @@ test('InspectResult unmodelled-wrapper records retain wrapper and visible execut
   assert.strictEqual(remote.wrapper_name, 'unbuffer');
   assert.strictEqual(remote.via_ssh, true);
   assert.ok(remote.inner_segments.some((segment) => segment.cmd_name === 'echo' && segment.via_ssh));
+});
+
+test('unmodelled wrapper records preserve chained and numeric-option inner commands', () => {
+  const cases = [
+    ['nice -10 pkill -f node', 'nice', 'pkill', ['nice', '-10']],
+    ['nice -10 ssh prod uptime', 'nice', 'ssh', ['nice', '-10']],
+    ['nohup unbuffer tee README.md', 'unbuffer', 'tee', ['unbuffer']],
+    ['env FOO=1 unbuffer tee README.md', 'unbuffer', 'tee', ['unbuffer']],
+    ['timeout 5 unbuffer sed -i "s/a/b/" README.md', 'unbuffer', 'sed', ['unbuffer']],
+    ['command unbuffer tee README.md', 'unbuffer', 'tee', ['unbuffer']],
+    ['nice -n 5 unbuffer tee README.md', 'unbuffer', 'tee', ['unbuffer']],
+    ['env FOO=1 sudo --chdir=/tmp tee README.md', 'sudo', 'tee', ['sudo', '--chdir=/tmp']],
+    ['nohup nice -10 tee README.md', 'nice', 'tee', ['nice', '-10']],
+  ];
+  for (const [command, wrapperName, innerCommand, wrapperWords] of cases) {
+    const [wrapper] = unmodelledWrapperRecords(command).wrappers;
+    assert.strictEqual(wrapper.wrapper_name, wrapperName, command);
+    assert.deepStrictEqual(wrapper.wrapper_words, wrapperWords, command);
+    assert.deepStrictEqual(
+      wrapper.inner_segments.map((segment) => segment.cmd_name),
+      [innerCommand],
+      command,
+    );
+    assert.strictEqual(wrapper.inner_segments[0].unmodelled_wrapper, true, command);
+  }
 });
 
 test('a quoted > is data, not a redirect', () => {

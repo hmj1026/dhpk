@@ -29,7 +29,7 @@ function isTrivial(command) {
 }
 
 function extraExecWrappers() {
-  const res = spawnSync('python3', ['-c', `
+  const res = spawnSync('python3', ['-B', '-c', `
 import json, sys
 sys.path.insert(0, sys.argv[1])
 from command_git_gate import EXTRA_EXEC_WRAPPERS

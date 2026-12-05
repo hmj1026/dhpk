@@ -1013,18 +1013,47 @@ def _extract_words_and_redirects(tokens):
     """Return (command_words, raw_words, redirects) excluding redirect fd/targets from words."""
     words = []
     redirects = []
-    skip_next = False
+    skip_next = 0
     for idx, tok in enumerate(tokens):
         if skip_next:
-            skip_next = False
+            skip_next -= 1
             continue
         if tok.operator:
-            if tok.value in REDIRECT_OPS and idx + 1 < len(tokens) and not tokens[idx + 1].operator:
+            if tok.value in REDIRECT_OPS:
                 fd = ''
                 if idx > 0 and tokens[idx - 1].descriptor:
                     fd = tokens[idx - 1].value
-                redirects.append((tok.value, fd, tokens[idx + 1]))
-                skip_next = True
+                # Process substitutions are lexed as operators (`>`, `(`, `)`)
+                # rather than one word. Preserve the whole target so output
+                # redirects cannot disappear from the inspection contract.
+                if (idx + 2 < len(tokens) and tokens[idx + 1].operator
+                        and tokens[idx + 1].value in ('>', '<')
+                        and tokens[idx + 2].operator and tokens[idx + 2].value == '('):
+                    depth = 1
+                    end = idx + 3
+                    while end < len(tokens) and depth:
+                        if tokens[end].operator and tokens[end].value == '(':
+                            depth += 1
+                        elif tokens[end].operator and tokens[end].value == ')':
+                            depth -= 1
+                        end += 1
+                    if depth == 0:
+                        target = Token(''.join(t.value for t in tokens[idx + 1:end]))
+                        redirects.append((tok.value, fd, target))
+                        skip_next = end - idx - 1
+                    else:
+                        redirects.append((tok.value, fd, Token('')))
+                elif idx + 1 < len(tokens) and not tokens[idx + 1].operator:
+                    redirects.append((tok.value, fd, tokens[idx + 1]))
+                    skip_next = 1
+                elif (idx + 1 < len(tokens) and tokens[idx + 1].operator
+                      and tokens[idx + 1].value in ('>', '<')):
+                    redirects.append((tok.value, fd, Token('')))
+                    skip_next = 1
+                else:
+                    # A dangling output redirect is syntactically invalid in
+                    # Bash, so retain it as a fail-closed redirect record.
+                    redirects.append((tok.value, fd, Token('')))
             elif idx + 2 < len(tokens) and tok.value == '<<' and tokens[idx + 1].operator and tokens[idx + 1].value == '<':
                 redirects.append(('<<<', '', tokens[idx + 2]))
                 # Skip both `<` and operand
@@ -2685,10 +2714,17 @@ def _find_unmodelled_inner_head(words, start_idx):
                 nxt_base = posixpath.basename(nxt)
                 if nxt.startswith('-'):
                     continue
-                if nxt_base in _SAFE_NON_OPTION_VALUES or nxt_base in ALL_WRAPPERS or nxt_base in SHELLS or nxt_base in _WRITE_VERBS:
+                if (nxt_base in _SAFE_NON_OPTION_VALUES or nxt_base in ALL_WRAPPERS
+                        or nxt_base in SHELLS or nxt_base in _WRITE_VERBS
+                        or nxt_base in PROCESS_TERMINATION_COMMANDS or nxt_base == 'ssh'):
                     return i
+                if re.fullmatch(r'-\d+', val):
+                    continue
                 if val not in _WRAPPER_BOOL_FLAGS or nxt.isdigit() or any(ch in nxt for ch in '/.+:'):
                     i += 1
+            continue
+        if posixpath.basename(val) in ALL_WRAPPERS or posixpath.basename(val) in EXTRA_EXEC_WRAPPERS:
+            i += 1
             continue
         return i
     return None
@@ -3252,6 +3288,7 @@ def inspect_command(command, cwd):
         scope_by_token = {}
         function_tokens = {}
         skip_fn_ranges = []
+        uncalled_function_redirects = []
         # Detect function definitions `name() { ... }`, `name() ( ... )`, `function name { ... }`
         i_tok = 0
         conditional_definitions = []
@@ -3263,6 +3300,14 @@ def inspect_command(command, cwd):
                     note_unsupported('too many function definitions')
                     return
                 skip_fn_ranges.append((i_tok, k))
+                called_later = any(
+                    not token.operator and token.value == fn_name
+                    for token in tokens[k:]
+                )
+                if not called_later:
+                    for body_segment, _body_sep in _split_segments(body_toks):
+                        _body_words, _body_redirects = _extract_words_and_redirects(body_segment)
+                        uncalled_function_redirects.extend(_body_redirects)
                 preceding_command = tokens[i_tok - 2].value if i_tok >= 2 else ''
                 if False in conditional_definitions or (
                     i_tok >= 2 and tokens[i_tok - 1].operator and not tokens[i_tok - 2].operator
@@ -3517,6 +3562,10 @@ def inspect_command(command, cwd):
                 )
 
         raw_segments = _split_segments(exec_tokens)
+        for r_op, r_fd, r_tok in uncalled_function_redirects:
+            result.redirects.append(RedirectRecord(
+                r_op, r_fd, r_tok, w_cwd, w_state, via_ssh,
+            ))
         has_reloc_assignment = any(
             _RELOC_ASSIGN_RE.match(token.value)
             for segment, _ in raw_segments
@@ -3651,6 +3700,11 @@ def inspect_command(command, cwd):
                     record = RedirectRecord(r_op, r_fd, r_tok, r_cwd, r_state, via_ssh)
                     result.redirects.append(record)
                     segment_redirects.append(record)
+                    if r_tok.value.startswith(('>(', '<(')) and r_tok.value.endswith(')'):
+                        walk_text(
+                            r_tok.value[2:-1], r_cwd, 'unresolved',
+                            depth + 1, via_ssh=via_ssh,
+                        )
 
             if info.get('env_split_payload') is not None:
                 split_text = re.sub(r'\\_', ' ', info['env_split_payload'])
@@ -3802,7 +3856,9 @@ def inspect_command(command, cwd):
                 if info.get('xargs_replace') and hidx is not None and hidx < len(words):
                     extra_idx = hidx
                 else:
-                    scan_from = 0
+                    wrapper_index = info.get('wrapper_index', 0)
+                    wrapper_index = wrapper_index if wrapper_index is not None else 0
+                    scan_from = wrapper_index + 1
                     while scan_from < len(words) and (
                         ASSIGNMENT.match(words[scan_from].value)
                         or words[scan_from].value in PREFIX_KEYWORDS
@@ -3810,8 +3866,8 @@ def inspect_command(command, cwd):
                         scan_from += 1
                     if scan_from < len(words):
                         base_w = posixpath.basename(words[scan_from].value)
-                        if base_w in EXTRA_EXEC_WRAPPERS or base_w in ALL_WRAPPERS or base_w == 'xargs':
-                            extra_idx = _find_unmodelled_inner_head(words, scan_from + 1)
+                        if scan_from > wrapper_index or base_w in EXTRA_EXEC_WRAPPERS or base_w in ALL_WRAPPERS or base_w == 'xargs':
+                            extra_idx = _find_unmodelled_inner_head(words, scan_from)
                         elif hidx is not None and hidx < len(words):
                             extra_idx = hidx
                 wrapper_index = info.get('wrapper_index', 0)
@@ -3826,25 +3882,27 @@ def inspect_command(command, cwd):
                         extra_state = sub_info['cwd_state']
                     if extra_idx < len(extra_words):
                         extra_cmd = posixpath.basename(extra_words[extra_idx].value)
-                        wrapper_inner_segments.append(SegmentInfo(
-                            tokens=seg_tokens,
-                            words=extra_words,
-                            raw_words=extra_words,
-                            redirects=redirects,
-                            head_index=extra_idx,
-                            cmd_name=extra_cmd,
-                            cwd=extra_cwd,
-                            cwd_state=extra_state,
-                            pipeline_id=pipe_id,
-                            in_pipeline=(sep in PIPE_SEPARATORS),
-                            has_quoted_wrapper=info['quoted_wrapper'],
-                            via_xargs=info['via_xargs'],
-                            via_ssh=via_ssh,
-                            find_roots=find_roots,
-                            xargs_operands=wrapper_xargs_operands,
-                            xargs_replace=info.get('xargs_replace') or '',
-                            is_shell_script=(extra_cmd in SHELLS),
-                        ))
+                        if not any(segment.cmd_name == extra_cmd for segment in wrapper_inner_segments):
+                            wrapper_inner_segments.append(SegmentInfo(
+                                tokens=seg_tokens,
+                                words=extra_words,
+                                raw_words=extra_words,
+                                redirects=redirects,
+                                head_index=extra_idx,
+                                cmd_name=extra_cmd,
+                                cwd=extra_cwd,
+                                cwd_state=extra_state,
+                                pipeline_id=pipe_id,
+                                in_pipeline=(sep in PIPE_SEPARATORS),
+                                has_quoted_wrapper=info['quoted_wrapper'],
+                                via_xargs=info['via_xargs'],
+                                via_ssh=via_ssh,
+                                find_roots=find_roots,
+                                xargs_operands=wrapper_xargs_operands,
+                                xargs_replace=info.get('xargs_replace') or '',
+                                is_shell_script=(extra_cmd in SHELLS),
+                                unmodelled_wrapper=True,
+                            ))
 
                 wrapper_name = info.get('wrapper_name') or posixpath.basename(words[wrapper_index].value)
                 inner_start = extra_idx if extra_idx is not None else hidx
