@@ -30,10 +30,11 @@ if (endpoint.includes('/pulls/${PR}')) {
     .map((line) => JSON.parse(line)).filter((call) => call[0] === 'api' && call[1].includes('/pulls/${PR}'));
   pullCount = all.length;
   const changed = scenario === 'head-changes-before-merge' && pullCount > 1;
+  const draftChanged = scenario === 'draft-before-merge' && pullCount > 1;
   const merged = ['merge-readback', 'no-rules-merge'].includes(scenario) && fs.existsSync(process.env.GH_MERGE_MARKER);
   process.stdout.write(JSON.stringify({
     number: ${PR}, state: merged ? 'closed' : 'open', merged,
-    draft: ['draft', 'draft-conflict'].includes(scenario), base: { ref: 'develop' },
+    draft: ['draft', 'draft-conflict'].includes(scenario) || draftChanged, base: { ref: 'develop' },
     head: { sha: changed ? '${'b'.repeat(40)}' : head },
     title: ${JSON.stringify(TITLE)}, body,
     review_decision: 'APPROVED', mergeable: ['conflict', 'draft-conflict'].includes(scenario) ? false : true,
@@ -338,6 +339,17 @@ test('execute blocks if the PR head changes during its immediate pre-merge refre
   assert.notStrictEqual(result.status, 0);
   assert.match(`${result.stdout}${result.stderr}`, /head|sha|commit/i);
   assert.ok(!fs.existsSync(fixture.mergeMarker));
+}));
+
+test('execute blocks if the PR becomes draft during its immediate pre-merge refresh', () => withFixture({
+  scenario: 'draft-before-merge',
+}, (fixture) => {
+  const result = runGate(fixture, ['--execute']);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /draft/i);
+  const pullReads = calls(fixture).filter((args) => args[0] === 'api' && args[1].includes(`/pulls/${PR}`));
+  assert.strictEqual(pullReads.length, 2, 'execute must validate the initial state and pre-merge refresh');
+  assert.ok(!calls(fixture).some((args) => args[0] === 'pr' && args[1] === 'merge'));
 }));
 
 test('production check-run reruns, pagination, and effective modern rules are accepted', () => {
