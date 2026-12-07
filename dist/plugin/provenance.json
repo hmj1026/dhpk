@@ -1564,7 +1564,7 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "d6f0030e60e3932ae0fabd231a9103d2bba1661bea9f9d6f2710fdd76b4002ce"
+      "sha256": "2dd7286c29003304da935a14929050abd0253639da6a02b7b500016b8c3a23e4"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
@@ -1728,7 +1728,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "a3e4888b8ae5774e911c2017b17afc6b80590b95196e0bd1fdccf77168453d8a"
+      "sha256": "96355c2f85f38f0cfb9427fb81561c2a4f985116fe42e1c88612573bcfdc1ffd"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1752,7 +1752,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "a3e4888b8ae5774e911c2017b17afc6b80590b95196e0bd1fdccf77168453d8a"
+      "sha256": "96355c2f85f38f0cfb9427fb81561c2a4f985116fe42e1c88612573bcfdc1ffd"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",

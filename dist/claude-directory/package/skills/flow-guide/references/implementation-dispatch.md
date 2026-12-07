@@ -335,6 +335,17 @@ While a dispatched `local_agent`/background worker is still running, the orchest
 
 **The Stop hook does not sense in-flight agents.** The Stop hook reads only the goal's own stop conditions and cannot observe a background reviewer or worker's completion. Repeated "still-open" reminders do not mean the session is stuck. Bridge the wait with a heartbeat / `ScheduleWakeup` (or the deterministic-signal poll above) and do NOT treat repeated Stop reminders as evidence of a hang.
 
+## Chain decision-free steps
+
+When consecutive steps have no decision between them and each depends only on the previous step's exit status (for example test, then lint, then build), run them as one command, in the background when it is long, that stops at the first failure. The command's last output line is a one-line verdict in this format:
+
+```text
+VERDICT: PASS | <path to full output>
+VERDICT: FAIL | <failing step> | <path to full output>
+```
+
+Read that line and open the full output only on `FAIL`. Chaining grants no authority: chain a push, a pull request, or any other external action only when the task already authorizes it. A step that needs judgment (reading review findings, choosing between fixes) ends the chain. A backgrounded chain follows the same rule as any background work: wait for its completion notification and do not block-poll it.
+
 ## SendMessage reuse vs. spawn
 
 When a follow-up dispatch targets the same test file, the same user journey, or would otherwise benefit from context (fixtures, environment overrides, prior findings) already accumulated by a still-addressable prior worker, reuse that agent via `SendMessage` rather than spawning a new one. When the follow-up is unrelated in scope (different file, different journey, no shared context to preserve), spawn a new agent instead. Reuse keeps the worker's environment overrides and fixtures across rounds. After a worker passed the size threshold, the next round follows §Dispatch size and fresh context.

@@ -105,3 +105,12 @@ checks. Evaluate completion against the task's acceptance criteria.
 | GitNexus is unavailable | `NOT_RUN`, tool unavailable, no exit code |
 
 Do not claim a commit, merge, release, deployment, or other external action unless it was separately requested and actually completed.
+
+**Chain decision-free steps.** When consecutive steps have no decision between them and each depends only on the previous step's exit status (for example test, then lint, then build), run them as one command, in the background when it is long, that stops at the first failure. The command's last output line is a one-line verdict in this format:
+
+```text
+VERDICT: PASS | <path to full output>
+VERDICT: FAIL | <failing step> | <path to full output>
+```
+
+Read that line and open the full output only on `FAIL`. Chaining grants no authority: chain a push, a pull request, or any other external action only when the task already authorizes it. A step that needs judgment (reading review findings, choosing between fixes) ends the chain. A backgrounded chain follows the same rule as any background work: wait for its completion notification and do not block-poll it.
