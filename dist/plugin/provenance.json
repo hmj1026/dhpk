@@ -452,7 +452,7 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
-      "sha256": "8b2a39642cdfdabd6fac93fecceaf8a9bf22a04297c56c7407e52d223edcb805"
+      "sha256": "c92fd90e54ac022508866c45055d6e676b31717514d5e6a29b10845571c38e46"
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
@@ -612,7 +612,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_worker_write.py",
-      "sha256": "74e8b300c8dd085a843e58208492527e1d5352572d8341c5f3c11e7393038b24"
+      "sha256": "41da8df4ff8e79a5396e9399c7f3595b7e3434bd5ff212fbc6c4953e5614b45d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_code.py",
@@ -719,6 +719,10 @@
       "sha256": "1043f271b979081168816b3477bedb3c212fd8610609477900a2c6338213c7d2"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/hooks/_lib/writer-roles.txt",
+      "sha256": "c5a0869fda309c5c649308d0d4e85a557c463289103dfafc284de70b8ba18bb9"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/hooks/check-plugin-version.sh",
       "sha256": "96cb1e4bdebe411dea3a5d9c199116fb84c3c10d16e9f695d21715e84ea70614"
     },
@@ -789,6 +793,10 @@
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",
       "sha256": "524848cf0f8bd4e1146216f57052cc30cffd56d15b8fda5a009956fadd028e2e"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-writer-advisory.sh",
+      "sha256": "9d8138d4975816471cbe649dbda981ff104401d7c1bc91ca49925ae9acd5a7fd"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/userpromptsubmit-skill-hint.sh",
@@ -1568,7 +1576,7 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "d6f0030e60e3932ae0fabd231a9103d2bba1661bea9f9d6f2710fdd76b4002ce"
+      "sha256": "2dd7286c29003304da935a14929050abd0253639da6a02b7b500016b8c3a23e4"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
@@ -1732,7 +1740,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "a3e4888b8ae5774e911c2017b17afc6b80590b95196e0bd1fdccf77168453d8a"
+      "sha256": "96355c2f85f38f0cfb9427fb81561c2a4f985116fe42e1c88612573bcfdc1ffd"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1756,7 +1764,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "a3e4888b8ae5774e911c2017b17afc6b80590b95196e0bd1fdccf77168453d8a"
+      "sha256": "96355c2f85f38f0cfb9427fb81561c2a4f985116fe42e1c88612573bcfdc1ffd"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",
