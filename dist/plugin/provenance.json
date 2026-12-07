@@ -792,7 +792,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-writer-advisory.sh",
-      "sha256": "0b317095b731a600d199cac3abcfd33a89b7f319dc815dc407146bcf1fa8d5af"
+      "sha256": "9d8138d4975816471cbe649dbda981ff104401d7c1bc91ca49925ae9acd5a7fd"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/userpromptsubmit-skill-hint.sh",

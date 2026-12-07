@@ -14,6 +14,7 @@ _HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)" || exit 0
 PAYLOAD="$(dhpk_read_payload)"
 WORKTREE="$(extract_top_field cwd "$PAYLOAD")"
 [ -n "$WORKTREE" ] || WORKTREE="$(dhpk_root)"
+# shellcheck disable=SC2034  # consumed by the sourced project-config loader
 ROOT="$(dhpk_root)"
 . "$_HOOK_DIR/_lib/load-project-config.sh"
 
