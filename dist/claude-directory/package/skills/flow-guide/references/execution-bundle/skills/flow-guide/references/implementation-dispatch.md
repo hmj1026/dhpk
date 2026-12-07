@@ -269,7 +269,11 @@ implemented at `verify-handoff.js` (not shipped in the Directory Plugin).
 It rejects a stale receipt before launch and any assigned-file snapshot change
 after the command completes. A post-check mismatch is not a verification PASS;
 obtain fresh writer completion evidence and a new receipt before retrying. The
-gate detects edits but does not lock files or grant authority.
+gate detects edits but does not lock files or grant authority. The dispatch task
+spec must require the writer to write the handoff receipt when it reports
+`RESULT: DONE`; the receipt schema is in `verify-handoff.js --help`. Do not
+generate the receipt from the diff afterward, because that removes the
+independent check.
 
 When the downstream command requires a clean committed checkout, such as
 `check:generated` during branch-commit delivery, pass `--require-committed` and
@@ -380,6 +384,8 @@ This rule applies when an orchestrator is coordinating a batch of three or more 
 
 Keep an unfinished batch's untracked Markdown record at `.claude/artifacts/checkpoints/batch-ledger-<batch-slug>.md`. It has exactly three headings: `Tasks`, `Open decisions`, and `Resume`. Under `Tasks`, use a table with columns `task`, `worker`, `branch`, `worktree`, and `next step`.
 
-Write the record at two phase boundaries: once every task has been dispatched, and once every PR has been opened. At each boundary, stop and ask the user to clear the conversation. The second boundary overwrites the same record. Updating the record between boundaries does not trigger a stop. Keep only information that cannot be re-derived from the repository or issue tracker: which worker, branch, and worktree own each task, decisions still open, and the next step. Do not record PR state, CI results, or push state. Include a paste-ready prompt with the exact record path, such as: `Resume the batch from <ledger-path>. First re-check each task's current state in the repository and issue tracker, then continue.`
+Write the record at two phase boundaries: once every task has been dispatched, and once every task's worker has reported completion and committed. At each boundary, stop and ask the user to clear the conversation. The second boundary overwrites the same record. Updating the record between boundaries does not trigger a stop. Keep only information that cannot be re-derived from the repository or issue tracker: which worker, branch, and worktree own each task, decisions still open, and the next step. Do not record PR state, CI results, or push state. Include a paste-ready prompt with the exact record path, such as: `Resume the batch from <ledger-path>. First re-check each task's current state in the repository and issue tracker, then continue.`
+
+When the batch's PRs merge one at a time and the merge gate requires a PR head not to be behind the target branch, open each task's PR only when its turn to merge comes. Each merge otherwise leaves every other open PR behind the target branch, forcing a rebase and a CI rerun. Before its turn, a worker may commit and may push its branch; it just does not open the PR.
 
 Only the user can clear the conversation. If the user says to continue instead, continue without asking again at that boundary. When a session resumes from the record, first re-check each task's current state in the repository and issue tracker, then act. An existing record means the batch is unfinished. Delete it when every task is delivered or dropped.
