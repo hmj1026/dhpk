@@ -22,7 +22,8 @@ return `INCONCLUSIVE` and stop.
 For Git-backed changes, record the exact commit used as the comparison point:
 
 - For an uncommitted diff, pin the current `HEAD`; the selected scope is the
-  working-tree change relative to that commit.
+  working-tree change relative to that commit plus the untracked, non-ignored
+  files from `git ls-files --others --exclude-standard`.
 - For a branch comparison, resolve a non-empty `git merge-base <base> HEAD`
   once and record its commit SHA. Use that SHA for later diff and history
   reads; the named base branch is only an input to resolution.
@@ -41,7 +42,8 @@ For reviewer dispatch on a Git-backed wave, run the package-local
 `--staged`, `--unstaged`, or `--base <ref>`. For a wave spanning the index
 and the working tree, run both scopes and take the union. The base scope
 compares the merge base with `HEAD`. Untracked files are outside these Git
-diffs. Supply an already activated stack with `--modules <csv>` and, when its
+diffs and the resolver takes no path input, so check the untracked paths of the
+captured scope against the triggers by hand. Supply an already activated stack with `--modules <csv>` and, when its
 manifests live outside the skill's plugin, `--modules-root <dir>`.
 The resolver also reads Claude project options and accepts repeated
 `--extra <slot:prefix>` for an explicitly supplied non-Claude configuration.
