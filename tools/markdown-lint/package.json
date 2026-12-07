@@ -2,6 +2,7 @@
   "name": "@dhpk/markdown-lint",
   "private": true,
   "devDependencies": {
+    "js-yaml": "5.5.0",
     "markdownlint-cli2": "0.24.2"
   }
 }

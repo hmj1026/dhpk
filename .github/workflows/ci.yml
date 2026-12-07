@@ -604,3 +604,5 @@ jobs:
         run: npm ci --workspace=tools/markdown-lint --ignore-scripts
       - name: Markdown lint
         run: npm run validate:markdown
+      - name: Validate frontmatter YAML
+        run: npm run validate:frontmatter-yaml
