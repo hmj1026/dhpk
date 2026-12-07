@@ -247,7 +247,6 @@ manually sets the env var itself.
 
 | Former key | Env var the consumer sets | Reader |
 |------------|---------------------------|--------|
-| `subagent_quality_gate` | `CLAUDE_PLUGIN_OPTION_SUBAGENT_QUALITY_GATE` (via `dhpk_config_get`) | `scripts/hooks/subagent-stop-quality.sh` |
 | `docker_containers` | `CLAUDE_PLUGIN_OPTION_DOCKER_CONTAINERS` (comma-separated) | `scripts/statusline/statusline.sh` |
 | `swiftlint_bin` | `CLAUDE_PLUGIN_OPTION_SWIFTLINT_BIN` | `modules/xcode-tooling/hooks/post-edit-swiftlint.sh` |
 | `reap_stale_mcp_processes` | `CLAUDE_PLUGIN_OPTION_REAP_STALE_MCP_PROCESSES=true` | `scripts/hooks/session-end.sh` |

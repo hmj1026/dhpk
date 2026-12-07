@@ -676,7 +676,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/payload.sh",
-      "sha256": "a50ed823e953aceb7da88f1d5b347e82bbbcc9699b5cf4a52a79e4a7fbf34431"
+      "sha256": "a01c497eff18d8421525a1f7ad0b16a749c84d2598c0796cf606ec173bf20fa4"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/plugin-root.sh",
@@ -781,10 +781,6 @@
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
       "sha256": "2d560c269dda79d805d910150d22754b61f23f26e7fb23b5f0edc3b849d3893f"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-quality.sh",
-      "sha256": "b0036c9b4c1b8c2723d2cdb018a1139691d11182b0043fa2560863b5015b5325"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",

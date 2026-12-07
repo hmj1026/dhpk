@@ -7,7 +7,7 @@
 #                      CLAUDE_PLUGIN_OPTION_REVIEW_AGENTS env var (Claude Code
 #                      exports each userConfig key). Falls back to plugin defaults.
 #                      Used to classify "is this subagent a reviewer" (e.g.
-#                      subagent-stop-quality.sh, pre-agent-warmstart.sh).
+#                      pre-agent-warmstart.sh).
 #
 # Helpers exported:
 #   extract_tool_input <field> "<payload>"
