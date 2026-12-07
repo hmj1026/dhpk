@@ -1717,7 +1717,7 @@ test('mainSessions: text output has a totals line then one line per session sort
     parentExtra: [mainTurn('2026-11-05T05:30:00Z', 'zz', null)],
   });
   const text = runRoot(root).stdout;
-  assert.match(text, /^main sessions \(orchestrator; prompt proxy\): 2 sessions, 5 turns, prompt 6200, output 220, peak 4000, share 0\.6739 UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: denominator incomplete\)$/m);
+  assert.match(text, /^main sessions \(orchestrator; prompt proxy\): 2 sessions, 5 turns, prompt 6200, output 220, peak 4000, share 0\.6739 UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: measurement incomplete\)$/m);
   const lines = text.split('\n');
   const first = lines.findIndex((l) => l.startsWith('  session-0001:'));
   const second = lines.findIndex((l) => l.startsWith('  session-0002:'));
@@ -1874,14 +1874,14 @@ test('mainSessions: text flags an incomplete share on the session line and both 
     parentExtra: [mainTurn('2026-11-05T03:00:00Z', 'nu', null)],
   });
   const text = runRoot(root).stdout;
-  assert.match(text, /^main sessions .*share \d\.\d{4} UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: denominator incomplete\)$/m);
-  assert.match(text, /^  session-0001: .*share \d\.\d{4} \(share UNKNOWN: denominator incomplete\), cost .* UNKNOWN: 1 turn\(s\) without usage$/m);
+  assert.match(text, /^main sessions .*share \d\.\d{4} UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: measurement incomplete\)$/m);
+  assert.match(text, /^  session-0001: .*share \d\.\d{4} \(share UNKNOWN: measurement incomplete\), cost .* UNKNOWN: 1 turn\(s\) without usage$/m);
 });
 
 test('mainSessions: text totals line has no flags when everything was measured', () => {
   const text = runRoot(mainRoot()).stdout;
   assert.match(text, /^main sessions \(orchestrator; prompt proxy\): 1 session, 2 turns, prompt 2000, output 100, peak 1000, share 0\.5000$/m);
-  assert.ok(!/denominator incomplete/.test(text));
+  assert.ok(!/measurement incomplete/.test(text));
 });
 
 test('mainSessions: totals line flags only the share when the parent turns are all measured', () => {
@@ -1890,7 +1890,7 @@ test('mainSessions: totals line flags only the share when the parent turns are a
     parentTurn: { model: OPUS, usage: MAIN_USAGE },
     dispatches: [arch('tf1', '2026-11-05T01:00:00Z', { noTranscript: true }), arch('tf2', '2026-11-05T02:00:00Z')],
   });
-  assert.match(runRoot(root).stdout, /^main sessions .*share \d\.\d{4} \(share UNKNOWN: denominator incomplete\)$/m);
+  assert.match(runRoot(root).stdout, /^main sessions .*share \d\.\d{4} \(share UNKNOWN: measurement incomplete\)$/m);
 });
 
 test('mainSessions: merge sums the sub-agent counters and recomputes shareComplete', () => {
@@ -1931,6 +1931,207 @@ test('mainSessions: merge rejects malformed sub-agent counters and a shareComple
     mutate(broken);
     assertRejected(mergeCli([a, broken]), name);
   }
+});
+
+// ---- #1762 follow-up: corrupt transcript lines, marker text, merge share check ----
+
+const BROKEN_LINE = '{"type":"assistant", this line is not json';
+const metaFile = (root, id) => path.join(root, '-fake-project-a', 'session-0001', 'subagents', `agent-${id}.meta.json`);
+
+const SESSION_KEYS = [
+  'session', 'turns', 'promptTokens', 'outputTokens', 'peakPromptTokens', 'models', 'estimatedCost',
+  'subagentPromptTokens', 'orchestratorShare', 'complete', 'usageMissingTurns', 'corruptLines',
+  'subagentUsageMissingTurns', 'subagentSkippedDispatches', 'subagentCorruptLines', 'shareComplete',
+];
+const TOTAL_KEYS = [
+  'sessions', 'turns', 'promptTokens', 'outputTokens', 'peakPromptTokens', 'estimatedCost', 'unpricedSessions',
+  'subagentPromptTokens', 'orchestratorShare', 'usageMissingTurns', 'corruptLines', 'incompleteSessions',
+  'subagentUsageMissingTurns', 'subagentSkippedDispatches', 'subagentCorruptLines', 'shareComplete',
+];
+
+// One good dispatch plus one built by `bad(root)`; returns the only session entry.
+function skipCaseEntry(bad, extra = []) {
+  const root = mkdtemp();
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [arch('ok1', '2026-11-05T01:00:00Z'), bad.dispatch],
+  });
+  if (bad.after) bad.after(root);
+  const report = mainJson(root, extra);
+  return { entry: report.mainSessions.sessions[0], report };
+}
+
+const SKIP_CALL_TS = { callTs: '2026-11-05T02:00:00Z' };
+const SKIP_CASES = {
+  'corrupt meta': { dispatch: arch('bd1', '2026-11-05T02:00:00Z'), after: (root) => fs.writeFileSync(metaFile(root, 'bd1'), '{bad meta') },
+  'unreadable transcript': {
+    dispatch: arch('bd1', '2026-11-05T02:00:00Z', { noTranscript: true }),
+    after: (root) => fs.mkdirSync(path.join(root, '-fake-project-a', 'session-0001', 'subagents', 'agent-bd1.jsonl')),
+  },
+  'no assistant turn': {
+    dispatch: { id: 'bd1', agentType: 'architect', ...SKIP_CALL_TS, records: [{ type: 'user', timestamp: '2026-11-05T02:00:00Z', message: { content: 'x' } }] },
+  },
+};
+
+for (const [name, skipCase] of Object.entries(SKIP_CASES)) {
+  test(`mainSessions: skipped dispatch (${name}) increments subagentSkippedDispatches and clears shareComplete`, () => {
+    const { entry, report } = skipCaseEntry(skipCase);
+    fields(entry, { complete: true, subagentSkippedDispatches: 1, shareComplete: false });
+    fields(report.mainSessions.totals, { subagentSkippedDispatches: 1, shareComplete: false });
+  });
+}
+
+test('mainSessions: skipped dispatch (undated while a window is set) increments subagentSkippedDispatches and clears shareComplete', () => {
+  const { entry } = skipCaseEntry({ dispatch: arch('bd1', undefined, SKIP_CALL_TS) }, ['--since', '2026-11-05T00:00Z']);
+  fields(entry, { complete: true, subagentSkippedDispatches: 1, shareComplete: false });
+});
+
+test('mainSessions: an undated parent turn with an Agent call counts once in skipped.undated', () => {
+  const root = mainRoot({
+    extra: [{
+      type: 'assistant',
+      message: { id: 'ud-call', model: OPUS, usage: MAIN_EXTRA_USAGE, content: [{ type: 'tool_use', id: 'toolu-ud', name: 'Agent', input: { subagent_type: 'architect' } }] },
+    }],
+  });
+  const report = mainJson(root, ['--since', '2026-11-05T00:00Z']);
+  assert.strictEqual(report.skipped.undated, 1);
+  assert.strictEqual(report.mainSessions.sessions[0].turns, 2);
+});
+
+test('mainSessions: several undated parent turns without an Agent call add exactly 1 to skipped.undated', () => {
+  const undated = (id) => {
+    const turn = mainTurn('2026-11-05T03:00:00Z', id, MAIN_EXTRA_USAGE);
+    delete turn.timestamp;
+    return turn;
+  };
+  const report = mainJson(mainRoot({ extra: [undated('u1'), undated('u2'), undated('u3')] }), ['--since', '2026-11-05T00:00Z']);
+  assert.strictEqual(report.skipped.undated, 1);
+});
+
+// A parent turn without usage: parent side incomplete, sub-agent side fully measured.
+const PARENT_ONLY = () => mainRoot({ extra: [mainTurn('2026-11-05T03:00:00Z', 'pu', null)] });
+
+test('mainSessions: totals.shareComplete is false when only the parent side is incomplete', () => {
+  const report = mainJson(PARENT_ONLY());
+  fields(report.mainSessions.sessions[0], { complete: false, subagentUsageMissingTurns: 0, subagentSkippedDispatches: 0, subagentCorruptLines: 0, shareComplete: false });
+  fields(report.mainSessions.totals, { subagentUsageMissingTurns: 0, subagentSkippedDispatches: 0, subagentCorruptLines: 0, incompleteSessions: 1, shareComplete: false });
+});
+
+test('mainSessions: merge of an entry incomplete on parent turns only succeeds and keeps shareComplete false', () => {
+  const a = mainHost('host-a', 'session-a');
+  const b = mainJson(PARENT_ONLY(), [], 'host-b');
+  const m = mergedJson([a, b]);
+  assert.strictEqual(m.mainSessions.totals.shareComplete, false);
+  assert.strictEqual(m.mainSessions.sessions.find((s) => s.host === 'host-b').shareComplete, false);
+  assert.strictEqual(m.mainSessions.sessions.find((s) => s.host === 'host-a').shareComplete, true);
+});
+
+test('mainSessions: a corrupt line in a counted sub-agent transcript is counted and clears shareComplete', () => {
+  const root = mkdtemp();
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [arch('cs1', '2026-11-05T01:00:00Z'), { ...arch('cs2', '2026-11-05T02:00:00Z'), records: [assistant({ ts: '2026-11-05T02:00:00Z', model: FABLE, effort: 'low' }), BROKEN_LINE, BROKEN_LINE] }],
+  });
+  const report = mainJson(root);
+  const [entry] = report.mainSessions.sessions;
+  fields(entry, { complete: true, usageMissingTurns: 0, corruptLines: 0, subagentCorruptLines: 2, subagentSkippedDispatches: 0, shareComplete: false });
+  fields(report.mainSessions.totals, { corruptLines: 0, subagentCorruptLines: 2, shareComplete: false });
+  assert.strictEqual(report.skipped.corruptJson, 2);
+});
+
+test('mainSessions: a corrupt line in a dispatch outside the window is not counted for the session', () => {
+  const root = mkdtemp();
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [
+      arch('co1', '2026-11-05T01:00:00Z'),
+      { ...arch('co2', '2026-11-01T02:00:00Z', { callTs: '2026-11-05T02:00:00Z' }), records: [assistant({ ts: '2026-11-01T02:00:00Z', model: FABLE, effort: 'low' }), BROKEN_LINE] },
+    ],
+  });
+  const report = mainJson(root, WINDOW_AB);
+  fields(report.mainSessions.sessions[0], { subagentCorruptLines: 0, shareComplete: true });
+  assert.strictEqual(report.skipped.corruptJson, 1);
+});
+
+test('mainSessions: a corrupt line in the parent transcript makes the session incomplete without inventing missing usage', () => {
+  const report = mainJson(mainRoot({ extra: [BROKEN_LINE] }));
+  const [entry] = report.mainSessions.sessions;
+  fields(entry, { complete: false, usageMissingTurns: 0, corruptLines: 1, subagentCorruptLines: 0, shareComplete: false });
+  fields(report.mainSessions.totals, { corruptLines: 1, usageMissingTurns: 0, incompleteSessions: 1, shareComplete: false });
+  assert.strictEqual(report.skipped.corruptJson, 1);
+  const text = runRoot(mainRoot({ extra: [BROKEN_LINE] })).stdout;
+  assert.ok(!/0 turn\(s\) without usage/.test(text), text);
+  assert.match(text, /^main sessions .*share \d\.\d{4} \(share UNKNOWN: measurement incomplete\)$/m);
+  assert.match(text, /^  session-0001: .*share \d\.\d{4} \(share UNKNOWN: measurement incomplete\), cost \$\d\.\d{4}$/m);
+});
+
+test('mainSessions: a fully clean session reports zero corrupt counters and the documented key lists', () => {
+  const report = mainJson(mainRoot());
+  assert.deepStrictEqual(Object.keys(report.mainSessions.sessions[0]), SESSION_KEYS);
+  assert.deepStrictEqual(Object.keys(report.mainSessions.totals), TOTAL_KEYS);
+  fields(report.mainSessions.sessions[0], { corruptLines: 0, subagentCorruptLines: 0, shareComplete: true });
+});
+
+test('mainSessions: merge sums the corrupt-line counters and recomputes shareComplete', () => {
+  const subCorrupt = () => {
+    const root = mkdtemp();
+    makeSession(root, {
+      session: 'session-a',
+      parentTurn: { model: OPUS, usage: MAIN_USAGE },
+      dispatches: [{ ...arch('mc1', '2026-11-05T01:00:00Z'), records: [assistant({ ts: '2026-11-05T01:00:00Z', model: FABLE, effort: 'low' }), BROKEN_LINE] }],
+    });
+    return mainJson(root, [], 'host-a');
+  };
+  const a = subCorrupt();
+  const b = mainJson(mainRoot({ extra: [BROKEN_LINE, BROKEN_LINE], session: 'session-b' }), [], 'host-b');
+  const c = mainHost('host-c', 'session-c');
+  fields(mergedJson([a, b]).mainSessions.totals, { corruptLines: 2, subagentCorruptLines: 1, shareComplete: false });
+  assert.strictEqual(mergedJson([c, mainHost('host-d', 'session-d')]).mainSessions.totals.shareComplete, true);
+  fields(mergedJson([a, c]).mainSessions.totals, { corruptLines: 0, subagentCorruptLines: 1, shareComplete: false });
+});
+
+test('mainSessions: merge rejects malformed corrupt-line counters and flags that contradict them', () => {
+  const a = mainHost('host-a', 'session-a');
+  const b = mainHost('host-b', 'session-b');
+  const mutations = {
+    'corruptLines missing': (c) => { delete c.mainSessions.sessions[0].corruptLines; },
+    'subagentCorruptLines missing': (c) => { delete c.mainSessions.sessions[0].subagentCorruptLines; },
+    'corruptLines negative': (c) => { c.mainSessions.sessions[0].corruptLines = -1; },
+    'subagentCorruptLines fractional': (c) => { c.mainSessions.sessions[0].subagentCorruptLines = 0.5; },
+    'corruptLines with complete true': (c) => { c.mainSessions.sessions[0].corruptLines = 1; },
+    'corruptLines with shareComplete true': (c) => {
+      c.mainSessions.sessions[0].corruptLines = 1;
+      c.mainSessions.sessions[0].complete = false;
+    },
+    'subagentCorruptLines with shareComplete true': (c) => { c.mainSessions.sessions[0].subagentCorruptLines = 1; },
+    'totals corruptLines missing': (c) => { delete c.mainSessions.totals.corruptLines; },
+    'totals subagentCorruptLines missing': (c) => { delete c.mainSessions.totals.subagentCorruptLines; },
+  };
+  for (const [name, mutate] of Object.entries(mutations)) {
+    const broken = clone(b);
+    mutate(broken);
+    assertRejected(mergeCli([a, broken]), name);
+  }
+});
+
+test('mainSessions: merge rejects an orchestratorShare that contradicts the entry counters', () => {
+  const a = mainHost('host-a', 'session-a');
+  const b = mainHost('host-b', 'session-b');
+  const mutations = {
+    'share too high': (e) => { e.orchestratorShare = 0.9; },
+    'share null with volume': (e) => { e.orchestratorShare = null; },
+    'zero prompt with high share': (e) => { e.promptTokens = 0; e.orchestratorShare = 0.9; },
+    'share without any volume': (e) => { e.promptTokens = 0; e.subagentPromptTokens = 0; e.orchestratorShare = 0.5; },
+    'share off by rounding': (e) => { e.orchestratorShare = 0.500001; },
+  };
+  for (const [name, mutate] of Object.entries(mutations)) {
+    const broken = clone(b);
+    mutate(broken.mainSessions.sessions[0]);
+    assertRejected(mergeCli([a, broken]), name);
+  }
+  const nullShare = clone(b);
+  Object.assign(nullShare.mainSessions.sessions[0], { promptTokens: 0, subagentPromptTokens: 0, orchestratorShare: null });
+  assert.strictEqual(mergeCli([a, nullShare], ['--json']).status, 0);
 });
 
 run('dispatch-telemetry-report');
