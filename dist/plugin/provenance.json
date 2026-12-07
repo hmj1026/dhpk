@@ -576,7 +576,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/dispatch-telemetry-report.js",
-      "sha256": "c7613b74bc56671f1075065624d61a9a5c7008986bd0e31da4c4a404152658c6"
+      "sha256": "b618a5794593ba121d3d22ca4d030ba6aa998bcb2939d66b59f72ebd0908049a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/fast-worker-selector.js",
