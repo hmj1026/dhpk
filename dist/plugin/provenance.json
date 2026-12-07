@@ -496,7 +496,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy-kernel.md",
-      "sha256": "fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21"
+      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
@@ -764,7 +764,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/precompact-archive.sh",
-      "sha256": "af53356bd5d88ca9e979e23d11e0d1bb836f28cfc22fed53155ea479c5d68aef"
+      "sha256": "c9c2db4c52b6e1ba20fb37349f80a320a5d286d6ec1d18001ab8191127291cb6"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",
@@ -776,7 +776,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "668d6363daf64ad2692caed404557cf62170f004adacb5bad77a4b14684fa8e0"
+      "sha256": "415079ee97f6d690dd27bcdd514541182a536742d06e48a794f4ad6dd7330dcf"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
@@ -1172,7 +1172,7 @@
     },
     {
       "path": "com.cursor/rules/execution-policy-kernel.mdc",
-      "sha256": "3b54c5c9416d3784338d2011fe2ad275e42cba3d20293b9dbf1c7497455c15d2"
+      "sha256": "f486b106deefcc924bff0743c9d3d245162dfb8a4a47436ab2950a6d10f5960e"
     },
     {
       "path": "com.cursor/rules/execution-policy.mdc",
@@ -1200,7 +1200,7 @@
     },
     {
       "path": "rules/execution-policy-kernel.md",
-      "sha256": "efc41b67b131d9ebeee2f4d862befb495dc26544394d0c0888e624337fadc492"
+      "sha256": "549810d5c03a6e1f6094d417c67ed8ce9330fc647ca8859cb667b6c7e7650e7f"
     },
     {
       "path": "rules/execution-policy.md",
@@ -1604,7 +1604,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
-      "sha256": "fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21"
+      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
@@ -1668,7 +1668,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md",
-      "sha256": "fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21"
+      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
@@ -1728,7 +1728,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
+      "sha256": "718f86b3dd1f9e3ae43f68552cb9fbb4f7d049166d2e95160fd4ad1fe1faf76e"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1752,7 +1752,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
+      "sha256": "718f86b3dd1f9e3ae43f68552cb9fbb4f7d049166d2e95160fd4ad1fe1faf76e"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",

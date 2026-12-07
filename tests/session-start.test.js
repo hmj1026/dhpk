@@ -14,11 +14,25 @@ const { test, run, assert } = require('./_lib/tinytest');
 const ROOT = path.join(__dirname, '..');
 const HOOK = path.join(ROOT, 'scripts', 'hooks', 'session-start.sh');
 const DELTA_PREFIX = '[dhpk dispatch] ';
+const NO_LEDGER_OUTPUT = [
+  '[dhpk dispatch] Explore: always pass model: "haiku" and effort: "low" on the Agent call; never use Explore for review or judgment.',
+  '[dhpk dispatch] A skill that only says "dispatch a sub-agent": review → code-reviewer, implementation → fast-worker, docs → docs-writer, DEV QA → qa-executor, search → Explore (haiku, low).',
+  '[dhpk dispatch] Any other general-purpose dispatch must pass an explicit model, and never haiku for file edits.',
+  '[dhpk dispatch] Before each dispatch: structure decision → architect, root cause during implementation → deep-reasoner; keep the Role Default unless the problem needs a raise (model-economics "Raise effort before changing roles"); ask the user before a 3rd raise in one session.',
+  '[dhpk dispatch] Never stash, checkout, reset, or overwrite changes you did not make on your own initiative; on an explicit user request, first say they are not yours and offer a separate worktree, then comply.',
+  '[dhpk dispatch] Verify a worker handoff with `node ${CLAUDE_PLUGIN_ROOT}/scripts/cli-dispatch/verify-handoff.js` (per-file sha256 receipt) before accepting it.',
+  '[dhpk dispatch] Escalation and low-first rules: rules/model-economics.md (SSOT).',
+].join('\n') + '\n';
 
-function runInScratch(modules) {
+function runInScratch(modules, ledgerNames = []) {
   const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ss-')));
   spawnSync('git', ['init', '-q'], { cwd: scratch });
   try {
+    if (ledgerNames.length > 0) {
+      const checkpointDir = path.join(scratch, '.claude', 'artifacts', 'checkpoints');
+      fs.mkdirSync(checkpointDir, { recursive: true });
+      for (const name of ledgerNames) fs.writeFileSync(path.join(checkpointDir, name), '# Batch Ledger\n');
+    }
     const env = {
       ...process.env,
       CLAUDE_PLUGIN_ROOT: ROOT,
@@ -51,8 +65,26 @@ test('no configured modules prints only the dispatch delta and creates no lifecy
     const lines = res.stdout.split(/\r?\n/).filter(Boolean);
     assert.ok(lines.length > 0 && lines.every((line) => line.startsWith(DELTA_PREFIX)),
       `unexpected SessionStart output: ${res.stdout}`);
+    assert.strictEqual(res.stdout, NO_LEDGER_OUTPUT, 'no-ledger output must remain byte-for-byte unchanged');
     assert.ok(!fs.existsSync(path.join(scratch, '.claude', 'artifacts')),
       'module activation must not create session snapshots or lifecycle artifacts');
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('session-start lists each existing batch ledger within its configured timeout', () => {
+  const budgetMs = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'))
+    .hooks.SessionStart[0].hooks[0].timeout * 1000;
+  const started = Date.now();
+  const { scratch, res } = runInScratch('', ['batch-ledger-alpha.md', 'batch-ledger-beta.md']);
+  const elapsed = Date.now() - started;
+  try {
+    assert.strictEqual(res.status, 0, res.stderr);
+    for (const name of ['batch-ledger-alpha.md', 'batch-ledger-beta.md']) {
+      assert.ok(res.stdout.includes(`${DELTA_PREFIX}Batch Ledger: .claude/artifacts/checkpoints/${name}`), res.stdout);
+    }
+    assert.ok(elapsed < budgetMs, `hook took ${elapsed}ms, budget ${budgetMs}ms`);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
