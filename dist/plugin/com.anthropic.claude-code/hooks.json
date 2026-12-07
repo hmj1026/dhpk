@@ -41,6 +41,18 @@
     ],
     "PostToolUse": [
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js"
+            ],
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {
@@ -77,6 +89,21 @@
               "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/session-start.sh"
             ],
             "timeout": 20
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",
+              "--cleanup"
+            ],
+            "timeout": 5
           }
         ]
       }

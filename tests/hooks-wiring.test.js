@@ -41,24 +41,48 @@ test('every referenced hook script is executable', () => {
 test('default lifecycle wiring includes native validation events and deterministic gates', () => {
   const parsed = JSON.parse(raw);
   assert.deepStrictEqual(Object.keys(parsed.hooks).sort(), [
-    'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionStart', 'SubagentStop',
+    'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionEnd', 'SessionStart', 'SubagentStop',
   ]);
   assert.strictEqual(parsed.hooks.PreToolUse.length, 2, 'only edit and Bash gates are default PreToolUse hooks');
   assert.strictEqual(parsed.hooks.SubagentStop.length, 1, 'only cleanup is default SubagentStop');
+  assert.deepStrictEqual(parsed.hooks.SessionEnd, [{
+    hooks: [{
+      type: 'command',
+      command: 'node',
+      args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-reset-advisory.js', '--cleanup'],
+      timeout: 5,
+    }],
+  }]);
 });
 
-test('PostToolUse and PostToolUseFailure wire the validation diagnostics seam', () => {
+test('PostToolUse wires context reset advice and validation diagnostics', () => {
   const parsed = JSON.parse(raw);
-  for (const event of ['PostToolUse', 'PostToolUseFailure']) {
-    assert.deepStrictEqual(parsed.hooks[event], [{
+  assert.deepStrictEqual(parsed.hooks.PostToolUse, [
+    {
+      hooks: [{
+        type: 'command',
+        command: 'node',
+        args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-reset-advisory.js'],
+        timeout: 5,
+      }],
+    },
+    {
       matcher: 'Bash',
       hooks: [{
         type: 'command',
         command: 'node',
         args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/validation-diagnostics.js'],
       }],
-    }]);
-  }
+    },
+  ]);
+  assert.deepStrictEqual(parsed.hooks.PostToolUseFailure, [{
+    matcher: 'Bash',
+    hooks: [{
+      type: 'command',
+      command: 'node',
+      args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/validation-diagnostics.js'],
+    }],
+  }]);
 });
 
 test('Edit|Write|MultiEdit wires the protected-path guard and the diagnostics gate', () => {
@@ -133,7 +157,11 @@ test('SessionStart wires only module activation', () => {
   test('default hook event manifest matches hooks.json and declares optional events', () => {
     const hooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'));
     const defaults = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'default-events.json'), 'utf8'));
-    assert.deepStrictEqual(defaults.events.slice().sort(), Object.keys(hooks.hooks).sort());
+    const explicitlyRegisteredOptional = Object.keys(hooks.hooks).filter((event) => !defaults.events.includes(event));
+    assert.deepStrictEqual(explicitlyRegisteredOptional, ['SessionEnd']);
+    assert.deepStrictEqual(defaults.events.slice().sort(), Object.keys(hooks.hooks)
+      .filter((event) => !explicitlyRegisteredOptional.includes(event)).sort());
+    assert.ok(defaults.optionalEvents.includes('SessionEnd'));
     assert.deepStrictEqual(defaults.events.slice().sort(), [
       'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionStart', 'SubagentStop',
     ]);
