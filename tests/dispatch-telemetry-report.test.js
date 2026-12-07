@@ -63,7 +63,7 @@ const makeAgentsDir = () => agentsDirOf([['architect', 'fable', 'low'], ['fast-w
 
 // One session with the given dispatches. Each dispatch:
 // { id, agentType, isBuiltIn, callModel, callEffort, records, trigger, toolUseId }
-function makeSession(root, { project = '-fake-project-a', session = 'session-0001', dispatches = [], parentExtra = [], skipParent = false }) {
+function makeSession(root, { project = '-fake-project-a', session = 'session-0001', dispatches = [], parentExtra = [], skipParent = false, parentTurn = null }) {
   const parent = [];
   for (const d of dispatches) {
     if (d.trigger) parent.push(d.trigger);
@@ -73,7 +73,7 @@ function makeSession(root, { project = '-fake-project-a', session = 'session-000
     parent.push({
       type: 'assistant',
       timestamp: d.callTs || d.records[0].timestamp,
-      message: { id: `pm-${d.id}`, content: [{ type: 'tool_use', id: `toolu-${d.id}`, name: 'Agent', input }] },
+      message: { id: `pm-${d.id}`, ...parentTurn, content: [{ type: 'tool_use', id: `toolu-${d.id}`, name: 'Agent', input }] },
     });
     const subDir = path.join(root, project, session, 'subagents');
     fs.mkdirSync(subDir, { recursive: true });
@@ -374,7 +374,7 @@ test('names from logs are sanitized; trigger commands only come from harness inv
     ],
   });
   makeSession(root, {
-    session: 's-pasted',
+    session: 's-triggers',
     dispatches: [
       one('r2', 'general-purpose', '2026-11-05T01:00:00Z', SONNET, 'medium', { trigger: userText('2026-11-05T00:50:00Z', `please look at this <command-name>/pasted</command-name> ${PROMPT_SENTINEL}`) }),
     ],
@@ -1606,6 +1606,331 @@ test('--dispatch --json has the documented shape with null for missing values', 
   assert.deepStrictEqual(JSON.parse(r.stdout), {
     toolUseId: 'toolu-d1', agentType: 'dhpk:fast-worker', model: SONNET, effort: null, requestedModel: 'sonnet', requestedEffort: null, evidence: 'ok',
   });
+});
+
+// ---- #1762: main-session (orchestrator) measurement ----
+
+const MAIN_USAGE = { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 };
+const MAIN_EXTRA_USAGE = { input_tokens: 200, output_tokens: 70, cache_read_input_tokens: 3000, cache_creation_input_tokens: 800 };
+
+const mainTurn = (ts, id, usage, model = OPUS) => ({
+  type: 'assistant', timestamp: ts, message: { id, model, ...(usage ? { usage } : {}), content: [] },
+});
+
+// Two dispatches (1000 prompt tokens each); the parent turns carry usage.
+function mainRoot({ extra = [], session = 'session-0001', project, parentUsage = MAIN_USAGE, model = OPUS } = {}) {
+  const root = mkdtemp();
+  makeSession(root, {
+    ...(project ? { project } : {}),
+    session,
+    parentTurn: { model, usage: parentUsage },
+    dispatches: [arch('m1', '2026-11-05T01:00:00Z'), arch('m2', '2026-11-05T02:00:00Z')],
+    parentExtra: extra,
+  });
+  return root;
+}
+
+function mainJson(root, extra = [], host = 'host-m') {
+  const r = cli(['--root', root, '--agents-dir', makeAgentsDir(), '--host', host, '--json', ...extra], { TZ: 'UTC' });
+  assert.strictEqual(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+const MAIN_EXTRA = [
+  mainTurn('2026-11-05T03:00:00Z', 'mx', { ...MAIN_EXTRA_USAGE, input_tokens: 1, cache_read_input_tokens: 1 }),
+  mainTurn('2026-11-05T03:00:01Z', 'mx', MAIN_EXTRA_USAGE),
+];
+
+test('mainSessions: known parent and sub-agent transcripts yield turns, prompt, output, peak, models, cost and share', () => {
+  const report = mainJson(mainRoot({ extra: MAIN_EXTRA }));
+  assert.strictEqual(report.mainSessions.metric, METRIC);
+  assert.strictEqual(report.mainSessions.sessions.length, 1);
+  const [entry] = report.mainSessions.sessions;
+  fields(entry, {
+    session: 'session-0001', turns: 3, promptTokens: 6000, outputTokens: 170, peakPromptTokens: 4000,
+    models: [OPUS], subagentPromptTokens: 2000, orchestratorShare: 0.75, complete: true, usageMissingTurns: 0,
+  });
+  near(entry.estimatedCost, 0.00996, 'estimatedCost');
+  fields(report.mainSessions.totals, {
+    sessions: 1, turns: 3, promptTokens: 6000, outputTokens: 170, peakPromptTokens: 4000,
+    subagentPromptTokens: 2000, orchestratorShare: 0.75, usageMissingTurns: 0, incompleteSessions: 0, unpricedSessions: 0,
+  });
+  near(report.mainSessions.totals.estimatedCost, 0.00996, 'totals cost');
+});
+
+test('mainSessions: turns repeated under one message id count once and the last copy wins', () => {
+  const [entry] = mainJson(mainRoot({ extra: MAIN_EXTRA })).mainSessions.sessions;
+  assert.strictEqual(entry.turns, 3);
+  assert.strictEqual(entry.peakPromptTokens, 4000);
+});
+
+test('mainSessions: a parent turn without usage marks the session incomplete and never reads as 0', () => {
+  const report = mainJson(mainRoot({ extra: [mainTurn('2026-11-05T03:00:00Z', 'nu', null)] }));
+  const [entry] = report.mainSessions.sessions;
+  fields(entry, { turns: 3, promptTokens: 2000, peakPromptTokens: 1000, complete: false, usageMissingTurns: 1 });
+  fields(report.mainSessions.totals, { usageMissingTurns: 1, incompleteSessions: 1 });
+});
+
+test('mainSessions: a session with no measured parent turn has a null peak', () => {
+  const root = mkdtemp();
+  makeSession(root, {
+    dispatches: [arch('n1', '2026-11-05T01:00:00Z')],
+    parentExtra: [mainTurn('2026-11-05T03:00:00Z', 'nu', null)],
+  });
+  const [entry] = mainJson(root).mainSessions.sessions;
+  fields(entry, { peakPromptTokens: null, complete: false, usageMissingTurns: 2 });
+  assert.strictEqual(mainJson(root).mainSessions.totals.peakPromptTokens, null);
+});
+
+test('mainSessions: a missing parent transcript keeps missingParent and yields no entry', () => {
+  const root = mkdtemp();
+  makeSession(root, { dispatches: [arch('p1', '2026-11-05T01:00:00Z')], skipParent: true });
+  const report = mainJson(root);
+  assert.strictEqual(report.skipped.missingParent, 1);
+  assert.deepStrictEqual(report.mainSessions.sessions, []);
+  fields(report.mainSessions.totals, { sessions: 0, turns: 0, promptTokens: 0, peakPromptTokens: null, orchestratorShare: null });
+});
+
+test('mainSessions: an unpriced model reports unknown cost, counted in unpricedSessions', () => {
+  const report = mainJson(mainRoot({ model: 'claude-unpriced-9-9' }));
+  assert.strictEqual(report.mainSessions.sessions[0].estimatedCost, 'unknown');
+  fields(report.mainSessions.totals, { unpricedSessions: 1, estimatedCost: 0 });
+});
+
+test('mainSessions: a window with no parent turn inside it yields no entry', () => {
+  const root = mainRoot();
+  assert.strictEqual(mainJson(root, ['--since', '2026-11-06T00:00Z']).mainSessions.sessions.length, 0);
+  assert.strictEqual(mainJson(root, ['--since', '2026-11-05T00:00Z']).mainSessions.sessions.length, 1);
+});
+
+test('mainSessions: existing report fields are unchanged apart from the new section', () => {
+  const report = mainJson(mainRoot());
+  assert.deepStrictEqual(Object.keys(report).slice(-3), ['oversized', 'mainSessions', 'skipped']);
+});
+
+test('mainSessions: text output has a totals line then one line per session sorted by prompt tokens desc', () => {
+  const root = mainRoot({ extra: MAIN_EXTRA });
+  makeSession(root, {
+    session: 'session-0002',
+    parentTurn: { model: OPUS, usage: { ...MAIN_USAGE, cache_read_input_tokens: 100 } },
+    dispatches: [arch('z1', '2026-11-05T05:00:00Z')],
+    parentExtra: [mainTurn('2026-11-05T05:30:00Z', 'zz', null)],
+  });
+  const text = runRoot(root).stdout;
+  assert.match(text, /^main sessions \(orchestrator; prompt proxy\): 2 sessions, 5 turns, prompt 6200, output 220, peak 4000, share 0\.6739 UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: denominator incomplete\)$/m);
+  const lines = text.split('\n');
+  const first = lines.findIndex((l) => l.startsWith('  session-0001:'));
+  const second = lines.findIndex((l) => l.startsWith('  session-0002:'));
+  assert.ok(first > 0 && second > first, 'session-0001 (6000) sorts before session-0002 (200)');
+  assert.match(lines[first], /^  session-0001: turns 3, prompt 6000, output 170, peak 4000, share 0\.7500, cost \$0\.0100$/);
+  assert.match(lines[second], /UNKNOWN: 1 turn\(s\) without usage$/);
+  assert.ok(text.indexOf('oversized dispatches') < text.indexOf('main sessions'));
+});
+
+function mainHost(host, session, extra = []) {
+  return mainJson(mainRoot({ extra, session }), [], host);
+}
+
+test('mainSessions: merge sums counters, recomputes the share, adds host and keeps the session order', () => {
+  const a = mainHost('host-a', 'session-a', MAIN_EXTRA);
+  const b = mainHost('host-b', 'session-b');
+  const m = mergedJson([a, b]);
+  fields(m.mainSessions.totals, {
+    sessions: 2, turns: 5, promptTokens: 8000, outputTokens: 270, peakPromptTokens: 4000,
+    subagentPromptTokens: 4000, orchestratorShare: 0.666667, incompleteSessions: 0,
+  });
+  assert.deepStrictEqual(m.mainSessions.sessions.map((s) => [s.host, s.session]), [['host-a', 'session-a'], ['host-b', 'session-b']]);
+  assert.strictEqual(m.mainSessions.metric, METRIC);
+  const text = mergeCli([a, b]).stdout;
+  assert.match(text, /^main sessions .*: 2 sessions, 5 turns/m);
+  assert.match(text, /^  host-a session-a: turns 3/m);
+});
+
+test('mainSessions: merge rejects an input without the section or with a malformed one', () => {
+  const a = mainHost('host-a', 'session-a');
+  const b = mainHost('host-b', 'session-b', MAIN_EXTRA);
+  const mutations = {
+    missing: (c) => { delete c.mainSessions; },
+    'not an object': (c) => { c.mainSessions = 7; },
+    'sessions not array': (c) => { c.mainSessions.sessions = {}; },
+    'totals missing': (c) => { delete c.mainSessions.totals; },
+    'metric differs': (c) => { c.mainSessions.metric = 'other'; },
+    'entry not object': (c) => { c.mainSessions.sessions = [7]; },
+    'session not string': (c) => { c.mainSessions.sessions[0].session = 3; },
+    'turns negative': (c) => { c.mainSessions.sessions[0].turns = -1; },
+    'promptTokens not number': (c) => { c.mainSessions.sessions[0].promptTokens = 'x'; },
+    'peak null while complete': (c) => { c.mainSessions.sessions[0].peakPromptTokens = null; },
+    'complete mismatch': (c) => { c.mainSessions.sessions[0].complete = false; },
+    'models not array': (c) => { c.mainSessions.sessions[0].models = 'x'; },
+    'cost bad': (c) => { c.mainSessions.sessions[0].estimatedCost = 'cheap'; },
+    'share out of range': (c) => { c.mainSessions.sessions[0].orchestratorShare = 2; },
+    'totals counter missing': (c) => { delete c.mainSessions.totals.turns; },
+  };
+  for (const [name, mutate] of Object.entries(mutations)) {
+    const broken = clone(b);
+    mutate(broken);
+    assertRejected(mergeCli([a, broken]), name);
+  }
+  const old = clone(b);
+  delete old.mainSessions;
+  assertRejected(mergeCli([a, old], ['--json']), 'json');
+});
+
+test('mainSessions: merge drops unknown fields and a spoofed host on session entries', () => {
+  const a = mainHost('host-a', 'session-a');
+  const b = mainHost('host-b', 'session-b');
+  b.mainSessions.sessions[0].host = 'spoofed';
+  b.mainSessions.sessions[0].surprise = 'SURPRISE-VALUE';
+  const m = mergedJson([a, b]);
+  assert.strictEqual(m.mainSessions.sessions.find((s) => s.session === 'session-b').host, 'host-b');
+  assert.ok(!JSON.stringify(m).includes('SURPRISE-VALUE'));
+});
+
+// ---- #1762 review fixes: per-turn windowing, share completeness, totals flags ----
+
+const WINDOW_AB = ['--since', '2026-11-04T00:00Z', '--until', '2026-11-07T12:00Z'];
+
+test('mainSessions: parent turns inside the window count even when every dispatch is after --until', () => {
+  const root = mkdtemp();
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [
+      arch('wa1', '2026-11-07T01:00:00Z', { callTs: '2026-11-05T01:00:00Z' }),
+      arch('wa2', '2026-11-07T02:00:00Z', { callTs: '2026-11-05T02:00:00Z' }),
+    ],
+  });
+  const [entry] = mainJson(root, ['--since', '2026-11-05T00:00Z', '--until', '2026-11-06T00:00Z']).mainSessions.sessions;
+  fields(entry, { turns: 2, promptTokens: 2000, subagentPromptTokens: 0, orchestratorShare: 1, shareComplete: true });
+});
+
+test('mainSessions: only the parent turns inside the window count, with dispatches on both sides of it', () => {
+  const root = mkdtemp();
+  const extra = [];
+  for (let i = 0; i < 10; i += 1) extra.push(mainTurn(`2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z`, `wb${i}`, MAIN_EXTRA_USAGE));
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [arch('wb1', '2026-11-02T01:00:00Z'), arch('wb2', '2026-11-05T01:00:00Z')],
+    parentExtra: extra,
+  });
+  const [entry] = mainJson(root, WINDOW_AB).mainSessions.sessions;
+  // Days 4-7 (4 extra turns of 4000) plus the in-window Agent-call turn (1000); one dispatch (1000) is in the window.
+  fields(entry, { turns: 5, promptTokens: 17000, peakPromptTokens: 4000, subagentPromptTokens: 1000, orchestratorShare: 0.944444 });
+});
+
+test('mainSessions: a first parent turn before --since does not hide the later in-window turns', () => {
+  const root = mainRoot({ extra: [mainTurn('2026-11-03T00:00:00Z', 'wc0', MAIN_EXTRA_USAGE)] });
+  const [entry] = mainJson(root, ['--since', '2026-11-04T00:00Z']).mainSessions.sessions;
+  fields(entry, { turns: 2, promptTokens: 2000, subagentPromptTokens: 2000, orchestratorShare: 0.5 });
+});
+
+test('mainSessions: an undated parent turn under a window is counted in skipped.undated, not in the entry', () => {
+  const undated = mainTurn('2026-11-05T03:00:00Z', 'ud', MAIN_EXTRA_USAGE);
+  delete undated.timestamp;
+  const report = mainJson(mainRoot({ extra: [undated] }), ['--since', '2026-11-05T00:00Z']);
+  assert.strictEqual(report.mainSessions.sessions[0].turns, 2);
+  assert.strictEqual(report.skipped.undated, 1);
+});
+
+const noPromptUsage = { input_tokens: 1000, output_tokens: 5 };
+
+test('mainSessions: a sub-agent turn without usage makes the share incomplete while complete stays true', () => {
+  const root = mkdtemp();
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [arch('su1', '2026-11-05T01:00:00Z', { usage: noPromptUsage })],
+  });
+  const report = mainJson(root);
+  const [entry] = report.mainSessions.sessions;
+  fields(entry, { complete: true, subagentUsageMissingTurns: 1, subagentSkippedDispatches: 0, shareComplete: false });
+  assert.strictEqual(typeof entry.orchestratorShare, 'number');
+  fields(report.mainSessions.totals, { subagentUsageMissingTurns: 1, subagentSkippedDispatches: 0, shareComplete: false });
+});
+
+test('mainSessions: a skipped dispatch is counted in subagentSkippedDispatches and makes the share incomplete', () => {
+  const root = mkdtemp();
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [arch('sk1', '2026-11-05T01:00:00Z'), arch('sk2', '2026-11-05T02:00:00Z', { noTranscript: true })],
+  });
+  const [entry] = mainJson(root).mainSessions.sessions;
+  fields(entry, { complete: true, subagentUsageMissingTurns: 0, subagentSkippedDispatches: 1, shareComplete: false });
+});
+
+test('mainSessions: a dispatch outside the window is not a skipped dispatch', () => {
+  const root = mkdtemp();
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [arch('ow1', '2026-11-05T01:00:00Z'), arch('ow2', '2026-11-01T02:00:00Z', { callTs: '2026-11-05T02:00:00Z' })],
+  });
+  const [entry] = mainJson(root, WINDOW_AB).mainSessions.sessions;
+  fields(entry, { subagentSkippedDispatches: 0, shareComplete: true });
+});
+
+test('mainSessions: text flags an incomplete share on the session line and both flags on the totals line', () => {
+  const root = mkdtemp();
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [arch('tx1', '2026-11-05T01:00:00Z', { usage: noPromptUsage })],
+    parentExtra: [mainTurn('2026-11-05T03:00:00Z', 'nu', null)],
+  });
+  const text = runRoot(root).stdout;
+  assert.match(text, /^main sessions .*share \d\.\d{4} UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: denominator incomplete\)$/m);
+  assert.match(text, /^  session-0001: .*share \d\.\d{4} \(share UNKNOWN: denominator incomplete\), cost .* UNKNOWN: 1 turn\(s\) without usage$/m);
+});
+
+test('mainSessions: text totals line has no flags when everything was measured', () => {
+  const text = runRoot(mainRoot()).stdout;
+  assert.match(text, /^main sessions \(orchestrator; prompt proxy\): 1 session, 2 turns, prompt 2000, output 100, peak 1000, share 0\.5000$/m);
+  assert.ok(!/denominator incomplete/.test(text));
+});
+
+test('mainSessions: totals line flags only the share when the parent turns are all measured', () => {
+  const root = mkdtemp();
+  makeSession(root, {
+    parentTurn: { model: OPUS, usage: MAIN_USAGE },
+    dispatches: [arch('tf1', '2026-11-05T01:00:00Z', { noTranscript: true }), arch('tf2', '2026-11-05T02:00:00Z')],
+  });
+  assert.match(runRoot(root).stdout, /^main sessions .*share \d\.\d{4} \(share UNKNOWN: denominator incomplete\)$/m);
+});
+
+test('mainSessions: merge sums the sub-agent counters and recomputes shareComplete', () => {
+  const dirty = (host, session, extra) => {
+    const root = mkdtemp();
+    makeSession(root, {
+      session,
+      parentTurn: { model: OPUS, usage: MAIN_USAGE },
+      dispatches: [arch('mg1', '2026-11-05T01:00:00Z', extra)],
+    });
+    return mainJson(root, [], host);
+  };
+  const a = dirty('host-a', 'session-a', { usage: noPromptUsage });
+  const b = dirty('host-b', 'session-b', {});
+  const clean = mergedJson([b, dirty('host-c', 'session-c', {})]);
+  assert.strictEqual(clean.mainSessions.totals.shareComplete, true);
+  const m = mergedJson([a, b]);
+  fields(m.mainSessions.totals, { subagentUsageMissingTurns: 1, subagentSkippedDispatches: 0, shareComplete: false });
+  assert.deepStrictEqual(m.mainSessions.sessions.map((e) => [e.host, e.shareComplete]).sort(), [['host-a', false], ['host-b', true]]);
+  const skip = dirty('host-d', 'session-d', { noTranscript: true });
+  fields(mergedJson([a, skip]).mainSessions.totals, { subagentUsageMissingTurns: 1, subagentSkippedDispatches: 1 });
+});
+
+test('mainSessions: merge rejects malformed sub-agent counters and a shareComplete that contradicts them', () => {
+  const a = mainHost('host-a', 'session-a');
+  const b = mainHost('host-b', 'session-b');
+  const mutations = {
+    'missing counter': (c) => { delete c.mainSessions.sessions[0].subagentUsageMissingTurns; },
+    'negative counter': (c) => { c.mainSessions.sessions[0].subagentSkippedDispatches = -1; },
+    'fractional counter': (c) => { c.mainSessions.sessions[0].subagentUsageMissingTurns = 1.5; },
+    'shareComplete missing': (c) => { delete c.mainSessions.sessions[0].shareComplete; },
+    'shareComplete contradicts counters': (c) => { c.mainSessions.sessions[0].subagentSkippedDispatches = 1; },
+    'totals shareComplete missing': (c) => { delete c.mainSessions.totals.shareComplete; },
+    'totals counter missing': (c) => { delete c.mainSessions.totals.subagentSkippedDispatches; },
+  };
+  for (const [name, mutate] of Object.entries(mutations)) {
+    const broken = clone(b);
+    mutate(broken);
+    assertRejected(mergeCli([a, broken]), name);
+  }
 });
 
 run('dispatch-telemetry-report');
