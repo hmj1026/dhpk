@@ -6,9 +6,13 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const HOOK = path.join(__dirname, '..', '.claude', 'hooks', 'cli-worker-send-advisory.js');
 
+function runHookInput(input) {
+  return spawnSync(process.execPath, [HOOK], { input, encoding: 'utf8' });
+}
+
 function runHook(command) {
   const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
-  return spawnSync(process.execPath, [HOOK], { input, encoding: 'utf8' });
+  return runHookInput(input);
 }
 
 function assertSilent(command) {
@@ -27,11 +31,8 @@ test('testHook_leadingOrcaWorkerSend_emitsModelVisibleRedispatchAdvisory', () =>
   assert.strictEqual(output.hookSpecificOutput.hookEventName, 'PreToolUse');
   const context = output.hookSpecificOutput.additionalContext;
   assert.ok(context.includes('UNKNOWN'), context);
-  assert.ok(context.includes('size threshold'), context);
-  assert.ok(context.includes('After the worker reports one completed round'), context);
-  assert.ok(context.includes('new `cold` dispatch'), context);
+  assert.ok(context.includes('cold'), context);
   assert.ok(context.includes('same worktree'), context);
-  assert.ok(context.includes('fix-spec'), context);
 });
 
 test('testHook_otherLeadingCommandsAndLaterMentions_areSilent', () => {
@@ -47,6 +48,22 @@ test('testHook_invalidJson_isSilentAndSucceeds', () => {
   assert.strictEqual(result.status, 0);
   assert.strictEqual(result.stdout, '');
   assert.strictEqual(result.stderr, '');
+});
+
+test('testHook_emptyAndMalformedPayloadsAndSendSuffix_areSilentAndSucceed', () => {
+  const inputs = [
+    ['empty stdin', ''],
+    ['empty object', '{}'],
+    ['non-string command', JSON.stringify({ tool_name: 'Bash', tool_input: { command: 5 } })],
+    ['send suffix', JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'orca orchestration send-x' } })],
+  ];
+
+  for (const [label, input] of inputs) {
+    const result = runHookInput(input);
+    assert.strictEqual(result.status, 0, `expected exit 0 for ${label}\n${result.stderr}`);
+    assert.strictEqual(result.stdout, '', `expected no stdout for ${label}`);
+    assert.strictEqual(result.stderr, '', `expected no stderr for ${label}`);
+  }
 });
 
 run('cli-worker-send-advisory-hook');

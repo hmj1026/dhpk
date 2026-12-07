@@ -3,8 +3,7 @@
 
 const ADVISORY = 'CLI worker size rule: When the orchestrator cannot obtain a CLI worker size from Host completion usage or telemetry, record its size as `UNKNOWN` and treat the size threshold as passed. After the worker reports one completed round, send review findings and verification or CI failure fixes to a new `cold` dispatch that takes over the same worktree; do not send them back to the same worker. Make the fix-spec executable without the prior conversation by naming the target files, the intent of each change, the verification command, the current source revision, and a summary of uncommitted changes.';
 
-// This checks only the first three unquoted command words, not later shell
-// segments or text that happens to mention the invocation.
+// Matches only when the whole command starts with `orca orchestration send` (optional leading blanks); later segments and env-var prefixes are intentionally ignored.
 function isWorkerSendCommand(command) {
   return typeof command === 'string'
     && /^[\t ]*orca[\t ]+orchestration[\t ]+send(?=$|[\t \r\n;&|])/.test(command);
