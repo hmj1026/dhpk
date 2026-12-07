@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "6ed1042de465be0bb2346b3116caaa13ee9ad8403a26b8da65f27ced08da9c97"
+      "sha256": "e86cc9be58b0a025ae25894fe6ed1da009a08871274034ae446593e32b70dcfd"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1047,7 +1047,7 @@
     },
     {
       "path": "scripts/hooks/_lib/command_worker_write.py",
-      "sha256": "cb3e5556a97dc8f627582e13bc6fab227898ef2673626cf192a6be36945403a0"
+      "sha256": "41da8df4ff8e79a5396e9399c7f3595b7e3434bd5ff212fbc6c4953e5614b45d"
     },
     {
       "path": "scripts/hooks/_lib/credential_code.py",

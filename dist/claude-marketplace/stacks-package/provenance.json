@@ -1043,7 +1043,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_worker_write.py",
-      "sha256": "cb3e5556a97dc8f627582e13bc6fab227898ef2673626cf192a6be36945403a0"
+      "sha256": "41da8df4ff8e79a5396e9399c7f3595b7e3434bd5ff212fbc6c4953e5614b45d"
     },
     {
       "destination": "scripts/hooks/_lib/credential_code.py",

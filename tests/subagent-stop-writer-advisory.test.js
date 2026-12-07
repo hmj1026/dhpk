@@ -9,8 +9,6 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { ROOT, mkRepo, rmRepo, runHook } = require('./_lib/hookharness');
 
 const HOOK = 'subagent-stop-writer-advisory.sh';
-const ROLE_FILE = path.join(ROOT, 'scripts/hooks/_lib/writer-roles.txt');
-const WRITER_ROLE_NAMES = ['fast-worker', 'tdd-guide', 'dhpk:fast-worker', 'dhpk:tdd-guide'];
 const REAL_GIT = process.env.PATH.split(path.delimiter)
   .map((entry) => path.join(entry, 'git'))
   .find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
@@ -28,12 +26,20 @@ function committedRepo() {
   return repo;
 }
 
-function makeGitShim({ unavailable = false } = {}) {
+function setProjectHookProfile(repo, profile) {
+  const configDir = path.join(repo, '.claude');
+  fs.mkdirSync(configDir, { recursive: true });
+  fs.writeFileSync(path.join(configDir, 'settings.local.json'), JSON.stringify({
+    pluginConfigs: { 'dhpk@dhpk': { options: { hook_profile: profile } } },
+  }));
+  git(repo, ['add', '-f', '.claude/settings.local.json']);
+  git(repo, ['commit', '-m', `set ${profile} hook profile`]);
+}
+
+function makeGitShim() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-writer-advisory-bin-'));
   const log = path.join(dir, 'git.log');
-  const body = unavailable
-    ? '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DHPK_TEST_GIT_LOG"\nexit 127\n'
-    : '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DHPK_TEST_GIT_LOG"\nexec "$DHPK_TEST_REAL_GIT" "$@"\n';
+  const body = '#!/bin/sh\nprintf "GIT_OPTIONAL_LOCKS=%s %s\\n" "${GIT_OPTIONAL_LOCKS-unset}" "$*" >> "$DHPK_TEST_GIT_LOG"\nexec "$DHPK_TEST_REAL_GIT" "$@"\n';
   const gitPath = path.join(dir, 'git');
   fs.writeFileSync(gitPath, body);
   fs.chmodSync(gitPath, 0o755);
@@ -48,12 +54,15 @@ function runAdvisory(repo, {
   role = 'dhpk:fast-worker',
   profile = 'standard',
   env = {},
+  hookFile = HOOK,
+  projectDir = repo,
+  payloadCwd = repo,
   timeout = 5000,
 } = {}) {
-  return runHook(HOOK, {
-    payload: { agent_type: role, cwd: repo },
+  return runHook(hookFile, {
+    payload: { agent_type: role, cwd: payloadCwd },
     cwd: repo,
-    projectDir: repo,
+    projectDir,
     profile,
     env,
     timeout,
@@ -67,8 +76,8 @@ function assertAdvice(result, repo, changedCount) {
   assert.strictEqual(output.hookSpecificOutput.hookEventName, 'SubagentStop');
   const context = output.hookSpecificOutput.additionalContext;
   assert.ok(context.includes(repo), context);
-  assert.match(context, new RegExp(changedCount + ' changed paths?'));
-  assert.match(context, /have the writer commit/i);
+  assert.match(context, new RegExp(changedCount + " uncommitted paths? after writer '[^']+' stopped", 'i'));
+  assert.match(context, /commit the changes, then run/i);
   assert.match(context, /verify-handoff\.js --require-committed/);
 }
 
@@ -81,7 +90,40 @@ function assertSilent(result) {
 function assertOneStatusCall(logPath) {
   const calls = fs.readFileSync(logPath, 'utf8').trim().split('\n').filter(Boolean);
   assert.strictEqual(calls.length, 1, 'the advisory should make only one Git call');
+  assert.match(calls[0], /^GIT_OPTIONAL_LOCKS=0 /, calls[0]);
   assert.match(calls[0], /(^| )status( |$)/, calls[0]);
+}
+
+function copyHooksWithRoles(roles) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-writer-advisory-hooks-'));
+  const hooksDir = path.join(root, 'scripts', 'hooks');
+  fs.mkdirSync(path.dirname(hooksDir), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'scripts', 'hooks'), hooksDir, { recursive: true });
+  fs.writeFileSync(path.join(hooksDir, '_lib', 'writer-roles.txt'), roles);
+  return { root, hooksDir };
+}
+
+function executableFromPath(name) {
+  for (const directory of process.env.PATH.split(path.delimiter)) {
+    const candidate = path.join(directory, name);
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch {}
+  }
+  return '';
+}
+
+function makeNoGitPath() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-writer-advisory-no-git-'));
+  for (const name of ['bash', 'python3', 'jq', 'cat', 'dirname', 'basename', 'tr']) {
+    const source = executableFromPath(name);
+    if (name === 'jq' && !source) continue;
+    assert.ok(source, `required executable ${name} was not found in the normal PATH`);
+    fs.symlinkSync(source, path.join(dir, name));
+  }
+  assert.strictEqual(fs.existsSync(path.join(dir, 'git')), false);
+  return dir;
 }
 
 test('modified tracked file adds one additional-context advisory with the worktree and verifier command', () => {
@@ -106,6 +148,17 @@ test('an untracked file adds the advisory', () => {
   try {
     fs.writeFileSync(path.join(repo, 'untracked.txt'), 'new\n');
     assertAdvice(runAdvisory(repo), repo, 1);
+  } finally {
+    rmRepo(repo);
+  }
+});
+
+test('multiple uncommitted paths are counted and pluralized', () => {
+  const repo = committedRepo();
+  try {
+    fs.writeFileSync(path.join(repo, 'tracked.txt'), 'changed\n');
+    fs.writeFileSync(path.join(repo, 'untracked.txt'), 'new\n');
+    assertAdvice(runAdvisory(repo), repo, 2);
   } finally {
     rmRepo(repo);
   }
@@ -140,15 +193,15 @@ test('outside a Git worktree the hook exits successfully without output', () => 
   }
 });
 
-test('when Git is unavailable the hook exits successfully without output', () => {
+test('when PATH has Bash, JSON tools, and coreutils but no Git the hook exits silently', () => {
   const repo = committedRepo();
-  const shim = makeGitShim({ unavailable: true });
+  const noGitPath = makeNoGitPath();
   try {
     fs.writeFileSync(path.join(repo, 'tracked.txt'), 'changed\n');
-    assertSilent(runAdvisory(repo, { env: shim.env }));
+    assertSilent(runAdvisory(repo, { env: { PATH: noGitPath } }));
   } finally {
     rmRepo(repo);
-    fs.rmSync(shim.dir, { recursive: true, force: true });
+    fs.rmSync(noGitPath, { recursive: true, force: true });
   }
 });
 
@@ -175,13 +228,68 @@ test('strict profile keeps the advisory enabled', () => {
   }
 });
 
-test('the Bash write guard and advisory both read the single shared writer-role source', () => {
-  const guard = fs.readFileSync(path.join(ROOT, 'scripts/hooks/_lib/command_worker_write.py'), 'utf8');
-  const hook = fs.readFileSync(path.join(ROOT, 'scripts/hooks', HOOK), 'utf8');
-  const roles = fs.readFileSync(ROLE_FILE, 'utf8').trim().split('\n');
-  assert.match(guard, /writer-roles\.txt/);
-  assert.match(hook, /writer-roles\.txt/);
-  assert.deepStrictEqual(roles, WRITER_ROLE_NAMES);
+test('the hook checks payload cwd for dirt and names that path when project root differs', () => {
+  const project = committedRepo();
+  const worktree = committedRepo();
+  try {
+    setProjectHookProfile(project, 'standard');
+    const projectStatus = spawnSync(REAL_GIT, ['-C', project, 'status', '--porcelain'], { encoding: 'utf8' });
+    assert.strictEqual(projectStatus.status, 0, projectStatus.stderr);
+    assert.strictEqual(projectStatus.stdout, '');
+    fs.writeFileSync(path.join(worktree, 'tracked.txt'), 'changed\n');
+    const result = runAdvisory(worktree, { projectDir: project, payloadCwd: worktree });
+    assertAdvice(result, worktree, 1);
+    const context = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
+    assert.ok(!context.includes(project), context);
+  } finally {
+    rmRepo(project);
+    rmRepo(worktree);
+  }
+});
+
+test('minimal profile from CLAUDE_PROJECT_DIR silences advisory for another dirty payload cwd', () => {
+  const project = committedRepo();
+  const worktree = committedRepo();
+  try {
+    setProjectHookProfile(project, 'minimal');
+    fs.writeFileSync(path.join(worktree, 'tracked.txt'), 'changed\n');
+    assertSilent(runAdvisory(worktree, { projectDir: project, payloadCwd: worktree }));
+  } finally {
+    rmRepo(project);
+    rmRepo(worktree);
+  }
+});
+
+test('the hook and Bash guard classify roles identically after normalizing the shared role file', () => {
+  const repo = committedRepo();
+  const copied = copyHooksWithRoles('fast-worker\r\n\r\n  zz-writer  \r\n#comment-role\r\n');
+  const hookFile = path.join(copied.hooksDir, HOOK);
+  const guardFile = path.join(copied.hooksDir, 'pre-bash-guard.sh');
+  try {
+    fs.writeFileSync(path.join(repo, 'tracked.txt'), 'changed\n');
+    for (const [role, isWriter] of [
+      ['fast-worker', true],
+      ['zz-writer', true],
+      ['comment-role', false],
+      ['outside-role', false],
+    ]) {
+      const hookResult = runAdvisory(repo, { role, hookFile, projectDir: repo });
+      if (isWriter) assertAdvice(hookResult, repo, 1);
+      else assertSilent(hookResult);
+
+      const guardResult = runHook(guardFile, {
+        payload: { agent_type: role, cwd: repo, tool_input: { command: 'printf x > tracked.txt' } },
+        cwd: repo,
+        projectDir: repo,
+      });
+      assert.strictEqual(guardResult.status, isWriter ? 2 : 0, `${role}: ${guardResult.stderr}`);
+      if (isWriter) assert.match(guardResult.stderr, /Edit\/Write/);
+      else assert.strictEqual(guardResult.stderr, '');
+    }
+  } finally {
+    rmRepo(repo);
+    fs.rmSync(copied.root, { recursive: true, force: true });
+  }
 });
 
 run('subagent-stop-writer-advisory');

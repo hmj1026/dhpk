@@ -8,10 +8,21 @@ import os
 import re
 
 
-with open(os.path.join(os.path.dirname(__file__), 'writer-roles.txt'), encoding='utf-8') as _writer_roles_file:
-    EDIT_TOOL_ONLY_ROLES = frozenset(
-        role.strip() for role in _writer_roles_file if role.strip()
-    )
+def _load_writer_roles():
+    try:
+        roles_path = os.path.join(os.path.dirname(__file__), 'writer-roles.txt')
+        with open(roles_path, encoding='utf-8', newline='') as roles_file:
+            roles = set()
+            for line in roles_file:
+                role = line.rstrip('\n').rstrip('\r').strip()
+                if role and not role.startswith('#'):
+                    roles.add(role)
+            return frozenset(roles)
+    except OSError:
+        return frozenset()
+
+
+EDIT_TOOL_ONLY_ROLES = _load_writer_roles()
 
 OUTPUT_REDIRECTS = frozenset(('>', '>>', '>|', '&>', '&>>', '>&', '<>'))
 TARGET_DIR_OPTIONS = ('--target-directory', '-t')

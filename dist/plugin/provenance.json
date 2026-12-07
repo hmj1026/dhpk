@@ -612,7 +612,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_worker_write.py",
-      "sha256": "cb3e5556a97dc8f627582e13bc6fab227898ef2673626cf192a6be36945403a0"
+      "sha256": "41da8df4ff8e79a5396e9399c7f3595b7e3434bd5ff212fbc6c4953e5614b45d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_code.py",
@@ -792,7 +792,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-writer-advisory.sh",
-      "sha256": "22dda72b088474772d646121ef33ba4b797be211efe5676d0ab086ffc0c75b7e"
+      "sha256": "0b317095b731a600d199cac3abcfd33a89b7f319dc815dc407146bcf1fa8d5af"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/userpromptsubmit-skill-hint.sh",
