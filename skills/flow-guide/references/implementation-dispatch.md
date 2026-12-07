@@ -182,6 +182,15 @@ hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
   telemetry report, never from a running transcript. When neither gives it,
   record `UNKNOWN` and treat the threshold as passed, so the next follow-up
   goes to a new `cold` dispatch.
+- **CLI workers.** When the orchestrator cannot obtain a CLI worker's size
+  from Host completion usage or telemetry, its size is `UNKNOWN` and the size
+  threshold is treated as passed. After the CLI worker reports one completed
+  round, send
+  review findings and verification or CI failure fixes to a new `cold`
+  dispatch that takes over the same worktree, not back to that worker. Make
+  the fix-spec executable without the prior conversation: name the target
+  files, the intent of each change, the verification command, the current
+  source revision, and a summary of uncommitted changes.
 - **Reuse and fresh dispatch.** Below the threshold, a follow-up in the same
   round follows §SendMessage reuse vs. spawn. After the threshold, any further
   work, in the same round or the next, goes to a new `cold` dispatch. A turn-cap partial continuation is
