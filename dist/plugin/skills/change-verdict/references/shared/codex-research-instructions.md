@@ -24,7 +24,8 @@ workflow. Read actual changes and relevant context within that scope. If either
 value is missing, contradictory, or unreadable, return `INCONCLUSIVE`.
 
 - For an uncommitted diff, use the recorded `HEAD` commit as the comparison
-  point and inspect the selected working-tree changes.
+  point and inspect the selected working-tree changes, including untracked
+  files in the recorded scope.
 - For a branch, use the recorded merge-base SHA for diff and history reads. Do
   not resolve the named base branch again or use a moving `BASE_BRANCH..HEAD`
   range.
