@@ -46,7 +46,7 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy-kernel.md",
-      "sha256": "sha256:fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21",
+      "sha256": "sha256:7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
@@ -136,7 +136,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d",
+      "sha256": "sha256:a3e4888b8ae5774e911c2017b17afc6b80590b95196e0bd1fdccf77168453d8a",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md": {
