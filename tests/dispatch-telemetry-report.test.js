@@ -1703,6 +1703,14 @@ test('mainSessions: a window with no parent turn inside it yields no entry', () 
   assert.strictEqual(mainJson(root, ['--since', '2026-11-05T00:00Z']).mainSessions.sessions.length, 1);
 });
 
+test('mainSessions: help explains that reports missing completeness counters must be regenerated', () => {
+  const help = cli(['--help']);
+  assert.strictEqual(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--merge.*mainSessions/s);
+  assert.match(help.stdout, /corruptLines.*subagentUsageMissingTurns.*subagentSkippedDispatches.*subagentCorruptLines/s);
+  assert.match(help.stdout, /regenerate/i);
+});
+
 test('mainSessions: existing report fields are unchanged apart from the new section', () => {
   const report = mainJson(mainRoot());
   assert.deepStrictEqual(Object.keys(report).slice(-3), ['oversized', 'mainSessions', 'skipped']);
@@ -1717,7 +1725,7 @@ test('mainSessions: text output has a totals line then one line per session sort
     parentExtra: [mainTurn('2026-11-05T05:30:00Z', 'zz', null)],
   });
   const text = runRoot(root).stdout;
-  assert.match(text, /^main sessions \(orchestrator; prompt proxy\): 2 sessions, 5 turns, prompt 6200, output 220, peak 4000, share 0\.6739 UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: measurement incomplete\)$/m);
+  assert.match(text, /^main sessions \(orchestrator; prompt proxy\): 2 sessions, 5 turns, prompt 6200, output 220, peak 4000, share 0\.6739 UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: parent turns are missing usage\)$/m);
   const lines = text.split('\n');
   const first = lines.findIndex((l) => l.startsWith('  session-0001:'));
   const second = lines.findIndex((l) => l.startsWith('  session-0002:'));
@@ -1774,6 +1782,20 @@ test('mainSessions: merge rejects an input without the section or with a malform
   const old = clone(b);
   delete old.mainSessions;
   assertRejected(mergeCli([a, old], ['--json']), 'json');
+});
+
+test('mainSessions: merge rejects older entries missing completeness counters as a format error', () => {
+  const a = mainHost('host-a', 'session-a');
+  const old = mainHost('host-b', 'session-b');
+  for (const entry of old.mainSessions.sessions) {
+    delete entry.corruptLines;
+    delete entry.subagentUsageMissingTurns;
+    delete entry.subagentSkippedDispatches;
+    delete entry.subagentCorruptLines;
+  }
+  const result = mergeCli([a, old]);
+  assertRejected(result, 'old mainSessions entry');
+  assert.match(result.stderr, /malformed mainSessions entry/);
 });
 
 test('mainSessions: merge drops unknown fields and a spoofed host on session entries', () => {
@@ -1874,8 +1896,8 @@ test('mainSessions: text flags an incomplete share on the session line and both 
     parentExtra: [mainTurn('2026-11-05T03:00:00Z', 'nu', null)],
   });
   const text = runRoot(root).stdout;
-  assert.match(text, /^main sessions .*share \d\.\d{4} UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: measurement incomplete\)$/m);
-  assert.match(text, /^  session-0001: .*share \d\.\d{4} \(share UNKNOWN: measurement incomplete\), cost .* UNKNOWN: 1 turn\(s\) without usage$/m);
+  assert.match(text, /^main sessions .*share \d\.\d{4} UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: parent turns are missing usage; sub-agent turns are missing usage\)$/m);
+  assert.match(text, /^  session-0001: .*share \d\.\d{4} \(share UNKNOWN: parent turns are missing usage; sub-agent turns are missing usage\), cost .* UNKNOWN: 1 turn\(s\) without usage$/m);
 });
 
 test('mainSessions: text totals line has no flags when everything was measured', () => {
@@ -1890,7 +1912,7 @@ test('mainSessions: totals line flags only the share when the parent turns are a
     parentTurn: { model: OPUS, usage: MAIN_USAGE },
     dispatches: [arch('tf1', '2026-11-05T01:00:00Z', { noTranscript: true }), arch('tf2', '2026-11-05T02:00:00Z')],
   });
-  assert.match(runRoot(root).stdout, /^main sessions .*share \d\.\d{4} \(share UNKNOWN: measurement incomplete\)$/m);
+  assert.match(runRoot(root).stdout, /^main sessions .*share \d\.\d{4} \(share UNKNOWN: sub-agent dispatches were skipped\)$/m);
 });
 
 test('mainSessions: merge sums the sub-agent counters and recomputes shareComplete', () => {
@@ -1936,6 +1958,12 @@ test('mainSessions: merge rejects malformed sub-agent counters and a shareComple
 // ---- #1762 follow-up: corrupt transcript lines, marker text, merge share check ----
 
 const BROKEN_LINE = '{"type":"assistant", this line is not json';
+
+test('mainSessions: corrupt parent lines are counted when every surviving turn is outside the window', () => {
+  const report = mainJson(mainRoot({ extra: [BROKEN_LINE] }), ['--since', '2026-11-06T00:00Z']);
+  assert.deepStrictEqual(report.mainSessions.sessions, []);
+  assert.strictEqual(report.skipped.corruptJson, 1);
+});
 const metaFile = (root, id) => path.join(root, '-fake-project-a', 'session-0001', 'subagents', `agent-${id}.meta.json`);
 
 const SESSION_KEYS = [
@@ -2061,8 +2089,8 @@ test('mainSessions: a corrupt line in the parent transcript makes the session in
   assert.strictEqual(report.skipped.corruptJson, 1);
   const text = runRoot(mainRoot({ extra: [BROKEN_LINE] })).stdout;
   assert.ok(!/0 turn\(s\) without usage/.test(text), text);
-  assert.match(text, /^main sessions .*share \d\.\d{4} \(share UNKNOWN: measurement incomplete\)$/m);
-  assert.match(text, /^  session-0001: .*share \d\.\d{4} \(share UNKNOWN: measurement incomplete\), cost \$\d\.\d{4}$/m);
+  assert.match(text, /^main sessions .*share \d\.\d{4} \(share UNKNOWN: parent transcript has corrupt lines\)$/m);
+  assert.match(text, /^  session-0001: .*share \d\.\d{4} \(share UNKNOWN: parent transcript has corrupt lines\), cost \$\d\.\d{4}$/m);
 });
 
 test('mainSessions: a fully clean session reports zero corrupt counters and the documented key lists', () => {
