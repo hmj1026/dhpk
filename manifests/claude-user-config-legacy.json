@@ -138,12 +138,6 @@
       "description": "Fallback for an explicitly selected missing CLI executable: none (default) or claude. Authentication, authorization, model, task, and verification failures never fall back.",
       "default": "none"
     },
-    "subagent_quality_gate": {
-      "type": "string",
-      "title": "SubagentStop thin-report quality gate",
-      "description": "Enables scripts/hooks/subagent-stop-quality.sh, a SubagentStop hook that blocks-and-continues a subagent once when its final report is thin, a bare approval, an unresolved error with no next-step language, or an evidence-free review-shaped reply — wired ahead of subagent-stop-verify.sh so a blocked reviewer's sentinel is not auto-cleared. Default 'off' (no-op, no heuristic evaluation) — set to 'on'/'true'/'1' to enable. Extraction hit/miss is recorded to .claude/artifacts/sessions/.subagent-stop-quality-extraction.json to support a future data-driven default-on flip decision.",
-      "default": "off"
-    },
     "deep_reasoner_effort": {
       "type": "string",
       "title": "deep-reasoner effort",

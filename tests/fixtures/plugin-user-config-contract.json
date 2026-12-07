@@ -1,7 +1,7 @@
 {
   "schema": "dhpk.plugin-user-config-contract.fixture.v1",
   "source": "manifests/claude-user-config-legacy.json",
-  "count": 61,
+  "count": 60,
   "entries": [
     {
       "key": "credential_read_paths",
@@ -87,13 +87,6 @@
       "multiple": false,
       "title": "Fast-worker missing-executable fallback",
       "default": "none"
-    },
-    {
-      "key": "subagent_quality_gate",
-      "type": "string",
-      "multiple": false,
-      "title": "SubagentStop thin-report quality gate",
-      "default": "off"
     },
     {
       "key": "deep_reasoner_effort",

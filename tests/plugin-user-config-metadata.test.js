@@ -116,7 +116,7 @@ function digest(value) {
 
 test('legacy userConfig fixture matches the characterized contract', () => {
   assert.strictEqual(contractFixture.source, 'manifests/claude-user-config-legacy.json');
-  assert.strictEqual(contractFixture.count, 61);
+  assert.strictEqual(contractFixture.count, 60);
   assert.strictEqual(contractFixture.entries.length, contractFixture.count);
   assert.strictEqual(Object.keys(legacyManifest.userConfig || {}).length, contractFixture.count);
   assert.deepStrictEqual(contractEntries(), contractFixture.entries);
@@ -162,7 +162,7 @@ test('active userConfig preserves the core contract with an opt-in validation ga
 
 test('active userConfig and metadata omit unwired, retired, and hook-registration options', () => {
   const REMOVED_UNWIRED_KEYS = [
-    'subagent_quality_gate', 'docker_containers', 'swiftlint_bin', 'reap_stale_mcp_processes',
+    'docker_containers', 'swiftlint_bin', 'reap_stale_mcp_processes',
     'skill_hint_enabled', 'learning_db_enabled', 'graduation_scan_enabled', 'lockfile_sync_commands',
     'php_bin', 'completion_evidence_enabled', 'agent_warmstart_enabled', 'harness_restore_hint',
     'sentinel_commit_gate', 'hot_tables',
