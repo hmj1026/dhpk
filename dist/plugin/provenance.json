@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "8475b5a27aa175f52e210b628955d5530a91ffebe502c21942aa52d3660bbbdf"
+      "sha256": "5ece62ba05b6c48c270f395f1be37698634609ef332dfd112558e6b1968c7d92"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -500,7 +500,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
@@ -1180,7 +1180,7 @@
     },
     {
       "path": "com.cursor/rules/execution-policy.mdc",
-      "sha256": "092e2a8a8092fcaff4f6730b7862d255b6a19751cc8d02fbcf70ea718f76663c"
+      "sha256": "fd88c0eaffeb5a5ec7dc7b23e907a1193c9dd0bfc26c820888c2e108eaf5bd38"
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
@@ -1568,7 +1568,7 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "cb7375736fa21dfbc7d674b47d545d8cba09da9041078261c1df09183b16c8f7"
+      "sha256": "d6f0030e60e3932ae0fabd231a9103d2bba1661bea9f9d6f2710fdd76b4002ce"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
@@ -1612,7 +1612,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/scripts/lib/flow-handoff-contract.js",
@@ -1676,7 +1676,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
