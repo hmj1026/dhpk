@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.91.0",
+  "sourceVersion": "0.92.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "225c2443692a3fc84f1f789524e4e97d1dde317578dd21b90cfb0640ac5d0a59"
+      "sha256": "4f1d3e6aebab901f62c9e9aa58a629e9e50cb6ad3ea6aa462c21df07e8fab3fd"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "c8b29d62bd9ec38f358c6dc9dfcfcc02ba42c88040b844b2ffd86e8c5842d49f"
+      "sha256": "dc162c6b9e1da36431fea0246b43ac37c5dd690bd0d008be5912ff1e70f83e62"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "084ca0e08b0144a850f4627000a7c9bede358376160dcc17ba9ab1c6a635ed95"
+      "sha256": "01ebd242386a5a0492ff8d435757aa3238f9b6615a3e4d81beec083d57dd43fa"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "26745fa378d21979b05c9727b19177dcdf154777ea867cc4e8f577faa9525b9b"
+      "sha256": "ceb02b7cfbf2d4182015c7d4610ad93468e2de6dd2403e2106bcec6f25bba7c8"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -560,7 +560,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "3581ed86aa2644bac410190084831f22d269a80a4d8c3ed31db14c0a0ca0ef07"
+      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-role-resolver.js",
@@ -1256,7 +1256,7 @@
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "3581ed86aa2644bac410190084831f22d269a80a4d8c3ed31db14c0a0ca0ef07"
+      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
     },
     {
       "path": "scripts/fast-worker-selector.js",
@@ -1344,7 +1344,7 @@
     },
     {
       "path": "skills/change-verdict/references/shared/codex-research-instructions.md",
-      "sha256": "a0c835c0088305fe1d56b76d9ac9a4d4f915443469e719a70cebe4066e9def61"
+      "sha256": "87e144b4c9ba16f19dd46d9619e2b1b610586b7ba8a7fdaf04d681f0c3217f1f"
     },
     {
       "path": "skills/change-verdict/references/shared/command-context.md",
@@ -1360,7 +1360,7 @@
     },
     {
       "path": "skills/change-verdict/references/shared/review-workflow.md",
-      "sha256": "54ca54cece8aa996eb52ab267d1dabb41496972528a72c48cfa260cc3087f959"
+      "sha256": "64034df346b98e823d8c60017e466823d067a1b03f5f7f595e73527b4c502fdd"
     },
     {
       "path": "skills/change-verdict/references/tests/codex-prompt-ac-trace.md",
@@ -1508,7 +1508,7 @@
     },
     {
       "path": "skills/diff-review/SKILL.md",
-      "sha256": "a6f1bc897d99ea6cc97b5981b855d845a63b07889727db71a085209167395ab7"
+      "sha256": "3928b8f0c6dea1200af3d77bc82ed3e3c0cc53d224eb09a74ac331330baa0cb7"
     },
     {
       "path": "skills/diff-review/references/axes.md",
@@ -1652,7 +1652,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/agent-guidance/verification-handoff.md",
-      "sha256": "1cc8ea4bb773338f6e41800c40b98120d900d4cb0edaa65364c55f6e103fc122"
+      "sha256": "37e29a4f24173a4556cd487a8ac13f92192a8c3a2bff836634c2616dff963ca1"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
@@ -1688,7 +1688,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "3581ed86aa2644bac410190084831f22d269a80a4d8c3ed31db14c0a0ca0ef07"
+      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js",
@@ -1732,7 +1732,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "c25c8e61b032986a7dec5b1950b47a854bd306d9ad8c437a8c93dde58a121da8"
+      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1756,7 +1756,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "c25c8e61b032986a7dec5b1950b47a854bd306d9ad8c437a8c93dde58a121da8"
+      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",

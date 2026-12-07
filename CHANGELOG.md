@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## 0.92.0 — 2026-12-07 — Adds strict YAML frontmatter validation, tightens working-tree review and committed handoff verification, and documents Bash write policies with glossary cross-links.
+
+- **feat(validators)** — Add a strict YAML frontmatter validator so skills and agents that hosts would silently skip fail CI.
+- **fix(diff-review)** — Include untracked, non-ignored files in the captured scope of working-tree reviews so new files are no longer silently skipped.
+- **fix(cli-dispatch)** — Add a committed-delivery mode to the worker handoff verifier so clean-checkout verification cannot run against an uncommitted writer tree.
+
 ## 0.91.0 — 2026-12-05 — Hardens the Bash guard with production SSH policy, worker write limits, process-termination blocks, and structured inspection records; derives stacks Python hook closure; and improves CI runner recovery plus local markdownlint validation.
 
 - **feat(bash-guard)** — The Bash guard now refuses process matching and broad termination commands, allowing only a single literal positive PID with the default signal.

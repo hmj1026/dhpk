@@ -1,6 +1,6 @@
 # dhpk
 
-Node.js (`>=24`) CommonJS repository with zero runtime dependencies. `CLAUDE.md`, `codex/AGENTS.md`, and `cursor/AGENTS.md` are relative symlinks to this file.
+Node.js (`>=24`) CommonJS repository whose root `package.json` declares no dependencies or devDependencies; dev tooling lives in `tools/*` workspaces. `CLAUDE.md`, `codex/AGENTS.md`, and `cursor/AGENTS.md` are relative symlinks to this file.
 
 - Run one test suite: `node tests/<name>.test.js`
 - Run full test suite: `DHPK_TEST_JOBS=2 npm test`
@@ -11,6 +11,13 @@ Node.js (`>=24`) CommonJS repository with zero runtime dependencies. `CLAUDE.md`
 - Another session may share this checkout and switch its branch; re-check the current branch before any git write
 - Issue, label, or close work: follow `docs/maintainer/issue-tracker.md`
 - Promote recurring failures into code, types, validators, or tests rather than adding prose
+
+## Repeat-mistake rules
+
+| Rule | Enforcement |
+| --- | --- |
+| Regenerate canonical projections before delivery | `npm run check:generated` |
+| Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed` |
 
 ## Where to look
 

@@ -55,8 +55,9 @@ test('testPackageJson_scriptTargets_allExistOnDisk', () => {
 });
 
 test('testPackageJson_dependencies_remainZero', () => {
-  assert.strictEqual(pkg.dependencies, undefined);
-  assert.strictEqual(pkg.devDependencies, undefined);
+  const fix = 'root package.json declares no dependencies or devDependencies; put dev tooling in a tools/* workspace such as tools/markdown-lint';
+  assert.strictEqual(pkg.dependencies, undefined, fix);
+  assert.strictEqual(pkg.devDependencies, undefined, fix);
 });
 
 test('generated entry validation includes directory-owned drift gates', () => {
