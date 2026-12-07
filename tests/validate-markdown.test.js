@@ -145,8 +145,9 @@ test('fails closed with install guidance when pinned markdownlint-cli2 is missin
 
 test('local validation and hosted CI share one CLI version pin, rule file, and glob contract', () => {
   const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.strictEqual(rootPkg.dependencies, undefined);
-  assert.strictEqual(rootPkg.devDependencies, undefined);
+  const fix = 'root package.json declares no dependencies or devDependencies; put dev tooling in a tools/* workspace such as tools/markdown-lint';
+  assert.strictEqual(rootPkg.dependencies, undefined, fix);
+  assert.strictEqual(rootPkg.devDependencies, undefined, fix);
   assert.ok(Array.isArray(rootPkg.workspaces) && rootPkg.workspaces.includes('tools/markdown-lint'));
   assert.strictEqual(rootPkg.scripts['validate:markdown'], 'node scripts/ci/validate-markdown.js');
   assert.ok(rootPkg.scripts.validate.includes('npm run validate:markdown'));
