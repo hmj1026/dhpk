@@ -181,9 +181,31 @@ test('minimal profile suppresses handoff context', () => {
       const handoffPath = path.join(checkpointDir, 'handoff-latest.md');
       const handoff = fs.readFileSync(handoffPath, 'utf8');
       for (const [name, content] of ledgers) {
-        assert.ok(handoff.includes('- **Batch Ledger**: `.claude/artifacts/checkpoints/' + name + '`'), handoff);
+        const expectedPointer = '- **Batch Ledger**: `' + path.join(checkpointDir, name) + '`';
+        assert.ok(handoff.includes(expectedPointer), handoff);
         assert.strictEqual(fs.readFileSync(path.join(checkpointDir, name), 'utf8'), content);
       }
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test('scratch invocation ignores checkpoint directories and non-Markdown ledger names', () => {
+    const scratch = makeScratchRepo();
+    const checkpointDir = path.join(scratch, '.claude', 'artifacts', 'checkpoints');
+    fs.mkdirSync(path.join(checkpointDir, 'batch-ledger-dir.md'), { recursive: true });
+    fs.writeFileSync(path.join(checkpointDir, 'batch-ledger-x.txt'), '# Not a ledger\n');
+    try {
+      const res = spawnSync('bash', ['-c', 'printf %s "{}" | bash "$1"', '_', HOOK], {
+        cwd: scratch,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: scratch, CLAUDE_PLUGIN_OPTION_HOOK_PROFILE: 'standard' },
+        encoding: 'utf8',
+        timeout: 10000,
+      });
+      assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+
+      const handoff = fs.readFileSync(path.join(checkpointDir, 'handoff-latest.md'), 'utf8');
+      assert.doesNotMatch(handoff, /batch-ledger-dir\.md|batch-ledger-x\.txt/);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }

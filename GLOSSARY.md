@@ -285,6 +285,14 @@ One independent question a review answers about a change, such as Standards (doe
 `code-simplify`'s cleanup angles (Reuse, Simplification, Efficiency, Altitude) are not Review Axes.
 _Avoid_: review dimension, review angle
 
+**Batch Ledger**:
+The record an orchestrating session writes at a phase boundary of a multi-task batch, holding only what cannot be re-derived from the repository or the issue tracker: which task went to which worker, branch, and worktree, the decisions still open, and the next step. A fresh session continues the batch from it after a **Context Reset**.
+_Avoid_: handoff, checkpoint, state file
+
+**Context Reset**:
+Clearing an orchestrating session's conversation at a phase boundary so that the next phase starts from the **Batch Ledger** alone. Only the user can perform it; the session writes the ledger and asks.
+_Avoid_: handoff, compaction
+
 **Enforcement Level**:
 One of four ordered prevention tiers for a recurring mistake, from strongest to weakest: architecture (`L1`), types/lint/CI (`L2`), behavior test (`L3`), and rule or doc (`L4`).
 _Avoid_: fix priority, severity tier, guardrail level
@@ -292,7 +300,3 @@ _Avoid_: fix priority, severity tier, guardrail level
 **Repeat-Mistake Rule**:
 An entry in a repository's agent instruction table pairing a recurring mistake rule with what enforces it; a repeated violation escalates the rule to a higher **Enforcement Level**, and a rule whose mistake can no longer happen is dropped.
 _Avoid_: rule table row, permanent rule, prose guardrail
-
-**Batch Ledger**: the record an orchestrating session writes at a phase boundary of a multi-task batch, holding only what cannot be re-derived from the repository or the issue tracker: which task went to which worker, branch, and worktree, the decisions still open, and the next step. A fresh session continues the batch from it after a Context Reset. Avoid: handoff, checkpoint, state file.
-
-**Context Reset**: clearing an orchestrating session's conversation at a phase boundary so that the next phase starts from the Batch Ledger alone. Only the user can perform it; the session writes the ledger and asks. Avoid: handoff, compaction.

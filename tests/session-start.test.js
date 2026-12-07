@@ -24,14 +24,19 @@ const NO_LEDGER_OUTPUT = [
   '[dhpk dispatch] Escalation and low-first rules: rules/model-economics.md (SSOT).',
 ].join('\n') + '\n';
 
-function runInScratch(modules, ledgerNames = []) {
+function runInScratch(modules, ledgerNames = [], otherCheckpointEntries = []) {
   const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ss-')));
   spawnSync('git', ['init', '-q'], { cwd: scratch });
   try {
-    if (ledgerNames.length > 0) {
+    if (ledgerNames.length > 0 || otherCheckpointEntries.length > 0) {
       const checkpointDir = path.join(scratch, '.claude', 'artifacts', 'checkpoints');
       fs.mkdirSync(checkpointDir, { recursive: true });
       for (const name of ledgerNames) fs.writeFileSync(path.join(checkpointDir, name), '# Batch Ledger\n');
+      for (const entry of otherCheckpointEntries) {
+        const entryPath = path.join(checkpointDir, entry.name);
+        if (entry.type === 'directory') fs.mkdirSync(entryPath, { recursive: true });
+        else fs.writeFileSync(entryPath, entry.content || 'not a ledger\n');
+      }
     }
     const env = {
       ...process.env,
@@ -82,9 +87,23 @@ test('session-start lists each existing batch ledger within its configured timeo
   try {
     assert.strictEqual(res.status, 0, res.stderr);
     for (const name of ['batch-ledger-alpha.md', 'batch-ledger-beta.md']) {
-      assert.ok(res.stdout.includes(`${DELTA_PREFIX}Batch Ledger: .claude/artifacts/checkpoints/${name}`), res.stdout);
+      const absoluteLedgerPath = path.join(scratch, '.claude', 'artifacts', 'checkpoints', name);
+      assert.ok(res.stdout.includes(`${DELTA_PREFIX}Batch Ledger: ${absoluteLedgerPath}`), res.stdout);
     }
     assert.ok(elapsed < budgetMs, `hook took ${elapsed}ms, budget ${budgetMs}ms`);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('session-start ignores checkpoint directories and non-Markdown ledger names', () => {
+  const { scratch, res } = runInScratch('', [], [
+    { name: 'batch-ledger-dir.md', type: 'directory' },
+    { name: 'batch-ledger-x.txt', type: 'file' },
+  ]);
+  try {
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.doesNotMatch(res.stdout, /batch-ledger-dir\.md|batch-ledger-x\.txt/);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

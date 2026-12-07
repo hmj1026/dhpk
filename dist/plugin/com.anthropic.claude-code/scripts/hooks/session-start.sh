@@ -47,7 +47,7 @@ _ledger_root="$(dhpk_root)"
 _ledger_dir="$_ledger_root/.claude/artifacts/checkpoints"
 for _ledger_path in "$_ledger_dir"/batch-ledger-*.md; do
     [ -f "$_ledger_path" ] || continue
-    printf '[dhpk dispatch] Batch Ledger: %s\n' ".claude/artifacts/checkpoints/${_ledger_path##*/}"
+    printf '[dhpk dispatch] Batch Ledger: %s\n' "$_ledger_path"
 done
 
 exit 0

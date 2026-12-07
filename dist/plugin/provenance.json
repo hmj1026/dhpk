@@ -764,7 +764,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/precompact-archive.sh",
-      "sha256": "c9c2db4c52b6e1ba20fb37349f80a320a5d286d6ec1d18001ab8191127291cb6"
+      "sha256": "e93e36fbd3167d360f248f8309d13e43f99dc32eff822b9eb9e3fe6708101b23"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",
@@ -776,7 +776,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "415079ee97f6d690dd27bcdd514541182a536742d06e48a794f4ad6dd7330dcf"
+      "sha256": "c09e807cb85130a58af9be8bc6ce004696c334474f8d104cba0861231f44a00a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
@@ -1728,7 +1728,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "718f86b3dd1f9e3ae43f68552cb9fbb4f7d049166d2e95160fd4ad1fe1faf76e"
+      "sha256": "a3e4888b8ae5774e911c2017b17afc6b80590b95196e0bd1fdccf77168453d8a"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1752,7 +1752,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "718f86b3dd1f9e3ae43f68552cb9fbb4f7d049166d2e95160fd4ad1fe1faf76e"
+      "sha256": "a3e4888b8ae5774e911c2017b17afc6b80590b95196e0bd1fdccf77168453d8a"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",

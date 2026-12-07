@@ -73,7 +73,7 @@ HANDOFF="$CKPT_DIR/handoff-latest.md"
             printf '\n## Batch Ledgers\n\n'
             _ledger_heading_written=1
         fi
-        printf -- '- **Batch Ledger**: `%s`\n' ".claude/artifacts/checkpoints/${_ledger_path##*/}"
+        printf -- '- **Batch Ledger**: `%s`\n' "$_ledger_path"
     done
 } > "$HANDOFF" 2>/dev/null || true
 
