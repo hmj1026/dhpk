@@ -9,6 +9,8 @@ const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name
 
 Verifies a PR against delivery evidence and hosted checks. Read-only unless --execute is given,
 which merges the exact head after a second validation.
+Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
+Mark a draft PR ready before running with --execute.
 
 Flags:
   --repo      GitHub owner/name
@@ -183,7 +185,9 @@ function validate(opts) {
   const evidence = evidenceFor(opts);
   const pull = pullFor(opts);
   requireGate(pull?.number === Number(opts['--pr']) && pull.state === 'open' && pull.merged === false &&
-    pull.draft === false && pull.base?.ref === 'develop', 'PR must be OPEN nondraft targeting develop');
+    pull.base?.ref === 'develop', 'PR must be OPEN targeting develop');
+  requireGate(pull.draft === true || pull.draft === false, 'PR draft status unavailable');
+  if (opts['--execute']) requireGate(pull.draft === false, 'PR is draft; mark it ready before --execute');
   requireGate(pull.head?.sha === opts['--head'], 'PR head SHA changed');
   requireGate(pull.mergeable === true, 'PR mergeability is unresolved or conflicting');
   requireGate(pull.title === evidence.metadata.title && typeof pull.body === 'string' &&
@@ -202,6 +206,7 @@ function validate(opts) {
     requireGate(comparison && Number.isSafeInteger(comparison.behind_by), 'develop comparison unavailable');
     requireGate(comparison.behind_by === 0, `PR head is ${comparison.behind_by} commit(s) behind develop; update the branch first`);
   }
+  return pull;
 }
 
 function main() {
@@ -210,9 +215,10 @@ function main() {
     return;
   }
   const opts = options(process.argv.slice(2));
-  validate(opts);
+  const pull = validate(opts);
   if (!opts['--execute']) {
-    console.log(`PASS: delivery gate at ${opts['--head']} (read-only)`);
+    const draft = pull.draft ? `, PR #${pull.number} is draft; mark it ready before --execute` : '';
+    console.log(`PASS: delivery gate at ${opts['--head']} (read-only${draft})`);
     return;
   }
   validate(opts);
