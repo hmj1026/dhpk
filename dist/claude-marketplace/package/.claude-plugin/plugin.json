@@ -71,6 +71,12 @@
       "description": "Verbosity of hook output: minimal | standard | strict",
       "default": "standard"
     },
+    "context_reset_advisory_tokens": {
+      "type": "number",
+      "title": "Context reset advisory threshold",
+      "description": "Non-negative integer prompt proxy token threshold for the main-session Context Reset advisory. Set to 0 to disable. Invalid runtime values fall back to the default.",
+      "default": 200000
+    },
     "validation_failure_mode": {
       "type": "string",
       "title": "Validation failure mode",
