@@ -18,6 +18,7 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 | --- | --- |
 | Regenerate canonical projections before delivery | `npm run check:generated` |
 | Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed` |
+| Merge to develop only through the delivery gate | `.claude/hooks/block-raw-gh-pr-merge.js` |
 
 ## Where to look
 
