@@ -9,6 +9,7 @@
 //        [--project SUBSTR] [--agents-dir DIR] [--host LABEL] [--json]
 //   node scripts/dispatch-telemetry-report.js --merge FILE [--merge FILE ...] [--json]
 //   node scripts/dispatch-telemetry-report.js --dispatch TOOL_USE_ID [--root DIR] [--project SUBSTR] [--json]
+//   node scripts/dispatch-telemetry-report.js --help
 //
 // Single dispatch (#1659): `--dispatch` looks up the subagent whose meta
 // toolUseId equals the parent Agent call id and prints the Host-recorded
@@ -96,8 +97,9 @@
 // unreadable meta, missing or unreadable transcript, no assistant turn,
 // undated under a window), and no corrupt JSON line was dropped from a counted
 // dispatch transcript (`subagentCorruptLines`). `corruptLines` counts corrupt
-// lines dropped from the parent transcript; both are measured as the delta of
-// `skipped.corruptJson` around the scan, so that value is unchanged. A parent
+// lines dropped from the entire parent transcript, independent of the time
+// window. It is measured as the delta of `skipped.corruptJson` around the
+// scan, so the global skipped count is unchanged. A parent
 // with `corruptLines` above 0 has `complete: false` (a lost line may be a lost
 // turn), while `usageMissingTurns` keeps counting only turns without usage.
 // Otherwise the share is an estimate that may be too high or too low.
@@ -107,6 +109,8 @@
 // false`, `peakPromptTokens` is null when no turn was measured, and the sums
 // are lower bounds, so missing usage never reads as 0. A session whose parent
 // transcript is missing keeps `skipped.missingParent` and has no entry.
+// A session with no surviving parent turn in the window has no `mainSessions`
+// entry; its corrupt lines appear only in `skipped.corruptJson`.
 // `totals` holds {sessions, turns, promptTokens, outputTokens,
 // peakPromptTokens (max, null when none), estimatedCost (sum of priced
 // sessions), unpricedSessions, subagentPromptTokens, orchestratorShare (from
@@ -122,9 +126,11 @@
 // recomputes totals (share and shareComplete included) from the merged entries
 // instead of averaging. Text output adds a `main sessions` totals line and one
 // line per session. A session line ends with ` UNKNOWN: N turn(s) without
-// usage` when usageMissingTurns is above 0 and prints ` (share UNKNOWN:
-// measurement incomplete)` after the share when shareComplete is false; the
-// totals line carries the same two markers from `totals`.
+// usage` when usageMissingTurns is above 0 and explains the incomplete
+// measurement after the share when shareComplete is false; the totals line
+// carries the same markers from `totals`. `--help` documents that reports
+// missing current main-session completeness counters cannot be merged and
+// must be regenerated.
 //
 // Log layout read (never written):
 //   <root>/<project>/<session>.jsonl                      parent transcript
@@ -1491,10 +1497,28 @@ function formatGpSubGroup(lines, label, sub) {
 const formatShare = (share) => (share === null ? 'UNKNOWN' : share.toFixed(4));
 const formatPeak = (peak) => (peak === null ? 'UNKNOWN' : String(peak));
 
-const SHARE_UNKNOWN = ' (share UNKNOWN: measurement incomplete)';
+const HELP_TEXT = [
+  'usage: node scripts/dispatch-telemetry-report.js [options]',
+  '       node scripts/dispatch-telemetry-report.js --merge FILE [--merge FILE ...] [--json]',
+  '       node scripts/dispatch-telemetry-report.js --dispatch TOOL_USE_ID [options]',
+  'options: --root DIR --since TIME --until TIME --project SUBSTR --agents-dir DIR --host LABEL --json --help',
+  '--merge requires mainSessions entries and totals with the current completeness counters:',
+  '  corruptLines, subagentUsageMissingTurns, subagentSkippedDispatches, subagentCorruptLines.',
+  'Reports missing these counters cannot be merged; regenerate them with this version first.',
+].join('\n') + '\n';
+
+function shareUnknownNote(entry) {
+  const reasons = [];
+  if (entry.corruptLines > 0) reasons.push('parent transcript has corrupt lines');
+  if (entry.usageMissingTurns > 0) reasons.push('parent turns are missing usage');
+  if (entry.subagentUsageMissingTurns > 0) reasons.push('sub-agent turns are missing usage');
+  if (entry.subagentSkippedDispatches > 0) reasons.push('sub-agent dispatches were skipped');
+  if (entry.subagentCorruptLines > 0) reasons.push('sub-agent transcripts have corrupt lines');
+  return ` (share UNKNOWN: ${reasons.join('; ') || 'measurement completeness could not be established'})`;
+}
 
 function formatMainSessionLine(entry) {
-  const shareNote = entry.shareComplete ? '' : SHARE_UNKNOWN;
+  const shareNote = entry.shareComplete ? '' : shareUnknownNote(entry);
   const cost = entry.estimatedCost === 'unknown' ? 'unknown' : `$${entry.estimatedCost.toFixed(4)}`;
   const unknown = entry.usageMissingTurns === 0 ? '' : ` UNKNOWN: ${entry.usageMissingTurns} turn(s) without usage`;
   return `  ${entry.host ? `${entry.host} ` : ''}${entry.session}: turns ${entry.turns}, prompt ${entry.promptTokens}, output ${entry.outputTokens}, peak ${formatPeak(entry.peakPromptTokens)}, share ${formatShare(entry.orchestratorShare)}${shareNote}, cost ${cost}${unknown}`;
@@ -1504,7 +1528,7 @@ function formatMainSessions(main) {
   const t = main.totals;
   const unknown = t.usageMissingTurns > 0 ? ` UNKNOWN: ${t.usageMissingTurns} turn(s) without usage` : '';
   return [
-    `main sessions (orchestrator; prompt proxy): ${t.sessions} session${t.sessions === 1 ? '' : 's'}, ${t.turns} turns, prompt ${t.promptTokens}, output ${t.outputTokens}, peak ${formatPeak(t.peakPromptTokens)}, share ${formatShare(t.orchestratorShare)}${unknown}${t.shareComplete ? '' : SHARE_UNKNOWN}`,
+    `main sessions (orchestrator; prompt proxy): ${t.sessions} session${t.sessions === 1 ? '' : 's'}, ${t.turns} turns, prompt ${t.promptTokens}, output ${t.outputTokens}, peak ${formatPeak(t.peakPromptTokens)}, share ${formatShare(t.orchestratorShare)}${unknown}${t.shareComplete ? '' : shareUnknownNote(t)}`,
     ...main.sessions.map(formatMainSessionLine),
   ];
 }
@@ -1653,6 +1677,7 @@ function formatDispatch(result) {
 }
 
 function parseArgs(argv) {
+  if (argv.includes('--help') || argv.includes('-h')) return { help: true };
   const options = {};
   const valued = { '--dispatch': 'dispatch', '--root': 'root', '--since': 'since', '--until': 'until', '--project': 'project', '--agents-dir': 'agentsDir', '--host': 'host' };
   for (let i = 0; i < argv.length; i += 1) {
@@ -1703,6 +1728,10 @@ function main(argv = process.argv.slice(2), io = {}) {
   let output;
   try {
     options = parseArgs(argv);
+    if (options.help) {
+      stdout.write(HELP_TEXT);
+      return 0;
+    }
     if (options.dispatch !== undefined) return runDispatch(options, stdout, stderr);
     report = options.merge ? buildMergedReport(options.merge) : buildReport(options);
     output = options.json ? `${JSON.stringify(report, null, 2)}\n` : formatText(report);
