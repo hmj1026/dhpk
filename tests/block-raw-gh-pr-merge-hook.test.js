@@ -40,6 +40,41 @@ test('testHook_mergeAfterSeparators_blocked', () => {
   assertBlocked('gh --repo hmj1026/dhpk pr merge 5');
 });
 
+test('testHook_mergeAfterShellKeyword_blocked', () => {
+  assertBlocked('if true; then gh pr merge 1; fi');
+  assertBlocked('for n in 1 2; do gh pr merge $n; done');
+  assertBlocked('{ gh pr merge 1; }');
+  assertBlocked('! gh pr merge 1');
+  assertBlocked('while true; do gh pr merge 1; done');
+  assertBlocked('until false; do gh pr merge 1; done');
+  assertBlocked('if false; then true; else gh pr merge 1; fi');
+  assertBlocked('if false; then true; elif true; then gh pr merge 1; fi');
+  assertBlocked('time gh pr merge 1');
+});
+
+test('testHook_mergeBehindWrapper_blocked', () => {
+  assertBlocked('command gh pr merge 1');
+  assertBlocked('env GH_TOKEN=x gh pr merge 1');
+  assertBlocked('exec gh pr merge 1');
+  assertBlocked('nohup gh pr merge 1');
+  assertBlocked('/usr/bin/gh pr merge 1');
+  assertBlocked('env -i /usr/bin/gh pr merge 1');
+});
+
+test('testHook_flagAndSpacingVariants_blocked', () => {
+  assertBlocked('gh -R o/r pr merge 1');
+  assertBlocked('gh pr  merge 1');
+  assertBlocked('gh pr merge --help');
+});
+
+test('testHook_commentAndEchoMentions_allowed', () => {
+  assertAllowed('echo gh pr merge');
+  assertAllowed('echo ok # gh pr merge 1');
+  assertAllowed('# gh pr merge 1');
+  assertAllowed('echo then gh pr merge');
+  assertAllowed('gh alias set m "pr merge"');
+});
+
 test('testHook_mentionInQuotedArgument_allowed', () => {
   assertAllowed('git commit -m "fix: stop using gh pr merge directly"');
   assertAllowed("git commit -m 'note; gh pr merge is blocked && more'");

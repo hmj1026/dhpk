@@ -93,9 +93,10 @@ function maskInert(command) {
 
 function blockedMerge(command) {
   // Match only where a command word starts: line start, after ; & | ( or a
-  // backtick, or inside $( ). Optional VAR=value prefixes and gh global flags
-  // may precede `pr merge`.
-  const re = /(?:^|[\n;&|(`]|\$\()[ \t]*(?:\w+=\S*[ \t]+)*gh(?:[ \t]+--?[\w-]+(?:=\S+)?(?:[ \t]+(?!pr\b)[^\s-]\S*)?)*[ \t]+pr[ \t]+merge\b/;
+  // backtick, or inside $( ). Shell keywords, simple wrappers, VAR=value
+  // prefixes and a path-qualified gh may precede it; gh global flags may sit
+  // between gh and `pr merge`.
+  const re = /(?:^|[\n;&|(`]|\$\()[ \t]*(?:(?:then|do|else|elif|while|until|if|time|command|exec|nohup|!|\{|env(?:[ \t]+-\S+)*|\w+=\S*)[ \t]+)*(?:\S*\/)?gh(?:[ \t]+--?[\w-]+(?:=\S+)?(?:[ \t]+(?!pr\b)[^\s-]\S*)?)*[ \t]+pr[ \t]+merge\b/;
   return re.test(maskInert(command));
 }
 
