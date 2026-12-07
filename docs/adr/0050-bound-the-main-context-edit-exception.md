@@ -2,13 +2,14 @@
 
 Status: accepted
 
-Amends [ADR-0043](0043-flow-drive-dispatches-by-task-kind.md): the rule that
-single-file edits stay in the main context.
+Amends [ADR-0043](0043-flow-drive-dispatches-by-task-kind.md) by bounding the
+main-context exception in the Flow Drive text it summarizes (single-file edits
+stay in the main context).
 
 ## Context
 
-ADR-0043 and the execution policy dispatch table let single-file or small
-mechanical edits stay in the main context, with no condition. After an
+Flow Drive's "Dispatch by task kind" text and the execution policy dispatch
+table let single-file or small mechanical edits stay in the main context, with no condition. After an
 implementation worker had been dispatched, the orchestrator therefore still
 applied review findings, CI fixes, and merge-conflict resolutions itself, one
 turn at a time, each turn re-reading its whole context. The shared
