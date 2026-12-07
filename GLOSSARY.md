@@ -1,6 +1,6 @@
 # Agent Distribution Context
 
-This context defines the language for distributing skills across agent client surfaces and the model services they can invoke.
+This context defines the language for distributing skills across agent client surfaces and the model services they can invoke. Inside a definition, a bolded word is another term defined in this file.
 
 ## Integration and Execution
 
@@ -9,7 +9,7 @@ An agent client integration surface through which skills are installed, discover
 _Avoid_: Platform, agent platform, provider (when referring to the client surface)
 
 **Provider**:
-The real model vendor that serves a Model, such as `anthropic`, `openai`, `google`, or `xai`. A Host's own runtime is not a Provider: when Cursor runs an Anthropic model, the Provider is `anthropic`, the Host is Cursor, and `native` is the Invocation Route.
+The real model vendor that serves a **Model**, such as `anthropic`, `openai`, `google`, or `xai`. A **Host**'s own runtime is not a Provider: when Cursor runs an Anthropic model, the Provider is `anthropic`, the Host is Cursor, and `native` is the **Invocation Route**.
 _Avoid_: Host, client, `cursor-native` (that name describes a Route, not a Provider)
 
 **Target Agent**:
@@ -17,23 +17,23 @@ The agent client or CLI selected to receive and perform a worker task, such as C
 _Avoid_: Provider, Model
 
 **Model**:
-A provider-scoped model identity that can be selected for agent work; the same display name under different Providers represents different Models.
+A provider-scoped model identity that can be selected for agent work; the same display name under different **Providers** represents different Models.
 _Avoid_: Global model name, model alias
 
 **Invocation Alias**:
-A short, human-facing name accepted when selecting a Target Agent or CLI and resolved to one canonical identity; `claude` means `claude-code` and `codex` means `codex-cli`.
+A short, human-facing name accepted when selecting a **Target Agent** or CLI and resolved to one canonical identity; `claude` means `claude-code` and `codex` means `codex-cli`.
 _Avoid_: Renamed Provider, Model alias (unless it specifically aliases a Model)
 
 **Invocation Route**:
-The way a current Host reaches a Target Agent or Model: `native` when the Host supports that call directly, or `headless-cli` when it calls another Agent through a non-interactive CLI. The Route is decided by the Model Catalog, never written by the user; the public target is `agent/model[:effort]`.
+The way a current **Host** reaches a **Target Agent** or **Model**: `native` when the Host supports that call directly, or `headless-cli` when it calls another Agent through a non-interactive CLI. The Route is decided by the **Model Catalog**, never written by the user; the public target is `agent/model[:effort]`.
 _Avoid_: Universal CLI route, Provider transport, `native` as a Target Agent name
 
 **Role Alias**:
-A policy or subagent name that resolves to exactly one canonical Role (`planner`, `reasoner`, `worker`, `reviewer`) and nothing else. A Role Alias never pins a Target Agent, Provider, or Model; a caller that wants a specific backend states an explicit target instead.
+A policy or subagent name that resolves to exactly one canonical Role (`planner`, `reasoner`, `worker`, `reviewer`) and nothing else. A Role Alias never pins a **Target Agent**, **Provider**, or **Model**; a caller that wants a specific backend states an explicit target instead.
 _Avoid_: Provider-bound role, backend alias
 
 **CLI Role Agent**:
-A role-named agent bound to one Target Agent, such as `codex-worker` or `agy-worker`. Selecting it is an explicit target choice.
+A role-named agent bound to one **Target Agent**, such as `codex-worker` or `agy-worker`. Selecting it is an explicit target choice.
 _Avoid_: Role Alias, provider-bound role
 
 **Bounded Consult**:
@@ -45,11 +45,11 @@ A planner consult that may explore beyond the brief's named sources within its r
 _Avoid_: Full consult, default consult
 
 **Role Default**:
-The preferred Target Agent, Model, and Effort for one Role on one current Host, followed by an explicitly ordered fallback list when the preferred choice is unavailable before side effects.
+The preferred **Target Agent**, **Model**, and Effort for one Role on one current **Host**, followed by an explicitly ordered fallback list when the preferred choice is unavailable before side effects.
 _Avoid_: Global default, first catalog entry
 
 **Host Adapter**:
-A generated integration that renders the canonical distribution for one Host without owning a second skill catalog.
+A generated integration that renders the canonical distribution for one **Host** without owning a second skill catalog.
 _Avoid_: Independent package, reverse-sync source
 
 **Projection**:
@@ -57,27 +57,27 @@ A generated Host-facing representation of canonical skill content, with its own 
 _Avoid_: Canonical source, mirror inventory
 
 **Shared Project Projection**:
-The single project-local Projection of portable skills that Hosts bind to, owned by one Projection Receipt.
+The single project-local **Projection** of portable skills that **Hosts** bind to, owned by one **Projection Receipt**.
 _Avoid_: Universal config root, `.agents` directory (when meaning the owned content)
 
 **Native Projection**:
-A Host-specific Projection in that Host's own configuration directory, holding the assets the Host cannot share, such as agents, rules, and commands.
+A **Host**-specific **Projection** in that Host's own configuration directory, holding the assets the Host cannot share, such as agents, rules, and commands.
 _Avoid_: Legacy projection, private copy
 
 **Projection Receipt**:
-The record that is the sole lifecycle owner of the Shared Project Projection's content and its Host Bindings.
+The record that is the sole lifecycle owner of the **Shared Project Projection**'s content and its **Host Bindings**.
 _Avoid_: Projection manifest, install log
 
 **Package Receipt**:
-The source and ownership record shipped inside a generated Host package: which sources produced it and which files it owns. AGY uses the installed copy of it as its install-time ownership record.
+The source and ownership record shipped inside a generated **Host** package: which sources produced it and which files it owns. AGY uses the installed copy of it as its install-time ownership record.
 _Avoid_: Provenance file, Projection Receipt (that one belongs to the Shared Project Projection)
 
 **Projection Journal**:
-The single record of an in-progress Projection install, update, uninstall, or rollback. Recovery reads only it to decide whether to finish or undo the change. It owns no content; the Projection Receipt does.
+The single record of an in-progress **Projection** install, update, uninstall, or rollback. Recovery reads only it to decide whether to finish or undo the change. It owns no content; the **Projection Receipt** does.
 _Avoid_: Transaction log, install journal, second journal
 
 **Host Binding**:
-A receipt-owned record that one Host discovers one skill in the Shared Project Projection, either directly or through a per-skill link in its native directory. A Host Binding owns no content.
+A receipt-owned record that one **Host** discovers one skill in the **Shared Project Projection**, either directly or through a per-skill link in its native directory. A Host Binding owns no content.
 _Avoid_: Directory symlink, native copy
 
 **Released Entry**:
@@ -99,23 +99,23 @@ A versioned skills-only dhpk package intended for public distribution through Op
 _Avoid_: Local marketplace, project sync, installed skill directory
 
 **Directory Plugin**:
-A versioned dhpk package that carries only instructions, such as skills, agents, and rules, and no code that runs on the user's computer, intended for public distribution through Anthropic's Claude plugin directory. It is a reduced form of the Full Plugin.
+A versioned dhpk package that carries only instructions, such as skills, agents, and rules, and no code that runs on the user's computer, intended for public distribution through Anthropic's Claude plugin directory. It is a reduced form of the **Full Plugin**.
 _Avoid_: Public Plugin, repository root plugin, marketplace package, community plugin
 
 **Full Plugin**:
-The complete versioned dhpk package for Claude Code, carrying skills, agents, hooks, and the scripts they run, distributed through the Repository Marketplace.
+The complete versioned dhpk package for Claude Code, carrying skills, agents, hooks, and the scripts they run, distributed through the **Repository Marketplace**.
 _Avoid_: Directory Plugin, marketplace package, verified plugin
 
 **Manual Procedure**:
-The written steps a skill follows to reach the same result as its shipped script when that script is not available, such as in the Directory Plugin. The skill's safety rules still apply, and its report says it ran in manual mode.
+The written steps a skill follows to reach the same result as its shipped script when that script is not available, such as in the **Directory Plugin**. The skill's safety rules still apply, and its report says it ran in manual mode.
 _Avoid_: Fallback script, prose variant, lite skill
 
 **Repository Marketplace**:
-The plugin catalog that the dhpk repository itself publishes, through which consumers install the Full Plugin and its stack plugin.
+The plugin catalog that the dhpk repository itself publishes, through which consumers install the **Full Plugin** and its stack plugin.
 _Avoid_: Development Marketplace, official directory, self-hosted directory
 
 **Published Package**:
-Any dhpk package released for consumers outside this repository; a Public Plugin, a Directory Plugin, and a Full Plugin are all Published Packages.
+Any dhpk package released for consumers outside this repository; a **Public Plugin**, a **Directory Plugin**, and a **Full Plugin** are all Published Packages.
 _Avoid_: Generated tree, build output, surface
 
 **Development Marketplace**:
@@ -127,7 +127,7 @@ The stable identity of one dhpk capability, retained when its public name or dis
 _Avoid_: Public Skill Name, directory name, installation path
 
 **Public Skill Name**:
-The user-facing discovery and invocation name of a Skill Identity on a Host.
+The user-facing discovery and invocation name of a **Skill Identity** on a **Host**.
 _Avoid_: Stable ID, capability ID, source path
 
 **Public Workflow**:
@@ -135,44 +135,44 @@ A discoverable dhpk skill entry for a recognizable user task, with a defined inp
 _Avoid_: Task skill, 任務技能, internal runtime, Specialist Reference, every knowledge file
 
 **Method**:
-A reusable way of working, such as test-first development or failure diagnosis, that a user can invoke directly or a Public Workflow can apply; it does not own the task's outcome.
+A reusable way of working, such as test-first development or failure diagnosis, that a user can invoke directly or a **Public Workflow** can apply; it does not own the task's outcome.
 _Avoid_: Public Workflow, Specialist Reference, 按需方法, procedure owner
 
 **Project Convention**:
-A consumer project's own branching, test-command, delivery, and versioning practice, which a Public Workflow follows but never supplies.
+A consumer project's own branching, test-command, delivery, and versioning practice, which a **Public Workflow** follows but never supplies.
 _Avoid_: Portable policy, dhpk workflow, global rule, 消費專案指引
 
 **Specialist Reference**:
-Task-selected dhpk guidance for a language, framework, version, or other specialist concern, loaded by a Public Workflow without an independent discovery entry.
+Task-selected dhpk guidance for a language, framework, version, or other specialist concern, loaded by a **Public Workflow** without an independent discovery entry.
 _Avoid_: Public Workflow, optional discoverable skill, second capability owner
 
 **Discovery Source**:
-An active installation source through which a Host discovers a dhpk skill in a particular consumer context.
+An active installation source through which a **Host** discovers a dhpk skill in a particular consumer context.
 _Avoid_: Canonical source, generated artifact, physical copy count
 
 **Duplicate Discovery**:
-Multiple visible entries for the same Skill Identity within one Host and consumer context, including entries under old and new public names.
+Multiple visible entries for the same **Skill Identity** within one **Host** and consumer context, including entries under old and new public names.
 A same-name collision between third-party or Host system entries is reported (as a foreign collision) but is not Duplicate Discovery of a dhpk Skill Identity: it is not dhpk drift and changes no surface state.
 _Avoid_: Generated copies, shared content across different Hosts, same-name collision between distinct capabilities
 
 **Self-Contained Skill**:
-A Skill whose required code and bundled resources are contained in its canonical directory and remain usable when that directory is relocated, given its declared external tools and Host capabilities. Self-containment is independent of which Hosts the Skill supports.
+A Skill whose required code and bundled resources are contained in its canonical directory and remain usable when that directory is relocated, given its declared external tools and **Host** capabilities. Self-containment is independent of which Hosts the Skill supports.
 _Avoid_: Dependency-free skill, packaged-only completeness, cross-Host support
 
 **Host-Bound Skill**:
-A Skill whose functionality requires capabilities specific to a declared Host. A Host-Bound Skill can also be a Self-Contained Skill.
+A Skill whose functionality requires capabilities specific to a declared **Host**. A Host-Bound Skill can also be a **Self-Contained Skill**.
 _Avoid_: Incomplete skill, unavailable skill
 
 **Agent Plugin**:
-A package in the vendor-neutral Agent Plugins format (agent-plugins.org): a manifest, Agent Skills, and optional MCP servers, loadable by any conforming Host without translation.
+A package in the vendor-neutral Agent Plugins format (agent-plugins.org): a manifest, Agent Skills, and optional MCP servers, loadable by any conforming **Host** without translation.
 _Avoid_: Agents, AGENTS.md, subagent package, Host plugin
 
 **Portable Core**:
-The part of dhpk that every Host loads unchanged: its skills, packaged as an Agent Plugin.
+The part of dhpk that every **Host** loads unchanged: its skills, packaged as an **Agent Plugin**.
 _Avoid_: Lowest common denominator, shared projection, lite package
 
 **Host Extension**:
-A dhpk addition that only one Host understands, such as its subagents, hooks, or rules, produced for that Host from a Canonical Source and optional on that Host.
+A dhpk addition that only one **Host** understands, such as its subagents, hooks, or rules, produced for that Host from a **Canonical Source** and optional on that Host.
 _Avoid_: Host fork, native parity, Host copy
 
 **Canonical Source**:
@@ -186,15 +186,15 @@ The declarative list of supported Host–Target-Agent–Provider–Model–Route
 _Avoid_: Runtime inventory, availability report
 
 **Consumer Evidence**:
-An observed result from a particular Host, installation, discovery, or runtime check that indicates whether a catalog capability is usable in that environment.
+An observed result from a particular **Host**, installation, discovery, or runtime check that indicates whether a catalog capability is usable in that environment.
 _Avoid_: Catalog support, static support declaration
 
 **Supported**:
-A capability is intentionally included in the Model Catalog for a supported Host, Target Agent, Provider, Model, and Invocation Route combination.
+A capability is intentionally included in the **Model Catalog** for a supported **Host**, **Target Agent**, **Provider**, **Model**, and **Invocation Route** combination.
 _Avoid_: Available, installed, verified
 
 **Available**:
-A supported capability has current Consumer Evidence showing that the selected environment can use it.
+A **Supported** capability has current **Consumer Evidence** showing that the selected environment can use it.
 _Avoid_: Supported (when no environment-specific observation exists)
 
 **Reproduction Check**:
@@ -235,7 +235,7 @@ Evidence, stated in the command itself, that a recursive read excludes every eff
 _Avoid_: Safe search, exclusion list
 
 **Absence Proof**:
-Evidence, gathered within fixed bounds at check time, that none of the files a read would open is a Protected Path, whether from a scan of the read's search roots or from the repository's own listing of the files involved. It is a point-in-time observation, not a guarantee for the moment the command runs.
+Evidence, gathered within fixed bounds at check time, that none of the files a read would open is a **Protected Path**, whether from a scan of the read's search roots or from the repository's own listing of the files involved. It is a point-in-time observation, not a guarantee for the moment the command runs.
 _Avoid_: Safe directory, clean directory, credential-free directory
 
 **Reader**:
@@ -243,11 +243,11 @@ A command or subcommand the credential guard knows can open file contents, such 
 _Avoid_: Read command, file tool
 
 **Read Plan**:
-What a Reader invocation would open: its targets, auxiliary inputs, whether it recurses and follows links, and the exclusions it states. It describes the invocation and carries no judgment about whether the read is allowed.
+What a **Reader** invocation would open: its targets, auxiliary inputs, whether it recurses and follows links, and the exclusions it states. It describes the invocation and carries no judgment about whether the read is allowed.
 _Avoid_: Parsed args, classification
 
 **Remote Wrapper**:
-A command, such as `ssh`, that runs another command where the local working directory and filesystem do not apply. It is not a Reader; the command it carries is judged without local knowledge.
+A command, such as `ssh`, that runs another command where the local working directory and filesystem do not apply. It is not a **Reader**; the command it carries is judged without local knowledge.
 _Avoid_: Remote reader
 
 **Credential Verdict**:
@@ -258,7 +258,7 @@ _Avoid_: Block reason, guard result
 One tool call that the Bash guard refused.
 
 **Block Recovery**:
-A successful read of the same read target as a Guard Block within the recovery window.
+A successful read of the same read target as a **Guard Block** within the recovery window.
 
 ## Git Gate
 
@@ -267,7 +267,7 @@ The pre-execution check that stops an agent command from skipping commit verific
 _Avoid_: git hook, commit guard
 
 **Git Verdict**:
-The Git Gate's single decision about one agent command: allowed, or blocked for one named reason with recovery advice. A command that runs `git` next to a construct the gate cannot resolve reaches a blocked verdict, never an allowed one.
+The **Git Gate**'s single decision about one agent command: allowed, or blocked for one named reason with recovery advice. A command that runs `git` next to a construct the gate cannot resolve reaches a blocked verdict, never an allowed one.
 _Avoid_: gate result
 
 **Text Guard Scope**:
