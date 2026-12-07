@@ -63,9 +63,16 @@ architect role, not decided inside the task.
 | Document review | `doc-reviewer` |
 | Live or post-deploy verification | `smoke-tester`; `qa-executor` for QA case batches |
 
-Small lookups whose target is already known, and single-file edits, stay in
-the main context. When the tool or role is missing, do that step yourself and
-mark it `inline` in the report.
+Before any implementation dispatch for the task, small lookups whose target is
+already known, and single-file edits, stay in the main context. Once an
+implementation worker (a sub-agent or a CLI worker) has been dispatched for a
+task or branch, that exception ends for that change. Every later correction
+goes to a worker as one fix-spec: review findings, failed verification or CI,
+and merge conflicts. Prefer the worker that owns the change. When it cannot be
+continued, send a fresh `fast-worker` the fix-spec with file pointers and the
+verification command. The main context keeps deciding, briefing, and checking
+the returned evidence; it does not edit the worker-owned change. When the tool
+or role is missing, do that step yourself and mark it `inline` in the report.
 
 ## Implementation Pipeline
 

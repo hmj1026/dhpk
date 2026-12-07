@@ -768,7 +768,7 @@
       "sourcePath": "skills/flow-drive/SKILL.md",
       "destination": "skills/flow-drive/SKILL.md",
       "kind": "entry",
-      "sha256": "cb7375736fa21dfbc7d674b47d545d8cba09da9041078261c1df09183b16c8f7"
+      "sha256": "d6f0030e60e3932ae0fabd231a9103d2bba1661bea9f9d6f2710fdd76b4002ce"
     },
     {
       "skillId": "flow-drive",
@@ -1880,7 +1880,7 @@
       "sourcePath": "rules/execution-policy.md",
       "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
       "kind": "dependency",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "skillId": "flow-guide",
@@ -2008,7 +2008,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "kind": "entry",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "skillId": "flow-guide",
