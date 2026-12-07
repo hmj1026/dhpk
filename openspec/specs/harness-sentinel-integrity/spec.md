@@ -57,7 +57,7 @@ The repository SHALL NOT contain a `.pending-*` sentinel file whose slot is not 
 
 ### Requirement: SubagentStop auto-clear covers code, database, and doc reviewer payload variants
 
-`subagent-stop-verify.sh` SHALL preserve its generic configured reviewer-slot mapping, including frontend-reviewer. Before changing that mapping, implementation SHALL reproduce the observed failure using the real identity field/namespace, artifact filename and freshness boundary, and installed-plugin version. Only an evidenced missing payload/artifact variant or packaging drift SHALL be changed and regression-tested. A successful stop with a fresh matching artifact SHALL clear only that reviewer's sentinel even when its verdict is unparseable; unresolved-verdict tracking SHALL continue to surface the malformed verdict.
+`subagent-stop-verify.sh` SHALL preserve its generic configured reviewer-slot mapping, including frontend-reviewer. Before changing that mapping, implementation SHALL reproduce the observed failure using the real identity field/namespace, artifact filename and freshness boundary, and installed-plugin version. Only an evidenced missing payload/artifact variant or packaging drift SHALL be changed and regression-tested. A successful stop with a fresh matching artifact SHALL clear only that reviewer's sentinel even when its verdict is unparseable; unresolved-verdict SHALL continue to surface the malformed verdict.
 
 #### Scenario: Code reviewer auto-clears its sentinel
 
