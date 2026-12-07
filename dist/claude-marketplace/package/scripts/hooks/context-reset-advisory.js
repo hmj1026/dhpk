@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 const DEFAULT_THRESHOLD_TOKENS = 200000;
 const ADVISORY_INTERVAL_TOKENS = 100000;
 const MAX_TRANSCRIPT_TAIL_BYTES = 256 * 1024;
+const MAX_TRANSCRIPT_READ_BYTES = 4 * 1024 * 1024;
 const MAX_PROJECT_CONFIG_BYTES = 1024 * 1024;
 const LOCK_ATTEMPTS = 20;
 const LOCK_WAIT_MS = 10;
@@ -114,18 +115,18 @@ function sessionOf(input) {
 }
 
 function hasAgentId(input) {
-  return (Object.hasOwn(input, 'agent_id') && input.agent_id !== null)
-    || (Object.hasOwn(input, 'agentId') && input.agentId !== null);
+  return [input.agent_id, input.agentId].some((value) => typeof value === 'string' && value.trim() !== '');
 }
 
 function promptUsage(record) {
-  if (!record || record.type !== 'assistant' || !record.message || typeof record.message !== 'object') return null;
+  if (!record || record.type !== 'assistant' || record.isSidechain === true) return null;
+  if (!record.message || typeof record.message !== 'object') return null;
   const usage = record.message.usage;
   if (!usage || typeof usage !== 'object') return null;
   const fields = [usage.input_tokens, usage.cache_read_input_tokens, usage.cache_creation_input_tokens];
   if (!fields.every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0)) return null;
   const total = fields[0] + fields[1] + fields[2];
-  return Number.isSafeInteger(total) ? total : null;
+  return Number.isSafeInteger(total) && total > 0 ? total : null;
 }
 
 function latestPromptUsage(transcript) {
@@ -138,36 +139,60 @@ function latestPromptUsage(transcript) {
     descriptor = fs.openSync(transcript, flags);
     const stat = fs.fstatSync(descriptor);
     if (!stat.isFile() || stat.size === 0) return null;
-    const length = Math.min(stat.size, MAX_TRANSCRIPT_TAIL_BYTES);
-    const start = stat.size - length;
-    const bytes = Buffer.alloc(length);
-    let offset = 0;
-    while (offset < length) {
-      const count = fs.readSync(descriptor, bytes, offset, length - offset, start + offset);
-      if (count === 0) break;
-      offset += count;
-    }
-    if (offset !== length) return null;
-    let contents = bytes.toString('utf8');
-    if (start > 0) {
-      const firstLineEnd = contents.indexOf('\n');
-      if (firstLineEnd < 0) return null;
-      contents = contents.slice(firstLineEnd + 1);
-    }
-    const lines = contents.split('\n');
-    for (let index = lines.length - 1; index >= 0; index -= 1) {
-      if (!lines[index]) continue;
-      try {
-        const usage = promptUsage(JSON.parse(lines[index]));
-        if (usage !== null) return usage;
-      } catch (_) { /* a malformed trailing line does not hide earlier usage */ }
-    }
+    return scanBackwards(descriptor, stat.size);
   } catch (_) {
     return null;
   } finally {
     if (descriptor !== undefined) {
       try { fs.closeSync(descriptor); } catch (_) { /* already closed */ }
     }
+  }
+}
+
+function readChunk(descriptor, start, length) {
+  const bytes = Buffer.alloc(length);
+  let offset = 0;
+  while (offset < length) {
+    const count = fs.readSync(descriptor, bytes, offset, length - offset, start + offset);
+    if (count === 0) return null;
+    offset += count;
+  }
+  return bytes;
+}
+
+function usageInLines(text) {
+  const lines = text.split('\n');
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    if (!lines[index]) continue;
+    try {
+      const usage = promptUsage(JSON.parse(lines[index]));
+      if (usage !== null) return usage;
+    } catch (_) { /* a malformed line does not hide earlier usage */ }
+  }
+  return null;
+}
+
+// Reads the transcript backwards in chunks. `pending` holds the incomplete
+// leading fragment of the data read so far; it joins the next older chunk.
+function scanBackwards(descriptor, size) {
+  let position = size;
+  let pending = Buffer.alloc(0);
+  let totalRead = 0;
+  while (position > 0 && totalRead < MAX_TRANSCRIPT_READ_BYTES) {
+    const length = Math.min(position, MAX_TRANSCRIPT_TAIL_BYTES, MAX_TRANSCRIPT_READ_BYTES - totalRead);
+    position -= length;
+    const chunk = readChunk(descriptor, position, length);
+    if (chunk === null) return null;
+    totalRead += length;
+    const data = Buffer.concat([chunk, pending]);
+    const lineStart = position > 0 ? data.indexOf(10) + 1 : 0;
+    if (position > 0 && lineStart === 0) {
+      pending = data;
+      continue;
+    }
+    pending = data.subarray(0, lineStart > 0 ? lineStart - 1 : 0);
+    const usage = usageInLines(data.subarray(lineStart).toString('utf8'));
+    if (usage !== null) return usage;
   }
   return null;
 }
@@ -321,6 +346,7 @@ if (require.main === module) main();
 module.exports = {
   ADVISORY_INTERVAL_TOKENS,
   DEFAULT_THRESHOLD_TOKENS,
+  MAX_TRANSCRIPT_READ_BYTES,
   MAX_TRANSCRIPT_TAIL_BYTES,
   latestPromptUsage,
   processEvent,

@@ -202,6 +202,151 @@ test('hook default equals the telemetry oversized prompt-token threshold', () =>
   assert.strictEqual(Number(hookDefault), Number(telemetryDefault));
 });
 
+function bigUserLine(bytes) {
+  return JSON.stringify({ type: 'user', message: { content: 'x'.repeat(bytes) } });
+}
+
+function countedReads(action) {
+  const original = fs.readSync;
+  let total = 0;
+  fs.readSync = (...args) => {
+    const count = original(...args);
+    total += count;
+    return count;
+  };
+  try { return { value: action(), total }; } finally { fs.readSync = original; }
+}
+
+test('a usage line followed by one line larger than the window still advises', () => {
+  const fx = fixture();
+  fs.writeFileSync(fx.transcript, [assistant(250000), bigUserLine(300 * 1024)].join('\n') + '\n');
+  advisory(output(fx));
+});
+
+test('a window that starts mid-line is handled', () => {
+  const fx = fixture();
+  const filler = bigUserLine(200 * 1024);
+  fs.writeFileSync(fx.transcript, [filler, assistant(250000), filler].join('\n') + '\n');
+  advisory(output(fx));
+});
+
+test('more trailing data than the cap after the usage line stays silent with exit zero', () => {
+  const fx = fixture();
+  const lines = [assistant(250000)];
+  for (let index = 0; index < 5; index += 1) lines.push(bigUserLine(1024 * 1024));
+  fs.writeFileSync(fx.transcript, lines.join('\n') + '\n');
+  assert.strictEqual(output(fx), '');
+});
+
+test('an all-zero usage line is not a measurement and does not reset the cadence', () => {
+  const fx = fixture();
+  writeUsage(fx, 250000);
+  advisory(output(fx));
+  fs.writeFileSync(fx.transcript, [assistant(250000), assistant(0, 'message-2')].join('\n') + '\n');
+  assert.strictEqual(output(fx), '', 'the earlier measurement still counts and is not advised twice');
+  writeUsage(fx, 250000);
+  assert.strictEqual(output(fx), '', 'the zero line must not have deleted the advisory state');
+});
+
+test('sidechain assistant lines are not measurements', () => {
+  const fx = fixture();
+  const side = JSON.stringify({ ...JSON.parse(assistant(250000, 'side')), isSidechain: true });
+  fs.writeFileSync(fx.transcript, [assistant(100000), side].join('\n') + '\n');
+  assert.strictEqual(output(fx), '');
+});
+
+test('an empty or blank agent id is the main session', () => {
+  for (const blank of ['', '   ']) {
+    const fx = fixture();
+    writeUsage(fx, 250000);
+    advisory(output(fx, { agent_id: blank }));
+  }
+  const camel = fixture();
+  writeUsage(camel, 250000);
+  advisory(output(camel, { agentId: '' }));
+  const real = fixture();
+  writeUsage(real, 250000);
+  assert.strictEqual(output(real, { agentId: 'agent-2' }), '');
+});
+
+test('a jump of 250000 in one step gives exactly one advisory', () => {
+  const fx = fixture();
+  writeUsage(fx, 250000);
+  advisory(output(fx));
+  assert.strictEqual(output(fx), '');
+});
+
+test('a decrease that stays above the threshold gives no advisory and does not reset', () => {
+  const fx = fixture();
+  writeUsage(fx, 300000);
+  advisory(output(fx));
+  writeUsage(fx, 250000);
+  assert.strictEqual(output(fx), '');
+  writeUsage(fx, 300001);
+  assert.strictEqual(output(fx), '', 'state was kept, so 300001 is not 100000 above the 300000 advised');
+});
+
+test('negative, unsafe, and numeric-string thresholds fall back as documented', () => {
+  for (const value of [-5, 2 ** 60]) {
+    const fx = fixture({ projectOptions: { context_reset_advisory_tokens: value } });
+    writeUsage(fx, 199999);
+    assert.strictEqual(output(fx), '');
+    writeUsage(fx, 200001);
+    advisory(output(fx));
+  }
+  const text = fixture({ projectOptions: { context_reset_advisory_tokens: '5000' } });
+  writeUsage(text, 6000);
+  advisory(output(text));
+  const zero = fixture({ projectOptions: { context_reset_advisory_tokens: '0' } });
+  writeUsage(zero, 500000);
+  assert.strictEqual(output(zero), '');
+});
+
+test('the plugin option environment variable sets the threshold', () => {
+  const fx = fixture();
+  fs.writeFileSync(fx.transcript, assistant(6000) + '\n');
+  const result = spawnSync(process.execPath, [HOOK], {
+    cwd: fx.project,
+    env: { ...process.env, HOME: fx.home, CLAUDE_PLUGIN_OPTION_CONTEXT_RESET_ADVISORY_TOKENS: '5000' },
+    input: JSON.stringify({ hook_event_name: 'PostToolUse', session_id: 's-env', project_dir: fx.project, transcript_path: fx.transcript }),
+    encoding: 'utf8',
+  });
+  assert.strictEqual(result.status, 0, result.stderr);
+  advisory(result.stdout.trim());
+});
+
+test('a session id with path separators is hashed and stays inside the state directory', () => {
+  const fx = fixture();
+  writeUsage(fx, 250000);
+  const session = '../../escape/..\\x/y';
+  advisory(output(fx, { session_id: session }));
+  assert.strictEqual(output(fx, { session_id: session }), '');
+  assert.ok(!fs.existsSync(path.join(fx.root, 'escape')));
+  const stateDir = path.join(fx.home, '.claude', 'dhpk', 'context-reset-advisory');
+  assert.strictEqual(fs.readdirSync(stateDir).filter((name) => name.endsWith('.json')).length, 1);
+});
+
+test('the transcript reader never reads more than the 4 MB cap', () => {
+  const fx = fixture();
+  const descriptor = fs.openSync(fx.transcript, 'w');
+  try {
+    fs.writeSync(descriptor, Buffer.alloc(32 * 1024 * 1024, 120));
+    fs.writeSync(descriptor, `\n${assistant(250000)}\n`);
+  } finally {
+    fs.closeSync(descriptor);
+  }
+  const { latestPromptUsage, MAX_TRANSCRIPT_READ_BYTES } = require(HOOK);
+  assert.strictEqual(MAX_TRANSCRIPT_READ_BYTES, 4 * 1024 * 1024);
+  const { value, total } = countedReads(() => latestPromptUsage(fx.transcript));
+  assert.strictEqual(value, 250000);
+  assert.ok(total > 0 && total <= MAX_TRANSCRIPT_READ_BYTES, `read ${total} bytes`);
+  const none = fixture();
+  fs.writeFileSync(none.transcript, Buffer.alloc(32 * 1024 * 1024, 120));
+  const capped = countedReads(() => latestPromptUsage(none.transcript));
+  assert.strictEqual(capped.value, null);
+  assert.ok(capped.total <= MAX_TRANSCRIPT_READ_BYTES, `read ${capped.total} bytes`);
+});
+
 test('a large transcript is processed within the PostToolUse hook timeout', () => {
   const fx = fixture();
   const descriptor = fs.openSync(fx.transcript, 'w');

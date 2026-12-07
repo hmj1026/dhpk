@@ -724,7 +724,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",
-      "sha256": "7d0c636a5c749adc46bd2d5e4381a6f493ada9935e92fcb1e1cb7870f8a1eb76"
+      "sha256": "8b57ab87befa7f3490bffcd96182b28b6dbdc8ff0df38614bc7532f9069be295"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/credential-extract.py",
