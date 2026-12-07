@@ -601,7 +601,7 @@ jobs:
           node-version: '26'
           cache: 'npm'
       - name: Install Markdown lint dev tooling
-        run: npm ci --workspace=tools/markdown-lint --include-workspace-root --ignore-scripts
+        run: npm ci --workspace=tools/markdown-lint --ignore-scripts
       - name: Markdown lint
         run: npm run validate:markdown
       - name: Validate frontmatter YAML

@@ -83,8 +83,5 @@
   "workspaces": [
     "tools/test-coverage",
     "tools/markdown-lint"
-  ],
-  "devDependencies": {
-    "js-yaml": "^5.5.0"
-  }
+  ]
 }
