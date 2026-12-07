@@ -112,12 +112,16 @@ function main({
   const result = spawnSync(bin, ['--severity=warning', ...files], { encoding: 'utf8', cwd: root });
   const output = `${result.stdout || ''}${result.stderr || ''}`.trim();
   if (version !== expectVersion) {
+    const failedSilently = !output && (result.error || result.status !== 0);
+    const diagnostics = failedSilently
+      ? `shellcheck exited ${result.error ? result.error.message : (result.status ?? result.signal)} with no output`
+      : output;
     return {
-      status: output ? 'ADVISORY' : 'NON_PINNED_PASS',
+      status: diagnostics ? 'ADVISORY' : 'NON_PINNED_PASS',
       errors: [],
       files,
       version,
-      diagnostics: output,
+      diagnostics,
     };
   }
   if (result.status !== 0) {
@@ -138,10 +142,10 @@ if (require.main === module) {
     const result = main(options);
     if (result.status === 'SKIP') console.log(`SKIP: ${result.skipReason}`);
     else if (result.status === 'ADVISORY') {
-      console.log(`ADVISORY: ShellCheck actual version ${result.version} differs from pinned version ${options.expectVersion}; CI uses pinned version ${options.expectVersion}`);
+      console.log(`ADVISORY: ShellCheck actual version ${result.version || 'unknown'} differs from pinned version ${options.expectVersion}; CI uses pinned version ${options.expectVersion}`);
       console.log(result.diagnostics);
     } else if (result.status === 'NON_PINNED_PASS') {
-      console.log(`NON-PINNED PASS: used non-pinned version ${result.version} (pinned version ${options.expectVersion}; CI uses pinned version ${options.expectVersion}); no diagnostics in ${result.files.length} hook script(s)`);
+      console.log(`NON-PINNED PASS: used non-pinned version ${result.version || 'unknown'} (pinned version ${options.expectVersion}; CI uses pinned version ${options.expectVersion}); no diagnostics in ${result.files.length} hook script(s)`);
     } else if (result.status === 'PASS') {
       console.log(`PASS: shellcheck ${result.version} checked ${result.files.length} hook script(s)`);
     } else {

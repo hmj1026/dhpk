@@ -135,6 +135,27 @@ test('optional mode reports a clean non-pinned run on a version mismatch', () =>
   }
 });
 
+test('optional mode does not report a clean pass when a non-pinned run fails silently', () => {
+  const root = hookFixture();
+  const binDir = scratch('dhpk-shellcheck-bin-');
+  try {
+    writeFakeShellcheck(binDir, { version: '0.10.0', checkExit: 2 });
+    const result = main({ root, mode: 'optional', env: envWithPath(binDir) });
+    assert.strictEqual(result.status, 'ADVISORY', JSON.stringify(result));
+    assert.match(result.diagnostics, /exited 2 with no output/);
+    const cli = spawnSync(process.execPath, [SCRIPT, '--mode', 'optional', '--root', root], {
+      encoding: 'utf8',
+      env: envWithPath(binDir),
+    });
+    assert.strictEqual(cli.status, 0, cli.stderr);
+    assert.match(cli.stdout.split(/\r?\n/, 1)[0], /^ADVISORY:/);
+    assert.doesNotMatch(cli.stdout, /NON-PINNED PASS/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
 test('optional mode returns advisory status, actual version, and full diagnostics on a version mismatch', () => {
   const root = hookFixture();
   const binDir = scratch('dhpk-shellcheck-bin-');
