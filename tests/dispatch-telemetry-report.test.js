@@ -1959,11 +1959,6 @@ test('mainSessions: merge rejects malformed sub-agent counters and a shareComple
 
 const BROKEN_LINE = '{"type":"assistant", this line is not json';
 
-test('mainSessions: corrupt parent lines are counted when every surviving turn is outside the window', () => {
-  const report = mainJson(mainRoot({ extra: [BROKEN_LINE] }), ['--since', '2026-11-06T00:00Z']);
-  assert.deepStrictEqual(report.mainSessions.sessions, []);
-  assert.strictEqual(report.skipped.corruptJson, 1);
-});
 const metaFile = (root, id) => path.join(root, '-fake-project-a', 'session-0001', 'subagents', `agent-${id}.meta.json`);
 
 const SESSION_KEYS = [
@@ -1976,6 +1971,12 @@ const TOTAL_KEYS = [
   'subagentPromptTokens', 'orchestratorShare', 'usageMissingTurns', 'corruptLines', 'incompleteSessions',
   'subagentUsageMissingTurns', 'subagentSkippedDispatches', 'subagentCorruptLines', 'shareComplete',
 ];
+
+test('mainSessions: corrupt parent lines are counted when every surviving turn is outside the window', () => {
+  const report = mainJson(mainRoot({ extra: [BROKEN_LINE] }), ['--since', '2026-11-06T00:00Z']);
+  assert.deepStrictEqual(report.mainSessions.sessions, []);
+  assert.strictEqual(report.skipped.corruptJson, 1);
+});
 
 // One good dispatch plus one built by `bad(root)`; returns the only session entry.
 function skipCaseEntry(bad, extra = []) {
@@ -2054,17 +2055,31 @@ test('mainSessions: merge of an entry incomplete on parent turns only succeeds a
   assert.strictEqual(m.mainSessions.sessions.find((s) => s.host === 'host-a').shareComplete, true);
 });
 
-test('mainSessions: a corrupt line in a counted sub-agent transcript is counted and clears shareComplete', () => {
+function subagentCorruptRoot() {
   const root = mkdtemp();
   makeSession(root, {
     parentTurn: { model: OPUS, usage: MAIN_USAGE },
     dispatches: [arch('cs1', '2026-11-05T01:00:00Z'), { ...arch('cs2', '2026-11-05T02:00:00Z'), records: [assistant({ ts: '2026-11-05T02:00:00Z', model: FABLE, effort: 'low' }), BROKEN_LINE, BROKEN_LINE] }],
   });
+  return root;
+}
+
+test('mainSessions: a corrupt line in a counted sub-agent transcript is counted and clears shareComplete', () => {
+  const root = subagentCorruptRoot();
   const report = mainJson(root);
   const [entry] = report.mainSessions.sessions;
   fields(entry, { complete: true, usageMissingTurns: 0, corruptLines: 0, subagentCorruptLines: 2, subagentSkippedDispatches: 0, shareComplete: false });
   fields(report.mainSessions.totals, { corruptLines: 0, subagentCorruptLines: 2, shareComplete: false });
   assert.strictEqual(report.skipped.corruptJson, 2);
+});
+
+test('mainSessions: text explains a share made incomplete only by sub-agent corrupt lines', () => {
+  const root = subagentCorruptRoot();
+  const report = mainJson(root);
+  fields(report.mainSessions.sessions[0], { complete: true, usageMissingTurns: 0, corruptLines: 0, subagentUsageMissingTurns: 0, subagentSkippedDispatches: 0, subagentCorruptLines: 2, shareComplete: false });
+  const text = runRoot(root).stdout;
+  assert.match(text, /^main sessions .*share 0\.5000 \(share UNKNOWN: sub-agent transcripts have corrupt lines\)$/m);
+  assert.match(text, /^  session-0001: .*share 0\.5000 \(share UNKNOWN: sub-agent transcripts have corrupt lines\), cost \$0\.0032$/m);
 });
 
 test('mainSessions: a corrupt line in a dispatch outside the window is not counted for the session', () => {
@@ -2091,6 +2106,15 @@ test('mainSessions: a corrupt line in the parent transcript makes the session in
   assert.ok(!/0 turn\(s\) without usage/.test(text), text);
   assert.match(text, /^main sessions .*share \d\.\d{4} \(share UNKNOWN: parent transcript has corrupt lines\)$/m);
   assert.match(text, /^  session-0001: .*share \d\.\d{4} \(share UNKNOWN: parent transcript has corrupt lines\), cost \$\d\.\d{4}$/m);
+});
+
+test('mainSessions: text names parent corruption and missing usage together', () => {
+  const root = mainRoot({ extra: [BROKEN_LINE, mainTurn('2026-11-05T04:00:00Z', 'missing-usage-and-corrupt', null)] });
+  const report = mainJson(root);
+  fields(report.mainSessions.sessions[0], { complete: false, usageMissingTurns: 1, corruptLines: 1, subagentUsageMissingTurns: 0, subagentSkippedDispatches: 0, subagentCorruptLines: 0, shareComplete: false });
+  const text = runRoot(root).stdout;
+  assert.match(text, /^main sessions .*share 0\.5000 UNKNOWN: 1 turn\(s\) without usage \(share UNKNOWN: parent transcript has corrupt lines; parent turns are missing usage\)$/m);
+  assert.match(text, /^  session-0001: .*share 0\.5000 \(share UNKNOWN: parent transcript has corrupt lines; parent turns are missing usage\), cost \$0\.0032 UNKNOWN: 1 turn\(s\) without usage$/m);
 });
 
 test('mainSessions: a fully clean session reports zero corrupt counters and the documented key lists', () => {
