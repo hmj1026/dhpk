@@ -3,7 +3,7 @@
 
 // Bounded ShellCheck for hook scripts. Required CI fails closed when the
 // pinned binary is missing, mismatched, or reports warning-or-higher.
-// Optional local mode SKIPs instead of claiming PASS.
+// Optional local mode runs available versions and labels mismatched results.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -92,41 +92,57 @@ function main({
       errors: ['no hook scripts found under scripts/hooks/*.sh or scripts/hooks/_lib/*.sh'],
       files,
       version: null,
+      diagnostics: '',
     };
   }
 
   const bin = findShellcheck(env);
   if (!bin) {
     const message = `shellcheck ${expectVersion} is not on PATH. ${installHint(expectVersion)}`;
-    if (mode === 'required') return { status: 'FAIL', errors: [message], files, version: null };
-    return { status: 'SKIP', errors: [], files, version: null, skipReason: message };
+    if (mode === 'required') return { status: 'FAIL', errors: [message], files, version: null, diagnostics: '' };
+    return { status: 'SKIP', errors: [], files, version: null, diagnostics: '', skipReason: message };
   }
 
   const version = readVersion(bin);
   if (version !== expectVersion) {
     const message = `shellcheck version is '${version || 'unknown'}'; expected ${expectVersion}. ${installHint(expectVersion)}`;
-    if (mode === 'required') return { status: 'FAIL', errors: [message], files, version };
-    return { status: 'SKIP', errors: [], files, version, skipReason: message };
+    if (mode === 'required') return { status: 'FAIL', errors: [message], files, version, diagnostics: '' };
   }
 
   const result = spawnSync(bin, ['--severity=warning', ...files], { encoding: 'utf8', cwd: root });
   const output = `${result.stdout || ''}${result.stderr || ''}`.trim();
+  if (version !== expectVersion) {
+    return {
+      status: output ? 'ADVISORY' : 'NON_PINNED_PASS',
+      errors: [],
+      files,
+      version,
+      diagnostics: output,
+    };
+  }
   if (result.status !== 0) {
     return {
       status: 'FAIL',
       errors: [output || `shellcheck exited ${result.status}`],
       files,
       version,
+      diagnostics: output,
     };
   }
-  return { status: 'PASS', errors: [], files, version };
+  return { status: 'PASS', errors: [], files, version, diagnostics: output };
 }
 
 if (require.main === module) {
   try {
-    const result = main(parseArgs(process.argv.slice(2)));
+    const options = parseArgs(process.argv.slice(2));
+    const result = main(options);
     if (result.status === 'SKIP') console.log(`SKIP: ${result.skipReason}`);
-    else if (result.status === 'PASS') {
+    else if (result.status === 'ADVISORY') {
+      console.log(`ADVISORY: ShellCheck actual version ${result.version} differs from pinned version ${options.expectVersion}; CI uses pinned version ${options.expectVersion}`);
+      console.log(result.diagnostics);
+    } else if (result.status === 'NON_PINNED_PASS') {
+      console.log(`NON-PINNED PASS: used non-pinned version ${result.version} (pinned version ${options.expectVersion}; CI uses pinned version ${options.expectVersion}); no diagnostics in ${result.files.length} hook script(s)`);
+    } else if (result.status === 'PASS') {
       console.log(`PASS: shellcheck ${result.version} checked ${result.files.length} hook script(s)`);
     } else {
       for (const error of result.errors) console.error(`hook-shellcheck: ${error}`);

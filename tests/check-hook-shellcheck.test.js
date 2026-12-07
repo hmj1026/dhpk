@@ -30,7 +30,12 @@ function writeHookTree(root, files) {
   }
 }
 
-function writeFakeShellcheck(dir, { version = SHELLCHECK_VERSION, checkExit = 0, checkOutput = '' } = {}) {
+function writeFakeShellcheck(dir, {
+  version = SHELLCHECK_VERSION,
+  checkExit = 0,
+  checkOutput = '',
+  checkMarker = '',
+} = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const bin = path.join(dir, 'shellcheck');
   fs.writeFileSync(bin, [
@@ -39,10 +44,12 @@ function writeFakeShellcheck(dir, { version = SHELLCHECK_VERSION, checkExit = 0,
     `const version = ${JSON.stringify(version)};`,
     `const checkExit = ${JSON.stringify(checkExit)};`,
     `const checkOutput = ${JSON.stringify(checkOutput)};`,
+    `const checkMarker = ${JSON.stringify(checkMarker)};`,
     "if (args[0] === '--version') {",
     "  process.stdout.write('ShellCheck - shell script analysis tool\\nversion: ' + version + '\\n');",
     '  process.exit(0);',
     '}',
+    "if (checkMarker) require('node:fs').writeFileSync(checkMarker, 'ran');",
     'process.stderr.write(checkOutput);',
     'process.exit(checkExit);',
     '',
@@ -99,25 +106,104 @@ test('optional mode SKIPs when shellcheck is missing and does not claim PASS', (
 test('required mode fails on a version mismatch', () => {
   const root = hookFixture();
   const binDir = scratch('dhpk-shellcheck-bin-');
+  const checkMarker = path.join(binDir, 'check-ran');
   try {
-    writeFakeShellcheck(binDir, { version: '0.10.0' });
+    writeFakeShellcheck(binDir, { version: '0.10.0', checkMarker });
     const result = main({ root, mode: 'required', env: envWithPath(binDir) });
     assert.strictEqual(result.status, 'FAIL', JSON.stringify(result));
     assert.ok(result.errors.some((error) => /0\.10\.0/.test(error) && error.includes(SHELLCHECK_VERSION)), result.errors.join('\n'));
+    assert.strictEqual(fs.existsSync(checkMarker), false, 'required mode must not run diagnostics for a mismatched version');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(binDir, { recursive: true, force: true });
   }
 });
 
-test('optional mode SKIPs on a version mismatch', () => {
+test('optional mode reports a clean non-pinned run on a version mismatch', () => {
   const root = hookFixture();
   const binDir = scratch('dhpk-shellcheck-bin-');
   try {
     writeFakeShellcheck(binDir, { version: '0.10.0' });
     const result = main({ root, mode: 'optional', env: envWithPath(binDir) });
-    assert.strictEqual(result.status, 'SKIP', JSON.stringify(result));
-    assert.match(result.skipReason, /0\.10\.0/);
+    assert.strictEqual(result.status, 'NON_PINNED_PASS', JSON.stringify(result));
+    assert.strictEqual(result.version, '0.10.0');
+    assert.strictEqual(result.diagnostics, '');
+    assert.deepStrictEqual(result.errors, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
+test('optional mode returns advisory status, actual version, and full diagnostics on a version mismatch', () => {
+  const root = hookFixture();
+  const binDir = scratch('dhpk-shellcheck-bin-');
+  const diagnostics = [
+    'scripts/hooks/ok.sh:1:1: warning: example unused variable SC2034',
+    'scripts/hooks/ok.sh:2:1: warning: example unquoted variable SC2086',
+  ].join('\n');
+  try {
+    writeFakeShellcheck(binDir, {
+      version: '0.10.0',
+      checkExit: 1,
+      checkOutput: `${diagnostics}\n`,
+    });
+    const result = main({ root, mode: 'optional', env: envWithPath(binDir) });
+    assert.strictEqual(result.status, 'ADVISORY', JSON.stringify(result));
+    assert.strictEqual(result.version, '0.10.0');
+    assert.strictEqual(result.diagnostics, diagnostics);
+    assert.deepStrictEqual(result.errors, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
+test('optional CLI prints a version-mismatch advisory and its full diagnostics with exit 0', () => {
+  const root = hookFixture();
+  const binDir = scratch('dhpk-shellcheck-bin-');
+  const diagnostics = [
+    'scripts/hooks/ok.sh:1:1: warning: example unused variable SC2034',
+    'scripts/hooks/ok.sh:2:1: warning: example unquoted variable SC2086',
+  ].join('\n');
+  try {
+    writeFakeShellcheck(binDir, {
+      version: '0.10.0',
+      checkExit: 1,
+      checkOutput: `${diagnostics}\n`,
+    });
+    const result = spawnSync(process.execPath, [SCRIPT, '--mode', 'optional', '--root', root], {
+      encoding: 'utf8',
+      env: envWithPath(binDir),
+    });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.match(result.stdout.split(/\r?\n/, 1)[0], /^ADVISORY:/);
+    assert.ok(result.stdout.includes('actual version 0.10.0'), result.stdout);
+    assert.ok(result.stdout.includes(`pinned version ${SHELLCHECK_VERSION}`), result.stdout);
+    assert.ok(result.stdout.includes(`CI uses pinned version ${SHELLCHECK_VERSION}`), result.stdout);
+    assert.ok(result.stdout.includes(diagnostics), result.stdout);
+    assert.doesNotMatch(result.stdout, /^PASS:/m);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
+test('optional CLI identifies a clean version-mismatch run as non-pinned', () => {
+  const root = hookFixture();
+  const binDir = scratch('dhpk-shellcheck-bin-');
+  try {
+    writeFakeShellcheck(binDir, { version: '0.10.0' });
+    const result = spawnSync(process.execPath, [SCRIPT, '--mode', 'optional', '--root', root], {
+      encoding: 'utf8',
+      env: envWithPath(binDir),
+    });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.match(result.stdout.split(/\r?\n/, 1)[0], /^NON-PINNED PASS:/);
+    assert.ok(result.stdout.includes('non-pinned version 0.10.0'), result.stdout);
+    assert.ok(result.stdout.includes(`pinned version ${SHELLCHECK_VERSION}`), result.stdout);
+    assert.doesNotMatch(result.stdout, /^PASS:/m);
+    assert.doesNotMatch(result.stdout, /^SKIP:/m);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(binDir, { recursive: true, force: true });
