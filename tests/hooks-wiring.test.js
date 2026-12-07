@@ -80,7 +80,7 @@ test('Edit|Write|MultiEdit wires the protected-path guard and the diagnostics ga
   }]);
 });
 
-test('Bash safety and both SubagentStop cleanup handlers are wired', () => {
+test('Bash safety and all SubagentStop handlers are wired', () => {
   const parsed = JSON.parse(raw);
   const bash = parsed.hooks.PreToolUse.find((entry) => entry.matcher === 'Bash');
   assert.ok(bash, 'missing Bash PreToolUse entry');
@@ -96,6 +96,11 @@ test('Bash safety and both SubagentStop cleanup handlers are wired', () => {
       type: 'command',
       command: 'bash',
       args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-stop-verify.sh'],
+    }, {
+      type: 'command',
+      command: 'bash',
+      args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-stop-writer-advisory.sh'],
+      timeout: 5,
     }, {
       type: 'command',
       command: 'node',

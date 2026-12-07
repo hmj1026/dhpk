@@ -24,7 +24,7 @@ const HOOK_SUITES = [
   'pretool-branch-safety-dedup.test.js', 'session-end.test.js',
   'session-install-health-ask.test.js', 'session-install-health-version.test.js',
   'session-start.test.js', 'stop-advisory-dispatch-graduation.test.js',
-  'subagent-stop-verify.test.js',
+  'subagent-stop-verify.test.js', 'subagent-stop-writer-advisory.test.js',
   'userpromptsubmit-skill-hint.test.js', 'validate-test-hooks.test.js',
 ];
 const INSTALLER_SUITES = [

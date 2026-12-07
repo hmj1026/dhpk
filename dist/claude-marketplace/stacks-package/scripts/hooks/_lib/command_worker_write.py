@@ -8,12 +8,10 @@ import os
 import re
 
 
-EDIT_TOOL_ONLY_ROLES = frozenset((
-    'fast-worker',
-    'tdd-guide',
-    'dhpk:fast-worker',
-    'dhpk:tdd-guide',
-))
+with open(os.path.join(os.path.dirname(__file__), 'writer-roles.txt'), encoding='utf-8') as _writer_roles_file:
+    EDIT_TOOL_ONLY_ROLES = frozenset(
+        role.strip() for role in _writer_roles_file if role.strip()
+    )
 
 OUTPUT_REDIRECTS = frozenset(('>', '>>', '>|', '&>', '&>>', '>&', '<>'))
 TARGET_DIR_OPTIONS = ('--target-directory', '-t')

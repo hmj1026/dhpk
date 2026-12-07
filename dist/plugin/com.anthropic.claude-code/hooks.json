@@ -93,6 +93,14 @@
           },
           {
             "type": "command",
+            "command": "bash",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/subagent-stop-writer-advisory.sh"
+            ],
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/validation-diagnostics.js"

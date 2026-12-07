@@ -69,7 +69,7 @@ const STACKS_ROOT_FILES = [
 const STACKS_SHARED_HOOK_PY_ENTRYPOINTS = Object.freeze(['activate-modules.py', 'command_gate.py']);
 const STACKS_SHARED_HOOK_SHELL_LIBS = Object.freeze([
   'command-inspect.sh',
-  'load-project-config.sh', 'modules.sh', 'payload.sh', 'plugin-root.sh',
+  'load-project-config.sh', 'modules.sh', 'payload.sh', 'plugin-root.sh', 'writer-roles.txt',
   'portable-timeout.sh', 'runtime-config.sh', 'session-env.sh',
 ]);
 
