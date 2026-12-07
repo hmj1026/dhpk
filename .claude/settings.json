@@ -19,6 +19,11 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-raw-gh-pr-merge.js\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/cli-worker-send-advisory.js\"",
+            "timeout": 5
           }
         ]
       }

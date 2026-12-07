@@ -136,7 +136,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:e8ca1992229501c453418398c6875eb0e5a9f235f896ffc34aaafeea62043c05",
+      "sha256": "sha256:aeb38386a3c82ab6ea20aef820daf8d83eb012d9bfbebc7b49eb2a82479251fe",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md": {
