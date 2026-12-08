@@ -6,6 +6,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 
+const USAGE = 'usage: node scripts/maintainer/issue-snapshot.js --repo OWNER/REPO --issue N --out ABS_PATH\n';
+
 function requireValue(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -171,6 +173,10 @@ function snapshotIssue({ repo, number, out }) {
 }
 
 function main(argv = process.argv.slice(2)) {
+  if (argv.length === 1 && argv[0] === '--help') {
+    process.stdout.write(USAGE);
+    return 0;
+  }
   try {
     const options = parseArgs(argv);
     snapshotIssue(options);

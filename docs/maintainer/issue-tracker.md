@@ -8,7 +8,7 @@ dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; u
 - A merge into `develop` leaves `Closes #N` issues open. Close only when the delivery task says so.
 - Close in two steps: stream the closing evidence as a comment (`gh issue comment <n> --body-file -`), then `gh issue close <n> --reason completed` with no inline comment.
 - PRs are not a triage surface; "publish to the issue tracker" means a GitHub issue.
-- Read with `gh issue view <n> --comments`. Read an "Agent Brief" comment before the body; it supersedes it.
+- Read with `gh issue view <n> --json comments --jq '.comments[].body'`. Read an "Agent Brief" comment before the body; it supersedes it.
 - Durable full snapshot: `node scripts/maintainer/issue-snapshot.js --repo OWNER/REPO --issue N --out <absolute path>`.
 
 ## Triage labels

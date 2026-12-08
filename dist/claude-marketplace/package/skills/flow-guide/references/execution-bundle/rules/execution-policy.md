@@ -22,7 +22,7 @@ Record the dispatch decision (`assigned scope`, `reasoner result`, `verification
 | Work shape | Default role | Notes |
 |---|---|---|
 | Fast exploration / codebase survey | `Explore` | Read-only; cap parallel explores at 3. |
-| Small mechanical edit | inline `Edit` by the orchestrator; otherwise `dhpk:fast-worker` | `dhpk:quick-worker` only when explicitly named; it is subject to the admission gate in `agents/quick-worker.md`. |
+| Small mechanical edit | inline `Edit` by the orchestrator while no implementation worker owns the change; otherwise `dhpk:fast-worker` | After a worker is dispatched for a task or branch, corrections (review findings, failed verification or CI, merge conflicts) go back to a worker as one fix-spec; see ADR-0050. `dhpk:quick-worker` only when explicitly named; it is subject to the admission gate in `agents/quick-worker.md`. |
 | Standard scoped implementation | `fast-worker` | Explicit file ownership; see `${POLICY_BUNDLE_ROOT}/docs/subagent-prompt-template.md`. |
 | Architecture / boundary design | `architect` | Read-only pre-implementation. |
 | Root-cause diagnosis during impl | `deep-reasoner` | Read-only; blocks writes until cause is proven. |

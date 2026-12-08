@@ -37,6 +37,7 @@ Always-visible execution baseline. Resolve `${POLICY_BUNDLE_ROOT}` from the owni
 - File or task count alone does not trigger a mandatory pipeline; skip steps whose evidence already exists on the current snapshot.
 - Unresolved root cause or unresolved architectural boundaries block implementation writes; resolve them with read-only reasoning first.
 - Reuse confirmed external specs or plans; follow the repository's Project Convention for branch, changelog, and delivery rules.
+- For multi-task batches, follow Batch Ledger and Context Reset in `${POLICY_BUNDLE_ROOT}/skills/flow-guide/references/implementation-dispatch.md#batch-ledger-and-context-reset`.
 
 ## Conditional references
 

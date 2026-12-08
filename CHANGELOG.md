@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## 0.93.0 — 2026-12-08 — Adds main-session telemetry shares, context-reset and writer advisories, batch ledgers, Flow Drive main-context edit bounds, and hardens delivery gates, concurrent test-run locking, and maintainer tooling.
+
+- **feat(flow-guide)** — Add batch ledgers and user-controlled context resets at multi-task phase boundaries, with hook pointers to unfinished ledgers.
+- **feat(flow-drive)** — Tell the orchestrator to run consecutive decision-free steps as one command ending in a one-line PASS or FAIL verdict, in Flow Drive and the shared implementation-dispatch reference.
+- **feat(flow-guide)** — Route unknown-size CLI worker follow-ups through cold dispatches and advise maintainers when sending worker messages.
+- **feat(hooks)** — Add a main-session prompt-size advisory that suggests a Context Reset at a phase boundary.
+- **feat(flow-drive)** — Bound the main-context edit exception in Flow Drive and the execution policy dispatch table: once an implementation worker owns a change, review findings, failed verification or CI, and merge conflicts go back to a worker as one fix-spec (ADR-0050).
+- **feat(hooks)** — Run an available non-pinned ShellCheck locally and label its findings as advisory.
+- **feat(telemetry)** — Add a main-session section to the dispatch telemetry report with each parent session's turns, prompt and output tokens, peak prompt, cost and its share against its sub-agents, including text output and --merge support.
+- **feat(hooks)** — Add a SubagentStop advisory for dirty writer worktrees, with normalized shared writer roles and the main project's hook profile.
+- **fix(delivery-gate)** — Allow the read-only delivery gate to validate draft PRs while requiring them to be marked ready before execution.
+- **fix(maintainer-tooling)** — Improve worker completion guidance, delivery metadata generation, and maintainer command help.
+- **fix(test-runner)** — Prevent concurrent full runs in one checkout, keep lock files out of temporary and shipped package trees, and show the lock path in contention errors.
+- **fix(telemetry)** — Explain why main-session shares are incomplete, document when corrupt parent sessions are omitted, and require older JSON reports to be regenerated before merging.
+- **fix(telemetry)** — Mark main-session shares incomplete when corrupt transcript lines were dropped, word the share marker as measurement incomplete, and make --merge reject an orchestratorShare that contradicts its own counters.
+- **fix(verify-handoff)** — Document the required committed receipt head SHA in verify-handoff help output.
+- **refactor(hooks)** — Remove the unwired SubagentStop quality script and its `subagent_quality_gate` option.
+- **docs(flow-guide)** — Document just-in-time PR opening for serial-merge batches, require writers to write the handoff receipt, and replace the failing `gh issue view --comments` command with `--json comments`.
+
 ## 0.92.0 — 2026-12-07 — Adds strict YAML frontmatter validation, tightens working-tree review and committed handoff verification, and documents Bash write policies with glossary cross-links.
 
 - **feat(validators)** — Add a strict YAML frontmatter validator so skills and agents that hosts would silently skip fail CI.

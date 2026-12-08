@@ -23,7 +23,8 @@ Options:
   --                       Separates options from the downstream command.
 
 Receipt schema (JSON object):
-  {"status": "DONE", "files": {"<relative/path>": "<sha256 hex, 64 chars>" | null}}
+  {"status": "DONE", "headSha": "<40-character commit SHA>", "files": {"<relative/path>": "<sha256 hex, 64 chars>" | null}}
+  headSha is optional. When present, it must be a 40-character commit SHA. --require-committed requires it to equal the writer checkout HEAD.
   status must be "DONE". files must be non-empty. null means the file is deleted.
   Paths are portable relative paths: no absolute paths, backslashes, "." or ".." components.
 

@@ -9,6 +9,7 @@
 //        [--project SUBSTR] [--agents-dir DIR] [--host LABEL] [--json]
 //   node scripts/dispatch-telemetry-report.js --merge FILE [--merge FILE ...] [--json]
 //   node scripts/dispatch-telemetry-report.js --dispatch TOOL_USE_ID [--root DIR] [--project SUBSTR] [--json]
+//   node scripts/dispatch-telemetry-report.js --help
 //
 // Single dispatch (#1659): `--dispatch` looks up the subagent whose meta
 // toolUseId equals the parent Agent call id and prints the Host-recorded
@@ -70,6 +71,66 @@
 // (a null peak only when incomplete), and adds
 // `host`. Text output adds an `oversized dispatches` line plus one line per
 // dispatch, with ` UNKNOWN: N turn(s) without usage` when incomplete.
+//
+// Main sessions (#1762): for every parent session that has sub-agent dispatches
+// and at least one parent turn in the window, the `mainSessions` section
+// measures the orchestrator's own assistant turns, read in the same pass as the
+// Agent calls. Parent turns are windowed per turn (by the turn's own
+// timestamp) while dispatches are windowed per dispatch (by its first
+// transcript entry), so a dispatch that straddles a window boundary can make
+// the share differ slightly. An undated parent turn under a window is left out
+// of the entry; it adds one to `skipped.undated` per session unless it is an
+// Agent call turn, which the call loop already counts. Turns are de-duplicated
+// by message id like sub-agent turns. It carries `metric` (same string as
+// `oversized`), `totals` and `sessions`. A session entry has {session, turns,
+// promptTokens (sum of input + cache read + cache creation), outputTokens,
+// peakPromptTokens, models, estimatedCost, subagentPromptTokens,
+// orchestratorShare, complete, usageMissingTurns, corruptLines,
+// subagentUsageMissingTurns, subagentSkippedDispatches, subagentCorruptLines,
+// shareComplete}. orchestratorShare is promptTokens
+// / (promptTokens + subagentPromptTokens), where the sub-agent side is the
+// prompt volume of that session's dispatches counted in the report; null when
+// both are 0. The share is exact only when `shareComplete` is true: `complete`
+// (parent turns only) holds, no counted sub-agent turn lacks usage
+// (`subagentUsageMissingTurns`), no dispatch of the session was skipped for
+// a reason other than the window (`subagentSkippedDispatches`: corrupt or
+// unreadable meta, missing or unreadable transcript, no assistant turn,
+// undated under a window), and no corrupt JSON line was dropped from a counted
+// dispatch transcript (`subagentCorruptLines`). `corruptLines` counts corrupt
+// lines dropped from the entire parent transcript, independent of the time
+// window. It is measured as the delta of `skipped.corruptJson` around the
+// scan, so the global skipped count is unchanged. A parent
+// with `corruptLines` above 0 has `complete: false` (a lost line may be a lost
+// turn), while `usageMissingTurns` keeps counting only turns without usage.
+// Otherwise the share is an estimate that may be too high or too low.
+// estimatedCost uses the same price table per turn model and is "unknown" when
+// any turn model is unpriced or unnamed. A turn whose usage is missing or lacks
+// a prompt field counts in `usageMissingTurns`: the session is `complete:
+// false`, `peakPromptTokens` is null when no turn was measured, and the sums
+// are lower bounds, so missing usage never reads as 0. A session whose parent
+// transcript is missing keeps `skipped.missingParent` and has no entry.
+// A session with no surviving parent turn in the window has no `mainSessions`
+// entry; its corrupt lines appear only in `skipped.corruptJson`.
+// `totals` holds {sessions, turns, promptTokens, outputTokens,
+// peakPromptTokens (max, null when none), estimatedCost (sum of priced
+// sessions), unpricedSessions, subagentPromptTokens, orchestratorShare (from
+// the summed counters), usageMissingTurns, corruptLines, incompleteSessions,
+// subagentUsageMissingTurns, subagentSkippedDispatches, subagentCorruptLines,
+// shareComplete (true only when every session's is)}. Sessions are sorted by
+// promptTokens desc.
+// --merge requires the section on every input, validates it structurally
+// (complete and shareComplete must agree with the entry's counters, and
+// orchestratorShare must equal the share recomputed from promptTokens and
+// subagentPromptTokens, null where the report yields null), refuses a
+// differing metric, keeps only the known entry fields plus `host`, and
+// recomputes totals (share and shareComplete included) from the merged entries
+// instead of averaging. Text output adds a `main sessions` totals line and one
+// line per session. A session line ends with ` UNKNOWN: N turn(s) without
+// usage` when usageMissingTurns is above 0 and explains the incomplete
+// measurement after the share when shareComplete is false; the totals line
+// carries the same markers from `totals`. `--help` documents that reports
+// missing current main-session completeness counters cannot be merged and
+// must be regenerated.
 //
 // Log layout read (never written):
 //   <root>/<project>/<session>.jsonl                      parent transcript
@@ -427,12 +488,23 @@ function summarizeEscalations(dispatches, capPerSession, byHost = false) {
   };
 }
 
+// One pass over the parent transcript: Agent calls, the trigger, and the main
+// session's own assistant turns (de-duplicated by message id, last copy wins).
 function scanParent(file, skipped) {
   const calls = new Map();
+  const byMessage = new Map();
   let trigger = 'unknown';
+  let sequence = 0;
   const error = forEachLine(file, (line) => {
     const record = parseLine(line, skipped);
     if (!record) return;
+    if (record.type === 'assistant' && isRecord(record.message)) {
+      const agentCall = toolUses(record).some((use) => use.name === 'Agent' && isRecord(use.input) && typeof use.id === 'string');
+      byMessage.set(typeof record.message.id === 'string' ? record.message.id : `#${sequence}`, {
+        ...turnOf(record), ts: Date.parse(record.timestamp), agentCall,
+      });
+      sequence += 1;
+    }
     const command = commandNameOf(record);
     if (command) {
       const bare = command.startsWith('/') ? command.slice(1) : command;
@@ -451,7 +523,7 @@ function scanParent(file, skipped) {
       }
     }
   });
-  return { calls, error };
+  return { calls, error, turns: [...byMessage.values()] };
 }
 
 // Returns the cost per token class plus the total, or null for an unpriced model.
@@ -484,6 +556,30 @@ function isScratchWrite(input) {
   return /^(?:~|\/[^/]+(?:\/[^/]+)*)\/\.claude\/(?:[^/]+\/)*scratchpad[^/]*\/.+/.test(normalized);
 }
 
+// One assistant turn's usage summary. A turn whose usage lacks any prompt
+// field has hasUsage false; its counters are 0 placeholders, never a measurement.
+function turnOf(record) {
+  const usage = isRecord(record.message.usage) ? record.message.usage : {};
+  const hasUsage = USAGE_PROMPT_FIELDS.every((field) => isFiniteNumber(usage[field]));
+  const input = Number(usage.input_tokens) || 0;
+  const cacheRead = Number(usage.cache_read_input_tokens) || 0;
+  const cacheCreate = Number(usage.cache_creation_input_tokens) || 0;
+  const ttl = isRecord(usage.cache_creation) ? usage.cache_creation : {};
+  const cacheWrite1h = Math.min(Math.max(Number(ttl.ephemeral_1h_input_tokens) || 0, 0), cacheCreate);
+  return {
+    model: typeof record.message.model === 'string' ? record.message.model : null,
+    effort: typeof record.effort === 'string' && record.effort ? record.effort : null,
+    input,
+    output: Number(usage.output_tokens) || 0,
+    cacheRead,
+    cacheCreate,
+    cacheWrite5m: cacheCreate - cacheWrite1h,
+    cacheWrite1h,
+    promptTokens: input + cacheRead + cacheCreate,
+    hasUsage,
+  };
+}
+
 // Streaming writes the same message more than once; the last copy is final.
 function scanSubagent(file, skipped) {
   const byMessage = new Map();
@@ -499,27 +595,9 @@ function scanSubagent(file, skipped) {
     for (const use of toolUses(record)) {
       if (typeof use.name === 'string' && (!EDIT_TOOLS.has(use.name) || !isScratchWrite(use.input))) tools.add(use.name);
     }
-    const usage = isRecord(record.message.usage) ? record.message.usage : {};
-    const hasUsage = USAGE_PROMPT_FIELDS.every((field) => isFiniteNumber(usage[field]));
-    const input = Number(usage.input_tokens) || 0;
-    const cacheRead = Number(usage.cache_read_input_tokens) || 0;
-    const cacheCreate = Number(usage.cache_creation_input_tokens) || 0;
-    const ttl = isRecord(usage.cache_creation) ? usage.cache_creation : {};
-    const cacheWrite1h = Math.min(Math.max(Number(ttl.ephemeral_1h_input_tokens) || 0, 0), cacheCreate);
     const key = typeof record.message.id === 'string' ? record.message.id : `#${sequence}`;
     sequence += 1;
-    byMessage.set(key, {
-      model: typeof record.message.model === 'string' ? record.message.model : null,
-      effort: typeof record.effort === 'string' && record.effort ? record.effort : null,
-      input,
-      output: Number(usage.output_tokens) || 0,
-      cacheRead,
-      cacheCreate,
-      cacheWrite5m: cacheCreate - cacheWrite1h,
-      cacheWrite1h,
-      promptTokens: input + cacheRead + cacheCreate,
-      hasUsage,
-    });
+    byMessage.set(key, turnOf(record));
   });
   const turns = [...byMessage.values()];
   const model = (turns.find((t) => t.model !== null) || {}).model || null;
@@ -532,6 +610,115 @@ function bucketOf(tools) {
   for (const tool of tools) if (EDIT_TOOLS.has(tool)) return 'edits';
   for (const tool of tools) if (COMMAND_TOOLS.has(tool)) return 'commandsOnly';
   return 'readOnly';
+}
+
+const round6 = (value) => Number(value.toFixed(6));
+
+// Main-session prompt share; null when there is no prompt volume to divide.
+function orchestratorShare(mainPrompt, subagentPrompt) {
+  const total = mainPrompt + subagentPrompt;
+  return total === 0 ? null : round6(mainPrompt / total);
+}
+
+// Cost of the main session's turns per model; one unpriced or unnamed model
+// makes the whole session "unknown", as for an unpriced sub-agent group.
+function mainSessionCost(turns) {
+  const byModel = new Map();
+  for (const turn of turns) {
+    if (!byModel.has(turn.model)) byModel.set(turn.model, []);
+    byModel.get(turn.model).push(turn);
+  }
+  let total = 0;
+  for (const [model, modelTurns] of byModel) {
+    const cost = model === null ? null : priceUsage(model, modelTurns);
+    if (cost === null) return 'unknown';
+    total += cost.total;
+  }
+  return round6(total);
+}
+
+// A share is exact only when parent turns and the whole denominator were measured.
+function isShareComplete(entry) {
+  return entry.complete === true && entry.subagentUsageMissingTurns === 0
+    && entry.subagentSkippedDispatches === 0 && entry.subagentCorruptLines === 0;
+}
+
+// Keeps the parent turns that fall in the window. `undated` counts undated
+// turns that carry no Agent call (an undated Agent call is already counted by
+// the call loop), so skipped.undated never counts one entry twice.
+function windowParentTurns(turns, windowed, inWindow) {
+  if (!windowed) return { kept: turns, undated: 0 };
+  return {
+    kept: turns.filter((turn) => !Number.isNaN(turn.ts) && inWindow(turn.ts)),
+    undated: turns.filter((turn) => Number.isNaN(turn.ts) && !turn.agentCall).length,
+  };
+}
+
+// One parent session's own measurement, against its sub-agents (`sub`: prompt
+// tokens, turns without usage, dispatches skipped for a reason other than the
+// window, and corrupt lines dropped from counted dispatches). `corruptLines`
+// is the number of corrupt lines dropped from the parent transcript.
+function mainSessionEntry(session, turns, sub, corruptLines) {
+  const measured = turns.filter((turn) => turn.hasUsage);
+  const usageMissingTurns = turns.length - measured.length;
+  const promptTokens = turns.reduce((sum, turn) => sum + turn.promptTokens, 0);
+  return {
+    session,
+    turns: turns.length,
+    promptTokens,
+    outputTokens: turns.reduce((sum, turn) => sum + turn.output, 0),
+    peakPromptTokens: measured.length === 0 ? null : measured.reduce((max, turn) => Math.max(max, turn.promptTokens), 0),
+    models: [...new Set(turns.filter((turn) => turn.model !== null).map((turn) => safeName(turn.model)))].sort(),
+    estimatedCost: mainSessionCost(turns),
+    subagentPromptTokens: sub.promptTokens,
+    orchestratorShare: orchestratorShare(promptTokens, sub.promptTokens),
+    complete: usageMissingTurns === 0 && corruptLines === 0,
+    usageMissingTurns,
+    corruptLines,
+    subagentUsageMissingTurns: sub.usageMissingTurns,
+    subagentSkippedDispatches: sub.skippedDispatches,
+    subagentCorruptLines: sub.corruptLines,
+    shareComplete: usageMissingTurns === 0 && corruptLines === 0
+      && sub.usageMissingTurns === 0 && sub.skippedDispatches === 0 && sub.corruptLines === 0,
+  };
+}
+
+// Window totals over session entries (also used by --merge on the merged list).
+function mainSessionTotals(entries) {
+  const sum = (key) => entries.reduce((acc, entry) => acc + entry[key], 0);
+  const peaks = entries.map((entry) => entry.peakPromptTokens).filter((peak) => peak !== null);
+  const promptTokens = sum('promptTokens');
+  const subagentPromptTokens = sum('subagentPromptTokens');
+  const priced = entries.filter((entry) => entry.estimatedCost !== 'unknown');
+  return {
+    sessions: entries.length,
+    turns: sum('turns'),
+    promptTokens,
+    outputTokens: sum('outputTokens'),
+    peakPromptTokens: peaks.length === 0 ? null : Math.max(...peaks),
+    estimatedCost: round6(priced.reduce((acc, entry) => acc + entry.estimatedCost, 0)),
+    unpricedSessions: entries.length - priced.length,
+    subagentPromptTokens,
+    orchestratorShare: orchestratorShare(promptTokens, subagentPromptTokens),
+    usageMissingTurns: sum('usageMissingTurns'),
+    corruptLines: sum('corruptLines'),
+    incompleteSessions: entries.filter((entry) => !entry.complete).length,
+    subagentUsageMissingTurns: sum('subagentUsageMissingTurns'),
+    subagentSkippedDispatches: sum('subagentSkippedDispatches'),
+    subagentCorruptLines: sum('subagentCorruptLines'),
+    shareComplete: entries.every((entry) => entry.shareComplete),
+  };
+}
+
+function sortMainSessions(entries) {
+  return entries.sort((a, b) => b.promptTokens - a.promptTokens
+    || a.session.localeCompare(b.session)
+    || String(a.host).localeCompare(String(b.host)));
+}
+
+function mainSessionsSection(entries) {
+  sortMainSessions(entries);
+  return { metric: OVERSIZE_METRIC, totals: mainSessionTotals(entries), sessions: entries };
 }
 
 function buildReport(options = {}) {
@@ -572,6 +759,7 @@ function buildReport(options = {}) {
   const mismatches = [];
   const escalationDispatches = [];
   const oversized = [];
+  const mainEntries = [];
   const callOverrides = { total: 0, withModel: 0, withEffort: 0 };
   const gp = {
     ...emptyGpGroup(),
@@ -626,10 +814,15 @@ function buildReport(options = {}) {
         const parentFile = path.join(projectDir, `${session}.jsonl`);
         let calls = new Map();
         let parentMissing = false;
+        let parent = null;
+        let parentCorruptLines = 0;
         if (!staleFile(parentFile)) {
+          const corruptBefore = skipped.corruptJson;
           const parsed = scanParent(parentFile, skipped);
+          parentCorruptLines = skipped.corruptJson - corruptBefore;
           if (parsed.error === 'ENOENT') parentMissing = true;
           else if (parsed.error) skipped.unreadable += 1;
+          else parent = parsed;
           calls = parsed.calls;
         }
         for (const call of calls.values()) {
@@ -651,6 +844,7 @@ function buildReport(options = {}) {
         }
         const files = subEntries.filter((e) => e.name.endsWith('.meta.json')).map((e) => e.name).sort();
         if (parentMissing && files.length > 0) skipped.missingParent += 1;
+        const sub = { promptTokens: 0, usageMissingTurns: 0, skippedDispatches: 0, corruptLines: 0 };
         for (const metaName of files) {
           const agentId = safeName(metaName.slice('agent-'.length, -'.meta.json'.length));
           let meta;
@@ -660,25 +854,34 @@ function buildReport(options = {}) {
           } catch (error) {
             if (error instanceof SyntaxError) skipped.corruptJson += 1;
             else skipped.unreadable += 1;
+            sub.skippedDispatches += 1;
             continue;
           }
           const transcript = path.join(subDir, metaName.replace(/\.meta\.json$/, '.jsonl'));
           if (staleFile(transcript)) continue;
+          const corruptBefore = skipped.corruptJson;
           const summary = scanSubagent(transcript, skipped);
+          const corruptLines = skipped.corruptJson - corruptBefore;
           if (summary.error === 'ENOENT') {
             skipped.missingTranscript += 1;
+            sub.skippedDispatches += 1;
             continue;
           }
           if (summary.error) {
             skipped.unreadable += 1;
+            sub.skippedDispatches += 1;
             continue;
           }
           if (!inWindow(summary.firstTs)) {
-            if (windowed && summary.firstTs === null) skipped.undated += 1;
+            if (windowed && summary.firstTs === null) {
+              skipped.undated += 1;
+              sub.skippedDispatches += 1;
+            }
             continue;
           }
           if (summary.model === null) {
             skipped.noAssistantTurn += 1;
+            sub.skippedDispatches += 1;
             continue;
           }
           const agentType = safeName(meta.agentType);
@@ -730,7 +933,10 @@ function buildReport(options = {}) {
             group.usage.cacheWrite5mTokens += turn.cacheWrite5m;
             group.usage.cacheWrite1hTokens += turn.cacheWrite1h;
             group.turns.push(turn);
+            sub.promptTokens += turn.promptTokens;
           }
+          sub.usageMissingTurns += summary.usageMissingTurns;
+          sub.corruptLines += corruptLines;
 
           const gpBucket = agentType === 'general-purpose' ? bucketOf(summary.tools) : null;
           const declared = declaredFor(tiers, agentType);
@@ -760,6 +966,11 @@ function buildReport(options = {}) {
             }
             if (gpBucket === 'edits' && /haiku/i.test(model)) gp.haikuEdits += 1;
           }
+        }
+        if (parent && files.length > 0) {
+          const { kept, undated } = windowParentTurns(parent.turns, windowed, inWindow);
+          if (undated > 0) skipped.undated += 1;
+          if (kept.length > 0) mainEntries.push(mainSessionEntry(safeName(session), kept, sub, parentCorruptLines));
         }
       }
     }
@@ -814,6 +1025,7 @@ function buildReport(options = {}) {
       metric: OVERSIZE_METRIC,
       dispatches: oversized,
     },
+    mainSessions: mainSessionsSection(mainEntries),
     skipped,
   };
 }
@@ -889,6 +1101,65 @@ function isUnknownCost(group) {
   return bare(group.estimatedCost) || bare(group.estimatedCostBreakdown);
 }
 
+const MAIN_COUNT_KEYS = Object.freeze(['turns', 'promptTokens', 'outputTokens', 'subagentPromptTokens', 'usageMissingTurns']);
+// Integer counters beyond MAIN_COUNT_KEYS: the sub-agent side plus the parent's own corrupt lines.
+const MAIN_SUB_KEYS = Object.freeze(['corruptLines', 'subagentUsageMissingTurns', 'subagentSkippedDispatches', 'subagentCorruptLines']);
+const MAIN_TOTAL_KEYS = Object.freeze(['sessions', 'estimatedCost', 'unpricedSessions', 'incompleteSessions', ...MAIN_COUNT_KEYS, ...MAIN_SUB_KEYS]);
+
+const isNonNegative = (value) => isFiniteNumber(value) && value >= 0;
+const isNullOrNonNegative = (value) => value === null || isNonNegative(value);
+
+function isValidMainEntry(entry) {
+  return isRecord(entry) && typeof entry.session === 'string'
+    && MAIN_COUNT_KEYS.every((key) => isNonNegative(entry[key]))
+    && Number.isInteger(entry.usageMissingTurns) && entry.usageMissingTurns <= entry.turns
+    && MAIN_SUB_KEYS.every((key) => Number.isInteger(entry[key]) && entry[key] >= 0)
+    && typeof entry.shareComplete === 'boolean' && entry.shareComplete === isShareComplete(entry)
+    && typeof entry.complete === 'boolean' && entry.complete === (entry.usageMissingTurns === 0 && entry.corruptLines === 0)
+    && (entry.peakPromptTokens === null ? entry.complete === false : isNonNegative(entry.peakPromptTokens))
+    && Array.isArray(entry.models) && entry.models.every((m) => typeof m === 'string')
+    && (entry.estimatedCost === 'unknown' || isNonNegative(entry.estimatedCost))
+    && isNullOrNonNegative(entry.orchestratorShare) && (entry.orchestratorShare === null || entry.orchestratorShare <= 1)
+    && entry.orchestratorShare === orchestratorShare(entry.promptTokens, entry.subagentPromptTokens);
+}
+
+// Structural checks for one input's mainSessions; the metric is compared across
+// inputs by the caller. Totals are only checked here: the merge recomputes them.
+function validateMainSessions(input, label) {
+  const section = requireSection(input, 'mainSessions', label);
+  const { totals } = section;
+  if (typeof section.metric !== 'string' || !Array.isArray(section.sessions) || !isRecord(totals)
+    || !MAIN_TOTAL_KEYS.every((key) => isNonNegative(totals[key]))
+    || typeof totals.shareComplete !== 'boolean'
+    || !isNullOrNonNegative(totals.peakPromptTokens) || !isNullOrNonNegative(totals.orchestratorShare)) {
+    throw new MergeError(`${label}: mainSessions must carry a metric string, numeric totals and a sessions array`);
+  }
+  if (!section.sessions.every(isValidMainEntry)) throw new MergeError(`${label}: malformed mainSessions entry`);
+}
+
+// Only the known fields survive; the host is always the input's own.
+function copyMainEntry(entry, host) {
+  return {
+    session: entry.session,
+    turns: entry.turns,
+    promptTokens: entry.promptTokens,
+    outputTokens: entry.outputTokens,
+    peakPromptTokens: entry.peakPromptTokens,
+    models: [...entry.models],
+    estimatedCost: entry.estimatedCost,
+    subagentPromptTokens: entry.subagentPromptTokens,
+    orchestratorShare: entry.orchestratorShare,
+    complete: entry.complete,
+    usageMissingTurns: entry.usageMissingTurns,
+    corruptLines: entry.corruptLines,
+    subagentUsageMissingTurns: entry.subagentUsageMissingTurns,
+    subagentSkippedDispatches: entry.subagentSkippedDispatches,
+    subagentCorruptLines: entry.subagentCorruptLines,
+    shareComplete: entry.shareComplete,
+    host,
+  };
+}
+
 function copyMismatchTextFields(entry) {
   const out = {};
   for (const f of MISMATCH_TEXT_FIELDS) out[f] = hasOwn(entry, f) ? entry[f] : null;
@@ -936,6 +1207,7 @@ function mergeReports(inputs) {
       || typeof input.oversized.metric !== 'string' || !Array.isArray(input.oversized.dispatches)) {
       throw new MergeError(`${label}: oversized must carry numeric thresholds, a metric string and a dispatches array`);
     }
+    validateMainSessions(input, label);
     if (!Array.isArray(input.byAgent) || !Array.isArray(input.mismatches)) {
       throw new MergeError(`${label}: byAgent and mismatches must be arrays`);
     }
@@ -970,6 +1242,10 @@ function mergeReports(inputs) {
     throw new MergeError('oversized metric differs across inputs');
   }
 
+  if (inputs.some((input) => input.mainSessions.metric !== first.mainSessions.metric)) {
+    throw new MergeError('mainSessions metric differs across inputs');
+  }
+
   const groups = new Map();
   const costTotals = zeros(COST_KEYS);
   const callOverrides = { total: 0, withModel: 0, withEffort: 0 };
@@ -985,6 +1261,7 @@ function mergeReports(inputs) {
   const mismatches = [];
   const escalationDispatches = [];
   const oversized = [];
+  const mainEntries = [];
   let noDeclaredTier = 0;
   const sources = [];
 
@@ -1127,6 +1404,7 @@ function mergeReports(inputs) {
         host: input.host,
       });
     }
+    for (const entry of input.mainSessions.sessions) mainEntries.push(copyMainEntry(entry, input.host));
   });
 
   let unpriced = 0;
@@ -1170,6 +1448,7 @@ function mergeReports(inputs) {
     noDeclaredTier,
     generalPurpose,
     oversized: { thresholds: { ...first.oversized.thresholds }, metric: first.oversized.metric, dispatches: oversized },
+    mainSessions: mainSessionsSection(mainEntries),
     skipped,
   };
 }
@@ -1215,6 +1494,45 @@ function formatGpSubGroup(lines, label, sub) {
   lines.push(`    triggers: ${formatCountMap(sub.byTrigger)}`);
 }
 
+const formatShare = (share) => (share === null ? 'UNKNOWN' : share.toFixed(4));
+const formatPeak = (peak) => (peak === null ? 'UNKNOWN' : String(peak));
+
+const HELP_TEXT = [
+  'usage: node scripts/dispatch-telemetry-report.js [options]',
+  '       node scripts/dispatch-telemetry-report.js --merge FILE [--merge FILE ...] [--json]',
+  '       node scripts/dispatch-telemetry-report.js --dispatch TOOL_USE_ID [options]',
+  'options: --root DIR --since TIME --until TIME --project SUBSTR --agents-dir DIR --host LABEL --json --help',
+  '--merge requires mainSessions entries and totals with the current completeness counters:',
+  '  corruptLines, subagentUsageMissingTurns, subagentSkippedDispatches, subagentCorruptLines.',
+  'Reports missing these counters cannot be merged; regenerate them with this version first.',
+].join('\n') + '\n';
+
+function shareUnknownNote(entry) {
+  const reasons = [];
+  if (entry.corruptLines > 0) reasons.push('parent transcript has corrupt lines');
+  if (entry.usageMissingTurns > 0) reasons.push('parent turns are missing usage');
+  if (entry.subagentUsageMissingTurns > 0) reasons.push('sub-agent turns are missing usage');
+  if (entry.subagentSkippedDispatches > 0) reasons.push('sub-agent dispatches were skipped');
+  if (entry.subagentCorruptLines > 0) reasons.push('sub-agent transcripts have corrupt lines');
+  return ` (share UNKNOWN: ${reasons.join('; ') || 'measurement completeness could not be established'})`;
+}
+
+function formatMainSessionLine(entry) {
+  const shareNote = entry.shareComplete ? '' : shareUnknownNote(entry);
+  const cost = entry.estimatedCost === 'unknown' ? 'unknown' : `$${entry.estimatedCost.toFixed(4)}`;
+  const unknown = entry.usageMissingTurns === 0 ? '' : ` UNKNOWN: ${entry.usageMissingTurns} turn(s) without usage`;
+  return `  ${entry.host ? `${entry.host} ` : ''}${entry.session}: turns ${entry.turns}, prompt ${entry.promptTokens}, output ${entry.outputTokens}, peak ${formatPeak(entry.peakPromptTokens)}, share ${formatShare(entry.orchestratorShare)}${shareNote}, cost ${cost}${unknown}`;
+}
+
+function formatMainSessions(main) {
+  const t = main.totals;
+  const unknown = t.usageMissingTurns > 0 ? ` UNKNOWN: ${t.usageMissingTurns} turn(s) without usage` : '';
+  return [
+    `main sessions (orchestrator; prompt proxy): ${t.sessions} session${t.sessions === 1 ? '' : 's'}, ${t.turns} turns, prompt ${t.promptTokens}, output ${t.outputTokens}, peak ${formatPeak(t.peakPromptTokens)}, share ${formatShare(t.orchestratorShare)}${unknown}${t.shareComplete ? '' : shareUnknownNote(t)}`,
+    ...main.sessions.map(formatMainSessionLine),
+  ];
+}
+
 function formatText(report) {
   const lines = [];
   const w = report.window;
@@ -1258,6 +1576,8 @@ function formatText(report) {
   for (const d of ov.dispatches) {
     lines.push(`  ${d.host ? `${d.host} ` : ''}${d.agentType} ${d.agentId}: turns ${d.turns}, peak ${d.peakPromptTokens === null ? 'UNKNOWN' : `${Math.round(d.peakPromptTokens / 1000)}k`} [${d.reasons.join(',') || '-'}]${d.complete ? '' : ` UNKNOWN: ${d.usageMissingTurns} turn(s) without usage`}`);
   }
+  lines.push('');
+  lines.push(...formatMainSessions(report.mainSessions));
   lines.push('');
   const s = report.skipped;
   lines.push(`skipped: ${s.total} (missing root ${s.missingRoot}, corrupt JSON ${s.corruptJson}, missing transcript ${s.missingTranscript}, no assistant turn ${s.noAssistantTurn}, missing parent ${s.missingParent}, unreadable ${s.unreadable}, undated ${s.undated})`);
@@ -1357,6 +1677,7 @@ function formatDispatch(result) {
 }
 
 function parseArgs(argv) {
+  if (argv.includes('--help') || argv.includes('-h')) return { help: true };
   const options = {};
   const valued = { '--dispatch': 'dispatch', '--root': 'root', '--since': 'since', '--until': 'until', '--project': 'project', '--agents-dir': 'agentsDir', '--host': 'host' };
   for (let i = 0; i < argv.length; i += 1) {
@@ -1407,6 +1728,10 @@ function main(argv = process.argv.slice(2), io = {}) {
   let output;
   try {
     options = parseArgs(argv);
+    if (options.help) {
+      stdout.write(HELP_TEXT);
+      return 0;
+    }
     if (options.dispatch !== undefined) return runDispatch(options, stdout, stderr);
     report = options.merge ? buildMergedReport(options.merge) : buildReport(options);
     output = options.json ? `${JSON.stringify(report, null, 2)}\n` : formatText(report);

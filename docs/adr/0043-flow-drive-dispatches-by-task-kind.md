@@ -1,6 +1,6 @@
 # Flow Drive dispatches by task kind
 
-Status: accepted
+Status: accepted (single-file main-context edit rule amended by [ADR-0050](0050-bound-the-main-context-edit-exception.md))
 
 Partially supersedes [ADR-0029](0029-native-flow-drive-and-shared-cli-dispatch-support.md):
 the rule that the current Host and Model perform every step of the task.

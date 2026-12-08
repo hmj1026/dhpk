@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "dhpk",
   "displayName": "DHPK Dev Harness",
-  "version": "0.92.0",
+  "version": "0.93.0",
   "description": "Reusable Claude Code harness with role-based agents, skills, hooks, and advisory reviewer dispatch, plus a parallel Codex CLI projection. Stack modules and stack skills ship separately in dhpk-stacks.",
   "author": {
     "name": "hmj1026",
@@ -70,6 +70,12 @@
       "title": "Hook profile",
       "description": "Verbosity of hook output: minimal | standard | strict",
       "default": "standard"
+    },
+    "context_reset_advisory_tokens": {
+      "type": "number",
+      "title": "Context reset advisory threshold",
+      "description": "Non-negative integer prompt proxy token threshold for the main-session Context Reset advisory. Set to 0 to disable. Invalid runtime values fall back to the default.",
+      "default": 200000
     },
     "validation_failure_mode": {
       "type": "string",

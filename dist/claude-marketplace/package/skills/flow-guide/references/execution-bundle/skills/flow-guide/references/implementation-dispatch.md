@@ -182,6 +182,15 @@ hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
   telemetry report, never from a running transcript. When neither gives it,
   record `UNKNOWN` and treat the threshold as passed, so the next follow-up
   goes to a new `cold` dispatch.
+- **CLI workers.** When the orchestrator cannot obtain a CLI worker's size
+  from Host completion usage or telemetry, its size is `UNKNOWN` and the size
+  threshold is treated as passed. After the CLI worker reports one completed
+  round, send
+  review findings and verification or CI failure fixes to a new `cold`
+  dispatch that takes over the same worktree, not back to that worker. Make
+  the fix-spec executable without the prior conversation: name the target
+  files, the intent of each change, the verification command, the current
+  source revision, and a summary of uncommitted changes.
 - **Reuse and fresh dispatch.** Below the threshold, a follow-up in the same
   round follows §SendMessage reuse vs. spawn. After the threshold, any further
   work, in the same round or the next, goes to a new `cold` dispatch. A turn-cap partial continuation is
@@ -269,7 +278,11 @@ implemented at `${POLICY_BUNDLE_ROOT}/scripts/cli-dispatch/verify-handoff.js`.
 It rejects a stale receipt before launch and any assigned-file snapshot change
 after the command completes. A post-check mismatch is not a verification PASS;
 obtain fresh writer completion evidence and a new receipt before retrying. The
-gate detects edits but does not lock files or grant authority.
+gate detects edits but does not lock files or grant authority. The dispatch task
+spec must require the writer to write the handoff receipt when it reports
+`RESULT: DONE`; the receipt schema is in `verify-handoff.js --help`. Do not
+generate the receipt from the diff afterward, because that removes the
+independent check.
 
 When the downstream command requires a clean committed checkout, such as
 `check:generated` during branch-commit delivery, pass `--require-committed` and
@@ -335,6 +348,17 @@ While a dispatched `local_agent`/background worker is still running, the orchest
 
 **The Stop hook does not sense in-flight agents.** The Stop hook reads only the goal's own stop conditions and cannot observe a background reviewer or worker's completion. Repeated "still-open" reminders do not mean the session is stuck. Bridge the wait with a heartbeat / `ScheduleWakeup` (or the deterministic-signal poll above) and do NOT treat repeated Stop reminders as evidence of a hang.
 
+## Chain decision-free steps
+
+When consecutive steps have no decision between them and each depends only on the previous step's exit status (for example test, then lint, then build), run them as one command, in the background when it is long, that stops at the first failure. The command's last output line is a one-line verdict in this format:
+
+```text
+VERDICT: PASS | <path to full output>
+VERDICT: FAIL | <failing step> | <path to full output>
+```
+
+Read that line and open the full output only on `FAIL`. Chaining grants no authority: chain a push, a pull request, or any other external action only when the task already authorizes it. A step that needs judgment (reading review findings, choosing between fixes) ends the chain. A backgrounded chain follows the same rule as any background work: wait for its completion notification and do not block-poll it.
+
 ## SendMessage reuse vs. spawn
 
 When a follow-up dispatch targets the same test file, the same user journey, or would otherwise benefit from context (fixtures, environment overrides, prior findings) already accumulated by a still-addressable prior worker, reuse that agent via `SendMessage` rather than spawning a new one. When the follow-up is unrelated in scope (different file, different journey, no shared context to preserve), spawn a new agent instead. Reuse keeps the worker's environment overrides and fixtures across rounds. After a worker passed the size threshold, the next round follows §Dispatch size and fresh context.
@@ -362,3 +386,15 @@ branch-deletion authority.
 ## Cross-verify a premise-overturning worker discovery before reframing
 
 When a worker returns a finding that *overturns an existing design premise* — "the bug is not reproducible as `design.md` assumed", "the documented approach cannot work", any result that changes the plan's direction — treat it as an approach-changing decision, not a routine result. Before reframing the plan on that single finding, obtain an **independent** second opinion per §Multi-AI / dual-perspective independence: in a default (codex-free) session, a second `deep-reasoner` pass prompted independently from the source (never fed the first conclusion); a named owner's separately supported second-opinion runtime may supply additional independent evidence. A single model overturning its own earlier premise is exactly the shared-blind-spot case independence guards against — orchestrator-inline self-confirmation is not a substitute. Once the reframe is agreed and before the reframed artifacts go to the doc-review gate, run a **keyword sweep**: grep the whole change directory (proposal / design / tasks / specs) for the old, now-disproven wording and update or remove every remaining occurrence — stale wording surviving the reframe otherwise causes a doc-reviewer BLOCK → fix → re-review round that the sweep would have avoided.
+
+## Batch Ledger and Context Reset
+
+This rule applies when an orchestrator is coordinating a batch of three or more independently delivered tasks. It uses no context-size threshold.
+
+Keep an unfinished batch's untracked Markdown record at `.claude/artifacts/checkpoints/batch-ledger-<batch-slug>.md`. It has exactly three headings: `Tasks`, `Open decisions`, and `Resume`. Under `Tasks`, use a table with columns `task`, `worker`, `branch`, `worktree`, and `next step`.
+
+Write the record at two phase boundaries: once every task has been dispatched, and once every task's worker has reported completion and committed. At each boundary, stop and ask the user to clear the conversation. The second boundary overwrites the same record. Updating the record between boundaries does not trigger a stop. Keep only information that cannot be re-derived from the repository or issue tracker: which worker, branch, and worktree own each task, decisions still open, and the next step. Do not record PR state, CI results, or push state. Include a paste-ready prompt with the exact record path, such as: `Resume the batch from <ledger-path>. First re-check each task's current state in the repository and issue tracker, then continue.`
+
+When the batch's PRs merge one at a time and the merge gate requires a PR head not to be behind the target branch, open each task's PR only when its turn to merge comes. Each merge otherwise leaves every other open PR behind the target branch, forcing a rebase and a CI rerun. Before its turn, a worker may commit and may push its branch; it just does not open the PR.
+
+Only the user can clear the conversation. If the user says to continue instead, continue without asking again at that boundary. When a session resumes from the record, first re-check each task's current state in the repository and issue tracker, then act. An existing record means the batch is unfinished. Delete it when every task is delivered or dropped.

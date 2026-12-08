@@ -22,7 +22,7 @@ fs.appendFileSync(process.env.GH_CALLS, JSON.stringify(args) + '\\n');
 const endpoint = args[args.indexOf('api') + 1] || '';
 const scenario = process.env.GH_SCENARIO || 'valid';
 const head = process.env.GH_HEAD || '${HEAD}';
-const body = ${JSON.stringify(BODY)};
+const body = scenario === 'non-string-body' ? null : ${JSON.stringify(BODY)};
 let pullCount = 0;
 if (scenario === 'gh-error') { process.stderr.write('API unavailable'); process.exit(1); }
 if (endpoint.includes('/pulls/${PR}')) {
@@ -30,13 +30,14 @@ if (endpoint.includes('/pulls/${PR}')) {
     .map((line) => JSON.parse(line)).filter((call) => call[0] === 'api' && call[1].includes('/pulls/${PR}'));
   pullCount = all.length;
   const changed = scenario === 'head-changes-before-merge' && pullCount > 1;
+  const draftChanged = scenario === 'draft-before-merge' && pullCount > 1;
   const merged = ['merge-readback', 'no-rules-merge'].includes(scenario) && fs.existsSync(process.env.GH_MERGE_MARKER);
   process.stdout.write(JSON.stringify({
     number: ${PR}, state: merged ? 'closed' : 'open', merged,
-    draft: scenario === 'draft', base: { ref: 'develop' },
+    draft: ['draft', 'draft-conflict'].includes(scenario) || draftChanged, base: { ref: 'develop' },
     head: { sha: changed ? '${'b'.repeat(40)}' : head },
     title: ${JSON.stringify(TITLE)}, body,
-    review_decision: 'APPROVED', mergeable: scenario === 'conflict' ? false : true,
+    review_decision: 'APPROVED', mergeable: ['conflict', 'draft-conflict'].includes(scenario) ? false : true,
     merge_commit_sha: merged ? head : null,
   }));
 } else if (endpoint.includes('/branches/develop/protection')) {
@@ -147,13 +148,21 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD
   return { directory, evidencePath, callsPath, mergeMarker, env, args };
 }
 
-function runGate(fixture, extraArgs = [], env = {}) {
-  return spawnSync(process.execPath, [...fixture.args, ...extraArgs], {
+function runCli(fixture, args, env = {}) {
+  return spawnSync(process.execPath, args, {
     cwd: ROOT,
     encoding: 'utf8',
     env: { ...fixture.env, ...env },
     timeout: 15000,
   });
+}
+
+function runGate(fixture, extraArgs = [], env = {}) {
+  return runCli(fixture, [...fixture.args, ...extraArgs], env);
+}
+
+function metadataArgs() {
+  return [CLI, '--repo', OWNER_REPO, '--pr', String(PR), '--print-metadata'];
 }
 
 function calls(fixture) {
@@ -172,6 +181,33 @@ test('valid current evidence and required checks pass without merging by default
   assert.match(result.stdout, /PASS/);
   assert.ok(!calls(fixture).some((args) => args[0] === 'pr' && args[1] === 'merge'));
   assert.ok(!fs.existsSync(fixture.mergeMarker), 'default check must not mutate the remote PR');
+}));
+
+test('draft PR passes read-only validation and reports its draft status', () => withFixture({ scenario: 'draft' }, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /PASS/);
+  assert.match(result.stdout, /draft/i);
+  assert.ok(!calls(fixture).some((args) => args[0] === 'pr' && args[1] === 'merge'));
+  assert.ok(!fs.existsSync(fixture.mergeMarker), 'read-only draft validation must not merge');
+}));
+
+test('draft PR blocks execute with a ready instruction and never merges', () => withFixture({ scenario: 'draft' }, (fixture) => {
+  const result = runGate(fixture, ['--execute']);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /draft/i);
+  assert.match(`${result.stdout}${result.stderr}`, /ready/i);
+  assert.ok(!calls(fixture).some((args) => args[0] === 'pr' && args[1] === 'merge'));
+  assert.ok(!fs.existsSync(fixture.mergeMarker), 'a draft PR must not merge');
+}));
+
+test('draft PR still blocks read-only validation when another gate fails', () => withFixture({
+  scenario: 'draft-conflict',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /mergeability|conflict/i);
+  assert.ok(!calls(fixture).some((args) => args[0] === 'pr' && args[1] === 'merge'));
 }));
 
 test('missing, pending, failed, stale, and wrong-app required checks block without merging', () => {
@@ -285,6 +321,50 @@ test('PR title and full body digest must match the delivery evidence', () => wit
   assert.ok(!fs.existsSync(fixture.mergeMarker));
 }));
 
+test('--print-metadata returns the REST body digest and its output passes read-only validation', () => withFixture({}, (fixture) => {
+  const printed = runCli(fixture, metadataArgs());
+  assert.strictEqual(printed.status, 0, printed.stderr + printed.stdout);
+  const metadata = JSON.parse(printed.stdout);
+  assert.deepStrictEqual(metadata, {
+    title: TITLE,
+    bodySha256: crypto.createHash('sha256').update(BODY).digest('hex'),
+  });
+  assert.strictEqual(printed.stdout.trim(), JSON.stringify(metadata), 'stdout must contain one JSON object');
+
+  const evidence = JSON.parse(fs.readFileSync(fixture.evidencePath, 'utf8'));
+  evidence.metadata = metadata;
+  fs.writeFileSync(fixture.evidencePath, JSON.stringify(evidence));
+  const validated = runGate(fixture);
+  assert.strictEqual(validated.status, 0, validated.stderr + validated.stdout);
+  assert.match(validated.stdout, /PASS/);
+}));
+
+test('--print-metadata rejects execute, head, and evidence options', () => withFixture({}, (fixture) => {
+  for (const extra of [
+    ['--execute'],
+    ['--head', HEAD],
+    ['--evidence', fixture.evidencePath],
+  ]) {
+    const result = runCli(fixture, [...metadataArgs(), ...extra]);
+    assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+    assert.match(result.stderr, /BLOCKED:.*--print-metadata/i);
+  }
+}));
+
+test('--print-metadata blocks when the REST PR body is not a string', () => withFixture({ scenario: 'non-string-body' }, (fixture) => {
+  const result = runCli(fixture, metadataArgs());
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(result.stderr, /BLOCKED:.*body.*string/i);
+}));
+
+test('delivery gate help documents the exact REST body digest mode', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], { cwd: ROOT, encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /--print-metadata/);
+  assert.match(result.stdout, /REST API/);
+  assert.match(result.stdout, /no added newline/);
+});
+
 test('PR head must remain the requested commit', () => withFixture({ prHead: 'f'.repeat(40) }, (fixture) => {
   const result = runGate(fixture);
   assert.notStrictEqual(result.status, 0);
@@ -313,6 +393,17 @@ test('execute blocks if the PR head changes during its immediate pre-merge refre
   assert.ok(!fs.existsSync(fixture.mergeMarker));
 }));
 
+test('execute blocks if the PR becomes draft during its immediate pre-merge refresh', () => withFixture({
+  scenario: 'draft-before-merge',
+}, (fixture) => {
+  const result = runGate(fixture, ['--execute']);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /draft/i);
+  const pullReads = calls(fixture).filter((args) => args[0] === 'api' && args[1].includes(`/pulls/${PR}`));
+  assert.strictEqual(pullReads.length, 2, 'execute must validate the initial state and pre-merge refresh');
+  assert.ok(!calls(fixture).some((args) => args[0] === 'pr' && args[1] === 'merge'));
+}));
+
 test('production check-run reruns, pagination, and effective modern rules are accepted', () => {
   for (const scenario of ['older-failed-newer-green', 'paginated-checks', 'modern-rules', 'empty-review']) {
     withFixture({ scenario }, (fixture) => {
@@ -322,8 +413,8 @@ test('production check-run reruns, pagination, and effective modern rules are ac
   }
 });
 
-test('draft, conflicting, unapproved, unavailable API, and unprotected PRs block', () => {
-  for (const scenario of ['draft', 'conflict', 'review-needed', 'gh-error', 'classic-review-required', 'modern-review-required']) {
+test('conflicting, unapproved, unavailable API, and unprotected PRs block', () => {
+  for (const scenario of ['conflict', 'review-needed', 'gh-error', 'classic-review-required', 'modern-review-required']) {
     withFixture({ scenario }, (fixture) => {
       const result = runGate(fixture, ['--execute']);
       assert.notStrictEqual(result.status, 0, scenario);
@@ -357,6 +448,8 @@ test('--help prints usage, flags, evidence schema, and exit codes with exit 0', 
   for (const text of ['--repo', '--pr', '--head', '--evidence', '--execute', 'dhpk.delivery-evidence.v1', 'bodySha256', 'reviewers', 'Exit codes:']) {
     assert.ok(result.stdout.includes(text), `help missing ${text}`);
   }
+  assert.match(result.stdout, /read-only validation accepts draft PRs/i);
+  assert.match(result.stdout, /--execute requires a nondraft PR/i);
   assert.ok(!result.stdout.includes(ROOT), 'help must not leak the checkout path');
 });
 

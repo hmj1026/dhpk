@@ -159,6 +159,109 @@ test('minimal profile suppresses handoff context', () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test('scratch invocation lists every batch ledger and leaves ledger files untouched', () => {
+    const scratch = makeScratchRepo();
+    const checkpointDir = path.join(scratch, '.claude', 'artifacts', 'checkpoints');
+    const ledgers = [
+      ['batch-ledger-alpha.md', '# Batch Ledger alpha\n'],
+      ['batch-ledger-beta.md', '# Batch Ledger beta\n'],
+    ];
+    fs.mkdirSync(checkpointDir, { recursive: true });
+    for (const [name, content] of ledgers) fs.writeFileSync(path.join(checkpointDir, name), content);
+    try {
+      const res = spawnSync('bash', ['-c', 'printf %s "{}" | bash "$1"', '_', HOOK], {
+        cwd: scratch,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: scratch, CLAUDE_PLUGIN_OPTION_HOOK_PROFILE: 'standard' },
+        encoding: 'utf8',
+        timeout: 10000,
+      });
+      assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+
+      const handoffPath = path.join(checkpointDir, 'handoff-latest.md');
+      const handoff = fs.readFileSync(handoffPath, 'utf8');
+      for (const [name, content] of ledgers) {
+        const expectedPointer = '- **Batch Ledger**: `' + path.join(checkpointDir, name) + '`';
+        assert.ok(handoff.includes(expectedPointer), handoff);
+        assert.strictEqual(fs.readFileSync(path.join(checkpointDir, name), 'utf8'), content);
+      }
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test('scratch invocation ignores checkpoint directories and non-Markdown ledger names', () => {
+    const scratch = makeScratchRepo();
+    const checkpointDir = path.join(scratch, '.claude', 'artifacts', 'checkpoints');
+    fs.mkdirSync(path.join(checkpointDir, 'batch-ledger-dir.md'), { recursive: true });
+    fs.writeFileSync(path.join(checkpointDir, 'batch-ledger-x.txt'), '# Not a ledger\n');
+    try {
+      const res = spawnSync('bash', ['-c', 'printf %s "{}" | bash "$1"', '_', HOOK], {
+        cwd: scratch,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: scratch, CLAUDE_PLUGIN_OPTION_HOOK_PROFILE: 'standard' },
+        encoding: 'utf8',
+        timeout: 10000,
+      });
+      assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+
+      const handoff = fs.readFileSync(path.join(checkpointDir, 'handoff-latest.md'), 'utf8');
+      assert.doesNotMatch(handoff, /batch-ledger-dir\.md|batch-ledger-x\.txt/);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test('no batch ledgers preserves the exact existing work-handoff bytes', () => {
+    const scratch = makeScratchRepo();
+    const checkpointDir = path.join(scratch, '.claude', 'artifacts', 'checkpoints');
+    const fakeBin = path.join(scratch, 'fake-bin');
+    fs.mkdirSync(fakeBin, { recursive: true });
+    fs.writeFileSync(path.join(fakeBin, 'date'), '#!/bin/sh\nprintf "2026-01-02T03:04:05+00:00\\n"\n');
+    fs.chmodSync(path.join(fakeBin, 'date'), 0o755);
+    fs.mkdirSync(checkpointDir, { recursive: true });
+    fs.writeFileSync(path.join(checkpointDir, 'handoff-latest.md'), '');
+    try {
+      const workingTree = execFileSync('git', ['-C', scratch, 'status', '--short'], { encoding: 'utf8' }).trimEnd();
+      const recentCommits = execFileSync('git', ['-C', scratch, 'log', '--oneline', '-8'], { encoding: 'utf8' }).trimEnd();
+      const expected = [
+        '# Work Handoff — 2026-01-02T03:04:05+00:00',
+        '',
+        '> Auto-written at PreCompact. Deterministic disk/git state only; semantic detail (what/why) lives in claude-mem.',
+        '',
+        '- **branch**: `feat/handoff-evidence`',
+        '- **OpenSpec change**: `handoff-task`',
+        '  - tasks: 1 done / 2 open',
+        '',
+        '## Working tree',
+        '',
+        '```',
+        workingTree,
+        '```',
+        '',
+        '## Recent commits',
+        '',
+        '```',
+        recentCommits,
+        '```',
+        '',
+      ].join('\n');
+      const res = spawnSync('bash', ['-c', 'printf %s "{}" | bash "$1"', '_', HOOK], {
+        cwd: scratch,
+        env: {
+          ...process.env,
+          PATH: `${fakeBin}:${process.env.PATH}`,
+          CLAUDE_PROJECT_DIR: scratch,
+          CLAUDE_PLUGIN_OPTION_HOOK_PROFILE: 'standard',
+        },
+        encoding: 'utf8',
+        timeout: 10000,
+      });
+      assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
+      assert.strictEqual(fs.readFileSync(path.join(checkpointDir, 'handoff-latest.md'), 'utf8'), expected);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 }
 
 

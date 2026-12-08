@@ -1373,4 +1373,60 @@ test('packaged stacks command_gate.py imports command_worker_write cleanly under
   }
 });
 
+test('the Bash gate still imports and runs when writer-roles.txt is missing', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const { ROOT } = require('./_lib/hookharness');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-missing-writer-roles-'));
+  const hooksDir = path.join(root, 'scripts', 'hooks');
+  const repo = mkRepo({ prefix: 'dhpk-missing-writer-roles-repo-' });
+  try {
+    fs.cpSync(path.join(ROOT, 'scripts', 'hooks'), hooksDir, { recursive: true });
+    fs.rmSync(path.join(hooksDir, '_lib', 'writer-roles.txt'));
+
+    const importResult = spawnSync('python3', [
+      '-I', '-S', '-B', '-c',
+      'import sys; sys.path.insert(0, sys.argv[1]); import command_worker_write',
+      path.join(hooksDir, '_lib'),
+    ], { encoding: 'utf8' });
+    assert.strictEqual(importResult.status, 0, importResult.stderr);
+
+    const result = runHookRaw(path.join(hooksDir, 'pre-bash-guard.sh'), {
+      payload: { agent_type: 'fast-worker', cwd: repo, tool_input: { command: 'echo allowed' } },
+      cwd: repo,
+      projectDir: repo,
+    });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stderr, '');
+  } finally {
+    rmRepo(repo);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('every packaged command_worker_write.py ships its writer-roles.txt file', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { ROOT } = require('./_lib/hookharness');
+  const packagedReaders = [];
+  function visit(directory) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const fullPath = path.join(directory, entry.name);
+      if (entry.isDirectory()) visit(fullPath);
+      else if (entry.isFile() && entry.name === 'command_worker_write.py') packagedReaders.push(fullPath);
+    }
+  }
+
+  visit(path.join(ROOT, 'dist'));
+  assert.ok(packagedReaders.length > 0, 'expected at least one packaged command_worker_write.py');
+  for (const reader of packagedReaders) {
+    assert.ok(
+      fs.existsSync(path.join(path.dirname(reader), 'writer-roles.txt')),
+      `${path.relative(ROOT, reader)} is missing writer-roles.txt`
+    );
+  }
+});
+
 run('pre-bash-guard');

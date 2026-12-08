@@ -19,10 +19,11 @@ const legacyManifest = JSON.parse(fs.readFileSync(LEGACY_MANIFEST_PATH, 'utf8'))
 const canonicalMetadataDocument = JSON.parse(fs.readFileSync(METADATA_SOURCE_PATH, 'utf8'));
 const contractFixture = JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8'));
 
-const EXPECTED_ACTIVE_USER_CONFIG_COUNT = 20;
-const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = '473f3a7555f18f892580777f866e1c48deed63a773345a0c54e28c18fb188de2';
+const EXPECTED_ACTIVE_USER_CONFIG_COUNT = 21;
+const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = 'c1c419467eedd5f82b22c8169c48c862218170dd8e5ed493db4574786461feac';
 const EXPECTED_CANONICAL_ROLE_CONFIG_KEYS = [
   'production_ssh_hosts',
+  'context_reset_advisory_tokens',
   'cross_provider',
   'worker_target',
   'reasoner_target',
@@ -116,7 +117,7 @@ function digest(value) {
 
 test('legacy userConfig fixture matches the characterized contract', () => {
   assert.strictEqual(contractFixture.source, 'manifests/claude-user-config-legacy.json');
-  assert.strictEqual(contractFixture.count, 61);
+  assert.strictEqual(contractFixture.count, 60);
   assert.strictEqual(contractFixture.entries.length, contractFixture.count);
   assert.strictEqual(Object.keys(legacyManifest.userConfig || {}).length, contractFixture.count);
   assert.deepStrictEqual(contractEntries(), contractFixture.entries);
@@ -162,7 +163,7 @@ test('active userConfig preserves the core contract with an opt-in validation ga
 
 test('active userConfig and metadata omit unwired, retired, and hook-registration options', () => {
   const REMOVED_UNWIRED_KEYS = [
-    'subagent_quality_gate', 'docker_containers', 'swiftlint_bin', 'reap_stale_mcp_processes',
+    'docker_containers', 'swiftlint_bin', 'reap_stale_mcp_processes',
     'skill_hint_enabled', 'learning_db_enabled', 'graduation_scan_enabled', 'lockfile_sync_commands',
     'php_bin', 'completion_evidence_enabled', 'agent_warmstart_enabled', 'harness_restore_hint',
     'sentinel_commit_gate', 'hot_tables',

@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "6e1a173bd47090121b52b9930478fa500b8570590e52d5d532cbda98114f740f"
+      "sha256": "e643eb7215afacb698f9324f591832992b2ed5275b1c40d9ba1e913dec7fb324"
     },
     {
       "destination": "LICENSE",
@@ -1043,7 +1043,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_worker_write.py",
-      "sha256": "74e8b300c8dd085a843e58208492527e1d5352572d8341c5f3c11e7393038b24"
+      "sha256": "41da8df4ff8e79a5396e9399c7f3595b7e3434bd5ff212fbc6c4953e5614b45d"
     },
     {
       "destination": "scripts/hooks/_lib/credential_code.py",
@@ -1091,7 +1091,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/payload.sh",
-      "sha256": "a50ed823e953aceb7da88f1d5b347e82bbbcc9699b5cf4a52a79e4a7fbf34431"
+      "sha256": "a01c497eff18d8421525a1f7ad0b16a749c84d2598c0796cf606ec173bf20fa4"
     },
     {
       "destination": "scripts/hooks/_lib/plugin-root.sh",
@@ -1112,6 +1112,10 @@
     {
       "destination": "scripts/hooks/_lib/session-env.sh",
       "sha256": "a22a06a80422da692ef5d769c35a769c2e4ad5a679b30c8b89de05daa4669079"
+    },
+    {
+      "destination": "scripts/hooks/_lib/writer-roles.txt",
+      "sha256": "c5a0869fda309c5c649308d0d4e85a557c463289103dfafc284de70b8ba18bb9"
     },
     {
       "destination": "scripts/hooks/stacks-pre-bash-dispatch.sh",

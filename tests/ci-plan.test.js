@@ -19,12 +19,12 @@ const RESOURCE_SUITES = [
   'skill-resource-sync-security.test.js', 'skill-runtime-path-contract.test.js',
 ];
 const HOOK_SUITES = [
-  'hooks-wiring.test.js', 'postcompact-restore.test.js', 'pre-agent-warmstart.test.js',
+  'context-reset-advisory.test.js', 'hooks-wiring.test.js', 'postcompact-restore.test.js', 'pre-agent-warmstart.test.js',
   'pre-bash-guard.test.js', 'pre-edit-guard.test.js', 'pre-route.test.js',
   'pretool-branch-safety-dedup.test.js', 'session-end.test.js',
   'session-install-health-ask.test.js', 'session-install-health-version.test.js',
   'session-start.test.js', 'stop-advisory-dispatch-graduation.test.js',
-  'subagent-stop-quality.test.js', 'subagent-stop-verify.test.js',
+  'subagent-stop-verify.test.js', 'subagent-stop-writer-advisory.test.js',
   'userpromptsubmit-skill-hint.test.js', 'validate-test-hooks.test.js',
 ];
 const INSTALLER_SUITES = [

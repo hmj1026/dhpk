@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.92.0",
+  "sourceVersion": "0.93.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "4f1d3e6aebab901f62c9e9aa58a629e9e50cb6ad3ea6aa462c21df07e8fab3fd"
+      "sha256": "5f8d4e6b7dace55ac019c439ca78290fbee9af29842c3b168dc56218ddeb1868"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "dc162c6b9e1da36431fea0246b43ac37c5dd690bd0d008be5912ff1e70f83e62"
+      "sha256": "2fd813cd9742b5816fe488ff96424642f5869f6bab8d3abca77691934c7d1429"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "01ebd242386a5a0492ff8d435757aa3238f9b6615a3e4d81beec083d57dd43fa"
+      "sha256": "fc9a06aaed012347c710b900f4e51634a0ea866d9829c35347419f4e014b64be"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "ceb02b7cfbf2d4182015c7d4610ad93468e2de6dd2403e2106bcec6f25bba7c8"
+      "sha256": "e46c7d7cb2279066d669cd41d37e6ab5c65c7e0a15b9f6675b29dbd54076536c"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -452,7 +452,7 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
-      "sha256": "7192fa942c7e65a83cd6e7a5cc4c88e0abbe1eacd7f921f193f5cc58695f8283"
+      "sha256": "c92fd90e54ac022508866c45055d6e676b31717514d5e6a29b10845571c38e46"
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "8475b5a27aa175f52e210b628955d5530a91ffebe502c21942aa52d3660bbbdf"
+      "sha256": "5ece62ba05b6c48c270f395f1be37698634609ef332dfd112558e6b1968c7d92"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -496,11 +496,11 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy-kernel.md",
-      "sha256": "fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21"
+      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
@@ -560,7 +560,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
+      "sha256": "03bc75b9e98098dd9ace5f370a30194e7e4ec69dd7e54893f145012f880c445a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-role-resolver.js",
@@ -576,7 +576,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/dispatch-telemetry-report.js",
-      "sha256": "c7613b74bc56671f1075065624d61a9a5c7008986bd0e31da4c4a404152658c6"
+      "sha256": "f03b7e66ff28f819e9e9ed111505c4837433dd1ec160a5a9375d08dc0e74ae14"
     },
     {
       "path": "com.anthropic.claude-code/scripts/fast-worker-selector.js",
@@ -612,7 +612,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_worker_write.py",
-      "sha256": "74e8b300c8dd085a843e58208492527e1d5352572d8341c5f3c11e7393038b24"
+      "sha256": "41da8df4ff8e79a5396e9399c7f3595b7e3434bd5ff212fbc6c4953e5614b45d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_code.py",
@@ -676,7 +676,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/payload.sh",
-      "sha256": "a50ed823e953aceb7da88f1d5b347e82bbbcc9699b5cf4a52a79e4a7fbf34431"
+      "sha256": "a01c497eff18d8421525a1f7ad0b16a749c84d2598c0796cf606ec173bf20fa4"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/plugin-root.sh",
@@ -719,8 +719,16 @@
       "sha256": "1043f271b979081168816b3477bedb3c212fd8610609477900a2c6338213c7d2"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/hooks/_lib/writer-roles.txt",
+      "sha256": "c5a0869fda309c5c649308d0d4e85a557c463289103dfafc284de70b8ba18bb9"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/hooks/check-plugin-version.sh",
       "sha256": "96cb1e4bdebe411dea3a5d9c199116fb84c3c10d16e9f695d21715e84ea70614"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",
+      "sha256": "8b57ab87befa7f3490bffcd96182b28b6dbdc8ff0df38614bc7532f9069be295"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/credential-extract.py",
@@ -764,7 +772,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/precompact-archive.sh",
-      "sha256": "af53356bd5d88ca9e979e23d11e0d1bb836f28cfc22fed53155ea479c5d68aef"
+      "sha256": "e93e36fbd3167d360f248f8309d13e43f99dc32eff822b9eb9e3fe6708101b23"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",
@@ -776,19 +784,19 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "668d6363daf64ad2692caed404557cf62170f004adacb5bad77a4b14684fa8e0"
+      "sha256": "c09e807cb85130a58af9be8bc6ce004696c334474f8d104cba0861231f44a00a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
       "sha256": "2d560c269dda79d805d910150d22754b61f23f26e7fb23b5f0edc3b849d3893f"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-quality.sh",
-      "sha256": "b0036c9b4c1b8c2723d2cdb018a1139691d11182b0043fa2560863b5015b5325"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",
       "sha256": "524848cf0f8bd4e1146216f57052cc30cffd56d15b8fda5a009956fadd028e2e"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-writer-advisory.sh",
+      "sha256": "9d8138d4975816471cbe649dbda981ff104401d7c1bc91ca49925ae9acd5a7fd"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/userpromptsubmit-skill-hint.sh",
@@ -1176,11 +1184,11 @@
     },
     {
       "path": "com.cursor/rules/execution-policy-kernel.mdc",
-      "sha256": "3b54c5c9416d3784338d2011fe2ad275e42cba3d20293b9dbf1c7497455c15d2"
+      "sha256": "f486b106deefcc924bff0743c9d3d245162dfb8a4a47436ab2950a6d10f5960e"
     },
     {
       "path": "com.cursor/rules/execution-policy.mdc",
-      "sha256": "092e2a8a8092fcaff4f6730b7862d255b6a19751cc8d02fbcf70ea718f76663c"
+      "sha256": "fd88c0eaffeb5a5ec7dc7b23e907a1193c9dd0bfc26c820888c2e108eaf5bd38"
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
@@ -1204,7 +1212,7 @@
     },
     {
       "path": "rules/execution-policy-kernel.md",
-      "sha256": "efc41b67b131d9ebeee2f4d862befb495dc26544394d0c0888e624337fadc492"
+      "sha256": "549810d5c03a6e1f6094d417c67ed8ce9330fc647ca8859cb667b6c7e7650e7f"
     },
     {
       "path": "rules/execution-policy.md",
@@ -1256,7 +1264,7 @@
     },
     {
       "path": "scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
+      "sha256": "03bc75b9e98098dd9ace5f370a30194e7e4ec69dd7e54893f145012f880c445a"
     },
     {
       "path": "scripts/fast-worker-selector.js",
@@ -1512,7 +1520,7 @@
     },
     {
       "path": "skills/diff-review/references/axes.md",
-      "sha256": "945d90e7131fbbe98a20f80dc53ab90881350682864f4828db8fe3f69dce11aa"
+      "sha256": "13580292ae39ae78ef3b2eb21fb7fe434865f65b2b2333a834655c11ccee6c2b"
     },
     {
       "path": "skills/doc-maintain/SKILL.md",
@@ -1568,7 +1576,7 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "cb7375736fa21dfbc7d674b47d545d8cba09da9041078261c1df09183b16c8f7"
+      "sha256": "2dd7286c29003304da935a14929050abd0253639da6a02b7b500016b8c3a23e4"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
@@ -1608,11 +1616,11 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
-      "sha256": "fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21"
+      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/scripts/lib/flow-handoff-contract.js",
@@ -1672,11 +1680,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md",
-      "sha256": "fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21"
+      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
@@ -1688,7 +1696,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
+      "sha256": "03bc75b9e98098dd9ace5f370a30194e7e4ec69dd7e54893f145012f880c445a"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js",
@@ -1732,7 +1740,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
+      "sha256": "55a443e19880d104d46dcff70436ea7606e6ca8e2a40b0b31809b58015551c21"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1756,7 +1764,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
+      "sha256": "55a443e19880d104d46dcff70436ea7606e6ca8e2a40b0b31809b58015551c21"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",

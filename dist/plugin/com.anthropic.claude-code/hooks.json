@@ -41,6 +41,18 @@
     ],
     "PostToolUse": [
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js"
+            ],
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {
@@ -81,6 +93,21 @@
         ]
       }
     ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",
+              "--cleanup"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "SubagentStop": [
       {
         "hooks": [
@@ -90,6 +117,14 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh"
             ]
+          },
+          {
+            "type": "command",
+            "command": "bash",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/subagent-stop-writer-advisory.sh"
+            ],
+            "timeout": 5
           },
           {
             "type": "command",

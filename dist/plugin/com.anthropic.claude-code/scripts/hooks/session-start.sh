@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# session-start.sh — print the fixed core dispatch delta (#1297).
+# session-start.sh — print the fixed core dispatch delta and open ledger pointers (#1297, #1768).
 # The delta is the always-read channel for the model/effort rules the main
 # session needs at dispatch time (built-in Explore, general-purpose, role
 # reassignment); the tier map and escalation rules stay in
 # rules/model-economics.md (SSOT). Core SessionStart owns no module activation,
 # snapshots, health
-# checks, prompt injection, learning, or Docker probes, and the delta is static
-# text: no config keys, no project inspection.
+# checks, learning, or Docker probes. The delta is static text; the only project
+# inspection is a read-only listing of existing batch ledgers.
 
 set -o pipefail
 
@@ -42,5 +42,12 @@ cat <<'DELTA'
 [dhpk dispatch] Verify a worker handoff with `node ${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/cli-dispatch/verify-handoff.js` (per-file sha256 receipt) before accepting it.
 [dhpk dispatch] Escalation and low-first rules: rules/model-economics.md (SSOT).
 DELTA
+
+_ledger_root="$(dhpk_root)"
+_ledger_dir="$_ledger_root/.claude/artifacts/checkpoints"
+for _ledger_path in "$_ledger_dir"/batch-ledger-*.md; do
+    [ -f "$_ledger_path" ] || continue
+    printf '[dhpk dispatch] Batch Ledger: %s\n' "$_ledger_path"
+done
 
 exit 0

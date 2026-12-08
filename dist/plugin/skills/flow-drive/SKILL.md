@@ -69,9 +69,16 @@ architect role, not decided inside the task.
 | Document review | `doc-reviewer` |
 | Live or post-deploy verification | `smoke-tester`; `qa-executor` for QA case batches |
 
-Small lookups whose target is already known, and single-file edits, stay in
-the main context. When the tool or role is missing, do that step yourself and
-mark it `inline` in the report.
+Before any implementation dispatch for the task, small lookups whose target is
+already known, and single-file edits, stay in the main context. Once an
+implementation worker (a sub-agent or a CLI worker) has been dispatched for a
+task or branch, that exception ends for that change. Every later correction
+goes to a worker as one fix-spec: review findings, failed verification or CI,
+and merge conflicts. Prefer the worker that owns the change. When it cannot be
+continued, send a fresh `fast-worker` the fix-spec with file pointers and the
+verification command. The main context keeps deciding, briefing, and checking
+the returned evidence; it does not edit the worker-owned change. When the tool
+or role is missing, do that step yourself and mark it `inline` in the report.
 
 ## Implementation Pipeline
 
@@ -104,3 +111,12 @@ checks. Evaluate completion against the task's acceptance criteria.
 | GitNexus is unavailable | `NOT_RUN`, tool unavailable, no exit code |
 
 Do not claim a commit, merge, release, deployment, or other external action unless it was separately requested and actually completed.
+
+**Chain decision-free steps.** When consecutive steps have no decision between them and each depends only on the previous step's exit status (for example test, then lint, then build), run them as one command, in the background when it is long, that stops at the first failure. The command's last output line is a one-line verdict in this format:
+
+```text
+VERDICT: PASS | <path to full output>
+VERDICT: FAIL | <failing step> | <path to full output>
+```
+
+Read that line and open the full output only on `FAIL`. Chaining grants no authority: chain a push, a pull request, or any other external action only when the task already authorizes it. A step that needs judgment (reading review findings, choosing between fixes) ends the chain. A backgrounded chain follows the same rule as any background work: wait for its completion notification and do not block-poll it.

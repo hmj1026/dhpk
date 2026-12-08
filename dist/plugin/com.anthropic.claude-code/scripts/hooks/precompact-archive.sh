@@ -65,6 +65,16 @@ HANDOFF="$CKPT_DIR/handoff-latest.md"
     printf '```\n\n## Recent commits\n\n```\n'
     git -C "$ROOT" log --oneline -8 2>/dev/null
     printf '```\n'
+
+    _ledger_heading_written=""
+    for _ledger_path in "$CKPT_DIR"/batch-ledger-*.md; do
+        [ -f "$_ledger_path" ] || continue
+        if [ -z "$_ledger_heading_written" ]; then
+            printf '\n## Batch Ledgers\n\n'
+            _ledger_heading_written=1
+        fi
+        printf -- '- **Batch Ledger**: `%s`\n' "$_ledger_path"
+    done
 } > "$HANDOFF" 2>/dev/null || true
 
 if [ "$PROFILE" != "minimal" ]; then

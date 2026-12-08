@@ -17,7 +17,10 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 | Rule | Enforcement |
 | --- | --- |
 | Regenerate canonical projections before delivery | `npm run check:generated` |
-| Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed` |
+| Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed`; `scripts/hooks/subagent-stop-writer-advisory.sh` |
+| Writer roles change files with the edit tools, not the shell | the worktree write guard for writer roles |
+| Install the markdown-lint workspace in a fresh worktree before npm run validate | the markdown validator's error names the install command |
+| Merge to develop only through the delivery gate | `.claude/hooks/block-raw-gh-pr-merge.js` |
 
 ## Where to look
 

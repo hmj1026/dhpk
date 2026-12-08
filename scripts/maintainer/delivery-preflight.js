@@ -3,6 +3,8 @@
 const fs = require('node:fs');
 const { execFileSync, spawnSync } = require('node:child_process');
 
+const USAGE = 'usage: node scripts/maintainer/verification-run.js preflight --root PATH --base SHA --base-ref develop\n';
+
 async function runPreflight({ root, base, baseRef } = {}) {
   if (typeof root !== 'string' || typeof base !== 'string'
       || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(base) || baseRef !== 'develop') {
@@ -41,6 +43,14 @@ async function runPreflight({ root, base, baseRef } = {}) {
     if (exitCode !== 0) return { status: 'failed', exitCode, stages };
   }
   return { status: 'passed', exitCode: 0, stages };
+}
+
+if (require.main === module) {
+  if (process.argv.length === 3 && process.argv[2] === '--help') process.stdout.write(USAGE);
+  else {
+    process.stderr.write(USAGE);
+    process.exitCode = 2;
+  }
 }
 
 module.exports = { runPreflight };

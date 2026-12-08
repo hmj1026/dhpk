@@ -624,7 +624,7 @@
       "sourcePath": "skills/diff-review/references/axes.md",
       "destination": "skills/diff-review/references/axes.md",
       "kind": "entry",
-      "sha256": "945d90e7131fbbe98a20f80dc53ab90881350682864f4828db8fe3f69dce11aa"
+      "sha256": "13580292ae39ae78ef3b2eb21fb7fe434865f65b2b2333a834655c11ccee6c2b"
     },
     {
       "skillId": "doc-maintain",
@@ -768,7 +768,7 @@
       "sourcePath": "skills/flow-drive/SKILL.md",
       "destination": "skills/flow-drive/SKILL.md",
       "kind": "entry",
-      "sha256": "cb7375736fa21dfbc7d674b47d545d8cba09da9041078261c1df09183b16c8f7"
+      "sha256": "2dd7286c29003304da935a14929050abd0253639da6a02b7b500016b8c3a23e4"
     },
     {
       "skillId": "flow-drive",
@@ -1872,7 +1872,7 @@
       "sourcePath": "rules/execution-policy-kernel.md",
       "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
       "kind": "dependency",
-      "sha256": "fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21"
+      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
     },
     {
       "skillId": "flow-guide",
@@ -1880,7 +1880,7 @@
       "sourcePath": "rules/execution-policy.md",
       "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
       "kind": "dependency",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "skillId": "flow-guide",
@@ -2000,7 +2000,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md",
       "kind": "entry",
-      "sha256": "fa9bbafdac2d0ee8686b1c9834ff17a21e068688538e7527cb25f99b138bfd21"
+      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
     },
     {
       "skillId": "flow-guide",
@@ -2008,7 +2008,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "kind": "entry",
-      "sha256": "85db78f279462013d91a188c88aaa94d0e32252db7b64f451ffff3a91eeb103d"
+      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
     },
     {
       "skillId": "flow-guide",
@@ -2032,7 +2032,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "destination": "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js",
       "kind": "entry",
-      "sha256": "a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881"
+      "sha256": "03bc75b9e98098dd9ace5f370a30194e7e4ec69dd7e54893f145012f880c445a"
     },
     {
       "skillId": "flow-guide",
@@ -2120,7 +2120,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "kind": "entry",
-      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
+      "sha256": "55a443e19880d104d46dcff70436ea7606e6ca8e2a40b0b31809b58015551c21"
     },
     {
       "skillId": "flow-guide",
@@ -2168,7 +2168,7 @@
       "sourcePath": "skills/flow-guide/references/implementation-dispatch.md",
       "destination": "skills/flow-guide/references/implementation-dispatch.md",
       "kind": "entry",
-      "sha256": "7f3ce4a71a2123d177d1d08df5039116671857841969e2ee150a22dd57196c2d"
+      "sha256": "55a443e19880d104d46dcff70436ea7606e6ca8e2a40b0b31809b58015551c21"
     },
     {
       "skillId": "flow-guide",
