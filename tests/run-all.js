@@ -13,6 +13,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { runNodeTest } = require('../scripts/lib/bounded-child-process');
 const { validateAssertionSummary } = require('../scripts/lib/assertion-evidence');
+const { acquireTestRunLock, registerLockCleanup } = require('../scripts/lib/test-run-lock');
 
 const TESTS_DIR = __dirname;
 
@@ -802,23 +803,29 @@ function ensureHookBytecode(root, env) {
 
 async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
   const options = parseOptions(argv, sourceEnv);
-  const env = prepareEnv(sourceEnv);
-  const timeoutMs = readTimeoutMs(env);
-  if (!options.worker) sweepStaleScratch(path.resolve(TESTS_DIR, '..'));
-  const prebuild = (!options.worker && options.files.length === 0)
-    ? ensureOnDemandPackages(path.resolve(TESTS_DIR, '..'), env)
-    : EMPTY_PREBUILD;
-  if (!options.worker) ensureHookBytecode(path.resolve(TESTS_DIR, '..'), env);
+  const root = path.resolve(TESTS_DIR, '..');
+  const holdsCheckoutLock = !options.worker && options.files.length === 0;
+  const cleanupLock = holdsCheckoutLock
+    ? registerLockCleanup(acquireTestRunLock(root))
+    : () => {};
   let ownedTmpRoot = null;
-  if (!env.DHPK_TEST_TMP_ROOT) {
-    ownedTmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-run-'));
-    env.DHPK_TEST_TMP_ROOT = ownedTmpRoot;
-    // An interrupted run must not strand the root either.
-    process.once('exit', () => fs.rmSync(ownedTmpRoot, { recursive: true, force: true }));
-  }
   try {
+    const env = prepareEnv(sourceEnv);
+    const timeoutMs = readTimeoutMs(env);
+    if (!options.worker) sweepStaleScratch(root);
+    const prebuild = (!options.worker && options.files.length === 0)
+      ? ensureOnDemandPackages(root, env)
+      : EMPTY_PREBUILD;
+    if (!options.worker) ensureHookBytecode(root, env);
+    if (!env.DHPK_TEST_TMP_ROOT) {
+      ownedTmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-run-'));
+      env.DHPK_TEST_TMP_ROOT = ownedTmpRoot;
+      // An interrupted run must not strand the root either.
+      process.once('exit', () => fs.rmSync(ownedTmpRoot, { recursive: true, force: true }));
+    }
     return await runSelected(options, env, sourceEnv, timeoutMs, prebuild);
   } finally {
+    cleanupLock();
     if (ownedTmpRoot) fs.rmSync(ownedTmpRoot, { recursive: true, force: true });
   }
 }

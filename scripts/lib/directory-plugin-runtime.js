@@ -79,7 +79,7 @@ const BUILD_ONLY_FILES = Object.freeze([
     'release-parity', 'release-probe-batch', 'release-publication-bundle', 'release-rehearsal', 'rule-activation-map',
     'skill-command-generation', 'skill-directory-coverage', 'skill-distribution-compile',
     'skill-distribution-extract', 'skill-distribution-source', 'skill-next-map', 'skill-resource-sync',
-    'standalone-package-assets', 'terminate-process-group', 'toolchain-identity', 'workflow-package-closure',
+    'standalone-package-assets', 'terminate-process-group', 'test-run-lock', 'toolchain-identity', 'workflow-package-closure',
   ].map((name) => `scripts/lib/${name}.js`),
   'scripts/lib/install-prompts.sh',
   ...[
