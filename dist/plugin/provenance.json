@@ -991,6 +991,10 @@
       "sha256": "f04b72d60a64e7058f732ee7ee5b86c7b07744307d43c34e7f92b92b96f7621c"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/lib/test-run-lock.js",
+      "sha256": "2122284cfcce35fe2b57ecd1257b730a8a74c797afe82ee5ecd7f9f047dfc977"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/lib/transcript-reader.js",
       "sha256": "c239e2eab80e2b969d29ef33a14d5fcdf4eb9a13bdab4bfeec31aedf93241df7"
     },
