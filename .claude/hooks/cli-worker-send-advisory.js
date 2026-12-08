@@ -9,6 +9,22 @@ function isWorkerSendCommand(command) {
     && /^[\t ]*orca[\t ]+orchestration[\t ]+send(?=$|[\t \r\n;&|])/.test(command);
 }
 
+function isOrcaCheckCommand(command) {
+  return typeof command === 'string'
+    && /^[\t ]*(?:orca|[^\t \r\n;&|]*\/orca)[\t ]+orchestration[\t ]+check(?=$|[\t \r\n;&|])/.test(command);
+}
+
+function advisoryEvent(payload) {
+  if (!payload || payload.tool_name !== 'Bash') return null;
+  const command = payload.tool_input && payload.tool_input.command;
+  if (payload.hook_event_name === 'PreToolUse' && isWorkerSendCommand(command)) return 'PreToolUse';
+
+  const output = payload.tool_response && payload.tool_response.stdout;
+  if (payload.hook_event_name === 'PostToolUse' && isOrcaCheckCommand(command)
+    && typeof output === 'string' && /^[\t ]*worker_done from\b/m.test(output)) return 'PostToolUse';
+  return null;
+}
+
 function main() {
   let input = '';
   process.stdin.on('data', (chunk) => { input += chunk; });
@@ -21,15 +37,15 @@ function main() {
       return;
     }
 
-    const command = payload && payload.tool_input && payload.tool_input.command;
-    if (!payload || payload.tool_name !== 'Bash' || !isWorkerSendCommand(command)) {
+    const event = advisoryEvent(payload);
+    if (!event) {
       process.exit(0);
       return;
     }
 
     process.stdout.write(`${JSON.stringify({
       hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
+        hookEventName: event,
         additionalContext: ADVISORY,
       },
     })}\n`);
@@ -39,4 +55,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { isWorkerSendCommand };
+module.exports = { isOrcaCheckCommand, isWorkerSendCommand };
