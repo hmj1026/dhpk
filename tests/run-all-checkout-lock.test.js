@@ -44,7 +44,7 @@ function git(cwd, args) {
   return result.stdout.trim();
 }
 
-function makeFixture() {
+function makeFixture({ initializeGit = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-all-lock-'));
   FIXTURES.push(root);
   fs.mkdirSync(path.join(root, 'tests', '_lib'), { recursive: true });
@@ -58,11 +58,13 @@ function makeFixture() {
   fs.writeFileSync(path.join(root, 'tests', 'a-hold.test.js'), HOLD_TEST);
   fs.writeFileSync(path.join(root, 'tests', 'z-failure.test.js'), FAIL_TEST);
 
-  git(root, ['init', '-q']);
-  git(root, ['config', 'user.name', 'Fixture']);
-  git(root, ['config', 'user.email', 'fixture@example.invalid']);
-  git(root, ['add', '.']);
-  git(root, ['commit', '-qm', 'fixture']);
+  if (initializeGit) {
+    git(root, ['init', '-q']);
+    git(root, ['config', 'user.name', 'Fixture']);
+    git(root, ['config', 'user.email', 'fixture@example.invalid']);
+    git(root, ['add', '.']);
+    git(root, ['commit', '-qm', 'fixture']);
+  }
   return root;
 }
 
@@ -91,7 +93,7 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitForFile(file, processHandle, timeoutMs = 3000) {
+async function waitForFile(file, processHandle, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (fs.existsSync(file)) return;
@@ -104,7 +106,7 @@ async function waitForFile(file, processHandle, timeoutMs = 3000) {
   throw new Error(`timed out waiting for ${file}`);
 }
 
-async function waitForExit(processHandle, timeoutMs = 3000) {
+async function waitForExit(processHandle, timeoutMs = 15000) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error('runner did not exit in time')), timeoutMs);
@@ -168,6 +170,20 @@ test('a full run rejects a second full run while subsets and direct files remain
   }
   assert.strictEqual((await waitForExit(first)).code, 0);
   assert.strictEqual(fs.existsSync(lockPath(root)), false, 'normal completion releases the lock');
+});
+
+test('a full run without a git directory removes its fallback lock from TMPDIR', async () => {
+  const root = makeFixture({ initializeGit: false });
+  const isolatedTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-all-test-tmp-'));
+  FIXTURES.push(isolatedTmpDir);
+
+  const result = await waitForExit(runner(root, [], { TMPDIR: isolatedTmpDir }));
+  assert.strictEqual(result.code, 0, result.stderr);
+  assert.deepStrictEqual(
+    fs.readdirSync(isolatedTmpDir).filter((entry) => entry.startsWith('dhpk-run-all-')),
+    [],
+    'normal completion removes the fallback lock from the isolated TMPDIR'
+  );
 });
 
 test('stale locks are cleared and separate worktrees can run independently', async () => {

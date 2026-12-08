@@ -41,7 +41,7 @@ function lockPathForCheckout(checkoutRoot) {
   // Synthetic runner fixtures may not have a .git directory. Keep their lock
   // outside the fixture so testing the runner never dirties the fixture tree.
   const key = crypto.createHash('sha256').update(root).digest('hex');
-  return path.join(os.tmpdir(), 'dhpk-run-all-locks', `${key}.lock`);
+  return path.join(os.tmpdir(), `dhpk-run-all-${key}.lock`);
 }
 
 function validOwner(owner) {
@@ -86,7 +86,7 @@ function heldError(lockPath, owner) {
     return new Error(`A full test run lock exists at ${lockPath}, but its owner metadata is invalid.`);
   }
   return new Error(
-    `A full test run already holds this checkout lock (pid ${owner.pid}, started at ${owner.startTime}).`
+    `A full test run already holds this checkout lock at ${lockPath} (pid ${owner.pid}, started at ${owner.startTime}).`
   );
 }
 
