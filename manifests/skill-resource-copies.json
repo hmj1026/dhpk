@@ -70,7 +70,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/cli-dispatch/verify-handoff.js": {
       "skill_id": "flow-guide",
       "source": "scripts/cli-dispatch/verify-handoff.js",
-      "sha256": "sha256:a409b78d782e8bef0356c180caa302189e72795c73116d851977f05a4c33c881",
+      "sha256": "sha256:03bc75b9e98098dd9ace5f370a30194e7e4ec69dd7e54893f145012f880c445a",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js": {

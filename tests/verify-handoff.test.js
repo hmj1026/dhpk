@@ -90,6 +90,8 @@ test('help prints portable usage and succeeds without verification arguments', (
   assert.ok(!diagnostic(result).includes(ROOT), 'help must not leak the checkout path');
   assert.ok(result.stdout.includes('"status": "DONE"'), 'help must show the receipt status');
   assert.ok(result.stdout.includes('"files"') && result.stdout.includes('sha256'), 'help must show the receipt files schema');
+  const receiptSchema = result.stdout.split('Receipt schema')[1] || '';
+  assert.match(receiptSchema, /\bheadSha\b/, 'help must show the committed receipt HEAD field in its schema');
   assert.match(result.stdout, /exactly\s+equal the receipt files/);
   assert.match(result.stdout, /Exit codes:/);
 });
@@ -414,12 +416,17 @@ test('require-committed rejects untracked files and staged changes before launch
   }
 });
 
-test('require-committed accepts a clean checkout with the exact receipt HEAD', () => {
+test('require-committed accepts a receipt using only help-listed fields', () => {
   const fixture = createFixture();
   const markerPath = path.join(fixture.consumerRoot, 'ran');
   try {
     const head = initGitFixture(fixture);
-    const result = runGate(fixture, committedReceipt(head), markerCommand(markerPath), ['src/owned.txt'], true);
+    const receipt = {
+      status: 'DONE',
+      headSha: head,
+      files: { 'src/owned.txt': WRITER_SNAPSHOT_SHA256 },
+    };
+    const result = runGate(fixture, receipt, markerCommand(markerPath), ['src/owned.txt'], true);
 
     assert.strictEqual(result.status, 0, diagnostic(result));
     assert.strictEqual(fs.readFileSync(markerPath, 'utf8'), 'ran');
