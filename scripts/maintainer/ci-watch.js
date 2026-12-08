@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
+const USAGE = 'usage: node scripts/maintainer/verification-run.js ci-watch --repo OWNER/REPO --pr N --head SHA --log ABSFILE [--wait-seconds 180] [--interval-seconds 20]\n';
+
 function positiveInteger(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
@@ -152,6 +154,14 @@ async function runCiWatch(input = {}) {
     }
   } catch (error) {
     return finish('blocked', 2, run, error.message);
+  }
+}
+
+if (require.main === module) {
+  if (process.argv.length === 3 && process.argv[2] === '--help') process.stdout.write(USAGE);
+  else {
+    process.stderr.write(USAGE);
+    process.exitCode = 2;
   }
 }
 
