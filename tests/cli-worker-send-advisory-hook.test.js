@@ -11,9 +11,11 @@ function runHookInput(input) {
   return spawnSync(process.execPath, [HOOK], { input, encoding: 'utf8' });
 }
 
-function runHook(command, { event = 'PreToolUse', stdout } = {}) {
-  const payload = { hook_event_name: event, tool_name: 'Bash', tool_input: { command } };
-  if (stdout !== undefined) payload.tool_response = { stdout };
+function runHook(command, { event = 'PreToolUse', stdout, response, includeEvent = true } = {}) {
+  const payload = { tool_name: 'Bash', tool_input: { command } };
+  if (includeEvent) payload.hook_event_name = event;
+  if (response !== undefined) payload.tool_response = response;
+  else if (stdout !== undefined) payload.tool_response = { stdout };
   const input = JSON.stringify(payload);
   return runHookInput(input);
 }
@@ -47,9 +49,14 @@ test('testHook_otherLeadingCommandsAndLaterMentions_areSilent', () => {
 });
 
 test('testHook_checkWithWorkerCompletion_emitsPostToolUseAdvisory', () => {
+  const stdout = [
+    'msg_d66f8de410fc worker_done from term_692b17a8-dff7-4feb-8a26-6d1266162834',
+    '  Implemented #1791 handoff help schema',
+    '  payload: taskId=task_ffa93db747f8 dispatchId=ctx_397419539e4d outcome=succeeded',
+  ].join('\n');
   const result = runHook('/usr/local/bin/orca orchestration check --terminal term', {
     event: 'PostToolUse',
-    stdout: 'worker_done from /worker/task-1: succeeded\nfindings available',
+    stdout,
   });
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(result.stderr, '', 'advisory must not use stderr');
@@ -60,6 +67,48 @@ test('testHook_checkWithWorkerCompletion_emitsPostToolUseAdvisory', () => {
   assert.ok(context.includes('UNKNOWN'), context);
   assert.ok(context.includes('cold'), context);
   assert.ok(context.includes('same worktree'), context);
+});
+
+test('testHook_checkWithStringToolResponse_emitsPostToolUseAdvisory', () => {
+  const result = runHook('orca orchestration check --terminal term', {
+    event: 'PostToolUse',
+    response: 'msg_d66f8de410fc worker_done from term_692b17a8-dff7-4feb-8a26-6d1266162834\n  Implemented #1791 handoff help schema',
+  });
+  assert.strictEqual(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assert.strictEqual(output.hookSpecificOutput.hookEventName, 'PostToolUse');
+  assert.ok(output.hookSpecificOutput.additionalContext.includes('UNKNOWN'));
+});
+
+test('testHook_checkWithUnsupportedToolResponseShape_isSilentAndSucceeds', () => {
+  for (const response of [null, 5, { stdout: 5 }, { output: 'worker_done from task-1' }]) {
+    const result = runHook('orca orchestration check --terminal term', {
+      event: 'PostToolUse',
+      response,
+    });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, '');
+    assert.strictEqual(result.stderr, '');
+  }
+});
+
+test('testHook_sendWithoutHookEventName_emitsPreToolUseAdvisory', () => {
+  const result = runHook('orca orchestration send --from term --task-id task-1', {
+    includeEvent: false,
+  });
+  assert.strictEqual(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assert.strictEqual(output.hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.ok(output.hookSpecificOutput.additionalContext.includes('UNKNOWN'));
+});
+
+test('testHook_sendOnPostToolUse_isSilentAndSucceeds', () => {
+  const result = runHook('orca orchestration send --from term --task-id task-1', {
+    event: 'PostToolUse',
+  });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.strictEqual(result.stdout, '');
+  assert.strictEqual(result.stderr, '');
 });
 
 test('testHook_checkWithoutWorkerCompletionAndUnrelatedCommand_areSilent', () => {

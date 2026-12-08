@@ -17,11 +17,15 @@ function isOrcaCheckCommand(command) {
 function advisoryEvent(payload) {
   if (!payload || payload.tool_name !== 'Bash') return null;
   const command = payload.tool_input && payload.tool_input.command;
-  if (payload.hook_event_name === 'PreToolUse' && isWorkerSendCommand(command)) return 'PreToolUse';
+  if ((payload.hook_event_name === 'PreToolUse' || payload.hook_event_name === undefined)
+    && isWorkerSendCommand(command)) return 'PreToolUse';
 
-  const output = payload.tool_response && payload.tool_response.stdout;
+  const response = payload.tool_response;
+  const output = typeof response === 'string'
+    ? response
+    : response && typeof response === 'object' ? response.stdout : undefined;
   if (payload.hook_event_name === 'PostToolUse' && isOrcaCheckCommand(command)
-    && typeof output === 'string' && /^[\t ]*worker_done from\b/m.test(output)) return 'PostToolUse';
+    && typeof output === 'string' && /\bworker_done from\b/.test(output)) return 'PostToolUse';
   return null;
 }
 
