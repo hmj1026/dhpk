@@ -22,7 +22,7 @@ fs.appendFileSync(process.env.GH_CALLS, JSON.stringify(args) + '\\n');
 const endpoint = args[args.indexOf('api') + 1] || '';
 const scenario = process.env.GH_SCENARIO || 'valid';
 const head = process.env.GH_HEAD || '${HEAD}';
-const body = ${JSON.stringify(BODY)};
+const body = scenario === 'non-string-body' ? null : ${JSON.stringify(BODY)};
 let pullCount = 0;
 if (scenario === 'gh-error') { process.stderr.write('API unavailable'); process.exit(1); }
 if (endpoint.includes('/pulls/${PR}')) {
@@ -148,13 +148,21 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD
   return { directory, evidencePath, callsPath, mergeMarker, env, args };
 }
 
-function runGate(fixture, extraArgs = [], env = {}) {
-  return spawnSync(process.execPath, [...fixture.args, ...extraArgs], {
+function runCli(fixture, args, env = {}) {
+  return spawnSync(process.execPath, args, {
     cwd: ROOT,
     encoding: 'utf8',
     env: { ...fixture.env, ...env },
     timeout: 15000,
   });
+}
+
+function runGate(fixture, extraArgs = [], env = {}) {
+  return runCli(fixture, [...fixture.args, ...extraArgs], env);
+}
+
+function metadataArgs() {
+  return [CLI, '--repo', OWNER_REPO, '--pr', String(PR), '--print-metadata'];
 }
 
 function calls(fixture) {
@@ -312,6 +320,50 @@ test('PR title and full body digest must match the delivery evidence', () => wit
   assert.match(`${result.stdout}${result.stderr}`, /title|body|digest|metadata/i);
   assert.ok(!fs.existsSync(fixture.mergeMarker));
 }));
+
+test('--print-metadata returns the REST body digest and its output passes read-only validation', () => withFixture({}, (fixture) => {
+  const printed = runCli(fixture, metadataArgs());
+  assert.strictEqual(printed.status, 0, printed.stderr + printed.stdout);
+  const metadata = JSON.parse(printed.stdout);
+  assert.deepStrictEqual(metadata, {
+    title: TITLE,
+    bodySha256: crypto.createHash('sha256').update(BODY).digest('hex'),
+  });
+  assert.strictEqual(printed.stdout.trim(), JSON.stringify(metadata), 'stdout must contain one JSON object');
+
+  const evidence = JSON.parse(fs.readFileSync(fixture.evidencePath, 'utf8'));
+  evidence.metadata = metadata;
+  fs.writeFileSync(fixture.evidencePath, JSON.stringify(evidence));
+  const validated = runGate(fixture);
+  assert.strictEqual(validated.status, 0, validated.stderr + validated.stdout);
+  assert.match(validated.stdout, /PASS/);
+}));
+
+test('--print-metadata rejects execute, head, and evidence options', () => withFixture({}, (fixture) => {
+  for (const extra of [
+    ['--execute'],
+    ['--head', HEAD],
+    ['--evidence', fixture.evidencePath],
+  ]) {
+    const result = runCli(fixture, [...metadataArgs(), ...extra]);
+    assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+    assert.match(result.stderr, /BLOCKED:.*--print-metadata/i);
+  }
+}));
+
+test('--print-metadata blocks when the REST PR body is not a string', () => withFixture({ scenario: 'non-string-body' }, (fixture) => {
+  const result = runCli(fixture, metadataArgs());
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(result.stderr, /BLOCKED:.*body.*string/i);
+}));
+
+test('delivery gate help documents the exact REST body digest mode', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], { cwd: ROOT, encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /--print-metadata/);
+  assert.match(result.stdout, /REST API/);
+  assert.match(result.stdout, /no added newline/);
+});
 
 test('PR head must remain the requested commit', () => withFixture({ prHead: 'f'.repeat(40) }, (fixture) => {
   const result = runGate(fixture);

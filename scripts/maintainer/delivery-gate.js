@@ -5,12 +5,15 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
 
-const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <evidence.json> [--execute]
+const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --print-metadata
+       node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <evidence.json> [--execute]
 
 Verifies a PR against delivery evidence and hosted checks. Read-only unless --execute is given,
 which merges the exact head after a second validation.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
 Mark a draft PR ready before running with --execute.
+Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
+the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
 
 Flags:
   --repo      GitHub owner/name
@@ -18,6 +21,7 @@ Flags:
   --head      Expected PR head SHA (40 lowercase hex characters)
   --evidence  Path to the evidence JSON file
   --execute   Merge with --match-head-commit after validation (default: read-only)
+  --print-metadata  Print {title, bodySha256} from the PR REST response (no --head or --evidence)
   --help      Print this help and exit 0
 
 Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals --head:
@@ -40,13 +44,18 @@ function options(argv) {
   const result = {};
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
-    requireGate(['--repo', '--pr', '--head', '--evidence', '--execute'].includes(key), 'unknown argument');
+    requireGate(['--repo', '--pr', '--head', '--evidence', '--execute', '--print-metadata'].includes(key), 'unknown argument');
     requireGate(!Object.hasOwn(result, key), 'duplicate argument');
-    result[key] = key === '--execute' ? true : argv[++i];
+    result[key] = ['--execute', '--print-metadata'].includes(key) ? true : argv[++i];
     requireGate(result[key] !== undefined, 'missing argument value');
   }
   requireGate(/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(result['--repo']), 'invalid repo');
   requireGate(/^[1-9][0-9]*$/.test(result['--pr']), 'invalid PR number');
+  if (result['--print-metadata']) {
+    requireGate(!result['--execute'] && !Object.hasOwn(result, '--head') && !Object.hasOwn(result, '--evidence'),
+      '--print-metadata cannot be combined with --execute, --head, or --evidence');
+    return result;
+  }
   requireGate(/^[a-f0-9]{40}$/.test(result['--head']), 'invalid head SHA');
   requireGate(typeof result['--evidence'] === 'string' && result['--evidence'].length > 0, 'missing evidence');
   return result;
@@ -215,6 +224,13 @@ function main() {
     return;
   }
   const opts = options(process.argv.slice(2));
+  if (opts['--print-metadata']) {
+    const pull = pullFor(opts);
+    requireGate(typeof pull?.body === 'string', 'PR body is not a string');
+    requireGate(typeof pull.title === 'string' && nonempty(pull.title), 'PR title is not a non-empty string');
+    process.stdout.write(`${JSON.stringify({ title: pull.title, bodySha256: sha256Hex(pull.body) })}\n`);
+    return;
+  }
   const pull = validate(opts);
   if (!opts['--execute']) {
     const draft = pull.draft ? `, PR #${pull.number} is draft; mark it ready before --execute` : '';
