@@ -201,6 +201,16 @@ with tempfile.TemporaryDirectory() as root:
     assert long_list == '', len(long_list)
     assert '(pasteable' not in v.recursive_unproven('--glob "!pattern"', '', None, long_list).hint
     assert v.exclusion_arguments(None, ['.env']) == ''
+    # (#1812) A wildcard-only or control-character name has no safe expression; the whole list is omitted.
+    for bad in ['secrets/**', 'dir/*', 'x/??', 'bad\x07name']:
+        assert v.exclusion_arguments('--glob "!pattern"', ['.env', bad]) == '', bad
+        assert v.inexpressible_patterns('--glob "!pattern"', ['.env', bad]) == [bad], bad
+    assert v.exclusion_arguments('--glob "!pattern"', ['.ssh/']) == '--glob "!.ssh"'
+    assert v.final_segment('.ssh/') == '.ssh' and v.final_segment('a/b//') == 'b'
+    omitted = v.recursive_unproven('--glob "!pattern"', '', None, '', ['secrets/**']).hint
+    assert 'cannot be expressed as an exclusion argument' in omitted and "'secrets/**'" in omitted, omitted
+    assert 'need an exclusion for every' in v.tracked_directory_search(False)
+    assert 'need the exclusion arguments' in v.tracked_directory_search(True)
 
     cp_remote = analyze('ssh host "cp -r dir out"', [], root)
     assert cp_remote.kind == v.RECURSIVE_UNPROVEN

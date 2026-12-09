@@ -202,14 +202,16 @@ def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
         except OSError:
             pass
     effective = DEFAULTS + patterns
-    arguments = verdict.exclusion_arguments(syntax, effective) if plan.reader in ('rg', 'grep') else ''
+    listed = plan.reader in ('rg', 'grep')
+    arguments = verdict.exclusion_arguments(syntax, effective) if listed else ''
+    inexpressible = verdict.inexpressible_patterns(syntax, effective) if listed else []
     # 排除帶斜線時可能只作用於單一目錄，不能證明覆蓋任意深度的自訂規則。
-    covered = {p for p in effective if any('/' not in ex and (ex == '*' or ex == posixpath.basename(p)) for ex in plan.exclusions)}
+    covered = {p for p in effective if any('/' not in ex and (ex == '*' or ex == verdict.final_segment(p)) for ex in plan.exclusions)}
     if plan.exclusion_proof_valid and len(covered) == len(set(effective)):
         return verdict.allow()
     # 包裝器、動態根路徑或未知 cwd 可能指向其他檔案系統，不能用本機掃描推論。
     if cwd is None or wrapped or any(t.dynamic for t in plan.targets):
-        return verdict.recursive_unproven(syntax, '', recovery and recovery.recursive, arguments)
+        return verdict.recursive_unproven(syntax, '', recovery and recovery.recursive, arguments, inexpressible)
     unresolved = set(effective) - covered if plan.exclusion_proof_valid else set(effective)
     roots = [os.path.join(cwd, t.value) for t in plan.targets] if plan.targets else [cwd]
     failure, hits, paths = scan_roots(roots, lambda path: matching_patterns(path, patterns, cwd), unresolved, plan.follow)
@@ -223,8 +225,8 @@ def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
     hint = recovery and recovery.recursive
     if hint is None and plan.reader in ('rg', 'grep') and _in_git_repo(cwd):
         hint = '%s, or target explicit non-protected files; %s.' % (
-            verdict._exclusion_clause(syntax, arguments), verdict.TRACKED_DIRECTORY_SEARCH)
-    return verdict.recursive_unproven(syntax, '; '.join(details), hint, arguments)
+            verdict._exclusion_clause(syntax, arguments, inexpressible), verdict.tracked_directory_search(bool(arguments)))
+    return verdict.recursive_unproven(syntax, '; '.join(details), hint, arguments, inexpressible)
 
 
 def _hit_details(hits, paths):

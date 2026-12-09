@@ -1014,7 +1014,7 @@ const hintBash = (command, patterns) => runHookAt('pre-bash-guard.sh', {
   timeout: 60000,
 });
 const pasteable = (stderr) => {
-  const match = /\(pasteable: (.*?)\)/.exec(stderr);
+  const match = /\(pasteable: (.*)\), or target/.exec(stderr);
   assert.ok(match, `no pasteable arguments in: ${stderr}`);
   return match[1];
 };
@@ -1031,12 +1031,12 @@ plainTest('rg block on an unscannable tree lists the default exclusion arguments
 
 plainTest('rg block lists custom patterns and the pasted command is allowed (#1812)', () => {
   hintTrees();
-  for (const patterns of [['*.secret'], ['secrets/**'], ['**/*.key']]) {
+  for (const patterns of [['*.secret'], ['**/*.key'], ['a)b'], ['.ssh/']]) {
     const blockedRun = hintBash('rg -n -l foo big', patterns);
     assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
     const args = pasteable(blockedRun.stderr);
     for (const pattern of DEFAULT_PATTERNS) assert.ok(args.includes(`--glob "!${pattern}"`), `${pattern}: ${args}`);
-    const custom = path.posix.basename(patterns[0]);
+    const custom = path.posix.basename(patterns[0].replace(/\/+$/, ''));
     assert.ok(args.includes(`--glob "!${custom}"`), `${patterns[0]}: ${args}`);
     const rebuilt = hintBash(`rg -n -l foo ${args} big`, patterns);
     assert.strictEqual(rebuilt.status, 0, `${patterns[0]}: ${rebuilt.stderr}`);
@@ -1062,6 +1062,76 @@ plainTest('a small tree without protected files stays allowed with and without c
       assert.strictEqual(result.status, 0, `${command} ${JSON.stringify(patterns)}: ${result.stderr}`);
     }
   }
+});
+
+plainTest('a wildcard-only final segment omits the pasteable list and names the unexpressible pattern (#1812)', () => {
+  hintTrees();
+  for (const patterns of [['secrets/**'], ['dir/*'], ['x/??']]) {
+    for (const command of ['rg -n -l foo big', 'grep -rn foo big']) {
+      const blockedRun = hintBash(command, patterns);
+      assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+      assert.ok(!blockedRun.stderr.includes('(pasteable'), blockedRun.stderr);
+      assert.ok(!/"!\*+"|="\*+"|"!\?+"|="\?+"/.test(blockedRun.stderr), blockedRun.stderr);
+      assert.ok(blockedRun.stderr.includes('cannot be expressed as an exclusion argument'), blockedRun.stderr);
+      assert.ok(blockedRun.stderr.includes(patterns[0]), blockedRun.stderr);
+      assert.ok(blockedRun.stderr.includes('exclude every default and custom credential pattern'), blockedRun.stderr);
+    }
+  }
+});
+
+plainTest('a trailing-slash custom pattern is excluded by its name and the pasted command is allowed (#1812)', () => {
+  hintTrees();
+  for (const [command, flag] of [['rg -n -l foo', '--glob "!.ssh"'], ['grep -rn foo', '--exclude=".ssh"']]) {
+    const blockedRun = hintBash(`${command} big`, ['.ssh/']);
+    assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+    const args = pasteable(blockedRun.stderr);
+    assert.ok(args.includes(flag), args);
+    const rebuilt = hintBash(`${command} ${args} big`, ['.ssh/']);
+    assert.strictEqual(rebuilt.status, 0, rebuilt.stderr);
+  }
+  const tree = path.join(HINT_CWD, 'withssh');
+  fs.mkdirSync(path.join(tree, '.ssh'), { recursive: true });
+  fs.writeFileSync(path.join(tree, '.ssh', 'known'), 'synthetic');
+  for (const command of ['rg -n foo withssh', 'grep -rn foo withssh']) {
+    const result = hintBash(command, ['.ssh/']);
+    assert.strictEqual(result.status, 2, `${command}: ${result.stderr}`);
+  }
+});
+
+plainTest('a pattern with control characters is not echoed raw and falls back to the generic clause (#1812)', () => {
+  hintTrees();
+  const blockedRun = hintBash('rg -n -l foo big', ['bad\u0007name']);
+  assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+  assert.ok(!blockedRun.stderr.includes('\u0007'), JSON.stringify(blockedRun.stderr));
+  assert.ok(!blockedRun.stderr.includes('(pasteable'), blockedRun.stderr);
+  assert.ok(blockedRun.stderr.includes('cannot be expressed as an exclusion argument'), blockedRun.stderr);
+});
+
+plainTest('a pattern with shell metacharacters is quoted and the pasted command is allowed (#1812)', () => {
+  hintTrees();
+  const patterns = ['a"b$c`d'];
+  const blockedRun = hintBash('rg -n -l foo big', patterns);
+  assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+  const args = pasteable(blockedRun.stderr);
+  assert.ok(args.includes("--glob '!a\"b$c`d'"), args);
+  const rebuilt = hintBash(`rg -n -l foo ${args} big`, patterns);
+  assert.strictEqual(rebuilt.status, 0, rebuilt.stderr);
+});
+
+// Last: this turns the shared fixture directory into a git repository.
+plainTest('an omitted list does not claim the exclusion arguments were shown (#1812)', () => {
+  hintTrees();
+  execFileSync('git', ['init', '-q'], { cwd: HINT_CWD });
+  const long = Array.from({ length: 150 }, (_, i) => `custom${String(i).padStart(4, '0')}`);
+  for (const patterns of [long, ['secrets/**']]) {
+    const blockedRun = hintBash('rg -n -l foo big', patterns);
+    assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+    assert.ok(!blockedRun.stderr.includes('(pasteable'), blockedRun.stderr);
+    assert.ok(!blockedRun.stderr.includes('need the exclusion arguments'), blockedRun.stderr);
+    assert.ok(blockedRun.stderr.includes('need an exclusion for every default and custom credential pattern'), blockedRun.stderr);
+  }
+  const shown = hintBash('rg -n -l foo big', ['*.secret']);
+  assert.ok(shown.stderr.includes('need the exclusion arguments'), shown.stderr);
 });
 
 run('credential-read-policy');

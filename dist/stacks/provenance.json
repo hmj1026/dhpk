@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "3ea9051816248956deb25fb89a900b0612d38f72261aa27fb7d015d779e532ae"
+      "sha256": "1d7f98b8f4c82b53f86179dfca3bc3e5f78027e0d7088f2ed487b6692fd00ec3"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1071,7 +1071,7 @@
     },
     {
       "path": "scripts/hooks/_lib/credential_policy.py",
-      "sha256": "a8b115b6ec6b773781fd05377290d5ced7e257ccc13d85f33e255949b427aaec"
+      "sha256": "3c4eec885a48d3b9e08b8a41f16ee65377a18de8b1e632b7eac167352ff35416"
     },
     {
       "path": "scripts/hooks/_lib/credential_scan.py",
@@ -1083,7 +1083,7 @@
     },
     {
       "path": "scripts/hooks/_lib/credential_verdict.py",
-      "sha256": "2bdd62b73705605542bf84992e6bc48cd0f79f7ae461f68b9efc9b16fa3f49db"
+      "sha256": "a7dac11d82f962030ffd06b34034caf1ce11dbb18e3f963b98ffc9cb7fe27778"
     },
     {
       "path": "scripts/hooks/_lib/load-project-config.sh",
