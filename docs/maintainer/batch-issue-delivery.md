@@ -1,67 +1,71 @@
 # Batch issue delivery
 
-dhpk maintainers only; not shipped to consumers. This runbook describes how to deliver several `ready-for-agent` issues as one batch with the mechanisms the dhpk package already contains. It is documentation, not a skill, and it adds no rule: each fact below is owned by the source it links to. Stages connect by exit condition. A stage may be completed with any tool that produces its exit condition, and none requires a specific one.
+dhpk maintainers only; not shipped to consumers. This runbook describes how to deliver several `ready-for-agent` issues as one batch with the mechanisms the dhpk package already contains. It is documentation, not a skill, and it adds no rule: each fact below is owned by the source it links to. Stages connect by exit condition. A stage may be completed with any tool that produces its exit condition, and none requires a specific one; the commands named below are this repository's current means.
 
 ## Orchestrator role
 
-- The outer session is the orchestrator. It owns the Batch Ledger, decides, briefs workers, and checks the evidence they return. It does not edit a change a worker owns ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)).
-- Each issue is delivered as one bounded task: one `$flow-drive` invocation, or one `fast-worker` fix-spec. One `$flow-drive` invocation takes one bounded task, a task-file path, or a confirmed specification ID ([`skills/flow-drive/SKILL.md`](../../skills/flow-drive/SKILL.md), [ADR-0043](../adr/0043-flow-drive-dispatches-by-task-kind.md)). A batch is therefore a set of separate invocations, one per issue, and never one invocation over several issues.
-- For a batch of three or more independently delivered tasks, keep the Batch Ledger and follow the clear-conversation boundaries in [Batch Ledger and Context Reset](../../skills/flow-guide/references/implementation-dispatch.md#batch-ledger-and-context-reset). The ledger holds only what the repository and the tracker cannot tell a fresh session: which worker, branch, and worktree own each task, open decisions, and the next step. It records no PR state, CI result, or push state.
+- The outer session is the orchestrator. It owns the Batch Ledger ([glossary](../../GLOSSARY.md)), decides, briefs workers, and checks the evidence they return. It does not edit a change a worker owns ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)).
+- Each issue is delivered as one bounded task: one `$flow-drive` invocation, or one `fast-worker` fix-spec. One `$flow-drive` invocation takes one bounded task, a task-file path, or a confirmed specification ID ([`skills/flow-drive/SKILL.md`](../../skills/flow-drive/SKILL.md)). A batch is therefore a set of separate invocations, one per issue, and never one invocation over several issues. [ADR-0043](../adr/0043-flow-drive-dispatches-by-task-kind.md) describes how `flow-drive` dispatches work by task kind inside one task.
+- For a batch of three or more independently delivered tasks, keep the Batch Ledger as described in [Batch Ledger and Context Reset](../../skills/flow-guide/references/implementation-dispatch.md#batch-ledger-and-context-reset). The record is an untracked Markdown file at `.claude/artifacts/checkpoints/batch-ledger-<batch-slug>.md` with exactly three headings, `Tasks`, `Open decisions`, and `Resume`; `Tasks` is a table with columns `task`, `worker`, `branch`, `worktree`, and `next step`. It holds only what the repository and the tracker cannot tell a fresh session, and records no PR state, CI result, or push state. The orchestrator writes it once every task has been dispatched and again once every worker has reported completion and committed. At each of those two points it stops and asks the user to clear the conversation, and the record carries a paste-ready prompt to resume from it.
+- Issues that depend on each other use the `Blocked by` mechanism in the Wayfinder section of [`issue-tracker.md`](issue-tracker.md) (the `blocked_by` API, or a `Blocked by: #<n>` line atop the issue). Recommendation, not a rule from a source: deliver a blocking issue before the issue it blocks.
 - Exit condition: every issue in the batch has an owner (worker, branch, worktree) written in the ledger, or is recorded there as dropped.
 
 ## Intake exit condition
 
 An issue enters the batch only when both hold:
 
-- it has an Agent Brief comment, and
+- it has an Agent Brief comment ([glossary](../../GLOSSARY.md)), and
 - it carries the `ready-for-agent` label.
 
-Read the Agent Brief before the issue body; it supersedes the body ([`issue-tracker.md`](issue-tracker.md)). The Issue Intake modes of [`issue-analyze`](../../skills/issue-analyze/SKILL.md) (`intake`, `clarify`, `brief`, `decline`, described in [`intake-modes.md`](../../skills/issue-analyze/references/intake-modes.md)) are one way to reach this state: `brief` posts the Agent Brief and applies `ready-for-agent` together. Reaching it by hand satisfies the same condition.
+Read the Agent Brief before the issue body; it supersedes the body ([`issue-tracker.md`](issue-tracker.md)). The Issue Intake ([glossary](../../GLOSSARY.md)) modes of [`issue-analyze`](../../skills/issue-analyze/SKILL.md) (`intake`, `clarify`, `brief`, `decline`, described in [`intake-modes.md`](../../skills/issue-analyze/references/intake-modes.md)) are one way to reach this state: `brief` posts the Agent Brief and applies `ready-for-agent` together. Reaching it by hand satisfies the same condition.
 
-An issue labelled `ready-for-human`, `needs-info`, `needs-triage`, or `wontfix`, or one with no Agent Brief, stays out of the batch. Labels record state only; they grant no authorization (see the next section).
+An issue labelled `ready-for-human`, `needs-info`, `needs-triage`, or `wontfix`, or one with no Agent Brief, stays out of the batch.
 
 ## Authorization
 
-Door is the only grading used here. The definition is in [`skills/create-pr/references/workflow.md`](../../skills/create-pr/references/workflow.md): a change is `two-way` when a revert restores the previous behavior, and `one-way` when it deletes data, publishes an artifact, rotates a secret, or leaves another effect a revert does not undo.
+Two separate things decide what the batch may do. Each is stated once here.
 
-Neither a label nor an Agent Brief authorizes a commit or a merge. Both are the maintainer's own instruction for the batch, given outside the issue.
+**Source of authority.** The authority is the maintainer's batch instruction, given outside the issue, that names the steps the batch may take (for example implement, commit, push, open PRs, merge, close). A label and an Agent Brief describe the work. Neither is that instruction, and neither authorizes a commit, a push, a PR, or a merge.
 
-| Change | Door | Authorization |
+**Grading.** Door is the only grading. [`skills/create-pr/references/workflow.md`](../../skills/create-pr/references/workflow.md) defines Door for the effects of a merge: a change is `two-way` when a revert restores the previous behavior, and `one-way` when it deletes data, publishes an artifact, rotates a secret, or leaves another effect that a revert does not undo. This runbook applies the same grading to every change the batch makes. Under a batch instruction, a `two-way` change inside the issue's assigned scope proceeds without asking again. A `one-way` change always stops and asks, even under a batch instruction.
+
+| Change | Door | Result |
 | --- | --- | --- |
-| Edit the files in the assigned scope, inside that issue's worktree | `two-way` | Authorized by default once the issue meets the intake exit condition |
-| Run the project's tests, linters, and validators for the assigned scope | `two-way` | Authorized by default |
-| Apply a fix-spec (review finding, failed verification or CI, merge conflict) to a worker-owned change | `two-way` | Authorized by default; send it to a worker ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)) |
-| Edit a file outside the assigned scope | `two-way` | The worker stops with `RESULT: BLOCKED`; the orchestrator widens the assigned list or declines |
-| Commit, push, or open a PR | `two-way` | Only on the maintainer's instruction; not granted by a label or an Agent Brief |
-| Merge a PR | graded per PR in its Merge Danger section | Only on the maintainer's instruction, through the delivery gate; not granted by a label or an Agent Brief |
+| Edits, tests, validators, and fix-specs inside the issue's worktree and assigned scope | `two-way` | Proceeds |
+| Commits on the issue's own branch | `two-way` | Proceeds when the batch instruction asks for delivery |
+| Push, open a PR, or merge through the delivery gate | `two-way` | Proceeds only for the steps the batch instruction names |
 | Change the merge strategy | `one-way` | Always ask |
 | Change a public contract | `one-way` | Always ask |
 | Change fail-closed semantics | `one-way` | Always ask |
-| Any other effect a revert does not undo (data deletion, publishing, secret rotation) | `one-way` | Always ask |
 
-Exit condition: for every action the batch is about to take, its Door is known and, where the table says so, the maintainer's instruction exists.
+The three `one-way` changes are graded that way because other code and other people come to depend on the new behavior, so a revert does not undo the effect. A worker that needs a file outside its assigned list does not widen the scope itself; it returns `RESULT: BLOCKED` and the orchestrator decides.
+
+Exit condition: for every action the batch is about to take, its Door is known, and the batch instruction names it (`two-way`) or the maintainer has been asked (`one-way`).
 
 ## Parallel work and worktrees
 
 - When the issues' file sets are disjoint, give each issue its own worktree and branch. Worktree lifecycle follows [`skills/git-worktree/SKILL.md`](../../skills/git-worktree/SKILL.md): resolve every path and branch explicitly, and never remove or prune without confirmation.
 - Give each worker an exact assigned file list. Never let two parallel writers touch the same file ([`rules/execution-policy.md`](../../rules/execution-policy.md)). A worker that needs another file reports `RESULT: BLOCKED` and names the scope expansion ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md)).
 - Dispatch implementation to a worker role: [`fast-worker`](../../agents/fast-worker.md) by default, [`agy-worker`](../../agents/agy-worker.md) or [`codex-worker`](../../agents/codex-worker.md) when that CLI-backed variant is available and selected. Each is a mechanical implementer that works from an exact spec; the issue's Agent Brief supplies the goal and acceptance criteria.
-- Serialize instead of parallelizing when two issues share a file, or when a task intentionally changes shared state ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md)). Serialized issues each still get their own worktree or a commit boundary between them.
+- A worker commits, and pushes if the batch instruction names it, only as the Authorization section allows.
+- Serialize instead of parallelizing when two issues share a file, or when a task intentionally changes shared state ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md)). Recommendation, not a rule from a source: give each serialized issue its own worktree or a commit boundary before the next starts.
 - The integrator runs the full suite and the delivery gate, not each worker. A worker verifies only its assigned scope.
-- PRs open one at a time, in merge order. When the merge gate requires a PR head not to be behind the target branch, a worker may commit and push its branch before its turn but does not open the PR until the PR ahead of it has merged ([Batch Ledger and Context Reset](../../skills/flow-guide/references/implementation-dispatch.md#batch-ledger-and-context-reset)).
+- When the merge gate requires a PR head not to be behind the target branch and the batch's PRs merge one at a time, open each issue's PR only when its turn to merge comes, in merge order. Otherwise every merge leaves the other open PRs behind and forces a rebase and a CI rerun. Before its turn, a worker may commit and push its branch when the batch instruction names those steps; it just does not open the PR ([Batch Ledger and Context Reset](../../skills/flow-guide/references/implementation-dispatch.md#batch-ledger-and-context-reset)).
 
-Exit condition: each issue has a branch with its own committed work in its own worktree, with no file shared between concurrently running workers.
+Exit condition: each issue has its own worktree with its work confined to its assigned files, and no file is shared between concurrently running workers. The work is committed when the batch instruction asks for delivery.
 
 ## Handoff acceptance
 
 - Require the writer's `RESULT: DONE` and a handoff receipt for every assigned file, written by the writer, not rebuilt from the diff afterward ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md), [`docs/agent-guidance/verification-handoff.md`](../agent-guidance/verification-handoff.md)).
-- Accept a committed handoff with `node scripts/cli-dispatch/verify-handoff.js --root <writer-repo> --handoff <receipt.json> --assigned-file <path> [--assigned-file <path> ...] --require-committed -- <command> [args...]`. The flag requires a clean worktree and a receipt `headSha` equal to the writer checkout's HEAD before and after the downstream command. Run `node scripts/cli-dispatch/verify-handoff.js --help` for the receipt schema and exit codes. A mismatch is not a pass; obtain fresh writer evidence and a new receipt.
+- Verify with `node scripts/cli-dispatch/verify-handoff.js --root <writer-repo> --handoff <receipt.json> --assigned-file <path> [--assigned-file <path> ...] -- <command> [args...]`. The set of `--assigned-file` paths must equal the receipt's file set exactly: no missing and no extra path. Run `node scripts/cli-dispatch/verify-handoff.js --help` for the receipt schema and exit codes.
+- Default mode is for parallel handoffs from dirty worktrees. Add `--require-committed` for committed delivery, such as running `check:generated` on a branch commit: it requires a clean worktree and a receipt `headSha` equal to the writer checkout's HEAD, before and after the downstream command.
+- A mismatch is not a pass; obtain fresh writer evidence and a new receipt.
 - Cross-check the worker's reported edited-file list against path-scoped `git status --short -- <assigned files>` and `git diff --name-only -- <assigned files>`. Investigate any mismatch.
 - On a worker `FAIL`, an out-of-scope write, or a third failed attempt, do not mark the issue complete. Re-scope it.
-- When a worker has stopped unfinished, the orchestrator takes the task back; it does not edit the worker-owned change itself. Send one fix-spec to the worker that owns the change, or, when that worker cannot be continued, to a fresh `fast-worker` with file pointers and the verification command ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)). When no sub-agent tool or role is available, do the step and mark it `inline`.
+- When a worker has stopped unfinished, the orchestrator sends one fix-spec to the worker that owns the change, or to a fresh `fast-worker` when that worker cannot be continued, with file pointers and the verification command. The orchestrator does not finish the change in its own context ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)). Only when no sub-agent role is available does it do the step itself and mark it `inline`.
 - A CLI worker that reports a verified runner timeout on a multi-file dispatch gets at most one scoped retry for the remaining and unconfirmed files; a second timeout ends in `RESULT: PARTIAL` or `RESULT: BLOCKED` ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md)).
 
-Exit condition: the issue's branch HEAD matches a verified receipt, the downstream command exited 0, and the edited-file list matches the assigned list.
+Exit condition: the receipt verified against the assigned files, the downstream command exited 0, and the edited-file list matches the assigned list. For committed delivery, the receipt `headSha` equals the branch HEAD.
 
 ## Per-issue evidence
 
@@ -86,11 +90,14 @@ Exit condition: every acceptance criterion of the issue has a `PASS` check, or a
 
 Run these once every issue's evidence is complete.
 
-1. **Changelog.** Confirm each non-test-only change has a `changelog.d/` fragment or `.none` marker, and run `node scripts/ci/validate-changelog-fragments.js`.
-2. **Integrator checks.** On the integrating checkout, run the full suite and the validators the repository requires.
-3. **Delivery gate.** Run [`scripts/maintainer/delivery-gate.js`](../../scripts/maintainer/delivery-gate.js) from a checkout in sync with the PR base branch (`develop`); it blocks when its own script differs from the base branch on GitHub. Open PRs one at a time in merge order. Validation is read-only; `--execute` merges the exact head after a second validation, so use it only on the maintainer's merge instruction. Run `node scripts/maintainer/delivery-gate.js --help` for the evidence schema.
-4. **Lessons.** `$lesson-learn` ([`skills/lesson-learn/SKILL.md`](../../skills/lesson-learn/SKILL.md)) is explicit-only. Invoke it only when the maintainer asks, and only after the batch evidence is complete. It proposes issues; it applies no fixes.
-5. **Close issues.** A merge into `develop` leaves `Closes #N` issues open. Close each issue in the two steps in [`issue-tracker.md`](issue-tracker.md): stream the closing evidence as a comment, then `gh issue close <n> --reason completed` with no inline comment.
-6. **Delete the Batch Ledger.** Delete it when every task is delivered or dropped. An existing ledger means the batch is unfinished.
+1. **Repository checks.** The stage is done when the repository's required checks pass on the final head. The root agent guidance file ([`AGENTS.md`](../../AGENTS.md)) names this repository's current means:
+   - `DHPK_TEST_JOBS=2 npm test` for the full suite, and `npm run validate` for all validators. In a fresh worktree, install the markdown-lint workspace first; the Markdown validator prints the install command.
+   - `npm run gen:fixpoint && npm run check:generated` after editing canonical `skills/`, `agents/`, `rules/`, `modules/`, or `manifests/`.
+   - `node scripts/ci/validate-changelog-fragments.js`: a non-test-only change needs a `changelog.d/` fragment or `.none` marker.
+   - `node scripts/ci/validate-agent-guidance.js --check-commits origin/develop..HEAD`: commit messages carry no author, tool, agent, or model attribution.
+2. **Delivery gate.** Run [`scripts/maintainer/delivery-gate.js`](../../scripts/maintainer/delivery-gate.js) from a checkout in sync with the PR base branch (`develop`). It blocks when any of its own source files differs from the base branch on GitHub; the file list is in `node scripts/maintainer/delivery-gate.js --help`, which also gives the evidence schema. Validation is read-only. `--execute` merges the exact head after a second validation and needs a non-draft PR, so use it only for a merge the batch instruction names. Open PRs one at a time in merge order (see Parallel work and worktrees).
+3. **Lessons.** `$lesson-learn` ([`skills/lesson-learn/SKILL.md`](../../skills/lesson-learn/SKILL.md)) is explicit-only. Invoke it only when the maintainer asks, and only after the batch evidence is complete. It proposes issues; it applies no fixes.
+4. **Close issues.** A merge into `develop` leaves `Closes #N` issues open, and [`issue-tracker.md`](issue-tracker.md) says to close only when the delivery task says so. Close an issue only when the batch instruction covers closing, and then in the two steps in `issue-tracker.md`: stream the closing evidence as a comment, then `gh issue close <n> --reason completed` with no inline comment.
+5. **Delete the Batch Ledger.** Delete it when every task is delivered or dropped. An existing ledger means the batch is unfinished.
 
-Exit condition: every issue is merged or dropped, closed or left open on the maintainer's instruction, and no Batch Ledger file remains.
+Exit condition: every issue is merged or dropped, issues are closed only where the batch instruction covers it, and no Batch Ledger file remains.
