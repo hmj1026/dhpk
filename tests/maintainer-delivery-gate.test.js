@@ -14,6 +14,8 @@ const PR = 41;
 const HEAD = 'a'.repeat(40);
 const TITLE = 'Retro delivery guardrails';
 const BODY = 'Delivery evidence is checked against this exact PR body.';
+const GATE_FILE = 'scripts/maintainer/delivery-gate.js';
+const FINGERPRINT_FILE = 'scripts/lib/content-fingerprint.js';
 const GH_STUB = `#!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
@@ -25,7 +27,18 @@ const head = process.env.GH_HEAD || '${HEAD}';
 const body = scenario === 'non-string-body' ? null : ${JSON.stringify(BODY)};
 let pullCount = 0;
 if (scenario === 'gh-error') { process.stderr.write('API unavailable'); process.exit(1); }
-if (endpoint.includes('/pulls/${PR}')) {
+if (endpoint.includes('/contents/')) {
+  const file = endpoint.split('/contents/')[1].split('?')[0];
+  if (scenario === 'contents-fail') { process.stderr.write('gh: Not Found (HTTP 404)'); process.exit(1); }
+  if (scenario === 'contents-array') { process.stdout.write(JSON.stringify([{ name: file, sha: '${'8'.repeat(40)}' }])); process.exit(0); }
+  if (scenario === 'contents-no-sha') { process.stdout.write(JSON.stringify({ name: file })); process.exit(0); }
+  // git hash-object is the independent oracle: a matching run proves the gate's blob sha equals git's.
+  const real = require('node:child_process').execFileSync('git', ['hash-object', file],
+    { cwd: ${JSON.stringify(ROOT)}, encoding: 'utf8' }).trim();
+  const stale = (scenario === 'stale-gate-script' && file === ${JSON.stringify(GATE_FILE)}) ||
+    (scenario === 'stale-fingerprint' && file === ${JSON.stringify(FINGERPRINT_FILE)});
+  process.stdout.write(JSON.stringify({ name: file, sha: stale ? '${'9'.repeat(40)}' : real }));
+} else if (endpoint.includes('/pulls/${PR}')) {
   const all = fs.readFileSync(process.env.GH_CALLS, 'utf8').trim().split('\\n')
     .map((line) => JSON.parse(line)).filter((call) => call[0] === 'api' && call[1].includes('/pulls/${PR}'));
   pullCount = all.length;
@@ -34,7 +47,7 @@ if (endpoint.includes('/pulls/${PR}')) {
   const merged = ['merge-readback', 'no-rules-merge'].includes(scenario) && fs.existsSync(process.env.GH_MERGE_MARKER);
   process.stdout.write(JSON.stringify({
     number: ${PR}, state: merged ? 'closed' : 'open', merged,
-    draft: ['draft', 'draft-conflict'].includes(scenario) || draftChanged, base: { ref: 'develop' },
+    draft: ['draft', 'draft-conflict'].includes(scenario) || draftChanged, base: { ref: scenario === 'release-base' ? 'release/x' : 'develop' },
     head: { sha: changed ? '${'b'.repeat(40)}' : head },
     title: ${JSON.stringify(TITLE)}, body,
     review_decision: 'APPROVED', mergeable: ['conflict', 'draft-conflict'].includes(scenario) ? false : true,
@@ -521,16 +534,24 @@ test('merge command success without independently observed merged state stays bl
   assert.ok(fs.existsSync(fixture.mergeMarker));
 }));
 
-test('empty artifacts block and unsafe or duplicate CLI arguments never reach gh', () => withFixture({}, (fixture) => {
+test('unsafe or duplicate CLI arguments never reach gh', () => withFixture({}, (fixture) => {
   for (const args of [['--admin'], ['--repo', 'other/repo'], ['--pr', '-1'], ['--execute', '--execute']]) {
     const result = runGate(fixture, args);
     assert.notStrictEqual(result.status, 0);
     assert.deepStrictEqual(calls(fixture), []);
   }
+}));
+
+test('an empty review report blocks as invalid evidence after only the PR read and gate source lookups', () => withFixture({}, (fixture) => {
   const evidence = JSON.parse(fs.readFileSync(fixture.evidencePath, 'utf8'));
   fs.writeFileSync(evidence.review.reportPath, '  ');
-  assert.notStrictEqual(runGate(fixture).status, 0);
-  assert.deepStrictEqual(calls(fixture), []);
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(result.stderr, /^BLOCKED: invalid evidence pointer/);
+  // The staleness check (#1818) runs first, so only the PR read and the two source lookups precede the evidence block.
+  assert.deepStrictEqual(calls(fixture).map((args) => args[1].replace(/\?.*$/, '')), [
+    `repos/${OWNER_REPO}/pulls/${PR}`, `repos/${OWNER_REPO}/contents/${GATE_FILE}`, `repos/${OWNER_REPO}/contents/${FINGERPRINT_FILE}`,
+  ]);
 }));
 
 test('--help prints usage, flags, evidence schema, and exit codes with exit 0', () => {
@@ -544,6 +565,70 @@ test('--help prints usage, flags, evidence schema, and exit codes with exit 0', 
   assert.match(result.stdout, /last nonempty line/i);
   assert.match(result.stdout, /FAIL:.*VERDICT: FAIL/i);
   assert.ok(!result.stdout.includes(ROOT), 'help must not leak the checkout path');
+});
+
+test('a gate source that differs from the base branch blocks before any other validation, with and without --execute', () => {
+  for (const [scenario, file] of [['stale-gate-script', GATE_FILE], ['stale-fingerprint', FINGERPRINT_FILE]]) {
+    for (const extra of [[], ['--execute']]) {
+      withFixture({ scenario }, (fixture) => {
+        const result = runGate(fixture, extra);
+        const output = `${result.stdout}${result.stderr}`;
+        assert.strictEqual(result.status, 2, `${scenario}: ${output}`);
+        assert.match(result.stderr, /^BLOCKED: /);
+        assert.ok(output.includes(file), `${scenario} must name ${file}`);
+        assert.ok(output.includes('9'.repeat(40)), `${scenario} must show the base sha`);
+        assert.match(output, /[a-f0-9]{40}/);
+        assert.match(output, /synced with the base branch/);
+        const all = calls(fixture);
+        assert.ok(!all.some((args) => args[0] === 'pr'), `${scenario} must not reach pr commands`);
+        assert.ok(!all.some((args) => args[0] === 'api' && /check-runs|protection|compare/.test(args[1])),
+          `${scenario} must stop before other validation`);
+        assert.ok(!fs.existsSync(fixture.mergeMarker));
+      });
+    }
+  }
+});
+
+test('a failed or sha-less contents lookup blocks closed', () => {
+  for (const scenario of ['contents-fail', 'contents-no-sha']) {
+    withFixture({ scenario }, (fixture) => {
+      const result = runGate(fixture, ['--execute']);
+      assert.strictEqual(result.status, 2, `${scenario}: ${result.stdout}${result.stderr}`);
+      assert.match(result.stderr, /^BLOCKED: /);
+      assert.ok(result.stderr.includes(GATE_FILE), `${scenario} must name the file`);
+      assert.ok(!fs.existsSync(fixture.mergeMarker));
+    });
+  }
+});
+
+test('a directory-style (array) contents response blocks closed', () => withFixture({ scenario: 'contents-array' }, (fixture) => {
+  const result = runGate(fixture, ['--execute']);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(result.stderr, /^BLOCKED: gate source is stale or unverifiable/);
+  assert.ok(!fs.existsSync(fixture.mergeMarker));
+}));
+
+test('the contents lookup uses the PR base ref, URL-encoded', () => withFixture({ scenario: 'release-base' }, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  const endpoints = calls(fixture).filter((args) => args[0] === 'api').map((args) => args[1]);
+  for (const file of [GATE_FILE, FINGERPRINT_FILE]) {
+    assert.ok(endpoints.includes(`repos/${OWNER_REPO}/contents/${file}?ref=release%2Fx`), `missing encoded lookup for ${file}`);
+  }
+}));
+
+test('matching gate sources look up both files on the PR base ref and still pass', () => withFixture({}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  const endpoints = calls(fixture).filter((args) => args[0] === 'api').map((args) => args[1]);
+  for (const file of [GATE_FILE, FINGERPRINT_FILE]) {
+    assert.ok(endpoints.includes(`repos/${OWNER_REPO}/contents/${file}?ref=develop`), `missing lookup for ${file}`);
+  }
+}));
+
+test('--help documents the base-branch staleness check', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', timeout: 10000 });
+  assert.match(result.stdout, /synced with the base branch/);
 });
 
 run('maintainer-delivery-gate');
