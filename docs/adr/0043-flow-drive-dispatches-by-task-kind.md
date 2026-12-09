@@ -1,6 +1,6 @@
 # Flow Drive dispatches by task kind
 
-Status: accepted (single-file main-context edit rule amended by [ADR-0050](0050-bound-the-main-context-edit-exception.md))
+Status: accepted (single-file main-context edit rule amended by [ADR-0050](0050-bound-the-main-context-edit-exception.md); post-deploy fact-gathering route added by the 2026-12-09 amendment below)
 
 Partially supersedes [ADR-0029](0029-native-flow-drive-and-shared-cli-dispatch-support.md):
 the rule that the current Host and Model perform every step of the task.
@@ -29,7 +29,6 @@ task kind when it has a sub-agent tool and the named role is available:
 | Implementation from a settled spec | `fast-worker` |
 | Code review of the finished change | `diff-review` axes (`code-reviewer` for Standards) |
 | Document review | `doc-reviewer` |
-| Post-deploy read-only fact gathering | `Explore` (or the Host's read-only search agent) on a small model, with an allowlist of read-only commands; the verdict stays in the main context |
 | Live or post-deploy verification | `smoke-tester`, or `qa-executor` for QA batches |
 
 When a role or the sub-agent tool is unavailable, the current Host performs
@@ -49,3 +48,15 @@ the execution policy wins.
   and every row has an inline fallback.
 - Retired invocation options stay retired. The dispatch choice is made by the
   Host from task kind, not by caller flags.
+
+## Amendment 2026-12-09
+
+- **Post-deploy read-only fact gathering has its own route (#1808).** Collecting
+  facts from a deployed target (deployed revision, file hashes, read-only DB
+  inventory, server log grep) goes to `Explore` (or the Host's read-only search
+  agent) on a small model. The brief lists an allowlist of read-only commands,
+  the agent returns facts only, and the PASS/FAIL verdict stays in the main
+  context. This is distinct from scenario-driven live proof, which stays with
+  `smoke-tester` or `qa-executor`. The allowlist is a brief-level constraint,
+  not tool-enforced; when the Host cannot guarantee read-only access, the work
+  stays inline.
