@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# subagent-stop-writer-advisory.sh — advisory for dirty writer worktrees.
+# posttool-agent-writer-advisory.sh — coordinator advice for dirty writer worktrees.
 #
-# Cost: one Git status call; this hook has a five-second SubagentStop timeout.
-# Advisory output uses SubagentStop additionalContext so it reaches the model.
+# Cost: one Git status call; this hook has a five-second PostToolUse timeout.
+# Advisory output is attached to the coordinator's completed Agent/Task call.
 
 set -o pipefail
 
@@ -13,15 +13,14 @@ _HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)" || exit 0
 
 PAYLOAD="$(dhpk_read_payload)"
 WORKTREE="$(extract_top_field cwd "$PAYLOAD")"
-[ -n "$WORKTREE" ] || WORKTREE="$(dhpk_root)"
+[ -n "$WORKTREE" ] || exit 0
 # shellcheck disable=SC2034  # consumed by the sourced project-config loader
 ROOT="$(dhpk_root)"
 . "$_HOOK_DIR/_lib/load-project-config.sh"
 
 [ "$(dhpk_config_profile)" != "minimal" ] || exit 0
 
-ROLE="$(extract_top_field agent_type "$PAYLOAD")"
-[ -n "$ROLE" ] || ROLE="$(extract_top_field subagent_type "$PAYLOAD")"
+ROLE="$(extract_tool_input subagent_type "$PAYLOAD")"
 [ -n "$ROLE" ] || exit 0
 
 ROLE_FILE="$_HOOK_DIR/_lib/writer-roles.txt"
@@ -54,6 +53,6 @@ done <<< "$STATUS"
 CHANGED_PATH_LABEL=paths
 [ "$CHANGED_PATHS" -eq 1 ] && CHANGED_PATH_LABEL=path
 
-CONTEXT="[subagent-stop-writer-advisory] Worktree '$WORKTREE' has $CHANGED_PATHS uncommitted $CHANGED_PATH_LABEL after writer '$ROLE' stopped. Commit the changes, then run node scripts/cli-dispatch/verify-handoff.js --require-committed."
-emit_additional_context "SubagentStop" "$CONTEXT"
+CONTEXT="[writer-advisory] Writer '$ROLE' returned with $CHANGED_PATHS uncommitted $CHANGED_PATH_LABEL in '$WORKTREE'. Review the diff; commit per this project's policy, then run node scripts/cli-dispatch/verify-handoff.js --require-committed."
+emit_additional_context "PostToolUse" "$CONTEXT"
 exit 0
