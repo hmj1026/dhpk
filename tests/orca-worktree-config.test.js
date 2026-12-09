@@ -1,8 +1,9 @@
-const assert = require('node:assert/strict');
+'use strict';
+
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const test = require('node:test');
+const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIRECTORY_ENTRIES = new Set(['.claude/skills', '.claude/commands']);
@@ -18,7 +19,7 @@ test('worktree include entries are literal, ignored, and untracked', () => {
 
   for (const entry of entries) {
     for (const globCharacter of ['*', '?', '[', '!']) {
-      assert.equal(
+      assert.strictEqual(
         entry.includes(globCharacter),
         false,
         `${entry} must be a literal path without ${globCharacter}`,
@@ -29,15 +30,15 @@ test('worktree include entries are literal, ignored, and untracked', () => {
       cwd: ROOT,
       encoding: 'utf8',
     });
-    assert.equal(tracked.status, 0, tracked.stderr);
-    assert.equal(tracked.stdout.trim(), '', `${entry} must not be tracked`);
+    assert.strictEqual(tracked.status, 0, tracked.stderr);
+    assert.strictEqual(tracked.stdout.trim(), '', `${entry} must not be tracked`);
 
     const ignoreTarget = DIRECTORY_ENTRIES.has(entry) ? `${entry}/` : entry;
     const ignored = spawnSync('git', ['check-ignore', '--quiet', '--', ignoreTarget], {
       cwd: ROOT,
       encoding: 'utf8',
     });
-    assert.equal(ignored.status, 0, `${entry} must be gitignored`);
+    assert.strictEqual(ignored.status, 0, `${entry} must be gitignored`);
   }
 });
 
@@ -51,5 +52,7 @@ test('orca.yaml configures npm ci during setup and no archive script', () => {
   assert.ok(lines.some((line) => /^\s+setup:/.test(line)), 'scripts.setup is required');
   assert.ok(lines.some((line) => /^\s+npm ci(\s|$)/.test(line) || /^\s+setup:.*npm ci(\s|$)/.test(line)),
     'scripts.setup must run npm ci');
-  assert.equal(lines.some((line) => /^\s*archive:/.test(line)), false, 'archive must not be set');
+  assert.strictEqual(lines.some((line) => /^\s*archive:/.test(line)), false, 'archive must not be set');
 });
+
+run('orca-worktree-config');
