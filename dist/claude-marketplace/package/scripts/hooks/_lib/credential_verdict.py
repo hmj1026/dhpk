@@ -1,5 +1,8 @@
 """The credential guard's single decision type; every Verdict is built here."""
 
+import functools
+import posixpath
+import re
 import shlex
 from dataclasses import dataclass
 
@@ -27,7 +30,6 @@ DIRECTORY_SEARCH = 'to search a directory in a git repository, use git grep -n P
 TRANSFORMED_COMMAND = 'command word %s built from a visible value the guard cannot resolve'
 TRANSFORMED_COMMAND_RECOVERY = 'write the command name literally, or assign the whole command line to a variable without transforming it.'
 OPAQUE_EXPANSION = 'write the file name as one literal word, or assign the variable earlier in the same command so its value is visible.'
-# For a Reader's read targets, where a search can replace the wildcard; input files keep LITERAL_TARGETS.
 TARGET_SEARCH = '%s; %s.' % (LITERAL_TARGETS, DIRECTORY_SEARCH)
 
 
@@ -56,9 +58,77 @@ class Verdict:
         return '%s; %s' % (reason, self.hint)
 
 
-def _exclusion_clause(syntax):
+# A longer pasteable list is dropped in favour of the generic clause (#1812).
+MAX_ARGUMENTS_CHARS = 1200
+_SHELL_UNSAFE = frozenset('"$`\\!\'')
+
+
+@functools.lru_cache(maxsize=8192)
+def normalize_path(path):
+    """Canonical slash-collapsed POSIX path shared by the matcher and exclusion coverage check."""
+    return posixpath.normpath(re.sub('/+', '/', path))
+
+
+def final_segment(pattern):
+    """The normalized final path segment the guard's coverage check compares an exclusion against, or '' when none."""
+    name = posixpath.basename(normalize_path(pattern))
+    return '' if name in ('', '.', '..') else name
+
+
+def _expressible(name):
+    """A name an exclusion can carry: non-empty, not a dot segment, not wildcard-only, no control characters."""
+    return bool(name) and name not in ('.', '..') and not set(name) <= set('*?') and name.isprintable()
+
+
+def inexpressible_patterns(syntax, patterns):
+    """Patterns whose final segment cannot be written as a safe exclusion argument."""
+    if not syntax:
+        return []
+    return [p for p in patterns if not _expressible(final_segment(p))]
+
+
+def exclusion_arguments(syntax, patterns):
+    """Pasteable exclusion arguments in the Reader's `syntax`, or '' when none fit.
+
+    The guard recognises an exclusion by the pattern's final path segment, so that
+    is what each argument carries; this only words an existing requirement. The
+    whole list is omitted when any pattern has no safe expression, because a
+    partial list would not satisfy the guard.
+    """
+    if not syntax or not patterns or inexpressible_patterns(syntax, patterns):
+        return ''
+    head, template = syntax.split('"', 1)
+    template = template[:-1]
+    names = []
+    for pattern in patterns:
+        name = final_segment(pattern)
+        if name and name not in names:
+            names.append(name)
+    arguments = []
+    for name in names:
+        value = template.replace('pattern', name, 1)
+        quoted = shlex.quote(value) if _SHELL_UNSAFE & set(name) else '"%s"' % value
+        arguments.append(head + quoted)
+    joined = ' '.join(arguments)
+    return joined if len(joined) <= MAX_ARGUMENTS_CHARS else ''
+
+
+def tracked_directory_search(arguments_shown=True):
+    needed = 'the exclusion arguments' if arguments_shown else 'an exclusion for every default and custom credential pattern'
+    return DIRECTORY_SEARCH + ' (tracked files only; untracked directories need %s)' % needed
+
+
+def _exclusion_clause(syntax, arguments='', inexpressible=()):
     clause = 'exclude every default and custom credential pattern'
-    return '%s with %s' % (clause, syntax) if syntax else clause
+    if not syntax:
+        return clause
+    clause = '%s with %s' % (clause, syntax)
+    if arguments:
+        return '%s (pasteable: %s)' % (clause, arguments)
+    if inexpressible:
+        names = ', '.join(ascii(p) for p in inexpressible)
+        return '%s (pattern %s cannot be expressed as an exclusion argument; target explicit non-protected files instead)' % (clause, names)
+    return clause
 
 
 def allow():
@@ -84,10 +154,10 @@ def ambiguous(detail='', recovery=None, glob_target=None, glob_cwd=None):
     return Verdict(AMBIGUOUS_TARGET, detail, recovery or LITERAL_TARGETS + '.', glob_target, glob_cwd)
 
 
-def recursive_unproven(syntax, detail='', recovery=None):
+def recursive_unproven(syntax, detail='', recovery=None, arguments='', inexpressible=()):
     """`recovery` is Reader-specific advice that replaces the default hint."""
     return Verdict(RECURSIVE_UNPROVEN, detail, recovery or
-                   '%s, or target explicit non-protected files.' % _exclusion_clause(syntax))
+                   '%s, or target explicit non-protected files.' % _exclusion_clause(syntax, arguments, inexpressible))
 
 
 def inspection_failure(detail=''):
