@@ -3,6 +3,7 @@
 .dhpk-projection-*
 
 # Host runtime artifacts (Claude Code)
+CLAUDE.local.md
 .claude/artifacts/
 .claude/worktrees/
 .claude/cache/

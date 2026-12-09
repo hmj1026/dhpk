@@ -1,0 +1,5 @@
+CLAUDE.local.md
+.claude/settings.local.json
+openspec/config.yaml
+.claude/skills
+.claude/commands
