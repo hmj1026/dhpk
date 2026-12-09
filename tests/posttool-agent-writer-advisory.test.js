@@ -8,7 +8,7 @@ const { performance } = require('node:perf_hooks');
 const { test, run, assert } = require('./_lib/tinytest');
 const { ROOT, mkRepo, rmRepo, runHook } = require('./_lib/hookharness');
 
-const HOOK = 'subagent-stop-writer-advisory.sh';
+const HOOK = 'posttool-agent-writer-advisory.sh';
 const REAL_GIT = process.env.PATH.split(path.delimiter)
   .map((entry) => path.join(entry, 'git'))
   .find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
@@ -57,10 +57,16 @@ function runAdvisory(repo, {
   hookFile = HOOK,
   projectDir = repo,
   payloadCwd = repo,
+  runInBackground = false,
+  toolResponse,
   timeout = 5000,
 } = {}) {
   return runHook(hookFile, {
-    payload: { agent_type: role, cwd: payloadCwd },
+    payload: {
+      tool_input: { subagent_type: role, ...(runInBackground ? { run_in_background: true } : {}) },
+      cwd: payloadCwd,
+      ...(toolResponse === undefined ? {} : { tool_response: toolResponse }),
+    },
     cwd: repo,
     projectDir,
     profile,
@@ -69,15 +75,17 @@ function runAdvisory(repo, {
   });
 }
 
-function assertAdvice(result, repo, changedCount) {
+function assertAdvice(result, repo, changedCount, role = 'dhpk:fast-worker') {
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(result.stderr, '');
   const output = JSON.parse(result.stdout);
-  assert.strictEqual(output.hookSpecificOutput.hookEventName, 'SubagentStop');
+  assert.strictEqual(output.hookSpecificOutput.hookEventName, 'PostToolUse');
   const context = output.hookSpecificOutput.additionalContext;
-  assert.ok(context.includes(repo), context);
-  assert.match(context, new RegExp(changedCount + " uncommitted paths? after writer '[^']+' stopped", 'i'));
-  assert.match(context, /commit the changes, then run/i);
+  const changedPathLabel = changedCount === 1 ? 'path' : 'paths';
+  assert.strictEqual(context, `[writer-advisory] Worktree '${repo}' has ${changedCount} uncommitted ${changedPathLabel} after writer '${role}' returned (changes may predate the writer). Review the diff; commit per this project's policy, then run node scripts/cli-dispatch/verify-handoff.js --require-committed.`);
+  assert.match(context, /Review the diff; commit per this project's policy/i);
+  assert.doesNotMatch(context, /commit the changes/i);
+  assert.doesNotMatch(context, /subagent.*commit|commit.*subagent/i);
   assert.match(context, /verify-handoff\.js --require-committed/);
 }
 
@@ -87,11 +95,11 @@ function assertSilent(result) {
   assert.strictEqual(result.stderr, '');
 }
 
-function assertOneStatusCall(logPath) {
+function assertOneStatusCall(logPath, worktree) {
   const calls = fs.readFileSync(logPath, 'utf8').trim().split('\n').filter(Boolean);
   assert.strictEqual(calls.length, 1, 'the advisory should make only one Git call');
   assert.match(calls[0], /^GIT_OPTIONAL_LOCKS=0 /, calls[0]);
-  assert.match(calls[0], /(^| )status( |$)/, calls[0]);
+  assert.ok(calls[0].includes(`-C ${worktree} status --porcelain=v1 --untracked-files=all`), calls[0]);
 }
 
 function copyHooksWithRoles(roles) {
@@ -135,8 +143,8 @@ test('modified tracked file adds one additional-context advisory with the worktr
     const result = runAdvisory(repo, { env: shim.env });
     const elapsed = performance.now() - started;
     assertAdvice(result, repo, 1);
-    assertOneStatusCall(shim.log);
-    assert.ok(elapsed < 5000, 'hook exceeded its declared five-second SubagentStop budget');
+    assertOneStatusCall(shim.log, repo);
+  assert.ok(elapsed < 5000, 'hook exceeded its declared five-second PostToolUse budget');
   } finally {
     rmRepo(repo);
     fs.rmSync(shim.dir, { recursive: true, force: true });
@@ -168,6 +176,16 @@ test('a clean worktree produces no output', () => {
   const repo = committedRepo();
   try {
     assertSilent(runAdvisory(repo));
+  } finally {
+    rmRepo(repo);
+  }
+});
+
+test('a background writer launch with a dirty worktree produces no output', () => {
+  const repo = committedRepo();
+  try {
+    fs.writeFileSync(path.join(repo, 'tracked.txt'), 'changed\n');
+    assertSilent(runAdvisory(repo, { runInBackground: true }));
   } finally {
     rmRepo(repo);
   }
@@ -247,6 +265,40 @@ test('the hook checks payload cwd for dirt and names that path when project root
   }
 });
 
+test('the hook checks tool_response.worktreePath when it differs from a clean payload cwd', () => {
+  const cwdRepo = committedRepo();
+  const worktree = committedRepo();
+  try {
+    fs.writeFileSync(path.join(worktree, 'tracked.txt'), 'changed\n');
+    const result = runAdvisory(cwdRepo, {
+      payloadCwd: cwdRepo,
+      toolResponse: { worktreePath: worktree },
+    });
+    assertAdvice(result, worktree, 1);
+    const context = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
+    assert.ok(!context.includes(cwdRepo), context);
+  } finally {
+    rmRepo(cwdRepo);
+    rmRepo(worktree);
+  }
+});
+
+test('the hook accepts tool_response.worktree_path for an isolated worktree', () => {
+  const cwdRepo = committedRepo();
+  const worktree = committedRepo();
+  try {
+    fs.writeFileSync(path.join(worktree, 'tracked.txt'), 'changed\n');
+    const result = runAdvisory(cwdRepo, {
+      payloadCwd: cwdRepo,
+      toolResponse: { worktree_path: worktree },
+    });
+    assertAdvice(result, worktree, 1);
+  } finally {
+    rmRepo(cwdRepo);
+    rmRepo(worktree);
+  }
+});
+
 test('minimal profile from CLAUDE_PROJECT_DIR silences advisory for another dirty payload cwd', () => {
   const project = committedRepo();
   const worktree = committedRepo();
@@ -263,7 +315,7 @@ test('minimal profile from CLAUDE_PROJECT_DIR silences advisory for another dirt
 test('the hook and Bash guard classify roles identically after normalizing the shared role file', () => {
   const repo = committedRepo();
   const copied = copyHooksWithRoles('fast-worker\r\n\r\n  zz-writer  \r\n#comment-role\r\n');
-  const hookFile = path.join(copied.hooksDir, HOOK);
+      const hookFile = path.join(copied.hooksDir, HOOK);
   const guardFile = path.join(copied.hooksDir, 'pre-bash-guard.sh');
   try {
     fs.writeFileSync(path.join(repo, 'tracked.txt'), 'changed\n');
@@ -274,7 +326,7 @@ test('the hook and Bash guard classify roles identically after normalizing the s
       ['outside-role', false],
     ]) {
       const hookResult = runAdvisory(repo, { role, hookFile, projectDir: repo });
-      if (isWriter) assertAdvice(hookResult, repo, 1);
+      if (isWriter) assertAdvice(hookResult, repo, 1, role);
       else assertSilent(hookResult);
 
       const guardResult = runHook(guardFile, {
@@ -292,4 +344,4 @@ test('the hook and Bash guard classify roles identically after normalizing the s
   }
 });
 
-run('subagent-stop-writer-advisory');
+run('posttool-agent-writer-advisory');

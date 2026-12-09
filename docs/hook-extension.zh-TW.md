@@ -14,11 +14,11 @@ optional events 預設不註冊，也不會悄悄啟用。
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | 專案選用 `block` 時，連續驗證失敗後暫停原生編輯 |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety 加 Git branch-safety gate |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | 記錄驗證通過與相符的唯讀恢復證據 |
+| `PostToolUse(Agent\|Task)` | `posttool-agent-writer-advisory.sh` | 設定的 writer 返回且檢查的 worktree 有未提交或未追蹤變更時，透過 additionalContext 提醒 coordinator；tool response 提供 isolated worktree 路徑時檢查該路徑，否則檢查 coordinator cwd，並略過背景 agent 啟動；standard/strict 啟用，minimal 停用 |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | 記錄連續驗證失敗；預設僅提示，可選擇阻擋編輯 |
 | `SessionStart` | `session-start.sh` | 核心輸出固定的 dispatch delta（最多 6 行）；技術棧 module 由 dhpk-stacks 的 SessionStart 驗證並啟用 |
 | `SubagentStop` | `validation-diagnostics.js` | 清理已停止 subagent 的 validation-diagnostics state；主 session 會被忽略 |
 | `SubagentStop` | `subagent-stop-verify.sh` | 清理已停止 fast-worker 的 liveness state；並將每個 subagent 的 model（transcript 最後一則 assistant 的 model）與 effort（hook 輸入值，可能是 session 層級）附加寫入 `.claude/artifacts/sessions/subagent-dispatch.jsonl`，不產生任何輸出 |
-| `SubagentStop` | `subagent-stop-writer-advisory.sh` | 透過 additionalContext 提醒 orchestrator：writer 停止時若 worktree 有未提交或未追蹤變更，先請 writer 提交，再執行 handoff verifier；standard/strict 啟用，minimal 停用 |
 
 `session-start.sh` 輸出一段固定的核心 dispatch delta：最多 6 行靜態文字，
 只寫與預設不同的規則並連結 `rules/model-economics.md`，不重述其中的 tier 表。
@@ -143,7 +143,7 @@ helper 不執行 PHP 或 source 檔案。遭阻擋時可在支援的情況下使
 的信任不在此界線內。測試應使用假資料；本機 hook 測試不能證明 Claude parent 或
 subagent 實際啟動了 hook。
 
-此 advisory 只執行一次 git status，SubagentStop hook timeout 為五秒。沒有 SubagentStop 事件的 Host，其此項 capability 記為 UNAVAILABLE。
+writer advisory 只執行一次 git status，PostToolUse Agent/Task hook timeout 為五秒。沒有 PostToolUse Agent/Task matching 的 Host，其此項 capability 記為 UNAVAILABLE。
 
 ## Bash 外層上限
 

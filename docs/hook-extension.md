@@ -15,11 +15,11 @@ them; optional events are not registered by default and are not silently active.
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | pause native edits after repeated validation failures when a project opts into `block` |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety plus Git branch-safety gates |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | record validation passes and correlated successful read-only recovery evidence |
+| `PostToolUse(Agent\|Task)` | `posttool-agent-writer-advisory.sh` | attach coordinator-only advice when a configured writer returns and the checked worktree is dirty; check the isolated worktree path when the tool response provides one, otherwise the coordinator cwd, and skip background agent launches; enabled for standard and strict, suppressed by minimal |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | latch repeated validation failures; advisory by default, optionally edit-blocking |
 | `SessionStart` | `session-start.sh` | core dispatch delta (at most 6 lines); stack module validation and activation run in the dhpk-stacks SessionStart hook |
 | `SubagentStop` | `validation-diagnostics.js` | clean up the stopped subagent's validation-diagnostics state; ignored for the main session |
 | `SubagentStop` | `subagent-stop-verify.sh` | clean up stopped fast-worker liveness state; append each subagent's model (last transcript assistant model) and effort (hook-input value, may be session-level) to `.claude/artifacts/sessions/subagent-dispatch.jsonl` with no output |
-| `SubagentStop` | `subagent-stop-writer-advisory.sh` | advise the orchestrator through additionalContext when a writer stops with uncommitted or untracked changes; enabled for standard and strict, suppressed by minimal |
 
 `session-start.sh` prints one fixed core dispatch delta: at
 most 6 static lines that state only the rules that differ from the defaults and
@@ -27,8 +27,9 @@ link to `rules/model-economics.md`, without restating its tier table. It does no
 create snapshots, probe Docker, inspect install health, or emit any other
 orchestration advice.
 
-The advisory uses one git status call under a five-second event timeout.
-Hosts without SubagentStop report this capability as UNAVAILABLE.
+The writer advisory uses one git status call under a five-second PostToolUse
+Agent/Task timeout. Hosts without PostToolUse Agent/Task matching report this
+capability as UNAVAILABLE.
 
 ## Credential read protection
 

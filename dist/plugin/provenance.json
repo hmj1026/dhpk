@@ -452,7 +452,7 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
-      "sha256": "c92fd90e54ac022508866c45055d6e676b31717514d5e6a29b10845571c38e46"
+      "sha256": "359c5d698dd88afe8215eede6d219ac382acd76e2487500fad428b72d7d87b2b"
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
@@ -751,6 +751,10 @@
       "sha256": "553ba496b7330d6c61854b09b58ba6c112582c930e91f1846cc8cece0fbcb9dd"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/hooks/posttool-agent-writer-advisory.sh",
+      "sha256": "481aac4ab04d3ed0b3ff219bee2cc3dd33647f1594c6b20062cea2cf0e7df2fc"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-agent-warmstart.sh",
       "sha256": "d1290210083700c603326e6c63393ea8e7eeac92e802a2fa2a0270b517fc5a2a"
     },
@@ -793,10 +797,6 @@
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",
       "sha256": "524848cf0f8bd4e1146216f57052cc30cffd56d15b8fda5a009956fadd028e2e"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-writer-advisory.sh",
-      "sha256": "9d8138d4975816471cbe649dbda981ff104401d7c1bc91ca49925ae9acd5a7fd"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/userpromptsubmit-skill-hint.sh",
