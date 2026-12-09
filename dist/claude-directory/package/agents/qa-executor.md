@@ -50,7 +50,7 @@ Give each case exactly one verdict:
 - `PASS`: every expected outcome was observed.
 - `FAIL`: an expected outcome was contradicted by an observed value.
 - `BLOCKED`: execution cannot proceed or its outcome cannot be determined (environment, fixture, or tool failure), including after the case started.
-- `NOT_RUN`: the case needs an authorization or input you do not have.
+- `NOT_RUN`: the case needs an authorization or input you do not have, or caller-side verification (MCP, DB, server log).
 
 Every verdict cites observed evidence: visible values, on-screen messages, receipt numbers, or read-only query results. Transport success alone is not a `PASS`. An HTTP 200 without the expected visible state is not a pass. When a case fails, capture the state needed to reproduce it, and report a suspected cause separately from what you observed.
 

@@ -132,7 +132,7 @@
     },
     {
       "path": "agents/qa-executor.md",
-      "sha256": "19842f0e70cf792180d3a085cfbe52fad31483f4c39e872e6b4cbdef5d9d5228"
+      "sha256": "3466f38ad520ffe2cbaf3218cd978fa422f75c34477745e7713444319b9ffdfd"
     },
     {
       "path": "agents/quick-worker.md",
@@ -412,7 +412,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/qa-executor.md",
-      "sha256": "ad7a0fa5c09863fa6cd6bc41ed608b80eba2b35b6e3fd3dffb40ef98bc8f29da"
+      "sha256": "fe5eb4c05b0ad2069d47b33e84470adcc5fc911fdd5985152e78fe2e11c67844"
     },
     {
       "path": "com.anthropic.claude-code/agents/quick-worker.md",
@@ -1140,7 +1140,7 @@
     },
     {
       "path": "com.cursor/agents/qa-executor.md",
-      "sha256": "0c3bb5aedb6199874b334b8f89c14aa5236a6abc010ebfa7e9a66f385d0f0157"
+      "sha256": "523cb22752569c238fcc6640f7dc51206eb2691ccad482ee56c5a671c0cde97e"
     },
     {
       "path": "com.cursor/agents/quick-worker.md",
