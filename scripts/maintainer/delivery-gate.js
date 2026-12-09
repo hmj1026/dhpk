@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -14,6 +15,8 @@ Read-only validation accepts draft PRs and reports their status; --execute requi
 Mark a draft PR ready before running with --execute.
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
+Validation first blocks when this script or scripts/lib/content-fingerprint.js differs from the PR base branch on GitHub;
+run the gate from a checkout synced with the base branch (a PR that edits the gate is gated from such a checkout).
 
 Flags:
   --repo      GitHub owner/name
@@ -213,9 +216,32 @@ function checkHosted(repo, head, required) {
   }
 }
 
+// The gate's own sources; a checkout behind the base branch would apply old rules silently (#1818).
+const GATE_SOURCES = Object.freeze(['scripts/maintainer/delivery-gate.js', 'scripts/lib/content-fingerprint.js']);
+
+function gitBlobSha(file) {
+  const bytes = fs.readFileSync(file);
+  return crypto.createHash('sha1').update(Buffer.concat([Buffer.from(`blob ${bytes.length}\0`), bytes])).digest('hex');
+}
+
+function baseBlobSha(repo, file, baseRef) {
+  try { return api(`repos/${repo}/contents/${file}?ref=${baseRef}`)?.sha ?? null; } catch { return null; }
+}
+
+function requireCurrentGate(repo, baseRef) {
+  requireGate(nonempty(baseRef), 'PR base ref unavailable; cannot verify the gate is current');
+  for (const file of GATE_SOURCES) {
+    const local = gitBlobSha(path.join(__dirname, '..', '..', file));
+    const remote = baseBlobSha(repo, file, baseRef);
+    requireGate(typeof remote === 'string' && remote === local,
+      `gate source is stale or unverifiable: ${file} (local blob ${local}, ${baseRef} blob ${remote ?? 'unavailable'}); run the gate from a checkout synced with the base branch`);
+  }
+}
+
 function validate(opts) {
-  const evidence = evidenceFor(opts);
   const pull = pullFor(opts);
+  requireCurrentGate(opts['--repo'], pull?.base?.ref);
+  const evidence = evidenceFor(opts);
   requireGate(pull?.number === Number(opts['--pr']) && pull.state === 'open' && pull.merged === false &&
     pull.base?.ref === 'develop', 'PR must be OPEN targeting develop');
   requireGate(pull.draft === true || pull.draft === false, 'PR draft status unavailable');
