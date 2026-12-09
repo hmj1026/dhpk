@@ -42,4 +42,40 @@ test('agent index lists doc-updater and qa-executor as sonnet, not haiku', () =>
   assert.ok(/doc-updater/.test(sonnetLine) && /qa-executor/.test(sonnetLine), sonnetLine);
 });
 
+// #1810: qa-executor and smoke-tester have no MCP tools, so DB and server-log
+// verification belongs to the caller; both roles report keys for that lookup.
+const NO_MCP = /no MCP/i;
+const CALLER_VERIFIES = /caller[^.\n]*(DB|database)[^.\n]*server[- ]log|(DB|database)[^.\n]*server[- ]log[^.\n]*caller/i;
+
+for (const agent of ['qa-executor', 'smoke-tester']) {
+  test(`${agent} states no MCP and caller-owned DB/log verification`, () => {
+    const src = read(`agents/${agent}.md`);
+    const description = /^description:\s*(.*)$/m.exec(src)[1];
+    assert.match(description, NO_MCP);
+    assert.match(src.slice(src.indexOf('\n---', 4)), NO_MCP);
+    assert.match(src, CALLER_VERIFIES);
+  });
+  test(`${agent} return format lists caller-verification keys`, () => {
+    const ret = read(`agents/${agent}.md`).split('## Return format')[1];
+    assert.ok(ret, 'Return format section');
+    assert.match(ret, /\*\*Caller-verification keys:\*\*/);
+  });
+  test(`agent index entry for ${agent} carries the no-MCP limitation`, () => {
+    const row = read('agents/INDEX.md').split('\n')
+      .find((l) => l.startsWith(`| [${agent}](`));
+    assert.match(row, NO_MCP);
+  });
+}
+
+test('smoke-tester keeps its Verdict first-line contract', () => {
+  assert.match(read('agents/smoke-tester.md'),
+    /first line must be exactly `Verdict: PASS` or `Verdict: FAIL`/);
+});
+
+test('implementation dispatch routing names the no-MCP limitation', () => {
+  const src = read('skills/flow-guide/references/implementation-dispatch.md');
+  const line = src.split('\n').find((l) => l.includes('live manual QA execution (DEV QA)'));
+  assert.match(line, NO_MCP);
+});
+
 run('dispatch-tier-contract');
