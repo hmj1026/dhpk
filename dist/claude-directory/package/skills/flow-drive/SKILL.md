@@ -61,7 +61,7 @@ architect role, not decided inside the task.
 | Implementation from a settled spec | `fast-worker` |
 | Review of the finished code change | `diff-review` (Standards via `code-reviewer`, Spec against the task) |
 | Document review | `doc-reviewer` |
-| Post-deploy read-only fact gathering (deployed revision, file hashes, read-only DB inventory, server log grep) | `Explore` (or the Host's read-only search agent) on a small model; the brief lists an allowlist of permitted read-only commands, the agent returns facts only, and the PASS/FAIL verdict stays in the main context |
+| Post-deploy read-only fact gathering (deployed revision, file hashes, read-only DB inventory, server log grep) | `Explore` (or the Host's read-only search agent) on a small model; the brief lists an allowlist of permitted read-only commands, the agent returns facts only, and the PASS/FAIL verdict stays in the main context; not scenario-driven live proof (for setup/trigger/expected-outcome checks use the row below); the allowlist is a brief-level constraint, not tool-enforced, so read-only DB access must come from a read-only account or the bash guard, and when the Host cannot guarantee read-only access the work stays inline in the main context |
 | Live or post-deploy verification | `smoke-tester`; `qa-executor` for QA case batches |
 
 Before any implementation dispatch for the task, small lookups whose target is
