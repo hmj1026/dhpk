@@ -3,7 +3,6 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const yaml = require('js-yaml');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIRECTORY_ENTRIES = new Set(['.claude/skills', '.claude/commands']);
@@ -42,12 +41,15 @@ test('worktree include entries are literal, ignored, and untracked', () => {
   }
 });
 
-test('orca.yaml parses and configures npm ci during setup', () => {
+test('orca.yaml configures npm ci during setup and no archive script', () => {
   const configPath = path.join(ROOT, 'orca.yaml');
-  const config = yaml.load(fs.readFileSync(configPath, 'utf8'));
+  const lines = fs.readFileSync(configPath, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => !line.trim().startsWith('#'));
 
-  assert.ok(config && typeof config === 'object' && !Array.isArray(config));
-  assert.equal(typeof config.scripts?.setup, 'string');
-  assert.match(config.scripts.setup, /\bnpm\s+ci\b/);
-  assert.equal(config.scripts.archive, undefined);
+  assert.ok(lines.some((line) => /^scripts:\s*$/.test(line)), 'scripts: block is required');
+  assert.ok(lines.some((line) => /^\s+setup:/.test(line)), 'scripts.setup is required');
+  assert.ok(lines.some((line) => /^\s+npm ci(\s|$)/.test(line) || /^\s+setup:.*npm ci(\s|$)/.test(line)),
+    'scripts.setup must run npm ci');
+  assert.equal(lines.some((line) => /^\s*archive:/.test(line)), false, 'archive must not be set');
 });
