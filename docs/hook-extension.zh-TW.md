@@ -66,8 +66,11 @@ component 的全域精確 basename exclusion 或 `*` 可作此證明；ignore、
 替換。含歧義的 delimiter、同一行多個 heredoc 與內文續行會採保守阻擋；heredoc
 前後命令及受保護的寫入目標仍受原有 gate 檢查。遞迴搜尋可使用
 `rg --glob '!pattern'` 或 `grep --exclude='pattern'` 排除所有預設與自訂保護規則，
-或指定明確的非保護檔案。含萬用字元或動態值的目標會以 ambiguous read target 阻擋；
-請逐一列出檔案，或用 `git grep -n PATTERN -- <directory>` 搜尋目錄。提示只列出
+或指定明確的非保護檔案。目錄樹大到無法在掃描上限內確認時，阻擋訊息會列出預設與
+已設定規則的完整排除參數（以各規則最後一段路徑表示），可直接貼上使用。含萬用字元
+或動態值的目標會以 ambiguous read target 阻擋；請逐一列出檔案，或用
+`git grep -n PATTERN -- <directory>` 搜尋目錄（僅涵蓋已追蹤檔案，未追蹤的目錄
+需改用排除參數）。提示只列出
 shell 寫法，不建議 session 可能沒有的 agent 工具。
 
 ### git 讀取

@@ -84,9 +84,13 @@ multiple heredocs on one line, and continued body lines fail closed. Commands
 and protected write targets around the heredoc remain subject to their gates.
 For recursive searches, use `rg --glob '!pattern'` or `grep --exclude='pattern'`
 for every default and custom protected pattern, or target explicit
-non-protected files. A wildcard or dynamic target blocks as an ambiguous read
+non-protected files. When a directory tree is too large to scan within the
+bounds, the block message lists the exact exclusion arguments for the default
+and configured patterns, each by its final path segment, so they can be pasted
+as written. A wildcard or dynamic target blocks as an ambiguous read
 target; name the files literally, or search a directory with
-`git grep -n PATTERN -- <directory>`. Hints name only shell forms, never an
+`git grep -n PATTERN -- <directory>` (tracked files only; untracked directories
+need the exclusion arguments). Hints name only shell forms, never an
 agent tool that the session may not have.
 
 ### Git reads

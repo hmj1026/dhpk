@@ -129,7 +129,11 @@ syntax only for the Reader that was used: `--glob "!pattern"` for `rg` and
 `--exclude="pattern"` for `grep`. Readers that do not recurse SHALL get no
 exclusion syntax. Every such hint SHALL mention default and custom credential
 patterns where exclusion syntax is given, and SHALL say Grep/Read may be used if
-available.
+available. A `recursive_unproven` hint for `rg` or `grep` SHALL also list the
+pasteable exclusion arguments for the default and configured patterns (each by
+its final path segment) when the list fits within 1200 characters, and the
+accompanying `git grep` advice SHALL state that it covers tracked files only; the
+verdict itself is unchanged.
 
 #### Scenario: rg hint
 

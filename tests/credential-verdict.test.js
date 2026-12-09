@@ -182,6 +182,8 @@ with tempfile.TemporaryDirectory() as root:
         res = analyze(command, [], root)
         assert res.kind == v.RECURSIVE_UNPROVEN, (command, res)
         assert syntax in res.hint and 'git grep -n PATTERN -- <directory>' in res.hint, (command, res.hint)
+        # (#1812) git grep covers tracked files only; the pasteable exclusion arguments are the route for untracked trees.
+        assert 'tracked files only' in res.hint and '(pasteable: ' in res.hint and {'--glob': '--glob "!.env"', '--exclude': '--exclude=".env"'}[syntax] in res.hint, (command, res.hint)
 
     git_res = analyze('git grep -n needle', [], root)
     assert git_res.kind == v.RECURSIVE_UNPROVEN
@@ -192,6 +194,13 @@ with tempfile.TemporaryDirectory() as root:
         assert res.kind == v.RECURSIVE_UNPROVEN, (command, res)
         assert syntax in res.hint and 'explicit non-protected files' in res.hint, (command, res.hint)
         assert 'git grep' not in res.hint, (command, res.hint)
+
+    # (#1812) The pasteable list is bounded; an oversized list falls back to the generic clause.
+    assert v.exclusion_arguments('--glob "!pattern"', ['a%d' % i for i in range(30)]) != ''
+    long_list = v.exclusion_arguments('--glob "!pattern"', ['custom%04d' % i for i in range(400)])
+    assert long_list == '', len(long_list)
+    assert '(pasteable' not in v.recursive_unproven('--glob "!pattern"', '', None, long_list).hint
+    assert v.exclusion_arguments(None, ['.env']) == ''
 
     cp_remote = analyze('ssh host "cp -r dir out"', [], root)
     assert cp_remote.kind == v.RECURSIVE_UNPROVEN

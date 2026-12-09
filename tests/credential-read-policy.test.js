@@ -1,6 +1,6 @@
 'use strict';
 
-const { run, assert } = require('./_lib/tinytest');
+const { run, assert, test: plainTest } = require('./_lib/tinytest');
 const { batchTest: test } = require('./_lib/hookreplay');
 const { runHook: runHookAt, ROOT } = require('./_lib/hookharness');
 const fs = require('node:fs');
@@ -985,5 +985,83 @@ for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
     });
   }
 }
+
+// (#1812) A tree the bounded scan cannot finish blocks as recursive_unproven; the
+// block must hand the caller the exact exclusion arguments for the effective patterns.
+const DEFAULT_PATTERNS = ['.env', '.env.*', 'my.cnf', 'debian.cnf', '*.pem', 'id_rsa*', 'credentials*'];
+const HINT_CWD = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-credential-hint-')));
+process.on('exit', () => fs.rmSync(HINT_CWD, { recursive: true, force: true }));
+let hintFixtures;
+function hintTrees() {
+  if (hintFixtures) return hintFixtures;
+  const small = path.join(HINT_CWD, 'small');
+  fs.mkdirSync(small);
+  fs.writeFileSync(path.join(small, 'spec.md'), 'synthetic');
+  const big = path.join(HINT_CWD, 'big');
+  for (let d = 0; d < 21; d += 1) {
+    const dir = path.join(big, `d${d}`);
+    fs.mkdirSync(dir, { recursive: true });
+    for (let f = 0; f < 1000; f += 1) fs.writeFileSync(path.join(dir, `f${f}.md`), '');
+  }
+  hintFixtures = { small, big };
+  return hintFixtures;
+}
+const hintBash = (command, patterns) => runHookAt('pre-bash-guard.sh', {
+  cwd: HINT_CWD,
+  payload: { tool_input: { command } },
+  env: patterns ? { CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS: JSON.stringify(patterns) } : {},
+  deleteEnv: patterns ? [] : ['CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS'],
+  timeout: 60000,
+});
+const pasteable = (stderr) => {
+  const match = /\(pasteable: (.*?)\)/.exec(stderr);
+  assert.ok(match, `no pasteable arguments in: ${stderr}`);
+  return match[1];
+};
+
+plainTest('rg block on an unscannable tree lists the default exclusion arguments and the pasted command is allowed (#1812)', () => {
+  hintTrees();
+  const blockedRun = hintBash('rg -n -l foo big');
+  assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+  assert.match(blockedRun.stderr, /entry limit|time limit/);
+  for (const pattern of DEFAULT_PATTERNS) assert.ok(blockedRun.stderr.includes(`--glob "!${pattern}"`), `${pattern}: ${blockedRun.stderr}`);
+  const rebuilt = hintBash(`rg -n -l foo ${pasteable(blockedRun.stderr)} big`);
+  assert.strictEqual(rebuilt.status, 0, rebuilt.stderr);
+});
+
+plainTest('rg block lists custom patterns and the pasted command is allowed (#1812)', () => {
+  hintTrees();
+  for (const patterns of [['*.secret'], ['secrets/**'], ['**/*.key']]) {
+    const blockedRun = hintBash('rg -n -l foo big', patterns);
+    assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+    const args = pasteable(blockedRun.stderr);
+    for (const pattern of DEFAULT_PATTERNS) assert.ok(args.includes(`--glob "!${pattern}"`), `${pattern}: ${args}`);
+    const custom = path.posix.basename(patterns[0]);
+    assert.ok(args.includes(`--glob "!${custom}"`), `${patterns[0]}: ${args}`);
+    const rebuilt = hintBash(`rg -n -l foo ${args} big`, patterns);
+    assert.strictEqual(rebuilt.status, 0, `${patterns[0]}: ${rebuilt.stderr}`);
+  }
+});
+
+plainTest('grep block uses the --exclude form and the pasted command is allowed (#1812)', () => {
+  hintTrees();
+  const blockedRun = hintBash('grep -rn foo big', ['*.secret']);
+  assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+  const args = pasteable(blockedRun.stderr);
+  for (const pattern of [...DEFAULT_PATTERNS, '*.secret']) assert.ok(args.includes(`--exclude="${pattern}"`), `${pattern}: ${args}`);
+  assert.ok(!args.includes('--glob'), args);
+  const rebuilt = hintBash(`grep -rn foo ${args} big`, ['*.secret']);
+  assert.strictEqual(rebuilt.status, 0, rebuilt.stderr);
+});
+
+plainTest('a small tree without protected files stays allowed with and without custom patterns (#1812, #1219)', () => {
+  hintTrees();
+  for (const patterns of [null, ['*.secret'], ['secrets/**']]) {
+    for (const command of ['rg -n foo small', 'grep -rn foo small']) {
+      const result = hintBash(command, patterns);
+      assert.strictEqual(result.status, 0, `${command} ${JSON.stringify(patterns)}: ${result.stderr}`);
+    }
+  }
+});
 
 run('credential-read-policy');
