@@ -30,7 +30,9 @@ Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals 
   local     {headSha, status: "PASS", command, logPath}
   review    {headSha, status: "APPROVE", reviewers: [non-empty strings], reportPath}
   metadata  {title, bodySha256: 64 hex characters}
-  logPath and reportPath are non-empty files, resolved relative to the evidence file.
+  local.logPath's last nonempty line must be exactly "PASS: N/N test file(s) passed" (N >= 1, both counts equal)
+  or "VERDICT: PASS", which may be followed by " | <path>". Any "FAIL: ..." test summary or "VERDICT: FAIL" blocks.
+  Partial or skipped-run PASS summaries are not accepted. Paths are resolved relative to the evidence file.
 
 Exit codes:
   0  PASS (read-only validation, or merge confirmed)
@@ -95,6 +97,27 @@ function nonempty(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function verifyLocalLog(logPath, evidencePath) {
+  const resolved = path.resolve(path.dirname(path.resolve(evidencePath)), logPath);
+  let contents;
+  try {
+    requireGate(fs.statSync(resolved).isFile(), 'local log is not a file');
+    contents = fs.readFileSync(resolved, 'utf8');
+  } catch {
+    throw new Error(`invalid local log pointer: ${resolved}`);
+  }
+
+  const lines = contents.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const failure = lines.find((line) => /^FAIL: \d+\/\d+ test file\(s\) failed(?:: .+)?$/.test(line) ||
+    line === 'VERDICT: FAIL' || line.startsWith('VERDICT: FAIL | '));
+  if (failure) throw new Error(`local log reports failure: ${resolved}: ${failure}`);
+
+  const summary = lines.at(-1) || '<empty>';
+  const fullSuitePass = /^PASS: ([1-9]\d*)\/\1 test file\(s\) passed$/.test(summary);
+  const verdictPass = /^VERDICT: PASS(?: \| .+)?$/.test(summary);
+  requireGate(fullSuitePass || verdictPass, `local log has no recognized success summary: ${resolved}: ${summary}`);
+}
+
 function evidenceFor(opts) {
   let evidence;
   try { evidence = JSON.parse(fs.readFileSync(opts['--evidence'], 'utf8')); }
@@ -106,13 +129,13 @@ function evidenceFor(opts) {
   requireGate(local && local.headSha === head && local.status === 'PASS' && nonempty(local.command), 'invalid local evidence');
   requireGate(review && review.headSha === head && review.status === 'APPROVE' &&
     Array.isArray(review.reviewers) && review.reviewers.length > 0 && review.reviewers.every(nonempty), 'invalid review evidence');
-  for (const pointer of [local.logPath, review.reportPath]) {
-    requireGate(nonempty(pointer), 'missing evidence pointer');
-    const resolved = path.resolve(path.dirname(path.resolve(opts['--evidence'])), pointer);
-    try {
-      requireGate(fs.statSync(resolved).isFile() && fs.readFileSync(resolved).toString().trim().length > 0, 'empty evidence pointer');
-    } catch { throw new Error('invalid evidence pointer'); }
-  }
+  requireGate(nonempty(local.logPath), 'missing evidence pointer');
+  verifyLocalLog(local.logPath, opts['--evidence']);
+  requireGate(nonempty(review.reportPath), 'missing evidence pointer');
+  const resolvedReport = path.resolve(path.dirname(path.resolve(opts['--evidence'])), review.reportPath);
+  try {
+    requireGate(fs.statSync(resolvedReport).isFile() && fs.readFileSync(resolvedReport, 'utf8').trim().length > 0, 'empty evidence pointer');
+  } catch { throw new Error('invalid evidence pointer'); }
   requireGate(evidence.metadata && nonempty(evidence.metadata.title) &&
     /^[a-f0-9]{64}$/.test(evidence.metadata.bodySha256), 'invalid metadata evidence');
   return evidence;

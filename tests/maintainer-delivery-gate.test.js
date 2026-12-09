@@ -114,14 +114,15 @@ if (endpoint.includes('/pulls/${PR}')) {
 }
 `;
 
-function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD } = {}) {
+function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD,
+  localLogContent = 'PASS: 372/372 test file(s) passed\n' } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-delivery-gate-'));
   const bin = path.join(directory, 'bin');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'gh'), GH_STUB, { mode: 0o755 });
   const localLog = path.join(directory, 'local.log');
   const reviewReport = path.join(directory, 'review.md');
-  fs.writeFileSync(localLog, 'focused verification completed\n');
+  fs.writeFileSync(localLog, localLogContent);
   fs.writeFileSync(reviewReport, 'APPROVE: no findings\n');
   const bodySha256 = crypto.createHash('sha256').update(BODY).digest('hex');
   const evidence = {
@@ -145,7 +146,7 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD
     GH_HEAD: prHead,
   };
   const args = [CLI, '--repo', OWNER_REPO, '--pr', String(PR), '--head', HEAD, '--evidence', evidencePath];
-  return { directory, evidencePath, callsPath, mergeMarker, env, args };
+  return { directory, evidencePath, localLog, callsPath, mergeMarker, env, args };
 }
 
 function runCli(fixture, args, env = {}) {
@@ -174,6 +175,96 @@ function withFixture(options, fn) {
   const fixture = makeFixture(options);
   try { return fn(fixture); } finally { fs.rmSync(fixture.directory, { recursive: true, force: true }); }
 }
+
+test('local log accepts the final full-suite PASS summary', () => withFixture({
+  localLogContent: 'test output\n\nPASS: 372/372 test file(s) passed\n\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /PASS/);
+}));
+
+test('local log blocks a FAIL summary and reports its path and summary line', () => withFixture({
+  localLogContent: 'test output\nFAIL: 2/372 test file(s) failed\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.ok(`${result.stdout}${result.stderr}`.includes(fixture.localLog));
+  assert.match(`${result.stdout}${result.stderr}`, /FAIL: 2\/372 test file\(s\) failed/);
+}));
+
+test('local log blocks a FAIL summary even if its final line later claims PASS', () => withFixture({
+  localLogContent: 'FAIL: 2/372 test file(s) failed\nPASS: 372/372 test file(s) passed\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /FAIL: 2\/372 test file\(s\) failed/);
+}));
+
+test('local log blocks when its final nonempty line has no recognized summary', () => withFixture({
+  localLogContent: 'PASS: 372/372 test file(s) passed\nverification ended\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /verification ended/);
+}));
+
+test('local log accepts a chained VERDICT PASS summary', () => withFixture({
+  localLogContent: 'chained command output\nVERDICT: PASS | /tmp/chained.log\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('local log blocks any chained VERDICT FAIL summary even if a later line says PASS', () => withFixture({
+  localLogContent: 'VERDICT: FAIL | tests failed | /tmp/chained.log\nVERDICT: PASS | /tmp/later.log\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /VERDICT: FAIL \| tests failed \| \/tmp\/chained\.log/);
+}));
+
+test('local log blocks PASS 0/0', () => withFixture({
+  localLogContent: 'PASS: 0/0 test file(s) passed\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log blocks a PASS count mismatch', () => withFixture({
+  localLogContent: 'PASS: 3/5 test file(s) passed\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log accepts CRLF line endings ending in a valid PASS line', () => withFixture({
+  localLogContent: 'test output\r\nPASS: 372/372 test file(s) passed\r\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('local log blocks an empty or whitespace-only log', () => withFixture({
+  localLogContent: ' \n\t\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log blocks the NOT RUN partial-pass summary', () => withFixture({
+  localLogContent: 'PASS: 10/10 executed test file(s) passed (0 failed; 3 NOT RUN due to dirty-tree precondition)\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log blocks a FAIL summary with a name list and remainder suffix', () => withFixture({
+  localLogContent: 'FAIL: 12/372 test file(s) failed: a.test.js, b.test.js (+10 more)\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
 
 test('valid current evidence and required checks pass without merging by default', () => withFixture({}, (fixture) => {
   const result = runGate(fixture);
@@ -450,6 +541,8 @@ test('--help prints usage, flags, evidence schema, and exit codes with exit 0', 
   }
   assert.match(result.stdout, /read-only validation accepts draft PRs/i);
   assert.match(result.stdout, /--execute requires a nondraft PR/i);
+  assert.match(result.stdout, /last nonempty line/i);
+  assert.match(result.stdout, /FAIL:.*VERDICT: FAIL/i);
   assert.ok(!result.stdout.includes(ROOT), 'help must not leak the checkout path');
 });
 
