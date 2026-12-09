@@ -17,7 +17,7 @@ const DELTA_PREFIX = '[dhpk dispatch] ';
 const NO_LEDGER_OUTPUT = [
   '[dhpk dispatch] Explore: always pass model: "haiku" and effort: "low" on the Agent call; never use Explore for review or judgment.',
   '[dhpk dispatch] A skill that only says "dispatch a sub-agent": review → code-reviewer, implementation → fast-worker, docs → docs-writer, DEV QA → qa-executor, search → Explore (haiku, low).',
-  '[dhpk dispatch] Any other general-purpose dispatch must pass an explicit model, and never haiku for file edits.',
+  '[dhpk dispatch] Any other general-purpose dispatch must pass an explicit model, and never haiku for file edits; never haiku for qa-executor, smoke-tester, or reviewers (they issue verdicts).',
   '[dhpk dispatch] Before each dispatch: structure decision → architect, root cause during implementation → deep-reasoner; keep the Role Default unless the problem needs a raise (model-economics "Raise effort before changing roles"); ask the user before a 3rd raise in one session.',
   '[dhpk dispatch] Never stash, checkout, reset, or overwrite changes you did not make on your own initiative; on an explicit user request, first say they are not yours and offer a separate worktree, then comply.',
   '[dhpk dispatch] Verify a worker handoff with `node ${CLAUDE_PLUGIN_ROOT}/scripts/cli-dispatch/verify-handoff.js` (per-file sha256 receipt) before accepting it.',
@@ -131,6 +131,26 @@ test('dispatch delta is 4-7 lines, points at the model-economics SSOT, and carri
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+test('dispatch delta forbids haiku for qa-executor, smoke-tester, and reviewers (#1809)', () => {
+  const { scratch, res } = runInScratch('');
+  try {
+    const delta = res.stdout.split(/\r?\n/).filter((line) => line.startsWith(DELTA_PREFIX));
+    assert.ok(delta.some((line) => line.includes('qa-executor') && line.includes('smoke-tester')
+      && /reviewer/.test(line) && /(never|must not)[^.]*haiku|haiku[^.]*(never|must not)/i.test(line)), delta.join('\n'));
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('model-economics tier map pins qa-executor and smoke-tester at sonnet medium without haiku (#1809)', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'rules', 'model-economics.md'), 'utf8');
+  const row = text.split('\n').find((line) => line.startsWith('|') && line.includes('`qa-executor`') && line.includes('`smoke-tester`'));
+  assert.ok(row, 'tier map row naming qa-executor and smoke-tester missing');
+  assert.ok(row.includes('sonnet @ medium'), row);
+  assert.ok(/verdict/i.test(row), row);
+  assert.ok(row.includes('do not pass `model: haiku`'), row);
 });
 
 test('delta is emitted with modules configured too, without core module activation, and the hook finishes inside its hooks.json timeout', () => {
