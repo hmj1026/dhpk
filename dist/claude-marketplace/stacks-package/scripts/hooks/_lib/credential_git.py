@@ -209,8 +209,10 @@ def _wildcard(value):
     return WILDCARD.search(value) is not None
 
 
-def _pathspec_magic(value):
+def _pathspec_magic(value, literal_pathspecs=False):
     """Return 'exclude', 'other', or None for a pathspec's magic signature."""
+    if literal_pathspecs:
+        return None
     if value.startswith((':!', ':^')):
         return 'exclude'
     if value.startswith(':('):
@@ -325,7 +327,7 @@ class GitListing:
     """Names the files a git read opens; runs only names-only, read-only git commands."""
 
     def __init__(self, directories, steps, revision_paths, objects, grep_operands=None, grep_pathspecs=(),
-                 grep_cached=False, show_step=None):
+                 grep_cached=False, show_step=None, literal_pathspecs=False):
         self.directories = directories        # literal -C components, in order
         self.steps = steps                    # listing argv tails, each yielding names
         self.revision_paths = revision_paths  # (rev, path, working-directory relative)
@@ -334,6 +336,7 @@ class GitListing:
         self.grep_pathspecs = tuple(grep_pathspecs)
         self.grep_cached = grep_cached
         self.show_step = show_step            # show listing that runs only for typed commits
+        self.literal_pathspecs = literal_pathspecs
 
     def resolve(self, cwd, deadline):
         literal = []
@@ -396,6 +399,8 @@ class GitListing:
                 steps.append(self.show_step[:split] + commits + self.show_step[split:])
             if self.grep_operands is not None:
                 steps = self._grep_steps(workdir, deadline)
+            if self.literal_pathspecs:
+                steps = [['--literal-pathspecs', *step] for step in steps]
             listed = []
             attr_source = None
             filter_overrides = []
@@ -542,6 +547,7 @@ class GitAdapter:
         if environment_relocated:
             relocated = relocated or 'a relocating GIT_* variable'
         directories = []
+        literal_pathspecs = False
         location_unknown = False
         i = 0
         while i < len(args) and args[i].value.startswith('-'):
@@ -568,7 +574,7 @@ class GitAdapter:
                 if '=' not in arg and key in ('--git-dir', '--work-tree', '--namespace', '-c', '--config-env', '--exec-path', '--super-prefix'):
                     i += 1
             elif arg in PLAIN_GLOBALS:
-                pass
+                literal_pathspecs = literal_pathspecs or arg == '--literal-pathspecs'
             elif key in VALUE_GLOBALS:
                 if '=' not in arg:
                     i += 1
@@ -622,7 +628,8 @@ class GitAdapter:
                                      _unsupported_hint(subcommand, pathspec_file=True))
         if relocated:
             return UnsupportedSyntax('%s relocates the repository' % relocated, RELOCATE_RECOVERY)
-        return self._plan(subcommand, effects, operands, dashdash, directories, location_unknown)
+        return self._plan(subcommand, effects, operands, dashdash, directories, location_unknown,
+                          literal_pathspecs)
 
     @staticmethod
     def _reads(subcommand, kinds, effects, operands):
@@ -641,7 +648,8 @@ class GitAdapter:
             return True
         return CONTENT_BY_DEFAULT[subcommand] and NAMES not in kinds
 
-    def _plan(self, subcommand, effects, operands, dashdash, directories, location_unknown):
+    def _plan(self, subcommand, effects, operands, dashdash, directories, location_unknown,
+              literal_pathspecs=False):
         def located(value):
             return posixpath.normpath(posixpath.join(*directories, value)) if directories else value
 
@@ -666,8 +674,9 @@ class GitAdapter:
                 targets.append(literal(token, path))
 
         def add_pathspec(token):
-            magic = _pathspec_magic(token.value)
-            if token.dynamic or token.glob or magic == 'other' or (magic is None and _wildcard(token.value)):
+            magic = _pathspec_magic(token.value, literal_pathspecs)
+            if (token.dynamic or token.glob or magic == 'other'
+                    or (not literal_pathspecs and magic is None and _wildcard(token.value))):
                 targets.append(ambiguous_token(token))
                 return False
             if magic is None:
@@ -731,7 +740,9 @@ class GitAdapter:
             undecided = []
             for token in rest:
                 split = _split_revision_path(token.value) if not token.value.startswith(':') else None
-                if token.dynamic or token.glob or _wildcard(token.value) or _pathspec_magic(token.value) == 'other':
+                if (token.dynamic or token.glob
+                        or (not literal_pathspecs and
+                            (_wildcard(token.value) or _pathspec_magic(token.value) == 'other'))):
                     targets.append(ambiguous_token(token))
                 elif split is not None:
                     # <rev>:<dir> 讓 ls-tree 以子樹為基準列出名稱，多層 pattern 會比對不到。
@@ -749,7 +760,8 @@ class GitAdapter:
                 return ReadPlan('git', tuple(targets), tuple(auxiliary), True, False, (), False,
                                 None, location_unknown, RECOVERY)
             listing = GitListing(tuple(directories), [], (), (), grep_operands=undecided,
-                                 grep_pathspecs=pathspecs, grep_cached='--cached' in flags)
+                                 grep_pathspecs=pathspecs, grep_cached='--cached' in flags,
+                                 literal_pathspecs=literal_pathspecs)
             return ReadPlan('git', tuple(targets), tuple(auxiliary), recursive, False, (), False,
                             listing, location_unknown, RECOVERY)
         elif subcommand == 'diff':
@@ -804,7 +816,7 @@ class GitAdapter:
         listing = None
         if steps or revision_paths or objects:
             listing = GitListing(tuple(directories), steps, tuple(revision_paths), tuple(objects),
-                                 show_step=show_step)
+                                 show_step=show_step, literal_pathspecs=literal_pathspecs)
         return ReadPlan('git', tuple(targets), tuple(auxiliary), recursive, False, (), False,
                         listing, location_unknown, RECOVERY)
 

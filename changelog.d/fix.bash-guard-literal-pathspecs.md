@@ -1,2 +1,2 @@
 scope: bash-guard
-note: Allow piped Git readers to use literal pathspecs while retaining protected-path checks.
+note: Honor literal Git pathspecs during piped-reader analysis and block protected paths they select.

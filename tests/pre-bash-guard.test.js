@@ -1178,6 +1178,7 @@ test('bash guard treats --literal-pathspecs as a plain Git global in piped reade
     git('add', '-A');
     git('commit', '-q', '-m', 'init');
     fs.writeFileSync(path.join(dir, 'a.php'), '<?php echo "x";\n');
+    fs.writeFileSync(path.join(dir, '.env'), 'SYNTHETIC_SECRET=2\n');
 
     const hookEnv = { DHPK_TEST_MODE: '1', DHPK_CREDENTIAL_TEST_MAX_SECONDS: '5', DHPK_BRANCH_SAFETY: 'off' };
     const invoke = (hook, command) => runHookRaw(hook, {
@@ -1202,6 +1203,27 @@ test('bash guard treats --literal-pathspecs as a plain Git global in piped reade
       const protectedPath = invoke(hook, 'git --literal-pathspecs diff -- .env | head');
       assert.strictEqual(protectedPath.status, 2, `${hook} literal protected path must remain blocked: ${protectedPath.stderr}`);
       assert.match(protectedPath.stderr, /protected path/i, `${hook} literal protected path must reach credential protection`);
+
+      for (const command of [
+        "git --literal-pathspecs grep -n . -- . ':!.env' | head",
+        "git --literal-pathspecs diff HEAD -- . ':^.env' | head",
+      ]) {
+        const excluded = invoke(hook, command);
+        assert.strictEqual(excluded.status, 2, `${hook} literal pathspec must not exclude .env: ${excluded.stderr}`);
+        assert.match(excluded.stderr, /protected path|recursive read without credential exclusions/i,
+          `${hook} literal pathspec must reach credential protection: ${excluded.stderr}`);
+        assert.match(excluded.stderr, /\.env/i, `${hook} literal pathspec must identify .env: ${excluded.stderr}`);
+      }
+
+      const magicExclusion = invoke(hook, "git grep -n . -- . ':!.env' | head");
+      assert.strictEqual(magicExclusion.status, 0,
+        `${hook} ordinary Git pathspec exclusion should keep develop's allow verdict: ${magicExclusion.stderr}`);
+
+      const envLiteralPathspec = invoke(hook, "GIT_LITERAL_PATHSPECS=1 git grep -n . -- . ':!.env' | head");
+      assert.strictEqual(envLiteralPathspec.status, 2,
+        `${hook} GIT_LITERAL_PATHSPECS must remain blocked as a relocation variable: ${envLiteralPathspec.stderr}`);
+      assert.match(envLiteralPathspec.stderr, /GIT_LITERAL_PATHSPECS/i,
+        `${hook} GIT_LITERAL_PATHSPECS block must identify the environment variable`);
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
