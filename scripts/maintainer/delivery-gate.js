@@ -225,13 +225,20 @@ function gitBlobSha(file) {
 }
 
 function baseBlobSha(repo, file, baseRef) {
-  try { return api(`repos/${repo}/contents/${file}?ref=${baseRef}`)?.sha ?? null; } catch { return null; }
+  try { return api(`repos/${repo}/contents/${file}?ref=${encodeURIComponent(baseRef)}`)?.sha ?? null; } catch { return null; }
+}
+
+// Hashed once at process start so the --execute re-validation compares the code that was loaded, not later disk state.
+let loadedGateShas = null;
+
+function loadGateShas() {
+  loadedGateShas = Object.fromEntries(GATE_SOURCES.map((file) => [file, gitBlobSha(path.join(__dirname, '..', '..', file))]));
 }
 
 function requireCurrentGate(repo, baseRef) {
   requireGate(nonempty(baseRef), 'PR base ref unavailable; cannot verify the gate is current');
   for (const file of GATE_SOURCES) {
-    const local = gitBlobSha(path.join(__dirname, '..', '..', file));
+    const local = loadedGateShas[file];
     const remote = baseBlobSha(repo, file, baseRef);
     requireGate(typeof remote === 'string' && remote === local,
       `gate source is stale or unverifiable: ${file} (local blob ${local}, ${baseRef} blob ${remote ?? 'unavailable'}); run the gate from a checkout synced with the base branch`);
@@ -273,6 +280,7 @@ function main() {
     return;
   }
   const opts = options(process.argv.slice(2));
+  if (!opts['--print-metadata']) loadGateShas();
   if (opts['--print-metadata']) {
     const pull = pullFor(opts);
     requireGate(typeof pull?.body === 'string', 'PR body is not a string');

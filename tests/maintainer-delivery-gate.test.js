@@ -30,6 +30,7 @@ if (scenario === 'gh-error') { process.stderr.write('API unavailable'); process.
 if (endpoint.includes('/contents/')) {
   const file = endpoint.split('/contents/')[1].split('?')[0];
   if (scenario === 'contents-fail') { process.stderr.write('gh: Not Found (HTTP 404)'); process.exit(1); }
+  if (scenario === 'contents-array') { process.stdout.write(JSON.stringify([{ name: file, sha: '${'8'.repeat(40)}' }])); process.exit(0); }
   if (scenario === 'contents-no-sha') { process.stdout.write(JSON.stringify({ name: file })); process.exit(0); }
   // git hash-object is the independent oracle: a matching run proves the gate's blob sha equals git's.
   const real = require('node:child_process').execFileSync('git', ['hash-object', file],
@@ -46,7 +47,7 @@ if (endpoint.includes('/contents/')) {
   const merged = ['merge-readback', 'no-rules-merge'].includes(scenario) && fs.existsSync(process.env.GH_MERGE_MARKER);
   process.stdout.write(JSON.stringify({
     number: ${PR}, state: merged ? 'closed' : 'open', merged,
-    draft: ['draft', 'draft-conflict'].includes(scenario) || draftChanged, base: { ref: 'develop' },
+    draft: ['draft', 'draft-conflict'].includes(scenario) || draftChanged, base: { ref: scenario === 'release-base' ? 'release/x' : 'develop' },
     head: { sha: changed ? '${'b'.repeat(40)}' : head },
     title: ${JSON.stringify(TITLE)}, body,
     review_decision: 'APPROVED', mergeable: ['conflict', 'draft-conflict'].includes(scenario) ? false : true,
@@ -533,16 +534,21 @@ test('merge command success without independently observed merged state stays bl
   assert.ok(fs.existsSync(fixture.mergeMarker));
 }));
 
-test('empty artifacts block and unsafe or duplicate CLI arguments never reach gh', () => withFixture({}, (fixture) => {
+test('unsafe or duplicate CLI arguments never reach gh', () => withFixture({}, (fixture) => {
   for (const args of [['--admin'], ['--repo', 'other/repo'], ['--pr', '-1'], ['--execute', '--execute']]) {
     const result = runGate(fixture, args);
     assert.notStrictEqual(result.status, 0);
     assert.deepStrictEqual(calls(fixture), []);
   }
+}));
+
+test('an empty review report blocks as invalid evidence after only the PR read and gate source lookups', () => withFixture({}, (fixture) => {
   const evidence = JSON.parse(fs.readFileSync(fixture.evidencePath, 'utf8'));
   fs.writeFileSync(evidence.review.reportPath, '  ');
-  assert.notStrictEqual(runGate(fixture).status, 0);
-  // The staleness check (#1818) runs first, so only the PR read and the two source lookups may precede the evidence block.
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(result.stderr, /^BLOCKED: invalid evidence pointer/);
+  // The staleness check (#1818) runs first, so only the PR read and the two source lookups precede the evidence block.
   assert.deepStrictEqual(calls(fixture).map((args) => args[1].replace(/\?.*$/, '')), [
     `repos/${OWNER_REPO}/pulls/${PR}`, `repos/${OWNER_REPO}/contents/${GATE_FILE}`, `repos/${OWNER_REPO}/contents/${FINGERPRINT_FILE}`,
   ]);
@@ -594,6 +600,22 @@ test('a failed or sha-less contents lookup blocks closed', () => {
     });
   }
 });
+
+test('a directory-style (array) contents response blocks closed', () => withFixture({ scenario: 'contents-array' }, (fixture) => {
+  const result = runGate(fixture, ['--execute']);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(result.stderr, /^BLOCKED: gate source is stale or unverifiable/);
+  assert.ok(!fs.existsSync(fixture.mergeMarker));
+}));
+
+test('the contents lookup uses the PR base ref, URL-encoded', () => withFixture({ scenario: 'release-base' }, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  const endpoints = calls(fixture).filter((args) => args[0] === 'api').map((args) => args[1]);
+  for (const file of [GATE_FILE, FINGERPRINT_FILE]) {
+    assert.ok(endpoints.includes(`repos/${OWNER_REPO}/contents/${file}?ref=release%2Fx`), `missing encoded lookup for ${file}`);
+  }
+}));
 
 test('matching gate sources look up both files on the PR base ref and still pass', () => withFixture({}, (fixture) => {
   const result = runGate(fixture);
