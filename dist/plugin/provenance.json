@@ -132,7 +132,7 @@
     },
     {
       "path": "agents/qa-executor.md",
-      "sha256": "c077824b691ea838c13ded2d731a006631663bcfc959f0f841b192b2c299fa6d"
+      "sha256": "3466f38ad520ffe2cbaf3218cd978fa422f75c34477745e7713444319b9ffdfd"
     },
     {
       "path": "agents/quick-worker.md",
@@ -152,7 +152,7 @@
     },
     {
       "path": "agents/smoke-tester.md",
-      "sha256": "a68d1e2b58822bd18bde2393dab6f6157b67bf4766960ff5ddc2590cca5bac1f"
+      "sha256": "038a693ec926a668d9a09ba4a08b694eb646b15951ec77d2cc7ffffd095bb702"
     },
     {
       "path": "agents/tdd-guide.md",
@@ -328,7 +328,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/INDEX.md",
-      "sha256": "96e2bdb86909f3b10e7c941c0d7632fef5d7b9519e901f0c21fcc925a3e4373a"
+      "sha256": "12b3f1ab397f6a442d9173fad0bdd70cd8743ed5a07b778458866c1b5bdf7947"
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
@@ -412,7 +412,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/qa-executor.md",
-      "sha256": "7017c184623d25e45851352df03e2b8250031ae0083c2584789a9ba199dc4940"
+      "sha256": "fe5eb4c05b0ad2069d47b33e84470adcc5fc911fdd5985152e78fe2e11c67844"
     },
     {
       "path": "com.anthropic.claude-code/agents/quick-worker.md",
@@ -432,7 +432,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/smoke-tester.md",
-      "sha256": "0474639b10eb9ff83b03c69c98833d7b725eee00861b7757d8f4a17e09636587"
+      "sha256": "a4776722882209d5e5baccb2f6b2048fc5ace5ca3ea46cb7a9f868ef18eaf82f"
     },
     {
       "path": "com.anthropic.claude-code/agents/tdd-guide.md",
@@ -1140,7 +1140,7 @@
     },
     {
       "path": "com.cursor/agents/qa-executor.md",
-      "sha256": "a0c132f6b1d5ec5f036ae18be11b1d7a292fe317b4a325afed085435980f162e"
+      "sha256": "523cb22752569c238fcc6640f7dc51206eb2691ccad482ee56c5a671c0cde97e"
     },
     {
       "path": "com.cursor/agents/quick-worker.md",
@@ -1160,7 +1160,7 @@
     },
     {
       "path": "com.cursor/agents/smoke-tester.md",
-      "sha256": "b9eaec97fd13823662bf9ec93ff7eb4dd21a48a7032a53125d4aadca8345d3f0"
+      "sha256": "6a294f04c93e370033407753eacbb4cd9df3fb6ae3ac61b50c0df30afa8daf3d"
     },
     {
       "path": "com.cursor/agents/tdd-guide.md",
@@ -1740,7 +1740,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "55a443e19880d104d46dcff70436ea7606e6ca8e2a40b0b31809b58015551c21"
+      "sha256": "bedeaeeab8eb0f4f8c15336fb8f1f411040d98f96c8f6e4af1fa5d1877eedc6f"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1764,7 +1764,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "55a443e19880d104d46dcff70436ea7606e6ca8e2a40b0b31809b58015551c21"
+      "sha256": "bedeaeeab8eb0f4f8c15336fb8f1f411040d98f96c8f6e4af1fa5d1877eedc6f"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",
