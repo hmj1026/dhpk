@@ -152,7 +152,7 @@
     },
     {
       "path": "agents/smoke-tester.md",
-      "sha256": "355488a66aad4a4fe0d122a9a3c25ec6eab45c641a580a274a0e69cf193f1e28"
+      "sha256": "038a693ec926a668d9a09ba4a08b694eb646b15951ec77d2cc7ffffd095bb702"
     },
     {
       "path": "agents/tdd-guide.md",
@@ -432,7 +432,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/smoke-tester.md",
-      "sha256": "58b880ec9ad5d74c62d9751b1b13c7f14892b02971cf6dbfa7b569edae834470"
+      "sha256": "a4776722882209d5e5baccb2f6b2048fc5ace5ca3ea46cb7a9f868ef18eaf82f"
     },
     {
       "path": "com.anthropic.claude-code/agents/tdd-guide.md",
@@ -1160,7 +1160,7 @@
     },
     {
       "path": "com.cursor/agents/smoke-tester.md",
-      "sha256": "2a2605283d82223aefc2dd30e48b0c834b88ba1d64a7cc76a9e07d337e5272de"
+      "sha256": "6a294f04c93e370033407753eacbb4cd9df3fb6ae3ac61b50c0df30afa8daf3d"
     },
     {
       "path": "com.cursor/agents/tdd-guide.md",
