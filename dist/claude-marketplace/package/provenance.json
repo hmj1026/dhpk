@@ -1912,7 +1912,7 @@
       "sourcePath": "skills/flow-guide/references/codex-usage-catalog.json",
       "destination": "skills/flow-guide/references/codex-usage-catalog.json",
       "kind": "entry",
-      "sha256": "9501a8c65258b57ea06a7a2c089de2ca93b21e149890e787fe2f44bf527846f1"
+      "sha256": "f8cd86a44d949033d36f0f3067ecafaca5d1cae6cba88b3430fb4ca4507d8205"
     },
     {
       "skillId": "flow-guide",
@@ -3288,7 +3288,7 @@
       "sourcePath": "skills/issue-analyze/SKILL.md",
       "destination": "skills/proposal-analyze/references/issue-analyze/SKILL.md",
       "kind": "branch",
-      "sha256": "c43086226edf0ee27c0a0aa4b5414720d67f4c011301f6e830d37782b3250543"
+      "sha256": "0c5548f52113293e133165eeceacc4e5f44f7fd638423bbdc804dbb2d17036be"
     },
     {
       "skillId": "issue-analyze",
@@ -3304,7 +3304,23 @@
       "sourcePath": "skills/issue-analyze/distribution.yaml",
       "destination": "skills/proposal-analyze/references/issue-analyze/distribution.yaml",
       "kind": "branch",
-      "sha256": "7f65eaddfec4e8a59c59dc7153cd5fae1c281ef3ff1fefaac8ad4a6cbcc9f017"
+      "sha256": "d46c6020ba31dfd5ce4d9206add1c6ba985a2ae69decd3c348e239f1e9c5bafb"
+    },
+    {
+      "skillId": "issue-analyze",
+      "ownerId": "proposal-analyze",
+      "sourcePath": "skills/issue-analyze/references/brief.md",
+      "destination": "skills/proposal-analyze/references/issue-analyze/references/brief.md",
+      "kind": "branch",
+      "sha256": "f6ee2423290a7990c6a1519b5b50a8a333feaaf9a9b528cf1fe03bb75e6ba26e"
+    },
+    {
+      "skillId": "issue-analyze",
+      "ownerId": "proposal-analyze",
+      "sourcePath": "skills/issue-analyze/references/clarify.md",
+      "destination": "skills/proposal-analyze/references/issue-analyze/references/clarify.md",
+      "kind": "branch",
+      "sha256": "d3ae76ead0baaee11d657d749012410885e2ea01edb9346719b08df6296dbbad"
     },
     {
       "skillId": "issue-analyze",
@@ -3313,6 +3329,22 @@
       "destination": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
       "kind": "branch",
       "sha256": "b7f9a2fe49968124a3e91a1d77acc42676ff8d69ca4518119940729b623817bf"
+    },
+    {
+      "skillId": "issue-analyze",
+      "ownerId": "proposal-analyze",
+      "sourcePath": "skills/issue-analyze/references/decline.md",
+      "destination": "skills/proposal-analyze/references/issue-analyze/references/decline.md",
+      "kind": "branch",
+      "sha256": "3e25a6067f43121c12ebe6e08e33281e40c5b0ec09c077d834a78e04ef73c2da"
+    },
+    {
+      "skillId": "issue-analyze",
+      "ownerId": "proposal-analyze",
+      "sourcePath": "skills/issue-analyze/references/intake.md",
+      "destination": "skills/proposal-analyze/references/issue-analyze/references/intake.md",
+      "kind": "branch",
+      "sha256": "f69c9612b931584e0953ff8f4a127a2051c893f3f52e96a3fad01d4d83cdd9ad"
     },
     {
       "skillId": "issue-analyze",

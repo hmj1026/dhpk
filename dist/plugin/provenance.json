@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "5ece62ba05b6c48c270f395f1be37698634609ef332dfd112558e6b1968c7d92"
+      "sha256": "68d7109d16da3bcb0a70e63c1384ddade7121a6960e7c51bc614ff212760832d"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -1636,7 +1636,7 @@
     },
     {
       "path": "skills/flow-guide/references/codex-usage-catalog.json",
-      "sha256": "9501a8c65258b57ea06a7a2c089de2ca93b21e149890e787fe2f44bf527846f1"
+      "sha256": "f8cd86a44d949033d36f0f3067ecafaca5d1cae6cba88b3430fb4ca4507d8205"
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",
@@ -2260,11 +2260,27 @@
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/REFERENCE.md",
-      "sha256": "05f14b10c09f05ec53d57c4e57caea15d0622cc108a58b09a9f133d84716f41e"
+      "sha256": "aad93880fc0de71e1b12bf26f7c5f7af947778e43231559caf74e3039eca17b5"
+    },
+    {
+      "path": "skills/proposal-analyze/references/issue-analyze/references/brief.md",
+      "sha256": "f6ee2423290a7990c6a1519b5b50a8a333feaaf9a9b528cf1fe03bb75e6ba26e"
+    },
+    {
+      "path": "skills/proposal-analyze/references/issue-analyze/references/clarify.md",
+      "sha256": "d3ae76ead0baaee11d657d749012410885e2ea01edb9346719b08df6296dbbad"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
       "sha256": "b7f9a2fe49968124a3e91a1d77acc42676ff8d69ca4518119940729b623817bf"
+    },
+    {
+      "path": "skills/proposal-analyze/references/issue-analyze/references/decline.md",
+      "sha256": "3e25a6067f43121c12ebe6e08e33281e40c5b0ec09c077d834a78e04ef73c2da"
+    },
+    {
+      "path": "skills/proposal-analyze/references/issue-analyze/references/intake.md",
+      "sha256": "f69c9612b931584e0953ff8f4a127a2051c893f3f52e96a3fad01d4d83cdd9ad"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/report-template.md",
