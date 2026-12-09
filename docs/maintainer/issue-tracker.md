@@ -9,6 +9,7 @@ dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; u
 - Close in two steps: stream the closing evidence as a comment (`gh issue comment <n> --body-file -`), then `gh issue close <n> --reason completed` with no inline comment.
 - PRs are not a triage surface; "publish to the issue tracker" means a GitHub issue.
 - Read with `gh issue view <n> --json comments --jq '.comments[].body'`. Read an "Agent Brief" comment before the body; it supersedes it. Write one with [`issue-analyze brief`](../../skills/issue-analyze/references/intake-modes.md#brief).
+- Delivering several `ready-for-agent` issues as one batch: [batch issue delivery](batch-issue-delivery.md).
 - Durable full snapshot: `node scripts/maintainer/issue-snapshot.js --repo OWNER/REPO --issue N --out <absolute path>`.
 
 ## Triage labels
