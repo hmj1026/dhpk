@@ -15,7 +15,7 @@ Read-only validation accepts draft PRs and reports their status; --execute requi
 Mark a draft PR ready before running with --execute.
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
-Validation first blocks when this script or scripts/lib/content-fingerprint.js differs from the PR base branch on GitHub;
+Validation first blocks when this script, scripts/lib/content-fingerprint.js, or scripts/lib/bounded-filesystem.js differs from the PR base branch on GitHub;
 run the gate from a checkout synced with the base branch (a PR that edits the gate is gated from such a checkout).
 
 Flags:
@@ -217,7 +217,11 @@ function checkHosted(repo, head, required) {
 }
 
 // The gate's own sources; a checkout behind the base branch would apply old rules silently (#1818).
-const GATE_SOURCES = Object.freeze(['scripts/maintainer/delivery-gate.js', 'scripts/lib/content-fingerprint.js']);
+const GATE_SOURCES = Object.freeze([
+  'scripts/maintainer/delivery-gate.js',
+  'scripts/lib/content-fingerprint.js',
+  'scripts/lib/bounded-filesystem.js',
+]);
 
 function gitBlobSha(file) {
   const bytes = fs.readFileSync(file);
@@ -302,7 +306,11 @@ function main() {
   console.log(`PASS: merged head ${opts['--head']}; merge commit ${observed.merge_commit_sha}`);
 }
 
-try { main(); } catch (error) {
-  console.error(`BLOCKED: ${error.message}`);
-  process.exitCode = 2;
+module.exports = { GATE_SOURCES };
+
+if (require.main === module) {
+  try { main(); } catch (error) {
+    console.error(`BLOCKED: ${error.message}`);
+    process.exitCode = 2;
+  }
 }

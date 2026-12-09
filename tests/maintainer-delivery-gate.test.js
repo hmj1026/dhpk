@@ -16,6 +16,7 @@ const TITLE = 'Retro delivery guardrails';
 const BODY = 'Delivery evidence is checked against this exact PR body.';
 const GATE_FILE = 'scripts/maintainer/delivery-gate.js';
 const FINGERPRINT_FILE = 'scripts/lib/content-fingerprint.js';
+const BOUNDED_FILESYSTEM_FILE = 'scripts/lib/bounded-filesystem.js';
 const GH_STUB = `#!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
@@ -36,7 +37,8 @@ if (endpoint.includes('/contents/')) {
   const real = require('node:child_process').execFileSync('git', ['hash-object', file],
     { cwd: ${JSON.stringify(ROOT)}, encoding: 'utf8' }).trim();
   const stale = (scenario === 'stale-gate-script' && file === ${JSON.stringify(GATE_FILE)}) ||
-    (scenario === 'stale-fingerprint' && file === ${JSON.stringify(FINGERPRINT_FILE)});
+    (scenario === 'stale-fingerprint' && file === ${JSON.stringify(FINGERPRINT_FILE)}) ||
+    (scenario === 'stale-bounded-filesystem' && file === ${JSON.stringify(BOUNDED_FILESYSTEM_FILE)});
   process.stdout.write(JSON.stringify({ name: file, sha: stale ? '${'9'.repeat(40)}' : real }));
 } else if (endpoint.includes('/pulls/${PR}')) {
   const all = fs.readFileSync(process.env.GH_CALLS, 'utf8').trim().split('\\n')
@@ -548,9 +550,12 @@ test('an empty review report blocks as invalid evidence after only the PR read a
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
   assert.match(result.stderr, /^BLOCKED: invalid evidence pointer/);
-  // The staleness check (#1818) runs first, so only the PR read and the two source lookups precede the evidence block.
+  // The staleness check (#1818) runs first, so only the PR read and the source lookups precede the evidence block.
   assert.deepStrictEqual(calls(fixture).map((args) => args[1].replace(/\?.*$/, '')), [
-    `repos/${OWNER_REPO}/pulls/${PR}`, `repos/${OWNER_REPO}/contents/${GATE_FILE}`, `repos/${OWNER_REPO}/contents/${FINGERPRINT_FILE}`,
+    `repos/${OWNER_REPO}/pulls/${PR}`,
+    `repos/${OWNER_REPO}/contents/${GATE_FILE}`,
+    `repos/${OWNER_REPO}/contents/${FINGERPRINT_FILE}`,
+    `repos/${OWNER_REPO}/contents/${BOUNDED_FILESYSTEM_FILE}`,
   ]);
 }));
 
@@ -568,7 +573,11 @@ test('--help prints usage, flags, evidence schema, and exit codes with exit 0', 
 });
 
 test('a gate source that differs from the base branch blocks before any other validation, with and without --execute', () => {
-  for (const [scenario, file] of [['stale-gate-script', GATE_FILE], ['stale-fingerprint', FINGERPRINT_FILE]]) {
+  for (const [scenario, file] of [
+    ['stale-gate-script', GATE_FILE],
+    ['stale-fingerprint', FINGERPRINT_FILE],
+    ['stale-bounded-filesystem', BOUNDED_FILESYSTEM_FILE],
+  ]) {
     for (const extra of [[], ['--execute']]) {
       withFixture({ scenario }, (fixture) => {
         const result = runGate(fixture, extra);
@@ -612,19 +621,46 @@ test('the contents lookup uses the PR base ref, URL-encoded', () => withFixture(
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
   const endpoints = calls(fixture).filter((args) => args[0] === 'api').map((args) => args[1]);
-  for (const file of [GATE_FILE, FINGERPRINT_FILE]) {
+  for (const file of [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE]) {
     assert.ok(endpoints.includes(`repos/${OWNER_REPO}/contents/${file}?ref=release%2Fx`), `missing encoded lookup for ${file}`);
   }
 }));
 
-test('matching gate sources look up both files on the PR base ref and still pass', () => withFixture({}, (fixture) => {
+test('matching gate sources look up all checked files on the PR base ref and still pass', () => withFixture({}, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 0, result.stderr + result.stdout);
   const endpoints = calls(fixture).filter((args) => args[0] === 'api').map((args) => args[1]);
-  for (const file of [GATE_FILE, FINGERPRINT_FILE]) {
+  for (const file of [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE]) {
     assert.ok(endpoints.includes(`repos/${OWNER_REPO}/contents/${file}?ref=develop`), `missing lookup for ${file}`);
   }
 }));
+
+test('GATE_SOURCES matches the full repo-internal require.cache closure when required', () => {
+  const probe = `
+    const path = require('node:path');
+    const gate = require(${JSON.stringify(CLI)});
+    const root = ${JSON.stringify(ROOT)};
+    const loaded = Object.keys(require.cache)
+      .map((file) => path.relative(root, file).split(path.sep).join('/'))
+      .filter((rel) => rel && !rel.startsWith('..') && !path.isAbsolute(rel) && !rel.split('/').includes('node_modules'));
+    process.stdout.write(JSON.stringify({ GATE_SOURCES: gate.GATE_SOURCES, loaded }));
+  `;
+  const result = spawnSync(process.execPath, ['-e', probe], { cwd: ROOT, encoding: 'utf8', timeout: 10000 });
+  assert.strictEqual(result.status, 0, `requiring delivery-gate.js must not run CLI or fail: ${result.stderr}`);
+  assert.strictEqual(result.stderr, '', `requiring delivery-gate.js must not write to stderr: ${result.stderr}`);
+  const { GATE_SOURCES, loaded } = JSON.parse(result.stdout);
+  assert.ok(Array.isArray(GATE_SOURCES), 'GATE_SOURCES must be exported as an array');
+  const gateSet = new Set(GATE_SOURCES);
+  const loadedSet = new Set(loaded);
+  assert.strictEqual(GATE_SOURCES.length, gateSet.size, 'GATE_SOURCES must not contain duplicates');
+  const missingFromGateSources = loaded.filter((file) => !gateSet.has(file)).sort();
+  const extraInGateSources = GATE_SOURCES.filter((file) => !loadedSet.has(file)).sort();
+  assert.deepStrictEqual(
+    { missingFromGateSources, extraInGateSources },
+    { missingFromGateSources: [], extraInGateSources: [] },
+    `GATE_SOURCES must match repo-internal require.cache closure: missing=[${missingFromGateSources.join(', ')}], extra=[${extraInGateSources.join(', ')}]`,
+  );
+});
 
 test('--help documents the base-branch staleness check', () => {
   const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', timeout: 10000 });
