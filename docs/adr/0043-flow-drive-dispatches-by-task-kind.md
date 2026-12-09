@@ -29,6 +29,7 @@ task kind when it has a sub-agent tool and the named role is available:
 | Implementation from a settled spec | `fast-worker` |
 | Code review of the finished change | `diff-review` axes (`code-reviewer` for Standards) |
 | Document review | `doc-reviewer` |
+| Post-deploy read-only fact gathering | `Explore` (or the Host's read-only search agent) on a small model, with an allowlist of read-only commands; the verdict stays in the main context |
 | Live or post-deploy verification | `smoke-tester`, or `qa-executor` for QA batches |
 
 When a role or the sub-agent tool is unavailable, the current Host performs
