@@ -131,10 +131,12 @@ exclusion syntax. Every such hint SHALL mention default and custom credential
 patterns where exclusion syntax is given, and SHALL say Grep/Read may be used if
 available. A `recursive_unproven` hint for `rg` or `grep` SHALL also list the
 pasteable exclusion arguments for the default and configured patterns (each by
-its final path segment, trailing slashes ignored) when the list fits within 1200
-characters. The whole list SHALL be omitted when any pattern's final segment is
-wildcard-only or contains control characters; the hint SHALL then name such
-patterns as not expressible as an exclusion argument. The accompanying `git grep`
+its normalized final path segment, matching the path matcher) when the list fits
+within 1200 characters. The whole list SHALL be omitted when any pattern's
+normalized final segment is empty, `.`, `..`, wildcard-only, or contains control
+characters; the hint SHALL then name such patterns as not expressible as an
+exclusion argument, and dot or empty exclusions SHALL NOT satisfy coverage for
+such patterns. The accompanying `git grep`
 advice SHALL state that it covers tracked files only, and SHALL say untracked
 directories need an exclusion for every default and custom pattern when the list
 is omitted; the verdict itself is unchanged.

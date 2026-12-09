@@ -1,6 +1,8 @@
 """The credential guard's single decision type; every Verdict is built here."""
 
+import functools
 import posixpath
+import re
 import shlex
 from dataclasses import dataclass
 
@@ -61,21 +63,28 @@ MAX_ARGUMENTS_CHARS = 1200
 _SHELL_UNSAFE = frozenset('"$`\\!\'')
 
 
+@functools.lru_cache(maxsize=8192)
+def normalize_path(path):
+    """Canonical slash-collapsed POSIX path shared by the matcher and exclusion coverage check."""
+    return posixpath.normpath(re.sub('/+', '/', path))
+
+
 def final_segment(pattern):
-    """The name the guard's coverage check compares an exclusion against."""
-    return posixpath.basename(pattern.rstrip('/'))
+    """The normalized final path segment the guard's coverage check compares an exclusion against, or '' when none."""
+    name = posixpath.basename(normalize_path(pattern))
+    return '' if name in ('', '.', '..') else name
 
 
 def _expressible(name):
-    """A name an exclusion can carry: not wildcard-only, no control characters."""
-    return bool(name) and not set(name) <= set('*?') and name.isprintable()
+    """A name an exclusion can carry: non-empty, not a dot segment, not wildcard-only, no control characters."""
+    return bool(name) and name not in ('.', '..') and not set(name) <= set('*?') and name.isprintable()
 
 
 def inexpressible_patterns(syntax, patterns):
     """Patterns whose final segment cannot be written as a safe exclusion argument."""
     if not syntax:
         return []
-    return [p for p in patterns if final_segment(p) and not _expressible(final_segment(p))]
+    return [p for p in patterns if not _expressible(final_segment(p))]
 
 
 def exclusion_arguments(syntax, patterns):

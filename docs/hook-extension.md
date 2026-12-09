@@ -88,8 +88,9 @@ non-protected files. When a directory tree is too large to scan within the
 bounds, the block message lists the exact exclusion arguments for the default
 and configured patterns, each by its final path segment, so they can be pasted
 as written. The list is omitted, and the generic clause shown instead, when it
-exceeds 1200 characters or when any pattern's final segment is only wildcards
-(for example `secrets/**`) or contains control characters; the message then names
+exceeds 1200 characters or when any pattern's normalized final segment is
+empty or a dot segment (for example `/` or `a/..`), is only wildcards
+(for example `secrets/**`), or contains control characters; the message then names
 the patterns that cannot be expressed as an exclusion argument, and the caller
 targets explicit non-protected files. A wildcard or dynamic target blocks as an
 ambiguous read target; name the files literally, or search a directory with

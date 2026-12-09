@@ -1118,20 +1118,81 @@ plainTest('a pattern with shell metacharacters is quoted and the pasted command 
   assert.strictEqual(rebuilt.status, 0, rebuilt.stderr);
 });
 
-// Last: this turns the shared fixture directory into a git repository.
-plainTest('an omitted list does not claim the exclusion arguments were shown (#1812)', () => {
+plainTest('dot-segment and root-only patterns cannot be bypassed by dot or empty exclusions (#1812)', () => {
   hintTrees();
-  execFileSync('git', ['init', '-q'], { cwd: HINT_CWD });
-  const long = Array.from({ length: 150 }, (_, i) => `custom${String(i).padStart(4, '0')}`);
-  for (const patterns of [long, ['secrets/**']]) {
-    const blockedRun = hintBash('rg -n -l foo big', patterns);
+  const defaultGlobs = DEFAULT_PATTERNS.map((p) => `--glob "!${p}"`).join(' ');
+  const defaultExcludes = DEFAULT_PATTERNS.map((p) => `--exclude="${p}"`).join(' ');
+  const dotTree = path.join(HINT_CWD, 'dotcase');
+  fs.mkdirSync(dotTree, { recursive: true });
+  fs.writeFileSync(path.join(dotTree, 'a'), 'synthetic');
+
+  for (const pat of ['a/.', 'a/./']) {
+    const blockedRun = hintBash('rg -n -l foo big', [pat]);
     assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
-    assert.ok(!blockedRun.stderr.includes('(pasteable'), blockedRun.stderr);
-    assert.ok(!blockedRun.stderr.includes('need the exclusion arguments'), blockedRun.stderr);
-    assert.ok(blockedRun.stderr.includes('need an exclusion for every default and custom credential pattern'), blockedRun.stderr);
+    const args = pasteable(blockedRun.stderr);
+    assert.ok(args.includes('--glob "!a"'), `${pat}: ${args}`);
+    assert.ok(!args.includes('--glob "!."'), `${pat}: ${args}`);
+    const dotBypass = hintBash(`rg -n foo ${defaultGlobs} --glob "!." dotcase`, [pat]);
+    assert.strictEqual(dotBypass.status, 2, `${pat} dot bypass: ${dotBypass.stderr}`);
+    const rebuilt = hintBash(`rg -n foo ${args} dotcase`, [pat]);
+    assert.strictEqual(rebuilt.status, 0, `${pat}: ${rebuilt.stderr}`);
   }
-  const shown = hintBash('rg -n -l foo big', ['*.secret']);
-  assert.ok(shown.stderr.includes('need the exclusion arguments'), shown.stderr);
+
+  for (const pat of ['a/..', 'a/../', './', '..', '/', '//']) {
+    const blockedRun = hintBash('env rg -n -l foo dotcase', [pat]);
+    assert.strictEqual(blockedRun.status, 2, `${pat}: ${blockedRun.stderr}`);
+    assert.ok(!blockedRun.stderr.includes('(pasteable'), `${pat}: ${blockedRun.stderr}`);
+    assert.ok(blockedRun.stderr.includes('cannot be expressed as an exclusion argument'), `${pat}: ${blockedRun.stderr}`);
+    assert.ok(blockedRun.stderr.includes(pat), `${pat}: ${blockedRun.stderr}`);
+    for (const extra of ['--glob "!."', '--glob "!.."', '--glob "!"']) {
+      const bypass = hintBash(`env rg -n -l foo ${defaultGlobs} ${extra} dotcase`, [pat]);
+      assert.strictEqual(bypass.status, 2, `${pat} ${extra}: ${bypass.stderr}`);
+    }
+    for (const extra of ['--exclude="."', '--exclude=".."', '--exclude=""']) {
+      const bypass = hintBash(`env grep -rn foo ${defaultExcludes} ${extra} dotcase`, [pat]);
+      assert.strictEqual(bypass.status, 2, `${pat} ${extra}: ${bypass.stderr}`);
+    }
+  }
+  const bigRootBlock = hintBash('rg -n -l foo big', ['/']);
+  assert.strictEqual(bigRootBlock.status, 2, bigRootBlock.stderr);
+  assert.ok(!bigRootBlock.stderr.includes('(pasteable'), bigRootBlock.stderr);
+  assert.ok(bigRootBlock.stderr.includes("'/'"), bigRootBlock.stderr);
+});
+
+plainTest('an omitted list does not claim the exclusion arguments were shown (#1812)', () => {
+  const gitRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-credential-git-hint-')));
+  try {
+    const big = path.join(gitRoot, 'big');
+    for (let d = 0; d < 21; d += 1) {
+      const dir = path.join(big, `d${d}`);
+      fs.mkdirSync(dir, { recursive: true });
+      for (let f = 0; f < 1000; f += 1) fs.writeFileSync(path.join(dir, `f${f}.md`), '');
+    }
+    const cleanEnv = { ...process.env };
+    for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES']) {
+      delete cleanEnv[key];
+    }
+    execFileSync('git', ['init', '-q'], { cwd: gitRoot, env: cleanEnv });
+    const gitHintBash = (command, patterns) => runHookAt('pre-bash-guard.sh', {
+      cwd: gitRoot,
+      payload: { tool_input: { command } },
+      env: patterns ? { CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS: JSON.stringify(patterns) } : {},
+      deleteEnv: patterns ? [] : ['CLAUDE_PLUGIN_OPTION_CREDENTIAL_READ_PATHS'],
+      timeout: 60000,
+    });
+    const long = Array.from({ length: 150 }, (_, i) => `custom${String(i).padStart(4, '0')}`);
+    for (const patterns of [long, ['secrets/**'], ['/'], ['a/..']]) {
+      const blockedRun = gitHintBash('rg -n -l foo big', patterns);
+      assert.strictEqual(blockedRun.status, 2, blockedRun.stderr);
+      assert.ok(!blockedRun.stderr.includes('(pasteable'), blockedRun.stderr);
+      assert.ok(!blockedRun.stderr.includes('need the exclusion arguments'), blockedRun.stderr);
+      assert.ok(blockedRun.stderr.includes('need an exclusion for every default and custom credential pattern'), blockedRun.stderr);
+    }
+    const shown = gitHintBash('rg -n -l foo big', ['*.secret']);
+    assert.ok(shown.stderr.includes('need the exclusion arguments'), shown.stderr);
+  } finally {
+    fs.rmSync(gitRoot, { recursive: true, force: true });
+  }
 });
 
 run('credential-read-policy');

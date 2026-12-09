@@ -201,12 +201,26 @@ with tempfile.TemporaryDirectory() as root:
     assert long_list == '', len(long_list)
     assert '(pasteable' not in v.recursive_unproven('--glob "!pattern"', '', None, long_list).hint
     assert v.exclusion_arguments(None, ['.env']) == ''
-    # (#1812) A wildcard-only or control-character name has no safe expression; the whole list is omitted.
-    for bad in ['secrets/**', 'dir/*', 'x/??', 'bad\x07name']:
+    # (#1812) Wildcard-only, control-character, empty, or dot-only normalized segments have no safe expression.
+    for bad in ['secrets/**', 'dir/*', 'x/??', 'bad\x07name', '/', '//', '.', './', '..', '../', 'a/..', 'a/../', '/a/..']:
         assert v.exclusion_arguments('--glob "!pattern"', ['.env', bad]) == '', bad
         assert v.inexpressible_patterns('--glob "!pattern"', ['.env', bad]) == [bad], bad
     assert v.exclusion_arguments('--glob "!pattern"', ['.ssh/']) == '--glob "!.ssh"'
+    assert v.exclusion_arguments('--glob "!pattern"', ['a/.']) == '--glob "!a"'
+    assert v.exclusion_arguments('--glob "!pattern"', ['a/./']) == '--glob "!a"'
     assert v.final_segment('.ssh/') == '.ssh' and v.final_segment('a/b//') == 'b'
+    assert v.final_segment('a/.') == 'a' and v.final_segment('a/./') == 'a'
+    for empty_seg in ['/', '//', '.', './', '..', '../', 'a/..', 'a/../', '/a/..']:
+        assert v.final_segment(empty_seg) == '', (empty_seg, v.final_segment(empty_seg))
+    # (#1812) Coverage check matches normalize_path and never lets dot/empty exclusions cover a pattern.
+    defaults_glob = ' '.join('--glob "!%s"' % p for p in ['.env', '.env.*', 'my.cnf', 'debian.cnf', '*.pem', 'id_rsa*', 'credentials*'])
+    open(os.path.join(root, 'a'), 'w').close()
+    for pat in ['a/.', 'a/./']:
+        assert analyze('rg %s --glob "!." foo .' % defaults_glob, [pat], root).kind == v.RECURSIVE_UNPROVEN, pat
+        assert analyze('rg %s --glob "!a" foo .' % defaults_glob, [pat], root).kind == v.ALLOW, pat
+    for pat in ['a/..', 'a/../', './', '..', '/', '//']:
+        for bad_ex in ['--glob "!."', '--glob "!.."', '--glob "!"']:
+            assert analyze('env rg %s %s foo sub' % (defaults_glob, bad_ex), [pat], root).kind == v.RECURSIVE_UNPROVEN, (pat, bad_ex)
     omitted = v.recursive_unproven('--glob "!pattern"', '', None, '', ['secrets/**']).hint
     assert 'cannot be expressed as an exclusion argument' in omitted and "'secrets/**'" in omitted, omitted
     assert 'need an exclusion for every' in v.tracked_directory_search(False)

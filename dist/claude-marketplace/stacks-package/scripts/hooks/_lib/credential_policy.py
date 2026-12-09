@@ -40,10 +40,8 @@ def validate_patterns(value):
     return value
 
 
-@functools.lru_cache(maxsize=8192)
-def normalize_path(path):
-    # normpath 保留雙前導斜線；政策要求重複分隔符合併後再比對本機與遠端字面路徑。
-    return posixpath.normpath(re.sub('/+', '/', path))
+# normpath 保留雙前導斜線；政策與排除覆蓋共用同一正規化，避免比對與提示分歧。
+normalize_path = verdict.normalize_path
 
 
 def match_path(path, pattern, cwd=None):
@@ -153,6 +151,12 @@ def _in_git_repo(cwd):
         cur = parent
 
 
+def _pattern_covered(pattern, exclusions):
+    # 排除帶斜線時可能只作用於單一目錄，空或點段無法靠具名排除覆蓋。
+    seg = verdict.final_segment(pattern)
+    return any('/' not in ex and (ex == '*' or (seg and ex == seg)) for ex in exclusions)
+
+
 def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
     """Judge one Read Plan: auxiliary inputs, then targets, then recursion.
 
@@ -205,8 +209,7 @@ def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
     listed = plan.reader in ('rg', 'grep')
     arguments = verdict.exclusion_arguments(syntax, effective) if listed else ''
     inexpressible = verdict.inexpressible_patterns(syntax, effective) if listed else []
-    # 排除帶斜線時可能只作用於單一目錄，不能證明覆蓋任意深度的自訂規則。
-    covered = {p for p in effective if any('/' not in ex and (ex == '*' or ex == verdict.final_segment(p)) for ex in plan.exclusions)}
+    covered = {p for p in effective if _pattern_covered(p, plan.exclusions)}
     if plan.exclusion_proof_valid and len(covered) == len(set(effective)):
         return verdict.allow()
     # 包裝器、動態根路徑或未知 cwd 可能指向其他檔案系統，不能用本機掃描推論。
