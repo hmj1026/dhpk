@@ -872,7 +872,16 @@ function markdownlintPreflightErrors(files, root) {
   }
 }
 
+// Only the top-level process reports the head (#1826). It is read before any test
+// runs, so a head that moves mid-run (a rebase) still labels the log with the
+// commit the run started on. Fixture trees without the sibling _lib report none.
+function readStartHeadLine(options, env) {
+  const helper = options.worker ? null : loadOnDemandPrebuild();
+  return helper ? helper.readHeadLine(path.resolve(TESTS_DIR, '..'), stripGitEnv(env)) : null;
+}
+
 async function runSelected(options, env, sourceEnv, timeoutMs, prebuild = EMPTY_PREBUILD, selectedFiles = selectTestFiles(options)) {
+  const headLine = readStartHeadLine(options, env);
   let files = selectedFiles.slice();
   let notRunFiles = [];
   const prebuildHelper = loadOnDemandPrebuild();
@@ -915,6 +924,7 @@ async function runSelected(options, env, sourceEnv, timeoutMs, prebuild = EMPTY_
     ? prebuildHelper.formatDirtyTreeSkipSummary(notRunFiles, prebuild, { relativeFile: relativeTestFile })
     : '';
 
+  if (headLine) console.log(`\n${headLine}`);
   console.log('\n========================================');
   if (result.failed > 0) {
     console.error(formatFailSummary(result.failed, result.total, result.failedFiles || []));

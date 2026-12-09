@@ -36,6 +36,9 @@ Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals 
   local.logPath's last nonempty line must be exactly "PASS: N/N test file(s) passed" (N >= 1, both counts equal)
   or "VERDICT: PASS", which may be followed by " | <path>". Any "FAIL: ..." test summary or "VERDICT: FAIL" blocks.
   Partial or skipped-run PASS summaries are not accepted. Paths are resolved relative to the evidence file.
+  With either summary form, the log must also contain at least one "HEAD: <40-hex sha>" line; every such line
+  must carry --head, and none may end with " (dirty)". tests/run-all.js prints it; a VERDICT: PASS chain prints
+  it itself from a clean tree (echo "HEAD: $(git rev-parse HEAD)"). An unparsable HEAD: line blocks.
 
 Exit codes:
   0  PASS (read-only validation, or merge confirmed)
@@ -100,7 +103,7 @@ function nonempty(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-function verifyLocalLog(logPath, evidencePath) {
+function verifyLocalLog(logPath, evidencePath, expectedHead) {
   const resolved = path.resolve(path.dirname(path.resolve(evidencePath)), logPath);
   let contents;
   try {
@@ -119,6 +122,22 @@ function verifyLocalLog(logPath, evidencePath) {
   const fullSuitePass = /^PASS: ([1-9]\d*)\/\1 test file\(s\) passed$/.test(summary);
   const verdictPass = /^VERDICT: PASS(?: \| .+)?$/.test(summary);
   requireGate(fullSuitePass || verdictPass, `local log has no recognized success summary: ${resolved}: ${summary}`);
+  requireLogHead(lines, expectedHead, resolved);
+}
+
+// Binds the log to the head commit (#1826): the runner (or the chaining command) prints
+// "HEAD: <sha>" or "HEAD: <sha> (dirty)"; any HEAD: line that is not exactly one of those blocks.
+function requireLogHead(lines, expectedHead, resolved) {
+  const headLines = lines.filter((line) => line.startsWith('HEAD:'));
+  requireGate(headLines.length > 0,
+    `local log has no HEAD: line: ${resolved}; the log must print "HEAD: <sha>" from a clean tree (e.g. echo "HEAD: $(git rev-parse HEAD)")`);
+  for (const line of headLines) {
+    const match = /^HEAD: ([a-f0-9]{40})( \(dirty\))?$/.exec(line);
+    requireGate(match !== null, `local log has an unparsable HEAD: line: ${resolved}: ${line}`);
+    requireGate(match[1] === expectedHead,
+      `local log HEAD ${match[1]} does not match the expected head ${expectedHead}: ${resolved}; rerun the tests on the expected head`);
+    requireGate(match[2] === undefined, `local log was produced from a dirty tree: ${resolved}: ${line}; commit first, then rerun the tests`);
+  }
 }
 
 function evidenceFor(opts) {
@@ -133,7 +152,7 @@ function evidenceFor(opts) {
   requireGate(review && review.headSha === head && review.status === 'APPROVE' &&
     Array.isArray(review.reviewers) && review.reviewers.length > 0 && review.reviewers.every(nonempty), 'invalid review evidence');
   requireGate(nonempty(local.logPath), 'missing evidence pointer');
-  verifyLocalLog(local.logPath, opts['--evidence']);
+  verifyLocalLog(local.logPath, opts['--evidence'], head);
   requireGate(nonempty(review.reportPath), 'missing evidence pointer');
   const resolvedReport = path.resolve(path.dirname(path.resolve(opts['--evidence'])), review.reportPath);
   try {
