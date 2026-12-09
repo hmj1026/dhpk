@@ -628,7 +628,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_git.py",
-      "sha256": "25ee00d60236eadc8494a040178d619ad7e5cbfce52b10be9a97ea6ff999ea80"
+      "sha256": "30b7788451a955fe9320a0e510d00f0c7692a81e66352c9ec1a122c8c2889849"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_options.py",

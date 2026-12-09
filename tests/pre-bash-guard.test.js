@@ -1163,6 +1163,71 @@ test('bash guard enforces #1572 recovery hints and non-content git diff --pathsp
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('bash guard treats --literal-pathspecs as a plain Git global in piped readers (#1797)', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { execFileSync } = require('node:child_process');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-1797-e2e-')));
+  const env = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@e', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@e' };
+  const git = (...args) => execFileSync('git', args, { cwd: dir, env: { ...process.env, ...env }, stdio: 'pipe' });
+  try {
+    git('init', '-q');
+    fs.writeFileSync(path.join(dir, 'a.php'), '<?php echo "v1";\n');
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET=1\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'init');
+    fs.writeFileSync(path.join(dir, 'a.php'), '<?php echo "x";\n');
+    fs.writeFileSync(path.join(dir, '.env'), 'SYNTHETIC_SECRET=2\n');
+
+    const hookEnv = { DHPK_TEST_MODE: '1', DHPK_CREDENTIAL_TEST_MAX_SECONDS: '5', DHPK_BRANCH_SAFETY: 'off' };
+    const invoke = (hook, command) => runHookRaw(hook, {
+      cwd: dir,
+      projectDir: dir,
+      env: hookEnv,
+      payload: { tool_input: { command } },
+    });
+
+    for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+      for (const allowed of [
+        'git --literal-pathspecs diff -- a.php | head',
+        `git -C ${dir} --literal-pathspecs diff -- a.php | grep x`,
+      ]) {
+        const res = invoke(hook, allowed);
+        assert.strictEqual(res.status, 0, `${hook} ${allowed}: expected allow, got ${res.status} / ${res.stderr}`);
+      }
+
+      const glob = invoke(hook, "git --glob-pathspecs diff -- '*.env' | head");
+      assert.strictEqual(glob.status, 2, `${hook} glob pathspec must remain blocked: ${glob.stderr}`);
+
+      const protectedPath = invoke(hook, 'git --literal-pathspecs diff -- .env | head');
+      assert.strictEqual(protectedPath.status, 2, `${hook} literal protected path must remain blocked: ${protectedPath.stderr}`);
+      assert.match(protectedPath.stderr, /protected path/i, `${hook} literal protected path must reach credential protection`);
+
+      for (const command of [
+        "git --literal-pathspecs grep -n . -- . ':!.env' | head",
+        "git --literal-pathspecs diff HEAD -- . ':^.env' | head",
+      ]) {
+        const excluded = invoke(hook, command);
+        assert.strictEqual(excluded.status, 2, `${hook} literal pathspec must not exclude .env: ${excluded.stderr}`);
+        assert.match(excluded.stderr, /protected path|recursive read without credential exclusions/i,
+          `${hook} literal pathspec must reach credential protection: ${excluded.stderr}`);
+        assert.match(excluded.stderr, /\.env/i, `${hook} literal pathspec must identify .env: ${excluded.stderr}`);
+      }
+
+      const magicExclusion = invoke(hook, "git grep -n . -- . ':!.env' | head");
+      assert.strictEqual(magicExclusion.status, 0,
+        `${hook} ordinary Git pathspec exclusion should keep develop's allow verdict: ${magicExclusion.stderr}`);
+
+      const envLiteralPathspec = invoke(hook, "GIT_LITERAL_PATHSPECS=1 git grep -n . -- . ':!.env' | head");
+      assert.strictEqual(envLiteralPathspec.status, 2,
+        `${hook} GIT_LITERAL_PATHSPECS must remain blocked as a relocation variable: ${envLiteralPathspec.stderr}`);
+      assert.match(envLiteralPathspec.stderr, /GIT_LITERAL_PATHSPECS/i,
+        `${hook} GIT_LITERAL_PATHSPECS block must identify the environment variable`);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('fast-worker and tdd-guide Bash writes to any worktree path are blocked by both guard entry points', () => {
   const fs = require('node:fs');
   const path = require('node:path');
