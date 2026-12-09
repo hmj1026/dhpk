@@ -29,8 +29,9 @@ function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 
+// head -n 200 keeps the secret inside the window for every reader (log -p prints it after about 13 lines).
 function commandText(parts) {
-  return `${parts.map(shellQuote).join(' ')} | head`;
+  return `${parts.map(shellQuote).join(' ')} | head -n 200`;
 }
 
 function runGit(repo, command, env) {
@@ -38,8 +39,15 @@ function runGit(repo, command, env) {
     cwd: repo,
     env,
     encoding: 'utf8',
-    timeout: 3000,
+    timeout: 5000,
   });
+}
+
+// Expected guard verdicts: with --literal-pathspecs the ':!' and ':^' forms are plain file names, so only the
+// literal .env pathspec is allowed; otherwise the three exclusion spellings are allowed and the rest are not.
+function expectedAllow(global, pathspecName) {
+  if (global === '--literal-pathspecs') return pathspecName === 'literal-magic';
+  return ['exclude-bang', 'exclude-caret', 'exclude-magic'].includes(pathspecName);
 }
 
 test('plain git globals preserve credential pathspec behavior in the Bash guard', () => {
@@ -69,11 +77,12 @@ test('plain git globals preserve credential pathspec behavior in the Bash guard'
   try {
     fs.writeFileSync(path.join(repo, 'empty.gitconfig'), '');
     git('init', '-q', '-b', 'main');
-    fs.writeFileSync(path.join(repo, '.env'), `${secret}\n`);
+    fs.writeFileSync(path.join(repo, '.env'), `${secret}\ncommitted line\n`);
     fs.writeFileSync(path.join(repo, 'README.md'), 'ordinary fixture content\n');
     git('add', '--', '.');
     git('commit', '-q', '-m', 'synthetic initial state');
-    fs.writeFileSync(path.join(repo, '.env'), 'synthetic replacement\n');
+    // The secret stays in the working tree (grep) and as diff context (diff HEAD); the commit shows it to log -p.
+    fs.writeFileSync(path.join(repo, '.env'), `${secret}\nmodified line\n`);
 
     const readers = [
       { name: 'grep', args: ['grep', '-n', '.'] },
@@ -88,19 +97,19 @@ test('plain git globals preserve credential pathspec behavior in the Bash guard'
       { name: 'literal-magic', args: [':(literal).env'] },
     ];
     const globals = readPlainGlobals();
-    assert.ok(globals.length > 0, 'credential_git.PLAIN_GLOBALS should contain options to exercise');
+    assert.ok(globals.includes('--literal-pathspecs'), 'PLAIN_GLOBALS must still list --literal-pathspecs');
 
-    let allowed = 0;
-    let checked = 0;
-    let expected = 0;
-    // Each guard call costs about 0.4s, so the full matrix would exceed the 30s budget.
-    // --literal-pathspecs changes pathspec semantics and gets every reader; the other
-    // options only alter paging or locking, so each is sampled with one reader chosen
-    // round-robin, which still covers every reader across the option list.
-    for (const [index, global] of globals.entries()) {
-      const sampled = global === '--literal-pathspecs' ? readers : [readers[index % readers.length]];
-      expected += sampled.length * pathspecs.length;
-      for (const reader of sampled) {
+    // Positive control: unguarded, every reader prints the secret through the same pipeline.
+    for (const reader of readers) {
+      const control = runGit(repo, commandText(['git', ...reader.args, '--', '.']), gitEnv);
+      assert.ok(control.stdout.includes(secret), `${reader.name}: positive control must print the secret`);
+    }
+
+    const mismatches = [];
+    const leaks = [];
+    let allowedRuns = 0;
+    for (const global of globals) {
+      for (const reader of readers) {
         for (const pathspec of pathspecs) {
           const label = `${global} ${reader.name} ${pathspec.name}`;
           const command = commandText(['git', global, ...reader.args, '--', ...pathspec.args]);
@@ -112,24 +121,26 @@ test('plain git globals preserve credential pathspec behavior in the Bash guard'
           });
           assert.ok(verdict.status === 0 || verdict.status === 2,
             `${label}: guard exited ${verdict.status}: ${verdict.stderr || verdict.error || ''}`);
-          checked += 1;
-          if (verdict.status !== 0) continue;
+          const allowed = verdict.status === 0;
+          if (allowed !== expectedAllow(global, pathspec.name)) {
+            mismatches.push(`${label}: guard ${allowed ? 'allowed' : 'blocked'}`);
+          }
+          if (!allowed) continue;
 
-          allowed += 1;
+          allowedRuns += 1;
           const actual = runGit(repo, command, gitEnv);
           // git grep exits 1 when nothing matches (for example a literal pathspec naming no file).
           assert.ok(actual.status === 0 || actual.status === 1,
             `${label}: git pipeline failed (${actual.status}): ${actual.stderr || actual.error || ''}`);
-          assert.ok(!(actual.stdout + actual.stderr).includes(secret),
-            `${label}: the real git pipeline exposed the synthetic .env secret`);
+          assert.ok(!actual.stderr.includes('fatal:'), `${label}: git reported ${actual.stderr}`);
+          if ((actual.stdout + actual.stderr).includes(secret)) leaks.push(label);
         }
       }
     }
 
-    assert.strictEqual(checked, expected,
-      'every no-argument PLAIN_GLOBALS entry must cover its sampled readers and each pathspec');
-    assert.ok(globals.includes('--literal-pathspecs'), 'PLAIN_GLOBALS must still list --literal-pathspecs');
-    assert.ok(allowed > 0, 'the matrix must exercise at least one guard-allowed git pipeline');
+    assert.deepStrictEqual(leaks, [], `guard-allowed commands exposed the synthetic .env secret: ${leaks.join('; ')}`);
+    assert.deepStrictEqual(mismatches, [], 'guard verdicts must match the expected allow/block table');
+    assert.ok(allowedRuns > 0, 'at least one guard-allowed pipeline must run');
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
