@@ -65,6 +65,13 @@ test('shared rules carry the disclaimer line and independence', () => {
   assert.ok(/No mode requires another mode to have run/.test(text));
 });
 
+test('intake posts no comment and comment modes cite the disclaimer rule', () => {
+  assert.ok(/posts no comment/.test(section('intake')));
+  for (const mode of ['clarify', 'brief', 'decline']) {
+    assert.ok(/disclaimer line \(shared rule\)/.test(section(mode)), mode + ' disclaimer rule');
+  }
+});
+
 test('decline never closes the issue', () => {
   const text = section('decline');
   assert.ok(/never closes it/.test(text));

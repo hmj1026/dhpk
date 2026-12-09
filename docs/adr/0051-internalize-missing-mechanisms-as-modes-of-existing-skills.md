@@ -45,8 +45,12 @@ and **Agent Brief** entries in `GLOSSARY.md`).
   read-only paths read-only and keep their loaded text unchanged.
 - Mode detail shares one reference file per skill instead of one file per mode,
   because Claude holds the published core package for review above 512 files
-  (see [ADR-0040](0040-two-published-packages.md)) and it stood at 509 files
-  before this change.
+  (see [ADR-0040](0040-two-published-packages.md)). The threshold still holds
+  although [ADR-0045](0045-one-portable-core-with-per-host-extensions.md)
+  superseded ADR-0040's package topology: ADR-0045 changes only topology and
+  install routes, and the Directory Plugin conformance check still enforces
+  512 files. On 2026-12-09 the `fileCount` reported by `npm run check:generated`
+  was 513 with one reference file per mode and 510 with the shared file.
 - Closing an issue stays with the two-step procedure in
   `docs/maintainer/issue-tracker.md`; no mode closes an issue.
 - The same rule applies to the next missing mechanism: look for an existing

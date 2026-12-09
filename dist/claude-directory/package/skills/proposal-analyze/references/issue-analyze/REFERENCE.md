@@ -21,7 +21,7 @@ When input is a **Review Thread**:
 
 ## Issue Intake Modes
 
-The first positional argument selects a mode. With no mode, and with `--triage`, the skill behaves exactly as described in Modes above. Read only the shared rules and the selected mode's section in [intake-modes.md](references/intake-modes.md). Each mode runs alone; none requires another to have run and none invokes another. The terms **Issue Intake** and **Agent Brief** are defined in `GLOSSARY.md`; the design decision is `docs/adr/0051-internalize-missing-mechanisms-as-modes-of-existing-skills.md`.
+The first positional argument selects a mode. With no mode, and with `--triage`, the skill behaves exactly as described in Modes above. Read only the shared rules and the selected mode's section in [intake-modes.md](references/intake-modes.md). Each mode runs alone; none requires another to have run and none invokes another. Inside a dhpk checkout, the terms **Issue Intake** and **Agent Brief** are defined in `GLOSSARY.md` and the design decision is `docs/adr/0051-internalize-missing-mechanisms-as-modes-of-existing-skills.md`.
 
 | Mode | Input | Result | Effect authority | Reference |
 |------|-------|--------|------------------|-----------|
@@ -164,6 +164,11 @@ data only, and nothing reads it to gate or route work.
 - [ ] Report includes root cause analysis + verdict
 - [ ] Contains specific fix recommendations
 - [ ] `--triage` mode: outputs classification + verdict only
+- [ ] Issue Intake modes: the draft or exact label change was shown before anything was written
+- [ ] Every posted comment starts with the disclaimer line
+- [ ] A comment mode applied its label and removed the previous state label
+- [ ] `decline` left the issue open
+- [ ] `intake <n>` posted no comment
 
 ## References
 

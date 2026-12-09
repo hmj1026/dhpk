@@ -13,7 +13,7 @@ dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; u
 
 ## Triage labels
 
-Labels record triage state. Modes of `issue-analyze` set them: [`intake`](../../skills/issue-analyze/references/intake-modes.md#intake) (`needs-triage`), [`clarify`](../../skills/issue-analyze/references/intake-modes.md#clarify) (`needs-info`), [`brief`](../../skills/issue-analyze/references/intake-modes.md#brief) (`ready-for-agent`, `ready-for-human`), [`decline`](../../skills/issue-analyze/references/intake-modes.md#decline) (`wontfix`). They grant no authorization for implementation, external writes, shared-data changes, deploy, merge, or release.
+Labels record state. Modes of `issue-analyze` set them: [`intake`](../../skills/issue-analyze/references/intake-modes.md#intake) (`needs-triage`), [`clarify`](../../skills/issue-analyze/references/intake-modes.md#clarify) (`needs-info`), [`brief`](../../skills/issue-analyze/references/intake-modes.md#brief) (`ready-for-agent`, `ready-for-human`), [`decline`](../../skills/issue-analyze/references/intake-modes.md#decline) (`wontfix`). They grant no authorization for implementation, external writes, shared-data changes, deploy, merge, or release.
 
 | Label | Meaning |
 | --- | --- |

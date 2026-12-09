@@ -1,7 +1,7 @@
 ---
 name: issue-analyze
 disable-model-invocation: true
-description: 'GitHub Issue and PR review thread deep analysis with an optional blind verdict, plus explicit Issue Intake modes (intake, clarify, brief, decline) that write labels and comments to the tracker. Purpose: analyze issue root causes, classify problems, plan investigations, triage PR review comments for actionability, or process one issue through a single intake step. Not for: fixing bugs (use flow-drive), code exploration (use code-trace). Output: classified analysis + verdict assessment + investigation strategy, or the result of the selected intake mode.'
+description: 'GitHub Issue and PR review thread deep analysis with an optional blind verdict, plus explicit Issue Intake modes (intake, clarify, brief, decline) that write labels and comments to the tracker. Purpose: analyze issue root causes, classify problems, plan investigations, classify PR review comments for actionability, or process one issue through a single intake step. Not for: fixing bugs (use flow-drive), code exploration (use code-trace). Output: classified analysis + verdict assessment + investigation strategy, or the result of the selected intake mode.'
 argument-hint: '[--triage] [<target>] | intake [<number>] | clarify <number> | brief <number> | decline <number> <reason>'
 allowed-tools: 'Read, Grep, Glob, Bash(git:*), Bash(gh:*), Bash(codex:*), Agent'
 metadata:
@@ -33,7 +33,7 @@ When input is a **Review Thread**:
 
 ## Issue Intake Modes
 
-The first positional argument selects a mode. With no mode, and with `--triage`, the skill behaves exactly as described in Modes above. Read only the shared rules and the selected mode's section in [intake-modes.md](references/intake-modes.md). Each mode runs alone; none requires another to have run and none invokes another. The terms **Issue Intake** and **Agent Brief** are defined in `GLOSSARY.md`; the design decision is `docs/adr/0051-internalize-missing-mechanisms-as-modes-of-existing-skills.md`.
+The first positional argument selects a mode. With no mode, and with `--triage`, the skill behaves exactly as described in Modes above. Read only the shared rules and the selected mode's section in [intake-modes.md](references/intake-modes.md). Each mode runs alone; none requires another to have run and none invokes another. Inside a dhpk checkout, the terms **Issue Intake** and **Agent Brief** are defined in `GLOSSARY.md` and the design decision is `docs/adr/0051-internalize-missing-mechanisms-as-modes-of-existing-skills.md`.
 
 | Mode | Input | Result | Effect authority | Reference |
 |------|-------|--------|------------------|-----------|
@@ -176,6 +176,11 @@ data only, and nothing reads it to gate or route work.
 - [ ] Report includes root cause analysis + verdict
 - [ ] Contains specific fix recommendations
 - [ ] `--triage` mode: outputs classification + verdict only
+- [ ] Issue Intake modes: the draft or exact label change was shown before anything was written
+- [ ] Every posted comment starts with the disclaimer line
+- [ ] A comment mode applied its label and removed the previous state label
+- [ ] `decline` left the issue open
+- [ ] `intake <n>` posted no comment
 
 ## References
 

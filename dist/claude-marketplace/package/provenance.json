@@ -3288,7 +3288,7 @@
       "sourcePath": "skills/issue-analyze/SKILL.md",
       "destination": "skills/proposal-analyze/references/issue-analyze/SKILL.md",
       "kind": "branch",
-      "sha256": "3646630c15e0253629446efe11c3c31c80351c07b627bfcbac8977f61fe34346"
+      "sha256": "cf75ac7f20c6ebcc70ad59f4af352add2e9ba622898b22f283bbfe728494fdc5"
     },
     {
       "skillId": "issue-analyze",
@@ -3296,7 +3296,7 @@
       "sourcePath": "skills/issue-analyze/agents/openai.yaml",
       "destination": "skills/proposal-analyze/references/issue-analyze/agents/openai.yaml",
       "kind": "branch",
-      "sha256": "fc5badeb8a78cc6d1db3a88bfdfdcc4aacccb0fbb0acb4fce1b2a0c341c1286a"
+      "sha256": "f98b7a767d5f389cff75cddb9aeffba9d2ee203441da2c3a0b0eee8e6ce31ff2"
     },
     {
       "skillId": "issue-analyze",
@@ -3320,7 +3320,7 @@
       "sourcePath": "skills/issue-analyze/references/intake-modes.md",
       "destination": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
       "kind": "branch",
-      "sha256": "96c5175f71f41777269c7ebcd48ae6ab6740bc576ee6ba3d1ec1a66cfb9323d8"
+      "sha256": "aa7217c249cca03e5d41bb3409754809f467b461f77d29c0ac7ecb97c60a2b83"
     },
     {
       "skillId": "issue-analyze",

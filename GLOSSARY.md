@@ -306,5 +306,5 @@ The maintainer activity of taking an issue from unlabelled to a recorded state: 
 _Avoid_: triage (except in label names), screening, grooming
 
 **Agent Brief**:
-The issue comment that specifies an issue for unattended work: category, summary, current and desired behavior, key interfaces, testable acceptance criteria, out of scope, and stop conditions. It supersedes the issue body for whoever implements it.
+The issue comment that specifies an issue for unattended work. It supersedes the issue body for whoever implements it. Its fields are listed in the `brief` section of `skills/issue-analyze/references/intake-modes.md`.
 _Avoid_: spec comment, ticket summary, work order
