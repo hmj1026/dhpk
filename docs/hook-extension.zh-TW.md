@@ -14,7 +14,7 @@ optional events 預設不註冊，也不會悄悄啟用。
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | 專案選用 `block` 時，連續驗證失敗後暫停原生編輯 |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety 加 Git branch-safety gate |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | 記錄驗證通過與相符的唯讀恢復證據 |
-| `PostToolUse(Agent\|Task)` | `posttool-agent-writer-advisory.sh` | writer 帶有未提交或未追蹤變更時，透過 additionalContext 提醒 orchestrator；standard/strict 啟用，minimal 停用 |
+| `PostToolUse(Agent\|Task)` | `posttool-agent-writer-advisory.sh` | 設定的 writer 返回且檢查的 worktree 有未提交或未追蹤變更時，透過 additionalContext 提醒 coordinator；tool response 提供 isolated worktree 路徑時檢查該路徑，否則檢查 coordinator cwd，並略過背景 agent 啟動；standard/strict 啟用，minimal 停用 |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | 記錄連續驗證失敗；預設僅提示，可選擇阻擋編輯 |
 | `SessionStart` | `session-start.sh` | 核心輸出固定的 dispatch delta（最多 6 行）；技術棧 module 由 dhpk-stacks 的 SessionStart 驗證並啟用 |
 | `SubagentStop` | `validation-diagnostics.js` | 清理已停止 subagent 的 validation-diagnostics state；主 session 會被忽略 |

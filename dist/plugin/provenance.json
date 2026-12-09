@@ -752,7 +752,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/posttool-agent-writer-advisory.sh",
-      "sha256": "f8f0f56bf8b4673168f9e00e05f571d74542ecea6fa1c22bed36dae33ff94798"
+      "sha256": "481aac4ab04d3ed0b3ff219bee2cc3dd33647f1594c6b20062cea2cf0e7df2fc"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-agent-warmstart.sh",

@@ -1,2 +1,2 @@
 scope: hooks
-note: Move dirty writer worktree advice to the coordinator's Agent/Task result so it no longer replaces a subagent's final report.
+note: Keep dirty writer worktree advice on the coordinator's Agent/Task result so it cannot replace a subagent's final report; skip background launches and inspect the isolated worktree path when available.

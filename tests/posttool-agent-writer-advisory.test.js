@@ -57,10 +57,16 @@ function runAdvisory(repo, {
   hookFile = HOOK,
   projectDir = repo,
   payloadCwd = repo,
+  runInBackground = false,
+  toolResponse,
   timeout = 5000,
 } = {}) {
   return runHook(hookFile, {
-    payload: { tool_input: { subagent_type: role }, cwd: payloadCwd },
+    payload: {
+      tool_input: { subagent_type: role, ...(runInBackground ? { run_in_background: true } : {}) },
+      cwd: payloadCwd,
+      ...(toolResponse === undefined ? {} : { tool_response: toolResponse }),
+    },
     cwd: repo,
     projectDir,
     profile,
@@ -75,10 +81,11 @@ function assertAdvice(result, repo, changedCount, role = 'dhpk:fast-worker') {
   const output = JSON.parse(result.stdout);
   assert.strictEqual(output.hookSpecificOutput.hookEventName, 'PostToolUse');
   const context = output.hookSpecificOutput.additionalContext;
-  assert.ok(context.includes(repo), context);
-  assert.ok(context.includes(`Writer '${role}' returned with ${changedCount} uncommitted`), context);
+  const changedPathLabel = changedCount === 1 ? 'path' : 'paths';
+  assert.strictEqual(context, `[writer-advisory] Worktree '${repo}' has ${changedCount} uncommitted ${changedPathLabel} after writer '${role}' returned (changes may predate the writer). Review the diff; commit per this project's policy, then run node scripts/cli-dispatch/verify-handoff.js --require-committed.`);
   assert.match(context, /Review the diff; commit per this project's policy/i);
   assert.doesNotMatch(context, /commit the changes/i);
+  assert.doesNotMatch(context, /subagent.*commit|commit.*subagent/i);
   assert.match(context, /verify-handoff\.js --require-committed/);
 }
 
@@ -174,6 +181,16 @@ test('a clean worktree produces no output', () => {
   }
 });
 
+test('a background writer launch with a dirty worktree produces no output', () => {
+  const repo = committedRepo();
+  try {
+    fs.writeFileSync(path.join(repo, 'tracked.txt'), 'changed\n');
+    assertSilent(runAdvisory(repo, { runInBackground: true }));
+  } finally {
+    rmRepo(repo);
+  }
+});
+
 test('a read-only role with a dirty worktree produces no output', () => {
   const repo = committedRepo();
   try {
@@ -244,6 +261,40 @@ test('the hook checks payload cwd for dirt and names that path when project root
     assert.ok(!context.includes(project), context);
   } finally {
     rmRepo(project);
+    rmRepo(worktree);
+  }
+});
+
+test('the hook checks tool_response.worktreePath when it differs from a clean payload cwd', () => {
+  const cwdRepo = committedRepo();
+  const worktree = committedRepo();
+  try {
+    fs.writeFileSync(path.join(worktree, 'tracked.txt'), 'changed\n');
+    const result = runAdvisory(cwdRepo, {
+      payloadCwd: cwdRepo,
+      toolResponse: { worktreePath: worktree },
+    });
+    assertAdvice(result, worktree, 1);
+    const context = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
+    assert.ok(!context.includes(cwdRepo), context);
+  } finally {
+    rmRepo(cwdRepo);
+    rmRepo(worktree);
+  }
+});
+
+test('the hook accepts tool_response.worktree_path for an isolated worktree', () => {
+  const cwdRepo = committedRepo();
+  const worktree = committedRepo();
+  try {
+    fs.writeFileSync(path.join(worktree, 'tracked.txt'), 'changed\n');
+    const result = runAdvisory(cwdRepo, {
+      payloadCwd: cwdRepo,
+      toolResponse: { worktree_path: worktree },
+    });
+    assertAdvice(result, worktree, 1);
+  } finally {
+    rmRepo(cwdRepo);
     rmRepo(worktree);
   }
 });

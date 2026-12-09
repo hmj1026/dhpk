@@ -15,7 +15,7 @@ them; optional events are not registered by default and are not silently active.
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | pause native edits after repeated validation failures when a project opts into `block` |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety plus Git branch-safety gates |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | record validation passes and correlated successful read-only recovery evidence |
-| `PostToolUse(Agent\|Task)` | `posttool-agent-writer-advisory.sh` | attach coordinator-only advice when a configured writer returns with uncommitted or untracked changes; enabled for standard and strict, suppressed by minimal |
+| `PostToolUse(Agent\|Task)` | `posttool-agent-writer-advisory.sh` | attach coordinator-only advice when a configured writer returns and the checked worktree is dirty; check the isolated worktree path when the tool response provides one, otherwise the coordinator cwd, and skip background agent launches; enabled for standard and strict, suppressed by minimal |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | latch repeated validation failures; advisory by default, optionally edit-blocking |
 | `SessionStart` | `session-start.sh` | core dispatch delta (at most 6 lines); stack module validation and activation run in the dhpk-stacks SessionStart hook |
 | `SubagentStop` | `validation-diagnostics.js` | clean up the stopped subagent's validation-diagnostics state; ignored for the main session |
