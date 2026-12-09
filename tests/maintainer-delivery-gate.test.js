@@ -224,6 +224,48 @@ test('local log blocks any chained VERDICT FAIL summary even if a later line say
   assert.match(`${result.stdout}${result.stderr}`, /VERDICT: FAIL \| tests failed \| \/tmp\/chained\.log/);
 }));
 
+test('local log blocks PASS 0/0', () => withFixture({
+  localLogContent: 'PASS: 0/0 test file(s) passed\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log blocks a PASS count mismatch', () => withFixture({
+  localLogContent: 'PASS: 3/5 test file(s) passed\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log accepts CRLF line endings ending in a valid PASS line', () => withFixture({
+  localLogContent: 'test output\r\nPASS: 372/372 test file(s) passed\r\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('local log blocks an empty or whitespace-only log', () => withFixture({
+  localLogContent: ' \n\t\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log blocks the NOT RUN partial-pass summary', () => withFixture({
+  localLogContent: 'PASS: 10/10 executed test file(s) passed (0 failed; 3 NOT RUN due to dirty-tree precondition)\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log blocks a FAIL summary with a name list and remainder suffix', () => withFixture({
+  localLogContent: 'FAIL: 12/372 test file(s) failed: a.test.js, b.test.js (+10 more)\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
 test('valid current evidence and required checks pass without merging by default', () => withFixture({}, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 0, result.stderr + result.stdout);

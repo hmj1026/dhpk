@@ -30,8 +30,8 @@ Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals 
   local     {headSha, status: "PASS", command, logPath}
   review    {headSha, status: "APPROVE", reviewers: [non-empty strings], reportPath}
   metadata  {title, bodySha256: 64 hex characters}
-  local.logPath's last nonempty line must be "PASS: N/N test file(s) passed" or "VERDICT: PASS",
-  optionally followed by " | <path>". Any "FAIL: ..." test summary or "VERDICT: FAIL" blocks.
+  local.logPath's last nonempty line must be exactly "PASS: N/N test file(s) passed" (N >= 1, both counts equal)
+  or "VERDICT: PASS", which may be followed by " | <path>". Any "FAIL: ..." test summary or "VERDICT: FAIL" blocks.
   Partial or skipped-run PASS summaries are not accepted. Paths are resolved relative to the evidence file.
 
 Exit codes:
@@ -113,7 +113,7 @@ function verifyLocalLog(logPath, evidencePath) {
   if (failure) throw new Error(`local log reports failure: ${resolved}: ${failure}`);
 
   const summary = lines.at(-1) || '<empty>';
-  const fullSuitePass = /^PASS: (\d+)\/\1 test file\(s\) passed$/.test(summary);
+  const fullSuitePass = /^PASS: ([1-9]\d*)\/\1 test file\(s\) passed$/.test(summary);
   const verdictPass = /^VERDICT: PASS(?: \| .+)?$/.test(summary);
   requireGate(fullSuitePass || verdictPass, `local log has no recognized success summary: ${resolved}: ${summary}`);
 }
