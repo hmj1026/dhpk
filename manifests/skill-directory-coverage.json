@@ -554,6 +554,7 @@
       "references": [
         "agents/openai.yaml",
         "references/classification.md",
+        "references/intake-modes.md",
         "references/report-template.md"
       ],
       "executable_entries": [],

@@ -5,9 +5,103 @@
     "references": [
       "agents/openai.yaml",
       "references/classification.md",
+      "references/intake-modes.md",
       "references/report-template.md"
     ],
     "executable_entries": [],
     "host_capabilities": []
+  },
+  "usage": {
+    "display_name": "Issue Analyze",
+    "summary": "Analyze issues or run explicit Issue Intake modes",
+    "syntax": "$issue-analyze [--triage] [<target>] | intake [<number>] | clarify <number> | brief <number> | decline <number> <reason>",
+    "input_kind": "mixed",
+    "invocation_class": "explicit-only",
+    "effect_authority": "external-write",
+    "inputs": [
+      {
+        "id": "target",
+        "syntax": "<target>",
+        "value_kind": "string",
+        "required": false,
+        "summary": "Issue number, issue URL, or review thread to analyze"
+      },
+      {
+        "id": "reason",
+        "syntax": "<reason>",
+        "value_kind": "string",
+        "required": false,
+        "summary": "Reason for declining the issue",
+        "applies_to": [
+          "decline"
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "analyze",
+        "summary": "Analyze an issue or review thread; read-only report",
+        "syntax": "$issue-analyze <target>",
+        "input_kind": "free-text",
+        "effect_authority": "read-only"
+      },
+      {
+        "id": "triage",
+        "summary": "Classify and give a verdict only; read-only report",
+        "syntax": "$issue-analyze --triage <target>",
+        "input_kind": "free-text",
+        "effect_authority": "read-only"
+      },
+      {
+        "id": "intake-queue",
+        "summary": "List issues that need attention, oldest first; read-only",
+        "syntax": "$issue-analyze intake",
+        "input_kind": "none",
+        "effect_authority": "read-only"
+      },
+      {
+        "id": "intake",
+        "summary": "Check, verify, and recommend a category and state; applies labels",
+        "syntax": "$issue-analyze intake <number>",
+        "input_kind": "free-text",
+        "effect_authority": "external-write"
+      },
+      {
+        "id": "clarify",
+        "summary": "Post questions for the reporter and apply needs-info",
+        "syntax": "$issue-analyze clarify <number>",
+        "input_kind": "free-text",
+        "effect_authority": "external-write"
+      },
+      {
+        "id": "brief",
+        "summary": "Post an Agent Brief and apply a ready-for label",
+        "syntax": "$issue-analyze brief <number>",
+        "input_kind": "free-text",
+        "effect_authority": "external-write"
+      },
+      {
+        "id": "decline",
+        "summary": "Post a decline comment and apply wontfix; leaves the issue open",
+        "syntax": "$issue-analyze decline <number> <reason>",
+        "input_kind": "free-text",
+        "effect_authority": "external-write"
+      }
+    ],
+    "options": [],
+    "examples": [
+      {
+        "prompt": "$issue-analyze --triage 123",
+        "summary": "Classify an issue without writing to the tracker"
+      },
+      {
+        "prompt": "$issue-analyze intake",
+        "summary": "List the issues that need attention"
+      },
+      {
+        "prompt": "$issue-analyze brief 123",
+        "summary": "Draft and post an Agent Brief after confirmation"
+      }
+    ]
   }
 }

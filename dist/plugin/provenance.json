@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "5ece62ba05b6c48c270f395f1be37698634609ef332dfd112558e6b1968c7d92"
+      "sha256": "68d7109d16da3bcb0a70e63c1384ddade7121a6960e7c51bc614ff212760832d"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -1636,7 +1636,7 @@
     },
     {
       "path": "skills/flow-guide/references/codex-usage-catalog.json",
-      "sha256": "9501a8c65258b57ea06a7a2c089de2ca93b21e149890e787fe2f44bf527846f1"
+      "sha256": "f8cd86a44d949033d36f0f3067ecafaca5d1cae6cba88b3430fb4ca4507d8205"
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",
@@ -2260,11 +2260,15 @@
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/REFERENCE.md",
-      "sha256": "05f14b10c09f05ec53d57c4e57caea15d0622cc108a58b09a9f133d84716f41e"
+      "sha256": "955ad4242f25d35e3f2f4040750f006d6827be8defab48a385d6a0749c6a051f"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
       "sha256": "b7f9a2fe49968124a3e91a1d77acc42676ff8d69ca4518119940729b623817bf"
+    },
+    {
+      "path": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
+      "sha256": "b2757b07be40b18ea60d24ab6d5f2f8a3920206af7a5226a6ec2b8bd03056221"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/report-template.md",

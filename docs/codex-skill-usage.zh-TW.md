@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-來源 inventory revision：`sha256:2260cd9783281994d83f647f20e41235965508eefd438a26868068d3c3626a10`。使用 `$flow-guide help` 取得唯讀、逐步揭露的參數卡。
+來源 inventory revision：`sha256:dcadc6ac41f90be57618c613ffa52b1b947e2fb1ea625af83d418376c24fb0d5`。使用 `$flow-guide help` 取得唯讀、逐步揭露的參數卡。
 
 ## 可用技能
 

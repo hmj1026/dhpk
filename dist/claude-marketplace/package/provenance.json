@@ -1912,7 +1912,7 @@
       "sourcePath": "skills/flow-guide/references/codex-usage-catalog.json",
       "destination": "skills/flow-guide/references/codex-usage-catalog.json",
       "kind": "entry",
-      "sha256": "9501a8c65258b57ea06a7a2c089de2ca93b21e149890e787fe2f44bf527846f1"
+      "sha256": "f8cd86a44d949033d36f0f3067ecafaca5d1cae6cba88b3430fb4ca4507d8205"
     },
     {
       "skillId": "flow-guide",
@@ -3288,7 +3288,7 @@
       "sourcePath": "skills/issue-analyze/SKILL.md",
       "destination": "skills/proposal-analyze/references/issue-analyze/SKILL.md",
       "kind": "branch",
-      "sha256": "c43086226edf0ee27c0a0aa4b5414720d67f4c011301f6e830d37782b3250543"
+      "sha256": "031c6ccd2a3499ebe3d67a7bf629e227dfbe62d3406b04558928c5c0f1620c06"
     },
     {
       "skillId": "issue-analyze",
@@ -3296,7 +3296,7 @@
       "sourcePath": "skills/issue-analyze/agents/openai.yaml",
       "destination": "skills/proposal-analyze/references/issue-analyze/agents/openai.yaml",
       "kind": "branch",
-      "sha256": "fc5badeb8a78cc6d1db3a88bfdfdcc4aacccb0fbb0acb4fce1b2a0c341c1286a"
+      "sha256": "f98b7a767d5f389cff75cddb9aeffba9d2ee203441da2c3a0b0eee8e6ce31ff2"
     },
     {
       "skillId": "issue-analyze",
@@ -3304,7 +3304,7 @@
       "sourcePath": "skills/issue-analyze/distribution.yaml",
       "destination": "skills/proposal-analyze/references/issue-analyze/distribution.yaml",
       "kind": "branch",
-      "sha256": "7f65eaddfec4e8a59c59dc7153cd5fae1c281ef3ff1fefaac8ad4a6cbcc9f017"
+      "sha256": "7c6a8ce80719501078d45a07f73ace2aec3474ad176c748c56a2f18b59bb2bb2"
     },
     {
       "skillId": "issue-analyze",
@@ -3313,6 +3313,14 @@
       "destination": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
       "kind": "branch",
       "sha256": "b7f9a2fe49968124a3e91a1d77acc42676ff8d69ca4518119940729b623817bf"
+    },
+    {
+      "skillId": "issue-analyze",
+      "ownerId": "proposal-analyze",
+      "sourcePath": "skills/issue-analyze/references/intake-modes.md",
+      "destination": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
+      "kind": "branch",
+      "sha256": "b2757b07be40b18ea60d24ab6d5f2f8a3920206af7a5226a6ec2b8bd03056221"
     },
     {
       "skillId": "issue-analyze",
