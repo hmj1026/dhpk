@@ -103,6 +103,39 @@ function resolveMarkdownlintBin(toolingRoot = ROOT) {
   };
 }
 
+function checkMarkdownlintInstallation(toolingRoot = ROOT, expectedVersion = readPinnedVersion(toolingRoot)) {
+  const installed = resolveMarkdownlintBin(toolingRoot);
+  if (!installed) {
+    return {
+      status: 'FAIL',
+      errors: [`markdownlint-cli2 ${expectedVersion} is not installed under node_modules/. Run: ${INSTALL_COMMAND}`],
+      version: null,
+      expectedVersion,
+      installed: null,
+    };
+  }
+
+  if (installed.version !== expectedVersion) {
+    return {
+      status: 'FAIL',
+      errors: [
+        `installed markdownlint-cli2 version is '${installed.version || 'unknown'}'; expected ${expectedVersion} (from ${TOOLING_PACKAGE_PATH}). Run: ${INSTALL_COMMAND}`,
+      ],
+      version: installed.version,
+      expectedVersion,
+      installed,
+    };
+  }
+
+  return {
+    status: 'PASS',
+    errors: [],
+    version: installed.version,
+    expectedVersion,
+    installed,
+  };
+}
+
 function summarizeRun(stdout) {
   const linting = String(stdout || '').match(/^Linting:\s*(.+)$/m);
   const summary = String(stdout || '').match(/^Summary:\s*(.+)$/m);
@@ -141,9 +174,9 @@ function main({ root = ROOT, toolingRoot = ROOT, globs = [] } = {}) {
     };
   }
 
-  let installed;
+  let installation;
   try {
-    installed = resolveMarkdownlintBin(toolingRoot);
+    installation = checkMarkdownlintInstallation(toolingRoot, expectedVersion);
   } catch (error) {
     return {
       status: 'FAIL',
@@ -156,11 +189,11 @@ function main({ root = ROOT, toolingRoot = ROOT, globs = [] } = {}) {
     };
   }
 
-  if (!installed) {
+  if (installation.status !== 'PASS') {
     return {
       status: 'FAIL',
-      errors: [`markdownlint-cli2 ${expectedVersion} is not installed under node_modules/. Run: ${INSTALL_COMMAND}`],
-      version: null,
+      errors: installation.errors,
+      version: installation.version,
       expectedVersion,
       exitCode: 1,
       stdout: '',
@@ -168,19 +201,7 @@ function main({ root = ROOT, toolingRoot = ROOT, globs = [] } = {}) {
     };
   }
 
-  if (installed.version !== expectedVersion) {
-    return {
-      status: 'FAIL',
-      errors: [
-        `installed markdownlint-cli2 version is '${installed.version || 'unknown'}'; expected ${expectedVersion} (from ${TOOLING_PACKAGE_PATH}). Run: ${INSTALL_COMMAND}`,
-      ],
-      version: installed.version,
-      expectedVersion,
-      exitCode: 1,
-      stdout: '',
-      stderr: '',
-    };
-  }
+  const { installed } = installation;
 
   const result = spawnSync(process.execPath, [installed.binPath, ...globs], {
     cwd: root,
@@ -248,6 +269,7 @@ if (require.main === module) {
 module.exports = {
   main,
   readPinnedVersion,
+  checkMarkdownlintInstallation,
   readGlobsConfig,
   resolveMarkdownlintBin,
   TOOLING_PACKAGE_PATH,
