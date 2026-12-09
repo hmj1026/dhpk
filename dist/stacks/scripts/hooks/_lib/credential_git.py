@@ -43,9 +43,9 @@ def _unsupported_hint(subcommand=None, pathspec_file=False):
 # Global options that move the repository or change pathspec meaning; the
 # listing could not see the same repository, so a read with them is unsupported.
 RELOCATING_GLOBALS = ('--git-dir', '--work-tree', '--namespace', '-c', '--config-env', '--bare', '--exec-path',
-                      '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs',
+                      '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs',
                       '--super-prefix', '--no-replace-objects')
-PLAIN_GLOBALS = ('--no-pager', '-P', '-p', '--paginate', '--no-optional-locks', '--no-advice')
+PLAIN_GLOBALS = ('--no-pager', '-P', '-p', '--paginate', '--no-optional-locks', '--no-advice', '--literal-pathspecs')
 VALUE_GLOBALS = ('--attr-source', '--list-cmds')
 RELOCATING_VARIABLES = re.compile(
     r'^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE|'

@@ -1059,7 +1059,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_git.py",
-      "sha256": "25ee00d60236eadc8494a040178d619ad7e5cbfce52b10be9a97ea6ff999ea80"
+      "sha256": "d912495453815e66ad5a072638af40db753e7808da901e027386dd13b81efd7d"
     },
     {
       "destination": "scripts/hooks/_lib/credential_options.py",
