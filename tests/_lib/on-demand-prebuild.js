@@ -67,6 +67,17 @@ function inspectCheckoutCleanliness(root, cleanEnv) {
   return { clean: dirtyPaths.length === 0, dirtyPaths };
 }
 
+// The machine-readable line the delivery gate binds a local test log to (#1826):
+// "HEAD: <sha>" on a clean tree, "HEAD: <sha> (dirty)" otherwise, or null when
+// the git head cannot be read. Uses the same cleanliness check as the prebuild.
+function readHeadLine(root, cleanEnv) {
+  const head = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, env: cleanEnv, encoding: 'utf8' });
+  const sha = head.status === 0 ? head.stdout.trim() : '';
+  if (!COMMIT_SHA.test(sha)) return null;
+  const { clean } = inspectCheckoutCleanliness(root, cleanEnv);
+  return `HEAD: ${sha.toLowerCase()}${clean ? '' : ' (dirty)'}`;
+}
+
 function readJsonOrNull(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -215,6 +226,7 @@ module.exports = {
   DIRTY_PATH_LIMIT,
   parsePorcelainV1Z,
   inspectCheckoutCleanliness,
+  readHeadLine,
   ensureOnDemandPackages,
   requiredOnDemandSurfaces,
   partitionOnDemandDependentFiles,

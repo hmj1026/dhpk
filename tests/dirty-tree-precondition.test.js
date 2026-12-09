@@ -281,6 +281,65 @@ test('run-all separates dirty-tree NOT RUN suites from real failures and keeps c
   }
 });
 
+function runAll(root, args, jobs = 1) {
+  return spawnSync(process.execPath, [path.join(root, 'tests', 'run-all.js'), ...args], {
+    cwd: root,
+    env: cleanGitEnv({ DHPK_TEST_JOBS: String(jobs) }),
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+}
+
+function headLines(stdout) {
+  return stdout.split('\n').filter((line) => line.startsWith('HEAD:'));
+}
+
+test('run-all prints one HEAD line before the summary: sha when clean, dirty marker when dirty (#1826)', () => {
+  for (const jobs of [1, 2]) {
+    withTmp(`dhpk-run-all-head-j${jobs}-`, (root) => {
+      createRunAllFixture(root, {
+        'one.test.js': "console.log('one: 1/1 passed');\n",
+        'two.test.js': "console.log('two: 1/1 passed');\n",
+      });
+      const sha = git(root, ['rev-parse', 'HEAD']).trim();
+
+      const clean = runAll(root, [], jobs);
+      assert.strictEqual(clean.status, 0, `${clean.stdout}\n${clean.stderr}`);
+      assert.deepStrictEqual(headLines(clean.stdout), [`HEAD: ${sha}`], `jobs=${jobs}`);
+      const lines = clean.stdout.split('\n').filter(Boolean);
+      assert.deepStrictEqual(lines.slice(-3), [`HEAD: ${sha}`, '='.repeat(40), 'PASS: 2/2 test file(s) passed']);
+
+      fs.writeFileSync(path.join(root, 'dirty-work.js'), '// uncommitted\n');
+      const dirty = runAll(root, [], jobs);
+      assert.deepStrictEqual(headLines(dirty.stdout), [`HEAD: ${sha} (dirty)`], `jobs=${jobs}`);
+    });
+  }
+});
+
+test('run-all prints a HEAD line for an explicit file list and none in worker mode or outside git (#1826)', () => {
+  withTmp('dhpk-run-all-head-modes-', (root) => {
+    createRunAllFixture(root, { 'one.test.js': "console.log('one: 1/1 passed');\n" });
+    const sha = git(root, ['rev-parse', 'HEAD']).trim();
+    const file = path.join(root, 'tests', 'one.test.js');
+
+    const explicit = runAll(root, [file]);
+    assert.deepStrictEqual(headLines(explicit.stdout), [`HEAD: ${sha}`]);
+
+    const worker = runAll(root, ['--worker', file]);
+    assert.strictEqual(worker.status, 0, `${worker.stdout}\n${worker.stderr}`);
+    assert.deepStrictEqual(headLines(worker.stdout), []);
+    assert.match(worker.stdout, /PASS: 1\/1 test file\(s\) passed/);
+  });
+  withTmp('dhpk-run-all-head-nogit-', (root) => {
+    createRunAllFixture(root, { 'one.test.js': "console.log('one: 1/1 passed');\n" });
+    fs.rmSync(path.join(root, '.git'), { recursive: true, force: true });
+    const result = runAll(root, [path.join(root, 'tests', 'one.test.js')]);
+    assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.deepStrictEqual(headLines(result.stdout), []);
+    assert.match(result.stdout, /PASS: 1\/1 test file\(s\) passed\s*$/);
+  });
+});
+
 test('repository suites that read dist/on-demand declare the on-demand package precondition marker', () => {
   const candidates = [
     path.join(REPO, 'tests', 'consumer-gate-cli.test.js'),

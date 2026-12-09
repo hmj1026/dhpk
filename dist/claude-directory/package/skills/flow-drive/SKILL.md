@@ -114,4 +114,6 @@ VERDICT: PASS | <path to full output>
 VERDICT: FAIL | <failing step> | <path to full output>
 ```
 
+When that log is delivery evidence, it must also carry a `HEAD: <40-hex sha>` line for the commit under test, printed from a clean tree before the verdict line: `echo "HEAD: $(git rev-parse HEAD)"`. The delivery gate blocks a log with no `HEAD:` line, a different sha, or a `(dirty)` mark.
+
 Read that line and open the full output only on `FAIL`. Chaining grants no authority: chain a push, a pull request, or any other external action only when the task already authorizes it. A step that needs judgment (reading review findings, choosing between fixes) ends the chain. A backgrounded chain follows the same rule as any background work: wait for its completion notification and do not block-poll it.

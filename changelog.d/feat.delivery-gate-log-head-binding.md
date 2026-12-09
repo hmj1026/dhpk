@@ -1,0 +1,2 @@
+scope: maintainer
+note: Bind the delivery evidence test log to the head commit. tests/run-all.js now prints `HEAD: <sha>` (marked dirty on an unclean tree) before its summary, and the delivery gate blocks with exit 2 a local log that has no HEAD line, names a different commit than `--head`, or is marked dirty, for both the `PASS: N/N` and `VERDICT: PASS` forms. A `VERDICT: PASS` chain must print the same line itself. Logs produced before this change need a rerun.

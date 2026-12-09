@@ -12,6 +12,7 @@ const CLI = path.join(ROOT, 'scripts', 'maintainer', 'delivery-gate.js');
 const OWNER_REPO = 'hmj1026/dhpk';
 const PR = 41;
 const HEAD = 'a'.repeat(40);
+const HEAD_LINE = `HEAD: ${HEAD}\n`;
 const TITLE = 'Retro delivery guardrails';
 const BODY = 'Delivery evidence is checked against this exact PR body.';
 const GATE_FILE = 'scripts/maintainer/delivery-gate.js';
@@ -130,7 +131,7 @@ if (endpoint.includes('/contents/')) {
 `;
 
 function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD,
-  localLogContent = 'PASS: 372/372 test file(s) passed\n' } = {}) {
+  localLogContent = `${HEAD_LINE}PASS: 372/372 test file(s) passed\n` } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-delivery-gate-'));
   const bin = path.join(directory, 'bin');
   fs.mkdirSync(bin);
@@ -192,7 +193,7 @@ function withFixture(options, fn) {
 }
 
 test('local log accepts the final full-suite PASS summary', () => withFixture({
-  localLogContent: 'test output\n\nPASS: 372/372 test file(s) passed\n\n',
+  localLogContent: `test output\n${HEAD_LINE}\nPASS: 372/372 test file(s) passed\n\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 0, result.stderr + result.stdout);
@@ -200,7 +201,7 @@ test('local log accepts the final full-suite PASS summary', () => withFixture({
 }));
 
 test('local log blocks a FAIL summary and reports its path and summary line', () => withFixture({
-  localLogContent: 'test output\nFAIL: 2/372 test file(s) failed\n',
+  localLogContent: `test output\n${HEAD_LINE}FAIL: 2/372 test file(s) failed\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
@@ -209,7 +210,7 @@ test('local log blocks a FAIL summary and reports its path and summary line', ()
 }));
 
 test('local log blocks a FAIL summary even if its final line later claims PASS', () => withFixture({
-  localLogContent: 'FAIL: 2/372 test file(s) failed\nPASS: 372/372 test file(s) passed\n',
+  localLogContent: `${HEAD_LINE}FAIL: 2/372 test file(s) failed\nPASS: 372/372 test file(s) passed\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
@@ -217,7 +218,7 @@ test('local log blocks a FAIL summary even if its final line later claims PASS',
 }));
 
 test('local log blocks when its final nonempty line has no recognized summary', () => withFixture({
-  localLogContent: 'PASS: 372/372 test file(s) passed\nverification ended\n',
+  localLogContent: `${HEAD_LINE}PASS: 372/372 test file(s) passed\nverification ended\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
@@ -225,14 +226,14 @@ test('local log blocks when its final nonempty line has no recognized summary', 
 }));
 
 test('local log accepts a chained VERDICT PASS summary', () => withFixture({
-  localLogContent: 'chained command output\nVERDICT: PASS | /tmp/chained.log\n',
+  localLogContent: `chained command output\n${HEAD_LINE}VERDICT: PASS | /tmp/chained.log\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 0, result.stderr + result.stdout);
 }));
 
 test('local log blocks any chained VERDICT FAIL summary even if a later line says PASS', () => withFixture({
-  localLogContent: 'VERDICT: FAIL | tests failed | /tmp/chained.log\nVERDICT: PASS | /tmp/later.log\n',
+  localLogContent: `${HEAD_LINE}VERDICT: FAIL | tests failed | /tmp/chained.log\nVERDICT: PASS | /tmp/later.log\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
@@ -240,21 +241,21 @@ test('local log blocks any chained VERDICT FAIL summary even if a later line say
 }));
 
 test('local log blocks PASS 0/0', () => withFixture({
-  localLogContent: 'PASS: 0/0 test file(s) passed\n',
+  localLogContent: `${HEAD_LINE}PASS: 0/0 test file(s) passed\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
 }));
 
 test('local log blocks a PASS count mismatch', () => withFixture({
-  localLogContent: 'PASS: 3/5 test file(s) passed\n',
+  localLogContent: `${HEAD_LINE}PASS: 3/5 test file(s) passed\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
 }));
 
 test('local log accepts CRLF line endings ending in a valid PASS line', () => withFixture({
-  localLogContent: 'test output\r\nPASS: 372/372 test file(s) passed\r\n',
+  localLogContent: `test output\r\nHEAD: ${HEAD}\r\nPASS: 372/372 test file(s) passed\r\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 0, result.stderr + result.stdout);
@@ -268,18 +269,108 @@ test('local log blocks an empty or whitespace-only log', () => withFixture({
 }));
 
 test('local log blocks the NOT RUN partial-pass summary', () => withFixture({
-  localLogContent: 'PASS: 10/10 executed test file(s) passed (0 failed; 3 NOT RUN due to dirty-tree precondition)\n',
+  localLogContent: `${HEAD_LINE}PASS: 10/10 executed test file(s) passed (0 failed; 3 NOT RUN due to dirty-tree precondition)\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
 }));
 
 test('local log blocks a FAIL summary with a name list and remainder suffix', () => withFixture({
-  localLogContent: 'FAIL: 12/372 test file(s) failed: a.test.js, b.test.js (+10 more)\n',
+  localLogContent: `${HEAD_LINE}FAIL: 12/372 test file(s) failed: a.test.js, b.test.js (+10 more)\n`,
 }, (fixture) => {
   const result = runGate(fixture);
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
 }));
+
+const OTHER_HEAD = 'b'.repeat(40);
+const SUMMARIES = Object.freeze({
+  'PASS: N/N': 'PASS: 372/372 test file(s) passed\n',
+  'VERDICT: PASS': 'VERDICT: PASS | /tmp/chained.log\n',
+});
+
+function blockedOutput(result) {
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  return `${result.stdout}${result.stderr}`;
+}
+
+for (const [form, summary] of Object.entries(SUMMARIES)) {
+  test(`local log (${form}) without a HEAD line blocks as a missing head line`, () => withFixture({
+    localLogContent: `test output\n${summary}`,
+  }, (fixture) => {
+    assert.match(blockedOutput(runGate(fixture)), /no HEAD: line/);
+  }));
+
+  test(`local log (${form}) from another commit blocks and lists both shas`, () => withFixture({
+    localLogContent: `HEAD: ${OTHER_HEAD}\n${summary}`,
+  }, (fixture) => {
+    const output = blockedOutput(runGate(fixture));
+    assert.match(output, /does not match/);
+    assert.ok(output.includes(OTHER_HEAD) && output.includes(HEAD), output);
+  }));
+
+  test(`local log (${form}) from a dirty tree blocks as dirty`, () => withFixture({
+    localLogContent: `HEAD: ${HEAD} (dirty)\n${summary}`,
+  }, (fixture) => {
+    assert.match(blockedOutput(runGate(fixture)), /dirty/);
+  }));
+
+  test(`local log (${form}) with a clean matching HEAD line passes`, () => withFixture({
+    localLogContent: `HEAD: ${HEAD}\n${summary}`,
+  }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  }));
+}
+
+test('local log with several HEAD lines blocks when any one does not match', () => withFixture({
+  localLogContent: `HEAD: ${HEAD}\nHEAD: ${OTHER_HEAD}\nHEAD: ${HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  const output = blockedOutput(runGate(fixture));
+  assert.ok(output.includes(OTHER_HEAD), output);
+}));
+
+test('local log with several matching HEAD lines passes', () => withFixture({
+  localLogContent: `HEAD: ${HEAD}\nHEAD: ${HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('local log blocks an unparsable HEAD line fail-closed', () => {
+  for (const line of [`HEAD: ${HEAD.slice(1)}`, 'HEAD: ', `HEAD: ${HEAD} (clean)`, `HEAD: ${HEAD.toUpperCase()}`]) {
+    withFixture({ localLogContent: `${line}\nPASS: 372/372 test file(s) passed\n` }, (fixture) => {
+      assert.match(blockedOutput(runGate(fixture)), /unparsable HEAD: line/, line);
+    });
+  }
+});
+
+test('an indented HEAD line is not the required head line', () => withFixture({
+  localLogContent: `  HEAD: ${HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /no HEAD: line/);
+}));
+
+test('an indented HEAD line with another sha is ignored beside a valid column-0 line', () => withFixture({
+  localLogContent: `HEAD: ${HEAD}\n    HEAD: ${OTHER_HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('a CRLF log with a valid column-0 HEAD line passes', () => withFixture({
+  localLogContent: `output\r\nHEAD: ${HEAD}\r\nVERDICT: PASS | /tmp/chained.log\r\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('--help documents the HEAD line requirement for both success forms', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', timeout: 10000 });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.match(result.stdout, /"HEAD: <40-hex sha>"/);
+  assert.match(result.stdout, /"\(dirty\)"|\(dirty\)/);
+  assert.match(result.stdout, /either summary form/i);
+});
 
 test('valid current evidence and required checks pass without merging by default', () => withFixture({}, (fixture) => {
   const result = runGate(fixture);
