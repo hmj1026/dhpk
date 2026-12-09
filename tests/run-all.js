@@ -17,6 +17,15 @@ const { acquireTestRunLock, registerLockCleanup } = require('../scripts/lib/test
 
 const TESTS_DIR = __dirname;
 
+// These suites invoke the pinned Markdown linter through the repository
+// validator and cannot run in a fresh worktree until its tooling workspace is
+// installed. Keep this dependency list here so run-all checks the final shard
+// selection before starting any affected test file.
+const MARKDOWNLINT_DEPENDENT_TESTS = Object.freeze([
+  'validate-markdown.test.js',
+  'validate-frontmatter-yaml.test.js',
+]);
+
 // Leak detection for issue #1322, kept inline because tests copy this runner
 // into fixture trees that have no sibling _lib. The runner hands each test file
 // a private TMPDIR; whatever is still inside it after the file exits leaked.
@@ -804,6 +813,13 @@ function ensureHookBytecode(root, env) {
 async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
   const options = parseOptions(argv, sourceEnv);
   const root = path.resolve(TESTS_DIR, '..');
+  const selectedFiles = selectTestFiles(options);
+  const markdownlintErrors = markdownlintPreflightErrors(selectedFiles, root);
+  if (markdownlintErrors.length > 0) {
+    for (const error of markdownlintErrors) console.error(`run-all markdownlint preflight: ${error}`);
+    return 1;
+  }
+
   const holdsCheckoutLock = !options.worker && options.files.length === 0;
   const cleanupLock = holdsCheckoutLock
     ? registerLockCleanup(acquireTestRunLock(root))
@@ -823,19 +839,41 @@ async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
       // An interrupted run must not strand the root either.
       process.once('exit', () => fs.rmSync(ownedTmpRoot, { recursive: true, force: true }));
     }
-    return await runSelected(options, env, sourceEnv, timeoutMs, prebuild);
+    return await runSelected(options, env, sourceEnv, timeoutMs, prebuild, selectedFiles);
   } finally {
     cleanupLock();
     if (ownedTmpRoot) fs.rmSync(ownedTmpRoot, { recursive: true, force: true });
   }
 }
 
-async function runSelected(options, env, sourceEnv, timeoutMs, prebuild = EMPTY_PREBUILD) {
+function selectTestFiles(options) {
   let files = options.files.length ? options.files.slice() : findTests(TESTS_DIR).sort();
 
   if (!options.files.length && options.shardCount > 1) {
     files = partitionFiles(files, options.shardCount)[options.shardIndex] || [];
   }
+  return files;
+}
+
+function markdownlintPreflightErrors(files, root) {
+  const markdownlintTests = new Set(MARKDOWNLINT_DEPENDENT_TESTS);
+  const hasMarkdownlintDependentTest = files.some((file) => {
+    const selectedPath = path.relative(TESTS_DIR, path.resolve(file));
+    return markdownlintTests.has(selectedPath.split(path.sep).join('/'));
+  });
+  if (!hasMarkdownlintDependentTest) return [];
+
+  try {
+    const { checkMarkdownlintInstallation } = require('../scripts/ci/validate-markdown');
+    const installation = checkMarkdownlintInstallation(root);
+    return installation.status === 'PASS' ? [] : installation.errors;
+  } catch (error) {
+    return [error.message];
+  }
+}
+
+async function runSelected(options, env, sourceEnv, timeoutMs, prebuild = EMPTY_PREBUILD, selectedFiles = selectTestFiles(options)) {
+  let files = selectedFiles.slice();
   let notRunFiles = [];
   const prebuildHelper = loadOnDemandPrebuild();
   if (!options.worker && prebuild && Array.isArray(prebuild.skippedSurfaces) && prebuild.skippedSurfaces.length > 0
@@ -844,6 +882,7 @@ async function runSelected(options, env, sourceEnv, timeoutMs, prebuild = EMPTY_
     files = partitioned.runnable;
     notRunFiles = partitioned.skipped;
   }
+
   const result = options.worker || options.jobs === 1
     ? await runSequential(files, env, timeoutMs)
     : await runParallel(files, options.jobs, env);
