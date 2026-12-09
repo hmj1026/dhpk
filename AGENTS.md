@@ -28,6 +28,7 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 - Delivering a branch to develop: `node scripts/maintainer/delivery-gate.js --help`
 - Verifying a worker handoff: `node scripts/cli-dispatch/verify-handoff.js --help`
 - CI test selection and new test files: `docs/maintainer/ci-test-selection.md`
+- Delivering several issues as one batch: `docs/maintainer/batch-issue-delivery.md`
 - Release-eligible packages: `docs/maintainer/release-packages.md`
 - Domain terms and hard-to-reverse decisions: `GLOSSARY.md`, `docs/adr/`
 - Dispatch roles and model tiers: `rules/model-economics.md`, `rules/execution-policy.md`
