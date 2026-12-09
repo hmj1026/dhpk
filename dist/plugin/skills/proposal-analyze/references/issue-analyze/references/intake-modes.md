@@ -1,6 +1,6 @@
 # Issue Intake modes
 
-Read the shared rules, then only the section of the selected mode. Inside a dhpk checkout, tracker rules and label meanings are also in `docs/maintainer/issue-tracker.md`; the rules below stand alone.
+Read the shared rules, then only the section of the selected mode. Inside a dhpk checkout, tracker rules and label meanings are also in the maintainer issue tracker guide (under `docs/maintainer/`); the rules below stand alone.
 
 ## Shared rules
 

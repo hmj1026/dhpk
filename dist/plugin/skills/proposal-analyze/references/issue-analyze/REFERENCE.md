@@ -21,7 +21,7 @@ When input is a **Review Thread**:
 
 ## Issue Intake Modes
 
-The first positional argument selects a mode. With no mode, and with `--triage`, the skill behaves exactly as described in Modes above. Read only the shared rules and the selected mode's section in [intake-modes.md](references/intake-modes.md). Each mode runs alone; none requires another to have run and none invokes another. Inside a dhpk checkout, the terms **Issue Intake** and **Agent Brief** are defined in `GLOSSARY.md` and the design decision is `docs/adr/0051-internalize-missing-mechanisms-as-modes-of-existing-skills.md`.
+The first positional argument selects a mode. With no mode, and with `--triage`, the skill behaves exactly as described in Modes above. Read only the shared rules and the selected mode's section in [intake-modes.md](references/intake-modes.md). Each mode runs alone; none requires another to have run and none invokes another. Inside a dhpk checkout, the terms **Issue Intake** and **Agent Brief** are defined in `GLOSSARY.md` and the design decision is ADR-0051 (under `docs/adr/`).
 
 | Mode | Input | Result | Effect authority | Reference |
 |------|-------|--------|------------------|-----------|
