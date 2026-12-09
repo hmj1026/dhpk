@@ -874,7 +874,8 @@ function markdownlintPreflightErrors(files, root) {
 
 // Only the top-level process reports the head (#1826). It is read before any test
 // runs, so a head that moves mid-run (a rebase) still labels the log with the
-// commit the run started on. Fixture trees without the sibling _lib report none.
+// commit the run started on. The dirty state is read at that same point, so
+// changes made during the run are not reflected. Fixture trees without the sibling _lib report none.
 function readStartHeadLine(options, env) {
   const helper = options.worker ? null : loadOnDemandPrebuild();
   return helper ? helper.readHeadLine(path.resolve(TESTS_DIR, '..'), stripGitEnv(env)) : null;

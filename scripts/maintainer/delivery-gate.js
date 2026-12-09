@@ -122,11 +122,12 @@ function verifyLocalLog(logPath, evidencePath, expectedHead) {
   const fullSuitePass = /^PASS: ([1-9]\d*)\/\1 test file\(s\) passed$/.test(summary);
   const verdictPass = /^VERDICT: PASS(?: \| .+)?$/.test(summary);
   requireGate(fullSuitePass || verdictPass, `local log has no recognized success summary: ${resolved}: ${summary}`);
-  requireLogHead(lines, expectedHead, resolved);
+  requireLogHead(contents.split(/\r?\n/), expectedHead, resolved);
 }
 
 // Binds the log to the head commit (#1826): the runner (or the chaining command) prints
 // "HEAD: <sha>" or "HEAD: <sha> (dirty)"; any HEAD: line that is not exactly one of those blocks.
+// Only raw lines with HEAD: at column 0 count; an indented one (nested test output) is ignored.
 function requireLogHead(lines, expectedHead, resolved) {
   const headLines = lines.filter((line) => line.startsWith('HEAD:'));
   requireGate(headLines.length > 0,

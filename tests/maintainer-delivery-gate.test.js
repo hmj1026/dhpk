@@ -344,6 +344,26 @@ test('local log blocks an unparsable HEAD line fail-closed', () => {
   }
 });
 
+test('an indented HEAD line is not the required head line', () => withFixture({
+  localLogContent: `  HEAD: ${HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /no HEAD: line/);
+}));
+
+test('an indented HEAD line with another sha is ignored beside a valid column-0 line', () => withFixture({
+  localLogContent: `HEAD: ${HEAD}\n    HEAD: ${OTHER_HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('a CRLF log with a valid column-0 HEAD line passes', () => withFixture({
+  localLogContent: `output\r\nHEAD: ${HEAD}\r\nVERDICT: PASS | /tmp/chained.log\r\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
 test('--help documents the HEAD line requirement for both success forms', () => {
   const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', timeout: 10000 });
   assert.strictEqual(result.status, 0, result.stderr);
