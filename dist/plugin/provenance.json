@@ -504,7 +504,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
-      "sha256": "2c8018a28542113a2ead3795b75591e7dbebe23d8dc35a63b3d9f38bfff8d305"
+      "sha256": "93e35d3c09e06211e74d0459bed55d1f2b65ff5302895bba427fbdf6bcda8420"
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
@@ -788,7 +788,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "c382b3aa8fb0e607e705e99d4e8516a3056daafd29aa06c2c51eb2a1851a6ae8"
+      "sha256": "39f1ba6d4b3ed81f34c3984d40ae45a14160aa5c88d1df42ea7a41967fd99360"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
@@ -1192,7 +1192,7 @@
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
-      "sha256": "eff7ff02e3174bbbab7e8ad792fd0a9bbe0a3f2a477a7ba5aa31140e838bcb49"
+      "sha256": "a7487d301db0429043c2a7f24e3471377b62ecfa25315994678520e9f7b7e8ea"
     },
     {
       "path": "com.cursor/rules/tool-routing.mdc",
@@ -1220,7 +1220,7 @@
     },
     {
       "path": "rules/model-economics.md",
-      "sha256": "df7bd0862588dc266aba6d8c6cb3966eeb22ff08dd77c98d38b2bb1d12103d7b"
+      "sha256": "1e044621874b2eae4f20bcf022ad2f0b1143a883f55fac58a644292f03b1daab"
     },
     {
       "path": "rules/tool-routing.md",
@@ -1688,7 +1688,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
-      "sha256": "2c8018a28542113a2ead3795b75591e7dbebe23d8dc35a63b3d9f38bfff8d305"
+      "sha256": "93e35d3c09e06211e74d0459bed55d1f2b65ff5302895bba427fbdf6bcda8420"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
