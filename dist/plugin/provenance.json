@@ -2260,27 +2260,15 @@
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/REFERENCE.md",
-      "sha256": "aad93880fc0de71e1b12bf26f7c5f7af947778e43231559caf74e3039eca17b5"
-    },
-    {
-      "path": "skills/proposal-analyze/references/issue-analyze/references/brief.md",
-      "sha256": "f6ee2423290a7990c6a1519b5b50a8a333feaaf9a9b528cf1fe03bb75e6ba26e"
-    },
-    {
-      "path": "skills/proposal-analyze/references/issue-analyze/references/clarify.md",
-      "sha256": "d3ae76ead0baaee11d657d749012410885e2ea01edb9346719b08df6296dbbad"
+      "sha256": "6ce4164ae602d0ce4d2a802feef6e7f2711b9b4aa7d7ea0f44c6bf0eac747258"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
       "sha256": "b7f9a2fe49968124a3e91a1d77acc42676ff8d69ca4518119940729b623817bf"
     },
     {
-      "path": "skills/proposal-analyze/references/issue-analyze/references/decline.md",
-      "sha256": "3e25a6067f43121c12ebe6e08e33281e40c5b0ec09c077d834a78e04ef73c2da"
-    },
-    {
-      "path": "skills/proposal-analyze/references/issue-analyze/references/intake.md",
-      "sha256": "f69c9612b931584e0953ff8f4a127a2051c893f3f52e96a3fad01d4d83cdd9ad"
+      "path": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
+      "sha256": "96c5175f71f41777269c7ebcd48ae6ab6740bc576ee6ba3d1ec1a66cfb9323d8"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/report-template.md",

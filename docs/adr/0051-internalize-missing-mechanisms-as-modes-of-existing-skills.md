@@ -24,8 +24,10 @@ and **Agent Brief** entries in `GLOSSARY.md`).
 
 - Each mode runs alone, does not require another mode, and does not invoke one.
   The caller composes them.
-- Each mode's instructions live in its own reference file, loaded only when the
-  mode is selected. `SKILL.md` carries the mode table and the selection rule.
+- Each mode's instructions live in its own section of one shared reference
+  file, `references/intake-modes.md`, read only when a mode is selected (shared
+  rules plus the selected section). `SKILL.md` carries the mode table and the
+  selection rule.
 - `issue-analyze` therefore writes to the tracker. Its maximum effect authority
   becomes `external-write` and it stays explicit-only. Its default behavior,
   `--triage`, and `intake` without a number keep `read-only` as their own action
@@ -41,6 +43,10 @@ and **Agent Brief** entries in `GLOSSARY.md`).
   routing cost for steps that are each a few lines, or leaving the mechanisms
   outside the package. Per-action authority and per-mode references keep the
   read-only paths read-only and keep their loaded text unchanged.
+- Mode detail shares one reference file per skill instead of one file per mode,
+  because Claude holds the published core package for review above 512 files
+  (see [ADR-0040](0040-two-published-packages.md)) and it stood at 509 files
+  before this change.
 - Closing an issue stays with the two-step procedure in
   `docs/maintainer/issue-tracker.md`; no mode closes an issue.
 - The same rule applies to the next missing mechanism: look for an existing

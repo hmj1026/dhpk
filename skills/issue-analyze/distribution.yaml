@@ -4,11 +4,8 @@
     "entry": "SKILL.md",
     "references": [
       "agents/openai.yaml",
-      "references/brief.md",
-      "references/clarify.md",
       "references/classification.md",
-      "references/decline.md",
-      "references/intake.md",
+      "references/intake-modes.md",
       "references/report-template.md"
     ],
     "executable_entries": [],
