@@ -16,6 +16,20 @@ const {
 } = require('./claude-directory-reduction');
 
 const MAX_FILES = 512;
+const FILE_BUDGET_HEADROOM_WARN_THRESHOLD = 8;
+const FILE_BUDGET_REMEDY = 'reduce the file count, e.g. by sharing one reference file between modes (see ADR-0051)';
+
+// The low-headroom warning for a package of `count` files, or null when the
+// package is over the limit or has headroom above the threshold.
+function fileBudgetHeadroomWarning(count) {
+  const headroom = MAX_FILES - count;
+  if (headroom < 0 || headroom > FILE_BUDGET_HEADROOM_WARN_THRESHOLD) return null;
+  return {
+    file: '.',
+    rule: 'file-budget-headroom',
+    message: `Directory Plugin has ${count}/${MAX_FILES} files (${headroom} headroom remaining)`,
+  };
+}
 const MAX_NON_IMAGE_BYTES = 256 * 1024;
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|ico)$/i;
 const TEXT_EXTENSION = /\.(?:md|txt|json|ya?ml)$/i;
@@ -218,13 +232,21 @@ function checkDirectoryPluginReport(files, { version: expectedVersion, symlinkEr
       errors: [{ file: '.', rule: 'input', message: 'Directory Plugin files must be a Map of path to Buffer' }],
       warnings: [],
       fileCount: 0,
+      fileLimit: MAX_FILES,
     };
   }
   const errors = [...symlinkErrors];
   const warnings = [];
 
   if (files.size > MAX_FILES) {
-    errors.push({ file: '.', rule: 'file-budget', message: `Directory Plugin has ${files.size} files (limit ${MAX_FILES})` });
+    errors.push({
+      file: '.',
+      rule: 'file-budget',
+      message: `Directory Plugin has ${files.size} files (limit ${MAX_FILES}); ${FILE_BUDGET_REMEDY}`,
+    });
+  } else {
+    const headroomWarning = fileBudgetHeadroomWarning(files.size);
+    if (headroomWarning) warnings.push(headroomWarning);
   }
 
   for (const [file, buffer] of files) {
@@ -307,7 +329,13 @@ function checkDirectoryPluginReport(files, { version: expectedVersion, symlinkEr
   validateSkillAllowlist(files, errors);
   validateSkillNextMap(files, errors);
 
-  return { ok: errors.length === 0, errors, warnings, fileCount: files.size };
+  return { ok: errors.length === 0, errors, warnings, fileCount: files.size, fileLimit: MAX_FILES };
 }
 
-module.exports = { checkDirectoryPluginReport };
+module.exports = {
+  checkDirectoryPluginReport,
+  DIRECTORY_FILE_LIMIT: MAX_FILES,
+  FILE_BUDGET_HEADROOM_WARN_THRESHOLD,
+  FILE_BUDGET_REMEDY,
+  fileBudgetHeadroomWarning,
+};

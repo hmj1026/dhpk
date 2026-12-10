@@ -409,4 +409,60 @@ test('shipped skill missing from DIRECTORY_SKILL_NAMES fails skill-allowlist', (
   });
 });
 
+function extraFilesToReach(totalCount) {
+  const baseCount = Object.keys(validDirectoryFiles()).length;
+  const extras = {};
+  for (let i = baseCount; i < totalCount; i += 1) {
+    extras[`skills/code-trace/references/pad-${i}.txt`] = 'ok\n';
+  }
+  return extras;
+}
+
+test('PASS summary shows file count with limit and omits headroom warning above threshold', () => {
+  withDir(extraFilesToReach(503), (dir) => {
+    const res = validateDirectoryPlugin(dir, { version: PKG_VERSION });
+    assert.strictEqual(res.ok, true, JSON.stringify(res.errors));
+    assert.strictEqual(res.warnings.filter((w) => w.rule === 'file-budget-headroom').length, 0);
+
+    const cli = spawnSync(process.execPath, [CLI, '--dir', dir, '--version', PKG_VERSION], { encoding: 'utf8' });
+    assert.strictEqual(cli.status, 0, `${cli.stdout}\n${cli.stderr}`);
+    assert.match(cli.stdout, /PASS \[validate-directory-plugin\]: 503\/512 files verified, 0 errors, 0 warning\(s\)/);
+  });
+});
+
+test('low headroom at or below threshold emits one file-budget-headroom warning without failing', () => {
+  for (const [count, expectedHeadroom] of [[504, 8], [512, 0]]) {
+    withDir(extraFilesToReach(count), (dir) => {
+      const res = validateDirectoryPlugin(dir, { version: PKG_VERSION });
+      assert.strictEqual(res.ok, true, JSON.stringify(res.errors));
+      assert.deepStrictEqual(res.errors, []);
+      const headroomWarnings = res.warnings.filter((w) => w.rule === 'file-budget-headroom');
+      assert.strictEqual(headroomWarnings.length, 1, JSON.stringify(res.warnings));
+      assert.strictEqual(headroomWarnings[0].file, '.');
+      assert.ok(headroomWarnings[0].message.includes(String(count)), headroomWarnings[0].message);
+      assert.ok(headroomWarnings[0].message.includes('512'), headroomWarnings[0].message);
+      assert.ok(headroomWarnings[0].message.includes(String(expectedHeadroom)), headroomWarnings[0].message);
+
+      const cli = spawnSync(process.execPath, [CLI, '--dir', dir, '--version', PKG_VERSION], { encoding: 'utf8' });
+      assert.strictEqual(cli.status, 0, `${cli.stdout}\n${cli.stderr}`);
+      assert.match(cli.stderr, /WARN \[validate-directory-plugin\] \. \(file-budget-headroom\):/);
+      assert.match(cli.stdout, new RegExp(`PASS \\[validate-directory-plugin\\]: ${count}/512 files verified, 0 errors, 1 warning\\(s\\) \\(file-budget-headroom: 1\\)`));
+    });
+  }
+});
+
+test('exceeding 512 files fails with file-budget and names the remedy', () => {
+  withDir(extraFilesToReach(513), (dir) => {
+    const res = validateDirectoryPlugin(dir, { version: PKG_VERSION });
+    assert.strictEqual(res.ok, false);
+    assert.strictEqual(res.warnings.filter((w) => w.rule === 'file-budget-headroom').length, 0);
+    const budgetErrors = res.errors.filter((e) => e.rule === 'file-budget');
+    assert.strictEqual(budgetErrors.length, 1, JSON.stringify(res.errors));
+    assert.ok(budgetErrors[0].message.includes('513'), budgetErrors[0].message);
+    assert.ok(budgetErrors[0].message.includes('512'), budgetErrors[0].message);
+    assert.match(budgetErrors[0].message, /reduce the file count/i);
+    assert.match(budgetErrors[0].message, /sharing one reference file between modes/i);
+  });
+});
+
 run('validate-directory-plugin');

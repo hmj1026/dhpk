@@ -41,6 +41,7 @@ const { resolveStacksSharedHookPythonLibs } = require('./gen-claude-marketplace-
 const {
   checkDirectoryPlugin, checkCursorPlugin, checkAgyPlugin, runClaudeValidate,
 } = require('../lib/publication-conformance');
+const { DIRECTORY_FILE_LIMIT, fileBudgetHeadroomWarning } = require('../lib/directory-plugin-conformance');
 const { validateDirectoryPlugin } = require('./validate-directory-plugin');
 const { resolveCapabilitySelection, bindSurfaceSelection, resolveCapabilitySurfaceSelection } = require('../lib/capability-bundle-selection');
 const {
@@ -361,14 +362,22 @@ function verifyDirectoryPlugin({ root }) {
     for (const err of gate.errors) errors.push(`dhpk-lite: ${err.file} (${err.rule}): ${err.message}`);
     for (const error of runClaudeValidate(directoryPluginDir)) errors.push(`dhpk-lite: ${error}`);
   }
-  return publicPluginResult(errors, coreCount);
+  return publicPluginResult(errors, coreCount, coreFileBudgetWarnings(coreCount));
 }
 
-function publicPluginResult(errors, fileCount = 0) {
+// Warnings for the core package file budget; they never affect the verdict.
+function coreFileBudgetWarnings(fileCount) {
+  const warning = fileBudgetHeadroomWarning(fileCount);
+  return warning ? [warning] : [];
+}
+
+function publicPluginResult(errors, fileCount = 0, warnings = []) {
   return {
     structural: errors.length === 0 ? 'PASS' : 'FAIL',
     conformance: errors.length === 0 ? 'PASS' : 'FAIL',
     fileCount,
+    fileLimit: DIRECTORY_FILE_LIMIT,
+    warnings,
     selectedSkillIds: [],
     errors,
   };
@@ -591,5 +600,6 @@ module.exports = {
   expectedCursorPolicyBody,
   cleanCheckoutReport,
   verifyDirectoryPlugin,
+  coreFileBudgetWarnings,
   verifyStacksCommandGatePackages,
 };
