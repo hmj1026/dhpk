@@ -438,6 +438,43 @@ test('a Tasks heading and table inside a code fence make the ledger malformed', 
   assert.ok(/malformed/.test(lines[0]), lines[0]);
 });
 
+const TAIL_SECTIONS = '## Open decisions\n\n- none\n\n## Resume\n\nResume the batch.\n';
+const FIRST_ROW = '| #0 thing | fast-worker | gone/a | /tmp/wt0 | continue |\n';
+const LIVE_ROW = '| b | w | feat/x | wt | n |\n';
+
+for (const [label, between] of [['a blank line', '\n'], ['a note line', '- note\n']]) {
+  test(`a table row after ${label} inside Tasks keeps the ledger open`, () => {
+    const content = `# Batch ledger: test\n\n## Tasks\n\n${WELL_FORMED_HEADER}${FIRST_ROW}${between}${LIVE_ROW}\n${TAIL_SECTIONS}`;
+    const { lines, openLine } = classify(content, {
+      prepare: (scratch) => git(scratch, ['branch', 'feat/x']),
+    });
+    assert.deepStrictEqual(lines, [openLine]);
+  });
+}
+
+test('a second Tasks section with its own table keeps the ledger open', () => {
+  const content = `# Batch ledger: test\n\n## Tasks\n\n${WELL_FORMED_HEADER}${FIRST_ROW}\n## Tasks\n\n${WELL_FORMED_HEADER}${LIVE_ROW}\n${TAIL_SECTIONS}`;
+  const { lines, openLine } = classify(content, {
+    prepare: (scratch) => git(scratch, ['branch', 'feat/x']),
+  });
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('a tilde line inside a backtick fence does not close it', () => {
+  const content = `# Batch ledger: test\n\n## Tasks\n\n${WELL_FORMED_HEADER}${FIRST_ROW}\n`
+    + '## Open decisions\n\n- none\n\n```\n~~~\n## Resume\n```\n';
+  const { lines } = classify(content);
+  assert.strictEqual(lines.length, 1);
+  assert.ok(/malformed/.test(lines[0]), lines[0]);
+});
+
+test('a trailing paragraph of plain text after the table still lets a finished ledger be reported', () => {
+  const content = wellFormedLedger(['gone/a']).replace('\n## Open decisions', '\nClosing remarks without any table.\n\n## Open decisions');
+  const { lines } = classify(content);
+  assert.strictEqual(lines.length, 1);
+  assert.ok(/no listed branch exists/.test(lines[0]), lines[0]);
+});
+
 test('a CRLF well-formed ledger with an existing branch stays open', () => {
   const { lines, openLine } = classify(wellFormedLedger(['feature/live']).replace(/\n/g, '\r\n'), {
     prepare: (scratch) => git(scratch, ['branch', 'feature/live']),
