@@ -19,6 +19,10 @@ runs:
 
     # Ubuntu runners ship yq but not ripgrep. Several harness scripts
     # require rg, and the isolated fixtures delegate to the host binary.
+    - name: Proof only, empty the Ubuntu apt source
+      shell: bash
+      run: sudo truncate -s 0 /etc/apt/sources.list.d/ubuntu.sources && ls -l /etc/apt/sources.list.d
+
     - name: Install ripgrep
       shell: bash
       run: bash scripts/ci/install-ripgrep.sh
