@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
-const { buildToolsOnlyDir } = require('./_lib/restricted-path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { buildToolsOnlyDir } = require('./_lib/restricted-path');
 const { ROOT, hookPath, runHook } = require('./_lib/hookharness');
 
 const HOOK = 'pretool-agent-model-floor.sh';
