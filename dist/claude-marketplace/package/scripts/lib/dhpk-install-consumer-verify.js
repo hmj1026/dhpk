@@ -33,13 +33,17 @@ function classifySeverity(severity) {
 }
 
 function toFinding(diagnostic) {
-  return {
+  const finding = {
     surface: diagnostic.surface || null,
     scope: diagnostic.scope || null,
     code: diagnostic.code,
     severity: diagnostic.severity,
     message: diagnostic.message,
   };
+  if (Array.isArray(diagnostic.remediation) && diagnostic.remediation.length > 0) {
+    finding.remediation = diagnostic.remediation;
+  }
+  return finding;
 }
 
 /**

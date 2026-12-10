@@ -145,6 +145,9 @@ function agyTarget(diag, ctx) {
 function duplicateDiscovery(diag, ctx) {
   // The Claude duplicate path already attaches class-specific entries (#1608).
   if (ctx.surfaceName === 'claude' && ctx.surface.remediation.length > 0) return [];
+  if (ctx.surfaceName === 'codex-native' || diag.surface === 'codex-native') {
+    return planBoundary.codexNativeDuplicateRemediation({ projectRoot: ctx.projectRoot });
+  }
   const host = ctx.surfaceName === 'claude' ? 'claude' : 'codex';
   const section = host === 'claude' ? DOC_SECTIONS.duplicates : DOC_SECTIONS.codexDuplicates;
   const command = ['node', `${ctx.root}/scripts/ci/check-duplicate-discovery.js`, '--project-root', ctx.projectRoot, '--host', host]
@@ -218,11 +221,18 @@ function needsRemediation(diag) {
 
 function completeSurfaceRemediation(report, { projectRoot, root }) {
   const ctx = { surface: report, surfaceName: report.surface, projectRoot, root };
-  const generated = (report.diagnostics || [])
-    .filter(needsRemediation)
-    .filter((diag) => !(diag.remediation || []).length)
-    .flatMap((diag) => generatedFor(diag, ctx));
-  return { ...report, remediation: planBoundary.uniqueRemediation([...(report.remediation || []), ...generated]) };
+  const generated = [];
+  const diagnostics = (report.diagnostics || []).map((diag) => {
+    if (!needsRemediation(diag) || (diag.remediation || []).length > 0) return diag;
+    const entries = generatedFor(diag, ctx);
+    generated.push(...entries);
+    return { ...diag, remediation: entries };
+  });
+  return {
+    ...report,
+    diagnostics,
+    remediation: planBoundary.uniqueRemediation([...(report.remediation || []), ...generated]),
+  };
 }
 
 module.exports = {

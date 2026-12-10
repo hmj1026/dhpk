@@ -844,11 +844,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-consumer-verify.js",
-      "sha256": "0cedf5828812d477e9a35302e49b96dab443f0184a15836c2c7cff1c2ae11243"
+      "sha256": "45d392aa1e05eb9455f77e32f4dc7fccbc6ea88f5b3d4b2755f4bb5004887e3a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-status-remediation.js",
-      "sha256": "506c05fe1a1528af6430dfabbc1589e0925e3a31501b37652af0356a0d15cb32"
+      "sha256": "fc5853e7c8c7b5ca35919d4279851581ae8d2be811ef41b9ffc86c4a23658620"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-capability-evidence.js",
@@ -932,7 +932,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "d1e7b63ee5e47b57d9803f416a43cde68c5946b2d48a03fc9c74dba28ec7c2ff"
+      "sha256": "fef9ac95483da65d478489beb4fafa69aabfea13cd5f8e63cc952ed4a6d03f9a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/portable-skill-metadata.js",
@@ -2040,7 +2040,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "cf77520f84516a6029cb15e1e546c13a28edf3f14adbfe32097009b7965d3548"
+      "sha256": "e6b5f1f1c3df0970991a6c0dd6317e53bbf8abe7af9ca2c969829cef5848cdab"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
@@ -2068,7 +2068,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "d1e7b63ee5e47b57d9803f416a43cde68c5946b2d48a03fc9c74dba28ec7c2ff"
+      "sha256": "fef9ac95483da65d478489beb4fafa69aabfea13cd5f8e63cc952ed4a6d03f9a"
     },
     {
       "path": "skills/harness-setup/scripts/lib/portable-skill-metadata.js",

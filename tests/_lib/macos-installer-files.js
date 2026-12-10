@@ -54,6 +54,7 @@ const LINUX_ONLY_INSTALLER_FILES = Object.freeze([
   'tests/install-codex-adapter-journal.test.js',
   'tests/install-codex-fingerprint-algorithm.test.js',
   'tests/install-codex-inventory-context.test.js',
+  'tests/install-codex-native-duplicate-remediation.test.js',
   'tests/install-codex-project-metadata.test.js',
   'tests/install-codex-runtime-assets.test.js',
   'tests/install-codex-skills-data-source.test.js',
