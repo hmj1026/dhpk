@@ -844,7 +844,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-status-remediation.js",
-      "sha256": "02f5bded5b2e2119e64428cdbef7744e57027a07bda4913b36fa9b5d922a860a"
+      "sha256": "506c05fe1a1528af6430dfabbc1589e0925e3a31501b37652af0356a0d15cb32"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-capability-evidence.js",
@@ -900,7 +900,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
-      "sha256": "271256b4cd2bae59534271d6dc22d51afd124cd66fbc1a5fb49c338cce2cb5d5"
+      "sha256": "a560fb682bcbf273576918c1e48ae05abbf2330188a7eb9d2b5907c942b0068c"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",
@@ -941,6 +941,10 @@
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
       "sha256": "2e6ec09dbb62dc26f7117383bd603130668cafc7e8c502614ffadd88b3a560a1"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/lib/project-source-overlap.js",
+      "sha256": "7a01ebf9881fbc1df316d4e24232bf4971054c0acdd39db13f7f63616b37e185"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -2012,7 +2016,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-observation.js",
-      "sha256": "271256b4cd2bae59534271d6dc22d51afd124cd66fbc1a5fb49c338cce2cb5d5"
+      "sha256": "a560fb682bcbf273576918c1e48ae05abbf2330188a7eb9d2b5907c942b0068c"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-registry-state.js",
@@ -2036,7 +2040,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "11cd06602b9d61ab3a5ae46b97c8978923772c4d9b2c6dcce578d639fa813d78"
+      "sha256": "8e2b4dc31e0912de85c9c7dff2955df514cd261545b2a201cc825725b6ef9f2d"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
@@ -2077,6 +2081,10 @@
     {
       "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
       "sha256": "2e6ec09dbb62dc26f7117383bd603130668cafc7e8c502614ffadd88b3a560a1"
+    },
+    {
+      "path": "skills/harness-setup/scripts/lib/project-source-overlap.js",
+      "sha256": "7a01ebf9881fbc1df316d4e24232bf4971054c0acdd39db13f7f63616b37e185"
     },
     {
       "path": "skills/harness-setup/scripts/lib/projection-artifact-store.js",

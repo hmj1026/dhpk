@@ -11,6 +11,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('./bounded-child-process');
 const { isInside } = require('./bounded-filesystem');
+const { isWithin, projectOverlapsSource } = require('./project-source-overlap');
 const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, extractReceiptSkillNames, resolveApplicableClaudePluginRecords, recordAppliesToProject } = require('./host-registry-state');
 const { hostCliProbeEvidence, refusedHostCliProbe, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
@@ -513,7 +514,7 @@ function scanRoots(entries, seen, roots, options) {
   for (const root of roots) addEntries(entries, seen, skillEntries(root.dir, { ...options, ...root }));
 }
 
-function scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames }) {
+function scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames, sourceRoot = null }) {
   const entries = [];
   const seen = new Set();
   const projectAgents = unionNames([
@@ -525,12 +526,16 @@ function scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames })
     path.join(home, '.agents', 'skills', '.dhpk-projection.json'),
   ]);
   if (host === 'codex') {
-    scanRoots(entries, seen, [
-      { dir: path.join(projectRoot, '.agents', 'skills'), scope: 'project', discoverySource: 'shared-projection', owned: projectAgents },
+    const skipSharedProjection = Boolean(sourceRoot) && projectOverlapsSource(projectRoot, sourceRoot);
+    const codexRoots = [
+      ...(skipSharedProjection ? [] : [
+        { dir: path.join(projectRoot, '.agents', 'skills'), scope: 'project', discoverySource: 'shared-projection', owned: projectAgents },
+      ]),
       { dir: path.join(projectRoot, '.codex', 'skills'), scope: 'project', discoverySource: 'codex-project-skills', owned: receiptNames(path.join(projectRoot, '.codex', '.dhpk-installed.json')) },
       { dir: path.join(codexHome, 'skills'), scope: 'user', discoverySource: 'codex-user-skills', owned: receiptNames(path.join(codexHome, '.dhpk-installed.json')) },
       { dir: path.join(home, '.agents', 'skills'), scope: 'user', discoverySource: 'user-agents-skills', owned: userAgents },
-    ], { plugin: false, pluginId: null, inventoryNames });
+    ];
+    scanRoots(entries, seen, codexRoots, { plugin: false, pluginId: null, inventoryNames });
     for (const plugin of codexPluginRoots(codexHome)) {
       addEntries(entries, seen, skillEntries(path.join(plugin.installPath, 'skills'), {
         scope: plugin.scope,
@@ -616,12 +621,14 @@ function createDuplicateDiscoveryReport({
   offline,
   inventoryNames,
   probes,
+  sourceRoot = null,
 }) {
   const reportHosts = {};
   for (const host of hosts) {
     reportHosts[host] = inspectDuplicateDiscovery({
       host, projectRoot, home, codexHome, inventory: inventoryNames, offline,
       probeRunner: (target) => probes && probes[target],
+      sourceRoot,
     });
   }
   return {
@@ -1048,17 +1055,35 @@ function classifyProbeOutcome(probe) {
 }
 
 
-function inspectDuplicateDiscovery({ projectRoot, home, codexHome, host, offline, inventory, probeRunner }) {
-  const baselineEntries = scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames: inventory });
+function filterCanonicalOverlapLive(live, projectRoot) {
+  if (!live || live.verdict !== 'DUPLICATE' || !Array.isArray(live.duplicates)) return live;
+  const sharedProjectionDir = path.join(projectRoot, '.agents', 'skills');
+  const duplicates = live.duplicates
+    .map((group) => ({
+      ...group,
+      entries: (group.entries || []).filter((entry) => !entry.path || !isWithin(entry.path, sharedProjectionDir)),
+    }))
+    .filter((group) => group.entries.length > 1);
+  return {
+    ...live,
+    verdict: duplicates.length > 0 ? 'DUPLICATE' : 'PASS',
+    duplicates,
+  };
+}
+
+function inspectDuplicateDiscovery({ projectRoot, home, codexHome, host, offline, inventory, probeRunner, sourceRoot = null }) {
+  const overlap = host === 'codex' && Boolean(sourceRoot) && projectOverlapsSource(projectRoot, sourceRoot);
+  const baselineEntries = scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames: inventory, sourceRoot });
+  const rawLive = liveLayer(host, {
+    offline,
+    probes: offline || !probeRunner ? {} : { [host]: probeRunner(host) },
+    baselineEntries,
+    inventoryNames: inventory,
+    systemRoots: host === 'codex' && codexHome ? [path.join(codexHome, 'skills', '.system')] : [],
+  });
   return {
     baseline: baselineFrom(baselineEntries),
-    live: liveLayer(host, {
-      offline,
-      probes: offline || !probeRunner ? {} : { [host]: probeRunner(host) },
-      baselineEntries,
-      inventoryNames: inventory,
-      systemRoots: host === 'codex' && codexHome ? [path.join(codexHome, 'skills', '.system')] : [],
-    }),
+    live: overlap ? filterCanonicalOverlapLive(rawLive, projectRoot) : rawLive,
   };
 }
 

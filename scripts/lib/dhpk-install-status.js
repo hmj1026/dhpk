@@ -23,6 +23,7 @@ const {
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
+const { projectOverlapsSource } = require('./project-source-overlap');
 const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
@@ -1156,6 +1157,17 @@ function inspectProjectHostSyncSurface({
       || null;
   }
 
+  const codexOverlap = hostKind === 'codex' && projectOverlapsSource(projectRoot, root);
+  if (codexOverlap) {
+    diagnostics.push({
+      surface,
+      scope: 'project',
+      code: 'CANONICAL_CHECKOUT_OVERLAP',
+      severity: 'notice',
+      message: `Project root overlaps the canonical dhpk source checkout (${root}); Shared Project Projection duplicate discovery is skipped`,
+    });
+  }
+
   const codexDiscovery = hostKind === 'codex' && discoveryReport && discoveryReport.hosts ? discoveryReport.hosts.codex : null;
   if (codexDiscovery) {
     if (codexDiscovery.baseline && codexDiscovery.baseline.verdict === 'DUPLICATE') {
@@ -1709,6 +1721,7 @@ function inspectStatus({
       offline,
       inventoryNames: inventorySkillNames(inventory),
       probes,
+      sourceRoot: root,
     })
     : null;
 

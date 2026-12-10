@@ -43,6 +43,7 @@ const AGY_BLOCKED_CLASSIFICATIONS = Object.freeze([
 const WARNING_ONLY_CODES = Object.freeze([
   'CODEX_PROBE_TIMEOUT', 'CLAUDE_SCOPE_UNATTRIBUTED',
   'CODEX_CLI_NOT_FOUND', 'CODEX_CLI_LISTED_NO_DHPK', 'CODEX_PROBE_NOT_RUN',
+  'CANONICAL_CHECKOUT_OVERLAP',
 ]);
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';

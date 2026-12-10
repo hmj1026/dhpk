@@ -23,6 +23,7 @@ const childProcess = require('node:child_process');
 const compat = require('./python-compat');
 const { createInstallerFilesystem } = require('./codex-filesystem');
 const { createInstallerReconciliation } = require('./codex-reconciliation');
+const { projectOverlapsSource } = require('../project-source-overlap');
 const {
   versionBoundaryMessage: nodeVersionBoundaryMessage,
   TREE_FINGERPRINT_ALGORITHM,
@@ -795,7 +796,7 @@ function createInstaller(env, io = {}) {
   }
 
   function relocatableProjectOverlapsSource() {
-    return isWithin(PROJECT_ROOT, PLUGIN_ROOT) || isWithin(PLUGIN_ROOT, PROJECT_ROOT);
+    return projectOverlapsSource(PROJECT_ROOT, PLUGIN_ROOT);
   }
 
   function sharedProjectionRelocatable() {
