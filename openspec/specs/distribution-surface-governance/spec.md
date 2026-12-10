@@ -362,7 +362,7 @@ No skill or command promoted onto a discovery-visible surface SHALL declare `mcp
 
 ### Requirement: Curated distribution publication reflects the inventory, not raw directory scanning
 
-The existing main Claude marketplace and retained Host builders SHALL materialize the shared catalog's fifteen common entries and bundled children, with inventory-declared Host support selected separately. Publication MUST use the existing main marketplace identity and MUST NOT create a common variant or regenerate retired minimal/full/compat-v1 artifacts. The six retired bundled GitNexus wrappers MUST remain absent while direct external graph tools and protect-existing ownership remain supported. Standalone and module routes SHALL preserve their existing selection contracts. The skills-only OpenAI submission SHALL retain its separate explicit catalog and exclude Host-only entries.
+The existing main Claude marketplace and retained Host builders SHALL materialize the shared catalog's common entries and bundled children, with inventory-declared Host support selected separately. Publication MUST use the existing main marketplace identity and MUST NOT create a common variant or regenerate retired minimal/full/compat-v1 artifacts. The six retired bundled GitNexus wrappers MUST remain absent while direct external graph tools and protect-existing ownership remain supported. Standalone and module routes SHALL preserve their existing selection contracts. The skills-only OpenAI submission SHALL retain its separate explicit catalog and exclude Host-only entries.
 
 #### Scenario: A manifest only supports directory roots
 
