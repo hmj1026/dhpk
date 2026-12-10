@@ -16,6 +16,7 @@ const {
   formatConsumerVerifyReport,
   SEVERITY_CLASSIFICATION,
 } = require('../scripts/lib/dhpk-install-consumer-verify');
+const { completeSurfaceRemediation } = require('../scripts/lib/dhpk-install-status-remediation');
 const { remediation } = require('../scripts/lib/plan-boundary-envelope');
 
 const ROOT = path.join(__dirname, '..');
@@ -398,6 +399,26 @@ test('testUpgradePlan_StaleCursorReceipt_EmitsMigrationAndBecomesReady', () => {
   });
 });
 
+test('testUpgradePlan_BlockedAndStaleSurfaces_ListsBlockerAndKeepsStaleSteps', () => {
+  const fixture = setupStaleCursor('plan-blocked-and-stale');
+  writeFile(path.join(fixture.project, '.claude', 'dhpk', '.dhpk-asset-receipt.json'), '{not-json');
+  const before = snapshotTree(fixture.root);
+
+  const result = runUpgradePlan(fixture, '--json');
+  const report = parseJson(result, 'blocked and stale upgrade plan');
+  assert.strictEqual(report.structural.surfaces.claude.state, 'BLOCKED');
+  const diagnostic = report.classified.policyViolations.find(({ surface, code }) => (
+    surface === 'claude' && code === 'INVALID_ASSET_RECEIPT'
+  ));
+  assert.strictEqual(diagnostic?.severity, 'blocked');
+  assert.strictEqual(report.upgradePlan.verdict, 'BLOCKED');
+  assert.ok(report.upgradePlan.blockers.some(({ surface }) => surface === 'claude'), 'expected Claude blocker');
+  const update = report.upgradePlan.steps.find(({ surface, kind }) => surface === 'cursor' && kind === 'update');
+  assert.match(update?.command ?? '', /^dhpk-install cursor update --migrate\b/);
+  assert.strictEqual(result.status, 2, result.stderr);
+  assert.strictEqual(snapshotTree(fixture.root), before, 'the project and home trees must be byte-identical');
+});
+
 test('testUpgradePlan_CurrentInstallation_ReturnsReadyAndExitsZero', () => {
   const fixture = setupCleanEnv('plan-current');
   writeJson(path.join(fixture.home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'), {
@@ -456,6 +477,39 @@ test('testBuildUpgradePlan_UnorderedStatus_EmitsSerializedUpdatesThenHostSteps',
   assert.match(plan.steps[3].summary, /dhpk-install cannot/);
   const shuffled = { ...statusReport, surfaces: Object.fromEntries(Object.entries(statusReport.surfaces).reverse()) };
   assert.deepStrictEqual(buildUpgradePlan(shuffled), plan);
+});
+
+test('testBuildUpgradePlan_StatusRemediationCommands_AllClassified', () => {
+  const cases = [
+    ['codex-sync', 'SURFACE_STALE', 0],
+    ['cursor', 'SURFACE_STALE', 0],
+    ['agy-plugin', 'SURFACE_STALE', 0],
+    ['agy-plugin', 'VERSION_DRIFT', 1],
+    ['claude', 'VERSION_DRIFT', 0],
+  ];
+  for (const [surface, code, expectedExit] of cases) {
+    const { diagnostics, remediation: entries } = completeSurfaceRemediation({
+      surface,
+      diagnostics: [statusDiagnostic(surface, code, [])],
+    }, {
+      root: '/tmp/dhpk checkout',
+      projectRoot: '/tmp/project with spaces',
+      plan: { requires_structural_migration: surface === 'cursor' },
+    });
+    const { steps } = buildUpgradePlan(upgradeStatus(diagnostics));
+    const commands = entries.map(({ command }) => command).filter(Boolean);
+    assert.ok(commands.length > 0, `${surface} ${code}: expected a status remediation command`);
+    for (const command of commands) {
+      const step = steps.find((candidate) => candidate.command === command);
+      const [executable, , action] = command.split(' ');
+      if (executable === 'dhpk-install' && action === 'status') {
+        assert.strictEqual(step, undefined, `status recheck must be omitted: ${command}`);
+      } else {
+        assert.ok(step, `expected an upgrade step for: ${command}`);
+        assert.strictEqual(step.expectedExit, expectedExit, `${command}: expected exit ${expectedExit}, got ${step.expectedExit}`);
+      }
+    }
+  }
 });
 
 test('testBuildUpgradePlan_BlockedSurface_KeepsRemediationAndOtherSurfaceSteps', () => {
