@@ -291,6 +291,34 @@ test('testConsumerProbes_NonExecutableFileOrDirectory_BlocksBeforeRunner', () =>
   ]);
 });
 
+test('testConsumerProbes_RelativePathEntry_DoesNotResolveInsideProjectRoot', () => {
+  const setup = fixture();
+  setup.env.PATH = 'bin';
+  writeFile(path.join(setup.project, 'bin', 'claude'), '', 0o700);
+  const marker = path.join(setup.log, 'runner-called');
+  const report = probes(setup, ['claude'], {
+    run: () => {
+      writeFile(marker, 'called');
+      return { exitCode: 0, stdout: 'flow-guide' };
+    },
+  });
+  assert.strictEqual(fs.existsSync(marker), false, 'relative PATH entry must not reach the Host runner');
+  assert.strictEqual(report.consumerProbe, 'BLOCKED');
+  assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_NOT_FOUND');
+});
+
+test('testConsumerProbes_SuccessfulHostRunner_RequestsProcessGroupCleanup', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude');
+  const report = probes(setup, ['claude'], {
+    run: (_executable, _args, options) => {
+      assert.strictEqual(options.reapGroup, 'always');
+      return { exitCode: 0, stdout: 'flow-guide' };
+    },
+  });
+  assert.strictEqual(report.consumerProbe, 'PASS');
+});
+
 test('testConsumerProbes_TimedOutProbeAndMissingCli_AggregatesFail', () => {
   const setup = fixture();
   fakeHost(setup, 'claude', { body: 'exec /bin/sleep 5' });
