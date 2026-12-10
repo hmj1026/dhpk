@@ -5,7 +5,7 @@
   "marketplaceCatalog": {
     "scope": "static-selection",
     "selection": "manifests/marketplace-selection.json",
-    "maxCommonEntries": 16,
+    "maxCommonEntries": 17,
     "maxBundledChildren": 45,
     "maxHostOnlyRows": {
       "openai-submission": 0,
