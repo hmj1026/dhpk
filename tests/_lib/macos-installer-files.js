@@ -67,6 +67,7 @@ const LINUX_ONLY_INSTALLER_FILES = Object.freeze([
   'tests/install-plan-json-boundaries.test.js',
   'tests/install-project-sync-source.test.js',
   'tests/install-prompts.test.js',
+  'tests/install-ripgrep.test.js',
   'tests/install-shell-entry-parity.test.js',
   'tests/install-shell-entry-thin.test.js',
 ]);
