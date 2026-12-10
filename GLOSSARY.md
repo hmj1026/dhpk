@@ -270,6 +270,10 @@ _Avoid_: git hook, commit guard
 The **Git Gate**'s single decision about one agent command: allowed, or blocked for one named reason with recovery advice. A command that runs `git` next to a construct the gate cannot resolve reaches a blocked verdict, never an allowed one.
 _Avoid_: gate result
 
+**Pass Receipt**:
+A record that a consumer's own check writes, stating that one staged tree passed. A pre-commit hook may skip its rebuild when the staged tree matches the receipt, and then reports SKIPPED, never PASS, because it ran nothing.
+_Avoid_: build cache, verification stamp
+
 **Text Guard Scope**:
 What a pre-execution guard can judge: only what the command text itself states. Content produced or written at run time, such as a script written then executed or an interpreter's code string, lies outside it.
 _Avoid_: guard coverage, threat model
