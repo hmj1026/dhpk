@@ -57,17 +57,43 @@ test('bash -n syntax check passes', () => {
   assert.strictEqual(res.status, 0, res.stderr);
 });
 
-test('missing plugin.json exits non-zero naming the searched paths', () => {
-  const { pluginRoot, projectRoot } = mkFixture();
+test('missing plugin.json exits non-zero naming only the searched path', () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'version-diff-sandbox-'));
+  const pluginRoot = path.join(sandbox, 'outer', 'pkg');
+  const projectRoot = path.join(sandbox, 'project');
   try {
+    fs.mkdirSync(path.join(pluginRoot, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(projectRoot, '.claude'), { recursive: true });
+    fs.copyFileSync(SCRIPT, path.join(pluginRoot, 'scripts', 'version-diff.sh'));
     writePins(projectRoot, { verified: [] });
     const res = runScript(pluginRoot, projectRoot);
     assert.notStrictEqual(res.status, 0, res.stderr);
     assert.ok(res.stderr.includes('plugin.json not found'), res.stderr);
     assert.ok(res.stderr.includes(path.join(fs.realpathSync(pluginRoot), '.claude-plugin', 'plugin.json')), res.stderr);
-    assert.ok(res.stderr.includes(path.join(path.dirname(fs.realpathSync(pluginRoot)), '.claude-plugin', 'plugin.json')), res.stderr);
+    assert.ok(!res.stderr.includes(path.join(fs.realpathSync(sandbox), 'outer', '.claude-plugin')), res.stderr);
   } finally {
-    cleanup(pluginRoot, projectRoot);
+    cleanup(sandbox);
+  }
+});
+
+test('a manifest two levels above a non-extension scripts dir is not adopted', () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'version-diff-sandbox-'));
+  const vendor = path.join(sandbox, 'outer', 'vendor');
+  const script = path.join(vendor, 'pkg', 'scripts', 'version-diff.sh');
+  const projectRoot = path.join(sandbox, 'project');
+  try {
+    fs.mkdirSync(path.join(vendor, '.claude-plugin'), { recursive: true });
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    fs.mkdirSync(path.join(projectRoot, '.claude'), { recursive: true });
+    fs.copyFileSync(SCRIPT, script);
+    writePluginJson(vendor, '777.0.0');
+    writePins(projectRoot, { verified: [{ range: '0.1.x' }] });
+    const res = runPath(script, projectRoot);
+    assert.notStrictEqual(res.status, 0, res.stderr);
+    assert.ok(!res.stdout.includes('777.0.0'), res.stdout);
+    assert.ok(res.stderr.includes('plugin.json not found'), res.stderr);
+  } finally {
+    cleanup(sandbox);
   }
 });
 

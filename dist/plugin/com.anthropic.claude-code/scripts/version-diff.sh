@@ -34,13 +34,14 @@ set -o pipefail
 # Own package only; CLAUDE_PLUGIN_ROOT is ignored (ADR 0038).
 SCRIPT_DIR="$(cd -P "$(dirname "$0")" && pwd)"
 SOURCE_ROOT="$(cd -P "$SCRIPT_DIR/.." && pwd)"
-DIST_ROOT="$(cd -P "$SCRIPT_DIR/../.." && pwd)"
+SEARCHED="$SOURCE_ROOT/.claude-plugin/plugin.json"
+PLUGIN_ROOT=""
 if [ -f "$SOURCE_ROOT/.claude-plugin/plugin.json" ]; then
     PLUGIN_ROOT="$SOURCE_ROOT"
-elif [ -f "$DIST_ROOT/.claude-plugin/plugin.json" ]; then
-    PLUGIN_ROOT="$DIST_ROOT"
-else
-    PLUGIN_ROOT=""
+elif [ "$(basename "$SOURCE_ROOT")" = "com.anthropic.claude-code" ]; then
+    DIST_ROOT="$(cd -P "$SOURCE_ROOT/.." && pwd)"
+    SEARCHED="$SEARCHED and $DIST_ROOT/.claude-plugin/plugin.json"
+    [ -f "$DIST_ROOT/.claude-plugin/plugin.json" ] && PLUGIN_ROOT="$DIST_ROOT"
 fi
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 
@@ -58,7 +59,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$PLUGIN_ROOT" ]; then
-    echo "[version-diff] plugin.json not found — searched $SOURCE_ROOT/.claude-plugin/plugin.json and $DIST_ROOT/.claude-plugin/plugin.json; this script must run from inside a dhpk package" >&2
+    echo "[version-diff] plugin.json not found — searched $SEARCHED; this script must run from inside a dhpk package" >&2
     exit 1
 fi
 
