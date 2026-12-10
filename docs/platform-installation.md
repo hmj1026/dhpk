@@ -302,6 +302,25 @@ status and marks actions that must run on the host. Add `--json` to read the
 `upgradePlan` field. Run Codex sync and Cursor updates serially. The shared project
 install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
 
+<a id="consumer-probe-canaries"></a>
+
+`dhpk-install verify --consumer-probe --project-root <dir> --json` runs one bounded
+model canary per configured Host using the caller's `PATH`, `HOME`, and login.
+The flag works with `--upgrade-plan`. `--offline` applies to the structural check.
+
+| Host | Canary |
+| --- | --- |
+| Claude | `claude -p '/dhpk:flow-guide help'` |
+| Codex | `codex exec '$flow-guide help'` |
+| Cursor | `cursor-agent -p '/flow-guide help'` |
+| AGY | `agy --print-timeout 29s -p '/flow-guide help'` |
+
+Exit 0 with `flow-guide` in stdout is `PASS`. A missing executable is `BLOCKED`.
+A timeout, non-zero exit, or missing marker is `FAIL`. Both `FAIL` and `BLOCKED`
+raise the verify exit code to at least 1. Absent surfaces and structurally blocked checks
+report `NOT_RUN`. The report includes `consumerProbe` and per-surface results in
+`consumerProbeSurfaces` with redacted commands and bounded, redacted stdout tails.
+
 The accepted canonical surfaces are `claude`, `codex-sync`,
 `codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`. For `agent-plugin`
 and `agy-plugin`, the wrapper supports `plan`, `verify`, and `status`. Their
