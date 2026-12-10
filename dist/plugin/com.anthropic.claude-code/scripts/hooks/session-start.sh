@@ -6,7 +6,9 @@
 # rules/model-economics.md (SSOT). Core SessionStart owns no module activation,
 # snapshots, health
 # checks, learning, or Docker probes. The delta is static text; the only project
-# inspection is a read-only listing of existing batch ledgers.
+# inspection is a read-only listing of existing batch ledgers, each classified
+# as malformed, finished, or open from the ledger text and one local git ref
+# listing (no network, no tracker lookup; ledgers are never modified).
 
 set -o pipefail
 
@@ -43,11 +45,93 @@ cat <<'DELTA'
 [dhpk dispatch] Escalation and low-first rules: rules/model-economics.md (SSOT).
 DELTA
 
+# Classify a ledger from its own text. Prints "malformed", or "ok" followed by
+# one branch name per line (backticks and spaces removed). Branch cells are
+# data only; nothing here evaluates them.
+_ledger_parse() {
+    awk '
+        function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }
+        /^## / { h = trim(substr($0, 4)); seen[h] = 1; in_tasks = (h == "Tasks"); next }
+        in_tasks && !done_table {
+            line = trim($0)
+            if (substr(line, 1, 1) != "|") { if (in_table) done_table = 1; next }
+            sub(/^\|/, "", line); sub(/\|$/, "", line)
+            n = split(line, c, "|")
+            if (!in_table) {
+                in_table = 1
+                want[1] = "task"; want[2] = "worker"; want[3] = "branch"; want[4] = "worktree"; want[5] = "next step"
+                hdr_ok = (n == 5)
+                for (i = 1; hdr_ok && i <= 5; i++) if (trim(c[i]) != want[i]) hdr_ok = 0
+                next
+            }
+            if (line ~ /^[ \t|:-]*$/) next
+            b = trim(c[3]); gsub(/`/, "", b); b = trim(b)
+            if (b != "") branches[++nb] = b
+        }
+        END {
+            if (!seen["Tasks"] || !seen["Open decisions"] || !seen["Resume"] || !in_table || !hdr_ok) { print "malformed"; exit }
+            print "ok"
+            for (i = 1; i <= nb; i++) print branches[i]
+        }
+    ' "$1" 2>/dev/null
+}
+
+# One local git call for all ledgers: newline-delimited set of branch names
+# (local, and remote-tracking with and without the remote prefix).
+_ledger_names=""
+_ledger_names_state=""
+_ledger_load_names() {
+    [ -n "$_ledger_names_state" ] && return
+    _ledger_names_state=fail
+    [ -e "$_ledger_root/.git" ] || return
+    local refs ref
+    refs="$(git -C "$_ledger_root" for-each-ref --format='%(refname)' refs/heads refs/remotes 2>/dev/null)" || return
+    _ledger_names=$'\n'
+    while IFS= read -r ref; do
+        case "$ref" in
+            refs/heads/*) _ledger_names+="${ref#refs/heads/}"$'\n' ;;
+            refs/remotes/*/*)
+                ref="${ref#refs/remotes/}"
+                _ledger_names+="$ref"$'\n'"${ref#*/}"$'\n' ;;
+        esac
+    done <<<"$refs"
+    _ledger_names_state=ok
+}
+
+_ledger_any_branch_exists() {
+    local name
+    for name in "$@"; do
+        case "$_ledger_names" in *$'\n'"$name"$'\n'*) return 0 ;; esac
+    done
+    return 1
+}
+
 _ledger_root="$(dhpk_root)"
 _ledger_dir="$_ledger_root/.claude/artifacts/checkpoints"
 for _ledger_path in "$_ledger_dir"/batch-ledger-*.md; do
     [ -f "$_ledger_path" ] || continue
-    printf '[dhpk dispatch] Batch Ledger: %s\n' "$_ledger_path"
+    _ledger_state="open"
+    _ledger_branches=()
+    _ledger_first=1
+    while IFS= read -r _ledger_row; do
+        if [ -n "$_ledger_first" ]; then
+            _ledger_first=""
+            [ "$_ledger_row" = "malformed" ] && _ledger_state="malformed"
+            continue
+        fi
+        _ledger_branches+=("$_ledger_row")
+    done < <(_ledger_parse "$_ledger_path")
+    if [ "$_ledger_state" = "open" ] && [ "${#_ledger_branches[@]}" -gt 0 ]; then
+        _ledger_load_names
+        if [ "$_ledger_names_state" = "ok" ] && ! _ledger_any_branch_exists "${_ledger_branches[@]}"; then
+            _ledger_state="finished"
+        fi
+    fi
+    case "$_ledger_state" in
+        malformed) printf '[dhpk dispatch] Batch Ledger: %s malformed: needs level-2 headings Tasks, Open decisions, Resume and a Tasks table with columns task | worker | branch | worktree | next step; fix or delete it\n' "$_ledger_path" ;;
+        finished) printf '[dhpk dispatch] Batch Ledger: %s finished: no listed branch exists; delete this file\n' "$_ledger_path" ;;
+        *) printf '[dhpk dispatch] Batch Ledger: %s\n' "$_ledger_path" ;;
+    esac
 done
 
 exit 0
