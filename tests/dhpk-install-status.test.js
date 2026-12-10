@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { inspectStatus } = require('../scripts/lib/dhpk-install-status');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -744,6 +745,87 @@ test('status and plan agree on receipt-only selection drift for an installed ove
   assert.ok(report.diagnostics.some((diagnostic) => diagnostic.code === 'SURFACE_STALE'));
   assert.strictEqual(report.scopes.project.receipt.state, plan.plan.state);
   assert.strictEqual(projectFingerprint(), before);
+});
+
+function createMinimalSourceFixture(rootDir, skillName = 'flow-drive') {
+  writeJson(path.join(rootDir, 'package.json'), { name: 'dhpk', version: SOURCE_VERSION });
+  writeJson(path.join(rootDir, 'manifests', 'distribution-inventory.json'), {
+    skills: [{ id: skillName, name: skillName }],
+  });
+  writeJson(path.join(rootDir, 'manifests', 'profile-projection-sets.json'), {
+    profiles: { common: { 'codex-sync': [skillName] } },
+  });
+  writeSkill(path.join(rootDir, 'skills'), skillName);
+}
+
+test('testCodexSyncStatus_canonicalCheckoutOverlap_emitsNoticeAndExitsZeroStrict', () => {
+  const { root, home, codexHome } = setupCleanEnv('codex-sync-canonical-overlap');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  createMinimalSourceFixture(sourceRoot, 'flow-drive');
+  writeSkill(path.join(sourceRoot, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(sourceRoot, '.codex', 'skills'), 'flow-drive');
+
+  const report = inspectStatus({
+    request: {
+      surface: 'codex-sync',
+      action: 'status',
+      all: false,
+      offline: true,
+      strict: true,
+      json: true,
+      projectRoot: sourceRoot,
+    },
+    root: sourceRoot,
+    inventory: { skills: [{ id: 'flow-drive', name: 'flow-drive' }] },
+    profiles: { profiles: { common: { 'codex-sync': ['flow-drive'] } } },
+    sourceVersion: SOURCE_VERSION,
+    env: { HOME: home, CODEX_HOME: codexHome },
+  });
+
+  const surface = report.surfaces['codex-sync'];
+  assert.strictEqual(report.exitCode, 0, JSON.stringify(surface.diagnostics));
+  assert.notStrictEqual(surface.state, 'STALE');
+  assert.notStrictEqual(surface.state, 'DRIFT');
+  assert.strictEqual(report.summary.verdict, 'ABSENT');
+  assert.deepStrictEqual(report.summary.driftReasons, []);
+  assert.deepStrictEqual(report.summary.blockedReasons, []);
+  assert.strictEqual(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY'), false);
+  const notices = surface.diagnostics.filter((d) => d.severity === 'notice');
+  assert.strictEqual(notices.length, 1, JSON.stringify(surface.diagnostics));
+  assert.strictEqual(notices[0].code, 'CANONICAL_CHECKOUT_OVERLAP');
+  assert.match(notices[0].message, /canonical.*source checkout/i);
+});
+
+test('testCodexSyncStatus_nonOverlappingConsumerDuplicate_reportsDuplicateDiscoveryDrift', () => {
+  const { root, project, home, codexHome } = setupCleanEnv('codex-sync-consumer-dup');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  createMinimalSourceFixture(sourceRoot, 'flow-drive');
+  writeSkill(path.join(project, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(project, '.codex', 'skills'), 'flow-drive');
+
+  const report = inspectStatus({
+    request: {
+      surface: 'codex-sync',
+      action: 'status',
+      all: false,
+      offline: true,
+      strict: true,
+      json: true,
+      projectRoot: project,
+    },
+    root: sourceRoot,
+    inventory: { skills: [{ id: 'flow-drive', name: 'flow-drive' }] },
+    profiles: { profiles: { common: { 'codex-sync': ['flow-drive'] } } },
+    sourceVersion: SOURCE_VERSION,
+    env: { HOME: home, CODEX_HOME: codexHome },
+  });
+
+  const surface = report.surfaces['codex-sync'];
+  assert.strictEqual(report.exitCode, 1);
+  assert.strictEqual(surface.state, 'STALE');
+  assert.strictEqual(report.summary.verdict, 'DRIFT');
+  assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));
+  assert.strictEqual(surface.diagnostics.some((d) => d.code === 'CANONICAL_CHECKOUT_OVERLAP'), false);
 });
 
 run('dhpk-install-status');
