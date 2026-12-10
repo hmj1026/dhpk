@@ -271,6 +271,155 @@ test('configured modules are not validated by the core hook', () => {
   }
 });
 
+// Ledger classification (#1848): malformed, finished, or open, from local refs only.
+const LEDGER_NAME = 'batch-ledger-x.md';
+const WELL_FORMED_HEADER = '| task | worker | branch | worktree | next step |\n| --- | --- | --- | --- | --- |\n';
+
+function wellFormedLedger(branchCells) {
+  const rows = branchCells.map((cell, i) => `| #${i} thing | fast-worker | ${cell} | /tmp/wt${i} | continue |\n`).join('');
+  return `# Batch ledger: test\n\n## Tasks\n\nProse before the table.\n\n${WELL_FORMED_HEADER}${rows}\n## Open decisions\n\n- none\n\n## Resume\n\nResume the batch.\n`;
+}
+
+function git(cwd, args) {
+  const res = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0, res.stderr);
+}
+
+function classify(content, { init = true, prepare = null } = {}) {
+  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ss-ledger-')));
+  try {
+    if (init) {
+      git(scratch, ['init', '-q']);
+      git(scratch, ['commit', '--allow-empty', '-q', '-m', 'init']);
+    }
+    if (prepare) prepare(scratch);
+    const dir = path.join(scratch, '.claude', 'artifacts', 'checkpoints');
+    fs.mkdirSync(dir, { recursive: true });
+    const ledgerPath = path.join(dir, LEDGER_NAME);
+    fs.writeFileSync(ledgerPath, content);
+    const res = spawnSync('bash', ['-c', 'printf %s "$P" | bash "$1"', '_', HOOK], {
+      cwd: scratch,
+      env: {
+        ...process.env,
+        CLAUDE_PLUGIN_ROOT: ROOT,
+        CLAUDE_PROJECT_DIR: scratch,
+        CLAUDE_PLUGIN_OPTION_MODULES: '',
+        DHPK_DISPATCH_GLOBAL_SETTINGS: path.join(scratch, 'missing-global-settings.json'),
+        P: JSON.stringify({ source: 'startup' }),
+      },
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    assert.strictEqual(res.status, 0, res.stderr);
+    const lines = res.stdout.split(/\r?\n/).filter((line) => line.includes('Batch Ledger:'));
+    return { scratch, ledgerPath, lines, openLine: `${DELTA_PREFIX}Batch Ledger: ${ledgerPath}` };
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+test('a ledger without a Tasks heading is reported malformed with the headings, columns, and path', () => {
+  const content = '# Batch ledger: #1808 to #1812\n\nStatus: **COMPLETE**\n\n'
+    + '| task | branch | PR | final HEAD | merge commit | status |\n| --- | --- | --- | --- | --- | --- |\n'
+    + '| #1808 | fix/1808 | #1813 | `abc` | `def` | MERGED |\n';
+  const { lines, ledgerPath } = classify(content);
+  assert.strictEqual(lines.length, 1, lines.join('\n'));
+  assert.ok(lines[0].startsWith(`${DELTA_PREFIX}Batch Ledger: ${ledgerPath}`), lines[0]);
+  assert.ok(/malformed/.test(lines[0]), lines[0]);
+  for (const word of ['Tasks', 'Open decisions', 'Resume', 'task', 'worker', 'branch', 'worktree', 'next step']) {
+    assert.ok(lines[0].includes(word), `${word} missing: ${lines[0]}`);
+  }
+});
+
+test('a ledger with the wrong table columns and extra headings is reported malformed', () => {
+  const content = '# Batch ledger: #1818 to #1820\n\nStatus: **COMPLETE**\n\n'
+    + '| task | worker | branch | worktree | HEAD | status |\n| --- | --- | --- | --- | --- | --- |\n'
+    + '| #1820 | agy | fix/1820 | issue-1820 | `a538` | MERGED |\n\n'
+    + '## Rules for the rest\n\n- one PR at a time\n\n## Resume\n\nscope\n';
+  const { lines, openLine } = classify(content);
+  assert.strictEqual(lines.length, 1);
+  assert.ok(/malformed/.test(lines[0]) && lines[0] !== openLine, lines[0]);
+});
+
+test('well-formed headings with a mis-ordered Tasks column are malformed', () => {
+  const content = wellFormedLedger(['feature/x']).replace('| task | worker | branch |', '| task | branch | worker |');
+  const { lines } = classify(content);
+  assert.ok(/malformed/.test(lines[0]), lines[0]);
+});
+
+test('a well-formed ledger whose listed branches do not exist is reported finished', () => {
+  const { lines, ledgerPath } = classify(wellFormedLedger(['feature/gone-a', 'feature/gone-b']));
+  assert.strictEqual(lines.length, 1);
+  assert.ok(lines[0].startsWith(`${DELTA_PREFIX}Batch Ledger: ${ledgerPath}`), lines[0]);
+  assert.ok(/no listed branch exists/.test(lines[0]) && /delete/.test(lines[0]), lines[0]);
+});
+
+test('a well-formed ledger with one existing local branch stays open', () => {
+  const { lines, openLine } = classify(wellFormedLedger(['feature/gone', 'feature/live']), {
+    prepare: (scratch) => git(scratch, ['branch', 'feature/live']),
+  });
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('a well-formed ledger whose only existing branch is remote-tracking stays open', () => {
+  const { lines, openLine } = classify(wellFormedLedger(['feature/remote-only']), {
+    prepare: (scratch) => git(scratch, ['update-ref', 'refs/remotes/origin/feature/remote-only', 'HEAD']),
+  });
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('a well-formed ledger in a non-git root stays open', () => {
+  const { lines, openLine } = classify(wellFormedLedger(['feature/gone']), { init: false });
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('a well-formed ledger with an empty branch column stays open', () => {
+  const { lines, openLine } = classify(wellFormedLedger(['', '  ']));
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('backticks and spaces around a branch cell are ignored', () => {
+  const { lines, openLine } = classify(wellFormedLedger(['  `feature/live`  ']), {
+    prepare: (scratch) => git(scratch, ['branch', 'feature/live']),
+  });
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('a branch cell with shell metacharacters is compared literally and never evaluated', () => {
+  const marker = path.join(os.tmpdir(), `dhpk-ss-side-effect-${process.pid}`);
+  fs.rmSync(marker, { force: true });
+  try {
+    const { lines, scratch } = classify(wellFormedLedger([`$(touch ${marker})`, '`touch ' + marker + '`', '$HOME; touch ' + marker]));
+    assert.strictEqual(lines.length, 1);
+    assert.ok(/no listed branch exists/.test(lines[0]), lines[0]);
+    assert.ok(!fs.existsSync(marker), 'branch cell was evaluated by the shell');
+    assert.ok(!fs.existsSync(path.join(scratch, 'x')));
+  } finally {
+    fs.rmSync(marker, { force: true });
+  }
+});
+
+test('classification never modifies or deletes the ledger', () => {
+  const content = wellFormedLedger(['feature/gone']);
+  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ss-ledger-ro-')));
+  try {
+    git(scratch, ['init', '-q']);
+    const dir = path.join(scratch, '.claude', 'artifacts', 'checkpoints');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, LEDGER_NAME), content);
+    const res = spawnSync('bash', ['-c', 'printf %s "$P" | bash "$1"', '_', HOOK], {
+      cwd: scratch,
+      env: { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_PROJECT_DIR: scratch, DHPK_DISPATCH_GLOBAL_SETTINGS: path.join(scratch, 'none.json'), P: '{}' },
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.strictEqual(fs.readFileSync(path.join(dir, LEDGER_NAME), 'utf8'), content);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
 
 // Begin merged tests from tests/session-start-advisories.test.js.
 {
