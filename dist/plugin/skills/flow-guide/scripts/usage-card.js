@@ -18,6 +18,7 @@ const {
 
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_CATALOG = path.join(SKILL_ROOT, 'references', 'codex-usage-catalog.json');
+const HELP_CATALOG_HEADER = 'Available Codex skills (read-only usage catalog):';
 
 function parseArgs(argv) {
   const result = {
@@ -120,7 +121,7 @@ function runtimeAlias(catalog, target) {
 }
 
 function renderList(catalog) {
-  const lines = ['Available Codex skills (read-only usage catalog):'];
+  const lines = [HELP_CATALOG_HEADER];
   for (const entry of normalizedEntries(catalog)) {
     const usage = entryUsage(entry);
     lines.push('- ' + entryName(entry) + ': ' + usage.summary);
@@ -291,6 +292,7 @@ function run(argv, io) {
 if (require.main === module) process.exit(run());
 
 module.exports = {
+  HELP_CATALOG_HEADER,
   entryName,
   entryUsage,
   parseArgs,
