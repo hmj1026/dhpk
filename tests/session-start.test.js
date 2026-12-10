@@ -391,12 +391,43 @@ test('a branch cell with shell metacharacters is compared literally and never ev
   try {
     const { lines, scratch } = classify(wellFormedLedger([`$(touch ${marker})`, '`touch ' + marker + '`', '$HOME; touch ' + marker]));
     assert.strictEqual(lines.length, 1);
-    assert.ok(/no listed branch exists/.test(lines[0]), lines[0]);
+    assert.ok(!/finished|malformed/.test(lines[0]), lines[0]);
     assert.ok(!fs.existsSync(marker), 'branch cell was evaluated by the shell');
     assert.ok(!fs.existsSync(path.join(scratch, 'x')));
   } finally {
     fs.rmSync(marker, { force: true });
   }
+});
+
+for (const cell of ['`feature/live` (pushed)', '`feature/live`, `feature/other`', 'n/a', '-', '—']) {
+  test(`a branch cell that is not a plain name (${cell}) keeps the ledger open`, () => {
+    const { lines, openLine } = classify(wellFormedLedger([cell]), {
+      prepare: (scratch) => git(scratch, ['branch', 'feature/live']),
+    });
+    assert.deepStrictEqual(lines, [openLine]);
+  });
+}
+
+test('one plain missing name beside a non-plain cell keeps the ledger open', () => {
+  const { lines, openLine } = classify(wellFormedLedger(['feature/gone', 'n/a']));
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('a CRLF well-formed ledger with an existing branch stays open', () => {
+  const { lines, openLine } = classify(wellFormedLedger(['feature/live']).replace(/\n/g, '\r\n'), {
+    prepare: (scratch) => git(scratch, ['branch', 'feature/live']),
+  });
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('a remote HEAD symref does not make a ledger naming HEAD open', () => {
+  const { lines } = classify(wellFormedLedger(['HEAD']), {
+    prepare: (scratch) => {
+      git(scratch, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+      git(scratch, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main']);
+    },
+  });
+  assert.ok(/no listed branch exists/.test(lines[0]), lines[0]);
 });
 
 test('classification never modifies or deletes the ledger', () => {
