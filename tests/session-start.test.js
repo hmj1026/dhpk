@@ -475,6 +475,56 @@ test('a trailing paragraph of plain text after the table still lets a finished l
   assert.ok(/no listed branch exists/.test(lines[0]), lines[0]);
 });
 
+// Rules A-C: every pipe line in Tasks is accounted for, an unclosed fence keeps
+// the ledger open, and a branch cell matches loosely (case, slash suffixes).
+const GONE_ROW = '| #0 thing | fast-worker | feat/gone | /tmp/wt0 | continue |\n';
+const STRAY_ROW = '| t | w | feat/live | wt | n |';
+const withLiveBranch = { prepare: (scratch) => git(scratch, ['branch', 'feat/live']) };
+
+function ledgerWithAfterTable(after) {
+  return `# Batch ledger: test\n\n## Tasks\n\n${WELL_FORMED_HEADER}${GONE_ROW}${after}\n${TAIL_SECTIONS}`;
+}
+
+for (const [label, after] of [
+  ['a quoted row', `> ${STRAY_ROW}\n`],
+  ['a list-item row', `- ${STRAY_ROW}\n`],
+  ['a row without leading or trailing pipe', '\nt | w | feat/live | wt | n\n'],
+  ['a row preceded by a no-break space', ` ${STRAY_ROW}\n`],
+  ['a row inside a closed code fence', `\n\`\`\`\n${STRAY_ROW}\n\`\`\`\n`],
+]) {
+  test(`a stray pipe line after the table (${label}) keeps the ledger open`, () => {
+    const { lines, openLine } = classify(ledgerWithAfterTable(after), withLiveBranch);
+    assert.deepStrictEqual(lines, [openLine]);
+  });
+}
+
+test('an unclosed code fence in the last section keeps the ledger open', () => {
+  const content = '# Batch ledger: test\n\n## Open decisions\n\n- none\n\n## Resume\n\nResume the batch.\n\n'
+    + `## Tasks\n\n${WELL_FORMED_HEADER}${GONE_ROW}\n\`\`\`\n${STRAY_ROW}\n`;
+  const { lines, openLine } = classify(content, withLiveBranch);
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+for (const cell of ['refs/heads/feat/live', 'origin/feat/live', 'Feat/Live']) {
+  test(`a branch cell written as ${cell} matches the existing branch and keeps the ledger open`, () => {
+    const { lines, openLine } = classify(wellFormedLedger([cell]), withLiveBranch);
+    assert.deepStrictEqual(lines, [openLine]);
+  });
+}
+
+test('a ledger with a single missing branch is reported finished', () => {
+  const { lines } = classify(wellFormedLedger(['feat/gone']), withLiveBranch);
+  assert.strictEqual(lines.length, 1);
+  assert.ok(/no listed branch exists/.test(lines[0]), lines[0]);
+});
+
+test('prose without pipes before and after the table still lets a finished ledger be reported', () => {
+  const content = wellFormedLedger(['feat/gone']).replace('\n## Open decisions', '\nNotes after the table.\nMore notes.\n\n## Open decisions');
+  const { lines } = classify(content, withLiveBranch);
+  assert.strictEqual(lines.length, 1);
+  assert.ok(/no listed branch exists/.test(lines[0]), lines[0]);
+});
+
 test('a CRLF well-formed ledger with an existing branch stays open', () => {
   const { lines, openLine } = classify(wellFormedLedger(['feature/live']).replace(/\n/g, '\r\n'), {
     prepare: (scratch) => git(scratch, ['branch', 'feature/live']),
