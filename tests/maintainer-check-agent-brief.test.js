@@ -292,4 +292,31 @@ test('--help exits 0 and documents the input sources and exit codes', () => {
   }
 });
 
+test('dotted identifiers and version numbers under Key interfaces are not treated as paths', () => {
+  const keys = fx('\n- Evidence schema ~dhpk.delivery-evidence.v1~: fields unchanged; release ~v1.2~ stays.');
+  assert.deepStrictEqual(check(makeBrief({ override: { 'Key interfaces': keys } })), []);
+});
+
+test('a bare file name with a known extension that does not exist is still reported', () => {
+  const keys = fx('\n- ~missing-file.js~: the entry point.');
+  const messages = check(makeBrief({ override: { 'Key interfaces': keys } }));
+  assert.strictEqual(messages.length, 1);
+  assert.ok(messages[0].includes('missing-file.js'), messages[0]);
+});
+
+test('a bare file name with a known extension that exists passes', () => {
+  const keys = fx('\n- ~GLOSSARY.md~: domain terms.');
+  assert.deepStrictEqual(check(makeBrief({ override: { 'Key interfaces': keys } }), REPO_ROOT), []);
+});
+
+test('an Evidence code span holding only whitespace is rejected', () => {
+  const messages = check(makeBrief({ override: { 'Current behavior': '\n- Broken. Evidence: ~  ~ shows it.' } }));
+  assert.strictEqual(messages.length, 1);
+  assert.ok(messages[0].startsWith('Current behavior, bullet 1: no "Evidence:"'), messages[0]);
+});
+
+test('a brief with CRLF line endings is checked like one with LF', () => {
+  assert.deepStrictEqual(check(BRIEF_1838.replace(/\n/g, '\r\n'), REPO_ROOT), []);
+});
+
 run('maintainer-check-agent-brief');
