@@ -46,12 +46,16 @@ cat <<'DELTA'
 DELTA
 
 # Classify a ledger from its own text. Prints "malformed", or "ok" followed by
-# one branch name per line (backticks and spaces removed). Branch cells are
-# data only; nothing here evaluates them.
+# one name per line (backticks and spaces removed; each branch cell and every
+# suffix after a slash). Branch cells are data only; nothing here evaluates them.
+# Rule A: in a Tasks section a pipe may appear only on the first contiguous
+# table; any other pipe line (fenced or not) sets unclear. Rule B: an unclosed
+# fence sets unclear. "ok" alone means unclear (the ledger stays open).
 _ledger_parse() {
     awk '
         function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }
         { f = trim($0) }
+        in_tasks && index($0, "|") && (fence != "" || done_table || substr(f, 1, 1) != "|") && !(fence == "" && /^## /) { unclear = 1 }
         substr(f, 1, 3) == "```" || substr(f, 1, 3) == "~~~" {
             m = substr(f, 1, 1)
             if (!fence) fence = m
@@ -64,7 +68,7 @@ _ledger_parse() {
             if (h == "Tasks" && seen["Tasks"]) unclear = 1
             seen[h] = 1; in_tasks = (h == "Tasks"); next
         }
-        in_tasks && done_table { if (substr(f, 1, 1) == "|") unclear = 1; next }
+        in_tasks && done_table { next }
         in_tasks {
             line = trim($0)
             if (substr(line, 1, 1) != "|") { if (in_table) done_table = 1; next }
@@ -87,8 +91,12 @@ _ledger_parse() {
         END {
             if (!seen["Tasks"] || !seen["Open decisions"] || !seen["Resume"] || !in_table || !hdr_ok) { print "malformed"; exit }
             print "ok"
+            if (fence != "") unclear = 1
             if (unclear) exit
-            for (i = 1; i <= nb; i++) print branches[i]
+            for (i = 1; i <= nb; i++) {
+                s = branches[i]; print s
+                while ((k = index(s, "/")) > 0) { s = substr(s, k + 1); if (s != "") print s }
+            }
         }
     ' "$1" 2>/dev/null
 }
@@ -116,11 +124,18 @@ _ledger_load_names() {
     _ledger_names_state=ok
 }
 
+# Rule C: names compare ignoring letter case (nocasematch, restored on every
+# path); the parser already supplies each slash-suffix of a cell as a name.
 _ledger_any_branch_exists() {
-    local name
+    local name was_nocase=""
+    shopt -q nocasematch && was_nocase=1
+    shopt -s nocasematch
     for name in "$@"; do
-        case "$_ledger_names" in *$'\n'"$name"$'\n'*) return 0 ;; esac
+        case "$_ledger_names" in
+            *$'\n'"$name"$'\n'*) [ -n "$was_nocase" ] || shopt -u nocasematch; return 0 ;;
+        esac
     done
+    [ -n "$was_nocase" ] || shopt -u nocasematch
     return 1
 }
 
