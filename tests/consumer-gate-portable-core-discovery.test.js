@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { exportPortableCore } = require('./_lib/portable-core-export');
 const { discoverCodexSurfaces } = require('../scripts/release/consumer-gate');
 
 const ROOT = path.join(__dirname, '..');
@@ -19,7 +20,7 @@ function fixture() {
   const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-portable-core-discovery-'));
   TEMPS.push(tmp);
   const nativeRoot = path.join(tmp, 'plugin');
-  fs.cpSync(path.join(ROOT, 'dist', 'plugin'), nativeRoot, { recursive: true });
+  fs.cpSync(exportPortableCore(), nativeRoot, { recursive: true });
   const project = path.join(tmp, 'project');
   fs.mkdirSync(project);
   return { nativeRoot, project };

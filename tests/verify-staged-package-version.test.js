@@ -12,6 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { exportPortableCore } = require('./_lib/portable-core-export');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'ci', 'verify-staged-package-version.js');
@@ -64,8 +65,17 @@ test('fails when the tracked provenance sourceVersion drifts from the target', (
 
 test('against the real tracked repo, the tracked Portable Core version matches the current release', () => {
   const claudePlugin = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
-  const res = spawnSync('node', [CLI, '--version', claudePlugin.version], { encoding: 'utf8' });
-  assert.strictEqual(res.status, 0, res.stdout + res.stderr);
+  // The CLI reads <root>/dist/plugin; hand it a bytecode-free export so hook
+  // bytecode in a live checkout does not fail the check (ADR 0047).
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-verify-staged-real-'));
+  try {
+    fs.mkdirSync(path.join(root, 'dist'));
+    fs.cpSync(exportPortableCore(), path.join(root, 'dist', 'plugin'), { recursive: true });
+    const res = spawnSync('node', [CLI, '--version', claudePlugin.version, '--repo-root', root], { encoding: 'utf8' });
+    assert.strictEqual(res.status, 0, res.stdout + res.stderr);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 run('verify-staged-package-version');
