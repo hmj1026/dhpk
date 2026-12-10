@@ -70,7 +70,7 @@ function assertSupportedCommand(command) {
     assert.ok(fs.existsSync(script), `script does not exist: ${script}`);
     return;
   }
-  assert.ok(/^(claude plugin list|codex plugin list --json|codex debug prompt-input)/.test(command), command);
+  assert.ok(/^(claude plugin list|codex plugin list --json|codex plugin remove dhpk@dhpk|codex debug prompt-input)/.test(command), command);
 }
 
 test('guard: every status diagnostic code has a remediation mapping or is warning-only', () => {

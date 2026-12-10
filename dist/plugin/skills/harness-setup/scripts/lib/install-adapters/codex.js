@@ -3218,7 +3218,7 @@ function createInstaller(env, io = {}) {
           ...blockedReport,
           ...planBoundary.envelope('BLOCKED', {
             reasonCode: 'CODEX_NATIVE_PLUGIN_ENABLED',
-            remediation: planBoundary.manualRemediation(blockedReport.next_action),
+            remediation: planBoundary.codexNativeDuplicateRemediation({ projectRoot: PROJECT_ROOT }),
           }),
       });
       if (!JSON_OUTPUT) {

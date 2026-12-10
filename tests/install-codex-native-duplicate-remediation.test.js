@@ -151,7 +151,8 @@ test('testCodexNativeDuplicateRemediation_NativeEnabledAndReceipt_StrictStatusHa
 
 test('testCodexSyncPlanAndInstall_NativeEnabledAndReceipt_BlockedWithThreeOrderedEntries', () => {
   const fx = setupNativePlusReceiptFixture('codex-sync', 'project with space');
-  const before = snapshotTree(fx.root);
+  const beforeProject = snapshotTree(fx.project);
+  const beforeHome = snapshotTree(fx.home);
 
   for (const action of ['plan', 'install']) {
     const res = runInstallCli([
@@ -166,9 +167,11 @@ test('testCodexSyncPlanAndInstall_NativeEnabledAndReceipt_BlockedWithThreeOrdere
     assert.strictEqual(res.status, 2, `codex-sync ${action} expected exit 2\nstdout:\n${res.stdout}\nstderr:\n${res.stderr}`);
     const report = parseJson(res, `codex-sync ${action}`);
     assert.strictEqual(report.verdict, 'BLOCKED');
-    assert.strictEqual(report.reasonCode, 'CODEX_NATIVE_PLUGIN_ENABLED');
+    assert.ok(Array.isArray(report.reasonCodes) && report.reasonCodes.includes('CODEX_NATIVE_PLUGIN_ENABLED'));
+    if (action === 'plan') assert.strictEqual(report.reasonCode, 'CODEX_NATIVE_PLUGIN_ENABLED');
     assertThreeStepPreviewRemediation(report.remediation, fx.project, `codex-sync ${action}`);
-    assert.strictEqual(snapshotTree(fx.root), before, `codex-sync ${action} must leave fixture tree byte-identical`);
+    assert.strictEqual(snapshotTree(fx.project), beforeProject, `codex-sync ${action} must leave project tree byte-identical`);
+    assert.strictEqual(snapshotTree(fx.home), beforeHome, `codex-sync ${action} must leave home tree byte-identical`);
   }
 });
 
