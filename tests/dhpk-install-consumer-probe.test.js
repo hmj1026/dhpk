@@ -1,0 +1,351 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { test, run, assert } = require('./_lib/tinytest');
+const { makeTempDir } = require('./_lib/temp-dir');
+const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
+const { DEFAULT_TAIL_BYTES } = require('../scripts/lib/host-cli-probe');
+const { normalizeConsumerEvidence } = require('../scripts/lib/release-evidence');
+
+const ROOT = path.join(__dirname, '..');
+const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
+const PROBE = '../scripts/lib/dhpk-install-consumer-probe';
+const SOURCE_VERSION = require('../package.json').version;
+const HOSTS = [
+  { host: 'claude', cli: 'claude', surfaces: ['claude'], args: ['-p', '/dhpk:flow-guide help'] },
+  { host: 'codex', cli: 'codex', surfaces: ['codex-sync', 'codex-native'], args: ['exec', '$flow-guide help'] },
+  { host: 'cursor', cli: 'cursor-agent', surfaces: ['agent-plugin', 'cursor'], args: ['-p', '/flow-guide help'] },
+  { host: 'agy', cli: 'agy', surfaces: ['agy-plugin'], args: ['--print-timeout', '29s', '-p', '/flow-guide help'] },
+];
+
+function writeFile(file, content, mode) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, { mode });
+}
+
+function writeJson(file, data) {
+  writeFile(file, JSON.stringify(data));
+}
+
+function fixture({ claude = false } = {}) {
+  const root = makeTempDir('dhpk-consumer-probe-');
+  const [project, home, state, bin, log] = ['project', 'home', 'state', 'bin', 'log'].map((name) => {
+    const directory = path.join(root, name);
+    fs.mkdirSync(directory);
+    return directory;
+  });
+  fs.mkdirSync(path.join(project, '.git'));
+  const env = {
+    HOME: home,
+    CODEX_HOME: path.join(home, '.codex'),
+    XDG_STATE_HOME: state,
+    XDG_CONFIG_HOME: path.join(home, 'config'),
+    XDG_CACHE_HOME: path.join(home, 'cache'),
+    XDG_DATA_HOME: path.join(home, 'data'),
+    PATH: bin,
+    DHPK_INSTALL_HISTORY_FILE: path.join(state, 'history.jsonl'),
+    DHPK_TEST_PROBE_LOG: log,
+    DHPK_TEST_PROBE_PROJECT: project,
+  };
+  if (claude) {
+    const plugins = path.join(home, '.claude', 'plugins');
+    const installPath = path.join(plugins, 'cache', 'dhpk', 'dhpk', SOURCE_VERSION);
+    writeJson(path.join(installPath, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: SOURCE_VERSION });
+    writeJson(path.join(plugins, 'installed_plugins.json'), {
+      version: 2,
+      plugins: { 'dhpk@dhpk': [{ scope: 'user', installPath, version: SOURCE_VERSION, gitCommitSha: 'a'.repeat(40) }] },
+    });
+    writeJson(path.join(home, '.claude', 'settings.json'), { enabledPlugins: { 'dhpk@dhpk': true } });
+  }
+  return { project, home, state, bin, log, env };
+}
+
+function fakeHost({ bin, env }, cli, { stdout = 'flow-guide', exitCode = 0, body = '', mode = 0o700 } = {}) {
+  writeFile(path.join(bin, cli), [
+    '#!/bin/sh',
+    '[ "$PWD" = "$DHPK_TEST_PROBE_PROJECT" ] || exit 99',
+    `printf '%s\\n' "$@" >> "$DHPK_TEST_PROBE_LOG/${cli}"`,
+    body,
+    `printf '%s\\n' "\${DHPK_TEST_OUTPUT_${cli.replaceAll('-', '_')}}"`,
+    `exit ${exitCode}`,
+    '',
+  ].join('\n'), mode);
+  env[`DHPK_TEST_OUTPUT_${cli.replaceAll('-', '_')}`] = stdout;
+}
+
+function invoke({ project, env }, args, flags = []) {
+  const result = spawnSync(process.execPath, [CLI, ...args, '--project-root', project, '--offline', ...flags], {
+    cwd: ROOT,
+    env,
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  assert.ifError(result.error);
+  return result;
+}
+
+function verify(setup, flags = [], expectedExit = 0) {
+  const result = invoke(setup, ['verify'], ['--json', ...flags]);
+  assert.strictEqual(result.status, expectedExit, result.stderr || result.stdout);
+  return JSON.parse(result.stdout);
+}
+
+function probes(setup, surfaces, options = {}) {
+  const { runConsumerProbes } = require(PROBE);
+  return runConsumerProbes({
+    statusReport: {
+      projectRoot: setup.project,
+      summary: { verdict: 'CURRENT' },
+      surfaces: Object.fromEntries(surfaces.map((surface) => [surface, { state: 'CURRENT' }])),
+    },
+    env: setup.env,
+    ...options,
+  });
+}
+
+test('testConsumerVerify_NoProbeFlag_PreservesJsonAndSpawnsNoCanary', () => {
+  const setup = fixture({ claude: true });
+  for (const { cli } of HOSTS) fakeHost(setup, cli);
+  const status = invoke(setup, ['status', '--all'], ['--json']);
+  assert.strictEqual(status.status, 0, status.stderr);
+  const { exitCode, ...expected } = consumerVerifyReport(JSON.parse(status.stdout));
+  const result = invoke(setup, ['verify'], ['--json']);
+  assert.strictEqual(result.status, exitCode, result.stderr);
+  assert.strictEqual(result.stdout, `${JSON.stringify({ ...expected, reasonCodes: [] }, null, 2)}\n`);
+  assert.deepStrictEqual(fs.readdirSync(setup.log), []);
+});
+
+test('testConsumerProbes_AllConfiguredSurfaces_PassOncePerHost', () => {
+  const setup = fixture();
+  for (const { cli } of HOSTS) fakeHost(setup, cli);
+  const { consumerProbe, consumerProbeSurfaces } = probes(setup, HOSTS.flatMap(({ surfaces }) => surfaces));
+  assert.strictEqual(consumerProbe, 'PASS');
+  const evidence = normalizeConsumerEvidence({ stage: 'CONSUMER', environment: 'local', surfaceResults: consumerProbeSurfaces });
+  assert.deepStrictEqual(
+    evidence.surfaceResults.map(({ surface, host, status, exitCode }) => [surface, host, status, exitCode]).sort(),
+    HOSTS.flatMap(({ host, surfaces }) => surfaces.map((surface) => [surface, host, 'PASS', 0])).sort(),
+  );
+  for (const { cli, args } of HOSTS) {
+    assert.strictEqual(fs.readFileSync(path.join(setup.log, cli), 'utf8').trimEnd().split('\n').length, args.length, cli);
+  }
+});
+
+for (const { host, cli, surfaces } of HOSTS) {
+  const label = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', agy: 'Agy' }[host];
+  test(`testConsumerProbes_${label}NonzeroExitOrMissingMarker_Fails`, () => {
+    const setup = fixture();
+    fakeHost(setup, cli, { exitCode: 7 });
+    const failedExit = probes(setup, surfaces);
+    assert.strictEqual(failedExit.consumerProbe, 'FAIL');
+    assert.deepStrictEqual(failedExit.consumerProbeSurfaces.map(({ exitCode }) => exitCode), surfaces.map(() => 7));
+
+    fakeHost(setup, cli, { stdout: 'ordinary output' });
+    const missingMarker = probes(setup, surfaces);
+    assert.strictEqual(missingMarker.consumerProbe, 'FAIL');
+    assert.deepStrictEqual(missingMarker.consumerProbeSurfaces.map(({ status, exitCode }) => [status, exitCode]), surfaces.map(() => ['FAIL', 0]));
+  });
+
+  test(`testConsumerProbes_${label}CliMissing_Blocks`, () => {
+    const setup = fixture();
+    const { consumerProbe, consumerProbeSurfaces } = probes(setup, surfaces);
+    assert.strictEqual(consumerProbe, 'BLOCKED');
+    for (const entry of consumerProbeSurfaces) {
+      assert.strictEqual(entry.status, 'BLOCKED');
+      assert.strictEqual(entry.reasonCode, 'CLI_NOT_FOUND');
+      assert.strictEqual(entry.exitCode, null);
+      assert.ok(entry.command.startsWith(`${cli} `));
+    }
+    assert.deepStrictEqual(fs.readdirSync(setup.log), []);
+  });
+}
+
+test('testConsumerProbes_FakeHostClis_ReceiveExactArgv', () => {
+  const setup = fixture();
+  for (const { cli } of HOSTS) fakeHost(setup, cli);
+  const fallback = makeTempDir('dhpk-probe-path-');
+  writeFile(path.join(fallback, 'cursor-agent'), '#!/bin/sh\nexit 99\n', 0o700);
+  setup.env.PATH += path.delimiter + fallback;
+  assert.strictEqual(probes(setup, HOSTS.flatMap(({ surfaces }) => surfaces)).consumerProbe, 'PASS');
+  for (const { cli, args } of HOSTS) {
+    assert.strictEqual(fs.readFileSync(path.join(setup.log, cli), 'utf8'), `${args.join('\n')}\n`, cli);
+  }
+});
+
+test('testConsumerVerify_AbsentSurfaces_SkipTheirHostClis', () => {
+  const setup = fixture({ claude: true });
+  for (const { cli } of HOSTS) fakeHost(setup, cli);
+  const report = verify(setup, ['--consumer-probe']);
+  const absent = Object.entries(report.structural.surfaces).filter(([, { state }]) => state === 'ABSENT').map(([surface]) => surface);
+  assert.strictEqual(absent.length, 5);
+  assert.deepStrictEqual(report.consumerProbeSurfaces.filter(({ status }) => status === 'NOT_RUN').map(({ surface }) => surface).sort(), absent.sort());
+  assert.deepStrictEqual(fs.readdirSync(setup.log), ['claude']);
+});
+
+test('testConsumerVerify_StructuralBlocked_SkipsAllCanaries', () => {
+  const setup = fixture({ claude: true });
+  fakeHost(setup, 'claude');
+  writeFile(path.join(setup.project, '.claude', 'dhpk', '.dhpk-asset-receipt.json'), '{not-json');
+  const report = verify(setup, ['--consumer-probe'], 2);
+  assert.strictEqual(report.structural.verdict, 'BLOCKED');
+  assert.strictEqual(report.consumerProbe, 'NOT_RUN');
+  assert.ok(report.consumerProbeSurfaces.every(({ status, reasonCode }) => status === 'NOT_RUN' && reasonCode === 'STRUCTURAL_BLOCKED'));
+  assert.strictEqual(report.consumerProbeSurfaces.length, 6);
+  assert.deepStrictEqual(fs.readdirSync(setup.log), []);
+});
+
+test('testConsumerVerify_FailedProbe_RaisesCleanStructuralExitToOne', () => {
+  const setup = fixture({ claude: true });
+  fakeHost(setup, 'claude', { exitCode: 7 });
+  assert.strictEqual(verify(setup).structural.verdict, 'CURRENT');
+  const report = verify(setup, ['--consumer-probe'], 1);
+  assert.strictEqual(report.structural.verdict, 'CURRENT');
+  assert.strictEqual(report.consumerProbe, 'FAIL');
+});
+
+test('testConsumerVerify_BlockedProbe_RaisesCleanStructuralExitAndKeepsEvidence', () => {
+  const setup = fixture({ claude: true });
+  assert.strictEqual(verify(setup).structural.verdict, 'CURRENT');
+  const report = verify(setup, ['--consumer-probe'], 1);
+  const entry = report.consumerProbeSurfaces.find(({ surface }) => surface === 'claude');
+  assert.strictEqual(report.structural.verdict, 'CURRENT');
+  assert.strictEqual(report.consumerProbe, 'BLOCKED');
+  assert.strictEqual(entry.reasonCode, 'CLI_NOT_FOUND');
+  assert.strictEqual(entry.command, "claude -p '/dhpk:flow-guide help'");
+});
+
+test('testConsumerVerify_PassOrNotRunProbe_PreservesStructuralExit', () => {
+  const absent = fixture();
+  const current = fixture({ claude: true });
+  fakeHost(current, 'claude');
+  for (const [setup, status] of [[absent, 'NOT_RUN'], [current, 'PASS']]) {
+    for (const [flags, exitCode] of [[[], 0], [['--expect-project-surfaces', 'cursor'], 1]]) {
+      const baseline = verify(setup, flags, exitCode);
+      const report = verify(setup, [...flags, '--consumer-probe'], exitCode);
+      assert.strictEqual(baseline.consumerProbe, 'NOT_RUN');
+      assert.strictEqual(report.consumerProbe, status);
+      assert.deepStrictEqual(report.structural, baseline.structural);
+    }
+  }
+});
+
+test('testConsumerProbes_SecretAndLargeMultibyteOutput_RedactsAndBoundsTail', () => {
+  const setup = fixture();
+  const secret = 'synthetic-probe-secret-value';
+  const padding = 'é'.repeat(DEFAULT_TAIL_BYTES / 2);
+  fakeHost(setup, 'claude', { stdout: `flow-guide\n${padding}\ntoken=${secret}` });
+  const report = probes(setup, ['claude']);
+  assert.strictEqual(report.consumerProbe, 'PASS', 'marker can precede the retained tail');
+  const { stdoutTail } = report.consumerProbeSurfaces[0];
+  assert.match(stdoutTail, /token: <redacted>/);
+  assert.doesNotMatch(stdoutTail, new RegExp(secret));
+  assert.ok(Buffer.byteLength(stdoutTail) <= DEFAULT_TAIL_BYTES, 'evidence limit is in bytes');
+  assert.ok(!stdoutTail.includes('\ufffd'), 'tail starts on a UTF-8 boundary');
+
+  fakeHost(setup, 'claude', { stdout: `flow-guide\ntoken=\"${secret}${padding}\"` });
+  const crossingTail = probes(setup, ['claude']).consumerProbeSurfaces[0].stdoutTail;
+  assert.match(crossingTail, /token: <redacted>/, 'redact the assignment before truncating its beginning');
+  assert.ok(!crossingTail.includes('é'));
+});
+
+test('testConsumerProbes_FullProbeRun_LeavesProjectHomeAndStateByteIdentical', () => {
+  const setup = fixture({ claude: true });
+  for (const { cli } of HOSTS) fakeHost(setup, cli);
+  writeFile(path.join(setup.project, 'project.txt'), 'project data');
+  writeFile(path.join(setup.state, 'history.jsonl'), '{"action":"install"}\n');
+  const snapshot = () => [setup.project, setup.home, setup.state].map(snapshotTree);
+  const before = snapshot();
+  assert.strictEqual(probes(setup, HOSTS.flatMap(({ surfaces }) => surfaces)).consumerProbe, 'PASS');
+  assert.strictEqual(verify(setup, ['--consumer-probe']).consumerProbe, 'PASS');
+  assert.deepStrictEqual(snapshot(), before);
+  const source = fs.readFileSync(require.resolve(PROBE), 'utf8');
+  assert.doesNotMatch(source, /\b(?:writeFile|appendFile|mkdir|rm|cp)(?:Sync)?\b/);
+});
+
+test('testConsumerCanaries_DocumentedArgv_MatchesCodeAndLocalizedFlag', () => {
+  const { buildCanary } = require(PROBE);
+  const english = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.md'), 'utf8');
+  const chinese = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.zh-TW.md'), 'utf8');
+  const rows = [...english.matchAll(/^\| (Claude|Codex|Cursor|AGY) \| `([^`]+)` \|$/gm)];
+  assert.strictEqual(rows.length, HOSTS.length);
+  for (const [, label, documented] of rows) {
+    const { command, args } = buildCanary(label.toLowerCase());
+    const argv = [command, ...args.map((arg) => arg.includes(' ') ? `'${arg}'` : arg)];
+    assert.strictEqual(documented, argv.join(' '), label);
+  }
+  for (const doc of [english, chinese]) {
+    assert.match(doc, /`dhpk-install verify --consumer-probe/);
+    assert.match(doc, /`consumerProbeSurfaces`/);
+  }
+});
+
+test('testConsumerProbes_NonExecutableFileOrDirectory_BlocksBeforeRunner', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude', { mode: 0o600 });
+  fs.mkdirSync(path.join(setup.bin, 'codex'));
+  const { consumerProbeSurfaces } = probes(setup, ['claude', 'codex-native'], { run: () => assert.fail('must not spawn') });
+  assert.deepStrictEqual(consumerProbeSurfaces.map(({ status, reasonCode }) => [status, reasonCode]), [
+    ['BLOCKED', 'CLI_NOT_EXECUTABLE'], ['BLOCKED', 'CLI_NOT_EXECUTABLE'],
+  ]);
+});
+
+test('testConsumerProbes_RelativePathEntry_DoesNotResolveInsideProjectRoot', () => {
+  const setup = fixture();
+  setup.env.PATH = 'bin';
+  writeFile(path.join(setup.project, 'bin', 'claude'), '', 0o700);
+  const marker = path.join(setup.log, 'runner-called');
+  const report = probes(setup, ['claude'], {
+    run: () => {
+      writeFile(marker, 'called');
+      return { exitCode: 0, stdout: 'flow-guide' };
+    },
+  });
+  assert.strictEqual(fs.existsSync(marker), false, 'relative PATH entry must not reach the Host runner');
+  assert.strictEqual(report.consumerProbe, 'BLOCKED');
+  assert.strictEqual(report.consumerProbeSurfaces[0].reasonCode, 'CLI_NOT_FOUND');
+});
+
+test('testConsumerProbes_SuccessfulHostRunner_RequestsProcessGroupCleanup', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude');
+  const report = probes(setup, ['claude'], {
+    run: (_executable, _args, options) => {
+      assert.strictEqual(options.reapGroup, 'always');
+      return { exitCode: 0, stdout: 'flow-guide' };
+    },
+  });
+  assert.strictEqual(report.consumerProbe, 'PASS');
+});
+
+test('testConsumerProbes_TimedOutProbeAndMissingCli_AggregatesFail', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude', { body: 'exec /bin/sleep 5' });
+  const { consumerProbe, consumerProbeSurfaces } = probes(setup, ['claude', 'codex-native'], { timeoutMs: 100 });
+  assert.strictEqual(consumerProbe, 'FAIL');
+  assert.deepStrictEqual(consumerProbeSurfaces.map(({ status, reasonCode }) => [status, reasonCode]), [
+    ['FAIL', 'PROBE_TIMEOUT'], ['BLOCKED', 'CLI_NOT_FOUND'],
+  ]);
+});
+
+test('testConsumerVerify_UpgradePlanAndProbeFlags_CombinesBothAndShowsHelp', () => {
+  const setup = fixture({ claude: true });
+  fakeHost(setup, 'claude');
+  const planOnly = verify(setup, ['--upgrade-plan']);
+  const combined = verify(setup, ['--consumer-probe', '--upgrade-plan']);
+  assert.ok(planOnly.upgradePlan);
+  assert.deepStrictEqual(combined.upgradePlan, planOnly.upgradePlan);
+  assert.strictEqual(combined.consumerProbe, 'PASS');
+  const text = invoke(setup, ['verify'], ['--consumer-probe', '--upgrade-plan']);
+  assert.strictEqual(text.status, 0, text.stderr);
+  assert.match(text.stdout, /consumerProbe=PASS/);
+  assert.match(text.stdout, /Upgrade plan:/);
+  for (const args of [['--help'], ['verify', '--help']]) {
+    const help = spawnSync(process.execPath, [CLI, ...args], { env: setup.env, encoding: 'utf8' });
+    assert.strictEqual(help.status, 0, help.stderr);
+    assert.match(help.stdout, /--consumer-probe/);
+  }
+});
+
+run('dhpk-install-consumer-probe');

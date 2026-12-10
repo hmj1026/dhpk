@@ -11,6 +11,7 @@ const { createEvidenceResult, VERDICTS } = require('./distribution-projection-co
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { inspectStatus } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES } = require('./dhpk-install-consumer-verify');
+const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const { surfaceUpdateOrDoc } = require('./dhpk-install-status-remediation');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
@@ -33,7 +34,9 @@ function installOptionsHelp(surface) {
   if (!['codex-sync', 'cursor'].includes(surface)) return INSTALL_OPTIONS_HELP;
   return INSTALL_OPTIONS_HELP.replace('--skill <id> --standalone <id>', '--migrate --update --skill <id> --standalone <id>');
 }
-const CONSUMER_VERIFY_USAGE = 'dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--upgrade-plan] [--expect-project-surfaces <list>]';
+const CONSUMER_VERIFY_USAGE = 'dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--upgrade-plan] [--consumer-probe] [--expect-project-surfaces <list>]';
+const CONSUMER_PROBE_HELP = '--consumer-probe runs one model canary per configured Host using the current login. '
+  + 'Host CLIs run inside the project root and honour its hooks and MCP configuration, so use this flag only on trusted checkouts.';
 const HELP = [
   'usage: dhpk install <surface> <action> [options]',
   '       dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]',
@@ -42,6 +45,7 @@ const HELP = [
   `surfaces: ${SURFACES.join(' | ')}`,
   `actions: ${ACTIONS.join(' | ')}`,
   'verify: <surface> verify is the plan and distribution check; dhpk-install verify is the consumer structural acceptance check',
+  `        ${CONSUMER_PROBE_HELP}`,
   INSTALL_OPTIONS_HELP,
   '',
 ].join('\n');
@@ -53,9 +57,10 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
   }
   if (!surface && action === 'verify') {
     return `usage: ${CONSUMER_VERIFY_USAGE}\n`
-      + `options: --project-root <dir> --offline --strict --json --upgrade-plan --expect-project-surfaces <${PROJECT_SURFACES.join(',')}> --help\n`
+      + `options: --project-root <dir> --offline --strict --json --upgrade-plan --consumer-probe --expect-project-surfaces <${PROJECT_SURFACES.join(',')}> --help\n`
       + 'note: dhpk-install verify is the consumer structural acceptance check (<surface> verify is the plan and distribution check)\n'
       + '      --upgrade-plan previews upgrade steps from status without applying them.\n'
+      + `      ${CONSUMER_PROBE_HELP}\n`
       + '      --strict is accepted for parity with status; verify fails on findings with or without it.\n';
   }
   if (all || (!surface && action === 'status')) {
@@ -190,6 +195,7 @@ function parseConsumerVerifyRequest(rest) {
     else if (option === '--strict') request.strict = true;
     else if (option === '--json') request.json = true;
     else if (option === '--upgrade-plan') request.upgradePlan = true;
+    else if (option === '--consumer-probe') request.consumerProbe = true;
     else if (option === '--project-root' || option === '--expect-project-surfaces') {
       const value = rest[index + 1];
       if (value === undefined || value.startsWith('--') || value === '-h') {
@@ -674,10 +680,17 @@ function executeAction(request, inventory, selectionConfig = {}) {
   if (request.action === 'status') return statusResult(request, inventory, selectionConfig);
   if (request.action === 'verify' && !request.surface) {
     const statusReport = statusResult(request, inventory, selectionConfig);
-    return consumerVerifyReport(statusReport, {
+    const report = consumerVerifyReport(statusReport, {
       expectProjectSurfaces: request.expectProjectSurfaces,
       upgradePlan: request.upgradePlan,
     });
+    if (!request.consumerProbe) return report;
+    const probes = runConsumerProbes({
+      statusReport: { ...statusReport, summary: report.structural },
+      env: selectionConfig.env,
+    });
+    const probeExitCode = ['FAIL', 'BLOCKED'].includes(probes.consumerProbe) ? 1 : 0;
+    return { ...report, ...probes, exitCode: Math.max(report.exitCode, probeExitCode) };
   }
   if (request.action === 'plan' || request.action === 'verify') return readOnlyResult(request, inventory, selectionConfig);
   return unsupportedWriteResult(request);
