@@ -276,7 +276,10 @@ preflight `PASS` 升級成 `COMPLETE`。
 ## Unified lifecycle CLI
 
 `dhpk-install <surface> <action>` 是共同 lifecycle entrypoint（並提供跨 surface 的
-`dhpk-install status --all` 與 `dhpk-install --recover`）。允許的 canonical surface
+`dhpk-install status --all`、`dhpk-install verify` 與 `dhpk-install --recover`）。
+`<surface> verify` 是單一 surface 的 plan 與 distribution check；`dhpk-install verify`
+則是跨 surface 的唯讀 consumer structural acceptance check（輸出 `dhpk.consumer-verify.v1`，
+並支援 opt-in 的 `--expect-project-surfaces <list>`）。`--strict` 為與 `status` 保持參數一致而接受；無論是否加上 `--strict`，`verify` 只要發現問題就會失敗。允許的 canonical surface
 為 `claude`、`codex-sync`、`codex-native`、`agent-plugin`、`cursor` 與 `agy-plugin`。
 `agent-plugin` 和 `agy-plugin` 的 wrapper 支援 `plan`、`verify` 與 `status`，
 更新方式列在 surface matrix。

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseRequest, helpFor, execute } = require('./lib/dhpk-install-lifecycle');
 const { formatStatusReport } = require('./lib/dhpk-install-status');
+const { formatConsumerVerifyReport } = require('./lib/dhpk-install-consumer-verify');
 const { formatRecoverReport, recoveryReceiptSamples } = require('./lib/dhpk-install-recover');
 const { appendInstallHistory, readPackageSourceVersion, readHostReceiptSummary } = require('./lib/install-history');
 
@@ -28,6 +29,10 @@ function formatResult(request, result) {
   }
   if (request.action === 'status') {
     process.stdout.write(formatStatusReport(result));
+    return;
+  }
+  if (request.action === 'verify' && !request.surface) {
+    process.stdout.write(formatConsumerVerifyReport(result));
     return;
   }
   if (request.action === 'recover' && result.sharedProjection) {
@@ -63,7 +68,7 @@ function main(argv) {
     const result = execute(request, inventory, { ...manifests, root, sourceVersion, env: process.env });
     const exitCode = result.exitCode ?? (result.lifecycle.verdict === 'BLOCKED' ? 2 : 0);
     formatResult(request, result);
-    if (request.action !== 'status') {
+    if (request.action !== 'status' && !(request.action === 'verify' && !request.surface)) {
       const recoveredHost = result.projectionJournal?.host;
       const recoverySurface = { cursor: 'cursor', codex: 'codex-sync' }[recoveredHost];
       const surface = (recovering ? recoverySurface : request.surface) || 'dhpk-install';
