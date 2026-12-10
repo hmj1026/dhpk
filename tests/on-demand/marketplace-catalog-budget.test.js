@@ -9,6 +9,13 @@ const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')
 const inventory = read('manifests/distribution-inventory.json');
 const selection = read('manifests/marketplace-selection.json');
 const budgets = read('manifests/discovery-budgets.json');
+const commonIds = read('manifests/install-profiles.json').profiles.common.skillIds;
+const commonEntryIds = selection.skills
+  .filter((row) => row.selection === 'common' && row.kind === 'entry')
+  .map((row) => row.id)
+  .sort();
+
+assert.strictEqual(commonEntryIds.length, commonIds.length);
 
 for (const surface of ['openai-submission', 'agent-plugin', 'codex-native', 'cursor-plugin', 'agy-plugin', 'claude-core']) {
   test(`${surface} static catalog fits its declared common and Host-only entry ceilings`, () => {
@@ -19,7 +26,8 @@ for (const surface of ['openai-submission', 'agent-plugin', 'codex-native', 'cur
       inventory, selection, ...(surface === 'openai-submission' ? {} : { hostSurface: surface }),
     });
     assert.deepStrictEqual(view.errors, []);
-    assert.strictEqual(view.publicEntries.length, 16);
+    assert.strictEqual(view.publicEntries.length, commonIds.length);
+    assert.deepStrictEqual(view.publicEntries.map((row) => row.id).sort(), commonEntryIds);
     assert.ok(view.publicEntries.length <= limits.maxCommonEntries);
     const children = Object.values(view.bundledChildren).flat();
     const expectedChildren = selection.skills
