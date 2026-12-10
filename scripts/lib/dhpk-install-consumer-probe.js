@@ -39,14 +39,15 @@ function selectProbeHosts(statusReport) {
   return Array.from(byHost, ([host, entries]) => ({ host, surfaces: entries.map(([surface]) => surface) }));
 }
 
-function locateExecutable(command, env, cwd) {
+function locateExecutable(command, env) {
   const windows = process.platform === 'win32';
   const pathValue = env.PATH ?? (windows ? env.Path : '') ?? '';
   const names = windows ? [`${command}.com`, `${command}.exe`] : [command];
   let reasonCode = 'CLI_NOT_FOUND';
-  for (const directory of pathValue.split(path.delimiter).filter(Boolean)) {
+  for (const directory of pathValue.split(path.delimiter)) {
+    if (!path.isAbsolute(directory)) continue;
     for (const name of names) {
-      const candidate = path.resolve(cwd, directory, name);
+      const candidate = path.join(directory, name);
       try {
         if (fs.statSync(candidate).isFile()) {
           fs.accessSync(candidate, fs.constants.X_OK);
@@ -76,10 +77,10 @@ function probeOutcome(status, reasonCode, command = null, exitCode = null, stdou
 function probeHost(host, { env, cwd, run, timeoutMs }) {
   const { command, args } = buildCanary(host, { timeoutMs });
   const redactedCommand = redactSensitiveText([command, ...args].map(shellWord).join(' '));
-  const { executable, reasonCode } = locateExecutable(command, env, cwd);
+  const { executable, reasonCode } = locateExecutable(command, env);
   if (!executable) return probeOutcome('BLOCKED', reasonCode, redactedCommand);
 
-  const result = run(executable, args, { cwd, env, timeoutMs });
+  const result = run(executable, args, { cwd, env, timeoutMs, reapGroup: 'always' });
   if (result.error?.code === 'ENOENT') return probeOutcome('BLOCKED', 'CLI_NOT_FOUND', redactedCommand);
   if (['EACCES', 'EPERM', 'ENOEXEC', 'ENOTDIR'].includes(result.error?.code)) {
     return probeOutcome('BLOCKED', 'CLI_NOT_EXECUTABLE', redactedCommand);

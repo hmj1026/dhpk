@@ -35,6 +35,8 @@ function installOptionsHelp(surface) {
   return INSTALL_OPTIONS_HELP.replace('--skill <id> --standalone <id>', '--migrate --update --skill <id> --standalone <id>');
 }
 const CONSUMER_VERIFY_USAGE = 'dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--upgrade-plan] [--consumer-probe] [--expect-project-surfaces <list>]';
+const CONSUMER_PROBE_HELP = '--consumer-probe runs one model canary per configured Host using the current login. '
+  + 'Host CLIs run inside the project root and honour its hooks and MCP configuration, so use this flag only on trusted checkouts.';
 const HELP = [
   'usage: dhpk install <surface> <action> [options]',
   '       dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]',
@@ -43,6 +45,7 @@ const HELP = [
   `surfaces: ${SURFACES.join(' | ')}`,
   `actions: ${ACTIONS.join(' | ')}`,
   'verify: <surface> verify is the plan and distribution check; dhpk-install verify is the consumer structural acceptance check',
+  `        ${CONSUMER_PROBE_HELP}`,
   INSTALL_OPTIONS_HELP,
   '',
 ].join('\n');
@@ -57,7 +60,7 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
       + `options: --project-root <dir> --offline --strict --json --upgrade-plan --consumer-probe --expect-project-surfaces <${PROJECT_SURFACES.join(',')}> --help\n`
       + 'note: dhpk-install verify is the consumer structural acceptance check (<surface> verify is the plan and distribution check)\n'
       + '      --upgrade-plan previews upgrade steps from status without applying them.\n'
-      + '      --consumer-probe runs one model canary per configured Host using the current login.\n'
+      + `      ${CONSUMER_PROBE_HELP}\n`
       + '      --strict is accepted for parity with status; verify fails on findings with or without it.\n';
   }
   if (all || (!surface && action === 'status')) {

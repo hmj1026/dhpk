@@ -307,6 +307,8 @@ install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
 `dhpk-install verify --consumer-probe --project-root <dir> --json` runs one bounded
 model canary per configured Host using the caller's `PATH`, `HOME`, and login.
 The flag works with `--upgrade-plan`. `--offline` applies to the structural check.
+Host CLIs run inside the project root and honour the repository's hooks and MCP
+configuration, so use this flag only on trusted checkouts.
 
 | Host | Canary |
 | --- | --- |
