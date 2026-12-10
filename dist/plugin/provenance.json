@@ -844,7 +844,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-consumer-verify.js",
-      "sha256": "e14611ad6f5b176e6e79ee9201e7a025f5e31a2707e1b3ebf74474133a22a152"
+      "sha256": "0cedf5828812d477e9a35302e49b96dab443f0184a15836c2c7cff1c2ae11243"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-status-remediation.js",

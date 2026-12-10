@@ -53,7 +53,8 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
   if (!surface && action === 'verify') {
     return 'usage: dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--expect-project-surfaces <list>]\n'
       + `options: --project-root <dir> --offline --strict --json --expect-project-surfaces <${PROJECT_SURFACES.join(',')}> --help\n`
-      + 'note: dhpk-install verify is the consumer structural acceptance check (<surface> verify is the plan and distribution check)\n';
+      + 'note: dhpk-install verify is the consumer structural acceptance check (<surface> verify is the plan and distribution check)\n'
+      + '      --strict is accepted for parity with status; verify fails on findings with or without it.\n';
   }
   if (all || (!surface && action === 'status')) {
     return 'usage: dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]\n'
@@ -669,9 +670,6 @@ function executeAction(request, inventory, selectionConfig = {}) {
   if (request.action === 'status') return statusResult(request, inventory, selectionConfig);
   if (request.action === 'verify' && !request.surface) {
     const statusReport = statusResult(request, inventory, selectionConfig);
-    if (statusReport.exitCode === 2 && statusReport.lifecycle?.verdict === 'BLOCKED' && !statusReport.surfaces) {
-      return statusReport;
-    }
     return consumerVerifyReport(statusReport, { expectProjectSurfaces: request.expectProjectSurfaces });
   }
   if (request.action === 'plan' || request.action === 'verify') return readOnlyResult(request, inventory, selectionConfig);

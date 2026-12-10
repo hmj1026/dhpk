@@ -14,7 +14,23 @@ const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'SOURCE_MISMATCH',
   'LEGACY_MIGRATED_LINK',
 ]);
-const NOTICE_SEVERITIES = new Set(['notice', 'info', 'warning']);
+const SEVERITY_CLASSIFICATION = Object.freeze({
+  notice: Object.freeze({ bucket: 'expectedNotices', exitEffect: 'none' }),
+  info: Object.freeze({ bucket: 'expectedNotices', exitEffect: 'none' }),
+  warning: Object.freeze({ bucket: 'expectedNotices', exitEffect: 'none' }),
+  drift: Object.freeze({ bucket: 'policyViolations', exitEffect: 'drift' }),
+  blocked: Object.freeze({ bucket: 'policyViolations', exitEffect: 'blocked' }),
+});
+const UNKNOWN_SEVERITY_CLASSIFICATION = Object.freeze({
+  bucket: 'policyViolations',
+  exitEffect: 'drift',
+});
+
+function classifySeverity(severity) {
+  return Object.hasOwn(SEVERITY_CLASSIFICATION, severity)
+    ? SEVERITY_CLASSIFICATION[severity]
+    : UNKNOWN_SEVERITY_CLASSIFICATION;
+}
 
 function toFinding(diagnostic) {
   return {
@@ -40,7 +56,7 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [] } = {})
     const finding = toFinding(diagnostic);
     if (UPGRADE_DIAGNOSTIC_CODES.has(diagnostic.code)) {
       upgradeRequired.push(finding);
-    } else if (NOTICE_SEVERITIES.has(diagnostic.severity)) {
+    } else if (classifySeverity(diagnostic.severity).bucket === 'expectedNotices') {
       expectedNotices.push(finding);
     } else {
       policyViolations.push(finding);
@@ -77,15 +93,15 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [] } = {})
   }
 
   const failingFindings = [...upgradeRequired, ...policyViolations];
-  const hasBlocked = failingFindings.some((f) => f.severity === 'blocked')
+  const hasBlocked = failingFindings.some((f) => classifySeverity(f.severity).exitEffect === 'blocked')
     || statusReport.summary?.verdict === 'BLOCKED';
-  const hasDrift = failingFindings.some((f) => f.severity === 'drift')
+  const hasDrift = failingFindings.some((f) => classifySeverity(f.severity).exitEffect === 'drift')
     || statusReport.summary?.verdict === 'DRIFT';
 
   const exitCode = hasBlocked ? 2 : (hasDrift ? 1 : 0);
   const verdict = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (statusReport.summary?.verdict || 'ABSENT'));
-  const blockedReasons = [...new Set(failingFindings.filter((f) => f.severity === 'blocked').map((f) => f.code).filter(Boolean))];
-  const driftReasons = [...new Set(failingFindings.filter((f) => f.severity === 'drift').map((f) => f.code).filter(Boolean))];
+  const blockedReasons = [...new Set(failingFindings.filter((f) => classifySeverity(f.severity).exitEffect === 'blocked').map((f) => f.code).filter(Boolean))];
+  const driftReasons = [...new Set(failingFindings.filter((f) => classifySeverity(f.severity).exitEffect === 'drift').map((f) => f.code).filter(Boolean))];
   const reasonCodes = [...new Set([...blockedReasons, ...driftReasons])];
 
   return Object.freeze({
@@ -145,6 +161,7 @@ function formatConsumerVerifyReport(report) {
 module.exports = {
   CONSUMER_VERIFY_SCHEMA,
   PROJECT_SURFACES,
+  SEVERITY_CLASSIFICATION,
   consumerVerifyReport,
   formatConsumerVerifyReport,
 };
