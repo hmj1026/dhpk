@@ -400,6 +400,70 @@ test('an issue whose comments hold no Agent Brief exits 2', () => {
   });
 });
 
+// A fake gh (a node script) that prints the given comments as the API response.
+function withFakeComments(comments, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-fake-comments-'));
+  try {
+    const bin = path.join(dir, 'gh');
+    fs.writeFileSync(bin, `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify(comments))});\n`, { mode: 0o755 });
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const issueArgs = ['--repo', 'a/b', '--issue', '3', '--root', ROOT];
+const comment = (association, body) => ({ author_association: association, body });
+
+test('only OWNER, MEMBER, and COLLABORATOR briefs are judged', () => {
+  for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
+    withFakeComments([comment(association, makeBrief())], (dir) => {
+      const result = cliWithPath(issueArgs, dir);
+      assert.strictEqual(result.code, 0, `${association}: ${result.stderr}`);
+    });
+  }
+});
+
+test('a later passing brief from NONE does not replace the maintainer brief', () => {
+  const comments = [comment('OWNER', makeBrief({ disclaimer: false })), comment('NONE', makeBrief())];
+  withFakeComments(comments, (dir) => {
+    const result = cliWithPath(issueArgs, dir);
+    assert.strictEqual(result.code, 2, result.stderr);
+    assert.ok(result.stderr.startsWith('Disclaimer:'), result.stderr);
+  });
+});
+
+test('a later defective brief from CONTRIBUTOR does not replace a passing maintainer brief', () => {
+  const comments = [comment('MEMBER', makeBrief()), comment('CONTRIBUTOR', makeBrief({ disclaimer: false }))];
+  withFakeComments(comments, (dir) => {
+    const result = cliWithPath(issueArgs, dir);
+    assert.strictEqual(result.code, 0, result.stderr);
+  });
+});
+
+test('with only non-collaborator briefs the command exits 2 and notes how many were ignored', () => {
+  const comments = [comment('CONTRIBUTOR', makeBrief()), comment('NONE', makeBrief()), comment('NONE', 'just a note')];
+  withFakeComments(comments, (dir) => {
+    const result = cliWithPath(issueArgs, dir);
+    assert.strictEqual(result.code, 2, result.stderr);
+    assert.ok(result.stderr.includes('no comment with a "## Agent Brief" heading'), result.stderr);
+    assert.ok(result.stderr.includes('(2 comment(s) from non-collaborators ignored)'), result.stderr);
+  });
+});
+
+test('with no brief and no ignored comments the message carries no ignored note', () => {
+  withFakeComments([comment('OWNER', 'just a note')], (dir) => {
+    const result = cliWithPath(issueArgs, dir);
+    assert.strictEqual(result.code, 2);
+    assert.ok(!result.stderr.includes('ignored'), result.stderr);
+  });
+});
+
+test('--help states the author rule', () => {
+  const result = cli(['--help']);
+  assert.ok(result.stdout.includes('OWNER') && result.stdout.includes('MEMBER') && result.stdout.includes('COLLABORATOR'), result.stdout);
+});
+
 test('--help states the three exit codes', () => {
   const result = cli(['--help']);
   assert.ok(/\b0\b/.test(result.stdout) && /\b2\b/.test(result.stdout) && /\b3\b/.test(result.stdout), result.stdout);

@@ -13,6 +13,7 @@ Source (give exactly one):
   --file PATH          read the brief from PATH; "--file -" reads stdin
   --repo R --issue N   fetch the comments of issue N through gh and check the
                        latest comment that contains a "## Agent Brief" heading
+                       and whose author is an OWNER, MEMBER, or COLLABORATOR
 Options:
   --root DIR           checkout used for the Key interfaces path check
                        (default: the git top-level of the current directory)
@@ -47,6 +48,8 @@ const REQUIRED_FIELDS = [
   'Key interfaces', 'Acceptance criteria', 'Out of scope', 'Stop conditions',
 ];
 const CATEGORIES = ['bug', 'enhancement'];
+// Only comments from these author associations count as a brief in --repo mode.
+const TRUSTED_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
 class UsageError extends Error {}
 // The brief could not be fetched or read from gh; nothing was judged (exit 3).
@@ -249,8 +252,13 @@ function fetchComments(repo, issue) {
 }
 
 function latestBriefComment(repo, issue) {
-  const matching = fetchComments(repo, issue).filter((c) => typeof c.body === 'string' && HEADING_PATTERN.test(c.body));
-  if (matching.length === 0) throw new UsageError(`issue ${issue} has no comment with a "## Agent Brief" heading`);
+  const briefLike = fetchComments(repo, issue).filter((c) => c && typeof c.body === 'string' && HEADING_PATTERN.test(c.body));
+  const matching = briefLike.filter((c) => TRUSTED_ASSOCIATIONS.includes(c.author_association));
+  if (matching.length === 0) {
+    const ignored = briefLike.length;
+    const note = ignored > 0 ? ` (${ignored} comment(s) from non-collaborators ignored)` : '';
+    throw new UsageError(`issue ${issue} has no comment with a "## Agent Brief" heading${note}`);
+  }
   return matching[matching.length - 1].body;
 }
 

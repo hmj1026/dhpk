@@ -74,6 +74,28 @@ test('decide treats every other exit code, a null status, and a signal as an err
   }
 });
 
+test('decide caps a 200-message defect list at 20 lines plus a count and cuts long lines', () => {
+  const stderr = `${Array.from({ length: 200 }, (_, i) => `Key interfaces, bullet ${i + 1}: ${'x'.repeat(2000)}`).join('\n')}\n`;
+  const result = decide({ exitCode: 2, stderr, repo: 'a/b', issue: '3' });
+  assert.strictEqual(result.action, 'reject');
+  assert.ok(result.commentBody.length < 20000, String(result.commentBody.length));
+  assert.ok(result.commentBody.includes('... and 180 more'));
+  assert.ok(result.commentBody.includes('Key interfaces, bullet 20:'));
+  assert.ok(!result.commentBody.includes('Key interfaces, bullet 21:'));
+  assert.ok(result.commentBody.split('\n').every((line) => line.length <= 400));
+  assert.strictEqual(result.removeLabel, 'ready-for-agent');
+  assert.strictEqual(result.addLabel, 'needs-triage');
+});
+
+test('main with 200 defect messages still comments and changes the label', () => {
+  const stderr = `${Array.from({ length: 200 }, (_, i) => `Key interfaces, bullet ${i + 1}: ${'y'.repeat(500)}`).join('\n')}\n`;
+  const { code, calls } = runMain(ENV, (call) => (isChecker(call) ? { status: 2, stdout: '', stderr } : ok));
+  assert.strictEqual(code, 1);
+  assert.strictEqual(calls.length, 3);
+  assert.ok(calls[1].input.length < 20000);
+  assert.ok(calls[2].args.includes('--add-label'));
+});
+
 test('main with the #1832 outcome posts one comment then changes the label, and exits 1', () => {
   const { code, calls } = runMain(ENV, (call) => (isChecker(call) ? { status: 2, stdout: '', stderr: STDERR_1832 } : ok));
   assert.strictEqual(code, 1);
@@ -202,6 +224,10 @@ test('the concurrency group is keyed by the issue number', () => {
 test('the workflow runs the label check script and checks out without persisted credentials', () => {
   assert.ok(workflow.includes('node scripts/ci/agent-brief-label-check.js'));
   assert.ok(/persist-credentials: false/.test(workflow));
+});
+
+test('the workflow checks out develop so the checker and the tree match the integration branch', () => {
+  assert.ok(/^ {10}ref: develop$/m.test(workflow), workflow);
 });
 
 run('agent-brief-label-check');

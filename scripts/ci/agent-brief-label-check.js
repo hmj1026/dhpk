@@ -26,13 +26,26 @@ const ISSUE_PATTERN = /^[1-9][0-9]*$/;
 const EXIT_PASS = 0;
 const EXIT_DEFECTS = 2;
 
+// GitHub rejects comments over 65,536 characters; keep the defect list far below it.
+const MAX_LISTED_MESSAGES = 20;
+const MAX_MESSAGE_LENGTH = 300;
+
+function boundMessages(stderr) {
+  const lines = String(stderr || '').trim().split('\n').filter((line) => line.trim() !== '');
+  const shown = lines.slice(0, MAX_LISTED_MESSAGES).map((line) => (
+    line.length > MAX_MESSAGE_LENGTH ? `${line.slice(0, MAX_MESSAGE_LENGTH)}...` : line
+  ));
+  if (lines.length > MAX_LISTED_MESSAGES) shown.push(`... and ${lines.length - MAX_LISTED_MESSAGES} more`);
+  return shown.join('\n');
+}
+
 function fenceFor(text) {
   const longest = Math.max(0, ...(text.match(/`+/g) || []).map((run) => run.length));
   return '`'.repeat(Math.max(3, longest + 1));
 }
 
 function buildComment({ stderr, repo, issue }) {
-  const messages = String(stderr || '').trim();
+  const messages = boundMessages(stderr);
   const fence = fenceFor(messages);
   const recheck = `node ${CHECKER_DISPLAY} --repo ${repo || '<owner/repo>'} --issue ${issue || '<number>'}`;
   return [
