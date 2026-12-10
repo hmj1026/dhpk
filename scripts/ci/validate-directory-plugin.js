@@ -95,7 +95,7 @@ function main(argv = process.argv.slice(2)) {
     console.error(`FAIL [validate-directory-plugin]: ${result.errors.length} error(s), ${result.warnings.length} warning(s)`);
     return 1;
   }
-  console.log(`PASS [validate-directory-plugin]: ${result.fileCount} files verified, 0 errors, ${result.warnings.length} warning(s)${result.warnings.length ? ` (${countByRule(result.warnings)})` : ''}`);
+  console.log(`PASS [validate-directory-plugin]: ${result.fileCount}/${result.fileLimit} files verified, 0 errors, ${result.warnings.length} warning(s)${result.warnings.length ? ` (${countByRule(result.warnings)})` : ''}`);
   return 0;
 }
 

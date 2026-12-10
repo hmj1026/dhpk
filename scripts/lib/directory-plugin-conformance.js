@@ -16,6 +16,7 @@ const {
 } = require('./claude-directory-reduction');
 
 const MAX_FILES = 512;
+const FILE_BUDGET_HEADROOM_WARN_THRESHOLD = 8;
 const MAX_NON_IMAGE_BYTES = 256 * 1024;
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|ico)$/i;
 const TEXT_EXTENSION = /\.(?:md|txt|json|ya?ml)$/i;
@@ -218,13 +219,27 @@ function checkDirectoryPluginReport(files, { version: expectedVersion, symlinkEr
       errors: [{ file: '.', rule: 'input', message: 'Directory Plugin files must be a Map of path to Buffer' }],
       warnings: [],
       fileCount: 0,
+      fileLimit: MAX_FILES,
     };
   }
   const errors = [...symlinkErrors];
   const warnings = [];
 
   if (files.size > MAX_FILES) {
-    errors.push({ file: '.', rule: 'file-budget', message: `Directory Plugin has ${files.size} files (limit ${MAX_FILES})` });
+    errors.push({
+      file: '.',
+      rule: 'file-budget',
+      message: `Directory Plugin has ${files.size} files (limit ${MAX_FILES}); reduce the file count, e.g. by sharing one reference file between modes (see ADR-0051)`,
+    });
+  } else {
+    const headroom = MAX_FILES - files.size;
+    if (headroom <= FILE_BUDGET_HEADROOM_WARN_THRESHOLD) {
+      warnings.push({
+        file: '.',
+        rule: 'file-budget-headroom',
+        message: `Directory Plugin has ${files.size}/${MAX_FILES} files (${headroom} headroom remaining)`,
+      });
+    }
   }
 
   for (const [file, buffer] of files) {
@@ -307,7 +322,7 @@ function checkDirectoryPluginReport(files, { version: expectedVersion, symlinkEr
   validateSkillAllowlist(files, errors);
   validateSkillNextMap(files, errors);
 
-  return { ok: errors.length === 0, errors, warnings, fileCount: files.size };
+  return { ok: errors.length === 0, errors, warnings, fileCount: files.size, fileLimit: MAX_FILES };
 }
 
 module.exports = { checkDirectoryPluginReport };
