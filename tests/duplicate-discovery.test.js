@@ -451,13 +451,11 @@ test('testDuplicateDiscovery_canonicalCheckoutOwnPairPlusUserScope_reportsDuplic
   const agentsSkill = writeSkill(path.join(sourceRoot, '.agents', 'skills'), 'flow-drive');
   const codexSkill = writeSkill(path.join(sourceRoot, '.codex', 'skills'), 'flow-drive');
   const userSkill = writeSkill(path.join(home, '.agents', 'skills'), 'flow-drive');
-  writeJson(payloadFile, {
-    prompt: codexPrompt([
-      { root: path.join(sourceRoot, '.agents', 'skills'), name: 'flow-drive' },
-      { root: path.join(sourceRoot, '.codex', 'skills'), name: 'flow-drive' },
-      { root: path.join(home, '.agents', 'skills'), name: 'flow-drive' },
-    ]),
-  });
+  fs.writeFileSync(payloadFile, codexPrompt([
+    { root: path.join(sourceRoot, '.agents', 'skills'), name: 'flow-drive' },
+    { root: path.join(sourceRoot, '.codex', 'skills'), name: 'flow-drive' },
+    { root: path.join(home, '.agents', 'skills'), name: 'flow-drive' },
+  ]));
 
   const { status, report } = runCheckWithSourceRoot([
     '--project-root', sourceRoot,
@@ -494,12 +492,10 @@ test('testDuplicateDiscovery_canonicalCheckoutOwnPairLiveOnly_passes', () => {
   });
   writeSkill(path.join(sourceRoot, '.agents', 'skills'), 'flow-drive');
   writeSkill(path.join(sourceRoot, '.codex', 'skills'), 'flow-drive');
-  writeJson(payloadFile, {
-    prompt: codexPrompt([
-      { root: path.join(sourceRoot, '.agents', 'skills'), name: 'flow-drive' },
-      { root: path.join(sourceRoot, '.codex', 'skills'), name: 'flow-drive' },
-    ]),
-  });
+  fs.writeFileSync(payloadFile, codexPrompt([
+    { root: path.join(sourceRoot, '.agents', 'skills'), name: 'flow-drive' },
+    { root: path.join(sourceRoot, '.codex', 'skills'), name: 'flow-drive' },
+  ]));
 
   const { status, report } = runCheckWithSourceRoot([
     '--project-root', sourceRoot,

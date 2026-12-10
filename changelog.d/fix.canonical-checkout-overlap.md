@@ -1,2 +1,2 @@
 scope: install-status
-note: Skip Shared Project Projection duplicate discovery and emit a non-drift canonical-checkout notice when `projectRoot` overlaps the dhpk source checkout.
+note: Suppress canonical-checkout-only Shared Project Projection duplicate groups and emit a non-drift notice when `projectRoot` resolves to the dhpk source checkout.

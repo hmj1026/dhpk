@@ -16,7 +16,7 @@ const { redactSensitiveText } = require('./redaction');
 const {
   createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
   probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins, readClaudePluginCatalog,
-  resolveCodexProbeTimeoutMs, projectOverlapsSource,
+  resolveCodexProbeTimeoutMs, projectIsSource,
 } = require('./host-observation');
 const {
   recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
@@ -1156,7 +1156,7 @@ function inspectProjectHostSyncSurface({
       || null;
   }
 
-  const codexOverlap = hostKind === 'codex' && projectOverlapsSource(projectRoot, root);
+  const codexOverlap = hostKind === 'codex' && projectIsSource(projectRoot, root);
   if (codexOverlap) {
     diagnostics.push({
       surface,

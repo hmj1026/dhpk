@@ -525,11 +525,8 @@ function scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames, s
     path.join(home, '.agents', 'skills', '.dhpk-projection.json'),
   ]);
   if (host === 'codex') {
-    const skipSharedProjection = Boolean(sourceRoot) && projectOverlapsSource(projectRoot, sourceRoot);
     const codexRoots = [
-      ...(skipSharedProjection ? [] : [
-        { dir: path.join(projectRoot, '.agents', 'skills'), scope: 'project', discoverySource: 'shared-projection', owned: projectAgents },
-      ]),
+      { dir: path.join(projectRoot, '.agents', 'skills'), scope: 'project', discoverySource: 'shared-projection', owned: projectAgents },
       { dir: path.join(projectRoot, '.codex', 'skills'), scope: 'project', discoverySource: 'codex-project-skills', owned: receiptNames(path.join(projectRoot, '.codex', '.dhpk-installed.json')) },
       { dir: path.join(codexHome, 'skills'), scope: 'user', discoverySource: 'codex-user-skills', owned: receiptNames(path.join(codexHome, '.dhpk-installed.json')) },
       { dir: path.join(home, '.agents', 'skills'), scope: 'user', discoverySource: 'user-agents-skills', owned: userAgents },
@@ -1091,25 +1088,57 @@ function projectOverlapsSource(projectRoot, sourceRoot) {
   return isWithin(projectRoot, sourceRoot) || isWithin(sourceRoot, projectRoot);
 }
 
-function filterCanonicalOverlapLive(live, projectRoot) {
-  if (!live || live.verdict !== 'DUPLICATE' || !Array.isArray(live.duplicates)) return live;
-  const sharedProjectionDir = path.join(projectRoot, '.agents', 'skills');
-  const duplicates = live.duplicates
-    .map((group) => ({
-      ...group,
-      entries: (group.entries || []).filter((entry) => !entry.path || !isWithin(entry.path, sharedProjectionDir)),
-    }))
-    .filter((group) => group.entries.length > 1);
+/**
+ * Return true only when projectRoot and sourceRoot resolve to the same physical directory.
+ * Never throws on non-existent or unresolvable paths.
+ */
+function projectIsSource(projectRoot, sourceRoot) {
+  if (typeof projectRoot !== 'string' || !projectRoot || typeof sourceRoot !== 'string' || !sourceRoot) {
+    return false;
+  }
+  return realpath(projectRoot) === realpath(sourceRoot);
+}
+
+const CANONICAL_PROJECT_SOURCES = new Set(['shared-projection', 'codex-project-skills']);
+
+function entryDiscoverySource(entry, baselineByPath) {
+  if (CANONICAL_PROJECT_SOURCES.has(entry.discoverySource)) return entry.discoverySource;
+  if (!baselineByPath) return entry.discoverySource;
+  const owner = baselineByPath.get(entry.path) || baselineByPath.get(physicalPath(entry.path));
+  return owner ? owner.discoverySource : entry.discoverySource;
+}
+
+function isCanonicalCheckoutGroup(group, projectRoot, baselineByPath = null) {
+  const entries = Array.isArray(group && group.entries) ? group.entries : [];
+  if (entries.length === 0) return false;
+  return entries.every((entry) => (
+    entry
+    && entry.scope === 'project'
+    && CANONICAL_PROJECT_SOURCES.has(entryDiscoverySource(entry, baselineByPath))
+    && isWithin(entry.path, projectRoot)
+  ));
+}
+
+function filterCanonicalOverlapResult(result, projectRoot, baselineByPath = null) {
+  if (!result || !Array.isArray(result.duplicates)) return result;
+  const duplicates = result.duplicates.filter((group) => !isCanonicalCheckoutGroup(group, projectRoot, baselineByPath));
+  const foreignCollisions = Array.isArray(result.foreignCollisions)
+    ? result.foreignCollisions.filter((group) => !isCanonicalCheckoutGroup(group, projectRoot, baselineByPath))
+    : result.foreignCollisions;
   return {
-    ...live,
-    verdict: duplicates.length > 0 ? 'DUPLICATE' : 'PASS',
+    ...result,
+    verdict: result.verdict === 'DUPLICATE' || result.verdict === 'PASS'
+      ? (duplicates.length > 0 ? 'DUPLICATE' : 'PASS')
+      : result.verdict,
     duplicates,
+    ...(foreignCollisions !== undefined ? { foreignCollisions } : {}),
   };
 }
 
 function inspectDuplicateDiscovery({ projectRoot, home, codexHome, host, offline, inventory, probeRunner, sourceRoot = null }) {
-  const overlap = host === 'codex' && Boolean(sourceRoot) && projectOverlapsSource(projectRoot, sourceRoot);
+  const canonicalCheckout = host === 'codex' && Boolean(sourceRoot) && projectIsSource(projectRoot, sourceRoot);
   const baselineEntries = scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames: inventory, sourceRoot });
+  const rawBaseline = baselineFrom(baselineEntries);
   const rawLive = liveLayer(host, {
     offline,
     probes: offline || !probeRunner ? {} : { [host]: probeRunner(host) },
@@ -1117,9 +1146,20 @@ function inspectDuplicateDiscovery({ projectRoot, home, codexHome, host, offline
     inventoryNames: inventory,
     systemRoots: host === 'codex' && codexHome ? [path.join(codexHome, 'skills', '.system')] : [],
   });
+  if (!canonicalCheckout) {
+    return {
+      baseline: rawBaseline,
+      live: rawLive,
+    };
+  }
+  const baselineByPath = new Map();
+  for (const entry of baselineEntries) {
+    baselineByPath.set(entry.path, entry);
+    baselineByPath.set(physicalPath(entry.path), entry);
+  }
   return {
-    baseline: baselineFrom(baselineEntries),
-    live: overlap ? filterCanonicalOverlapLive(rawLive, projectRoot) : rawLive,
+    baseline: filterCanonicalOverlapResult(rawBaseline, projectRoot),
+    live: filterCanonicalOverlapResult(rawLive, projectRoot, baselineByPath),
   };
 }
 
@@ -1133,5 +1173,5 @@ module.exports = {
   probeCodexNativeActivation: probeCodexPluginState, probeCodexPluginState, normalizeActivationOverride, parseCodexInstalledPlugins,
   resolveCodexProbeTimeoutMs, inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
   parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, codexLiveDuplicates, classifyProbeOutcome, runProbe,
-  reportExitCode, runSafeProbe, projectOverlapsSource,
+  reportExitCode, runSafeProbe, projectOverlapsSource, projectIsSource,
 };

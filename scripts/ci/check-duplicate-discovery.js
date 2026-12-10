@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { resolveOwningPackageRoot } = require('../lib/package-root');
-const { createDuplicateDiscoveryReport, reportExitCode, runProbe } = require('../lib/host-observation');
+const { createDuplicateDiscoveryReport, projectIsSource, reportExitCode, runProbe } = require('../lib/host-observation');
 
 const PROBES = Object.freeze({
   codex: Object.freeze({ command: 'codex', args: Object.freeze(['debug', 'prompt-input']) }),
@@ -101,6 +101,9 @@ function run(argv, env = process.env, { sourceRoot = resolveSourceRoot() } = {})
     probes,
     sourceRoot,
   });
+  if (report.hosts.codex && projectIsSource(args.projectRoot, sourceRoot)) {
+    report.hosts.codex.canonicalCheckout = true;
+  }
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   return reportExitCode(report);
 }
