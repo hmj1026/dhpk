@@ -16,8 +16,10 @@ const {
   expectedCursorPolicyBody,
   cleanCheckoutReport,
   verifyDirectoryPlugin,
+  coreFileBudgetWarnings,
   verifyStacksCommandGatePackages,
 } = require('../scripts/ci/verify-platform-packages');
+const { DIRECTORY_FILE_LIMIT, FILE_BUDGET_HEADROOM_WARN_THRESHOLD } = require('../scripts/lib/directory-plugin-conformance');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -299,6 +301,34 @@ test('public AGY selection runs the AGY conformance rules on the built package',
 
 test('Directory Plugin built from the committed tree passes conformance and claude validate', () => {
   const result = verifyDirectoryPlugin({ root: ROOT });
+  assert.deepStrictEqual(result.errors, []);
+  assert.strictEqual(result.conformance, 'PASS');
+});
+
+test('core package file budget has no warning above the headroom threshold', () => {
+  const count = DIRECTORY_FILE_LIMIT - FILE_BUDGET_HEADROOM_WARN_THRESHOLD - 1;
+  assert.deepStrictEqual(coreFileBudgetWarnings(count), []);
+});
+
+test('core package file budget emits exactly one warning at or below the threshold', () => {
+  for (const count of [DIRECTORY_FILE_LIMIT - FILE_BUDGET_HEADROOM_WARN_THRESHOLD, 510, DIRECTORY_FILE_LIMIT]) {
+    const warnings = coreFileBudgetWarnings(count);
+    assert.strictEqual(warnings.length, 1, JSON.stringify(warnings));
+    assert.strictEqual(warnings[0].rule, 'file-budget-headroom');
+    assert.ok(warnings[0].message.includes(String(count)), warnings[0].message);
+    assert.ok(warnings[0].message.includes(String(DIRECTORY_FILE_LIMIT)), warnings[0].message);
+    assert.ok(warnings[0].message.includes(String(DIRECTORY_FILE_LIMIT - count)), warnings[0].message);
+  }
+});
+
+test('core package file budget emits no headroom warning over the limit', () => {
+  assert.deepStrictEqual(coreFileBudgetWarnings(DIRECTORY_FILE_LIMIT + 1), []);
+});
+
+test('verifyDirectoryPlugin reports the limit and headroom warnings without failing', () => {
+  const result = verifyDirectoryPlugin({ root: ROOT });
+  assert.strictEqual(result.fileLimit, DIRECTORY_FILE_LIMIT);
+  assert.deepStrictEqual(result.warnings, coreFileBudgetWarnings(result.fileCount));
   assert.deepStrictEqual(result.errors, []);
   assert.strictEqual(result.conformance, 'PASS');
 });

@@ -211,6 +211,7 @@ test('Directory Plugin at 512 files passes and 513 files fails', () => {
   assert.deepStrictEqual(directoryErrors(filler(512 - BASE_FILES)), []);
   const errors = directoryErrors(filler(513 - BASE_FILES));
   assert.ok(errors.some((error) => /513 files/.test(error) && /512/.test(error)), errors.join('; '));
+  assert.ok(errors.some((error) => /reduce the file count/i.test(error) && /ADR-0051/.test(error)), errors.join('; '));
 });
 
 test('Directory Plugin non-image file over 256 KiB fails and 256 KiB passes', () => {
