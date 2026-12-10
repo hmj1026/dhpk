@@ -6,6 +6,7 @@ const { DEFAULT_TAIL_BYTES, hostCliProbeEvidence, runHostCliProbe } = require('.
 const { shellWord } = require('./plan-boundary-envelope');
 const { redactSensitiveText } = require('./redaction');
 const { normalizeConsumerEvidence } = require('./release-evidence');
+const { HELP_CATALOG_HEADER } = require('../../skills/flow-guide/scripts/usage-card');
 
 const DEFAULT_TIMEOUT_MS = 30000;
 const HOST_BY_SURFACE = Object.freeze({
@@ -96,7 +97,7 @@ function probeHost(host, { env, cwd, run, timeoutMs }) {
   if (result.error || result.outputLimited || exitCode !== 0) {
     return probeOutcome('FAIL', 'PROBE_EXIT_FAILED', redactedCommand, exitCode, stdoutTail);
   }
-  if (!stdout.includes('flow-guide')) {
+  if (!stdout.includes(HELP_CATALOG_HEADER)) {
     return probeOutcome('FAIL', 'MARKER_MISSING', redactedCommand, exitCode, stdoutTail);
   }
   return probeOutcome('PASS', null, redactedCommand, exitCode, stdoutTail);

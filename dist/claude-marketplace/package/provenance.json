@@ -1832,7 +1832,7 @@
       "sourcePath": "skills/flow-guide/SKILL.md",
       "destination": "skills/flow-guide/SKILL.md",
       "kind": "entry",
-      "sha256": "c12ced779b4b3581648b06c893b112f2958d1fbcd43db254de4f8b429ac005b3"
+      "sha256": "0994c3ba1ff519482348fa8dc6d6698a55d62f5caf43f6bc2d71dab77cea1a32"
     },
     {
       "skillId": "flow-guide",
@@ -2464,7 +2464,7 @@
       "sourcePath": "skills/flow-guide/scripts/usage-card.js",
       "destination": "skills/flow-guide/scripts/usage-card.js",
       "kind": "entry",
-      "sha256": "ac49f4197183e6bd4c474f11240b278c6de6d4c9c6fff106bc2ca2e089d23760"
+      "sha256": "29b13f27f8f2bbe460c31fa103654fc16bd8840e5586044c593c1e856f85d1c7"
     },
     {
       "skillId": "flow-guide",

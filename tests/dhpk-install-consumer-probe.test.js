@@ -9,6 +9,7 @@ const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
 const { DEFAULT_TAIL_BYTES } = require('../scripts/lib/host-cli-probe');
 const { normalizeConsumerEvidence } = require('../scripts/lib/release-evidence');
+const { HELP_CATALOG_HEADER } = require('../skills/flow-guide/scripts/usage-card');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -63,7 +64,7 @@ function fixture({ claude = false } = {}) {
   return { project, home, state, bin, log, env };
 }
 
-function fakeHost({ bin, env }, cli, { stdout = 'flow-guide', exitCode = 0, body = '', mode = 0o700 } = {}) {
+function fakeHost({ bin, env }, cli, { stdout = HELP_CATALOG_HEADER, exitCode = 0, body = '', mode = 0o700 } = {}) {
   writeFile(path.join(bin, cli), [
     '#!/bin/sh',
     '[ "$PWD" = "$DHPK_TEST_PROBE_PROJECT" ] || exit 99',
@@ -116,6 +117,67 @@ test('testConsumerVerify_NoProbeFlag_PreservesJsonAndSpawnsNoCanary', () => {
   assert.strictEqual(result.status, exitCode, result.stderr);
   assert.strictEqual(result.stdout, `${JSON.stringify({ ...expected, reasonCodes: [] }, null, 2)}\n`);
   assert.deepStrictEqual(fs.readdirSync(setup.log), []);
+});
+
+test('testConsumerProbes_EchoedCanaryWithoutHelpHeader_FailsMarkerCheck', () => {
+  for (const { cli, host, surfaces } of HOSTS) {
+    const setup = fixture();
+    fakeHost(setup, cli, { stdout: '', body: 'printf "%s\\n" "$@"' });
+    const report = probes(setup, surfaces);
+    const hostResults = report.consumerProbeSurfaces.filter(({ host: resultHost }) => resultHost === host);
+    assert.strictEqual(report.consumerProbe, 'FAIL', host);
+    assert.deepStrictEqual(hostResults.map(({ status, reasonCode }) => [status, reasonCode]), surfaces.map(() => ['FAIL', 'MARKER_MISSING']));
+  }
+});
+
+test('testConsumerProbe_HeaderExportAndUsageCardOutput_Agree', () => {
+  assert.strictEqual(typeof HELP_CATALOG_HEADER, 'string');
+  assert.notStrictEqual(HELP_CATALOG_HEADER.trim(), '');
+  const script = spawnSync(process.execPath, [path.join(ROOT, 'skills', 'flow-guide', 'scripts', 'usage-card.js')], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  assert.ifError(script.error);
+  assert.strictEqual(script.status, 0, script.stderr);
+  assert.ok(script.stdout.startsWith(`${HELP_CATALOG_HEADER}\n`), 'header is the first usage-card output line');
+});
+
+test('testConsumerProbe_HeaderDoesNotAppearInAnyHostCanaryArgv', () => {
+  assert.strictEqual(typeof HELP_CATALOG_HEADER, 'string');
+  const { buildCanary } = require(PROBE);
+  for (const { host } of HOSTS) {
+    const { args } = buildCanary(host);
+    assert.ok(args.every((arg) => !arg.includes(HELP_CATALOG_HEADER)), host);
+  }
+});
+
+test('testConsumerProbes_RealUsageCardOutput_PassesAllHosts', () => {
+  const script = spawnSync(process.execPath, [path.join(ROOT, 'skills', 'flow-guide', 'scripts', 'usage-card.js')], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  assert.ifError(script.error);
+  assert.strictEqual(script.status, 0, script.stderr);
+  for (const { host, cli, surfaces } of HOSTS) {
+    const setup = fixture();
+    fakeHost(setup, cli, { stdout: script.stdout });
+    const report = probes(setup, surfaces);
+    assert.strictEqual(report.consumerProbe, 'PASS', host);
+    assert.deepStrictEqual(
+      report.consumerProbeSurfaces.map(({ status, reasonCode }) => [status, reasonCode]),
+      surfaces.map(() => ['PASS', null]),
+    );
+  }
+});
+
+test('testFlowGuideHelp_RelaysUsageCardOutputAndNamesHeader', () => {
+  const skill = fs.readFileSync(path.join(ROOT, 'skills', 'flow-guide', 'SKILL.md'), 'utf8');
+  const section = skill.split(/^## `help`\r?$/m)[1]?.split(/^## /m)[0] || '';
+  assert.notStrictEqual(section, '', 'help section exists');
+  assert.ok(section.includes(HELP_CATALOG_HEADER), 'help section names the exported header');
+  assert.match(section, /relay the script output unchanged, starting with its first line/i);
 });
 
 test('testConsumerProbes_AllConfiguredSurfaces_PassOncePerHost', () => {
@@ -235,7 +297,7 @@ test('testConsumerProbes_SecretAndLargeMultibyteOutput_RedactsAndBoundsTail', ()
   const setup = fixture();
   const secret = 'synthetic-probe-secret-value';
   const padding = 'é'.repeat(DEFAULT_TAIL_BYTES / 2);
-  fakeHost(setup, 'claude', { stdout: `flow-guide\n${padding}\ntoken=${secret}` });
+  fakeHost(setup, 'claude', { stdout: `${HELP_CATALOG_HEADER}\n${padding}\ntoken=${secret}` });
   const report = probes(setup, ['claude']);
   assert.strictEqual(report.consumerProbe, 'PASS', 'marker can precede the retained tail');
   const { stdoutTail } = report.consumerProbeSurfaces[0];
@@ -244,7 +306,7 @@ test('testConsumerProbes_SecretAndLargeMultibyteOutput_RedactsAndBoundsTail', ()
   assert.ok(Buffer.byteLength(stdoutTail) <= DEFAULT_TAIL_BYTES, 'evidence limit is in bytes');
   assert.ok(!stdoutTail.includes('\ufffd'), 'tail starts on a UTF-8 boundary');
 
-  fakeHost(setup, 'claude', { stdout: `flow-guide\ntoken=\"${secret}${padding}\"` });
+  fakeHost(setup, 'claude', { stdout: `${HELP_CATALOG_HEADER}\ntoken=\"${secret}${padding}\"` });
   const crossingTail = probes(setup, ['claude']).consumerProbeSurfaces[0].stdoutTail;
   assert.match(crossingTail, /token: <redacted>/, 'redact the assignment before truncating its beginning');
   assert.ok(!crossingTail.includes('é'));
@@ -299,7 +361,7 @@ test('testConsumerProbes_RelativePathEntry_DoesNotResolveInsideProjectRoot', () 
   const report = probes(setup, ['claude'], {
     run: () => {
       writeFile(marker, 'called');
-      return { exitCode: 0, stdout: 'flow-guide' };
+      return { exitCode: 0, stdout: HELP_CATALOG_HEADER };
     },
   });
   assert.strictEqual(fs.existsSync(marker), false, 'relative PATH entry must not reach the Host runner');
@@ -313,7 +375,7 @@ test('testConsumerProbes_SuccessfulHostRunner_RequestsProcessGroupCleanup', () =
   const report = probes(setup, ['claude'], {
     run: (_executable, _args, options) => {
       assert.strictEqual(options.reapGroup, 'always');
-      return { exitCode: 0, stdout: 'flow-guide' };
+      return { exitCode: 0, stdout: HELP_CATALOG_HEADER };
     },
   });
   assert.strictEqual(report.consumerProbe, 'PASS');
