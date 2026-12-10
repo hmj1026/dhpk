@@ -25,9 +25,9 @@ function shouldPrintGitignoreSuggestion(projectRoot, lines) {
     cwd: projectRoot,
     input: `${lines.join('\n')}\n`,
     encoding: 'utf8',
+    timeout: 5000,
   });
   if (check.error || (check.status !== 0 && check.status !== 1)) return true;
-  if (check.status === 1) return true;
   return String(check.stdout || '').split(/\r?\n/).some((line) => line.startsWith('::\t'));
 }
 

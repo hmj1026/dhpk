@@ -75,7 +75,9 @@ for (const surface of ['codex-sync', 'cursor']) {
       false,
       `expected ${hostDir}/dhpk/ to collapse per-file entries`,
     );
-    assert.ok(installJson.consumerGitignoreLines.includes(`${hostDir}/agents/architect.toml`), `expected per-file ${hostDir}/agents/architect.toml`);
+    const agentExt = surface === 'codex-sync' ? 'toml' : 'md';
+    assert.ok(installJson.consumerGitignoreLines.includes(`${hostDir}/agents/architect.${agentExt}`), `expected per-file ${hostDir}/agents/architect.${agentExt}`);
+    assert.strictEqual(installJson.consumerGitignoreLines.includes(`${hostDir}/agents/`), false, `expected ${hostDir}/agents/ not to be collapsed`);
     assert.ok(installJson.consumerGitignoreLines.includes('.agents/skills/change-verdict/'), 'expected per-skill .agents/skills/change-verdict/');
     assert.ok(installJson.consumerGitignoreLines.includes(`${hostDir}/skills/change-verdict`), `expected per-skill ${hostDir}/skills/change-verdict`);
 

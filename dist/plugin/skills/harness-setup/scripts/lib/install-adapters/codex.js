@@ -102,6 +102,7 @@ const HOSTS = Object.freeze({
 
 const SCHEMA_VERSION = 3;
 const BACKUP_DIR = '.dhpk-backups';
+const RESERVED_NAMESPACE = 'dhpk';
 const CODEX_NATIVE_PLUGIN_ID = 'dhpk@dhpk';
 const PROVIDER_QUERY_OUTPUT_LIMIT = 1024 * 1024;
 const PROVIDER_RECEIPT_BYTES_LIMIT = 1024 * 1024;
@@ -968,7 +969,7 @@ function createInstaller(env, io = {}) {
       const sourceRel = safeInventoryRelative(asset.source, 'supporting asset source');
       const destination = safeInventoryRelative(asset.destination, 'supporting asset destination');
       if (Object.prototype.hasOwnProperty.call(result, destination)) throw new ValueError(`duplicate supporting asset destination: ${destination}`);
-      if (HARNESS_KIND === 'cursor' && destination !== 'dhpk' && !destination.startsWith('dhpk/')) continue;
+      if (HARNESS_KIND === 'cursor' && destination !== RESERVED_NAMESPACE && !destination.startsWith(`${RESERVED_NAMESPACE}/`)) continue;
       let source = path.join(PLUGIN_ROOT, ...sourceRel.split('/'));
       if (HARNESS_KIND === 'cursor') {
         const projected = path.join(PLUGIN_ROOT, SRC_REL, ...destination.split('/'));
@@ -2011,15 +2012,18 @@ function createInstaller(env, io = {}) {
     return isDict(old) ? (old.destination_fingerprint || (Object.prototype.hasOwnProperty.call(old, 'fingerprint') ? old.fingerprint : '')) : '';
   }
 
-  function buildConsumerGitignoreLines(context, receipt, sources, metadata) {
+  function buildConsumerGitignoreLines(context, receipt, sources, metadata, plan) {
     const lines = new Set([
       `${DEST_REL}/.dhpk-installed.json`,
       `${DEST_REL}/${BACKUP_DIR}/`,
     ]);
+    const collisionPaths = new Set(((plan && plan.collisions) || []).map((item) => item && item.path).filter(isStr));
+    const nativeRelatives = new Set();
     for (const kind of MANAGED_KINDS) {
       for (const [name, [source, relative]] of Object.entries((sources && sources[kind]) || {})) {
         if (kind === 'skills' && compatibilityProvesSkill(name)) continue;
-        lines.add(`${DEST_REL}/${relative}${isDirFollow(source) ? '/' : ''}`);
+        if (collisionPaths.has(relative)) continue;
+        nativeRelatives.add(`${relative}${isDirFollow(source) ? '/' : ''}`);
       }
     }
     const entries = entryMap(receipt);
@@ -2027,7 +2031,7 @@ function createInstaller(env, io = {}) {
       for (const old of Object.values(entries[kind] || {})) {
         if (!isDict(old) || pyTruthy(old.orphaned)) continue;
         const relative = old.destination || old.source;
-        if (!isStr(relative) || !relative) continue;
+        if (!isStr(relative) || !relative || collisionPaths.has(relative)) continue;
         let destination;
         try {
           destination = targetFor(relative);
@@ -2036,13 +2040,35 @@ function createInstaller(env, io = {}) {
           throw error;
         }
         const suffix = isDirFollow(destination) && !isLink(destination) ? '/' : '';
-        lines.add(`${DEST_REL}/${relative}${suffix}`);
+        nativeRelatives.add(`${relative}${suffix}`);
       }
+    }
+    const reservedPrefix = `${RESERVED_NAMESPACE}/`;
+    const hasReservedCollision = [...collisionPaths].some((rel) => rel === RESERVED_NAMESPACE || rel.startsWith(reservedPrefix));
+    const hasReservedOwned = [...nativeRelatives].some((rel) => rel === reservedPrefix || rel.startsWith(reservedPrefix));
+    const collapseReserved = hasReservedOwned && !hasReservedCollision;
+    if (collapseReserved) lines.add(`${DEST_REL}/${reservedPrefix}`);
+    for (const rel of nativeRelatives) {
+      if (collapseReserved && (rel === reservedPrefix || rel.startsWith(reservedPrefix))) continue;
+      lines.add(`${DEST_REL}/${rel}`);
     }
     if (sharedProjectionRelocatable()) {
       lines.add('.agents/.dhpk-installed.json');
       lines.add('.agents/.dhpk-projection-rollback/');
       lines.add('.agents/skills/.dhpk-projection.json');
+      const { receipt: projectionReceipt } = publisherModule.inspectHostBindingReceipt({ projectRoot: PROJECT_ROOT });
+      const ownedSharedTop = new Set(
+        (projectionReceipt && Array.isArray(projectionReceipt.managedPaths) ? projectionReceipt.managedPaths : [])
+          .map((rel) => String(rel).split('/')[0]),
+      );
+      const hostName = sharedProjectionHost();
+      const ownedHostBindings = new Set(
+        (projectionReceipt && isDict(projectionReceipt.bindingPaths) && Array.isArray(projectionReceipt.bindingPaths[hostName])
+          ? projectionReceipt.bindingPaths[hostName]
+          : [])
+          .map((entry) => entry && entry.path)
+          .filter(isStr),
+      );
       const byId = {};
       for (const [name, record] of Object.entries(metadata || {})) {
         if (isDict(record) && isStr(record.id) && record.id) byId[record.id] = name;
@@ -2050,8 +2076,18 @@ function createInstaller(env, io = {}) {
       for (const stableId of selectedSharedProjectionIds(context)) {
         const name = byId[stableId];
         if (!isStr(name) || !name) continue;
-        lines.add(`.agents/skills/${name}/`);
-        lines.add(`${DEST_REL}/skills/${name}`);
+        const sharedSkillDir = path.join(PROJECT_ROOT, '.agents', 'skills', name);
+        const sharedSkillCollides = lexists(sharedSkillDir) && !ownedSharedTop.has(name);
+        const hostSkillRel = `${DEST_REL}/skills/${name}`;
+        let hostSkillCollides = false;
+        try {
+          hostSkillCollides = lexists(targetFor(`skills/${name}`)) && !ownedHostBindings.has(hostSkillRel);
+        } catch (error) {
+          if (!isValueError(error)) throw error;
+          hostSkillCollides = true;
+        }
+        if (ownedSharedTop.has(name) || (!sharedSkillCollides && !hostSkillCollides)) lines.add(`.agents/skills/${name}/`);
+        if (ownedHostBindings.has(hostSkillRel) || (!sharedSkillCollides && !hostSkillCollides)) lines.add(hostSkillRel);
       }
     }
     return pySorted(lines);
@@ -3353,7 +3389,7 @@ function createInstaller(env, io = {}) {
 
     const plan = buildPlan(inventory, receipt, classification, sources, skillMetadata, pluginVersion, fingerprint, skillRetirements);
     if (!UNINSTALL) {
-      runConsumerGitignoreLines = buildConsumerGitignoreLines(inventory, receipt, sources, skillMetadata);
+      runConsumerGitignoreLines = buildConsumerGitignoreLines(inventory, receipt, sources, skillMetadata, plan);
       plan.consumerGitignoreLines = runConsumerGitignoreLines;
     }
     if (PLAN) {
