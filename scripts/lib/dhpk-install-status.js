@@ -16,7 +16,7 @@ const { redactSensitiveText } = require('./redaction');
 const {
   createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
   probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins, readClaudePluginCatalog,
-  resolveCodexProbeTimeoutMs,
+  resolveCodexProbeTimeoutMs, projectIsSource,
 } = require('./host-observation');
 const {
   recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
@@ -1156,6 +1156,17 @@ function inspectProjectHostSyncSurface({
       || null;
   }
 
+  const codexOverlap = hostKind === 'codex' && projectIsSource(projectRoot, root);
+  if (codexOverlap) {
+    diagnostics.push({
+      surface,
+      scope: 'project',
+      code: 'CANONICAL_CHECKOUT_OVERLAP',
+      severity: 'notice',
+      message: `Project root is the canonical dhpk source checkout (${root}); duplicates confined to the checkout's own skill trees are not reported`,
+    });
+  }
+
   const codexDiscovery = hostKind === 'codex' && discoveryReport && discoveryReport.hosts ? discoveryReport.hosts.codex : null;
   if (codexDiscovery) {
     if (codexDiscovery.baseline && codexDiscovery.baseline.verdict === 'DUPLICATE') {
@@ -1709,6 +1720,7 @@ function inspectStatus({
       offline,
       inventoryNames: inventorySkillNames(inventory),
       probes,
+      sourceRoot: root,
     })
     : null;
 

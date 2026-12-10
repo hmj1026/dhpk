@@ -8,6 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
+const { run: runDuplicateCheck } = require('../scripts/ci/check-duplicate-discovery');
 
 const CLI = path.join(__dirname, '..', 'scripts', 'ci', 'check-duplicate-discovery.js');
 
@@ -365,6 +366,215 @@ test('invalid arguments exit 2 without a JSON body', () => {
   assert.strictEqual(result.status, 2, result.stderr);
   assert.strictEqual(result.stdout, '');
   assert.match(result.stderr, /check-duplicate-discovery/);
+});
+
+function runCheckWithSourceRoot(argv, sourceRoot, env = process.env) {
+  let stdout = '';
+  const origWrite = process.stdout.write;
+  process.stdout.write = (chunk, ...rest) => {
+    stdout += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+    return true;
+  };
+  let status;
+  try {
+    status = runDuplicateCheck(argv, env, { sourceRoot });
+  } finally {
+    process.stdout.write = origWrite;
+  }
+  return { status, report: JSON.parse(stdout) };
+}
+
+test('testDuplicateDiscovery_canonicalCheckoutOverlap_skipsSharedProjectionPair', () => {
+  const root = makeTempDir('dup-canonical-overlap-');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  const home = path.join(root, 'home');
+  const codexHome = path.join(home, '.codex');
+  fs.mkdirSync(codexHome, { recursive: true });
+  writeJson(path.join(sourceRoot, 'manifests', 'distribution-inventory.json'), {
+    skills: [{ id: 'flow-drive', name: 'flow-drive' }],
+  });
+  writeSkill(path.join(sourceRoot, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(sourceRoot, '.codex', 'skills'), 'flow-drive');
+
+  const { status, report } = runCheckWithSourceRoot([
+    '--project-root', sourceRoot,
+    '--home', home,
+    '--codex-home', codexHome,
+    '--host', 'codex',
+    '--offline',
+  ], sourceRoot);
+
+  assert.strictEqual(status, 0);
+  assert.strictEqual(report.hosts.codex.baseline.verdict, 'PASS');
+  assert.deepStrictEqual(report.hosts.codex.baseline.duplicates, []);
+});
+
+test('testDuplicateDiscovery_nonOverlappingConsumer_reportsDuplicate', () => {
+  const root = makeTempDir('dup-non-overlapping-');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  const project = path.join(root, 'consumer');
+  const home = path.join(root, 'home');
+  const codexHome = path.join(home, '.codex');
+  fs.mkdirSync(codexHome, { recursive: true });
+  writeJson(path.join(sourceRoot, 'manifests', 'distribution-inventory.json'), {
+    skills: [{ id: 'flow-drive', name: 'flow-drive' }],
+  });
+  writeSkill(path.join(project, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(project, '.codex', 'skills'), 'flow-drive');
+
+  const { status, report } = runCheckWithSourceRoot([
+    '--project-root', project,
+    '--home', home,
+    '--codex-home', codexHome,
+    '--host', 'codex',
+    '--offline',
+  ], sourceRoot);
+
+  assert.strictEqual(status, 1);
+  assert.strictEqual(report.hosts.codex.baseline.verdict, 'DUPLICATE');
+  assert.strictEqual(report.hosts.codex.baseline.duplicates.length, 1);
+  assert.strictEqual(report.hosts.codex.baseline.duplicates[0].skillIdentity, 'flow-drive');
+});
+
+test('testDuplicateDiscovery_canonicalCheckoutOwnPairPlusUserScope_reportsDuplicateInBothLayers', () => {
+  const root = makeTempDir('dup-canonical-plus-user-');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  const home = path.join(root, 'home');
+  const codexHome = path.join(home, '.codex');
+  const bin = path.join(root, 'bin');
+  const payloadFile = path.join(root, 'codex-prompt.json');
+  writeStub(bin, 'codex', CODEX_STUB);
+  fs.mkdirSync(codexHome, { recursive: true });
+  writeJson(path.join(sourceRoot, 'manifests', 'distribution-inventory.json'), {
+    skills: [{ id: 'flow-drive', name: 'flow-drive' }],
+  });
+  const agentsSkill = writeSkill(path.join(sourceRoot, '.agents', 'skills'), 'flow-drive');
+  const codexSkill = writeSkill(path.join(sourceRoot, '.codex', 'skills'), 'flow-drive');
+  const userSkill = writeSkill(path.join(home, '.agents', 'skills'), 'flow-drive');
+  fs.writeFileSync(payloadFile, codexPrompt([
+    { root: path.join(sourceRoot, '.agents', 'skills'), name: 'flow-drive' },
+    { root: path.join(sourceRoot, '.codex', 'skills'), name: 'flow-drive' },
+    { root: path.join(home, '.agents', 'skills'), name: 'flow-drive' },
+  ]));
+
+  const { status, report } = runCheckWithSourceRoot([
+    '--project-root', sourceRoot,
+    '--home', home,
+    '--codex-home', codexHome,
+    '--host', 'codex',
+  ], sourceRoot, {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
+    DHPK_TEST_CODEX_SKILLS_FILE: payloadFile,
+  });
+
+  assert.strictEqual(status, 1);
+  assert.strictEqual(report.hosts.codex.baseline.verdict, 'DUPLICATE');
+  assert.strictEqual(report.hosts.codex.baseline.duplicates[0].entries.length, 3);
+  assert.ok(report.hosts.codex.baseline.duplicates[0].entries.some((e) => e.path === agentsSkill));
+  assert.ok(report.hosts.codex.baseline.duplicates[0].entries.some((e) => e.path === codexSkill));
+  assert.ok(report.hosts.codex.baseline.duplicates[0].entries.some((e) => e.path === userSkill));
+  assert.strictEqual(report.hosts.codex.live.verdict, 'DUPLICATE');
+  assert.strictEqual(report.hosts.codex.live.duplicates[0].entries.length, 3);
+});
+
+test('testDuplicateDiscovery_canonicalCheckoutOwnPairLiveOnly_passes', () => {
+  const root = makeTempDir('dup-canonical-live-own-');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  const home = path.join(root, 'home');
+  const codexHome = path.join(home, '.codex');
+  const bin = path.join(root, 'bin');
+  const payloadFile = path.join(root, 'codex-prompt.json');
+  writeStub(bin, 'codex', CODEX_STUB);
+  fs.mkdirSync(codexHome, { recursive: true });
+  writeJson(path.join(sourceRoot, 'manifests', 'distribution-inventory.json'), {
+    skills: [{ id: 'flow-drive', name: 'flow-drive' }],
+  });
+  writeSkill(path.join(sourceRoot, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(sourceRoot, '.codex', 'skills'), 'flow-drive');
+  fs.writeFileSync(payloadFile, codexPrompt([
+    { root: path.join(sourceRoot, '.agents', 'skills'), name: 'flow-drive' },
+    { root: path.join(sourceRoot, '.codex', 'skills'), name: 'flow-drive' },
+  ]));
+
+  const { status, report } = runCheckWithSourceRoot([
+    '--project-root', sourceRoot,
+    '--home', home,
+    '--codex-home', codexHome,
+    '--host', 'codex',
+  ], sourceRoot, {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
+    DHPK_TEST_CODEX_SKILLS_FILE: payloadFile,
+  });
+
+  assert.strictEqual(status, 0);
+  assert.strictEqual(report.hosts.codex.baseline.verdict, 'PASS');
+  assert.strictEqual(report.hosts.codex.live.verdict, 'PASS');
+});
+
+test('testDuplicateDiscovery_canonicalCheckoutProjectAgentsPlusCodexPluginCache_reportsDuplicate', () => {
+  const root = makeTempDir('dup-canonical-plugin-');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  const home = path.join(root, 'home');
+  const codexHome = path.join(home, '.codex');
+  const pluginInstall = path.join(codexHome, 'plugins', 'cache', 'dhpk', 'dhpk', '1.0.0');
+  fs.mkdirSync(codexHome, { recursive: true });
+  writeJson(path.join(sourceRoot, 'manifests', 'distribution-inventory.json'), {
+    skills: [{ id: 'flow-drive', name: 'flow-drive' }],
+  });
+  writeSkill(path.join(sourceRoot, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(pluginInstall, 'skills'), 'flow-drive');
+  writeJson(path.join(codexHome, 'plugins', 'installed_plugins.json'), {
+    installed: [{ pluginId: 'dhpk@dhpk', installPath: pluginInstall, scope: 'user', enabled: true }],
+  });
+
+  const { status, report } = runCheckWithSourceRoot([
+    '--project-root', sourceRoot,
+    '--home', home,
+    '--codex-home', codexHome,
+    '--host', 'codex',
+    '--offline',
+  ], sourceRoot);
+
+  assert.strictEqual(status, 1);
+  assert.strictEqual(report.hosts.codex.baseline.verdict, 'DUPLICATE');
+  assert.strictEqual(report.hosts.codex.baseline.duplicates[0].entries.length, 2);
+});
+
+test('testDuplicateDiscovery_cliSpawn_reportsCanonicalCheckoutMarkerAndNonOverlappingDuplicate', () => {
+  const root = makeTempDir('dup-cli-marker-');
+  const home = path.join(root, 'home');
+  const codexHome = path.join(home, '.codex');
+  const consumer = path.join(root, 'consumer');
+  const repoRoot = path.join(__dirname, '..');
+  fs.mkdirSync(codexHome, { recursive: true });
+
+  const canonicalResult = runCli([
+    '--project-root', repoRoot,
+    '--home', home,
+    '--codex-home', codexHome,
+    '--host', 'codex',
+    '--offline',
+  ], { HOME: home, CODEX_HOME: codexHome });
+  assert.strictEqual(canonicalResult.status, 0, canonicalResult.stderr);
+  const canonicalReport = parseReport(canonicalResult);
+  assert.strictEqual(canonicalReport.hosts.codex.canonicalCheckout, true);
+  assert.strictEqual(canonicalReport.hosts.codex.baseline.verdict, 'PASS');
+
+  writeSkill(path.join(consumer, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(consumer, '.codex', 'skills'), 'flow-drive');
+  const consumerResult = runCli([
+    '--project-root', consumer,
+    '--home', home,
+    '--codex-home', codexHome,
+    '--host', 'codex',
+    '--offline',
+  ], { HOME: home, CODEX_HOME: codexHome });
+  assert.strictEqual(consumerResult.status, 1, consumerResult.stderr);
+  const consumerReport = parseReport(consumerResult);
+  assert.notStrictEqual(consumerReport.hosts.codex.canonicalCheckout, true);
+  assert.strictEqual(consumerReport.hosts.codex.baseline.verdict, 'DUPLICATE');
 });
 
 run('duplicate-discovery');

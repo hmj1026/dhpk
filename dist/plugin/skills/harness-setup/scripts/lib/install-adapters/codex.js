@@ -28,7 +28,7 @@ const {
   TREE_FINGERPRINT_ALGORITHM,
   isBytecodeName,
 } = require('../content-fingerprint');
-const { runSafeProbe: runHostCliProbe, resolveCodexProbeTimeoutMs } = require('../host-observation');
+const { runSafeProbe: runHostCliProbe, resolveCodexProbeTimeoutMs, projectOverlapsSource } = require('../host-observation');
 
 const {
   ValueError,
@@ -795,7 +795,7 @@ function createInstaller(env, io = {}) {
   }
 
   function relocatableProjectOverlapsSource() {
-    return isWithin(PROJECT_ROOT, PLUGIN_ROOT) || isWithin(PLUGIN_ROOT, PROJECT_ROOT);
+    return projectOverlapsSource(PROJECT_ROOT, PLUGIN_ROOT);
   }
 
   function sharedProjectionRelocatable() {
