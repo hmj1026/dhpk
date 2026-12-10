@@ -11,7 +11,6 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('./bounded-child-process');
 const { isInside } = require('./bounded-filesystem');
-const { isWithin, projectOverlapsSource } = require('./project-source-overlap');
 const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, extractReceiptSkillNames, resolveApplicableClaudePluginRecords, recordAppliesToProject } = require('./host-registry-state');
 const { hostCliProbeEvidence, refusedHostCliProbe, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
@@ -1055,6 +1054,43 @@ function classifyProbeOutcome(probe) {
 }
 
 
+// Resolves existing symlinked ancestors and keeps any missing suffix lexically.
+function realpath(target) {
+  const absolute = path.resolve(target);
+  const missing = [];
+  let current = absolute;
+  while (true) {
+    try {
+      const resolved = fs.realpathSync(current);
+      return missing.length ? path.join(resolved, ...missing.reverse()) : resolved;
+    } catch (_) {
+      const parent = path.dirname(current);
+      if (parent === current) return absolute;
+      missing.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+function isWithin(candidate, root) {
+  if (typeof candidate !== 'string' || !candidate || typeof root !== 'string' || !root) return false;
+  const resolved = realpath(candidate);
+  const base = realpath(root);
+  const prefix = base.endsWith(path.sep) ? base : `${base}${path.sep}`;
+  return resolved === base || resolved.startsWith(prefix);
+}
+
+/**
+ * Return true when projectRoot and sourceRoot overlap in either direction (equality included).
+ * Never throws on non-existent or unresolvable paths.
+ */
+function projectOverlapsSource(projectRoot, sourceRoot) {
+  if (typeof projectRoot !== 'string' || !projectRoot || typeof sourceRoot !== 'string' || !sourceRoot) {
+    return false;
+  }
+  return isWithin(projectRoot, sourceRoot) || isWithin(sourceRoot, projectRoot);
+}
+
 function filterCanonicalOverlapLive(live, projectRoot) {
   if (!live || live.verdict !== 'DUPLICATE' || !Array.isArray(live.duplicates)) return live;
   const sharedProjectionDir = path.join(projectRoot, '.agents', 'skills');
@@ -1097,5 +1133,5 @@ module.exports = {
   probeCodexNativeActivation: probeCodexPluginState, probeCodexPluginState, normalizeActivationOverride, parseCodexInstalledPlugins,
   resolveCodexProbeTimeoutMs, inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
   parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, codexLiveDuplicates, classifyProbeOutcome, runProbe,
-  reportExitCode, runSafeProbe,
+  reportExitCode, runSafeProbe, projectOverlapsSource,
 };

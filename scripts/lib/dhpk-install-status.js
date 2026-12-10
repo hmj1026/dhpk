@@ -16,14 +16,13 @@ const { redactSensitiveText } = require('./redaction');
 const {
   createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
   probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins, readClaudePluginCatalog,
-  resolveCodexProbeTimeoutMs,
+  resolveCodexProbeTimeoutMs, projectOverlapsSource,
 } = require('./host-observation');
 const {
   recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
-const { projectOverlapsSource } = require('./project-source-overlap');
 const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');

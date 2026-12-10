@@ -23,13 +23,12 @@ const childProcess = require('node:child_process');
 const compat = require('./python-compat');
 const { createInstallerFilesystem } = require('./codex-filesystem');
 const { createInstallerReconciliation } = require('./codex-reconciliation');
-const { projectOverlapsSource } = require('../project-source-overlap');
 const {
   versionBoundaryMessage: nodeVersionBoundaryMessage,
   TREE_FINGERPRINT_ALGORITHM,
   isBytecodeName,
 } = require('../content-fingerprint');
-const { runSafeProbe: runHostCliProbe, resolveCodexProbeTimeoutMs } = require('../host-observation');
+const { runSafeProbe: runHostCliProbe, resolveCodexProbeTimeoutMs, projectOverlapsSource } = require('../host-observation');
 
 const {
   ValueError,

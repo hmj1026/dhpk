@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { projectOverlapsSource } = require('../scripts/lib/project-source-overlap');
+const { projectOverlapsSource } = require('../scripts/lib/host-observation');
 
 test('testProjectOverlapsSource_equalPaths_returnsTrue', () => {
   const dir = makeTempDir('dhpk-overlap-equal-');
