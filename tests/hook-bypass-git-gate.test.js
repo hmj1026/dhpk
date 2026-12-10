@@ -17,8 +17,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { rmRepo } = require('./_lib/hookharness');
 const { run, assert } = require('./_lib/tinytest');
+const { rmRepo } = require('./_lib/hookharness');
 const { batchTest: test } = require('./_lib/hookreplay');
 const {
   BLOCK,

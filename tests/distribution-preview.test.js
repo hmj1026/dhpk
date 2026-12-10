@@ -8,8 +8,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { makeTempDir, removeTempDir } = require('./_lib/temp-dir');
 const { test, run, assert } = require('./_lib/tinytest');
+const { makeTempDir, removeTempDir } = require('./_lib/temp-dir');
 const { createPreviewSourceSnapshot } = require('../scripts/lib/distribution-preview');
 
 function git(cwd, args) {

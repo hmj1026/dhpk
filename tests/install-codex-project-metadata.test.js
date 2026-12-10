@@ -1,11 +1,11 @@
 'use strict';
+const { test, run, assert } = require('./_lib/tinytest');
 const { copyDereferenced } = require('./_lib/copy-dereferenced');
 
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const fixtures = require('./_lib/install-codex-skills-fixtures');
 const { parseFrontmatter } = require('../scripts/lib/agent-plugin-package');
 const { extractMetadata } = require('../scripts/ci/_lib/frontmatter');

@@ -175,7 +175,7 @@ test('a test file may read the current version from package.json', () => {
   const currentVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const root = fixture({
     'package.json': JSON.stringify({ version: currentVersion }),
-    'tests/current-version.test.js': `const expected = require('../package.json').version;\n${HARNESS_TAIL}`,
+    'tests/current-version.test.js': `const { run } = require('./_lib/tinytest');\nconst expected = require('../package.json').version;\nrun('fixture');\n`,
   });
   try {
     assert.deepStrictEqual(checkFiles(root, ['tests/current-version.test.js']), []);
@@ -267,6 +267,81 @@ test('test files outside the top-level tests directory are not checked for the h
     'tests/_lib/helper.js': "'use strict';\n",
     'tests/on-demand/x.test.js': "'use strict';\n",
     'scripts/foo.test.js': "'use strict';\n",
+  }), []);
+});
+
+const DISTRIBUTION_HEAD_BEFORE_FIX = [
+  "'use strict';",
+  '',
+  "const fs = require('node:fs');",
+  "const { makeTempDir, sweepOnExit } = require('./_lib/temp-dir');",
+  '',
+  '// A successful preview without --output intentionally leaves its reported',
+  '// dhpk-preview-output-* directory for the caller (issue #1323); tests that only',
+  '// remove `output` rely on this sweep for the parent. See temp-dir.js.',
+  "sweepOnExit(['dhpk-preview-output-']);",
+  "const os = require('node:os');",
+  "const path = require('node:path');",
+  "const { execFileSync, spawnSync } = require('node:child_process');",
+  "const { test, run, assert } = require('./_lib/tinytest');",
+  "run('fixture');",
+  '',
+].join('\n');
+
+const DISTRIBUTION_HEAD_TODAY = [
+  "'use strict';",
+  '',
+  "const fs = require('node:fs');",
+  '// The harness sets the temp root of a direct run, so it loads before',
+  '// sweepOnExit reads that root.',
+  "const { test, run, assert } = require('./_lib/tinytest');",
+  "const { makeTempDir, sweepOnExit } = require('./_lib/temp-dir');",
+  '',
+  '// A successful preview without --output intentionally leaves its reported',
+  '// dhpk-preview-output-* directory for the caller (issue #1323); tests that only',
+  '// remove `output` rely on this sweep for the parent. See temp-dir.js.',
+  "sweepOnExit(['dhpk-preview-output-']);",
+  "const os = require('node:os');",
+  "run('fixture');",
+  '',
+].join('\n');
+
+test('a relative require above the harness is rejected naming the module and the fix', () => {
+  const errors = harnessErrorsFor({ 'tests/dhpk-distribution.test.js': DISTRIBUTION_HEAD_BEFORE_FIX });
+  assert.strictEqual(errors.length, 1, errors.join('\n'));
+  assert.ok(errors[0].startsWith('tests/dhpk-distribution.test.js:'), errors[0]);
+  assert.ok(errors[0].includes('./_lib/temp-dir'), errors[0]);
+  assert.ok(errors[0].includes("move the require('./_lib/tinytest') above it"), errors[0]);
+  assert.ok(errors[0].includes('temp root'), errors[0]);
+});
+
+test('the same file with the harness require first is accepted', () => {
+  assert.deepStrictEqual(harnessErrorsFor({ 'tests/dhpk-distribution.test.js': DISTRIBUTION_HEAD_TODAY }), []);
+});
+
+test('node: and bare package requires above the harness are accepted', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'tests/foo.test.js': `const fs = require('node:fs');\nconst pkg = require('some-package');\nconst os = require('os');\n${TINYTEST_REQUIRE}\nrun('foo');\n`,
+  }), []);
+});
+
+test('a ../ require above the harness is rejected', () => {
+  const errors = harnessErrorsFor({
+    'tests/foo.test.js': `const lib = require('../scripts/lib/thing');\n${TINYTEST_REQUIRE}\nrun('foo');\n`,
+  });
+  assert.strictEqual(errors.length, 1, errors.join('\n'));
+  assert.ok(errors[0].includes('../scripts/lib/thing'), errors[0]);
+});
+
+test('a relative require above the harness that sits in a comment is ignored', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'tests/foo.test.js': `// const x = require('./_lib/temp-dir');\n/*\nconst y = require('../scripts/y');\n*/\n${TINYTEST_REQUIRE}\nrun('foo');\n`,
+  }), []);
+});
+
+test('a relative require below the harness is accepted', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'tests/foo.test.js': `${TINYTEST_REQUIRE}\nconst t = require('./_lib/temp-dir');\nrun('foo');\n`,
   }), []);
 });
 

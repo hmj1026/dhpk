@@ -4,11 +4,11 @@
 // Every id, timestamp, model and sentinel string below is fabricated; no real
 // session log, prompt, or project name is read or committed.
 const fs = require('node:fs');
+const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'dispatch-telemetry-report.js');

@@ -1,4 +1,5 @@
 'use strict';
+const { test, run, assert } = require('./_lib/tinytest');
 const { copyDereferenced } = require('./_lib/copy-dereferenced');
 
 // Behavioral coverage for the installer provider/bootstrap contract.
@@ -9,7 +10,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const {
   projectCodexInstall,
   flowDriveOracleMessage,

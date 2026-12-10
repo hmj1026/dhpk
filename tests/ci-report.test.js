@@ -8,8 +8,8 @@
 // done() calls process.exit() directly, so we temporarily stub process.exit
 // to capture the code instead of killing the test runner.
 
-const { createReporter } = require('../scripts/ci/_lib/report');
 const { test, run, assert } = require('./_lib/tinytest');
+const { createReporter } = require('../scripts/ci/_lib/report');
 
 const NOOP = () => {};
 
