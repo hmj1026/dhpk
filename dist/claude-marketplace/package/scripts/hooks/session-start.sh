@@ -50,12 +50,17 @@ DELTA
 # suffix after a slash). Branch cells are data only; nothing here evaluates them.
 # Rule A: in a Tasks section a pipe may appear only on the first contiguous
 # table; any other pipe line (fenced or not) sets unclear. Rule B: any code
-# fence line anywhere sets unclear. "ok" alone means unclear (the ledger stays open).
+# fence line anywhere sets unclear. Rule D: any other spelling of a Tasks heading
+# (case, #, trailing # or :, setext) sets unclear. "ok" alone means unclear (the ledger stays open).
 _ledger_parse() {
     awk '
         function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }
         { f = trim($0) }
-        in_tasks && index($0, "|") && (fence != "" || done_table || substr(f, 1, 1) != "|") && !(fence == "" && /^## /) { unclear = 1 }
+        {
+            k = f; sub(/^#+/, "", k); k = trim(k); sub(/#+$/, "", k); k = trim(k); sub(/:+$/, "", k); k = trim(k)
+            if (tolower(k) == "tasks" && !(/^## / && trim(substr($0, 4)) == "Tasks")) unclear = 1
+        }
+        in_tasks && index($0, "|") && (done_table || substr(f, 1, 1) != "|") && !/^## / { unclear = 1 }
         substr(f, 1, 3) == "```" || substr(f, 1, 3) == "~~~" {
             unclear = 1
             m = substr(f, 1, 1)

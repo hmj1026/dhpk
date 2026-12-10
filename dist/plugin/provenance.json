@@ -788,7 +788,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "4ed6c669e77874f421e5961c35a2490c70a438f94314b20d11f64b19975b4db9"
+      "sha256": "a90c152ccc8be80f758487ea170ba21bd2b3331b2e4d47252a1cd4a92a03a272"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
