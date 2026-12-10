@@ -80,6 +80,7 @@ docs/design/
 docs/evidence/
 docs/knowledge/
 .scratch/
+.scratchpad/
 IMPLEMENTATION_PLAN.md
 
 # OS / editor
