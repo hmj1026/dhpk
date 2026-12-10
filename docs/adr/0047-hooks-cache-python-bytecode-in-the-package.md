@@ -59,3 +59,13 @@ added `-I`, and [#1723](https://github.com/hmj1026/dhpk/issues/1723) added
 `-S` and the remaining launches. Test runs still
 precompile once per run (`tests/_lib/hook-bytecode.js`) because a fresh CI
 checkout has no cache and parallel workers would otherwise race to compile.
+
+A package directory that hooks run from therefore accumulates
+`_lib/__pycache__`: a checkout whose `dist/plugin` is loaded by a running
+session holds bytecode there within seconds of any Bash call. The Portable Core
+provenance validation lists every file and does not skip bytecode on purpose,
+because it is the release gate and a release artifact that contains bytecode
+must fail it. Tests that validate `dist/plugin` therefore validate a
+bytecode-free export of it (`tests/_lib/portable-core-export.js`), so they pass
+whether or not the live directory holds bytecode
+([#1850](https://github.com/hmj1026/dhpk/issues/1850)).
