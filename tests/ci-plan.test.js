@@ -21,7 +21,7 @@ const RESOURCE_SUITES = [
 const HOOK_SUITES = [
   'context-reset-advisory.test.js', 'hooks-wiring.test.js', 'postcompact-restore.test.js', 'posttool-agent-writer-advisory.test.js', 'pre-agent-warmstart.test.js',
   'pre-bash-guard.test.js', 'pre-edit-guard.test.js', 'pre-route.test.js',
-  'pretool-branch-safety-dedup.test.js', 'session-end.test.js',
+  'pretool-agent-model-floor.test.js', 'pretool-branch-safety-dedup.test.js', 'session-end.test.js',
   'session-install-health-ask.test.js', 'session-install-health-version.test.js',
   'session-start.test.js', 'stop-advisory-dispatch-graduation.test.js',
   'subagent-stop-verify.test.js',

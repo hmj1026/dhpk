@@ -1,0 +1,2 @@
+scope: hooks
+note: Add a PreToolUse guard on Agent and Task that blocks a `fast-worker`, `qa-executor`, or `smoke-tester` dispatch whose explicit `model` is not `sonnet`, `opus`, or `fable`, and names the fix (omit `model` or pass an allowed one). An absent `model` passes, and the guard is silent under the minimal hook profile. The prose floor in the tier map stays for minimal and for hosts without PreToolUse Agent matching.
