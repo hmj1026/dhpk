@@ -2696,7 +2696,7 @@
       "sourcePath": "scripts/lib/host-observation.js",
       "destination": "skills/harness-setup/scripts/lib/host-observation.js",
       "kind": "packaging-resource",
-      "sha256": "14e130477476d878adf5d0f71e28dee7c54ebd31accfc43206f811aaaa59eb35"
+      "sha256": "b7a612b358d41ce8158d49122c90460ac0c251a190e88f76591b1586565e6ebb"
     },
     {
       "skillId": "harness-setup",

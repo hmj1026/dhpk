@@ -1163,7 +1163,7 @@ function inspectProjectHostSyncSurface({
       scope: 'project',
       code: 'CANONICAL_CHECKOUT_OVERLAP',
       severity: 'notice',
-      message: `Project root overlaps the canonical dhpk source checkout (${root}); Shared Project Projection duplicate discovery is skipped`,
+      message: `Project root is the canonical dhpk source checkout (${root}); duplicates confined to the checkout's own skill trees are not reported`,
     });
   }
 

@@ -513,7 +513,7 @@ function scanRoots(entries, seen, roots, options) {
   for (const root of roots) addEntries(entries, seen, skillEntries(root.dir, { ...options, ...root }));
 }
 
-function scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames, sourceRoot = null }) {
+function scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames }) {
   const entries = [];
   const seen = new Set();
   const projectAgents = unionNames([
@@ -1137,7 +1137,7 @@ function filterCanonicalOverlapResult(result, projectRoot, baselineByPath = null
 
 function inspectDuplicateDiscovery({ projectRoot, home, codexHome, host, offline, inventory, probeRunner, sourceRoot = null }) {
   const canonicalCheckout = host === 'codex' && Boolean(sourceRoot) && projectIsSource(projectRoot, sourceRoot);
-  const baselineEntries = scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames: inventory, sourceRoot });
+  const baselineEntries = scanHostEntries({ host, projectRoot, home, codexHome, inventoryNames: inventory });
   const rawBaseline = baselineFrom(baselineEntries);
   const rawLive = liveLayer(host, {
     offline,

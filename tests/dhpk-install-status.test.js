@@ -794,6 +794,7 @@ test('testCodexSyncStatus_canonicalCheckoutOverlap_emitsNoticeAndExitsZeroStrict
   assert.strictEqual(notices.length, 1, JSON.stringify(surface.diagnostics));
   assert.strictEqual(notices[0].code, 'CANONICAL_CHECKOUT_OVERLAP');
   assert.match(notices[0].message, /canonical.*source checkout/i);
+  assert.match(notices[0].message, /confined to the checkout's own skill trees/);
 });
 
 test('testCodexSyncStatus_nonOverlappingConsumerDuplicate_reportsDuplicateDiscoveryDrift', () => {
