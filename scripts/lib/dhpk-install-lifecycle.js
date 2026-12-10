@@ -10,6 +10,7 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { inspectStatus } = require('./dhpk-install-status');
+const { consumerVerifyReport, PROJECT_SURFACES } = require('./dhpk-install-consumer-verify');
 const { surfaceUpdateOrDoc } = require('./dhpk-install-status-remediation');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
@@ -35,9 +36,11 @@ function installOptionsHelp(surface) {
 const HELP = [
   'usage: dhpk install <surface> <action> [options]',
   '       dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]',
+  '       dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--expect-project-surfaces <list>]',
   '       dhpk install --recover [--project-root <dir>] [--json]',
   `surfaces: ${SURFACES.join(' | ')}`,
   `actions: ${ACTIONS.join(' | ')}`,
+  'verify: <surface> verify is the plan and distribution check; dhpk-install verify is the consumer structural acceptance check',
   INSTALL_OPTIONS_HELP,
   '',
 ].join('\n');
@@ -46,6 +49,11 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
   if (recover) {
     return 'usage: dhpk install --recover [--project-root <dir>] [--json]\n'
       + 'options: --project-root <dir> --json --help\n';
+  }
+  if (!surface && action === 'verify') {
+    return 'usage: dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--expect-project-surfaces <list>]\n'
+      + `options: --project-root <dir> --offline --strict --json --expect-project-surfaces <${PROJECT_SURFACES.join(',')}> --help\n`
+      + 'note: dhpk-install verify is the consumer structural acceptance check (<surface> verify is the plan and distribution check)\n';
   }
   if (all || (!surface && action === 'status')) {
     return 'usage: dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]\n'
@@ -140,6 +148,71 @@ function parseAllStatusRequest(rest) {
   return Object.freeze(request);
 }
 
+function parseExpectedProjectSurfaces(rawValue) {
+  if (typeof rawValue !== 'string' || !rawValue.trim()) {
+    throw failure(`--expect-project-surfaces requires a non-empty comma-separated list (allowed: ${PROJECT_SURFACES.join(', ')})`);
+  }
+  const tokens = rawValue.split(',').map((item) => item.trim());
+  if (tokens.some((item) => !item)) {
+    throw failure(`--expect-project-surfaces must not contain empty surface names (allowed: ${PROJECT_SURFACES.join(', ')})`);
+  }
+  for (const name of tokens) {
+    if (!PROJECT_SURFACES.includes(name)) {
+      throw failure(`unknown project surface '${name}' in --expect-project-surfaces; allowed: ${PROJECT_SURFACES.join(', ')}`);
+    }
+  }
+  return Object.freeze([...new Set(tokens)]);
+}
+
+function parseConsumerVerifyRequest(rest) {
+  let help = false;
+  const request = {
+    surface: null,
+    all: true,
+    action: 'verify',
+    scope: null,
+    mode: 'auto',
+    source: 'local',
+    offline: false,
+    strict: false,
+    dryRun: false,
+    yes: false,
+    json: false,
+    expectProjectSurfaces: Object.freeze([]),
+  };
+  for (let index = 0; index < rest.length; index += 1) {
+    const option = rest[index];
+    if (option === '--help' || option === '-h') help = true;
+    else if (option === '--offline') request.offline = true;
+    else if (option === '--strict') request.strict = true;
+    else if (option === '--json') request.json = true;
+    else if (option === '--project-root' || option === '--expect-project-surfaces') {
+      const value = rest[index + 1];
+      if (value === undefined || value.startsWith('--') || value === '-h') {
+        throw failure(`${option} requires a value`);
+      }
+      index += 1;
+      if (option === '--project-root') {
+        if (!value) throw failure('--project-root requires a value');
+        request.projectRoot = value;
+      } else {
+        request.expectProjectSurfaces = parseExpectedProjectSurfaces(value);
+      }
+    } else if (option.startsWith('--project-root=')) {
+      const value = option.slice('--project-root='.length);
+      if (!value) throw failure('--project-root requires a value');
+      request.projectRoot = value;
+    } else if (option.startsWith('--expect-project-surfaces=')) {
+      const value = option.slice('--expect-project-surfaces='.length);
+      request.expectProjectSurfaces = parseExpectedProjectSurfaces(value);
+    } else {
+      throw failure(`unknown option '${option}'`);
+    }
+  }
+  if (help) return Object.freeze({ help: true, surface: null, action: 'verify', all: true });
+  return Object.freeze(request);
+}
+
 function parseRequest(argv) {
   if (!Array.isArray(argv)) throw failure('usage: dhpk install <surface> <action> [options]');
   if (argv.length === 0) return Object.freeze({ help: true, surface: null, action: null });
@@ -152,6 +225,7 @@ function parseRequest(argv) {
     return Object.freeze({ ...parseRecoverArgs(argv), recover: true, action: 'recover', scope: 'project', surface: null });
   }
   if (argv[0] === 'status') return parseAllStatusRequest(argv.slice(1));
+  if (argv[0] === 'verify') return parseConsumerVerifyRequest(argv.slice(1));
   const [surface, action, ...rest] = argv;
   if (surface.startsWith('-')) rejectLeadingOption(surface, action);
   if (surface === 'codex') {
@@ -593,6 +667,13 @@ function executeAction(request, inventory, selectionConfig = {}) {
     return projectSyncResult(request, host, selectionConfig);
   }
   if (request.action === 'status') return statusResult(request, inventory, selectionConfig);
+  if (request.action === 'verify' && !request.surface) {
+    const statusReport = statusResult(request, inventory, selectionConfig);
+    if (statusReport.exitCode === 2 && statusReport.lifecycle?.verdict === 'BLOCKED' && !statusReport.surfaces) {
+      return statusReport;
+    }
+    return consumerVerifyReport(statusReport, { expectProjectSurfaces: request.expectProjectSurfaces });
+  }
   if (request.action === 'plan' || request.action === 'verify') return readOnlyResult(request, inventory, selectionConfig);
   return unsupportedWriteResult(request);
 }

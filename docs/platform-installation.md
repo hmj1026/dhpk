@@ -291,8 +291,11 @@ preflight `PASS` to `COMPLETE`.
 ## Unified lifecycle CLI
 
 `dhpk-install <surface> <action>` is the common lifecycle entrypoint (with
-`dhpk-install status --all` and `dhpk-install --recover` as cross-surface
-commands). The accepted canonical surfaces are `claude`, `codex-sync`,
+`dhpk-install status --all`, `dhpk-install verify`, and `dhpk-install --recover` as cross-surface
+commands). `<surface> verify` is the plan and distribution check for one surface;
+`dhpk-install verify` is the read-only consumer structural acceptance check across all
+surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <list>`).
+The accepted canonical surfaces are `claude`, `codex-sync`,
 `codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`. For `agent-plugin`
 and `agy-plugin`, the wrapper supports `plan`, `verify`, and `status`. Their
 update routes are in the surface matrix. Passing
