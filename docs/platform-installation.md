@@ -1205,7 +1205,8 @@ interrupted transaction automatically.
 - One project lock serializes every Codex and Cursor run. While another run
   holds it, the installer exits `2` with `already reconciling this project:
   .agents/.dhpk-install.lock (held by the <host> installer, pid N, ...)` and
-  changes nothing; retry once that run ends. If that run died, rerun the
+  changes nothing; `DHPK_INSTALL_LOCK_WAIT_SECONDS` (default `0`) waits up to
+  that many seconds for a live owner first. If that run died, rerun the
   installer to take over and recover its transaction, or run it with
   `--recover`. A run of one Host may therefore roll back or finish the other
   Host's interrupted transaction; it prints `recovered interrupted <host>

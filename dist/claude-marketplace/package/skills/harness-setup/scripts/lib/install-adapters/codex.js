@@ -2772,6 +2772,32 @@ function createInstaller(env, io = {}) {
     throw new ValueError(`another installer is already reconciling this project: ${owner ? describeLock(owner) : '.agents/.dhpk-install.lock (unreadable)'}`);
   }
 
+  const LOCK_WAIT_ENV = 'DHPK_INSTALL_LOCK_WAIT_SECONDS';
+  const LOCK_POLL_MS = 50;
+  let lockDeadline = null;
+
+  // Seconds to wait for a live lock owner; unset or empty means 0 (fail fast).
+  function lockWaitSeconds() {
+    const text = String(env[LOCK_WAIT_ENV] || '').trim();
+    if (text === '') return 0;
+    const seconds = Number(text);
+    if (!Number.isFinite(seconds) || seconds < 0) throw new ValueError(`${LOCK_WAIT_ENV} must be a non-negative number of seconds, got "${text}"`);
+    return seconds;
+  }
+
+  // Polls until the live owner releases (or replaces) the lock or exits, within
+  // one budget shared by the whole acquisition. Returns false when the budget
+  // is spent; the lock is never taken from a live owner.
+  function waitForLiveOwner(judgedRaw, owner) {
+    if (lockDeadline === null) lockDeadline = Date.now() + lockWaitSeconds() * 1000;
+    const pause = new Int32Array(new SharedArrayBuffer(4));
+    while (Date.now() < lockDeadline) {
+      Atomics.wait(pause, 0, 0, Math.min(LOCK_POLL_MS, Math.max(1, lockDeadline - Date.now())));
+      if (readLockRaw() !== judgedRaw || !pidIsAlive(owner.pid)) return true;
+    }
+    return false;
+  }
+
   // The project install lock: created complete (temp file linked into place),
   // never stolen; a lock whose pid is gone is removed only by an explicit
   // --recover, or when it provably belongs to the journal being recovered.
@@ -2817,7 +2843,13 @@ function createInstaller(env, io = {}) {
         removeJudgedLock(raw);
         continue;
       }
-      if (pidIsAlive(owner.pid)) throw new ValueError(`another installer is already reconciling this project: ${describeLock(owner)}`);
+      if (pidIsAlive(owner.pid)) {
+        if (waitForLiveOwner(raw, owner)) {
+          attempt -= 1; // the wait does not use up a takeover attempt
+          continue;
+        }
+        throw new ValueError(`another installer is already reconciling this project: ${describeLock(owner)}; wait for pid ${owner.pid} to finish and re-run this installer (${LOCK_WAIT_ENV}=<seconds> waits for it, now ${lockWaitSeconds()})`);
+      }
       // A dead holder's lock is taken over only when it provably belongs to
       // the interrupted transaction this run is about to recover (REQ-5),
       // or on an explicit --recover; never silently otherwise.
