@@ -342,6 +342,84 @@ test('testCatalog_portableCore_tamperedSkillOrDriftOrBadInventory_rejected', () 
   }
 });
 
+test('testCatalog_portableCore_missingSourceVersion_returnsCatalogInvalid', () => {
+  const root = tempDir('pc-no-srcver');
+  try {
+    buildPortableCorePluginRoot(root);
+    const provenancePath = path.join(root, 'provenance.json');
+    const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
+    delete provenance.sourceVersion;
+    write(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`);
+    const result = provision.readClaudePluginCatalog(root, { expectedVersion: '1.0.0' });
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.reason, 'CATALOG_INVALID');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testCatalog_symlinkedSkillsRoot_returnsUnsafePath', () => {
+  const v1Root = tempDir('symlink-skills-v1');
+  const pcRoot = tempDir('symlink-skills-pc');
+  const elsewhere = tempDir('symlink-skills-target');
+  try {
+    buildPluginRoot(v1Root, { skills: [] });
+    fs.symlinkSync(elsewhere, path.join(v1Root, 'skills'));
+    const v1Result = provision.readClaudePluginCatalog(v1Root, { expectedVersion: '1.0.0' });
+    assert.strictEqual(v1Result.ok, false);
+    assert.strictEqual(v1Result.reason, 'UNSAFE_PATH');
+
+    buildPortableCorePluginRoot(pcRoot, { skills: [] });
+    fs.symlinkSync(elsewhere, path.join(pcRoot, 'skills'));
+    const pcResult = provision.readClaudePluginCatalog(pcRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(pcResult.ok, false);
+    assert.strictEqual(pcResult.reason, 'UNSAFE_PATH');
+  } finally {
+    for (const dir of [v1Root, pcRoot, elsewhere]) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('testCatalog_portableCore_invalidOrDuplicateInventoryEntry_returnsCatalogInvalid', () => {
+  const missingIdRoot = tempDir('pc-inv-no-id');
+  const missingNameRoot = tempDir('pc-inv-no-name');
+  const dupNameRoot = tempDir('pc-inv-dup-name');
+  const rewriteInventory = (root, skillsList) => {
+    fs.mkdirSync(path.join(root, 'skills'), { recursive: true });
+    const invRel = 'com.anthropic.claude-code/manifests/distribution-inventory.json';
+    const invBytes = Buffer.from(`${JSON.stringify({ schema: 'dhpk.distribution-inventory.v2', skills: skillsList }, null, 2)}\n`);
+    write(path.join(root, invRel), invBytes);
+    const provPath = path.join(root, 'provenance.json');
+    const prov = JSON.parse(fs.readFileSync(provPath, 'utf8'));
+    prov.files = prov.files.map((f) => (f.path === invRel ? { ...f, sha256: sha(invBytes) } : f));
+    write(provPath, `${JSON.stringify(prov, null, 2)}\n`);
+  };
+  try {
+    buildPortableCorePluginRoot(missingIdRoot, { skills: [] });
+    rewriteInventory(missingIdRoot, [{ name: 'only-name' }]);
+    const missingId = provision.readClaudePluginCatalog(missingIdRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(missingId.ok, false);
+    assert.strictEqual(missingId.reason, 'CATALOG_INVALID');
+
+    buildPortableCorePluginRoot(missingNameRoot, { skills: [] });
+    rewriteInventory(missingNameRoot, [{ id: 'only-id' }]);
+    const missingName = provision.readClaudePluginCatalog(missingNameRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(missingName.ok, false);
+    assert.strictEqual(missingName.reason, 'CATALOG_INVALID');
+
+    buildPortableCorePluginRoot(dupNameRoot, { skills: [] });
+    rewriteInventory(dupNameRoot, [{ id: 'first-id', name: 'dup' }, { id: 'second-id', name: 'dup' }]);
+    const dupName = provision.readClaudePluginCatalog(dupNameRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(dupName.ok, false);
+    assert.strictEqual(dupName.reason, 'CATALOG_INVALID');
+  } finally {
+    for (const dir of [missingIdRoot, missingNameRoot, dupNameRoot]) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test('testCatalog_symlinkedProvenance_rejected', () => {
   const root = tempDir('symlink');
   const elsewhere = tempDir('symlink-target');

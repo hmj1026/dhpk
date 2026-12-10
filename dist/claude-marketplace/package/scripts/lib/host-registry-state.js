@@ -100,6 +100,14 @@ function verifySkillFilesAndDrift(physicalRoot, expectedEntries) {
     if (sha256(read.bytes) !== entry.sha256) return failure('CATALOG_HASH_MISMATCH');
     identities.push({ stableId: entry.stableId, name: entry.name });
   }
+  const skillsRoot = path.join(physicalRoot, 'skills');
+  let skillsStat;
+  try {
+    skillsStat = fs.lstatSync(skillsRoot);
+  } catch (error) {
+    return failure(error && error.code === 'ENOENT' ? 'CATALOG_DRIFT' : 'UNSAFE_PATH');
+  }
+  if (skillsStat.isSymbolicLink() || !skillsStat.isDirectory()) return failure('UNSAFE_PATH');
   const names = identities.map((identity) => identity.name);
   let physical;
   try {
@@ -133,7 +141,7 @@ function verifyProvidedEntries(physicalRoot, catalog) {
 }
 
 function verifyPortableCoreEntries(physicalRoot, catalog, expectedVersion) {
-  if (!Array.isArray(catalog.files) || (catalog.sourceVersion !== undefined && catalog.sourceVersion !== expectedVersion)) {
+  if (!Array.isArray(catalog.files) || catalog.sourceVersion !== expectedVersion) {
     return failure('CATALOG_INVALID');
   }
   const inventoryEntries = catalog.files.filter((file) => isObject(file) && file.path === PORTABLE_CORE_INVENTORY_PATH);
@@ -147,7 +155,9 @@ function verifyPortableCoreEntries(physicalRoot, catalog, expectedVersion) {
   if (!isObject(inventory) || !Array.isArray(inventory.skills)) return failure('CATALOG_INVALID');
   const nameToId = new Map();
   for (const skill of inventory.skills) {
-    if (!isObject(skill) || !isNonEmptyString(skill.name) || !isNonEmptyString(skill.id)) continue;
+    if (!isObject(skill) || !isNonEmptyString(skill.name) || !isNonEmptyString(skill.id)) {
+      return failure('CATALOG_INVALID');
+    }
     if (nameToId.has(skill.name)) return failure('CATALOG_INVALID');
     nameToId.set(skill.name, skill.id);
   }
