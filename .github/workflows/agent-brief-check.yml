@@ -1,0 +1,40 @@
+name: Agent Brief check
+
+on:
+  issues:
+    types: [labeled]
+
+# Issues write lets the check comment on the issue and swap its labels;
+# contents read lets the job check out the checker script. Nothing else is
+# needed: the job never pushes and never reads other repositories.
+permissions:
+  contents: read
+  issues: write
+
+# One run in progress per issue; a second label event waits instead of racing
+# the first one's label change.
+concurrency:
+  group: agent-brief-check-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the Agent Brief
+    if: ${{ github.event.label.name == 'ready-for-agent' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      - name: Check the latest Agent Brief
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/agent-brief-label-check.js
