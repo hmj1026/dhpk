@@ -189,6 +189,7 @@ function createInstaller(env, io = {}) {
   const stdout = [];
   const errors = [];
   let resultPlan = null;
+  let runConsumerGitignoreLines = null;
   let counts = null;
   let outcomeBoundary = null;
   const reasonCodes = new Set();
@@ -2010,6 +2011,52 @@ function createInstaller(env, io = {}) {
     return isDict(old) ? (old.destination_fingerprint || (Object.prototype.hasOwnProperty.call(old, 'fingerprint') ? old.fingerprint : '')) : '';
   }
 
+  function buildConsumerGitignoreLines(context, receipt, sources, metadata) {
+    const lines = new Set([
+      `${DEST_REL}/.dhpk-installed.json`,
+      `${DEST_REL}/${BACKUP_DIR}/`,
+    ]);
+    for (const kind of MANAGED_KINDS) {
+      for (const [name, [source, relative]] of Object.entries((sources && sources[kind]) || {})) {
+        if (kind === 'skills' && compatibilityProvesSkill(name)) continue;
+        lines.add(`${DEST_REL}/${relative}${isDirFollow(source) ? '/' : ''}`);
+      }
+    }
+    const entries = entryMap(receipt);
+    for (const kind of MANAGED_KINDS) {
+      for (const old of Object.values(entries[kind] || {})) {
+        if (!isDict(old) || pyTruthy(old.orphaned)) continue;
+        const relative = old.destination || old.source;
+        if (!isStr(relative) || !relative) continue;
+        let destination;
+        try {
+          destination = targetFor(relative);
+        } catch (error) {
+          if (isValueError(error)) continue;
+          throw error;
+        }
+        const suffix = isDirFollow(destination) && !isLink(destination) ? '/' : '';
+        lines.add(`${DEST_REL}/${relative}${suffix}`);
+      }
+    }
+    if (sharedProjectionRelocatable()) {
+      lines.add('.agents/.dhpk-installed.json');
+      lines.add('.agents/.dhpk-projection-rollback/');
+      lines.add('.agents/skills/.dhpk-projection.json');
+      const byId = {};
+      for (const [name, record] of Object.entries(metadata || {})) {
+        if (isDict(record) && isStr(record.id) && record.id) byId[record.id] = name;
+      }
+      for (const stableId of selectedSharedProjectionIds(context)) {
+        const name = byId[stableId];
+        if (!isStr(name) || !name) continue;
+        lines.add(`.agents/skills/${name}/`);
+        lines.add(`${DEST_REL}/skills/${name}`);
+      }
+    }
+    return pySorted(lines);
+  }
+
   // A relative-path-only reconciliation report; writes nothing.
   function buildPlan(context, receipt, classification, sources, metadata, pluginVersion, fingerprint, retirements = null) {
     const entries = entryMap(receipt);
@@ -3305,6 +3352,10 @@ function createInstaller(env, io = {}) {
     RUN_ORPHANED = run.orphaned;
 
     const plan = buildPlan(inventory, receipt, classification, sources, skillMetadata, pluginVersion, fingerprint, skillRetirements);
+    if (!UNINSTALL) {
+      runConsumerGitignoreLines = buildConsumerGitignoreLines(inventory, receipt, sources, skillMetadata);
+      plan.consumerGitignoreLines = runConsumerGitignoreLines;
+    }
     if (PLAN) {
       if (isDict(receipt) && isStr(receipt.profileId) && receipt.profileId !== 'common' && !isRetiredOrphanOnlyReceipt(receipt)) {
         plan.next_action = 'run this installer with --uninstall, then perform a fresh install without --profile';
@@ -3373,6 +3424,7 @@ function createInstaller(env, io = {}) {
     return {
       ok: exitCode === 0, exitCode, verdict, reasonCodes: [...reasonCodes],
       blockers, remediation: boundary.remediation || [], plan: resultPlan, counts,
+      ...(runConsumerGitignoreLines ? { consumerGitignoreLines: runConsumerGitignoreLines } : {}),
       stdout: stdout.join(''), stderr: errors.join(''),
     };
   }

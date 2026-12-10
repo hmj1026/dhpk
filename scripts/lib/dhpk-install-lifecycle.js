@@ -613,7 +613,7 @@ function projectSyncResult(request, host, selectionConfig) {
     skillIds: request.skillIds || [],
     baseEnv: selectionConfig.env || process.env,
   }, selectionConfig.installerHooks);
-  const { plan, exitCode, verdict, reasonCodes, blockers, remediation, counts, stdout, stderr } = outcome;
+  const { plan, exitCode, verdict, reasonCodes, blockers, remediation, counts, stdout, stderr, consumerGitignoreLines } = outcome;
   const lifecycleVerdict = planning && exitCode !== 2 ? 'NOT_RUN'
     : !outcome.ok ? 'BLOCKED'
       : request.dryRun ? 'NOT_RUN' : 'INSTALL_PASS';
@@ -630,6 +630,7 @@ function projectSyncResult(request, host, selectionConfig) {
     reasonCodes,
     blockers,
     counts,
+    ...(Array.isArray(consumerGitignoreLines) && (planning || request.action === 'install') ? { consumerGitignoreLines } : {}),
     installer,
   };
 }
