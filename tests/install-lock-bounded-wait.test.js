@@ -8,7 +8,7 @@
 const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn } =require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { fakePlugin, write } = require('./_lib/shared-projection-plugin');
 const { LOCK, tempDir, cleanup, makeRunIn } = require('./_lib/adapter-journal-sweep');
 
@@ -22,6 +22,20 @@ function startHolder(project, host, holdMs) {
     'const fs = require("node:fs");' +
     `setTimeout(() => { fs.rmSync(${JSON.stringify(lockFile)}, { force: true }); process.exit(0); }, ${holdMs});`,
   ], { stdio: 'ignore' });
+  fs.mkdirSync(path.join(project, '.agents'), { recursive: true });
+  write(lockFile, `${JSON.stringify({ pid: child.pid, host, start: '2026-11-10T00:00:00.000Z' })}\n`);
+  return child;
+}
+
+// A live process that owns the lock file until the test writes to its stdin
+// (or `maxMs` passes, so a broken test cannot hang).
+function startSignalHolder(project, host, maxMs) {
+  const lockFile = path.join(project, LOCK);
+  const child = spawn(process.execPath, ['-e',
+    'const fs = require("node:fs");' +
+    `const release = () => { fs.rmSync(${JSON.stringify(lockFile)}, { force: true }); process.exit(0); };` +
+    `process.stdin.once("data", release); setTimeout(release, ${maxMs});`,
+  ], { stdio: ['pipe', 'ignore', 'ignore'] });
   fs.mkdirSync(path.join(project, '.agents'), { recursive: true });
   write(lockFile, `${JSON.stringify({ pid: child.pid, host, start: '2026-11-10T00:00:00.000Z' })}\n`);
   return child;
@@ -115,43 +129,98 @@ for (const value of ['soon', '-1', 'NaN', '3601', '1e300', '1e308']) {
 // Child mode: one installer run as a separate process.
 if (process.argv[2] === '--child') {
   const [, , , host, pluginRoot, projectRoot] = process.argv;
+  fs.writeSync(1, 'started\n');
   const outcome = makeRunIn(host)(pluginRoot, projectRoot);
-  process.stdout.write(JSON.stringify({ code: outcome.code, stderr: outcome.stderr }));
+  fs.writeSync(1, `${JSON.stringify({ code: outcome.code, stderr: outcome.stderr })}\n`);
   process.exit(0);
 }
 
+// One installer child: `started` resolves when it is about to run, `done` with
+// its report; `exited()` tells whether it has already finished.
 function runChild(host, plugin, project) {
-  return new Promise((resolve, reject) => {
+  let exited = false;
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const done = new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [__filename, '--child', host, plugin, project],
       { env: { ...process.env, [WAIT_ENV]: '60' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
-    child.stdout.on('data', (chunk) => { out += chunk; });
     let err = '';
+    child.stdout.on('data', (chunk) => {
+      out += chunk;
+      if (out.includes('started\n')) markStarted();
+    });
     child.stderr.on('data', (chunk) => { err += chunk; });
     child.on('close', (status) => {
-      if (out === '') reject(new Error(`${host} child produced no report (exit ${status}): ${err}`));
-      else resolve(JSON.parse(out));
+      exited = true;
+      const report = out.split('\n').filter(Boolean).pop();
+      if (!report || report === 'started') reject(new Error(`${host} child produced no report (exit ${status}): ${err}`));
+      else resolve(JSON.parse(report));
     });
   });
+  return { started, done, exited: () => exited };
 }
 
 test('testInstallLock_overlappingCodexAndCursorUpdates_bothFinish', async () => {
   const plugin = fakePlugin();
   const project = tempDir('dhpk-lock-wait-overlap-');
-  // A live holder owns the lock before either child starts, so both children
-  // must wait (and then serialize on the lock between themselves).
-  const started = Date.now();
-  const holder = startHolder(project, 'codex', HOLD_MS);
+  // A live holder owns the lock until the test releases it, which happens only
+  // after both children have started and had time to reach the lock. A child
+  // cannot finish while the lock is held, so a child that is still running at
+  // the release has provably waited; the 30 s holder bound only stops a hang.
+  const holder = startSignalHolder(project, 'codex', 30000);
   try {
     fs.mkdirSync(path.join(project, '.git'));
-    const [codex, cursor] = await Promise.all([runChild('codex', plugin, project), runChild('cursor', plugin, project)]);
-    assert.ok(Date.now() - started >= HOLD_MS - 100, 'both runs must have waited for the live holder');
+    const codexRun = runChild('codex', plugin, project);
+    const cursorRun = runChild('cursor', plugin, project);
+    await Promise.all([codexRun.started, cursorRun.started]);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.strictEqual(codexRun.exited() || cursorRun.exited(), false, 'both runs must still be waiting on the live holder');
+    assert.ok(fs.existsSync(path.join(project, LOCK)), 'the holder lock must still be in place');
+    holder.stdin.write('release\n');
+    const [codex, cursor] = await Promise.all([codexRun.done, cursorRun.done]);
     assert.strictEqual(codex.code, 0, codex.stderr);
     assert.strictEqual(cursor.code, 0, cursor.stderr);
     assert.ok(fs.existsSync(path.join(project, '.codex')));
     assert.ok(fs.existsSync(path.join(project, '.cursor')));
     assert.strictEqual(fs.existsSync(path.join(project, LOCK)), false);
   } finally {
+    holder.kill();
+    cleanup(plugin, project);
+  }
+});
+
+// The second refusal site: a dead owner's lock is being removed (--recover)
+// when a live installer swaps in a fresh lock; that lock is restored, never
+// removed, and the refusal carries the same pid and retry hint.
+test('testInstallLock_freshLockSwappedInDuringRemoval_blockedNamingPidAndRerun', () => {
+  const plugin = fakePlugin();
+  const project = tempDir('dhpk-lock-wait-swap-');
+  const holder = startHolder(project, 'cursor', 60000);
+  const lockFile = path.join(project, LOCK);
+  const fresh = fs.readFileSync(lockFile, 'utf8');
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  const realRename = fs.renameSync;
+  let swapped = false;
+  try {
+    fs.mkdirSync(path.join(project, '.git'));
+    write(lockFile, `${JSON.stringify({ pid: dead, host: 'codex', start: '2026-11-10T00:00:00.000Z' })}\n`);
+    fs.renameSync = (from, to) => {
+      if (!swapped && from === lockFile) {
+        swapped = true;
+        fs.writeFileSync(lockFile, fresh);
+      }
+      return realRename.call(fs, from, to);
+    };
+    const outcome = makeRunIn('codex')(plugin, project, { recover: true });
+    assert.strictEqual(swapped, true, 'the lock removal must have been reached');
+    assert.strictEqual(outcome.code, 2, `${outcome.stdout}\n${outcome.stderr}`);
+    assert.strictEqual(outcome.verdict, 'BLOCKED', `${outcome.stdout}\n${outcome.stderr}`);
+    assert.match(outcome.stderr, new RegExp(`pid ${holder.pid}`));
+    assert.match(outcome.stderr, new RegExp(`wait for pid ${holder.pid} to finish and re-run`));
+    assert.strictEqual(fs.readFileSync(lockFile, 'utf8'), fresh, 'the live lock must be restored');
+  } finally {
+    fs.renameSync = realRename;
     holder.kill();
     cleanup(plugin, project);
   }
