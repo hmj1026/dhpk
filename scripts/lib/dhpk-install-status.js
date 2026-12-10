@@ -1244,6 +1244,21 @@ function inspectCodexBinding(installPath, label, scope) {
   return retired ? { ...entry, legacyLink: true, legacyReason: RETIRED_CODEX_PACKAGE_REASON } : entry;
 }
 
+const ABSENT_PROBE_DIAGNOSTICS = Object.freeze({
+  CLI_NOT_INSTALLED: {
+    code: 'CODEX_CLI_NOT_FOUND',
+    message: () => 'codex CLI not found on PATH, so the CLI view is unavailable and dhpk@dhpk is reported ABSENT; install the Codex CLI or put it on PATH, then re-run status',
+  },
+  AVAILABLE: {
+    code: 'CODEX_CLI_LISTED_NO_DHPK',
+    message: (cwd) => `codex plugin list --json (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
+  },
+  NOT_RUN: {
+    code: 'CODEX_PROBE_NOT_RUN',
+    message: () => 'codex plugin list probe not run (offline), so dhpk@dhpk is reported ABSENT from the registry alone; re-run without --offline to query the CLI',
+  },
+});
+
 function inspectCodexNativeSurface({
   projectRoot,
   home,
@@ -1339,6 +1354,18 @@ function inspectCodexNativeSurface({
     }
   }
 
+  const absentProbeDiagnostic = ABSENT_PROBE_DIAGNOSTICS[cliStatus];
+  if (absentProbeDiagnostic && registryRecords.length === 0) {
+    diagnostics.push({
+      surface: 'codex-native',
+      scope: 'user',
+      code: absentProbeDiagnostic.code,
+      severity: 'notice',
+      message: absentProbeDiagnostic.message(projectRoot),
+      ...(cliProbe ? { probe: cliProbe } : {}),
+    });
+  }
+
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'codex-native'));
   if (effectivePaths.some((entry) => entry.exists && entry.legacyReason === RETIRED_CODEX_PACKAGE_REASON)) {
     remediation.push(...planBoundary.manualRemediation(
@@ -1393,7 +1420,7 @@ function inspectCodexNativeSurface({
     caches: [],
     boundaryBlockers: [],
     collisions: [],
-    cli: { status: cliStatus, probe: cliProbe, record: cliRecord },
+    cli: { status: cliStatus, cwd: offline ? null : projectRoot, probe: cliProbe, record: cliRecord },
     diagnostics,
     remediation,
   };
@@ -1858,6 +1885,9 @@ function formatStatusReport(report) {
       if (scope.enabled !== undefined && scope.enabled !== null) parts.push(`enabled=${scope.enabled}`);
       if (scope.resolvedPath) parts.push(`path=${scope.resolvedPath}`);
       lines.push(parts.join(' '));
+    }
+    if (name === 'codex-native' && surface.cli) {
+      lines.push(`    cli-probe: status=${surface.cli.status} cwd=${surface.cli.cwd || 'n/a'}`);
     }
     if (surface.cli && Array.isArray(surface.cli.disagreements) && surface.cli.disagreements.length > 0) {
       for (const item of surface.cli.disagreements) {
