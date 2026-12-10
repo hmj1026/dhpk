@@ -2,7 +2,9 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
+const { buildToolsOnlyDir } = require('./_lib/restricted-path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { ROOT, hookPath, runHook } = require('./_lib/hookharness');
 
@@ -86,6 +88,61 @@ test('profile minimal passes a floored role with haiku', () => {
 
 test('profile strict still blocks a floored role with haiku', () => {
   assertBlocked(dispatch({ subagent_type: 'smoke-tester', model: 'haiku' }, { profile: 'strict' }), 'smoke-tester', 'haiku');
+});
+
+// Contract: block only a JSON string model outside the allowed set. Any other JSON type fails open.
+test('qa-executor with a null model passes', () => {
+  assertPasses(dispatch({ subagent_type: 'qa-executor', model: null }));
+});
+
+for (const [label, model] of [['false', false], ['true', true], ['a number', 5], ['an object', { a: 1 }], ['an array', ['haiku']]]) {
+  test(`qa-executor with model ${label} passes`, () => {
+    assertPasses(dispatch({ subagent_type: 'qa-executor', model }));
+  });
+}
+
+test('a non-string subagent_type with model haiku passes', () => {
+  assertPasses(dispatch({ subagent_type: 5, model: 'haiku' }));
+});
+
+// Parser parity: the verdict must not depend on which parser is installed.
+const PARSER_PATH_TOOLS = ['bash', 'dirname', 'cat', 'git', 'tr'];
+
+function resolvable(name) {
+  return spawnSync('bash', ['-c', 'command -v -- "$1"', 'probe', name], { encoding: 'utf8' }).status === 0;
+}
+
+function withOnlyParser(parser, fn) {
+  const toolsDir = buildToolsOnlyDir(parser ? [...PARSER_PATH_TOOLS, parser] : PARSER_PATH_TOOLS);
+  try {
+    fn({ PATH: toolsDir });
+  } finally {
+    fs.rmSync(toolsDir, { recursive: true, force: true });
+  }
+}
+
+function assertParserVerdicts(env) {
+  assertPasses(dispatch({ subagent_type: 'qa-executor', model: null }, { env }));
+  assertPasses(dispatch({ subagent_type: 'qa-executor', model: false }, { env }));
+  assertBlocked(dispatch({ subagent_type: 'qa-executor', model: 'haiku' }, { env }), 'qa-executor', 'haiku');
+}
+
+test('python3 only: a null model passes and haiku is blocked', () => {
+  withOnlyParser('python3', assertParserVerdicts);
+});
+
+if (resolvable('jq')) {
+  test('jq only: a null model passes and haiku is blocked', () => {
+    withOnlyParser('jq', assertParserVerdicts);
+  });
+} else {
+  console.log('SKIP jq only parser parity: jq is not installed on this machine');
+}
+
+test('neither jq nor python3 on PATH: haiku passes (fail open)', () => {
+  withOnlyParser(null, (env) => {
+    assertPasses(dispatch({ subagent_type: 'qa-executor', model: 'haiku' }, { env }));
+  });
 });
 
 test('one payload is handled well under the five-second hook timeout', () => {
