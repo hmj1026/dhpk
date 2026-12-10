@@ -123,6 +123,8 @@ function crash(runner, plugin, project, stepNumber = 6) {
 test('testCursorInstallLock_heldByALiveCodexInstaller_failsBeforeChangingFiles', () => {
   const plugin = fakePlugin();
   const project = tempDir('dhpk-cursor-lock-');
+  const previousWait = process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS;
+  process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS = '0';
   try {
     fs.mkdirSync(path.join(project, '.git'));
     write(path.join(project, LOCK), `${JSON.stringify({ pid: process.pid, host: 'codex', start: '2026-11-10T00:00:00.000Z' })}\n`);
@@ -133,6 +135,8 @@ test('testCursorInstallLock_heldByALiveCodexInstaller_failsBeforeChangingFiles',
     assert.deepStrictEqual(snapshot(project, plugin), before);
     assert.strictEqual(fs.existsSync(path.join(project, '.cursor')), false);
   } finally {
+    if (previousWait === undefined) delete process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS;
+    else process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS = previousWait;
     cleanup(plugin, project);
   }
 });
@@ -146,6 +150,8 @@ test('testCursorInstallLock_crashedCodexRun_blocksWhileAliveThenCursorTakesOverA
   const plugin = fakePlugin();
   const project = tempDir('dhpk-cursor-overlap-');
   const reference = tempDir('dhpk-cursor-overlap-ref-');
+  const previousWait = process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS;
+  process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS = '0';
   try {
     fs.mkdirSync(path.join(project, '.git'));
     fs.mkdirSync(path.join(reference, '.git'));
@@ -169,6 +175,8 @@ test('testCursorInstallLock_crashedCodexRun_blocksWhileAliveThenCursorTakesOverA
     assert.strictEqual(runIn(plugin, reference).code, 0);
     assert.deepStrictEqual(snapshot(project, plugin), snapshot(reference, plugin));
   } finally {
+    if (previousWait === undefined) delete process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS;
+    else process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS = previousWait;
     cleanup(plugin, project, reference);
   }
 });

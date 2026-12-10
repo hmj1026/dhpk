@@ -2857,13 +2857,15 @@ function createInstaller(env, io = {}) {
 
   const LOCK_WAIT_ENV = 'DHPK_INSTALL_LOCK_WAIT_SECONDS';
   const LOCK_POLL_MS = 50;
+  const LOCK_WAIT_DEFAULT_SECONDS = 30;
   const LOCK_WAIT_MAX_SECONDS = 3600;
   let lockDeadline = null;
 
-  // Seconds to wait for a live lock owner; unset or empty means 0 (fail fast).
+  // Seconds to wait for a live lock owner; unset or empty defaults to
+  // LOCK_WAIT_DEFAULT_SECONDS (0 fails fast).
   function lockWaitSeconds() {
     const text = String(env[LOCK_WAIT_ENV] || '').trim();
-    if (text === '') return 0;
+    if (text === '') return LOCK_WAIT_DEFAULT_SECONDS;
     const seconds = Number(text);
     if (!Number.isFinite(seconds) || seconds < 0 || seconds > LOCK_WAIT_MAX_SECONDS) {
       throw new ValueError(`${LOCK_WAIT_ENV} must be a non-negative number of seconds, at most ${LOCK_WAIT_MAX_SECONDS}, got "${text}"`);
