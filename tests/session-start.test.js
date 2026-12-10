@@ -505,6 +505,21 @@ test('an unclosed code fence in the last section keeps the ledger open', () => {
   assert.deepStrictEqual(lines, [openLine]);
 });
 
+test('a longer fence holding a shorter fence line cannot hide a second Tasks section', () => {
+  const content = `# Batch ledger: test\n\n## Tasks\n\n${WELL_FORMED_HEADER}${GONE_ROW.replace('feat/gone', 'gone')}\n`
+    + '## Open decisions\n\n- none\n\n## Resume\n\nResume the batch.\n\n'
+    + '````\n```\n````\n\n'
+    + `## Tasks\n\n${WELL_FORMED_HEADER}| b | w | feat/x | wt | n |\n\`\`\`\n`;
+  const { lines, openLine } = classify(content, { prepare: (scratch) => git(scratch, ['branch', 'feat/x']) });
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('a closed code fence anywhere keeps an otherwise finished ledger open', () => {
+  const content = wellFormedLedger(['feat/gone']).replace('Resume the batch.\n', 'Resume the batch.\n\n```\nplain text\n```\n');
+  const { lines, openLine } = classify(content);
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
 for (const cell of ['refs/heads/feat/live', 'origin/feat/live', 'Feat/Live']) {
   test(`a branch cell written as ${cell} matches the existing branch and keeps the ledger open`, () => {
     const { lines, openLine } = classify(wellFormedLedger([cell]), withLiveBranch);
