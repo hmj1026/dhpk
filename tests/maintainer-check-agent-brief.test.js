@@ -116,6 +116,8 @@ function cli(args, input) {
 }
 
 const ROOT = makeRoot();
+// Runs on every exit path, including a failed assertion, so the directory never leaks.
+process.on('exit', () => fs.rmSync(ROOT, { recursive: true, force: true }));
 const check = (text, root = ROOT) => checkBrief(text, { root });
 
 test('a complete brief with an existing path passes', () => {
