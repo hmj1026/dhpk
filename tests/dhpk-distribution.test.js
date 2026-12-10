@@ -1,6 +1,9 @@
 'use strict';
 
 const fs = require('node:fs');
+// The harness sets the temp root of a direct run, so it loads before
+// sweepOnExit reads that root.
+const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir, sweepOnExit } = require('./_lib/temp-dir');
 
 // A successful preview without --output intentionally leaves its reported
@@ -10,7 +13,6 @@ sweepOnExit(['dhpk-preview-output-']);
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const distribution = require('../scripts/lib/dhpk-distribution');
 const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
 const agentPackage = require('../scripts/lib/agent-plugin-package');
