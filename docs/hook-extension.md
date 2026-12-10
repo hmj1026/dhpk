@@ -11,6 +11,7 @@ them; optional events are not registered by default and are not silently active.
 
 | Event | Script | Deterministic responsibility |
 |---|---|---|
+| `PreToolUse(Agent\|Task)` | `pretool-agent-model-floor.sh` | refuse a `fast-worker`, `qa-executor`, or `smoke-tester` dispatch whose explicit `model` is not `sonnet`, `opus`, or `fable`, and name the fix; an absent `model` passes; enabled for standard and strict, suppressed by minimal; hosts without PreToolUse Agent matching report it as UNAVAILABLE and keep only the prose floor in `rules/model-economics.md` |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `pre-edit-guard.sh` | protected-path and secret safety |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | pause native edits after repeated validation failures when a project opts into `block` |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety plus Git branch-safety gates |

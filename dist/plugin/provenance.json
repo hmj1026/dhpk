@@ -452,7 +452,7 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
-      "sha256": "359c5d698dd88afe8215eede6d219ac382acd76e2487500fad428b72d7d87b2b"
+      "sha256": "1a4de3240a6b1e14b2adaf2beca6115c140e776472bae289242fc01f1d25a083"
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
@@ -777,6 +777,10 @@
     {
       "path": "com.anthropic.claude-code/scripts/hooks/precompact-archive.sh",
       "sha256": "e93e36fbd3167d360f248f8309d13e43f99dc32eff822b9eb9e3fe6708101b23"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/hooks/pretool-agent-model-floor.sh",
+      "sha256": "7d18c77f5ada23718989ab5b045f803af358d89043df300538ce5e9d08c02d64"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",

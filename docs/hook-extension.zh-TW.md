@@ -10,6 +10,7 @@ optional events 預設不註冊，也不會悄悄啟用。
 
 | Event | Script | 確定性責任 |
 |---|---|---|
+| `PreToolUse(Agent\|Task)` | `pretool-agent-model-floor.sh` | 拒絕 `fast-worker`、`qa-executor`、`smoke-tester` 以非 `sonnet`、`opus`、`fable` 的明確 `model` 派發，並指出修正方式；未指定 `model` 則放行；standard/strict 啟用，minimal 停用；沒有 PreToolUse Agent 比對的 host 回報為 UNAVAILABLE，僅保留 `rules/model-economics.md` 的文字下限 |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `pre-edit-guard.sh` | 受保護路徑與 secret safety |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | 專案選用 `block` 時，連續驗證失敗後暫停原生編輯 |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety 加 Git branch-safety gate |

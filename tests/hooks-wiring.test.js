@@ -43,7 +43,15 @@ test('default lifecycle wiring includes native validation events and determinist
   assert.deepStrictEqual(Object.keys(parsed.hooks).sort(), [
     'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionEnd', 'SessionStart', 'SubagentStop',
   ]);
-  assert.strictEqual(parsed.hooks.PreToolUse.length, 2, 'only edit and Bash gates are default PreToolUse hooks');
+  assert.strictEqual(parsed.hooks.PreToolUse.length, 3, 'only the Agent model floor, edit, and Bash gates are default PreToolUse hooks');
+  const agent = parsed.hooks.PreToolUse.find((entry) => entry.matcher === 'Agent|Task');
+  assert.deepStrictEqual(agent && agent.hooks, [{
+    type: 'command',
+    command: 'bash',
+    args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pretool-agent-model-floor.sh'],
+    timeout: 5,
+    onFailure: 'block',
+  }]);
   assert.strictEqual(parsed.hooks.SubagentStop.length, 1, 'only cleanup is default SubagentStop');
   assert.deepStrictEqual(parsed.hooks.SessionEnd, [{
     hooks: [{
