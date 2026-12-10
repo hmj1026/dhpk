@@ -8,6 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { buildPackageFiles } = require('../scripts/build/build');
 const { test, run, assert } = require('./_lib/tinytest');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const publisher = require('../scripts/lib/project-agent-projection-publisher');
@@ -321,6 +322,32 @@ test('the single-surface claude report carries the same remediation as the aggre
   const single = status(fixture, ['claude', 'status']);
   assert.deepStrictEqual(single.surfaces.claude.remediation, all.surfaces.claude.remediation);
   assert.deepStrictEqual(single.remediation, all.surfaces.claude.remediation);
+});
+
+test('package remediation preview succeeds for a portable-core plugin package', () => {
+  const fixture = syncedWhileInactive('portable-core-preview');
+  const portablePlugin = path.join(fixture.root, 'portable-plugin');
+  const files = buildPackageFiles({ root: REPO, version: '1.0.0' });
+  for (const [relative, entry] of files) {
+    const target = path.join(portablePlugin, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, entry.content, { mode: entry.mode });
+  }
+  writeJson(fixture.env.FAKE_PAYLOAD, [{
+    id: 'dhpk@dhpk',
+    version: '1.0.0',
+    scope: 'user',
+    enabled: true,
+    installPath: portablePlugin,
+  }]);
+  const result = spawnSync(process.execPath, [REMEDIATION, '--project-root', fixture.project, '--preview', '--json'], {
+    encoding: 'utf8', env: fixture.env, timeout: 60000,
+  });
+  assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  const report = JSON.parse(result.stdout);
+  assert.strictEqual(report.ok, true);
+  assert.strictEqual(report.state, 'PREVIEW');
+  assert.ok(report.withdrawnPaths.includes('.claude/skills/flow-guide'));
 });
 
 run('dhpk-install-status-claude-duplicate-remediation');
