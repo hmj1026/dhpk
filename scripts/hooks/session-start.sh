@@ -67,7 +67,7 @@ _ledger_parse() {
             if (line ~ /^[ \t|:-]*$/) next
             b = trim(c[3]); gsub(/`/, "", b); b = trim(b)
             if (b == "") next
-            if (b !~ /^[A-Za-z0-9._\/-]+$/ || b !~ /[A-Za-z0-9]/) unclear = 1
+            if (b !~ /^[A-Za-z0-9._\/-]+$/ || b !~ /[A-Za-z0-9]/ || tolower(b) ~ /^(n\/a|na|none|tbd|todo|null)$/) unclear = 1
             branches[++nb] = b
         }
         END {

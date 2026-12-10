@@ -66,11 +66,14 @@ _ledger_parse() {
             }
             if (line ~ /^[ \t|:-]*$/) next
             b = trim(c[3]); gsub(/`/, "", b); b = trim(b)
-            if (b != "") branches[++nb] = b
+            if (b == "") next
+            if (b !~ /^[A-Za-z0-9._\/-]+$/ || b !~ /[A-Za-z0-9]/ || tolower(b) ~ /^(n\/a|na|none|tbd|todo|null)$/) unclear = 1
+            branches[++nb] = b
         }
         END {
             if (!seen["Tasks"] || !seen["Open decisions"] || !seen["Resume"] || !in_table || !hdr_ok) { print "malformed"; exit }
             print "ok"
+            if (unclear) exit
             for (i = 1; i <= nb; i++) print branches[i]
         }
     ' "$1" 2>/dev/null
@@ -90,6 +93,7 @@ _ledger_load_names() {
     while IFS= read -r ref; do
         case "$ref" in
             refs/heads/*) _ledger_names+="${ref#refs/heads/}"$'\n' ;;
+            refs/remotes/*/HEAD) ;;
             refs/remotes/*/*)
                 ref="${ref#refs/remotes/}"
                 _ledger_names+="$ref"$'\n'"${ref#*/}"$'\n' ;;
