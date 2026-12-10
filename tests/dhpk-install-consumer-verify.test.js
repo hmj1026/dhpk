@@ -9,6 +9,10 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const {
+  consumerVerifyReport,
+  SEVERITY_CLASSIFICATION,
+} = require('../scripts/lib/dhpk-install-consumer-verify');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -241,6 +245,109 @@ test('testConsumerVerify_HelpAndDocs_DistinguishVerifyMeanings', () => {
   const verifyHelpRes = runInstallCli(['verify', '--help'], {});
   assert.strictEqual(verifyHelpRes.status, 0, verifyHelpRes.stderr);
   assert.match(verifyHelpRes.stdout, /--expect-project-surfaces/);
+  assert.match(verifyHelpRes.stdout, /--strict.*parity/i);
+
+  for (const docRel of ['docs/platform-installation.md', 'docs/platform-installation.zh-TW.md']) {
+    const content = fs.readFileSync(path.join(ROOT, docRel), 'utf8');
+    assert.ok(content.includes('dhpk-install verify'), `${docRel} must mention dhpk-install verify`);
+    assert.ok(content.includes('<surface> verify'), `${docRel} must mention <surface> verify`);
+    assert.ok(content.includes('dhpk.consumer-verify.v1'), `${docRel} must mention dhpk.consumer-verify.v1`);
+    assert.ok(content.includes('--strict'), `${docRel} must document --strict parity`);
+  }
+});
+
+test('testConsumerVerify_StrictFlag_MatchesDefaultOnFailingFixture', () => {
+  const { project, home, codexHome } = setupCleanEnv('strict-parity');
+  const defaultRes = runInstallCli([
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--json',
+  ], { home, codexHome });
+  const strictRes = runInstallCli([
+    'verify', '--project-root', project, '--offline', '--expect-project-surfaces', 'cursor', '--strict', '--json',
+  ], { home, codexHome });
+
+  assert.strictEqual(defaultRes.status, 1, defaultRes.stderr);
+  assert.strictEqual(strictRes.status, defaultRes.status, 'verify --strict must match verify exit code');
+
+  const defaultReport = parseJson(defaultRes, 'verify default');
+  const strictReport = parseJson(strictRes, 'verify --strict');
+  assert.strictEqual(defaultReport.strict, false);
+  assert.strictEqual(strictReport.strict, true);
+  assert.deepStrictEqual({ ...strictReport, strict: false }, defaultReport);
+});
+
+test('testConsumerVerify_SyntheticSeverityClassification_ExplicitTableAndUnknownFail', () => {
+  const makeStatusReport = (diagnostics) => ({
+    projectRoot: '/tmp/synthetic-project',
+    strict: false,
+    offline: true,
+    source: { version: SOURCE_VERSION, commitSha: 'a'.repeat(40), root: ROOT },
+    summary: { verdict: 'CURRENT' },
+    surfaces: {},
+    diagnostics,
+  });
+
+  // (a) unknown code at severity 'drift' lands in policyViolations and gives exit 1
+  const driftReport = consumerVerifyReport(makeStatusReport([
+    { surface: 'cursor', scope: 'project', code: 'CUSTOM_DRIFT', severity: 'drift', message: 'custom drift' },
+  ]));
+  assert.strictEqual(driftReport.exitCode, 1);
+  assert.strictEqual(driftReport.structural.verdict, 'DRIFT');
+  assert.strictEqual(driftReport.structural.pass, false);
+  assert.strictEqual(driftReport.classified.policyViolations.length, 1);
+  assert.strictEqual(driftReport.classified.policyViolations[0].code, 'CUSTOM_DRIFT');
+
+  // (b) unknown code at severity 'blocked' gives exit 2
+  const blockedReport = consumerVerifyReport(makeStatusReport([
+    { surface: 'claude', scope: 'user', code: 'CUSTOM_BLOCKED', severity: 'blocked', message: 'custom blocked' },
+  ]));
+  assert.strictEqual(blockedReport.exitCode, 2);
+  assert.strictEqual(blockedReport.lifecycle.verdict, 'BLOCKED');
+  assert.strictEqual(blockedReport.structural.verdict, 'BLOCKED');
+  assert.strictEqual(blockedReport.structural.pass, false);
+  assert.strictEqual(blockedReport.classified.policyViolations.length, 1);
+  assert.strictEqual(blockedReport.classified.policyViolations[0].code, 'CUSTOM_BLOCKED');
+
+  // (c) diagnostic with an unknown severity is a failing finding and gives exit 1 (or 2 if blocked present)
+  const unknownSevReport = consumerVerifyReport(makeStatusReport([
+    { surface: 'cursor', scope: 'project', code: 'UNKNOWN_SEV_CODE', severity: 'mystery', message: 'unknown severity' },
+  ]));
+  assert.strictEqual(unknownSevReport.exitCode, 1);
+  assert.strictEqual(unknownSevReport.structural.verdict, 'DRIFT');
+  assert.strictEqual(unknownSevReport.structural.pass, false);
+  assert.strictEqual(unknownSevReport.classified.policyViolations.length, 1);
+  assert.ok(unknownSevReport.structural.driftReasons.includes('UNKNOWN_SEV_CODE'));
+
+  const unknownPlusBlockedReport = consumerVerifyReport(makeStatusReport([
+    { surface: 'cursor', scope: 'project', code: 'UNKNOWN_SEV_CODE', severity: 'mystery', message: 'unknown severity' },
+    { surface: 'claude', scope: 'user', code: 'CUSTOM_BLOCKED', severity: 'blocked', message: 'custom blocked' },
+  ]));
+  assert.strictEqual(unknownPlusBlockedReport.exitCode, 2);
+
+  // (d) notice lands in expectedNotices and gives exit 0
+  const noticeReport = consumerVerifyReport(makeStatusReport([
+    { surface: 'claude', scope: 'user', code: 'SOME_NOTICE', severity: 'notice', message: 'just a notice' },
+  ]));
+  assert.strictEqual(noticeReport.exitCode, 0);
+  assert.strictEqual(noticeReport.structural.pass, true);
+  assert.strictEqual(noticeReport.classified.expectedNotices.length, 1);
+  assert.strictEqual(noticeReport.classified.expectedNotices[0].code, 'SOME_NOTICE');
+  assert.deepStrictEqual(noticeReport.classified.policyViolations, []);
+});
+
+test('testConsumerVerify_StatusSeverities_AllClassifiedInTable', () => {
+  assert.ok(SEVERITY_CLASSIFICATION && Object.isFrozen(SEVERITY_CLASSIFICATION), 'SEVERITY_CLASSIFICATION must be a frozen object');
+  const statusSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'lib', 'dhpk-install-status.js'), 'utf8');
+  const severities = new Set();
+  for (const match of statusSrc.matchAll(/severity:\s*'([a-zA-Z0-9_-]+)'/g)) {
+    severities.add(match[1]);
+  }
+  assert.ok(severities.size > 0, 'expected at least one severity literal in dhpk-install-status.js');
+  for (const sev of severities) {
+    assert.ok(
+      Object.hasOwn(SEVERITY_CLASSIFICATION, sev),
+      `severity '${sev}' emitted by dhpk-install-status.js must be classified in SEVERITY_CLASSIFICATION`,
+    );
+  }
 });
 
 run('dhpk-install-consumer-verify');
