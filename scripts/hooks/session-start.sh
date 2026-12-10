@@ -49,14 +49,15 @@ DELTA
 # one name per line (backticks and spaces removed; each branch cell and every
 # suffix after a slash). Branch cells are data only; nothing here evaluates them.
 # Rule A: in a Tasks section a pipe may appear only on the first contiguous
-# table; any other pipe line (fenced or not) sets unclear. Rule B: an unclosed
-# fence sets unclear. "ok" alone means unclear (the ledger stays open).
+# table; any other pipe line (fenced or not) sets unclear. Rule B: any code
+# fence line anywhere sets unclear. "ok" alone means unclear (the ledger stays open).
 _ledger_parse() {
     awk '
         function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }
         { f = trim($0) }
         in_tasks && index($0, "|") && (fence != "" || done_table || substr(f, 1, 1) != "|") && !(fence == "" && /^## /) { unclear = 1 }
         substr(f, 1, 3) == "```" || substr(f, 1, 3) == "~~~" {
+            unclear = 1
             m = substr(f, 1, 1)
             if (!fence) fence = m
             else if (fence == m) fence = ""
@@ -91,7 +92,6 @@ _ledger_parse() {
         END {
             if (!seen["Tasks"] || !seen["Open decisions"] || !seen["Resume"] || !in_table || !hdr_ok) { print "malformed"; exit }
             print "ok"
-            if (fence != "") unclear = 1
             if (unclear) exit
             for (i = 1; i <= nb; i++) {
                 s = branches[i]; print s
