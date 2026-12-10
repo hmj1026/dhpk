@@ -828,4 +828,129 @@ test('testCodexSyncStatus_nonOverlappingConsumerDuplicate_reportsDuplicateDiscov
   assert.strictEqual(surface.diagnostics.some((d) => d.code === 'CANONICAL_CHECKOUT_OVERLAP'), false);
 });
 
+test('testCodexSyncStatus_canonicalCheckoutPlusUserAgentsDuplicate_reportsDuplicateDiscoveryDrift', () => {
+  const { root, home, codexHome } = setupCleanEnv('codex-sync-canonical-plus-user-agents');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  createMinimalSourceFixture(sourceRoot, 'flow-drive');
+  writeSkill(path.join(sourceRoot, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(sourceRoot, '.codex', 'skills'), 'flow-drive');
+  writeSkill(path.join(home, '.agents', 'skills'), 'flow-drive');
+
+  const report = inspectStatus({
+    request: {
+      surface: 'codex-sync',
+      action: 'status',
+      all: false,
+      offline: true,
+      strict: true,
+      json: true,
+      projectRoot: sourceRoot,
+    },
+    root: sourceRoot,
+    inventory: { skills: [{ id: 'flow-drive', name: 'flow-drive' }] },
+    profiles: { profiles: { common: { 'codex-sync': ['flow-drive'] } } },
+    sourceVersion: SOURCE_VERSION,
+    env: { HOME: home, CODEX_HOME: codexHome },
+  });
+
+  const surface = report.surfaces['codex-sync'];
+  assert.strictEqual(report.exitCode, 1, JSON.stringify(surface.diagnostics));
+  assert.strictEqual(report.summary.verdict, 'DRIFT');
+  assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));
+});
+
+test('testCodexSyncStatus_canonicalCheckoutProjectAgentsPlusUserCodex_reportsDuplicateDiscoveryDrift', () => {
+  const { root, home, codexHome } = setupCleanEnv('codex-sync-canonical-plus-user-codex');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  createMinimalSourceFixture(sourceRoot, 'flow-drive');
+  writeSkill(path.join(sourceRoot, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(codexHome, 'skills'), 'flow-drive');
+
+  const report = inspectStatus({
+    request: {
+      surface: 'codex-sync',
+      action: 'status',
+      all: false,
+      offline: true,
+      strict: true,
+      json: true,
+      projectRoot: sourceRoot,
+    },
+    root: sourceRoot,
+    inventory: { skills: [{ id: 'flow-drive', name: 'flow-drive' }] },
+    profiles: { profiles: { common: { 'codex-sync': ['flow-drive'] } } },
+    sourceVersion: SOURCE_VERSION,
+    env: { HOME: home, CODEX_HOME: codexHome },
+  });
+
+  const surface = report.surfaces['codex-sync'];
+  assert.strictEqual(report.exitCode, 1, JSON.stringify(surface.diagnostics));
+  assert.strictEqual(report.summary.verdict, 'DRIFT');
+  assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));
+});
+
+test('testCodexSyncStatus_canonicalCheckoutSymlinkedProjectAgentsToUserScope_reportsDuplicateDiscoveryDrift', () => {
+  const { root, home, codexHome } = setupCleanEnv('codex-sync-canonical-symlink-user');
+  const sourceRoot = path.join(root, 'dhpk-source');
+  createMinimalSourceFixture(sourceRoot, 'flow-drive');
+  const userAgentsSkills = path.join(home, '.agents', 'skills');
+  writeSkill(userAgentsSkills, 'flow-drive');
+  fs.mkdirSync(path.join(sourceRoot, '.agents'), { recursive: true });
+  fs.symlinkSync(userAgentsSkills, path.join(sourceRoot, '.agents', 'skills'));
+
+  const report = inspectStatus({
+    request: {
+      surface: 'codex-sync',
+      action: 'status',
+      all: false,
+      offline: true,
+      strict: true,
+      json: true,
+      projectRoot: sourceRoot,
+    },
+    root: sourceRoot,
+    inventory: { skills: [{ id: 'flow-drive', name: 'flow-drive' }] },
+    profiles: { profiles: { common: { 'codex-sync': ['flow-drive'] } } },
+    sourceVersion: SOURCE_VERSION,
+    env: { HOME: home, CODEX_HOME: codexHome },
+  });
+
+  const surface = report.surfaces['codex-sync'];
+  assert.strictEqual(report.exitCode, 1, JSON.stringify(surface.diagnostics));
+  assert.strictEqual(report.summary.verdict, 'DRIFT');
+  assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));
+});
+
+test('testCodexSyncStatus_parentOfSourceRootWithDuplicate_reportsDriftWithoutOverlapNotice', () => {
+  const { root, home, codexHome } = setupCleanEnv('codex-sync-parent-of-source');
+  const parentProject = path.join(root, 'workspace');
+  const sourceRoot = path.join(parentProject, 'dhpk-source');
+  createMinimalSourceFixture(sourceRoot, 'flow-drive');
+  writeSkill(path.join(parentProject, '.agents', 'skills'), 'flow-drive');
+  writeSkill(path.join(parentProject, '.codex', 'skills'), 'flow-drive');
+
+  const report = inspectStatus({
+    request: {
+      surface: 'codex-sync',
+      action: 'status',
+      all: false,
+      offline: true,
+      strict: true,
+      json: true,
+      projectRoot: parentProject,
+    },
+    root: sourceRoot,
+    inventory: { skills: [{ id: 'flow-drive', name: 'flow-drive' }] },
+    profiles: { profiles: { common: { 'codex-sync': ['flow-drive'] } } },
+    sourceVersion: SOURCE_VERSION,
+    env: { HOME: home, CODEX_HOME: codexHome },
+  });
+
+  const surface = report.surfaces['codex-sync'];
+  assert.strictEqual(report.exitCode, 1, JSON.stringify(surface.diagnostics));
+  assert.strictEqual(report.summary.verdict, 'DRIFT');
+  assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));
+  assert.strictEqual(surface.diagnostics.some((d) => d.code === 'CANONICAL_CHECKOUT_OVERLAP'), false);
+});
+
 run('dhpk-install-status');

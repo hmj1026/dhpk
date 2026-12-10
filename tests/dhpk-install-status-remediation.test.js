@@ -245,4 +245,8 @@ test('surfaces that are CURRENT or ABSENT keep an empty remediation', () => {
   assert.deepStrictEqual(report.remediation, []);
 });
 
+test('CANONICAL_CHECKOUT_OVERLAP is in WARNING_ONLY_CODES', () => {
+  assert.ok(WARNING_ONLY_CODES.includes('CANONICAL_CHECKOUT_OVERLAP'));
+});
+
 run('dhpk-install-status-remediation');
