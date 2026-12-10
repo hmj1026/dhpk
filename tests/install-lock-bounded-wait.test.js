@@ -1,7 +1,7 @@
 'use strict';
 
 // #1864: the project install lock waits a bounded time for a live owner
-// (DHPK_INSTALL_LOCK_WAIT_SECONDS, default 0 = fail fast) and is never stolen.
+// (DHPK_INSTALL_LOCK_WAIT_SECONDS, default 30) and is never stolen.
 // The installer runs in-process and blocks the event loop while it waits, so
 // every lock holder here is a separate process.
 
@@ -52,6 +52,24 @@ function withWait(seconds, action) {
     else process.env[WAIT_ENV] = previous;
   }
 }
+
+test('testInstallLock_waitSettingUnset_waitsForLiveOwnerByDefault', () => {
+  const plugin = fakePlugin();
+  const project = tempDir('dhpk-lock-wait-default-');
+  const holder = startHolder(project, 'cursor', 1000);
+  try {
+    fs.mkdirSync(path.join(project, '.git'));
+    const started = Date.now();
+    const outcome = withWait(null, () => makeRunIn('codex')(plugin, project));
+    assert.strictEqual(outcome.code, 0, `${outcome.stdout}\n${outcome.stderr}`);
+    assert.ok(Date.now() - started >= 900, 'the installer must have waited for the owner');
+    assert.strictEqual(fs.existsSync(path.join(project, LOCK)), false);
+    assert.ok(fs.existsSync(path.join(project, '.codex')));
+  } finally {
+    holder.kill();
+    cleanup(plugin, project);
+  }
+});
 
 test('testInstallLock_liveOwnerReleasesWithinBudget_secondInstallerSucceeds', () => {
   const plugin = fakePlugin();
@@ -212,7 +230,7 @@ test('testInstallLock_freshLockSwappedInDuringRemoval_blockedNamingPidAndRerun',
       }
       return realRename.call(fs, from, to);
     };
-    const outcome = makeRunIn('codex')(plugin, project, { recover: true });
+    const outcome = withWait(0, () => makeRunIn('codex')(plugin, project, { recover: true }));
     assert.strictEqual(swapped, true, 'the lock removal must have been reached');
     assert.strictEqual(outcome.code, 2, `${outcome.stdout}\n${outcome.stderr}`);
     assert.strictEqual(outcome.verdict, 'BLOCKED', `${outcome.stdout}\n${outcome.stderr}`);
