@@ -533,6 +533,29 @@ test('a ledger with a single missing branch is reported finished', () => {
   assert.ok(/no listed branch exists/.test(lines[0]), lines[0]);
 });
 
+// Any other spelling of a Tasks heading keeps the ledger open (a second section may hold a live branch).
+for (const [label, heading] of [
+  ['## Tasks ##', '## Tasks ##\n'],
+  ['## Tasks:', '## Tasks:\n'],
+  ['## tasks', '## tasks\n'],
+  ['# Tasks', '# Tasks\n'],
+  ['### Tasks', '### Tasks\n'],
+  ['a setext Tasks line', 'Tasks\n-----\n'],
+]) {
+  test(`a second section headed ${label} keeps the ledger open`, () => {
+    const content = wellFormedLedger(['feat/gone']) + `\n${heading}\n${WELL_FORMED_HEADER}| t | w | feat/live | wt | n |\n`;
+    const { lines, openLine } = classify(content, withLiveBranch);
+    assert.deepStrictEqual(lines, [openLine]);
+  });
+}
+
+test('a ledger whose only Tasks heading is "## Tasks ##" is reported malformed', () => {
+  const content = wellFormedLedger(['feat/gone']).replace('## Tasks\n', '## Tasks ##\n');
+  const { lines } = classify(content, withLiveBranch);
+  assert.strictEqual(lines.length, 1);
+  assert.ok(/malformed/.test(lines[0]), lines[0]);
+});
+
 test('prose without pipes before and after the table still lets a finished ledger be reported', () => {
   const content = wellFormedLedger(['feat/gone']).replace('\n## Open decisions', '\nNotes after the table.\nMore notes.\n\n## Open decisions');
   const { lines } = classify(content, withLiveBranch);
