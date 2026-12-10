@@ -4,7 +4,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { selectRuntimeFiles } = require('../scripts/lib/directory-plugin-runtime');
+const { selectRuntimeFiles, BUILD_ONLY_FILES } = require('../scripts/lib/directory-plugin-runtime');
 const { checkDirectoryPlugin } = require('../scripts/lib/publication-conformance');
 
 const REPO = path.resolve(__dirname, '..');
@@ -93,6 +93,14 @@ test('every relative require in the committed Full Plugin resolves inside the pa
     }
   }
   assert.deepStrictEqual(missing, []);
+});
+
+test('every dhpk-install library module is build-only', () => {
+  const library = path.join(REPO, 'scripts', 'lib');
+  const missing = fs.readdirSync(library)
+    .filter((file) => /^dhpk-install-.*\.js$/.test(file))
+    .filter((file) => !BUILD_ONLY_FILES.includes(`scripts/lib/${file}`));
+  assert.deepStrictEqual(missing, [], `modules missing from BUILD_ONLY_FILES: ${missing.join(', ')}`);
 });
 
 test('installer modules copied into harness-setup do not leak into the Full Plugin root', () => {

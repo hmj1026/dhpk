@@ -843,14 +843,6 @@
       "sha256": "baf314fa59ad6ab8146bc69873101fdf0ef3f469933b6d120eed8c8171341ef3"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-consumer-verify.js",
-      "sha256": "fec1df160f7cb4769af6d024b7f45e20133d450d2e28cb73209cad8cb7c159ef"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-status-remediation.js",
-      "sha256": "d8698f248a0bed6f1b482e22e837d457b6332b9608bbf01cb236bb7f574f97b5"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-capability-evidence.js",
       "sha256": "b661f77a76c6f5796804228b170003b9d35efd8b5fd4b45ed089e3e2071ac6f1"
     },
