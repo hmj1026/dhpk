@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const GENERIC_STEMS = new Set(['action', 'index', 'SKILL', 'README', 'package']);
+const NOT_RUNNABLE_NOTE = '(not a runnable test, not listed)';
+
+const USAGE = [
+  'usage:',
+  '  node scripts/maintainer/related-tests.js --base <ref> [--explain] [--root <dir>]',
+  '  node scripts/maintainer/related-tests.js <path> [<path> ...] [--explain] [--root <dir>]',
+  '',
+  'options:',
+  '  --base <ref>   Compare merge-base of <ref> and HEAD against the working tree',
+  '  --root <dir>   Repository root (default: git top-level of current directory)',
+  '  --explain      Write one line per (term, file) match to stderr, including',
+  '                 non-runnable matches (marked "not a runnable test, not listed")',
+  '  --help         Print this help message and exit 0',
+  '',
+  'search terms:',
+  '  For each changed file: (a) repository-relative path, (b) stem without extension,',
+  '  or (c) parent directory name when the stem is generic:',
+  '  action, index (case-insensitive), SKILL, README (case-insensitive), package.',
+  '',
+  'output:',
+  '  stdout lists only runnable test files: paths under tests/ ending in .test.js',
+  '  (the tests/**/*.test.js rule of tests/run-all.js). Every file under tests/ is',
+  '  still searched; helpers and fixtures that match appear only in --explain.',
+  '  A changed file under tests/ is listed only when it is itself a *.test.js.',
+  '  With --base, renames report both the old and the new path.',
+  '',
+].join('\n');
+
+function requireValue(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function isGenericStem(stem) {
+  if (GENERIC_STEMS.has(stem)) return true;
+  const lower = stem.toLowerCase();
+  return lower === 'index' || lower === 'readme';
+}
+
+function toPosix(relPath) {
+  return relPath.split(path.sep).join('/').replace(/^\.\//, '');
+}
+
+function deriveTerms(relPath) {
+  const normalized = toPosix(relPath);
+  const base = path.posix.basename(normalized);
+  const ext = path.posix.extname(base);
+  const stem = ext ? base.slice(0, -ext.length) : base;
+  const terms = [normalized];
+
+  if (isGenericStem(stem)) {
+    const dir = path.posix.dirname(normalized);
+    if (dir && dir !== '.') {
+      const parentDir = path.posix.basename(dir);
+      if (parentDir && parentDir !== '.' && !terms.includes(parentDir)) {
+        terms.push(parentDir);
+      }
+    }
+    return terms;
+  }
+
+  if (stem && !terms.includes(stem)) {
+    terms.push(stem);
+  }
+  return terms;
+}
+
+function parseArgs(argv) {
+  const options = { base: null, root: null, explain: false, help: false, paths: [] };
+  let afterDoubleDash = false;
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (!afterDoubleDash && arg === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && arg === '--help') {
+      options.help = true;
+      return options;
+    }
+    if (!afterDoubleDash && arg === '--explain') {
+      options.explain = true;
+      continue;
+    }
+    if (!afterDoubleDash && (arg === '--base' || arg === '--root')) {
+      requireValue(i + 1 < argv.length && typeof argv[i + 1] === 'string', `INVALID_ARGUMENTS: missing value for ${arg}`);
+      const key = arg.slice(2);
+      requireValue(options[key] === null, `INVALID_ARGUMENTS: duplicate ${arg}`);
+      options[key] = argv[i + 1];
+      i += 1;
+      continue;
+    }
+    if (!afterDoubleDash && arg.startsWith('-')) {
+      throw new Error(`INVALID_ARGUMENTS: unknown option '${arg}'`);
+    }
+    options.paths.push(arg);
+  }
+
+  const hasBase = options.base !== null;
+  const hasPaths = options.paths.length > 0;
+  requireValue(hasBase !== hasPaths, 'INVALID_ARGUMENTS: provide either --base <ref> or <path> [<path> ...], not both or neither');
+  return options;
+}
+
+function runGit(cwd, args) {
+  return spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+function resolveRoot(rootArg) {
+  if (rootArg !== null) {
+    const resolved = path.resolve(rootArg);
+    requireValue(fs.existsSync(resolved) && fs.statSync(resolved).isDirectory(), `INVALID_ROOT: '${rootArg}' is not a directory`);
+    return fs.realpathSync(resolved);
+  }
+  const result = runGit(process.cwd(), ['rev-parse', '--show-toplevel']);
+  requireValue(!result.error && result.status === 0, 'INVALID_ROOT: current directory is not inside a git repository');
+  return fs.realpathSync(result.stdout.trim());
+}
+
+function changedFilesFromBase(root, baseRef) {
+  const mergeBaseRes = runGit(root, ['merge-base', baseRef, 'HEAD']);
+  requireValue(!mergeBaseRes.error && mergeBaseRes.status === 0, `INVALID_REF: cannot resolve base ref '${baseRef}'`);
+  const mergeBase = mergeBaseRes.stdout.trim();
+
+  const diffRes = runGit(root, ['diff', '--no-renames', '--name-only', '-z', mergeBase]);
+  requireValue(!diffRes.error && diffRes.status === 0, `GIT_FAILED: git diff failed for '${baseRef}'`);
+
+  const untrackedRes = runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']);
+  requireValue(!untrackedRes.error && untrackedRes.status === 0, 'GIT_FAILED: git ls-files failed');
+
+  const files = new Set();
+  for (const raw of [diffRes.stdout, untrackedRes.stdout]) {
+    for (const entry of raw.split('\0')) {
+      if (entry) files.add(entry);
+    }
+  }
+  return [...files].sort();
+}
+
+function validateExplicitPaths(root, rawPaths) {
+  const files = new Set();
+  for (const rawPath of rawPaths) {
+    const candidate = path.isAbsolute(rawPath) ? rawPath : path.resolve(root, rawPath);
+    requireValue(fs.existsSync(candidate), `MISSING_PATH: '${rawPath}' does not exist under ${root}`);
+    const realCandidate = fs.realpathSync(candidate);
+    const rel = toPosix(path.relative(root, realCandidate));
+    requireValue(rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel), `OUTSIDE_ROOT: '${rawPath}' is outside ${root}`);
+    files.add(rel);
+  }
+  return [...files].sort();
+}
+
+function collectTestFiles(root) {
+  const testsRoot = path.join(root, 'tests');
+  if (!fs.existsSync(testsRoot) || !fs.statSync(testsRoot).isDirectory()) {
+    return [];
+  }
+  const collected = [];
+  const stack = [testsRoot];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        stack.push(fullPath);
+      } else if (entry.isFile()) {
+        collected.push(toPosix(path.relative(root, fullPath)));
+      }
+    }
+  }
+  return collected.sort();
+}
+
+function isRunnableTest(relPath) {
+  return relPath.startsWith('tests/') && relPath.endsWith('.test.js');
+}
+
+function findRelatedTests({ root, changedFiles, testFiles }) {
+  const matches = new Set();
+  const explanations = [];
+  const terms = [...new Set(changedFiles.flatMap(deriveTerms))];
+
+  for (const relPath of changedFiles) {
+    const normalized = toPosix(relPath);
+    if (normalized.startsWith('tests/') && fs.existsSync(path.join(root, normalized))) {
+      if (isRunnableTest(normalized)) {
+        matches.add(normalized);
+        explanations.push({ term: '(changed test file)', testFile: normalized });
+      } else {
+        explanations.push({ term: '(changed test file)', testFile: normalized, note: NOT_RUNNABLE_NOTE });
+      }
+    }
+  }
+
+  for (const testFile of testFiles) {
+    const content = fs.readFileSync(path.join(root, testFile), 'utf8');
+    const runnable = isRunnableTest(testFile);
+    for (const term of terms) {
+      if (content.includes(term)) {
+        if (runnable) matches.add(testFile);
+        explanations.push(runnable ? { term, testFile } : { term, testFile, note: NOT_RUNNABLE_NOTE });
+      }
+    }
+  }
+
+  return { matchedFiles: [...matches].sort(), explanations };
+}
+
+function main(argv = process.argv.slice(2)) {
+  try {
+    const options = parseArgs(argv);
+    if (options.help) {
+      process.stdout.write(USAGE);
+      return 0;
+    }
+    const root = resolveRoot(options.root);
+    const changedFiles = options.base !== null
+      ? changedFilesFromBase(root, options.base)
+      : validateExplicitPaths(root, options.paths);
+    const testFiles = collectTestFiles(root);
+    const { matchedFiles, explanations } = findRelatedTests({ root, changedFiles, testFiles });
+
+    if (options.explain) {
+      for (const { term, testFile, note } of explanations) {
+        process.stderr.write(`${term}\t${testFile}${note ? `\t${note}` : ''}\n`);
+      }
+    }
+    if (matchedFiles.length > 0) {
+      process.stdout.write(`${matchedFiles.join('\n')}\n`);
+    }
+    return 0;
+  } catch (error) {
+    process.stderr.write(`BLOCKED: ${error.message}\n`);
+    return 1;
+  }
+}
+
+if (require.main === module) process.exitCode = main();
+
+module.exports = {
+  GENERIC_STEMS,
+  isGenericStem,
+  deriveTerms,
+  parseArgs,
+  findRelatedTests,
+  main,
+};
