@@ -8,7 +8,7 @@
 const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } =require('node:child_process');
 const { fakePlugin, write } = require('./_lib/shared-projection-plugin');
 const { LOCK, tempDir, cleanup, makeRunIn } = require('./_lib/adapter-journal-sweep');
 
@@ -66,6 +66,7 @@ test('testInstallLock_liveOwnerHoldsPastBudget_blockedNamingPidSettingAndRerun',
     const started = Date.now();
     const outcome = withWait(0.3, () => makeRunIn('codex')(plugin, project));
     assert.strictEqual(outcome.code, 2, `${outcome.stdout}\n${outcome.stderr}`);
+    assert.strictEqual(outcome.verdict, 'BLOCKED', `${outcome.stdout}\n${outcome.stderr}`);
     assert.ok(Date.now() - started >= 250, 'the installer must have waited out the budget');
     assert.match(outcome.stderr, new RegExp(`already reconciling this project: \\.agents/\\.dhpk-install\\.lock \\(held by the cursor installer, pid ${holder.pid}`));
     assert.match(outcome.stderr, new RegExp(`wait for pid ${holder.pid} to finish and re-run`));
@@ -93,6 +94,24 @@ test('testInstallLock_invalidWaitSetting_isRefusedNotIgnored', () => {
   }
 });
 
+// An invalid or unbounded setting is refused even when nobody holds the lock.
+for (const value of ['soon', '-1', 'NaN', '3601', '1e300', '1e308']) {
+  test(`testInstallLock_invalidWaitSetting_${value}_isRefusedOnAnUncontendedProject`, () => {
+    const plugin = fakePlugin();
+    const project = tempDir('dhpk-lock-wait-uncontended-');
+    try {
+      fs.mkdirSync(path.join(project, '.git'));
+      const outcome = withWait(value, () => makeRunIn('codex')(plugin, project));
+      assert.strictEqual(outcome.code, 2, `${outcome.stdout}\n${outcome.stderr}`);
+      assert.ok(outcome.stderr.includes(`${WAIT_ENV} must be a non-negative number of seconds, at most 3600`), outcome.stderr);
+      assert.strictEqual(fs.existsSync(path.join(project, '.codex')), false);
+      assert.strictEqual(fs.existsSync(path.join(project, '.agents')), false);
+    } finally {
+      cleanup(plugin, project);
+    }
+  });
+}
+
 // Child mode: one installer run as a separate process.
 if (process.argv[2] === '--child') {
   const [, , , host, pluginRoot, projectRoot] = process.argv;
@@ -102,27 +121,38 @@ if (process.argv[2] === '--child') {
 }
 
 function runChild(host, plugin, project) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [__filename, '--child', host, plugin, project],
       { env: { ...process.env, [WAIT_ENV]: '60' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (chunk) => { out += chunk; });
-    child.on('close', () => resolve(JSON.parse(out)));
+    let err = '';
+    child.stderr.on('data', (chunk) => { err += chunk; });
+    child.on('close', (status) => {
+      if (out === '') reject(new Error(`${host} child produced no report (exit ${status}): ${err}`));
+      else resolve(JSON.parse(out));
+    });
   });
 }
 
 test('testInstallLock_overlappingCodexAndCursorUpdates_bothFinish', async () => {
   const plugin = fakePlugin();
   const project = tempDir('dhpk-lock-wait-overlap-');
+  // A live holder owns the lock before either child starts, so both children
+  // must wait (and then serialize on the lock between themselves).
+  const started = Date.now();
+  const holder = startHolder(project, 'codex', HOLD_MS);
   try {
     fs.mkdirSync(path.join(project, '.git'));
     const [codex, cursor] = await Promise.all([runChild('codex', plugin, project), runChild('cursor', plugin, project)]);
+    assert.ok(Date.now() - started >= HOLD_MS - 100, 'both runs must have waited for the live holder');
     assert.strictEqual(codex.code, 0, codex.stderr);
     assert.strictEqual(cursor.code, 0, cursor.stderr);
     assert.ok(fs.existsSync(path.join(project, '.codex')));
     assert.ok(fs.existsSync(path.join(project, '.cursor')));
     assert.strictEqual(fs.existsSync(path.join(project, LOCK)), false);
   } finally {
+    holder.kill();
     cleanup(plugin, project);
   }
 });

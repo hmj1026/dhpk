@@ -2744,7 +2744,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "ce6bd4619b246d0d62f972164e929d5962a0d6146f926930920755f168695af7"
+      "sha256": "11cd06602b9d61ab3a5ae46b97c8978923772c4d9b2c6dcce578d639fa813d78"
     },
     {
       "skillId": "harness-setup",
