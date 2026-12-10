@@ -6,6 +6,9 @@ const crypto = require('node:crypto');
 const { isInside, readFileBounded } = require('./bounded-filesystem');
 
 const CLAUDE_PLUGIN_CATALOG_SCHEMA = 'dhpk.claude-marketplace-catalog.v1';
+const PORTABLE_CORE_CATALOG_SCHEMA = 'dhpk.portable-core-package.v1';
+const PORTABLE_CORE_INVENTORY_PATH = 'com.anthropic.claude-code/manifests/distribution-inventory.json';
+const SHA256_HEX = /^[a-f0-9]{64}$/;
 const MANIFEST_LIMIT_BYTES = 1024 * 1024;
 const CATALOG_LIMIT_BYTES = 4 * 1024 * 1024;
 const SKILL_LIMIT_BYTES = 4 * 1024 * 1024;
@@ -81,21 +84,31 @@ function physicalSkillNames(physicalRoot) {
   return names.sort();
 }
 
-function verifyProvidedEntries(physicalRoot, catalog) {
-  const ids = [...catalog.publicEntryIds, ...catalog.hostOnlyIds];
-  if (new Set(ids).size !== ids.length) return failure('CATALOG_INVALID');
+function verifySkillFilesAndDrift(physicalRoot, expectedEntries) {
   const identities = [];
-  for (const stableId of ids) {
-    const entries = catalog.files.filter((file) => isObject(file) && file.skillId === stableId && file.kind === 'entry'
-      && typeof file.destination === 'string' && entrySkillName(file.destination) !== null);
-    if (entries.length !== 1 || !/^[a-f0-9]{64}$/.test(entries[0].sha256 || '')) return failure('CATALOG_INVALID');
-    const read = readPackageFile(physicalRoot, entries[0].destination, SKILL_LIMIT_BYTES);
+  const seenIds = new Set();
+  const seenNames = new Set();
+  for (const entry of expectedEntries) {
+    if (!isNonEmptyString(entry.stableId) || !isNonEmptyString(entry.name) || !SHA256_HEX.test(entry.sha256 || '')) {
+      return failure('CATALOG_INVALID');
+    }
+    if (seenIds.has(entry.stableId) || seenNames.has(entry.name)) return failure('CATALOG_INVALID');
+    seenIds.add(entry.stableId);
+    seenNames.add(entry.name);
+    const read = readPackageFile(physicalRoot, entry.destination, SKILL_LIMIT_BYTES);
     if (!read.ok) return failure(read.reason === 'MISSING' ? 'CATALOG_DRIFT' : read.reason);
-    if (sha256(read.bytes) !== entries[0].sha256) return failure('CATALOG_HASH_MISMATCH');
-    identities.push({ stableId, name: entrySkillName(entries[0].destination) });
+    if (sha256(read.bytes) !== entry.sha256) return failure('CATALOG_HASH_MISMATCH');
+    identities.push({ stableId: entry.stableId, name: entry.name });
   }
+  const skillsRoot = path.join(physicalRoot, 'skills');
+  let skillsStat;
+  try {
+    skillsStat = fs.lstatSync(skillsRoot);
+  } catch (error) {
+    return failure(error && error.code === 'ENOENT' ? 'CATALOG_DRIFT' : 'UNSAFE_PATH');
+  }
+  if (skillsStat.isSymbolicLink() || !skillsStat.isDirectory()) return failure('UNSAFE_PATH');
   const names = identities.map((identity) => identity.name);
-  if (new Set(names).size !== names.length) return failure('CATALOG_INVALID');
   let physical;
   try {
     physical = physicalSkillNames(physicalRoot);
@@ -104,6 +117,63 @@ function verifyProvidedEntries(physicalRoot, catalog) {
   }
   if (physical.join('\0') !== names.slice().sort().join('\0')) return failure('CATALOG_DRIFT');
   return { ok: true, identities: identities.sort((left, right) => left.stableId.localeCompare(right.stableId)) };
+}
+
+function verifyProvidedEntries(physicalRoot, catalog) {
+  if (!Array.isArray(catalog.publicEntryIds) || !Array.isArray(catalog.hostOnlyIds) || !Array.isArray(catalog.files)) {
+    return failure('CATALOG_INVALID');
+  }
+  const ids = [...catalog.publicEntryIds, ...catalog.hostOnlyIds];
+  if (ids.some((id) => !isNonEmptyString(id)) || new Set(ids).size !== ids.length) return failure('CATALOG_INVALID');
+  const expectedEntries = [];
+  for (const stableId of ids) {
+    const entries = catalog.files.filter((file) => isObject(file) && file.skillId === stableId && file.kind === 'entry'
+      && typeof file.destination === 'string' && entrySkillName(file.destination) !== null);
+    if (entries.length !== 1) return failure('CATALOG_INVALID');
+    expectedEntries.push({
+      stableId,
+      name: entrySkillName(entries[0].destination),
+      destination: entries[0].destination,
+      sha256: entries[0].sha256,
+    });
+  }
+  return verifySkillFilesAndDrift(physicalRoot, expectedEntries);
+}
+
+function verifyPortableCoreEntries(physicalRoot, catalog, expectedVersion) {
+  if (!Array.isArray(catalog.files) || catalog.sourceVersion !== expectedVersion) {
+    return failure('CATALOG_INVALID');
+  }
+  const inventoryEntries = catalog.files.filter((file) => isObject(file) && file.path === PORTABLE_CORE_INVENTORY_PATH);
+  if (inventoryEntries.length !== 1 || !SHA256_HEX.test(inventoryEntries[0].sha256 || '')) {
+    return failure('CATALOG_INVALID');
+  }
+  const inventoryRead = readPackageFile(physicalRoot, PORTABLE_CORE_INVENTORY_PATH, CATALOG_LIMIT_BYTES);
+  if (!inventoryRead.ok) return failure(inventoryRead.reason === 'MISSING' ? 'CATALOG_DRIFT' : inventoryRead.reason);
+  if (sha256(inventoryRead.bytes) !== inventoryEntries[0].sha256) return failure('CATALOG_HASH_MISMATCH');
+  const inventory = parseJson(inventoryRead.bytes);
+  if (!isObject(inventory) || !Array.isArray(inventory.skills)) return failure('CATALOG_INVALID');
+  const nameToId = new Map();
+  for (const skill of inventory.skills) {
+    if (!isObject(skill) || !isNonEmptyString(skill.name) || !isNonEmptyString(skill.id)) {
+      return failure('CATALOG_INVALID');
+    }
+    if (nameToId.has(skill.name)) return failure('CATALOG_INVALID');
+    nameToId.set(skill.name, skill.id);
+  }
+  const expectedEntries = [];
+  for (const file of catalog.files) {
+    if (!isObject(file) || typeof file.path !== 'string') continue;
+    const name = entrySkillName(file.path);
+    if (name === null) continue;
+    expectedEntries.push({
+      stableId: nameToId.get(name),
+      name,
+      destination: file.path,
+      sha256: file.sha256,
+    });
+  }
+  return verifySkillFilesAndDrift(physicalRoot, expectedEntries);
 }
 
 // Reads and verifies the package catalog of one plugin root. The catalog, not
@@ -121,19 +191,18 @@ function readVerifiedClaudePluginCatalog(root, { expectedVersion } = {}) {
   if (!manifestRead.ok) return failure(manifestRead.reason === 'MISSING' ? 'PLUGIN_MANIFEST_INVALID' : manifestRead.reason);
   const manifest = parseJson(manifestRead.bytes);
   if (!isObject(manifest) || manifest.name !== 'dhpk' || !isNonEmptyString(manifest.version)
-    || Object.prototype.hasOwnProperty.call(manifest, 'skills')) {
+    || (Object.prototype.hasOwnProperty.call(manifest, 'skills') && manifest.skills !== './skills/')) {
     return failure('PLUGIN_MANIFEST_INVALID');
   }
   if (manifest.version !== expectedVersion) return failure('VERSION_MISMATCH');
   const catalogRead = readPackageFile(physicalRoot, 'provenance.json', CATALOG_LIMIT_BYTES);
   if (!catalogRead.ok) return failure(catalogRead.reason === 'MISSING' ? 'CATALOG_MISSING' : catalogRead.reason);
   const catalog = parseJson(catalogRead.bytes);
-  if (!isObject(catalog) || catalog.schema !== CLAUDE_PLUGIN_CATALOG_SCHEMA
-    || !Array.isArray(catalog.publicEntryIds) || !Array.isArray(catalog.hostOnlyIds) || !Array.isArray(catalog.files)
-    || [...catalog.publicEntryIds, ...catalog.hostOnlyIds].some((id) => !isNonEmptyString(id))) {
-    return failure('CATALOG_INVALID');
-  }
-  const verified = verifyProvidedEntries(physicalRoot, catalog);
+  if (!isObject(catalog)) return failure('CATALOG_INVALID');
+  let verified;
+  if (catalog.schema === CLAUDE_PLUGIN_CATALOG_SCHEMA) verified = verifyProvidedEntries(physicalRoot, catalog);
+  else if (catalog.schema === PORTABLE_CORE_CATALOG_SCHEMA) verified = verifyPortableCoreEntries(physicalRoot, catalog, manifest.version);
+  else return failure('CATALOG_INVALID');
   if (!verified.ok) return verified;
   return {
     ok: true,

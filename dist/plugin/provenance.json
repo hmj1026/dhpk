@@ -908,7 +908,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",
-      "sha256": "e21d2ae382b49d3b74289d01f600bae9f70b609cbde49f3a8aadae5badb4e848"
+      "sha256": "57d686369196c5fa80d5c952207a1bd0e7a666b4eb545b086d254f39c7e1bd15"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-skill-listing.js",
@@ -2020,7 +2020,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-registry-state.js",
-      "sha256": "e21d2ae382b49d3b74289d01f600bae9f70b609cbde49f3a8aadae5badb4e848"
+      "sha256": "57d686369196c5fa80d5c952207a1bd0e7a666b4eb545b086d254f39c7e1bd15"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-skill-listing.js",

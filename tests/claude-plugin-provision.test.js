@@ -7,6 +7,7 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 
 const provision = require('../scripts/lib/host-observation');
+const { buildPackageFiles } = require('../scripts/build/build');
 
 const PLUGIN_ID = 'dhpk@dhpk';
 
@@ -64,6 +65,37 @@ function buildPluginRoot(root, {
   };
   if (!skipProvenance) write(path.join(root, 'provenance.json'), `${JSON.stringify(catalog, null, 2)}\n`);
   return catalog;
+}
+
+function buildPortableCorePluginRoot(root, {
+  version = '1.0.0',
+  skills = [{ stableId: 'tdd', name: 'tdd-workflow' }, { stableId: 'flow-guide', name: 'flow-guide' }],
+  manifest = { skills: './skills/' },
+  omitInventory = false,
+} = {}) {
+  const files = [];
+  const recordFile = (relative, bytes) => {
+    write(path.join(root, relative), bytes);
+    files.push({ path: relative, sha256: sha(bytes) });
+  };
+  recordFile('.claude-plugin/plugin.json', Buffer.from(`${JSON.stringify({ name: 'dhpk', version, ...manifest })}\n`));
+  for (const skill of skills) {
+    recordFile(`skills/${skill.name}/SKILL.md`, Buffer.from(`---\nname: ${skill.name}\ndescription: fixture\n---\n`));
+  }
+  if (!omitInventory) {
+    const inventory = {
+      schema: 'dhpk.distribution-inventory.v2',
+      skills: skills.map((skill) => ({ id: skill.stableId, name: skill.name })),
+    };
+    recordFile('com.anthropic.claude-code/manifests/distribution-inventory.json', Buffer.from(`${JSON.stringify(inventory, null, 2)}\n`));
+  }
+  const provenance = {
+    schema: 'dhpk.portable-core-package.v1',
+    sourceVersion: version,
+    files: files.sort((left, right) => left.path.localeCompare(right.path)),
+  };
+  write(path.join(root, 'provenance.json'), `${JSON.stringify(provenance, null, 2)}\n`);
+  return provenance;
 }
 
 function record(overrides = {}) {
@@ -233,14 +265,158 @@ test('testCatalog_extraPhysicalSkillDir_returnsDrift', () => {
 });
 
 test('testCatalog_manifestSkillsField_returnsUnknown', () => {
-  const root = tempDir('skillsfield');
+  for (const invalidSkills of [['./other'], ['./skills/'], './other/', 'skills/', '', null]) {
+    const root = tempDir('skillsfield');
+    try {
+      buildPluginRoot(root, { manifest: { skills: invalidSkills } });
+      const result = provision.readClaudePluginCatalog(root, { expectedVersion: '1.0.0' });
+      assert.strictEqual(result.ok, false, `expected rejection for skills=${JSON.stringify(invalidSkills)}`);
+      assert.strictEqual(result.reason, 'PLUGIN_MANIFEST_INVALID');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('testCatalog_manifestSkillsDefaultPath_accepted', () => {
+  const root = tempDir('skills-default');
   try {
-    buildPluginRoot(root, { manifest: { skills: ['./other'] } });
+    buildPluginRoot(root, { manifest: { skills: './skills/' } });
     const result = provision.readClaudePluginCatalog(root, { expectedVersion: '1.0.0' });
-    assert.strictEqual(result.ok, false);
-    assert.strictEqual(result.reason, 'PLUGIN_MANIFEST_INVALID');
+    assert.strictEqual(result.ok, true, JSON.stringify(result));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testCatalog_portableCorePackageFromBuild_returnsOkAndIdentities', () => {
+  const root = tempDir('portable-build');
+  try {
+    const files = buildPackageFiles({ root: path.join(__dirname, '..'), version: '1.0.0' });
+    for (const [relative, entry] of files) {
+      write(path.join(root, relative), entry.content);
+    }
+    const result = provision.readClaudePluginCatalog(root, { expectedVersion: '1.0.0' });
+    assert.strictEqual(result.ok, true, JSON.stringify(result));
+    assert.strictEqual(result.pluginVersion, '1.0.0');
+    assert.strictEqual(result.catalogDigest, sha(fs.readFileSync(path.join(root, 'provenance.json'))));
+    assert.ok(result.providedIdentities.some((entry) => entry.stableId === 'tdd' && entry.name === 'tdd-workflow'));
+    assert.ok(result.providedIdentities.some((entry) => entry.stableId === 'flow-guide' && entry.name === 'flow-guide'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testCatalog_portableCore_tamperedSkillOrDriftOrBadInventory_rejected', () => {
+  const tamperedRoot = tempDir('pc-tamper');
+  const driftRoot = tempDir('pc-drift');
+  const missingInvRoot = tempDir('pc-no-inv');
+  const tamperedInvRoot = tempDir('pc-bad-inv');
+  try {
+    buildPortableCorePluginRoot(tamperedRoot);
+    fs.appendFileSync(path.join(tamperedRoot, 'skills', 'tdd-workflow', 'SKILL.md'), 'tampered\n');
+    const tampered = provision.readClaudePluginCatalog(tamperedRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(tampered.ok, false);
+    assert.strictEqual(tampered.reason, 'CATALOG_HASH_MISMATCH');
+
+    buildPortableCorePluginRoot(driftRoot);
+    write(path.join(driftRoot, 'skills', 'surprise', 'SKILL.md'), '---\nname: surprise\n---\n');
+    const drift = provision.readClaudePluginCatalog(driftRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(drift.ok, false);
+    assert.strictEqual(drift.reason, 'CATALOG_DRIFT');
+
+    buildPortableCorePluginRoot(missingInvRoot, { omitInventory: true });
+    const missingInv = provision.readClaudePluginCatalog(missingInvRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(missingInv.ok, false);
+    assert.strictEqual(missingInv.reason, 'CATALOG_INVALID');
+
+    buildPortableCorePluginRoot(tamperedInvRoot);
+    fs.appendFileSync(path.join(tamperedInvRoot, 'com.anthropic.claude-code', 'manifests', 'distribution-inventory.json'), ' ');
+    const tamperedInv = provision.readClaudePluginCatalog(tamperedInvRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(tamperedInv.ok, false);
+    assert.strictEqual(tamperedInv.reason, 'CATALOG_HASH_MISMATCH');
+  } finally {
+    for (const dir of [tamperedRoot, driftRoot, missingInvRoot, tamperedInvRoot]) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('testCatalog_portableCore_missingSourceVersion_returnsCatalogInvalid', () => {
+  const root = tempDir('pc-no-srcver');
+  try {
+    buildPortableCorePluginRoot(root);
+    const provenancePath = path.join(root, 'provenance.json');
+    const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
+    delete provenance.sourceVersion;
+    write(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`);
+    const result = provision.readClaudePluginCatalog(root, { expectedVersion: '1.0.0' });
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.reason, 'CATALOG_INVALID');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testCatalog_symlinkedSkillsRoot_returnsUnsafePath', () => {
+  const v1Root = tempDir('symlink-skills-v1');
+  const pcRoot = tempDir('symlink-skills-pc');
+  const elsewhere = tempDir('symlink-skills-target');
+  try {
+    buildPluginRoot(v1Root, { skills: [] });
+    fs.symlinkSync(elsewhere, path.join(v1Root, 'skills'));
+    const v1Result = provision.readClaudePluginCatalog(v1Root, { expectedVersion: '1.0.0' });
+    assert.strictEqual(v1Result.ok, false);
+    assert.strictEqual(v1Result.reason, 'UNSAFE_PATH');
+
+    buildPortableCorePluginRoot(pcRoot, { skills: [] });
+    fs.symlinkSync(elsewhere, path.join(pcRoot, 'skills'));
+    const pcResult = provision.readClaudePluginCatalog(pcRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(pcResult.ok, false);
+    assert.strictEqual(pcResult.reason, 'UNSAFE_PATH');
+  } finally {
+    for (const dir of [v1Root, pcRoot, elsewhere]) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('testCatalog_portableCore_invalidOrDuplicateInventoryEntry_returnsCatalogInvalid', () => {
+  const missingIdRoot = tempDir('pc-inv-no-id');
+  const missingNameRoot = tempDir('pc-inv-no-name');
+  const dupNameRoot = tempDir('pc-inv-dup-name');
+  const rewriteInventory = (root, skillsList) => {
+    fs.mkdirSync(path.join(root, 'skills'), { recursive: true });
+    const invRel = 'com.anthropic.claude-code/manifests/distribution-inventory.json';
+    const invBytes = Buffer.from(`${JSON.stringify({ schema: 'dhpk.distribution-inventory.v2', skills: skillsList }, null, 2)}\n`);
+    write(path.join(root, invRel), invBytes);
+    const provPath = path.join(root, 'provenance.json');
+    const prov = JSON.parse(fs.readFileSync(provPath, 'utf8'));
+    prov.files = prov.files.map((f) => (f.path === invRel ? { ...f, sha256: sha(invBytes) } : f));
+    write(provPath, `${JSON.stringify(prov, null, 2)}\n`);
+  };
+  try {
+    buildPortableCorePluginRoot(missingIdRoot, { skills: [] });
+    rewriteInventory(missingIdRoot, [{ name: 'only-name' }]);
+    const missingId = provision.readClaudePluginCatalog(missingIdRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(missingId.ok, false);
+    assert.strictEqual(missingId.reason, 'CATALOG_INVALID');
+
+    buildPortableCorePluginRoot(missingNameRoot, { skills: [] });
+    rewriteInventory(missingNameRoot, [{ id: 'only-id' }]);
+    const missingName = provision.readClaudePluginCatalog(missingNameRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(missingName.ok, false);
+    assert.strictEqual(missingName.reason, 'CATALOG_INVALID');
+
+    buildPortableCorePluginRoot(dupNameRoot, { skills: [] });
+    rewriteInventory(dupNameRoot, [{ id: 'first-id', name: 'dup' }, { id: 'second-id', name: 'dup' }]);
+    const dupName = provision.readClaudePluginCatalog(dupNameRoot, { expectedVersion: '1.0.0' });
+    assert.strictEqual(dupName.ok, false);
+    assert.strictEqual(dupName.reason, 'CATALOG_INVALID');
+  } finally {
+    for (const dir of [missingIdRoot, missingNameRoot, dupNameRoot]) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 });
 
