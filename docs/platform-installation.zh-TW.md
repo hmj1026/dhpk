@@ -1051,7 +1051,7 @@ installer 把 native 與 shared projection 的步驟記錄在同一個 Projectio
 - 一個 project lock 讓所有 Codex 與 Cursor 的執行序列化。另一個執行持有該鎖時，
   installer 以 `2` 結束並顯示 `already reconciling this project:
   .agents/.dhpk-install.lock (held by the <host> installer, pid N, ...)`，
-  且不更動任何檔案；`DHPK_INSTALL_LOCK_WAIT_SECONDS`（預設 `0`，上限 `3600`）
+  且不更動任何檔案；`DHPK_INSTALL_LOCK_WAIT_SECONDS`（預設 `30`，上限 `3600`；`0` 會立即失敗）
   會先對存活的持有者等待至多該秒數。若該執行已死亡，重新執行 installer
   即會接手並復原其 transaction，或以 `--recover` 執行。因此某個 Host 的執行可能
   撤銷或完成另一個 Host 中斷的 transaction；它會印出 `recovered interrupted
