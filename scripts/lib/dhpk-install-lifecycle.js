@@ -33,10 +33,11 @@ function installOptionsHelp(surface) {
   if (!['codex-sync', 'cursor'].includes(surface)) return INSTALL_OPTIONS_HELP;
   return INSTALL_OPTIONS_HELP.replace('--skill <id> --standalone <id>', '--migrate --update --skill <id> --standalone <id>');
 }
+const CONSUMER_VERIFY_USAGE = 'dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--upgrade-plan] [--expect-project-surfaces <list>]';
 const HELP = [
   'usage: dhpk install <surface> <action> [options]',
   '       dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]',
-  '       dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--expect-project-surfaces <list>]',
+  `       ${CONSUMER_VERIFY_USAGE}`,
   '       dhpk install --recover [--project-root <dir>] [--json]',
   `surfaces: ${SURFACES.join(' | ')}`,
   `actions: ${ACTIONS.join(' | ')}`,
@@ -51,9 +52,10 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
       + 'options: --project-root <dir> --json --help\n';
   }
   if (!surface && action === 'verify') {
-    return 'usage: dhpk install verify [--project-root <dir>] [--offline] [--strict] [--json] [--expect-project-surfaces <list>]\n'
-      + `options: --project-root <dir> --offline --strict --json --expect-project-surfaces <${PROJECT_SURFACES.join(',')}> --help\n`
+    return `usage: ${CONSUMER_VERIFY_USAGE}\n`
+      + `options: --project-root <dir> --offline --strict --json --upgrade-plan --expect-project-surfaces <${PROJECT_SURFACES.join(',')}> --help\n`
       + 'note: dhpk-install verify is the consumer structural acceptance check (<surface> verify is the plan and distribution check)\n'
+      + '      --upgrade-plan previews upgrade steps from status without applying them.\n'
       + '      --strict is accepted for parity with status; verify fails on findings with or without it.\n';
   }
   if (all || (!surface && action === 'status')) {
@@ -187,6 +189,7 @@ function parseConsumerVerifyRequest(rest) {
     else if (option === '--offline') request.offline = true;
     else if (option === '--strict') request.strict = true;
     else if (option === '--json') request.json = true;
+    else if (option === '--upgrade-plan') request.upgradePlan = true;
     else if (option === '--project-root' || option === '--expect-project-surfaces') {
       const value = rest[index + 1];
       if (value === undefined || value.startsWith('--') || value === '-h') {
@@ -671,7 +674,10 @@ function executeAction(request, inventory, selectionConfig = {}) {
   if (request.action === 'status') return statusResult(request, inventory, selectionConfig);
   if (request.action === 'verify' && !request.surface) {
     const statusReport = statusResult(request, inventory, selectionConfig);
-    return consumerVerifyReport(statusReport, { expectProjectSurfaces: request.expectProjectSurfaces });
+    return consumerVerifyReport(statusReport, {
+      expectProjectSurfaces: request.expectProjectSurfaces,
+      upgradePlan: request.upgradePlan,
+    });
   }
   if (request.action === 'plan' || request.action === 'verify') return readOnlyResult(request, inventory, selectionConfig);
   return unsupportedWriteResult(request);

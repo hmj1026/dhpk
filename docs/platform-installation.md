@@ -296,6 +296,12 @@ commands). `<surface> verify` is the plan and distribution check for one surface
 `dhpk-install verify` is the read-only consumer structural acceptance check across all
 surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <list>`).
 `--strict` is accepted for parity with `status`; `verify` fails on findings with or without it.
+
+`dhpk-install verify --upgrade-plan --project-root <dir>` previews upgrade steps from
+status and marks actions that must run on the host. Add `--json` to read the
+`upgradePlan` field. Run Codex sync and Cursor updates serially. The shared project
+install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
+
 The accepted canonical surfaces are `claude`, `codex-sync`,
 `codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`. For `agent-plugin`
 and `agy-plugin`, the wrapper supports `plan`, `verify`, and `status`. Their

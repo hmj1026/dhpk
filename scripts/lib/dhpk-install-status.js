@@ -22,6 +22,7 @@ const {
   recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
+const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
 const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
@@ -33,7 +34,6 @@ const {
 } = require('./agy-plugin-install');
 
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
-const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
 // Retired in-checkout package roots (release 0.79.0 moved them to dist/).
@@ -1041,6 +1041,7 @@ function inspectProjectHostSyncSurface({
   sourceCommitSha,
   env,
   discoveryReport,
+  legacyVerify,
 }) {
   const diagnostics = [];
   const effectivePaths = [];
@@ -1211,7 +1212,7 @@ function inspectProjectHostSyncSurface({
 
   const remediation = boundaryBlockers.flatMap((b) => b.remediation || []);
 
-  return {
+  return completeSurfaceRemediation({
     surface,
     state,
     installed: anyInstalled,
@@ -1245,7 +1246,7 @@ function inspectProjectHostSyncSurface({
     discovery: codexDiscovery,
     diagnostics,
     remediation,
-  };
+  }, { projectRoot, root, plan: legacyVerify ? null : planReport });
 }
 
 function inspectCodexBinding(installPath, label, scope) {
@@ -1725,7 +1726,28 @@ function inspectStatus({
     : null;
 
   const surfaces = {};
+  // Keep the original remediation text in the legacy consumer verify report.
+  const legacyVerify = request.action === 'verify' && !request.upgradePlan;
   for (const surface of selectedSurfaces) {
+    if (surface === 'codex-sync' || surface === 'cursor') {
+      const hostKind = surface === 'codex-sync' ? 'codex' : 'cursor';
+      surfaces[surface] = inspectProjectHostSyncSurface({
+        surface,
+        hostKind,
+        hostDir: `.${hostKind}`,
+        projectRoot,
+        home,
+        codexHome,
+        root,
+        profiles,
+        sourceVersion,
+        sourceCommitSha,
+        env,
+        discoveryReport,
+        legacyVerify,
+      });
+      continue;
+    }
     if (surface === 'claude') {
       surfaces.claude = inspectClaudeSurface({
         projectRoot,
@@ -1739,36 +1761,6 @@ function inspectStatus({
         spawn,
         discoveryReport,
         preJsonProbe: probes.claude,
-      });
-    } else if (surface === 'codex-sync') {
-      surfaces['codex-sync'] = inspectProjectHostSyncSurface({
-        surface: 'codex-sync',
-        hostKind: 'codex',
-        hostDir: '.codex',
-        projectRoot,
-        home,
-        codexHome,
-        root,
-        profiles,
-        sourceVersion,
-        sourceCommitSha,
-        env,
-        discoveryReport,
-      });
-    } else if (surface === 'cursor') {
-      surfaces.cursor = inspectProjectHostSyncSurface({
-        surface: 'cursor',
-        hostKind: 'cursor',
-        hostDir: '.cursor',
-        projectRoot,
-        home,
-        codexHome,
-        root,
-        profiles,
-        sourceVersion,
-        sourceCommitSha,
-        env,
-        discoveryReport,
       });
     } else if (surface === 'codex-native') {
       surfaces['codex-native'] = inspectCodexNativeSurface({
@@ -1797,12 +1789,11 @@ function inspectStatus({
         sourceVersion,
         sourceCommitSha,
       });
+    } else {
+      continue;
     }
-  }
-
-  // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
-  for (const [name, surfaceReport] of Object.entries(surfaces)) {
-    surfaces[name] = completeSurfaceRemediation(surfaceReport, { projectRoot, root });
+    // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
+    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root });
   }
 
   const diagnostics = [];

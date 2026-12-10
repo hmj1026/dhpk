@@ -844,11 +844,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-consumer-verify.js",
-      "sha256": "45d392aa1e05eb9455f77e32f4dc7fccbc6ea88f5b3d4b2755f4bb5004887e3a"
+      "sha256": "fec1df160f7cb4769af6d024b7f45e20133d450d2e28cb73209cad8cb7c159ef"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-status-remediation.js",
-      "sha256": "fc5853e7c8c7b5ca35919d4279851581ae8d2be811ef41b9ffc86c4a23658620"
+      "sha256": "d8698f248a0bed6f1b482e22e837d457b6332b9608bbf01cb236bb7f574f97b5"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-capability-evidence.js",
@@ -2040,7 +2040,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "85faa693fa28b0c86a821091077844379341bd50c73726fdf62cbbde35225f38"
+      "sha256": "7fe4488cfcdd5abf0148e056633d7c8b8f2d9d9363a319aa5cf7a06330b43c21"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",

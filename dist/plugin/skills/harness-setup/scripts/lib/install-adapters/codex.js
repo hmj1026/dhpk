@@ -2308,6 +2308,7 @@ function createInstaller(env, io = {}) {
       receipt_source_fingerprint: get('source_fingerprint'),
       source_fingerprint: fingerprint,
       reasons: classificationReasons,
+      requires_structural_migration: classification.requires_structural_migration,
       collisions: sortByPath(collisions),
       missing: sortByPath(missing),
       updates: sortByPath(updates),
