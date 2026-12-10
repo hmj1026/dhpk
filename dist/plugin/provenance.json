@@ -1016,7 +1016,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/version-diff.sh",
-      "sha256": "058f4695f5c1bfa123b94e4ae17d5822112297440bc8f6f330fed49e40cc327c"
+      "sha256": "0f16b3b481db90f47e62eedc44ab2d7019638dd9220c3005f7d0c8d9104a39c3"
     },
     {
       "path": "com.anthropic.claude-code/templates/dhpk-versions.json",
