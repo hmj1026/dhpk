@@ -2769,13 +2769,53 @@ function createInstaller(env, io = {}) {
     }
     fs.unlinkSync(stale);
     const owner = parseLockOwner(moved || '');
-    throw new ValueError(`another installer is already reconciling this project: ${owner ? describeLock(owner) : '.agents/.dhpk-install.lock (unreadable)'}`);
+    throw new ValueError(liveLockMessage(owner));
+  }
+
+  const LOCK_WAIT_ENV = 'DHPK_INSTALL_LOCK_WAIT_SECONDS';
+  const LOCK_POLL_MS = 50;
+  const LOCK_WAIT_MAX_SECONDS = 3600;
+  let lockDeadline = null;
+
+  // Seconds to wait for a live lock owner; unset or empty means 0 (fail fast).
+  function lockWaitSeconds() {
+    const text = String(env[LOCK_WAIT_ENV] || '').trim();
+    if (text === '') return 0;
+    const seconds = Number(text);
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds > LOCK_WAIT_MAX_SECONDS) {
+      throw new ValueError(`${LOCK_WAIT_ENV} must be a non-negative number of seconds, at most ${LOCK_WAIT_MAX_SECONDS}, got "${text}"`);
+    }
+    return seconds;
+  }
+
+  // The refusal for a lock held by a live installer; `owner` is null when the
+  // lock text could not be read.
+  function liveLockMessage(owner) {
+    const held = owner ? describeLock(owner) : '.agents/.dhpk-install.lock (unreadable)';
+    const who = owner && Number.isInteger(owner.pid) ? `pid ${owner.pid}` : 'that installer';
+    return `another installer is already reconciling this project: ${held}; wait for ${who} to finish and re-run this installer (${LOCK_WAIT_ENV}=<seconds> waits for it, now ${lockWaitSeconds()})`;
+  }
+
+  const monotonicMs = () => Number(process.hrtime.bigint() / 1000000n);
+
+  // Polls until the live owner releases (or replaces) the lock or exits, within
+  // one budget shared by the whole acquisition. Returns false when the budget
+  // is spent; the lock is never taken from a live owner.
+  function waitForLiveOwner(judgedRaw, owner) {
+    if (lockDeadline === null) lockDeadline = monotonicMs() + lockWaitSeconds() * 1000;
+    const pause = new Int32Array(new SharedArrayBuffer(4));
+    while (monotonicMs() < lockDeadline) {
+      Atomics.wait(pause, 0, 0, Math.min(LOCK_POLL_MS, Math.max(1, lockDeadline - monotonicMs())));
+      if (readLockRaw() !== judgedRaw || !pidIsAlive(owner.pid)) return true;
+    }
+    return false;
   }
 
   // The project install lock: created complete (temp file linked into place),
   // never stolen; a lock whose pid is gone is removed only by an explicit
   // --recover, or when it provably belongs to the journal being recovered.
   acquireInstallLock = () => {
+    lockWaitSeconds(); // an invalid setting fails before any state is touched
     ensureCodexRootSafe();
     ensureAgentsRoot();
     // `agentsCreated`: whoever takes this lock over also removes an empty .agents.
@@ -2817,7 +2857,13 @@ function createInstaller(env, io = {}) {
         removeJudgedLock(raw);
         continue;
       }
-      if (pidIsAlive(owner.pid)) throw new ValueError(`another installer is already reconciling this project: ${describeLock(owner)}`);
+      if (pidIsAlive(owner.pid)) {
+        if (waitForLiveOwner(raw, owner)) {
+          attempt -= 1; // the wait does not use up a takeover attempt
+          continue;
+        }
+        throw new ValueError(liveLockMessage(owner));
+      }
       // A dead holder's lock is taken over only when it provably belongs to
       // the interrupted transaction this run is about to recover (REQ-5),
       // or on an explicit --recover; never silently otherwise.

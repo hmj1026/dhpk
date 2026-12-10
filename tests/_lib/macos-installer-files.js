@@ -64,6 +64,7 @@ const LINUX_ONLY_INSTALLER_FILES = Object.freeze([
   'tests/install-cursor-adapter-journal.test.js',
   'tests/install-cursor-plan.test.js',
   'tests/install-history.test.js',
+  'tests/install-lock-bounded-wait.test.js',
   'tests/install-plan-json-boundaries.test.js',
   'tests/install-project-sync-source.test.js',
   'tests/install-prompts.test.js',
