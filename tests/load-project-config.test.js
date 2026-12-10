@@ -6,11 +6,11 @@
 // one-shot override.
 
 const fs = require('node:fs');
+const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const LIB = path.join(ROOT, 'scripts', 'hooks', '_lib', 'load-project-config.sh');

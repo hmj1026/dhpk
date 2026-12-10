@@ -173,7 +173,8 @@ test('CI test shards and the release rerun share one test environment action and
     assert.doesNotMatch(job, /apt-get install -y ripgrep/, `${name} job must not install ripgrep inline`);
   }
   assert.match(action, /using:\s*['"]?composite/);
-  assert.match(action, /apt-get install -y ripgrep/);
+  assert.match(action, /- name: Install ripgrep\n[^\n]*\n\s*run: bash scripts\/ci\/install-ripgrep\.sh\b/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'scripts', 'ci', 'install-ripgrep.sh'), 'utf8'), /apt-get install -y ripgrep/);
   assert.match(action, /actions\/setup-node@[0-9a-f]{40}/);
   for (const block of action.split(/\n\s*- /).filter((step) => /^\s*(name:[^\n]*\n\s*)?run:/.test(step))) {
     assert.match(block, /shell:\s*bash/, 'composite run steps must declare shell: bash');

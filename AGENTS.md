@@ -17,9 +17,9 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 | Rule | Enforcement |
 | --- | --- |
 | Regenerate canonical projections before delivery | `npm run check:generated` |
-| Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed`; `scripts/hooks/subagent-stop-writer-advisory.sh` |
+| Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed`; `scripts/hooks/posttool-agent-writer-advisory.sh` |
 | Writer roles change files with the edit tools, not the shell | the worktree write guard for writer roles |
-| Install the markdown-lint workspace in a fresh worktree before npm run validate | the markdown validator's error names the install command |
+| Install the markdown-lint workspace in a fresh worktree before `npm test` or `npm run validate` | `tests/run-all.js` preflights dependent suites before running them; the Markdown validator prints the install command |
 | Merge to develop only through the delivery gate | `.claude/hooks/block-raw-gh-pr-merge.js` |
 
 ## Where to look
@@ -28,6 +28,7 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 - Delivering a branch to develop: `node scripts/maintainer/delivery-gate.js --help`
 - Verifying a worker handoff: `node scripts/cli-dispatch/verify-handoff.js --help`
 - CI test selection and new test files: `docs/maintainer/ci-test-selection.md`
+- Delivering several issues as one batch: `docs/maintainer/batch-issue-delivery.md`
 - Release-eligible packages: `docs/maintainer/release-packages.md`
 - Domain terms and hard-to-reverse decisions: `GLOSSARY.md`, `docs/adr/`
 - Dispatch roles and model tiers: `rules/model-economics.md`, `rules/execution-policy.md`

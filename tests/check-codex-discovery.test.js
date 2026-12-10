@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { exportPortableCore } = require('./_lib/portable-core-export');
 const {
   fingerprintPath,
 } = require('../scripts/release/consumer-gate');
@@ -72,7 +73,7 @@ test('check-codex-discovery reports a read-only PASS for a single surface', () =
 
 test('check-codex-discovery blocks duplicate runtime providers while preserving PASS integrity evidence', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-dual-')));
-  const native = path.join(ROOT, 'dist', 'plugin');
+  const native = exportPortableCore();
   const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
@@ -92,6 +93,7 @@ test('check-codex-discovery blocks duplicate runtime providers while preserving 
       CLI,
       '--repo-root', ROOT,
       '--project-root', project,
+      '--native-root', native,
     ], {
       cwd: ROOT,
       encoding: 'utf8',
@@ -116,7 +118,7 @@ test('check-codex-discovery blocks duplicate runtime providers while preserving 
 
 test('source-tree native artifact without an enabled Codex plugin passes', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-inactive-')));
-  const native = path.join(ROOT, 'dist', 'plugin');
+  const native = exportPortableCore();
   const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
@@ -155,7 +157,7 @@ test('source-tree native artifact without an enabled Codex plugin passes', () =>
 
 test('disabled native Codex plugin passes', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-disabled-')));
-  const native = path.join(ROOT, 'dist', 'plugin');
+  const native = exportPortableCore();
   const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
@@ -195,7 +197,7 @@ test('disabled native Codex plugin passes', () => {
 
 test('indeterminate Codex activation warns without blocking', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-unknown-')));
-  const native = path.join(ROOT, 'dist', 'plugin');
+  const native = exportPortableCore();
   const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);
@@ -232,7 +234,7 @@ test('indeterminate Codex activation warns without blocking', () => {
 
 test('--native-activation override selects the runtime judgment without a CLI probe', () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-override-')));
-  const native = path.join(ROOT, 'dist', 'plugin');
+  const native = exportPortableCore();
   const version = JSON.parse(fs.readFileSync(path.join(native, 'provenance.json'), 'utf8')).sourceVersion;
   const skillName = 'flow-drive';
   const destination = path.join(project, '.codex', 'skills', skillName);

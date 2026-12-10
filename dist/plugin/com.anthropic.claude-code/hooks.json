@@ -2,6 +2,20 @@
   "hooks": {
     "PreToolUse": [
       {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/pretool-agent-model-floor.sh"
+            ],
+            "timeout": 5,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {
@@ -40,6 +54,19 @@
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/posttool-agent-writer-advisory.sh"
+            ],
+            "timeout": 5
+          }
+        ]
+      },
       {
         "hooks": [
           {
@@ -117,14 +144,6 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh"
             ]
-          },
-          {
-            "type": "command",
-            "command": "bash",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/scripts/hooks/subagent-stop-writer-advisory.sh"
-            ],
-            "timeout": 5
           },
           {
             "type": "command",

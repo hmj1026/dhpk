@@ -67,6 +67,7 @@ architect role, not decided inside the task.
 | Implementation from a settled spec | `fast-worker` |
 | Review of the finished code change | `diff-review` (Standards via `code-reviewer`, Spec against the task) |
 | Document review | `doc-reviewer` |
+| Post-deploy read-only fact gathering (deployed revision, file hashes, read-only DB inventory, server log grep) | `Explore` (or the Host's read-only search agent) on a small model; the brief lists an allowlist of permitted read-only commands, the agent returns facts only, and the PASS/FAIL verdict stays in the main context; not scenario-driven live proof (for setup/trigger/expected-outcome checks use the row below); the allowlist is a brief-level constraint, not tool-enforced, so read-only DB access must come from a read-only account or the bash guard, and when the Host cannot guarantee read-only access the work stays inline in the main context |
 | Live or post-deploy verification | `smoke-tester`; `qa-executor` for QA case batches |
 
 Before any implementation dispatch for the task, small lookups whose target is
@@ -118,5 +119,7 @@ Do not claim a commit, merge, release, deployment, or other external action unle
 VERDICT: PASS | <path to full output>
 VERDICT: FAIL | <failing step> | <path to full output>
 ```
+
+When that log is delivery evidence, it must also carry a `HEAD: <40-hex sha>` line for the commit under test, printed from a clean tree before the verdict line: `echo "HEAD: $(git rev-parse HEAD)"`. The delivery gate blocks a log with no `HEAD:` line, a different sha, or a `(dirty)` mark.
 
 Read that line and open the full output only on `FAIL`. Chaining grants no authority: chain a push, a pull request, or any other external action only when the task already authorizes it. A step that needs judgment (reading review findings, choosing between fixes) ends the chain. A backgrounded chain follows the same rule as any background work: wait for its completion notification and do not block-poll it.

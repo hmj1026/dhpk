@@ -40,10 +40,8 @@ def validate_patterns(value):
     return value
 
 
-@functools.lru_cache(maxsize=8192)
-def normalize_path(path):
-    # normpath 保留雙前導斜線；政策要求重複分隔符合併後再比對本機與遠端字面路徑。
-    return posixpath.normpath(re.sub('/+', '/', path))
+# normpath 保留雙前導斜線；政策與排除覆蓋共用同一正規化，避免比對與提示分歧。
+normalize_path = verdict.normalize_path
 
 
 def match_path(path, pattern, cwd=None):
@@ -153,6 +151,12 @@ def _in_git_repo(cwd):
         cur = parent
 
 
+def _pattern_covered(pattern, exclusions):
+    # 排除帶斜線時可能只作用於單一目錄，空或點段無法靠具名排除覆蓋。
+    seg = verdict.final_segment(pattern)
+    return any('/' not in ex and (ex == '*' or (seg and ex == seg)) for ex in exclusions)
+
+
 def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
     """Judge one Read Plan: auxiliary inputs, then targets, then recursion.
 
@@ -202,13 +206,15 @@ def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
         except OSError:
             pass
     effective = DEFAULTS + patterns
-    # 排除帶斜線時可能只作用於單一目錄，不能證明覆蓋任意深度的自訂規則。
-    covered = {p for p in effective if any('/' not in ex and (ex == '*' or ex == posixpath.basename(p)) for ex in plan.exclusions)}
+    listed = plan.reader in ('rg', 'grep')
+    arguments = verdict.exclusion_arguments(syntax, effective) if listed else ''
+    inexpressible = verdict.inexpressible_patterns(syntax, effective) if listed else []
+    covered = {p for p in effective if _pattern_covered(p, plan.exclusions)}
     if plan.exclusion_proof_valid and len(covered) == len(set(effective)):
         return verdict.allow()
     # 包裝器、動態根路徑或未知 cwd 可能指向其他檔案系統，不能用本機掃描推論。
     if cwd is None or wrapped or any(t.dynamic for t in plan.targets):
-        return verdict.recursive_unproven(syntax, '', recovery and recovery.recursive)
+        return verdict.recursive_unproven(syntax, '', recovery and recovery.recursive, arguments, inexpressible)
     unresolved = set(effective) - covered if plan.exclusion_proof_valid else set(effective)
     roots = [os.path.join(cwd, t.value) for t in plan.targets] if plan.targets else [cwd]
     failure, hits, paths = scan_roots(roots, lambda path: matching_patterns(path, patterns, cwd), unresolved, plan.follow)
@@ -222,8 +228,8 @@ def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
     hint = recovery and recovery.recursive
     if hint is None and plan.reader in ('rg', 'grep') and _in_git_repo(cwd):
         hint = '%s, or target explicit non-protected files; %s.' % (
-            verdict._exclusion_clause(syntax), verdict.DIRECTORY_SEARCH)
-    return verdict.recursive_unproven(syntax, '; '.join(details), hint)
+            verdict._exclusion_clause(syntax, arguments, inexpressible), verdict.tracked_directory_search(bool(arguments)))
+    return verdict.recursive_unproven(syntax, '; '.join(details), hint, arguments, inexpressible)
 
 
 def _hit_details(hits, paths):

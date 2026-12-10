@@ -12,8 +12,12 @@ const CLI = path.join(ROOT, 'scripts', 'maintainer', 'delivery-gate.js');
 const OWNER_REPO = 'hmj1026/dhpk';
 const PR = 41;
 const HEAD = 'a'.repeat(40);
+const HEAD_LINE = `HEAD: ${HEAD}\n`;
 const TITLE = 'Retro delivery guardrails';
 const BODY = 'Delivery evidence is checked against this exact PR body.';
+const GATE_FILE = 'scripts/maintainer/delivery-gate.js';
+const FINGERPRINT_FILE = 'scripts/lib/content-fingerprint.js';
+const BOUNDED_FILESYSTEM_FILE = 'scripts/lib/bounded-filesystem.js';
 const GH_STUB = `#!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
@@ -25,7 +29,19 @@ const head = process.env.GH_HEAD || '${HEAD}';
 const body = scenario === 'non-string-body' ? null : ${JSON.stringify(BODY)};
 let pullCount = 0;
 if (scenario === 'gh-error') { process.stderr.write('API unavailable'); process.exit(1); }
-if (endpoint.includes('/pulls/${PR}')) {
+if (endpoint.includes('/contents/')) {
+  const file = endpoint.split('/contents/')[1].split('?')[0];
+  if (scenario === 'contents-fail') { process.stderr.write('gh: Not Found (HTTP 404)'); process.exit(1); }
+  if (scenario === 'contents-array') { process.stdout.write(JSON.stringify([{ name: file, sha: '${'8'.repeat(40)}' }])); process.exit(0); }
+  if (scenario === 'contents-no-sha') { process.stdout.write(JSON.stringify({ name: file })); process.exit(0); }
+  // git hash-object is the independent oracle: a matching run proves the gate's blob sha equals git's.
+  const real = require('node:child_process').execFileSync('git', ['hash-object', file],
+    { cwd: ${JSON.stringify(ROOT)}, encoding: 'utf8' }).trim();
+  const stale = (scenario === 'stale-gate-script' && file === ${JSON.stringify(GATE_FILE)}) ||
+    (scenario === 'stale-fingerprint' && file === ${JSON.stringify(FINGERPRINT_FILE)}) ||
+    (scenario === 'stale-bounded-filesystem' && file === ${JSON.stringify(BOUNDED_FILESYSTEM_FILE)});
+  process.stdout.write(JSON.stringify({ name: file, sha: stale ? '${'9'.repeat(40)}' : real }));
+} else if (endpoint.includes('/pulls/${PR}')) {
   const all = fs.readFileSync(process.env.GH_CALLS, 'utf8').trim().split('\\n')
     .map((line) => JSON.parse(line)).filter((call) => call[0] === 'api' && call[1].includes('/pulls/${PR}'));
   pullCount = all.length;
@@ -34,7 +50,7 @@ if (endpoint.includes('/pulls/${PR}')) {
   const merged = ['merge-readback', 'no-rules-merge'].includes(scenario) && fs.existsSync(process.env.GH_MERGE_MARKER);
   process.stdout.write(JSON.stringify({
     number: ${PR}, state: merged ? 'closed' : 'open', merged,
-    draft: ['draft', 'draft-conflict'].includes(scenario) || draftChanged, base: { ref: 'develop' },
+    draft: ['draft', 'draft-conflict'].includes(scenario) || draftChanged, base: { ref: scenario === 'release-base' ? 'release/x' : 'develop' },
     head: { sha: changed ? '${'b'.repeat(40)}' : head },
     title: ${JSON.stringify(TITLE)}, body,
     review_decision: 'APPROVED', mergeable: ['conflict', 'draft-conflict'].includes(scenario) ? false : true,
@@ -114,14 +130,15 @@ if (endpoint.includes('/pulls/${PR}')) {
 }
 `;
 
-function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD } = {}) {
+function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD,
+  localLogContent = `${HEAD_LINE}PASS: 372/372 test file(s) passed\n` } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-delivery-gate-'));
   const bin = path.join(directory, 'bin');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'gh'), GH_STUB, { mode: 0o755 });
   const localLog = path.join(directory, 'local.log');
   const reviewReport = path.join(directory, 'review.md');
-  fs.writeFileSync(localLog, 'focused verification completed\n');
+  fs.writeFileSync(localLog, localLogContent);
   fs.writeFileSync(reviewReport, 'APPROVE: no findings\n');
   const bodySha256 = crypto.createHash('sha256').update(BODY).digest('hex');
   const evidence = {
@@ -145,7 +162,7 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD
     GH_HEAD: prHead,
   };
   const args = [CLI, '--repo', OWNER_REPO, '--pr', String(PR), '--head', HEAD, '--evidence', evidencePath];
-  return { directory, evidencePath, callsPath, mergeMarker, env, args };
+  return { directory, evidencePath, localLog, callsPath, mergeMarker, env, args };
 }
 
 function runCli(fixture, args, env = {}) {
@@ -174,6 +191,186 @@ function withFixture(options, fn) {
   const fixture = makeFixture(options);
   try { return fn(fixture); } finally { fs.rmSync(fixture.directory, { recursive: true, force: true }); }
 }
+
+test('local log accepts the final full-suite PASS summary', () => withFixture({
+  localLogContent: `test output\n${HEAD_LINE}\nPASS: 372/372 test file(s) passed\n\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /PASS/);
+}));
+
+test('local log blocks a FAIL summary and reports its path and summary line', () => withFixture({
+  localLogContent: `test output\n${HEAD_LINE}FAIL: 2/372 test file(s) failed\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.ok(`${result.stdout}${result.stderr}`.includes(fixture.localLog));
+  assert.match(`${result.stdout}${result.stderr}`, /FAIL: 2\/372 test file\(s\) failed/);
+}));
+
+test('local log blocks a FAIL summary even if its final line later claims PASS', () => withFixture({
+  localLogContent: `${HEAD_LINE}FAIL: 2/372 test file(s) failed\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /FAIL: 2\/372 test file\(s\) failed/);
+}));
+
+test('local log blocks when its final nonempty line has no recognized summary', () => withFixture({
+  localLogContent: `${HEAD_LINE}PASS: 372/372 test file(s) passed\nverification ended\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /verification ended/);
+}));
+
+test('local log accepts a chained VERDICT PASS summary', () => withFixture({
+  localLogContent: `chained command output\n${HEAD_LINE}VERDICT: PASS | /tmp/chained.log\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('local log blocks any chained VERDICT FAIL summary even if a later line says PASS', () => withFixture({
+  localLogContent: `${HEAD_LINE}VERDICT: FAIL | tests failed | /tmp/chained.log\nVERDICT: PASS | /tmp/later.log\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(`${result.stdout}${result.stderr}`, /VERDICT: FAIL \| tests failed \| \/tmp\/chained\.log/);
+}));
+
+test('local log blocks PASS 0/0', () => withFixture({
+  localLogContent: `${HEAD_LINE}PASS: 0/0 test file(s) passed\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log blocks a PASS count mismatch', () => withFixture({
+  localLogContent: `${HEAD_LINE}PASS: 3/5 test file(s) passed\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log accepts CRLF line endings ending in a valid PASS line', () => withFixture({
+  localLogContent: `test output\r\nHEAD: ${HEAD}\r\nPASS: 372/372 test file(s) passed\r\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('local log blocks an empty or whitespace-only log', () => withFixture({
+  localLogContent: ' \n\t\n',
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log blocks the NOT RUN partial-pass summary', () => withFixture({
+  localLogContent: `${HEAD_LINE}PASS: 10/10 executed test file(s) passed (0 failed; 3 NOT RUN due to dirty-tree precondition)\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+test('local log blocks a FAIL summary with a name list and remainder suffix', () => withFixture({
+  localLogContent: `${HEAD_LINE}FAIL: 12/372 test file(s) failed: a.test.js, b.test.js (+10 more)\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+}));
+
+const OTHER_HEAD = 'b'.repeat(40);
+const SUMMARIES = Object.freeze({
+  'PASS: N/N': 'PASS: 372/372 test file(s) passed\n',
+  'VERDICT: PASS': 'VERDICT: PASS | /tmp/chained.log\n',
+});
+
+function blockedOutput(result) {
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  return `${result.stdout}${result.stderr}`;
+}
+
+for (const [form, summary] of Object.entries(SUMMARIES)) {
+  test(`local log (${form}) without a HEAD line blocks as a missing head line`, () => withFixture({
+    localLogContent: `test output\n${summary}`,
+  }, (fixture) => {
+    assert.match(blockedOutput(runGate(fixture)), /no HEAD: line/);
+  }));
+
+  test(`local log (${form}) from another commit blocks and lists both shas`, () => withFixture({
+    localLogContent: `HEAD: ${OTHER_HEAD}\n${summary}`,
+  }, (fixture) => {
+    const output = blockedOutput(runGate(fixture));
+    assert.match(output, /does not match/);
+    assert.ok(output.includes(OTHER_HEAD) && output.includes(HEAD), output);
+  }));
+
+  test(`local log (${form}) from a dirty tree blocks as dirty`, () => withFixture({
+    localLogContent: `HEAD: ${HEAD} (dirty)\n${summary}`,
+  }, (fixture) => {
+    assert.match(blockedOutput(runGate(fixture)), /dirty/);
+  }));
+
+  test(`local log (${form}) with a clean matching HEAD line passes`, () => withFixture({
+    localLogContent: `HEAD: ${HEAD}\n${summary}`,
+  }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  }));
+}
+
+test('local log with several HEAD lines blocks when any one does not match', () => withFixture({
+  localLogContent: `HEAD: ${HEAD}\nHEAD: ${OTHER_HEAD}\nHEAD: ${HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  const output = blockedOutput(runGate(fixture));
+  assert.ok(output.includes(OTHER_HEAD), output);
+}));
+
+test('local log with several matching HEAD lines passes', () => withFixture({
+  localLogContent: `HEAD: ${HEAD}\nHEAD: ${HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('local log blocks an unparsable HEAD line fail-closed', () => {
+  for (const line of [`HEAD: ${HEAD.slice(1)}`, 'HEAD: ', `HEAD: ${HEAD} (clean)`, `HEAD: ${HEAD.toUpperCase()}`]) {
+    withFixture({ localLogContent: `${line}\nPASS: 372/372 test file(s) passed\n` }, (fixture) => {
+      assert.match(blockedOutput(runGate(fixture)), /unparsable HEAD: line/, line);
+    });
+  }
+});
+
+test('an indented HEAD line is not the required head line', () => withFixture({
+  localLogContent: `  HEAD: ${HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /no HEAD: line/);
+}));
+
+test('an indented HEAD line with another sha is ignored beside a valid column-0 line', () => withFixture({
+  localLogContent: `HEAD: ${HEAD}\n    HEAD: ${OTHER_HEAD}\nPASS: 372/372 test file(s) passed\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('a CRLF log with a valid column-0 HEAD line passes', () => withFixture({
+  localLogContent: `output\r\nHEAD: ${HEAD}\r\nVERDICT: PASS | /tmp/chained.log\r\n`,
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('--help documents the HEAD line requirement for both success forms', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', timeout: 10000 });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.match(result.stdout, /"HEAD: <40-hex sha>"/);
+  assert.match(result.stdout, /"\(dirty\)"|\(dirty\)/);
+  assert.match(result.stdout, /either summary form/i);
+});
 
 test('valid current evidence and required checks pass without merging by default', () => withFixture({}, (fixture) => {
   const result = runGate(fixture);
@@ -430,16 +627,27 @@ test('merge command success without independently observed merged state stays bl
   assert.ok(fs.existsSync(fixture.mergeMarker));
 }));
 
-test('empty artifacts block and unsafe or duplicate CLI arguments never reach gh', () => withFixture({}, (fixture) => {
+test('unsafe or duplicate CLI arguments never reach gh', () => withFixture({}, (fixture) => {
   for (const args of [['--admin'], ['--repo', 'other/repo'], ['--pr', '-1'], ['--execute', '--execute']]) {
     const result = runGate(fixture, args);
     assert.notStrictEqual(result.status, 0);
     assert.deepStrictEqual(calls(fixture), []);
   }
+}));
+
+test('an empty review report blocks as invalid evidence after only the PR read and gate source lookups', () => withFixture({}, (fixture) => {
   const evidence = JSON.parse(fs.readFileSync(fixture.evidencePath, 'utf8'));
   fs.writeFileSync(evidence.review.reportPath, '  ');
-  assert.notStrictEqual(runGate(fixture).status, 0);
-  assert.deepStrictEqual(calls(fixture), []);
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(result.stderr, /^BLOCKED: invalid evidence pointer/);
+  // The staleness check (#1818) runs first, so only the PR read and the source lookups precede the evidence block.
+  assert.deepStrictEqual(calls(fixture).map((args) => args[1].replace(/\?.*$/, '')), [
+    `repos/${OWNER_REPO}/pulls/${PR}`,
+    `repos/${OWNER_REPO}/contents/${GATE_FILE}`,
+    `repos/${OWNER_REPO}/contents/${FINGERPRINT_FILE}`,
+    `repos/${OWNER_REPO}/contents/${BOUNDED_FILESYSTEM_FILE}`,
+  ]);
 }));
 
 test('--help prints usage, flags, evidence schema, and exit codes with exit 0', () => {
@@ -450,7 +658,104 @@ test('--help prints usage, flags, evidence schema, and exit codes with exit 0', 
   }
   assert.match(result.stdout, /read-only validation accepts draft PRs/i);
   assert.match(result.stdout, /--execute requires a nondraft PR/i);
+  assert.match(result.stdout, /last nonempty line/i);
+  assert.match(result.stdout, /FAIL:.*VERDICT: FAIL/i);
   assert.ok(!result.stdout.includes(ROOT), 'help must not leak the checkout path');
+});
+
+test('a gate source that differs from the base branch blocks before any other validation, with and without --execute', () => {
+  for (const [scenario, file] of [
+    ['stale-gate-script', GATE_FILE],
+    ['stale-fingerprint', FINGERPRINT_FILE],
+    ['stale-bounded-filesystem', BOUNDED_FILESYSTEM_FILE],
+  ]) {
+    for (const extra of [[], ['--execute']]) {
+      withFixture({ scenario }, (fixture) => {
+        const result = runGate(fixture, extra);
+        const output = `${result.stdout}${result.stderr}`;
+        assert.strictEqual(result.status, 2, `${scenario}: ${output}`);
+        assert.match(result.stderr, /^BLOCKED: /);
+        assert.ok(output.includes(file), `${scenario} must name ${file}`);
+        assert.ok(output.includes('9'.repeat(40)), `${scenario} must show the base sha`);
+        assert.match(output, /[a-f0-9]{40}/);
+        assert.match(output, /synced with the base branch/);
+        const all = calls(fixture);
+        assert.ok(!all.some((args) => args[0] === 'pr'), `${scenario} must not reach pr commands`);
+        assert.ok(!all.some((args) => args[0] === 'api' && /check-runs|protection|compare/.test(args[1])),
+          `${scenario} must stop before other validation`);
+        assert.ok(!fs.existsSync(fixture.mergeMarker));
+      });
+    }
+  }
+});
+
+test('a failed or sha-less contents lookup blocks closed', () => {
+  for (const scenario of ['contents-fail', 'contents-no-sha']) {
+    withFixture({ scenario }, (fixture) => {
+      const result = runGate(fixture, ['--execute']);
+      assert.strictEqual(result.status, 2, `${scenario}: ${result.stdout}${result.stderr}`);
+      assert.match(result.stderr, /^BLOCKED: /);
+      assert.ok(result.stderr.includes(GATE_FILE), `${scenario} must name the file`);
+      assert.ok(!fs.existsSync(fixture.mergeMarker));
+    });
+  }
+});
+
+test('a directory-style (array) contents response blocks closed', () => withFixture({ scenario: 'contents-array' }, (fixture) => {
+  const result = runGate(fixture, ['--execute']);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(result.stderr, /^BLOCKED: gate source is stale or unverifiable/);
+  assert.ok(!fs.existsSync(fixture.mergeMarker));
+}));
+
+test('the contents lookup uses the PR base ref, URL-encoded', () => withFixture({ scenario: 'release-base' }, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  const endpoints = calls(fixture).filter((args) => args[0] === 'api').map((args) => args[1]);
+  for (const file of [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE]) {
+    assert.ok(endpoints.includes(`repos/${OWNER_REPO}/contents/${file}?ref=release%2Fx`), `missing encoded lookup for ${file}`);
+  }
+}));
+
+test('matching gate sources look up all checked files on the PR base ref and still pass', () => withFixture({}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  const endpoints = calls(fixture).filter((args) => args[0] === 'api').map((args) => args[1]);
+  for (const file of [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE]) {
+    assert.ok(endpoints.includes(`repos/${OWNER_REPO}/contents/${file}?ref=develop`), `missing lookup for ${file}`);
+  }
+}));
+
+test('GATE_SOURCES matches the full repo-internal require.cache closure when required', () => {
+  const probe = `
+    const path = require('node:path');
+    const gate = require(${JSON.stringify(CLI)});
+    const root = ${JSON.stringify(ROOT)};
+    const loaded = Object.keys(require.cache)
+      .map((file) => path.relative(root, file).split(path.sep).join('/'))
+      .filter((rel) => rel && !rel.startsWith('..') && !path.isAbsolute(rel) && !rel.split('/').includes('node_modules'));
+    process.stdout.write(JSON.stringify({ GATE_SOURCES: gate.GATE_SOURCES, loaded }));
+  `;
+  const result = spawnSync(process.execPath, ['-e', probe], { cwd: ROOT, encoding: 'utf8', timeout: 10000 });
+  assert.strictEqual(result.status, 0, `requiring delivery-gate.js must not run CLI or fail: ${result.stderr}`);
+  assert.strictEqual(result.stderr, '', `requiring delivery-gate.js must not write to stderr: ${result.stderr}`);
+  const { GATE_SOURCES, loaded } = JSON.parse(result.stdout);
+  assert.ok(Array.isArray(GATE_SOURCES), 'GATE_SOURCES must be exported as an array');
+  const gateSet = new Set(GATE_SOURCES);
+  const loadedSet = new Set(loaded);
+  assert.strictEqual(GATE_SOURCES.length, gateSet.size, 'GATE_SOURCES must not contain duplicates');
+  const missingFromGateSources = loaded.filter((file) => !gateSet.has(file)).sort();
+  const extraInGateSources = GATE_SOURCES.filter((file) => !loadedSet.has(file)).sort();
+  assert.deepStrictEqual(
+    { missingFromGateSources, extraInGateSources },
+    { missingFromGateSources: [], extraInGateSources: [] },
+    `GATE_SOURCES must match repo-internal require.cache closure: missing=[${missingFromGateSources.join(', ')}], extra=[${extraInGateSources.join(', ')}]`,
+  );
+});
+
+test('--help documents the base-branch staleness check', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', timeout: 10000 });
+  assert.match(result.stdout, /synced with the base branch/);
 });
 
 run('maintainer-delivery-gate');

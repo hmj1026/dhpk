@@ -11,15 +11,16 @@ them; optional events are not registered by default and are not silently active.
 
 | Event | Script | Deterministic responsibility |
 |---|---|---|
+| `PreToolUse(Agent\|Task)` | `pretool-agent-model-floor.sh` | refuse a `fast-worker`, `qa-executor`, or `smoke-tester` dispatch whose explicit `model` is not `sonnet`, `opus`, or `fable`, and name the fix; an absent `model` passes; enabled for standard and strict, suppressed by minimal; hosts without PreToolUse Agent matching report it as UNAVAILABLE and keep only the prose floor in `rules/model-economics.md` |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `pre-edit-guard.sh` | protected-path and secret safety |
 | `PreToolUse(Edit\|Write\|MultiEdit)` | `validation-diagnostics.js` | pause native edits after repeated validation failures when a project opts into `block` |
 | `PreToolUse(Bash)` | `pre-bash-dispatch.sh` | shell safety plus Git branch-safety gates |
 | `PostToolUse(Bash)` | `validation-diagnostics.js` | record validation passes and correlated successful read-only recovery evidence |
+| `PostToolUse(Agent\|Task)` | `posttool-agent-writer-advisory.sh` | attach coordinator-only advice when a configured writer returns and the checked worktree is dirty; check the isolated worktree path when the tool response provides one, otherwise the coordinator cwd, and skip background agent launches; enabled for standard and strict, suppressed by minimal |
 | `PostToolUseFailure(Bash)` | `validation-diagnostics.js` | latch repeated validation failures; advisory by default, optionally edit-blocking |
 | `SessionStart` | `session-start.sh` | core dispatch delta (at most 6 lines); stack module validation and activation run in the dhpk-stacks SessionStart hook |
 | `SubagentStop` | `validation-diagnostics.js` | clean up the stopped subagent's validation-diagnostics state; ignored for the main session |
 | `SubagentStop` | `subagent-stop-verify.sh` | clean up stopped fast-worker liveness state; append each subagent's model (last transcript assistant model) and effort (hook-input value, may be session-level) to `.claude/artifacts/sessions/subagent-dispatch.jsonl` with no output |
-| `SubagentStop` | `subagent-stop-writer-advisory.sh` | advise the orchestrator through additionalContext when a writer stops with uncommitted or untracked changes; enabled for standard and strict, suppressed by minimal |
 
 `session-start.sh` prints one fixed core dispatch delta: at
 most 6 static lines that state only the rules that differ from the defaults and
@@ -27,8 +28,9 @@ link to `rules/model-economics.md`, without restating its tier table. It does no
 create snapshots, probe Docker, inspect install health, or emit any other
 orchestration advice.
 
-The advisory uses one git status call under a five-second event timeout.
-Hosts without SubagentStop report this capability as UNAVAILABLE.
+The writer advisory uses one git status call under a five-second PostToolUse
+Agent/Task timeout. Hosts without PostToolUse Agent/Task matching report this
+capability as UNAVAILABLE.
 
 ## Credential read protection
 
@@ -83,9 +85,19 @@ multiple heredocs on one line, and continued body lines fail closed. Commands
 and protected write targets around the heredoc remain subject to their gates.
 For recursive searches, use `rg --glob '!pattern'` or `grep --exclude='pattern'`
 for every default and custom protected pattern, or target explicit
-non-protected files. A wildcard or dynamic target blocks as an ambiguous read
-target; name the files literally, or search a directory with
-`git grep -n PATTERN -- <directory>`. Hints name only shell forms, never an
+non-protected files. When a directory tree is too large to scan within the
+bounds, the block message lists the exact exclusion arguments for the default
+and configured patterns, each by its final path segment, so they can be pasted
+as written. The list is omitted, and the generic clause shown instead, when it
+exceeds 1200 characters or when any pattern's normalized final segment is
+empty or a dot segment (for example `/` or `a/..`), is only wildcards
+(for example `secrets/**`), or contains control characters; the message then names
+the patterns that cannot be expressed as an exclusion argument, and the caller
+targets explicit non-protected files. A wildcard or dynamic target blocks as an
+ambiguous read target; name the files literally, or search a directory with
+`git grep -n PATTERN -- <directory>` (tracked files only; untracked directories
+need the exclusion arguments, or an exclusion for every pattern when the list is
+omitted). Hints name only shell forms, never an
 agent tool that the session may not have.
 
 ### Git reads

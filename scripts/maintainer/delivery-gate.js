@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -14,6 +15,8 @@ Read-only validation accepts draft PRs and reports their status; --execute requi
 Mark a draft PR ready before running with --execute.
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
+Validation first blocks when this script, scripts/lib/content-fingerprint.js, or scripts/lib/bounded-filesystem.js differs from the PR base branch on GitHub;
+run the gate from a checkout synced with the base branch (a PR that edits the gate is gated from such a checkout).
 
 Flags:
   --repo      GitHub owner/name
@@ -30,7 +33,12 @@ Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals 
   local     {headSha, status: "PASS", command, logPath}
   review    {headSha, status: "APPROVE", reviewers: [non-empty strings], reportPath}
   metadata  {title, bodySha256: 64 hex characters}
-  logPath and reportPath are non-empty files, resolved relative to the evidence file.
+  local.logPath's last nonempty line must be exactly "PASS: N/N test file(s) passed" (N >= 1, both counts equal)
+  or "VERDICT: PASS", which may be followed by " | <path>". Any "FAIL: ..." test summary or "VERDICT: FAIL" blocks.
+  Partial or skipped-run PASS summaries are not accepted. Paths are resolved relative to the evidence file.
+  With either summary form, the log must also contain at least one "HEAD: <40-hex sha>" line; every such line
+  must carry --head, and none may end with " (dirty)". tests/run-all.js prints it; a VERDICT: PASS chain prints
+  it itself from a clean tree (echo "HEAD: $(git rev-parse HEAD)"). An unparsable HEAD: line blocks.
 
 Exit codes:
   0  PASS (read-only validation, or merge confirmed)
@@ -95,6 +103,44 @@ function nonempty(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function verifyLocalLog(logPath, evidencePath, expectedHead) {
+  const resolved = path.resolve(path.dirname(path.resolve(evidencePath)), logPath);
+  let contents;
+  try {
+    requireGate(fs.statSync(resolved).isFile(), 'local log is not a file');
+    contents = fs.readFileSync(resolved, 'utf8');
+  } catch {
+    throw new Error(`invalid local log pointer: ${resolved}`);
+  }
+
+  const lines = contents.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const failure = lines.find((line) => /^FAIL: \d+\/\d+ test file\(s\) failed(?:: .+)?$/.test(line) ||
+    line === 'VERDICT: FAIL' || line.startsWith('VERDICT: FAIL | '));
+  if (failure) throw new Error(`local log reports failure: ${resolved}: ${failure}`);
+
+  const summary = lines.at(-1) || '<empty>';
+  const fullSuitePass = /^PASS: ([1-9]\d*)\/\1 test file\(s\) passed$/.test(summary);
+  const verdictPass = /^VERDICT: PASS(?: \| .+)?$/.test(summary);
+  requireGate(fullSuitePass || verdictPass, `local log has no recognized success summary: ${resolved}: ${summary}`);
+  requireLogHead(contents.split(/\r?\n/), expectedHead, resolved);
+}
+
+// Binds the log to the head commit (#1826): the runner (or the chaining command) prints
+// "HEAD: <sha>" or "HEAD: <sha> (dirty)"; any HEAD: line that is not exactly one of those blocks.
+// Only raw lines with HEAD: at column 0 count; an indented one (nested test output) is ignored.
+function requireLogHead(lines, expectedHead, resolved) {
+  const headLines = lines.filter((line) => line.startsWith('HEAD:'));
+  requireGate(headLines.length > 0,
+    `local log has no HEAD: line: ${resolved}; the log must print "HEAD: <sha>" from a clean tree (e.g. echo "HEAD: $(git rev-parse HEAD)")`);
+  for (const line of headLines) {
+    const match = /^HEAD: ([a-f0-9]{40})( \(dirty\))?$/.exec(line);
+    requireGate(match !== null, `local log has an unparsable HEAD: line: ${resolved}: ${line}`);
+    requireGate(match[1] === expectedHead,
+      `local log HEAD ${match[1]} does not match the expected head ${expectedHead}: ${resolved}; rerun the tests on the expected head`);
+    requireGate(match[2] === undefined, `local log was produced from a dirty tree: ${resolved}: ${line}; commit first, then rerun the tests`);
+  }
+}
+
 function evidenceFor(opts) {
   let evidence;
   try { evidence = JSON.parse(fs.readFileSync(opts['--evidence'], 'utf8')); }
@@ -106,13 +152,13 @@ function evidenceFor(opts) {
   requireGate(local && local.headSha === head && local.status === 'PASS' && nonempty(local.command), 'invalid local evidence');
   requireGate(review && review.headSha === head && review.status === 'APPROVE' &&
     Array.isArray(review.reviewers) && review.reviewers.length > 0 && review.reviewers.every(nonempty), 'invalid review evidence');
-  for (const pointer of [local.logPath, review.reportPath]) {
-    requireGate(nonempty(pointer), 'missing evidence pointer');
-    const resolved = path.resolve(path.dirname(path.resolve(opts['--evidence'])), pointer);
-    try {
-      requireGate(fs.statSync(resolved).isFile() && fs.readFileSync(resolved).toString().trim().length > 0, 'empty evidence pointer');
-    } catch { throw new Error('invalid evidence pointer'); }
-  }
+  requireGate(nonempty(local.logPath), 'missing evidence pointer');
+  verifyLocalLog(local.logPath, opts['--evidence'], head);
+  requireGate(nonempty(review.reportPath), 'missing evidence pointer');
+  const resolvedReport = path.resolve(path.dirname(path.resolve(opts['--evidence'])), review.reportPath);
+  try {
+    requireGate(fs.statSync(resolvedReport).isFile() && fs.readFileSync(resolvedReport, 'utf8').trim().length > 0, 'empty evidence pointer');
+  } catch { throw new Error('invalid evidence pointer'); }
   requireGate(evidence.metadata && nonempty(evidence.metadata.title) &&
     /^[a-f0-9]{64}$/.test(evidence.metadata.bodySha256), 'invalid metadata evidence');
   return evidence;
@@ -190,9 +236,43 @@ function checkHosted(repo, head, required) {
   }
 }
 
+// The gate's own sources; a checkout behind the base branch would apply old rules silently (#1818).
+const GATE_SOURCES = Object.freeze([
+  'scripts/maintainer/delivery-gate.js',
+  'scripts/lib/content-fingerprint.js',
+  'scripts/lib/bounded-filesystem.js',
+]);
+
+function gitBlobSha(file) {
+  const bytes = fs.readFileSync(file);
+  return crypto.createHash('sha1').update(Buffer.concat([Buffer.from(`blob ${bytes.length}\0`), bytes])).digest('hex');
+}
+
+function baseBlobSha(repo, file, baseRef) {
+  try { return api(`repos/${repo}/contents/${file}?ref=${encodeURIComponent(baseRef)}`)?.sha ?? null; } catch { return null; }
+}
+
+// Hashed once at process start so the --execute re-validation compares the code that was loaded, not later disk state.
+let loadedGateShas = null;
+
+function loadGateShas() {
+  loadedGateShas = Object.fromEntries(GATE_SOURCES.map((file) => [file, gitBlobSha(path.join(__dirname, '..', '..', file))]));
+}
+
+function requireCurrentGate(repo, baseRef) {
+  requireGate(nonempty(baseRef), 'PR base ref unavailable; cannot verify the gate is current');
+  for (const file of GATE_SOURCES) {
+    const local = loadedGateShas[file];
+    const remote = baseBlobSha(repo, file, baseRef);
+    requireGate(typeof remote === 'string' && remote === local,
+      `gate source is stale or unverifiable: ${file} (local blob ${local}, ${baseRef} blob ${remote ?? 'unavailable'}); run the gate from a checkout synced with the base branch`);
+  }
+}
+
 function validate(opts) {
-  const evidence = evidenceFor(opts);
   const pull = pullFor(opts);
+  requireCurrentGate(opts['--repo'], pull?.base?.ref);
+  const evidence = evidenceFor(opts);
   requireGate(pull?.number === Number(opts['--pr']) && pull.state === 'open' && pull.merged === false &&
     pull.base?.ref === 'develop', 'PR must be OPEN targeting develop');
   requireGate(pull.draft === true || pull.draft === false, 'PR draft status unavailable');
@@ -224,6 +304,7 @@ function main() {
     return;
   }
   const opts = options(process.argv.slice(2));
+  if (!opts['--print-metadata']) loadGateShas();
   if (opts['--print-metadata']) {
     const pull = pullFor(opts);
     requireGate(typeof pull?.body === 'string', 'PR body is not a string');
@@ -245,7 +326,11 @@ function main() {
   console.log(`PASS: merged head ${opts['--head']}; merge commit ${observed.merge_commit_sha}`);
 }
 
-try { main(); } catch (error) {
-  console.error(`BLOCKED: ${error.message}`);
-  process.exitCode = 2;
+module.exports = { GATE_SOURCES };
+
+if (require.main === module) {
+  try { main(); } catch (error) {
+    console.error(`BLOCKED: ${error.message}`);
+    process.exitCode = 2;
+  }
 }

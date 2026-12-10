@@ -12,6 +12,7 @@ const { checkFiles, main, PLANNER_MARKER } = require('../scripts/ci/validate-js-
 
 const ROOT = path.join(__dirname, '..');
 const RUNTIME_GUIDANCE_MARKER = 'dhpk:runtime-guidance-test';
+const HARNESS_TAIL = "const { run } = require('./_lib/tinytest');\nrun('fixture');\n";
 
 function fixture(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-js-guardrails-'));
@@ -45,7 +46,7 @@ function runtimeGuidanceErrors(source) {
 }
 
 const planner = (body) => `'use strict';\n// ${PLANNER_MARKER}\nconst fs = require('node:fs');\n${body}\n`;
-const runtimeGuidance = (body) => `'use strict';\n// ${RUNTIME_GUIDANCE_MARKER}\nconst fs = require('node:fs');\n${body}\n`;
+const runtimeGuidance = (body) => `'use strict';\n// ${RUNTIME_GUIDANCE_MARKER}\nconst fs = require('node:fs');\n${body}\n${HARNESS_TAIL}`;
 
 test('the real repository satisfies the JavaScript guardrails', () => {
   const result = main(ROOT);
@@ -151,7 +152,7 @@ test('unmarked tests may read fixture or package files directly', () => {
     "'use strict';",
     "const fs = require('node:fs');",
     "fs.readFileSync('fixture.json', 'utf8');",
-    '',
+    HARNESS_TAIL,
   ].join('\n')), []);
 });
 
@@ -159,7 +160,7 @@ test('a test file may not hard-code the current root package version', () => {
   const currentVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const root = fixture({
     'package.json': JSON.stringify({ version: currentVersion }),
-    'tests/current-version.test.js': `const expected = '${currentVersion}';\n`,
+    'tests/current-version.test.js': `const expected = '${currentVersion}';\n${HARNESS_TAIL}`,
   });
   try {
     const errors = checkFiles(root, ['tests/current-version.test.js']);
@@ -174,7 +175,7 @@ test('a test file may read the current version from package.json', () => {
   const currentVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const root = fixture({
     'package.json': JSON.stringify({ version: currentVersion }),
-    'tests/current-version.test.js': "const expected = require('../package.json').version;\n",
+    'tests/current-version.test.js': `const { run } = require('./_lib/tinytest');\nconst expected = require('../package.json').version;\nrun('fixture');\n`,
   });
   try {
     assert.deepStrictEqual(checkFiles(root, ['tests/current-version.test.js']), []);
@@ -187,7 +188,7 @@ test('a current-version fixture is allowed only on its explicitly marked line', 
   const currentVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const root = fixture({
     'package.json': JSON.stringify({ version: currentVersion }),
-    'tests/historical-version.test.js': `const historicalFixture = '${currentVersion}'; // dhpk:historical-version-fixture\n`,
+    'tests/historical-version.test.js': `const historicalFixture = '${currentVersion}'; // dhpk:historical-version-fixture\n${HARNESS_TAIL}`,
   });
   try {
     assert.deepStrictEqual(checkFiles(root, ['tests/historical-version.test.js']), []);
@@ -203,7 +204,7 @@ test('a historical fixture exemption does not hide an unannotated current versio
     'tests/version-fixture.test.js': [
       "const historicalFixture = '0.66.5'; // dhpk:historical-version-fixture",
       `const currentVersion = '${currentVersion}';`,
-      '',
+      HARNESS_TAIL,
     ].join('\n'),
   });
   try {
@@ -214,6 +215,134 @@ test('a historical fixture exemption does not hide an unannotated current versio
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+function harnessErrorsFor(files) {
+  const root = fixture({ 'package.json': JSON.stringify({ version: '9.9.9-fixture' }), ...files });
+  try {
+    return checkFiles(root, Object.keys(files));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const TINYTEST_REQUIRE = "const { test, run, assert } = require('./_lib/tinytest');";
+
+test('a top-level test file without the tinytest harness is rejected with the fix hints', () => {
+  const errors = harnessErrorsFor({ 'tests/foo.test.js': "const assert = require('node:assert');\nassert.ok(true);\n" });
+  assert.strictEqual(errors.length, 1, errors.join('\n'));
+  assert.ok(errors[0].startsWith('tests/foo.test.js:'), errors[0]);
+  assert.ok(errors[0].includes("require('./_lib/tinytest')"), errors[0]);
+  assert.ok(errors[0].includes("run('<suite-name>')"), errors[0]);
+  assert.ok(errors[0].includes('node tests/run-all.js tests/foo.test.js'), errors[0]);
+});
+
+test('a top-level test file that requires tinytest but never calls run is rejected', () => {
+  const errors = harnessErrorsFor({ 'tests/foo.test.js': `${TINYTEST_REQUIRE}\ntest('a', () => assert.ok(true));\n` });
+  assert.strictEqual(errors.length, 1, errors.join('\n'));
+  assert.ok(errors[0].startsWith('tests/foo.test.js:'), errors[0]);
+});
+
+test('a run call or tinytest require that appears only in comments is rejected', () => {
+  const lineComments = harnessErrorsFor({
+    'tests/foo.test.js': `${TINYTEST_REQUIRE}\n// run('x');\n`,
+    'tests/bar.test.js': "// const { run } = require('./_lib/tinytest');\nrun('x');\n",
+  });
+  assert.strictEqual(lineComments.length, 2, lineComments.join('\n'));
+  const blockComment = harnessErrorsFor({
+    'tests/baz.test.js': `${TINYTEST_REQUIRE}\n/*\nrun('x');\n*/\n`,
+  });
+  assert.strictEqual(blockComment.length, 1, blockComment.join('\n'));
+});
+
+test('a compliant top-level test file is accepted', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'tests/foo.test.js': `${TINYTEST_REQUIRE}\ntest('a', () => assert.ok(true));\nrun('foo');\n`,
+    'tests/bar.test.js': "const { run } = require(\"./_lib/tinytest\");\nrun(\"bar\")\n",
+  }), []);
+});
+
+test('test files outside the top-level tests directory are not checked for the harness', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'tests/_lib/helper.js': "'use strict';\n",
+    'tests/on-demand/x.test.js': "'use strict';\n",
+    'scripts/foo.test.js': "'use strict';\n",
+  }), []);
+});
+
+const DISTRIBUTION_HEAD_BEFORE_FIX = [
+  "'use strict';",
+  '',
+  "const fs = require('node:fs');",
+  "const { makeTempDir, sweepOnExit } = require('./_lib/temp-dir');",
+  '',
+  '// A successful preview without --output intentionally leaves its reported',
+  '// dhpk-preview-output-* directory for the caller (issue #1323); tests that only',
+  '// remove `output` rely on this sweep for the parent. See temp-dir.js.',
+  "sweepOnExit(['dhpk-preview-output-']);",
+  "const os = require('node:os');",
+  "const path = require('node:path');",
+  "const { execFileSync, spawnSync } = require('node:child_process');",
+  "const { test, run, assert } = require('./_lib/tinytest');",
+  "run('fixture');",
+  '',
+].join('\n');
+
+const DISTRIBUTION_HEAD_TODAY = [
+  "'use strict';",
+  '',
+  "const fs = require('node:fs');",
+  '// The harness sets the temp root of a direct run, so it loads before',
+  '// sweepOnExit reads that root.',
+  "const { test, run, assert } = require('./_lib/tinytest');",
+  "const { makeTempDir, sweepOnExit } = require('./_lib/temp-dir');",
+  '',
+  '// A successful preview without --output intentionally leaves its reported',
+  '// dhpk-preview-output-* directory for the caller (issue #1323); tests that only',
+  '// remove `output` rely on this sweep for the parent. See temp-dir.js.',
+  "sweepOnExit(['dhpk-preview-output-']);",
+  "const os = require('node:os');",
+  "run('fixture');",
+  '',
+].join('\n');
+
+test('a relative require above the harness is rejected naming the module and the fix', () => {
+  const errors = harnessErrorsFor({ 'tests/dhpk-distribution.test.js': DISTRIBUTION_HEAD_BEFORE_FIX });
+  assert.strictEqual(errors.length, 1, errors.join('\n'));
+  assert.ok(errors[0].startsWith('tests/dhpk-distribution.test.js:'), errors[0]);
+  assert.ok(errors[0].includes('./_lib/temp-dir'), errors[0]);
+  assert.ok(errors[0].includes("move the require('./_lib/tinytest') above it"), errors[0]);
+  assert.ok(errors[0].includes('temp root'), errors[0]);
+});
+
+test('the same file with the harness require first is accepted', () => {
+  assert.deepStrictEqual(harnessErrorsFor({ 'tests/dhpk-distribution.test.js': DISTRIBUTION_HEAD_TODAY }), []);
+});
+
+test('node: and bare package requires above the harness are accepted', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'tests/foo.test.js': `const fs = require('node:fs');\nconst pkg = require('some-package');\nconst os = require('os');\n${TINYTEST_REQUIRE}\nrun('foo');\n`,
+  }), []);
+});
+
+test('a ../ require above the harness is rejected', () => {
+  const errors = harnessErrorsFor({
+    'tests/foo.test.js': `const lib = require('../scripts/lib/thing');\n${TINYTEST_REQUIRE}\nrun('foo');\n`,
+  });
+  assert.strictEqual(errors.length, 1, errors.join('\n'));
+  assert.ok(errors[0].includes('../scripts/lib/thing'), errors[0]);
+});
+
+test('a relative require above the harness that sits in a comment is ignored', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'tests/foo.test.js': `// const x = require('./_lib/temp-dir');\n/*\nconst y = require('../scripts/y');\n*/\n${TINYTEST_REQUIRE}\nrun('foo');\n`,
+  }), []);
+});
+
+test('a relative require below the harness is accepted', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'tests/foo.test.js': `${TINYTEST_REQUIRE}\nconst t = require('./_lib/temp-dir');\nrun('foo');\n`,
+  }), []);
 });
 
 run('validate-js-guardrails');

@@ -6,8 +6,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { makeTempDir } = require('./_lib/temp-dir');
 const { test, run, assert } = require('./_lib/tinytest');
+const { makeTempDir } = require('./_lib/temp-dir');
 
 const root = path.resolve(__dirname, '..');
 const reader = require(path.join(root, 'scripts', 'lib', 'transcript-reader.js'));

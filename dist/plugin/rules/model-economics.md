@@ -13,6 +13,7 @@ Live model IDs, timeouts, and Codex projections are owned by `agents/*.md`, `man
 | `Explore` / `docs-lookup` | haiku @ low | Read-only search and lookup. |
 | `quick-worker` | haiku @ medium | Mechanical edits passing the admission gate in `agents/quick-worker.md`; do not pass `model: haiku` to a `fast-worker` dispatch. |
 | `fast-worker` / `tdd-guide` / `doc-updater` / `refactor-cleaner` / `build-resolver` | sonnet @ medium | Standard scoped implementation and verification. |
+| `qa-executor` / `smoke-tester` | sonnet @ medium | They issue PASS/FAIL/BLOCKED verdicts; do not pass `model: haiku` to these dispatches. |
 | `code-reviewer` / `database-reviewer` / `frontend-reviewer` / `migration-reviewer` / `silent-failure-hunter` | sonnet @ medium | Advisory read-only reviews; escalate only on concrete high-risk triggers. |
 | `security-reviewer` | sonnet @ high | Advisory read-only security review. |
 | `doc-reviewer` | haiku @ medium | Advisory read-only documentation review. |

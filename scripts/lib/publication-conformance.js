@@ -6,7 +6,7 @@
 
 const { findInternalPathReferences } = require('./public-plugin-paths');
 const { unquote } = require('./agent-frontmatter');
-const { checkDirectoryPluginReport } = require('./directory-plugin-conformance');
+const { checkDirectoryPluginReport, DIRECTORY_FILE_LIMIT, FILE_BUDGET_REMEDY } = require('./directory-plugin-conformance');
 
 const MANIFEST_PATHS = Object.freeze(['plugin.json', '.codex-plugin/plugin.json']);
 const CLAUDE_VALIDATE_TIMEOUT_MS = 120000;
@@ -149,15 +149,14 @@ const DIRECTORY_FORBIDDEN_PREFIXES = Object.freeze(['docs/', '.github/', 'script
 // Shared library that runtime scripts require, so it ships although it sits under scripts/ci/.
 const DIRECTORY_RUNTIME_LIBRARY = 'scripts/ci/_lib/';
 // Claude holds a package over 512 files, or with a non-image file over 256 KiB, for manual review.
-const DIRECTORY_MAX_FILES = 512;
 const DIRECTORY_MAX_FILE_BYTES = 256 * 1024;
 const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|svg|ico|bmp)$/i;
 const DIRECTORY_URL_FIELDS = Object.freeze(['homepage', 'repository']);
 
 function sizeErrors(files) {
   const errors = [];
-  if (files.size > DIRECTORY_MAX_FILES) {
-    errors.push(`Directory Plugin has ${files.size} files; Claude holds packages over ${DIRECTORY_MAX_FILES} files for review`);
+  if (files.size > DIRECTORY_FILE_LIMIT) {
+    errors.push(`Directory Plugin has ${files.size} files; Claude holds packages over ${DIRECTORY_FILE_LIMIT} files for review; ${FILE_BUDGET_REMEDY}`);
   }
   for (const [file, bytes] of files) {
     if (!IMAGE_FILE.test(file) && bytes.length > DIRECTORY_MAX_FILE_BYTES) {

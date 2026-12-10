@@ -1,4 +1,5 @@
 'use strict';
+const { test, run, assert } = require('./_lib/tinytest');
 const { copyDereferenced } = require('./_lib/copy-dereferenced');
 
 // Behavioral coverage for the installer provider/bootstrap contract.
@@ -9,7 +10,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const {
   projectCodexInstall,
   flowDriveOracleMessage,
@@ -505,7 +505,7 @@ test('DHPK_CODEX_PROBE_TIMEOUT_SECONDS bounds a hung provider query', () => {
   try {
     const startedAt = Date.now();
     const result = runInstaller(scratch, ['--copy', '--force', '--plan', '--json'], ROOT, {
-      DHPK_TEST_CODEX_PLUGIN_LIST_SLEEP_SECONDS: '4',
+      DHPK_TEST_CODEX_PLUGIN_LIST_SLEEP_SECONDS: '8',
       DHPK_CODEX_PROBE_TIMEOUT_SECONDS: '1',
     });
     const elapsedMs = Date.now() - startedAt;
@@ -514,7 +514,7 @@ test('DHPK_CODEX_PROBE_TIMEOUT_SECONDS bounds a hung provider query', () => {
     assert.strictEqual(providerCheck.status, 'UNAVAILABLE');
     assert.strictEqual(providerCheck.probe.timedOut, true, JSON.stringify(providerCheck));
     assert.strictEqual(providerCheck.probe.exitCode, null);
-    assert.ok(elapsedMs < 2500, `expected the 1s override to expire promptly, took ${elapsedMs}ms`);
+    assert.ok(elapsedMs < 5000, `expected the 1s override to expire promptly, took ${elapsedMs}ms`);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

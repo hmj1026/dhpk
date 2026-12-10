@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.93.0",
+  "sourceVersion": "0.94.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "5f8d4e6b7dace55ac019c439ca78290fbee9af29842c3b168dc56218ddeb1868"
+      "sha256": "041bfa71b97a1f6ff039b49fa3c8bcb6d072f49225a932abf3a008ef0475c456"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "2fd813cd9742b5816fe488ff96424642f5869f6bab8d3abca77691934c7d1429"
+      "sha256": "bad882939a819de6b5339dd1669d80bb5deca08629ecc868eb8340272e536ce7"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "fc9a06aaed012347c710b900f4e51634a0ea866d9829c35347419f4e014b64be"
+      "sha256": "b44d575b706a363f04f399ce1bbef03be04917ea99f2773ed9f6e7e2e0426a9e"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "e46c7d7cb2279066d669cd41d37e6ab5c65c7e0a15b9f6675b29dbd54076536c"
+      "sha256": "dafd607e5e5136951fb4023cd386388e05aac65610d4bf50ec8f82d45565adf6"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -132,7 +132,7 @@
     },
     {
       "path": "agents/qa-executor.md",
-      "sha256": "c077824b691ea838c13ded2d731a006631663bcfc959f0f841b192b2c299fa6d"
+      "sha256": "3466f38ad520ffe2cbaf3218cd978fa422f75c34477745e7713444319b9ffdfd"
     },
     {
       "path": "agents/quick-worker.md",
@@ -152,7 +152,7 @@
     },
     {
       "path": "agents/smoke-tester.md",
-      "sha256": "a68d1e2b58822bd18bde2393dab6f6157b67bf4766960ff5ddc2590cca5bac1f"
+      "sha256": "038a693ec926a668d9a09ba4a08b694eb646b15951ec77d2cc7ffffd095bb702"
     },
     {
       "path": "agents/tdd-guide.md",
@@ -328,7 +328,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/INDEX.md",
-      "sha256": "96e2bdb86909f3b10e7c941c0d7632fef5d7b9519e901f0c21fcc925a3e4373a"
+      "sha256": "12b3f1ab397f6a442d9173fad0bdd70cd8743ed5a07b778458866c1b5bdf7947"
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
@@ -412,7 +412,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/qa-executor.md",
-      "sha256": "7017c184623d25e45851352df03e2b8250031ae0083c2584789a9ba199dc4940"
+      "sha256": "fe5eb4c05b0ad2069d47b33e84470adcc5fc911fdd5985152e78fe2e11c67844"
     },
     {
       "path": "com.anthropic.claude-code/agents/quick-worker.md",
@@ -432,7 +432,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/smoke-tester.md",
-      "sha256": "0474639b10eb9ff83b03c69c98833d7b725eee00861b7757d8f4a17e09636587"
+      "sha256": "a4776722882209d5e5baccb2f6b2048fc5ace5ca3ea46cb7a9f868ef18eaf82f"
     },
     {
       "path": "com.anthropic.claude-code/agents/tdd-guide.md",
@@ -452,7 +452,7 @@
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
-      "sha256": "c92fd90e54ac022508866c45055d6e676b31717514d5e6a29b10845571c38e46"
+      "sha256": "1a4de3240a6b1e14b2adaf2beca6115c140e776472bae289242fc01f1d25a083"
     },
     {
       "path": "com.anthropic.claude-code/hooks/default-events.json",
@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "5ece62ba05b6c48c270f395f1be37698634609ef332dfd112558e6b1968c7d92"
+      "sha256": "68d7109d16da3bcb0a70e63c1384ddade7121a6960e7c51bc614ff212760832d"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -504,7 +504,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
-      "sha256": "00fd93ef7beb5d51012bdf1a44c7e9f56158e4d302355a2a73cdf75c35cfe5a0"
+      "sha256": "93e35d3c09e06211e74d0459bed55d1f2b65ff5302895bba427fbdf6bcda8420"
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
@@ -628,7 +628,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_git.py",
-      "sha256": "25ee00d60236eadc8494a040178d619ad7e5cbfce52b10be9a97ea6ff999ea80"
+      "sha256": "30b7788451a955fe9320a0e510d00f0c7692a81e66352c9ec1a122c8c2889849"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_options.py",
@@ -636,7 +636,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_policy.py",
-      "sha256": "382687b8d40a7098bb65fc303ab6f80d1e11832b009a2ffeee24a01bbbbb432a"
+      "sha256": "ddbd9acc320eed46746919853a3393f1a4b741bec736882226f754ae72aff5ce"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_scan.py",
@@ -648,7 +648,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_verdict.py",
-      "sha256": "b44a455b0fda68ab73de18adf0b89b2bc22fe35ffffc5651ce008f780366c8bf"
+      "sha256": "3ed264533f6b0eab50b1fd270426509e765b36bc30844439f2778b13ad50e845"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/detect-stack-hints.sh",
@@ -751,6 +751,10 @@
       "sha256": "553ba496b7330d6c61854b09b58ba6c112582c930e91f1846cc8cece0fbcb9dd"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/hooks/posttool-agent-writer-advisory.sh",
+      "sha256": "481aac4ab04d3ed0b3ff219bee2cc3dd33647f1594c6b20062cea2cf0e7df2fc"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-agent-warmstart.sh",
       "sha256": "d1290210083700c603326e6c63393ea8e7eeac92e802a2fa2a0270b517fc5a2a"
     },
@@ -775,6 +779,10 @@
       "sha256": "e93e36fbd3167d360f248f8309d13e43f99dc32eff822b9eb9e3fe6708101b23"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/hooks/pretool-agent-model-floor.sh",
+      "sha256": "e8cbd57920bfe8580b853b6d4240405e3c075a530af80eb745fc3cace5e81edd"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",
       "sha256": "5d4f4efd6149c473c4dd584df12837784ce2cdcc86ba61e311064525d50dda2d"
     },
@@ -784,7 +792,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "c09e807cb85130a58af9be8bc6ce004696c334474f8d104cba0861231f44a00a"
+      "sha256": "a90c152ccc8be80f758487ea170ba21bd2b3331b2e4d47252a1cd4a92a03a272"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
@@ -793,10 +801,6 @@
     {
       "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-verify.sh",
       "sha256": "524848cf0f8bd4e1146216f57052cc30cffd56d15b8fda5a009956fadd028e2e"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/hooks/subagent-stop-writer-advisory.sh",
-      "sha256": "9d8138d4975816471cbe649dbda981ff104401d7c1bc91ca49925ae9acd5a7fd"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/userpromptsubmit-skill-hint.sh",
@@ -1140,7 +1144,7 @@
     },
     {
       "path": "com.cursor/agents/qa-executor.md",
-      "sha256": "a0c132f6b1d5ec5f036ae18be11b1d7a292fe317b4a325afed085435980f162e"
+      "sha256": "523cb22752569c238fcc6640f7dc51206eb2691ccad482ee56c5a671c0cde97e"
     },
     {
       "path": "com.cursor/agents/quick-worker.md",
@@ -1160,7 +1164,7 @@
     },
     {
       "path": "com.cursor/agents/smoke-tester.md",
-      "sha256": "b9eaec97fd13823662bf9ec93ff7eb4dd21a48a7032a53125d4aadca8345d3f0"
+      "sha256": "6a294f04c93e370033407753eacbb4cd9df3fb6ae3ac61b50c0df30afa8daf3d"
     },
     {
       "path": "com.cursor/agents/tdd-guide.md",
@@ -1192,7 +1196,7 @@
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
-      "sha256": "4e869be6f57d830493d41ed88b938b85c005abdb679ee77b9f293decbc7f2b56"
+      "sha256": "a7487d301db0429043c2a7f24e3471377b62ecfa25315994678520e9f7b7e8ea"
     },
     {
       "path": "com.cursor/rules/tool-routing.mdc",
@@ -1220,7 +1224,7 @@
     },
     {
       "path": "rules/model-economics.md",
-      "sha256": "a66962a81c4851e57b3e8fc1c2774024ee82a8f3c8e4fae9d656ae0dbfc28c62"
+      "sha256": "1e044621874b2eae4f20bcf022ad2f0b1143a883f55fac58a644292f03b1daab"
     },
     {
       "path": "rules/tool-routing.md",
@@ -1576,7 +1580,7 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "2dd7286c29003304da935a14929050abd0253639da6a02b7b500016b8c3a23e4"
+      "sha256": "2338f46141662c68af432aa70e9ab723253122305711f359fa43a52c303320e9"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
@@ -1636,7 +1640,7 @@
     },
     {
       "path": "skills/flow-guide/references/codex-usage-catalog.json",
-      "sha256": "9501a8c65258b57ea06a7a2c089de2ca93b21e149890e787fe2f44bf527846f1"
+      "sha256": "f8cd86a44d949033d36f0f3067ecafaca5d1cae6cba88b3430fb4ca4507d8205"
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",
@@ -1688,7 +1692,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
-      "sha256": "00fd93ef7beb5d51012bdf1a44c7e9f56158e4d302355a2a73cdf75c35cfe5a0"
+      "sha256": "93e35d3c09e06211e74d0459bed55d1f2b65ff5302895bba427fbdf6bcda8420"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
@@ -1740,7 +1744,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "55a443e19880d104d46dcff70436ea7606e6ca8e2a40b0b31809b58015551c21"
+      "sha256": "2f2f748b06bd8e110531bf6bb5bd06b15d4e8a0198c7e19db4e10d2a2783d627"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1764,7 +1768,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "55a443e19880d104d46dcff70436ea7606e6ca8e2a40b0b31809b58015551c21"
+      "sha256": "2f2f748b06bd8e110531bf6bb5bd06b15d4e8a0198c7e19db4e10d2a2783d627"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",
@@ -2260,11 +2264,15 @@
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/REFERENCE.md",
-      "sha256": "05f14b10c09f05ec53d57c4e57caea15d0622cc108a58b09a9f133d84716f41e"
+      "sha256": "955ad4242f25d35e3f2f4040750f006d6827be8defab48a385d6a0749c6a051f"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
       "sha256": "b7f9a2fe49968124a3e91a1d77acc42676ff8d69ca4518119940729b623817bf"
+    },
+    {
+      "path": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
+      "sha256": "b2757b07be40b18ea60d24ab6d5f2f8a3920206af7a5226a6ec2b8bd03056221"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/report-template.md",

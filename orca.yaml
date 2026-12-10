@@ -1,0 +1,8 @@
+# Do not share node_modules: branches may have different lockfiles.
+# .gitnexus is branch-bound; indexing during setup is heavy and can OOM parallel
+# workers. Run `gitnexus analyze --index-only` manually when an index is needed.
+# .codex is generated installation output from the dhpk installer.
+# openspec/changes contains local work in progress.
+scripts:
+  setup: |
+    npm ci --ignore-scripts --no-audit --no-fund

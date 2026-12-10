@@ -7,7 +7,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "e643eb7215afacb698f9324f591832992b2ed5275b1c40d9ba1e913dec7fb324"
+      "sha256": "8ca5cfbd3cd6b103d295e0e0e16ed839b15277db2c56a97618d4d7eaf4dbf33a"
     },
     {
       "path": "LICENSE",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "22a6334b483aaa33158cace86a44074ea547087927584b06d5e15513708b000c"
+      "sha256": "7188627b4b5192715655d8b11985a9127bf5a82c64f715b1f13390dfaf3aec0c"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1063,7 +1063,7 @@
     },
     {
       "path": "scripts/hooks/_lib/credential_git.py",
-      "sha256": "25ee00d60236eadc8494a040178d619ad7e5cbfce52b10be9a97ea6ff999ea80"
+      "sha256": "30b7788451a955fe9320a0e510d00f0c7692a81e66352c9ec1a122c8c2889849"
     },
     {
       "path": "scripts/hooks/_lib/credential_options.py",
@@ -1071,7 +1071,7 @@
     },
     {
       "path": "scripts/hooks/_lib/credential_policy.py",
-      "sha256": "382687b8d40a7098bb65fc303ab6f80d1e11832b009a2ffeee24a01bbbbb432a"
+      "sha256": "ddbd9acc320eed46746919853a3393f1a4b741bec736882226f754ae72aff5ce"
     },
     {
       "path": "scripts/hooks/_lib/credential_scan.py",
@@ -1083,7 +1083,7 @@
     },
     {
       "path": "scripts/hooks/_lib/credential_verdict.py",
-      "sha256": "b44a455b0fda68ab73de18adf0b89b2bc22fe35ffffc5651ce008f780366c8bf"
+      "sha256": "3ed264533f6b0eab50b1fd270426509e765b36bc30844439f2778b13ad50e845"
     },
     {
       "path": "scripts/hooks/_lib/load-project-config.sh",

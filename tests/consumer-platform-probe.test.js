@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
+const { exportPortableCore } = require('./_lib/portable-core-export');
 const { networkSandboxProbe, sandboxInvocation, runCursorConsumerProbe } = require('../scripts/lib/cursor-plugin-package');
 const { AGENT_PLUGIN_SCHEMA, MCP_SCHEMA } = require('../scripts/lib/agent-plugin-package');
 const { redactSensitiveText } = require('../scripts/lib/redaction');
@@ -13,7 +14,8 @@ const { materializeAgentsSkillsProjection } = require('../scripts/lib/agents-ski
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts/release/consumer-platform-probe.js');
-const CODEX_PACKAGE = path.join(ROOT, 'dist', 'plugin');
+// A bytecode-free export of dist/plugin: hooks cache bytecode in the live directory (ADR 0047).
+const CODEX_PACKAGE = exportPortableCore();
 
 function runProbe(platform, packageRoot, extra = [], env = process.env) {
   return spawnSync(process.execPath, [SCRIPT, '--platform', platform, '--package-root', packageRoot, ...extra], { encoding: 'utf8', env });

@@ -10,6 +10,8 @@
 // not return raw error.message in summary/detail fields. Semantic invariants:
 // return BLOCKED with stable uppercase code (never throw), keep non-READY
 // actions preserve-only, and bound per-call work with named constants.
+// Top-level tests/*.test.js files must require ./_lib/tinytest and call run('<suite>')
+// as statements (comments do not count) so run-all finds the summary line.
 // Modules with a line-start `// dhpk:json-cli` comment must set process.exitCode
 // instead of calling process.exit() so piped JSON stdout drains cleanly. The
 // marker covers internal JSON CLIs; public consumer entrypoints stay in the
@@ -28,6 +30,12 @@ const JSON_CLI_MARKER = 'dhpk:json-cli';
 const JSON_CLI_MARKER_LINE = new RegExp(`^// ${JSON_CLI_MARKER}\\b`, 'm');
 const HISTORICAL_VERSION_FIXTURE_MARKER = 'dhpk:historical-version-fixture';
 const RUNTIME_GUIDANCE_MARKER_LINE = /^\/\/ dhpk:runtime-guidance-test\b/m;
+const TOP_LEVEL_TEST_FILE = /^tests\/[^/]+\.test\.js$/;
+const BLOCK_COMMENT = /^[ \t]*\/\*[\s\S]*?\*\//gm;
+const TINYTEST_REQUIRE_STATEMENT = /^[ \t]*(?:const|let|var)\b([^=;]*)=\s*require\(\s*['"]\.\/_lib\/tinytest(?:\.js)?['"]\s*\)/m;
+const LINE_COMMENT = /^[ \t]*\/\/.*$/gm;
+const RELATIVE_REQUIRE = /\brequire\(\s*['"](\.{1,2}\/[^'"]*)['"]\s*\)/;
+const RUN_BINDING = /\brun\b(?:\s*:\s*(\w+))?/;
 const CONTENT_READER = /\b(?:readFileSync|readFile|createReadStream)\b/;
 
 const WRITE_APIS = [
@@ -105,6 +113,35 @@ function currentVersionLiteralErrors(relativePath, source, version) {
   });
 }
 
+function callsTinytestRun(code) {
+  const required = TINYTEST_REQUIRE_STATEMENT.exec(code);
+  if (!required) return false;
+  const binding = RUN_BINDING.exec(required[1]);
+  if (!binding) return false;
+  const runName = binding[1] || 'run';
+  return new RegExp(`^[ \\t]*(?:await\\s+)?${runName}\\(\\s*['"\`]`, 'm').test(code);
+}
+
+function tinytestHarnessErrors(relativePath, source) {
+  const code = source.replace(BLOCK_COMMENT, '');
+  if (callsTinytestRun(code)) return [];
+  return [
+    `${relativePath}: top-level test must use the tinytest harness so run-all sees its summary line; add require('./_lib/tinytest') and a closing run('<suite-name>') call, then check with node tests/run-all.js ${relativePath}`,
+  ];
+}
+
+function tinytestRequireOrderErrors(relativePath, source) {
+  const code = source.replace(BLOCK_COMMENT, '');
+  const harness = TINYTEST_REQUIRE_STATEMENT.exec(code);
+  if (!harness) return [];
+  const above = code.slice(0, harness.index).replace(LINE_COMMENT, '');
+  const offending = RELATIVE_REQUIRE.exec(above);
+  if (!offending) return [];
+  return [
+    `${relativePath}: require('${offending[1]}') loads before the tinytest harness; move the require('./_lib/tinytest') above it because the harness sets the temp root of a direct run`,
+  ];
+}
+
 function checkFiles(root, files, stats = { plannerFiles: [] }) {
   const errors = [];
   const testFiles = new Set(files.filter((relativePath) => (
@@ -135,6 +172,10 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
     }
     if (packageVersion !== null && testFiles.has(relativePath)) {
       errors.push(...currentVersionLiteralErrors(relativePath, source, packageVersion));
+    }
+    if (TOP_LEVEL_TEST_FILE.test(relativePath)) {
+      errors.push(...tinytestHarnessErrors(relativePath, source));
+      errors.push(...tinytestRequireOrderErrors(relativePath, source));
     }
     if (testFiles.has(relativePath) && RUNTIME_GUIDANCE_MARKER_LINE.test(source) && CONTENT_READER.test(source)) {
       errors.push(`${relativePath}: runtime-guidance test uses a raw content reader; exercise runtime behavior, shared metadata parsers, or resource existence instead`);

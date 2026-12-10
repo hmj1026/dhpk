@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## 0.94.0 — 2026-12-10 — Adds agent model floor guard and session-start batch-ledger classification, hardens delivery gates and the bash guard, expands issue-analyze intake modes, and improves CI, hooks, and maintainer tooling.
+
+- **feat(hooks)** — Add a PreToolUse guard on Agent and Task that blocks a `fast-worker`, `qa-executor`, or `smoke-tester` dispatch whose explicit `model` is not `sonnet`, `opus`, or `fable`, and names the fix (omit `model` or pass an allowed one). An absent `model` passes, and the guard is silent under the minimal hook profile. The prose floor in the tier map stays for minimal and for hosts without PreToolUse Agent matching.
+- **feat(maintainer)** — Bind the delivery evidence test log to the head commit. tests/run-all.js now prints `HEAD: <sha>` (marked dirty on an unclean tree) before its summary, and the delivery gate blocks with exit 2 a local log that has no HEAD line, names a different commit than `--head`, or is marked dirty, for both the `PASS: N/N` and `VERDICT: PASS` forms. A `VERDICT: PASS` chain must print the same line itself. Logs produced before this change need a rerun.
+- **feat(maintainer)** — Block the delivery gate with exit 2 before any other validation when its own script or scripts/lib/content-fingerprint.js differs from the PR base branch on GitHub, so a checkout behind develop can no longer apply old rules silently.
+- **feat(ci)** — Report the file count against the 512-file limit in `validate-directory-plugin` and in the core package result of `verify-platform-packages` (`fileCount`, `fileLimit`, `warnings`), emit a `file-budget-headroom` warning when 8 or fewer files remain, and name the ADR-0051 reference-sharing remedy when the limit is exceeded.
+- **feat(flow-drive)** — Add a post-deploy read-only fact gathering row to the Dispatch by task kind table, routed to `Explore` on a small model with a command allowlist and the verdict kept in the main context.
+- **feat(skills)** — Add the explicit Issue Intake modes intake, clarify, brief, and decline to issue-analyze; each runs alone, asks for confirmation before writing labels or comments, and the skill maximum authority is now external-write while the default and --triage stay read-only.
+- **feat(orca-worktrees)** — Configure new Orca worktrees to install dependencies and copy gitignored project settings.
+- **feat(hooks)** — SessionStart now classifies each Batch Ledger as malformed, finished (no listed branch exists), or open from local information only, and names the fix in the line it prints (#1848).
+- **feat(ci)** — Make validate-js-guardrails statically reject a top-level tests/*.test.js that does not require ./_lib/tinytest and call run('<suite>'), so a missing summary line is caught before the full test run.
+- **fix(bash-guard)** — Honor literal Git pathspecs during piped-reader analysis and block protected paths they select.
+- **fix(bash-guard)** — List the pasteable exclusion arguments for the default and configured credential patterns when a recursive rg or grep over a tree too large to scan is blocked; omit the list for wildcard-only or control-character patterns, and accept trailing-slash patterns by name (#1812).
+- **fix(delivery-gate)** — The delivery gate now validates the local verification log summary before accepting PASS evidence.
+- **fix(delivery-gate)** — Include scripts/lib/bounded-filesystem.js in GATE_SOURCES and lock the delivery gate's local require closure with a test.
+- **fix(hooks)** — Add a qa-executor / smoke-tester sonnet row to the model-economics tier map and add a never-haiku clause for qa-executor and smoke-tester to the SessionStart dispatch delta (#1809).
+- **fix(ci)** — Add a fallback Ubuntu archive apt source when a hosted runner starts without one, and keep the retry for other apt failures, so the ripgrep installation in the shared test-environment action no longer fails on such a runner.
+- **fix(test-runner)** — Check the pinned markdownlint-cli2 version before running dependent test suites.
+- **fix(hooks)** — Keep dirty writer worktree advice on the coordinator's Agent/Task result so it cannot replace a subagent's final report; skip background launches and inspect the isolated worktree path when available.
+- **docs(agents)** — State in the qa-executor and smoke-tester contracts that they have no MCP tools, so DB and server-log verification stays with the caller, and add caller-verification keys to both return formats.
+- **ci(ci)** — Check the Agent Brief when an issue is labelled `ready-for-agent`, and move the label back to `needs-triage` with a comment when the brief has defects.
+
 ## 0.93.0 — 2026-12-08 — Adds main-session telemetry shares, context-reset and writer advisories, batch ledgers, Flow Drive main-context edit bounds, and hardens delivery gates, concurrent test-run locking, and maintainer tooling.
 
 - **feat(flow-guide)** — Add batch ledgers and user-controlled context resets at multi-task phase boundaries, with hook pointers to unfinished ledgers.

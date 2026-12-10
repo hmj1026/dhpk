@@ -182,6 +182,8 @@ with tempfile.TemporaryDirectory() as root:
         res = analyze(command, [], root)
         assert res.kind == v.RECURSIVE_UNPROVEN, (command, res)
         assert syntax in res.hint and 'git grep -n PATTERN -- <directory>' in res.hint, (command, res.hint)
+        # (#1812) git grep covers tracked files only; the pasteable exclusion arguments are the route for untracked trees.
+        assert 'tracked files only' in res.hint and '(pasteable: ' in res.hint and {'--glob': '--glob "!.env"', '--exclude': '--exclude=".env"'}[syntax] in res.hint, (command, res.hint)
 
     git_res = analyze('git grep -n needle', [], root)
     assert git_res.kind == v.RECURSIVE_UNPROVEN
@@ -192,6 +194,37 @@ with tempfile.TemporaryDirectory() as root:
         assert res.kind == v.RECURSIVE_UNPROVEN, (command, res)
         assert syntax in res.hint and 'explicit non-protected files' in res.hint, (command, res.hint)
         assert 'git grep' not in res.hint, (command, res.hint)
+
+    # (#1812) The pasteable list is bounded; an oversized list falls back to the generic clause.
+    assert v.exclusion_arguments('--glob "!pattern"', ['a%d' % i for i in range(30)]) != ''
+    long_list = v.exclusion_arguments('--glob "!pattern"', ['custom%04d' % i for i in range(400)])
+    assert long_list == '', len(long_list)
+    assert '(pasteable' not in v.recursive_unproven('--glob "!pattern"', '', None, long_list).hint
+    assert v.exclusion_arguments(None, ['.env']) == ''
+    # (#1812) Wildcard-only, control-character, empty, or dot-only normalized segments have no safe expression.
+    for bad in ['secrets/**', 'dir/*', 'x/??', 'bad\x07name', '/', '//', '.', './', '..', '../', 'a/..', 'a/../', '/a/..']:
+        assert v.exclusion_arguments('--glob "!pattern"', ['.env', bad]) == '', bad
+        assert v.inexpressible_patterns('--glob "!pattern"', ['.env', bad]) == [bad], bad
+    assert v.exclusion_arguments('--glob "!pattern"', ['.ssh/']) == '--glob "!.ssh"'
+    assert v.exclusion_arguments('--glob "!pattern"', ['a/.']) == '--glob "!a"'
+    assert v.exclusion_arguments('--glob "!pattern"', ['a/./']) == '--glob "!a"'
+    assert v.final_segment('.ssh/') == '.ssh' and v.final_segment('a/b//') == 'b'
+    assert v.final_segment('a/.') == 'a' and v.final_segment('a/./') == 'a'
+    for empty_seg in ['/', '//', '.', './', '..', '../', 'a/..', 'a/../', '/a/..']:
+        assert v.final_segment(empty_seg) == '', (empty_seg, v.final_segment(empty_seg))
+    # (#1812) Coverage check matches normalize_path and never lets dot/empty exclusions cover a pattern.
+    defaults_glob = ' '.join('--glob "!%s"' % p for p in ['.env', '.env.*', 'my.cnf', 'debian.cnf', '*.pem', 'id_rsa*', 'credentials*'])
+    open(os.path.join(root, 'a'), 'w').close()
+    for pat in ['a/.', 'a/./']:
+        assert analyze('rg %s --glob "!." foo .' % defaults_glob, [pat], root).kind == v.RECURSIVE_UNPROVEN, pat
+        assert analyze('rg %s --glob "!a" foo .' % defaults_glob, [pat], root).kind == v.ALLOW, pat
+    for pat in ['a/..', 'a/../', './', '..', '/', '//']:
+        for bad_ex in ['--glob "!."', '--glob "!.."', '--glob "!"']:
+            assert analyze('env rg %s %s foo sub' % (defaults_glob, bad_ex), [pat], root).kind == v.RECURSIVE_UNPROVEN, (pat, bad_ex)
+    omitted = v.recursive_unproven('--glob "!pattern"', '', None, '', ['secrets/**']).hint
+    assert 'cannot be expressed as an exclusion argument' in omitted and "'secrets/**'" in omitted, omitted
+    assert 'need an exclusion for every' in v.tracked_directory_search(False)
+    assert 'need the exclusion arguments' in v.tracked_directory_search(True)
 
     cp_remote = analyze('ssh host "cp -r dir out"', [], root)
     assert cp_remote.kind == v.RECURSIVE_UNPROVEN

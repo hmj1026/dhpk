@@ -78,7 +78,7 @@ replay context.
 
 **`general-purpose` is prohibited for implementation while `orchestration_dispatch=on`.** It carries no dhpk policy context, inherits the main-session model regardless of task cost, and has no defined input/output contract — use `deep-reasoner` / `fast-worker` / inline per the dispatch table instead.
 
-`general-purpose` is also not a substitute when a typed role fits the work. When a skill only says "dispatch a sub-agent", reassign by work shape: review to `code-reviewer`, implementation to `fast-worker`, documentation authoring to `docs-writer`, live manual QA execution (DEV QA) to `qa-executor`, and search or read-only exploration to Explore or an equivalent read-only explorer role (Codex `explorer`). The `model` and `effort` each built-in role must carry, including any remaining `general-purpose` dispatch, and the escalation rules are owned by `${POLICY_BUNDLE_ROOT}/rules/model-economics.md`.
+`general-purpose` is also not a substitute when a typed role fits the work. When a skill only says "dispatch a sub-agent", reassign by work shape: review to `code-reviewer`, implementation to `fast-worker`, documentation authoring to `docs-writer`, live manual QA execution (DEV QA) to `qa-executor` (it and `smoke-tester` have no MCP tools: the caller owns DB and server-log verification), and search or read-only exploration to Explore or an equivalent read-only explorer role (Codex `explorer`). The `model` and `effort` each built-in role must carry, including any remaining `general-purpose` dispatch, and the escalation rules are owned by `${POLICY_BUNDLE_ROOT}/rules/model-economics.md`.
 
 ## Orchestration identity and evidence presentation
 
@@ -356,6 +356,8 @@ When consecutive steps have no decision between them and each depends only on th
 VERDICT: PASS | <path to full output>
 VERDICT: FAIL | <failing step> | <path to full output>
 ```
+
+When that log is delivery evidence, it must also carry a `HEAD: <40-hex sha>` line for the commit under test, printed from a clean tree before the verdict line: `echo "HEAD: $(git rev-parse HEAD)"`. The delivery gate blocks a log with no `HEAD:` line, a different sha, or a `(dirty)` mark.
 
 Read that line and open the full output only on `FAIL`. Chaining grants no authority: chain a push, a pull request, or any other external action only when the task already authorizes it. A step that needs judgment (reading review findings, choosing between fixes) ends the chain. A backgrounded chain follows the same rule as any background work: wait for its completion notification and do not block-poll it.
 

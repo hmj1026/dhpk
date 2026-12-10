@@ -8,6 +8,7 @@
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
+const path = require('node:path');
 
 // Hand every test process a physical temp root. On macOS os.tmpdir() resolves
 // to /var/folders/... (and /tmp), both of which reach the real directory
@@ -29,6 +30,138 @@ function usePhysicalTmpdir() {
   if (real !== current) process.env.TMPDIR = real;
 }
 usePhysicalTmpdir();
+
+// Leak rule for issue #1841, a copy of the one in tests/run-all.js (which keeps
+// its own inline because tests copy that runner into trees with no sibling
+// _lib); tests/tinytest-tmpdir-leak.test.js asserts the two agree.
+// fs.mkdtemp appends six random [A-Za-z0-9] characters.
+function leakPrefix(name) {
+  const match = /^(.*-)[A-Za-z0-9]{6}$/.exec(name);
+  return match ? match[1] : name;
+}
+
+const RUNTIME_ENTRIES = new Set([
+  'node-compile-cache',
+  `claude-${typeof process.getuid === 'function' ? process.getuid() : 'user'}`,
+]);
+
+function scanLeaks(root) {
+  let entries;
+  try {
+    entries = fs.readdirSync(root);
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+  const byPrefix = {};
+  for (const name of entries) {
+    if (RUNTIME_ENTRIES.has(name)) continue;
+    const prefix = leakPrefix(name);
+    byPrefix[prefix] = (byPrefix[prefix] || 0) + 1;
+  }
+  return byPrefix;
+}
+
+function formatLeakReport(file, leaks) {
+  const parts = Object.entries(leaks).map(([prefix, count]) => `${prefix} x${count}`);
+  if (parts.length === 0) return '';
+  return `TMPDIR LEAK in ${file}: ${parts.join(', ')}`;
+}
+
+// tests/run-all.js hands each child a private TMPDIR that is a direct child of
+// DHPK_TEST_TMP_ROOT and owns the leak report. Seeing that layout means the
+// runner is in charge, so the harness stays passive and nothing is reported twice.
+function runnerOwnsTmpdir() {
+  const root = process.env.DHPK_TEST_TMP_ROOT;
+  const current = process.env.TMPDIR;
+  if (!root || !current) return false;
+  try {
+    return path.dirname(fs.realpathSync(current)) === fs.realpathSync(root);
+  } catch (e) {
+    return false;
+  }
+}
+
+// A direct run (node tests/x.test.js) gets its own private TMPDIR so a leak is
+// attributable to this file. Children inherit it through the environment.
+function beginDirectTmpdir() {
+  if (runnerOwnsTmpdir()) return null;
+  try {
+    const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-test-direct-'));
+    process.env.TMPDIR = dir;
+    return dir;
+  } catch (e) {
+    console.error(`tinytest: cannot create a private temp directory: ${e.message}`);
+    return null;
+  }
+}
+
+function describeTestFile() {
+  const main = process.argv[1];
+  if (!main) return 'test file';
+  const relative = path.relative(path.join(__dirname, '..'), main);
+  return relative.startsWith('..') || path.isAbsolute(relative) ? main : relative;
+}
+
+const directDir = beginDirectTmpdir();
+let leakCheckDone = false;
+
+// Scan, report and remove the private directory exactly once. Exit-time work
+// must stay synchronous.
+function checkDirectLeaks(exitCode) {
+  if (leakCheckDone) return;
+  leakCheckDone = true;
+  let leaks = {};
+  try {
+    leaks = scanLeaks(directDir);
+  } catch (e) {
+    console.error(`tinytest: cannot scan '${directDir}': ${e.message}`);
+  }
+  fs.rmSync(directDir, { recursive: true, force: true });
+  const report = formatLeakReport(describeTestFile(), leaks);
+  if (!report) return;
+  console.error(report);
+  // process.exit(n) reads process.exitCode after the exit listeners return, so
+  // this changes the final code; a non-zero code that is already set is kept.
+  const current = process.exitCode === undefined ? exitCode : process.exitCode;
+  if (!Number(current)) process.exitCode = 1;
+}
+
+// Wrap emit once so the check runs after the original emit of 'exit' returned,
+// that is after every exit listener of the test file, whenever it registered,
+// on every path that emits 'exit' (natural end, process.exit, uncaught error).
+function installLeakCheck() {
+  const originalEmit = process.emit;
+  process.emit = function emit(event, ...args) {
+    if (event !== 'exit') return originalEmit.call(this, event, ...args);
+    try {
+      return originalEmit.call(this, event, ...args);
+    } finally {
+      checkDirectLeaks(args[0]);
+    }
+  };
+}
+
+// SIGINT and SIGTERM skip 'exit' listeners. Only when the test file has no
+// handler of its own for the signal: remove the directory and re-raise the
+// signal with its default action. A file with its own handler keeps control.
+function installSignalCleanup() {
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    const handler = () => {
+      if (process.listenerCount(signal) > 1) return;
+      leakCheckDone = true;
+      fs.rmSync(directDir, { recursive: true, force: true });
+      process.removeListener(signal, handler);
+      process.kill(process.pid, signal);
+    };
+    process.on(signal, handler);
+  }
+}
+
+if (directDir) {
+  installLeakCheck();
+  installSignalCleanup();
+}
 
 const tests = [];
 function test(name, fn) {
@@ -54,4 +187,4 @@ async function run(suite) {
   if (failed > 0) process.exitCode = 1;
 }
 
-module.exports = { test, run, assert };
+module.exports = { test, run, assert, leakPrefix, scanLeaks, formatLeakReport };

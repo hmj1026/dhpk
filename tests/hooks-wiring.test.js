@@ -43,7 +43,15 @@ test('default lifecycle wiring includes native validation events and determinist
   assert.deepStrictEqual(Object.keys(parsed.hooks).sort(), [
     'PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionEnd', 'SessionStart', 'SubagentStop',
   ]);
-  assert.strictEqual(parsed.hooks.PreToolUse.length, 2, 'only edit and Bash gates are default PreToolUse hooks');
+  assert.strictEqual(parsed.hooks.PreToolUse.length, 3, 'only the Agent model floor, edit, and Bash gates are default PreToolUse hooks');
+  const agent = parsed.hooks.PreToolUse.find((entry) => entry.matcher === 'Agent|Task');
+  assert.deepStrictEqual(agent && agent.hooks, [{
+    type: 'command',
+    command: 'bash',
+    args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pretool-agent-model-floor.sh'],
+    timeout: 5,
+    onFailure: 'block',
+  }]);
   assert.strictEqual(parsed.hooks.SubagentStop.length, 1, 'only cleanup is default SubagentStop');
   assert.deepStrictEqual(parsed.hooks.SessionEnd, [{
     hooks: [{
@@ -58,6 +66,15 @@ test('default lifecycle wiring includes native validation events and determinist
 test('PostToolUse wires context reset advice and validation diagnostics', () => {
   const parsed = JSON.parse(raw);
   assert.deepStrictEqual(parsed.hooks.PostToolUse, [
+    {
+      matcher: 'Agent|Task',
+      hooks: [{
+        type: 'command',
+        command: 'bash',
+        args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/posttool-agent-writer-advisory.sh'],
+        timeout: 5,
+      }],
+    },
     {
       hooks: [{
         type: 'command',
@@ -104,7 +121,7 @@ test('Edit|Write|MultiEdit wires the protected-path guard and the diagnostics ga
   }]);
 });
 
-test('Bash safety and all SubagentStop handlers are wired', () => {
+test('Bash safety, writer advisory, and all SubagentStop handlers are wired', () => {
   const parsed = JSON.parse(raw);
   const bash = parsed.hooks.PreToolUse.find((entry) => entry.matcher === 'Bash');
   assert.ok(bash, 'missing Bash PreToolUse entry');
@@ -120,11 +137,6 @@ test('Bash safety and all SubagentStop handlers are wired', () => {
       type: 'command',
       command: 'bash',
       args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-stop-verify.sh'],
-    }, {
-      type: 'command',
-      command: 'bash',
-      args: ['${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-stop-writer-advisory.sh'],
-      timeout: 5,
     }, {
       type: 'command',
       command: 'node',

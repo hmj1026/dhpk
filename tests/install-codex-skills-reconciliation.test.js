@@ -1,4 +1,5 @@
 'use strict';
+const { test, run, assert } = require('./_lib/tinytest');
 const { copyDereferenced } = require('./_lib/copy-dereferenced');
 
 // Behavioral coverage for install-codex-skills.sh (install-codex-skills-reconciliation).
@@ -8,7 +9,6 @@ const { copyDereferenced } = require('./_lib/copy-dereferenced');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { parseFrontmatter } = require('../scripts/lib/agent-plugin-package');
 const { extractMetadata } = require('../scripts/ci/_lib/frontmatter');
 const fixtures = require('./_lib/native-installer-lifecycle-fixture');

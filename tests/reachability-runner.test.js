@@ -3,11 +3,11 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { test, run, assert } = require('./_lib/tinytest');
 const { WORK_PREFIX, createWorkBase, removeWorkBase, cleanupStale, registerSignalCleanup, assertOutOutsideRepo, collectSecrets, redactText, trackProcess } = require('../benchmarks/reachability/lib/safety');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const { spawner: realSpawner } = require('../benchmarks/reachability/lib/spawner');
-const { test, run, assert } = require('./_lib/tinytest');
 const { parseArgs } = require('../benchmarks/reachability/lib/args');
 const { orchestrate } = require('../benchmarks/reachability/lib/orchestrate');
 const { verdictFor, coveringTasks } = require('../benchmarks/reachability/lib/report');
