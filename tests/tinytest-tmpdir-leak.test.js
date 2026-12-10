@@ -143,6 +143,97 @@ test('under tests/run-all.js the runner alone reports the leak, once', () => {
   });
 });
 
+const LEAK_LINE = 'dhpk-fixture- x1';
+const LEAK_CALL = "fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-fixture-'));";
+
+function assertLeakReported(result) {
+  assert.notStrictEqual(result.status, 0, result.stderr);
+  assert.ok(result.stderr.includes('TMPDIR LEAK in'), result.stderr);
+  assert.ok(result.stderr.includes(LEAK_LINE), result.stderr);
+  assert.deepStrictEqual(result.left, [], 'the private directory is removed');
+}
+
+test('a leak followed by process.exit(0) inside a test is reported', () => {
+  assertLeakReported(runDirect(fixtureSource(`
+test('leaks then exits', () => { ${LEAK_CALL} process.exit(0); });`)));
+});
+
+test('a leak followed by process.exit(0) right after run() is reported', () => {
+  const source = `'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test, run } = require(${JSON.stringify(TINYTEST)});
+test('leaks', () => { ${LEAK_CALL} });
+run('fixture');
+process.exit(0);
+`;
+  assertLeakReported(runDirect(source));
+});
+
+test('a clean file that calls process.exit(0) exits 0 with no leak line', () => {
+  const result = runDirect(fixtureSource(`
+test('clean', () => { process.exit(0); });`));
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.ok(!result.stderr.includes('TMPDIR LEAK'), result.stderr);
+  assert.deepStrictEqual(result.left, []);
+});
+
+test('an exit listener registered in run().then that cleans up passes', () => {
+  const source = `'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test, run } = require(${JSON.stringify(TINYTEST)});
+let dir;
+test('makes a dir', () => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-fixture-')); });
+run('fixture').then(() => {
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+});
+`;
+  const result = runDirect(source);
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.ok(!result.stderr.includes('TMPDIR LEAK'), result.stderr);
+  assert.deepStrictEqual(result.left, []);
+});
+
+test('a leak followed by process.exit(3) keeps exit code 3 and prints the leak line', () => {
+  const result = runDirect(fixtureSource(`
+test('leaks then exits 3', () => { ${LEAK_CALL} process.exit(3); });`));
+  assert.strictEqual(result.status, 3, result.stderr);
+  assertLeakReported(result);
+});
+
+test('a file that never calls run() and leaks is reported', () => {
+  const source = `'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+require(${JSON.stringify(TINYTEST)});
+${LEAK_CALL}
+`;
+  assertLeakReported(runDirect(source));
+});
+
+test('an uncaught exception after a leak is reported with a non-zero exit', () => {
+  assertLeakReported(runDirect(fixtureSource(`
+test('leaks', () => { ${LEAK_CALL} });
+setTimeout(() => { throw new Error('late'); }, 0);`)));
+});
+
+test('SIGTERM to a sleeping direct run leaves no private directory behind', () => {
+  withScratch((scratch, ambient) => {
+    const file = path.join(scratch, 'fixture.test.js');
+    fs.writeFileSync(file, fixtureSource(`
+test('sleeps', () => new Promise((resolve) => setTimeout(resolve, 30000)));`));
+    const result = spawnSync(process.execPath, [file], {
+      env: baseEnv(ambient), encoding: 'utf8', timeout: 2000, killSignal: 'SIGTERM',
+    });
+    assert.strictEqual(result.signal, 'SIGTERM', `status=${result.status} stderr=${result.stderr}`);
+    assert.deepStrictEqual(fs.readdirSync(ambient), []);
+  });
+});
+
 test('the harness leak rule agrees with the runner rule', () => {
   const runner = require('./run-all');
   const harness = require('./_lib/tinytest');

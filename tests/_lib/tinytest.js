@@ -104,34 +104,63 @@ function describeTestFile() {
 }
 
 const directDir = beginDirectTmpdir();
-let leakCheckArmed = false;
+let leakCheckDone = false;
 
-// Runs first (registered at load). When run() never armed the late check, for
-// example the file threw at load or called process.exit, only remove the dir.
-if (directDir) {
-  process.on('exit', () => {
-    if (!leakCheckArmed) fs.rmSync(directDir, { recursive: true, force: true });
-  });
+// Scan, report and remove the private directory exactly once. Exit-time work
+// must stay synchronous.
+function checkDirectLeaks(exitCode) {
+  if (leakCheckDone) return;
+  leakCheckDone = true;
+  let leaks = {};
+  try {
+    leaks = scanLeaks(directDir);
+  } catch (e) {
+    console.error(`tinytest: cannot scan '${directDir}': ${e.message}`);
+  }
+  fs.rmSync(directDir, { recursive: true, force: true });
+  const report = formatLeakReport(describeTestFile(), leaks);
+  if (!report) return;
+  console.error(report);
+  // process.exit(n) reads process.exitCode after the exit listeners return, so
+  // this changes the final code; a non-zero code that is already set is kept.
+  const current = process.exitCode === undefined ? exitCode : process.exitCode;
+  if (!Number(current)) process.exitCode = 1;
 }
 
-// Registered once the tests finished, so it runs after every exit handler the
-// test file added. Exit-time work must stay synchronous.
-function armLeakCheck() {
-  if (!directDir) return;
-  leakCheckArmed = true;
-  process.on('exit', () => {
-    let leaks = {};
+// Wrap emit once so the check runs after the original emit of 'exit' returned,
+// that is after every exit listener of the test file, whenever it registered,
+// on every path that emits 'exit' (natural end, process.exit, uncaught error).
+function installLeakCheck() {
+  const originalEmit = process.emit;
+  process.emit = function emit(event, ...args) {
+    if (event !== 'exit') return originalEmit.call(this, event, ...args);
     try {
-      leaks = scanLeaks(directDir);
-    } catch (e) {
-      console.error(`tinytest: cannot scan '${directDir}': ${e.message}`);
+      return originalEmit.call(this, event, ...args);
+    } finally {
+      checkDirectLeaks(args[0]);
     }
-    fs.rmSync(directDir, { recursive: true, force: true });
-    const report = formatLeakReport(describeTestFile(), leaks);
-    if (!report) return;
-    console.error(report);
-    process.exitCode = process.exitCode || 1;
-  });
+  };
+}
+
+// SIGINT and SIGTERM skip 'exit' listeners. Only when the test file has no
+// handler of its own for the signal: remove the directory and re-raise the
+// signal with its default action. A file with its own handler keeps control.
+function installSignalCleanup() {
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    const handler = () => {
+      if (process.listenerCount(signal) > 1) return;
+      leakCheckDone = true;
+      fs.rmSync(directDir, { recursive: true, force: true });
+      process.removeListener(signal, handler);
+      process.kill(process.pid, signal);
+    };
+    process.on(signal, handler);
+  }
+}
+
+if (directDir) {
+  installLeakCheck();
+  installSignalCleanup();
 }
 
 const tests = [];
@@ -156,7 +185,6 @@ async function run(suite) {
   const passed = tests.length - failed;
   console.log(`${suite}: ${passed}/${tests.length} passed`);
   if (failed > 0) process.exitCode = 1;
-  armLeakCheck();
 }
 
 module.exports = { test, run, assert, leakPrefix, scanLeaks, formatLeakReport };
