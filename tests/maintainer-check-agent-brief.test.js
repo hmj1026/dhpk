@@ -321,4 +321,89 @@ test('a brief with CRLF line endings is checked like one with LF', () => {
   assert.deepStrictEqual(check(BRIEF_1838.replace(/\n/g, '\r\n'), REPO_ROOT), []);
 });
 
+test('a path that resolves outside the root is reported as not a repository path and never tested', () => {
+  const keys = fx('\n- ~../../etc/passwd~: a file outside.\n- ~/etc/hostname~: an absolute path.\n- ~scripts/exists.js~: the entry point.');
+  const tested = [];
+  const original = fs.existsSync;
+  fs.existsSync = (target) => {
+    tested.push(String(target));
+    return original(target);
+  };
+  let messages;
+  try {
+    messages = check(makeBrief({ override: { 'Key interfaces': keys } }));
+  } finally {
+    fs.existsSync = original;
+  }
+  assert.strictEqual(messages.length, 2, messages.join('\n'));
+  assert.ok(messages[0].startsWith('Key interfaces, bullet 1:'), messages[0]);
+  assert.ok(messages[0].includes('is not a repository path'), messages[0]);
+  assert.ok(messages[1].startsWith('Key interfaces, bullet 2:'), messages[1]);
+  assert.ok(messages[1].includes('is not a repository path'), messages[1]);
+  assert.ok(!tested.some((p) => p.includes('passwd') || p.includes('hostname')), tested.join('\n'));
+  assert.ok(tested.some((p) => p.endsWith(path.join('scripts', 'exists.js'))), 'an inside path is still tested');
+});
+
+test('an outside path in a bullet marked new is not reported', () => {
+  const keys = fx('\n- ~../../etc/passwd~: new.');
+  assert.deepStrictEqual(check(makeBrief({ override: { 'Key interfaces': keys } })), []);
+});
+
+// A fake gh on a private PATH stands in for the network.
+function withFakeGh(script, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-fake-gh-'));
+  try {
+    const bin = path.join(dir, 'gh');
+    fs.writeFileSync(bin, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function cliWithPath(args, pathDir) {
+  const result = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: pathDir } });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+test('a gh call that exits non-zero makes the command exit 3, not 2', () => {
+  withFakeGh('echo "boom" >&2\nexit 1', (dir) => {
+    const result = cliWithPath(['--repo', 'a/b', '--issue', '3', '--root', ROOT], dir);
+    assert.strictEqual(result.code, 3, result.stderr);
+    assert.strictEqual(result.stdout, '');
+    assert.ok(result.stderr.includes('gh failed'), result.stderr);
+  });
+});
+
+test('gh output that cannot be parsed makes the command exit 3', () => {
+  withFakeGh('echo "not json"', (dir) => {
+    const result = cliWithPath(['--repo', 'a/b', '--issue', '3', '--root', ROOT], dir);
+    assert.strictEqual(result.code, 3, result.stderr);
+  });
+});
+
+test('a gh that cannot start makes the command exit 3', () => {
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-no-gh-'));
+  try {
+    const result = cliWithPath(['--repo', 'a/b', '--issue', '3', '--root', ROOT], empty);
+    assert.strictEqual(result.code, 3, result.stderr);
+  } finally {
+    fs.rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test('an issue whose comments hold no Agent Brief exits 2', () => {
+  withFakeGh('echo \'[{"body":"just a note"}]\'', (dir) => {
+    const result = cliWithPath(['--repo', 'a/b', '--issue', '3', '--root', ROOT], dir);
+    assert.strictEqual(result.code, 2, result.stderr);
+    assert.ok(result.stderr.includes('no comment with a "## Agent Brief" heading'), result.stderr);
+  });
+});
+
+test('--help states the three exit codes', () => {
+  const result = cli(['--help']);
+  assert.ok(/\b0\b/.test(result.stdout) && /\b2\b/.test(result.stdout) && /\b3\b/.test(result.stdout), result.stdout);
+  assert.ok(result.stdout.includes('gh'), result.stdout);
+});
+
 run('maintainer-check-agent-brief');
