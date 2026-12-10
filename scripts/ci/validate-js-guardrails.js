@@ -33,6 +33,8 @@ const RUNTIME_GUIDANCE_MARKER_LINE = /^\/\/ dhpk:runtime-guidance-test\b/m;
 const TOP_LEVEL_TEST_FILE = /^tests\/[^/]+\.test\.js$/;
 const BLOCK_COMMENT = /^[ \t]*\/\*[\s\S]*?\*\//gm;
 const TINYTEST_REQUIRE_STATEMENT = /^[ \t]*(?:const|let|var)\b([^=;]*)=\s*require\(\s*['"]\.\/_lib\/tinytest(?:\.js)?['"]\s*\)/m;
+const LINE_COMMENT = /^[ \t]*\/\/.*$/gm;
+const RELATIVE_REQUIRE = /\brequire\(\s*['"](\.{1,2}\/[^'"]*)['"]\s*\)/;
 const RUN_BINDING = /\brun\b(?:\s*:\s*(\w+))?/;
 const CONTENT_READER = /\b(?:readFileSync|readFile|createReadStream)\b/;
 
@@ -128,6 +130,18 @@ function tinytestHarnessErrors(relativePath, source) {
   ];
 }
 
+function tinytestRequireOrderErrors(relativePath, source) {
+  const code = source.replace(BLOCK_COMMENT, '');
+  const harness = TINYTEST_REQUIRE_STATEMENT.exec(code);
+  if (!harness) return [];
+  const above = code.slice(0, harness.index).replace(LINE_COMMENT, '');
+  const offending = RELATIVE_REQUIRE.exec(above);
+  if (!offending) return [];
+  return [
+    `${relativePath}: require('${offending[1]}') loads before the tinytest harness; move the require('./_lib/tinytest') above it because the harness sets the temp root of a direct run`,
+  ];
+}
+
 function checkFiles(root, files, stats = { plannerFiles: [] }) {
   const errors = [];
   const testFiles = new Set(files.filter((relativePath) => (
@@ -161,6 +175,7 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
     }
     if (TOP_LEVEL_TEST_FILE.test(relativePath)) {
       errors.push(...tinytestHarnessErrors(relativePath, source));
+      errors.push(...tinytestRequireOrderErrors(relativePath, source));
     }
     if (testFiles.has(relativePath) && RUNTIME_GUIDANCE_MARKER_LINE.test(source) && CONTENT_READER.test(source)) {
       errors.push(`${relativePath}: runtime-guidance test uses a raw content reader; exercise runtime behavior, shared metadata parsers, or resource existence instead`);

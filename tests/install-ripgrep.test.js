@@ -3,8 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { makeTempDir } = require('./_lib/temp-dir');
 const { test, run, assert } = require('./_lib/tinytest');
+const { makeTempDir } = require('./_lib/temp-dir');
 const { buildToolsOnlyDir } = require('./_lib/restricted-path');
 
 const ROOT = path.join(__dirname, '..');

@@ -2,10 +2,10 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 
 const REPO = path.join(__dirname, '..');
 const HOOK = path.join(REPO, 'scripts', 'hooks', 'install-cursor-harness.sh');

@@ -3,10 +3,10 @@
 // Task 6.3 acceptance through retained generators. The real catalog selects
 // controlled physical skill trees; expected identities do not use its compiler.
 const fs = require('node:fs');
+const { test, run, assert } = require('./_lib/tinytest');
 const { writeInstallerEntry } = require('./_lib/installer-entry-fixture');
 const os = require('node:os');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { materializeAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
 const { materializeCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');

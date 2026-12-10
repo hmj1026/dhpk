@@ -175,7 +175,7 @@ test('a test file may read the current version from package.json', () => {
   const currentVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const root = fixture({
     'package.json': JSON.stringify({ version: currentVersion }),
-    'tests/current-version.test.js': `const expected = require('../package.json').version;\n${HARNESS_TAIL}`,
+    'tests/current-version.test.js': `const { run } = require('./_lib/tinytest');\nconst expected = require('../package.json').version;\nrun('fixture');\n`,
   });
   try {
     assert.deepStrictEqual(checkFiles(root, ['tests/current-version.test.js']), []);

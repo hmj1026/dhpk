@@ -10,10 +10,10 @@
 // left behind.
 
 const fs = require('node:fs');
+const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const os = require('node:os');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const fixtures = require('./_lib/install-codex-skills-fixtures');
 const { versionBoundaryMessage } = require('../scripts/lib/content-fingerprint');
 
