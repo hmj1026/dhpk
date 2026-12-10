@@ -4,8 +4,23 @@
 // Classifies an existing all-surface inspectStatus report without running
 // a second inspection or mutating install state.
 
+const { PLAN_VERDICTS, shellWord, uniqueRemediation } = require('./plan-boundary-envelope');
+
 const CONSUMER_VERIFY_SCHEMA = 'dhpk.consumer-verify.v1';
 const PROJECT_SURFACES = Object.freeze(['claude', 'codex-sync', 'agent-plugin', 'cursor']);
+const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
+const UPGRADE_PLAN_PHASES = Object.freeze(['project-sync', 'user-scope', 'host-side', 'verify']);
+const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
+  'codex-sync': 'project-sync',
+  cursor: 'project-sync',
+  'agy-plugin': 'user-scope',
+  claude: 'host-side',
+  'codex-native': 'host-side',
+  'agent-plugin': 'host-side',
+});
+const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
+const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;
+const INSTALL_WRITE = /^(?:dhpk-install [a-z-]+|node (?:[^'\\\s]|'[^']*'|\\')+) (?:install|update|uninstall|rollback)(?: |$)/;
 const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'SURFACE_STALE',
   'ASSET_RECEIPT_STALE',
@@ -46,10 +61,75 @@ function toFinding(diagnostic) {
   return finding;
 }
 
+function upgradeStep(surface, phase, { kind, command = null, summary }) {
+  const hostSide = phase === 'host-side';
+  const serialization = phase === 'project-sync' ? 'project-install-lock' : null;
+  const notes = [summary];
+  if (surface === 'codex-native') notes.push('The Codex native plugin is Experimental.');
+  if (hostSide) notes.push('dhpk-install cannot run this host-side step.');
+  if (serialization) notes.push('Run codex-sync and Cursor updates serially. DHPK_INSTALL_LOCK_WAIT_SECONDS controls how long an update can wait for the project install lock.');
+  return {
+    phase,
+    surface,
+    kind,
+    command,
+    summary: notes.join(' '),
+    hostSide,
+    expectedExit: !hostSide && command && INSTALL_WRITE.test(command) ? 0 : null,
+    serialization,
+  };
+}
+
+/** Build an ordered preview from the observations and remediation in one status report. */
+function buildUpgradePlan(statusReport) {
+  const { surfaces = {}, diagnostics = [], projectRoot } = statusReport;
+  const upgradeFindings = diagnostics.filter(({ code }) => UPGRADE_DIAGNOSTIC_CODES.has(code));
+  const blockedFindings = diagnostics.filter(({ severity }) => severity === 'blocked');
+  const blockedSurfaces = new Set(blockedFindings.map(({ surface }) => surface ?? null));
+  for (const surface of ALL_SURFACES) {
+    if (surfaces[surface]?.state === 'BLOCKED') blockedSurfaces.add(surface);
+  }
+  const blockers = [...ALL_SURFACES, null].filter((surface) => blockedSurfaces.has(surface)).map((surface) => ({
+    surface,
+    remediation: surfaces[surface]?.remediation
+      ?? blockedFindings.filter((finding) => (finding.surface ?? null) === surface).flatMap((finding) => finding.remediation || []),
+  }));
+  const steps = [];
+  for (const phase of UPGRADE_PLAN_PHASES) {
+    if (phase === 'verify' && steps.length > 0) {
+      steps.push({
+        phase,
+        surface: null,
+        kind: 'verify',
+        command: `dhpk-install verify --project-root ${shellWord(projectRoot)}`,
+        summary: 'Verify the consumer installation after the upgrade.',
+        hostSide: false,
+        expectedExit: 0,
+        serialization: null,
+      });
+    }
+    for (const surface of ALL_SURFACES) {
+      if (UPGRADE_PHASE_BY_SURFACE[surface] !== phase || blockedSurfaces.has(surface)) continue;
+      const entries = uniqueRemediation(upgradeFindings
+        .filter((finding) => finding.surface === surface)
+        .flatMap((finding) => finding.remediation || []));
+      for (const entry of entries) {
+        if (!STATUS_RECHECK.test(entry.command || '')) steps.push(upgradeStep(surface, phase, entry));
+      }
+    }
+  }
+  const blocked = blockedSurfaces.size > 0 || statusReport.summary?.verdict === 'BLOCKED';
+  return {
+    verdict: blocked ? PLAN_BLOCKED : (upgradeFindings.length > 0 ? PLAN_CHANGES_PENDING : PLAN_READY),
+    steps: steps.map((step, index) => ({ order: index + 1, ...step })),
+    blockers,
+  };
+}
+
 /**
  * Classify an all-surface inspectStatus report into dhpk.consumer-verify.v1.
  */
-function consumerVerifyReport(statusReport, { expectProjectSurfaces = [] } = {}) {
+function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgradePlan = false } = {}) {
   const expectedSet = new Set(expectProjectSurfaces);
   const upgradeRequired = [];
   const policyViolations = [];
@@ -132,6 +212,7 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [] } = {})
     }),
     consumerProbe: 'NOT_RUN',
     mutation: Object.freeze({ performed: false }),
+    ...(upgradePlan ? { upgradePlan: buildUpgradePlan(statusReport) } : {}),
     exitCode,
   });
 }
@@ -159,13 +240,32 @@ function formatConsumerVerifyReport(report) {
     lines.push(`expectedNotices (${expectedNotices.length}):`);
     for (const item of expectedNotices) lines.push(`  [${item.code}] (${item.surface}) ${item.message}`);
   }
+  if (report.upgradePlan) {
+    const { verdict, steps, blockers } = report.upgradePlan;
+    lines.push(`Upgrade plan: ${verdict}`);
+    for (const { surface, remediation } of blockers) {
+      lines.push(`  Blocked: ${surface || 'installation'}`);
+      for (const entry of remediation) {
+        lines.push(`    ${entry.summary}`);
+        if (entry.command) lines.push(`    ${entry.command}`);
+      }
+    }
+    for (const step of steps) {
+      const label = step.surface || step.kind;
+      lines.push(`  ${step.order}. ${label}${step.hostSide ? ' [host-side]' : ''} — ${step.summary}`);
+      if (step.command) lines.push(`     ${step.command}`);
+    }
+  }
   return `${lines.join('\n')}\n`;
 }
 
 module.exports = {
   CONSUMER_VERIFY_SCHEMA,
   PROJECT_SURFACES,
+  ALL_SURFACES,
   SEVERITY_CLASSIFICATION,
+  UPGRADE_PLAN_PHASES,
+  buildUpgradePlan,
   consumerVerifyReport,
   formatConsumerVerifyReport,
 };
