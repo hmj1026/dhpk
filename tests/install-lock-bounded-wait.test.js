@@ -127,4 +127,4 @@ test('testInstallLock_overlappingCodexAndCursorUpdates_bothFinish', async () => 
   }
 });
 
-run('project-lock-bounded-wait');
+run('install-lock-bounded-wait');
