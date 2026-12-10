@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const GENERIC_STEMS = new Set(['action', 'index', 'SKILL', 'README', 'package']);
+const NOT_RUNNABLE_NOTE = '(not a runnable test, not listed)';
 
 const USAGE = [
   'usage:',
@@ -15,13 +16,21 @@ const USAGE = [
   'options:',
   '  --base <ref>   Compare merge-base of <ref> and HEAD against the working tree',
   '  --root <dir>   Repository root (default: git top-level of current directory)',
-  '  --explain      Write one line per (term, test file) match to stderr',
+  '  --explain      Write one line per (term, file) match to stderr, including',
+  '                 non-runnable matches (marked "not a runnable test, not listed")',
   '  --help         Print this help message and exit 0',
   '',
   'search terms:',
   '  For each changed file: (a) repository-relative path, (b) stem without extension,',
   '  or (c) parent directory name when the stem is generic:',
   '  action, index (case-insensitive), SKILL, README (case-insensitive), package.',
+  '',
+  'output:',
+  '  stdout lists only runnable test files: paths under tests/ ending in .test.js',
+  '  (the tests/**/*.test.js rule of tests/run-all.js). Every file under tests/ is',
+  '  still searched; helpers and fixtures that match appear only in --explain.',
+  '  A changed file under tests/ is listed only when it is itself a *.test.js.',
+  '  With --base, renames report both the old and the new path.',
   '',
 ].join('\n');
 
@@ -121,7 +130,7 @@ function changedFilesFromBase(root, baseRef) {
   requireValue(!mergeBaseRes.error && mergeBaseRes.status === 0, `INVALID_REF: cannot resolve base ref '${baseRef}'`);
   const mergeBase = mergeBaseRes.stdout.trim();
 
-  const diffRes = runGit(root, ['diff', '--name-only', '-z', mergeBase]);
+  const diffRes = runGit(root, ['diff', '--no-renames', '--name-only', '-z', mergeBase]);
   requireValue(!diffRes.error && diffRes.status === 0, `GIT_FAILED: git diff failed for '${baseRef}'`);
 
   const untrackedRes = runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']);
@@ -170,6 +179,10 @@ function collectTestFiles(root) {
   return collected.sort();
 }
 
+function isRunnableTest(relPath) {
+  return relPath.startsWith('tests/') && relPath.endsWith('.test.js');
+}
+
 function findRelatedTests({ root, changedFiles, testFiles }) {
   const matches = new Set();
   const explanations = [];
@@ -178,17 +191,22 @@ function findRelatedTests({ root, changedFiles, testFiles }) {
   for (const relPath of changedFiles) {
     const normalized = toPosix(relPath);
     if (normalized.startsWith('tests/') && fs.existsSync(path.join(root, normalized))) {
-      matches.add(normalized);
-      explanations.push({ term: '(changed test file)', testFile: normalized });
+      if (isRunnableTest(normalized)) {
+        matches.add(normalized);
+        explanations.push({ term: '(changed test file)', testFile: normalized });
+      } else {
+        explanations.push({ term: '(changed test file)', testFile: normalized, note: NOT_RUNNABLE_NOTE });
+      }
     }
   }
 
   for (const testFile of testFiles) {
     const content = fs.readFileSync(path.join(root, testFile), 'utf8');
+    const runnable = isRunnableTest(testFile);
     for (const term of terms) {
       if (content.includes(term)) {
-        matches.add(testFile);
-        explanations.push({ term, testFile });
+        if (runnable) matches.add(testFile);
+        explanations.push(runnable ? { term, testFile } : { term, testFile, note: NOT_RUNNABLE_NOTE });
       }
     }
   }
@@ -211,8 +229,8 @@ function main(argv = process.argv.slice(2)) {
     const { matchedFiles, explanations } = findRelatedTests({ root, changedFiles, testFiles });
 
     if (options.explain) {
-      for (const { term, testFile } of explanations) {
-        process.stderr.write(`${term}\t${testFile}\n`);
+      for (const { term, testFile, note } of explanations) {
+        process.stderr.write(`${term}\t${testFile}${note ? `\t${note}` : ''}\n`);
       }
     }
     if (matchedFiles.length > 0) {

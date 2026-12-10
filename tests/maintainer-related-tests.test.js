@@ -235,6 +235,60 @@ test('--base sees committed, staged, unstaged, untracked, and deleted changes', 
   }
 });
 
+test('lists only runnable *.test.js files and explains non-runnable matches on stderr', () => {
+  const repo = createRepoFixture({
+    'src/widget.js': 'module.exports = 1;\n',
+    'tests/widget.test.js': "const x = 'widget';\n",
+    'tests/_lib/x.js': "const x = 'widget';\n",
+    'tests/fixtures/y.json': '{"name":"widget"}\n',
+    'tests/helper.js': 'module.exports = 1;\n',
+  });
+  try {
+    const result = runCli(repo, ['--explain', 'src/widget.js', 'tests/helper.js']);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, 'tests/widget.test.js\n');
+    assert.ok(result.stderr.includes('tests/_lib/x.js'), `expected stderr to name helper, got: ${result.stderr}`);
+    assert.ok(result.stderr.includes('tests/fixtures/y.json'), `expected stderr to name fixture, got: ${result.stderr}`);
+    assert.ok(result.stderr.includes('not a runnable test'), `expected stderr marker, got: ${result.stderr}`);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('does not list a changed non-test file under tests/', () => {
+  const repo = createRepoFixture({
+    'tests/_lib/only-helper.js': 'module.exports = 1;\n',
+    'tests/other.test.js': 'assert.ok(true);\n',
+  });
+  try {
+    const result = runCli(repo, ['tests/_lib/only-helper.js']);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, '');
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('--base reports both sides of a rename (committed and staged)', () => {
+  const repo = createRepoFixture({
+    'scripts/old-name.sh': '#!/bin/sh\n',
+    'scripts/old-two.sh': '#!/bin/sh\n',
+    'tests/old.test.js': "const x = 'old-name';\n",
+    'tests/old-two.test.js': "const x = 'old-two';\n",
+  });
+  try {
+    git(repo, ['checkout', '-b', 'feature']);
+    git(repo, ['mv', 'scripts/old-name.sh', 'scripts/new-name.sh']);
+    git(repo, ['commit', '-m', 'rename']);
+    git(repo, ['mv', 'scripts/old-two.sh', 'scripts/new-two.sh']);
+    const result = runCli(repo, ['--base', 'main']);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, 'tests/old-two.test.js\ntests/old.test.js\n');
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test('deriveTerms handles normal and generic file names without mutating input', () => {
   const { deriveTerms } = require(SCRIPT);
   assert.deepStrictEqual(
