@@ -52,10 +52,20 @@ _ledger_parse() {
     awk '
         function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }
         { f = trim($0) }
-        substr(f, 1, 3) == "```" || substr(f, 1, 3) == "~~~" { fence = !fence; next }
-        fence { next }
-        /^## / { h =trim(substr($0, 4)); seen[h] = 1; in_tasks = (h == "Tasks"); next }
-        in_tasks && !done_table {
+        substr(f, 1, 3) == "```" || substr(f, 1, 3) == "~~~" {
+            m = substr(f, 1, 1)
+            if (!fence) fence = m
+            else if (fence == m) fence = ""
+            next
+        }
+        fence != "" { next }
+        /^## / {
+            h = trim(substr($0, 4))
+            if (h == "Tasks" && seen["Tasks"]) unclear = 1
+            seen[h] = 1; in_tasks = (h == "Tasks"); next
+        }
+        in_tasks && done_table { if (substr(f, 1, 1) == "|") unclear = 1; next }
+        in_tasks {
             line = trim($0)
             if (substr(line, 1, 1) != "|") { if (in_table) done_table = 1; next }
             sub(/^\|/, "", line); sub(/\|$/, "", line)
@@ -71,7 +81,7 @@ _ledger_parse() {
             if (n != 5) { unclear = 1; next }
             b = trim(c[3]); gsub(/`/, "", b); b = trim(b)
             if (b == "") next
-            if (b ~ /^[0-9]+$/ || b !~ /^[A-Za-z0-9._\/-]+$/ ||b !~ /[A-Za-z0-9]/ || tolower(b) ~ /^(n\/a|na|none|tbd|todo|null)$/) unclear = 1
+            if (b ~ /^[0-9]+$/ || b !~ /^[A-Za-z0-9._\/-]+$/ || b !~ /[A-Za-z0-9]/ || tolower(b) ~ /^(n\/a|na|none|tbd|todo|null)$/) unclear = 1
             branches[++nb] = b
         }
         END {
