@@ -372,6 +372,13 @@ For an owned legacy Codex Sync or Cursor projection, use
 `dhpk-install <surface> update --project-root <dir> --migrate --dry-run` to
 preview migration. Rerun without `--dry-run` to apply the migration when ready.
 
+For project-scoped `codex-sync` and `cursor` `plan` and `install` runs, the JSON
+output includes `consumerGitignoreLines`: the minimal patterns derived from the
+installer's owned paths and state files (without ignoring consumer-owned paths
+under `.agents/skills/`). Text output prints these lines once as a suggestion
+when at least one pattern is not already matched by `git check-ignore`, and
+never writes `.gitignore`.
+
 <a id="dhpk-install-status"></a>
 
 ### Read-only cross-Host inspection (`dhpk-install status`)

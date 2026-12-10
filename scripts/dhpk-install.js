@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseRequest, helpFor, execute } = require('./lib/dhpk-install-lifecycle');
@@ -16,6 +17,18 @@ const hostDirs = { 'codex-sync': '.codex', cursor: '.cursor' };
 function loadManifests() {
   const read = (name) => JSON.parse(fs.readFileSync(path.join(root, 'manifests', name), 'utf8'));
   return { inventory: read('distribution-inventory.json'), profiles: read('install-profiles.json'), moduleCatalog: read('module-catalog.json') };
+}
+
+function shouldPrintGitignoreSuggestion(projectRoot, lines) {
+  if (!projectRoot || !Array.isArray(lines) || lines.length === 0) return false;
+  const check = spawnSync('git', ['check-ignore', '--verbose', '--non-matching', '--stdin'], {
+    cwd: projectRoot,
+    input: `${lines.join('\n')}\n`,
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  if (check.error || (check.status !== 0 && check.status !== 1)) return true;
+  return String(check.stdout || '').split(/\r?\n/).some((line) => line.startsWith('::\t'));
 }
 
 function formatResult(request, result) {
@@ -49,6 +62,13 @@ function formatResult(request, result) {
   }
   if (!result.installer) {
     for (const diagnostic of result.diagnostics || []) process.stderr.write(`dhpk-install: ${diagnostic.code}: ${diagnostic.message}\n`);
+  }
+  if (['plan', 'install'].includes(request.action) && Array.isArray(result.consumerGitignoreLines) && result.consumerGitignoreLines.length > 0) {
+    const projectRoot = request.projectRoot ? path.resolve(request.projectRoot) : null;
+    if (shouldPrintGitignoreSuggestion(projectRoot, result.consumerGitignoreLines)) {
+      process.stdout.write('Suggested .gitignore lines (not written):\n');
+      for (const line of result.consumerGitignoreLines) process.stdout.write(`  ${line}\n`);
+    }
   }
 }
 

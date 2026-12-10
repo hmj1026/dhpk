@@ -61,6 +61,7 @@ const LINUX_ONLY_INSTALLER_FILES = Object.freeze([
   'tests/install-codex-skills-reconciliation.test.js',
   'tests/install-codex-skills-uninstall.test.js',
   'tests/install-codex-sync-shared.test.js',
+  'tests/install-consumer-gitignore.test.js',
   'tests/install-cursor-adapter-journal.test.js',
   'tests/install-cursor-plan.test.js',
   'tests/install-history.test.js',

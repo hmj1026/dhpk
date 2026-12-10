@@ -346,6 +346,12 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
 `dhpk-install <surface> update --project-root <dir> --migrate --dry-run` 預覽遷移。
 確認後，移除 `--dry-run` 再執行即可套用遷移。
 
+對 project scope 的 `codex-sync` 與 `cursor` `plan` / `install` 執行，JSON
+輸出會包含 `consumerGitignoreLines`：由安裝器擁有的路徑與狀態檔推導出的最小
+忽略樣式（不會忽略 `.agents/skills/` 下屬於使用者的自訂技能）。文字輸出僅在
+`git check-ignore` 顯示至少有一條樣式尚未被忽略時印出一次建議，絕不自動寫入
+`.gitignore`。
+
 <a id="dhpk-install-status"></a>
 
 ### 跨 Host 唯讀檢查（`dhpk-install status`）
