@@ -844,7 +844,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dhpk-install-status-remediation.js",
-      "sha256": "c759c6d501eb6d858573582d3a1c86e4b1cb92e0396196a47c2976bc944efbef"
+      "sha256": "02f5bded5b2e2119e64428cdbef7744e57027a07bda4913b36fa9b5d922a860a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-capability-evidence.js",

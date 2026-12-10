@@ -223,6 +223,17 @@ for (const item of ABSENT_CASES) {
   });
 }
 
+test('a registry record suppresses the ABSENT probe diagnostics', () => {
+  const report = statusFor({
+    registry: { installed: [{ pluginId: 'dhpk@dhpk', version: '1.0.0', scope: 'user' }] },
+    onPluginList: listsNothing,
+  });
+  const surface = report.surfaces['codex-native'];
+  assert.notStrictEqual(surface.state, 'ABSENT');
+  const codes = surface.diagnostics.map((d) => d.code);
+  assert.deepStrictEqual(codes.filter((c) => /^CODEX_CLI_|^CODEX_PROBE_NOT_RUN$/.test(c)), []);
+});
+
 test('a timed-out probe records the probe cwd', () => {
   const report = statusFor({ onPluginList: timedOutResult });
   assert.strictEqual(report.surfaces['codex-native'].cli.cwd, report.projectRoot);

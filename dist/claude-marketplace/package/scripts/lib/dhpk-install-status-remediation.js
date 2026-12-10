@@ -39,7 +39,7 @@ const AGY_BLOCKED_CLASSIFICATIONS = Object.freeze([
   'FOREIGN_CHECKOUT', 'INVALID_RECEIPT', 'MODIFIED_MANAGED', 'UNOWNED_TARGET', 'UNSAFE_TARGET', 'LEGACY_UNBOUND',
 ]);
 
-// Codes status emits only as a warning. They need no remediation entry.
+// Codes status emits only as a warning or notice. They need no remediation entry.
 const WARNING_ONLY_CODES = Object.freeze([
   'CODEX_PROBE_TIMEOUT', 'CLAUDE_SCOPE_UNATTRIBUTED',
   'CODEX_CLI_NOT_FOUND', 'CODEX_CLI_LISTED_NO_DHPK', 'CODEX_PROBE_NOT_RUN',
