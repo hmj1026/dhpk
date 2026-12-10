@@ -413,6 +413,31 @@ test('one plain missing name beside a non-plain cell keeps the ledger open', () 
   assert.deepStrictEqual(lines, [openLine]);
 });
 
+test('a row with an escaped pipe (extra cells) keeps the ledger open', () => {
+  const content = wellFormedLedger([]).replace(
+    '\n## Open decisions',
+    '| fix a\\|b | w | feat/x | wt | n |\n\n## Open decisions',
+  );
+  const { lines, openLine } = classify(content, {
+    prepare: (scratch) => git(scratch, ['branch', 'feat/x']),
+  });
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('an all-digit branch cell keeps the ledger open', () => {
+  const { lines, openLine } = classify(wellFormedLedger(['1234']));
+  assert.deepStrictEqual(lines, [openLine]);
+});
+
+test('a Tasks heading and table inside a code fence make the ledger malformed', () => {
+  const content = '# Batch ledger: test\n\n```markdown\n## Tasks\n\n' + WELL_FORMED_HEADER
+    + '| #0 thing | fast-worker | feature/gone | /tmp/wt0 | continue |\n```\n\n'
+    + '## Open decisions\n\n- none\n\n## Resume\n\nResume the batch.\n';
+  const { lines } = classify(content);
+  assert.strictEqual(lines.length, 1);
+  assert.ok(/malformed/.test(lines[0]), lines[0]);
+});
+
 test('a CRLF well-formed ledger with an existing branch stays open', () => {
   const { lines, openLine } = classify(wellFormedLedger(['feature/live']).replace(/\n/g, '\r\n'), {
     prepare: (scratch) => git(scratch, ['branch', 'feature/live']),
