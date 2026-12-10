@@ -69,6 +69,15 @@ for (const surface of ['codex-sync', 'cursor']) {
     assert.ok(Array.isArray(installJson.consumerGitignoreLines), 'install JSON must include consumerGitignoreLines array');
     assert.deepStrictEqual(installJson.consumerGitignoreLines, planJson.consumerGitignoreLines);
     assert.strictEqual(fs.existsSync(path.join(project, '.gitignore')), false, 'install must not write .gitignore');
+    assert.ok(installJson.consumerGitignoreLines.includes(`${hostDir}/dhpk/`), `expected ${hostDir}/dhpk/ in consumerGitignoreLines`);
+    assert.strictEqual(
+      installJson.consumerGitignoreLines.some((line) => line.startsWith(`${hostDir}/dhpk/`) && line !== `${hostDir}/dhpk/`),
+      false,
+      `expected ${hostDir}/dhpk/ to collapse per-file entries`,
+    );
+    assert.ok(installJson.consumerGitignoreLines.includes(`${hostDir}/agents/architect.toml`), `expected per-file ${hostDir}/agents/architect.toml`);
+    assert.ok(installJson.consumerGitignoreLines.includes('.agents/skills/change-verdict/'), 'expected per-skill .agents/skills/change-verdict/');
+    assert.ok(installJson.consumerGitignoreLines.includes(`${hostDir}/skills/change-verdict`), `expected per-skill ${hostDir}/skills/change-verdict`);
 
     fs.writeFileSync(path.join(project, '.gitignore'), `${installJson.consumerGitignoreLines.join('\n')}\n`, 'utf8');
     const untracked = gitStatusPaths(project).filter((item) => item !== '.gitignore');
@@ -158,15 +167,120 @@ for (const surface of ['codex-sync', 'cursor']) {
     const installRes = runCli([surface, 'install', '--project-root', project, '--source', sourceCopy, '--yes', '--json'], home);
     assert.strictEqual(installRes.status, 0, `install failed: ${installRes.stderr}`);
     const installJson = JSON.parse(installRes.stdout);
-    const expectedLine = `${hostDir}/${extraAssetRel}`;
+    const reservedLine = `${hostDir}/dhpk/`;
     assert.ok(
-      Array.isArray(installJson.consumerGitignoreLines) && installJson.consumerGitignoreLines.includes(expectedLine),
-      `expected ${expectedLine} in consumerGitignoreLines`,
+      Array.isArray(installJson.consumerGitignoreLines) && installJson.consumerGitignoreLines.includes(reservedLine),
+      `expected ${reservedLine} in consumerGitignoreLines`,
     );
 
     fs.writeFileSync(path.join(project, '.gitignore'), `${installJson.consumerGitignoreLines.join('\n')}\n`, 'utf8');
+    const assetIgnore = spawnSync('git', ['check-ignore', `${hostDir}/${extraAssetRel}`], { cwd: project, encoding: 'utf8' });
+    assert.strictEqual(assetIgnore.status, 0, `expected ${hostDir}/${extraAssetRel} to be ignored by ${reservedLine}`);
     const untracked = gitStatusPaths(project).filter((item) => item !== '.gitignore');
     assert.deepStrictEqual(untracked, [], `untracked paths remained: ${untracked.join(', ')}`);
+  }));
+
+  test(`testConsumerGitignore_${surface}_newShippedSkillAppearsWithoutCodeChange`, () => withTempEnv(({ root, home, project }) => {
+    gitInit(project);
+    const sourceCopy = path.join(root, 'source');
+    fs.cpSync(REPO_ROOT, sourceCopy, {
+      recursive: true,
+      filter: (src) => !src.includes(`${path.sep}.git`) && !src.includes(`${path.sep}node_modules`),
+    });
+
+    const extraSkill = 'extra-test-skill';
+    const hostSrc = surface === 'codex-sync' ? 'codex' : 'cursor';
+    const skillContent = `---\nname: ${extraSkill}\ndescription: extra test skill\n---\n\n# Extra Test Skill\n`;
+    writeFile(path.join(sourceCopy, 'skills', extraSkill, 'SKILL.md'), skillContent);
+    writeFile(path.join(sourceCopy, hostSrc, 'skills', extraSkill, 'SKILL.md'), skillContent);
+
+    const invPath = path.join(sourceCopy, 'manifests', 'distribution-inventory.json');
+    const inventory = JSON.parse(fs.readFileSync(invPath, 'utf8'));
+    inventory.skills.push({
+      id: extraSkill,
+      name: extraSkill,
+      name_style: 'portable-family',
+      path: `skills/${extraSkill}`,
+      capability_id: `dhpk.skill.${extraSkill}`,
+      invocation_class: 'implicit-eligible',
+      lifecycle: 'promoted',
+      tier: 'core',
+      profiles: ['core'],
+      surfaces: ['claude-core', 'cursor-sync', 'codex-sync', 'codex-native'],
+    });
+    fs.writeFileSync(invPath, `${JSON.stringify(inventory, null, 2)}\n`, 'utf8');
+
+    const profilesPath = path.join(sourceCopy, 'manifests', 'install-profiles.json');
+    const profiles = JSON.parse(fs.readFileSync(profilesPath, 'utf8'));
+    profiles.profiles.common.skillIds.push(extraSkill);
+    fs.writeFileSync(profilesPath, `${JSON.stringify(profiles, null, 2)}\n`, 'utf8');
+
+    const projSetsPath = path.join(sourceCopy, 'manifests', 'profile-projection-sets.json');
+    const projSets = JSON.parse(fs.readFileSync(projSetsPath, 'utf8'));
+    projSets.profiles.common['codex-sync'].push(extraSkill);
+    projSets.profiles.common.cursor.push(extraSkill);
+    fs.writeFileSync(projSetsPath, `${JSON.stringify(projSets, null, 2)}\n`, 'utf8');
+
+    const installRes = runCli([surface, 'install', '--project-root', project, '--source', sourceCopy, '--yes', '--json'], home);
+    assert.strictEqual(installRes.status, 0, `install failed: ${installRes.stderr}`);
+    const installJson = JSON.parse(installRes.stdout);
+    const expectedSkillLine = `.agents/skills/${extraSkill}/`;
+    assert.ok(
+      Array.isArray(installJson.consumerGitignoreLines) && installJson.consumerGitignoreLines.includes(expectedSkillLine),
+      `expected ${expectedSkillLine} in consumerGitignoreLines`,
+    );
+
+    fs.writeFileSync(path.join(project, '.gitignore'), `${installJson.consumerGitignoreLines.join('\n')}\n`, 'utf8');
+    const skillIgnore = spawnSync('git', ['check-ignore', `.agents/skills/${extraSkill}/SKILL.md`], { cwd: project, encoding: 'utf8' });
+    assert.strictEqual(skillIgnore.status, 0, `expected .agents/skills/${extraSkill}/SKILL.md to be ignored`);
+    const untracked = gitStatusPaths(project).filter((item) => item !== '.gitignore');
+    assert.deepStrictEqual(untracked, [], `untracked paths remained: ${untracked.join(', ')}`);
+  }));
+
+  test(`testConsumerGitignore_${surface}_sameNameTrackedConsumerSkill_notIgnored`, () => withTempEnv(({ home, project }) => {
+    gitInit(project);
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: project, stdio: 'pipe' });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: project, stdio: 'pipe' });
+
+    const trackedSkill = '.agents/skills/change-verdict/SKILL.md';
+    const trackedContent = '# consumer tracked skill\n';
+    writeFile(path.join(project, trackedSkill), trackedContent);
+    execFileSync('git', ['add', trackedSkill], { cwd: project, stdio: 'pipe' });
+    execFileSync('git', ['commit', '-m', 'track consumer skill'], { cwd: project, stdio: 'pipe' });
+
+    const planRes = runCli([surface, 'plan', '--project-root', project, '--json'], home);
+    assert.ok(planRes.status === 0 || planRes.status === 1, `unexpected plan exit ${planRes.status}: ${planRes.stderr}`);
+    const planJson = JSON.parse(planRes.stdout);
+    assert.strictEqual(
+      planJson.consumerGitignoreLines.includes('.agents/skills/change-verdict/'),
+      false,
+      'plan consumerGitignoreLines must not ignore colliding tracked consumer skill',
+    );
+    assert.strictEqual(
+      planJson.consumerGitignoreLines.includes(`${hostDir}/skills/change-verdict`),
+      false,
+      `plan consumerGitignoreLines must not include ${hostDir}/skills/change-verdict when shared skill collides`,
+    );
+
+    const installRes = runCli([surface, 'install', '--project-root', project, '--yes', '--json'], home);
+    assert.strictEqual(installRes.status, 2, `expected BLOCKED exit 2 on collision, got ${installRes.status}`);
+    const installJson = JSON.parse(installRes.stdout);
+    assert.strictEqual(installJson.verdict, 'BLOCKED');
+    assert.strictEqual(fs.readFileSync(path.join(project, trackedSkill), 'utf8'), trackedContent);
+    assert.strictEqual(
+      installJson.consumerGitignoreLines.includes('.agents/skills/change-verdict/'),
+      false,
+      'install consumerGitignoreLines must not ignore colliding tracked consumer skill',
+    );
+    assert.strictEqual(
+      installJson.consumerGitignoreLines.includes(`${hostDir}/skills/change-verdict`),
+      false,
+      `install consumerGitignoreLines must not include ${hostDir}/skills/change-verdict when shared skill collides`,
+    );
+
+    fs.writeFileSync(path.join(project, '.gitignore'), `${installJson.consumerGitignoreLines.join('\n')}\n`, 'utf8');
+    const check = spawnSync('git', ['check-ignore', trackedSkill], { cwd: project, encoding: 'utf8' });
+    assert.notStrictEqual(check.status, 0, 'git check-ignore must not ignore tracked same-name consumer skill');
   }));
 }
 
@@ -181,6 +295,20 @@ test('testConsumerGitignore_nonGitProject_stillIncludesJsonAndPrintsTextSuggesti
   const textRes = runCli(['codex-sync', 'install', '--project-root', project, '--yes'], home);
   assert.strictEqual(textRes.status, 0, `text install failed: ${textRes.stderr}`);
   assert.match(textRes.stdout, /Suggested \.gitignore lines/);
+}));
+
+test('testConsumerGitignore_gitCheckIgnoreTimeout_printsSuggestion', () => withTempEnv(({ root, home, project }) => {
+  gitInit(project);
+  const fakeBin = path.join(root, 'fake-bin');
+  const fakeGit = path.join(fakeBin, 'git');
+  writeFile(fakeGit, '#!/bin/sh\nif [ "$1" = "check-ignore" ]; then sleep 6; exit 0; fi\nexec /usr/bin/git "$@"\n');
+  fs.chmodSync(fakeGit, 0o755);
+
+  const planRes = runCli(['codex-sync', 'plan', '--project-root', project], home, {
+    PATH: `${fakeBin}:${process.env.PATH || ''}`,
+  });
+  assert.ok(planRes.status === 0 || planRes.status === 1, `unexpected plan exit ${planRes.status}: ${planRes.stderr}`);
+  assert.match(planRes.stdout, /Suggested \.gitignore lines/);
 }));
 
 run('install-consumer-gitignore');
