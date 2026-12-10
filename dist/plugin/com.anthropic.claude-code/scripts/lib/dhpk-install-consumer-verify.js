@@ -21,6 +21,7 @@ const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
 const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
 const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;
 const INSTALL_WRITE = /^(?:dhpk-install [a-z-]+|node (?:[^'\\\s]|'[^']*'|\\')+) (?:install|update|uninstall|rollback)(?: |$)/;
+const AGY_UPDATE_PREVIEW = /^node (?:[^'\\\s]*\/install-agy-plugin\.js|'(?:[^']|'\\'')*\/install-agy-plugin\.js') plan(?: |$)/;
 const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'SURFACE_STALE',
   'ASSET_RECEIPT_STALE',
@@ -68,6 +69,12 @@ function upgradeStep(surface, phase, { kind, command = null, summary }) {
   if (surface === 'codex-native') notes.push('The Codex native plugin is Experimental.');
   if (hostSide) notes.push('dhpk-install cannot run this host-side step.');
   if (serialization) notes.push('Run codex-sync and Cursor updates serially. DHPK_INSTALL_LOCK_WAIT_SECONDS controls how long an update can wait for the project install lock.');
+  let expectedExit = null;
+  if (!hostSide && command) {
+    if (INSTALL_WRITE.test(command)) expectedExit = 0;
+    // The AGY preview reports CHANGES_PENDING with exit 1 for an owned upgrade.
+    else if (AGY_UPDATE_PREVIEW.test(command)) expectedExit = 1;
+  }
   return {
     phase,
     surface,
@@ -75,7 +82,7 @@ function upgradeStep(surface, phase, { kind, command = null, summary }) {
     command,
     summary: notes.join(' '),
     hostSide,
-    expectedExit: !hostSide && command && INSTALL_WRITE.test(command) ? 0 : null,
+    expectedExit,
     serialization,
   };
 }
