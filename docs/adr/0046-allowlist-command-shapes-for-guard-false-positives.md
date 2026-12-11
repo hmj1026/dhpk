@@ -1,6 +1,7 @@
 # Allowlist exact command shapes for Bash guard false positives
 
-Status: accepted
+Status: accepted; the glob-read and runner here-document shapes are replaced by
+[ADR 0053](0053-judge-each-read-operand-not-the-whole-command-shape.md) once its operand rules land
 
 ## Context
 
