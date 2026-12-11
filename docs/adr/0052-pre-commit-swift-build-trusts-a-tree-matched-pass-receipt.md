@@ -26,15 +26,22 @@ compares it with the staged tree before building.
 - The hook computes the staged tree with `git write-tree` and compares it to
   `tree` as a string. It binds nothing else: not the scheme, the destination,
   nor `HEAD`. A receipt has no age limit.
+- The hook trusts a match only for a plain commit: the command is one literal
+  `git commit`, optionally with `-C <dir>`, whose options change only the
+  message, the metadata, or the output. A command that selects content (`-a`,
+  `-i`, `-o`, a pathspec, `--patch`), names another index or repository, holds
+  an expansion, or runs a second command is not plain. The hook also requires
+  that no tracked file has an unstaged change.
 - On a match the hook prints `SKIPPED (receipt <path>)` and allows the commit.
   It never reports `OK` or `PASS`, because it ran nothing.
 - On no match the hook prints one line naming the reason (`missing`,
-  `malformed`, `verdict`, `tree-mismatch`, `unmerged`) and runs the normal
-  build.
+  `malformed`, `verdict`, `tree-mismatch`, `unmerged`, `not-plain-commit`,
+  `unstaged`) and runs the normal build.
 - The hook only reads receipts. It never writes, signs, or generates one.
 - The `[skip-swift-build]` marker stays an emergency path and is read only from
   `-m` / `--message`. The hook messages and the Swift build reference state
-  that limit; the shared commit-message parser is unchanged.
+  that limit; the shared parser reads commit messages as before and gains one
+  query that reports whether the command is a plain commit.
 
 ## Alternatives rejected
 
@@ -62,4 +69,10 @@ compares it with the staged tree before building.
 - `git write-tree` writes a tree object to the object database but does not
   change the index or the work tree. With unmerged paths it fails, and the hook
   falls back to the build.
+- `git write-tree` reads the index before the command runs. A commit form that
+  builds its tree from anything else falls back to the build. A message from a
+  command substitution, such as a here-document, is not plain; use a quoted
+  `-m` value or `-F <file>`.
+- A repository's own Git `pre-commit` hook that changes the index during the
+  commit is outside the comparison.
 - Test-target scoping and `git merge` interception remain separate work.

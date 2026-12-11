@@ -229,3 +229,12 @@ dhpk_load_commit_roots() {
     done
     [ "${#DHPK_COMMIT_ROOTS[@]}" -gt 0 ]
 }
+
+# dhpk_commit_is_plain
+#   Returns 0 only when the bound command is one literal `git [-C <dir>] commit`
+#   whose options cannot change the committed tree. A missing or failing parser is not plain.
+dhpk_commit_is_plain() {
+    local out
+    out="$(dhpk_query_commit_roots commit-plain "" "commit-hook" 2>/dev/null)" || return 1
+    [ "$out" = "plain" ]
+}

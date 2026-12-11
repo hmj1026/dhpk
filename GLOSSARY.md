@@ -271,7 +271,7 @@ The **Git Gate**'s single decision about one agent command: allowed, or blocked 
 _Avoid_: gate result
 
 **Pass Receipt**:
-A record that a consumer's own check writes, stating that one staged tree passed. A pre-commit hook may skip its rebuild when the staged tree matches the receipt. See [ADR-0052](docs/adr/0052-pre-commit-swift-build-trusts-a-tree-matched-pass-receipt.md).
+A record that a consumer's own check writes, stating that one staged tree passed. A pre-commit hook may skip its rebuild when the commit will record exactly that tree. See [ADR-0052](docs/adr/0052-pre-commit-swift-build-trusts-a-tree-matched-pass-receipt.md).
 _Avoid_: build cache, verification stamp
 
 **Text Guard Scope**:

@@ -83,6 +83,19 @@ GIT_COMMIT_VALUE_FLAGS = frozenset((
     '--fixup', '--squash', '--author', '--date', '--cleanup', '--untracked-files', '-u',
     '--template', '-t', '-S', '--gpg-sign', '--trailer', '--pathspec-from-file',
 ))
+# Options of a plain commit: each changes only the message, metadata, output, or hook execution.
+# None selects paths or another index, so the commit records the default index as it is.
+PLAIN_COMMIT_FLAGS = frozenset((
+    '-q', '--quiet', '-v', '--verbose', '-s', '--signoff', '--no-signoff',
+    '-n', '--no-verify', '--no-edit', '--amend', '--allow-empty',
+    '--allow-empty-message', '--reset-author', '-S', '--gpg-sign', '--no-gpg-sign',
+))
+PLAIN_COMMIT_VALUE_FLAGS = frozenset((
+    '-m', '--message', '-F', '--file', '--author', '--date', '--cleanup', '--trailer',
+))
+PLAIN_COMMIT_VALUE_PREFIXES = (
+    '--message=', '--file=', '--author=', '--date=', '--cleanup=', '--trailer=', '--gpg-sign=',
+)
 HOOK_SKIP_ASSIGN_RE = re.compile(r'^(HUSKY|LEFTHOOK|OVERCOMMIT_DISABLE)=(.*)$')
 CORE_HOOKSPATH_RE = re.compile(r'^core\.hookspath=(.*)$', re.IGNORECASE)
 TRANSFORM_PARAM_RE = re.compile(r'\$\{[^}]*(?:[@#%:^,~]|//|/)')
@@ -4719,3 +4732,47 @@ def extract_commit_roots(inspect_res, marker, cwd):
             seen.add(root)
             roots.append(root)
     return roots
+
+
+def commit_is_plain(command, inspect_res):
+    """True only when `command` is one literal `git [-C <dir>]... commit` with allowlisted options.
+
+    Such a commit records the default index as it is when the command starts.
+    Every other form returns False: a second command, an operator, an expansion,
+    a prefix assignment, a wrapper, a pathspec, or an option outside the allowlist.
+    """
+    ops = inspect_res.git_ops
+    if inspect_res.unsupported or inspect_res.dynamic_no_verify or inspect_res.redirects or inspect_res.unmodelled_wrappers:
+        return False
+    if len(inspect_res.segments) != 1 or len(ops) != 1:
+        return False
+    op = ops[0]
+    if op.sub != 'commit' or op.exempt or op.repo_state not in ('cwd', 'literal'):
+        return False
+    try:
+        lexed = lex(command.strip())
+    except (ValueError, RecursionError):
+        return False
+    if lexed.bodies or lexed.executed_bodies:
+        return False
+    for tok in lexed.tokens:
+        if tok.operator or tok.dynamic or tok.substitution or tok.glob or tok.bare or tok.parts or tok.unresolved or tok.descriptor:
+            return False
+    values = [tok.value for tok in lexed.tokens]
+    if not values or values[0] != 'git':
+        return False
+    i = 1
+    while i + 1 < len(values) and values[i] == '-C' and not values[i + 1].startswith('~'):
+        i += 2
+    if i >= len(values) or values[i] != 'commit':
+        return False
+    i += 1
+    while i < len(values):
+        word = values[i]
+        if word in PLAIN_COMMIT_FLAGS or word.startswith(PLAIN_COMMIT_VALUE_PREFIXES):
+            i += 1
+        elif word in PLAIN_COMMIT_VALUE_FLAGS and i + 1 < len(values):
+            i += 2
+        else:
+            return False
+    return True
