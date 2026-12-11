@@ -177,6 +177,7 @@ dhpk_load_commit_roots() {
     local rec repo msg_item skipped root resolved
     local -a rec_arr field_arr raw_roots=()
     DHPK_COMMIT_ROOTS=()
+    DHPK_COMMIT_PLAIN=0
 
     if [ "${DHPK_GATE_HIT:-0}" = "1" ]; then
         [ "${DHPK_GATE_HAS_COMMIT:-0}" = "1" ] || return 1
@@ -227,7 +228,13 @@ dhpk_load_commit_roots() {
         done
         [ "$dup" -eq 0 ] && DHPK_COMMIT_ROOTS+=("$root")
     done
-    [ "${#DHPK_COMMIT_ROOTS[@]}" -gt 0 ]
+    [ "${#DHPK_COMMIT_ROOTS[@]}" -gt 0 ] || return 1
+    if dhpk_commit_is_plain; then
+        DHPK_COMMIT_PLAIN=1
+    else
+        DHPK_COMMIT_PLAIN=0
+    fi
+    return 0
 }
 
 # dhpk_commit_is_plain
@@ -237,4 +244,15 @@ dhpk_commit_is_plain() {
     local out
     out="$(dhpk_query_commit_roots commit-plain "" "commit-hook" 2>/dev/null)" || return 1
     [ "$out" = "plain" ]
+}
+
+dhpk_commit_candidate_files() {
+    local root="$1"
+    {
+        git -C "$root" diff --cached -z --name-only --diff-filter=ACMR 2>/dev/null || true
+        if [ "${DHPK_COMMIT_PLAIN:-0}" != "1" ]; then
+            git -C "$root" diff -z --name-only --diff-filter=ACMR 2>/dev/null || true
+            git -C "$root" ls-files -z --others --exclude-standard 2>/dev/null || true
+        fi
+    } | LC_ALL=C sort -zu
 }
