@@ -10,7 +10,9 @@
 # Skip mechanisms (in priority order):
 #   1. Commit message includes `[skip-js-lint]` (emergency hotfix; needs
 #      reviewer justification).
-#   2. No staged JS/TS files (no delay for non-JS commits).
+#   2. No candidate JS/TS files (plain commits use staged files; non-plain
+#      commits also include tracked worktree changes and untracked files).
+#      Files created by earlier command segments are not visible at PreToolUse time.
 #   3. `node_modules/` missing (fail-soft warning; user hasn't run `npm i`).
 #
 # Timeouts: lint 90s / typecheck 120s (project-wide npm scripts) — a timeout
@@ -55,7 +57,7 @@ while IFS= read -r -d '' f; do
     if [ "$JS_TIER" = "frontend" ]; then
         staged_js+=("$f")
     fi
-done < <(git -C "$ROOT" diff --cached -z --name-only --diff-filter=ACMR 2>/dev/null || true)
+done < <(dhpk_commit_candidate_files "$ROOT")
 
 [ "${#staged_js[@]}" -eq 0 ] && return 0
 

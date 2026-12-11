@@ -592,7 +592,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "aefadd30aec9130ae7bcc0c7a77c10e1d601a6bd0663cf5825b472e700a1fa6b"
+      "sha256": "6b2999739227337c95dcd4fc26a90e9e12f36d6d5106bcd30eb01db3e32deabf"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_destructive.py",

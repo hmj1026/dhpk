@@ -14,7 +14,10 @@
 #
 # Skip mechanisms (in priority order):
 #   1. Commit message includes `[skip-php-lint]` — emergency hotfix bypass.
-#   2. No staged .php files outside vendor/ — no gate, no delay.
+#   2. No candidate .php files outside vendor/ (plain commits use staged
+#      files; non-plain commits also include tracked worktree changes and
+#      untracked files). Files created by earlier command segments are not
+#      visible at PreToolUse time.
 #   3. No php-cs-fixer config AND no phpstan AND no psalm — nothing to run.
 #
 # Binary overrides:
@@ -57,7 +60,7 @@ while IFS= read -r -d '' f; do
     esac
     case "$f" in vendor/*|*/vendor/*) continue ;; esac
     staged_php+=("$f")
-done < <(git -C "$ROOT" diff --cached -z --name-only --diff-filter=ACMR 2>/dev/null || true)
+done < <(dhpk_commit_candidate_files "$ROOT")
 
 [ "${#staged_php[@]}" -eq 0 ] && return 0
 

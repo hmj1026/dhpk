@@ -71,7 +71,7 @@
     },
     {
       "path": "modules/js/hooks/pre-commit-js-validation.sh",
-      "sha256": "3bb87b30f29b76b32141876d4c10d84b33e3dacb4572fbe457c077b02af057cb"
+      "sha256": "79630f66c041847a1366cd1745680a23c26d44651e52c7321a2a5a9b0882a216"
     },
     {
       "path": "modules/js/hooks/stop-js-batch-check.sh",
@@ -703,7 +703,7 @@
     },
     {
       "path": "modules/php-7.4/hooks/pre-commit-php-validation.sh",
-      "sha256": "b6e8a3ce7d12f53e16111e4a04ff9f7f125a124786df7b62091f3582005046db"
+      "sha256": "8e1d09c761b8a43f388518d40f3d71bf4e153c698143449f0a543cde85ad0154"
     },
     {
       "path": "modules/php-7.4/module.yaml",
@@ -871,7 +871,7 @@
     },
     {
       "path": "modules/python/hooks/pre-commit-python-validation.sh",
-      "sha256": "908c08fac24fdc8772be6e16a53be4292d9b9f7cc0ab3a292ce70bad790d8073"
+      "sha256": "14712df2b3c0407e5d626bfd2c1040b49821263ad962dbd08caf585044ade41e"
     },
     {
       "path": "modules/python/hooks/stop-py-batch-check.sh",
@@ -983,7 +983,7 @@
     },
     {
       "path": "modules/xcode-tooling/hooks/pre-commit-swift-build.sh",
-      "sha256": "b72f86be5558cebef020a8eb738480022503e56fe58b1cf41244bdcd61fa9dbd"
+      "sha256": "0e76b78742c706ca524df6cfde2da7bec4f221bece6fc1a928010d692b24c382"
     },
     {
       "path": "modules/xcode-tooling/module.yaml",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "2a42336897d26cf406024414ca094bdda5a862843c4539dc9f9477d8a7f226fd"
+      "sha256": "c69528e2ba0cd86212999afb7e76eecea421bd2e4bf21bec11eefe4bcb0ccb51"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1027,7 +1027,7 @@
     },
     {
       "path": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "aefadd30aec9130ae7bcc0c7a77c10e1d601a6bd0663cf5825b472e700a1fa6b"
+      "sha256": "6b2999739227337c95dcd4fc26a90e9e12f36d6d5106bcd30eb01db3e32deabf"
     },
     {
       "path": "scripts/hooks/_lib/command_destructive.py",

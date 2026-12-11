@@ -9,7 +9,9 @@
 # Skip mechanisms (priority order):
 #   1. Commit message includes `[skip-swift-build]` (emergency; needs justification).
 #      The marker reads only `-m` / `--message` values; `-F` / `--file` is not inspected.
-#   2. No staged .swift files.
+#   2. No candidate .swift files (plain commits use staged files; non-plain
+#      commits also include tracked worktree changes and untracked files).
+#      Files created by earlier command segments are not visible at PreToolUse time.
 #   3. A configured Pass Receipt matches the staged tree, the command is a plain commit, and no tracked file has an unstaged change.
 #   4. Neither xcodebuild nor swift available, or no buildable unit found
 #      (fail-soft: warn + exit 0 — never break a machine without the toolchain).
@@ -59,7 +61,7 @@ has_swift=0
 while IFS= read -r -d '' f; do
     [ -z "$f" ] && continue
     case "$f" in *.swift) has_swift=1; break ;; esac
-done < <(git -C "$ROOT" diff --cached -z --name-only --diff-filter=ACMR 2>/dev/null || true)
+done < <(dhpk_commit_candidate_files "$ROOT")
 [ "$has_swift" -eq 1 ] || return 0
 . "$(dirname "$0")/../../../scripts/hooks/_lib/load-project-config.sh"
 
