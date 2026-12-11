@@ -4,8 +4,8 @@ Status: accepted
 
 ## Context
 
-From 2026-11-01 to 2026-12-11 the Bash guard libraries took 217 commits, most
-of them fixes for one command shape each. Four issues triaged on 2026-12-11
+From 2026-11-01 to 2026-12-11 the Bash guard libraries took more than 200
+commits, most of them fixes for one command shape each. Four issues triaged on 2026-12-11
 (#1897, #1900, #1901, #1902) were re-run on develop `70f1b8c7` and show why
 the fixes do not converge:
 
@@ -18,11 +18,11 @@ the fixes do not converge:
   directory returns to the general analysis.
 - The guard reads a quoted here-document body as shell. Bash does no expansion
   in a `<<'EOF'` body. The credential lexer counts `$(` or a backtick in that
-  body as a substitution, and the Git Gate walks the body of every consumer
-  except `cat`, `tee`, and the `gh` and `glab` create, edit, and comment
-  subcommands as shell text. A `python3`
-  body that holds `$(` blocks even in the exact ADR 0046 shape, and a runner
-  argument (`python3 - "$L" <<'EOF'`) leaves the shape.
+  body as a substitution, and the Git Gate walks the body as shell text unless
+  the consumer is one of a few passive data sinks (`cat`, `tee`, `git commit`,
+  and some `gh` and `glab` subcommands). A `python3` body that holds an
+  unpaired backtick or `$(` blocks even in the exact ADR 0046 shape, and a
+  runner argument (`python3 - "$L" <<'EOF'`) leaves the shape.
 - Review-constructed shapes keep arriving. #1897 came from the fifth security
   review round of #1892, although
   [ADR 0037](0037-pre-exec-guards-judge-command-text-only.md) accepts a bypass
