@@ -84,6 +84,27 @@ function sorted(values) {
   return [...values].sort();
 }
 
+const NON_PLAIN_COMMANDS = [
+  (rel) => ({ command: `git add ${rel} && git commit -m x`, tracked: false }),
+  (rel) => ({ command: 'git add -A; git commit -m x', tracked: false }),
+  () => ({ command: 'git commit -a -m x', tracked: true }),
+  () => ({ command: 'git commit -am x', tracked: true }),
+  (rel) => ({ command: `git commit -m x -- ${rel}`, tracked: true }),
+  (rel) => ({ command: `git commit --include -m x ${rel}`, tracked: false }),
+];
+
+function prepareCandidate(repo, rel, tracked) {
+  if (!tracked) {
+    writeRel(repo, rel, 'value = 1\n');
+    return;
+  }
+  writeRel(repo, rel, 'value = 0\n');
+  stage(repo, [rel]);
+  const commit = spawnSync('git', ['commit', '-q', '-m', 'base'], { cwd: repo, encoding: 'utf8' });
+  if (commit.status !== 0) throw new Error(`git commit failed: ${commit.stderr}`);
+  writeRel(repo, rel, 'value = 1\n');
+}
+
 test('hostile staged paths stay single argv entries and are not executed', () => {
   const repo = mkRepo({ prefix: 'dhpk-py-argv-', gitConfig: true });
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-py-bin-'));
@@ -122,6 +143,38 @@ test('hostile staged paths stay single argv entries and are not executed', () =>
     assert.strictEqual(joined.includes(`${path.sep}vendor${path.sep}hidden.py`), false);
   } finally {
     rmRepo(repo);
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
+test('ruff checks candidate files for every non-plain commit form', () => {
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-py-candidate-bin-'));
+  try {
+    writeStub(binDir, 'ruff');
+    for (const makeCase of NON_PLAIN_COMMANDS) {
+      const repo = mkRepo({ prefix: 'dhpk-py-candidate-', gitConfig: true });
+      const logPath = path.join(repo, 'argv.log');
+      try {
+        writeRel(repo, 'pyproject.toml', '[project]\nname = "demo"\n');
+        const rel = 'src/candidate.py';
+        const scenario = makeCase(rel);
+        prepareCandidate(repo, rel, scenario.tracked);
+        const res = runPyHook(repo, {
+          ARGV_LOG: logPath,
+          PATH: `${binDir}:${process.env.PATH}`,
+          STUB_EXIT: '1',
+          CLAUDE_PLUGIN_OPTION_PYTHON_RUNNER: '',
+          CLAUDE_PLUGIN_OPTION_PYTHON_TYPECHECKER: 'none',
+        }, scenario.command);
+        assert.strictEqual(res.status, 2, `${scenario.command}: ${res.status} ${res.stderr}`);
+        const calls = callsNamed(readLog(logPath), 'check');
+        assert.strictEqual(calls.length, 1, `${scenario.command}: no ruff check call`);
+        assert.ok(calls[0].argv.includes(path.join(repo, rel)), JSON.stringify(calls[0]));
+      } finally {
+        rmRepo(repo);
+      }
+    }
+  } finally {
     fs.rmSync(binDir, { recursive: true, force: true });
   }
 });

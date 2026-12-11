@@ -1,6 +1,6 @@
 'use strict';
 
-// JS, PHP, and Swift pre-commit hooks must read staged names as NUL records.
+// JS, PHP, and Swift pre-commit hooks must read candidate names as NUL records.
 // core.quotePath quoting must not drop a non-ASCII path or split a newline.
 
 const fs = require('node:fs');
@@ -61,15 +61,36 @@ function withRepo(fn) {
   }
 }
 
-function runModule(hook, repo, logPath, env) {
+function runModule(hook, repo, logPath, env, command = 'git commit -m audit') {
   return runHook(hook, {
-    payload: { tool_name: 'Bash', tool_input: { command: 'git commit -m audit' } },
+    payload: { tool_name: 'Bash', tool_input: { command } },
     cwd: repo,
     projectDir: repo,
     env: { ARGV_LOG: logPath, ...env },
     timeout: 15000,
   });
 }
+
+function prepareCandidate(repo, rel, tracked) {
+  if (!tracked) {
+    writeRel(repo, rel, 'export const candidate = 1;\n');
+    return;
+  }
+  writeRel(repo, rel, 'export const candidate = 0;\n');
+  stage(repo, [rel]);
+  const commit = spawnSync('git', ['commit', '-q', '-m', 'base'], { cwd: repo, encoding: 'utf8' });
+  if (commit.status !== 0) throw new Error(`git commit failed: ${commit.stderr}`);
+  writeRel(repo, rel, 'export const candidate = 1;\n');
+}
+
+const NON_PLAIN_COMMANDS = [
+  (rel) => ({ command: `git add ${rel} && git commit -m x`, tracked: false }),
+  (rel) => ({ command: 'git add -A; git commit -m x', tracked: false }),
+  () => ({ command: 'git commit -a -m x', tracked: true }),
+  () => ({ command: 'git commit -am x', tracked: true }),
+  (rel) => ({ command: `git commit -m x -- ${rel}`, tracked: true }),
+  (rel) => ({ command: `git commit --include -m x ${rel}`, tracked: false }),
+];
 
 test('JS gate runs for ASCII and quoted non-ASCII frontend files', () => {
   withRepo((repo, logPath) => {
@@ -191,6 +212,72 @@ test('Swift gate stays skipped when no Swift file is staged', () => {
       fs.rmSync(bin, { recursive: true, force: true });
     }
   });
+});
+
+test('JS gate checks candidate files for every non-plain commit form', () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-js-candidate-bin-'));
+  writeStub(path.join(bin, 'npm'));
+  try {
+    for (const makeCase of NON_PLAIN_COMMANDS) {
+      withRepo((repo, logPath) => {
+        writeRel(repo, 'node_modules/.keep', '');
+        const rel = 'src/app/candidate.js';
+        const scenario = makeCase(rel);
+        prepareCandidate(repo, rel, scenario.tracked);
+        const res = runModule(HOOKS.js, repo, logPath, { PATH: `${bin}:${process.env.PATH}` }, scenario.command);
+        assert.strictEqual(res.status, 2, `${scenario.command}: ${res.status} ${res.stderr}`);
+        const calls = readLog(logPath);
+        assert.ok(calls.length > 0, `${scenario.command}: no npm call`);
+        assert.deepStrictEqual(calls[0].slice(0, 3), ['run', '--silent', 'lint']);
+      });
+    }
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test('PHP gate checks candidate files for every non-plain commit form', () => {
+  for (const makeCase of NON_PLAIN_COMMANDS) {
+    withRepo((repo, logPath) => {
+      writeStub(path.join(repo, 'vendor/bin/phpstan'));
+      writeRel(repo, 'phpstan.neon', 'parameters:\n');
+      const rel = 'src/candidate.php';
+      const scenario = makeCase(rel);
+      prepareCandidate(repo, rel, scenario.tracked);
+      const res = runModule(HOOKS.php, repo, logPath, {}, scenario.command);
+      assert.strictEqual(res.status, 2, `${scenario.command}: ${res.status} ${res.stderr}`);
+      assert.ok(readLog(logPath).length > 0, `${scenario.command}: no PHP tool call`);
+    });
+  }
+});
+
+test('Swift gate checks candidate files for every non-plain commit form', () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-swift-candidate-bin-'));
+  writeStub(path.join(bin, 'swift'));
+  try {
+    for (const makeCase of NON_PLAIN_COMMANDS) {
+      withRepo((repo, logPath) => {
+        writeRel(repo, 'Package.swift', '// swift-tools-version:5.9\n');
+        stage(repo, ['Package.swift']);
+        const base = spawnSync('git', ['commit', '-q', '-m', 'package'], { cwd: repo, encoding: 'utf8' });
+        if (base.status !== 0) throw new Error(`git commit failed: ${base.stderr}`);
+        const rel = 'Sources/Candidate.swift';
+        const scenario = makeCase(rel);
+        prepareCandidate(repo, rel, scenario.tracked);
+        const res = runModule(HOOKS.swift, repo, logPath, {
+          PATH: `${bin}:${process.env.PATH}`,
+          CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS: 'true',
+          CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_RECEIPT: '',
+        }, scenario.command);
+        assert.strictEqual(res.status, 2, `${scenario.command}: ${res.status} ${res.stderr}`);
+        const calls = readLog(logPath);
+        assert.ok(calls.length > 0, `${scenario.command}: no Swift tool call`);
+        assert.deepStrictEqual(calls[0], ['build']);
+      });
+    }
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true });
+  }
 });
 
 run('pre-commit-staged-paths');
