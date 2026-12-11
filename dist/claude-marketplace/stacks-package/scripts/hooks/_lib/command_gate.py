@@ -16,7 +16,7 @@ os.umask(os.umask(0o077) | 0o022)
 
 try:
     from command_destructive import evaluate_guard  # noqa: E402
-    from command_git_gate import evaluate_git_gate, extract_commit_roots, inspect_command  # noqa: E402
+    from command_git_gate import commit_is_plain, evaluate_git_gate, extract_commit_roots, inspect_command  # noqa: E402
     from command_shapes import RUNNER_HEREDOC, match_shape  # noqa: E402
     from credential_policy import validate_patterns  # noqa: E402
     from production_ssh_policy import evaluate_production_ssh  # noqa: E402
@@ -157,6 +157,11 @@ def _run(mode, marker, cmd_env):
         roots = extract_commit_roots(inspect_res, marker, cwd)
         for r in roots:
             sys.stdout.write(r + '\n')
+        return 0
+
+    if mode == 'commit-plain':
+        if shape is None and commit_is_plain(command, inspect_res):
+            sys.stdout.write('plain\n')
         return 0
 
     if mode == 'dispatch':

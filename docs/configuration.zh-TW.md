@@ -303,7 +303,7 @@ opt-in 請求第二意見。
 | Key | 型別 | 預設值 | 選項 | 用途 |
 |-----|------|--------|------|------|
 | `xcode_scheme` | string | `""` | scheme 名稱，例如 `babylon` | `xcode-tooling` pre-commit build gate 使用的 scheme。留空則完全跳過 gate（不猜測 scheme）。 |
-| `swift_build_receipt` | string | `""` | 相對或絕對 JSON 路徑 | 選填，由 consumer 寫入的 Pass Receipt。只有 schema 為 `dhpk.swift-build-receipt.v1`、verdict 為 `PASS`，且 `tree` 符合 commit root 中 `git write-tree` 的結果時，hook 才會跳過 build 與測試。相對路徑以該 root 為準。 |
+| `swift_build_receipt` | string | `""` | 相對或絕對 JSON 路徑 | 選填，由 consumer 寫入的 Pass Receipt。只有在 plain `git commit` 且沒有未暫存的追蹤檔案變更時，schema 為 `dhpk.swift-build-receipt.v1`、verdict 為 `PASS`，且 `tree` 符合 commit root 中 `git write-tree` 的結果，hook 才會跳過 build 與測試。相對路徑以該 root 為準。 |
 | `xcode_destination` | string | `""` | 例如 `platform=iOS Simulator,name=iPhone 17` | pre-commit gate *測試*步驟使用的 `-destination`。*build* 步驟一律使用不含裝置名稱的 generic destination，因此永遠不會過期。留空則自動挑選第一個可用模擬器。 |
 | `swift_build_skip_tests` | boolean | `false` | — | 設 `true` 時，Swift pre-commit gate 只 build、不跑測試（無 `xcodebuild test` / `swift test`）。 |
 

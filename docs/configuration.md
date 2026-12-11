@@ -335,7 +335,7 @@ Stack modules and the stack skills (`swift`, `php`, `laravel`, `yii1`, `js-stati
 | Key | Type | Default | Options | Purpose |
 |-----|------|---------|---------|---------|
 | `xcode_scheme` | string | `""` | scheme name, e.g. `babylon` | Scheme for the `xcode-tooling` pre-commit build gate. Empty skips the gate entirely (no scheme guessing). |
-| `swift_build_receipt` | string | `""` | relative or absolute JSON path | Optional consumer-written Pass Receipt. The hook skips build and tests only when schema is `dhpk.swift-build-receipt.v1`, verdict is `PASS`, and `tree` matches `git write-tree` in the commit root. Relative paths resolve from that root. |
+| `swift_build_receipt` | string | `""` | relative or absolute JSON path | Optional consumer-written Pass Receipt. The hook skips build and tests only for a plain `git commit` with no unstaged tracked change, when schema is `dhpk.swift-build-receipt.v1`, verdict is `PASS`, and `tree` matches `git write-tree` in the commit root. Relative paths resolve from that root. |
 | `xcode_destination` | string | `""` | e.g. `platform=iOS Simulator,name=iPhone 17` | `-destination` for the *test* step of the pre-commit gate. The *build* step always uses a device-name-free generic destination so it never goes stale. Empty auto-picks the first available simulator. |
 | `swift_build_skip_tests` | boolean | `false` | — | When `true`, the Swift pre-commit gate builds only (no `xcodebuild test` / `swift test`). |
 

@@ -102,7 +102,7 @@ function calls(logPath) {
 function assertSkipped(result, configuredPath, logPath) {
   assert.strictEqual(result.status, 0, result.stderr);
   assert.ok(result.stderr.includes(`[pre-commit-swift] SKIPPED (receipt ${configuredPath})`), result.stderr);
-  assert.doesNotMatch(result.stderr, /\b(?:OK|PASS)\b/);
+  assert.doesNotMatch(result.stderr, /\[pre-commit-swift\] (?:OK|PASS)/);
   assert.deepStrictEqual(calls(logPath), []);
 }
 
@@ -205,6 +205,108 @@ test('non-PASS verdict falls back to the SwiftPM build', () => {
       'verdict',
       logPath,
       'swift',
+    );
+  });
+});
+
+test('commit -a with a matching receipt falls back because it can commit worktree changes', () => {
+  withScenario('swift', ({ repo, bin, logPath, stagedTree }) => {
+    const configuredPath = '.receipts/pass.json';
+    receipt(repo, configuredPath, passReceipt(stagedTree));
+    writeRel(repo, 'Sources/Feature.swift', 'let feature = false\n');
+    assertFallback(
+      runSwiftHook({ repo, bin, logPath }, configuredPath, { command: 'git commit -a -m audit' }),
+      configuredPath,
+      'not-plain-commit',
+      logPath,
+      'swift',
+    );
+  });
+});
+
+test('a commit pathspec with a matching receipt falls back to the SwiftPM build', () => {
+  withScenario('swift', ({ repo, bin, logPath, stagedTree }) => {
+    const configuredPath = '.receipts/pass.json';
+    receipt(repo, configuredPath, passReceipt(stagedTree));
+    assertFallback(
+      runSwiftHook({ repo, bin, logPath }, configuredPath, {
+        command: 'git commit -m audit Sources/Feature.swift',
+      }),
+      configuredPath,
+      'not-plain-commit',
+      logPath,
+      'swift',
+    );
+  });
+});
+
+test('a preceding git add with a matching receipt falls back to the SwiftPM build', () => {
+  withScenario('swift', ({ repo, bin, logPath, stagedTree }) => {
+    const configuredPath = '.receipts/pass.json';
+    receipt(repo, configuredPath, passReceipt(stagedTree));
+    assertFallback(
+      runSwiftHook({ repo, bin, logPath }, configuredPath, {
+        command: 'git add -A && git commit -m audit',
+      }),
+      configuredPath,
+      'not-plain-commit',
+      logPath,
+      'swift',
+    );
+  });
+});
+
+test('a plain commit with a matching receipt falls back when a tracked file is unstaged', () => {
+  withScenario('swift', ({ repo, bin, logPath, stagedTree }) => {
+    const configuredPath = '.receipts/pass.json';
+    receipt(repo, configuredPath, passReceipt(stagedTree));
+    writeRel(repo, 'Sources/Feature.swift', 'let feature = false\n');
+    assertFallback(
+      runSwiftHook({ repo, bin, logPath }, configuredPath, { command: 'git commit -m audit' }),
+      configuredPath,
+      'unstaged',
+      logPath,
+      'swift',
+    );
+  });
+});
+
+test('a commit using another index never uses the receipt', () => {
+  withScenario('swift', ({ repo, bin, logPath, stagedTree }) => {
+    const configuredPath = '.receipts/pass.json';
+    receipt(repo, configuredPath, passReceipt(stagedTree));
+    const result = runSwiftHook({ repo, bin, logPath }, configuredPath, {
+      command: `GIT_INDEX_FILE=${path.join(repo, '.git/alt-index')} git commit -m audit`,
+    });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /SKIPPED \(receipt/);
+  });
+});
+
+test('git -C with allowed commit options still uses a matching receipt', () => {
+  withScenario('swift', ({ repo, bin, logPath, stagedTree }) => {
+    const configuredPath = '.receipts/pass.json';
+    receipt(repo, configuredPath, passReceipt(stagedTree));
+    assertSkipped(
+      runSwiftHook({ repo, bin, logPath }, configuredPath, {
+        command: `git -C ${repo} commit -q -m audit`,
+      }),
+      configuredPath,
+      logPath,
+    );
+  });
+});
+
+test('a tree-mismatched Xcode receipt falls back to xcodebuild build', () => {
+  withScenario('xcode', ({ repo, bin, logPath }) => {
+    const configuredPath = '.receipts/other-tree.json';
+    receipt(repo, configuredPath, passReceipt('another-tree'));
+    assertFallback(
+      runSwiftHook({ repo, bin, logPath }, configuredPath, { scheme: 'App' }),
+      configuredPath,
+      'tree-mismatch',
+      logPath,
+      'xcodebuild',
     );
   });
 });

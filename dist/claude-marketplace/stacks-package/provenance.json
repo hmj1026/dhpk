@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "337744a1b9991d5b041078b6eb09f2f8920e26f0de6877d1f09d1e1b1a4d4bcc"
+      "sha256": "32925ca4635b65c2769ce81b718112d49b23153e3b851beb22c83b213022b34b"
     },
     {
       "destination": "LICENSE",
@@ -983,7 +983,7 @@
     },
     {
       "destination": "modules/xcode-tooling/hooks/pre-commit-swift-build.sh",
-      "sha256": "2e789252a5c4bdc7f1ffd979c4e4ddc2eb8d0399b846d6a2d68a24dc321ee804"
+      "sha256": "b72f86be5558cebef020a8eb738480022503e56fe58b1cf41244bdcd61fa9dbd"
     },
     {
       "destination": "modules/xcode-tooling/module.yaml",
@@ -1023,7 +1023,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "85ff1de2747bdbe18a98dae77ced23f4f5144e6028e0fda62caff1e4857e6088"
+      "sha256": "aefadd30aec9130ae7bcc0c7a77c10e1d601a6bd0663cf5825b472e700a1fa6b"
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",
@@ -1031,11 +1031,11 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_gate.py",
-      "sha256": "592750091ea850b1a1c6be7693809c70c94e7c86708562de0dc2349d09d07e1c"
+      "sha256": "ae161ca72b4c71190d3d64069c3932a6a8c343cda6c5644d3720bc072ca2fb82"
     },
     {
       "destination": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "2e647503fb2a40890370b8d8804345bb62025bb103781d7def01098079d9ddcc"
+      "sha256": "da8d386f6e40838bf964420db2e2ad44a994838a2eb74c865014525f4ac22028"
     },
     {
       "destination": "scripts/hooks/_lib/command_shapes.py",
@@ -1343,7 +1343,7 @@
     },
     {
       "destination": "skills/swift/references/build.md",
-      "sha256": "1ec69bfe45392824d49457a1973338dc496220302e1fff65d363686a07ba9c02"
+      "sha256": "58c9ce0b776971c9c35b6d813db6c4093dd1ada92a818ed72bbbaba225e7d890"
     },
     {
       "destination": "skills/swift/references/concurrency.md",

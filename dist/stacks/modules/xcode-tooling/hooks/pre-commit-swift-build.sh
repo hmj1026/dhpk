@@ -10,7 +10,7 @@
 #   1. Commit message includes `[skip-swift-build]` (emergency; needs justification).
 #      The marker reads only `-m` / `--message` values; `-F` / `--file` is not inspected.
 #   2. No staged .swift files.
-#   3. A configured Pass Receipt matches the staged tree.
+#   3. A configured Pass Receipt matches the staged tree, the command is a plain commit, and no tracked file has an unstaged change.
 #   4. Neither xcodebuild nor swift available, or no buildable unit found
 #      (fail-soft: warn + exit 0 — never break a machine without the toolchain).
 #
@@ -119,12 +119,21 @@ PY
         fi
     fi
 
+    # A matching tree is trusted only when the commit records the index as it is now.
+    if [ "$receipt_result" = "match" ]; then
+        if ! dhpk_commit_is_plain 2>/dev/null; then
+            receipt_result="not-plain-commit"
+        elif ! git -C "$ROOT" diff --quiet 2>/dev/null; then
+            receipt_result="unstaged"
+        fi
+    fi
+
     case "$receipt_result" in
         match)
             echo "[pre-commit-swift] SKIPPED (receipt $SWIFT_BUILD_RECEIPT)" >&2
             return 0
             ;;
-        missing|malformed|verdict|tree-mismatch|unmerged)
+        missing|verdict|tree-mismatch|unmerged|not-plain-commit|unstaged)
             echo "[pre-commit-swift] receipt not used ($receipt_result): $SWIFT_BUILD_RECEIPT" >&2
             ;;
         *)

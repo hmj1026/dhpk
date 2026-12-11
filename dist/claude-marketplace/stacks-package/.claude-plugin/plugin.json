@@ -105,7 +105,7 @@
     "swift_build_receipt": {
       "type": "string",
       "title": "Swift build pass receipt",
-      "description": "Optional path to a consumer-written Pass Receipt JSON file for the staged tree. Relative paths resolve from each commit root; absolute paths are used as is. The receipt must use schema dhpk.swift-build-receipt.v1, carry the staged git write-tree id, and have verdict PASS. Default empty disables receipt checks.",
+      "description": "Optional path to a consumer-written Pass Receipt JSON file for the staged tree. The hook skips its build only for a plain git commit with no unstaged tracked change. Relative paths resolve from each commit root; absolute paths are used as is. The receipt must use schema dhpk.swift-build-receipt.v1, carry the staged git write-tree id, and have verdict PASS. Default empty disables receipt checks.",
       "default": ""
     },
     "xcode_destination": {

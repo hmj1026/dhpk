@@ -21,8 +21,9 @@ Load references on demand:
   `[skip-swift-build]` commit-message sentinel for emergencies. Only `-m` /
   `--message` values are read for this marker; `-F` / `--file` messages are not
   inspected. When `swift_build_receipt` points to a consumer-written Pass Receipt
-  for the staged tree, the hook skips both build and tests and reports that it
-  skipped them.
+  for the staged tree and the command is a plain `git commit` (one literal
+  command, no `-a`, pathspec, or expansion) with no unstaged tracked change, the
+  hook skips both build and tests and reports that it skipped them.
 
 ## userConfig (overridable)
 
@@ -45,7 +46,8 @@ Load references on demand:
 4. **Trust only the staged tree in a Pass Receipt.** The hook requires schema
    `dhpk.swift-build-receipt.v1`, verdict `PASS`, and a `tree` equal to
    `git write-tree` in the commit root. It does not write receipts or apply an
-   age limit.
+   age limit. A commit form that can record another tree always builds; pass a
+   multi-line message as a quoted `-m` value or with `-F <file>`.
 
 ## When NOT to Use
 
