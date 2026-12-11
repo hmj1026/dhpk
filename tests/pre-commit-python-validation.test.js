@@ -368,7 +368,7 @@ test('a commit -C checks that repository and a foreign skip marker does not bypa
 
     fs.writeFileSync(logPath, '');
     const unresolved = runPyHook(session, env, 'git -C "$UNRESOLVED_REPO" commit -m test');
-    assert.strictEqual(unresolved.status, 0, unresolved.stderr);
+    assert.strictEqual(unresolved.status, 2, unresolved.stderr);
     assert.match(unresolved.stderr, /not a literal path/);
     assert.deepStrictEqual(readLog(logPath), []);
   } finally {

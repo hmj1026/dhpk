@@ -15,7 +15,15 @@ const HOOKS = {
   js: path.join(ROOT, 'modules/js/hooks/pre-commit-js-validation.sh'),
   php: path.join(ROOT, 'modules/php-7.4/hooks/pre-commit-php-validation.sh'),
   swift: path.join(ROOT, 'modules/xcode-tooling/hooks/pre-commit-swift-build.sh'),
+  python: path.join(ROOT, 'modules/python/hooks/pre-commit-python-validation.sh'),
 };
+const MODULES = {
+  js: 'js',
+  php: 'php-7.4',
+  swift: 'xcode-tooling',
+  python: 'python',
+};
+const DISPATCHER = path.join(ROOT, 'scripts/hooks/pre-bash-dispatch.sh');
 
 function writeStub(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -61,6 +69,56 @@ function withRepo(fn) {
   }
 }
 
+function prepareModuleRepo(repo, module) {
+  switch (module) {
+    case 'js':
+      writeRel(repo, 'node_modules/.keep', '');
+      writeRel(repo, 'src/app/target.js', 'export const target = 1;\n');
+      stage(repo, ['node_modules/.keep', 'src/app/target.js']);
+      return;
+    case 'php':
+      writeRel(repo, '.php-cs-fixer.dist.php', '<?php\n');
+      writeRel(repo, 'src/target.php', '<?php\n');
+      stage(repo, ['.php-cs-fixer.dist.php', 'src/target.php']);
+      return;
+    case 'swift':
+      writeRel(repo, 'Package.swift', '// swift-tools-version:5.9\n');
+      writeRel(repo, 'Sources/Target.swift', 'let target = 1\n');
+      stage(repo, ['Package.swift', 'Sources/Target.swift']);
+      return;
+    case 'python':
+      writeRel(repo, 'pyproject.toml', '[project]\nname = "target"\n');
+      writeRel(repo, 'target.py', 'target = 1\n');
+      stage(repo, ['pyproject.toml', 'target.py']);
+      return;
+    default:
+      throw new Error(`unknown module fixture: ${module}`);
+  }
+}
+
+function installModuleTools(repo, module, bin, logPath) {
+  const env = { ARGV_LOG: logPath, PATH: `${bin}:${process.env.PATH}` };
+  switch (module) {
+    case 'js':
+      writeStub(path.join(bin, 'npm'));
+      return env;
+    case 'php':
+      writeStub(path.join(repo, 'vendor/bin/php-cs-fixer'));
+      return env;
+    case 'swift':
+      writeStub(path.join(bin, 'swift'));
+      env.CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS = 'true';
+      return env;
+    case 'python':
+      writeStub(path.join(bin, 'ruff'));
+      env.CLAUDE_PLUGIN_OPTION_PYTHON_RUNNER = '';
+      env.CLAUDE_PLUGIN_OPTION_PYTHON_TYPECHECKER = 'none';
+      return env;
+    default:
+      throw new Error(`unknown module tools: ${module}`);
+  }
+}
+
 function runModule(hook, repo, logPath, env, command = 'git commit -m audit') {
   return runHook(hook, {
     payload: { tool_name: 'Bash', tool_input: { command } },
@@ -91,6 +149,20 @@ const NON_PLAIN_COMMANDS = [
   (rel) => ({ command: `git commit -m x -- ${rel}`, tracked: true }),
   (rel) => ({ command: `git commit --include -m x ${rel}`, tracked: false }),
 ];
+function runDispatcher(module, repo, logPath, env, command) {
+  return runHook(DISPATCHER, {
+    payload: { tool_name: 'Bash', tool_input: { command } },
+    cwd: repo,
+    projectDir: repo,
+    env: {
+      ARGV_LOG: logPath,
+      ...env,
+      DHPK_ACTIVE_MODULES: MODULES[module],
+      DHPK_BRANCH_SAFETY: 'warn',
+    },
+    timeout: 15000,
+  });
+}
 
 test('JS gate runs for ASCII and quoted non-ASCII frontend files', () => {
   withRepo((repo, logPath) => {
@@ -279,5 +351,50 @@ test('Swift gate checks candidate files for every non-plain commit form', () => 
     fs.rmSync(bin, { recursive: true, force: true });
   }
 });
+const UNRESOLVED_COMMIT_TARGETS = [
+  ['GIT_INDEX_FILE', (repo) => `GIT_INDEX_FILE=${repo}/.git/alt-index git commit -m audit`],
+  ['GIT_DIR', (repo) => `GIT_DIR=${repo}/.git git commit -m audit`],
+  ['GIT_WORK_TREE', (repo) => `GIT_WORK_TREE=${repo} git commit -m audit`],
+  ['cwd after mkdir', () => 'mkdir sub && cd sub && git commit -m audit'],
+  ['missing -C work tree', () => 'git -C /nonexistent-dir-xyz commit -m x'],
+  ['git-dir and work-tree equals options', (_repo, target) => `git --git-dir=${target}/.git --work-tree=${target} commit -m y`],
+  ['git-dir and work-tree separate options', (_repo, target) => `git --git-dir ${target}/.git --work-tree ${target} commit -m y`],
+  ['git-dir equals option', (_repo, target) => `git --git-dir=${target}/.git commit -m y`],
+  ['git-dir separate option', (_repo, target) => `git --git-dir ${target}/.git commit -m y`],
+  ['work-tree equals option', (_repo, target) => `git --work-tree=${target} commit -m y`],
+  ['work-tree separate option', (_repo, target) => `git --work-tree ${target} commit -m y`],
+  ['GIT_CONFIG_GLOBAL', (repo) => `GIT_CONFIG_GLOBAL=${repo}/global.gitconfig git commit -m audit`],
+];
+
+for (const [label, commandFor] of UNRESOLVED_COMMIT_TARGETS) {
+  test(`#1892 ${label} commit target blocks every module hook directly and through dispatch`, () => {
+    for (const [module, hook] of Object.entries(HOOKS)) {
+      const repo = mkRepo({ prefix: 'dhpk-staged-target-' });
+      const target = mkRepo({ prefix: 'dhpk-staged-target-' });
+      const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-staged-target-bin-'));
+      const logPath = path.join(repo, 'calls.log');
+      try {
+        prepareModuleRepo(repo, module);
+        prepareModuleRepo(target, module);
+        const env = installModuleTools(repo, module, bin, logPath);
+        const command = commandFor(repo, target);
+        const direct = runModule(hook, repo, logPath, env, command);
+        assert.strictEqual(direct.status, 2, `${module} direct: ${command}: ${direct.stderr}`);
+        assert.match(direct.stderr, /blocked:/, `${module} direct: ${command}`);
+        assert.deepStrictEqual(readLog(logPath), [], `${module} direct tool calls: ${command}`);
+
+        fs.writeFileSync(logPath, '');
+        const dispatched = runDispatcher(module, repo, logPath, env, command);
+        assert.strictEqual(dispatched.status, 2, `${module} dispatcher: ${command}: ${dispatched.stderr}`);
+        assert.match(dispatched.stderr, /blocked:/, `${module} dispatcher: ${command}`);
+        assert.deepStrictEqual(readLog(logPath), [], `${module} dispatcher tool calls: ${command}`);
+      } finally {
+        rmRepo(repo);
+        rmRepo(target);
+        fs.rmSync(bin, { recursive: true, force: true });
+      }
+    }
+  });
+}
 
 run('pre-commit-staged-paths');
