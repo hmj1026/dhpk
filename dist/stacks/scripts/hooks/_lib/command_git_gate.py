@@ -2315,9 +2315,11 @@ def _parse_git_invocation(
             i += 1
             continue
         if w in ('--git-dir', '--work-tree'):
+            cwd_state = 'unresolved'
             i += 2
             continue
         if w.startswith(('--git-dir=', '--work-tree=')):
+            cwd_state = 'unresolved'
             i += 1
             continue
         if w in GIT_GLOBALS_NO_ARG:
@@ -4705,9 +4707,10 @@ def evaluate_git_gate(inspect_res, env, payload_obj):
 
 
 def extract_commit_roots(inspect_res, marker, cwd):
-    """Return deduplicated git roots for commit operations not suppressed by `marker`."""
+    """Return commit roots plus whether any unsuppressed target could not be resolved."""
     roots = []
     seen = set()
+    unresolved = False
     for op in inspect_res.git_ops:
         if op.sub != 'commit' or op.exempt:
             continue
@@ -4715,7 +4718,8 @@ def extract_commit_roots(inspect_res, marker, cwd):
             print(f'[commit-hook] {marker} skip marker found in command; bypassing', file=sys.stderr)
             continue
         if op.repo_state not in ('cwd', 'literal'):
-            print('[commit-hook] target repository is not a literal path; not checking the session checkout', file=sys.stderr)
+            unresolved = True
+            print('[commit-hook] blocked: target repository is not a literal path; not checking the session checkout', file=sys.stderr)
             continue
         repo = op.repo or cwd
         try:
@@ -4724,14 +4728,18 @@ def extract_commit_roots(inspect_res, marker, cwd):
                 capture_output=True, text=True, timeout=3, check=False,
             )
         except (OSError, subprocess.SubprocessError):
+            unresolved = True
+            print('[commit-hook] blocked: target repository is not a work tree now; run the commit as its own command', file=sys.stderr)
             continue
         root = top.stdout.rstrip('\n')
         if top.returncode != 0 or not root:
+            unresolved = True
+            print('[commit-hook] blocked: target repository is not a work tree now; run the commit as its own command', file=sys.stderr)
             continue
         if root not in seen:
             seen.add(root)
             roots.append(root)
-    return roots
+    return roots, unresolved
 
 
 def commit_is_plain(command, inspect_res):

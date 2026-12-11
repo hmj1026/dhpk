@@ -154,7 +154,9 @@ def _run(mode, marker, cmd_env):
         return 0
 
     if mode == 'commit-roots':
-        roots = extract_commit_roots(inspect_res, marker, cwd)
+        roots, unresolved = extract_commit_roots(inspect_res, marker, cwd)
+        if unresolved:
+            return 3
         for r in roots:
             sys.stdout.write(r + '\n')
         return 0

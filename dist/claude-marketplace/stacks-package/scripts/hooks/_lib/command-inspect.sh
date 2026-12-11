@@ -148,16 +148,24 @@ dhpk_inspect_command() {
 
 # Query the standalone parser. Successful empty output means no commit roots.
 dhpk_query_commit_roots() {
-    local mode="$1" marker="$2" label="$3" gate_py
+    local mode="$1" marker="$2" label="$3" gate_py rc
     gate_py="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/command_gate.py"
     if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$gate_py" ]; then
         echo "[$label] blocked: command_gate.py unavailable." >&2
         return 2
     fi
-    if ! DHPK_GATE_CMD="${DHPK_GATE_LAST_CMD:-}" python3 -I -S "$gate_py" --mode "$mode" --marker "$marker" --command-env DHPK_GATE_CMD; then
-        echo "[$label] blocked: commit inspection failed." >&2
-        return 2
+    if DHPK_GATE_CMD="${DHPK_GATE_LAST_CMD:-}" python3 -I -S "$gate_py" --mode "$mode" --marker "$marker" --command-env DHPK_GATE_CMD; then
+        return 0
+    else
+        rc=$?
     fi
+    case "$rc" in
+        3) return 2 ;;
+        *)
+            echo "[$label] blocked: commit inspection failed." >&2
+            return 2
+            ;;
+    esac
 }
 
 # Both commit helpers return 0 for a match, 1 for no match, and 2 for failure.
@@ -205,11 +213,18 @@ dhpk_load_commit_roots() {
             fi
             [ "$skipped" -eq 1 ] && continue
             if [ "${field_arr[0]}" != "literal" ]; then
-                echo "[$label] target repository is not a literal path; not checking the session checkout" >&2
-                continue
+                echo "[$label] blocked: target repository is not a literal path; not checking the session checkout" >&2
+                return 2
             fi
-            resolved="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || continue
-            [ -n "$resolved" ] && raw_roots+=("$resolved")
+            resolved="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || {
+                echo "[$label] blocked: target repository is not a work tree now; run the commit as its own command" >&2
+                return 2
+            }
+            if [ -z "$resolved" ]; then
+                echo "[$label] blocked: target repository is not a work tree now; run the commit as its own command" >&2
+                return 2
+            fi
+            raw_roots+=("$resolved")
         done
     else
         local out line
