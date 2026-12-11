@@ -8,8 +8,10 @@
 #
 # Skip mechanisms (priority order):
 #   1. Commit message includes `[skip-swift-build]` (emergency; needs justification).
+#      The marker reads only `-m` / `--message` values; `-F` / `--file` is not inspected.
 #   2. No staged .swift files.
-#   3. Neither xcodebuild nor swift available, or no buildable unit found
+#   3. A configured Pass Receipt matches the staged tree.
+#   4. Neither xcodebuild nor swift available, or no buildable unit found
 #      (fail-soft: warn + exit 0 — never break a machine without the toolchain).
 #
 # Destination handling: the *build* step uses a device-name-free
@@ -23,6 +25,7 @@
 #   CLAUDE_PLUGIN_OPTION_XCODE_SCHEME          ("")  empty → xcodebuild path skipped (no guessing)
 #   CLAUDE_PLUGIN_OPTION_XCODE_DESTINATION     ("")  test destination; empty → auto-pick an available simulator
 #   CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS ("false") build only, no tests
+#   CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_RECEIPT ("")  consumer Pass Receipt JSON path; relative to commit root
 #   CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_TIMEOUT_SECS ("360")  build phase ceiling (xcodebuild build / swift build)
 #   CLAUDE_PLUGIN_OPTION_SWIFT_TEST_TIMEOUT_SECS  ("480")  test phase ceiling (xcodebuild test / swift test)
 
@@ -66,6 +69,69 @@ BUILD_DEST="generic/platform=iOS Simulator"                 # build needs no boo
 SKIP_TESTS="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS:-false}"
 BUILD_TIMEOUT_SECS="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_TIMEOUT_SECS:-360}"
 TEST_TIMEOUT_SECS="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_TIMEOUT_SECS:-480}"
+SWIFT_BUILD_RECEIPT="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_RECEIPT:-}"
+RECEIPT_FAIL_HINT=""
+if [ -n "$SWIFT_BUILD_RECEIPT" ]; then
+    RECEIPT_FAIL_HINT=" [skip-swift-build] is read only from -m / --message."
+    receipt_result="malformed"
+    if command -v python3 >/dev/null 2>&1; then
+        if ! IFS= read -r receipt_result < <(python3 -I -S - "$SWIFT_BUILD_RECEIPT" 2>/dev/null <<'PY'
+import json
+import subprocess
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as stream:
+        receipt = json.load(stream)
+except FileNotFoundError:
+    print("missing")
+except (OSError, UnicodeError, json.JSONDecodeError):
+    print("malformed")
+else:
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("schema") != "dhpk.swift-build-receipt.v1"
+        or not isinstance(receipt.get("tree"), str)
+    ):
+        print("malformed")
+    elif receipt.get("verdict") != "PASS":
+        print("verdict")
+    else:
+        try:
+            tree_result = subprocess.run(
+                ["git", "write-tree"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            print("unmerged")
+        else:
+            if tree_result.returncode != 0:
+                print("unmerged")
+            elif receipt["tree"] != tree_result.stdout.rstrip("\n"):
+                print("tree-mismatch")
+            else:
+                print("match")
+PY
+        ); then
+            receipt_result="malformed"
+        fi
+    fi
+
+    case "$receipt_result" in
+        match)
+            echo "[pre-commit-swift] SKIPPED (receipt $SWIFT_BUILD_RECEIPT)" >&2
+            return 0
+            ;;
+        missing|malformed|verdict|tree-mismatch|unmerged)
+            echo "[pre-commit-swift] receipt not used ($receipt_result): $SWIFT_BUILD_RECEIPT" >&2
+            ;;
+        *)
+            echo "[pre-commit-swift] receipt not used (malformed): $SWIFT_BUILD_RECEIPT" >&2
+            ;;
+    esac
+fi
 
 # Emit `platform=iOS Simulator,name=<first available iPhone sim>`, or nothing.
 first_available_ios_sim() {
@@ -105,11 +171,11 @@ if command -v xcodebuild >/dev/null 2>&1 && [ "$has_xcode_project" -eq 1 ]; then
     rc=$?
     if [ "$rc" -ne 0 ]; then
         if [ "$rc" -eq 124 ]; then
-            echo "[pre-commit-swift] FAIL: xcodebuild build timed out after ${BUILD_TIMEOUT_SECS}s (possible hang — stuck code-signing prompt, corrupt DerivedData — or a genuinely large cold build; raise swift_build_timeout_secs if the latter). Investigate or add '[skip-swift-build]' to the commit msg." >&2
+            echo "[pre-commit-swift] FAIL: xcodebuild build timed out after ${BUILD_TIMEOUT_SECS}s (possible hang — stuck code-signing prompt, corrupt DerivedData — or a genuinely large cold build; raise swift_build_timeout_secs if the latter). Investigate or add '[skip-swift-build]' to the commit msg.${RECEIPT_FAIL_HINT}" >&2
         elif [ "$rc" -eq 125 ]; then
-            echo "[pre-commit-swift] FAIL: deadline unavailable; xcodebuild build was not started." >&2
+            echo "[pre-commit-swift] FAIL: deadline unavailable; xcodebuild build was not started.${RECEIPT_FAIL_HINT}" >&2
         else
-            echo "[pre-commit-swift] FAIL: build failed. Fix or add '[skip-swift-build]' to the commit msg." >&2
+            echo "[pre-commit-swift] FAIL: build failed. Fix or add '[skip-swift-build]' to the commit msg.${RECEIPT_FAIL_HINT}" >&2
         fi
         return 2
     fi
@@ -131,11 +197,11 @@ if command -v xcodebuild >/dev/null 2>&1 && [ "$has_xcode_project" -eq 1 ]; then
             rc=$?
             if [ "$rc" -ne 0 ]; then
                 if [ "$rc" -eq 124 ]; then
-                    echo "[pre-commit-swift] FAIL: xcodebuild test timed out after ${TEST_TIMEOUT_SECS}s (possible hang — simulator boot stall, deadlocked test — or a genuinely large cold test run; raise swift_test_timeout_secs if the latter). Investigate or add '[skip-swift-build]' to the commit msg." >&2
+                    echo "[pre-commit-swift] FAIL: xcodebuild test timed out after ${TEST_TIMEOUT_SECS}s (possible hang — simulator boot stall, deadlocked test — or a genuinely large cold test run; raise swift_test_timeout_secs if the latter). Investigate or add '[skip-swift-build]' to the commit msg.${RECEIPT_FAIL_HINT}" >&2
                 elif [ "$rc" -eq 125 ]; then
-                    echo "[pre-commit-swift] FAIL: deadline unavailable; xcodebuild test was not started." >&2
+                    echo "[pre-commit-swift] FAIL: deadline unavailable; xcodebuild test was not started.${RECEIPT_FAIL_HINT}" >&2
                 else
-                    echo "[pre-commit-swift] FAIL: tests failed. Fix or add '[skip-swift-build]' to the commit msg." >&2
+                    echo "[pre-commit-swift] FAIL: tests failed. Fix or add '[skip-swift-build]' to the commit msg.${RECEIPT_FAIL_HINT}" >&2
                 fi
                 return 2
             fi
@@ -153,11 +219,11 @@ if command -v swift >/dev/null 2>&1 && [ -f "$ROOT/Package.swift" ]; then
     rc=$?
     if [ "$rc" -ne 0 ]; then
         if [ "$rc" -eq 124 ]; then
-            echo "[pre-commit-swift] FAIL: swift build timed out after ${BUILD_TIMEOUT_SECS}s (possible hang or a genuinely large cold build; raise swift_build_timeout_secs if the latter). Investigate or add '[skip-swift-build]' to the commit msg." >&2
+            echo "[pre-commit-swift] FAIL: swift build timed out after ${BUILD_TIMEOUT_SECS}s (possible hang or a genuinely large cold build; raise swift_build_timeout_secs if the latter). Investigate or add '[skip-swift-build]' to the commit msg.${RECEIPT_FAIL_HINT}" >&2
         elif [ "$rc" -eq 125 ]; then
-            echo "[pre-commit-swift] FAIL: deadline unavailable; swift build was not started." >&2
+            echo "[pre-commit-swift] FAIL: deadline unavailable; swift build was not started.${RECEIPT_FAIL_HINT}" >&2
         else
-            echo "[pre-commit-swift] FAIL: swift build failed. Fix or add '[skip-swift-build]' to the commit msg." >&2
+            echo "[pre-commit-swift] FAIL: swift build failed. Fix or add '[skip-swift-build]' to the commit msg.${RECEIPT_FAIL_HINT}" >&2
         fi
         return 2
     fi
@@ -167,11 +233,11 @@ if command -v swift >/dev/null 2>&1 && [ -f "$ROOT/Package.swift" ]; then
         rc=$?
         if [ "$rc" -ne 0 ]; then
             if [ "$rc" -eq 124 ]; then
-                echo "[pre-commit-swift] FAIL: swift test timed out after ${TEST_TIMEOUT_SECS}s (possible hang or a genuinely large test run; raise swift_test_timeout_secs if the latter). Investigate or add '[skip-swift-build]' to the commit msg." >&2
+                echo "[pre-commit-swift] FAIL: swift test timed out after ${TEST_TIMEOUT_SECS}s (possible hang or a genuinely large test run; raise swift_test_timeout_secs if the latter). Investigate or add '[skip-swift-build]' to the commit msg.${RECEIPT_FAIL_HINT}" >&2
             elif [ "$rc" -eq 125 ]; then
-                echo "[pre-commit-swift] FAIL: deadline unavailable; swift test was not started." >&2
+                echo "[pre-commit-swift] FAIL: deadline unavailable; swift test was not started.${RECEIPT_FAIL_HINT}" >&2
             else
-                echo "[pre-commit-swift] FAIL: swift test failed. Fix or add '[skip-swift-build]' to the commit msg." >&2
+                echo "[pre-commit-swift] FAIL: swift test failed. Fix or add '[skip-swift-build]' to the commit msg.${RECEIPT_FAIL_HINT}" >&2
             fi
             return 2
         fi

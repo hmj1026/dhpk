@@ -18,7 +18,11 @@ Load references on demand:
 - **`modules/xcode-tooling/hooks/pre-commit-swift-build.sh`** — PreToolUse (Bash). On `git commit*` with
   staged `.swift`, runs a build (and tests unless skipped). **Exit 2 blocks the
   commit** on failure; **self-skips when `xcodebuild`/`swift` is absent**; honors a
-  `[skip-swift-build]` commit-message sentinel for emergencies.
+  `[skip-swift-build]` commit-message sentinel for emergencies. Only `-m` /
+  `--message` values are read for this marker; `-F` / `--file` messages are not
+  inspected. When `swift_build_receipt` points to a consumer-written Pass Receipt
+  for the staged tree, the hook skips both build and tests and reports that it
+  skipped them.
 
 ## userConfig (overridable)
 
@@ -27,6 +31,7 @@ Load references on demand:
 | `xcode_scheme` | `""` (auto-detect / skip test gate) | pre-commit hook |
 | `xcode_destination` | `""` (test step auto-picks first available simulator; build always uses generic) | pre-commit hook |
 | `swift_build_skip_tests` | `false` | pre-commit hook (build only, no tests) |
+| `swift_build_receipt` | `""` | Optional consumer-written Pass Receipt JSON path; relative to each commit root or absolute |
 
 ## Core rules
 
@@ -37,6 +42,10 @@ Load references on demand:
    → `swift build`/`swift test` (faster, no simulator). See `xcodebuild-spm.md`.
 3. **Keep SwiftLint config close to the code** — a root `.swiftlint.yml` plus
    per-package overrides; treat new violations as a work list, not a flag day.
+4. **Trust only the staged tree in a Pass Receipt.** The hook requires schema
+   `dhpk.swift-build-receipt.v1`, verdict `PASS`, and a `tree` equal to
+   `git write-tree` in the commit root. It does not write receipts or apply an
+   age limit.
 
 ## When NOT to Use
 
@@ -56,6 +65,7 @@ config placement, or the hook / `userConfig` setting that drives the gate.
 - [ ] SwiftLint config lives close to the code (root `.swiftlint.yml` + per-package overrides).
 - [ ] Hooks fail-soft when `swiftlint` / `xcodebuild` / `swift` is absent.
 - [ ] `xcode_scheme` / `xcode_destination` `userConfig` set correctly for the pre-commit gate.
+- [ ] `swift_build_receipt` points only to a consumer-written receipt for the staged tree.
 
 ## babylon
 

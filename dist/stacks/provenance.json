@@ -7,7 +7,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "8ca5cfbd3cd6b103d295e0e0e16ed839b15277db2c56a97618d4d7eaf4dbf33a"
+      "sha256": "337744a1b9991d5b041078b6eb09f2f8920e26f0de6877d1f09d1e1b1a4d4bcc"
     },
     {
       "path": "LICENSE",
@@ -15,7 +15,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "f20381e5d90bf08d5d034def6a3b156637b530dca46c566c59d58023bdb9af21"
+      "sha256": "a1a8cbe20ea8d09bb22d97fdc1bf3df2358cdda2c3a1a2d207f39a2cc7de6008"
     },
     {
       "path": "hooks/hooks.json",
@@ -983,7 +983,7 @@
     },
     {
       "path": "modules/xcode-tooling/hooks/pre-commit-swift-build.sh",
-      "sha256": "3ab96dc018df3389ac4d09ce4f0dd3563dc3921758e3ad766c1601baf723b37f"
+      "sha256": "2e789252a5c4bdc7f1ffd979c4e4ddc2eb8d0399b846d6a2d68a24dc321ee804"
     },
     {
       "path": "modules/xcode-tooling/module.yaml",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "7188627b4b5192715655d8b11985a9127bf5a82c64f715b1f13390dfaf3aec0c"
+      "sha256": "489e7547cdc9829433ce8f014efda42548a498a58e4b5fd10777f5fe03f756ab"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1347,7 +1347,7 @@
     },
     {
       "path": "skills/swift/references/build.md",
-      "sha256": "d41b62ae8beace231de73caae9928e7db0a9445ac4973294a9f089a7dfb0515a"
+      "sha256": "1ec69bfe45392824d49457a1973338dc496220302e1fff65d363686a07ba9c02"
     },
     {
       "path": "skills/swift/references/concurrency.md",
