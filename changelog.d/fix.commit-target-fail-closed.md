@@ -1,2 +1,2 @@
 scope: hooks
-note: Block module pre-commit checks when the commit target cannot be resolved.
+note: Resolve a directory variable when the same command assigns its absolute path, while blocking other unresolved commit targets.

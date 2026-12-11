@@ -278,7 +278,8 @@ test('a commit using another index never uses the receipt', () => {
     const result = runSwiftHook({ repo, bin, logPath }, configuredPath, {
       command: `GIT_INDEX_FILE=${path.join(repo, '.git/alt-index')} git commit -m audit`,
     });
-    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.match(result.stderr, /not a literal path/);
     assert.doesNotMatch(result.stderr, /SKIPPED \(receipt/);
   });
 });
