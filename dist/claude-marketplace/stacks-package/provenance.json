@@ -1035,7 +1035,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "0ac45069396ed9dd6fc7b54ced52e6bb910e8534cd958dfbe86fc870a78559b1"
+      "sha256": "cff1f07b73b3a5a0ab24d946c1de440ba31c901decf754709685db178ec5373e"
     },
     {
       "destination": "scripts/hooks/_lib/command_shapes.py",
