@@ -164,16 +164,19 @@ function evaluateCommand(checkoutDir, cwd, command) {
     HOME: process.env.HOME || os.homedir(),
     TMPDIR: process.env.TMPDIR || os.tmpdir(),
   };
+  let res;
   if (fs.existsSync(dispatch)) {
-    const res = spawnSync('bash', [dispatch], { cwd, input: payload, encoding: 'utf8', env });
-    return res.status !== 0;
+    res = spawnSync('bash', [dispatch], { cwd, input: payload, encoding: 'utf8', env, timeout: 15000 });
+  } else {
+    const gate = path.join(checkoutDir, 'scripts', 'hooks', '_lib', 'command_gate.py');
+    if (!fs.existsSync(gate)) {
+      throw new UsageError(`no pre-bash-dispatch.sh or command_gate.py found under ${checkoutDir}`);
+    }
+    res = spawnSync('python3', ['-I', '-S', gate, '--mode', 'guard'], { cwd, input: payload, encoding: 'utf8', env, timeout: 15000 });
   }
-  const gate = path.join(checkoutDir, 'scripts', 'hooks', '_lib', 'command_gate.py');
-  if (fs.existsSync(gate)) {
-    const res = spawnSync('python3', ['-I', '-S', gate, '--mode', 'guard'], { cwd, input: payload, encoding: 'utf8', env });
-    return res.status !== 0;
-  }
-  throw new UsageError(`no pre-bash-dispatch.sh or command_gate.py found under ${checkoutDir}`);
+  if (res.status === 0) return 'allowed';
+  if (res.status === 2) return 'blocked';
+  return 'error';
 }
 
 function main() {
@@ -206,33 +209,42 @@ function main() {
 
     const newlyBlocked = [];
     const newlyAllowed = [];
+    const errors = [];
     for (const cmd of commands) {
-      const baseBlocked = evaluateCommand(baseDir, evalCwd, cmd);
-      const headBlocked = evaluateCommand(headDir, evalCwd, cmd);
-      if (!baseBlocked && headBlocked) newlyBlocked.push(cmd);
-      else if (baseBlocked && !headBlocked) newlyAllowed.push(cmd);
+      const baseVerdict = evaluateCommand(baseDir, evalCwd, cmd);
+      const headVerdict = evaluateCommand(headDir, evalCwd, cmd);
+      if (baseVerdict === 'error' || headVerdict === 'error') {
+        errors.push(cmd);
+      } else if (baseVerdict === 'allowed' && headVerdict === 'blocked') {
+        newlyBlocked.push(cmd);
+      } else if (baseVerdict === 'blocked' && headVerdict === 'allowed') {
+        newlyAllowed.push(cmd);
+      }
     }
 
     const report = {
       total: commands.length,
       newlyBlockedCount: newlyBlocked.length,
       newlyAllowedCount: newlyAllowed.length,
+      errorCount: errors.length,
       newlyBlockedSamples: newlyBlocked.slice(0, opts.limit),
       newlyAllowedSamples: newlyAllowed.slice(0, opts.limit),
+      errorSamples: errors.slice(0, opts.limit),
     };
 
     if (opts.json) {
       process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     } else {
       process.stdout.write(
-        `total=${report.total} newlyBlocked=${report.newlyBlockedCount} newlyAllowed=${report.newlyAllowedCount}\n`,
+        `total=${report.total} newlyBlocked=${report.newlyBlockedCount} newlyAllowed=${report.newlyAllowedCount} errors=${report.errorCount}\n`,
       );
       for (const s of report.newlyBlockedSamples) process.stdout.write(`  +BLOCK: ${s}\n`);
       for (const s of report.newlyAllowedSamples) process.stdout.write(`  +ALLOW: ${s}\n`);
+      for (const s of report.errorSamples) process.stdout.write(`  ERROR: ${s}\n`);
     }
   } catch (err) {
     process.stderr.write(`${err.message}\n`);
-    process.exit(2);
+    process.exitCode = 2;
   } finally {
     for (const dir of tempDirs) {
       if (dir.includes('dhpk-guard-diff-base-')) {

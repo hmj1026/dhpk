@@ -60,10 +60,88 @@ test('reports newly blocked and newly allowed counts and samples on synthetic fi
     assert.strictEqual(report.total, 4);
     assert.strictEqual(report.newlyBlockedCount, 2);
     assert.strictEqual(report.newlyAllowedCount, 1);
+    assert.strictEqual(report.errorCount, 0);
     assert.strictEqual(report.newlyBlockedSamples.length, 2);
     assert.strictEqual(report.newlyAllowedSamples.length, 1);
     assert.ok(report.newlyBlockedSamples.some((s) => s.includes('NEW_BLOCK 1')));
     assert.ok(report.newlyAllowedSamples.some((s) => s.includes('OLD_BLOCK 1')));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('cleans up temp worktree when --input is missing and exits 2', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-session-diff-wt-'));
+  try {
+    const repo = path.join(tmp, 'repo');
+    fs.mkdirSync(repo, { recursive: true });
+    spawnSync('git', ['init', '-q'], { cwd: repo });
+    spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo });
+    spawnSync('git', ['config', 'user.name', 'Test'], { cwd: repo });
+    fs.writeFileSync(path.join(repo, 'README.md'), 'hi\n');
+    spawnSync('git', ['add', 'README.md'], { cwd: repo });
+    spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: repo });
+
+    const res = spawnSync(
+      process.execPath,
+      [SCRIPT, '--base', 'HEAD', '--head', repo, '--input', path.join(tmp, 'nonexistent.jsonl')],
+      { encoding: 'utf8' },
+    );
+    assert.strictEqual(res.status, 2, `expected exit 2, got ${res.status}\nstderr: ${res.stderr}`);
+    const wtList = spawnSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' });
+    assert.strictEqual(wtList.status, 0, wtList.stderr);
+    const worktrees = wtList.stdout.trim().split('\n\n').filter(Boolean);
+    assert.strictEqual(worktrees.length, 1, `expected no leftover worktrees, got:\n${wtList.stdout}`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('counts only status 2 as blocked and reports other non-zero or null statuses as errors', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-session-diff-err-'));
+  try {
+    const baseDir = path.join(tmp, 'base');
+    const headDir = path.join(tmp, 'head');
+    makeFakeCheckout(baseDir, 'OLD_BLOCK');
+    const headHooks = path.join(headDir, 'scripts', 'hooks');
+    fs.mkdirSync(headHooks, { recursive: true });
+    fs.writeFileSync(
+      path.join(headHooks, 'pre-bash-dispatch.sh'),
+      `#!/usr/bin/env bash
+payload="$(cat)"
+if printf '%s' "$payload" | grep -qF 'CRASH_IT'; then
+  exit 1
+fi
+if printf '%s' "$payload" | grep -qF 'BLOCK_IT'; then
+  exit 2
+fi
+exit 0
+`,
+      { mode: 0o755 },
+    );
+
+    const cmdFile = path.join(tmp, 'commands.jsonl');
+    fs.writeFileSync(
+      cmdFile,
+      [
+        JSON.stringify({ command: 'echo BLOCK_IT' }),
+        JSON.stringify({ command: 'echo CRASH_IT' }),
+      ].join('\n') + '\n',
+    );
+
+    const res = spawnSync(
+      process.execPath,
+      [SCRIPT, '--base', baseDir, '--head', headDir, '--input', cmdFile, '--json'],
+      { encoding: 'utf8' },
+    );
+    assert.strictEqual(res.status, 0, `stderr: ${res.stderr}`);
+    const report = JSON.parse(res.stdout);
+    assert.strictEqual(report.total, 2);
+    assert.strictEqual(report.newlyBlockedCount, 1);
+    assert.strictEqual(report.newlyAllowedCount, 0);
+    assert.strictEqual(report.errorCount, 1);
+    assert.strictEqual(report.errorSamples.length, 1);
+    assert.ok(report.errorSamples[0].includes('CRASH_IT'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
