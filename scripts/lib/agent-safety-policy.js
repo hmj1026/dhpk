@@ -235,14 +235,14 @@ function matchesAny(value, patterns) {
   return patterns.some((pattern) => compileGlob(pattern).test(value));
 }
 
-function matchesProtectedPath(policy, relativePath) {
+function matchesProtectedPath(policy, relativePath, exemptions = []) {
   if (!isRecord(policy) || !Array.isArray(policy.protected)) {
     throw new TypeError('policy must be a loaded policy object');
   }
   if (typeof relativePath !== 'string' || relativePath.length === 0 || relativePath.includes('\0')) {
     throw new TypeError('protected path must be a non-empty string');
   }
-  return matchesAny(relativePath, policy.protected);
+  return !matchesAny(relativePath, exemptions) && matchesAny(relativePath, policy.protected);
 }
 
 function relativePath(base, target) {

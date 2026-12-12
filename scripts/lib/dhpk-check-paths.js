@@ -5,14 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const { spawnSync } = require('node:child_process');
-const {
-  DEFAULT_TEMPLATE_EXEMPTIONS,
-  loadWorkspacePolicy,
-} = require('./agent-safety-policy-loader');
+const { loadWorkspacePolicy } = require('./agent-safety-policy-loader');
 const { matchesProtectedPath } = require('./agent-safety-policy');
 
 const SCAN_LIMIT_MS = 10_000;
-const TEMPLATE_EXEMPTIONS = new Set(DEFAULT_TEMPLATE_EXEMPTIONS);
 
 function scanError() {
   const error = new Error('scan is incomplete');
@@ -35,7 +31,7 @@ function comparePaths(left, right) {
 }
 
 function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Number.POSITIVE_INFINITY,
-  repositoryRoot = workspace) {
+  repositoryRoot = workspace, gitDirectories = []) {
   const matches = new Set();
   // Track only active ancestors so sibling aliases each produce their own paths.
   const ancestors = new Set();
@@ -57,28 +53,15 @@ function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Numbe
       const absolutePath = path.join(directory, entry.name);
       const relativePath = relativeDirectory ? `${relativeDirectory}/${entry.name}` : entry.name;
 
-      if (entry.isDirectory()) {
-        visit(absolutePath, relativePath);
-        continue;
-      }
+      const target = fileSystem.realpathSync(absolutePath);
+      if (gitDirectories.some((dir) => target === dir || target.startsWith(dir + path.sep))) continue;
 
-      if (entry.isSymbolicLink()) {
-        let target;
-        try {
-          target = fileSystem.realpathSync(absolutePath);
-        } catch (_) {
-          throw scanError();
-        }
-        if (fileSystem.statSync(target).isDirectory()) {
-          visit(target, relativePath);
-        } else if (isProtected(relativePath) || isProtected(slash(path.relative(repositoryRoot, target)))) {
-          matches.add(relativePath);
-        }
-        continue;
+      const type = entry.isSymbolicLink() ? fileSystem.statSync(target) : entry;
+      if (type.isDirectory()) {
+        visit(target, relativePath);
+      } else if (type.isFile() && isProtected(slash(path.relative(repositoryRoot, target)))) {
+        matches.add(relativePath);
       }
-
-      if (entry.isFile() && (isProtected(relativePath)
-        || isProtected(slash(path.relative(repositoryRoot, absolutePath))))) matches.add(relativePath);
     }
     ancestors.delete(directory);
   }
@@ -91,7 +74,10 @@ function scanHistory(policyInfo, isProtected, deadline) {
   checkDeadline(deadline);
   const remainingMs = Math.floor(deadline - performance.now());
   if (remainingMs <= 0) throw scanError();
-  const result = spawnSync('git', ['log', '--all', '--name-only', '--format=', '-z', '--no-renames', '-m'], {
+  const result = spawnSync('git', [
+    '-c', 'log.showRoot=true', 'log', '--root', '--all', '--name-only', '--format=',
+    '--no-notes', '--no-show-signature', '-z', '--no-renames', '-m',
+  ], {
     cwd: policyInfo.repositoryRoot,
     encoding: 'utf8',
     timeout: remainingMs,
@@ -137,19 +123,11 @@ function run(args = process.argv.slice(2), io = process) {
   try {
     const options = parseArguments(args);
     const policyInfo = loadWorkspacePolicy(options.workspace, { deadline });
-    const isProtected = (relativePath) => {
-      const candidatePath = policyInfo.source === 'default'
-        ? path.posix.basename(relativePath)
-        : relativePath;
-      if (policyInfo.source === 'default' && TEMPLATE_EXEMPTIONS.has(path.posix.basename(candidatePath))) {
-        return false;
-      }
-      return matchesProtectedPath(policyInfo.policy, candidatePath)
-        || policyInfo.policy.protected.includes(path.posix.basename(candidatePath));
-    };
+    const isProtected = (relativePath) =>
+      matchesProtectedPath(policyInfo.policy, relativePath, policyInfo.exemptions);
 
     const matches = new Set(scanWorkspace(policyInfo.workspaceRoot, isProtected, fs, deadline,
-      policyInfo.repositoryRoot));
+      policyInfo.repositoryRoot, policyInfo.gitDirectories));
     if (options.history) {
       for (const relativePath of scanHistory(policyInfo, isProtected, deadline)) matches.add(relativePath);
     }

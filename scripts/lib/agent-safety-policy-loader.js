@@ -16,7 +16,7 @@ const DEFAULT_TEMPLATE_EXEMPTIONS = Object.freeze([
 
 const DEFAULT_POLICY = Object.freeze({
   version: 1,
-  protected: DEFAULT_PROTECTED_PATHS,
+  protected: Object.freeze(DEFAULT_PROTECTED_PATHS.map((name) => `**/${name}`)),
   writable: Object.freeze([]),
   read: Object.freeze([]),
   network: Object.freeze([]),
@@ -33,7 +33,6 @@ function fail(message) {
 function runGit(repositoryRoot, args, deadline) {
   const options = {
     cwd: repositoryRoot,
-    encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   };
   if (Number.isFinite(deadline)) {
@@ -43,7 +42,7 @@ function runGit(repositoryRoot, args, deadline) {
   }
   const result = spawnSync('git', args, options);
   if (result.error || result.status !== 0) fail('git operation failed');
-  return result.stdout;
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(result.stdout);
 }
 
 function loadWorkspacePolicy(workspace, { deadline = Number.POSITIVE_INFINITY } = {}) {
@@ -62,6 +61,10 @@ function loadWorkspacePolicy(workspace, { deadline = Number.POSITIVE_INFINITY } 
     fail('workspace is not in a readable git repository');
   }
   runGit(repositoryRoot, ['rev-parse', '--verify', 'HEAD^{commit}'], deadline);
+  const gitDirectories = ['--absolute-git-dir', '--git-common-dir'].map((flag) => {
+    const directory = runGit(repositoryRoot, ['rev-parse', flag], deadline).replace(/\n$/, '');
+    return fs.realpathSync(path.resolve(repositoryRoot, directory));
+  });
 
   const workspaceFromRootNative = path.relative(repositoryRoot, workspaceRoot);
   if (workspaceFromRootNative === '..' || workspaceFromRootNative.startsWith(`..${path.sep}`)
@@ -80,6 +83,8 @@ function loadWorkspacePolicy(workspace, { deadline = Number.POSITIVE_INFINITY } 
       repositoryRoot,
       workspaceFromRoot,
       source: 'default',
+      gitDirectories,
+      exemptions: DEFAULT_TEMPLATE_EXEMPTIONS.map((name) => `**/${name}`),
       policy: loadPolicy(DEFAULT_POLICY),
     };
   }
@@ -109,6 +114,7 @@ function loadWorkspacePolicy(workspace, { deadline = Number.POSITIVE_INFINITY } 
     repositoryRoot,
     workspaceFromRoot,
     source: 'committed',
+    gitDirectories,
     mode,
     policy,
   };

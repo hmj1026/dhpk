@@ -234,11 +234,64 @@ test('checkPaths_defaultPolicy_staysAlignedWithCredentialGuardDefaults', () => {
   assert.deepStrictEqual([...DEFAULT_TEMPLATE_EXEMPTIONS], [...templates[1].matchAll(/'([^']+)'/g)].map((match) => match[1]));
 });
 
+test('checkPaths_historyIncludesRootDespiteLogConfiguration', () => {
+  withWorkspace((root) => {
+    git(root, ['config', 'log.showRoot', 'false']);
+    fs.writeFileSync(path.join(root, '.env'), '');
+    git(root, ['add', '-f', '.env']);
+    git(root, ['commit', '--amend', '--no-edit']);
+    fs.unlinkSync(path.join(root, '.env'));
+    const result = invoke(root, ['--history']);
+    assert.strictEqual(result.status, 1);
+    assert.strictEqual(result.stdout, '.env\n');
+  });
+});
+
+test('checkPaths_rejectsMalformedUtf8InJsonString', () => {
+  withWorkspace((root) => {
+    const bytes = Buffer.from(validPolicy(['marker']));
+    bytes[bytes.indexOf('marker')] = 0xff;
+    fs.writeFileSync(path.join(root, '.agent-safety.json'), bytes);
+    commitPath(root, '.agent-safety.json', 'invalid encoding');
+    const result = invoke(root);
+    assert.strictEqual(result.status, 2);
+    assert.strictEqual(result.stdout, '');
+  });
+});
+
+test('checkPaths_exemptTargetOverridesProtectedAlias', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.env.example'), '');
+    fs.symlinkSync('.env.example', path.join(root, '.env'));
+    assert.strictEqual(invoke(root).status, 0);
+  });
+});
+
+test('checkPaths_skipsAliasesIntoGitMetadata', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.git', 'test.pem'), '');
+    fs.symlinkSync('.git', path.join(root, 'alias'), 'dir');
+    fs.symlinkSync('.git/test.pem', path.join(root, 'key.pem'));
+    assert.strictEqual(invoke(root).status, 0);
+  });
+});
+
+test('checkPaths_committedLiteralOnlyMatchesAtRoot', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['secret.txt']));
+    commitPath(root, '.agent-safety.json', 'root literal');
+    fs.mkdirSync(path.join(root, 'sub'));
+    fs.writeFileSync(path.join(root, 'sub', 'secret.txt'), '');
+    commitPath(root, 'sub/secret.txt', 'nested literal');
+    assert.strictEqual(invoke(root, ['--history']).status, 0);
+  });
+});
+
 test('checkPaths_nestedWorkspaceUsesRootPolicyAndRepositoryPaths', () => {
   withWorkspace((root) => {
     const sub = path.join(root, 'sub');
     fs.mkdirSync(sub);
-    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['secret.txt', 'sub/old.txt']));
+    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['**/secret.txt', 'sub/old.txt']));
     commitPath(root, '.agent-safety.json', 'add root policy');
     fs.writeFileSync(path.join(sub, 'old.txt'), '');
     commitPath(root, 'sub/old.txt', 'add historical file');
@@ -249,6 +302,11 @@ test('checkPaths_nestedWorkspaceUsesRootPolicyAndRepositoryPaths', () => {
     assert.strictEqual(result.status, 1);
     assert.strictEqual(result.stdout, 'sub/secret.txt\n');
     assert.strictEqual(invoke(sub, ['--history']).stdout, 'sub/old.txt\nsub/secret.txt\n');
+    assert.deepStrictEqual(JSON.parse(invoke(sub, ['--json']).stdout).paths, ['sub/secret.txt']);
+    assert.deepStrictEqual(JSON.parse(invoke(sub, ['--json', '--history']).stdout).paths,
+      ['sub/old.txt', 'sub/secret.txt']);
+    const help = spawnSync('bash', [CLI, '--help'], { encoding: 'utf8' });
+    assert.ok(help.stdout.includes('--workspace only limits the subtree'));
   });
 });
 
