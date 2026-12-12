@@ -369,20 +369,33 @@ const RESOLVED_COMMIT_TARGETS = [
   ['same-command assignment through braced git -C', (_repo, target) => `W=${target}; git -C \${W} commit -m audit`],
   ['same-command assignment through env -C', (_repo, target) => `W=${target}; env -C $W git commit -m audit`],
   ['same-command assignment through env --chdir', (_repo, target) => `W=${target}; env --chdir=$W git commit -m audit`],
+  ['same-command variable with a literal suffix', (_repo, _target, targetParent) => `W=${targetParent}; git -C $W/sub commit -m audit`, 'sub'],
+  ['quoted same-command variable with a literal suffix', (_repo, _target, targetParent) => `S=${targetParent}; git -C "$S/sub" commit -m audit`, 'sub'],
+  ['braced same-command variable with a literal suffix', (_repo, _target, targetParent) => `S=${targetParent}; git -C \${S}/sub commit -m audit`, 'sub'],
+  ['cd same-command variable with a literal suffix', (_repo, _target, targetParent) => `S=${targetParent}; cd $S/sub && git commit -m audit`, 'sub'],
+  ['env -C same-command variable with a literal suffix', (_repo, _target, targetParent) => `S=${targetParent}; env -C $S/sub git commit -m audit`, 'sub'],
+  ['env --chdir same-command variable with a literal suffix', (_repo, _target, targetParent) => `S=${targetParent}; env --chdir=$S/sub git commit -m audit`, 'sub'],
 ];
 
-for (const [label, commandFor] of RESOLVED_COMMIT_TARGETS) {
-  test(`#1892 resolves ${label} commit target for every module hook directly and through dispatch`, () => {
+for (const [label, commandFor, targetSuffix] of RESOLVED_COMMIT_TARGETS) {
+  const issue = targetSuffix ? '#1907' : '#1892';
+  test(`${issue} resolves ${label} commit target for every module hook directly and through dispatch`, () => {
     for (const [module, hook] of Object.entries(HOOKS)) {
       const repo = mkRepo({ prefix: 'dhpk-staged-target-' });
-      const target = mkRepo({ prefix: 'dhpk-staged-target-' });
+      const targetParent = mkRepo({ prefix: 'dhpk-staged-target-' });
+      const target = targetSuffix ? path.join(targetParent, targetSuffix) : targetParent;
+      if (targetSuffix) {
+        fs.mkdirSync(target, { recursive: true });
+        const init = spawnSync('git', ['init', '-q'], { cwd: target });
+        assert.strictEqual(init.status, 0, `${module} target git init: ${init.stderr}`);
+      }
       const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-staged-target-bin-'));
       const logPath = path.join(repo, 'calls.log');
       try {
         prepareModuleRepo(repo, module);
         prepareModuleRepo(target, module);
         const env = installModuleTools(target, module, bin, logPath);
-        const command = commandFor(repo, target);
+        const command = commandFor(repo, target, targetParent);
         const direct = runModule(hook, repo, logPath, env, command);
         assert.strictEqual(direct.status, 2, `${module} direct: ${command}: ${direct.stderr}`);
         assert.doesNotMatch(direct.stderr, /blocked: target repository is not a literal path/, `${module} direct: ${command}`);
@@ -395,7 +408,7 @@ for (const [label, commandFor] of RESOLVED_COMMIT_TARGETS) {
         assert.ok(readLog(logPath).length > 0, `${module} dispatcher tool calls: ${command}`);
       } finally {
         rmRepo(repo);
-        rmRepo(target);
+        rmRepo(targetParent);
         fs.rmSync(bin, { recursive: true, force: true });
       }
     }
@@ -440,11 +453,15 @@ for (const [label, commandFor] of RESOLVED_TILDE_COMMIT_TARGETS) {
 
 const UNRESOLVED_COMMIT_TARGETS = [
   ['same-command variable pushd', (_repo, target) => `W=${target}; pushd $W >/dev/null; git commit -m audit`],
+  ['same-command variable suffix through pushd', () => 'S=/abs; pushd $S/x; git commit -m audit'],
   ['relative same-command directory assignment', () => 'W=rel/dir; git -C $W commit -m audit'],
+  ['relative same-command directory assignment with suffix', () => 'S=rel; git -C $S/x commit -m audit'],
   ['unset same-command directory variable', () => 'git -C $UNSET_DIR_1892 commit -m audit'],
   ['non-literal same-command directory assignment', () => 'W=$(pwd); git -C $W commit -m audit'],
   ['rebound same-command directory variable', () => 'W=/a; W=/b; git -C $W commit -m audit'],
-  ['directory variable with a suffix', () => 'W=/abs; git -C $W/sub commit -m audit'],
+  ['rebound same-command directory assignment with suffix', () => 'S=/a; S=/b; git -C $S/x commit -m audit'],
+  ['parent traversal in same-command directory suffix', () => 'S=/abs; git -C $S/../x commit -m audit'],
+  ['glob in same-command directory suffix', () => 'S=/abs; git -C $S/*/x commit -m audit'],
   ['GIT_INDEX_FILE', (repo) => `GIT_INDEX_FILE=${repo}/.git/alt-index git commit -m audit`],
   ['GIT_DIR', (repo) => `GIT_DIR=${repo}/.git git commit -m audit`],
   ['GIT_WORK_TREE', (repo) => `GIT_WORK_TREE=${repo} git commit -m audit`],

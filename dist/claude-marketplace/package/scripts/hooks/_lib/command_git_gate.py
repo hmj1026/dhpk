@@ -268,23 +268,33 @@ def norm_path(path, base=None):
 
 
 def _resolve_assigned_absolute_directory(tok, var_values, env_flags, namerefs, prefix=''):
-    """Resolve only a whole parameter backed by one untainted absolute assignment."""
+    """Resolve an assigned absolute variable with an optional literal suffix."""
     if tok is None or tok.operator or tok.substitution or tok.glob or getattr(tok, '_ansi_sq', False):
         return None
     parts = getattr(tok, 'parts', None)
     if not parts:
         return None
+    expansion_index = len(prefix)
     if prefix:
-        if not tok.value.startswith(prefix) or len(parts) != len(prefix) + 1:
+        if not tok.value.startswith(prefix) or len(parts) < expansion_index + 1:
             return None
-        if any(not isinstance(part, tuple) or part[0] != char for part, char in zip(parts[:-1], prefix)):
+        if any(not isinstance(part, tuple) or part[0] != char for part, char in zip(parts[:expansion_index], prefix)):
             return None
-        expansion = parts[-1]
-    else:
-        if len(parts) != 1:
-            return None
-        expansion = parts[0]
+    expansion = parts[expansion_index]
     if isinstance(expansion, tuple):
+        return None
+    suffix_parts = parts[expansion_index + 1:]
+    if any(not isinstance(part, tuple) or len(part) != 2 for part in suffix_parts):
+        return None
+    quote_flags = [getattr(expansion, 'quoted', False)] + [part[1] for part in suffix_parts]
+    if any(quote_flags) and not all(quote_flags):
+        return None
+    suffix = ''.join(part[0] for part in suffix_parts)
+    if suffix and (
+        not suffix.startswith('/')
+        or any(component == '..' for component in suffix.split('/'))
+        or any(char in suffix for char in '$`~*?[]{}')
+    ):
         return None
     name = getattr(expansion, 'name', '') or ''
     text = getattr(expansion, 'text', '') or ''
@@ -311,7 +321,7 @@ def _resolve_assigned_absolute_directory(tok, var_values, env_flags, namerefs, p
         return None
     if any(char in value for char in '$`~*?[]{}'):
         return None
-    return value
+    return value + suffix
 
 
 def _line_before(text, pos):
