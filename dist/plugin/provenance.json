@@ -144,7 +144,7 @@
     },
     {
       "path": "agents/security-reviewer.md",
-      "sha256": "c97de7d1d3327ffb13e9a283b06e291d36325f8837b5eb9d55a3472a269b98d4"
+      "sha256": "0b15f8e940ed8c40c060b2a5626f7a54d6a0ce5751bbbb7ed4275b04d56e4f24"
     },
     {
       "path": "agents/silent-failure-hunter.md",
@@ -424,7 +424,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/security-reviewer.md",
-      "sha256": "0f25b77443c8af24872755cafbdde878de7d72c40ef02932792a3f7927d41939"
+      "sha256": "ef6a80fe9b964470af9995f74f2e33f547f94c237139615485b3dd1cc64ef991"
     },
     {
       "path": "com.anthropic.claude-code/agents/silent-failure-hunter.md",
@@ -1152,7 +1152,7 @@
     },
     {
       "path": "com.cursor/agents/security-reviewer.md",
-      "sha256": "2ca256467ef1bec434aef03bc8d7a32c968f3c666d37919a94a0e568f349e6bb"
+      "sha256": "f77fc1919d730d1148f91d311398c3750408d072cb1405f4e7868e6ac3ee70f1"
     },
     {
       "path": "com.cursor/agents/silent-failure-hunter.md",

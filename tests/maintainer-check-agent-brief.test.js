@@ -470,4 +470,34 @@ test('--help states the three exit codes', () => {
   assert.ok(result.stdout.includes('gh'), result.stdout);
 });
 
+test('a guard-touching brief without ADR 0037 or Guard Review in Out of scope fails with exit 2', () => {
+  for (const guardPath of ['scripts/hooks/_lib/command_git_gate.py', 'modules/php-7.4/hooks/pre-commit-php-validation.sh']) {
+    const brief = makeBrief({
+      override: {
+        'Key interfaces': `\n- ~${guardPath}~: target guard.`,
+        'Out of scope': '\n- Unrelated files.',
+      },
+    });
+    const messages = check(brief, REPO_ROOT);
+    assert.ok(messages.length >= 1, `${guardPath}: expected defect`);
+    assert.ok(messages.some((m) => /ADR[- ]?0037|Guard Review/i.test(m)), messages.join('\n'));
+    const res = cli(['--file', '-', '--root', REPO_ROOT], brief);
+    assert.strictEqual(res.code, 2, `${guardPath}: ${res.stderr}`);
+  }
+});
+
+test('a guard-touching brief citing ADR 0037 or Guard Review in Out of scope passes', () => {
+  for (const citation of ['ADR 0037', 'ADR-0037', 'Guard Review']) {
+    const brief = makeBrief({
+      override: {
+        'Key interfaces': '\n- ~scripts/hooks/_lib/command_git_gate.py~: target guard.',
+        'Out of scope': `\n- Adding constructed bypasses (${citation}).`,
+      },
+    });
+    assert.deepStrictEqual(check(brief, REPO_ROOT), [], citation);
+    const res = cli(['--file', '-', '--root', REPO_ROOT], brief);
+    assert.strictEqual(res.code, 0, `${citation}: ${res.stderr}`);
+  }
+});
+
 run('maintainer-check-agent-brief');

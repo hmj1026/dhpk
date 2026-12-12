@@ -21,6 +21,7 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 | Writer roles change files with the edit tools, not the shell | the worktree write guard for writer roles |
 | Install the markdown-lint workspace in a fresh worktree before `npm test` or `npm run validate` | `tests/run-all.js` preflights dependent suites before running them; the Markdown validator prints the install command |
 | Merge to develop only through the delivery gate | `.claude/hooks/block-raw-gh-pr-merge.js` |
+| Keep Pre-Exec Guard work inside ADR-0037 / Guard Review scope (no Constructed Bypass hunting) | `scripts/maintainer/check-agent-brief.js`; `.claude/hooks/block-guard-security-reviewer.js` |
 
 ## Where to look
 
@@ -31,5 +32,6 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 - Delivering several issues as one batch: `docs/maintainer/batch-issue-delivery.md`
 - Release-eligible packages: `docs/maintainer/release-packages.md`
 - Domain terms and hard-to-reverse decisions: `GLOSSARY.md`, `docs/adr/`
+- Pre-Exec Guard scope and Guard Review boundary: `docs/adr/0037-pre-exec-guards-judge-command-text-only.md`
 - Dispatch roles and model tiers: `rules/model-economics.md`, `rules/execution-policy.md`
 - Distribution surfaces: `docs/distribution-surfaces.md`

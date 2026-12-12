@@ -274,8 +274,16 @@ _Avoid_: gate result
 A record that a consumer's own check writes, stating that one staged tree passed. A pre-commit hook may skip its rebuild when the commit will record exactly that tree. See [ADR-0052](docs/adr/0052-pre-commit-swift-build-trusts-a-tree-matched-pass-receipt.md).
 _Avoid_: build cache, verification stamp
 
+**Pre-Exec Guard**:
+A pre-execution hook that inspects an agent's command or write request before it runs and blocks disallowed actions, covering Credential Guard, **Git Gate**, Destructive Gate, Worker Write Guard, and module pre-commit hooks.
+_Avoid_: Bash guard (when referring to all pre-execution hooks), post-commit check
+
+**Constructed Bypass**:
+A command or syntax shape crafted solely to defeat a **Pre-Exec Guard** rather than observed in real agent work; it is closed as accepted rather than patched into the parser.
+_Avoid_: real-session miss, regression, false block
+
 **Text Guard Scope**:
-What a pre-execution guard can judge: only what the command text itself states. Content produced or written at run time, such as a script written then executed or an interpreter's code string, lies outside it.
+What a **Pre-Exec Guard** can judge: only what the command text itself states. Content produced or written at run time, such as a script written then executed or an interpreter's code string, lies outside it.
 _Avoid_: guard coverage, threat model
 
 ## Implementation Workflow
@@ -288,6 +296,10 @@ _Avoid_: implementation flow, dev loop
 One independent question a review answers about a change, such as Standards (does it follow the project's rules) or Spec (does it do what the originating issue or change asked); each axis yields its own findings.
 `code-simplify`'s cleanup angles (Reuse, Simplification, Efficiency, Altitude) are not Review Axes.
 _Avoid_: review dimension, review angle
+
+**Guard Review**:
+A **Review Axis** for changes to any **Pre-Exec Guard** that checks only cross-guard regressions against the base branch and real-session false blocks, never hunting **Constructed Bypasses**.
+_Avoid_: adversarial bypass hunt, security-reviewer guard audit
 
 **Batch Ledger**:
 The record an orchestrating session writes at a phase boundary of a multi-task batch, holding only what cannot be re-derived from the repository or the issue tracker: which task went to which worker, branch, and worktree, the decisions still open, and the next step. A fresh session continues the batch from it after a **Context Reset**.
