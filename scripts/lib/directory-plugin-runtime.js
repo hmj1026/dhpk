@@ -82,6 +82,8 @@ const BUILD_ONLY_FILES = Object.freeze([
     'skill-distribution-extract', 'skill-distribution-source', 'skill-next-map', 'skill-resource-sync',
     'standalone-package-assets', 'terminate-process-group', 'test-run-lock', 'toolchain-identity', 'workflow-package-closure',
   ].map((name) => `scripts/lib/${name}.js`),
+  // Policy reference resolver; no shipped consumer yet. Remove when a shipped runtime requires it.
+  'scripts/lib/agent-safety-policy.js',
   'scripts/lib/install-prompts.sh',
   ...[
     'claude-user-config-legacy', 'claude-user-config-metadata',
