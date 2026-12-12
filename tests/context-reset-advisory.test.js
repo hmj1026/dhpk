@@ -81,37 +81,39 @@ function advisory(stdout) {
 
 test('below the default threshold stays silent', () => {
   const fx = fixture();
-  writeUsage(fx, 199999);
+  writeUsage(fx, 399999);
+  assert.strictEqual(output(fx), '');
+  writeUsage(fx, 400000);
   assert.strictEqual(output(fx), '');
 });
 
 test('crossing the threshold advises once, then again after 100000 more tokens', () => {
   const fx = fixture();
-  writeUsage(fx, 200001);
+  writeUsage(fx, 400001);
   const first = advisory(output(fx));
-  assert.match(first.systemMessage, /200,?001/);
-  assert.match(first.systemMessage, /200,?000/);
+  assert.match(first.systemMessage, /400,?001/);
+  assert.match(first.systemMessage, /400,?000/);
   assert.strictEqual(output(fx), '');
 
-  writeUsage(fx, 300000);
+  writeUsage(fx, 500000);
   assert.strictEqual(output(fx), '', 'the second advisory waits for another 100000 tokens');
-  writeUsage(fx, 300001);
+  writeUsage(fx, 500001);
   advisory(output(fx));
 });
 
 test('dropping to or below the threshold resets the advisory sequence', () => {
   const fx = fixture();
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   advisory(output(fx));
-  writeUsage(fx, 200000);
+  writeUsage(fx, 400000);
   assert.strictEqual(output(fx), '');
-  writeUsage(fx, 200001);
+  writeUsage(fx, 400001);
   advisory(output(fx));
 });
 
 test('sub-agent payloads do not advise', () => {
   const fx = fixture();
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   assert.strictEqual(output(fx, { agent_id: 'agent-1' }), '');
 });
 
@@ -121,15 +123,15 @@ test('zero disables the hook and an invalid threshold falls back to the default'
   assert.strictEqual(output(disabled), '');
 
   const invalid = fixture({ projectOptions: { context_reset_advisory_tokens: 'not-an-integer' } });
-  writeUsage(invalid, 199999);
+  writeUsage(invalid, 399999);
   assert.strictEqual(output(invalid), '');
-  writeUsage(invalid, 200001);
+  writeUsage(invalid, 400001);
   advisory(output(invalid));
 
   const fractional = fixture({ projectOptions: { context_reset_advisory_tokens: 1000.5 } });
-  writeUsage(fractional, 199999);
+  writeUsage(fractional, 399999);
   assert.strictEqual(output(fractional), '', 'fractional schema numbers are invalid and use the integer default');
-  writeUsage(fractional, 200001);
+  writeUsage(fractional, 400001);
   advisory(output(fractional));
 });
 
@@ -138,18 +140,18 @@ test('settings.local.json wins as a whole file over settings.json', () => {
   fs.writeFileSync(path.join(fx.project, '.claude/settings.json'), JSON.stringify({
     pluginConfigs: { 'dhpk@dhpk': { options: { context_reset_advisory_tokens: 0, hook_profile: 'minimal' } } },
   }));
-  writeUsage(fx, 200001);
+  writeUsage(fx, 400001);
   advisory(output(fx));
 });
 
 test('minimal is silent while standard and strict profiles advise', () => {
   for (const profile of ['standard', 'strict']) {
     const fx = fixture({ projectOptions: { hook_profile: profile } });
-    writeUsage(fx, 250000);
+    writeUsage(fx, 450000);
     advisory(output(fx));
   }
   const minimal = fixture({ projectOptions: { hook_profile: 'minimal' } });
-  writeUsage(minimal, 250000);
+  writeUsage(minimal, 450000);
   assert.strictEqual(output(minimal), '');
 });
 
@@ -168,7 +170,7 @@ test('missing, unreadable, and usage-free transcript tails stay silent with exit
 
 test('session end removes state so a later crossing starts a fresh sequence', () => {
   const fx = fixture();
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   advisory(output(fx));
   assert.strictEqual(output(fx, { hook_event_name: 'SessionEnd' }), '');
   advisory(output(fx));
@@ -176,7 +178,7 @@ test('session end removes state so a later crossing starts a fresh sequence', ()
 
 test('agent-tagged SessionEnd does not remove main-session state', () => {
   const fx = fixture();
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   advisory(output(fx));
   assert.strictEqual(output(fx, { hook_event_name: 'SessionEnd', agent_id: 'agent-1' }), '');
   assert.strictEqual(output(fx), '', 'the main-session advisory state must remain intact');
@@ -184,7 +186,7 @@ test('agent-tagged SessionEnd does not remove main-session state', () => {
 
 test('advisory text guides a phase boundary with Batch Ledger and Context Reset terms', () => {
   const fx = fixture();
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   const result = advisory(output(fx));
   assert.match(result.hookSpecificOutput.additionalContext, /Batch Ledger/);
   assert.match(result.hookSpecificOutput.additionalContext, /Context Reset/);
@@ -192,14 +194,15 @@ test('advisory text guides a phase boundary with Batch Ledger and Context Reset 
   assert.match(result.hookSpecificOutput.additionalContext, /phase boundary/i);
 });
 
-test('hook default equals the telemetry oversized prompt-token threshold', () => {
+test('hook default and telemetry oversized prompt-token thresholds remain separate', () => {
   const hookSource = fs.readFileSync(HOOK, 'utf8');
   const telemetrySource = fs.readFileSync(TELEMETRY, 'utf8');
   const hookDefault = hookSource.match(/DEFAULT_THRESHOLD(?:_TOKENS)?\s*=\s*(\d+)/)?.[1];
   const telemetryDefault = telemetrySource.match(/OVERSIZE_PROMPT_TOKENS\s*=\s*(\d+)/)?.[1];
   assert.ok(hookDefault, 'hook default threshold should be declared in the source');
   assert.ok(telemetryDefault, 'telemetry threshold should be declared in the source');
-  assert.strictEqual(Number(hookDefault), Number(telemetryDefault));
+  assert.strictEqual(Number(hookDefault), 400000);
+  assert.strictEqual(Number(telemetryDefault), 200000);
 });
 
 function bigUserLine(bytes) {
@@ -219,20 +222,20 @@ function countedReads(action) {
 
 test('a usage line followed by one line larger than the window still advises', () => {
   const fx = fixture();
-  fs.writeFileSync(fx.transcript, [assistant(250000), bigUserLine(300 * 1024)].join('\n') + '\n');
+  fs.writeFileSync(fx.transcript, [assistant(450000), bigUserLine(300 * 1024)].join('\n') + '\n');
   advisory(output(fx));
 });
 
 test('a window that starts mid-line is handled', () => {
   const fx = fixture();
   const filler = bigUserLine(200 * 1024);
-  fs.writeFileSync(fx.transcript, [filler, assistant(250000), filler].join('\n') + '\n');
+  fs.writeFileSync(fx.transcript, [filler, assistant(450000), filler].join('\n') + '\n');
   advisory(output(fx));
 });
 
 test('more trailing data than the cap after the usage line stays silent with exit zero', () => {
   const fx = fixture();
-  const lines = [assistant(250000)];
+  const lines = [assistant(450000)];
   for (let index = 0; index < 5; index += 1) lines.push(bigUserLine(1024 * 1024));
   fs.writeFileSync(fx.transcript, lines.join('\n') + '\n');
   assert.strictEqual(output(fx), '');
@@ -240,11 +243,11 @@ test('more trailing data than the cap after the usage line stays silent with exi
 
 test('an all-zero usage line is not a measurement and does not reset the cadence', () => {
   const fx = fixture();
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   advisory(output(fx));
-  fs.writeFileSync(fx.transcript, [assistant(250000), assistant(0, 'message-2')].join('\n') + '\n');
+  fs.writeFileSync(fx.transcript, [assistant(450000), assistant(0, 'message-2')].join('\n') + '\n');
   assert.strictEqual(output(fx), '', 'the earlier measurement still counts and is not advised twice');
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   assert.strictEqual(output(fx), '', 'the zero line must not have deleted the advisory state');
 });
 
@@ -258,40 +261,40 @@ test('sidechain assistant lines are not measurements', () => {
 test('an empty or blank agent id is the main session', () => {
   for (const blank of ['', '   ']) {
     const fx = fixture();
-    writeUsage(fx, 250000);
+    writeUsage(fx, 450000);
     advisory(output(fx, { agent_id: blank }));
   }
   const camel = fixture();
-  writeUsage(camel, 250000);
+  writeUsage(camel, 450000);
   advisory(output(camel, { agentId: '' }));
   const real = fixture();
-  writeUsage(real, 250000);
+  writeUsage(real, 450000);
   assert.strictEqual(output(real, { agentId: 'agent-2' }), '');
 });
 
-test('a jump of 250000 in one step gives exactly one advisory', () => {
+test('a jump of 450000 in one step gives exactly one advisory', () => {
   const fx = fixture();
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   advisory(output(fx));
   assert.strictEqual(output(fx), '');
 });
 
 test('a decrease that stays above the threshold gives no advisory and does not reset', () => {
   const fx = fixture();
-  writeUsage(fx, 300000);
+  writeUsage(fx, 500000);
   advisory(output(fx));
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   assert.strictEqual(output(fx), '');
-  writeUsage(fx, 300001);
-  assert.strictEqual(output(fx), '', 'state was kept, so 300001 is not 100000 above the 300000 advised');
+  writeUsage(fx, 500001);
+  assert.strictEqual(output(fx), '', 'state was kept, so 500001 is not 100000 above the 500000 advised');
 });
 
 test('negative, unsafe, and numeric-string thresholds fall back as documented', () => {
   for (const value of [-5, 2 ** 60]) {
     const fx = fixture({ projectOptions: { context_reset_advisory_tokens: value } });
-    writeUsage(fx, 199999);
+    writeUsage(fx, 399999);
     assert.strictEqual(output(fx), '');
-    writeUsage(fx, 200001);
+    writeUsage(fx, 400001);
     advisory(output(fx));
   }
   const text = fixture({ projectOptions: { context_reset_advisory_tokens: '5000' } });
@@ -317,7 +320,7 @@ test('the plugin option environment variable sets the threshold', () => {
 
 test('a session id with path separators is hashed and stays inside the state directory', () => {
   const fx = fixture();
-  writeUsage(fx, 250000);
+  writeUsage(fx, 450000);
   const session = '../../escape/..\\x/y';
   advisory(output(fx, { session_id: session }));
   assert.strictEqual(output(fx, { session_id: session }), '');
@@ -352,7 +355,7 @@ test('a large transcript is processed within the PostToolUse hook timeout', () =
   const descriptor = fs.openSync(fx.transcript, 'w');
   try {
     fs.writeSync(descriptor, Buffer.alloc(32 * 1024 * 1024, 120));
-    fs.writeSync(descriptor, `\n${assistant(250000)}\n`);
+    fs.writeSync(descriptor, `\n${assistant(450000)}\n`);
   } finally {
     fs.closeSync(descriptor);
   }

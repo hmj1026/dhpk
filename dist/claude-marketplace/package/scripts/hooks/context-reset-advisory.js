@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const DEFAULT_THRESHOLD_TOKENS = 200000;
+const DEFAULT_THRESHOLD_TOKENS = 400000;
 const ADVISORY_INTERVAL_TOKENS = 100000;
 const MAX_TRANSCRIPT_TAIL_BYTES = 256 * 1024;
 const MAX_TRANSCRIPT_READ_BYTES = 4 * 1024 * 1024;
