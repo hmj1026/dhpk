@@ -584,11 +584,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/git-hooks/install.sh",
-      "sha256": "c578a397582aea6c711dd4687b7ecd739ddbaafd88a810cb6ecac6858244c3de"
+      "sha256": "e27901ec8dccb565cf9e463f8c59794233b4af5fb9a44c6d718d06c29c3d765a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/git-hooks/pre-commit",
-      "sha256": "bae2488beaa74c9a40f03e405a328915812a30f18423ccf9afc2933637706bcf"
+      "sha256": "27f1d1c542d87fe0f55185aa3e3ba491c51e060537592b7fcc6cb8b19b797d84"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/activate-modules.py",

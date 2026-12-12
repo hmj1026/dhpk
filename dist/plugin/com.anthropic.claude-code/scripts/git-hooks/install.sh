@@ -1,15 +1,43 @@
 #!/bin/sh
 # Usage: sh scripts/git-hooks/install.sh install|uninstall
-# install sets this tracked runner as the repository's local core.hooksPath and
-# chains an executable pre-commit hook already selected by core.hooksPath or
-# stored in git's hooks directory. uninstall restores the previous local value
-# or removes the local override so a previous global value is effective again.
+# install writes a generated pre-commit shim into git's default hooks directory,
+# which every worktree of the repository shares. The shim runs this tracked
+# runner from the committing worktree, then the pre-commit hook that was there
+# before; install keeps that hook beside the shim as
+# pre-commit.agentsafety-previous. install never changes core.hooksPath and
+# refuses to run while core.hooksPath is set. uninstall removes the shim and
+# puts the previous hook back. The previous hook keeps its directory, but its
+# file name changes while the shim is installed.
 
 set -eu
+
+marker='agent-safety managed pre-commit shim'
+previous_name=pre-commit.agentsafety-previous
 
 usage() {
   printf '%s\n' 'Usage: install.sh install|uninstall' >&2
   exit 2
+}
+
+fail() {
+  printf 'agent-safety hook installer: %s\n' "$1" >&2
+  exit 1
+}
+
+# Sets $physical. A command substitution around a function would strip a
+# trailing newline from the path, so the result is returned in a variable.
+physical_directory() {
+  physical=$(CDPATH='' cd -P "$1" 2>/dev/null && pwd -P && printf '.') || return 1
+  physical=${physical%.}
+  physical=${physical%?}
+}
+
+path_exists() {
+  [ -e "$1" ] || [ -L "$1" ]
+}
+
+is_managed() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ "$(sed -n 2p "$1" 2>/dev/null)" = "# $marker" ]
 }
 
 [ "$#" -eq 1 ] || usage
@@ -19,10 +47,8 @@ case "$command" in
   *) usage ;;
 esac
 
-repo_root=$(git rev-parse --show-toplevel 2>/dev/null && printf '.') || {
-  printf '%s\n' 'agent-safety hook installer: run inside a git repository' >&2
-  exit 1
-}
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null && printf '.') ||
+  fail 'run inside a git repository working tree'
 repo_root=${repo_root%.}
 repo_root=${repo_root%?}
 
@@ -31,131 +57,169 @@ case "$0" in
   *) script_path=. ;;
 esac
 [ -n "$script_path" ] || script_path=/
-script_dir=$(CDPATH='' cd -P "$script_path" && pwd -P && printf '.') || {
-  printf '%s\n' 'agent-safety hook installer: cannot resolve the runner directory' >&2
-  exit 1
-}
-script_dir=${script_dir%.}
-script_dir=${script_dir%?}
+physical_directory "$script_path" || fail 'cannot resolve the runner directory'
+script_dir=$physical
+physical_directory "$repo_root" || fail 'cannot resolve the repository root'
+repo_root_physical=$physical
 cd "$repo_root"
-runner=$script_dir/pre-commit
-[ -x "$runner" ] || {
-  printf "agent-safety hook installer: runner is missing or not executable: '%s'\n" "$runner" >&2
-  exit 1
-}
 
-get_local() {
-  git config --local --get "$1" 2>/dev/null
-}
-
-get_global() {
-  git config --global --get "$1" 2>/dev/null
-}
-
-unset_key() {
-  git config --local --unset-all "$1" 2>/dev/null || :
-}
-
-hooks_path_has_newline() {
-  git config "$1" --null --get core.hooksPath 2>/dev/null | od -An -tx1 | grep -q '0a'
-}
-
-resolve_directory() {
-  resolved=$(CDPATH='' cd -P "$1" 2>/dev/null && pwd -P && printf '.') || return 1
-  resolved=${resolved%.}
-  resolved=${resolved%?}
-  printf '%s' "$resolved"
-}
+# The default hooks directory does not depend on core.hooksPath, so uninstall
+# still finds the shim when core.hooksPath was set after install.
+common_dir=$(git rev-parse --git-common-dir 2>/dev/null && printf '.') ||
+  fail 'cannot find the git common directory'
+common_dir=${common_dir%.}
+common_dir=${common_dir%?}
+case "$common_dir" in
+  /*) ;;
+  *) common_dir=$repo_root/$common_dir ;;
+esac
+hooks_dir=$common_dir/hooks
+hook=$hooks_dir/pre-commit
+previous=$hooks_dir/$previous_name
 
 if [ "$command" = uninstall ]; then
-  managed=$(get_local agentsafety.installedHooksPath || :)
-  saved_local=$(get_local agentsafety.previousCoreHooksPathSet || :)
-  if [ -n "$managed" ]; then
-    if [ "$saved_local" = true ]; then
-      previous=$(get_local agentsafety.previousCoreHooksPath || :)
-      git config --local --replace-all core.hooksPath "$previous"
-      printf "Restored local core.hooksPath to '%s'.\n" "$previous"
-    else
-      unset_key core.hooksPath
-      printf '%s\n' 'Removed the local core.hooksPath override.'
+  removed=false
+  if is_managed "$hook"; then
+    rm -f "$hook"
+    removed=true
+  fi
+  if path_exists "$previous"; then
+    if path_exists "$hook"; then
+      fail "'$hook' is not the managed shim, but a saved hook exists at '$previous'; both are left unchanged, restore them by hand"
     fi
+    mv "$previous" "$hook"
+    printf "Removed the agent-safety shim and restored the previous hook '%s'.\n" "$hook"
+  elif [ "$removed" = true ]; then
+    printf "Removed the agent-safety shim '%s'.\n" "$hook"
   else
     printf '%s\n' 'No managed agent-safety hook installation found.'
   fi
-  unset_key agentsafety.chainedPreCommit
-  unset_key agentsafety.previousCoreHooksPath
-  unset_key agentsafety.previousCoreHooksPathSet
-  unset_key agentsafety.installedHooksPath
   exit 0
 fi
 
-managed=$(get_local agentsafety.installedHooksPath || :)
-if git config --local --get core.hooksPath >/dev/null 2>&1; then
-  if hooks_path_has_newline --local; then
-    printf '%s\n' 'agent-safety hook installer: core.hooksPath contains a newline; refusing to install' >&2
-    exit 1
+if git config --get core.hooksPath >/dev/null 2>&1; then
+  fail "core.hooksPath is set, and this installer does not change it or write into that directory. Nothing was changed. Call the runner from the pre-commit hook in that directory instead (run it from the repository root and fail the hook when it fails)."
+fi
+if [ -L "$hooks_dir" ]; then
+  fail "the hooks directory '$hooks_dir' is a symbolic link; refusing to write into its target"
+fi
+
+case "$script_dir" in
+  "$repo_root_physical"/*) runner_dir_rel=${script_dir#"$repo_root_physical"/} ;;
+  *) fail "the runner directory '$script_dir' is not inside the working tree '$repo_root_physical'; track the runner in the repository and run its installer" ;;
+esac
+case "$runner_dir_rel" in
+  *"'"*|*'
+'*) fail "the runner directory path contains a quote or a newline, which the generated shim does not support" ;;
+esac
+runner=$script_dir/pre-commit
+if [ -L "$runner" ]; then
+  fail "the runner '$runner' is a symbolic link; refusing to install"
+fi
+if [ ! -f "$runner" ] || [ ! -x "$runner" ]; then
+  fail "the runner '$runner' is missing or is not an executable regular file"
+fi
+
+mkdir -p "$hooks_dir"
+for sibling in "$hooks_dir"/pre-commit.*; do
+  if is_managed "$sibling"; then
+    fail "a stale agent-safety shim exists at '$sibling' (moved aside by another tool, or left by an interrupted install); remove that file, then run install again"
   fi
-elif git config --global --get core.hooksPath >/dev/null 2>&1 && hooks_path_has_newline --global; then
-  printf '%s\n' 'agent-safety hook installer: core.hooksPath contains a newline; refusing to install' >&2
+done
+
+displace=false
+if path_exists "$hook" && ! is_managed "$hook"; then
+  if path_exists "$previous"; then
+    fail "'$hook' is not the managed shim and a saved hook already exists at '$previous'; refusing to overwrite either"
+  fi
+  displace=true
+fi
+
+shim_tmp=$hooks_dir/pre-commit.agentsafety-tmp.$$
+trap 'rm -f "$shim_tmp"' 0
+trap 'exit 1' HUP INT TERM
+{
+  printf '%s\n' '#!/bin/sh' "# $marker"
+  printf "runner_dir_rel='%s'\n" "$runner_dir_rel"
+  cat <<'SHIM'
+# Generated by the agent-safety hook installer. Do not edit; run install.sh again.
+
+set -u
+
+fail() {
+  printf 'agent-safety pre-commit: %s\n' "$1" >&2
   exit 1
+}
+
+physical_directory() {
+  physical=$(CDPATH='' cd -P "$1" 2>/dev/null && pwd -P && printf '.') || return 1
+  physical=${physical%.}
+  physical=${physical%?}
+}
+
+case "$0" in
+  */*) hook_dir=${0%/*} ;;
+  *) hook_dir=. ;;
+esac
+previous=$hook_dir/pre-commit.agentsafety-previous
+
+top=$(git rev-parse --show-toplevel 2>/dev/null && printf '.') ||
+  fail 'cannot find the repository root'
+top=${top%.}
+top=${top%?}
+physical_directory "$top" || fail 'cannot resolve the repository root'
+top_physical=$physical
+physical_directory "$top/$runner_dir_rel" ||
+  fail "the runner directory '$runner_dir_rel' is missing from this checkout; commit refused. Restore it, or run its install.sh uninstall from a checkout that has it."
+if [ "$physical" != "$top_physical/$runner_dir_rel" ]; then
+  fail "the runner directory '$runner_dir_rel' is reached through a symbolic link; commit refused"
 fi
-current_local=$(get_local core.hooksPath || :)
-if [ "$managed" = "$script_dir" ] && [ "$current_local" = "$script_dir" ]; then
-  printf "Agent-safety git hook is already installed at '%s'.\n" "$script_dir"
-  exit 0
+runner=$physical/pre-commit
+if [ -L "$runner" ]; then
+  fail "the runner '$runner' is a symbolic link; commit refused"
+fi
+if [ ! -f "$runner" ] || [ ! -x "$runner" ]; then
+  fail "the runner '$runner' is missing or is not an executable regular file; commit refused"
 fi
 
-if [ -n "$managed" ]; then
-  # A prior managed installation owns the saved settings and chained hook.
-  # Moving the checkout updates the runner path without chaining the old runner.
-  git config --local --replace-all core.hooksPath "$script_dir"
-  git config --local --replace-all agentsafety.installedHooksPath "$script_dir"
-  printf "Updated agent-safety core.hooksPath to '%s'.\n" "$script_dir"
-  exit 0
-fi
-
-if git config --local --get core.hooksPath >/dev/null 2>&1; then
-  previous_local=$(get_local core.hooksPath)
-  effective_hooks_path=$previous_local
-  hooks_path_description="local core.hooksPath '$previous_local'"
-  git config --local --replace-all agentsafety.previousCoreHooksPathSet true
-  git config --local --replace-all agentsafety.previousCoreHooksPath "$previous_local"
-elif git config --global --get core.hooksPath >/dev/null 2>&1; then
-  effective_hooks_path=$(get_global core.hooksPath)
-  hooks_path_description="global core.hooksPath '$effective_hooks_path'"
-  git config --local --replace-all agentsafety.previousCoreHooksPathSet false
-  unset_key agentsafety.previousCoreHooksPath
+if "$runner" "$@" </dev/null; then
+  :
 else
-  effective_hooks_path=
-  hooks_path_description='git default hooks directory'
-  git config --local --replace-all agentsafety.previousCoreHooksPathSet false
-  unset_key agentsafety.previousCoreHooksPath
+  exit "$?"
 fi
 
-if [ -n "$effective_hooks_path" ]; then
-  case "$effective_hooks_path" in
-    /*) hooks_dir=$effective_hooks_path ;;
-    *) hooks_dir=$repo_root/$effective_hooks_path ;;
-  esac
+if [ -f "$previous" ] && [ -x "$previous" ]; then
+  if "$previous" "$@"; then
+    :
+  else
+    status=$?
+    printf "agent-safety pre-commit: chained hook '%s' failed (exit %s)\n" "$previous" "$status" >&2
+    exit "$status"
+  fi
+fi
+
+exit 0
+SHIM
+} > "$shim_tmp"
+chmod 755 "$shim_tmp"
+
+if [ "$displace" = true ]; then
+  mv "$hook" "$previous"
+  if mv -f "$shim_tmp" "$hook"; then
+    :
+  else
+    mv "$previous" "$hook"
+    fail "cannot write '$hook'; the existing hook was put back"
+  fi
+  chain_message="kept the existing pre-commit hook as '$previous'; the shim runs it after the runner when it is executable"
 else
-  hooks_dir=$(git rev-parse --git-path hooks)
-  case "$hooks_dir" in
-    /*) ;;
-    *) hooks_dir=$repo_root/$hooks_dir ;;
-  esac
+  mv -f "$shim_tmp" "$hook"
+  if path_exists "$previous"; then
+    chain_message="the shim keeps running the saved hook '$previous' after the runner"
+  else
+    chain_message='found no existing pre-commit hook to chain'
+  fi
 fi
+trap - 0
 
-previous_hook=$hooks_dir/pre-commit
-physical_hooks_dir=$(resolve_directory "$hooks_dir") || physical_hooks_dir=
-if [ "$physical_hooks_dir" != "$script_dir" ] && [ -f "$previous_hook" ] && [ -x "$previous_hook" ]; then
-  git config --local --replace-all agentsafety.chainedPreCommit "$previous_hook"
-  chain_message="chained executable pre-commit hook '$previous_hook'"
-else
-  unset_key agentsafety.chainedPreCommit
-  chain_message="no executable pre-commit hook found in $hooks_path_description"
-fi
-
-git config --local --replace-all core.hooksPath "$script_dir"
-git config --local --replace-all agentsafety.installedHooksPath "$script_dir"
-printf "Installed agent-safety git hook at '%s'; replaced %s and %s.\n" \
-  "$script_dir" "$hooks_path_description" "$chain_message"
+printf "Installed the agent-safety pre-commit shim at '%s' for runner '%s'; %s.\n" "$hook" "$runner_dir_rel/pre-commit" "$chain_message"

@@ -224,78 +224,74 @@ test('installer preserves a repository root ending in a newline', () => withFixt
   assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
 }, 'repo\n'));
 
-test('installer rejects a configured hooksPath containing a newline', () => withFixture(({ repo, env }) => {
-  const hooksDir = `${path.join(repo, 'prior-hooks')}\n`;
-  fs.mkdirSync(hooksDir);
-  mustGit(repo, ['config', '--local', 'core.hooksPath', hooksDir], env);
+function hooksDirOf(repo, env) {
+  return path.resolve(repo, mustGit(repo, ['rev-parse', '--git-common-dir'], env), 'hooks');
+}
 
-  const installed = install(repo, env);
-  assert.notStrictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-  assert.match(installed.stderr, /core\.hooksPath.*newline|newline.*core\.hooksPath/i);
-  assert.strictEqual(git(repo, ['config', '--local', '--get', 'core.hooksPath'], env).stdout, `${hooksDir}\n`);
-}));
+function snapshotDir(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((name) => !name.endsWith('.sample'))
+    .sort()
+    .map((name) => {
+      const file = path.join(dir, name);
+      const stat = fs.lstatSync(file);
+      if (stat.isSymbolicLink()) return `${name} -> ${fs.readlinkSync(file)}`;
+      if (stat.isDirectory()) return `${name}/`;
+      return `${name} ${(stat.mode & 0o777).toString(8)} ${fs.readFileSync(file, 'utf8')}`;
+    });
+}
 
-test('installer does not chain the runner through path aliases of its directory', () => {
-  const outcomes = [];
-  for (const aliasKind of ['trailing slash', 'symlink']) {
-    withFixture(({ repo, env }) => {
-      const runnerDir = path.join(repo, 'scripts', 'git-hooks');
-      let hooksPath = `${runnerDir}${path.sep}`;
-      if (aliasKind === 'symlink') {
-        hooksPath = path.join(repo, '.runner-alias');
-        fs.symlinkSync(runnerDir, hooksPath, 'dir');
-      }
-      mustGit(repo, ['config', '--local', 'core.hooksPath', hooksPath], env);
+function localConfig(repo, env) {
+  return git(repo, ['config', '--local', '--list', '--null'], env).stdout;
+}
 
-      const installed = install(repo, env);
-      assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-      const chained = git(repo, ['config', '--local', '--get', 'agentsafety.chainedPreCommit'], env);
-      outcomes.push(`${aliasKind}: ${chained.status === 0 ? chained.stdout.trim() : 'no chain'}`);
-    }, `repo-${aliasKind.replaceAll(' ', '-')}`);
-  }
-  assert.deepStrictEqual(outcomes, ['trailing slash: no chain', 'symlink: no chain']);
-});
-
-test('installer preserves a script directory ending in a newline', () => withFixture(({ repo, env }) => {
-  const hooksDir = path.join(repo, 'scripts', 'git-hooks');
-  const newlineHooksDir = `${hooksDir}\n`;
-  fs.renameSync(hooksDir, newlineHooksDir);
-  stage(repo, 'src/script-path.txt', env);
-
-  const installerPath = path.join(newlineHooksDir, 'install.sh');
-  const installed = spawnSync('sh', [installerPath, 'install'], {
+function runInstaller(installerPath, repo, env) {
+  return spawnSync('sh', [installerPath, 'install'], {
     cwd: repo,
     env: { ...process.env, ...env },
     encoding: 'utf8',
     timeout: 15000,
   });
-  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-  const configuredHooksPath = git(repo, ['config', '--local', '--get', 'core.hooksPath'], env);
-  assert.strictEqual(configuredHooksPath.status, 0, configuredHooksPath.stderr);
-  assert.strictEqual(configuredHooksPath.stdout, `${newlineHooksDir}\n`);
+}
 
-  const res = commit(repo, env);
-  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+const PREVIOUS_NAME = 'pre-commit.agentsafety-previous';
+
+test('installer refuses a runner directory whose path contains a newline and writes no hook', () => withFixture(({ repo, env }) => {
+  const runnerDir = path.join(repo, 'scripts', 'git-hooks');
+  const newlineRunnerDir = `${runnerDir}\n`;
+  fs.renameSync(runnerDir, newlineRunnerDir);
+  const hooksDir = hooksDirOf(repo, env);
+  const before = snapshotDir(hooksDir);
+
+  const installed = runInstaller(path.join(newlineRunnerDir, 'install.sh'), repo, env);
+  assert.notStrictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  assert.match(installed.stderr, /newline/i);
+  assert.deepStrictEqual(snapshotDir(hooksDir), before);
 }));
 
 test('an existing default hook is chained, and its failure rejects commit while preserving args and stdin', () => withFixture(({ repo, env, root }) => {
   const marker = path.join(root, 'old-hook.txt');
-  const hookPath = path.resolve(repo, mustGit(repo, ['rev-parse', '--git-path', 'hooks'], env), 'pre-commit');
-  writeFile(hookPath, hookScript(
+  const hooksDir = hooksDirOf(repo, env);
+  const hookPath = path.join(hooksDir, 'pre-commit');
+  const previousPath = path.join(hooksDir, PREVIOUS_NAME);
+  const oldHook = hookScript(
     `printf '%s\\n' "$#" "$1" "$2" > "$HOOK_MARKER.args"\nIFS= read -r line || line=EOF\nprintf '%s\\n' "$line" > "$HOOK_MARKER.stdin"\nprintf 'old hook rejected commit\\n' >&2\nexit 23`,
-  ), 0o755);
+  );
+  writeFile(hookPath, oldHook, 0o755);
   stage(repo, 'src/blocked.txt', env);
   const installed = install(repo, { ...env, HOOK_MARKER: marker });
   assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-  assert.ok(installed.stdout.includes(hookPath), installed.stdout);
+  assert.ok(installed.stdout.includes(previousPath), installed.stdout);
+  assert.strictEqual(fs.readFileSync(previousPath, 'utf8'), oldHook);
+  assert.notStrictEqual(fs.readFileSync(hookPath, 'utf8'), oldHook);
 
   const commitResult = commit(repo, { ...env, HOOK_MARKER: marker });
   assert.notStrictEqual(commitResult.status, 0, `${commitResult.stdout}\n${commitResult.stderr}`);
   assert.ok(fs.readFileSync(marker + '.args', 'utf8').startsWith('0\n'));
   assert.ok(`${commitResult.stdout}\n${commitResult.stderr}`.includes('old hook rejected commit'));
 
-  const runner = path.join(repo, 'scripts', 'git-hooks', 'pre-commit');
-  const direct = spawnSync('/bin/sh', [runner, 'arg one', 'second'], {
+  const direct = spawnSync('/bin/sh', [hookPath, 'arg one', 'second'], {
     cwd: repo,
     input: 'forwarded input\n',
     encoding: 'utf8',
@@ -306,91 +302,275 @@ test('an existing default hook is chained, and its failure rejects commit while 
   assert.strictEqual(fs.readFileSync(marker + '.stdin', 'utf8'), 'forwarded input\n');
 }));
 
-test('a previous local core.hooksPath hook is chained and install is idempotent', () => withFixture(({ repo, env, root }) => {
-  const marker = path.join(root, 'husky-hook.txt');
-  const huskyDir = path.join(repo, '.husky');
-  writeFile(path.join(huskyDir, 'pre-commit'), hookScript('printf "husky\\n" >> "$HOOK_MARKER"'), 0o755);
-  mustGit(repo, ['config', '--local', 'core.hooksPath', '.husky'], env);
-  stage(repo, 'src/husky.txt', env);
+test('install changes no git config, is idempotent, and does not chain its own shim', () => withFixture(({ repo, env, root }) => {
+  const marker = path.join(root, 'old-hook.txt');
+  const hooksDir = hooksDirOf(repo, env);
+  writeFile(path.join(hooksDir, 'pre-commit'), hookScript('printf "old\\n" >> "$HOOK_MARKER"'), 0o755);
+  stage(repo, 'src/idempotent.txt', env);
+  const configBefore = localConfig(repo, env);
 
-  const first = install(repo, { ...env, HOOK_MARKER: marker });
+  const first = install(repo, env);
   assert.strictEqual(first.status, 0, `${first.stdout}\n${first.stderr}`);
-  const chained = mustGit(repo, ['config', '--local', '--get', 'agentsafety.chainedPreCommit'], env);
-  assert.strictEqual(chained, path.join(huskyDir, 'pre-commit'));
-  const configBeforeSecondInstall = git(repo, ['config', '--local', '--list', '--null'], env).stdout;
-  const second = install(repo, { ...env, HOOK_MARKER: marker });
+  const hooksAfterFirst = snapshotDir(hooksDir);
+  const second = install(repo, env);
   assert.strictEqual(second.status, 0, `${second.stdout}\n${second.stderr}`);
-  assert.strictEqual(git(repo, ['config', '--local', '--list', '--null'], env).stdout, configBeforeSecondInstall);
+  assert.deepStrictEqual(snapshotDir(hooksDir), hooksAfterFirst);
+  assert.strictEqual(localConfig(repo, env), configBefore);
+  assert.notStrictEqual(git(repo, ['config', '--get', 'core.hooksPath'], env).status, 0);
 
   const res = commit(repo, { ...env, HOOK_MARKER: marker });
   assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-  assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'husky\n');
+  assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'old\n');
 }));
 
-test('uninstall restores a previous local hooksPath and removes installer config', () => withFixture(({ repo, env, root }) => {
+test('uninstall removes the shim and restores the previous hook', () => withFixture(({ repo, env, root }) => {
   const marker = path.join(root, 'restored-hook.txt');
-  writeFile(path.join(repo, '.husky', 'pre-commit'), hookScript('printf "restored\\n" >> "$HOOK_MARKER"'), 0o755);
-  mustGit(repo, ['config', '--local', 'core.hooksPath', '.husky'], env);
+  const hooksDir = hooksDirOf(repo, env);
+  writeFile(path.join(hooksDir, 'pre-commit'), hookScript('printf "restored\\n" >> "$HOOK_MARKER"'), 0o755);
+  const hooksBefore = snapshotDir(hooksDir);
   stage(repo, 'src/uninstall.txt', env);
-  const installed = install(repo, { ...env, HOOK_MARKER: marker });
+  const installed = install(repo, env);
   assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-
-  const removed = uninstall(repo, { ...env, HOOK_MARKER: marker });
-  assert.strictEqual(removed.status, 0, `${removed.stdout}\n${removed.stderr}`);
-  assert.strictEqual(mustGit(repo, ['config', '--local', '--get', 'core.hooksPath'], env), '.husky');
-  assert.notStrictEqual(git(repo, ['config', '--local', '--get', 'agentsafety.chainedPreCommit'], env).status, 0);
-  const res = commit(repo, { ...env, HOOK_MARKER: marker });
-  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-  assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'restored\n');
-}));
-
-test('a global hooksPath is chained and uninstall reveals the original global setting', () => withFixture(({ repo, env, root }) => {
-  const marker = path.join(root, 'global-hook.txt');
-  const globalHooks = path.join(root, 'global-hooks');
-  writeFile(path.join(globalHooks, 'pre-commit'), hookScript('printf "global\\n" >> "$HOOK_MARKER"'), 0o755);
-  mustGit(repo, ['config', '--global', 'core.hooksPath', globalHooks], env);
-  stage(repo, 'src/global-hook.txt', env);
-  const installed = install(repo, { ...env, HOOK_MARKER: marker });
-  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-  assert.strictEqual(mustGit(repo, ['config', '--local', '--get', 'agentsafety.chainedPreCommit'], env), path.join(globalHooks, 'pre-commit'));
-
-  const res = commit(repo, { ...env, HOOK_MARKER: marker });
-  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-  assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'global\n');
+  assert.notDeepStrictEqual(snapshotDir(hooksDir), hooksBefore);
 
   const removed = uninstall(repo, env);
   assert.strictEqual(removed.status, 0, `${removed.stdout}\n${removed.stderr}`);
-  assert.notStrictEqual(git(repo, ['config', '--local', '--get', 'core.hooksPath'], env).status, 0);
-  assert.strictEqual(mustGit(repo, ['config', '--get', 'core.hooksPath'], env), globalHooks);
+  assert.deepStrictEqual(snapshotDir(hooksDir), hooksBefore);
+  const res = commit(repo, { ...env, HOOK_MARKER: marker });
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'restored\n');
+
+  const again = uninstall(repo, env);
+  assert.strictEqual(again.status, 0, `${again.stdout}\n${again.stderr}`);
+  assert.match(again.stdout, /No managed/);
+  assert.deepStrictEqual(snapshotDir(hooksDir), hooksBefore);
 }));
 
-test('installer chains an existing hook in a linked worktree git hooks directory', () => withFixture(({ repo, env, root }) => {
-  writeFile(path.join(repo, 'README.md'), 'base\n');
-  mustGit(repo, ['add', 'README.md'], env);
+test('a non-executable previous hook is kept, not run, and restored by uninstall', () => withFixture(({ repo, env, root }) => {
+  const marker = path.join(root, 'ignored-hook.txt');
+  const hooksDir = hooksDirOf(repo, env);
+  writeFile(path.join(hooksDir, 'pre-commit'), hookScript('printf "ran\\n" >> "$HOOK_MARKER"'), 0o644);
+  const hooksBefore = snapshotDir(hooksDir);
+  stage(repo, 'src/ignored-hook.txt', env);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+
+  const res = commit(repo, { ...env, HOOK_MARKER: marker });
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.strictEqual(fs.existsSync(marker), false);
+  const removed = uninstall(repo, env);
+  assert.strictEqual(removed.status, 0, `${removed.stdout}\n${removed.stderr}`);
+  assert.deepStrictEqual(snapshotDir(hooksDir), hooksBefore);
+}));
+
+test('installer refuses when core.hooksPath is set and changes nothing', () => {
+  for (const scope of ['local relative', 'global absolute', 'local with newline']) {
+    withFixture(({ repo, env, root }) => {
+      const marker = path.join(root, 'custom-hook.txt');
+      let customDir = path.join(repo, 'team-hooks');
+      let scopeFlag = '--local';
+      let value = 'team-hooks';
+      if (scope === 'global absolute') {
+        customDir = path.join(root, 'global-hooks');
+        scopeFlag = '--global';
+        value = customDir;
+      } else if (scope === 'local with newline') {
+        customDir = `${path.join(repo, 'prior-hooks')}\n`;
+        value = customDir;
+      }
+      writeFile(path.join(customDir, 'pre-commit'), hookScript('printf "custom\\n" >> "$HOOK_MARKER"'), 0o755);
+      mustGit(repo, ['config', scopeFlag, 'core.hooksPath', value], env);
+      stage(repo, 'src/custom-hooks-path.txt', env);
+      const hooksDir = hooksDirOf(repo, env);
+      const before = [localConfig(repo, env), snapshotDir(hooksDir), snapshotDir(customDir)];
+
+      const installed = install(repo, env);
+      assert.notStrictEqual(installed.status, 0, `${scope}: ${installed.stdout}\n${installed.stderr}`);
+      assert.match(installed.stderr, /core\.hooksPath/, scope);
+      assert.deepStrictEqual([localConfig(repo, env), snapshotDir(hooksDir), snapshotDir(customDir)], before, scope);
+
+      const res = commit(repo, { ...env, HOOK_MARKER: marker });
+      assert.strictEqual(res.status, 0, `${scope}: ${res.stdout}\n${res.stderr}`);
+      assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'custom\n', scope);
+    });
+  }
+});
+
+test('installer refuses a symlinked runner and writes no hook', () => withFixture(({ repo, env, root }) => {
+  const outside = path.join(root, 'outside-runner');
+  const marker = path.join(root, 'outside-runner-ran');
+  writeFile(outside, hookScript('printf ran > "$OUTSIDE_MARKER"'), 0o755);
+  const runner = path.join(repo, 'scripts', 'git-hooks', 'pre-commit');
+  fs.rmSync(runner);
+  fs.symlinkSync(outside, runner);
+  stage(repo, 'src/symlinked-runner.txt', env);
+  const hooksDir = hooksDirOf(repo, env);
+  const before = snapshotDir(hooksDir);
+
+  const installed = install(repo, env);
+  assert.notStrictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  assert.match(installed.stderr, /symbolic link|symlink/i);
+  assert.deepStrictEqual(snapshotDir(hooksDir), before);
+  const res = commit(repo, { ...env, OUTSIDE_MARKER: marker });
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.strictEqual(fs.existsSync(marker), false);
+}));
+
+test('shim refuses a runner that became a symlink after install before running its target', () => withFixture(({ repo, env, root }) => {
+  const outside = path.join(root, 'outside-runner');
+  const marker = path.join(root, 'outside-runner-ran');
+  writeFile(outside, hookScript('printf ran > "$OUTSIDE_MARKER"'), 0o755);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  const runner = path.join(repo, 'scripts', 'git-hooks', 'pre-commit');
+  fs.rmSync(runner);
+  fs.symlinkSync(outside, runner);
+  stage(repo, 'src/runner-swapped.txt', env);
+
+  const res = commit(repo, { ...env, OUTSIDE_MARKER: marker });
+  assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.match(`${res.stdout}\n${res.stderr}`, /symbolic link|symlink/i);
+  assert.strictEqual(fs.existsSync(marker), false);
+}));
+
+test('shim refuses a runner directory reached through a symlink before running its target', () => withFixture(({ repo, env, root }) => {
+  const outsideDir = path.join(root, 'outside-runner-dir');
+  const marker = path.join(root, 'outside-runner-ran');
+  writeFile(path.join(outsideDir, 'pre-commit'), hookScript('printf ran > "$OUTSIDE_MARKER"'), 0o755);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  const runnerDir = path.join(repo, 'scripts', 'git-hooks');
+  fs.renameSync(runnerDir, `${runnerDir}.real`);
+  fs.symlinkSync(outsideDir, runnerDir, 'dir');
+  stage(repo, 'src/runner-dir-swapped.txt', env);
+
+  const res = commit(repo, { ...env, OUTSIDE_MARKER: marker });
+  assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.match(`${res.stdout}\n${res.stderr}`, /symbolic link|symlink/i);
+  assert.strictEqual(fs.existsSync(marker), false);
+}));
+
+test('shim refuses the commit when the runner is missing from the checkout', () => withFixture(({ repo, env }) => {
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  fs.rmSync(path.join(repo, 'scripts'), { recursive: true, force: true });
+  stage(repo, 'src/no-runner.txt', env);
+
+  const res = commit(repo, env);
+  assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.match(`${res.stdout}\n${res.stderr}`, /missing/i);
+}));
+
+test('install keeps other hook names dispatching and does not activate executables in the runner directory', () => withFixture(({ repo, env, root }) => {
+  const defaultMarker = path.join(root, 'default-commit-msg-ran');
+  const trackedMarker = path.join(root, 'tracked-dir-commit-msg-ran');
+  const hooksDir = hooksDirOf(repo, env);
+  writeFile(path.join(hooksDir, 'commit-msg'), hookScript('printf ran > "$DEFAULT_MARKER"'), 0o755);
+  writeFile(path.join(repo, 'scripts', 'git-hooks', 'commit-msg'), hookScript('printf ran > "$TRACKED_MARKER"'), 0o755);
+  stage(repo, 'src/other-hooks.txt', env);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+
+  const res = commit(repo, { ...env, DEFAULT_MARKER: defaultMarker, TRACKED_MARKER: trackedMarker });
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.strictEqual(fs.existsSync(defaultMarker), true);
+  assert.strictEqual(fs.existsSync(trackedMarker), false);
+  assert.notStrictEqual(git(repo, ['config', '--get', 'core.hooksPath'], env).status, 0);
+}));
+
+test('one install serves every worktree: each runs its own checkout runner and the shared previous hook', () => withFixture(({ repo, env, root }) => {
+  mustGit(repo, ['add', '--', 'scripts'], env);
   const initialCommit = git(repo, ['commit', '-m', 'base'], env);
   assert.strictEqual(initialCommit.status, 0, `${initialCommit.stdout}\n${initialCommit.stderr}`);
-
   const worktree = path.join(root, 'linked-worktree');
   mustGit(repo, ['worktree', 'add', '-b', 'linked-test', worktree], env);
-  const marker = path.join(root, 'linked-hook.txt');
-  const hooksDir = mustGit(worktree, ['rev-parse', '--git-path', 'hooks'], env);
-  const hookPath = path.resolve(worktree, hooksDir, 'pre-commit');
-  writeFile(hookPath, hookScript('printf "linked\\n" >> "$HOOK_MARKER"'), 0o755);
-  const runnerSource = path.join(repo, 'scripts', 'git-hooks');
-  fs.mkdirSync(path.join(worktree, 'scripts', 'git-hooks'), { recursive: true });
-  for (const file of ['pre-commit', 'install.sh']) {
-    if (!fs.existsSync(path.join(runnerSource, file))) continue;
-    fs.copyFileSync(path.join(runnerSource, file), path.join(worktree, 'scripts', 'git-hooks', file));
-    fs.chmodSync(path.join(worktree, 'scripts', 'git-hooks', file), 0o755);
-  }
-  stage(worktree, 'linked.txt', env);
 
-  const installed = install(worktree, { ...env, HOOK_MARKER: marker });
+  const marker = path.join(root, 'worktree-hooks.txt');
+  const hooksDir = hooksDirOf(worktree, env);
+  assert.strictEqual(hooksDir, hooksDirOf(repo, env));
+  writeFile(path.join(hooksDir, 'pre-commit'), hookScript('printf "previous\\n" >> "$HOOK_MARKER"'), 0o755);
+  for (const [tree, label] of [[repo, 'main'], [worktree, 'linked']]) {
+    writeFile(path.join(tree, '.githooks', 'pre-commit.d', '10-id'), hookScript(`printf "check:${label}\\n" >> "$HOOK_MARKER"`), 0o755);
+    fs.chmodSync(path.join(tree, 'scripts', 'git-hooks', 'pre-commit'), 0o755);
+  }
+  const configBefore = localConfig(repo, env);
+
+  const installed = install(worktree, env);
   assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-  assert.ok(installed.stdout.includes(hookPath), installed.stdout);
-  const res = commit(worktree, { ...env, HOOK_MARKER: marker });
-  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
-  assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'linked\n');
+  assert.strictEqual(localConfig(repo, env), configBefore);
+
+  stage(repo, 'main.txt', env);
+  const mainCommit = commit(repo, { ...env, HOOK_MARKER: marker });
+  assert.strictEqual(mainCommit.status, 0, `${mainCommit.stdout}\n${mainCommit.stderr}`);
+  stage(worktree, 'linked.txt', env);
+  const linkedCommit = commit(worktree, { ...env, HOOK_MARKER: marker });
+  assert.strictEqual(linkedCommit.status, 0, `${linkedCommit.stdout}\n${linkedCommit.stderr}`);
+  assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'check:main\nprevious\ncheck:linked\nprevious\n');
+
+  mustGit(repo, ['worktree', 'remove', '--force', worktree], env);
+  stage(repo, 'after-removal.txt', env);
+  const afterRemoval = commit(repo, { ...env, HOOK_MARKER: marker });
+  assert.strictEqual(afterRemoval.status, 0, `${afterRemoval.stdout}\n${afterRemoval.stderr}`);
+  assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'check:main\nprevious\ncheck:linked\nprevious\ncheck:main\nprevious\n');
+}));
+
+test('installer and uninstaller refuse when an unmanaged hook and a saved previous hook both exist', () => withFixture(({ repo, env }) => {
+  const hooksDir = hooksDirOf(repo, env);
+  writeFile(path.join(hooksDir, 'pre-commit'), hookScript('exit 0'), 0o755);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  writeFile(path.join(hooksDir, 'pre-commit'), hookScript('exit 0 # another tool replaced the shim'), 0o755);
+  const before = snapshotDir(hooksDir);
+
+  const reinstalled = install(repo, env);
+  assert.notStrictEqual(reinstalled.status, 0, `${reinstalled.stdout}\n${reinstalled.stderr}`);
+  assert.ok(reinstalled.stderr.includes(PREVIOUS_NAME), reinstalled.stderr);
+  const removed = uninstall(repo, env);
+  assert.notStrictEqual(removed.status, 0, `${removed.stdout}\n${removed.stderr}`);
+  assert.deepStrictEqual(snapshotDir(hooksDir), before);
+}));
+
+test('installer refuses a stale managed shim that another tool moved aside', () => withFixture(({ repo, env }) => {
+  const hooksDir = hooksDirOf(repo, env);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  fs.renameSync(path.join(hooksDir, 'pre-commit'), path.join(hooksDir, 'pre-commit.legacy'));
+  writeFile(path.join(hooksDir, 'pre-commit'), hookScript('exec "${0%/*}/pre-commit.legacy" "$@"'), 0o755);
+  const before = snapshotDir(hooksDir);
+
+  const reinstalled = install(repo, env);
+  assert.notStrictEqual(reinstalled.status, 0, `${reinstalled.stdout}\n${reinstalled.stderr}`);
+  assert.ok(reinstalled.stderr.includes('pre-commit.legacy'), reinstalled.stderr);
+  assert.deepStrictEqual(snapshotDir(hooksDir), before);
+}));
+
+test('installer refuses a symlinked hooks directory', () => withFixture(({ repo, env, root }) => {
+  const hooksDir = hooksDirOf(repo, env);
+  const sharedHooks = path.join(root, 'shared-hooks');
+  fs.rmSync(hooksDir, { recursive: true, force: true });
+  fs.mkdirSync(sharedHooks);
+  fs.symlinkSync(sharedHooks, hooksDir, 'dir');
+
+  const installed = install(repo, env);
+  assert.notStrictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  assert.match(installed.stderr, /symbolic link|symlink/i);
+  assert.deepStrictEqual(fs.readdirSync(sharedHooks), []);
+}));
+
+test('installer refuses a runner outside the working tree', () => withFixture(({ repo, env, root }) => {
+  const outsideDir = path.join(root, 'outside-runner-dir');
+  fs.mkdirSync(outsideDir);
+  for (const file of ['pre-commit', 'install.sh']) {
+    fs.copyFileSync(path.join(repo, 'scripts', 'git-hooks', file), path.join(outsideDir, file));
+    fs.chmodSync(path.join(outsideDir, file), 0o755);
+  }
+  const hooksDir = hooksDirOf(repo, env);
+  const before = snapshotDir(hooksDir);
+
+  const installed = runInstaller(path.join(outsideDir, 'install.sh'), repo, env);
+  assert.notStrictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  assert.match(installed.stderr, /working tree/i);
+  assert.deepStrictEqual(snapshotDir(hooksDir), before);
 }));
 
 run('git-hooks-chain');

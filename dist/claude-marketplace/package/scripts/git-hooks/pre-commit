@@ -89,19 +89,4 @@ if [ -d "$checks_dir" ]; then
   fi
 fi
 
-chained_hook=$(git config --local --get agentsafety.chainedPreCommit 2>/dev/null) || chained_hook=
-if [ -n "$chained_hook" ]; then
-  if [ ! -x "$chained_hook" ]; then
-    printf "agent-safety pre-commit: chained hook '%s' is not executable\n" "$chained_hook" >&2
-    exit 1
-  fi
-  if "$chained_hook" "$@"; then
-    :
-  else
-    status=$?
-    printf "agent-safety pre-commit: chained hook '%s' failed (exit %s)\n" "$chained_hook" "$status" >&2
-    exit "$status"
-  fi
-fi
-
 exit 0
