@@ -537,6 +537,22 @@ const REVIEW_GUARD_BLOCKED = [
 
 for (const [label, command] of REVIEW_GUARD_BLOCKED) test(`pre-bash-guard blocks (review round): ${label}`, () => guard(command, BLOCK));
 
+test('pre-bash-dispatch blocks destructive targets after tilde expansion with a custom HOME', () => {
+  const home = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dhpk-bypass-home-'));
+  try {
+    for (const command of [
+      'cd ~ && rm -rf *',
+      'cd ~ && rm -rf .',
+      'rm -rf ~/.',
+      'rm -rf ~/proj/..',
+    ]) {
+      expectStatus(bashHook('pre-bash-dispatch.sh', command, { cwd: home, env: { HOME: home } }), BLOCK, command);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('backslash-newline inside a double-quoted git word is a continuation for all Bash hooks', () => {
   withRepos(({ protectedRepo, featureRepo }) => {
     const command = '"gi\\\nt" commit --no-verify -m x';

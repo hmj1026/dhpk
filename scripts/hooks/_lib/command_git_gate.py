@@ -255,6 +255,53 @@ def norm_path(path, base=None):
     return posixpath.normpath(joined)
 
 
+def _resolve_assigned_absolute_directory(tok, var_values, env_flags, namerefs, prefix=''):
+    """Resolve only a whole parameter backed by one untainted absolute assignment."""
+    if tok is None or tok.operator or tok.substitution or tok.glob or getattr(tok, '_ansi_sq', False):
+        return None
+    parts = getattr(tok, 'parts', None)
+    if not parts:
+        return None
+    if prefix:
+        if not tok.value.startswith(prefix) or len(parts) != len(prefix) + 1:
+            return None
+        if any(not isinstance(part, tuple) or part[0] != char for part, char in zip(parts[:-1], prefix)):
+            return None
+        expansion = parts[-1]
+    else:
+        if len(parts) != 1:
+            return None
+        expansion = parts[0]
+    if isinstance(expansion, tuple):
+        return None
+    name = getattr(expansion, 'name', '') or ''
+    text = getattr(expansion, 'text', '') or ''
+    if (
+        not IDENTIFIER_WORD_RE.fullmatch(name)
+        or getattr(expansion, 'op', '')
+        or getattr(expansion, 'arg', '')
+        or text not in ('$' + name, '${' + name + '}')
+    ):
+        return None
+    flags = env_flags or {}
+    if (
+        name in namerefs
+        or name in flags.get('rebound_vars', set())
+        or name in flags.get('opaque_vars', set())
+        or name in flags.get('tainted_vars', set())
+    ):
+        return None
+    values = (var_values or {}).get(name, ())
+    if len(values) != 1:
+        return None
+    value = values[0]
+    if not isinstance(value, str) or not posixpath.isabs(value):
+        return None
+    if any(char in value for char in '$`~*?[]{}'):
+        return None
+    return value
+
+
 DATA_HEREDOC_SUBS = frozenset(('create', 'edit', 'comment'))
 DATA_HEREDOC_CMDS = frozenset(('cat', 'tee'))
 
@@ -1078,7 +1125,7 @@ def _extract_words_and_redirects(tokens):
     return words, redirects
 
 
-def _unwrap_segment_head(words, start_cwd, start_state):
+def _unwrap_segment_head(words, start_cwd, start_state, var_values=None, env_flags=None, namerefs=None):
     """Unwrap prefix assignments, keywords, and wrappers cleanly.
 
     Returns dict:
@@ -1348,10 +1395,24 @@ def _unwrap_segment_head(words, start_cwd, start_state):
             if not ow.startswith('-') or len(ow) == 1:
                 break
             if base == 'env' and (ow == '-C' or ow.startswith('--chdir=')):
-                val_tok = None if '=' in ow else (words[k + 1] if k + 1 < n else None)
+                val_tok = words[k] if '=' in ow else (words[k + 1] if k + 1 < n else None)
                 val = ow.split('=', 1)[1] if '=' in ow else (val_tok.value if val_tok else '')
-                dyn_c = (tok.dynamic or getattr(tok, '_ansi_sq', False)) if '=' in ow else (not val_tok or val_tok.dynamic or bool(val_tok.substitution) or getattr(val_tok, '_ansi_sq', False))
-                if not val or dyn_c or tok.substitution:
+                dir_prefix = '--chdir=' if '=' in ow else ''
+                resolved_dir = _resolve_assigned_absolute_directory(
+                    val_tok, var_values, env_flags, namerefs, prefix=dir_prefix,
+                )
+                dyn_c = (
+                    not val_tok
+                    or val_tok.dynamic
+                    or bool(val_tok.substitution)
+                    or val_tok.glob
+                    or getattr(val_tok, '_ansi_sq', False)
+                )
+                if resolved_dir is not None:
+                    if cwd_state in ('cwd', 'literal'):
+                        cwd = norm_path(resolved_dir, cwd)
+                        cwd_state = 'literal'
+                elif not val or dyn_c:
                     cwd_state = 'unresolved'
                 elif cwd_state in ('cwd', 'literal'):
                     cwd = norm_path(val, cwd)
@@ -2276,7 +2337,14 @@ def _parse_git_invocation(
                 cwd_state = 'unresolved'
                 break
             dir_tok = git_words[i + 1]
-            if dir_tok.dynamic or dir_tok.substitution or dir_tok.glob or getattr(dir_tok, '_ansi_sq', False):
+            resolved_dir = _resolve_assigned_absolute_directory(
+                dir_tok, var_values, env_flags, namerefs,
+            )
+            if resolved_dir is not None:
+                if cwd_state in ('cwd', 'literal'):
+                    cwd = norm_path(resolved_dir, cwd)
+                    cwd_state = 'literal'
+            elif dir_tok.dynamic or dir_tok.substitution or dir_tok.glob or getattr(dir_tok, '_ansi_sq', False):
                 cwd_state = 'unresolved'
                 if getattr(dir_tok, '_ansi_sq', False):
                     not_literal_cwd = True
@@ -2287,7 +2355,14 @@ def _parse_git_invocation(
             continue
         if w.startswith('-C') and len(w) > 2:
             val = w[2:]
-            if tok.dynamic or tok.substitution or getattr(tok, '_ansi_sq', False):
+            resolved_dir = _resolve_assigned_absolute_directory(
+                tok, var_values, env_flags, namerefs, prefix='-C',
+            )
+            if resolved_dir is not None:
+                if cwd_state in ('cwd', 'literal'):
+                    cwd = norm_path(resolved_dir, cwd)
+                    cwd_state = 'literal'
+            elif tok.dynamic or tok.substitution or getattr(tok, '_ansi_sq', False):
                 cwd_state = 'unresolved'
                 if getattr(tok, '_ansi_sq', False):
                     not_literal_cwd = True
@@ -2315,9 +2390,11 @@ def _parse_git_invocation(
             i += 1
             continue
         if w in ('--git-dir', '--work-tree'):
+            cwd_state = 'unresolved'
             i += 2
             continue
         if w.startswith(('--git-dir=', '--work-tree=')):
+            cwd_state = 'unresolved'
             i += 1
             continue
         if w in GIT_GLOBALS_NO_ARG:
@@ -3406,7 +3483,9 @@ def inspect_command(command, cwd):
                     sws = sws[1:]
                 if not sws:
                     continue
-                sh_info = _unwrap_segment_head(sws, w_cwd, w_state)
+                sh_info = _unwrap_segment_head(
+                    sws, w_cwd, w_state, var_values, env_flags, namerefs,
+                )
                 sh_idx = sh_info['head_idx']
                 if sh_idx is not None and sh_idx < len(sws):
                     ht = sws[sh_idx]
@@ -3678,7 +3757,9 @@ def inspect_command(command, cwd):
                         pipe_seq += 1
                         pipe_id = pipe_seq
 
-            info = _unwrap_segment_head(words, w_cwd, w_state) if words else {
+            info = _unwrap_segment_head(
+                words, w_cwd, w_state, var_values, env_flags, namerefs,
+            ) if words else {
                 'head_idx': None, 'quoted_wrapper': False, 'via_xargs': False,
                 'stop_fail': False, 'unmodelled_wrapper': False, 'xargs_replace': None,
                 'used_command_p': False, 'cdpath': False, 'cwd': w_cwd, 'cwd_state': w_state,
@@ -3888,7 +3969,10 @@ def inspect_command(command, cwd):
                 if via_ssh and extra_idx is None:
                     extra_idx = _find_unmodelled_inner_head(words, wrapper_index + 1)
                 if extra_idx is not None and extra_idx < len(extra_words):
-                    sub_info = _unwrap_segment_head(extra_words[extra_idx:], extra_cwd, extra_state)
+                    sub_info = _unwrap_segment_head(
+                        extra_words[extra_idx:], extra_cwd, extra_state,
+                        var_values, env_flags, namerefs,
+                    )
                     if sub_info.get('head_idx') is not None:
                         extra_idx = extra_idx + sub_info['head_idx']
                         extra_cwd = sub_info['cwd']
@@ -4011,14 +4095,28 @@ def inspect_command(command, cwd):
                     if frame[6]:
                         frame[7] = True
                 in_paren = bool(grp_stack and grp_stack[-1][0] == 'paren')
-                arg = next((w.value for w in rest if w.value != '--' and not w.value.startswith('-')), '')
+                directory_words = [w for w in rest if w.value != '--' and not w.value.startswith('-')]
+                arg_tok = directory_words[0] if directory_words else None
+                arg = arg_tok.value if arg_tok else ''
+                resolved_arg = (
+                    _resolve_assigned_absolute_directory(arg_tok, var_values, env_flags, namerefs)
+                    if len(directory_words) == 1 else None
+                )
+                directory = resolved_arg if resolved_arg is not None else arg
+                unresolved_dynamic = any(
+                    (w.dynamic or w.substitution) and w is not arg_tok for w in rest
+                ) or bool(
+                    arg_tok
+                    and (arg_tok.dynamic or arg_tok.substitution)
+                    and resolved_arg is None
+                )
                 if is_coproc or sep == '&':
                     w_state = 'unresolved'
                 elif in_rhs_pipe or sep in PIPE_SEPARATORS:
                     pass
                 elif prev_stmt_sep == '&&' and sep == '&&' and not cdpath_dirty and cond_depth == 0 and case_depth == 0:
-                    if arg and arg != '-' and not any(w.dynamic or w.substitution for w in rest):
-                        w_cwd = norm_path(arg, w_cwd or cwd)
+                    if directory and directory != '-' and not unresolved_dynamic:
+                        w_cwd = norm_path(directory, w_cwd or cwd)
                         w_state = 'literal'
                         and_chain_cd = True
                     else:
@@ -4026,21 +4124,21 @@ def inspect_command(command, cwd):
                 elif cond_depth > 0 or case_depth > 0 or prev_stmt_sep in ('&&', '||') or cdpath_dirty or info.get('used_command_p'):
                     w_state = 'unresolved'
                 elif in_paren:
-                    if arg == '-' or not arg or (rest and any(w.dynamic or w.substitution for w in rest)):
+                    if directory == '-' or not directory or unresolved_dynamic:
                         w_state = 'unresolved'
                         w_cwd = ''
-                    elif w_state in ('cwd', 'literal') or arg.startswith('/'):
-                        w_cwd = norm_path(arg, w_cwd)
+                    elif w_state in ('cwd', 'literal') or directory.startswith('/'):
+                        w_cwd = norm_path(directory, w_cwd)
                         w_state = 'literal'
                 else:
-                    if arg == '-' or not arg or (rest and any(w.dynamic or w.substitution for w in rest)):
+                    if directory == '-' or not directory or unresolved_dynamic:
                         w_state = 'unresolved'
                         w_cwd = ''
-                        if arg == '-':
+                        if directory == '-':
                             cur_state = 'unresolved'
                             saw_cd_dash = True
-                    elif w_state in ('cwd', 'literal') or arg.startswith('/'):
-                        w_cwd = norm_path(arg, w_cwd or '/')
+                    elif w_state in ('cwd', 'literal') or directory.startswith('/'):
+                        w_cwd = norm_path(directory, w_cwd or '/')
                         w_state = 'literal'
                         cur_cwd = w_cwd
                 finish_segment_boundary()
@@ -4705,9 +4803,10 @@ def evaluate_git_gate(inspect_res, env, payload_obj):
 
 
 def extract_commit_roots(inspect_res, marker, cwd):
-    """Return deduplicated git roots for commit operations not suppressed by `marker`."""
+    """Return commit roots plus whether any unsuppressed target could not be resolved."""
     roots = []
     seen = set()
+    unresolved = False
     for op in inspect_res.git_ops:
         if op.sub != 'commit' or op.exempt:
             continue
@@ -4715,7 +4814,8 @@ def extract_commit_roots(inspect_res, marker, cwd):
             print(f'[commit-hook] {marker} skip marker found in command; bypassing', file=sys.stderr)
             continue
         if op.repo_state not in ('cwd', 'literal'):
-            print('[commit-hook] target repository is not a literal path; not checking the session checkout', file=sys.stderr)
+            unresolved = True
+            print('[commit-hook] blocked: target repository is not a literal path; not checking the session checkout', file=sys.stderr)
             continue
         repo = op.repo or cwd
         try:
@@ -4724,14 +4824,18 @@ def extract_commit_roots(inspect_res, marker, cwd):
                 capture_output=True, text=True, timeout=3, check=False,
             )
         except (OSError, subprocess.SubprocessError):
+            unresolved = True
+            print('[commit-hook] blocked: target repository is not a work tree now; run the commit as its own command', file=sys.stderr)
             continue
         root = top.stdout.rstrip('\n')
         if top.returncode != 0 or not root:
+            unresolved = True
+            print('[commit-hook] blocked: target repository is not a work tree now; run the commit as its own command', file=sys.stderr)
             continue
         if root not in seen:
             seen.add(root)
             roots.append(root)
-    return roots
+    return roots, unresolved
 
 
 def commit_is_plain(command, inspect_res):

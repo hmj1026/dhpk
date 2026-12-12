@@ -651,6 +651,15 @@ for (const command of ['git commit "$@"', 'b=main; git push origin $b']) {
   });
 }
 
+for (const gitDirFlag of ['--git-dir=', '--git-dir ']) {
+  test(`#1894 branch safety blocks a protected --git-dir commit from a feature cwd: ${gitDirFlag.trim()}`, () => {
+    withRepos(({ protectedRepo, featureRepo }) => {
+      const command = `git ${gitDirFlag}${protectedRepo}/.git --work-tree=${protectedRepo} commit -m y`;
+      runGate([featureRepo], command, { hooks: GATE_AND_DISPATCH, status: BLOCK });
+    });
+  });
+}
+
 // #1468 Package B (git gate): the flag judgment fails closed for abbreviations, escapes, globs,
 // default assignments, quoted or dynamic names, slicing and other sources, indirect calls and
 // core.hooksPath. Each row must block on a feature branch through the guard and the dispatcher.
