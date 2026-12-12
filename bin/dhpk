@@ -17,6 +17,7 @@ usage() {
   printf '%s\n' '       dhpk check paths [--workspace DIR] [--history] [--json]'
   printf '%s\n' '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)'
   printf '%s\n' '       dhpk <--version|--help>'
+  printf '%s\n' '       --json emits { "paths": [...] } with sorted repository-relative path strings.'
 }
 
 check_module() {

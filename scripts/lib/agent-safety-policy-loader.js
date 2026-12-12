@@ -69,9 +69,7 @@ function loadWorkspacePolicy(workspace, { deadline = Number.POSITIVE_INFINITY } 
     fail('workspace is outside the git repository');
   }
   const workspaceFromRoot = workspaceFromRootNative.split(path.sep).join('/');
-  const policyPath = workspaceFromRoot
-    ? `${workspaceFromRoot}/.agent-safety.json`
-    : '.agent-safety.json';
+  const policyPath = '.agent-safety.json';
   const treeEntry = runGit(repositoryRoot, ['ls-tree', '-z', 'HEAD', '--', policyPath], deadline)
     .split('\0')
     .find(Boolean);

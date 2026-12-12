@@ -34,11 +34,16 @@ function comparePaths(left, right) {
   return 0;
 }
 
-function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Number.POSITIVE_INFINITY) {
+function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Number.POSITIVE_INFINITY,
+  repositoryRoot = workspace) {
   const matches = new Set();
+  // Track only active ancestors so sibling aliases each produce their own paths.
+  const ancestors = new Set();
 
   function visit(directory, relativeDirectory) {
     checkDeadline(deadline);
+    if (ancestors.has(directory)) throw scanError();
+    ancestors.add(directory);
     let entries;
     try {
       entries = fileSystem.readdirSync(directory, { withFileTypes: true });
@@ -64,16 +69,21 @@ function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Numbe
         } catch (_) {
           throw scanError();
         }
-        const targetRelative = slash(path.relative(workspace, target));
-        if (isProtected(targetRelative)) matches.add(relativePath);
+        if (fileSystem.statSync(target).isDirectory()) {
+          visit(target, relativePath);
+        } else if (isProtected(relativePath) || isProtected(slash(path.relative(repositoryRoot, target)))) {
+          matches.add(relativePath);
+        }
         continue;
       }
 
-      if (entry.isFile() && isProtected(relativePath)) matches.add(relativePath);
+      if (entry.isFile() && (isProtected(relativePath)
+        || isProtected(slash(path.relative(repositoryRoot, absolutePath))))) matches.add(relativePath);
     }
+    ancestors.delete(directory);
   }
 
-  visit(workspace, '');
+  visit(workspace, slash(path.relative(repositoryRoot, workspace)));
   return [...matches].sort(comparePaths);
 }
 
@@ -95,9 +105,8 @@ function scanHistory(policyInfo, isProtected, deadline) {
     checkDeadline(deadline);
     if (!repositoryPath) continue;
     if (prefix && !repositoryPath.startsWith(prefix)) continue;
-    const relativePath = prefix ? repositoryPath.slice(prefix.length) : repositoryPath;
-    if (!relativePath || relativePath.split('/').includes('.git')) continue;
-    if (isProtected(relativePath)) matches.add(relativePath);
+    if (repositoryPath.split('/').includes('.git')) continue;
+    if (isProtected(repositoryPath)) matches.add(repositoryPath);
   }
   return [...matches].sort(comparePaths);
 }
@@ -135,10 +144,12 @@ function run(args = process.argv.slice(2), io = process) {
       if (policyInfo.source === 'default' && TEMPLATE_EXEMPTIONS.has(path.posix.basename(candidatePath))) {
         return false;
       }
-      return matchesProtectedPath(policyInfo.policy, candidatePath);
+      return matchesProtectedPath(policyInfo.policy, candidatePath)
+        || policyInfo.policy.protected.includes(path.posix.basename(candidatePath));
     };
 
-    const matches = new Set(scanWorkspace(policyInfo.workspaceRoot, isProtected, fs, deadline));
+    const matches = new Set(scanWorkspace(policyInfo.workspaceRoot, isProtected, fs, deadline,
+      policyInfo.repositoryRoot));
     if (options.history) {
       for (const relativePath of scanHistory(policyInfo, isProtected, deadline)) matches.add(relativePath);
     }

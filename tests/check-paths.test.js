@@ -234,4 +234,48 @@ test('checkPaths_defaultPolicy_staysAlignedWithCredentialGuardDefaults', () => {
   assert.deepStrictEqual([...DEFAULT_TEMPLATE_EXEMPTIONS], [...templates[1].matchAll(/'([^']+)'/g)].map((match) => match[1]));
 });
 
+test('checkPaths_nestedWorkspaceUsesRootPolicyAndRepositoryPaths', () => {
+  withWorkspace((root) => {
+    const sub = path.join(root, 'sub');
+    fs.mkdirSync(sub);
+    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['secret.txt', 'sub/old.txt']));
+    commitPath(root, '.agent-safety.json', 'add root policy');
+    fs.writeFileSync(path.join(sub, 'old.txt'), '');
+    commitPath(root, 'sub/old.txt', 'add historical file');
+    fs.unlinkSync(path.join(sub, 'old.txt'));
+    fs.writeFileSync(path.join(root, 'secret.txt'), '');
+    fs.writeFileSync(path.join(sub, 'secret.txt'), '');
+    const result = invoke(sub);
+    assert.strictEqual(result.status, 1);
+    assert.strictEqual(result.stdout, 'sub/secret.txt\n');
+    assert.strictEqual(invoke(sub, ['--history']).stdout, 'sub/old.txt\nsub/secret.txt\n');
+  });
+});
+
+test('checkPaths_reportsLinkedDescendantsInsideAndOutsideWorkspace', () => {
+  withWorkspace((root) => withWorkspace((outside) => {
+    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['**/*.pem']));
+    commitPath(root, '.agent-safety.json', 'add policy');
+    fs.writeFileSync(path.join(outside, 'key.pem'), '');
+    fs.symlinkSync(outside, path.join(root, 'link'), 'dir');
+    const result = invoke(root);
+    assert.strictEqual(result.status, 1);
+    assert.strictEqual(result.stdout, 'link/key.pem\n');
+    fs.mkdirSync(path.join(root, 'local'));
+    fs.writeFileSync(path.join(root, 'local', 'key.pem'), '');
+    fs.symlinkSync('local', path.join(root, 'alias'), 'dir');
+    assert.strictEqual(invoke(root).stdout, 'alias/key.pem\nlink/key.pem\nlocal/key.pem\n');
+  }));
+});
+
+test('checkPaths_directoryLoopIsIncomplete', () => {
+  withWorkspace((root) => {
+    fs.mkdirSync(path.join(root, 'sub'));
+    fs.symlinkSync('.', path.join(root, 'sub', 'loop'), 'dir');
+    const result = invoke(root, ['--json']);
+    assert.strictEqual(result.status, 2);
+    assert.strictEqual(result.stdout, '');
+  });
+});
+
 run('check-paths');

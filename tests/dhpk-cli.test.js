@@ -17,7 +17,8 @@ const INTEGRATIONS_DOC = path.join(ROOT, 'docs', 'integrations', 'module-check.m
 const USAGE = 'usage: dhpk <distribution|harness|install|check> [args...]\n'
   + '       dhpk check paths [--workspace DIR] [--history] [--json]\n'
   + '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)\n'
-  + '       dhpk <--version|--help>\n';
+  + '       dhpk <--version|--help>\n'
+  + '       --json emits { "paths": [...] } with sorted repository-relative path strings.\n';
 
 function invoke(args, cwd = ROOT) {
   return spawnSync('bash', [CLI, ...args], {
