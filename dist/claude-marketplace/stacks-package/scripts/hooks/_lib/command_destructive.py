@@ -313,7 +313,7 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None, agent_type=N
     for code in payloads:
         if re.search(r'(curl|wget|fetch)\b[^|]*\|\s*(sh|bash|zsh|dash)\b', code):
             return 2, '[bash-guard] blocked: piping remote download into shell execution.\n'
-        if re.search(r'\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+)+(?:(?:\/etc|\/usr|\/var|\/Users|\/home|\$HOME)\b|[\/~](?=\s|$|[\'";/)]))', code):
+        if re.search(r'\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+)+(?:(\/|\/etc|\/usr|\/var|\/Users|\/home|~|\$HOME)\b|[\/~](?=\s|$|[\'";)]))', code):
             return 2, '[bash-guard] blocked: recursive rm on system/root/top-level directory (inline script).\n'
         if re.search(r'\bchmod\s+0?[67]7[67]\b', code):
             return 2, '[bash-guard] blocked: world-writable permission (chmod 777/666).\n'

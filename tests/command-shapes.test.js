@@ -82,6 +82,7 @@ const allowed = [
   "node - a.json <<'EOF'\nrows.append((1, 'USER'))\nconsole.log(`hi ${x}`)\nconsole.log(\"a ` b\")\nconsole.log(\"$(not shell\")\nEOF",
   "cat <<'EOF' | python3\nprint(1)\nEOF",
   "f() {\n  cat <<EOF\n\\$(echo hi)\nEOF\n}",
+  "python3 -c 'import os; os.system(\"rm -rf ~/x\")'",
 ];
 
 const blocked = [
@@ -148,6 +149,8 @@ const blocked = [
   "python3 <<'EOF'\nprint(1)\nEOF\ncat .env",
   "python3 <<'EOF'\nprint(1)\nEOF\ngit commit --no-verify -m x",
   "x=$(python3 <<'EOF'\nprint(1)\nEOF\n)",
+  "python3 -c 'import os; os.system(\"rm -rf /bin\")'",
+  "python3 -c 'import os; os.system(\"rm -rf ~\")'",
 ];
 
 for (const hook of ENTRIES) {
