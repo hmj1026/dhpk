@@ -19,7 +19,7 @@ Stack modules used to ship inside the core plugin and the `modules` setting live
 
 1. Install dhpk-stacks as shown above.
 2. Copy your old `modules` value to the dhpk-stacks plugin settings. In a project override, move `pluginConfigs["dhpk@dhpk"].options.modules` to `pluginConfigs["dhpk-stacks@dhpk"].options.modules`. A leftover `dhpk@dhpk` value is still read as a fallback, so nothing breaks while you move it.
-3. Move the module tool settings too: `js_lint_script`, `js_typecheck_script`, `js_check_path`, `js_frontend_roots`, `js_core_files`, `js_vendor_globs`, `python_project_roots`, `python_runner`, `ruff_bin`, `python_typechecker`, `pyright_bin`, `mypy_bin`, `xcode_scheme`, `swift_build_receipt`, `xcode_destination`, `swift_build_skip_tests`, `php_cs_fixer_bin`, `phpstan_bin`, and `psalm_bin`.
+3. Move the module tool settings too: `js_lint_script`, `js_typecheck_script`, `js_check_path`, `js_frontend_roots`, `js_core_files`, `js_vendor_globs`, `python_project_roots`, `python_runner`, `ruff_bin`, `python_typechecker`, `pyright_bin`, `mypy_bin`, `xcode_scheme`, `swift_build_receipt`, `xcode_destination`, `swift_build_skip_tests`, `swift_test_only`, `swift_test_skip`, `php_cs_fixer_bin`, `phpstan_bin`, and `psalm_bin`.
 
 Run `/dhpk:harness-setup` in your project. It detects your stack and tells you when dhpk-stacks is missing.
 

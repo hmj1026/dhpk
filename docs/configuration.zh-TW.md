@@ -247,7 +247,7 @@ opt-in 請求第二意見。
 
 ## 技術棧模組
 
-技術棧模組與技術棧 skill（`swift`、`php`、`laravel`、`yii1`、`js-static-checks`、`python`、`react`、`nextjs`）隨 `dhpk-stacks` plugin 發佈；沒有 `dhpk-stacks` 時核心仍可運作，安裝它才會有這些技術棧 skill。它需要核心 `dhpk` plugin（Claude Code 會替你一併安裝核心）。`dhpk-stacks` 擁有 `modules` 與本節及後續語言章節中的所有模組工具設定（`js_*`、`python_*`、`ruff_bin`、`pyright_bin`、`mypy_bin`、`xcode_*`、`swift_build_receipt`、`swift_build_skip_tests`、`php_cs_fixer_bin`、`phpstan_bin`、`psalm_bin`），請設定在 `pluginConfigs["dhpk-stacks@dhpk"].options` 之下。
+技術棧模組與技術棧 skill（`swift`、`php`、`laravel`、`yii1`、`js-static-checks`、`python`、`react`、`nextjs`）隨 `dhpk-stacks` plugin 發佈；沒有 `dhpk-stacks` 時核心仍可運作，安裝它才會有這些技術棧 skill。它需要核心 `dhpk` plugin（Claude Code 會替你一併安裝核心）。`dhpk-stacks` 擁有 `modules` 與本節及後續語言章節中的所有模組工具設定（`js_*`、`python_*`、`ruff_bin`、`pyright_bin`、`mypy_bin`、`xcode_*`、`swift_build_receipt`、`swift_build_skip_tests`、`swift_test_only`、`swift_test_skip`、`php_cs_fixer_bin`、`phpstan_bin`、`psalm_bin`），請設定在 `pluginConfigs["dhpk-stacks@dhpk"].options` 之下。
 
 **從 dhpk 0.78 或更早版本遷移：** 執行 `/plugin install dhpk-stacks@dhpk`，再把 `modules`（與模組工具設定）從 `dhpk` 的 plugin 設定搬到 `dhpk-stacks`。專案內殘留的 `pluginConfigs["dhpk@dhpk"].options.modules` 仍會被讀取作為後備，兩者並存時以 `dhpk-stacks` 的值為準。`/dhpk:harness-setup` 會偵測你的技術棧，並在缺少 `dhpk-stacks` 時提示。
 
@@ -306,6 +306,8 @@ opt-in 請求第二意見。
 | `swift_build_receipt` | string | `""` | 相對或絕對 JSON 路徑 | 選填，由 consumer 寫入的 Pass Receipt。只有在 plain `git commit` 且沒有未暫存的追蹤檔案變更時，schema 為 `dhpk.swift-build-receipt.v1`、verdict 為 `PASS`，且 `tree` 符合 commit root 中 `git write-tree` 的結果，hook 才會跳過 build 與測試。相對路徑以該 root 為準。 |
 | `xcode_destination` | string | `""` | 例如 `platform=iOS Simulator,name=iPhone 17` | pre-commit gate *測試*步驟使用的 `-destination`。*build* 步驟一律使用不含裝置名稱的 generic destination，因此永遠不會過期。留空則自動挑選第一個可用模擬器。 |
 | `swift_build_skip_tests` | boolean | `false` | — | 設 `true` 時，Swift pre-commit gate 只 build、不跑測試（無 `xcodebuild test` / `swift test`）。 |
+| `swift_test_only` | string | `""` | 逗號分隔的測試識別字 | Swift pre-commit 測試步驟只執行這些 targets。 |
+| `swift_test_skip` | string | `""` | 逗號分隔的測試識別字 | Swift pre-commit 測試步驟略過這些 targets。識別字只可包含英數字、`_`、`.`、`/`、`-`，且不可用 `-` 開頭。 |
 
 ## 範例組合
 

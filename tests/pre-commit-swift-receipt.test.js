@@ -42,6 +42,14 @@ fs.appendFileSync(process.env.RECEIPT_TOOL_LOG, JSON.stringify({
   fs.chmodSync(file, 0o755);
 }
 
+function writeXcrunStub(bin) {
+  const file = path.join(bin, 'xcrun');
+  fs.writeFileSync(file, `#!/usr/bin/env node
+process.stdout.write('    iPhone 17 (00000000-0000-0000-0000-000000000000)\\n');
+`);
+  fs.chmodSync(file, 0o755);
+}
+
 function withScenario(kind, fn) {
   const repo = mkRepo({ prefix: 'dhpk-swift-receipt-', gitConfig: true });
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-swift-receipt-bin-'));
@@ -49,6 +57,7 @@ function withScenario(kind, fn) {
   try {
     writeTool(bin, kind === 'xcode' ? 'xcodebuild' : 'swift');
     if (kind === 'xcode') {
+      writeXcrunStub(bin);
       fs.mkdirSync(path.join(repo, 'App.xcodeproj'));
       writeRel(repo, 'Sources/Feature.swift');
       stage(repo, ['Sources/Feature.swift']);
@@ -87,8 +96,10 @@ function runSwiftHook({ repo, bin, logPath }, receiptPath, options = {}) {
     env: {
       PATH: `${bin}:${process.env.PATH}`,
       RECEIPT_TOOL_LOG: logPath,
-      CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS: 'true',
+      CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS: options.skipTests === false ? 'false' : 'true',
       CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_RECEIPT: receiptPath,
+      CLAUDE_PLUGIN_OPTION_SWIFT_TEST_ONLY: options.testOnly || '',
+      CLAUDE_PLUGIN_OPTION_SWIFT_TEST_SKIP: options.testSkip || '',
       ...(options.scheme ? { CLAUDE_PLUGIN_OPTION_XCODE_SCHEME: options.scheme } : {}),
     },
   });
@@ -115,6 +126,79 @@ function assertFallback(result, configuredPath, reason, logPath, tool) {
   const toolCalls = calls(logPath);
   assert.ok(toolCalls.some((call) => call.tool === tool && call.argv[0] === 'build'), JSON.stringify(toolCalls));
 }
+
+test('xcodebuild receives target filters on test and leaves build arguments unchanged', () => {
+  withScenario('xcode', ({ repo, bin, logPath }) => {
+    const result = runSwiftHook({ repo, bin, logPath }, '', {
+      scheme: 'App',
+      skipTests: false,
+      testOnly: 'AppTests,CoreTests/ParserTests',
+      testSkip: 'AppUITests',
+    });
+
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(calls(logPath).map((call) => call.argv), [
+      ['build', '-scheme', 'App', '-destination', 'generic/platform=iOS Simulator', '-quiet'],
+      [
+        'test', '-scheme', 'App', '-destination', 'platform=iOS Simulator,name=iPhone 17', '-quiet',
+        '-only-testing:AppTests', '-only-testing:CoreTests/ParserTests', '-skip-testing:AppUITests',
+      ],
+    ]);
+    assert.match(result.stderr, /filter/i);
+    assert.match(result.stderr, /AppTests/);
+    assert.match(result.stderr, /AppUITests/);
+  });
+});
+
+test('SwiftPM receives one filter and skip argument per configured test target', () => {
+  withScenario('swift', ({ repo, bin, logPath }) => {
+    const result = runSwiftHook({ repo, bin, logPath }, '', {
+      skipTests: false,
+      testOnly: 'ParserTests',
+      testSkip: 'AppUITests',
+    });
+
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(calls(logPath).map((call) => call.argv), [
+      ['build'],
+      ['test', '--filter', 'ParserTests', '--skip', 'AppUITests'],
+    ]);
+    assert.match(result.stderr, /filter/i);
+    assert.match(result.stderr, /ParserTests/);
+    assert.match(result.stderr, /AppUITests/);
+  });
+});
+
+test('empty test target options preserve the existing xcodebuild and SwiftPM arguments', () => {
+  withScenario('xcode', ({ repo, bin, logPath }) => {
+    const result = runSwiftHook({ repo, bin, logPath }, '', { scheme: 'App', skipTests: false });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(calls(logPath).map((call) => call.argv), [
+      ['build', '-scheme', 'App', '-destination', 'generic/platform=iOS Simulator', '-quiet'],
+      ['test', '-scheme', 'App', '-destination', 'platform=iOS Simulator,name=iPhone 17', '-quiet'],
+    ]);
+  });
+
+  withScenario('swift', ({ repo, bin, logPath }) => {
+    const result = runSwiftHook({ repo, bin, logPath }, '', { skipTests: false });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(calls(logPath).map((call) => call.argv), [['build'], ['test']]);
+  });
+});
+
+test('invalid test target entries name the option and stop before any build tool runs', () => {
+  for (const [option, value] of [
+    ['testOnly', '-derivedDataPath'],
+    ['testSkip', 'A;B'],
+  ]) {
+    withScenario('swift', ({ repo, bin, logPath }) => {
+      const result = runSwiftHook({ repo, bin, logPath }, '', { [option]: value });
+      assert.strictEqual(result.status, 2, result.stderr);
+      assert.ok(result.stderr.includes(option === 'testOnly' ? 'swift_test_only' : 'swift_test_skip'), result.stderr);
+      assert.deepStrictEqual(calls(logPath), []);
+    });
+  }
+});
 
 test('SwiftPM receipt for the staged tree skips build and tests using a relative path', () => {
   withScenario('swift', ({ repo, bin, logPath, stagedTree }) => {

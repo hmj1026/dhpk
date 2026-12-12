@@ -117,13 +117,55 @@ function digest(value) {
 
 test('legacy userConfig fixture matches the characterized contract', () => {
   assert.strictEqual(contractFixture.source, 'manifests/claude-user-config-legacy.json');
-  assert.strictEqual(contractFixture.count, 60);
+  assert.strictEqual(contractFixture.count, 62);
   assert.strictEqual(contractFixture.entries.length, contractFixture.count);
   assert.strictEqual(Object.keys(legacyManifest.userConfig || {}).length, contractFixture.count);
   assert.deepStrictEqual(contractEntries(), contractFixture.entries);
   for (const [key, entry] of Object.entries(legacyManifest.userConfig)) {
     assert.strictEqual(typeof entry.description, 'string', `${key} description`);
     assert.ok(entry.description.length > 0, `${key} description must remain characterized`);
+  }
+});
+
+test('legacy userConfig characterizes Swift test target filters as empty-by-default strings', () => {
+  const expected = [
+    {
+      key: 'swift_test_only',
+      type: 'string',
+      multiple: false,
+      title: 'Swift test targets to run',
+      default: '',
+    },
+    {
+      key: 'swift_test_skip',
+      type: 'string',
+      multiple: false,
+      title: 'Swift test targets to skip',
+      default: '',
+    },
+  ];
+
+  assert.deepStrictEqual(
+    contractFixture.entries.filter(({ key }) => expected.some((entry) => entry.key === key)),
+    expected,
+  );
+  for (const entry of expected) {
+    const legacyEntry = legacyManifest.userConfig[entry.key];
+    assert.deepStrictEqual(
+      {
+        type: legacyEntry && legacyEntry.type,
+        multiple: legacyEntry && legacyEntry.multiple === true,
+        title: legacyEntry && legacyEntry.title,
+        default: legacyEntry && legacyEntry.default,
+      },
+      {
+        type: entry.type,
+        multiple: entry.multiple,
+        title: entry.title,
+        default: entry.default,
+      },
+      entry.key,
+    );
   }
 });
 

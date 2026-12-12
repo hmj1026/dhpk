@@ -64,7 +64,9 @@ swift test --filter ImageCryptoTests
 ## CI / pre-commit
 
 - The pre-commit hook runs build (and `test` unless `swift_build_skip_tests`),
-  scheme/destination from userConfig. Keep the same commands in CI so local and
+  scheme/destination from userConfig. `swift_test_only` and `swift_test_skip`
+  accept comma-separated identifiers and pass target filters to both
+  `xcodebuild test` and `swift test`. Keep the same commands in CI so local and
   CI gates match.
 - Cache `~/Library/Developer/Xcode/DerivedData` / `.build` in CI for speed.
 

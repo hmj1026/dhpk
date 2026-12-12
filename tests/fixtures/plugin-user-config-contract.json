@@ -1,7 +1,7 @@
 {
   "schema": "dhpk.plugin-user-config-contract.fixture.v1",
   "source": "manifests/claude-user-config-legacy.json",
-  "count": 60,
+  "count": 62,
   "entries": [
     {
       "key": "credential_read_paths",
@@ -304,6 +304,20 @@
       "multiple": false,
       "title": "Skip tests in the Swift pre-commit gate",
       "default": false
+    },
+    {
+      "key": "swift_test_only",
+      "type": "string",
+      "multiple": false,
+      "title": "Swift test targets to run",
+      "default": ""
+    },
+    {
+      "key": "swift_test_skip",
+      "type": "string",
+      "multiple": false,
+      "title": "Swift test targets to skip",
+      "default": ""
     },
     {
       "key": "php_cs_fixer_bin",

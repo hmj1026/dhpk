@@ -27,6 +27,8 @@
 #   CLAUDE_PLUGIN_OPTION_XCODE_SCHEME          ("")  empty → xcodebuild path skipped (no guessing)
 #   CLAUDE_PLUGIN_OPTION_XCODE_DESTINATION     ("")  test destination; empty → auto-pick an available simulator
 #   CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS ("false") build only, no tests
+#   CLAUDE_PLUGIN_OPTION_SWIFT_TEST_ONLY       ("")  comma-separated test identifiers to run
+#   CLAUDE_PLUGIN_OPTION_SWIFT_TEST_SKIP       ("")  comma-separated test identifiers to skip
 #   CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_RECEIPT ("")  consumer Pass Receipt JSON path; relative to commit root
 #   CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_TIMEOUT_SECS ("360")  build phase ceiling (xcodebuild build / swift build)
 #   CLAUDE_PLUGIN_OPTION_SWIFT_TEST_TIMEOUT_SECS  ("480")  test phase ceiling (xcodebuild test / swift test)
@@ -69,9 +71,48 @@ SCHEME="${CLAUDE_PLUGIN_OPTION_XCODE_SCHEME:-}"
 DEST="${CLAUDE_PLUGIN_OPTION_XCODE_DESTINATION:-}"          # test destination (named sim); empty → auto-pick
 BUILD_DEST="generic/platform=iOS Simulator"                 # build needs no booted device → never goes stale
 SKIP_TESTS="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS:-false}"
+TEST_ONLY="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_ONLY:-}"
+TEST_SKIP="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_SKIP:-}"
 BUILD_TIMEOUT_SECS="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_TIMEOUT_SECS:-360}"
 TEST_TIMEOUT_SECS="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_TIMEOUT_SECS:-480}"
 SWIFT_BUILD_RECEIPT="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_RECEIPT:-}"
+
+validate_test_targets() {
+    local value="$1"
+    local option="$2"
+    if [ -z "$value" ]; then
+        return 0
+    fi
+    if [[ ! "$value" =~ ^[A-Za-z0-9_./-]+(,[A-Za-z0-9_./-]+)*$ ]] || [[ "$value" == -* || "$value" == *,-* ]]; then
+        echo "[pre-commit-swift] FAIL: invalid $option; use comma-separated identifiers with letters, digits, _, ., /, or -, and do not start an identifier with -" >&2
+        return 1
+    fi
+}
+
+if ! validate_test_targets "$TEST_ONLY" swift_test_only || ! validate_test_targets "$TEST_SKIP" swift_test_skip; then
+    return 2
+fi
+
+local -a XCODE_TEST_FILTER_ARGS=()
+local -a SWIFT_TEST_FILTER_ARGS=()
+local -a test_targets=()
+local test_target
+if [ -n "$TEST_ONLY" ]; then
+    IFS=, read -r -a test_targets <<< "$TEST_ONLY"
+    for test_target in "${test_targets[@]}"; do
+        XCODE_TEST_FILTER_ARGS+=("-only-testing:$test_target")
+        SWIFT_TEST_FILTER_ARGS+=(--filter "$test_target")
+    done
+fi
+if [ -n "$TEST_SKIP" ]; then
+    test_targets=()
+    IFS=, read -r -a test_targets <<< "$TEST_SKIP"
+    for test_target in "${test_targets[@]}"; do
+        XCODE_TEST_FILTER_ARGS+=("-skip-testing:$test_target")
+        SWIFT_TEST_FILTER_ARGS+=(--skip "$test_target")
+    done
+fi
+
 RECEIPT_FAIL_HINT=""
 if [ -n "$SWIFT_BUILD_RECEIPT" ]; then
     RECEIPT_FAIL_HINT=" [skip-swift-build] is read only from -m / --message."
@@ -203,8 +244,8 @@ if command -v xcodebuild >/dev/null 2>&1 && [ "$has_xcode_project" -eq 1 ]; then
             fi
         fi
         if [ -n "$test_dest" ]; then
-            echo "[pre-commit-swift] xcodebuild test (scheme=$SCHEME, dest=$test_dest)..." >&2
-            run_with_timeout "$TEST_TIMEOUT_SECS" xcodebuild test -scheme "$SCHEME" -destination "$test_dest" -quiet >&2
+            echo "[pre-commit-swift] xcodebuild test (scheme=$SCHEME, dest=$test_dest, filters: only=${TEST_ONLY:-all}, skip=${TEST_SKIP:-none})..." >&2
+            run_with_timeout "$TEST_TIMEOUT_SECS" xcodebuild test -scheme "$SCHEME" -destination "$test_dest" -quiet "${XCODE_TEST_FILTER_ARGS[@]}" >&2
             rc=$?
             if [ "$rc" -ne 0 ]; then
                 if [ "$rc" -eq 124 ]; then
@@ -239,8 +280,8 @@ if command -v swift >/dev/null 2>&1 && [ -f "$ROOT/Package.swift" ]; then
         return 2
     fi
     if [ "$SKIP_TESTS" != "true" ]; then
-        echo "[pre-commit-swift] swift test..." >&2
-        run_with_timeout "$TEST_TIMEOUT_SECS" swift test >&2
+        echo "[pre-commit-swift] swift test (filters: only=${TEST_ONLY:-all}, skip=${TEST_SKIP:-none})..." >&2
+        run_with_timeout "$TEST_TIMEOUT_SECS" swift test "${SWIFT_TEST_FILTER_ARGS[@]}" >&2
         rc=$?
         if [ "$rc" -ne 0 ]; then
             if [ "$rc" -eq 124 ]; then

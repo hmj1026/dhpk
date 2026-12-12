@@ -7,7 +7,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "32925ca4635b65c2769ce81b718112d49b23153e3b851beb22c83b213022b34b"
+      "sha256": "2acebe88fe895a501826e506d2c3e1aa80e630c6a4b5eba1e49230262a0f2f76"
     },
     {
       "path": "LICENSE",
@@ -15,7 +15,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "a1a8cbe20ea8d09bb22d97fdc1bf3df2358cdda2c3a1a2d207f39a2cc7de6008"
+      "sha256": "20260fd37617669fa4347ced192832d3172f10527ca0922a43419742934c2a05"
     },
     {
       "path": "hooks/hooks.json",
@@ -983,11 +983,11 @@
     },
     {
       "path": "modules/xcode-tooling/hooks/pre-commit-swift-build.sh",
-      "sha256": "0e76b78742c706ca524df6cfde2da7bec4f221bece6fc1a928010d692b24c382"
+      "sha256": "1a4c0c6401823877f76a3e79daea4941b4e63bfc127908427c4bc148d7b38109"
     },
     {
       "path": "modules/xcode-tooling/module.yaml",
-      "sha256": "9d7f7eaad2091a75aa2b007084b3e38ce00329ea9ae0807800fafebfd61c6114"
+      "sha256": "1e1f85ab3f51794f674da1bb54117b4075918d2e23eee9f967eab4768c869695"
     },
     {
       "path": "modules/xcode-tooling/references/scheme-signing.md",
@@ -999,7 +999,7 @@
     },
     {
       "path": "modules/xcode-tooling/references/xcodebuild-spm.md",
-      "sha256": "4d4fe6561fbf37a16566d3262db55f746865100429b59fab3b9a327e96591608"
+      "sha256": "205adf2448e327cc0411647d179b481fb2d50cc6d8bfe1698532a9c105e3bfb9"
     },
     {
       "path": "modules/yii-1.1/module.yaml",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "eba96525cfae4a3e4000be83db3832111f395925e58bfd39929e909ecc15c6c6"
+      "sha256": "8bd9bc1784cb1e5bcd77fffb8a616a51ff7b2e090360061c290e1de3808aa8a2"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1347,7 +1347,7 @@
     },
     {
       "path": "skills/swift/references/build.md",
-      "sha256": "58c9ce0b776971c9c35b6d813db6c4093dd1ada92a818ed72bbbaba225e7d890"
+      "sha256": "e5b96c71625d3f5ec92f80c4d2c9eeb17d33dc0fae2379bc4a15b216651a5762"
     },
     {
       "path": "skills/swift/references/concurrency.md",
@@ -1455,7 +1455,7 @@
     },
     {
       "path": "skills/swift/references/xcodebuild-spm.md",
-      "sha256": "4d4fe6561fbf37a16566d3262db55f746865100429b59fab3b9a327e96591608"
+      "sha256": "205adf2448e327cc0411647d179b481fb2d50cc6d8bfe1698532a9c105e3bfb9"
     },
     {
       "path": "skills/swift/references/xctest-bridging.md",
