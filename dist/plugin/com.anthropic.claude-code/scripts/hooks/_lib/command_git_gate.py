@@ -4147,20 +4147,7 @@ def inspect_command(command, cwd):
                 for frame in grp_stack:
                     if frame[6]:
                         frame[7] = True
-                directory_words = [w for w in rest if w.value != '--' and not w.value.startswith('-')]
-                arg_tok = directory_words[0] if directory_words else None
-                resolved_arg = (
-                    _resolve_assigned_absolute_directory(arg_tok, var_values, env_flags, namerefs)
-                    if cmd_name == 'pushd' and len(directory_words) == 1 else None
-                )
-                if resolved_arg is not None and not any(
-                    (w.dynamic or w.substitution) and w is not arg_tok for w in rest
-                ):
-                    w_cwd = norm_path(resolved_arg, w_cwd or '/')
-                    w_state = 'literal'
-                    cur_cwd = w_cwd
-                else:
-                    w_state = 'unresolved'
+                w_state = 'unresolved'
                 finish_segment_boundary()
                 continue
 

@@ -367,6 +367,8 @@ const RESOLVED_COMMIT_TARGETS = [
   ['same-command assignment through quoted git -C', (_repo, target) => `W=${target}; git -C "$W" add -A && git -C "$W" commit -m audit`],
   ['same-command assignment through cd', (_repo, target) => `W=${target}; cd $W && git commit -m audit`],
   ['same-command assignment through braced git -C', (_repo, target) => `W=${target}; git -C \${W} commit -m audit`],
+  ['same-command assignment through env -C', (_repo, target) => `W=${target}; env -C $W git commit -m audit`],
+  ['same-command assignment through env --chdir', (_repo, target) => `W=${target}; env --chdir=$W git commit -m audit`],
 ];
 
 for (const [label, commandFor] of RESOLVED_COMMIT_TARGETS) {
@@ -437,6 +439,7 @@ for (const [label, commandFor] of RESOLVED_TILDE_COMMIT_TARGETS) {
 }
 
 const UNRESOLVED_COMMIT_TARGETS = [
+  ['same-command variable pushd', (_repo, target) => `W=${target}; pushd $W >/dev/null; git commit -m audit`],
   ['relative same-command directory assignment', () => 'W=rel/dir; git -C $W commit -m audit'],
   ['unset same-command directory variable', () => 'git -C $UNSET_DIR_1892 commit -m audit'],
   ['non-literal same-command directory assignment', () => 'W=$(pwd); git -C $W commit -m audit'],

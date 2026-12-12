@@ -604,7 +604,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "fe97ebb03eebc2fabe8b977862a011a4b5060b7880e5d6b0b4c5c9fd17ea6b7a"
+      "sha256": "c79bf7d37f7d09c9b199a202b3112e16696345b3f78a2274d626edd16a153077"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_shapes.py",
