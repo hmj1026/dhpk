@@ -17,8 +17,12 @@ usage() {
   printf '%s\n' '       dhpk check paths [--workspace DIR] [--history] [--json]'
   printf '%s\n' '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)'
   printf '%s\n' '       dhpk <--version|--help>'
-  printf '%s\n' '       --workspace only limits the subtree scanned. Paths are repository-relative with or without --history.'
-  printf '%s\n' '       --history skips historical symlinks. Committed target files are checked under their own paths.'
+  printf '%s\n' '       Other layers should rely only on the default full repository scan.'
+  printf '%s\n' '       --workspace DIR selects a diagnostic subtree scan. Paths are repository-relative.'
+  printf '%s\n' "       --history adds file names reachable from local refs and HEAD in a full clone under today's policy."
+  printf '%s\n' '       It ignores replacement refs and skips historical symlinks. Committed targets use their own paths.'
+  printf '%s\n' '       It makes no claims about file contents, unfetched or unreachable objects, or files created later.'
+  printf '%s\n' '       Shallow history, grafts or resource limits cause exit 2.'
   printf '%s\n' '       --json emits { "paths": [...] } with sorted repository-relative path strings.'
 }
 

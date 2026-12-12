@@ -10,9 +10,10 @@ const { matchesProtectedPath } = require('./agent-safety-policy');
 
 const SCAN_LIMIT_MS = 10_000;
 
-function scanError() {
+function scanError(linkPath) {
   const error = new Error('scan is incomplete');
   error.code = 'INCOMPLETE_SCAN';
+  error.linkPath = linkPath;
   return error;
 }
 
@@ -33,13 +34,25 @@ function comparePaths(left, right) {
 function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Number.POSITIVE_INFINITY,
   repositoryRoot = workspace, gitDirectories = []) {
   const matches = new Set();
-  // Track only active ancestors so sibling aliases each produce their own paths.
-  const ancestors = new Set();
+
+  function resolveLink(absolutePath, relativePath) {
+    let target;
+    try {
+      target = fileSystem.realpathSync(absolutePath);
+    } catch {
+      throw scanError(relativePath);
+    }
+    const fromRoot = path.relative(repositoryRoot, target);
+    // A link back to an enclosing directory resolves successfully but forms a loop.
+    if (!fromRoot || fromRoot === '..' || fromRoot.startsWith(`..${path.sep}`)
+      || path.isAbsolute(fromRoot) || absolutePath.startsWith(target + path.sep)) {
+      throw scanError(relativePath);
+    }
+    return target;
+  }
 
   function visit(directory, relativeDirectory) {
     checkDeadline(deadline);
-    if (ancestors.has(directory)) throw scanError();
-    ancestors.add(directory);
     let entries;
     try {
       entries = fileSystem.readdirSync(directory, { withFileTypes: true });
@@ -53,16 +66,15 @@ function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Numbe
       const absolutePath = path.join(directory, entry.name);
       const relativePath = relativeDirectory ? `${relativeDirectory}/${entry.name}` : entry.name;
 
-      const target = fileSystem.realpathSync(absolutePath);
+      const target = entry.isSymbolicLink() ? resolveLink(absolutePath, relativePath) : absolutePath;
       if (gitDirectories.some((dir) => target === dir || target.startsWith(dir + path.sep))) continue;
 
       const type = entry.isSymbolicLink() ? fileSystem.statSync(target) : entry;
       if ((type.isDirectory() || type.isFile()) && isProtected(slash(path.relative(repositoryRoot, target)))) {
         matches.add(relativePath);
       }
-      if (type.isDirectory()) visit(target, relativePath);
+      if (entry.isDirectory()) visit(absolutePath, relativePath);
     }
-    ancestors.delete(directory);
   }
 
   const selected = slash(path.relative(repositoryRoot, workspace));
@@ -130,7 +142,7 @@ function scanHistory(policyInfo, isProtected, deadline, stderr = process.stderr)
 }
 
 function parseArguments(args) {
-  let workspace = process.cwd();
+  let workspace;
   let history = false;
   let json = false;
   for (let index = 0; index < args.length; index += 1) {
@@ -154,7 +166,9 @@ function run(args = process.argv.slice(2), io = process) {
   const deadline = performance.now() + SCAN_LIMIT_MS;
   try {
     const options = parseArguments(args);
-    const policyInfo = loadWorkspacePolicy(options.workspace, { deadline });
+    const loaded = loadWorkspacePolicy(options.workspace ?? process.cwd(), { deadline });
+    const policyInfo = options.workspace ? loaded
+      : { ...loaded, workspaceRoot: loaded.repositoryRoot, workspaceFromRoot: '' };
     const isProtected = (relativePath) =>
       matchesProtectedPath(policyInfo.policy, relativePath, policyInfo.exemptions);
 
@@ -173,6 +187,10 @@ function run(args = process.argv.slice(2), io = process) {
   } catch (error) {
     if (error.code === 'INCOMPLETE_HISTORY') {
       io.stderr.write('dhpk check paths: history is incomplete. Check grafts or run git fetch --unshallow for a shallow clone.\n');
+      return 2;
+    }
+    if (error.linkPath) {
+      io.stderr.write(`dhpk check paths: scan incomplete at link ${JSON.stringify(error.linkPath)}\n`);
       return 2;
     }
     io.stderr.write('dhpk check paths: scan incomplete or invalid\n');

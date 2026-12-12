@@ -18,8 +18,12 @@ const USAGE = 'usage: dhpk <distribution|harness|install|check> [args...]\n'
   + '       dhpk check paths [--workspace DIR] [--history] [--json]\n'
   + '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)\n'
   + '       dhpk <--version|--help>\n'
-  + '       --workspace only limits the subtree scanned. Paths are repository-relative with or without --history.\n'
-  + '       --history skips historical symlinks. Committed target files are checked under their own paths.\n'
+  + '       Other layers should rely only on the default full repository scan.\n'
+  + '       --workspace DIR selects a diagnostic subtree scan. Paths are repository-relative.\n'
+  + "       --history adds file names reachable from local refs and HEAD in a full clone under today's policy.\n"
+  + '       It ignores replacement refs and skips historical symlinks. Committed targets use their own paths.\n'
+  + '       It makes no claims about file contents, unfetched or unreachable objects, or files created later.\n'
+  + '       Shallow history, grafts or resource limits cause exit 2.\n'
   + '       --json emits { "paths": [...] } with sorted repository-relative path strings.\n';
 
 function invoke(args, cwd = ROOT) {

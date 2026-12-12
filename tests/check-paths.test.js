@@ -248,24 +248,37 @@ test('checkPaths_invalidPolicyAndGitFailureExitTwoWithoutEchoingPolicyContent', 
   }
 });
 
-test('checkPaths_symlinkUsesResolvedTargetAndUnresolvableLinkExitsTwo', () => {
-  withWorkspace((workspace) => {
-    const outside = path.join(path.dirname(workspace), 'dhpk-check-paths-target.pem');
-    try {
-      fs.writeFileSync(outside, 'outside');
-      fs.symlinkSync(outside, path.join(workspace, 'alias'));
-      const result = invoke(workspace);
-      assert.strictEqual(result.status, 1, result.stderr);
-      assert.strictEqual(result.stdout, 'alias\n');
+test('checkPaths_reportsFileLinksByCanonicalTargetEvenOutsideDiagnosticSubtree', () => {
+  withWorkspace((root) => {
+    const sub = path.join(root, 'sub');
+    fs.mkdirSync(sub);
+    fs.writeFileSync(path.join(root, 'key.pem'), '');
+    fs.symlinkSync('../key.pem', path.join(sub, 'alias'));
+    fs.symlinkSync('alias', path.join(sub, 'indirect'));
+    assert.strictEqual(invoke(sub).stdout, 'sub/alias\nsub/indirect\n');
+    assert.strictEqual(invoke(root).stdout, 'key.pem\nsub/alias\nsub/indirect\n');
+  });
+});
 
-      fs.unlinkSync(path.join(workspace, 'alias'));
-      fs.symlinkSync(path.join(workspace, 'missing.pem'), path.join(workspace, 'broken'));
-      const broken = invoke(workspace);
-      assert.strictEqual(broken.status, 2, broken.stderr);
-      assert.strictEqual(broken.stdout, '');
-    } finally {
-      fs.rmSync(outside, { force: true });
-    }
+test('checkPaths_externalFileLinkIsIncomplete', () => {
+  withWorkspace((root) => withWorkspace((outside) => {
+    fs.writeFileSync(path.join(outside, 'key.pem'), '');
+    fs.symlinkSync(path.join(outside, 'key.pem'), path.join(root, 'external-file'));
+    const result = invoke(root, ['--json']);
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.strictEqual(result.stdout, '');
+    assert.match(result.stderr, /external-file/);
+  }));
+});
+
+test('checkPaths_brokenLinkNamesTheLink', () => {
+  withWorkspace((root) => {
+    fs.mkdirSync(path.join(root, 'sub'));
+    fs.symlinkSync('missing.pem', path.join(root, 'sub', 'broken'));
+    const result = invoke(root, ['--json']);
+    assert.strictEqual(result.status, 2);
+    assert.strictEqual(result.stdout, '');
+    assert.match(result.stderr, /sub\/broken/);
   });
 });
 
@@ -372,6 +385,23 @@ test('checkPaths_committedLiteralOnlyMatchesAtRoot', () => {
   });
 });
 
+test('checkPaths_defaultsToFullRepositoryFromSubdirectory', () => {
+  withWorkspace((root) => {
+    const sub = path.join(root, 'sub');
+    fs.mkdirSync(sub);
+    fs.writeFileSync(path.join(root, 'old.pem'), '');
+    commitPath(root, 'old.pem', 'add historical file');
+    fs.unlinkSync(path.join(root, 'old.pem'));
+    fs.writeFileSync(path.join(root, '.env'), '');
+    fs.writeFileSync(path.join(sub, 'my.cnf'), '');
+    const scan = (...args) => spawnSync('bash', [CLI, 'check', 'paths', ...args], { cwd: sub, encoding: 'utf8' });
+    const current = scan();
+    assert.strictEqual(current.status, 1, current.stderr);
+    assert.strictEqual(current.stdout, '.env\nsub/my.cnf\n');
+    assert.strictEqual(scan('--history').stdout, '.env\nold.pem\nsub/my.cnf\n');
+  });
+});
+
 test('checkPaths_nestedWorkspaceUsesRootPolicyAndRepositoryPaths', () => {
   withWorkspace((root) => {
     const sub = path.join(root, 'sub');
@@ -391,24 +421,45 @@ test('checkPaths_nestedWorkspaceUsesRootPolicyAndRepositoryPaths', () => {
     assert.deepStrictEqual(JSON.parse(invoke(sub, ['--json', '--history']).stdout).paths,
       ['sub/old.txt', 'sub/secret.txt']);
     const help = spawnSync('bash', [CLI, '--help'], { encoding: 'utf8' });
-    assert.ok(help.stdout.includes('--workspace only limits the subtree'));
+    assert.match(help.stdout, /--workspace DIR .*diagnostic subtree scan/);
   });
 });
 
-test('checkPaths_reportsLinkedDescendantsInsideAndOutsideWorkspace', () => {
-  withWorkspace((root) => withWorkspace((outside) => {
-    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['**/*.pem']));
+test('checkPaths_directoryLinksMatchOnlyTheTargetDirectoryAndNeverDuplicateChildren', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['vault', '**/*.pem']));
     commitPath(root, '.agent-safety.json', 'add policy');
-    fs.writeFileSync(path.join(outside, 'key.pem'), '');
-    fs.symlinkSync(outside, path.join(root, 'link'), 'dir');
-    const result = invoke(root);
-    assert.strictEqual(result.status, 1);
-    assert.strictEqual(result.stdout, 'link/key.pem\n');
     fs.mkdirSync(path.join(root, 'local'));
     fs.writeFileSync(path.join(root, 'local', 'key.pem'), '');
     fs.symlinkSync('local', path.join(root, 'alias'), 'dir');
-    assert.strictEqual(invoke(root).stdout, 'alias/key.pem\nlink/key.pem\nlocal/key.pem\n');
+    fs.mkdirSync(path.join(root, 'vault'));
+    fs.writeFileSync(path.join(root, 'vault', 'key.pem'), '');
+    fs.symlinkSync('vault', path.join(root, 'protected-link'), 'dir');
+    const result = invoke(root);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.strictEqual(result.stdout, 'local/key.pem\nprotected-link\nvault\nvault/key.pem\n');
+  });
+});
+
+test('checkPaths_externalDirectoryLinkIsIncomplete', () => {
+  withWorkspace((root) => withWorkspace((outside) => {
+    fs.writeFileSync(path.join(outside, 'key.pem'), '');
+    fs.symlinkSync(outside, path.join(root, 'external-dir'), 'dir');
+    const result = invoke(root, ['--json']);
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.strictEqual(result.stdout, '');
+    assert.match(result.stderr, /external-dir/);
   }));
+});
+
+test('checkPaths_cyclicLinkNamesTheLink', () => {
+  withWorkspace((root) => {
+    fs.symlinkSync('cycle', path.join(root, 'cycle'));
+    const result = invoke(root, ['--json']);
+    assert.strictEqual(result.status, 2);
+    assert.strictEqual(result.stdout, '');
+    assert.match(result.stderr, /cycle/);
+  });
 });
 
 test('checkPaths_directoryLoopIsIncomplete', () => {
@@ -418,6 +469,7 @@ test('checkPaths_directoryLoopIsIncomplete', () => {
     const result = invoke(root, ['--json']);
     assert.strictEqual(result.status, 2);
     assert.strictEqual(result.stdout, '');
+    assert.match(result.stderr, /sub\/loop/);
   });
 });
 
