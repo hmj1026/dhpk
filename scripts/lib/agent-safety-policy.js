@@ -189,10 +189,9 @@ function resolvePath(value, workspace, home) {
     || /^\/(?!\/)/.test(expanded) || (expanded.startsWith('//') && !isWindowsAbsolute(expanded)))) {
     return null;
   }
-  const absolute = normalizeAbsolute(expanded);
-  if (absolute !== null) return absolute;
-  if (windows) return slashPath(path.win32.resolve(workspace, expanded));
-  return path.posix.resolve(workspace, expanded);
+  if (isWindowsAbsolute(expanded)) return slashPath(expanded);
+  if (expanded.startsWith('/')) return expanded;
+  return `${workspace.replace(/\/$/, '')}/${expanded}`;
 }
 
 function normalizePattern(value, workspace, home) {
@@ -283,15 +282,59 @@ function allowedResourcePaths(policy, profile, agent, resourceNames) {
   return paths;
 }
 
-function canonicalizePath(candidate, realpath, windows) {
-  try {
-    const resolved = realpath(candidate);
-    if (typeof resolved !== 'string' || resolved.length === 0) return null;
-    const canonical = normalizeAbsolute(resolved);
-    if (!canonical || isWindowsAbsolute(canonical) !== windows) return null;
-    return canonical;
-  } catch (error) {
-    return null;
+function canonicalizeExistingPath(candidate, realpath, windows) {
+  const resolved = realpath(candidate);
+  if (typeof resolved !== 'string' || resolved.length === 0) return null;
+  const canonical = normalizeAbsolute(resolved);
+  if (!canonical || isWindowsAbsolute(canonical) !== windows) return null;
+  return canonical;
+}
+
+function joinCanonicalSegments(base, segments, windows) {
+  if (segments.length === 0) return base;
+  const joined = windows
+    ? slashPath(path.win32.join(base, ...segments))
+    : path.posix.join(base, ...segments);
+  const canonical = normalizeAbsolute(joined);
+  if (!canonical || isWindowsAbsolute(canonical) !== windows) return null;
+  return canonical;
+}
+
+function canonicalizePath(candidate, realpath, windows, allowMissing = true) {
+  const pathApi = windows ? path.win32 : path.posix;
+  const root = pathApi.parse(candidate).root;
+  let current = root;
+  // A resolver may collapse missing/.. even when missing does not exist.
+  // Require the prefix before each parent step to resolve independently.
+  for (const part of candidate.slice(root.length).split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      try {
+        const existing = canonicalizeExistingPath(current, realpath, windows);
+        if (!existing) return null;
+        current = normalizeSeparators(pathApi.dirname(existing), windows);
+      } catch {
+        return null;
+      }
+    } else {
+      current = `${current.endsWith('/') ? current : current + '/'}${part}`;
+    }
+  }
+  const segments = [];
+  while (true) {
+    try {
+      const canonical = canonicalizeExistingPath(current, realpath, windows);
+      if (!canonical) return null;
+      return joinCanonicalSegments(canonical, segments, windows);
+    } catch (error) {
+      if (!allowMissing || !error || error.code !== 'ENOENT') return null;
+      const parent = windows ? slashPath(pathApi.dirname(current)) : pathApi.dirname(current);
+      if (parent === current) return null;
+      const segment = pathApi.basename(current);
+      if (segment.length === 0 || segment === '.' || segment === '..') return null;
+      segments.unshift(segment);
+      current = parent;
+    }
   }
 }
 
@@ -363,12 +406,19 @@ function decide(input) {
     return deny('invalid-context');
   }
   if (typeof input.realpath !== 'function') return deny('missing-realpath-resolver');
-  const canonicalWorkspace = canonicalizePath(normalizedWorkspace, input.realpath, windows);
+  const canonicalWorkspace = canonicalizePath(normalizedWorkspace, input.realpath, windows, false);
   if (!canonicalWorkspace) return deny('unresolvable-workspace');
   const policyFilePath = resolvePath('.agent-safety.json', canonicalWorkspace, normalizedHome);
-  const canonicalPolicyFile = policyFilePath
-    ? canonicalizePath(policyFilePath, input.realpath, windows)
-    : null;
+  let canonicalPolicyFile = null;
+  if (policyFilePath) {
+    try {
+      canonicalPolicyFile = canonicalizeExistingPath(policyFilePath, input.realpath, windows);
+    } catch (error) {
+      if (error && error.code === 'ENOENT') {
+        canonicalPolicyFile = joinCanonicalSegments(canonicalWorkspace, ['.agent-safety.json'], windows);
+      }
+    }
+  }
   if (!canonicalPolicyFile) return deny('unresolvable-policy-file');
   const requestedCandidate = resolvePath(requestedPath, canonicalWorkspace, normalizedHome);
   if (!requestedCandidate) return deny('invalid-path');

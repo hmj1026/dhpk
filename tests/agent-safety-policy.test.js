@@ -21,7 +21,18 @@ for (const entry of cases) {
     assert.notEqual(entry.expected, 'invalid', 'expected loadPolicy to reject this policy');
     const realpath = entry.realpaths === null
       ? undefined
-      : (candidate) => entry.realpaths?.[candidate] || candidate;
+      : (candidate) => {
+          if (entry.realpaths && Object.hasOwn(entry.realpaths, candidate)) {
+            const mapped = entry.realpaths[candidate];
+            if (mapped === null) {
+              const error = new Error(`ENOENT: no such file or directory, realpath '${candidate}'`);
+              error.code = 'ENOENT';
+              throw error;
+            }
+            return mapped || candidate;
+          }
+          return candidate;
+        };
     const result = decide({
       policy,
       profile: entry.profile,
