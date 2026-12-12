@@ -1,0 +1,73 @@
+#!/bin/sh
+
+set -u
+
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+  printf '%s\n' 'agent-safety pre-commit: cannot find the repository root' >&2
+  exit 1
+}
+cd "$repo_root" || {
+  printf '%s\n' 'agent-safety pre-commit: cannot enter the repository root' >&2
+  exit 1
+}
+
+tmp_base=${TMPDIR:-/tmp}
+tmp_dir=$tmp_base/agentsafety-pre-commit-$$
+umask 077
+if ! mkdir "$tmp_dir" 2>/dev/null; then
+  printf '%s\n' 'agent-safety pre-commit: cannot create a temporary directory' >&2
+  exit 1
+fi
+
+trap 'rm -f "$tmp_dir/staged.nul" "$tmp_dir/staged.txt"; rmdir "$tmp_dir" 2>/dev/null || :' 0
+trap 'exit 1' HUP INT TERM
+
+if ! git diff --cached --name-only --diff-filter=ACMRT -z > "$tmp_dir/staged.nul"; then
+  printf '%s\n' 'agent-safety pre-commit: cannot read the staged file list' >&2
+  exit 1
+fi
+if ! tr '\000' '\n' < "$tmp_dir/staged.nul" > "$tmp_dir/staged.txt"; then
+  printf '%s\n' 'agent-safety pre-commit: cannot convert the staged file list' >&2
+  exit 1
+fi
+
+checks_dir=$repo_root/.githooks/pre-commit.d
+if [ -d "$checks_dir" ]; then
+  if (
+    LC_ALL=C
+    export LC_ALL
+    for check in "$checks_dir"/*; do
+      [ -f "$check" ] && [ -x "$check" ] || continue
+      if "$check" < "$tmp_dir/staged.txt"; then
+        :
+      else
+        status=$?
+        check_name=${check##*/}
+        printf "agent-safety pre-commit: check '%s' failed (exit %s)\n" "$check_name" "$status" >&2
+        exit "$status"
+      fi
+    done
+  ); then
+    :
+  else
+    status=$?
+    exit "$status"
+  fi
+fi
+
+chained_hook=$(git config --local --get agentsafety.chainedPreCommit 2>/dev/null) || chained_hook=
+if [ -n "$chained_hook" ]; then
+  if [ ! -x "$chained_hook" ]; then
+    printf "agent-safety pre-commit: chained hook '%s' is not executable\n" "$chained_hook" >&2
+    exit 1
+  fi
+  if "$chained_hook" "$@"; then
+    :
+  else
+    status=$?
+    printf "agent-safety pre-commit: chained hook '%s' failed (exit %s)\n" "$chained_hook" "$status" >&2
+    exit "$status"
+  fi
+fi
+
+exit 0
