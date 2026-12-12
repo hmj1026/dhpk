@@ -1179,13 +1179,48 @@ assert inspect_command('for x in; do :; done', '/session').unsupported == ''
 });
 
 test('a here-document script fed to an inline runner names the runner in its unsupported reason', () => {
-  const command = "python3 - <<'EOF'\nrows.append((i, 'USER'))\nEOF";
-  const { unsupported } = readGitInspection(command, '/session');
-  assert.match(unsupported, /^quote or backtick inside arithmetic/);
-  assert.match(unsupported, /here-document fed to python3/);
-  assert.match(unsupported, /write the script to a file/);
-  const absolute = readGitInspection("/usr/bin/python3 - <<'EOF'\nrows.append((i, 'USER'))\nEOF", '/session');
-  assert.match(absolute.unsupported, /here-document fed to python3/);
+  const quoted = readGitInspection("python3 - <<'EOF'\nrows.append((i, 'USER'))\nEOF", '/session');
+  assert.strictEqual(quoted.unsupported, '');
+  const absoluteQuoted = readGitInspection("/usr/bin/python3 - <<'EOF'\nrows.append((i, 'USER'))\nEOF", '/session');
+  assert.strictEqual(absoluteQuoted.unsupported, '');
+
+  const unquoted = readGitInspection("python3 - <<EOF\nrows.append((i, 'USER'))\nEOF", '/session');
+  assert.match(unquoted.unsupported, /^quote or backtick inside arithmetic/);
+  assert.match(unquoted.unsupported, /here-document fed to python3/);
+  assert.match(unquoted.unsupported, /write the script to a file/);
+  const absoluteUnquoted = readGitInspection("/usr/bin/python3 - <<EOF\nrows.append((i, 'USER'))\nEOF", '/session');
+  assert.match(absoluteUnquoted.unsupported, /here-document fed to python3/);
+});
+
+test('credential_shell and command_git_gate share the same here-document consumer classification (#1901)', () => {
+  const pyRes = spawnSync('python3', ['-B', '-c', `
+import sys
+sys.path.insert(0, sys.argv[1])
+from credential_shell import classify_heredoc_consumer
+from command_git_gate import prescan_syntax
+
+cases = [
+    ("python3 <<'EOF'\\nrows.append((1, 'USER'))\\nEOF", 'runner', False),
+    ("python3 - <<'EOF'\\nrows.append((1, 'USER'))\\nEOF", 'runner', False),
+    ("python3 - a.md <<'EOF'\\nrows.append((1, 'USER'))\\nEOF", 'runner', False),
+    ('L=a.md; python3 - "$L" <<\\'EOF\\'\\nrows.append((1, \\'USER\\'))\\nEOF', 'runner', False),
+    ("python3 <<'EOF' | head -3\\nrows.append((1, 'USER'))\\nEOF", 'runner', False),
+    ("python3 <<'EOF'\\nrows.append((1, 'USER'))\\nEOF\\necho done", 'runner', False),
+    ("node - a.json <<'EOF'\\nconsole.log(\`hi\`)\\nEOF", 'runner', False),
+    ("python3 <<EOF\\n$(cat .env)\\nEOF", 'shell', True),
+    ("bash <<'EOF'\\ncat .env\\nEOF", 'shell', True),
+    ("cat <<'EOF' | python3\\nprint(1)\\nEOF", 'data', False),
+    ("f() {\\n  cat <<EOF\\n\\\\$(echo hi)\\nEOF\\n}", 'data', False),
+]
+for cmd, expected_kind, expected_exec in cases:
+    err, heredocs, _, _, _ = prescan_syntax(cmd)
+    assert err == '', f'{cmd}: {err}'
+    assert len(heredocs) == 1, f'{cmd}: {heredocs}'
+    _, quoted, seg_text, is_exec = heredocs[0]
+    assert is_exec is expected_exec, f'{cmd}: is_exec={is_exec}'
+    assert classify_heredoc_consumer(seg_text, quoted) == expected_kind, f'{cmd}: {seg_text}'
+  `, PARSER_DIR], { encoding: 'utf8' });
+  assert.strictEqual(pyRes.status, 0, pyRes.stderr || pyRes.stdout);
 });
 
 test('a here-document fed to a shell keeps its plain unsupported reason', () => {

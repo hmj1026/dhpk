@@ -29,7 +29,18 @@ from credential_code import (
 )
 from credential_find import find_spec
 from credential_git import RELOCATING_VARIABLES
-from credential_shell import ASSIGNMENT, EXEC_WRAPPERS, Token, lex, xargs_command
+from credential_shell import (
+    ASSIGNMENT,
+    DATA_HEREDOC_CMDS,
+    DATA_HEREDOC_SUBS,
+    EXEC_WRAPPERS,
+    Token,
+    _line_after_heredocs_has_shell_pipe,
+    _segment_before,
+    classify_heredoc_consumer,
+    lex,
+    xargs_command,
+)
 
 DEFAULT_PROTECTED_BRANCHES = ('main', 'master', 'develop', 'release/*', 'hotfix/*')
 GATED_GIT_VERBS = frozenset(('commit', 'merge', 'rebase', 'cherry-pick', 'reset', 'push'))
@@ -186,6 +197,7 @@ class InspectResult:
     dynamic_no_verify: bool = False
     pipeline_commands: dict = field(default_factory=dict)
     executable_texts: list = field(default_factory=list)
+    inline_payloads: list = field(default_factory=list)
     session_cwd: str = ''
 
     @property
@@ -302,32 +314,9 @@ def _resolve_assigned_absolute_directory(tok, var_values, env_flags, namerefs, p
     return value
 
 
-DATA_HEREDOC_SUBS = frozenset(('create', 'edit', 'comment'))
-DATA_HEREDOC_CMDS = frozenset(('cat', 'tee'))
-
-
-def _segment_before(text, pos):
-    """Best-effort text of current pipeline segment up to `pos` for heredoc classification."""
-    start = pos
-    while start > 0 and text[start - 1] not in '\n;|&;()':
-        start -= 1
-    return text[start:pos].strip()
-
-
 def _line_before(text, pos):
     nl = text.rfind('\n', 0, pos)
     return text[nl + 1:pos].strip()
-
-
-def _line_after_heredocs_has_shell_pipe(text, pos):
-    """True when the pipeline/line containing heredoc at `pos` feeds a shell, fifo, process subst, or alias."""
-    nl = text.find('\n', pos)
-    tail = text[pos:] if nl < 0 else text[pos:nl]
-    if re.search(r'\|\s*(?:env\s+|command\s+)?(?:sh|bash|zsh|dash|ksh|ash|mksh|fish|eval)\b', tail):
-        return True
-    if re.search(r'>\s*>\(|\bmkfifo\b', tail):
-        return True
-    return False
 
 
 _SHELL_HEADER_RE = re.compile(
@@ -360,28 +349,7 @@ def _name_runner_heredoc(result, before_reason, seg_text):
 
 def _is_data_heredoc_consumer(seg_text, piped_tail, in_subst=False, line_ctx=''):
     """True ONLY when heredoc feeds a passive data sink and NOT command substitution, eval, fifo, or alias."""
-    if piped_tail:
-        return False
-    if re.search(r'\bmkfifo\b|\balias\.[^=\s]*=|>\s*>\(', line_ctx):
-        return False
-    if in_subst:
-        # Data arguments (`git commit -m`, `gh pr|issue create`, `var="$(cat ...)"`) hold text, unless `eval`/`sh` consumes it.
-        if re.search(r'\beval\b|\|\s*(?:sh|bash|zsh|dash)\b', line_ctx):
-            return False
-        if re.search(r'\b(?:git\b[^\n;]*\bcommit\b[^\n;]*(?:-m|--message)|gh\b[^\n;]*\b(?:issue|pr|release)\b|glab\b[^\n;]*\b(?:issue|mr|release)\b|[A-Za-z_][A-Za-z0-9_]*=)', line_ctx):
-            return True
-        return False
-    parts = seg_text.split()
-    if not parts:
-        return False
-    cmd = posixpath.basename(parts[0])
-    if cmd in DATA_HEREDOC_CMDS:
-        return True
-    if cmd in ('gh', 'glab') and len(parts) >= 3 and parts[1] in ('issue', 'pr', 'release') and parts[2] in DATA_HEREDOC_SUBS:
-        return True
-    if cmd == 'git' and 'commit' in parts:
-        return True
-    return False
+    return classify_heredoc_consumer(seg_text, False, piped_tail, in_subst, line_ctx) == 'data'
 
 
 def _subst_printed_values(body, var_values):
@@ -592,7 +560,7 @@ def prescan_syntax(text):
                 logical += chk
                 if logical == delim:
                     body = text[bstart:k]
-                    is_exec = not _is_data_heredoc_consumer(seg_text, piped_tail, in_subst, line_ctx)
+                    is_exec = classify_heredoc_consumer(seg_text, quoted, piped_tail, in_subst, line_ctx) == 'shell'
                     heredocs.append((body, quoted, seg_text, is_exec))
                     # A shell header makes lex() keep the body (`_NoHeredocs`). Mask the
                     # closing delimiter line too, or that line becomes its own command.
@@ -4591,6 +4559,8 @@ def inspect_command(command, cwd):
             before_reason = result.unsupported
             walk_text(body_text, cur_cwd, cur_state, 1, initial_positionals=heredoc_pos)
             _name_runner_heredoc(result, before_reason, seg_text)
+        elif not is_exec and quoted_delim and body_text.strip() and classify_heredoc_consumer(seg_text, True) == 'runner':
+            result.inline_payloads.append(body_text)
         elif not quoted_delim:
             for sub in _substitutions(body_text):
                 if sub.strip():

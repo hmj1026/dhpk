@@ -227,8 +227,8 @@ def _check_env_writes(inspect_res):
 
 
 def _extract_inline_payloads(inspect_res):
-    """Find inline `-c`/`-e`/`-r` code strings passed to script interpreters (depth <= 3)."""
-    payloads = []
+    """Find inline `-c`/`-e`/`-r` code strings and quoted runner here-documents passed to interpreters."""
+    payloads = list(getattr(inspect_res, 'inline_payloads', ()) or ())
     for seg in inspect_res.segments:
         if seg.cmd_name not in ('python', 'python3', 'python2', 'node', 'nodejs', 'perl', 'ruby', 'php'):
             continue
@@ -313,7 +313,7 @@ def evaluate_guard(command, env, cwd, inspect_res=None, shape=None, agent_type=N
     for code in payloads:
         if re.search(r'(curl|wget|fetch)\b[^|]*\|\s*(sh|bash|zsh|dash)\b', code):
             return 2, '[bash-guard] blocked: piping remote download into shell execution.\n'
-        if re.search(r'\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+)+(\/|\/etc|\/usr|\/var|\/Users|\/home|~|\$HOME)\b', code):
+        if re.search(r'\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+)+(?:(?:\/etc|\/usr|\/var|\/Users|\/home|\$HOME)\b|[\/~](?=\s|$|[\'";/)]))', code):
             return 2, '[bash-guard] blocked: recursive rm on system/root/top-level directory (inline script).\n'
         if re.search(r'\bchmod\s+0?[67]7[67]\b', code):
             return 2, '[bash-guard] blocked: world-writable permission (chmod 777/666).\n'
