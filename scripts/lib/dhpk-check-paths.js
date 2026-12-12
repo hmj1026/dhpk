@@ -65,7 +65,9 @@ function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Numbe
     ancestors.delete(directory);
   }
 
-  visit(workspace, slash(path.relative(repositoryRoot, workspace)));
+  const selected = slash(path.relative(repositoryRoot, workspace));
+  if (selected && isProtected(selected)) matches.add(selected);
+  visit(workspace, selected);
   return [...matches].sort(comparePaths);
 }
 
@@ -73,7 +75,7 @@ function historyGit(cwd, args, deadline) {
   checkDeadline(deadline);
   const remainingMs = Math.floor(deadline - performance.now());
   if (remainingMs <= 0) throw scanError();
-  const result = spawnSync('git', args, {
+  const result = spawnSync('git', ['--no-replace-objects', ...args], {
     cwd,
     encoding: 'utf8',
     timeout: remainingMs,
@@ -83,8 +85,11 @@ function historyGit(cwd, args, deadline) {
   return result.stdout;
 }
 
-function scanHistory(policyInfo, isProtected, deadline) {
+function scanHistory(policyInfo, isProtected, deadline, stderr = process.stderr) {
   const root = policyInfo.repositoryRoot;
+  if (historyGit(root, ['for-each-ref', '--count=1', '--format=%(refname)', 'refs/replace/'], deadline)) {
+    stderr.write('dhpk check paths: refs/replace/ entries ignored during history scan.\n');
+  }
   const shallow = historyGit(root, ['rev-parse', '--is-shallow-repository'], deadline).trim();
   const graftPath = historyGit(root, ['rev-parse', '--git-path', 'info/grafts'], deadline).trimEnd();
   const grafts = fs.statSync(path.resolve(root, graftPath), { throwIfNoEntry: false });
@@ -97,12 +102,13 @@ function scanHistory(policyInfo, isProtected, deadline) {
   // Each non-deletion supplies a raw header and one NUL-delimited path.
   // A deleted file is already covered by the commit that introduced it.
   const records = historyGit(root, [
-    '-c', 'log.showRoot=true', 'log', '--root', '--all', '--raw', '--format=',
+    '-c', 'log.showRoot=true', 'log', '--root', '--exclude=refs/replace/*', '--all', '--raw', '--format=',
     '--no-notes', '--no-show-signature', '-z', '--no-renames', '-m', '--diff-filter=AMT',
   ], deadline).split('\0');
 
   const prefix = policyInfo.workspaceFromRoot ? `${policyInfo.workspaceFromRoot}/` : '';
   const matches = new Set();
+  const checkedDirectories = new Set();
   for (let index = 0; index < records.length - 1; index += 2) {
     checkDeadline(deadline);
     const header = /^:([0-7]{6}) ([0-7]{6}) /.exec(records[index]);
@@ -112,6 +118,13 @@ function scanHistory(policyInfo, isProtected, deadline) {
     if (prefix && !repositoryPath.startsWith(prefix)) continue;
     if (repositoryPath.split('/').includes('.git')) continue;
     if (isProtected(repositoryPath)) matches.add(repositoryPath);
+    for (let directory = path.posix.dirname(repositoryPath); directory !== '.';
+      directory = path.posix.dirname(directory)) {
+      if (checkedDirectories.has(directory)) break;
+      checkedDirectories.add(directory);
+      if (isProtected(directory)) matches.add(directory);
+      if (directory === policyInfo.workspaceFromRoot) break;
+    }
   }
   return [...matches].sort(comparePaths);
 }
@@ -148,7 +161,7 @@ function run(args = process.argv.slice(2), io = process) {
     const matches = new Set(scanWorkspace(policyInfo.workspaceRoot, isProtected, fs, deadline,
       policyInfo.repositoryRoot, policyInfo.gitDirectories));
     if (options.history) {
-      for (const relativePath of scanHistory(policyInfo, isProtected, deadline)) matches.add(relativePath);
+      for (const relativePath of scanHistory(policyInfo, isProtected, deadline, io.stderr)) matches.add(relativePath);
     }
     const sortedMatches = [...matches].sort(comparePaths);
     if (options.json) {

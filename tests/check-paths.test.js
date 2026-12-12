@@ -92,6 +92,48 @@ test('checkPaths_historyRejectsDepthOneClone', () => {
   });
 });
 
+test('checkPaths_historyIgnoresReplacementGrafts', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.env'), '');
+    commitPath(root, '.env', 'add protected file');
+    git(root, ['rm', '.env']);
+    git(root, ['commit', '--quiet', '-m', 'remove protected file']);
+    git(root, ['replace', '--graft', 'HEAD']);
+    const result = invoke(root, ['--history']);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.strictEqual(result.stdout, '.env\n');
+    assert.match(result.stderr, /refs\/replace\/.*ignored/);
+  });
+});
+
+test('checkPaths_matchesEmptySelectedDirectory', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['vault/**']));
+    commitPath(root, '.agent-safety.json', 'protect vault');
+    const vault = path.join(root, 'vault');
+    fs.mkdirSync(vault);
+    const result = invoke(vault);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.strictEqual(result.stdout, 'vault\n');
+  });
+});
+
+test('checkPaths_historyMatchesRemovedParentOnce', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['secrets']));
+    commitPath(root, '.agent-safety.json', 'protect literal directory');
+    fs.mkdirSync(path.join(root, 'secrets', 'nested'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'secrets/key'), '');
+    fs.writeFileSync(path.join(root, 'secrets/nested/key'), '');
+    commitPath(root, 'secrets', 'add keys');
+    git(root, ['rm', '-r', 'secrets']);
+    git(root, ['commit', '--quiet', '-m', 'remove keys']);
+    const result = invoke(root, ['--history']);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.strictEqual(result.stdout, 'secrets\n');
+  });
+});
+
 test('checkPaths_historyRejectsGrafts', () => {
   withWorkspace((root) => {
     fs.writeFileSync(path.join(root, '.git/info/grafts'), git(root, ['rev-parse', 'HEAD']).stdout);
