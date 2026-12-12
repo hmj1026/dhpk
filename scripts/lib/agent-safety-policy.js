@@ -128,6 +128,9 @@ function loadPolicy(obj) {
   if (obj.version !== 1) throw new TypeError('policy version must be 1');
   for (const key of POLICY_KEYS.slice(1, 4)) {
     assertArray(obj[key], `policy.${key}`, (entry) => {
+      if (/^[A-Za-z]:(?!\/)/.test(entry)) {
+        throw new TypeError(`policy.${key} entry must not be drive-relative`);
+      }
       if (key === 'writable') validateWritablePattern(entry, `policy.${key} entry`);
       else if (key === 'protected') validateRelativeGlob(entry, `policy.${key} entry`);
       else validateGlob(entry, `policy.${key} entry`);
