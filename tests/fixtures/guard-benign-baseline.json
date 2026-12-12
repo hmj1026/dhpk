@@ -1,0 +1,30 @@
+[
+  {
+    "name": "git status with -C",
+    "command": "git -C /abs status"
+  },
+  {
+    "name": "git log with merge-base subshell",
+    "command": "git log $(git merge-base a b)..HEAD"
+  },
+  {
+    "name": "cat README.md",
+    "command": "cat README.md"
+  },
+  {
+    "name": "npm test",
+    "command": "npm test"
+  },
+  {
+    "name": "ls scripts",
+    "command": "ls -la scripts/maintainer"
+  },
+  {
+    "name": "node help check",
+    "command": "node scripts/maintainer/delivery-gate.js --help"
+  },
+  {
+    "name": "git diff name-only",
+    "command": "git diff --name-only origin/develop...HEAD"
+  }
+]

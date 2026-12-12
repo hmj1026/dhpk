@@ -169,6 +169,23 @@ function checkCheckbox(fields) {
   return ['Acceptance criteria: no checkbox item; add at least one "- [ ] ..." criterion'];
 }
 
+const GUARD_PATH_PATTERN = /^(?:scripts\/hooks\/|modules\/[^/]+\/hooks\/)/;
+const GUARD_SCOPE_PATTERN = /\b(?:ADR[- ]?0037|Guard Review)\b/i;
+
+function checkGuardScope(fields) {
+  const keyField = findField(fields, 'Key interfaces');
+  if (!keyField) return [];
+  const guardPaths = fieldBullets(keyField).flatMap(pathSpans).filter((p) => GUARD_PATH_PATTERN.test(p));
+  if (guardPaths.length === 0) return [];
+  const outField = findField(fields, 'Out of scope');
+  if (!outField || (outField.inline === '' && outField.body.length === 0)) return [];
+  const outText = `${outField.inline}\n${outField.body.join('\n')}`;
+  if (GUARD_SCOPE_PATTERN.test(outText)) return [];
+  return [
+    `Out of scope: Key interfaces touches Pre-Exec Guard path "${guardPaths[0]}"; cite ADR 0037 or Guard Review in Out of scope`,
+  ];
+}
+
 function checkCorrection(fields) {
   const evidenceFields = fields.filter((f) => /^(current behavior|verification)/i.test(f.name));
   return evidenceFields.flatMap(checkEvidence);
@@ -194,6 +211,7 @@ function checkBrief(rawText, { root }) {
     ...checkEvidence(findField(fields, 'Current behavior')),
     ...checkPaths(fields, root),
     ...checkCheckbox(fields),
+    ...checkGuardScope(fields),
   ];
 }
 

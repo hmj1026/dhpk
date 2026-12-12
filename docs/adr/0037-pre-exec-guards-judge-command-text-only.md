@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-The Bash hooks (the Credential Guard and the Git Gate, see
+The **Pre-Exec Guards** (Credential Guard, **Git Gate**, Destructive Gate, Worker Write Guard, and module pre-commit hooks; see
 [GLOSSARY](../../GLOSSARY.md)) inspect an agent
 command before it runs. Reviews for #1389, #1392, and #1396 found bypasses
 that no text inspection can see: a script written and then executed in the
@@ -30,18 +30,11 @@ sensitive token (a Protected Path, or the word `git` in command position) appear
 
 ## Consequences
 
-- A bypass report is triaged by asking whether the command text states the
-  bypass. Write-then-execute and interpreter code strings are closed as
-  accepted, with a pointer to this ADR.
+- A bypass report is triaged with a two-track intake rule:
+  - **Accepted track:** a real-session miss or false block, or a fail-open defect on an already-marked `unresolved` state whose fix stays fail-closed without expanding parser syntax.
+  - **Rejected track:** any **Constructed Bypass** (a shape crafted to defeat a **Pre-Exec Guard** rather than observed in a real session), write-then-execute, interpreter code strings, or removing `.git/hooks/pre-commit`. Close these as accepted with a pointer to this ADR (#1473). From #1380 to #1468 such reports grew the shared parser from about 500 to 8,251 lines and added false blocks.
 - When guards disagree about one command, the result follows how bash parses
   that command. The guard layers share one parser so they cannot disagree.
-- A bypass report inside the scope is accepted only with the command an agent
-  produced in a real session. A shape that a review constructed to defeat the
-  guard is closed as accepted (#1473): write-then-execute, an interpreter code
-  string, and removing `.git/hooks/pre-commit` stay open by this decision, so
-  closing one more shell or git-config variant does not make a deliberate
-  bypass harder. From #1380 to #1468 such reports grew the shared parser from
-  about 500 to 8,251 lines and added false blocks.
 - One exception, decided by the maintainer (#1515): risky git text that the
   command states stays risky through a copy into another variable, a loop
   variable, the positional parameters, or a case-folding attribute. The rule
@@ -49,7 +42,6 @@ sensitive token (a Protected Path, or the word `git` in command position) appear
   commands from real sessions it added no block. A value that is built at run
   time (a decoder, a command's own output) stays accepted.
 - A false block of a legitimate command is always accepted as a bug.
-- Reviews of guard changes check for regressions and false blocks. They are
-  not asked to search for new bypass shapes.
+- Changes to any **Pre-Exec Guard** undergo **Guard Review**: verify cross-guard regressions against the base branch and check real-session false-block counts, never adversarial bypass hunting.
 - Verification that must hold against a deliberate bypass belongs on the
   server: a required status check on the protected branch.
