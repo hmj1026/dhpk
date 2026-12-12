@@ -1,0 +1,237 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { test, run, assert } = require('./_lib/tinytest');
+
+const ROOT = path.join(__dirname, '..');
+const CLI = path.join(ROOT, 'bin', 'dhpk');
+
+function git(cwd, args) {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
+  return result;
+}
+
+function createWorkspace() {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-check-paths-'));
+  git(workspace, ['init', '--quiet']);
+  git(workspace, ['config', 'user.name', 'check-paths-test']);
+  git(workspace, ['config', 'user.email', 'check-paths-test@example.invalid']);
+  fs.writeFileSync(path.join(workspace, '.gitignore'), '.env\n*.pem\n');
+  git(workspace, ['add', '.gitignore']);
+  git(workspace, ['commit', '--quiet', '-m', 'initial workspace']);
+  return workspace;
+}
+
+function withWorkspace(callback) {
+  const workspace = createWorkspace();
+  try {
+    callback(workspace);
+  } finally {
+    fs.rmSync(workspace, { recursive: true, force: true });
+  }
+}
+
+function invoke(workspace, args = []) {
+  return spawnSync('bash', [CLI, 'check', 'paths', '--workspace', workspace, ...args], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+}
+
+function commitPath(workspace, filePath, message) {
+  git(workspace, ['add', '-f', filePath]);
+  git(workspace, ['commit', '--quiet', '-m', message]);
+}
+
+function validPolicy(protectedPaths) {
+  return JSON.stringify({
+    version: 1,
+    protected: protectedPaths,
+    writable: [],
+    read: [],
+    network: [],
+    env: [],
+    capabilities: [],
+  });
+}
+
+test('checkPaths_defaultPolicy_reportsIgnoredPathsAndExemptsTemplatesWithoutReadingContent', () => {
+  withWorkspace((workspace) => {
+    fs.writeFileSync(path.join(workspace, '.env'), 'CANARY_PATHS_SECRET_1925');
+    fs.mkdirSync(path.join(workspace, 'a', 'b'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, 'a', 'b', 'k.pem'), 'CANARY_PATHS_SECRET_1925');
+    fs.writeFileSync(path.join(workspace, '.env.example'), 'template');
+    fs.writeFileSync(path.join(workspace, '.env.sample'), 'template');
+    fs.writeFileSync(path.join(workspace, '.env.dist'), 'template');
+    fs.writeFileSync(path.join(workspace, '.env.template'), 'template');
+    fs.writeFileSync(path.join(workspace, 'my.cnf'), 'default');
+    fs.writeFileSync(path.join(workspace, 'debian.cnf'), 'default');
+    fs.writeFileSync(path.join(workspace, 'id_rsa_work'), 'default');
+    fs.writeFileSync(path.join(workspace, 'credentials-prod'), 'default');
+    const result = invoke(workspace);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.strictEqual(result.stdout, '.env\na/b/k.pem\ncredentials-prod\ndebian.cnf\nid_rsa_work\nmy.cnf\n');
+    assert.strictEqual(result.stderr, '');
+    assert.strictEqual(result.stdout.includes('CANARY_PATHS_SECRET_1925'), false);
+    assert.strictEqual(result.stderr.includes('CANARY_PATHS_SECRET_1925'), false);
+  });
+});
+
+test('checkPaths_history_reportsDeletedProtectedPathsOnlyWhenRequested', () => {
+  withWorkspace((workspace) => {
+    fs.writeFileSync(path.join(workspace, '.env'), 'historical');
+    commitPath(workspace, '.env', 'add protected path');
+    fs.unlinkSync(path.join(workspace, '.env'));
+    git(workspace, ['add', '-u']);
+    git(workspace, ['commit', '--quiet', '-m', 'delete protected path']);
+
+    const current = invoke(workspace);
+    assert.strictEqual(current.status, 0, current.stderr);
+    assert.strictEqual(current.stdout, '');
+    const history = invoke(workspace, ['--history']);
+    assert.strictEqual(history.status, 1, history.stderr);
+    assert.strictEqual(history.stdout, '.env\n');
+  });
+});
+
+test('checkPaths_usesCommittedPolicyBlobInsteadOfWorkingCopy', () => {
+  withWorkspace((workspace) => {
+    fs.writeFileSync(path.join(workspace, '.agent-safety.json'), validPolicy(['secret.txt']));
+    commitPath(workspace, '.agent-safety.json', 'add policy');
+    fs.writeFileSync(path.join(workspace, '.agent-safety.json'), validPolicy([]));
+    fs.writeFileSync(path.join(workspace, 'secret.txt'), 'CANARY_POLICY_SECRET_1925');
+    fs.writeFileSync(path.join(workspace, '.env'), 'default policy is disabled by committed policy');
+
+    const result = invoke(workspace);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.strictEqual(result.stdout, 'secret.txt\n');
+    assert.strictEqual(result.stderr, '');
+    assert.strictEqual(result.stdout.includes('CANARY_POLICY_SECRET_1925'), false);
+  });
+});
+
+test('checkPaths_jsonHasStableLiteralPathSchema', () => {
+  withWorkspace((workspace) => {
+    fs.writeFileSync(path.join(workspace, '.env'), 'hidden');
+    fs.mkdirSync(path.join(workspace, 'a', 'b'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, 'a', 'b', 'k.pem'), 'hidden');
+
+    const result = invoke(workspace, ['--json']);
+    assert.strictEqual(result.status, 1, result.stderr);
+    assert.strictEqual(result.stderr, '');
+    const report = JSON.parse(result.stdout);
+    assert.deepStrictEqual(Object.keys(report), ['paths']);
+    assert.deepStrictEqual(report.paths, ['.env', 'a/b/k.pem']);
+    assert.strictEqual(report.paths.every((entry) => typeof entry === 'string' && !entry.includes('*')), true);
+  });
+});
+
+test('checkPaths_invalidPolicyAndGitFailureExitTwoWithoutEchoingPolicyContent', () => {
+  withWorkspace((workspace) => {
+    const secretPolicyText = 'INVALID_POLICY_CANARY_1925';
+    fs.writeFileSync(path.join(workspace, '.agent-safety.json'), secretPolicyText);
+    commitPath(workspace, '.agent-safety.json', 'add invalid policy');
+    const result = invoke(workspace);
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.strictEqual(result.stdout, '');
+    assert.strictEqual(result.stdout.includes(secretPolicyText), false);
+    assert.strictEqual(result.stderr.includes(secretPolicyText), false);
+  });
+
+  const nonRepository = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-check-paths-no-git-'));
+  try {
+    const result = invoke(nonRepository);
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.strictEqual(result.stdout, '');
+  } finally {
+    fs.rmSync(nonRepository, { recursive: true, force: true });
+  }
+
+  const emptyRepository = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-check-paths-empty-git-'));
+  try {
+    git(emptyRepository, ['init', '--quiet']);
+    const result = invoke(emptyRepository);
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.strictEqual(result.stdout, '');
+  } finally {
+    fs.rmSync(emptyRepository, { recursive: true, force: true });
+  }
+});
+
+test('checkPaths_symlinkUsesResolvedTargetAndUnresolvableLinkExitsTwo', () => {
+  withWorkspace((workspace) => {
+    const outside = path.join(path.dirname(workspace), 'dhpk-check-paths-target.pem');
+    try {
+      fs.writeFileSync(outside, 'outside');
+      fs.symlinkSync(outside, path.join(workspace, 'alias'));
+      const result = invoke(workspace);
+      assert.strictEqual(result.status, 1, result.stderr);
+      assert.strictEqual(result.stdout, 'alias\n');
+
+      fs.unlinkSync(path.join(workspace, 'alias'));
+      fs.symlinkSync(path.join(workspace, 'missing.pem'), path.join(workspace, 'broken'));
+      const broken = invoke(workspace);
+      assert.strictEqual(broken.status, 2, broken.stderr);
+      assert.strictEqual(broken.stdout, '');
+    } finally {
+      fs.rmSync(outside, { force: true });
+    }
+  });
+});
+
+test('checkPaths_unreadableDirectoryIsAnIncompleteScan', () => {
+  withWorkspace((workspace) => {
+    const unreadable = path.join(workspace, 'unreadable');
+    fs.mkdirSync(unreadable);
+    const { scanWorkspace } = require('../scripts/lib/dhpk-check-paths');
+    const originalReaddir = fs.readdirSync;
+    fs.readdirSync = function readdirSync(candidate, ...args) {
+      if (path.resolve(String(candidate)) === unreadable) {
+        const error = new Error('permission denied');
+        error.code = 'EACCES';
+        throw error;
+      }
+      return Reflect.apply(originalReaddir, this, [candidate, ...args]);
+    };
+    try {
+      assert.throws(() => scanWorkspace(workspace, () => false));
+    } finally {
+      fs.readdirSync = originalReaddir;
+    }
+  });
+});
+
+test('agentSafetyPolicy_exportsStableProtectedPathMatcher', () => {
+  const { loadPolicy, matchesProtectedPath } = require('../scripts/lib/agent-safety-policy');
+  assert.strictEqual(typeof matchesProtectedPath, 'function');
+  const policy = loadPolicy({
+    version: 1,
+    protected: ['**/*.pem', '.env'],
+    writable: [],
+    read: [],
+    network: [],
+    env: [],
+    capabilities: [],
+  });
+  assert.strictEqual(matchesProtectedPath(policy, 'a/b/k.pem'), true);
+  assert.strictEqual(matchesProtectedPath(policy, '.env'), true);
+  assert.strictEqual(matchesProtectedPath(policy, '.env.example'), false);
+});
+
+test('checkPaths_defaultPolicy_staysAlignedWithCredentialGuardDefaults', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'scripts', 'hooks', '_lib', 'credential_policy.py'), 'utf8');
+  const { DEFAULT_PROTECTED_PATHS, DEFAULT_TEMPLATE_EXEMPTIONS } = require('../scripts/lib/agent-safety-policy-loader');
+  const defaults = source.match(/^DEFAULTS = \[(.*)\]$/m);
+  const templates = source.match(/^TEMPLATES = \{(.*)\}$/m);
+  assert.ok(defaults, 'Credential Guard defaults are present');
+  assert.ok(templates, 'Credential Guard template exemptions are present');
+  assert.deepStrictEqual([...DEFAULT_PROTECTED_PATHS], [...defaults[1].matchAll(/'([^']+)'/g)].map((match) => match[1]));
+  assert.deepStrictEqual([...DEFAULT_TEMPLATE_EXEMPTIONS], [...templates[1].matchAll(/'([^']+)'/g)].map((match) => match[1]));
+});
+
+run('check-paths');
