@@ -120,6 +120,7 @@ for pdir in "${pdirs[@]}"; do
         status=2
     elif [ "$probe" -ne 0 ]; then
         echo "[pre-commit-py] WARN: ruff not invokable under ${pdir#$ROOT/} (runner='${PREFIX:-PATH}') — style gate skipped" >&2
+        dhpk_check_incomplete=1
         incomplete=1
     else
         run_tool "$pdir" "$RUFF_BIN" "$RUFF_TIMEOUT_SECS" check "${files[@]}"; rc=$?
@@ -170,6 +171,7 @@ for pdir in "${pdirs[@]}"; do
             status=2
         elif [ "$probe" -ne 0 ]; then
             echo "[pre-commit-py] WARN: $TC not invokable — type check skipped" >&2
+            dhpk_check_incomplete=1
             incomplete=1
         else
             run_tool "$pdir" "$tcbin" "$TYPECHECK_TIMEOUT_SECS" .; rc=$?

@@ -124,7 +124,11 @@ check_module() {
     printf 'dhpk check: could not load the %s module check\n' "$module" >&2
     return 2
   fi
+  # Shared checks flag skipped tools in this caller's scope. PreToolUse keeps
+  # its warn-only return codes, and actual failures still take precedence.
+  local dhpk_check_incomplete=0
   if "$check_function" "$repo_root" ${paths[@]+"${paths[@]}"}; then
+    [ "$dhpk_check_incomplete" -eq 0 ] || return 2
     return 0
   else
     check_status=$?

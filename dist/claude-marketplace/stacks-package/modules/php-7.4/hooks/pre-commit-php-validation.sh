@@ -164,6 +164,7 @@ if [ "$php_incomplete" -eq 0 ]; then
     echo "[pre-commit-php] OK: all configured checks passed" >&2
 else
     echo "[pre-commit-php] WARN: configured checks were skipped; not recorded as a pass" >&2
+    dhpk_check_incomplete=1
 fi
 return 0
 }

@@ -59,6 +59,7 @@ done
 [ "${#staged_js[@]}" -eq 0 ] && return 0
 
 if [ ! -d node_modules ]; then
+    dhpk_check_incomplete=1
     echo "[pre-commit-js] WARN: node_modules missing; skipping lint+typecheck (run 'npm i' to enable gate)" >&2
     return 0
 fi

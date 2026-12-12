@@ -230,6 +230,7 @@ if command -v xcodebuild >/dev/null 2>&1 && [ "$has_xcode_project" -eq 1 ]; then
                 test_dest="$fallback"
             else
                 echo "[pre-commit-swift] WARN: no iOS simulator available; skipping tests (build passed)" >&2
+                dhpk_check_incomplete=1
                 test_dest=""
             fi
         fi
@@ -291,6 +292,9 @@ if command -v swift >/dev/null 2>&1 && [ -f "$ROOT/Package.swift" ]; then
 fi
 
 echo "[pre-commit-swift] WARN: no xcodebuild+scheme or swift+Package.swift found; skipping build gate" >&2
+if [ -f "$ROOT/Package.swift" ] || { [ "$has_xcode_project" -eq 1 ] && [ -n "$SCHEME" ]; }; then
+    dhpk_check_incomplete=1
+fi
 return 0
 }
 

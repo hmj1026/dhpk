@@ -319,6 +319,36 @@ test('testDhpkCli_subcommandHelp_handlesZeroArgsFlagsPrefixesAndErrorsAcrossAllE
   }
 });
 
+for (const [moduleId, missing] of [
+  ['js', /node_modules missing/],
+  ['php-7.4', /php-cs-fixer binary missing/],
+  ['python', /ruff not invokable/],
+  ['xcode-tooling', /swift.*Package.swift/],
+]) {
+  test(`testDhpkCli_check reports missing dependencies for ${moduleId} in both modes`, () => {
+    withGitRepo((repo) => {
+      runGit(repo, ['commit', '--allow-empty', '-m', 'base']);
+      prepareModuleCheckRepo(repo);
+      fs.rmdirSync(path.join(repo, 'node_modules'));
+      runGit(repo, ['add', '.']);
+      const tools = path.join(repo, 'tools');
+      fs.mkdirSync(tools);
+      for (const name of ['git', 'timeout', 'dirname', 'readlink', 'mktemp', 'rm', 'ls', 'sed', 'grep', 'tr', 'basename', 'python3']) {
+        fs.symlinkSync(pathOnPath(name), path.join(tools, name));
+      }
+      for (const mode of [['--staged'], ['--from-ref', 'HEAD^', '--to-ref', 'HEAD']]) {
+        if (mode[0] === '--from-ref') runGit(repo, ['commit', '-m', 'candidate']);
+        const result = invokeCheck(['check', moduleId, ...mode], repo, {
+          PATH: tools, JS_FRONTEND_ROOTS: 'frontend', PHP_CS_FIXER_BIN: '',
+          PYTHON_RUNNER: '', RUFF_BIN: 'ruff', PYTHON_TYPECHECKER: 'none',
+        });
+        assert.match(result.stderr, missing);
+        assert.strictEqual(result.status, 2, `${moduleId} ${mode[0]} expected 2, got ${result.status}`);
+      }
+    });
+  });
+}
+
 test('testDhpkCli_check_runsAllModuleCoresAndReturnsOneForToolFailures', () => {
   withGitRepo((repo) => {
     prepareModuleCheckRepo(repo);
@@ -551,6 +581,11 @@ test('testDhpkCli_ciRecipesFetchPinnedTagOrCommitWithoutBranchOnlyClone', () => 
   const recipes = doc.split('```').filter((block) => block.includes('DHPK_REF:'));
   assert.strictEqual(recipes.length, 2, 'expected GitHub/Gitea Actions and GitLab CI recipes');
   for (const recipe of recipes) {
+    const setup = recipe.split('"$DHPK_ROOT/bin/dhpk" check')[0];
+    for (const install of ['npm ci', 'composer install', 'python3 -m pip install']) {
+      assert.ok(setup.includes(install), `missing install before checks: ${install}`);
+    }
+    assert.ok(setup.includes('HEAD_SHA="$(git rev-parse HEAD)"'));
     assert.ok(recipe.includes('set -euo pipefail'), 'CI recipe must fail closed');
     assert.doesNotMatch(recipe, /git clone[^\n]*--branch/, 'CI recipe must support commit SHA pins');
     assert.ok(recipe.includes('git init --quiet "$DHPK_ROOT"'), 'CI recipe must initialize the pinned checkout');
