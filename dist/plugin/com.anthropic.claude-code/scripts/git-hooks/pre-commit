@@ -63,7 +63,11 @@ if [ -d "$checks_dir" ]; then
   if (
     LC_ALL=C
     export LC_ALL
-    for check in "$checks_dir"/*; do
+    for check in "$checks_dir"/.* "$checks_dir"/*; do
+      check_name=${check##*/}
+      case "$check_name" in
+        .|..) continue ;;
+      esac
       if [ -L "$check" ]; then
         printf "agent-safety pre-commit: refusing symlink in check path '%s'\n" "$check" >&2
         exit 1
@@ -73,7 +77,6 @@ if [ -d "$checks_dir" ]; then
         :
       else
         status=$?
-        check_name=${check##*/}
         printf "agent-safety pre-commit: check '%s' failed (exit %s)\n" "$check_name" "$status" >&2
         exit "$status"
       fi

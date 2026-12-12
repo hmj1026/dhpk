@@ -170,6 +170,37 @@ test('runner rejects a symlinked check entry before running its outside target',
   assert.strictEqual(fs.existsSync(marker), false);
 }));
 
+test('runner executes hidden executable checks in sorted order', () => withFixture(({ repo, env, root }) => {
+  const order = path.join(root, 'hidden-check-order.txt');
+  const checkDir = path.join(repo, '.githooks', 'pre-commit.d');
+  writeFile(path.join(checkDir, '10-visible'), hookScript('printf "visible\\n" >> "$CHECK_ORDER"'), 0o755);
+  writeFile(path.join(checkDir, '.05-hidden'), hookScript('printf "hidden\\n" >> "$CHECK_ORDER"'), 0o755);
+  stage(repo, 'src/hidden-check.txt', env);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+
+  const res = commit(repo, { ...env, CHECK_ORDER: order });
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.strictEqual(fs.readFileSync(order, 'utf8'), 'hidden\nvisible\n');
+}));
+
+test('runner rejects a hidden symlink check before running its outside target', () => withFixture(({ repo, env, root }) => {
+  const outside = path.join(root, 'outside-hidden-check');
+  const marker = path.join(root, 'outside-hidden-check-ran');
+  writeFile(outside, hookScript('printf ran > "$OUTSIDE_MARKER"'), 0o755);
+  const checkDir = path.join(repo, '.githooks', 'pre-commit.d');
+  fs.mkdirSync(checkDir, { recursive: true });
+  fs.symlinkSync(outside, path.join(checkDir, '.10-outside'));
+  stage(repo, 'src/hidden-symlink-entry.txt', env);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+
+  const res = commit(repo, { ...env, OUTSIDE_MARKER: marker });
+  assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.match(`${res.stdout}\n${res.stderr}`, /symlink|symbolic|unsafe/i);
+  assert.strictEqual(fs.existsSync(marker), false);
+}));
+
 test('runner rejects staged paths with newlines instead of splitting them for checks', () => withFixture(({ repo, env, root }) => {
   const marker = path.join(root, 'check-ran');
   const checkDir = path.join(repo, '.githooks', 'pre-commit.d');
@@ -192,6 +223,38 @@ test('installer preserves a repository root ending in a newline', () => withFixt
   const res = commit(repo, env);
   assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
 }, 'repo\n'));
+
+test('installer rejects a configured hooksPath containing a newline', () => withFixture(({ repo, env }) => {
+  const hooksDir = `${path.join(repo, 'prior-hooks')}\n`;
+  fs.mkdirSync(hooksDir);
+  mustGit(repo, ['config', '--local', 'core.hooksPath', hooksDir], env);
+
+  const installed = install(repo, env);
+  assert.notStrictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  assert.match(installed.stderr, /core\.hooksPath.*newline|newline.*core\.hooksPath/i);
+  assert.strictEqual(git(repo, ['config', '--local', '--get', 'core.hooksPath'], env).stdout, `${hooksDir}\n`);
+}));
+
+test('installer does not chain the runner through path aliases of its directory', () => {
+  const outcomes = [];
+  for (const aliasKind of ['trailing slash', 'symlink']) {
+    withFixture(({ repo, env }) => {
+      const runnerDir = path.join(repo, 'scripts', 'git-hooks');
+      let hooksPath = `${runnerDir}${path.sep}`;
+      if (aliasKind === 'symlink') {
+        hooksPath = path.join(repo, '.runner-alias');
+        fs.symlinkSync(runnerDir, hooksPath, 'dir');
+      }
+      mustGit(repo, ['config', '--local', 'core.hooksPath', hooksPath], env);
+
+      const installed = install(repo, env);
+      assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+      const chained = git(repo, ['config', '--local', '--get', 'agentsafety.chainedPreCommit'], env);
+      outcomes.push(`${aliasKind}: ${chained.status === 0 ? chained.stdout.trim() : 'no chain'}`);
+    }, `repo-${aliasKind.replaceAll(' ', '-')}`);
+  }
+  assert.deepStrictEqual(outcomes, ['trailing slash: no chain', 'symlink: no chain']);
+});
 
 test('installer preserves a script directory ending in a newline', () => withFixture(({ repo, env }) => {
   const hooksDir = path.join(repo, 'scripts', 'git-hooks');

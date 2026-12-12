@@ -31,7 +31,7 @@ case "$0" in
   *) script_path=. ;;
 esac
 [ -n "$script_path" ] || script_path=/
-script_dir=$(CDPATH='' cd "$script_path" && pwd -P && printf '.') || {
+script_dir=$(CDPATH='' cd -P "$script_path" && pwd -P && printf '.') || {
   printf '%s\n' 'agent-safety hook installer: cannot resolve the runner directory' >&2
   exit 1
 }
@@ -54,6 +54,17 @@ get_global() {
 
 unset_key() {
   git config --local --unset-all "$1" 2>/dev/null || :
+}
+
+hooks_path_has_newline() {
+  git config "$1" --null --get core.hooksPath 2>/dev/null | od -An -tx1 | grep -q '0a'
+}
+
+resolve_directory() {
+  resolved=$(CDPATH='' cd -P "$1" 2>/dev/null && pwd -P && printf '.') || return 1
+  resolved=${resolved%.}
+  resolved=${resolved%?}
+  printf '%s' "$resolved"
 }
 
 if [ "$command" = uninstall ]; then
@@ -79,6 +90,15 @@ if [ "$command" = uninstall ]; then
 fi
 
 managed=$(get_local agentsafety.installedHooksPath || :)
+if git config --local --get core.hooksPath >/dev/null 2>&1; then
+  if hooks_path_has_newline --local; then
+    printf '%s\n' 'agent-safety hook installer: core.hooksPath contains a newline; refusing to install' >&2
+    exit 1
+  fi
+elif git config --global --get core.hooksPath >/dev/null 2>&1 && hooks_path_has_newline --global; then
+  printf '%s\n' 'agent-safety hook installer: core.hooksPath contains a newline; refusing to install' >&2
+  exit 1
+fi
 current_local=$(get_local core.hooksPath || :)
 if [ "$managed" = "$script_dir" ] && [ "$current_local" = "$script_dir" ]; then
   printf "Agent-safety git hook is already installed at '%s'.\n" "$script_dir"
@@ -126,7 +146,8 @@ else
 fi
 
 previous_hook=$hooks_dir/pre-commit
-if [ -f "$previous_hook" ] && [ -x "$previous_hook" ] && [ "$previous_hook" != "$runner" ]; then
+physical_hooks_dir=$(resolve_directory "$hooks_dir") || physical_hooks_dir=
+if [ "$physical_hooks_dir" != "$script_dir" ] && [ -f "$previous_hook" ] && [ -x "$previous_hook" ]; then
   git config --local --replace-all agentsafety.chainedPreCommit "$previous_hook"
   chain_message="chained executable pre-commit hook '$previous_hook'"
 else
