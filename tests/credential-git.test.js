@@ -4,8 +4,10 @@
 // names-only git listing is their Absence Proof (ADR 0034). One Python process
 // builds fixture repositories and checks each Verdict kind in-process.
 const { test, run, assert } = require('./_lib/tinytest');
-const { ROOT } = require('./_lib/hookharness');
+const { ROOT, runHook } = require('./_lib/hookharness');
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 function python(source) {
@@ -87,6 +89,7 @@ check([
     ('GIT_PAGER=cat git log --oneline', v.ALLOW),
     # git can run a later command; a reader after a non-read git subcommand is still judged.
     ('git bisect run cat .env', v.PROTECTED), ('git submodule foreach cat .env', v.PROTECTED),
+    ("git submodule foreach 'cat .env'", v.PROTECTED),
     ('git rebase --exec cat .env', v.PROTECTED), ('git -C . bisect run grep -n x .env', v.PROTECTED), ('git --no-pager diff', v.ALLOW),
     ('git -C src grep -n x', v.ALLOW), ('git show HEAD:src', v.ALLOW), ('git show HEAD:src/a.js', v.ALLOW),
     ('git show HEAD:./src/a.js', v.ALLOW), ('git show :README.md', v.ALLOW),
@@ -530,6 +533,93 @@ check([
     ('git diff HEAD~1 HEAD --pathspec-file-nul', v.UNSUPPORTED),
 ], repo_dir)
 `);
+});
+
+test('git grep count and list flags (-c, -l) judge through git adapter and both entry scripts (#1902)', () => {
+  python(String.raw`
+repo_dir = repo(base, 'grep-flags-1902', ['src/a.js', 'README.md', '.env'])
+write(repo_dir, 'untracked.txt', 'PAT\n')
+os.chdir(repo_dir)
+abs_file = os.path.join(repo_dir, 'untracked.txt')
+abs_env = os.path.join(repo_dir, '.env')
+
+check([
+    ('git grep -c PAT -- src/a.js', v.ALLOW),
+    ('git grep -l PAT -- src/a.js', v.ALLOW),
+    ('git grep --count PAT -- src/a.js', v.ALLOW),
+    ('git grep --files-with-matches PAT -- src/a.js', v.ALLOW),
+    ('git grep --name-only PAT -- src/a.js', v.ALLOW),
+    ('git grep -L PAT -- src/a.js', v.ALLOW),
+    ('git grep --files-without-match PAT -- src/a.js', v.ALLOW),
+    ('git grep -q PAT -- src/a.js', v.ALLOW),
+    ('git grep --quiet PAT -- src/a.js', v.ALLOW),
+    ('git grep --no-index -c PAT -- untracked.txt', v.ALLOW),
+    ("git grep --no-index -l -E 'a|b' -- untracked.txt", v.ALLOW),
+    ('git -C %s grep -n --no-index -c PAT -- untracked.txt' % repo_dir, v.ALLOW),
+    ('git grep -c PAT --no-index -- %s' % abs_file, v.ALLOW),
+    ('git grep -c PAT -- .env', v.PROTECTED),
+    ('git grep -l PAT -- .env', v.PROTECTED),
+    ('git grep -q PAT -- .env', v.PROTECTED),
+    ('git grep --no-index -c PAT -- .env', v.PROTECTED),
+    ("git grep --no-index -l -E 'a|b' -- .env", v.PROTECTED),
+    ('git -C %s grep -n --no-index -c PAT -- .env' % repo_dir, v.PROTECTED),
+    ('git grep -c PAT --no-index -- %s' % abs_env, v.PROTECTED),
+    ('git grep --no-index -c PAT', v.RECURSIVE_UNPROVEN),
+    ('git bisect run cat .env', v.PROTECTED),
+    ("git submodule foreach 'cat .env'", v.PROTECTED),
+], repo_dir)
+
+unsupported = analyze('git grep -c --bogus PAT -- src/a.js', [], repo_dir)
+assert unsupported.kind == v.UNSUPPORTED, unsupported
+assert 'git grep option' in unsupported.message(), unsupported.message()
+`);
+
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-1902-')));
+  try {
+    fs.writeFileSync(path.join(dir, 'ordinary.txt'), 'PAT\n');
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET=1\n');
+    const gitInit = (args) => {
+      const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+      assert.strictEqual(r.status, 0, r.stderr);
+    };
+    gitInit(['init', '-q', '-b', 'main']);
+    gitInit(['config', 'user.email', 't@e']);
+    gitInit(['config', 'user.name', 't']);
+    gitInit(['add', 'ordinary.txt', '.env']);
+    gitInit(['commit', '-q', '-m', 'init']);
+    fs.writeFileSync(path.join(dir, 'untracked.txt'), 'PAT\n');
+
+    const absFile = path.join(dir, 'untracked.txt');
+    const absEnv = path.join(dir, '.env');
+    for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+      for (const command of [
+        'git grep --no-index -c PAT -- untracked.txt',
+        "git grep --no-index -l -E 'a|b' -- untracked.txt",
+        `git -C ${dir} grep -n --no-index -c PAT -- untracked.txt`,
+        `git grep -c PAT --no-index -- ${absFile}`,
+        'git grep -c PAT -- ordinary.txt',
+        'git grep -l PAT -- ordinary.txt',
+      ]) {
+        const res = runHook(hook, { cwd: dir, payload: { tool_input: { command } } });
+        assert.strictEqual(res.status, 0, `${hook}: ${command}: ${res.stderr}`);
+      }
+      for (const command of [
+        'git grep --no-index -c PAT -- .env',
+        "git grep --no-index -l -E 'a|b' -- .env",
+        `git -C ${dir} grep -n --no-index -c PAT -- .env`,
+        `git grep -c PAT --no-index -- ${absEnv}`,
+        'git grep --no-index -c PAT',
+        'git grep -c PAT -- .env',
+        'git bisect run cat .env',
+        "git submodule foreach 'cat .env'",
+      ]) {
+        const res = runHook(hook, { cwd: dir, payload: { tool_input: { command } } });
+        assert.strictEqual(res.status, 2, `${hook}: ${command}: ${res.stderr}`);
+      }
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 run('credential-git');

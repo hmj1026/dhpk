@@ -633,7 +633,10 @@ class GitAdapter:
 
     @staticmethod
     def _reads(subcommand, kinds, effects, operands):
-        if subcommand in ('grep', 'blame'):
+        if subcommand == 'grep':
+            # (#1902) Count and file-list flags still open the searched files, so git grep is always a read.
+            return True
+        if subcommand == 'blame':
             return NAMES not in kinds or CONTENT in kinds
         if subcommand == 'cat-file':
             if CONTENT in kinds:
