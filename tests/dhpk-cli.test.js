@@ -12,7 +12,10 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'dhpk');
-const USAGE = 'usage: dhpk <distribution|harness|install> [args...]\n'
+const HOOK_MANIFEST = path.join(ROOT, '.pre-commit-hooks.yaml');
+const INTEGRATIONS_DOC = path.join(ROOT, 'docs', 'integrations', 'module-check.md');
+const USAGE = 'usage: dhpk <distribution|harness|install|check> [args...]\n'
+  + '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)\n'
   + '       dhpk <--version|--help>\n';
 
 function invoke(args, cwd = ROOT) {
@@ -21,6 +24,106 @@ function invoke(args, cwd = ROOT) {
     encoding: 'utf8',
     timeout: 30000,
   });
+}
+
+function cleanCheckEnvironment(overrides = {}) {
+  const env = { ...process.env };
+  for (const name of Object.keys(env)) {
+    if (name.startsWith('CLAUDE_PLUGIN_OPTION_')) delete env[name];
+  }
+  delete env.CLAUDE_PLUGIN_ROOT;
+  delete env.CLAUDE_ENV_FILE;
+  return { ...env, ...overrides };
+}
+
+function invokeCheck(args, cwd, overrides = {}) {
+  return spawnSync('/bin/bash', [CLI, ...args], {
+    cwd,
+    env: cleanCheckEnvironment(overrides),
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+}
+
+function runGit(cwd, args) {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.strictEqual(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
+  return result.stdout.trimEnd();
+}
+
+function initializeGitRepo(cwd) {
+  runGit(cwd, ['init', '--quiet']);
+  runGit(cwd, ['config', 'user.name', 'dhpk test']);
+  runGit(cwd, ['config', 'user.email', 'dhpk-test@example.invalid']);
+}
+
+function withGitRepo(callback) {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk check repo '));
+  try {
+    initializeGitRepo(temporaryRoot);
+    callback(temporaryRoot);
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+}
+
+function writeExecutable(file, body) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `#!/bin/bash\n${body}`);
+  fs.chmodSync(file, 0o755);
+}
+
+function writeFakeTool(binDirectory, name, { versionProbe = false } = {}) {
+  const lines = [
+    'set -u',
+    ...(versionProbe ? ['if [[ "${1:-}" == --version ]]; then exit 0; fi'] : []),
+    'printf "%s\\n" "$@" >> "$ARG_LOG"',
+    'exit "${FAKE_TOOL_EXIT:-0}"',
+  ];
+  const file = path.join(binDirectory, name);
+  writeExecutable(file, `${lines.join('\n')}\n`);
+  return file;
+}
+
+function prepareModuleCheckRepo(repo) {
+  const sourceDirectory = path.join(repo, 'src');
+  fs.mkdirSync(sourceDirectory, { recursive: true });
+  fs.mkdirSync(path.join(repo, 'node_modules'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ scripts: { lint: 'true', typecheck: 'true' } }));
+  const frontendDirectory = path.join(repo, 'frontend', 'app');
+  fs.mkdirSync(frontendDirectory, { recursive: true });
+  fs.writeFileSync(path.join(frontendDirectory, 'main.js'), 'const value = 1;\n');
+  fs.writeFileSync(path.join(repo, '.php-cs-fixer.php'), '<?php return [];\n');
+  fs.writeFileSync(path.join(sourceDirectory, 'app.php'), '<?php\n');
+  fs.writeFileSync(path.join(repo, 'pyproject.toml'), '[tool.ruff]\n');
+  fs.writeFileSync(path.join(sourceDirectory, 'app.py'), 'value = 1\n');
+  fs.writeFileSync(path.join(repo, 'Package.swift'), '// fixture\n');
+  const swiftDirectory = path.join(repo, 'Sources', 'App');
+  fs.mkdirSync(swiftDirectory, { recursive: true });
+  fs.writeFileSync(path.join(swiftDirectory, 'App.swift'), 'struct App {}\n');
+}
+
+function pathOnPath(command) {
+  for (const directory of (process.env.PATH || '').split(path.delimiter)) {
+    const candidate = path.join(directory, command);
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch {}
+  }
+  return '';
+}
+
+function copyDirectory(source, destination) {
+  fs.mkdirSync(destination, { recursive: true });
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    const from = path.join(source, entry.name);
+    const to = path.join(destination, entry.name);
+    if (entry.isDirectory()) copyDirectory(from, to);
+    else if (entry.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), to);
+    else fs.copyFileSync(from, to);
+  }
 }
 
 function invokeEntrypoint(executable, prefix, args, cwd = ROOT) {
@@ -205,6 +308,285 @@ test('testDhpkCli_subcommandHelp_handlesZeroArgsFlagsPrefixesAndErrorsAcrossAllE
       }
     }
     assert.strictEqual(baselineByEntrypoint[0], baselineByEntrypoint[1], `${spec.name} wrapper parity`);
+  }
+});
+
+test('testDhpkCli_check_runsAllModuleCoresAndReturnsOneForToolFailures', () => {
+  withGitRepo((repo) => {
+    prepareModuleCheckRepo(repo);
+    runGit(repo, ['add', '--', 'frontend/app/main.js', 'src/app.php', 'src/app.py', 'Sources/App/App.swift']);
+
+    const binDirectory = path.join(repo, 'fake tools');
+    fs.mkdirSync(binDirectory);
+    const logPath = path.join(repo, 'tool args.log');
+    const fakeTools = {
+      npm: writeFakeTool(binDirectory, 'npm'),
+      php: writeFakeTool(binDirectory, 'php-cs-fixer'),
+      ruff: writeFakeTool(binDirectory, 'ruff', { versionProbe: true }),
+      swift: writeFakeTool(binDirectory, 'swift'),
+    };
+    const moduleCases = [
+      {
+        module: 'js',
+        options: {
+          JS_FRONTEND_ROOTS: 'frontend',
+          JS_LINT_SCRIPT: 'lint',
+          JS_TYPECHECK_SCRIPT: 'typecheck',
+        },
+        fakeTool: fakeTools.npm,
+        expectedArgs: ['run', '--silent', 'lint'],
+      },
+      {
+        module: 'php-7.4',
+        options: { PHP_CS_FIXER_BIN: fakeTools.php },
+        fakeTool: fakeTools.php,
+        expectedArgs: ['fix', '--path-mode=intersection', '--', 'src/app.php'],
+      },
+      {
+        module: 'python',
+        options: { RUFF_BIN: fakeTools.ruff, PYTHON_RUNNER: '', PYTHON_TYPECHECKER: 'none' },
+        fakeTool: fakeTools.ruff,
+        expectedArgs: ['check', path.join(repo, 'src', 'app.py')],
+      },
+      {
+        module: 'xcode-tooling',
+        options: { SWIFT_BUILD_SKIP_TESTS: 'true' },
+        fakeTool: fakeTools.swift,
+        expectedArgs: ['build'],
+      },
+    ];
+
+    for (const item of moduleCases) {
+      const baseEnv = {
+        ...item.options,
+        PATH: `${binDirectory}${path.delimiter}${process.env.PATH}`,
+        ARG_LOG: logPath,
+      };
+      fs.writeFileSync(logPath, '');
+      const failed = invokeCheck(['check', item.module, '--staged'], repo, {
+        ...baseEnv,
+        FAKE_TOOL_EXIT: '1',
+      });
+      assert.ifError(failed.error);
+      assert.strictEqual(failed.status, 1, `${item.module}: ${failed.stderr}`);
+      const failedArgs = fs.readFileSync(logPath, 'utf8');
+      assert.ok(failedArgs.length > 0, `${item.module} fake tool was not called`);
+      assert.ok(failedArgs.includes(item.expectedArgs[0]), `${item.module}: ${failedArgs}`);
+
+      fs.writeFileSync(logPath, '');
+      const passed = invokeCheck(['check', item.module, '--staged'], repo, {
+        ...baseEnv,
+        FAKE_TOOL_EXIT: '0',
+      });
+      assert.ifError(passed.error);
+      assert.strictEqual(passed.status, 0, `${item.module}: ${passed.stderr}`);
+      const passedArgs = fs.readFileSync(logPath, 'utf8');
+      assert.ok(passedArgs.includes(item.expectedArgs[0]), `${item.module}: ${passedArgs}`);
+      if (item.module === 'php-7.4') {
+        assert.ok(passedArgs.includes('\n--\nsrc/app.php\n'), passedArgs);
+      }
+    }
+  });
+});
+
+test('testDhpkCli_checkIncludesStagedTypeChangesInThePhpFileList', () => {
+  withGitRepo((repo) => {
+    fs.writeFileSync(path.join(repo, '.php-cs-fixer.php'), '<?php return [];\n');
+    fs.writeFileSync(path.join(repo, 'changed.php'), '<?php\n');
+    runGit(repo, ['add', '--', '.php-cs-fixer.php', 'changed.php']);
+    runGit(repo, ['commit', '--quiet', '-m', 'initial files']);
+
+    fs.unlinkSync(path.join(repo, 'changed.php'));
+    fs.symlinkSync('target.php', path.join(repo, 'changed.php'));
+    runGit(repo, ['add', '--', 'changed.php']);
+    assert.match(runGit(repo, ['diff', '--cached', '--name-status']), /^T\tchanged\.php$/m);
+
+    const binDirectory = path.join(repo, 'fake-bin');
+    const logPath = path.join(repo, 'args.log');
+    const phpCsFixer = writeFakeTool(binDirectory, 'php-cs-fixer');
+    const result = invokeCheck(['check', 'php-7.4', '--staged'], repo, {
+      PHP_CS_FIXER_BIN: phpCsFixer,
+      ARG_LOG: logPath,
+    });
+    assert.ifError(result.error);
+    assert.strictEqual(result.status, 0, result.stderr);
+    const args = fs.readFileSync(logPath, 'utf8');
+    assert.ok(args.includes('\n--\nchanged.php\n'), args);
+  });
+});
+
+test('testDhpkCli_checkPassesDashLeadingPhpPathsAfterOptionTerminator', () => {
+  withGitRepo((repo) => {
+    fs.writeFileSync(path.join(repo, '.php-cs-fixer.php'), '<?php return [];\n');
+    fs.writeFileSync(path.join(repo, '--leading.php'), '<?php\n');
+    runGit(repo, ['add', '--', '--leading.php']);
+
+    const binDirectory = path.join(repo, 'fake-bin');
+    const logPath = path.join(repo, 'args.log');
+    const phpCsFixer = writeFakeTool(binDirectory, 'php-cs-fixer');
+    const result = invokeCheck(['check', 'php-7.4', '--staged'], repo, {
+      PHP_CS_FIXER_BIN: phpCsFixer,
+      ARG_LOG: logPath,
+    });
+    assert.ifError(result.error);
+    assert.strictEqual(result.status, 0, result.stderr);
+    const args = fs.readFileSync(logPath, 'utf8');
+    assert.ok(args.includes('\n--\n--leading.php\n'), args);
+  });
+});
+
+test('testDhpkCli_checkRunsWithoutNodeInPath', () => {
+  withGitRepo((repo) => {
+    fs.writeFileSync(path.join(repo, '.php-cs-fixer.php'), '<?php return [];\n');
+    fs.writeFileSync(path.join(repo, 'src.php'), '<?php\n');
+    runGit(repo, ['add', '--', 'src.php']);
+
+    const minimalPath = path.join(repo, 'minimal-path');
+    fs.mkdirSync(minimalPath);
+    for (const command of ['git', 'timeout', 'dirname', 'readlink', 'mktemp', 'rm']) {
+      const source = pathOnPath(command);
+      assert.ok(source, `missing test prerequisite ${command}`);
+      fs.symlinkSync(source, path.join(minimalPath, command));
+    }
+    const fakeTool = path.join(repo, 'fake-php-cs-fixer');
+    const logPath = path.join(repo, 'args.log');
+    writeExecutable(fakeTool, 'printf "%s\\n" "$@" >> "$ARG_LOG"\n');
+    assert.strictEqual(fs.existsSync(path.join(minimalPath, 'node')), false);
+
+    const result = invokeCheck(['check', 'php-7.4', '--staged'], repo, {
+      PATH: minimalPath,
+      TMPDIR: repo,
+      PHP_CS_FIXER_BIN: fakeTool,
+      ARG_LOG: logPath,
+    });
+    assert.ifError(result.error);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.ok(fs.readFileSync(logPath, 'utf8').includes('src.php'));
+  });
+});
+
+test('testDhpkCli_checkUnknownModuleAndReservedPathsExitTwo', () => {
+  withGitRepo((repo) => {
+    for (const module of ['unknown-module', 'paths']) {
+      const result = invokeCheck(['check', module, '--staged'], repo);
+      assert.ifError(result.error);
+      assert.strictEqual(result.status, 2, `${module}: ${result.stderr}`);
+    }
+  });
+});
+
+test('testDhpkCli_checkBadFromRefExitsTwo', () => {
+  withGitRepo((repo) => {
+    fs.writeFileSync(path.join(repo, 'README.md'), 'fixture\n');
+    runGit(repo, ['add', '--', 'README.md']);
+    runGit(repo, ['commit', '--quiet', '-m', 'initial']);
+    const result = invokeCheck([
+      'check', 'js', '--from-ref', 'missing-ref-for-dhpk-test', '--to-ref', 'HEAD',
+    ], repo);
+    assert.ifError(result.error);
+    assert.strictEqual(result.status, 2, result.stderr);
+  });
+});
+
+test('testDhpkCli_ciRecipeCommandFailsTheJobForABadFromRef', () => {
+  const doc = fs.readFileSync(INTEGRATIONS_DOC, 'utf8');
+  const command = doc.split('\n').map((line) => line.trim()).find((line) => (
+    line === '"$DHPK_ROOT/bin/dhpk" check "$module" --from-ref "$BASE_SHA" --to-ref "$HEAD_SHA"'
+  ));
+  assert.ok(command, 'GitHub Actions and Gitea Actions recipe must show the module check command');
+
+  withGitRepo((repo) => {
+    fs.writeFileSync(path.join(repo, 'README.md'), 'fixture\n');
+    runGit(repo, ['add', '--', 'README.md']);
+    runGit(repo, ['commit', '--quiet', '-m', 'initial']);
+    const result = spawnSync('/bin/bash', ['-c', `set -euo pipefail\n${command}`], {
+      cwd: repo,
+      env: cleanCheckEnvironment({
+        DHPK_ROOT: ROOT,
+        module: 'js',
+        BASE_SHA: 'missing-ref-for-dhpk-ci-test',
+        HEAD_SHA: 'HEAD',
+      }),
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    assert.ifError(result.error);
+    assert.strictEqual(result.status, 2, result.stderr);
+  });
+});
+
+test('testDhpkCli_preCommitManifestHasOneSchemaValidHookPerModule', () => {
+  const manifest = JSON.parse(fs.readFileSync(HOOK_MANIFEST, 'utf8'));
+  const expected = [
+    ['dhpk-check-js', 'js'],
+    ['dhpk-check-php-7.4', 'php-7.4'],
+    ['dhpk-check-python', 'python'],
+    ['dhpk-check-xcode-tooling', 'xcode-tooling'],
+  ];
+  assert.ok(Array.isArray(manifest));
+  assert.deepStrictEqual(manifest.map((hook) => hook.id), expected.map(([id]) => id));
+  for (let index = 0; index < manifest.length; index += 1) {
+    const hook = manifest[index];
+    const [, module] = expected[index];
+    assert.strictEqual(hook.entry, 'bin/dhpk');
+    assert.strictEqual(hook.language, 'script');
+    assert.deepStrictEqual(hook.args, ['check', module, '--staged']);
+    assert.strictEqual(hook.pass_filenames, false);
+    assert.strictEqual(hook.always_run, true);
+  }
+
+  const manager = pathOnPath('pre-commit') || pathOnPath('prek');
+  if (!manager) {
+    console.log('SKIP [dhpk-cli]: pre-commit and prek are not installed; manifest runtime validation and hook execution were not run.');
+    return;
+  }
+
+  const validation = spawnSync(manager, ['validate-manifest', HOOK_MANIFEST], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.ifError(validation.error);
+  assert.strictEqual(validation.status, 0, validation.stderr || validation.stdout);
+
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk manager check '));
+  try {
+    const hookRepository = path.join(temporaryRoot, 'hook repository');
+    const consumerRepository = path.join(temporaryRoot, 'consumer repository');
+    fs.mkdirSync(hookRepository);
+    fs.mkdirSync(consumerRepository);
+    fs.copyFileSync(HOOK_MANIFEST, path.join(hookRepository, '.pre-commit-hooks.yaml'));
+    fs.mkdirSync(path.join(hookRepository, 'bin'));
+    fs.copyFileSync(CLI, path.join(hookRepository, 'bin', 'dhpk'));
+    copyDirectory(path.join(ROOT, 'modules', 'xcode-tooling', 'hooks'), path.join(hookRepository, 'modules', 'xcode-tooling', 'hooks'));
+    copyDirectory(path.join(ROOT, 'scripts', 'hooks', '_lib'), path.join(hookRepository, 'scripts', 'hooks', '_lib'));
+    initializeGitRepo(hookRepository);
+    runGit(hookRepository, ['add', '--all']);
+    runGit(hookRepository, ['commit', '--quiet', '-m', 'hook fixture']);
+    const revision = runGit(hookRepository, ['rev-parse', 'HEAD']);
+
+    initializeGitRepo(consumerRepository);
+    fs.writeFileSync(path.join(consumerRepository, 'README.md'), 'fixture\n');
+    fs.writeFileSync(path.join(consumerRepository, '.pre-commit-config.yaml'), JSON.stringify({
+      repos: [{
+        repo: hookRepository,
+        rev: revision,
+        hooks: [{ id: 'dhpk-check-xcode-tooling' }],
+      }],
+    }));
+    runGit(consumerRepository, ['add', '--all']);
+    runGit(consumerRepository, ['commit', '--quiet', '-m', 'consumer fixture']);
+
+    const execution = spawnSync(manager, ['run', '--all-files'], {
+      cwd: consumerRepository,
+      env: cleanCheckEnvironment({ PRE_COMMIT_HOME: path.join(temporaryRoot, 'manager cache') }),
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    assert.ifError(execution.error);
+    assert.strictEqual(execution.status, 0, execution.stderr || execution.stdout);
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }
 });
 
