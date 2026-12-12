@@ -82,6 +82,49 @@ test('checkPaths_defaultPolicy_reportsIgnoredPathsAndExemptsTemplatesWithoutRead
   });
 });
 
+test('checkPaths_historyRejectsDepthOneClone', () => {
+  withWorkspace((root) => {
+    git(root, ['commit', '--allow-empty', '-m', 'second']);
+    git(root, ['clone', '--no-local', '--depth=1', '.', 'clone']);
+    const result = invoke(path.join(root, 'clone'), ['--history']);
+    assert.strictEqual(result.status, 2);
+    assert.match(result.stderr, /history is incomplete.*git fetch --unshallow/);
+  });
+});
+
+test('checkPaths_historyRejectsGrafts', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.git/info/grafts'), git(root, ['rev-parse', 'HEAD']).stdout);
+    const result = invoke(root, ['--history']);
+    assert.strictEqual(result.status, 2);
+    assert.match(result.stderr, /history is incomplete/);
+  });
+});
+
+test('checkPaths_reportsEmptyProtectedDirectoryAndChildren', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.agent-safety.json'), validPolicy(['secrets/**']));
+    commitPath(root, '.agent-safety.json', 'protect directory');
+    fs.mkdirSync(path.join(root, 'secrets'));
+    const result = invoke(root);
+    assert.strictEqual(result.status, 1);
+    assert.strictEqual(result.stdout, 'secrets\n');
+    fs.writeFileSync(path.join(root, 'secrets/key'), '');
+    assert.strictEqual(invoke(root).stdout, 'secrets\nsecrets/key\n');
+  });
+});
+
+test('checkPaths_historyIgnoresSymlinkToExemptTemplate', () => {
+  withWorkspace((root) => {
+    fs.writeFileSync(path.join(root, '.env.example'), '');
+    fs.symlinkSync('.env.example', path.join(root, '.env'));
+    commitPath(root, '.', 'link to template');
+    const result = invoke(root, ['--history']);
+    assert.strictEqual(result.status, 0);
+    assert.strictEqual(result.stdout, '');
+  });
+});
+
 test('checkPaths_history_reportsDeletedProtectedPathsOnlyWhenRequested', () => {
   withWorkspace((workspace) => {
     fs.writeFileSync(path.join(workspace, '.env'), 'historical');

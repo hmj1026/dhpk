@@ -57,11 +57,10 @@ function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Numbe
       if (gitDirectories.some((dir) => target === dir || target.startsWith(dir + path.sep))) continue;
 
       const type = entry.isSymbolicLink() ? fileSystem.statSync(target) : entry;
-      if (type.isDirectory()) {
-        visit(target, relativePath);
-      } else if (type.isFile() && isProtected(slash(path.relative(repositoryRoot, target)))) {
+      if ((type.isDirectory() || type.isFile()) && isProtected(slash(path.relative(repositoryRoot, target)))) {
         matches.add(relativePath);
       }
+      if (type.isDirectory()) visit(target, relativePath);
     }
     ancestors.delete(directory);
   }
@@ -70,26 +69,46 @@ function scanWorkspace(workspace, isProtected, fileSystem = fs, deadline = Numbe
   return [...matches].sort(comparePaths);
 }
 
-function scanHistory(policyInfo, isProtected, deadline) {
+function historyGit(cwd, args, deadline) {
   checkDeadline(deadline);
   const remainingMs = Math.floor(deadline - performance.now());
   if (remainingMs <= 0) throw scanError();
-  const result = spawnSync('git', [
-    '-c', 'log.showRoot=true', 'log', '--root', '--all', '--name-only', '--format=',
-    '--no-notes', '--no-show-signature', '-z', '--no-renames', '-m',
-  ], {
-    cwd: policyInfo.repositoryRoot,
+  const result = spawnSync('git', args, {
+    cwd,
     encoding: 'utf8',
     timeout: remainingMs,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error || result.status !== 0) throw scanError();
+  return result.stdout;
+}
+
+function scanHistory(policyInfo, isProtected, deadline) {
+  const root = policyInfo.repositoryRoot;
+  const shallow = historyGit(root, ['rev-parse', '--is-shallow-repository'], deadline).trim();
+  const graftPath = historyGit(root, ['rev-parse', '--git-path', 'info/grafts'], deadline).trimEnd();
+  const grafts = fs.statSync(path.resolve(root, graftPath), { throwIfNoEntry: false });
+  if (shallow !== 'false' || grafts?.size) {
+    const error = scanError();
+    error.code = 'INCOMPLETE_HISTORY';
+    throw error;
+  }
+
+  // Each non-deletion supplies a raw header and one NUL-delimited path.
+  // A deleted file is already covered by the commit that introduced it.
+  const records = historyGit(root, [
+    '-c', 'log.showRoot=true', 'log', '--root', '--all', '--raw', '--format=',
+    '--no-notes', '--no-show-signature', '-z', '--no-renames', '-m', '--diff-filter=AMT',
+  ], deadline).split('\0');
 
   const prefix = policyInfo.workspaceFromRoot ? `${policyInfo.workspaceFromRoot}/` : '';
   const matches = new Set();
-  for (const repositoryPath of result.stdout.split('\0')) {
+  for (let index = 0; index < records.length - 1; index += 2) {
     checkDeadline(deadline);
-    if (!repositoryPath) continue;
+    const header = /^:([0-7]{6}) ([0-7]{6}) /.exec(records[index]);
+    const repositoryPath = records[index + 1];
+    if (!header || !repositoryPath) throw scanError();
+    if (header[2] === '120000') continue;
     if (prefix && !repositoryPath.startsWith(prefix)) continue;
     if (repositoryPath.split('/').includes('.git')) continue;
     if (isProtected(repositoryPath)) matches.add(repositoryPath);
@@ -138,7 +157,11 @@ function run(args = process.argv.slice(2), io = process) {
       io.stdout.write(`${sortedMatches.join('\n')}\n`);
     }
     return sortedMatches.length > 0 ? 1 : 0;
-  } catch (_) {
+  } catch (error) {
+    if (error.code === 'INCOMPLETE_HISTORY') {
+      io.stderr.write('dhpk check paths: history is incomplete. Check grafts or run git fetch --unshallow for a shallow clone.\n');
+      return 2;
+    }
     io.stderr.write('dhpk check paths: scan incomplete or invalid\n');
     return 2;
   }

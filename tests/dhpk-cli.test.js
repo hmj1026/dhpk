@@ -19,6 +19,7 @@ const USAGE = 'usage: dhpk <distribution|harness|install|check> [args...]\n'
   + '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)\n'
   + '       dhpk <--version|--help>\n'
   + '       --workspace only limits the subtree scanned. Paths are repository-relative with or without --history.\n'
+  + '       --history skips historical symlinks. Committed target files are checked under their own paths.\n'
   + '       --json emits { "paths": [...] } with sorted repository-relative path strings.\n';
 
 function invoke(args, cwd = ROOT) {

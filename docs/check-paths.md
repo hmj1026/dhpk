@@ -8,6 +8,12 @@ any depth. The defaults use any-depth patterns and exempt template names.
 `--workspace sub` only limits the subtree walked and the historical paths
 included by `--history`. Both modes evaluate policy at the repository root.
 
+The workspace scan reports protected directories even when empty and
+continues checking their children. `--history` skips historical symlinks
+(mode `120000`) because they store only a target path. A target committed
+as a file is checked under its own path. Shallow repositories and nonempty
+graft files cause exit 2. For a shallow clone, run `git fetch --unshallow`.
+
 The JSON object has one field, `paths`, a sorted array of unique
 repository-relative strings in both modes. Even with `--workspace sub`,
 `{"paths":["sub/secret.txt"]}`
