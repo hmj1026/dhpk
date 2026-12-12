@@ -176,6 +176,17 @@ canonicalize the workspace root before resolving relative requested paths, and
 MUST compare only the resulting canonical paths. Failure to canonicalize any
 required root MUST deny the decision.
 
+When a requested path or profile resource does not exist (`ENOENT`), an
+implementation MUST walk up to the deepest existing ancestor, resolve that
+ancestor through `realpath`, and append the remaining literal segments
+(rejecting any `..` segment). If resolving an existing ancestor fails, or if
+no existing ancestor resolves to a valid absolute canonical path, the operation
+MUST be denied. When the repository policy file `.agent-safety.json` does not
+exist (`ENOENT`), its canonical path is the canonical workspace root joined with
+`.agent-safety.json`; any other resolution failure for the policy file MUST deny
+the decision. File creation remains enforced by the operating-system layer; the
+resolver only decides.
+
 Protected matches take precedence over every allow. Implementations MUST
 evaluate a resolved target against `protected` before granting a read or
 write.
@@ -236,8 +247,11 @@ result MUST also include a string `reason`.
 For path cases, the optional `realpaths` object maps normalized absolute
 candidates to absolute canonical targets. If `realpaths` is omitted, unmapped
 candidates resolve to themselves; if `realpaths` is `null`, the adapter MUST
-omit `realpath`. The adapter MUST NOT consult the host filesystem; these rules
-make the cases deterministic and let another implementation map fixture
-fields to its own API without depending on project-specific test code.
+omit `realpath`. If a `realpaths` entry maps a candidate to `null`, the
+injected `realpath` function MUST fail with an `ENOENT` error (for example,
+throwing an `Error` with `code = 'ENOENT'`) to represent a missing path. The
+adapter MUST NOT consult the host filesystem; these rules make the cases
+deterministic and let another implementation map fixture fields to its own API
+without depending on project-specific test code.
 
 One implementation of this specification is shipped by dhpk.

@@ -283,15 +283,42 @@ function allowedResourcePaths(policy, profile, agent, resourceNames) {
   return paths;
 }
 
-function canonicalizePath(candidate, realpath, windows) {
-  try {
-    const resolved = realpath(candidate);
-    if (typeof resolved !== 'string' || resolved.length === 0) return null;
-    const canonical = normalizeAbsolute(resolved);
-    if (!canonical || isWindowsAbsolute(canonical) !== windows) return null;
-    return canonical;
-  } catch (error) {
-    return null;
+function canonicalizeExistingPath(candidate, realpath, windows) {
+  const resolved = realpath(candidate);
+  if (typeof resolved !== 'string' || resolved.length === 0) return null;
+  const canonical = normalizeAbsolute(resolved);
+  if (!canonical || isWindowsAbsolute(canonical) !== windows) return null;
+  return canonical;
+}
+
+function joinCanonicalSegments(base, segments, windows) {
+  if (segments.length === 0) return base;
+  const joined = windows
+    ? slashPath(path.win32.join(base, ...segments))
+    : path.posix.join(base, ...segments);
+  const canonical = normalizeAbsolute(joined);
+  if (!canonical || isWindowsAbsolute(canonical) !== windows) return null;
+  return canonical;
+}
+
+function canonicalizePath(candidate, realpath, windows, allowMissing = true) {
+  const segments = [];
+  let current = candidate;
+  while (true) {
+    try {
+      const canonical = canonicalizeExistingPath(current, realpath, windows);
+      if (!canonical) return null;
+      return joinCanonicalSegments(canonical, segments, windows);
+    } catch (error) {
+      if (!allowMissing || !error || error.code !== 'ENOENT') return null;
+      const pathApi = windows ? path.win32 : path.posix;
+      const parent = windows ? slashPath(pathApi.dirname(current)) : pathApi.dirname(current);
+      if (parent === current) return null;
+      const segment = pathApi.basename(current);
+      if (segment.length === 0 || segment === '.' || segment === '..') return null;
+      segments.unshift(segment);
+      current = parent;
+    }
   }
 }
 
@@ -363,12 +390,19 @@ function decide(input) {
     return deny('invalid-context');
   }
   if (typeof input.realpath !== 'function') return deny('missing-realpath-resolver');
-  const canonicalWorkspace = canonicalizePath(normalizedWorkspace, input.realpath, windows);
+  const canonicalWorkspace = canonicalizePath(normalizedWorkspace, input.realpath, windows, false);
   if (!canonicalWorkspace) return deny('unresolvable-workspace');
   const policyFilePath = resolvePath('.agent-safety.json', canonicalWorkspace, normalizedHome);
-  const canonicalPolicyFile = policyFilePath
-    ? canonicalizePath(policyFilePath, input.realpath, windows)
-    : null;
+  let canonicalPolicyFile = null;
+  if (policyFilePath) {
+    try {
+      canonicalPolicyFile = canonicalizeExistingPath(policyFilePath, input.realpath, windows);
+    } catch (error) {
+      if (error && error.code === 'ENOENT') {
+        canonicalPolicyFile = joinCanonicalSegments(canonicalWorkspace, ['.agent-safety.json'], windows);
+      }
+    }
+  }
   if (!canonicalPolicyFile) return deny('unresolvable-policy-file');
   const requestedCandidate = resolvePath(requestedPath, canonicalWorkspace, normalizedHome);
   if (!requestedCandidate) return deny('invalid-path');
