@@ -75,7 +75,7 @@
       "type": "number",
       "title": "Context reset advisory threshold",
       "description": "Non-negative integer prompt proxy token threshold for the main-session Context Reset advisory. Set to 0 to disable. Invalid runtime values fall back to the default.",
-      "default": 200000
+      "default": 400000
     },
     "validation_failure_mode": {
       "type": "string",

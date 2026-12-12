@@ -20,7 +20,7 @@ const canonicalMetadataDocument = JSON.parse(fs.readFileSync(METADATA_SOURCE_PAT
 const contractFixture = JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8'));
 
 const EXPECTED_ACTIVE_USER_CONFIG_COUNT = 21;
-const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = 'c1c419467eedd5f82b22c8169c48c862218170dd8e5ed493db4574786461feac';
+const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = '4c726b1b5a1d4a3a864aa89beea76172b34c344c90f2961536ae95480d9cbc5c';
 const EXPECTED_CANONICAL_ROLE_CONFIG_KEYS = [
   'production_ssh_hosts',
   'context_reset_advisory_tokens',
@@ -139,6 +139,7 @@ test('active userConfig preserves the core contract with an opt-in validation ga
     EXPECTED_ACTIVE_USER_CONFIG_SHA256,
   );
   assert.strictEqual(activeManifest.userConfig.production_ssh_hosts.default, '[]');
+  assert.strictEqual(activeManifest.userConfig.context_reset_advisory_tokens.default, 400000);
   assert.strictEqual(activeManifest.userConfig.validation_failure_mode.default, 'advisory');
   assert.deepStrictEqual(canonicalOnlyKeys, EXPECTED_CANONICAL_ROLE_CONFIG_KEYS);
   assert.ok(EXPECTED_CANONICAL_ROLE_CONFIG_KEYS.every((key) => !legacyKeys.includes(key)));

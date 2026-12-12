@@ -8,7 +8,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "bad882939a819de6b5339dd1669d80bb5deca08629ecc868eb8340272e536ce7"
+      "sha256": "a5261e246f6a16d470def6c2fb90a724acf4688e95624a3c179c348bd0773775"
     },
     {
       "path": ".codex-plugin/plugin.json",
@@ -728,7 +728,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/context-reset-advisory.js",
-      "sha256": "8b57ab87befa7f3490bffcd96182b28b6dbdc8ff0df38614bc7532f9069be295"
+      "sha256": "7eb5e26083271f057fe3bd30c5d756f0f2f44305540e18f55c21214270b06dad"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/credential-extract.py",
