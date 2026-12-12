@@ -1,0 +1,11 @@
+pre-commit:
+  parallel: true
+  commands:
+    dhpk-check-js:
+      run: '"$DHPK_ROOT/bin/dhpk" check js --staged'
+    dhpk-check-php-7.4:
+      run: '"$DHPK_ROOT/bin/dhpk" check php-7.4 --staged'
+    dhpk-check-python:
+      run: '"$DHPK_ROOT/bin/dhpk" check python --staged'
+    dhpk-check-xcode-tooling:
+      run: '"$DHPK_ROOT/bin/dhpk" check xcode-tooling --staged'

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# pre-commit-python-validation.sh — Python module PreToolUse Bash hook.
+# pre-commit-python-validation.sh — Python module check core and PreToolUse Bash hook.
+#
+# Entry points: the PreToolUse wrapper keeps reading Claude's payload, while
+# `dhpk check python` calls `py_check_files` with paths from git directly.
 #
 # Intercepts `git commit*` commands. When the staged diff includes any
 # non-vendor `.py` file, runs (per owning project dir, in order):
@@ -20,54 +23,49 @@
 #      visible at PreToolUse time.
 #   3. No resolvable python project dir (no pyproject.toml) — nothing to run.
 #
-# Overrides (userConfig → CLAUDE_PLUGIN_OPTION_*): PYTHON_RUNNER, RUFF_BIN,
-# PYTHON_TYPECHECKER, PYRIGHT_BIN, MYPY_BIN, PYTHON_PROJECT_ROOTS.
+# Overrides accept either plain names or the legacy CLAUDE_PLUGIN_OPTION_ names:
+# PYTHON_RUNNER, RUFF_BIN, PYTHON_TYPECHECKER, PYRIGHT_BIN, MYPY_BIN,
+# PYTHON_PROJECT_ROOTS.
 
 set -o pipefail
 
-. "$(dirname "$0")/../../../scripts/hooks/_lib/payload.sh"
-. "$(dirname "$0")/../../../scripts/hooks/_lib/command-inspect.sh"
-. "$(dirname "$0")/../../../scripts/hooks/_lib/portable-timeout.sh"
-. "$(dirname "$0")/_lib/python-env.sh"
+HOOK_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/payload.sh"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/command-inspect.sh"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/portable-timeout.sh"
+. "$HOOK_DIR/_lib/python-env.sh"
 
-stdin_data="$(cat 2>/dev/null || true)"
-[ -z "$stdin_data" ] && exit 0
-
-cmd="$(extract_tool_input command "$stdin_data")"
-[ -z "$cmd" ] && exit 0
-
-dhpk_inspect_command "$cmd"
-commit_rc=0
-dhpk_load_commit_roots '[skip-python-lint]' 'pre-commit-py' || commit_rc=$?
-case "$commit_rc" in
-    0) ;;
-    1) exit 0 ;;
-    *) exit 2 ;;
-esac
-
-py_check_root() {
+py_check_files() {
 local ROOT="$1"
+shift
 
-# Collect non-vendor staged .py files. NUL keeps spaces, quotes, and newlines
-# as path data; the names are never joined back into a shell command.
+# Keep non-vendor .py paths as argv items; names are never joined into a command.
 staged_py=()
-while IFS= read -r -d '' f; do
+for f in "$@"; do
     [ -z "$f" ] && continue
     case "$f" in *.py) ;; *) continue ;; esac
     case "$f" in vendor/*|*/vendor/*|.venv/*|*/.venv/*|*/site-packages/*) continue ;; esac
     staged_py+=("$ROOT/$f")
-done < <(dhpk_commit_candidate_files "$ROOT")
+done
 
 [ "${#staged_py[@]}" -eq 0 ] && return 0
 
-RUFF_BIN="${CLAUDE_PLUGIN_OPTION_RUFF_BIN:-ruff}"
+# The old prefix remains authoritative when both spellings are present.
+if [ -z "${CLAUDE_PLUGIN_OPTION_PYTHON_RUNNER+x}" ]; then
+    CLAUDE_PLUGIN_OPTION_PYTHON_RUNNER="${PYTHON_RUNNER-uv run}"
+fi
+export CLAUDE_PLUGIN_OPTION_PYTHON_RUNNER
+CLAUDE_PLUGIN_OPTION_PYTHON_PROJECT_ROOTS="${CLAUDE_PLUGIN_OPTION_PYTHON_PROJECT_ROOTS:-${PYTHON_PROJECT_ROOTS:-}}"
+export CLAUDE_PLUGIN_OPTION_PYTHON_PROJECT_ROOTS
+
+RUFF_BIN="${CLAUDE_PLUGIN_OPTION_RUFF_BIN:-${RUFF_BIN:-ruff}}"
 PREFIX="$(py_runner_prefix)"
 prefix_rc=$?
 if [ "$prefix_rc" -eq 2 ]; then
     echo "[pre-commit-py] FAIL: PYTHON_RUNNER contains shell syntax and was not executed." >&2
     return 2
 fi
-TC="${CLAUDE_PLUGIN_OPTION_PYTHON_TYPECHECKER:-pyright}"
+TC="${CLAUDE_PLUGIN_OPTION_PYTHON_TYPECHECKER:-${PYTHON_TYPECHECKER:-pyright}}"
 RUFF_TIMEOUT_SECS=60
 TYPECHECK_TIMEOUT_SECS=120
 
@@ -157,8 +155,8 @@ for pdir in "${pdirs[@]}"; do
     # 3. type checker (project-wide)
     if [ "$TC" != "none" ]; then
         case "$TC" in
-            pyright) tcbin="${CLAUDE_PLUGIN_OPTION_PYRIGHT_BIN:-pyright}" ;;
-            mypy)    tcbin="${CLAUDE_PLUGIN_OPTION_MYPY_BIN:-mypy}" ;;
+            pyright) tcbin="${CLAUDE_PLUGIN_OPTION_PYRIGHT_BIN:-${PYRIGHT_BIN:-pyright}}" ;;
+            mypy)    tcbin="${CLAUDE_PLUGIN_OPTION_MYPY_BIN:-${MYPY_BIN:-mypy}}" ;;
             *)       tcbin="" ;;
         esac
         if [ -n "$tcbin" ]; then
@@ -198,8 +196,34 @@ fi
 return "$status"
 }
 
-py_status=0
-for ROOT in "${DHPK_COMMIT_ROOTS[@]}"; do
-    py_check_root "$ROOT" || py_status=$?
-done
-exit "$py_status"
+pretooluse_main() {
+    local stdin_data cmd commit_rc=0 py_status=0 ROOT
+    local -a files=()
+    stdin_data="$(cat 2>/dev/null || true)"
+    [ -z "$stdin_data" ] && return 0
+
+    cmd="$(extract_tool_input command "$stdin_data")"
+    [ -z "$cmd" ] && return 0
+
+    dhpk_inspect_command "$cmd"
+    dhpk_load_commit_roots '[skip-python-lint]' 'pre-commit-py' || commit_rc=$?
+    case "$commit_rc" in
+        0) ;;
+        1) return 0 ;;
+        *) return 2 ;;
+    esac
+
+    for ROOT in "${DHPK_COMMIT_ROOTS[@]}"; do
+        files=()
+        while IFS= read -r -d '' f; do
+            [ -n "$f" ] && files+=("$f")
+        done < <(dhpk_commit_candidate_files "$ROOT")
+        py_check_files "$ROOT" "${files[@]}" || py_status=$?
+    done
+    return "$py_status"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    pretooluse_main
+    exit $?
+fi

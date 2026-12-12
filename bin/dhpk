@@ -13,8 +13,120 @@ done
 SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 
 usage() {
-  printf '%s\n' 'usage: dhpk <distribution|harness|install> [args...]'
+  printf '%s\n' 'usage: dhpk <distribution|harness|install|check> [args...]'
+  printf '%s\n' '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)'
   printf '%s\n' '       dhpk <--version|--help>'
+}
+
+check_module() {
+  local module="${1:-}" mode="" from_ref="" to_ref="" from_sha="" to_sha="" repo_root path_file hook_path check_function path check_status=0
+  local -a paths=()
+  [ "$#" -gt 0 ] && shift
+
+  case "$module" in
+    paths)
+      printf '%s\n' "dhpk check: 'paths' is reserved and is not a module id" >&2
+      return 2
+      ;;
+    js|php-7.4|python|xcode-tooling) ;;
+    *)
+      printf 'dhpk check: unknown module %s\n' "${module:-<missing>}" >&2
+      return 2
+      ;;
+  esac
+
+  if [ "$#" -eq 1 ] && [ "$1" = '--staged' ]; then
+    mode='staged'
+  elif [ "$#" -eq 4 ] && [ "$1" = '--from-ref' ] && [ -n "$2" ] \
+      && [ "$3" = '--to-ref' ] && [ -n "$4" ]; then
+    mode='refs'
+    from_ref="$2"
+    to_ref="$4"
+  else
+    printf '%s\n' 'dhpk check: expected --staged or --from-ref <ref> --to-ref <ref>' >&2
+    return 2
+  fi
+
+  repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+    printf '%s\n' 'dhpk check: current directory is not inside a git repository' >&2
+    return 2
+  }
+
+  if [ "$mode" = 'refs' ]; then
+    case "$from_ref" in
+      -*)
+        printf '%s\n' 'dhpk check: from ref must not start with -' >&2
+        return 2
+        ;;
+    esac
+    case "$to_ref" in
+      -*)
+        printf '%s\n' 'dhpk check: to ref must not start with -' >&2
+        return 2
+        ;;
+    esac
+    from_sha="$(git -C "$repo_root" rev-parse --verify --end-of-options "${from_ref}^{commit}" 2>/dev/null)" || {
+      printf 'dhpk check: invalid from ref %s\n' "$from_ref" >&2
+      return 2
+    }
+    to_sha="$(git -C "$repo_root" rev-parse --verify --end-of-options "${to_ref}^{commit}" 2>/dev/null)" || {
+      printf 'dhpk check: invalid to ref %s\n' "$to_ref" >&2
+      return 2
+    }
+  fi
+
+  path_file="$(mktemp "${TMPDIR:-/tmp}/dhpk-check.XXXXXX")" || {
+    printf '%s\n' 'dhpk check: could not create a temporary path list' >&2
+    return 2
+  }
+
+  if [ "$mode" = 'staged' ]; then
+    if ! git -C "$repo_root" diff --cached --name-only -z --diff-filter=ACMRT > "$path_file"; then
+      rm -f "$path_file" || true
+      printf '%s\n' 'dhpk check: could not list staged paths' >&2
+      return 2
+    fi
+  elif ! git -C "$repo_root" diff --name-only -z --diff-filter=ACMRT "$from_sha" "$to_sha" > "$path_file"; then
+    rm -f "$path_file" || true
+    printf '%s\n' "dhpk check: could not list paths between '$from_ref' and '$to_ref'" >&2
+    return 2
+  fi
+
+  while IFS= read -r -d '' path; do
+    paths+=("$path")
+  done < "$path_file"
+  rm -f "$path_file" || true
+
+  case "$module" in
+    js)
+      hook_path="$SCRIPT_DIR/../modules/js/hooks/pre-commit-js-validation.sh"
+      check_function='js_check_files'
+      ;;
+    php-7.4)
+      hook_path="$SCRIPT_DIR/../modules/php-7.4/hooks/pre-commit-php-validation.sh"
+      check_function='php_check_files'
+      ;;
+    python)
+      hook_path="$SCRIPT_DIR/../modules/python/hooks/pre-commit-python-validation.sh"
+      check_function='py_check_files'
+      ;;
+    xcode-tooling)
+      hook_path="$SCRIPT_DIR/../modules/xcode-tooling/hooks/pre-commit-swift-build.sh"
+      check_function='swift_check_files'
+      ;;
+  esac
+
+  if ! . "$hook_path"; then
+    printf 'dhpk check: could not load the %s module check\n' "$module" >&2
+    return 2
+  fi
+  if "$check_function" "$repo_root" ${paths[@]+"${paths[@]}"}; then
+    return 0
+  else
+    check_status=$?
+  fi
+  [ "$check_status" -eq 0 ] && return 0
+  return 1
 }
 
 case "${1:-}" in
@@ -29,6 +141,11 @@ case "${1:-}" in
   install)
     shift
     exec "$SCRIPT_DIR/dhpk-install" "$@"
+    ;;
+  check)
+    shift
+    check_module "$@"
+    exit $?
     ;;
   --version|-v)
     node -e 'process.stdout.write(require(process.argv[1]).version + "\n")' "$SCRIPT_DIR/../package.json"

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# pre-commit-swift-build.sh — xcode-tooling module PreToolUse Bash hook.
+# pre-commit-swift-build.sh — xcode-tooling module check core and PreToolUse Bash hook.
+#
+# Entry points: the PreToolUse wrapper keeps reading Claude's payload, while
+# `dhpk check xcode-tooling` calls `swift_check_files` with paths from git directly.
 #
 # Intercepts `git commit*`. When the staged diff includes .swift files, runs a
 # build (and tests unless skipped) so a broken build can't be committed. Failure
@@ -23,59 +26,46 @@
 # first available iOS simulator when that one isn't installed (warn + skip tests if
 # none exist — the build already gated the commit).
 #
-# Config (overridable via userConfig / project settings.local.json):
-#   CLAUDE_PLUGIN_OPTION_XCODE_SCHEME          ("")  empty → xcodebuild path skipped (no guessing)
-#   CLAUDE_PLUGIN_OPTION_XCODE_DESTINATION     ("")  test destination; empty → auto-pick an available simulator
-#   CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS ("false") build only, no tests
-#   CLAUDE_PLUGIN_OPTION_SWIFT_TEST_ONLY       ("")  comma-separated test identifiers to run
-#   CLAUDE_PLUGIN_OPTION_SWIFT_TEST_SKIP       ("")  comma-separated test identifiers to skip
-#   CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_RECEIPT ("")  consumer Pass Receipt JSON path; relative to commit root
-#   CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_TIMEOUT_SECS ("360")  build phase ceiling (xcodebuild build / swift build)
-#   CLAUDE_PLUGIN_OPTION_SWIFT_TEST_TIMEOUT_SECS  ("480")  test phase ceiling (xcodebuild test / swift test)
+# Config is accepted with or without the legacy CLAUDE_PLUGIN_OPTION_ prefix:
+#   XCODE_SCHEME ("")  empty → xcodebuild path skipped (no guessing)
+#   XCODE_DESTINATION ("")  test destination; empty → auto-pick an available simulator
+#   SWIFT_BUILD_SKIP_TESTS ("false") build only, no tests
+#   SWIFT_TEST_ONLY ("")  comma-separated test identifiers to run
+#   SWIFT_TEST_SKIP ("")  comma-separated test identifiers to skip
+#   SWIFT_BUILD_RECEIPT ("")  consumer Pass Receipt JSON path; relative to commit root
+#   SWIFT_BUILD_TIMEOUT_SECS ("360")  build phase ceiling (xcodebuild build / swift build)
+#   SWIFT_TEST_TIMEOUT_SECS ("480")  test phase ceiling (xcodebuild test / swift test)
 
 set -o pipefail
 
-. "$(dirname "$0")/../../../scripts/hooks/_lib/payload.sh"
-. "$(dirname "$0")/../../../scripts/hooks/_lib/command-inspect.sh"
-. "$(dirname "$0")/../../../scripts/hooks/_lib/portable-timeout.sh"
+HOOK_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/payload.sh"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/command-inspect.sh"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/portable-timeout.sh"
 
-stdin_data="$(cat 2>/dev/null || true)"
-[ -z "$stdin_data" ] && exit 0
-
-cmd="$(extract_tool_input command "$stdin_data")"
-[ -z "$cmd" ] && exit 0
-
-dhpk_inspect_command "$cmd"
-commit_rc=0
-dhpk_load_commit_roots '[skip-swift-build]' 'pre-commit-swift' || commit_rc=$?
-case "$commit_rc" in
-    0) ;;
-    1) exit 0 ;;
-    *) exit 2 ;;
-esac
-
-swift_check_root() {
+swift_check_files() {
 local ROOT="$1"
+shift
 cd "$ROOT" || return 0
 
-# NUL records keep a quoted or newline .swift path from being split before the suffix check.
+# NUL records from git are split by the caller; each argv path remains intact.
 has_swift=0
-while IFS= read -r -d '' f; do
+for f in "$@"; do
     [ -z "$f" ] && continue
     case "$f" in *.swift) has_swift=1; break ;; esac
-done < <(dhpk_commit_candidate_files "$ROOT")
+done
 [ "$has_swift" -eq 1 ] || return 0
-. "$(dirname "$0")/../../../scripts/hooks/_lib/load-project-config.sh"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/load-project-config.sh"
 
-SCHEME="${CLAUDE_PLUGIN_OPTION_XCODE_SCHEME:-}"
-DEST="${CLAUDE_PLUGIN_OPTION_XCODE_DESTINATION:-}"          # test destination (named sim); empty → auto-pick
+SCHEME="${CLAUDE_PLUGIN_OPTION_XCODE_SCHEME:-${XCODE_SCHEME:-}}"
+DEST="${CLAUDE_PLUGIN_OPTION_XCODE_DESTINATION:-${XCODE_DESTINATION:-}}"          # test destination (named sim); empty → auto-pick
 BUILD_DEST="generic/platform=iOS Simulator"                 # build needs no booted device → never goes stale
-SKIP_TESTS="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS:-false}"
-TEST_ONLY="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_ONLY:-}"
-TEST_SKIP="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_SKIP:-}"
-BUILD_TIMEOUT_SECS="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_TIMEOUT_SECS:-360}"
-TEST_TIMEOUT_SECS="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_TIMEOUT_SECS:-480}"
-SWIFT_BUILD_RECEIPT="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_RECEIPT:-}"
+SKIP_TESTS="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS:-${SWIFT_BUILD_SKIP_TESTS:-false}}"
+TEST_ONLY="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_ONLY:-${SWIFT_TEST_ONLY:-}}"
+TEST_SKIP="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_SKIP:-${SWIFT_TEST_SKIP:-}}"
+BUILD_TIMEOUT_SECS="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_TIMEOUT_SECS:-${SWIFT_BUILD_TIMEOUT_SECS:-360}}"
+TEST_TIMEOUT_SECS="${CLAUDE_PLUGIN_OPTION_SWIFT_TEST_TIMEOUT_SECS:-${SWIFT_TEST_TIMEOUT_SECS:-480}}"
+SWIFT_BUILD_RECEIPT="${CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_RECEIPT:-${SWIFT_BUILD_RECEIPT:-}}"
 
 validate_test_targets() {
     local value="$1"
@@ -304,8 +294,34 @@ echo "[pre-commit-swift] WARN: no xcodebuild+scheme or swift+Package.swift found
 return 0
 }
 
-swift_status=0
-for ROOT in "${DHPK_COMMIT_ROOTS[@]}"; do
-    swift_check_root "$ROOT" || swift_status=$?
-done
-exit "$swift_status"
+pretooluse_main() {
+    local stdin_data cmd commit_rc=0 swift_status=0 ROOT
+    local -a files=()
+    stdin_data="$(cat 2>/dev/null || true)"
+    [ -z "$stdin_data" ] && return 0
+
+    cmd="$(extract_tool_input command "$stdin_data")"
+    [ -z "$cmd" ] && return 0
+
+    dhpk_inspect_command "$cmd"
+    dhpk_load_commit_roots '[skip-swift-build]' 'pre-commit-swift' || commit_rc=$?
+    case "$commit_rc" in
+        0) ;;
+        1) return 0 ;;
+        *) return 2 ;;
+    esac
+
+    for ROOT in "${DHPK_COMMIT_ROOTS[@]}"; do
+        files=()
+        while IFS= read -r -d '' f; do
+            [ -n "$f" ] && files+=("$f")
+        done < <(dhpk_commit_candidate_files "$ROOT")
+        swift_check_files "$ROOT" "${files[@]}" || swift_status=$?
+    done
+    return "$swift_status"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    pretooluse_main
+    exit $?
+fi

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# pre-commit-php-validation.sh — PHP module PreToolUse Bash hook.
+# pre-commit-php-validation.sh — PHP module check core and PreToolUse Bash hook.
+#
+# Entry points: the PreToolUse wrapper keeps reading Claude's payload, while
+# `dhpk check php-7.4` calls `php_check_files` with paths from git directly.
 #
 # Intercepts `git commit*` commands. When the staged diff includes any
 # non-vendor `.php` file, runs (in order):
@@ -20,39 +23,26 @@
 #      visible at PreToolUse time.
 #   3. No php-cs-fixer config AND no phpstan AND no psalm — nothing to run.
 #
-# Binary overrides:
-#   CLAUDE_PLUGIN_OPTION_PHP_CS_FIXER_BIN  (default: vendor/bin/php-cs-fixer)
-#   CLAUDE_PLUGIN_OPTION_PHPSTAN_BIN       (default: vendor/bin/phpstan)
-#   CLAUDE_PLUGIN_OPTION_PSALM_BIN         (default: vendor/bin/psalm)
+# Binary overrides, accepted with or without the legacy CLAUDE_PLUGIN_OPTION_ prefix:
+#   PHP_CS_FIXER_BIN  (default: vendor/bin/php-cs-fixer)
+#   PHPSTAN_BIN       (default: vendor/bin/phpstan)
+#   PSALM_BIN         (default: vendor/bin/psalm)
 
 set -o pipefail
 
-. "$(dirname "$0")/../../../scripts/hooks/_lib/payload.sh"
-. "$(dirname "$0")/../../../scripts/hooks/_lib/command-inspect.sh"
-. "$(dirname "$0")/../../../scripts/hooks/_lib/portable-timeout.sh"
+HOOK_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/payload.sh"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/command-inspect.sh"
+. "$HOOK_DIR/../../../scripts/hooks/_lib/portable-timeout.sh"
 
-stdin_data="$(cat 2>/dev/null || true)"
-[ -z "$stdin_data" ] && exit 0
-
-cmd="$(extract_tool_input command "$stdin_data")"
-[ -z "$cmd" ] && exit 0
-
-dhpk_inspect_command "$cmd"
-commit_rc=0
-dhpk_load_commit_roots '[skip-php-lint]' 'pre-commit-php' || commit_rc=$?
-case "$commit_rc" in
-    0) ;;
-    1) exit 0 ;;
-    *) exit 2 ;;
-esac
-
-php_check_root() {
+php_check_files() {
 local ROOT="$1"
+shift
 cd "$ROOT" || return 0
 
-# Collect non-vendor staged .php files. NUL keeps quotes and newlines in the path.
+# Keep non-vendor PHP paths as argv items, including names that begin with `-`.
 staged_php=()
-while IFS= read -r -d '' f; do
+for f in "$@"; do
     [ -z "$f" ] && continue
     case "$f" in
         *.php) ;;
@@ -60,7 +50,7 @@ while IFS= read -r -d '' f; do
     esac
     case "$f" in vendor/*|*/vendor/*) continue ;; esac
     staged_php+=("$f")
-done < <(dhpk_commit_candidate_files "$ROOT")
+done
 
 [ "${#staged_php[@]}" -eq 0 ] && return 0
 
@@ -76,9 +66,9 @@ resolve_bin() {
     printf ''
 }
 
-cs_bin="$(resolve_bin "${CLAUDE_PLUGIN_OPTION_PHP_CS_FIXER_BIN:-}" "vendor/bin/php-cs-fixer" "php-cs-fixer")"
-phpstan_bin="$(resolve_bin "${CLAUDE_PLUGIN_OPTION_PHPSTAN_BIN:-}" "vendor/bin/phpstan" "phpstan")"
-psalm_bin="$(resolve_bin "${CLAUDE_PLUGIN_OPTION_PSALM_BIN:-}" "vendor/bin/psalm" "psalm")"
+cs_bin="$(resolve_bin "${CLAUDE_PLUGIN_OPTION_PHP_CS_FIXER_BIN:-${PHP_CS_FIXER_BIN:-}}" "vendor/bin/php-cs-fixer" "php-cs-fixer")"
+phpstan_bin="$(resolve_bin "${CLAUDE_PLUGIN_OPTION_PHPSTAN_BIN:-${PHPSTAN_BIN:-}}" "vendor/bin/phpstan" "phpstan")"
+psalm_bin="$(resolve_bin "${CLAUDE_PLUGIN_OPTION_PSALM_BIN:-${PSALM_BIN:-}}" "vendor/bin/psalm" "psalm")"
 
 # Resolve config files (project must adopt a tool for that tool's gate to fire).
 cs_cfg=""
@@ -111,7 +101,7 @@ php_incomplete=0
 # --- 1. php-cs-fixer (style) ---
 if [ -n "$cs_cfg" ] && [ -n "$cs_bin" ]; then
     run_with_timeout "$CS_FIXER_TIMEOUT_SECS" "$cs_bin" fix --dry-run --using-cache=no --no-interaction \
-            --path-mode=intersection "${staged_php[@]}" >&2
+            --path-mode=intersection -- "${staged_php[@]}" >&2
     rc=$?
     if [ "$rc" -ne 0 ]; then
         if [ "$rc" -eq 124 ]; then
@@ -131,7 +121,7 @@ fi
 # --- 2. phpstan (static analysis) ---
 if [ -n "$phpstan_cfg" ] && [ -n "$phpstan_bin" ]; then
     run_with_timeout "$PHPSTAN_TIMEOUT_SECS" "$phpstan_bin" analyse --no-interaction --no-progress \
-            -c "$phpstan_cfg" "${staged_php[@]}" >&2
+            -c "$phpstan_cfg" -- "${staged_php[@]}" >&2
     rc=$?
     if [ "$rc" -ne 0 ]; then
         if [ "$rc" -eq 124 ]; then
@@ -178,8 +168,34 @@ fi
 return 0
 }
 
-php_status=0
-for ROOT in "${DHPK_COMMIT_ROOTS[@]}"; do
-    php_check_root "$ROOT" || php_status=$?
-done
-exit "$php_status"
+pretooluse_main() {
+    local stdin_data cmd commit_rc=0 php_status=0 ROOT
+    local -a files=()
+    stdin_data="$(cat 2>/dev/null || true)"
+    [ -z "$stdin_data" ] && return 0
+
+    cmd="$(extract_tool_input command "$stdin_data")"
+    [ -z "$cmd" ] && return 0
+
+    dhpk_inspect_command "$cmd"
+    dhpk_load_commit_roots '[skip-php-lint]' 'pre-commit-php' || commit_rc=$?
+    case "$commit_rc" in
+        0) ;;
+        1) return 0 ;;
+        *) return 2 ;;
+    esac
+
+    for ROOT in "${DHPK_COMMIT_ROOTS[@]}"; do
+        files=()
+        while IFS= read -r -d '' f; do
+            [ -n "$f" ] && files+=("$f")
+        done < <(dhpk_commit_candidate_files "$ROOT")
+        php_check_files "$ROOT" "${files[@]}" || php_status=$?
+    done
+    return "$php_status"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    pretooluse_main
+    exit $?
+fi
