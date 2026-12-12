@@ -189,10 +189,9 @@ function resolvePath(value, workspace, home) {
     || /^\/(?!\/)/.test(expanded) || (expanded.startsWith('//') && !isWindowsAbsolute(expanded)))) {
     return null;
   }
-  const absolute = normalizeAbsolute(expanded);
-  if (absolute !== null) return absolute;
-  if (windows) return slashPath(path.win32.resolve(workspace, expanded));
-  return path.posix.resolve(workspace, expanded);
+  if (isWindowsAbsolute(expanded)) return slashPath(expanded);
+  if (expanded.startsWith('/')) return expanded;
+  return `${workspace.replace(/\/$/, '')}/${expanded}`;
 }
 
 function normalizePattern(value, workspace, home) {
@@ -302,8 +301,26 @@ function joinCanonicalSegments(base, segments, windows) {
 }
 
 function canonicalizePath(candidate, realpath, windows, allowMissing = true) {
+  const pathApi = windows ? path.win32 : path.posix;
+  const root = pathApi.parse(candidate).root;
+  let current = root;
+  // A resolver may collapse missing/.. even when missing does not exist.
+  // Require the prefix before each parent step to resolve independently.
+  for (const part of candidate.slice(root.length).split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      try {
+        const existing = canonicalizeExistingPath(current, realpath, windows);
+        if (!existing) return null;
+        current = normalizeSeparators(pathApi.dirname(existing), windows);
+      } catch {
+        return null;
+      }
+    } else {
+      current = `${current.endsWith('/') ? current : current + '/'}${part}`;
+    }
+  }
   const segments = [];
-  let current = candidate;
   while (true) {
     try {
       const canonical = canonicalizeExistingPath(current, realpath, windows);
@@ -311,7 +328,6 @@ function canonicalizePath(candidate, realpath, windows, allowMissing = true) {
       return joinCanonicalSegments(canonical, segments, windows);
     } catch (error) {
       if (!allowMissing || !error || error.code !== 'ENOENT') return null;
-      const pathApi = windows ? path.win32 : path.posix;
       const parent = windows ? slashPath(pathApi.dirname(current)) : pathApi.dirname(current);
       if (parent === current) return null;
       const segment = pathApi.basename(current);
