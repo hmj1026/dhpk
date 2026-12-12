@@ -47,6 +47,9 @@ function stackSkillDestination(destination) {
 // them.  tests/directory-plugin-runtime.test.js proves the shipped tree never
 // requires one of these.
 const BUILD_ONLY_FILES = Object.freeze([
+  // The command facade and workspace inventory CLI require a source checkout;
+  // neither is a Host runtime entry in the Plugin packages.
+  'bin/dhpk', 'scripts/lib/agent-safety-policy-loader.js', 'scripts/lib/dhpk-check-paths.js',
   'scripts/agy-adapt-agents.js', 'scripts/check-cross-cli-drift.sh', 'scripts/check-portability.sh',
   'scripts/gen-codex-agents.js', 'scripts/dhpk-distribution.js',
   'scripts/lib/python-import-closure.js', 'scripts/lib/python-import-closure.py',

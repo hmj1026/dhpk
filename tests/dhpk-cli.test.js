@@ -15,8 +15,16 @@ const CLI = path.join(ROOT, 'bin', 'dhpk');
 const HOOK_MANIFEST = path.join(ROOT, '.pre-commit-hooks.yaml');
 const INTEGRATIONS_DOC = path.join(ROOT, 'docs', 'integrations', 'module-check.md');
 const USAGE = 'usage: dhpk <distribution|harness|install|check> [args...]\n'
+  + '       dhpk check paths [--workspace DIR] [--history] [--json]\n'
   + '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)\n'
-  + '       dhpk <--version|--help>\n';
+  + '       dhpk <--version|--help>\n'
+  + '       Other layers should rely only on the default full repository scan.\n'
+  + '       --workspace DIR selects a diagnostic subtree scan. Paths are repository-relative.\n'
+  + "       --history adds file names reachable from local refs and HEAD in a full clone under today's policy.\n"
+  + '       It ignores replacement refs and skips historical symlinks. Committed targets use their own paths.\n'
+  + '       It makes no claims about file contents, unfetched or unreachable objects, or files created later.\n'
+  + '       Shallow history, grafts or resource limits cause exit 2.\n'
+  + '       --json emits { "paths": [...] } with sorted repository-relative path strings.\n';
 
 function invoke(args, cwd = ROOT) {
   return spawnSync('bash', [CLI, ...args], {

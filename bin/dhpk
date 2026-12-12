@@ -14,8 +14,16 @@ SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 
 usage() {
   printf '%s\n' 'usage: dhpk <distribution|harness|install|check> [args...]'
+  printf '%s\n' '       dhpk check paths [--workspace DIR] [--history] [--json]'
   printf '%s\n' '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)'
   printf '%s\n' '       dhpk <--version|--help>'
+  printf '%s\n' '       Other layers should rely only on the default full repository scan.'
+  printf '%s\n' '       --workspace DIR selects a diagnostic subtree scan. Paths are repository-relative.'
+  printf '%s\n' "       --history adds file names reachable from local refs and HEAD in a full clone under today's policy."
+  printf '%s\n' '       It ignores replacement refs and skips historical symlinks. Committed targets use their own paths.'
+  printf '%s\n' '       It makes no claims about file contents, unfetched or unreachable objects, or files created later.'
+  printf '%s\n' '       Shallow history, grafts or resource limits cause exit 2.'
+  printf '%s\n' '       --json emits { "paths": [...] } with sorted repository-relative path strings.'
 }
 
 check_module() {
@@ -24,10 +32,6 @@ check_module() {
   [ "$#" -gt 0 ] && shift
 
   case "$module" in
-    paths)
-      printf '%s\n' "dhpk check: 'paths' is reserved and is not a module id" >&2
-      return 2
-      ;;
     js|php-7.4|python|xcode-tooling) ;;
     *)
       printf 'dhpk check: unknown module %s\n' "${module:-<missing>}" >&2
@@ -144,6 +148,10 @@ case "${1:-}" in
     ;;
   check)
     shift
+    if [ "${1:-}" = paths ]; then
+      shift
+      exec node "$SCRIPT_DIR/../scripts/lib/dhpk-check-paths.js" "$@"
+    fi
     check_module "$@"
     exit $?
     ;;
