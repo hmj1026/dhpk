@@ -824,7 +824,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/agent-safety-policy.js",
-      "sha256": "e9c72afcf352f2dd9d7a0454a0247c62b7134d758bce4b834b5ce1294c97bb01"
+      "sha256": "087125925bf6175dd926b16a4b1df151e750f46eaffb5ba177f044019b7243a4"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/agy-path-contract.js",

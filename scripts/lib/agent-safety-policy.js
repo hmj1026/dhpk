@@ -104,7 +104,7 @@ function validateProfile(profile) {
         if (hostPath.includes('*') || hostPath.includes('{') || hostPath.includes('}')) {
           throw new TypeError(`profile resource '${resource}' must be a literal path`);
         }
-        const normalizedHostPath = slashPath(hostPath);
+        const normalizedHostPath = isWindowsAbsolute(hostPath) ? slashPath(hostPath) : hostPath;
         if (normalizedHostPath !== '~' && !normalizedHostPath.startsWith('~/') && !normalizeAbsolute(normalizedHostPath)) {
           throw new TypeError(`profile resource '${resource}' must be an absolute host path`);
         }
@@ -147,13 +147,17 @@ function slashPath(value) {
   return value.replace(/\\/g, '/');
 }
 
+function normalizeSeparators(value, windows) {
+  return windows ? slashPath(value) : value;
+}
+
 function isWindowsAbsolute(value) {
   const normalized = slashPath(value);
   return /^[A-Za-z]:\//.test(normalized) || /^\/\/(?![?.](?:\/|$))[^/]+\/[^/]+(?:\/|$)/.test(normalized);
 }
 
 function normalizeAbsolute(value) {
-  const normalizedInput = slashPath(value);
+  const normalizedInput = isWindowsAbsolute(value) ? slashPath(value) : value;
   if (isWindowsAbsolute(normalizedInput)) return slashPath(path.win32.normalize(normalizedInput));
   if (normalizedInput.startsWith('/')) return path.posix.normalize(normalizedInput);
   return null;
@@ -167,26 +171,28 @@ function expandHome(value, home) {
 
 function resolvePath(value, workspace, home) {
   if (typeof value !== 'string' || value.length === 0 || value.includes('\0')) return null;
-  const expanded = expandHome(slashPath(value), home);
-  if (isWindowsAbsolute(workspace) && (/^[A-Za-z]:(?!\/)/.test(expanded)
+  const windows = isWindowsAbsolute(workspace);
+  const expanded = expandHome(normalizeSeparators(value, windows), home);
+  if (windows && (/^[A-Za-z]:(?!\/)/.test(expanded)
     || /^\/(?!\/)/.test(expanded) || (expanded.startsWith('//') && !isWindowsAbsolute(expanded)))) {
     return null;
   }
   const absolute = normalizeAbsolute(expanded);
   if (absolute !== null) return absolute;
-  if (isWindowsAbsolute(workspace)) return slashPath(path.win32.resolve(workspace, expanded));
+  if (windows) return slashPath(path.win32.resolve(workspace, expanded));
   return path.posix.resolve(workspace, expanded);
 }
 
 function normalizePattern(value, workspace, home) {
-  const expanded = expandHome(value, home);
+  const windows = isWindowsAbsolute(workspace);
+  const expanded = expandHome(normalizeSeparators(value, windows), home);
   const absolute = normalizeAbsolute(expanded);
   const resolved = absolute === null
-    ? (isWindowsAbsolute(workspace)
+    ? (windows
       ? slashPath(path.win32.resolve(workspace, expanded))
       : path.posix.resolve(workspace, expanded))
     : absolute;
-  return slashPath(resolved);
+  return resolved;
 }
 
 function compileGlob(pattern) {
@@ -255,6 +261,31 @@ function allowedResourcePaths(policy, profile, agent, resourceNames) {
   return paths;
 }
 
+function canonicalizePath(candidate, realpath, windows) {
+  try {
+    const resolved = realpath(candidate);
+    if (typeof resolved !== 'string' || resolved.length === 0) return null;
+    const canonical = normalizeAbsolute(resolved);
+    if (!canonical || isWindowsAbsolute(canonical) !== windows) return null;
+    return canonical;
+  } catch (error) {
+    return null;
+  }
+}
+
+function canonicalizeResourcePaths(policy, profile, agent, workspace, home, realpath, windows) {
+  const paths = allowedResourcePaths(policy, profile, agent, ['state', 'token', 'cache']);
+  const canonicalPaths = [];
+  for (const resourcePath of paths) {
+    const absolute = resolvePath(resourcePath, workspace, home);
+    if (!absolute) return null;
+    const canonical = canonicalizePath(absolute, realpath, windows);
+    if (!canonical) return null;
+    canonicalPaths.push(canonical);
+  }
+  return canonicalPaths;
+}
+
 function deny(reason) {
   return { allowed: false, reason };
 }
@@ -302,48 +333,46 @@ function decide(input) {
   }
 
   if (typeof workspace !== 'string' || typeof home !== 'string') return deny('invalid-context');
-  const normalizedWorkspace = normalizeAbsolute(slashPath(workspace));
-  const normalizedHome = normalizeAbsolute(slashPath(home));
+  const normalizedWorkspace = normalizeAbsolute(workspace);
+  const normalizedHome = normalizeAbsolute(home);
+  const windows = isWindowsAbsolute(normalizedWorkspace || workspace);
   if (!normalizedWorkspace || !normalizedHome
-    || (isWindowsAbsolute(normalizedWorkspace) && !isWindowsAbsolute(normalizedHome))) {
+    || isWindowsAbsolute(normalizedHome) !== windows) {
     return deny('invalid-context');
   }
-  let candidate = resolvePath(requestedPath, normalizedWorkspace, normalizedHome);
-  if (!candidate) return deny('invalid-path');
-
-  if (op === 'write' && isWithin(normalizedWorkspace, candidate)
-    && relativePath(normalizedWorkspace, candidate) === '.agent-safety.json') {
-    return deny('policy-file-protected');
-  }
-
   if (typeof input.realpath !== 'function') return deny('missing-realpath-resolver');
-  try {
-    const resolved = input.realpath(candidate);
-    if (typeof resolved !== 'string' || resolved.length === 0) return deny('unresolvable-path');
-    const normalizedResolved = normalizeAbsolute(slashPath(resolved));
-    if (!normalizedResolved
-      || (isWindowsAbsolute(normalizedWorkspace) && !isWindowsAbsolute(normalizedResolved))) {
-      return deny('unresolvable-path');
-    }
-    candidate = resolvePath(normalizedResolved, normalizedWorkspace, normalizedHome);
-    if (!candidate) return deny('unresolvable-path');
-  } catch (error) {
-    return deny('unresolvable-path');
-  }
+  const canonicalWorkspace = canonicalizePath(normalizedWorkspace, input.realpath, windows);
+  if (!canonicalWorkspace) return deny('unresolvable-workspace');
+  const policyFilePath = resolvePath('.agent-safety.json', canonicalWorkspace, normalizedHome);
+  const canonicalPolicyFile = policyFilePath
+    ? canonicalizePath(policyFilePath, input.realpath, windows)
+    : null;
+  if (!canonicalPolicyFile) return deny('unresolvable-policy-file');
+  const requestedCandidate = resolvePath(requestedPath, canonicalWorkspace, normalizedHome);
+  if (!requestedCandidate) return deny('invalid-path');
+  const candidate = canonicalizePath(requestedCandidate, input.realpath, windows);
+  if (!candidate) return deny('unresolvable-path');
+  const resourcePaths = canonicalizeResourcePaths(
+    policy,
+    profile,
+    agent,
+    canonicalWorkspace,
+    normalizedHome,
+    input.realpath,
+    windows,
+  );
+  if (!resourcePaths) return deny('unresolvable-profile-resource');
 
-  const insideWorkspace = isWithin(normalizedWorkspace, candidate);
-  const relative = insideWorkspace ? relativePath(normalizedWorkspace, candidate) : null;
-  if (op === 'write' && relative === '.agent-safety.json') return deny('policy-file-protected');
+  if (op === 'write' && candidate === canonicalPolicyFile) return deny('policy-file-protected');
+  const insideWorkspace = isWithin(canonicalWorkspace, candidate);
+  const relative = insideWorkspace ? relativePath(canonicalWorkspace, candidate) : null;
   if (insideWorkspace && matchesAny(relative, policy.protected)) return deny('protected-path');
 
   if (op === 'read') {
     if (insideWorkspace) return allow('workspace-readable');
-    const readPatterns = policy.read.map((pattern) => normalizePattern(pattern, normalizedWorkspace, normalizedHome));
+    const readPatterns = policy.read.map((pattern) => normalizePattern(pattern, canonicalWorkspace, normalizedHome));
     if (!matchesAny(candidate, readPatterns)) return deny('outside-read-not-declared');
-    const resourcePaths = allowedResourcePaths(policy, profile, agent, ['state', 'token', 'cache']);
-    const mapped = resourcePaths
-      .map((resourcePath) => resolvePath(resourcePath, normalizedWorkspace, normalizedHome))
-      .some((resourcePath) => resourcePath !== null && isWithin(resourcePath, candidate));
+    const mapped = resourcePaths.some((resourcePath) => isWithin(resourcePath, candidate));
     return mapped ? allow('outside-read-profile-granted') : deny('outside-read-not-profile-granted');
   }
 
@@ -354,10 +383,7 @@ function decide(input) {
       : deny('workspace-write-not-declared');
   }
 
-  const resourcePaths = allowedResourcePaths(policy, profile, agent, ['state', 'token', 'cache']);
-  const mapped = resourcePaths
-    .map((resourcePath) => resolvePath(resourcePath, normalizedWorkspace, normalizedHome))
-    .some((resourcePath) => resourcePath !== null && isWithin(resourcePath, candidate));
+  const mapped = resourcePaths.some((resourcePath) => isWithin(resourcePath, candidate));
   return mapped ? allow('profile-resource-write') : deny('outside-write-not-profile-granted');
 }
 

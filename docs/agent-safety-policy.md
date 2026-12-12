@@ -118,6 +118,11 @@ MUST accept native path separators in operation inputs and normalize them to
 from the policy, profile, and operation request. A path that resolves outside
 the workspace MUST be treated as outside even if its input was relative.
 
+On POSIX, a backslash is a literal filename character; implementations MUST
+normalize only native path separators or MUST reject ambiguous backslash input.
+POSIX implementations MUST NOT translate `\` to `/`; Windows implementations
+may normalize both separators.
+
 Windows absolute paths MUST use either a drive-rooted form such as `C:/repo`
 or a UNC form such as `//server/share/repo`. This rule applies to the workspace,
 home, profile resource paths, absolute policy paths, operation paths, and
@@ -157,6 +162,15 @@ MUST receive a `realpath` function. It MUST receive the normalized absolute
 candidate and return its absolute canonical target. A missing resolver, a
 resolver error, or a non-absolute result MUST deny the operation. A process
 launcher MUST supply its operating system's canonicalization.
+
+Before any containment, protected-path, policy-file, or profile-resource
+comparison, an implementation MUST canonicalize the normalized absolute
+workspace root, requested path, repository policy file path, and each profile
+resource root it uses through the same resolver. The policy-file path is the
+canonical workspace root joined with `.agent-safety.json`. Implementations MUST
+canonicalize the workspace root before resolving relative requested paths, and
+MUST compare only the resulting canonical paths. Failure to canonicalize any
+required root MUST deny the decision.
 
 Protected matches take precedence over every allow. Implementations MUST
 evaluate a resolved target against `protected` before granting a read or

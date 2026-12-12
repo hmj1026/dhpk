@@ -59,4 +59,11 @@ test('spec defines the portable conformance fixture adapter contract', () => {
   assert.equal(normalizedSpecification.includes('If `realpaths` is omitted, unmapped candidates resolve to themselves; if `realpaths` is `null`, the adapter MUST omit `realpath`.'), true);
 });
 
+test('spec requires canonicalizing every compared path through one resolver', () => {
+  const specification = fs.readFileSync(path.join(__dirname, '..', 'docs', 'agent-safety-policy.md'), 'utf8');
+  const normalizedSpecification = specification.replace(/\s+/g, ' ');
+  assert.equal(normalizedSpecification.includes('Before any containment, protected-path, policy-file, or profile-resource comparison, an implementation MUST canonicalize the normalized absolute workspace root, requested path, repository policy file path, and each profile resource root it uses through the same resolver.'), true);
+  assert.equal(normalizedSpecification.includes('On POSIX, a backslash is a literal filename character; implementations MUST normalize only native path separators or MUST reject ambiguous backslash input.'), true);
+});
+
 run('agent-safety-policy');
