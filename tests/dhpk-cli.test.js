@@ -488,6 +488,69 @@ test('testDhpkCli_checkBadFromRefExitsTwo', () => {
   });
 });
 
+test('testDhpkCli_checkRejectsOptionLikeFromRefWithoutWritingGitOutput', () => {
+  withGitRepo((repo) => {
+    fs.writeFileSync(path.join(repo, 'README.md'), 'fixture\n');
+    runGit(repo, ['add', '--', 'README.md']);
+    runGit(repo, ['commit', '--quiet', '-m', 'initial']);
+
+    const injectedOutput = path.join(repo, 'git-injected-output.txt');
+    const result = invokeCheck([
+      'check', 'js', '--from-ref', `--output=${injectedOutput}`, '--to-ref', 'HEAD',
+    ], repo);
+    assert.ifError(result.error);
+    assert.strictEqual(fs.existsSync(injectedOutput), false, 'invalid refs must not write a git output file');
+    assert.strictEqual(result.status, 2, result.stderr);
+  });
+});
+
+test('testDhpkCli_checkRejectsOptionLikeToRef', () => {
+  withGitRepo((repo) => {
+    fs.writeFileSync(path.join(repo, 'README.md'), 'fixture\n');
+    runGit(repo, ['add', '--', 'README.md']);
+    runGit(repo, ['commit', '--quiet', '-m', 'initial']);
+
+    const injectedOutput = path.join(repo, 'git-injected-output.txt');
+    const result = invokeCheck([
+      'check', 'js', '--from-ref', 'HEAD', '--to-ref', `--output=${injectedOutput}`,
+    ], repo);
+    assert.ifError(result.error);
+    assert.strictEqual(fs.existsSync(injectedOutput), false, 'invalid refs must not write a git output file');
+    assert.strictEqual(result.status, 2, result.stderr);
+  });
+});
+
+test('testDhpkCli_checkNoMatchingChangesPassesWithEmptyPathsInPosixBash', () => {
+  withGitRepo((repo) => {
+    fs.writeFileSync(path.join(repo, 'README.md'), 'fixture\n');
+    runGit(repo, ['add', '--', 'README.md']);
+    runGit(repo, ['commit', '--quiet', '-m', 'initial']);
+    assert.strictEqual(runGit(repo, ['diff', '--name-only', 'HEAD', 'HEAD']), '');
+
+    const result = spawnSync('/bin/bash', ['--posix', CLI, 'check', 'js', '--from-ref', 'HEAD', '--to-ref', 'HEAD'], {
+      cwd: repo,
+      env: cleanCheckEnvironment(),
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    assert.ifError(result.error);
+    assert.strictEqual(result.status, 0, result.stderr);
+  });
+});
+
+test('testDhpkCli_ciRecipesFetchPinnedTagOrCommitWithoutBranchOnlyClone', () => {
+  const doc = fs.readFileSync(INTEGRATIONS_DOC, 'utf8');
+  const recipes = doc.split('```').filter((block) => block.includes('DHPK_REF:'));
+  assert.strictEqual(recipes.length, 2, 'expected GitHub/Gitea Actions and GitLab CI recipes');
+  for (const recipe of recipes) {
+    assert.ok(recipe.includes('set -euo pipefail'), 'CI recipe must fail closed');
+    assert.doesNotMatch(recipe, /git clone[^\n]*--branch/, 'CI recipe must support commit SHA pins');
+    assert.ok(recipe.includes('git init --quiet "$DHPK_ROOT"'), 'CI recipe must initialize the pinned checkout');
+    assert.ok(recipe.includes('git -C "$DHPK_ROOT" fetch --quiet --depth 1 origin "$DHPK_REF"'), 'CI recipe must fetch a tag or commit');
+    assert.ok(recipe.includes('git -C "$DHPK_ROOT" checkout --quiet --detach FETCH_HEAD'), 'CI recipe must check out the fetched revision');
+  }
+});
+
 test('testDhpkCli_ciRecipeCommandFailsTheJobForABadFromRef', () => {
   const doc = fs.readFileSync(INTEGRATIONS_DOC, 'utf8');
   const command = doc.split('\n').map((line) => line.trim()).find((line) => (

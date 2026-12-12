@@ -19,7 +19,7 @@ usage() {
 }
 
 check_module() {
-  local module="${1:-}" mode="" from_ref="" to_ref="" repo_root path_file hook_path check_function path check_status=0
+  local module="${1:-}" mode="" from_ref="" to_ref="" from_sha="" to_sha="" repo_root path_file hook_path check_function path check_status=0
   local -a paths=()
   [ "$#" -gt 0 ] && shift
 
@@ -51,6 +51,30 @@ check_module() {
     printf '%s\n' 'dhpk check: current directory is not inside a git repository' >&2
     return 2
   }
+
+  if [ "$mode" = 'refs' ]; then
+    case "$from_ref" in
+      -*)
+        printf '%s\n' 'dhpk check: from ref must not start with -' >&2
+        return 2
+        ;;
+    esac
+    case "$to_ref" in
+      -*)
+        printf '%s\n' 'dhpk check: to ref must not start with -' >&2
+        return 2
+        ;;
+    esac
+    from_sha="$(git -C "$repo_root" rev-parse --verify --end-of-options "${from_ref}^{commit}" 2>/dev/null)" || {
+      printf 'dhpk check: invalid from ref %s\n' "$from_ref" >&2
+      return 2
+    }
+    to_sha="$(git -C "$repo_root" rev-parse --verify --end-of-options "${to_ref}^{commit}" 2>/dev/null)" || {
+      printf 'dhpk check: invalid to ref %s\n' "$to_ref" >&2
+      return 2
+    }
+  fi
+
   path_file="$(mktemp "${TMPDIR:-/tmp}/dhpk-check.XXXXXX")" || {
     printf '%s\n' 'dhpk check: could not create a temporary path list' >&2
     return 2
@@ -62,7 +86,7 @@ check_module() {
       printf '%s\n' 'dhpk check: could not list staged paths' >&2
       return 2
     fi
-  elif ! git -C "$repo_root" diff --name-only -z --diff-filter=ACMRT "$from_ref" "$to_ref" > "$path_file"; then
+  elif ! git -C "$repo_root" diff --name-only -z --diff-filter=ACMRT "$from_sha" "$to_sha" > "$path_file"; then
     rm -f "$path_file" || true
     printf '%s\n' "dhpk check: could not list paths between '$from_ref' and '$to_ref'" >&2
     return 2
@@ -96,7 +120,7 @@ check_module() {
     printf 'dhpk check: could not load the %s module check\n' "$module" >&2
     return 2
   fi
-  if "$check_function" "$repo_root" "${paths[@]}"; then
+  if "$check_function" "$repo_root" ${paths[@]+"${paths[@]}"}; then
     return 0
   else
     check_status=$?

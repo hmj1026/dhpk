@@ -77,7 +77,10 @@ jobs:
           set -euo pipefail
           DHPK_ROOT="$(mktemp -d)"
           trap 'rm -rf "$DHPK_ROOT"' EXIT
-          git clone --depth 1 --branch "$DHPK_REF" https://github.com/hmj1026/dhpk "$DHPK_ROOT"
+          git init --quiet "$DHPK_ROOT"
+          git -C "$DHPK_ROOT" remote add origin https://github.com/hmj1026/dhpk
+          git -C "$DHPK_ROOT" fetch --quiet --depth 1 origin "$DHPK_REF"
+          git -C "$DHPK_ROOT" checkout --quiet --detach FETCH_HEAD
           for module in js php-7.4 python xcode-tooling; do
             "$DHPK_ROOT/bin/dhpk" check "$module" --from-ref "$BASE_SHA" --to-ref "$HEAD_SHA"
           done
@@ -114,7 +117,10 @@ module-checks:
       esac
       DHPK_ROOT="$(mktemp -d)"
       trap 'rm -rf "$DHPK_ROOT"' EXIT
-      git clone --depth 1 --branch "$DHPK_REF" https://github.com/hmj1026/dhpk "$DHPK_ROOT"
+      git init --quiet "$DHPK_ROOT"
+      git -C "$DHPK_ROOT" remote add origin https://github.com/hmj1026/dhpk
+      git -C "$DHPK_ROOT" fetch --quiet --depth 1 origin "$DHPK_REF"
+      git -C "$DHPK_ROOT" checkout --quiet --detach FETCH_HEAD
       for module in js php-7.4 python xcode-tooling; do
         "$DHPK_ROOT/bin/dhpk" check "$module" --from-ref "$BASE_SHA" --to-ref "$HEAD_SHA"
       done
