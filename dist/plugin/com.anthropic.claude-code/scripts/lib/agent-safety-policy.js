@@ -48,6 +48,14 @@ function validateRelativeGlob(pattern, label) {
   if (pattern.split('/').includes('..')) throw new TypeError(`${label} cannot escape the workspace`);
 }
 
+function validateWritablePattern(pattern, label) {
+  validateRelativeGlob(pattern, label);
+  if (pattern === '**') return;
+  if (!pattern.endsWith('/**')) throw new TypeError(`${label} must be a directory pattern ending in '/**'`);
+  const directory = pattern.slice(0, -3);
+  if (directory.includes('*')) throw new TypeError(`${label} directory prefix must not contain glob characters`);
+}
+
 function parseNetwork(value, label) {
   if (typeof value !== 'string' || value.length === 0 || /[\s/*?{}]/.test(value) || value.includes('://')) {
     throw new TypeError(`${label} must be a host with an optional port`);
@@ -120,7 +128,8 @@ function loadPolicy(obj) {
   if (obj.version !== 1) throw new TypeError('policy version must be 1');
   for (const key of POLICY_KEYS.slice(1, 4)) {
     assertArray(obj[key], `policy.${key}`, (entry) => {
-      if (key === 'writable' || key === 'protected') validateRelativeGlob(entry, `policy.${key} entry`);
+      if (key === 'writable') validateWritablePattern(entry, `policy.${key} entry`);
+      else if (key === 'protected') validateRelativeGlob(entry, `policy.${key} entry`);
       else validateGlob(entry, `policy.${key} entry`);
     });
   }

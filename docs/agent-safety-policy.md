@@ -36,7 +36,7 @@ The policy object has exactly these fields:
 {
   "version": 1,
   "protected": [".env", "**/*.pem"],
-  "writable": ["src/**", "tests/*.test.js"],
+  "writable": ["src/**", "tests/**"],
   "read": ["~/shared-data/**", "../build-cache/**"],
   "network": ["api.example.com:443"],
   "env": ["LANG", "TZ"],
@@ -46,9 +46,13 @@ The policy object has exactly these fields:
 
 - `protected` is a list of workspace-relative path globs. A matching path MUST
   be denied for both reads and writes.
-- `writable` is a list of workspace-relative path globs. A write inside the
+- `writable` is a list of workspace-relative directory patterns. Each entry
+  MUST have the form `<dir>/**`, where `<dir>` contains no glob characters, or
+  be `**` to cover the whole workspace. Any other `writable` entry MUST make
+  the policy invalid, and `loadPolicy` MUST reject it. A write inside the
   workspace MUST be denied unless it matches this list. The policy file
   `.agent-safety.json` remains unwritable regardless of this list.
+- `protected` and `read` entries retain the full glob dialect described below.
 - `read` is a list of path globs for additional reads outside the workspace.
   Such a read is allowed only when it also falls inside a profile-mapped
   resource for the current agent and an enabled capability. Outside reads MUST
