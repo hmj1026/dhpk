@@ -633,7 +633,13 @@ class GitAdapter:
 
     @staticmethod
     def _reads(subcommand, kinds, effects, operands):
-        if subcommand in ('grep', 'blame'):
+        if subcommand == 'grep':
+            # (#1902) Judge --no-index/--untracked count and list reads through the git adapter;
+            # keep other count/list git grep shapes on the develop path.
+            if any(key in ('--no-index', '--untracked') for _, key, *_ in effects):
+                return True
+            return NAMES not in kinds or CONTENT in kinds
+        if subcommand == 'blame':
             return NAMES not in kinds or CONTENT in kinds
         if subcommand == 'cat-file':
             if CONTENT in kinds:
