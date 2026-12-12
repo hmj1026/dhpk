@@ -51,9 +51,11 @@ pre-commit:
       run: '"$DHPK_ROOT/bin/dhpk" check xcode-tooling --staged'
 ```
 
+In both staged and ref modes, a missing dependency or tool that skips an applicable check returns `2`. PreToolUse still warns and continues. The CI examples assume a project with npm and Composer lockfiles and a Python requirements file including the check tools. Adapt the install commands and module list to your project. Use a macOS runner with Xcode and the required simulator for iOS projects.
+
 ## GitHub Actions and Gitea Actions
 
-The shared workflow syntax below uses the `github` event context. Gitea Actions exposes the corresponding `github.*` context aliases for the same pull request base and head SHAs. Fetch full history before invoking the checks so those refs are available locally.
+Use the pull request base SHA from the `github` event context and fetch full history. Check out the merge candidate on your runner. Resolve the upper ref from that checkout so the selected paths match the files the tools read.
 
 ```yaml
 name: Module checks
@@ -72,9 +74,15 @@ jobs:
         env:
           DHPK_REF: <dhpk-tag-or-commit-sha>
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYTHON_RUNNER: ""
         run: |
           set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          npm ci
+          composer install --no-interaction
+          python3 -m venv .venv
+          source .venv/bin/activate
+          python3 -m pip install -r requirements.txt
           DHPK_ROOT="$(mktemp -d)"
           trap 'rm -rf "$DHPK_ROOT"' EXIT
           git init --quiet "$DHPK_ROOT"
@@ -104,17 +112,22 @@ module-checks:
       case "$CI_MERGE_REQUEST_EVENT_TYPE" in
         detached)
           BASE_SHA="$CI_MERGE_REQUEST_DIFF_BASE_SHA"
-          HEAD_SHA="$CI_COMMIT_SHA"
           ;;
         merged_result)
           BASE_SHA="$CI_MERGE_REQUEST_TARGET_BRANCH_SHA"
-          HEAD_SHA="$CI_COMMIT_SHA"
           ;;
         *)
           echo "Unsupported merge request pipeline type: $CI_MERGE_REQUEST_EVENT_TYPE" >&2
           exit 2
           ;;
       esac
+      HEAD_SHA="$(git rev-parse HEAD)"
+      npm ci
+      composer install --no-interaction
+      python3 -m venv .venv
+      source .venv/bin/activate
+      python3 -m pip install -r requirements.txt
+      export PYTHON_RUNNER=""
       DHPK_ROOT="$(mktemp -d)"
       trap 'rm -rf "$DHPK_ROOT"' EXIT
       git init --quiet "$DHPK_ROOT"
