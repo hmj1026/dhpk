@@ -32,7 +32,13 @@ Load references on demand:
 | `xcode_scheme` | `""` (auto-detect / skip test gate) | pre-commit hook |
 | `xcode_destination` | `""` (test step auto-picks first available simulator; build always uses generic) | pre-commit hook |
 | `swift_build_skip_tests` | `false` | pre-commit hook (build only, no tests) |
+| `swift_test_only` | `""` | pre-commit hook (comma-separated test identifiers to run) |
+| `swift_test_skip` | `""` | pre-commit hook (comma-separated test identifiers to skip) |
 | `swift_build_receipt` | `""` | Optional consumer-written Pass Receipt JSON path; relative to each commit root or absolute |
+
+Test identifiers may contain letters, digits, `_`, `.`, `/`, and `-`, and may
+not start with `-`. The hook passes these filters to either `xcodebuild test`
+or `swift test` and rejects invalid entries before building.
 
 ## Core rules
 

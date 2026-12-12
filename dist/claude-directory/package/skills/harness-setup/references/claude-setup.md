@@ -150,7 +150,8 @@ logical step. Do not ask these questions in free-form prose:
 Write the resolved values under the existing local settings/userConfig shape,
 preserving unrelated settings. `modules` and the module tool settings
 (`js_*`, `python_*`, `ruff_bin`, `pyright_bin`, `mypy_bin`, `xcode_*`,
-`swift_build_skip_tests`, `php_cs_fixer_bin`, `phpstan_bin`, `psalm_bin`) go
+`swift_build_skip_tests`, `swift_test_only`, `swift_test_skip`,
+`php_cs_fixer_bin`, `phpstan_bin`, `psalm_bin`) go
 under `pluginConfigs["dhpk-stacks@dhpk"].options`; every other option stays under
 `dhpk@dhpk`. Show a before/after diff. Module changes need the normal Claude
 plugin reload (`/plugin configure dhpk-stacks@dhpk` or the documented terminal

@@ -261,6 +261,8 @@ test('Swift gate runs for ASCII, non-ASCII, and newline package files', () => {
         const res = runModule(HOOKS.swift, repo, logPath, {
           PATH: `${bin}:${process.env.PATH}`,
           CLAUDE_PLUGIN_OPTION_SWIFT_BUILD_SKIP_TESTS: 'true',
+          CLAUDE_PLUGIN_OPTION_SWIFT_TEST_ONLY: 'UnitTests',
+          CLAUDE_PLUGIN_OPTION_SWIFT_TEST_SKIP: 'UITests',
         });
         assert.strictEqual(res.status, 2, `${JSON.stringify(rel)} ${res.status} ${res.stderr}`);
         spawnSync('git', ['rm', '-q', '--cached', '--pathspec-from-file=-', '--pathspec-file-nul'], {

@@ -120,6 +120,18 @@
       "description": "When true, modules/xcode-tooling/hooks/pre-commit-swift-build.sh runs build only (no `xcodebuild test` / `swift test`). Default false (build + test).",
       "default": false
     },
+    "swift_test_only": {
+      "type": "string",
+      "title": "Swift test targets to run",
+      "description": "Comma-separated test identifiers to run in the Swift pre-commit gate. Each entry may contain letters, digits, _, ., /, or - and may not start with -. Empty runs all tests.",
+      "default": ""
+    },
+    "swift_test_skip": {
+      "type": "string",
+      "title": "Swift test targets to skip",
+      "description": "Comma-separated test identifiers to skip in the Swift pre-commit gate. Each entry may contain letters, digits, _, ., /, or - and may not start with -. Empty skips no tests.",
+      "default": ""
+    },
     "php_cs_fixer_bin": {
       "type": "string",
       "title": "php-cs-fixer binary path",

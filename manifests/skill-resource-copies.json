@@ -400,7 +400,7 @@
     "skills/swift/references/xcodebuild-spm.md": {
       "skill_id": "swift",
       "source": "modules/xcode-tooling/references/xcodebuild-spm.md",
-      "sha256": "sha256:4d4fe6561fbf37a16566d3262db55f746865100429b59fab3b9a327e96591608",
+      "sha256": "sha256:205adf2448e327cc0411647d179b481fb2d50cc6d8bfe1698532a9c105e3bfb9",
       "mode": "0644"
     },
     "skills/swift/references/xctest-bridging.md": {

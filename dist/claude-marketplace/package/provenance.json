@@ -1448,7 +1448,7 @@
       "sourcePath": "skills/swift/references/build.md",
       "destination": "skills/flow-drive/references/swift/references/build.md",
       "kind": "branch",
-      "sha256": "58c9ce0b776971c9c35b6d813db6c4093dd1ada92a818ed72bbbaba225e7d890"
+      "sha256": "e5b96c71625d3f5ec92f80c4d2c9eeb17d33dc0fae2379bc4a15b216651a5762"
     },
     {
       "skillId": "swift",
@@ -1664,7 +1664,7 @@
       "sourcePath": "skills/swift/references/xcodebuild-spm.md",
       "destination": "skills/flow-drive/references/swift/references/xcodebuild-spm.md",
       "kind": "branch",
-      "sha256": "4d4fe6561fbf37a16566d3262db55f746865100429b59fab3b9a327e96591608"
+      "sha256": "205adf2448e327cc0411647d179b481fb2d50cc6d8bfe1698532a9c105e3bfb9"
     },
     {
       "skillId": "swift",
@@ -2592,7 +2592,7 @@
       "sourcePath": "skills/harness-setup/references/claude-setup.md",
       "destination": "skills/harness-setup/references/claude-setup.md",
       "kind": "entry",
-      "sha256": "2c376564964d1deb9b524eac33e3d058144604bf3c42919c53d4abcb47344ae3"
+      "sha256": "a0196f58f47ce04680a345422190a7d40a8cf35783f50cec1f93096a894094c8"
     },
     {
       "skillId": "harness-setup",

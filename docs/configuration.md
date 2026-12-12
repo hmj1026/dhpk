@@ -279,7 +279,7 @@ This is about the standalone Codex CLI dual-track sync (`codex/agents/` → `.co
 
 ## Stack modules
 
-Stack modules and the stack skills (`swift`, `php`, `laravel`, `yii1`, `js-static-checks`, `python`, `react`, `nextjs`) ship in the `dhpk-stacks` plugin, which requires the core `dhpk` plugin (Claude Code installs core for you). Core works without `dhpk-stacks`; install it to get the stack skills. `dhpk-stacks` owns `modules` and every module tool setting in this section and the language sections below (`js_*`, `python_*`, `ruff_bin`, `pyright_bin`, `mypy_bin`, `xcode_*`, `swift_build_receipt`, `swift_build_skip_tests`, `php_cs_fixer_bin`, `phpstan_bin`, `psalm_bin`); set them under `pluginConfigs["dhpk-stacks@dhpk"].options`.
+Stack modules and the stack skills (`swift`, `php`, `laravel`, `yii1`, `js-static-checks`, `python`, `react`, `nextjs`) ship in the `dhpk-stacks` plugin, which requires the core `dhpk` plugin (Claude Code installs core for you). Core works without `dhpk-stacks`; install it to get the stack skills. `dhpk-stacks` owns `modules` and every module tool setting in this section and the language sections below (`js_*`, `python_*`, `ruff_bin`, `pyright_bin`, `mypy_bin`, `xcode_*`, `swift_build_receipt`, `swift_build_skip_tests`, `swift_test_only`, `swift_test_skip`, `php_cs_fixer_bin`, `phpstan_bin`, `psalm_bin`); set them under `pluginConfigs["dhpk-stacks@dhpk"].options`.
 
 **Migrating from dhpk 0.78 or earlier:** run `/plugin install dhpk-stacks@dhpk`, then move your `modules` value (and module tool settings) from the `dhpk` plugin config to `dhpk-stacks`. A leftover `pluginConfigs["dhpk@dhpk"].options.modules` in a project is still read as a fallback, and the `dhpk-stacks` value wins when both exist. `/dhpk:harness-setup` detects your stack and tells you when `dhpk-stacks` is missing.
 
@@ -338,6 +338,8 @@ Stack modules and the stack skills (`swift`, `php`, `laravel`, `yii1`, `js-stati
 | `swift_build_receipt` | string | `""` | relative or absolute JSON path | Optional consumer-written Pass Receipt. The hook skips build and tests only for a plain `git commit` with no unstaged tracked change, when schema is `dhpk.swift-build-receipt.v1`, verdict is `PASS`, and `tree` matches `git write-tree` in the commit root. Relative paths resolve from that root. |
 | `xcode_destination` | string | `""` | e.g. `platform=iOS Simulator,name=iPhone 17` | `-destination` for the *test* step of the pre-commit gate. The *build* step always uses a device-name-free generic destination so it never goes stale. Empty auto-picks the first available simulator. |
 | `swift_build_skip_tests` | boolean | `false` | — | When `true`, the Swift pre-commit gate builds only (no `xcodebuild test` / `swift test`). |
+| `swift_test_only` | string | `""` | comma-separated test identifiers | Run only these targets in the Swift pre-commit test phase. |
+| `swift_test_skip` | string | `""` | comma-separated test identifiers | Skip these targets in the Swift pre-commit test phase. Each identifier uses letters, digits, `_`, `.`, `/`, or `-` and cannot start with `-`. |
 
 ## Worked examples
 
