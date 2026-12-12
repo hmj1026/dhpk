@@ -36,13 +36,19 @@ reads on all four. Cursor's sandbox does not restrict reads, and its
 ## Decision
 
 Agent safety is enforced by mechanisms that act on what a process does, at
-layers every host shares, and not by parsing command text. The layers, from
-the most host-independent:
+layers every host shares, and not by parsing command text. No layer may
+depend on one agent, IDE, orchestrator or terminal tool: each works for any
+process an agent runs, whatever started it. Host-specific configuration is
+allowed only as an optional supplement (layer 4). The layers, from the most
+host-independent:
 
-1. **Secrets absent from agent-readable paths.** Agent worktrees carry no
-   secrets: orca's `.worktreeinclude` already omits `.env`. Consumer guidance
-   keeps secrets out of the checkout and injects them at run time from a
-   secret store.
+1. **Secrets absent from agent-readable paths.** Any workspace an agent works
+   in, a checkout or a worktree made by any tool, carries no secret files.
+   Secrets live in a secret store or outside the workspace and are injected at
+   run time into the processes that need them. A dhpk check (a
+   `bin/dhpk` subcommand runnable from any shell or CI) reports Protected
+   Paths found in a workspace, so the rule does not rely on how the workspace
+   was created.
 2. **Commit policy enforced by git and the server.** Module checks move into a
    tracked, host-neutral git hook script. An explicit `dhpk setup` step
    installs it and chains any existing hook (husky, the pre-commit framework,
@@ -50,18 +56,28 @@ the most host-independent:
    (pull request required, no non-fast-forward push on develop, main and
    release branches) and the required CI check are the authority. A local
    `--no-verify` then cannot land a change.
-3. **OS confinement from a dhpk launcher.** A launcher wraps each CLI agent
-   process from one policy: bubblewrap on Linux and WSL, `sandbox-exec` on
-   macOS. It allows writes only to the worktree, temp, and the agent's own
-   state and caches. It mounts only the running agent's own auth token, gives
-   `git push` an `ssh-agent` socket instead of key files, and gives `gh` a
-   scoped token. It does not mount other credentials or project `.env` files.
-4. **Host sandboxes as projections of the same policy.** The existing
-   generators write the policy into each host's native configuration: Claude
-   Code `sandbox.filesystem.denyRead`, Codex `workspace-write` with exec
-   rules, Cursor `sandbox.json` with `failClosed` hooks, and the AGY terminal
-   sandbox with `permissions.deny`. These supplement layer 3. They are the
-   only confinement for IDE-embedded agents, which a launcher cannot wrap.
+3. **OS confinement of the agent process, from one policy.** Two
+   tool-neutral forms share the same policy file:
+   - A generic launcher, `bin/dhpk run -- <command>`, wraps any command: any
+     agent CLI, a script, or an interactive shell. It uses bubblewrap on
+     Linux and WSL and `sandbox-exec` on macOS. It knows nothing about which
+     agent it runs; per-agent needs (its own state directory and auth token)
+     are plain policy entries.
+   - A dev container (the open Development Container specification) for
+     agents embedded in an IDE, which a launcher cannot wrap. Any IDE that
+     supports the specification opens the workspace inside it.
+
+   Both allow writes only to the workspace, temp, and declared state and
+   cache paths. They mount only the declared auth token of the agent in use,
+   give `git push` an `ssh-agent` socket instead of key files, and give `gh`
+   a scoped token. Other credentials and project `.env` files are not
+   mounted.
+4. **Host sandboxes as optional projections of the same policy.** Where a
+   host has its own sandbox, the existing generators may write the policy
+   into it, for example Claude Code `sandbox.filesystem.denyRead`, Codex
+   `workspace-write` with exec rules, Cursor `sandbox.json`, or the AGY
+   terminal sandbox. This is defence in depth only. A host without a
+   projection still gets layers 1 to 3.
 5. **A literal tripwire.** The text guards shrink to a few literal checks,
    such as `--no-verify` and `rm -rf /`, with no shell parsing. The fate of
    the existing parser code is decided after layers 1 to 4 are proven.
@@ -75,9 +91,12 @@ and the #1665 follow-ups stay paused.
 - A credential read or a write outside the workspace fails in the kernel
   however the command is written, so the bypass and false-block trade-off of
   text parsing ends.
-- The protection is the same on every host that runs through the launcher.
-  IDE-embedded agents get the host sandbox only, which is weaker on Cursor for
-  reads.
+- The protection is the same for every agent, IDE and orchestrator, because
+  it sits in the workspace contents, git, the server and the OS process, not
+  in any one tool. A new host needs no dhpk change to be covered by layers 1
+  to 3.
+- An agent run outside both the launcher and a dev container gets layers 1
+  and 2 only. The dhpk check can report that state, but cannot force it.
 - `git push` and `gh` need deliberate credential plumbing: an `ssh-agent`
   socket and a scoped token. A tool that writes outside the worktree needs an
   explicit writable path in the policy.
