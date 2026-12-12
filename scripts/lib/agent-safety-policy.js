@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const net = require('node:net');
 
 const POLICY_KEYS = ['version', 'protected', 'writable', 'read', 'network', 'env', 'capabilities'];
 const PROFILE_KEYS = ['version', 'network', 'env', 'capabilities'];
@@ -33,6 +34,7 @@ function assertArray(value, label, validateEntry) {
 
 function validateGlob(pattern, label) {
   if (pattern.includes('\\')) throw new TypeError(`${label} must use '/' path separators`);
+  if (pattern.endsWith('/')) throw new TypeError(`${label} must not end with '/'`);
   if (/[{}]/.test(pattern)) throw new TypeError(`${label} cannot use brace expansion`);
   if (/[!@+?*]\(/.test(pattern)) throw new TypeError(`${label} cannot use extglob`);
   if (/\*{3,}/.test(pattern)) throw new TypeError(`${label} has an unsupported star sequence`);
@@ -55,7 +57,7 @@ function parseNetwork(value, label) {
   let portText;
   if (value.startsWith('[')) {
     const match = /^\[([0-9A-Fa-f:.]+)\](?::([0-9]+))?$/.exec(value);
-    if (!match || !match[1].includes(':')) throw new TypeError(`${label} has an invalid host`);
+    if (!match || !net.isIPv6(match[1])) throw new TypeError(`${label} has an invalid host`);
     host = `[${match[1].toLowerCase()}]`;
     portText = match[2];
   } else {
@@ -146,7 +148,8 @@ function slashPath(value) {
 }
 
 function isWindowsAbsolute(value) {
-  return /^[A-Za-z]:\//.test(value) || value.startsWith('//');
+  const normalized = slashPath(value);
+  return /^[A-Za-z]:\//.test(normalized) || /^\/\/(?![?.](?:\/|$))[^/]+\/[^/]+(?:\/|$)/.test(normalized);
 }
 
 function normalizeAbsolute(value) {
@@ -165,6 +168,10 @@ function expandHome(value, home) {
 function resolvePath(value, workspace, home) {
   if (typeof value !== 'string' || value.length === 0 || value.includes('\0')) return null;
   const expanded = expandHome(slashPath(value), home);
+  if (isWindowsAbsolute(workspace) && (/^[A-Za-z]:(?!\/)/.test(expanded)
+    || /^\/(?!\/)/.test(expanded) || (expanded.startsWith('//') && !isWindowsAbsolute(expanded)))) {
+    return null;
+  }
   const absolute = normalizeAbsolute(expanded);
   if (absolute !== null) return absolute;
   if (isWindowsAbsolute(workspace)) return slashPath(path.win32.resolve(workspace, expanded));
@@ -190,6 +197,9 @@ function compileGlob(pattern) {
       if (pattern[index + 2] === '/') {
         source += '(?:.*/)?';
         index += 2;
+      } else if (index + 2 === pattern.length && source.endsWith('/')) {
+        source = `${source.slice(0, -1)}(?:/.*)?`;
+        index += 1;
       } else {
         source += '.*';
         index += 1;
@@ -294,20 +304,31 @@ function decide(input) {
   if (typeof workspace !== 'string' || typeof home !== 'string') return deny('invalid-context');
   const normalizedWorkspace = normalizeAbsolute(slashPath(workspace));
   const normalizedHome = normalizeAbsolute(slashPath(home));
-  if (!normalizedWorkspace || !normalizedHome) return deny('invalid-context');
+  if (!normalizedWorkspace || !normalizedHome
+    || (isWindowsAbsolute(normalizedWorkspace) && !isWindowsAbsolute(normalizedHome))) {
+    return deny('invalid-context');
+  }
   let candidate = resolvePath(requestedPath, normalizedWorkspace, normalizedHome);
   if (!candidate) return deny('invalid-path');
 
-  if (input.realpath !== undefined) {
-    if (typeof input.realpath !== 'function') return deny('invalid-realpath-resolver');
-    try {
-      const resolved = input.realpath(candidate);
-      if (typeof resolved !== 'string' || resolved.length === 0) return deny('unresolvable-path');
-      candidate = resolvePath(resolved, normalizedWorkspace, normalizedHome);
-      if (!candidate) return deny('unresolvable-path');
-    } catch (error) {
+  if (op === 'write' && isWithin(normalizedWorkspace, candidate)
+    && relativePath(normalizedWorkspace, candidate) === '.agent-safety.json') {
+    return deny('policy-file-protected');
+  }
+
+  if (typeof input.realpath !== 'function') return deny('missing-realpath-resolver');
+  try {
+    const resolved = input.realpath(candidate);
+    if (typeof resolved !== 'string' || resolved.length === 0) return deny('unresolvable-path');
+    const normalizedResolved = normalizeAbsolute(slashPath(resolved));
+    if (!normalizedResolved
+      || (isWindowsAbsolute(normalizedWorkspace) && !isWindowsAbsolute(normalizedResolved))) {
       return deny('unresolvable-path');
     }
+    candidate = resolvePath(normalizedResolved, normalizedWorkspace, normalizedHome);
+    if (!candidate) return deny('unresolvable-path');
+  } catch (error) {
+    return deny('unresolvable-path');
   }
 
   const insideWorkspace = isWithin(normalizedWorkspace, candidate);

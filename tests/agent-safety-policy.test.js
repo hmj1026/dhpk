@@ -19,9 +19,9 @@ for (const entry of cases) {
     }
 
     assert.notEqual(entry.expected, 'invalid', 'expected loadPolicy to reject this policy');
-    const realpath = entry.realpaths
-      ? (candidate) => entry.realpaths[candidate] || candidate
-      : undefined;
+    const realpath = entry.realpaths === null
+      ? undefined
+      : (candidate) => entry.realpaths?.[candidate] || candidate;
     const result = decide({
       policy,
       profile: entry.profile,
@@ -37,5 +37,26 @@ for (const entry of cases) {
     assert.equal(typeof result.reason, 'string', 'decision must include a reason');
   });
 }
+
+test('spec explicitly denies empty or unmatched network destinations', () => {
+  const specification = fs.readFileSync(path.join(__dirname, '..', 'docs', 'agent-safety-policy.md'), 'utf8');
+  assert.equal(specification.includes('An empty repository or profile `network` list MUST deny every destination.'), true);
+  assert.equal(specification.includes('Any destination that does not match an entry in both lists MUST be denied.'), true);
+});
+
+test('spec defines Windows absolute and ambiguous path forms', () => {
+  const specification = fs.readFileSync(path.join(__dirname, '..', 'docs', 'agent-safety-policy.md'), 'utf8');
+  const normalizedSpecification = specification.replace(/\s+/g, ' ');
+  assert.equal(normalizedSpecification.includes('Windows absolute paths MUST use either a drive-rooted form such as `C:/repo` or a UNC form such as `//server/share/repo`.'), true);
+  assert.equal(normalizedSpecification.includes('Drive-relative and root-relative Windows paths MUST be rejected.'), true);
+});
+
+test('spec defines the portable conformance fixture adapter contract', () => {
+  const specification = fs.readFileSync(path.join(__dirname, '..', 'docs', 'agent-safety-policy.md'), 'utf8');
+  const normalizedSpecification = specification.replace(/\s+/g, ' ');
+  assert.equal(normalizedSpecification.includes('For `expected: "invalid"`, the adapter MUST require `loadPolicy(policy)` to reject.'), true);
+  assert.equal(normalizedSpecification.includes('For `expected: "allow"` or `"deny"`, the adapter MUST pass `policy`, `profile`, `workspace`, `home`, `op`, `path`, and optional `agent` to its implementation, then compare its boolean `allowed` result'), true);
+  assert.equal(normalizedSpecification.includes('If `realpaths` is omitted, unmapped candidates resolve to themselves; if `realpaths` is `null`, the adapter MUST omit `realpath`.'), true);
+});
 
 run('agent-safety-policy');

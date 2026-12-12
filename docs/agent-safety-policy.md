@@ -118,13 +118,27 @@ MUST accept native path separators in operation inputs and normalize them to
 from the policy, profile, and operation request. A path that resolves outside
 the workspace MUST be treated as outside even if its input was relative.
 
+Windows absolute paths MUST use either a drive-rooted form such as `C:/repo`
+or a UNC form such as `//server/share/repo`. This rule applies to the workspace,
+home, profile resource paths, absolute policy paths, operation paths, and
+canonical paths returned by `realpath`. Drive-relative and root-relative
+Windows paths MUST be rejected. Device namespace paths such as `//?/C:/repo`
+MUST also be rejected. A Windows relative path MUST NOT contain a drive or
+share prefix and MUST resolve from the workspace root.
+
 The glob dialect is deliberately small:
 
 - `*` matches zero or more characters within one path segment and MUST NOT
   match `/`.
-- `**` matches across path segments. A `**/` prefix MAY match zero or more
-  complete segments, so `**/*.pem` matches both `key.pem` and
-  `private/key.pem`.
+- `**` matches zero or more characters across path segments. A `**/` prefix
+  MUST match zero or more complete segments, including none, so `**/*.pem`
+  matches both `key.pem` and `private/key.pem`.
+- A terminal `/**` MUST match its base path and zero or more descendant
+  segments, so `secrets/**` matches `secrets`, `secrets/key`, and
+  `secrets/nested/key`.
+- A glob pattern MUST NOT end with `/`; an implementation MUST reject it.
+  Operation paths MUST have trailing separators removed during normalization
+  before matching.
 - Braces and extglobs are not supported. An implementation MUST reject a
   pattern containing brace expansion or extglob syntax.
 - All other characters are literal. `?` and bracket expressions are not
@@ -138,16 +152,20 @@ two differently cased names as equivalent.
 
 Implementations MUST resolve symlinks to their target before applying
 `protected`, `writable`, `read`, or profile-resource matching. If a path cannot
-be resolved, the operation MUST be denied. The resolver API in this
-specification accepts an injected `realpath` function so tests can supply this
-behavior deterministically; a process launcher MUST supply its operating
-system's canonicalization.
+be resolved, the operation MUST be denied. Every `read` or `write` decision
+MUST receive a `realpath` function. It MUST receive the normalized absolute
+candidate and return its absolute canonical target. A missing resolver, a
+resolver error, or a non-absolute result MUST deny the operation. A process
+launcher MUST supply its operating system's canonicalization.
 
 Protected matches take precedence over every allow. Implementations MUST
 evaluate a resolved target against `protected` before granting a read or
 write.
 
 ## Network and environment matching
+
+An empty repository or profile `network` list MUST deny every destination.
+Any destination that does not match an entry in both lists MUST be denied.
 
 A network entry is a DNS host, IPv4 address, or bracketed IPv6 address, with an
 optional decimal port from 1 through 65535. A host entry without a port allows
@@ -175,9 +193,11 @@ operation. Its supported operations are:
 - `env`: `path` is the environment variable name.
 
 The reference resolver is pure: it MUST NOT read the policy, profile,
-filesystem, or process environment. It MAY resolve symlinks only by calling a
-`realpath` function injected in the request. Implementations MUST keep policy
-loading outside any path the worker can change.
+filesystem, or process environment. Every `read` or `write` request MUST
+include the injected `realpath` function required above; the resolver MUST
+deny a request when it is missing or cannot resolve the candidate.
+Implementations MUST keep policy loading outside any path the worker can
+change.
 
 ## Conformance
 
@@ -187,5 +207,19 @@ or an equivalent suite implementing the same cases. The suite includes
 per-case synthetic realpath mappings so a runner can test symlink behavior
 without depending on its host filesystem. A second implementation MUST be
 able to run the suite without depending on any particular tool or project.
+
+The fixture is a JSON array, and an adapter MUST process every case. For
+`expected: "invalid"`, the adapter MUST require `loadPolicy(policy)` to reject.
+For `expected: "allow"` or `"deny"`, the adapter MUST pass `policy`, `profile`,
+`workspace`, `home`, `op`, `path`, and optional `agent` to its implementation,
+then compare its boolean `allowed` result with the expected value. Its decision
+result MUST also include a string `reason`.
+
+For path cases, the optional `realpaths` object maps normalized absolute
+candidates to absolute canonical targets. If `realpaths` is omitted, unmapped
+candidates resolve to themselves; if `realpaths` is `null`, the adapter MUST
+omit `realpath`. The adapter MUST NOT consult the host filesystem; these rules
+make the cases deterministic and let another implementation map fixture
+fields to its own API without depending on project-specific test code.
 
 One implementation of this specification is shipped by dhpk.
