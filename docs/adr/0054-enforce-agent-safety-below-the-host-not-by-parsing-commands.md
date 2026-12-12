@@ -36,11 +36,22 @@ reads on all four. Cursor's sandbox does not restrict reads, and its
 ## Decision
 
 Agent safety is enforced by mechanisms that act on what a process does, at
-layers every host shares, and not by parsing command text. No layer may
-depend on one agent, IDE, orchestrator or terminal tool: each works for any
-process an agent runs, whatever started it. Host-specific configuration is
-allowed only as an optional supplement (layer 4). The layers, from the most
-host-independent:
+layers every host shares, and not by parsing command text. The design is
+general-purpose:
+
+- No layer depends on one agent, IDE, orchestrator or terminal tool. Each
+  works for any process an agent runs, whatever started it.
+- No layer depends on one git platform or operating system. Each uses
+  primitives that every platform has: files and permissions, git hooks, server
+  branch protection plus CI, and OS process isolation or containers.
+- The policy is one documented, tool-neutral file in the repository: protected
+  paths, writable paths, credential mounts and network allowances. dhpk ships
+  a reference implementation, but any project or tool can enforce the same
+  file without dhpk.
+- Host-specific configuration is allowed only as an optional supplement
+  (layer 4).
+
+The layers, from the most host-independent:
 
 1. **Secrets absent from agent-readable paths.** Any workspace an agent works
    in, a checkout or a worktree made by any tool, carries no secret files.
@@ -52,9 +63,12 @@ host-independent:
 2. **Commit policy enforced by git and the server.** Module checks move into a
    tracked, host-neutral git hook script. An explicit `dhpk setup` step
    installs it and chains any existing hook (husky, the pre-commit framework,
-   `.git/hooks`) instead of overwriting `core.hooksPath`. The branch ruleset
-   (pull request required, no non-fast-forward push on develop, main and
-   release branches) and the required CI check are the authority. A local
+   `.git/hooks`) instead of overwriting `core.hooksPath`. The hook script is
+   plain shell with no dhpk runtime, so any repository can adopt it. The git
+   server's branch protection is the authority, with a pull or merge request
+   required, no non-fast-forward push on the integration and release
+   branches, and a required CI check. GitHub rulesets, GitLab protected
+   branches, and Gitea branch protection all provide this. A local
    `--no-verify` then cannot land a change.
 3. **OS confinement of the agent process, from one policy.** Two
    tool-neutral forms share the same policy file:
@@ -63,9 +77,13 @@ host-independent:
      Linux and WSL and `sandbox-exec` on macOS. It knows nothing about which
      agent it runs; per-agent needs (its own state directory and auth token)
      are plain policy entries.
-   - A dev container (the open Development Container specification) for
-     agents embedded in an IDE, which a launcher cannot wrap. Any IDE that
-     supports the specification opens the workspace inside it.
+   - A container, defined with the open Development Container
+     specification. It covers agents embedded in an IDE, which a launcher
+     cannot wrap, because any IDE that supports the specification opens the
+     workspace inside it. It also covers operating systems the launcher does
+     not, such as native Windows. Containers run on Linux, macOS and Windows,
+     so this is the form that works everywhere. The launcher is the
+     lightweight form where the OS supports it.
 
    Both allow writes only to the workspace, temp, and declared state and
    cache paths. They mount only the declared auth token of the agent in use,
