@@ -32,9 +32,9 @@ function writeFile(file, contents, mode = 0o644) {
   fs.chmodSync(file, mode);
 }
 
-function makeFixture() {
+function makeFixture(repoName = 'repo') {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-git-hooks-')));
-  const repo = path.join(root, 'repo');
+  const repo = path.join(root, repoName);
   const home = path.join(root, 'home');
   const env = {
     HOME: home,
@@ -58,8 +58,8 @@ function makeFixture() {
   return { root, repo, home, env };
 }
 
-function withFixture(callback) {
-  const fixture = makeFixture();
+function withFixture(callback, repoName = 'repo') {
+  const fixture = makeFixture(repoName);
   try {
     return callback(fixture);
   } finally {
@@ -135,6 +135,84 @@ test('a failing check identifies itself and prevents the commit', () => withFixt
   assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
   assert.match(`${res.stdout}\n${res.stderr}`, /30-failing-check/);
   assert.strictEqual(mustGit(repo, ['status', '--porcelain'], env).includes('src/rejected.txt'), true);
+}));
+
+test('runner rejects a symlinked checks directory before running an outside check', () => withFixture(({ repo, env, root }) => {
+  const outsideDir = path.join(root, 'outside-checks');
+  const marker = path.join(root, 'outside-check-ran');
+  writeFile(path.join(outsideDir, '10-outside'), hookScript('printf ran > "$OUTSIDE_MARKER"'), 0o755);
+  fs.mkdirSync(path.join(repo, '.githooks'), { recursive: true });
+  fs.symlinkSync(outsideDir, path.join(repo, '.githooks', 'pre-commit.d'), 'dir');
+  stage(repo, 'src/symlinked-directory.txt', env);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+
+  const res = commit(repo, { ...env, OUTSIDE_MARKER: marker });
+  assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.match(`${res.stdout}\n${res.stderr}`, /symlink|symbolic|unsafe/i);
+  assert.strictEqual(fs.existsSync(marker), false);
+}));
+
+test('runner rejects a symlinked check entry before running its outside target', () => withFixture(({ repo, env, root }) => {
+  const outside = path.join(root, 'outside-check');
+  const marker = path.join(root, 'outside-check-ran');
+  writeFile(outside, hookScript('printf ran > "$OUTSIDE_MARKER"'), 0o755);
+  const checkDir = path.join(repo, '.githooks', 'pre-commit.d');
+  fs.mkdirSync(checkDir, { recursive: true });
+  fs.symlinkSync(outside, path.join(checkDir, '10-outside'));
+  stage(repo, 'src/symlinked-entry.txt', env);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+
+  const res = commit(repo, { ...env, OUTSIDE_MARKER: marker });
+  assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.match(`${res.stdout}\n${res.stderr}`, /symlink|symbolic|unsafe/i);
+  assert.strictEqual(fs.existsSync(marker), false);
+}));
+
+test('runner rejects staged paths with newlines instead of splitting them for checks', () => withFixture(({ repo, env, root }) => {
+  const marker = path.join(root, 'check-ran');
+  const checkDir = path.join(repo, '.githooks', 'pre-commit.d');
+  writeFile(path.join(checkDir, '10-record'), hookScript('printf ran > "$CHECK_MARKER"'), 0o755);
+  stage(repo, 'src/file\nwith-newline.txt', env);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+
+  const res = commit(repo, { ...env, CHECK_MARKER: marker });
+  assert.notStrictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+  assert.match(`${res.stdout}\n${res.stderr}`, /newline|unsupported/i);
+  assert.strictEqual(fs.existsSync(marker), false);
+}));
+
+test('installer preserves a repository root ending in a newline', () => withFixture(({ repo, env }) => {
+  stage(repo, 'src/repository-path.txt', env);
+  const installed = install(repo, env);
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+
+  const res = commit(repo, env);
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+}, 'repo\n'));
+
+test('installer preserves a script directory ending in a newline', () => withFixture(({ repo, env }) => {
+  const hooksDir = path.join(repo, 'scripts', 'git-hooks');
+  const newlineHooksDir = `${hooksDir}\n`;
+  fs.renameSync(hooksDir, newlineHooksDir);
+  stage(repo, 'src/script-path.txt', env);
+
+  const installerPath = path.join(newlineHooksDir, 'install.sh');
+  const installed = spawnSync('sh', [installerPath, 'install'], {
+    cwd: repo,
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+    timeout: 15000,
+  });
+  assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
+  const configuredHooksPath = git(repo, ['config', '--local', '--get', 'core.hooksPath'], env);
+  assert.strictEqual(configuredHooksPath.status, 0, configuredHooksPath.stderr);
+  assert.strictEqual(configuredHooksPath.stdout, `${newlineHooksDir}\n`);
+
+  const res = commit(repo, env);
+  assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
 }));
 
 test('an existing default hook is chained, and its failure rejects commit while preserving args and stdin', () => withFixture(({ repo, env, root }) => {

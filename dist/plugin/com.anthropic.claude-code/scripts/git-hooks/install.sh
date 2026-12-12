@@ -19,16 +19,25 @@ case "$command" in
   *) usage ;;
 esac
 
-repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null && printf '.') || {
   printf '%s\n' 'agent-safety hook installer: run inside a git repository' >&2
   exit 1
 }
-cd "$repo_root"
+repo_root=${repo_root%.}
+repo_root=${repo_root%?}
 
-script_dir=$(CDPATH='' cd "$(dirname "$0")" && pwd -P) || {
+case "$0" in
+  */*) script_path=${0%/*} ;;
+  *) script_path=. ;;
+esac
+[ -n "$script_path" ] || script_path=/
+script_dir=$(CDPATH='' cd "$script_path" && pwd -P && printf '.') || {
   printf '%s\n' 'agent-safety hook installer: cannot resolve the runner directory' >&2
   exit 1
 }
+script_dir=${script_dir%.}
+script_dir=${script_dir%?}
+cd "$repo_root"
 runner=$script_dir/pre-commit
 [ -x "$runner" ] || {
   printf "agent-safety hook installer: runner is missing or not executable: '%s'\n" "$runner" >&2

@@ -2,10 +2,13 @@
 
 set -u
 
-repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null && printf '.') || {
   printf '%s\n' 'agent-safety pre-commit: cannot find the repository root' >&2
   exit 1
 }
+# The sentinel protects path newlines; remove it and Git's record newline.
+repo_root=${repo_root%.}
+repo_root=${repo_root%?}
 cd "$repo_root" || {
   printf '%s\n' 'agent-safety pre-commit: cannot enter the repository root' >&2
   exit 1
@@ -30,13 +33,41 @@ if ! tr '\000' '\n' < "$tmp_dir/staged.nul" > "$tmp_dir/staged.txt"; then
   printf '%s\n' 'agent-safety pre-commit: cannot convert the staged file list' >&2
   exit 1
 fi
+nul_count=$(tr -cd '\000' < "$tmp_dir/staged.nul" | wc -c | tr -d '[:space:]') || {
+  printf '%s\n' 'agent-safety pre-commit: cannot validate the staged file list' >&2
+  exit 1
+}
+line_count=$(wc -l < "$tmp_dir/staged.txt" | tr -d '[:space:]') || {
+  printf '%s\n' 'agent-safety pre-commit: cannot validate the converted file list' >&2
+  exit 1
+}
+if [ "$nul_count" -ne "$line_count" ]; then
+  printf '%s\n' 'agent-safety pre-commit: staged paths contain unsupported newline characters' >&2
+  exit 1
+fi
 
+reject_symlink() {
+  printf "agent-safety pre-commit: refusing symlink in check path '%s'\n" "$1" >&2
+  exit 1
+}
+
+hooks_parent=$repo_root/.githooks
 checks_dir=$repo_root/.githooks/pre-commit.d
+if [ -L "$hooks_parent" ]; then
+  reject_symlink "$hooks_parent"
+fi
+if [ -L "$checks_dir" ]; then
+  reject_symlink "$checks_dir"
+fi
 if [ -d "$checks_dir" ]; then
   if (
     LC_ALL=C
     export LC_ALL
     for check in "$checks_dir"/*; do
+      if [ -L "$check" ]; then
+        printf "agent-safety pre-commit: refusing symlink in check path '%s'\n" "$check" >&2
+        exit 1
+      fi
       [ -f "$check" ] && [ -x "$check" ] || continue
       if "$check" < "$tmp_dir/staged.txt"; then
         :
