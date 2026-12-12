@@ -823,6 +823,10 @@
       "sha256": "35d3f56b8a61d4315f0f77480bca7e72a08fcb1538264f09f914ac29e62cbbff"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/lib/agent-safety-policy.js",
+      "sha256": "01c0309bbea1fe4dd92d0bd8d10a253af2b995d52b24c99cc493cb4bf444b372"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/lib/agy-path-contract.js",
       "sha256": "63c5298e472ffc96a049cb7b27568019b1d8aa29d13320ee52016d2a8ee52be9"
     },
