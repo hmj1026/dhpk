@@ -548,15 +548,16 @@ check([
     ('git grep -l PAT -- src/a.js', v.ALLOW),
     ('git grep --count PAT -- src/a.js', v.ALLOW),
     ('git grep --files-with-matches PAT -- src/a.js', v.ALLOW),
-    ('git grep --name-only PAT -- src/a.js', v.ALLOW),
+    ('git grep --no-index --name-only PAT -- untracked.txt', v.ALLOW),
     ('git grep -L PAT -- src/a.js', v.ALLOW),
-    ('git grep --files-without-match PAT -- src/a.js', v.ALLOW),
+    ('git grep --no-index --files-without-match PAT -- untracked.txt', v.ALLOW),
     ('git grep -q PAT -- src/a.js', v.ALLOW),
-    ('git grep --quiet PAT -- src/a.js', v.ALLOW),
+    ('git grep --no-index --quiet PAT -- untracked.txt', v.ALLOW),
     ('git grep --no-index -c PAT -- untracked.txt', v.ALLOW),
     ("git grep --no-index -l -E 'a|b' -- untracked.txt", v.ALLOW),
     ('git -C %s grep -n --no-index -c PAT -- untracked.txt' % repo_dir, v.ALLOW),
     ('git grep -c PAT --no-index -- %s' % abs_file, v.ALLOW),
+    ('git grep --untracked -c PAT -- src/a.js', v.ALLOW),
     ('git grep -c PAT -- .env', v.PROTECTED),
     ('git grep -l PAT -- .env', v.PROTECTED),
     ('git grep -q PAT -- .env', v.PROTECTED),
@@ -565,11 +566,16 @@ check([
     ('git -C %s grep -n --no-index -c PAT -- .env' % repo_dir, v.PROTECTED),
     ('git grep -c PAT --no-index -- %s' % abs_env, v.PROTECTED),
     ('git grep --no-index -c PAT', v.RECURSIVE_UNPROVEN),
+    ('git grep --untracked -c PAT', v.RECURSIVE_UNPROVEN),
     ('git bisect run cat .env', v.PROTECTED),
     ("git submodule foreach 'cat .env'", v.PROTECTED),
+    # Option A regression rows pinning develop behavior for non---no-index/--untracked git grep
+    ('cd src && git grep -c PAT -- a.js', v.ALLOW),
+    ("git grep -l PAT -- '*.js'", v.ALLOW),
+    ('for r in main HEAD; do git grep -l PAT $r -- src; done', v.ALLOW),
 ], repo_dir)
 
-unsupported = analyze('git grep -c --bogus PAT -- src/a.js', [], repo_dir)
+unsupported = analyze('git grep --no-index -c --bogus PAT -- untracked.txt', [], repo_dir)
 assert unsupported.kind == v.UNSUPPORTED, unsupported
 assert 'git grep option' in unsupported.message(), unsupported.message()
 `);
