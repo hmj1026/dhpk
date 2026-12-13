@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { REQUIRED_FIELDS } = require('../scripts/maintainer/check-agent-brief');
 
 const skillDir = path.join(__dirname, '..', 'skills', 'issue-analyze');
 const distribution = JSON.parse(fs.readFileSync(path.join(skillDir, 'distribution.yaml'), 'utf8'));
@@ -70,6 +71,13 @@ test('intake posts no comment and comment modes cite the disclaimer rule', () =>
   for (const mode of ['clarify', 'brief', 'decline']) {
     assert.ok(/disclaimer line \(shared rule\)/.test(section(mode)), mode + ' disclaimer rule');
   }
+});
+
+test('brief template lists the required lint fields in order', () => {
+  const fields = Array.from(section('brief').matchAll(/^ +- \*\*([^*\n]+)\*\*/gm), (match) => match[1])
+    .filter((name) => name !== 'Why this cannot be delegated');
+  assert.ok(fields.length, 'missing field list in brief section');
+  assert.deepStrictEqual(fields, REQUIRED_FIELDS);
 });
 
 test('decline never closes the issue', () => {
