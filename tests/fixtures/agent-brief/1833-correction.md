@@ -16,3 +16,6 @@ This comment supersedes the brief where they differ:
   - [ ] When the fallback does not help, the script fails and says so.
   - [ ] An index-update failure does not trigger the fallback.
   - [ ] Proof on a hosted runner: with the Ubuntu apt source emptied before the install step, the job installs ripgrep through the fallback source.
+
+**Acceptance criteria, removed:**
+- none

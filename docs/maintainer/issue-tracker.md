@@ -15,7 +15,7 @@ dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; u
 
 ## Agent Brief fields
 
-Use `## Agent Brief: correction` for corrections and list any removed criteria under `**Acceptance criteria, removed:**` with one bullet per original checkbox, copying its text exactly.
+Every `## Agent Brief: correction` must include `**Acceptance criteria, removed:**` with one bullet per removed criterion or a single `- none`. Each removal must match a still-open checkbox from the original brief or an earlier correction.
 
 ```markdown
 **Category:**

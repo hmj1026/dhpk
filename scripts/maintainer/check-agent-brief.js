@@ -28,8 +28,10 @@ an outcome or "n/a - <reason>". Every repository path
 in an inline-code span under Key interfaces exists unless its bullet says
 "new", and Acceptance criteria has a checkbox. A "## Agent Brief: correction"
 brief needs the disclaimer and evidence on Current behavior or Verification
-bullets. In issue mode, list scope cuts under **Acceptance criteria, removed:**
-using the original checkbox text.
+bullets. Every correction needs **Acceptance criteria, removed:** with one
+bullet per removed criterion or a single "- none". In issue mode each removal
+must match a still-open original or previously added checkbox. For this field,
+--file checks only presence and format because there is no original to compare.
 
 Exit codes:
   0  the brief passes
@@ -239,40 +241,62 @@ function checkCorrection(fields) {
   return evidenceFields.flatMap((field) => checkEvidence(field));
 }
 
-function checkRemovedCriteria(lines, original) {
-  // Corrections often use bulleted field headings (as in #1833).
-  const fields = parseFields(lines.map((line) => line.replace(/^\s*[-*]\s+(?=\*\*[^*:]+:\*\*)/, '')));
-  const removed = fields.filter((field) => field.name === 'Acceptance criteria, removed');
-  const action = /\b(?:remove[sd]?|removing|drop(?:s|ped|ping)?|cut(?:s|ting)?|reduce[sd]?|narrow(?:s|ed|ing)?)\b/i;
-  const target = /\b(?:scope|acceptance criteri(?:a|on)|requirements?|desired behavior)\b/i;
-  const cutsScope = (line) => {
-    // An added behavior may itself remove something (for example stale files).
-    const prose = line.replace(/\*\*[^*:]+, added:\*\*/gi, '');
-    return action.test(prose) && target.test(prose)
-      && !/\b(?:does not|do not|no longer|never) (?:remove|drop|cut|reduce|narrow)\b|\bremoves? nothing\b|\bno scope (?:is )?removed\b/i.test(prose);
-  };
-  const missing = 'correction removes scope without naming the removed acceptance criteria';
-  if (!removed.length) return lines.some(cutsScope) ? [missing] : [];
-
-  const acceptance = findField(parseFields(findSection(original).lines), 'Acceptance criteria');
-  const items = acceptance ? [acceptance.inline, ...fieldBullets(acceptance)] : [];
-  const criteria = new Set(items.filter((item) => /^\[[ xX]\]\s+/.test(item)).map((item) => item.slice(3).trim()));
-  return removed.flatMap((field) => {
-    const bullets = fieldBullets(field);
-    if (!bullets.length) return [missing];
-    return bullets.flatMap((bullet) => {
-      const text = bullet.replace(/^\[[ xX]\]\s+/, '').trim();
-      return criteria.has(text) ? [] : [missing + ': ' + text];
-    });
-  });
+function criterionKey(text) {
+  return text.trim().replace(/\.$/, '').trim().toLowerCase();
 }
 
-function checkBrief(rawText, { root, original }) {
+function addOpenCriteria(fields, open, correction = false) {
+  for (const field of fields) {
+    if (!/^acceptance criteria$/i.test(field.name)
+        && !(correction && /^acceptance criteria, added$/i.test(field.name))) continue;
+    for (const item of [field.inline, ...fieldBullets(field)]) {
+      const match = /^\[ \]\s+(.+)/.exec(item.trim());
+      if (match) open.add(criterionKey(match[1]));
+    }
+  }
+}
+
+function checkRemovedCriteria(lines, open) {
+  // Corrections often use bulleted field headings (as in #1833).
+  const fields = parseFields(lines.map((line) => line.replace(/^\s*[-*]\s+(?=\*\*[^*:]+:\*\*)/, '')));
+  const removed = fields.filter((field) => /^acceptance criteria, removed$/i.test(field.name));
+  const missing = 'correction: add "**Acceptance criteria, removed:**" listing removed criteria or "- none"';
+  if (!removed.length) return [missing];
+  const bullets = [];
+  for (const field of removed) {
+    if (field.inline) {
+      if (field.body.length) return [missing];
+      bullets.push(field.inline);
+    } else {
+      if (!BULLET_PATTERN.test(field.body[0])) return [missing];
+      bullets.push(...fieldBullets(field));
+    }
+  }
+
+  const messages = [];
+  for (const bullet of bullets) {
+    if (bullet.trim() === 'none') {
+      if (bullets.length !== 1) return [missing];
+      continue;
+    }
+    const key = criterionKey(bullet.trim().replace(/^\[[ xX]\](?:\s+|$)/, ''));
+    if (!key) return [missing];
+    if (open && !open.delete(key)) messages.push('correction: no matching open acceptance criterion: ' + bullet);
+  }
+  if (open) {
+    // A correction can only remove criteria that were open before it.
+    addOpenCriteria(fields, open, true);
+  }
+  return messages;
+}
+
+function checkBrief(rawText, { root, open }) {
   if (typeof rawText !== 'string') {
     const { original: full, corrections, messages } = rawText;
+    const criteria = new Set();
     return [
-      ...checkBrief(full, { root }),
-      ...corrections.flatMap((c) => checkBrief(c.body, { root, original: full })),
+      ...checkBrief(full, { root, open: criteria }),
+      ...corrections.flatMap((c) => checkBrief(c.body, { root, open: criteria })),
       ...messages,
     ];
   }
@@ -288,8 +312,9 @@ function checkBrief(rawText, { root, original }) {
   }
   const fields = parseFields(section.lines);
   if (section.correction) {
-    return [...messages, ...checkCorrection(fields), ...(original ? checkRemovedCriteria(section.lines, original) : [])];
+    return [...messages, ...checkCorrection(fields), ...checkRemovedCriteria(section.lines, open)];
   }
+  if (open) addOpenCriteria(fields, open);
   return [
     ...messages,
     ...checkPresence(fields),

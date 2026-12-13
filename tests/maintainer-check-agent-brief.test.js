@@ -228,10 +228,23 @@ test('text with no Agent Brief heading is reported', () => {
   assert.ok(messages.some((m) => m.startsWith('Heading:')), messages.join('\n'));
 });
 
-test('a correction brief needs only the disclaimer and evidence on its bullets', () => {
+const removed = '**Acceptance criteria, removed:**';
+const none = removed + '\n- none';
+
+test('file mode requires a valid declaration without checking membership', () => {
+  const lint = (field) => check(correction(field).body);
+  for (const field of ['', removed, removed + '\nplain', none + '\n- Other', removed + '\n- [ ]']) {
+    assert.strictEqual(lint(field).length, 1, field);
+  }
+  assert.deepStrictEqual(lint(removed + ' Unknown.'), []);
+});
+
+test('a correction with evidence and a removal declaration passes', () => {
   const text = fx(`${DISCLAIMER}
 
 ## Agent Brief: correction
+
+${none}
 
 **Current behavior:**
 - The premise was wrong. Evidence: ~git grep -n x -- scripts~ finds it.
@@ -240,14 +253,14 @@ test('a correction brief needs only the disclaimer and evidence on its bullets',
 });
 
 test('a correction brief still requires evidence on its Current behavior bullets', () => {
-  const text = `${DISCLAIMER}\n\n## Agent Brief: correction\n\n**Current behavior:**\n- The premise was wrong.\n`;
+  const text = `${DISCLAIMER}\n\n## Agent Brief: correction\n\n${none}\n\n**Current behavior:**\n- The premise was wrong.\n`;
   const messages = check(text);
   assert.strictEqual(messages.length, 1);
   assert.ok(messages[0].startsWith('Current behavior, bullet 1:'), messages[0]);
 });
 
 test('a correction brief without the disclaimer is rejected', () => {
-  const messages = check('## Agent Brief: correction\n\nSomething changed.\n');
+  const messages = check('## Agent Brief: correction\n\n' + none);
   assert.strictEqual(messages.length, 1);
   assert.ok(messages[0].startsWith('Disclaimer:'), messages[0]);
 });
@@ -470,7 +483,7 @@ test('only the latest full brief and every subsequent correction count', () => {
 });
 
 test('an added behavior that removes stale files does not cut scope', () => {
-  const added = correction('- **Desired behavior, added:** Remove stale files.');
+  const added = correction('- **Desired behavior, added:** Remove stale files.\n' + none);
   assert.strictEqual(lintComments([owner(makeBrief()), added]).code, 0);
 });
 
@@ -479,12 +492,48 @@ test('a removed behavior requires criteria even when the heading is a bullet', (
   assert.strictEqual(lintComments([owner(makeBrief()), cut]).code, 2);
 });
 
+for (const [name, prose] of Object.entries({
+  A: fixtureBody('1926-scope-adjustment').split('\n').slice(3).join('\n'),
+  B: 'Docs updated is no longer required.',
+  C: 'Removes the Docs updated\ncriterion from the acceptance criteria.',
+})) {
+  test('review ' + name + ' requires an explicit declaration', () => {
+    const full = owner(makeBrief({ override: { 'Acceptance criteria': '\n- [ ] Docs updated.' } }));
+    const result = lintComments([full, correction(prose)]);
+    assert.strictEqual(result.code, 2);
+    assert.strictEqual(result.stderr.trim(), 'correction: add "**Acceptance criteria, removed:**" listing removed criteria or "- none"');
+  });
+}
+
+for (const prose of [
+  'The original scope was too narrow, so this adds a criterion.',
+  'Added a drop-in replacement; requirements unchanged.',
+  'The fix narrows the regex to match only headings. Desired behavior stays the same.',
+  'Added: reduces the scope of retries by caching.',
+  'Dropped the failing test run from CI because it duplicates others (scope unchanged).',
+  'The earlier text said to remove the requirement for X from the acceptance criteria; this was a typo, no change.',
+]) {
+  test('none permits: ' + prose, () => {
+    assert.strictEqual(lintComments([owner(makeBrief()), correction(prose + '\n' + none)]).code, 0);
+  });
+}
+
+test('only open criteria from earlier briefs can be removed once', () => {
+  const base = [owner(makeBrief()), correction('**Acceptance criteria, added:**\n- [ ] New one.\n- [x] Done.\n' + none)];
+  const cut = correction(removed.toLowerCase() + ' [x] NEW ONE');
+  assert.strictEqual(lintComments([...base, cut]).code, 0);
+  const result = lintComments([...base, cut, correction(removed + '\n- New one.\n- Done.')]);
+  assert.strictEqual(result.code, 2);
+  assert.match(result.stderr, /New one\./);
+  assert.match(result.stderr, /Done\./);
+});
+
 test('scope cuts must list removed criteria from the original checkboxes', () => {
   const run = (field) => lintComments([owner(makeBrief()), correction('Remove the feature from scope.\n' + field)]);
   for (const field of ['', '**Acceptance criteria, removed:**']) {
     const result = run(field);
     assert.strictEqual(result.code, 2);
-    assert.match(result.stderr, /correction removes scope without naming the removed acceptance criteria/);
+    assert.strictEqual(result.stderr.trim(), 'correction: add "**Acceptance criteria, removed:**" listing removed criteria or "- none"');
   }
   const listed = '- **Acceptance criteria, removed:**\n  - [ ] It works.';
   const invalid = run(listed + '\n  - Never required.');
@@ -625,7 +674,7 @@ test('documentation needs a separate evidence span except in corrections', () =>
     assert.deepStrictEqual(check(brief(current + ' and ~node a.js~')), []);
   }
   assert.deepStrictEqual(check(makeBrief({ heading: '## Agent Brief: correction',
-    override: { 'Current behavior': '\n- Evidence: ~/org/project~' } })), []);
+    override: { 'Current behavior': '\n- Evidence: ~/org/project~' } }) + '\n' + none), []);
 });
 
 run('maintainer-check-agent-brief');
