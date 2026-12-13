@@ -2,6 +2,53 @@
 
 ## [Unreleased]
 
+## 0.95.0 — 2026-12-13 — Adds dispatch preflight, delivery evidence v2, and dhpk run under SRT, repository-scoped agent tokens and port-aware projections, expands guard-review enforcement and install-verify, and hardens Agent Brief lint, commit-target checks, and delivery gates.
+
+- **feat(agent-safety-policy)** — Publish a versioned policy specification, a pure reference resolver, and a shared conformance suite for tool-independent implementations.
+- **feat(agent-token-helper)** — Add a helper for minting a repository-scoped GitHub App token and document maintainer setup.
+- **feat(maintainer)** — Flag unresolved decision phrases in open Agent Brief acceptance criteria and correction additions before marking issues ready-for-agent.
+- **feat(maintainer)** — Check Agent Brief evidence, failure modes and deliverable scope, and require passing briefs or a dated exemption for issues closed by feature PRs into develop.
+- **feat(check-paths)** — Add `dhpk check paths` to list protected paths in a workspace and optionally its reachable Git history.
+- **feat(codex-install)** — Emit a shared preview-only three-step remediation block across `codex-sync`, `dhpk-install status --strict`, and `dhpk-install verify` when native `dhpk@dhpk` conflicts with a project-local `codex-sync` receipt.
+- **feat(dhpk-install)** — Report `consumerGitignoreLines` in `codex-sync` and `cursor` `plan`/`install` JSON and print unignored suggestions in text output without writing `.gitignore`.
+- **feat(context-reset-advisory)** — The Context Reset advisory now defaults to 400,000 prompt proxy tokens.
+- **feat(cli)** — Require delivery evidence v2 with at most two review rounds, first-round brief coverage and final approval at the PR head.
+- **feat(cli)** — Add `dhpk run [--agent NAME] -- <cmd...>` to launch commands under srt with freshly projected settings and a restricted environment.
+- **feat(maintainer)** — Check each effective Agent Brief before dispatching batch workers and refuse issues with missing or defective briefs.
+- **feat(pre-commit-hooks)** — Add a standalone POSIX git pre-commit runner and installer that passes staged paths to sorted checks and chains existing hooks.
+- **feat(guard-governance)** — Promote ADR 0037 and Guard Review to L2/L3 enforcement across brief validation, local Agent/Task hooks, cross-guard regression tests, and session-diff tooling.
+- **feat(install)** — Add opt-in Host canaries to `dhpk-install verify --consumer-probe` with redacted per-surface results.
+- **feat(dhpk-install)** — Add read-only top-level `dhpk-install verify` (`dhpk.consumer-verify.v1`) with opt-in `--expect-project-surfaces` and disambiguate it from `<surface> verify`.
+- **feat(install)** — Add a read-only upgrade plan to dhpk-install verify, with ordered remediation, host-side steps, and structural migration flags.
+- **feat(dhpk)** — Add manager-neutral module checks for staged changes and CI ref ranges.
+- **feat(cli)** — Add `dhpk project srt --print` and profile-only `runtimeRead` grants for sandbox runtime files.
+- **feat(project-srt)** — Preserve port restrictions from both policy and profile in `dhpk project srt` network settings.
+- **feat(xcode-tooling)** — Let the Swift pre-commit gate skip its build and tests when a consumer Pass Receipt matches the staged tree of a plain `git commit`.
+- **feat(xcode-tooling)** — Allow the Swift pre-commit gate to run or skip selected test targets for Xcode and SwiftPM projects.
+- **fix(agent-brief-check)** — Key the agent-brief-check concurrency group by issue number and label name so adding several labels at once no longer cancels the `ready-for-agent` brief check.
+- **fix(agent-safety-policy)** — Resolve missing policy files and new paths through their deepest existing ancestor instead of failing closed on ENOENT.
+- **fix(issue-analyze)** — Include Failure modes in the Agent Brief template so it covers all required lint fields.
+- **fix(install-status)** — Suppress canonical-checkout-only Shared Project Projection duplicate groups and emit a non-drift notice when `projectRoot` resolves to the dhpk source checkout.
+- **fix(claude-plugin-provision)** — Accept the portable-core plugin catalog (`dhpk.portable-core-package.v1`) and `"skills": "./skills/"` manifest in `readVerifiedClaudePluginCatalog`.
+- **fix(install-status)** — `dhpk-install status` now explains every codex-native ABSENT result with a notice naming the Codex CLI probe outcome and prints the probe status and working directory in the text report.
+- **fix(hooks)** — Resolve a directory variable when the same command assigns its absolute path, while blocking other unresolved commit targets.
+- **fix(commit-hooks)** — Skip module checks when Git cannot resolve a literal commit target to a work tree, so commands that create a repository and commit in one step can run.
+- **fix(consumer-probe)** — Consumer verification now requires the flow-guide help catalog header in Host output.
+- **fix(cli)** — Ignore closing keywords in inline code and fenced code blocks when checking issue briefs for pull requests.
+- **fix(cli)** — Check briefs for the branch issue and all local issues on closing or "Part of" lines, and block issue-free PRs unless exempt.
+- **fix(directory-plugin-runtime)** — The Full Plugin package no longer ships dhpk-install-consumer-verify.js and dhpk-install-status-remediation.js (512 -> 510 files), and a test now requires every scripts/lib/dhpk-install-*.js to be build-only.
+- **fix(maintainer)** — Check the latest trusted full brief and every later correction, flag missing correction headings and verify removed acceptance criteria against the original checkboxes.
+- **fix(hooks)** — Judge git grep --no-index and --untracked with count or file-list flags (-c, -l, and long forms) through the git adapter instead of falling through to the plain grep reader.
+- **fix(install)** — The project install lock can wait a bounded time for a live owner (`DHPK_INSTALL_LOCK_WAIT_SECONDS`, default 0, at most 3600), and its failure message names the owner pid, the setting, and the re-run action.
+- **fix(install)** — Default `DHPK_INSTALL_LOCK_WAIT_SECONDS` to `30` seconds (explicit `0` still fails at once) so concurrent Codex and Cursor installs wait briefly for a live lock owner.
+- **fix(hooks)** — Resolve same-command absolute directory assignments followed by safe literal suffixes when locating git commit targets.
+- **fix(marketplace-catalog)** — Raise the common marketplace catalog ceiling to include its current entry count.
+- **fix(cli)** — Return exit code 2 from dhpk check when missing dependencies skip applicable module checks while keeping PreToolUse warnings non-blocking.
+- **fix(pre-commit-hooks)** — Module pre-commit hooks check staged, tracked worktree, and untracked candidate files for non-plain commits.
+- **fix(hooks)** — Treat quoted-delimiter here-documents fed to python3, python, or node as inline code strings in both scanners, including with runner arguments, pipe tails, and neighbouring segments.
+- **fix(credential-read)** — Allow validated relative glob reads in pipelines and other commands while still checking remaining targets and segments.
+- **fix(version-diff)** — `scripts/version-diff.sh` now finds the owning package manifest in the installed `dist/plugin` layout, reports an unavailable changelog excerpt plainly, and exits non-zero naming the searched paths when no manifest is reachable.
+
 ## 0.94.0 — 2026-12-10 — Adds agent model floor guard and session-start batch-ledger classification, hardens delivery gates and the bash guard, expands issue-analyze intake modes, and improves CI, hooks, and maintainer tooling.
 
 - **feat(hooks)** — Add a PreToolUse guard on Agent and Task that blocks a `fast-worker`, `qa-executor`, or `smoke-tester` dispatch whose explicit `model` is not `sonnet`, `opus`, or `fable`, and names the fix (omit `model` or pass an allowed one). An absent `model` passes, and the guard is silent under the minimal hook profile. The prose floor in the tier map stays for minimal and for hosts without PreToolUse Agent matching.
