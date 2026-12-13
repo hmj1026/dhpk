@@ -12,6 +12,26 @@ dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; u
 - Delivering several `ready-for-agent` issues as one batch: [batch issue delivery](batch-issue-delivery.md).
 - Durable full snapshot: `node scripts/maintainer/issue-snapshot.js --repo OWNER/REPO --issue N --out <absolute path>`.
 
+## Agent Brief fields
+
+```markdown
+**Category:**
+**Summary:**
+**Current behavior:**
+**Desired behavior:**
+**Failure modes:**
+
+- absent: <expected outcome or n/a - reason>
+- invalid: <expected outcome or n/a - reason>
+- unavailable: <expected outcome or n/a - reason>
+- untrusted: <expected outcome or n/a - reason>
+
+**Key interfaces:**
+**Acceptance criteria:**
+**Out of scope:**
+**Stop conditions:**
+```
+
 ## Triage labels
 
 Labels record state. Modes of `issue-analyze` set them: [`intake`](../../skills/issue-analyze/references/intake-modes.md#intake) (`needs-triage`), [`clarify`](../../skills/issue-analyze/references/intake-modes.md#clarify) (`needs-info`), [`brief`](../../skills/issue-analyze/references/intake-modes.md#brief) (`ready-for-agent`, `ready-for-human`), [`decline`](../../skills/issue-analyze/references/intake-modes.md#decline) (`wontfix`). They grant no authorization for implementation, external writes, shared-data changes, deploy, merge, or release.
