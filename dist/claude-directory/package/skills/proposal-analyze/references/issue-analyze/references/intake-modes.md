@@ -79,6 +79,7 @@ Steps:
    - **Summary**: one line.
    - **Current behavior**: what happens today.
    - **Desired behavior**: what must happen, stated as behavior and not as steps.
+   - **Failure modes**: describe the expected behavior for each tag (`absent`, `invalid`, `unavailable`, `untrusted`) or write `n/a - reason` for any that do not apply.
    - **Key interfaces**: the types, commands, files, or contracts that change or must hold. Name them; carry no line numbers.
    - **Acceptance criteria**: testable checkboxes. Each is decidable by a command or an observation.
    - **Out of scope**: what must not change.

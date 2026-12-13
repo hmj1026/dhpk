@@ -436,4 +436,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { checkBrief, effectiveBrief, OperationalError, UsageError, parseFields, fieldBullets, main };
+module.exports = { REQUIRED_FIELDS, checkBrief, effectiveBrief, OperationalError, UsageError, parseFields, fieldBullets, main };
