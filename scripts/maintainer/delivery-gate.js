@@ -350,6 +350,51 @@ function briefExemptions(body) {
   });
 }
 
+function withoutInlineCode(text) {
+  // Index equal-length runs once so unmatched openers never rescan the suffix.
+  const runs = [...text.matchAll(/`+/g)];
+  const next = new Map();
+  const pairs = [];
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const width = runs[i][0].length;
+    pairs[i] = next.get(width);
+    next.set(width, i);
+  }
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i < runs.length; i++) {
+    if (pairs[i] === undefined) continue;
+    parts.push(text.slice(start, runs[i].index));
+    i = pairs[i];
+    start = runs[i].index + runs[i][0].length;
+  }
+  parts.push(text.slice(start));
+  // Keep fragments separate so removing code cannot assemble a new reference.
+  return parts.join('\n');
+}
+
+function* proseLines(body) {
+  let fence;
+  let paragraph = [];
+  for (const line of body.split(/\r?\n/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length &&
+          /^[ \t]*$/.test(line.slice(marker[0].length))) fence = undefined;
+      continue;
+    }
+    if (marker && (marker[1][0] === '~' || !line.slice(marker[0].length).includes('`'))) {
+      fence = marker[1];
+    } else if (line.trim()) {
+      paragraph.push(line);
+      continue;
+    }
+    yield* withoutInlineCode(paragraph.join('\n')).split('\n');
+    paragraph = [];
+  }
+  yield* withoutInlineCode(paragraph.join('\n')).split('\n');
+}
+
 function closingIssues(body, repo, branch) {
   const issues = new Set();
   const branchIssue = /^[a-z]+\/([1-9][0-9]*)-/.exec(branch);
@@ -357,7 +402,7 @@ function closingIssues(body, repo, branch) {
   const closing = /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b\s*:?\s*/gi;
   const reference = /(?:([\w.-]+\/[\w.-]+))?#([+-]?\w+)/y;
   const separator = /\s*(?:,\s*(?:and\s+)?|and\s+)/iy;
-  for (const line of body.split(/\r?\n/)) {
+  for (const line of proseLines(body)) {
     for (const keyword of line.matchAll(closing)) {
       reference.lastIndex = keyword.index + keyword[0].length;
       let match;
