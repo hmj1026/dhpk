@@ -447,14 +447,7 @@ function requirePassingBriefs(repo, issues, lines) {
       if (error instanceof agentBrief.UsageError) throw error;
       throw new agentBrief.OperationalError(`issue ${issue} Agent Brief lookup failed`);
     }
-    // Share the lint's open set so corrections remove and add criteria in trusted comment order.
-    const open = new Set();
-    const options = { root: path.resolve(__dirname, '..', '..'), open };
-    const messages = [
-      ...agentBrief.checkBrief(brief.original, options),
-      ...brief.corrections.flatMap((comment) => agentBrief.checkBrief(comment.body, options)),
-      ...brief.messages,
-    ];
+    const { messages, open } = agentBrief.checkEffectiveBrief(brief, path.resolve(__dirname, '..', '..'));
     requireGate(messages.length === 0, `issue ${issue} Agent Brief failed lint: ${messages.join('; ')}`);
     requireCoverage(lines, open, issue);
   }
