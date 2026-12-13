@@ -68,14 +68,40 @@ exists at launch it remains readable despite literal `denyRead` entries.
 Literal `denyWrite` entries for both `/tmp/claude` and `/private/tmp/claude`
 are always emitted. Since write denial does not remove the readable default,
 projection fails and names `/tmp/claude` if it exists when settings are
-rendered. The launcher in issue #1927 must check `/tmp/claude` again at launch
-and fail closed if it exists then. The relevant upstream default is in
+rendered. The launcher checks both paths again immediately before starting
+srt and refuses if either exists. The relevant upstream default is in
 `dist/sandbox/sandbox-utils.js`
 around lines 506–517 and 548–556. The settings cannot disable this default.
 
-Environment passthrough is handled by the launcher work in issue #1927. A
-rendered srt configuration alone does not prove that inherited environment
-variables are restricted.
+## Run a command under srt
+
+Install the beta `@anthropic-ai/sandbox-runtime@0.0.83` separately on a
+trusted PATH. From the root of an independent clone, use
+`dhpk run [--agent NAME] -- <cmd...>`. Linked worktrees share Git metadata
+and are refused. For example, run `dhpk run -- claude` with the host's own
+sandbox off. Nesting another sandbox may require `allowNestedUserNamespaces`,
+which weakens isolation and is never enabled by this launcher. Use a
+devcontainer or Docker sbx for stronger isolation. Host nesting and CI
+runtime probes remain `NOT_RUN`.
+
+The launcher requires `dhpk check paths` to return zero. Both protected
+matches (1) and incomplete scans (2) prevent launch. HEAD supplies inventory
+only. Each launch projects the working policy and trusted profile with the
+selected agent, writes a fresh mode 0600 file in a private directory under
+`~/.local/state/agent-safety/` outside the workspace and all write grants,
+checks its contents and removes the directory after srt exits. Missing srt,
+projection errors and missing, empty or changed settings stop the launch.
+There is no settings override or fallback.
+
+srt passes inherited variables through. The launcher keeps names that both
+`env` lists grant, plus `HOME` so srt resolves the same home-relative defaults
+as the projector and `PATH` to find Node, shell and sandbox helpers. It drops
+relative, missing and worker-writable PATH directories. Keep the launcher,
+toolchain, profile and state directories under trusted control.
+
+On WSL2, `srt --settings FILE -- bash -c SCRIPT test -- 'two words' ''`
+preserved the child `-c`, literal `--`, space and empty argument and returned
+37 when the script exited 37. dhpk passes an argument array directly to srt.
 
 ## Recorded WSL2 observations
 
