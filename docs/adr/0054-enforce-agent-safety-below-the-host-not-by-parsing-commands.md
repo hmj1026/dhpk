@@ -1,11 +1,11 @@
 # Enforce agent safety below the host, not by parsing commands
 
-Status: proposed (#1913). Accepting it supersedes the parser-expansion path of
+Status: accepted 2026-12-13 by the maintainer (#1913, #1914, PR #1918). It
+supersedes the parser-expansion path of
 [ADR 0046](0046-allowlist-command-shapes-for-guard-false-positives.md) and
 [ADR 0053](0053-judge-each-read-operand-not-the-whole-command-shape.md).
 [ADR 0037](0037-pre-exec-guards-judge-command-text-only.md) keeps its scope
-boundary for whatever text check remains. The maintainer decides whether and when to accept
-this proposal (#1914, draft PR #1918).
+boundary for whatever text check remains.
 
 ## Context
 
@@ -210,7 +210,9 @@ remain allowed:
 - disabling a rule that false-blocks real work, as ADR 0037 accepts a false
   block as a bug.
 
-The freeze ends when this ADR is accepted or rejected.
+This ADR was accepted on 2026-12-13, so the parser-expansion work stays
+superseded rather than paused. The two exceptions above remain the only
+allowed guard changes.
 
 ## Consequences
 
@@ -266,6 +268,7 @@ The following implementation choices are settled (see Layers 3 and 4 above).
 - Use the Codex permissions profile form and hold AGY (#1921 Part B).
 - Delegate OS isolation to srt (#1926, PR #1938). The macOS investigation
   was research only.
+- Accept this ADR: the maintainer accepted it on 2026-12-13 (#1914).
 
 Remaining decisions and evidence gaps follow.
 
@@ -279,4 +282,3 @@ Remaining decisions and evidence gaps follow.
   The proxy carried a request with a synthetic invalid key. Container shell
   confinement worked, but IDE extension placement and credential forwarding
   remain unverified.
-- When, if at all, will the maintainer accept this ADR (#1914)?
