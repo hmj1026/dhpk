@@ -20,9 +20,14 @@ function parseArgs(args) {
 }
 
 function main(args) {
+  const usage = 'Usage: node scripts/maintainer/dispatch-preflight.js --repo OWNER/REPO --issue N [--issue M ...]';
+  if (args.length === 1 && args[0] === '--help') {
+    console.log(usage);
+    return 0;
+  }
   const options = parseArgs(args);
   if (!options) {
-    console.error('Usage: node scripts/maintainer/dispatch-preflight.js --repo OWNER/REPO --issue N [--issue M ...]');
+    console.error(usage);
     return 2;
   }
 
