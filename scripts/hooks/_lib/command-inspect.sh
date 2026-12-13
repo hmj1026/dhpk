@@ -216,15 +216,8 @@ dhpk_load_commit_roots() {
                 echo "[$label] blocked: target repository is not a literal path; not checking the session checkout" >&2
                 return 2
             fi
-            resolved="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || {
-                echo "[$label] blocked: target repository is not a work tree now; run the commit as its own command" >&2
-                return 2
-            }
-            if [ -z "$resolved" ]; then
-                echo "[$label] blocked: target repository is not a work tree now; run the commit as its own command" >&2
-                return 2
-            fi
-            raw_roots+=("$resolved")
+            resolved="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || continue
+            [ -n "$resolved" ] && raw_roots+=("$resolved")
         done
     else
         local out line

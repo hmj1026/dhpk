@@ -4804,13 +4804,9 @@ def extract_commit_roots(inspect_res, marker, cwd):
                 capture_output=True, text=True, timeout=3, check=False,
             )
         except (OSError, subprocess.SubprocessError):
-            unresolved = True
-            print('[commit-hook] blocked: target repository is not a work tree now; run the commit as its own command', file=sys.stderr)
             continue
         root = top.stdout.rstrip('\n')
         if top.returncode != 0 or not root:
-            unresolved = True
-            print('[commit-hook] blocked: target repository is not a work tree now; run the commit as its own command', file=sys.stderr)
             continue
         if root not in seen:
             seen.add(root)

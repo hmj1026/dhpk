@@ -467,8 +467,6 @@ const UNRESOLVED_COMMIT_TARGETS = [
   ['GIT_INDEX_FILE', (repo) => `GIT_INDEX_FILE=${repo}/.git/alt-index git commit -m audit`],
   ['GIT_DIR', (repo) => `GIT_DIR=${repo}/.git git commit -m audit`],
   ['GIT_WORK_TREE', (repo) => `GIT_WORK_TREE=${repo} git commit -m audit`],
-  ['cwd after mkdir', () => 'mkdir sub && cd sub && git commit -m audit'],
-  ['missing -C work tree', () => 'git -C /nonexistent-dir-xyz commit -m x'],
   ['git-dir and work-tree equals options', (_repo, target) => `git --git-dir=${target}/.git --work-tree=${target} commit -m y`],
   ['git-dir and work-tree separate options', (_repo, target) => `git --git-dir ${target}/.git --work-tree ${target} commit -m y`],
   ['git-dir equals option', (_repo, target) => `git --git-dir=${target}/.git commit -m y`],
@@ -503,6 +501,36 @@ for (const [label, commandFor] of UNRESOLVED_COMMIT_TARGETS) {
       } finally {
         rmRepo(repo);
         rmRepo(target);
+        fs.rmSync(bin, { recursive: true, force: true });
+      }
+    }
+  });
+}
+
+const SKIPPED_COMMIT_TARGETS = [
+  ['cwd after mkdir', 'mkdir sub && cd sub && git commit -m audit'],
+  ['missing -C work tree', 'git -C /nonexistent-dir-xyz commit -m x'],
+  ['init before commit', 'mkdir -p /nonexistent-1908/new && cd /nonexistent-1908/new && git init -q && git commit -q --allow-empty -m init'],
+];
+
+for (const [label, command] of SKIPPED_COMMIT_TARGETS) {
+  test(`#1908 ${label} skips every module hook directly and through dispatch`, () => {
+    for (const [module, hook] of Object.entries(HOOKS)) {
+      const repo = mkRepo({ prefix: 'dhpk-staged-target-' });
+      const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-staged-target-bin-'));
+      const logPath = path.join(repo, 'calls.log');
+      try {
+        prepareModuleRepo(repo, module);
+        const env = installModuleTools(repo, module, bin, logPath);
+        for (const [route, runHook, entry] of [['direct', runModule, hook], ['dispatcher', runDispatcher, module]]) {
+          const result = runHook(entry, repo, logPath, env, command);
+          const context = `${module} ${route}: ${command}`;
+          assert.strictEqual(result.status, 0, `${context}: ${result.stderr}`);
+          assert.doesNotMatch(result.stderr, /blocked:/, context);
+          assert.deepStrictEqual(readLog(logPath), [], context);
+        }
+      } finally {
+        rmRepo(repo);
         fs.rmSync(bin, { recursive: true, force: true });
       }
     }

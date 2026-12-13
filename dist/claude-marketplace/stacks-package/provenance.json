@@ -1023,7 +1023,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "c1f06cb1c6db5044144fb7e67a3fe09821873e8c2c55402c3005c63e0b891bee"
+      "sha256": "4bb95f590785adde1a6bf1099adbf5b4f9514d46d8eb4ed69c56d18fe8047e1a"
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",
@@ -1035,7 +1035,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "cff1f07b73b3a5a0ab24d946c1de440ba31c901decf754709685db178ec5373e"
+      "sha256": "1197f911a4a97ec714a0adc9e356b370e759f86e51c63295995547adcc15ed92"
     },
     {
       "destination": "scripts/hooks/_lib/command_shapes.py",
