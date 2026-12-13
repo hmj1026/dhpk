@@ -677,4 +677,56 @@ test('documentation needs a separate evidence span except in corrections', () =>
     override: { 'Current behavior': '\n- Evidence: ~/org/project~' } }) + '\n' + none), []);
 });
 
+test('open decisions produce one actionable message per criterion', () => {
+  const items = ['The maintainer chooses A.', 'Maintainer decides.', 'Maintainer to decide.',
+    'DECIDE WHETHER to ship.', 'Layout to be decided.', 'Tbd or decide whether.'];
+  const input = makeBrief({ override: {
+    'Acceptance criteria': items.map((item) => '\n- [ ] ' + item).join(''),
+  } });
+  const result = cli(['--file', '-', '--root', ROOT], input);
+  assert.strictEqual(result.code, 2);
+  const lines = result.stderr.trim().split('\n');
+  assert.strictEqual(lines.length, items.length);
+  items.forEach((item, i) => {
+    assert.ok(lines[i].includes(item), lines[i]);
+    assert.match(lines[i], /resolve the decision.*put the outcome in the criterion.*mark the issue ready-for-agent/i);
+  });
+});
+
+test('decision lint ignores other fields, completed items and non-checkboxes', () => {
+  assert.deepStrictEqual(check(makeBrief({ override: {
+    'Desired behavior': 'Decide whether to keep this.',
+    'Out of scope': 'TBD',
+    'Acceptance criteria': '\n- [ ] Print TBDValue.\n- [X] Maintainer decides.\n- TBD',
+  } })), []);
+  for (const options of [{ drop: ['Acceptance criteria'] }, { override: { 'Acceptance criteria': '\n- TBD' } }]) {
+    const messages = check(makeBrief(options));
+    assert.strictEqual(messages.length, 1);
+    assert.match(messages[0], /missing|no checkbox/i);
+  }
+});
+
+test('inline decisions are matched beyond the 80-character quote', () => {
+  const prefix = 'a'.repeat(80);
+  const messages = check(makeBrief({ override: { 'Acceptance criteria': '[ ] ' + prefix + 'Z TBD' } }));
+  assert.strictEqual(messages.length, 1);
+  assert.ok(messages[0].includes(prefix));
+  assert.ok(!messages[0].includes('Z'));
+});
+
+test('--repo rejects decisions added by corrections', () => {
+  for (const bullet of ['', '- ']) {
+    const result = lintComments([owner(makeBrief()), correction(
+      bullet + '**Acceptance criteria, added:**\n  - [ ] Layout TBD.\n' + none)]);
+    assert.strictEqual(result.code, 2);
+    assert.match(result.stderr, /Layout TBD.*resolve the decision/i);
+  }
+});
+
+test('--help describes the decision phrase check', () => {
+  const result = cli(['--help']);
+  assert.strictEqual(result.code, 0);
+  assert.match(result.stdout, /decision phrases/i);
+});
+
 run('maintainer-check-agent-brief');

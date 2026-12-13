@@ -26,7 +26,8 @@ Summary must describe one deliverable (no inline <a|b> targets). Failure modes
 requires one bullet each for absent:, invalid:, unavailable:, untrusted: with
 an outcome or "n/a - <reason>". Every repository path
 in an inline-code span under Key interfaces exists unless its bullet says
-"new", and Acceptance criteria has a checkbox. A "## Agent Brief: correction"
+"new", and Acceptance criteria has a checkbox. Open criteria, including those
+added by corrections, must avoid decision phrases. A "## Agent Brief: correction"
 brief needs the disclaimer and evidence on Current behavior or Verification
 bullets. Every correction needs **Acceptance criteria, removed:** with one
 bullet per removed criterion or a single "- none". In issue mode each removal
@@ -47,6 +48,8 @@ const HEADING_PATTERN = /^## Agent Brief(: correction)?[ \t]*$/m;
 const FIELD_PATTERN = /^\*\*([^*:]+):\*\*[ \t]*(.*)$/;
 const BULLET_PATTERN = /^\s*[-*]\s+(.*)$/;
 const CHECKBOX_PATTERN = /^\s*[-*]\s+\[[ xX]\]\s+\S/m;
+// Deliberately narrow phrase list, not a natural-language judge.
+const DECISION_PHRASES = /\b(?:maintainer chooses|maintainer decides|maintainer to decide|decide whether|to be decided|TBD)\b/i;
 const EVIDENCE_PATTERN = /Evidence:[^`]*`[^`\n]*\S[^`\n]*`/;
 const PATH_EXTENSIONS = ['js', 'cjs', 'mjs', 'ts', 'json', 'md', 'sh', 'yml', 'yaml', 'toml', 'py', 'txt'];
 const REQUIRED_FIELDS = [
@@ -245,20 +248,38 @@ function criterionKey(text) {
   return text.trim().replace(/\.$/, '').trim().toLowerCase();
 }
 
-function addOpenCriteria(fields, open, correction = false) {
+function* openCriteria(fields, correction = false) {
   for (const field of fields) {
     if (!/^acceptance criteria$/i.test(field.name)
         && !(correction && /^acceptance criteria, added$/i.test(field.name))) continue;
     for (const item of [field.inline, ...fieldBullets(field)]) {
       const match = /^\[ \]\s+(.+)/.exec(item.trim());
-      if (match) open.add(criterionKey(match[1]));
+      if (match) yield match[1];
     }
   }
 }
 
-function checkRemovedCriteria(lines, open) {
+function addOpenCriteria(fields, open, correction = false) {
+  for (const item of openCriteria(fields, correction)) open.add(criterionKey(item));
+}
+
+function checkDecisions(fields, correction = false) {
+  const messages = [];
+  for (const item of openCriteria(fields, correction)) {
+    if (DECISION_PHRASES.test(item)) {
+      messages.push(`Acceptance criteria: "${item.slice(0, 80)}": resolve the decision, put the outcome in the criterion, then mark the issue ready-for-agent.`);
+    }
+  }
+  return messages;
+}
+
+function correctionFields(lines) {
   // Corrections often use bulleted field headings (as in #1833).
-  const fields = parseFields(lines.map((line) => line.replace(/^\s*[-*]\s+(?=\*\*[^*:]+:\*\*)/, '')));
+  return parseFields(lines.map((line) => line.replace(/^\s*[-*]\s+(?=\*\*[^*:]+:\*\*)/, '')));
+}
+
+function checkRemovedCriteria(lines, open) {
+  const fields = correctionFields(lines);
   const removed = fields.filter((field) => /^acceptance criteria, removed$/i.test(field.name));
   const missing = 'correction: add "**Acceptance criteria, removed:**" listing removed criteria or "- none"';
   if (!removed.length) return [missing];
@@ -312,7 +333,8 @@ function checkBrief(rawText, { root, open }) {
   }
   const fields = parseFields(section.lines);
   if (section.correction) {
-    return [...messages, ...checkCorrection(fields), ...checkRemovedCriteria(section.lines, open)];
+    return [...messages, ...checkCorrection(fields), ...checkRemovedCriteria(section.lines, open),
+      ...checkDecisions(correctionFields(section.lines), true)];
   }
   if (open) addOpenCriteria(fields, open);
   return [
@@ -324,6 +346,7 @@ function checkBrief(rawText, { root, open }) {
     ...checkFailureModes(fields),
     ...checkPaths(fields, root),
     ...checkCheckbox(fields),
+    ...checkDecisions(fields),
     ...checkGuardScope(fields),
   ];
 }
