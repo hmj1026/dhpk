@@ -1067,7 +1067,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_policy.py",
-      "sha256": "ddbd9acc320eed46746919853a3393f1a4b741bec736882226f754ae72aff5ce"
+      "sha256": "1d9aacd697b34aed98ca973ebe9277020b7dfb1ac425344ef5b40fcd0f85a14d"
     },
     {
       "destination": "scripts/hooks/_lib/credential_scan.py",
