@@ -13,8 +13,8 @@ Verifies a PR against delivery evidence and hosted checks. Read-only unless --ex
 which merges the exact head after a second validation.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
 Mark a draft PR ready before running with --execute.
-Except for release and sync PRs, name at least one issue via <type>/<issue>-<slug> or a closing or "Part of" line.
-The branch issue and every local issue on those lines need a trusted Agent Brief that passes check-agent-brief.js.
+Except for release, sync and Dependabot PRs, name at least one issue via <type>/<issue>-<slug> or a closing keyword.
+Require a trusted Agent Brief that passes check-agent-brief.js for the branch issue and every issue a closing keyword names.
 An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" line in the PR body waives this check and is printed.
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
@@ -295,17 +295,26 @@ function closingIssues(body, repo, branch) {
   const issues = new Set();
   const branchIssue = /^[a-z]+\/([1-9][0-9]*)-/.exec(branch);
   if (branchIssue) issues.add(branchIssue[1]);
-  const closing = /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?|part\s+of)\b/i;
-  const reference = /(?<![\w./-])(?:([\w.-]+\/[\w.-]+))?#([+-]?\w+)/g;
+  const closing = /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b\s*:?\s*/gi;
+  const reference = /(?:([\w.-]+\/[\w.-]+))?#([+-]?\w+)/y;
+  const separator = /\s*(?:,\s*(?:and\s+)?|and\s+)/iy;
   for (const line of body.split(/\r?\n/)) {
-    if (!closing.test(line)) continue;
-    for (const [, target, issue] of line.matchAll(reference)) {
-      if (target && target.toLowerCase() !== repo.toLowerCase()) continue;
-      issues.add(issue);
+    for (const keyword of line.matchAll(closing)) {
+      reference.lastIndex = keyword.index + keyword[0].length;
+      let match;
+      while ((match = reference.exec(line))) {
+        const [, target, issue] = match;
+        if ((!target || target.toLowerCase() === repo.toLowerCase()) && /^[1-9][0-9]*$/.test(issue)) {
+          issues.add(issue);
+        }
+        separator.lastIndex = reference.lastIndex;
+        if (!separator.test(line)) break;
+        reference.lastIndex = separator.lastIndex;
+      }
     }
   }
   for (const issue of issues) {
-    requireGate(/^[1-9][0-9]*$/.test(issue) && Number.isSafeInteger(Number(issue)),
+    requireGate(Number.isSafeInteger(Number(issue)),
       `invalid Closes issue number: ${issue}`);
   }
   return [...issues];
@@ -339,7 +348,7 @@ function validate(opts) {
     sha256Hex(pull.body) === evidence.metadata.bodySha256, 'PR title or body digest differs from metadata evidence');
   const branch = pull.head?.ref;
   requireGate(nonempty(branch), 'PR head branch unavailable');
-  const exemptBranch = branch.startsWith('release/') || branch.startsWith('sync/') || branch === 'sync-develop';
+  const exemptBranch = /^(?:release|sync|dependabot)\//.test(branch) || branch === 'sync-develop';
   const exemptions = exemptBranch ? [] : briefExemptions(pull.body);
   if (!exemptBranch && !exemptions.length) {
     const issues = closingIssues(pull.body, opts['--repo'], branch);
