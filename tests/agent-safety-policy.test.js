@@ -7,6 +7,11 @@ const { test, run, assert } = require('./_lib/tinytest');
 const fixturePath = path.join(__dirname, 'fixtures', 'agent-safety-policy', 'conformance.json');
 const cases = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 
+test('only the local profile can grant runtimeRead', () => {
+  const { loadPolicy } = require('../scripts/lib/agent-safety-policy');
+  assert.throws(() => loadPolicy({ ...cases[0].policy, runtimeRead: ['/usr'] }), /runtimeRead/);
+});
+
 for (const entry of cases) {
   test(entry.name, () => {
     const { loadPolicy, decide } = require('../scripts/lib/agent-safety-policy');
