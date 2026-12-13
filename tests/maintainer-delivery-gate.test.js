@@ -96,7 +96,8 @@ if (endpoint.includes('/contents/')) {
     (scenario === 'brief-missing-502' && endpoint.includes('/issues/502/'));
   process.stdout.write(JSON.stringify(missing ? [] : [{
     body: brief, author_association: scenario === 'brief-untrusted' ? 'NONE' : 'OWNER',
-  }]));
+  }, ...(process.env.GH_CORRECTION ? [{ body: process.env.GH_CORRECTION, author_association: 'MEMBER' }] : [])
+  ]));
 } else if (endpoint.includes('/branches/develop/protection')) {
   if (['modern-rules', 'modern-rules-other-check', 'protection-404', 'no-rules-behind', 'no-rules-failed-check',
     'no-rules-merge', 'no-rules-bad-compare', 'rules-pull-request-only'].includes(scenario)) {
@@ -840,6 +841,17 @@ test('feature PRs into develop block when a Closes issue has no trusted passing 
     const result = runGate(fixture);
     assert.strictEqual(result.status, 2, result.stderr + result.stdout);
     assert.match(`${result.stdout}${result.stderr}`, /issue 501.*Agent Brief/i);
+  });
+});
+
+test('a passing correction cannot hide a defective full brief from the gate', () => {
+  withFixture({ pullBody: 'Closes #501' }, (fixture) => {
+    const result = runGate(fixture, [], {
+      GH_BRIEF: VALID_BRIEF.replace('**Failure modes:**', ''),
+      GH_CORRECTION: fs.readFileSync(path.join(__dirname, 'fixtures/agent-brief/1833-correction.md'), 'utf8'),
+    });
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.match(result.stderr, /issue 501[\s\S]*Failure modes/i);
   });
 });
 
