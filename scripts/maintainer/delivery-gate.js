@@ -12,7 +12,6 @@ const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name
 Verifies a PR against delivery evidence and hosted checks. Read-only unless --execute is given,
 which merges the exact head after a second validation.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
-Mark a draft PR ready before running with --execute.
 Except for release, sync and Dependabot PRs, name at least one issue via <type>/<issue>-<slug> or a closing keyword.
 Require a trusted Agent Brief that passes check-agent-brief.js for the branch issue and every issue a closing keyword names.
 An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" line in the PR body waives this check and is printed.
@@ -231,11 +230,9 @@ function pullFor(opts) {
   return api(`repos/${opts['--repo']}/pulls/${opts['--pr']}`);
 }
 
-// The develop ruleset is intentionally disabled (#1275, option D'): its
-// required check cannot be satisfied by the release workflow's sync-develop
-// push. Without live rules the gate enforces this project baseline itself:
-// the harness check from GitHub Actions must pass at head, and the head must
-// be current with develop (the ruleset's strict policy).
+// The active develop ruleset currently requires the same Validate harness assets
+// check. The gate uses this baseline as a fallback only when neither live rules
+// nor branch protection specify required checks for develop.
 const BASELINE_CHECKS = Object.freeze([{ name: 'Validate harness assets', app: 15368 }]);
 
 function requiredChecks(repo) {
