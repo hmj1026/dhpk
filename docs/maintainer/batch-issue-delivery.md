@@ -17,6 +17,8 @@ An issue enters the batch only when both hold:
 - it has an Agent Brief comment ([glossary](../../GLOSSARY.md)), and
 - it carries the `ready-for-agent` label.
 
+Before dispatching each issue's worker, run `node scripts/maintainer/dispatch-preflight.js --repo OWNER/REPO --issue N` and proceed only if it exits 0.
+
 Read the Agent Brief before the issue body; it supersedes the body ([`issue-tracker.md`](issue-tracker.md)). The Issue Intake ([glossary](../../GLOSSARY.md)) modes of [`issue-analyze`](../../skills/issue-analyze/SKILL.md) (`intake`, `clarify`, `brief`, `decline`, described in [`intake-modes.md`](../../skills/issue-analyze/references/intake-modes.md)) are one way to reach this state: `brief` posts the Agent Brief and applies `ready-for-agent` together, or `ready-for-human` instead when the issue cannot be delegated (its "Why this cannot be delegated" field is filled). Reaching the state by hand satisfies the same condition.
 
 A `ready-for-human` issue does not meet the entry condition. An issue labelled `ready-for-human`, `needs-info`, `needs-triage`, or `wontfix`, or one with no Agent Brief, stays out of the batch.
