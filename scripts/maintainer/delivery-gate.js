@@ -13,14 +13,13 @@ Verifies a PR against delivery evidence and hosted checks. Read-only unless --ex
 which merges the exact head after a second validation.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
 Mark a draft PR ready before running with --execute.
-For a feature/ branch into develop, every "Closes #N" issue needs a trusted Agent Brief that passes check-agent-brief.js.
+Except for release, sync and Dependabot PRs, name at least one issue via <type>/<issue>-<slug> or a closing keyword.
+Require a trusted Agent Brief that passes check-agent-brief.js for the branch issue and every issue a closing keyword names.
 An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" line in the PR body waives this check and is printed.
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
 Validation first blocks when this script, scripts/lib/content-fingerprint.js, or scripts/lib/bounded-filesystem.js differs from the PR base branch on GitHub;
 run the gate from a checkout synced with the base branch (a PR that edits the gate is gated from such a checkout).
-For PRs from feature/ branches into develop, every "Closes #N" issue needs a trusted Agent Brief that passes the brief lint.
-An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" body line waives that check and is reported.
 
 Flags:
   --repo      GitHub owner/name
@@ -292,15 +291,33 @@ function briefExemptions(body) {
   });
 }
 
-function closingIssues(body, repo) {
-  const issues = [];
-  const closing = /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\s+(?:([\w.-]+\/[\w.-]+))?#([1-9][0-9]*)\b/gi;
-  for (const [, target, issue] of body.matchAll(closing)) {
-    if (target && target.toLowerCase() !== repo.toLowerCase()) continue;
-    requireGate(Number.isSafeInteger(Number(issue)), `invalid Closes issue number: ${issue}`);
-    issues.push(issue);
+function closingIssues(body, repo, branch) {
+  const issues = new Set();
+  const branchIssue = /^[a-z]+\/([1-9][0-9]*)-/.exec(branch);
+  if (branchIssue) issues.add(branchIssue[1]);
+  const closing = /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b\s*:?\s*/gi;
+  const reference = /(?:([\w.-]+\/[\w.-]+))?#([+-]?\w+)/y;
+  const separator = /\s*(?:,\s*(?:and\s+)?|and\s+)/iy;
+  for (const line of body.split(/\r?\n/)) {
+    for (const keyword of line.matchAll(closing)) {
+      reference.lastIndex = keyword.index + keyword[0].length;
+      let match;
+      while ((match = reference.exec(line))) {
+        const [, target, issue] = match;
+        if ((!target || target.toLowerCase() === repo.toLowerCase()) && /^[1-9][0-9]*$/.test(issue)) {
+          issues.add(issue);
+        }
+        separator.lastIndex = reference.lastIndex;
+        if (!separator.test(line)) break;
+        reference.lastIndex = separator.lastIndex;
+      }
+    }
   }
-  return [...new Set(issues)];
+  for (const issue of issues) {
+    requireGate(Number.isSafeInteger(Number(issue)),
+      `invalid Closes issue number: ${issue}`);
+  }
+  return [...issues];
 }
 
 function requirePassingBriefs(repo, issues) {
@@ -331,14 +348,14 @@ function validate(opts) {
     sha256Hex(pull.body) === evidence.metadata.bodySha256, 'PR title or body digest differs from metadata evidence');
   const branch = pull.head?.ref;
   requireGate(nonempty(branch), 'PR head branch unavailable');
-  const feature = branch.startsWith('feature/');
-  const exemptions = feature ? briefExemptions(pull.body) : [];
-  if (feature && !exemptions.length) {
-    const issues = closingIssues(pull.body, opts['--repo']);
-    if (issues.length > 0) {
-      requireCurrentGate(opts['--repo'], pull.base.ref, [BRIEF_SOURCE]);
-      requirePassingBriefs(opts['--repo'], issues);
-    }
+  const exemptBranch = /^(?:release|sync|dependabot)\//.test(branch) || branch === 'sync-develop';
+  const exemptions = exemptBranch ? [] : briefExemptions(pull.body);
+  if (!exemptBranch && !exemptions.length) {
+    const issues = closingIssues(pull.body, opts['--repo'], branch);
+    requireGate(issues.length > 0,
+      `PR ${pull.number} names no issue in its branch or body; name the branch <type>/<issue>-<slug> or add a Brief-exempt line`);
+    requireCurrentGate(opts['--repo'], pull.base.ref, [BRIEF_SOURCE]);
+    requirePassingBriefs(opts['--repo'], issues);
   }
   let review;
   try { review = JSON.parse(gh(['pr', 'view', opts['--pr'], '--repo', opts['--repo'], '--json', 'reviewDecision'])); }

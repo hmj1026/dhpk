@@ -173,7 +173,7 @@ if (endpoint.includes('/contents/')) {
 `;
 
 function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD, pullBody = BODY,
-  branch = 'feature/test',
+  branch = 'feature/501-test',
   localLogContent = `${HEAD_LINE}PASS: 372/372 test file(s) passed\n` } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-delivery-gate-'));
   const bin = path.join(directory, 'bin');
@@ -904,6 +904,65 @@ test('release and sync branches into develop do not invoke the brief check', () 
       const result = runGate(fixture);
       assert.strictEqual(result.status, 0, `${branch}: ${result.stderr}${result.stdout}`);
       assert.ok(!calls(fixture).some((args) => args.some((arg) => arg.includes('/issues/501/comments'))));
+    });
+  }
+});
+
+for (const [branch, pullBody, issue] of [
+  ['feature/1920-chained-git-hook', 'Part of #1920', '1920'],
+  ['fix/1833-regression', BODY, '1833'],
+  ['docs/guide', 'Resolves: #123', '123'],
+]) {
+  test(branch + ' blocks an unbriefed issue ' + issue, () => {
+    withFixture({ branch, pullBody, scenario: 'brief-missing' }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 2, result.stdout + result.stderr);
+      assert.match(result.stderr, new RegExp('issue ' + issue + '.*Agent Brief', 'i'));
+    });
+  });
+}
+
+for (const [branch, pullBody, expected] of [
+  ['feat/17-work', 'Part of #1913', ['17']],
+  ['feature/1942-work', 'Closes #1942. Part of #1913. Use #N to refer to #1926.', ['1942']],
+  ['dependabot/github_actions/develop/setup-node', 'fix: #1669', []],
+  ['feat/17-work', 'Closes #1924 and #1898. See #21', ['17', '1898', '1924']],
+  ['docs/guide', 'FIXED: hmj1026/dhpk#1, #2, other/repo#3 and #4', ['1', '2', '4']],
+  ['feat/17-work', 'Closes #0, #012, #123abc and #N', ['17']],
+]) {
+  test(branch + ' looks up only eligible issues for ' + pullBody, () => {
+    withFixture({ branch, pullBody }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 0, result.stderr);
+      const lookups = calls(fixture).flat().filter((arg) => arg.includes('/issues/') && arg.includes('/comments'));
+      assert.deepStrictEqual(lookups.map((arg) => arg.match(/issues\/(\d+)/)[1]).sort(), expected);
+    });
+  });
+}
+
+test('unnumbered branches without a local issue require an exemption', () => {
+  for (const pullBody of [BODY, 'Closes other/repo#999', 'Part of #123']) {
+    withFixture({ branch: 'docs/guide', pullBody }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 2, result.stdout + result.stderr);
+      assert.strictEqual(result.stderr.trim(), 'BLOCKED: PR 41 names no issue in its branch or body; name the branch <type>/<issue>-<slug> or add a Brief-exempt line');
+    });
+  }
+});
+
+test('unsafe integer issue numbers are named and blocked', () => {
+  withFixture({ pullBody: 'Closes #501 and #9007199254740992' }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 2, result.stdout + result.stderr);
+    assert.match(result.stderr, /9007199254740992/);
+  });
+});
+
+test('release and sync PRs pass without any issue reference', () => {
+  for (const branch of ['release/0.84.0', 'sync-develop']) {
+    withFixture({ branch }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 0, result.stderr);
     });
   }
 });
