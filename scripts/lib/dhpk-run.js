@@ -50,11 +50,21 @@ function launch(srt, command, settings, env, forbidden) {
   const dir = privateDirectory(env.HOME, forbidden);
   try {
     const file = path.join(dir, 'settings.json');
-    const serialized = JSON.stringify(settings);
+    const serialized = Buffer.from(JSON.stringify(settings));
     fs.writeFileSync(file, serialized, { mode: 0o600, flag: 'wx' });
-    if (JSON.stringify(readJson(file)) !== serialized) throw new Error('settings changed');
+    if (!fs.lstatSync(file).isFile() || !fs.readFileSync(file).equals(serialized)) {
+      throw new Error('settings changed');
+    }
     for (const name of ['/tmp/claude', '/private/tmp/claude']) {
       if (fs.lstatSync(name, { throwIfNoEntry: false })) throw new Error(name + ' must be absent');
+    }
+    // Node copies these from process.env even with an explicit spawn environment.
+    const autoCopied = process.platform === 'os390'
+      ? ['NODE_V8_COVERAGE', '_BPXK_AUTOCVT', '_CEE_RUNOPTS', '_TAG_REDIR_ERR', '_TAG_REDIR_IN',
+        '_TAG_REDIR_OUT', 'STEPLIB', 'LIBPATH', '_EDC_SIG_DFLT', '_EDC_SUSV3']
+      : ['NODE_V8_COVERAGE'];
+    for (const name of autoCopied) {
+      if (!Object.hasOwn(env, name)) delete process.env[name];
     }
     const result = spawnSync(srt, ['--settings', file, '--', ...command], { env, stdio: 'inherit' });
     if (result.error) throw result.error;

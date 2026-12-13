@@ -130,7 +130,15 @@ if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
       assert.deepStrictEqual(fs.readdirSync(cwd + '/out'), []);
     }));
 
-  for (const fault of ['missing', 'empty', 'invalid', 'late']) {
+  test('srt receives only granted names and defaults despite NODE_V8_COVERAGE', () =>
+    fixture(({ root, launch, marker }) => {
+      const r = launch(undefined, { NODE_V8_COVERAGE: root + '/coverage' });
+      assert.strictEqual(r.status, 37, r.stderr);
+      const { env } = JSON.parse(fs.readFileSync(marker));
+      assert.deepStrictEqual(Object.keys(env).sort(), ['BOTH', 'HOME', 'PATH']);
+    }));
+
+  for (const fault of ['missing', 'empty', 'invalid', 'trailing LF', 'late']) {
     test('refuses before exec for ' + fault, () => fixture(({ root, refused }) => {
       const hook = preload(root, [
         'const write = fs.writeFileSync;',
@@ -138,7 +146,8 @@ if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
         '  write(name, data, opts);',
         fault === 'late' ? '  const stat = fs.lstatSync; fs.lstatSync = (p,o) => p === "/tmp/claude" ? {} : stat(p,o);'
           : fault === 'missing' ? '  fs.unlinkSync(name);'
-            : '  write(name, ' + JSON.stringify(fault === 'empty' ? '' : '{') + ');',
+            : fault === 'trailing LF' ? '  write(name, "\\n", { flag: "a" });'
+              : '  write(name, ' + JSON.stringify(fault === 'empty' ? '' : '{') + ');',
         '};',
       ].join('\n'));
       refused(fault === 'late' ? /tmp\/claude/ : /settings/, undefined, hook);

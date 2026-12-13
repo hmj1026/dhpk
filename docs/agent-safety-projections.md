@@ -89,13 +89,17 @@ matches (1) and incomplete scans (2) prevent launch. HEAD supplies inventory
 only. Each launch projects the working policy and trusted profile with the
 selected agent, writes a fresh mode 0600 file in a private directory under
 `~/.local/state/agent-safety/` outside the workspace and all write grants,
-checks its contents and removes the directory after srt exits. Missing srt,
-projection errors and missing, empty or changed settings stop the launch.
+then verifies that the file is regular and its bytes match the buffer written.
+Even one extra newline stops the launch, as do missing srt, projection errors
+and missing or empty settings. The launcher removes the directory after srt exits.
 There is no settings override or fallback.
 
 srt passes inherited variables through. The launcher keeps names that both
 `env` lists grant, plus `HOME` so srt resolves the same home-relative defaults
-as the projector and `PATH` to find Node, shell and sandbox helpers. It drops
+as the projector and `PATH` to find Node, shell and sandbox helpers. Before
+spawn, the launcher removes ungranted `NODE_V8_COVERAGE` from its own environment
+because Node copies it even with an explicit child environment. The same rule
+applies to the extra variables Node copies on z/OS. The launcher drops
 relative, missing and worker-writable PATH directories. Keep the launcher,
 toolchain, profile and state directories under trusted control.
 
