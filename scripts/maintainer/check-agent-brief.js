@@ -12,8 +12,8 @@ Check an Agent Brief before it is posted. Reads only; posts nothing.
 Source (give exactly one):
   --file PATH          read the brief from PATH; "--file -" reads stdin
   --repo R --issue N   fetch the comments of issue N through gh and check the
-                       latest comment that contains a "## Agent Brief" heading
-                       and whose author is an OWNER, MEMBER, or COLLABORATOR
+                       latest full brief and all later corrections from
+                       OWNER, MEMBER, or COLLABORATOR authors
 Options:
   --root DIR           checkout used for the Key interfaces path check
                        (default: the git top-level of the current directory)
@@ -27,8 +27,9 @@ requires one bullet each for absent:, invalid:, unavailable:, untrusted: with
 an outcome or "n/a - <reason>". Every repository path
 in an inline-code span under Key interfaces exists unless its bullet says
 "new", and Acceptance criteria has a checkbox. A "## Agent Brief: correction"
-brief is checked only for the disclaimer and for evidence on the bullets of any
-Current behavior or Verification field it carries.
+brief needs the disclaimer and evidence on Current behavior or Verification
+bullets. In issue mode, list scope cuts under **Acceptance criteria, removed:**
+using the original checkbox text.
 
 Exit codes:
   0  the brief passes
@@ -238,7 +239,43 @@ function checkCorrection(fields) {
   return evidenceFields.flatMap((field) => checkEvidence(field));
 }
 
-function checkBrief(rawText, { root }) {
+function checkRemovedCriteria(lines, original) {
+  // Corrections often use bulleted field headings (as in #1833).
+  const fields = parseFields(lines.map((line) => line.replace(/^\s*[-*]\s+(?=\*\*[^*:]+:\*\*)/, '')));
+  const removed = fields.filter((field) => field.name === 'Acceptance criteria, removed');
+  const action = /\b(?:remove[sd]?|removing|drop(?:s|ped|ping)?|cut(?:s|ting)?|reduce[sd]?|narrow(?:s|ed|ing)?)\b/i;
+  const target = /\b(?:scope|acceptance criteri(?:a|on)|requirements?|desired behavior)\b/i;
+  const cutsScope = (line) => {
+    // An added behavior may itself remove something (for example stale files).
+    const prose = line.replace(/\*\*[^*:]+, added:\*\*/gi, '');
+    return action.test(prose) && target.test(prose)
+      && !/\b(?:does not|do not|no longer|never) (?:remove|drop|cut|reduce|narrow)\b|\bremoves? nothing\b|\bno scope (?:is )?removed\b/i.test(prose);
+  };
+  const missing = 'correction removes scope without naming the removed acceptance criteria';
+  if (!removed.length) return lines.some(cutsScope) ? [missing] : [];
+
+  const acceptance = findField(parseFields(findSection(original).lines), 'Acceptance criteria');
+  const items = acceptance ? [acceptance.inline, ...fieldBullets(acceptance)] : [];
+  const criteria = new Set(items.filter((item) => /^\[[ xX]\]\s+/.test(item)).map((item) => item.slice(3).trim()));
+  return removed.flatMap((field) => {
+    const bullets = fieldBullets(field);
+    if (!bullets.length) return [missing];
+    return bullets.flatMap((bullet) => {
+      const text = bullet.replace(/^\[[ xX]\]\s+/, '').trim();
+      return criteria.has(text) ? [] : [missing + ': ' + text];
+    });
+  });
+}
+
+function checkBrief(rawText, { root, original }) {
+  if (typeof rawText !== 'string') {
+    const { original: full, corrections, messages } = rawText;
+    return [
+      ...checkBrief(full, { root }),
+      ...corrections.flatMap((c) => checkBrief(c.body, { root, original: full })),
+      ...messages,
+    ];
+  }
   const text = rawText.replace(/\r\n/g, '\n');
   const messages = [];
   if (!DISCLAIMER_PATTERN.test(text)) {
@@ -250,7 +287,9 @@ function checkBrief(rawText, { root }) {
     return messages;
   }
   const fields = parseFields(section.lines);
-  if (section.correction) return [...messages, ...checkCorrection(fields)];
+  if (section.correction) {
+    return [...messages, ...checkCorrection(fields), ...(original ? checkRemovedCriteria(section.lines, original) : [])];
+  }
   return [
     ...messages,
     ...checkPresence(fields),
@@ -318,19 +357,27 @@ function fetchComments(repo, issue) {
   return comments;
 }
 
-function latestBriefComment(repo, issue) {
-  const briefLike = fetchComments(repo, issue).filter((c) => c && typeof c.body === 'string' && HEADING_PATTERN.test(c.body));
-  const matching = briefLike.filter((c) => TRUSTED_ASSOCIATIONS.includes(c.author_association));
-  if (matching.length === 0) {
-    const ignored = briefLike.length;
+function effectiveBrief(repo, issue) {
+  const comments = fetchComments(repo, issue).filter((c) => c && typeof c.body === 'string');
+  const trusted = comments.filter((c) => TRUSTED_ASSOCIATIONS.includes(c.author_association));
+  const index = trusted.findLastIndex((c) => /^## Agent Brief[ \t]*$/m.test(c.body));
+  const later = trusted.slice(index + 1);
+  const corrections = later.filter((c) => HEADING_PATTERN.exec(c.body)?.[1]);
+  const messages = later
+    .filter((c) => !HEADING_PATTERN.test(c.body) && /supersedes the (agent )?brief/i.test(c.body))
+    .map((c) => `comment ${c.id}: supersedes the Agent Brief without the "## Agent Brief: correction" heading; repost it under that heading`);
+  if (index < 0) {
+    if (corrections.length) throw new UsageError(`issue ${issue} has no full Agent Brief before the correction`);
+    if (messages.length) throw new UsageError(messages.join('\n'));
+    const ignored = comments.filter((c) => HEADING_PATTERN.test(c.body)).length;
     const note = ignored > 0 ? ` (${ignored} comment(s) from non-collaborators ignored)` : '';
     throw new UsageError(`issue ${issue} has no comment with a "## Agent Brief" heading${note}`);
   }
-  return matching[matching.length - 1].body;
+  return { original: trusted[index].body.replace(/\r\n/g, '\n'), corrections, messages };
 }
 
 function readSource(options) {
-  if (options.repo) return latestBriefComment(options.repo, options.issue);
+  if (options.repo) return effectiveBrief(options.repo, options.issue);
   try {
     return fs.readFileSync(options.file === '-' ? 0 : options.file, 'utf8');
   } catch (error) {
@@ -364,4 +411,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { checkBrief, latestBriefComment, OperationalError, UsageError, parseFields, fieldBullets, main };
+module.exports = { checkBrief, effectiveBrief, OperationalError, UsageError, parseFields, fieldBullets, main };

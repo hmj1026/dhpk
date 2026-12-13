@@ -307,7 +307,7 @@ function requirePassingBriefs(repo, issues) {
   for (const issue of issues) {
     let brief;
     try {
-      brief = agentBrief.latestBriefComment(repo, issue);
+      brief = agentBrief.effectiveBrief(repo, issue);
     } catch (error) {
       if (error instanceof agentBrief.UsageError) throw error;
       throw new agentBrief.OperationalError(`issue ${issue} Agent Brief lookup failed`);

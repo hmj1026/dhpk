@@ -426,6 +426,73 @@ function withFakeComments(comments, fn) {
 const issueArgs = ['--repo', 'a/b', '--issue', '3', '--root', ROOT];
 const comment = (association, body) => ({ author_association: association, body });
 
+const fixtureBody = (name) => fs.readFileSync(path.join(__dirname, 'fixtures/agent-brief', name + '.md'), 'utf8');
+const owner = (body) => comment('OWNER', body);
+const correction = (text) => owner(`${DISCLAIMER}\n\n## Agent Brief: correction\n\n${text}`);
+function lintComments(comments, root = ROOT) {
+  let result;
+  withFakeComments(comments, (dir) => {
+    result = cliWithPath([...issueArgs.slice(0, -1), root], dir);
+  });
+  return result;
+}
+
+test('#1833 correction preserves all four original defects', () => {
+  const result = lintComments(['1833-original', '1833-correction'].map((name) => owner(fixtureBody(name))), REPO_ROOT);
+  assert.strictEqual(result.code, 2, result.stderr);
+  assert.match(result.stderr, /Failure modes/);
+  for (const n of [1, 2, 3]) assert.ok(result.stderr.includes(`Current behavior, bullet ${n}:`));
+  assert.strictEqual(result.stderr.trim().split('\n').length, 4);
+});
+
+test('#1926 requires a correction heading only for trusted superseding comments', () => {
+  const scope = { id: 7653957109, ...owner(fixtureBody('1926-scope-adjustment')) };
+  const result = lintComments([owner(makeBrief()), scope]);
+  assert.strictEqual(result.code, 2);
+  assert.strictEqual(result.stderr.trim(), 'comment 7653957109: supersedes the Agent Brief without the "## Agent Brief: correction" heading; repost it under that heading');
+  assert.strictEqual(lintComments([owner(makeBrief()), comment('NONE', scope.body)]).code, 0);
+});
+
+test('a correction requires a preceding full brief', () => {
+  const result = lintComments([correction('Added a detail.')]);
+  assert.strictEqual(result.code, 2);
+  assert.match(result.stderr, /no full Agent Brief/);
+});
+
+test('only the latest full brief and every subsequent correction count', () => {
+  const bad = correction('**Verification:**\n- Missing evidence.');
+  const base = [owner('## Agent Brief'), bad, owner(makeBrief())];
+  const added = owner(fixtureBody('1833-correction'));
+  assert.strictEqual(lintComments([...base, added]).code, 0);
+  const result = lintComments([...base, bad, added]);
+  assert.strictEqual(result.code, 2);
+  assert.match(result.stderr, /Verification, bullet 1/);
+});
+
+test('an added behavior that removes stale files does not cut scope', () => {
+  const added = correction('- **Desired behavior, added:** Remove stale files.');
+  assert.strictEqual(lintComments([owner(makeBrief()), added]).code, 0);
+});
+
+test('a removed behavior requires criteria even when the heading is a bullet', () => {
+  const cut = correction('- **Desired behavior, removed:** It works.');
+  assert.strictEqual(lintComments([owner(makeBrief()), cut]).code, 2);
+});
+
+test('scope cuts must list removed criteria from the original checkboxes', () => {
+  const run = (field) => lintComments([owner(makeBrief()), correction('Remove the feature from scope.\n' + field)]);
+  for (const field of ['', '**Acceptance criteria, removed:**']) {
+    const result = run(field);
+    assert.strictEqual(result.code, 2);
+    assert.match(result.stderr, /correction removes scope without naming the removed acceptance criteria/);
+  }
+  const listed = '- **Acceptance criteria, removed:**\n  - [ ] It works.';
+  const invalid = run(listed + '\n  - Never required.');
+  assert.strictEqual(invalid.code, 2);
+  assert.match(invalid.stderr, /Never required\./);
+  assert.strictEqual(run(listed).code, 0);
+});
+
 test('only OWNER, MEMBER, and COLLABORATOR briefs are judged', () => {
   for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
     withFakeComments([comment(association, makeBrief())], (dir) => {
