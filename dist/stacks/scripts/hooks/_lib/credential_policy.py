@@ -183,6 +183,9 @@ def judge(plan, patterns, cwd, wrapped, disclose_glob=True):
                     not token.substitution and not token.bare and token.parts is None and
                     not token.unresolved and not token.residue):
                 glob_target, glob_cwd = token.value, cwd
+                import command_shapes
+                if command_shapes.validated_glob_paths(token.value, cwd, patterns):
+                    continue
             return verdict.ambiguous('target %s' % ascii(token.value),
                                      (recovery and recovery.ambiguous) or verdict.TARGET_SEARCH,
                                      glob_target=glob_target, glob_cwd=glob_cwd)
