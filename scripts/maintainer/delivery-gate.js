@@ -30,11 +30,14 @@ Flags:
   --print-metadata  Print {title, bodySha256} from the PR REST response (no --head or --evidence)
   --help      Print this help and exit 0
 
-Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals --head:
-  schema    "dhpk.delivery-evidence.v1"
+Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals --head:
+  schema    "dhpk.delivery-evidence.v2"
   headSha   head SHA
   local     {headSha, status: "PASS", command, logPath}
-  review    {headSha, status: "APPROVE", reviewers: [non-empty strings], reportPath}
+  review    {headSha, status: "APPROVE", reviewers: [non-empty strings], rounds: [{round, reportPath}]}
+  Supply 1 or 2 rounds under the evidence directory. Round 1 covers brief criteria and failure modes
+  under ## Criteria. The last verdict must be APPROVE at head. Release, sync and Brief-exempt PRs
+  retain "dhpk.delivery-evidence.v1" with review.reportPath instead of rounds.
   metadata  {title, bodySha256: 64 hex characters}
   local.logPath's last nonempty line must be exactly "PASS: N/N test file(s) passed" (N >= 1, both counts equal)
   or "VERDICT: PASS", which may be followed by " | <path>". Any "FAIL: ..." test summary or "VERDICT: FAIL" blocks.
@@ -145,12 +148,66 @@ function requireLogHead(lines, expectedHead, resolved) {
   }
 }
 
-function evidenceFor(opts) {
+const REVIEW_ROUND_CAP = 2;
+
+function readReport(directory, file, label) {
+  requireGate(nonempty(file), `${label}: missing reportPath`);
+  let resolved;
+  try { resolved = fs.realpathSync(path.resolve(directory, file)); }
+  catch { throw new Error(`${label}: missing reportPath ${file}`); }
+  const relative = path.relative(directory, resolved);
+  requireGate(relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative),
+    `${label}: reportPath outside evidence directory`);
+  try {
+    if (fs.statSync(resolved).isFile()) {
+      const report = fs.readFileSync(resolved, 'utf8');
+      if (report.trim()) return report;
+    }
+  } catch { /* Report the same invalid pointer for unreadable and empty reports. */ }
+  throw new Error(`invalid evidence pointer: ${label} reportPath ${file}`);
+}
+
+function reviewRounds(review, opts, branch, issues) {
+  const { rounds } = review;
+  requireGate(Array.isArray(rounds) && rounds.length, 'review: evidence v2 requires review.rounds');
+  requireGate(rounds.length <= REVIEW_ROUND_CAP,
+    `review: ${rounds.length} rounds exceed the cap of ${REVIEW_ROUND_CAP}; narrow or redesign the target`);
+  const directory = fs.realpathSync(path.dirname(path.resolve(opts['--evidence'])));
+  if (review.reportPath !== undefined) readReport(directory, review.reportPath, 'review');
+  const reports = rounds.map((entry, index) => {
+    const round = index + 1;
+    const label = `review round ${round}`;
+    requireGate(entry?.round === round, `${label}: missing or out-of-order round number`);
+    const report = readReport(directory, entry.reportPath, label);
+    const lines = report.split(/\r?\n/);
+    requireGate(/^Verdict: (APPROVE|CHANGES REQUESTED)$/.test(lines[0]), `${label}: invalid verdict`);
+    const header = lines[1] === '' ? lines[2] : lines[1];
+    const match = /^Round (\d+) of (\d+) · #([1-9]\d*) · (\S+) · ([a-f0-9]{40})$/.exec(header);
+    requireGate(match && match[1] === String(round) && match[2] === String(REVIEW_ROUND_CAP),
+      `${label}: invalid round header or sha`);
+    requireGate(match[4] === branch, `${label}: branch mismatch`);
+    requireGate(!issues.length || issues.includes(match[3]), `${label}: issue mismatch`);
+    if (round === rounds.length) {
+      requireGate(lines[0] === 'Verdict: APPROVE', `${label}: last verdict must be APPROVE`);
+      requireGate(match[5] === opts['--head'], `${label}: sha differs from head`);
+    }
+    return lines;
+  });
+  const start = reports[0].findIndex((line) => line.trim() === '## Criteria');
+  requireGate(start >= 0, 'review round 1 missing ## Criteria');
+  const lines = reports[0].slice(start + 1);
+  const end = lines.findIndex((line) => /^#{1,2}\s/.test(line));
+  return lines.slice(0, end < 0 ? lines.length : end).map((line) =>
+    line.trim().replace(/^[-*]\s+/, '').replace(/^\[[ xX]\]\s+/, '').toLowerCase());
+}
+
+function evidenceFor(opts, legacy) {
   let evidence;
   try { evidence = JSON.parse(fs.readFileSync(opts['--evidence'], 'utf8')); }
   catch { throw new Error('unreadable evidence JSON'); }
   const head = opts['--head'];
-  requireGate(evidence && evidence.schema === 'dhpk.delivery-evidence.v1' && evidence.headSha === head, 'invalid evidence schema or head');
+  const schema = legacy ? 'dhpk.delivery-evidence.v1' : 'dhpk.delivery-evidence.v2';
+  requireGate(evidence && evidence.schema === schema && evidence.headSha === head, `invalid evidence schema or head; expected ${schema}`);
   const local = evidence.local;
   const review = evidence.review;
   requireGate(local && local.headSha === head && local.status === 'PASS' && nonempty(local.command), 'invalid local evidence');
@@ -158,11 +215,13 @@ function evidenceFor(opts) {
     Array.isArray(review.reviewers) && review.reviewers.length > 0 && review.reviewers.every(nonempty), 'invalid review evidence');
   requireGate(nonempty(local.logPath), 'missing evidence pointer');
   verifyLocalLog(local.logPath, opts['--evidence'], head);
-  requireGate(nonempty(review.reportPath), 'missing evidence pointer');
-  const resolvedReport = path.resolve(path.dirname(path.resolve(opts['--evidence'])), review.reportPath);
-  try {
-    requireGate(fs.statSync(resolvedReport).isFile() && fs.readFileSync(resolvedReport, 'utf8').trim().length > 0, 'empty evidence pointer');
-  } catch { throw new Error('invalid evidence pointer'); }
+  if (legacy) {
+    requireGate(nonempty(review.reportPath), 'missing evidence pointer');
+    const resolvedReport = path.resolve(path.dirname(path.resolve(opts['--evidence'])), review.reportPath);
+    try {
+      requireGate(fs.statSync(resolvedReport).isFile() && fs.readFileSync(resolvedReport, 'utf8').trim().length > 0, 'empty evidence pointer');
+    } catch { throw new Error('invalid evidence pointer'); }
+  }
   requireGate(evidence.metadata && nonempty(evidence.metadata.title) &&
     /^[a-f0-9]{64}$/.test(evidence.metadata.bodySha256), 'invalid metadata evidence');
   return evidence;
@@ -320,7 +379,24 @@ function closingIssues(body, repo, branch) {
   return [...issues];
 }
 
-function requirePassingBriefs(repo, issues) {
+function requireCoverage(lines, open, issue) {
+  const remaining = [...lines];
+  function consume(item, matches) {
+    const index = remaining.findIndex(matches);
+    requireGate(index >= 0, `review round 1 has no Criteria line for ${item} of issue ${issue}`);
+    remaining.splice(index, 1);
+  }
+  [...open].forEach((text, index) => {
+    const item = `AC${index + 1}`;
+    const marker = new RegExp(`^${item}\\b`, 'i');
+    consume(item, (line) => marker.test(line) || (line.startsWith(text) && !/\w/.test(line.slice(text.length, text.length + 1))));
+  });
+  for (const tag of ['absent', 'invalid', 'unavailable', 'untrusted']) {
+    consume(tag, (line) => new RegExp(`^${tag}\\b`).test(line));
+  }
+}
+
+function requirePassingBriefs(repo, issues, lines) {
   for (const issue of issues) {
     let brief;
     try {
@@ -329,15 +405,28 @@ function requirePassingBriefs(repo, issues) {
       if (error instanceof agentBrief.UsageError) throw error;
       throw new agentBrief.OperationalError(`issue ${issue} Agent Brief lookup failed`);
     }
-    const messages = agentBrief.checkBrief(brief, { root: path.resolve(__dirname, '..', '..') });
+    // Share the lint's open set so corrections remove and add criteria in trusted comment order.
+    const open = new Set();
+    const options = { root: path.resolve(__dirname, '..', '..'), open };
+    const messages = [
+      ...agentBrief.checkBrief(brief.original, options),
+      ...brief.corrections.flatMap((comment) => agentBrief.checkBrief(comment.body, options)),
+      ...brief.messages,
+    ];
     requireGate(messages.length === 0, `issue ${issue} Agent Brief failed lint: ${messages.join('; ')}`);
+    requireCoverage(lines, open, issue);
   }
 }
 
 function validate(opts) {
   const pull = pullFor(opts);
   requireCurrentGate(opts['--repo'], pull?.base?.ref);
-  const evidence = evidenceFor(opts);
+  const branch = pull.head?.ref;
+  requireGate(nonempty(branch), 'PR head branch unavailable');
+  const exemptBranch = /^(?:release|sync|dependabot)\//.test(branch) || branch === 'sync-develop';
+  const exemptions = !exemptBranch && typeof pull.body === 'string' ? briefExemptions(pull.body) : [];
+  const legacy = exemptBranch || exemptions.length > 0;
+  const evidence = evidenceFor(opts, legacy);
   requireGate(pull?.number === Number(opts['--pr']) && pull.state === 'open' && pull.merged === false &&
     pull.base?.ref === 'develop', 'PR must be OPEN targeting develop');
   requireGate(pull.draft === true || pull.draft === false, 'PR draft status unavailable');
@@ -346,16 +435,13 @@ function validate(opts) {
   requireGate(pull.mergeable === true, 'PR mergeability is unresolved or conflicting');
   requireGate(pull.title === evidence.metadata.title && typeof pull.body === 'string' &&
     sha256Hex(pull.body) === evidence.metadata.bodySha256, 'PR title or body digest differs from metadata evidence');
-  const branch = pull.head?.ref;
-  requireGate(nonempty(branch), 'PR head branch unavailable');
-  const exemptBranch = /^(?:release|sync|dependabot)\//.test(branch) || branch === 'sync-develop';
-  const exemptions = exemptBranch ? [] : briefExemptions(pull.body);
-  if (!exemptBranch && !exemptions.length) {
+  if (!legacy) {
     const issues = closingIssues(pull.body, opts['--repo'], branch);
     requireGate(issues.length > 0,
       `PR ${pull.number} names no issue in its branch or body; name the branch <type>/<issue>-<slug> or add a Brief-exempt line`);
+    const lines = reviewRounds(evidence.review, opts, branch, issues);
     requireCurrentGate(opts['--repo'], pull.base.ref, [BRIEF_SOURCE]);
-    requirePassingBriefs(opts['--repo'], issues);
+    requirePassingBriefs(opts['--repo'], issues, lines);
   }
   let review;
   try { review = JSON.parse(gh(['pr', 'view', opts['--pr'], '--repo', opts['--repo'], '--json', 'reviewDecision'])); }
