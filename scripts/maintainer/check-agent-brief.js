@@ -19,9 +19,12 @@ Options:
                        (default: the git top-level of the current directory)
   --help               print this text
 
-Checks: disclaimer line, "## Agent Brief" heading, the eight required fields
+Checks: disclaimer line, "## Agent Brief" heading, the nine required fields
 present and not empty, Category is bug or enhancement, every Current behavior
-bullet has "Evidence:" followed by an inline-code span, every repository path
+bullet has "Evidence:" with a command or file beyond documentation references.
+Summary must describe one deliverable (no inline <a|b> targets). Failure modes
+requires one bullet each for absent:, invalid:, unavailable:, untrusted: with
+an outcome or "n/a - <reason>". Every repository path
 in an inline-code span under Key interfaces exists unless its bullet says
 "new", and Acceptance criteria has a checkbox. A "## Agent Brief: correction"
 brief is checked only for the disclaimer and for evidence on the bullets of any
@@ -44,7 +47,7 @@ const CHECKBOX_PATTERN = /^\s*[-*]\s+\[[ xX]\]\s+\S/m;
 const EVIDENCE_PATTERN = /Evidence:[^`]*`[^`\n]*\S[^`\n]*`/;
 const PATH_EXTENSIONS = ['js', 'cjs', 'mjs', 'ts', 'json', 'md', 'sh', 'yml', 'yaml', 'toml', 'py', 'txt'];
 const REQUIRED_FIELDS = [
-  'Category', 'Summary', 'Current behavior', 'Desired behavior',
+  'Category', 'Summary', 'Current behavior', 'Desired behavior', 'Failure modes',
   'Key interfaces', 'Acceptance criteria', 'Out of scope', 'Stop conditions',
 ];
 const CATEGORIES = ['bug', 'enhancement'];
@@ -127,15 +130,59 @@ function checkCategory(fields) {
   return [`Category: "${field.inline}" is not bug or enhancement; use one of those two words`];
 }
 
-function checkEvidence(field) {
+function checkEvidence(field, { rejectDocs = false } = {}) {
   if (!field) return [];
   const bullets = fieldBullets(field);
   if (bullets.length === 0 && (field.inline !== '' || field.body.length > 0)) {
     return [`${field.name}: no bullets; add one bullet per observed behavior, each with "Evidence:" and a command or file`];
   }
-  return bullets.flatMap((bullet, i) => (EVIDENCE_PATTERN.test(bullet) ? [] : [
-    `${field.name}, bullet ${i + 1}: no "Evidence:" with a command or file; add the command you ran and what it showed`,
-  ]));
+  return bullets.flatMap((bullet, i) => {
+    const prefix = `${field.name}, bullet ${i + 1}`;
+    if (rejectDocs && bullet.includes('Evidence:')) {
+      const evidence = bullet.slice(bullet.indexOf('Evidence:') + 'Evidence:'.length);
+      const spans = [...evidence.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim()).filter(Boolean);
+      const namesDocs = /\b(?:Context7|docs)\b/i.test(bullet);
+      if ((spans.length || namesDocs) && spans.every((span) =>
+        /^https?:\/\/\S+$/i.test(span) || (namesDocs && /^(?:docs|Context7|\/[\w.-]+\/[\w.-]+)$/i.test(span)))) {
+        return [`${prefix}: run the command on the pinned version and paste it with the result`];
+      }
+    }
+    return EVIDENCE_PATTERN.test(bullet) ? [] : [
+      `${prefix}: no "Evidence:" with a command or file; add the command you ran and what it showed`,
+    ];
+  });
+}
+
+function checkFailureModes(fields) {
+  const modes = fields.filter((field) => field.name.toLowerCase() === 'failure modes');
+  if (!modes.length) return [];
+  const tags = ['absent', 'invalid', 'unavailable', 'untrusted'];
+  const seen = new Set();
+  const messages = [];
+  for (const bullet of modes.flatMap(fieldBullets)) {
+    const match = /^(\w+):\s+(.+)$/.exec(bullet.trim());
+    if (!match || !tags.includes(match[1])) {
+      messages.push(`Failure modes: invalid bullet "${bullet}"`);
+      continue;
+    }
+    const [, tag, outcome] = match;
+    if (seen.has(tag)) messages.push(`Failure modes: duplicate ${tag}`);
+    seen.add(tag);
+    if (/^n\/a\b/i.test(outcome) && !/^n\/a - \S/.test(outcome)) {
+      messages.push(`Failure modes: ${tag} requires n/a - <reason>`);
+    }
+  }
+  for (const tag of tags) {
+    if (!seen.has(tag)) messages.push(`Failure modes: missing ${tag}`);
+  }
+  return messages;
+}
+
+function checkSummary(field) {
+  if (!field) return [];
+  const spans = [field.inline, ...field.body].join('\n').matchAll(/`([^`]+)`/g);
+  return [...spans].some((m) => /<[^<>|]+(?:\|[^<>|]+)+>/.test(m[1]))
+    ? ['Summary: one deliverable per brief; split into issues'] : [];
 }
 
 function isInsideRoot(root, span) {
@@ -188,7 +235,7 @@ function checkGuardScope(fields) {
 
 function checkCorrection(fields) {
   const evidenceFields = fields.filter((f) => /^(current behavior|verification)/i.test(f.name));
-  return evidenceFields.flatMap(checkEvidence);
+  return evidenceFields.flatMap((field) => checkEvidence(field));
 }
 
 function checkBrief(rawText, { root }) {
@@ -208,7 +255,9 @@ function checkBrief(rawText, { root }) {
     ...messages,
     ...checkPresence(fields),
     ...checkCategory(fields),
-    ...checkEvidence(findField(fields, 'Current behavior')),
+    ...checkSummary(findField(fields, 'Summary')),
+    ...checkEvidence(findField(fields, 'Current behavior'), { rejectDocs: true }),
+    ...checkFailureModes(fields),
     ...checkPaths(fields, root),
     ...checkCheckbox(fields),
     ...checkGuardScope(fields),
@@ -315,4 +364,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { checkBrief, parseFields, fieldBullets, main };
+module.exports = { checkBrief, latestBriefComment, OperationalError, UsageError, parseFields, fieldBullets, main };

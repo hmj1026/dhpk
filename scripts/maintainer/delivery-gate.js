@@ -13,10 +13,14 @@ Verifies a PR against delivery evidence and hosted checks. Read-only unless --ex
 which merges the exact head after a second validation.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
 Mark a draft PR ready before running with --execute.
+For a feature/ branch into develop, every "Closes #N" issue needs a trusted Agent Brief that passes check-agent-brief.js.
+An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" line in the PR body waives this check and is printed.
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
 Validation first blocks when this script, scripts/lib/content-fingerprint.js, or scripts/lib/bounded-filesystem.js differs from the PR base branch on GitHub;
 run the gate from a checkout synced with the base branch (a PR that edits the gate is gated from such a checkout).
+For PRs from feature/ branches into develop, every "Closes #N" issue needs a trusted Agent Brief that passes the brief lint.
+An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" body line waives that check and is reported.
 
 Flags:
   --repo      GitHub owner/name
@@ -42,7 +46,8 @@ Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals 
 
 Exit codes:
   0  PASS (read-only validation, or merge confirmed)
-  2  BLOCKED (bad arguments, invalid evidence, failed gate; message on stderr)`;
+  2  BLOCKED (bad arguments, invalid evidence, failed gate; message on stderr)
+  3  operational failure (GitHub issue comment lookup failed; message on stderr)`;
 
 function requireGate(condition, message) {
   if (!condition) throw new Error(message);
@@ -254,18 +259,61 @@ function baseBlobSha(repo, file, baseRef) {
 
 // Hashed once at process start so the --execute re-validation compares the code that was loaded, not later disk state.
 let loadedGateShas = null;
+let agentBrief = null;
+const BRIEF_SOURCE = 'scripts/maintainer/check-agent-brief.js';
 
 function loadGateShas() {
-  loadedGateShas = Object.fromEntries(GATE_SOURCES.map((file) => [file, gitBlobSha(path.join(__dirname, '..', '..', file))]));
+  loadedGateShas = Object.fromEntries([...GATE_SOURCES, BRIEF_SOURCE].map((file) =>
+    [file, gitBlobSha(path.join(__dirname, '..', '..', file))]));
+  agentBrief = require('./check-agent-brief');
 }
 
-function requireCurrentGate(repo, baseRef) {
+function requireCurrentGate(repo, baseRef, sources = GATE_SOURCES) {
   requireGate(nonempty(baseRef), 'PR base ref unavailable; cannot verify the gate is current');
-  for (const file of GATE_SOURCES) {
+  for (const file of sources) {
     const local = loadedGateShas[file];
     const remote = baseBlobSha(repo, file, baseRef);
     requireGate(typeof remote === 'string' && remote === local,
       `gate source is stale or unverifiable: ${file} (local blob ${local}, ${baseRef} blob ${remote ?? 'unavailable'}); run the gate from a checkout synced with the base branch`);
+  }
+}
+
+function briefExemptions(body) {
+  const lines = body.split(/\r?\n/).filter((line) => /^\s*Brief-exempt\b/i.test(line));
+  return lines.map((line) => {
+    const match = /^\s*Brief-exempt:\s*(.+?)\s+\(expires (\d{4}-\d{2}-\d{2})\)\s*$/i.exec(line);
+    requireGate(match !== null && match[1].trim() !== '', `malformed Brief-exempt line: ${line.trim()}`);
+    const expires = new Date(`${match[2]}T00:00:00.000Z`);
+    requireGate(Number.isFinite(expires.getTime()) && expires.toISOString().slice(0, 10) === match[2],
+      `malformed Brief-exempt expiration date: ${line.trim()}`);
+    const today = new Date().toISOString().slice(0, 10);
+    requireGate(match[2] > today, `expired Brief-exempt line: ${line.trim()}`);
+    return line.trim();
+  });
+}
+
+function closingIssues(body, repo) {
+  const issues = [];
+  const closing = /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\s+(?:([\w.-]+\/[\w.-]+))?#([1-9][0-9]*)\b/gi;
+  for (const [, target, issue] of body.matchAll(closing)) {
+    if (target && target.toLowerCase() !== repo.toLowerCase()) continue;
+    requireGate(Number.isSafeInteger(Number(issue)), `invalid Closes issue number: ${issue}`);
+    issues.push(issue);
+  }
+  return [...new Set(issues)];
+}
+
+function requirePassingBriefs(repo, issues) {
+  for (const issue of issues) {
+    let brief;
+    try {
+      brief = agentBrief.latestBriefComment(repo, issue);
+    } catch (error) {
+      if (error instanceof agentBrief.UsageError) throw error;
+      throw new agentBrief.OperationalError(`issue ${issue} Agent Brief lookup failed`);
+    }
+    const messages = agentBrief.checkBrief(brief, { root: path.resolve(__dirname, '..', '..') });
+    requireGate(messages.length === 0, `issue ${issue} Agent Brief failed lint: ${messages.join('; ')}`);
   }
 }
 
@@ -281,6 +329,17 @@ function validate(opts) {
   requireGate(pull.mergeable === true, 'PR mergeability is unresolved or conflicting');
   requireGate(pull.title === evidence.metadata.title && typeof pull.body === 'string' &&
     sha256Hex(pull.body) === evidence.metadata.bodySha256, 'PR title or body digest differs from metadata evidence');
+  const branch = pull.head?.ref;
+  requireGate(nonempty(branch), 'PR head branch unavailable');
+  const feature = branch.startsWith('feature/');
+  const exemptions = feature ? briefExemptions(pull.body) : [];
+  if (feature && !exemptions.length) {
+    const issues = closingIssues(pull.body, opts['--repo']);
+    if (issues.length > 0) {
+      requireCurrentGate(opts['--repo'], pull.base.ref, [BRIEF_SOURCE]);
+      requirePassingBriefs(opts['--repo'], issues);
+    }
+  }
   let review;
   try { review = JSON.parse(gh(['pr', 'view', opts['--pr'], '--repo', opts['--repo'], '--json', 'reviewDecision'])); }
   catch { throw new Error('reviewDecision lookup failed'); }
@@ -295,7 +354,7 @@ function validate(opts) {
     requireGate(comparison && Number.isSafeInteger(comparison.behind_by), 'develop comparison unavailable');
     requireGate(comparison.behind_by === 0, `PR head is ${comparison.behind_by} commit(s) behind develop; update the branch first`);
   }
-  return pull;
+  return { pull, exemptions: exemptions.map((line) => `; ${line}`).join('') };
 }
 
 function main() {
@@ -312,10 +371,10 @@ function main() {
     process.stdout.write(`${JSON.stringify({ title: pull.title, bodySha256: sha256Hex(pull.body) })}\n`);
     return;
   }
-  const pull = validate(opts);
+  const { pull, exemptions } = validate(opts);
   if (!opts['--execute']) {
     const draft = pull.draft ? `, PR #${pull.number} is draft; mark it ready before --execute` : '';
-    console.log(`PASS: delivery gate at ${opts['--head']} (read-only${draft})`);
+    console.log(`PASS: delivery gate at ${opts['--head']} (read-only${draft})${exemptions}`);
     return;
   }
   validate(opts);
@@ -323,14 +382,15 @@ function main() {
   const observed = pullFor(opts);
   requireGate(observed?.number === Number(opts['--pr']) && observed.merged === true && observed.state === 'closed' &&
     observed.head?.sha === opts['--head'] && /^[a-f0-9]{40}$/.test(observed.merge_commit_sha), 'merge readback pending or head mismatch; no confirmed merge');
-  console.log(`PASS: merged head ${opts['--head']}; merge commit ${observed.merge_commit_sha}`);
+  console.log(`PASS: merged head ${opts['--head']}; merge commit ${observed.merge_commit_sha}${exemptions}`);
 }
 
 module.exports = { GATE_SOURCES };
 
 if (require.main === module) {
   try { main(); } catch (error) {
-    console.error(`BLOCKED: ${error.message}`);
-    process.exitCode = 2;
+    const operational = agentBrief && error instanceof agentBrief.OperationalError;
+    console.error(`${operational ? 'ERROR' : 'BLOCKED'}: ${error.message}`);
+    process.exitCode = operational ? 3 : 2;
   }
 }
