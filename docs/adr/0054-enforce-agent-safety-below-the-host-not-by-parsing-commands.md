@@ -4,8 +4,8 @@ Status: proposed (#1913). Accepting it supersedes the parser-expansion path of
 [ADR 0046](0046-allowlist-command-shapes-for-guard-false-positives.md) and
 [ADR 0053](0053-judge-each-read-operand-not-the-whole-command-shape.md).
 [ADR 0037](0037-pre-exec-guards-judge-command-text-only.md) keeps its scope
-boundary for whatever text check remains. It is accepted only when the policy
-schema is published and the open questions below have prototype evidence.
+boundary for whatever text check remains. The maintainer decides whether and when to accept
+this proposal (#1914, draft PR #1918).
 
 ## Context
 
@@ -24,10 +24,11 @@ bypass elsewhere:
 - ADR 0037 already concedes that an interpreter code string and
   write-then-execute are out of reach of text inspection.
 
-The guards are also Claude-only. #1915 found that every commit-time check
-runs as a Claude Code PreToolUse hook. Codex, Cursor and AGY commits skip them
-all, and only CI after the push applies. Server branch protection covers
-`develop` only, with no pull-request or force-push rule.
+At the time of #1915, commit-time checks ran only in Claude Code
+PreToolUse hooks. Codex, Cursor and AGY skipped them. The first two waves
+of #1913 added portable checks, changed server rules and delegated runtime
+isolation. The evidence below distinguishes those changes from the remaining
+conditions for guard retirement.
 
 dhpk ships to Claude Code, Codex, Cursor and AGY. Each runs agent shell
 commands in an OS sandbox that confines writes, but no single host feature
@@ -59,10 +60,15 @@ layers every host shares, and not by parsing command text.
 
 ### Policy specification
 
-The policy has two parts:
+The [version 1 specification](../agent-safety-policy.md) (#1919, PR #1930,
+resolver fixes #1933, PR #1937) defines two parts. HEAD supplies inventory
+only. A worker can commit a new HEAD. For enforcement, the trusted launcher
+must verify the policy against a revision approved outside worker control
+and keep the effective policy, profile and settings outside worker writes
+(#1913 independent consult).
 
-- A **repository policy**, a versioned file in the repository (name and
-  format fixed by the schema). It declares protected paths, writable paths,
+- A **repository policy**, the versioned file `.agent-safety.json` at the
+  repository root. It declares protected paths, writable paths,
   network destinations, and capabilities such as `git-push` or `forge-api`.
 - A **local profile**, untracked and per user. It maps capabilities to host
   resources: an agent's state and token directory, a key or socket, cache
@@ -78,7 +84,8 @@ The schema is versioned and fixes these rules:
 - a deny wins over an allow, and a malformed or unsupported rule is rejected;
 - the repository policy can only narrow what the local profile grants, and
   the policy in force is read from outside the worker's writable paths;
-- inherited environment variables are cleared except declared names.
+- inherited environment grants require both lists. Layer 3 records the
+  launcher’s runtime exceptions.
 
 A shared conformance suite of allow and deny fixtures covers these rules. A
 second implementation must pass it without dhpk.
@@ -87,69 +94,87 @@ second implementation must pass it without dhpk.
 
 From the most host-independent:
 
-1. **Secrets absent from agent-readable paths.** Any workspace an agent works
-   in carries no secret files. Secrets live in a secret store or outside the
-   workspace and are injected at run time into the processes that need them. A
-   workspace check, runnable from any shell or CI, reports protected paths in
-   the working tree. It also reports secrets in git history and refuses
-   protected startup when it finds any or cannot finish its inspection.
-2. **Commit policy enforced by git and the server.**
-   - The git server is the authority. Every protected branch (integration,
-     release and hotfix branches) requires a pull or merge request, rejects
-     direct and non-fast-forward pushes from agent identities, and requires a
-     CI check. GitHub rulesets, GitLab protected branches, and Gitea branch
-     protection all provide this.
-   - Trusted CI reruns the applicable consumer checks (lint, type check,
-     build) on the exact merge candidate. A missing or skipped required check
-     fails.
-   - A local git hook gives early feedback only. It is a tracked script, run
-     with standalone checks that take an explicit change set and carry no
-     Claude payload. The installer chains any existing hook (husky, the
-     pre-commit framework, `.git/hooks`) and preserves its failures, instead
-     of overwriting `core.hooksPath`. Hooks run on POSIX shells, and native
-     Windows uses the container form. A local `--no-verify` cannot land a
-     change because the server rejects it.
-3. **OS confinement of the agent process.** Two tool-neutral forms enforce the
-   same policy:
-   - A generic launcher wraps any command: any agent CLI, a script, or an
-     interactive shell. It uses bubblewrap on Linux and WSL. On macOS it uses
-     the platform sandbox (`sandbox-exec` today, which Apple has deprecated,
-     so its replacement is an open question).
-   - A container, defined with the open Development Container specification.
-     It covers IDE-embedded agents, which a launcher cannot wrap, and native
-     Windows. Containers run on Linux, macOS and Windows, so this is the form
-     that works everywhere.
+1. **Workspace inventory and portable checks.** Keep secrets outside the
+   workspace and grant them only to processes that need them.
+   [`dhpk check paths`](../check-paths.md) (#1925, PR #1935) inventories
+   protected names, including ignored and untracked paths. Optional
+   `--history` adds names reachable from local refs and HEAD. Neither scan
+   inspects file contents. A match (exit 1) or incomplete workspace scan
+   (exit 2) prevents launch.
 
-   Both enforce the following:
+   The manager-neutral `dhpk check <module>` takes `--staged` locally or
+   `--from-ref` and `--to-ref` for CI. The [integration recipes](../integrations/module-check.md)
+   cover pre-commit, prek, Lefthook, GitHub Actions, Gitea Actions and GitLab
+   CI (#1924, PR #1931). Skipping an applicable check for a missing tool or
+   dependency returns exit 2, including in CI (#1932, PR #1936).
 
-   - a private `/tmp` and a private PID namespace;
-   - writes only to the workspace and to the declared state and cache paths,
-     with caches private to the workspace or agent rather than shared;
-   - only the token directory of the agent in use, mounted as a directory so
-     the agent can refresh its token, or token refresh delegated to a trusted
-     process outside the sandbox;
-   - for `git push`, a key that is git-only and limited to the forge host,
-     never the user's full `ssh-agent`;
-   - for forge API calls, a short-lived scoped forge token (`gh`, `glab`,
-     `tea`, or a git credential helper);
-   - outbound network denied by default, with declared destinations allowed
-     through a proxy;
-   - for a linked worktree, the common git directory mounted for git while
-     other worktrees stay hidden; where that cannot be isolated, an
-     independent clone is used.
+   The chained git hook ships frozen (#1920, PR #1929). Its installer
+   chains an existing `.git/hooks/pre-commit` and refuses installation when
+   `core.hooksPath` is set, including by Husky. Local hooks give feedback.
+   CI and server rulesets are authoritative.
 
-   A launcher that lacks a required capability (user namespaces, the proxy)
-   refuses protected startup and does not degrade silently.
-4. **Host sandboxes as optional projections.** Where a host has its own
-   sandbox, the policy may be written into it, for example Claude Code
-   `sandbox.filesystem.denyRead`, a Codex permissions profile with
-   `deny_read`, Cursor `sandbox.json`, or the AGY terminal sandbox. A host
-   without a projection still gets layers 1 to 3.
-5. **A warning tripwire.** At most a few literal checks remain, and they warn
-   instead of blocking. `--no-verify` is not among them, because layer 2
-   closes it.
+2. **Commit policy enforced by git and the server.** On 2026-12-12, #1920
+   applied three rulesets. All prohibit non-fast-forward pushes and deletion
+   and restrict admin bypass to pull requests.
+
+   - `develop` (26095295) requires `Validate harness assets`. It permits a
+     direct fast-forward of a commit that passed CI for the release workflow's
+     `sync-develop` job. GitHub rejected an Actions bypass on this user-owned
+     repository, so the pull-request requirement awaits a change to that job.
+   - `main` (23606570) requires the strict status check and a pull request
+     with zero required approvals.
+   - `release/*` and `hotfix/*` (29358315) have no required CI or pull
+     request rule.
+
+   Push probes used a temporary ruleset. Agents still use the maintainer's
+   admin account, so the server cannot distinguish them from the maintainer.
+   The target remains a pull request and trusted CI on the exact merge
+   candidate for every protected branch.
+
+3. **OS confinement of the agent process.** Layers 3 and 4 delegate isolation
+   to Anthropic sandbox-runtime (`srt` 0.0.83, beta). dhpk translates policy
+   and launches commands. [Projection evidence](../agent-safety-projections.md)
+   covers non-root WSL2 (#1926, PR #1938 and #1927, PR #1941).
+
+   - `dhpk project srt --print` starts with `denyRead /` because srt permits
+     host-wide reads by default. The workspace alone could not start Bash.
+     Only the trusted profile can add literal read-only `runtimeRead` roots.
+     With those roots, Bash and Node started, protected and undeclared
+     outside reads failed, and a jointly granted outside read succeeded.
+   - srt always binds `/tmp/claude` when present. A write deny left it
+     readable. Projection refuses that directory and the launcher rechecks
+     both it and `/private/tmp/claude` immediately before spawn.
+   - A protected glob such as `**/*.pem` missed matching files created
+     after startup. Projection refuses such a rule by name.
+   - `dhpk run [--agent NAME] -- <cmd...>` requires an independent clone,
+     a clean path scan and fresh settings verified byte for byte outside
+     writable paths. It refuses linked worktrees and has no fallback.
+   - srt passes the environment through. The launcher intersects policy and
+     profile `env` lists, retaining `HOME` and a filtered `PATH` for runtime
+     use. It removes ungranted `NODE_V8_COVERAGE` from its own environment
+     because Node implicitly copies it even with an explicit child environment.
+   - The allowed HTTPS request returned 200 and the denied CONNECT returned
+     403. A host marker in `/tmp` was readable under defaults despite PID
+     isolation. Private temporary storage cannot be assumed.
+
+4. **Host sandboxes as optional projections.** The #1921 prototypes tested
+   host settings independently of dhpk generation. Codex 0.177.3 denied
+   the canary read with `default_permissions=<name>` and
+   `permissions.<name>.filesystem={'<path>'='deny'}`. Only managed
+   requirements support `deny_read`. AGY 1.5.30 allowed the canary read
+   with `--sandbox`, so its projection is held. Cursor gets no read-deny
+   rule and its real CLI was unavailable. Claude and Codex projections
+   remain in #1939.
+
+5. **A warning tripwire.** After verified replacement, any remaining literal
+   checks give warnings. Guard retirement depends on the evidence below.
 
 ### Guard retirement
+
+The #1913 independent consult limits round 1 to the agreed fixture matrix
+for the pinned backend and supported OS. Round 2 verifies fixes and direct
+regressions only. Unresolved blockers mean `BLOCKED`. Narrow the target or
+redesign it. A skipped runtime test leaves that target unverified.
 
 A guard is removed only for configurations where its replacement is
 verified. Each verification records the old and new outcomes for three sets
@@ -181,14 +206,10 @@ The freeze ends when this ADR is accepted or rejected.
 
 ## Consequences
 
-- A credential read or a write outside the workspace fails in the kernel,
-  however the command is written. The bypass and false-block trade-off of text
-  parsing ends for confined processes.
-- The protection is the same for every agent, IDE and orchestrator, because
-  it sits in the workspace contents, git, the server and the OS process. A new
-  host needs no dhpk change to get layers 1 to 3.
-- A session outside both the launcher and a container gets layers 1 and 2
-  only, so the frozen guards stay active for it.
+- Confinement depends on the effective grants and the tested runtime.
+  The launcher can wrap any CLI, but nested host sandboxes remain unverified.
+  Sessions outside a launcher or container get only layers 1 and 2 from this
+  design. Frozen guards stay active wherever replacement evidence is missing.
 - Known limits:
   - Destruction inside the workspace (`rm -rf .`, `git reset --hard`) is not
     prevented. It is recovered through git and the server copy.
@@ -196,15 +217,21 @@ The freeze ends when this ADR is accepted or rejected.
     credential's scope.
   - Data can still leave through an allowed destination, including the model
     API itself.
-  - Secrets already in git history need rotation; the history check only
-    finds them.
+  - Secrets already in git history need rotation; history inventory only
+    reports matching names.
 - `git push` and forge calls need deliberate credential plumbing, and a tool
   that writes outside the workspace needs a declared path.
-- Consumers must install the git hook for early feedback. The server and CI
+- Consumers can choose a hook manager for early feedback. The server and CI
   remain the gate either way.
 
 ## Alternatives considered
 
+The [guard evaluation](../research/2026-12-12-command-guard-evaluation.md)
+(#1928, PR #1934) recommends neither replacement. Both missed #1732 in
+adapter replay. The host applications were outside the test.
+
+- **cc-safety-net 2.9.6** missed 9/17 expected blocks and false-blocked 1/19 safe cases on each of four adapters.
+- **nah 2.0.0** missed 14/17 expected blocks with 0/19 false blocks on each tested adapter and had no Cursor adapter.
 - **Keep extending the text parser.** Rejected: it cannot be complete (see
   Context).
 - **Use only each host's native sandbox.** Rejected: no feature covers reads
@@ -219,16 +246,26 @@ The freeze ends when this ADR is accepted or rejected.
 
 ## Open questions
 
-Each needs prototype evidence before acceptance:
+The #1921 prototypes resolved these implementation choices (see Layers 3
+and 4 above).
 
-- a linked worktree's common git directory, mounted without exposing other
-  worktrees;
-- token refresh by atomic rename for each agent under a directory mount;
-- an outbound proxy that keeps model API access working;
-- the container form, including IDE extension placement and forwarded
-  credentials;
-- user-namespace availability under AppArmor (Ubuntu 24.04 and later), WSL,
-  and CI runners;
-- the macOS sandbox backend, given that `sandbox-exec` is deprecated;
-- per-host projections: a Codex permissions profile with `deny_read`, AGY
-  `enableTerminalSandbox`, and the real Cursor CLI, which was not tested here.
+- Use independent clones. Hiding sibling worktrees still left their refs
+  and indexes writable through shared Git metadata.
+- Mount a directory for token refresh. Synthetic atomic rename worked on
+  a directory bind and failed on a single-file bind.
+- Use the Codex permissions profile form and hold AGY. Delegate the OS
+  backend to srt. The macOS investigation was research only.
+
+Remaining decisions and evidence gaps follow.
+
+- Which separate identity without admin bypass will the maintainer assign
+  to agents, and how will `sync-develop` accommodate required PRs (#1940)?
+- Can the pinned CI image run srt under its user namespace and AppArmor
+  restrictions? The CI image probe is `NOT_RUN` (#1939). WSL2 succeeded.
+- #1939 also tracks Claude and Codex projections, settings writes and port
+  support. Host nesting and macOS runtime behavior remain unverified.
+- #1921 left authenticated model access and per-agent token refresh open.
+  The proxy carried a request with a synthetic invalid key. Container shell
+  confinement worked, but IDE extension placement and credential forwarding
+  remain unverified.
+- When, if at all, will the maintainer accept this ADR (#1914)?
