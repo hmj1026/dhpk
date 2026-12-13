@@ -37,8 +37,9 @@ rendered settings outside worker-writable paths.
 | `denyWrite` | Protected paths, `.agent-safety.json`, `/tmp/claude`, and `/private/tmp/claude`, represented as literal paths where applicable |
 | Network | Only destinations present in both policy and profile |
 
-The domain list cannot encode a port restriction. The command refuses a
-port-specific intersection. A writable outside mount also exposes its
+The projector refuses port-qualified destinations in the intersection.
+srt 0.0.83 can match ports, but port projection is a follow-up.
+A writable outside mount also exposes its
 contents, so the entire mount must be readable under the effective policy.
 Use a devcontainer or Docker sbx when stronger isolation is required.
 

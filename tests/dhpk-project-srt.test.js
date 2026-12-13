@@ -50,21 +50,39 @@ test('refuses implicit srt read when /tmp/claude exists', () => fixture(({ proje
 
 test('refuses unsupported rules by name', () => fixture(({ project }) => {
   assert.throws(() => project({ policy: { ...policy, protected: ['**/*.pem'] } }), /\*\*\/\*\.pem/);
-  assert.throws(() => project({ policy: { ...policy, network: ['one.test:443'] } }), /one.test:443/);
+  assert.throws(() => project({ policy: { ...policy, network: ['one.test:443'] } }),
+    /projector does not yet project ports.*one\.test:443/);
   assert.throws(() => project({ policy: { ...policy, read: [] } }), /shared\/cache/);
+}));
+
+test('CLI refuses an unsupported shared domain by name without printing settings', () => fixture(({ home, workspace, project }) => {
+  const common = { version: 1, network: ['internal'], env: [] };
+  const policy = { ...common, protected: [], writable: [], read: [], capabilities: [] };
+  const profile = { ...common, runtimeRead: [], capabilities: {} };
+  if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
+    return assert.throws(() => project({ policy, profile, agent: undefined }), /internal/);
+  }
+  fs.mkdirSync(home + '/agent-safety');
+  fs.writeFileSync(home + '/agent-safety/profile.json', JSON.stringify(profile));
+  fs.writeFileSync(workspace + '/.agent-safety.json', JSON.stringify(policy));
+  const result = spawnSync(path.resolve(__dirname, '../bin/dhpk'), ['project', 'srt'],
+    { cwd: workspace, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+  assert.notEqual(result.status, 0);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /internal/);
 }));
 
 test('CLI names the rejected glob without partial output and rejects --write', () => fixture(({ home, workspace }) => {
   fs.mkdirSync(home + '/agent-safety');
   fs.writeFileSync(home + '/agent-safety/profile.json', JSON.stringify(profile));
   fs.writeFileSync(workspace + '/.agent-safety.json', JSON.stringify({ ...policy, protected: ['**/*.pem'] }));
-  for (const flag of ['--print', '--write']) {
-    const result = spawnSync(path.resolve(__dirname, '../bin/dhpk'), ['project', 'srt', flag],
+  for (const args of [['--print'], ['--write', 'example']]) {
+    const result = spawnSync(path.resolve(__dirname, '../bin/dhpk'), ['project', 'srt', ...args],
       { cwd: workspace, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
     assert.notEqual(result.status, 0);
     assert.equal(result.stdout, '');
     const blocked = fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude');
-    assert.match(result.stderr, flag === '--write' ? /usage/ : blocked ? /\/tmp\/claude/ : /\*\*\/\*\.pem/);
+    assert.match(result.stderr, args[0] === '--write' ? /--write/ : blocked ? /\/tmp\/claude/ : /\*\*\/\*\.pem/);
   }
 }));
 
