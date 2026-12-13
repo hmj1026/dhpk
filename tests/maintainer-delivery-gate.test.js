@@ -59,7 +59,7 @@ fs.appendFileSync(process.env.GH_CALLS, JSON.stringify(args) + '\\n');
 const endpoint = args.slice(args.indexOf('api') + 1).find((value) => value.startsWith('repos/')) || '';
 const scenario = process.env.GH_SCENARIO || 'valid';
 const head = process.env.GH_HEAD || '${HEAD}';
-const body = scenario === 'non-string-body' ? null : (process.env.GH_BODY || ${JSON.stringify(BODY)});
+const body = scenario === 'non-string-body' ? null : fs.readFileSync(process.env.GH_BODY_PATH, 'utf8');
 let pullCount = 0;
 if (scenario === 'gh-error') { process.stderr.write('API unavailable'); process.exit(1); }
 if (endpoint.includes('/contents/')) {
@@ -198,6 +198,8 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD
   const evidencePath = path.join(directory, 'evidence.json');
   fs.writeFileSync(evidencePath, JSON.stringify(evidence));
   const callsPath = path.join(directory, 'gh-calls.jsonl');
+  const bodyPath = path.join(directory, 'body.txt');
+  fs.writeFileSync(bodyPath, pullBody);
   const mergeMarker = path.join(directory, 'merge-called');
   const env = {
     ...process.env,
@@ -206,7 +208,7 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD
     GH_MERGE_MARKER: mergeMarker,
     GH_SCENARIO: scenario,
     GH_HEAD: prHead,
-    GH_BODY: pullBody,
+    GH_BODY_PATH: bodyPath,
     GH_BRANCH: branch,
     GH_BRIEF: VALID_BRIEF,
   };
@@ -927,13 +929,24 @@ for (const [branch, pullBody, issue] of [
 
 for (const [branch, pullBody, expected] of [
   ['feat/17-work', 'Part of #1913', ['17']],
+  ['feat/17-work', '', ['17']],
+  ['feat/17-work', '  \n ', ['17']],
+  ['feat/17-work', '`Closes #1924 and #1898`', ['17']],
+  ['feat/17-work', '```md\nCloses #1924\n```', ['17']],
+  ['feat/17-work', '~~~\nFixes #1924\n~~~', ['17']],
+  ['feat/17-work', '``a ` Closes #1924`` Fixes #21', ['17', '21']],
+  ['feat/17-work', '~~~~\n~~~\n```\nFixes #1924\n~~~~~\nCloses #21', ['17', '21']],
+  ['feat/17-work', '```\nResolves #1924', ['17']],
+  ['feat/17-work', 'lone ` Closes #21', ['17', '21']],
+  ['feat/17-work', 'example `a\nFixes #1924\nb` Closes #21', ['17', '21']],
+  ['feat/17-work', '`'.repeat(200000), ['17']],
   ['feature/1942-work', 'Closes #1942. Part of #1913. Use #N to refer to #1926.', ['1942']],
   ['dependabot/github_actions/develop/setup-node', 'fix: #1669', []],
   ['feat/17-work', 'Closes #1924 and #1898. See #21', ['17', '1898', '1924']],
   ['docs/guide', 'FIXED: hmj1026/dhpk#1, #2, other/repo#3 and #4', ['1', '2', '4']],
   ['feat/17-work', 'Closes #0, #012, #123abc and #N', ['17']],
 ]) {
-  test(branch + ' looks up only eligible issues for ' + pullBody, () => {
+  test(branch + ' looks up only eligible issues for ' + JSON.stringify(pullBody.slice(0, 80)), () => {
     const legacy = branch.startsWith('dependabot/');
     withFixture({ branch, pullBody, legacy, reviewIssue: expected[0] }, (fixture) => {
       const result = runGate(fixture);
