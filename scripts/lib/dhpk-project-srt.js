@@ -21,14 +21,12 @@ function domains(policy, profile) {
       const limit = parseNetwork(grant, 'network');
       if (rule.host !== limit.host) continue;
       if (rule.port && limit.port && rule.port !== limit.port) continue;
-      if (rule.port || limit.port) {
-        throw new Error('projector does not yet project ports for ' + (rule.port ? entry : grant));
-      }
       // parseNetwork already validates bracketed IPv6 and DNS labels. srt 0.0.83 also requires a dot except for localhost.
       if (!rule.host.startsWith('[') && rule.host !== 'localhost' && !rule.host.includes('.')) {
         throw new Error('invalid srt domain ' + entry);
       }
-      result.add(rule.host);
+      const port = rule.port ?? limit.port;
+      result.add(port === null ? rule.host : rule.host + ':' + port);
     }
   }
   return [...result];
