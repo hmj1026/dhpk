@@ -35,10 +35,20 @@ rendered settings outside worker-writable paths.
 | `allowRead` | The workspace, profile `runtimeRead` paths, and outside paths granted by both policy `read` and the current agent's profile resource mappings |
 | `allowWrite` | Policy writable directories and the current agent's profile `state`, `token`, and `cache` paths for capabilities listed by policy |
 | `denyWrite` | Protected paths, `.agent-safety.json`, `/tmp/claude`, and `/private/tmp/claude`, represented as literal paths where applicable |
-| Network | Only destinations present in both policy and profile |
+| Network | `allowedDomains` contains the intersection of policy and profile destinations, including port restrictions |
 
-The projector refuses port-qualified destinations in the intersection.
-srt 0.0.83 can match ports, but port projection is a follow-up.
+For each policy and profile pair with the same host, the projector emits
+`host` if neither specifies a port, or `host:port` if only one specifies a
+port or both specify the same port. Different ports yield no entry.
+The projector lowercases DNS names and keeps IPv6 brackets, as in `[::1]:443`.
+It removes duplicates but keeps both `host` and `host:port` when separate
+pairs allow them. srt allows the union of these entries.
+
+Port enforcement was verified only in the srt 0.0.83 source.
+See `dist/sandbox/domain-pattern.js` lines 38-69 and 133-136 for parsing and
+validation, lines 186-191 for matching, and `dist/sandbox/sandbox-manager.js`
+lines 546-550 for the allow check. The runtime port probe is `NOT_RUN`.
+
 A writable outside mount also exposes its
 contents, so the entire mount must be readable under the effective policy.
 Use a devcontainer or Docker sbx when stronger isolation is required.
