@@ -292,11 +292,13 @@ function briefExemptions(body) {
   });
 }
 
-function closingIssues(body) {
+function closingIssues(body, repo) {
   const issues = [];
-  for (const match of body.matchAll(/\bCloses\s+#([1-9][0-9]*)\b/gi)) {
-    requireGate(Number.isSafeInteger(Number(match[1])), `invalid Closes issue number: ${match[1]}`);
-    issues.push(match[1]);
+  const closing = /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\s+(?:([\w.-]+\/[\w.-]+))?#([1-9][0-9]*)\b/gi;
+  for (const [, target, issue] of body.matchAll(closing)) {
+    if (target && target.toLowerCase() !== repo.toLowerCase()) continue;
+    requireGate(Number.isSafeInteger(Number(issue)), `invalid Closes issue number: ${issue}`);
+    issues.push(issue);
   }
   return [...new Set(issues)];
 }
@@ -332,7 +334,7 @@ function validate(opts) {
   const feature = branch.startsWith('feature/');
   const exemptions = feature ? briefExemptions(pull.body) : [];
   if (feature && !exemptions.length) {
-    const issues = closingIssues(pull.body);
+    const issues = closingIssues(pull.body, opts['--repo']);
     if (issues.length > 0) {
       requireCurrentGate(opts['--repo'], pull.base.ref, [BRIEF_SOURCE]);
       requirePassingBriefs(opts['--repo'], issues);

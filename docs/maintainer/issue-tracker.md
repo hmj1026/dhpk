@@ -5,6 +5,7 @@ dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; u
 ## Rules
 
 - Create or comment with `--body-file -` and stream the body through a single-quoted heredoc. Keep shell-sensitive Markdown out of `--body`.
+- For feature PRs into `develop`, the delivery gate requires a passing trusted Agent Brief for every issue the PR body closes in this repository unless a dated exemption applies.
 - A merge into `develop` leaves `Closes #N` issues open. Close only when the delivery task says so.
 - Close in two steps: stream the closing evidence as a comment (`gh issue comment <n> --body-file -`), then `gh issue close <n> --reason completed` with no inline comment.
 - PRs are not a triage surface; "publish to the issue tracker" means a GitHub issue.

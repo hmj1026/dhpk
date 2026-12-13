@@ -141,8 +141,9 @@ function checkEvidence(field, { rejectDocs = false } = {}) {
     if (rejectDocs && bullet.includes('Evidence:')) {
       const evidence = bullet.slice(bullet.indexOf('Evidence:') + 'Evidence:'.length);
       const spans = [...evidence.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim()).filter(Boolean);
-      if ((spans.length || /\b(?:Context7|docs)\b/i.test(bullet)) &&
-          spans.every((span) => /^(?:docs|Context7|https?:\/\/\S+|\/[\w.-]+\/[\w.-]+)$/i.test(span))) {
+      const namesDocs = /\b(?:Context7|docs)\b/i.test(bullet);
+      if ((spans.length || namesDocs) && spans.every((span) =>
+        /^https?:\/\/\S+$/i.test(span) || (namesDocs && /^(?:docs|Context7|\/[\w.-]+\/[\w.-]+)$/i.test(span)))) {
         return [`${prefix}: run the command on the pinned version and paste it with the result`];
       }
     }

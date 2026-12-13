@@ -543,8 +543,15 @@ test('Failure modes names missing, malformed, empty, duplicate and unexplained t
   }
 });
 
+test('absolute command paths count as Current behavior evidence', () => {
+  for (const command of ['/bin/true', '/usr/bin/env', '/org/project']) {
+    const current = '\n- The command exits 0. Evidence: ~' + command + '~ exits 0.';
+    assert.deepStrictEqual(check(makeBrief({ override: { 'Current behavior': current } })), []);
+  }
+});
+
 test('documentation needs a separate evidence span except in corrections', () => {
-  for (const ref of ['~https://example.org~', '~/org/project~', 'Context7', 'docs', '~docs~']) {
+  for (const ref of ['~https://example.org~', 'Context7 ~/org/project~', 'docs ~/org/project~', 'Context7', 'docs', '~docs~']) {
     const current = '\n- Broken. Evidence: ' + ref;
     const brief = (text) => makeBrief({ override: { 'Current behavior': text } });
     assert.match(check(brief(current)).join('\n'), /pinned version/);

@@ -92,7 +92,9 @@ if (endpoint.includes('/contents/')) {
 } else if (endpoint.includes('/issues/') && endpoint.includes('/comments')) {
   if (scenario === 'brief-fetch-error') { process.stderr.write('API unavailable'); process.exit(1); }
   const brief = process.env.GH_BRIEF || ${JSON.stringify(VALID_BRIEF)};
-  process.stdout.write(JSON.stringify(scenario === 'brief-missing' ? [] : [{
+  const missing = scenario === 'brief-missing' ||
+    (scenario === 'brief-missing-502' && endpoint.includes('/issues/502/'));
+  process.stdout.write(JSON.stringify(missing ? [] : [{
     body: brief, author_association: scenario === 'brief-untrusted' ? 'NONE' : 'OWNER',
   }]));
 } else if (endpoint.includes('/branches/develop/protection')) {
@@ -810,6 +812,26 @@ test('feature PRs into develop require a trusted passing brief for every Closes 
       arg.includes('/issues/') && arg.includes('/comments'))).flatMap((args) => args);
     assert.ok(commentEndpoints.some((value) => value.includes('/issues/501/comments')));
     assert.ok(commentEndpoints.some((value) => value.includes('/issues/502/comments')));
+  });
+});
+
+test('all closing keywords, colon and same-repo references trigger local lookups only', () => {
+  const refs = ['close #501', 'Closes: #502', 'CLOSED #503', 'fix #504', 'FiXeS #505',
+    'fixed #506', 'resolve #507', 'resolves #508', 'resolved #509', 'Closes hmj1026/dhpk#510'];
+  withFixture({ pullBody: [...refs, 'Closes other/repo#511'].join(', ') }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 0, result.stderr);
+    const endpoints = calls(fixture).flat().filter((arg) => arg.includes('/issues/') && arg.includes('/comments'));
+    assert.deepStrictEqual(endpoints.map((arg) => arg.match(/issues\/(\d+)/)[1]),
+      refs.map((ref) => ref.split('#')[1]));
+  });
+});
+
+test('Closes #501, fixes #502 refuses the unbriefed second issue', () => {
+  withFixture({ scenario: 'brief-missing-502', pullBody: 'Closes #501, fixes #502' }, (fixture) => {
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 2, result.stderr);
+    assert.match(result.stderr, /issue 502.*Agent Brief/i);
   });
 });
 
