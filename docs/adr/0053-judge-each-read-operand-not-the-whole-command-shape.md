@@ -1,6 +1,6 @@
 # Judge each read operand, not the whole command shape
 
-Status: accepted
+Status: accepted; partially superseded by [ADR 0054](0054-enforce-agent-safety-below-the-host-not-by-parsing-commands.md) (no further parser expansion)
 
 ## Context
 
