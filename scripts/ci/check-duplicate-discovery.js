@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { resolveOwningPackageRoot } = require('../lib/package-root');
-const { createDuplicateDiscoveryReport, reportExitCode, runProbe } = require('../lib/host-observation');
+const { createDuplicateDiscoveryReport, projectIsSource, reportExitCode, runProbe } = require('../lib/host-observation');
 
 const PROBES = Object.freeze({
   codex: Object.freeze({ command: 'codex', args: Object.freeze(['debug', 'prompt-input']) }),
@@ -52,12 +52,15 @@ function parseArgs(argv) {
   return args;
 }
 
-function inventoryNames() {
-  const root = resolveOwningPackageRoot({
+function resolveSourceRoot() {
+  return resolveOwningPackageRoot({
     fromDir: __dirname,
     levelsUp: 2,
     requiredAsset: 'manifests/distribution-inventory.json',
   });
+}
+
+function inventoryNames(root = resolveSourceRoot()) {
   const document = JSON.parse(fs.readFileSync(path.join(root, 'manifests', 'distribution-inventory.json'), 'utf8'));
   const names = new Set();
   for (const skill of Array.isArray(document.skills) ? document.skills : []) {
@@ -78,7 +81,7 @@ function capturedProbe(host, args, env) {
   return { ...probe, command: spec.command };
 }
 
-function run(argv, env = process.env) {
+function run(argv, env = process.env, { sourceRoot = resolveSourceRoot() } = {}) {
   const args = parseArgs(argv);
   if (args.help) {
     process.stdout.write(`${usage()}\n`);
@@ -94,9 +97,13 @@ function run(argv, env = process.env) {
     codexHome: args.codexHome,
     hosts: args.hosts,
     offline: args.offline,
-    inventoryNames: inventoryNames(),
+    inventoryNames: inventoryNames(sourceRoot),
     probes,
+    sourceRoot,
   });
+  if (report.hosts.codex && projectIsSource(args.projectRoot, sourceRoot)) {
+    report.hosts.codex.canonicalCheckout = true;
+  }
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   return reportExitCode(report);
 }

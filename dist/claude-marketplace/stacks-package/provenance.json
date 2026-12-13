@@ -7,7 +7,7 @@
     },
     {
       "destination": ".claude-plugin/plugin.json",
-      "sha256": "8ca5cfbd3cd6b103d295e0e0e16ed839b15277db2c56a97618d4d7eaf4dbf33a"
+      "sha256": "2acebe88fe895a501826e506d2c3e1aa80e630c6a4b5eba1e49230262a0f2f76"
     },
     {
       "destination": "LICENSE",
@@ -15,7 +15,7 @@
     },
     {
       "destination": "README.md",
-      "sha256": "f20381e5d90bf08d5d034def6a3b156637b530dca46c566c59d58023bdb9af21"
+      "sha256": "20260fd37617669fa4347ced192832d3172f10527ca0922a43419742934c2a05"
     },
     {
       "destination": "hooks/hooks.json",
@@ -71,7 +71,7 @@
     },
     {
       "destination": "modules/js/hooks/pre-commit-js-validation.sh",
-      "sha256": "3bb87b30f29b76b32141876d4c10d84b33e3dacb4572fbe457c077b02af057cb"
+      "sha256": "2d143e23aa724ad4f6481ea1e4d51e9f4083d0e5c96100611468664e326a38d6"
     },
     {
       "destination": "modules/js/hooks/stop-js-batch-check.sh",
@@ -703,7 +703,7 @@
     },
     {
       "destination": "modules/php-7.4/hooks/pre-commit-php-validation.sh",
-      "sha256": "b6e8a3ce7d12f53e16111e4a04ff9f7f125a124786df7b62091f3582005046db"
+      "sha256": "ec0eb36f4cd45f8098eba58be2c8bbf13d3673b5c63f408e1ec4e9171a345122"
     },
     {
       "destination": "modules/php-7.4/module.yaml",
@@ -871,7 +871,7 @@
     },
     {
       "destination": "modules/python/hooks/pre-commit-python-validation.sh",
-      "sha256": "908c08fac24fdc8772be6e16a53be4292d9b9f7cc0ab3a292ce70bad790d8073"
+      "sha256": "d66938a34c9c0299379d6349c4006e7c73579742b90966ce39927e43c0515741"
     },
     {
       "destination": "modules/python/hooks/stop-py-batch-check.sh",
@@ -983,11 +983,11 @@
     },
     {
       "destination": "modules/xcode-tooling/hooks/pre-commit-swift-build.sh",
-      "sha256": "3ab96dc018df3389ac4d09ce4f0dd3563dc3921758e3ad766c1601baf723b37f"
+      "sha256": "4ba6189a56ac417a3b87871fcde22acfb42c9b988ba177c00d28bb30b9c7b0a5"
     },
     {
       "destination": "modules/xcode-tooling/module.yaml",
-      "sha256": "9d7f7eaad2091a75aa2b007084b3e38ce00329ea9ae0807800fafebfd61c6114"
+      "sha256": "1e1f85ab3f51794f674da1bb54117b4075918d2e23eee9f967eab4768c869695"
     },
     {
       "destination": "modules/xcode-tooling/references/scheme-signing.md",
@@ -999,7 +999,7 @@
     },
     {
       "destination": "modules/xcode-tooling/references/xcodebuild-spm.md",
-      "sha256": "4d4fe6561fbf37a16566d3262db55f746865100429b59fab3b9a327e96591608"
+      "sha256": "205adf2448e327cc0411647d179b481fb2d50cc6d8bfe1698532a9c105e3bfb9"
     },
     {
       "destination": "modules/yii-1.1/module.yaml",
@@ -1023,19 +1023,19 @@
     },
     {
       "destination": "scripts/hooks/_lib/command-inspect.sh",
-      "sha256": "85ff1de2747bdbe18a98dae77ced23f4f5144e6028e0fda62caff1e4857e6088"
+      "sha256": "4bb95f590785adde1a6bf1099adbf5b4f9514d46d8eb4ed69c56d18fe8047e1a"
     },
     {
       "destination": "scripts/hooks/_lib/command_destructive.py",
-      "sha256": "83b15724232913483745bbb512a7f7e87615b102f2c3a09e5c6bd9adef6cb473"
+      "sha256": "9813702812299c39145e0c16b545b6d5a49a0a5d875a642bc0143cf24c02b043"
     },
     {
       "destination": "scripts/hooks/_lib/command_gate.py",
-      "sha256": "592750091ea850b1a1c6be7693809c70c94e7c86708562de0dc2349d09d07e1c"
+      "sha256": "c1371fb5b6b148aeac7c2b6c2738b914b3e36ca67f9f6de879536c36854d5cd3"
     },
     {
       "destination": "scripts/hooks/_lib/command_git_gate.py",
-      "sha256": "2e647503fb2a40890370b8d8804345bb62025bb103781d7def01098079d9ddcc"
+      "sha256": "1197f911a4a97ec714a0adc9e356b370e759f86e51c63295995547adcc15ed92"
     },
     {
       "destination": "scripts/hooks/_lib/command_shapes.py",
@@ -1059,7 +1059,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_git.py",
-      "sha256": "30b7788451a955fe9320a0e510d00f0c7692a81e66352c9ec1a122c8c2889849"
+      "sha256": "5d5ae19bf9f5e3ead0080ad5f973bacb33d3da1623b4cbdd0a6ba66296714533"
     },
     {
       "destination": "scripts/hooks/_lib/credential_options.py",
@@ -1067,7 +1067,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_policy.py",
-      "sha256": "ddbd9acc320eed46746919853a3393f1a4b741bec736882226f754ae72aff5ce"
+      "sha256": "1d9aacd697b34aed98ca973ebe9277020b7dfb1ac425344ef5b40fcd0f85a14d"
     },
     {
       "destination": "scripts/hooks/_lib/credential_scan.py",
@@ -1075,7 +1075,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_shell.py",
-      "sha256": "9af9bac34302a758ce902ceff1b52ceac2e791ac9013a8d91f63a0212deeebc7"
+      "sha256": "a05cdacb5e9e0173e35d72cd3f923ec5cbdbf9226bfb57508d0b5166457022de"
     },
     {
       "destination": "scripts/hooks/_lib/credential_verdict.py",
@@ -1343,7 +1343,7 @@
     },
     {
       "destination": "skills/swift/references/build.md",
-      "sha256": "d41b62ae8beace231de73caae9928e7db0a9445ac4973294a9f089a7dfb0515a"
+      "sha256": "e5b96c71625d3f5ec92f80c4d2c9eeb17d33dc0fae2379bc4a15b216651a5762"
     },
     {
       "destination": "skills/swift/references/concurrency.md",
@@ -1451,7 +1451,7 @@
     },
     {
       "destination": "skills/swift/references/xcodebuild-spm.md",
-      "sha256": "4d4fe6561fbf37a16566d3262db55f746865100429b59fab3b9a327e96591608"
+      "sha256": "205adf2448e327cc0411647d179b481fb2d50cc6d8bfe1698532a9c105e3bfb9"
     },
     {
       "destination": "skills/swift/references/xctest-bridging.md",

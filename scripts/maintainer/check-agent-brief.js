@@ -12,20 +12,27 @@ Check an Agent Brief before it is posted. Reads only; posts nothing.
 Source (give exactly one):
   --file PATH          read the brief from PATH; "--file -" reads stdin
   --repo R --issue N   fetch the comments of issue N through gh and check the
-                       latest comment that contains a "## Agent Brief" heading
-                       and whose author is an OWNER, MEMBER, or COLLABORATOR
+                       latest full brief and all later corrections from
+                       OWNER, MEMBER, or COLLABORATOR authors
 Options:
   --root DIR           checkout used for the Key interfaces path check
                        (default: the git top-level of the current directory)
   --help               print this text
 
-Checks: disclaimer line, "## Agent Brief" heading, the eight required fields
+Checks: disclaimer line, "## Agent Brief" heading, the nine required fields
 present and not empty, Category is bug or enhancement, every Current behavior
-bullet has "Evidence:" followed by an inline-code span, every repository path
+bullet has "Evidence:" with a command or file beyond documentation references.
+Summary must describe one deliverable (no inline <a|b> targets). Failure modes
+requires one bullet each for absent:, invalid:, unavailable:, untrusted: with
+an outcome or "n/a - <reason>". Every repository path
 in an inline-code span under Key interfaces exists unless its bullet says
-"new", and Acceptance criteria has a checkbox. A "## Agent Brief: correction"
-brief is checked only for the disclaimer and for evidence on the bullets of any
-Current behavior or Verification field it carries.
+"new", and Acceptance criteria has a checkbox. Open criteria, including those
+added by corrections, must avoid decision phrases. A "## Agent Brief: correction"
+brief needs the disclaimer and evidence on Current behavior or Verification
+bullets. Every correction needs **Acceptance criteria, removed:** with one
+bullet per removed criterion or a single "- none". In issue mode each removal
+must match a still-open original or previously added checkbox. For this field,
+--file checks only presence and format because there is no original to compare.
 
 Exit codes:
   0  the brief passes
@@ -41,10 +48,12 @@ const HEADING_PATTERN = /^## Agent Brief(: correction)?[ \t]*$/m;
 const FIELD_PATTERN = /^\*\*([^*:]+):\*\*[ \t]*(.*)$/;
 const BULLET_PATTERN = /^\s*[-*]\s+(.*)$/;
 const CHECKBOX_PATTERN = /^\s*[-*]\s+\[[ xX]\]\s+\S/m;
+// Deliberately narrow phrase list, not a natural-language judge.
+const DECISION_PHRASES = /\b(?:maintainer chooses|maintainer decides|maintainer to decide|decide whether|to be decided|TBD)\b/i;
 const EVIDENCE_PATTERN = /Evidence:[^`]*`[^`\n]*\S[^`\n]*`/;
 const PATH_EXTENSIONS = ['js', 'cjs', 'mjs', 'ts', 'json', 'md', 'sh', 'yml', 'yaml', 'toml', 'py', 'txt'];
 const REQUIRED_FIELDS = [
-  'Category', 'Summary', 'Current behavior', 'Desired behavior',
+  'Category', 'Summary', 'Current behavior', 'Desired behavior', 'Failure modes',
   'Key interfaces', 'Acceptance criteria', 'Out of scope', 'Stop conditions',
 ];
 const CATEGORIES = ['bug', 'enhancement'];
@@ -127,15 +136,59 @@ function checkCategory(fields) {
   return [`Category: "${field.inline}" is not bug or enhancement; use one of those two words`];
 }
 
-function checkEvidence(field) {
+function checkEvidence(field, { rejectDocs = false } = {}) {
   if (!field) return [];
   const bullets = fieldBullets(field);
   if (bullets.length === 0 && (field.inline !== '' || field.body.length > 0)) {
     return [`${field.name}: no bullets; add one bullet per observed behavior, each with "Evidence:" and a command or file`];
   }
-  return bullets.flatMap((bullet, i) => (EVIDENCE_PATTERN.test(bullet) ? [] : [
-    `${field.name}, bullet ${i + 1}: no "Evidence:" with a command or file; add the command you ran and what it showed`,
-  ]));
+  return bullets.flatMap((bullet, i) => {
+    const prefix = `${field.name}, bullet ${i + 1}`;
+    if (rejectDocs && bullet.includes('Evidence:')) {
+      const evidence = bullet.slice(bullet.indexOf('Evidence:') + 'Evidence:'.length);
+      const spans = [...evidence.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim()).filter(Boolean);
+      const namesDocs = /\b(?:Context7|docs)\b/i.test(bullet);
+      if ((spans.length || namesDocs) && spans.every((span) =>
+        /^https?:\/\/\S+$/i.test(span) || (namesDocs && /^(?:docs|Context7|\/[\w.-]+\/[\w.-]+)$/i.test(span)))) {
+        return [`${prefix}: run the command on the pinned version and paste it with the result`];
+      }
+    }
+    return EVIDENCE_PATTERN.test(bullet) ? [] : [
+      `${prefix}: no "Evidence:" with a command or file; add the command you ran and what it showed`,
+    ];
+  });
+}
+
+function checkFailureModes(fields) {
+  const modes = fields.filter((field) => field.name.toLowerCase() === 'failure modes');
+  if (!modes.length) return [];
+  const tags = ['absent', 'invalid', 'unavailable', 'untrusted'];
+  const seen = new Set();
+  const messages = [];
+  for (const bullet of modes.flatMap(fieldBullets)) {
+    const match = /^(\w+):\s+(.+)$/.exec(bullet.trim());
+    if (!match || !tags.includes(match[1])) {
+      messages.push(`Failure modes: invalid bullet "${bullet}"`);
+      continue;
+    }
+    const [, tag, outcome] = match;
+    if (seen.has(tag)) messages.push(`Failure modes: duplicate ${tag}`);
+    seen.add(tag);
+    if (/^n\/a\b/i.test(outcome) && !/^n\/a - \S/.test(outcome)) {
+      messages.push(`Failure modes: ${tag} requires n/a - <reason>`);
+    }
+  }
+  for (const tag of tags) {
+    if (!seen.has(tag)) messages.push(`Failure modes: missing ${tag}`);
+  }
+  return messages;
+}
+
+function checkSummary(field) {
+  if (!field) return [];
+  const spans = [field.inline, ...field.body].join('\n').matchAll(/`([^`]+)`/g);
+  return [...spans].some((m) => /<[^<>|]+(?:\|[^<>|]+)+>/.test(m[1]))
+    ? ['Summary: one deliverable per brief; split into issues'] : [];
 }
 
 function isInsideRoot(root, span) {
@@ -169,12 +222,110 @@ function checkCheckbox(fields) {
   return ['Acceptance criteria: no checkbox item; add at least one "- [ ] ..." criterion'];
 }
 
-function checkCorrection(fields) {
-  const evidenceFields = fields.filter((f) => /^(current behavior|verification)/i.test(f.name));
-  return evidenceFields.flatMap(checkEvidence);
+const GUARD_PATH_PATTERN = /^(?:scripts\/hooks\/|modules\/[^/]+\/hooks\/)/;
+const GUARD_SCOPE_PATTERN = /\b(?:ADR[- ]?0037|Guard Review)\b/i;
+
+function checkGuardScope(fields) {
+  const keyField = findField(fields, 'Key interfaces');
+  if (!keyField) return [];
+  const guardPaths = fieldBullets(keyField).flatMap(pathSpans).filter((p) => GUARD_PATH_PATTERN.test(p));
+  if (guardPaths.length === 0) return [];
+  const outField = findField(fields, 'Out of scope');
+  if (!outField || (outField.inline === '' && outField.body.length === 0)) return [];
+  const outText = `${outField.inline}\n${outField.body.join('\n')}`;
+  if (GUARD_SCOPE_PATTERN.test(outText)) return [];
+  return [
+    `Out of scope: Key interfaces touches Pre-Exec Guard path "${guardPaths[0]}"; cite ADR 0037 or Guard Review in Out of scope`,
+  ];
 }
 
-function checkBrief(rawText, { root }) {
+function checkCorrection(fields) {
+  const evidenceFields = fields.filter((f) => /^(current behavior|verification)/i.test(f.name));
+  return evidenceFields.flatMap((field) => checkEvidence(field));
+}
+
+function criterionKey(text) {
+  return text.trim().replace(/\.$/, '').trim().toLowerCase();
+}
+
+function* openCriteria(fields, correction = false) {
+  for (const field of fields) {
+    if (!/^acceptance criteria$/i.test(field.name)
+        && !(correction && /^acceptance criteria, added$/i.test(field.name))) continue;
+    for (const item of [field.inline, ...fieldBullets(field)]) {
+      const match = /^\[ \]\s+(.+)/.exec(item.trim());
+      if (match) yield match[1];
+    }
+  }
+}
+
+function addOpenCriteria(fields, open, correction = false) {
+  for (const item of openCriteria(fields, correction)) open.add(criterionKey(item));
+}
+
+function checkDecisions(fields, correction = false) {
+  const messages = [];
+  for (const item of openCriteria(fields, correction)) {
+    if (DECISION_PHRASES.test(item)) {
+      messages.push(`Acceptance criteria: "${item.slice(0, 80)}": resolve the decision, put the outcome in the criterion, then mark the issue ready-for-agent.`);
+    }
+  }
+  return messages;
+}
+
+function correctionFields(lines) {
+  // Corrections often use bulleted field headings (as in #1833).
+  return parseFields(lines.map((line) => line.replace(/^\s*[-*]\s+(?=\*\*[^*:]+:\*\*)/, '')));
+}
+
+function checkRemovedCriteria(lines, open) {
+  const fields = correctionFields(lines);
+  const removed = fields.filter((field) => /^acceptance criteria, removed$/i.test(field.name));
+  const missing = 'correction: add "**Acceptance criteria, removed:**" listing removed criteria or "- none"';
+  if (!removed.length) return [missing];
+  const bullets = [];
+  for (const field of removed) {
+    if (field.inline) {
+      if (field.body.length) return [missing];
+      bullets.push(field.inline);
+    } else {
+      if (!BULLET_PATTERN.test(field.body[0])) return [missing];
+      bullets.push(...fieldBullets(field));
+    }
+  }
+
+  const messages = [];
+  for (const bullet of bullets) {
+    if (bullet.trim() === 'none') {
+      if (bullets.length !== 1) return [missing];
+      continue;
+    }
+    const key = criterionKey(bullet.trim().replace(/^\[[ xX]\](?:\s+|$)/, ''));
+    if (!key) return [missing];
+    if (open && !open.delete(key)) messages.push('correction: no matching open acceptance criterion: ' + bullet);
+  }
+  if (open) {
+    // A correction can only remove criteria that were open before it.
+    addOpenCriteria(fields, open, true);
+  }
+  return messages;
+}
+
+function checkEffectiveBrief({ original, corrections, messages }, root) {
+  const open = new Set();
+  const options = { root, open };
+  const results = [
+    ...checkBrief(original, options),
+    ...corrections.flatMap((comment) => checkBrief(comment.body, options)),
+    ...messages,
+  ];
+  return { messages: results, open: [...open] };
+}
+
+function checkBrief(rawText, { root, open }) {
+  if (typeof rawText !== 'string') {
+    return checkEffectiveBrief(rawText, root).messages;
+  }
   const text = rawText.replace(/\r\n/g, '\n');
   const messages = [];
   if (!DISCLAIMER_PATTERN.test(text)) {
@@ -186,14 +337,22 @@ function checkBrief(rawText, { root }) {
     return messages;
   }
   const fields = parseFields(section.lines);
-  if (section.correction) return [...messages, ...checkCorrection(fields)];
+  if (section.correction) {
+    return [...messages, ...checkCorrection(fields), ...checkRemovedCriteria(section.lines, open),
+      ...checkDecisions(correctionFields(section.lines), true)];
+  }
+  if (open) addOpenCriteria(fields, open);
   return [
     ...messages,
     ...checkPresence(fields),
     ...checkCategory(fields),
-    ...checkEvidence(findField(fields, 'Current behavior')),
+    ...checkSummary(findField(fields, 'Summary')),
+    ...checkEvidence(findField(fields, 'Current behavior'), { rejectDocs: true }),
+    ...checkFailureModes(fields),
     ...checkPaths(fields, root),
     ...checkCheckbox(fields),
+    ...checkDecisions(fields),
+    ...checkGuardScope(fields),
   ];
 }
 
@@ -251,19 +410,27 @@ function fetchComments(repo, issue) {
   return comments;
 }
 
-function latestBriefComment(repo, issue) {
-  const briefLike = fetchComments(repo, issue).filter((c) => c && typeof c.body === 'string' && HEADING_PATTERN.test(c.body));
-  const matching = briefLike.filter((c) => TRUSTED_ASSOCIATIONS.includes(c.author_association));
-  if (matching.length === 0) {
-    const ignored = briefLike.length;
+function effectiveBrief(repo, issue) {
+  const comments = fetchComments(repo, issue).filter((c) => c && typeof c.body === 'string');
+  const trusted = comments.filter((c) => TRUSTED_ASSOCIATIONS.includes(c.author_association));
+  const index = trusted.findLastIndex((c) => /^## Agent Brief[ \t]*$/m.test(c.body));
+  const later = trusted.slice(index + 1);
+  const corrections = later.filter((c) => HEADING_PATTERN.exec(c.body)?.[1]);
+  const messages = later
+    .filter((c) => !HEADING_PATTERN.test(c.body) && /supersedes the (agent )?brief/i.test(c.body))
+    .map((c) => `comment ${c.id}: supersedes the Agent Brief without the "## Agent Brief: correction" heading; repost it under that heading`);
+  if (index < 0) {
+    if (corrections.length) throw new UsageError(`issue ${issue} has no full Agent Brief before the correction`);
+    if (messages.length) throw new UsageError(messages.join('\n'));
+    const ignored = comments.filter((c) => HEADING_PATTERN.test(c.body)).length;
     const note = ignored > 0 ? ` (${ignored} comment(s) from non-collaborators ignored)` : '';
     throw new UsageError(`issue ${issue} has no comment with a "## Agent Brief" heading${note}`);
   }
-  return matching[matching.length - 1].body;
+  return { original: trusted[index].body.replace(/\r\n/g, '\n'), corrections, messages };
 }
 
 function readSource(options) {
-  if (options.repo) return latestBriefComment(options.repo, options.issue);
+  if (options.repo) return effectiveBrief(options.repo, options.issue);
   try {
     return fs.readFileSync(options.file === '-' ? 0 : options.file, 'utf8');
   } catch (error) {
@@ -297,4 +464,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { checkBrief, parseFields, fieldBullets, main };
+module.exports = { REQUIRED_FIELDS, checkBrief, checkEffectiveBrief, effectiveBrief, OperationalError, UsageError, parseFields, fieldBullets, main };

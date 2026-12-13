@@ -47,6 +47,11 @@ function stackSkillDestination(destination) {
 // them.  tests/directory-plugin-runtime.test.js proves the shipped tree never
 // requires one of these.
 const BUILD_ONLY_FILES = Object.freeze([
+  // The command facade and workspace inventory CLI require a source checkout;
+  // neither is a Host runtime entry in the Plugin packages.
+  'bin/dhpk', 'scripts/lib/agent-safety-policy-loader.js', 'scripts/lib/dhpk-check-paths.js',
+  'scripts/lib/dhpk-project-srt.js',
+  'scripts/lib/dhpk-run.js',
   'scripts/agy-adapt-agents.js', 'scripts/check-cross-cli-drift.sh', 'scripts/check-portability.sh',
   'scripts/gen-codex-agents.js', 'scripts/dhpk-distribution.js',
   'scripts/lib/python-import-closure.js', 'scripts/lib/python-import-closure.py',
@@ -57,7 +62,8 @@ const BUILD_ONLY_FILES = Object.freeze([
   ...['codex', 'codex-cli', 'codex-filesystem', 'codex-reconciliation', 'project-sync', 'python-compat'].map((name) => `scripts/lib/install-adapters/${name}.js`),
   ...[
     'agent-frontmatter', 'capability-bundle-selection', 'consumer-runtime-preflight', 'cursor-consumer-evidence',
-    'dhpk-install-lifecycle', 'dhpk-install-recover', 'dhpk-install-status', 'harness', 'harness-receipt', 'harness-result',
+    'dhpk-install-consumer-probe', 'dhpk-install-consumer-verify', 'dhpk-install-lifecycle', 'dhpk-install-recover',
+    'dhpk-install-status', 'dhpk-install-status-remediation', 'harness', 'harness-receipt', 'harness-result',
     'install-history', 'installer-modules', 'marketplace-skill-content', 'native-shared-skill-install', 'physical-file', 'platform-provenance',
     'portable-skill-metadata', 'profile-projection-sets', 'project-agent-projection-publisher',
     'projection-artifact-store', 'projection-journal', 'receipt-json-primitives', 'receipt-primitives',
@@ -81,6 +87,8 @@ const BUILD_ONLY_FILES = Object.freeze([
     'skill-distribution-extract', 'skill-distribution-source', 'skill-next-map', 'skill-resource-sync',
     'standalone-package-assets', 'terminate-process-group', 'test-run-lock', 'toolchain-identity', 'workflow-package-closure',
   ].map((name) => `scripts/lib/${name}.js`),
+  // Policy reference resolver; no shipped consumer yet. Remove when a shipped runtime requires it.
+  'scripts/lib/agent-safety-policy.js',
   'scripts/lib/install-prompts.sh',
   ...[
     'claude-user-config-legacy', 'claude-user-config-metadata',

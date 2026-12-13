@@ -54,6 +54,6 @@ Record the dispatch decision (`assigned scope`, `reasoner result`, `verification
 
 ## Anti-loop & verification ceilings
 
-- Stop and escalate after **3 consecutive identical failures**, **2 checkpoints with no measurable progress**, or **3 review-fix rounds** on the same issue.
+- Stop and escalate after **3 consecutive identical failures**, **2 checkpoints with no measurable progress**, or **2 rounds** of review on the same issue (`REVIEW_ROUND_CAP` in the delivery gate).
 - On a fixed post-edit snapshot, read-only reviews and tests may run concurrently. Do not start a second full test suite on an unchanged HEAD when valid local results already exist.
 - Apply coverage thresholds only when project or task acceptance requires them; do not invent a universal percentage.

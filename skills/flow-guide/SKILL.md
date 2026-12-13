@@ -43,6 +43,7 @@ matching action stage and report `mode: manual`.
 ## `help`
 
 Run `node ${CLAUDE_SKILL_DIR}/scripts/action-runner.js help` or `node ${CLAUDE_SKILL_DIR}/scripts/usage-card.js` for the generated Codex catalog, or add one public skill name for a single usage card.
+Relay the script output unchanged, starting with its first line: `Available Codex skills (read-only usage catalog):`.
 `${CLAUDE_SKILL_DIR}` is the directory containing this `SKILL.md`. Claude substitutes it in these commands and in `allowed-tools`. Hosts that do not substitute it, and references that write `$SKILL_DIR`, resolve that same directory. Keep the working directory on the consumer repository; do not `cd` into the package to inspect that repository.
 Help is metadata only: it never invokes the named skill, loads procedural references, or grants workspace/Git/external-write authority.
 Unknown and known non-Codex skill names receive different diagnostics.

@@ -7,7 +7,7 @@
 # Not wired into any hook and not a slash command — invoke directly:
 #   bash <package-root>/scripts/version-diff.sh [--project-root <path>]
 #
-# What it does (all read-only, exit code always 0):
+# What it does (all read-only; never writes the pin file):
 #   1. Resolve the running plugin version + userConfig schema keys from
 #      <package-root>/.claude-plugin/plugin.json.
 #   2. Read <project>/.claude/dhpk-versions.json; if the running version is
@@ -26,12 +26,23 @@
 #         printed only, never written. Marking a version verified stays a
 #         deliberate human/AI decision, same design as check-plugin-version.sh.
 #
-# Exit code: always 0 (advisory tool, never blocks).
+# Exit code: 0 (advisory tool, never blocks), except non-zero when no owning
+# package manifest is reachable from this script's own location.
 
 set -o pipefail
 
 # Own package only; CLAUDE_PLUGIN_ROOT is ignored (ADR 0038).
-PLUGIN_ROOT="$(cd -P "$(dirname "$0")/.." && pwd)"
+SCRIPT_DIR="$(cd -P "$(dirname "$0")" && pwd)"
+SOURCE_ROOT="$(cd -P "$SCRIPT_DIR/.." && pwd)"
+SEARCHED="$SOURCE_ROOT/.claude-plugin/plugin.json"
+PLUGIN_ROOT=""
+if [ -f "$SOURCE_ROOT/.claude-plugin/plugin.json" ]; then
+    PLUGIN_ROOT="$SOURCE_ROOT"
+elif [ "$(basename "$SOURCE_ROOT")" = "com.anthropic.claude-code" ]; then
+    DIST_ROOT="$(cd -P "$SOURCE_ROOT/.." && pwd)"
+    SEARCHED="$SEARCHED and $DIST_ROOT/.claude-plugin/plugin.json"
+    [ -f "$DIST_ROOT/.claude-plugin/plugin.json" ] && PLUGIN_ROOT="$DIST_ROOT"
+fi
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 
 while [ $# -gt 0 ]; do
@@ -47,6 +58,11 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+if [ -z "$PLUGIN_ROOT" ]; then
+    echo "[version-diff] plugin.json not found — searched $SEARCHED; this script must run from inside a dhpk package" >&2
+    exit 1
+fi
+
 PLUGIN_JSON="$PLUGIN_ROOT/.claude-plugin/plugin.json"
 CHANGELOG="$PLUGIN_ROOT/CHANGELOG.md"
 PIN_JSON="$ROOT/.claude/dhpk-versions.json"
@@ -54,7 +70,6 @@ SETTINGS_JSON="$ROOT/.claude/settings.json"
 SETTINGS_LOCAL_JSON="$ROOT/.claude/settings.local.json"
 
 command -v python3 >/dev/null 2>&1 || { echo "[version-diff] python3 not found — skipping" >&2; exit 0; }
-[ -f "$PLUGIN_JSON" ] || { echo "[version-diff] $PLUGIN_JSON not found — this script must run from inside a dhpk package" >&2; exit 0; }
 [ -f "$PIN_JSON" ] || { echo "[version-diff] no pin file at $PIN_JSON — nothing to diff against" >&2; exit 0; }
 
 PLUGIN_JSON="$PLUGIN_JSON" CHANGELOG="$CHANGELOG" PIN_JSON="$PIN_JSON" \
@@ -156,6 +171,11 @@ try:
     with open(os.environ["CHANGELOG"], "r", encoding="utf-8") as f:
         changelog = f.read()
 except Exception:
+    changelog = None
+
+if changelog is None:
+    print(f"(CHANGELOG excerpt is unavailable: {os.environ['CHANGELOG']} is not shipped in this package; read the upstream CHANGELOG.md for the sections between the last verified version and {running})")
+    print()
     changelog = ""
 
 sections = re.split(r"(?m)^(## .+)$", changelog)
@@ -179,7 +199,7 @@ for i in range(1, len(sections), 2):
     print(body.rstrip())
     print()
     printed_any = True
-if not printed_any:
+if not printed_any and changelog:
     print("(no matching CHANGELOG sections found — check version numbers by hand)")
 print()
 

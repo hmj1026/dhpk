@@ -28,6 +28,16 @@ WORD_SPACES = ' \t\n'
 # 雙引號中的反斜線只跳脫這些字元；其他情況反斜線本身保留為字面值。
 DOUBLE_QUOTE_ESCAPES = '$`"\\\n'
 HEREDOC_SHELLS = ('sh', 'bash', 'dash', 'zsh', 'ksh', 'ash', 'mksh', 'fish', 'csh', 'tcsh', 'busybox', 'rbash', 'yash', 'posh', 'script', 'at', 'su', 'source', 'eval', '.')
+RUNNER_HEREDOC_CONSUMERS = frozenset(('python3', 'python', 'node'))
+DATA_HEREDOC_SUBS = frozenset(('create', 'edit', 'comment'))
+DATA_HEREDOC_CMDS = frozenset(('cat', 'tee'))
+_SHELL_PIPE_TAIL_RE = re.compile(r'\|\s*(?:env\s+|command\s+)?(?:sh|bash|zsh|dash|ksh|ash|mksh|fish|eval)\b')
+_PROC_FIFO_TAIL_RE = re.compile(r'>\s*>\(|\bmkfifo\b')
+_UNSAFE_HEREDOC_CTX_RE = re.compile(r'\bmkfifo\b|\balias\.[^=\s]*=|>\s*>\(')
+_SAFE_SUBST_EVAL_RE = re.compile(r'\beval\b|\|\s*(?:sh|bash|zsh|dash)\b')
+_SAFE_SUBST_DATA_RE = re.compile(
+    r'\b(?:git\b[^\n;]*\bcommit\b[^\n;]*(?:-m|--message)|gh\b[^\n;]*\b(?:issue|pr|release)\b|glab\b[^\n;]*\b(?:issue|mr|release)\b|[A-Za-z_][A-Za-z0-9_]*=)'
+)
 HEREDOC_DELIMITER = re.compile(
     r'<<(-?)[ \t]*((?:[A-Za-z0-9_]+|\x27[A-Za-z0-9_]*\x27|"[A-Za-z0-9_]*"|\\[A-Za-z0-9_])+)(?=[ \t;|&<>\n]|$)')
 MAX_SUBSTITUTION_DEPTH = 64
@@ -737,17 +747,60 @@ def _heredoc_end(text, start, match, substitution=False):
     raise ValueError('unterminated heredoc')
 
 
+def _segment_before(text, pos):
+    """Best-effort text of current pipeline segment up to `pos` for heredoc classification."""
+    start = pos
+    while start > 0 and text[start - 1] not in '\n;|&;()':
+        start -= 1
+    return text[start:pos].strip()
+
+
+def _line_after_heredocs_has_shell_pipe(text, pos):
+    """True when the pipeline/line containing heredoc at `pos` feeds a shell, fifo, process subst, or alias."""
+    nl = text.find('\n', pos)
+    tail = text[pos:] if nl < 0 else text[pos:nl]
+    return bool(_SHELL_PIPE_TAIL_RE.search(tail) or _PROC_FIFO_TAIL_RE.search(tail))
+
+
+def classify_heredoc_consumer(seg_text, quoted_delim, piped_tail=False, in_subst=False, line_ctx=''):
+    """Classify a here-document consumer for credential_shell and command_git_gate (#1901).
+
+    Returns 'runner' for a quoted-delimiter body fed directly to python3/python/node,
+    'data' for a passive data sink, or 'shell' otherwise.
+    """
+    if piped_tail or _UNSAFE_HEREDOC_CTX_RE.search(line_ctx):
+        return 'shell'
+    if in_subst:
+        if _SAFE_SUBST_EVAL_RE.search(line_ctx):
+            return 'shell'
+        return 'data' if _SAFE_SUBST_DATA_RE.search(line_ctx) else 'shell'
+    parts = seg_text.split()
+    if not parts:
+        return 'shell'
+    cmd = parts[0].rsplit('/', 1)[-1]
+    if quoted_delim and cmd in RUNNER_HEREDOC_CONSUMERS:
+        return 'runner'
+    if cmd in DATA_HEREDOC_CMDS:
+        return 'data'
+    if cmd in ('gh', 'glab') and len(parts) >= 3 and parts[1] in ('issue', 'pr', 'release') and parts[2] in DATA_HEREDOC_SUBS:
+        return 'data'
+    if cmd == 'git' and 'commit' in parts:
+        return 'data'
+    return 'shell'
+
+
 def _heredoc_body(text, start, header, line, heredocs=True):
-    """Mask one heredoc: return (index after its delimiter line, expansions)."""
+    """Mask one heredoc: return (index after its delimiter line, expansions, quoted_delim, body_end)."""
     # 僅遮罩能完整證明 delimiter 與結尾的格式；不明形式保留原文交由既有保守檢查。
     match = HEREDOC_DELIMITER.match(line, header)
     if not match:
         raise ValueError('unsupported heredoc delimiter')
     end, body = _heredoc_end(text, start, match)
     word = match.group(2)
-    if "'" in word or '"' in word or '\\' in word:
-        return end, []
-    return end, _substitutions(body, heredoc=True, heredocs=heredocs)
+    quoted_delim = "'" in word or '"' in word or '\\' in word
+    if quoted_delim:
+        return end, [], True, match.end()
+    return end, _substitutions(body, heredoc=True, heredocs=heredocs), False, match.end()
 
 
 def _substitution_span(text, i, heredocs, quote):
@@ -762,21 +815,22 @@ def _substitution_span(text, i, heredocs, quote):
         return None
 
 
-def _heredocs(text, heredocs=True):
+def _heredocs(text, heredocs=True, in_subst=False):
     """Heredoc view: the text with complete simple heredoc bodies removed, the
-    same text with the heredoc bodies inside `$(...)` removed as well, and the
-    substitutions still active in unquoted bodies.
+    same text with the heredoc bodies inside `$(...)` removed as well, the
+    substitutions still active in unquoted bodies, and spans of quoted runner bodies.
 
     With `heredocs` False the view keeps its pre-#1396 reading: one heredoc
     per line, and `$(...)` bodies are read as part of the outer text.
     """
     if '<<' not in text:
-        return text, text, []
+        return text, text, [], []
     # shell 只以 LF 分行；heredoc 宣告以實體行判斷，註解以前一個字元判斷起點。
     cursor = _Cursor(text, comments='line')
     output = []
     deep = []
     active = []
+    runner_spans = []
     masks = []
     headers = []
     header_tokens = []
@@ -828,9 +882,19 @@ def _heredocs(text, heredocs=True):
         if any(not token.operator and token.value.rsplit('/', 1)[-1] in HEREDOC_SHELLS for token in new_tokens):
             raise _NoHeredocs()
         # 同一行可宣告多個 heredoc，內文依宣告順序接續讀取。
+        line_ctx = line.rstrip('\n')
         for header in headers:
-            end, expansions = _heredoc_body(text, end, header - line_start, line, heredocs)
+            rel_header = header - line_start
+            body_start = end
+            end, expansions, quoted_delim, after_delim = _heredoc_body(text, end, rel_header, line, heredocs)
             active.extend(expansions)
+            seg_text = _segment_before(line, rel_header)
+            piped_tail = _line_after_heredocs_has_shell_pipe(line, after_delim)
+            if classify_heredoc_consumer(seg_text, quoted_delim, piped_tail, in_subst, line_ctx) == 'runner':
+                delim_nl = text.rfind('\n', body_start, end - 1) if end > body_start else -1
+                body_end = delim_nl + 1 if delim_nl >= body_start else body_start
+                if body_end > body_start:
+                    runner_spans.append((body_start, body_end))
         line_start, headers = end, []
         return end
 
@@ -846,7 +910,7 @@ def _heredocs(text, heredocs=True):
                     if headers and '\n' in inner:
                         raise ValueError('ambiguous heredoc substitution')
                     if '<<' in inner:
-                        masks.append((cursor.i + 1, span - 1, _heredocs(inner)[1]))
+                        masks.append((cursor.i + 1, span - 1, _heredocs(inner, heredocs, in_subst=True)[1]))
                     cursor.seek(span)
                     continue
             if kind == CHAR and cursor.quote is None:
@@ -868,8 +932,8 @@ def _heredocs(text, heredocs=True):
         if line_start < len(text):
             end_line(len(text))
     except _NoHeredocs:
-        return text, text, []
-    return ''.join(output), ''.join(deep), active
+        return text, text, [], []
+    return ''.join(output), ''.join(deep), active, runner_spans
 
 
 def _feeds_arguments(word, shell_code=False):
@@ -1223,16 +1287,28 @@ def _tokenize_by_line(text):
     return tokens
 
 
+def _mask_spans(text, spans):
+    """Return `text` with each `(start, end)` byte range removed."""
+    if not spans:
+        return text
+    pieces, at = [], 0
+    for start, end in spans:
+        pieces.append(text[at:start])
+        at = end
+    pieces.append(text[at:])
+    return ''.join(pieces)
+
+
 def _lex(text, heredocs, executed=False):
     """Lex `text`; `executed` reads it whole, heredoc text included, as code."""
     if executed:
         # 此文字是會被執行的替換本體：heredoc 內文就是之後執行的命令，不得遮罩。
-        return Lexed(tokens=_tokenize_by_line(text), executed_bodies=_substitutions(text), executed=True)
+        return Lexed(tokens=_tokenize_by_line(text), executed_bodies=_substitutions(text), executed=True), []
     # 原本把 heredoc 資料誤當指令；只遮罩完整辨識的內文並保留可執行替換。
-    masked, deep, expansions = _heredocs(text, heredocs)
+    masked, deep, expansions, runner_spans = _heredocs(text, heredocs)
     tokens = tokenize(deep)
     # 使用平衡掃描保留引號及巢狀括號，避免命令替換包住可辨識讀取時漏判。
-    return Lexed(tokens=tokens, bodies=list(expansions) + _substitutions(masked, heredocs=heredocs))
+    return Lexed(tokens=tokens, bodies=list(expansions) + _substitutions(masked, heredocs=heredocs)), runner_spans
 
 
 def lex(text, executed=False):
@@ -1242,16 +1318,17 @@ def lex(text, executed=False):
     run as commands; its heredoc text is then code, not data.
     """
     if executed or '<<' not in text:
-        return _lex(text, False, executed)
-    lexed = _lex(text, True)
+        return _lex(text, False, executed)[0]
+    lexed, runner_spans = _lex(text, True)
+    safe_text = _mask_spans(text, runner_spans)
     # 含 heredoc 的替換輸出只有在資料位置才是資料；否則它可能被保留字、函式、包裝器或 trap 執行。
     stored = any('<<' in body for body in lexed.bodies) and _output_may_run(lexed.tokens)
     # 替換輸出可能被當成指令執行時，heredoc 內文不能視為資料，改用 #1396 前的讀法。
     if _runs_output(lexed.tokens):
-        legacy = _lex(text, False)
+        legacy, _ = _lex(safe_text, False)
         # 輸出被執行：另以未遮罩的原文判讀替換本體，其中的 heredoc 文字即為指令。
-        return Lexed(tokens=legacy.tokens, bodies=legacy.bodies, executed_bodies=_substitutions(text))
+        return Lexed(tokens=legacy.tokens, bodies=legacy.bodies, executed_bodies=_substitutions(safe_text))
     if stored:
-        executed = [body for body in _substitutions(text) if '<<' in body]
+        executed = [body for body in _substitutions(safe_text) if '<<' in body]
         return Lexed(tokens=lexed.tokens, bodies=lexed.bodies, executed_bodies=executed)
     return lexed

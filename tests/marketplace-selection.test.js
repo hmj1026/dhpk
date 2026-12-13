@@ -15,6 +15,7 @@ const ROOT = path.join(__dirname, '..');
 const readJson = (relative) => JSON.parse(fs.readFileSync(path.resolve(ROOT, relative), 'utf8'));
 const INVENTORY = readJson('manifests/distribution-inventory.json');
 const SELECTION = readJson('manifests/marketplace-selection.json');
+const DISCOVERY_BUDGETS = readJson('manifests/discovery-budgets.json');
 const ALIASES = Object.keys(readJson('skills/flow-guide/references/codex-usage-catalog.json').runtimeIndex.aliases);
 const PACKAGE_SKILL_CATALOGS = [
   { root: 'dist/plugin/skills', surface: 'portable-core', includeCommon: true },
@@ -93,6 +94,22 @@ test('the publication view preserves full catalog descriptors and folds all comm
   assert.deepStrictEqual(child.profiles, ['yii-1.1']);
   assert.deepStrictEqual(child.versionCondition, ['yii-1.1']);
   assert.strictEqual(child.owner, 'flow-drive');
+});
+
+test('every marketplace surface stays within the static catalog ceilings', () => {
+  const limits = DISCOVERY_BUDGETS.marketplaceCatalog;
+  assert.ok(limits, 'marketplace catalog budgets are required');
+  for (const surface of Object.keys(limits.maxHostOnlyRows)) {
+    const result = compilePublication(surface === 'openai-submission' ? {} : { hostSurface: surface });
+    assert.deepStrictEqual(result.errors, [], `${surface} publication must compile`);
+    assert.ok(result.publicEntries.length <= limits.maxCommonEntries,
+      `${surface}: public entries ${result.publicEntries.length} exceed maxCommonEntries ${limits.maxCommonEntries}`);
+    const children = Object.values(result.bundledChildren).flat();
+    assert.ok(children.length <= limits.maxBundledChildren,
+      `${surface}: bundled children ${children.length} exceed maxBundledChildren ${limits.maxBundledChildren}`);
+    assert.ok(result.hostOnly.length <= limits.maxHostOnlyRows[surface],
+      `${surface}: host-only rows ${result.hostOnly.length} exceed maxHostOnlyRows ${limits.maxHostOnlyRows[surface]}`);
+  }
 });
 
 test('common entries ignore old inventory surface membership in a host view', () => {

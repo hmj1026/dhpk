@@ -261,4 +261,26 @@ test('the hook library keeps one shell quote state machine', () => {
   assert.deepStrictEqual(found, ['credential_shell.py']);
 });
 
+test('lex treats quoted runner here-documents as inline code strings, not shell (#1901)', () => {
+  const runnerCases = [
+    `python3 ${SHL}'EOF'\nrows.append((1, 'USER'))\nprint(f"{t}")\nprint("a \` b")\nprint("$(not shell")\nEOF\n`,
+    `python3 - "$L" ${SHL}'EOF'\nprint("a \` b")\nprint("$(not shell)")\nEOF\n`,
+    `node - a.json ${SHL}'EOF'\nconsole.log(\`hi \${x}\`)\nconsole.log("a \` b")\nEOF\n`,
+    `python ${SHL}"EOF"\nprint("$(not shell)")\nEOF\n`,
+    `python3 ${SHL}\\EOF\nprint("a \` b")\nEOF\n`,
+    `python3 ${SHL}'EOF' | head -3\nprint("a \` b")\nEOF\n`,
+    `python3 ${SHL}'EOF'\nprint("a \` b")\nEOF\necho done\n`,
+  ];
+  for (const result of lexAll(runnerCases)) {
+    assert.ok(!result.error, JSON.stringify(result));
+    assert.deepStrictEqual(result.bodies, [], JSON.stringify(result));
+    assert.deepStrictEqual(result.executed_bodies, [], JSON.stringify(result));
+  }
+  const [unquoted] = lexAll([`python3 ${SHL}EOF\n$(cat .env)\nEOF\n`]);
+  assert.ok(!unquoted.error, JSON.stringify(unquoted));
+  assert.deepStrictEqual(unquoted.bodies, ['cat .env']);
+  const [inSubst] = lexAll([`x=$(python3 ${SHL}'EOF'\nprint(1)\nEOF\n)`]);
+  assert.ok(inSubst.error || inSubst.executed_bodies.length > 0, JSON.stringify(inSubst));
+});
+
 run('credential-shell');

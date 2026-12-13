@@ -46,13 +46,13 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy-kernel.md",
-      "sha256": "sha256:7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6",
+      "sha256": "sha256:0bb7ed434eb1b3b42b618ce0a19404f07b34309417559d79d00108814597f8ef",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy.md",
-      "sha256": "sha256:5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75",
+      "sha256": "sha256:861591f9aead26b637fc596c389bd9fe11ca522d57052958b3258b42df181a02",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
@@ -400,7 +400,7 @@
     "skills/swift/references/xcodebuild-spm.md": {
       "skill_id": "swift",
       "source": "modules/xcode-tooling/references/xcodebuild-spm.md",
-      "sha256": "sha256:4d4fe6561fbf37a16566d3262db55f746865100429b59fab3b9a327e96591608",
+      "sha256": "sha256:205adf2448e327cc0411647d179b481fb2d50cc6d8bfe1698532a9c105e3bfb9",
       "mode": "0644"
     },
     "skills/swift/references/xctest-bridging.md": {

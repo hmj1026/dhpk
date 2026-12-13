@@ -2,7 +2,8 @@
 
 // Coverage for scripts/version-diff.sh — read-only, advisory-only helper that
 // diffs the running plugin version against .claude/dhpk-versions.json,
-// surfacing config schema drift and CHANGELOG excerpts. Always exits 0.
+// surfacing config schema drift and CHANGELOG excerpts. Advisory (exit 0)
+// except when no owning package manifest is reachable (non-zero).
 
 const path = require('node:path');
 const fs = require('node:fs');
@@ -56,15 +57,43 @@ test('bash -n syntax check passes', () => {
   assert.strictEqual(res.status, 0, res.stderr);
 });
 
-test('no python3 required flow: missing plugin.json exits 0 with a clear message', () => {
-  const { pluginRoot, projectRoot } = mkFixture();
+test('missing plugin.json exits non-zero naming only the searched path', () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'version-diff-sandbox-'));
+  const pluginRoot = path.join(sandbox, 'outer', 'pkg');
+  const projectRoot = path.join(sandbox, 'project');
   try {
+    fs.mkdirSync(path.join(pluginRoot, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(projectRoot, '.claude'), { recursive: true });
+    fs.copyFileSync(SCRIPT, path.join(pluginRoot, 'scripts', 'version-diff.sh'));
     writePins(projectRoot, { verified: [] });
     const res = runScript(pluginRoot, projectRoot);
-    assert.strictEqual(res.status, 0, res.stderr);
-    assert.ok(res.stderr.includes('plugin.json not found') || res.stderr.includes('not found'), res.stderr);
+    assert.notStrictEqual(res.status, 0, res.stderr);
+    assert.ok(res.stderr.includes('plugin.json not found'), res.stderr);
+    assert.ok(res.stderr.includes(path.join(fs.realpathSync(pluginRoot), '.claude-plugin', 'plugin.json')), res.stderr);
+    assert.ok(!res.stderr.includes(path.join(fs.realpathSync(sandbox), 'outer', '.claude-plugin')), res.stderr);
   } finally {
-    cleanup(pluginRoot, projectRoot);
+    cleanup(sandbox);
+  }
+});
+
+test('a manifest two levels above a non-extension scripts dir is not adopted', () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'version-diff-sandbox-'));
+  const vendor = path.join(sandbox, 'outer', 'vendor');
+  const script = path.join(vendor, 'pkg', 'scripts', 'version-diff.sh');
+  const projectRoot = path.join(sandbox, 'project');
+  try {
+    fs.mkdirSync(path.join(vendor, '.claude-plugin'), { recursive: true });
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    fs.mkdirSync(path.join(projectRoot, '.claude'), { recursive: true });
+    fs.copyFileSync(SCRIPT, script);
+    writePluginJson(vendor, '777.0.0');
+    writePins(projectRoot, { verified: [{ range: '0.1.x' }] });
+    const res = runPath(script, projectRoot);
+    assert.notStrictEqual(res.status, 0, res.stderr);
+    assert.ok(!res.stdout.includes('777.0.0'), res.stdout);
+    assert.ok(res.stderr.includes('plugin.json not found'), res.stderr);
+  } finally {
+    cleanup(sandbox);
   }
 });
 
@@ -175,6 +204,73 @@ test('missing plugin.json message no longer names CLAUDE_PLUGIN_ROOT', () => {
     assert.ok(!res.stderr.includes('CLAUDE_PLUGIN_ROOT'), res.stderr);
   } finally {
     cleanup(pluginRoot, projectRoot);
+  }
+});
+
+function mkDistFixture() {
+  // dist/plugin layout: <root>/.claude-plugin/plugin.json and
+  // <root>/com.anthropic.claude-code/scripts/version-diff.sh, no CHANGELOG.md.
+  const pluginRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'version-diff dist '));
+  const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'version-diff-project-'));
+  const extDir = path.join(pluginRoot, 'com.anthropic.claude-code');
+  fs.mkdirSync(path.join(pluginRoot, '.claude-plugin'), { recursive: true });
+  fs.mkdirSync(path.join(extDir, 'scripts'), { recursive: true });
+  fs.copyFileSync(SCRIPT, path.join(extDir, 'scripts', 'version-diff.sh'));
+  fs.mkdirSync(path.join(projectRoot, '.claude'), { recursive: true });
+  return { pluginRoot, projectRoot, script: path.join(extDir, 'scripts', 'version-diff.sh') };
+}
+
+function runPath(script, projectRoot, envRoot) {
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: projectRoot };
+  if (envRoot !== undefined) env.CLAUDE_PLUGIN_ROOT = envRoot;
+  else delete env.CLAUDE_PLUGIN_ROOT;
+  return spawnSync('bash', [script], { cwd: projectRoot, env, encoding: 'utf8', timeout: 10000 });
+}
+
+test('dist/plugin layout: manifest one level above the extension dir, no changelog', () => {
+  const { pluginRoot, projectRoot, script } = mkDistFixture();
+  try {
+    writePluginJson(pluginRoot, '0.31.0', { brand_new_key: { description: 'added' } });
+    writePins(projectRoot, { verified: [{ range: '0.30.x', note: 'checked' }] });
+    const before = fs.readFileSync(path.join(projectRoot, '.claude', 'dhpk-versions.json'), 'utf8');
+    const res = runPath(script, projectRoot);
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.ok(res.stdout.includes('running 0.31.0 is NOT covered'), res.stdout);
+    assert.ok(res.stdout.includes('brand_new_key'), res.stdout);
+    assert.ok(/changelog excerpt is unavailable/i.test(res.stdout), res.stdout);
+    assert.ok(res.stdout.includes('"range": "0.31.x"'), res.stdout);
+    assert.strictEqual(fs.readFileSync(path.join(projectRoot, '.claude', 'dhpk-versions.json'), 'utf8'), before);
+  } finally {
+    cleanup(pluginRoot, projectRoot);
+  }
+});
+
+test('dist/plugin layout with no manifest reachable exits non-zero naming searched paths', () => {
+  const { pluginRoot, projectRoot, script } = mkDistFixture();
+  try {
+    fs.rmSync(path.join(pluginRoot, '.claude-plugin'), { recursive: true });
+    writePins(projectRoot, { verified: [] });
+    const res = runPath(script, projectRoot);
+    assert.notStrictEqual(res.status, 0, res.stderr);
+    assert.ok(res.stderr.includes(path.join(fs.realpathSync(pluginRoot), '.claude-plugin', 'plugin.json')), res.stderr);
+  } finally {
+    cleanup(pluginRoot, projectRoot);
+  }
+});
+
+test('dist/plugin layout: foreign CLAUDE_PLUGIN_ROOT does not select the package', () => {
+  const { pluginRoot, projectRoot, script } = mkDistFixture();
+  const { pluginRoot: foreign, projectRoot: foreignProject } = mkFixture();
+  try {
+    writePins(projectRoot, { verified: [{ range: '0.1.x' }] });
+    writePluginJson(pluginRoot, '0.5.0');
+    writePluginJson(foreign, '999.0.0');
+    const res = runPath(script, projectRoot, foreign);
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.ok(!res.stdout.includes('999.0.0'), res.stdout);
+    assert.ok(res.stdout.includes('0.5.0'), res.stdout);
+  } finally {
+    cleanup(pluginRoot, projectRoot, foreign, foreignProject);
   }
 });
 

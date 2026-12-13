@@ -4,13 +4,37 @@ dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; u
 
 ## Rules
 
+- See [Agent identity](agent-identity.md) for GitHub App setup and verification.
 - Create or comment with `--body-file -` and stream the body through a single-quoted heredoc. Keep shell-sensitive Markdown out of `--body`.
+- For feature PRs into `develop`, the delivery gate requires a passing trusted Agent Brief for every issue the PR body closes in this repository unless a dated exemption applies.
 - A merge into `develop` leaves `Closes #N` issues open. Close only when the delivery task says so.
 - Close in two steps: stream the closing evidence as a comment (`gh issue comment <n> --body-file -`), then `gh issue close <n> --reason completed` with no inline comment.
 - PRs are not a triage surface; "publish to the issue tracker" means a GitHub issue.
 - Read with `gh issue view <n> --json comments --jq '.comments[].body'`. Read an "Agent Brief" comment before the body; it supersedes it. Write one with [`issue-analyze brief`](../../skills/issue-analyze/references/intake-modes.md#brief). Check it before posting with `node scripts/maintainer/check-agent-brief.js --file <path>` ([script](../../scripts/maintainer/check-agent-brief.js)).
 - Delivering several `ready-for-agent` issues as one batch: [batch issue delivery](batch-issue-delivery.md).
 - Durable full snapshot: `node scripts/maintainer/issue-snapshot.js --repo OWNER/REPO --issue N --out <absolute path>`.
+
+## Agent Brief fields
+
+Every `## Agent Brief: correction` must include `**Acceptance criteria, removed:**` with one bullet per removed criterion or a single `- none`. Each removal must match a still-open checkbox from the original brief or an earlier correction.
+
+```markdown
+**Category:**
+**Summary:**
+**Current behavior:**
+**Desired behavior:**
+**Failure modes:**
+
+- absent: <expected outcome or n/a - reason>
+- invalid: <expected outcome or n/a - reason>
+- unavailable: <expected outcome or n/a - reason>
+- untrusted: <expected outcome or n/a - reason>
+
+**Key interfaces:**
+**Acceptance criteria:**
+**Out of scope:**
+**Stop conditions:**
+```
 
 ## Triage labels
 

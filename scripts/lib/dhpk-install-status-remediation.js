@@ -39,8 +39,12 @@ const AGY_BLOCKED_CLASSIFICATIONS = Object.freeze([
   'FOREIGN_CHECKOUT', 'INVALID_RECEIPT', 'MODIFIED_MANAGED', 'UNOWNED_TARGET', 'UNSAFE_TARGET', 'LEGACY_UNBOUND',
 ]);
 
-// Codes status emits only as a warning. They need no remediation entry.
-const WARNING_ONLY_CODES = Object.freeze(['CODEX_PROBE_TIMEOUT', 'CLAUDE_SCOPE_UNATTRIBUTED']);
+// Codes status emits only as a warning or notice. They need no remediation entry.
+const WARNING_ONLY_CODES = Object.freeze([
+  'CODEX_PROBE_TIMEOUT', 'CLAUDE_SCOPE_UNATTRIBUTED',
+  'CODEX_CLI_NOT_FOUND', 'CODEX_CLI_LISTED_NO_DHPK', 'CODEX_PROBE_NOT_RUN',
+  'CANONICAL_CHECKOUT_OVERLAP',
+]);
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
 
@@ -113,9 +117,10 @@ function surfaceUpdateOrDoc(diag, ctx) {
 function staleSurface(diag, ctx) {
   const syncHosts = ['codex-sync', 'cursor'];
   if (syncHosts.includes(ctx.surfaceName)) {
+    const migrate = ctx.plan?.requires_structural_migration === true ? ' --migrate' : '';
     return [planBoundary.remediation('update',
       'Apply the project update for this host; preview it first with `plan`. Status never writes.',
-      { command: `dhpk-install ${ctx.surfaceName} update --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
+      { command: `dhpk-install ${ctx.surfaceName} update${migrate} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
   }
   if (ctx.surfaceName === 'agy-plugin') {
     return [planBoundary.remediation('update',
@@ -141,6 +146,9 @@ function agyTarget(diag, ctx) {
 function duplicateDiscovery(diag, ctx) {
   // The Claude duplicate path already attaches class-specific entries (#1608).
   if (ctx.surfaceName === 'claude' && ctx.surface.remediation.length > 0) return [];
+  if (ctx.surfaceName === 'codex-native' || diag.surface === 'codex-native') {
+    return planBoundary.codexNativeDuplicateRemediation({ projectRoot: ctx.projectRoot });
+  }
   const host = ctx.surfaceName === 'claude' ? 'claude' : 'codex';
   const section = host === 'claude' ? DOC_SECTIONS.duplicates : DOC_SECTIONS.codexDuplicates;
   const command = ['node', `${ctx.root}/scripts/ci/check-duplicate-discovery.js`, '--project-root', ctx.projectRoot, '--host', host]
@@ -212,13 +220,20 @@ function needsRemediation(diag) {
   return diag.severity === 'drift' || diag.severity === 'blocked';
 }
 
-function completeSurfaceRemediation(report, { projectRoot, root }) {
-  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root };
-  const generated = (report.diagnostics || [])
-    .filter(needsRemediation)
-    .filter((diag) => !(diag.remediation || []).length)
-    .flatMap((diag) => generatedFor(diag, ctx));
-  return { ...report, remediation: planBoundary.uniqueRemediation([...(report.remediation || []), ...generated]) };
+function completeSurfaceRemediation(report, { projectRoot, root, plan = null }) {
+  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan };
+  const generated = [];
+  const diagnostics = (report.diagnostics || []).map((diag) => {
+    if (!needsRemediation(diag) || (diag.remediation || []).length > 0) return diag;
+    const entries = generatedFor(diag, ctx);
+    generated.push(...entries);
+    return { ...diag, remediation: entries };
+  });
+  return {
+    ...report,
+    diagnostics,
+    remediation: planBoundary.uniqueRemediation([...(report.remediation || []), ...generated]),
+  };
 }
 
 module.exports = {

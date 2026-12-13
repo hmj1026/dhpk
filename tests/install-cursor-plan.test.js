@@ -168,4 +168,17 @@ test('testCursorPlan_adapterPlanJson_carriesTheDriftWarningForCursorOnly', () =>
   }
 }));
 
+test('testProjectSyncPlan_NewInstallation_ReportsNoStructuralMigrationForEitherHost', () => withHome((dir) => {
+  const project = projectRoot();
+  try {
+    for (const host of ['cursor', 'codex']) {
+      const result = planOutput(host, dir, project);
+      assert.strictEqual(result.code, 0, result.stderr);
+      assert.strictEqual(JSON.parse(result.stdout).requires_structural_migration, false, host);
+    }
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
+  }
+}));
+
 run('install-cursor-plan');

@@ -217,8 +217,11 @@ test('no github.event.issue or github.event.label expression appears in a run or
   assert.ok(workflow.includes('ISSUE_NUMBER: ${{ github.event.issue.number }}'));
 });
 
-test('the concurrency group is keyed by the issue number', () => {
-  assert.ok(/^concurrency:\n {2}group: .*github\.event\.issue\.number.*\n/m.test(workflow), header);
+test('the concurrency group is keyed by the issue number and the label name', () => {
+  const group = workflow.match(/^concurrency:\n {2}group: (.*)\n/m);
+  assert.ok(group, header);
+  assert.ok(group[1].includes('github.event.issue.number'), header);
+  assert.ok(group[1].includes('github.event.label.name'), header);
 });
 
 test('the workflow runs the label check script and checks out without persisted credentials', () => {

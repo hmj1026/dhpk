@@ -1448,7 +1448,7 @@
       "sourcePath": "skills/swift/references/build.md",
       "destination": "skills/flow-drive/references/swift/references/build.md",
       "kind": "branch",
-      "sha256": "d41b62ae8beace231de73caae9928e7db0a9445ac4973294a9f089a7dfb0515a"
+      "sha256": "e5b96c71625d3f5ec92f80c4d2c9eeb17d33dc0fae2379bc4a15b216651a5762"
     },
     {
       "skillId": "swift",
@@ -1664,7 +1664,7 @@
       "sourcePath": "skills/swift/references/xcodebuild-spm.md",
       "destination": "skills/flow-drive/references/swift/references/xcodebuild-spm.md",
       "kind": "branch",
-      "sha256": "4d4fe6561fbf37a16566d3262db55f746865100429b59fab3b9a327e96591608"
+      "sha256": "205adf2448e327cc0411647d179b481fb2d50cc6d8bfe1698532a9c105e3bfb9"
     },
     {
       "skillId": "swift",
@@ -1832,7 +1832,7 @@
       "sourcePath": "skills/flow-guide/SKILL.md",
       "destination": "skills/flow-guide/SKILL.md",
       "kind": "entry",
-      "sha256": "c12ced779b4b3581648b06c893b112f2958d1fbcd43db254de4f8b429ac005b3"
+      "sha256": "0994c3ba1ff519482348fa8dc6d6698a55d62f5caf43f6bc2d71dab77cea1a32"
     },
     {
       "skillId": "flow-guide",
@@ -1872,7 +1872,7 @@
       "sourcePath": "rules/execution-policy-kernel.md",
       "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
       "kind": "dependency",
-      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
+      "sha256": "0bb7ed434eb1b3b42b618ce0a19404f07b34309417559d79d00108814597f8ef"
     },
     {
       "skillId": "flow-guide",
@@ -1880,7 +1880,7 @@
       "sourcePath": "rules/execution-policy.md",
       "destination": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
       "kind": "dependency",
-      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
+      "sha256": "861591f9aead26b637fc596c389bd9fe11ca522d57052958b3258b42df181a02"
     },
     {
       "skillId": "flow-guide",
@@ -2000,7 +2000,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md",
       "kind": "entry",
-      "sha256": "7b8c7797b22539bba2f20f514bbc956cdd664f8b958e96cfca59090d86de54b6"
+      "sha256": "0bb7ed434eb1b3b42b618ce0a19404f07b34309417559d79d00108814597f8ef"
     },
     {
       "skillId": "flow-guide",
@@ -2008,7 +2008,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
       "kind": "entry",
-      "sha256": "5f6ccce3782b20642aaf891e03f1c233e1286dd72788c15e2cccbc102f337f75"
+      "sha256": "861591f9aead26b637fc596c389bd9fe11ca522d57052958b3258b42df181a02"
     },
     {
       "skillId": "flow-guide",
@@ -2464,7 +2464,7 @@
       "sourcePath": "skills/flow-guide/scripts/usage-card.js",
       "destination": "skills/flow-guide/scripts/usage-card.js",
       "kind": "entry",
-      "sha256": "ac49f4197183e6bd4c474f11240b278c6de6d4c9c6fff106bc2ca2e089d23760"
+      "sha256": "29b13f27f8f2bbe460c31fa103654fc16bd8840e5586044c593c1e856f85d1c7"
     },
     {
       "skillId": "flow-guide",
@@ -2592,7 +2592,7 @@
       "sourcePath": "skills/harness-setup/references/claude-setup.md",
       "destination": "skills/harness-setup/references/claude-setup.md",
       "kind": "entry",
-      "sha256": "2c376564964d1deb9b524eac33e3d058144604bf3c42919c53d4abcb47344ae3"
+      "sha256": "a0196f58f47ce04680a345422190a7d40a8cf35783f50cec1f93096a894094c8"
     },
     {
       "skillId": "harness-setup",
@@ -2696,7 +2696,7 @@
       "sourcePath": "scripts/lib/host-observation.js",
       "destination": "skills/harness-setup/scripts/lib/host-observation.js",
       "kind": "packaging-resource",
-      "sha256": "271256b4cd2bae59534271d6dc22d51afd124cd66fbc1a5fb49c338cce2cb5d5"
+      "sha256": "b7a612b358d41ce8158d49122c90460ac0c251a190e88f76591b1586565e6ebb"
     },
     {
       "skillId": "harness-setup",
@@ -2704,7 +2704,7 @@
       "sourcePath": "scripts/lib/host-registry-state.js",
       "destination": "skills/harness-setup/scripts/lib/host-registry-state.js",
       "kind": "packaging-resource",
-      "sha256": "e21d2ae382b49d3b74289d01f600bae9f70b609cbde49f3a8aadae5badb4e848"
+      "sha256": "57d686369196c5fa80d5c952207a1bd0e7a666b4eb545b086d254f39c7e1bd15"
     },
     {
       "skillId": "harness-setup",
@@ -2744,7 +2744,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "d842ebf570586eb2906e56fd6b778c3ed70d53852f2a4a7b7ae386e19b4fd924"
+      "sha256": "7fe4488cfcdd5abf0148e056633d7c8b8f2d9d9363a319aa5cf7a06330b43c21"
     },
     {
       "skillId": "harness-setup",
@@ -2800,7 +2800,7 @@
       "sourcePath": "scripts/lib/plan-boundary-envelope.js",
       "destination": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
       "kind": "packaging-resource",
-      "sha256": "d1e7b63ee5e47b57d9803f416a43cde68c5946b2d48a03fc9c74dba28ec7c2ff"
+      "sha256": "fef9ac95483da65d478489beb4fafa69aabfea13cd5f8e63cc952ed4a6d03f9a"
     },
     {
       "skillId": "harness-setup",
@@ -3320,7 +3320,7 @@
       "sourcePath": "skills/issue-analyze/references/intake-modes.md",
       "destination": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
       "kind": "branch",
-      "sha256": "b2757b07be40b18ea60d24ab6d5f2f8a3920206af7a5226a6ec2b8bd03056221"
+      "sha256": "947a044a151cbbea26718b2affd9b2806aedd1e0b89899464d9cab24cb2abcf1"
     },
     {
       "skillId": "issue-analyze",

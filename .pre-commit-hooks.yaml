@@ -1,0 +1,38 @@
+[
+  {
+    "id": "dhpk-check-js",
+    "name": "dhpk check js",
+    "entry": "bin/dhpk",
+    "language": "script",
+    "args": ["check", "js", "--staged"],
+    "pass_filenames": false,
+    "always_run": true
+  },
+  {
+    "id": "dhpk-check-php-7.4",
+    "name": "dhpk check php-7.4",
+    "entry": "bin/dhpk",
+    "language": "script",
+    "args": ["check", "php-7.4", "--staged"],
+    "pass_filenames": false,
+    "always_run": true
+  },
+  {
+    "id": "dhpk-check-python",
+    "name": "dhpk check python",
+    "entry": "bin/dhpk",
+    "language": "script",
+    "args": ["check", "python", "--staged"],
+    "pass_filenames": false,
+    "always_run": true
+  },
+  {
+    "id": "dhpk-check-xcode-tooling",
+    "name": "dhpk check xcode-tooling",
+    "entry": "bin/dhpk",
+    "language": "script",
+    "args": ["check", "xcode-tooling", "--staged"],
+    "pass_filenames": false,
+    "always_run": true
+  }
+]

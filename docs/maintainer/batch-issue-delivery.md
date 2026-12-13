@@ -17,6 +17,8 @@ An issue enters the batch only when both hold:
 - it has an Agent Brief comment ([glossary](../../GLOSSARY.md)), and
 - it carries the `ready-for-agent` label.
 
+Before dispatching each issue's worker, run `node scripts/maintainer/dispatch-preflight.js --repo OWNER/REPO --issue N` and proceed only if it exits 0.
+
 Read the Agent Brief before the issue body; it supersedes the body ([`issue-tracker.md`](issue-tracker.md)). The Issue Intake ([glossary](../../GLOSSARY.md)) modes of [`issue-analyze`](../../skills/issue-analyze/SKILL.md) (`intake`, `clarify`, `brief`, `decline`, described in [`intake-modes.md`](../../skills/issue-analyze/references/intake-modes.md)) are one way to reach this state: `brief` posts the Agent Brief and applies `ready-for-agent` together, or `ready-for-human` instead when the issue cannot be delegated (its "Why this cannot be delegated" field is filled). Reaching the state by hand satisfies the same condition.
 
 A `ready-for-human` issue does not meet the entry condition. An issue labelled `ready-for-human`, `needs-info`, `needs-triage`, or `wontfix`, or one with no Agent Brief, stays out of the batch.
@@ -95,6 +97,12 @@ Do not claim a commit, merge, release, or deployment that was not requested and 
 
 Exit condition: every acceptance criterion of the issue has a `PASS` check, or a stated `FAIL` or `NOT_RUN` with its reason.
 
+## Delivery evidence v2
+
+Use `dhpk.delivery-evidence.v2` and keep the local, metadata and review head, status and reviewer fields shown by the gate's `--help`. List one or two consecutive reports in `review.rounds`, starting with `{"round":1,"reportPath":"review-r1.md"}`. Keep reports inside the evidence directory. Release, sync, Dependabot and valid Brief-exempt PRs retain v1.
+
+Start each report with `Verdict: APPROVE` or `Verdict: CHANGES REQUESTED`, then `Round <k> of 2 · #<issue> · <branch> · <sha>`. Under `## Criteria` in round 1, start a separate line with each effective checkbox text or its index (`AC1`, `AC2`, …) and each tag (`absent`, `invalid`, `unavailable`, `untrusted`). `AC<k>` refers to the k-th effective open criterion after corrections, skipping removed criteria and appending new ones. Round 2 verifies fixes only. The final report must approve the exact PR head.
+
 ## Closeout
 
 Run these once every issue's evidence is complete.
@@ -106,3 +114,11 @@ Run these once every issue's evidence is complete.
 5. **Delete the Batch Ledger.** Delete it when every task is delivered or dropped. An existing ledger means the batch is unfinished. Done when no ledger file remains.
 
 Exit condition: every issue is merged or dropped, issues are closed only where the batch instruction covers it, and no Batch Ledger file remains.
+
+## Guard Review
+
+For PRs that touch any Pre-Exec Guard (`scripts/hooks/...` or `modules/*/hooks/...`), replace adversarial `security-reviewer` bypass hunting with **Guard Review** ([ADR-0037](../adr/0037-pre-exec-guards-judge-command-text-only.md)):
+
+- Run cross-guard regression checks against `develop` (`node tests/guard-cross-regression.test.js` and the targeted hook suites).
+- Run `node scripts/maintainer/guard-session-diff.js --base <develop-checkout> --head <pr-checkout> --input <commands>` to measure newly blocked and newly allowed real-session commands and verify no unintended false blocks were introduced.
+- Do not dispatch `security-reviewer` to hunt Constructed Bypasses on Pre-Exec Guard paths; `.claude/hooks/block-guard-security-reviewer.js` enforces this locally.

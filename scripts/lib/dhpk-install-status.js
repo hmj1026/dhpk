@@ -16,12 +16,13 @@ const { redactSensitiveText } = require('./redaction');
 const {
   createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
   probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins, readClaudePluginCatalog,
-  resolveCodexProbeTimeoutMs,
+  resolveCodexProbeTimeoutMs, projectIsSource,
 } = require('./host-observation');
 const {
   recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
+const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
 const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
@@ -33,7 +34,6 @@ const {
 } = require('./agy-plugin-install');
 
 const STATUS_SCHEMA = 'dhpk.install-status.v1';
-const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
 // Retired in-checkout package roots (release 0.79.0 moved them to dist/).
@@ -1041,6 +1041,7 @@ function inspectProjectHostSyncSurface({
   sourceCommitSha,
   env,
   discoveryReport,
+  legacyVerify,
 }) {
   const diagnostics = [];
   const effectivePaths = [];
@@ -1156,6 +1157,17 @@ function inspectProjectHostSyncSurface({
       || null;
   }
 
+  const codexOverlap = hostKind === 'codex' && projectIsSource(projectRoot, root);
+  if (codexOverlap) {
+    diagnostics.push({
+      surface,
+      scope: 'project',
+      code: 'CANONICAL_CHECKOUT_OVERLAP',
+      severity: 'notice',
+      message: `Project root is the canonical dhpk source checkout (${root}); duplicates confined to the checkout's own skill trees are not reported`,
+    });
+  }
+
   const codexDiscovery = hostKind === 'codex' && discoveryReport && discoveryReport.hosts ? discoveryReport.hosts.codex : null;
   if (codexDiscovery) {
     if (codexDiscovery.baseline && codexDiscovery.baseline.verdict === 'DUPLICATE') {
@@ -1200,7 +1212,7 @@ function inspectProjectHostSyncSurface({
 
   const remediation = boundaryBlockers.flatMap((b) => b.remediation || []);
 
-  return {
+  return completeSurfaceRemediation({
     surface,
     state,
     installed: anyInstalled,
@@ -1234,7 +1246,7 @@ function inspectProjectHostSyncSurface({
     discovery: codexDiscovery,
     diagnostics,
     remediation,
-  };
+  }, { projectRoot, root, plan: legacyVerify ? null : planReport });
 }
 
 function inspectCodexBinding(installPath, label, scope) {
@@ -1243,6 +1255,21 @@ function inspectCodexBinding(installPath, label, scope) {
     .some((target) => target && RETIRED_CODEX_PACKAGE_RE.test(target));
   return retired ? { ...entry, legacyLink: true, legacyReason: RETIRED_CODEX_PACKAGE_REASON } : entry;
 }
+
+const ABSENT_PROBE_DIAGNOSTICS = Object.freeze({
+  CLI_NOT_INSTALLED: {
+    code: 'CODEX_CLI_NOT_FOUND',
+    message: () => 'codex CLI not found on PATH, so the CLI view is unavailable and dhpk@dhpk is reported ABSENT; install the Codex CLI or put it on PATH, then re-run status',
+  },
+  AVAILABLE: {
+    code: 'CODEX_CLI_LISTED_NO_DHPK',
+    message: (cwd) => `codex plugin list --json (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
+  },
+  NOT_RUN: {
+    code: 'CODEX_PROBE_NOT_RUN',
+    message: () => 'codex plugin list probe not run (offline), so dhpk@dhpk is reported ABSENT from the registry alone; re-run without --offline to query the CLI',
+  },
+});
 
 function inspectCodexNativeSurface({
   projectRoot,
@@ -1339,6 +1366,18 @@ function inspectCodexNativeSurface({
     }
   }
 
+  const absentProbeDiagnostic = ABSENT_PROBE_DIAGNOSTICS[cliStatus];
+  if (absentProbeDiagnostic && registryRecords.length === 0) {
+    diagnostics.push({
+      surface: 'codex-native',
+      scope: 'user',
+      code: absentProbeDiagnostic.code,
+      severity: 'notice',
+      message: absentProbeDiagnostic.message(projectRoot),
+      ...(cliProbe ? { probe: cliProbe } : {}),
+    });
+  }
+
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'codex-native'));
   if (effectivePaths.some((entry) => entry.exists && entry.legacyReason === RETIRED_CODEX_PACKAGE_REASON)) {
     remediation.push(...planBoundary.manualRemediation(
@@ -1393,7 +1432,7 @@ function inspectCodexNativeSurface({
     caches: [],
     boundaryBlockers: [],
     collisions: [],
-    cli: { status: cliStatus, probe: cliProbe, record: cliRecord },
+    cli: { status: cliStatus, cwd: offline ? null : projectRoot, probe: cliProbe, record: cliRecord },
     diagnostics,
     remediation,
   };
@@ -1682,11 +1721,33 @@ function inspectStatus({
       offline,
       inventoryNames: inventorySkillNames(inventory),
       probes,
+      sourceRoot: root,
     })
     : null;
 
   const surfaces = {};
+  // Keep the original remediation text in the legacy consumer verify report.
+  const legacyVerify = request.action === 'verify' && !request.upgradePlan;
   for (const surface of selectedSurfaces) {
+    if (surface === 'codex-sync' || surface === 'cursor') {
+      const hostKind = surface === 'codex-sync' ? 'codex' : 'cursor';
+      surfaces[surface] = inspectProjectHostSyncSurface({
+        surface,
+        hostKind,
+        hostDir: `.${hostKind}`,
+        projectRoot,
+        home,
+        codexHome,
+        root,
+        profiles,
+        sourceVersion,
+        sourceCommitSha,
+        env,
+        discoveryReport,
+        legacyVerify,
+      });
+      continue;
+    }
     if (surface === 'claude') {
       surfaces.claude = inspectClaudeSurface({
         projectRoot,
@@ -1700,36 +1761,6 @@ function inspectStatus({
         spawn,
         discoveryReport,
         preJsonProbe: probes.claude,
-      });
-    } else if (surface === 'codex-sync') {
-      surfaces['codex-sync'] = inspectProjectHostSyncSurface({
-        surface: 'codex-sync',
-        hostKind: 'codex',
-        hostDir: '.codex',
-        projectRoot,
-        home,
-        codexHome,
-        root,
-        profiles,
-        sourceVersion,
-        sourceCommitSha,
-        env,
-        discoveryReport,
-      });
-    } else if (surface === 'cursor') {
-      surfaces.cursor = inspectProjectHostSyncSurface({
-        surface: 'cursor',
-        hostKind: 'cursor',
-        hostDir: '.cursor',
-        projectRoot,
-        home,
-        codexHome,
-        root,
-        profiles,
-        sourceVersion,
-        sourceCommitSha,
-        env,
-        discoveryReport,
       });
     } else if (surface === 'codex-native') {
       surfaces['codex-native'] = inspectCodexNativeSurface({
@@ -1758,12 +1789,11 @@ function inspectStatus({
         sourceVersion,
         sourceCommitSha,
       });
+    } else {
+      continue;
     }
-  }
-
-  // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
-  for (const [name, surfaceReport] of Object.entries(surfaces)) {
-    surfaces[name] = completeSurfaceRemediation(surfaceReport, { projectRoot, root });
+    // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
+    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root });
   }
 
   const diagnostics = [];
@@ -1858,6 +1888,9 @@ function formatStatusReport(report) {
       if (scope.enabled !== undefined && scope.enabled !== null) parts.push(`enabled=${scope.enabled}`);
       if (scope.resolvedPath) parts.push(`path=${scope.resolvedPath}`);
       lines.push(parts.join(' '));
+    }
+    if (name === 'codex-native' && surface.cli) {
+      lines.push(`    cli-probe: status=${surface.cli.status} cwd=${surface.cli.cwd || 'n/a'}`);
     }
     if (surface.cli && Array.isArray(surface.cli.disagreements) && surface.cli.disagreements.length > 0) {
       for (const item of surface.cli.disagreements) {

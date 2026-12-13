@@ -80,6 +80,8 @@ registerSweeps({ runIn, scenarios: SCENARIOS, expectedPoints: EXPECTED_POINTS })
 test('testInstallLock_heldByAnotherHost_failsBeforeChangingFiles', () => {
   const plugin = fakePlugin();
   const project = tempDir('dhpk-adapter-lock-');
+  const previousWait = process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS;
+  process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS = '0';
   try {
     fs.mkdirSync(path.join(project, '.git'));
     write(path.join(project, LOCK), `${JSON.stringify({ pid: process.pid, host: 'cursor', start: '2026-11-10T00:00:00.000Z' })}\n`);
@@ -89,6 +91,8 @@ test('testInstallLock_heldByAnotherHost_failsBeforeChangingFiles', () => {
     assert.match(outcome.stderr, /already reconciling this project: \.agents\/\.dhpk-install\.lock \(held by the cursor installer, pid \d+/);
     assert.deepStrictEqual(snapshot(project, plugin), before);
   } finally {
+    if (previousWait === undefined) delete process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS;
+    else process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS = previousWait;
     cleanup(plugin, project);
   }
 });
@@ -252,6 +256,8 @@ for (const mode of ['journal-takeover', 'recover']) {
   test(`testInstallLock_freshLockSwappedInDuringStaleRemoval_${mode}_isNotDestroyed`, () => {
     const plugin = fakePlugin();
     const project = tempDir('dhpk-adapter-swap-');
+    const previousWait = process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS;
+    process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS = '0';
     try {
       fs.mkdirSync(path.join(project, '.git'));
       if (mode === 'journal-takeover') {
@@ -268,6 +274,8 @@ for (const mode of ['journal-takeover', 'recover']) {
       assert.strictEqual(fs.readFileSync(lockFile, 'utf8'), fresh);
       assert.deepStrictEqual(fs.readdirSync(path.join(project, '.agents')).filter((name) => name.startsWith('.dhpk-install.lock')), ['.dhpk-install.lock']);
     } finally {
+      if (previousWait === undefined) delete process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS;
+      else process.env.DHPK_INSTALL_LOCK_WAIT_SECONDS = previousWait;
       cleanup(plugin, project);
     }
   });

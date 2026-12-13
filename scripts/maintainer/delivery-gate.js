@@ -12,7 +12,9 @@ const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name
 Verifies a PR against delivery evidence and hosted checks. Read-only unless --execute is given,
 which merges the exact head after a second validation.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
-Mark a draft PR ready before running with --execute.
+Except for release, sync and Dependabot PRs, name at least one issue via <type>/<issue>-<slug> or a closing keyword.
+Require a trusted Agent Brief that passes check-agent-brief.js for the branch issue and every issue a closing keyword names.
+An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" line in the PR body waives this check and is printed.
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
 Validation first blocks when this script, scripts/lib/content-fingerprint.js, or scripts/lib/bounded-filesystem.js differs from the PR base branch on GitHub;
@@ -27,11 +29,14 @@ Flags:
   --print-metadata  Print {title, bodySha256} from the PR REST response (no --head or --evidence)
   --help      Print this help and exit 0
 
-Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals --head:
-  schema    "dhpk.delivery-evidence.v1"
+Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals --head:
+  schema    "dhpk.delivery-evidence.v2"
   headSha   head SHA
   local     {headSha, status: "PASS", command, logPath}
-  review    {headSha, status: "APPROVE", reviewers: [non-empty strings], reportPath}
+  review    {headSha, status: "APPROVE", reviewers: [non-empty strings], rounds: [{round, reportPath}]}
+  Supply 1 or 2 rounds under the evidence directory. Round 1 covers brief criteria and failure modes
+  under ## Criteria. The last verdict must be APPROVE at head. Release, sync and Brief-exempt PRs
+  retain "dhpk.delivery-evidence.v1" with review.reportPath instead of rounds.
   metadata  {title, bodySha256: 64 hex characters}
   local.logPath's last nonempty line must be exactly "PASS: N/N test file(s) passed" (N >= 1, both counts equal)
   or "VERDICT: PASS", which may be followed by " | <path>". Any "FAIL: ..." test summary or "VERDICT: FAIL" blocks.
@@ -42,7 +47,8 @@ Evidence schema "dhpk.delivery-evidence.v1" (JSON object), every headSha equals 
 
 Exit codes:
   0  PASS (read-only validation, or merge confirmed)
-  2  BLOCKED (bad arguments, invalid evidence, failed gate; message on stderr)`;
+  2  BLOCKED (bad arguments, invalid evidence, failed gate; message on stderr)
+  3  operational failure (GitHub issue comment lookup failed; message on stderr)`;
 
 function requireGate(condition, message) {
   if (!condition) throw new Error(message);
@@ -141,12 +147,66 @@ function requireLogHead(lines, expectedHead, resolved) {
   }
 }
 
-function evidenceFor(opts) {
+const REVIEW_ROUND_CAP = 2;
+
+function readReport(directory, file, label) {
+  requireGate(nonempty(file), `${label}: missing reportPath`);
+  let resolved;
+  try { resolved = fs.realpathSync(path.resolve(directory, file)); }
+  catch { throw new Error(`${label}: missing reportPath ${file}`); }
+  const relative = path.relative(directory, resolved);
+  requireGate(relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative),
+    `${label}: reportPath outside evidence directory`);
+  try {
+    if (fs.statSync(resolved).isFile()) {
+      const report = fs.readFileSync(resolved, 'utf8');
+      if (report.trim()) return report;
+    }
+  } catch { /* Report the same invalid pointer for unreadable and empty reports. */ }
+  throw new Error(`invalid evidence pointer: ${label} reportPath ${file}`);
+}
+
+function reviewRounds(review, opts, branch, issues) {
+  const { rounds } = review;
+  requireGate(Array.isArray(rounds) && rounds.length, 'review: evidence v2 requires review.rounds');
+  requireGate(rounds.length <= REVIEW_ROUND_CAP,
+    `review: ${rounds.length} rounds exceed the cap of ${REVIEW_ROUND_CAP}; narrow or redesign the target`);
+  const directory = fs.realpathSync(path.dirname(path.resolve(opts['--evidence'])));
+  if (review.reportPath !== undefined) readReport(directory, review.reportPath, 'review');
+  const reports = rounds.map((entry, index) => {
+    const round = index + 1;
+    const label = `review round ${round}`;
+    requireGate(entry?.round === round, `${label}: missing or out-of-order round number`);
+    const report = readReport(directory, entry.reportPath, label);
+    const lines = report.split(/\r?\n/);
+    requireGate(/^Verdict: (APPROVE|CHANGES REQUESTED)$/.test(lines[0]), `${label}: invalid verdict`);
+    const header = lines[1] === '' ? lines[2] : lines[1];
+    const match = /^Round (\d+) of (\d+) · #([1-9]\d*) · (\S+) · ([a-f0-9]{40})$/.exec(header);
+    requireGate(match && match[1] === String(round) && match[2] === String(REVIEW_ROUND_CAP),
+      `${label}: invalid round header or sha`);
+    requireGate(match[4] === branch, `${label}: branch mismatch`);
+    requireGate(!issues.length || issues.includes(match[3]), `${label}: issue mismatch`);
+    if (round === rounds.length) {
+      requireGate(lines[0] === 'Verdict: APPROVE', `${label}: last verdict must be APPROVE`);
+      requireGate(match[5] === opts['--head'], `${label}: sha differs from head`);
+    }
+    return lines;
+  });
+  const start = reports[0].findIndex((line) => line.trim() === '## Criteria');
+  requireGate(start >= 0, 'review round 1 missing ## Criteria');
+  const lines = reports[0].slice(start + 1);
+  const end = lines.findIndex((line) => /^#{1,2}\s/.test(line));
+  return lines.slice(0, end < 0 ? lines.length : end).map((line) =>
+    line.trim().replace(/^[-*]\s+/, '').replace(/^\[[ xX]\]\s+/, '').toLowerCase());
+}
+
+function evidenceFor(opts, legacy) {
   let evidence;
   try { evidence = JSON.parse(fs.readFileSync(opts['--evidence'], 'utf8')); }
   catch { throw new Error('unreadable evidence JSON'); }
   const head = opts['--head'];
-  requireGate(evidence && evidence.schema === 'dhpk.delivery-evidence.v1' && evidence.headSha === head, 'invalid evidence schema or head');
+  const schema = legacy ? 'dhpk.delivery-evidence.v1' : 'dhpk.delivery-evidence.v2';
+  requireGate(evidence && evidence.schema === schema && evidence.headSha === head, `invalid evidence schema or head; expected ${schema}`);
   const local = evidence.local;
   const review = evidence.review;
   requireGate(local && local.headSha === head && local.status === 'PASS' && nonempty(local.command), 'invalid local evidence');
@@ -154,11 +214,13 @@ function evidenceFor(opts) {
     Array.isArray(review.reviewers) && review.reviewers.length > 0 && review.reviewers.every(nonempty), 'invalid review evidence');
   requireGate(nonempty(local.logPath), 'missing evidence pointer');
   verifyLocalLog(local.logPath, opts['--evidence'], head);
-  requireGate(nonempty(review.reportPath), 'missing evidence pointer');
-  const resolvedReport = path.resolve(path.dirname(path.resolve(opts['--evidence'])), review.reportPath);
-  try {
-    requireGate(fs.statSync(resolvedReport).isFile() && fs.readFileSync(resolvedReport, 'utf8').trim().length > 0, 'empty evidence pointer');
-  } catch { throw new Error('invalid evidence pointer'); }
+  if (legacy) {
+    requireGate(nonempty(review.reportPath), 'missing evidence pointer');
+    const resolvedReport = path.resolve(path.dirname(path.resolve(opts['--evidence'])), review.reportPath);
+    try {
+      requireGate(fs.statSync(resolvedReport).isFile() && fs.readFileSync(resolvedReport, 'utf8').trim().length > 0, 'empty evidence pointer');
+    } catch { throw new Error('invalid evidence pointer'); }
+  }
   requireGate(evidence.metadata && nonempty(evidence.metadata.title) &&
     /^[a-f0-9]{64}$/.test(evidence.metadata.bodySha256), 'invalid metadata evidence');
   return evidence;
@@ -168,11 +230,9 @@ function pullFor(opts) {
   return api(`repos/${opts['--repo']}/pulls/${opts['--pr']}`);
 }
 
-// The develop ruleset is intentionally disabled (#1275, option D'): its
-// required check cannot be satisfied by the release workflow's sync-develop
-// push. Without live rules the gate enforces this project baseline itself:
-// the harness check from GitHub Actions must pass at head, and the head must
-// be current with develop (the ruleset's strict policy).
+// The active develop ruleset currently requires the same Validate harness assets
+// check. The gate uses this baseline as a fallback only when neither live rules
+// nor branch protection specify required checks for develop.
 const BASELINE_CHECKS = Object.freeze([{ name: 'Validate harness assets', app: 15368 }]);
 
 function requiredChecks(repo) {
@@ -254,14 +314,18 @@ function baseBlobSha(repo, file, baseRef) {
 
 // Hashed once at process start so the --execute re-validation compares the code that was loaded, not later disk state.
 let loadedGateShas = null;
+let agentBrief = null;
+const BRIEF_SOURCE = 'scripts/maintainer/check-agent-brief.js';
 
 function loadGateShas() {
-  loadedGateShas = Object.fromEntries(GATE_SOURCES.map((file) => [file, gitBlobSha(path.join(__dirname, '..', '..', file))]));
+  loadedGateShas = Object.fromEntries([...GATE_SOURCES, BRIEF_SOURCE].map((file) =>
+    [file, gitBlobSha(path.join(__dirname, '..', '..', file))]));
+  agentBrief = require('./check-agent-brief');
 }
 
-function requireCurrentGate(repo, baseRef) {
+function requireCurrentGate(repo, baseRef, sources = GATE_SOURCES) {
   requireGate(nonempty(baseRef), 'PR base ref unavailable; cannot verify the gate is current');
-  for (const file of GATE_SOURCES) {
+  for (const file of sources) {
     const local = loadedGateShas[file];
     const remote = baseBlobSha(repo, file, baseRef);
     requireGate(typeof remote === 'string' && remote === local,
@@ -269,10 +333,135 @@ function requireCurrentGate(repo, baseRef) {
   }
 }
 
+function briefExemptions(body) {
+  const lines = body.split(/\r?\n/).filter((line) => /^\s*Brief-exempt\b/i.test(line));
+  return lines.map((line) => {
+    const match = /^\s*Brief-exempt:\s*(.+?)\s+\(expires (\d{4}-\d{2}-\d{2})\)\s*$/i.exec(line);
+    requireGate(match !== null && match[1].trim() !== '', `malformed Brief-exempt line: ${line.trim()}`);
+    const expires = new Date(`${match[2]}T00:00:00.000Z`);
+    requireGate(Number.isFinite(expires.getTime()) && expires.toISOString().slice(0, 10) === match[2],
+      `malformed Brief-exempt expiration date: ${line.trim()}`);
+    const today = new Date().toISOString().slice(0, 10);
+    requireGate(match[2] > today, `expired Brief-exempt line: ${line.trim()}`);
+    return line.trim();
+  });
+}
+
+function withoutInlineCode(text) {
+  // Index equal-length runs once so unmatched openers never rescan the suffix.
+  const runs = [...text.matchAll(/`+/g)];
+  const next = new Map();
+  const pairs = [];
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const width = runs[i][0].length;
+    pairs[i] = next.get(width);
+    next.set(width, i);
+  }
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i < runs.length; i++) {
+    if (pairs[i] === undefined) continue;
+    parts.push(text.slice(start, runs[i].index));
+    i = pairs[i];
+    start = runs[i].index + runs[i][0].length;
+  }
+  parts.push(text.slice(start));
+  // Keep fragments separate so removing code cannot assemble a new reference.
+  return parts.join('\n');
+}
+
+function* proseLines(body) {
+  let fence;
+  let paragraph = [];
+  for (const line of body.split(/\r?\n/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length &&
+          /^[ \t]*$/.test(line.slice(marker[0].length))) fence = undefined;
+      continue;
+    }
+    if (marker && (marker[1][0] === '~' || !line.slice(marker[0].length).includes('`'))) {
+      fence = marker[1];
+    } else if (line.trim()) {
+      paragraph.push(line);
+      continue;
+    }
+    yield* withoutInlineCode(paragraph.join('\n')).split('\n');
+    paragraph = [];
+  }
+  yield* withoutInlineCode(paragraph.join('\n')).split('\n');
+}
+
+function closingIssues(body, repo, branch) {
+  const issues = new Set();
+  const branchIssue = /^[a-z]+\/([1-9][0-9]*)-/.exec(branch);
+  if (branchIssue) issues.add(branchIssue[1]);
+  const closing = /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b\s*:?\s*/gi;
+  const reference = /(?:([\w.-]+\/[\w.-]+))?#([+-]?\w+)/y;
+  const separator = /\s*(?:,\s*(?:and\s+)?|and\s+)/iy;
+  for (const line of proseLines(body)) {
+    for (const keyword of line.matchAll(closing)) {
+      reference.lastIndex = keyword.index + keyword[0].length;
+      let match;
+      while ((match = reference.exec(line))) {
+        const [, target, issue] = match;
+        if ((!target || target.toLowerCase() === repo.toLowerCase()) && /^[1-9][0-9]*$/.test(issue)) {
+          issues.add(issue);
+        }
+        separator.lastIndex = reference.lastIndex;
+        if (!separator.test(line)) break;
+        reference.lastIndex = separator.lastIndex;
+      }
+    }
+  }
+  for (const issue of issues) {
+    requireGate(Number.isSafeInteger(Number(issue)),
+      `invalid Closes issue number: ${issue}`);
+  }
+  return [...issues];
+}
+
+function requireCoverage(lines, open, issue) {
+  const remaining = [...lines];
+  function consume(item, matches) {
+    const index = remaining.findIndex(matches);
+    requireGate(index >= 0, `review round 1 has no Criteria line for ${item} of issue ${issue}`);
+    remaining.splice(index, 1);
+  }
+  [...open].forEach((text, index) => {
+    const item = `AC${index + 1}`;
+    const marker = new RegExp(`^${item}\\b`, 'i');
+    consume(item, (line) => marker.test(line) || (line.startsWith(text) && !/\w/.test(line.slice(text.length, text.length + 1))));
+  });
+  for (const tag of ['absent', 'invalid', 'unavailable', 'untrusted']) {
+    consume(tag, (line) => new RegExp(`^${tag}\\b`).test(line));
+  }
+}
+
+function requirePassingBriefs(repo, issues, lines) {
+  for (const issue of issues) {
+    let brief;
+    try {
+      brief = agentBrief.effectiveBrief(repo, issue);
+    } catch (error) {
+      if (error instanceof agentBrief.UsageError) throw error;
+      throw new agentBrief.OperationalError(`issue ${issue} Agent Brief lookup failed`);
+    }
+    const { messages, open } = agentBrief.checkEffectiveBrief(brief, path.resolve(__dirname, '..', '..'));
+    requireGate(messages.length === 0, `issue ${issue} Agent Brief failed lint: ${messages.join('; ')}`);
+    requireCoverage(lines, open, issue);
+  }
+}
+
 function validate(opts) {
   const pull = pullFor(opts);
   requireCurrentGate(opts['--repo'], pull?.base?.ref);
-  const evidence = evidenceFor(opts);
+  const branch = pull.head?.ref;
+  requireGate(nonempty(branch), 'PR head branch unavailable');
+  const exemptBranch = /^(?:release|sync|dependabot)\//.test(branch) || branch === 'sync-develop';
+  const exemptions = !exemptBranch && typeof pull.body === 'string' ? briefExemptions(pull.body) : [];
+  const legacy = exemptBranch || exemptions.length > 0;
+  const evidence = evidenceFor(opts, legacy);
   requireGate(pull?.number === Number(opts['--pr']) && pull.state === 'open' && pull.merged === false &&
     pull.base?.ref === 'develop', 'PR must be OPEN targeting develop');
   requireGate(pull.draft === true || pull.draft === false, 'PR draft status unavailable');
@@ -281,6 +470,14 @@ function validate(opts) {
   requireGate(pull.mergeable === true, 'PR mergeability is unresolved or conflicting');
   requireGate(pull.title === evidence.metadata.title && typeof pull.body === 'string' &&
     sha256Hex(pull.body) === evidence.metadata.bodySha256, 'PR title or body digest differs from metadata evidence');
+  if (!legacy) {
+    const issues = closingIssues(pull.body, opts['--repo'], branch);
+    requireGate(issues.length > 0,
+      `PR ${pull.number} names no issue in its branch or body; name the branch <type>/<issue>-<slug> or add a Brief-exempt line`);
+    const lines = reviewRounds(evidence.review, opts, branch, issues);
+    requireCurrentGate(opts['--repo'], pull.base.ref, [BRIEF_SOURCE]);
+    requirePassingBriefs(opts['--repo'], issues, lines);
+  }
   let review;
   try { review = JSON.parse(gh(['pr', 'view', opts['--pr'], '--repo', opts['--repo'], '--json', 'reviewDecision'])); }
   catch { throw new Error('reviewDecision lookup failed'); }
@@ -295,7 +492,7 @@ function validate(opts) {
     requireGate(comparison && Number.isSafeInteger(comparison.behind_by), 'develop comparison unavailable');
     requireGate(comparison.behind_by === 0, `PR head is ${comparison.behind_by} commit(s) behind develop; update the branch first`);
   }
-  return pull;
+  return { pull, exemptions: exemptions.map((line) => `; ${line}`).join('') };
 }
 
 function main() {
@@ -312,10 +509,10 @@ function main() {
     process.stdout.write(`${JSON.stringify({ title: pull.title, bodySha256: sha256Hex(pull.body) })}\n`);
     return;
   }
-  const pull = validate(opts);
+  const { pull, exemptions } = validate(opts);
   if (!opts['--execute']) {
     const draft = pull.draft ? `, PR #${pull.number} is draft; mark it ready before --execute` : '';
-    console.log(`PASS: delivery gate at ${opts['--head']} (read-only${draft})`);
+    console.log(`PASS: delivery gate at ${opts['--head']} (read-only${draft})${exemptions}`);
     return;
   }
   validate(opts);
@@ -323,14 +520,15 @@ function main() {
   const observed = pullFor(opts);
   requireGate(observed?.number === Number(opts['--pr']) && observed.merged === true && observed.state === 'closed' &&
     observed.head?.sha === opts['--head'] && /^[a-f0-9]{40}$/.test(observed.merge_commit_sha), 'merge readback pending or head mismatch; no confirmed merge');
-  console.log(`PASS: merged head ${opts['--head']}; merge commit ${observed.merge_commit_sha}`);
+  console.log(`PASS: merged head ${opts['--head']}; merge commit ${observed.merge_commit_sha}${exemptions}`);
 }
 
 module.exports = { GATE_SOURCES };
 
 if (require.main === module) {
   try { main(); } catch (error) {
-    console.error(`BLOCKED: ${error.message}`);
-    process.exitCode = 2;
+    const operational = agentBrief && error instanceof agentBrief.OperationalError;
+    console.error(`${operational ? 'ERROR' : 'BLOCKED'}: ${error.message}`);
+    process.exitCode = operational ? 3 : 2;
   }
 }

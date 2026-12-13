@@ -11,10 +11,11 @@ permissions:
   contents: read
   issues: write
 
-# One run in progress per issue; a second label event waits instead of racing
-# the first one's label change.
+# GitHub keeps one pending run per group and cancels older pending runs, so a
+# group keyed by the issue alone would cancel a ready-for-agent run when other
+# labels are added at once. Each label event therefore gets its own group.
 concurrency:
-  group: agent-brief-check-${{ github.event.issue.number }}
+  group: agent-brief-check-${{ github.event.issue.number }}-${{ github.event.label.name }}
   cancel-in-progress: false
 
 jobs:
@@ -30,7 +31,7 @@ jobs:
           ref: develop
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
 

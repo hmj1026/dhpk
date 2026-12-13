@@ -70,7 +70,7 @@ function assertSupportedCommand(command) {
     assert.ok(fs.existsSync(script), `script does not exist: ${script}`);
     return;
   }
-  assert.ok(/^(claude plugin list|codex plugin list --json|codex debug prompt-input)/.test(command), command);
+  assert.ok(/^(claude plugin list|codex plugin list --json|codex plugin remove dhpk@dhpk|codex debug prompt-input)/.test(command), command);
 }
 
 test('guard: every status diagnostic code has a remediation mapping or is warning-only', () => {
@@ -243,6 +243,10 @@ test('surfaces that are CURRENT or ABSENT keep an empty remediation', () => {
   assert.strictEqual(report.surfaces['codex-sync'].state, 'ABSENT');
   assert.deepStrictEqual(report.surfaces['codex-sync'].remediation, []);
   assert.deepStrictEqual(report.remediation, []);
+});
+
+test('CANONICAL_CHECKOUT_OVERLAP is in WARNING_ONLY_CODES', () => {
+  assert.ok(WARNING_ONLY_CODES.includes('CANONICAL_CHECKOUT_OVERLAP'));
 });
 
 run('dhpk-install-status-remediation');

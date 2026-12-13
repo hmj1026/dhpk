@@ -28,7 +28,7 @@ const {
   TREE_FINGERPRINT_ALGORITHM,
   isBytecodeName,
 } = require('../content-fingerprint');
-const { runSafeProbe: runHostCliProbe, resolveCodexProbeTimeoutMs } = require('../host-observation');
+const { runSafeProbe: runHostCliProbe, resolveCodexProbeTimeoutMs, projectOverlapsSource } = require('../host-observation');
 
 const {
   ValueError,
@@ -102,6 +102,7 @@ const HOSTS = Object.freeze({
 
 const SCHEMA_VERSION = 3;
 const BACKUP_DIR = '.dhpk-backups';
+const RESERVED_NAMESPACE = 'dhpk';
 const CODEX_NATIVE_PLUGIN_ID = 'dhpk@dhpk';
 const PROVIDER_QUERY_OUTPUT_LIMIT = 1024 * 1024;
 const PROVIDER_RECEIPT_BYTES_LIMIT = 1024 * 1024;
@@ -189,6 +190,7 @@ function createInstaller(env, io = {}) {
   const stdout = [];
   const errors = [];
   let resultPlan = null;
+  let runConsumerGitignoreLines = null;
   let counts = null;
   let outcomeBoundary = null;
   const reasonCodes = new Set();
@@ -795,7 +797,7 @@ function createInstaller(env, io = {}) {
   }
 
   function relocatableProjectOverlapsSource() {
-    return isWithin(PROJECT_ROOT, PLUGIN_ROOT) || isWithin(PLUGIN_ROOT, PROJECT_ROOT);
+    return projectOverlapsSource(PROJECT_ROOT, PLUGIN_ROOT);
   }
 
   function sharedProjectionRelocatable() {
@@ -967,7 +969,7 @@ function createInstaller(env, io = {}) {
       const sourceRel = safeInventoryRelative(asset.source, 'supporting asset source');
       const destination = safeInventoryRelative(asset.destination, 'supporting asset destination');
       if (Object.prototype.hasOwnProperty.call(result, destination)) throw new ValueError(`duplicate supporting asset destination: ${destination}`);
-      if (HARNESS_KIND === 'cursor' && destination !== 'dhpk' && !destination.startsWith('dhpk/')) continue;
+      if (HARNESS_KIND === 'cursor' && destination !== RESERVED_NAMESPACE && !destination.startsWith(`${RESERVED_NAMESPACE}/`)) continue;
       let source = path.join(PLUGIN_ROOT, ...sourceRel.split('/'));
       if (HARNESS_KIND === 'cursor') {
         const projected = path.join(PLUGIN_ROOT, SRC_REL, ...destination.split('/'));
@@ -2010,6 +2012,87 @@ function createInstaller(env, io = {}) {
     return isDict(old) ? (old.destination_fingerprint || (Object.prototype.hasOwnProperty.call(old, 'fingerprint') ? old.fingerprint : '')) : '';
   }
 
+  function buildConsumerGitignoreLines(context, receipt, sources, metadata, plan) {
+    const lines = new Set([
+      `${DEST_REL}/.dhpk-installed.json`,
+      `${DEST_REL}/${BACKUP_DIR}/`,
+    ]);
+    const collisionPaths = new Set(((plan && plan.collisions) || []).map((item) => item && item.path).filter(isStr));
+    const nativeRelatives = new Set();
+    for (const kind of MANAGED_KINDS) {
+      for (const [name, [source, relative]] of Object.entries((sources && sources[kind]) || {})) {
+        if (kind === 'skills' && compatibilityProvesSkill(name)) continue;
+        if (collisionPaths.has(relative)) continue;
+        nativeRelatives.add(`${relative}${isDirFollow(source) ? '/' : ''}`);
+      }
+    }
+    const entries = entryMap(receipt);
+    for (const kind of MANAGED_KINDS) {
+      for (const old of Object.values(entries[kind] || {})) {
+        if (!isDict(old) || pyTruthy(old.orphaned)) continue;
+        const relative = old.destination || old.source;
+        if (!isStr(relative) || !relative || collisionPaths.has(relative)) continue;
+        let destination;
+        try {
+          destination = targetFor(relative);
+        } catch (error) {
+          if (isValueError(error)) continue;
+          throw error;
+        }
+        const suffix = isDirFollow(destination) && !isLink(destination) ? '/' : '';
+        nativeRelatives.add(`${relative}${suffix}`);
+      }
+    }
+    const reservedPrefix = `${RESERVED_NAMESPACE}/`;
+    const hasReservedCollision = [...collisionPaths].some((rel) => rel === RESERVED_NAMESPACE || rel.startsWith(reservedPrefix));
+    const hasReservedOwned = [...nativeRelatives].some((rel) => rel === reservedPrefix || rel.startsWith(reservedPrefix));
+    const collapseReserved = hasReservedOwned && !hasReservedCollision;
+    if (collapseReserved) lines.add(`${DEST_REL}/${reservedPrefix}`);
+    for (const rel of nativeRelatives) {
+      if (collapseReserved && (rel === reservedPrefix || rel.startsWith(reservedPrefix))) continue;
+      lines.add(`${DEST_REL}/${rel}`);
+    }
+    if (sharedProjectionRelocatable()) {
+      lines.add('.agents/.dhpk-installed.json');
+      lines.add('.agents/.dhpk-projection-rollback/');
+      lines.add('.agents/skills/.dhpk-projection.json');
+      const { receipt: projectionReceipt } = publisherModule.inspectHostBindingReceipt({ projectRoot: PROJECT_ROOT });
+      const ownedSharedTop = new Set(
+        (projectionReceipt && Array.isArray(projectionReceipt.managedPaths) ? projectionReceipt.managedPaths : [])
+          .map((rel) => String(rel).split('/')[0]),
+      );
+      const hostName = sharedProjectionHost();
+      const ownedHostBindings = new Set(
+        (projectionReceipt && isDict(projectionReceipt.bindingPaths) && Array.isArray(projectionReceipt.bindingPaths[hostName])
+          ? projectionReceipt.bindingPaths[hostName]
+          : [])
+          .map((entry) => entry && entry.path)
+          .filter(isStr),
+      );
+      const byId = {};
+      for (const [name, record] of Object.entries(metadata || {})) {
+        if (isDict(record) && isStr(record.id) && record.id) byId[record.id] = name;
+      }
+      for (const stableId of selectedSharedProjectionIds(context)) {
+        const name = byId[stableId];
+        if (!isStr(name) || !name) continue;
+        const sharedSkillDir = path.join(PROJECT_ROOT, '.agents', 'skills', name);
+        const sharedSkillCollides = lexists(sharedSkillDir) && !ownedSharedTop.has(name);
+        const hostSkillRel = `${DEST_REL}/skills/${name}`;
+        let hostSkillCollides = false;
+        try {
+          hostSkillCollides = lexists(targetFor(`skills/${name}`)) && !ownedHostBindings.has(hostSkillRel);
+        } catch (error) {
+          if (!isValueError(error)) throw error;
+          hostSkillCollides = true;
+        }
+        if (ownedSharedTop.has(name) || (!sharedSkillCollides && !hostSkillCollides)) lines.add(`.agents/skills/${name}/`);
+        if (ownedHostBindings.has(hostSkillRel) || (!sharedSkillCollides && !hostSkillCollides)) lines.add(hostSkillRel);
+      }
+    }
+    return pySorted(lines);
+  }
+
   // A relative-path-only reconciliation report; writes nothing.
   function buildPlan(context, receipt, classification, sources, metadata, pluginVersion, fingerprint, retirements = null) {
     const entries = entryMap(receipt);
@@ -2225,6 +2308,7 @@ function createInstaller(env, io = {}) {
       receipt_source_fingerprint: get('source_fingerprint'),
       source_fingerprint: fingerprint,
       reasons: classificationReasons,
+      requires_structural_migration: classification.requires_structural_migration,
       collisions: sortByPath(collisions),
       missing: sortByPath(missing),
       updates: sortByPath(updates),
@@ -2769,13 +2853,55 @@ function createInstaller(env, io = {}) {
     }
     fs.unlinkSync(stale);
     const owner = parseLockOwner(moved || '');
-    throw new ValueError(`another installer is already reconciling this project: ${owner ? describeLock(owner) : '.agents/.dhpk-install.lock (unreadable)'}`);
+    throw new ValueError(liveLockMessage(owner));
+  }
+
+  const LOCK_WAIT_ENV = 'DHPK_INSTALL_LOCK_WAIT_SECONDS';
+  const LOCK_POLL_MS = 50;
+  const LOCK_WAIT_DEFAULT_SECONDS = 30;
+  const LOCK_WAIT_MAX_SECONDS = 3600;
+  let lockDeadline = null;
+
+  // Seconds to wait for a live lock owner; unset or empty defaults to
+  // LOCK_WAIT_DEFAULT_SECONDS (0 fails fast).
+  function lockWaitSeconds() {
+    const text = String(env[LOCK_WAIT_ENV] || '').trim();
+    if (text === '') return LOCK_WAIT_DEFAULT_SECONDS;
+    const seconds = Number(text);
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds > LOCK_WAIT_MAX_SECONDS) {
+      throw new ValueError(`${LOCK_WAIT_ENV} must be a non-negative number of seconds, at most ${LOCK_WAIT_MAX_SECONDS}, got "${text}"`);
+    }
+    return seconds;
+  }
+
+  // The refusal for a lock held by a live installer; `owner` is null when the
+  // lock text could not be read.
+  function liveLockMessage(owner) {
+    const held = owner ? describeLock(owner) : '.agents/.dhpk-install.lock (unreadable)';
+    const who = owner && Number.isInteger(owner.pid) ? `pid ${owner.pid}` : 'that installer';
+    return `another installer is already reconciling this project: ${held}; wait for ${who} to finish and re-run this installer (${LOCK_WAIT_ENV}=<seconds> waits for it, now ${lockWaitSeconds()})`;
+  }
+
+  const monotonicMs = () => Number(process.hrtime.bigint() / 1000000n);
+
+  // Polls until the live owner releases (or replaces) the lock or exits, within
+  // one budget shared by the whole acquisition. Returns false when the budget
+  // is spent; the lock is never taken from a live owner.
+  function waitForLiveOwner(judgedRaw, owner) {
+    if (lockDeadline === null) lockDeadline = monotonicMs() + lockWaitSeconds() * 1000;
+    const pause = new Int32Array(new SharedArrayBuffer(4));
+    while (monotonicMs() < lockDeadline) {
+      Atomics.wait(pause, 0, 0, Math.min(LOCK_POLL_MS, Math.max(1, lockDeadline - monotonicMs())));
+      if (readLockRaw() !== judgedRaw || !pidIsAlive(owner.pid)) return true;
+    }
+    return false;
   }
 
   // The project install lock: created complete (temp file linked into place),
   // never stolen; a lock whose pid is gone is removed only by an explicit
   // --recover, or when it provably belongs to the journal being recovered.
   acquireInstallLock = () => {
+    lockWaitSeconds(); // an invalid setting fails before any state is touched
     ensureCodexRootSafe();
     ensureAgentsRoot();
     // `agentsCreated`: whoever takes this lock over also removes an empty .agents.
@@ -2817,7 +2943,13 @@ function createInstaller(env, io = {}) {
         removeJudgedLock(raw);
         continue;
       }
-      if (pidIsAlive(owner.pid)) throw new ValueError(`another installer is already reconciling this project: ${describeLock(owner)}`);
+      if (pidIsAlive(owner.pid)) {
+        if (waitForLiveOwner(raw, owner)) {
+          attempt -= 1; // the wait does not use up a takeover attempt
+          continue;
+        }
+        throw new ValueError(liveLockMessage(owner));
+      }
       // A dead holder's lock is taken over only when it provably belongs to
       // the interrupted transaction this run is about to recover (REQ-5),
       // or on an explicit --recover; never silently otherwise.
@@ -3089,7 +3221,7 @@ function createInstaller(env, io = {}) {
           ...blockedReport,
           ...planBoundary.envelope('BLOCKED', {
             reasonCode: 'CODEX_NATIVE_PLUGIN_ENABLED',
-            remediation: planBoundary.manualRemediation(blockedReport.next_action),
+            remediation: planBoundary.codexNativeDuplicateRemediation({ projectRoot: PROJECT_ROOT }),
           }),
       });
       if (!JSON_OUTPUT) {
@@ -3259,6 +3391,10 @@ function createInstaller(env, io = {}) {
     RUN_ORPHANED = run.orphaned;
 
     const plan = buildPlan(inventory, receipt, classification, sources, skillMetadata, pluginVersion, fingerprint, skillRetirements);
+    if (!UNINSTALL) {
+      runConsumerGitignoreLines = buildConsumerGitignoreLines(inventory, receipt, sources, skillMetadata, plan);
+      plan.consumerGitignoreLines = runConsumerGitignoreLines;
+    }
     if (PLAN) {
       if (isDict(receipt) && isStr(receipt.profileId) && receipt.profileId !== 'common' && !isRetiredOrphanOnlyReceipt(receipt)) {
         plan.next_action = 'run this installer with --uninstall, then perform a fresh install without --profile';
@@ -3327,6 +3463,7 @@ function createInstaller(env, io = {}) {
     return {
       ok: exitCode === 0, exitCode, verdict, reasonCodes: [...reasonCodes],
       blockers, remediation: boundary.remediation || [], plan: resultPlan, counts,
+      ...(runConsumerGitignoreLines ? { consumerGitignoreLines: runConsumerGitignoreLines } : {}),
       stdout: stdout.join(''), stderr: errors.join(''),
     };
   }

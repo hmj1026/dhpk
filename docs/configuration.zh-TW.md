@@ -118,7 +118,7 @@ option。Scope selection 不會改變已設定的 planner model、effort 或 wor
 |-----|------|--------|------|------|
 | `credential_read_paths` | string | `[]` | 路徑 pattern 字串的 JSON array | 在 Claude Bash credential-read 預設規則之外增加路徑；project settings 也接受原生 array。無效值會阻擋 gate。詳見[比對與擷取](./hook-extension.zh-TW.md#credential-read-保護)。 |
 | `hook_profile` | string | `standard` | `minimal` \| `standard` \| `strict` | 作用中 deterministic hook 輸出的詳細程度。已退休的 Stop 提醒不會預設接線。 |
-| `context_reset_advisory_tokens` | integer | `200000` | 大於或等於 `0` 的整數；`0` 停用 | 主 session prompt proxy 的 Context Reset 提醒門檻。執行時若值無效，會回退至 `200000`；此提醒在 `standard` 與 `strict` profile 啟用。 |
+| `context_reset_advisory_tokens` | integer | `400000` | 大於或等於 `0` 的整數；`0` 停用 | 主 session prompt proxy 的 Context Reset 提醒門檻。執行時若值無效，會回退至 `400000`；此提醒在 `standard` 與 `strict` profile 啟用。 |
 | `validation_failure_mode` | string | `advisory` | `advisory` \| `block` | 連續失敗後，`block` 會阻擋 Edit/Write/MultiEdit，但保留唯讀檢查；必須記錄相符目標的前提、觀察、建議修改與原目標重跑計畫才可恢復。同一目標通過驗證也會恢復編輯；失敗的重試、無關讀取與其他目標不會清除 latch。Bash 不在阻擋範圍內，因此 shell 寫入不會被擋下，也不會清除 latch。 |
 | `review_agents` | string[] | `["code-reviewer","database-reviewer","security-reviewer","frontend-reviewer","doc-reviewer","polyfill-reviewer","migration-reviewer"]` | 任意 7 個 agent 名稱 | 依 role 順序（code、db、sec、frontend、doc、polyfill、migration）由建議性 reviewer 派工使用的 agent。可覆寫指向專案特定的 agent 名稱；較短的覆寫會以預設值補齊其餘 role。 |
 | `codex_worker_timeout_secs` | string | `360` | 整數秒數 `>= 0`；`0` 停用 | 規範角色 `codex-worker` 專用 dispatcher deadline。同一 scope 內優先於 shared 值；專案值優先於全域值。 |
@@ -247,7 +247,7 @@ opt-in 請求第二意見。
 
 ## 技術棧模組
 
-技術棧模組與技術棧 skill（`swift`、`php`、`laravel`、`yii1`、`js-static-checks`、`python`、`react`、`nextjs`）隨 `dhpk-stacks` plugin 發佈；沒有 `dhpk-stacks` 時核心仍可運作，安裝它才會有這些技術棧 skill。它需要核心 `dhpk` plugin（Claude Code 會替你一併安裝核心）。`dhpk-stacks` 擁有 `modules` 與本節及後續語言章節中的所有模組工具設定（`js_*`、`python_*`、`ruff_bin`、`pyright_bin`、`mypy_bin`、`xcode_*`、`swift_build_skip_tests`、`php_cs_fixer_bin`、`phpstan_bin`、`psalm_bin`），請設定在 `pluginConfigs["dhpk-stacks@dhpk"].options` 之下。
+技術棧模組與技術棧 skill（`swift`、`php`、`laravel`、`yii1`、`js-static-checks`、`python`、`react`、`nextjs`）隨 `dhpk-stacks` plugin 發佈；沒有 `dhpk-stacks` 時核心仍可運作，安裝它才會有這些技術棧 skill。它需要核心 `dhpk` plugin（Claude Code 會替你一併安裝核心）。`dhpk-stacks` 擁有 `modules` 與本節及後續語言章節中的所有模組工具設定（`js_*`、`python_*`、`ruff_bin`、`pyright_bin`、`mypy_bin`、`xcode_*`、`swift_build_receipt`、`swift_build_skip_tests`、`swift_test_only`、`swift_test_skip`、`php_cs_fixer_bin`、`phpstan_bin`、`psalm_bin`），請設定在 `pluginConfigs["dhpk-stacks@dhpk"].options` 之下。
 
 **從 dhpk 0.78 或更早版本遷移：** 執行 `/plugin install dhpk-stacks@dhpk`，再把 `modules`（與模組工具設定）從 `dhpk` 的 plugin 設定搬到 `dhpk-stacks`。專案內殘留的 `pluginConfigs["dhpk@dhpk"].options.modules` 仍會被讀取作為後備，兩者並存時以 `dhpk-stacks` 的值為準。`/dhpk:harness-setup` 會偵測你的技術棧，並在缺少 `dhpk-stacks` 時提示。
 
@@ -303,8 +303,11 @@ opt-in 請求第二意見。
 | Key | 型別 | 預設值 | 選項 | 用途 |
 |-----|------|--------|------|------|
 | `xcode_scheme` | string | `""` | scheme 名稱，例如 `babylon` | `xcode-tooling` pre-commit build gate 使用的 scheme。留空則完全跳過 gate（不猜測 scheme）。 |
+| `swift_build_receipt` | string | `""` | 相對或絕對 JSON 路徑 | 選填，由 consumer 寫入的 Pass Receipt。只有在 plain `git commit` 且沒有未暫存的追蹤檔案變更時，schema 為 `dhpk.swift-build-receipt.v1`、verdict 為 `PASS`，且 `tree` 符合 commit root 中 `git write-tree` 的結果，hook 才會跳過 build 與測試。相對路徑以該 root 為準。 |
 | `xcode_destination` | string | `""` | 例如 `platform=iOS Simulator,name=iPhone 17` | pre-commit gate *測試*步驟使用的 `-destination`。*build* 步驟一律使用不含裝置名稱的 generic destination，因此永遠不會過期。留空則自動挑選第一個可用模擬器。 |
 | `swift_build_skip_tests` | boolean | `false` | — | 設 `true` 時，Swift pre-commit gate 只 build、不跑測試（無 `xcodebuild test` / `swift test`）。 |
+| `swift_test_only` | string | `""` | 逗號分隔的測試識別字 | Swift pre-commit 測試步驟只執行這些 targets。 |
+| `swift_test_skip` | string | `""` | 逗號分隔的測試識別字 | Swift pre-commit 測試步驟略過這些 targets。識別字只可包含英數字、`_`、`.`、`/`、`-`，且不可用 `-` 開頭。 |
 
 ## 範例組合
 

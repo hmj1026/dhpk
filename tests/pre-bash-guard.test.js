@@ -864,9 +864,12 @@ function readScript(relative) {
 }
 
 function scriptSeconds(text, name) {
-  const match = text.match(new RegExp(`^${name}=(?:"\\$\\{[A-Z_]+:-(\\d+)\\}"|(\\d+))\\s*$`, 'm'));
+  const match = text.match(new RegExp(
+    `^${name}=(?:"\\$\\{[A-Z_]+:-\\$\\{[A-Z_]+:-(\\d+)\\}\\}"|"\\$\\{[A-Z_]+:-(\\d+)\\}"|(\\d+))\\s*$`,
+    'm'
+  ));
   assert.ok(match, `${name} not found`);
-  return Number(match[1] || match[2]);
+  return Number(match.slice(1).find(Boolean));
 }
 
 function occurrences(text, pattern) {

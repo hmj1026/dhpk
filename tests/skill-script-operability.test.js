@@ -343,7 +343,10 @@ test('packaged harness-setup installs a Codex project with only bash, dirname, s
     fs.mkdirSync(path.join(projectRoot, '.agents'));
     const lock = path.join(projectRoot, '.agents', '.dhpk-install.lock');
     fs.writeFileSync(lock, `${JSON.stringify({ pid: process.pid, host: 'cursor', start: '2026-11-10T00:00:00.000Z' })}\n`);
-    const held = spawnSync('bash', [adapter, '--source-artifact', artifact, '--copy'], options);
+    const held = spawnSync('bash', [adapter, '--source-artifact', artifact, '--copy'], {
+      ...options,
+      env: { ...env, DHPK_INSTALL_LOCK_WAIT_SECONDS: '0' },
+    });
     assert.notStrictEqual(held.status, 0, held.stdout);
     assert.match(held.stderr, /already reconciling this project: \.agents\/\.dhpk-install\.lock \(held by the cursor installer/);
     assert.strictEqual(fs.existsSync(path.join(projectRoot, '.codex')), false, 'a refused run must not write');

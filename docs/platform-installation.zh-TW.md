@@ -276,8 +276,29 @@ preflight `PASS` 升級成 `COMPLETE`。
 ## Unified lifecycle CLI
 
 `dhpk-install <surface> <action>` 是共同 lifecycle entrypoint（並提供跨 surface 的
-`dhpk-install status --all` 與 `dhpk-install --recover`）。允許的 canonical surface
-為 `claude`、`codex-sync`、`codex-native`、`agent-plugin`、`cursor` 與 `agy-plugin`。
+`dhpk-install status --all`、`dhpk-install verify` 與 `dhpk-install --recover`）。
+`<surface> verify` 是單一 surface 的 plan 與 distribution check；`dhpk-install verify`
+則是跨 surface 的唯讀 consumer structural acceptance check（輸出 `dhpk.consumer-verify.v1`，
+並支援 opt-in 的 `--expect-project-surfaces <list>`）。`--strict` 為與 `status` 保持參數一致而接受；無論是否加上 `--strict`，`verify` 只要發現問題就會失敗。
+
+`dhpk-install verify --upgrade-plan --project-root <dir>` 會依據 status 預覽升級步驟，
+並標示必須在 Host 執行的操作。加上 `--json` 可讀取 `upgradePlan` 欄位。
+請依序執行 Codex sync 與 Cursor 的更新。共用的專案安裝鎖以
+`DHPK_INSTALL_LOCK_WAIT_SECONDS` 限制等待時間。
+
+`dhpk-install verify --consumer-probe --project-root <dir> --json` 會使用呼叫端的
+`PATH`、`HOME` 與登入狀態，對每個已設定的 Host 執行一次有時間上限的
+[模型 canary](platform-installation.md#consumer-probe-canaries)。此旗標可和 `--upgrade-plan`
+併用。`--offline` 適用於結構檢查。
+Host CLI 會在專案根目錄執行並套用該儲存庫的 hooks 與 MCP 設定，請只在信任的 checkout 使用此旗標。
+
+退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`。缺少可執行檔時回報 `BLOCKED`。
+逾時、退出碼非 0 或缺少標記時回報 `FAIL`。`FAIL` 或 `BLOCKED` 會將 verify 退出碼提高至至少 1。
+未設定的 surface 或結構檢查被阻擋時回報 `NOT_RUN`。報告包含 `consumerProbe` 摘要及
+`consumerProbeSurfaces` 中各 surface 的結果，指令和有長度上限的 stdout 尾端均會遮蔽敏感資訊。
+
+允許的 canonical surface 為 `claude`、`codex-sync`、`codex-native`、`agent-plugin`、
+`cursor` 與 `agy-plugin`。
 `agent-plugin` 和 `agy-plugin` 的 wrapper 支援 `plan`、`verify` 與 `status`，
 更新方式列在 surface matrix。
 傳入有歧義的裸名稱 `codex` 會以 exit `64`（`INVALID_ARGUMENT`）拒絕，並指示改用
@@ -342,6 +363,12 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
 對有收據的舊版 Codex Sync 或 Cursor projection，可執行
 `dhpk-install <surface> update --project-root <dir> --migrate --dry-run` 預覽遷移。
 確認後，移除 `--dry-run` 再執行即可套用遷移。
+
+對 project scope 的 `codex-sync` 與 `cursor` `plan` / `install` 執行，JSON
+輸出會包含 `consumerGitignoreLines`：由安裝器擁有的路徑與狀態檔推導出的最小
+忽略樣式（不會忽略 `.agents/skills/` 下屬於使用者的自訂技能）。文字輸出僅在
+`git check-ignore` 顯示至少有一條樣式尚未被忽略時印出一次建議，絕不自動寫入
+`.gitignore`。
 
 <a id="dhpk-install-status"></a>
 
@@ -409,7 +436,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `UNMET_SKILL_DEPENDENCY`（Cursor） | 指名的 Cursor 項目刻意不在預設 `common` 選取內。下次 Cursor install/update 加入每個列出的 `--skill <stable-id>` 即可選用並保留既有 overlay，然後重新執行 status |
 | `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：以已建置的套件執行 `install-agy-plugin.js update`；其他 surface：上方矩陣 |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` 會逐一列出各路徑的 採用（adoption）指引；status 不會覆寫 |
-| `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
+| `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-sync`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Codex（`codex-native` 與專案 receipt 並存）：三步驟預覽（`codex plugin remove dhpk@dhpk`、開啟新的 Codex session，再執行 `dhpk-install codex-sync update --migrate --yes --project-root <dir>`）；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
 | `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json`（`codex-native`）或 `codex debug prompt-input`（`codex-sync`）查看錯誤 |
 | `INVALID_CLAUDE_REGISTRY`、`INVALID_CLAUDE_SETTINGS`、`INVALID_CODEX_PLUGIN_REGISTRY` | 檢查診斷中指出的檔案並自行修正或還原；status 不會改寫它 |
@@ -1042,7 +1069,8 @@ installer 把 native 與 shared projection 的步驟記錄在同一個 Projectio
 - 一個 project lock 讓所有 Codex 與 Cursor 的執行序列化。另一個執行持有該鎖時，
   installer 以 `2` 結束並顯示 `already reconciling this project:
   .agents/.dhpk-install.lock (held by the <host> installer, pid N, ...)`，
-  且不更動任何檔案；待該執行結束後再重試。若該執行已死亡，重新執行 installer
+  且不更動任何檔案；`DHPK_INSTALL_LOCK_WAIT_SECONDS`（預設 `30`，上限 `3600`；`0` 會立即失敗）
+  會先對存活的持有者等待至多該秒數。若該執行已死亡，重新執行 installer
   即會接手並復原其 transaction，或以 `--recover` 執行。因此某個 Host 的執行可能
   撤銷或完成另一個 Host 中斷的 transaction；它會印出 `recovered interrupted
   <host> transaction ...: rolled back|finished`，撤銷後需重新執行該 Host 的

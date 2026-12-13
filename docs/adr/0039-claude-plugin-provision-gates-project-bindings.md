@@ -51,7 +51,10 @@ by stable ID rather than by name (`tdd` is published as `skills/tdd-workflow`).
    present). Each provided stable ID needs exactly one `entry` file at
    `skills/<name>/SKILL.md` whose SHA-256 matches the physical file, the plugin
    manifest must name `dhpk`, match the record version and declare no `skills`
-   field, and the physical `skills/*/SKILL.md` set must equal the catalog's.
+   field (or set `skills` to exactly `"./skills/"`), and the physical
+   `skills/*/SKILL.md` set must equal the catalog's. For portable-core
+   packages (`dhpk.portable-core-package.v1`), identities come from the
+   hash-pinned inventory.
    Each root is verified on its own, and all roots of all enabled records must
    agree on the plugin version and the identity set; a differing catalog digest
    alone is not a disagreement, because a cache snapshot and a directory source

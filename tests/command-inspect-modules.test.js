@@ -126,4 +126,124 @@ for command, unresolved in [
   assert.equal(result.status, 0, result.stderr);
 });
 
+test('commit_is_plain accepts only a literal commit that records the default index', () => {
+  const plain = [
+    'git commit',
+    'git commit -m audit',
+    "git commit -q -m 'a b' --no-edit",
+    'git -C /tmp commit -m x',
+    'git commit --amend --no-edit',
+    'git commit -F msg.txt',
+    'git commit -m -a',
+    "git commit --message=x --author='A <a@b>'",
+    'git commit -s -m x -m y',
+    "git commit -m 'l1\nl2'",
+    'git commit -m x\n',
+  ];
+  const notPlain = [
+    'git commit -a',
+    'git commit -am x',
+    'git commit --all',
+    'git commit -i P',
+    'git commit --include',
+    'git commit -o P',
+    'git commit --only',
+    'git commit -m x P',
+    'git commit -m x -- P',
+    'git commit --pathspec-from-file=l',
+    'git commit -p',
+    'git commit --patch',
+    'git commit --interactive',
+    'git commit --fixup=reword:HEAD',
+    'git commit --squash HEAD',
+    'git commit -C HEAD',
+    'git commit -qm x',
+    'git commit --al -m x',
+    "git commit -m x '-a'",
+    'git commit -m x *.swift',
+    'git commit -m "$MSG"',
+    '$OPTS -m x',
+    'git commit -m "$(cat <<EOF\naudit\nEOF\n)"',
+    'GIT_INDEX_FILE=/i git commit -m x',
+    'GIT_DIR=/repo/.git git commit -m x',
+    'GIT_WORK_TREE=/repo git commit -m x',
+    'FOO=1 git commit -m x',
+    'export GIT_INDEX_FILE=/i; git commit -m x',
+    'git --git-dir=/x commit -m x',
+    'git --work-tree=/x commit -m x',
+    'git -c core.editor=true commit -m x',
+    'git -C/tmp commit -m x',
+    'git -C ~/r commit -m x',
+    'git add -A && git commit -m x',
+    'cd /tmp && git commit -m x',
+    'git commit -m x; git commit -m y',
+    'git commit -m x && git push',
+    'git commit -m x 2>&1',
+    'git commit -m x | tail -3',
+    'git commit -m x &',
+    '(git commit -m x)',
+    'env git commit -m x',
+    'command git commit -m x',
+    '/usr/bin/git commit -m x',
+    "bash -c 'git commit -m x'",
+    'git commit -m x --dry-run',
+    'git status',
+    '',
+  ];
+  const cases = JSON.stringify([
+    ...plain.map((command) => [command, true]),
+    ...notPlain.map((command) => [command, false]),
+  ]);
+  const result = spawnSync('python3', ['-B', '-c', `
+import json
+import sys
+sys.path.insert(0, sys.argv[1])
+from command_git_gate import commit_is_plain, inspect_command
+
+for command, expected in json.loads(sys.argv[2]):
+    actual = commit_is_plain(command, inspect_command(command, '/tmp'))
+    assert actual is expected, (command, expected, actual)
+`, LIB, cases], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('commit-plain CLI emits only the plain marker and accepts empty input', () => {
+  const commandGate = path.join(LIB, 'command_gate.py');
+  for (const [command, expected] of [
+    ['git commit -m x', 'plain\n'],
+    ['git commit -a -m x', ''],
+    ['', ''],
+  ]) {
+    const result = spawnSync('python3', ['-B', '-I', '-S', commandGate, '--mode', 'commit-plain', '--command-env', 'DHPK_GATE_CMD'], {
+      encoding: 'utf8',
+      env: { ...process.env, DHPK_GATE_CMD: command },
+    });
+    assert.equal(result.status, 0, `${JSON.stringify(command)}: ${result.stderr}`);
+    assert.equal(result.stdout, expected, JSON.stringify(command));
+  }
+});
+
+test('dhpk_commit_is_plain fails closed without leaking parser errors', () => {
+  const cases = [
+    ['plain output', 'plain', '0', 0],
+    ['empty output', '', '0', 1],
+    ['other output', 'commit', '0', 1],
+    ['parser failure', 'plain', '2', 1],
+  ];
+  for (const [name, output, status, expected] of cases) {
+    const result = spawnSync('bash', ['-c', `
+      . "$1"
+      dhpk_inspect_command 'git commit -m x'
+      python3() { printf '%s' "$PYTHON_STUB_TEXT"; return "$PYTHON_STUB_STATUS"; }
+      dhpk_commit_is_plain
+      exit $?
+    `, 'fixture', path.join(LIB, 'command-inspect.sh')], {
+      encoding: 'utf8',
+      env: { ...process.env, PYTHON_STUB_TEXT: output, PYTHON_STUB_STATUS: status },
+    });
+    assert.equal(result.status, expected, `${name}: ${result.stderr}`);
+    assert.equal(result.stderr, '', `${name} leaked parser diagnostics`);
+  }
+});
+
 run('command-inspect-modules');

@@ -29,7 +29,18 @@ from credential_code import (
 )
 from credential_find import find_spec
 from credential_git import RELOCATING_VARIABLES
-from credential_shell import ASSIGNMENT, EXEC_WRAPPERS, Token, lex, xargs_command
+from credential_shell import (
+    ASSIGNMENT,
+    DATA_HEREDOC_CMDS,
+    DATA_HEREDOC_SUBS,
+    EXEC_WRAPPERS,
+    Token,
+    _line_after_heredocs_has_shell_pipe,
+    _segment_before,
+    classify_heredoc_consumer,
+    lex,
+    xargs_command,
+)
 
 DEFAULT_PROTECTED_BRANCHES = ('main', 'master', 'develop', 'release/*', 'hotfix/*')
 GATED_GIT_VERBS = frozenset(('commit', 'merge', 'rebase', 'cherry-pick', 'reset', 'push'))
@@ -83,6 +94,19 @@ GIT_COMMIT_VALUE_FLAGS = frozenset((
     '--fixup', '--squash', '--author', '--date', '--cleanup', '--untracked-files', '-u',
     '--template', '-t', '-S', '--gpg-sign', '--trailer', '--pathspec-from-file',
 ))
+# Options of a plain commit: each changes only the message, metadata, output, or hook execution.
+# None selects paths or another index, so the commit records the default index as it is.
+PLAIN_COMMIT_FLAGS = frozenset((
+    '-q', '--quiet', '-v', '--verbose', '-s', '--signoff', '--no-signoff',
+    '-n', '--no-verify', '--no-edit', '--amend', '--allow-empty',
+    '--allow-empty-message', '--reset-author', '-S', '--gpg-sign', '--no-gpg-sign',
+))
+PLAIN_COMMIT_VALUE_FLAGS = frozenset((
+    '-m', '--message', '-F', '--file', '--author', '--date', '--cleanup', '--trailer',
+))
+PLAIN_COMMIT_VALUE_PREFIXES = (
+    '--message=', '--file=', '--author=', '--date=', '--cleanup=', '--trailer=', '--gpg-sign=',
+)
 HOOK_SKIP_ASSIGN_RE = re.compile(r'^(HUSKY|LEFTHOOK|OVERCOMMIT_DISABLE)=(.*)$')
 CORE_HOOKSPATH_RE = re.compile(r'^core\.hookspath=(.*)$', re.IGNORECASE)
 TRANSFORM_PARAM_RE = re.compile(r'\$\{[^}]*(?:[@#%:^,~]|//|/)')
@@ -173,6 +197,7 @@ class InspectResult:
     dynamic_no_verify: bool = False
     pipeline_commands: dict = field(default_factory=dict)
     executable_texts: list = field(default_factory=list)
+    inline_payloads: list = field(default_factory=list)
     session_cwd: str = ''
 
     @property
@@ -242,32 +267,66 @@ def norm_path(path, base=None):
     return posixpath.normpath(joined)
 
 
-DATA_HEREDOC_SUBS = frozenset(('create', 'edit', 'comment'))
-DATA_HEREDOC_CMDS = frozenset(('cat', 'tee'))
-
-
-def _segment_before(text, pos):
-    """Best-effort text of current pipeline segment up to `pos` for heredoc classification."""
-    start = pos
-    while start > 0 and text[start - 1] not in '\n;|&;()':
-        start -= 1
-    return text[start:pos].strip()
+def _resolve_assigned_absolute_directory(tok, var_values, env_flags, namerefs, prefix=''):
+    """Resolve an assigned absolute variable with an optional literal suffix."""
+    if tok is None or tok.operator or tok.substitution or tok.glob or getattr(tok, '_ansi_sq', False):
+        return None
+    parts = getattr(tok, 'parts', None)
+    if not parts:
+        return None
+    expansion_index = len(prefix)
+    if prefix:
+        if not tok.value.startswith(prefix) or len(parts) < expansion_index + 1:
+            return None
+        if any(not isinstance(part, tuple) or part[0] != char for part, char in zip(parts[:expansion_index], prefix)):
+            return None
+    expansion = parts[expansion_index]
+    if isinstance(expansion, tuple):
+        return None
+    suffix_parts = parts[expansion_index + 1:]
+    if any(not isinstance(part, tuple) or len(part) != 2 for part in suffix_parts):
+        return None
+    quote_flags = [getattr(expansion, 'quoted', False)] + [part[1] for part in suffix_parts]
+    if any(quote_flags) and not all(quote_flags):
+        return None
+    suffix = ''.join(part[0] for part in suffix_parts)
+    if suffix and (
+        not suffix.startswith('/')
+        or any(component == '..' for component in suffix.split('/'))
+        or any(char in suffix for char in '$`~*?[]{}')
+    ):
+        return None
+    name = getattr(expansion, 'name', '') or ''
+    text = getattr(expansion, 'text', '') or ''
+    if (
+        not IDENTIFIER_WORD_RE.fullmatch(name)
+        or getattr(expansion, 'op', '')
+        or getattr(expansion, 'arg', '')
+        or text not in ('$' + name, '${' + name + '}')
+    ):
+        return None
+    flags = env_flags or {}
+    if (
+        name in namerefs
+        or name in flags.get('rebound_vars', set())
+        or name in flags.get('opaque_vars', set())
+        or name in flags.get('tainted_vars', set())
+    ):
+        return None
+    values = (var_values or {}).get(name, ())
+    if len(values) != 1:
+        return None
+    value = values[0]
+    if not isinstance(value, str) or not posixpath.isabs(value):
+        return None
+    if any(char in value for char in '$`~*?[]{}'):
+        return None
+    return value + suffix
 
 
 def _line_before(text, pos):
     nl = text.rfind('\n', 0, pos)
     return text[nl + 1:pos].strip()
-
-
-def _line_after_heredocs_has_shell_pipe(text, pos):
-    """True when the pipeline/line containing heredoc at `pos` feeds a shell, fifo, process subst, or alias."""
-    nl = text.find('\n', pos)
-    tail = text[pos:] if nl < 0 else text[pos:nl]
-    if re.search(r'\|\s*(?:env\s+|command\s+)?(?:sh|bash|zsh|dash|ksh|ash|mksh|fish|eval)\b', tail):
-        return True
-    if re.search(r'>\s*>\(|\bmkfifo\b', tail):
-        return True
-    return False
 
 
 _SHELL_HEADER_RE = re.compile(
@@ -300,28 +359,7 @@ def _name_runner_heredoc(result, before_reason, seg_text):
 
 def _is_data_heredoc_consumer(seg_text, piped_tail, in_subst=False, line_ctx=''):
     """True ONLY when heredoc feeds a passive data sink and NOT command substitution, eval, fifo, or alias."""
-    if piped_tail:
-        return False
-    if re.search(r'\bmkfifo\b|\balias\.[^=\s]*=|>\s*>\(', line_ctx):
-        return False
-    if in_subst:
-        # Data arguments (`git commit -m`, `gh pr|issue create`, `var="$(cat ...)"`) hold text, unless `eval`/`sh` consumes it.
-        if re.search(r'\beval\b|\|\s*(?:sh|bash|zsh|dash)\b', line_ctx):
-            return False
-        if re.search(r'\b(?:git\b[^\n;]*\bcommit\b[^\n;]*(?:-m|--message)|gh\b[^\n;]*\b(?:issue|pr|release)\b|glab\b[^\n;]*\b(?:issue|mr|release)\b|[A-Za-z_][A-Za-z0-9_]*=)', line_ctx):
-            return True
-        return False
-    parts = seg_text.split()
-    if not parts:
-        return False
-    cmd = posixpath.basename(parts[0])
-    if cmd in DATA_HEREDOC_CMDS:
-        return True
-    if cmd in ('gh', 'glab') and len(parts) >= 3 and parts[1] in ('issue', 'pr', 'release') and parts[2] in DATA_HEREDOC_SUBS:
-        return True
-    if cmd == 'git' and 'commit' in parts:
-        return True
-    return False
+    return classify_heredoc_consumer(seg_text, False, piped_tail, in_subst, line_ctx) == 'data'
 
 
 def _subst_printed_values(body, var_values):
@@ -532,7 +570,7 @@ def prescan_syntax(text):
                 logical += chk
                 if logical == delim:
                     body = text[bstart:k]
-                    is_exec = not _is_data_heredoc_consumer(seg_text, piped_tail, in_subst, line_ctx)
+                    is_exec = classify_heredoc_consumer(seg_text, quoted, piped_tail, in_subst, line_ctx) == 'shell'
                     heredocs.append((body, quoted, seg_text, is_exec))
                     # A shell header makes lex() keep the body (`_NoHeredocs`). Mask the
                     # closing delimiter line too, or that line becomes its own command.
@@ -1065,7 +1103,7 @@ def _extract_words_and_redirects(tokens):
     return words, redirects
 
 
-def _unwrap_segment_head(words, start_cwd, start_state):
+def _unwrap_segment_head(words, start_cwd, start_state, var_values=None, env_flags=None, namerefs=None):
     """Unwrap prefix assignments, keywords, and wrappers cleanly.
 
     Returns dict:
@@ -1335,10 +1373,24 @@ def _unwrap_segment_head(words, start_cwd, start_state):
             if not ow.startswith('-') or len(ow) == 1:
                 break
             if base == 'env' and (ow == '-C' or ow.startswith('--chdir=')):
-                val_tok = None if '=' in ow else (words[k + 1] if k + 1 < n else None)
+                val_tok = words[k] if '=' in ow else (words[k + 1] if k + 1 < n else None)
                 val = ow.split('=', 1)[1] if '=' in ow else (val_tok.value if val_tok else '')
-                dyn_c = (tok.dynamic or getattr(tok, '_ansi_sq', False)) if '=' in ow else (not val_tok or val_tok.dynamic or bool(val_tok.substitution) or getattr(val_tok, '_ansi_sq', False))
-                if not val or dyn_c or tok.substitution:
+                dir_prefix = '--chdir=' if '=' in ow else ''
+                resolved_dir = _resolve_assigned_absolute_directory(
+                    val_tok, var_values, env_flags, namerefs, prefix=dir_prefix,
+                )
+                dyn_c = (
+                    not val_tok
+                    or val_tok.dynamic
+                    or bool(val_tok.substitution)
+                    or val_tok.glob
+                    or getattr(val_tok, '_ansi_sq', False)
+                )
+                if resolved_dir is not None:
+                    if cwd_state in ('cwd', 'literal'):
+                        cwd = norm_path(resolved_dir, cwd)
+                        cwd_state = 'literal'
+                elif not val or dyn_c:
                     cwd_state = 'unresolved'
                 elif cwd_state in ('cwd', 'literal'):
                     cwd = norm_path(val, cwd)
@@ -2263,7 +2315,14 @@ def _parse_git_invocation(
                 cwd_state = 'unresolved'
                 break
             dir_tok = git_words[i + 1]
-            if dir_tok.dynamic or dir_tok.substitution or dir_tok.glob or getattr(dir_tok, '_ansi_sq', False):
+            resolved_dir = _resolve_assigned_absolute_directory(
+                dir_tok, var_values, env_flags, namerefs,
+            )
+            if resolved_dir is not None:
+                if cwd_state in ('cwd', 'literal'):
+                    cwd = norm_path(resolved_dir, cwd)
+                    cwd_state = 'literal'
+            elif dir_tok.dynamic or dir_tok.substitution or dir_tok.glob or getattr(dir_tok, '_ansi_sq', False):
                 cwd_state = 'unresolved'
                 if getattr(dir_tok, '_ansi_sq', False):
                     not_literal_cwd = True
@@ -2274,7 +2333,14 @@ def _parse_git_invocation(
             continue
         if w.startswith('-C') and len(w) > 2:
             val = w[2:]
-            if tok.dynamic or tok.substitution or getattr(tok, '_ansi_sq', False):
+            resolved_dir = _resolve_assigned_absolute_directory(
+                tok, var_values, env_flags, namerefs, prefix='-C',
+            )
+            if resolved_dir is not None:
+                if cwd_state in ('cwd', 'literal'):
+                    cwd = norm_path(resolved_dir, cwd)
+                    cwd_state = 'literal'
+            elif tok.dynamic or tok.substitution or getattr(tok, '_ansi_sq', False):
                 cwd_state = 'unresolved'
                 if getattr(tok, '_ansi_sq', False):
                     not_literal_cwd = True
@@ -2302,9 +2368,11 @@ def _parse_git_invocation(
             i += 1
             continue
         if w in ('--git-dir', '--work-tree'):
+            cwd_state = 'unresolved'
             i += 2
             continue
         if w.startswith(('--git-dir=', '--work-tree=')):
+            cwd_state = 'unresolved'
             i += 1
             continue
         if w in GIT_GLOBALS_NO_ARG:
@@ -3393,7 +3461,9 @@ def inspect_command(command, cwd):
                     sws = sws[1:]
                 if not sws:
                     continue
-                sh_info = _unwrap_segment_head(sws, w_cwd, w_state)
+                sh_info = _unwrap_segment_head(
+                    sws, w_cwd, w_state, var_values, env_flags, namerefs,
+                )
                 sh_idx = sh_info['head_idx']
                 if sh_idx is not None and sh_idx < len(sws):
                     ht = sws[sh_idx]
@@ -3665,7 +3735,9 @@ def inspect_command(command, cwd):
                         pipe_seq += 1
                         pipe_id = pipe_seq
 
-            info = _unwrap_segment_head(words, w_cwd, w_state) if words else {
+            info = _unwrap_segment_head(
+                words, w_cwd, w_state, var_values, env_flags, namerefs,
+            ) if words else {
                 'head_idx': None, 'quoted_wrapper': False, 'via_xargs': False,
                 'stop_fail': False, 'unmodelled_wrapper': False, 'xargs_replace': None,
                 'used_command_p': False, 'cdpath': False, 'cwd': w_cwd, 'cwd_state': w_state,
@@ -3875,7 +3947,10 @@ def inspect_command(command, cwd):
                 if via_ssh and extra_idx is None:
                     extra_idx = _find_unmodelled_inner_head(words, wrapper_index + 1)
                 if extra_idx is not None and extra_idx < len(extra_words):
-                    sub_info = _unwrap_segment_head(extra_words[extra_idx:], extra_cwd, extra_state)
+                    sub_info = _unwrap_segment_head(
+                        extra_words[extra_idx:], extra_cwd, extra_state,
+                        var_values, env_flags, namerefs,
+                    )
                     if sub_info.get('head_idx') is not None:
                         extra_idx = extra_idx + sub_info['head_idx']
                         extra_cwd = sub_info['cwd']
@@ -3998,14 +4073,28 @@ def inspect_command(command, cwd):
                     if frame[6]:
                         frame[7] = True
                 in_paren = bool(grp_stack and grp_stack[-1][0] == 'paren')
-                arg = next((w.value for w in rest if w.value != '--' and not w.value.startswith('-')), '')
+                directory_words = [w for w in rest if w.value != '--' and not w.value.startswith('-')]
+                arg_tok = directory_words[0] if directory_words else None
+                arg = arg_tok.value if arg_tok else ''
+                resolved_arg = (
+                    _resolve_assigned_absolute_directory(arg_tok, var_values, env_flags, namerefs)
+                    if len(directory_words) == 1 else None
+                )
+                directory = resolved_arg if resolved_arg is not None else arg
+                unresolved_dynamic = any(
+                    (w.dynamic or w.substitution) and w is not arg_tok for w in rest
+                ) or bool(
+                    arg_tok
+                    and (arg_tok.dynamic or arg_tok.substitution)
+                    and resolved_arg is None
+                )
                 if is_coproc or sep == '&':
                     w_state = 'unresolved'
                 elif in_rhs_pipe or sep in PIPE_SEPARATORS:
                     pass
                 elif prev_stmt_sep == '&&' and sep == '&&' and not cdpath_dirty and cond_depth == 0 and case_depth == 0:
-                    if arg and arg != '-' and not any(w.dynamic or w.substitution for w in rest):
-                        w_cwd = norm_path(arg, w_cwd or cwd)
+                    if directory and directory != '-' and not unresolved_dynamic:
+                        w_cwd = norm_path(directory, w_cwd or cwd)
                         w_state = 'literal'
                         and_chain_cd = True
                     else:
@@ -4013,21 +4102,21 @@ def inspect_command(command, cwd):
                 elif cond_depth > 0 or case_depth > 0 or prev_stmt_sep in ('&&', '||') or cdpath_dirty or info.get('used_command_p'):
                     w_state = 'unresolved'
                 elif in_paren:
-                    if arg == '-' or not arg or (rest and any(w.dynamic or w.substitution for w in rest)):
+                    if directory == '-' or not directory or unresolved_dynamic:
                         w_state = 'unresolved'
                         w_cwd = ''
-                    elif w_state in ('cwd', 'literal') or arg.startswith('/'):
-                        w_cwd = norm_path(arg, w_cwd)
+                    elif w_state in ('cwd', 'literal') or directory.startswith('/'):
+                        w_cwd = norm_path(directory, w_cwd)
                         w_state = 'literal'
                 else:
-                    if arg == '-' or not arg or (rest and any(w.dynamic or w.substitution for w in rest)):
+                    if directory == '-' or not directory or unresolved_dynamic:
                         w_state = 'unresolved'
                         w_cwd = ''
-                        if arg == '-':
+                        if directory == '-':
                             cur_state = 'unresolved'
                             saw_cd_dash = True
-                    elif w_state in ('cwd', 'literal') or arg.startswith('/'):
-                        w_cwd = norm_path(arg, w_cwd or '/')
+                    elif w_state in ('cwd', 'literal') or directory.startswith('/'):
+                        w_cwd = norm_path(directory, w_cwd or '/')
                         w_state = 'literal'
                         cur_cwd = w_cwd
                 finish_segment_boundary()
@@ -4480,6 +4569,8 @@ def inspect_command(command, cwd):
             before_reason = result.unsupported
             walk_text(body_text, cur_cwd, cur_state, 1, initial_positionals=heredoc_pos)
             _name_runner_heredoc(result, before_reason, seg_text)
+        elif not is_exec and quoted_delim and body_text.strip() and classify_heredoc_consumer(seg_text, True) == 'runner':
+            result.inline_payloads.append(body_text)
         elif not quoted_delim:
             for sub in _substitutions(body_text):
                 if sub.strip():
@@ -4692,9 +4783,10 @@ def evaluate_git_gate(inspect_res, env, payload_obj):
 
 
 def extract_commit_roots(inspect_res, marker, cwd):
-    """Return deduplicated git roots for commit operations not suppressed by `marker`."""
+    """Return commit roots plus whether any unsuppressed target could not be resolved."""
     roots = []
     seen = set()
+    unresolved = False
     for op in inspect_res.git_ops:
         if op.sub != 'commit' or op.exempt:
             continue
@@ -4702,7 +4794,8 @@ def extract_commit_roots(inspect_res, marker, cwd):
             print(f'[commit-hook] {marker} skip marker found in command; bypassing', file=sys.stderr)
             continue
         if op.repo_state not in ('cwd', 'literal'):
-            print('[commit-hook] target repository is not a literal path; not checking the session checkout', file=sys.stderr)
+            unresolved = True
+            print('[commit-hook] blocked: target repository is not a literal path; not checking the session checkout', file=sys.stderr)
             continue
         repo = op.repo or cwd
         try:
@@ -4718,4 +4811,48 @@ def extract_commit_roots(inspect_res, marker, cwd):
         if root not in seen:
             seen.add(root)
             roots.append(root)
-    return roots
+    return roots, unresolved
+
+
+def commit_is_plain(command, inspect_res):
+    """True only when `command` is one literal `git [-C <dir>]... commit` with allowlisted options.
+
+    Such a commit records the default index as it is when the command starts.
+    Every other form returns False: a second command, an operator, an expansion,
+    a prefix assignment, a wrapper, a pathspec, or an option outside the allowlist.
+    """
+    ops = inspect_res.git_ops
+    if inspect_res.unsupported or inspect_res.dynamic_no_verify or inspect_res.redirects or inspect_res.unmodelled_wrappers:
+        return False
+    if len(inspect_res.segments) != 1 or len(ops) != 1:
+        return False
+    op = ops[0]
+    if op.sub != 'commit' or op.exempt or op.repo_state not in ('cwd', 'literal'):
+        return False
+    try:
+        lexed = lex(command.strip())
+    except (ValueError, RecursionError):
+        return False
+    if lexed.bodies or lexed.executed_bodies:
+        return False
+    for tok in lexed.tokens:
+        if tok.operator or tok.dynamic or tok.substitution or tok.glob or tok.bare or tok.parts or tok.unresolved or tok.descriptor:
+            return False
+    values = [tok.value for tok in lexed.tokens]
+    if not values or values[0] != 'git':
+        return False
+    i = 1
+    while i + 1 < len(values) and values[i] == '-C' and not values[i + 1].startswith('~'):
+        i += 2
+    if i >= len(values) or values[i] != 'commit':
+        return False
+    i += 1
+    while i < len(values):
+        word = values[i]
+        if word in PLAIN_COMMIT_FLAGS or word.startswith(PLAIN_COMMIT_VALUE_PREFIXES):
+            i += 1
+        elif word in PLAIN_COMMIT_VALUE_FLAGS and i + 1 < len(values):
+            i += 2
+        else:
+            return False
+    return True

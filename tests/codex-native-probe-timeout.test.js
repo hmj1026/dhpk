@@ -7,7 +7,7 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { inspectStatus } = require('../scripts/lib/dhpk-install-status');
+const { inspectStatus, formatStatusReport } = require('../scripts/lib/dhpk-install-status');
 const { resolveCodexProbeTimeoutMs, classifyProbeOutcome } = require('../scripts/lib/host-observation');
 
 const ROOT = path.join(__dirname, '..');
@@ -30,7 +30,7 @@ function okResult(payload) {
 
 // `onPluginList` receives the spawn options of the `codex plugin list --json` call
 // and returns the fake spawn result for it.
-function statusFor({ env = {}, strict = false, registry = null, onPluginList }) {
+function statusFor({ env = {}, strict = false, registry = null, all = false, offline = false, onPluginList }) {
   const root = makeTempDir('dhpk-codex-timeout-');
   const bin = path.join(root, 'bin');
   const project = path.join(root, 'project');
@@ -48,7 +48,7 @@ function statusFor({ env = {}, strict = false, registry = null, onPluginList }) 
   };
   try {
     return inspectStatus({
-      request: { surface: 'codex-native', projectRoot: project, strict },
+      request: { surface: 'codex-native', projectRoot: project, strict, all, offline },
       root: ROOT,
       inventory: null,
       profiles: null,
@@ -176,6 +176,84 @@ test('an unparseable payload still reports BLOCKED CODEX_PROBE_UNPARSEABLE', () 
   const surface = report.surfaces['codex-native'];
   assert.strictEqual(surface.state, 'BLOCKED');
   assert.ok(surface.diagnostics.some((d) => d.code === 'CODEX_PROBE_UNPARSEABLE' && d.severity === 'blocked'));
+});
+
+// Every codex-native ABSENT result says why (#1858).
+
+const missingCli = () => ({
+  status: null,
+  signal: null,
+  error: Object.assign(new Error('spawnSync codex ENOENT'), { code: 'ENOENT' }),
+  stdout: '',
+  stderr: '',
+  pid: null,
+});
+const listsNothing = () => okResult('{"installed":[],"available":[]}');
+
+const ABSENT_CASES = [
+  { name: 'CLI lists no dhpk@dhpk', opts: { onPluginList: listsNothing }, status: 'AVAILABLE', code: 'CODEX_CLI_LISTED_NO_DHPK', message: /no dhpk@dhpk/ },
+  { name: 'CLI not found', opts: { onPluginList: missingCli }, status: 'CLI_NOT_INSTALLED', code: 'CODEX_CLI_NOT_FOUND', message: /not found/ },
+  { name: 'probe not run (offline)', opts: { offline: true, onPluginList: listsNothing }, cwd: false, status: 'NOT_RUN', code: 'CODEX_PROBE_NOT_RUN', message: /offline/ },
+];
+
+for (const item of ABSENT_CASES) {
+  test(`ABSENT codex-native carries a non-blocking diagnostic when ${item.name}`, () => {
+    for (const all of [false, true]) {
+      const report = statusFor({ ...item.opts, all, strict: true });
+      const surface = report.surfaces['codex-native'];
+      assert.strictEqual(surface.state, 'ABSENT', `all=${all}`);
+      assert.strictEqual(surface.cli.status, item.status);
+      const diagnostic = surface.diagnostics.find((d) => d.code === item.code);
+      assert.ok(diagnostic, JSON.stringify(surface.diagnostics));
+      assert.ok(['notice', 'warning'].includes(diagnostic.severity));
+      assert.match(diagnostic.message, item.message);
+      assert.strictEqual(surface.cli.cwd, item.cwd === false ? null : report.projectRoot);
+      assert.ok(!surface.diagnostics.some((d) => d.severity === 'blocked' || d.severity === 'drift'));
+      assert.ok(!report.summary.blockedReasons.includes(item.code));
+      assert.ok(!report.summary.driftReasons.includes(item.code));
+    }
+  });
+
+  test(`status codex-native and --all agree when ${item.name}`, () => {
+    const codes = (report) => report.surfaces['codex-native'].diagnostics.map((d) => d.code).sort();
+    const single = statusFor({ ...item.opts });
+    const all = statusFor({ ...item.opts, all: true });
+    assert.strictEqual(single.surfaces['codex-native'].state, all.surfaces['codex-native'].state);
+    assert.deepStrictEqual(codes(single), codes(all));
+  });
+}
+
+test('a registry record suppresses the ABSENT probe diagnostics', () => {
+  const report = statusFor({
+    registry: { installed: [{ pluginId: 'dhpk@dhpk', version: '1.0.0', scope: 'user' }] },
+    onPluginList: listsNothing,
+  });
+  const surface = report.surfaces['codex-native'];
+  assert.notStrictEqual(surface.state, 'ABSENT');
+  const codes = surface.diagnostics.map((d) => d.code);
+  assert.deepStrictEqual(codes.filter((c) => /^CODEX_CLI_|^CODEX_PROBE_NOT_RUN$/.test(c)), []);
+});
+
+test('a timed-out probe records the probe cwd', () => {
+  const report = statusFor({ onPluginList: timedOutResult });
+  assert.strictEqual(report.surfaces['codex-native'].cli.cwd, report.projectRoot);
+});
+
+test('the probe runs from the project root recorded in cli.cwd', () => {
+  let probeCwd = null;
+  const report = statusFor({ onPluginList: (options) => { probeCwd = options.cwd; return listsNothing(); } });
+  assert.strictEqual(probeCwd, report.surfaces['codex-native'].cli.cwd);
+});
+
+test('the text report prints the CLI probe status for codex-native in both modes', () => {
+  for (const item of ABSENT_CASES) {
+    for (const all of [false, true]) {
+      const report = statusFor({ ...item.opts, all });
+      const text = formatStatusReport(report);
+      assert.match(text, new RegExp(`cli-probe: status=${item.status} cwd=`), `${item.name} all=${all}`);
+      assert.ok(text.includes(`cwd=${item.cwd === false ? 'n/a' : report.projectRoot}`));
+    }
+  }
 });
 
 run('codex-native-probe-timeout');

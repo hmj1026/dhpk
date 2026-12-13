@@ -1,0 +1,139 @@
+# Agent safety projections
+
+This document records how the version 1 agent-safety policy maps to host
+sandbox settings and the evidence available for each host. A projection is
+usable only within the limits and status recorded here. `NOT_RUN` means the
+check has not been observed.
+
+## Host status
+
+| Host | Version and environment | Status | Evidence and limits |
+|---|---|---|---|
+| Anthropic sandbox-runtime (`srt`) | 0.0.83 on WSL2, Linux 6.18.33.2 x86_64, uid 1000, Node 26.15.0 | Runtime probes completed. CI is `NOT_RUN`. | See the r1 and r2 observations below. |
+| Claude Code | Not tested for this projection | Not projected yet | Its documented settings include `sandbox.filesystem.denyRead`, `denyWrite`, `sandbox.credentials.files` deny entries, `permissions.deny` `Read(...)` rules, and `sandbox.failIfUnavailable`. No projected configuration or runtime result is claimed here. |
+| Codex | Codex 0.177.3 was used for an earlier canary observation | Not projected yet | The canary read was denied under a permissions profile. This does not verify a dhpk-generated projection. |
+| Cursor | The real CLI was unavailable during the earlier investigation | Not projected yet | The available brief records write and network configuration only, with no read-deny control. Read masking would need `srt` or a container. |
+| AGY | AGY 1.5.30 was used for an earlier canary observation | Not projected yet; projection held | The canary read passed with `--sandbox`. The earlier brief held projection pending review of the permission documentation. |
+
+The srt CI result remains `NOT_RUN` for every probe row. The probes do not
+establish behavior on macOS, native Linux, or other srt versions.
+
+## srt translation and limits
+
+Run `dhpk project srt --print [--agent NAME]` at the workspace root. Print is
+the default. Omitting the agent leaves agent-specific resources unavailable.
+The command reads the current `.agent-safety.json` and the local profile at
+`$XDG_CONFIG_HOME/agent-safety/profile.json`, falling back to
+`~/.config/agent-safety/profile.json` when the variable is empty or unset.
+HEAD is for inventory only. The trusted launcher must verify the policy
+before granting worker access and keep the effective policy, profile and
+rendered settings outside worker-writable paths.
+
+| srt setting | Source |
+|---|---|
+| `denyRead` | `/` and the protected paths enumerated by `dhpk check paths`, represented as literal paths |
+| `allowRead` | The workspace, profile `runtimeRead` paths, and outside paths granted by both policy `read` and the current agent's profile resource mappings |
+| `allowWrite` | Policy writable directories and the current agent's profile `state`, `token`, and `cache` paths for capabilities listed by policy |
+| `denyWrite` | Protected paths, `.agent-safety.json`, `/tmp/claude`, and `/private/tmp/claude`, represented as literal paths where applicable |
+| Network | `allowedDomains` contains the intersection of policy and profile destinations, including port restrictions |
+
+For each policy and profile pair with the same host, the projector emits
+`host` if neither specifies a port, or `host:port` if only one specifies a
+port or both specify the same port. Different ports yield no entry.
+The projector lowercases DNS names and keeps IPv6 brackets, as in `[::1]:443`.
+It removes duplicates but keeps both `host` and `host:port` when separate
+pairs allow them. srt allows the union of these entries.
+
+Port enforcement was verified only in the srt 0.0.83 source.
+See `dist/sandbox/domain-pattern.js` lines 38-69 and 133-136 for parsing and
+validation, lines 186-191 for matching, and `dist/sandbox/sandbox-manager.js`
+lines 546-550 for the allow check. The runtime port probe is `NOT_RUN`.
+
+A writable outside mount also exposes its
+contents, so the entire mount must be readable under the effective policy.
+Use a devcontainer or Docker sbx when stronger isolation is required.
+
+The `runtimeRead` field is an optional profile list of absolute or `~`-prefixed
+paths. Entries are literal paths and cannot contain globs. It grants read access
+outside the workspace for every agent. It grants no write access, does not add
+an outside path to repository policy `read`, and does not override protected
+paths. The policy cannot add entries to `runtimeRead`.
+
+The WSL2 Bash and Node canary needed these runtime read roots in addition to
+the workspace: `/usr`, `/lib`, `/lib64`, `/bin`, `/sbin`, and
+`/home/linuxbrew/.linuxbrew`. This is an example from that host and toolchain,
+not a portable default. Add only runtime paths needed on the machine running
+the agent. The probe also included absolute paths to the scratch `srt` and
+`deps` directories for its package and libraries. It needed no `/etc` entry.
+
+The srt 0.0.83 probes observed that a deny rule for a glob such as
+`**/*.pem` does not cover matching files created after the sandbox starts.
+Because the policy requires those paths to stay protected, projection refuses
+that rule by name rather than emitting an incomplete snapshot. The same
+fail-closed rule applies to other policies that srt cannot enforce for files
+created after launch.
+
+The probe also found an upstream default for `/tmp/claude`. When that directory
+exists at launch it remains readable despite literal `denyRead` entries.
+Literal `denyWrite` entries for both `/tmp/claude` and `/private/tmp/claude`
+are always emitted. Since write denial does not remove the readable default,
+projection fails and names `/tmp/claude` if it exists when settings are
+rendered. The launcher checks both paths again immediately before starting
+srt and refuses if either exists. The relevant upstream default is in
+`dist/sandbox/sandbox-utils.js`
+around lines 506–517 and 548–556. The settings cannot disable this default.
+
+## Run a command under srt
+
+Install the beta `@anthropic-ai/sandbox-runtime@0.0.83` separately on a
+trusted PATH. From the root of an independent clone, use
+`dhpk run [--agent NAME] -- <cmd...>`. Linked worktrees share Git metadata
+and are refused. For example, run `dhpk run -- claude` with the host's own
+sandbox off. Nesting another sandbox may require `allowNestedUserNamespaces`,
+which weakens isolation and is never enabled by this launcher. Use a
+devcontainer or Docker sbx for stronger isolation. Host nesting and CI
+runtime probes remain `NOT_RUN`.
+
+The launcher requires `dhpk check paths` to return zero. Both protected
+matches (1) and incomplete scans (2) prevent launch. HEAD supplies inventory
+only. Each launch projects the working policy and trusted profile with the
+selected agent, writes a fresh mode 0600 file in a private directory under
+`~/.local/state/agent-safety/` outside the workspace and all write grants,
+then verifies that the file is regular and its bytes match the buffer written.
+Even one extra newline stops the launch, as do missing srt, projection errors
+and missing or empty settings. The launcher removes the directory after srt exits.
+There is no settings override or fallback.
+
+srt passes inherited variables through. The launcher keeps names that both
+`env` lists grant, plus `HOME` so srt resolves the same home-relative defaults
+as the projector and `PATH` to find Node, shell and sandbox helpers. Before
+spawn, the launcher removes ungranted `NODE_V8_COVERAGE` from its own environment
+because Node copies it even with an explicit child environment. The same rule
+applies to the extra variables Node copies on z/OS. The launcher drops
+relative, missing and worker-writable PATH directories. Keep the launcher,
+toolchain, profile and state directories under trusted control.
+
+On WSL2, `srt --settings FILE -- bash -c SCRIPT test -- 'two words' ''`
+preserved the child `-c`, literal `--`, space and empty argument and returned
+37 when the script exited 37. dhpk passes an argument array directly to srt.
+
+## Recorded WSL2 observations
+
+The r1 and r2 probes used synthetic data and an isolated home directory. In
+r2, Bash and Node started with `denyRead: ["/"]` and the declared runtime
+roots. The undeclared outside read failed, a protected read failed, and a read
+under the simulated granted profile path succeeded. Writes in the tested
+undeclared temporary and profile convenience directories failed. A
+`/tmp/claude` write failed when the directory was absent and when the literal
+write deny applied, but a read succeeded when the directory existed.
+
+In r1, the child could read an unrelated sibling and a host marker in
+`/tmp`. It could write to existing `~/.npm/_logs`, `~/.claude/debug` and
+`/tmp/claude`, while `/tmp` itself was read-only. The PID namespace was
+separate. An environment marker passed through. HTTPS returned 200 for the
+allowed domain and CONNECT returned 403 for the denied domain. Literal
+denies covered existing and absent files. A
+protected `new.pem` created after launch remained accessible under a
+`**/*.pem` rule in the first launch and was denied on the next launch. These
+results support the stated refusal and launcher limits. They do not establish
+CI or cross-host behavior.

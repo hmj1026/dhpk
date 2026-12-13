@@ -291,8 +291,39 @@ preflight `PASS` to `COMPLETE`.
 ## Unified lifecycle CLI
 
 `dhpk-install <surface> <action>` is the common lifecycle entrypoint (with
-`dhpk-install status --all` and `dhpk-install --recover` as cross-surface
-commands). The accepted canonical surfaces are `claude`, `codex-sync`,
+`dhpk-install status --all`, `dhpk-install verify`, and `dhpk-install --recover` as cross-surface
+commands). `<surface> verify` is the plan and distribution check for one surface;
+`dhpk-install verify` is the read-only consumer structural acceptance check across all
+surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <list>`).
+`--strict` is accepted for parity with `status`; `verify` fails on findings with or without it.
+
+`dhpk-install verify --upgrade-plan --project-root <dir>` previews upgrade steps from
+status and marks actions that must run on the host. Add `--json` to read the
+`upgradePlan` field. Run Codex sync and Cursor updates serially. The shared project
+install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
+
+<a id="consumer-probe-canaries"></a>
+
+`dhpk-install verify --consumer-probe --project-root <dir> --json` runs one bounded
+model canary per configured Host using the caller's `PATH`, `HOME`, and login.
+The flag works with `--upgrade-plan`. `--offline` applies to the structural check.
+Host CLIs run inside the project root and honour the repository's hooks and MCP
+configuration, so use this flag only on trusted checkouts.
+
+| Host | Canary |
+| --- | --- |
+| Claude | `claude -p '/dhpk:flow-guide help'` |
+| Codex | `codex exec '$flow-guide help'` |
+| Cursor | `cursor-agent -p '/flow-guide help'` |
+| AGY | `agy --print-timeout 29s -p '/flow-guide help'` |
+
+Exit 0 with `Available Codex skills (read-only usage catalog):` in stdout is `PASS`. A missing executable is `BLOCKED`.
+A timeout, non-zero exit, or missing marker is `FAIL`. Both `FAIL` and `BLOCKED`
+raise the verify exit code to at least 1. Absent surfaces and structurally blocked checks
+report `NOT_RUN`. The report includes `consumerProbe` and per-surface results in
+`consumerProbeSurfaces` with redacted commands and bounded, redacted stdout tails.
+
+The accepted canonical surfaces are `claude`, `codex-sync`,
 `codex-native`, `agent-plugin`, `cursor`, and `agy-plugin`. For `agent-plugin`
 and `agy-plugin`, the wrapper supports `plan`, `verify`, and `status`. Their
 update routes are in the surface matrix. Passing
@@ -367,6 +398,13 @@ write ownership; adapter characterization alone never enables mutation.
 For an owned legacy Codex Sync or Cursor projection, use
 `dhpk-install <surface> update --project-root <dir> --migrate --dry-run` to
 preview migration. Rerun without `--dry-run` to apply the migration when ready.
+
+For project-scoped `codex-sync` and `cursor` `plan` and `install` runs, the JSON
+output includes `consumerGitignoreLines`: the minimal patterns derived from the
+installer's owned paths and state files (without ignoring consumer-owned paths
+under `.agents/skills/`). Text output prints these lines once as a suggestion
+when at least one pattern is not already matched by `git check-ignore`, and
+never writes `.gitignore`.
 
 <a id="dhpk-install-status"></a>
 
@@ -469,7 +507,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: `install-agy-plugin.js update` from a built package. Other surfaces: the matrix above |
 | `UNMET_SKILL_DEPENDENCY` (Cursor) | The named Cursor entry is intentionally excluded from the default `common` selection. Add every listed `--skill <stable-id>` to the next Cursor install/update to opt in while preserving existing overlays, then re-run status |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` lists adoption guidance per path; status never overwrites |
-| `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex: `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
+| `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-sync`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path; Codex (`codex-native` with project-local receipt): three-step preview (`codex plugin remove dhpk@dhpk`, start a new Codex session, then `dhpk-install codex-sync update --migrate --yes --project-root <dir>`). The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
 | `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json` (`codex-native`) or `codex debug prompt-input` (`codex-sync`) from the project directory to see the error |
 | `INVALID_CLAUDE_REGISTRY`, `INVALID_CLAUDE_SETTINGS`, `INVALID_CODEX_PLUGIN_REGISTRY` | Inspect and fix or restore the file named in the diagnostic; status never rewrites it |
@@ -1205,7 +1243,8 @@ interrupted transaction automatically.
 - One project lock serializes every Codex and Cursor run. While another run
   holds it, the installer exits `2` with `already reconciling this project:
   .agents/.dhpk-install.lock (held by the <host> installer, pid N, ...)` and
-  changes nothing; retry once that run ends. If that run died, rerun the
+  changes nothing; `DHPK_INSTALL_LOCK_WAIT_SECONDS` (default `30`, at most
+  `3600`; `0` fails at once) waits up to that many seconds for a live owner first. If that run died, rerun the
   installer to take over and recover its transaction, or run it with
   `--recover`. A run of one Host may therefore roll back or finish the other
   Host's interrupted transaction; it prints `recovered interrupted <host>

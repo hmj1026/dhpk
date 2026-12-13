@@ -20,7 +20,7 @@ const canonicalMetadataDocument = JSON.parse(fs.readFileSync(METADATA_SOURCE_PAT
 const contractFixture = JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8'));
 
 const EXPECTED_ACTIVE_USER_CONFIG_COUNT = 21;
-const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = 'c1c419467eedd5f82b22c8169c48c862218170dd8e5ed493db4574786461feac';
+const EXPECTED_ACTIVE_USER_CONFIG_SHA256 = '4c726b1b5a1d4a3a864aa89beea76172b34c344c90f2961536ae95480d9cbc5c';
 const EXPECTED_CANONICAL_ROLE_CONFIG_KEYS = [
   'production_ssh_hosts',
   'context_reset_advisory_tokens',
@@ -117,13 +117,55 @@ function digest(value) {
 
 test('legacy userConfig fixture matches the characterized contract', () => {
   assert.strictEqual(contractFixture.source, 'manifests/claude-user-config-legacy.json');
-  assert.strictEqual(contractFixture.count, 60);
+  assert.strictEqual(contractFixture.count, 62);
   assert.strictEqual(contractFixture.entries.length, contractFixture.count);
   assert.strictEqual(Object.keys(legacyManifest.userConfig || {}).length, contractFixture.count);
   assert.deepStrictEqual(contractEntries(), contractFixture.entries);
   for (const [key, entry] of Object.entries(legacyManifest.userConfig)) {
     assert.strictEqual(typeof entry.description, 'string', `${key} description`);
     assert.ok(entry.description.length > 0, `${key} description must remain characterized`);
+  }
+});
+
+test('legacy userConfig characterizes Swift test target filters as empty-by-default strings', () => {
+  const expected = [
+    {
+      key: 'swift_test_only',
+      type: 'string',
+      multiple: false,
+      title: 'Swift test targets to run',
+      default: '',
+    },
+    {
+      key: 'swift_test_skip',
+      type: 'string',
+      multiple: false,
+      title: 'Swift test targets to skip',
+      default: '',
+    },
+  ];
+
+  assert.deepStrictEqual(
+    contractFixture.entries.filter(({ key }) => expected.some((entry) => entry.key === key)),
+    expected,
+  );
+  for (const entry of expected) {
+    const legacyEntry = legacyManifest.userConfig[entry.key];
+    assert.deepStrictEqual(
+      {
+        type: legacyEntry && legacyEntry.type,
+        multiple: legacyEntry && legacyEntry.multiple === true,
+        title: legacyEntry && legacyEntry.title,
+        default: legacyEntry && legacyEntry.default,
+      },
+      {
+        type: entry.type,
+        multiple: entry.multiple,
+        title: entry.title,
+        default: entry.default,
+      },
+      entry.key,
+    );
   }
 });
 
@@ -139,6 +181,7 @@ test('active userConfig preserves the core contract with an opt-in validation ga
     EXPECTED_ACTIVE_USER_CONFIG_SHA256,
   );
   assert.strictEqual(activeManifest.userConfig.production_ssh_hosts.default, '[]');
+  assert.strictEqual(activeManifest.userConfig.context_reset_advisory_tokens.default, 400000);
   assert.strictEqual(activeManifest.userConfig.validation_failure_mode.default, 'advisory');
   assert.deepStrictEqual(canonicalOnlyKeys, EXPECTED_CANONICAL_ROLE_CONFIG_KEYS);
   assert.ok(EXPECTED_CANONICAL_ROLE_CONFIG_KEYS.every((key) => !legacyKeys.includes(key)));
