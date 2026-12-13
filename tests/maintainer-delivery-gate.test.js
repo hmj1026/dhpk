@@ -173,7 +173,8 @@ if (endpoint.includes('/contents/')) {
 `;
 
 function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD, pullBody = BODY,
-  branch = 'feature/501-test',
+  branch = 'feature/501-test', legacy = false,
+  reviewIssue = (/^[a-z]+\/([1-9][0-9]*)-/.exec(branch) || [null, '501'])[1],
   localLogContent = `${HEAD_LINE}PASS: 372/372 test file(s) passed\n` } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-delivery-gate-'));
   const bin = path.join(directory, 'bin');
@@ -182,13 +183,15 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD
   const localLog = path.join(directory, 'local.log');
   const reviewReport = path.join(directory, 'review.md');
   fs.writeFileSync(localLog, localLogContent);
-  fs.writeFileSync(reviewReport, 'APPROVE: no findings\n');
+  fs.writeFileSync(reviewReport, legacy ? 'APPROVE: no findings\n' :
+    `Verdict: APPROVE\nRound 1 of 2 · #${reviewIssue} · ${branch} · ${HEAD}\n## Criteria\n- AC1 PASS\n- absent PASS\n- invalid PASS\n- unavailable PASS\n- untrusted PASS\n`);
   const bodySha256 = crypto.createHash('sha256').update(pullBody).digest('hex');
   const evidence = {
-    schema: 'dhpk.delivery-evidence.v1',
+    schema: legacy ? 'dhpk.delivery-evidence.v1' : 'dhpk.delivery-evidence.v2',
     headSha: HEAD,
     local: { headSha: HEAD, status: 'PASS', command: 'npm test -- --filter delivery', logPath: localLog },
-    review: { headSha: HEAD, status: 'APPROVE', reviewers: ['reviewer-one'], reportPath: reviewReport },
+    review: { headSha: HEAD, status: 'APPROVE', reviewers: ['reviewer-one'], reportPath: reviewReport,
+      ...legacy ? {} : { rounds: [{ round: 1, reportPath: 'review.md' }] } },
     metadata: { title: TITLE, bodySha256 },
     ...evidenceOverrides,
   };
@@ -868,7 +871,7 @@ test('feature PRs refuse untrusted comments and trusted briefs missing Failure m
 
 test('feature PRs into develop accept a future Brief-exempt line and print it', () => {
   const exemption = 'Brief-exempt: one-time migration exception (expires 2099-01-01)';
-  withFixture({ pullBody: `Closes #501\n${exemption}` }, (fixture) => {
+  withFixture({ legacy: true, pullBody: `Closes #501\n${exemption}` }, (fixture) => {
     const result = runGate(fixture);
     assert.strictEqual(result.status, 0, result.stderr + result.stdout);
     assert.ok(result.stdout.includes(exemption), result.stdout);
@@ -900,7 +903,7 @@ test('feature PRs into develop fail operationally when GitHub cannot fetch issue
 
 test('release and sync branches into develop do not invoke the brief check', () => {
   for (const branch of ['release/0.84.0', 'sync-develop']) {
-    withFixture({ branch, pullBody: 'Closes #501' }, (fixture) => {
+    withFixture({ legacy: true, branch, pullBody: 'Closes #501' }, (fixture) => {
       const result = runGate(fixture);
       assert.strictEqual(result.status, 0, `${branch}: ${result.stderr}${result.stdout}`);
       assert.ok(!calls(fixture).some((args) => args.some((arg) => arg.includes('/issues/501/comments'))));
@@ -914,7 +917,7 @@ for (const [branch, pullBody, issue] of [
   ['docs/guide', 'Resolves: #123', '123'],
 ]) {
   test(branch + ' blocks an unbriefed issue ' + issue, () => {
-    withFixture({ branch, pullBody, scenario: 'brief-missing' }, (fixture) => {
+    withFixture({ branch, pullBody, scenario: 'brief-missing', reviewIssue: issue }, (fixture) => {
       const result = runGate(fixture);
       assert.strictEqual(result.status, 2, result.stdout + result.stderr);
       assert.match(result.stderr, new RegExp('issue ' + issue + '.*Agent Brief', 'i'));
@@ -931,7 +934,8 @@ for (const [branch, pullBody, expected] of [
   ['feat/17-work', 'Closes #0, #012, #123abc and #N', ['17']],
 ]) {
   test(branch + ' looks up only eligible issues for ' + pullBody, () => {
-    withFixture({ branch, pullBody }, (fixture) => {
+    const legacy = branch.startsWith('dependabot/');
+    withFixture({ branch, pullBody, legacy, reviewIssue: expected[0] }, (fixture) => {
       const result = runGate(fixture);
       assert.strictEqual(result.status, 0, result.stderr);
       const lookups = calls(fixture).flat().filter((arg) => arg.includes('/issues/') && arg.includes('/comments'));
@@ -960,10 +964,130 @@ test('unsafe integer issue numbers are named and blocked', () => {
 
 test('release and sync PRs pass without any issue reference', () => {
   for (const branch of ['release/0.84.0', 'sync-develop']) {
-    withFixture({ branch }, (fixture) => {
+    withFixture({ branch, legacy: true }, (fixture) => {
       const result = runGate(fixture);
       assert.strictEqual(result.status, 0, result.stderr);
     });
+  }
+});
+
+// Verbatim #1942 round 1, including the blank line between header fields.
+const REPORT_1942 = `Verdict: CHANGES REQUESTED
+
+Round 1 of 2 · #1942 · feature/1942-brief-lint-failure-modes · 985a3c9162bdca894de355aca66814f7b9b384ab
+
+1. **P1 blocking** — \`scripts/maintainer/check-agent-brief.js:145\`. A template brief with command evidence must pass. In \`tests/maintainer-delivery-gate.test.js:18\`'s VALID_BRIEF, replace the sole Current behavior bullet with “- The command exits 0. Evidence: \`/bin/true\` exits 0.” Expected lint exit 0. Observed exit 2, “Current behavior, bullet 1: run the command on the pinned version and paste it with the result”. Changing only the command to \`true\` or \`/usr/bin/true\` gave exit 0. All three commands actually exited 0. The two-component absolute path matches the library-ID pattern without any documentation context. Distinguish executable evidence from library IDs and retain the existing Context7 regression cases.
+
+2. **P2 non-blocking** — \`scripts/maintainer/delivery-gate.js:297\`, \`AGENTS.md:22\`. The rule says each closed issue, while the brief expressly requires literal \`Closes #N\`. Fixture for in-memory validate was feature/test into develop, #501 with VALID_BRIEF, #502 with no brief, unrelated checks passing. Expected a lookup and refusal for each equivalent local closing form under the broader rule. Observed PASS with zero lookups for \`Closes: #502\`, \`Closes hmj1026/dhpk#502\` and each of close, closed, fix, fixes, fixed, resolve, resolves, resolved followed by #502. \`Closes #501, fixes #502\` passed after checking only #501. These are local policy gaps if accepting GitHub syntax. Case and repeated keywords work. Both \`CLOSES #502\` and \`Closes #501, closes #502\` reached #502 and blocked.
+
+   [GitHub's closing syntax](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue) requires a keyword per issue, so skipping bare #502 in \`Closes #501, #502\` is fine. \`Closes other/repo#502\` passed unchecked, a gap only for a cross-repository policy. It must never be resolved as local #502. None of these forms auto-closes on merge to develop because the live default is main, consistent with \`docs/maintainer/issue-tracker.md:8\`. No literal \`Closes #N\` pass-through reproduced.
+
+## Criteria
+
+- AC1 PASS — #1926 bullets 4 and 5 and #1927 bullets 2 and 3 report pinned-command guidance. #1925 also flags bullet 5.
+- AC2 PASS — #1924 through #1927 each report “Failure modes: field is missing”.
+- AC3 PASS — #1926 reports “one deliverable per brief; split into issues”.
+- AC4 FAIL — #1942 and the standard template pass, but finding 1 reproduces a valid template rejection.
+- AC5 PASS — gate tests at \`tests/maintainer-delivery-gate.test.js:804–875\` check both issues, missing brief 2, valid 0, printed future waiver 0, expired 2, fetch failure 3 and release/sync 0.
+- AC6 PASS — all three focused suites passed with prior assertions intact. Gate stub changes supply head ref, body digest and comment responses. Generated checks and validation have recorded exit 0 at this HEAD in \`.scratchpad/result-1942.txt:1–2,69–70\` (prior run only).
+- Absent PASS — no comment gives lint 2 naming the heading and issue. Missing field gives a named lint error. Gate rejects both with issue 501.
+- Invalid PASS — malformed, duplicate, missing and unexplained tags generate named diagnostics mapped to 2 at \`check-agent-brief.js:349–351\`. Expired, missing-date and impossible-date exemptions give 2 naming Brief-exempt.
+- Unavailable PASS — simulated gh comment failure gives operational exit 3 before delivery.
+- Untrusted PASS — NONE-only fixture gives 2 naming ignored comments. OWNER, MEMBER and COLLABORATOR are the allowlist at \`check-agent-brief.js:55,322\`.
+
+## Additional checks
+
+- \`delivery-gate.js:265–278,304–314,320,337–338\` hashes the gate and lint on startup, checks the original sources against the base on validation and additionally checks the lint before issue lookup. Stale and unverifiable source tests passed. It calls exported latestBriefComment and checkBrief in process. Only the shared fetcher invokes gh for comments.
+- \`docs/maintainer/issue-tracker.md:15–33\` lists the nine fields and four tags in parser format. CLAUDE.md links to AGENTS.md. Rows 19–22 point to the correct scripts, subject to findings 1 and 2.
+- Live issues (informational only) — #1939 and #1940 each lack a comment with the required heading. #1942 passes.
+
+## Commands
+
+- \`git branch --show-current\`, \`git rev-parse HEAD\`, \`git status --short\`, \`git diff origin/develop...HEAD\` — 0 each.
+- \`gh api --paginate repos/hmj1026/dhpk/issues/1942/comments --jq '.[].body'\` and \`gh api repos/hmj1026/dhpk --jq .default_branch\` — 0 each.
+- \`node tests/maintainer-check-agent-brief.test.js\` — 0 (57/57).
+- \`node tests/maintainer-delivery-gate.test.js\` — 0 (68/68).
+- \`node tests/agent-brief-label-check.test.js\` — 0 (21/21).
+- \`node scripts/maintainer/check-agent-brief.js --repo hmj1026/dhpk --issue <n>\` — 1939 → 2, 1940 → 2, 1942 → 0.
+- Node stdin probes — 0 each. Lint subprocesses with \`--file -\` returned 2, 0, 0 in finding 1 order. Finding 2 records validate returns and throws with mocked lookups.
+- \`npm run check:generated\` and \`npm run validate\` — prior receipt 0 each, NOT_RUN independently in this read-only review.
+`;
+
+test('two rounds accept the #1942 report and a fixes-only approval at head', () => {
+  const branch = 'feature/1942-brief-lint-failure-modes';
+  withFixture({ branch, pullBody: 'Closes #1942' }, (fixture) => {
+    const evidence = JSON.parse(fs.readFileSync(fixture.evidencePath));
+    fs.writeFileSync(path.join(fixture.directory, 'first.md'), REPORT_1942);
+    fs.writeFileSync(evidence.review.reportPath, `Verdict: APPROVE\nRound 2 of 2 · #1942 · ${branch} · ${HEAD}\n`);
+    evidence.review.rounds = [{ round: 1, reportPath: 'first.md' }, { round: 2, reportPath: 'review.md' }];
+    fs.writeFileSync(fixture.evidencePath, JSON.stringify(evidence));
+    const result = runGate(fixture, [], { GH_BRIEF: VALID_BRIEF.replace('allows validation.',
+      'allows validation.\n- [ ] Two\n- [ ] Three\n- [ ] Four\n- [ ] Five\n- [ ] Six') });
+    assert.strictEqual(result.status, 0, result.stderr);
+  });
+});
+
+for (const [name, rounds, expected] of [
+  ['cap', [{}, {}, {}], /review: 3 rounds exceed the cap of 2; narrow or redesign the target/],
+  ['missing rounds', undefined, /v2.*rounds/],
+  ['order', [{ round: 2, reportPath: 'review.md' }], /round 1/],
+  ['missing file', [{ round: 1, reportPath: 'missing.md' }], /missing.md/],
+  ['outside', [{ round: 1, reportPath: CLI }], /outside/],
+]) {
+  test(`review v2 rejects ${name}`, () => withFixture({}, (fixture) => {
+    const evidence = JSON.parse(fs.readFileSync(fixture.evidencePath));
+    evidence.review.rounds = rounds;
+    fs.writeFileSync(fixture.evidencePath, JSON.stringify(evidence));
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, 2);
+    assert.match(result.stderr, expected);
+  }));
+}
+
+test('v1 needs a v2 upgrade', () => withFixture({ legacy: true }, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2);
+  assert.match(result.stderr, /v2/);
+}));
+
+for (const [before, after, expected] of [
+  ['Round 1', 'Round x', /header/],
+  ['APPROVE', 'CHANGES REQUESTED', /verdict/i],
+  [HEAD, OTHER_HEAD, /sha/i],
+  ['## Criteria', '## Findings', /## Criteria/],
+  ['AC1', 'AC10', /no Criteria line for AC1 of issue 501/],
+  ['- untrusted', '## Other\n- untrusted', /no Criteria line for untrusted of issue 501/],
+  ['AC1', 'A passing brief allows validation.', null],
+]) {
+  test(`round 1 checks ${expected || 'checkbox text'}`, () => withFixture({ pullBody: 'Closes #501' }, (fixture) => {
+    const file = path.join(fixture.directory, 'review.md');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(before, after));
+    const result = runGate(fixture);
+    assert.strictEqual(result.status, expected ? 2 : 0, result.stderr);
+    if (expected) assert.match(result.stderr, expected);
+  }));
+}
+
+test('coverage includes criteria added by a trusted correction', () => withFixture({ pullBody: 'Closes #501' }, (fixture) => {
+  const result = runGate(fixture, [], {
+    GH_CORRECTION: fs.readFileSync(path.join(__dirname, 'fixtures/agent-brief/1833-correction.md'), 'utf8'),
+  });
+  assert.strictEqual(result.status, 2);
+  assert.match(result.stderr, /no Criteria line for AC2 of issue 501/);
+}));
+
+test('a report symlink cannot escape the evidence directory', () => withFixture({}, (fixture) => {
+  const file = path.join(fixture.directory, 'review.md');
+  fs.unlinkSync(file);
+  fs.symlinkSync(CLI, file);
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 2);
+  assert.match(result.stderr, /outside evidence directory/);
+}));
+
+test('both review rules reference the two-round gate cap', () => {
+  for (const file of ['execution-policy.md', 'execution-policy-kernel.md']) {
+    assert.match(fs.readFileSync(path.join(ROOT, 'rules', file), 'utf8'), /2 rounds.*REVIEW_ROUND_CAP/);
   }
 });
 

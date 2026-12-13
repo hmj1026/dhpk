@@ -95,6 +95,12 @@ Do not claim a commit, merge, release, or deployment that was not requested and 
 
 Exit condition: every acceptance criterion of the issue has a `PASS` check, or a stated `FAIL` or `NOT_RUN` with its reason.
 
+## Delivery evidence v2
+
+Use `dhpk.delivery-evidence.v2` and keep the local, metadata and review head, status and reviewer fields shown by the gate's `--help`. List one or two consecutive reports in `review.rounds`, starting with `{"round":1,"reportPath":"review-r1.md"}`. Keep reports inside the evidence directory. Release, sync, Dependabot and valid Brief-exempt PRs retain v1.
+
+Start each report with `Verdict: APPROVE` or `Verdict: CHANGES REQUESTED`, then `Round <k> of 2 · #<issue> · <branch> · <sha>`. Under `## Criteria` in round 1, start a separate line with each effective checkbox text or its index (`AC1`, `AC2`, …) and each tag (`absent`, `invalid`, `unavailable`, `untrusted`). Round 2 verifies fixes only. The final report must approve the exact PR head.
+
 ## Closeout
 
 Run these once every issue's evidence is complete.
