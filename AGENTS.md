@@ -19,7 +19,7 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 | Back Current behavior with commands or files beyond documentation | `scripts/maintainer/check-agent-brief.js` |
 | Cover absent, invalid, unavailable and untrusted inputs in Failure modes | `scripts/maintainer/check-agent-brief.js` |
 | Keep one deliverable per brief | `scripts/maintainer/check-agent-brief.js` |
-| For feature PRs into develop, require a passing trusted brief for every issue the PR body closes in this repository unless a dated exemption applies | `scripts/maintainer/delivery-gate.js` |
+| For PRs into develop except release and sync, require at least one issue and a passing trusted brief for the branch issue and every local issue on closing or "Part of" lines unless a dated exemption applies | `scripts/maintainer/delivery-gate.js` |
 | Regenerate canonical projections before delivery | `npm run check:generated` |
 | Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed`; `scripts/hooks/posttool-agent-writer-advisory.sh` |
 | Writer roles change files with the edit tools, not the shell | the worktree write guard for writer roles |
