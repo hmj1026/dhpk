@@ -55,8 +55,8 @@ The policy object has exactly these fields:
 - `protected` and `read` entries retain the full glob dialect described below.
 - `read` is a list of path globs for additional reads outside the workspace.
   Such a read is allowed only when it also falls inside a profile-mapped
-  resource for the current agent and an enabled capability. Outside reads MUST
-  be denied when no entry matches.
+  resource for the current agent and an enabled capability. The local profile
+  MAY independently grant read-only runtime access as described below.
 - `network` is a list of allowed destinations. It MUST be intersected with the
   local profile's `network` list.
 - `env` is a list of inherited environment variable names. It MUST be
@@ -68,7 +68,7 @@ The policy object has exactly these fields:
 
 ## Local profile
 
-The local profile has exactly these fields:
+The local profile has these required fields and MAY also include `runtimeRead`:
 
 ```json
 {
@@ -102,7 +102,13 @@ request is allowed only if both the repository policy and profile allow it.
 The workspace itself is the base read/write scope: reads inside it are allowed
 unless protected; writes inside it still require a match in `writable`.
 
-For an outside-workspace read, both conditions MUST hold:
+`runtimeRead` is an optional array of literal absolute or home-relative paths
+(`~` or `~/...`). It defaults to an empty array. Glob syntax MUST be rejected.
+Every agent MAY read an outside-workspace path at or below a canonical
+`runtimeRead` root. This field never grants writes or overrides protected
+paths. A repository policy MUST NOT contain `runtimeRead`.
+
+For any other outside-workspace read, both conditions MUST hold:
 
 1. The resolved path matches a repository `read` entry.
 2. The resolved path is within a `state`, `token`, or `cache` path mapped for

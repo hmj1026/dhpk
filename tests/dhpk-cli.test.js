@@ -14,7 +14,8 @@ const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'dhpk');
 const HOOK_MANIFEST = path.join(ROOT, '.pre-commit-hooks.yaml');
 const INTEGRATIONS_DOC = path.join(ROOT, 'docs', 'integrations', 'module-check.md');
-const USAGE = 'usage: dhpk <distribution|harness|install|check> [args...]\n'
+const USAGE = 'usage: dhpk <distribution|harness|install|check|project> [args...]\n'
+  + '       dhpk project srt [--print] [--agent NAME]\n'
   + '       dhpk check paths [--workspace DIR] [--history] [--json]\n'
   + '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)\n'
   + '       dhpk <--version|--help>\n'

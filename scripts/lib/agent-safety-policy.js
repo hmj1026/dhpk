@@ -4,7 +4,7 @@ const path = require('node:path');
 const net = require('node:net');
 
 const POLICY_KEYS = ['version', 'protected', 'writable', 'read', 'network', 'env', 'capabilities'];
-const PROFILE_KEYS = ['version', 'network', 'env', 'capabilities'];
+const PROFILE_KEYS = ['version', 'network', 'env', 'capabilities', 'runtimeRead'];
 const RESOURCES = ['state', 'token', 'cache', 'socket'];
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const CAPABILITY_NAME = /^[a-z][a-z0-9-]*$/;
@@ -92,6 +92,14 @@ function validateProfile(profile) {
   if (!isRecord(profile)) throw new TypeError('profile must be an object');
   assertKeys(profile, PROFILE_KEYS, 'profile');
   if (profile.version !== 1) throw new TypeError('profile version must be 1');
+  if (Object.hasOwn(profile, 'runtimeRead')) {
+    assertArray(profile.runtimeRead, 'profile.runtimeRead', (entry) => {
+      if (/[*{}]|[!@+?]\(/.test(entry)
+        || (entry !== '~' && !entry.startsWith('~/') && !normalizeAbsolute(entry))) {
+        throw new TypeError('profile.runtimeRead requires absolute or home-relative literal paths');
+      }
+    });
+  }
   assertArray(profile.network, 'profile.network', (entry) => parseNetwork(entry, 'profile.network entry'));
   assertArray(profile.env, 'profile.env', (entry) => {
     if (!ENV_NAME.test(entry)) throw new TypeError('profile.env contains an invalid variable name');
@@ -338,8 +346,7 @@ function canonicalizePath(candidate, realpath, windows, allowMissing = true) {
   }
 }
 
-function canonicalizeResourcePaths(policy, profile, agent, workspace, home, realpath, windows) {
-  const paths = allowedResourcePaths(policy, profile, agent, ['state', 'token', 'cache']);
+function canonicalizeRoots(paths, workspace, home, realpath, windows) {
   const canonicalPaths = [];
   for (const resourcePath of paths) {
     const absolute = resolvePath(resourcePath, workspace, home);
@@ -424,10 +431,8 @@ function decide(input) {
   if (!requestedCandidate) return deny('invalid-path');
   const candidate = canonicalizePath(requestedCandidate, input.realpath, windows);
   if (!candidate) return deny('unresolvable-path');
-  const resourcePaths = canonicalizeResourcePaths(
-    policy,
-    profile,
-    agent,
+  const resourcePaths = canonicalizeRoots(
+    allowedResourcePaths(policy, profile, agent, ['state', 'token', 'cache']),
     canonicalWorkspace,
     normalizedHome,
     input.realpath,
@@ -442,6 +447,9 @@ function decide(input) {
 
   if (op === 'read') {
     if (insideWorkspace) return allow('workspace-readable');
+    const runtime = canonicalizeRoots(profile.runtimeRead ?? [], canonicalWorkspace, normalizedHome, input.realpath, windows);
+    if (!runtime) return deny('unresolvable-runtime-read');
+    if (runtime.some((root) => isWithin(root, candidate))) return allow('runtime-readable');
     const readPatterns = policy.read.map((pattern) => normalizePattern(pattern, canonicalWorkspace, normalizedHome));
     if (!matchesAny(candidate, readPatterns)) return deny('outside-read-not-declared');
     const mapped = resourcePaths.some((resourcePath) => isWithin(resourcePath, candidate));
@@ -459,4 +467,7 @@ function decide(input) {
   return mapped ? allow('profile-resource-write') : deny('outside-write-not-profile-granted');
 }
 
-module.exports = { loadPolicy, decide, matchesProtectedPath };
+module.exports = {
+  loadPolicy, decide, matchesProtectedPath, validateProfile, parseNetwork,
+  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin,
+};

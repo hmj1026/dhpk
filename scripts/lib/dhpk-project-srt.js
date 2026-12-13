@@ -1,0 +1,147 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
+  loadPolicy, validateProfile, matchesProtectedPath, parseNetwork,
+  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin,
+} = require('./agent-safety-policy');
+const { scanWorkspace } = require('./dhpk-check-paths');
+
+const implicitTmp = ['/tmp/claude', '/private/tmp/claude'];
+const literal = (path) => ({ path, literal: true });
+const unique = (values) => [...new Set(values)];
+
+function domains(policy, profile) {
+  const result = new Set();
+  for (const entry of policy.network) {
+    const rule = parseNetwork(entry, 'network');
+    for (const grant of profile.network) {
+      const limit = parseNetwork(grant, 'network');
+      if (rule.host !== limit.host) continue;
+      if (rule.port && limit.port && rule.port !== limit.port) continue;
+      if (rule.port || limit.port) throw new Error('srt cannot restrict network port for ' + (rule.port ? entry : grant));
+      result.add(rule.host);
+    }
+  }
+  return [...result];
+}
+
+function directoryBase(pattern) {
+  const base = pattern.endsWith('/**') ? pattern.slice(0, -3) : pattern;
+  if (!base || base.includes('*')) throw new Error('srt cannot enforce post-launch glob ' + pattern);
+  return base;
+}
+
+function exists(name) {
+  return fs.lstatSync(name, { throwIfNoEntry: false }) !== undefined;
+}
+
+function checkDefaults(present) {
+  for (const name of implicitTmp) {
+    if (present(name)) throw new Error(name + ' must be absent: srt sandbox-utils.js always adds this readable default');
+  }
+}
+
+function projectSrt(input, present = exists) {
+  checkDefaults(present);
+  const { home, profile, agent } = input;
+  const workspace = fs.realpathSync(input.workspace);
+  const policy = loadPolicy(input.policy);
+  validateProfile(profile);
+  const protectedRoots = policy.protected.map(directoryBase);
+  const reads = policy.read.map((pattern) => ({
+    root: normalizePattern(directoryBase(pattern), workspace, home),
+    subtree: pattern.endsWith('/**'),
+  }));
+
+  const roots = (entries) => {
+    const paths = canonicalizeRoots(entries, workspace, home, fs.realpathSync, false);
+    if (!paths || paths.some((name) => !name.startsWith('/'))) throw new Error('unresolvable profile paths');
+    return paths;
+  };
+  const runtime = roots(profile.runtimeRead ?? []);
+  const resources = roots(allowedResourcePaths(policy, profile, agent, ['state', 'token', 'cache']));
+  const outside = resources.filter((name) => !isWithin(workspace, name));
+  for (const name of outside) {
+    // A writable bind also exposes its contents. A narrower read cannot cover it.
+    const readable = runtime.some((root) => isWithin(root, name))
+      || reads.some(({ root, subtree }) => subtree ? isWithin(root, name)
+        : root === name && fs.statSync(name, { throwIfNoEntry: false })?.isFile());
+    if (!readable || isWithin(name, workspace)) throw new Error('srt writable bind would widen access: ' + name);
+  }
+
+  const writable = policy.writable.map((pattern) => {
+    if (pattern === '**') return workspace;
+    const base = directoryBase(pattern);
+    const target = path.join(workspace, base);
+    if (path.relative(workspace, target) !== base || roots([target])[0] !== target) {
+      throw new Error('srt cannot safely bind writable ' + pattern);
+    }
+    return target;
+  });
+  const matches = scanWorkspace(workspace, (name) => matchesProtectedPath(policy, name));
+  // Include absent literals as well as ignored files and aliases found by the walk.
+  const denied = unique([...protectedRoots, ...matches].map((name) => path.join(workspace, name)));
+  // Keep runtime entry points such as /bin as well as their resolved targets.
+  const aliases = (profile.runtimeRead ?? []).map((name) => normalizePattern(name, workspace, home));
+  if (aliases.some((name, index) => roots([name])[0] !== runtime[index])) {
+    throw new Error('ambiguous runtimeRead path');
+  }
+  const allowRead = unique([workspace, ...aliases, ...runtime, ...outside]);
+  const allowWrite = unique([...writable, ...outside]);
+  for (const name of [...allowRead, ...allowWrite]) {
+    if (/[*?{}\[\]\\]/.test(name)) throw new Error('ambiguous srt allow path ' + name);
+  }
+  const defaults = ['.npm/_logs', '.claude/debug'].map((name) => path.join(home, name))
+    .filter((name) => !allowWrite.some((root) => isWithin(root, name)));
+  return {
+    filesystem: {
+      denyRead: ['/', ...denied.map(literal)],
+      allowRead,
+      allowWrite,
+      denyWrite: unique([...denied, path.join(workspace, '.agent-safety.json'), ...implicitTmp, ...defaults]).map(literal),
+    },
+    network: { allowedDomains: domains(policy, profile), deniedDomains: [] },
+  };
+}
+
+function readJson(name) {
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(name)));
+  } catch {
+    throw new Error('cannot load ' + path.basename(name));
+  }
+}
+
+function main([target, ...args]) {
+  const flags = args[0] === '--print' ? args.slice(1) : args;
+  if (target !== 'srt' || (flags.length && !(flags.length === 2 && flags[0] === '--agent'
+    && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(flags[1])))) {
+    throw new Error('usage: dhpk project srt [--print] [--agent NAME]');
+  }
+  checkDefaults(exists);
+  const home = os.homedir();
+  const workspace = process.cwd();
+  const config = process.env.XDG_CONFIG_HOME || path.join(home, '.config');
+  if (!path.isAbsolute(config)) throw new Error('XDG_CONFIG_HOME must be absolute');
+  const policyFile = path.join(workspace, '.agent-safety.json');
+  if (!fs.lstatSync(policyFile).isFile()) throw new Error('expected regular .agent-safety.json');
+  const settings = projectSrt({
+    workspace, home, agent: flags[1], policy: readJson(policyFile),
+    profile: readJson(path.join(config, 'agent-safety/profile.json')),
+  });
+  process.stdout.write(JSON.stringify(settings, null, 2) + '\n');
+}
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    process.stderr.write('dhpk project: ' + error.message + '\n');
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { projectSrt };
