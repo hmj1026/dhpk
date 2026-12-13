@@ -25,7 +25,7 @@ Always-visible execution baseline. Resolve `${POLICY_BUNDLE_ROOT}` from the owni
 ## Loop limits
 
 - On the same failure 3x, an identical error or stack trace, or no progress across two consecutive checkpoints, stop and report what was tried, at least two alternatives, and a recommended next step.
-- Cap review at 2 rounds per issue (`REVIEW_ROUND_CAP` in `delivery-gate.js` (not shipped in the Directory Plugin)). Round 1 covers acceptance criteria and failure modes. Round 2 verifies fixes only. Escalate remaining blockers.
+- Cap review at 2 rounds per issue (`REVIEW_ROUND_CAP` in the delivery gate). Round 1 covers acceptance criteria and failure modes. Round 2 verifies fixes only. Escalate remaining blockers.
 
 ## Planning and composition
 

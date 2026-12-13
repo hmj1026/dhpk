@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "6b0a1aecf85e26099d88ca98d8ed251a5245e7aef3c5982a5ce6d355afec0f4e"
+      "sha256": "dbbf37c1e74734213998e8c519fe6c771dafd41fb5450d77d9a106d70c352794"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -496,11 +496,11 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy-kernel.md",
-      "sha256": "f0977293e31479eaeabd088b74f19a1750df8ec4ae390d8bc2dfacefe8fa3cb1"
+      "sha256": "0bb7ed434eb1b3b42b618ce0a19404f07b34309417559d79d00108814597f8ef"
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
-      "sha256": "6bbd8a5353dd1de22b99c51048d89a8a2f8b21519cfd7217678efca09d46cc9e"
+      "sha256": "861591f9aead26b637fc596c389bd9fe11ca522d57052958b3258b42df181a02"
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
@@ -1192,11 +1192,11 @@
     },
     {
       "path": "com.cursor/rules/execution-policy-kernel.mdc",
-      "sha256": "75ddb7d8984d1d6f338d5b8515d8e38c5e8d99f779565a1c52a3de39c8bbebec"
+      "sha256": "a8cd9d62294ff456409feb6e3626ec6448699de1c3cf820f44ebabad2ccb16fa"
     },
     {
       "path": "com.cursor/rules/execution-policy.mdc",
-      "sha256": "53674885ba42407517ad7eec9d0cca0f458836c643d259699c1592a74e37308e"
+      "sha256": "8a09ee932356221e6adffce206e0f875f08ef26f8642018607ff33cc7dfff63e"
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
@@ -1220,7 +1220,7 @@
     },
     {
       "path": "rules/execution-policy-kernel.md",
-      "sha256": "73bbf3badd57c6f0307ae6031fbe7d855a4f001f2896f5a8fdd602640ff87242"
+      "sha256": "629775fe96c0f10a351da0c9c502d1a438380a6a4d0c59da22429636bcc07209"
     },
     {
       "path": "rules/execution-policy.md",
@@ -1624,11 +1624,11 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
-      "sha256": "f0977293e31479eaeabd088b74f19a1750df8ec4ae390d8bc2dfacefe8fa3cb1"
+      "sha256": "0bb7ed434eb1b3b42b618ce0a19404f07b34309417559d79d00108814597f8ef"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-      "sha256": "6bbd8a5353dd1de22b99c51048d89a8a2f8b21519cfd7217678efca09d46cc9e"
+      "sha256": "861591f9aead26b637fc596c389bd9fe11ca522d57052958b3258b42df181a02"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/scripts/lib/flow-handoff-contract.js",
@@ -1688,11 +1688,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md",
-      "sha256": "f0977293e31479eaeabd088b74f19a1750df8ec4ae390d8bc2dfacefe8fa3cb1"
+      "sha256": "0bb7ed434eb1b3b42b618ce0a19404f07b34309417559d79d00108814597f8ef"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-      "sha256": "6bbd8a5353dd1de22b99c51048d89a8a2f8b21519cfd7217678efca09d46cc9e"
+      "sha256": "861591f9aead26b637fc596c389bd9fe11ca522d57052958b3258b42df181a02"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
