@@ -48,10 +48,9 @@ layers every host shares, and not by parsing command text.
 - **No tool dependence.** No layer depends on one agent, IDE, orchestrator or
   terminal tool. Each works for any process an agent runs, whatever started
   it.
-- **No platform dependence.** No layer depends on one git platform or
-  operating system. Each uses primitives every platform has: files and
-  permissions, git hooks, server branch protection plus CI, and OS process
-  isolation or containers.
+- **No platform dependence.** The policy is independent of the git platform
+  and operating system. Each isolation backend requires verification on
+  every OS it supports.
 - **Specification first.** The normative rules are a policy specification
   that any project or tool can implement. dhpk ships a reference
   implementation (`bin/dhpk`); nothing in a layer requires it.
@@ -85,7 +84,7 @@ The schema is versioned and fixes these rules:
 - the repository policy can only narrow what the local profile grants, and
   the policy in force is read from outside the worker's writable paths;
 - inherited environment grants require both lists. Layer 3 records the
-  launcher’s runtime exceptions.
+  launcher's runtime exceptions.
 
 A shared conformance suite of allow and deny fixtures covers these rules. A
 second implementation must pass it without dhpk.
@@ -109,9 +108,10 @@ From the most host-independent:
    dependency returns exit 2, including in CI (#1932, PR #1936).
 
    The chained git hook ships frozen (#1920, PR #1929). Its installer
-   chains an existing `.git/hooks/pre-commit` and refuses installation when
-   `core.hooksPath` is set, including by Husky. Local hooks give feedback.
-   CI and server rulesets are authoritative.
+   chains an existing `.git/hooks/pre-commit`. When `core.hooksPath` is
+   set, as hook managers such as Husky do, the installer refuses installation
+   instead of chaining, per the maintainer's decision on #1913. Local hooks
+   give feedback. CI and server rulesets are authoritative.
 
 2. **Commit policy enforced by git and the server.** On 2026-12-12, #1920
    applied three rulesets. All prohibit non-fast-forward pushes and deletion
@@ -131,10 +131,15 @@ From the most host-independent:
    The target remains a pull request and trusted CI on the exact merge
    candidate for every protected branch.
 
-3. **OS confinement of the agent process.** Layers 3 and 4 delegate isolation
-   to Anthropic sandbox-runtime (`srt` 0.0.83, beta). dhpk translates policy
-   and launches commands. [Projection evidence](../agent-safety-projections.md)
-   covers non-root WSL2 (#1926, PR #1938 and #1927, PR #1941).
+3. **OS confinement of the agent process.** Layer 3 delegates isolation
+   to Anthropic sandbox-runtime (`srt` 0.0.83, beta). Following the #1913
+   research decision, `dhpk run` invokes srt instead of implementing its own
+   isolation launcher (#1927, PR #1941). [Projection evidence](../agent-safety-projections.md)
+   covers non-root WSL2.
+
+   The [container form](../agent-safety-projections.md) (devcontainer or
+   Docker sbx) remains an option for stronger isolation. This ADR does not
+   yet specify it as a Layer 3 backend. Native Windows is outside coverage.
 
    - `dhpk project srt --print` starts with `denyRead /` because srt permits
      host-wide reads by default. The workspace alone could not start Bash.
@@ -157,13 +162,16 @@ From the most host-independent:
      403. A host marker in `/tmp` was readable under defaults despite PID
      isolation. Private temporary storage cannot be assumed.
 
-4. **Host sandboxes as optional projections.** The #1921 prototypes tested
-   host settings independently of dhpk generation. Codex 0.177.3 denied
+4. **Host sandboxes as optional projections.** Layer 4 includes host-native
+   projections and the srt settings generator (`dhpk project srt`, #1926,
+   PR #1938). The #1921 prototypes tested host settings independently of
+   dhpk generation. Codex 0.177.3 denied
    the canary read with `default_permissions=<name>` and
    `permissions.<name>.filesystem={'<path>'='deny'}`. Only managed
    requirements support `deny_read`. AGY 1.5.30 allowed the canary read
-   with `--sandbox`, so its projection is held. Cursor gets no read-deny
-   rule and its real CLI was unavailable. Claude and Codex projections
+   with `--sandbox`, so its projection is held. For Cursor, no read-deny
+   control was verified. Its CLI documents `Read()` deny rules and
+   `--readonly-paths` (untested, #1921 Part B). Claude and Codex projections
    remain in #1939.
 
 5. **A warning tripwire.** After verified replacement, any remaining literal
@@ -180,14 +188,14 @@ A guard is removed only for configurations where its replacement is
 verified. Each verification records the old and new outcomes for three sets
 of operations: synthetic denials, legitimate operations, and real-session
 commands. It also records whether rollback was tested. Where equivalence is
-missing, including sessions run outside both the launcher and a container,
+missing, including sessions outside the verified Layer 3 backend,
 the guard stays active in its frozen form.
 
 | Guard | Replaced by | Removal requires |
 | --- | --- | --- |
 | Git Gate commit checks, `--no-verify` block | Layer 2 | server rejection of direct and forced pushes verified on every protected branch, and CI reruns of consumer checks |
 | Branch safety | Layer 2 | same as above |
-| Credential Guard | Layers 1 and 3 (4 where projected) | canary denial in CI for each supported OS and form, and the workspace and history check |
+| Credential Guard | Layers 1 and 3 (4 where projected) | canary denial in CI for each supported OS and Layer 3 backend, and the workspace and history check |
 | Destructive Gate | Layer 3 | confinement verified; in-workspace destruction is accepted (see Consequences) |
 | Worker Write Guard | Not replaced by this ADR | stays until a separate decision; a candidate is a read-only worktree for worker shells, with edits through a trusted editing process |
 | Production SSH policy ([ADR 0049](0049-scope-bash-write-policies-by-ssh-destination-and-worker-role.md)) | Not replaced by this ADR | stays until a separate decision; production read-only access is enforced on the remote side or denied |
@@ -208,8 +216,9 @@ The freeze ends when this ADR is accepted or rejected.
 
 - Confinement depends on the effective grants and the tested runtime.
   The launcher can wrap any CLI, but nested host sandboxes remain unverified.
-  Sessions outside a launcher or container get only layers 1 and 2 from this
-  design. Frozen guards stay active wherever replacement evidence is missing.
+  Sessions outside `dhpk run` get only layers 1 and 2 from this design.
+  Frozen guards stay active wherever replacement evidence is missing.
+- Layer 3 has no specified container backend yet and does not cover native Windows.
 - Known limits:
   - Destruction inside the workspace (`rm -rf .`, `git reset --hard`) is not
     prevented. It is recovered through git and the server copy.
@@ -234,8 +243,10 @@ adapter replay. The host applications were outside the test.
 - **nah 2.0.0** missed 14/17 expected blocks with 0/19 false blocks on each tested adapter and had no Cursor adapter.
 - **Keep extending the text parser.** Rejected: it cannot be complete (see
   Context).
-- **Use only each host's native sandbox.** Rejected: no feature covers reads
-  on all four hosts, and Cursor's sandbox does not restrict reads.
+- **Use only each host's native sandbox.** Read restrictions were not
+  verified across all four hosts. For Cursor, no read-deny control was
+  verified. Its CLI documents `Read()` deny rules and `--readonly-paths`
+  (untested, #1921 Part B).
 - **Run agents as a separate OS user.** Simpler than namespaces on one
   machine, but it needs administrator setup, does not confine network or
   processes, and does not carry to containers or CI. It stays a valid local
@@ -246,15 +257,15 @@ adapter replay. The host applications were outside the test.
 
 ## Open questions
 
-The #1921 prototypes resolved these implementation choices (see Layers 3
-and 4 above).
+The following implementation choices are settled (see Layers 3 and 4 above).
 
-- Use independent clones. Hiding sibling worktrees still left their refs
-  and indexes writable through shared Git metadata.
-- Mount a directory for token refresh. Synthetic atomic rename worked on
-  a directory bind and failed on a single-file bind.
-- Use the Codex permissions profile form and hold AGY. Delegate the OS
-  backend to srt. The macOS investigation was research only.
+- Use independent clones (#1921 Part A). Hiding sibling worktrees still
+  left their refs and indexes writable through shared Git metadata.
+- Mount a directory for token refresh (#1921 Part A). Synthetic atomic
+  rename worked on a directory bind and failed on a single-file bind.
+- Use the Codex permissions profile form and hold AGY (#1921 Part B).
+- Delegate OS isolation to srt (#1926, PR #1938). The macOS investigation
+  was research only.
 
 Remaining decisions and evidence gaps follow.
 
