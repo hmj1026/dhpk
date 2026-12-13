@@ -311,15 +311,20 @@ function checkRemovedCriteria(lines, open) {
   return messages;
 }
 
+function checkEffectiveBrief({ original, corrections, messages }, root) {
+  const open = new Set();
+  const options = { root, open };
+  const results = [
+    ...checkBrief(original, options),
+    ...corrections.flatMap((comment) => checkBrief(comment.body, options)),
+    ...messages,
+  ];
+  return { messages: results, open: [...open] };
+}
+
 function checkBrief(rawText, { root, open }) {
   if (typeof rawText !== 'string') {
-    const { original: full, corrections, messages } = rawText;
-    const criteria = new Set();
-    return [
-      ...checkBrief(full, { root, open: criteria }),
-      ...corrections.flatMap((c) => checkBrief(c.body, { root, open: criteria })),
-      ...messages,
-    ];
+    return checkEffectiveBrief(rawText, root).messages;
   }
   const text = rawText.replace(/\r\n/g, '\n');
   const messages = [];
@@ -459,4 +464,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { REQUIRED_FIELDS, checkBrief, effectiveBrief, OperationalError, UsageError, parseFields, fieldBullets, main };
+module.exports = { REQUIRED_FIELDS, checkBrief, checkEffectiveBrief, effectiveBrief, OperationalError, UsageError, parseFields, fieldBullets, main };

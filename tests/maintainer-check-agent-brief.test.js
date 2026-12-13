@@ -8,7 +8,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const REPO_ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(REPO_ROOT, 'scripts', 'maintainer', 'check-agent-brief.js');
-const { checkBrief } = require(SCRIPT);
+const { checkBrief, checkEffectiveBrief } = require(SCRIPT);
 
 // Fixtures use "~" for a backtick so they can live in template literals.
 const fx = (text) => text.replace(/~/g, '`');
@@ -517,6 +517,14 @@ for (const prose of [
     assert.strictEqual(lintComments([owner(makeBrief()), correction(prose + '\n' + none)]).code, 0);
   });
 }
+
+test('effective open criteria skip removed items and append additions in order', () => {
+  const original = makeBrief({ override: { 'Acceptance criteria': '\n- [ ] First.\n- [ ] Second.' } });
+  const corrections = [correction(removed + '\n- First.\n**Acceptance criteria, added:**\n- [ ] Third.')];
+  const result = checkEffectiveBrief({ original, corrections, messages: [] }, ROOT);
+  assert.deepStrictEqual(result.messages, []);
+  assert.deepStrictEqual(result.open, ['second', 'third']);
+});
 
 test('only open criteria from earlier briefs can be removed once', () => {
   const base = [owner(makeBrief()), correction('**Acceptance criteria, added:**\n- [ ] New one.\n- [x] Done.\n' + none)];
