@@ -11,7 +11,9 @@
 // Complements scripts/lib/release-parity.js, which covers the repo-tree
 // manifests only.
 //
-// Usage: node scripts/ci/verify-staged-package-version.js --version X.Y.Z [--repo-root <path>]
+// Usage: node scripts/ci/verify-staged-package-version.js --version X.Y.Z [--repo-root <path>] [--package-dir <path>]
+// --package-dir replaces the default <repo-root>/dist/plugin, for example with a
+// bytecode-free export of it.
 
 const fs = require('fs');
 const path = require('path');
@@ -27,6 +29,8 @@ function parseArgs(argv) {
     else if (argv[i].startsWith('--version=')) args.version = argv[i].slice('--version='.length);
     else if (argv[i] === '--repo-root') args.root = argv[++i];
     else if (argv[i].startsWith('--repo-root=')) args.root = argv[i].slice('--repo-root='.length);
+    else if (argv[i] === '--package-dir') args.packageDir = argv[++i];
+    else if (argv[i].startsWith('--package-dir=')) args.packageDir = argv[i].slice('--package-dir='.length);
   }
   return args;
 }
@@ -37,7 +41,7 @@ if (!args.version || !SEMVER_PATTERN.test(args.version)) {
   process.exit(2);
 }
 
-const pkgDir = path.join(args.root, 'dist', 'plugin');
+const pkgDir = args.packageDir || path.join(args.root, 'dist', 'plugin');
 const manifestPath = path.join(pkgDir, '.codex-plugin', 'plugin.json');
 const provenancePath = path.join(pkgDir, 'provenance.json');
 

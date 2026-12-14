@@ -65,7 +65,7 @@ const BUILD_ONLY_FILES = Object.freeze([
     'dhpk-install-consumer-probe', 'dhpk-install-consumer-verify', 'dhpk-install-lifecycle', 'dhpk-install-recover',
     'dhpk-install-status', 'dhpk-install-status-remediation', 'harness', 'harness-receipt', 'harness-result',
     'install-history', 'installer-modules', 'marketplace-skill-content', 'native-shared-skill-install', 'physical-file', 'platform-provenance',
-    'portable-skill-metadata', 'profile-projection-sets', 'project-agent-projection-publisher',
+    'portable-core-export', 'portable-skill-metadata', 'profile-projection-sets', 'project-agent-projection-publisher',
     'projection-artifact-store', 'projection-journal', 'receipt-json-primitives', 'receipt-primitives',
     'receipt-store-budget', 'redaction', 'release-artifact-manifest', 'release-evidence', 'secret-patterns',
     'shared-projection-bindings', 'standalone-skill-dependencies',
