@@ -65,6 +65,13 @@ test('refuses narrowed writable patterns by name', () => fixture(({ project }) =
   assert.throws(() => project({ policy: { ...policy, writable: ['src/**'] } }), /claude cannot narrow writable src\/\*\*/);
 }));
 
+test('read-only writable denies workspace writes without allowWrite', () => fixture(({ project, workspace }) => {
+  const readOnlyPolicy = { ...policy, writable: [] };
+  const { filesystem } = project({ policy: readOnlyPolicy }).sandbox;
+  assert.deepStrictEqual(filesystem.allowWrite, []);
+  assert.ok(filesystem.denyWrite.includes(workspace));
+}));
+
 test('refuses an inexpressible rule by name', () => fixture(({ project }) => {
   assert.throws(() => project({ policy: { ...policy, protected: ['**/*.pem'] } }), /\*\*\/\*\.pem/);
   assert.throws(() => project({ policy: { ...policy, protected: ['we[ir]d'] } }), /we\[ir\]d/);

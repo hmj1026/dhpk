@@ -47,6 +47,7 @@ function projectClaude(input) {
   for (const pattern of policy.writable) {
     if (pattern !== '**') throw new Error('claude cannot narrow writable ' + pattern);
   }
+  const workspaceWritable = policy.writable.includes('**');
 
   const protectedRoots = policy.protected.map(pathLiteralBase);
   const reads = policy.read.map((pattern) => {
@@ -89,7 +90,10 @@ function projectClaude(input) {
     if (/[*?{}\[\]\\]/.test(name)) throw new Error('ambiguous claude allow path ' + name);
   }
 
-  const denyWrite = unique([...denied, policyFile]);
+  const denyWrite = workspaceWritable
+    ? unique([...denied, policyFile])
+    : unique([...denied, policyFile, workspace]);
+  const allowWrite = workspaceWritable ? [workspace] : [];
   const credentials = denied.map((name) => ({ path: name, mode: 'deny' }));
   const readDeny = denied.map((name) => 'Read(/' + name + ')');
 
@@ -101,7 +105,7 @@ function projectClaude(input) {
         denyRead: unique(['/', ...denied]),
         allowRead,
         denyWrite,
-        allowWrite: [workspace],
+        allowWrite,
       },
       credentials: { files: credentials },
       network: { allowedDomains: domains(policy, profile) },
