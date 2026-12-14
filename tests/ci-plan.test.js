@@ -634,4 +634,13 @@ test('ci-plan CLI: unknown command still fails with exit 2', () => {
   assert.match(result.stderr, /unknown command|ci-plan:/);
 });
 
+for (const skill of ['change-verdict', 'lesson-learn']) {
+  test(`a change to ${skill} manual-procedure.md selects manual-procedure-drift.test.js`, () => {
+    withChangedFiles([`skills/${skill}/references/manual-procedure.md`], (plan) => {
+      assert.strictEqual(plan.mode, 'selected');
+      assert.deepStrictEqual(plan.testFiles, ['manual-procedure-drift.test.js']);
+    }, ['manual-procedure-drift.test.js']);
+  });
+}
+
 run('ci-plan');

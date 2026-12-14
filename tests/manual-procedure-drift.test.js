@@ -48,6 +48,14 @@ const MANUAL_PROCEDURE_SKILLS = Object.freeze([
     skill: 'release-creator',
     scripts: ['skills/release-creator/scripts/release-runner.sh'],
   },
+  {
+    skill: 'change-verdict',
+    scripts: ['skills/change-verdict/scripts/risk-analyze.js'],
+  },
+  {
+    skill: 'lesson-learn',
+    scripts: ['skills/lesson-learn/scripts/extract.js'],
+  },
 ]);
 
 function extractDeclaredStageIds(scriptText) {
@@ -156,5 +164,15 @@ for (const spec of MANUAL_PROCEDURE_SKILLS) {
     assert.match(skillMd, /references\/manual-procedure\.md/, `${spec.skill}/SKILL.md must reference references/manual-procedure.md fallback`);
   });
 }
+
+test('lesson-learn procedure states the redaction rule before any stage and keeps NOT_RUN', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'skills/lesson-learn/references/manual-procedure.md'), 'utf8');
+  const safety = /^##\s+Safety Rules\b[\s\S]*?(?=^##\s)/m.exec(text);
+  assert.ok(safety, 'Safety Rules section is required');
+  assert.match(safety[0], /redact/i);
+  assert.match(safety[0], /\[REDACTED\]/);
+  assert.match(safety[0], /\bNOT_RUN\b/);
+  assert.ok(safety.index < text.search(/^##\s+Stage:/m));
+});
 
 run('manual-procedure-drift');

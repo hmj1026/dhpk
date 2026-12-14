@@ -92,7 +92,8 @@ Load only the selected mode's references:
   Load `references/docs/review-loop-doc.md` only when a prior snapshot is
   supplied.
 - `risk`: run `node ${CLAUDE_SKILL_DIR}/scripts/risk-analyze.js --json` on the current read-only tree and
-  use `references/risk/` to interpret its score.
+  use `references/risk/` to interpret its score. When the script is absent, follow
+  [the Manual Procedure](references/manual-procedure.md) and report `mode: manual`.
 
 `${CLAUDE_SKILL_DIR}` is the directory containing this `SKILL.md`. Claude substitutes it in these helper commands and in `allowed-tools`. Hosts that do not substitute it, and references that write `$SKILL_DIR`, resolve that same directory. The working
 directory stays the consumer repository. `risk-analyze.js` and `check-unrelated-changes.sh` are the helper paths granted by `allowed-tools`; the grant is not unrestricted Bash. `codex review` and `review-cli.sh` stay explicit opt-in and do not start by themselves.

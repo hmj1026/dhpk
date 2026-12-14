@@ -408,7 +408,7 @@ function renderDirectoryReadme({ skillCount = DIRECTORY_SKILL_NAMES.length, agen
     '',
     '- **No hooks (`hooks/hooks.json`)**: no `PreToolUse` `.env`/`.git`/credential guards, no `SessionStart` notice, and no `SubagentStop` verification hook.',
     '- **No shipped scripts or `userConfig`**: omits `scripts/`, `skills/**/scripts/`, `manifests/`, `agents/INDEX.md`, and interactive `userConfig` settings.',
-    '- **Manual Procedures (`mode: manual`)**: `flow-guide`, `opsx-apply-resume`, `git-smart-commit`, `harness-setup`, `precommit`, and `release-creator` use their packaged `references/manual-procedure.md` workflows with standard tools and consumer project commands, reporting `mode: manual`.',
+    '- **Manual Procedures (`mode: manual`)**: `flow-guide`, `opsx-apply-resume`, `git-smart-commit`, `harness-setup`, `precommit`, `release-creator`, `change-verdict` (`risk` mode), and `lesson-learn` (session extraction) use their packaged `references/manual-procedure.md` workflows with standard tools and consumer project commands, reporting `mode: manual`.',
     '- **Omitted external CLI agents**: `codex-worker`, `codex-reasoner`, and `agy-worker`.',
     '- **Reduced frontmatter**: skills keep only `name` and `description` (routing data is packaged in `skill-next-map.json`), and agents keep only `name`, `description`, `model`, `color`, and `tools`. Skills lose `disable-model-invocation`, `argument-hint`, and `allowed-tools` (user-only skills carry explicit-request guards).',
     '',

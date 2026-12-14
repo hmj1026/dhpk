@@ -50,7 +50,7 @@ The audit script runs 12 deterministic checks across 5 dimensions:
 
 If the script fails, report the error and suggest running manually:
 
-> Not shipped in the Directory Plugin: `audit.js`. Report this step as `NOT_RUN` and use the documented fallback.
+> Not shipped in the Directory Plugin: `audit.js`. Follow the matching stage in [the Manual Procedure](../manual-procedure.md) and report `mode: manual`.
 
 ## Output
 

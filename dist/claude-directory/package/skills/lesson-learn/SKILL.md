@@ -36,7 +36,9 @@ finding cites the session, repository audit, or git history it came from.
      `extract.js` (not shipped in the Directory Plugin).
      It streams Claude Code transcripts and Codex rollouts, skips claude-mem
      observer sessions, redacts secrets, and writes `sessions.jsonl` and
-     `candidates.jsonl`. Record its JSON summary. In Window mode, if the
+     `candidates.jsonl`. When the script is absent, follow
+     [the Manual Procedure](references/manual-procedure.md) and report
+     `mode: manual`. Record its JSON summary. In Window mode, if the
      candidate ratio exceeds 5%, report that and narrow the window before
      classifying. Guard Blocks use the date of the first refusal in scope;
      other candidates use the transcript modification time.

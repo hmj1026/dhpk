@@ -670,4 +670,14 @@ test('user-only skills retain explicit-user-request guard in description and bod
   }
 });
 
+for (const skill of ['change-verdict', 'lesson-learn']) {
+  test(`generated Directory Plugin ${skill} text links the Manual Procedure where it named the script`, () => {
+    const root = path.join(__dirname, '..', 'dist/claude-directory/package/skills', skill);
+    const text = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
+    assert.match(text, /\]\(references\/manual-procedure\.md\)/);
+    assert.ok(fs.existsSync(path.join(root, 'references/manual-procedure.md')));
+    assert.ok(!/node \$\{CLAUDE_SKILL_DIR\}\/scripts\//.test(text), text);
+  });
+}
+
 run('claude-directory-reduction');
