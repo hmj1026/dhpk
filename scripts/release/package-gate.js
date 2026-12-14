@@ -20,7 +20,6 @@
 const fs = require('fs');
 const path = require('path');
 const { runSteps } = require('../lib/gate-runner');
-const { exportPortableCore } = require('../lib/portable-core-export');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
 
@@ -43,12 +42,11 @@ function parseArgs(argv) {
 // Outside CI the staged-package-version step validates a bytecode-free export
 // of dist/plugin, because a running session's hooks cache bytecode in the live
 // directory (ADR 0047). CI validates the real directory, so a release artifact
-// that contains bytecode still fails. An export failure throws and fails the gate.
+// that contains bytecode still fails. The export happens inside the step, so
+// building the step list does no filesystem work.
 function stagedPackageVersionArgs(root, version, env) {
   const args = [path.join(root, 'scripts/ci/verify-staged-package-version.js'), '--version', version];
-  if (env.CI) return args;
-  const exported = exportPortableCore({ source: path.join(root, 'dist', 'plugin') });
-  return [...args, '--package-dir', exported];
+  return env.CI ? args : [...args, '--bytecode-free-export'];
 }
 
 function defaultSteps(root, version, env = process.env) {

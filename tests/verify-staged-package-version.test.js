@@ -103,7 +103,7 @@ test('testPackageGate_bytecodeInLiveDirWithoutCI_stagedStepPassesAndLeavesLiveDi
   try {
     const { cacheDir, pyc } = plantBytecode(root);
     const { step, res } = stagedStepResult(root, {});
-    assert.ok(step.args.includes('--package-dir'), 'local step validates an export');
+    assert.ok(step.args.includes('--bytecode-free-export'), 'local step validates an export');
     assert.strictEqual(res.status, 0, res.stdout + res.stderr);
     assert.ok(fs.existsSync(cacheDir), '__pycache__ directory still present');
     assert.ok(fs.existsSync(pyc), '.pyc still present');
@@ -117,7 +117,7 @@ test('testPackageGate_bytecodeInLiveDirWithCI_stagedStepFailsOnRealDirectory', (
   try {
     plantBytecode(root);
     const { step, res } = stagedStepResult(root, { CI: '1' });
-    assert.ok(!step.args.includes('--package-dir'), 'CI step validates the real directory');
+    assert.ok(!step.args.includes('--bytecode-free-export'), 'CI step validates the real directory');
     assert.notStrictEqual(res.status, 0);
     assert.match(res.stderr, /unlisted file/);
   } finally {
@@ -134,6 +134,20 @@ test('testPackageGate_nonBytecodeFileChanged_stagedStepFailsInBothModes', () => 
       const { res } = stagedStepResult(root, env);
       assert.notStrictEqual(res.status, 0, `env ${JSON.stringify(env)} must fail`);
     }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('testBytecodeFreeExport_rootWithoutPackage_reportsSameErrorAsWithoutFlag', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-verify-staged-empty-'));
+  try {
+    const plain = spawnSync('node', [CLI, '--version', '9.9.9', '--repo-root', root], { encoding: 'utf8' });
+    const flagged = spawnSync('node', [CLI, '--version', '9.9.9', '--repo-root', root, '--bytecode-free-export'], { encoding: 'utf8' });
+    assert.notStrictEqual(flagged.status, 0);
+    assert.strictEqual(flagged.status, plain.status);
+    assert.strictEqual(flagged.stderr, plain.stderr);
+    assert.match(flagged.stderr, /manifest not found/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
