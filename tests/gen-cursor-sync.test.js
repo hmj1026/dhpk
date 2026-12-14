@@ -346,6 +346,26 @@ test('declared empty cursor-sync membership does not fall back to agent-plugin s
   }
 });
 
+for (const ancestor of [false, true]) {
+  test(`cursor-sync refuses a symlinked output ${ancestor ? 'ancestor' : 'directory'}`, () => {
+    const root = makeFixture();
+    try {
+      const target = path.join(root, 'target');
+      const link = path.join(root, 'link');
+      fs.mkdirSync(target);
+      fs.symlinkSync(target, link, 'dir');
+      const outDir = ancestor ? path.join(link, 'out') : link;
+      assert.throws(
+        () => materializeCursorSyncTree({ inventory: fixtureInventory(), root, outDir }),
+        ancestor ? /symlinked cursor-sync output ancestor/ : /cursor-sync output must not be a symlink/,
+      );
+      assert.deepStrictEqual(fs.readdirSync(target), []);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 test('cursor-sync generator refuses to wipe canonical source trees', () => {
   const root = makeFixture();
   try {

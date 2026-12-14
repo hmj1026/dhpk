@@ -64,7 +64,7 @@ const {
   listFilesNamedRecursively,
   lstatOrNull,
   isInside,
-  assertPhysicalAncestors,
+  assertProjectionDestination,
   ensurePhysicalDirectory,
   physicalPackageRootError,
   findSymlinks,
@@ -262,20 +262,6 @@ function resolveContained(root, relative, { allowDot = false } = {}) {
   if (!isSafeRelativePath(relative, { allowDot })) return null;
   const resolved = path.resolve(root, stripLeadingDotSlash(relative));
   return isInside(root, resolved) ? resolved : null;
-}
-
-function assertProjectionDestination(root, outDir, label) {
-  const resolvedRoot = path.resolve(root);
-  const resolvedOut = path.resolve(outDir);
-  if (resolvedRoot === resolvedOut || isInside(resolvedOut, resolvedRoot)) {
-    throw new Error(`${label} output must not be the canonical root or its ancestor: ${resolvedOut}`);
-  }
-  for (const source of ['skills', 'rules', 'agents', 'commands', 'hooks', 'modules', 'scripts', 'docs', 'manifests']) {
-    if (isInside(path.join(resolvedRoot, source), resolvedOut)) throw new Error(`${label} output overlaps canonical source tree: ${resolvedOut}`);
-  }
-  assertPhysicalAncestors(path.dirname(resolvedOut), `${label} output`);
-  const existing = lstatOrNull(resolvedOut);
-  if (existing && existing.isSymbolicLink()) throw new Error(`${label} output must not be a symlink: ${resolvedOut}`);
 }
 
 function parseScalar(value) {

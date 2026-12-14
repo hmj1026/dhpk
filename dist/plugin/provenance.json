@@ -828,7 +828,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/asset-inventory.js",
-      "sha256": "b292caa9f24f0f652be311a870d71c2db7c532aeef456d863a89c58a2b947ce7"
+      "sha256": "801ecc4f636aa78f94900f72ca092efb858916bf6313b4954533491ec47dcbe2"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-child-process.js",
@@ -836,7 +836,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",
-      "sha256": "96b00d297545930f498741ea9ddec16d38cd096590fbf6269f530fe3af0ce8bb"
+      "sha256": "48168ff3e8b0c1fceca2a022a7f6cb25ca267dceba19ddf86d1e799813a17b95"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/ci-runner-recovery.js",
@@ -944,7 +944,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "2e6ec09dbb62dc26f7117383bd603130668cafc7e8c502614ffadd88b3a560a1"
+      "sha256": "23d5ff559668adeefdbec7051333568445f74e2c02abd6582feb89b6ec102d6f"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -1996,7 +1996,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/bounded-filesystem.js",
-      "sha256": "96b00d297545930f498741ea9ddec16d38cd096590fbf6269f530fe3af0ce8bb"
+      "sha256": "48168ff3e8b0c1fceca2a022a7f6cb25ca267dceba19ddf86d1e799813a17b95"
     },
     {
       "path": "skills/harness-setup/scripts/lib/content-fingerprint.js",
@@ -2080,7 +2080,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "2e6ec09dbb62dc26f7117383bd603130668cafc7e8c502614ffadd88b3a560a1"
+      "sha256": "23d5ff559668adeefdbec7051333568445f74e2c02abd6582feb89b6ec102d6f"
     },
     {
       "path": "skills/harness-setup/scripts/lib/projection-artifact-store.js",
