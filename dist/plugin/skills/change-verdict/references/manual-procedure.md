@@ -2,6 +2,7 @@
 
 Use this when the packaged `risk-analyze.js` helper is absent (such as in the instruction-only
 Directory Plugin) or cannot run. It reaches the same score with `git`, `grep`, and Read.
+Read `--depth` and `<base>` from the invocation arguments (the same names the helper accepts).
 
 ## Safety Rules
 
@@ -12,7 +13,7 @@ Directory Plugin) or cannot run. It reaches the same score with `git`, `grep`, a
 
 ## Stage: collect_diff
 
-1. `git rev-parse --verify <base>` (default `HEAD`). If it fails, stop: all later stages are `NOT_RUN`.
+1. `git rev-parse --verify <base>`. If it fails, stop: all later stages are `NOT_RUN`.
 2. Collect `git diff <base> --unified=3`, `--numstat`, `--name-status`, `--diff-filter=R --name-status`, and `git status --porcelain`.
 3. Add each untracked file (`??`) as status `A`; count its lines as added.
 4. If no file changed, the score is 0, level `Low`, gate `PASS`; stop.
@@ -25,19 +26,15 @@ Documentation, data, and asset extensions (`.md`, `.json`, `.yml`, images, `.loc
 
 ## Stage: score_breaking_surface
 
-From the diff hunks sum signal weights, capped at 100: `export-removed` 15, `export-renamed` 10, `signature-changed` 10 (code files), `type-field-removed` 8, `config-key-removed` 5 (`package.json`, `tsconfig.json`, `.env*`), `module-deleted` 20 (deleted code file).
-Details: `references/risk/risk-dimensions.md`.
+From the diff hunks, detect signals and score per **Dimension 1: Breaking Surface** in `references/risk/risk-dimensions.md`.
 
 ## Stage: score_blast_radius
 
-For each modified, added, deleted, or renamed code file, `grep -Frl` the module basename and the full extension-less path (a trailing `/index` removed) over `*.ts *.tsx *.js *.jsx *.py *.go`, excluding the file itself and ignored paths. Sum the distinct dependents per file.
-Score: 0 → 0, 1-3 → 15, 4-10 → 35, 11-25 → 60, 26-50 → 80, 51+ → 95.
-Confidence: `low` when `import(` appears in the code, else `medium` when `lerna.json` or `pnpm-workspace.yaml` exists, else `high`.
+For each modified, added, deleted, or renamed code file, `grep -Frl` the module basename and the full extension-less path (a trailing `/index` removed) over `*.ts *.tsx *.js *.jsx *.py *.go`, excluding the file itself and ignored paths. Sum the distinct dependents per file. Score and set confidence per **Dimension 2: Blast Radius** in `references/risk/risk-dimensions.md`.
 
 ## Stage: score_change_scope
 
-Sub-scores: file count (1-3 → 10, 4-10 → 30, 11-25 → 60, 26+ → 90), changed lines added plus deleted (≤50 → 10, ≤200 → 30, ≤500 → 60, more → 90), distinct directories (1 → 0, ≤3 → 20, ≤6 → 50, more → 80), rename ratio (0 → 0, <0.3 → 10, ≤0.7 → 30, more → 50).
-Score = round((files × 30 + lines × 30 + dirs × 20 + renames × 20) / 100).
+Collect file count, changed lines (added plus deleted), distinct directories, and rename ratio from the diff. Score per **Dimension 3: Change Scope** in `references/risk/risk-dimensions.md`.
 
 ## Stage: check_flags
 
@@ -45,9 +42,9 @@ Migration safety triggers when a changed path matches `migration`, `schema`, `mi
 
 ## Stage: deep_analysis
 
-Only for `--depth deep`. For at most 20 changed code files: `git log --since="90 days ago" --format=%H -- <file>` gives churn; a hotspot has churn above 10 and above 5 dependents. If `git log` cannot be read, report this stage as `NOT_RUN`.
+Only when `--depth` from the invocation is `deep`. For at most 20 changed code files: `git log --since="90 days ago" --format=%H -- <file>` gives churn; a hotspot has churn above 10 and above 5 dependents. If `git log` cannot be read, report this stage as `NOT_RUN`.
 
 ## Stage: compute_verdict
 
-Overall = round(breaking × 0.45 + blast × 0.35 + scope × 0.20). Level: `<30` Low, `<50` Medium, `<75` High, else Critical. Gate: Low/Medium `PASS`, High `REVIEW`, Critical `BLOCK`.
+Combine dimension scores using the weights in `references/risk/risk-dimensions.md`. Map the overall score to `risk_level` and `gate` using `references/risk/output-template.md` (report sections and response gate labels).
 Report the three scores, signals, flags, any `NOT_RUN` stage, and `mode: manual`; use `references/risk/output-template.md`.

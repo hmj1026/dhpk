@@ -9,6 +9,7 @@ const path = require('node:path');
 const { normalizePortableFrontmatter } = require('./agent-plugin-package');
 const { buildRuntimeDataFile } = require('./public-plugin-tree');
 const { rewriteNestedSkillMentions: rewritePackageSkillMentions } = require('./package-reduction');
+const { coveredBasenamesForSkill } = require('./manual-procedure-covered-scripts');
 
 const DIRECTORY_PLUGIN_NAME = 'dhpk-lite';
 const DIRECTORY_DISPLAY_NAME = 'DHPK Dev Harness (Lite)';
@@ -298,8 +299,18 @@ function unshippedNames(text) {
   return [...new Set(names)].map((name) => `\`${name}\``).join(', ');
 }
 
-function unshippedFallback(destination, manualProcedurePath) {
-  if (!manualProcedurePath) return 'Report this step as `NOT_RUN` and use the documented fallback.';
+const NOT_RUN_UNSHIPPED_FALLBACK = 'Report this step as `NOT_RUN` and use the documented fallback.';
+
+function scriptNamesFromUnshippedBody(body) {
+  return [...String(body).matchAll(UNSHIPPED_SENTINEL)].map((match) => match[1]);
+}
+
+function unshippedFallback(destination, manualProcedurePath, coveredBasenames, scriptNames) {
+  if (!manualProcedurePath) return NOT_RUN_UNSHIPPED_FALLBACK;
+  const names = scriptNames.length ? scriptNames : [];
+  const useManual = names.length > 0 && coveredBasenames
+    && names.every((name) => coveredBasenames.has(name));
+  if (!useManual) return NOT_RUN_UNSHIPPED_FALLBACK;
   if (destination === manualProcedurePath) return 'Follow the matching stage in this procedure and report `mode: manual`.';
   const link = path.posix.relative(path.posix.dirname(destination), manualProcedurePath);
   return `Follow the matching stage in [the Manual Procedure](${link}) and report \`mode: manual\`.`;
@@ -312,10 +323,17 @@ function outdentCodeIndent(indent) {
   return indent.length >= 4 ? indent.slice(4) : indent;
 }
 
-function finalizeUnshippedScripts(destination, text, manualProcedurePath) {
+function finalizeUnshippedScripts(destination, text, manualProcedurePath, coveredBasenames) {
   if (!String(text).includes(UNSHIPPED_SCRIPT)) return String(text);
-  const fallback = unshippedFallback(destination, manualProcedurePath);
-  const note = (indent, body) => `${indent}> Not shipped in the Directory Plugin: ${unshippedNames(body)}. ${fallback}`;
+  const note = (indent, body) => {
+    const fallback = unshippedFallback(
+      destination,
+      manualProcedurePath,
+      coveredBasenames,
+      scriptNamesFromUnshippedBody(body),
+    );
+    return `${indent}> Not shipped in the Directory Plugin: ${unshippedNames(body)}. ${fallback}`;
+  };
   return String(text)
     .replace(FENCED_CODE_BLOCK, (block, indent, _fence, body) => (body.includes(UNSHIPPED_SCRIPT) ? note(indent, body) : block))
     .replace(COMMAND_LINE, (line, indent) => (
@@ -332,7 +350,11 @@ function rewriteDirectorySkillScripts(destination, text, hasManualProcedure = fa
   if (!destination.startsWith('skills/') || !(destination.endsWith('.md') || destination.endsWith('.json'))) {
     return String(text);
   }
-  const manualProcedurePath = hasManualProcedure ? `skills/${destination.split('/')[1]}/references/manual-procedure.md` : null;
+  const skillName = destination.startsWith('skills/') ? destination.split('/')[1] : null;
+  const manualProcedurePath = hasManualProcedure && skillName
+    ? `skills/${skillName}/references/manual-procedure.md`
+    : null;
+  const coveredBasenames = manualProcedurePath ? coveredBasenamesForSkill(skillName) : null;
   const normalizedMap = String(text).replace(FLOW_GUIDE_NEXT_MAP_REF, SKILL_NEXT_MAP_PATH);
   const marked = normalizedMap
     .replace(DIRECTORY_SCRIPT_REF, (_match, url, scriptPath, offset, full) => {
@@ -348,7 +370,7 @@ function rewriteDirectorySkillScripts(destination, text, hasManualProcedure = fa
     .replace(SCRIPTS_VARIABLE_REF, (_whole, base) => `${UNSHIPPED_SCRIPT}${base}${UNSHIPPED_SCRIPT_END}`);
   return destination.endsWith('.json')
     ? marked.replace(UNSHIPPED_SENTINEL, (_whole, name) => name)
-    : finalizeUnshippedScripts(destination, marked, manualProcedurePath);
+    : finalizeUnshippedScripts(destination, marked, manualProcedurePath, coveredBasenames);
 }
 
 function rewriteDirectoryNamespace(text) {
