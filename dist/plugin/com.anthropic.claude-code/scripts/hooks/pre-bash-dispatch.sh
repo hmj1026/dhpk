@@ -76,13 +76,15 @@ fi
 export DHPK_GATE_CACHE_CMD="$_cmd"
 export DHPK_GATE_CACHE_CWD="$PWD"
 
-printf '%s' "$payload" | bash "$PLUGIN_ROOT/scripts/hooks/pre-bash-guard.sh"
-rc=${PIPESTATUS[1]}
-[ "$rc" -ne 0 ] && exit 2
+if [ "$_fast_ok" -ne 1 ]; then
+    printf '%s' "$payload" | bash "$PLUGIN_ROOT/scripts/hooks/pre-bash-guard.sh"
+    rc=${PIPESTATUS[1]}
+    [ "$rc" -ne 0 ] && exit 2
 
-printf '%s' "$payload" | bash "$PLUGIN_ROOT/scripts/hooks/pretool-git-gate.sh"
-rc=${PIPESTATUS[1]}
-[ "$rc" -ne 0 ] && exit 2
+    printf '%s' "$payload" | bash "$PLUGIN_ROOT/scripts/hooks/pretool-git-gate.sh"
+    rc=${PIPESTATUS[1]}
+    [ "$rc" -ne 0 ] && exit 2
+fi
 
 if [ -n "${DHPK_ACTIVE_MODULES:-}" ]; then
     _is_commit=0

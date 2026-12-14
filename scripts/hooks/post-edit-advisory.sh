@@ -59,6 +59,11 @@ esac
 # Root-manifest lockfile-sync reminder — ported unchanged from
 # post-edit-manifest-guard.sh
 # ---------------------------------------------------------------------------
+case "${FILE##*/}" in
+    composer.json|package.json|Gemfile|Cargo.toml|pyproject.toml) ;;
+    *) exit 0 ;;
+esac
+
 ROOT="$(dhpk_root)"
 . "$(dirname "$0")/_lib/load-project-config.sh" 2>/dev/null || true
 

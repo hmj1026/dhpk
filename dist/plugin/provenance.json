@@ -684,7 +684,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/payload.sh",
-      "sha256": "a01c497eff18d8421525a1f7ad0b16a749c84d2598c0796cf606ec173bf20fa4"
+      "sha256": "4d7d40c55353e5d8d41a3a044aecf7c40b19817a788fcdc72d78623e03bd8d40"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/plugin-root.sh",
@@ -752,7 +752,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/post-edit-advisory.sh",
-      "sha256": "6ea414315544118f3358bb3f3cbc586a80f1d2d55a7dba28f27433e89be085b4"
+      "sha256": "70fb85b6d6b955c40eba6ccd6f35d50ac5c68390cd3995a7d2c43f18de227977"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/postcompact-restore.sh",
@@ -768,7 +768,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-dispatch.sh",
-      "sha256": "991895a79237005a98da551c5cc9b740e58ed882b4b40711a52aec4bdc614e39"
+      "sha256": "ffdd7fd72f756513fa1bfd492b1028803e4ae05df9bb9469a60aa985865e19f7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-guard.sh",
@@ -1016,7 +1016,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/statusline/statusline.sh",
-      "sha256": "f4b9dbcc4bbc02b3a1c3fc19aefacea9dc2e7eb67e607aa9f673d2aa3b5a5a6f"
+      "sha256": "b42a2fc54ea9ed918c7b764a3a06960160f02959d92dd6d27c96ce5cd0c438cd"
     },
     {
       "path": "com.anthropic.claude-code/scripts/version-diff.sh",
