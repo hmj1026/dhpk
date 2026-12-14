@@ -1,0 +1,1 @@
+- Align fast-worker Host detection with live-observed environment signals for Codex, Cursor, and AGY ([#1985](https://github.com/hmj1026/dhpk/issues/1985))

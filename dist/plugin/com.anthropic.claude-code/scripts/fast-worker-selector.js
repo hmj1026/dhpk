@@ -18,19 +18,14 @@ const DEFAULT_CATALOG = require('../manifests/provider-model-catalog.json');
 const HOST_PROFILES = require('../manifests/host-profiles.json');
 
 // Host signals, one entry per Host. A Host matches when its predicate holds.
-// Evidence for each signal is recorded in the design appendix
-// "Host detection findings" (openspec change deepen-role-default-resolution).
+// claude-code: observed (CLAUDECODE). codex-cli: observed codex-cli 0.177.4 2026-12-14
+// (CODEX_THREAD_ID). cursor: observed cursor-agent shim grok 2.0.21 2026-12-14
+// (CURSOR_AGENT). agy: observed agy 1.5.30 2026-12-14 (ANTIGRAVITY_CONVERSATION_ID).
+// Set DHPK_HOST to override when detection is wrong or ambiguous.
 const HOST_SIGNALS = Object.freeze([
   Object.freeze({ host: 'claude-code', signal: 'CLAUDECODE', matches: (env) => env.CLAUDECODE === '1' }),
-  // NOTE: the codex-cli, cursor, and agy signals below are inferred, not observed
-  // live; see the design appendix of openspec/changes/deepen-role-default-resolution.
-  // Set DHPK_HOST to override when detection is wrong or ambiguous.
   Object.freeze({ host: 'codex-cli', signal: 'CODEX_THREAD_ID', matches: (env) => Boolean(env.CODEX_THREAD_ID) }),
-  Object.freeze({
-    host: 'cursor',
-    signal: 'CURSOR_AGENT|CURSOR_TRACE_ID',
-    matches: (env) => Boolean(env.CURSOR_AGENT || env.CURSOR_TRACE_ID),
-  }),
+  Object.freeze({ host: 'cursor', signal: 'CURSOR_AGENT', matches: (env) => Boolean(env.CURSOR_AGENT) }),
   Object.freeze({ host: 'agy', signal: 'ANTIGRAVITY_CONVERSATION_ID', matches: (env) => Boolean(env.ANTIGRAVITY_CONVERSATION_ID) }),
 ]);
 

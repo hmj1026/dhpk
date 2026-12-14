@@ -76,7 +76,7 @@
     "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js": {
       "skill_id": "flow-guide",
       "source": "scripts/fast-worker-selector.js",
-      "sha256": "sha256:779af45fea14f792e1a9a90ddc2dbf525915a1c881c0eb5c1e39a2d97061f14c",
+      "sha256": "sha256:0f304d616843e1bcf28a5ccac6872ea84273a01a77f2e0ec712d14966cf04982",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js": {
