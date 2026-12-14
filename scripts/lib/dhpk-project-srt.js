@@ -135,7 +135,8 @@ function parseProjectFlags(target, args) {
 
 function main([target, ...args]) {
   if (target !== 'srt' && target !== 'claude') {
-    throw new Error('usage: dhpk project srt [--print] [--agent NAME]');
+    throw new Error('usage: dhpk project srt [--print] [--agent NAME]\n'
+      + '       dhpk project claude [--print] [--agent NAME]');
   }
   const flags = parseProjectFlags(target, args);
   const home = os.homedir();

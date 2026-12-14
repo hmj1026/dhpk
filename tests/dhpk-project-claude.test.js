@@ -8,7 +8,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'dhpk');
-const policy = { version: 1, protected: ['locked', 'future'], writable: ['src/**'],
+const policy = { version: 1, protected: ['locked', 'future'], writable: ['**'],
   read: ['~/shared/**'], network: ['ONE.test', 'two.test'], env: [], capabilities: ['build'] };
 const profile = { version: 1, runtimeRead: ['/usr', '~/runtime'], network: ['one.test'], env: [],
   capabilities: { build: { a: { cache: '~/shared/cache' }, b: { state: '~/shared/b' } } } };
@@ -51,7 +51,18 @@ test('projects denyRead, denyWrite, credentials, Read deny rules and failIfUnava
   assert.ok(sandbox.filesystem.denyRead.includes('/'));
   assert.ok(sandbox.filesystem.denyWrite.includes(workspace + '/.agent-safety.json'));
   assert.deepStrictEqual(sandbox.network.allowedDomains, ['one.test']);
-  assert.ok(sandbox.filesystem.allowWrite.includes(workspace + '/src'));
+  assert.ok(sandbox.filesystem.allowWrite.includes(workspace));
+}));
+
+test('allowRead includes the workspace and policy.read roots', () => fixture(({ project, home, workspace }) => {
+  const settings = project();
+  const { allowRead } = settings.sandbox.filesystem;
+  assert.ok(allowRead.includes(workspace));
+  assert.ok(allowRead.includes(home + '/shared'));
+}));
+
+test('refuses narrowed writable patterns by name', () => fixture(({ project }) => {
+  assert.throws(() => project({ policy: { ...policy, writable: ['src/**'] } }), /claude cannot narrow writable src\/\*\*/);
 }));
 
 test('refuses an inexpressible rule by name', () => fixture(({ project }) => {
