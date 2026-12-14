@@ -9,7 +9,7 @@ check has not been observed.
 
 | Host | Version and environment | Status | Evidence and limits |
 |---|---|---|---|
-| Anthropic sandbox-runtime (`srt`) | 0.0.83 on WSL2, Linux 6.18.33.2 x86_64, uid 1000, Node 26.15.0; CI job `ubuntu-26.04` | WSL2 runtime probes completed. CI: srt did not start. | WSL2: see below. CI: [run 49254996345](https://github.com/hmj1026/dhpk/actions/runs/49254996345) (`runs-on: ubuntu-26.04`). User namespaces available (`unshare --user` exited 0). `kernel.apparmor_restrict_unprivileged_userns=1`. `bwrap-userns-restrict` not loaded. Start error quoted below. Runtime port probe `NOT_RUN`. |
+| Anthropic sandbox-runtime (`srt`) | 0.0.83 on WSL2, Linux 6.18.33.2 x86_64, uid 1000, Node 26.15.0; CI job `ubuntu-26.04` | WSL2 runtime probes completed. CI: srt did not start. | WSL2: see below. CI: [run 49258858425](https://github.com/hmj1026/dhpk/actions/runs/49258858425) (`runs-on: ubuntu-26.04`). User namespaces available (`unshare --user` exited 0). `kernel.apparmor_restrict_unprivileged_userns=1`. `bwrap-userns-restrict` not loaded. Start error quoted below. Runtime port probe `NOT_RUN`. |
 | Claude Code | Not tested for this projection | Not projected yet | Its documented settings include `sandbox.filesystem.denyRead`, `denyWrite`, `sandbox.credentials.files` deny entries, `permissions.deny` `Read(...)` rules, and `sandbox.failIfUnavailable`. No projected configuration or runtime result is claimed here. |
 | Codex | Codex 0.177.3 was used for an earlier canary observation | Not projected yet | The canary read was denied under a permissions profile. This does not verify a dhpk-generated projection. |
 | Cursor | The real CLI was unavailable during the earlier investigation | Not projected yet | The available brief records write and network configuration only, with no read-deny control. Read masking would need `srt` or a container. |
@@ -47,7 +47,7 @@ pairs allow them. srt allows the union of these entries.
 Port enforcement was verified only in the srt 0.0.83 source.
 See `dist/sandbox/domain-pattern.js` lines 38-69 and 133-136 for parsing and
 validation, lines 186-191 for matching, and `dist/sandbox/sandbox-manager.js`
-lines 546-550 for the allow check. On ubuntu-26.04 CI ([run 49254996345](https://github.com/hmj1026/dhpk/actions/runs/49254996345)) the runtime port probe is `NOT_RUN` because srt did not start: `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`.
+lines 546-550 for the allow check. On ubuntu-26.04 CI ([run 49258858425](https://github.com/hmj1026/dhpk/actions/runs/49258858425)) the runtime port probe is `NOT_RUN` because srt did not start: `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`.
 
 A writable outside mount also exposes its
 contents, so the entire mount must be readable under the effective policy.
@@ -119,7 +119,7 @@ preserved the child `-c`, literal `--`, space and empty argument and returned
 
 ## Recorded ubuntu-26.04 CI observations
 
-GitHub Actions [run 49254996345](https://github.com/hmj1026/dhpk/actions/runs/49254996345), job `srt probe on ubuntu-26.04`, `runs-on: ubuntu-26.04`, head `d7f9f228`, 2026-12-14.
+GitHub Actions [run 49258858425](https://github.com/hmj1026/dhpk/actions/runs/49258858425), job `srt probe on ubuntu-26.04`, `runs-on: ubuntu-26.04`, head `6db79e7c`, 2026-12-14.
 
 ```
 PROBE runner: PASS Ubuntu 26.04.1 LTS 7.0.0-1020-azure ImageVersion=20261129.15.1
@@ -131,15 +131,13 @@ PROBE userns-apparmor-restrict: PASS kernel.apparmor_restrict_unprivileged_usern
 PROBE apparmor-bwrap-profile: PASS bwrap-userns-restrict not loaded
 PROBE srt-start: FAIL apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
 PROBE port-listeners: PASS local listeners on 18081 and 18082 reachable outside srt
-PROBE port-allowed: FAIL allow=localhost:18081 port=18081 expected=connect got=block rc=1 out=apply-seccomp: write /proc/self/setgroups (...): Permission denied
-PROBE port-other: PASS allow=localhost:18081 port=18082 got=block
-PROBE port-malformed: PASS allow=localhost:notaport port=18081 got=block
+PROBE port-allowed: NOT_RUN srt did not start
+PROBE port-other: NOT_RUN srt did not start
+PROBE port-malformed: NOT_RUN srt did not start
 ```
 
 srt did not start on this image. The runtime port probe is `NOT_RUN` with the
-`srt-start` error above. Later probe workflow revisions print
-`PROBE port-*: NOT_RUN srt did not start` when `srt-start` fails instead of
-reporting port outcomes from a failed launch.
+`srt-start` error above.
 
 ## Recorded WSL2 observations
 

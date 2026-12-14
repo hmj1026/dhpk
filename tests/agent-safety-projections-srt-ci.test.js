@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const doc = fs.readFileSync(path.join(root, 'docs', 'agent-safety-projections.md'), 'utf8');
 const probeWorkflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'srt-ci-probe.yml'), 'utf8');
 
-const CI_RUN = '49254996345';
+const CI_RUN = '49258858425';
 const SRT_START_ERROR = 'apply-seccomp: write /proc/self/setgroups';
 
 test('projections document records ubuntu-26.04 CI run, namespace, AppArmor, and port probe', () => {
@@ -20,6 +20,8 @@ test('projections document records ubuntu-26.04 CI run, namespace, AppArmor, and
   assert.match(doc, /runtime port probe is `NOT_RUN`/i);
   assert.match(doc, new RegExp(SRT_START_ERROR));
   assert.doesNotMatch(doc, /runtime port probe is `PASS`/i);
+  assert.match(doc, /PROBE port-allowed: NOT_RUN srt did not start/);
+  assert.doesNotMatch(doc, /PROBE port-(allowed|other|malformed): PASS/);
 });
 
 test('srt CI probe workflow gates port PROBE lines on srt start', () => {
