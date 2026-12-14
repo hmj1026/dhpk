@@ -420,6 +420,20 @@ test('checkCoverage still fails without a promoted release section (releaseSecti
     assert.strictEqual(res.status, 0, res.stderr);
   });
 
+  // Release PRs #1187 (0.70.0) and #1977 (0.95.0) merged into main without the bump
+  // commit: the head carried covered feature changes and pending fragments, so every
+  // check passed. A PR into main is a release and must carry the promoted section.
+  test('--diff-base fails a PR into main whose head lacks the release bump', () => {
+    const repo = mkRepo();
+    fs.writeFileSync(path.join(repo, 'scripts.js'), 'module.exports = {};\n');
+    fs.writeFileSync(path.join(repo, 'changelog.d', 'feat.widget.md'), 'scope: widget\nnote: Add the widget.\n');
+    commitAll(repo, 'covered feature change, release bump not pushed');
+    const res = runCli(repo, ['--diff-base', 'develop', '--base-ref', 'main']);
+    assert.notStrictEqual(res.status, 0, res.stdout);
+    assert.match(res.stderr, /missing release bump/);
+    assert.match(res.stderr, /prepare-release\.js write/);
+  });
+
   // The exemption is only reachable on a release PR. Everything a feature PR can
   // write — the heading AND the manifest version — is author-controlled, so on
   // any other base the content evidence must not buy an exemption at all.
