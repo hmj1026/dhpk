@@ -7,15 +7,14 @@
 // only writer, through ProjectionArtifactStore.
 //
 //   npm run build               write dist/plugin/
-//   npm run build -- --check    rebuild into a temp dir; exit 1 and list files on drift
+//   npm run build -- --check    exit 1 and list files on drift
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { createDistributionPlan } = require('../lib/distribution-projection-contract');
 const { ProjectionArtifactStore } = require('../lib/projection-artifact-store');
-const { fingerprint } = require('../ci/gen-claude-marketplace-package');
+const { isTransientEntry } = require('../ci/gen-claude-marketplace-package');
 const { buildCoreSkills } = require('./core-skills');
 const { buildManifests } = require('./manifests');
 const { buildAgyForm } = require('./agy-form');
@@ -146,47 +145,57 @@ function publishAll({ root = ROOT, out = DEFAULT_OUTPUT, stacksOut = DEFAULT_STA
 
 function listDirectory(directory) {
   const found = new Map();
-  const walk = (current, relative) => {
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+  const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
+  if (!stat) return found;
+  if (stat.isSymbolicLink()) throw new Error(`package root is a symlink: ${directory}`);
+  const walk = (current, relative, ignored) => {
+    const entries = fs.readdirSync(current, { withFileTypes: true });
+    if (!ignored && relative && entries.length === 0) found.set(relative, null);
+    for (const entry of entries) {
       const child = relative ? `${relative}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) walk(path.join(current, entry.name), child);
-      else found.set(child, sha256(fs.readFileSync(path.join(current, entry.name))));
+      const absolute = path.join(current, entry.name);
+      if (entry.isSymbolicLink()) throw new Error(`package contains a symlink: ${child}`);
+      const skip = ignored || isTransientEntry(entry.name, entry);
+      if (entry.isDirectory()) walk(absolute, child, skip);
+      else if (!skip) {
+        if (!entry.isFile()) throw new Error(`package contains an unsupported entry: ${child}`);
+        found.set(child, sha256(fs.readFileSync(absolute)));
+      }
     }
   };
-  walk(directory, '');
+  walk(directory, '', false);
   return found;
 }
 
 function driftedFiles(expectedRoot, actualRoot) {
-  const expected = listDirectory(expectedRoot);
-  const actual = fs.existsSync(actualRoot) ? listDirectory(actualRoot) : new Map();
+  const expected = expectedRoot instanceof Map
+    ? new Map([...expectedRoot].map(([relative, file]) => [relative, sha256(file.content)]))
+    : listDirectory(expectedRoot);
+  const actual = listDirectory(actualRoot);
   const drift = [];
   for (const [relative, digest] of expected) {
     if (!actual.has(relative)) drift.push(`missing: ${relative}`);
     else if (actual.get(relative) !== digest) drift.push(`changed: ${relative}`);
   }
-  for (const relative of actual.keys()) if (!expected.has(relative)) drift.push(`extra: ${relative}`);
+  const parents = new Set();
+  for (const relative of expected.keys()) {
+    let parent = path.posix.dirname(relative);
+    while (parent !== '.' && !parents.has(parent)) {
+      parents.add(parent);
+      parent = path.posix.dirname(parent);
+    }
+  }
+  for (const [relative, digest] of actual) {
+    if (digest === null && parents.has(relative)) continue;
+    if (!expected.has(relative)) drift.push(`extra: ${relative}`);
+  }
   return drift.sort();
 }
 
-function treeDrift(expectedRoot, actualRoot) {
-  if (fs.existsSync(actualRoot) && fingerprint(expectedRoot) === fingerprint(actualRoot)) return [];
-  return driftedFiles(expectedRoot, actualRoot);
-}
-
 function check({ root = ROOT, out = DEFAULT_OUTPUT, stacksOut = path.join(path.dirname(path.resolve(out)), 'stacks') } = {}) {
-  const temporary = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-portable-core-check-'));
-  try {
-    const expectedPlugin = path.join(temporary, 'plugin');
-    const expectedStacks = path.join(temporary, 'stacks');
-    publish({ root, out: expectedPlugin });
-    publishStacks({ root, out: expectedStacks });
-    const drift = treeDrift(expectedPlugin, path.resolve(out));
-    const stacksDrift = treeDrift(expectedStacks, path.resolve(stacksOut));
-    return { ok: drift.length === 0 && stacksDrift.length === 0, drift, stacksDrift };
-  } finally {
-    fs.rmSync(temporary, { recursive: true, force: true });
-  }
+  const drift = driftedFiles(buildPackageFiles({ root }), path.resolve(out));
+  const stacksDrift = driftedFiles(buildStacksFiles({ root }), path.resolve(stacksOut));
+  return { ok: drift.length === 0 && stacksDrift.length === 0, drift, stacksDrift };
 }
 
 const HELP = [

@@ -23,7 +23,7 @@
 // Usage:
 //   node scripts/ci/validate-agent-guidance.js [--root <dir>] [--check-commits <range>]
 
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, execFile, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -121,14 +121,28 @@ function collectAnchors(markdownText) {
   return anchors;
 }
 
-function checkRootGuidance(root, { maxRootLines = MAX_ROOT_GUIDANCE_LINES } = {}) {
+function readCache() {
+  function memoize(load) {
+    const values = new Map();
+    return (file) => {
+      if (!values.has(file)) values.set(file, load(file));
+      return values.get(file);
+    };
+  }
+  return {
+    read: memoize((file) => fs.readFileSync(file, 'utf8')),
+    list: memoize((dir) => fs.readdirSync(dir, { withFileTypes: true })),
+  };
+}
+
+function checkRootGuidance(root, { maxRootLines = MAX_ROOT_GUIDANCE_LINES } = {}, cache = readCache()) {
   const errors = [];
   const agentsPath = path.join(root, 'AGENTS.md');
   if (!fs.existsSync(agentsPath)) {
     errors.push('AGENTS.md: root guidance entrypoint is missing');
     return errors;
   }
-  const content = fs.readFileSync(agentsPath, 'utf8');
+  const content = cache.read(agentsPath);
   const nonGitNexus = stripGitNexusBlock(content).trim();
   const lineCount = nonGitNexus ? nonGitNexus.split(/\r?\n/).length : 0;
   if (lineCount > maxRootLines) {
@@ -155,7 +169,7 @@ function checkRootGuidance(root, { maxRootLines = MAX_ROOT_GUIDANCE_LINES } = {}
   return errors;
 }
 
-function collectGuidanceDocs(root) {
+function collectGuidanceDocs(root, cache) {
   const rels = [];
   for (const file of ['AGENTS.md', 'docs/README.md', 'codex/guidance.md']) {
     if (fs.existsSync(path.join(root, file))) rels.push(file);
@@ -163,7 +177,7 @@ function collectGuidanceDocs(root) {
   for (const dir of ['docs/agent-guidance', 'docs/contracts', 'rules']) {
     const absDir = path.join(root, dir);
     if (!fs.existsSync(absDir)) continue;
-    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+    for (const entry of cache.list(absDir)) {
       if (entry.isFile() && entry.name.endsWith('.md')) {
         rels.push(`${dir}/${entry.name}`);
       }
@@ -172,21 +186,21 @@ function collectGuidanceDocs(root) {
   return rels.sort();
 }
 
-function checkGuidanceLinks(root) {
+function checkGuidanceLinks(root, cache = readCache()) {
   const errors = [];
   const anchorCache = new Map();
-  const docs = collectGuidanceDocs(root);
+  const docs = collectGuidanceDocs(root, cache);
 
   const getAnchors = (absPath) => {
     if (!anchorCache.has(absPath)) {
-      anchorCache.set(absPath, collectAnchors(fs.readFileSync(absPath, 'utf8')));
+      anchorCache.set(absPath, collectAnchors(cache.read(absPath)));
     }
     return anchorCache.get(absPath);
   };
 
   for (const relFile of docs) {
     const absFile = path.join(root, relFile);
-    const cleaned = stripFencedCodeAndInlineCode(fs.readFileSync(absFile, 'utf8'));
+    const cleaned = stripFencedCodeAndInlineCode(cache.read(absFile));
     const lines = cleaned.split(/\r?\n/);
     lines.forEach((line, idx) => {
       for (const match of line.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
@@ -312,11 +326,11 @@ function frontmatterOf(text) {
   return match ? match[1] : '';
 }
 
-function checkModelTierTable(root) {
+function checkModelTierTable(root, cache = readCache()) {
   const errors = [];
   const tablePath = path.join(root, 'rules', 'model-economics.md');
   if (!fs.existsSync(tablePath)) return errors;
-  const lines = fs.readFileSync(tablePath, 'utf8').split(/\r?\n/);
+  const lines = cache.read(tablePath).split(/\r?\n/);
   lines.forEach((line, idx) => {
     const row = /^\|([^|]+)\|\s*([a-z]+)\s*@\s*([a-z]+)\s*\|/.exec(line);
     if (!row) return;
@@ -324,7 +338,7 @@ function checkModelTierTable(root) {
     for (const [, role] of row[1].matchAll(/`([^`]+)`/g)) {
       const agentPath = path.join(root, 'agents', `${role}.md`);
       if (!fs.existsSync(agentPath)) continue;
-      const frontmatter = frontmatterOf(fs.readFileSync(agentPath, 'utf8'));
+      const frontmatter = frontmatterOf(cache.read(agentPath));
       const model = /^model:\s*(\S+)/m.exec(frontmatter)?.[1];
       const effort = /^effort:\s*(\S+)/m.exec(frontmatter)?.[1];
       const actual = `${model} @ ${effort}`;
@@ -339,14 +353,14 @@ function checkModelTierTable(root) {
 const NUMBERED_REFERENCE_DIRS = Object.freeze(['scripts/hooks', 'hooks', 'rules', 'skills', 'agents']);
 const NUMBERED_REFERENCE_EXTENSIONS = Object.freeze(['.md', '.sh', '.js', '.json', '.toml', '.yaml', '.yml', '.txt', '.py']);
 
-function collectTextFiles(root, relDir, files = []) {
+function collectTextFiles(root, relDir, cache, files = []) {
   const absDir = path.join(root, relDir);
   if (!fs.existsSync(absDir)) return files;
-  for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+  for (const entry of cache.list(absDir)) {
     if (entry.name === 'node_modules' || entry.name === '.git') continue;
     const rel = `${relDir}/${entry.name}`;
     if (entry.isDirectory()) {
-      collectTextFiles(root, rel, files);
+      collectTextFiles(root, rel, cache, files);
     } else if (entry.isFile() && NUMBERED_REFERENCE_EXTENSIONS.includes(path.extname(entry.name))) {
       files.push(rel);
     }
@@ -354,18 +368,18 @@ function collectTextFiles(root, relDir, files = []) {
   return files;
 }
 
-function checkNumberedRuleReferences(root) {
+function checkNumberedRuleReferences(root, cache = readCache()) {
   const errors = [];
   const rulesDir = path.join(root, 'rules');
   if (!fs.existsSync(rulesDir)) return errors;
-  const names = fs.readdirSync(rulesDir)
+  const names = cache.list(rulesDir).map((entry) => entry.name)
     .filter((name) => name.endsWith('.md'))
     .map((name) => name.slice(0, -3).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (names.length === 0) return errors;
   const pattern = new RegExp(`(?:${names.join('|')})(?:\\.md)?\`?\\s+rule\\s+\\d+`, 'i');
   for (const dir of NUMBERED_REFERENCE_DIRS) {
-    for (const rel of collectTextFiles(root, dir)) {
-      fs.readFileSync(path.join(root, rel), 'utf8').split(/\r?\n/).forEach((line, idx) => {
+    for (const rel of collectTextFiles(root, dir, cache)) {
+      cache.read(path.join(root, rel)).split(/\r?\n/).forEach((line, idx) => {
         const match = pattern.exec(line);
         if (match) {
           errors.push(`${rel}:${idx + 1}: numbered rule reference '${match[0]}' drifts when rules are reordered; cite the rule title instead of its number`);
@@ -376,52 +390,87 @@ function checkNumberedRuleReferences(root) {
   return errors;
 }
 
-function checkHelpClaims(root) {
-  const errors = [];
-  const verdicts = new Map();
-  const helpExitsZero = (scriptRel) => {
-    if (!verdicts.has(scriptRel)) {
-      const result = spawnSync(process.execPath, [path.join(root, scriptRel), '--help'], {
-        cwd: root,
-        encoding: 'utf8',
-        timeout: 15000,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      verdicts.set(scriptRel, result.status === 0);
-    }
-    return verdicts.get(scriptRel);
-  };
+function helpClaims(root, cache) {
+  const claims = [];
   for (const dir of ['rules', 'docs', 'skills']) {
-    for (const rel of collectTextFiles(root, dir).filter((file) => file.endsWith('.md'))) {
-      fs.readFileSync(path.join(root, rel), 'utf8').split(/\r?\n/).forEach((line, idx) => {
+    for (const rel of collectTextFiles(root, dir, cache).filter((file) => file.endsWith('.md'))) {
+      cache.read(path.join(root, rel)).split(/\r?\n/).forEach((line, idx) => {
         const helpAt = line.indexOf('--help');
         if (helpAt < 0) return;
         const scripts = [...line.slice(0, helpAt).matchAll(/[A-Za-z0-9_./-]+\.js\b/g)];
         if (scripts.length === 0) return;
         const scriptRel = scripts[scripts.length - 1][0];
-        if (!fs.existsSync(path.join(root, scriptRel)) || helpExitsZero(scriptRel)) return;
-        errors.push(`${rel}:${idx + 1}: doc claims '${scriptRel} --help' but it exits non-zero; add a --help that exits 0 or remove the claim`);
+        if (!fs.existsSync(path.join(root, scriptRel))) return;
+        claims.push({ scriptRel, message: `${rel}:${idx + 1}: doc claims '${scriptRel} --help' but it exits non-zero; add a --help that exits 0 or remove the claim` });
       });
     }
   }
-  return errors;
+  return claims;
 }
 
-function validateRepo(root = ROOT, options = {}) {
-  const linkCheck = checkGuidanceLinks(root);
+function claimErrors(claims, verdicts) {
+  return claims.filter(({ scriptRel }) => !verdicts.get(scriptRel)).map(({ message }) => message);
+}
+
+function checkHelpClaims(root, cache = readCache()) {
+  const claims = helpClaims(root, cache);
+  const verdicts = new Map();
+  for (const { scriptRel } of claims) {
+    if (verdicts.has(scriptRel)) continue;
+    const result = spawnSync(process.execPath, [path.join(root, scriptRel), '--help'], {
+      cwd: root, timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    verdicts.set(scriptRel, result.status === 0);
+  }
+  return claimErrors(claims, verdicts);
+}
+
+function probeHelp(scriptRel, root) {
+  return new Promise((resolve) => {
+    const child = execFile(process.execPath, [path.join(root, scriptRel), '--help'],
+      { cwd: root, timeout: 15000 }, (error) => resolve(!error));
+    child.stdin?.end();
+  });
+}
+
+async function checkHelpClaimsAsync(root, probe = probeHelp, cache = readCache()) {
+  const claims = helpClaims(root, cache);
+  const scripts = new Set(claims.map(({ scriptRel }) => scriptRel));
+  const pending = scripts.values();
+  const verdicts = new Map();
+  async function worker() {
+    for (const script of pending) verdicts.set(script, await probe(script, root));
+  }
+  await Promise.all(Array.from({ length: Math.min(4, scripts.size) }, worker));
+  return claimErrors(claims, verdicts);
+}
+
+function repoChecks(root, options, cache) {
+  const linkCheck = checkGuidanceLinks(root, cache);
   const errors = [
-    ...checkRootGuidance(root, options),
+    ...checkRootGuidance(root, options, cache),
     ...linkCheck.errors,
     ...checkNoTrackedSuperpowers(root),
     ...checkInstallerTestClassification(root),
-    ...checkModelTierTable(root),
-    ...checkNumberedRuleReferences(root),
-    ...checkHelpClaims(root),
+    ...checkModelTierTable(root, cache),
+    ...checkNumberedRuleReferences(root, cache),
   ];
-  if (options.commitRange) {
-    errors.push(...checkCommitRange(root, options.commitRange));
-  }
-  return { checkedDocs: linkCheck.checkedDocs, errors };
+  return (helpErrors) => ({
+    checkedDocs: linkCheck.checkedDocs,
+    errors: [...errors, ...helpErrors, ...(options.commitRange ? checkCommitRange(root, options.commitRange) : [])],
+  });
+}
+
+function validateRepo(root = ROOT, options = {}) {
+  const cache = readCache();
+  const finish = repoChecks(root, options, cache);
+  return finish(checkHelpClaims(root, cache));
+}
+
+async function validateRepoAsync(root = ROOT, options = {}) {
+  const cache = readCache();
+  const finish = repoChecks(root, options, cache);
+  return finish(await checkHelpClaimsAsync(root, probeHelp, cache));
 }
 
 function parseArgs(argv) {
@@ -440,10 +489,10 @@ function parseArgs(argv) {
   return opts;
 }
 
-if (require.main === module) {
+async function main() {
   try {
     const opts = parseArgs(process.argv.slice(2));
-    const result = validateRepo(opts.root, { commitRange: opts.commitRange });
+    const result = await validateRepoAsync(opts.root, { commitRange: opts.commitRange });
     for (const error of result.errors) console.error(`FAIL [validate-agent-guidance]: ${error}`);
     if (result.errors.length) {
       process.exitCode = 1;
@@ -456,7 +505,11 @@ if (require.main === module) {
   }
 }
 
+if (require.main === module) main();
+
 module.exports = {
+  checkHelpClaimsAsync,
+  validateRepoAsync,
   MAX_ROOT_GUIDANCE_LINES,
   checkRootGuidance,
   checkGuidanceLinks,
