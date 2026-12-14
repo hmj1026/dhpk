@@ -154,7 +154,7 @@ if [[ ! -f "$ROUTE_TABLE" ]]; then
     fi
 elif ! command -v python3 >/dev/null 2>&1; then
     fail "python3 不存在，無法安全校驗 route-table.json（fail closed）"
-elif route_result="$(python3 -I -S - "$ROOT" "$ROUTE_TABLE" "$ERR" <<'PY'
+elif route_result="$(python3 -I -S -c '
 import collections
 import json
 import os
@@ -255,7 +255,8 @@ def validate(rules):
         if count > 1 and ident not in routers:
             report("FAIL", f"route-table 重複 skill target（非預期，考慮合併規則）: {ident} ×{count}")
     if not counts["FAIL"] and prior_errors == "0":
-        report("OK", f"route-table {len(rules)} 條：target 存在、pattern 可編譯、無非預期重複（dup-whitelist: {' '.join(routers)}）")
+        whitelist = " ".join(routers)
+        report("OK", f"route-table {len(rules)} 條：target 存在、pattern 可編譯、無非預期重複（dup-whitelist: {whitelist}）")
 
 
 table = load_object(route_path)
@@ -270,8 +271,7 @@ if not counts["FAIL"]:
     else:
         report("FAIL", "route-table.json rules 欄位無效（每條 rule 必須有非空 pattern、label、target.kind、target.id）")
 print(counts["FAIL"], counts["WARN"])
-PY
-)"; then
+' "$ROOT" "$ROUTE_TABLE" "$ERR")"; then
     read -r route_errors route_warnings <<< "${route_result##*$'\n'}"
     if [[ "$route_result" == *$'\n'* ]]; then
         printf '%s\n' "${route_result%$'\n'*}"
