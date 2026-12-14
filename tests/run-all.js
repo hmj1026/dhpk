@@ -108,6 +108,9 @@ const TIMEOUT_HINTS = Object.freeze({
   // About 120s of consumer-gate children alone; 180s overran twice under the
   // four-way local portable publish gate for 0.72.0.
   'consumer-gate-cli.test.js': 300000,
+  // About 208s alone at load average 3.6 (2026-12-14); 180s overran twice under the
+  // local SOURCE gate for v0.95.0 and once in the local full run for #1982.
+  'install-consumer-gitignore.test.js': 420000,
   // About 160s alone after #1468: every case spawns the real Bash hooks. 300s overran
   // twice in CI shard 1, next to hook-bypass and the other credential suites, for #1482.
   'credential-read-policy.test.js': 480000,
