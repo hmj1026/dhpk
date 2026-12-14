@@ -111,6 +111,10 @@ function projectSrt(input, present = exists) {
   };
 }
 
+const { projectClaude } = require('./dhpk-project-claude');
+
+const AGENT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 function readJson(name) {
   try {
     if (!fs.lstatSync(name).isFile()) throw new Error();
@@ -120,25 +124,36 @@ function readJson(name) {
   }
 }
 
-function main([target, ...args]) {
-  if (target === 'srt' && args.includes('--write')) throw new Error('project srt does not support --write');
+function parseProjectFlags(target, args) {
+  if (args.includes('--write')) throw new Error(`project ${target} does not support --write`);
   const flags = args[0] === '--print' ? args.slice(1) : args;
-  if (target !== 'srt' || (flags.length && !(flags.length === 2 && flags[0] === '--agent'
-    && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(flags[1])))) {
+  if (flags.length && !(flags.length === 2 && flags[0] === '--agent' && AGENT_NAME_RE.test(flags[1]))) {
+    throw new Error(`usage: dhpk project ${target} [--print] [--agent NAME]`);
+  }
+  return flags;
+}
+
+function main([target, ...args]) {
+  if (target !== 'srt' && target !== 'claude') {
     throw new Error('usage: dhpk project srt [--print] [--agent NAME]');
   }
-  checkDefaults(exists);
+  const flags = parseProjectFlags(target, args);
   const home = os.homedir();
   const workspace = process.cwd();
   const config = process.env.XDG_CONFIG_HOME || path.join(home, '.config');
   if (!path.isAbsolute(config)) throw new Error('XDG_CONFIG_HOME must be absolute');
   const policyFile = path.join(workspace, '.agent-safety.json');
   if (!fs.lstatSync(policyFile).isFile()) throw new Error('expected regular .agent-safety.json');
-  const settings = projectSrt({
+  const inputs = {
     workspace, home, agent: flags[1], policy: readJson(policyFile),
     profile: readJson(path.join(config, 'agent-safety/profile.json')),
-  });
-  process.stdout.write(JSON.stringify(settings, null, 2) + '\n');
+  };
+  if (target === 'srt') {
+    checkDefaults(exists);
+    process.stdout.write(JSON.stringify(projectSrt(inputs), null, 2) + '\n');
+    return;
+  }
+  process.stdout.write(JSON.stringify(projectClaude(inputs), null, 2) + '\n');
 }
 
 if (require.main === module) {

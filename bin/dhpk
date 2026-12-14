@@ -16,6 +16,7 @@ usage() {
   printf '%s\n' 'usage: dhpk <distribution|harness|install|check|project|run> [args...]'
   printf '%s\n' '       dhpk run [--agent NAME] -- <cmd...>'
   printf '%s\n' '       dhpk project srt [--print] [--agent NAME]'
+  printf '%s\n' '       dhpk project claude [--print] [--agent NAME]'
   printf '%s\n' '       dhpk check paths [--workspace DIR] [--history] [--json]'
   printf '%s\n' '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)'
   printf '%s\n' '       dhpk <--version|--help>'
