@@ -113,6 +113,7 @@ function projectSrt(input, present = exists) {
 
 function readJson(name) {
   try {
+    if (!fs.lstatSync(name).isFile()) throw new Error();
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(name)));
   } catch {
     throw new Error('cannot load ' + path.basename(name));

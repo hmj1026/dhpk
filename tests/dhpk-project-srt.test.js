@@ -94,6 +94,19 @@ function printNetwork({ home, workspace }, rule, grant) {
     { cwd: workspace, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
 }
 
+test('CLI refuses a symlinked profile.json without printing settings', () => fixture((paths) => {
+  if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
+    console.log('SKIP profile check because /tmp/claude or /private/tmp/claude exists');
+    return;
+  }
+  fs.mkdirSync(paths.home + '/agent-safety');
+  fs.symlinkSync('../profile-target.json', paths.home + '/agent-safety/profile.json');
+  const result = printNetwork(paths, 'one.test:443', 'one.test:443');
+  assert.notEqual(result.status, 0);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /cannot load profile\.json/);
+}));
+
 test('CLI prints a port shared by policy and profile', () => fixture((paths) => {
   if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
     console.log('SKIP port projection because /tmp/claude or /private/tmp/claude exists');

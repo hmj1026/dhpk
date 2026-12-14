@@ -7,7 +7,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { readFileBounded, readDirectoryEntries } = require('./bounded-filesystem');
+const { createTraversalBudget, readFileBounded, readDirectoryEntries } = require('./bounded-filesystem');
 
 const CODEX_MCP_TOOL_NAMES = Object.freeze([
   'mcp__codex__codex',
@@ -53,39 +53,30 @@ function relativePosix(root, filePath) {
   return path.relative(root, filePath).split(path.sep).join('/');
 }
 
-function walkFiles(dir, predicate = () => true, visited = new Set(), depth = 0, budget = {
-  files: 0,
-  maxFiles: 20000,
-  entries: 0,
-  maxEntries: 40000,
-}) {
+function walkFiles(dir, predicate = () => true, visited = new Set(), depth = 0, budget) {
   if (!fs.existsSync(dir)) return [];
-  if (depth > 64) throw new Error(`maximum inventory directory depth (64) exceeded: ${dir}`);
-  if (!Number.isSafeInteger(budget.entries)) budget.entries = 0;
-  if (!Number.isSafeInteger(budget.maxEntries)) budget.maxEntries = 40000;
-  const realDir = fs.realpathSync(dir);
-  if (visited.has(realDir)) return [];
-  visited.add(realDir);
-  const out = [];
-  const entryBudget = {
-    accountEntry: () => {
-      budget.entries += 1;
-      if (budget.entries > budget.maxEntries) throw new Error(`maximum inventory entry count (${budget.maxEntries}) exceeded: ${dir}`);
-    },
-  };
-  for (const entry of readDirectoryEntries(dir, { budget: entryBudget })) {
-    if (entry.name === '__pycache__' || entry.name.endsWith('.pyc') || entry.name === 'node_modules' || entry.name === '.git') continue;
-    const filePath = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkFiles(filePath, predicate, visited, depth + 1, budget));
-    else if (entry.isFile() && predicate(filePath)) {
-      budget.files += 1;
-      if (budget.files > budget.maxFiles) {
-        throw new Error(`maximum inventory file count (${budget.maxFiles}) exceeded: ${filePath}`);
-      }
-      out.push(filePath);
-    }
+  if (!budget || typeof budget.enterDirectory !== 'function') {
+    budget = createTraversalBudget({ ...budget, label: 'inventory' });
   }
-  return out.sort();
+  const realDir = budget.enterDirectory(dir, depth);
+  try {
+    const out = [];
+    for (const entry of readDirectoryEntries(dir, { budget })) {
+      if (entry.name === '__pycache__' || entry.name.endsWith('.pyc') || entry.name === 'node_modules' || entry.name === '.git') continue;
+      const filePath = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walkFiles(filePath, predicate, visited, depth + 1, budget));
+      else if (entry.isSymbolicLink() && fs.statSync(filePath, { throwIfNoEntry: false })?.isDirectory()) {
+        const target = budget.enterDirectory(filePath, depth + 1);
+        budget.leaveDirectory(target);
+      } else if (entry.isFile() && predicate(filePath)) {
+        budget.accountFile(filePath, fs.lstatSync(filePath));
+        out.push(filePath);
+      }
+    }
+    return out.sort();
+  } finally {
+    budget.leaveDirectory(realDir);
+  }
 }
 
 function listDirectories(dir) {
