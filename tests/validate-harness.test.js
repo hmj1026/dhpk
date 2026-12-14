@@ -319,4 +319,18 @@ test('canonical actions preserve warning counts and earlier failures', () => {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('a clean route section keeps its counters private after an earlier failure', () => {
+  const tmp = createPluginSourceFixture({
+    agentFiles: { 'bad.md': '' },
+    rules: [{ pattern: 'guide|引導', label: 'guide', target: { kind: 'skill', id: 'flow-guide' } }],
+  });
+  try {
+    const res = spawnSync('bash', [SCRIPT], { cwd: tmp, encoding: 'utf8' });
+    assert.strictEqual(res.status, 1);
+    assert.match(res.stdout, /bad\.md 缺 name:/);
+    assert.match(res.stdout, /FAIL: 1 個錯誤 \/ 0 個警告/);
+    assert.doesNotMatch(res.stdout, /^0 0$/m);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 run('validate-harness');

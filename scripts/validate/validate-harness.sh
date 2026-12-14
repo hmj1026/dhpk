@@ -273,7 +273,9 @@ print(counts["FAIL"], counts["WARN"])
 PY
 )"; then
     read -r route_errors route_warnings <<< "${route_result##*$'\n'}"
-    printf '%s\n' "${route_result%$'\n'*}"
+    if [[ "$route_result" == *$'\n'* ]]; then
+        printf '%s\n' "${route_result%$'\n'*}"
+    fi
     ERR=$((ERR + route_errors))
     WARN=$((WARN + route_warnings))
 else
