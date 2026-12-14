@@ -1091,7 +1091,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/payload.sh",
-      "sha256": "a01c497eff18d8421525a1f7ad0b16a749c84d2598c0796cf606ec173bf20fa4"
+      "sha256": "4d7d40c55353e5d8d41a3a044aecf7c40b19817a788fcdc72d78623e03bd8d40"
     },
     {
       "destination": "scripts/hooks/_lib/plugin-root.sh",

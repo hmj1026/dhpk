@@ -55,14 +55,34 @@ except Exception:
     fi
 fi
 
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 PROFILE="$(dhpk_config_profile)"
 
-BRANCH="$(git -C "$ROOT" branch --show-current 2>/dev/null)"
-[ -z "$BRANCH" ] && BRANCH="(detached)"
-
-STAGED="$(git -C "$ROOT" diff --cached --name-only 2>/dev/null | wc -l | tr -d ' ')"
-MODIFIED="$(git -C "$ROOT" diff --name-only 2>/dev/null | wc -l | tr -d ' ')"
+BRANCH="(detached)"
+STAGED=0
+MODIFIED=0
+if _status="$(LC_ALL=C GIT_OPTIONAL_LOCKS=0 git status --porcelain=v1 --branch 2>/dev/null)"; then
+    while IFS= read -r _line; do
+        case "${_line:0:2}" in
+            '##')
+                _head="${_line#\#\# }"
+                _head="${_head#No commits yet on }"
+                _head="${_head#Initial commit on }"
+                if [ "$_head" != "HEAD (no branch)" ]; then
+                    BRANCH="${_head%%...*}"
+                fi
+                ;;
+            ''|'??'|'!!') ;;
+            AU|UD|AA|UU)
+                STAGED=$((STAGED + 1))
+                MODIFIED=$((MODIFIED + 2))
+                ;;
+            *)
+                [ "${_line:0:1}" = ' ' ] || STAGED=$((STAGED + 1))
+                [ "${_line:1:1}" = ' ' ] || MODIFIED=$((MODIFIED + 1))
+                ;;
+        esac
+    done <<< "$_status"
+fi
 
 # Docker (only if containers configured).
 DOCKER_STR=""
@@ -72,10 +92,13 @@ if [ -n "${CLAUDE_PLUGIN_OPTION_DOCKER_CONTAINERS:-}" ] && command -v docker >/d
     _ok=0
     _total=0
     for _c in "${_containers[@]}"; do
-        _c="$(echo "$_c" | xargs)"
+        _c="${_c#"${_c%%[![:space:]]*}"}"
+        _c="${_c%"${_c##*[![:space:]]}"}"
         [ -z "$_c" ] && continue
         _total=$((_total + 1))
-        echo "$NAMES" | grep -q "^${_c}$" && _ok=$((_ok + 1))
+        case $'\n'"$NAMES"$'\n' in
+            *$'\n'"$_c"$'\n'*) _ok=$((_ok + 1)) ;;
+        esac
     done
     if [ "$_total" -gt 0 ]; then
         if [ "$_ok" -eq "$_total" ]; then

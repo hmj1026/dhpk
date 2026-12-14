@@ -810,7 +810,7 @@ test('pre-bash-dispatch maps a crashed or failing child hook to exit 2', () => {
     withCrashingRoot((root) => {
       fs.writeFileSync(path.join(root, 'scripts', 'hooks', child), `#!/usr/bin/env bash\n${body}\n`);
       const res = runHook(path.join(root, 'scripts', 'hooks', 'pre-bash-dispatch.sh'), {
-        payload: { tool_input: { command: 'ls' } }, pluginRoot: root,
+        payload: { tool_input: { command: 'git status' } }, pluginRoot: root,
       });
       expectStatus(res, BLOCK, `${child}: ${body}`);
     });
