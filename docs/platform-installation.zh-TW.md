@@ -604,7 +604,7 @@ Directory submission 在 checkout 外建置。Agent、Cursor 與 AGY package 改
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.94.0 --json
+bin/dhpk distribution build agy-plugin --version=0.95.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1457,7 +1457,7 @@ node scripts/ci/install-agy-plugin.js migrate \
 Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.94.0 --json
+bin/dhpk distribution build agy-plugin --version=0.95.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
