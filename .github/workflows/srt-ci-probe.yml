@@ -1,0 +1,98 @@
+name: srt CI probe
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/srt-ci-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: srt probe on ubuntu-26.04
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: Runner image
+        run: |
+          echo "PROBE runner: PASS $(. /etc/os-release; echo "$PRETTY_NAME") $(uname -r) ImageVersion=${ImageVersion:-unknown}"
+      - name: Install srt
+        id: install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat ripgrep >/tmp/apt.log 2>&1 || tail -n 5 /tmp/apt.log
+          if out=$(sudo npm install -g @anthropic-ai/sandbox-runtime@0.0.83 2>&1) && command -v srt >/dev/null; then
+            echo "PROBE install: PASS $(command -v srt)"
+          else
+            echo "PROBE install: FAIL $(echo "$out" | tail -n 3 | tr '\n' ' ')"
+          fi
+      - name: srt version
+        run: |
+          if v=$(srt --version 2>&1); then echo "PROBE srt-version: PASS $v"
+          else echo "PROBE srt-version: FAIL $(echo "$v" | tail -n 2 | tr '\n' ' ')"; fi
+          echo "npm package: $(npm ls -g --depth=0 2>/dev/null | grep sandbox-runtime)"
+      - name: User namespaces
+        run: |
+          if unshare --user true 2>/tmp/unshare.err; then echo "PROBE userns-unshare: PASS unshare --user true exited 0"
+          else echo "PROBE userns-unshare: FAIL $(tr '\n' ' ' </tmp/unshare.err)"; fi
+          if [ -r /proc/sys/kernel/unprivileged_userns_clone ]; then
+            echo "PROBE userns-clone-sysctl: PASS unprivileged_userns_clone=$(cat /proc/sys/kernel/unprivileged_userns_clone)"
+          else echo "PROBE userns-clone-sysctl: NOT_RUN /proc/sys/kernel/unprivileged_userns_clone absent"; fi
+          if v=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null); then
+            echo "PROBE userns-apparmor-restrict: PASS kernel.apparmor_restrict_unprivileged_userns=$v"
+          else echo "PROBE userns-apparmor-restrict: NOT_RUN kernel.apparmor_restrict_unprivileged_userns absent"; fi
+      - name: AppArmor profile
+        run: |
+          if p=$(sudo cat /sys/kernel/security/apparmor/profiles 2>/dev/null); then
+            if echo "$p" | grep -q 'bwrap-userns-restrict'; then echo "PROBE apparmor-bwrap-profile: PASS bwrap-userns-restrict loaded: $(echo "$p" | grep 'bwrap-userns-restrict' | head -n 1)"
+            else echo "PROBE apparmor-bwrap-profile: PASS bwrap-userns-restrict not loaded"; fi
+          elif command -v aa-status >/dev/null && s=$(sudo aa-status 2>&1); then
+            if echo "$s" | grep -q 'bwrap-userns-restrict'; then echo "PROBE apparmor-bwrap-profile: PASS bwrap-userns-restrict loaded"
+            else echo "PROBE apparmor-bwrap-profile: PASS bwrap-userns-restrict not loaded"; fi
+          else echo "PROBE apparmor-bwrap-profile: NOT_RUN no /sys/kernel/security/apparmor/profiles or aa-status"; fi
+      - name: srt start
+        run: |
+          if out=$(timeout 60 srt -c 'echo srt-started' 2>&1) && echo "$out" | grep -q '^srt-started$'; then
+            echo "PROBE srt-start: PASS trivial command ran under srt"
+          else echo "PROBE srt-start: FAIL $(echo "$out" | tail -n 5 | tr '\n' ' ')"; fi
+          dmesg 2>/dev/null | grep -i 'apparmor.*DENIED' | tail -n 3 | sed 's/^/apparmor-denial: /'
+      - name: Runtime port probe
+        run: |
+          d=$(mktemp -d)
+          cat >"$d/listen.js" <<'EOF'
+          const http = require('node:http');
+          for (const port of process.argv.slice(2)) {
+            http.createServer((q, r) => r.end('ok-' + port)).listen(Number(port), '127.0.0.1');
+          }
+          EOF
+          cat >"$d/probe.sh" <<'EOF'
+          # usage: probe.sh NAME ALLOW_ENTRY URL_PORT EXPECT(connect|block)
+          name=$1; entry=$2; port=$3; expect=$4
+          printf '{"network":{"allowedDomains":["%s"],"deniedDomains":[]},"filesystem":{"denyRead":[],"allowWrite":[],"denyWrite":[]}}\n' "$entry" > "$D/s-$name.json"
+          out=$(timeout 60 srt --settings "$D/s-$name.json" -c "curl -sS --max-time 10 http://localhost:$port/" 2>&1); rc=$?
+          if echo "$out" | grep -q "^ok-$port$"; then got=connect; else got=block; fi
+          if [ "$got" = "$expect" ]; then echo "PROBE $name: PASS allow=$entry port=$port got=$got"
+          else echo "PROBE $name: FAIL allow=$entry port=$port expected=$expect got=$got rc=$rc out=$(echo "$out" | tail -n 3 | tr '\n' ' ')"; fi
+          EOF
+          A=18081; B=18082
+          node "$d/listen.js" $A $B & lp=$!
+          sleep 1
+          if curl -sS --max-time 5 "http://127.0.0.1:$A/" | grep -q "^ok-$A$" && curl -sS --max-time 5 "http://127.0.0.1:$B/" | grep -q "^ok-$B$"; then
+            echo "PROBE port-listeners: PASS local listeners on $A and $B reachable outside srt"
+          else echo "PROBE port-listeners: FAIL listeners not reachable outside srt"; fi
+          export D=$d
+          bash "$d/probe.sh" port-allowed "localhost:$A" $A connect
+          bash "$d/probe.sh" port-other "localhost:$A" $B block
+          bash "$d/probe.sh" port-malformed "localhost:notaport" $A block
+          kill $lp 2>/dev/null
+          true
