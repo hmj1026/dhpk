@@ -839,10 +839,6 @@
       "sha256": "48168ff3e8b0c1fceca2a022a7f6cb25ca267dceba19ddf86d1e799813a17b95"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/lib/ci-runner-recovery.js",
-      "sha256": "dc59c460331c53dab32005695609e4bd6c38ed72b52c9ba855463cffd4f30539"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
       "sha256": "77d6790a53d57004843bcbf0ca17e1335a169bcb1057f47227c55173b9cefbd5"
     },
@@ -917,10 +913,6 @@
     {
       "path": "com.anthropic.claude-code/scripts/lib/internal-runtime-skills.js",
       "sha256": "2ab1a017f2ae053fccc0ea002630adafa34d22c4d9bc39315b776a48bae58dfb"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/lib/on-demand-packages.js",
-      "sha256": "271d73c7a75ee1ea2688b24f2306ad4001d1fe98365f1db3e6bcb50c9429aa69"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/package-root.js",
