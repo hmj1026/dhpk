@@ -851,6 +851,10 @@
       "sha256": "baf314fa59ad6ab8146bc69873101fdf0ef3f469933b6d120eed8c8171341ef3"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/lib/dhpk-project-codex.js",
+      "sha256": "a8efc9d4463d5b215dc891a13fdb55548e8b08010586feb1858e36d9685a9bbd"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-capability-evidence.js",
       "sha256": "b661f77a76c6f5796804228b170003b9d35efd8b5fd4b45ed089e3e2071ac6f1"
     },
