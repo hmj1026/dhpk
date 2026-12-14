@@ -9,13 +9,13 @@ check has not been observed.
 
 | Host | Version and environment | Status | Evidence and limits |
 |---|---|---|---|
-| Anthropic sandbox-runtime (`srt`) | 0.0.83 on WSL2, Linux 6.18.33.2 x86_64, uid 1000, Node 26.15.0 | Runtime probes completed. CI is `NOT_RUN`. | See the r1 and r2 observations below. |
+| Anthropic sandbox-runtime (`srt`) | 0.0.83 on WSL2, Linux 6.18.33.2 x86_64, uid 1000, Node 26.15.0; CI job `ubuntu-26.04` | WSL2 runtime probes completed. CI: srt did not start. | WSL2: see below. CI: [run 49254996345](https://github.com/hmj1026/dhpk/actions/runs/49254996345) (`runs-on: ubuntu-26.04`). User namespaces available (`unshare --user` exited 0). `kernel.apparmor_restrict_unprivileged_userns=1`. `bwrap-userns-restrict` not loaded. Start error quoted below. Runtime port probe `NOT_RUN`. |
 | Claude Code | Not tested for this projection | Not projected yet | Its documented settings include `sandbox.filesystem.denyRead`, `denyWrite`, `sandbox.credentials.files` deny entries, `permissions.deny` `Read(...)` rules, and `sandbox.failIfUnavailable`. No projected configuration or runtime result is claimed here. |
 | Codex | Codex 0.177.3 was used for an earlier canary observation | Not projected yet | The canary read was denied under a permissions profile. This does not verify a dhpk-generated projection. |
 | Cursor | The real CLI was unavailable during the earlier investigation | Not projected yet | The available brief records write and network configuration only, with no read-deny control. Read masking would need `srt` or a container. |
 | AGY | AGY 1.5.30 was used for an earlier canary observation | Not projected yet; projection held | The canary read passed with `--sandbox`. The earlier brief held projection pending review of the permission documentation. |
 
-The srt CI result remains `NOT_RUN` for every probe row. The probes do not
+The ubuntu-26.04 CI observation is in the section below. These probes do not
 establish behavior on macOS, native Linux, or other srt versions.
 
 ## srt translation and limits
@@ -47,7 +47,7 @@ pairs allow them. srt allows the union of these entries.
 Port enforcement was verified only in the srt 0.0.83 source.
 See `dist/sandbox/domain-pattern.js` lines 38-69 and 133-136 for parsing and
 validation, lines 186-191 for matching, and `dist/sandbox/sandbox-manager.js`
-lines 546-550 for the allow check. The runtime port probe is `NOT_RUN`.
+lines 546-550 for the allow check. On ubuntu-26.04 CI ([run 49254996345](https://github.com/hmj1026/dhpk/actions/runs/49254996345)) the runtime port probe is `NOT_RUN` because srt did not start: `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`.
 
 A writable outside mount also exposes its
 contents, so the entire mount must be readable under the effective policy.
@@ -91,8 +91,8 @@ trusted PATH. From the root of an independent clone, use
 and are refused. For example, run `dhpk run -- claude` with the host's own
 sandbox off. Nesting another sandbox may require `allowNestedUserNamespaces`,
 which weakens isolation and is never enabled by this launcher. Use a
-devcontainer or Docker sbx for stronger isolation. Host nesting and CI
-runtime probes remain `NOT_RUN`.
+devcontainer or Docker sbx for stronger isolation. Host nesting remains
+`NOT_RUN`. CI port enforcement is recorded in the ubuntu-26.04 section.
 
 The launcher requires `dhpk check paths` to return zero. Both protected
 matches (1) and incomplete scans (2) prevent launch. HEAD supplies inventory
@@ -116,6 +116,30 @@ toolchain, profile and state directories under trusted control.
 On WSL2, `srt --settings FILE -- bash -c SCRIPT test -- 'two words' ''`
 preserved the child `-c`, literal `--`, space and empty argument and returned
 37 when the script exited 37. dhpk passes an argument array directly to srt.
+
+## Recorded ubuntu-26.04 CI observations
+
+GitHub Actions [run 49254996345](https://github.com/hmj1026/dhpk/actions/runs/49254996345), job `srt probe on ubuntu-26.04`, `runs-on: ubuntu-26.04`, head `d7f9f228`, 2026-12-14.
+
+```
+PROBE runner: PASS Ubuntu 26.04.1 LTS 7.0.0-1020-azure ImageVersion=20261129.15.1
+PROBE install: PASS /usr/local/bin/srt
+PROBE srt-version: PASS 0.0.83
+PROBE userns-unshare: PASS unshare --user true exited 0
+PROBE userns-clone-sysctl: PASS unprivileged_userns_clone=1
+PROBE userns-apparmor-restrict: PASS kernel.apparmor_restrict_unprivileged_userns=1
+PROBE apparmor-bwrap-profile: PASS bwrap-userns-restrict not loaded
+PROBE srt-start: FAIL apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+PROBE port-listeners: PASS local listeners on 18081 and 18082 reachable outside srt
+PROBE port-allowed: FAIL allow=localhost:18081 port=18081 expected=connect got=block rc=1 out=apply-seccomp: write /proc/self/setgroups (...): Permission denied
+PROBE port-other: PASS allow=localhost:18081 port=18082 got=block
+PROBE port-malformed: PASS allow=localhost:notaport port=18081 got=block
+```
+
+srt did not start on this image. The runtime port probe is `NOT_RUN` with the
+`srt-start` error above. Later probe workflow revisions print
+`PROBE port-*: NOT_RUN srt did not start` when `srt-start` fails instead of
+reporting port outcomes from a failed launch.
 
 ## Recorded WSL2 observations
 

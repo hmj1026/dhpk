@@ -61,12 +61,19 @@ jobs:
             else echo "PROBE apparmor-bwrap-profile: PASS bwrap-userns-restrict not loaded"; fi
           else echo "PROBE apparmor-bwrap-profile: NOT_RUN no /sys/kernel/security/apparmor/profiles or aa-status"; fi
       - name: srt start
+        id: srtstart
         run: |
           if out=$(timeout 60 srt -c 'echo srt-started' 2>&1) && echo "$out" | grep -q '^srt-started$'; then
             echo "PROBE srt-start: PASS trivial command ran under srt"
-          else echo "PROBE srt-start: FAIL $(echo "$out" | tail -n 5 | tr '\n' ' ')"; fi
+            echo "started=1" >>"$GITHUB_OUTPUT"
+          else
+            echo "PROBE srt-start: FAIL $(echo "$out" | tail -n 5 | tr '\n' ' ')"
+            echo "started=0" >>"$GITHUB_OUTPUT"
+          fi
           dmesg 2>/dev/null | grep -i 'apparmor.*DENIED' | tail -n 3 | sed 's/^/apparmor-denial: /'
       - name: Runtime port probe
+        env:
+          SRT_STARTED: ${{ steps.srtstart.outputs.started }}
         run: |
           d=$(mktemp -d)
           cat >"$d/listen.js" <<'EOF'
@@ -91,8 +98,14 @@ jobs:
             echo "PROBE port-listeners: PASS local listeners on $A and $B reachable outside srt"
           else echo "PROBE port-listeners: FAIL listeners not reachable outside srt"; fi
           export D=$d
-          bash "$d/probe.sh" port-allowed "localhost:$A" $A connect
-          bash "$d/probe.sh" port-other "localhost:$A" $B block
-          bash "$d/probe.sh" port-malformed "localhost:notaport" $A block
+          if [ "$SRT_STARTED" = "1" ]; then
+            bash "$d/probe.sh" port-allowed "localhost:$A" $A connect
+            bash "$d/probe.sh" port-other "localhost:$A" $B block
+            bash "$d/probe.sh" port-malformed "localhost:notaport" $A block
+          else
+            for name in port-allowed port-other port-malformed; do
+              echo "PROBE $name: NOT_RUN srt did not start"
+            done
+          fi
           kill $lp 2>/dev/null
           true
