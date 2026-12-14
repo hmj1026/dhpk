@@ -117,11 +117,14 @@ function projectCodex(input) {
   const matches = scanWorkspace(workspace, (name) => matchesProtectedPath(policy, name));
   for (const name of unique([...literalRelatives, ...matches])) literalRelatives.add(name);
 
+  const workspaceWritable = policy.writable.includes('**');
+  const policyFile = path.join(workspace, '.agent-safety.json');
   const grants = { ':minimal': 'read' };
   for (const name of allowRead) {
-    if (name === workspace) grants[name] = 'write';
+    if (name === workspace) grants[name] = workspaceWritable ? 'write' : 'read';
     else grants[name] = 'read';
   }
+  if (workspaceWritable) grants[policyFile] = 'read';
 
   const denies = {};
   for (const name of [...literalRelatives].sort()) denies[path.join(workspace, name)] = 'deny';

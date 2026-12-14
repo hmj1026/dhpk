@@ -75,6 +75,15 @@ test('grants allowRead roots as read and refuses narrowed writable patterns', ()
   assert.throws(() => project({ policy: { ...policy, writable: ['src/**'] } }), /codex cannot narrow writable src\/\*\*/);
 }));
 
+test('grants workspace read when writable is empty and read-only policy file carve-out when writable is **', () => fixture(({ project, workspace }) => {
+  const readOnly = project({ policy: { ...policy, writable: [] } });
+  assert.strictEqual(readOnly.filesystem.grants[workspace], 'read');
+  const policyFile = path.join(workspace, '.agent-safety.json');
+  const writable = project();
+  assert.strictEqual(writable.filesystem.grants[workspace], 'write');
+  assert.strictEqual(writable.filesystem.grants[policyFile], 'read');
+}));
+
 test('maps workspace-root globs and refuses patterns codex cannot express', () => fixture(({ project }) => {
   const globbed = project({ policy: { ...policy, protected: ['**/*.pem', 'locked'] } });
   assert.strictEqual(globbed.workspace_roots['**/*.pem'], 'none');

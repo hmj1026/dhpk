@@ -27,9 +27,11 @@ profile at `$XDG_CONFIG_HOME/agent-safety/profile.json`, falling back to
 
 The projector sets `default_permissions` to `dhpk-agent-safety`,
 `permissions.dhpk-agent-safety.filesystem.":minimal"` to `"read"`, each srt-style
-`allowRead` root to `"read"`, the workspace to `"write"` when every writable entry
-is `**` (otherwise it refuses narrowed writable patterns by name), and `"deny"`
-for each literal protected path. Workspace-root globs use
+`allowRead` root to `"read"`, the workspace to `"write"` only when `writable`
+contains `**`, to `"read"` when `writable` is empty, and refuses narrowed
+writable patterns by name otherwise. When the workspace is writable it also maps
+`"<workspace>/.agent-safety.json"` to `"read"`. Literal protected paths map to
+`"deny"`. Workspace-root globs use
 `permissions.dhpk-agent-safety.filesystem.":workspace_roots"` with `"none"`.
 It refuses projection when the Codex `packages` install directory is not covered
 by the effective `allowRead` roots. It does not emit `deny_read`.
@@ -44,7 +46,11 @@ host install. With `profile.runtimeRead` granting `/usr`, `/bin`, and the host
 `CODEX_HOME=<worktree-codex-home> codex sandbox -P dhpk-agent-safety -C <workspace> -- cat locked`
 
 printed `cat: locked: Permission denied` and exited 1. The control
-`... -- cat allowed.txt` printed `allowed` and exited 0.
+`... -- cat allowed.txt` printed `allowed` and exited 0. With the same profile,
+`... -- cat .agent-safety.json` exited 0 and
+`... -- sh -c 'echo x >> .agent-safety.json'` printed
+`cannot create .agent-safety.json: Read-only file system` and exited 2, so the
+policy file uses a nested `"read"` grant under the writable workspace root.
 
 ## srt translation and limits
 

@@ -8,6 +8,7 @@ const {
   allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin,
 } = require('./agent-safety-policy');
 const { scanWorkspace } = require('./dhpk-check-paths');
+const { projectCodex, formatCodexProfile } = require('./dhpk-project-codex');
 
 const implicitTmp = ['/tmp/claude', '/private/tmp/claude'];
 const literal = (path) => ({ path, literal: true });
@@ -112,7 +113,6 @@ function projectSrt(input, present = exists) {
 }
 
 const { projectClaude } = require('./dhpk-project-claude');
-const { projectCodex, formatCodexProfile } = require('./dhpk-project-codex');
 
 function readJson(name) {
   try {
