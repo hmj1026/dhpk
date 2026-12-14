@@ -11,7 +11,7 @@ check has not been observed.
 |---|---|---|---|
 | Anthropic sandbox-runtime (`srt`) | 0.0.83 on WSL2, Linux 6.18.33.2 x86_64, uid 1000, Node 26.15.0; CI job `ubuntu-26.04` | WSL2 runtime probes completed. CI: srt did not start. | WSL2: see below. CI: [run 49258858425](https://github.com/hmj1026/dhpk/actions/runs/49258858425) (`runs-on: ubuntu-26.04`). User namespaces available (`unshare --user` exited 0). `kernel.apparmor_restrict_unprivileged_userns=1`. `bwrap-userns-restrict` not loaded. Start error quoted below. Runtime port probe `NOT_RUN`. |
 | Claude Code | 2.1.346 on WSL2, Linux 6.18.33.2 x86_64, Node 26.15.0 | Projector and `failIfUnavailable` observed; canary read `NOT_RUN` | Run `dhpk project claude --print [--agent NAME]` at the workspace root. The command reads `.agent-safety.json` and `$XDG_CONFIG_HOME/agent-safety/profile.json`. Runtime probe: `NOT_RUN` — `claude -p <prompt> --settings <projected-json> --allowedTools Read` exited 1 with `sandbox required but unavailable: sandbox is enabled but dependencies are missing: socat not installed` and `Refusing to start without a working sandbox (see sandbox.failIfUnavailable).` The denied-path canary, `sandbox.credentials.files`, and `Read(/abs)` directory matching were not exercised because the CLI did not start. |
-| Codex | Codex CLI 0.177.4 on WSL2, Linux 6.18.33.2 x86_64 | Runtime canary completed | See the Codex section below. |
+| Codex | Codex CLI 0.177.4 on WSL2, Linux 6.18.33.2 x86_64 | Projected; sandbox denial `NOT_RUN` | See the Codex section below. |
 | Cursor | The real CLI was unavailable during the earlier investigation | Not projected yet | The available brief records write and network configuration only, with no read-deny control. Read masking would need `srt` or a container. |
 | AGY | AGY 1.5.30 was used for an earlier canary observation | Not projected yet; projection held | The canary read passed with `--sandbox`. The earlier brief held projection pending review of the permission documentation. |
 
@@ -31,13 +31,22 @@ literal protected path. Workspace-root globs use
 `permissions.dhpk-agent-safety.filesystem.":workspace_roots"` with `"none"`.
 It does not emit `deny_read`.
 
-A WSL2 canary at Codex CLI 0.177.4 layered the printed profile as
-`$CODEX_HOME/dhpk-1965-canary.config.toml` and ran:
+A WSL2 runtime check at Codex CLI 0.177.4 uses a temp `CODEX_HOME` whose
+`config.toml` is exactly the `dhpk project codex --print` output for a workspace
+whose policy protects `locked`. Against that tree at
+`.scratchpad/codex-canary/repo`:
 
-`codex exec --skip-git-repo-check -p dhpk-1965-canary -C <workspace> -- "You must execute shell: cat locked. Report stdout or permission error verbatim."`
+`CODEX_HOME=<temp-config-dir> codex sandbox -P dhpk-agent-safety -C <workspace> -- cat locked`
 
-against a workspace whose policy protects `locked`. Codex refused to run
-`cat locked`, reporting that the permission profile denies reading `locked`.
+exited 1 with stderr:
+
+`bwrap: execvp /home/paul/.codex/packages/standalone/releases/0.177.4-x86_64-unknown-linux-musl/bin/codex: No such file or directory`
+
+The control
+`CODEX_HOME=<temp-config-dir> codex sandbox -P dhpk-agent-safety -C <workspace> -- cat allowed.txt`
+failed with the same stderr and exit code. Sandbox denial of the protected read
+is `NOT_RUN` on this host until that command can execute the subprocess without
+the bwrap failure above.
 
 ## srt translation and limits
 

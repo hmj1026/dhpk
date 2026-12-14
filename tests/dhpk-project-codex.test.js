@@ -8,7 +8,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'dhpk');
-const { PROFILE } = require('../scripts/lib/dhpk-project-srt');
+const { PROFILE } = require('../scripts/lib/dhpk-project-codex');
 const policy = { version: 1, protected: ['locked', 'future'], writable: ['**'],
   read: ['~/shared/**'], network: ['ONE.test'], env: [], capabilities: ['build'] };
 const profile = { version: 1, runtimeRead: ['/usr'], network: ['one.test'], env: [],
@@ -21,7 +21,7 @@ function fixture(callback) {
     fs.mkdirSync(workspace);
     fs.writeFileSync(path.join(workspace, 'locked'), 'synthetic');
     const project = (changes = {}) =>
-      require('../scripts/lib/dhpk-project-srt').projectCodex({
+      require('../scripts/lib/dhpk-project-codex').projectCodex({
         workspace, home, policy, profile, agent: 'a', ...changes,
       });
     callback({ project, home, workspace });
@@ -38,7 +38,7 @@ function cli(args, home, workspace) {
 }
 
 function formatToml(value) {
-  return require('../scripts/lib/dhpk-project-srt').formatCodexProfile(value);
+  return require('../scripts/lib/dhpk-project-codex').formatCodexProfile(value);
 }
 
 test('projects default_permissions and filesystem deny literals without deny_read', () => fixture(({ project, workspace }) => {
