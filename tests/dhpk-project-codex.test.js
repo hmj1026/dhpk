@@ -11,12 +11,23 @@ const CLI = path.join(ROOT, 'bin', 'dhpk');
 const { PROFILE } = require('../scripts/lib/dhpk-project-codex');
 const policy = { version: 1, protected: ['locked', 'future'], writable: ['**'],
   read: ['~/shared/**'], network: ['ONE.test'], env: [], capabilities: ['build'] };
-const profile = { version: 1, runtimeRead: ['/usr'], network: ['one.test'], env: [],
-  capabilities: { build: { a: { cache: '~/shared/cache' } } } };
+
+function codexPackagesHome(home) {
+  const codexHome = process.env.CODEX_HOME && path.isAbsolute(process.env.CODEX_HOME)
+    ? process.env.CODEX_HOME
+    : path.join(home, '.codex');
+  return path.join(codexHome, 'packages');
+}
+
+function profileFor(home) {
+  return { version: 1, runtimeRead: ['/usr', codexPackagesHome(home)], network: ['one.test'], env: [],
+    capabilities: { build: { a: { cache: '~/shared/cache' } } } };
+}
 
 function fixture(callback) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'project-codex-'));
   const workspace = path.join(home, 'repo');
+  const profile = profileFor(home);
   try {
     fs.mkdirSync(workspace);
     fs.writeFileSync(path.join(workspace, 'locked'), 'synthetic');
@@ -54,6 +65,16 @@ test('projects default_permissions and filesystem deny literals without deny_rea
   assert.doesNotMatch(toml, /deny_read/);
 }));
 
+test('grants allowRead roots as read and refuses narrowed writable patterns', () => fixture(({ project, home, workspace }) => {
+  const { filesystem } = project();
+  assert.strictEqual(filesystem.grants[':minimal'], 'read');
+  assert.strictEqual(filesystem.grants[workspace], 'write');
+  assert.strictEqual(filesystem.grants[home + '/shared'], 'read');
+  assert.strictEqual(filesystem.grants['/usr'], 'read');
+  assert.strictEqual(filesystem.grants[codexPackagesHome(home)], 'read');
+  assert.throws(() => project({ policy: { ...policy, writable: ['src/**'] } }), /codex cannot narrow writable src\/\*\*/);
+}));
+
 test('maps workspace-root globs and refuses patterns codex cannot express', () => fixture(({ project }) => {
   const globbed = project({ policy: { ...policy, protected: ['**/*.pem', 'locked'] } });
   assert.strictEqual(globbed.workspace_roots['**/*.pem'], 'none');
@@ -61,6 +82,7 @@ test('maps workspace-root globs and refuses patterns codex cannot express', () =
 }));
 
 test('cli exits non-zero without profile for missing inputs, bad flags, and bad rules', () => fixture(({ home, workspace }) => {
+  const profile = profileFor(home);
   const config = path.join(home, 'config', 'agent-safety');
   let result = cli(['project', 'codex', '--print'], home, workspace);
   assert.notStrictEqual(result.status, 0);
