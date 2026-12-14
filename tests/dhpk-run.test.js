@@ -154,6 +154,75 @@ if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
     }));
   }
 
+  const crypto = require('node:crypto');
+  const { spawn } = require('node:child_process');
+  const pem = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+    .privateKey.export({ type: 'pkcs8', format: 'pem' });
+  // The launcher blocks on spawnSync, so the loopback stub runs in its own process.
+  const stubCode = [
+    'const http = require("node:http");',
+    'const s = http.createServer((q, r) => { q.resume(); q.on("end", () => r.writeHead(201)',
+    '  .end(JSON.stringify({ token: "stub-token", expires_at: "2099-01-01T00:00:00Z" }))); });',
+    's.listen(0, "127.0.0.1", () => require("node:fs").writeFileSync(process.argv[1], String(s.address().port)));',
+  ].join('\n');
+  const withStub = (root, fn) => {
+    const portFile = root + '/port';
+    const child = spawn(process.execPath, ['-e', stubCode, portFile], { stdio: 'ignore' });
+    try {
+      for (let i = 0; i < 200 && !fs.existsSync(portFile); i += 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+      fn('http://127.0.0.1:' + fs.readFileSync(portFile, 'utf8'));
+    } finally {
+      child.kill();
+    }
+  };
+  const grant = (ctx, profileNames) => {
+    write(ctx.config, { ...profile, env: [...profile.env, ...profileNames] });
+    write(ctx.file, { ...policy, env: [...policy.env, 'GH_TOKEN', 'GITHUB_TOKEN'] });
+    ctx.git('remote', 'add', 'origin', 'https://github.com/owner/project.git');
+    const key = ctx.root + '/key';
+    fs.writeFileSync(key, pem, { mode: 0o600 });
+    return {
+      GH_TOKEN: 'parent-gh', GITHUB_TOKEN: 'parent-github',
+      DHPK_AGENT_APP_ID: '123', DHPK_AGENT_APP_INSTALLATION_ID: '456', DHPK_AGENT_APP_KEY_FILE: key,
+    };
+  };
+
+  test('granted GH_TOKEN is minted from the loopback stub and replaces parent tokens', () => fixture(ctx => {
+    const extra = grant(ctx, ['GH_TOKEN', 'GITHUB_TOKEN']);
+    withStub(ctx.root, url => {
+      const r = ctx.launch(undefined, { ...extra, DHPK_AGENT_APP_API_URL: url });
+      assert.strictEqual(r.status, 37, r.stderr);
+      const { env } = JSON.parse(fs.readFileSync(ctx.marker));
+      console.log('child env GH_TOKEN=' + env.GH_TOKEN + ' GITHUB_TOKEN=' + env.GITHUB_TOKEN);
+      assert.strictEqual(env.GH_TOKEN, 'stub-token');
+      assert.ok(!('GITHUB_TOKEN' in env));
+      assert.deepStrictEqual(Object.keys(env).sort(), ['BOTH', 'GH_TOKEN', 'HOME', 'PATH']);
+      assert.ok(!JSON.stringify(env).includes('parent-') && !JSON.stringify(env).includes('DHPK_AGENT_APP'));
+    });
+  }));
+
+  test('GH_TOKEN absent from the profile env list mints nothing and copies no parent token', () => fixture(ctx => {
+    const extra = grant(ctx, []);
+    const r = ctx.launch(undefined, { ...extra, DHPK_AGENT_APP_KEY_FILE: ctx.root + '/absent', DHPK_AGENT_APP_API_URL: 'http://127.0.0.1:1' });
+    assert.strictEqual(r.status, 37, r.stderr);
+    const { env } = JSON.parse(fs.readFileSync(ctx.marker));
+    console.log('child env keys=' + Object.keys(env).sort().join(','));
+    assert.deepStrictEqual(Object.keys(env).sort(), ['BOTH', 'HOME', 'PATH']);
+  }));
+
+  test('missing key file exits 2 before srt with empty stdout', () => fixture(ctx => {
+    const extra = grant(ctx, ['GH_TOKEN']);
+    const r = ctx.launch(undefined, { ...extra, DHPK_AGENT_APP_KEY_FILE: ctx.root + '/absent' });
+    console.log('missing key: status=' + r.status + ' stdout=' + JSON.stringify(r.stdout));
+    assert.strictEqual(r.status, 2, r.stderr);
+    assert.strictEqual(r.stdout, '');
+    assert.ok(!fs.existsSync(ctx.marker), 'srt launched');
+  }));
+
+  test('delivery gate never reads the App key file', () => {
+    assert.ok(!/DHPK_AGENT_APP_KEY_FILE/.test(fs.readFileSync(path.resolve(__dirname, '../scripts/maintainer/delivery-gate.js'), 'utf8')));
+  });
+
   const srt = (process.env.PATH || '').split(':').map(dir => path.join(dir, 'srt')).find(p => fs.existsSync(p));
   if (!srt) console.log('SKIP - srt unavailable on PATH');
   else if (spawnSync('unshare', ['-Ur', 'true']).status !== 0) console.log('SKIP - user namespaces unavailable');
