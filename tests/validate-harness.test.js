@@ -272,4 +272,65 @@ test('fixture: malformed JSON and invalid rule shapes fail closed before route c
   }
 });
 
+test('route validation uses one isolated interpreter and fails closed without inventory', () => {
+  const rules = ['a', 'b'].map((skillAction) => ({
+    pattern: '中文', label: skillAction, target: { kind: 'skill', id: 'flow-guide', skillAction },
+  }));
+  const tmp = createPluginSourceFixture({ rules });
+  try {
+    const python = spawnSync('bash', ['-c', 'type -P python3'], { encoding: 'utf8' }).stdout.trim();
+    fs.writeFileSync(path.join(tmp, 'python3'), '#!/bin/sh\necho "$1 $2" >> calls\nexec "' + python + '" "$@"\n', { mode: 0o755 });
+    const res = spawnSync('bash', [SCRIPT], {
+      cwd: tmp, encoding: 'utf8', env: { ...process.env, PATH: tmp + path.delimiter + process.env.PATH },
+    });
+    assert.strictEqual(res.status, 1);
+    assert.strictEqual(res.stdout.match(/selected skill action is not canonical/g)?.length, 2);
+    assert.strictEqual(fs.readFileSync(path.join(tmp, 'calls'), 'utf8'), '-I -S\n');
+    fs.unlinkSync(path.join(tmp, 'python3'));
+    for (const tool of ['find', 'head', 'grep', 'basename']) {
+      const binary = spawnSync('bash', ['-c', 'type -P "$1"', 'bash', tool], { encoding: 'utf8' });
+      fs.symlinkSync(binary.stdout.trim(), path.join(tmp, tool));
+    }
+    const missing = spawnSync('/bin/bash', [SCRIPT], {
+      cwd: tmp, encoding: 'utf8', env: { ...process.env, PATH: tmp },
+    });
+    assert.strictEqual(missing.status, 1);
+    assert.match(missing.stdout, /\[FAIL\] python3 不存在/);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('canonical actions preserve warning counts and earlier failures', () => {
+  const rules = [{ pattern: 'English', label: 'go', target: { kind: 'skill', id: 'flow-guide', skillAction: 'go' } }];
+  const tmp = createPluginSourceFixture({ rules, commandFiles: { 'warn.md': '' } });
+  try {
+    fs.mkdirSync(path.join(tmp, 'manifests'));
+    fs.writeFileSync(path.join(tmp, 'manifests/distribution-inventory.json'), JSON.stringify({
+      skills: [{ name: 'flow-guide', usage: { actions: [{ id: 'go' }] } }],
+    }));
+    const runHarness = () => spawnSync('bash', [SCRIPT], { cwd: tmp, encoding: 'utf8' });
+    const warnings = runHarness();
+    assert.strictEqual(warnings.status, 2);
+    assert.match(warnings.stdout, /PASS \(with warnings\): 2 個警告/);
+    fs.writeFileSync(path.join(tmp, 'agents/bad.md'), '');
+    const failure = runHarness();
+    assert.strictEqual(failure.status, 1);
+    assert.match(failure.stdout, /FAIL: 1 個錯誤 \/ 2 個警告/);
+    assert.doesNotMatch(failure.stdout, /\[OK\] route-table/);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('a clean route section keeps its counters private after an earlier failure', () => {
+  const tmp = createPluginSourceFixture({
+    agentFiles: { 'bad.md': '' },
+    rules: [{ pattern: 'guide|引導', label: 'guide', target: { kind: 'skill', id: 'flow-guide' } }],
+  });
+  try {
+    const res = spawnSync('bash', [SCRIPT], { cwd: tmp, encoding: 'utf8' });
+    assert.strictEqual(res.status, 1);
+    assert.match(res.stdout, /bad\.md 缺 name:/);
+    assert.match(res.stdout, /FAIL: 1 個錯誤 \/ 0 個警告/);
+    assert.doesNotMatch(res.stdout, /^0 0$/m);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 run('validate-harness');

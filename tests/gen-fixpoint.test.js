@@ -5,7 +5,6 @@ const { GENERATORS, runFixpoint } = require('../scripts/ci/gen-fixpoint');
 
 const N = GENERATORS.length;
 
-// Snapshot sequence: each runFixpoint pass takes a before and an after snapshot.
 function seqSnapshot(states) {
   let i = 0;
   return () => new Map(states[Math.min(i++, states.length - 1)]);
@@ -54,8 +53,10 @@ test('converges after 3 passes when the first two change files', () => {
   const s0 = [];
   const s1 = [['x', '1']];
   const s2 = [['x', '2']];
-  // pass1 before s0 after s1; pass2 before s1 after s2; pass3 before s2 after s2
-  const r = runFixpoint({ ...h.opts, snapshot: seqSnapshot([s0, s1, s1, s2, s2, s2]) });
+  const next = seqSnapshot([s0, s1, s2, s2]);
+  let calls = 0;
+  const r = runFixpoint({ ...h.opts, snapshot: () => { calls++; return next(); } });
+  assert.strictEqual(calls, 1 + r.passes);
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.passes, 3);
   assert.strictEqual(h.calls.length, 3 * N);
@@ -69,6 +70,7 @@ test('fails listing still-changing paths when it never converges', () => {
   const r = runFixpoint({ ...h.opts, snapshot, maxPasses: 5 });
   assert.strictEqual(r.ok, false);
   assert.strictEqual(r.passes, 5);
+  assert.strictEqual(n, 1 + r.passes);
   assert.deepStrictEqual(r.changed, ['a.json', 'b.json']);
   assert.strictEqual(h.calls.length, 5 * N);
   assert.ok(h.lines.includes('  a.json') && h.lines.includes('  b.json'));

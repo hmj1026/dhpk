@@ -195,4 +195,26 @@ test('a whitelisted @rules ref is not flagged by the CLI', () => {
   });
 }
 
+test('scanRepo lists modules and reads the whitelist once', () => {
+  const { scanRepo } = require('../scripts/ci/validate-references');
+  const { readdirSync, readFileSync } = fs;
+  let modules = 0;
+  let whitelist = 0;
+  try {
+    fs.readdirSync = (dir, ...args) => {
+      if (dir === path.join(ROOT, 'modules')) modules++;
+      return readdirSync(dir, ...args);
+    };
+    fs.readFileSync = (file, ...args) => {
+      if (file.endsWith('reference-integrity-whitelist.json')) whitelist++;
+      return readFileSync(file, ...args);
+    };
+    scanRepo();
+    assert.strictEqual(modules, 1);
+    assert.strictEqual(whitelist, 1);
+  } finally {
+    Object.assign(fs, { readdirSync, readFileSync });
+  }
+});
+
 run('validate-references');
