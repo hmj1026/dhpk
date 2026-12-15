@@ -19,7 +19,7 @@ const HOSTS = [
   { host: 'claude', cli: 'claude', surfaces: ['claude'], args: ['-p', '/dhpk:flow-guide help'] },
   { host: 'codex', cli: 'codex', surfaces: ['codex-sync', 'codex-native'], args: ['exec', '$flow-guide help'] },
   { host: 'cursor', cli: 'cursor-agent', surfaces: ['agent-plugin', 'cursor'], args: ['-p', '/flow-guide help'] },
-  { host: 'agy', cli: 'agy', surfaces: ['agy-plugin'], args: ['--print-timeout', '29s', '-p', '/flow-guide help'] },
+  { host: 'agy', cli: 'agy', surfaces: ['agy-plugin'], args: ['--print-timeout', '119s', '-p', '/flow-guide help'] },
 ];
 
 function writeFile(file, content, mode) {
@@ -439,6 +439,20 @@ test('testConsumerProbes_TimedOutProbeAndMissingCli_AggregatesFail', () => {
   assert.deepStrictEqual(consumerProbeSurfaces.map(({ status, reasonCode }) => [status, reasonCode]), [
     ['FAIL', 'PROBE_TIMEOUT'], ['BLOCKED', 'CLI_NOT_FOUND'],
   ]);
+});
+
+test('testConsumerProbes_DefaultBudget_Passes120SecondsToRunner', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude');
+  const budgets = [];
+  const report = probes(setup, ['claude'], {
+    run: (_executable, _args, options) => {
+      budgets.push(options.timeoutMs);
+      return { exitCode: 0, stdout: HELP_CATALOG_HEADER };
+    },
+  });
+  assert.strictEqual(report.consumerProbe, 'PASS');
+  assert.deepStrictEqual(budgets, [120000]);
 });
 
 test('testConsumerVerify_UpgradePlanAndProbeFlags_CombinesBothAndShowsHelp', () => {

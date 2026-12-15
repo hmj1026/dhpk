@@ -293,7 +293,7 @@ preflight `PASS` 升級成 `COMPLETE`。
 Host CLI 會在專案根目錄執行並套用該儲存庫的 hooks 與 MCP 設定，請只在信任的 checkout 使用此旗標。
 
 退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`；退出碼為 0 且 stdout 以完整 token 列出 usage catalog 的每個公開 skill 名稱時也回報 `PASS`，用以接受 reply-language 指示翻譯過標題的 catalog。缺少可執行檔時回報 `BLOCKED`。
-逾時、退出碼非 0 或缺少標記時回報 `FAIL`。`FAIL` 或 `BLOCKED` 會將 verify 退出碼提高至至少 1。
+每個 Host 的 canary 上限為 120 秒。逾時、退出碼非 0 或缺少標記時回報 `FAIL`。`FAIL` 或 `BLOCKED` 會將 verify 退出碼提高至至少 1。
 未設定的 surface 或結構檢查被阻擋時回報 `NOT_RUN`。報告包含 `consumerProbe` 摘要及
 `consumerProbeSurfaces` 中各 surface 的結果，指令和有長度上限的 stdout 尾端均會遮蔽敏感資訊。
 
