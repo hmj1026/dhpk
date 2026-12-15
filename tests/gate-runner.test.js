@@ -610,7 +610,7 @@ process.exit(124);
     }
   });
 
-  test('blocks publication when PACKAGE fails, even though SOURCE passes', () => {
+  test('blocks publication when PACKAGE fails and does not run SOURCE', () => {
     withStageFiles([passStage(), failStage('staged package missing declared asset')], ([sourceFile, packageFile]) => {
       const res = spawnSync('node', [
         CLI, '--version', '1.0.0',
@@ -620,8 +620,25 @@ process.exit(124);
       assert.notStrictEqual(res.status, 0);
       const evidence = JSON.parse(res.stdout);
       assert.strictEqual(evidence.overall, 'BLOCKED');
-      assert.strictEqual(evidence.stages.SOURCE.verdict, 'PASS');
+      assert.strictEqual(evidence.stages.SOURCE.verdict, 'BLOCKED');
       assert.strictEqual(evidence.stages.PACKAGE.verdict, 'FAIL');
+    });
+  });
+
+  test('skips SOURCE without reading it when PACKAGE is not PASS', () => {
+    withStageFiles([failStage('staged package missing declared asset')], ([packageFile]) => {
+      const missingSource = path.join(path.dirname(packageFile), 'does-not-exist.json');
+      const res = spawnSync('node', [
+        CLI, '--version', '1.0.0',
+        '--source-gate-json', missingSource,
+        '--package-gate-json', packageFile,
+      ], { encoding: 'utf8' });
+      assert.strictEqual(res.status, 1, res.stderr);
+      const evidence = JSON.parse(res.stdout);
+      assert.strictEqual(evidence.overall, 'BLOCKED');
+      assert.strictEqual(evidence.stages.PACKAGE.verdict, 'FAIL');
+      assert.strictEqual(evidence.stages.SOURCE.verdict, 'BLOCKED');
+      assert.deepStrictEqual(evidence.stages.SOURCE.failureReasons, ['not run: PACKAGE did not pass']);
     });
   });
 

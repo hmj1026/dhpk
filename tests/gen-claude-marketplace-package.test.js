@@ -659,4 +659,24 @@ test('Stacks package does not ship a flow-guide next-action map', () => {
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 });
 
+test('check fingerprints planned content without staging and rejects root links', () => {
+  const fixture = transientPackageFixture();
+  const original = fs.mkdtempSync;
+  try {
+    const { fingerprint } = GENERATOR.materialize(fixture);
+    fs.mkdtempSync = () => assert.fail('temporary marketplace package');
+    fs.unlinkSync(path.join(fixture.out, 'scripts/keep.js'));
+    const result = GENERATOR.check(fixture);
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.expected, fingerprint);
+    assert.strictEqual(result.actual, GENERATOR.fingerprint(fixture.out));
+    const alias = path.join(fixture.temp, 'alias');
+    fs.symlinkSync(fixture.out, alias);
+    assert.throws(() => GENERATOR.check({ ...fixture, out: alias }), /symlink/);
+  } finally {
+    fs.mkdtempSync = original;
+    fs.rmSync(fixture.temp, { recursive: true, force: true });
+  }
+});
+
 run('gen-claude-marketplace-package');

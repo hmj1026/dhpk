@@ -11,10 +11,14 @@
 // Complements scripts/lib/release-parity.js, which covers the repo-tree
 // manifests only.
 //
-// Usage: node scripts/ci/verify-staged-package-version.js --version X.Y.Z [--repo-root <path>]
+// Usage: node scripts/ci/verify-staged-package-version.js --version X.Y.Z [--repo-root <path>] [--bytecode-free-export]
+// --bytecode-free-export validates a bytecode-free export of <repo-root>/dist/plugin
+// instead of the live directory (ADR 0047). It has no effect when that directory
+// does not exist. An export failure exits non-zero.
 
 const fs = require('fs');
 const path = require('path');
+const { exportPortableCore } = require('../lib/portable-core-export');
 const { SEMVER_PATTERN } = require('../lib/release-parity');
 const { validatePortableCoreProvenance } = require('../build/check-package');
 
@@ -27,6 +31,7 @@ function parseArgs(argv) {
     else if (argv[i].startsWith('--version=')) args.version = argv[i].slice('--version='.length);
     else if (argv[i] === '--repo-root') args.root = argv[++i];
     else if (argv[i].startsWith('--repo-root=')) args.root = argv[i].slice('--repo-root='.length);
+    else if (argv[i] === '--bytecode-free-export') args.bytecodeFreeExport = true;
   }
   return args;
 }
@@ -37,7 +42,18 @@ if (!args.version || !SEMVER_PATTERN.test(args.version)) {
   process.exit(2);
 }
 
-const pkgDir = path.join(args.root, 'dist', 'plugin');
+function resolvePackageDir() {
+  const liveDir = path.join(args.root, 'dist', 'plugin');
+  if (!args.bytecodeFreeExport || !fs.existsSync(liveDir)) return liveDir;
+  try {
+    return exportPortableCore({ source: liveDir });
+  } catch (error) {
+    console.error(`verify-staged-package-version: cannot export ${liveDir}: ${error.message}`);
+    process.exit(1);
+  }
+}
+
+const pkgDir = resolvePackageDir();
 const manifestPath = path.join(pkgDir, '.codex-plugin', 'plugin.json');
 const provenancePath = path.join(pkgDir, 'provenance.json');
 

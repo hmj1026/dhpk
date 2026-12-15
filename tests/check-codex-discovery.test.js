@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { exportPortableCore } = require('./_lib/portable-core-export');
+const { exportPortableCore } = require('../scripts/lib/portable-core-export');
 const {
   fingerprintPath,
 } = require('../scripts/release/consumer-gate');

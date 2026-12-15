@@ -443,7 +443,18 @@ test('unshipped script commands become a not-shipped note and prose keeps only t
     assert.ok(text.includes('Read `package.json`. Missing tools are `SKIP` with a reason.'), `${file}\n${text}`);
   }
   const manualText = output.get(manualDoc).content.toString('utf8');
-  assert.ok(manualText.includes('> Not shipped in the Directory Plugin: `release-runner.sh`. Follow the matching stage in [the Manual Procedure](manual-procedure.md) and report `mode: manual`.'), manualText);
+  assert.ok(manualText.includes('> Not shipped in the Directory Plugin: `release-runner.sh`. Report this step as `NOT_RUN` and use the documented fallback.'), manualText);
+  input.set('skills/flow-guide/references/action-runner-note.md', entry([
+    '# Action runner',
+    '',
+    '```bash',
+    'node "$SKILL_DIR/scripts/action-runner.js" route',
+    '```',
+    '',
+  ].join('\n')));
+  const withRunner = reduceToDirectoryPlugin(input, { version: VERSION });
+  const runnerText = withRunner.get('skills/flow-guide/references/action-runner-note.md').content.toString('utf8');
+  assert.ok(runnerText.includes('> Not shipped in the Directory Plugin: `action-runner.js`. Follow the matching stage in [the Manual Procedure](manual-procedure.md) and report `mode: manual`.'), runnerText);
   assert.ok(manualText.includes('See [the source](manual-procedure.md).'), manualText);
   const plainText = output.get(plainDoc).content.toString('utf8');
   assert.ok(plainText.includes('> Not shipped in the Directory Plugin: `release-runner.sh`. Report this step as `NOT_RUN` and use the documented fallback.'), plainText);
@@ -669,5 +680,60 @@ test('user-only skills retain explicit-user-request guard in description and bod
     assert.match(bodyHead, /Run this skill only on an explicit user request/, `${skill} body start must keep explicit-user-request guard`);
   }
 });
+
+test('not-shipped notes use manual procedure only for procedure-covered scripts', () => {
+  const input = sampleFullPluginMap();
+  input.set('skills/change-verdict/references/manual-procedure.md', entry('# Change Verdict manual\n'));
+  const changeVerdictBase = input.get('skills/change-verdict/SKILL.md').content.toString('utf8');
+  input.set('skills/change-verdict/SKILL.md', entry(`${changeVerdictBase}\n\`\`\`bash\nnode "$SKILL_DIR/scripts/risk-analyze.js" --json\n\`\`\`\n`));
+  input.set('skills/change-verdict/references/shared/cli-backend.md', entry([
+    '# CLI backend',
+    '',
+    '```bash',
+    'bash $SKILL_DIR/scripts/review-cli.sh --backend cli',
+    '```',
+    '',
+  ].join('\n')));
+  input.set('skills/lesson-learn/SKILL.md', entry([
+    '---',
+    'name: lesson-learn',
+    "description: 'Extract lessons.'",
+    '---',
+    '',
+    '# Lesson Learn',
+    '',
+    '```bash',
+    'node "$SKILL_DIR/scripts/extract.js" --json',
+    '```',
+    '',
+  ].join('\n')));
+  input.set('skills/lesson-learn/references/manual-procedure.md', entry('# Lesson Learn manual\n'));
+  const output = reduceToDirectoryPlugin(input, { version: VERSION });
+
+  const auditRef = output.get('skills/change-verdict/references/project-audit/REFERENCE.md').content.toString('utf8');
+  assert.ok(auditRef.includes('audit.js'), auditRef);
+  assert.ok(!auditRef.includes('matching stage'), auditRef);
+  assert.ok(auditRef.includes('audit.js` (not shipped in the Directory Plugin)'), auditRef);
+
+  const cliBackend = output.get('skills/change-verdict/references/shared/cli-backend.md').content.toString('utf8');
+  assert.ok(!cliBackend.includes('matching stage'), cliBackend);
+  assert.match(cliBackend, /Not shipped.*review-cli\.sh.*NOT_RUN/);
+
+  const changeVerdictSkill = output.get('skills/change-verdict/SKILL.md').content.toString('utf8');
+  assert.match(changeVerdictSkill, /matching stage.*manual-procedure\.md/);
+
+  const lessonSkill = output.get('skills/lesson-learn/SKILL.md').content.toString('utf8');
+  assert.match(lessonSkill, /matching stage.*manual-procedure\.md/);
+});
+
+for (const skill of ['change-verdict', 'lesson-learn']) {
+  test(`generated Directory Plugin ${skill} text links the Manual Procedure where it named the script`, () => {
+    const root = path.join(__dirname, '..', 'dist/claude-directory/package/skills', skill);
+    const text = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
+    assert.match(text, /\]\(references\/manual-procedure\.md\)/);
+    assert.ok(fs.existsSync(path.join(root, 'references/manual-procedure.md')));
+    assert.ok(!/node \$\{CLAUDE_SKILL_DIR\}\/scripts\//.test(text), text);
+  });
+}
 
 run('claude-directory-reduction');

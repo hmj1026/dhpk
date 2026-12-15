@@ -78,15 +78,17 @@ function runFixpoint({ runner = defaultRunner, snapshot = defaultSnapshot, log =
     log(NEXT_STEP);
     return { ok: true, passes: 0, changed: [] };
   }
+  let before = snapshot();
   let changed = [];
   for (let pass = 1; pass <= maxPasses; pass += 1) {
-    const before = snapshot();
     for (const g of GENERATORS) {
       const { status } = runner(g.name, g.args);
       log(`pass ${pass}: ${g.name} exit ${status}`);
       if (status !== 0) return { ok: false, passes: pass, failed: g.name, exitCode: status, changed: [] };
     }
-    changed = diffPaths(before, snapshot());
+    const after = snapshot();
+    changed = diffPaths(before, after);
+    before = after;
     if (changed.length === 0) {
       log(`converged after ${pass} pass(es)`);
       log(NEXT_STEP);

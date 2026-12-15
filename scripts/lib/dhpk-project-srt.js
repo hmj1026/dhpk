@@ -5,9 +5,13 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   loadPolicy, validateProfile, matchesProtectedPath, parseNetwork,
-  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin,
+  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin, AGENT_NAME,
 } = require('./agent-safety-policy');
 const { scanWorkspace } = require('./dhpk-check-paths');
+const { projectCodex, formatCodexProfile } = require('./dhpk-project-codex');
+const {
+  mergeClaudeJson, mergeCodexToml, assertRegularWritableFile, atomicWrite,
+} = require('./dhpk-project-host-merge');
 
 const implicitTmp = ['/tmp/claude', '/private/tmp/claude'];
 const literal = (path) => ({ path, literal: true });
@@ -111,33 +115,93 @@ function projectSrt(input, present = exists) {
   };
 }
 
+const { projectClaude } = require('./dhpk-project-claude');
+
 function readJson(name) {
   try {
+    if (!fs.lstatSync(name).isFile()) throw new Error();
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(name)));
   } catch {
     throw new Error('cannot load ' + path.basename(name));
   }
 }
 
-function main([target, ...args]) {
-  if (target === 'srt' && args.includes('--write')) throw new Error('project srt does not support --write');
-  const flags = args[0] === '--print' ? args.slice(1) : args;
-  if (target !== 'srt' || (flags.length && !(flags.length === 2 && flags[0] === '--agent'
-    && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(flags[1])))) {
-    throw new Error('usage: dhpk project srt [--print] [--agent NAME]');
+function usageLine(target) {
+  const write = target === 'srt' ? '' : ' [--write PATH]';
+  return `usage: dhpk project ${target} [--print]${write} [--agent NAME]`;
+}
+
+function parseProjectFlags(target, args) {
+  const writeIndex = args.indexOf('--write');
+  if (writeIndex !== -1) {
+    if (target === 'srt') throw new Error('project srt does not support --write');
+    const writePath = args[writeIndex + 1];
+    if (!writePath || writePath.startsWith('-')) throw new Error(usageLine(target));
+    const rest = args.slice(0, writeIndex).concat(args.slice(writeIndex + 2));
+    if (rest.includes('--print')) throw new Error(usageLine(target));
+    return { ...parseAgentOnlyFlags(target, rest), writePath };
   }
-  checkDefaults(exists);
+  const tail = args[0] === '--print' ? args.slice(1) : args;
+  return parseAgentOnlyFlags(target, tail);
+}
+
+function parseAgentOnlyFlags(target, flags) {
+  if (flags.length && !(flags.length === 2 && flags[0] === '--agent' && AGENT_NAME.test(flags[1]))) {
+    throw new Error(usageLine(target));
+  }
+  return { agent: flags[1] };
+}
+
+function loadProjectInputs(flags) {
   const home = os.homedir();
   const workspace = process.cwd();
   const config = process.env.XDG_CONFIG_HOME || path.join(home, '.config');
   if (!path.isAbsolute(config)) throw new Error('XDG_CONFIG_HOME must be absolute');
   const policyFile = path.join(workspace, '.agent-safety.json');
   if (!fs.lstatSync(policyFile).isFile()) throw new Error('expected regular .agent-safety.json');
-  const settings = projectSrt({
-    workspace, home, agent: flags[1], policy: readJson(policyFile),
+  return {
+    workspace, home, agent: flags.agent, policy: readJson(policyFile),
     profile: readJson(path.join(config, 'agent-safety/profile.json')),
-  });
-  process.stdout.write(JSON.stringify(settings, null, 2) + '\n');
+  };
+}
+
+function main([target, ...args]) {
+  if (target !== 'srt' && target !== 'claude' && target !== 'codex') {
+    throw new Error('usage: dhpk project srt [--print] [--agent NAME]\n'
+      + '       dhpk project claude [--print] [--write PATH] [--agent NAME]\n'
+      + '       dhpk project codex [--print] [--write PATH] [--agent NAME]');
+  }
+  const flags = parseProjectFlags(target, args);
+  const inputs = loadProjectInputs(flags);
+  if (target === 'srt') {
+    checkDefaults(exists);
+    process.stdout.write(JSON.stringify(projectSrt(inputs), null, 2) + '\n');
+    return;
+  }
+  if (flags.writePath) {
+    const writePath = path.resolve(flags.writePath);
+    assertRegularWritableFile(writePath);
+    if (target === 'claude') {
+      const merged = mergeClaudeJson(fs.readFileSync(writePath, 'utf8'), projectClaude(inputs));
+      atomicWrite(writePath, merged);
+      return;
+    }
+    const { body, defaultPermissionsChange } = mergeCodexToml(
+      fs.readFileSync(writePath, 'utf8'), formatCodexProfile(projectCodex(inputs)),
+    );
+    if (defaultPermissionsChange) {
+      process.stderr.write(
+        `dhpk project: default_permissions "${defaultPermissionsChange.from}" -> "${defaultPermissionsChange.to}"\n`,
+      );
+    }
+    atomicWrite(writePath, body);
+    return;
+  }
+  if (target === 'claude') {
+    process.stdout.write(JSON.stringify(projectClaude(inputs), null, 2) + '\n');
+    return;
+  }
+  process.stdout.write(formatCodexProfile(projectCodex(inputs)));
 }
 
 if (require.main === module) {

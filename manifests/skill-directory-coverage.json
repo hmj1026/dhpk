@@ -357,6 +357,7 @@
         "references/actions/pending.md",
         "references/docs/codex-prompt-doc.md",
         "references/docs/review-loop-doc.md",
+        "references/manual-procedure.md",
         "references/risk/output-template.md",
         "references/risk/risk-dimensions.md",
         "references/security/codex-prompt-security.md",
@@ -1114,6 +1115,7 @@
         "references/categories.md",
         "references/classify-protocol.md",
         "references/enforcement-ladder.md",
+        "references/manual-procedure.md",
         "scripts/lib/guard-blocks.js",
         "scripts/lib/read-targets.js",
         "scripts/lib/transcript-reader.js"

@@ -252,12 +252,12 @@ function addNextActionMap(runtime) {
 }
 
 // Fails when a package that ships flow-guide lacks a valid next-action map.
-function nextActionMapError(output) {
+function nextActionMapError(output, readFile) {
   if (!fs.existsSync(path.join(output, 'skills', 'flow-guide', 'SKILL.md'))) return null;
   const mapPath = path.join(output, ...RUNTIME_DATA_PATH.split('/'));
   if (!fs.existsSync(mapPath)) return `${RUNTIME_DATA_PATH} is missing from a package that ships flow-guide`;
   try {
-    const data = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+    const data = JSON.parse(readFile(mapPath));
     if (data && data.schema === 'dhpk.skill-next-map.v1' && data.skills && typeof data.skills === 'object') return null;
   } catch (_) { /* reported below */ }
   return `${RUNTIME_DATA_PATH} has an invalid schema (expected dhpk.skill-next-map.v1)`;
@@ -437,10 +437,35 @@ function assertSafeOutput(root, output, kind = 'core') {
   }
 }
 
+function plannedFingerprint(outputs) {
+  const listings = new Map([['', []]]);
+  const files = new Map();
+  for (const { destination, content } of outputs) {
+    const parts = destination.split('/');
+    const name = parts.pop();
+    let parent = '';
+    for (const part of parts) {
+      const child = path.join(parent, part);
+      if (!listings.has(child)) {
+        listings.get(parent).push({ name: part, isDirectory: () => true, isFile: () => false });
+        listings.set(child, []);
+      }
+      parent = child;
+    }
+    listings.get(parent).push({ name, isDirectory: () => false, isFile: () => true });
+    files.set(path.join(parent, name), content);
+  }
+  return fingerprintTree('', listings, (file) => files.get(file));
+}
+
 function fingerprint(directory) {
+  return fingerprintTree(directory);
+}
+
+function fingerprintTree(directory, listings, readFile = fs.readFileSync) {
   const hash = crypto.createHash('sha256');
   const walk = (current, relative = '') => {
-    const entries = fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    const entries = (listings?.get(current) ?? fs.readdirSync(current, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
     const records = entries.flatMap((entry) => {
       if (isTransientEntry(entry.name, entry)) return [];
       const child = path.join(current, entry.name);
@@ -451,7 +476,7 @@ function fingerprint(directory) {
         // holds content; a genuinely empty directory is still an extra.
         return content.retained ? [`D:${childRelative}\n`, ...content.records] : [];
       } else if (entry.isFile()) {
-        return [`F:${childRelative}:${sha256Hex(fs.readFileSync(child))}\n`];
+        return [`F:${childRelative}:${sha256Hex(readFile(child))}\n`];
       } else {
         throw new Error(`Claude marketplace package contains an unsupported entry: ${childRelative}`);
       }
@@ -464,18 +489,19 @@ function fingerprint(directory) {
 }
 
 function assertPhysicalPackage(output) {
+  if (fs.lstatSync(output).isSymbolicLink()) throw new Error(`Claude marketplace package contains a symlink: ${output}`);
+  const listings = new Map();
   const walk = (current) => {
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+    const entries = fs.readdirSync(current, { withFileTypes: true });
+    listings.set(current, entries);
+    for (const entry of entries) {
       const child = path.join(current, entry.name);
       if (entry.isSymbolicLink()) throw new Error(`Claude marketplace package contains a symlink: ${path.relative(output, child)}`);
       if (entry.isDirectory()) walk(child);
     }
   };
   walk(output);
-}
-
-function temporaryPackage(parent) {
-  return fs.mkdtempSync(path.join(parent, '.dhpk-claude-marketplace-'));
+  return listings;
 }
 
 function materialize({ root = ROOT, out = DEFAULT_OUTPUT, kind = 'core', version } = {}) {
@@ -484,43 +510,42 @@ function materialize({ root = ROOT, out = DEFAULT_OUTPUT, kind = 'core', version
   const parent = path.dirname(output);
   fs.mkdirSync(parent, { recursive: true });
   publishPackage({ root, storeRoot: parent, publishRoot: output, kind, version });
-  assertPhysicalPackage(output);
-  return { output, fingerprint: fingerprint(output) };
+  const listings = assertPhysicalPackage(output);
+  return { output, fingerprint: fingerprintTree(output, listings) };
 }
 
-function check({ root = ROOT, out = DEFAULT_OUTPUT, kind = 'core' } = {}) {
+function check({ root = ROOT, out = DEFAULT_OUTPUT, kind = 'core', version } = {}) {
   const output = path.resolve(out);
-  if (!fs.existsSync(output)) return { ok: false, error: `generated Claude marketplace package is missing: ${output}` };
-  const parent = fs.realpathSync(path.dirname(output));
-  const temporary = temporaryPackage(parent);
-  try {
-    const expectedRoot = path.join(temporary, 'package');
-    publishPackage({ root, storeRoot: temporary, publishRoot: expectedRoot, kind });
-    assertPhysicalPackage(expectedRoot);
-    assertPhysicalPackage(output);
-    if (kind === 'core') {
-      const mapError = nextActionMapError(output);
-      if (mapError) return { ok: false, output, error: `Claude Full Plugin next-action map: ${mapError}` };
-    }
-    const expected = fingerprint(expectedRoot);
-    const actual = fingerprint(output);
-    if (expected !== actual) {
-      return { ok: false, output, expected, actual, error: 'generated Claude marketplace package is out of date; after merging develop, resolve dist/ conflicts with `git checkout --theirs -- dist` (develop\'s side), then run npm run gen:fixpoint' };
-    }
-    if (kind === 'directory') {
-      const gate = validateDirectoryPlugin(output, { root });
-      if (!gate.ok) {
-        return {
-          ok: false,
-          output,
-          error: `Directory Plugin validation failed: ${gate.errors.map((e) => `${e.file} (${e.rule}): ${e.message}`).join('; ')}`,
-        };
-      }
-    }
-    return { ok: true, output, fingerprint: actual };
-  } finally {
-    fs.rmSync(temporary, { recursive: true, force: true });
+  if (!fs.lstatSync(output, { throwIfNoEntry: false })) return { ok: false, error: `generated Claude marketplace package is missing: ${output}` };
+  const { outputs } = PACKAGES[kind].plan(root, { version });
+  const listings = assertPhysicalPackage(output);
+  const mapPath = path.join(output, RUNTIME_DATA_PATH);
+  let mapBytes;
+  const readFile = (file) => {
+    if (file !== mapPath) return fs.readFileSync(file);
+    mapBytes ??= fs.readFileSync(file);
+    return mapBytes;
+  };
+  if (kind === 'core') {
+    const mapError = nextActionMapError(output, readFile);
+    if (mapError) return { ok: false, output, error: `Claude Full Plugin next-action map: ${mapError}` };
   }
+  const expected = plannedFingerprint(outputs);
+  const actual = fingerprintTree(output, listings, readFile);
+  if (expected !== actual) {
+    return { ok: false, output, expected, actual, error: 'generated Claude marketplace package is out of date; after merging develop, resolve dist/ conflicts with `git checkout --theirs -- dist` (develop\'s side), then run npm run gen:fixpoint' };
+  }
+  if (kind === 'directory') {
+    const gate = validateDirectoryPlugin(output, { root });
+    if (!gate.ok) {
+      return {
+        ok: false,
+        output,
+        error: `Directory Plugin validation failed: ${gate.errors.map((e) => `${e.file} (${e.rule}): ${e.message}`).join('; ')}`,
+      };
+    }
+  }
+  return { ok: true, output, fingerprint: actual };
 }
 
 function targets(args) {
@@ -574,6 +599,7 @@ module.exports = {
   compileClaudeDirectoryPackage: ({ root = ROOT } = {}) => planDirectoryTree(root),
   verifyClaudeMarketplacePackage: check,
   fingerprint,
+  isTransientEntry,
   main,
   materialize,
 };

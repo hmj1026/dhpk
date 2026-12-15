@@ -29,6 +29,9 @@ function positiveLimit(value, fallback, label) {
 }
 
 function createTraversalBudget(options = {}) {
+  const { label = 'fingerprint' } = options;
+  const activity = label === 'fingerprint' ? 'fingerprinting' : label;
+  const depthPrefix = label === 'fingerprint' ? '' : `${label} `;
   const limits = {
     maxDepth: positiveLimit(options.maxDepth, DEFAULT_TRAVERSAL_LIMITS.maxDepth, 'maxDepth'),
     maxFiles: positiveLimit(options.maxFiles, DEFAULT_TRAVERSAL_LIMITS.maxFiles, 'maxFiles'),
@@ -50,7 +53,7 @@ function createTraversalBudget(options = {}) {
     const fd = fs.openSync(filePath, fs.constants.O_RDONLY | noFollow);
     try {
       const stat = fs.fstatSync(fd);
-      if (!stat.isFile()) throw new Error(`cannot fingerprint non-file entry: ${filePath}`);
+      if (!stat.isFile()) throw new Error(`cannot ${label} non-file entry: ${filePath}`);
       return { fd, stat };
     } catch (error) {
       fs.closeSync(fd);
@@ -65,16 +68,16 @@ function createTraversalBudget(options = {}) {
     get bytes() { return bytes; },
     enterDirectory(directory, depth) {
       if (depth > limits.maxDepth) {
-        throw new Error(`maximum directory depth (${limits.maxDepth}) exceeded: ${directory}`);
+        throw new Error(`maximum ${depthPrefix}directory depth (${limits.maxDepth}) exceeded: ${directory}`);
       }
       let realDirectory;
       try {
         realDirectory = fs.realpathSync(directory);
       } catch (error) {
-        throw new Error(`unable to resolve directory while fingerprinting ${directory}: ${error.message}`);
+        throw new Error(`unable to resolve directory while ${activity} ${directory}: ${error.message}`);
       }
       if (activeDirectories.has(realDirectory)) {
-        throw new Error(`symlink cycle detected while fingerprinting: ${directory}`);
+        throw new Error(`symlink cycle detected while ${activity}: ${directory}`);
       }
       activeDirectories.add(realDirectory);
       return realDirectory;
@@ -86,7 +89,7 @@ function createTraversalBudget(options = {}) {
     accountEntry(displayPath) {
       if (entries + 1 > limits.maxEntries) {
         const shown = typeof displayPath === 'function' ? displayPath() : displayPath;
-        throw new Error(`maximum fingerprint entry count (${limits.maxEntries}) exceeded: ${shown}`);
+        throw new Error(`maximum ${label} entry count (${limits.maxEntries}) exceeded: ${shown}`);
       }
       entries += 1;
     },
@@ -96,18 +99,18 @@ function createTraversalBudget(options = {}) {
         throw new Error(`cannot account invalid byte size: ${displayPath}`);
       }
       if (bytes + numeric > limits.maxBytes) {
-        throw new Error(`maximum fingerprint byte budget (${limits.maxBytes} bytes) exceeded: ${displayPath}`);
+        throw new Error(`maximum ${label} byte budget (${limits.maxBytes} bytes) exceeded: ${displayPath}`);
       }
       bytes += numeric;
     },
     accountFile(filePath, stat, displayPath = filePath) {
-      if (!stat || !stat.isFile()) throw new Error(`cannot fingerprint non-file entry: ${filePath}`);
+      if (!stat || !stat.isFile()) throw new Error(`cannot ${label} non-file entry: ${filePath}`);
       const size = Number(stat.size);
       if (!Number.isSafeInteger(size) || size < 0) {
-        throw new Error(`cannot fingerprint file with an invalid size: ${filePath}`);
+        throw new Error(`cannot ${label} file with an invalid size: ${filePath}`);
       }
       if (files + 1 > limits.maxFiles) {
-        throw new Error(`maximum fingerprint file count (${limits.maxFiles}) exceeded: ${displayPath}`);
+        throw new Error(`maximum ${label} file count (${limits.maxFiles}) exceeded: ${displayPath}`);
       }
       this.accountBytes(size, displayPath);
       files += 1;
@@ -260,6 +263,20 @@ function isInside(parent, candidate) {
   return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
 }
 
+function assertProjectionDestination(root, outDir, label) {
+  const resolvedRoot = path.resolve(root);
+  const resolvedOut = path.resolve(outDir);
+  if (resolvedRoot === resolvedOut || isInside(resolvedOut, resolvedRoot)) {
+    throw new Error(`${label} output must not be the canonical root or its ancestor: ${resolvedOut}`);
+  }
+  for (const source of ['skills', 'rules', 'agents', 'commands', 'hooks', 'modules', 'scripts', 'docs', 'manifests']) {
+    if (isInside(path.join(resolvedRoot, source), resolvedOut)) throw new Error(`${label} output overlaps canonical source tree: ${resolvedOut}`);
+  }
+  assertPhysicalAncestors(path.dirname(resolvedOut), `${label} output`);
+  const existing = lstatOrNull(resolvedOut);
+  if (existing && existing.isSymbolicLink()) throw new Error(`${label} output must not be a symlink: ${resolvedOut}`);
+}
+
 function assertPhysicalAncestors(directory, label) {
   let current = path.resolve(directory);
   while (true) {
@@ -340,6 +357,7 @@ module.exports = {
   lstatOrNull,
   isInside,
   assertPhysicalAncestors,
+  assertProjectionDestination,
   ensurePhysicalDirectory,
   assertPhysicalDirectory,
   findSymlinks,

@@ -47,10 +47,12 @@ extract_tool_input() {
     [ -z "$payload" ] && return 0
     # Both jq and python3 fallbacks tolerate errors — sourcing hooks may use
     # set -euo pipefail, so any non-zero must be swallowed here.
-    if command -v jq >/dev/null 2>&1; then
-        out="$(printf '%s' "$payload" | jq -r ".tool_input.${field} // empty" 2>/dev/null || true)"
+    if command -v jq >/dev/null 2>&1 &&
+        out="$(printf '%s' "$payload" | jq -r ".tool_input.${field} // empty" 2>/dev/null)"; then
+        printf '%s' "$out"
+        return 0
     fi
-    if [ -z "$out" ] && command -v python3 >/dev/null 2>&1; then
+    if command -v python3 >/dev/null 2>&1; then
         out="$(printf '%s' "$payload" | FIELD="$field" python3 -I -S -c '
 import sys, os, json
 try:
@@ -76,10 +78,12 @@ except Exception:
 extract_top_field() {
     local field="$1" payload="$2" out=""
     [ -z "$payload" ] && return 0
-    if command -v jq >/dev/null 2>&1; then
-        out="$(printf '%s' "$payload" | jq -r ".${field} // empty" 2>/dev/null || true)"
+    if command -v jq >/dev/null 2>&1 &&
+        out="$(printf '%s' "$payload" | jq -r ".${field} // empty" 2>/dev/null)"; then
+        printf '%s' "$out"
+        return 0
     fi
-    if [ -z "$out" ] && command -v python3 >/dev/null 2>&1; then
+    if command -v python3 >/dev/null 2>&1; then
         out="$(printf '%s' "$payload" | FIELD="$field" python3 -I -S -c '
 import sys, os, json
 try:

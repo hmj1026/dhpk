@@ -146,144 +146,140 @@ echo "== 7. Route table SSOT =="
 # consumer project the route table is usually absent, so we skip gracefully
 # rather than warn. Whitelist = commands planned but not yet built.
 ROUTE_TABLE="$ROOT/skills/flow-guide/references/route-table.json"
-ROUTE_WHITELIST=""  # space-delimited; commands planned but not yet built (none — do.md shipped in 2.3)
 if [[ ! -f "$ROUTE_TABLE" ]]; then
     if [[ $CHECK_ARTIFACTS -eq 0 ]]; then
         fail "route-table.json 缺失（plugin source 必須提供 dhpk.route-table.v2 與 rules）"
     else
         ok "route-table.json 不在此 repo（consumer 專案）— 跳過"
     fi
-elif ! command -v jq >/dev/null 2>&1; then
-    fail "jq 不存在，無法安全校驗 route-table.json（fail closed）"
+elif ! command -v python3 >/dev/null 2>&1; then
+    fail "python3 不存在，無法安全校驗 route-table.json（fail closed）"
+elif route_result="$(python3 -I -S -c '
+import collections
+import json
+import os
+import re
+import sys
+
+root, route_path, prior_errors = sys.argv[1:]
+counts = collections.Counter()
+
+
+def report(level, message):
+    counts[level] += 1
+    print(f"  [{level}] {message}")
+
+
+def load_object(filename):
+    try:
+        with open(filename, encoding="utf-8") as stream:
+            value = json.load(stream)
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def valid_rule(rule):
+    if not isinstance(rule, dict):
+        return False
+    target = rule.get("target")
+    if not isinstance(target, dict) or target.keys() - {"kind", "id", "skillAction"}:
+        return False
+    fields = (rule.get("pattern"), rule.get("label"), target.get("id"))
+    if not all(isinstance(field, str) and field for field in fields):
+        return False
+    kind = target.get("kind")
+    if "skillAction" in target:
+        action = target["skillAction"]
+        return kind == "skill" and isinstance(action, str) and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", action)
+    return kind in ("skill", "command", "agent")
+
+
+def canonical_regular_file_under(folder, filename):
+    allowed = os.path.realpath(os.path.join(root, folder))
+    candidate = os.path.realpath(os.path.join(root, folder, filename))
+    return (os.path.isdir(allowed) and os.path.isfile(candidate)
+            and candidate.startswith(root + os.sep) and candidate.startswith(allowed + os.sep))
+
+
+def canonical_actions():
+    inventory = load_object(os.path.join(root, "manifests", "distribution-inventory.json"))
+    skills = inventory.get("skills")
+    if not isinstance(skills, list):
+        return set()
+    result = set()
+    for skill in skills:
+        if not isinstance(skill, dict) or not isinstance(skill.get("usage"), dict):
+            continue
+        actions = skill["usage"].get("actions")
+        if not isinstance(actions, list):
+            continue
+        for action in actions:
+            if isinstance(action, dict) and isinstance(action.get("id"), str):
+                for name in (skill.get("id"), skill.get("name")):
+                    if isinstance(name, str):
+                        result.add((name, action["id"]))
+    return result
+
+
+def validate(rules):
+    actions = canonical_actions() if any("skillAction" in r["target"] for r in rules) else set()
+    targets = collections.Counter()
+    for rule in rules:
+        target = rule["target"]
+        kind, ident = target["kind"], target["id"]
+        pattern, label = rule["pattern"], rule["label"]
+        targets[ident] += 1
+        action = target.get("skillAction")
+        if action and (ident, action) not in actions:
+            report("FAIL", f"route-table selected skill action is not canonical: {ident}/{action}")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", ident):
+            report("FAIL", f"route-table {kind} target identifier 無效: {ident} (expected lowercase kebab-case)")
+        elif kind == "agent":
+            if not (canonical_regular_file_under("agents", ident + ".md")
+                    or canonical_regular_file_under("codex/agents", ident + ".toml")):
+                report("FAIL", f"route-table 指向不存在的 agent: {ident} (agents/{ident}.md or codex/agents/{ident}.toml must resolve to a canonical regular file under its root)")
+        else:
+            folder = kind + "s"
+            filename = ident + ("/SKILL.md" if kind == "skill" else ".md")
+            if not canonical_regular_file_under(folder, filename):
+                report("FAIL", f"route-table 指向不存在或不安全的 command/skill: {ident} (canonical regular file required under {folder}/)")
+        try:
+            re.compile(pattern)
+        except (re.error, OverflowError, RecursionError):
+            report("FAIL", f"route-table pattern 無法編譯為 Python re: [{label}] {pattern}")
+        if not any(ord(c) < 0x20 or ord(c) > 0x7e for c in pattern):
+            report("WARN", f"route-table 規則僅有英文（無中文 alternation）: [{label}] {ident}")
+    routers = ("flow-guide", "change-verdict")
+    for ident, count in sorted(targets.items()):
+        if count > 1 and ident not in routers:
+            report("FAIL", f"route-table 重複 skill target（非預期，考慮合併規則）: {ident} ×{count}")
+    if not counts["FAIL"] and prior_errors == "0":
+        whitelist = " ".join(routers)
+        report("OK", f"route-table {len(rules)} 條：target 存在、pattern 可編譯、無非預期重複（dup-whitelist: {whitelist}）")
+
+
+table = load_object(route_path)
+rules = table.get("rules")
+if table.get("schema") != "dhpk.route-table.v2":
+    report("FAIL", "route-table.json schema 無效或缺失（expected dhpk.route-table.v2）")
+if not isinstance(rules, list) or not rules:
+    report("FAIL", "route-table.json rules 無效或缺失（expected non-empty array）")
+if not counts["FAIL"]:
+    if all(map(valid_rule, rules)):
+        validate(rules)
+    else:
+        report("FAIL", "route-table.json rules 欄位無效（每條 rule 必須有非空 pattern、label、target.kind、target.id）")
+print(counts["FAIL"], counts["WARN"])
+' "$ROOT" "$ROUTE_TABLE" "$ERR")"; then
+    read -r route_errors route_warnings <<< "${route_result##*$'\n'}"
+    if [[ "$route_result" == *$'\n'* ]]; then
+        printf '%s\n' "${route_result%$'\n'*}"
+    fi
+    ERR=$((ERR + route_errors))
+    WARN=$((WARN + route_warnings))
 else
-    RT_TOTAL=0
-    ROUTE_TABLE_VALID=1
-    DUP_WHITELIST="flow-guide change-verdict"  # workflow/review routers: intent-specific variants may share one safe target
-
-    # Validate the closed route-table envelope before iterating. jq's default
-    # `.rules[]` expression silently yields no rows for malformed JSON, a
-    # missing field, or a non-array value; that would otherwise make an empty
-    # table look like a successful zero-rule validation.
-    if ! jq -e 'type == "object" and .schema == "dhpk.route-table.v2"' "$ROUTE_TABLE" >/dev/null 2>&1; then
-        fail "route-table.json schema 無效或缺失（expected dhpk.route-table.v2）"
-        ROUTE_TABLE_VALID=0
-    fi
-    if ! jq -e 'type == "object" and (.rules | type == "array") and (.rules | length > 0)' "$ROUTE_TABLE" >/dev/null 2>&1; then
-        fail "route-table.json rules 無效或缺失（expected non-empty array）"
-        ROUTE_TABLE_VALID=0
-    fi
-    if [[ $ROUTE_TABLE_VALID -eq 1 ]] && ! jq -e '
-        all(.rules[];
-            type == "object"
-            and ((.pattern | type) == "string") and ((.pattern | length) > 0)
-            and ((.label | type) == "string") and ((.label | length) > 0)
-            and ((.target | type) == "object")
-            and ((.target.kind | type) == "string")
-            and (.target.kind == "skill" or .target.kind == "command" or .target.kind == "agent")
-            and ((.target.id | type) == "string") and ((.target.id | length) > 0)
-            and ((.target | keys - ["kind", "id", "skillAction"] | length) == 0)
-            and ((.target | has("skillAction") | not)
-                or (.target.kind == "skill"
-                    and ((.target.skillAction | type) == "string")
-                    and (.target.skillAction | test("^[a-z0-9]+(?:-[a-z0-9]+)*$"))))
-        )
-    ' "$ROUTE_TABLE" >/dev/null 2>&1; then
-        fail "route-table.json rules 欄位無效（每條 rule 必須有非空 pattern、label、target.kind、target.id）"
-        ROUTE_TABLE_VALID=0
-    fi
-
-    # Resolve a candidate and require its canonical path to remain below the
-    # corresponding agent root. `-f` alone follows symlinks and would allow a
-    # route target such as agents/role.md -> /tmp/role.md to pass validation.
-    canonical_regular_file_under() {
-        local candidate="$1"
-        local allowed_root="$2"
-        local canonical_root
-        local canonical
-        # Python's os.path.realpath is available wherever this route section
-        # already compiles patterns, and is portable to stock macOS/BSD
-        # userlands as well as Linux.
-        canonical_root="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$allowed_root" 2>/dev/null)" || return 1
-        [[ -d "$canonical_root" ]] || return 1
-        canonical="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$candidate" 2>/dev/null)" || return 1
-        [[ -f "$canonical" ]] || return 1
-        case "$canonical" in
-            "$ROOT"/*|"$ROOT") ;;
-            *) return 1 ;;
-        esac
-        case "$canonical" in
-            "$canonical_root"/*) return 0 ;;
-            *) return 1 ;;
-        esac
-    }
-
-    agent_route_target_exists() {
-        local name="$1"
-        local agents_root="$ROOT/agents"
-        local codex_agents_root="$ROOT/codex/agents"
-        canonical_regular_file_under "$agents_root/$name.md" "$agents_root" && return 0
-        canonical_regular_file_under "$codex_agents_root/$name.toml" "$codex_agents_root" && return 0
-        return 1
-    }
-
-    if [[ $ROUTE_TABLE_VALID -eq 1 ]]; then
-      while IFS=$'\t' read -r pattern kind ident label skill_action; do
-        [[ -z "$ident" ]] && continue
-        RT_TOTAL=$((RT_TOTAL+1))
-        # (a) target existence — resolve strictly by target.kind.
-        case "$kind" in
-            skill)
-                if [[ -n "$skill_action" ]] && ! jq -e --arg skill "$ident" --arg action "$skill_action" '
-                    any(.skills[]?;
-                        (.id == $skill or .name == $skill)
-                        and any(.usage.actions[]?; .id == $action))
-                ' "$ROOT/manifests/distribution-inventory.json" >/dev/null 2>&1; then
-                    fail "route-table selected skill action is not canonical: $ident/$skill_action"
-                fi
-                if ! [[ "$ident" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-                    fail "route-table skill target identifier 無效: $ident (expected lowercase kebab-case)"
-                elif [[ ! " $ROUTE_WHITELIST " == *" $ident "* ]]; then
-                    canonical_regular_file_under "$ROOT/skills/$ident/SKILL.md" "$ROOT/skills" \
-                        || fail "route-table 指向不存在或不安全的 command/skill: $ident (canonical regular file required under skills/)"
-                fi
-                ;;
-            command)
-                if ! [[ "$ident" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-                    fail "route-table command target identifier 無效: $ident (expected lowercase kebab-case)"
-                elif [[ ! " $ROUTE_WHITELIST " == *" $ident "* ]]; then
-                    canonical_regular_file_under "$ROOT/commands/$ident.md" "$ROOT/commands" \
-                        || fail "route-table 指向不存在或不安全的 command/skill: $ident (canonical regular file required under commands/)"
-                fi
-                ;;
-            agent)
-                if [[ ! "$ident" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-                    fail "route-table agent target identifier 無效: $ident (expected lowercase kebab-case)"
-                elif ! agent_route_target_exists "$ident"; then
-                    fail "route-table 指向不存在的 agent: $ident (agents/$ident.md or codex/agents/$ident.toml must resolve to a canonical regular file under its root)"
-                fi
-                ;;
-            *)
-                fail "route-table target namespace 無效: $kind:$ident (expected skill|command|agent + kebab id)"
-                ;;
-        esac
-        # (b) pattern must compile with Python re, matching pre-route.sh runtime semantics.
-        if ! python3 -c 'import re, sys; re.compile(sys.argv[1])' "$pattern" >/dev/null 2>&1; then
-            fail "route-table pattern 無法編譯為 Python re: [$label] $pattern"
-        fi
-        # (c) bilingual coverage — warn (not fail) on an English-only rule (no CJK / non-ASCII alternation)
-        if ! printf '%s' "$pattern" | LC_ALL=C grep -qE '[^ -~]'; then
-            warn "route-table 規則僅有英文（無中文 alternation）: [$label] $ident"
-        fi
-      done < <(jq -r '.rules[] | [.pattern, .target.kind, .target.id, .label, (.target.skillAction // "")] | @tsv' "$ROUTE_TABLE")
-      # (d) unintended duplicate target.id → fail (whitelisted routers may legitimately repeat)
-      while IFS= read -r ident; do
-        [[ -z "$ident" ]] && continue
-        [[ " $DUP_WHITELIST " == *" $ident "* ]] && continue
-        cnt=$(jq -r --arg s "$ident" '[.rules[] | select(.target.id==$s)] | length' "$ROUTE_TABLE")
-        fail "route-table 重複 skill target（非預期，考慮合併規則）: $ident ×$cnt"
-      done < <(jq -r '.rules[].target.id' "$ROUTE_TABLE" | sort | uniq -d)
-      [[ $ERR -eq 0 ]] && ok "route-table $RT_TOTAL 條：target 存在、pattern 可編譯、無非預期重複（dup-whitelist: $DUP_WHITELIST）"
-    fi
+    fail "python3 無法安全校驗 route-table.json（fail closed）"
 fi
 
 echo ""

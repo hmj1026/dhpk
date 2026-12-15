@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.95.0",
+  "sourceVersion": "0.96.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "4e270a2981a5eb4200ccace60cb763640ae134834db6eb50f1fd3ba348ef9251"
+      "sha256": "5cfb22dfc6951f59722309e37a0fea6f0a748b618e8a27d370fd9496e4d81628"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "8e1b796215997e610af44cba0401b63eda1ada2c6755ff70e631796684ba39ae"
+      "sha256": "92c27117423ca0120c66117522de8fba46e369b3fbc2f64981521d506d379904"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "04547a8a2f1e8466dadb167461e40743a94703d946793f1959dc4e941e2c16cd"
+      "sha256": "e772cf88b1a3449f0c62e317749ff0a87983bb9efa024c2e44f065e91fc51157"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "67aa7177b3d6287223385dc22e3d1112b7011c95714cea7e920e4d7b9b538882"
+      "sha256": "73aaa8796acf9d19d4a7213710453aec99541a82a02e6b02a5b67b5a1d30885e"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "dbbf37c1e74734213998e8c519fe6c771dafd41fb5450d77d9a106d70c352794"
+      "sha256": "486e592ced353489ae4328c4d5917bbdd13dca31e50df48cb3d4d5ef44fe87e5"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -500,11 +500,11 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
-      "sha256": "861591f9aead26b637fc596c389bd9fe11ca522d57052958b3258b42df181a02"
+      "sha256": "a0a877bfe4872ea58a4f32cc7f46647f7c7bcf8125b0eeb0be1d43b18eb90aff"
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
-      "sha256": "93e35d3c09e06211e74d0459bed55d1f2b65ff5302895bba427fbdf6bcda8420"
+      "sha256": "58a094556f884ee9f85823db104e34af6ab9034c84903784533383ed94e310ee"
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
@@ -580,7 +580,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/fast-worker-selector.js",
-      "sha256": "779af45fea14f792e1a9a90ddc2dbf525915a1c881c0eb5c1e39a2d97061f14c"
+      "sha256": "0f304d616843e1bcf28a5ccac6872ea84273a01a77f2e0ec712d14966cf04982"
     },
     {
       "path": "com.anthropic.claude-code/scripts/git-hooks/install.sh",
@@ -604,7 +604,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_destructive.py",
-      "sha256": "9813702812299c39145e0c16b545b6d5a49a0a5d875a642bc0143cf24c02b043"
+      "sha256": "012ecbc97beb853743e399d4a86cd80a5cd38fd5cf6e67a0110334b9fed34a72"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/command_gate.py",
@@ -656,7 +656,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_verdict.py",
-      "sha256": "3ed264533f6b0eab50b1fd270426509e765b36bc30844439f2778b13ad50e845"
+      "sha256": "07fe7f2602afc5b272e22bb8bf8938acaa32ded06b3a719226328a80305854a4"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/detect-stack-hints.sh",
@@ -684,7 +684,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/payload.sh",
-      "sha256": "a01c497eff18d8421525a1f7ad0b16a749c84d2598c0796cf606ec173bf20fa4"
+      "sha256": "4d7d40c55353e5d8d41a3a044aecf7c40b19817a788fcdc72d78623e03bd8d40"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/plugin-root.sh",
@@ -752,7 +752,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/post-edit-advisory.sh",
-      "sha256": "6ea414315544118f3358bb3f3cbc586a80f1d2d55a7dba28f27433e89be085b4"
+      "sha256": "70fb85b6d6b955c40eba6ccd6f35d50ac5c68390cd3995a7d2c43f18de227977"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/postcompact-restore.sh",
@@ -768,7 +768,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-dispatch.sh",
-      "sha256": "991895a79237005a98da551c5cc9b740e58ed882b4b40711a52aec4bdc614e39"
+      "sha256": "ffdd7fd72f756513fa1bfd492b1028803e4ae05df9bb9469a60aa985865e19f7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pre-bash-guard.sh",
@@ -800,7 +800,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "a90c152ccc8be80f758487ea170ba21bd2b3331b2e4d47252a1cd4a92a03a272"
+      "sha256": "407bf7a54d9d686163ae514789865db1ca38e77771dfe5256e76e7828a73f717"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
@@ -828,7 +828,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/asset-inventory.js",
-      "sha256": "b292caa9f24f0f652be311a870d71c2db7c532aeef456d863a89c58a2b947ce7"
+      "sha256": "869505a0ee38ef5e1f3a9271a85b589c72bd5dd7d4c3d0b005d3067cdfb7a389"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-child-process.js",
@@ -836,11 +836,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",
-      "sha256": "96b00d297545930f498741ea9ddec16d38cd096590fbf6269f530fe3af0ce8bb"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/lib/ci-runner-recovery.js",
-      "sha256": "dc59c460331c53dab32005695609e4bd6c38ed72b52c9ba855463cffd4f30539"
+      "sha256": "48168ff3e8b0c1fceca2a022a7f6cb25ca267dceba19ddf86d1e799813a17b95"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
@@ -919,10 +915,6 @@
       "sha256": "2ab1a017f2ae053fccc0ea002630adafa34d22c4d9bc39315b776a48bae58dfb"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/lib/on-demand-packages.js",
-      "sha256": "271d73c7a75ee1ea2688b24f2306ad4001d1fe98365f1db3e6bcb50c9429aa69"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/lib/package-root.js",
       "sha256": "7d57d5b890f4e5328540f093d3077be510d417d86a2ed206140110185dea2316"
     },
@@ -944,7 +936,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "2e6ec09dbb62dc26f7117383bd603130668cafc7e8c502614ffadd88b3a560a1"
+      "sha256": "23d5ff559668adeefdbec7051333568445f74e2c02abd6582feb89b6ec102d6f"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -1016,7 +1008,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/statusline/statusline.sh",
-      "sha256": "f4b9dbcc4bbc02b3a1c3fc19aefacea9dc2e7eb67e607aa9f673d2aa3b5a5a6f"
+      "sha256": "168de3c456d65b5cd77c2bf5ca9cd2983da6bc6e1cb177eeb4aa75c83e1303c0"
     },
     {
       "path": "com.anthropic.claude-code/scripts/version-diff.sh",
@@ -1196,11 +1188,11 @@
     },
     {
       "path": "com.cursor/rules/execution-policy.mdc",
-      "sha256": "8a09ee932356221e6adffce206e0f875f08ef26f8642018607ff33cc7dfff63e"
+      "sha256": "6084522b3c2db37b3415a1ab11ead0128ae83d4ffdcd73d5a54e8372823422ef"
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
-      "sha256": "a7487d301db0429043c2a7f24e3471377b62ecfa25315994678520e9f7b7e8ea"
+      "sha256": "332f3fdb3bb2624acd0489d683409bd29b84438c1f4f0cfbe5af4f7feedb85ee"
     },
     {
       "path": "com.cursor/rules/tool-routing.mdc",
@@ -1228,7 +1220,7 @@
     },
     {
       "path": "rules/model-economics.md",
-      "sha256": "1e044621874b2eae4f20bcf022ad2f0b1143a883f55fac58a644292f03b1daab"
+      "sha256": "f2f713019a77e27fca31c3986b399329db9e420a79f9f770c76b2e3a38c334ac"
     },
     {
       "path": "rules/tool-routing.md",
@@ -1276,7 +1268,7 @@
     },
     {
       "path": "scripts/fast-worker-selector.js",
-      "sha256": "779af45fea14f792e1a9a90ddc2dbf525915a1c881c0eb5c1e39a2d97061f14c"
+      "sha256": "0f304d616843e1bcf28a5ccac6872ea84273a01a77f2e0ec712d14966cf04982"
     },
     {
       "path": "scripts/lib/dispatch-capability-evidence.js",
@@ -1296,7 +1288,7 @@
     },
     {
       "path": "skills/change-verdict/SKILL.md",
-      "sha256": "2effcb11c2f5c6510c01e9384998d75df44a0ac3c23af3db581724e9a84d065e"
+      "sha256": "1da22d20ec1b6656650e28cf3deb95b846e887685817c23bc702adf153dd7e07"
     },
     {
       "path": "skills/change-verdict/references/actions/deps.md",
@@ -1313,6 +1305,10 @@
     {
       "path": "skills/change-verdict/references/docs/review-loop-doc.md",
       "sha256": "9b773bbbd6bba41b02d46a7c6fd210a064b83365515a267aa29935b0cf02ec31"
+    },
+    {
+      "path": "skills/change-verdict/references/manual-procedure.md",
+      "sha256": "5429df0b8d80fe0401bf963d52480f65626c0cb48da6107376f23a03ddcf4ff5"
     },
     {
       "path": "skills/change-verdict/references/project-audit/REFERENCE.md",
@@ -1408,7 +1404,7 @@
     },
     {
       "path": "skills/change-verdict/scripts/risk-analyze.js",
-      "sha256": "46480af1fb126d2960f772d5bb753de503008d918bc0b2618952e859abf2f986"
+      "sha256": "b092e793d9eb93d47282fd221f8925b8f1381089ac5fcf9b1df0f94d0786e07d"
     },
     {
       "path": "skills/change-verdict/templates/review_output.md",
@@ -1628,7 +1624,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-      "sha256": "861591f9aead26b637fc596c389bd9fe11ca522d57052958b3258b42df181a02"
+      "sha256": "a0a877bfe4872ea58a4f32cc7f46647f7c7bcf8125b0eeb0be1d43b18eb90aff"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/scripts/lib/flow-handoff-contract.js",
@@ -1692,11 +1688,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-      "sha256": "861591f9aead26b637fc596c389bd9fe11ca522d57052958b3258b42df181a02"
+      "sha256": "a0a877bfe4872ea58a4f32cc7f46647f7c7bcf8125b0eeb0be1d43b18eb90aff"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
-      "sha256": "93e35d3c09e06211e74d0459bed55d1f2b65ff5302895bba427fbdf6bcda8420"
+      "sha256": "58a094556f884ee9f85823db104e34af6ab9034c84903784533383ed94e310ee"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
@@ -1708,7 +1704,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/fast-worker-selector.js",
-      "sha256": "779af45fea14f792e1a9a90ddc2dbf525915a1c881c0eb5c1e39a2d97061f14c"
+      "sha256": "0f304d616843e1bcf28a5ccac6872ea84273a01a77f2e0ec712d14966cf04982"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/scripts/lib/dispatch-capability-evidence.js",
@@ -1748,7 +1744,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "2f2f748b06bd8e110531bf6bb5bd06b15d4e8a0198c7e19db4e10d2a2783d627"
+      "sha256": "201daa9b671d66a50bce78398541d040d7da2e33294472481c2fe1e9c8424b8a"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1772,7 +1768,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "2f2f748b06bd8e110531bf6bb5bd06b15d4e8a0198c7e19db4e10d2a2783d627"
+      "sha256": "201daa9b671d66a50bce78398541d040d7da2e33294472481c2fe1e9c8424b8a"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",
@@ -1996,7 +1992,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/bounded-filesystem.js",
-      "sha256": "96b00d297545930f498741ea9ddec16d38cd096590fbf6269f530fe3af0ce8bb"
+      "sha256": "48168ff3e8b0c1fceca2a022a7f6cb25ca267dceba19ddf86d1e799813a17b95"
     },
     {
       "path": "skills/harness-setup/scripts/lib/content-fingerprint.js",
@@ -2080,7 +2076,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "2e6ec09dbb62dc26f7117383bd603130668cafc7e8c502614ffadd88b3a560a1"
+      "sha256": "23d5ff559668adeefdbec7051333568445f74e2c02abd6582feb89b6ec102d6f"
     },
     {
       "path": "skills/harness-setup/scripts/lib/projection-artifact-store.js",
@@ -2124,7 +2120,7 @@
     },
     {
       "path": "skills/lesson-learn/SKILL.md",
-      "sha256": "f8729d1dd49a81cf41167d0c2d78aa732ccc6d23213878fd1bad5fb43d9e36d6"
+      "sha256": "b88de1b3879eb7328b26f7583712c36bd2d6f98e0f846af255e001d13514e8de"
     },
     {
       "path": "skills/lesson-learn/references/categories.md",
@@ -2139,8 +2135,12 @@
       "sha256": "23a49fb149f4a6a6d365726da075214752f91fc43ad39159bc8e519a042eba09"
     },
     {
+      "path": "skills/lesson-learn/references/manual-procedure.md",
+      "sha256": "33cdf102dc07dccf48e9f4222c46a48594f0d2f6ee7a6b7e5dbca55b05841e50"
+    },
+    {
       "path": "skills/lesson-learn/scripts/extract.js",
-      "sha256": "15b5297c7b29abaf8b2caf475f2cff95cecb095f31fab508eec35d6a45091996"
+      "sha256": "b73f0dd9e29eea092d66c1382892f29c392326018fd5457c0a9d0638b3c92821"
     },
     {
       "path": "skills/lesson-learn/scripts/lib/guard-blocks.js",

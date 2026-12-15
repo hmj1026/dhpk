@@ -4,7 +4,8 @@
 // directory without Python bytecode. Hooks cache bytecode in the package they
 // run from (ADR 0047), so the live directory of a checkout in use holds
 // _lib/__pycache__ while the provenance validation, which does not skip
-// bytecode on purpose, rejects it. Tests validate this export instead.
+// bytecode on purpose, rejects it. Tests and the local package gate validate
+// this export instead; the CI release gate validates the real directory.
 //
 // Only __pycache__ directories and bytecode files are left out, using the same
 // predicate the content fingerprint uses. The export is built once per source
@@ -13,7 +14,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { isBytecodeName } = require('../../scripts/lib/content-fingerprint');
+const { isBytecodeName } = require('./content-fingerprint');
 
 const DEFAULT_SOURCE = path.join(__dirname, '..', '..', 'dist', 'plugin');
 const EXPORTS = new Map();

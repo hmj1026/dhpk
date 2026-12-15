@@ -9,6 +9,7 @@
 //     lockfile reminder.
 //   - Always exits 0.
 
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
@@ -94,6 +95,52 @@ test('editing composer.json at root names composer.lock', () => {
     const res = runHook(repo, manifest);
     assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
     assert.ok(res.stdout.includes('composer.lock'), `expected composer.lock mention, got: ${res.stdout}`);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+function pythonProbe(repo) {
+  fs.writeFileSync(path.join(repo, 'python3'), '#!/bin/sh\necho hit >> "$LOG"\nexit 1\n', { mode: 0o755 });
+  return { PATH: repo + path.delimiter + process.env.PATH, LOG: path.join(repo, 'calls') };
+}
+
+test('successful empty jq results skip Python and parser failures tolerate strict mode', () => {
+  const repo = mkRepo();
+  try {
+    const probe = pythonProbe(repo);
+    const extract = (payload, searchPath = probe.PATH) => {
+      const result = spawnSync('bash', ['-c', [
+        'set -euo pipefail', '. "$1"', 'PATH="$2"',
+        'extract_tool_input value "$3"', 'extract_top_field value "$3"', 'printf done',
+      ].join('\n'), 'test', path.resolve(__dirname, '../scripts/hooks/_lib/payload.sh'), searchPath, payload],
+      { encoding: 'utf8', env: { ...process.env, ...probe } });
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.strictEqual(result.stdout, 'done');
+    };
+    extract('{');
+    extract('{}', repo);
+    assert.strictEqual(fs.readFileSync(probe.LOG, 'utf8'), 'hit\n'.repeat(4));
+    for (const value of [undefined, null, false]) {
+      extract(JSON.stringify({ value, tool_input: { value } }));
+    }
+    assert.strictEqual(fs.readFileSync(probe.LOG, 'utf8'), 'hit\n'.repeat(4));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('ordinary edits skip Python even with local project settings', () => {
+  const repo = mkRepo();
+  try {
+    const env = pythonProbe(repo);
+    fs.mkdirSync(path.join(repo, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.claude/settings.local.json'), '{}');
+    const res = runHookRaw(HOOK, {
+      cwd: repo, env, payload: { tool_input: { file_path: path.join(repo, 'app.js') } },
+    });
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.ok(!fs.existsSync(env.LOG));
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }

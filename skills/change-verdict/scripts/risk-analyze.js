@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
+// dhpk-stage-ids: collect_diff, classify_sources, score_breaking_surface, score_blast_radius, score_change_scope, check_flags, deep_analysis, compute_verdict
+
 const fs = require('fs');
 const path = require('path');
 

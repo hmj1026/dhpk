@@ -159,4 +159,29 @@ test('build main: unknown argument still fails with usage and exit 2', () => {
   assert.match(output, /unknown argument '--bogus'/);
 });
 
+test('check reads physical trees without staging, including cache descendants', () => {
+  const parent = tempDir();
+  const out = path.join(parent, 'plugin');
+  const cache = path.join(out, '__pycache__');
+  const original = fs.mkdtempSync;
+  try {
+    publishAll({ out, stacksOut: path.join(parent, 'stacks') });
+    fs.mkdirSync(cache);
+    fs.writeFileSync(path.join(cache, 'a.pyc'), '');
+    fs.mkdtempSync = () => assert.fail('temporary build');
+    assert.ok(check({ out }).ok);
+    fs.mkdirSync(path.join(out, 'empty'));
+    assert.deepStrictEqual(check({ out }).drift, ['extra: empty']);
+    fs.symlinkSync(out, path.join(cache, 'link'));
+    assert.throws(() => check({ out }), /symlink/);
+    fs.unlinkSync(path.join(cache, 'link'));
+    const alias = path.join(parent, 'alias');
+    fs.symlinkSync(out, alias);
+    assert.throws(() => check({ out: alias }), /symlink/);
+  } finally {
+    fs.mkdtempSync = original;
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 run('portable-core-publish');

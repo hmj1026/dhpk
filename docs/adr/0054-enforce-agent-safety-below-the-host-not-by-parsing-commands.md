@@ -114,22 +114,25 @@ From the most host-independent:
    give feedback. CI and server rulesets are authoritative.
 
 2. **Commit policy enforced by git and the server.** On 2026-12-12, #1920
-   applied three rulesets. All prohibit non-fast-forward pushes and deletion
-   and restrict admin bypass to pull requests.
+   applied three rulesets. All prohibit non-fast-forward pushes and deletion.
+   Admin bypass started as pull-request only.
 
    - `develop` (26095295) requires `Validate harness assets`. It permits a
      direct fast-forward of a commit that passed CI for the release workflow's
      `sync-develop` job. GitHub rejected an Actions bypass on this user-owned
-     repository, so the pull-request requirement awaits a change to that job.
+     repository. On 2026-12-14 the maintainer restored repository-admin bypass
+     mode `always` (#1984), so `RELEASE.md` can push the release bump straight
+     to `develop`. Develop will not require a pull request (#1969, #1970).
+     An agent using the admin account can use that same bypass.
    - `main` (23606570) requires the strict status check and a pull request
-     with zero required approvals.
+     with zero required approvals. Admin bypass stays pull-request only.
    - `release/*` and `hotfix/*` (29358315) have no required CI or pull
-     request rule.
+     request rule. Admin bypass stays pull-request only.
 
    Push probes used a temporary ruleset. Agents still use the maintainer's
-   admin account, so the server cannot distinguish them from the maintainer.
-   The target remains a pull request and trusted CI on the exact merge
-   candidate for every protected branch.
+   admin account, so the server cannot distinguish them from the maintainer
+   on `develop`. `main` still requires a pull request and trusted CI on the
+   exact merge candidate.
 
 3. **OS confinement of the agent process.** Layer 3 delegates isolation
    to Anthropic sandbox-runtime (`srt` 0.0.83, beta). Following the #1913

@@ -16,7 +16,7 @@ const {
   retainsCodexSupportRoot,
   rewriteCursorSupportingAssetBody,
 } = require('./cursor-harness-adapt');
-const { isInside } = require('./bounded-filesystem');
+const { isInside, assertProjectionDestination } = require('./bounded-filesystem');
 const { compileDistribution, materializeDistribution } = require('./distribution-compiler');
 const { ProjectionArtifactStore } = require('./projection-artifact-store');
 const { sha256Hex } = require('./content-fingerprint');
@@ -47,19 +47,6 @@ function confinedChild(parent, name) {
     throw new Error('cursor-sync output path escapes its parent: ' + name);
   }
   return child;
-}
-
-function assertProjectionDestination(root, outDir) {
-  const resolvedRoot = path.resolve(root);
-  const resolvedOut = path.resolve(outDir);
-  if (resolvedRoot === resolvedOut || isInside(resolvedOut, resolvedRoot)) {
-    throw new Error('cursor-sync output must not be the canonical root or its ancestor: ' + resolvedOut);
-  }
-  for (const source of CANONICAL_SOURCE_TREES) {
-    if (isInside(path.join(resolvedRoot, source), resolvedOut)) {
-      throw new Error('cursor-sync output overlaps canonical source tree: ' + resolvedOut);
-    }
-  }
 }
 
 function hasDeclaredCursorSyncMembership(inventory) {
@@ -300,7 +287,7 @@ function compileCursorSyncProjection({ inventory, root, outDir }) {
   if (!root || !outDir) throw new Error('cursor-sync root and outDir are required');
   const resolvedRoot = path.resolve(root);
   const resolvedOut = path.resolve(outDir);
-  assertProjectionDestination(resolvedRoot, resolvedOut);
+  assertProjectionDestination(resolvedRoot, resolvedOut, 'cursor-sync');
   const inventoryRevision = resolveInventoryRevision(inventory);
   const ownershipFingerprint = Object.prototype.hasOwnProperty.call(inventory, 'external_skill_packages')
     ? externalSkillPackagesFingerprint(inventory.external_skill_packages)

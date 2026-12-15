@@ -5,6 +5,7 @@
 // the workflow-architecture issues. This is evidence, not a second selection
 // registry: manifests/distribution-inventory.json remains the SSOT.
 
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -515,7 +516,7 @@ function collectRootFiles(root, relativePath = '') {
 function verifyRootMatchesCommit(root, provenanceRoot, sourceCommit) {
   let treeListing;
   try {
-    treeListing = execFileSync('git', ['ls-tree', '-r', '--name-only', sourceCommit], {
+    treeListing = execFileSync('git', ['ls-tree', '-r', '-z', sourceCommit], {
       cwd: provenanceRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -524,28 +525,27 @@ function verifyRootMatchesCommit(root, provenanceRoot, sourceCommit) {
   } catch (_error) {
     throw new Error(`source commit ${sourceCommit} cannot be resolved in provenance root ${provenanceRoot}`);
   }
-  const expectedFiles = treeListing.trim().split('\n').filter(Boolean);
+  const entries = new Map(treeListing.split('\0').filter(Boolean).map((record) => {
+    const tab = record.indexOf('\t');
+    const [mode, type, hash] = record.slice(0, tab).split(' ');
+    return [record.slice(tab + 1), { mode, type, hash }];
+  }));
+  const expectedFiles = [...entries.keys()];
   const actualFiles = collectRootFiles(root);
-  const expectedSet = new Set(expectedFiles);
   const actualSet = new Set(actualFiles);
   const missing = expectedFiles.filter((file) => !actualSet.has(file));
-  const extra = actualFiles.filter((file) => !expectedSet.has(file));
+  const extra = actualFiles.filter((file) => !entries.has(file));
   if (missing.length || extra.length) {
     throw new Error(`collection root does not match source commit ${sourceCommit} (missing=${missing.slice(0, 3).join(',') || 'none'}; extra=${extra.slice(0, 3).join(',') || 'none'})`);
   }
   for (const relativePath of expectedFiles) {
     const absolute = path.join(root, relativePath);
     const actualStat = fs.lstatSync(absolute);
-    const actual = actualStat.isSymbolicLink()
-      ? Buffer.from(fs.readlinkSync(absolute))
-      : fs.readFileSync(absolute);
-    const expected = execFileSync('git', ['show', `${sourceCommit}:${relativePath}`], {
-      cwd: provenanceRoot,
-      encoding: null,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 32 * 1024 * 1024,
-    });
-    if (!actual.equals(expected)) {
+    const { mode, type, hash } = entries.get(relativePath);
+    const link = actualStat.isSymbolicLink();
+    const bytes = link ? fs.readlinkSync(absolute, 'buffer') : fs.readFileSync(absolute);
+    const digest = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+    if (type !== 'blob' || (mode === '120000') !== link || digest !== hash) {
       throw new Error(`collection root file ${relativePath} does not match source commit ${sourceCommit}`);
     }
   }

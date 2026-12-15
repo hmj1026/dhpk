@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { isWithin } = require('./agent-safety-policy');
+const { isWithin, AGENT_NAME } = require('./agent-safety-policy');
 const { loadWorkspacePolicy } = require('./agent-safety-policy-loader');
 const { run: checkPaths } = require('./dhpk-check-paths');
 const { projectSrt } = require('./dhpk-project-srt');
@@ -46,6 +46,24 @@ function privateDirectory(home, forbidden) {
   return fs.mkdtempSync(path.join(base, 'run-'));
 }
 
+const GITHUB_TOKEN_NAMES = ['GH_TOKEN', 'GITHUB_TOKEN'];
+
+function mintToken(workspace) {
+  const remote = spawnSync('git', ['config', '--get', 'remote.origin.url'], { cwd: workspace, encoding: 'utf8' });
+  const match = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec((remote.stdout || '').trim());
+  const helperEnv = { PATH: process.env.PATH };
+  for (const name of Object.keys(process.env)) {
+    if (name.startsWith('DHPK_AGENT_APP_')) helperEnv[name] = process.env[name];
+  }
+  const helper = path.resolve(__dirname, '../maintainer/agent-token.js');
+  const result = spawnSync(process.execPath, [helper, '--repo', match ? match[1] : ''], {
+    cwd: workspace, env: helperEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  if (result.error) throw result.error;
+  const token = (result.stdout || '').trim();
+  return result.status === 0 && token ? { token } : { status: result.status || 1 };
+}
+
 function launch(srt, command, settings, env, forbidden) {
   const dir = privateDirectory(env.HOME, forbidden);
   try {
@@ -77,7 +95,7 @@ function launch(srt, command, settings, env, forbidden) {
 function main(args) {
   const separator = args.indexOf('--');
   if (!(separator === 0 || (separator === 2 && args[0] === '--agent'
-    && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(args[1]))) || !args[separator + 1]) {
+    && AGENT_NAME.test(args[1]))) || !args[separator + 1]) {
     throw new Error('usage: dhpk run [--agent NAME] -- <cmd...>');
   }
   const srt = findSrt();
@@ -101,9 +119,13 @@ function main(args) {
     const target = fs.realpathSync(file);
     if (forbidden.some(root => isWithin(root, target))) throw new Error('worker-writable launcher or profile');
   }
-  const inherited = policy.env.filter(name => profile.env.includes(name) && Object.hasOwn(process.env, name));
+  const inherited = policy.env.filter(name => profile.env.includes(name) && Object.hasOwn(process.env, name)
+    && !GITHUB_TOKEN_NAMES.includes(name));
+  const minted = policy.env.includes('GH_TOKEN') && profile.env.includes('GH_TOKEN') ? mintToken(workspace) : undefined;
+  if (minted && minted.status) return minted.status;
   const env = {
     ...Object.fromEntries(inherited.map(name => [name, process.env[name]])),
+    ...(minted ? { GH_TOKEN: minted.token } : {}),
     HOME: home,
     PATH: process.env.PATH.split(path.delimiter).filter(dir => {
       if (!path.isAbsolute(dir) || !fs.existsSync(dir)) return false;

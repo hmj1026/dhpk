@@ -50,6 +50,42 @@ function writeFile(file, content) {
   fs.writeFileSync(file, content, 'utf8');
 }
 
+const SCRATCH_SEGMENT_PREFIX = '.dhpk-test-scratch-';
+
+function sourceCopyFilter(src) {
+  if (src.includes(`${path.sep}.git`) || src.includes(`${path.sep}node_modules`)) return false;
+  return !path.relative(REPO_ROOT, src).split(path.sep).some((segment) => segment.startsWith(SCRATCH_SEGMENT_PREFIX));
+}
+
+function copySourceTree(dest) {
+  const listed = execFileSync(
+    'git',
+    ['-C', REPO_ROOT, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
+  ).split('\0').filter(Boolean);
+  for (const rel of new Set(listed)) {
+    const from = path.join(REPO_ROOT, rel);
+    if (!sourceCopyFilter(from)) continue;
+    let stat;
+    try {
+      stat = fs.lstatSync(from);
+    } catch (err) {
+      if (err.code === 'ENOENT') continue;
+      throw err;
+    }
+    const isLink = stat.isSymbolicLink();
+    if (!isLink && !stat.isFile()) continue;
+    const to = path.join(dest, rel);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    if (isLink) {
+      fs.symlinkSync(fs.readlinkSync(from), to);
+      continue;
+    }
+    fs.copyFileSync(from, to);
+    fs.chmodSync(to, stat.mode & 0o777);
+  }
+}
+
 for (const surface of ['codex-sync', 'cursor']) {
   const hostDir = surface === 'codex-sync' ? '.codex' : '.cursor';
 
@@ -152,10 +188,7 @@ for (const surface of ['codex-sync', 'cursor']) {
   test(`testConsumerGitignore_${surface}_newOwnedPathAppearsWithoutCodeChange`, () => withTempEnv(({ root, home, project }) => {
     gitInit(project);
     const sourceCopy = path.join(root, 'source');
-    fs.cpSync(REPO_ROOT, sourceCopy, {
-      recursive: true,
-      filter: (src) => !src.includes(`${path.sep}.git`) && !src.includes(`${path.sep}node_modules`),
-    });
+    copySourceTree(sourceCopy);
 
     const extraAssetRel = 'dhpk/extra-test-asset.txt';
     const extraSourceRel = `${surface === 'codex-sync' ? 'codex' : 'cursor'}/${extraAssetRel}`;
@@ -185,10 +218,7 @@ for (const surface of ['codex-sync', 'cursor']) {
   test(`testConsumerGitignore_${surface}_newShippedSkillAppearsWithoutCodeChange`, () => withTempEnv(({ root, home, project }) => {
     gitInit(project);
     const sourceCopy = path.join(root, 'source');
-    fs.cpSync(REPO_ROOT, sourceCopy, {
-      recursive: true,
-      filter: (src) => !src.includes(`${path.sep}.git`) && !src.includes(`${path.sep}node_modules`),
-    });
+    copySourceTree(sourceCopy);
 
     const extraSkill = 'extra-test-skill';
     const hostSrc = surface === 'codex-sync' ? 'codex' : 'cursor';
@@ -312,5 +342,15 @@ test('testConsumerGitignore_gitCheckIgnoreTimeout_printsSuggestion', () => withT
   assert.ok(planRes.status === 0 || planRes.status === 1, `unexpected plan exit ${planRes.status}: ${planRes.stderr}`);
   assert.match(planRes.stdout, /Suggested \.gitignore lines/);
 }));
+
+test('testConsumerGitignore_sourceCopyFilter_skipsSiblingScratchDirsOnly', () => {
+  assert.strictEqual(
+    sourceCopyFilter(path.join(REPO_ROOT, '.dhpk-test-scratch-1323-tmp-abc', 'x', 'codex', 'AGENTS.md')),
+    false,
+  );
+  assert.strictEqual(sourceCopyFilter(path.join(REPO_ROOT, 'skills', 'x', 'SKILL.md')), true);
+  assert.strictEqual(sourceCopyFilter(path.join(REPO_ROOT, 'skills', 'a.dhpk-test-scratch-note.md')), true);
+  assert.strictEqual(sourceCopyFilter(path.join(REPO_ROOT, 'node_modules', 'pkg', 'index.js')), false);
+});
 
 run('install-consumer-gitignore');

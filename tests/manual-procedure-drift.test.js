@@ -7,48 +7,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { MANUAL_PROCEDURE_COVERED_SCRIPT_BASENAMES } = require('../scripts/lib/manual-procedure-covered-scripts');
 
 const ROOT = path.join(__dirname, '..');
 
-const MANUAL_PROCEDURE_SKILLS = Object.freeze([
-  {
-    skill: 'flow-guide',
-    scripts: [
-      'skills/flow-guide/scripts/action-runner.js',
-      'skills/flow-guide/scripts/pre-route.sh',
-      'skills/flow-guide/scripts/usage-card.js',
-    ],
-  },
-  {
-    skill: 'opsx-apply-resume',
-    scripts: [
-      'skills/opsx-apply-resume/scripts/detect-phase.sh',
-      'skills/opsx-apply-resume/scripts/extract-compact.sh',
-      'skills/opsx-apply-resume/scripts/write-handoff.sh',
-      'skills/opsx-apply-resume/scripts/set-handoff-state.sh',
-      'skills/opsx-apply-resume/scripts/post-obs.sh',
-    ],
-  },
-  {
-    skill: 'git-smart-commit',
-    scripts: ['skills/git-smart-commit/scripts/collect-changes.js'],
-  },
-  {
-    skill: 'harness-setup',
-    scripts: [
-      'skills/harness-setup/scripts/install-assets.sh',
-      'skills/harness-setup/scripts/install-codex-project.sh',
-    ],
-  },
-  {
-    skill: 'precommit',
-    scripts: ['skills/precommit/scripts/precommit-runner.js'],
-  },
-  {
-    skill: 'release-creator',
-    scripts: ['skills/release-creator/scripts/release-runner.sh'],
-  },
-]);
+const MANUAL_PROCEDURE_SKILLS = Object.freeze(
+  Object.entries(MANUAL_PROCEDURE_COVERED_SCRIPT_BASENAMES).map(([skill, basenames]) => ({
+    skill,
+    scripts: basenames.map((basename) => `skills/${skill}/scripts/${basename}`),
+  })),
+);
 
 function extractDeclaredStageIds(scriptText) {
   const found = [];
@@ -156,5 +124,15 @@ for (const spec of MANUAL_PROCEDURE_SKILLS) {
     assert.match(skillMd, /references\/manual-procedure\.md/, `${spec.skill}/SKILL.md must reference references/manual-procedure.md fallback`);
   });
 }
+
+test('lesson-learn procedure states the redaction rule before any stage and keeps NOT_RUN', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'skills/lesson-learn/references/manual-procedure.md'), 'utf8');
+  const safety = /^##\s+Safety Rules\b[\s\S]*?(?=^##\s)/m.exec(text);
+  assert.ok(safety, 'Safety Rules section is required');
+  assert.match(safety[0], /redact/i);
+  assert.match(safety[0], /\[REDACTED\]/);
+  assert.match(safety[0], /\bNOT_RUN\b/);
+  assert.ok(safety.index < text.search(/^##\s+Stage:/m));
+});
 
 run('manual-procedure-drift');

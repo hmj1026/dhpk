@@ -173,7 +173,7 @@ The skill is self-contained. To use in another repo:
 
 ## Verification
 
-> Not shipped in the Directory Plugin: `check-golden.sh`. Follow the matching stage in [the Manual Procedure](../manual-procedure.md) and report `mode: manual`.
+> Not shipped in the Directory Plugin: `check-golden.sh`. Report this step as `NOT_RUN` and use the documented fallback.
 
 Manual checks after running deploy-list:
 

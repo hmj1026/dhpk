@@ -45,16 +45,12 @@ class Verdict:
     def allowed(self):
         return self.kind == ALLOW
 
-    def message(self, validated_glob_paths=()):
+    def message(self):
         if self.allowed:
             return ALLOW
         reason = REASONS[self.kind]
-        detail = self.detail
-        if self.kind == AMBIGUOUS_TARGET and self.glob_target and validated_glob_paths:
-            paths = ', '.join(shlex.quote(path) for path in validated_glob_paths)
-            detail = (detail + '; ' if detail else '') + 'validated literal paths: ' + paths
-        if detail:
-            reason += ': ' + detail
+        if self.detail:
+            reason += ': ' + self.detail
         return '%s; %s' % (reason, self.hint)
 
 

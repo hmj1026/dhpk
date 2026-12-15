@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { exportPortableCore } = require('./_lib/portable-core-export');
+const { exportPortableCore } = require('../scripts/lib/portable-core-export');
 const { validatePortableCoreProvenance } = require('../scripts/build/check-package');
 
 const TEMPS = [];

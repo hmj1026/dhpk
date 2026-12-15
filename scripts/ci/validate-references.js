@@ -138,25 +138,20 @@ function extractDhpkRefs(text) {
   return found;
 }
 
-function dhpkRefResolves(name) {
-  if (fs.existsSync(p('commands', `${name}.md`))) return true;
-  if (fs.existsSync(p('skills', name, 'SKILL.md'))) return true;
-  const modulesDir = p('modules');
-  if (fs.existsSync(modulesDir)) {
-    for (const e of fs.readdirSync(modulesDir, { withFileTypes: true })) {
-      if (!e.isDirectory()) continue;
-      if (fs.existsSync(path.join(modulesDir, e.name, 'commands', `${name}.md`))) return true;
-      if (fs.existsSync(path.join(modulesDir, e.name, 'skills', name, 'SKILL.md'))) return true;
-    }
+function referenceIndex(files) {
+  const names = new Set();
+  for (const file of files) {
+    const match = /^(?:modules\/[^/]+\/)?(?:commands\/([^/]+)\.md|skills\/([^/]+)\/SKILL\.md)$/.exec(relPath(file));
+    if (match) names.add(match[1] || match[2]);
   }
-  return false;
+  return { whitelist: loadWhitelist(), dhpkRefResolves: (name) => names.has(name) };
 }
 
 function isWhitelistedDhpkRef(whitelist, file, target) {
   return (whitelist.dhpk_refs || []).some((w) => w.file === file && w.target === target);
 }
 
-function checkDhpkRefs(relFile, text, whitelist) {
+function checkDhpkRefs(relFile, text, whitelist, dhpkRefResolves) {
   const findings = [];
   for (const { name, bare } of extractDhpkRefs(text)) {
     if (dhpkRefResolves(name)) continue;
@@ -258,11 +253,17 @@ function checkNaturalLanguageRefs(relFile, text) {
 
 // --- Public API -------------------------------------------------------------
 
-function scanText(relFile, text) {
-  const whitelist = loadWhitelist();
+let defaultReferenceIndex;
+
+function getDefaultReferenceIndex() {
+  if (defaultReferenceIndex === undefined) defaultReferenceIndex = referenceIndex(harnessFiles());
+  return defaultReferenceIndex;
+}
+
+function scanText(relFile, text, { whitelist, dhpkRefResolves } = getDefaultReferenceIndex()) {
   return [
     ...checkRulesRefs(relFile, text, whitelist),
-    ...checkDhpkRefs(relFile, text, whitelist),
+    ...checkDhpkRefs(relFile, text, whitelist, dhpkRefResolves),
     ...checkPathRefs(relFile, text),
     ...checkSkillDirRefs(relFile, text),
     ...checkNaturalLanguageRefs(relFile, text),
@@ -271,8 +272,10 @@ function scanText(relFile, text) {
 
 function scanRepo() {
   const findings = [];
-  for (const fp of harnessFiles()) {
-    findings.push(...scanText(relPath(fp), fs.readFileSync(fp, 'utf8')));
+  const files = harnessFiles();
+  const index = referenceIndex(files);
+  for (const fp of files) {
+    findings.push(...scanText(relPath(fp), fs.readFileSync(fp, 'utf8'), index));
   }
   return findings;
 }

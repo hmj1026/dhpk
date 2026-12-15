@@ -229,4 +229,51 @@ test('validateRepo includes the tier, numbered-reference, and help-claim checks'
   }
 });
 
+test('repo caches reads per validation and bounds concurrent probes in claim order', async () => {
+  const { validateRepoAsync, checkHelpClaimsAsync } = require('../scripts/ci/validate-agent-guidance');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guidance-cache-'));
+  const dir = path.join(tmp, 'rules');
+  const file = path.join(dir, 'sample.md');
+  const { readFileSync, readdirSync } = fs;
+  let reads = 0;
+  let lists = 0;
+  try {
+    fs.mkdirSync(dir);
+    fs.writeFileSync(file, 'clean');
+    fs.readFileSync = (name, ...args) => {
+      if (name === file) reads++;
+      return readFileSync(name, ...args);
+    };
+    fs.readdirSync = (name, ...args) => {
+      if (name === dir) lists++;
+      return readdirSync(name, ...args);
+    };
+    validateRepo(tmp);
+    assert.deepStrictEqual([reads, lists], [1, 1]);
+    fs.writeFileSync(file, 'sample rule 1');
+    assert.ok((await validateRepoAsync(tmp)).errors.some((e) => e.includes('numbered rule')));
+    assert.deepStrictEqual([reads, lists], [2, 2]);
+    const scripts = Array.from({ length: 10 }, (_, i) => i + '.js');
+    for (const script of scripts) fs.writeFileSync(path.join(tmp, script), 'process.exit(1)');
+    fs.writeFileSync(file, [...scripts, scripts[0]].map((s) => s + ' --help').join('\n'));
+    let active = 0;
+    let peak = 0;
+    let calls = 0;
+    const errors = await checkHelpClaimsAsync(tmp, async (script) => {
+      calls++;
+      peak = Math.max(peak, ++active);
+      if (script === scripts[0]) await new Promise((resolve) => setImmediate(resolve));
+      active--;
+      return false;
+    });
+    assert.strictEqual(calls, scripts.length);
+    assert.ok(peak > 1 && peak <= 8);
+    assert.deepStrictEqual(errors, checkHelpClaims(tmp));
+    assert.deepStrictEqual(await checkHelpClaimsAsync(tmp), errors);
+  } finally {
+    Object.assign(fs, { readFileSync, readdirSync });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 run('validate-agent-guidance');

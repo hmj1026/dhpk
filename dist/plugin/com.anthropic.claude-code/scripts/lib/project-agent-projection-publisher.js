@@ -1077,11 +1077,6 @@ function readProjectProjectionReceipt(roots) {
   return readProjectionReceipt(roots);
 }
 
-function readLifecycleProjectionReceipt(roots) {
-  // 自癒只能隨發布或移除完成；一般驗證與 rollback 仍使用嚴格讀取入口。
-  return readProjectionReceipt(roots, { allowLegacyClaudeDiscovery: true });
-}
-
 function legacyManifestPath(roots) {
   return path.join(roots.managedRoot, LEGACY_MANIFEST_NAME);
 }
@@ -1435,12 +1430,6 @@ function journalOptions(roots, afterStep) {
       removeEmptyDirectories(roots.claudeManagedRoot);
     },
   };
-}
-
-function openTransaction(roots, journal, afterStep = null) {
-  const transaction = new ProjectionJournal({ ...journalOptions(roots, afterStep), journal });
-  transaction.roots = roots;
-  return transaction;
 }
 
 function beginTransaction(roots, fields, afterStep = null) {

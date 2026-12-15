@@ -89,23 +89,6 @@ function writeManifestVersion(root, relPath, version) {
   fs.writeFileSync(abs, `${JSON.stringify(data, null, 2)}\n`);
 }
 
-function replaceStagedDirectory(staged, destination, label) {
-  const parent = path.dirname(destination);
-  const parentStat = lstatOrNull(parent);
-  if (!parentStat || !parentStat.isDirectory() || parentStat.isSymbolicLink()) throw new Error(`${label} destination parent is not a physical directory: ${parent}`);
-  const existing = lstatOrNull(destination);
-  if (existing && existing.isSymbolicLink()) throw new Error(`${label} destination must not be a symlink: ${destination}`);
-  const backup = existing ? `${destination}.backup-${process.pid}-${Date.now()}` : null;
-  try {
-    if (backup) fs.renameSync(destination, backup);
-    fs.renameSync(staged, destination);
-    if (backup) fs.rmSync(backup, { recursive: true, force: true });
-  } catch (error) {
-    if (backup && lstatOrNull(backup) && !lstatOrNull(destination)) fs.renameSync(backup, destination);
-    throw error;
-  }
-}
-
 function assertReleaseTarget(target) {
   const parent = path.dirname(target);
   const parentStat = lstatOrNull(parent);

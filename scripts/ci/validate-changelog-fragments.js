@@ -155,6 +155,14 @@ function main() {
       console.error('  Add a changelog.d/<category>.<slug>.md fragment, or a changelog.d/<slug>.none marker for internal-only changes.');
       process.exit(1);
     }
+    // Only the release PR targets main, so a head without the promoted section is a
+    // release PR opened before its bump commit reached develop (#1187, #1977).
+    if (args.baseRef === RELEASE_BASE_REF && !releaseSectionAdded) {
+      console.error(`validate-changelog-fragments: FAIL (missing release bump)`);
+      console.error(`  a PR into ${RELEASE_BASE_REF} must add a new CHANGELOG.md section for the version in ${PLUGIN_MANIFEST}.`);
+      console.error('  Run `node scripts/release/prepare-release.js write` and land its bump commit on develop before opening the release PR (RELEASE.md).');
+      process.exit(1);
+    }
   }
 
   if (args.write) {

@@ -534,3 +534,16 @@ test('a runner here-document with 2000 repeated runner lines is judged in linear
 });
 
 run('command-shapes');
+
+test('an ambiguous block message takes no validated-path list', () => {
+  const out = py(`
+import inspect, sys
+sys.path.insert(0, sys.argv[1])
+import credential_verdict as verdict
+assert not inspect.signature(verdict.Verdict.message).parameters.keys() - {'self'}
+msg = verdict.ambiguous('d', glob_target='notes.*', glob_cwd=sys.argv[2]).message()
+assert 'validated literal paths' not in msg, msg
+print('ok')
+`);
+  assert.strictEqual(out, 'ok');
+});

@@ -21,6 +21,7 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 | Keep one deliverable per brief | `scripts/maintainer/check-agent-brief.js` |
 | For PRs into develop except release, sync and Dependabot, require at least one issue and a passing trusted brief for the branch issue and every issue a closing keyword names unless a dated exemption applies | `scripts/maintainer/delivery-gate.js` |
 | Regenerate canonical projections before delivery | `npm run check:generated` |
+| Open the release PR into main only after its bump commit is on develop | `scripts/ci/validate-changelog-fragments.js` (missing release bump) |
 | Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed`; `scripts/hooks/posttool-agent-writer-advisory.sh` |
 | Writer roles change files with the edit tools, not the shell | the worktree write guard for writer roles |
 | Install the markdown-lint workspace in a fresh worktree before `npm test` or `npm run validate` | `tests/run-all.js` preflights dependent suites before running them; the Markdown validator prints the install command |

@@ -2218,26 +2218,8 @@ function verifyNativeLinkProjection(project, spec) {
   return { ok: true, bindings, bindingShape: 'native-link' };
 }
 
-function cursorHostProjectionPreconditions(project) {
-  const result = hostProjectionPreconditions(project, CURSOR_PROJECTION);
-  return result.ok ? { ok: true, projection: result.projection, cursorHost: result.host } : result;
-}
-
-function verifyCursorDirectProjection(project, cursorHost) {
-  return verifyDirectProjection(project, cursorHost, CURSOR_PROJECTION);
-}
-
 function verifyCursorNativeLinkProjection(project) {
   return verifyNativeLinkProjection(project, CURSOR_PROJECTION);
-}
-
-function codexHostProjectionPreconditions(project, options = {}) {
-  const result = hostProjectionPreconditions(project, { ...CODEX_PROJECTION, ignore: options.ignore || [] });
-  return result.ok ? { ok: true, projection: result.projection, codexHost: result.host } : result;
-}
-
-function verifyCodexDirectProjection(project, codexHost) {
-  return verifyDirectProjection(project, codexHost, CODEX_PROJECTION);
 }
 
 function verifyCodexNativeLinkProjection(project, options = {}) {

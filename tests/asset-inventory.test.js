@@ -101,11 +101,22 @@ test('missing or malformed optional manifests degrade to empty facts', () => {
   assert.deepStrictEqual(inventory.sources.hooks.events, []);
 });
 
+test('inventory traversal rejects a directory symlink cycle', () => {
+  const root = fixture();
+  try {
+    const agents = path.join(root, 'agents');
+    fs.symlinkSync(agents, path.join(agents, 'loop'), 'dir');
+    assert.throws(() => walkFiles(agents), /symlink cycle detected.*inventory/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('inventory traversal rejects a caller-supplied file-count budget before growing output', () => {
   const root = fixture();
   try {
     assert.throws(
-      () => walkFiles(path.join(root, 'agents'), () => true, new Set(), 0, { files: 0, maxFiles: 1 }),
+      () => walkFiles(path.join(root, 'agents'), () => true, 0, { files: 0, maxFiles: 1 }),
       /maximum inventory file count/i,
     );
   } finally {
@@ -117,7 +128,7 @@ test('inventory traversal rejects a caller-supplied entry-count budget', () => {
   const root = fixture();
   try {
     assert.throws(
-      () => walkFiles(path.join(root, 'agents'), () => false, new Set(), 0, {
+      () => walkFiles(path.join(root, 'agents'), () => false, 0, {
         files: 0,
         maxFiles: 20000,
         entries: 0,

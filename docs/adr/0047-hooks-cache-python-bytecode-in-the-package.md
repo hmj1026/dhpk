@@ -66,6 +66,10 @@ session holds bytecode there within seconds of any Bash call. The Portable Core
 provenance validation lists every file and does not skip bytecode on purpose,
 because it is the release gate and a release artifact that contains bytecode
 must fail it. Tests that validate `dist/plugin` therefore validate a
-bytecode-free export of it (`tests/_lib/portable-core-export.js`), so they pass
+bytecode-free export of it (`scripts/lib/portable-core-export.js`), so they pass
 whether or not the live directory holds bytecode
 ([#1850](https://github.com/hmj1026/dhpk/issues/1850)).
+
+The local pre-tag package gate validates the same export when `CI` is not set.
+The CI release gate validates the real directory. A release artifact that
+contains bytecode still fails.

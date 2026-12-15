@@ -787,6 +787,10 @@ test('active module pass hooks compose in order and a block stops later hooks', 
     pluginRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-pre-bash-module-plugin-'));
     const marker = path.join(pluginRoot, 'module-order.txt');
     fs.cpSync(path.join(ROOT, 'scripts', 'hooks'), path.join(pluginRoot, 'scripts', 'hooks'), { recursive: true });
+    for (const hook of ['pre-bash-guard.sh', 'pretool-git-gate.sh']) {
+      fs.writeFileSync(path.join(pluginRoot, 'scripts', 'hooks', hook),
+        'echo "$0" >> "$DHPK_TEST_MARKER"\n');
+    }
     const hooksDir = path.join(pluginRoot, 'modules', 'batch-probe', 'hooks');
     fs.mkdirSync(hooksDir, { recursive: true });
     for (const [name, exitCode] of [['10-pass', 0], ['20-block', 2], ['30-unreachable', 0]]) {
@@ -797,7 +801,7 @@ test('active module pass hooks compose in order and a block stops later hooks', 
     // Run the copied dispatcher: modules resolve from the package that owns
     // the executing script, not from CLAUDE_PLUGIN_ROOT (ADR 0038).
     const res = runHookRaw(path.join(pluginRoot, 'scripts', 'hooks', HOOK), {
-      payload: { tool_input: { command: 'echo active module composition' } },
+      payload: { tool_input: { command: 'pwd' } },
       cwd: repo,
       projectDir: repo,
       pluginRoot,
