@@ -54,7 +54,7 @@ const SCRATCH_SEGMENT_PREFIX = '.dhpk-test-scratch-';
 
 function sourceCopyFilter(src) {
   if (src.includes(`${path.sep}.git`) || src.includes(`${path.sep}node_modules`)) return false;
-  return !src.split(path.sep).some((segment) => segment.startsWith(SCRATCH_SEGMENT_PREFIX));
+  return !path.relative(REPO_ROOT, src).split(path.sep).some((segment) => segment.startsWith(SCRATCH_SEGMENT_PREFIX));
 }
 
 for (const surface of ['codex-sync', 'cursor']) {
