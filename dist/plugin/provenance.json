@@ -504,7 +504,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
-      "sha256": "5ad95d07b6958be5218c04acd048672d4cd009c65cd25c7076dafa15274c6ee2"
+      "sha256": "58a094556f884ee9f85823db104e34af6ab9034c84903784533383ed94e310ee"
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
@@ -1192,7 +1192,7 @@
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
-      "sha256": "0ac4674a3b68f5be2842448f387f94e43c078dfc0db77a989bb8f6d64bf9c94c"
+      "sha256": "332f3fdb3bb2624acd0489d683409bd29b84438c1f4f0cfbe5af4f7feedb85ee"
     },
     {
       "path": "com.cursor/rules/tool-routing.mdc",
@@ -1220,7 +1220,7 @@
     },
     {
       "path": "rules/model-economics.md",
-      "sha256": "c6e07c866628a99c912122d82f532a5a28e8f0dceeedc4eb004adad8dd2c6f77"
+      "sha256": "f2f713019a77e27fca31c3986b399329db9e420a79f9f770c76b2e3a38c334ac"
     },
     {
       "path": "rules/tool-routing.md",
@@ -1692,7 +1692,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
-      "sha256": "5ad95d07b6958be5218c04acd048672d4cd009c65cd25c7076dafa15274c6ee2"
+      "sha256": "58a094556f884ee9f85823db104e34af6ab9034c84903784533383ed94e310ee"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
@@ -1744,7 +1744,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "b967498ec5a472a312877806da370df1747c1650773b159a7da70f92692ddcdc"
+      "sha256": "201daa9b671d66a50bce78398541d040d7da2e33294472481c2fe1e9c8424b8a"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
@@ -1768,7 +1768,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "b967498ec5a472a312877806da370df1747c1650773b159a7da70f92692ddcdc"
+      "sha256": "201daa9b671d66a50bce78398541d040d7da2e33294472481c2fe1e9c8424b8a"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",

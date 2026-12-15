@@ -69,7 +69,7 @@ combine actionable findings into one fix-spec and assess the whole fix scope.
 Choose the selector-resolved fast-worker when an independent owner improves
 focus or coordination; do not route only by the number of affected files.
 A mechanical fix that passes the admission gate in `agents/quick-worker.md`
-goes to `dhpk:quick-worker`; other fixes go inline or to `fast-worker`. A
+goes to `dhpk:quick-worker`; other fixes go to `fast-worker` (inline only while no worker owns the change). A
 `quick-worker` `RESULT: BLOCKED` is re-dispatched once to `fast-worker` with the
 same spec plus the failure output; a host without the role keeps `fast-worker`. The
 fix loop is worker verification plus a diff-scope recheck;

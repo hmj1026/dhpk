@@ -58,7 +58,7 @@
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
       "skill_id": "flow-guide",
       "source": "rules/model-economics.md",
-      "sha256": "sha256:5ad95d07b6958be5218c04acd048672d4cd009c65cd25c7076dafa15274c6ee2",
+      "sha256": "sha256:58a094556f884ee9f85823db104e34af6ab9034c84903784533383ed94e310ee",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/tool-routing.md": {
@@ -136,7 +136,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:b967498ec5a472a312877806da370df1747c1650773b159a7da70f92692ddcdc",
+      "sha256": "sha256:201daa9b671d66a50bce78398541d040d7da2e33294472481c2fe1e9c8424b8a",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md": {
