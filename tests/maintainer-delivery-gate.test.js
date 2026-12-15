@@ -62,7 +62,22 @@ const head = process.env.GH_HEAD || '${HEAD}';
 const body = scenario === 'non-string-body' ? null : fs.readFileSync(process.env.GH_BODY_PATH, 'utf8');
 let pullCount = 0;
 if (scenario === 'gh-error') { process.stderr.write('API unavailable'); process.exit(1); }
-if (endpoint.includes('/contents/')) {
+const plan = process.env.GH_PLAN || 'none';
+const planRun = { id: 700, name: 'CI', head_sha: head, status: 'completed', conclusion: 'success', run_attempt: 2 };
+if (endpoint.includes('/actions/runs?')) {
+  if (plan === 'runs-error') { process.stderr.write('API unavailable'); process.exit(1); }
+  const runs = plan === 'no-run' ? [] : [{ ...planRun, id: 600, run_attempt: 1 }, planRun,
+    { ...planRun, id: 800, name: 'Other workflow' }, { ...planRun, id: 900, conclusion: 'failure' }];
+  process.stdout.write(JSON.stringify({ total_count: runs.length, workflow_runs: runs }));
+} else if (endpoint.includes('/actions/runs/') && endpoint.includes('/artifacts')) {
+  if (plan === 'artifacts-error') { process.stderr.write('API unavailable'); process.exit(1); }
+  const names = plan === 'no-artifact' ? [] : plan === 'older-attempt' ? ['dhpk-ci-plan-700-1'] : ['dhpk-ci-plan-700-1', 'dhpk-ci-plan-700-2'];
+  const artifacts = names.map((name, index) => ({ id: 5000 + index, name, expired: false }));
+  process.stdout.write(JSON.stringify({ total_count: artifacts.length, artifacts }));
+} else if (endpoint.includes('/actions/artifacts/')) {
+  if (plan === 'zip-error') { process.stderr.write('API unavailable'); process.exit(1); }
+  process.stdout.write(fs.readFileSync(process.env.GH_PLAN_ZIP));
+} else if (endpoint.includes('/contents/')) {
   const file = endpoint.split('/contents/')[1].split('?')[0];
   if (scenario === 'contents-fail') { process.stderr.write('gh: Not Found (HTTP 404)'); process.exit(1); }
   if (scenario === 'contents-array') { process.stdout.write(JSON.stringify([{ name: file, sha: '${'8'.repeat(40)}' }])); process.exit(0); }
@@ -172,10 +187,46 @@ if (endpoint.includes('/contents/')) {
 }
 `;
 
+// Minimal zip writer (deflate, central-directory sizes) so the gate's reader is checked against a
+// separately written archive; the real-artifact layout is the same single-entry shape upload-artifact makes.
+function zipOf(entries) {
+  const zlib = require('node:zlib');
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(entries)) {
+    const raw = Buffer.from(content);
+    const data = zlib.deflateRawSync(raw);
+    const nameBytes = Buffer.from(name);
+    const crc = zlib.crc32(raw);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(8, 10); central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(raw.length, 24); central.writeUInt16LE(nameBytes.length, 28); central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBytes, data);
+    centrals.push(central, nameBytes);
+    offset += 30 + nameBytes.length + data.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(entries).length, 8);
+  end.writeUInt16LE(Object.keys(entries).length, 10); end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
+function planJson(mode, head = HEAD) {
+  return JSON.stringify({ mode, identities: { baseSha: 'd'.repeat(40), headSha: head, checkoutSha: 'e'.repeat(40), baseRef: 'develop' } });
+}
+
 function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD, pullBody = BODY,
   branch = 'feature/501-test', legacy = false,
   reviewIssue = (/^[a-z]+\/([1-9][0-9]*)-/.exec(branch) || [null, '501'])[1],
-  localLogContent = `${HEAD_LINE}PASS: 372/372 test file(s) passed\n` } = {}) {
+  localLogContent = `${HEAD_LINE}PASS: 372/372 test file(s) passed\n`,
+  scope, plan, planEntries } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-delivery-gate-'));
   const bin = path.join(directory, 'bin');
   fs.mkdirSync(bin);
@@ -189,7 +240,8 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD
   const evidence = {
     schema: legacy ? 'dhpk.delivery-evidence.v1' : 'dhpk.delivery-evidence.v2',
     headSha: HEAD,
-    local: { headSha: HEAD, status: 'PASS', command: 'npm test -- --filter delivery', logPath: localLog },
+    local: { headSha: HEAD, status: 'PASS', command: 'npm test -- --filter delivery', logPath: localLog,
+      ...scope === undefined ? {} : { scope } },
     review: { headSha: HEAD, status: 'APPROVE', reviewers: ['reviewer-one'], reportPath: reviewReport,
       ...legacy ? {} : { rounds: [{ round: 1, reportPath: 'review.md' }] } },
     metadata: { title: TITLE, bodySha256 },
@@ -211,7 +263,9 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, prHead = HEAD
     GH_BODY_PATH: bodyPath,
     GH_BRANCH: branch,
     GH_BRIEF: VALID_BRIEF,
+    ...plan === undefined ? {} : { GH_PLAN: plan, GH_PLAN_ZIP: path.join(directory, 'plan.zip') },
   };
+  if (planEntries) fs.writeFileSync(path.join(directory, 'plan.zip'), zipOf(planEntries));
   const args = [CLI, '--repo', OWNER_REPO, '--pr', String(PR), '--head', HEAD, '--evidence', evidencePath];
   return { directory, evidencePath, localLog, callsPath, mergeMarker, env, args };
 }
@@ -1102,6 +1156,98 @@ test('both review rules reference the two-round gate cap', () => {
   for (const file of ['execution-policy.md', 'execution-policy-kernel.md']) {
     assert.match(fs.readFileSync(path.join(ROOT, 'rules', file), 'utf8'), /2 rounds.*REVIEW_ROUND_CAP/);
   }
+});
+
+const RELATED_LOG = `${HEAD_LINE}PASS: 12/12 test file(s) passed\n`;
+const PLAN_NAME = 'ci-plan.json';
+
+test('related scope passes when the CI plan at the head ran the full suite', () => withFixture({
+  scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  const artifact = calls(fixture).map((call) => call[1]).filter((value) => /\/actions\/artifacts\//.test(value));
+  assert.deepStrictEqual(artifact, [`repos/${OWNER_REPO}/actions/artifacts/5001/zip`]);
+}));
+
+test('related scope blocks when the CI plan ran selected tests', () => withFixture({
+  scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('selected') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /mode "selected"/);
+}));
+
+test('related scope blocks when the run published no plan artifact', () => withFixture({
+  scope: 'related', plan: 'no-artifact', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /dhpk-ci-plan-700-2/);
+}));
+
+test('related scope ignores the plan artifact of an older run attempt', () => withFixture({
+  scope: 'related', plan: 'older-attempt', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /dhpk-ci-plan-700-2/);
+}));
+
+test('related scope blocks when the plan belongs to another head', () => withFixture({
+  scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full', OTHER_HEAD) },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /different head/);
+}));
+
+test('related scope blocks when no successful CI run exists at the head', () => withFixture({
+  scope: 'related', plan: 'no-run', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /no successful CI workflow run/);
+}));
+
+test('related scope blocks when the CI API calls fail', () => {
+  for (const plan of ['runs-error', 'artifacts-error', 'zip-error']) {
+    withFixture({
+      scope: 'related', plan, localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+    }, (fixture) => {
+      assert.match(blockedOutput(runGate(fixture)), /gh command failed/, plan);
+    });
+  }
+});
+
+test('related scope blocks an archive without a readable plan entry', () => {
+  for (const entries of [{ 'other.json': planJson('full') }, { [PLAN_NAME]: 'not json' }]) {
+    withFixture({ scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: entries }, (fixture) => {
+      assert.match(blockedOutput(runGate(fixture)), /CI plan archive|CI plan JSON/);
+    });
+  }
+});
+
+test('related scope blocks a VERDICT PASS summary by name', () => withFixture({
+  scope: 'related', plan: 'ok', localLogContent: `${HEAD_LINE}VERDICT: PASS | /tmp/chained.log\n`,
+  planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  assert.match(blockedOutput(runGate(fixture)), /scope "related" requires a "PASS: N\/N/);
+}));
+
+test('an unknown scope blocks by name', () => {
+  for (const scope of ['partial', '', 7, null]) {
+    withFixture({ scope }, (fixture) => {
+      assert.match(blockedOutput(runGate(fixture)), /unknown local scope/, String(scope));
+    });
+  }
+});
+
+test('an explicit full scope and an absent scope never consult the CI plan', () => {
+  for (const scope of [undefined, 'full']) {
+    withFixture({ scope }, (fixture) => {
+      const result = runGate(fixture);
+      assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+      assert.ok(!calls(fixture).some((call) => /\/actions\//.test(call[1] || '')));
+    });
+  }
+});
+
+test('--help documents the local scope values and the related-run command', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', timeout: 10000 });
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.match(result.stdout, /scope\?: "full" \| "related"/);
+  assert.match(result.stdout, /related-tests\.js --base origin\/develop/);
 });
 
 run('maintainer-delivery-gate');
