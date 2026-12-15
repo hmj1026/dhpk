@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   loadPolicy, validateProfile, matchesProtectedPath, parseNetwork,
-  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin,
+  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin, AGENT_NAME,
 } = require('./agent-safety-policy');
 const { scanWorkspace } = require('./dhpk-check-paths');
 const { projectCodex, formatCodexProfile } = require('./dhpk-project-codex');
@@ -126,8 +126,6 @@ function readJson(name) {
   }
 }
 
-const AGENT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
 function usageLine(target) {
   const write = target === 'srt' ? '' : ' [--write PATH]';
   return `usage: dhpk project ${target} [--print]${write} [--agent NAME]`;
@@ -140,17 +138,15 @@ function parseProjectFlags(target, args) {
     const writePath = args[writeIndex + 1];
     if (!writePath || writePath.startsWith('-')) throw new Error(usageLine(target));
     const rest = args.slice(0, writeIndex).concat(args.slice(writeIndex + 2));
-    const tail = rest[0] === '--print' ? rest.slice(1) : rest;
     if (rest.includes('--print')) throw new Error(usageLine(target));
-    return { ...parseAgentOnlyFlags(target, tail), writePath };
+    return { ...parseAgentOnlyFlags(target, rest), writePath };
   }
   const tail = args[0] === '--print' ? args.slice(1) : args;
-  if (args.some((arg) => arg === '--write')) throw new Error(usageLine(target));
   return parseAgentOnlyFlags(target, tail);
 }
 
 function parseAgentOnlyFlags(target, flags) {
-  if (flags.length && !(flags.length === 2 && flags[0] === '--agent' && AGENT_NAME_RE.test(flags[1]))) {
+  if (flags.length && !(flags.length === 2 && flags[0] === '--agent' && AGENT_NAME.test(flags[1]))) {
     throw new Error(usageLine(target));
   }
   return { agent: flags[1] };

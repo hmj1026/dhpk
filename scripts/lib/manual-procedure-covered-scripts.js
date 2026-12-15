@@ -1,7 +1,8 @@
 'use strict';
 
 // Script basenames whose dhpk-stage-ids stages are documented in each skill's
-// references/manual-procedure.md. Keep aligned with tests/manual-procedure-drift.test.js.
+// references/manual-procedure.md. tests/manual-procedure-drift.test.js derives its
+// skill and script list from this table.
 
 const MANUAL_PROCEDURE_COVERED_SCRIPT_BASENAMES = Object.freeze({
   'flow-guide': Object.freeze(['action-runner.js', 'pre-route.sh', 'usage-card.js']),

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { isWithin } = require('./agent-safety-policy');
+const { isWithin, AGENT_NAME } = require('./agent-safety-policy');
 const { loadWorkspacePolicy } = require('./agent-safety-policy-loader');
 const { run: checkPaths } = require('./dhpk-check-paths');
 const { projectSrt } = require('./dhpk-project-srt');
@@ -95,7 +95,7 @@ function launch(srt, command, settings, env, forbidden) {
 function main(args) {
   const separator = args.indexOf('--');
   if (!(separator === 0 || (separator === 2 && args[0] === '--agent'
-    && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(args[1]))) || !args[separator + 1]) {
+    && AGENT_NAME.test(args[1]))) || !args[separator + 1]) {
     throw new Error('usage: dhpk run [--agent NAME] -- <cmd...>');
   }
   const srt = findSrt();

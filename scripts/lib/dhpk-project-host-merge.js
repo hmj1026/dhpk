@@ -136,6 +136,14 @@ function managedTableKind(line, profile) {
   return null;
 }
 
+function isDefaultLine(line) {
+  return /^default_permissions\s*=/.test(line);
+}
+
+function isTableHeader(line) {
+  return /^\s*\[/.test(line);
+}
+
 function entryKey(line) {
   const match = line.match(/^\s*((?:"(?:\\.|[^"\\])*")|:minimal)\s*=/);
   return match ? match[1] : null;
@@ -151,7 +159,7 @@ function parseTableKeys(lines, start) {
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i];
     if (/^\s*$/.test(line)) break;
-    if (/^\s*\[/.test(line)) break;
+    if (isTableHeader(line)) break;
     const key = entryKey(line);
     if (!key) continue;
     const match = line.match(/^\s*(?:"(?:\\.|[^"\\])*"|:minimal)\s*=\s*"([^"]*)"\s*$/);
@@ -165,7 +173,7 @@ function splitProjectedToml(projectedText, profile) {
   const sections = { defaultLine: null, filesystem: [], workspace_roots: [] };
   let mode = null;
   for (const line of lines) {
-    if (/^default_permissions\s*=/.test(line)) {
+    if (isDefaultLine(line)) {
       sections.defaultLine = line;
       mode = null;
       continue;
@@ -194,10 +202,10 @@ function mergeTableBody(existingBodyLines, projectedKeyLines) {
 }
 
 function firstTableIndex(lines) {
-  return lines.findIndex((line) => /^\s*\[/.test(line));
+  return lines.findIndex(isTableHeader);
 }
 
-function insertRootDefaultLine(out, defaultLine, eol) {
+function insertRootDefaultLine(out, defaultLine) {
   const idx = firstTableIndex(out);
   if (idx === -1) {
     if (out.length > 0 && out[out.length - 1] !== '') out.push('');
@@ -230,7 +238,7 @@ function mergeCodexToml(existingText, projectedText, profile = PROFILE) {
 
   for (let i = 0; i < existingLines.length; i++) {
     const line = existingLines[i];
-    if (/^default_permissions\s*=/.test(line)) {
+    if (isDefaultLine(line)) {
       const previous = parseDefaultPermissionsValue(line);
       const nextLine = projected.defaultLine ?? line;
       const next = projected.defaultLine ? parseDefaultPermissionsValue(projected.defaultLine) : previous;
@@ -244,10 +252,10 @@ function mergeCodexToml(existingText, projectedText, profile = PROFILE) {
       const body = [];
       i++;
       while (i < existingLines.length) {
-        if (/^default_permissions\s*=/.test(existingLines[i])) break;
+        if (isDefaultLine(existingLines[i])) break;
         const nextKind = managedTableKind(existingLines[i], profile);
         if (nextKind) break;
-        if (/^\s*\[/.test(existingLines[i])) break;
+        if (isTableHeader(existingLines[i])) break;
         body.push(existingLines[i]);
         i++;
       }
@@ -260,17 +268,13 @@ function mergeCodexToml(existingText, projectedText, profile = PROFILE) {
     out.push(line);
   }
 
-  if (!emitted.defaultLine && projected.defaultLine) insertRootDefaultLine(out, projected.defaultLine, eol);
+  if (!emitted.defaultLine && projected.defaultLine) insertRootDefaultLine(out, projected.defaultLine);
 
-  if (!emitted.filesystem && projected.filesystem.length > 0) {
+  for (const kind of ['filesystem', 'workspace_roots']) {
+    if (emitted[kind] || projected[kind].length === 0) continue;
     if (out.length > 0 && out[out.length - 1] !== '') out.push('');
-    out.push(tableHeaderLine(profile, 'filesystem'));
-    out.push(...projected.filesystem);
-  }
-  if (!emitted.workspace_roots && projected.workspace_roots.length > 0) {
-    if (out.length > 0 && out[out.length - 1] !== '') out.push('');
-    out.push(tableHeaderLine(profile, 'workspace_roots'));
-    out.push(...projected.workspace_roots);
+    out.push(tableHeaderLine(profile, kind));
+    out.push(...projected[kind]);
   }
 
   let mergedBody = out.join(eol);
@@ -289,10 +293,11 @@ function mergeCodexToml(existingText, projectedText, profile = PROFILE) {
     }
   }
 
+  const mergedLineSet = new Set(mergedLines);
   for (let i = 0; i < existingLines.length; i++) {
     const line = existingLines[i];
-    if (/^default_permissions\s*=/.test(line) || managedTableKind(line, profile)) continue;
-    if (!mergedLines.includes(line)) throw new Error('merge would drop comment');
+    if (isDefaultLine(line) || managedTableKind(line, profile)) continue;
+    if (!mergedLineSet.has(line)) throw new Error('merge would drop comment');
   }
 
   return { body: mergedBody, defaultPermissionsChange };

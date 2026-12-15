@@ -7,56 +7,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { MANUAL_PROCEDURE_COVERED_SCRIPT_BASENAMES } = require('../scripts/lib/manual-procedure-covered-scripts');
 
 const ROOT = path.join(__dirname, '..');
 
-const MANUAL_PROCEDURE_SKILLS = Object.freeze([
-  {
-    skill: 'flow-guide',
-    scripts: [
-      'skills/flow-guide/scripts/action-runner.js',
-      'skills/flow-guide/scripts/pre-route.sh',
-      'skills/flow-guide/scripts/usage-card.js',
-    ],
-  },
-  {
-    skill: 'opsx-apply-resume',
-    scripts: [
-      'skills/opsx-apply-resume/scripts/detect-phase.sh',
-      'skills/opsx-apply-resume/scripts/extract-compact.sh',
-      'skills/opsx-apply-resume/scripts/write-handoff.sh',
-      'skills/opsx-apply-resume/scripts/set-handoff-state.sh',
-      'skills/opsx-apply-resume/scripts/post-obs.sh',
-    ],
-  },
-  {
-    skill: 'git-smart-commit',
-    scripts: ['skills/git-smart-commit/scripts/collect-changes.js'],
-  },
-  {
-    skill: 'harness-setup',
-    scripts: [
-      'skills/harness-setup/scripts/install-assets.sh',
-      'skills/harness-setup/scripts/install-codex-project.sh',
-    ],
-  },
-  {
-    skill: 'precommit',
-    scripts: ['skills/precommit/scripts/precommit-runner.js'],
-  },
-  {
-    skill: 'release-creator',
-    scripts: ['skills/release-creator/scripts/release-runner.sh'],
-  },
-  {
-    skill: 'change-verdict',
-    scripts: ['skills/change-verdict/scripts/risk-analyze.js'],
-  },
-  {
-    skill: 'lesson-learn',
-    scripts: ['skills/lesson-learn/scripts/extract.js'],
-  },
-]);
+const MANUAL_PROCEDURE_SKILLS = Object.freeze(
+  Object.entries(MANUAL_PROCEDURE_COVERED_SCRIPT_BASENAMES).map(([skill, basenames]) => ({
+    skill,
+    scripts: basenames.map((basename) => `skills/${skill}/scripts/${basename}`),
+  })),
+);
 
 function extractDeclaredStageIds(scriptText) {
   const found = [];

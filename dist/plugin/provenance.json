@@ -828,7 +828,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/asset-inventory.js",
-      "sha256": "801ecc4f636aa78f94900f72ca092efb858916bf6313b4954533491ec47dcbe2"
+      "sha256": "869505a0ee38ef5e1f3a9271a85b589c72bd5dd7d4c3d0b005d3067cdfb7a389"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-child-process.js",
