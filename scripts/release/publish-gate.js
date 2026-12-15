@@ -6,7 +6,9 @@
 // pushes anything — it runs (or, in tests, reads pre-baked JSON for)
 // source-gate.js and package-gate.js, builds combined release evidence with
 // CONSUMER left PENDING (nothing has published yet), and exits non-zero when
-// the result is BLOCKED. release-runner.sh publish still owns the actual
+// the result is BLOCKED. PACKAGE runs first (seconds) and SOURCE (the full
+// repository test suite) is skipped as BLOCKED when PACKAGE does not pass, so
+// a package failure does not cost a full test run. release-runner.sh publish still owns the actual
 // tag/push mechanics and remains a human-invoked step.
 //
 // Usage: node scripts/release/publish-gate.js --version X.Y.Z [--repo-root <path>]
@@ -68,8 +70,12 @@ const targetBranch = process.env.DHPK_RELEASE_TARGET_BRANCH || currentBranch(arg
 const publishEnv = { ...process.env };
 if (targetBranch && targetBranch !== 'HEAD') publishEnv.DHPK_RELEASE_TARGET_BRANCH = targetBranch;
 
-const sourceStage = runGate('scripts/release/source-gate.js', args.sourceGateJson, args.root, args.version, publishEnv);
+// PACKAGE takes seconds while SOURCE runs the whole repository test suite, so
+// run PACKAGE first and skip SOURCE when it does not pass.
 const packageStage = runGate('scripts/release/package-gate.js', args.packageGateJson, args.root, args.version);
+const sourceStage = packageStage.verdict === VERDICTS.PASS
+  ? runGate('scripts/release/source-gate.js', args.sourceGateJson, args.root, args.version, publishEnv)
+  : { verdict: VERDICTS.BLOCKED, commands: [], environment: 'local', artifacts: [], failureReasons: ['not run: PACKAGE did not pass'] };
 const consumerStage = { verdict: VERDICTS.PENDING, commands: [], environment: 'local', artifacts: [], failureReasons: [] };
 
 const evidence = buildEvidence({ version: args.version, stages: { SOURCE: sourceStage, PACKAGE: packageStage, CONSUMER: consumerStage } });
