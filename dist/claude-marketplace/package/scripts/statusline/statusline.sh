@@ -60,7 +60,7 @@ PROFILE="$(dhpk_config_profile)"
 BRANCH="(detached)"
 STAGED=0
 MODIFIED=0
-if _status="$(LC_ALL=C GIT_OPTIONAL_LOCKS=0 git status --porcelain=v1 --branch 2>/dev/null)"; then
+if _status="$(LC_ALL=C GIT_OPTIONAL_LOCKS=0 git status --porcelain=v1 --branch --untracked-files=no 2>/dev/null)"; then
     while IFS= read -r _line; do
         case "${_line:0:2}" in
             '##')

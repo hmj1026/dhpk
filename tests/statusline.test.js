@@ -106,7 +106,7 @@ test('each render uses one lock-free status for branch variants and file counts'
         STATUS_OUTPUT: '## ' + header + '\n?? other\n!! ignored\nMM both\nR  old -> new\n D gone',
       });
       assert.strictEqual(res.status, 0, res.stderr);
-      assert.strictEqual(fs.readFileSync(log, 'utf8'), '0 status --porcelain=v1 --branch\n');
+      assert.strictEqual(fs.readFileSync(log, 'utf8'), '0 status --porcelain=v1 --branch --untracked-files=no\n');
       const counts = header ? '+2 ~2' : '+0 ~0';
       assert.strictEqual(res.stdout, '[' + branch + '] ' + counts + ' | profile=standard');
     }
