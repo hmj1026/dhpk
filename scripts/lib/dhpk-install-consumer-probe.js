@@ -92,7 +92,7 @@ function namesEveryPublicSkill(stdout) {
   });
 }
 
-function probeHost(host,{ env, cwd, run, timeoutMs }) {
+function probeHost(host, { env, cwd, run, timeoutMs }) {
   const { command, args } = buildCanary(host, { timeoutMs });
   const redactedCommand = redactSensitiveText([command, ...args].map(shellWord).join(' '));
   const { executable, reasonCode } = locateExecutable(command, env);
