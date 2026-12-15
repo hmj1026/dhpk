@@ -50,6 +50,13 @@ function writeFile(file, content) {
   fs.writeFileSync(file, content, 'utf8');
 }
 
+const SCRATCH_SEGMENT_PREFIX = '.dhpk-test-scratch-';
+
+function sourceCopyFilter(src) {
+  if (src.includes(`${path.sep}.git`) || src.includes(`${path.sep}node_modules`)) return false;
+  return !src.split(path.sep).some((segment) => segment.startsWith(SCRATCH_SEGMENT_PREFIX));
+}
+
 for (const surface of ['codex-sync', 'cursor']) {
   const hostDir = surface === 'codex-sync' ? '.codex' : '.cursor';
 
@@ -154,7 +161,7 @@ for (const surface of ['codex-sync', 'cursor']) {
     const sourceCopy = path.join(root, 'source');
     fs.cpSync(REPO_ROOT, sourceCopy, {
       recursive: true,
-      filter: (src) => !src.includes(`${path.sep}.git`) && !src.includes(`${path.sep}node_modules`),
+      filter: sourceCopyFilter,
     });
 
     const extraAssetRel = 'dhpk/extra-test-asset.txt';
@@ -187,7 +194,7 @@ for (const surface of ['codex-sync', 'cursor']) {
     const sourceCopy = path.join(root, 'source');
     fs.cpSync(REPO_ROOT, sourceCopy, {
       recursive: true,
-      filter: (src) => !src.includes(`${path.sep}.git`) && !src.includes(`${path.sep}node_modules`),
+      filter: sourceCopyFilter,
     });
 
     const extraSkill = 'extra-test-skill';
@@ -312,5 +319,15 @@ test('testConsumerGitignore_gitCheckIgnoreTimeout_printsSuggestion', () => withT
   assert.ok(planRes.status === 0 || planRes.status === 1, `unexpected plan exit ${planRes.status}: ${planRes.stderr}`);
   assert.match(planRes.stdout, /Suggested \.gitignore lines/);
 }));
+
+test('testConsumerGitignore_sourceCopyFilter_skipsSiblingScratchDirsOnly', () => {
+  assert.strictEqual(
+    sourceCopyFilter(path.join(REPO_ROOT, '.dhpk-test-scratch-1323-tmp-abc', 'x', 'codex', 'AGENTS.md')),
+    false,
+  );
+  assert.strictEqual(sourceCopyFilter(path.join(REPO_ROOT, 'skills', 'x', 'SKILL.md')), true);
+  assert.strictEqual(sourceCopyFilter(path.join(REPO_ROOT, 'skills', 'a.dhpk-test-scratch-note.md')), true);
+  assert.strictEqual(sourceCopyFilter(path.join(REPO_ROOT, 'node_modules', 'pkg', 'index.js')), false);
+});
 
 run('install-consumer-gitignore');
