@@ -8,10 +8,23 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function valueEqual(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function unionArrays(existing, overlay) {
+  const out = structuredClone(existing);
+  for (const item of overlay) {
+    if (!out.some((entry) => valueEqual(entry, item))) out.push(structuredClone(item));
+  }
+  return out;
+}
+
 function deepMerge(base, overlay) {
   const out = structuredClone(base);
   for (const [key, value] of Object.entries(overlay)) {
-    if (isPlainObject(value) && isPlainObject(out[key])) out[key] = deepMerge(out[key], value);
+    if (Array.isArray(value) && Array.isArray(out[key])) out[key] = unionArrays(out[key], value);
+    else if (isPlainObject(value) && isPlainObject(out[key])) out[key] = deepMerge(out[key], value);
     else out[key] = structuredClone(value);
   }
   return out;
@@ -44,10 +57,36 @@ function getAt(root, pathName) {
 function collectPaths(value, prefix, paths) {
   if (isPlainObject(value)) {
     for (const key of Object.keys(value)) {
-      const next = prefix ? prefix + '.' + key : key;
+      const next = prefix ? `${prefix}.${key}` : key;
       paths.add(next);
       collectPaths(value[key], next, paths);
     }
+  }
+}
+
+function collectArrayPaths(value, prefix, paths) {
+  if (Array.isArray(value)) {
+    if (prefix) paths.add(prefix);
+    return;
+  }
+  if (isPlainObject(value)) {
+    for (const key of Object.keys(value)) {
+      collectArrayPaths(value[key], prefix ? `${prefix}.${key}` : key, paths);
+    }
+  }
+}
+
+function assertArrayElementsPreserved(beforeArr, mergedArr, overlay, pathName) {
+  if (!Array.isArray(beforeArr) || !Array.isArray(mergedArr)) throw new Error('merge would drop key');
+  if (!hasOverlayPath(overlay, pathName)) {
+    if (!valueEqual(beforeArr, mergedArr)) throw new Error('merge would drop key');
+    return;
+  }
+  let scan = 0;
+  for (const item of beforeArr) {
+    while (scan < mergedArr.length && !valueEqual(mergedArr[scan], item)) scan++;
+    if (scan >= mergedArr.length) throw new Error('merge would drop key');
+    scan++;
   }
 }
 
@@ -60,6 +99,11 @@ function assertJsonPreservesKeys(before, merged, overlay) {
     const afterVal = getAt(merged, pathName);
     if (afterVal === undefined) throw new Error('merge would drop key');
     if (JSON.stringify(beforeVal) !== JSON.stringify(afterVal)) throw new Error('merge would drop key');
+  }
+  const arrayPaths = new Set();
+  collectArrayPaths(before, '', arrayPaths);
+  for (const pathName of arrayPaths) {
+    assertArrayElementsPreserved(getAt(before, pathName), getAt(merged, pathName), overlay, pathName);
   }
 }
 
@@ -76,6 +120,10 @@ function mergeClaudeJson(existingText, projection) {
   return JSON.stringify(merged, null, 2) + '\n';
 }
 
+function containsMultilineString(text) {
+  return text.includes('"""') || text.includes("'''");
+}
+
 function tableHeaderLine(profile, section) {
   if (section === 'filesystem') return `[permissions.${profile}.filesystem]`;
   return `[permissions.${profile}.filesystem.":workspace_roots"]`;
@@ -90,6 +138,11 @@ function managedTableKind(line, profile) {
 
 function entryKey(line) {
   const match = line.match(/^\s*((?:"(?:\\.|[^"\\])*")|:minimal)\s*=/);
+  return match ? match[1] : null;
+}
+
+function parseDefaultPermissionsValue(line) {
+  const match = line.match(/^default_permissions\s*=\s*"([^"]*)"\s*$/);
   return match ? match[1] : null;
 }
 
@@ -140,11 +193,30 @@ function mergeTableBody(existingBodyLines, projectedKeyLines) {
   return merged;
 }
 
+function firstTableIndex(lines) {
+  return lines.findIndex((line) => /^\s*\[/.test(line));
+}
+
+function insertRootDefaultLine(out, defaultLine, eol) {
+  const idx = firstTableIndex(out);
+  if (idx === -1) {
+    if (out.length > 0 && out[out.length - 1] !== '') out.push('');
+    out.push(defaultLine);
+    return;
+  }
+  if (idx > 0 && out[idx - 1] !== '') out.splice(idx, 0, defaultLine, '');
+  else out.splice(idx, 0, defaultLine);
+}
+
 function mergeCodexToml(existingText, projectedText, profile = PROFILE) {
+  if (containsMultilineString(existingText)) throw new Error('host config uses multiline strings');
   const projected = splitProjectedToml(projectedText, profile);
+  const eol = existingText.includes('\r\n') ? '\r\n' : '\n';
   const endsWithNewline = existingText.endsWith('\n');
-  const existingLines = existingText.split('\n');
+  const existingLines = existingText.split(/\r?\n/);
   if (endsWithNewline && existingLines[existingLines.length - 1] === '') existingLines.pop();
+
+  let defaultPermissionsChange = null;
 
   const preservedKeys = new Map();
   for (let i = 0; i < existingLines.length; i++) {
@@ -159,7 +231,11 @@ function mergeCodexToml(existingText, projectedText, profile = PROFILE) {
   for (let i = 0; i < existingLines.length; i++) {
     const line = existingLines[i];
     if (/^default_permissions\s*=/.test(line)) {
-      out.push(projected.defaultLine ?? line);
+      const previous = parseDefaultPermissionsValue(line);
+      const nextLine = projected.defaultLine ?? line;
+      const next = projected.defaultLine ? parseDefaultPermissionsValue(projected.defaultLine) : previous;
+      if (previous && next && previous !== next) defaultPermissionsChange = { from: previous, to: next };
+      out.push(nextLine);
       emitted.defaultLine = true;
       continue;
     }
@@ -184,10 +260,8 @@ function mergeCodexToml(existingText, projectedText, profile = PROFILE) {
     out.push(line);
   }
 
-  if (!emitted.defaultLine && projected.defaultLine) {
-    if (out.length > 0) out.push('');
-    out.push(projected.defaultLine);
-  }
+  if (!emitted.defaultLine && projected.defaultLine) insertRootDefaultLine(out, projected.defaultLine, eol);
+
   if (!emitted.filesystem && projected.filesystem.length > 0) {
     if (out.length > 0 && out[out.length - 1] !== '') out.push('');
     out.push(tableHeaderLine(profile, 'filesystem'));
@@ -199,10 +273,10 @@ function mergeCodexToml(existingText, projectedText, profile = PROFILE) {
     out.push(...projected.workspace_roots);
   }
 
-  let mergedBody = out.join('\n');
-  if (endsWithNewline || mergedBody.length > 0) mergedBody += '\n';
+  let mergedBody = out.join(eol);
+  if (endsWithNewline || mergedBody.length > 0) mergedBody += eol;
 
-  const mergedLines = mergedBody.split('\n');
+  const mergedLines = mergedBody.split(/\r?\n/);
   for (let i = 0; i < mergedLines.length; i++) {
     const kind = managedTableKind(mergedLines[i], profile);
     if (!kind) continue;
@@ -218,10 +292,10 @@ function mergeCodexToml(existingText, projectedText, profile = PROFILE) {
   for (let i = 0; i < existingLines.length; i++) {
     const line = existingLines[i];
     if (/^default_permissions\s*=/.test(line) || managedTableKind(line, profile)) continue;
-    if (!mergedBody.split('\n').includes(line)) throw new Error('merge would drop comment');
+    if (!mergedLines.includes(line)) throw new Error('merge would drop comment');
   }
 
-  return mergedBody;
+  return { body: mergedBody, defaultPermissionsChange };
 }
 
 function assertRegularWritableFile(filePath) {
@@ -234,8 +308,17 @@ function atomicWrite(filePath, content) {
   const dir = path.dirname(filePath);
   const temp = path.join(dir, `.dhpk-project-write-${process.pid}-${Date.now()}`);
   const mode = fs.statSync(filePath).mode;
-  fs.writeFileSync(temp, content, { encoding: 'utf8', mode });
-  fs.renameSync(temp, filePath);
+  try {
+    fs.writeFileSync(temp, content, { encoding: 'utf8', mode });
+    fs.renameSync(temp, filePath);
+  } catch (error) {
+    try {
+      fs.rmSync(temp, { force: true });
+    } catch {
+      // ignore cleanup failure
+    }
+    throw error;
+  }
 }
 
 module.exports = {

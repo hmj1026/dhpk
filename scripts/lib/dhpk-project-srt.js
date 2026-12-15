@@ -190,8 +190,15 @@ function main([target, ...args]) {
       atomicWrite(writePath, merged);
       return;
     }
-    const merged = mergeCodexToml(fs.readFileSync(writePath, 'utf8'), formatCodexProfile(projectCodex(inputs)));
-    atomicWrite(writePath, merged);
+    const { body, defaultPermissionsChange } = mergeCodexToml(
+      fs.readFileSync(writePath, 'utf8'), formatCodexProfile(projectCodex(inputs)),
+    );
+    if (defaultPermissionsChange) {
+      process.stderr.write(
+        `dhpk project: default_permissions "${defaultPermissionsChange.from}" -> "${defaultPermissionsChange.to}"\n`,
+      );
+    }
+    atomicWrite(writePath, body);
     return;
   }
   if (target === 'claude') {

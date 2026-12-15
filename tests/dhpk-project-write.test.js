@@ -161,4 +161,99 @@ test('--print writes nothing to disk', () => fixture(({ home, workspace }) => {
   assert.strictEqual(sha256(target), hash);
 }));
 
+test('F1 claude --write unions arrays without dropping existing deny entries', () => fixture(({ home, workspace }) => {
+  const target = path.join(workspace, 'settings.json');
+  const before = {
+    permissions: { deny: ['Bash(rm:*)'] },
+    sandbox: { filesystem: { denyWrite: ['/opt/x'] } },
+  };
+  fs.writeFileSync(target, JSON.stringify(before, null, 2) + '\n');
+  const result = cli(['project', 'claude', '--write', target, '--agent', 'a'], home, workspace);
+  assert.strictEqual(result.status, 0, result.stderr);
+  const after = JSON.parse(fs.readFileSync(target, 'utf8'));
+  assert.ok(after.permissions.deny.includes('Bash(rm:*)'));
+  assert.ok(after.sandbox.filesystem.denyWrite.includes('/opt/x'));
+  assert.ok(after.permissions.deny.some((rule) => rule.startsWith('Read(/')));
+}));
+
+test('F2 codex --write inserts default_permissions before the first table', () => fixture(({ home, workspace }) => {
+  const target = path.join(workspace, 'config.toml');
+  fs.writeFileSync(target, '[features]\nx = 1\n');
+  const result = cli(['project', 'codex', '--write', target], home, workspace);
+  assert.strictEqual(result.status, 0, result.stderr);
+  const body = fs.readFileSync(target, 'utf8');
+  const defaultIdx = body.indexOf('default_permissions');
+  const featuresIdx = body.indexOf('[features]');
+  assert.ok(defaultIdx !== -1 && featuresIdx !== -1);
+  assert.ok(defaultIdx < featuresIdx, 'default_permissions must precede the first table header');
+}));
+
+test('F2 codex --write with CRLF keeps CRLF on inserted lines', () => fixture(({ home, workspace }) => {
+  const target = path.join(workspace, 'config.toml');
+  fs.writeFileSync(target, '[features]\r\nx = 1\r\n', { encoding: 'utf8' });
+  const result = cli(['project', 'codex', '--write', target], home, workspace);
+  assert.strictEqual(result.status, 0, result.stderr);
+  const body = fs.readFileSync(target, 'utf8');
+  assert.match(body, /\r\n/);
+  assert.ok(body.indexOf('default_permissions') < body.indexOf('[features]'));
+}));
+
+test('F2 codex default_permissions before filesystem when that table is last', () => fixture(({ home, workspace }) => {
+  const target = path.join(workspace, 'config.toml');
+  fs.writeFileSync(target, `[other]\r\ny = 1\r\n\r\n[permissions.${PROFILE}.filesystem]\r\n"legacy" = "read"\r\n`);
+  const result = cli(['project', 'codex', '--write', target], home, workspace);
+  assert.strictEqual(result.status, 0, result.stderr);
+  const body = fs.readFileSync(target, 'utf8');
+  assert.ok(body.indexOf('default_permissions') < body.indexOf('[other]'));
+}));
+
+test('F3 codex --write refuses multiline double-quoted strings unchanged', () => fixture(({ home, workspace }) => {
+  const target = path.join(workspace, 'config.toml');
+  const body = 'note = """\ndefault_permissions = "z"\n"""\n';
+  fs.writeFileSync(target, body);
+  const hash = sha256(target);
+  const result = cli(['project', 'codex', '--write', target], home, workspace);
+  assert.notStrictEqual(result.status, 0);
+  assert.strictEqual(sha256(target), hash);
+  assert.strictEqual(fs.readFileSync(target, 'utf8'), body);
+}));
+
+test('F3 codex --write refuses multiline single-quoted strings unchanged', () => fixture(({ home, workspace }) => {
+  const target = path.join(workspace, 'config.toml');
+  const body = "note = '''\ndefault_permissions = 'z'\n'''\n";
+  fs.writeFileSync(target, body);
+  const hash = sha256(target);
+  const result = cli(['project', 'codex', '--write', target], home, workspace);
+  assert.notStrictEqual(result.status, 0);
+  assert.strictEqual(sha256(target), hash);
+}));
+
+test('codex --write stderr names default_permissions replacement', () => fixture(({ home, workspace }) => {
+  const target = path.join(workspace, 'config.toml');
+  fs.writeFileSync(target, `default_permissions = "other-profile"\n[features]\nx = 1\n`);
+  const result = cli(['project', 'codex', '--write', target], home, workspace);
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.match(result.stderr, /default_permissions.*other-profile.*dhpk-agent-safety/);
+}));
+
+test('F4 atomicWrite removes temp file when rename fails', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'project-write-atomic-'));
+  const target = path.join(dir, 'config.toml');
+  fs.writeFileSync(target, '[features]\nx = 1\n');
+  const { atomicWrite } = require('../scripts/lib/dhpk-project-host-merge');
+  const rename = fs.renameSync;
+  fs.renameSync = () => {
+    throw new Error('injected rename failure');
+  };
+  try {
+    assert.throws(() => atomicWrite(target, 'x\n'), /injected rename failure/);
+    const temps = fs.readdirSync(dir).filter((name) => name.startsWith('.dhpk-project-write-'));
+    assert.strictEqual(temps.length, 0);
+    assert.strictEqual(fs.readFileSync(target, 'utf8'), '[features]\nx = 1\n');
+  } finally {
+    fs.renameSync = rename;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 run('dhpk-project-write');
