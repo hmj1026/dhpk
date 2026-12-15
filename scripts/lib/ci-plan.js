@@ -154,7 +154,30 @@ function discoveredTestFiles(root) {
     .sort();
 }
 
-function selectedOwners(files, availableTests, classification, companionRouting) {
+// Harness-wide paths that no single owner suite covers.
+const UNMAPPED_PATHS = /^(?:tests\/run-all\.js|tests\/_lib\/|scripts\/hooks\/_lib\/|scripts\/ci\/verify-test-shards\.js|scripts\/lib\/ci-plan\.js|scripts\/lib\/ci-runner-recovery\.js|scripts\/lib\/(?:provider-adapter|dispatch(?:\.js|-)|runner-utils|marketplace-host-publication|standalone-package-assets|workflow-package-closure)\.js|scripts\/ci\/ci-plan\.js|\.github\/workflows\/)/i;
+
+// Decide macOS ownership from changed git paths alone (never the PR body
+// declaration). Any path whose owner cannot be decided requires the job.
+function pathsNeedMacos(files) {
+  if (!Array.isArray(files) || files.length === 0) return true;
+  const macosSuites = new Set(OWNER_GROUPS.filter((group) => MACOS_OWNERS.includes(group.name)).flatMap((group) => group.tests));
+  for (const file of files) {
+    if (UNMAPPED_PATHS.test(file)) return true;
+    const suite = file.match(/^tests\/(.+\.test\.js)$/i);
+    if (suite) {
+      if (macosSuites.has(suite[1])) return true;
+      continue;
+    }
+    const groups = OWNER_GROUPS.filter((group) => group.paths.some((pattern) => pattern.test(file))
+      || (group.behaviorPaths || []).some((pattern) => pattern.test(file)));
+    if (groups.length === 0) return true;
+    if (groups.some((group) => MACOS_OWNERS.includes(group.name))) return true;
+  }
+  return false;
+}
+
+function selectedOwners(files,availableTests, classification, companionRouting) {
   const selected = new Set();
   const owners = new Set();
   let unmapped = false;
@@ -164,7 +187,7 @@ function selectedOwners(files, availableTests, classification, companionRouting)
     const declaration = declarations.get(file);
     const category = categoryFor(file);
     if (declaration && declaration.kind === 'wording' && (category === 'content' || category === 'metadata' || boundedCompanions.has(file))) continue;
-    if (/^(?:tests\/run-all\.js|tests\/_lib\/|scripts\/hooks\/_lib\/|scripts\/ci\/verify-test-shards\.js|scripts\/lib\/ci-plan\.js|scripts\/lib\/ci-runner-recovery\.js|scripts\/lib\/(?:provider-adapter|dispatch(?:\.js|-)|runner-utils|marketplace-host-publication|standalone-package-assets|workflow-package-closure)\.js|scripts\/ci\/ci-plan\.js|\.github\/workflows\/)/i.test(file)) {
+    if (UNMAPPED_PATHS.test(file)) {
       unmapped = true;
       continue;
     }
@@ -372,7 +395,11 @@ function completeFullPlan(classified, root, identities, reason = classified.reas
   let testFiles = [];
   try { testFiles = discoveredTestFiles(root); } catch (_) { /* keep a fail-closed plan when test discovery is unavailable */ }
   const release = identities.baseRef === 'main';
-  const requiredJobs = [...FULL_REQUIRED, ...(release ? ['release-rehearsal'] : [])];
+  const needsMacos = release || reason === 'diff-unavailable' || pathsNeedMacos(classified.files);
+  const requiredJobs = [
+    ...FULL_REQUIRED.filter((job) => job !== 'macos-installer' || needsMacos),
+    ...(release ? ['release-rehearsal'] : []),
+  ];
   return {
     ...classified,
     mode: 'full', reason,
