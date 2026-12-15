@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   loadPolicy, validateProfile, matchesProtectedPath, parseNetwork,
-  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin,
+  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin, AGENT_NAME,
 } = require('./agent-safety-policy');
 const { scanWorkspace } = require('./dhpk-check-paths');
 
@@ -40,7 +40,7 @@ function projectClaude(input) {
   const workspace = fs.realpathSync(input.workspace);
   const policy = loadPolicy(input.policy);
   validateProfile(profile);
-  if (agent !== undefined && (typeof agent !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(agent))) {
+  if (agent !== undefined && (typeof agent !== 'string' || !AGENT_NAME.test(agent))) {
     throw new Error('usage: dhpk project claude [--print] [--agent NAME]');
   }
 

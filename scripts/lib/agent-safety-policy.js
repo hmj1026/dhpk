@@ -469,5 +469,5 @@ function decide(input) {
 
 module.exports = {
   loadPolicy, decide, matchesProtectedPath, validateProfile, parseNetwork,
-  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin,
+  allowedResourcePaths, canonicalizeRoots, normalizePattern, isWithin, AGENT_NAME,
 };

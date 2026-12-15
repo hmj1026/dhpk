@@ -53,7 +53,7 @@ function relativePosix(root, filePath) {
   return path.relative(root, filePath).split(path.sep).join('/');
 }
 
-function walkFiles(dir, predicate = () => true, visited = new Set(), depth = 0, budget) {
+function walkFiles(dir, predicate = () => true, depth = 0, budget) {
   if (!fs.existsSync(dir)) return [];
   if (!budget || typeof budget.enterDirectory !== 'function') {
     budget = createTraversalBudget({ ...budget, label: 'inventory' });
@@ -64,7 +64,7 @@ function walkFiles(dir, predicate = () => true, visited = new Set(), depth = 0, 
     for (const entry of readDirectoryEntries(dir, { budget })) {
       if (entry.name === '__pycache__' || entry.name.endsWith('.pyc') || entry.name === 'node_modules' || entry.name === '.git') continue;
       const filePath = path.join(dir, entry.name);
-      if (entry.isDirectory()) out.push(...walkFiles(filePath, predicate, visited, depth + 1, budget));
+      if (entry.isDirectory()) out.push(...walkFiles(filePath, predicate, depth + 1, budget));
       else if (entry.isSymbolicLink() && fs.statSync(filePath, { throwIfNoEntry: false })?.isDirectory()) {
         const target = budget.enterDirectory(filePath, depth + 1);
         budget.leaveDirectory(target);

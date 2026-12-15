@@ -26,6 +26,7 @@
 const { execFileSync, execFile, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { mapWithConcurrency } = require('../lib/release-probe-batch');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const MAX_ROOT_GUIDANCE_LINES = 50;
@@ -435,13 +436,9 @@ function probeHelp(scriptRel, root) {
 
 async function checkHelpClaimsAsync(root, probe = probeHelp, cache = readCache()) {
   const claims = helpClaims(root, cache);
-  const scripts = new Set(claims.map(({ scriptRel }) => scriptRel));
-  const pending = scripts.values();
-  const verdicts = new Map();
-  async function worker() {
-    for (const script of pending) verdicts.set(script, await probe(script, root));
-  }
-  await Promise.all(Array.from({ length: Math.min(4, scripts.size) }, worker));
+  const scripts = [...new Set(claims.map(({ scriptRel }) => scriptRel))];
+  const results = await mapWithConcurrency(scripts, 4, (script) => probe(script, root));
+  const verdicts = new Map(scripts.map((script, index) => [script, results[index]]));
   return claimErrors(claims, verdicts);
 }
 
