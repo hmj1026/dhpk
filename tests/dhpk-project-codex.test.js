@@ -108,7 +108,7 @@ test('cli exits non-zero without profile for missing inputs, bad flags, and bad 
     result = cli(['project', 'codex', ...args], home, workspace);
     assert.notStrictEqual(result.status, 0);
     assert.strictEqual(result.stdout, '');
-    assert.match(result.stderr, /usage: dhpk project codex|--write/);
+    assert.match(result.stderr, /usage: dhpk project codex/);
   }
   result = cli(['project', 'codex', '--print'], home, workspace);
   assert.strictEqual(result.status, 0, result.stderr);
