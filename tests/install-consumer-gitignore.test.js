@@ -73,9 +73,14 @@ function copySourceTree(dest) {
       if (err.code === 'ENOENT') continue;
       throw err;
     }
-    if (!stat.isFile()) continue;
+    const isLink = stat.isSymbolicLink();
+    if (!isLink && !stat.isFile()) continue;
     const to = path.join(dest, rel);
     fs.mkdirSync(path.dirname(to), { recursive: true });
+    if (isLink) {
+      fs.symlinkSync(fs.readlinkSync(from), to);
+      continue;
+    }
     fs.copyFileSync(from, to);
     fs.chmodSync(to, stat.mode & 0o777);
   }

@@ -186,7 +186,7 @@ if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
     write(ctx.file, { ...policy, env: [...policy.env, 'GH_TOKEN', 'GITHUB_TOKEN'] });
     ctx.git('remote', 'add', 'origin', 'https://github.com/owner/project.git');
     const key = ctx.root + '/key';
-    fs.writeFileSync(key, getPem(),{ mode: 0o600 });
+    fs.writeFileSync(key, getPem(), { mode: 0o600 });
     return {
       GH_TOKEN: 'parent-gh', GITHUB_TOKEN: 'parent-github',
       DHPK_AGENT_APP_ID: '123', DHPK_AGENT_APP_INSTALLATION_ID: '456', DHPK_AGENT_APP_KEY_FILE: key,
