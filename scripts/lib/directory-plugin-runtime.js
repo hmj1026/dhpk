@@ -51,7 +51,7 @@ const BUILD_ONLY_FILES = Object.freeze([
   // neither is a Host runtime entry in the Plugin packages.
   'bin/dhpk', 'scripts/lib/agent-safety-policy-loader.js', 'scripts/lib/dhpk-check-paths.js',
   'scripts/lib/dhpk-project-claude.js', 'scripts/lib/dhpk-project-codex.js',
-  'scripts/lib/dhpk-project-srt.js',
+  'scripts/lib/dhpk-project-host-merge.js', 'scripts/lib/dhpk-project-srt.js',
   'scripts/lib/dhpk-run.js',
   'scripts/agy-adapt-agents.js', 'scripts/check-cross-cli-drift.sh', 'scripts/check-portability.sh',
   'scripts/gen-codex-agents.js', 'scripts/dhpk-distribution.js',

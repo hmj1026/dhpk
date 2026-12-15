@@ -94,7 +94,7 @@ test('cli exits non-zero without settings for missing inputs, bad flags and bad 
     result = cli(['project', 'claude', ...args], home, workspace);
     assert.notStrictEqual(result.status, 0);
     assert.strictEqual(result.stdout, '');
-    assert.match(result.stderr, /usage: dhpk project claude|--write/);
+    assert.match(result.stderr, /usage: dhpk project claude/);
   }
   result = cli(['project', 'claude', '--print', '--agent', 'a'], home, workspace);
   assert.strictEqual(result.status, 0, result.stderr);
