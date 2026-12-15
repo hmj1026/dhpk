@@ -87,3 +87,17 @@ We decided:
   without standalone skill frontmatter, rephrasing the two trap-sheet lines in
   `agent-traps/security-reviewer/js.md` and `agent-traps/code-reviewer/yii.md`,
   and rewriting Codex-style `$<skill-name>` tokens to `/dhpk-lite:<skill-name>`.
+
+## Addendum (2026-12-15): directory listing paused
+
+The Directory Plugin listing is paused and `dhpk-lite` is `NOT_PUBLISHED` in
+the official Claude Plugin Directory. The portal reported one blocking
+`LOCAL_CODE_FILE_TYPE` finding that names no file. The committed package
+(`dist/claude-directory/package`) is about 1,135 KiB without images, against a
+portal limit of 500 KiB for files other than images. The size is the likely
+cause of the finding, not a confirmed one.
+
+The repository keeps generating and validating the package. Its README and
+the installation documents tell readers to install the Full Plugin instead:
+`/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk`.
+Resuming the listing needs a decision to shrink or split the package.
