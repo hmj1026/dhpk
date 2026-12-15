@@ -79,7 +79,7 @@ function fullPlan() {
     baseSha: BASE_SHA,
     headSha: HEAD_SHA,
     checkoutSha: HEAD_SHA,
-    baseRef: 'develop',
+    baseRef: 'main',
   });
 }
 
