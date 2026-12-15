@@ -21,7 +21,7 @@ Record the dispatch decision (`assigned scope`, `reasoner result`, `verification
 
 | Work shape | Default role | Notes |
 |---|---|---|
-| Fast exploration / codebase survey | `Explore` | Read-only; cap parallel explores at 3. |
+| Fast exploration / codebase survey | `Explore` | Read-only; cap parallel explores at 3. Also takes lookups the orchestrator would otherwise run inline: 3 or more grep or read steps in a row, FAIL lines in a test or CI log, issue or PR state checks. |
 | Small mechanical edit | inline `Edit` by the orchestrator while no implementation worker owns the change; otherwise `dhpk:fast-worker` | After a worker is dispatched for a task or branch, corrections (review findings, failed verification or CI, merge conflicts) go back to a worker as one fix-spec; see ADR-0050. A mechanical edit that passes the admission gate in `agents/quick-worker.md` goes to `dhpk:quick-worker` by default; a `quick-worker` `RESULT: BLOCKED` is re-dispatched once to `dhpk:fast-worker` with the same spec plus the failure output. A host without the `quick-worker` role keeps using `fast-worker`. |
 | Standard scoped implementation | `fast-worker` | Explicit file ownership; see `${POLICY_BUNDLE_ROOT}/docs/subagent-prompt-template.md`. |
 | Architecture / boundary design | `architect` | Read-only pre-implementation. |

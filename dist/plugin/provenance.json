@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "a969c0d8cd6196aa260bb8c8b1526fab4884e3af4507579eb4db926cb83b4b62"
+      "sha256": "486e592ced353489ae4328c4d5917bbdd13dca31e50df48cb3d4d5ef44fe87e5"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -500,7 +500,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
-      "sha256": "bef1b47cf0732f77434582e22c6c5db088fc255c6405ab6c7ac877cb0cfcc974"
+      "sha256": "a0a877bfe4872ea58a4f32cc7f46647f7c7bcf8125b0eeb0be1d43b18eb90aff"
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
@@ -800,7 +800,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/session-start.sh",
-      "sha256": "a90c152ccc8be80f758487ea170ba21bd2b3331b2e4d47252a1cd4a92a03a272"
+      "sha256": "407bf7a54d9d686163ae514789865db1ca38e77771dfe5256e76e7828a73f717"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/stop-advisory-dispatch.sh",
@@ -1188,7 +1188,7 @@
     },
     {
       "path": "com.cursor/rules/execution-policy.mdc",
-      "sha256": "6f5dff3b8633f46738e804e36d7c3a5212c8e4a35aacdafb2344658abb057909"
+      "sha256": "6084522b3c2db37b3415a1ab11ead0128ae83d4ffdcd73d5a54e8372823422ef"
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
@@ -1624,7 +1624,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-      "sha256": "bef1b47cf0732f77434582e22c6c5db088fc255c6405ab6c7ac877cb0cfcc974"
+      "sha256": "a0a877bfe4872ea58a4f32cc7f46647f7c7bcf8125b0eeb0be1d43b18eb90aff"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/scripts/lib/flow-handoff-contract.js",
@@ -1688,7 +1688,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-      "sha256": "bef1b47cf0732f77434582e22c6c5db088fc255c6405ab6c7ac877cb0cfcc974"
+      "sha256": "a0a877bfe4872ea58a4f32cc7f46647f7c7bcf8125b0eeb0be1d43b18eb90aff"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
