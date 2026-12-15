@@ -31,4 +31,13 @@ test('files outside skills/ and non-text files are not scanned', () => {
   assert.deepStrictEqual(find('skills/a/icon.svg', 'Read .claude/rules/x.md'), []);
 });
 
+test('the lesson-learn manual procedure may name the Host transcript stores', () => {
+  const file = 'skills/lesson-learn/references/manual-procedure.md';
+  assert.deepStrictEqual(find(file, 'Read `~/.claude/projects/x` and `~/.codex/sessions/y`.'), []);
+});
+
+test('Host transcript store paths in any other skill file are still reported', () => {
+  assert.deepStrictEqual(find('skills/other/SKILL.md', 'Read `.claude/projects/x`.').map((hit) => hit.reference), ['.claude/projects/x']);
+});
+
 run('public-plugin-paths');
