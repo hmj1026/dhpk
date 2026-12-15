@@ -58,18 +58,31 @@ test('model-economics lists quick-worker and drops the per-dispatch haiku overri
   assert.ok(text.includes('do not pass `model: haiku` to a `fast-worker` dispatch'), 'explicit ban on the per-dispatch haiku override is missing');
 });
 
-test('execution-policy dispatch table sends small mechanical edits inline or to fast-worker; quick-worker is explicit-only', () => {
+test('execution-policy dispatch table routes gate-admitted mechanical edits to quick-worker by default', () => {
   const text = read('rules/execution-policy.md');
   const row = text.split('\n').find((line) => line.startsWith('| Small mechanical edit'));
   assert.ok(row, 'Small mechanical edit row missing');
   assert.ok(row.includes('inline `Edit`') && row.includes('`dhpk:fast-worker`'), row);
-  assert.ok(row.includes('`dhpk:quick-worker` only when explicitly named') && row.includes('admission gate'), row);
+  assert.ok(row.includes('`dhpk:quick-worker`') && row.includes('admission gate'), row);
+  assert.ok(!row.includes('only when explicitly'), 'explicit-only wording still present');
+  assert.ok(/BLOCKED[^|]*once[^|]*`dhpk:fast-worker`/.test(row), 'quick-worker BLOCKED escalation to fast-worker missing');
+  assert.ok(row.includes('without the `quick-worker` role'), 'unavailable-role fallback missing');
   assert.ok(text.split('\n').some((line) => line.startsWith('|') && line.includes('`fast-worker`')), 'fast-worker row must remain');
 });
 
-test('review-fix wave guidance keeps quick-worker explicit-only', () => {
-  const text = read('skills/flow-guide/references/implementation-dispatch.md');
-  assert.ok(/`dhpk:quick-worker`.{0,80}only when explicitly named/.test(text.replace(/\s+/g, ' ')), 'explicit-only quick-worker rule missing from implementation-dispatch');
+test('model-economics rule 2 routes admitted mechanical edits to quick-worker by default', () => {
+  const rule = read('rules/model-economics.md').split('\n').find((line) => line.startsWith('2. **Never use expensive tiers'));
+  assert.ok(rule, 'rule 2 missing');
+  assert.ok(rule.includes('`quick-worker`') && rule.includes('admission gate'), rule);
+  assert.ok(!rule.includes('only when explicitly'), 'explicit-only wording still present');
+  assert.ok(/BLOCKED[^.]*once[^.]*`fast-worker`/.test(rule), 'BLOCKED escalation to fast-worker missing');
+});
+
+test('review-fix wave guidance routes admitted mechanical fixes to quick-worker by default', () => {
+  const text = read('skills/flow-guide/references/implementation-dispatch.md').replace(/\s+/g, ' ');
+  assert.ok(!text.includes('only when explicitly named'), 'explicit-only quick-worker rule still present');
+  assert.ok(/admission gate in `agents\/quick-worker\.md` goes to `dhpk:quick-worker`/.test(text),'quick-worker default routing missing');
+  assert.ok(/`RESULT: BLOCKED`[^.]{0,120}once[^.]{0,80}`fast-worker`/.test(text), 'BLOCKED escalation to fast-worker missing');
 });
 
 test('provider catalog keeps quick-worker out of dispatch-engine role aliases (native-only tier)', () => {
