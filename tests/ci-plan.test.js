@@ -643,4 +643,103 @@ for (const skill of ['change-verdict', 'lesson-learn']) {
   });
 }
 
+// Full-plan macOS ownership is decided from git changed paths, never from the PR body.
+function withFullPlanFixture(files, check, { baseRef = 'develop', classification = null, brokenHead = false } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ci-plan-full-'));
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  const write = (file, content) => {
+    const target = path.join(root, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  };
+  try {
+    git('init', '-q');
+    git('config', 'user.email', 'test@example.invalid');
+    git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
+    git('config', 'maintenance.auto', 'false');
+    git('config', 'gc.auto', '0');
+    write('tests/utils.test.js', '// fixture\n');
+    files.forEach((file) => write(file, 'baseline\n'));
+    git('add', '.');
+    git('commit', '--no-verify', '-qm', 'base');
+    const baseSha = git('rev-parse', 'HEAD');
+    files.forEach((file) => write(file, 'changed\n'));
+    git('add', '-A');
+    git('commit', '--no-verify', '-qm', 'head');
+    const headSha = brokenHead ? '0'.repeat(40) : git('rev-parse', 'HEAD');
+    check(createCiPlan({ root, baseSha, headSha, checkoutSha: headSha, baseRef, classification }));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('a develop full plan without macOS-owned paths skips macos-installer', () => {
+  withFullPlanFixture(['manifests/example.json'], (plan) => {
+    assert.strictEqual(plan.mode, 'full');
+    assert.ok(!plan.requiredJobs.includes('macos-installer'));
+    assert.ok(plan.skippedJobs.includes('macos-installer'));
+    assert.ok(plan.requiredJobs.includes('tests'));
+  });
+});
+
+test('a develop full plan with a hooks path requires macos-installer', () => {
+  withFullPlanFixture(['scripts/hooks/sample.sh', 'manifests/example.json'], (plan) => {
+    assert.strictEqual(plan.mode, 'full');
+    assert.ok(plan.requiredJobs.includes('macos-installer'));
+    assert.ok(!plan.skippedJobs.includes('macos-installer'));
+  });
+});
+
+test('a main base full plan requires macos-installer', () => {
+  withFullPlanFixture(['manifests/example.json'], (plan) => {
+    assert.strictEqual(plan.mode, 'full');
+    assert.strictEqual(plan.reason, 'release-base');
+    assert.ok(plan.requiredJobs.includes('macos-installer'));
+  }, { baseRef: 'main' });
+});
+
+test('an unavailable diff requires macos-installer', () => {
+  withFullPlanFixture(['manifests/example.json'], (plan) => {
+    assert.strictEqual(plan.reason, 'diff-unavailable');
+    assert.ok(plan.requiredJobs.includes('macos-installer'));
+  }, { brokenHead: true });
+});
+
+test('a changed path with no owner keeps macos-installer required', () => {
+  withFullPlanFixture(['manifests/example.json', 'unowned/thing.txt'], (plan) => {
+    assert.strictEqual(plan.mode, 'full');
+    assert.ok(plan.requiredJobs.includes('macos-installer'));
+  });
+});
+
+test('a docs-only declaration cannot remove macos-installer from an installer path', () => {
+  const files = ['scripts/install.sh'];
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ci-plan-untrusted-'));
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  try {
+    git('init', '-q');
+    git('config', 'user.email', 'test@example.invalid');
+    git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
+    fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'tests/utils.test.js'), '// fixture\n');
+    fs.writeFileSync(path.join(root, files[0]), 'baseline\n');
+    git('add', '.');
+    git('commit', '--no-verify', '-qm', 'base');
+    const baseSha = git('rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(root, files[0]), 'changed\n');
+    git('add', '-A');
+    git('commit', '--no-verify', '-qm', 'head');
+    const headSha = git('rev-parse', 'HEAD');
+    const classification = classificationFor(files, baseSha, headSha, () => 'wording');
+    const plan = createCiPlan({ root, baseSha, headSha, checkoutSha: headSha, baseRef: 'develop', classification });
+    assert.strictEqual(plan.mode, 'full');
+    assert.ok(plan.requiredJobs.includes('macos-installer'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 run('ci-plan');
