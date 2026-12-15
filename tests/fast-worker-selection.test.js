@@ -60,6 +60,36 @@ test('detectHost resolves exactly one Host from a single signal', () => {
   }
 });
 
+test('detectHost resolves claude-code from CLAUDECODE only', () => {
+  const detected = selector.detectHost({ CLAUDECODE: '1' });
+  assert.strictEqual(detected.status, 'DETECTED');
+  assert.strictEqual(detected.host, 'claude-code');
+});
+
+test('detectHost resolves codex-cli from CODEX_THREAD_ID only', () => {
+  const detected = selector.detectHost({ CODEX_THREAD_ID: 'thread-1' });
+  assert.strictEqual(detected.status, 'DETECTED');
+  assert.strictEqual(detected.host, 'codex-cli');
+});
+
+test('detectHost resolves cursor from CURSOR_AGENT only', () => {
+  const detected = selector.detectHost({ CURSOR_AGENT: '1' });
+  assert.strictEqual(detected.status, 'DETECTED');
+  assert.strictEqual(detected.host, 'cursor');
+});
+
+test('detectHost resolves agy from ANTIGRAVITY_CONVERSATION_ID only', () => {
+  const detected = selector.detectHost({ ANTIGRAVITY_CONVERSATION_ID: 'conv-1' });
+  assert.strictEqual(detected.status, 'DETECTED');
+  assert.strictEqual(detected.host, 'agy');
+});
+
+test('detectHost is BLOCKED when only CURSOR_TRACE_ID is set', () => {
+  const detected = selector.detectHost({ CURSOR_TRACE_ID: 'trace-1' });
+  assert.strictEqual(detected.status, 'BLOCKED');
+  assert.strictEqual(detected.host, undefined);
+});
+
 test('detectHost honors the explicit DHPK_HOST override over signals', () => {
   const detected = selector.detectHost({ DHPK_HOST: 'codex-cli', CLAUDECODE: '1' });
   assert.strictEqual(detected.status, 'DETECTED');
