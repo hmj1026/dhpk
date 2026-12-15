@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
 
@@ -32,7 +33,7 @@ Flags:
 Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals --head:
   schema    "dhpk.delivery-evidence.v2"
   headSha   head SHA
-  local     {headSha, status: "PASS", command, logPath}
+  local     {headSha, status: "PASS", command, logPath, scope?: "full" | "related"}
   review    {headSha, status: "APPROVE", reviewers: [non-empty strings], rounds: [{round, reportPath}]}
   Supply 1 or 2 rounds under the evidence directory. Round 1 covers brief criteria and failure modes
   under ## Criteria. The last verdict must be APPROVE at head. Release, sync and Brief-exempt PRs
@@ -44,6 +45,12 @@ Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals 
   With either summary form, the log must also contain at least one "HEAD: <40-hex sha>" line; every such line
   must carry --head, and none may end with " (dirty)". tests/run-all.js prints it; a VERDICT: PASS chain prints
   it itself from a clean tree (echo "HEAD: $(git rev-parse HEAD)"). An unparsable HEAD: line blocks.
+  local.scope: "full" (default when absent) needs a full local run as described above. "related" accepts a run of the
+  related test files only (node scripts/maintainer/related-tests.js --base origin/develop | node tests/run-all.js):
+  its log must end in "PASS: N/N test file(s) passed" (not "VERDICT: PASS") and carry the head SHA. The gate then also
+  requires the latest successful "CI" workflow run at --head, in its latest attempt, to have published the artifact
+  dhpk-ci-plan-<run_id>-<run_attempt> whose plan has mode "full" and identities.headSha equal to --head. Any other
+  mode, an unknown scope, a missing or unreadable artifact, or a failed API call blocks.
 
 Exit codes:
   0  PASS (read-only validation, or merge confirmed)
@@ -83,6 +90,13 @@ function gh(args, allow404 = false) {
   return result.stdout;
 }
 
+// Binary variant of gh() for artifact downloads; same error handling, no text decoding.
+function ghBytes(args) {
+  const result = spawnSync('gh', args, { timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
+  requireGate(!result.error && result.status === 0, `gh command failed: ${args.slice(0, 2).join(' ')}`);
+  return result.stdout;
+}
+
 function api(endpoint, { optional = false } = {}) {
   const output = gh(['api', endpoint], optional);
   if (output === null) return null;
@@ -109,7 +123,9 @@ function nonempty(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-function verifyLocalLog(logPath, evidencePath, expectedHead) {
+const LOCAL_SCOPES = Object.freeze(['full', 'related']);
+
+function verifyLocalLog(logPath, evidencePath, expectedHead, scope = 'full') {
   const resolved = path.resolve(path.dirname(path.resolve(evidencePath)), logPath);
   let contents;
   try {
@@ -128,6 +144,8 @@ function verifyLocalLog(logPath, evidencePath, expectedHead) {
   const fullSuitePass = /^PASS: ([1-9]\d*)\/\1 test file\(s\) passed$/.test(summary);
   const verdictPass = /^VERDICT: PASS(?: \| .+)?$/.test(summary);
   requireGate(fullSuitePass || verdictPass, `local log has no recognized success summary: ${resolved}: ${summary}`);
+  requireGate(scope !== 'related' || fullSuitePass,
+    `local scope "related" requires a "PASS: N/N test file(s) passed" summary, not "VERDICT: PASS": ${resolved}: ${summary}`);
   requireLogHead(contents.split(/\r?\n/), expectedHead, resolved);
 }
 
@@ -213,7 +231,9 @@ function evidenceFor(opts, legacy) {
   requireGate(review && review.headSha === head && review.status === 'APPROVE' &&
     Array.isArray(review.reviewers) && review.reviewers.length > 0 && review.reviewers.every(nonempty), 'invalid review evidence');
   requireGate(nonempty(local.logPath), 'missing evidence pointer');
-  verifyLocalLog(local.logPath, opts['--evidence'], head);
+  requireGate(local.scope === undefined || LOCAL_SCOPES.includes(local.scope),
+    `unknown local scope ${JSON.stringify(local.scope)}; expected "full" or "related"`);
+  verifyLocalLog(local.logPath, opts['--evidence'], head, local.scope);
   if (legacy) {
     requireGate(nonempty(review.reportPath), 'missing evidence pointer');
     const resolvedReport = path.resolve(path.dirname(path.resolve(opts['--evidence'])), review.reportPath);
@@ -294,6 +314,78 @@ function checkHosted(repo, head, required) {
     // Commit statuses 沒有 head_sha，查詢的 commit endpoint 即是其綁定；若帶 sha 仍須相符。
     requireGate(latest(namedStatuses).every((status) => status.state === 'success' && (!status.sha || status.sha === head)), `required status not successful: ${check.name}`);
   }
+}
+
+const PLAN_ENTRY = 'ci-plan.json';
+const PLAN_MAX_BYTES = 16 * 1024 * 1024;
+
+// Reads one named entry from a zip held in memory. Sizes come from the central directory because
+// upload-artifact archives may use data descriptors; zip64, encryption and unknown methods fail closed.
+function zipEntry(buffer, wanted) {
+  const bad = (reason) => new Error(`CI plan archive is unreadable: ${reason}`);
+  if (!Buffer.isBuffer(buffer) || buffer.length < 22) throw bad('too short');
+  let end = -1;
+  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 22 - 0xffff); i -= 1) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) { end = i; break; }
+  }
+  if (end < 0) throw bad('no end-of-directory record');
+  const count = buffer.readUInt16LE(end + 10);
+  let cursor = buffer.readUInt32LE(end + 16);
+  for (let n = 0; n < count; n += 1) {
+    if (cursor + 46 > buffer.length || buffer.readUInt32LE(cursor) !== 0x02014b50) throw bad('bad central directory');
+    const flags = buffer.readUInt16LE(cursor + 8);
+    const method = buffer.readUInt16LE(cursor + 10);
+    const compressed = buffer.readUInt32LE(cursor + 20);
+    const size = buffer.readUInt32LE(cursor + 24);
+    const nameLength = buffer.readUInt16LE(cursor + 28);
+    const next = cursor + 46 + nameLength + buffer.readUInt16LE(cursor + 30) + buffer.readUInt16LE(cursor + 32);
+    const local = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
+    cursor = next;
+    if (name !== wanted) continue;
+    if (flags & 1 || compressed === 0xffffffff || size === 0xffffffff || local === 0xffffffff) throw bad('unsupported entry');
+    if (size > PLAN_MAX_BYTES || local + 30 > buffer.length || buffer.readUInt32LE(local) !== 0x04034b50) throw bad('bad entry');
+    const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+    if (start + compressed > buffer.length) throw bad('truncated entry');
+    const data = buffer.subarray(start, start + compressed);
+    let bytes;
+    try {
+      if (method === 0) bytes = data;
+      else if (method === 8) bytes = zlib.inflateRawSync(data, { maxOutputLength: PLAN_MAX_BYTES });
+      else throw bad(`compression method ${method}`);
+    } catch (error) {
+      throw error.message.startsWith('CI plan archive') ? error : bad('corrupt entry');
+    }
+    if (bytes.length !== size) throw bad('size mismatch');
+    return bytes.toString('utf8');
+  }
+  throw bad(`no ${wanted} entry`);
+}
+
+// A related local run is only evidence together with a full-suite run: the latest successful CI run
+// at the head, in its latest attempt, must have planned mode "full" for this exact head (#2013).
+function requireFullCiPlan(repo, head) {
+  const runs = allPages(`repos/${repo}/actions/runs?head_sha=${head}`, 'workflow_runs')
+    .filter((run) => run && run.name === 'CI' && run.head_sha === head &&
+      run.status === 'completed' && run.conclusion === 'success' && Number.isSafeInteger(run.id));
+  requireGate(runs.length > 0, `no successful CI workflow run at ${head}; scope "related" needs a green CI run with a full plan`);
+  const run = runs.reduce((a, b) => (b.id > a.id ? b : a));
+  requireGate(Number.isSafeInteger(run.run_attempt) && run.run_attempt >= 1, `CI run ${run.id} has no run attempt`);
+  const name = `dhpk-ci-plan-${run.id}-${run.run_attempt}`;
+  const artifact = allPages(`repos/${repo}/actions/runs/${run.id}/artifacts`, 'artifacts')
+    .find((entry) => entry && entry.name === name && entry.expired !== true);
+  requireGate(artifact && Number.isSafeInteger(artifact.id), `CI run ${run.id} has no CI plan artifact ${name}`);
+  const archive = ghBytes(['api', `repos/${repo}/actions/artifacts/${artifact.id}/zip`]);
+  let plan;
+  try { plan = JSON.parse(zipEntry(archive, PLAN_ENTRY)); }
+  catch (error) {
+    if (error.message.startsWith('CI plan archive')) throw new Error(`${error.message} (run ${run.id}, ${name})`);
+    throw new Error(`CI plan JSON is invalid (run ${run.id}, ${name})`);
+  }
+  requireGate(plan && typeof plan === 'object' && plan.identities?.headSha === head,
+    `CI plan ${name} belongs to a different head (${plan?.identities?.headSha ?? 'unknown'}); expected ${head}`);
+  requireGate(plan.mode === 'full',
+    `CI plan ${name} has mode ${JSON.stringify(plan.mode)}, not "full"; scope "related" needs a full-suite CI run, so rerun the full suite locally`);
 }
 
 // The gate's own sources; a checkout behind the base branch would apply old rules silently (#1818).
@@ -487,6 +579,7 @@ function validate(opts) {
   requireGate(decision === 'APPROVED' || (!requirements.reviewRequired && (decision === '' || decision === null)),
     'live reviewDecision does not satisfy applicable review requirements');
   checkHosted(opts['--repo'], opts['--head'], requirements.checks);
+  if (evidence.local.scope === 'related') requireFullCiPlan(opts['--repo'], opts['--head']);
   if (requirements.baseline) {
     const comparison = api(`repos/${opts['--repo']}/compare/develop...${opts['--head']}`);
     requireGate(comparison && Number.isSafeInteger(comparison.behind_by), 'develop comparison unavailable');
