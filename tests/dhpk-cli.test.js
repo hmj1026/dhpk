@@ -18,6 +18,7 @@ const USAGE = 'usage: dhpk <distribution|harness|install|check|project|run> [arg
   + '       dhpk run [--agent NAME] -- <cmd...>\n'
   + '       dhpk project srt [--print] [--agent NAME]\n'
   + '       dhpk project claude [--print] [--agent NAME]\n'
+  + '       dhpk project codex [--print] [--agent NAME]\n'
   + '       dhpk check paths [--workspace DIR] [--history] [--json]\n'
   + '       dhpk check <module> (--staged|--from-ref <ref> --to-ref <ref>)\n'
   + '       dhpk <--version|--help>\n'
