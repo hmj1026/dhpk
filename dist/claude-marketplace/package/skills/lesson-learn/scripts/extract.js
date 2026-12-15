@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
+// dhpk-stage-ids: parse_args, list_sessions, read_events, select_candidates, redact_excerpts, write_outputs
+
 // Deterministic first pass for the lesson-learn skill: walk Claude Code and
 // Codex session logs in a date window and write a small candidate file of
 // correction/reminder prompts and tool errors, with secrets redacted.

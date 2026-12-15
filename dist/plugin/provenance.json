@@ -839,10 +839,6 @@
       "sha256": "48168ff3e8b0c1fceca2a022a7f6cb25ca267dceba19ddf86d1e799813a17b95"
     },
     {
-      "path": "com.anthropic.claude-code/scripts/lib/ci-runner-recovery.js",
-      "sha256": "dc59c460331c53dab32005695609e4bd6c38ed72b52c9ba855463cffd4f30539"
-    },
-    {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
       "sha256": "77d6790a53d57004843bcbf0ca17e1335a169bcb1057f47227c55173b9cefbd5"
     },
@@ -917,10 +913,6 @@
     {
       "path": "com.anthropic.claude-code/scripts/lib/internal-runtime-skills.js",
       "sha256": "2ab1a017f2ae053fccc0ea002630adafa34d22c4d9bc39315b776a48bae58dfb"
-    },
-    {
-      "path": "com.anthropic.claude-code/scripts/lib/on-demand-packages.js",
-      "sha256": "271d73c7a75ee1ea2688b24f2306ad4001d1fe98365f1db3e6bcb50c9429aa69"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/package-root.js",
@@ -1296,7 +1288,7 @@
     },
     {
       "path": "skills/change-verdict/SKILL.md",
-      "sha256": "2effcb11c2f5c6510c01e9384998d75df44a0ac3c23af3db581724e9a84d065e"
+      "sha256": "1da22d20ec1b6656650e28cf3deb95b846e887685817c23bc702adf153dd7e07"
     },
     {
       "path": "skills/change-verdict/references/actions/deps.md",
@@ -1313,6 +1305,10 @@
     {
       "path": "skills/change-verdict/references/docs/review-loop-doc.md",
       "sha256": "9b773bbbd6bba41b02d46a7c6fd210a064b83365515a267aa29935b0cf02ec31"
+    },
+    {
+      "path": "skills/change-verdict/references/manual-procedure.md",
+      "sha256": "5429df0b8d80fe0401bf963d52480f65626c0cb48da6107376f23a03ddcf4ff5"
     },
     {
       "path": "skills/change-verdict/references/project-audit/REFERENCE.md",
@@ -1408,7 +1404,7 @@
     },
     {
       "path": "skills/change-verdict/scripts/risk-analyze.js",
-      "sha256": "46480af1fb126d2960f772d5bb753de503008d918bc0b2618952e859abf2f986"
+      "sha256": "b092e793d9eb93d47282fd221f8925b8f1381089ac5fcf9b1df0f94d0786e07d"
     },
     {
       "path": "skills/change-verdict/templates/review_output.md",
@@ -2124,7 +2120,7 @@
     },
     {
       "path": "skills/lesson-learn/SKILL.md",
-      "sha256": "f8729d1dd49a81cf41167d0c2d78aa732ccc6d23213878fd1bad5fb43d9e36d6"
+      "sha256": "b88de1b3879eb7328b26f7583712c36bd2d6f98e0f846af255e001d13514e8de"
     },
     {
       "path": "skills/lesson-learn/references/categories.md",
@@ -2139,8 +2135,12 @@
       "sha256": "23a49fb149f4a6a6d365726da075214752f91fc43ad39159bc8e519a042eba09"
     },
     {
+      "path": "skills/lesson-learn/references/manual-procedure.md",
+      "sha256": "33cdf102dc07dccf48e9f4222c46a48594f0d2f6ee7a6b7e5dbca55b05841e50"
+    },
+    {
       "path": "skills/lesson-learn/scripts/extract.js",
-      "sha256": "15b5297c7b29abaf8b2caf475f2cff95cecb095f31fab508eec35d6a45091996"
+      "sha256": "b73f0dd9e29eea092d66c1382892f29c392326018fd5457c0a9d0638b3c92821"
     },
     {
       "path": "skills/lesson-learn/scripts/lib/guard-blocks.js",

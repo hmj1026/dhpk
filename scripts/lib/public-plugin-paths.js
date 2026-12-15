@@ -29,6 +29,7 @@ const ALLOWED_IN_FILES = Object.freeze([
   { file: /\/extended-presets\.example\//, pattern: /.*/, reason: 'example preset for a consumer project: harness dirs are filter patterns' },
   { file: /\/evals\/[^/]+\/fixtures\//, pattern: /.*/, reason: 'eval fixtures build a throwaway consumer repository containing harness files' },
   { file: /\/deploy-list\.sh$/, pattern: /^\.codex\//, reason: 'comment listing the harness directories the script filters out' },
+  { file: /\/lesson-learn\/references\/manual-procedure\.md$/, pattern: /^(?:projects|sessions)\//, reason: 'Host transcript stores in the home directory that the shipped lesson-learn extractor reads' },
 ]);
 
 const TEXT_FILE = /\.(md|txt|js|cjs|mjs|py|sh|json|ya?ml|toml)$/i;

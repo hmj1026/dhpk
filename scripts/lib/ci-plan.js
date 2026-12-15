@@ -143,7 +143,7 @@ const OWNER_GROUPS = Object.freeze([
   },
   {
     name: 'manual-procedure',
-    paths: [/^skills\/(?:flow-guide|opsx-apply-resume|git-smart-commit|harness-setup|precommit|release-creator)\/references\/manual-procedure\.md$/i],
+    paths: [/^skills\/(?:flow-guide|opsx-apply-resume|git-smart-commit|harness-setup|precommit|release-creator|change-verdict|lesson-learn)\/references\/manual-procedure\.md$/i],
     tests: ['manual-procedure-drift.test.js'],
   },
 ]);

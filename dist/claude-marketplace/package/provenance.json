@@ -32,7 +32,7 @@
       "sourcePath": "skills/change-verdict/SKILL.md",
       "destination": "skills/change-verdict/SKILL.md",
       "kind": "entry",
-      "sha256": "2effcb11c2f5c6510c01e9384998d75df44a0ac3c23af3db581724e9a84d065e"
+      "sha256": "1da22d20ec1b6656650e28cf3deb95b846e887685817c23bc702adf153dd7e07"
     },
     {
       "skillId": "change-verdict",
@@ -48,7 +48,7 @@
       "sourcePath": "skills/change-verdict/distribution.yaml",
       "destination": "skills/change-verdict/distribution.yaml",
       "kind": "entry",
-      "sha256": "9c5e2ef503ffd136071125ceed4f62999e21662268a69723f106bc271cb79c1b"
+      "sha256": "cd198a656685b1197f0adb86ee4bd919f67a45c3bf853c9a9d037e6bcf136b6d"
     },
     {
       "skillId": "change-verdict",
@@ -81,6 +81,14 @@
       "destination": "skills/change-verdict/references/docs/review-loop-doc.md",
       "kind": "entry",
       "sha256": "9b773bbbd6bba41b02d46a7c6fd210a064b83365515a267aa29935b0cf02ec31"
+    },
+    {
+      "skillId": "change-verdict",
+      "ownerId": "change-verdict",
+      "sourcePath": "skills/change-verdict/references/manual-procedure.md",
+      "destination": "skills/change-verdict/references/manual-procedure.md",
+      "kind": "entry",
+      "sha256": "5429df0b8d80fe0401bf963d52480f65626c0cb48da6107376f23a03ddcf4ff5"
     },
     {
       "skillId": "project-audit",
@@ -288,7 +296,7 @@
       "sourcePath": "skills/change-verdict/scripts/risk-analyze.js",
       "destination": "skills/change-verdict/scripts/risk-analyze.js",
       "kind": "entry",
-      "sha256": "46480af1fb126d2960f772d5bb753de503008d918bc0b2618952e859abf2f986"
+      "sha256": "b092e793d9eb93d47282fd221f8925b8f1381089ac5fcf9b1df0f94d0786e07d"
     },
     {
       "skillId": "change-verdict",
@@ -2912,7 +2920,7 @@
       "sourcePath": "skills/lesson-learn/SKILL.md",
       "destination": "skills/lesson-learn/SKILL.md",
       "kind": "entry",
-      "sha256": "f8729d1dd49a81cf41167d0c2d78aa732ccc6d23213878fd1bad5fb43d9e36d6"
+      "sha256": "b88de1b3879eb7328b26f7583712c36bd2d6f98e0f846af255e001d13514e8de"
     },
     {
       "skillId": "lesson-learn",
@@ -2928,7 +2936,7 @@
       "sourcePath": "skills/lesson-learn/distribution.yaml",
       "destination": "skills/lesson-learn/distribution.yaml",
       "kind": "entry",
-      "sha256": "8f7d71ddf01f4b3bd2b8dd8640b411a9e87de3680b00d2f9539ed5664f331b81"
+      "sha256": "0db48a20cb1f807cde092b5e8febe9b12293520862ecee422d393057cf5c6368"
     },
     {
       "skillId": "lesson-learn",
@@ -2957,10 +2965,18 @@
     {
       "skillId": "lesson-learn",
       "ownerId": "lesson-learn",
+      "sourcePath": "skills/lesson-learn/references/manual-procedure.md",
+      "destination": "skills/lesson-learn/references/manual-procedure.md",
+      "kind": "entry",
+      "sha256": "33cdf102dc07dccf48e9f4222c46a48594f0d2f6ee7a6b7e5dbca55b05841e50"
+    },
+    {
+      "skillId": "lesson-learn",
+      "ownerId": "lesson-learn",
       "sourcePath": "skills/lesson-learn/scripts/extract.js",
       "destination": "skills/lesson-learn/scripts/extract.js",
       "kind": "entry",
-      "sha256": "15b5297c7b29abaf8b2caf475f2cff95cecb095f31fab508eec35d6a45091996"
+      "sha256": "b73f0dd9e29eea092d66c1382892f29c392326018fd5457c0a9d0638b3c92821"
     },
     {
       "skillId": "lesson-learn",

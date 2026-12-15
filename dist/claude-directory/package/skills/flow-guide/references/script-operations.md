@@ -23,7 +23,7 @@
 
 ## Command Templates
 
-> Not shipped in the Directory Plugin: `prepare_workflow_profile.py`, `prepare_dev_scope.py`, `workflow_gate_check.py`. Follow the matching stage in [the Manual Procedure](manual-procedure.md) and report `mode: manual`.
+> Not shipped in the Directory Plugin: `prepare_workflow_profile.py`, `prepare_dev_scope.py`, `workflow_gate_check.py`. Report this step as `NOT_RUN` and use the documented fallback.
 
 ## Project-Specific Shortcuts
 
