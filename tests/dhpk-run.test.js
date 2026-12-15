@@ -156,8 +156,14 @@ if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
 
   const crypto = require('node:crypto');
   const { spawn } = require('node:child_process');
-  const pem = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
-    .privateKey.export({ type: 'pkcs8', format: 'pem' });
+  let cachedPem;
+  const getPem = () => {
+    if (cachedPem === undefined) {
+      cachedPem = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+        .privateKey.export({ type: 'pkcs8', format: 'pem' });
+    }
+    return cachedPem;
+  };
   // The launcher blocks on spawnSync, so the loopback stub runs in its own process.
   const stubCode = [
     'const http = require("node:http");',
@@ -180,7 +186,7 @@ if (fs.existsSync('/tmp/claude') || fs.existsSync('/private/tmp/claude')) {
     write(ctx.file, { ...policy, env: [...policy.env, 'GH_TOKEN', 'GITHUB_TOKEN'] });
     ctx.git('remote', 'add', 'origin', 'https://github.com/owner/project.git');
     const key = ctx.root + '/key';
-    fs.writeFileSync(key, pem, { mode: 0o600 });
+    fs.writeFileSync(key, getPem(), { mode: 0o600 });
     return {
       GH_TOKEN: 'parent-gh', GITHUB_TOKEN: 'parent-github',
       DHPK_AGENT_APP_ID: '123', DHPK_AGENT_APP_INSTALLATION_ID: '456', DHPK_AGENT_APP_KEY_FILE: key,

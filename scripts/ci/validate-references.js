@@ -253,7 +253,14 @@ function checkNaturalLanguageRefs(relFile, text) {
 
 // --- Public API -------------------------------------------------------------
 
-function scanText(relFile, text, { whitelist, dhpkRefResolves } = referenceIndex(harnessFiles())) {
+let defaultReferenceIndex;
+
+function getDefaultReferenceIndex() {
+  if (defaultReferenceIndex === undefined) defaultReferenceIndex = referenceIndex(harnessFiles());
+  return defaultReferenceIndex;
+}
+
+function scanText(relFile, text, { whitelist, dhpkRefResolves } = getDefaultReferenceIndex()) {
   return [
     ...checkRulesRefs(relFile, text, whitelist),
     ...checkDhpkRefs(relFile, text, whitelist, dhpkRefResolves),

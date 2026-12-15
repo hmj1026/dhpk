@@ -1008,7 +1008,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/statusline/statusline.sh",
-      "sha256": "b42a2fc54ea9ed918c7b764a3a06960160f02959d92dd6d27c96ce5cd0c438cd"
+      "sha256": "168de3c456d65b5cd77c2bf5ca9cd2983da6bc6e1cb177eeb4aa75c83e1303c0"
     },
     {
       "path": "com.anthropic.claude-code/scripts/version-diff.sh",
