@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## 0.96.0 — 2026-12-15 — Adds dhpk project claude|codex agent-safety projections with config merge, launcher GitHub App tokens, quick-worker default routing, Explore lookup dispatch, and related-scope delivery evidence, and speeds up hooks, the statusline, CI validators, and the publish gate.
+
+- **feat(delivery-gate)** — Accept a local run of the related test files as delivery evidence when the latest successful CI run at the PR head published a full-mode plan.
+- **feat(dispatch)** — Route multi-step lookups, log FAIL lines and issue or PR state checks to Explore, and omit model when dispatching a role that has a Role Default.
+- **feat(launcher)** — Mint a short-lived GitHub App token in dhpk run when GH_TOKEN is granted on both env lists, and pass only that token to the agent instead of the parent GitHub tokens.
+- **feat(dispatch)** — Fast-worker host detection uses live-observed Codex, Cursor, and AGY environment signals only.
+- **feat(cli)** — Add print-only `dhpk project claude` to project agent-safety policy into Claude Code sandbox settings.
+- **feat(packaging)** — Add print-only dhpk project codex that projects agent-safety protected paths into a Codex permissions profile.
+- **feat(cli)** — Add `dhpk project claude|codex --write PATH` to merge agent-safety projections into existing host config without dropping unrelated keys or Codex comments.
+- **feat(dispatch)** — Route mechanical edits that pass the quick-worker admission gate to quick-worker by default instead of only when explicitly named; a BLOCKED result is re-dispatched once to fast-worker.
+- **fix(packaging)** — Remove dead local helpers and unify fail-closed symlink and traversal-cycle guards across Projection publishers, asset inventory, and project sandbox configuration.
+- **fix(release)** — The local pre-tag package gate validates a bytecode-free export of the Portable Core package, so bytecode cached by a running session no longer fails it; CI still validates the real directory.
+- **fix(skills)** — Add Manual Procedures for change-verdict risk mode and lesson-learn session extraction so the Directory Plugin no longer tells the agent to run a script it does not ship.
+- **fix(release)** — Fail a pull request into main whose head lacks the promoted CHANGELOG section for the manifest version, so a release PR can no longer merge without its bump commit.
+- **refactor(hooks)** — Drop the unreachable validated-literal-paths detail from the ambiguous-read block message; no allow or block result changes.
+- **perf(hooks)** — Eliminate redundant Python, Git, and shell subprocesses across hook payload extraction, post-edit advisory, pre-Bash trivial dispatch, and statusline rendering.
+- **perf(release)** — The publish gate runs the package gate before the source gate and skips the source gate when the package gate does not pass, so a package failure no longer costs a full repository test run.
+- **perf(statusline)** — Skip the untracked-file scan in the statusline git status call, build the default reference index once per process, copy only listed files in the gitignore test, and generate the dhpk-run RSA key on first use; statusline output is unchanged.
+- **docs(agent-safety)** — Record ubuntu-26.04 CI srt probe results, including user namespaces, AppArmor, and runtime port probe status, in agent safety projections.
+- **ci(ci)** — Eliminate per-file git show loops, temporary build-check materialization, repeated reference/guidance walks, and duplicate fixpoint snapshots across CI and validators.
+- **ci(ci)** — A develop full plan now requires the macos-installer job only when a changed path belongs to a hooks, installer, or resource owner; the main base, an unavailable diff, and any path with an undecidable owner still require it (#2012).
+
 ## 0.95.0 — 2026-12-13 — Adds dispatch preflight, delivery evidence v2, and dhpk run under SRT, repository-scoped agent tokens and port-aware projections, expands guard-review enforcement and install-verify, and hardens Agent Brief lint, commit-target checks, and delivery gates.
 
 - **feat(agent-safety-policy)** — Publish a versioned policy specification, a pure reference resolver, and a shared conformance suite for tool-independent implementations.
