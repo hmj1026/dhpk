@@ -9,7 +9,7 @@ const { SURFACE_OWNERS } = require('./platform-provenance');
 const { MINIMUM_RUNNER_WAIT_MS, classifyJobOutcome } = require('./ci-runner-recovery');
 
 // The one place that says how many shards a full plan runs; the workflow reads it from the plan.
-const FULL_SHARD_COUNT = 8;
+const FULL_SHARD_COUNT = 12;
 const JOBS = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'release-rehearsal', 'lint']);
 const LIGHT_REQUIRED = Object.freeze(['preflight', 'validate', 'lint']);
 const FULL_REQUIRED = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'lint']);

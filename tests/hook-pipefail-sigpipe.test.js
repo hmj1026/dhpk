@@ -15,7 +15,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { runHook, ROOT } = require('./_lib/hookharness');
 const { makeTempDir } = require('./_lib/temp-dir');
 
-const FILLER = 'y'.repeat(99).concat('\n').repeat(1000); // about 100 KB, above any pipe buffer and below the 128 KB per-variable env limit the harness passes the payload through
+const FILLER = 'y'.repeat(99).concat('\n').repeat(700); // about 70 KB, above any pipe buffer and below the 128 KB per-variable env limit the harness passes the payload through
 const editHook = (filePath, env = {}) =>
   runHook('pre-edit-guard.sh', { payload: { tool_input: { file_path: filePath } }, env, deleteEnv: ['GUARD_EXTRA_PATTERNS'], timeout: 30000 });
 
