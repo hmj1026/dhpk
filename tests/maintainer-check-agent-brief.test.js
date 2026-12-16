@@ -685,6 +685,15 @@ test('documentation needs a separate evidence span except in corrections', () =>
     override: { 'Current behavior': '\n- Evidence: ~/org/project~' } }) + '\n' + none), []);
 });
 
+test('a system path counts as evidence even when the bullet names the docs', () => {
+  for (const command of ['/bin/true', '/usr/bin', '/etc/hosts', '/tmp/x.js', '/home/a']) {
+    const current = '\n- The docs claim it exits 1. Evidence: ~' + command + '~ exits 0.';
+    assert.deepStrictEqual(check(makeBrief({ override: { 'Current behavior': current } })), [], command);
+  }
+  const library = '\n- The docs claim it exits 1. Evidence: ~/vercel/next.js~ exits 0.';
+  assert.match(check(makeBrief({ override: { 'Current behavior': library } })).join('\n'), /pinned version/);
+});
+
 test('open decisions produce one actionable message per criterion', () => {
   const items = ['The maintainer chooses A.', 'Maintainer decides.', 'Maintainer to decide.',
     'DECIDE WHETHER to ship.', 'Layout to be decided.', 'Tbd or decide whether.'];
