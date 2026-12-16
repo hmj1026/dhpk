@@ -70,7 +70,8 @@ const planRun = { id: 700, name: 'CI', head_sha: head, status: 'completed', conc
 if (endpoint.includes('/actions/runs?')) {
   if (plan === 'runs-error') { process.stderr.write('API unavailable'); process.exit(1); }
   const runs = plan === 'no-run' ? [] : [{ ...planRun, id: 600, run_attempt: 1 }, planRun,
-    { ...planRun, id: 800, name: 'Other workflow' }, { ...planRun, id: 900, conclusion: 'failure' }];
+    { ...planRun, id: 800, name: 'Other workflow' }, { ...planRun, id: 900, conclusion: 'failure' },
+    ...plan === 'newer-skipped' ? [{ ...planRun, id: 1000, conclusion: 'skipped' }] : []];
   process.stdout.write(JSON.stringify({ total_count: runs.length, workflow_runs: runs }));
 } else if (endpoint.includes('/actions/runs/') && endpoint.includes('/artifacts')) {
   if (plan === 'artifacts-error') { process.stderr.write('API unavailable'); process.exit(1); }
@@ -1177,7 +1178,16 @@ test('related scope passes when the CI plan at the head ran the full suite', () 
   assert.deepStrictEqual(artifact, [`repos/${OWNER_REPO}/actions/artifacts/5001/zip`]);
 }));
 
-test('related scope blocks when the CI plan was light', () => withFixture({
+test('a newer CI run at the head that concluded skipped does not displace the successful run', () => withFixture({
+  scope: 'related', plan: 'newer-skipped', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
+}, (fixture) => {
+  const result = runGate(fixture);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  const artifacts = calls(fixture).map((call) => call[1]).filter((value) => /\/actions\/runs\/\d+\/artifacts/.test(value));
+  assert.ok(artifacts.every((value) => value.includes('/runs/700/')), artifacts.join(','));
+}));
+
+test('related scope blocks when the CI plan was light',() => withFixture({
   scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('light') },
 }, (fixture) => {
   assert.match(blockedOutput(runGate(fixture)), /mode "light", not "full"/);

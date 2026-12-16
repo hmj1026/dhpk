@@ -82,6 +82,26 @@ test('daily CI reruns for a changed base branch and ignores the pull request bod
   assert.ok(!workflow.includes('${{ github.event.pull_request.body }}'), 'PR body data must stay out of the workflow');
 });
 
+test('a title or body edit skips every job and adds no check under the required name', () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const edit = "github.event.action == 'edited' && github.event.changes.base == null";
+  const notEdit = "github.event.action != 'edited' || github.event.changes.base != null";
+  assert.ok(workflow.includes(`group: ci-\${{ github.ref }}\${{ ${edit} && '-metadata-edit' || '' }}`));
+  const jobBlock = (job) => {
+    const rest = workflow.slice(workflow.indexOf(`\n  ${job}:\n`) + 1);
+    const next = rest.slice(1).search(/\n  [a-z-]+:\n/);
+    return next === -1 ? rest : rest.slice(0, next + 1);
+  };
+  for (const job of ['plan', 'lint']) assert.ok(jobBlock(job).includes(`if: ${notEdit}\n`), `${job} must skip an edit run`);
+  assert.ok(jobBlock('release-rehearsal').includes(`if: github.base_ref == 'main' && (${notEdit})\n`));
+  for (const job of ['preflight', 'tests', 'macos-installer']) assert.match(jobBlock(job), /\n    needs: plan\n/, `${job} follows the skipped plan`);
+  const validate = jobBlock('validate');
+  assert.ok(validate.includes(`if: always() && (${notEdit})\n`), 'the aggregate job is skipped in an edit run');
+  assert.ok(validate.includes(`name: \${{ ${edit} && 'PR title or body edit' || 'Validate harness assets' }}\n`),
+    'a code run keeps the exact required name; an edit run uses another');
+  assert.ok(!workflow.includes('ci-metadata-edit'));
+});
+
 test('light CI plans keep the generated-drift checks of the retained packages', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(workflow, /- name: Validate retained distribution packages\n        run: node scripts\/ci\/verify-platform-packages\.js\n/);

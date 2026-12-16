@@ -413,11 +413,11 @@ test('CI preserves the required Validate harness assets check as the shard aggre
   const rest = ci.slice(start + 1);
   const next = rest.slice(1).search(/\n  [a-z][a-z0-9-]*:\n/);
   const job = next === -1 ? rest : rest.slice(0, next + 1);
-  assert.match(job, /name: Validate harness assets/);
+  assert.match(job, /\n    name: \$\{\{ github\.event\.action == 'edited' && github\.event\.changes\.base == null && 'PR title or body edit' \|\| 'Validate harness assets' \}\}\n/);
   const needs = job.match(/needs:\s*\[([^\]]+)\]/);
   assert.ok(needs, 'validate aggregate must declare its upstream jobs');
   for (const required of ['plan', 'preflight', 'tests']) assert.ok(needs[1].split(',').map((value) => value.trim()).includes(required), `validate aggregate must depend on ${required}`);
-  assert.match(job, /if:\s*always\(\)/);
+  assert.match(job, /if:\s*always\(\) && \(/);
   assert.match(job, /verifyCiResults\(plan,/, 'aggregate must validate the plan-bound result set');
   assert.match(job, /fs\.readFileSync/, 'aggregate must read the complete artifact plan');
   assert.doesNotMatch(job, /process\.env\.PLAN|needs\.plan\.outputs\.plan/);

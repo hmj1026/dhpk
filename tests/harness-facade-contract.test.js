@@ -636,9 +636,9 @@ test('CLI exposes the harness help contract', () => {
     assert.match(tests, /\.shardCount/);
     assert.doesNotMatch(workflow, /--shard-count\s+\d|count=\d/);
 
-    assert.match(validate, /name: Validate harness assets/);
+    assert.match(validate, /name: \$\{\{[^\n]*\|\| 'Validate harness assets' \}\}\n/);
     assert.match(validate, /needs:\s*\[\s*plan,\s*preflight,\s*tests,\s*macos-installer,\s*release-rehearsal,\s*lint\s*\]/);
-    assert.match(validate, /if:\s*always\(\)/);
+    assert.match(validate, /if:\s*always\(\) && \(/);
     assert.match(validate, /needs\.preflight\.result/);
     assert.match(validate, /needs\.tests\.result/);
     assert.match(validate, /actions\/setup-node@[0-9a-f]{40}\s+#\s*v7\.\d+\.\d+(?=\s|$)/);
