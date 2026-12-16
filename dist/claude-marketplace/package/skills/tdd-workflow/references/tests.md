@@ -171,3 +171,5 @@ Reject or rewrite a test when any of these holds:
 - The fail-closed negative path is missing.
 - A plausible wrong implementation still passes.
 - Another test already fully asserts the same contract.
+- The test asserts the wording of a document.
+- The test adds input variants that reach the same decision as an existing case.

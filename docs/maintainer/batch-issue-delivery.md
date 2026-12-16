@@ -105,6 +105,8 @@ Use `dhpk.delivery-evidence.v2` and keep the local, metadata and review head, st
 
 Start each report with `Verdict: APPROVE` or `Verdict: CHANGES REQUESTED`, then `Round <k> of 2 · #<issue> · <branch> · <sha>`. Under `## Criteria` in round 1, start a separate line with each effective checkbox text or its index (`AC1`, `AC2`, …) and each tag (`absent`, `invalid`, `unavailable`, `untrusted`). `AC<k>` refers to the k-th effective open criterion after corrections, skipping removed criteria and appending new ones. Round 2 verifies fixes only. The final report must approve the exact PR head.
 
+For added or changed tests, [`scripts/maintainer/test-value.js`](../../scripts/maintainer/test-value.js) checks which added cases already pass on the base.
+
 ## Closeout
 
 Run these once every issue's evidence is complete.
