@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## 0.96.1 — 2026-12-16 — Consumer probe reliability and dhpk-lite listing status fixes
+
+- **fix(install)** — The consumer probe now gives each Host canary 120 seconds instead of 30, so a normal model turn no longer ends as `PROBE_TIMEOUT`.
+- **fix(install)** — The consumer probe now passes a canary whose output names every public skill in the usage catalog, so a translated catalog header no longer fails a working install.
+- **fix(docs)** — The README and installation documents now state that `dhpk-lite` is `NOT_PUBLISHED` in the official Claude Plugin Directory and point to the Full Plugin install commands.
+
 ## 0.96.0 — 2026-12-15 — Adds dhpk project claude|codex agent-safety projections with config merge, launcher GitHub App tokens, quick-worker default routing, Explore lookup dispatch, and related-scope delivery evidence, and speeds up hooks, the statusline, CI validators, and the publish gate.
 
 - **feat(delivery-gate)** — Accept a local run of the related test files as delivery evidence when the latest successful CI run at the PR head published a full-mode plan.
