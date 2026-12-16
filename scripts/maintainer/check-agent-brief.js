@@ -136,6 +136,8 @@ function checkCategory(fields) {
   return [`Category: "${field.inline}" is not bug or enhancement; use one of those two words`];
 }
 
+const SYSTEM_ROOTS = /^\/(?:bin|sbin|usr|etc|opt|var|tmp|home|dev|proc|lib)\//;
+
 function checkEvidence(field, { rejectDocs = false } = {}) {
   if (!field) return [];
   const bullets = fieldBullets(field);
@@ -149,7 +151,8 @@ function checkEvidence(field, { rejectDocs = false } = {}) {
       const spans = [...evidence.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim()).filter(Boolean);
       const namesDocs = /\b(?:Context7|docs)\b/i.test(bullet);
       if ((spans.length || namesDocs) && spans.every((span) =>
-        /^https?:\/\/\S+$/i.test(span) || (namesDocs && /^(?:docs|Context7|\/[\w.-]+\/[\w.-]+)$/i.test(span)))) {
+        /^https?:\/\/\S+$/i.test(span) || (namesDocs && (/^(?:docs|Context7)$/i.test(span)
+          || (/^\/[\w.-]+\/[\w.-]+$/.test(span) && !SYSTEM_ROOTS.test(span)))))) {
         return [`${prefix}: run the command on the pinned version and paste it with the result`];
       }
     }
