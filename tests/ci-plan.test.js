@@ -242,6 +242,25 @@ test('validate accepts the authoritative plan and rejects a plan that claims lig
   });
 });
 
+test('the plan records the tree of the checkout commit, and null when that commit is unknown', () => {
+  withRepo({ base: exists('docs/guide.md'), change: edit('docs/guide.md') }, ({ inputs, plan, git }) => {
+    assert.strictEqual(plan.identities.checkoutTree, git('rev-parse', 'HEAD^{tree}'));
+    assert.match(plan.identities.checkoutTree, /^[0-9a-f]{40}$/);
+    assert.strictEqual(createCiPlan({ ...inputs, checkoutSha: 'f'.repeat(40) }).identities.checkoutTree, null);
+  });
+});
+
+test('validate rejects a null or different recorded tree once a root is given', () => {
+  withRepo({ base: exists('docs/guide.md'), change: edit('docs/guide.md') }, ({ inputs, plan }) => {
+    assert.strictEqual(validateCiPlan(plan, inputs).ok, true);
+    for (const checkoutTree of [null, 'a'.repeat(40)]) {
+      const result = validateCiPlan({ ...plan, identities: { ...plan.identities, checkoutTree } }, inputs);
+      assert.strictEqual(result.ok, false, String(checkoutTree));
+      assert.ok(result.errors.some((error) => /checkout tree/.test(error)), result.errors.join('; '));
+    }
+  });
+});
+
 test('validate rejects malformed plans without reading missing fields', () => {
   for (const plan of [null, {}, { schema: 'dhpk.ci-plan.v1', mode: 'selected' }]) {
     assert.strictEqual(validateCiPlan(plan, {}).ok, false);

@@ -671,6 +671,7 @@ function createTimingReport({ options, result, durationMs, sourceEnv, notRunFile
     schema: 'dhpk.test-timing.v1',
     generated_at: new Date().toISOString(),
     source_commit: sourceEnv.DHPK_TEST_SOURCE_COMMIT || null,
+    source_tree: sourceEnv.DHPK_TEST_SOURCE_TREE || null,
     ci: {
       run_id: sourceEnv.DHPK_TEST_RUN_ID || null,
       run_attempt: sourceEnv.DHPK_TEST_RUN_ATTEMPT || null,

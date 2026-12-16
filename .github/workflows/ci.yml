@@ -225,6 +225,8 @@ jobs:
           SHARD_INDEX: ${{ matrix.shard }}
         run: |
           SHARD_COUNT="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).shardCount' "$RUNNER_TEMP/dhpk-ci-plan/ci-plan.json")"
+          DHPK_TEST_SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')"
+          export DHPK_TEST_SOURCE_TREE
           ./scripts/ci/run-bounded-node-test.sh node tests/run-all.js --shard-index "$SHARD_INDEX" --shard-count "$SHARD_COUNT"
 
       - name: Summarize test shard timing

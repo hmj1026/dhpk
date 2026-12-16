@@ -532,6 +532,13 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
     assert.strictEqual(report.jobs[0].duration_ms, 35);
   });
 
+  test('timing reports record the tested tree, and null when the runner was not told one', () => {
+    const base = { options: parseOptions(['--jobs', '2']), result: { failed: 0, total: 0, fileTimings: [], jobTimings: [] }, durationMs: 5 };
+    const tree = 'b'.repeat(40);
+    assert.strictEqual(createTimingReport({ ...base, sourceEnv: { DHPK_TEST_SOURCE_TREE: tree } }).source_tree, tree);
+    assert.strictEqual(createTimingReport({ ...base, sourceEnv: {} }).source_tree, null);
+  });
+
   test('timing reports preserve CI run identity without changing test scheduling', () => {
     const report = createTimingReport({
       options: parseOptions(['--jobs', '2']),
