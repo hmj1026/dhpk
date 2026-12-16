@@ -119,6 +119,25 @@ test('regenerate rejects a name that is not a discovered test', () => {
   }, { plan: { testFiles: ['../outside.test.js', ...SHARDS.flat()] } });
 });
 
+test('regenerate rejects a run that lacks a test file discovered in the tree', () => {
+  withRun(({ root, directory }) => {
+    assert.throws(
+      () => regenerate(directory, { root, runId: RUN_ID }),
+      /missing from the run: newer-1\.test\.js, newer-2\.test\.js/,
+    );
+  }, { extraTests: ['newer-1.test.js', 'newer-2.test.js'] });
+});
+
+test('regenerate bounds the list of files it names', () => {
+  const extraTests = Array.from({ length: 14 }, (_, index) => `n${String(index).padStart(2, '0')}.test.js`);
+  withRun(({ root, directory }) => {
+    assert.throws(
+      () => regenerate(directory, { root, runId: RUN_ID }),
+      (error) => /n09\.test\.js/.test(error.message) && !/n10\.test\.js/.test(error.message) && /\+4 more/.test(error.message),
+    );
+  }, { extraTests });
+});
+
 test('regenerate rejects a plan that is not a full plan or has no identity', () => {
   withRun(({ root, directory }) => {
     assert.throws(() => regenerate(directory, { root, runId: RUN_ID }), /full plan/);

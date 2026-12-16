@@ -12,11 +12,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { verifyShardReports } = require('./verify-test-shards');
+const { findTests } = require('../../tests/run-all');
 
 const REPOSITORY = 'hmj1026/dhpk';
 const WORKFLOW_NAME = 'CI';
 const TABLE_FILE = path.join(__dirname, '..', '..', 'tests', '_lib', 'test-durations.json');
 const ROOT = path.join(__dirname, '..', '..');
+const NAMED_LIMIT = 10;
 const PLAN_PREFIX = 'dhpk-ci-plan-';
 const USAGE = 'usage: node scripts/ci/regenerate-test-durations.js --run <run-id>';
 
@@ -48,6 +50,26 @@ function secondsTable(measured) {
   return Object.fromEntries(entries);
 }
 
+function namedList(files) {
+  const shown = files.slice(0, NAMED_LIMIT).join(', ');
+  return files.length > NAMED_LIMIT ? `${shown} (+${files.length - NAMED_LIMIT} more)` : shown;
+}
+
+// An older run would silently drop newer files from the table.
+function assertSameTestFiles(planFiles, root) {
+  const testsDir = path.join(root, 'tests');
+  const discovered = findTests(testsDir).map((file) => path.relative(testsDir, file).split(path.sep).join('/'));
+  const planned = new Set(planFiles);
+  const present = new Set(discovered);
+  const missing = discovered.filter((file) => !planned.has(file)).sort();
+  const extra = planFiles.filter((file) => !present.has(file)).sort();
+  if (missing.length === 0 && extra.length === 0) return;
+  const parts = [];
+  if (missing.length > 0) parts.push(`missing from the run: ${namedList(missing)}`);
+  if (extra.length > 0) parts.push(`not in the tree: ${namedList(extra)}`);
+  throw new Error(`the run's test files differ from the tree (${parts.join('; ')}); use a CI run of this tree`);
+}
+
 // directory holds the downloaded artifacts of the run; returns the new table.
 function regenerate(directory, { root = ROOT, runId }) {
   const { plan, runAttempt } = readPlan(directory, runId);
@@ -57,6 +79,7 @@ function regenerate(directory, { root = ROOT, runId }) {
     skipHeadroom: true,
   });
   if (!result.ok) throw new Error(result.errors.join('\n'));
+  assertSameTestFiles(plan.testFiles, root);
   return secondsTable(result.measured);
 }
 
