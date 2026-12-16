@@ -6,20 +6,27 @@
 // release-evidence stage. Prints the stage as JSON on stdout; exit code
 // mirrors the verdict (0 = PASS, 1 = FAIL).
 //
-// Usage: node scripts/release/source-gate.js --version X.Y.Z [--repo-root <path>]
+// Usage: node scripts/release/source-gate.js --version X.Y.Z [--repo-root <path>] [--force-local-suite]
 //        node scripts/release/source-gate.js --only <step-name> [--repo-root <path>]
 //
-// `--only` runs one step under the same gate policy (`npm run test:gate` runs
-// repository-tests); it needs no --version. The stage records the step
-// toolchain (python3/node/bash resolved from the gate PATH) as evidence.
+// `--force-local-suite` skips Full-Suite Evidence lookup and always runs
+// `repository-tests` locally. `--only` runs one step under the same gate
+// policy (`npm run test:gate` runs repository-tests); it needs no --version.
+// The stage records the step toolchain (python3/node/bash resolved from the
+// gate PATH) as evidence.
 
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { runSteps } = require('../lib/gate-runner');
 const { readFileBounded } = require('../lib/bounded-filesystem');
 const { describeToolchain } = require('../lib/toolchain-identity');
+const { releaseEvidence, ghAdapter } = require('../lib/ci-evidence');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
+const REPOSITORY = 'hmj1026/dhpk';
 const TEST_JOBS = '4';
+const SHA_RE = /^[0-9a-f]{40}$/;
+const oneLine = (value) => String(value).replace(/[^\x20-\x7e]/g, '?').slice(0, 300);
 
 function parseArgs(argv) {
   const args = { root: DEFAULT_ROOT };
@@ -35,6 +42,7 @@ function parseArgs(argv) {
         break;
       }
     }
+    else if (arg === '--force-local-suite') args.forceLocalSuite = true;
     // Test-only override: run an arbitrary step list instead of the real
     // (heavy) release checks, so the CLI is testable without shelling
     // tests/run-all.js / openspec validate on every test run.
@@ -95,26 +103,86 @@ function selectSteps(steps, only) {
   return selected;
 }
 
-const args = parseArgs(process.argv.slice(2));
-if (args.invalid || (!args.stepsFile && !args.version && !args.only)) {
-  if (!args.invalid) console.error('usage: source-gate.js --version X.Y.Z [--repo-root <path>] | --only <step-name>');
-  process.exitCode = 2;
-} else {
+function gitOut(root, args) {
+  const res = spawnSync('git', ['-C', root, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  return { ok: !res.error && res.status === 0, stdout: res.stdout || '' };
+}
+
+function checkPretagEvidence({ root, commit, evidence = releaseEvidence, github } = {}) {
+  const status = gitOut(root, ['status', '--porcelain=v1', '--untracked-files=all']);
+  if (!status.ok) {
+    return { accepted: false, reason: 'checkout-unverified', detail: 'cannot verify git worktree status' };
+  }
+  if (status.stdout.length > 0) {
+    return { accepted: false, reason: 'checkout-dirty', detail: 'checkout has uncommitted or untracked changes' };
+  }
+  const headRes = gitOut(root, ['rev-parse', '--verify', 'HEAD']);
+  const head = headRes.ok ? headRes.stdout.trim() : '';
+  if (!SHA_RE.test(head)) {
+    return { accepted: false, reason: 'checkout-unverified', detail: 'cannot resolve checkout HEAD commit' };
+  }
+  const target = commit === undefined ? head : commit;
+  if (typeof target !== 'string' || !SHA_RE.test(target) || head !== target) {
+    return { accepted: false, reason: 'checkout-mismatch', detail: `checkout HEAD ${head} is not ${target}` };
+  }
+  try {
+    const result = evidence({ repo: REPOSITORY, commit: target, root, github: github || ghAdapter() });
+    if (!result || typeof result !== 'object') {
+      return { accepted: false, reason: 'checker-error', detail: 'checker returned no result' };
+    }
+    return result;
+  } catch (error) {
+    return { accepted: false, reason: 'checker-error', detail: error && error.message ? error.message : String(error) };
+  }
+}
+
+function applyPretagEvidence(steps, root, { forceLocalSuite, only } = {}) {
+  if (forceLocalSuite || only || !steps.some((step) => step.name === 'repository-tests')) {
+    return steps;
+  }
+  const result = checkPretagEvidence({ root });
+  if (result.accepted && result.run && Number.isSafeInteger(result.run.id) && Number.isSafeInteger(result.run.attempt) && SHA_RE.test(result.tree || '')) {
+    const { id, attempt } = result.run;
+    console.error(`source-gate: Full-Suite Evidence accepted (run ${oneLine(id)}, attempt ${oneLine(attempt)}, tree ${oneLine(result.tree)})`);
+    return steps.map((step) => (step.name === 'repository-tests'
+      ? { ...step, evidence: { runId: id, attempt, tree: result.tree } }
+      : step));
+  }
+  const reason = result.accepted ? 'checker-error' : result.reason;
+  const detail = result.accepted ? 'checker returned incomplete evidence' : result.detail;
+  console.error(`source-gate: Full-Suite Evidence rejected (${oneLine(reason)}): ${oneLine(detail)}`);
+  return steps;
+}
+
+function main(argv = process.argv.slice(2)) {
+  const args = parseArgs(argv);
+  if (args.invalid || (!args.stepsFile && !args.version && !args.only)) {
+    if (!args.invalid) console.error('usage: source-gate.js --version X.Y.Z [--repo-root <path>] [--force-local-suite] | --only <step-name>');
+    return 2;
+  }
   const policy = sourceGatePolicy();
   const allSteps = args.stepsFile
     ? JSON.parse(readFileBounded(args.stepsFile).toString('utf8'))
     : defaultSteps(args.root, args.version || '0.0.0', policy.releaseTargetBranch);
   const steps = selectSteps(allSteps, args.only);
-  if (!steps) {
-    process.exitCode = 2;
-  } else if (!args.version && !args.stepsFile && steps.some((step) => step.name === 'release-parity')) {
+  if (!steps) return 2;
+  if (!args.version && !args.stepsFile && steps.some((step) => step.name === 'release-parity')) {
     console.error("source-gate: step 'release-parity' needs --version X.Y.Z");
-    process.exitCode = 2;
-  } else {
-    const stage = runSteps(steps, { ...policy, cwd: args.root });
-    if (args.only) stage.only = args.only;
-    stage.toolchain = describeToolchain(policy.env, undefined, { cwd: args.root });
-    console.log(JSON.stringify(stage, null, 2));
-    process.exitCode = stage.verdict === 'PASS' ? 0 : 1;
+    return 2;
   }
+  const resolvedSteps = applyPretagEvidence(steps, args.root, args);
+  const stage = runSteps(resolvedSteps, { ...policy, cwd: args.root });
+  if (args.only) stage.only = args.only;
+  stage.toolchain = describeToolchain(policy.env, undefined, { cwd: args.root });
+  console.log(JSON.stringify(stage, null, 2));
+  return stage.verdict === 'PASS' ? 0 : 1;
 }
+
+if (require.main === module) {
+  process.exitCode = main();
+}
+
+module.exports = { checkPretagEvidence, main };

@@ -33,16 +33,52 @@ function writeStepOutput(logDir, index, step, res) {
   return file;
 }
 
+function hasValidEvidence(evidence) {
+  return Boolean(
+    evidence
+    && typeof evidence === 'object'
+    && !Array.isArray(evidence)
+    && Number.isSafeInteger(evidence.runId) && evidence.runId > 0
+    && Number.isSafeInteger(evidence.attempt) && evidence.attempt >= 1
+    && typeof evidence.tree === 'string' && /^[0-9a-f]{40}$/.test(evidence.tree),
+  );
+}
+
+function recordStepFailure(step, index, res, state) {
+  const detail = (res.stderr || res.stdout || '').trim().split('\n').slice(-3).join(' | ');
+  let reason = `${step.name}: exited ${res.status === null ? 127 : res.status}${detail ? ` (${detail})` : ''}`;
+  // Spawn failures and maxBuffer overflows (ENOBUFS) surface only on res.error.
+  if (res.error) reason += ` [spawn error: ${res.error.message}]`;
+  if (res.stdout || res.stderr) {
+    try {
+      const file = writeStepOutput(state.failureLogDir, index, step, res);
+      state.failureLogDir = path.dirname(file);
+      state.artifacts.push({ kind: 'step-output', step: step.name, path: file });
+      reason += ` [full output: ${file}]`;
+    } catch (error) {
+      // The verdict stays FAIL either way; say why the full output is missing.
+      reason += ` [full output unavailable: ${error.message}]`;
+    }
+  }
+  state.failureReasons.push(reason);
+}
+
 function runSteps(steps, { environment, cwd, env, logDir } = {}) {
   const commands = [];
-  const failureReasons = [];
-  const artifacts = [];
-  let failureLogDir = logDir;
+  const state = { failureReasons: [], artifacts: [], failureLogDir: logDir };
 
   steps.forEach((step, index) => {
-    const stepEnv = step.env
-      ? { ...(env || process.env), ...step.env }
-      : env;
+    const cmd = `${step.cmd} ${(step.args || []).join(' ')}`.trim();
+    if (hasValidEvidence(step.evidence)) {
+      commands.push({
+        cmd,
+        status: 'SATISFIED_BY_EVIDENCE',
+        exitCode: null,
+        evidence: { runId: step.evidence.runId, attempt: step.evidence.attempt, tree: step.evidence.tree },
+      });
+      return;
+    }
+    const stepEnv = step.env ? { ...(env || process.env), ...step.env } : env;
     const res = spawnSync(step.cmd, step.args || [], {
       cwd,
       env: stepEnv,
@@ -50,34 +86,17 @@ function runSteps(steps, { environment, cwd, env, logDir } = {}) {
       maxBuffer: 64 * 1024 * 1024,
     });
     const exitCode = res.status === null ? 127 : res.status;
-    commands.push({ cmd: `${step.cmd} ${(step.args || []).join(' ')}`.trim(), exitCode });
-    if (exitCode === 0) return;
-
-    const detail = (res.stderr || res.stdout || '').trim().split('\n').slice(-3).join(' | ');
-    let reason = `${step.name}: exited ${exitCode}${detail ? ` (${detail})` : ''}`;
-    // Spawn failures and maxBuffer overflows (ENOBUFS) surface only on res.error.
-    if (res.error) reason += ` [spawn error: ${res.error.message}]`;
-    if (res.stdout || res.stderr) {
-      try {
-        const file = writeStepOutput(failureLogDir, index, step, res);
-        failureLogDir = path.dirname(file);
-        artifacts.push({ kind: 'step-output', step: step.name, path: file });
-        reason += ` [full output: ${file}]`;
-      } catch (error) {
-        // The verdict stays FAIL either way; say why the full output is missing.
-        reason += ` [full output unavailable: ${error.message}]`;
-      }
-    }
-    failureReasons.push(reason);
+    commands.push({ cmd, exitCode });
+    if (exitCode !== 0) recordStepFailure(step, index, res, state);
   });
 
   return {
-    verdict: failureReasons.length === 0 ? VERDICTS.PASS : VERDICTS.FAIL,
+    verdict: state.failureReasons.length === 0 ? VERDICTS.PASS : VERDICTS.FAIL,
     commands,
     environment: environment || 'local',
-    artifacts,
-    failureReasons,
+    artifacts: state.artifacts,
+    failureReasons: state.failureReasons,
   };
 }
 
-module.exports = { runSteps };
+module.exports = { runSteps, hasValidEvidence };
