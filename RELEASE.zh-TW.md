@@ -124,7 +124,7 @@ node scripts/release/prepare-release.js check --version X.Y.Z
 ```
 
 這裡不在本地跑全套測試。它不屬於三次 proof：release PR CI 在 merge 前會跑，
-publish runner 的 pre-tag gate 也會再跑一次。需要時，可以在乾淨的 checkout 上用
+publish runner 的 pre-tag gate 只在該證據未被接受時才會跑。需要時，可以在乾淨的 checkout 上用
 `bash scripts/release/release-verify.sh --mode dry-run --out-dir <dir>` 預先演練
 tag 才會執行的路徑。本地 harness preflight 遇到下列情況會回報 `BLOCKED`：
 

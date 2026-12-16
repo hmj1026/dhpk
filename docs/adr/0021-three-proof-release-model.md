@@ -74,7 +74,10 @@ pre-tag gate succeeds.
 Rejected. The alternative saves two to three minutes, but introduces an
 evidence-verification mechanism and therefore more contract surface to go
 wrong. The local gate remains the simpler and more trustworthy proof before
-the irreversible tag operation.
+the irreversible tag operation. (Later updated for `repository-tests` by the
+issue #2039 addendum in
+[ADR-0056](0056-accept-the-release-pr-full-suite-evidence-at-the-tag.md);
+changelog, parity, OpenSpec and `PACKAGE` checks still run locally.)
 
 ## Addendum (2026-09-24): release rehearsal and local deduplication
 

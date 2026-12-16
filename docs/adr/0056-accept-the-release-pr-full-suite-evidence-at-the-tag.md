@@ -75,6 +75,17 @@ and tagging stay.
 - "Re-run failed jobs" cannot reuse shards of an earlier attempt, because their
   names carry the attempt; re-run all jobs.
 
+## Addendum (2026-12-16): local pre-tag gate (#2039)
+
+The local pre-tag gate (`scripts/release/source-gate.js`) now calls
+`scripts/lib/ci-evidence.js` (`releaseEvidence`) before `repository-tests` when
+the checkout is clean and at the commit to be tagged. On acceptance,
+`repository-tests` is recorded with the run id, attempt and tree and does not
+run locally; on any rejection or checker failure, or with `--only` or the force
+option, the local suite runs as before. `scripts/release/publish-gate.js`
+accepts an evidence-satisfied step as `PASS` and rejects any step that did not
+run for another reason.
+
 ## Related decisions
 
 - [ADR-0021 — Three-proof release model](0021-three-proof-release-model.md)

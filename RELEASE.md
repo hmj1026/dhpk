@@ -245,8 +245,8 @@ requirement stands.
    ```
 
    Do not run the full suite locally here. It is not one of the three proofs:
-   release PR CI runs it before merge, and the publish runner runs it again in
-   the pre-tag gate. Optionally rehearse the tag-only path from a clean
+   release PR CI runs it before merge, and the pre-tag gate runs it only when
+   that evidence is not accepted. Optionally rehearse the tag-only path from a clean
    checkout with `bash scripts/release/release-verify.sh --mode dry-run --out-dir <dir>`.
    A local harness preflight reports `BLOCKED` on a dirty worktree, or when an
    installed runtime such as the agy CLI has no session.
