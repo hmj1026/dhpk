@@ -190,7 +190,7 @@ test('release PRs run a read-only release rehearsal of the tag-only path', () =>
   assert.ok(start !== -1, 'ci.yml must define a release-rehearsal job');
   const next = ci.slice(start + 1).search(/\n  [A-Za-z0-9][A-Za-z0-9_-]*:\n/);
   const job = next === -1 ? ci.slice(start) : ci.slice(start, start + 1 + next);
-  assert.match(job, /\n    if:\s*github\.base_ref == 'main'\n/);
+  assert.match(job, /\n    if:\s*github\.base_ref == 'main'(?: && \([^\n]*\))?\n/);
   assert.match(job, /\n    permissions:\n      contents: read\n(?!      )/);
   assert.match(job, /\n    timeout-minutes: 10\n/);
   assert.match(job, /fetch-depth: 0/);
