@@ -3,10 +3,10 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
 const { createCiPlan } = require('../lib/ci-plan');
 const { ciRunForHead, ghAdapter } = require('../lib/ci-evidence');
+const { ghSync } = require('../lib/gh');
 
 const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --print-metadata
        node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <evidence.json> [--execute]
@@ -92,7 +92,7 @@ function options(argv) {
 }
 
 function gh(args, allow404 = false) {
-  const result = spawnSync('gh', args, { encoding: 'utf8', timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
+  const result = ghSync(args, { encoding: 'utf8', timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
   if (allow404 && result.status !== 0 && /\(HTTP 404\)/.test(result.stderr || '')) return null;
   // 不印出 gh 原始回應，避免驗證失敗時將 PR 或認證資訊帶入日誌。
   requireGate(!result.error && result.status === 0, `gh command failed: ${args.slice(0, 2).join(' ')}`);
@@ -351,6 +351,7 @@ const GATE_SOURCES = Object.freeze([
   'scripts/lib/ci-plan.js',
   'scripts/lib/ci-evidence.js',
   'scripts/lib/ci-runner-recovery.js',
+  'scripts/lib/gh.js',
   'tests/_lib/macos-installer-files.js',
 ]);
 

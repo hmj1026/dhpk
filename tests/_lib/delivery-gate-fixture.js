@@ -55,7 +55,8 @@ const BOUNDED_FILESYSTEM_FILE = 'scripts/lib/bounded-filesystem.js';
 const CI_PLAN_FILE = 'scripts/lib/ci-plan.js';
 const CI_RECOVERY_FILE = 'scripts/lib/ci-runner-recovery.js';
 const CI_EVIDENCE_FILE = 'scripts/lib/ci-evidence.js';
-const SOURCE_FILES = [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, 'tests/_lib/macos-installer-files.js'];
+const GH_FILE = 'scripts/lib/gh.js';
+const SOURCE_FILES = [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, GH_FILE, 'tests/_lib/macos-installer-files.js'];
 const GH_STUB = `#!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
@@ -94,7 +95,8 @@ if (endpoint.includes('/actions/runs?')) {
     (scenario === 'stale-fingerprint' && file === ${JSON.stringify(FINGERPRINT_FILE)}) ||
     (scenario === 'stale-bounded-filesystem' && file === ${JSON.stringify(BOUNDED_FILESYSTEM_FILE)}) ||
     (scenario === 'stale-ci-plan' && file === ${JSON.stringify(CI_PLAN_FILE)}) ||
-    (scenario === 'stale-ci-runner-recovery' && file === ${JSON.stringify(CI_RECOVERY_FILE)});
+    (scenario === 'stale-ci-runner-recovery' && file === ${JSON.stringify(CI_RECOVERY_FILE)}) ||
+    (scenario === 'stale-gh' && file === ${JSON.stringify(GH_FILE)});
   process.stdout.write(JSON.stringify({ name: file, sha: stale ? '${'9'.repeat(40)}' : real }));
 } else if (endpoint.includes('/pulls/${PR}')) {
   const all = fs.readFileSync(process.env.GH_CALLS, 'utf8').trim().split('\\n')
@@ -284,6 +286,6 @@ function blockedOutput(result) {
 
 module.exports = {
   ROOT, CLI, OWNER_REPO, PR, HEAD, HEAD_LINE, TITLE, BODY, VALID_BRIEF, OTHER_HEAD,
-  GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE, CI_EVIDENCE_FILE, SOURCE_FILES,
+  GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE, CI_EVIDENCE_FILE, GH_FILE, SOURCE_FILES,
   planJson, makeFixture, runCli, runGate, metadataArgs, calls, withFixture, blockedOutput,
 };

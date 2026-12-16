@@ -12,6 +12,7 @@
 
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { ghSync } = require('../lib/gh');
 
 const CHECKER = path.join(__dirname, '..', 'maintainer', 'check-agent-brief.js');
 const CHECKER_DISPLAY = 'scripts/maintainer/check-agent-brief.js';
@@ -88,6 +89,15 @@ function defaultRunner(command, args, options = {}) {
   return { status: result.status, stdout: result.stdout || '', stderr: result.stderr || '', error: result.error };
 }
 
+function defaultGh(args, options = {}) {
+  const result = ghSync(args, {
+    encoding: 'utf8',
+    input: options.input,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return { status: result.status, stdout: result.stdout || '', stderr: result.stderr || '', error: result.error };
+}
+
 function failureText(result) {
   return (result.error ? result.error.message : String(result.stderr || '').trim()) || 'no detail';
 }
@@ -105,7 +115,7 @@ function planIssueCalls(repo, issue, decision) {
   ];
 }
 
-function main({ env = process.env, runner = defaultRunner, log = console.log, dryRun = false } = {}) {
+function main({ env = process.env, runner = defaultRunner, gh = defaultGh, log = console.log, dryRun = false } = {}) {
   const issue = env.ISSUE_NUMBER || '';
   const repo = env.GH_REPO || '';
   if (!ISSUE_PATTERN.test(issue)) {
@@ -136,12 +146,12 @@ function main({ env = process.env, runner = defaultRunner, log = console.log, dr
     log(`dry run: gh ${edit.args.join(' ')}`);
     return 1;
   }
-  const commented = runner('gh', comment.args, { input: comment.input });
+  const commented = gh(comment.args, { input: comment.input });
   if (commented.error || commented.status !== 0) {
     log(`error: the comment failed, so no label was changed: ${failureText(commented)}`);
     return 1;
   }
-  const edited = runner('gh', edit.args);
+  const edited = gh(edit.args);
   if (edited.error || edited.status !== 0) {
     log(`error: the comment was posted but the label change failed: ${failureText(edited)}`);
     return 1;

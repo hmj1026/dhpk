@@ -393,10 +393,11 @@ function defaultRoot() {
 }
 
 function fetchComments(repo, issue) {
+  const { ghSync } = require('../lib/gh');
   const comments = [];
   for (let page = 1; page <= 50; page += 1) {
     const args = ['api', '--method', 'GET', `repos/${repo}/issues/${issue}/comments?per_page=100&page=${page}`];
-    const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const result = ghSync(args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     if (result.error || result.status !== 0) {
       throw new OperationalError(`gh failed: ${result.error ? result.error.message : (result.stderr || 'nonzero status').trim()}`);
     }

@@ -90,7 +90,7 @@ const fs = require('node:fs');
 fs.appendFileSync(${JSON.stringify(ghLog)}, JSON.stringify({
   args: process.argv.slice(2),
   hasGhRepo: Object.hasOwn(process.env, 'GH_REPO'),
-  hasGhHost: Object.hasOwn(process.env, 'GH_HOST'),
+  ghHost: process.env.GH_HOST ?? null,
 }) + '\\n');
 if (${ghExitCode} !== 0) { process.stderr.write('not logged in\\n'); process.exit(${ghExitCode}); }
 const endpoint = process.argv[3];
@@ -328,8 +328,7 @@ test('every gh call pins the github.com host', () => {
     const calls = fs.readFileSync(fx.ghLog, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
     assert.ok(calls.length > 0);
     for (const call of calls) {
-      const at = call.args.indexOf('--hostname');
-      assert.ok(at > 0 && call.args[at + 1] === 'github.com', `no pinned host in: ${call.args.join(' ')}`);
+      assert.strictEqual(call.ghHost, 'github.com', `no pinned host in: ${call.args.join(' ')}`);
     }
   } finally {
     fs.rmSync(fx.base, { recursive: true, force: true });
@@ -373,7 +372,7 @@ test('GH_REPO and GH_HOST do not redirect the checker or leak into the gh child 
     assert.ok(calls.length > 0);
     for (const call of calls) {
       assert.strictEqual(call.hasGhRepo, false, 'gh must not inherit GH_REPO');
-      assert.strictEqual(call.hasGhHost, false, 'gh must not inherit GH_HOST');
+      assert.strictEqual(call.ghHost, 'github.com', 'gh must pin GH_HOST to github.com');
       assert.ok(!call.args.join(' ').includes('attacker/evil'), `unexpected repo in args: ${call.args.join(' ')}`);
       assert.ok(call.args[1].startsWith(`repos/${REPO}/`), `expected fixed repo endpoint, got ${call.args[1]}`);
     }

@@ -10,7 +10,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { ghSync } = require('../lib/gh');
 const { verifyShardReports } = require('./verify-test-shards');
 const { findTests } = require('../../tests/run-all');
 
@@ -84,7 +84,10 @@ function regenerate(directory, { root = ROOT, runId }) {
 }
 
 function gh(args) {
-  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const result = ghSync(args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error((result.stderr || `gh exited ${result.status ?? result.signal}`).trim());
+  return result.stdout;
 }
 
 function regenerateFromRun(runId) {
