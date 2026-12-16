@@ -159,7 +159,8 @@ test('source-gate accepts Full-Suite Evidence on a clean checkout and skips loca
     assert.strictEqual(stage.commands[1].exitCode, 0);
     assert.strictEqual(stage.commands[2].status, 'SATISFIED_BY_EVIDENCE');
     assert.strictEqual(stage.commands[2].exitCode, null);
-    assert.deepStrictEqual(stage.commands[2].evidence, { runId: 700, attempt: 2, tree: fx.tree });
+    assert.deepStrictEqual(stage.commands[2].evidence, { runId: 700, attempt: 2, tree: fx.tree, commit: fx.commit });
+    assert.strictEqual(stage.commands[2].step, 'repository-tests');
     assert.strictEqual(stage.commands[3].exitCode, 0);
   } finally {
     fs.rmSync(fx.base, { recursive: true, force: true });
@@ -250,7 +251,7 @@ test('source-gate --force-local-suite and --only repository-tests never ask the 
   }
 });
 
-test('dirty checkout or HEAD mismatch does not accept evidence', () => {
+test('dirty checkout does not accept evidence', () => {
   const fx = mkEvidenceGateFixture();
   try {
     fs.writeFileSync(path.join(fx.root, 'untracked.txt'), 'dirty\n');
@@ -261,18 +262,99 @@ test('dirty checkout or HEAD mismatch does not accept evidence', () => {
     assert.match(dirtyRes.stderr, /checkout-dirty/);
     assert.ok(!fs.existsSync(fx.ghLog), 'dirty checkout must reject before calling gh');
     assert.strictEqual(fs.readFileSync(fx.probe, 'utf8'), 'ran');
+  } finally {
+    fs.rmSync(fx.base, { recursive: true, force: true });
+  }
+});
 
-    fs.rmSync(path.join(fx.root, 'untracked.txt'));
-    fx.git('commit', '--no-verify', '--allow-empty', '-qm', 'later');
-    let checkerCalled = false;
-    const mismatch = checkPretagEvidence({
-      root: fx.root,
-      commit: fx.commit,
-      evidence: () => { checkerCalled = true; return { accepted: true }; },
+function runStepsFile(fx, steps, env = fx.env) {
+  const stepsFile = path.join(fx.base, 'steps.json');
+  fs.writeFileSync(stepsFile, JSON.stringify(steps));
+  const res = spawnSync(process.execPath, [CLI, '--steps-file', stepsFile, '--repo-root', fx.root], {
+    encoding: 'utf8', env,
+  });
+  return { res, stage: res.stdout ? JSON.parse(res.stdout) : null };
+}
+
+const suiteStep = (fx) => ({ name: 'repository-tests', cmd: path.join(fx.root, 'scripts', 'ci', 'run-bounded-node-test.sh'), args: [] });
+
+test('a step that changes the checkout after evidence was accepted turns the stage into FAIL', () => {
+  const mutations = {
+    commit: { cmd: 'git', args: ['commit', '--no-verify', '--allow-empty', '-qm', 'later'], reason: /checkout-mismatch.*HEAD/ },
+    untracked: {
+      cmd: process.execPath,
+      args: ['-e', "require('node:fs').writeFileSync('late.txt', 'x')"],
+      reason: /checkout-dirty/,
+    },
+  };
+  for (const [name, mutation] of Object.entries(mutations)) {
+    const fx = mkEvidenceGateFixture();
+    try {
+      const { res, stage } = runStepsFile(fx, [suiteStep(fx), { name: `mutate-${name}`, cmd: mutation.cmd, args: mutation.args }]);
+      assert.ok(!fs.existsSync(fx.probe), 'evidence must have been accepted');
+      assert.strictEqual(res.status, 1, `${name}: ${res.stdout}\n${res.stderr}`);
+      assert.strictEqual(stage.verdict, 'FAIL');
+      assert.strictEqual(stage.commands[0].status, 'SATISFIED_BY_EVIDENCE');
+      assert.match(stage.failureReasons.join('\n'), mutation.reason);
+    } finally {
+      fs.rmSync(fx.base, { recursive: true, force: true });
+    }
+  }
+});
+
+test('evidence carried by step data never satisfies repository-tests', () => {
+  const fx = mkEvidenceGateFixture({ ghExitCode: 1 });
+  try {
+    const forged = {
+      name: 'repository-tests', cmd: 'false', args: [],
+      evidence: { runId: 700, attempt: 2, tree: fx.tree, commit: fx.commit },
+    };
+    const { res, stage } = runStepsFile(fx, [forged]);
+    assert.strictEqual(res.status, 1, `${res.stdout}\n${res.stderr}`);
+    assert.strictEqual(stage.verdict, 'FAIL');
+    assert.strictEqual(stage.commands[0].exitCode, 1);
+  } finally {
+    fs.rmSync(fx.base, { recursive: true, force: true });
+  }
+});
+
+test('every gh call pins the github.com host', () => {
+  const fx = mkEvidenceGateFixture();
+  try {
+    const res = spawnSync(process.execPath, [CLI, '--version', '1.0.0', '--repo-root', fx.root], {
+      encoding: 'utf8', env: fx.env,
     });
-    assert.strictEqual(mismatch.accepted, false);
-    assert.strictEqual(mismatch.reason, 'checkout-mismatch');
-    assert.strictEqual(checkerCalled, false, 'HEAD mismatch must reject before asking the module');
+    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    const calls = fs.readFileSync(fx.ghLog, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    assert.ok(calls.length > 0);
+    for (const call of calls) {
+      const at = call.args.indexOf('--hostname');
+      assert.ok(at > 0 && call.args[at + 1] === 'github.com', `no pinned host in: ${call.args.join(' ')}`);
+    }
+  } finally {
+    fs.rmSync(fx.base, { recursive: true, force: true });
+  }
+});
+
+test('GIT_DIR and GIT_WORK_TREE pointing at a clean repository do not hide a dirty checkout', () => {
+  const fx = mkEvidenceGateFixture();
+  const other = path.join(fx.base, 'other');
+  try {
+    fs.mkdirSync(other);
+    const otherGit = (...args) => {
+      const r = spawnSync('git', ['-C', other, ...args], { encoding: 'utf8' });
+      assert.strictEqual(r.status, 0, r.stderr);
+    };
+    otherGit('init', '-q');
+    otherGit('-c', 'user.email=t@example.invalid', '-c', 'user.name=T', '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '--allow-empty', '-qm', 'clean');
+    fs.writeFileSync(path.join(fx.root, 'untracked.txt'), 'dirty\n');
+    const env = { ...fx.env, GIT_DIR: path.join(other, '.git'), GIT_WORK_TREE: other };
+    const res = spawnSync(process.execPath, [CLI, '--version', '1.0.0', '--repo-root', fx.root], {
+      encoding: 'utf8', env,
+    });
+    assert.strictEqual(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.match(res.stderr, /checkout-dirty/);
+    assert.ok(!fs.existsSync(fx.ghLog), 'a dirty root must reject before calling gh');
   } finally {
     fs.rmSync(fx.base, { recursive: true, force: true });
   }

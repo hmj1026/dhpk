@@ -11,6 +11,8 @@ const PLAN_ENTRY = 'ci-plan.json';
 const SHARD_ENTRY = 'dhpk-test-timing.json';
 const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
 const PLAN_MAX_BYTES = 16 * 1024 * 1024;
+// A hosts.yml under GH_CONFIG_DIR can select another host, so every call names this one.
+const GH_HOSTNAME = 'github.com';
 
 const REJECTION_REASONS = Object.freeze([
   'github-unavailable', 'no-release-pr', 'no-ci-run', 'untrusted-run', 'run-not-successful', 'plan-missing',
@@ -42,11 +44,11 @@ function runGh(args, encoding, timeout) {
 function ghAdapter() {
   return {
     json(endpoint) {
-      const output = runGh(['api', endpoint], 'utf8', 30000);
+      const output = runGh(['api', endpoint, '--hostname', GH_HOSTNAME], 'utf8', 30000);
       try { return JSON.parse(output); } catch { throw new Error('invalid gh API JSON'); }
     },
     bytes(endpoint) {
-      return runGh(['api', endpoint], null, 60000);
+      return runGh(['api', endpoint, '--hostname', GH_HOSTNAME], null, 60000);
     },
   };
 }
@@ -173,8 +175,23 @@ function ciRunForHead({ repo, head, github: adapter }) {
 
 const newest = (runs) => runs.reduce((a, b) => (b.id > a.id ? b : a));
 
+// The environment for a git child that must read exactly the checkout it is given: no GIT_DIR,
+// GIT_WORK_TREE or other GIT_* redirect, and no replace refs rewriting objects.
+function gitEnvironment(base = process.env) {
+  const env = {};
+  for (const [name, value] of Object.entries(base)) {
+    if (!name.startsWith('GIT_')) env[name] = value;
+  }
+  env.GIT_NO_REPLACE_OBJECTS = '1';
+  return env;
+}
+
 function gitOut(root, args) {
-  try { return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { return null; }
+  try {
+    return execFileSync('git', ['-C', root, ...args], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: gitEnvironment(),
+    }).trim() || null;
+  } catch { return null; }
 }
 
 // The merged develop-to-main PR whose merge commit is the release commit.
@@ -298,4 +315,4 @@ function releaseEvidence({ repo, commit, root, github: adapter }) {
   }
 }
 
-module.exports = { ciRunForHead, releaseEvidence, ghAdapter, memoryAdapter, REJECTION_REASONS };
+module.exports = { ciRunForHead, releaseEvidence, ghAdapter, memoryAdapter, gitEnvironment, REJECTION_REASONS };

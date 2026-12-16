@@ -40,7 +40,8 @@ function hasValidEvidence(evidence) {
     && !Array.isArray(evidence)
     && Number.isSafeInteger(evidence.runId) && evidence.runId > 0
     && Number.isSafeInteger(evidence.attempt) && evidence.attempt >= 1
-    && typeof evidence.tree === 'string' && /^[0-9a-f]{40}$/.test(evidence.tree),
+    && typeof evidence.tree === 'string' && /^[0-9a-f]{40}$/.test(evidence.tree)
+    && typeof evidence.commit === 'string' && /^[0-9a-f]{40}$/.test(evidence.commit),
   );
 }
 
@@ -63,18 +64,21 @@ function recordStepFailure(step, index, res, state) {
   state.failureReasons.push(reason);
 }
 
-function runSteps(steps, { environment, cwd, env, logDir } = {}) {
+// `evidence` maps a step name to the accepted evidence that satisfies it; step data never carries it.
+function runSteps(steps, { environment, cwd, env, logDir, evidence = {} } = {}) {
   const commands = [];
   const state = { failureReasons: [], artifacts: [], failureLogDir: logDir };
 
   steps.forEach((step, index) => {
     const cmd = `${step.cmd} ${(step.args || []).join(' ')}`.trim();
-    if (hasValidEvidence(step.evidence)) {
+    const accepted = Object.hasOwn(evidence, step.name) ? evidence[step.name] : undefined;
+    if (hasValidEvidence(accepted)) {
       commands.push({
         cmd,
+        step: step.name,
         status: 'SATISFIED_BY_EVIDENCE',
         exitCode: null,
-        evidence: { runId: step.evidence.runId, attempt: step.evidence.attempt, tree: step.evidence.tree },
+        evidence: { runId: accepted.runId, attempt: accepted.attempt, tree: accepted.tree, commit: accepted.commit },
       });
       return;
     }

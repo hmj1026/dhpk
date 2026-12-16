@@ -65,10 +65,11 @@ function runGate(scriptRelPath, jsonOverride, root, version, env = process.env) 
   }
 }
 
-function isStepSatisfied(command) {
+function isStepSatisfied(command, stageName) {
   if (!command || typeof command !== 'object' || Array.isArray(command) || command.skipped) return false;
   if (command.status === 'SATISFIED_BY_EVIDENCE') {
-    return (command.exitCode === null || command.exitCode === undefined || command.exitCode === 0)
+    return stageName === 'SOURCE' && command.step === 'repository-tests'
+      && (command.exitCode === null || command.exitCode === undefined || command.exitCode === 0)
       && hasValidEvidence(command.evidence);
   }
   if (command.status !== undefined && command.status !== 'PASS') return false;
@@ -77,7 +78,7 @@ function isStepSatisfied(command) {
 
 function enforceStageSteps(stage, stageName) {
   if (!stage || stage.verdict !== VERDICTS.PASS || !Array.isArray(stage.commands)) return stage;
-  const unexecuted = stage.commands.filter((command) => !isStepSatisfied(command));
+  const unexecuted = stage.commands.filter((command) => !isStepSatisfied(command, stageName));
   if (unexecuted.length === 0) return stage;
   const reasons = Array.isArray(stage.failureReasons) ? [...stage.failureReasons] : [];
   for (const command of unexecuted) {

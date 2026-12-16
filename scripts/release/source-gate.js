@@ -20,10 +20,12 @@ const { spawnSync } = require('child_process');
 const { runSteps } = require('../lib/gate-runner');
 const { readFileBounded } = require('../lib/bounded-filesystem');
 const { describeToolchain } = require('../lib/toolchain-identity');
-const { releaseEvidence, ghAdapter } = require('../lib/ci-evidence');
+const { releaseEvidence, ghAdapter, gitEnvironment } = require('../lib/ci-evidence');
+const { VERDICTS } = require('../lib/release-evidence');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
 const REPOSITORY = 'hmj1026/dhpk';
+const SUITE_STEP = 'repository-tests';
 const TEST_JOBS = '4';
 const SHA_RE = /^[0-9a-f]{40}$/;
 const oneLine = (value) => String(value).replace(/[^\x20-\x7e]/g, '?').slice(0, 300);
@@ -107,54 +109,69 @@ function gitOut(root, args) {
   const res = spawnSync('git', ['-C', root, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    env: gitEnvironment(),
   });
   return { ok: !res.error && res.status === 0, stdout: res.stdout || '' };
 }
 
-function checkPretagEvidence({ root, commit, evidence = releaseEvidence, github } = {}) {
+// A clean checkout whose HEAD is `expected` (any HEAD when `expected` is omitted): { ok, head } or
+// { ok: false, reason, detail }.
+function checkCheckout(root, expected) {
   const status = gitOut(root, ['status', '--porcelain=v1', '--untracked-files=all']);
   if (!status.ok) {
-    return { accepted: false, reason: 'checkout-unverified', detail: 'cannot verify git worktree status' };
+    return { ok: false, reason: 'checkout-unverified', detail: 'cannot verify git worktree status' };
   }
   if (status.stdout.length > 0) {
-    return { accepted: false, reason: 'checkout-dirty', detail: 'checkout has uncommitted or untracked changes' };
+    return { ok: false, reason: 'checkout-dirty', detail: 'checkout has uncommitted or untracked changes' };
   }
   const headRes = gitOut(root, ['rev-parse', '--verify', 'HEAD']);
   const head = headRes.ok ? headRes.stdout.trim() : '';
   if (!SHA_RE.test(head)) {
-    return { accepted: false, reason: 'checkout-unverified', detail: 'cannot resolve checkout HEAD commit' };
+    return { ok: false, reason: 'checkout-unverified', detail: 'cannot resolve checkout HEAD commit' };
   }
-  const target = commit === undefined ? head : commit;
-  if (typeof target !== 'string' || !SHA_RE.test(target) || head !== target) {
-    return { accepted: false, reason: 'checkout-mismatch', detail: `checkout HEAD ${head} is not ${target}` };
+  if (expected !== undefined && head !== expected) {
+    return { ok: false, reason: 'checkout-mismatch', detail: `checkout HEAD ${head} is not ${expected}` };
   }
+  return { ok: true, head };
+}
+
+function checkPretagEvidence({ root, evidence = releaseEvidence, github } = {}) {
+  const checkout = checkCheckout(root);
+  if (!checkout.ok) return { accepted: false, reason: checkout.reason, detail: checkout.detail };
   try {
-    const result = evidence({ repo: REPOSITORY, commit: target, root, github: github || ghAdapter() });
+    const result = evidence({ repo: REPOSITORY, commit: checkout.head, root, github: github || ghAdapter() });
     if (!result || typeof result !== 'object') {
       return { accepted: false, reason: 'checker-error', detail: 'checker returned no result' };
     }
-    return result;
+    return { ...result, commit: checkout.head };
   } catch (error) {
     return { accepted: false, reason: 'checker-error', detail: error && error.message ? error.message : String(error) };
   }
 }
 
-function applyPretagEvidence(steps, root, { forceLocalSuite, only } = {}) {
-  if (forceLocalSuite || only || !steps.some((step) => step.name === 'repository-tests')) {
-    return steps;
-  }
+// The accepted Full-Suite Evidence by step name, or an empty object when the suite must run locally.
+function acceptedEvidence(steps, root, { forceLocalSuite, only } = {}) {
+  if (forceLocalSuite || only || !steps.some((step) => step.name === SUITE_STEP)) return {};
   const result = checkPretagEvidence({ root });
   if (result.accepted && result.run && Number.isSafeInteger(result.run.id) && Number.isSafeInteger(result.run.attempt) && SHA_RE.test(result.tree || '')) {
     const { id, attempt } = result.run;
     console.error(`source-gate: Full-Suite Evidence accepted (run ${oneLine(id)}, attempt ${oneLine(attempt)}, tree ${oneLine(result.tree)})`);
-    return steps.map((step) => (step.name === 'repository-tests'
-      ? { ...step, evidence: { runId: id, attempt, tree: result.tree } }
-      : step));
+    return { [SUITE_STEP]: { runId: id, attempt, tree: result.tree, commit: result.commit } };
   }
   const reason = result.accepted ? 'checker-error' : result.reason;
   const detail = result.accepted ? 'checker returned incomplete evidence' : result.detail;
   console.error(`source-gate: Full-Suite Evidence rejected (${oneLine(reason)}): ${oneLine(detail)}`);
-  return steps;
+  return {};
+}
+
+// Evidence is bound to the checkout it was accepted for: a step that changed it voids the stage.
+function enforceSameCheckout(stage, root, evidence) {
+  const record = evidence[SUITE_STEP];
+  if (!record) return stage;
+  const checkout = checkCheckout(root, record.commit);
+  if (checkout.ok) return stage;
+  const reason = `source-gate: the checkout changed while the gate ran (${checkout.reason}): ${checkout.detail}`;
+  return { ...stage, verdict: VERDICTS.FAIL, failureReasons: [...stage.failureReasons, reason] };
 }
 
 function main(argv = process.argv.slice(2)) {
@@ -173,8 +190,8 @@ function main(argv = process.argv.slice(2)) {
     console.error("source-gate: step 'release-parity' needs --version X.Y.Z");
     return 2;
   }
-  const resolvedSteps = applyPretagEvidence(steps, args.root, args);
-  const stage = runSteps(resolvedSteps, { ...policy, cwd: args.root });
+  const evidence = acceptedEvidence(steps, args.root, args);
+  const stage = enforceSameCheckout(runSteps(steps, { ...policy, cwd: args.root, evidence }), args.root, evidence);
   if (args.only) stage.only = args.only;
   stage.toolchain = describeToolchain(policy.env, undefined, { cwd: args.root });
   console.log(JSON.stringify(stage, null, 2));

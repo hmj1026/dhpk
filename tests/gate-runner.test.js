@@ -143,26 +143,40 @@ test('runSteps skips spawning a step satisfied by evidence and records run id, a
   const dir = makeTempDir('dhpk-gate-runner-evidence-');
   const marker = path.join(dir, 'should-not-run');
   const tree = 'e'.repeat(40);
+  const commit = 'f'.repeat(40);
+  const markerStep = {
+    name: 'repository-tests',
+    cmd: 'node',
+    args: ['-e', "require('node:fs').writeFileSync(process.argv[1], 'ran')", marker],
+  };
   try {
     const stage = runSteps([
-      {
-        name: 'repository-tests',
-        cmd: 'node',
-        args: ['-e', "require('node:fs').writeFileSync(process.argv[1], 'ran')", marker],
-        evidence: { runId: 700, attempt: 2, tree },
-      },
+      markerStep,
       { name: 'other', cmd: 'node', args: ['-e', 'process.exit(0)'] },
-    ], { environment: 'test' });
+    ], { environment: 'test', evidence: { 'repository-tests': { runId: 700, attempt: 2, tree, commit } } });
     assert.strictEqual(stage.verdict, 'PASS');
     assert.ok(!fs.existsSync(marker), 'evidence-satisfied step must not spawn');
     assert.strictEqual(stage.commands.length, 2);
     assert.strictEqual(stage.commands[0].status, 'SATISFIED_BY_EVIDENCE');
+    assert.strictEqual(stage.commands[0].step, 'repository-tests');
     assert.strictEqual(stage.commands[0].exitCode, null);
-    assert.deepStrictEqual(stage.commands[0].evidence, { runId: 700, attempt: 2, tree });
+    assert.deepStrictEqual(stage.commands[0].evidence, { runId: 700, attempt: 2, tree, commit });
     assert.strictEqual(stage.commands[1].exitCode, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('runSteps ignores evidence carried by step data and evidence without a commit', () => {
+  const tree = 'e'.repeat(40);
+  const commit = 'f'.repeat(40);
+  const failing = { name: 'repository-tests', cmd: 'node', args: ['-e', 'process.exit(1)'] };
+  const fromStep = runSteps([{ ...failing, evidence: { runId: 700, attempt: 2, tree, commit } }], { environment: 'test' });
+  assert.strictEqual(fromStep.verdict, 'FAIL');
+  const noCommit = runSteps([failing], {
+    environment: 'test', evidence: { 'repository-tests': { runId: 700, attempt: 2, tree } },
+  });
+  assert.strictEqual(noCommit.verdict, 'FAIL');
 });
 
 {
@@ -688,9 +702,10 @@ process.exit(124);
         { cmd: 'node validate-changelog-fragments.js', exitCode: 0 },
         {
           cmd: 'run-bounded-node-test.sh node tests/run-all.js',
+          step: 'repository-tests',
           status: 'SATISFIED_BY_EVIDENCE',
           exitCode: null,
-          evidence: { runId: 700, attempt: 2, tree: 'a'.repeat(40) },
+          evidence: { runId: 700, attempt: 2, tree: 'a'.repeat(40), commit: 'b'.repeat(40) },
         },
       ],
       environment: 'local',
@@ -708,9 +723,37 @@ process.exit(124);
       assert.strictEqual(evidence.overall, 'PUBLISHED_PENDING');
       assert.strictEqual(evidence.stages.SOURCE.verdict, 'PASS');
       assert.deepStrictEqual(evidence.stages.SOURCE.commands[1].evidence, {
-        runId: 700, attempt: 2, tree: 'a'.repeat(40),
+        runId: 700, attempt: 2, tree: 'a'.repeat(40), commit: 'b'.repeat(40),
       });
     });
+  });
+
+  test('accepts SATISFIED_BY_EVIDENCE only for repository-tests in SOURCE', () => {
+    const satisfied = (step) => ({
+      cmd: 'run-bounded-node-test.sh node tests/run-all.js',
+      step,
+      status: 'SATISFIED_BY_EVIDENCE',
+      exitCode: null,
+      evidence: { runId: 700, attempt: 2, tree: 'a'.repeat(40), commit: 'b'.repeat(40) },
+    });
+    const stageWith = (command) => ({ ...passStage(), commands: [command] });
+    const publish = (sourceStage, packageStage) => withStageFiles([sourceStage, packageStage], ([sourceFile, packageFile]) => {
+      const res = spawnSync('node', [
+        CLI, '--version', '1.0.0',
+        '--source-gate-json', sourceFile,
+        '--package-gate-json', packageFile,
+      ], { encoding: 'utf8' });
+      return { status: res.status, evidence: JSON.parse(res.stdout) };
+    });
+    const inPackage = publish(passStage(), stageWith(satisfied('repository-tests')));
+    assert.strictEqual(inPackage.status, 1);
+    assert.strictEqual(inPackage.evidence.stages.PACKAGE.verdict, 'FAIL');
+    const otherStep = publish(stageWith(satisfied('openspec-validate')), passStage());
+    assert.strictEqual(otherStep.status, 1);
+    assert.strictEqual(otherStep.evidence.stages.SOURCE.verdict, 'FAIL');
+    const unnamed = publish(stageWith(satisfied(undefined)), passStage());
+    assert.strictEqual(unnamed.status, 1);
+    assert.strictEqual(unnamed.evidence.stages.SOURCE.verdict, 'FAIL');
   });
 
   test('rejects a SOURCE step that did not run for any other reason even if SOURCE verdict claims PASS', () => {

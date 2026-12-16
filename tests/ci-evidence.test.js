@@ -7,7 +7,7 @@ const { execFileSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { zipOf } = require('./_lib/zip-of');
 const { FULL_SHARD_COUNT } = require('../scripts/lib/ci-plan');
-const { ciRunForHead, releaseEvidence, memoryAdapter, REJECTION_REASONS } = require('../scripts/lib/ci-evidence');
+const { ciRunForHead, releaseEvidence, memoryAdapter, gitEnvironment, REJECTION_REASONS } = require('../scripts/lib/ci-evidence');
 
 const REPO = 'hmj1026/dhpk';
 const HEAD = 'a'.repeat(40);
@@ -284,6 +284,30 @@ test('a tagged test file that no shard reported rejects', () => {
 
 test('a commit that is not in the checkout reports the checkout, not a tree comparison', () => {
   asRejected('checkout-mismatch')(evidenceFor({ commit: 'b'.repeat(40) }));
+});
+
+test('ambient GIT_DIR and GIT_WORK_TREE do not redirect the checkout reads', () => {
+  const repository = makeRepository();
+  const other = makeRepository(true);
+  const github = memoryAdapter(releaseTables(repository.commit, releaseParts(repository)));
+  const saved = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE };
+  try {
+    process.env.GIT_DIR = path.join(other.root, '.git');
+    process.env.GIT_WORK_TREE = other.root;
+    const result = releaseEvidence({ repo: REPO, commit: repository.commit, root: repository.root, github });
+    assert.strictEqual(result.accepted, true, JSON.stringify(result));
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    fs.rmSync(repository.root, { recursive: true, force: true });
+    fs.rmSync(other.root, { recursive: true, force: true });
+  }
+});
+
+test('the git child environment drops every GIT_ variable and disables replace objects', () => {
+  const env = gitEnvironment({ PATH: '/bin', GIT_DIR: 'x', GIT_INDEX_FILE: 'y', GIT_NO_REPLACE_OBJECTS: '0' });
+  assert.deepStrictEqual(env, { PATH: '/bin', GIT_NO_REPLACE_OBJECTS: '1' });
 });
 
 test('the newest trusted run is found past the first page of runs', () => {
