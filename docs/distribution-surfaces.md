@@ -163,7 +163,7 @@ and subagents overlap.
 | --- | --- | --- | --- |
 | Full Plugin (`dhpk`) | `dist/plugin` (Portable Core; `dist/claude-marketplace/package` until retirement) | Claude Code (Repository Marketplace) | `/plugin install dhpk@dhpk` |
 | `dhpk-stacks` | `dist/stacks` (`dist/claude-marketplace/stacks-package` until retirement) | Claude Code; requires the Full Plugin | `/plugin install dhpk-stacks@dhpk` |
-| Directory Plugin (`dhpk-lite`) | `dist/claude-directory/package` | Claude Code (Official Plugin Directory, instruction-only) | Official Claude Plugin Directory (`dhpk-lite`) |
+| Directory Plugin (`dhpk-lite`) | `dist/claude-directory/package` | Claude Code (Official Plugin Directory, instruction-only) | `NOT_PUBLISHED` in the official Claude Plugin Directory (`dhpk-lite`); install the Full Plugin with `/plugin marketplace add hmj1026/dhpk` then `/plugin install dhpk@dhpk` |
 | Public Plugin (`dhpk`) | `dist/plugin` for `codex plugin add`; the directory submission is built outside the checkout | Codex and ChatGPT Work | Public Plugins Directory, or `codex plugin add dhpk@dhpk` |
 | `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 clients | Release archive, or `bin/dhpk distribution build agent-plugin` |
 | `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release archive, or `bin/dhpk distribution build cursor-plugin` |

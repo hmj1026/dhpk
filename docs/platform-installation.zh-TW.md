@@ -24,7 +24,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 |---|---|---|---|---|
 | Claude Code 預設（Repository Marketplace） | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`（checkout：`bash scripts/install.sh`） | `/plugin marketplace update dhpk`，再 `/reload-plugins`；移除用 `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`；`dhpk-install claude status --strict` | 結構檢查可通過；consumer discovery 在實際觀察前維持 `NOT_RUN` |
 | Claude Code 技術棧模組 | `/plugin install dhpk-stacks@dhpk`（需要 `dhpk`） | 同上；`modules` 在此 plugin 的設定 | Fresh-session `/dhpk:harness-setup --show` | 只含技術棧 skill 與模組；`modules` 選取前沒有任何模組啟用 |
-| Claude Code Directory Plugin（`dhpk-lite`，純指引） | 官方 Claude Plugin Directory（`dist/claude-directory/package`）；與 Full Plugin `dhpk` 互斥 | 安裝 `dhpk@dhpk` 前先透過 `/plugin uninstall dhpk-lite` 停用／移除 `dhpk-lite` | Fresh-session `/dhpk-lite:flow-drive` | 純指引（`/dhpk-lite:<skill>`）；隨附套件內的每個 catalog skill（其中 6 個透過 `mode: manual` 的 Manual Procedure 執行）及其 agents；不含 hooks、scripts、`userConfig`、`agents/INDEX.md` 與外部 CLI agents |
+| Claude Code Directory Plugin（`dhpk-lite`，純指引） | 未上架官方 Claude Plugin Directory（`NOT_PUBLISHED`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`（套件來源：`dist/claude-directory/package`）；與 Full Plugin `dhpk` 互斥 | 安裝 `dhpk@dhpk` 前先透過 `/plugin uninstall dhpk-lite` 停用／移除 `dhpk-lite` | Fresh-session `/dhpk-lite:flow-drive` | 純指引（`/dhpk-lite:<skill>`）；隨附套件內的每個 catalog skill（其中 6 個透過 `mode: manual` 的 Manual Procedure 執行）及其 agents；不含 hooks、scripts、`userConfig`、`agents/INDEX.md` 與外部 CLI agents |
 | Codex project-local sync | checkout：`bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` 或 `dhpk-install codex-sync install --project-root <dir>`（資料來源：`DHPK_INSTALLER_ROOT`，絕不用 `CLAUDE_PLUGIN_ROOT`）。sync 需使用 repository checkout；已安裝的 Claude plugin 不含 `codex/` | `--update`、`--migrate`、`--uninstall`（或 `dhpk-install codex-sync update\|uninstall --project-root <dir>`）；`--force` 只繞過 project-root heuristic | `.codex/.dhpk-installed.json` schema-v3、`.agents/skills/` 直接探索、`$dhpk-<name>` / `$change-verdict` discovery、`dhpk-install codex-sync status` | Supported Codex path 與 canonical daily-use route；安裝不等於 runtime callable |
 | Codex Public Plugin（native） | 真實 CLI 支援時執行 `codex plugin marketplace add <repo-or-path>`、`codex plugin add dhpk@dhpk` | client marketplace 命令；從 checkout 外建置 Portable Core `dist/plugin/` | `dist/plugin/.codex-plugin/plugin.json`、Portable Core 檔案、real CLI probe、`dhpk-install codex-native status` | Experimental；只可在 disposable isolated `CODEX_HOME` 測試；CLI/route 缺少時為 `UNAVAILABLE` 或 `BLOCKED` |
 | OpenAI Public Plugin Directory（Codex 與 ChatGPT Work） | 公開 listing 出現後，在產品 Plugins Directory 搜尋 DHPK | 使用該產品的 plugin manager | 核准的公開 listing，以及每個 Host 的 fresh-session workflow probe | 目前僅為 candidate，狀態 `NOT_PUBLISHED`；local/repository marketplace 僅供開發 |
@@ -44,7 +44,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Host／surface | Canonical entrypoint(s) | 資料來源選擇器（ADR-0038） | 遷移與所有權備註 | 驗證指令 |
 |---|---|---|---|---|
 | Claude Code（`claude`） | `/plugin install dhpk@dhpk`、`/plugin install dhpk-stacks@dhpk`、`bash scripts/install.sh`、`scripts/setup/install-assets.sh`（或 Skill 內 `skills/harness-setup/scripts/install-assets.sh`） | 所屬 plugin/package root（`dhpk_plugin_root` / `package-root.js`）；`install-assets.sh` 使用 `--source <dir>` / `--source-artifact <dir>` | 勿同時啟用 `dhpk@dhpk` 與 `dhpk-lite`；專案 asset 使用獨立 Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json`（`dhpk.asset-receipt.v1`） | `dhpk-install claude status --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --host claude --project-root <dir>`、`claude plugin validate /path/to/dhpk --strict` |
-| Claude Code Directory（`dhpk-lite`） | 官方 Claude Plugin Directory（`dist/claude-directory/package`） | 自包含精簡套件（script-backed skill 使用 `mode: manual`） | 安裝 `dhpk@dhpk` 前先移除 `dhpk-lite` | `npm run validate:directory-plugin`、fresh-session `/dhpk-lite:flow-drive` |
+| Claude Code Directory（`dhpk-lite`） | 官方 Claude Plugin Directory 為 `NOT_PUBLISHED`；請改裝 Full Plugin（`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`）（套件來源：`dist/claude-directory/package`） | 自包含精簡套件（script-backed skill 使用 `mode: manual`） | 安裝 `dhpk@dhpk` 前先移除 `dhpk-lite` | `npm run validate:directory-plugin`、fresh-session `/dhpk-lite:flow-drive` |
 | Codex project-local sync（`codex-sync`） | `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` 或 `dhpk-install codex-sync <plan\|install\|update\|uninstall> --project-root <dir>` | `DHPK_INSTALLER_ROOT`（絕不用 `CLAUDE_PLUGIN_ROOT`）；可執行碼永遠從 installer 自身套件載入 | 直接由 `.agents/skills/` 探索（[ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)）；`--update` 退役未變更的 `.codex/skills/<name>` link；若 native `dhpk@dhpk` 已啟用則阻擋 | `dhpk-install codex-sync status --project-root <dir> --strict`、`bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --update --plan --json`、`node scripts/ci/check-duplicate-discovery.js --host codex --project-root <dir>` |
 | Codex Public Plugin（`codex-native`） | `codex plugin marketplace add <repo-or-path>` + `codex plugin add dhpk@dhpk` | checkout 外建置的 Portable Core `dist/plugin/` | Experimental；僅限 disposable isolated `CODEX_HOME`；與 `codex-sync` 互斥 | `dhpk-install codex-native status --strict` 與 real CLI probe |
 | Cursor project-local sync（`cursor`） | `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` 或 `dhpk-install cursor <plan\|install\|update\|uninstall> --project-root <dir>` | `DHPK_INSTALLER_ROOT`（絕不用 `CLAUDE_PLUGIN_ROOT`）；可執行碼永遠從 installer 自身套件載入 | Schema-v3 `.cursor/.dhpk-installed.json` + shared `.agents/.dhpk-installed.json`；保留 Consumer Evidence gate（[ADR-0023](adr/0023-native-installers-delegate-skills-to-the-shared-projection.md)） | `dhpk-install cursor status --project-root <dir> --strict`、`bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --update --plan --json`、`node scripts/ci/validate-cursor-sync.js` |
@@ -125,7 +125,7 @@ Discovery 與實際呼叫要分開記錄。套件、receipt 或選取列只算 d
 DHPK 提供兩種 Claude Code 發布版本。請只安裝其中**一種**（切勿同時啟用 `dhpk` 與 `dhpk-lite`，因為兩者的 skill 與 agent 名稱重疊）：
 
 1. **Full Plugin（`dhpk`，Repository Marketplace — 本機開發推薦）：**包含執行期 hooks、guardrails、helper scripts、`userConfig`、技術棧模組（`dhpk-stacks`）與 `/dhpk:<skill>` 入口。
-2. **Directory Plugin（`dhpk-lite`，官方 Claude Plugin Directory — 純指引版）：**隨附每個 catalog skill 與不需外部 CLI 的 agents，省略 hooks、scripts、`manifests/`、`userConfig`、`agents/INDEX.md` 與 3 個外部 CLI agent（`codex-worker`、`codex-reasoner`、`agy-worker`）。6 個 script-backed skill（`flow-guide`、`git-smart-commit`、`harness-setup`、`precommit`、`release-creator`、`opsx-apply-resume`）透過各自的 `references/manual-procedure.md`（`mode: manual`）執行，`skill-next-map.json` 置於套件根目錄供 `/dhpk-lite:<skill>` 純指引路由使用。若要從 `dhpk-lite` 升級為 Full Plugin，請先執行 `/plugin uninstall dhpk-lite`，再依下方 marketplace 步驟安裝。
+2. **Directory Plugin（`dhpk-lite`，純指引版；目前為 `NOT_PUBLISHED`，無法從官方 Claude Plugin Directory 安裝，找不到上架項目時請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`）：**隨附每個 catalog skill 與不需外部 CLI 的 agents，省略 hooks、scripts、`manifests/`、`userConfig`、`agents/INDEX.md` 與 3 個外部 CLI agent（`codex-worker`、`codex-reasoner`、`agy-worker`）。6 個 script-backed skill（`flow-guide`、`git-smart-commit`、`harness-setup`、`precommit`、`release-creator`、`opsx-apply-resume`）透過各自的 `references/manual-procedure.md`（`mode: manual`）執行，`skill-next-map.json` 置於套件根目錄供 `/dhpk-lite:<skill>` 純指引路由使用。若要從 `dhpk-lite` 升級為 Full Plugin，請先執行 `/plugin uninstall dhpk-lite`，再依下方 marketplace 步驟安裝。
 
 ## Claude Code marketplace 安裝（推薦）
 
@@ -292,8 +292,8 @@ preflight `PASS` 升級成 `COMPLETE`。
 併用。`--offline` 適用於結構檢查。
 Host CLI 會在專案根目錄執行並套用該儲存庫的 hooks 與 MCP 設定，請只在信任的 checkout 使用此旗標。
 
-退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`。缺少可執行檔時回報 `BLOCKED`。
-逾時、退出碼非 0 或缺少標記時回報 `FAIL`。`FAIL` 或 `BLOCKED` 會將 verify 退出碼提高至至少 1。
+退出碼為 0 且 stdout 包含 `Available Codex skills (read-only usage catalog):` 時回報 `PASS`；退出碼為 0 且 stdout 以完整 token 列出 usage catalog 的每個公開 skill 名稱時也回報 `PASS`，用以接受 reply-language 指示翻譯過標題的 catalog。缺少可執行檔時回報 `BLOCKED`。
+每個 Host 的 canary 上限為 120 秒。逾時、退出碼非 0 或缺少標記時回報 `FAIL`。`FAIL` 或 `BLOCKED` 會將 verify 退出碼提高至至少 1。
 未設定的 surface 或結構檢查被阻擋時回報 `NOT_RUN`。報告包含 `consumerProbe` 摘要及
 `consumerProbeSurfaces` 中各 surface 的結果，指令和有長度上限的 stdout 尾端均會遮蔽敏感資訊。
 
@@ -604,7 +604,7 @@ Directory submission 在 checkout 外建置。Agent、Cursor 與 AGY package 改
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.96.0 --json
+bin/dhpk distribution build agy-plugin --version=0.96.1 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1457,7 +1457,7 @@ node scripts/ci/install-agy-plugin.js migrate \
 Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.96.0 --json
+bin/dhpk distribution build agy-plugin --version=0.96.1 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

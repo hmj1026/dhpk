@@ -358,7 +358,9 @@ test('renderDirectoryReadme describes manual-procedure skills, omissions, mutual
   }
   assert.match(readme, /## What `dhpk-lite` runs and sends/);
   assert.match(readme, /dhpk-lite/);
-  assert.match(readme, /\/plugin install dhpk-lite/);
+  assert.match(readme, /NOT_PUBLISHED/);
+  assert.ok(!readme.includes('claude-plugins-official'), 'README must not point at the official directory install');
+  assert.ok(!readme.includes('/plugin install dhpk-lite'), 'README must not offer a dhpk-lite install command');
   assert.match(readme, /\/plugin marketplace add hmj1026\/dhpk/);
   assert.match(readme, /\/plugin install dhpk@dhpk/);
 });

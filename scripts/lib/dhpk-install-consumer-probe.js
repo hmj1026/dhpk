@@ -6,9 +6,10 @@ const { DEFAULT_TAIL_BYTES, hostCliProbeEvidence, runHostCliProbe } = require('.
 const { shellWord } = require('./plan-boundary-envelope');
 const { redactSensitiveText } = require('./redaction');
 const { normalizeConsumerEvidence } = require('./release-evidence');
-const { HELP_CATALOG_HEADER } = require('../../skills/flow-guide/scripts/usage-card');
+const { HELP_CATALOG_HEADER, entryName } = require('../../skills/flow-guide/scripts/usage-card');
 
-const DEFAULT_TIMEOUT_MS = 30000;
+const CATALOG_PATH = path.join(__dirname, '..', '..', 'skills', 'flow-guide', 'references', 'codex-usage-catalog.json');
+const DEFAULT_TIMEOUT_MS = 120000;
 const HOST_BY_SURFACE = Object.freeze({
   claude: 'claude',
   'codex-sync': 'codex',
@@ -75,6 +76,22 @@ function probeOutcome(status, reasonCode, command = null, exitCode = null, stdou
   return { status, reasonCode, command, exitCode, stdoutTail };
 }
 
+// A reply-language instruction can translate the catalog header, so accept
+// output that names every public skill as a whole token. Names are matched as
+// fixed strings; an empty catalog never passes.
+function namesEveryPublicSkill(stdout) {
+  const { entries } = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8'));
+  const names = (entries || []).map(entryName);
+  return names.length > 0 && names.every((name) => {
+    for (let at = stdout.indexOf(name); at !== -1; at = stdout.indexOf(name, at + 1)) {
+      const before = stdout[at - 1] ?? '';
+      const after = stdout[at + name.length] ?? '';
+      if (!/[a-z0-9-]/.test(before) && !/[a-z0-9-]/.test(after)) return true;
+    }
+    return false;
+  });
+}
+
 function probeHost(host, { env, cwd, run, timeoutMs }) {
   const { command, args } = buildCanary(host, { timeoutMs });
   const redactedCommand = redactSensitiveText([command, ...args].map(shellWord).join(' '));
@@ -97,7 +114,7 @@ function probeHost(host, { env, cwd, run, timeoutMs }) {
   if (result.error || result.outputLimited || exitCode !== 0) {
     return probeOutcome('FAIL', 'PROBE_EXIT_FAILED', redactedCommand, exitCode, stdoutTail);
   }
-  if (!stdout.includes(HELP_CATALOG_HEADER)) {
+  if (!stdout.includes(HELP_CATALOG_HEADER) && !namesEveryPublicSkill(stdout)) {
     return probeOutcome('FAIL', 'MARKER_MISSING', redactedCommand, exitCode, stdoutTail);
   }
   return probeOutcome('PASS', null, redactedCommand, exitCode, stdoutTail);

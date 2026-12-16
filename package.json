@@ -1,6 +1,6 @@
 {
   "name": "dhpk",
-  "version": "0.96.0",
+  "version": "0.96.1",
   "private": true,
   "description": "Reusable Claude Code harness with role-based agents, routed commands, advisory reviewer dispatch, opt-in PHP, Yii, PHPUnit, Laravel, JavaScript, Python, React, Next.js, and iOS/Swift modules, plus a parallel Codex CLI projection.",
   "license": "MIT",
@@ -83,5 +83,10 @@
   "workspaces": [
     "tools/test-coverage",
     "tools/markdown-lint"
-  ]
+  ],
+  "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8",
+    "katex": "^0.18.2"
+  }
 }

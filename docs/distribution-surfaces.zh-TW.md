@@ -136,7 +136,7 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 | --- | --- | --- | --- |
 | Full Plugin（`dhpk`） | `dist/claude-marketplace/package` | Claude Code（Repository Marketplace） | `/plugin install dhpk@dhpk` |
 | `dhpk-stacks` | `dist/claude-marketplace/stacks-package` | Claude Code；需要 Full Plugin | `/plugin install dhpk-stacks@dhpk` |
-| Directory Plugin（`dhpk-lite`） | `dist/claude-directory/package` | Claude Code（Official Plugin Directory，純指引） | Official Claude Plugin Directory（`dhpk-lite`） |
+| Directory Plugin（`dhpk-lite`） | `dist/claude-directory/package` | Claude Code（Official Plugin Directory，純指引） | 官方 Claude Plugin Directory 為 `NOT_PUBLISHED`（`dhpk-lite`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk` |
 | Public Plugin（`dhpk`） | Codex 從 `dist/plugin` 安裝；directory submission 在 checkout 外建置 | Codex 與 ChatGPT Work | Public Plugins Directory，或 `codex plugin add dhpk@dhpk` |
 | `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 client | Release 壓縮檔，或 `bin/dhpk distribution build agent-plugin` |
 | `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release 壓縮檔，或 `bin/dhpk distribution build cursor-plugin` |

@@ -9,7 +9,7 @@ const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
 const { DEFAULT_TAIL_BYTES } = require('../scripts/lib/host-cli-probe');
 const { normalizeConsumerEvidence } = require('../scripts/lib/release-evidence');
-const { HELP_CATALOG_HEADER } = require('../skills/flow-guide/scripts/usage-card');
+const { HELP_CATALOG_HEADER, entryName } = require('../skills/flow-guide/scripts/usage-card');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -19,7 +19,7 @@ const HOSTS = [
   { host: 'claude', cli: 'claude', surfaces: ['claude'], args: ['-p', '/dhpk:flow-guide help'] },
   { host: 'codex', cli: 'codex', surfaces: ['codex-sync', 'codex-native'], args: ['exec', '$flow-guide help'] },
   { host: 'cursor', cli: 'cursor-agent', surfaces: ['agent-plugin', 'cursor'], args: ['-p', '/flow-guide help'] },
-  { host: 'agy', cli: 'agy', surfaces: ['agy-plugin'], args: ['--print-timeout', '29s', '-p', '/flow-guide help'] },
+  { host: 'agy', cli: 'agy', surfaces: ['agy-plugin'], args: ['--print-timeout', '119s', '-p', '/flow-guide help'] },
 ];
 
 function writeFile(file, content, mode) {
@@ -170,6 +170,56 @@ test('testConsumerProbes_RealUsageCardOutput_PassesAllHosts', () => {
       surfaces.map(() => ['PASS', null]),
     );
   }
+});
+
+const PUBLIC_NAMES = require('../skills/flow-guide/references/codex-usage-catalog.json').entries.map(entryName);
+
+function translatedCatalog(names) {
+  return ['可用技能清單（唯讀）：', ...names.map((name) => `- ${name}：繁體中文摘要`)].join('\n');
+}
+
+function probeEveryHost(stdout) {
+  return HOSTS.map(({ host, cli, surfaces }) => {
+    const setup = fixture();
+    fakeHost(setup, cli, { stdout });
+    const report = probes(setup, surfaces);
+    return { host, results: report.consumerProbeSurfaces.map(({ status, reasonCode }) => [status, reasonCode]), surfaces };
+  });
+}
+
+test('testConsumerProbes_TranslatedCatalogWithEveryPublicName_PassesAllHosts', () => {
+  assert.ok(PUBLIC_NAMES.length > 0);
+  for (const { host, results, surfaces } of probeEveryHost(translatedCatalog(PUBLIC_NAMES))) {
+    assert.deepStrictEqual(results, surfaces.map(() => ['PASS', null]), host);
+  }
+});
+
+test('testConsumerProbes_TranslatedCatalogMissingOneName_FailsMarkerCheck', () => {
+  for (const { host, results, surfaces } of probeEveryHost(translatedCatalog(PUBLIC_NAMES.slice(1)))) {
+    assert.deepStrictEqual(results, surfaces.map(() => ['FAIL', 'MARKER_MISSING']), host);
+  }
+  for (const missing of PUBLIC_NAMES) {
+    const setup = fixture();
+    fakeHost(setup, 'claude', { stdout: translatedCatalog(PUBLIC_NAMES.filter((name) => name !== missing)) });
+    const [entry] = probes(setup, ['claude']).consumerProbeSurfaces;
+    assert.deepStrictEqual([entry.status, entry.reasonCode], ['FAIL', 'MARKER_MISSING'], missing);
+  }
+});
+
+test('testConsumerProbes_TranslatedCatalogNameOnlyInsideHyphenatedWord_FailsMarkerCheck', () => {
+  const [first, ...rest] = PUBLIC_NAMES;
+  for (const wrapped of [`${first}-extra`, `pre-${first}`, `${first}2`, `x${first}`]) {
+    for (const { host, results, surfaces } of probeEveryHost(translatedCatalog([wrapped, ...rest]))) {
+      assert.deepStrictEqual(results, surfaces.map(() => ['FAIL', 'MARKER_MISSING']), `${host} ${wrapped}`);
+    }
+  }
+});
+
+test('testConsumerProbes_TranslatedCatalogWithNonzeroExit_KeepsExitFailure', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude', { stdout: translatedCatalog(PUBLIC_NAMES), exitCode: 7 });
+  const [entry] = probes(setup, ['claude']).consumerProbeSurfaces;
+  assert.deepStrictEqual([entry.status, entry.reasonCode], ['FAIL', 'PROBE_EXIT_FAILED']);
 });
 
 test('testFlowGuideHelp_RelaysUsageCardOutputAndNamesHeader', () => {
@@ -389,6 +439,20 @@ test('testConsumerProbes_TimedOutProbeAndMissingCli_AggregatesFail', () => {
   assert.deepStrictEqual(consumerProbeSurfaces.map(({ status, reasonCode }) => [status, reasonCode]), [
     ['FAIL', 'PROBE_TIMEOUT'], ['BLOCKED', 'CLI_NOT_FOUND'],
   ]);
+});
+
+test('testConsumerProbes_DefaultBudget_Passes120SecondsToRunner', () => {
+  const setup = fixture();
+  fakeHost(setup, 'claude');
+  const budgets = [];
+  const report = probes(setup, ['claude'], {
+    run: (_executable, _args, options) => {
+      budgets.push(options.timeoutMs);
+      return { exitCode: 0, stdout: HELP_CATALOG_HEADER };
+    },
+  });
+  assert.strictEqual(report.consumerProbe, 'PASS');
+  assert.deepStrictEqual(budgets, [120000]);
 });
 
 test('testConsumerVerify_UpgradePlanAndProbeFlags_CombinesBothAndShowsHelp', () => {
