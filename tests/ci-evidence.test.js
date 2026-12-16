@@ -1,8 +1,13 @@
 'use strict';
 
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { zipOf } = require('./_lib/zip-of');
-const { ciRunForHead, memoryAdapter } = require('../scripts/lib/ci-evidence');
+const { FULL_SHARD_COUNT } = require('../scripts/lib/ci-plan');
+const { ciRunForHead, releaseEvidence, memoryAdapter, REJECTION_REASONS } = require('../scripts/lib/ci-evidence');
 
 const REPO = 'hmj1026/dhpk';
 const HEAD = 'a'.repeat(40);
@@ -93,6 +98,203 @@ test('ciRunForHead pages past 100 runs', () => {
   const found = ciRunForHead({ repo: REPO, head: HEAD, github });
   assert.strictEqual(found.ok, true, JSON.stringify(found));
   assert.strictEqual(found.run.id, 700);
+});
+
+// ---- releaseEvidence: a real temporary repository stands for the tagged checkout ----
+
+const PR_HEAD = 'c'.repeat(40);
+const SYNTHETIC = 'd'.repeat(40);
+const CI_PATH = '.github/workflows/ci.yml';
+const timingName = (runId, attempt, shard) => `dhpk-test-timing-${runId}-${attempt}-shard-${shard}`;
+
+function makeRepository(extraTestFile = false) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ci-evidence-'));
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  fs.mkdirSync(path.join(root, 'tests'));
+  const files = Array.from({ length: FULL_SHARD_COUNT }, (_, index) => `t${index}.test.js`);
+  if (extraTestFile) files.push('extra.test.js');
+  for (const file of files) fs.writeFileSync(path.join(root, 'tests', file), '// fixture\n');
+  git('init', '-q');
+  git('config', 'user.email', 'test@example.invalid');
+  git('config', 'user.name', 'Test');
+  git('config', 'commit.gpgsign', 'false');
+  git('add', '-A');
+  git('commit', '--no-verify', '-qm', 'release');
+  return { root, git, commit: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}') };
+}
+
+function shardReport({ index, runId, attempt, tree, status = 'PASS' }) {
+  const timing = { file: `t${index}.test.js`, duration_ms: 10, status, assertions: { status: 'OBSERVED', total: 1, passed: 1, failed: 0, skipped: 0 } };
+  return {
+    schema: 'dhpk.test-timing.v1',
+    source_commit: SYNTHETIC,
+    ...(tree ? { source_tree: tree } : {}),
+    ci: { run_id: String(runId), run_attempt: String(attempt), head_sha: PR_HEAD },
+    runner: { command: 'node tests/run-all.js', jobs: 4, mode: 'parallel', shard_index: index, shard_count: FULL_SHARD_COUNT },
+    duration_ms: 10,
+    totals: { files: 1, failed: 0 },
+    suites: {
+      smoke: { status: 'OBSERVED', files: 0, assertions: { total: 0, passed: 0, failed: 0, skipped: 0 } },
+      full_suite: { status: 'OBSERVED', files: 1, assertions: { total: 1, passed: 1, failed: 0, skipped: 0 } },
+    },
+    files: [timing],
+    jobs: [{ worker_index: 0, duration_ms: 10, status: 'PASS', files: [timing] }],
+  };
+}
+
+// Everything the GitHub API would return for one release, as plain data that a case can change.
+function releaseParts(repository, { attempt = 2 } = {}) {
+  const trustedRun = {
+    id: 700, name: 'CI', head_sha: PR_HEAD, status: 'completed', conclusion: 'success', run_attempt: attempt,
+    path: CI_PATH, event: 'pull_request', head_branch: 'develop',
+    repository: { full_name: REPO }, head_repository: { full_name: REPO }, html_url: `https://github.com/${REPO}/actions/runs/700`,
+  };
+  return {
+    pulls: [{ number: 33, merged_at: '2026-12-16T01:45:49Z', base: { ref: 'main' }, head: { ref: 'develop', sha: PR_HEAD, repo: { full_name: REPO } }, merge_commit_sha: repository.commit }],
+    runs: [trustedRun],
+    plan: { mode: 'full', identities: { headSha: PR_HEAD, checkoutSha: SYNTHETIC, checkoutTree: repository.tree, baseRef: 'main' } },
+    shards: Array.from({ length: FULL_SHARD_COUNT }, (_, index) => shardReport({ index, runId: 700, attempt, tree: repository.tree })),
+    planArtifact: `dhpk-ci-plan-700-${attempt}`,
+    shardArtifacts: Array.from({ length: FULL_SHARD_COUNT }, (_, index) => timingName(700, attempt, index)),
+  };
+}
+
+// A null entry in shardArtifacts leaves that shard's artifact out of the listing.
+function releaseTables(commit, parts) {
+  const artifacts = [
+    { id: 6000, name: parts.planArtifact, expired: false },
+    ...parts.shardArtifacts.map((name, index) => name && { id: 6001 + index, name, expired: false }).filter(Boolean),
+  ];
+  const json = {
+    [page(`repos/${REPO}/commits/${commit}/pulls`, 1)]: parts.pulls,
+    [artifactsEndpoint(700)]: { total_count: artifacts.length, artifacts },
+  };
+  for (let number = 1; number <= Math.max(1, Math.ceil(parts.runs.length / 100)); number += 1) {
+    json[page(`repos/${REPO}/actions/runs?head_sha=${PR_HEAD}`, number)] = {
+      total_count: parts.runs.length, workflow_runs: parts.runs.slice((number - 1) * 100, number * 100),
+    };
+  }
+  const bytes = { [zipEndpoint(6000)]: zipOf({ [PLAN_ENTRY]: JSON.stringify(parts.plan) }) };
+  parts.shards.forEach((report, index) => {
+    bytes[zipEndpoint(6001 + index)] = zipOf({ 'dhpk-test-timing.json': JSON.stringify(report) });
+  });
+  return { json, bytes };
+}
+
+// Runs one release check; a case may change the parts, the repository or the adapter tables.
+function evidenceFor({ change = () => {}, extraTestFile = false, commit, github } = {}) {
+  const repository = makeRepository(extraTestFile);
+  try {
+    const tagged = commit || repository.commit;
+    const parts = releaseParts(repository);
+    parts.pulls[0].merge_commit_sha = tagged;
+    change(parts, repository);
+    return releaseEvidence({
+      repo: REPO, commit: tagged, root: repository.root, github: github || memoryAdapter(releaseTables(tagged, parts)),
+    });
+  } finally {
+    fs.rmSync(repository.root, { recursive: true, force: true });
+  }
+}
+
+const asRejected = (reason, pattern) => (result) => {
+  assert.strictEqual(result.accepted, false, JSON.stringify(result));
+  assert.strictEqual(result.reason, reason, result.detail);
+  if (pattern) assert.match(result.detail, pattern);
+};
+
+const untrusted = (field, value) => ({ change: (parts) => { Object.assign(parts.runs[0], field === 'head_repository' || field === 'repository' ? { [field]: { full_name: value } } : { [field]: value }); } });
+
+// One case per rejection reason; the test below proves this table is the whole list.
+const REASON_CASES = {
+  'github-unavailable': () => evidenceFor({ github: memoryAdapter({ json: {}, bytes: {} }) }),
+  'no-release-pr': () => evidenceFor({ change: (parts) => { parts.pulls[0].merge_commit_sha = 'e'.repeat(40); } }),
+  'no-ci-run': () => evidenceFor({ change: (parts) => { parts.runs = []; } }),
+  'untrusted-run': () => evidenceFor(untrusted('event', 'push')),
+  'run-not-successful': () => evidenceFor({ change: (parts) => { parts.runs[0].conclusion = 'failure'; } }),
+  'plan-missing': () => evidenceFor({ change: (parts) => { parts.planArtifact = 'dhpk-ci-plan-700-1'; } }),
+  'plan-invalid': () => evidenceFor({ change: (parts) => { parts.plan.identities.headSha = 'f'.repeat(40); } }),
+  'plan-not-full': () => evidenceFor({ change: (parts) => { parts.plan.mode = 'light'; } }),
+  'tree-not-recorded': () => evidenceFor({ change: (parts) => { delete parts.plan.identities.checkoutTree; } }),
+  'tree-mismatch': () => evidenceFor({ change: (parts) => { parts.plan.identities.checkoutTree = 'a'.repeat(40); } }),
+  'checkout-mismatch': () => evidenceFor({ change: (parts, repository) => {
+    repository.git('commit', '--no-verify', '-q', '--allow-empty', '-m', 'later');
+  } }),
+  'shards-incomplete': () => evidenceFor({ extraTestFile: true }),
+};
+
+test('every rejection reason has a case, and each case returns that reason', () => {
+  assert.deepStrictEqual(Object.keys(REASON_CASES).sort(), [...REJECTION_REASONS].sort());
+  for (const [reason, runCase] of Object.entries(REASON_CASES)) asRejected(reason)(runCase());
+});
+
+test('a complete, trusted, full-suite run for the exact tree is accepted with its run attempt and tree', () => {
+  const repository = makeRepository();
+  try {
+    const github = memoryAdapter(releaseTables(repository.commit, releaseParts(repository)));
+    const result = releaseEvidence({ repo: REPO, commit: repository.commit, root: repository.root, github });
+    assert.strictEqual(result.accepted, true, JSON.stringify(result));
+    assert.deepStrictEqual(result.run, { id: 700, attempt: 2, url: `https://github.com/${REPO}/actions/runs/700` });
+    assert.strictEqual(result.pull.number, 33);
+    assert.strictEqual(result.pull.headSha, PR_HEAD);
+    assert.strictEqual(result.tree, repository.tree);
+  } finally {
+    fs.rmSync(repository.root, { recursive: true, force: true });
+  }
+});
+
+test('a run from a fork, another workflow, another event or another repository is untrusted and names the field', () => {
+  const cases = [
+    ['head_repository', 'attacker/dhpk'],
+    ['path', '.github/workflows/other.yml'],
+    ['event', 'pull_request_target'],
+    ['repository', 'attacker/dhpk'],
+    ['head_branch', 'feature/x'],
+  ];
+  for (const [field, value] of cases) {
+    asRejected('untrusted-run', new RegExp(field))(evidenceFor(untrusted(field, value)));
+  }
+});
+
+test('a newer fork run does not displace the trusted run, and a newer failed trusted run rejects', () => {
+  const forkRun = (parts) => ({ ...parts.runs[0], id: 900, head_repository: { full_name: 'attacker/dhpk' }, conclusion: 'failure' });
+  const accepted = evidenceFor({ change: (parts) => { parts.runs.push(forkRun(parts)); } });
+  assert.strictEqual(accepted.accepted, true, JSON.stringify(accepted));
+  assert.strictEqual(accepted.run.id, 700);
+  asRejected('run-not-successful')(evidenceFor({ change: (parts) => { parts.runs.push({ ...parts.runs[0], id: 900, conclusion: 'failure' }); } }));
+});
+
+test('the plan of an older run attempt is ignored', () => {
+  asRejected('plan-missing', /dhpk-ci-plan-700-2/)(evidenceFor({ change: (parts) => { parts.planArtifact = 'dhpk-ci-plan-700-1'; } }));
+});
+
+test('one shard that tested another tree, or recorded none, rejects', () => {
+  asRejected('tree-mismatch', /shard 3/)(evidenceFor({ change: (parts) => { parts.shards[3].source_tree = 'a'.repeat(40); } }));
+  asRejected('tree-not-recorded', /shard 3/)(evidenceFor({ change: (parts) => { delete parts.shards[3].source_tree; } }));
+});
+
+test('a shard artifact that is missing or a shard that failed rejects as incomplete', () => {
+  asRejected('shards-incomplete', /shard 5/)(evidenceFor({ change: (parts) => { parts.shardArtifacts[5] = null; } }));
+  asRejected('shards-incomplete')(evidenceFor({ change: (parts) => { parts.shards[2] = shardReport({ index: 2, runId: 700, attempt: 2, tree: parts.plan.identities.checkoutTree, status: 'FAIL' }); } }));
+});
+
+test('a tagged test file that no shard reported rejects', () => {
+  asRejected('shards-incomplete', /extra\.test\.js/)(evidenceFor({ extraTestFile: true }));
+});
+
+test('a commit that is not in the checkout reports the checkout, not a tree comparison', () => {
+  asRejected('checkout-mismatch')(evidenceFor({ commit: 'b'.repeat(40) }));
+});
+
+test('the newest trusted run is found past the first page of runs', () => {
+  const result = evidenceFor({
+    change: (parts) => {
+      const filler = Array.from({ length: 100 }, (_, index) => ({ ...parts.runs[0], id: 100 + index, name: 'Other workflow' }));
+      parts.runs = [...filler, ...parts.runs];
+    },
+  });
+  assert.strictEqual(result.accepted, true, JSON.stringify(result));
+  assert.strictEqual(result.run.id, 700);
 });
 
 run('ci-evidence');
