@@ -86,7 +86,7 @@ function regenerate(directory, { root = ROOT, runId }) {
 function gh(args) {
   const result = ghSync(args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error((result.stderr || `gh exited ${result.status ?? result.signal}`).trim());
+  if (result.status !== 0) throw new Error(`Command failed: gh ${args.join(' ')}\n${result.stderr || ''}`.trim());
   return result.stdout;
 }
 

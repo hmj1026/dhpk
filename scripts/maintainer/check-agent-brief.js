@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { ghSync } = require('../lib/gh');
 
 const HELP = `usage: node scripts/maintainer/check-agent-brief.js (--file PATH | --repo OWNER/REPO --issue N) [--root DIR]
 
@@ -393,7 +394,6 @@ function defaultRoot() {
 }
 
 function fetchComments(repo, issue) {
-  const { ghSync } = require('../lib/gh');
   const comments = [];
   for (let page = 1; page <= 50; page += 1) {
     const args = ['api', '--method', 'GET', `repos/${repo}/issues/${issue}/comments?per_page=100&page=${page}`];
