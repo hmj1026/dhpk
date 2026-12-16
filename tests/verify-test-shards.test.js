@@ -231,10 +231,10 @@ fixtureTest('a slow file warns in release mode and fails without it', ({ root, d
   setDurationOf(directory, 0, 150000);
   const strict = verify({ root, directory, overrides: { treeSha: TREE_SHA } });
   assertRejected(strict);
-  assert.ok(strict.errors.some((error) => /per-file timeout/.test(error)), strict.errors.join('; '));
+  assert.ok(strict.errors.some((error) => /alpha\.test\.js.*150\.0 s.*90 s/.test(error)), strict.errors.join('; '));
   withoutHead(directory);
   const result = verifyAccepted({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } });
-  assert.ok(result.headroomWarnings.some((warning) => /alpha\.test\.js.*per-file timeout/.test(warning)), result.headroomWarnings.join('; '));
+  assert.ok(result.headroomWarnings.some((warning) => /alpha\.test\.js.*150\.0 s.*90 s/.test(warning)), result.headroomWarnings.join('; '));
 });
 
 fixtureTest('the command line refuses a missing tree and anything but exactly one of --head-sha and --release', () => {
@@ -300,7 +300,7 @@ fixtureTest('a file under 30 s that is absent from the duration table passes', (
 });
 
 fixtureTest('a file over 30 s that drifts beyond a factor of two warns without failing', ({ root, directory }) => {
-  setDurationOf(directory, 2, 100000);
+  setDurationOf(directory, 2, 85000);
   const { exitCode, summary } = runMainCapturingStderr({ root, directory });
   assert.strictEqual(exitCode, 0);
   assert.match(summary, /WARNING: .*gamma\.test\.js.*records 40 s/);
@@ -324,9 +324,8 @@ fixtureTest('a missing or malformed duration table fails shard verification', ({
   }
 });
 
-// Per-file timeout headroom: a file near its run-all budget in sharded PR CI
-// overruns it in the heavier single-job Release test step (v0.87.0:
-// credential-code-strings.test.js used 164s of 180s in CI, then timed out at release).
+// The limits are written out as numbers on purpose: they are what the failure message tells an author.
+// A pull request fails when one file takes over 90 s; a shard over 150 s only warns.
 function setFileDuration(directory, durationMs) {
   writeChangedReport(directory, 0, (report) => {
     report.files[0].duration_ms = durationMs;
@@ -334,28 +333,125 @@ function setFileDuration(directory, durationMs) {
   });
 }
 
-fixtureTest('a file at or above 75% of its per-file timeout fails verification and names the fix', ({ root, directory }) => {
-  setFileDuration(directory, 135000);
-  const result = verify({ root, directory });
-  assert.strictEqual(result.ok, false);
-  assert.ok(result.errors.some((error) => /alpha\.test\.js/.test(error) && /75%/.test(error) && /TIMEOUT_HINTS/.test(error)),
-    result.errors.join('\n'));
-});
-
-fixtureTest('a file between 50% and 75% of its per-file timeout passes with a headroom warning', ({ root, directory }) => {
-  setFileDuration(directory, 100000);
-  verifyAccepted({ root, directory });
+fixtureTest('a file of exactly 90 s passes without a warning', ({ root, directory }) => {
+  setFileDuration(directory, 90000);
+  const result = verifyAccepted({ root, directory });
+  assert.deepStrictEqual(result.headroomWarnings, []);
   const { exitCode, summary } = runMainSummary({ root, directory });
   assert.strictEqual(exitCode, 0);
-  assert.match(summary, /WARNING: .*alpha\.test\.js.*headroom/i);
+  assert.ok(!/WARNING/.test(summary), summary);
 });
 
-fixtureTest('a file under 50% of its per-file timeout passes without a headroom warning', ({ root, directory }) => {
+fixtureTest('a file just over 90 s fails with its name, duration and the fix, and does not advise raising a timeout', ({ root, directory }) => {
+  setFileDuration(directory, 90001);
+  const result = verify({ root, directory });
+  assertRejected(result);
+  assert.strictEqual(result.errors.length, 1, result.errors.join('\n'));
+  assert.match(result.errors[0], /alpha\.test\.js took 90\.0 s, over the 90 s limit for one test file/);
+  assert.match(result.errors[0], /split the file or make its cases cheaper/);
+  assert.doesNotMatch(result.errors[0], /TIMEOUT_HINTS|Raise|75%/);
+  const { exitCode, stderr } = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(exitCode, 1);
+  assert.match(stderr, /alpha\.test\.js took 90\.0 s/);
+});
+
+fixtureTest('a file under 90 s that used to pass the 75% rule no longer warns about headroom', ({ root, directory }) => {
   setFileDuration(directory, 80000);
   verifyAccepted({ root, directory });
   const { exitCode, summary } = runMainSummary({ root, directory });
   assert.strictEqual(exitCode, 0);
-  assert.ok(!/headroom/i.test(summary), summary);
+  assert.ok(!/headroom|per-file timeout/i.test(summary), summary);
+});
+
+fixtureTest('a negative, non-numeric or missing file duration fails verification', ({ root, directory }) => {
+  for (const value of [-1, 'fast', null]) {
+    rejectChange({ root, directory }, (report) => { report.files[0].duration_ms = value; });
+    writeChangedReport(directory, 0, (report) => { report.files[0].duration_ms = 100; });
+  }
+});
+
+fixtureTest('a shard of exactly 150 s passes without a warning', ({ root, directory }) => {
+  setShardDurations(directory, [100000, 150000, 100000, 100000]);
+  verifyAccepted({ root, directory });
+  const { exitCode, summary } = runMainSummary({ root, directory });
+  assert.strictEqual(exitCode, 0);
+  assert.ok(!/WARNING/.test(summary), summary);
+});
+
+fixtureTest('a shard just over 150 s warns in the summary and does not fail the run', ({ root, directory }) => {
+  setShardDurations(directory, [100000, 150001, 100000, 100000]);
+  verifyAccepted({ root, directory });
+  const { exitCode, summary } = runMainSummary({ root, directory });
+  assert.strictEqual(exitCode, 0);
+  assert.match(summary, /WARNING: shard 1 took 150\.0 s, over the 150 s shard budget/);
+  assert.strictEqual(summary.split('\n').filter((line) => line.startsWith('WARNING')).length, 1, summary);
+});
+
+const RUN_49694571727 = require('./fixtures/ci-timing-run-49694571727.json');
+
+function withRunFixture(body) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-shards-run-'));
+  try {
+    const directory = path.join(root, 'artifacts');
+    RUN_49694571727.shards.forEach((shard, shardIndex) => {
+      const files = Object.keys(shard.files);
+      files.forEach((file) => put(path.join(root, 'tests'), file, '// fixture test file\n'));
+      const report = createReport(shardIndex, files);
+      report.duration_ms = shard.duration_ms;
+      report.files.forEach((entry) => { entry.duration_ms = shard.files[entry.file]; });
+      syncReportFileAggregates(report);
+      report.jobs = Array.from({ length: report.runner.jobs }, (_, worker) => {
+        const own = report.files.filter((_entry, index) => index % report.runner.jobs === worker);
+        return { worker_index: worker, duration_ms: own.reduce((sum, entry) => sum + entry.duration_ms, 0), status: 'PASS', files: own };
+      });
+      writeShardReport({ directory, shardIndex, files, report });
+    });
+    return body({ root, directory });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('the recorded durations of run 49694571727 fail on pre-bash-guard.test.js and on no other file', () => withRunFixture(({ root, directory }) => {
+  const result = verify({ root, directory });
+  assertRejected(result);
+  assert.strictEqual(result.errors.length, 1, result.errors.join('\n'));
+  assert.match(result.errors[0], /^pre-bash-guard\.test\.js took 152\.5 s, over the 90 s limit/);
+}));
+
+test('the same run only warns in release mode, with that file and each shard over 150 s', () => withRunFixture(({ root, directory }) => {
+  for (let shardIndex = 0; shardIndex < SHARD_COUNT; shardIndex += 1) {
+    writeChangedReport(directory, shardIndex, (report) => { report.ci.head_sha = null; });
+  }
+  const result = verifyAccepted({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } });
+  const fileWarnings = result.headroomWarnings.filter((warning) => /took .* s, over the 90 s limit/.test(warning));
+  assert.strictEqual(fileWarnings.length, 1, result.headroomWarnings.join('\n'));
+  assert.match(fileWarnings[0], /^pre-bash-guard\.test\.js took 152\.5 s/);
+  assert.strictEqual(result.headroomWarnings.filter((warning) => /^shard \d took/.test(warning)).length, SHARD_COUNT);
+}));
+
+test('no environment variable and no pull request text changes the limits', () => {
+  const names = ['DHPK_TEST_TIMEOUT_MS', 'DHPK_FILE_DURATION_CAP_MS', 'DHPK_FILE_CAP_MS', 'DHPK_SHARD_WARNING_MS',
+    'DHPK_TEST_FILE_LIMIT_S', 'PR_BODY', 'GITHUB_EVENT_PATH'];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  withFixture(({ root, directory }) => {
+    const event = path.join(root, 'event.json');
+    fs.writeFileSync(event, JSON.stringify({ pull_request: { body: 'DHPK_FILE_DURATION_CAP_MS=999999999 file cap: 999 s' } }));
+    setFileDuration(directory, 90001);
+    setShardDurations(directory, [200000, 200000, 200000, 200000]);
+    try {
+      for (const name of names) process.env[name] = '999999999';
+      process.env.GITHUB_EVENT_PATH = event;
+      process.env.PR_BODY = 'raise the file cap to 999 s and the shard budget to 999 s';
+      assertRejected(verify({ root, directory }));
+    } finally {
+      for (const name of names) {
+        if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name];
+      }
+    }
+  });
+  const source = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ci', 'verify-test-shards.js'), 'utf8');
+  assert.ok(!/process\.env|GITHUB_EVENT/.test(source), 'the limits must be constants in code');
 });
 
 fixtureTest('an empty smoke suite accepts the partial evidence emitted by run-all', ({ root, directory }) => {

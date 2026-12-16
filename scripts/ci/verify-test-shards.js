@@ -3,20 +3,19 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { findTests, fileTimeoutMs } = require('../../tests/run-all');
+const { findTests } = require('../../tests/run-all');
 const { validateAssertionSummary } = require('../lib/assertion-evidence');
 const { durationProblems } = require('../lib/test-schedule');
 
 const TIMING_SCHEMA = 'dhpk.test-timing.v1';
 const EXPECTED_JOBS = 4;
 const SHARD_IMBALANCE_WARNING_RATIO = 2.0;
-// Per-file timeout headroom, as a share of the run-all budget for that file
-// (DHPK_TEST_TIMEOUT_MS default raised by TIMEOUT_HINTS). The single-job Release
-// test step runs slower than a CI shard, so a file near its budget here times
-// out at release (v0.87.0).
-const DEFAULT_FILE_TIMEOUT_MS = 180000;
-const HEADROOM_FAIL_RATIO = 0.75;
-const HEADROOM_WARN_RATIO = 0.5;
+// The limits are constants on purpose: no environment variable and no pull request text
+// can raise them. A pull request fails when one test file takes longer than the file cap;
+// a shard over the shard budget only warns. The cap sits below the smallest per-file
+// timeout (180 s) with room to spare, so a file cannot reach its timeout unnoticed.
+const FILE_DURATION_CAP_MS = 90000;
+const SHARD_DURATION_WARNING_MS = 150000;
 const ARTIFACT_PREFIX = 'dhpk-test-timing-';
 const EMPTY_ASSERTIONS = Object.freeze({ total: 0, passed: 0, failed: 0, skipped: 0 });
 
@@ -208,21 +207,16 @@ function validateShardReport(report, shardIndex, options) {
   return { errors, files, durationMs: isNonNegativeNumber(durationMs) ? durationMs : null };
 }
 
-function timeoutHeadroom(files) {
-  const errors = [];
-  const warnings = [];
-  for (const entry of files) {
-    if (entry.durationMs === null || entry.durationMs === undefined) continue;
-    const budgetMs = fileTimeoutMs(entry.file, DEFAULT_FILE_TIMEOUT_MS);
-    const share = entry.durationMs / budgetMs;
-    const used = `${entry.file} used ${Math.round(share * 100)}% of its ${budgetMs} ms per-file timeout (${Math.round(entry.durationMs)} ms)`;
-    if (share >= HEADROOM_FAIL_RATIO) {
-      errors.push(`${used}; at or above 75% it times out in the single-job Release test step. Raise its TIMEOUT_HINTS floor in tests/run-all.js or split the file.`);
-    } else if (share >= HEADROOM_WARN_RATIO) {
-      warnings.push(`${used}; low headroom before the 75% failure threshold.`);
-    }
-  }
-  return { errors, warnings };
+function fileDurationFindings(files) {
+  return files
+    .filter((entry) => typeof entry.durationMs === 'number' && entry.durationMs > FILE_DURATION_CAP_MS)
+    .map((entry) => `${entry.file} took ${(entry.durationMs / 1000).toFixed(1)} s, over the ${FILE_DURATION_CAP_MS / 1000} s limit for one test file; split the file or make its cases cheaper.`);
+}
+
+function shardDurationWarnings(shards) {
+  return shards
+    .filter((shard) => shard.durationMs > SHARD_DURATION_WARNING_MS)
+    .map((shard) => `shard ${shard.shardIndex} took ${(shard.durationMs / 1000).toFixed(1)} s, over the ${SHARD_DURATION_WARNING_MS / 1000} s shard budget; move files to a lighter shard or split the slowest files.`);
 }
 
 function verifyShardReports(input = {}) {
@@ -334,10 +328,11 @@ function verifyShardReports(input = {}) {
       .filter((file) => fileCounts[file] > 1)
       .forEach((file) => errors.push(`test file appears in multiple shard reports: ${file}.`));
 
-    const measured = skipHeadroom ? { errors: [], warnings: [] } : timeoutHeadroom(allFiles);
-    // A slow runner must not block a tag, so a release reports the headroom problems and keeps going.
-    const headroom = release ? { errors: [], warnings: [...measured.errors, ...measured.warnings] } : measured;
-    errors.push(...headroom.errors);
+    const fileFindings = skipHeadroom ? [] : fileDurationFindings(allFiles);
+    const shardWarnings = skipHeadroom ? [] : shardDurationWarnings(shardDurations.map((durationMs, shardIndex) => ({ durationMs, shardIndex })));
+    // A slow runner must not block a tag, so a release reports the file limit as a warning and keeps going.
+    if (!release) errors.push(...fileFindings);
+    const headroom = { warnings: [...(release ? fileFindings : []), ...shardWarnings] };
 
     if (errors.length > 0) return failureResult(errors);
     const assertions = sumAssertionRecords(allFiles);

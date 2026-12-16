@@ -1,0 +1,110 @@
+{
+  "run": "49694571727",
+  "note": "Per-file durations in ms of the four shards of CI run 49694571727, files under 5 s left out. duration_ms is the shard wall time.",
+  "shards": [
+    {
+      "duration_ms": 218110,
+      "files": {
+        "bounded-child-process.test.js": 5726,
+        "ci-plan.test.js": 16159,
+        "credential-entrance.test.js": 5747,
+        "credential-startup-file.test.js": 7109,
+        "credential-tar-cp.test.js": 11457,
+        "dhpk-distribution.test.js": 41187,
+        "dhpk-install-consumer-probe.test.js": 7241,
+        "dhpk-install-status.test.js": 28494,
+        "gen-agents-skills.test.js": 21744,
+        "hook-bypass.test.js": 59651,
+        "hook-differential.test.js": 55753,
+        "install-codex-adapter-journal.test.js": 36684,
+        "install-codex-fingerprint-algorithm.test.js": 8912,
+        "install-codex-native-duplicate-remediation.test.js": 6579,
+        "install-codex-runtime-assets.test.js": 5162,
+        "install-codex-sync-shared.test.js": 19352,
+        "installer-route-contract.test.js": 9858,
+        "precommit-runner.test.js": 5496,
+        "project-agent-projection-journal-crash.test.js": 31456,
+        "run-cli-transport.test.js": 41069,
+        "run-codex.test.js": 12084,
+        "session-start.test.js": 6025,
+        "skill-script-operability.test.js": 12788,
+        "stacks-plugin-package.test.js": 7439,
+        "validate-agents-behavior.test.js": 6813,
+        "verify-platform-packages.test.js": 20914
+      }
+    },
+    {
+      "duration_ms": 229532,
+      "files": {
+        "command-inspect.test.js": 33079,
+        "command-shapes.test.js": 35487,
+        "credential-code-strings.test.js": 19522,
+        "credential-find.test.js": 11496,
+        "credential-git.test.js": 16241,
+        "dhpk-cli.test.js": 8993,
+        "dhpk-install-status-legacy-links.test.js": 11852,
+        "harness-facade-cli.test.js": 14101,
+        "heredoc-data-message.test.js": 16219,
+        "hook-bypass-git-gate.test.js": 45819,
+        "install-codex-skills-reconciliation.test.js": 13304,
+        "install-codex-skills.test.js": 20022,
+        "install-consumer-gitignore.test.js": 39613,
+        "install-history.test.js": 9995,
+        "maintainer-ci-watch.test.js": 6680,
+        "maintainer-delivery-gate.test.js": 64667,
+        "pre-commit-staged-paths.test.js": 58793,
+        "prepare-release-cli.test.js": 34670,
+        "run-bounded-node-test.test.js": 17934
+      }
+    },
+    {
+      "duration_ms": 202793,
+      "files": {
+        "credential-git-config-commands.test.js": 8068,
+        "credential-git-global-differential.test.js": 14927,
+        "credential-read-policy.test.js": 79223,
+        "dhpk-install-status-claude-duplicate-remediation.test.js": 21320,
+        "dispatch-telemetry-report.test.js": 26214,
+        "git-smart-commit-collector.test.js": 6021,
+        "hook-pipefail-sigpipe.test.js": 51684,
+        "install-codex-skills-planning.test.js": 19758,
+        "install-codex-skills-uninstall.test.js": 8119,
+        "install-cursor-harness.test.js": 9853,
+        "install-plan-json-boundaries.test.js": 5724,
+        "install-project-sync-source.test.js": 12647,
+        "install-shell-entry-parity.test.js": 7946,
+        "portable-core-publish.test.js": 11772,
+        "portable-stat.test.js": 13380,
+        "pre-commit-python-validation.test.js": 7277,
+        "project-agent-projection-publisher.test.js": 6673,
+        "release-rehearsal-upgrade.test.js": 61233,
+        "verify-test-shards.test.js": 21235
+      }
+    },
+    {
+      "duration_ms": 237751,
+      "files": {
+        "codex-runtime-contract.test.js": 10050,
+        "command-inspect-copies.test.js": 33980,
+        "consumer-evidence-reuse-cli.test.js": 12734,
+        "consumer-gate-cli.test.js": 50684,
+        "consumer-platform-probe.test.js": 13723,
+        "credential-base64-dd.test.js": 5648,
+        "credential-git-entrances.test.js": 5343,
+        "credential-path-construction.test.js": 9533,
+        "dhpk-install-consumer-verify.test.js": 18967,
+        "dhpk-install-lifecycle.test.js": 17021,
+        "duplicate-discovery-claude-baseline.test.js": 5697,
+        "install-assets.test.js": 12458,
+        "install-codex-project-metadata.test.js": 5566,
+        "install-cursor-adapter-journal.test.js": 27181,
+        "maintainer-verification-run.test.js": 11222,
+        "pre-bash-guard.test.js": 152471,
+        "pre-commit-swift-receipt.test.js": 9241,
+        "run-agy.test.js": 10158,
+        "run-portable-bounded-command.test.js": 13753,
+        "validate-test-hooks.test.js": 5099
+      }
+    }
+  ]
+}
