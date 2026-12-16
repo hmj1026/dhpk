@@ -388,29 +388,98 @@ fixtureTest('a shard just over 150 s warns in the summary and does not fail the 
 });
 
 const RUN_49694571727 = require('./fixtures/ci-timing-run-49694571727.json');
+const RUN_49742238595 = require('./fixtures/ci-timing-run-49742238595.json');
 
-function withRunFixture(body) {
+// shards: [{ duration_ms, files: { name: ms } }]. table: an object, a raw string, or null for no table file.
+function withShards(shards, table, body) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-shards-run-'));
   try {
     const directory = path.join(root, 'artifacts');
-    RUN_49694571727.shards.forEach((shard, shardIndex) => {
+    if (table !== null) put(root, 'tests/_lib/test-durations.json', typeof table === 'string' ? table : JSON.stringify(table));
+    shards.forEach((shard, shardIndex) => {
       const files = Object.keys(shard.files);
       files.forEach((file) => put(path.join(root, 'tests'), file, '// fixture test file\n'));
       const report = createReport(shardIndex, files);
-      report.duration_ms = shard.duration_ms;
+      report.runner.shard_count = shards.length;
+      report.duration_ms = shard.duration_ms || 1000;
       report.files.forEach((entry) => { entry.duration_ms = shard.files[entry.file]; });
       syncReportFileAggregates(report);
-      report.jobs = Array.from({ length: report.runner.jobs }, (_, worker) => {
-        const own = report.files.filter((_entry, index) => index % report.runner.jobs === worker);
+      const workers = Math.min(report.runner.jobs, files.length);
+      report.jobs = Array.from({ length: workers }, (_, worker) => {
+        const own = report.files.filter((_entry, index) => index % workers === worker);
         return { worker_index: worker, duration_ms: own.reduce((sum, entry) => sum + entry.duration_ms, 0), status: 'PASS', files: own };
       });
       writeShardReport({ directory, shardIndex, files, report });
     });
-    return body({ root, directory });
+    return body({ root, directory, overrides: { shardCount: shards.length } });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
+
+// The table records each file at its measured time, so no shard of this run is slow.
+const usualAsMeasured = (shards) => Object.fromEntries(shards.flatMap((shard) => (
+  Object.entries(shard.files).map(([file, ms]) => [file, ms / 1000])
+)));
+const withRunFixture = (body) => withShards(RUN_49694571727.shards, usualAsMeasured(RUN_49694571727.shards), body);
+
+// The table values below belong to this test and do not follow the committed duration table.
+const RUN_49742238595_TABLE = {
+  'install-codex-adapter-journal.test.js': 24.6,
+  'install-consumer-gitignore.test.js': 29.9,
+  'codex-runtime-contract.test.js': 30,
+  'dispatch-telemetry-report.test.js': 20,
+  'hook-pipefail-sigpipe.test.js': 15,
+  'dirty-tree-precondition.test.js': 10,
+  'heredoc-data-message.test.js': 10,
+  'test-value.test.js': 8,
+  'maintainer-ci-watch.test.js': 6,
+  'dhpk-cli.test.js': 5,
+};
+
+test('the stalled shard of run 49742238595 warns for its two slow files and fails for none', () => (
+  withShards(RUN_49742238595.shards, RUN_49742238595_TABLE, ({ root, directory, overrides }) => {
+    const result = verify({ root, directory, overrides });
+    assert.strictEqual(result.ok, true, (result.errors || []).join('\n'));
+    const warnings = result.headroomWarnings.filter((warning) => /over the 90 s limit/.test(warning));
+    assert.strictEqual(warnings.length, 2, result.headroomWarnings.join('\n'));
+    assert.match(warnings[0], /^install-codex-adapter-journal\.test\.js took 164\.2 s, over the 90 s limit.*shard 0.*2\.5 times/);
+    assert.match(warnings[1], /^install-consumer-gitignore\.test\.js took 154\.2 s, over the 90 s limit.*shard 0.*2\.7 times/);
+  })
+));
+
+const PAIR = { 'big.test.js': 100000, 'peer.test.js': 20000 };
+const pairTable = (peerSeconds) => ({ 'big.test.js': 30, 'peer.test.js': peerSeconds });
+const verifyPair = (table, shards = [{ files: PAIR }]) => withShards(shards, table, ({ root, directory, overrides }) => (
+  verify({ root, directory, overrides })
+));
+
+test('a file over 90 s fails when its peers ran just under twice their usual time', () => {
+  const result = verifyPair(pairTable(10.01));
+  assertRejected(result);
+  assert.match(result.errors[0], /^big\.test\.js took 100\.0 s, over the 90 s limit/);
+});
+
+test('a file over 90 s only warns when its peers ran exactly twice their usual time', () => {
+  const result = verifyPair(pairTable(10));
+  assert.strictEqual(result.ok, true, (result.errors || []).join('\n'));
+  assert.strictEqual(result.headroomWarnings.length, 1, result.headroomWarnings.join('\n'));
+  assert.match(result.headroomWarnings[0], /^big\.test\.js took 100\.0 s, over the 90 s limit.*shard 0.*2\.0 times/);
+});
+
+test('a file over 90 s fails when no peer has a table entry', () => {
+  assertRejected(verifyPair({ 'big.test.js': 30 }));
+});
+
+test('a file over 90 s fails when it has no peer in its shard, whatever another shard did', () => {
+  assertRejected(verifyPair(pairTable(1), [{ files: { 'big.test.js': 100000 } }, { files: { 'peer.test.js': 90000 } }]));
+});
+
+test('a file over 90 s fails when the duration table is missing or unreadable', () => {
+  for (const table of [null, '{not json', { 'peer.test.js': -1 }]) {
+    assertRejected(verifyPair(table));
+  }
+});
 
 test('the recorded durations of run 49694571727 fail on pre-bash-guard.test.js and on no other file', () => withRunFixture(({ root, directory }) => {
   const result = verify({ root, directory });

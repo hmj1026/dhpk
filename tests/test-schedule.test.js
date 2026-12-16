@@ -9,7 +9,7 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const schedule = require('../scripts/lib/test-schedule');
 
-const { placeFiles, durationProblems } = schedule;
+const { placeFiles, durationProblems, peerSlowRatio } = schedule;
 const HOOK_SOURCE = "require('./_lib/hookreplay');\n";
 
 function withRoot(table, body) {
@@ -36,8 +36,38 @@ const shardOf = (shards, file) => shards.findIndex((shard) => shard.includes(fil
 const measured = (file, seconds) => ({ file, durationMs: seconds * 1000 });
 const kinds = (problems) => problems.map((problem) => problem.kind).sort();
 
-test('interface is exactly two functions', () => {
-  assert.deepStrictEqual(Object.keys(schedule).sort(), ['durationProblems', 'placeFiles']);
+test('interface is exactly three functions', () => {
+  assert.deepStrictEqual(Object.keys(schedule).sort(), ['durationProblems', 'peerSlowRatio', 'placeFiles']);
+});
+
+test('peerSlowRatio divides the measured sum of the peers by the sum the table records for them', () => {
+  withRoot({ 'a.test.js': 10, 'b.test.js': 20 }, (root) => {
+    const peers = [measured('a.test.js', 25), measured('b.test.js', 35)];
+    assert.strictEqual(peerSlowRatio(peers, { root }), 2);
+    assert.strictEqual(peerSlowRatio([measured('a.test.js', 10), measured('b.test.js', 20)], { root }), 1);
+  });
+});
+
+test('peerSlowRatio ignores a peer without a table entry on both sides', () => {
+  withRoot({ 'a.test.js': 10 }, (root) => {
+    const peers = [measured('a.test.js', 15), measured('unlisted.test.js', 500)];
+    assert.strictEqual(peerSlowRatio(peers, { root }), 1.5);
+  });
+});
+
+test('peerSlowRatio is null with no peer, no peer in the table, or a measured value that is not a number', () => {
+  withRoot({ 'a.test.js': 10 }, (root) => {
+    assert.strictEqual(peerSlowRatio([], { root }), null);
+    assert.strictEqual(peerSlowRatio([measured('unlisted.test.js', 50)], { root }), null);
+    assert.strictEqual(peerSlowRatio([{ file: 'a.test.js', durationMs: 'slow' }], { root }), null);
+  });
+});
+
+test('peerSlowRatio is null when the table is missing, not JSON, or holds a non-positive duration', () => {
+  const peers = [measured('a.test.js', 50)];
+  for (const table of [null, '{not json', { 'a.test.js': 0 }, { 'a.test.js': 'ten' }, ['a.test.js']]) {
+    withRoot(table, (root) => assert.strictEqual(peerSlowRatio(peers, { root }), null, JSON.stringify(table)));
+  }
 });
 
 test('placeFiles assigns every file to exactly one shard, deterministically', () => {
