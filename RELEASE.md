@@ -45,6 +45,12 @@ early run of the tag job's own verification script and consumer gate, so
 failures that previously appeared only after an immutable tag existed surface
 before merge.
 
+The tag job does not rerun a suite that already passed for the same tree.
+`scripts/release/full-suite-evidence.js` decides whether the release PR's
+Full-Suite Evidence covers the tagged commit and names one reason when it does
+not; the Release workflow then runs the suite in shards
+([ADR-0056](docs/adr/0056-accept-the-release-pr-full-suite-evidence-at-the-tag.md)).
+
 The final model removes the `develop` and `main` push runs; their rationale is
 recorded in [ADR-0021](docs/adr/0021-three-proof-release-model.md). During the
 staged rollout, the repository's `main` ruleset (the required pull-request
@@ -428,9 +434,9 @@ tag, so a workflow fix merged after tagging cannot reach it. Leave the tag in
 place unreleased, land the workflow fix on `develop`, and ship the next patch
 release; that tag carries the corrected workflow and publishes normally.
 
-A per-file test timeout (`ETIMEDOUT`) in the `release` job's "Verify bounded
-repository tests" step is different: the workflow definition is sound, and
-the same commit already passed release PR CI. Rerun all jobs of that run
+A per-file test timeout (`ETIMEDOUT`) in a `Full suite (shard N)` job is
+different: the workflow definition is sound, and the same commit already passed
+release PR CI. Rerun all jobs of that run
 (`gh run rerun <run-id>`, never `--failed`); the tag and its workflow stay
 unchanged. Then raise that file's `TIMEOUT_HINTS` floor in `tests/run-all.js`
 on `develop`. A repeated timeout on the rerun follows the patch-release path
