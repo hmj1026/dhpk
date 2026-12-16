@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { createCiPlan } = require('../scripts/lib/ci-plan');
+const { createCiPlan, FULL_SHARD_COUNT } = require('../scripts/lib/ci-plan');
 
 const CI_PLAN_CLI = path.join(__dirname, '..', 'scripts/ci/ci-plan.js');
 const ALL_PACKAGE_SURFACES = ['agent-plugin', 'cursor-plugin', 'agy-plugin'];
@@ -81,7 +81,7 @@ function withChangedFiles(files, check, suites = AVAILABLE_SUITES, kindForPath =
 function assertFullPlan(plan) {
   assert.strictEqual(plan.mode, 'full');
   assert.strictEqual(plan.reason, 'owner-mapping-unavailable');
-  assert.strictEqual(plan.shardCount, 4);
+  assert.strictEqual(plan.shardCount, FULL_SHARD_COUNT);
   assert.deepStrictEqual(plan.testFiles, AVAILABLE_SUITES.slice().sort());
   assert.ok(plan.requiredJobs.includes('macos-installer'));
 }
@@ -298,7 +298,7 @@ test('installer owner changes require the macOS installer job', () => {
 test('CLI changes fail closed when the smoke suite is unavailable', () => {
   withChangedFiles(['scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js'], (plan) => {
     assert.strictEqual(plan.mode, 'full');
-    assert.strictEqual(plan.shardCount, 4);
+    assert.strictEqual(plan.shardCount, FULL_SHARD_COUNT);
     assert.deepStrictEqual(plan.testFiles, ['utils.test.js']);
   }, ['utils.test.js']);
 });
@@ -387,7 +387,7 @@ test('unmapped Markdown behavior declarations retain full verification', () => {
   withChangedFiles(['skills/flow-drive/SKILL.md'], (plan) => {
     assert.strictEqual(plan.mode, 'full');
     assert.strictEqual(plan.reason, 'owner-mapping-unavailable');
-    assert.strictEqual(plan.shardCount, 4);
+    assert.strictEqual(plan.shardCount, FULL_SHARD_COUNT);
   }, AVAILABLE_SUITES, () => 'behavior');
 });
 

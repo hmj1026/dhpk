@@ -8,6 +8,8 @@ const { findTests } = require('../../tests/run-all');
 const { SURFACE_OWNERS } = require('./platform-provenance');
 const { MINIMUM_RUNNER_WAIT_MS, classifyJobOutcome } = require('./ci-runner-recovery');
 
+// The one place that says how many shards a full plan runs; the workflow reads it from the plan.
+const FULL_SHARD_COUNT = 8;
 const JOBS = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'release-rehearsal', 'lint']);
 const LIGHT_REQUIRED = Object.freeze(['preflight', 'validate', 'lint']);
 const FULL_REQUIRED = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'lint']);
@@ -366,7 +368,7 @@ function classifyChangedPaths(changes, { baseRef = 'develop', baseSha, headSha, 
   return {
     schema: 'dhpk.ci-plan.v1', mode, reason,
     changes: normalized.filter(Boolean), categories: [...new Set(categories)], files: files.sort(), requiredJobs, skippedJobs,
-    testFiles: [], shardCount: mode === 'light' ? 0 : 4, packageSurfaces: [], generatedChecks: mode === 'light' ? withPortableCore(LIGHT_GENERATED_CHECKS, files) : companionRouting.generatedChecks,
+    testFiles: [], shardCount: mode === 'light' ? 0 : FULL_SHARD_COUNT, packageSurfaces: [], generatedChecks: mode === 'light' ? withPortableCore(LIGHT_GENERATED_CHECKS, files) : companionRouting.generatedChecks,
     classification: assessedClassification,
   };
 }
@@ -405,7 +407,7 @@ function completeFullPlan(classified, root, identities, reason = classified.reas
     mode: 'full', reason,
     requiredJobs,
     skippedJobs: JOBS.filter((job) => !requiredJobs.includes(job)),
-    testFiles, shardCount: 4,
+    testFiles, shardCount: FULL_SHARD_COUNT,
     packageSurfaces: PACKAGE_SURFACES.slice(),
     generatedChecks: FULL_GENERATED_CHECKS.slice(),
     identities,
@@ -618,4 +620,4 @@ function verifyCiResults(plan, results, expected = {}, runnerEvidence = null) {
   return { ok: errors.length === 0, errors, errorDetails };
 }
 
-module.exports = { JOBS, classifyChangedPaths, createCiPlan, validateCiPlan, verifyCiResults, loadClassification, categoryFor, packageSurfacesForFiles, companionRoutingForFiles };
+module.exports = { JOBS, FULL_SHARD_COUNT, classifyChangedPaths, createCiPlan, validateCiPlan, verifyCiResults, loadClassification, categoryFor, packageSurfacesForFiles, companionRoutingForFiles };

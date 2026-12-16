@@ -289,7 +289,8 @@ jobs:
             mapfile -t selected_files < "$RUNNER_TEMP/ci-selected-tests.txt"
             ./scripts/ci/run-bounded-node-test.sh node tests/run-all.js "${selected_files[@]}"
           else
-            ./scripts/ci/run-bounded-node-test.sh node tests/run-all.js --shard-index "$SHARD_INDEX" --shard-count 4
+            SHARD_COUNT="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).shardCount' "$RUNNER_TEMP/dhpk-ci-plan/ci-plan.json")"
+            ./scripts/ci/run-bounded-node-test.sh node tests/run-all.js --shard-index "$SHARD_INDEX" --shard-count "$SHARD_COUNT"
           fi
 
       - name: Summarize test shard timing
@@ -461,8 +462,7 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           plan_file="$RUNNER_TEMP/dhpk-ci-plan/ci-plan.json"
-          count=4
-          if [ "$CI_PLAN_MODE" = "selected" ]; then count=1; fi
+          count="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).shardCount' "$plan_file")"
           args=(--directory "$RUNNER_TEMP/dhpk-test-shards" --count "$count" --run-id "$GH_RUN_ID" --run-attempt "$GH_RUN_ATTEMPT" --checkout-sha "$CHECKOUT_SHA" --head-sha "$HEAD_SHA" --summary "$GITHUB_STEP_SUMMARY")
           if [ "$CI_PLAN_MODE" = "selected" ]; then args+=(--plan "$plan_file" --base-sha "$BASE_SHA" --base-ref "$BASE_REF"); fi
           node scripts/ci/verify-test-shards.js "${args[@]}"
