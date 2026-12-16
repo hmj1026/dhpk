@@ -20,7 +20,7 @@ const RESOURCE_SUITES = [
 ];
 const HOOK_SUITES = [
   'context-reset-advisory.test.js', 'hooks-wiring.test.js', 'postcompact-restore.test.js', 'posttool-agent-writer-advisory.test.js', 'pre-agent-warmstart.test.js',
-  'pre-bash-guard-core.test.js', 'pre-bash-guard-dispatch.test.js', 'pre-bash-guard-git-and-env.test.js', 'pre-bash-guard-production-ssh.test.js', 'pre-bash-guard-worker-writes.test.js',
+  'pre-bash-guard-core.test.js', 'pre-bash-guard-dispatch.test.js', 'pre-bash-guard-git-and-env.test.js', 'pre-bash-guard-production-ssh.test.js', 'pre-bash-guard-production-ssh-hardening.test.js', 'pre-bash-guard-worker-writes.test.js', 'pre-bash-guard-worker-writes-blocked.test.js',
   'pre-edit-guard.test.js', 'pre-route.test.js',
   'pretool-agent-model-floor.test.js', 'pretool-branch-safety-dedup.test.js', 'session-end.test.js',
   'session-install-health-ask.test.js', 'session-install-health-version.test.js',
