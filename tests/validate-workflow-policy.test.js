@@ -76,20 +76,16 @@ test('the real repository satisfies the workflow policy', () => {
   assert.deepStrictEqual(result.errors, [], result.errors.join('\n'));
 });
 
-test('daily CI reruns when a pull request classification is edited', () => {
+test('daily CI reruns for a changed base branch and ignores the pull request body', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(workflow, /pull_request:\s*\n\s+types:\s*(?:\[open(?:ed)?,\s*synchronize,\s*reopened,\s*edited\]|\n(?:\s+-\s+[^\n]+\n)*\s+-\s+edited)(?:\s|\n)/);
+  assert.ok(!workflow.includes('${{ github.event.pull_request.body }}'), 'PR body data must stay out of the workflow');
 });
 
-test('CI reads PR classification from event data without shell interpolation', () => {
+test('light CI plans keep the generated-drift checks of the retained packages', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
-  assert.ok(!workflow.includes('${{ github.event.pull_request.body }}'), 'PR body data must stay in the event JSON file');
-});
-
-test('selected CI plans run their required generated companion checks', () => {
-  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
-  assert.match(workflow, /- name: Validate bounded generated companions\s+if: needs\.plan\.outputs\.mode != 'full'/,
-    'selected and light plan obligations both run generated companion checks');
+  assert.match(workflow, /- name: Validate retained distribution packages\n        run: node scripts\/ci\/verify-platform-packages\.js\n/);
+  assert.match(workflow, /- name: Validate Cursor project-local sync\n        run: node scripts\/ci\/validate-cursor-sync\.js\n/);
 });
 
 test('release policy requires one repository-global, non-cancelling concurrency group', () => {
@@ -105,6 +101,17 @@ test('release policy keeps repository write authority out of validation', () => 
     '    permissions:\n      contents: write\n      pull-requests: read',
   ));
   assert.ok(result.errors.some((error) => /release.*permission|permission.*release/i.test(error)), result.errors.join('\n'));
+});
+
+test('release policy pins the permissions and budgets of the evidence, shard and suite jobs', () => {
+  const widened = runReleasePolicy((workflow) => workflow.replace('      contents: read\n      actions: read', '      contents: write\n      actions: read'));
+  assert.ok(widened.errors.some((error) => /release job 'evidence' permission boundary/.test(error)), widened.errors.join('\n'));
+  const noActions = runReleasePolicy((workflow) => workflow.replace('      actions: read\n', ''));
+  assert.ok(noActions.errors.some((error) => /release job 'evidence' permission boundary/.test(error)), noActions.errors.join('\n'));
+  const slow = runReleasePolicy((workflow) => workflow.replace(/(  suite-shards:[\s\S]*?    timeout-minutes:) 10/, '$1 11'));
+  assert.ok(slow.errors.some((error) => /suite-shards.*timeout-minutes must be 10/.test(error)), slow.errors.join('\n'));
+  const { WORKFLOW_TIMEOUTS } = require('../scripts/ci/validate-workflow-policy');
+  assert.deepStrictEqual([WORKFLOW_TIMEOUTS['release.yml'].evidence, WORKFLOW_TIMEOUTS['release.yml'].suite], [5, 5]);
 });
 
 test('release policy enforces the bounded publication timeout', () => {

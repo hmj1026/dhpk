@@ -578,7 +578,9 @@ test('CLI exposes the harness help contract', () => {
   // remains available through the public facade and the release workflow.
 
   const fs = require('node:fs');
+  const os = require('node:os');
   const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
   const { test, assert } = require('./_lib/tinytest');
 
   const ROOT = path.join(__dirname, '..');
@@ -620,11 +622,12 @@ test('CLI exposes the harness help contract', () => {
     assert.match(tests, /DHPK_TEST_JOBS:\s*['"]?4/);
     assert.match(tests, /DHPK_TEST_SOURCE_COMMIT:\s*\$\{\{\s*github\.sha\s*\}\}/);
     assert.match(tests, /DHPK_TEST_HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
-    assert.match(tests, /DHPK_TEST_TIMING_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\/dhpk-test-timing\.json/);
-    for (const consumer of [preflight, tests, validate]) {
+    assert.match(tests, /DHPK_TEST_SOURCE_TREE="\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);
+    assert.match(validate, /--tree "\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);    assert.match(tests, /DHPK_TEST_TIMING_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\/dhpk-test-timing\.json/);
+    for (const consumer of [tests, validate]) {
       assert.match(consumer, /actions\/download-artifact@[0-9a-f]{40}/);
       assert.match(consumer, /dhpk-ci-plan-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/);
-      assert.match(consumer, /fs\.readFileSync/);
+      assert.match(consumer, /readFileSync/);
       assert.doesNotMatch(consumer, /DHPK_CI_PLAN|needs\.plan\.outputs\.plan|process\.env\.PLAN/);
     }
     assert.doesNotMatch(workflow, /mapfile[^\n]*<\s*</);
@@ -632,8 +635,9 @@ test('CLI exposes the harness help contract', () => {
     assert.match(plan, /--out "\$RUNNER_TEMP\/ci-plan\.json" --github-output "\$GITHUB_OUTPUT"/);
     assert.match(plan, /actions\/upload-artifact@[0-9a-f]{40}/);
     assert.doesNotMatch(plan, /outputs\.plan|JSON\.parse\(process\.argv/);
-    assert.match(tests, /testFiles/);
-    assert.match(tests, /--shard-count\s+4/);
+    assert.match(tests, /--shard-count "\$SHARD_COUNT"/);
+    assert.match(tests, /\.shardCount/);
+    assert.doesNotMatch(workflow, /--shard-count\s+\d|count=\d/);
 
     assert.match(validate, /name: Validate harness assets/);
     assert.match(validate, /needs:\s*\[\s*plan,\s*preflight,\s*tests,\s*macos-installer,\s*release-rehearsal,\s*lint\s*\]/);
@@ -645,12 +649,9 @@ test('CLI exposes the harness help contract', () => {
     assert.match(validate, /verifyCiResults\(plan,/);
     assert.match(validate, /--count \"\$count\"/);
     assert.match(validate, /node scripts\/ci\/verify-test-shards\.js/);
-    assert.match(validate, /if \[ "\$CI_PLAN_MODE" = "selected" \]; then count=1; fi/);
+    assert.match(validate, /count="\$\(node -p '[^']*\.shardCount' "\$plan_file"\)"/);
     assert.match(validate, /name: Download full test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'full'[\s\S]*pattern: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-\*/);
-    assert.match(validate, /name: Download selected test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'selected'[\s\S]*name: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-0[\s\S]*path: \$\{\{ runner\.temp \}\}\/dhpk-test-shards\/dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-0/);
-    assert.match(workflow, /Validate bounded generated companions/);
-    assert.match(workflow, /generatedChecks/);
-    assert.match(workflow, /claude-marketplace\) node scripts\/ci\/gen-claude-marketplace-package\.js --check/);
+    assert.doesNotMatch(workflow, /selected|generatedChecks|packageSurfaces/);
     assert.doesNotMatch(workflow, /claude-profile:|gen-claude-profile-bundles/);
     for (const script of ['check-installer-modules', 'gen-claude-manifest', 'gen-claude-marketplace-package']) {
       const step = new RegExp('      - name: [^\\n]*\\n(?!        if:)        run: node scripts/ci/' + script + '\\.js --check\\n');
@@ -669,10 +670,69 @@ test('CLI exposes the harness help contract', () => {
     );
   });
 
+  function stepBlock(job, name) {
+    const start = job.indexOf(`\n      - name: ${name}\n`);
+    assert.ok(start !== -1, `preflight must define step "${name}"`);
+    const rest = job.slice(start + 1);
+    const next = rest.slice(1).search(/\n      - /);
+    return next === -1 ? rest : rest.slice(0, next + 1);
+  }
+
+  function runStepScript(step, env) {
+    const match = step.match(/\n        run: \|\n([\s\S]*)$/);
+    assert.ok(match, 'step must define a multiline run: | script');
+    const script = match[1].split('\n').map((line) => line.replace(/^          /, '')).join('\n');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ci-step-'));
+    try {
+      const binDir = path.join(tmp, 'bin');
+      const argsFile = path.join(tmp, 'args.txt');
+      fs.mkdirSync(binDir);
+      fs.writeFileSync(path.join(binDir, 'node'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGS_FILE"\n', { mode: 0o755 });
+      const res = spawnSync('bash', ['-e', '-c', script], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${binDir}:${process.env.PATH}`, ARGS_FILE: argsFile, GITHUB_EVENT_NAME: 'pull_request', ...env },
+      });
+      assert.strictEqual(res.status, 0, res.stderr);
+      return fs.readFileSync(argsFile, 'utf8').trimEnd().split('\n');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+
   test('CI forwards bot authorship to the changelog coverage gate', () => {
     const workflow = read('.github/workflows/ci.yml');
     assert.match(workflow, /PR_AUTHOR_TYPE:\s*\$\{\{\s*github\.event\.pull_request\.user\.type\s*\}\}/);
     assert.match(workflow, /if \[ "\$PR_AUTHOR_TYPE" = "Bot" \]; then[\s\S]*?CHANGELOG_ARGS\+=\(--bot-authored\)/);
+  });
+
+  test('Preflight runs doc-routing and agent-guidance in every plan mode and checks commits only for non-bot PRs into develop', () => {
+    const preflight = jobBlock(read('.github/workflows/ci.yml'), 'preflight');
+    const docRouting = stepBlock(preflight, 'Validate doc routing');
+    assert.doesNotMatch(docRouting, /^\s+if:/m);
+    assert.match(docRouting, /\n        run: node scripts\/ci\/validate-doc-routing\.js\b/);
+
+    const guidance = stepBlock(preflight, 'Validate agent guidance');
+    assert.doesNotMatch(guidance, /^\s+if:/m);
+    assert.match(guidance, /BASE_REF:\s*\$\{\{\s*github\.event\.pull_request\.base\.ref\s*\}\}/);
+    assert.match(guidance, /BASE_SHA:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\}\}/);
+    assert.match(guidance, /HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
+    assert.match(guidance, /PR_AUTHOR_TYPE:\s*\$\{\{\s*github\.event\.pull_request\.user\.type\s*\}\}/);
+    assert.doesNotMatch(guidance.slice(guidance.indexOf('\n        run:')), /\$\{\{/);
+
+    const baseSha = 'a'.repeat(40);
+    const headSha = 'b'.repeat(40);
+    assert.deepStrictEqual(
+      runStepScript(guidance, { BASE_REF: 'develop', PR_AUTHOR_TYPE: 'User', BASE_SHA: baseSha, HEAD_SHA: headSha }),
+      ['scripts/ci/validate-agent-guidance.js', '--check-commits', `${baseSha}..${headSha}`]
+    );
+    assert.deepStrictEqual(
+      runStepScript(guidance, { BASE_REF: 'develop', PR_AUTHOR_TYPE: 'Bot', BASE_SHA: baseSha, HEAD_SHA: headSha }),
+      ['scripts/ci/validate-agent-guidance.js']
+    );
+    assert.deepStrictEqual(
+      runStepScript(guidance, { BASE_REF: 'main', PR_AUTHOR_TYPE: 'User', BASE_SHA: baseSha, HEAD_SHA: headSha }),
+      ['scripts/ci/validate-agent-guidance.js']
+    );
   });
 
   test('release invokes the harness facade for the full consumer surface plan', () => {

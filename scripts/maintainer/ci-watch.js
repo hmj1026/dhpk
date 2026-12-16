@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
+const { ghSync, ghAsync } = require('../lib/gh');
 
 const USAGE = 'usage: node scripts/maintainer/verification-run.js ci-watch --repo OWNER/REPO --pr N --head SHA --log ABSFILE [--wait-seconds 180] [--interval-seconds 20]\n';
 
@@ -25,7 +25,7 @@ function validOptions(options) {
 }
 
 function api(endpoint) {
-  const result = spawnSync('gh', ['api', '--method', 'GET', endpoint], {
+  const result = ghSync(['api', '--method', 'GET', endpoint], {
     encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
   });
   if (result.error || result.status !== 0) throw new Error('github-api-error');
@@ -85,7 +85,7 @@ function watchRun(run, options) {
       return;
     }
     // watch 的完整輸出直接附加到檔案，避免緩衝截斷及污染結構化主控台訊息。
-    const child = spawn('gh', ['run', 'watch', String(run.id), '--repo', options.repo, '--exit-status'], {
+    const child = ghAsync(['run', 'watch', String(run.id), '--repo', options.repo, '--exit-status'], {
       stdio: ['ignore', descriptor, descriptor],
     });
     fs.closeSync(descriptor);

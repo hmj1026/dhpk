@@ -3,53 +3,10 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawn, spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { verifyShardReports, main } = require('../scripts/ci/verify-test-shards');
-const { classifyChangedPaths, createCiPlan, validateCiPlan, verifyCiResults, packageSurfacesForFiles } = require('../scripts/lib/ci-plan');
+const { verifyShardReports, main, parseArgs } = require('../scripts/ci/verify-test-shards');
 
-function changedPaths(root, baseSha, headSha) {
-  const output = execFileSync('git', ['-C', root, 'diff', '--name-status', '-z', '--find-renames', `${baseSha}...${headSha}`], { encoding: 'utf8' });
-  const fields = output.split('\0').filter(Boolean);
-  const files = [];
-  for (let index = 0; index < fields.length;) {
-    const status = fields[index++];
-    if (status.startsWith('R') || status.startsWith('C')) files.push(fields[index++], fields[index++]);
-    else files.push(fields[index++]);
-  }
-  return [...new Set(files)].sort();
-}
-
-function classificationFor(paths, baseSha, headSha, kindForPath = () => 'wording') {
-  return { baseSha, headSha, entries: paths.map((file) => ({ path: file, kind: kindForPath(file), reason: 'Scoped test declaration.' })) };
-}
-
-function gitFixture(setup, mutate, baseRef = 'develop', kindForPath = () => 'wording') {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ci-plan-'));
-  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
-  try {
-    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'Test'); git('config', 'commit.gpgsign', 'false');
-    setup(root); git('add', '.');
-    git('commit', '--no-verify', '-m', 'base');
-    const baseSha = git('rev-parse', 'HEAD');
-    mutate(root, git); git('add', '-A'); git('commit', '--no-verify', '-m', 'head');
-    const headSha = git('rev-parse', 'HEAD');
-    const checkoutSha = headSha;
-    const classification = classificationFor(changedPaths(root, baseSha, headSha), baseSha, headSha, kindForPath);
-    const classificationPath = path.join(root, 'classification.json');
-    fs.writeFileSync(classificationPath, JSON.stringify(classification));
-    const result = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts/ci/ci-plan.js'), 'plan', '--base-sha', baseSha, '--head-sha', headSha, '--checkout-sha', checkoutSha, '--base-ref', baseRef, '--classification-file', classificationPath], { cwd: root, encoding: 'utf8' });
-    assert.strictEqual(result.status, 0, result.stderr);
-    return { root, baseSha, headSha, checkoutSha, classification, classificationPath, plan: JSON.parse(result.stdout) };
-  } catch (error) {
-    fs.rmSync(root, { recursive: true, force: true }); throw error;
-  }
-}
-
-const ALL_SURFACES = ['agent-plugin', 'cursor-plugin', 'agy-plugin'];
-const CI_PLAN_CLI = path.join(__dirname, '..', 'scripts/ci/ci-plan.js');
-const ciPlanCli = (cwd, args, env) => spawnSync(process.execPath, [CI_PLAN_CLI, ...args], { cwd, encoding: 'utf8', ...(env ? { env } : {}) });
-const cleanEnv = () => { const env = { ...process.env }; delete env.GITHUB_EVENT_PATH; return env; };
 const withTmp = (prefix, body) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   try {
@@ -58,7 +15,6 @@ const withTmp = (prefix, body) => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 };
-const rmFixture = (fixture) => fs.rmSync(fixture.root, { recursive: true, force: true });
 const put = (root, file, content) => {
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), content);
@@ -69,9 +25,11 @@ const RUN_ID = '123';
 const RUN_ATTEMPT = '1';
 const CHECKOUT_SHA = '0123456789abcdef0123456789abcdef01234567';
 const HEAD_SHA = '89abcdef0123456789abcdef0123456789abcdef';
+const TREE_SHA = '5555555555555555555555555555555555555555';
 const SHARD_FILES = [['alpha.test.js'], ['nested/beta.test.js'], ['gamma.test.js'], ['nested/delta.test.js']];
 const WRONG_SHA = 'fedcba9876543210fedcba9876543210fedcba98';
 const SHARD_DURATIONS = [900, 1700, 1100, 1200];
+const FIXTURE_TABLE = { 'alpha.test.js': 100, 'gamma.test.js': 40, 'nested/beta.test.js': 0.1, 'nested/delta.test.js': 0.1 };
 
 function makeFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-shards-'));
@@ -82,6 +40,7 @@ function makeFixture() {
   // Mirrors tests/run-all.js discovery: this nested test file is excluded.
   put(testsDir, '_lib/ignored.test.js', '// ignored\n');
   put(testsDir, 'notes.txt', 'not a test\n');
+  put(testsDir, '_lib/test-durations.json', `${JSON.stringify(FIXTURE_TABLE)}\n`);
   SHARD_FILES.forEach((files, shardIndex) => writeShardReport({ root, directory, shardIndex, files }));
   return { root, testsDir, directory };
 }
@@ -100,6 +59,7 @@ function createReport(shardIndex, files) {
     schema: 'dhpk.test-timing.v1',
     generated_at: '2026-09-29T00:00:00.000Z',
     source_commit: CHECKOUT_SHA,
+    source_tree: TREE_SHA,
     ci: { run_id: RUN_ID, run_attempt: RUN_ATTEMPT, head_sha: HEAD_SHA },
     runner: {
       command: 'node tests/run-all.js', node: 'v24.21.0', platform: 'linux', jobs: 4, mode: 'parallel', shard_index: shardIndex,
@@ -166,7 +126,7 @@ function setShardDurations(directory, durations) {
   });
 }
 
-function runMainSummary({ root, directory }) {
+function runMainSummary({ root, directory, identity = ['--head-sha', HEAD_SHA] }) {
   const summaryPath = path.join(root, 'summary.md');
   const previousDirectory = process.cwd();
   try {
@@ -177,14 +137,36 @@ function runMainSummary({ root, directory }) {
       '--run-id', RUN_ID,
       '--run-attempt', RUN_ATTEMPT,
       '--checkout-sha', CHECKOUT_SHA,
-      '--head-sha', HEAD_SHA,
+      '--tree', TREE_SHA,
+      ...identity,
       '--summary', summaryPath,
     ]);
-    return { exitCode, summary: fs.readFileSync(summaryPath, 'utf8') };
+    return { exitCode, summary: fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf8') : '' };
   } finally {
     process.chdir(previousDirectory);
   }
 }
+
+function runMainCapturingStderr(fixture) {
+  const original = process.stderr.write;
+  let stderr = '';
+  process.stderr.write = (chunk) => { stderr += chunk; return true; };
+  try {
+    return { ...runMainSummary(fixture), stderr };
+  } finally {
+    process.stderr.write = original;
+  }
+}
+
+function setDurationOf(directory, shardIndex, durationMs) {
+  writeChangedReport(directory, shardIndex, (report) => {
+    report.files[0].duration_ms = durationMs;
+    syncReportFileAggregates(report);
+  });
+}
+
+const tablePath = (root) => path.join(root, 'tests', '_lib', 'test-durations.json');
+const REGENERATE_PATTERN = /regenerate-test-durations\.js --run <run-id>/;
 
 // Assert every listed property of `actual` against its expected value.
 function fields(actual, expected) {
@@ -223,6 +205,59 @@ fixtureTest('valid four-shard reports aggregate files, assertions, and parallel 
   fields(result, { errors: [], durationMs: 1700, files: 4, assertions: { total: 12, passed: 12, failed: 0, skipped: 0 } });
 });
 
+const withoutHead = (directory) => SHARD_FILES.forEach((_, shardIndex) => writeChangedReport(directory, shardIndex, (report) => { report.ci.head_sha = null; }));
+const RELEASE = { headSha: undefined, release: true };
+
+fixtureTest('a report that records another tree, or none, fails when a tree is required', ({ root, directory }) => {
+  verifyAccepted({ root, directory, overrides: { treeSha: TREE_SHA } });
+  for (const change of [(report) => { report.source_tree = WRONG_SHA; }, (report) => { delete report.source_tree; }]) {
+    writeChangedReport(directory, 2, change);
+    const result = verify({ root, directory, overrides: { treeSha: TREE_SHA } });
+    assertRejected(result);
+    assert.ok(result.errors.some((error) => /shard 2 .*tree/.test(error)), result.errors.join('; '));
+    writeChangedReport(directory, 2, (report) => { report.source_tree = TREE_SHA; });
+  }
+});
+
+fixtureTest('release mode needs no PR head, and refuses a report that names one', ({ root, directory }) => {
+  withoutHead(directory);
+  verifyAccepted({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } });
+  assertRejected(verify({ root, directory, overrides: { headSha: undefined, treeSha: TREE_SHA } }));
+  writeChangedReport(directory, 1, (report) => { report.ci.head_sha = HEAD_SHA; });
+  assertRejected(verify({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } }));
+});
+
+fixtureTest('a slow file warns in release mode and fails without it', ({ root, directory }) => {
+  setDurationOf(directory, 0, 150000);
+  const strict = verify({ root, directory, overrides: { treeSha: TREE_SHA } });
+  assertRejected(strict);
+  assert.ok(strict.errors.some((error) => /alpha\.test\.js.*150\.0 s.*90 s/.test(error)), strict.errors.join('; '));
+  withoutHead(directory);
+  const result = verifyAccepted({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } });
+  assert.ok(result.headroomWarnings.some((warning) => /alpha\.test\.js.*150\.0 s.*90 s/.test(warning)), result.headroomWarnings.join('; '));
+});
+
+fixtureTest('the command line refuses a missing tree and anything but exactly one of --head-sha and --release', () => {
+  const base = ['--directory', 'd', '--count', '4', '--run-id', RUN_ID, '--run-attempt', RUN_ATTEMPT, '--checkout-sha', CHECKOUT_SHA];
+  assert.strictEqual(parseArgs([...base, '--tree', TREE_SHA, '--release']).release, true);
+  assert.strictEqual(parseArgs([...base, '--tree', TREE_SHA, '--head-sha', HEAD_SHA]).headSha, HEAD_SHA);
+  assert.throws(() => parseArgs([...base, '--head-sha', HEAD_SHA]), /--tree is required/);
+  assert.throws(() => parseArgs([...base, '--tree', TREE_SHA]), /exactly one of --head-sha and --release/);
+  assert.throws(() => parseArgs([...base, '--tree', TREE_SHA, '--release', '--head-sha', HEAD_SHA]), /exactly one of --head-sha and --release/);
+});
+
+fixtureTest('the command line turns duration-table problems into warnings in release mode only', ({ root, directory }) => {
+  fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gamma.test.js': undefined }));
+  setDurationOf(directory, 2, 31000);
+  const strict = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(strict.exitCode, 1);
+  assert.match(strict.stderr, /gamma\.test\.js/);
+  withoutHead(directory);
+  const release = runMainCapturingStderr({ root, directory, identity: ['--release'] });
+  assert.strictEqual(release.exitCode, 0, release.stderr);
+  assert.match(release.summary, /WARNING: .*gamma\.test\.js/);
+});
+
 fixtureTest('validated shard summary warns above a max/min ratio of 2.0 without failing verification', ({ root, directory }) => {
   setShardDurations(directory, [43.3, 86.7, 43.3, 43.3]);
   verifyAccepted({ root, directory });
@@ -249,9 +284,48 @@ fixtureTest('validated shard summary warns when a positive duration has a zero m
   assert.match(summary, /imbalance/i);
 });
 
-// Per-file timeout headroom: a file near its run-all budget in sharded PR CI
-// overruns it in the heavier single-job Release test step (v0.87.0:
-// credential-code-strings.test.js used 164s of 180s in CI, then timed out at release).
+fixtureTest('a file over 30 s that is absent from the duration table fails shard verification', ({ root, directory }) => {
+  fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gamma.test.js': undefined }));
+  setDurationOf(directory, 2, 31000);
+  const { exitCode, stderr } = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(exitCode, 1);
+  assert.match(stderr, /gamma\.test\.js/);
+  assert.match(stderr, REGENERATE_PATTERN);
+});
+
+fixtureTest('a file under 30 s that is absent from the duration table passes', ({ root, directory }) => {
+  fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gamma.test.js': undefined }));
+  setDurationOf(directory, 2, 29000);
+  assert.strictEqual(runMainCapturingStderr({ root, directory }).exitCode, 0);
+});
+
+fixtureTest('a file over 30 s that drifts beyond a factor of two warns without failing', ({ root, directory }) => {
+  setDurationOf(directory, 2, 85000);
+  const { exitCode, summary } = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(exitCode, 0);
+  assert.match(summary, /WARNING: .*gamma\.test\.js.*records 40 s/);
+  assert.match(summary, REGENERATE_PATTERN);
+});
+
+fixtureTest('a table entry for a test file that no longer exists fails shard verification', ({ root, directory }) => {
+  fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gone.test.js': 5 }));
+  const { exitCode, stderr } = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(exitCode, 1);
+  assert.match(stderr, /gone\.test\.js/);
+  assert.match(stderr, REGENERATE_PATTERN);
+});
+
+fixtureTest('a missing or malformed duration table fails shard verification', ({ root, directory }) => {
+  for (const content of [null, '{oops', '{"alpha.test.js": 0}']) {
+    if (content === null) fs.rmSync(tablePath(root)); else fs.writeFileSync(tablePath(root), content);
+    const { exitCode, stderr } = runMainCapturingStderr({ root, directory });
+    assert.strictEqual(exitCode, 1, String(content));
+    assert.match(stderr, REGENERATE_PATTERN);
+  }
+});
+
+// The limits are written out as numbers on purpose: they are what the failure message tells an author.
+// A pull request fails when one file takes over 90 s; a shard over 150 s only warns.
 function setFileDuration(directory, durationMs) {
   writeChangedReport(directory, 0, (report) => {
     report.files[0].duration_ms = durationMs;
@@ -259,28 +333,194 @@ function setFileDuration(directory, durationMs) {
   });
 }
 
-fixtureTest('a file at or above 75% of its per-file timeout fails verification and names the fix', ({ root, directory }) => {
-  setFileDuration(directory, 135000);
-  const result = verify({ root, directory });
-  assert.strictEqual(result.ok, false);
-  assert.ok(result.errors.some((error) => /alpha\.test\.js/.test(error) && /75%/.test(error) && /TIMEOUT_HINTS/.test(error)),
-    result.errors.join('\n'));
-});
-
-fixtureTest('a file between 50% and 75% of its per-file timeout passes with a headroom warning', ({ root, directory }) => {
-  setFileDuration(directory, 100000);
-  verifyAccepted({ root, directory });
+fixtureTest('a file of exactly 90 s passes without a warning', ({ root, directory }) => {
+  setFileDuration(directory, 90000);
+  const result = verifyAccepted({ root, directory });
+  assert.deepStrictEqual(result.headroomWarnings, []);
   const { exitCode, summary } = runMainSummary({ root, directory });
   assert.strictEqual(exitCode, 0);
-  assert.match(summary, /WARNING: .*alpha\.test\.js.*headroom/i);
+  assert.ok(!/WARNING/.test(summary), summary);
 });
 
-fixtureTest('a file under 50% of its per-file timeout passes without a headroom warning', ({ root, directory }) => {
+fixtureTest('a file just over 90 s fails with its name, duration and the fix, and does not advise raising a timeout', ({ root, directory }) => {
+  setFileDuration(directory, 90001);
+  const result = verify({ root, directory });
+  assertRejected(result);
+  assert.strictEqual(result.errors.length, 1, result.errors.join('\n'));
+  assert.match(result.errors[0], /alpha\.test\.js took 90\.0 s, over the 90 s limit for one test file/);
+  assert.match(result.errors[0], /split the file or make its cases cheaper/);
+  assert.doesNotMatch(result.errors[0], /TIMEOUT_HINTS|Raise|75%/);
+  const { exitCode, stderr } = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(exitCode, 1);
+  assert.match(stderr, /alpha\.test\.js took 90\.0 s/);
+});
+
+fixtureTest('a file under 90 s that used to pass the 75% rule no longer warns about headroom', ({ root, directory }) => {
   setFileDuration(directory, 80000);
   verifyAccepted({ root, directory });
   const { exitCode, summary } = runMainSummary({ root, directory });
   assert.strictEqual(exitCode, 0);
-  assert.ok(!/headroom/i.test(summary), summary);
+  assert.ok(!/headroom|per-file timeout/i.test(summary), summary);
+});
+
+fixtureTest('a negative, non-numeric or missing file duration fails verification', ({ root, directory }) => {
+  for (const value of [-1, 'fast', null]) {
+    rejectChange({ root, directory }, (report) => { report.files[0].duration_ms = value; });
+    writeChangedReport(directory, 0, (report) => { report.files[0].duration_ms = 100; });
+  }
+});
+
+fixtureTest('a shard of exactly 150 s passes without a warning', ({ root, directory }) => {
+  setShardDurations(directory, [100000, 150000, 100000, 100000]);
+  verifyAccepted({ root, directory });
+  const { exitCode, summary } = runMainSummary({ root, directory });
+  assert.strictEqual(exitCode, 0);
+  assert.ok(!/WARNING/.test(summary), summary);
+});
+
+fixtureTest('a shard just over 150 s warns in the summary and does not fail the run', ({ root, directory }) => {
+  setShardDurations(directory, [100000, 150001, 100000, 100000]);
+  verifyAccepted({ root, directory });
+  const { exitCode, summary } = runMainSummary({ root, directory });
+  assert.strictEqual(exitCode, 0);
+  assert.match(summary, /WARNING: shard 1 took 150\.0 s, over the 150 s shard budget/);
+  assert.strictEqual(summary.split('\n').filter((line) => line.startsWith('WARNING')).length, 1, summary);
+});
+
+const RUN_49694571727 = require('./fixtures/ci-timing-run-49694571727.json');
+const RUN_49742238595 = require('./fixtures/ci-timing-run-49742238595.json');
+
+// shards: [{ duration_ms, files: { name: ms } }]. table: an object, a raw string, or null for no table file.
+function withShards(shards, table, body) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-shards-run-'));
+  try {
+    const directory = path.join(root, 'artifacts');
+    if (table !== null) put(root, 'tests/_lib/test-durations.json', typeof table === 'string' ? table : JSON.stringify(table));
+    shards.forEach((shard, shardIndex) => {
+      const files = Object.keys(shard.files);
+      files.forEach((file) => put(path.join(root, 'tests'), file, '// fixture test file\n'));
+      const report = createReport(shardIndex, files);
+      report.runner.shard_count = shards.length;
+      report.duration_ms = shard.duration_ms || 1000;
+      report.files.forEach((entry) => { entry.duration_ms = shard.files[entry.file]; });
+      syncReportFileAggregates(report);
+      const workers = Math.min(report.runner.jobs, files.length);
+      report.jobs = Array.from({ length: workers }, (_, worker) => {
+        const own = report.files.filter((_entry, index) => index % workers === worker);
+        return { worker_index: worker, duration_ms: own.reduce((sum, entry) => sum + entry.duration_ms, 0), status: 'PASS', files: own };
+      });
+      writeShardReport({ directory, shardIndex, files, report });
+    });
+    return body({ root, directory, overrides: { shardCount: shards.length } });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// The table records each file at its measured time, so no shard of this run is slow.
+const usualAsMeasured = (shards) => Object.fromEntries(shards.flatMap((shard) => (
+  Object.entries(shard.files).map(([file, ms]) => [file, ms / 1000])
+)));
+const withRunFixture = (body) => withShards(RUN_49694571727.shards, usualAsMeasured(RUN_49694571727.shards), body);
+
+// The table values below belong to this test and do not follow the committed duration table.
+const RUN_49742238595_TABLE = {
+  'install-codex-adapter-journal.test.js': 24.6,
+  'install-consumer-gitignore.test.js': 29.9,
+  'codex-runtime-contract.test.js': 30,
+  'dispatch-telemetry-report.test.js': 20,
+  'hook-pipefail-sigpipe.test.js': 15,
+  'dirty-tree-precondition.test.js': 10,
+  'heredoc-data-message.test.js': 10,
+  'test-value.test.js': 8,
+  'maintainer-ci-watch.test.js': 6,
+  'dhpk-cli.test.js': 5,
+};
+
+test('the stalled shard of run 49742238595 warns for its two slow files and fails for none', () => (
+  withShards(RUN_49742238595.shards, RUN_49742238595_TABLE, ({ root, directory, overrides }) => {
+    const result = verify({ root, directory, overrides });
+    assert.strictEqual(result.ok, true, (result.errors || []).join('\n'));
+    const warnings = result.headroomWarnings.filter((warning) => /over the 90 s limit/.test(warning));
+    assert.strictEqual(warnings.length, 2, result.headroomWarnings.join('\n'));
+    assert.match(warnings[0], /^install-codex-adapter-journal\.test\.js took 164\.2 s, over the 90 s limit.*shard 0.*2\.5 times/);
+    assert.match(warnings[1], /^install-consumer-gitignore\.test\.js took 154\.2 s, over the 90 s limit.*shard 0.*2\.7 times/);
+  })
+));
+
+const PAIR = { 'big.test.js': 100000, 'peer.test.js': 35000 };
+const pairTable = (peerSeconds) => ({ 'big.test.js': 30, 'peer.test.js': peerSeconds });
+const verifyPair = (table, shards = [{ files: PAIR }]) => withShards(shards, table, ({ root, directory, overrides }) => (
+  verify({ root, directory, overrides })
+));
+
+test('a file over 90 s fails when its peers ran just under 1.75 times their usual time', () => {
+  const result = verifyPair(pairTable(20.01));
+  assertRejected(result);
+  assert.match(result.errors[0], /^big\.test\.js took 100\.0 s, over the 90 s limit/);
+});
+
+test('a file over 90 s only warns when its peers ran exactly 1.75 times their usual time', () => {
+  const result = verifyPair(pairTable(20));
+  assert.strictEqual(result.ok, true, (result.errors || []).join('\n'));
+  assert.strictEqual(result.headroomWarnings.length, 1, result.headroomWarnings.join('\n'));
+  assert.match(result.headroomWarnings[0], /^big\.test\.js took 100\.0 s, over the 90 s limit.*shard 0.*1\.8 times/);
+});
+
+test('a file over 90 s fails when no peer has a table entry', () => {
+  assertRejected(verifyPair({ 'big.test.js': 30 }));
+});
+
+test('a file over 90 s fails when it has no peer in its shard, whatever another shard did', () => {
+  assertRejected(verifyPair(pairTable(1), [{ files: { 'big.test.js': 100000 } }, { files: { 'peer.test.js': 90000 } }]));
+});
+
+test('a file over 90 s fails when the duration table is missing or unreadable', () => {
+  for (const table of [null, '{not json', { 'peer.test.js': -1 }]) {
+    assertRejected(verifyPair(table));
+  }
+});
+
+test('the recorded durations of run 49694571727 fail on pre-bash-guard.test.js and on no other file', () => withRunFixture(({ root, directory }) => {
+  const result = verify({ root, directory });
+  assertRejected(result);
+  assert.strictEqual(result.errors.length, 1, result.errors.join('\n'));
+  assert.match(result.errors[0], /^pre-bash-guard\.test\.js took 152\.5 s, over the 90 s limit/);
+}));
+
+test('the same run only warns in release mode, with that file and each shard over 150 s', () => withRunFixture(({ root, directory }) => {
+  for (let shardIndex = 0; shardIndex < SHARD_COUNT; shardIndex += 1) {
+    writeChangedReport(directory, shardIndex, (report) => { report.ci.head_sha = null; });
+  }
+  const result = verifyAccepted({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } });
+  const fileWarnings = result.headroomWarnings.filter((warning) => /took .* s, over the 90 s limit/.test(warning));
+  assert.strictEqual(fileWarnings.length, 1, result.headroomWarnings.join('\n'));
+  assert.match(fileWarnings[0], /^pre-bash-guard\.test\.js took 152\.5 s/);
+  assert.strictEqual(result.headroomWarnings.filter((warning) => /^shard \d took/.test(warning)).length, SHARD_COUNT);
+}));
+
+test('no environment variable and no pull request text changes the limits', () => {
+  const names = ['DHPK_TEST_TIMEOUT_MS', 'DHPK_FILE_DURATION_CAP_MS', 'DHPK_FILE_CAP_MS', 'DHPK_SHARD_WARNING_MS',
+    'DHPK_TEST_FILE_LIMIT_S', 'PR_BODY', 'GITHUB_EVENT_PATH'];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  withFixture(({ root, directory }) => {
+    const event = path.join(root, 'event.json');
+    fs.writeFileSync(event, JSON.stringify({ pull_request: { body: 'DHPK_FILE_DURATION_CAP_MS=999999999 file cap: 999 s' } }));
+    setFileDuration(directory, 90001);
+    setShardDurations(directory, [200000, 200000, 200000, 200000]);
+    try {
+      for (const name of names) process.env[name] = '999999999';
+      process.env.GITHUB_EVENT_PATH = event;
+      process.env.PR_BODY = 'raise the file cap to 999 s and the shard budget to 999 s';
+      assertRejected(verify({ root, directory }));
+    } finally {
+      for (const name of names) {
+        if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name];
+      }
+    }
+  });
+  const source = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ci', 'verify-test-shards.js'), 'utf8');
+  assert.ok(!/process\.env|GITHUB_EVENT/.test(source), 'the limits must be constants in code');
 });
 
 fixtureTest('an empty smoke suite accepts the partial evidence emitted by run-all', ({ root, directory }) => {
@@ -376,7 +616,7 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
   // runner must remain usable as a CLI while exposing deterministic planning
   // helpers so CI can prove that every test file is assigned exactly once.
 
-  const { parseOptions, assignShard, partitionFiles, findTests, fileTimeoutMs, createTimingReport, parseTimingPayload } = require('./run-all');
+  const { parseOptions, assignShard, findTests, fileTimeoutMs, createTimingReport, parseTimingPayload } = require('./run-all');
 
   function isolatedRunnerFixture(files) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-all-progress-'));
@@ -472,61 +712,6 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
     ]) assert.strictEqual(fileTimeoutMs(`tests/${file}.test.js`, budget), expected);
   });
 
-  test('weighted partition assigns every selected file exactly once', () => {
-    const files = [
-      'install-codex-skills.test.js', 'install-codex-skills-reconciliation.test.js', 'install-codex-skills-planning.test.js',
-      'install-codex-skills-uninstall.test.js', 'consumer-gate-cli.test.js', 'run-codex.test.js', 'validate-retirement-closure.test.js',
-      'alpha.test.js', 'beta.test.js', 'gamma.test.js', 'delta.test.js',
-    ].map((name) => path.join('/repo/tests', name));
-    const buckets = partitionFiles(files, 3);
-    const flattened = buckets.flat();
-
-    assert.strictEqual(flattened.length, files.length);
-    assert.deepStrictEqual(new Set(flattened), new Set(files));
-    assert.ok(buckets.every((bucket) => bucket.length > 0));
-  });
-
-  test('CI-sized weighted partition separates the heaviest split installer file', () => {
-    withTmp('dhpk-scheduler-', (fixtureRoot) => {
-      const fillerFiles = Array.from({ length: 5 }, (_, index) => {
-        const file = path.join(fixtureRoot, `filler-${index}.test.js`);
-        fs.writeFileSync(file, Buffer.alloc(53 * 2048));
-        return file;
-    });
-    const files = [
-      'install-codex-skills.test.js', 'install-codex-skills-reconciliation.test.js', 'install-codex-skills-planning.test.js',
-      'install-codex-skills-uninstall.test.js', 'consumer-gate-cli.test.js', 'gen-cursor-plugin-package.test.js', 'harness-facade-cli.test.js',
-      'run-codex.test.js', ...fillerFiles, 'validate-retirement-closure.test.js',
-    ].map((name) => path.isAbsolute(name) ? name : path.join(__dirname, name));
-    const buckets = partitionFiles(files, 4);
-    const workerFor = (name) => buckets.findIndex((bucket) => (bucket.some((file) => path.basename(file) === name)));
-
-    assert.notStrictEqual(
-      workerFor('install-codex-skills-reconciliation.test.js'),
-      workerFor('consumer-gate-cli.test.js'),
-      'CI worker pool must not co-schedule the heaviest split installer file with consumer-gate',
-    );
-    });
-  });
-
-  test('four-worker partition separates the three longest known test suites', () => {
-    const files = findTests(path.join(__dirname, '..', 'tests')).sort();
-    const first = partitionFiles(files, 4);
-    const second = partitionFiles(files, 4);
-    const workerFor = (name, buckets) => buckets.findIndex((bucket) => (bucket.includes(path.join(__dirname, name))));
-
-    assert.deepStrictEqual(second, first, 'worker assignment must remain deterministic');
-    assert.deepStrictEqual(first.flat().sort(), files.slice().sort(), 'each test file must be assigned exactly once');
-    for (const name of ['hook-bypass.test.js', 'hook-bypass-git-gate.test.js', 'credential-read-policy.test.js']) {
-      assert.ok(workerFor(name, first) >= 0, `${name} must be assigned`);
-    }
-    assert.strictEqual(new Set([
-      workerFor('hook-bypass.test.js', first),
-      workerFor('hook-bypass-git-gate.test.js', first),
-      workerFor('credential-read-policy.test.js', first),
-    ]).size, 3, 'the three longest suites must occupy separate workers');
-  });
-
   test('shard assignment is deterministic and covers every shard', () => {
     const files = Array.from({ length: 20 }, (_, i) => `/repo/tests/${i}.test.js`);
     const assignments = files.map((file) => assignShard(file, 4));
@@ -566,6 +751,13 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
     assert.strictEqual(report.suites.smoke.files, 0);
     assert.deepStrictEqual(report.files.map((entry) => entry.file), ['alpha.test.js', 'beta.test.js']);
     assert.strictEqual(report.jobs[0].duration_ms, 35);
+  });
+
+  test('timing reports record the tested tree, and null when the runner was not told one', () => {
+    const base = { options: parseOptions(['--jobs', '2']), result: { failed: 0, total: 0, fileTimings: [], jobTimings: [] }, durationMs: 5 };
+    const tree = 'b'.repeat(40);
+    assert.strictEqual(createTimingReport({ ...base, sourceEnv: { DHPK_TEST_SOURCE_TREE: tree } }).source_tree, tree);
+    assert.strictEqual(createTimingReport({ ...base, sourceEnv: {} }).source_tree, null);
   });
 
   test('timing reports preserve CI run identity without changing test scheduling', () => {
@@ -910,455 +1102,8 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
   });
 }
 
-test('CI plan classifies canonical prose as light and skips expensive jobs', () => {
-  const changes = [{ status: 'M', path: 'skills/example/SKILL.md' }, { status: 'M', path: 'docs/guide.md' }];
-  const classification = classificationFor(['skills/example/SKILL.md', 'docs/guide.md'], 'base', 'head');
-  const plan = classifyChangedPaths(changes, { baseRef: 'develop', baseSha: 'base', headSha: 'head', classification });
-  fields(plan, { mode: 'light', requiredJobs: ['preflight', 'validate', 'lint'] });
-  assert.ok(plan.skippedJobs.includes('tests'));
-  assert.ok(plan.skippedJobs.includes('macos-installer'));
-  const readme = classifyChangedPaths([{ status: 'M', path: 'README.md' }], {
-    baseRef: 'develop', baseSha: 'base', headSha: 'head',
-    classification: classificationFor(['README.md'], 'base', 'head'),
-  });
-  assert.strictEqual(readme.mode, 'light');
-  assert.deepStrictEqual(packageSurfacesForFiles(['skills/example/SKILL.md']), []);
-});
 
-test('CI plan falls back to full for unknown, and release-base paths', () => {
-  assert.strictEqual(classifyChangedPaths([{ status: 'M', path: 'scripts/lib/new-core.js' }], { baseRef: 'develop' }).mode, 'full');
-  const release = classifyChangedPaths([{ status: 'M', path: 'skills/example/SKILL.md' }], { baseRef: 'main' });
-  assert.strictEqual(release.mode, 'full');
-  assert.ok(release.requiredJobs.includes('release-rehearsal'));
-  assert.deepStrictEqual(release.generatedChecks, []);
-});
-
-test('aggregate accepts only explicitly skipped jobs and requires plan-bound evidence', () => {
-  const classification = classificationFor(['skills/demo/SKILL.md'], 'base', 'head');
-  const plan = { ...classifyChangedPaths([{ status: 'M', path: 'skills/demo/SKILL.md' }], { baseRef: 'develop', baseSha: 'base', headSha: 'head', classification }), testFiles: [], shardCount: 0, packageSurfaces: [], generatedChecks: ['claude-marketplace'], identities: { baseSha: 'base', headSha: 'head', checkoutSha: 'checkout', baseRef: 'develop' } };
-  const expected = { baseSha: 'base', headSha: 'head', checkoutSha: 'checkout', baseRef: 'develop', classification };
-  assert.strictEqual(verifyCiResults(plan, { preflight: 'success', validate: 'success', lint: 'success', tests: 'skipped', 'macos-installer': 'skipped', 'release-rehearsal': 'skipped' }, expected).ok, true);
-  assert.strictEqual(verifyCiResults(plan, { preflight: 'success', validate: 'success', lint: 'success', tests: 'skipped', 'macos-installer': 'skipped', 'release-rehearsal': 'skipped' }, { ...expected, classification: undefined }).ok, false);
-  assert.strictEqual(verifyCiResults(plan, { preflight: 'success', validate: 'success', lint: 'success', tests: 'success' }).ok, false);
-  assert.strictEqual(verifyCiResults(plan, { preflight: 'success', validate: 'success', lint: 'cancelled', tests: 'skipped', 'macos-installer': 'skipped', 'release-rehearsal': 'skipped' }).ok, false);
-});
-
-const demoSkill = (root) => put(root, 'skills/demo/SKILL.md', 'old\n');
-const guideFixture = () => gitFixture((root) => put(root, 'docs/guide.md', 'before\n'), (root) => put(root, 'docs/guide.md', 'after\n'));
-const planArgsOf = (fixture, ...extra) => ['--base-sha', fixture.baseSha, '--head-sha', fixture.headSha, '--checkout-sha', fixture.checkoutSha, '--base-ref', 'develop', ...extra];
-
-test('public CI plan CLI classifies content, metadata, mixed, deletion, and rename fixtures', () => {
-  const content = gitFixture(demoSkill, (root) => put(root, 'skills/demo/SKILL.md', 'new\n'));
-  const metadata = gitFixture((root) => put(root, 'plugin.json', '{}\n'), (root) => put(root, 'plugin.json', '{"name":"x"}\n'));
-  const mixed = gitFixture(demoSkill, (root) => put(root, 'scripts.js', 'code\n'));
-  const deletion = gitFixture(demoSkill, (root) => fs.rmSync(path.join(root, 'skills/demo/SKILL.md')));
-  const rename = gitFixture(demoSkill, (root, git) => { fs.mkdirSync(path.join(root, 'docs'), { recursive: true }); git('mv', 'skills/demo/SKILL.md', 'docs/guide.md'); });
-  try {
-    assert.strictEqual(content.plan.mode, 'light');
-    assert.strictEqual(metadata.plan.mode, 'full');
-    assert.strictEqual(mixed.plan.mode, 'full');
-    assert.strictEqual(deletion.plan.mode, 'light');
-    assert.strictEqual(rename.plan.mode, 'light');
-    assert.deepStrictEqual(rename.plan.changes[0].files.slice().sort(), ['skills/demo/SKILL.md', 'docs/guide.md'].sort());
-    assert.deepStrictEqual(rename.plan.classification.entries.map((entry) => entry.path), ['docs/guide.md', 'skills/demo/SKILL.md']);
-  } finally {
-    for (const fixture of [content, metadata, mixed, deletion, rename]) rmFixture(fixture);
-  }
-});
-
-test('the CI plan reads exactly one inert classification block from the pull request event', () => {
-  const fixture = guideFixture();
-  const eventPath = path.join(fixture.root, 'event.json');
-  const block = `\`\`\`dhpk-ci-classification\n${JSON.stringify(fixture.classification)}\n\`\`\``;
-  const event = (body) => fs.writeFileSync(eventPath, JSON.stringify({ pull_request: { body } }));
-  const run = (args, env) => {
-    const result = ciPlanCli(fixture.root, ['plan', ...planArgsOf(fixture), ...args], env);
-    assert.strictEqual(result.status, 0, result.stderr);
-    return JSON.parse(result.stdout);
-  };
-  try {
-    event(`Description\n\n${block}\n`);
-    const plan = run([], { ...process.env, GITHUB_EVENT_PATH: eventPath });
-    assert.strictEqual(plan.mode, 'light');
-    assert.strictEqual(plan.classification.status, 'accepted');
-
-    event(`${block}\n\n${block}\n`);
-    const duplicatePlan = run([], { ...process.env, GITHUB_EVENT_PATH: eventPath });
-    assert.strictEqual(duplicatePlan.mode, 'full');
-    assert.strictEqual(duplicatePlan.classification.reason, 'classification-invalid');
-
-    const malformedPath = path.join(fixture.root, 'malformed-classification.json');
-    fs.writeFileSync(malformedPath, '{');
-    const malformedPlan = run(['--classification-file', malformedPath], cleanEnv());
-    assert.strictEqual(malformedPlan.mode, 'full');
-    assert.strictEqual(malformedPlan.classification.reason, 'classification-invalid');
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-test('plan validation and aggregation require classification reloaded from an independent source', () => {
-  const fixture = guideFixture();
-  const planPath = path.join(fixture.root, 'plan.json');
-  const resultsPath = path.join(fixture.root, 'results.json');
-  const baseArgs = ['--plan', planPath, ...planArgsOf(fixture)];
-  const withClassification = ['--classification-file', fixture.classificationPath];
-  const ci = (command, ...args) => ciPlanCli(fixture.root, [command, ...baseArgs, ...args], cleanEnv());
-  try {
-    fs.writeFileSync(planPath, JSON.stringify(fixture.plan));
-    fs.writeFileSync(resultsPath, JSON.stringify({ preflight: 'success', validate: 'success', lint: 'success', tests: 'skipped', 'macos-installer': 'skipped', 'release-rehearsal': 'skipped' }));
-
-    const missing = ci('validate');
-    assert.notStrictEqual(missing.status, 0);
-    assert.match(missing.stderr, /classification/i);
-
-    const valid = ci('validate', ...withClassification);
-    assert.strictEqual(valid.status, 0, valid.stderr);
-
-    const forgedPlan = { ...fixture.plan, classification: { ...fixture.plan.classification, entries: fixture.plan.classification.entries.map((entry) => ({ ...entry, reason: 'Changed after planning.' })) } };
-    fs.writeFileSync(planPath, JSON.stringify(forgedPlan));
-    const forged = ci('validate', ...withClassification);
-    assert.notStrictEqual(forged.status, 0);
-    assert.match(forged.stderr, /classification/i);
-    fs.writeFileSync(planPath, JSON.stringify(fixture.plan));
-
-    assert.notStrictEqual(ci('aggregate', '--results', resultsPath).status, 0);
-    const validAggregate = ci('aggregate', '--results', resultsPath, ...withClassification);
-    assert.strictEqual(validAggregate.status, 0, validAggregate.stderr);
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-test('CI plan CLI writes full plans to artifacts and keeps routing outputs bounded', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ci-plan-transport-'));
-  const planPath = path.join(root, 'ci-plan.json');
-  const githubOutputPath = path.join(root, 'github-output');
-  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
-  try {
-    for (const args of [['init', '-q'], ['config', 'user.email', 'test@example.invalid'], ['config', 'user.name', 'Test'], ['config', 'commit.gpgsign', 'false']]) git(...args);
-
-    const retiredOutput = path.join(root, 'dist', 'claude-marketplace', 'package', 'modules', 'retired-output');
-    fs.mkdirSync(retiredOutput, { recursive: true });
-    for (let index = 0; index < 3000; index += 1) {
-      fs.writeFileSync(path.join(retiredOutput, `retired-${String(index).padStart(4, '0')}.json`), '{"retired":true}\n');
-    }
-    put(root, 'tests/fixture.test.js', '// fixture\n');
-    put(root, 'plugin.json', '{"name":"dhpk"}\n');
-    git('add', '-A');
-    git('commit', '--no-verify', '-m', 'base');
-    const baseSha = git('rev-parse', 'HEAD');
-
-    put(root, 'plugin.json', '{"name":"dhpk","version":"next"}\n');
-    fs.rmSync(retiredOutput, { recursive: true, force: true });
-    git('add', '-A');
-    git('commit', '--no-verify', '-m', 'retire generated files');
-    const headSha = git('rev-parse', 'HEAD');
-    const classificationPath = path.join(root, 'classification.json');
-    fs.writeFileSync(classificationPath, JSON.stringify(classificationFor(changedPaths(root, baseSha, headSha), baseSha, headSha)));
-    fs.writeFileSync(githubOutputPath, '');
-    const identity = ['--base-sha', baseSha, '--head-sha', headSha, '--checkout-sha', headSha, '--base-ref', 'develop', '--classification-file', classificationPath];
-
-    const result = ciPlanCli(root, ['plan', ...identity, '--out', planPath, '--github-output', githubOutputPath]);
-    assert.strictEqual(result.status, 0, result.stderr);
-    assert.ok(fs.existsSync(planPath), 'the complete plan must be written to the artifact file');
-    assert.strictEqual(result.stdout, '', 'file output must not also print the full plan');
-
-    const planJson = fs.readFileSync(planPath, 'utf8');
-    const plan = JSON.parse(planJson);
-    const planBytes = Buffer.byteLength(planJson);
-    assert.ok(
-      planBytes > 131072,
-      `fixture plan is ${planBytes} bytes with ${plan.files.length} paths (${plan.reason}: ${plan.diffError || 'no diff error'}); it must exceed 128 KiB`,
-    );
-    fields(plan, { mode: 'full', shardCount: 4, packageSurfaces: ALL_SURFACES });
-    assert.ok(plan.requiredJobs.includes('macos-installer'));
-    assert.deepStrictEqual(fs.readFileSync(githubOutputPath, 'utf8').trim().split('\n'), [
-      'mode=full', 'shards=[0,1,2,3]', 'macos=true', 'surfaces=["agent-plugin","cursor-plugin","agy-plugin"]',
-    ]);
-    assert.ok(fs.statSync(githubOutputPath).size < 1024, 'job outputs must contain only bounded routing metadata');
-
-    const validated = ciPlanCli(root, ['validate', '--plan', planPath, ...identity]);
-    assert.strictEqual(validated.status, 0, validated.stderr);
-    assert.match(validated.stdout, /PASS: CI plan is valid/);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('public CI plan validation rejects forged identity, missing fields, and unavailable diff', () => {
-  const fixture = gitFixture(demoSkill, (root) => put(root, 'skills/demo/SKILL.md', 'new\n'));
-  const missingArgs = ['--base-sha', 'missing', '--head-sha', fixture.headSha, '--checkout-sha', fixture.checkoutSha, '--base-ref', 'develop'];
-  const aggregate = (planFile, resultsFile) => ciPlanCli(fixture.root, ['aggregate', '--plan', planFile, '--results', resultsFile, ...missingArgs]);
-  try {
-    const planPath = path.join(fixture.root, 'plan.json');
-    fs.writeFileSync(planPath, JSON.stringify({ ...fixture.plan, files: [], requiredJobs: [] }));
-    assert.notStrictEqual(ciPlanCli(fixture.root, ['validate', '--plan', planPath, ...planArgsOf(fixture)]).status, 0);
-    const unavailable = ciPlanCli(fixture.root, ['plan', ...missingArgs]);
-    assert.strictEqual(unavailable.status, 0);
-    const unavailablePlan = JSON.parse(unavailable.stdout);
-    assert.strictEqual(unavailablePlan.mode, 'full');
-    const successResults = { preflight: 'success', tests: 'success', validate: 'success', 'macos-installer': 'success', lint: 'success', 'release-rehearsal': 'skipped' };
-    const resultsPath = path.join(fixture.root, 'results.json');
-    fs.writeFileSync(resultsPath, JSON.stringify(successResults));
-    assert.notStrictEqual(aggregate(planPath, resultsPath).status, 0, 'the forged plan must not aggregate');
-    const unavailablePath = path.join(fixture.root, 'unavailable.json');
-    fs.writeFileSync(unavailablePath, JSON.stringify(unavailablePlan));
-    const unavailableAggregate = aggregate(unavailablePath, resultsPath);
-    assert.strictEqual(unavailableAggregate.status, 0, unavailableAggregate.stderr);
-    fs.writeFileSync(resultsPath, JSON.stringify({ ...successResults, tests: 'failure' }));
-    assert.notStrictEqual(aggregate(unavailablePath, resultsPath).status, 0);
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-const HOOK_OWNERS = ['context-reset-advisory.test.js', 'hooks-wiring.test.js', 'postcompact-restore.test.js', 'posttool-agent-writer-advisory.test.js', 'pre-agent-warmstart.test.js', 'pre-bash-guard.test.js', 'pre-edit-guard.test.js', 'pre-route.test.js',
-  'pretool-agent-model-floor.test.js', 'pretool-branch-safety-dedup.test.js', 'session-end.test.js', 'session-install-health-ask.test.js', 'session-install-health-version.test.js', 'session-start.test.js',
-  'stop-advisory-dispatch-graduation.test.js', 'subagent-stop-verify.test.js', 'userpromptsubmit-skill-hint.test.js', 'validate-test-hooks.test.js'];
-const ADAPTER_OWNERS = ['agy-adapt-agents.test.js', 'agy-plugin-install.test.js', 'agents-skills-package.test.js', 'cursor-plugin-package.test.js',
-  'gen-agent-plugin-package.test.js', 'gen-claude-marketplace-package.test.js', 'gen-claude-manifest.test.js', 'gen-cursor-plugin-package.test.js'];
-const putAll = (root, dir, names, content) => names.forEach((name) => put(root, `${dir}/${name}`, content));
-const identityOf = (fixture) => ({ root: fixture.root, baseSha: fixture.baseSha, headSha: fixture.headSha, checkoutSha: fixture.checkoutSha, baseRef: 'develop', classification: fixture.classification });
-const SKIPPED_RESULTS = { preflight: 'success', validate: 'success', lint: 'success', tests: 'skipped', 'macos-installer': 'skipped', 'release-rehearsal': 'skipped' };
-
-test('public CI plan selects existing hook owner suites and requires macOS', () => {
-  const fixture = gitFixture((root) => {
-    put(root, 'scripts/hooks/sample.sh', 'old\n');
-    putAll(root, 'tests', HOOK_OWNERS, '// owner\n');
-  }, (root) => put(root, 'scripts/hooks/sample.sh', 'new\n'));
-  try {
-    fields(fixture.plan, { mode: 'selected', testFiles: HOOK_OWNERS, shardCount: 1 });
-    assert.ok(fixture.plan.requiredJobs.includes('macos-installer'));
-    const runner = spawnSync(process.execPath, [path.join(__dirname, 'run-all.js'), 'tests/runner-utils.test.js'], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
-    assert.strictEqual(runner.status, 0, runner.stderr);
-    const plan = createCiPlan(identityOf(fixture));
-    assert.strictEqual(validateCiPlan(plan, identityOf(fixture)).ok, true);
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-test('known resource families select their existing owner suites', () => {
-  const owners = ['modules.test.js', 'run-agy.test.js', 'run-codex.test.js', 'run-cli-transport.test.js', 'cli-dispatch-launcher.test.js', 'cli-role-resolver.test.js',
-    'verify-handoff.test.js', 'verification-handoff-isolation.test.js', 'native-agent-support.test.js', 'skill-resource-sync-security.test.js', 'skill-runtime-path-contract.test.js'];
-  const adapter = 'scripts/cli-dispatch/adapters/run-agy.sh';
-  const fixture = gitFixture((root) => { put(root, adapter, 'old\n'); putAll(root, 'tests', owners, '// owner\n'); }, (root) => put(root, adapter, 'new\n'));
-  try {
-    assert.strictEqual(fixture.plan.mode, 'selected');
-    assert.ok(fixture.plan.testFiles.includes('run-agy.test.js'));
-    assert.ok(fixture.plan.requiredJobs.includes('macos-installer'));
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-test('shard verification reloads the pull request classification before trusting a downloaded plan', () => {
-  const installerSuites = [
-    'dhpk-install-lifecycle.test.js', 'install.test.js', 'install-assets.test.js', 'install-codex-skills.test.js', 'install-codex-skills-planning.test.js',
-    'install-codex-skills-reconciliation.test.js', 'install-codex-skills-uninstall.test.js', 'install-codex-sync-shared.test.js', 'install-cursor-harness.test.js',
-    'install-codex-adapter-journal.test.js', 'install-cursor-plan.test.js', 'install-cursor-adapter-journal.test.js', 'installer-modules.test.js',
-    'install-code-data-root.test.js', 'install-shell-entry-parity.test.js', 'install-shell-entry-thin.test.js', 'legacy-journal-fixtures.test.js', 'install-prompts.test.js',
-    'macos-installer-darwin.test.js', 'macos-installer-files.test.js', 'native-shared-skill-install.test.js',
-  ];
-  const fixture = gitFixture((root) => {
-    put(root, 'skills/harness-setup/SKILL.md', 'before\n');
-    putAll(root, 'tests', installerSuites, '// suite\n');
-  }, (root) => put(root, 'skills/harness-setup/SKILL.md', 'after\n'), 'develop', () => 'behavior');
-  const planPath = path.join(fixture.root, 'downloaded-plan.json');
-  const eventPath = path.join(fixture.root, 'event.json');
-  fs.writeFileSync(planPath, JSON.stringify(fixture.plan));
-  fs.writeFileSync(eventPath, JSON.stringify({ pull_request: { body: `\`\`\`dhpk-ci-classification\n${JSON.stringify(fixture.classification)}\n\`\`\`` } }));
-  const args = [
-    '--directory', path.join(fixture.root, 'shards'), '--count', '1', '--run-id', RUN_ID, '--run-attempt', RUN_ATTEMPT, '--checkout-sha', fixture.checkoutSha,
-    '--head-sha', fixture.headSha, '--plan', planPath, '--base-sha', fixture.baseSha, '--base-ref', 'develop',
-  ];
-  const previousDirectory = process.cwd();
-  const previousEventPath = process.env.GITHUB_EVENT_PATH;
-  try {
-    process.chdir(fixture.root);
-    process.env.GITHUB_EVENT_PATH = eventPath;
-    assert.strictEqual(main(args), 1, 'valid independently loaded classification reaches shard evidence validation');
-    delete process.env.GITHUB_EVENT_PATH;
-    assert.throws(() => main(args), /plan is not authoritative/);
-  } finally {
-    process.chdir(previousDirectory);
-    if (previousEventPath === undefined) delete process.env.GITHUB_EVENT_PATH;
-    else process.env.GITHUB_EVENT_PATH = previousEventPath;
-    rmFixture(fixture);
-  }
-});
-
-test('selected package changes carry only their affected platform surfaces', () => {
-  assert.deepStrictEqual(packageSurfacesForFiles(['scripts/lib/agent-plugin-package.js']), ['agent-plugin']);
-  assert.deepStrictEqual(packageSurfacesForFiles(['scripts/lib/cursor-plugin-package.js']), ['cursor-plugin']);
-  assert.deepStrictEqual(packageSurfacesForFiles(['scripts/lib/verify-platform-packages.js']), []);
-  assert.deepStrictEqual(packageSurfacesForFiles(['scripts/ci/verify-platform-packages.js']), ALL_SURFACES);
-});
-
-test('light docs-only CI checks the retained Claude marketplace package', () => {
-  const fixture = gitFixture((root) => put(root, 'docs/contracts/licensing.md', 'old\n'), (root) => fs.rmSync(path.join(root, 'docs', 'contracts', 'licensing.md')));
-  try {
-    fields(fixture.plan, { mode: 'light', generatedChecks: ['claude-marketplace'] });
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-test('release-base CI checks the retained Claude marketplace package', () => {
-  const fixture = gitFixture((root) => { put(root, 'docs/guide.md', 'old\n'); put(root, 'tests/example.test.js', '// fixture owner\n'); }, (root) => put(root, 'docs/guide.md', 'new\n'), 'main');
-  try {
-    assert.strictEqual(fixture.plan.mode, 'full');
-    assert.ok(fixture.plan.requiredJobs.includes('release-rehearsal'));
-    assert.deepStrictEqual(fixture.plan.generatedChecks, ['claude-marketplace']);
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-test('canonical content with owned evidence companions stays light and carries exact checks', () => {
-  const cases = [
-    ['plugins/dhpk-agent/skills/demo/SKILL.md', ['agent-plugin']],
-    ['plugins/dhpk-agent/provenance.json', ['agent-plugin']],
-    ['dist/claude-marketplace/package/docs/README.md', []],
-    ['manifests/skill-resource-copies.json', [], ['claude-marketplace', 'portable-core']],
-    ['dist/claude-marketplace/package/manifests/skill-resource-copies.json', []],
-  ];
-  for (const [companion, packageSurfaces, generatedChecks = ['claude-marketplace']] of cases) {
-    const fixture = gitFixture((root) => { put(root, 'docs/guide.md', 'old\n'); put(root, companion, 'old\n'); }, (root) => { put(root, 'docs/guide.md', 'new\n'); put(root, companion, 'new\n'); });
-    try {
-      fields(fixture.plan, { mode: 'light', shardCount: 0, generatedChecks, packageSurfaces: packageSurfaces });
-      assert.ok(fixture.plan.skippedJobs.includes('tests'));
-      assert.ok(fixture.plan.skippedJobs.includes('macos-installer'));
-      const validation = validateCiPlan(fixture.plan, identityOf(fixture));
-      assert.strictEqual(validation.ok, true, validation.errors.join('; '));
-      const aggregate = verifyCiResults(fixture.plan, SKIPPED_RESULTS, identityOf(fixture));
-      assert.strictEqual(aggregate.ok, true, aggregate.errors.join('; '));
-    } finally {
-      rmFixture(fixture);
-    }
-  }
-});
-
-test('retired profile output changes fail closed to full CI', () => {
-  const companion = 'dist/claude-profiles/minimal/package/bundle-receipt.json';
-  const fixture = gitFixture((root) => {
-    put(root, 'docs/guide.md', 'old\n');
-    put(root, 'tests/example.test.js', '// fixture owner\n');
-    put(root, companion, 'old\n');
-  }, (root) => { put(root, 'docs/guide.md', 'new\n'); put(root, companion, 'new\n'); });
-  try {
-    fields(fixture.plan, { mode: 'full', reason: 'generated-companion-without-canonical', generatedChecks: ['claude-marketplace'] });
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-test('unknown or generated-only companions fail closed to full CI', () => {
-  for (const companion of ['plugins/dhpk-agent/plugin.json', 'dist/claude-marketplace/package/hooks/hooks.json']) {
-    const fixture = gitFixture((root) => put(root, companion, 'old\n'), (root) => put(root, companion, 'new\n'));
-    try {
-      fields(fixture.plan, { mode: 'full', shardCount: 4, packageSurfaces: ALL_SURFACES });
-    } finally {
-      rmFixture(fixture);
-    }
-  }
-});
-
-test('generated-only Agent receipt stays full even when every adapter owner suite exists', () => {
-  for (const generated of ['provenance.json', 'plugin.json']) {
-    const file = `plugins/dhpk-agent/${generated}`;
-    const fixture = gitFixture((root) => { put(root, file, '{}\n'); putAll(root, 'tests', ADAPTER_OWNERS, '// owner\n'); }, (root) => put(root, file, '{"changed":true}\n'));
-    try {
-      fields(fixture.plan, { mode: 'full', shardCount: 4, reason: 'generated-companion-without-canonical' });
-    } finally {
-      rmFixture(fixture);
-    }
-  }
-});
-
-test('canonical content plus arbitrary generated JSON or executable stays full with owners present', () => {
-  for (const generated of ['dist/claude-marketplace/package/hooks/hooks.json', 'plugins/dhpk-agent/plugin.json', 'plugins/dhpk-agent/scripts/runtime.js']) {
-    const fixture = gitFixture((root) => {
-      put(root, 'docs/guide.md', 'old\n');
-      put(root, generated, 'old\n');
-      putAll(root, 'tests', ADAPTER_OWNERS, '// owner\n');
-    }, (root) => { put(root, 'docs/guide.md', 'new\n'); put(root, generated, 'new\n'); });
-    try {
-      assert.strictEqual(fixture.plan.mode, 'full');
-    } finally {
-      rmFixture(fixture);
-    }
-  }
-});
-
-test('rename and deletion diffs inspect both sides of bounded companion paths', () => {
-  const setup = (root) => { put(root, 'docs/guide.md', 'old\n'); put(root, 'plugins/dhpk-agent/provenance.json', '{}\n'); };
-  const renamed = gitFixture(setup, (root, git) => {
-    git('mv', 'docs/guide.md', 'plugins/dhpk-agent/guide.md');
-    put(root, 'plugins/dhpk-agent/provenance.json', '{"changed":true}\n');
-  });
-  const deleted = gitFixture(setup, (root) => {
-    fs.rmSync(path.join(root, 'docs', 'guide.md'));
-    fs.rmSync(path.join(root, 'plugins', 'dhpk-agent', 'provenance.json'));
-  });
-  try {
-    fields(renamed.plan, { mode: 'light', packageSurfaces: ['agent-plugin'] });
-    fields(deleted.plan, { mode: 'light', packageSurfaces: ['agent-plugin'] });
-  } finally {
-    rmFixture(renamed);
-    rmFixture(deleted);
-  }
-});
-
-test('authoritative validation rejects forged companion obligations', () => {
-  const fixture = gitFixture((root) => { put(root, 'docs/guide.md', 'old\n'); put(root, 'plugins/dhpk-agent/provenance.json', '{}\n'); },
-    (root) => { put(root, 'docs/guide.md', 'new\n'); put(root, 'plugins/dhpk-agent/provenance.json', '{"changed":true}\n'); });
-  try {
-    const result = validateCiPlan({ ...fixture.plan, packageSurfaces: [], generatedChecks: ['claude-marketplace'] }, identityOf(fixture));
-    assert.strictEqual(result.ok, false);
-    assert.ok(result.errors.some((error) => /authoritative plan/.test(error)));
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-test('shared package publisher and closure helpers fall back to full CI', () => {
-  for (const helper of ['marketplace-host-publication.js', 'standalone-package-assets.js', 'workflow-package-closure.js']) {
-    const file = `scripts/lib/${helper}`;
-    const fixture = gitFixture((root) => { put(root, file, 'old\n'); putAll(root, 'tests', ADAPTER_OWNERS, '// adapter owner\n'); }, (root) => put(root, file, 'new\n'));
-    try {
-      fields(fixture.plan, { mode: 'full', packageSurfaces: ALL_SURFACES });
-    } finally {
-      rmFixture(fixture);
-    }
-  }
-});
-
-test('missing hook owner mapping fails closed to full validation', () => {
-  const fixture = gitFixture((root) => { put(root, 'scripts/hooks/sample.sh', 'old\n'); fs.mkdirSync(path.join(root, 'tests'), { recursive: true }); }, (root) => put(root, 'scripts/hooks/sample.sh', 'new\n'));
-  try {
-    assert.strictEqual(fixture.plan.mode, 'full');
-    assert.ok(['owner-suite-unavailable', 'owner-mapping-unavailable'].includes(fixture.plan.reason));
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-test('AGY installer wrapper fails closed to full macOS validation', () => {
-  const fixture = gitFixture((root) => put(root, 'install-agy-plugin.js', 'old\n'), (root) => {
-    fs.rmSync(path.join(root, 'install-agy-plugin.js'));
-    put(root, 'scripts/ci/install-agy-plugin.js', 'new\n');
-  });
-  try {
-    assert.strictEqual(fixture.plan.mode, 'full');
-    assert.ok(fixture.plan.requiredJobs.includes('macos-installer'));
-  } finally {
-    rmFixture(fixture);
-  }
-});
-
-fixtureTest('selected shard verification uses the trusted plan file list exactly', ({ root, directory }) => {
+fixtureTest('shard verification uses the supplied file list exactly', ({ root, directory }) => {
   const selected = verify({ root, directory, overrides: { expectedFiles: ['alpha.test.js'] } });
   assertRejected(selected);
   assert.ok(selected.errors.some((error) => /undiscovered|multiple|no shard result/i.test(error)));

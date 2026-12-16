@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { ghSync } = require('../lib/gh');
 
 const HELP = `usage: node scripts/maintainer/check-agent-brief.js (--file PATH | --repo OWNER/REPO --issue N) [--root DIR]
 
@@ -136,6 +137,8 @@ function checkCategory(fields) {
   return [`Category: "${field.inline}" is not bug or enhancement; use one of those two words`];
 }
 
+const SYSTEM_ROOTS = /^\/(?:bin|sbin|usr|etc|opt|var|tmp|home|dev|proc|lib)\//;
+
 function checkEvidence(field, { rejectDocs = false } = {}) {
   if (!field) return [];
   const bullets = fieldBullets(field);
@@ -149,7 +152,8 @@ function checkEvidence(field, { rejectDocs = false } = {}) {
       const spans = [...evidence.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim()).filter(Boolean);
       const namesDocs = /\b(?:Context7|docs)\b/i.test(bullet);
       if ((spans.length || namesDocs) && spans.every((span) =>
-        /^https?:\/\/\S+$/i.test(span) || (namesDocs && /^(?:docs|Context7|\/[\w.-]+\/[\w.-]+)$/i.test(span)))) {
+        /^https?:\/\/\S+$/i.test(span) || (namesDocs && (/^(?:docs|Context7)$/i.test(span)
+          || (/^\/[\w.-]+\/[\w.-]+$/.test(span) && !SYSTEM_ROOTS.test(span)))))) {
         return [`${prefix}: run the command on the pinned version and paste it with the result`];
       }
     }
@@ -393,7 +397,7 @@ function fetchComments(repo, issue) {
   const comments = [];
   for (let page = 1; page <= 50; page += 1) {
     const args = ['api', '--method', 'GET', `repos/${repo}/issues/${issue}/comments?per_page=100&page=${page}`];
-    const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const result = ghSync(args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     if (result.error || result.status !== 0) {
       throw new OperationalError(`gh failed: ${result.error ? result.error.message : (result.stderr || 'nonzero status').trim()}`);
     }

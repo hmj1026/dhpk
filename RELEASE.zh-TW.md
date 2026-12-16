@@ -62,6 +62,11 @@ Release PR 上的 `release-rehearsal` CI job 不是第四次 proof。它提前�
 本身的驗證腳本與 consumer gate，讓過去要等 immutable tag 建立後才會出現的失敗，在
 merge 前就浮現。
 
+Tag job 不會對同一個 tree 重跑已通過的測試。`scripts/release/full-suite-evidence.js`
+判斷 release PR 的 Full-Suite Evidence 是否涵蓋被 tag 的 commit；不涵蓋時會回報
+一個具名原因，Release workflow 改以 shard 執行測試
+（[ADR-0056](docs/adr/0056-accept-the-release-pr-full-suite-evidence-at-the-tag.md)）。
+
 最終模型會移除 `develop` 與 `main` push runs；其理由記錄於
 [ADR-0021](docs/adr/0021-three-proof-release-model.md)。在分階段 rollout 期間，
 會先確認 repository 的 `main` ruleset（要求 pull-request check）有效，再由後續
@@ -119,7 +124,7 @@ node scripts/release/prepare-release.js check --version X.Y.Z
 ```
 
 這裡不在本地跑全套測試。它不屬於三次 proof：release PR CI 在 merge 前會跑，
-publish runner 的 pre-tag gate 也會再跑一次。需要時，可以在乾淨的 checkout 上用
+publish runner 的 pre-tag gate 只在該證據未被接受時才會跑。需要時，可以在乾淨的 checkout 上用
 `bash scripts/release/release-verify.sh --mode dry-run --out-dir <dir>` 預先演練
 tag 才會執行的路徑。本地 harness preflight 遇到下列情況會回報 `BLOCKED`：
 

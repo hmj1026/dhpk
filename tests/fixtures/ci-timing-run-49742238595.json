@@ -1,0 +1,21 @@
+{
+  "run": "49742238595",
+  "note": "Per-file durations in ms of shard 7 of 12 of CI run 49742238595, files under 5 s left out. duration_ms is the shard wall time.",
+  "shards": [
+    {
+      "duration_ms": 244421,
+      "files": {
+        "codex-runtime-contract.test.js": 66729,
+        "dirty-tree-precondition.test.js": 16627,
+        "dispatch-telemetry-report.test.js": 30936,
+        "dhpk-cli.test.js": 6826,
+        "heredoc-data-message.test.js": 15294,
+        "hook-pipefail-sigpipe.test.js": 22973,
+        "install-codex-adapter-journal.test.js": 164215,
+        "install-consumer-gitignore.test.js": 154205,
+        "maintainer-ci-watch.test.js": 8292,
+        "test-value.test.js": 11797
+      }
+    }
+  ]
+}

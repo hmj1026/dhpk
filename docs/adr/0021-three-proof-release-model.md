@@ -74,7 +74,10 @@ pre-tag gate succeeds.
 Rejected. The alternative saves two to three minutes, but introduces an
 evidence-verification mechanism and therefore more contract surface to go
 wrong. The local gate remains the simpler and more trustworthy proof before
-the irreversible tag operation.
+the irreversible tag operation. (Later updated for `repository-tests` by the
+issue #2039 addendum in
+[ADR-0056](0056-accept-the-release-pr-full-suite-evidence-at-the-tag.md);
+changelog, parity, OpenSpec and `PACKAGE` checks still run locally.)
 
 ## Addendum (2026-09-24): release rehearsal and local deduplication
 
@@ -110,6 +113,15 @@ unchanged. The addendum adds:
   the release PR is removed from RELEASE.md. It had no proof authority; the
   local pre-tag gate remains the local proof.
 
+## Addendum (2026-12-16): the tag job's suite run
+
+[ADR-0056](0056-accept-the-release-pr-full-suite-evidence-at-the-tag.md)
+replaces the tag job's unconditional suite run: the job takes the release PR's
+Full-Suite Evidence when it covers the tagged commit and runs the suite in
+shards otherwise. The three proofs and the local gate are unchanged here,
+including the rejection above of CI-evidence lookup for the local gate.
+
 ## Related decisions
 
+- [ADR-0056 — Accept the release PR's Full-Suite Evidence at the tag](0056-accept-the-release-pr-full-suite-evidence-at-the-tag.md)
 - [ADR-0004 — Direct develop-to-main release flow](0004-direct-develop-main-release-flow.md)

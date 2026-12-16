@@ -20,8 +20,20 @@ const RECOVERY_WORKFLOW = path.join(ROOT, '.github/workflows/ci-runner-recovery.
 const CI_WORKFLOW = path.join(ROOT, '.github/workflows/ci.yml');
 const CI_PLAN_CLI = path.join(ROOT, 'scripts/ci/ci-plan.js');
 const RUN_ID = 47132669573;
-const HEAD_SHA = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
-const BASE_SHA = execFileSync('git', ['rev-parse', 'HEAD^'], { cwd: ROOT, encoding: 'utf8' }).trim();
+
+// The plan needs two real commits; a throwaway repository supplies them, so a shallow or merge-commit
+// checkout (CI) behaves like a local one.
+const PLAN_REPOSITORY = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ci-runner-plan-'));
+process.on('exit', () => fs.rmSync(PLAN_REPOSITORY, { recursive: true, force: true }));
+const planGit = (...args) => execFileSync('git', ['-C', PLAN_REPOSITORY, ...args], { encoding: 'utf8' }).trim();
+planGit('init', '-q');
+planGit('config', 'user.email', 'test@example.invalid');
+planGit('config', 'user.name', 'Test');
+planGit('config', 'commit.gpgsign', 'false');
+planGit('commit', '--allow-empty', '--no-verify', '-qm', 'base');
+const BASE_SHA = planGit('rev-parse', 'HEAD');
+planGit('commit', '--allow-empty', '--no-verify', '-qm', 'head');
+const HEAD_SHA = planGit('rev-parse', 'HEAD');
 
 function runFixture(overrides = {}) {
   return {
@@ -75,7 +87,7 @@ function recoveryDecision({ run = runFixture(), jobs = [cancelledWithoutRunner()
 
 function fullPlan() {
   return createCiPlan({
-    root: ROOT,
+    root: PLAN_REPOSITORY,
     baseSha: BASE_SHA,
     headSha: HEAD_SHA,
     checkoutSha: HEAD_SHA,
@@ -342,7 +354,6 @@ test('ci-plan aggregate CLI prints the runner error class and full-run rerun com
       plan: path.join(directory, 'plan.json'),
       results: path.join(directory, 'results.json'),
       runnerEvidence: path.join(directory, 'runner-evidence.json'),
-      classification: path.join(directory, 'classification.json'),
     };
     fs.writeFileSync(paths.plan, JSON.stringify(plan));
     fs.writeFileSync(paths.results, JSON.stringify({
@@ -354,18 +365,16 @@ test('ci-plan aggregate CLI prints the runner error class and full-run rerun com
       superseded: false,
       jobs: { 'macos-installer': projectJobEvidence(cancelledWithoutRunner()) },
     }));
-    fs.writeFileSync(paths.classification, 'null');
     const result = spawnSync(process.execPath, [
       CI_PLAN_CLI, 'aggregate',
       '--plan', paths.plan,
       '--results', paths.results,
       '--runner-evidence', paths.runnerEvidence,
-      '--classification-file', paths.classification,
       '--base-sha', plan.identities.baseSha,
       '--head-sha', plan.identities.headSha,
       '--checkout-sha', plan.identities.checkoutSha,
       '--base-ref', plan.identities.baseRef,
-    ], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, GITHUB_EVENT_PATH: '' } });
+    ], { cwd: PLAN_REPOSITORY, encoding: 'utf8', env: { ...process.env, GITHUB_EVENT_PATH: '' } });
     assert.strictEqual(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stderr, /RUNNER_NEVER_STARTED/);
     assert.match(result.stderr, new RegExp(`gh run rerun ${RUN_ID}`));

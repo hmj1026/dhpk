@@ -1,7 +1,8 @@
 'use strict';
 
 // Dedicated coverage for scripts/hooks/pre-edit-guard.sh (PreToolUse
-// Edit|Write|MultiEdit hook). tests/pre-bash-guard.test.js covers the sibling
+// Edit|Write|MultiEdit hook). tests/pre-bash-guard-git-and-env.test.js (and
+// its sibling tests/pre-bash-guard-core.test.js) covers the sibling
 // Bash-command guard only incidentally overlaps in spirit (env write
 // symmetry) — this file exercises pre-edit-guard.sh directly via its own
 // stdin-JSON tool_input.file_path contract.

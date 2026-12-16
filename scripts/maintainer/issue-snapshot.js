@@ -3,8 +3,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
+const { ghSync } = require('../lib/gh');
 
 const USAGE = 'usage: node scripts/maintainer/issue-snapshot.js --repo OWNER/REPO --issue N --out ABS_PATH\n';
 
@@ -102,7 +102,7 @@ function commentData(pages) {
 
 function fetchJson(endpoint) {
   const args = ['api', '--method', 'GET', endpoint];
-  const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 });
+  const result = ghSync(args, { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 });
   requireValue(!result.error && result.status === 0,
     `GH_API_FAILED: ${result.error ? result.error.message : (result.stderr || 'gh returned a nonzero status').trim()}`);
   try {

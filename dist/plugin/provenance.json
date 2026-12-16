@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.96.1",
+  "sourceVersion": "0.97.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "7041af7a0feca87a1e50700c4e95559d915c5528146b9f1f5a1dae5b8adad031"
+      "sha256": "a07f3e3b224f4dc80f8a25971e816f4d8db1ddff5c16a2a9747577e1ac06822b"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "38d34e1b161e32b6ed4fa2f30267ee8acfbe0afd1900cc55543b066e7bbb0cb1"
+      "sha256": "d77ccb653247a88c3f0f917bea052b03c5dcc5c0744e1cf6272988d5250ee8eb"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "0aeaac09964a67a0187f5cb6261031225bdc16ea1c539512c64c04daab6672e3"
+      "sha256": "f4c41e8a025b9d00b041ea995e319c1933fe2bb44cfd29b6e05d6794bc229753"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "ab7492b3f2742dc2cae52724f97f0197e2800717a2f462c123263426251479c5"
+      "sha256": "331b3e6e1642ba7a2287d205556f9ce65294ce1a3799623deb283eacfe6d98e8"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -64,7 +64,7 @@
     },
     {
       "path": "agents/code-reviewer.md",
-      "sha256": "f0d58fd43657039a38b97f0d9fd9f2093ebda7df60169c868a730dc307cf939c"
+      "sha256": "54050c1cca914047d42ffc3668e2656a98cbd7a94b027ea4a426cbc81677437c"
     },
     {
       "path": "agents/codex-reasoner.md",
@@ -344,7 +344,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/code-reviewer.md",
-      "sha256": "b7c3b0a6b9c5444d56647603c41c280b0e7eddf3926470f15308184a82234179"
+      "sha256": "c8497e22cf523ebdad58fe9b26ed8444bd66187d9eb543ca241e0b15fbc3cdce"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
@@ -1760,11 +1760,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/testing-policy.md",
-      "sha256": "3b36e935ed0964c855ceca8e460559fcacfe16d4483ac19d9e12d6b1b0f6a0f9"
+      "sha256": "831db795ce557da689d426f5066e7ac467065d8bc31dd0d7f179ea4377574c6c"
     },
     {
       "path": "skills/flow-guide/references/handoff-and-verification.md",
-      "sha256": "9951c2a97595e886f3388dbc6965b8731e64c31a316ce223bffdeaf0e02f6247"
+      "sha256": "7d9084d84cceacfd337a0533fb257214d8f9ac34e0549860d35962e54c187770"
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
@@ -1832,7 +1832,7 @@
     },
     {
       "path": "skills/flow-guide/references/testing-policy.md",
-      "sha256": "3b36e935ed0964c855ceca8e460559fcacfe16d4483ac19d9e12d6b1b0f6a0f9"
+      "sha256": "831db795ce557da689d426f5066e7ac467065d8bc31dd0d7f179ea4377574c6c"
     },
     {
       "path": "skills/flow-guide/references/work-item-and-gates.md",
@@ -2276,7 +2276,7 @@
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
-      "sha256": "947a044a151cbbea26718b2affd9b2806aedd1e0b89899464d9cab24cb2abcf1"
+      "sha256": "1e73e3a96c0ccac29c27ec7a446ef0f90af095ba986e0b2d19cca486d86c0376"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/report-template.md",
@@ -2456,7 +2456,7 @@
     },
     {
       "path": "skills/tdd-workflow/references/tests.md",
-      "sha256": "6292c815cc7c6ef8e2992d6be5e8f3752e65bcbf21e166cde5a467b5f1a59749"
+      "sha256": "7169e606105aef06a8268aadf28e620a5eb57fd3cd3014174ef2a30fe73b236f"
     },
     {
       "path": "skills/ui-ux-verify/SKILL.md",

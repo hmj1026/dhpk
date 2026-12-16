@@ -166,10 +166,14 @@ arguments SHALL keep their existing exact-list behavior.
 RELEASE.md and RELEASE.zh-TW.md SHALL NOT require a manual full test-suite run
 between release preparation and opening the release PR. The pre-PR local step
 SHALL be `prepare-release.js check`. Full-suite proofs remain the three
-ADR-0021 authorities: pull-request CI, the local pre-tag publish gate, and
-the tag release job.
+ADR-0021 authorities: pull-request CI, the local pre-tag publish gate (which
+accepts the release PR's Full-Suite Evidence for `repository-tests` when
+`scripts/lib/ci-evidence.js` accepts it on a clean checkout and runs the suite
+locally otherwise), and the tag release job, which takes the release PR's
+Full-Suite Evidence when `scripts/release/full-suite-evidence.js` accepts it
+and runs the suite in shards otherwise (ADR-0056).
 
 #### Scenario: Maintainer follows the documented procedure
 
 - **WHEN** a maintainer follows RELEASE.md from preparation to tag
-- **THEN** the full suite runs exactly once locally (inside the pre-tag publish gate) and the documented runner command matches the files the bump actually changes
+- **THEN** no manual pre-PR full suite runs locally, the pre-tag publish gate runs `repository-tests` locally only when Full-Suite Evidence is not accepted or is forced, and the documented runner command matches the files the bump actually changes

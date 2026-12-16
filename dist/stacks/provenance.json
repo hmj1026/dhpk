@@ -7,7 +7,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "7e10d36cf3a185400b5ee656ffc0b970dc90595807fd256cffed22dd42ce284d"
+      "sha256": "6394b50a5b41fcce74a67eaa2bc704c3a90a56bd3460e46f36c5cd137d2af9a6"
     },
     {
       "path": "LICENSE",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "d1ea78151ed4bd5056d69edb874513145a064737efcb8e0541d5da98bc6a5170"
+      "sha256": "09f57d14e314e4034bc617e9cb766da47ace9e118ed6d19cce5f7a22c57bf156"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",

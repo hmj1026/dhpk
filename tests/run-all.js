@@ -14,6 +14,7 @@ const { spawn } = require('node:child_process');
 const { runNodeTest } = require('../scripts/lib/bounded-child-process');
 const { validateAssertionSummary } = require('../scripts/lib/assertion-evidence');
 const { acquireTestRunLock, registerLockCleanup } = require('../scripts/lib/test-run-lock');
+const { placeFiles } = require('../scripts/lib/test-schedule');
 
 const TESTS_DIR = __dirname;
 
@@ -68,35 +69,6 @@ function formatLeakReport(file, leaks) {
 
 const MAX_JOBS = 8;
 
-// A small, intentionally conservative size-derived weight keeps the largest
-// fixture-heavy files from landing in the same worker. The fallback weight is
-// deterministic for synthetic paths used by unit tests and future shards.
-const WEIGHT_HINTS = Object.freeze({
-  // Slow-file weights were calibrated at roughly one unit per two seconds
-  // from a four-worker, 2 GiB cgroup release-gate run.
-  'hook-bypass.test.js': 124,
-  'hook-bypass-git-gate.test.js': 106,
-  'credential-read-policy.test.js': 92,
-  'gen-agents-skills.test.js': 10,
-  'project-agent-projection-journal-crash.test.js': 60,
-  'install-codex-adapter-journal.test.js': 54,
-  'dhpk-install-lifecycle.test.js': 45,
-  'credential-code-strings.test.js': 42,
-  'install-cursor-adapter-journal.test.js': 32,
-  'hook-differential.test.js': 32,
-  'install-codex-skills.test.js': 20,
-  'macos-installer-darwin.test.js': 30,
-  'install-codex-skills-reconciliation.test.js': 60,
-  'install-codex-skills-planning.test.js': 60,
-  'install-codex-skills-uninstall.test.js': 20,
-  'consumer-gate-cli.test.js': 87,
-  'gen-cursor-plugin-package.test.js': 70,
-  'harness-facade-cli.test.js': 55,
-  'subagent-stop-verify-autoclear.test.js': 45,
-  'run-codex.test.js': 40,
-  'resumed-review-reconcile.test.js': 25,
-});
-
 // Per-file timeout floors. The default 180s budget is enough for most files,
 // but installer copy-mode hashing and harness `release` (seven sequential
 // consumer-gate children with a 120s inner cap) overrun that under four-way
@@ -111,9 +83,6 @@ const TIMEOUT_HINTS = Object.freeze({
   // About 208s alone at load average 3.6 (2026-12-14); 180s overran twice under the
   // local SOURCE gate for v0.95.0 and once in the local full run for #1982.
   'install-consumer-gitignore.test.js': 420000,
-  // About 160s alone after #1468: every case spawns the real Bash hooks. 300s overran
-  // twice in CI shard 1, next to hook-bypass and the other credential suites, for #1482.
-  'credential-read-policy.test.js': 480000,
   // About 18s alone (598 cases spawning the real Bash hooks); 180s overran in the
   // single-job Release workflow test step for v0.87.0 (run 47013556505).
   'credential-code-strings.test.js': 300000,
@@ -127,10 +96,6 @@ const TIMEOUT_HINTS = Object.freeze({
   // About 48s alone; after #1506 it shares CI shard 1 with xargs-batched hook suites and ran
   // 158-180s there, timing out three times against the 180s default.
   'hook-differential.test.js': 300000,
-  // About 169s in the single CI harness run for #1751 (94% of the default floor);
-  // the suite invokes both Bash guard entry points across its adversarial matrix and
-  // needs headroom when the Release step shares a constrained runner.
-  'pre-bash-guard.test.js': 300000,
   // Crash and failure sweeps re-run the installer once per step: 130-155s
   // alone; 180s overran under the four-way local publish gate for 0.73.0.
   'install-codex-adapter-journal.test.js': 300000,
@@ -292,18 +257,6 @@ function assignShard(file, shardCount) {
   return (hash >>> 0) % count;
 }
 
-function fileWeight(file) {
-  const hint = WEIGHT_HINTS[path.basename(file)];
-  if (hint) return hint;
-  try {
-    // Scale bytes into a modest integer so a very large generated fixture does
-    // not overwhelm the static hints while still influencing placement.
-    return Math.max(1, Math.ceil(fs.statSync(file).size / 2048));
-  } catch (_error) {
-    return 1;
-  }
-}
-
 function fileTimeoutMs(file, defaultTimeoutMs) {
   const timeoutMs = Number(defaultTimeoutMs);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
@@ -311,32 +264,6 @@ function fileTimeoutMs(file, defaultTimeoutMs) {
   }
   const hint = TIMEOUT_HINTS[path.basename(file)];
   return hint ? Math.max(timeoutMs, hint) : timeoutMs;
-}
-
-function partitionFiles(files, bucketCount) {
-  const count = parsePositiveInteger(bucketCount, 'bucketCount');
-  const buckets = Array.from({ length: count }, () => []);
-  const weights = Array.from({ length: count }, () => 0);
-  const entries = files.map((file, originalIndex) => ({
-    file,
-    originalIndex,
-    weight: fileWeight(file),
-  }));
-
-  // Place expensive files first, breaking ties by their original discovery
-  // order. This makes plans reproducible while minimizing the largest bucket.
-  entries.sort((left, right) => (
-    right.weight - left.weight || left.originalIndex - right.originalIndex
-  ));
-  for (const entry of entries) {
-    let target = 0;
-    for (let index = 1; index < count; index += 1) {
-      if (weights[index] < weights[target]) target = index;
-    }
-    buckets[target].push(entry.file);
-    weights[target] += entry.weight;
-  }
-  return buckets;
 }
 
 const GIT_ENV_OVERRIDES = Object.freeze(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE',
@@ -663,7 +590,7 @@ async function runParallel(files, jobs, env) {
     laneResult = await runWorker(lane, 0, 1, env, progress);
   }
   const results = await Promise.all(
-    partitionFiles(scheduleFiles, workerCount).map((bucket, index) => runWorker(bucket, index, workerCount, env, progress))
+    placeFiles(scheduleFiles, workerCount).map((bucket, index) => runWorker(bucket, index, workerCount, env, progress))
   );
   const totals = { failed: 0, total: 0, failedFiles: [] };
   const fileTimings = [];
@@ -744,6 +671,7 @@ function createTimingReport({ options, result, durationMs, sourceEnv, notRunFile
     schema: 'dhpk.test-timing.v1',
     generated_at: new Date().toISOString(),
     source_commit: sourceEnv.DHPK_TEST_SOURCE_COMMIT || null,
+    source_tree: sourceEnv.DHPK_TEST_SOURCE_TREE || null,
     ci: {
       run_id: sourceEnv.DHPK_TEST_RUN_ID || null,
       run_attempt: sourceEnv.DHPK_TEST_RUN_ATTEMPT || null,
@@ -853,7 +781,7 @@ function selectTestFiles(options) {
   let files = options.files.length ? options.files.slice() : findTests(TESTS_DIR).sort();
 
   if (!options.files.length && options.shardCount > 1) {
-    files = partitionFiles(files, options.shardCount)[options.shardIndex] || [];
+    files = placeFiles(files, options.shardCount)[options.shardIndex] || [];
   }
   return files;
 }
@@ -959,7 +887,6 @@ module.exports = {
   hookBatchJobsFor,
   sweepStaleScratch,
   ensureOnDemandPackages,
-  partitionFiles,
   fileTimeoutMs,
   createTimingReport,
   parseTimingPayload,
