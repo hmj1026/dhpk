@@ -72,7 +72,7 @@ const BUILD_ONLY_FILES = Object.freeze([
     'shared-projection-bindings', 'standalone-skill-dependencies',
     'agent-plugin-package', 'agents-skills-package', 'agents-skills-retirement', 'agy-plugin-install',
     'agy-plugin-package', 'assertion-evidence', 'bounded-child-process', 'capability-bundle-activation',
-    'changelog-fragments', 'ci-plan', 'ci-runner-recovery', 'claude-capability-bundle',
+    'changelog-fragments', 'ci-metadata-edit', 'ci-plan', 'ci-runner-recovery', 'claude-capability-bundle',
     'claude-directory-reduction', 'manual-procedure-covered-scripts', 'package-reduction',
     'codex-role-neighbors',
     'command-namespace', 'cross-cli-parity', 'cursor-harness-adapt', 'cursor-plugin-package',

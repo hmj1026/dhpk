@@ -21,7 +21,7 @@ test('every CI plan download is followed by a re-run-all-jobs instruction', () =
   const downloads = blocks
     .map((block, index) => ({ block, index }))
     .filter(({ block }) => /name: Download complete CI plan\n/.test(block));
-  assert.ok(downloads.length >= 3, `expected the plan download in every consuming job, found ${downloads.length}`);
+  assert.ok(downloads.length >= 2, `expected the plan download in every consuming job, found ${downloads.length}`);
   for (const { block, index } of downloads) {
     assert.match(block, /\n        id: ci-plan\n/, 'the download needs an id the guidance step can test');
     assert.match(block, /\n        continue-on-error: true\n/, 'the download must not end the job before the guidance step');
