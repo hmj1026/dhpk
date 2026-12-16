@@ -89,103 +89,45 @@ wording, headings, examples, section order, or body length.
   referenced resources remain valid
 - **THEN** no prose-specific test or test-count update is required
 
-### Requirement: Daily CI may select existing owner suites conservatively
+### Requirement: Daily CI plans one of two modes from the changed paths alone
 
-CI planning SHALL select a reduced daily plan only from a valid classification
-bound to the exact base and head and covering every changed path exactly once,
-including both path identities of a rename. A declaration SHALL contain
-`baseSha`, `headSha`, and `entries` with one `{path, kind, reason}` record per
-changed path; `kind` SHALL be `wording`, `behavior`, `shared-core`, or `unknown`,
-and each `reason` SHALL be non-empty. Local planning MAY load the declaration
-from a classification file; pull-request CI SHALL load exactly one
-`dhpk-ci-classification` JSON fence from the event body and parse it as data.
-Declarations SHALL NOT request a CI mode, test-file list, or owner-suite
-override. Daily pull-request CI MAY select the union of existing coarse owner
-suites for known hooks, installer lifecycle, skill resources, explicitly
-recognized Skill-script CLI entries, and manifest or adapter package changes. Internal
-Skill-script modules and new or unrecognized entries SHALL use the full plan;
-the presence of a `skills/*/scripts` path SHALL NOT establish CLI ownership.
-Shared CLI-dispatch adapter, transport, and dispatch-runtime owners under
-`scripts/cli-dispatch/` SHALL retain their separate behavior suites. Flow Drive
-owns no script entry or runtime suite. The selection SHALL use the existing
-positional-file runner, one shard with four workers, and a plan-recorded
-test-file list. Full fallback SHALL run every shard of the plan with four workers.
-Missing, malformed, duplicate, extra, incomplete, stale, or identity-mismatched
-declarations SHALL use the full plan with a reason. Wording classifications MAY
-use the light plan only for eligible canonical-content changes with their
-bounded generated companions; an executable change SHALL NOT be made light by
-wording classification. Behavior classifications SHALL select the union of
-applicable checked-in `OWNER_GROUPS` suites; behavior without a checked-in
-owner mapping, including Flow Drive or Flow Guide instruction semantics without
-a retained executable owner, SHALL use the full plan. Mixed classifications
-SHALL keep required consistency checks and the applicable behavior-suite
-union. Shared core, runner, CI, `shared-core`, `unknown`, or unmapped paths,
-missing owner suites, release-base plans, and unavailable diffs SHALL use the
-full plan. Installer-owner changes SHALL include macOS installer validation.
-REQ-4: Each owner-suite test filename
-SHALL exist in the discovered test set; a mapped file that is missing SHALL
-fail closed to the full plan. Canonical `scripts/lib/ci-plan.js` SHALL be the
-mapping source, and the Claude marketplace package copy SHALL be regenerated
-from that source rather than hand-edited. The Darwin installer file list SHALL
-be updated in the same change only when a Host-unique installer suite is added
-or removed from the Ubuntu aggregate.
+CI planning SHALL derive the mode from the paths changed between the base and
+the head, including both identities of a rename, and from nothing the pull
+request writes about itself. The mode SHALL be `light` for prose-only changes
+and `full` for everything else. A `light` plan SHALL run Preflight, Markdown
+lint, the generated-drift checks and the aggregate job, and SHALL skip the
+tests and the macOS installer job. A `full` plan SHALL run every shard. A path
+that would be `light` SHALL be `full` when a file under `tests/`, `scripts/` or
+`.github/` at the head names it. Anything the diff cannot express, including an
+empty or unavailable diff, a deleted file and a release base, SHALL be `full`
+with the macOS installer job. A `full` plan SHALL record a reason that names the
+first path that forced the mode. The macOS installer job SHALL be required on a
+develop base only for hooks, installer and skill-resource paths or an
+unavailable diff. The delivery gate SHALL compute the mode again with its own
+checkout and the planner module of that checkout.
 
-#### Scenario: Reduced plan is bound to a complete classification
+#### Scenario: Prose-only change is light
 
-- **WHEN** a daily pull-request change has a classification declaration bound
-  to the exact base and head
-- **THEN** it contains exactly one non-empty-reason entry for each changed path,
-  including both identities of a rename, uses only the declared kinds, and
-  cannot select a mode, tests, or owner suites
+- **WHEN** every changed path is prose and no file under `tests/`, `scripts/` or
+  `.github/` names it
+- **THEN** the plan is `light` and skips the tests and the macOS installer job
 
-#### Scenario: Invalid classification falls back to full
+#### Scenario: Any other change is full with a reason
 
-- **WHEN** a classification is missing, malformed, stale, incomplete, extra,
-  duplicated, identity-mismatched, unknown, or unmapped
-- **THEN** the plan requires full validation and records the fallback reason
+- **WHEN** a changed path is not prose, or a prose path is named by a test,
+  script or workflow file
+- **THEN** the plan is `full` and its reason names that path
 
-#### Scenario: Wording and behavior classifications retain their boundaries
+#### Scenario: The diff cannot be judged
 
-- **WHEN** a valid classification contains wording, behavior, shared-core, or
-  mixed entries
-- **THEN** wording can select light only for eligible canonical content and
-  bounded generated companions, behavior selects checked-in owner suites,
-  shared-core and mixed unsafe paths remain full, and semantic changes without
-  a checked-in behavior owner remain full
+- **WHEN** the diff is empty, unavailable, unparsable, deletes a file, or the
+  base is `main`
+- **THEN** the plan is `full` and requires the macOS installer job
 
-#### Scenario: Plan verification reloads its classification
+#### Scenario: Pull request text cannot lower the mode
 
-- **WHEN** aggregate or shard evidence verifies a selected plan
-- **THEN** the verifier independently reloads the original declaration,
-  recomputes classification from the Git diff, and rejects a plan whose
-  normalized declaration differs; recorded plan data is evidence, not authority
-
-#### Scenario: Selected evidence covers exactly the planned suites
-
-- **WHEN** a selected plan is verified after its positional-file run
-- **THEN** shard evidence has the same run and checkout identities and exactly
-  the plan's test-file union, with no missing, extra, or duplicate file
-
-#### Scenario: Classification cannot establish a safe owner
-
-- **WHEN** a changed path is shared core, runner, CI, unknown, unmapped, or
-  the diff is unavailable
-- **THEN** the plan requires the full sharded validation and does not claim
-  selected coverage
-
-#### Scenario: Installer owner list names a missing test
-
-- **WHEN** a selected plan maps installer changes to a test file that is not in
-  the discovered test set
-- **THEN** the plan is full with an owner-mapping or owner-suite unavailable
-  reason and does not claim selected coverage
-
-#### Scenario: Skill-script helper has no CLI owner
-
-- **WHEN** a change includes an internal Skill-script module, an unrecognized
-  entry, or a mixture of a recognized CLI and an unowned module
-- **THEN** the plan requires full validation instead of assigning those changes
-  solely to the operability smoke suite
+- **WHEN** a pull request body declares a classification for its paths
+- **THEN** the plan is the same as without the declaration
 
 ### Requirement: Routine CI proves Skill-script operability
 

@@ -160,7 +160,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/testing-policy.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/testing-policy.md",
-      "sha256": "sha256:7fed1d7f224d52700b85a38222293a629ab364e0d889b2e7a5c7c802a45654cb",
+      "sha256": "sha256:831db795ce557da689d426f5066e7ac467065d8bc31dd0d7f179ea4377574c6c",
       "mode": "0644"
     },
     "skills/flow-guide/scripts/_lib/command-namespace.js": {
