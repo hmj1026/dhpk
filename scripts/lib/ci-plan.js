@@ -4,6 +4,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const { MINIMUM_RUNNER_WAIT_MS, classifyJobOutcome } = require('./ci-runner-recovery');
+const { MACOS_INSTALLER_FILES } = require('../../tests/_lib/macos-installer-files');
 
 // The one place that says how many shards a full plan runs; the workflow reads it from the plan.
 const FULL_SHARD_COUNT = 12;
@@ -17,6 +18,11 @@ const GENERIC_NAME = /^(?:README|RELEASE|CHANGELOG|index)(?:\.[A-Za-z-]+)?\.md$/
 const REFERENCE_ROOTS = Object.freeze(['tests', 'scripts', '.github']);
 // A status the plan can read as "this path changed"; deletions, type changes and unmerged paths cannot be judged.
 const EXPRESSIBLE_STATUS = Object.freeze(['A', 'M', 'R', 'C']);
+// Files the macOS job runs, its workflow, and the skill its harness installs.
+const MACOS_OWNED_FILES = Object.freeze([
+  'tests/_lib/macos-installer-files.js', 'skills/harness-setup/SKILL.md', '.github/workflows/ci.yml',
+  ...MACOS_INSTALLER_FILES.map((entry) => entry.file),
+]);
 // Paths whose behavior the macOS installer harness exercises: hooks, installer and skill resources.
 const MACOS_OWNED_PATHS = Object.freeze([
   /^scripts\/hooks\//,
@@ -24,7 +30,6 @@ const MACOS_OWNED_PATHS = Object.freeze([
   /^scripts\/install\.sh$/,
   /^scripts\/dhpk-install\.js$/,
   /^scripts\/lib\/dhpk-install-lifecycle\.js$/,
-  /^tests\/_lib\/macos-installer-files\.js$/,
   /^scripts\/lib\/skill-resource-sync\.js$/,
   /^scripts\/ci\/sync-skill-resources\.js$/,
   /^scripts\/cli-dispatch\/(?:adapters|transport|dispatch-runtime)\//,
@@ -61,7 +66,7 @@ function firstReference(root, headSha, files) {
   }
   let output;
   try {
-    output = git(root, ['grep', '-o', '-F', '-f', '-', headSha, '--', ...REFERENCE_ROOTS], { input: `${[...needles.keys()].join('\n')}\n` });
+    output = git(root, ['grep', '-a', '-o', '-F', '-f', '-', headSha, '--', ...REFERENCE_ROOTS], { input: `${[...needles.keys()].join('\n')}\n` });
   } catch (error) {
     if (error.status === 1) return null;
     throw error;
@@ -70,7 +75,7 @@ function firstReference(root, headSha, files) {
   for (const line of output.split('\n').filter(Boolean)) {
     const rest = line.slice(headSha.length + 1);
     const needle = [...needles.keys()].find((candidate) => rest.endsWith(`:${candidate}`));
-    if (!needle) continue;
+    if (!needle) throw new Error('git grep printed a line that names no changed path');
     const owner = needles.get(needle);
     if (!hits.has(owner)) hits.set(owner, rest.slice(0, rest.length - needle.length - 1));
   }
@@ -78,16 +83,26 @@ function firstReference(root, headSha, files) {
   return first ? { path: first, in: hits.get(first) } : null;
 }
 
+// A symlink or submodule can stand for content outside the prose tree; only regular files are prose.
+function firstIrregularFile(root, headSha, files) {
+  const entries = git(root, ['ls-tree', '-z', headSha, '--', ...files]).split('\0').filter(Boolean);
+  const modes = new Map(entries.map((entry) => [entry.slice(entry.indexOf('\t') + 1), entry.slice(0, 6)]));
+  return files.find((file) => modes.has(file) && !['100644', '100755'].includes(modes.get(file))) || null;
+}
+
 function decide(root, { headSha, baseRef }, changes) {
   const files = [...new Set(changes.flatMap((change) => change.files))].sort();
-  const owned = files.some((file) => MACOS_OWNED_PATHS.some((pattern) => pattern.test(file)));
+  const owned = files.some((file) => MACOS_OWNED_FILES.includes(file) || MACOS_OWNED_PATHS.some((pattern) => pattern.test(file)));
   const full = (reason, macos) => ({ mode: 'full', reason, files, macos });
   if (baseRef === 'main') return full('release-base', true);
+  if (baseRef !== 'develop') return full(`non-develop-base: ${baseRef}`, true);
   if (changes.length === 0) return full('empty-diff', true);
   const unreadable = changes.find((change) => !EXPRESSIBLE_STATUS.includes(change.status));
   if (unreadable) return full(`unexpressible-change: ${unreadable.status} ${unreadable.files[0]}`, true);
   const notProse = files.find((file) => !PROSE_PATH.test(file));
   if (notProse) return full(`non-prose-path: ${notProse}`, owned);
+  const irregular = firstIrregularFile(root, headSha, files);
+  if (irregular) return full(`non-regular-file: ${irregular}`, owned);
   const reference = firstReference(root, headSha, files);
   if (reference) return full(`referenced-path: ${reference.path} is named in ${reference.in}`, owned);
   return { mode: 'light', reason: 'prose-only', files, macos: false };

@@ -6,6 +6,7 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const planModule = require('../scripts/lib/ci-plan');
+const { MACOS_INSTALLER_FILES } = require('./_lib/macos-installer-files');
 
 const { createCiPlan, validateCiPlan, verifyCiResults, FULL_SHARD_COUNT } = planModule;
 const CI_PLAN_CLI = path.join(__dirname, '..', 'scripts/ci/ci-plan.js');
@@ -110,7 +111,40 @@ test('canonical content, project policy and the glossary are full', () => {
 
 test('a path without an owner is full without macOS', () => {
   assertFull(planFor(exists('scripts/lib/unowned.js'), edit('scripts/lib/unowned.js')), { macos: false, reason: /^non-prose-path: / });
-  assertFull(planFor(exists('.github/workflows/ci.yml'), edit('.github/workflows/ci.yml')), { macos: false, reason: /^non-prose-path: / });
+  assertFull(planFor(exists('.github/workflows/other.yml'), edit('.github/workflows/other.yml')), { macos: false, reason: /^non-prose-path: / });
+});
+
+test('the files the macOS job runs, the harness-setup skill and the CI workflow require macOS', () => {
+  const files = [...MACOS_INSTALLER_FILES.map((entry) => entry.file), 'skills/harness-setup/SKILL.md', '.github/workflows/ci.yml'];
+  assert.ok(files.length > 3);
+  for (const file of files) assertFull(planFor(exists(file), edit(file)), { macos: true, reason: /^non-prose-path: / });
+});
+
+test('a base other than develop is full with macOS', () => {
+  for (const baseRef of ['release/x', 'feature/y']) {
+    assertFull(planFor(exists('docs/guide.md'), edit('docs/guide.md'), baseRef), { macos: true, reason: /^non-develop-base: / });
+  }
+});
+
+test('a symlink or submodule under docs or changelog.d is full', () => {
+  const link = planFor({}, ({ root }) => {
+    fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+    fs.symlinkSync('../scripts/tool.js', path.join(root, 'docs/link.md'));
+  });
+  assertFull(link, { macos: false, reason: /^non-regular-file: docs\/link\.md$/ });
+  const submodule = planFor({}, ({ root }) => {
+    const nested = path.join(root, 'changelog.d/sub');
+    fs.mkdirSync(nested, { recursive: true });
+    const inner = (...args) => execFileSync('git', ['-C', nested, ...args], { stdio: 'pipe' });
+    inner('init', '-q');
+    inner('-c', 'user.email=t@example.invalid', '-c', 'user.name=T', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'inner');
+  });
+  assertFull(submodule, { macos: false, reason: /^non-regular-file: changelog\.d\/sub$/ });
+});
+
+test('a reference inside a binary file under tests is found', () => {
+  const plan = planFor({ ...exists('docs/guide.md'), 'tests/fixture.bin': Buffer.concat([Buffer.from([0, 1, 0]), Buffer.from('docs/guide.md'), Buffer.from([0, 2])]) }, edit('docs/guide.md'));
+  assert.match(plan.reason, /^referenced-path: docs\/guide\.md is named in tests\/fixture\.bin$/);
 });
 
 test('hooks, installer and resource paths are full with macOS', () => {

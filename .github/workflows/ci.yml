@@ -1,17 +1,11 @@
 name: CI
 
-# `edited` covers a changed title, body and base branch, and `on:` cannot tell
-# them apart. A base change must rerun CI, so a title or body edit (changes.base
-# is null) skips every job and joins its own concurrency group. The aggregate job
-# is renamed in that run: a skipped job counts as success for a required check
-# only under the required name, so the edit run adds no check of that name and
-# the code run's verdict stays the latest one.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
 concurrency:
-  group: ci-${{ github.ref }}${{ github.event.action == 'edited' && github.event.changes.base == null && '-metadata-edit' || '' }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -20,7 +14,6 @@ permissions:
 jobs:
   plan:
     name: CI change plan
-    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
@@ -250,7 +243,7 @@ jobs:
           retention-days: 14
 
   validate:
-    name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'PR title or body edit' || 'Validate harness assets' }}
+    name: Validate harness assets
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -258,7 +251,7 @@ jobs:
       actions: read
       pull-requests: read
     needs: [plan, preflight, tests, macos-installer, release-rehearsal, lint]
-    if: always() && (github.event.action != 'edited' || github.event.changes.base != null)
+    if: always()
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -423,7 +416,7 @@ jobs:
   # on the same tree in parallel. Read-only: it never tags, publishes, or pushes.
   release-rehearsal:
     name: Release rehearsal
-    if: github.base_ref == 'main' && (github.event.action != 'edited' || github.event.changes.base != null)
+    if: github.base_ref == 'main'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -518,7 +511,6 @@ jobs:
 
   lint:
     name: Markdown lint
-    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

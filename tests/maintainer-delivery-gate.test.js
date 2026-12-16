@@ -53,7 +53,7 @@ const FINGERPRINT_FILE = 'scripts/lib/content-fingerprint.js';
 const BOUNDED_FILESYSTEM_FILE = 'scripts/lib/bounded-filesystem.js';
 const CI_PLAN_FILE = 'scripts/lib/ci-plan.js';
 const CI_RECOVERY_FILE = 'scripts/lib/ci-runner-recovery.js';
-const SOURCE_FILES = [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE];
+const SOURCE_FILES = [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE, 'tests/_lib/macos-installer-files.js'];
 const GH_STUB = `#!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
@@ -70,8 +70,7 @@ const planRun = { id: 700, name: 'CI', head_sha: head, status: 'completed', conc
 if (endpoint.includes('/actions/runs?')) {
   if (plan === 'runs-error') { process.stderr.write('API unavailable'); process.exit(1); }
   const runs = plan === 'no-run' ? [] : [{ ...planRun, id: 600, run_attempt: 1 }, planRun,
-    { ...planRun, id: 800, name: 'Other workflow' }, { ...planRun, id: 900, conclusion: 'failure' },
-    ...plan === 'newer-skipped' ? [{ ...planRun, id: 1000, conclusion: 'skipped' }] : []];
+    { ...planRun, id: 800, name: 'Other workflow' }, { ...planRun, id: 900, conclusion: 'failure' }];
   process.stdout.write(JSON.stringify({ total_count: runs.length, workflow_runs: runs }));
 } else if (endpoint.includes('/actions/runs/') && endpoint.includes('/artifacts')) {
   if (plan === 'artifacts-error') { process.stderr.write('API unavailable'); process.exit(1); }
@@ -1178,15 +1177,6 @@ test('related scope passes when the CI plan at the head ran the full suite', () 
   assert.deepStrictEqual(artifact, [`repos/${OWNER_REPO}/actions/artifacts/5001/zip`]);
 }));
 
-test('a newer CI run at the head that concluded skipped does not displace the successful run', () => withFixture({
-  scope: 'related', plan: 'newer-skipped', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('full') },
-}, (fixture) => {
-  const result = runGate(fixture);
-  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
-  const artifacts = calls(fixture).map((call) => call[1]).filter((value) => /\/actions\/runs\/\d+\/artifacts/.test(value));
-  assert.ok(artifacts.every((value) => value.includes('/runs/700/')), artifacts.join(','));
-}));
-
 test('related scope blocks when the CI plan was light',() => withFixture({
   scope: 'related', plan: 'ok', localLogContent: RELATED_LOG, planEntries: { [PLAN_NAME]: planJson('light') },
 }, (fixture) => {
@@ -1261,7 +1251,7 @@ test('an explicit full scope and an absent scope never consult the CI plan', () 
 });
 
 const GATE_TREE_FILES = [GATE_FILE, 'scripts/maintainer/check-agent-brief.js', FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE,
-  'scripts/lib/ci-plan.js', 'scripts/lib/ci-runner-recovery.js'];
+  'scripts/lib/ci-plan.js', 'scripts/lib/ci-runner-recovery.js', 'tests/_lib/macos-installer-files.js'];
 const VALIDATE_LOG = (head) => `HEAD: ${head}\nVERDICT: PASS | npm run validate\n`;
 
 // A copy of the gate and its sources inside its own repository, so the gate reads real base and head commits

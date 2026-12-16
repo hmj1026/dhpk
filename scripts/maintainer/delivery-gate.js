@@ -418,6 +418,7 @@ const GATE_SOURCES = Object.freeze([
   'scripts/lib/bounded-filesystem.js',
   'scripts/lib/ci-plan.js',
   'scripts/lib/ci-runner-recovery.js',
+  'tests/_lib/macos-installer-files.js',
 ]);
 
 function gitBlobSha(file) {
