@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## 0.97.0 — 2026-12-16 — Duration-based test shards, light or full CI plans, and release evidence reuse
+
+- **feat(review)** — Require test-value review against the tdd-workflow rejection checklist and add a maintainer command to report which added test cases pass on base (#2035).
+- **fix(fix)** — Stop the Agent Brief checker from rejecting a system path such as /bin/true as a documentation library id.
+- **ci(ci)** — Warn instead of fail when a test file goes over 90 seconds on a shard whose other files ran at least 1.75 times slower than the duration table says.
+- **ci(ci)** — Place test files into shards by measured duration from a committed table that one command regenerates from a full CI run, and run the full plan on 12 shards.
+- **ci(ci)** — Run the doc-routing and agent-guidance validators in CI Preflight for light and full plans, checking commit attribution on non-bot pull requests into develop.
+- **ci(ci)** — Let the local pre-tag source gate accept the release PR's Full-Suite Evidence through the shared CI evidence checker on a clean checkout and run the local suite otherwise.
+- **ci(ci)** — Let the tag-triggered Release workflow accept the release PR's passing full-suite CI run for the identical tree and run the suite in shards otherwise, record the tested tree in the CI plan and shard reports, and fail a test that reads the history of the checkout it runs in.
+- **ci(ci)** — Fail pull-request CI when one test file takes over 90 seconds or a per-file timeout is raised or added, warn on a shard over 150 seconds, and split the delivery gate suite into four topic files.
+- **ci(ci)** — Plan CI as light or full from the changed paths alone, drop the pull-request classification and the selected mode, and let the delivery gate accept a validators-only local run for a light plan that it recomputes from its own checkout.
+
 ## 0.96.1 — 2026-12-16 — Consumer probe reliability and dhpk-lite listing status fixes
 
 - **fix(install)** — The consumer probe now gives each Host canary 120 seconds instead of 30, so a normal model turn no longer ends as `PROBE_TIMEOUT`.
