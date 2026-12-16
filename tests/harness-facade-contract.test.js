@@ -578,7 +578,9 @@ test('CLI exposes the harness help contract', () => {
   // remains available through the public facade and the release workflow.
 
   const fs = require('node:fs');
+  const os = require('node:os');
   const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
   const { test, assert } = require('./_lib/tinytest');
 
   const ROOT = path.join(__dirname, '..');
@@ -668,10 +670,69 @@ test('CLI exposes the harness help contract', () => {
     );
   });
 
+  function stepBlock(job, name) {
+    const start = job.indexOf(`\n      - name: ${name}\n`);
+    assert.ok(start !== -1, `preflight must define step "${name}"`);
+    const rest = job.slice(start + 1);
+    const next = rest.slice(1).search(/\n      - /);
+    return next === -1 ? rest : rest.slice(0, next + 1);
+  }
+
+  function runStepScript(step, env) {
+    const match = step.match(/\n        run: \|\n([\s\S]*)$/);
+    assert.ok(match, 'step must define a multiline run: | script');
+    const script = match[1].split('\n').map((line) => line.replace(/^          /, '')).join('\n');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-ci-step-'));
+    try {
+      const binDir = path.join(tmp, 'bin');
+      const argsFile = path.join(tmp, 'args.txt');
+      fs.mkdirSync(binDir);
+      fs.writeFileSync(path.join(binDir, 'node'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGS_FILE"\n', { mode: 0o755 });
+      const res = spawnSync('bash', ['-e', '-c', script], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${binDir}:${process.env.PATH}`, ARGS_FILE: argsFile, GITHUB_EVENT_NAME: 'pull_request', ...env },
+      });
+      assert.strictEqual(res.status, 0, res.stderr);
+      return fs.readFileSync(argsFile, 'utf8').trimEnd().split('\n');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+
   test('CI forwards bot authorship to the changelog coverage gate', () => {
     const workflow = read('.github/workflows/ci.yml');
     assert.match(workflow, /PR_AUTHOR_TYPE:\s*\$\{\{\s*github\.event\.pull_request\.user\.type\s*\}\}/);
     assert.match(workflow, /if \[ "\$PR_AUTHOR_TYPE" = "Bot" \]; then[\s\S]*?CHANGELOG_ARGS\+=\(--bot-authored\)/);
+  });
+
+  test('Preflight runs doc-routing and agent-guidance in every plan mode and checks commits only for non-bot PRs into develop', () => {
+    const preflight = jobBlock(read('.github/workflows/ci.yml'), 'preflight');
+    const docRouting = stepBlock(preflight, 'Validate doc routing');
+    assert.doesNotMatch(docRouting, /^\s+if:/m);
+    assert.match(docRouting, /\n        run: node scripts\/ci\/validate-doc-routing\.js\b/);
+
+    const guidance = stepBlock(preflight, 'Validate agent guidance');
+    assert.doesNotMatch(guidance, /^\s+if:/m);
+    assert.match(guidance, /BASE_REF:\s*\$\{\{\s*github\.event\.pull_request\.base\.ref\s*\}\}/);
+    assert.match(guidance, /BASE_SHA:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\}\}/);
+    assert.match(guidance, /HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
+    assert.match(guidance, /PR_AUTHOR_TYPE:\s*\$\{\{\s*github\.event\.pull_request\.user\.type\s*\}\}/);
+    assert.doesNotMatch(guidance.slice(guidance.indexOf('\n        run:')), /\$\{\{/);
+
+    const baseSha = 'a'.repeat(40);
+    const headSha = 'b'.repeat(40);
+    assert.deepStrictEqual(
+      runStepScript(guidance, { BASE_REF: 'develop', PR_AUTHOR_TYPE: 'User', BASE_SHA: baseSha, HEAD_SHA: headSha }),
+      ['scripts/ci/validate-agent-guidance.js', '--check-commits', `${baseSha}..${headSha}`]
+    );
+    assert.deepStrictEqual(
+      runStepScript(guidance, { BASE_REF: 'develop', PR_AUTHOR_TYPE: 'Bot', BASE_SHA: baseSha, HEAD_SHA: headSha }),
+      ['scripts/ci/validate-agent-guidance.js']
+    );
+    assert.deepStrictEqual(
+      runStepScript(guidance, { BASE_REF: 'main', PR_AUTHOR_TYPE: 'User', BASE_SHA: baseSha, HEAD_SHA: headSha }),
+      ['scripts/ci/validate-agent-guidance.js']
+    );
   });
 
   test('release invokes the harness facade for the full consumer surface plan', () => {
