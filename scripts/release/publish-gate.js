@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { buildEvidence, VERDICTS } = require('../lib/release-evidence');
+const { hasValidEvidence } = require('../lib/gate-runner');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
 
@@ -64,6 +65,29 @@ function runGate(scriptRelPath, jsonOverride, root, version, env = process.env) 
   }
 }
 
+function isStepSatisfied(command, stageName) {
+  if (!command || typeof command !== 'object' || Array.isArray(command) || command.skipped) return false;
+  if (command.status === 'SATISFIED_BY_EVIDENCE') {
+    return stageName === 'SOURCE' && command.step === 'repository-tests'
+      && (command.exitCode === null || command.exitCode === undefined || command.exitCode === 0)
+      && hasValidEvidence(command.evidence);
+  }
+  if (command.status !== undefined && command.status !== 'PASS') return false;
+  return command.exitCode === 0;
+}
+
+function enforceStageSteps(stage, stageName) {
+  if (!stage || stage.verdict !== VERDICTS.PASS || !Array.isArray(stage.commands)) return stage;
+  const unexecuted = stage.commands.filter((command) => !isStepSatisfied(command, stageName));
+  if (unexecuted.length === 0) return stage;
+  const reasons = Array.isArray(stage.failureReasons) ? [...stage.failureReasons] : [];
+  for (const command of unexecuted) {
+    const label = command && typeof command.cmd === 'string' && command.cmd ? command.cmd : 'unknown step';
+    reasons.push(`${stageName}: step '${label}' did not run or pass`);
+  }
+  return { ...stage, verdict: VERDICTS.FAIL, failureReasons: reasons };
+}
+
 const args = parseArgs(process.argv.slice(2));
 
 const targetBranch = process.env.DHPK_RELEASE_TARGET_BRANCH || currentBranch(args.root);
@@ -72,9 +96,15 @@ if (targetBranch && targetBranch !== 'HEAD') publishEnv.DHPK_RELEASE_TARGET_BRAN
 
 // PACKAGE takes seconds while SOURCE runs the whole repository test suite, so
 // run PACKAGE first and skip SOURCE when it does not pass.
-const packageStage = runGate('scripts/release/package-gate.js', args.packageGateJson, args.root, args.version);
+const packageStage = enforceStageSteps(
+  runGate('scripts/release/package-gate.js', args.packageGateJson, args.root, args.version),
+  'PACKAGE',
+);
 const sourceStage = packageStage.verdict === VERDICTS.PASS
-  ? runGate('scripts/release/source-gate.js', args.sourceGateJson, args.root, args.version, publishEnv)
+  ? enforceStageSteps(
+    runGate('scripts/release/source-gate.js', args.sourceGateJson, args.root, args.version, publishEnv),
+    'SOURCE',
+  )
   : { verdict: VERDICTS.BLOCKED, commands: [], environment: 'local', artifacts: [], failureReasons: ['not run: PACKAGE did not pass'] };
 const consumerStage = { verdict: VERDICTS.PENDING, commands: [], environment: 'local', artifacts: [], failureReasons: [] };
 
