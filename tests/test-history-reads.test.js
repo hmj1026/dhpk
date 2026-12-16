@@ -88,8 +88,9 @@ function readers(allowlist = ALLOWLIST) {
 }
 
 test('no test file reads the history of the dhpk checkout unless its allowlist entry says why', () => {
-  const { unlisted, unexplained } = readers();
+  const { unlisted, stale, unexplained } = readers();
   assert.deepStrictEqual(unlisted, [], `${MESSAGE}\n${unlisted.join('\n')}`);
+  assert.deepStrictEqual(stale, [], `allowlist entries no longer needed: ${stale.join(', ')}`);
   assert.deepStrictEqual(unexplained, [], 'every allowlist entry needs a reason');
 });
 

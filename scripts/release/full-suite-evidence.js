@@ -26,17 +26,23 @@ function parseArgs(argv) {
   return { repo: options['--repo'], commit: options['--commit'], githubOutput: options['--github-output'], summary: options['--summary'] };
 }
 
+// Values from artifacts reach the log and the step summary; one printable bounded line cannot start a workflow command.
+const oneLine = (value) => String(value).replace(/[^\x20-\x7e]/g, '?').slice(0, 300);
+
 function describe(result) {
   if (!result.accepted) {
+    const reason = oneLine(result.reason);
+    const detail = oneLine(result.detail);
     return {
-      line: `rejected: ${result.reason}: ${result.detail}`,
-      summary: `## Full-Suite Evidence\n\nNot accepted (${result.reason}): ${result.detail}. The full suite runs again in sharded jobs.\n`,
+      line: `rejected: ${reason}: ${detail}`,
+      summary: `## Full-Suite Evidence\n\nNot accepted (${reason}): ${detail}. The full suite runs again in sharded jobs.\n`,
     };
   }
-  const link = `${result.run.url}/attempts/${result.run.attempt}`;
+  const link = oneLine(`${result.run.url}/attempts/${result.run.attempt}`);
+  const [tree, id, attempt, number] = [result.tree, result.run.id, result.run.attempt, result.pull.number].map(oneLine);
   return {
     line: `accepted: ${link}`,
-    summary: `## Full-Suite Evidence\n\nAccepted: tree ${result.tree} passed the full suite in [CI run ${result.run.id}, attempt ${result.run.attempt}](${link}) for PR #${result.pull.number}. The suite does not run again.\n`,
+    summary: `## Full-Suite Evidence\n\nAccepted: tree ${tree} passed the full suite in [CI run ${id}, attempt ${attempt}](${link}) for PR #${number}. The suite does not run again.\n`,
   };
 }
 

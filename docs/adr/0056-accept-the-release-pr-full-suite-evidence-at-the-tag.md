@@ -41,9 +41,14 @@ cannot win the choice or force the fallback. A run counts only when it is the
 `develop`, and its head repository is this repository. The test list comes from
 the tagged tree, never from the plan.
 
-Accepted risk: the content of an artifact cannot be proven genuine. PR code
-writes it, but that tree also supplies the checker, the runner and the tag job,
-so forging the artifact gains nothing beyond merging to `main`.
+Accepted risk: the content of an artifact cannot be proven genuine. A run for a
+PR from `develop` into another branch uses the `ci.yml` of that merge, so anyone
+who can push a branch here can make a trusted-looking run with forged reports
+without changing the tagged tree. The evidence is therefore as trustworthy as
+push access to this repository. The same access can already push a `v*` tag
+with its own `release.yml`, because no ruleset protects tags, so a forged report
+adds no new capability. If a tag ruleset is added later, the base branch of the
+accepted run must be bound too. Forks stay excluded.
 
 The checker and the fallback shards run in new jobs with read-only access.
 `evidence` holds `contents`, `actions` and `pull-requests` read; the shards and
