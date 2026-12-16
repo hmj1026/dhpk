@@ -29,7 +29,11 @@ function unavailable(message) {
 }
 
 function runGh(args, encoding, timeout) {
-  const result = spawnSync('gh', args, { encoding, timeout, maxBuffer: 64 * 1024 * 1024 });
+  const env = { ...process.env };
+  // Never let ambient gh targeting redirect the checker to another host or repo.
+  delete env.GH_REPO;
+  delete env.GH_HOST;
+  const result = spawnSync('gh', args, { env, encoding, timeout, maxBuffer: 64 * 1024 * 1024 });
   // The raw response is never printed: a failed check must not carry PR or auth details into a log.
   if (result.error || result.status !== 0) throw new Error(`gh command failed: ${args.slice(0, 2).join(' ')}`);
   return result.stdout;
