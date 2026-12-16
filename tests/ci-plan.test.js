@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { createCiPlan } = require('../scripts/lib/ci-plan');
+const { createCiPlan, FULL_SHARD_COUNT } = require('../scripts/lib/ci-plan');
 
 const CI_PLAN_CLI = path.join(__dirname, '..', 'scripts/ci/ci-plan.js');
 const ALL_PACKAGE_SURFACES = ['agent-plugin', 'cursor-plugin', 'agy-plugin'];
@@ -20,7 +20,8 @@ const RESOURCE_SUITES = [
 ];
 const HOOK_SUITES = [
   'context-reset-advisory.test.js', 'hooks-wiring.test.js', 'postcompact-restore.test.js', 'posttool-agent-writer-advisory.test.js', 'pre-agent-warmstart.test.js',
-  'pre-bash-guard.test.js', 'pre-edit-guard.test.js', 'pre-route.test.js',
+  'pre-bash-guard-core.test.js', 'pre-bash-guard-dispatch.test.js', 'pre-bash-guard-git-and-env.test.js', 'pre-bash-guard-production-ssh.test.js', 'pre-bash-guard-production-ssh-hardening.test.js', 'pre-bash-guard-worker-writes.test.js', 'pre-bash-guard-worker-writes-blocked.test.js',
+  'pre-edit-guard.test.js', 'pre-route.test.js',
   'pretool-agent-model-floor.test.js', 'pretool-branch-safety-dedup.test.js', 'session-end.test.js',
   'session-install-health-ask.test.js', 'session-install-health-version.test.js',
   'session-start.test.js', 'stop-advisory-dispatch-graduation.test.js',
@@ -81,7 +82,7 @@ function withChangedFiles(files, check, suites = AVAILABLE_SUITES, kindForPath =
 function assertFullPlan(plan) {
   assert.strictEqual(plan.mode, 'full');
   assert.strictEqual(plan.reason, 'owner-mapping-unavailable');
-  assert.strictEqual(plan.shardCount, 4);
+  assert.strictEqual(plan.shardCount, FULL_SHARD_COUNT);
   assert.deepStrictEqual(plan.testFiles, AVAILABLE_SUITES.slice().sort());
   assert.ok(plan.requiredJobs.includes('macos-installer'));
 }
@@ -298,7 +299,7 @@ test('installer owner changes require the macOS installer job', () => {
 test('CLI changes fail closed when the smoke suite is unavailable', () => {
   withChangedFiles(['scripts/cli-dispatch/dispatch-runtime/launch-cli-dispatch.js'], (plan) => {
     assert.strictEqual(plan.mode, 'full');
-    assert.strictEqual(plan.shardCount, 4);
+    assert.strictEqual(plan.shardCount, FULL_SHARD_COUNT);
     assert.deepStrictEqual(plan.testFiles, ['utils.test.js']);
   }, ['utils.test.js']);
 });
@@ -387,7 +388,7 @@ test('unmapped Markdown behavior declarations retain full verification', () => {
   withChangedFiles(['skills/flow-drive/SKILL.md'], (plan) => {
     assert.strictEqual(plan.mode, 'full');
     assert.strictEqual(plan.reason, 'owner-mapping-unavailable');
-    assert.strictEqual(plan.shardCount, 4);
+    assert.strictEqual(plan.shardCount, FULL_SHARD_COUNT);
   }, AVAILABLE_SUITES, () => 'behavior');
 });
 

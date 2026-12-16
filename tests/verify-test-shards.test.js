@@ -6,7 +6,7 @@ const path = require('node:path');
 const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { verifyShardReports, main } = require('../scripts/ci/verify-test-shards');
-const { classifyChangedPaths, createCiPlan, validateCiPlan, verifyCiResults, packageSurfacesForFiles } = require('../scripts/lib/ci-plan');
+const { FULL_SHARD_COUNT, classifyChangedPaths, createCiPlan, validateCiPlan, verifyCiResults, packageSurfacesForFiles } = require('../scripts/lib/ci-plan');
 
 function changedPaths(root, baseSha, headSha) {
   const output = execFileSync('git', ['-C', root, 'diff', '--name-status', '-z', '--find-renames', `${baseSha}...${headSha}`], { encoding: 'utf8' });
@@ -72,6 +72,7 @@ const HEAD_SHA = '89abcdef0123456789abcdef0123456789abcdef';
 const SHARD_FILES = [['alpha.test.js'], ['nested/beta.test.js'], ['gamma.test.js'], ['nested/delta.test.js']];
 const WRONG_SHA = 'fedcba9876543210fedcba9876543210fedcba98';
 const SHARD_DURATIONS = [900, 1700, 1100, 1200];
+const FIXTURE_TABLE = { 'alpha.test.js': 100, 'gamma.test.js': 40, 'nested/beta.test.js': 0.1, 'nested/delta.test.js': 0.1 };
 
 function makeFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-shards-'));
@@ -82,6 +83,7 @@ function makeFixture() {
   // Mirrors tests/run-all.js discovery: this nested test file is excluded.
   put(testsDir, '_lib/ignored.test.js', '// ignored\n');
   put(testsDir, 'notes.txt', 'not a test\n');
+  put(testsDir, '_lib/test-durations.json', `${JSON.stringify(FIXTURE_TABLE)}\n`);
   SHARD_FILES.forEach((files, shardIndex) => writeShardReport({ root, directory, shardIndex, files }));
   return { root, testsDir, directory };
 }
@@ -180,11 +182,32 @@ function runMainSummary({ root, directory }) {
       '--head-sha', HEAD_SHA,
       '--summary', summaryPath,
     ]);
-    return { exitCode, summary: fs.readFileSync(summaryPath, 'utf8') };
+    return { exitCode, summary: fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf8') : '' };
   } finally {
     process.chdir(previousDirectory);
   }
 }
+
+function runMainCapturingStderr(fixture) {
+  const original = process.stderr.write;
+  let stderr = '';
+  process.stderr.write = (chunk) => { stderr += chunk; return true; };
+  try {
+    return { ...runMainSummary(fixture), stderr };
+  } finally {
+    process.stderr.write = original;
+  }
+}
+
+function setDurationOf(directory, shardIndex, durationMs) {
+  writeChangedReport(directory, shardIndex, (report) => {
+    report.files[0].duration_ms = durationMs;
+    syncReportFileAggregates(report);
+  });
+}
+
+const tablePath = (root) => path.join(root, 'tests', '_lib', 'test-durations.json');
+const REGENERATE_PATTERN = /regenerate-test-durations\.js --run <run-id>/;
 
 // Assert every listed property of `actual` against its expected value.
 function fields(actual, expected) {
@@ -247,6 +270,46 @@ fixtureTest('validated shard summary warns when a positive duration has a zero m
   const { exitCode, summary } = runMainSummary({ root, directory });
   assert.strictEqual(exitCode, 0);
   assert.match(summary, /imbalance/i);
+});
+
+fixtureTest('a file over 30 s that is absent from the duration table fails shard verification', ({ root, directory }) => {
+  fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gamma.test.js': undefined }));
+  setDurationOf(directory, 2, 31000);
+  const { exitCode, stderr } = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(exitCode, 1);
+  assert.match(stderr, /gamma\.test\.js/);
+  assert.match(stderr, REGENERATE_PATTERN);
+});
+
+fixtureTest('a file under 30 s that is absent from the duration table passes', ({ root, directory }) => {
+  fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gamma.test.js': undefined }));
+  setDurationOf(directory, 2, 29000);
+  assert.strictEqual(runMainCapturingStderr({ root, directory }).exitCode, 0);
+});
+
+fixtureTest('a file over 30 s that drifts beyond a factor of two warns without failing', ({ root, directory }) => {
+  setDurationOf(directory, 2, 100000);
+  const { exitCode, summary } = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(exitCode, 0);
+  assert.match(summary, /WARNING: .*gamma\.test\.js.*records 40 s/);
+  assert.match(summary, REGENERATE_PATTERN);
+});
+
+fixtureTest('a table entry for a test file that no longer exists fails shard verification', ({ root, directory }) => {
+  fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gone.test.js': 5 }));
+  const { exitCode, stderr } = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(exitCode, 1);
+  assert.match(stderr, /gone\.test\.js/);
+  assert.match(stderr, REGENERATE_PATTERN);
+});
+
+fixtureTest('a missing or malformed duration table fails shard verification', ({ root, directory }) => {
+  for (const content of [null, '{oops', '{"alpha.test.js": 0}']) {
+    if (content === null) fs.rmSync(tablePath(root)); else fs.writeFileSync(tablePath(root), content);
+    const { exitCode, stderr } = runMainCapturingStderr({ root, directory });
+    assert.strictEqual(exitCode, 1, String(content));
+    assert.match(stderr, REGENERATE_PATTERN);
+  }
 });
 
 // Per-file timeout headroom: a file near its run-all budget in sharded PR CI
@@ -376,7 +439,7 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
   // runner must remain usable as a CLI while exposing deterministic planning
   // helpers so CI can prove that every test file is assigned exactly once.
 
-  const { parseOptions, assignShard, partitionFiles, findTests, fileTimeoutMs, createTimingReport, parseTimingPayload } = require('./run-all');
+  const { parseOptions, assignShard, findTests, fileTimeoutMs, createTimingReport, parseTimingPayload } = require('./run-all');
 
   function isolatedRunnerFixture(files) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-all-progress-'));
@@ -470,61 +533,6 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
       ['install-codex-skills', 180000, 180000], ['install-codex-skills-reconciliation', 180000, 300000], ['macos-installer-darwin', 180000, 240000],
       ['harness-facade-cli', 180000, 240000], ['alpha', 180000, 180000], ['install-codex-skills-reconciliation', 400000, 400000],
     ]) assert.strictEqual(fileTimeoutMs(`tests/${file}.test.js`, budget), expected);
-  });
-
-  test('weighted partition assigns every selected file exactly once', () => {
-    const files = [
-      'install-codex-skills.test.js', 'install-codex-skills-reconciliation.test.js', 'install-codex-skills-planning.test.js',
-      'install-codex-skills-uninstall.test.js', 'consumer-gate-cli.test.js', 'run-codex.test.js', 'validate-retirement-closure.test.js',
-      'alpha.test.js', 'beta.test.js', 'gamma.test.js', 'delta.test.js',
-    ].map((name) => path.join('/repo/tests', name));
-    const buckets = partitionFiles(files, 3);
-    const flattened = buckets.flat();
-
-    assert.strictEqual(flattened.length, files.length);
-    assert.deepStrictEqual(new Set(flattened), new Set(files));
-    assert.ok(buckets.every((bucket) => bucket.length > 0));
-  });
-
-  test('CI-sized weighted partition separates the heaviest split installer file', () => {
-    withTmp('dhpk-scheduler-', (fixtureRoot) => {
-      const fillerFiles = Array.from({ length: 5 }, (_, index) => {
-        const file = path.join(fixtureRoot, `filler-${index}.test.js`);
-        fs.writeFileSync(file, Buffer.alloc(53 * 2048));
-        return file;
-    });
-    const files = [
-      'install-codex-skills.test.js', 'install-codex-skills-reconciliation.test.js', 'install-codex-skills-planning.test.js',
-      'install-codex-skills-uninstall.test.js', 'consumer-gate-cli.test.js', 'gen-cursor-plugin-package.test.js', 'harness-facade-cli.test.js',
-      'run-codex.test.js', ...fillerFiles, 'validate-retirement-closure.test.js',
-    ].map((name) => path.isAbsolute(name) ? name : path.join(__dirname, name));
-    const buckets = partitionFiles(files, 4);
-    const workerFor = (name) => buckets.findIndex((bucket) => (bucket.some((file) => path.basename(file) === name)));
-
-    assert.notStrictEqual(
-      workerFor('install-codex-skills-reconciliation.test.js'),
-      workerFor('consumer-gate-cli.test.js'),
-      'CI worker pool must not co-schedule the heaviest split installer file with consumer-gate',
-    );
-    });
-  });
-
-  test('four-worker partition separates the three longest known test suites', () => {
-    const files = findTests(path.join(__dirname, '..', 'tests')).sort();
-    const first = partitionFiles(files, 4);
-    const second = partitionFiles(files, 4);
-    const workerFor = (name, buckets) => buckets.findIndex((bucket) => (bucket.includes(path.join(__dirname, name))));
-
-    assert.deepStrictEqual(second, first, 'worker assignment must remain deterministic');
-    assert.deepStrictEqual(first.flat().sort(), files.slice().sort(), 'each test file must be assigned exactly once');
-    for (const name of ['hook-bypass.test.js', 'hook-bypass-git-gate.test.js', 'credential-read-policy.test.js']) {
-      assert.ok(workerFor(name, first) >= 0, `${name} must be assigned`);
-    }
-    assert.strictEqual(new Set([
-      workerFor('hook-bypass.test.js', first),
-      workerFor('hook-bypass-git-gate.test.js', first),
-      workerFor('credential-read-policy.test.js', first),
-    ]).size, 3, 'the three longest suites must occupy separate workers');
   });
 
   test('shard assignment is deterministic and covers every shard', () => {
@@ -1071,10 +1079,10 @@ test('CI plan CLI writes full plans to artifacts and keeps routing outputs bound
       planBytes > 131072,
       `fixture plan is ${planBytes} bytes with ${plan.files.length} paths (${plan.reason}: ${plan.diffError || 'no diff error'}); it must exceed 128 KiB`,
     );
-    fields(plan, { mode: 'full', shardCount: 4, packageSurfaces: ALL_SURFACES });
+    fields(plan, { mode: 'full', shardCount: FULL_SHARD_COUNT, packageSurfaces: ALL_SURFACES });
     assert.ok(plan.requiredJobs.includes('macos-installer'));
     assert.deepStrictEqual(fs.readFileSync(githubOutputPath, 'utf8').trim().split('\n'), [
-      'mode=full', 'shards=[0,1,2,3]', 'macos=true', 'surfaces=["agent-plugin","cursor-plugin","agy-plugin"]',
+      'mode=full', `shards=${JSON.stringify(Array.from({ length: FULL_SHARD_COUNT }, (_, index) => index))}`, 'macos=true', 'surfaces=["agent-plugin","cursor-plugin","agy-plugin"]',
     ]);
     assert.ok(fs.statSync(githubOutputPath).size < 1024, 'job outputs must contain only bounded routing metadata');
 
@@ -1113,7 +1121,7 @@ test('public CI plan validation rejects forged identity, missing fields, and una
   }
 });
 
-const HOOK_OWNERS = ['context-reset-advisory.test.js', 'hooks-wiring.test.js', 'postcompact-restore.test.js', 'posttool-agent-writer-advisory.test.js', 'pre-agent-warmstart.test.js', 'pre-bash-guard.test.js', 'pre-edit-guard.test.js', 'pre-route.test.js',
+const HOOK_OWNERS = ['context-reset-advisory.test.js', 'hooks-wiring.test.js', 'postcompact-restore.test.js', 'posttool-agent-writer-advisory.test.js', 'pre-agent-warmstart.test.js', 'pre-bash-guard-core.test.js', 'pre-bash-guard-dispatch.test.js', 'pre-bash-guard-git-and-env.test.js', 'pre-bash-guard-production-ssh-hardening.test.js', 'pre-bash-guard-production-ssh.test.js', 'pre-bash-guard-worker-writes-blocked.test.js', 'pre-bash-guard-worker-writes.test.js', 'pre-edit-guard.test.js', 'pre-route.test.js',
   'pretool-agent-model-floor.test.js', 'pretool-branch-safety-dedup.test.js', 'session-end.test.js', 'session-install-health-ask.test.js', 'session-install-health-version.test.js', 'session-start.test.js',
   'stop-advisory-dispatch-graduation.test.js', 'subagent-stop-verify.test.js', 'userpromptsubmit-skill-hint.test.js', 'validate-test-hooks.test.js'];
 const ADAPTER_OWNERS = ['agy-adapt-agents.test.js', 'agy-plugin-install.test.js', 'agents-skills-package.test.js', 'cursor-plugin-package.test.js',
@@ -1258,7 +1266,7 @@ test('unknown or generated-only companions fail closed to full CI', () => {
   for (const companion of ['plugins/dhpk-agent/plugin.json', 'dist/claude-marketplace/package/hooks/hooks.json']) {
     const fixture = gitFixture((root) => put(root, companion, 'old\n'), (root) => put(root, companion, 'new\n'));
     try {
-      fields(fixture.plan, { mode: 'full', shardCount: 4, packageSurfaces: ALL_SURFACES });
+      fields(fixture.plan, { mode: 'full', shardCount: FULL_SHARD_COUNT, packageSurfaces: ALL_SURFACES });
     } finally {
       rmFixture(fixture);
     }
@@ -1270,7 +1278,7 @@ test('generated-only Agent receipt stays full even when every adapter owner suit
     const file = `plugins/dhpk-agent/${generated}`;
     const fixture = gitFixture((root) => { put(root, file, '{}\n'); putAll(root, 'tests', ADAPTER_OWNERS, '// owner\n'); }, (root) => put(root, file, '{"changed":true}\n'));
     try {
-      fields(fixture.plan, { mode: 'full', shardCount: 4, reason: 'generated-companion-without-canonical' });
+      fields(fixture.plan, { mode: 'full', shardCount: FULL_SHARD_COUNT, reason: 'generated-companion-without-canonical' });
     } finally {
       rmFixture(fixture);
     }

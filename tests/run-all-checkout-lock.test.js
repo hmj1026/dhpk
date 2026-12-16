@@ -51,7 +51,7 @@ function makeFixture({ initializeGit = true } = {}) {
   fs.mkdirSync(path.join(root, 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(REPO, 'tests', 'run-all.js'), path.join(root, 'tests', 'run-all.js'));
   fs.copyFileSync(path.join(REPO, 'tests', '_lib', 'tinytest.js'), path.join(root, 'tests', '_lib', 'tinytest.js'));
-  for (const file of ['assertion-evidence.js', 'bounded-child-process.js', 'terminate-process-group.js', 'test-run-lock.js']) {
+  for (const file of ['assertion-evidence.js', 'bounded-child-process.js', 'terminate-process-group.js', 'test-run-lock.js', 'test-schedule.js']) {
     const source = path.join(REPO, 'scripts', 'lib', file);
     if (fs.existsSync(source)) fs.copyFileSync(source, path.join(root, 'scripts', 'lib', file));
   }

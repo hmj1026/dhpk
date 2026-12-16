@@ -2,7 +2,9 @@
 
 // In-process seam for the #1243 decision model: Reader adapters produce Read
 // Plans, and the policy returns one Credential Verdict. One Python process runs
-// each table; hook-boundary behavior stays in credential-read-policy.test.js.
+// each table; hook-boundary behavior stays in
+// credential-read-policy-readers-and-roots.test.js and
+// credential-read-policy-shell-expansions.test.js.
 const { test, run, assert } = require('./_lib/tinytest');
 const { ROOT } = require('./_lib/hookharness');
 const { spawnSync } = require('node:child_process');

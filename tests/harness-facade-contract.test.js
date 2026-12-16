@@ -633,7 +633,9 @@ test('CLI exposes the harness help contract', () => {
     assert.match(plan, /actions\/upload-artifact@[0-9a-f]{40}/);
     assert.doesNotMatch(plan, /outputs\.plan|JSON\.parse\(process\.argv/);
     assert.match(tests, /testFiles/);
-    assert.match(tests, /--shard-count\s+4/);
+    assert.match(tests, /--shard-count "\$SHARD_COUNT"/);
+    assert.match(tests, /\.shardCount/);
+    assert.doesNotMatch(workflow, /--shard-count\s+\d|count=\d/);
 
     assert.match(validate, /name: Validate harness assets/);
     assert.match(validate, /needs:\s*\[\s*plan,\s*preflight,\s*tests,\s*macos-installer,\s*release-rehearsal,\s*lint\s*\]/);
@@ -645,7 +647,7 @@ test('CLI exposes the harness help contract', () => {
     assert.match(validate, /verifyCiResults\(plan,/);
     assert.match(validate, /--count \"\$count\"/);
     assert.match(validate, /node scripts\/ci\/verify-test-shards\.js/);
-    assert.match(validate, /if \[ "\$CI_PLAN_MODE" = "selected" \]; then count=1; fi/);
+    assert.match(validate, /count="\$\(node -p '[^']*\.shardCount' "\$plan_file"\)"/);
     assert.match(validate, /name: Download full test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'full'[\s\S]*pattern: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-\*/);
     assert.match(validate, /name: Download selected test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'selected'[\s\S]*name: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-0[\s\S]*path: \$\{\{ runner\.temp \}\}\/dhpk-test-shards\/dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-0/);
     assert.match(workflow, /Validate bounded generated companions/);

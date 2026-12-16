@@ -6,6 +6,7 @@ const path = require('node:path');
 const { findTests, fileTimeoutMs } = require('../../tests/run-all');
 const { validateCiPlan, loadClassification } = require('../lib/ci-plan');
 const { validateAssertionSummary } = require('../lib/assertion-evidence');
+const { durationProblems } = require('../lib/test-schedule');
 
 const TIMING_SCHEMA = 'dhpk.test-timing.v1';
 const EXPECTED_JOBS = 4;
@@ -239,6 +240,7 @@ function verifyShardReports(input = {}) {
     checkoutSha,
     headSha,
     expectedFiles: requestedFiles,
+    skipHeadroom = false,
   } = input;
   if (typeof root !== 'string' || root.length === 0) errors.push('repository root is required.');
   if (typeof directory !== 'string' || directory.length === 0) errors.push('artifact directory is required.');
@@ -328,7 +330,7 @@ function verifyShardReports(input = {}) {
       .filter((file) => fileCounts[file] > 1)
       .forEach((file) => errors.push(`test file appears in multiple shard reports: ${file}.`));
 
-    const headroom = timeoutHeadroom(allFiles);
+    const headroom = skipHeadroom ? { errors: [], warnings: [] } : timeoutHeadroom(allFiles);
     errors.push(...headroom.errors);
 
     if (errors.length > 0) return failureResult(errors);
@@ -339,6 +341,7 @@ function verifyShardReports(input = {}) {
       durationMs: Math.max(...shardDurations),
       shardDurations: shardDurations.slice(),
       headroomWarnings: headroom.warnings,
+      measured: allFiles.filter((entry) => entry.durationMs !== null).map(({ file, durationMs }) => ({ file, durationMs })),
       files: allFiles.length,
       assertions,
     };
@@ -432,6 +435,13 @@ function main(argv = process.argv.slice(2)) {
     result.errors.forEach((error) => process.stderr.write(`FAIL: ${error}\n`));
     return 1;
   }
+  const problems = durationProblems(result.measured, { root: process.cwd() });
+  const failures = problems.filter((problem) => problem.kind !== 'drift');
+  if (failures.length > 0) {
+    failures.forEach((problem) => process.stderr.write(`FAIL: ${problem.message}\n`));
+    return 1;
+  }
+  result.headroomWarnings = [...result.headroomWarnings, ...problems.map((problem) => problem.message)];
 
   const summary = formatSummary(result);
   if (options.summary) {

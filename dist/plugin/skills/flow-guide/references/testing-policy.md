@@ -36,7 +36,7 @@ smoke check does not claim full behavior coverage.
 Daily CI may select a union of existing coarse owner suites for known hooks,
 installer lifecycle, skill-resource, and manifest or adapter changes. It uses
 the existing positional-file runner with one selected shard and four workers;
-full fallback retains four shards and four workers. Shared core, runner, CI,
+full fallback runs every shard of the plan with four workers. Shared core, runner, CI,
 unknown paths, missing owner mappings, and unavailable diffs require the full
 plan. A selected plan records its test files, and shard evidence must match
 that plan's exact union with no missing, extra, or duplicate files. Installer

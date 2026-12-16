@@ -8,6 +8,8 @@ const { findTests } = require('../../tests/run-all');
 const { SURFACE_OWNERS } = require('./platform-provenance');
 const { MINIMUM_RUNNER_WAIT_MS, classifyJobOutcome } = require('./ci-runner-recovery');
 
+// The one place that says how many shards a full plan runs; the workflow reads it from the plan.
+const FULL_SHARD_COUNT = 12;
 const JOBS = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'release-rehearsal', 'lint']);
 const LIGHT_REQUIRED = Object.freeze(['preflight', 'validate', 'lint']);
 const FULL_REQUIRED = Object.freeze(['preflight', 'tests', 'validate', 'macos-installer', 'lint']);
@@ -76,7 +78,7 @@ function categoryFor(file) {
 // These are intentionally coarse owner groups. They are an allowlist of
 // existing public suites, rather than a per-script dependency graph.
 const OWNER_GROUPS = Object.freeze([
-  { name: 'hooks', paths: [/^scripts\/hooks\/(?!_lib\/)/i], tests: ['context-reset-advisory.test.js', 'hooks-wiring.test.js', 'postcompact-restore.test.js', 'posttool-agent-writer-advisory.test.js', 'pre-agent-warmstart.test.js', 'pre-bash-guard.test.js', 'pre-edit-guard.test.js', 'pre-route.test.js', 'pretool-agent-model-floor.test.js', 'pretool-branch-safety-dedup.test.js', 'session-end.test.js', 'session-install-health-ask.test.js', 'session-install-health-version.test.js', 'session-start.test.js', 'stop-advisory-dispatch-graduation.test.js', 'subagent-stop-verify.test.js', 'userpromptsubmit-skill-hint.test.js', 'validate-test-hooks.test.js'] },
+  { name: 'hooks', paths: [/^scripts\/hooks\/(?!_lib\/)/i], tests: ['context-reset-advisory.test.js', 'hooks-wiring.test.js', 'postcompact-restore.test.js', 'posttool-agent-writer-advisory.test.js', 'pre-agent-warmstart.test.js', 'pre-bash-guard-core.test.js', 'pre-bash-guard-dispatch.test.js', 'pre-bash-guard-git-and-env.test.js', 'pre-bash-guard-production-ssh.test.js', 'pre-bash-guard-production-ssh-hardening.test.js', 'pre-bash-guard-worker-writes.test.js', 'pre-bash-guard-worker-writes-blocked.test.js', 'pre-edit-guard.test.js', 'pre-route.test.js', 'pretool-agent-model-floor.test.js', 'pretool-branch-safety-dedup.test.js', 'session-end.test.js', 'session-install-health-ask.test.js', 'session-install-health-version.test.js', 'session-start.test.js', 'stop-advisory-dispatch-graduation.test.js', 'subagent-stop-verify.test.js', 'userpromptsubmit-skill-hint.test.js', 'validate-test-hooks.test.js'] },
   {
     name: 'installer',
     paths: [/^scripts\/install\//i, /^scripts\/install\.sh$/i, /^scripts\/dhpk-install\.js$/i, /^scripts\/hooks\/install-/i, /^scripts\/lib\/dhpk-install-lifecycle\.js$/i],
@@ -366,7 +368,7 @@ function classifyChangedPaths(changes, { baseRef = 'develop', baseSha, headSha, 
   return {
     schema: 'dhpk.ci-plan.v1', mode, reason,
     changes: normalized.filter(Boolean), categories: [...new Set(categories)], files: files.sort(), requiredJobs, skippedJobs,
-    testFiles: [], shardCount: mode === 'light' ? 0 : 4, packageSurfaces: [], generatedChecks: mode === 'light' ? withPortableCore(LIGHT_GENERATED_CHECKS, files) : companionRouting.generatedChecks,
+    testFiles: [], shardCount: mode === 'light' ? 0 : FULL_SHARD_COUNT, packageSurfaces: [], generatedChecks: mode === 'light' ? withPortableCore(LIGHT_GENERATED_CHECKS, files) : companionRouting.generatedChecks,
     classification: assessedClassification,
   };
 }
@@ -405,7 +407,7 @@ function completeFullPlan(classified, root, identities, reason = classified.reas
     mode: 'full', reason,
     requiredJobs,
     skippedJobs: JOBS.filter((job) => !requiredJobs.includes(job)),
-    testFiles, shardCount: 4,
+    testFiles, shardCount: FULL_SHARD_COUNT,
     packageSurfaces: PACKAGE_SURFACES.slice(),
     generatedChecks: FULL_GENERATED_CHECKS.slice(),
     identities,
@@ -618,4 +620,4 @@ function verifyCiResults(plan, results, expected = {}, runnerEvidence = null) {
   return { ok: errors.length === 0, errors, errorDetails };
 }
 
-module.exports = { JOBS, classifyChangedPaths, createCiPlan, validateCiPlan, verifyCiResults, loadClassification, categoryFor, packageSurfacesForFiles, companionRoutingForFiles };
+module.exports = { JOBS, FULL_SHARD_COUNT, classifyChangedPaths, createCiPlan, validateCiPlan, verifyCiResults, loadClassification, categoryFor, packageSurfacesForFiles, companionRoutingForFiles };
