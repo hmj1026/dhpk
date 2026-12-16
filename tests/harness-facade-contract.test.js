@@ -620,7 +620,8 @@ test('CLI exposes the harness help contract', () => {
     assert.match(tests, /DHPK_TEST_JOBS:\s*['"]?4/);
     assert.match(tests, /DHPK_TEST_SOURCE_COMMIT:\s*\$\{\{\s*github\.sha\s*\}\}/);
     assert.match(tests, /DHPK_TEST_HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
-    assert.match(tests, /DHPK_TEST_SOURCE_TREE="\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);    assert.match(tests, /DHPK_TEST_TIMING_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\/dhpk-test-timing\.json/);
+    assert.match(tests, /DHPK_TEST_SOURCE_TREE="\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);
+    assert.match(validate, /--tree "\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);    assert.match(tests, /DHPK_TEST_TIMING_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\/dhpk-test-timing\.json/);
     for (const consumer of [tests, validate]) {
       assert.match(consumer, /actions\/download-artifact@[0-9a-f]{40}/);
       assert.match(consumer, /dhpk-ci-plan-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/);

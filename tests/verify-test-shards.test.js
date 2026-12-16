@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
-const { verifyShardReports, main } = require('../scripts/ci/verify-test-shards');
+const { verifyShardReports, main, parseArgs } = require('../scripts/ci/verify-test-shards');
 
 const withTmp = (prefix, body) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -25,6 +25,7 @@ const RUN_ID = '123';
 const RUN_ATTEMPT = '1';
 const CHECKOUT_SHA = '0123456789abcdef0123456789abcdef01234567';
 const HEAD_SHA = '89abcdef0123456789abcdef0123456789abcdef';
+const TREE_SHA = '5555555555555555555555555555555555555555';
 const SHARD_FILES = [['alpha.test.js'], ['nested/beta.test.js'], ['gamma.test.js'], ['nested/delta.test.js']];
 const WRONG_SHA = 'fedcba9876543210fedcba9876543210fedcba98';
 const SHARD_DURATIONS = [900, 1700, 1100, 1200];
@@ -58,6 +59,7 @@ function createReport(shardIndex, files) {
     schema: 'dhpk.test-timing.v1',
     generated_at: '2026-09-29T00:00:00.000Z',
     source_commit: CHECKOUT_SHA,
+    source_tree: TREE_SHA,
     ci: { run_id: RUN_ID, run_attempt: RUN_ATTEMPT, head_sha: HEAD_SHA },
     runner: {
       command: 'node tests/run-all.js', node: 'v24.21.0', platform: 'linux', jobs: 4, mode: 'parallel', shard_index: shardIndex,
@@ -124,7 +126,7 @@ function setShardDurations(directory, durations) {
   });
 }
 
-function runMainSummary({ root, directory }) {
+function runMainSummary({ root, directory, identity = ['--head-sha', HEAD_SHA] }) {
   const summaryPath = path.join(root, 'summary.md');
   const previousDirectory = process.cwd();
   try {
@@ -135,7 +137,8 @@ function runMainSummary({ root, directory }) {
       '--run-id', RUN_ID,
       '--run-attempt', RUN_ATTEMPT,
       '--checkout-sha', CHECKOUT_SHA,
-      '--head-sha', HEAD_SHA,
+      '--tree', TREE_SHA,
+      ...identity,
       '--summary', summaryPath,
     ]);
     return { exitCode, summary: fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf8') : '' };
@@ -200,6 +203,59 @@ function verifyAccepted(args) {
 fixtureTest('valid four-shard reports aggregate files, assertions, and parallel wall time', ({ root, directory }) => {
   const result = verifyAccepted({ root, directory });
   fields(result, { errors: [], durationMs: 1700, files: 4, assertions: { total: 12, passed: 12, failed: 0, skipped: 0 } });
+});
+
+const withoutHead = (directory) => SHARD_FILES.forEach((_, shardIndex) => writeChangedReport(directory, shardIndex, (report) => { report.ci.head_sha = null; }));
+const RELEASE = { headSha: undefined, release: true };
+
+fixtureTest('a report that records another tree, or none, fails when a tree is required', ({ root, directory }) => {
+  verifyAccepted({ root, directory, overrides: { treeSha: TREE_SHA } });
+  for (const change of [(report) => { report.source_tree = WRONG_SHA; }, (report) => { delete report.source_tree; }]) {
+    writeChangedReport(directory, 2, change);
+    const result = verify({ root, directory, overrides: { treeSha: TREE_SHA } });
+    assertRejected(result);
+    assert.ok(result.errors.some((error) => /shard 2 .*tree/.test(error)), result.errors.join('; '));
+    writeChangedReport(directory, 2, (report) => { report.source_tree = TREE_SHA; });
+  }
+});
+
+fixtureTest('release mode needs no PR head, and refuses a report that names one', ({ root, directory }) => {
+  withoutHead(directory);
+  verifyAccepted({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } });
+  assertRejected(verify({ root, directory, overrides: { headSha: undefined, treeSha: TREE_SHA } }));
+  writeChangedReport(directory, 1, (report) => { report.ci.head_sha = HEAD_SHA; });
+  assertRejected(verify({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } }));
+});
+
+fixtureTest('a slow file warns in release mode and fails without it', ({ root, directory }) => {
+  setDurationOf(directory, 0, 150000);
+  const strict = verify({ root, directory, overrides: { treeSha: TREE_SHA } });
+  assertRejected(strict);
+  assert.ok(strict.errors.some((error) => /per-file timeout/.test(error)), strict.errors.join('; '));
+  withoutHead(directory);
+  const result = verifyAccepted({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } });
+  assert.ok(result.headroomWarnings.some((warning) => /alpha\.test\.js.*per-file timeout/.test(warning)), result.headroomWarnings.join('; '));
+});
+
+fixtureTest('the command line refuses a missing tree and anything but exactly one of --head-sha and --release', () => {
+  const base = ['--directory', 'd', '--count', '4', '--run-id', RUN_ID, '--run-attempt', RUN_ATTEMPT, '--checkout-sha', CHECKOUT_SHA];
+  assert.strictEqual(parseArgs([...base, '--tree', TREE_SHA, '--release']).release, true);
+  assert.strictEqual(parseArgs([...base, '--tree', TREE_SHA, '--head-sha', HEAD_SHA]).headSha, HEAD_SHA);
+  assert.throws(() => parseArgs([...base, '--head-sha', HEAD_SHA]), /--tree is required/);
+  assert.throws(() => parseArgs([...base, '--tree', TREE_SHA]), /exactly one of --head-sha and --release/);
+  assert.throws(() => parseArgs([...base, '--tree', TREE_SHA, '--release', '--head-sha', HEAD_SHA]), /exactly one of --head-sha and --release/);
+});
+
+fixtureTest('the command line turns duration-table problems into warnings in release mode only', ({ root, directory }) => {
+  fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gamma.test.js': undefined }));
+  setDurationOf(directory, 2, 31000);
+  const strict = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(strict.exitCode, 1);
+  assert.match(strict.stderr, /gamma\.test\.js/);
+  withoutHead(directory);
+  const release = runMainCapturingStderr({ root, directory, identity: ['--release'] });
+  assert.strictEqual(release.exitCode, 0, release.stderr);
+  assert.match(release.summary, /WARNING: .*gamma\.test\.js/);
 });
 
 fixtureTest('validated shard summary warns above a max/min ratio of 2.0 without failing verification', ({ root, directory }) => {

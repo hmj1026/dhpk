@@ -388,7 +388,7 @@ jobs:
         run: |
           plan_file="$RUNNER_TEMP/dhpk-ci-plan/ci-plan.json"
           count="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).shardCount' "$plan_file")"
-          node scripts/ci/verify-test-shards.js --directory "$RUNNER_TEMP/dhpk-test-shards" --count "$count" --run-id "$GH_RUN_ID" --run-attempt "$GH_RUN_ATTEMPT" --checkout-sha "$CHECKOUT_SHA" --head-sha "$HEAD_SHA" --summary "$GITHUB_STEP_SUMMARY"
+          node scripts/ci/verify-test-shards.js --directory "$RUNNER_TEMP/dhpk-test-shards" --count "$count" --run-id "$GH_RUN_ID" --run-attempt "$GH_RUN_ATTEMPT" --checkout-sha "$CHECKOUT_SHA" --head-sha "$HEAD_SHA" --tree "$(git rev-parse 'HEAD^{tree}')" --summary "$GITHUB_STEP_SUMMARY"
 
   macos-installer:
     name: macOS installer harness
