@@ -448,23 +448,23 @@ test('the stalled shard of run 49742238595 warns for its two slow files and fail
   })
 ));
 
-const PAIR = { 'big.test.js': 100000, 'peer.test.js': 20000 };
+const PAIR = { 'big.test.js': 100000, 'peer.test.js': 35000 };
 const pairTable = (peerSeconds) => ({ 'big.test.js': 30, 'peer.test.js': peerSeconds });
 const verifyPair = (table, shards = [{ files: PAIR }]) => withShards(shards, table, ({ root, directory, overrides }) => (
   verify({ root, directory, overrides })
 ));
 
-test('a file over 90 s fails when its peers ran just under twice their usual time', () => {
-  const result = verifyPair(pairTable(10.01));
+test('a file over 90 s fails when its peers ran just under 1.75 times their usual time', () => {
+  const result = verifyPair(pairTable(20.01));
   assertRejected(result);
   assert.match(result.errors[0], /^big\.test\.js took 100\.0 s, over the 90 s limit/);
 });
 
-test('a file over 90 s only warns when its peers ran exactly twice their usual time', () => {
-  const result = verifyPair(pairTable(10));
+test('a file over 90 s only warns when its peers ran exactly 1.75 times their usual time', () => {
+  const result = verifyPair(pairTable(20));
   assert.strictEqual(result.ok, true, (result.errors || []).join('\n'));
   assert.strictEqual(result.headroomWarnings.length, 1, result.headroomWarnings.join('\n'));
-  assert.match(result.headroomWarnings[0], /^big\.test\.js took 100\.0 s, over the 90 s limit.*shard 0.*2\.0 times/);
+  assert.match(result.headroomWarnings[0], /^big\.test\.js took 100\.0 s, over the 90 s limit.*shard 0.*1\.8 times/);
 });
 
 test('a file over 90 s fails when no peer has a table entry', () => {

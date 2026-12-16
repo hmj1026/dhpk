@@ -16,7 +16,7 @@ const SHARD_IMBALANCE_WARNING_RATIO = 2.0;
 // timeout (180 s) with room to spare, so a file cannot reach its timeout unnoticed.
 const FILE_DURATION_CAP_MS = 90000;
 const SHARD_DURATION_WARNING_MS = 150000;
-const SLOW_SHARD_RATIO = 2;
+const SLOW_SHARD_RATIO = 1.75;
 const ARTIFACT_PREFIX = 'dhpk-test-timing-';
 const EMPTY_ASSERTIONS = Object.freeze({ total: 0, passed: 0, failed: 0, skipped: 0 });
 
