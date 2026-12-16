@@ -10,6 +10,153 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Full-Suite Evidence (ADR-0056): the release PR's passing full suite covers
+  # this tag only for the identical tree. The checker is read-only and a
+  # rejection is a normal result, so it never fails this job.
+  evidence:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      accepted: ${{ steps.evidence.outputs.accepted }}
+      shards: ${{ steps.evidence.outputs.shards }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+
+      - name: Check whether the release PR evidence covers this commit
+        id: evidence
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          node -p '"shards=" + JSON.stringify(Array.from({ length: require("./scripts/lib/ci-plan").FULL_SHARD_COUNT }, (_, index) => index))' >> "$GITHUB_OUTPUT"
+          node scripts/release/full-suite-evidence.js --repo "$REPO" --commit "$COMMIT" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY" || [ $? -eq 1 ]
+
+  # The fallback: without accepted evidence the whole suite runs in the same
+  # shards CI uses. A skipped job is a normal result here, so the jobs below
+  # state their own conditions.
+  suite-shards:
+    name: Full suite (shard ${{ matrix.shard }})
+    needs: evidence
+    if: needs.evidence.outputs.accepted != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.evidence.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-dhpk-test-env
+
+      # tests/verify-platform-packages.test.js runs `claude plugin validate`.
+      - name: Install pinned Claude CLI for package verification
+        run: npm install -g "@anthropic-ai/claude-code@$(cat scripts/ci/claude-code-cli-version.txt)"
+
+      - name: Run bounded repository test shard
+        env:
+          DHPK_BOUNDED_REQUIRE_CGROUP: '1'
+          DHPK_TEST_JOBS: '4'
+          DHPK_TEST_TIMING_FILE: ${{ runner.temp }}/dhpk-test-timing.json
+          DHPK_TEST_SOURCE_COMMIT: ${{ github.sha }}
+          DHPK_TEST_RUN_ID: ${{ github.run_id }}
+          DHPK_TEST_RUN_ATTEMPT: ${{ github.run_attempt }}
+          DHPK_TEST_EVENT: push
+          DHPK_TEST_REF: ${{ github.ref }}
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: |
+          SHARD_COUNT="$(node -p 'require("./scripts/lib/ci-plan").FULL_SHARD_COUNT')"
+          DHPK_TEST_SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')"
+          export DHPK_TEST_SOURCE_TREE
+          ./scripts/ci/run-bounded-node-test.sh node tests/run-all.js --shard-index "$SHARD_INDEX" --shard-count "$SHARD_COUNT"
+
+      - name: Summarize test shard timing
+        if: always()
+        env:
+          DHPK_TEST_TIMING_FILE: ${{ runner.temp }}/dhpk-test-timing.json
+        run: node scripts/ci/render-test-timing.js --file "$DHPK_TEST_TIMING_FILE" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test shard timing evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dhpk-test-timing-${{ github.run_id }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/dhpk-test-timing.json
+          if-no-files-found: error
+          retention-days: 14
+
+  # One result for publication: accepted evidence, or every fallback shard
+  # passed and its reports cover every test file of this tree.
+  suite:
+    name: Full-suite evidence or shards
+    needs: [evidence, suite-shards]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Require accepted evidence or passing shards
+        env:
+          EVIDENCE_RESULT: ${{ needs.evidence.result }}
+          ACCEPTED: ${{ needs.evidence.outputs.accepted }}
+          SHARDS_RESULT: ${{ needs.suite-shards.result }}
+        run: |
+          if [ "$EVIDENCE_RESULT" = "success" ] && [ "$ACCEPTED" = "true" ] && [ "$SHARDS_RESULT" = "skipped" ]; then
+            echo "Full-Suite Evidence was accepted; the shards did not run"
+            exit 0
+          fi
+          if [ "$EVIDENCE_RESULT" = "success" ] && [ "$ACCEPTED" != "true" ] && [ "$SHARDS_RESULT" = "success" ]; then
+            echo "Evidence was not accepted; every fallback shard passed"
+            exit 0
+          fi
+          echo "::error::evidence=$EVIDENCE_RESULT accepted=$ACCEPTED shards=$SHARDS_RESULT; the full suite has no passing result for this commit"
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.evidence.outputs.accepted != 'true'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.evidence.outputs.accepted != 'true'
+        with:
+          node-version: '26'
+
+      - name: Download shard timing evidence
+        if: needs.evidence.outputs.accepted != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dhpk-test-timing-${{ github.run_id }}-${{ github.run_attempt }}-shard-*
+          path: ${{ runner.temp }}/dhpk-test-shards
+
+      - name: Verify shard coverage of this tree
+        if: needs.evidence.outputs.accepted != 'true'
+        run: |
+          count="$(node -p 'require("./scripts/lib/ci-plan").FULL_SHARD_COUNT')"
+          if ! node scripts/ci/verify-test-shards.js --directory "$RUNNER_TEMP/dhpk-test-shards" --count "$count" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --checkout-sha "$GITHUB_SHA" --tree "$(git rev-parse 'HEAD^{tree}')" --release --summary "$GITHUB_STEP_SUMMARY"; then
+            echo "::error::Shard evidence is bound to one run attempt, so re-running only failed jobs cannot reuse earlier shards. Re-run all jobs: gh run rerun ${GITHUB_RUN_ID}"
+            exit 1
+          fi
+
   release:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -39,21 +186,11 @@ jobs:
       # contained in origin/main, then checks parity, harness preflight,
       # packages, and writes the trusted artifact manifest, the exact
       # release-note bytes, the publication bundle, and the verifier binding
-      # into $RUNNER_TEMP. It runs before the suite so a bad tag fails fast.
+      # into $RUNNER_TEMP. The suite runs in the evidence and suite jobs, beside
+      # this one.
       - name: Verify release candidate
         id: release-verify
         run: bash scripts/release/release-verify.sh --mode tag --tag "$GITHUB_REF_NAME" --out-dir "$RUNNER_TEMP"
-
-      # Re-run the full source test suite on the immutable tag with the same
-      # strong containment contract as CI. Local macOS publish preflight may
-      # use the portable adapter, but release authority stays on Linux.
-      - name: Verify bounded repository tests
-        env:
-          DHPK_BOUNDED_REQUIRE_CGROUP: '1'
-          DHPK_TEST_JOBS: '4'
-          DHPK_TEST_PROGRESS: '1'
-          TIMEOUT_SECONDS: '1200s'
-        run: ./scripts/ci/run-bounded-node-test.sh node tests/run-all.js
 
       - name: Resolve merged release PR head
         id: resolve-release-pr
@@ -131,7 +268,8 @@ jobs:
   # run-bound artifacts emitted by the read-only validation job and publishes
   # the exact note bytes written by the downloaded standalone verifier.
   publish:
-    needs: release
+    needs: [release, suite]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.suite.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -240,6 +378,7 @@ jobs:
   # via the job summary only — never edits the immutable GitHub Release notes.
   consumer-verify:
     needs: [release, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -336,6 +475,7 @@ jobs:
   # still current and both branches have identical trees.
   sync-develop:
     needs: [release, publish, release-check]
+    if: ${{ !cancelled() && needs.release-check.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:

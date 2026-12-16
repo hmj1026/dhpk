@@ -33,6 +33,9 @@ const WORKFLOW_TIMEOUTS = Object.freeze({
     recover: 5,
   }),
   'release.yml': Object.freeze({
+    evidence: 5,
+    'suite-shards': 10,
+    suite: 5,
     release: 30,
     publish: 5,
     'consumer-verify': 10,
@@ -42,6 +45,9 @@ const WORKFLOW_TIMEOUTS = Object.freeze({
 });
 
 const RELEASE_JOB_PERMISSIONS = Object.freeze({
+  evidence: Object.freeze({ contents: 'read', actions: 'read', 'pull-requests': 'read' }),
+  'suite-shards': Object.freeze({ contents: 'read' }),
+  suite: Object.freeze({ contents: 'read' }),
   release: Object.freeze({ contents: 'read', 'pull-requests': 'read' }),
   publish: Object.freeze({ contents: 'write' }),
   'consumer-verify': Object.freeze({ contents: 'read' }),

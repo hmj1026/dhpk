@@ -45,7 +45,7 @@ test('the release job runs the shared verification in tag mode and exposes its o
   const step = releaseJob.slice(verifyStepIdx, releaseJob.indexOf('- name:', verifyStepIdx + 1));
   assert.match(step, /id:\s*release-verify/);
   assert.match(step, /bash scripts\/release\/release-verify\.sh --mode tag --tag "\$GITHUB_REF_NAME" --out-dir "\$RUNNER_TEMP"/);
-  assert.ok(verifyStepIdx < releaseJob.indexOf('Verify bounded repository tests'), 'tag provenance and packages must fail fast before the suite');
+  assert.ok(!releaseJob.includes('run-all.js'), 'the suite runs in the evidence-gated jobs, not in the release job');
   for (const [output, key] of [
     ['release_target_commit', 'target_commit'],
     ['release_target_tree', 'target_tree'],
@@ -103,7 +103,7 @@ test('release publication validates the bundle and streams only its validated no
   assert.ok(publishIdx !== -1, 'missing no-checkout publication job');
   assert.ok(validateIdx !== -1, 'publication must validate the trusted bundle');
   assert.ok(ghCreateIdx > validateIdx, 'bundle validation must precede release creation');
-  assert.match(publishBlock, /needs:\s+release/);
+  assert.match(publishBlock, /needs:\s*\[release,\s*suite\]/);
   assert.doesNotMatch(publishBlock, /actions\/checkout@/, 'publication consumer must not checkout the repository');
   assert.match(publishBlock, /actions\/download-artifact@[0-9a-f]{40}\s+#\s*v\d+(?:\.\d+)*/);
   assert.match(publishBlock, /dhpk-release-publication-bundle-\$\{\{\s*github\.run_id\s*\}\}/);
@@ -135,22 +135,22 @@ test('release verification checks manifest/changelog parity for the tag version 
   assert.ok(verifyStepIdx !== -1 && raw.indexOf('- name: Verify release candidate') < raw.indexOf('gh release create'));
 });
 
-test('release workflow reruns repository tests under the required Linux bounded runner', () => {
-  const boundedIdx = raw.indexOf('Verify bounded repository tests');
-  const resolveIdx = raw.indexOf('Resolve merged release PR head');
-  assert.ok(boundedIdx !== -1, 'missing bounded repository test step');
-  const boundedBlock = raw.slice(boundedIdx, resolveIdx);
-  assert.match(boundedBlock, /DHPK_BOUNDED_REQUIRE_CGROUP:\s*[\'\"]?1/);
-  assert.match(boundedBlock, /run-bounded-node-test\.sh\s+node\s+tests\/run-all\.js/);
-  assert.match(boundedBlock, /TIMEOUT_SECONDS:\s*[\'\"]?1200s/);
-  assert.match(boundedBlock, /DHPK_TEST_PROGRESS:\s*[\'\"]?1/);
+test('release workflow runs the fallback shards under the required Linux bounded runner, as CI does', () => {
+  const shards = releaseJobBlock('suite-shards');
+  assert.match(shards, /DHPK_BOUNDED_REQUIRE_CGROUP:\s*[\'\"]?1/);
+  assert.match(shards, /run-bounded-node-test\.sh\s+node\s+tests\/run-all\.js\s+--shard-index "\$SHARD_INDEX"\s+--shard-count "\$SHARD_COUNT"/);
+  assert.match(shards, /SHARD_COUNT="\$\(node -p 'require\("\.\/scripts\/lib\/ci-plan"\)\.FULL_SHARD_COUNT'\)"/);
+  assert.match(shards, /DHPK_TEST_EVENT:\s*push/);
+  assert.doesNotMatch(shards, /DHPK_TEST_HEAD_SHA/, 'a tag run has no pull request head');
+  assert.match(shards, /DHPK_TEST_SOURCE_TREE="\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);
   assert.match(releaseJob, /timeout-minutes:\s*30/);
 });
 
-test('release runner timeout defaults stay bounded and longer than the generic test runner', () => {
+test('the fallback shard budget stays within the generic test runner default', () => {
   const genericRunner = fs.readFileSync(path.join(ROOT, 'scripts', 'ci', 'run-bounded-node-test.sh'), 'utf8');
   assert.match(genericRunner, /TIMEOUT_SECONDS="\$\{TIMEOUT_SECONDS:-900s\}"/);
-  assert.ok(/TIMEOUT_SECONDS:\s*['"]?1200s/.test(releaseJob), 'release test step must set its own 1200s budget');
+  assert.doesNotMatch(releaseJobBlock('suite-shards'), /TIMEOUT_SECONDS/);
+  assert.match(releaseJobBlock('suite-shards'), /\n    timeout-minutes: 10\n/);
 });
 
 // Ubuntu runners do not ship ripgrep, and the isolated skill fixtures delegate
@@ -159,13 +159,13 @@ test('release runner timeout defaults stay bounded and longer than the generic t
 test('CI test shards and the release rerun share one test environment action and no inline ripgrep install', () => {
   const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   const action = fs.readFileSync(path.join(ROOT, '.github', 'actions', 'setup-dhpk-test-env', 'action.yml'), 'utf8');
-  const releaseJob = raw.slice(raw.indexOf('\n  release:\n'), raw.indexOf('\n  publish:\n'));
+  const rerunJob = releaseJobBlock('suite-shards');
   const testsStart = ci.indexOf('\n  tests:\n');
   const testsRest = ci.slice(testsStart + 1);
   const nextJob = testsRest.slice(1).search(/\n  [a-z][a-z0-9-]*:\n/);
   const testsJob = nextJob === -1 ? testsRest : testsRest.slice(0, nextJob + 1);
   assert.ok(testsStart !== -1, 'CI must define the tests matrix');
-  for (const [name, job] of [['release', releaseJob], ['tests', testsJob]]) {
+  for (const [name, job] of [['suite-shards', rerunJob], ['tests', testsJob]]) {
     const actionIdx = job.indexOf('uses: ./.github/actions/setup-dhpk-test-env');
     assert.ok(actionIdx !== -1, `${name} job must use the shared test environment action`);
     assert.ok(job.indexOf('actions/checkout@') < actionIdx, `${name} job must check out before using the local action`);
@@ -469,6 +469,75 @@ test('release-check rejects any upstream result other than success', () => {
     });
     assert.strictEqual(result.status, status, release + '/' + publish + ' must exit ' + status + '; stderr: ' + result.stderr);
   }
+});
+
+const { simulate } = require('./_lib/release-job-graph');
+
+const ACCEPTED_EVIDENCE = { evidence: { result: 'success', accepted: 'true' }, shards: 'success', verify: 'success' };
+const REJECTED_EVIDENCE = { ...ACCEPTED_EVIDENCE, evidence: { result: 'success', accepted: '' } };
+const PUBLISHED = { release: 'success', suite: 'success', publish: 'success', 'consumer-verify': 'success', 'sync-develop': 'success', 'release-check': 'success' };
+const BLOCKED = { publish: 'skipped', 'consumer-verify': 'skipped', 'sync-develop': 'skipped', 'release-check': 'failure' };
+
+test('accepted evidence skips the shards and still publishes, verifies the consumer and syncs develop', () => {
+  assert.deepStrictEqual(simulate(raw, ACCEPTED_EVIDENCE), { evidence: 'success', 'suite-shards': 'skipped', ...PUBLISHED });
+});
+
+test('rejected evidence publishes only after every fallback shard and the shard evidence pass', () => {
+  assert.deepStrictEqual(simulate(raw, REJECTED_EVIDENCE), { evidence: 'success', 'suite-shards': 'success', ...PUBLISHED });
+});
+
+test('publication is blocked and release-check fails when a shard fails, is cancelled or its report is missing', () => {
+  for (const [label, behavior] of [
+    ['a failed shard', { ...REJECTED_EVIDENCE, shards: 'failure' }],
+    ['a cancelled shard', { ...REJECTED_EVIDENCE, shards: 'cancelled' }],
+    ['a missing or failing report', { ...REJECTED_EVIDENCE, verify: 'failure' }],
+  ]) {
+    const results = simulate(raw, behavior);
+    assert.strictEqual(results.suite, 'failure', label);
+    assert.deepStrictEqual({ publish: results.publish, 'consumer-verify': results['consumer-verify'], 'sync-develop': results['sync-develop'], 'release-check': results['release-check'] }, BLOCKED, label);
+  }
+});
+
+test('publication is blocked when the evidence job itself fails, so the shards are skipped and the suite fails closed', () => {
+  const results = simulate(raw, { ...ACCEPTED_EVIDENCE, evidence: { result: 'failure', accepted: '' } });
+  assert.deepStrictEqual({ shards: results['suite-shards'], suite: results.suite, publish: results.publish, check: results['release-check'] },
+    { shards: 'skipped', suite: 'failure', publish: 'skipped', check: 'failure' });
+});
+
+test('the graph model detects the skipped-ancestor trap: without the explicit publish condition accepted evidence publishes nothing', () => {
+  const withoutCondition = raw.replace(/\n    if: \$\{\{ !cancelled\(\) && needs\.release\.result == 'success' && needs\.suite\.result == 'success' \}\}/, '');
+  assert.notStrictEqual(withoutCondition, raw, 'the publish condition must be written in this form');
+  assert.strictEqual(simulate(withoutCondition, ACCEPTED_EVIDENCE).publish, 'skipped');
+});
+
+test('the evidence job writes the shard list before the checker and treats only a rejection as normal', () => {
+  const job = releaseJobBlock('evidence');
+  assert.match(job, /permissions:\n      contents: read\n      actions: read\n      pull-requests: read\n/);
+  assert.ok(job.indexOf('shards=') !== -1 && job.indexOf('shards=') < job.indexOf('full-suite-evidence.js'), 'the shard list must exist before the checker can fail');
+  assert.match(job, /node scripts\/release\/full-suite-evidence\.js --repo "\$REPO" --commit "\$COMMIT" --github-output "\$GITHUB_OUTPUT" --summary "\$GITHUB_STEP_SUMMARY" \|\| \[ \$\? -eq 1 \]/);
+  assert.match(job, /accepted: \$\{\{ steps\.evidence\.outputs\.accepted \}\}/);
+  assert.doesNotMatch(job, /contents: write|pull-requests: write/);
+});
+
+test('the fallback shards run only without accepted evidence, with read-only contents', () => {
+  const job = releaseJobBlock('suite-shards');
+  assert.match(job, /\n    needs: evidence\n/);
+  assert.match(job, /\n    if: needs\.evidence\.outputs\.accepted != 'true'\n/);
+  assert.match(job, /\n    permissions:\n      contents: read\n(?!      )/);
+  assert.match(job, /fail-fast:\s*false/);
+  assert.match(job, /shard: \$\{\{ fromJSON\(needs\.evidence\.outputs\.shards\) \}\}/);
+});
+
+test('the suite job needs the reports only when the evidence was not accepted, and says to re-run all jobs', () => {
+  const job = releaseJobBlock('suite');
+  assert.match(job, /\n    needs: \[evidence, suite-shards\]\n    if: always\(\)\n/);
+  assert.match(job, /\n    permissions:\n      contents: read\n(?!      )/);
+  assert.match(job, /node scripts\/ci\/verify-test-shards\.js[^\n]*--release/);
+  assert.match(job, /--tree "\$\(git rev-parse 'HEAD\^\{tree\}'\)"/);
+  assert.ok(!/--head-sha/.test(job), 'a tag run has no pull request head');
+  assert.match(job, /re-run all jobs/i);
+  const later = job.slice(job.indexOf('\n      - uses: actions/checkout'));
+  for (const step of later.split('\n      - ').slice(1)) assert.match(step, /if: needs\.evidence\.outputs\.accepted != 'true'/, step.split('\n')[0]);
 });
 
 test('a post-publish consumer-verify job runs the full harness release probe and reports via the job summary, never editing the release', () => {
