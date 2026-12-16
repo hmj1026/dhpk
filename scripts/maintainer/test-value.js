@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('../lib/terminate-process-group');
 
 const DEFAULT_TIMEOUT_MS = 180000;
@@ -168,8 +168,9 @@ function buildChildEnv(childTmpDir) {
   return env;
 }
 
-function parseTinytestOutput({ stdout, stderr, timedOut }) {
+function parseTinytestOutput({ stdout, stderr, timedOut, signal, outputExceeded }) {
   if (timedOut) return { ok: false, timedOut: true, cases: [] };
+  if (outputExceeded || signal !== null) return { ok: false, timedOut: false, cases: [] };
   const stdoutLines = String(stdout || '').split(/\r?\n/);
   const stderrLines = String(stderr || '').split(/\r?\n/);
   const hasSummary = stdoutLines.some((line) => /^.+: (\d+)\/(\d+) passed$/.test(line));
@@ -187,32 +188,69 @@ function parseTinytestOutput({ stdout, stderr, timedOut }) {
   return { ok: true, timedOut: false, cases };
 }
 
-function runTinytestFile(worktreeDir, relPath, tmpParent, timeoutMs) {
-  const childTmpDir = fs.mkdtempSync(path.join(tmpParent, 'run-'));
-  const detached = process.platform !== 'win32';
+function killPidGroup(pid) {
+  if (!pid) return;
+  terminateProcessGroup(pid, 'SIGTERM');
+  terminateProcessGroup(pid, 'SIGKILL');
+}
+
+function killChildProcess(child, detached) {
+  if (detached && child.pid) {
+    killPidGroup(child.pid);
+    return;
+  }
   try {
-    const result = spawnSync(process.execPath, [path.join(worktreeDir, relPath)], {
-      cwd: worktreeDir,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: buildChildEnv(childTmpDir),
-      encoding: 'utf8',
-      maxBuffer: MAX_OUTPUT_BYTES,
-      timeout: timeoutMs,
-      killSignal: 'SIGKILL',
-      detached,
-    });
-    const timedOut = result.error?.code === 'ETIMEDOUT' || result.status === null;
-    if (detached && result.pid && timedOut) {
-      terminateProcessGroup(result.pid, 'SIGTERM');
-      terminateProcessGroup(result.pid, 'SIGKILL');
-    }
-    return parseTinytestOutput({ stdout: result.stdout, stderr: result.stderr, timedOut });
-  } finally {
-    fs.rmSync(childTmpDir, { recursive: true, force: true });
+    child.kill('SIGKILL');
+  } catch {
+    // Ignore already-exited child.
   }
 }
 
-function evaluateChangedTests({ root, worktreeDir, childTmpRoot, headSha, changedTests, supportFiles, timeoutMs }) {
+function runTinytestFile(worktreeDir, relPath, tmpParent, timeoutMs, state) {
+  const childTmpDir = fs.mkdtempSync(path.join(tmpParent, 'run-'));
+  const detached = process.platform !== 'win32';
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join(worktreeDir, relPath)], {
+      cwd: worktreeDir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: buildChildEnv(childTmpDir),
+      detached,
+    });
+    state.childPid = child.pid || null;
+    const out = [];
+    const err = [];
+    let totalBytes = 0;
+    let timedOut = false;
+    let outputExceeded = false;
+    let settled = false;
+    const timer = setTimeout(() => { timedOut = true; killChildProcess(child, detached); }, timeoutMs);
+    const onChunk = (target) => (chunk) => {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_OUTPUT_BYTES) { outputExceeded = true; killChildProcess(child, detached); return; }
+      target.push(chunk);
+    };
+    child.stdout.on('data', onChunk(out));
+    child.stderr.on('data', onChunk(err));
+    const finish = (_code, signal) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      state.childPid = null;
+      fs.rmSync(childTmpDir, { recursive: true, force: true });
+      resolve(parseTinytestOutput({
+        stdout: Buffer.concat(out).toString('utf8'),
+        stderr: Buffer.concat(err).toString('utf8'),
+        timedOut,
+        signal,
+        outputExceeded,
+      }));
+    };
+    child.once('error', () => finish(1, null));
+    child.once('close', finish);
+  });
+}
+
+async function evaluateChangedTests({ root, worktreeDir, childTmpRoot, headSha, changedTests, supportFiles, timeoutMs, state }) {
   const baseCases = new Map();
   const baseLoadFailed = new Set();
   for (const testFile of changedTests) {
@@ -220,7 +258,7 @@ function evaluateChangedTests({ root, worktreeDir, childTmpRoot, headSha, change
       baseCases.set(testFile, new Set());
       continue;
     }
-    const baseRun = runTinytestFile(worktreeDir, testFile, childTmpRoot, timeoutMs);
+    const baseRun = await runTinytestFile(worktreeDir, testFile, childTmpRoot, timeoutMs, state);
     if (baseRun.ok) baseCases.set(testFile, new Set(baseRun.cases.map((c) => c.name)));
     else baseLoadFailed.add(testFile);
   }
@@ -233,7 +271,7 @@ function evaluateChangedTests({ root, worktreeDir, childTmpRoot, headSha, change
       entries.push({ status: 'no information', file: testFile, reason: 'base version could not load' });
       continue;
     }
-    const headRun = runTinytestFile(worktreeDir, testFile, childTmpRoot, timeoutMs);
+    const headRun = await runTinytestFile(worktreeDir, testFile, childTmpRoot, timeoutMs, state);
     if (!headRun.ok) {
       entries.push({
         status: 'no information',
@@ -251,7 +289,19 @@ function evaluateChangedTests({ root, worktreeDir, childTmpRoot, headSha, change
   return entries;
 }
 
-function analyzeTestValue({ root, baseRef, headRef = 'HEAD', timeoutMs = DEFAULT_TIMEOUT_MS }) {
+function createCleanup(root, worktreeDir, tmpRoot, state) {
+  let cleaned = false;
+  return () => {
+    if (cleaned) return;
+    cleaned = true;
+    killPidGroup(state.childPid);
+    state.childPid = null;
+    runGit(root, ['worktree', 'remove', '--force', worktreeDir]);
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  };
+}
+
+async function analyzeTestValue({ root, baseRef, headRef = 'HEAD', timeoutMs = DEFAULT_TIMEOUT_MS }) {
   const baseSha = resolveCommit(root, baseRef, 'base');
   const headSha = resolveCommit(root, headRef, 'head');
   const { changedTests, supportFiles } = collectChangedTestScope(root, baseSha, headSha);
@@ -261,23 +311,29 @@ function analyzeTestValue({ root, baseRef, headRef = 'HEAD', timeoutMs = DEFAULT
   const worktreeDir = path.join(tmpRoot, 'base');
   const childTmpRoot = path.join(tmpRoot, 'tmp');
   fs.mkdirSync(childTmpRoot);
+  const state = { childPid: null };
+  const cleanup = createCleanup(root, worktreeDir, tmpRoot, state);
+  const removeSignalHandlers = () => {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+  };
+  const onSignal = (signal) => {
+    removeSignalHandlers();
+    cleanup();
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
   try {
     const wtRes = runGit(root, ['worktree', 'add', '--detach', worktreeDir, baseSha]);
     requireValue(!wtRes.error && wtRes.status === 0, `GIT_FAILED: git worktree add failed: ${wtRes.stderr.trim()}`);
-    const entries = evaluateChangedTests({
-      root,
-      worktreeDir,
-      childTmpRoot,
-      headSha,
-      changedTests,
-      supportFiles,
-      timeoutMs,
+    const entries = await evaluateChangedTests({
+      root, worktreeDir, childTmpRoot, headSha, changedTests, supportFiles, timeoutMs, state,
     });
     return { baseSha, headSha, entries };
   } finally {
-    runGit(root, ['worktree', 'remove', '--force', worktreeDir]);
-    runGit(root, ['worktree', 'prune']);
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    removeSignalHandlers();
+    cleanup();
   }
 }
 
@@ -287,7 +343,7 @@ function formatEntries(entries) {
     .join('\n');
 }
 
-function main(argv = process.argv.slice(2)) {
+async function main(argv = process.argv.slice(2)) {
   try {
     const options = parseArgs(argv);
     if (options.help) {
@@ -295,7 +351,7 @@ function main(argv = process.argv.slice(2)) {
       return 0;
     }
     const root = resolveRoot(options.root);
-    const { entries } = analyzeTestValue({ root, baseRef: options.base, headRef: options.head });
+    const { entries } = await analyzeTestValue({ root, baseRef: options.base, headRef: options.head });
     const output = formatEntries(entries);
     if (output) process.stdout.write(`${output}\n`);
     return 0;
@@ -305,14 +361,10 @@ function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (require.main === module) process.exitCode = main();
+if (require.main === module) {
+  main().then((code) => {
+    process.exitCode = code;
+  });
+}
 
-module.exports = {
-  DEFAULT_TIMEOUT_MS,
-  parseArgs,
-  parseTinytestOutput,
-  isRunnableTest,
-  isSupportFile,
-  analyzeTestValue,
-  main,
-};
+module.exports = { analyzeTestValue };
