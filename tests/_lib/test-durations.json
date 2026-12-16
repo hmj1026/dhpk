@@ -216,7 +216,6 @@
   "maintainer-check-agent-brief.test.js": 3.6,
   "maintainer-ci-watch.test.js": 11.2,
   "maintainer-cli-help.test.js": 0.3,
-  "maintainer-delivery-gate.test.js": 66.9,
   "maintainer-dispatch-preflight.test.js": 1.2,
   "maintainer-guard-session-diff.test.js": 0.3,
   "maintainer-issue-snapshot.test.js": 2.7,
