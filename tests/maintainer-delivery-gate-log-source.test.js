@@ -5,7 +5,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const {
   ROOT, CLI, OWNER_REPO, HEAD, HEAD_LINE, OTHER_HEAD,
-  GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE, SOURCE_FILES,
+  GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE, GH_FILE, SOURCE_FILES,
   runGate, calls, withFixture, blockedOutput,
 } = require('./_lib/delivery-gate-fixture');
 
@@ -190,6 +190,7 @@ test('a gate source that differs from the base branch blocks before any other va
     ['stale-bounded-filesystem', BOUNDED_FILESYSTEM_FILE],
     ['stale-ci-plan', CI_PLAN_FILE],
     ['stale-ci-runner-recovery', CI_RECOVERY_FILE],
+    ['stale-gh', GH_FILE],
   ]) {
     for (const extra of [[], ['--execute']]) {
       withFixture({ scenario }, (fixture) => {

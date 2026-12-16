@@ -4,15 +4,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const { FULL_SHARD_COUNT } = require('./ci-plan');
+const { ghSync } = require('./gh');
 
 const PLAN_ENTRY = 'ci-plan.json';
 const SHARD_ENTRY = 'dhpk-test-timing.json';
 const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
 const PLAN_MAX_BYTES = 16 * 1024 * 1024;
-// A hosts.yml under GH_CONFIG_DIR can select another host, so every call names this one.
-const GH_HOSTNAME = 'github.com';
 
 const REJECTION_REASONS = Object.freeze([
   'github-unavailable', 'no-release-pr', 'no-ci-run', 'untrusted-run', 'run-not-successful', 'plan-missing',
@@ -31,11 +30,7 @@ function unavailable(message) {
 }
 
 function runGh(args, encoding, timeout) {
-  const env = { ...process.env };
-  // Never let ambient gh targeting redirect the checker to another host or repo.
-  delete env.GH_REPO;
-  delete env.GH_HOST;
-  const result = spawnSync('gh', args, { env, encoding, timeout, maxBuffer: 64 * 1024 * 1024 });
+  const result = ghSync(args, { encoding, timeout, maxBuffer: 64 * 1024 * 1024 });
   // The raw response is never printed: a failed check must not carry PR or auth details into a log.
   if (result.error || result.status !== 0) throw new Error(`gh command failed: ${args.slice(0, 2).join(' ')}`);
   return result.stdout;
@@ -44,11 +39,11 @@ function runGh(args, encoding, timeout) {
 function ghAdapter() {
   return {
     json(endpoint) {
-      const output = runGh(['api', endpoint, '--hostname', GH_HOSTNAME], 'utf8', 30000);
+      const output = runGh(['api', endpoint], 'utf8', 30000);
       try { return JSON.parse(output); } catch { throw new Error('invalid gh API JSON'); }
     },
     bytes(endpoint) {
-      return runGh(['api', endpoint, '--hostname', GH_HOSTNAME], null, 60000);
+      return runGh(['api', endpoint], null, 60000);
     },
   };
 }

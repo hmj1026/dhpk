@@ -1,7 +1,9 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 
 const REPO_ROOT = path.join(__dirname, '..');
@@ -36,7 +38,7 @@ const isChecker = (call) => call.command === process.execPath;
 function runMain(env, handler) {
   const { runner, calls } = makeRunner(handler);
   const out = [];
-  const code = main({ env, runner, log: (line) => out.push(line) });
+  const code = main({ env, runner, gh: (args, options) => runner('gh', args, options), log: (line) => out.push(line) });
   return { code, calls, out };
 }
 
@@ -231,6 +233,43 @@ test('the workflow runs the label check script and checks out without persisted 
 
 test('the workflow checks out develop so the checker and the tree match the integration branch', () => {
   assert.ok(/^ {10}ref: develop$/m.test(workflow), workflow);
+});
+
+test('main reads GH_REPO from its own env while the child gh gets GH_HOST=github.com and no GH_REPO', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-label-gh-'));
+  const bin = path.join(tmp, 'bin');
+  const log = path.join(tmp, 'gh.jsonl');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'gh'), `#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({
+  args: process.argv.slice(2),
+  hasGhRepo: Object.hasOwn(process.env, 'GH_REPO'),
+  ghHost: process.env.GH_HOST ?? null,
+}) + '\\n');
+`);
+  fs.chmodSync(path.join(bin, 'gh'), 0o755);
+  try {
+    const result = spawnSync(process.execPath, ['-e', `
+      const { main } = require(${JSON.stringify(SCRIPT)});
+      const code = main({ runner: () => ({ status: 2, stdout: '', stderr: ${JSON.stringify(STDERR_1832)} }), log: () => {} });
+      process.exitCode = code;
+    `], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}`, ISSUE_NUMBER: '1832', GH_REPO: 'hmj1026/dhpk', GH_HOST: 'ghe.invalid' },
+    });
+    assert.strictEqual(result.status, 1, result.stderr);
+    const seen = fs.readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse);
+    assert.strictEqual(seen.length, 2);
+    for (const call of seen) {
+      assert.strictEqual(call.hasGhRepo, false);
+      assert.strictEqual(call.ghHost, 'github.com');
+      assert.ok(call.args.includes('hmj1026/dhpk'));
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 run('agent-brief-label-check');

@@ -37,6 +37,10 @@ const LINE_COMMENT = /^[ \t]*\/\/.*$/gm;
 const RELATIVE_REQUIRE = /\brequire\(\s*['"](\.{1,2}\/[^'"]*)['"]\s*\)/;
 const RUN_BINDING = /\brun\b(?:\s*:\s*(\w+))?/;
 const CONTENT_READER = /\b(?:readFileSync|readFile|createReadStream)\b/;
+const GH_MODULE = 'scripts/lib/gh.js';
+const DIRECT_GH_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*(?:,|\))/;
+const RUNNER_GH_CALL = /(?:^|[^\w$.])(?!if\b|for\b|while\b|switch\b|catch\b|return\b|throw\b|typeof\b|void\b|delete\b|new\b)[A-Za-z_$][\w$]*\s*\(\s*['"`]gh['"`]\s*,/;
+const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*,/;
 
 const WRITE_APIS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'mkdirSync', 'mkdtempSync',
@@ -142,6 +146,15 @@ function tinytestRequireOrderErrors(relativePath, source) {
   ];
 }
 
+function directGhErrors(relativePath, source) {
+  if (!relativePath.startsWith('scripts/') || relativePath === GH_MODULE) return [];
+  const code = source.replace(BLOCK_COMMENT, '').replace(LINE_COMMENT, '');
+  if (DIRECT_GH_SPAWN.test(code) || RUNNER_GH_CALL.test(code) || DOTTED_RUNNER_GH_CALL.test(code)) {
+    return [`${relativePath}: starts gh directly; use ${GH_MODULE}`];
+  }
+  return [];
+}
+
 function checkFiles(root, files, stats = { plannerFiles: [] }) {
   const errors = [];
   const testFiles = new Set(files.filter((relativePath) => (
@@ -183,6 +196,7 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
     if (JSON_CLI_MARKER_LINE.test(source) && /\bprocess\.exit\s*\(/.test(source)) {
       errors.push(`${relativePath}: json-cli module calls process.exit(); set process.exitCode so piped stdout can drain`);
     }
+    errors.push(...directGhErrors(relativePath, source));
     if (!PLANNER_MARKER_LINE.test(source)) continue;
     stats.plannerFiles.push(relativePath);
     errors.push(...plannerErrors(relativePath, source));

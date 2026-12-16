@@ -345,4 +345,43 @@ test('a relative require below the harness is accepted', () => {
   }), []);
 });
 
+test('direct gh child process calls under scripts/ are rejected and name scripts/lib/gh.js', () => {
+  for (const call of [
+    "spawn('gh', args);",
+    "spawnSync('gh', args);",
+    "execFile('gh', args);",
+    "execFileSync('gh', args);",
+    "child_process.spawnSync('gh', args);",
+    "runner('gh', args);",
+    "deps.runner('gh', args);",
+  ]) {
+    const errors = errorsFor({ 'scripts/maintainer/tool.js': `'use strict';\n${call}\n` });
+    assert.strictEqual(errors.length, 1, `${call} -> ${errors.join('; ')}`);
+    assert.ok(errors[0].includes('scripts/lib/gh.js'), errors[0]);
+  }
+});
+
+const DELIVERY_GATE_GH_BEFORE = [
+  "'use strict';",
+  "const { spawnSync } = require('node:child_process');",
+  'function gh(args, allow404 = false) {',
+  "  const result = spawnSync('gh', args, { encoding: 'utf8', timeout: 30000, maxBuffer: 32 * 1024 * 1024 });",
+  '  return result.stdout;',
+  '}',
+  '',
+].join('\n');
+
+test('the guardrail fails on the pre-change version of delivery-gate.js', () => {
+  const errors = errorsFor({ 'scripts/maintainer/delivery-gate.js': DELIVERY_GATE_GH_BEFORE });
+  assert.ok(errors.some((e) => e.includes('scripts/lib/gh.js')), errors.join('\n'));
+});
+
+test('scripts/lib/gh.js, non-gh calls, and method lookups with gh are allowed', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'scripts/lib/gh.js': "'use strict';\nspawnSync('gh', args);\nspawn('gh', args);\n",
+    'scripts/maintainer/ok.js': "'use strict';\nspawnSync('git', args);\nmap.set('gh', 1);\nargs.includes('gh');\n// spawnSync('gh', args);\n",
+    'tests/helper.js': "'use strict';\nspawnSync('gh', args);\n",
+  }), []);
+});
+
 run('validate-js-guardrails');
