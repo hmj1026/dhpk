@@ -3,7 +3,8 @@
 // In-process seam for the #1259 lexer: one `lex` call yields the word tokens,
 // substitution bodies, and heredoc expansions the policy judges, all read by
 // one quote/escape/comment state machine. Hook-boundary outcomes for the same
-// inputs stay in credential-read-policy.test.js.
+// inputs stay in credential-read-policy-readers-and-roots.test.js and
+// credential-read-policy-shell-expansions.test.js.
 const { test, run, assert } = require('./_lib/tinytest');
 const { ROOT } = require('./_lib/hookharness');
 const { spawnSync } = require('node:child_process');

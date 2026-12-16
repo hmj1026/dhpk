@@ -1,7 +1,8 @@
 'use strict';
 
 // Dedicated scanner seam exercises deterministic clock and filesystem errors;
-// real hook integration belongs to credential-read-policy.test.js.
+// real hook integration belongs to credential-read-policy-readers-and-roots.test.js
+// and credential-read-policy-exclusion-hints.test.js.
 const { test, run, assert } = require('./_lib/tinytest');
 const { ROOT } = require('./_lib/hookharness');
 const { spawnSync } = require('node:child_process');
