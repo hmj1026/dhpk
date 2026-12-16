@@ -103,6 +103,17 @@ test('release policy keeps repository write authority out of validation', () => 
   assert.ok(result.errors.some((error) => /release.*permission|permission.*release/i.test(error)), result.errors.join('\n'));
 });
 
+test('release policy pins the permissions and budgets of the evidence, shard and suite jobs', () => {
+  const widened = runReleasePolicy((workflow) => workflow.replace('      contents: read\n      actions: read', '      contents: write\n      actions: read'));
+  assert.ok(widened.errors.some((error) => /release job 'evidence' permission boundary/.test(error)), widened.errors.join('\n'));
+  const noActions = runReleasePolicy((workflow) => workflow.replace('      actions: read\n', ''));
+  assert.ok(noActions.errors.some((error) => /release job 'evidence' permission boundary/.test(error)), noActions.errors.join('\n'));
+  const slow = runReleasePolicy((workflow) => workflow.replace(/(  suite-shards:[\s\S]*?    timeout-minutes:) 10/, '$1 11'));
+  assert.ok(slow.errors.some((error) => /suite-shards.*timeout-minutes must be 10/.test(error)), slow.errors.join('\n'));
+  const { WORKFLOW_TIMEOUTS } = require('../scripts/ci/validate-workflow-policy');
+  assert.deepStrictEqual([WORKFLOW_TIMEOUTS['release.yml'].evidence, WORKFLOW_TIMEOUTS['release.yml'].suite], [5, 5]);
+});
+
 test('release policy enforces the bounded publication timeout', () => {
   const result = runReleasePolicy((workflow) => workflow.replace(
     /(  publish:[\s\S]*?    timeout-minutes:) 5/,

@@ -20,8 +20,8 @@
 #   dhpk-release-publication-notes-digest.json, host-packages/*.tar.gz
 # Emits target_commit, target_tree, notes_sha256 and verifier_sha256 to
 # $GITHUB_OUTPUT when set. The full test suite is NOT run here: the tag
-# workflow runs it as its own step and the release PR's validate job already
-# ran it on the same tree.
+# workflow takes the release PR's Full-Suite Evidence or runs the shards in
+# separate jobs (docs/adr/0056-accept-the-release-pr-full-suite-evidence-at-the-tag.md).
 set -euo pipefail
 
 usage() {

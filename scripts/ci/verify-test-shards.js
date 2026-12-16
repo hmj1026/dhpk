@@ -115,6 +115,7 @@ function validateShardReport(report, shardIndex, options) {
   }
   if (report.schema !== TIMING_SCHEMA) errors.push(`${label} has an unsupported timing schema.`);
   if (report.source_commit !== options.checkoutSha) errors.push(`${label} checkout commit does not match CI.`);
+  if (options.treeSha !== undefined && report.source_tree !== options.treeSha) errors.push(`${label} tested tree does not match.`);
 
   const ci = report.ci;
   if (!ci || typeof ci !== 'object' || Array.isArray(ci)) {
@@ -122,7 +123,7 @@ function validateShardReport(report, shardIndex, options) {
   } else {
     if (ci.run_id !== options.runId) errors.push(`${label} run id does not match CI.`);
     if (ci.run_attempt !== options.runAttempt) errors.push(`${label} run attempt does not match CI.`);
-    if (ci.head_sha !== options.headSha) errors.push(`${label} pull request head does not match CI.`);
+    if (ci.head_sha !== (options.release ? null : options.headSha)) errors.push(`${label} pull request head does not match CI.`);
   }
 
   const runner = report.runner;
@@ -240,6 +241,8 @@ function verifyShardReports(input = {}) {
     headSha,
     expectedFiles: requestedFiles,
     skipHeadroom = false,
+    treeSha,
+    release = false,
   } = input;
   if (typeof root !== 'string' || root.length === 0) errors.push('repository root is required.');
   if (typeof directory !== 'string' || directory.length === 0) errors.push('artifact directory is required.');
@@ -247,7 +250,9 @@ function verifyShardReports(input = {}) {
   if (typeof runId !== 'string' || runId.length === 0) errors.push('CI run id is required.');
   if (typeof runAttempt !== 'string' || runAttempt.length === 0) errors.push('CI run attempt is required.');
   if (typeof checkoutSha !== 'string' || checkoutSha.length === 0) errors.push('checkout commit is required.');
-  if (typeof headSha !== 'string' || headSha.length === 0) errors.push('pull request head commit is required.');
+  if (release ? headSha != null : (typeof headSha !== 'string' || headSha.length === 0)) {
+    errors.push(release ? 'release mode takes no pull request head commit.' : 'pull request head commit is required.');
+  }
   if (errors.length > 0) return failureResult(errors);
 
   try {
@@ -308,7 +313,7 @@ function verifyShardReports(input = {}) {
         return;
       }
       const result = validateShardReport(report, shardIndex, {
-        shardCount, runId, runAttempt, checkoutSha, headSha,
+        shardCount, runId, runAttempt, checkoutSha, headSha, treeSha, release,
       });
       errors.push(...result.errors);
       allFiles.push(...result.files);
@@ -329,7 +334,9 @@ function verifyShardReports(input = {}) {
       .filter((file) => fileCounts[file] > 1)
       .forEach((file) => errors.push(`test file appears in multiple shard reports: ${file}.`));
 
-    const headroom = skipHeadroom ? { errors: [], warnings: [] } : timeoutHeadroom(allFiles);
+    const measured = skipHeadroom ? { errors: [], warnings: [] } : timeoutHeadroom(allFiles);
+    // A slow runner must not block a tag, so a release reports the headroom problems and keeps going.
+    const headroom = release ? { errors: [], warnings: [...measured.errors, ...measured.warnings] } : measured;
     errors.push(...headroom.errors);
 
     if (errors.length > 0) return failureResult(errors);
@@ -351,11 +358,15 @@ function verifyShardReports(input = {}) {
 
 function parseArgs(argv = process.argv.slice(2)) {
   const options = {};
-  const names = new Set(['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--head-sha', '--summary']);
+  const names = new Set(['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--head-sha', '--tree', '--summary']);
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index];
-    if (!names.has(name)) throw new Error(`unknown option: ${name}`);
+    if (name !== '--release' && !names.has(name)) throw new Error(`unknown option: ${name}`);
     if (Object.prototype.hasOwnProperty.call(options, name)) throw new Error(`duplicate option: ${name}`);
+    if (name === '--release') {
+      options[name] = true;
+      continue;
+    }
     const value = argv[index + 1];
     if (typeof value !== 'string' || value.length === 0 || value.startsWith('--')) {
       throw new Error(`value is required for ${name}`);
@@ -364,9 +375,12 @@ function parseArgs(argv = process.argv.slice(2)) {
     index += 1;
   }
 
-  const required = ['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--head-sha'];
+  const required = ['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--tree'];
   const missing = required.find((name) => !options[name]);
   if (missing) throw new Error(`${missing} is required`);
+  if (Boolean(options['--release']) === Boolean(options['--head-sha'])) {
+    throw new Error('exactly one of --head-sha and --release is required');
+  }
   if (!/^\d+$/.test(options['--count']) || Number(options['--count']) < 1) {
     throw new Error('--count must be a positive integer');
   }
@@ -377,7 +391,9 @@ function parseArgs(argv = process.argv.slice(2)) {
     runId: options['--run-id'],
     runAttempt: options['--run-attempt'],
     checkoutSha: options['--checkout-sha'],
-    headSha: options['--head-sha'],
+    headSha: options['--head-sha'] || null,
+    treeSha: options['--tree'],
+    release: options['--release'] === true,
     summary: options['--summary'] || null,
   };
 }
@@ -416,7 +432,7 @@ function main(argv = process.argv.slice(2)) {
     return 1;
   }
   const problems = durationProblems(result.measured, { root: process.cwd() });
-  const failures = problems.filter((problem) => problem.kind !== 'drift');
+  const failures = options.release ? [] : problems.filter((problem) => problem.kind !== 'drift');
   if (failures.length > 0) {
     failures.forEach((problem) => process.stderr.write(`FAIL: ${problem.message}\n`));
     return 1;

@@ -167,7 +167,9 @@ RELEASE.md and RELEASE.zh-TW.md SHALL NOT require a manual full test-suite run
 between release preparation and opening the release PR. The pre-PR local step
 SHALL be `prepare-release.js check`. Full-suite proofs remain the three
 ADR-0021 authorities: pull-request CI, the local pre-tag publish gate, and
-the tag release job.
+the tag release job, which takes the release PR's Full-Suite Evidence when
+`scripts/release/full-suite-evidence.js` accepts it and runs the suite in
+shards otherwise (ADR-0056).
 
 #### Scenario: Maintainer follows the documented procedure
 

@@ -3,10 +3,10 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const zlib = require('node:zlib');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
 const { createCiPlan } = require('../lib/ci-plan');
+const { ciRunForHead, ghAdapter } = require('../lib/ci-evidence');
 
 const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --print-metadata
        node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <evidence.json> [--execute]
@@ -20,7 +20,7 @@ An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" line in the PR body w
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
 Validation first blocks when this script, scripts/lib/content-fingerprint.js, scripts/lib/bounded-filesystem.js,
-scripts/lib/ci-plan.js, or scripts/lib/ci-runner-recovery.js differs from the PR base branch on GitHub;
+scripts/lib/ci-plan.js, scripts/lib/ci-evidence.js, or scripts/lib/ci-runner-recovery.js differs from the PR base branch on GitHub;
 run the gate from a checkout synced with the base branch (a PR that edits the gate or the planner is gated from such a checkout).
 
 Flags:
@@ -95,13 +95,6 @@ function gh(args, allow404 = false) {
   const result = spawnSync('gh', args, { encoding: 'utf8', timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
   if (allow404 && result.status !== 0 && /\(HTTP 404\)/.test(result.stderr || '')) return null;
   // 不印出 gh 原始回應，避免驗證失敗時將 PR 或認證資訊帶入日誌。
-  requireGate(!result.error && result.status === 0, `gh command failed: ${args.slice(0, 2).join(' ')}`);
-  return result.stdout;
-}
-
-// Binary variant of gh() for artifact downloads; same error handling, no text decoding.
-function ghBytes(args) {
-  const result = spawnSync('gh', args, { timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
   requireGate(!result.error && result.status === 0, `gh command failed: ${args.slice(0, 2).join(' ')}`);
   return result.stdout;
 }
@@ -327,75 +320,14 @@ function checkHosted(repo, head, required) {
   }
 }
 
-const PLAN_ENTRY = 'ci-plan.json';
-const PLAN_MAX_BYTES = 16 * 1024 * 1024;
-
-// Reads one named entry from a zip held in memory. Sizes come from the central directory because
-// upload-artifact archives may use data descriptors; zip64, encryption and unknown methods fail closed.
-function zipEntry(buffer, wanted) {
-  const bad = (reason) => new Error(`CI plan archive is unreadable: ${reason}`);
-  if (!Buffer.isBuffer(buffer) || buffer.length < 22) throw bad('too short');
-  let end = -1;
-  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 22 - 0xffff); i -= 1) {
-    if (buffer.readUInt32LE(i) === 0x06054b50) { end = i; break; }
-  }
-  if (end < 0) throw bad('no end-of-directory record');
-  const count = buffer.readUInt16LE(end + 10);
-  let cursor = buffer.readUInt32LE(end + 16);
-  for (let n = 0; n < count; n += 1) {
-    if (cursor + 46 > buffer.length || buffer.readUInt32LE(cursor) !== 0x02014b50) throw bad('bad central directory');
-    const flags = buffer.readUInt16LE(cursor + 8);
-    const method = buffer.readUInt16LE(cursor + 10);
-    const compressed = buffer.readUInt32LE(cursor + 20);
-    const size = buffer.readUInt32LE(cursor + 24);
-    const nameLength = buffer.readUInt16LE(cursor + 28);
-    const next = cursor + 46 + nameLength + buffer.readUInt16LE(cursor + 30) + buffer.readUInt16LE(cursor + 32);
-    const local = buffer.readUInt32LE(cursor + 42);
-    const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
-    cursor = next;
-    if (name !== wanted) continue;
-    if (flags & 1 || compressed === 0xffffffff || size === 0xffffffff || local === 0xffffffff) throw bad('unsupported entry');
-    if (size > PLAN_MAX_BYTES || local + 30 > buffer.length || buffer.readUInt32LE(local) !== 0x04034b50) throw bad('bad entry');
-    const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
-    if (start + compressed > buffer.length) throw bad('truncated entry');
-    const data = buffer.subarray(start, start + compressed);
-    let bytes;
-    try {
-      if (method === 0) bytes = data;
-      else if (method === 8) bytes = zlib.inflateRawSync(data, { maxOutputLength: PLAN_MAX_BYTES });
-      else throw bad(`compression method ${method}`);
-    } catch (error) {
-      throw error.message.startsWith('CI plan archive') ? error : bad('corrupt entry');
-    }
-    if (bytes.length !== size) throw bad('size mismatch');
-    return bytes.toString('utf8');
-  }
-  throw bad(`no ${wanted} entry`);
-}
-
 // A related local run is only evidence together with a full-suite CI run, and a validators-only run
 // only for a light plan: the latest successful CI run at the head, in its latest attempt, must have
 // planned that mode for this exact head (#2013), and this checkout must compute the same mode.
 function requireCiPlanMode(repo, pull, head, expectedMode) {
-  const runs = allPages(`repos/${repo}/actions/runs?head_sha=${head}`, 'workflow_runs')
-    .filter((run) => run && run.name === 'CI' && run.head_sha === head &&
-      run.status === 'completed' && run.conclusion === 'success' && Number.isSafeInteger(run.id));
-  requireGate(runs.length > 0, `no successful CI workflow run at ${head}; scope "related" needs a green CI run with a full plan`);
-  const run = runs.reduce((a, b) => (b.id > a.id ? b : a));
-  requireGate(Number.isSafeInteger(run.run_attempt) && run.run_attempt >= 1, `CI run ${run.id} has no run attempt`);
-  const name = `dhpk-ci-plan-${run.id}-${run.run_attempt}`;
-  const artifact = allPages(`repos/${repo}/actions/runs/${run.id}/artifacts`, 'artifacts')
-    .find((entry) => entry && entry.name === name && entry.expired !== true);
-  requireGate(artifact && Number.isSafeInteger(artifact.id), `CI run ${run.id} has no CI plan artifact ${name}`);
-  const archive = ghBytes(['api', `repos/${repo}/actions/artifacts/${artifact.id}/zip`]);
-  let plan;
-  try { plan = JSON.parse(zipEntry(archive, PLAN_ENTRY)); }
-  catch (error) {
-    if (error.message.startsWith('CI plan archive')) throw new Error(`${error.message} (run ${run.id}, ${name})`);
-    throw new Error(`CI plan JSON is invalid (run ${run.id}, ${name})`);
-  }
-  requireGate(plan && typeof plan === 'object' && plan.identities?.headSha === head,
-    `CI plan ${name} belongs to a different head (${plan?.identities?.headSha ?? 'unknown'}); expected ${head}`);
+  const found = ciRunForHead({ repo, head, github: ghAdapter() });
+  requireGate(found.ok, found.reason === 'no-ci-run'
+    ? `${found.detail}; scope "related" needs a green CI run with a full plan` : found.detail);
+  const { plan, artifact: name } = found;
   requireGate(plan.mode === expectedMode,
     `CI plan ${name} has mode ${JSON.stringify(plan.mode)}, not ${JSON.stringify(expectedMode)}; this local scope needs a ${expectedMode} CI plan, so use the scope that fits the plan`);
   requireRecomputedMode(pull, head, plan.mode, name);
@@ -417,6 +349,7 @@ const GATE_SOURCES = Object.freeze([
   'scripts/lib/content-fingerprint.js',
   'scripts/lib/bounded-filesystem.js',
   'scripts/lib/ci-plan.js',
+  'scripts/lib/ci-evidence.js',
   'scripts/lib/ci-runner-recovery.js',
   'tests/_lib/macos-installer-files.js',
 ]);

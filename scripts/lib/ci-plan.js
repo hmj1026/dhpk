@@ -119,10 +119,15 @@ function testFilesIn(root) {
   }
 }
 
+// The tree of the tested commit, so later evidence can say which content the run covered; null when unresolvable.
+function treeOf(root, commit) {
+  try { return git(root, ['rev-parse', '--verify', '--quiet', `${commit}^{tree}`]).trim() || null; } catch { return null; }
+}
+
 function createCiPlan({ root = process.cwd(), baseSha, headSha, checkoutSha = headSha, baseRef = 'develop' } = {}) {
   if (!baseSha || !headSha || !checkoutSha) throw new Error('baseSha, headSha, and checkoutSha are required');
-  const identities = { baseSha, headSha, checkoutSha, baseRef };
   const resolved = path.resolve(root);
+  const identities = { baseSha, headSha, checkoutSha, checkoutTree: treeOf(resolved, checkoutSha), baseRef };
   let verdict;
   let diffError = null;
   try {
@@ -158,13 +163,17 @@ function structuralErrors(plan) {
   return errors;
 }
 
-function checkoutErrors(root, expected) {
+function checkoutErrors(root, expected, plan) {
+  const errors = [];
   try {
     const checkout = git(path.resolve(root), ['rev-parse', 'HEAD']).trim();
-    return checkout === expected.checkoutSha ? [] : ['checkout identity does not match git HEAD'];
+    if (checkout !== expected.checkoutSha) errors.push('checkout identity does not match git HEAD');
   } catch (error) {
-    return [`checkout identity unavailable: ${error.message}`];
+    errors.push(`checkout identity unavailable: ${error.message}`);
   }
+  const tree = treeOf(path.resolve(root), expected.checkoutSha);
+  if (!tree || plan.identities.checkoutTree !== tree) errors.push('plan checkout tree is missing or does not match the checkout');
+  return errors;
 }
 
 function validateCiPlan(plan, expected = {}) {
@@ -178,7 +187,7 @@ function validateCiPlan(plan, expected = {}) {
     for (const key of ['mode', 'reason', 'files', 'requiredJobs', 'skippedJobs', 'testFiles', 'shardCount']) {
       if (JSON.stringify(plan[key]) !== JSON.stringify(authoritative[key])) errors.push(`plan ${key} does not match the authoritative plan`);
     }
-    errors.push(...checkoutErrors(expected.root, expected));
+    errors.push(...checkoutErrors(expected.root, expected, plan));
   }
   return { ok: errors.length === 0, errors };
 }

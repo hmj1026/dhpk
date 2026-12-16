@@ -224,6 +224,10 @@ _Avoid_: Consumer runtime requirement, Node support matrix
 A release state in which the immutable GitHub Release exists but required runtime evidence is not yet complete. Pending evidence remains visible without treating publication itself as failed.
 _Avoid_: Release failure, complete release
 
+**Full-Suite Evidence**:
+The record of one complete, passing run of every repository test, bound to the exact content it tested. It says nothing about any other content, even a later commit on the same branch.
+_Avoid_: green CI, cached test result, CI pass
+
 ## Credential Guard
 
 **Protected Path**:

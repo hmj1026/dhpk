@@ -110,6 +110,15 @@ unchanged. The addendum adds:
   the release PR is removed from RELEASE.md. It had no proof authority; the
   local pre-tag gate remains the local proof.
 
+## Addendum (2026-12-16): the tag job's suite run
+
+[ADR-0056](0056-accept-the-release-pr-full-suite-evidence-at-the-tag.md)
+replaces the tag job's unconditional suite run: the job takes the release PR's
+Full-Suite Evidence when it covers the tagged commit and runs the suite in
+shards otherwise. The three proofs and the local gate are unchanged here,
+including the rejection above of CI-evidence lookup for the local gate.
+
 ## Related decisions
 
+- [ADR-0056 — Accept the release PR's Full-Suite Evidence at the tag](0056-accept-the-release-pr-full-suite-evidence-at-the-tag.md)
 - [ADR-0004 — Direct develop-to-main release flow](0004-direct-develop-main-release-flow.md)
