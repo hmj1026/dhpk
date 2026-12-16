@@ -167,6 +167,13 @@ jobs:
           fi
           node scripts/ci/validate-changelog-fragments.js "${CHANGELOG_ARGS[@]}"
 
+      # TIMEOUT_HINTS may only shrink; the base commit is in the full-depth checkout.
+      - name: Check per-file timeout hints
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: node scripts/ci/check-timeout-hints.js --base-sha "$BASE_SHA" --base-ref "$BASE_REF"
+
   tests:
     name: Tests (shard ${{ matrix.shard }})
     needs: plan
