@@ -991,6 +991,10 @@
       "sha256": "f04b72d60a64e7058f732ee7ee5b86c7b07744307d43c34e7f92b92b96f7621c"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/lib/test-schedule.js",
+      "sha256": "a9a2ba85b487902f75fcdbc68836d8f3afe0f3bf39a32e0732ac583bec699465"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/lib/transcript-reader.js",
       "sha256": "c239e2eab80e2b969d29ef33a14d5fcdf4eb9a13bdab4bfeec31aedf93241df7"
     },
@@ -1760,7 +1764,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/testing-policy.md",
-      "sha256": "3b36e935ed0964c855ceca8e460559fcacfe16d4483ac19d9e12d6b1b0f6a0f9"
+      "sha256": "7fed1d7f224d52700b85a38222293a629ab364e0d889b2e7a5c7c802a45654cb"
     },
     {
       "path": "skills/flow-guide/references/handoff-and-verification.md",
@@ -1832,7 +1836,7 @@
     },
     {
       "path": "skills/flow-guide/references/testing-policy.md",
-      "sha256": "3b36e935ed0964c855ceca8e460559fcacfe16d4483ac19d9e12d6b1b0f6a0f9"
+      "sha256": "7fed1d7f224d52700b85a38222293a629ab364e0d889b2e7a5c7c802a45654cb"
     },
     {
       "path": "skills/flow-guide/references/work-item-and-gates.md",

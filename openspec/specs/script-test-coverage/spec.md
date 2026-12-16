@@ -109,7 +109,7 @@ Shared CLI-dispatch adapter, transport, and dispatch-runtime owners under
 `scripts/cli-dispatch/` SHALL retain their separate behavior suites. Flow Drive
 owns no script entry or runtime suite. The selection SHALL use the existing
 positional-file runner, one shard with four workers, and a plan-recorded
-test-file list. Full fallback SHALL retain four shards with four workers.
+test-file list. Full fallback SHALL run every shard of the plan with four workers.
 Missing, malformed, duplicate, extra, incomplete, stale, or identity-mismatched
 declarations SHALL use the full plan with a reason. Wording classifications MAY
 use the light plan only for eligible canonical-content changes with their
@@ -170,7 +170,7 @@ or removed from the Ubuntu aggregate.
 
 - **WHEN** a changed path is shared core, runner, CI, unknown, unmapped, or
   the diff is unavailable
-- **THEN** the plan requires the full four-shard validation and does not claim
+- **THEN** the plan requires the full sharded validation and does not claim
   selected coverage
 
 #### Scenario: Installer owner list names a missing test
