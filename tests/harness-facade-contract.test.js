@@ -621,10 +621,10 @@ test('CLI exposes the harness help contract', () => {
     assert.match(tests, /DHPK_TEST_SOURCE_COMMIT:\s*\$\{\{\s*github\.sha\s*\}\}/);
     assert.match(tests, /DHPK_TEST_HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
     assert.match(tests, /DHPK_TEST_TIMING_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\/dhpk-test-timing\.json/);
-    for (const consumer of [preflight, tests, validate]) {
+    for (const consumer of [tests, validate]) {
       assert.match(consumer, /actions\/download-artifact@[0-9a-f]{40}/);
       assert.match(consumer, /dhpk-ci-plan-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/);
-      assert.match(consumer, /fs\.readFileSync/);
+      assert.match(consumer, /readFileSync/);
       assert.doesNotMatch(consumer, /DHPK_CI_PLAN|needs\.plan\.outputs\.plan|process\.env\.PLAN/);
     }
     assert.doesNotMatch(workflow, /mapfile[^\n]*<\s*</);
@@ -632,7 +632,6 @@ test('CLI exposes the harness help contract', () => {
     assert.match(plan, /--out "\$RUNNER_TEMP\/ci-plan\.json" --github-output "\$GITHUB_OUTPUT"/);
     assert.match(plan, /actions\/upload-artifact@[0-9a-f]{40}/);
     assert.doesNotMatch(plan, /outputs\.plan|JSON\.parse\(process\.argv/);
-    assert.match(tests, /testFiles/);
     assert.match(tests, /--shard-count "\$SHARD_COUNT"/);
     assert.match(tests, /\.shardCount/);
     assert.doesNotMatch(workflow, /--shard-count\s+\d|count=\d/);
@@ -649,10 +648,7 @@ test('CLI exposes the harness help contract', () => {
     assert.match(validate, /node scripts\/ci\/verify-test-shards\.js/);
     assert.match(validate, /count="\$\(node -p '[^']*\.shardCount' "\$plan_file"\)"/);
     assert.match(validate, /name: Download full test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'full'[\s\S]*pattern: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-\*/);
-    assert.match(validate, /name: Download selected test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'selected'[\s\S]*name: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-0[\s\S]*path: \$\{\{ runner\.temp \}\}\/dhpk-test-shards\/dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-0/);
-    assert.match(workflow, /Validate bounded generated companions/);
-    assert.match(workflow, /generatedChecks/);
-    assert.match(workflow, /claude-marketplace\) node scripts\/ci\/gen-claude-marketplace-package\.js --check/);
+    assert.doesNotMatch(workflow, /selected|generatedChecks|packageSurfaces/);
     assert.doesNotMatch(workflow, /claude-profile:|gen-claude-profile-bundles/);
     for (const script of ['check-installer-modules', 'gen-claude-manifest', 'gen-claude-marketplace-package']) {
       const step = new RegExp('      - name: [^\\n]*\\n(?!        if:)        run: node scripts/ci/' + script + '\\.js --check\\n');

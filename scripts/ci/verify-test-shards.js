@@ -4,7 +4,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { findTests, fileTimeoutMs } = require('../../tests/run-all');
-const { validateCiPlan, loadClassification } = require('../lib/ci-plan');
 const { validateAssertionSummary } = require('../lib/assertion-evidence');
 const { durationProblems } = require('../lib/test-schedule');
 
@@ -352,7 +351,7 @@ function verifyShardReports(input = {}) {
 
 function parseArgs(argv = process.argv.slice(2)) {
   const options = {};
-  const names = new Set(['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--head-sha', '--base-sha', '--base-ref', '--summary', '--plan', '--classification-file']);
+  const names = new Set(['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--head-sha', '--summary']);
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index];
     if (!names.has(name)) throw new Error(`unknown option: ${name}`);
@@ -379,11 +378,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     runAttempt: options['--run-attempt'],
     checkoutSha: options['--checkout-sha'],
     headSha: options['--head-sha'],
-    baseSha: options['--base-sha'] || null,
-    baseRef: options['--base-ref'] || null,
     summary: options['--summary'] || null,
-    plan: options['--plan'] || null,
-    classificationFile: options['--classification-file'] || null,
   };
 }
 
@@ -415,21 +410,6 @@ function formatSummary(result) {
 
 function main(argv = process.argv.slice(2)) {
   const options = parseArgs(argv);
-  const classification = loadClassification({ classificationFile: options.classificationFile });
-  if (options.plan) {
-    let plan;
-    try { plan = JSON.parse(fs.readFileSync(path.resolve(options.plan), 'utf8')); } catch (error) { throw new Error(`plan is not valid JSON: ${error.message}`); }
-    if (!plan || !Array.isArray(plan.testFiles) || !Number.isInteger(plan.shardCount)) throw new Error('plan does not contain testFiles and shardCount');
-    if (!options.baseSha || !options.baseRef) throw new Error('--base-sha and --base-ref are required with --plan');
-    const planValidation = validateCiPlan(plan, {
-      root: process.cwd(), baseSha: options.baseSha, headSha: options.headSha,
-      checkoutSha: options.checkoutSha, baseRef: options.baseRef,
-      ...classification,
-    });
-    if (!planValidation.ok) throw new Error(`plan is not authoritative: ${planValidation.errors.join('; ')}`);
-    if (plan.shardCount !== options.shardCount) throw new Error('plan shard count does not match --count');
-    options.expectedFiles = plan.testFiles;
-  }
   const result = verifyShardReports({ ...options, root: process.cwd() });
   if (!result.ok) {
     result.errors.forEach((error) => process.stderr.write(`FAIL: ${error}\n`));

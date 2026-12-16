@@ -33,13 +33,10 @@ and output. JavaScript, Python, and other scripts can run directly through
 `spawnSync`. Use a smoke check only when it matches the operational risk; a
 smoke check does not claim full behavior coverage.
 
-Daily CI may select a union of existing coarse owner suites for known hooks,
-installer lifecycle, skill-resource, and manifest or adapter changes. It uses
-the existing positional-file runner with one selected shard and four workers;
-full fallback runs every shard of the plan with four workers. Shared core, runner, CI,
-unknown paths, missing owner mappings, and unavailable diffs require the full
-plan. A selected plan records its test files, and shard evidence must match
-that plan's exact union with no missing, extra, or duplicate files. Installer
+Daily CI plans `light` for prose-only changes and `full` for everything else.
+A full plan runs every shard with four workers, and shard evidence must match
+the discovered test files with no missing, extra, or duplicate files. The plan
+records the path that forced `full`. Hook, installer, and skill-resource
 changes also retain the macOS installer validation. This routing does not
 create a one-to-one script coverage map or a Markdown prose test obligation.
 

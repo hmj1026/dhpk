@@ -6,6 +6,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
+const { createCiPlan } = require('../lib/ci-plan');
 
 const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --print-metadata
        node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <evidence.json> [--execute]
@@ -18,8 +19,9 @@ Require a trusted Agent Brief that passes check-agent-brief.js for the branch is
 An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" line in the PR body waives this check and is printed.
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
-Validation first blocks when this script, scripts/lib/content-fingerprint.js, or scripts/lib/bounded-filesystem.js differs from the PR base branch on GitHub;
-run the gate from a checkout synced with the base branch (a PR that edits the gate is gated from such a checkout).
+Validation first blocks when this script, scripts/lib/content-fingerprint.js, scripts/lib/bounded-filesystem.js,
+scripts/lib/ci-plan.js, or scripts/lib/ci-runner-recovery.js differs from the PR base branch on GitHub;
+run the gate from a checkout synced with the base branch (a PR that edits the gate or the planner is gated from such a checkout).
 
 Flags:
   --repo      GitHub owner/name
@@ -33,7 +35,7 @@ Flags:
 Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals --head:
   schema    "dhpk.delivery-evidence.v2"
   headSha   head SHA
-  local     {headSha, status: "PASS", command, logPath, scope?: "full" | "related"}
+  local     {headSha, status: "PASS", command, logPath, scope?: "full" | "related" | "validators"}
   review    {headSha, status: "APPROVE", reviewers: [non-empty strings], rounds: [{round, reportPath}]}
   Supply 1 or 2 rounds under the evidence directory. Round 1 covers brief criteria and failure modes
   under ## Criteria. The last verdict must be APPROVE at head. Release, sync and Brief-exempt PRs
@@ -46,11 +48,18 @@ Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals 
   must carry --head, and none may end with " (dirty)". tests/run-all.js prints it; a VERDICT: PASS chain prints
   it itself from a clean tree (echo "HEAD: $(git rev-parse HEAD)"). An unparsable HEAD: line blocks.
   local.scope: "full" (default when absent) needs a full local run as described above. "related" accepts a run of the
-  related test files only (node scripts/maintainer/related-tests.js --base origin/develop | node tests/run-all.js):
-  its log must end in "PASS: N/N test file(s) passed" (not "VERDICT: PASS") and carry the head SHA. The gate then also
-  requires the latest successful "CI" workflow run at --head, in its latest attempt, to have published the artifact
-  dhpk-ci-plan-<run_id>-<run_attempt> whose plan has mode "full" and identities.headSha equal to --head. Any other
-  mode, an unknown scope, a missing or unreadable artifact, or a failed API call blocks.
+  related test files only (pass the files as arguments, because run-all.js ignores stdin:
+  node tests/run-all.js $(node scripts/maintainer/related-tests.js --base origin/develop)):
+  its log must end in "PASS: N/N test file(s) passed" (not "VERDICT: PASS") and carry the head SHA. "validators" accepts
+  validators only: its log must carry the head SHA and end in exactly "VERDICT: PASS | npm run validate", for example
+  { echo "HEAD: $(git rev-parse HEAD)"; npm run validate && echo "VERDICT: PASS | npm run validate"; } > local.log
+  For "related" and "validators" the gate also requires the latest successful "CI" workflow run at --head, in its latest
+  attempt, to have published the artifact dhpk-ci-plan-<run_id>-<run_attempt> whose identities.headSha equals --head and
+  whose plan mode is "full" ("related") or "light" ("validators"). The gate then computes the mode again from the PR's
+  base-to-head paths with its own checkout, through scripts/lib/ci-plan.js and the PR head tree in this repository's object
+  store (fetch it first: git fetch origin pull/<number>/head), and blocks unless that mode equals the artifact's. The
+  planner code of the PR is never used. Any other mode, an unknown scope, a missing or unreadable artifact, or a failed
+  API call blocks.
 
 Exit codes:
   0  PASS (read-only validation, or merge confirmed)
@@ -123,7 +132,7 @@ function nonempty(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-const LOCAL_SCOPES = Object.freeze(['full', 'related']);
+const LOCAL_SCOPES = Object.freeze(['full', 'related', 'validators']);
 
 function verifyLocalLog(logPath, evidencePath, expectedHead, scope = 'full') {
   const resolved = path.resolve(path.dirname(path.resolve(evidencePath)), logPath);
@@ -146,6 +155,8 @@ function verifyLocalLog(logPath, evidencePath, expectedHead, scope = 'full') {
   requireGate(fullSuitePass || verdictPass, `local log has no recognized success summary: ${resolved}: ${summary}`);
   requireGate(scope !== 'related' || fullSuitePass,
     `local scope "related" requires a "PASS: N/N test file(s) passed" summary, not "VERDICT: PASS": ${resolved}: ${summary}`);
+  requireGate(scope !== 'validators' || summary === 'VERDICT: PASS | npm run validate',
+    `local scope "validators" requires the summary "VERDICT: PASS | npm run validate": ${resolved}: ${summary}`);
   requireLogHead(contents.split(/\r?\n/), expectedHead, resolved);
 }
 
@@ -232,7 +243,7 @@ function evidenceFor(opts, legacy) {
     Array.isArray(review.reviewers) && review.reviewers.length > 0 && review.reviewers.every(nonempty), 'invalid review evidence');
   requireGate(nonempty(local.logPath), 'missing evidence pointer');
   requireGate(local.scope === undefined || LOCAL_SCOPES.includes(local.scope),
-    `unknown local scope ${JSON.stringify(local.scope)}; expected "full" or "related"`);
+    `unknown local scope ${JSON.stringify(local.scope)}; expected "full", "related" or "validators"`);
   verifyLocalLog(local.logPath, opts['--evidence'], head, local.scope);
   if (legacy) {
     requireGate(nonempty(review.reportPath), 'missing evidence pointer');
@@ -362,9 +373,10 @@ function zipEntry(buffer, wanted) {
   throw bad(`no ${wanted} entry`);
 }
 
-// A related local run is only evidence together with a full-suite run: the latest successful CI run
-// at the head, in its latest attempt, must have planned mode "full" for this exact head (#2013).
-function requireFullCiPlan(repo, head) {
+// A related local run is only evidence together with a full-suite CI run, and a validators-only run
+// only for a light plan: the latest successful CI run at the head, in its latest attempt, must have
+// planned that mode for this exact head (#2013), and this checkout must compute the same mode.
+function requireCiPlanMode(repo, pull, head, expectedMode) {
   const runs = allPages(`repos/${repo}/actions/runs?head_sha=${head}`, 'workflow_runs')
     .filter((run) => run && run.name === 'CI' && run.head_sha === head &&
       run.status === 'completed' && run.conclusion === 'success' && Number.isSafeInteger(run.id));
@@ -384,8 +396,19 @@ function requireFullCiPlan(repo, head) {
   }
   requireGate(plan && typeof plan === 'object' && plan.identities?.headSha === head,
     `CI plan ${name} belongs to a different head (${plan?.identities?.headSha ?? 'unknown'}); expected ${head}`);
-  requireGate(plan.mode === 'full',
-    `CI plan ${name} has mode ${JSON.stringify(plan.mode)}, not "full"; scope "related" needs a full-suite CI run, so rerun the full suite locally`);
+  requireGate(plan.mode === expectedMode,
+    `CI plan ${name} has mode ${JSON.stringify(plan.mode)}, not ${JSON.stringify(expectedMode)}; this local scope needs a ${expectedMode} CI plan, so use the scope that fits the plan`);
+  requireRecomputedMode(pull, head, plan.mode, name);
+}
+
+// The planner that decides here is this checkout's, never the PR's: a PR that edits the planner to report
+// "light" for a script change is caught because this copy still computes "full". The PR head must be in this
+// checkout's object store; when it is not, the diff is unavailable and the plan is full.
+function requireRecomputedMode(pull, head, artifactMode, name) {
+  requireGate(nonempty(pull?.base?.sha) && nonempty(pull.base.ref), 'PR base commit unavailable; cannot compute the CI mode');
+  const recomputed = createCiPlan({ root: path.join(__dirname, '..', '..'), baseSha: pull.base.sha, headSha: head, baseRef: pull.base.ref });
+  requireGate(recomputed.mode === artifactMode,
+    `recomputed plan is ${JSON.stringify(recomputed.mode)} (${recomputed.reason}) from this checkout, but the CI plan artifact ${name} says ${JSON.stringify(artifactMode)}; the PR head and base commits must exist here (git fetch origin pull/<number>/head)`);
 }
 
 // The gate's own sources; a checkout behind the base branch would apply old rules silently (#1818).
@@ -393,6 +416,9 @@ const GATE_SOURCES = Object.freeze([
   'scripts/maintainer/delivery-gate.js',
   'scripts/lib/content-fingerprint.js',
   'scripts/lib/bounded-filesystem.js',
+  'scripts/lib/ci-plan.js',
+  'scripts/lib/ci-runner-recovery.js',
+  'tests/_lib/macos-installer-files.js',
 ]);
 
 function gitBlobSha(file) {
@@ -579,7 +605,8 @@ function validate(opts) {
   requireGate(decision === 'APPROVED' || (!requirements.reviewRequired && (decision === '' || decision === null)),
     'live reviewDecision does not satisfy applicable review requirements');
   checkHosted(opts['--repo'], opts['--head'], requirements.checks);
-  if (evidence.local.scope === 'related') requireFullCiPlan(opts['--repo'], opts['--head']);
+  const planMode = { related: 'full', validators: 'light' }[evidence.local.scope];
+  if (planMode) requireCiPlanMode(opts['--repo'], pull, opts['--head'], planMode);
   if (requirements.baseline) {
     const comparison = api(`repos/${opts['--repo']}/compare/develop...${opts['--head']}`);
     requireGate(comparison && Number.isSafeInteger(comparison.behind_by), 'develop comparison unavailable');
