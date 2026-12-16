@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { zipOf } = require('./_lib/zip-of');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'maintainer', 'delivery-gate.js');
@@ -53,7 +54,8 @@ const FINGERPRINT_FILE = 'scripts/lib/content-fingerprint.js';
 const BOUNDED_FILESYSTEM_FILE = 'scripts/lib/bounded-filesystem.js';
 const CI_PLAN_FILE = 'scripts/lib/ci-plan.js';
 const CI_RECOVERY_FILE = 'scripts/lib/ci-runner-recovery.js';
-const SOURCE_FILES = [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE, 'tests/_lib/macos-installer-files.js'];
+const CI_EVIDENCE_FILE = 'scripts/lib/ci-evidence.js';
+const SOURCE_FILES = [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, 'tests/_lib/macos-installer-files.js'];
 const GH_STUB = `#!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
@@ -191,37 +193,6 @@ if (endpoint.includes('/actions/runs?')) {
   process.exitCode = 91;
 }
 `;
-
-// Minimal zip writer (deflate, central-directory sizes) so the gate's reader is checked against a
-// separately written archive; the real-artifact layout is the same single-entry shape upload-artifact makes.
-function zipOf(entries) {
-  const zlib = require('node:zlib');
-  const locals = [];
-  const centrals = [];
-  let offset = 0;
-  for (const [name, content] of Object.entries(entries)) {
-    const raw = Buffer.from(content);
-    const data = zlib.deflateRawSync(raw);
-    const nameBytes = Buffer.from(name);
-    const crc = zlib.crc32(raw);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22);
-    local.writeUInt16LE(nameBytes.length, 26);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(8, 10); central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(raw.length, 24); central.writeUInt16LE(nameBytes.length, 28); central.writeUInt32LE(offset, 42);
-    locals.push(local, nameBytes, data);
-    centrals.push(central, nameBytes);
-    offset += 30 + nameBytes.length + data.length;
-  }
-  const directory = Buffer.concat(centrals);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(entries).length, 8);
-  end.writeUInt16LE(Object.keys(entries).length, 10); end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, directory, end]);
-}
 
 function planJson(mode, head = HEAD) {
   return JSON.stringify({ mode, identities: { baseSha: 'd'.repeat(40), headSha: head, checkoutSha: 'e'.repeat(40), baseRef: 'develop' } });
@@ -1251,7 +1222,7 @@ test('an explicit full scope and an absent scope never consult the CI plan', () 
 });
 
 const GATE_TREE_FILES = [GATE_FILE, 'scripts/maintainer/check-agent-brief.js', FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE,
-  'scripts/lib/ci-plan.js', 'scripts/lib/ci-runner-recovery.js', 'tests/_lib/macos-installer-files.js'];
+  'scripts/lib/ci-plan.js', CI_EVIDENCE_FILE, 'scripts/lib/ci-runner-recovery.js', 'tests/_lib/macos-installer-files.js'];
 const VALIDATE_LOG = (head) => `HEAD: ${head}\nVERDICT: PASS | npm run validate\n`;
 
 // A copy of the gate and its sources inside its own repository, so the gate reads real base and head commits
@@ -1361,6 +1332,12 @@ test('related scope also blocks a plan that disagrees with the recomputed mode',
   }));
 });
 
+test('the gate holds no archive reader or CI run lookup of its own', () => {
+  const source = fs.readFileSync(CLI, 'utf8');
+  assert.ok(!/zipEntry|inflateRawSync|actions\/runs|actions\/artifacts/.test(source), 'run lookup and archive reading live in scripts/lib/ci-evidence.js');
+  assert.match(source, /require\('\.\.\/lib\/ci-evidence'\)/);
+});
+
 test('--help documents the local scope values, the related-run command and the validators log line', () => {
   const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8', timeout: 10000 });
   assert.strictEqual(result.status, 0, result.stderr);
@@ -1370,6 +1347,7 @@ test('--help documents the local scope values, the related-run command and the v
   assert.doesNotMatch(result.stdout, /related-tests\.js --base origin\/develop \| node tests\/run-all\.js/);
   assert.match(result.stdout, /VERDICT: PASS \| npm run validate/);
   assert.match(result.stdout, /scripts\/lib\/ci-plan\.js/);
+  assert.match(result.stdout, /scripts\/lib\/ci-evidence\.js/);
 });
 
 run('maintainer-delivery-gate');
