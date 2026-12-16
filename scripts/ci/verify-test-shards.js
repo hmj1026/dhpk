@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { findTests } = require('../../tests/run-all');
 const { validateAssertionSummary } = require('../lib/assertion-evidence');
-const { durationProblems } = require('../lib/test-schedule');
+const { durationProblems, peerSlowRatio } = require('../lib/test-schedule');
 
 const TIMING_SCHEMA = 'dhpk.test-timing.v1';
 const EXPECTED_JOBS = 4;
@@ -16,6 +16,7 @@ const SHARD_IMBALANCE_WARNING_RATIO = 2.0;
 // timeout (180 s) with room to spare, so a file cannot reach its timeout unnoticed.
 const FILE_DURATION_CAP_MS = 90000;
 const SHARD_DURATION_WARNING_MS = 150000;
+const SLOW_SHARD_RATIO = 1.75;
 const ARTIFACT_PREFIX = 'dhpk-test-timing-';
 const EMPTY_ASSERTIONS = Object.freeze({ total: 0, passed: 0, failed: 0, skipped: 0 });
 
@@ -207,10 +208,25 @@ function validateShardReport(report, shardIndex, options) {
   return { errors, files, durationMs: isNonNegativeNumber(durationMs) ? durationMs : null };
 }
 
-function fileDurationFindings(files) {
-  return files
+// A file over the cap fails unless the other files of its shard ran at least
+// SLOW_SHARD_RATIO times slower than the duration table says: then the runner was
+// slow, not the file, and the finding is a warning.
+function fileDurationFindings(files, root) {
+  const failures = [];
+  const warnings = [];
+  files
     .filter((entry) => typeof entry.durationMs === 'number' && entry.durationMs > FILE_DURATION_CAP_MS)
-    .map((entry) => `${entry.file} took ${(entry.durationMs / 1000).toFixed(1)} s, over the ${FILE_DURATION_CAP_MS / 1000} s limit for one test file; split the file or make its cases cheaper.`);
+    .forEach((entry) => {
+      const took = `${entry.file} took ${(entry.durationMs / 1000).toFixed(1)} s, over the ${FILE_DURATION_CAP_MS / 1000} s limit for one test file`;
+      const peers = files.filter((peer) => peer.shardIndex === entry.shardIndex && peer.file !== entry.file);
+      const ratio = peerSlowRatio(peers, { root });
+      if (ratio !== null && ratio >= SLOW_SHARD_RATIO) {
+        warnings.push(`${took}, but shard ${entry.shardIndex} was slow: its other files took ${ratio.toFixed(1)} times their usual time.`);
+      } else {
+        failures.push(`${took}; split the file or make its cases cheaper.`);
+      }
+    });
+  return { failures, warnings };
 }
 
 function shardDurationWarnings(shards) {
@@ -310,7 +326,7 @@ function verifyShardReports(input = {}) {
         shardCount, runId, runAttempt, checkoutSha, headSha, treeSha, release,
       });
       errors.push(...result.errors);
-      allFiles.push(...result.files);
+      allFiles.push(...result.files.map((entry) => ({ ...entry, shardIndex })));
       if (result.durationMs !== null) shardDurations.push(result.durationMs);
     });
 
@@ -328,11 +344,11 @@ function verifyShardReports(input = {}) {
       .filter((file) => fileCounts[file] > 1)
       .forEach((file) => errors.push(`test file appears in multiple shard reports: ${file}.`));
 
-    const fileFindings = skipHeadroom ? [] : fileDurationFindings(allFiles);
+    const fileFindings = skipHeadroom ? { failures: [], warnings: [] } : fileDurationFindings(allFiles, resolvedRoot);
     const shardWarnings = skipHeadroom ? [] : shardDurationWarnings(shardDurations.map((durationMs, shardIndex) => ({ durationMs, shardIndex })));
     // A slow runner must not block a tag, so a release reports the file limit as a warning and keeps going.
-    if (!release) errors.push(...fileFindings);
-    const headroom = { warnings: [...(release ? fileFindings : []), ...shardWarnings] };
+    if (!release) errors.push(...fileFindings.failures);
+    const headroom = { warnings: [...(release ? fileFindings.failures : []), ...fileFindings.warnings, ...shardWarnings] };
 
     if (errors.length > 0) return failureResult(errors);
     const assertions = sumAssertionRecords(allFiles);

@@ -2,7 +2,7 @@
 
 // Owns where test files run: which shard a file goes to, and whether the
 // committed duration table still describes the suite. Nothing else reads the
-// table (tests/_lib/test-durations.json); callers use the two functions below.
+// table (tests/_lib/test-durations.json); callers use the functions exported below.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -117,4 +117,17 @@ function durationProblems(measured, { root = DEFAULT_ROOT } = {}) {
   return [...stale, ...found];
 }
 
-module.exports = { placeFiles, durationProblems };
+// peers: [{ file, durationMs }], the other files of one shard. Returns how many times
+// slower than the table they ran, or null when there is no usable table or no peer
+// with a table entry; a peer without an entry counts on neither side.
+function peerSlowRatio(peers, { root = DEFAULT_ROOT } = {}) {
+  const { table } = loadTable(root);
+  if (!table) return null;
+  const known = peers.filter((peer) => Object.hasOwn(table, peer.file) && Number.isFinite(peer.durationMs) && peer.durationMs >= 0);
+  if (known.length === 0) return null;
+  const measuredMs = known.reduce((sum, peer) => sum + peer.durationMs, 0);
+  const recordedMs = known.reduce((sum, peer) => sum + table[peer.file] * 1000, 0);
+  return measuredMs / recordedMs;
+}
+
+module.exports = { placeFiles, durationProblems, peerSlowRatio };
