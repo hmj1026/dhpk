@@ -64,7 +64,7 @@
     },
     {
       "path": "agents/code-reviewer.md",
-      "sha256": "f0d58fd43657039a38b97f0d9fd9f2093ebda7df60169c868a730dc307cf939c"
+      "sha256": "54050c1cca914047d42ffc3668e2656a98cbd7a94b027ea4a426cbc81677437c"
     },
     {
       "path": "agents/codex-reasoner.md",
@@ -344,7 +344,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/code-reviewer.md",
-      "sha256": "b7c3b0a6b9c5444d56647603c41c280b0e7eddf3926470f15308184a82234179"
+      "sha256": "c8497e22cf523ebdad58fe9b26ed8444bd66187d9eb543ca241e0b15fbc3cdce"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
@@ -2276,7 +2276,7 @@
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
-      "sha256": "947a044a151cbbea26718b2affd9b2806aedd1e0b89899464d9cab24cb2abcf1"
+      "sha256": "1e73e3a96c0ccac29c27ec7a446ef0f90af095ba986e0b2d19cca486d86c0376"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/report-template.md",
@@ -2456,7 +2456,7 @@
     },
     {
       "path": "skills/tdd-workflow/references/tests.md",
-      "sha256": "6292c815cc7c6ef8e2992d6be5e8f3752e65bcbf21e166cde5a467b5f1a59749"
+      "sha256": "7169e606105aef06a8268aadf28e620a5eb57fd3cd3014174ef2a30fe73b236f"
     },
     {
       "path": "skills/ui-ux-verify/SKILL.md",
