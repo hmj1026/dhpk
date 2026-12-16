@@ -15,7 +15,7 @@ const DRIFT_FACTOR = 2;
 const HOOK_REPLAY_FACTOR = 4;
 const SIZE_BYTES_PER_UNIT = 2048;
 const REGENERATE = 'node scripts/ci/regenerate-test-durations.js --run <run-id>';
-const FIX = `after a successful full CI run, run: ${REGENERATE}`;
+const FIX = `after a full CI run whose tests all passed, run: ${REGENERATE}`;
 
 function isPositiveNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -112,7 +112,7 @@ function durationProblems(measured, { root = DEFAULT_ROOT } = {}) {
   if (problem) return [problem];
   const stale = Object.keys(table)
     .filter((key) => !fs.existsSync(path.join(root, 'tests', key)))
-    .map((key) => ({ kind: 'stale', message: `${TABLE_FILE} has an entry for ${key}, which no longer exists; ${FIX}` }));
+    .map((key) => ({ kind: 'stale', message: `${TABLE_FILE} has an entry for ${key}, which no longer exists; delete that line from ${TABLE_FILE}, or ${FIX}` }));
   const found = measured.map((entry) => measuredProblem(entry, table)).filter(Boolean);
   return [...stale, ...found];
 }

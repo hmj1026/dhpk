@@ -173,6 +173,7 @@ test('durationProblems flags an entry whose test file no longer exists', () => {
     const problems = durationProblems([], { root });
     assert.deepStrictEqual(problems.map((problem) => problem.kind), ['stale', 'stale']);
     assert.match(problems[0].message, /removed\.test\.js/);
+    assert.match(problems[0].message, /delete that line from tests\/_lib\/test-durations\.json, or after a full CI run whose tests all passed, run: node scripts\/ci\/regenerate-test-durations\.js/);
   });
 });
 
