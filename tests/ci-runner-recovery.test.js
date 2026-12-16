@@ -342,7 +342,6 @@ test('ci-plan aggregate CLI prints the runner error class and full-run rerun com
       plan: path.join(directory, 'plan.json'),
       results: path.join(directory, 'results.json'),
       runnerEvidence: path.join(directory, 'runner-evidence.json'),
-      classification: path.join(directory, 'classification.json'),
     };
     fs.writeFileSync(paths.plan, JSON.stringify(plan));
     fs.writeFileSync(paths.results, JSON.stringify({
@@ -354,13 +353,11 @@ test('ci-plan aggregate CLI prints the runner error class and full-run rerun com
       superseded: false,
       jobs: { 'macos-installer': projectJobEvidence(cancelledWithoutRunner()) },
     }));
-    fs.writeFileSync(paths.classification, 'null');
     const result = spawnSync(process.execPath, [
       CI_PLAN_CLI, 'aggregate',
       '--plan', paths.plan,
       '--results', paths.results,
       '--runner-evidence', paths.runnerEvidence,
-      '--classification-file', paths.classification,
       '--base-sha', plan.identities.baseSha,
       '--head-sha', plan.identities.headSha,
       '--checkout-sha', plan.identities.checkoutSha,

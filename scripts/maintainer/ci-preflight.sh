@@ -14,7 +14,6 @@ generation outside the checkout.
 Required environment variables (unless --sync-only is passed):
   DHPK_PREFLIGHT_BASE_SHA             Base commit SHA for B..S
   DHPK_PREFLIGHT_BASE_REF             Base ref used to route the source plan
-  DHPK_PREFLIGHT_CLASSIFICATION_FILE  Reviewed B..S classification JSON path
   DHPK_PACKAGE_VERSION                Package version for generated artifacts
 EOF
 }
@@ -35,7 +34,6 @@ fi
 
 : "${DHPK_PREFLIGHT_BASE_SHA:?Set the base commit SHA for B..S}"
 : "${DHPK_PREFLIGHT_BASE_REF:?Set the base ref used to route this source plan}"
-: "${DHPK_PREFLIGHT_CLASSIFICATION_FILE:?Set the independently reviewed B..S classification JSON}"
 : "${DHPK_PACKAGE_VERSION:?Set the package version for generated artifacts}"
 
 node scripts/maintainer/verification-run.js preflight \
@@ -51,35 +49,24 @@ node scripts/ci/ci-plan.js plan \
   --head-sha "$dhpk_source_sha" \
   --checkout-sha "$dhpk_source_sha" \
   --base-ref "$DHPK_PREFLIGHT_BASE_REF" \
-  --classification-file "$DHPK_PREFLIGHT_CLASSIFICATION_FILE" \
   --out "$dhpk_plan_file"
 
-dhpk_surfaces_csv=$(node -e 'const fs = require("node:fs"); const plan = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); process.stdout.write(plan.packageSurfaces.join(","));' "$dhpk_plan_file")
-dhpk_validate_args=(
-  --plan "$dhpk_plan_file"
-  --base-sha "$DHPK_PREFLIGHT_BASE_SHA"
-  --head-sha "$dhpk_source_sha"
-  --checkout-sha "$dhpk_source_sha"
-  --base-ref "$DHPK_PREFLIGHT_BASE_REF"
-  --classification-file "$DHPK_PREFLIGHT_CLASSIFICATION_FILE"
+node scripts/ci/ci-plan.js validate \
+  --plan "$dhpk_plan_file" \
+  --base-sha "$DHPK_PREFLIGHT_BASE_SHA" \
+  --head-sha "$dhpk_source_sha" \
+  --checkout-sha "$dhpk_source_sha" \
+  --base-ref "$DHPK_PREFLIGHT_BASE_REF" \
   --require-clean
-)
-if [[ -n "$dhpk_surfaces_csv" ]]; then
-  dhpk_validate_args+=(--surfaces "$dhpk_surfaces_csv")
-fi
-node scripts/ci/ci-plan.js validate "${dhpk_validate_args[@]}"
 
 dhpk_packages=$(mktemp -d /tmp/dhpk-packages.XXXXXX)
 dhpk_packages=$(cd "$dhpk_packages" && pwd -P)
-dhpk_surfaces=()
-if [[ -n "$dhpk_surfaces_csv" ]]; then
-  IFS=, read -r -a dhpk_surfaces <<< "$dhpk_surfaces_csv"
-  for surface in "${dhpk_surfaces[@]}"; do
-    bin/dhpk distribution "$surface" generate \
-      --output "$dhpk_packages/$surface" --version="$DHPK_PACKAGE_VERSION" --json
-  done
-fi
+dhpk_surfaces=(agent-plugin cursor-plugin agy-plugin)
+for surface in "${dhpk_surfaces[@]}"; do
+  bin/dhpk distribution "$surface" generate \
+    --output "$dhpk_packages/$surface" --version="$DHPK_PACKAGE_VERSION" --json
+done
 
 echo "preflight_plan=$dhpk_plan_file"
 echo "preflight_packages=$dhpk_packages"
-echo "preflight_surfaces=$dhpk_surfaces_csv"
+echo "preflight_surfaces=$(IFS=,; echo "${dhpk_surfaces[*]}")"
