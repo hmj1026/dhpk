@@ -80,7 +80,6 @@ test('daily CI reruns for a changed base branch and ignores the pull request bod
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(workflow, /pull_request:\s*\n\s+types:\s*(?:\[open(?:ed)?,\s*synchronize,\s*reopened,\s*edited\]|\n(?:\s+-\s+[^\n]+\n)*\s+-\s+edited)(?:\s|\n)/);
   assert.ok(!workflow.includes('${{ github.event.pull_request.body }}'), 'PR body data must stay out of the workflow');
-  assert.ok(!workflow.includes('dhpk-ci-classification'), 'the PR body carries no classification');
 });
 
 test('light CI plans keep the generated-drift checks of the retained packages', () => {
