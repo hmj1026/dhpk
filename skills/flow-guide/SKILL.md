@@ -98,7 +98,7 @@ reason instead of treating the missing check as a pass.
 
 When the request is an inbound issue with unsettled intent or acceptance, use
 the bounded read-only intake in
-`references/execution-bundle/skills/flow-guide/references/premise-verification.md`.
+`references/premise-verification.md`.
 Settled specifications, approved tasks, and resumptions skip that intake and
 continue from their existing evidence.
 
@@ -142,17 +142,17 @@ repository inventory, environment variable, or upward search is consulted.
 - `references/projects-index.md` — project-specific policy references.
 - `references/progression-tables.md` — generated agent fallback for `next`; canonical frontmatter owns progression.
 - `references/handoff-and-verification.md` — conditional handoff evidence.
-- `rules`: load `references/execution-bundle/skills/flow-guide/references/deterministic-first.md`,
+- `rules`: load `references/deterministic-first.md`,
   `references/dispatch-and-gates.md`, `references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md`,
-  `references/execution-bundle/skills/flow-guide/references/testing-policy.md`, or `references/execution-bundle/skills/flow-guide/references/component-addition-policy.md`
+  `references/testing-policy.md`, or `references/component-addition-policy.md`
   only for the matching policy question; use
-  `references/execution-bundle/skills/flow-guide/references/invocation-classification.md` or `references/codex-mode.md` only
+  `references/invocation-classification.md` or `references/codex-mode.md` only
   when invocation or Codex delegation is the disputed boundary.
 - `next`: after classification, choose at most one of
   `references/workflow-analysis.md`, `references/workflow-bugfix.md`,
   `references/workflow-feature-delivery.md`, or
   `references/workflow-lightweight.md`. Load
-  `references/task-modes.md`, `references/execution-bundle/skills/flow-guide/references/premise-verification.md`,
+  `references/task-modes.md`, `references/premise-verification.md`,
   `references/work-item-and-gates.md`, `references/delivery-core.md`, or
   `references/delivery-loop-gate.md` only when that selected branch points to
   it. Project overrides use `references/profile-and-project-overrides.md` and
