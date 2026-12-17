@@ -9,7 +9,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { collectClosure, installerModuleIds, ENTRY, MAX_MODULE_BYTES, REPO_ROOT } = require('../scripts/lib/installer-modules');
+const {
+  collectClosure,
+  installerModuleIds,
+  importsChildProcess,
+  ALLOWED_CHILD_PROCESS_IMPORTERS,
+  ENTRY,
+  MAX_MODULE_BYTES,
+  REPO_ROOT,
+} = require('../scripts/lib/installer-modules');
+const { check: checkInstallerModules } = require('../scripts/ci/check-installer-modules');
 const { fakePlugin } = require('./_lib/shared-projection-plugin');
 const { installerEnv } = require('../scripts/lib/install-adapters/codex-cli');
 
@@ -120,15 +129,9 @@ test('testClosure_leavesOutThePackagingPipeline', () => {
 // helpers, including the bounded process runner used by Host Observation.
 test('testClosure_onlyTheProviderProbeModulesImportChildProcess', () => {
   const importers = collectClosure(REPO_ROOT, ENTRY)
-    .filter((record) => /require\(\s*['"](?:node:)?child_process['"]\s*\)/.test(record.source))
+    .filter((record) => importsChildProcess(record.source))
     .map((record) => record.id);
-  assert.deepStrictEqual(importers, [
-    'scripts/lib/bounded-child-process.js',
-    'scripts/lib/host-cli-probe.js',
-    'scripts/lib/host-observation.js',
-    'scripts/lib/install-adapters/codex.js',
-    'scripts/lib/install-adapters/python-compat.js',
-  ]);
+  assert.deepStrictEqual(importers, [...ALLOWED_CHILD_PROCESS_IMPORTERS]);
 });
 
 // The packaged layout: the closure copied as plain files at their scripts/lib/
@@ -164,6 +167,22 @@ test('testCheck_passesOnTheRepository', () => {
 test('testCheck_rejectsBadUsage', () => {
   const result = spawnSync(process.execPath, [CHECK_SCRIPT], { encoding: 'utf8' });
   assert.strictEqual(result.status, 2, result.stderr);
+});
+
+test('testCheck_rejectsUnauthorizedChildProcessImport', () => {
+  const root = miniRoot({
+    'scripts/entry.js': "require('./bad'); require('./comment-only');\n",
+    'scripts/bad.js': "const { spawnSync } = require('node:child_process'); module.exports = { spawnSync };\n",
+    'scripts/comment-only.js': "// require('node:child_process')\nconst note = \"require('child_process')\"; module.exports = { note };\n",
+  });
+  try {
+    const problems = checkInstallerModules({ root, entry: 'scripts/entry.js' });
+    assert.strictEqual(problems.length, 1, problems.join('\n'));
+    assert.match(problems[0], /scripts\/bad\.js imports child_process/);
+    assert.match(problems[0], /scripts\/lib\/bounded-child-process\.js/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 run('installer-modules');
