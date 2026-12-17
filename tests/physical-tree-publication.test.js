@@ -312,10 +312,7 @@ test('migrated script paths are removed without forwarding shims', () => {
 });
 
 // Reviewed placeholders that intentionally look like credentials.
-const SECRET_PATTERN_EXCEPTIONS = Object.freeze({
-  'php-pro:references/agent-extracts/security-owasp-examples.md':
-    'fake sk_live_ placeholder inside a hardcoded-secret anti-pattern example',
-});
+const SECRET_PATTERN_EXCEPTIONS = Object.freeze({});
 
 test('published Skill trees carry no dotfiles and no unreviewed secret-shaped content', () => {
   // Every regular file in a Skill directory is published, so the canonical

@@ -1,6 +1,6 @@
 # Standard output shape — worked example
 
-SSOT: `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md` §Anti-loop & output.
+SSOT: `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy-kernel.md` (`## Completion boundary` and `## Loop limits`).
 
 ## Example — successful turn
 
@@ -19,4 +19,4 @@ Tried → (1) re-ran with `--verbose`, same hang; (2) killed and re-ran with a f
 Next viable option → (a) skip migrations in the test DB and seed directly [recommended]; (b) ask infra to check the migration runner for a lock.
 ```
 
-See §Anti-loop & output in the SSOT for what belongs in each section and the tone/format rules.
+See `## Completion boundary` and `## Loop limits` in `rules/execution-policy-kernel.md` for required reporting and escalation rules.

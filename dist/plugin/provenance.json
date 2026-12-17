@@ -1299,10 +1299,6 @@
       "sha256": "5dcd981a844878f57ea3a9ce4a4699deb87702a568c15ed90c190031b104201c"
     },
     {
-      "path": "skills/change-verdict/references/docs/codex-prompt-doc.md",
-      "sha256": "893927afacbfafbe2ade498aee046e381c87ece3e3c4ab6a153686f8e646b14e"
-    },
-    {
       "path": "skills/change-verdict/references/docs/review-loop-doc.md",
       "sha256": "9b773bbbd6bba41b02d46a7c6fd210a064b83365515a267aa29935b0cf02ec31"
     },
@@ -1347,20 +1343,12 @@
       "sha256": "8de4aecb84bea9e7ff4f0f16490004e4d54993852e6d79f58f2fc3d2692e8477"
     },
     {
-      "path": "skills/change-verdict/references/security/examples.md",
-      "sha256": "a8468c3eb55ef6821ab34621b089c3befa390ac43d02e365b670643f25762dcd"
-    },
-    {
       "path": "skills/change-verdict/references/shared/cli-backend.md",
       "sha256": "8dda096aed1305b977c080c9ef1f13a9bd7f8be3b1b9235e8a76e4cb45af98d0"
     },
     {
       "path": "skills/change-verdict/references/shared/codex-research-instructions.md",
       "sha256": "87e144b4c9ba16f19dd46d9619e2b1b610586b7ba8a7fdaf04d681f0c3217f1f"
-    },
-    {
-      "path": "skills/change-verdict/references/shared/command-context.md",
-      "sha256": "962c3c32ce3b6bd8ee910bb9f322a9e62779ac3aa523338d34a7fe7fc2d12e41"
     },
     {
       "path": "skills/change-verdict/references/shared/review-common.md",
@@ -1373,10 +1361,6 @@
     {
       "path": "skills/change-verdict/references/shared/review-workflow.md",
       "sha256": "64034df346b98e823d8c60017e466823d067a1b03f5f7f595e73527b4c502fdd"
-    },
-    {
-      "path": "skills/change-verdict/references/tests/codex-prompt-ac-trace.md",
-      "sha256": "e41d8c455809249e9037b0844272e86786ecce794bc945a1c6bcc0a51c8139d3"
     },
     {
       "path": "skills/change-verdict/references/tests/codex-prompt-test-review.md",
@@ -1412,7 +1396,7 @@
     },
     {
       "path": "skills/code-trace/SKILL.md",
-      "sha256": "cb4306d549e627c5d2ba553ac3aea259422a927433ff2e2a16d4242a53c8e01a"
+      "sha256": "605af7f92b76d176fdf047463acd32e07512b414f2ed7706c3d43de18789d736"
     },
     {
       "path": "skills/code-trace/references/explore/dual-perspective.md",
@@ -1440,7 +1424,7 @@
     },
     {
       "path": "skills/code-trace/references/history/wsl-traps.md",
-      "sha256": "ff0562a8eb3816049754973079857d7a93b3147332d7788ae7a49f8ee6b66a61"
+      "sha256": "3e6318ea64ea6dd7b68eeab19e8a4ad24ea18ae979decabd19f998efa9bee6f1"
     },
     {
       "path": "skills/code-trace/references/repo-intake/REFERENCE.md",
@@ -1640,7 +1624,7 @@
     },
     {
       "path": "skills/flow-guide/references/anti-loop.md",
-      "sha256": "16a8ebcaf3db4622397c57d86800ecb034bd1833e0fb0f846a98a600d797ec52"
+      "sha256": "09230ccd36147cdc47a07cd7f111486b880622610290545bec225ca05929d907"
     },
     {
       "path": "skills/flow-guide/references/codex-mode.md",
@@ -1664,11 +1648,11 @@
     },
     {
       "path": "skills/flow-guide/references/deterministic-first.md",
-      "sha256": "30ae3f48e90e250011ee8e0b30048671cb686e8e83d3aa980c264dc2ea1246ee"
+      "sha256": "5124ca93f4ecbd5b5ce7d33c34dd0c18bdf6df08788a15e4716826d03cb70831"
     },
     {
       "path": "skills/flow-guide/references/dispatch-and-gates.md",
-      "sha256": "06992ee2a146633610bcda672f3c91fc45b2943fb1346720324f5677e8e276dc"
+      "sha256": "a02c7b99451d963653dc2add25bb923e89e2ba325886f2c2ba5103a7e3a7fdf2"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/agent-guidance/verification-handoff.md",
@@ -1740,11 +1724,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/anti-loop.md",
-      "sha256": "67a11bc047356074b52fca1cb3ea7817013f72bb122e5ee91030e33a59248f5d"
+      "sha256": "fa740d27a549656508b1106d609197ee91f6af759edcff0a5cb8edfd176e1a46"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "201daa9b671d66a50bce78398541d040d7da2e33294472481c2fe1e9c8424b8a"
+      "sha256": "3b900cb0bd0d2e69b8d53fa1c1986e96c36744e0162f28e428a4f288e93e3402"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md",
@@ -1756,7 +1740,7 @@
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "201daa9b671d66a50bce78398541d040d7da2e33294472481c2fe1e9c8424b8a"
+      "sha256": "3b900cb0bd0d2e69b8d53fa1c1986e96c36744e0162f28e428a4f288e93e3402"
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",
@@ -1772,7 +1756,7 @@
     },
     {
       "path": "skills/flow-guide/references/output-shape.md",
-      "sha256": "aab225d01ca2007aa34191eeb5208687adb27d767b704c022a3cc29fae0ea508"
+      "sha256": "93ba9dd27545081aaece8ab7afcabab2b93729b0d51649a7f93f41b1cf151089"
     },
     {
       "path": "skills/flow-guide/references/premise-verification.md",
@@ -1812,7 +1796,7 @@
     },
     {
       "path": "skills/flow-guide/references/squash-merge-hygiene.md",
-      "sha256": "5c95cd18187cc7be961d717d02b0e190f059fd2100b12ab35da3fdc53320dc8e"
+      "sha256": "f5ed473f7ff3b299a5f2e959d5f9edc164bf7b9bc5d76a06788ea860f7ac1802"
     },
     {
       "path": "skills/flow-guide/references/task-modes.md",
@@ -2152,7 +2136,7 @@
     },
     {
       "path": "skills/library-author/references/authoring-patterns.md",
-      "sha256": "cc935374e36d7d8e294de7cbd802903306aecc78b035f29c90851835e3b03a47"
+      "sha256": "9c96222c5e3eca2ff0358cc6dc94dabd8085339fb363941a899a62aa2019d96c"
     },
     {
       "path": "skills/library-author/references/cell-onboard.md",
@@ -2168,7 +2152,7 @@
     },
     {
       "path": "skills/library-author/references/polyfill-audit.md",
-      "sha256": "2d661a7c2feaafbc157aae7daa6e010bd06e244aba63c0b2f018458727fe5e7e"
+      "sha256": "ec32404224e3c317f2e96d729e1db33a9a11468367c0a582f196f3b7364556d1"
     },
     {
       "path": "skills/library-author/references/suite-map.md",
@@ -2420,7 +2404,7 @@
     },
     {
       "path": "skills/tdd-workflow/references/phpunit/REFERENCE.md",
-      "sha256": "4bdef253b20ae4686e2c64d8570c8c863b42c47a3a4836b36a59054a88ca7b35"
+      "sha256": "b5c89804c2c53ceed417ab7118a792d69f8c28e6f8c4a2feb7b665a99b374083"
     },
     {
       "path": "skills/tdd-workflow/references/phpunit/references/10.md",
@@ -2432,7 +2416,7 @@
     },
     {
       "path": "skills/tdd-workflow/references/phpunit/references/9.md",
-      "sha256": "3d82676d2a2e3ed1ea8546fed2b48e688d99cd64d27c1ad3e1a5cb16697eeeb8"
+      "sha256": "e838285f149a9f96ab4a9051f671e5788c3fb521da27c1cc3c935258a5e3a216"
     },
     {
       "path": "skills/tdd-workflow/references/phpunit/scripts/resolve-version.js",

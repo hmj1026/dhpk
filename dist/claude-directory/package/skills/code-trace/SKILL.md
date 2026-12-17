@@ -102,7 +102,7 @@ the agreement/difference table.
 
 ## References
 
-- `references/explore/` — search patterns, explanation depth, independent perspective, backward data-path tracing, and static tracing scripts.
+- `references/explore/` — `search-patterns.md` (search patterns), `explain.md` (explanation depth), `dual-perspective.md` (independent perspective), `root-cause-tracing.md` (backward data-path tracing), and `scripts.md` (static tracing scripts).
 - `references/history/` — git command/report reference and environment traps.
 - `references/select-tool/decision-tree.md` — edge cases and routing rationale.
 

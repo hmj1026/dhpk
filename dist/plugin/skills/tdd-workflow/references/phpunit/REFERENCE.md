@@ -42,7 +42,7 @@ remain supported.
 
 ## When NOT to Use
 
-- Use `php` for Laravel routing and general PHP runtime
+- Use `laravel` for Laravel routing and `php` for general PHP runtime
   family selection.
 - For PHPUnit 5, 6, or 7-only suites, use PHP 5.6-compatible test guidance
   instead of this modern family.

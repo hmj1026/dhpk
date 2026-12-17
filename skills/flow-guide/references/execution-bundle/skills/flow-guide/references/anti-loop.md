@@ -1,6 +1,6 @@
 # Anti-loop — worked example
 
-SSOT: `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md` §Anti-loop & output.
+SSOT: `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md` (`## Anti-loop & verification ceilings`).
 
 ## Example — same approach, three failures
 
@@ -17,4 +17,4 @@ This is the same approach three times (same test, same failing signal, no new in
 
 A genuinely different tool/technique for the same question does not count toward the 3x ceiling.
 
-See §Anti-loop & output in the SSOT for the full stop conditions and the required blocked-report shape.
+See `## Anti-loop & verification ceilings` in `rules/execution-policy.md` (and `## Loop limits` in `rules/execution-policy-kernel.md`) for the full stop-and-escalate conditions.

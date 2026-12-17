@@ -22,16 +22,16 @@ class OrderController extends Controller
     public function accessRules()
     {
         return array(
-            array('allow', 'roles' => array('@'), 'actions' => array('create', 'update', 'delete')),
+            array('allow', 'users' => array('@'), 'actions' => array('create', 'update', 'delete')),
             array('deny', 'users' => array('*')),  // 最後一條必須是 catch-all deny
         );
     }
 }
 
-// 安全：<your-project> 自訂 checkPermission filter
+// 安全：專案自訂 permission filter 範例
 public function filters()
 {
-    return array('checkPermission');  // 觸發 Controller::filterCheckPermission()
+    return array('checkPermission');  // 觸發基底 Controller 的自訂 permission filter
 }
 
 // 不安全：完全無 filters() / accessRules() → 所有 action 公開存取
