@@ -278,7 +278,7 @@ test('invalidates historical role evidence when an installed dynamic resource fa
     assert.strictEqual(firstResult.status, 0, firstResult.stdout + firstResult.stderr);
     const previous = stageFrom(firstResult);
     fs.writeFileSync(evidenceFile, firstResult.stdout);
-    const dynamicSheet = path.join(sourceRoot, 'agent-traps', 'security-reviewer', 'js.md');
+    const dynamicSheet = path.join(sourceRoot, 'agent-traps', 'security-reviewer', 'yii.md');
     assert.ok(fs.statSync(dynamicSheet).isFile(), `missing copied dynamic resource: ${dynamicSheet}`);
     fs.appendFileSync(dynamicSheet, '\nAdditional criterion for current review.\n');
 

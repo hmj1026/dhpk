@@ -2,7 +2,7 @@
 
 PHP language floor → `modules/php-5.6/references/coding-style.md`. Deeper Yii
 security patterns → `skills/yii1/references/yii1-security-patterns.md`.
-SQL injection as an OWASP finding → `security-reviewer/php.md` / `security-reviewer/yii.md`.
+SQL injection as an OWASP finding → `security-reviewer/yii.md`.
 
 | Trigger | Action | Non-apply |
 |---|---|---|

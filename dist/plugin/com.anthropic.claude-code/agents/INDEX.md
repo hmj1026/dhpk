@@ -39,7 +39,7 @@ Agent names are overridable via `userConfig.review_agents` — a project can poi
 ## Implementation workers
 
 Not a post-edit hook. Implement-phase routing is owned by
-`rules/execution-policy.md` §Implementation dispatch (SSOT). This table is
+`rules/execution-policy.md` `## Orchestration & dispatch` (SSOT). This table is
 roster navigation for the shipped worker/reasoner roles.
 
 | Agent | Model (default) | Role |
@@ -90,7 +90,7 @@ Selector and alias forwarding: see `rules/execution-policy.md` `## Orchestration
 > - `docs-lookup` ← execution-policy back-stop (current library/API docs, Context7)
 > - `tdd-guide` / `tdd-workflow` ← unit/integration post-development routes; the TDD capability is `UNAVAILABLE` when its configured test stack or dispatch backend is absent, and must not be silently remapped.
 > - `e2e-runner` ← Playwright route-table entry (`agent:e2e-runner`); report `UNAVAILABLE` when the Playwright agent capability is absent, without substituting another route.
-> - `smoke-tester`, `qa-executor`, `docs-writer` ← `rules/execution-policy.md` §Implementation dispatch table
+> - `smoke-tester`, `qa-executor`, `docs-writer` ← `rules/execution-policy.md` `## Orchestration & dispatch` table
 > - `build-resolver`, `version-matrix-impact-reviewer` ← execution-policy back-stop; Python and Swift require their active language module, while Cargo is eligible without a Rust module
 
 ## Module-shipped agents

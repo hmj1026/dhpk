@@ -212,7 +212,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/code-reviewer/yii.md",
-      "sha256": "e068009f38f29d81e42dfc23c28ac03eb6f0e07bd65696ea287eb3d0b789ed4c"
+      "sha256": "48022ff5b82d3223914f584f78fa3cbc63b37863fa7f8c264b72df7555afcbcb"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/database-reviewer/fastapi.md",
@@ -268,7 +268,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/INDEX.md",
-      "sha256": "908159dffccd9981f6c04a8608e0459a76c272c4ad847f924c5a8ac52baa4666"
+      "sha256": "0f2a7858b819fcda46963a357baf277b8d4094286256aa786a1a4dceb03d0737"
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
@@ -404,7 +404,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "620a5ca90a9301bd8fc7c61c38ca13b83cf28d3c7dd7a1b1e90fed537f0250ef"
+      "sha256": "3cfd02bfeeb11e4fe72321dce1ebb323952f73d4da204b9ef529ff8fe7a0b3b0"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
