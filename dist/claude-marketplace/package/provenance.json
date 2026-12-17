@@ -1840,7 +1840,7 @@
       "sourcePath": "skills/flow-guide/SKILL.md",
       "destination": "skills/flow-guide/SKILL.md",
       "kind": "entry",
-      "sha256": "0994c3ba1ff519482348fa8dc6d6698a55d62f5caf43f6bc2d71dab77cea1a32"
+      "sha256": "7e9258ee373020f72b52fbeab8b7475b266ad049b5f9acbdf79ca5a3ef609b0d"
     },
     {
       "skillId": "flow-guide",
@@ -1864,7 +1864,7 @@
       "sourcePath": "skills/flow-guide/distribution.yaml",
       "destination": "skills/flow-guide/distribution.yaml",
       "kind": "entry",
-      "sha256": "e50265cb99184a51edbd66c2930c99f9f58304478537a1ec366bb790b7d82bc8"
+      "sha256": "704c8841d865d780692572666beffc0a9d1c21d81274295fd75ba245f79426ce"
     },
     {
       "skillId": "flow-guide",
@@ -2109,22 +2109,6 @@
     {
       "skillId": "flow-guide",
       "ownerId": "flow-guide",
-      "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/component-addition-policy.md",
-      "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/component-addition-policy.md",
-      "kind": "entry",
-      "sha256": "97007c5be09a1845bd6beffd24b90da680933f03d37cce78c3e793a39b295978"
-    },
-    {
-      "skillId": "flow-guide",
-      "ownerId": "flow-guide",
-      "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/deterministic-first.md",
-      "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/deterministic-first.md",
-      "kind": "entry",
-      "sha256": "30ae3f48e90e250011ee8e0b30048671cb686e8e83d3aa980c264dc2ea1246ee"
-    },
-    {
-      "skillId": "flow-guide",
-      "ownerId": "flow-guide",
       "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "kind": "entry",
@@ -2133,34 +2117,10 @@
     {
       "skillId": "flow-guide",
       "ownerId": "flow-guide",
-      "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
-      "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
-      "kind": "entry",
-      "sha256": "81752533018c5bfc4cdee54228ed00b7e24e07d1ee4fdd2dda4b4a63512393ba"
-    },
-    {
-      "skillId": "flow-guide",
-      "ownerId": "flow-guide",
       "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md",
       "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md",
       "kind": "entry",
       "sha256": "7f585bcc5c085ebc69fbc244864d84d90336420d2cf4e09f9b321f1bf2776f7d"
-    },
-    {
-      "skillId": "flow-guide",
-      "ownerId": "flow-guide",
-      "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/premise-verification.md",
-      "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/premise-verification.md",
-      "kind": "entry",
-      "sha256": "97e141e65014b674bddb208c2411f0107239947e98c2df5917fc72de115c985d"
-    },
-    {
-      "skillId": "flow-guide",
-      "ownerId": "flow-guide",
-      "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/testing-policy.md",
-      "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/testing-policy.md",
-      "kind": "entry",
-      "sha256": "831db795ce557da689d426f5066e7ac467065d8bc31dd0d7f179ea4377574c6c"
     },
     {
       "skillId": "flow-guide",

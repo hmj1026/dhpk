@@ -55,6 +55,13 @@ for (const skill of ['flow-guide']) {
   });
 }
 
+test('flow-guide bundles a copy of its own reference only when a bundled policy document resolves it', () => {
+  const { required } = inspectPolicyBundle(path.join(ROOT, 'rules/execution-policy.md'), policyDocuments);
+  const unneeded = mappings['flow-guide'].map(item => item.source)
+    .filter(source => source.startsWith('skills/flow-guide/') && !required.has(source));
+  assert.deepStrictEqual(unneeded, [], `remove these resource_copies and point SKILL.md at references/ instead: ${unneeded.join(', ')}`);
+});
+
 test('relocated Laravel public task ignores distribution authoring data without manifests', () => {
   withIsolatedSkill({ source: path.join(ROOT, 'skills/laravel'), files: ['SKILL.md', 'distribution.yaml', 'scripts/resolve-version.js', 'scripts/version-resolver.js', 'references/11.md'] }, context => {
     fs.writeFileSync(path.join(context.skillDir, 'distribution.yaml'), 'schema: invalid\nusage: [unparseable authoring metadata\n');
