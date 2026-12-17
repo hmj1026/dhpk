@@ -128,6 +128,10 @@
     }
   },
   "install-codex-skills.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "spawnSync('sleep', ['1.5']) wait in the test process before asserting a timed-out provider query killed its background process; replace with a process-exit or completion signal; #2136"
+    },
     "wall-clock-bound": {
       "count": 4,
       "reason": "asserts query timeouts, overrides and output caps finish before 15000, 5000, 3800 and 2000 ms against slow stubs; replace with an injected timeout; #2107"
@@ -221,8 +225,8 @@
   },
   "run-bounded-node-test.test.js": {
     "fixed-wait": {
-      "count": 9,
-      "reason": "child scripts that hang (setTimeout 5000) or write a late marker (1000, 1500 ms) so timeout and kill paths are exercised; no wait in the test process; #2107"
+      "count": 11,
+      "reason": "child scripts that hang (setTimeout 5000) or write a late marker (1000, 1500 ms) so timeout and kill paths are exercised (#2107), plus two spawnSync('sleep', ['2']) waits in the test process before checking detached descendant marker files (#2136)"
     }
   },
   "run-cli-transport.test.js": {

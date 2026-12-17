@@ -21,6 +21,7 @@
 //     \bsetTimeout\(.*,\s*\d[\d_]*(?:\.\d+)?\s*\)    (numeric literal delay)
 //     \btime\.sleep\(
 //     \bsleep\s+\d
+//     \b(?:spawnSync|execFileSync)\(\s*(?:'(?:\/bin\/)?sleep'|"(?:\/bin\/)?sleep")
 //     Fix: wait on a completion signal (marker file, exit event, polled
 //     condition) or inject a clock or timeout instead of sleeping.
 //   wall-clock-bound: a line containing `assert` that also matches
@@ -66,6 +67,7 @@ const FIXED_WAIT = [
   /\bsetTimeout\(.*,\s*\d[\d_]*(?:\.\d+)?\s*\)/,
   /\btime\.sleep\(/,
   /\bsleep\s+\d/,
+  /\b(?:spawnSync|execFileSync)\(\s*(?:'(?:\/bin\/)?sleep'|"(?:\/bin\/)?sleep")/,
 ];
 const WALL_CLOCK = /(?<![-\w/'"])(?:(?:Date\.now\(\)|performance\.now\(\))\s*-\s*\w+|(?:\w+\.)?(?:elapsed|duration|took)\w*)\s*\)?\s*<=?\s*[\w.(]/;
 const MARKDOWN_READ = /\breadFileSync\(.*\.md['"`]/;
