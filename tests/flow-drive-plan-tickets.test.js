@@ -304,6 +304,87 @@ test('plan-tickets openspec: a checked task outside a numbered section is ignore
   assert.deepStrictEqual(r.json.groups, [['1'], ['2']]);
 }));
 
+const MULTI = {
+  '#2 and #3': ['2', '3'], '#2 / #3': ['2', '3'], '#11 and #12': ['11', '12'], '2、3': ['2', '3'],
+  '2 與 3': ['2', '3'], '2 和 3': ['2', '3'], '2 & 3': ['2', '3'], '2 + 3': ['2', '3'], '#2 #3': ['2', '3'],
+  '2 3': ['2', '3'], '2 3 種付款': ['2'], '2 Payment 模型': ['2'], '2 and 3 title, 11 x': ['2', '3', '11'],
+  '2 （see #7, #8）': ['2'], '2 （see #7）, 3 （x）': ['2', '3'],
+};
+
+test('plan-tickets local: one segment may name several ids', () => withTmp(root => {
+  const base = { 2: {}, 3: {}, 11: {}, 12: {}, 7: {}, 8: {} };
+  Object.entries(MULTI).forEach(([text, expected], i) => {
+    const sub = path.join(root, `case${i}`);
+    const dir = localTree(sub, { ...base, 20: { body: `**Blocked by:** ${text}` } });
+    const r = runCli(['--issues', dir]);
+    assert.strictEqual(r.code, 0, `${text}: ${r.out}`);
+    assert.deepStrictEqual(r.json.tickets.find(t => t.id === '20').blockedBy, expected, text);
+  });
+}));
+
+test('plan-tickets local: list items name several ids and trailing ids in a segment are ambiguous', () => withTmp(root => {
+  const base = { 2: {}, 3: {}, 4: {} };
+  let dir = localTree(path.join(root, 'a'), { ...base, 20: { body: '**Blocked by:**\n- #2 and #3\n- 4 title' } });
+  assert.deepStrictEqual(runCli(['--issues', dir]).json.tickets.find(t => t.id === '20').blockedBy, ['2', '3', '4']);
+  dir = localTree(path.join(root, 'b'), { ...base, 20: { body: '**Blocked by:** 2 title mentions #3' } });
+  const r = runCli(['--issues', dir]);
+  assert.strictEqual(r.code, 2);
+  assert.deepStrictEqual(r.json.errors.map(e => [e.kind, e.ticket]), [['invalid-ticket', '20']]);
+  assert.ok(r.json.errors[0].message.includes('#3'));
+}));
+
+test('plan-tickets local: unbracketed blocked_by splits on commas and whitespace and validates each token', () => withTmp(root => {
+  const files = {};
+  const forms = { 21: '4, 3', 22: '4 3', 23: '"3, 4"' };
+  for (const id of [3, 4]) files[`mvp/issues/0${id}-t.md`] = ticket(id);
+  for (const [id, value] of Object.entries(forms)) files[`mvp/issues/${id}-t.md`] = `---\nid: ${id}\ntitle: T\nblocked_by: ${value}\n---\n`;
+  writeTree(root, files);
+  const dir = path.join(root, 'mvp', 'issues');
+  const r = runCli(['--issues', dir]);
+  assert.strictEqual(r.code, 0, r.out);
+  for (const id of ['21', '22', '23']) assert.deepStrictEqual(r.json.tickets.find(t => t.id === id).blockedBy, ['3', '4']);
+  writeTree(root, { 'mvp/issues/24-t.md': '---\nid: 24\ntitle: T\nblocked_by: 3 soon\n---\n', 'mvp/issues/25-t.md': '---\nid: 25\ntitle: T\nblocked_by:\n  - 3 4x\n---\n' });
+  const bad = runCli(['--issues', dir]);
+  assert.deepStrictEqual(bad.json.errors.map(e => [e.kind, e.ticket]), [['invalid-ticket', '24'], ['invalid-ticket', '25']]);
+}));
+
+test('plan-tickets local: done words include complete, merged and shipped', () => withTmp(root => {
+  const dir = localTree(root, { 1: { status: 'complete' }, 2: { status: 'merged' }, 3: { status: 'shipped' }, 4: {}, 5: {} });
+  assert.deepStrictEqual(runCli(['--issues', dir]).json.done, ['1', '2', '3']);
+}));
+
+test('plan-tickets github: several ids per line or item; an unfinished or held one holds the ticket', () => withTmp(root => {
+  const r = ghRun(root, {
+    tickets: [
+      gh(11), gh(12, { labels: ['needs-decision'] }),
+      gh(10, { body: '## Blocked by\n\n- #11 and #12\n' }),
+      gh(13, { body: 'Blocked by: #11 / #12' }),
+      gh(14, { body: 'Blocked by:\n- #11 & #11\n' }),
+    ],
+    related: [],
+  });
+  assert.strictEqual(r.code, 0, r.out);
+  const held = Object.fromEntries(r.json.held.map(h => [h.id, h.reason]));
+  assert.strictEqual(held['10'], 'waits on 12');
+  assert.strictEqual(held['13'], 'waits on 12');
+  assert.deepStrictEqual(r.json.tickets.find(t => t.id === '14').blockedBy, ['11']);
+  const amb = ghRun(root, { tickets: [gh(1), gh(2), gh(3, { body: 'Blocked by: #1 title about #2' })], related: [] });
+  assert.deepStrictEqual(amb.json.errors.map(e => [e.kind, e.ticket]), [['invalid-ticket', '3']]);
+}));
+
+test('plan-tickets openspec: a section waits on the nearest earlier section that is not done', () => withTmp(root => {
+  writeTree(root, { 'tasks.md': '## 1. A\n- [ ] a\n\n## 2. B\nprose only\n\n## 3. C\n- [ ] c\n' });
+  const file = path.join(root, 'tasks.md');
+  const r = runCli(['--tasks', file]);
+  assert.strictEqual(r.code, 0, r.out);
+  assert.deepStrictEqual(r.json.groups, [['1'], ['3']]);
+  assert.deepStrictEqual(r.json.tickets[1].blockedBy, ['1']);
+  const only = runCli(['--tasks', file, '--only', '3']);
+  assert.strictEqual(only.code, 2);
+  const e = only.json.errors.find(x => x.kind === 'unfinished-blocker');
+  assert.ok(e && e.message.includes('1'));
+}));
+
 const TASKS = [
   '# Tasks', '', '## 1. Setup', '- [x] a', '', '## 2. Build', '- [x] done item', '  - [ ] write the parser',
   '```', '- [ ] fenced example', '```', '', '## 3. Ship', '* [ ] publish', '',

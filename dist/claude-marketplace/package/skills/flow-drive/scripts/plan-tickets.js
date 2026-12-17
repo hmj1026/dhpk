@@ -9,7 +9,7 @@ const path = require('node:path');
 
 const SCHEMA = 'dhpk.ticket-plan.v1';
 const HELD_WORDS = ['ready-for-human', 'needs-decision', 'needs-info', 'needs-triage', 'wontfix'];
-const DONE_WORDS = ['closed', 'done', 'completed', 'resolved'];
+const DONE_WORDS = ['closed', 'done', 'complete', 'completed', 'resolved', 'merged', 'shipped'];
 const NONE_RE = /^(?:(?:none|n\/a)(?![\w/])|-|無|沒有)/i;
 const EFFORT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const BLOCK_LINE = /^\s*(?:[-*]\s+)?(?:\*\*)?blocked by(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i;
@@ -62,12 +62,48 @@ function splitTopLevel(text) {
   return parts;
 }
 
-function parseRef(segment) {
+// One id at the start of text: <effort>/N, "<effort> #N" (leading only), #N or bare N.
+function matchRef(text, leading = false) {
+  const effort = /^(?!\d+\/)([A-Za-z0-9][A-Za-z0-9_-]*)\/#?(\d+)(?!\d)/.exec(text)
+    || (leading && /^([A-Za-z][A-Za-z0-9_-]*)\s+#(\d+)(?!\d)/.exec(text));
+  if (effort) return { id: `${effort[1]}/${normId(effort[2])}`, len: effort[0].length, bare: false };
+  const hashed = /^#(\d+)(?!\d)/.exec(text);
+  if (hashed) return { id: normId(hashed[1]), len: hashed[0].length, bare: false };
+  const bare = /^(\d+)(?!\d)/.exec(text);
+  return bare ? { id: normId(bare[1]), len: bare[0].length, bare: true } : null;
+}
+
+const CONNECTOR = /^\s*(?:and\b|&|\/|\+|、|與|和)\s*/i;
+const STRAY_REF = /(?<!\w)#\d+|[A-Za-z0-9][\w-]*\/#?\d+/;
+
+function stripParens(text) {
+  let previous;
+  let current = text;
+  do {
+    previous = current;
+    current = current.replace(/[(（][^()（）]*[)）]/g, '');
+  } while (current !== previous);
+  return current;
+}
+
+// A segment names its leading id plus ids joined by a connector; the rest is title text.
+function parseSegment(segment) {
   const text = segment.trim();
-  const effort = /^([A-Za-z0-9][A-Za-z0-9_-]*)\/#?(\d+)(?!\d)/.exec(text) || /^([A-Za-z][A-Za-z0-9_-]*)\s+#(\d+)(?!\d)/.exec(text);
-  if (effort) return `${effort[1]}/${normId(effort[2])}`;
-  const plain = /^#?(\d+)(?!\d)/.exec(text);
-  return plain ? normId(plain[1]) : null;
+  const first = matchRef(text, true);
+  if (!first) return { ids: [], ambiguous: false };
+  const ids = [first.id];
+  let pos = first.len;
+  for (;;) {
+    const rest = text.slice(pos);
+    const explicit = CONNECTOR.exec(rest);
+    const gap = explicit || /^\s+/.exec(rest);
+    const after = gap ? rest.slice(gap[0].length) : '';
+    const next = gap ? matchRef(after) : null;
+    if (!next || (!explicit && next.bare && after.slice(next.len).trim())) break;
+    ids.push(next.id);
+    pos += gap[0].length + next.len;
+  }
+  return { ids, ambiguous: STRAY_REF.test(stripParens(text.slice(pos))) };
 }
 
 function parseBlockText(text) {
@@ -78,9 +114,9 @@ function parseBlockText(text) {
   for (const part of splitTopLevel(trimmed)) {
     const segment = part.trim();
     if (!segment) continue;
-    const id = parseRef(segment);
-    if (id) ids.push(id);
-    else bad.push(segment);
+    const parsed = parseSegment(segment);
+    if (parsed.ids.length === 0 || parsed.ambiguous) bad.push(segment);
+    else ids.push(...parsed.ids);
   }
   return { ids, bad };
 }
@@ -171,11 +207,13 @@ const asList = value => (Array.isArray(value) ? value : value ? [value] : []);
 function frontMatterBlockers(fm, problems) {
   if (!('blocked_by' in fm)) return null;
   const ids = [];
-  for (const token of asList(fm.blocked_by)) {
-    if (NONE_RE.test(token)) continue;
-    const id = parseRef(token);
-    if (id) ids.push(id);
-    else problems.push(`blocked_by entry has no ticket id: ${token}`);
+  for (const entry of asList(fm.blocked_by)) {
+    const merged = entry.replace(/([A-Za-z][\w-]*)\s+#(\d+)/g, '$1/$2');
+    for (const token of merged.split(/[\s,]+/).filter(Boolean)) {
+      const ref = matchRef(token);
+      if (ref && ref.len === token.length) ids.push(ref.id);
+      else if (!NONE_RE.test(token)) problems.push(`blocked_by token has no ticket id: ${token}`);
+    }
   }
   return ids;
 }
@@ -183,10 +221,10 @@ function frontMatterBlockers(fm, problems) {
 function bodyBlockers(blocked, problems) {
   if (!blocked.present) return null;
   const ids = [];
-  for (const { text, item } of blocked.entries) {
-    const parsed = item && text && !NONE_RE.test(text) ? { ids: [parseRef(text)].filter(Boolean), bad: parseRef(text) ? [] : [text] } : parseBlockText(text);
+  for (const { text } of blocked.entries) {
+    const parsed = parseBlockText(text);
     ids.push(...parsed.ids);
-    for (const bad of parsed.bad) problems.push(`Blocked by text has no ticket id: ${bad}`);
+    for (const bad of parsed.bad) problems.push(`Blocked by text has no single clear ticket id: ${bad}`);
   }
   return ids;
 }
@@ -302,6 +340,11 @@ function parseSections(lines, model) {
   return sections;
 }
 
+function nearestOpenBefore(sections, index) {
+  const earlier = sections.slice(0, index).reverse().find(section => section.work.length > 0);
+  return earlier ? [earlier.id] : [];
+}
+
 function loadOpenspec(file) {
   const model = newModel('openspec');
   let text;
@@ -319,7 +362,7 @@ function loadOpenspec(file) {
         title: section.title,
         done: section.work.length === 0,
         held: null,
-        blockers: index > 0 ? [sections[index - 1].id] : [],
+        blockers: nearestOpenBefore(sections, index),
         conflict: null,
         problems: [],
         work: section.work,
@@ -334,11 +377,10 @@ function loadOpenspec(file) {
 function githubBlockers(body) {
   const blocked = blockedByEntries(body.split(/\r?\n/));
   const found = { present: blocked.present, ids: [], bad: [] };
-  for (const { text, item } of blocked.entries) {
-    if (!text || NONE_RE.test(text)) continue;
-    const refs = item ? [/^#?(\d+)(?!\d)/.exec(text)].filter(Boolean) : [...text.matchAll(/#(\d+)/g)];
-    if (refs.length === 0) found.bad.push(text);
-    for (const ref of refs) found.ids.push(normId(ref[1]));
+  for (const { text } of blocked.entries) {
+    const parsed = parseBlockText(text);
+    found.ids.push(...parsed.ids);
+    found.bad.push(...parsed.bad);
   }
   return found;
 }
@@ -375,7 +417,7 @@ function buildGithub(raw) {
       held: heldWord(githubLabels(raw.labels || [])),
       blockers: unique(arrayIds || bodyIds || []),
       conflict,
-      problems: parsed.bad.map(text => `Blocked by text has no ticket id: ${text}`),
+      problems: parsed.bad.map(text => `Blocked by text has no single clear ticket id: ${text}`),
     },
   };
 }

@@ -792,7 +792,7 @@
       "sourcePath": "skills/flow-drive/distribution.yaml",
       "destination": "skills/flow-drive/distribution.yaml",
       "kind": "entry",
-      "sha256": "70b566f258458a0a9809df0c0bd83b16843edfb9f44dce0277c749852ab62056"
+      "sha256": "9120de7c89ba713d8ddb9f3d7002a30e3812504c38f57916fe41a0b7947ee463"
     },
     {
       "skillId": "code-simplify",
@@ -1408,7 +1408,7 @@
       "sourcePath": "skills/flow-drive/references/spec-delivery.md",
       "destination": "skills/flow-drive/references/spec-delivery.md",
       "kind": "entry",
-      "sha256": "75f424d852215d046aa708f1a72bf3bf3e015f981e79efd7e542f447ea490e4f"
+      "sha256": "65ea27e9481e458450fa62c48b77e570d5305046e9d98acdfcfe0a6a0fffed14"
     },
     {
       "skillId": "swift",
@@ -1848,7 +1848,7 @@
       "sourcePath": "skills/flow-drive/scripts/plan-tickets.js",
       "destination": "skills/flow-drive/scripts/plan-tickets.js",
       "kind": "entry",
-      "sha256": "de3117411075a9d8494a396dd073cfd186f2f6b0733fe296cc7358e2a21a19dd"
+      "sha256": "224122c7a0760869f6409bdecfc7bfdd61b9c371af01355cbe70c46c5c47c9e1"
     },
     {
       "skillId": "flow-guide",

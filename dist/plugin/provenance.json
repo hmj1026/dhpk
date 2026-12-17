@@ -1604,7 +1604,7 @@
     },
     {
       "path": "skills/flow-drive/references/spec-delivery.md",
-      "sha256": "75f424d852215d046aa708f1a72bf3bf3e015f981e79efd7e542f447ea490e4f"
+      "sha256": "65ea27e9481e458450fa62c48b77e570d5305046e9d98acdfcfe0a6a0fffed14"
     },
     {
       "path": "skills/flow-drive/references/vue-2-notes/REFERENCE.md",
@@ -1612,7 +1612,7 @@
     },
     {
       "path": "skills/flow-drive/scripts/plan-tickets.js",
-      "sha256": "de3117411075a9d8494a396dd073cfd186f2f6b0733fe296cc7358e2a21a19dd"
+      "sha256": "224122c7a0760869f6409bdecfc7bfdd61b9c371af01355cbe70c46c5c47c9e1"
     },
     {
       "path": "skills/flow-guide/SKILL.md",

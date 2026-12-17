@@ -33,11 +33,12 @@ Add `--only <id,id>` when the task text names a subset. Never widen a subset.
 | `status` | Do |
 | --- | --- |
 | `ready` | Continue with `groups` in order. Tickets inside one group do not depend on each other. |
-| `single-task` | Fewer than two tickets are left. Complete the one in `tickets` as one bounded task and leave this procedure. If the only one left is in `held`, report it `BLOCKED` and do not start it. |
+| `single-task` | Fewer than two tickets are left. Complete the one in `tickets` as one bounded task and leave this procedure. If the only one left is in `held`, report it `BLOCKED` and do not start it. If both are empty, nothing is left to deliver: report the `done` tickets; a specification that never had a ticket is one bounded task. |
 | `blocked` | Stop before any edit and report every entry in `errors`. |
 
 `held` tickets are `BLOCKED` in the report with their `reason`; the others still
-run. `notRequested` tickets are listed as not requested.
+run. A ticket that waits on an unfinished ticket outside the specification is
+held, but with `--only` any unfinished blocker outside the subset stops the run. `notRequested` tickets are listed as not requested.
 
 When Node or the script is unavailable, order the tickets by hand with the same
 rules and report `mode: manual`. Stop before any edit for a blocker that cannot

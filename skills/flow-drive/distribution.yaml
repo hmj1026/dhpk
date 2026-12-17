@@ -11,9 +11,7 @@
     "executable_entries": [
       {
         "path": "scripts/plan-tickets.js",
-        "fixture_ids": [
-          "flow-drive-plan-tickets-missing-input"
-        ]
+        "fixture_ids": ["flow-drive-plan-tickets-missing-input"]
       }
     ],
     "host_capabilities": [
@@ -51,9 +49,7 @@
         "value_kind": "string",
         "required": true,
         "summary": "Provide one bounded task, task-file path, or confirmed specification/change ID",
-        "applies_to": [
-          "apply"
-        ]
+        "applies_to": ["apply"]
       }
     ],
     "invocation_class": "explicit-only",
@@ -82,9 +78,7 @@
         "required": false,
         "default": false,
         "summary": "Show current usage and the legacy-interface migration guide",
-        "applies_to": [
-          "help"
-        ]
+        "applies_to": ["help"]
       }
     ],
     "examples": [
