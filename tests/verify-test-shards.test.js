@@ -31,6 +31,8 @@ const WRONG_SHA = 'fedcba9876543210fedcba9876543210fedcba98';
 const SHARD_DURATIONS = [900, 1700, 1100, 1200];
 const FIXTURE_TABLE = { 'alpha.test.js': 100, 'gamma.test.js': 40, 'nested/beta.test.js': 0.1, 'nested/delta.test.js': 0.1 };
 
+const FIXTURE_ALLOWLIST = { 'alpha.test.js': 'Issue #2106: fixture', 'gamma.test.js': 'Issue #2106: fixture' };
+
 function makeFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-shards-'));
   const testsDir = path.join(root, 'tests');
@@ -41,6 +43,7 @@ function makeFixture() {
   put(testsDir, '_lib/ignored.test.js', '// ignored\n');
   put(testsDir, 'notes.txt', 'not a test\n');
   put(testsDir, '_lib/test-durations.json', `${JSON.stringify(FIXTURE_TABLE)}\n`);
+  put(testsDir, '_lib/slow-test-allowlist.json', `${JSON.stringify(FIXTURE_ALLOWLIST)}\n`);
   SHARD_FILES.forEach((files, shardIndex) => writeShardReport({ root, directory, shardIndex, files }));
   return { root, testsDir, directory };
 }
@@ -293,10 +296,24 @@ fixtureTest('a file over 30 s that is absent from the duration table fails shard
   assert.match(stderr, REGENERATE_PATTERN);
 });
 
-fixtureTest('a file under 30 s that is absent from the duration table passes', ({ root, directory }) => {
+fixtureTest('a file under the 10 s budget that is absent from the duration table passes', ({ root, directory }) => {
   fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gamma.test.js': undefined }));
-  setDurationOf(directory, 2, 29000);
+  setDurationOf(directory, 2, 9000);
   assert.strictEqual(runMainCapturingStderr({ root, directory }).exitCode, 0);
+});
+
+fixtureTest('an absent 12 s file that is not allowlisted fails, and only warns with --release', ({ root, directory }) => {
+  fs.writeFileSync(tablePath(root), JSON.stringify({ ...FIXTURE_TABLE, 'gamma.test.js': undefined }));
+  fs.writeFileSync(path.join(root, 'tests', '_lib', 'slow-test-allowlist.json'), JSON.stringify({ 'alpha.test.js': 'Issue #2106: fixture' }));
+  setDurationOf(directory, 2, 12000);
+  const strict = runMainCapturingStderr({ root, directory });
+  assert.strictEqual(strict.exitCode, 1);
+  assert.match(strict.stderr, /gamma\.test\.js.*over the 10 s per-file budget/);
+  assert.match(strict.stderr, /docs\/maintainer\/ci-test-selection\.md/);
+  withoutHead(directory);
+  const release = runMainCapturingStderr({ root, directory, identity: ['--release'] });
+  assert.strictEqual(release.exitCode, 0, release.stderr);
+  assert.match(release.summary, /WARNING: .*gamma\.test\.js.*over the 10 s per-file budget/);
 });
 
 fixtureTest('a file over 30 s that drifts beyond a factor of two warns without failing', ({ root, directory }) => {
