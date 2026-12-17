@@ -11,24 +11,26 @@ function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-bounded-child-'));
   const child = path.join(root, 'child.js');
   const marker = path.join(root, 'grandchild-ran');
+  const started = path.join(root, 'grandchild-started');
   fs.writeFileSync(child, [
     "const { spawn } = require('node:child_process');",
-    `spawn(process.execPath, ['-e', ${JSON.stringify(`setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 1500)`)}], { stdio: 'ignore' });`,
-    'setTimeout(() => {}, 5000);',
+    `spawn(process.execPath, ['-e', ${JSON.stringify(`require('node:fs').writeFileSync(${JSON.stringify(started)}, 'up'); setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 4000)`)}], { stdio: 'ignore' });`,
+    'setTimeout(() => {}, 8000);',
   ].join('\n'));
-  return { root, child, marker };
+  return { root, child, marker, started };
 }
 
 function stubbornFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-bounded-stubborn-'));
   const child = path.join(root, 'child.js');
   const marker = path.join(root, 'grandchild-ran');
+  const started = path.join(root, 'grandchild-started');
   fs.writeFileSync(child, [
     "const { spawn } = require('node:child_process');",
-    `spawn(process.execPath, ['-e', ${JSON.stringify(`process.on('SIGTERM', () => {}); setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 1500)`)}], { stdio: 'ignore' });`,
-    'setTimeout(() => {}, 5000);',
+    `spawn(process.execPath, ['-e', ${JSON.stringify(`process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(${JSON.stringify(started)}, 'up'); setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 4000)`)}], { stdio: 'ignore' });`,
+    'setTimeout(() => {}, 8000);',
   ].join('\n'));
-  return { root, child, marker };
+  return { root, child, marker, started };
 }
 
 function stubbornDirectFixture() {
@@ -54,13 +56,14 @@ function normalDescendantFixture() {
 }
 
 test('timed-out Node test leaves no grandchild running in the process group', () => {
-  const { root, child, marker } = fixture();
+  const { root, child, marker, started } = fixture();
   try {
-    const result = runNodeTest(child, { timeoutMs: 600, env: process.env });
+    const result = runNodeTest(child, { timeoutMs: 2000, env: process.env });
     assert.ok(result.error, 'spawnSync should report the timeout');
     assert.strictEqual(result.error.code, 'ETIMEDOUT');
     assert.ok(Number.isSafeInteger(result.pid) && result.pid > 0, 'result must carry the child pid');
     assert.strictEqual(pollUntil(() => processGroupGone(result.pid)), true, 'process group must be gone');
+    assert.strictEqual(fs.existsSync(started), true, 'fixture precondition: the grandchild must start before the timeout');
     assert.strictEqual(fs.existsSync(marker), false, 'grandchild must be terminated with its test group');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -68,13 +71,14 @@ test('timed-out Node test leaves no grandchild running in the process group', ()
 });
 
 test('timed-out Node test force-kills descendants that ignore SIGTERM', () => {
-  const { root, child, marker } = stubbornFixture();
+  const { root, child, marker, started } = stubbornFixture();
   try {
-    const result = runNodeTest(child, { timeoutMs: 600, env: process.env });
+    const result = runNodeTest(child, { timeoutMs: 2000, env: process.env });
     assert.ok(result.error, 'spawnSync should report the timeout');
     assert.strictEqual(result.error.code, 'ETIMEDOUT');
     assert.ok(Number.isSafeInteger(result.pid) && result.pid > 0, 'result must carry the child pid');
     assert.strictEqual(pollUntil(() => processGroupGone(result.pid)), true, 'process group must be gone');
+    assert.strictEqual(fs.existsSync(started), true, 'fixture precondition: the grandchild must start before the timeout');
     assert.strictEqual(fs.existsSync(marker), false, 'stubborn descendants must be force-killed with their test group');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -98,9 +102,9 @@ test('timed-out Node test force-kills a direct child that ignores SIGTERM', () =
 test('successful Node test does not kill a descendant that is still flushing its result', () => {
   const { root, child, marker } = normalDescendantFixture();
   try {
-    const result = runNodeTest(child, { timeoutMs: 1000, env: process.env });
+    const result = runNodeTest(child, { timeoutMs: 10000, env: process.env });
     assert.strictEqual(result.status, 0, result.error && result.error.message);
-    assert.strictEqual(pollUntil(() => fs.existsSync(marker)), true,'normal completion must not race descendant output cleanup');
+    assert.strictEqual(pollUntil(() => fs.existsSync(marker)), true, 'normal completion must not race descendant output cleanup');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
