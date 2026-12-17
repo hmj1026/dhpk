@@ -12,7 +12,13 @@ const WAIT_ATOMICS = ['Atomics', '.wait(0)'].join('');
 const WAIT_PY = ['time', '.sleep(1)'].join('');
 const WAIT_SH = ['sl', 'eep 5'].join('');
 const WAIT_TIMER = ['set', 'Timeout(fn, 5)'].join('');
+const WAIT_SPAWN_SLEEP = ['spawn', "Sync('sleep', ['1'])"].join('');
+const WAIT_SPAWN_SLEEP_WS = ['spawn', 'Sync(  "/bin/sleep", ["2"])'].join('');
+const WAIT_EXEC_SLEEP = ['execFile', "Sync('sleep', ['1'])"].join('');
+const WAIT_EXEC_BIN_SLEEP = ['execFile', "Sync('/bin/sleep', ['2'])"].join('');
 const WAIT_TIMER_VARIABLE = ['set', 'Timeout(fn, delay)'].join('');
+const WAIT_SPAWN_NODE = ['spawn', "Sync('node', ['-e', 'sleep'])"].join('');
+const WAIT_SPAWN_ASYNC = ['spawn', "('sleep', ['1'])"].join('');
 const BOUND_CLOCK = `${ASSERT}(${['Date', '.now() - started'].join('')} < 5)`;
 const BOUND_ELAPSED = `${ASSERT}(elapsed < 5)`;
 const BOUND_LOWER = `${ASSERT}(elapsed >= 4000)`;
@@ -54,9 +60,19 @@ test('each kind is detected once and counted per file', () => {
 });
 
 test('every fixed-wait form counts, and a line matching two forms counts once', () => {
-  const content = [WAIT_ATOMICS, WAIT_PY, WAIT_SH, WAIT_TIMER, `${WAIT_ATOMICS}; ${WAIT_TIMER}`].join('\n');
+  const content = [
+    WAIT_ATOMICS,
+    WAIT_PY,
+    WAIT_SH,
+    WAIT_TIMER,
+    WAIT_SPAWN_SLEEP,
+    WAIT_SPAWN_SLEEP_WS,
+    WAIT_EXEC_SLEEP,
+    WAIT_EXEC_BIN_SLEEP,
+    `${WAIT_ATOMICS}; ${WAIT_TIMER}`,
+  ].join('\n');
   withRoot({ 'a.test.js': content }, undefined, (root) => {
-    assert.deepStrictEqual(countTestPatterns(root).counts, { 'a.test.js': { 'fixed-wait': 5 } });
+    assert.deepStrictEqual(countTestPatterns(root).counts, { 'a.test.js': { 'fixed-wait': 9 } });
   });
 });
 
@@ -69,6 +85,8 @@ test('both wall-clock clock forms count', () => {
 test('near-miss lines do not count', () => {
   const content = [
     WAIT_TIMER_VARIABLE,
+    WAIT_SPAWN_NODE,
+    WAIT_SPAWN_ASYNC,
     BOUND_LOWER,
     BOUND_RUN_ID,
     READ_JSON,
