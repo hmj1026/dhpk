@@ -1328,11 +1328,13 @@ function inspectLegacyHostJournals(projectRoot, installerHosts) {
   return found;
 }
 
-function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover' } = {}) {
+function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover', copy = false } = {}) {
   const { inspectProjectProjectionBoundaries } = require('./project-agent-projection-publisher');
   const projectArg = `--project-root ${planBoundary.shellWord(projectRoot)}`;
   const versionBoundary = () => planBoundary.versionBoundaryRemediation({
-    updateCommand: `dhpk-install ${surface} update ${projectArg}`,
+    surface,
+    projectRoot,
+    copy: copy === true,
     uninstallCommand: `dhpk-install ${surface} uninstall ${projectArg}`,
   });
   return inspectProjectProjectionBoundaries({ projectRoot }).map((finding) => {
@@ -1360,7 +1362,7 @@ function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', 
   });
 }
 
-function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface } = {}) {
+function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface, copy = false } = {}) {
   const legacyHostJournals = inspectLegacyHostJournals(projectRoot, installerHosts);
   const legacyBlockers = legacyHostJournals.map((journal) => {
     const relative = path.relative(projectRoot, journal.journalPath).split(path.sep).join('/');
@@ -1377,7 +1379,9 @@ function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOS
         }),
     });
   });
-  return { blockers: [...legacyBlockers, ...inspectSharedProjectionBlockers(projectRoot, { surface })], legacyHostJournals };
+  const sharedOptions = { copy: copy === true };
+  if (typeof surface === 'string' && surface.length > 0) sharedOptions.surface = surface;
+  return { blockers: [...legacyBlockers, ...inspectSharedProjectionBlockers(projectRoot, sharedOptions)], legacyHostJournals };
 }
 
 function ownedNativeBindingLinks({ projectRoot, host, destinationRoot }) {
