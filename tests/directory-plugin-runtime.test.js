@@ -13,9 +13,9 @@ const entry = (text) => ({ content: Buffer.from(text), mode: 0o644 });
 const tree = (paths) => new Map(paths.map((file) => [file, entry(file)]));
 const selected = (paths) => [...selectRuntimeFiles(tree(paths)).keys()].sort();
 
-test('runtime directories and hook scripts are kept', () => {
-  const paths = ['skills/a/SKILL.md', 'agents/a.md', 'hooks/hooks.json', 'scripts/hooks/a.sh', 'scripts/lib/a.js', 'manifests/m.json'];
-  assert.deepStrictEqual(selected(paths), [...paths].sort());
+test('runtime directories and hook scripts are kept, while unreferenced scripts/lib modules are dropped', () => {
+  const kept = ['skills/a/SKILL.md', 'agents/a.md', 'hooks/hooks.json', 'scripts/hooks/a.sh', 'manifests/m.json'];
+  assert.deepStrictEqual(selected([...kept, 'scripts/lib/unreferenced-ci-tool.js']), [...kept].sort());
 });
 
 test('docs, CI, release, and maintainer files are dropped', () => {
@@ -35,14 +35,21 @@ test('per-skill build metadata, OpenAI listing metadata, and eval fixtures are d
   assert.deepStrictEqual(selected(['skills/a/SKILL.md', 'skills/a/scripts/run.sh', ...dropped]), ['skills/a/SKILL.md', 'skills/a/scripts/run.sh']);
 });
 
-test('build-only libraries and manifests are dropped while runtime ones are kept', () => {
-  const dropped = [
-    'scripts/lib/publication-conformance.js', 'scripts/lib/openai-submission-zip.js',
-    'scripts/lib/ci-runner-recovery.js', 'scripts/lib/on-demand-packages.js',
-    'manifests/skill-resources.json', 'scripts/dhpk-install.js',
-  ];
-  const kept = ['scripts/lib/dispatch-config.js', 'manifests/host-profiles.json', 'scripts/hooks/install-codex-skills.sh'];
-  assert.deepStrictEqual(selected([...dropped, ...kept]), [...kept].sort());
+test('build-only libraries and manifests are dropped while required runtime ones are kept', () => {
+  const files = new Map([
+    ['scripts/hooks/entry.js', entry("require('../lib/dispatch-config')")],
+    ['scripts/lib/dispatch-config.js', entry('module.exports = {}')],
+    ['scripts/lib/new-ci-only-module.js', entry('module.exports = {}')],
+    ['scripts/lib/publication-conformance.js', entry('module.exports = {}')],
+    ['manifests/skill-resources.json', entry('{}')],
+    ['manifests/host-profiles.json', entry('{}')],
+    ['scripts/dhpk-install.js', entry('')],
+    ['scripts/hooks/install-codex-skills.sh', entry('')],
+  ]);
+  assert.deepStrictEqual(
+    [...selectRuntimeFiles(files).keys()].sort(),
+    ['manifests/host-profiles.json', 'scripts/hooks/entry.js', 'scripts/hooks/install-codex-skills.sh', 'scripts/lib/dispatch-config.js'],
+  );
 });
 
 test('a Full Plugin runtime entry keeps its transitive local dependencies', () => {
@@ -96,21 +103,28 @@ test('every relative require in the committed Full Plugin resolves inside the pa
   assert.deepStrictEqual(missing, []);
 });
 
-test('every dhpk-install library module is build-only', () => {
+test('every dhpk-install library module is excluded by default', () => {
   const library = path.join(REPO, 'scripts', 'lib');
-  const missing = fs.readdirSync(library)
+  const installFiles = fs.readdirSync(library)
     .filter((file) => /^dhpk-install-.*\.js$/.test(file))
-    .filter((file) => !BUILD_ONLY_FILES.includes(`scripts/lib/${file}`));
-  assert.deepStrictEqual(missing, [], `modules missing from BUILD_ONLY_FILES: ${missing.join(', ')}`);
+    .map((file) => `scripts/lib/${file}`);
+  assert.deepStrictEqual(selected(installFiles), []);
 });
 
 test('installer modules copied into harness-setup do not leak into the Full Plugin root', () => {
   const installerModule = 'scripts/lib/install-adapters/example-helper.js';
   const sharedModule = 'scripts/lib/content-fingerprint.js';
   const skillCopy = (file) => `skills/harness-setup/${file}`;
+  const files = new Map([
+    ['scripts/hooks/entry.js', entry("require('../lib/content-fingerprint'); require('../lib/install-adapters/example-helper')")],
+    [installerModule, entry('module.exports = {}')],
+    [sharedModule, entry('module.exports = {}')],
+    [skillCopy(installerModule), entry('module.exports = {}')],
+    [skillCopy(sharedModule), entry('module.exports = {}')],
+  ]);
   assert.deepStrictEqual(
-    selected([installerModule, sharedModule, skillCopy(installerModule), skillCopy(sharedModule)]),
-    [sharedModule, skillCopy(sharedModule), skillCopy(installerModule)],
+    [...selectRuntimeFiles(files).keys()].sort(),
+    ['scripts/hooks/entry.js', sharedModule, skillCopy(sharedModule), skillCopy(installerModule)].sort(),
   );
 });
 
