@@ -14,9 +14,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { collectClosure, ENTRY, MAX_MODULE_BYTES, REPO_ROOT } = require('../lib/installer-modules');
+const {
+  collectClosure,
+  ENTRY,
+  MAX_MODULE_BYTES,
+  REPO_ROOT,
+  ALLOWED_CHILD_PROCESS_IMPORTERS,
+  importsChildProcess,
+} = require('../lib/installer-modules');
 
-function check({ root = REPO_ROOT, entry = ENTRY } = {}) {
+function check({ root = REPO_ROOT, entry = ENTRY, allowedChildProcessImporters = ALLOWED_CHILD_PROCESS_IMPORTERS } = {}) {
   const problems = [];
   let closure;
   try {
@@ -24,11 +31,15 @@ function check({ root = REPO_ROOT, entry = ENTRY } = {}) {
   } catch (error) {
     return [error.message];
   }
+  const allowedChildProcess = new Set(allowedChildProcessImporters);
   const tracked = spawnSync('git', ['ls-files', '--', 'scripts'], { cwd: root, encoding: 'utf8' });
   const files = tracked.status === 0 ? new Set(tracked.stdout.split('\n').filter(Boolean)) : null;
   for (const record of closure) {
     if (!record.id.startsWith('scripts/')) problems.push(`${record.id} is outside scripts/ and would not ship with the Skill`);
     if (files && !files.has(record.id)) problems.push(`${record.id} is an installer module but not tracked by git`);
+    if (!record.id.endsWith('.json') && importsChildProcess(record.source) && !allowedChildProcess.has(record.id)) {
+      problems.push(`${record.id} imports child_process; move subprocess calls into scripts/lib/bounded-child-process.js (allowed: ${allowedChildProcessImporters.join(', ')})`);
+    }
     const size = fs.statSync(path.join(root, record.id)).size;
     if (size > MAX_MODULE_BYTES) problems.push(`${record.id} is ${size} bytes; installer modules are limited to ${MAX_MODULE_BYTES}`);
   }
