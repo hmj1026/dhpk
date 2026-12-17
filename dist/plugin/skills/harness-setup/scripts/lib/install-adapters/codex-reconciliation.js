@@ -21,8 +21,8 @@ function createInstallerReconciliation({
   matchesEffectiveMaterialization, noteSharedProjectionSkip, openRelativeDirectory, print, printErr,
   printSummary, pyTruthy, receiptDestination, receiptDocument, receiptHasRetiredProfile,
   receiptOwnedNativeDeclaredDestsBlockSharedProjection, receiptPathMissing, receiptText, recordOwnership,
-  recordPath, recordedCopyFingerprint, relocatableProjectOverlapsSource, removeFdEntry, reportStaleReceipt,
-  retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
+  recordPath, recordedCopyFingerprint, relocatableProjectOverlapsSource, removeFdEntry, reportManagedContentFailure,
+  reportStaleReceipt, retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
   selectedSharedProjectionIds, sharedProjectionAvailable, sharedProjectionHost, skipNativeSkillKind,
   targetFor, uniqueRetirementRows, validateSourceTree, verifyStagedMaterialization,
 }) {
@@ -286,9 +286,14 @@ function createInstallerReconciliation({
   }
 
   // Roll back the open transaction, report, then exit 2.
+  function noteManagedContent(error) {
+    if (typeof reportManagedContentFailure === 'function') reportManagedContentFailure(error);
+  }
+
   function failOpenTransaction(error) {
     rollbackPending();
     printErr(`[install-codex-skills] ERROR: ${error instanceof Error ? errorText(error) : String(error)}`);
+    noteManagedContent(error);
     exit(2);
   }
 
@@ -297,7 +302,16 @@ function createInstallerReconciliation({
 
   function sharedFailure(error, fallback) {
     const detail = error && error.message ? `FAIL [install-native-shared-skills]: ${error.message}` : '';
-    return new ValueError(detail || fallback);
+    const wrapped = new ValueError(detail || fallback);
+    const code = error && error.projectionCode;
+    if (code === 'MANAGED_CONTENT_MISSING' || code === 'MANAGED_CONTENT_CHANGED') {
+      const fromError = Array.isArray(error.paths) ? error.paths : [];
+      const fromDetails = error.projectionDetails && Array.isArray(error.projectionDetails.paths) ? error.projectionDetails.paths : [];
+      wrapped.projectionCode = code;
+      wrapped.paths = (fromError.length > 0 ? fromError : fromDetails).slice();
+      wrapped.projectionDetails = { paths: wrapped.paths.slice() };
+    }
+    return wrapped;
   }
 
   function installSharedProjection(selected = null) {
@@ -878,6 +892,7 @@ function createInstallerReconciliation({
       } catch (error) {
         if (!isValueError(error)) throw error;
         printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
+        noteManagedContent(error);
         exit(2);
       }
       print(`[install-codex-skills] already up-to-date for dhpk v${pluginVersion}`);
