@@ -9,10 +9,6 @@
     "fixed-wait": {
       "count": 6,
       "reason": "child scripts that stay alive (setTimeout 5000) or write a late marker (1500, 250 ms) so the kill and cleanup paths are exercised; no wait runs in the test process; #2107"
-    },
-    "wall-clock-bound": {
-      "count": 1,
-      "reason": "asserts a direct child is killed in under 1000 ms; flake risk on a slow runner until the kill path takes an injected clock; #2107"
     }
   },
   "changelog-fragments.test.js": {
@@ -55,10 +51,6 @@
     "fixed-wait": {
       "count": 1,
       "reason": "child script that sleeps 1000 ms so the Codex probe timeout path is exercised; no wait in the test process; #2107"
-    },
-    "wall-clock-bound": {
-      "count": 2,
-      "reason": "asserts the probe timeout bound (2000 ms) and that a hung Codex probe does not wait for the child (15000 ms); replace with an injected timeout; #2107"
     }
   },
   "context-reset-advisory.test.js": {
@@ -115,12 +107,8 @@
   },
   "gen-cursor-plugin-package.test.js": {
     "fixed-wait": {
-      "count": 7,
-      "reason": "child scripts that hang (setTimeout 1000 to 3000 ms), ignore SIGTERM or write a late marker so probe timeout and group cleanup are exercised, plus one 300 ms Atomics.wait in the test that lets a survivor show up before the marker check; #2107"
-    },
-    "wall-clock-bound": {
-      "count": 1,
-      "reason": "asserts the probe hard timeout (1000 ms) is not exceeded; replace with an injected timeout; #2107"
+      "count": 6,
+      "reason": "child scripts that hang (setTimeout 1000 to 30000 ms) or ignore SIGTERM so probe timeout and group cleanup are exercised; no wait runs in the test process; #2107"
     }
   },
   "host-cli-probe.test.js": {
