@@ -6,7 +6,7 @@
 // catalog and publisher, while the consumer project supplies the receipt.
 const path = require('node:path');
 const { resolveClaudePluginProvision } = require('./lib/host-observation');
-const { classifyClaudeSkillsLink } = require('./lib/install-adapters/project-sync');
+const { classifyClaudeSkillsLink } = require('./lib/bounded-filesystem');
 const {
   inspectHostBindingReceipt,
   previewClaudePluginBindingWithdrawal,

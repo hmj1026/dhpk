@@ -31,7 +31,9 @@ const {
   serializePortableSkillMetadata,
   validatePortableSkillMetadata,
 } = require('./portable-skill-metadata');
-const { createTraversalBudget, readDirectoryEntries, lstatOrNull } = require('./bounded-filesystem');
+const {
+  createTraversalBudget, readDirectoryEntries, lstatOrNull, classifyClaudeSkillsLink, gitTrackingOfSkillsLink,
+} = require('./bounded-filesystem');
 const journalCore = require('./projection-journal');
 const { LEGACY_JOURNAL_RECOVERY_RELEASE } = journalCore;
 
@@ -65,8 +67,6 @@ const {
   validateReceiptBindingState,
   validateReceiptBindings: validateHostReceiptBindings,
 } = require('./shared-projection-bindings');
-const { classifyClaudeSkillsLink, gitTrackingOfSkillsLink } = require('./install-adapters/project-sync');
-
 const PROJECT_RECEIPT_SCHEMA = 'dhpk.project-agent-projection-receipt.v3';
 const PREVIOUS_PROJECT_RECEIPT_SCHEMA = 'dhpk.project-agent-projection-receipt.v2';
 const LEGACY_PROJECT_RECEIPT_SCHEMA = 'dhpk.project-agent-projection-receipt.v1';

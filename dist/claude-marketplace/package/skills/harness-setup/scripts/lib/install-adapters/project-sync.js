@@ -2,10 +2,9 @@
 
 // In-process interface for Codex and Cursor project synchronization.
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { DELEGATED_ENV } = require('../install-history');
 const fs = require('node:fs');
-const { readBoundedJson } = require('../bounded-filesystem');
+const { readBoundedJson, classifyClaudeSkillsLink, gitTrackingOfSkillsLink } = require('../bounded-filesystem');
 const { resolveApplicableClaudePluginRecords } = require('../host-registry-state');
 const planBoundary = require('../plan-boundary-envelope');
 const { inspectProjectionBlockers } = require('../shared-projection-bindings');
@@ -233,11 +232,6 @@ const CLAUDE_PLUGIN_ID = 'dhpk@dhpk';
 const DIRECTORY_ALIAS_TRADEOFF = 'A skill added later under .agents/skills no longer appears in Claude automatically.';
 const SETTINGS_LIMIT_BYTES = 4 * 1024 * 1024;
 
-function insideDirectory(root, candidate) {
-  const relative = path.relative(root, candidate);
-  return relative === '' || (relative !== '' && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
-}
-
 function readJsonDocument(file, { follow = false } = {}) {
   let stat;
   try {
@@ -306,65 +300,6 @@ function claudePluginEnablement(projectRoot, env = process.env) {
   }
   const enabled = records.some((record) => record.enabled !== false);
   return { state: enabled ? 'enabled' : 'disabled' };
-}
-
-function classifyClaudeSkillsLink(projectRoot) {
-  const linkPath = path.join(projectRoot, '.claude', 'skills');
-  const agentsSkills = path.join(projectRoot, '.agents', 'skills');
-  let stat;
-  try {
-    stat = fs.lstatSync(linkPath);
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return { kind: 'absent', path: linkPath };
-    return { kind: 'unreadable', path: linkPath, reason: (error && error.code) || 'unreadable' };
-  }
-  if (!stat.isSymbolicLink()) return { kind: 'absent', path: linkPath };
-  let readlink;
-  try {
-    readlink = fs.readlinkSync(linkPath);
-  } catch (error) {
-    return { kind: error && error.code === 'EACCES' ? 'unreadable' : 'broken', path: linkPath, reason: error && error.code };
-  }
-  let real;
-  let agentsReal;
-  try {
-    real = fs.realpathSync(linkPath);
-    agentsReal = fs.realpathSync(agentsSkills);
-  } catch (error) {
-    if (error && (error.code === 'EACCES' || error.code === 'EPERM')) {
-      return { kind: 'unreadable', path: linkPath, reason: error.code };
-    }
-    return { kind: 'broken', path: linkPath, readlink, reason: error && error.code };
-  }
-  let projectReal;
-  try {
-    projectReal = fs.realpathSync(projectRoot);
-  } catch (_) {
-    projectReal = path.resolve(projectRoot);
-  }
-  if (!insideDirectory(projectReal, real) || !insideDirectory(projectReal, agentsReal)) {
-    return { kind: 'outside', path: linkPath, readlink, real };
-  }
-  if (real === agentsReal) return { kind: 'alias', path: linkPath, readlink, real };
-  return { kind: 'other', path: linkPath, readlink, real };
-}
-
-function gitTrackingOfSkillsLink(projectRoot, env = process.env) {
-  // Git's "not a git repository" text is localized. Force the C locale so a
-  // temp project outside any work tree is untracked, not GIT_TRACKING_UNKNOWN.
-  const gitEnv = { ...env, LC_ALL: 'C', LANG: 'C', LC_MESSAGES: 'C' };
-  const inside = spawnSync('git', ['-C', projectRoot, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8', env: gitEnv });
-  if (inside.error) return { state: 'unknown', reason: inside.error.code === 'ENOENT' ? 'GIT_UNAVAILABLE' : 'GIT_TRACKING_UNKNOWN' };
-  if (inside.status !== 0) {
-    const text = `${inside.stderr || ''}${inside.stdout || ''}`;
-    if (/not a git repository/i.test(text)) return { state: 'untracked' };
-    return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
-  }
-  const listed = spawnSync('git', ['-C', projectRoot, 'ls-files', '--error-unmatch', '--', '.claude/skills'], { encoding: 'utf8', env: gitEnv });
-  if (listed.error) return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
-  if (listed.status === 0) return { state: 'tracked' };
-  if (listed.status === 1) return { state: 'untracked' };
-  return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
 }
 
 function inspectClaudeSkillsDirectoryAlias({ projectRoot, env = process.env } = {}) {
