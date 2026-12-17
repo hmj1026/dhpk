@@ -578,6 +578,20 @@ test('checkCoverage still fails without a promoted release section (releaseSecti
     assert.strictEqual(matches.length, 1,
       `expected exactly one CHANGELOG.md heading for ${version}, found ${matches.length}`);
   });
+  test('validateFragments rejects a fragment file missing a trailing newline', () => {
+    const os = require('node:os');
+    const { readFragments, validateFragments } = require('../scripts/lib/changelog-fragments');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-frag-nl-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'fix.no-newline.md'), 'scope: ci\nnote: Missing final newline');
+      const { fragments, markers } = readFragments(tmp);
+      const res = validateFragments(fragments, markers);
+      assert.strictEqual(res.ok, false);
+      assert.ok(res.errors.some((e) => e.includes('fix.no-newline.md') && e.includes('trailing newline')));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 }
 
 run('changelog-fragments');
