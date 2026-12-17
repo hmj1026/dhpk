@@ -520,7 +520,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/claude-duplicate-remediation.js",
-      "sha256": "df697ebb0b0d6eaf6e501e30a9581cebf62a900a65b5bfbc1b63ca5b8dbabdcd"
+      "sha256": "eb1f779c5d0560459f190dc2264e26456d28bac34ec1b1e93e9ea9745c996a6d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-agy.sh",
@@ -911,6 +911,34 @@
       "sha256": "4491a0bcfd2aacbc4cedbb50faf8b8049ea044cd17b662ba8aebcbe3acb75b13"
     },
     {
+      "path": "com.anthropic.claude-code/scripts/lib/install-adapters/codex-filesystem.js",
+      "sha256": "07afb2487a5b7f1aff6e3eb81c76961a1724906f3d820a65ad3e2f3d54265a9b"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/lib/install-adapters/codex-reconciliation.js",
+      "sha256": "85a809e446db22f2460eeb97a5256025fe8a67c8b2b15947a8d3a08af37ed684"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/lib/install-adapters/codex.js",
+      "sha256": "2b4c619d17c917ac9fc952019099994e3f5166724bd7ba2d2aab049eb13df8a4"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/lib/install-adapters/project-sync-receipts.js",
+      "sha256": "f7f03da6024ef8d4649d2f3d046277d04e3bc7deca9f3ecc91151f4754981e33"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/lib/install-adapters/project-sync.js",
+      "sha256": "7345d184f885722283903202314d2788a1bbbf1f5c96b2b3f3b185260f97ab82"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/lib/install-adapters/python-compat.js",
+      "sha256": "a3f78a3b572dbb8a5d879c387a19f5bb6b8d368ad5cad7131106ba6df267fbd6"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/lib/install-history.js",
+      "sha256": "a7c60bcc2b1367b5741fdc040497c0865c3f8ec93859551f48d0c4ff120111a3"
+    },
+    {
       "path": "com.anthropic.claude-code/scripts/lib/internal-runtime-skills.js",
       "sha256": "2ab1a017f2ae053fccc0ea002630adafa34d22c4d9bc39315b776a48bae58dfb"
     },
@@ -936,7 +964,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "9794c5cf0d97352531f7f0817d4556494c4e10c5ec61846d07c861916403f434"
+      "sha256": "4ed07706102f6dd87acdd101eefcf61a26629866b2c7afa5b4105aaffbc6dfdb"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -2024,7 +2052,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "fe19e55ad7e6c65a622a8023db1e24e58f3b98baf267b097a0c85bbd68178788"
+      "sha256": "2b4c619d17c917ac9fc952019099994e3f5166724bd7ba2d2aab049eb13df8a4"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
@@ -2032,7 +2060,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "3be998baa927f5cc111b80169a37c17bf3c4f11c15b700b38e99f9705f17b18a"
+      "sha256": "7345d184f885722283903202314d2788a1bbbf1f5c96b2b3f3b185260f97ab82"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",
@@ -2064,7 +2092,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "9794c5cf0d97352531f7f0817d4556494c4e10c5ec61846d07c861916403f434"
+      "sha256": "4ed07706102f6dd87acdd101eefcf61a26629866b2c7afa5b4105aaffbc6dfdb"
     },
     {
       "path": "skills/harness-setup/scripts/lib/projection-artifact-store.js",

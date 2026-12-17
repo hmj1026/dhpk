@@ -53,7 +53,7 @@ const {
   sha256,
   utcStamp,
 } = compat;
-const { addCursorCacheDriftWarnings } = require('./project-sync');
+const { addCursorCacheDriftWarnings, noteSkillsAlias } = require('./project-sync');
 const { nativeReceiptFingerprintIssue } = require('./project-sync-receipts');
 
 // The installer's own code. These are static requires on purpose: they resolve
@@ -3218,6 +3218,7 @@ function createInstaller(env, io = {}) {
   }
 
   function main() {
+    if (HARNESS_KIND === 'codex' && !UNINSTALL && !RECOVER) noteSkillsAlias(reasonCodes, printErr, PROJECT_ROOT, env);
     PROVIDER_CHECK = probeCodexNativePlugin();
     if (PROVIDER_CHECK.status === 'ENABLED') {
       const receiptCheck = inspectReceiptForProviderBlock();

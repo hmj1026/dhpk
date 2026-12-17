@@ -6,22 +6,26 @@
 // catalog and publisher, while the consumer project supplies the receipt.
 const path = require('node:path');
 const { resolveClaudePluginProvision } = require('./lib/host-observation');
+const { classifyClaudeSkillsLink } = require('./lib/install-adapters/project-sync');
 const {
   inspectHostBindingReceipt,
   previewClaudePluginBindingWithdrawal,
   withdrawClaudePluginBindings,
+  previewClaudeSkillsDirectoryConversion,
+  applyClaudeSkillsDirectoryConversion,
 } = require('./lib/project-agent-projection-publisher');
 
 function usage() {
-  return 'usage: claude-duplicate-remediation --project-root <path> (--preview|--apply) [--json]';
+  return 'usage: claude-duplicate-remediation --project-root <path> (--preview|--apply) [--replace-tracked-symlink] [--json]';
 }
 
 function parseArgs(argv) {
-  const args = { projectRoot: null, mode: null, json: false };
+  const args = { projectRoot: null, mode: null, json: false, replaceTrackedSymlink: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--help' || arg === '-h') return { ...args, help: true };
     if (arg === '--json') args.json = true;
+    else if (arg === '--replace-tracked-symlink') args.replaceTrackedSymlink = true;
     else if (arg === '--preview' || arg === '--apply') {
       if (args.mode) throw new Error('--preview and --apply are mutually exclusive');
       args.mode = arg.slice(2);
@@ -45,9 +49,53 @@ function blockedBy(args, error) {
   return blocked(args, error.projectionCode || error.code || 'REMEDIATION_BLOCKED', { errors });
 }
 
+function directoryFields(result) {
+  return {
+    ok: result.ok,
+    state: result.state,
+    mode: 'directory-symlink',
+    tracked: result.tracked,
+    requiresOptIn: result.requiresOptIn,
+    excluded: result.excluded,
+    retained: result.retained,
+    projectRoot: result.projectRoot,
+  };
+}
+
+// A directory symlink is not a set of receipt binding links. Convert it only
+// through the explicit preview/apply path; a real directory keeps withdrawal.
+function directoryResult(args) {
+  const link = classifyClaudeSkillsLink(args.projectRoot);
+  if (link.kind === 'broken') return blocked(args, 'INVALID_SKILLS_LINK');
+  if (link.kind === 'outside') return blocked(args, 'PATH_ESCAPE');
+  if (link.kind === 'unreadable') return blocked(args, 'SKILLS_LINK_UNREADABLE');
+  const observed = inspectHostBindingReceipt({ projectRoot: args.projectRoot });
+  if (!observed.present || !observed.receipt) return blocked(args, 'MISSING_RECEIPT');
+  const provision = resolveClaudePluginProvision({ projectRoot: args.projectRoot, override: 'auto' });
+  if (provision.status !== 'ENABLED') {
+    return blocked(args, 'CLAUDE_PLUGIN_STATE_UNKNOWN', { reason: provision.reason || provision.status });
+  }
+  try {
+    if (args.mode === 'preview') {
+      return directoryFields(previewClaudeSkillsDirectoryConversion({ projectRoot: args.projectRoot, pluginProvision: provision }));
+    }
+    return directoryFields(applyClaudeSkillsDirectoryConversion({
+      projectRoot: args.projectRoot,
+      pluginProvision: provision,
+      replaceTrackedSymlink: args.replaceTrackedSymlink === true,
+    }));
+  } catch (error) {
+    return blockedBy(args, error);
+  }
+}
+
 // Preview only reads; apply revalidates ownership inside the publisher and
 // records its effects in the Projection Journal.
 function resultFor(args) {
+  const link = classifyClaudeSkillsLink(args.projectRoot);
+  if (link.kind === 'alias' || link.kind === 'broken' || link.kind === 'outside' || link.kind === 'unreadable') {
+    return directoryResult(args);
+  }
   const observed = inspectHostBindingReceipt({ projectRoot: args.projectRoot });
   if (!observed.present || !observed.receipt) return blocked(args, 'MISSING_RECEIPT');
   const provision = resolveClaudePluginProvision({ projectRoot: args.projectRoot, override: 'auto' });
@@ -77,7 +125,12 @@ function main(argv) {
     }
     const result = resultFor(args);
     if (args.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    else process.stdout.write(`claude-duplicate-remediation: ${result.state.toLowerCase()} ${result.withdrawnPaths.length || result.candidates?.length || 0} bindings\n`);
+    else {
+      const count = result.mode === 'directory-symlink'
+        ? (result.excluded?.length || 0) + (result.retained?.length || 0)
+        : (result.withdrawnPaths?.length || result.candidates?.length || 0);
+      process.stdout.write(`claude-duplicate-remediation: ${result.state.toLowerCase()} ${count} bindings\n`);
+    }
     return result.ok ? 0 : 2;
   } catch (error) {
     process.stderr.write(`${usage()}\n${error.message}\n`);

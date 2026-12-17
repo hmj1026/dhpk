@@ -24,7 +24,10 @@ const {
 const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
-const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
+const {
+  addCursorCacheDriftWarnings, inspectProjectSyncPlan, classifyClaudeSkillsLink,
+  gitTrackingOfSkillsLink, claudeSkillsDirectoryAliasRemediation,
+} = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
@@ -574,6 +577,18 @@ function claudeManualDuplicateRemediation(groups) {
 
 function claudeDuplicateRemediation(duplicates, context) {
   const groups = classifyClaudeDuplicateGroups(duplicates);
+  const link = classifyClaudeSkillsLink(context.projectRoot);
+  if (link.kind === 'alias') {
+    const tracking = gitTrackingOfSkillsLink(context.projectRoot);
+    return [
+      ...claudeSkillsDirectoryAliasRemediation({
+        projectRoot: context.projectRoot,
+        root: context.root,
+        tracked: tracking.state === 'tracked',
+      }),
+      ...claudeManualDuplicateRemediation({ binding: [], manual: groups.manual, overlappingPlugins: groups.overlappingPlugins }),
+    ];
+  }
   return [
     ...(groups.binding.length > 0 ? [claudeBindingPreviewRemediation(context), claudeBindingUpdateRemediation(groups.binding, context)] : []),
     ...claudeManualDuplicateRemediation(groups),

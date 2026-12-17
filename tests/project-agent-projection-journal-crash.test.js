@@ -487,4 +487,66 @@ test('testCrashedBatchRecovery_preservesForeignFileContentAndPermissions', () =>
   }
 });
 
+test('directory symlink conversion recovers to the original link or the completed directory', () => {
+  const { pluginFixture, generate, writeSkill, TEST_PLUGIN_PROVISION } = require('./_lib/claude-plugin-fixture');
+  const provision = {
+    ...TEST_PLUGIN_PROVISION,
+    status: 'ENABLED',
+    providedIdentities: [{ stableId: 'flow-guide', name: 'flow-guide' }],
+  };
+  const makeAlias = (label) => {
+    const fixture = pluginFixture(label);
+    generate(fixture, ['--claude-plugin-state', 'inactive']);
+    const skills = path.join(fixture.project, '.claude', 'skills');
+    fs.rmSync(skills, { recursive: true, force: true });
+    fs.symlinkSync('../.agents/skills', skills);
+    writeSkill(path.join(fixture.project, '.agents', 'skills'), 'local-skill');
+    return fixture;
+  };
+  for (const when of ['after', 'mid']) {
+    let crashes = 0;
+    for (let step = 1; step <= 12; step += 1) {
+      const fixture = makeAlias(`directory-crash-${when}-${step}`);
+      const skills = path.join(fixture.project, '.claude', 'skills');
+      const original = fs.readlinkSync(skills);
+      let crashed = false;
+      try {
+        publisher.applyClaudeSkillsDirectoryConversion({
+          projectRoot: fixture.project,
+          pluginProvision: provision,
+          afterStep: {
+            [when]: (current) => {
+              if (current === step) {
+                crashed = true;
+                throw new publisher.__testing.SimulatedCrash(current);
+              }
+            },
+          },
+        });
+      } catch (error) {
+        if (!(error instanceof publisher.__testing.SimulatedCrash)) throw error;
+      }
+      if (!crashed) break;
+      crashes += 1;
+      publisher.recoverAgentsSkillsProjection({ projectRoot: fixture.project });
+      assert.strictEqual(fs.existsSync(path.join(fixture.project, JOURNAL)), false, `${when} step ${step}`);
+      const backups = fs.readdirSync(path.join(fixture.project, '.agents'))
+        .filter((name) => name.startsWith('.dhpk-duplicate-remediation-directory-'));
+      assert.deepStrictEqual(backups, [], `${when} step ${step}`);
+      const stat = fs.lstatSync(skills);
+      if (stat.isSymbolicLink()) {
+        assert.strictEqual(fs.readlinkSync(skills), original, `${when} step ${step}`);
+      } else {
+        assert.ok(stat.isDirectory(), `${when} step ${step}`);
+        assert.strictEqual(fs.existsSync(path.join(skills, 'flow-guide')), false, `${when} step ${step}`);
+        assert.ok(fs.lstatSync(path.join(skills, 'local-skill')).isSymbolicLink(), `${when} step ${step}`);
+        for (const name of fs.readdirSync(skills)) {
+          assert.ok(fs.lstatSync(path.join(skills, name)).isSymbolicLink(), `${when} step ${step} ${name}`);
+        }
+      }
+    }
+    assert.ok(crashes > 0, `${when}: directory conversion never crashed`);
+  }
+});
+
 run('project-agent-projection-journal-crash');

@@ -2728,7 +2728,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "fe19e55ad7e6c65a622a8023db1e24e58f3b98baf267b097a0c85bbd68178788"
+      "sha256": "2b4c619d17c917ac9fc952019099994e3f5166724bd7ba2d2aab049eb13df8a4"
     },
     {
       "skillId": "harness-setup",
@@ -2744,7 +2744,7 @@
       "sourcePath": "scripts/lib/install-adapters/project-sync.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
       "kind": "packaging-resource",
-      "sha256": "3be998baa927f5cc111b80169a37c17bf3c4f11c15b700b38e99f9705f17b18a"
+      "sha256": "7345d184f885722283903202314d2788a1bbbf1f5c96b2b3f3b185260f97ab82"
     },
     {
       "skillId": "harness-setup",
@@ -2808,7 +2808,7 @@
       "sourcePath": "scripts/lib/project-agent-projection-publisher.js",
       "destination": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
       "kind": "packaging-resource",
-      "sha256": "9794c5cf0d97352531f7f0817d4556494c4e10c5ec61846d07c861916403f434"
+      "sha256": "4ed07706102f6dd87acdd101eefcf61a26629866b2c7afa5b4105aaffbc6dfdb"
     },
     {
       "skillId": "harness-setup",
