@@ -42,6 +42,7 @@ const FORBIDDEN = [
   { label: 'consumer application host', pattern: /\.test\/dev3/ },
   { label: 'consumer collation', pattern: /utf8_unicode_ci/ },
   { label: 'consumer rounding helper', pattern: /\bbcround\b/ },
+  { label: 'consumer repository name', pattern: /\bbabylon(?:Tests|UITests)?\b/i },
 ];
 
 test('shipped agent bodies and trap sheets carry no consumer-private references', () => {

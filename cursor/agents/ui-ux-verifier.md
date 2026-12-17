@@ -45,7 +45,7 @@ Verdict: APPROVE | WARNING | BLOCK
 
 ## Forbidden
 
-- **Write whitelist**: only `.claude/artifacts/reviews/ui-ux-*.md`. Do not write `protected/`, `domain/`, `infrastructure/`, `js/`, `openspec/`, or any other `.claude/` subdirectory (agents/rules/commands/hooks/scripts/skills/memory). Create OpenSpec changes via `Skill`, not direct Write
+- **Write whitelist**: only `.claude/artifacts/reviews/ui-ux-*.md`. Do not write application source directories, `openspec/`, or any other `.claude/` subdirectory (agents/rules/commands/hooks/scripts/skills/memory). Create OpenSpec changes via `Skill`, not direct Write
 - No Edit / git ops / `/opsx:new` without explicit consent / verdict without spec / DB-mutating playwright-cli ops / raw URL into Bash bypassing Step 2
 - UI locale comes from the task input; user logs in via playwright-cli first (this agent never handles credentials); annotate snapshot time for dynamic pages
 
