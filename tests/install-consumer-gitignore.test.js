@@ -5,6 +5,7 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { shouldPrintGitignoreSuggestion } = require('../scripts/lib/dhpk-install-gitignore-suggestion');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CLI_PATH = path.join(REPO_ROOT, 'scripts', 'dhpk-install.js');
@@ -333,14 +334,19 @@ test('testConsumerGitignore_gitCheckIgnoreTimeout_printsSuggestion', () => withT
   gitInit(project);
   const fakeBin = path.join(root, 'fake-bin');
   const fakeGit = path.join(fakeBin, 'git');
-  writeFile(fakeGit, '#!/bin/sh\nif [ "$1" = "check-ignore" ]; then sleep 6; exit 0; fi\nexec /usr/bin/git "$@"\n');
+  const marker = path.join(root, 'check-ignore-reached');
+  writeFile(
+    fakeGit,
+    `#!/bin/sh\nif [ "$1" = "check-ignore" ]; then : > "${marker}"; exec tail -f /dev/null; fi\nexec /usr/bin/git "$@"\n`,
+  );
   fs.chmodSync(fakeGit, 0o755);
 
-  const planRes = runCli(['codex-sync', 'plan', '--project-root', project], home, {
-    PATH: `${fakeBin}:${process.env.PATH || ''}`,
+  const printed = shouldPrintGitignoreSuggestion(project, ['.codex/'], {
+    timeoutMs: 300,
+    env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH || ''}` },
   });
-  assert.ok(planRes.status === 0 || planRes.status === 1, `unexpected plan exit ${planRes.status}: ${planRes.stderr}`);
-  assert.match(planRes.stdout, /Suggested \.gitignore lines/);
+  assert.strictEqual(printed, true);
+  assert.ok(fs.existsSync(marker), 'fake git check-ignore branch was not reached');
 }));
 
 test('testConsumerGitignore_sourceCopyFilter_skipsSiblingScratchDirsOnly', () => {

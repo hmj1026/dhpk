@@ -133,12 +133,6 @@
       "reason": "asserts query timeouts, overrides and output caps finish before 15000, 5000, 3800 and 2000 ms against slow stubs; replace with an injected timeout; #2107"
     }
   },
-  "install-consumer-gitignore.test.js": {
-    "fixed-wait": {
-      "count": 1,
-      "reason": "fake git stub sleeps 6 s on check-ignore so the bounded-call timeout is exercised; no wait in the test process; #2107"
-    }
-  },
   "install-lock-bounded-wait.test.js": {
     "fixed-wait": {
       "count": 1,
