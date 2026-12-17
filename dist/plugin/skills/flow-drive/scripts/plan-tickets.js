@@ -376,17 +376,6 @@ function loadOpenspec(file) {
 
 // ---- github source ----------------------------------------------------------
 
-function githubBlockers(body) {
-  const blocked = blockedByEntries(body.split(/\r?\n/));
-  const found = { present: blocked.present, ids: [], bad: [] };
-  for (const { text } of blocked.entries) {
-    const parsed = parseBlockText(text);
-    found.ids.push(...parsed.ids);
-    found.bad.push(...parsed.bad);
-  }
-  return found;
-}
-
 function githubLabels(labels) {
   return labels.map(label => (typeof label === 'string' ? label : label.name).toLowerCase());
 }
@@ -405,9 +394,10 @@ function buildGithub(raw) {
   const problem = validGithub(raw);
   if (problem) return { error: err('invalid-ticket', Number.isInteger(raw && raw.number) ? String(raw.number) : null, problem) };
   const id = String(raw.number);
-  const parsed = githubBlockers(raw.body || '');
+  const problems = [];
+  const bodyList = bodyBlockers(blockedByEntries((raw.body || '').split(/\r?\n/)), problems);
   const arrayIds = raw.blocked_by === undefined ? null : raw.blocked_by.map(String);
-  const bodyIds = parsed.present ? unique(parsed.ids) : null;
+  const bodyIds = bodyList && unique(bodyList);
   const conflict = arrayIds && bodyIds && setKey(arrayIds) !== setKey(bodyIds)
     ? `blocked_by [${setKey(arrayIds)}] differs from body Blocked by [${setKey(bodyIds)}]`
     : null;
@@ -419,7 +409,7 @@ function buildGithub(raw) {
       held: heldWord(githubLabels(raw.labels || [])),
       blockers: unique(arrayIds || bodyIds || []),
       conflict,
-      problems: parsed.bad.map(text => `Blocked by text has no single clear ticket id: ${text}`),
+      problems,
     },
   };
 }
@@ -433,7 +423,7 @@ function loadGithub(file) {
     model.errors.push(err('invalid-ticket', null, `cannot read JSON ${file}: ${e.code || e.message}`));
     return model;
   }
-  const related = data && data.related === undefined ? [] : data && data.related;
+  const related = data?.related === undefined ? [] : data.related;
   if (!data || !Array.isArray(data.tickets) || !Array.isArray(related)) {
     model.errors.push(err('invalid-ticket', null, 'expected {"tickets":[...],"related":[...]}'));
     return model;

@@ -10,7 +10,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { readBoundedJson } = require('./bounded-filesystem');
+const { readBoundedJson, classifyClaudeSkillsLink } = require('./bounded-filesystem');
+const { gitTrackingOfSkillsLink } = require('./bounded-child-process');
 const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
@@ -25,8 +26,7 @@ const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
 const {
-  addCursorCacheDriftWarnings, inspectProjectSyncPlan, classifyClaudeSkillsLink,
-  gitTrackingOfSkillsLink, claudeSkillsDirectoryAliasRemediation,
+  addCursorCacheDriftWarnings, inspectProjectSyncPlan, claudeSkillsDirectoryAliasRemediation,
 } = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');

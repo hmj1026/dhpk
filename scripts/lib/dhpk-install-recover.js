@@ -8,7 +8,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { recoverSharedProjection, inspectProjectionBlockers } = require('./shared-projection-bindings');
+const { recoverSharedProjection, inspectLegacyHostJournals } = require('./shared-projection-bindings');
 const { recoverProjectSync } = require('./install-adapters/project-sync');
 const { lstatOrNull } = require('./bounded-filesystem');
 const { readHostReceiptSummary } = require('./install-history');
@@ -85,7 +85,7 @@ function pathExists(file) {
 function recoverProject({ projectRoot, installerRoot, historyDelegated = false }) {
   // Host journals first: when one blocks, neither mutating recovery may run
   // (it would change the tree this release then tells the user to hand to 0.74.x).
-  const { legacyHostJournals: installerJournals } = inspectProjectionBlockers({ projectRoot });
+  const installerJournals = inspectLegacyHostJournals(projectRoot);
   if (installerJournals.length > 0) {
     const skipped = { ok: false, state: 'SKIPPED', code: 'LEGACY_HOST_JOURNAL', message: 'not run: a Host journal this release cannot recover blocks every mutating recovery' };
     return { ok: false, projectRoot, projectionJournal: { ...skipped }, sharedProjection: { ...skipped }, installerJournals };

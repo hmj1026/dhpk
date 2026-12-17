@@ -188,12 +188,10 @@ function managedContentRemediation(code) {
 function managedContentBoundary(error) {
   const code = error && error.projectionCode;
   if (code !== 'MANAGED_CONTENT_MISSING' && code !== 'MANAGED_CONTENT_CHANGED') return null;
-  const fromError = Array.isArray(error.paths) ? error.paths : [];
-  const fromDetails = error.projectionDetails && Array.isArray(error.projectionDetails.paths) ? error.projectionDetails.paths : [];
   return blockedEnvelope([blocker({
     reasonCode: code,
     message: error instanceof Error ? error.message : String(error),
-    affectedPaths: fromError.length > 0 ? fromError : fromDetails,
+    affectedPaths: Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths : [],
     remediation: managedContentRemediation(code),
   })]);
 }
@@ -231,7 +229,6 @@ module.exports = {
   versionBoundaryRemediation,
   transitionUpgradeCommand,
   staleReceiptCommand,
-  staleReceiptRemediation,
   staleReceiptBoundary,
   transitionRecoverRemediation,
   recoverRemediation,

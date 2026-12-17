@@ -305,11 +305,8 @@ function createInstallerReconciliation({
     const wrapped = new ValueError(detail || fallback);
     const code = error && error.projectionCode;
     if (code === 'MANAGED_CONTENT_MISSING' || code === 'MANAGED_CONTENT_CHANGED') {
-      const fromError = Array.isArray(error.paths) ? error.paths : [];
-      const fromDetails = error.projectionDetails && Array.isArray(error.projectionDetails.paths) ? error.projectionDetails.paths : [];
       wrapped.projectionCode = code;
-      wrapped.paths = (fromError.length > 0 ? fromError : fromDetails).slice();
-      wrapped.projectionDetails = { paths: wrapped.paths.slice() };
+      wrapped.projectionDetails = { paths: Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths.slice() : [] };
     }
     return wrapped;
   }

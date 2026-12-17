@@ -1310,7 +1310,7 @@ function assertManagedContentShape(managed) {
   }
 }
 
-function eachManagedFile(roots, receipt, visit) {
+function eachManagedFile(receipt, visit) {
   for (const managed of managedContentSets(receipt)) {
     assertManagedContentShape(managed);
     for (const relative of managed.paths.slice().sort()) visit(managed, relative);
@@ -1373,12 +1373,10 @@ function withCollectedPaths(first, errors) {
   const paths = [];
   for (const error of errors) {
     if (!error || error.projectionCode !== first.projectionCode) continue;
-    const listed = Array.isArray(error.paths) ? error.paths
-      : (error.projectionDetails && Array.isArray(error.projectionDetails.paths) ? error.projectionDetails.paths : []);
+    const listed = Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths : [];
     for (const item of listed) if (typeof item === 'string' && !paths.includes(item)) paths.push(item);
   }
   if (paths.length > 0) {
-    first.paths = paths;
     first.projectionDetails = { ...(first.projectionDetails || {}), paths };
   }
   return first;
@@ -1401,13 +1399,13 @@ function collectManagedContentFindings(roots, receipt, receiptPath) {
     if (!group.paths.includes(affected)) group.paths.push(affected);
   };
   try {
-    eachManagedFile(roots, receipt, (managed, relative) => {
+    eachManagedFile(receipt, (managed, relative) => {
       const affected = displayManagedPath(roots, managed, relative);
       try {
         checkOneManagedFile(roots, receipt, managed, relative);
       } catch (error) {
         const code = error && error.projectionCode;
-        const reported = code === 'UNSAFE_PATH' || code === 'PATH_ESCAPE' || code === 'MANAGED_CONTENT_MISSING' || !code
+        const reported = code === 'UNSAFE_PATH' || code === 'PATH_ESCAPE' || !code
           ? 'MANAGED_CONTENT_MISSING'
           : code;
         remember(reported, affected, error && error.message ? error.message : 'receipt-owned file could not be read');
@@ -1432,7 +1430,7 @@ function collectManagedContentFindings(roots, receipt, receiptPath) {
 
 function validateManagedFiles(roots, receipt, { requireBindings = true, skipBindingPrefix = null } = {}) {
   const errors = [];
-  eachManagedFile(roots, receipt, (managed, relative) => {
+  eachManagedFile(receipt, (managed, relative) => {
     try {
       checkOneManagedFile(roots, receipt, managed, relative);
     } catch (error) {
@@ -1697,7 +1695,6 @@ function cleanupEffects(roots, journal) {
 }
 
 const DIRECTORY_ALIAS_BACKUP_PREFIX = '.dhpk-duplicate-remediation-directory-';
-const SKILL_DIRECTORY_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SKILL_WALK_MAX_DEPTH = 8;
 const SKILL_WALK_MAX_FILES = 500;
 
@@ -2970,7 +2967,7 @@ function planClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision = nu
   const excluded = [];
   const retained = [];
   for (const entry of names.sort((left, right) => left.name.localeCompare(right.name))) {
-    if (entry.name.startsWith('.') || !SKILL_DIRECTORY_NAME.test(entry.name)) continue;
+    if (entry.name.startsWith('.') || !SAFE_NAME.test(entry.name)) continue;
     const dir = path.join(link.real, entry.name);
     if (!isSkillDirectory(dir)) continue;
     const decision = classifyDirectorySkill({ name: entry.name, dir }, receipt, providedIds);
