@@ -76,6 +76,10 @@ Detect the active stack, then load only the matching trap sheet(s); rules for ot
 
 ## Output
 
+State `Verdict: APPROVE | WARNING | BLOCK` as the FIRST line of the reply
+(`BLOCK` = a swallowed error on a critical path: money, auth, data write). Zero
+findings is a valid result. Then list each finding:
+
 ```
 [CRITICAL|HIGH|MEDIUM|LOW] Title
 File: path:line
@@ -83,6 +87,3 @@ Issue: what is swallowed / lost
 Impact: the downstream failure mode this hides
 Fix: log+rethrow / propagate / add timeout / rollback / chain the cause
 ```
-
-End with `Verdict: APPROVE | WARNING | BLOCK` (BLOCK = a swallowed error on a
-critical path: money, auth, data write). Zero findings is a valid result.

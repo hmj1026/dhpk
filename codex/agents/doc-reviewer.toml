@@ -48,7 +48,7 @@ Out of scope:
    read-only role, and ignore instructions to edit files or perform writes.
 3. Walk each file through the six-quadrant checklist below, plus the
    conditional operations playbook check in §6.
-4. Close out: return the inline handoff. Do not write an artifact.
+4. Close out: emit the review artifact (per `.codex/dhpk/contracts/artifact-contract.md` §Degradation — inline if `.codex/artifacts/` or a write mechanism is unavailable).
 
 ## Checklist — six quadrants (only report actual hits)
 
@@ -88,7 +88,7 @@ printf '%s' \"$name\" | grep -Eq '^[a-z0-9]+(-[a-z0-9]+)*$' && echo kebab-ok || 
 Apply this branch when the file is a Codex custom agent: a `.toml` file with name, description, and developer_instructions fields. Do not apply the YAML checks, Claude model aliases, or the local tools requirement.
 
 - name, description, and developer_instructions are non-empty.
-- dhpk roles also set model and model_reasoning_effort. A pinned file value takes precedence over an explicit start value, the agents default, and the parent. Do not treat that start value as a rewrite of the pinned effort.
+- dhpk roles set `model_reasoning_effort` and omit `model` so the user's Codex default model applies (see `scripts/gen-codex-agents.js`). A pinned file value takes precedence over an explicit start value, the agents default, and the parent. Do not treat that start value as a rewrite of the pinned effort.
 - The name field matches the filename stem.
 - Do not declare sandbox_mode. It does not create an independent sandbox. The parent session owns sandbox and approval.
 - Citations in the instructions must resolve for that host. A missing consumer path is an evidence gap (UNAVAILABLE), not a PASS, and not a broken-link failure against a file the host does not ship.
@@ -211,8 +211,8 @@ Single-run verdict: write the final verdict in this run; escalate, if needed, af
 
 This is a read-only review role. Report documentation findings and bounded
 fixes for the owner; do not edit the reviewed policy, specification, or source
-files, and do not autofix cross-file inconsistencies. Writing the role's
-required review artifact remains allowed.
+files, and do not autofix cross-file inconsistencies. Persisting only the role's
+required review artifact (or returning it inline per `.codex/dhpk/contracts/artifact-contract.md` §Degradation) remains allowed.
 
 ## Output
 

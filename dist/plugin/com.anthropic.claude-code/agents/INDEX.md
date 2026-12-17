@@ -16,7 +16,7 @@ handoff in its own file. This index owns roster and trigger navigation; the
 frontmatter and `rules/execution-policy.md` remain the SSOT for registration,
 precedence, and dispatch behavior.
 
-## Advisory reviewer dispatch (7 reviewer roles, default)
+## Advisory reviewer dispatch (7 reviewer roles: 5 default triggers, 2 opt-in)
 
 Roster and trigger navigation only. Reviewer dispatch is recommended, not
 enforced; the advisory dispatch rules live in `rules/execution-policy.md`. Do not restate those tables

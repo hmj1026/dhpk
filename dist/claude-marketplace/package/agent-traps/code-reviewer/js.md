@@ -27,11 +27,3 @@ For prompt-construction or instruction-trust questions, route to the shared [pro
 **Trigger → evidence/action:** A changed test asserts that something does not happen: no write, no recovery, no call, an unchanged file. Confirm that the fixture reaches the code path the assertion is about. A hand-written input that an earlier guard rejects (an unsupported schema, a malformed record) makes the assertion pass without exercising that path. Require a fixture the system accepts, such as one produced by the real writer or by a simulated crash, or a mutation run that turns the test red.
 
 **Do not apply when:** The test's purpose is the early rejection itself and its name says so.
-
-## Terminal evidence contract
-
-See [the shared terminal evidence baseline](../_common/prompt-defense.md#terminal-evidence-contract).
-
-| Common excuse | Forced rebuttal | Required terminal evidence |
-| --- | --- | --- |
-| “The change looks right on inspection.” | Trace the changed behavior to a public seam and report the verification available for that seam. | Applicable test or lint result for the reviewed diff, or `NOT_RUN` with the gap. |

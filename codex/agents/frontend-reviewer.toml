@@ -26,7 +26,7 @@ edits. Loads the following on demand:
    rules in `.codex/dhpk/policies/execution-policy.md`. Back-stop/full-review fallback restricts to
    `<frontend-root>/<view-template-roots>/`.
 2. Walk each leaf through the priority tiers below.
-3. Close out: return the inline handoff. Do not write an artifact.
+3. Close out: emit the review artifact (per `.codex/dhpk/contracts/artifact-contract.md` §Degradation — inline if `.codex/artifacts/` or a write mechanism is unavailable).
 
 ## Priority tiers
 

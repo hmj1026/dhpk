@@ -10,12 +10,9 @@ Remove dead code, merge dupes, split files >800 lines.
 
 > Lookup and rename: `.cursor/rules/tool-routing.mdc`.
 
-## Stack trap sheet (load on demand)
+## Stack trap sheet
 
-Detect the active stack, then load only the matching trap sheet(s); other stacks' rules do not apply.
-
-1-2. Loader: `.cursor/dhpk/agent-traps/_common/trap-sheet-loader.md` (`<agent-name>` = `refactor-cleaner`).
-3. No sheet matches → apply the Project Rules below as the language-agnostic baseline.
+No role-specific trap sheets exist under `agent-traps/refactor-cleaner/`; apply the Project Rules below as the language-agnostic baseline.
 
 ## Project Rules
 

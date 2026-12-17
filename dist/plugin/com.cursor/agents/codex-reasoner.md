@@ -89,7 +89,7 @@ conclusion contract so the follow-up has everything it needs.
 ## Output
 
 ```
-RESULT: DONE | TIMEOUT_SALVAGED | BLOCKED
+RESULT: DONE | BLOCKED
 ```
 
 `RESULT` is the codex transport status, not the reasoner's decision. Keep it on
@@ -104,9 +104,7 @@ READY_FOR_DISPATCH`, `Reasoner result: DECISION_FOR_USER`, or `Reasoner result:
 BLOCKED` immediately after `## Conclusion`. `DECISION_FOR_USER` is a valid
 completed reasoning decision and must remain distinct from `READY_FOR_DISPATCH`;
 only the latter authorizes a bounded writer.
-On `RESULT: TIMEOUT_SALVAGED`, include the contained receipt, the independently verified
-path-scoped diff, and the explicit reconciliation next action; this is not success. On
-`RESULT: BLOCKED`, the transport failure must still be represented by a conclusion
+On `RESULT: BLOCKED` (including a contained runner timeout or uncontained receipt), the transport failure must still be represented by a conclusion
 body whose first two lines are `## Conclusion` followed immediately by
 `Reasoner result: BLOCKED`; then name the exact backend failure or missing
 evidence and confirm no working-tree edits were made. The CLI's narrative is raw material — the agent

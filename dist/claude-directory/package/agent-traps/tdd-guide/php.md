@@ -1,6 +1,6 @@
 # tdd-guide × php (PHPUnit 5.7 + Yii 1.1)
 
-For the tdd-guide agent on PHPUnit 5.7 / Yii 1.1. Neighboring agents: database-reviewer (DAO vs AR), php-runtime-router (version-gated PHPUnit API).
+For the tdd-guide agent on PHPUnit 5.7 / Yii 1.1. Neighboring agent: database-reviewer (DAO vs AR); for version-gated PHPUnit API routing use the `phpunit` skill.
 
 Code templates: `skills/php/references/agent-extracts/tdd-code-templates.md`. PHPUnit 5.7 API surface: `skills/php/references/phpunit57-*.md`. Testing conventions: `modules/phpunit-5.7/references/testing.md`.
 
@@ -12,7 +12,7 @@ Code templates: `skills/php/references/agent-extracts/tdd-code-templates.md`. PH
 | mixing `createMock()` with `getMockBuilder()->setMethods(null)` | pick one: `createMock` stubs all to null; the latter executes real methods | PHPUnit 8+ projects that already have typed asserts (this sheet's 5.7 rows do not apply) |
 | `assertEquals` for ints | `assertSame` — avoid loose equality | — |
 | `assertEquals` without delta for float | `assertEquals($exp, $act, '', $delta)` | — |
-| `strcmp()` for MySQL case-insensitive (`_ci`) collation ordering | `strcasecmp()` | — |
+| `strcmp()` for MySQL case-insensitive (`_ci`) collation ordering | `strcasecmp()` (ASCII identifiers only; use collation-aware sorting for non-ASCII) | — |
 | `queryRow()` empty-result asserted as `null` | DAO `queryRow()` returns `false` on no row; AR `findByPk()` returns `null` (DAO ≠ AR) | — |
 | `Yii::app()->request->getPost('x')` treated as empty string when missing | returns `null` if missing | — |
 | `save()` asserted true without collecting errors | `save()` returns `false` on validation failure — collect `getErrors()` in test | — |
@@ -28,13 +28,5 @@ docker exec -i -w <container-workdir> ${PHP_CONTAINER:-php} phpunit -c protected
 ## References
 
 - PHPUnit 5.7 API: `skills/php/references/phpunit57-*.md`
-- `protected/tests/docs/TESTING_STANDARDS.md`
+- Project testing standards (if present in the consumer repository)
 - testing: `modules/phpunit-5.7/references/testing.md`
-
-## Terminal evidence contract
-
-See [the shared terminal evidence baseline](../_common/prompt-defense.md#terminal-evidence-contract).
-
-| Common excuse | Forced rebuttal | Required terminal evidence |
-| --- | --- | --- |
-| “The new test is enough.” | Prove the expected failure before the fix and the same check passing afterward. | RED and GREEN commands, exit codes, the failed assertion, and the passing result. |

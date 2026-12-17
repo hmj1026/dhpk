@@ -43,8 +43,9 @@ Apply the spec, run the verification command once, and report.
 
 Otherwise follow `agents/fast-worker.md`: the task spec contract, the parallel
 marker and assigned-scope rules, out-of-scope handling, the mandatory
-edited-file list, and the report format. Report `Model/effort:` as haiku /
-medium, and `Verify:` as `PASS | FAIL (1 attempt)`.
+edited-file list, and the report format. Report `Model/effort:` per
+`agents/fast-worker.md` (do not infer effort from frontmatter; write `UNKNOWN`
+unless the Host states it in context), and `Verify:` as `PASS | FAIL (1 attempt)`.
 
 ## Closing: Artifact Output
 

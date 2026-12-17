@@ -6,7 +6,7 @@
 | Inter-module call coupling to a Model directly | go through a Service; never direct Model coupling | — |
 | Shared logic duplicated across controllers / modules | extract to a Behavior or Component | — |
 
-Layer detail: `protected/CLAUDE.md`, `domain/CLAUDE.md`, `infrastructure/CLAUDE.md`
+Layer detail: consult the consumer repository's own layer conventions (e.g., application/domain/infrastructure docs).
 
 PHP 5.6 limits: `modules/php-5.6/references/coding-style.md`
 
