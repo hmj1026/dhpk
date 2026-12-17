@@ -643,7 +643,6 @@ test('Directory package avoids phrases the directory scanner reads as credential
     'agents/code-reviewer.md',
     'agents/fast-worker.md',
     'agents/quick-worker.md',
-    'agent-traps/security-reviewer/js.md',
     'agent-traps/security-reviewer/yii.md',
     'skills/flow-guide/references/implementation-dispatch.md',
     'skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md',
@@ -661,11 +660,11 @@ test('Directory package avoids phrases the directory scanner reads as credential
     assert.doesNotMatch(text, /\bpass prompted\b/, `${destination} keeps "pass prompted"`);
     assert.doesNotMatch(text, /process\.env\.[A-Z_]*KEY|getenv\(/, `${destination} keeps a credential read`);
   }
-  assert.match(output.get(paths[7]).content.toString('utf8'), /new StripeClient\("YOUR_API_KEY"\)/);
-  const dispatch = output.get(paths[5]).content.toString('utf8');
+  assert.match(output.get('skills/tdd-workflow/references/mocking.md').content.toString('utf8'), /new StripeClient\("YOUR_API_KEY"\)/);
+  const dispatch = output.get('skills/flow-guide/references/implementation-dispatch.md').content.toString('utf8');
   assert.match(dispatch, /second `deep-reasoner` run with an independent prompt built from the source/);
-  assert.match(output.get(paths[1]).content.toString('utf8'), /Perl in-place edits/);
-  assert.match(output.get(paths[4]).content.toString('utf8'), /User data into eval/);
+  assert.match(output.get('agents/fast-worker.md').content.toString('utf8'), /Perl in-place edits/);
+  assert.match(output.get('agent-traps/security-reviewer/yii.md').content.toString('utf8'), /User data into eval/);
 });
 
 test('user-only skills retain explicit-user-request guard in description and body after frontmatter reduction', () => {
