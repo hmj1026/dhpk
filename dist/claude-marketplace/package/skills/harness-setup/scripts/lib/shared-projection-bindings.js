@@ -1278,7 +1278,7 @@ const INSTALLER_HOSTS = Object.freeze(['.codex', '.cursor']);
 const HOST_JOURNAL_PHASES = Object.freeze(['committed', 'rolled_back', 'active', 'rollback_incomplete']);
 const JOURNAL_NAME = /^\.dhpk-transaction-(\d{8}T\d{6}Z-\d+)\.json$/;
 
-function inspectLegacyHostJournals(projectRoot, installerHosts) {
+function inspectLegacyHostJournals(projectRoot, installerHosts = INSTALLER_HOSTS) {
   const found = [];
   for (const hostRoot of installerHosts) {
     const directory = path.join(projectRoot, hostRoot);
@@ -1328,11 +1328,13 @@ function inspectLegacyHostJournals(projectRoot, installerHosts) {
   return found;
 }
 
-function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover' } = {}) {
+function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover', copy = false } = {}) {
   const { inspectProjectProjectionBoundaries } = require('./project-agent-projection-publisher');
   const projectArg = `--project-root ${planBoundary.shellWord(projectRoot)}`;
   const versionBoundary = () => planBoundary.versionBoundaryRemediation({
-    updateCommand: `dhpk-install ${surface} update ${projectArg}`,
+    surface,
+    projectRoot,
+    copy: copy === true,
     uninstallCommand: `dhpk-install ${surface} uninstall ${projectArg}`,
   });
   return inspectProjectProjectionBoundaries({ projectRoot }).map((finding) => {
@@ -1353,6 +1355,14 @@ function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', 
         return planBoundary.blocker({ ...base, reasonCode: 'UNSUPPORTED_FINGERPRINT_ALGORITHM', receiptVersion, remediation: versionBoundary() });
       case 'receipt-generator-superseded':
         return planBoundary.blocker({ ...base, reasonCode: 'SUPERSEDED_GENERATOR_VERSION', receiptVersion, remediation: versionBoundary() });
+      case 'managed-content-missing':
+      case 'managed-content-changed':
+        return planBoundary.blocker({
+          ...base,
+          reasonCode: finding.code,
+          affectedPaths: Array.isArray(finding.paths) && finding.paths.length > 0 ? finding.paths : base.affectedPaths,
+          remediation: planBoundary.managedContentRemediation(finding.code),
+        });
       default:
         return planBoundary.blocker({ ...base, reasonCode: finding.kind === 'receipt-unreadable' ? 'INVALID_SHARED_PROJECTION_RECEIPT' : 'UNSAFE_SHARED_PROJECTION',
           remediation: planBoundary.manualRemediation(`Inspect ${finding.path}; this release cannot read it.`) });
@@ -1360,7 +1370,7 @@ function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', 
   });
 }
 
-function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface } = {}) {
+function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface, copy = false } = {}) {
   const legacyHostJournals = inspectLegacyHostJournals(projectRoot, installerHosts);
   const legacyBlockers = legacyHostJournals.map((journal) => {
     const relative = path.relative(projectRoot, journal.journalPath).split(path.sep).join('/');
@@ -1377,7 +1387,9 @@ function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOS
         }),
     });
   });
-  return { blockers: [...legacyBlockers, ...inspectSharedProjectionBlockers(projectRoot, { surface })], legacyHostJournals };
+  const sharedOptions = { copy: copy === true };
+  if (typeof surface === 'string' && surface.length > 0) sharedOptions.surface = surface;
+  return { blockers: [...legacyBlockers, ...inspectSharedProjectionBlockers(projectRoot, sharedOptions)], legacyHostJournals };
 }
 
 function ownedNativeBindingLinks({ projectRoot, host, destinationRoot }) {
@@ -1397,6 +1409,7 @@ function ownedNativeBindingLinks({ projectRoot, host, destinationRoot }) {
 }
 
 module.exports = {
+  inspectLegacyHostJournals,
   DIRECT_SHAPE,
   NATIVE_LINK_SHAPE,
   uniqueSorted,

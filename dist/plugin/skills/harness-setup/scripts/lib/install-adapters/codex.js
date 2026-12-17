@@ -7,14 +7,9 @@
 // names mirror the Python ones in camelCase and keep its control flow, messages,
 // file formats, and exit codes. Python globals are closure state of one installer run.
 //
-// Differences from the Python, by design (ADR-0036):
-// - Node has no openat/dir_fd. Where the Python pinned a directory
-//   descriptor, the port re-validates the parent chain for symlinks right
-//   before acting, opens leaves with O_NOFOLLOW, and re-checks with lstat; the
-//   project install lock keeps other installers out. The remaining
-//   check-to-use window is an accepted residual risk.
-// - Transaction bookkeeping is one Projection Journal (projection-journal.js)
-//   instead of the retired Python Host journal and pending-rollback lists.
+// Differences from the Python, by design (ADR-0036): re-check the parent chain,
+// open leaves with O_NOFOLLOW, and record one Projection Journal. The remaining
+// check-to-use window is an accepted residual risk.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -58,7 +53,7 @@ const {
   sha256,
   utcStamp,
 } = compat;
-const { addCursorCacheDriftWarnings } = require('./project-sync');
+const { addCursorCacheDriftWarnings, noteSkillsAlias } = require('./project-sync');
 const { nativeReceiptFingerprintIssue } = require('./project-sync-receipts');
 
 // The installer's own code. These are static requires on purpose: they resolve
@@ -210,6 +205,22 @@ function createInstaller(env, io = {}) {
     ? `dhpk-install ${HOST.declaredProjectionHostKey} ${action} ${PROJECT_ARG}`
     : `${INSTALLER_SCRIPT}${action === 'install' ? '' : ` --${action}`}`);
   const RECOVER_COMMAND = `dhpk-install --recover ${PROJECT_ARG}`;
+  const isCopy = (record) => isDict(record) && record.mode === 'copy';
+  const manifestCopy = () => { try { return isCopy(readManifestDocument()); } catch { return false; } };
+  const transitionRemediation = (copy) => planBoundary.versionBoundaryRemediation({
+    surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: copy === true,
+    uninstallCommand: lifecycleCommand('uninstall'),
+  });
+  const reportStaleReceipt = () => {
+    outcomeBoundary = planBoundary.staleReceiptBoundary({
+      surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: MODE === 'copy',
+      affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null,
+    });
+  };
+  const reportManagedContentFailure = (error) => {
+    const boundary = planBoundary.managedContentBoundary(error);
+    if (boundary) outcomeBoundary = boundary;
+  };
   const projectRelative = (absolute) => path.relative(PROJECT_ROOT, absolute).split(path.sep).join('/');
 
   // Evidence collections persisted in the receipt; paths are relative to the
@@ -2518,7 +2529,7 @@ function createInstaller(env, io = {}) {
     const fingerprint = ['MISSING_FINGERPRINT_ALGORITHM', 'UNSUPPORTED_FINGERPRINT_ALGORITHM'].includes(reasonCode);
     let remediation;
     if (legacy) remediation = planBoundary.transitionRecoverRemediation({ transitionVersion: journalCore.LEGACY_JOURNAL_RECOVERY_RELEASE, recoverCommand: RECOVER_COMMAND });
-    else if (fingerprint) remediation = planBoundary.versionBoundaryRemediation({ updateCommand: lifecycleCommand('update'), uninstallCommand: lifecycleCommand('uninstall') });
+    else if (fingerprint) remediation = transitionRemediation(MODE === 'copy' || manifestCopy());
     else remediation = planBoundary.manualRemediation(`Inspect ${DEST_REL}/${journalName} and the backups it names; this release does not recover it.`);
     return planBoundary.blocker({
       reasonCode,
@@ -3145,7 +3156,9 @@ function createInstaller(env, io = {}) {
   function sharedProjectionBoundaryBlockers() {
     return sharedProjectionRelocatable()
       ? sharedBindings.inspectSharedProjectionBlockers(PROJECT_ROOT, {
-        surface: declaredProjectionHostKey(), recoverCommand: RECOVER_COMMAND,
+        surface: declaredProjectionHostKey(),
+        recoverCommand: RECOVER_COMMAND,
+        copy: MODE === 'copy' || manifestCopy(),
       })
       : [];
   }
@@ -3170,7 +3183,7 @@ function createInstaller(env, io = {}) {
         message: errorText(error),
         receiptVersion: isDict(recorded) && isStr(recorded.plugin_version) ? recorded.plugin_version : null,
         affectedPaths: [projectRelative(MANIFEST)],
-        remediation: planBoundary.versionBoundaryRemediation({ updateCommand: lifecycleCommand('update'), uninstallCommand: lifecycleCommand('uninstall') }),
+        remediation: transitionRemediation(MODE === 'copy' || isCopy(recorded)),
       })];
     }
   }
@@ -3205,6 +3218,7 @@ function createInstaller(env, io = {}) {
   }
 
   function main() {
+    if (HARNESS_KIND === 'codex' && !UNINSTALL && !RECOVER) noteSkillsAlias(reasonCodes, printErr, PROJECT_ROOT, env);
     PROVIDER_CHECK = probeCodexNativePlugin();
     if (PROVIDER_CHECK.status === 'ENABLED') {
       const receiptCheck = inspectReceiptForProviderBlock();
@@ -3491,7 +3505,7 @@ function createInstaller(env, io = {}) {
     printSummary, pyTruthy, receiptDestination, receiptDocument, receiptHasRetiredProfile,
     receiptOwnedNativeDeclaredDestsBlockSharedProjection, receiptPathMissing, receiptText, recordOwnership,
     recordPath, recordedCopyFingerprint, relocatableProjectOverlapsSource, removeFdEntry,
-    retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
+    reportManagedContentFailure, reportStaleReceipt, retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
     selectedSharedProjectionIds, sharedProjectionAvailable, sharedProjectionHost, skipNativeSkillKind,
     targetFor, uniqueRetirementRows, validateSourceTree, verifyStagedMaterialization,
   });

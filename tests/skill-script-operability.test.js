@@ -183,6 +183,8 @@ const CLASSIFICATION = Object.freeze({
   'flow-guide/scripts/route-result.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'flow-guide/scripts/usage-card.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'flow-guide/scripts/workflow_gate_check.py': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
+  // Read-only ticket planner (ADR-0029 amendment 2026-12-17): --help prints usage and exits 0.
+  'flow-drive/scripts/plan-tickets.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'git-smart-commit/scripts/collect-changes.js': { kind: 'cli', remainingEntry: true },
   'harness-setup/scripts/install-assets.sh': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'harness-setup/scripts/install-codex-project.sh': { kind: 'cli', args: ['--help'], expectedStatus: 0 },

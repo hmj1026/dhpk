@@ -21,8 +21,8 @@ function createInstallerReconciliation({
   matchesEffectiveMaterialization, noteSharedProjectionSkip, openRelativeDirectory, print, printErr,
   printSummary, pyTruthy, receiptDestination, receiptDocument, receiptHasRetiredProfile,
   receiptOwnedNativeDeclaredDestsBlockSharedProjection, receiptPathMissing, receiptText, recordOwnership,
-  recordPath, recordedCopyFingerprint, relocatableProjectOverlapsSource, removeFdEntry,
-  retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
+  recordPath, recordedCopyFingerprint, relocatableProjectOverlapsSource, removeFdEntry, reportManagedContentFailure,
+  reportStaleReceipt, retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
   selectedSharedProjectionIds, sharedProjectionAvailable, sharedProjectionHost, skipNativeSkillKind,
   targetFor, uniqueRetirementRows, validateSourceTree, verifyStagedMaterialization,
 }) {
@@ -286,9 +286,14 @@ function createInstallerReconciliation({
   }
 
   // Roll back the open transaction, report, then exit 2.
+  function noteManagedContent(error) {
+    if (typeof reportManagedContentFailure === 'function') reportManagedContentFailure(error);
+  }
+
   function failOpenTransaction(error) {
     rollbackPending();
     printErr(`[install-codex-skills] ERROR: ${error instanceof Error ? errorText(error) : String(error)}`);
+    noteManagedContent(error);
     exit(2);
   }
 
@@ -297,7 +302,13 @@ function createInstallerReconciliation({
 
   function sharedFailure(error, fallback) {
     const detail = error && error.message ? `FAIL [install-native-shared-skills]: ${error.message}` : '';
-    return new ValueError(detail || fallback);
+    const wrapped = new ValueError(detail || fallback);
+    const code = error && error.projectionCode;
+    if (code === 'MANAGED_CONTENT_MISSING' || code === 'MANAGED_CONTENT_CHANGED') {
+      wrapped.projectionCode = code;
+      wrapped.projectionDetails = { paths: Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths.slice() : [] };
+    }
+    return wrapped;
   }
 
   function installSharedProjection(selected = null) {
@@ -867,6 +878,7 @@ function createInstallerReconciliation({
       printErr('[install-codex-skills] state=stale_receipt: explicit migration is required before changing this projection');
       for (const reason of classification.reasons || []) printErr(`[install-codex-skills] stale evidence: ${reason}`);
       printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${session.MODE === 'copy' ? '--copy ' : ''}--migrate --update --force`);
+      if (typeof reportStaleReceipt === 'function') reportStaleReceipt();
       exit(2, 'STALE_RECEIPT');
     }
     const priorReconciliation = isDict(receipt) ? receipt.reconciliation : {};
@@ -877,6 +889,7 @@ function createInstallerReconciliation({
       } catch (error) {
         if (!isValueError(error)) throw error;
         printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
+        noteManagedContent(error);
         exit(2);
       }
       print(`[install-codex-skills] already up-to-date for dhpk v${pluginVersion}`);

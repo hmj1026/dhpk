@@ -164,7 +164,8 @@ Codex 使用者不必猜參數：執行 `$flow-guide help` 查看可用的 Codex
 explicit-only target。`實作密碼重設郵件通知` 不在高精確率 route table 裡（`NO_MATCH`）。
 沒有命中的查詢維持 deliberate classification。`--go` 不會為 miss 建立 handoff。
 `flow-drive` 是 explicit native task/help entry，只接受一個有界 task、task-file
-路徑或已確認的 specification/change ID，並使用目前 Host 與 Model。在 task 內，
+路徑或已確認的 specification/change ID，並使用目前 Host 與 Model。拆成多張工單的
+規格視為一個成果，依相依順序完成各工單。在 task 內，
 它會依工作類型（搜尋、根因推理、實作、審查、驗證）派給 Host 提供的對應 role。它沒有
 使用者可見的 worker、reasoner、provider、planner 或 architecture selector。提案 authoring 由外部
 `$openspec-propose` skill 負責。另見

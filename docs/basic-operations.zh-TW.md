@@ -489,6 +489,11 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 最後修正並重跑測試；只改文件或只改設定的 task 略過前兩階段。dispatch 是自動的，不是
 使用者可見的 selector。
 
+已確認的規格若拆成兩張以上工單（GitHub issue、本地 Markdown 工單，或 OpenSpec
+`tasks.md` 的編號章節），一次呼叫會依相依順序完成全部工單；在 task 文字中指定部分
+工單時，只完成指定的工單。第一次編輯前會列出順序，以及所有 commit、push、pull
+request、merge 與關閉工單的動作，並只確認一次。
+
 舊 worker、reasoner、cross-provider、planner、architect、backend 與程式化
 runner 介面均已退役。舊介面的處置與保留這些功能的固定版本，請見
 [Flow Drive 遷移指南](../skills/flow-drive/references/migration.md)。

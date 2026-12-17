@@ -10,7 +10,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { readBoundedJson } = require('./bounded-filesystem');
+const { readBoundedJson, classifyClaudeSkillsLink } = require('./bounded-filesystem');
+const { gitTrackingOfSkillsLink } = require('./bounded-child-process');
 const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
@@ -24,7 +25,9 @@ const {
 const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
-const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
+const {
+  addCursorCacheDriftWarnings, inspectProjectSyncPlan, claudeSkillsDirectoryAliasRemediation,
+} = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
@@ -39,9 +42,12 @@ const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
 // Retired in-checkout package roots (release 0.79.0 moved them to dist/).
 const LEGACY_PLUGINS_RE = /(?<!(?:^|[\\/])\.agents)(?:^|[\\/])plugins[\\/]dhpk-(?:agent|agy|cursor)(?:[\\/]|$)/;
 // ADR-0045 retires the checkout's Codex package in favor of dist/plugin.
-const RETIRED_CODEX_PACKAGE_RE = /(?<!(?:^|[\\/])(?:\.(?:agents|claude)|antigravity-cli))(?:^|[\\/])plugins[\\/]dhpk(?:[\\/]|$)/;
+// The canonical AGY install is .gemini/config/plugins/dhpk (AGY 1.5.32). The
+// antigravity-cli exemption stays so that legacy root is not a Codex package.
+const RETIRED_CODEX_PACKAGE_RE = /(?<!(?:^|[\\/])(?:\.(?:agents|claude)|antigravity-cli|\.gemini[\\/]config))(?:^|[\\/])plugins[\\/]dhpk(?:[\\/]|$)/;
 const RETIRED_CODEX_PACKAGE_REASON = 'retired-codex-package-target';
-const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/;
+// AGY 1.4.12 loaded this tree. AGY 1.5.32 loads .gemini/config/plugins instead.
+const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]antigravity-cli[\\/]plugins(?:[\\/]|$)/;
 
 function lstatOrNull(targetPath) {
   try {
@@ -571,6 +577,18 @@ function claudeManualDuplicateRemediation(groups) {
 
 function claudeDuplicateRemediation(duplicates, context) {
   const groups = classifyClaudeDuplicateGroups(duplicates);
+  const link = classifyClaudeSkillsLink(context.projectRoot);
+  if (link.kind === 'alias') {
+    const tracking = gitTrackingOfSkillsLink(context.projectRoot);
+    return [
+      ...claudeSkillsDirectoryAliasRemediation({
+        projectRoot: context.projectRoot,
+        root: context.root,
+        tracked: tracking.state === 'tracked',
+      }),
+      ...claudeManualDuplicateRemediation({ binding: [], manual: groups.manual, overlappingPlugins: groups.overlappingPlugins }),
+    ];
+  }
   return [
     ...(groups.binding.length > 0 ? [claudeBindingPreviewRemediation(context), claudeBindingUpdateRemediation(groups.binding, context)] : []),
     ...claudeManualDuplicateRemediation(groups),
@@ -1116,7 +1134,7 @@ function inspectProjectHostSyncSurface({
         scope: 'user',
         code: 'CACHE_DRIFT',
         severity: 'drift',
-        message: `Cursor marketplace hash cache drift at ${warning.path} (cache=${warning.cache_version}, expected=${(warning.ssot_versions || []).join(',')})`,
+        message: `Cursor marketplace hash cache drift at ${warning.path} (cache=${warning.cache_version}, expected=${(warning.ssot_versions || []).join(',')}). Cursor loads this stale cached marketplace copy alongside project skills, which can cause duplicate skills with mismatched content.`,
         affectedPaths: [warning.path],
       });
     }

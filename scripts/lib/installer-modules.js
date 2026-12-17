@@ -24,6 +24,15 @@ const MODULE_LIMITS_KIB = Object.freeze({
   'scripts/lib/shared-projection-bindings.js': 60,
 });
 
+// Installer-closure modules permitted to require child_process / node:child_process.
+const ALLOWED_CHILD_PROCESS_IMPORTERS = Object.freeze([
+  'scripts/lib/bounded-child-process.js',
+  'scripts/lib/host-cli-probe.js',
+  'scripts/lib/host-observation.js',
+  'scripts/lib/install-adapters/codex.js',
+  'scripts/lib/install-adapters/python-compat.js',
+]);
+
 const BUILTINS = new Set(builtinModules.map((name) => name.replace(/^node:/, '')));
 const STATIC_REQUIRE = /\brequire\(\s*(['"])([^'"\n]+)\1\s*\)/g;
 const ANY_REQUIRE = /\brequire\s*(?:\.\s*resolve\s*)?\(/g;
@@ -134,9 +143,29 @@ function collectFileMapClosure(files, entry) {
   }).map(({ id }) => id);
 }
 
+function importsChildProcess(source) {
+  const code = codeOnly(source);
+  for (const match of source.matchAll(STATIC_REQUIRE)) {
+    const offset = match.index;
+    if (!/\brequire/.test(code.slice(offset, offset + 8))) continue;
+    if (match[2] === 'child_process' || match[2] === 'node:child_process') return true;
+  }
+  return false;
+}
+
 // Ids (repo-relative POSIX paths) of every module the installer entry loads.
 function installerModuleIds({ root = REPO_ROOT, entry = ENTRY } = {}) {
   return collectClosure(root, entry).map((record) => record.id);
 }
 
-module.exports = { ENTRY, REPO_ROOT, MAX_MODULE_BYTES, collectClosure, collectFileMapClosure, installerModuleIds, codeOnly };
+module.exports = {
+  ENTRY,
+  REPO_ROOT,
+  MAX_MODULE_BYTES,
+  ALLOWED_CHILD_PROCESS_IMPORTERS,
+  collectClosure,
+  collectFileMapClosure,
+  installerModuleIds,
+  importsChildProcess,
+  codeOnly,
+};

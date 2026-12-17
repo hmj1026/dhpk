@@ -12,6 +12,9 @@
 // - `dhpk-install claude update` is NOT_IMPLEMENTED. The supported Claude
 //   update is a host action (`/plugin marketplace update dhpk`, then
 //   `/reload-plugins`), so the entry says dhpk cannot run it.
+// - Cursor owns `~/.cursor/plugins/cache/dhpk/`. `CACHE_DRIFT` on `cursor`
+//   says dhpk cannot refresh or remove that cache and names the
+//   Plugins/Marketplace UI action. It is not the `VERSION_DRIFT` update route.
 // - Status never offers a command that deletes user-owned content.
 
 const planBoundary = require('./plan-boundary-envelope');
@@ -93,6 +96,22 @@ function claudeHostUpdate(diag, ctx) {
     inspect(`dhpk cannot update Claude Code plugin state. ${CLAUDE_HOST_UPDATE} See ${docRef(DOC_SECTIONS.matrix)}.`),
     verifyAgain(ctx),
   ];
+}
+
+function cursorMarketplaceCacheDrift(diag, ctx) {
+  return [
+    inspect(
+      'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). '
+      + 'Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. '
+      + `See ${docRef(DOC_SECTIONS.matrix)}.`,
+    ),
+    verifyAgain(ctx),
+  ];
+}
+
+function cacheDrift(diag, ctx) {
+  if (ctx.surfaceName === 'cursor') return cursorMarketplaceCacheDrift(diag, ctx);
+  return surfaceUpdateOrDoc(diag, ctx);
 }
 
 function surfaceUpdateOrDoc(diag, ctx) {
@@ -192,7 +211,7 @@ const REMEDIATION_BY_CODE = Object.freeze({
   CODEX_PROBE_FAILED: codexProbe,
   CODEX_PROBE_UNPARSEABLE: codexProbe,
   VERSION_DRIFT: surfaceUpdateOrDoc,
-  CACHE_DRIFT: surfaceUpdateOrDoc,
+  CACHE_DRIFT: cacheDrift,
   SOURCE_MISMATCH: docAndVerify('Compare the text, JSON and registry evidence in this report.', DOC_SECTIONS.status),
   ENABLED_STATE_MISMATCH: docAndVerify('Compare the text and JSON evidence in this report.', DOC_SECTIONS.status),
   UNMET_SKILL_DEPENDENCY: docAndVerify('Review the excluded dependency details in this report.', DOC_SECTIONS.status),

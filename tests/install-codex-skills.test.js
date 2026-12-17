@@ -68,8 +68,8 @@ test('fresh Codex install selects the common collection and keeps Flow Drive por
     }
     assert.ok(!fs.existsSync(path.join(scratch, '.codex', 'skills', 'flow-drive')));
     const flowDrive = path.join(scratch, '.agents', 'skills', 'flow-drive');
-    assert.strictEqual(fs.existsSync(path.join(flowDrive, 'scripts')), false,
-      'the native task skill does not install a separate runtime');
+    assert.deepStrictEqual(fs.readdirSync(path.join(flowDrive, 'scripts')), ['plan-tickets.js'],
+      'the native task skill installs only the read-only ticket planner, no separate runtime');
     assert.ok(fs.statSync(path.join(flowDrive, 'references', 'migration.md')).isFile());
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });

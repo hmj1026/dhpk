@@ -121,46 +121,16 @@
       "sha256": "sha256:01124e0ed6455a8f4155300445c65b20a000ed3b67152daf3d51eab75789c202",
       "mode": "0644"
     },
-    "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/component-addition-policy.md": {
-      "skill_id": "flow-guide",
-      "source": "skills/flow-guide/references/component-addition-policy.md",
-      "sha256": "sha256:97007c5be09a1845bd6beffd24b90da680933f03d37cce78c3e793a39b295978",
-      "mode": "0644"
-    },
-    "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/deterministic-first.md": {
-      "skill_id": "flow-guide",
-      "source": "skills/flow-guide/references/deterministic-first.md",
-      "sha256": "sha256:30ae3f48e90e250011ee8e0b30048671cb686e8e83d3aa980c264dc2ea1246ee",
-      "mode": "0644"
-    },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
       "sha256": "sha256:201daa9b671d66a50bce78398541d040d7da2e33294472481c2fe1e9c8424b8a",
       "mode": "0644"
     },
-    "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-classification.md": {
-      "skill_id": "flow-guide",
-      "source": "skills/flow-guide/references/invocation-classification.md",
-      "sha256": "sha256:81752533018c5bfc4cdee54228ed00b7e24e07d1ee4fdd2dda4b4a63512393ba",
-      "mode": "0644"
-    },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/invocation-precedence.md",
       "sha256": "sha256:7f585bcc5c085ebc69fbc244864d84d90336420d2cf4e09f9b321f1bf2776f7d",
-      "mode": "0644"
-    },
-    "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/premise-verification.md": {
-      "skill_id": "flow-guide",
-      "source": "skills/flow-guide/references/premise-verification.md",
-      "sha256": "sha256:97e141e65014b674bddb208c2411f0107239947e98c2df5917fc72de115c985d",
-      "mode": "0644"
-    },
-    "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/testing-policy.md": {
-      "skill_id": "flow-guide",
-      "source": "skills/flow-guide/references/testing-policy.md",
-      "sha256": "sha256:831db795ce557da689d426f5066e7ac467065d8bc31dd0d7f179ea4377574c6c",
       "mode": "0644"
     },
     "skills/flow-guide/scripts/_lib/command-namespace.js": {

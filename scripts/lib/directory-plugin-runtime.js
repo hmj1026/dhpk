@@ -1,5 +1,6 @@
 'use strict';
 
+const path = require('node:path');
 const { collectFileMapClosure } = require('./installer-modules');
 
 // Runtime-file selection for the Full Plugin (Claude Code package distributed
@@ -43,55 +44,20 @@ function stackSkillDestination(destination) {
   return `skills/${match[1]}/${destination.slice(match[0].length)}`;
 }
 
-// Build-only modules: nothing a hook, command, agent, or skill runs requires
-// them.  tests/directory-plugin-runtime.test.js proves the shipped tree never
-// requires one of these.
+// Build-only non-lib files: nothing a hook, command, agent, or skill runs
+// requires them.  All scripts/lib/* files are excluded by default unless
+// reachable via require() from a selected runtime script or listed in
+// RUNTIME_LIB_ENTRIES.
 const BUILD_ONLY_FILES = Object.freeze([
   // The command facade and workspace inventory CLI require a source checkout;
   // neither is a Host runtime entry in the Plugin packages.
-  'bin/dhpk', 'scripts/lib/agent-safety-policy-loader.js', 'scripts/lib/dhpk-check-paths.js',
-  'scripts/lib/dhpk-project-claude.js', 'scripts/lib/dhpk-project-codex.js',
-  'scripts/lib/dhpk-project-host-merge.js', 'scripts/lib/dhpk-project-srt.js',
-  'scripts/lib/dhpk-run.js',
+  'bin/dhpk',
   'scripts/agy-adapt-agents.js', 'scripts/check-cross-cli-drift.sh', 'scripts/check-portability.sh',
   'scripts/gen-codex-agents.js', 'scripts/dhpk-distribution.js',
-  'scripts/lib/python-import-closure.js', 'scripts/lib/python-import-closure.py',
   'scripts/ci/_lib/codex-runtime.js', 'scripts/ci/_lib/skill-distribution-generator.js',
   // Checkout installer chain.  harness-setup ships its own installer modules under the skill directory;
   // the two scripts/hooks/install-*.sh entries stay because they tell a plugin-only user to use a checkout.
   'scripts/dhpk-install.js', 'scripts/dhpk-harness.js', 'scripts/install.sh', 'scripts/setup/install-assets.sh',
-  ...['codex', 'codex-cli', 'codex-filesystem', 'codex-reconciliation', 'project-sync', 'python-compat'].map((name) => `scripts/lib/install-adapters/${name}.js`),
-  ...[
-    'agent-frontmatter', 'capability-bundle-selection', 'consumer-runtime-preflight', 'cursor-consumer-evidence',
-    'dhpk-install-consumer-probe', 'dhpk-install-consumer-verify', 'dhpk-install-lifecycle', 'dhpk-install-recover',
-    'dhpk-install-status', 'dhpk-install-status-remediation', 'harness', 'harness-receipt', 'harness-result',
-    'install-history', 'installer-modules', 'marketplace-skill-content', 'native-shared-skill-install', 'physical-file', 'platform-provenance',
-    'portable-core-export', 'portable-skill-metadata', 'profile-projection-sets', 'project-agent-projection-publisher',
-    'projection-artifact-store', 'projection-journal', 'receipt-json-primitives', 'receipt-primitives',
-    'receipt-store-budget', 'redaction', 'release-artifact-manifest', 'release-evidence', 'secret-patterns',
-    'shared-projection-bindings', 'standalone-skill-dependencies',
-    'agent-plugin-package', 'agents-skills-package', 'agents-skills-retirement', 'agy-plugin-install',
-    'agy-plugin-package', 'assertion-evidence', 'bounded-child-process', 'capability-bundle-activation',
-    'changelog-fragments', 'ci-evidence', 'ci-plan', 'ci-runner-recovery', 'claude-capability-bundle',
-    'claude-directory-reduction', 'manual-procedure-covered-scripts', 'package-reduction',
-    'codex-role-neighbors',
-    'command-namespace', 'cross-cli-parity', 'cursor-harness-adapt', 'cursor-plugin-package',
-    'cursor-session-home', 'cursor-sync-package', 'dhpk-distribution', 'directory-plugin-conformance', 'directory-plugin-runtime',
-    'discovery-budget', 'dispatch-projection', 'distribution-preview', 'file-tree',
-    'gate-runner', 'gh', 'host-cli-probe', 'host-observation', 'host-skill-listing', 'host-manifests', 'host-package-pipeline',
-    'markdown-link-sanitizer', 'marketplace-host-publication',
-    'marketplace-runtime-acceptance', 'marketplace-selection', 'native-agent-support', 'on-demand-packages',
-    'openai-submission-assets', 'openai-submission-command', 'openai-submission-package',
-    'openai-submission-zip', 'plugin-user-config-metadata', 'provider-adapter', 'public-plugin-layout',
-    'public-plugin-paths', 'public-plugin-tree', 'publication-conformance', 'reference-registry',
-    'release-parity', 'release-probe-batch', 'release-publication-bundle', 'release-rehearsal', 'rule-activation-map',
-    'skill-command-generation', 'skill-directory-coverage', 'skill-distribution-compile',
-    'skill-distribution-extract', 'skill-distribution-source', 'skill-next-map', 'skill-resource-sync',
-    'standalone-package-assets', 'terminate-process-group', 'test-run-lock', 'test-schedule', 'toolchain-identity', 'workflow-package-closure',
-  ].map((name) => `scripts/lib/${name}.js`),
-  // Policy reference resolver; no shipped consumer yet. Remove when a shipped runtime requires it.
-  'scripts/lib/agent-safety-policy.js',
-  'scripts/lib/install-prompts.sh',
   ...[
     'claude-user-config-legacy', 'claude-user-config-metadata',
     'command-skill-dispositions', 'discovery-budgets', 'listing-metadata', 'marketplace-runtime-acceptance',
@@ -99,10 +65,22 @@ const BUILD_ONLY_FILES = Object.freeze([
   ].map((name) => `manifests/${name}.json`),
 ]);
 
+// scripts/lib/* entries invoked by shell hooks/scripts or dynamic loaders
+// rather than static require() calls.
+const RUNTIME_LIB_ENTRIES = Object.freeze([
+  'scripts/lib/distribution-inventory.js',
+  'scripts/lib/flow-handoff-contract.js',
+  'scripts/lib/package-root.js',
+  'scripts/lib/partial-writer-handoff.js',
+  'scripts/lib/resolve-invocation-class.js',
+  'scripts/lib/runner-utils.js',
+]);
+
 const isBuildOnly = (destination) => BUILD_ONLY_FILES.includes(destination)
   || SKILL_BUILD_FILE.test(destination) || SKILL_EVAL_FILE.test(destination);
 
 const isRuntimeFile = (destination) => {
+  if (destination.startsWith('scripts/lib/')) return false;
   if (isBuildOnly(destination) || STACK_SKILL_FILE.test(destination)) return false;
   return RUNTIME_EXCEPTIONS.some((prefix) => destination.startsWith(prefix))
     || !NEVER_SHIPPED.some((prefix) => destination.startsWith(prefix));
@@ -115,18 +93,65 @@ const SHARED_INSTALLER_RUNTIME = new Set([
   'project-agent-projection-plan', 'skill-usage',
 ].map((name) => `scripts/lib/${name}.js`));
 
+function resolveLocalRequire(files, fromFile, spec) {
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), spec));
+  for (const candidate of [base, `${base}.js`, `${base}.json`, `${base}.cjs`, `${base}/index.js`]) {
+    if (files.has(candidate)) return candidate;
+  }
+  return null;
+}
+
+function collectReachableRuntimeLibs(files, roots) {
+  const visited = new Set(roots);
+  const queue = [...roots];
+  const libs = new Set();
+  while (queue.length > 0) {
+    const file = queue.shift();
+    if (file.startsWith('scripts/lib/')) libs.add(file);
+    if (!/\.(?:js|cjs)$/.test(file)) continue;
+    const entry = files.get(file);
+    if (!entry || !entry.content) continue;
+    const text = Buffer.isBuffer(entry.content) ? entry.content.toString('utf8') : String(entry.content);
+    for (const [, spec] of text.matchAll(/require\(\s*['"](\.\.?\/[^'"]+)['"]\s*\)/g)) {
+      const target = resolveLocalRequire(files, file, spec);
+      if (target && !visited.has(target)) {
+        visited.add(target);
+        queue.push(target);
+      }
+    }
+  }
+  return libs;
+}
+
 function selectRuntimeFiles(files) {
   // The Stacks package and partial source trees may omit these entry scripts.
   const runtimeClosure = new Set(PACKAGE_RUNTIME_ENTRIES
     .filter((entry) => files.has(entry))
     .flatMap((entry) => collectFileMapClosure(files, entry)));
+
+  const baseRoots = [...files.keys()].filter((destination) => isRuntimeFile(destination) && /\.(?:js|cjs)$/.test(destination));
+  for (const entry of RUNTIME_LIB_ENTRIES) {
+    if (files.has(entry)) baseRoots.push(entry);
+  }
+  const reachableLibs = collectReachableRuntimeLibs(files, baseRoots);
+
   return new Map([...files].filter(([destination]) => {
     if (runtimeClosure.has(destination)) return true;
-    if (!isRuntimeFile(destination)) return false;
-    const copiedIntoInstaller = destination.startsWith('scripts/lib/')
-      && files.has(`skills/harness-setup/${destination}`);
-    return !copiedIntoInstaller || SHARED_INSTALLER_RUNTIME.has(destination);
+    if (destination.startsWith('scripts/lib/')) {
+      if (!reachableLibs.has(destination)) return false;
+      const copiedIntoInstaller = files.has(`skills/harness-setup/${destination}`);
+      return !copiedIntoInstaller || SHARED_INSTALLER_RUNTIME.has(destination);
+    }
+    return isRuntimeFile(destination);
   }));
 }
 
-module.exports = { selectRuntimeFiles, isRuntimeFile, stackSkillDestination, NEVER_SHIPPED, BUILD_ONLY_FILES, STACK_SKILL_IDS };
+module.exports = {
+  selectRuntimeFiles,
+  isRuntimeFile,
+  stackSkillDestination,
+  NEVER_SHIPPED,
+  BUILD_ONLY_FILES,
+  RUNTIME_LIB_ENTRIES,
+  STACK_SKILL_IDS,
+};

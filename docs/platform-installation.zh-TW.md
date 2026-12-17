@@ -33,7 +33,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Cursor Plugin | 從 GitHub Release 下載 `dhpk-cursor-<version>.tar.gz`，或執行 `bin/dhpk distribution build cursor-plugin`；複製到 `~/.cursor/plugins/local/dhpk-cursor`，並另安裝 `dhpk-agent` 供 shared portable skills 使用 | Cursor refresh/update/remove；只 rollback Cursor-owned files；shared Agent package 另行更新 | `.cursor-plugin/plugin.json`、rules、agents、commands、hooks、variables、shared-skill IDs | native components 需 Cursor evidence；shared portable skills 由 `dhpk-agent` 單獨擁有；缺口為 `SKIP_INCOMPATIBLE` |
 | Cursor project-local sync | checkout：`bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` 或 `dhpk-install cursor install --project-root <dir>`（資料來源：`DHPK_INSTALLER_ROOT`，絕不用 `CLAUDE_PLUGIN_ROOT`）。sync 需使用 repository checkout；已安裝的 Claude plugin 不含 `cursor/` | `--update`、`--migrate`、`--uninstall`（或 `dhpk-install cursor update\|uninstall --project-root <dir>`）；`--force` 只繞過 project-root heuristic | `.cursor/.dhpk-installed.json` schema-v3、`.mdc` rules、managed entries、`dhpk-install cursor status` | Supported Cursor project-local path；native hooks 不在 v1；安裝不等於 runtime callable |
 | Cursor CLI launch-scoped probe | 登入後執行 `cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package>` | CLI 沒有 persistent install；更新 source package 或 local symlink 後重開 session | `cursor-agent --version`、`cursor-agent status` 與 read-only `--mode ask` probe | Experimental/conditional：CLI help 有此 flag，但官方 CLI 文件尚未建立 plugin component discovery；release probe 使用隔離的 shared-network bubblewrap namespace，不得 unrestricted 執行 |
-| AGY native plugin | 從 GitHub Release 下載 `dhpk-agy-<version>.tar.gz`，或執行 `bin/dhpk distribution build agy-plugin`，再由 receipt-owned installer 安裝至 inventory-owned canonical path `~/.gemini/antigravity-cli/plugins/dhpk/` | `install-agy-plugin.js update`、明確的 `migrate`、`uninstall` 或 `rollback`；foreign files 保留，collision fail closed | AGY package validator；`agy plugins list` 只列 import；隔離 HOME 的 `agy agents` 才是 native load；`dhpk-install agy-plugin status`；以及 optional bounded Subagent probe | Package tier 為 `supported`；runtime evidence 為 Experimental，因 package/discovery 與 runtime 分開；缺少 `agy` 為 `UNAVAILABLE` |
+| AGY native plugin | 從 GitHub Release 下載 `dhpk-agy-<version>.tar.gz`，或執行 `bin/dhpk distribution build agy-plugin`，再由 receipt-owned installer 安裝至 inventory-owned canonical path `~/.gemini/config/plugins/dhpk/` | `install-agy-plugin.js update`、明確的 `migrate`、`uninstall` 或 `rollback`；foreign files 保留，collision fail closed | AGY package validator；`agy plugins list` 只列 import；隔離 HOME 的 `agy agents` 才是 native load；`dhpk-install agy-plugin status`；以及 optional bounded Subagent probe | Package tier 為 `supported`；runtime evidence 為 Experimental，因 package/discovery 與 runtime 分開；缺少 `agy` 為 `UNAVAILABLE` |
 
 <a id="cross-host-installation-matrix"></a>
 
@@ -49,7 +49,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Codex Public Plugin（`codex-native`） | `codex plugin marketplace add <repo-or-path>` + `codex plugin add dhpk@dhpk` | checkout 外建置的 Portable Core `dist/plugin/` | Experimental；僅限 disposable isolated `CODEX_HOME`；與 `codex-sync` 互斥 | `dhpk-install codex-native status --strict` 與 real CLI probe |
 | Cursor project-local sync（`cursor`） | `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` 或 `dhpk-install cursor <plan\|install\|update\|uninstall> --project-root <dir>` | `DHPK_INSTALLER_ROOT`（絕不用 `CLAUDE_PLUGIN_ROOT`）；可執行碼永遠從 installer 自身套件載入 | Schema-v3 `.cursor/.dhpk-installed.json` + shared `.agents/.dhpk-installed.json`；保留 Consumer Evidence gate（[ADR-0023](adr/0023-native-installers-delegate-skills-to-the-shared-projection.md)） | `dhpk-install cursor status --project-root <dir> --strict`、`bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --update --plan --json`、`node scripts/ci/validate-cursor-sync.js` |
 | Cursor／Standard Agent Plugin（`agent-plugin`、`cursor-plugin`） | `bin/dhpk distribution build agent-plugin` / `cursor-plugin` -> `~/.cursor/plugins/local/dhpk-{agent,cursor}` | 隨選建置封存檔或 `dist/on-demand/dhpk-{agent,cursor}` | Portable skills 由 `dhpk-agent` 擁有；Cursor UI marketplace hash cache（`~/.cursor/plugins/cache/dhpk/`）非 SSOT（`CACHE_DRIFT`） | `bin/dhpk distribution agent-plugin validate --json`、`bin/dhpk distribution cursor-plugin validate --json`、`dhpk-install agent-plugin status --strict` |
-| AGY native plugin（`agy-plugin`） | `bin/dhpk distribution build agy-plugin` + `node scripts/ci/install-agy-plugin.js install --source dist/on-demand/dhpk-agy --json` | `--source <package>`（建置產物或 staging 目錄）；canonical target 為 `~/.gemini/antigravity-cli/plugins/dhpk/` | 舊版 `$HOME/.gemini/config/plugins/dhpk/` 需明確執行 `install-agy-plugin.js migrate`；`FOREIGN_CHECKOUT` 與 `AMBIGUOUS_TARGETS` fail closed | `bin/dhpk distribution agy-plugin validate --json`、`node scripts/ci/install-agy-plugin.js status --json`、`dhpk-install agy-plugin status --strict` |
+| AGY native plugin（`agy-plugin`） | `bin/dhpk distribution build agy-plugin` + `node scripts/ci/install-agy-plugin.js install --source dist/on-demand/dhpk-agy --json` | `--source <package>`（建置產物或 staging 目錄）；canonical target 為 `~/.gemini/config/plugins/dhpk/`（AGY 1.5.32 實測） | 舊版 `$HOME/.gemini/antigravity-cli/plugins/dhpk/`（AGY 1.4.12 實測）需明確執行 `install-agy-plugin.js migrate`；`FOREIGN_CHECKOUT` 與 `AMBIGUOUS_TARGETS` fail closed | `bin/dhpk distribution agy-plugin validate --json`、`node scripts/ci/install-agy-plugin.js status --json`、`dhpk-install agy-plugin status --strict` |
 | 跨 Host 診斷與復原 | `dhpk-install status --all`、`dhpk-install --recover`、`node scripts/ci/check-duplicate-discovery.js`、`node scripts/release/release-rehearsal.js` | 所屬 checkout／套件根目錄（`scripts/lib/package-root.js`）；Install History 使用 `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | 不可傳入裸 `codex` 給 `dhpk-install`（exit 64）；請改用 `codex-sync` 或 `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
 <a id="dhpk-installer-root-contract"></a>
@@ -86,7 +86,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Cursor Plugin（native） | 支援 `.cursor-plugin/plugin.json` 的 Cursor plugin loader；記錄 Cursor version；shared portable skills 另安裝 standard `dhpk-agent` package；最低版本尚未建立 | Cursor 支援的 desktop OS；local path 為 `~/.cursor/plugins/local/` | Cursor reload/UI、local filesystem、無 secret 的 variable 設定；以 Agent provenance 比對 shared IDs | reload 後觀察每個 selected native component 與 hook 行為；只有明確 matrix overlay 才能有 Cursor `skills/` |
 | Cursor project-local sync | Cursor project-local loader；schema-v3 receipt；最低 Cursor version 尚未建立 | Linux、macOS 或 WSL POSIX shell，從 project root 執行 | `bash`、`git`、Node.js（Cursor installer 以 Node.js 執行） | 執行 installer、檢查 `.cursor/.dhpk-installed.json`，並執行列出的 installer 測試；缺少 live Cursor client 不得視為 runtime `PASS` |
 | Cursor CLI launch-scoped probe | `cursor-agent` 在 `PATH`；記錄 `cursor-agent --version`；使用 `cursor-agent login` 驗證；最低版本尚未建立 | Linux、macOS 或 WSL POSIX shell | `cursor-agent`、`--plugin-dir`、已登入 Cursor session，以及 Linux 上已驗證的 bubblewrap；Node.js 僅供 package validation | Experimental/conditional：先執行 `cursor-agent status` 再做 read-only probe；未登入為 `BLOCKED`、缺 CLI／sandbox 為 `UNAVAILABLE`／`BLOCKED`，discovery 另行記錄；只提供 API key 不接受 |
-| AGY native plugin | `agy` version 與 AGY model/tool enum 尚未鎖定；可用時記錄 `agy --version`；已觀察 AGY 1.2.2 可從 canonical path 載入 | Linux、macOS 或 WSL POSIX shell；install root 為 user scope | Node.js、`git`、generated package，以及 optional `agy` CLI | 先做 structural validation；`agy plugins list` 只列 import，隔離 HOME 的 `agy agents` 才是 native load；未執行適用且明確請求的 native probe 時，runtime 保持 `NOT_RUN` |
+| AGY native plugin | `agy` version 與 AGY model/tool enum 尚未鎖定；可用時記錄 `agy --version`；已觀察 AGY 1.5.32 從 canonical path `~/.gemini/config/plugins/dhpk/` 載入，AGY 1.4.12 從 legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` 載入 | Linux、macOS 或 WSL POSIX shell；install root 為 user scope | Node.js、`git`、generated package，以及 optional `agy` CLI | 先做 structural validation；`agy plugins list` 只列 import，隔離 HOME 的 `agy agents` 才是 native load；未執行適用且明確請求的 native probe 時，runtime 保持 `NOT_RUN` |
 
 Claude Bash gate 需要 `python3`；缺少時 gate 以 exit 2 阻擋。範圍與受控擷取見
 [credential read 保護](./hook-extension.zh-TW.md#credential-read-保護)。
@@ -604,7 +604,7 @@ Directory submission 在 checkout 外建置。Agent、Cursor 與 AGY package 改
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.97.0 --json
+bin/dhpk distribution build agy-plugin --version=0.98.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1419,15 +1419,19 @@ node scripts/ci/install-agy-plugin.js install \
 
 ### AGY install-path contract
 
-path contract 版本固定在 `manifests/distribution-inventory.json`。AGY 1.2.x
-的 canonical path 是 `$HOME/.gemini/antigravity-cli/plugins/dhpk/`；較早的
-`$HOME/.gemini/config/plugins/dhpk/` 仍保留為 legacy candidate，供唯讀偵測與
-明確 migration 使用。實測 AGY 1.2.2 可從兩種 layout 載入 agents，因此不會
-靜默丟棄 legacy path，但新的預設安裝一律使用 canonical path。
+path contract 版本固定在 `manifests/distribution-inventory.json`，並記錄每條路徑的實測 AGY 版本。
+AGY 1.5.32 實測的 canonical path 是 `$HOME/.gemini/config/plugins/dhpk/`；較早的
+`$HOME/.gemini/antigravity-cli/plugins/dhpk/`（AGY 1.4.12 實測）仍保留為 legacy candidate，供唯讀偵測與
+明確 migration 使用。新的預設安裝一律使用 canonical path。仍留在 legacy path 的
+receipt-owned 安裝回報 `DRIFT`（`LEGACY_MIGRATED_LINK`）。
+
+證據（agy 1.5.32）：`agy plugin list` 列出安裝於
+`~/.gemini/config/plugins/dhpk/` 的 receipt-owned 套件，新 session 會從該目錄載入 dhpk skills。
+同一批檔案放在 `~/.gemini/antigravity-cli/plugins/dhpk/` 則不會被載入。
 
 證據（agy 1.4.12，2026-11-01 探測）：`agy agents` 列出當時以 receipt-owned 方式安裝於
 `~/.gemini/antigravity-cli/plugins/dhpk/` 的全部 agent（該安裝早於 `qa-executor` 與 `docs-writer`），而 `agy plugin list`
-回傳 `[]`（receipt-owned 安裝的預期結果）。宣告 `model: flash_lite` 的 agent
+回傳 `[]`。這個空清單描述的是 AGY 1.4.12 的 agent discovery，不是 AGY 1.5.32 的 skill 載入。宣告 `model: flash_lite` 的 agent
 在 runtime 成功執行，儘管 vendor subagent 頁面只列出 `inherit`、`flash`、`pro`。
 宣告 MCP tool 但其 server 未在 agy 註冊的 agent 會無法啟動，因此產生的 package
 會移除所有 server 未在 package 內宣告的 MCP tool。
@@ -1457,7 +1461,7 @@ node scripts/ci/install-agy-plugin.js migrate \
 Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.97.0 --json
+bin/dhpk distribution build agy-plugin --version=0.98.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

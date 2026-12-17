@@ -31,7 +31,10 @@ const {
   serializePortableSkillMetadata,
   validatePortableSkillMetadata,
 } = require('./portable-skill-metadata');
-const { createTraversalBudget, readDirectoryEntries, lstatOrNull } = require('./bounded-filesystem');
+const {
+  createTraversalBudget, readDirectoryEntries, lstatOrNull, classifyClaudeSkillsLink,
+} = require('./bounded-filesystem');
+const { gitTrackingOfSkillsLink } = require('./bounded-child-process');
 const journalCore = require('./projection-journal');
 const { LEGACY_JOURNAL_RECOVERY_RELEASE } = journalCore;
 
@@ -65,7 +68,6 @@ const {
   validateReceiptBindingState,
   validateReceiptBindings: validateHostReceiptBindings,
 } = require('./shared-projection-bindings');
-
 const PROJECT_RECEIPT_SCHEMA = 'dhpk.project-agent-projection-receipt.v3';
 const PREVIOUS_PROJECT_RECEIPT_SCHEMA = 'dhpk.project-agent-projection-receipt.v2';
 const LEGACY_PROJECT_RECEIPT_SCHEMA = 'dhpk.project-agent-projection-receipt.v1';
@@ -230,7 +232,7 @@ function bindingTargetIn(roots, binding, label = 'projection binding', { allowCl
   return { destination, target, resolvedTarget };
 }
 
-function normalizeBindingPaths(bindingPaths, roots, label = 'project projection binding paths', { allowClaudeRoot = false } = {}) {
+function normalizeBindingPaths(bindingPaths, roots, label = 'project projection binding paths', { allowClaudeRoot = false, skipBindingPrefix = null } = {}) {
   if (bindingPaths === undefined || bindingPaths === null) return {};
   if (!bindingPaths || typeof bindingPaths !== 'object' || Array.isArray(bindingPaths)) {
     throw fail('INVALID_RECEIPT', `${label} must be an object`);
@@ -246,7 +248,14 @@ function normalizeBindingPaths(bindingPaths, roots, label = 'project projection 
         throw fail('INVALID_RECEIPT', `${label} for '${hostId}' contains an invalid entry`);
       }
       const value = { path: entry.path, target: entry.target };
-      bindingTargetIn(roots, { ...value, hostId }, `${label} '${hostId}'`, { allowClaudeRoot });
+      const skipped = typeof skipBindingPrefix === 'string'
+        && (value.path === skipBindingPrefix || value.path.startsWith(`${skipBindingPrefix}/`));
+      if (skipped) {
+        assertSafeRelative(value.path, `${label} '${hostId}'`);
+        assertSafeLinkTarget(value.target, `${label} '${hostId}' target`);
+      } else {
+        bindingTargetIn(roots, { ...value, hostId }, `${label} '${hostId}'`, { allowClaudeRoot });
+      }
       if (seen.has(value.path)) throw fail('INVALID_RECEIPT', `${label} contains a duplicate path: ${value.path}`, { paths: [value.path] });
       seen.add(value.path);
       return value;
@@ -263,7 +272,7 @@ function flattenBindingPaths(bindingPaths) {
   })));
 }
 
-function validateReceiptBindings(receipt, roots, { allowLegacyClaudeDiscovery = false } = {}) {
+function validateReceiptBindings(receipt, roots, { allowLegacyClaudeDiscovery = false, skipBindingPrefix = null } = {}) {
   try {
     validateLegacyUnboundFlag(receipt);
   } catch (error) {
@@ -271,6 +280,7 @@ function validateReceiptBindings(receipt, roots, { allowLegacyClaudeDiscovery = 
   }
   const bindingPaths = normalizeBindingPaths(receipt.bindingPaths || {}, roots, 'project projection binding paths', {
     allowClaudeRoot: receipt.schema === PROJECT_RECEIPT_SCHEMA,
+    skipBindingPrefix,
   });
   let legacyUnbound;
   try {
@@ -1276,41 +1286,163 @@ function adoptLegacyManifest(roots) {
   return adopted;
 }
 
-function validateManagedFiles(roots, receipt, { requireBindings = true } = {}) {
-  const managedRoots = [{
-    root: roots.managedRoot,
+function managedContentSets(receipt) {
+  const sets = [{
+    root: 'managedRoot',
     paths: receipt.managedPaths,
     fingerprints: receipt.generatedFingerprints,
     label: 'managed',
   }];
   if (receipt.schema === PROJECT_RECEIPT_SCHEMA) {
-    managedRoots.push({
-      root: roots.claudeManagedRoot,
+    sets.push({
+      root: 'claudeManagedRoot',
       paths: receipt.claudeManagedPaths,
       fingerprints: receipt.claudeGeneratedFingerprints,
       label: 'Claude managed',
     });
   }
-  for (const managed of managedRoots) for (const relative of managed.paths.slice().sort()) {
-    const target = pathIn(managed.root, relative, `receipt-owned ${managed.label} path`);
-    const stat = lstatOrNull(target);
-    if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
-      throw fail('MANAGED_CONTENT_MISSING', `receipt-owned ${managed.label} file is missing or unsafe: ${relative}; expected SHA-256: ${managed.fingerprints[relative]}; restore a physical backup matching the current receipt fingerprints before retrying; --repair and --rollback do not restore missing current-receipt content; see docs/platform-installation.md#recover-receipt-owned-shared-skills`, { paths: [relative] });
-    }
-    const actual = sha256Hex(fs.readFileSync(target));
-    if (actual !== managed.fingerprints[relative]) throw fail('MANAGED_CONTENT_CHANGED', `receipt-owned ${managed.label} file was modified or fingerprint drifted: ${relative}; expected SHA-256: ${managed.fingerprints[relative]}; preserve the modified content and obtain a physical backup matching the current receipt fingerprints; see docs/platform-installation.md#recover-receipt-owned-shared-skills`, { paths: [relative] });
-    if (receipt.schema === PROJECT_RECEIPT_SCHEMA
-      && managed.label === 'managed'
-      && path.posix.basename(relative) === 'SKILL.md') {
-      const metadata = validatePortableSkillMetadata(fs.readFileSync(target, 'utf8'));
-      if (!metadata.ok) {
-        throw fail('INVALID_PORTABLE_METADATA', `${relative} has invalid portable metadata: ${metadata.errors.join('; ')}`, { paths: [relative] });
-      }
+  return sets;
+}
+
+function assertManagedContentShape(managed) {
+  if (!Array.isArray(managed.paths) || !managed.fingerprints || typeof managed.fingerprints !== 'object' || Array.isArray(managed.fingerprints)) {
+    throw fail('INVALID_RECEIPT', `project projection receipt is missing ${managed.label} paths or fingerprints`);
+  }
+}
+
+function eachManagedFile(receipt, visit) {
+  for (const managed of managedContentSets(receipt)) {
+    assertManagedContentShape(managed);
+    for (const relative of managed.paths.slice().sort()) visit(managed, relative);
+  }
+}
+
+function displayManagedPath(roots, managed, relative) {
+  const root = managed.root === 'claudeManagedRoot' ? roots.claudeManagedRootRelative : roots.config.managed_root;
+  return `${root}/${relative}`;
+}
+
+function managedFileError(code, label, relative, expected) {
+  if (code === 'MANAGED_CONTENT_CHANGED') {
+    return fail(code, `receipt-owned ${label} file was modified or fingerprint drifted: ${relative}; expected SHA-256: ${expected}; preserve the modified content and obtain a physical backup matching the current receipt fingerprints; see docs/platform-installation.md#recover-receipt-owned-shared-skills`, { paths: [relative] });
+  }
+  return fail(code, `receipt-owned ${label} file is missing or unsafe: ${relative}; expected SHA-256: ${expected}; restore a physical backup matching the current receipt fingerprints before retrying; --repair and --rollback do not restore missing current-receipt content; see docs/platform-installation.md#recover-receipt-owned-shared-skills`, { paths: [relative] });
+}
+
+// A regular file only. O_NOFOLLOW refuses a symlink that appears at the final
+// component, so receipt inspection never reads the symlink target.
+function readManagedFileBytes(target) {
+  const stat = lstatOrNull(target);
+  if (!stat || stat.isSymbolicLink() || !stat.isFile()) return null;
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+  let fd;
+  try {
+    fd = fs.openSync(target, flags);
+  } catch (error) {
+    if (error && ['ENOENT', 'EACCES', 'EPERM', 'ELOOP', 'ENOTDIR'].includes(error.code)) return null;
+    throw error;
+  }
+  try {
+    if (!fs.fstatSync(fd).isFile()) return null;
+    return fs.readFileSync(fd);
+  } catch (error) {
+    if (error && ['ENOENT', 'EACCES', 'EPERM', 'EISDIR'].includes(error.code)) return null;
+    throw error;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function checkOneManagedFile(roots, receipt, managed, relative) {
+  const target = pathIn(roots[managed.root], relative, `receipt-owned ${managed.label} path`);
+  const bytes = readManagedFileBytes(target);
+  const expected = managed.fingerprints[relative];
+  if (bytes === null) throw managedFileError('MANAGED_CONTENT_MISSING', managed.label, relative, expected);
+  if (sha256Hex(bytes) !== expected) throw managedFileError('MANAGED_CONTENT_CHANGED', managed.label, relative, expected);
+  if (receipt.schema === PROJECT_RECEIPT_SCHEMA
+    && managed.label === 'managed'
+    && path.posix.basename(relative) === 'SKILL.md') {
+    const metadata = validatePortableSkillMetadata(bytes.toString('utf8'));
+    if (!metadata.ok) {
+      throw fail('INVALID_PORTABLE_METADATA', `${relative} has invalid portable metadata: ${metadata.errors.join('; ')}`, { paths: [relative] });
     }
   }
+}
+
+function withCollectedPaths(first, errors) {
+  const paths = [];
+  for (const error of errors) {
+    if (!error || error.projectionCode !== first.projectionCode) continue;
+    const listed = Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths : [];
+    for (const item of listed) if (typeof item === 'string' && !paths.includes(item)) paths.push(item);
+  }
+  if (paths.length > 0) {
+    first.projectionDetails = { ...(first.projectionDetails || {}), paths };
+  }
+  return first;
+}
+
+function managedContentKind(code) {
+  if (code === 'MANAGED_CONTENT_MISSING') return 'managed-content-missing';
+  if (code === 'MANAGED_CONTENT_CHANGED') return 'managed-content-changed';
+  return 'managed-content-other';
+}
+
+function collectManagedContentFindings(roots, receipt, receiptPath) {
+  const groups = new Map();
+  const remember = (code, affected, message) => {
+    let group = groups.get(code);
+    if (!group) {
+      group = { code, paths: [], message };
+      groups.set(code, group);
+    }
+    if (!group.paths.includes(affected)) group.paths.push(affected);
+  };
+  try {
+    eachManagedFile(receipt, (managed, relative) => {
+      const affected = displayManagedPath(roots, managed, relative);
+      try {
+        checkOneManagedFile(roots, receipt, managed, relative);
+      } catch (error) {
+        const code = error && error.projectionCode;
+        const reported = code === 'UNSAFE_PATH' || code === 'PATH_ESCAPE' || !code
+          ? 'MANAGED_CONTENT_MISSING'
+          : code;
+        remember(reported, affected, error && error.message ? error.message : 'receipt-owned file could not be read');
+      }
+    });
+  } catch (error) {
+    return [{
+      kind: 'receipt-unreadable',
+      code: error.projectionCode || 'INVALID_RECEIPT',
+      path: receiptPath,
+      message: error.message,
+    }];
+  }
+  return [...groups.values()].map((group) => ({
+    kind: managedContentKind(group.code),
+    code: group.code,
+    path: group.paths[0],
+    paths: group.paths,
+    message: group.message,
+  }));
+}
+
+function validateManagedFiles(roots, receipt, { requireBindings = true, skipBindingPrefix = null } = {}) {
+  const errors = [];
+  eachManagedFile(receipt, (managed, relative) => {
+    try {
+      checkOneManagedFile(roots, receipt, managed, relative);
+    } catch (error) {
+      errors.push(error);
+    }
+  });
+  if (errors.length > 0) throw withCollectedPaths(errors[0], errors);
   for (const binding of flattenBindingPaths(normalizeBindingPaths(receipt.bindingPaths || {}, roots, 'project projection binding paths', {
     allowClaudeRoot: receipt.schema === PROJECT_RECEIPT_SCHEMA,
+    skipBindingPrefix,
   }))) {
+    if (skipBindingPrefix && (binding.path === skipBindingPrefix || binding.path.startsWith(`${skipBindingPrefix}/`))) continue;
     const resolved = bindingTargetIn(roots, binding, `receipt-owned ${binding.hostId} binding`, {
       allowClaudeRoot: receipt.schema === PROJECT_RECEIPT_SCHEMA,
     });
@@ -1562,6 +1694,10 @@ function cleanupEffects(roots, journal) {
   return trees.length > 0 ? [{ kind: 'remove', args: { paths: trees, mode: 'tree' } }] : [];
 }
 
+const DIRECTORY_ALIAS_BACKUP_PREFIX = '.dhpk-duplicate-remediation-directory-';
+const SKILL_WALK_MAX_DEPTH = 8;
+const SKILL_WALK_MAX_FILES = 500;
+
 const TRANSIENT_NAME_PATTERNS = Object.freeze({
   backupName: /^\.dhpk-(?:projection-backup|duplicate-remediation)-[a-z0-9-]+$/i,
   stageName: /^\.dhpk-projection-(?:artifact|rollback-candidate)-[a-z0-9-]+$/i,
@@ -1580,9 +1716,16 @@ function effectScope(roots, journal) {
   // snapshot root and the transient directories including themselves.
   const managedRoots = [roots.managedRoot, roots.claudeManagedRoot];
   const wholeRoots = [path.join(roots.agentsRoot, '.dhpk-projection-rollback'), ...transient];
+  // Directory-alias conversion swaps the `.claude/skills` symlink itself.
+  // Owning that exact path (never its children) lets the two renames move a
+  // directory. Per-binding withdrawal keeps moving only child symlinks.
+  const swapsDirectoryAlias = typeof journal.backupName === 'string'
+    && journal.backupName.startsWith(DIRECTORY_ALIAS_BACKUP_PREFIX);
+  const claudeSkillsPath = path.resolve(roots.projectRoot, '.claude', 'skills');
   return {
     transient: new Set(transient),
     isOwned: (absolute) => absolute === roots.receiptPath
+      || (swapsDirectoryAlias && path.resolve(absolute) === claudeSkillsPath)
       || managedRoots.some((root) => absolute !== root && isInside(root, absolute))
       || wholeRoots.some((root) => isInside(root, absolute)),
   };
@@ -1706,7 +1849,9 @@ function inspectProjectProjectionBoundaries(options = {}) {
   }
   if (!ACCEPTED_GENERATOR_VERSIONS.includes(receipt.generatorVersion)) {
     findings.push({ kind: 'receipt-generator-superseded', code: 'INVALID_RECEIPT', path: receiptPath, ...versions, message: `project projection receipt must use generator ${GENERATOR_VERSION}` });
+    return findings;
   }
+  findings.push(...collectManagedContentFindings(roots, receipt, receiptPath));
   return findings;
 }
 
@@ -2712,6 +2857,215 @@ function inspectHostBindingReceipt(options = {}) {
   }
 }
 
+function isSkillDirectory(directory) {
+  const stat = lstatOrNull(directory);
+  if (!stat) return false;
+  if (stat.isSymbolicLink()) {
+    let followed;
+    try {
+      followed = fs.statSync(directory);
+    } catch (_) {
+      return false;
+    }
+    if (!followed.isDirectory()) return false;
+  } else if (!stat.isDirectory()) return false;
+  const skill = lstatOrNull(path.join(directory, 'SKILL.md'));
+  return Boolean(skill && (skill.isFile() || skill.isSymbolicLink()));
+}
+
+function listSkillLeaves(directory) {
+  const leaves = [];
+  const walk = (current, relative, depth) => {
+    if (depth > SKILL_WALK_MAX_DEPTH || leaves.length > SKILL_WALK_MAX_FILES) {
+      leaves.exceeded = true;
+      return;
+    }
+    let entries;
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true });
+    } catch (error) {
+      if (error && (error.code === 'EACCES' || error.code === 'EPERM')) {
+        throw fail('SKILLS_LINK_UNREADABLE', `skill directory cannot be read: ${relative || directory}`, { paths: [directory] });
+      }
+      throw error.projectionCode ? error : fail('INVALID_SKILLS_LINK', `skill directory cannot be read: ${error.message}`, { paths: [directory] });
+    }
+    for (const entry of entries) {
+      const childRelative = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) {
+        leaves.push(childRelative);
+        continue;
+      }
+      if (entry.isDirectory()) walk(path.join(current, entry.name), childRelative, depth + 1);
+      else leaves.push(childRelative);
+      if (leaves.length > SKILL_WALK_MAX_FILES) leaves.exceeded = true;
+      if (leaves.exceeded) return;
+    }
+  };
+  walk(directory, '', 0);
+  return leaves;
+}
+
+function directoryAliasReceipt(roots) {
+  if (readTransactionJournal(roots)) {
+    throw fail('PENDING_PROJECTION_JOURNAL', 'project projection has a pending journal; run `dhpk-install --recover` before Claude duplicate remediation');
+  }
+  if (!lstatOrNull(roots.receiptPath)) throw fail('MISSING_RECEIPT', 'project projection receipt is missing');
+  let receiptBytes;
+  try {
+    receiptBytes = readPhysicalFile(roots.receiptPath, 'project projection receipt');
+  } catch (error) {
+    throw error.projectionCode ? error : fail('INVALID_RECEIPT', `project projection receipt is invalid: ${error.message}`);
+  }
+  let receipt;
+  try {
+    receipt = validateReceipt(JSON.parse(receiptBytes.toString('utf8')), roots, {
+      skipBindingPrefix: CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT,
+    });
+  } catch (error) {
+    throw error.projectionCode ? error : fail('INVALID_RECEIPT', `project projection receipt is invalid: ${error.message}`);
+  }
+  if (!receipt) throw fail('MISSING_RECEIPT', 'project projection receipt is missing');
+  validateManagedFiles(roots, receipt, { skipBindingPrefix: CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT });
+  return receipt;
+}
+
+function classifyDirectorySkill(skill, receipt, providedIds) {
+  const entry = (receipt.entries || []).find((candidate) => candidate && candidate.name === skill.name);
+  const base = { name: skill.name, path: `${CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT}/${skill.name}` };
+  if (!entry) return { retain: true, ...base, stableId: null, reason: 'project-owned' };
+  if (!providedIds.has(entry.stableId)) return { retain: true, ...base, stableId: entry.stableId, reason: 'receipt-owned' };
+  const known = new Set(entry.generatedPaths || []);
+  const leaves = listSkillLeaves(skill.dir);
+  const unknown = leaves.exceeded || leaves.some((relative) => !known.has(`${skill.name}/${relative}`));
+  if (unknown) return { retain: true, ...base, stableId: entry.stableId, reason: 'unknown-files' };
+  return { retain: false, ...base, stableId: entry.stableId };
+}
+
+function planClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision = null, env = process.env } = {}) {
+  const link = classifyClaudeSkillsLink(projectRoot);
+  if (link.kind === 'broken') throw fail('INVALID_SKILLS_LINK', '.claude/skills is a broken symlink');
+  if (link.kind === 'outside') throw fail('PATH_ESCAPE', '.claude/skills resolves outside the project', { paths: [link.path] });
+  if (link.kind === 'unreadable') throw fail('SKILLS_LINK_UNREADABLE', '.claude/skills cannot be read', { paths: [link.path] });
+  if (link.kind !== 'alias') return { mode: 'not-alias', link };
+  if (!pluginProvision || pluginProvision.status !== 'ENABLED' || !Array.isArray(pluginProvision.providedIdentities)) {
+    throw fail('CLAUDE_PLUGIN_STATE_UNKNOWN', 'Claude plugin state is not an enabled dhpk@dhpk catalog');
+  }
+  const roots = operationRoots({ projectRoot });
+  const receipt = directoryAliasReceipt(roots);
+  const providedIds = new Set(pluginProvision.providedIdentities
+    .filter((identity) => identity && typeof identity.stableId === 'string')
+    .map((identity) => identity.stableId));
+  let names;
+  try {
+    names = fs.readdirSync(link.real, { withFileTypes: true });
+  } catch (error) {
+    if (error && (error.code === 'EACCES' || error.code === 'EPERM')) {
+      throw fail('SKILLS_LINK_UNREADABLE', '.agents/skills cannot be read', { paths: [link.real] });
+    }
+    throw fail('INVALID_SKILLS_LINK', `.agents/skills cannot be read: ${error.message}`, { paths: [link.real] });
+  }
+  const excluded = [];
+  const retained = [];
+  for (const entry of names.sort((left, right) => left.name.localeCompare(right.name))) {
+    if (entry.name.startsWith('.') || !SAFE_NAME.test(entry.name)) continue;
+    const dir = path.join(link.real, entry.name);
+    if (!isSkillDirectory(dir)) continue;
+    const decision = classifyDirectorySkill({ name: entry.name, dir }, receipt, providedIds);
+    if (decision.retain) retained.push({ stableId: decision.stableId, name: decision.name, path: decision.path, reason: decision.reason });
+    else excluded.push({ stableId: decision.stableId, name: decision.name, path: decision.path });
+  }
+  const tracking = gitTrackingOfSkillsLink(roots.projectRoot, env);
+  return {
+    mode: 'alias', roots, receipt, link, tracking, excluded, retained, projectRoot: roots.projectRoot,
+  };
+}
+
+function directoryConversionReport(plan, state) {
+  return {
+    ok: true,
+    state,
+    mode: 'directory-symlink',
+    tracked: plan.tracking.state === 'tracked',
+    requiresOptIn: state !== 'UPDATED' && plan.tracking.state === 'tracked',
+    tracking: plan.tracking.state,
+    excluded: plan.excluded,
+    retained: plan.retained,
+    projectRoot: plan.projectRoot,
+  };
+}
+
+function previewClaudeSkillsDirectoryConversion(options = {}) {
+  const plan = planClaudeSkillsDirectoryConversion(options);
+  if (plan.mode !== 'alias') return { ok: true, mode: 'not-alias', link: plan.link, projectRoot: options.projectRoot || null };
+  return directoryConversionReport(plan, 'PREVIEW');
+}
+
+// Build the replacement inside this transaction's backup, then swap it in
+// with two separate renames. One effectBatch plans both renames before either
+// runs, and recovery then reports RECOVERY_CONFLICT. Recording the new links
+// under `.claude/skills` while that path is still a symlink is refused because
+// an ancestor is a symlink.
+function applyClaudeSkillsDirectoryConversion({
+  projectRoot, pluginProvision = null, replaceTrackedSymlink = false, afterStep = null, env = process.env,
+} = {}) {
+  const plan = planClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision, env });
+  if (plan.mode !== 'alias') return { ok: true, state: 'UNCHANGED', mode: 'not-alias', projectRoot };
+  if (plan.tracking.state === 'unknown') {
+    throw fail('GIT_TRACKING_UNKNOWN', 'git could not tell whether .claude/skills is tracked; the symlink was not changed');
+  }
+  if (plan.tracking.state === 'tracked' && replaceTrackedSymlink !== true) {
+    throw fail('TRACKED_SYMLINK_REQUIRES_OPT_IN', '.claude/skills is tracked by git; pass --replace-tracked-symlink to replace it');
+  }
+  const { roots, link, retained } = plan;
+  const token = transactionToken();
+  const backupName = `${DIRECTORY_ALIAS_BACKUP_PREFIX}${token}`;
+  const backup = path.join(roots.agentsRoot, backupName);
+  const replacement = path.join(backup, 'replacement');
+  const original = path.join(backup, 'original-link');
+  const skillsPath = path.join(roots.projectRoot, '.claude', 'skills');
+  const tx = beginTransaction(roots, {
+    phase: 'prepared', backupName, rollbackStageName: '.none', stageName: '.none',
+  }, afterStep);
+  let published = false;
+  const renameEffect = (fromAbs, toAbs, check) => {
+    const from = effectRelative(roots, fromAbs);
+    const to = effectRelative(roots, toAbs);
+    tx.effect('rename', { from, to }, { kind: 'rename', args: { from: to, to: from } }, () => {
+      check();
+      journalCore.applyEffect(roots.projectRoot, { kind: 'rename', args: { from, to } }, { forward: true });
+    });
+  };
+  try {
+    recordTransientDirectory(tx, backup);
+    fs.mkdirSync(replacement);
+    for (const skill of retained) {
+      const target = path.posix.relative('.claude/skills', `.agents/skills/${skill.name}`);
+      if (!safeLinkTarget(target)) throw fail('UNSAFE_PATH', `unsafe skill link target: ${target}`, { paths: [skill.path] });
+      fs.symlinkSync(target, path.join(replacement, skill.name));
+    }
+    tx.setPhase('publishing');
+    renameEffect(skillsPath, original, () => {
+      const stat = lstatOrNull(skillsPath);
+      if (!stat || !stat.isSymbolicLink() || fs.readlinkSync(skillsPath) !== link.readlink) {
+        throw fail('MANAGED_CONTENT_CHANGED', '.claude/skills changed before conversion', { paths: ['.claude/skills'] });
+      }
+    });
+    renameEffect(replacement, skillsPath, () => {
+      const stat = lstatOrNull(replacement);
+      if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
+        throw fail('MANAGED_CONTENT_CHANGED', 'staged skill directory changed before conversion');
+      }
+    });
+    tx.publish(cleanupEffects(roots, tx.journal));
+    published = true;
+    tx.finish();
+    return directoryConversionReport(plan, 'UPDATED');
+  } catch (error) {
+    if (!published && !isSimulatedCrash(error)) tx.rollBack();
+    throw error;
+  }
+}
+
 // Withdraw only already-published Claude links whose stable identities are
 // supplied by an enabled package plugin.  This is intentionally narrower than
 // a projection update: the duplicate-remediation command must not rebuild
@@ -3032,6 +3386,8 @@ module.exports = {
   planClaudePluginBindings,
   previewClaudePluginBindingWithdrawal,
   withdrawClaudePluginBindings,
+  previewClaudeSkillsDirectoryConversion,
+  applyClaudeSkillsDirectoryConversion,
   inspectProjectProjectionBoundaries,
   // Test seams for the effect journal; not part of the installer contract.
   __testing: { SimulatedCrash },

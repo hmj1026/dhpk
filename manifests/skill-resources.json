@@ -46,28 +46,8 @@
         "destination": "references/execution-bundle/skills/flow-guide/references/invocation-precedence.md"
       },
       {
-        "source": "skills/flow-guide/references/invocation-classification.md",
-        "destination": "references/execution-bundle/skills/flow-guide/references/invocation-classification.md"
-      },
-      {
         "source": "skills/flow-guide/references/implementation-dispatch.md",
         "destination": "references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md"
-      },
-      {
-        "source": "skills/flow-guide/references/premise-verification.md",
-        "destination": "references/execution-bundle/skills/flow-guide/references/premise-verification.md"
-      },
-      {
-        "source": "skills/flow-guide/references/deterministic-first.md",
-        "destination": "references/execution-bundle/skills/flow-guide/references/deterministic-first.md"
-      },
-      {
-        "source": "skills/flow-guide/references/testing-policy.md",
-        "destination": "references/execution-bundle/skills/flow-guide/references/testing-policy.md"
-      },
-      {
-        "source": "skills/flow-guide/references/component-addition-policy.md",
-        "destination": "references/execution-bundle/skills/flow-guide/references/component-addition-policy.md"
       },
       {
         "source": "scripts/fast-worker-selector.js",

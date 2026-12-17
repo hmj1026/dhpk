@@ -994,4 +994,164 @@ test('dhpk-install --recover reports the active journal of the recorded killed u
   assert.strictEqual(snapshotTree(scratch), before, 'the refused recovery changes nothing');
 }));
 
+function runDhpkInstall(project, args, home) {
+  return spawnSync(process.execPath, [DHPK_INSTALL, ...args], {
+    cwd: project,
+    encoding: 'utf8',
+    timeout: 120000,
+    env: {
+      ...process.env,
+      HOME: home,
+      CODEX_HOME: path.join(home, '.codex'),
+      XDG_STATE_HOME: path.join(home, 'xdg-state'),
+      PATH: '/usr/bin:/bin',
+    },
+  });
+}
+
+function parseInstallJson(result, label) {
+  try {
+    return JSON.parse(result.stdout);
+  } catch (error) {
+    assert.fail(`${label}: expected JSON stdout (${error.message})\nstatus=${result.status}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+  }
+  return null;
+}
+
+function ownedSkill(project) {
+  const receipt = readJson(project, '.agents', '.dhpk-installed.json');
+  const relative = receipt.managedPaths.filter((item) => item.endsWith('/SKILL.md')).sort()[0];
+  assert.ok(relative, 'install must record a receipt-owned skill');
+  const skillName = relative.split('/')[0];
+  return {
+    relative,
+    skillName,
+    display: `.agents/skills/${relative}`,
+    file: path.join(project, '.agents', 'skills', relative),
+    dir: path.join(project, '.agents', 'skills', skillName),
+    displays: receipt.managedPaths
+      .filter((item) => item === skillName || item.startsWith(`${skillName}/`))
+      .map((item) => `.agents/skills/${item}`),
+  };
+}
+
+function pathsOf(report) {
+  const collected = [];
+  const visit = (value) => {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+      return;
+    }
+    if (Array.isArray(value.affectedPaths)) collected.push(...value.affectedPaths);
+    if (Array.isArray(value.paths)) collected.push(...value.paths);
+    for (const child of Object.values(value)) visit(child);
+  };
+  visit(report);
+  return collected;
+}
+
+function assertNamesPath(report, relative, label) {
+  assert.ok(pathsOf(report).some((item) => item === relative || item.endsWith(`/${relative}`)),
+    `${label}: affected paths must name ${relative}\n${JSON.stringify(pathsOf(report))}`);
+}
+
+test('status, plan, and verify report missing, changed, and symlinked receipt-owned skills, and update keeps the reason', () => {
+  const project = projectRoot();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-2057-home-'));
+  const outside = path.join(home, 'secret-target');
+  fs.writeFileSync(outside, 'SECRET_TARGET_CONTENT\n');
+  return cleaned([project, home], () => {
+    const install = runDhpkInstall(project, ['codex-sync', 'install', '--project-root', project, '--yes', '--json'], home);
+    assert.strictEqual(install.status, 0, outputOf(install));
+    const skill = ownedSkill(project);
+    const backup = path.join(home, 'skill-backup');
+    fs.cpSync(skill.dir, backup, { recursive: true });
+    const restore = () => {
+      fs.rmSync(skill.dir, { recursive: true, force: true });
+      fs.cpSync(backup, skill.dir, { recursive: true });
+    };
+    const readOnly = (args) => runDhpkInstall(project, args, home);
+
+    const healthyStatus = readOnly(['status', '--all', '--project-root', project, '--offline', '--strict', '--json']);
+    assert.strictEqual(healthyStatus.status, 0, outputOf(healthyStatus));
+    const healthyPlan = readOnly(['codex-sync', 'plan', '--project-root', project, '--json']);
+    assert.strictEqual(healthyPlan.status, 0, outputOf(healthyPlan));
+    assert.strictEqual(parseInstallJson(healthyPlan, 'healthy plan').verdict, 'READY');
+    const healthyVerify = readOnly(['verify', '--project-root', project, '--offline', '--strict', '--json']);
+    assert.strictEqual(healthyVerify.status, 0, outputOf(healthyVerify));
+    assert.strictEqual(parseInstallJson(healthyVerify, 'healthy verify').structural.pass, true);
+    const healthyUpdate = readOnly(['codex-sync', 'update', '--project-root', project, '--yes', '--json']);
+    assert.strictEqual(healthyUpdate.status, 0, outputOf(healthyUpdate));
+    assert.strictEqual(parseInstallJson(healthyUpdate, 'healthy update').verdict, 'INSTALL_PASS');
+
+    fs.rmSync(skill.dir, { recursive: true });
+    const missingStatus = readOnly(['status', '--all', '--project-root', project, '--offline', '--strict', '--json']);
+    assert.notStrictEqual(missingStatus.status, 0, outputOf(missingStatus));
+    const missingStatusReport = parseInstallJson(missingStatus, 'missing status');
+    assert.strictEqual(missingStatusReport.summary.verdict, 'BLOCKED');
+    assert.ok(missingStatusReport.diagnostics.some((item) => item.code === 'MANAGED_CONTENT_MISSING'));
+    for (const display of skill.displays) assert.ok(pathsOf(missingStatusReport).includes(display), JSON.stringify(pathsOf(missingStatusReport)));
+    const missingPlan = readOnly(['codex-sync', 'plan', '--project-root', project, '--json']);
+    assert.notStrictEqual(missingPlan.status, 0, outputOf(missingPlan));
+    const missingPlanReport = parseInstallJson(missingPlan, 'missing plan');
+    assert.strictEqual(missingPlanReport.verdict, 'BLOCKED');
+    assert.ok([].concat(missingPlanReport.reasonCodes || [], missingPlanReport.reasonCode).includes('MANAGED_CONTENT_MISSING'));
+    assertNamesPath(missingPlanReport, skill.relative, 'missing plan');
+    assert.ok(missingPlanReport.remediation.length > 0);
+    const missingVerify = readOnly(['verify', '--project-root', project, '--offline', '--strict', '--json']);
+    assert.notStrictEqual(missingVerify.status, 0, outputOf(missingVerify));
+    const missingVerifyReport = parseInstallJson(missingVerify, 'missing verify');
+    assert.strictEqual(missingVerifyReport.structural.pass, false);
+    assert.ok(missingVerifyReport.structural.reasonCodes.includes('MANAGED_CONTENT_MISSING'));
+    const missingFinding = missingVerifyReport.classified.policyViolations.find((item) => item.code === 'MANAGED_CONTENT_MISSING');
+    assert.ok(missingFinding && missingFinding.affectedPaths.some((item) => item.endsWith(skill.relative)));
+
+    restore();
+    fs.appendFileSync(skill.file, '\n# local edit\n');
+    for (const [label, args] of [
+      ['changed status', ['status', '--all', '--project-root', project, '--offline', '--strict', '--json']],
+      ['changed plan', ['codex-sync', 'plan', '--project-root', project, '--json']],
+      ['changed verify', ['verify', '--project-root', project, '--offline', '--strict', '--json']],
+    ]) {
+      const result = readOnly(args);
+      assert.notStrictEqual(result.status, 0, outputOf(result));
+      const report = parseInstallJson(result, label);
+      assert.ok(JSON.stringify(report).includes('MANAGED_CONTENT_CHANGED'), `${label}\n${result.stdout}`);
+      assertNamesPath(report, skill.relative, label);
+    }
+
+    restore();
+    fs.rmSync(skill.file);
+    fs.symlinkSync(outside, skill.file);
+    for (const [label, args] of [
+      ['symlink status', ['status', '--all', '--project-root', project, '--offline', '--strict', '--json']],
+      ['symlink plan', ['codex-sync', 'plan', '--project-root', project, '--json']],
+      ['symlink verify', ['verify', '--project-root', project, '--offline', '--strict', '--json']],
+    ]) {
+      const result = readOnly(args);
+      assert.notStrictEqual(result.status, 0, outputOf(result));
+      const text = `${result.stdout}\n${result.stderr}`;
+      assert.ok(!text.includes('SECRET_TARGET_CONTENT'), `${label} followed the symlink`);
+      const report = parseInstallJson(result, label);
+      assert.ok(JSON.stringify(report).includes('MANAGED_CONTENT_MISSING'), `${label}\n${result.stdout}`);
+      assertNamesPath(report, skill.relative, label);
+    }
+    assert.ok(fs.lstatSync(skill.file).isSymbolicLink());
+    assert.strictEqual(fs.readFileSync(outside, 'utf8'), 'SECRET_TARGET_CONTENT\n');
+
+    restore();
+    fs.rmSync(skill.dir, { recursive: true });
+    const update = readOnly(['codex-sync', 'update', '--project-root', project, '--yes', '--json']);
+    assert.notStrictEqual(update.status, 0, outputOf(update));
+    const updateReport = parseInstallJson(update, 'missing update');
+    assert.strictEqual(updateReport.verdict, 'BLOCKED');
+    assert.ok(updateReport.reasonCodes.includes('MANAGED_CONTENT_MISSING'), JSON.stringify(updateReport.reasonCodes));
+    assert.ok(!updateReport.reasonCodes.every((code) => code === 'INSTALL_FAILED'));
+    assertNamesPath(updateReport, skill.relative, 'missing update');
+    assert.ok(Array.isArray(updateReport.remediation) && updateReport.remediation.length > 0 && updateReport.remediation[0].summary);
+    assert.strictEqual(fs.existsSync(skill.dir), false);
+  });
+});
+
 run('install-codex-sync-shared');

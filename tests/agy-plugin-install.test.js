@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { materializeAgyPluginPackage, validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const {
   resolveAgyInstallRoot, inspectAgyInstallTargets, observeAgyInstallCandidate, resolveAgyInstallTarget,
@@ -18,8 +19,10 @@ const {
 const COMMIT = 'b'.repeat(40);
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'ci', 'install-agy-plugin.js');
-const CANONICAL = '.gemini/antigravity-cli/plugins/dhpk';
-const LEGACY = '.gemini/config/plugins/dhpk';
+const STATUS_CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
+const SOURCE_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+const CANONICAL = '.gemini/config/plugins/dhpk';
+const LEGACY = '.gemini/antigravity-cli/plugins/dhpk';
 
 const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
 const put = (root, relative, body = '', options) => {
@@ -104,7 +107,7 @@ rt('AGY skill selection rejects module-only IDs even when their path resembles a
 });
 
 test('resolves the documented user AGY install location', () => {
-  assert.strictEqual(resolveAgyInstallRoot('/tmp/demo-home'), '/tmp/demo-home/.gemini/antigravity-cli/plugins/dhpk');
+  assert.strictEqual(resolveAgyInstallRoot('/tmp/demo-home'), '/tmp/demo-home/.gemini/config/plugins/dhpk');
 });
 
 rt('classifies an absent target as canonical and a legacy target without mutating it', (root) => {
@@ -877,26 +880,51 @@ rt('AGY validation rejects plugin.json agents and rules and still requires skill
 
 test('loads the inventory-owned canonical and legacy AGY paths', () => {
   const contract = loadAgyPathContract();
-  assert.strictEqual(contract.canonical_relative, '.gemini/antigravity-cli/plugins/dhpk');
-  assert.deepStrictEqual(contract.legacy_relatives, ['.gemini/config/plugins/dhpk']);
-  assert.strictEqual(resolveAgyConsumerPath(contract), '/home/agy/.gemini/antigravity-cli/plugins/dhpk');
+  assert.strictEqual(contract.canonical_relative, '.gemini/config/plugins/dhpk');
+  assert.deepStrictEqual(contract.legacy_relatives, ['.gemini/antigravity-cli/plugins/dhpk']);
+  assert.deepStrictEqual(contract.observed_agy_versions, {
+    '.gemini/config/plugins/dhpk': '1.5.32',
+    '.gemini/antigravity-cli/plugins/dhpk': '1.4.12',
+  });
+  assert.strictEqual(resolveAgyConsumerPath(contract), '/home/agy/.gemini/config/plugins/dhpk');
 });
 
 test('resolves canonical and legacy paths under an isolated home', () => {
   const paths = resolveAgyInstallPaths('/tmp/agy-home', DEFAULT_PATH_CONTRACT);
-  assert.strictEqual(paths.canonical, '/tmp/agy-home/.gemini/antigravity-cli/plugins/dhpk');
-  assert.deepStrictEqual(paths.legacy, ['/tmp/agy-home/.gemini/config/plugins/dhpk']);
+  assert.strictEqual(paths.canonical, '/tmp/agy-home/.gemini/config/plugins/dhpk');
+  assert.deepStrictEqual(paths.legacy, ['/tmp/agy-home/.gemini/antigravity-cli/plugins/dhpk']);
+  assert.deepStrictEqual(paths.contract.observed_agy_versions, DEFAULT_PATH_CONTRACT.observed_agy_versions);
 });
 
 test('rejects unsafe, duplicate, and incomplete path contracts', () => {
   const cases = [
     { canonical_relative: '/outside/dhpk' },
     { canonical_relative: '../outside/dhpk' },
-    { legacy_relatives: ['.gemini/config/plugins/dhpk', '.gemini/config/plugins/dhpk'] },
-    { legacy_relatives: ['.gemini/antigravity-cli/plugins/dhpk'] },
+    { legacy_relatives: ['.gemini/antigravity-cli/plugins/dhpk', '.gemini/antigravity-cli/plugins/dhpk'] },
+    { legacy_relatives: ['.gemini/config/plugins/dhpk'] },
     { legacy_relatives: [] },
   ];
   for (const override of cases) assert.strictEqual(validateAgyPathContract({ ...DEFAULT_PATH_CONTRACT, ...override }).ok, false);
+});
+
+test('rejects malformed observed AGY version metadata and keeps the field optional', () => {
+  const malformed = [
+    { observed_agy_versions: null },
+    { observed_agy_versions: [] },
+    { observed_agy_versions: '1.5.32' },
+    { observed_agy_versions: { [CANONICAL]: '1.5', [LEGACY]: '1.4.12' } },
+    { observed_agy_versions: { [CANONICAL]: 'v1.5.32', [LEGACY]: '1.4.12' } },
+    { observed_agy_versions: { [CANONICAL]: '1.5.32' } },
+    { observed_agy_versions: { [CANONICAL]: '1.5.32', [LEGACY]: '1.4.12', 'plugins/dhpk': '1.0.0' } },
+  ];
+  for (const override of malformed) {
+    const checked = validateAgyPathContract({ ...DEFAULT_PATH_CONTRACT, ...override });
+    assert.strictEqual(checked.ok, false, JSON.stringify(override));
+    assert.ok(checked.errors.some((error) => /observed_agy_versions|observed AGY version/.test(error)), checked.errors.join('; '));
+  }
+  const withoutVersions = { ...DEFAULT_PATH_CONTRACT };
+  delete withoutVersions.observed_agy_versions;
+  assert.strictEqual(validateAgyPathContract(withoutVersions).ok, true);
 });
 
 test('rejects a non-absolute home and malformed sandbox home', () => {
@@ -916,6 +944,58 @@ const invokeReportForSource = (action, source, target) => {
   return { result, report: JSON.parse(result.stdout) };
 };
 const scratchPackage = (root, name, version, body) => build(root, `${name}-canonical`, `${name}-package`, { body, version }).output;
+
+function statusPackage(root) {
+  const onDemand = path.join(ROOT, 'dist', 'on-demand', 'dhpk-agy');
+  const provenancePath = path.join(onDemand, 'provenance.json');
+  if (fs.existsSync(provenancePath)) {
+    const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
+    if (provenance.sourceVersion === SOURCE_VERSION) return onDemand;
+  }
+  return scratchPackage(root, 'status-source', SOURCE_VERSION, '# Status\n');
+}
+
+function agyPluginStatus(home, project) {
+  return spawnSync(process.execPath, [
+    STATUS_CLI, 'agy-plugin', 'status', '--project-root', project, '--offline', '--strict', '--json',
+  ], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 120000,
+    env: {
+      ...process.env,
+      HOME: home,
+      CODEX_HOME: path.join(home, '.codex'),
+      PATH: NODE_BASH_ONLY_PATH,
+      XDG_STATE_HOME: path.join(home, 'xdg-state'),
+      XDG_CONFIG_HOME: path.join(home, '.config'),
+    },
+  });
+}
+
+rt('dhpk-install agy-plugin status is CURRENT on the canonical path and DRIFT on the legacy path', (root) => {
+  const source = statusPackage(root);
+  const project = path.join(root, 'project');
+  fs.mkdirSync(path.join(project, '.git'), { recursive: true });
+
+  const currentHome = path.join(root, 'home-current');
+  fs.mkdirSync(currentHome, { recursive: true });
+  install(source, path.join(currentHome, CANONICAL));
+  const current = agyPluginStatus(currentHome, project);
+  assert.strictEqual(current.status, 0, `${current.stdout}\n${current.stderr}`);
+  const currentReport = JSON.parse(current.stdout).surfaces['agy-plugin'];
+  assert.strictEqual(currentReport.state, 'CURRENT', JSON.stringify(currentReport.diagnostics));
+  assert.ok(!currentReport.diagnostics.some((entry) => entry.code === 'LEGACY_MIGRATED_LINK'));
+
+  const legacyHome = path.join(root, 'home-legacy');
+  fs.mkdirSync(legacyHome, { recursive: true });
+  install(source, path.join(legacyHome, LEGACY));
+  const legacy = agyPluginStatus(legacyHome, project);
+  assert.strictEqual(legacy.status, 1, `${legacy.stdout}\n${legacy.stderr}`);
+  const legacyReport = JSON.parse(legacy.stdout).surfaces['agy-plugin'];
+  assert.strictEqual(legacyReport.state, 'DRIFT', JSON.stringify(legacyReport.diagnostics));
+  assert.ok(legacyReport.diagnostics.some((entry) => entry.code === 'LEGACY_MIGRATED_LINK'), JSON.stringify(legacyReport.diagnostics));
+});
 const expectStatus = (result, status) => assert.strictEqual(result.status, status, `${result.stdout}\n${result.stderr}`);
 const cli = (name, fn) => rt(name, (temp) => fn(temp, path.join(temp, 'target')));
 

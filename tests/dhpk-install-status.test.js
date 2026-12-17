@@ -10,6 +10,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { inspectStatus } = require('../scripts/lib/dhpk-install-status');
+const { addCursorCacheDriftWarnings } = require('../scripts/lib/install-adapters/project-sync');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -318,6 +319,10 @@ test('claude status compares plain-text plugin list vs JSON vs registry and emit
   const sourceDiag = claude.diagnostics.find((d) => d.code === 'SOURCE_MISMATCH');
   assert.ok(versionDiag, `expected VERSION_DRIFT in ${JSON.stringify(claude.diagnostics)}`);
   assert.ok(sourceDiag, `expected SOURCE_MISMATCH in ${JSON.stringify(claude.diagnostics)}`);
+  const versionText = (versionDiag.remediation || []).map((entry) => entry.summary).join('\n');
+  assert.match(versionText, /dhpk cannot update Claude Code plugin state/);
+  assert.match(versionText, /\/plugin marketplace update dhpk/);
+  assert.doesNotMatch(versionText, /cannot refresh or remove Cursor's marketplace cache/);
   assert.ok(versionDiag.evidence && versionDiag.evidence.text && versionDiag.evidence.json, 'VERSION_DRIFT must include both raw evidence blocks');
   assert.match(versionDiag.evidence.text.raw, new RegExp(SOURCE_VERSION.replace(/\./g, '\\.')));
   assert.strictEqual(versionDiag.evidence.json.raw.version, '0.0.1');
@@ -415,6 +420,12 @@ test('claude status reports shared caches, version pins, Asset Receipt status, b
   const claude = report.surfaces.claude;
   const codes = new Set(claude.diagnostics.map((d) => d.code));
   assert.ok(codes.has('CACHE_DRIFT'), `expected CACHE_DRIFT in ${[...codes]}`);
+  const claudeCache = claude.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
+  assert.match(claudeCache.message, /^Stale Claude plugin cache dhpk@0\.0\.1 at /);
+  assert.doesNotMatch(claudeCache.message, /alongside project skills/);
+  const claudeCacheText = claude.remediation.map((entry) => entry.summary).join('\n');
+  assert.match(claudeCacheText, /dhpk cannot update Claude Code plugin state/);
+  assert.doesNotMatch(claudeCacheText, /cannot refresh or remove Cursor's marketplace cache/);
   assert.ok(codes.has('VERSION_PIN_MISMATCH'), `expected VERSION_PIN_MISMATCH in ${[...codes]}`);
   assert.ok(codes.has('BROKEN_LINK'), `expected BROKEN_LINK in ${[...codes]}`);
   assert.ok(codes.has('LEGACY_MIGRATED_LINK'), `expected LEGACY_MIGRATED_LINK in ${[...codes]}`);
@@ -554,9 +565,105 @@ test('cursor status reports hash-cache drift warnings and codex-native reports p
   });
   assert.strictEqual(res.status, 1, `expected exit 1 for cache drift + codex-native version drift\n${res.stdout}\n${res.stderr}`);
   const report = parseJson(res, 'cursor and codex-native');
-  assert.ok(report.surfaces.cursor.diagnostics.some((d) => d.code === 'CACHE_DRIFT'));
+  const cursorDrift = report.surfaces.cursor.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
+  assert.ok(cursorDrift, 'expected CACHE_DRIFT on cursor');
+  assert.match(cursorDrift.message, /cache=0\.0\.1/);
+  assert.match(cursorDrift.message, /Cursor loads this stale cached marketplace copy alongside project skills, which can cause duplicate skills with mismatched content/);
+  const cursorText = report.surfaces.cursor.remediation.map((entry) => `${entry.summary}\n${entry.command || ''}`).join('\n');
+  assert.match(cursorText, /dhpk cannot refresh or remove Cursor's marketplace cache \(`~\/\.cursor\/plugins\/cache\/dhpk\/`\)/);
+  assert.match(cursorText, /Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins\/Marketplace UI, then reload or restart Cursor/);
+  assert.match(cursorText, /dhpk-install cursor status --project-root /);
+  assert.doesNotMatch(cursorText, /\brm\b|\bunlink\b|\brmdir\b/);
   assert.strictEqual(report.surfaces['codex-native'].cli.status, 'ENABLED');
   assert.ok(report.surfaces['codex-native'].diagnostics.some((d) => d.code === 'VERSION_DRIFT'));
+});
+
+function cursorCacheFile(home, hash, content) {
+  const file = path.join(home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', hash, '.claude-plugin', 'plugin.json');
+  if (typeof content === 'string') writeFile(file, content);
+  else writeJson(file, content);
+  return file;
+}
+
+function cursorStatus(env, project = env.project, extra = []) {
+  return runInstallCli(['cursor', 'status', '--project-root', project, '--json', ...extra], {
+    home: env.home,
+    codexHome: env.codexHome,
+    binDir: env.binDir,
+  });
+}
+
+test('cursor status emits no CACHE_DRIFT when the marketplace cache is absent', () => {
+  const env = setupCleanEnv('cursor-cache-absent');
+  const res = cursorStatus(env, env.project, ['--offline']);
+  assert.strictEqual(res.status, 0, res.stderr);
+  const report = parseJson(res, 'absent cache');
+  assert.ok(!report.surfaces.cursor.diagnostics.some((d) => d.code === 'CACHE_DRIFT'));
+  assert.deepStrictEqual(report.surfaces.cursor.remediation, []);
+  assert.deepStrictEqual(addCursorCacheDriftWarnings({ plugin_version: SOURCE_VERSION }, {}).warnings, []);
+});
+
+test('cursor status skips a malformed or versionless marketplace cache', () => {
+  const env = setupCleanEnv('cursor-cache-invalid');
+  cursorCacheFile(env.home, 'broken', '{not-json');
+  cursorCacheFile(env.home, 'no-version', { name: 'dhpk' });
+  cursorCacheFile(env.home, 'empty-version', { version: '' });
+  cursorCacheFile(env.home, 'numeric-version', { version: 3 });
+  const res = cursorStatus(env, env.project, ['--offline']);
+  assert.strictEqual(res.status, 0, `${res.stderr}\n${res.stdout}`);
+  const report = parseJson(res, 'invalid cache');
+  assert.ok(!report.surfaces.cursor.diagnostics.some((d) => d.code === 'CACHE_DRIFT'));
+  assert.deepStrictEqual(report.surfaces.cursor.remediation, []);
+});
+
+test('cursor CACHE_DRIFT stays read-only when Cursor is unavailable or status is offline', () => {
+  const env = setupCleanEnv('cursor-cache-unavailable');
+  const marker = path.join(env.root, 'cursor-invoked');
+  writeStub(env.binDir, 'cursor', `#!/bin/sh\nprintf invoked >> '${marker}'\nexit 0\n`);
+  const manifest = cursorCacheFile(env.home, 'stalehash', { name: 'dhpk', version: '0.0.1' });
+  const before = fs.readFileSync(manifest);
+  for (const extra of [['--offline'], []]) {
+    const res = cursorStatus(env, env.project, extra);
+    assert.strictEqual(res.status, 0, `${extra.join(' ')}: ${res.stderr}`);
+    const report = parseJson(res, `unavailable ${extra.join(' ') || 'online'}`);
+    const drift = report.surfaces.cursor.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
+    assert.ok(drift, extra.join(' ') || 'online');
+    assert.match(drift.message, /alongside project skills/);
+    const text = report.surfaces.cursor.remediation.map((entry) => `${entry.summary}\n${entry.command || ''}`).join('\n');
+    assert.match(text, /dhpk cannot refresh or remove Cursor's marketplace cache/);
+    assert.match(text, /Plugins\/Marketplace UI/);
+    assert.ok(report.surfaces.cursor.remediation.every((entry) => entry.kind === 'manual-inspection'));
+    assert.doesNotMatch(text, /\brm\b|\bunlink\b|\brmdir\b/);
+    assert.ok(!fs.existsSync(marker), `cursor CLI was invoked for ${extra.join(' ') || 'online'}`);
+    assert.deepStrictEqual(fs.readFileSync(manifest), before);
+  }
+});
+
+test('cursor status treats an untrusted cache version as drift and shell-quotes the project root', () => {
+  const env = setupCleanEnv('cursor-cache-untrusted');
+  const project = path.join(env.root, "proj'ect");
+  fs.mkdirSync(path.join(project, '.git'), { recursive: true });
+  const manifest = cursorCacheFile(env.home, 'bad;name', { name: 'dhpk', version: '0.54.0' });
+  const before = fs.readFileSync(manifest);
+  const res = cursorStatus(env, project, ['--offline']);
+  assert.strictEqual(res.status, 0, res.stderr);
+  const report = parseJson(res, 'untrusted cache');
+  const drift = report.surfaces.cursor.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
+  assert.ok(drift);
+  assert.match(drift.message, /cache=0\.54\.0/);
+  assert.match(drift.message, /alongside project skills, which can cause duplicate skills with mismatched content/);
+  assert.ok(drift.affectedPaths.some((item) => item.includes('bad;name')));
+  const verify = report.surfaces.cursor.remediation.find((entry) => entry.command);
+  assert.strictEqual(
+    verify.command,
+    `dhpk-install cursor status --project-root '${project.replace(/'/g, `'\\''`)}' --json`,
+  );
+  assert.ok(report.surfaces.cursor.remediation.every((entry) => !(entry.command || '').includes('bad;name')));
+  assert.ok(report.surfaces.cursor.remediation.every((entry) => !(entry.command || '').includes('0.54.0')));
+  const parsed = spawnSync('sh', ['-c', `set -- ${verify.command}\nprintf '%s' "$5"`], { encoding: 'utf8' });
+  assert.strictEqual(parsed.status, 0, parsed.stderr);
+  assert.strictEqual(parsed.stdout, project);
+  assert.deepStrictEqual(fs.readFileSync(manifest), before);
 });
 
 for (const [surface, hostDir, extension] of [

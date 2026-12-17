@@ -71,14 +71,81 @@ function blockedEnvelope(blockers) {
   };
 }
 
+// v0.69.0's dhpk-install rejects --project-root. The transition command is the
+// hook that release accepts, run in the project directory.
+const TRANSITION_UPGRADE_SCRIPTS = Object.freeze({
+  'codex-sync': 'install-codex-skills.sh',
+  cursor: 'install-cursor-harness.sh',
+});
+
+function transitionUpgradeCommand({ surface, projectRoot, copy = false } = {}) {
+  if (!Object.hasOwn(TRANSITION_UPGRADE_SCRIPTS, surface)) {
+    const error = new Error('transition-upgrade remediation requires surface codex-sync or cursor');
+    error.code = 'UNSUPPORTED_TRANSITION_SURFACE';
+    throw error;
+  }
+  if (typeof projectRoot !== 'string' || projectRoot.length === 0) {
+    const error = new Error('transition-upgrade remediation requires a projectRoot');
+    error.code = 'PROJECT_ROOT_REQUIRED';
+    throw error;
+  }
+  const script = TRANSITION_UPGRADE_SCRIPTS[surface];
+  const flags = copy === true
+    ? ['--copy', '--migrate', '--update', '--force']
+    : ['--migrate', '--update', '--force'];
+  return `(cd ${shellWord(projectRoot)} && ${script} ${flags.join(' ')})`;
+}
+
+// The current dhpk-install update that gets past STALE_RECEIPT. `--mode copy`
+// is a fixed flag, never a receipt field.
+function staleReceiptCommand({ surface, projectRoot, copy = false } = {}) {
+  if (surface !== 'codex-sync' && surface !== 'cursor') {
+    const error = new Error('stale-receipt remediation requires surface codex-sync or cursor');
+    error.code = 'UNSUPPORTED_SURFACE';
+    throw error;
+  }
+  if (typeof projectRoot !== 'string' || projectRoot.length === 0) {
+    const error = new Error('stale-receipt remediation requires a projectRoot');
+    error.code = 'PROJECT_ROOT_REQUIRED';
+    throw error;
+  }
+  const mode = copy === true ? ' --mode copy' : '';
+  return `dhpk-install ${surface} update --migrate${mode} --project-root ${shellWord(projectRoot)}`;
+}
+
+function staleReceiptRemediation(options) {
+  return [remediation('update',
+    'Re-run this update with --migrate before changing this projection.',
+    { command: staleReceiptCommand(options) })];
+}
+
+function staleReceiptBoundary({ surface, projectRoot, copy = false, affectedPath = null } = {}) {
+  let entries;
+  try {
+    entries = staleReceiptRemediation({ surface, projectRoot, copy });
+  } catch {
+    entries = manualRemediation('Re-run this update with --migrate before changing this projection.');
+  }
+  return blockedEnvelope([blocker({
+    reasonCode: 'STALE_RECEIPT',
+    message: 'explicit migration is required before changing this projection',
+    affectedPaths: affectedPath ? [affectedPath] : [],
+    remediation: entries,
+  })]);
+}
+
 // A receipt or journal this release cannot read (ADR-0031): upgrade through
 // the transition release line, or --uninstall, which releases what it cannot
-// prove into Released Entries without deleting a file.
-function versionBoundaryRemediation({ updateCommand, uninstallCommand, installCommand = null }) {
+// prove into Released Entries without deleting a file. An unsupported surface
+// omits the transition command instead of naming the wrong hook.
+function versionBoundaryRemediation({ uninstallCommand, installCommand = null, surface = null, projectRoot = null, copy = false } = {}) {
+  const command = Object.hasOwn(TRANSITION_UPGRADE_SCRIPTS, surface)
+    ? transitionUpgradeCommand({ surface, projectRoot, copy })
+    : null;
   return [
     remediation('transition-upgrade',
       `Run one install or update with dhpk ${FINGERPRINT_TRANSITION_VERSION}; it rewrites the record with tree-merkle-v1, which this release reads.`,
-      { command: updateCommand, transitionVersion: FINGERPRINT_TRANSITION_VERSION }),
+      { command, transitionVersion: FINGERPRINT_TRANSITION_VERSION }),
     remediation('uninstall-and-reinstall',
       `Or run --uninstall with this release: receipt entries are released into Released Entries and no file is deleted; then install again${installCommand ? ` (${installCommand})` : ''}.`,
       { command: uninstallCommand, releasesEntries: true }),
@@ -109,6 +176,24 @@ function retiredProfileRemediation({ uninstallCommand, installCommand }) {
 
 function manualRemediation(summary) {
   return [remediation('manual-inspection', summary)];
+}
+
+function managedContentRemediation(code) {
+  const summary = code === 'MANAGED_CONTENT_CHANGED'
+    ? 'Preserve the modified receipt-owned file and restore a physical copy whose SHA-256 matches the current receipt fingerprint. --repair and --rollback do not replace drifted current-receipt content. See docs/platform-installation.md#recover-receipt-owned-shared-skills.'
+    : 'Restore a physical copy of each missing receipt-owned file whose SHA-256 matches the current receipt fingerprint. --repair and --rollback do not restore missing current-receipt content. See docs/platform-installation.md#recover-receipt-owned-shared-skills.';
+  return manualRemediation(summary);
+}
+
+function managedContentBoundary(error) {
+  const code = error && error.projectionCode;
+  if (code !== 'MANAGED_CONTENT_MISSING' && code !== 'MANAGED_CONTENT_CHANGED') return null;
+  return blockedEnvelope([blocker({
+    reasonCode: code,
+    message: error instanceof Error ? error.message : String(error),
+    affectedPaths: Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths : [],
+    remediation: managedContentRemediation(code),
+  })]);
 }
 
 // Preview-only three-step remediation when native Codex plugin dhpk@dhpk is
@@ -142,10 +227,15 @@ module.exports = {
   blocker,
   blockedEnvelope,
   versionBoundaryRemediation,
+  transitionUpgradeCommand,
+  staleReceiptCommand,
+  staleReceiptBoundary,
   transitionRecoverRemediation,
   recoverRemediation,
   retiredProfileRemediation,
   manualRemediation,
+  managedContentRemediation,
+  managedContentBoundary,
   codexNativeDuplicateRemediation,
   shellWord,
 };

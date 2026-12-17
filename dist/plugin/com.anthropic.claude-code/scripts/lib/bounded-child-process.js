@@ -37,4 +37,19 @@ function runNodeTest(file, { env = process.env, timeoutMs = 60000, captureOutput
   return result;
 }
 
-module.exports = { runNodeTest, terminateProcessGroup };
+function gitTrackingOfSkillsLink(projectRoot, env = process.env) {
+  // Git's "not a git repository" text is localized. Force the C locale so a
+  // temp project outside any work tree is untracked, not GIT_TRACKING_UNKNOWN.
+  const gitEnv = { ...env, LC_ALL: 'C', LANG: 'C', LC_MESSAGES: 'C' };
+  const unknown = { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
+  // One spawn: ls-files exits 0 (tracked), 1 (untracked), or 128 with
+  // "not a git repository" outside any work tree.
+  const listed = spawnSync('git', ['-C', projectRoot, 'ls-files', '--error-unmatch', '--', '.claude/skills'], { encoding: 'utf8', env: gitEnv });
+  if (listed.error) return listed.error.code === 'ENOENT' ? { state: 'unknown', reason: 'GIT_UNAVAILABLE' } : unknown;
+  if (listed.status === 0) return { state: 'tracked' };
+  if (listed.status === 1) return { state: 'untracked' };
+  if (/not a git repository/i.test(`${listed.stderr || ''}`)) return { state: 'untracked' };
+  return unknown;
+}
+
+module.exports = { runNodeTest, terminateProcessGroup, gitTrackingOfSkillsLink };

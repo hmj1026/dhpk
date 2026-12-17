@@ -22,13 +22,8 @@
       "references/execution-bundle/rules/tool-routing.md",
       "references/execution-bundle/scripts/lib/partial-writer-handoff.js",
       "references/execution-bundle/skills/flow-guide/references/anti-loop.md",
-      "references/execution-bundle/skills/flow-guide/references/component-addition-policy.md",
-      "references/execution-bundle/skills/flow-guide/references/deterministic-first.md",
       "references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
-      "references/execution-bundle/skills/flow-guide/references/invocation-classification.md",
       "references/execution-bundle/skills/flow-guide/references/invocation-precedence.md",
-      "references/execution-bundle/skills/flow-guide/references/premise-verification.md",
-      "references/execution-bundle/skills/flow-guide/references/testing-policy.md",
       "references/handoff-and-verification.md",
       "references/implementation-dispatch.md",
       "references/invocation-classification.md",
@@ -244,28 +239,8 @@
       "destination": "references/execution-bundle/skills/flow-guide/references/invocation-precedence.md"
     },
     {
-      "source": "skills/flow-guide/references/invocation-classification.md",
-      "destination": "references/execution-bundle/skills/flow-guide/references/invocation-classification.md"
-    },
-    {
       "source": "skills/flow-guide/references/implementation-dispatch.md",
       "destination": "references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md"
-    },
-    {
-      "source": "skills/flow-guide/references/premise-verification.md",
-      "destination": "references/execution-bundle/skills/flow-guide/references/premise-verification.md"
-    },
-    {
-      "source": "skills/flow-guide/references/deterministic-first.md",
-      "destination": "references/execution-bundle/skills/flow-guide/references/deterministic-first.md"
-    },
-    {
-      "source": "skills/flow-guide/references/testing-policy.md",
-      "destination": "references/execution-bundle/skills/flow-guide/references/testing-policy.md"
-    },
-    {
-      "source": "skills/flow-guide/references/component-addition-policy.md",
-      "destination": "references/execution-bundle/skills/flow-guide/references/component-addition-policy.md"
     },
     {
       "source": "scripts/fast-worker-selector.js",

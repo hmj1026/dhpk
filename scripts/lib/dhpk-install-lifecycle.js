@@ -584,7 +584,10 @@ function statusResult(request, inventory, selectionConfig = {}) {
 const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'cursor' });
 
 function projectSyncResult(request, host, selectionConfig) {
-  const { planProjectSync, applyProjectSync, looksLikeProjectRoot } = require('./install-adapters/project-sync');
+  const {
+    planProjectSync, applyProjectSync, looksLikeProjectRoot,
+    inspectClaudeSkillsDirectoryAlias, claudeSkillsDirectoryAliasRemediation,
+  } = require('./install-adapters/project-sync');
   const boundary = require('./plan-boundary-envelope');
   const planning = request.action === 'plan';
   const blocked = (reasonCode, message, guidance) => {
@@ -608,6 +611,9 @@ function projectSyncResult(request, host, selectionConfig) {
   }
   const { root, error } = resolveSourceRoot(request, selectionConfig);
   if (error) return blocked('INVALID_SOURCE', error, 'Provide an existing dhpk source checkout for this surface.');
+  const alias = host === 'codex' && ['plan', 'install', 'update'].includes(request.action)
+    ? inspectClaudeSkillsDirectoryAlias({ projectRoot, env: selectionConfig.env || process.env })
+    : null;
   const run = planning ? planProjectSync : applyProjectSync;
   const outcome = run({
     host,
@@ -622,13 +628,25 @@ function projectSyncResult(request, host, selectionConfig) {
     skillIds: request.skillIds || [],
     baseEnv: selectionConfig.env || process.env,
   }, selectionConfig.installerHooks);
-  const { plan, exitCode, verdict, reasonCodes, blockers, remediation, counts, stdout, stderr, consumerGitignoreLines } = outcome;
+  const { plan, exitCode, verdict, blockers, counts, stdout, stderr, consumerGitignoreLines } = outcome;
+  const reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
+    ? [...outcome.reasonCodes, alias.code]
+    : outcome.reasonCodes;
   const lifecycleVerdict = planning && exitCode !== 2 ? 'NOT_RUN'
     : !outcome.ok ? 'BLOCKED'
       : request.dryRun ? 'NOT_RUN' : 'INSTALL_PASS';
   const diagnostics = reasonCodes.map((code) => ({
-    code, message: blockers.find((item) => item.reasonCode === code)?.message || code,
+    code,
+    message: alias && code === alias.code
+      ? alias.message
+      : (blockers.find((item) => item.reasonCode === code)?.message || code),
   }));
+  const remediation = boundary.uniqueRemediation([
+    ...(outcome.remediation || []),
+    ...(alias && alias.code === 'CLAUDE_SKILLS_DIRECTORY_ALIAS'
+      ? claudeSkillsDirectoryAliasRemediation({ projectRoot, root, tracked: alias.tracked === true })
+      : []),
+  ]);
   const installer = { exitCode, stderr: stderr.split('\n').filter(Boolean) };
   if (!planning) installer.stdout = stdout.split('\n').filter(Boolean);
   return {

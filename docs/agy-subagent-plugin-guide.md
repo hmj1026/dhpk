@@ -42,8 +42,8 @@ node scripts/ci/install-agy-plugin.js install \
   --source /tmp/dhpk-agy-staging --json
 ```
 
-Canonical target 為 `~/.gemini/antigravity-cli/plugins/dhpk/`。
-Legacy candidate `~/.gemini/config/plugins/dhpk/` 僅供唯讀診斷及明確 migration。
+Canonical target 為 `~/.gemini/config/plugins/dhpk/`（AGY 1.5.32 實測會載入 skills）。
+Legacy candidate `~/.gemini/antigravity-cli/plugins/dhpk/`（AGY 1.4.12 實測）僅供唯讀診斷及明確 migration。
 `plan`／`status` 偵測既有 receipt，不修改 installation。
 搬移前先確認只有一個 receipt-owned legacy target：
 
