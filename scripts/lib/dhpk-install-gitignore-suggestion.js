@@ -15,4 +15,9 @@ function shouldPrintGitignoreSuggestion(projectRoot, lines, { timeoutMs = 5000, 
   return String(check.stdout || '').split(/\r?\n/).some((line) => line.startsWith('::\t'));
 }
 
-module.exports = { shouldPrintGitignoreSuggestion };
+function formatGitignoreSuggestion(projectRoot, lines, options) {
+  if (!shouldPrintGitignoreSuggestion(projectRoot, lines, options)) return '';
+  return `Suggested .gitignore lines (not written):\n${lines.map((line) => `  ${line}\n`).join('')}`;
+}
+
+module.exports = { shouldPrintGitignoreSuggestion, formatGitignoreSuggestion };
