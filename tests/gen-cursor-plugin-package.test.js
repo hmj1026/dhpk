@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { pollUntil, processGone } = require('./_lib/poll-until');
 const ROOT = path.join(__dirname, '..');
 const {
   compileCursorPackage,
@@ -777,31 +778,33 @@ test('Cursor probe forcibly bounds a client that ignores SIGTERM', () => {
   if (process.platform === 'win32') return;
   const out = tmpDir();
   try {
-    const started = Date.now();
     const probe = nodeProbe(out, "process.on('SIGTERM', () => {}); setTimeout(() => {}, 5000)", { allowUnauthenticatedFixture: true, timeoutMs: 40 });
-    assert.ok(Date.now() - started < 1000, `probe exceeded hard timeout: ${Date.now() - started}ms`);
     assert.strictEqual(probe.status, 'SKIP_INCOMPATIBLE');
     assert.strictEqual(probe.timed_out, true);
     assert.strictEqual(probe.no_stdout, true);
+    assert.strictEqual(probe.exit_code, null);
+    assert.strictEqual(probe.signal, 'SIGKILL');
   } finally {
     rm(out);
   }
 });
 
 tt('Cursor probe timeout cleans up ordinary descendants in the probe group', 1, (out) => {
-  const marker = path.join(out, 'descendant-wrote-after-timeout');
-  const childCode = `setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'escaped'), 200)`;
+  const pidFile = path.join(out, 'descendant.pid');
   const probeCode = stream(
     "const { spawn } = require('node:child_process');",
-    `spawn(process.execPath, ['-e', ${JSON.stringify(childCode)}], { stdio: 'ignore' });`,
-    'setTimeout(() => {}, 1000);',
+    `const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });`,
+    `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));`,
+    'setTimeout(() => {}, 3000);',
   );
-  const probe = nodeProbe(out, probeCode, { pathValue: '', allowUnauthenticatedFixture: true, timeoutMs: 50 });
+  const probe = nodeProbe(out, probeCode, { pathValue: '', allowUnauthenticatedFixture: true, timeoutMs: 1000 });
   assert.strictEqual(probe.status, 'SKIP_INCOMPATIBLE');
   assert.strictEqual(probe.timed_out, true);
   assert.strictEqual(probe.no_stdout, true);
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
-  assert.strictEqual(fs.existsSync(marker), false, 'ordinary descendant survived the timeout group cleanup');
+  assert.ok(fs.existsSync(pidFile), 'fixture did not reach spawn before the probe timeout');
+  const pidText = fs.readFileSync(pidFile, 'utf8');
+  assert.match(pidText, /^[1-9][0-9]*$/, 'descendant pid file must hold a positive integer');
+  assert.strictEqual(pollUntil(() => processGone(Number(pidText))), true, 'ordinary descendant survived the timeout group cleanup');
 });
 
 tt('Cursor consumer probe rejects invalid limits and bounds redacted output', 1, (out) => {

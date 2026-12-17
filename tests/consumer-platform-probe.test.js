@@ -568,13 +568,17 @@ test('Codex version check runs inside the trusted sandbox and cannot write the h
 
 test('Codex version probe applies timeout and output bounds before marketplace execution', sandboxed('disabled', () => withTmp(['dhpk-probe-codex-version-timeout-', 'dhpk-probe-codex-version-timeout-bin-'], (root, bin) => {
   writeAgentManifest(root);
-  writeExe(path.join(bin, 'codex'), '#!/bin/sh\nsleep 5\n');
-  const started = Date.now();
+  writeExe(path.join(bin, 'codex'), '#!/bin/sh\nsleep 5\necho VERSION_PROBE_FINISHED\n');
   const result = runProbe('codex', root, ['--execute'], codexEnv(bin, { DHPK_CONSUMER_PROBE_TIMEOUT_MS: '100' }));
-  assert.ok(Date.now() - started < 2000, `Codex timeout bound exceeded: ${Date.now() - started}ms`);
+  assert.strictEqual(result.status, 124, out(result));
   const payload = payloadOf(result);
   assert.strictEqual(payload.status, 'BLOCKED', JSON.stringify(payload));
   assert.match(payload.reason, /timed out|timeout/i);
+  assert.strictEqual(payload.probe.timedOut, true, JSON.stringify(payload));
+  assert.strictEqual(payload.probe.exitCode, null, JSON.stringify(payload));
+  assert.strictEqual(payload.probe.signal, 'SIGKILL', JSON.stringify(payload));
+  assert.ok(!payload.probe.stdoutTail.includes('VERSION_PROBE_FINISHED'), 'child must not be allowed to finish');
+  assert.ok(!payload.probe.stderrTail.includes('VERSION_PROBE_FINISHED'), 'child must not be allowed to finish');
 })));
 
 test('Codex version output cap blocks oversized diagnostics before marketplace execution', sandboxed('disabled', () => withTmp(['dhpk-probe-codex-version-output-', 'dhpk-probe-codex-version-output-bin-'], (root, bin) => {
@@ -703,16 +707,16 @@ test('Claude project probe non-zero exit keeps the exact inner exit code in the 
 
 test('Codex probe timeout keeps bounded partial stderr and exits 124', sandboxed('disabled', () => withTmp(['dhpk-probe-codex-partial-timeout-', 'dhpk-probe-codex-partial-bin-'], (root, bin) => {
   writeAgentManifest(root);
-  writeExe(path.join(bin, 'codex'), '#!/bin/sh\necho "PARTIAL_CODEX_DIAG" >&2\nsleep 30\n');
-  const startedAt = Date.now();
+  writeExe(path.join(bin, 'codex'), '#!/bin/sh\necho "PARTIAL_CODEX_DIAG" >&2\nsleep 30\necho LATE_CODEX_DIAG >&2\n');
   const result = runProbe('codex', root, ['--execute'], codexEnv(bin, { DHPK_CONSUMER_PROBE_TIMEOUT_MS: '1000' }));
-  assert.ok(Date.now() - startedAt < 15000, 'a hung Codex probe must not wait for the child to finish');
   assert.strictEqual(result.status, 124, out(result));
   const payload = payloadOf(result);
   assert.strictEqual(payload.status, 'BLOCKED', JSON.stringify(payload));
   assert.strictEqual(payload.probe.timedOut, true, JSON.stringify(payload));
   assert.strictEqual(payload.probe.exitCode, null);
+  assert.strictEqual(payload.probe.signal, 'SIGKILL', JSON.stringify(payload));
   assert.match(payload.probe.stderrTail, /PARTIAL_CODEX_DIAG/);
+  assert.ok(!payload.probe.stderrTail.includes('LATE_CODEX_DIAG'), 'child must not be allowed to finish');
 })));
 
 run('consumer-platform-probe');
