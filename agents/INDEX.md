@@ -46,25 +46,16 @@ roster navigation for the shipped worker/reasoner roles.
 |-------|-------|----------------|
 | [tdd-guide](tdd-guide.md) | sonnet | Test-first unit/integration specialist (pre-edit): owns test seam, acceptance design, RED, and scoped runs; hands production GREEN to the configured implementation role by default, with TDD-owned GREEN only for an explicitly authorized minimal slice |
 | [deep-reasoner](deep-reasoner.md) | opus | Read-only reasoning worker — root-cause analysis, algorithm design, complex debugging, design synthesis. Returns a conclusion contract (conclusion + `file:line` evidence + next actions); defers DDD/cross-module design to `architect` |
-| [codex-reasoner](codex-reasoner.md) | sonnet + codex CLI | **codex CLI available** — canonical `deep-reasoner` backend selected by `--reasoner=codex/<model>[:<effort>]` (default `gpt-6.1-sol` @ `high`), with a read-only sandbox, dispatcher-attested runtime/deadline, and the same conclusion contract |
+| [codex-reasoner](codex-reasoner.md) | sonnet + codex CLI | **codex CLI available** — canonical `deep-reasoner` backend selected by `--reasoner=codex/<model>[:<effort>]` (GPT-6 defaults in `manifests/host-profiles.json`), with a read-only sandbox, dispatcher-attested runtime/deadline, and the same conclusion contract |
 | [fast-worker](fast-worker.md) | sonnet | Write-capable mechanical implementer — executes a precise task spec (files + change intent + verification command), surgical edits only, reports pass/fail + edited-file list, escalates on ambiguous specs |
 | [quick-worker](quick-worker.md) | haiku | Literal-sweep tier below fast-worker — only for a spec that names every target file and the exact edit (rename, docblock or anchor text, format-only, literal fix-spec) with one deterministic verification; one attempt, then `BLOCKED` (`needs judgment`) so fast-worker takes over |
-| [codex-worker](codex-worker.md) | sonnet + codex CLI | **codex CLI available** — canonical `fast-worker` backend (default `gpt-6-luna` @ `xhigh`), with dispatcher-attested runtime/deadline and the same task-spec, verification, and edited-file accounting contract |
-| [agy-worker](agy-worker.md) | sonnet + agy CLI | **agy CLI available** — canonical mechanical worker on the agy backend (default `Gemini 3.8 Flash (High)`), with dispatcher-attested runtime/deadline and the same task-spec, verification, and edited-file accounting contract |
+| [codex-worker](codex-worker.md) | sonnet + codex CLI | **codex CLI available** — canonical `fast-worker` backend (GPT-6 defaults in `manifests/host-profiles.json`), with dispatcher-attested runtime/deadline and the same task-spec, verification, and edited-file accounting contract |
+| [agy-worker](agy-worker.md) | sonnet + agy CLI | **agy CLI available** — canonical mechanical worker on the agy backend (defaults in `manifests/host-profiles.json`), with dispatcher-attested runtime/deadline and the same task-spec, verification, and edited-file accounting contract |
 | [codex-reviewer](codex-reviewer.md) | sonnet + codex CLI | Internal shared-runner read-only reviewer; capability-gated and not a native Codex dispatch target; routes through the canonical launcher only when the capability is available |
 
-Role models are configurable per project via `userConfig.reasoner_target` / `userConfig.worker_target` (see "Configured role models" under `rules/execution-policy.md` §Agent dispatch) — frontmatter above shows the shipped default, not necessarily the effective value.
+Role models are configurable per project via `userConfig.reasoner_target` / `userConfig.worker_target` (see `rules/execution-policy.md` `## Orchestration & dispatch`) — frontmatter above shows the shipped default, not necessarily the effective value.
 
-Selector, alias forwarding, and retired `CODEX=on`/`--codex` flags: see
-`rules/execution-policy.md` §Implementation dispatch and §Agent dispatch.
-This index only lists the shipped roles above.
-
-**Component-addition-gate justification** (why neither existing agent covers this need, per the "Component-addition gate" rule in `rules/execution-policy.md`):
-- `general-purpose` cannot cover it: no dhpk policy context, inherits the main-session model (cost misallocation when the orchestrator is a top-tier model and the task is mechanical), no defined input/output contract for gate enforcement.
-- `architect` cannot cover it: design-domain-scoped (DDD layering, cross-module ADRs) with a design-review posture — stretching it to general debugging/mechanical-implementation work would blur its trigger conditions and INDEX contract. `deep-reasoner` explicitly defers to `architect` for that domain rather than competing with it.
-- `smoke-tester` is not covered by any existing agent: `e2e-runner` writes Playwright spec files and is web-scoped (write-capable), and `feature-verify` is a main-context skill (heavyweight P0-P5, not a dispatchable isolated agent) — neither overlaps a read-only, scenario-driven, single-concrete-scenario live probe, so `smoke-tester` is a genuinely new capability.
-- `qa-executor` is not covered by any existing agent: `smoke-tester` drives one scenario and has no Skill tool, so it cannot load a browser skill; `e2e-runner` authors spec files; `ui-ux-verifier` audits one page against one spec. Recurring live QA work was otherwise sent to `general-purpose` with a repeated brief/results/credential/write-fence preamble that this contract absorbs (evidence: OpenSpec change `add-qa-executor-and-docs-writer-agents`).
-- `docs-writer` is not covered by `doc-updater`: `doc-updater` refreshes docs made stale by a structural change, while assigned authoring from supplied sources had no Claude role. The Codex projection already shipped `docs-writer`; this makes it a shared canonical source.
+Selector and alias forwarding: see `rules/execution-policy.md` `## Orchestration & dispatch`. This index only lists the shipped roles above.
 
 ## Situational
 
@@ -114,20 +105,6 @@ This index only lists the shipped roles above.
 - **sonnet**: reviewers, doc-updater (edits files), qa-executor (issues verdicts), tdd-guide, refactor, ui-ux, harness, docs-writer, fast-worker, codex-worker, agy-worker, codex-reasoner, codex-reviewer (daily-driver; the CLI-backed workers run their work on an external codex/agy backend — `codex-reasoner` reasons read-only on codex)
 - **haiku**: docs-lookup, doc-reviewer (high-frequency, templated, cost-first; read-only lookup and lint), quick-worker (literal mechanical sweeps only; admission gate in `quick-worker.md`)
 - **fable**: architect, plus per-dispatch deep-reasoner raises for multi-question policy adjudication; highest per-token Claude tier, with up-only escalation for HIGH-risk designs via the configured-role override (see rules/model-economics.md)
-
-## Partial outputs and agent continuation
-
-Canonical agent definitions omit `maxTurns`; Claude Code treats the field as
-optional and sets no default cap. In-body stop conditions and scoped work
-budgets remain the runaway protections. For a partial result from a resumable
-Claude agent with an addressable agent ID, continue it once with `SendMessage`
-before re-dispatching. Claude Code exposes partial markers from v2.1.246.
-Built-in Explore and Plan are one-shot and have no agent ID, so they cannot be
-resumed. Preserve safety or blocker stops and explicit cancellation. The
-durable continuation rule lives in
-[`rules/execution-policy.md`](../rules/execution-policy.md). See the [Claude
-Code subagents guide](https://code.claude.com/docs/en/sub-agents) for host
-capabilities.
 
 ## Language-module context
 

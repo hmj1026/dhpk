@@ -17,17 +17,6 @@ python -c 'import sys; print(sys.version)'
 sed -n '1,60p' pyproject.toml
 ```
 
-| Error | Likely cause | Surgical fix |
-|---|---|---|
-| `F401 imported but unused` | Dead import | Remove it, or re-export intentionally via `__all__` |
-| `F821 undefined name` | Typo or missing import | Correct the name or add the import |
-| `E501 line too long` | Formatting | Run the project's formatter on the affected file |
-| Missing return annotation | Untyped function | Add the honest return type |
-| Incompatible return or argument type | Type mismatch | Fix the value or signature; do not blanket-ignore it |
-| `ScopeMismatch` / `event_loop` | Async fixture scope clash | Align fixture scope and loop scope |
-| `ModuleNotFoundError` | Wrong environment or missing dependency | Use the project runner and install only with authority |
-| `ResolutionImpossible` | Constraint conflict | Align the implicated constraint and regenerate the lock narrowly |
-
 Forbidden shortcuts: blanket `# noqa`, `# type: ignore`, `--no-verify`, or
 deleting an assertion merely to make the command green. Stop for a missing
 system library, restricted package index, or real dependency upgrade.

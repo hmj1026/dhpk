@@ -273,42 +273,12 @@
       "destination": "dhpk/agent-traps/architect/yii.md"
     },
     {
-      "id": "codex-supporting-agent-traps-code-reviewer-fastapi-md",
-      "source": "agent-traps/code-reviewer/fastapi.md",
-      "destination": "dhpk/agent-traps/code-reviewer/fastapi.md"
-    },
-    {
-      "id": "codex-supporting-agent-traps-code-reviewer-js-md",
-      "source": "agent-traps/code-reviewer/js.md",
-      "destination": "dhpk/agent-traps/code-reviewer/js.md"
-    },
-    {
-      "id": "codex-supporting-agent-traps-code-reviewer-laravel-md",
-      "source": "agent-traps/code-reviewer/laravel.md",
-      "destination": "dhpk/agent-traps/code-reviewer/laravel.md"
-    },
-    {
       "id": "codex-supporting-agent-traps-code-reviewer-php-md",
       "source": "codex/supporting/agent-traps/code-reviewer/php.md",
       "canonical_source": "agent-traps/code-reviewer/php.md",
-      "canonical_digest": "1860ee32ef2a1940bc289bea2da34c103cb91019c0f687a3993e178424430765",
+      "canonical_digest": "e7f50e599c2ae8083c3f6b7a0f6ee9f1b717f9123e43c4b256587180c4bdc0f3",
       "projection_digest": "69b1187691574f97351feb9672369c1785263f76eb6d2c66d8746a507897df64",
       "destination": "dhpk/agent-traps/code-reviewer/php.md"
-    },
-    {
-      "id": "codex-supporting-agent-traps-code-reviewer-python-md",
-      "source": "agent-traps/code-reviewer/python.md",
-      "destination": "dhpk/agent-traps/code-reviewer/python.md"
-    },
-    {
-      "id": "codex-supporting-agent-traps-code-reviewer-swift-md",
-      "source": "agent-traps/code-reviewer/swift.md",
-      "destination": "dhpk/agent-traps/code-reviewer/swift.md"
-    },
-    {
-      "id": "codex-supporting-agent-traps-code-reviewer-vue-md",
-      "source": "agent-traps/code-reviewer/vue.md",
-      "destination": "dhpk/agent-traps/code-reviewer/vue.md"
     },
     {
       "id": "codex-supporting-agent-traps-code-reviewer-yii-md",
@@ -329,11 +299,6 @@
       "destination": "dhpk/agent-traps/database-reviewer/ios.md"
     },
     {
-      "id": "codex-supporting-agent-traps-database-reviewer-postgres-md",
-      "source": "agent-traps/database-reviewer/postgres.md",
-      "destination": "dhpk/agent-traps/database-reviewer/postgres.md"
-    },
-    {
       "id": "codex-supporting-agent-traps-database-reviewer-yii-md",
       "source": "codex/supporting/agent-traps/database-reviewer/yii.md",
       "canonical_source": "agent-traps/database-reviewer/yii.md",
@@ -352,21 +317,6 @@
       "destination": "dhpk/agent-traps/security-reviewer/ios.md"
     },
     {
-      "id": "codex-supporting-agent-traps-security-reviewer-js-md",
-      "source": "agent-traps/security-reviewer/js.md",
-      "destination": "dhpk/agent-traps/security-reviewer/js.md"
-    },
-    {
-      "id": "codex-supporting-agent-traps-security-reviewer-php-md",
-      "source": "agent-traps/security-reviewer/php.md",
-      "destination": "dhpk/agent-traps/security-reviewer/php.md"
-    },
-    {
-      "id": "codex-supporting-agent-traps-security-reviewer-python-md",
-      "source": "agent-traps/security-reviewer/python.md",
-      "destination": "dhpk/agent-traps/security-reviewer/python.md"
-    },
-    {
       "id": "codex-supporting-agent-traps-security-reviewer-yii-md",
       "source": "codex/supporting/agent-traps/security-reviewer/yii.md",
       "canonical_source": "agent-traps/security-reviewer/yii.md",
@@ -375,22 +325,12 @@
       "destination": "dhpk/agent-traps/security-reviewer/yii.md"
     },
     {
-      "id": "codex-supporting-agent-traps-tdd-guide-js-md",
-      "source": "agent-traps/tdd-guide/js.md",
-      "destination": "dhpk/agent-traps/tdd-guide/js.md"
-    },
-    {
       "id": "codex-supporting-agent-traps-tdd-guide-php-md",
       "source": "codex/supporting/agent-traps/tdd-guide/php.md",
       "canonical_source": "agent-traps/tdd-guide/php.md",
       "canonical_digest": "c14d5707c98b4c52505f4374f9d3f44853dfad754c63c52978258c3deca4b81f",
       "projection_digest": "e78db9cf565c350f93693af7c231b126856980167ba5bc61452a619803995a45",
       "destination": "dhpk/agent-traps/tdd-guide/php.md"
-    },
-    {
-      "id": "codex-supporting-agent-traps-tdd-guide-python-md",
-      "source": "agent-traps/tdd-guide/python.md",
-      "destination": "dhpk/agent-traps/tdd-guide/python.md"
     },
     {
       "id": "codex-supporting-agent-traps-tdd-guide-swift-md",

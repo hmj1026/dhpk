@@ -24,26 +24,3 @@ out of style.
 |---|---|---|
 | In-place mutation of a caller-owned array/object (`foreach` writing `$u->active`) | return a new value; do not mutate the input | framework hydrators / AR `save()` that own the row |
 | Happy path buried under nested `if` (depth ≥ 3) | guard clauses, happy path at level 0 | generated code / a single early-return already at level 0 |
-
-## Worked example (PHP 5.6-legal)
-
-```php
-// BAD — deep nesting, happy path buried
-function price($o) {
-    if ($o) {
-        if ($o->isValid()) {
-            if ($o->items) {
-                return $o->total();
-            }
-        }
-    }
-    return 0;
-}
-// GOOD — guard clauses
-function price($o) {
-    if (!$o || !$o->isValid() || !$o->items) {
-        return 0;
-    }
-    return $o->total();
-}
-```
