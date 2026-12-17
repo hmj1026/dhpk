@@ -6,9 +6,10 @@ When proposing a seam, attach one line that names what that seam catches and
 what it misses. Catches is what a test at that boundary can observe. Misses
 is the behavior the seam leaves untested. Prefer the seam whose catches cover
 the requested caller-visible behavior. A line whose catches name only a test
-double leaves that behavior untested, so that seam cannot stand in for it. Among seams whose catches cover the
-requested behavior, choose the cheapest that can fail for it, and state it in
-the catches and misses line.
+double leaves that behavior untested, so that seam cannot stand in for it.
+Among seams whose catches cover the requested behavior, choose the cheapest
+seam that can fail for that behavior, and state it in the catches and misses
+line.
 
 ```text
 checkout(cart, paymentMethod) -> confirmation — Catches: a valid cart and payment produce a confirmation the caller can read back. Misses: card-network decline codes and inventory reservation races.

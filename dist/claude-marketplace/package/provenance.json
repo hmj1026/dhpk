@@ -3720,7 +3720,7 @@
       "sourcePath": "skills/tdd-workflow/SKILL.md",
       "destination": "skills/tdd-workflow/SKILL.md",
       "kind": "entry",
-      "sha256": "216755abeef405bba69a59d5a2438eac153b3fd4fd120cc35bd35548cfd6c78c"
+      "sha256": "acc830dfd21b4b675d418dd53b21721c381ed6de3ed55e36220e27437f828482"
     },
     {
       "skillId": "tdd",
@@ -3864,7 +3864,7 @@
       "sourcePath": "skills/tdd-workflow/references/tests.md",
       "destination": "skills/tdd-workflow/references/tests.md",
       "kind": "entry",
-      "sha256": "5d3a0b287d7641a90316adbc29f39825b4687305d5585b5485335f0681331ae0"
+      "sha256": "b15c8161f3446f2e2a8a602260e637172f1124b80322e8f62aa206f1038920ea"
     },
     {
       "skillId": "ui-ux-verify",
