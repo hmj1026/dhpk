@@ -12,7 +12,8 @@ const HELD_WORDS = ['ready-for-human', 'needs-decision', 'needs-info', 'needs-tr
 const DONE_WORDS = ['closed', 'done', 'complete', 'completed', 'resolved', 'merged', 'shipped'];
 const NONE_RE = /^(?:(?:none|n\/a)(?![\w/])|-|無|沒有)/i;
 const EFFORT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
-const BLOCK_LINE = /^\s*(?:[-*]\s+)?(?:\*\*)?blocked by(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i;
+// "Blocked by: x" or, without a colon, "Blocked by" directly followed by an id (#N, N, <effort>/N, <effort> #N).
+const BLOCK_LINE = /^\s*(?:[-*]\s+)?(?:\*\*)?blocked by(?:\*\*)?(?:\s*:\s*(?:\*\*)?\s*|\s+(?=#?\d|[A-Za-z0-9][\w-]*\/#?\d|[A-Za-z][\w-]*\s+#\d))(.*)$/i;
 const STATUS_LINE = /^\s*(?:[-*]\s+)?(?:\*\*)?status(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i;
 const MAX_WAVE = 3;
 const USAGE = [
@@ -74,7 +75,8 @@ function matchRef(text, leading = false) {
 }
 
 const CONNECTOR = /^\s*(?:and\b|&|\/|\+|、|與|和)\s*/i;
-const STRAY_REF = /(?<!\w)#\d+|[A-Za-z0-9][\w-]*\/#?\d+/;
+// Title text that still holds a reference or a connector plus id is ambiguous.
+const STRAY_REF = /(?<!\w)#\d+|[A-Za-z0-9][\w-]*\/#?\d+|(?<!\w)and(?!\w)\s*#?\d|[&+/、與和]\s*#?\d/i;
 
 function stripParens(text) {
   let previous;
@@ -142,14 +144,14 @@ function blockedByEntries(lines) {
     const inline = BLOCK_LINE.exec(line);
     if (inline) {
       found.present = true;
-      found.entries.push({ text: inline[1].trim(), item: false });
+      found.entries.push({ text: inline[1].trim() });
       mode = inline[1].trim() ? mode : 'list';
       continue;
     }
     if (!mode || !line.trim()) continue;
     const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
     if (!bullet && mode === 'list') mode = null;
-    else found.entries.push({ text: (bullet ? bullet[1] : line).trim().replace(/^\[[ xX]\]\s*/, ''), item: true });
+    else found.entries.push({ text: (bullet ? bullet[1] : line).trim().replace(/^\[[ xX]\]\s*/, '') });
   }
   return found;
 }

@@ -385,6 +385,61 @@ test('plan-tickets openspec: a section waits on the nearest earlier section that
   assert.ok(e && e.message.includes('1'));
 }));
 
+const AMBIGUOUS_TEXT = ['2 Auth and 3 Login', '2 登入與 3 結帳', '2 Auth & 3', '2 Auth + 3', '2 Auth、3', '2 Auth 和 #3', '2 Auth rewrite/ 3'];
+const SINGLE_TEXT = ['2 Auth rewrite 3 parts', '2 Add OAuth for 2024', '2 3 種付款', '2 排行、付款別', '2 Brand new', '2 Android 3'];
+
+test('plan-tickets local: a connector plus id left in the title text is ambiguous', () => withTmp(root => {
+  const base = { 2: {}, 3: {} };
+  AMBIGUOUS_TEXT.forEach((text, i) => {
+    const dir = localTree(path.join(root, `a${i}`), { ...base, 20: { body: `**Blocked by:** ${text}` } });
+    const r = runCli(['--issues', dir]);
+    assert.strictEqual(r.code, 2, text);
+    assert.deepStrictEqual(r.json.errors.map(e => [e.kind, e.ticket]), [['invalid-ticket', '20']], text);
+  });
+  SINGLE_TEXT.forEach((text, i) => {
+    const dir = localTree(path.join(root, `s${i}`), { ...base, 20: { body: `**Blocked by:** ${text}` } });
+    const r = runCli(['--issues', dir]);
+    assert.strictEqual(r.code, 0, `${text}: ${r.out}`);
+    assert.deepStrictEqual(r.json.tickets.find(t => t.id === '20').blockedBy, ['2'], text);
+  });
+}));
+
+test('plan-tickets local and github: Blocked by without a colon counts when an id follows directly', () => withTmp(root => {
+  const body = { 20: 'Blocked by #2', 21: '**Blocked by** #2, #3', 22: 'Blocked by nextgen-mvp/10', 23: 'Blocked by the vendor' };
+  writeTree(root, { 'nextgen-mvp/issues/10-x.md': ticket(10, { status: 'closed' }) });
+  const specs = { 2: {}, 3: {} };
+  for (const [id, text] of Object.entries(body)) specs[id] = { body: text };
+  const r = runCli(['--issues', localTree(root, specs)]);
+  assert.strictEqual(r.code, 0, r.out);
+  const by = Object.fromEntries(r.json.tickets.map(t => [t.id, t.blockedBy]));
+  assert.deepStrictEqual([by['20'], by['21'], by['22'], by['23']], [['2'], ['2', '3'], [], []]);
+  const g = ghRun(root, { tickets: [gh(2), gh(3), gh(4, { body: 'Blocked by #2' }), gh(5, { body: '**Blocked by** #2, #3' }), gh(6, { body: 'Blocked by the vendor' })], related: [] });
+  assert.strictEqual(g.code, 0, g.out);
+  const ghBy = Object.fromEntries(g.json.tickets.map(t => [t.id, t.blockedBy]));
+  assert.deepStrictEqual([ghBy['4'], ghBy['5'], ghBy['6']], [['2'], ['2', '3'], []]);
+}));
+
+test('plan-tickets local and github: Blocked by without a colon also accepts bare numbers and effort #N', () => withTmp(root => {
+  writeTree(root, { 'nextgen-mvp/issues/10-x.md': ticket(10) });
+  const specs = {
+    2: {}, 3: {},
+    20: { body: 'Blocked by 2' },
+    21: { body: '**Blocked by** 2, 3' },
+    22: { body: '- Blocked by 3 Title' },
+    23: { body: 'Blocked by nextgen-mvp #10 PoC' },
+    24: { body: 'Blocked by the vendor' },
+  };
+  const r = runCli(['--issues', localTree(root, specs)]);
+  assert.strictEqual(r.code, 0, r.out);
+  const by = Object.fromEntries(r.json.tickets.map(t => [t.id, t.blockedBy]));
+  assert.deepStrictEqual([by['20'], by['21'], by['22'], by['24']], [['2'], ['2', '3'], ['3'], []]);
+  assert.deepStrictEqual(r.json.held.find(h => h.id === '23').reason, 'waits on nextgen-mvp/10');
+  const g = ghRun(root, { tickets: [gh(2), gh(3), gh(4, { body: 'Blocked by 2' }), gh(5, { body: '**Blocked by** 2, 3' }), gh(6, { body: '- Blocked by 3 Title' }), gh(7, { body: 'Blocked by the vendor' })], related: [] });
+  assert.strictEqual(g.code, 0, g.out);
+  const ghBy = Object.fromEntries(g.json.tickets.map(t => [t.id, t.blockedBy]));
+  assert.deepStrictEqual([ghBy['4'], ghBy['5'], ghBy['6'], ghBy['7']], [['2'], ['2', '3'], ['3'], []]);
+}));
+
 const TASKS = [
   '# Tasks', '', '## 1. Setup', '- [x] a', '', '## 2. Build', '- [x] done item', '  - [ ] write the parser',
   '```', '- [ ] fenced example', '```', '', '## 3. Ship', '* [ ] publish', '',
