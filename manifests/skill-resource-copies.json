@@ -118,13 +118,13 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/anti-loop.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/anti-loop.md",
-      "sha256": "sha256:01124e0ed6455a8f4155300445c65b20a000ed3b67152daf3d51eab75789c202",
+      "sha256": "sha256:388f7a35a45c747dd0ca5cb57e543f2921e52dbd82c32020893d5f5247712134",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:201daa9b671d66a50bce78398541d040d7da2e33294472481c2fe1e9c8424b8a",
+      "sha256": "sha256:ad5156ebe7dd45c1280533e5ab0d9572e9209653fbe73f118ddcd7a42da572b2",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md": {

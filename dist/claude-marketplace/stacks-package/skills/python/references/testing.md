@@ -8,7 +8,7 @@ modules. TDD: write the failing test first (red), implement to green, refactor.
 
 - `pytest-asyncio` with `asyncio_mode = "auto"` (in `[tool.pytest.ini_options]`)
   — `async def test_*` runs without a per-test `@pytest.mark.asyncio` decorator.
-- `pytest-cov` enforces a coverage floor (ccas: `--cov-fail-under=70`, measured on
+- `pytest-cov` enforces a coverage floor (e.g., `--cov-fail-under=70`, measured on
   unit tests). `pytest-timeout` guards hangs.
 - Layout: `tests/unit/` (fast, isolated) and `tests/integration/` (ASGI client +
   real query paths). Exclude wiring-only modules (`__main__.py`, app factory) from
@@ -51,8 +51,8 @@ modules. TDD: write the failing test first (red), implement to green, refactor.
 
 - Pure domain logic (parsers, classifiers, calculators) — highest value, cheapest.
 - Boundary/edge cases that bit you before: timeouts, malformed input, rollback
-  paths, pagination limits, regex ReDoS guards. ccas's bug fixes (CTBC due-date,
-  classify rollback, PDF timeout) each landed with a regression test.
+  paths, pagination limits, regex ReDoS guards. Land every bug fix with a
+  regression test covering the exact defect.
 - A bug fix without a failing-first regression test is incomplete.
 
 ## When NOT to Use

@@ -1,6 +1,6 @@
 # Implementation dispatch — operational detail
 
-Operational detail for `${POLICY_BUNDLE_ROOT}/rules/execution-policy.md` §Implementation dispatch. The dispatch **table** and the decide→dispatch→verify posture summary live there (the always-loaded SSOT); this file carries the how/why the orchestrator needs **when actually dispatching implement-phase work**. Every "§X" below refers to a section of that SSOT file.
+Operational detail for `${POLICY_BUNDLE_ROOT}/rules/execution-policy.md` (`## Orchestration & dispatch`). The dispatch **table** and the decide→dispatch→verify posture summary live there (the always-loaded SSOT); this file carries the how/why the orchestrator needs **when actually dispatching implement-phase work**.
 
 ## Orchestrator posture
 
@@ -41,7 +41,7 @@ require planner.
 A scope named in the consult brief selects `auto`, `bounded`, or `discovery`.
 When no scope is named, use `auto`. The orchestrator selects scope from the
 supplied brief according to the single policy in
-`${POLICY_BUNDLE_ROOT}/rules/execution-policy.md` §Planner consult scope.
+`${POLICY_BUNDLE_ROOT}/rules/execution-policy.md` (`## Orchestration & dispatch`).
 For `auto`, bounded requires a clear consult question and intended outcome,
 named sources sufficient within the bounded limit (including required protocol
 reads), and no named Material Risk Signal. Otherwise select discovery and name
@@ -166,7 +166,7 @@ If a validator reads or updates shared ratchet/configuration state, the worker u
 
 ## Dispatch size and fresh context
 
-Detail for the execution policy's §Dispatch rounds; it applies to native and
+Detail for dispatch rounds under `rules/execution-policy.md` (`## Orchestration & dispatch`); it applies to native and
 CLI-backed implementation dispatches. One unbounded dispatch can run for
 hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
 
@@ -194,7 +194,7 @@ hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
   files, the intent of each change, the verification command, the current
   source revision, and a summary of uncommitted changes.
 - **Reuse and fresh dispatch.** Below the threshold, a follow-up in the same
-  round follows §SendMessage reuse vs. spawn. After the threshold, any further
+  round follows the `SendMessage` reuse-vs-spawn guidance below. After the threshold, any further
   work, in the same round or the next, goes to a new `cold` dispatch. A turn-cap partial continuation is
   recovery inside the round: it is allowed above the threshold, is recorded as
   recovery, and stays limited to the one continuation the policy allows. Let
@@ -202,7 +202,7 @@ hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
   cancellation, retries, and CLI timeout reconciliation keep their own
   contracts.
 - **Round handoff.** The new dispatch carries the five-part packet from the
-  policy's §Context tiers and dispatch packet, plus the source revision, the
+  policy's `### Context tiers & writer caps`, plus the source revision, the
   completed and remaining scope, the verification results, the environment
   and fixture data it needs, and an attributable summary of uncommitted
   changes. Work can be uncommitted, so `git diff --stat` alone is not a
@@ -217,7 +217,7 @@ hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
 - **Long runs.** Run a long suite in the Host's background mode with bounded
   log or result reads. Wait at most 270 seconds per check, or the shorter
   limit the Host or command sets. The limit is a ceiling, not a polling
-  cadence, and it covers the worker's own run only; §No block-polling a
+  cadence, and it covers the worker's own run only; the no-block-polling rule
   running worker still applies to the orchestrator.
 - **Routing.** Multi-round production implementation goes to the designated
   implementation owner: `fast-worker`, or `deep-reasoner` then `fast-worker`
@@ -260,11 +260,11 @@ A global (non-path-scoped) `git status` is never completion or ownership evidenc
 
 **PARTIAL marker (control-plane, not a product edit).** Before returning `RESULT: PARTIAL`, the worker writes one JSON marker at a dispatcher-preallocated path: `.claude/artifacts/sessions/.partial-cli-batch-<backend>-<session-id>-<dispatch-id>.json`, where `<session-id>`/`<dispatch-id>` are safe slugs the dispatcher allocates before dispatch (never a raw timestamp, to avoid collisions). The marker records backend, session/dispatch identity, the `assigned`/`confirmed`/`remaining`/`unconfirmed` sets, both timeout observations, and the next action. It is reported as a separate control-plane output, never counted in the assigned-scope edited-file list, and is not automatically resolved by the worker or by a reviewer. It stays until a human or the orchestrator explicitly reconciles it. An unresolved PARTIAL marker blocks marking the implementation task complete, but it is not itself a reviewer verdict or approval.
 
-The six-file batch guideline lives in §Dispatch size and fresh context.
+The six-file batch guideline lives in the dispatch-size guidance below.
 
 ## Live CI/deploy verification loops are dispatchable work
 
-Watching a live CI run (`gh run watch`), triaging its run logs, and babysitting retries is dispatchable work — route it to `dhpk-lite:smoke-tester` (read-only probe) or a background `fast-worker`, per the §Implementation dispatch table row, so the main context consumes only the resulting merge/fix decision rather than running the poll/triage loop inline.
+Watching a live CI run (`gh run watch`), triaging its run logs, and babysitting retries is dispatchable work — route it to `dhpk-lite:smoke-tester` (read-only probe) or a background `fast-worker`, per the `## Orchestration & dispatch` table row, so the main context consumes only the resulting merge/fix decision rather than running the poll/triage loop inline.
 
 ## Gate preservation (edited-file-list back-stop)
 
@@ -292,7 +292,7 @@ require the receipt's exact `headSha`. The committed mode rejects staged,
 unstaged, and untracked paths before launch and rechecks the same HEAD after
 the command. Keep the default mode for parallel dirty-worktree handoffs.
 
-When a `fast-worker` (or `deep-reasoner` → `fast-worker`) dispatch returns, before marking the task complete the orchestrator (a) re-surfaces the worker's verification line (`<command> → PASS|FAIL`) and complete assigned-scope edited-file list plus out-of-scope observations into the conversation, so completion can be assessed from the reported evidence; (b) in parallel mode, cross-checks the assigned list against path-scoped `git status --short -- <assigned files>` / `git diff --name-only -- <assigned files>` and investigates any mismatch; (c) after all workers in the batch finish, performs the one whole-tree shared-state reconciliation described above; (d) derives the recommended reviewers from the edited-file list; (e) on a worker FAIL, out-of-scope write, or 3-attempt escalation, does NOT mark the task complete and re-scopes or re-dispatches `deep-reasoner` for a corrected fix-spec. This is a scoped cross-check. The confirmed implementation owner selects the applicable final verification from the project runner and change scope; this check does not require a full suite for each task. Wait on the dispatched worker's completion notification; do not poll marker files or sleep-loop awaiting agent results — this does not restrict the deterministic-completion-signal polling sanctioned by §No block-polling a running worker below (polling an observable artifact such as a DB row baseline for a mutating worker remains permitted).
+When a `fast-worker` (or `deep-reasoner` → `fast-worker`) dispatch returns, before marking the task complete the orchestrator (a) re-surfaces the worker's verification line (`<command> → PASS|FAIL`) and complete assigned-scope edited-file list plus out-of-scope observations into the conversation, so completion can be assessed from the reported evidence; (b) in parallel mode, cross-checks the assigned list against path-scoped `git status --short -- <assigned files>` / `git diff --name-only -- <assigned files>` and investigates any mismatch; (c) after all workers in the batch finish, performs the one whole-tree shared-state reconciliation described above; (d) derives the recommended reviewers from the edited-file list; (e) on a worker FAIL, out-of-scope write, or 3-attempt escalation, does NOT mark the task complete and re-scopes or re-dispatches `deep-reasoner` for a corrected fix-spec. This is a scoped cross-check. The confirmed implementation owner selects the applicable final verification from the project runner and change scope; this check does not require a full suite for each task. Wait on the dispatched worker's completion notification; do not poll marker files or sleep-loop awaiting agent results — this does not restrict the deterministic-completion-signal polling sanctioned by the no-block-polling rule below (polling an observable artifact such as a DB row baseline for a mutating worker remains permitted).
 
 ## Repository Discovery Gate and explicit hard rules
 
@@ -321,7 +321,7 @@ writer spec. `DECISION_FOR_USER` is `HUMAN_REQUIRED`; `BLOCKED` stops.
 
 ## Dispatch-time role decision
 
-**Dispatch-time decision, operational steps.** The rule is in `rules/execution-policy.md` §Implementation dispatch; the architect vs deep-reasoner distinction and tiers are in `${POLICY_BUNDLE_ROOT}/rules/model-economics.md` (§Architect vs deep-reasoner).
+**Dispatch-time decision, operational steps.** The rule is in `rules/execution-policy.md` (`## Orchestration & dispatch`); the architect vs deep-reasoner distinction and tiers are in `${POLICY_BUNDLE_ROOT}/rules/model-economics.md` (`## Architect vs deep-reasoner`).
 
 1. Name the question type, then the role, before writing the dispatch.
 2. For a dhpk role with a Role Default in its frontmatter, omit `model` and `effort` on the call; add one only when the problem needs a raise, and record the reason in the handoff. Built-in roles (`Explore`, `general-purpose`) have no frontmatter, so pass the parameters their model-economics tier-map row requires.
@@ -365,7 +365,7 @@ Read that line and open the full output only on `FAIL`. Chaining grants no autho
 
 ## SendMessage reuse vs. spawn
 
-When a follow-up dispatch targets the same test file, the same user journey, or would otherwise benefit from context (fixtures, environment overrides, prior findings) already accumulated by a still-addressable prior worker, reuse that agent via `SendMessage` rather than spawning a new one. When the follow-up is unrelated in scope (different file, different journey, no shared context to preserve), spawn a new agent instead. Reuse keeps the worker's environment overrides and fixtures across rounds. After a worker passed the size threshold, the next round follows §Dispatch size and fresh context.
+When a follow-up dispatch targets the same test file, the same user journey, or would otherwise benefit from context (fixtures, environment overrides, prior findings) already accumulated by a still-addressable prior worker, reuse that agent via `SendMessage` rather than spawning a new one. When the follow-up is unrelated in scope (different file, different journey, no shared context to preserve), spawn a new agent instead. Reuse keeps the worker's environment overrides and fixtures across rounds. After a worker passed the size threshold, the next round follows the dispatch-size and fresh-context guidance above.
 
 ## Explicit high-stakes second-opinion path
 
@@ -389,7 +389,7 @@ branch-deletion authority.
 
 ## Cross-verify a premise-overturning worker discovery before reframing
 
-When a worker returns a finding that *overturns an existing design premise* — "the bug is not reproducible as `design.md` assumed", "the documented approach cannot work", any result that changes the plan's direction — treat it as an approach-changing decision, not a routine result. Before reframing the plan on that single finding, obtain an **independent** second opinion per §Multi-AI / dual-perspective independence: in a default (codex-free) session, a second `deep-reasoner` run with an independent prompt built from the source (never fed the first conclusion); a named owner's separately supported second-opinion runtime may supply additional independent evidence. A single model overturning its own earlier premise is exactly the shared-blind-spot case independence guards against — orchestrator-inline self-confirmation is not a substitute. Once the reframe is agreed and before the reframed artifacts go to the doc-review gate, run a **keyword sweep**: grep the whole change directory (proposal / design / tasks / specs) for the old, now-disproven wording and update or remove every remaining occurrence — stale wording surviving the reframe otherwise causes a doc-reviewer BLOCK → fix → re-review round that the sweep would have avoided.
+When a worker returns a finding that *overturns an existing design premise* — "the bug is not reproducible as `design.md` assumed", "the documented approach cannot work", any result that changes the plan's direction — treat it as an approach-changing decision, not a routine result. Before reframing the plan on that single finding, obtain an **independent** second opinion per `skills/flow-guide/references/premise-verification.md` (`## Multi-AI / dual-perspective independence`): in a default (codex-free) session, a second `deep-reasoner` run with an independent prompt built from the source (never fed the first conclusion); a named owner's separately supported second-opinion runtime may supply additional independent evidence. A single model overturning its own earlier premise is exactly the shared-blind-spot case independence guards against — orchestrator-inline self-confirmation is not a substitute. Once the reframe is agreed and before the reframed artifacts go to the doc-review gate, run a **keyword sweep**: grep the whole change directory (proposal / design / tasks / specs) for the old, now-disproven wording and update or remove every remaining occurrence — stale wording surviving the reframe otherwise causes a doc-reviewer BLOCK → fix → re-review round that the sweep would have avoided.
 
 ## Batch Ledger and Context Reset
 

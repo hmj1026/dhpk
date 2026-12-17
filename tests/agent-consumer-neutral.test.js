@@ -72,4 +72,24 @@ test('CLI-backed roles scope frontmatter model/effort to the outer agent', () =>
   }
 });
 
+const SKILL_FORBIDDEN = [
+  { label: 'consumer repository name (ccas)', pattern: /\bccas\b/i },
+  { label: 'consumer institution name (CTBC)', pattern: /\bCTBC\b/ },
+  { label: 'consumer table name (zdn_menu)', pattern: /\bzdn_menu\b/ },
+  { label: 'consumer namespace (Devkit)', pattern: /\bDevkit\\/ },
+];
+
+test('shipped skill markdown files carry no consumer-private references', () => {
+  const offenders = [];
+  for (const file of listMarkdown(path.join(ROOT, 'skills'))) {
+    const relative = path.relative(ROOT, file);
+    if (relative.includes(`${path.sep}evals${path.sep}`)) continue;
+    const text = fs.readFileSync(file, 'utf8');
+    for (const { label, pattern } of SKILL_FORBIDDEN) {
+      if (pattern.test(text)) offenders.push(`${relative}: ${label}`);
+    }
+  }
+  assert.deepStrictEqual(offenders, []);
+});
+
 run('agent-consumer-neutral');

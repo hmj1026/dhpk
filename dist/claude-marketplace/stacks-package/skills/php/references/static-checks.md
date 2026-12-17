@@ -8,7 +8,7 @@ material in the sibling skill or hook script.
 
 | Tool | Default binary | Config file (auto-detected) | Stage |
 |---|---|---|---|
-| php-cs-fixer | `vendor/bin/php-cs-fixer` | `.php-cs-fixer.php` / `.php-cs-fixer.dist.php` | post-edit + pre-commit |
+| php-cs-fixer | `vendor/bin/php-cs-fixer` | `.php-cs-fixer.php` / `.php-cs-fixer.dist.php` | pre-commit |
 | PHPStan | `vendor/bin/phpstan` | `phpstan.neon` / `phpstan.neon.dist` / `phpstan.dist.neon` | pre-commit (when config present) |
 | Psalm | `vendor/bin/psalm` | `psalm.xml` / `psalm.xml.dist` | pre-commit (when config present) |
 

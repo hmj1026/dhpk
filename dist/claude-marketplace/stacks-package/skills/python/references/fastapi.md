@@ -16,8 +16,7 @@ data-access in repositories.
 - Keep one session per request, yielded by a dependency; commit/rollback at the
   edge of the unit of work, not scattered through services.
 - Version/prefix routers (`APIRouter(prefix=...)`); group by domain. Paginate list
-  endpoints with a consistent envelope (ccas standardized `/pipeline/runs`
-  pagination) and bound max page size.
+  endpoints with a consistent envelope and bound max page size.
 
 ## Pydantic schemas
 
@@ -36,8 +35,8 @@ data-access in repositories.
   `async with session.begin():`. Don't hold a session across an `await` to an
   external service it doesn't need.
 - Avoid N+1: eager-load with `selectinload` / `joinedload` for relationships you
-  render. ccas batch-aggregates monthly budget totals to kill a 1+N frontend load.
-- Set `busy_timeout` / pool sensibly (SQLite WAL in ccas uses a 30s busy timeout
+  render. Batch-aggregate related totals to eliminate 1+N frontend loads.
+- Set `busy_timeout` / pool sensibly (e.g., SQLite WAL with a 30s busy timeout
   for write atomicity). Always parameterize — never f-string SQL.
 - Repositories return domain objects or `None`; they don't leak `Session` upward.
 
@@ -56,10 +55,10 @@ data-access in repositories.
 - Centralize error handling: map the app's exception hierarchy to HTTP responses
   via exception handlers; don't leak tracebacks. Return structured error bodies.
 - Auth dependencies (token/cookie) belong in a shared dependency; handle the OAuth
-  callback's `error` param and rotate state safely (ccas hardened Gmail OAuth this
-  way). The `sec` triggers route auth/oauth/ingestor edits to security-reviewer.
-- Guard external I/O with timeouts; isolate untrusted inputs (ccas runs PDF parsing
-  under `asyncio.wait_for` to contain poison inputs).
+  callback's `error` param and rotate state safely (e.g., for OAuth flows).
+  The `sec` triggers route auth/oauth/ingestor edits to security-reviewer.
+- Guard external I/O with timeouts; isolate untrusted inputs (e.g., run untrusted
+  parsing under `asyncio.wait_for` to contain poison inputs).
 
 ## When NOT to Use
 

@@ -1,4 +1,4 @@
-# WSL git operation traps (<your-project>)
+# WSL git operation traps
 
 ## Trap 1：root 擁有的 untracked 同名檔擋 git merge / checkout
 

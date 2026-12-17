@@ -30,7 +30,7 @@ Each `agent-traps/<agent>/<stack>.md` SHALL contain only traps unique to that ag
 #### Scenario: security-reviewer PHP keeps the OWASP pointer
 
 - **WHEN** `agent-traps/security-reviewer/php.md` is rewritten
-- **THEN** generic PHP OWASP examples remain a pointer to `skills/dhpk-php-runtime-router/references/agent-extracts/security-owasp-examples.md` and the sheet keeps only security-reviewer-specific false positives and examples
+- **THEN** generic PHP OWASP examples remain outside the trap sheet (owned by the relevant skill or `agents/security-reviewer.md`) and the sheet keeps only security-reviewer-specific false positives and examples
 
 #### Scenario: code-reviewer PHP floor table points at coding-style when that file owns it
 
