@@ -21,7 +21,7 @@ function createInstallerReconciliation({
   matchesEffectiveMaterialization, noteSharedProjectionSkip, openRelativeDirectory, print, printErr,
   printSummary, pyTruthy, receiptDestination, receiptDocument, receiptHasRetiredProfile,
   receiptOwnedNativeDeclaredDestsBlockSharedProjection, receiptPathMissing, receiptText, recordOwnership,
-  recordPath, recordedCopyFingerprint, relocatableProjectOverlapsSource, removeFdEntry,
+  recordPath, recordedCopyFingerprint, relocatableProjectOverlapsSource, removeFdEntry, reportStaleReceipt,
   retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
   selectedSharedProjectionIds, sharedProjectionAvailable, sharedProjectionHost, skipNativeSkillKind,
   targetFor, uniqueRetirementRows, validateSourceTree, verifyStagedMaterialization,
@@ -867,6 +867,7 @@ function createInstallerReconciliation({
       printErr('[install-codex-skills] state=stale_receipt: explicit migration is required before changing this projection');
       for (const reason of classification.reasons || []) printErr(`[install-codex-skills] stale evidence: ${reason}`);
       printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${session.MODE === 'copy' ? '--copy ' : ''}--migrate --update --force`);
+      if (typeof reportStaleReceipt === 'function') reportStaleReceipt();
       exit(2, 'STALE_RECEIPT');
     }
     const priorReconciliation = isDict(receipt) ? receipt.reconciliation : {};

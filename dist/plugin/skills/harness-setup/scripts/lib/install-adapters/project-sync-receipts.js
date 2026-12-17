@@ -36,7 +36,9 @@ function nativeReceiptBoundaryBlockers({ projectRoot, hostDir, profiles, surface
       message: `${relPath}: ${message}`,
       affectedPaths: [relPath],
       remediation: planBoundary.versionBoundaryRemediation({
-        updateCommand: `dhpk-install ${surface} update --project-root ${planBoundary.shellWord(projectRoot)}`,
+        surface,
+        projectRoot,
+        copy: receipt.mode === 'copy',
         uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
       }),
     }));
