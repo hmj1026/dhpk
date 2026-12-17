@@ -59,6 +59,9 @@ function toFinding(diagnostic) {
   if (Array.isArray(diagnostic.remediation) && diagnostic.remediation.length > 0) {
     finding.remediation = diagnostic.remediation;
   }
+  if (Array.isArray(diagnostic.affectedPaths) && diagnostic.affectedPaths.length > 0) {
+    finding.affectedPaths = diagnostic.affectedPaths;
+  }
   return finding;
 }
 

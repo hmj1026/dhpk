@@ -7,14 +7,9 @@
 // names mirror the Python ones in camelCase and keep its control flow, messages,
 // file formats, and exit codes. Python globals are closure state of one installer run.
 //
-// Differences from the Python, by design (ADR-0036):
-// - Node has no openat/dir_fd. Where the Python pinned a directory
-//   descriptor, the port re-validates the parent chain for symlinks right
-//   before acting, opens leaves with O_NOFOLLOW, and re-checks with lstat; the
-//   project install lock keeps other installers out. The remaining
-//   check-to-use window is an accepted residual risk.
-// - Transaction bookkeeping is one Projection Journal (projection-journal.js)
-//   instead of the retired Python Host journal and pending-rollback lists.
+// Differences from the Python, by design (ADR-0036): re-check the parent chain,
+// open leaves with O_NOFOLLOW, and record one Projection Journal. The remaining
+// check-to-use window is an accepted residual risk.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -221,6 +216,10 @@ function createInstaller(env, io = {}) {
       surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: MODE === 'copy',
       affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null,
     });
+  };
+  const reportManagedContentFailure = (error) => {
+    const boundary = planBoundary.managedContentBoundary(error);
+    if (boundary) outcomeBoundary = boundary;
   };
   const projectRelative = (absolute) => path.relative(PROJECT_ROOT, absolute).split(path.sep).join('/');
 
@@ -3505,7 +3504,7 @@ function createInstaller(env, io = {}) {
     printSummary, pyTruthy, receiptDestination, receiptDocument, receiptHasRetiredProfile,
     receiptOwnedNativeDeclaredDestsBlockSharedProjection, receiptPathMissing, receiptText, recordOwnership,
     recordPath, recordedCopyFingerprint, relocatableProjectOverlapsSource, removeFdEntry,
-    reportStaleReceipt, retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
+    reportManagedContentFailure, reportStaleReceipt, retireCompatibilityDuplicates, retirementForEntry, safeDestination, safeDestinationFingerprint,
     selectedSharedProjectionIds, sharedProjectionAvailable, sharedProjectionHost, skipNativeSkillKind,
     targetFor, uniqueRetirementRows, validateSourceTree, verifyStagedMaterialization,
   });

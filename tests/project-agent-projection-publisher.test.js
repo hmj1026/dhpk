@@ -14,6 +14,7 @@ const { materializeAgentsSkillsProjection, validateAgentsSkillsProjection } = re
 const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtures');
 
 const { materializeRelocatableAgentsSkillsProjection, validateRelocatableAgentsSkillsProjection } = publisher;
+const { inspectSharedProjectionBlockers } = require('../scripts/lib/shared-projection-bindings');
 const GEN_CLI = path.join(__dirname, '../scripts/ci/gen-agents-skills.js');
 const ALL_HOSTS = ['agy', 'claude', 'codex', 'cursor'];
 const ALL_SURFACES = ['claude-core', 'codex-sync', 'cursor-plugin', 'agy-plugin'];
@@ -1861,5 +1862,92 @@ const renameEntry = (id) => ({ id, oldName: 'repo-check-old', oldPath: 'skills/r
     assert.strictEqual(codeOf(() => run1(ctx, enabledProvision())), 'INVALID_RECEIPT');
   });
 }
+
+function contentFindings(projectRoot) {
+  return publisher.inspectProjectProjectionBoundaries({ projectRoot })
+    .filter((item) => item.code === 'MANAGED_CONTENT_MISSING' || item.code === 'MANAGED_CONTENT_CHANGED');
+}
+
+scenario('boundary inspection reports missing, changed, and symlinked receipt-owned files', (ctx) => {
+  ctx.sample();
+  ctx.mat();
+  const receipt = ctx.readReceipt();
+  const relative = receipt.managedPaths.find((item) => item.endsWith('/SKILL.md'));
+  assert.ok(relative, JSON.stringify(receipt.managedPaths));
+  const display = `.agents/skills/${relative}`;
+  const file = ctx.p(display);
+  const skillDir = path.dirname(file);
+  const backup = path.join(ctx.projectRoot, '.skill-backup');
+  fs.cpSync(skillDir, backup, { recursive: true });
+  const restore = () => {
+    fs.rmSync(skillDir, { recursive: true, force: true });
+    fs.cpSync(backup, skillDir, { recursive: true });
+  };
+  assert.deepStrictEqual(contentFindings(ctx.projectRoot), []);
+
+  fs.rmSync(skillDir, { recursive: true });
+  const missing = contentFindings(ctx.projectRoot).find((item) => item.code === 'MANAGED_CONTENT_MISSING');
+  assert.ok(missing, 'a removed receipt-owned skill must be MANAGED_CONTENT_MISSING');
+  for (const owned of receipt.managedPaths.filter((item) => item === relative || item.startsWith(`${relative.split('/')[0]}/`))) {
+    assert.ok(missing.paths.includes(`.agents/skills/${owned}`), JSON.stringify(missing.paths));
+  }
+  const blocker = inspectSharedProjectionBlockers(ctx.projectRoot).find((item) => item.reasonCode === 'MANAGED_CONTENT_MISSING');
+  assert.ok(blocker, 'shared projection blockers must carry MANAGED_CONTENT_MISSING');
+  assert.ok(blocker.affectedPaths.includes(display), JSON.stringify(blocker.affectedPaths));
+  assert.ok(Array.isArray(blocker.remediation) && blocker.remediation.length > 0 && blocker.remediation[0].summary);
+
+  restore();
+  assert.deepStrictEqual(contentFindings(ctx.projectRoot), []);
+  fs.appendFileSync(file, '\n# local edit\n');
+  const changed = contentFindings(ctx.projectRoot).find((item) => item.code === 'MANAGED_CONTENT_CHANGED');
+  assert.ok(changed, 'a modified receipt-owned file must be MANAGED_CONTENT_CHANGED');
+  assert.ok(changed.paths.includes(display), JSON.stringify(changed.paths));
+  const changedBlocker = inspectSharedProjectionBlockers(ctx.projectRoot).find((item) => item.reasonCode === 'MANAGED_CONTENT_CHANGED');
+  assert.ok(changedBlocker && changedBlocker.remediation.length > 0);
+
+  restore();
+  const outside = path.join(os.tmpdir(), `dhpk-2057-secret-${process.pid}`);
+  ctx.extra.push(outside);
+  fs.writeFileSync(outside, 'SECRET_TARGET_CONTENT\n');
+  fs.rmSync(file);
+  fs.symlinkSync(outside, file);
+  const linked = publisher.inspectProjectProjectionBoundaries({ projectRoot: ctx.projectRoot });
+  const linkedFinding = linked.find((item) => item.code === 'MANAGED_CONTENT_MISSING');
+  assert.ok(linkedFinding, JSON.stringify(linked));
+  assert.ok(linkedFinding.paths.includes(display), JSON.stringify(linkedFinding.paths));
+  assert.ok(!JSON.stringify(linked).includes('SECRET_TARGET_CONTENT'), 'inspection must not follow a receipt-owned symlink');
+  assert.strictEqual(fs.readFileSync(outside, 'utf8'), 'SECRET_TARGET_CONTENT\n');
+  assert.ok(fs.lstatSync(file).isSymbolicLink());
+
+  restore();
+  const canary = path.join(ctx.projectRoot, '.agents', 'outside-canary.txt');
+  fs.writeFileSync(canary, 'CANARY_OUTSIDE_CONTENT\n');
+  const escaped = ctx.readReceipt();
+  escaped.managedPaths.push('../outside-canary.txt');
+  escaped.generatedFingerprints['../outside-canary.txt'] = sha('CANARY_OUTSIDE_CONTENT\n');
+  putReceipt(ctx.receiptPath, escaped);
+  const traversed = publisher.inspectProjectProjectionBoundaries({ projectRoot: ctx.projectRoot });
+  assert.ok(traversed.some((item) => item.code === 'MANAGED_CONTENT_MISSING' && item.paths.includes('.agents/skills/../outside-canary.txt')));
+  assert.ok(!JSON.stringify(traversed).includes('CANARY_OUTSIDE_CONTENT'), 'a traversal path must not be read');
+  assert.strictEqual(fs.readFileSync(canary, 'utf8'), 'CANARY_OUTSIDE_CONTENT\n');
+});
+
+scenario('boundary inspection ignores managed files when the receipt is absent, unreadable, or superseded', (ctx) => {
+  assert.deepStrictEqual(contentFindings(ctx.projectRoot), []);
+  write(ctx.receiptPath, '{');
+  const unreadable = publisher.inspectProjectProjectionBoundaries({ projectRoot: ctx.projectRoot });
+  assert.ok(unreadable.some((item) => item.kind === 'receipt-unreadable'));
+  assert.deepStrictEqual(unreadable.filter((item) => item.code === 'MANAGED_CONTENT_MISSING'), []);
+
+  fs.rmSync(ctx.receiptPath);
+  ctx.sample();
+  ctx.mat();
+  const file = ctx.p(SAMPLE_SKILL);
+  fs.rmSync(file);
+  rewriteReceipt(ctx.receiptPath, (receipt) => { receipt.generatorVersion = '2.0.0'; });
+  const superseded = publisher.inspectProjectProjectionBoundaries({ projectRoot: ctx.projectRoot });
+  assert.ok(superseded.some((item) => item.kind === 'receipt-generator-superseded'));
+  assert.deepStrictEqual(superseded.filter((item) => item.code === 'MANAGED_CONTENT_MISSING' || item.code === 'MANAGED_CONTENT_CHANGED'), []);
+});
 
 run('project-agent-projection-publisher');

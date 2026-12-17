@@ -638,4 +638,30 @@ test('testUpgradePlan_HelpAndDocs_DescribeReadOnlyFlagAndLock', () => {
   }
 });
 
+test('testConsumerVerify_AffectedPaths_PreservedOnStatusDiagnostics', () => {
+  const paths = ['.agents/skills/harness-setup/SKILL.md'];
+  const report = consumerVerifyReport({
+    projectRoot: '/tmp/synthetic-project',
+    strict: true,
+    offline: true,
+    source: { version: SOURCE_VERSION, commitSha: 'a'.repeat(40), root: ROOT },
+    summary: { verdict: 'BLOCKED' },
+    surfaces: { 'codex-sync': { state: 'BLOCKED', installed: true, scopes: { project: { installed: true } } } },
+    diagnostics: [{
+      surface: 'codex-sync',
+      scope: 'project',
+      code: 'MANAGED_CONTENT_MISSING',
+      severity: 'blocked',
+      message: 'receipt-owned file is missing',
+      affectedPaths: paths,
+      remediation: [remediation('manual-inspection', 'Restore the physical file.')],
+    }],
+  });
+  assert.strictEqual(report.structural.pass, false);
+  assert.ok(report.structural.reasonCodes.includes('MANAGED_CONTENT_MISSING'));
+  const finding = report.classified.policyViolations.find((item) => item.code === 'MANAGED_CONTENT_MISSING');
+  assert.deepStrictEqual(finding.affectedPaths, paths);
+  assert.ok(finding.remediation.length > 0);
+});
+
 run('dhpk-install-consumer-verify');

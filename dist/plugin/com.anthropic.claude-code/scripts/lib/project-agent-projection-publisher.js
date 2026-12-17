@@ -1276,38 +1276,160 @@ function adoptLegacyManifest(roots) {
   return adopted;
 }
 
-function validateManagedFiles(roots, receipt, { requireBindings = true } = {}) {
-  const managedRoots = [{
-    root: roots.managedRoot,
+function managedContentSets(receipt) {
+  const sets = [{
+    root: 'managedRoot',
     paths: receipt.managedPaths,
     fingerprints: receipt.generatedFingerprints,
     label: 'managed',
   }];
   if (receipt.schema === PROJECT_RECEIPT_SCHEMA) {
-    managedRoots.push({
-      root: roots.claudeManagedRoot,
+    sets.push({
+      root: 'claudeManagedRoot',
       paths: receipt.claudeManagedPaths,
       fingerprints: receipt.claudeGeneratedFingerprints,
       label: 'Claude managed',
     });
   }
-  for (const managed of managedRoots) for (const relative of managed.paths.slice().sort()) {
-    const target = pathIn(managed.root, relative, `receipt-owned ${managed.label} path`);
-    const stat = lstatOrNull(target);
-    if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
-      throw fail('MANAGED_CONTENT_MISSING', `receipt-owned ${managed.label} file is missing or unsafe: ${relative}; expected SHA-256: ${managed.fingerprints[relative]}; restore a physical backup matching the current receipt fingerprints before retrying; --repair and --rollback do not restore missing current-receipt content; see docs/platform-installation.md#recover-receipt-owned-shared-skills`, { paths: [relative] });
-    }
-    const actual = sha256Hex(fs.readFileSync(target));
-    if (actual !== managed.fingerprints[relative]) throw fail('MANAGED_CONTENT_CHANGED', `receipt-owned ${managed.label} file was modified or fingerprint drifted: ${relative}; expected SHA-256: ${managed.fingerprints[relative]}; preserve the modified content and obtain a physical backup matching the current receipt fingerprints; see docs/platform-installation.md#recover-receipt-owned-shared-skills`, { paths: [relative] });
-    if (receipt.schema === PROJECT_RECEIPT_SCHEMA
-      && managed.label === 'managed'
-      && path.posix.basename(relative) === 'SKILL.md') {
-      const metadata = validatePortableSkillMetadata(fs.readFileSync(target, 'utf8'));
-      if (!metadata.ok) {
-        throw fail('INVALID_PORTABLE_METADATA', `${relative} has invalid portable metadata: ${metadata.errors.join('; ')}`, { paths: [relative] });
-      }
+  return sets;
+}
+
+function assertManagedContentShape(managed) {
+  if (!Array.isArray(managed.paths) || !managed.fingerprints || typeof managed.fingerprints !== 'object' || Array.isArray(managed.fingerprints)) {
+    throw fail('INVALID_RECEIPT', `project projection receipt is missing ${managed.label} paths or fingerprints`);
+  }
+}
+
+function eachManagedFile(roots, receipt, visit) {
+  for (const managed of managedContentSets(receipt)) {
+    assertManagedContentShape(managed);
+    for (const relative of managed.paths.slice().sort()) visit(managed, relative);
+  }
+}
+
+function displayManagedPath(roots, managed, relative) {
+  const root = managed.root === 'claudeManagedRoot' ? roots.claudeManagedRootRelative : roots.config.managed_root;
+  return `${root}/${relative}`;
+}
+
+function managedFileError(code, label, relative, expected) {
+  if (code === 'MANAGED_CONTENT_CHANGED') {
+    return fail(code, `receipt-owned ${label} file was modified or fingerprint drifted: ${relative}; expected SHA-256: ${expected}; preserve the modified content and obtain a physical backup matching the current receipt fingerprints; see docs/platform-installation.md#recover-receipt-owned-shared-skills`, { paths: [relative] });
+  }
+  return fail(code, `receipt-owned ${label} file is missing or unsafe: ${relative}; expected SHA-256: ${expected}; restore a physical backup matching the current receipt fingerprints before retrying; --repair and --rollback do not restore missing current-receipt content; see docs/platform-installation.md#recover-receipt-owned-shared-skills`, { paths: [relative] });
+}
+
+// A regular file only. O_NOFOLLOW refuses a symlink that appears at the final
+// component, so receipt inspection never reads the symlink target.
+function readManagedFileBytes(target) {
+  const stat = lstatOrNull(target);
+  if (!stat || stat.isSymbolicLink() || !stat.isFile()) return null;
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+  let fd;
+  try {
+    fd = fs.openSync(target, flags);
+  } catch (error) {
+    if (error && ['ENOENT', 'EACCES', 'EPERM', 'ELOOP', 'ENOTDIR'].includes(error.code)) return null;
+    throw error;
+  }
+  try {
+    if (!fs.fstatSync(fd).isFile()) return null;
+    return fs.readFileSync(fd);
+  } catch (error) {
+    if (error && ['ENOENT', 'EACCES', 'EPERM', 'EISDIR'].includes(error.code)) return null;
+    throw error;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function checkOneManagedFile(roots, receipt, managed, relative) {
+  const target = pathIn(roots[managed.root], relative, `receipt-owned ${managed.label} path`);
+  const bytes = readManagedFileBytes(target);
+  const expected = managed.fingerprints[relative];
+  if (bytes === null) throw managedFileError('MANAGED_CONTENT_MISSING', managed.label, relative, expected);
+  if (sha256Hex(bytes) !== expected) throw managedFileError('MANAGED_CONTENT_CHANGED', managed.label, relative, expected);
+  if (receipt.schema === PROJECT_RECEIPT_SCHEMA
+    && managed.label === 'managed'
+    && path.posix.basename(relative) === 'SKILL.md') {
+    const metadata = validatePortableSkillMetadata(bytes.toString('utf8'));
+    if (!metadata.ok) {
+      throw fail('INVALID_PORTABLE_METADATA', `${relative} has invalid portable metadata: ${metadata.errors.join('; ')}`, { paths: [relative] });
     }
   }
+}
+
+function withCollectedPaths(first, errors) {
+  const paths = [];
+  for (const error of errors) {
+    if (!error || error.projectionCode !== first.projectionCode) continue;
+    const listed = Array.isArray(error.paths) ? error.paths
+      : (error.projectionDetails && Array.isArray(error.projectionDetails.paths) ? error.projectionDetails.paths : []);
+    for (const item of listed) if (typeof item === 'string' && !paths.includes(item)) paths.push(item);
+  }
+  if (paths.length > 0) {
+    first.paths = paths;
+    first.projectionDetails = { ...(first.projectionDetails || {}), paths };
+  }
+  return first;
+}
+
+function managedContentKind(code) {
+  if (code === 'MANAGED_CONTENT_MISSING') return 'managed-content-missing';
+  if (code === 'MANAGED_CONTENT_CHANGED') return 'managed-content-changed';
+  return 'managed-content-other';
+}
+
+function collectManagedContentFindings(roots, receipt, receiptPath) {
+  const groups = new Map();
+  const remember = (code, affected, message) => {
+    let group = groups.get(code);
+    if (!group) {
+      group = { code, paths: [], message };
+      groups.set(code, group);
+    }
+    if (!group.paths.includes(affected)) group.paths.push(affected);
+  };
+  try {
+    eachManagedFile(roots, receipt, (managed, relative) => {
+      const affected = displayManagedPath(roots, managed, relative);
+      try {
+        checkOneManagedFile(roots, receipt, managed, relative);
+      } catch (error) {
+        const code = error && error.projectionCode;
+        const reported = code === 'UNSAFE_PATH' || code === 'PATH_ESCAPE' || code === 'MANAGED_CONTENT_MISSING' || !code
+          ? 'MANAGED_CONTENT_MISSING'
+          : code;
+        remember(reported, affected, error && error.message ? error.message : 'receipt-owned file could not be read');
+      }
+    });
+  } catch (error) {
+    return [{
+      kind: 'receipt-unreadable',
+      code: error.projectionCode || 'INVALID_RECEIPT',
+      path: receiptPath,
+      message: error.message,
+    }];
+  }
+  return [...groups.values()].map((group) => ({
+    kind: managedContentKind(group.code),
+    code: group.code,
+    path: group.paths[0],
+    paths: group.paths,
+    message: group.message,
+  }));
+}
+
+function validateManagedFiles(roots, receipt, { requireBindings = true } = {}) {
+  const errors = [];
+  eachManagedFile(roots, receipt, (managed, relative) => {
+    try {
+      checkOneManagedFile(roots, receipt, managed, relative);
+    } catch (error) {
+      errors.push(error);
+    }
+  });
+  if (errors.length > 0) throw withCollectedPaths(errors[0], errors);
   for (const binding of flattenBindingPaths(normalizeBindingPaths(receipt.bindingPaths || {}, roots, 'project projection binding paths', {
     allowClaudeRoot: receipt.schema === PROJECT_RECEIPT_SCHEMA,
   }))) {
@@ -1706,7 +1828,9 @@ function inspectProjectProjectionBoundaries(options = {}) {
   }
   if (!ACCEPTED_GENERATOR_VERSIONS.includes(receipt.generatorVersion)) {
     findings.push({ kind: 'receipt-generator-superseded', code: 'INVALID_RECEIPT', path: receiptPath, ...versions, message: `project projection receipt must use generator ${GENERATOR_VERSION}` });
+    return findings;
   }
+  findings.push(...collectManagedContentFindings(roots, receipt, receiptPath));
   return findings;
 }
 

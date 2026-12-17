@@ -178,6 +178,26 @@ function manualRemediation(summary) {
   return [remediation('manual-inspection', summary)];
 }
 
+function managedContentRemediation(code) {
+  const summary = code === 'MANAGED_CONTENT_CHANGED'
+    ? 'Preserve the modified receipt-owned file and restore a physical copy whose SHA-256 matches the current receipt fingerprint. --repair and --rollback do not replace drifted current-receipt content. See docs/platform-installation.md#recover-receipt-owned-shared-skills.'
+    : 'Restore a physical copy of each missing receipt-owned file whose SHA-256 matches the current receipt fingerprint. --repair and --rollback do not restore missing current-receipt content. See docs/platform-installation.md#recover-receipt-owned-shared-skills.';
+  return manualRemediation(summary);
+}
+
+function managedContentBoundary(error) {
+  const code = error && error.projectionCode;
+  if (code !== 'MANAGED_CONTENT_MISSING' && code !== 'MANAGED_CONTENT_CHANGED') return null;
+  const fromError = Array.isArray(error.paths) ? error.paths : [];
+  const fromDetails = error.projectionDetails && Array.isArray(error.projectionDetails.paths) ? error.projectionDetails.paths : [];
+  return blockedEnvelope([blocker({
+    reasonCode: code,
+    message: error instanceof Error ? error.message : String(error),
+    affectedPaths: fromError.length > 0 ? fromError : fromDetails,
+    remediation: managedContentRemediation(code),
+  })]);
+}
+
 // Preview-only three-step remediation when native Codex plugin dhpk@dhpk is
 // enabled alongside a project-local codex-sync install (#1868).
 function codexNativeDuplicateRemediation({ projectRoot }) {
@@ -217,6 +237,8 @@ module.exports = {
   recoverRemediation,
   retiredProfileRemediation,
   manualRemediation,
+  managedContentRemediation,
+  managedContentBoundary,
   codexNativeDuplicateRemediation,
   shellWord,
 };

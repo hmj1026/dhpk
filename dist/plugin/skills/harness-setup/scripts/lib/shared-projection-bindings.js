@@ -1355,6 +1355,14 @@ function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', 
         return planBoundary.blocker({ ...base, reasonCode: 'UNSUPPORTED_FINGERPRINT_ALGORITHM', receiptVersion, remediation: versionBoundary() });
       case 'receipt-generator-superseded':
         return planBoundary.blocker({ ...base, reasonCode: 'SUPERSEDED_GENERATOR_VERSION', receiptVersion, remediation: versionBoundary() });
+      case 'managed-content-missing':
+      case 'managed-content-changed':
+        return planBoundary.blocker({
+          ...base,
+          reasonCode: finding.code,
+          affectedPaths: Array.isArray(finding.paths) && finding.paths.length > 0 ? finding.paths : base.affectedPaths,
+          remediation: planBoundary.managedContentRemediation(finding.code),
+        });
       default:
         return planBoundary.blocker({ ...base, reasonCode: finding.kind === 'receipt-unreadable' ? 'INVALID_SHARED_PROJECTION_RECEIPT' : 'UNSAFE_SHARED_PROJECTION',
           remediation: planBoundary.manualRemediation(`Inspect ${finding.path}; this release cannot read it.`) });
