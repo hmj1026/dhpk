@@ -53,6 +53,7 @@
   "pre-commit-staged-paths-resolved-targets.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "pre-commit-staged-paths-unresolved-targets.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "prepare-release-cli.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
+  "pretag-suite-evidence.test.js": "Issue #2132: measured 10.5 s on CI before it had a duration-table entry; remove when the file drops under 10 s",
   "project-agent-projection-journal-crash.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "release-rehearsal-upgrade.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "run-agy.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
