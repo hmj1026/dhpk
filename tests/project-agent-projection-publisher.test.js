@@ -12,6 +12,10 @@ const { fingerprint } = require('../scripts/lib/distribution-projection-contract
 const { versionBoundaryMessage } = require('../scripts/lib/content-fingerprint');
 const { materializeAgentsSkillsProjection, validateAgentsSkillsProjection } = require('../scripts/lib/agents-skills-package');
 const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtures');
+const {
+  pluginFixture, generate, writeSkill, TEST_PLUGIN_PROVISION,
+} = require('./_lib/claude-plugin-fixture');
+const { classifyClaudeSkillsLink, gitTrackingOfSkillsLink } = require('../scripts/lib/install-adapters/project-sync');
 
 const { materializeRelocatableAgentsSkillsProjection, validateRelocatableAgentsSkillsProjection } = publisher;
 const { inspectSharedProjectionBlockers } = require('../scripts/lib/shared-projection-bindings');
@@ -1949,5 +1953,131 @@ scenario('boundary inspection ignores managed files when the receipt is absent, 
   assert.ok(superseded.some((item) => item.kind === 'receipt-generator-superseded'));
   assert.deepStrictEqual(superseded.filter((item) => item.code === 'MANAGED_CONTENT_MISSING' || item.code === 'MANAGED_CONTENT_CHANGED'), []);
 });
+
+function directoryProvision() {
+  return {
+    ...TEST_PLUGIN_PROVISION,
+    status: 'ENABLED',
+    providedIdentities: [{ stableId: 'flow-guide', name: 'flow-guide' }],
+  };
+}
+
+function publisherAlias(label) {
+  const fixture = pluginFixture(label);
+  generate(fixture, ['--claude-plugin-state', 'inactive']);
+  const skills = path.join(fixture.project, '.claude', 'skills');
+  fs.rmSync(skills, { recursive: true, force: true });
+  fs.symlinkSync('../.agents/skills', skills);
+  writeSkill(path.join(fixture.project, '.agents', 'skills'), 'local-skill');
+  return fixture;
+}
+
+test('directory symlink conversion preview classifies skills and apply swaps in two renames', () => {
+  const fixture = publisherAlias('publisher-directory');
+  const projectRoot = fixture.project;
+  assert.strictEqual(classifyClaudeSkillsLink(projectRoot).kind, 'alias');
+  const preview = publisher.previewClaudeSkillsDirectoryConversion({
+    projectRoot, pluginProvision: directoryProvision(),
+  });
+  assert.strictEqual(preview.ok, true, JSON.stringify(preview));
+  assert.strictEqual(preview.mode, 'directory-symlink');
+  assert.strictEqual(preview.state, 'PREVIEW');
+  assert.strictEqual(preview.tracked, false);
+  assert.strictEqual(preview.requiresOptIn, false);
+  assert.ok(preview.excluded.some((entry) => entry.stableId === 'flow-guide' && entry.path === '.claude/skills/flow-guide'));
+  assert.ok(preview.retained.some((entry) => entry.name === 'local-skill' && entry.reason === 'project-owned'));
+  assert.ok(preview.retained.some((entry) => entry.reason === 'receipt-owned'));
+  assert.strictEqual(preview.receipt, undefined);
+  const applied = publisher.applyClaudeSkillsDirectoryConversion({
+    projectRoot, pluginProvision: directoryProvision(),
+  });
+  assert.strictEqual(applied.state, 'UPDATED');
+  assert.strictEqual(applied.receipt, undefined);
+  const skills = path.join(projectRoot, '.claude', 'skills');
+  assert.ok(fs.lstatSync(skills).isDirectory() && !fs.lstatSync(skills).isSymbolicLink());
+  assert.strictEqual(fs.existsSync(path.join(skills, 'flow-guide')), false);
+  assert.strictEqual(fs.readlinkSync(path.join(skills, 'local-skill')), '../../.agents/skills/local-skill');
+  assert.strictEqual(classifyClaudeSkillsLink(projectRoot).kind, 'absent');
+});
+
+test('directory symlink conversion refuses invalid, untrusted, and unknown inputs before writing', () => {
+  const missingRoot = tmp('dhpk-skills-link-');
+  try {
+    assert.strictEqual(classifyClaudeSkillsLink(path.join(missingRoot, 'missing')).kind, 'absent');
+  } finally {
+    rm(missingRoot);
+  }
+  const fixture = publisherAlias('publisher-directory-refuse');
+  const projectRoot = fixture.project;
+  const link = path.join(projectRoot, '.claude', 'skills');
+  const original = fs.readlinkSync(link);
+  fs.writeFileSync(path.join(projectRoot, '.agents', 'skills', 'flow-guide', 'notes.txt'), 'extra\n');
+  const unknownFiles = publisher.previewClaudeSkillsDirectoryConversion({
+    projectRoot, pluginProvision: directoryProvision(),
+  });
+  assert.strictEqual(unknownFiles.retained.find((entry) => entry.name === 'flow-guide').reason, 'unknown-files');
+  fs.rmSync(path.join(projectRoot, '.agents', 'skills', 'flow-guide', 'notes.txt'));
+
+  assert.throws(
+    () => publisher.previewClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision: TEST_PLUGIN_PROVISION }),
+    (error) => error.projectionCode === 'CLAUDE_PLUGIN_STATE_UNKNOWN',
+  );
+  assert.strictEqual(fs.readlinkSync(link), original);
+
+  const hiddenGit = { ...process.env, PATH: path.join(fixture.root, 'bin') };
+  assert.strictEqual(gitTrackingOfSkillsLink(projectRoot, hiddenGit).state, 'unknown');
+  assert.throws(
+    () => publisher.applyClaudeSkillsDirectoryConversion({
+      projectRoot, pluginProvision: directoryProvision(), env: hiddenGit,
+    }),
+    (error) => error.projectionCode === 'GIT_TRACKING_UNKNOWN',
+  );
+  assert.strictEqual(fs.readlinkSync(link), original);
+
+  assert.strictEqual(spawnGit(projectRoot, ['init']), 0);
+  assert.strictEqual(spawnGit(projectRoot, ['add', '--', '.claude/skills']), 0);
+  assert.throws(
+    () => publisher.applyClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision: directoryProvision() }),
+    (error) => error.projectionCode === 'TRACKED_SYMLINK_REQUIRES_OPT_IN',
+  );
+  assert.strictEqual(fs.readlinkSync(link), original);
+
+  fs.rmSync(link);
+  fs.symlinkSync('../.agents/missing-skills', link);
+  assert.throws(
+    () => publisher.previewClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision: directoryProvision() }),
+    (error) => error.projectionCode === 'INVALID_SKILLS_LINK',
+  );
+  fs.rmSync(link);
+  const outside = path.join(fixture.root, 'outside');
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, link);
+  assert.throws(
+    () => publisher.applyClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision: directoryProvision() }),
+    (error) => error.projectionCode === 'PATH_ESCAPE',
+  );
+  fs.rmSync(link);
+  fs.symlinkSync('../.agents/skills', link);
+  const claudeDir = path.join(projectRoot, '.claude');
+  fs.chmodSync(claudeDir, 0);
+  try {
+    assert.throws(
+      () => publisher.previewClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision: directoryProvision() }),
+      (error) => error.projectionCode === 'SKILLS_LINK_UNREADABLE',
+    );
+  } finally {
+    fs.chmodSync(claudeDir, 0o755);
+  }
+  assert.strictEqual(fs.readlinkSync(link), original);
+  fs.writeFileSync(path.join(projectRoot, '.agents', '.dhpk-installed.json'), '{');
+  assert.throws(
+    () => publisher.previewClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision: directoryProvision() }),
+    (error) => error.projectionCode === 'INVALID_RECEIPT',
+  );
+});
+
+function spawnGit(projectRoot, args) {
+  return childProcess.spawnSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).status;
+}
 
 run('project-agent-projection-publisher');

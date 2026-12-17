@@ -12,6 +12,7 @@ const { makeTempDir } = require('./_lib/temp-dir');
 const {
   AGY_BLOCKED_CLASSIFICATIONS, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
 } = require('../scripts/lib/dhpk-install-status-remediation');
+const { pluginFixture, generate, writeSkill } = require('./_lib/claude-plugin-fixture');
 const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-status');
 
 const ROOT = path.join(__dirname, '..');
@@ -330,6 +331,41 @@ test('the status remediation map documents the Cursor CACHE_DRIFT host action', 
   assert.match(section, CURSOR_CACHE_ACTION);
   assert.match(section, /`VERSION_DRIFT`, `CACHE_DRIFT` \(`claude`\)/);
   assert.match(section, /\/plugin marketplace update dhpk/);
+});
+
+test('DUPLICATE_DISCOVERY for a .claude/skills directory symlink names a working conversion', () => {
+  const fixture = pluginFixture('remediation-directory-alias');
+  generate(fixture, ['--claude-plugin-state', 'inactive']);
+  const skills = path.join(fixture.project, '.claude', 'skills');
+  fs.rmSync(skills, { recursive: true, force: true });
+  fs.symlinkSync('../.agents/skills', skills);
+  writeSkill(path.join(fixture.project, '.agents', 'skills'), 'local-skill');
+  const result = spawnSync(process.execPath, [
+    CLI, 'status', '--all', '--project-root', fixture.project, '--offline', '--json',
+  ], { cwd: ROOT, encoding: 'utf8', env: fixture.env, timeout: 60000 });
+  assert.strictEqual(result.error, undefined, result.stderr);
+  const report = JSON.parse(result.stdout);
+  const claude = report.surfaces.claude;
+  const diagnostic = claude.diagnostics.find((entry) => entry.code === 'DUPLICATE_DISCOVERY');
+  assert.ok(diagnostic, JSON.stringify(claude.diagnostics.map((entry) => entry.code)));
+  assert.ok(claude.remediation.length > 0);
+  const commands = claude.remediation.filter((entry) => entry.command && entry.command.includes('claude-duplicate-remediation.js'));
+  assert.strictEqual(commands.length, 2, JSON.stringify(claude.remediation, null, 2));
+  for (const entry of commands) {
+    assert.ok(entry.summary.includes('--replace-tracked-symlink'), entry.summary);
+    assert.ok(entry.summary.includes('no longer appears in Claude automatically'), entry.summary);
+    assertSupportedCommand(entry.command);
+  }
+  for (const entry of claude.remediation) {
+    if (entry.command) assertSupportedCommand(entry.command);
+  }
+  assert.ok(commands.some((entry) => entry.command.includes('--preview')));
+  assert.ok(commands.some((entry) => entry.command.includes('--apply')));
+  const echoed = report.remediation.filter((entry) => entry.command && entry.command.includes('claude-duplicate-remediation.js'));
+  assert.strictEqual(echoed.length, commands.filter((entry) => entry.command.includes('claude-duplicate-remediation.js')).length);
+  const completed = completeSurfaceRemediation(claude, { projectRoot: fixture.project, root: ROOT });
+  const completedCommands = completed.remediation.filter((entry) => entry.command && entry.command.includes('claude-duplicate-remediation.js'));
+  assert.strictEqual(completedCommands.length, echoed.length);
 });
 
 run('dhpk-install-status-remediation');

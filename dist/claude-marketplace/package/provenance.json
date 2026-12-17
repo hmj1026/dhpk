@@ -2632,7 +2632,7 @@
       "sourcePath": "scripts/lib/bounded-child-process.js",
       "destination": "skills/harness-setup/scripts/lib/bounded-child-process.js",
       "kind": "packaging-resource",
-      "sha256": "319713a0a88868b2568f2192211763cf1dc94a6b882b8dd79745924e81830603"
+      "sha256": "b9f555812fa3e303105d33559063581bf271f44d80db54d175c7262ec45e21e1"
     },
     {
       "skillId": "harness-setup",
@@ -2640,7 +2640,7 @@
       "sourcePath": "scripts/lib/bounded-filesystem.js",
       "destination": "skills/harness-setup/scripts/lib/bounded-filesystem.js",
       "kind": "packaging-resource",
-      "sha256": "48168ff3e8b0c1fceca2a022a7f6cb25ca267dceba19ddf86d1e799813a17b95"
+      "sha256": "81fce843cb060b9248402041ab0abe060bbbe5ea17cd394739795db40ee73558"
     },
     {
       "skillId": "harness-setup",
@@ -2728,7 +2728,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "fe19e55ad7e6c65a622a8023db1e24e58f3b98baf267b097a0c85bbd68178788"
+      "sha256": "2b4c619d17c917ac9fc952019099994e3f5166724bd7ba2d2aab049eb13df8a4"
     },
     {
       "skillId": "harness-setup",
@@ -2744,7 +2744,7 @@
       "sourcePath": "scripts/lib/install-adapters/project-sync.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
       "kind": "packaging-resource",
-      "sha256": "3be998baa927f5cc111b80169a37c17bf3c4f11c15b700b38e99f9705f17b18a"
+      "sha256": "5eccb58654889e66cc9aaeb772b9bb00ee051053b04564a67d4be3491b6b11ac"
     },
     {
       "skillId": "harness-setup",
@@ -2808,7 +2808,7 @@
       "sourcePath": "scripts/lib/project-agent-projection-publisher.js",
       "destination": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
       "kind": "packaging-resource",
-      "sha256": "9794c5cf0d97352531f7f0817d4556494c4e10c5ec61846d07c861916403f434"
+      "sha256": "30707e1d21ce65c7b28b5265bceae06afdf840e5f0387da5f0432542083f9414"
     },
     {
       "skillId": "harness-setup",
