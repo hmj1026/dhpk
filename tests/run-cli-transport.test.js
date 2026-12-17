@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { commandPath, roleContract: baseRoleContract, promptEvidence } = require('./_lib/cli-adapter-fixture');
 
 const ROOT = path.join(__dirname, '..');
 const RUNNER = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport', 'run-cli-transport.py');
@@ -17,21 +18,8 @@ printf 'ok\\n' > "$out"
 printf 'approved' > allowed.txt
 `;
 
-function commandPath(name) {
-  const result = spawnSync('bash', ['-lc', `command -v -- ${name}`], { encoding: 'utf8' });
-  if (result.status !== 0 || !result.stdout.trim()) throw new Error(`missing ${name}`);
-  return fs.realpathSync(result.stdout.trim());
-}
-
 function digest(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
-function roleContract(effectiveRole, authority, requestedRole = effectiveRole) {
-  const fields = { requested_role: requestedRole, effective_role: effectiveRole, authority, source_id: 'test.role-map' };
-  return { schema: 'dhpk.role-contract.v1', ...fields, evidence_sha256: crypto.createHash('sha256').update(JSON.stringify(fields, Object.keys(fields).sort())).digest('hex') };
-}
-function promptEvidence(file) {
-  const info = fs.statSync(file);
-  return { path: fs.realpathSync(file), dev: info.dev, ino: info.ino, sha256: digest(file) };
-}
+const roleContract = (effectiveRole, authority, requestedRole = effectiveRole) => baseRoleContract(effectiveRole, authority, requestedRole, 'test.role-map');
 
 function withRequest(fn) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cli-transport-'));

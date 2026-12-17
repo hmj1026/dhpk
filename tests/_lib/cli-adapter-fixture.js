@@ -65,8 +65,9 @@ function commandPath(name) {
   return fs.realpathSync(result.stdout.trim());
 }
 
-function roleContract(role, authority, requestedRole = role) {
-  const fields = { requested_role: requestedRole, effective_role: role, authority, source_id: 'test.dispatch' };
+function roleContract(role, authority, requestedRole = role, sourceId = 'test.dispatch') {
+  if (typeof sourceId !== 'string' || !sourceId) fail('sourceId', 'must be a non-empty string');
+  const fields = { requested_role: requestedRole, effective_role: role, authority, source_id: sourceId };
   return {
     schema: 'dhpk.role-contract.v1', ...fields,
     evidence_sha256: crypto.createHash('sha256').update(JSON.stringify(fields, Object.keys(fields).sort())).digest('hex'),
@@ -251,4 +252,7 @@ function registerSharedCases(host, fixture) {
   }
 }
 
-module.exports = { createFixture, registerSharedCases, SHARED_CASES, BINARY_PATTERN, SYSTEM_PYTHON };
+module.exports = {
+  createFixture, registerSharedCases, SHARED_CASES, BINARY_PATTERN, SYSTEM_PYTHON,
+  commandPath, roleContract, promptEvidence,
+};
