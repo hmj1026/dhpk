@@ -30,7 +30,7 @@ Source basis: consumer project conventions and legacy PHPUnit 5.7 testing guidel
 
 ## Ordering and collation traps
 
-- Use `strcasecmp()` when asserting MySQL ordering behavior under `utf8_unicode_ci`.
+- Use `strcasecmp()` only when asserting ASCII identifier ordering under `utf8_unicode_ci` (use collation-aware sorting for non-ASCII strings).
 - Do not use `strcmp()` for order assertions that are meant to match MySQL result order.
 
 ## Test health rules

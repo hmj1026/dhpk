@@ -1080,7 +1080,7 @@
       "sourcePath": "skills/php/SKILL.md",
       "destination": "skills/flow-drive/references/php/SKILL.md",
       "kind": "branch",
-      "sha256": "b31059e1208dcb71102e3be8130bf79348e3f81997939b928528bcb9b1d39e1c"
+      "sha256": "cbd9b99f220b3b1f3a351200f70adb2a93e9d0d78cd56fbccb20a5f8725191a8"
     },
     {
       "skillId": "php",
@@ -1096,7 +1096,7 @@
       "sourcePath": "skills/php/distribution.yaml",
       "destination": "skills/flow-drive/references/php/distribution.yaml",
       "kind": "branch",
-      "sha256": "4fec2cb93ec2bf5146c89f3ae8829593fd1bb714984786d53efd58c1ffa93d9e"
+      "sha256": "5c02079dac16b8c732741c598077b7ba67066ca79237d7dc8f3863fe383fb11c"
     },
     {
       "skillId": "php",
@@ -1141,26 +1141,10 @@
     {
       "skillId": "php",
       "ownerId": "flow-drive",
-      "sourcePath": "skills/php/references/async-patterns.md",
-      "destination": "skills/flow-drive/references/php/references/async-patterns.md",
-      "kind": "branch",
-      "sha256": "221bd4da1ff10a27db6743d952c2c9b039d6b43d5f9d80a5edae7726755edd64"
-    },
-    {
-      "skillId": "php",
-      "ownerId": "flow-drive",
       "sourcePath": "skills/php/references/feature-catalog.md",
       "destination": "skills/flow-drive/references/php/references/feature-catalog.md",
       "kind": "branch",
       "sha256": "2240fab8ec3119eedbf59e50a0db0939d40d09210f69e6f61f30edb50420f425"
-    },
-    {
-      "skillId": "php",
-      "ownerId": "flow-drive",
-      "sourcePath": "skills/php/references/laravel-patterns.md",
-      "destination": "skills/flow-drive/references/php/references/laravel-patterns.md",
-      "kind": "branch",
-      "sha256": "b7ff7d2efb20172bcb617c320ef8a991c2261940eeb7ce20e88a1b26f9a81335"
     },
     {
       "skillId": "php",
@@ -1197,14 +1181,6 @@
     {
       "skillId": "php",
       "ownerId": "flow-drive",
-      "sourcePath": "skills/php/references/modern-php-features.md",
-      "destination": "skills/flow-drive/references/php/references/modern-php-features.md",
-      "kind": "branch",
-      "sha256": "08386e4ffeba86d0f35b17e96b8ecaee1011905b8c3bfc8de97e19d1c591cdbd"
-    },
-    {
-      "skillId": "php",
-      "ownerId": "flow-drive",
       "sourcePath": "skills/php/references/php56-legacy.md",
       "destination": "skills/flow-drive/references/php/references/php56-legacy.md",
       "kind": "branch",
@@ -1229,18 +1205,10 @@
     {
       "skillId": "php",
       "ownerId": "flow-drive",
-      "sourcePath": "skills/php/references/symfony-patterns.md",
-      "destination": "skills/flow-drive/references/php/references/symfony-patterns.md",
-      "kind": "branch",
-      "sha256": "c0efab6c589cfcd9fb96ec9c0f4735517f2ee3c17395df6cd9a6fa14218bea4e"
-    },
-    {
-      "skillId": "php",
-      "ownerId": "flow-drive",
       "sourcePath": "skills/php/references/testing-quality.md",
       "destination": "skills/flow-drive/references/php/references/testing-quality.md",
       "kind": "branch",
-      "sha256": "f41ed61cd1aa35cb7b7fc79715dacbd3cfd6eeaf6d3066d68fc4d247e6d8e3a1"
+      "sha256": "45a2656517b031969b80e3049b01a980301c169921793732118c08f38fcace73"
     },
     {
       "skillId": "flow-drive",
@@ -1768,7 +1736,7 @@
       "sourcePath": "skills/yii1/references/phpunit57-legacy-test-traps.md",
       "destination": "skills/flow-drive/references/yii1/references/phpunit57-legacy-test-traps.md",
       "kind": "branch",
-      "sha256": "888eda7d45b74ca0d182169270d5808a8954099f88078ca5b7f154447681b7f4"
+      "sha256": "290d2fc532015d4d48cf77daf66814e01cc3c5c77f08f211b61583b2bacca38c"
     },
     {
       "skillId": "yii1",

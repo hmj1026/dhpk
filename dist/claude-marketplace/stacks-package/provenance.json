@@ -1219,7 +1219,7 @@
     },
     {
       "destination": "skills/php/SKILL.md",
-      "sha256": "b31059e1208dcb71102e3be8130bf79348e3f81997939b928528bcb9b1d39e1c"
+      "sha256": "cbd9b99f220b3b1f3a351200f70adb2a93e9d0d78cd56fbccb20a5f8725191a8"
     },
     {
       "destination": "skills/php/references/7-4.md",
@@ -1238,16 +1238,8 @@
       "sha256": "b8e2b7d5301225c610ae5cbbaf977e6a1d7c436235f39915d2d4af50846b023f"
     },
     {
-      "destination": "skills/php/references/async-patterns.md",
-      "sha256": "221bd4da1ff10a27db6743d952c2c9b039d6b43d5f9d80a5edae7726755edd64"
-    },
-    {
       "destination": "skills/php/references/feature-catalog.md",
       "sha256": "2240fab8ec3119eedbf59e50a0db0939d40d09210f69e6f61f30edb50420f425"
-    },
-    {
-      "destination": "skills/php/references/laravel-patterns.md",
-      "sha256": "b7ff7d2efb20172bcb617c320ef8a991c2261940eeb7ce20e88a1b26f9a81335"
     },
     {
       "destination": "skills/php/references/laravel-projects.md",
@@ -1266,10 +1258,6 @@
       "sha256": "05f76154f7f90c7f49dc67ee649c9f89680c301924445f4bf8489b6bac4f8c8b"
     },
     {
-      "destination": "skills/php/references/modern-php-features.md",
-      "sha256": "08386e4ffeba86d0f35b17e96b8ecaee1011905b8c3bfc8de97e19d1c591cdbd"
-    },
-    {
       "destination": "skills/php/references/php56-legacy.md",
       "sha256": "734ba4e6bbc0e1d303fc21b23b180a4ffb2d0fa73f6c805dc8150b07fee10b52"
     },
@@ -1282,12 +1270,8 @@
       "sha256": "18df04d4952971d48f2735634fac267210d7dc69e24f86e57b1164041e871032"
     },
     {
-      "destination": "skills/php/references/symfony-patterns.md",
-      "sha256": "c0efab6c589cfcd9fb96ec9c0f4735517f2ee3c17395df6cd9a6fa14218bea4e"
-    },
-    {
       "destination": "skills/php/references/testing-quality.md",
-      "sha256": "f41ed61cd1aa35cb7b7fc79715dacbd3cfd6eeaf6d3066d68fc4d247e6d8e3a1"
+      "sha256": "45a2656517b031969b80e3049b01a980301c169921793732118c08f38fcace73"
     },
     {
       "destination": "skills/python/SKILL.md",
@@ -1487,7 +1471,7 @@
     },
     {
       "destination": "skills/yii1/references/phpunit57-legacy-test-traps.md",
-      "sha256": "888eda7d45b74ca0d182169270d5808a8954099f88078ca5b7f154447681b7f4"
+      "sha256": "290d2fc532015d4d48cf77daf66814e01cc3c5c77f08f211b61583b2bacca38c"
     },
     {
       "destination": "skills/yii1/references/security.md",
