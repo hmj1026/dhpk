@@ -249,4 +249,87 @@ test('CANONICAL_CHECKOUT_OVERLAP is in WARNING_ONLY_CODES', () => {
   assert.ok(WARNING_ONLY_CODES.includes('CANONICAL_CHECKOUT_OVERLAP'));
 });
 
+const CURSOR_CACHE_SUMMARY = /dhpk cannot refresh or remove Cursor's marketplace cache \(`~\/\.cursor\/plugins\/cache\/dhpk\/`\)/;
+const CURSOR_CACHE_ACTION = /Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins\/Marketplace UI, then reload or restart Cursor/;
+const CURSOR_CACHE_DOC = /docs\/platform-installation\.md#cross-host-installation-matrix/;
+
+function remediationFor(surface, code, extra = {}) {
+  return completed(surface, [diag(code, surface, extra)]).remediation;
+}
+
+test('cursor CACHE_DRIFT names the Cursor marketplace action and offers no delete command', () => {
+  const remediation = remediationFor('cursor', 'CACHE_DRIFT');
+  const text = remediation.map((entry) => entry.summary).join('\n');
+  assert.match(text, CURSOR_CACHE_SUMMARY);
+  assert.match(text, CURSOR_CACHE_ACTION);
+  assert.match(text, CURSOR_CACHE_DOC);
+  assert.ok(remediation.some((entry) => entry.command === `dhpk-install cursor status --project-root ${PROJECT} --json`));
+  assert.ok(remediation.every((entry) => entry.kind === 'manual-inspection'));
+  for (const entry of remediation) {
+    assert.doesNotMatch(`${entry.summary}\n${entry.command || ''}`, /\brm\b|\bunlink\b|\brmdir\b/);
+    assert.ok(!(entry.command || '').includes('.cursor/plugins/cache'));
+  }
+});
+
+test('claude CACHE_DRIFT and VERSION_DRIFT stay on the Claude host update', () => {
+  const claudeCache = remediationFor('claude', 'CACHE_DRIFT');
+  const claudeVersion = remediationFor('claude', 'VERSION_DRIFT');
+  const cursorVersion = remediationFor('cursor', 'VERSION_DRIFT');
+  const codexVersion = remediationFor('codex-sync', 'VERSION_DRIFT');
+  assert.deepStrictEqual(claudeCache, claudeVersion);
+  const claudeText = claudeCache.map((entry) => entry.summary).join('\n');
+  assert.match(claudeText, /dhpk cannot update Claude Code plugin state/);
+  assert.match(claudeText, /\/plugin marketplace update dhpk/);
+  assert.match(claudeText, /\/reload-plugins/);
+  assert.doesNotMatch(claudeText, CURSOR_CACHE_SUMMARY);
+  assert.deepStrictEqual(cursorVersion.map((entry) => entry.summary), codexVersion.map((entry) => entry.summary));
+  const versionText = cursorVersion.map((entry) => entry.summary).join('\n');
+  assert.match(versionText, /"Update \/ remove"/);
+  assert.doesNotMatch(versionText, CURSOR_CACHE_SUMMARY);
+});
+
+test('cursor CACHE_DRIFT remediation stays valid when affectedPaths are absent or empty', () => {
+  for (const paths of [undefined, []]) {
+    const item = diag('CACHE_DRIFT', 'cursor');
+    if (paths === undefined) delete item.affectedPaths;
+    else item.affectedPaths = paths;
+    const { remediation } = completed('cursor', [item]);
+    assert.ok(remediation.length > 0, JSON.stringify(paths));
+    assert.match(remediation.map((entry) => entry.summary).join('\n'), CURSOR_CACHE_SUMMARY);
+    assert.ok(remediation.some((entry) => entry.command && entry.command.startsWith('dhpk-install cursor status ')));
+  }
+});
+
+test('cursor CACHE_DRIFT shell-quotes an untrusted project root and never executes the cache path', () => {
+  const projectRoot = "/tmp/dhpk-remediation/proj'ect";
+  const cachePath = "/tmp/cache/dhpk/bad;name/.claude-plugin/plugin.json";
+  const result = completeSurfaceRemediation({
+    surface: 'cursor',
+    state: 'STALE',
+    diagnostics: [diag('CACHE_DRIFT', 'cursor', { affectedPaths: [cachePath] })],
+    remediation: [],
+  }, { projectRoot, root: ROOT });
+  const verify = result.remediation.find((entry) => entry.command);
+  assert.strictEqual(
+    verify.command,
+    `dhpk-install cursor status --project-root '/tmp/dhpk-remediation/proj'\\''ect' --json`,
+  );
+  assert.ok(result.remediation.every((entry) => !(entry.command || '').includes('bad;name')));
+  const parsed = spawnSync('sh', ['-c', `set -- ${verify.command}\nprintf '%s' "$5"`], { encoding: 'utf8' });
+  assert.strictEqual(parsed.status, 0, parsed.stderr);
+  assert.strictEqual(parsed.stdout, projectRoot);
+});
+
+test('the status remediation map documents the Cursor CACHE_DRIFT host action', () => {
+  const doc = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.md'), 'utf8');
+  const start = doc.indexOf('<a id="dhpk-install-status-remediation"></a>');
+  assert.ok(start >= 0);
+  const section = doc.slice(start, doc.indexOf('<a id="claude-plugin-cache-orphaned"></a>'));
+  assert.match(section, /`CACHE_DRIFT` \(`cursor`\)/);
+  assert.match(section, CURSOR_CACHE_SUMMARY);
+  assert.match(section, CURSOR_CACHE_ACTION);
+  assert.match(section, /`VERSION_DRIFT`, `CACHE_DRIFT` \(`claude`\)/);
+  assert.match(section, /\/plugin marketplace update dhpk/);
+});
+
 run('dhpk-install-status-remediation');

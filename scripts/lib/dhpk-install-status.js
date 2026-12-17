@@ -1119,7 +1119,7 @@ function inspectProjectHostSyncSurface({
         scope: 'user',
         code: 'CACHE_DRIFT',
         severity: 'drift',
-        message: `Cursor marketplace hash cache drift at ${warning.path} (cache=${warning.cache_version}, expected=${(warning.ssot_versions || []).join(',')})`,
+        message: `Cursor marketplace hash cache drift at ${warning.path} (cache=${warning.cache_version}, expected=${(warning.ssot_versions || []).join(',')}). Cursor loads this stale cached marketplace copy alongside project skills, which can cause duplicate skills with mismatched content.`,
         affectedPaths: [warning.path],
       });
     }
