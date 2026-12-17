@@ -19,7 +19,7 @@ Encodes a health/PHI app's at-rest-encryption + PDPA Art. 6 + App Review duties.
 | HIGH — PHI in `print` / `os_log` without redaction | `os_log("\(x, privacy: .private)")`; never log keys / drug data | |
 | HIGH — Data deletion that purges the store but leaves the Keychain key or encrypted image files | deletion must purge store + Keychain key + encrypted files (PDPA §15/§16) | |
 
-**Gate** (same verdict vocabulary as `agents/security-reviewer.md`): any **CRITICAL** row present → `BLOCK`; **HIGH**-only → `WARNING`; none → `APPROVE`.
+**Gate** (same verdict vocabulary as `agents/security-reviewer.md`): any **CRITICAL** or **HIGH** row present → `FAIL`; **MEDIUM** or **LOW** only → `WARNING`; none → `PASS`.
 
 ## Worked example
 
