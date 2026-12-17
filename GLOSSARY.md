@@ -297,7 +297,7 @@ The fixed order a code change passes through before it is done: test-first build
 _Avoid_: implementation flow, dev loop
 
 **Simplification Pass**:
-The behavior-preserving step of the **Implementation Pipeline** that looks at a change for reuse, simplification, efficiency and altitude (fixing at the root cause rather than with a special case), fixes what stays inside the change, and lists what would change behavior or reach beyond it; it is recorded against the exact commit it covered.
+The behavior-preserving step of the **Implementation Pipeline** that checks a change for reuse, simplification, efficiency and altitude, and fixes what lies inside the change.
 _Avoid_: cleanup review, simplify review
 
 **Review Axis**:
