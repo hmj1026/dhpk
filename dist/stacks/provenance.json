@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "bd674674dbe155093959d1413f889345dea3892f125ca3aa791f4eedbada912c"
+      "sha256": "7d293eb1c7e0e6a6d949e5aa2e770fef232015ae227ce3c530fde10b953e58be"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1119,7 +1119,7 @@
     },
     {
       "path": "scripts/hooks/_lib/writer-roles.txt",
-      "sha256": "c5a0869fda309c5c649308d0d4e85a557c463289103dfafc284de70b8ba18bb9"
+      "sha256": "d946e25b86028b0fe3c8e098ba01b25f23393f889e65e14167777f2c244d17f7"
     },
     {
       "path": "scripts/hooks/stacks-pre-bash-dispatch.sh",

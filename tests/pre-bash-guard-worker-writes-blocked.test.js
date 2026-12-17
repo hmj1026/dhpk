@@ -59,4 +59,29 @@ test('fast-worker and tdd-guide Bash writes to any worktree path are blocked by 
   }
 });
 
+test('all remaining native writer roles in writer-roles.txt are blocked on Bash worktree writes', () => {
+  const repo = mkRepo();
+  try {
+    const baseRoles = [
+      'quick-worker',
+      'docs-writer',
+      'doc-updater',
+      'refactor-cleaner',
+      'e2e-runner',
+      'harness-reviser',
+      'build-resolver',
+    ];
+    const roles = [...baseRoles, ...baseRoles.map((r) => `dhpk:${r}`)];
+    for (const hook of ['pre-bash-guard.sh', 'pre-bash-dispatch.sh']) {
+      for (const role of roles) {
+        const result = runRoleHook(hook, repo, role, 'echo updated > tracked.php');
+        assert.strictEqual(result.status, 2, `${hook} ${role}: ${result.status} / ${result.stderr}`);
+        assert.match(result.stderr, /Edit\/Write/);
+      }
+    }
+  } finally {
+    rmRepo(repo);
+  }
+});
+
 run('pre-bash-guard-worker-writes-blocked');
