@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-Source inventory revision: `sha256:dcadc6ac41f90be57618c613ffa52b1b947e2fb1ea625af83d418376c24fb0d5`. Use `$flow-guide help` for read-only progressive usage cards.
+Source inventory revision: `sha256:8a7508084a2a54597b3e9dc0d8dc5168301a271dedb3cea2c9416a0283259287`. Use `$flow-guide help` for read-only progressive usage cards.
 
 ## Available skills
 
@@ -150,6 +150,7 @@ Options:
 
 Examples:
 - `$flow-drive "Fix the receipt total and verify it matches the receipt lines."` — Complete one bounded task and report observed verification
+- `$flow-drive "Deliver tickets 45, 46 and 47 of the reports specification."` — Complete the named tickets of one confirmed specification in dependency order
 - `$flow-drive --help` — Show the current task-only entry
 
 ### `$flow-guide`

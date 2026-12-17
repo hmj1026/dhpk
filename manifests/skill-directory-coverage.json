@@ -429,9 +429,17 @@
       "references": [
         "agents/openai.yaml",
         "references/migration.md",
-        "references/production-diagnosability.md"
+        "references/production-diagnosability.md",
+        "references/spec-delivery.md"
       ],
-      "executable_entries": [],
+      "executable_entries": [
+        {
+          "path": "scripts/plan-tickets.js",
+          "fixture_ids": [
+            "flow-drive-plan-tickets-missing-input"
+          ]
+        }
+      ],
       "host_capabilities": [
         "read the supplied task and relevant consumer project files",
         "make edits within the user's authorized scope",

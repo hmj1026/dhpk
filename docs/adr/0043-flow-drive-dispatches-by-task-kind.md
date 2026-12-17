@@ -1,6 +1,6 @@
 # Flow Drive dispatches by task kind
 
-Status: accepted (single-file main-context edit rule amended by [ADR-0050](0050-bound-the-main-context-edit-exception.md); post-deploy fact-gathering route added by the 2026-12-09 amendment below)
+Status: accepted (single-file main-context edit rule amended by [ADR-0050](0050-bound-the-main-context-edit-exception.md); post-deploy fact-gathering route added by the 2026-12-09 amendment, tickets of one specification by the 2026-12-17 amendment below)
 
 Partially supersedes [ADR-0029](0029-native-flow-drive-and-shared-cli-dispatch-support.md):
 the rule that the current Host and Model perform every step of the task.
@@ -60,3 +60,12 @@ the execution policy wins.
   `smoke-tester` or `qa-executor`. The allowlist is a brief-level constraint,
   not tool-enforced; when the Host cannot guarantee read-only access, the work
   stays inline.
+
+## Amendment 2026-12-17
+
+- **Tickets of one specification are dispatched as parts of one outcome (#2060).**
+  Independent tickets may run in parallel, at most three at a time, each in its
+  own worktree, and only when their files do not overlap. Each passes the
+  Implementation Pipeline; the integrated result is then reviewed once along both
+  Review Axes. The dispatch table and its inline fallback apply inside each
+  ticket. Without commit authority or a sub-agent tool, tickets run one at a time.

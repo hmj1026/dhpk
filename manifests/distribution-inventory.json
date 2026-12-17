@@ -938,6 +938,10 @@
             "summary": "Complete one bounded task and report observed verification"
           },
           {
+            "prompt": "$flow-drive \"Deliver tickets 45, 46 and 47 of the reports specification.\"",
+            "summary": "Complete the named tickets of one confirmed specification in dependency order"
+          },
+          {
             "prompt": "$flow-drive --help",
             "summary": "Show the current task-only entry"
           }

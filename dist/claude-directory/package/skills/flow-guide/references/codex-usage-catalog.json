@@ -1,6 +1,6 @@
 {
   "schema": "dhpk.skill-usage-catalog.v1",
-  "sourceInventoryRevision": "sha256:dcadc6ac41f90be57618c613ffa52b1b947e2fb1ea625af83d418376c24fb0d5",
+  "sourceInventoryRevision": "sha256:8a7508084a2a54597b3e9dc0d8dc5168301a271dedb3cea2c9416a0283259287",
   "entries": [
     {
       "id": "change-verdict",
@@ -516,12 +516,16 @@
             "summary": "Complete one bounded task and report observed verification"
           },
           {
+            "prompt": "/dhpk-lite:flow-drive \"Deliver tickets 45, 46 and 47 of the reports specification.\"",
+            "summary": "Complete the named tickets of one confirmed specification in dependency order"
+          },
+          {
             "prompt": "/dhpk-lite:flow-drive --help",
             "summary": "Show the current task-only entry"
           }
         ]
       },
-      "usageFingerprint": "c1542051eb8524be1d355987035ddb0f778236a3f415fe0afe9fa07064d46bea"
+      "usageFingerprint": "43c4a7017b6a7ace707f71a178a0815d031c74cbeca7c10a64f652b4d9267a68"
     },
     {
       "id": "flow-guide",

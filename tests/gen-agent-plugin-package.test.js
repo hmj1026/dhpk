@@ -590,7 +590,7 @@ test('default Agent Plugin generation publishes the canonical owner catalog', ()
       'manifests/host-profiles.json',
       'manifests/provider-model-catalog.json',
     ]) assert.ok(has(out, relative), `Agent Plugin includes ${relative}`);
-    assert.ok(!has(out, 'skills/flow-drive/scripts'));
+    assert.deepStrictEqual(fs.readdirSync(path.join(out, 'skills', 'flow-drive', 'scripts')), ['plan-tickets.js']);
     assert.deepStrictEqual(actualNames, expectedIds.map((id) => inventoryById.get(id).name).sort());
     assert.deepStrictEqual(provenance.marketplacePublication.publicEntryIds, commonIds);
     assert.deepStrictEqual(provenance.marketplacePublication.hostOnlyIds, hostOnlyIds);

@@ -72,12 +72,15 @@ test('stage projections exclude agents/ in built packages, merge curated childre
     'distribution.yaml',
     'references/migration.md',
     'references/production-diagnosability.md',
+    'references/spec-delivery.md',
+    'scripts/plan-tickets.js',
   ]);
-  assert.deepStrictEqual(built.topLevelEntries, ['SKILL.md', 'distribution.yaml', 'references']);
+  assert.deepStrictEqual(built.topLevelEntries, ['SKILL.md', 'distribution.yaml', 'references', 'scripts']);
   assert.deepStrictEqual(built.referenceEntries, [
     'migration.md',
     'php',
     'production-diagnosability.md',
+    'spec-delivery.md',
     'swift',
   ]);
 
@@ -97,9 +100,9 @@ test('stage projections exclude agents/ in built packages, merge curated childre
 
   const codex = oracle.projectCodexInstall();
   assert.deepStrictEqual(codex.files, expectedAll);
-  assert.deepStrictEqual(codex.topLevelEntries, ['SKILL.md', 'agents', 'distribution.yaml', 'references']);
+  assert.deepStrictEqual(codex.topLevelEntries, ['SKILL.md', 'agents', 'distribution.yaml', 'references', 'scripts']);
   assert.deepStrictEqual(codex.agentEntries, ['openai.yaml']);
-  assert.deepStrictEqual(codex.referenceEntries, ['migration.md', 'production-diagnosability.md']);
+  assert.deepStrictEqual(codex.referenceEntries, ['migration.md', 'production-diagnosability.md', 'spec-delivery.md']);
 });
 
 test('adding a reference diverges all four stage projections and assertion messages point to the shared oracle', () => {
