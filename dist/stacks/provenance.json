@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "de7f8e75a57835e26e2b24079ba1afeb5a0c8644082bc762e13fc152cfd60e69"
+      "sha256": "cc0318a6d177c122f355c8e22235fa45077a27f488d886011e4a68b59c2af0fa"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1223,7 +1223,7 @@
     },
     {
       "path": "skills/php/SKILL.md",
-      "sha256": "943bdd8f12bcf2dcf526cb2cc65f158a943d3403f8ea9eaf95416c3c18233ef3"
+      "sha256": "b31059e1208dcb71102e3be8130bf79348e3f81997939b928528bcb9b1d39e1c"
     },
     {
       "path": "skills/php/references/7-4.md",

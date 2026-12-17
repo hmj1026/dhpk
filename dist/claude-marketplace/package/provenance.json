@@ -48,7 +48,7 @@
       "sourcePath": "skills/change-verdict/distribution.yaml",
       "destination": "skills/change-verdict/distribution.yaml",
       "kind": "entry",
-      "sha256": "cd198a656685b1197f0adb86ee4bd919f67a45c3bf853c9a9d037e6bcf136b6d"
+      "sha256": "3c3f7f11f73d10198f55af356eb3a1df76babd6fe78c2f93a9ed6e7a93619ca1"
     },
     {
       "skillId": "change-verdict",
@@ -1080,7 +1080,7 @@
       "sourcePath": "skills/php/SKILL.md",
       "destination": "skills/flow-drive/references/php/SKILL.md",
       "kind": "branch",
-      "sha256": "943bdd8f12bcf2dcf526cb2cc65f158a943d3403f8ea9eaf95416c3c18233ef3"
+      "sha256": "b31059e1208dcb71102e3be8130bf79348e3f81997939b928528bcb9b1d39e1c"
     },
     {
       "skillId": "php",
@@ -1096,7 +1096,7 @@
       "sourcePath": "skills/php/distribution.yaml",
       "destination": "skills/flow-drive/references/php/distribution.yaml",
       "kind": "branch",
-      "sha256": "ddca6921b3b304907ac2acba9d8e6efbb9ba53cf0be0967dbd7e060bf6b8f8e8"
+      "sha256": "4fec2cb93ec2bf5146c89f3ae8829593fd1bb714984786d53efd58c1ffa93d9e"
     },
     {
       "skillId": "php",
@@ -2088,7 +2088,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "destination": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md",
       "kind": "entry",
-      "sha256": "ad5156ebe7dd45c1280533e5ab0d9572e9209653fbe73f118ddcd7a42da572b2"
+      "sha256": "3b900cb0bd0d2e69b8d53fa1c1986e96c36744e0162f28e428a4f288e93e3402"
     },
     {
       "skillId": "flow-guide",
@@ -2112,7 +2112,7 @@
       "sourcePath": "skills/flow-guide/references/implementation-dispatch.md",
       "destination": "skills/flow-guide/references/implementation-dispatch.md",
       "kind": "entry",
-      "sha256": "ad5156ebe7dd45c1280533e5ab0d9572e9209653fbe73f118ddcd7a42da572b2"
+      "sha256": "3b900cb0bd0d2e69b8d53fa1c1986e96c36744e0162f28e428a4f288e93e3402"
     },
     {
       "skillId": "flow-guide",

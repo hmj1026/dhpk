@@ -39,7 +39,7 @@ feature decision. Yii framework behavior and framework-security tasks belong to
 | Generic test design | [test quality](references/testing-quality.md) |
 | Resolved Laravel application | laravel-projects, laravel-patterns; version-specific laravel-v10 or laravel-v11-v12 only after exact major evidence |
 | Resolved Symfony or async/event-loop work | symfony-patterns or async-patterns only when applicable |
-| PHP8.3+ general idioms | modern-php-features only when the floor permits |
+| PHP 8.3+ general idioms | modern-php-features only when the floor permits |
 
 All named resources above live in `references/`. Local framework examples are
 starting points, not a substitute for the actual installed major and test
@@ -54,7 +54,7 @@ PHP 5.6 uses PHPDoc and compatible test APIs: no strict_types, scalar/return
 syntax, ??, typed properties, arrows or 8.x features. PHP 7.4 supports typed
 properties, arrows and ??=; string-key array spread needs 8.1. PHP 8.x features
 must satisfy each catalog minimum. A same-file runtime guard cannot conceal a
-parser error on an older floor. Attribute use on7.x also requires safe comment
+parser error on an older floor. Attribute use on 7.x also requires safe comment
 layout and a compatible metadata consumer; do not infer general 8.x support.
 Public parameter names matter to named-argument callers. A floor bump is an
 explicit compatibility/semver decision, not an automatic fix.

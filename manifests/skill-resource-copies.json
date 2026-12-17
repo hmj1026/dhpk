@@ -124,7 +124,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:ad5156ebe7dd45c1280533e5ab0d9572e9209653fbe73f118ddcd7a42da572b2",
+      "sha256": "sha256:3b900cb0bd0d2e69b8d53fa1c1986e96c36744e0162f28e428a4f288e93e3402",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md": {
