@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## 0.98.0 — 2026-12-17 — AGY 1.5.32 install path, install-status remediation fixes, and flow-drive spec delivery
+
+- **feat(flow-drive)** — One `flow-drive` invocation now completes a confirmed specification that is split into dependent tickets (GitHub issues, local Markdown tickets, or an OpenSpec `tasks.md`), or a named subset of them, in dependency order.
+- **fix(shared-projection)** — Report missing or modified receipt-owned shared skill files from status, plan, and verify, and return that reason with a recovery step from codex-sync update.
+- **fix(claude-duplicate-remediation)** — Report a .claude/skills directory symlink to .agents/skills during codex-sync, and convert it to per-skill links only when explicitly applied.
+- **fix(install)** — The 0.69.x transition remediation and a STALE_RECEIPT update result name a command that release accepts, including --migrate and a shell-quoted project directory.
+- **fix(agy-install-path)** — Install the AGY plugin at ~/.gemini/config/plugins/dhpk, where AGY 1.5.32 loads it, and report a receipt-owned install left at the AGY 1.4.12 path as drift.
+- **fix(install-status)** — Cursor CACHE_DRIFT now says the stale marketplace copy loads beside project skills, and tells you to update or uninstall that plugin in Cursor because dhpk cannot refresh the cache.
+- **fix(ci)** — Enforce the installer-closure child_process import allowlist inside scripts/ci/check-installer-modules.js so check:generated rejects unauthorized imports locally.
+- **fix(ci)** — Reject `changelog.d/*.md` fragments missing a trailing newline in `validate-changelog-fragments.js` so MD047 violations fail immediately.
+- **fix(package)** — Select shipped `scripts/lib/*` modules by runtime `require()` reachability and explicit entrypoints instead of a denylist, preventing unreferenced CI/maintainer libraries from leaking into Plugin packages.
+
 ## 0.97.0 — 2026-12-16 — Duration-based test shards, light or full CI plans, and release evidence reuse
 
 - **feat(review)** — Require test-value review against the tdd-workflow rejection checklist and add a maintainer command to report which added test cases pass on base (#2035).
