@@ -668,7 +668,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/writer-roles.txt",
-      "sha256": "c5a0869fda309c5c649308d0d4e85a557c463289103dfafc284de70b8ba18bb9"
+      "sha256": "d946e25b86028b0fe3c8e098ba01b25f23393f889e65e14167777f2c244d17f7"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/check-plugin-version.sh",
