@@ -3720,7 +3720,7 @@
       "sourcePath": "skills/tdd-workflow/SKILL.md",
       "destination": "skills/tdd-workflow/SKILL.md",
       "kind": "entry",
-      "sha256": "662ab3a13cac55b5b8efc68d32367b39fdf9ec75cc8d84c3f3f68ba4fe3931fe"
+      "sha256": "216755abeef405bba69a59d5a2438eac153b3fd4fd120cc35bd35548cfd6c78c"
     },
     {
       "skillId": "tdd",
@@ -3792,7 +3792,7 @@
       "sourcePath": "skills/tdd-workflow/references/mocking.md",
       "destination": "skills/tdd-workflow/references/mocking.md",
       "kind": "entry",
-      "sha256": "febfc879aa20857ac74cf918b911d5849efe2b7a10e01090f4d716a5621a6f55"
+      "sha256": "1d9453435f3f379e3d67b4d156aa2987043333e337474be18b2e01470209d7de"
     },
     {
       "skillId": "phpunit",
@@ -3864,7 +3864,7 @@
       "sourcePath": "skills/tdd-workflow/references/tests.md",
       "destination": "skills/tdd-workflow/references/tests.md",
       "kind": "entry",
-      "sha256": "7169e606105aef06a8268aadf28e620a5eb57fd3cd3014174ef2a30fe73b236f"
+      "sha256": "5d3a0b287d7641a90316adbc29f39825b4687305d5585b5485335f0681331ae0"
     },
     {
       "skillId": "ui-ux-verify",

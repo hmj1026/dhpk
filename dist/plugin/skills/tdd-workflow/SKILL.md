@@ -31,7 +31,9 @@ configuration work without testable runtime behavior need no TDD loop.
 
 Read [tests.md](references/tests.md) for assertions and seam tradeoffs and
 [mocking.md](references/mocking.md) for test doubles. Use the repository's test
-framework, runner, and nearby conventions. Read `GLOSSARY.md` and relevant ADRs
+framework, runner, and nearby conventions. Copy a nearby test as a template
+only when it passes the [Rejection Checklist](references/tests.md#rejection-checklist),
+because every test copied from a flawed one repeats the flaw. Read `GLOSSARY.md` and relevant ADRs
 when present before choosing domain vocabulary or a seam.
 
 ## Establish the seam and evidence

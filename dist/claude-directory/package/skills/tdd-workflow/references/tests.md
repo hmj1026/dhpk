@@ -6,7 +6,9 @@ When proposing a seam, attach one line that names what that seam catches and
 what it misses. Catches is what a test at that boundary can observe. Misses
 is the behavior the seam leaves untested. Prefer the seam whose catches cover
 the requested caller-visible behavior. A line whose catches name only a test
-double leaves that behavior untested, so that seam cannot stand in for it.
+double leaves that behavior untested, so that seam cannot stand in for it. Among seams whose catches cover the
+requested behavior, choose the cheapest that can fail for it, and state it in
+the catches and misses line.
 
 ```text
 checkout(cart, paymentMethod) -> confirmation — Catches: a valid cart and payment produce a confirmation the caller can read back. Misses: card-network decline codes and inventory reservation races.
@@ -173,3 +175,11 @@ Reject or rewrite a test when any of these holds:
 - Another test already fully asserts the same contract.
 - The test asserts the wording of a document.
 - The test adds input variants that reach the same decision as an existing case.
+- The test waits a fixed time or asserts an elapsed-time bound instead of
+  waiting on a completion signal or controlling the clock.
+- The test re-checks, through a slower seam, an edge case a faster seam already
+  covers; the slower seam keeps only what the faster one cannot reach.
+- A large snapshot or whole-file comparison is the only assertion, so a failure
+  does not say which behavior broke.
+- Cases that differ only in names or data are written as separate copies
+  instead of one table of cases.

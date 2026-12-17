@@ -42,3 +42,9 @@ const api = {
 Specific boundaries keep test setup honest: each mock returns one known shape,
 conditional mock logic is avoided, and the test makes its external dependency
 visible.
+
+## Shared fakes
+
+A fake shared by several tests implements the same interface as the real
+dependency and has its own tests for the invariants other tests rely on.
+Prefer a fake with state over per-test stubs that re-script the same behavior.
