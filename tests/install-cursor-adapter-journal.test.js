@@ -34,12 +34,17 @@ const runCodex = makeRunIn('codex');
 const USER_RULE = '---\nname: prefer-const\ndescription: user edit\nalwaysApply: false\n---\n# User rule\n';
 
 function shell(project, args, plugin, env = {}) {
-  return spawnSync('bash', [HOOK, ...args], {
-    cwd: project,
-    env: { ...process.env, PATH: `${CODEX_STUB_BIN}:${process.env.PATH || ''}`, DHPK_INSTALLER_ROOT: plugin, ...env },
-    encoding: 'utf8',
-    timeout: 60_000,
-  });
+  const ownedHome = Object.prototype.hasOwnProperty.call(env, 'HOME') ? null : tempDir('dhpk-cursor-shell-home-');
+  try {
+    return spawnSync('bash', [HOOK, ...args], {
+      cwd: project,
+      env: { ...process.env, PATH: `${CODEX_STUB_BIN}:${process.env.PATH || ''}`, DHPK_INSTALLER_ROOT: plugin, ...(ownedHome ? { HOME: ownedHome } : {}), ...env },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+  } finally {
+    if (ownedHome) cleanup(ownedHome);
+  }
 }
 
 function adoptToken(plugin, project, relative) {
@@ -282,6 +287,7 @@ test('testShellEntryPoint_cursorInstallsAndPlansWithoutPython3OnPath', () => {
   const plugin = fakePlugin();
   const project = tempDir('dhpk-cursor-nopython-');
   const bin = tempDir('dhpk-cursor-nopython-bin-');
+  const home = tempDir('dhpk-cursor-nopython-home-');
   try {
     fs.mkdirSync(path.join(project, '.git'));
     for (const tool of ['bash', 'dirname', 'sed', 'node']) {
@@ -289,7 +295,7 @@ test('testShellEntryPoint_cursorInstallsAndPlansWithoutPython3OnPath', () => {
       assert.ok(found, `${tool} must exist on the test host`);
       fs.symlinkSync(tool === 'node' ? process.execPath : found, path.join(bin, tool));
     }
-    const noPython = { PATH: `${CODEX_STUB_BIN}:${bin}` };
+    const noPython = { PATH: `${CODEX_STUB_BIN}:${bin}`, HOME: home };
     const planned = shell(project, ['--plan', '--json', '--force'], plugin, noPython);
     // A plan that finds work to do exits 1; what matters is the report.
     assert.strictEqual(planned.status, 1, `${planned.stdout}\n${planned.stderr}`);
@@ -300,7 +306,7 @@ test('testShellEntryPoint_cursorInstallsAndPlansWithoutPython3OnPath', () => {
     assert.doesNotMatch(installed.stderr, /python3/);
     assert.ok(fs.existsSync(path.join(project, '.cursor', '.dhpk-installed.json')));
   } finally {
-    cleanup(plugin, project, bin);
+    cleanup(plugin, project, bin, home);
   }
 });
 
