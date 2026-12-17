@@ -4,4 +4,5 @@
 - CLI workspace checks that need Git history or filesystem fixtures belong in a top-level `tests/<command>.test.js`; create temporary repositories and workspaces inside the test rather than adding persistent fixtures.
 - Each test file has a 10 s duration budget (`BUDGET_SECONDS` in `scripts/lib/test-schedule.js`); `npm run validate:test-durations` and shard verification report `over-budget` for a slower file.
 - A file that must exceed the budget needs an entry with a non-empty reason in `tests/_lib/slow-test-allowlist.json`; delete the entry once the file is back under 10 s.
+- Refresh `tests/_lib/test-durations.json` with `node scripts/ci/regenerate-test-durations.js --run <run-id>`, using a completed full `CI` run on `hmj1026/dhpk` whose shard evidence is complete and whose test files all passed; a failing duration-table check on that run does not disqualify it (because that failure is how a new slow file asks to be added).
 - Put logic assertions behind an in-process seam (an exported function) and keep subprocess or git use for entry contracts, so most test files stay fast.
