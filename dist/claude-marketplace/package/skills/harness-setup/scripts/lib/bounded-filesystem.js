@@ -8,7 +8,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 
 const DEFAULT_TRAVERSAL_LIMITS = Object.freeze({
   maxDepth: 64,
@@ -385,24 +384,6 @@ function classifyClaudeSkillsLink(projectRoot) {
   return { kind: 'other', path: linkPath, readlink, real };
 }
 
-function gitTrackingOfSkillsLink(projectRoot, env = process.env) {
-  // Git's "not a git repository" text is localized. Force the C locale so a
-  // temp project outside any work tree is untracked, not GIT_TRACKING_UNKNOWN.
-  const gitEnv = { ...env, LC_ALL: 'C', LANG: 'C', LC_MESSAGES: 'C' };
-  const inside = spawnSync('git', ['-C', projectRoot, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8', env: gitEnv });
-  if (inside.error) return { state: 'unknown', reason: inside.error.code === 'ENOENT' ? 'GIT_UNAVAILABLE' : 'GIT_TRACKING_UNKNOWN' };
-  if (inside.status !== 0) {
-    const text = `${inside.stderr || ''}${inside.stdout || ''}`;
-    if (/not a git repository/i.test(text)) return { state: 'untracked' };
-    return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
-  }
-  const listed = spawnSync('git', ['-C', projectRoot, 'ls-files', '--error-unmatch', '--', '.claude/skills'], { encoding: 'utf8', env: gitEnv });
-  if (listed.error) return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
-  if (listed.status === 0) return { state: 'tracked' };
-  if (listed.status === 1) return { state: 'untracked' };
-  return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
-}
-
 function physicalPackageRootError(directory, label) {
   try {
     assertPhysicalAncestors(directory, label);
@@ -431,7 +412,6 @@ module.exports = {
   readFileBounded,
   readBoundedJson,
   classifyClaudeSkillsLink,
-  gitTrackingOfSkillsLink,
   readDirectoryEntries,
   listFilesNamedRecursively,
   listPhysicalFiles,

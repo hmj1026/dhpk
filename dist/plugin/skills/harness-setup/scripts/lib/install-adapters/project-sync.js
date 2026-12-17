@@ -4,7 +4,8 @@
 const path = require('node:path');
 const { DELEGATED_ENV } = require('../install-history');
 const fs = require('node:fs');
-const { readBoundedJson, classifyClaudeSkillsLink, gitTrackingOfSkillsLink } = require('../bounded-filesystem');
+const { readBoundedJson, classifyClaudeSkillsLink } = require('../bounded-filesystem');
+const { gitTrackingOfSkillsLink } = require('../bounded-child-process');
 const { resolveApplicableClaudePluginRecords } = require('../host-registry-state');
 const planBoundary = require('../plan-boundary-envelope');
 const { inspectProjectionBlockers } = require('../shared-projection-bindings');

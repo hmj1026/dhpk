@@ -32,8 +32,9 @@ const {
   validatePortableSkillMetadata,
 } = require('./portable-skill-metadata');
 const {
-  createTraversalBudget, readDirectoryEntries, lstatOrNull, classifyClaudeSkillsLink, gitTrackingOfSkillsLink,
+  createTraversalBudget, readDirectoryEntries, lstatOrNull, classifyClaudeSkillsLink,
 } = require('./bounded-filesystem');
+const { gitTrackingOfSkillsLink } = require('./bounded-child-process');
 const journalCore = require('./projection-journal');
 const { LEGACY_JOURNAL_RECOVERY_RELEASE } = journalCore;
 

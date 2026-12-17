@@ -832,11 +832,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-child-process.js",
-      "sha256": "319713a0a88868b2568f2192211763cf1dc94a6b882b8dd79745924e81830603"
+      "sha256": "b9f555812fa3e303105d33559063581bf271f44d80db54d175c7262ec45e21e1"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",
-      "sha256": "e98ae8fcd21d3e92fc76ff250a21bc713b105eb3d36012dc6cdd8d2ae6c3bd1b"
+      "sha256": "81fce843cb060b9248402041ab0abe060bbbe5ea17cd394739795db40ee73558"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
@@ -936,7 +936,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "6f6f70f6c9e2564ae212f960ddd1cdfb8dfb70c9cf8fd78db8d6ab3acd818ec3"
+      "sha256": "30707e1d21ce65c7b28b5265bceae06afdf840e5f0387da5f0432542083f9414"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -1976,11 +1976,11 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/bounded-child-process.js",
-      "sha256": "319713a0a88868b2568f2192211763cf1dc94a6b882b8dd79745924e81830603"
+      "sha256": "b9f555812fa3e303105d33559063581bf271f44d80db54d175c7262ec45e21e1"
     },
     {
       "path": "skills/harness-setup/scripts/lib/bounded-filesystem.js",
-      "sha256": "e98ae8fcd21d3e92fc76ff250a21bc713b105eb3d36012dc6cdd8d2ae6c3bd1b"
+      "sha256": "81fce843cb060b9248402041ab0abe060bbbe5ea17cd394739795db40ee73558"
     },
     {
       "path": "skills/harness-setup/scripts/lib/content-fingerprint.js",
@@ -2032,7 +2032,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "d56bb618ec327679d89b2f84168645105722078ebc4455aaea852448eccb4612"
+      "sha256": "5eccb58654889e66cc9aaeb772b9bb00ee051053b04564a67d4be3491b6b11ac"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",
@@ -2064,7 +2064,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "6f6f70f6c9e2564ae212f960ddd1cdfb8dfb70c9cf8fd78db8d6ab3acd818ec3"
+      "sha256": "30707e1d21ce65c7b28b5265bceae06afdf840e5f0387da5f0432542083f9414"
     },
     {
       "path": "skills/harness-setup/scripts/lib/projection-artifact-store.js",
