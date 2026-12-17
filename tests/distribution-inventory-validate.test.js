@@ -652,7 +652,8 @@ test('Flow Drive remains a native entry without owning a shared runtime closure'
   const entry = inventory.skills.find((skill) => skill.id === 'flow-drive');
   assert.ok(entry);
   const source = path.join(ROOT, entry.path);
-  assert.deepStrictEqual(fs.readdirSync(source).sort(), ['SKILL.md', 'agents', 'distribution.yaml', 'references']);
+  assert.deepStrictEqual(fs.readdirSync(source).sort(), ['SKILL.md', 'agents', 'distribution.yaml', 'references', 'scripts']);
+  assert.deepStrictEqual(fs.readdirSync(path.join(source, 'scripts')), ['plan-tickets.js']);
   assert.deepStrictEqual(readJson(source, 'distribution.yaml').resource_copies, []);
   const validation = validateDistributionInventory({ inventory });
   assert.deepStrictEqual(validation.errors, [], validation.errors.join('\n'));
