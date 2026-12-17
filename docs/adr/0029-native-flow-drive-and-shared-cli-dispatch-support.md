@@ -1,6 +1,6 @@
 # Native Flow Drive and shared CLI dispatch support
 
-Status: accepted; partially superseded by [ADR-0043](0043-flow-drive-dispatches-by-task-kind.md)
+Status: accepted; partially superseded by [ADR-0043](0043-flow-drive-dispatches-by-task-kind.md); the no-parser rule is narrowed by the 2026-12-17 amendment below
 
 ## Context
 
@@ -46,6 +46,24 @@ does not claim to resolve defects in the older parser or runner.
   resource ledgers describe the shared support owner rather than Flow Drive.
 - Flow Drive's task completion is terminal and does not require a sibling
   public skill as a follow-on.
+
+## Amendment 2026-12-17
+
+- **The directory carries one read-only ticket planner (#2060).** The decision
+  above removed the CLI *invocation* parser and the runner. A specification that
+  is split into tickets needs a stable order, and a cycle or a missing blocker
+  must stop the work before an edit. Prose alone does not make that repeatable.
+  `scripts/plan-tickets.js` reads local tickets, an OpenSpec `tasks.md`, or a JSON
+  file that the Host saved, and prints the order.
+- **What stays.** The planner uses only Node built-ins and files the caller names.
+  It makes no network call, starts no process, writes nothing, selects no
+  worker, and parses no Flow Drive invocation. Flow Drive still owns no invocation
+  parser, runner, dispatch API, or execution receipt.
+- **Node stays optional.** The reference states the same rules for ordering by
+  hand, so a Host without Node, or a package that ships no scripts, still works
+  and reports `mode: manual`.
+- The directory now also contains the production-diagnosability and
+  specification-delivery references.
 
 ## Related decisions
 

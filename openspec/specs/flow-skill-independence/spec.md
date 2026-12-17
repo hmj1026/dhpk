@@ -116,8 +116,9 @@ Flow Drive does not expose execution-selection options.
 ### Requirement: Flow Drive is a self-contained native task entry
 
 A copied Flow Drive directory SHALL contain only its skill entry, supported
-Host metadata, distribution declaration, and migration reference. It SHALL
-perform one bounded task with the current Host and Model without a sibling
+Host metadata, distribution declaration, its references, and one read-only
+ticket planner script with a manual fallback. It SHALL perform one bounded task
+or one confirmed specification with the current Host and Model without a sibling
 skill, canonical checkout, resource synchronization, invocation parser,
 external runner, or Flow Drive-specific execution receipt. The Host instructions
 SHALL preserve task scope, authorization, consumer Project Convention, observed
@@ -132,7 +133,7 @@ Drive acquisition to include the shared engine.
 #### Scenario: The copied task entry has no runtime closure
 
 - **WHEN** a consumer copies only the complete canonical Flow Drive directory
-- **THEN** the task instructions and migration reference remain available without a runtime script, sibling skill, or canonical checkout
+- **THEN** the task instructions and migration reference remain available without a required runtime script, sibling skill, or canonical checkout
 
 #### Scenario: Shared delegated support remains outside Flow Drive
 

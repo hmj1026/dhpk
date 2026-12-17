@@ -57,6 +57,9 @@ const definitions = [
   { id: 'flow-guide-openspec-ready-fixture', skill: 'flow-guide', entry: 'scripts/openspec_gate_check.py',
     args: ['--change', 'fixture-change'], expected: { status: 0, output: ['Change: fixture-change', 'Result: PASS'] },
     stubs: { openspec: { body: `const a=process.argv.slice(1);if(a[0]==='status')console.log(JSON.stringify({schemaName:'spec-driven',applyRequires:['tasks'],artifacts:[{id:'tasks',status:'done'}]}));else if(a[0]==='instructions')console.log(JSON.stringify({state:'ready',contextFiles:['openspec/changes/fixture-change/tasks.md']}));else process.exit(91);` } } },
+  { id: 'flow-drive-plan-tickets-missing-input', skill: 'flow-drive', entry: 'scripts/plan-tickets.js',
+    args: ['--tasks', 'absent/tasks.md'], expected: { status: 2, output: ['invalid-ticket'] },
+    verify(result) { const plan = JSON.parse(result.stdout); assert.equal(plan.schema, 'dhpk.ticket-plan.v1'); assert.equal(plan.status, 'blocked'); assert.deepStrictEqual(plan.groups, []); } },
   ...['flow-guide', 'flow-drive'].map(skill => ({
     id: `${skill}-bundled-selector-native`, skill,
     entry: 'references/execution-bundle/scripts/fast-worker-selector.js',

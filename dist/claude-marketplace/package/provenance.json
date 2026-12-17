@@ -776,7 +776,7 @@
       "sourcePath": "skills/flow-drive/SKILL.md",
       "destination": "skills/flow-drive/SKILL.md",
       "kind": "entry",
-      "sha256": "2338f46141662c68af432aa70e9ab723253122305711f359fa43a52c303320e9"
+      "sha256": "87d13973583d4922218998c096a905cd32f183d49eebaa2689a1716ba95c788d"
     },
     {
       "skillId": "flow-drive",
@@ -792,7 +792,7 @@
       "sourcePath": "skills/flow-drive/distribution.yaml",
       "destination": "skills/flow-drive/distribution.yaml",
       "kind": "entry",
-      "sha256": "5247c288e350ca2db3f9e4a7a20cbac45498f86943d7a446eda8a494df3e7e9a"
+      "sha256": "70b566f258458a0a9809df0c0bd83b16843edfb9f44dce0277c749852ab62056"
     },
     {
       "skillId": "code-simplify",
@@ -1403,6 +1403,14 @@
       "sha256": "db2da2cd477d7e54c2dab9dddbf5257532da97138fc6565f0e155aa83aee2489"
     },
     {
+      "skillId": "flow-drive",
+      "ownerId": "flow-drive",
+      "sourcePath": "skills/flow-drive/references/spec-delivery.md",
+      "destination": "skills/flow-drive/references/spec-delivery.md",
+      "kind": "entry",
+      "sha256": "75f424d852215d046aa708f1a72bf3bf3e015f981e79efd7e542f447ea490e4f"
+    },
+    {
       "skillId": "swift",
       "ownerId": "flow-drive",
       "sourcePath": "skills/swift/SKILL.md",
@@ -1835,6 +1843,14 @@
       "sha256": "103fc60f836f2d93e7d65436a392bb1040e29a0c5f942947da6b63fff1fab18d"
     },
     {
+      "skillId": "flow-drive",
+      "ownerId": "flow-drive",
+      "sourcePath": "skills/flow-drive/scripts/plan-tickets.js",
+      "destination": "skills/flow-drive/scripts/plan-tickets.js",
+      "kind": "entry",
+      "sha256": "de3117411075a9d8494a396dd073cfd186f2f6b0733fe296cc7358e2a21a19dd"
+    },
+    {
       "skillId": "flow-guide",
       "ownerId": "flow-guide",
       "sourcePath": "skills/flow-guide/SKILL.md",
@@ -1920,7 +1936,7 @@
       "sourcePath": "skills/flow-guide/references/codex-usage-catalog.json",
       "destination": "skills/flow-guide/references/codex-usage-catalog.json",
       "kind": "entry",
-      "sha256": "f8cd86a44d949033d36f0f3067ecafaca5d1cae6cba88b3430fb4ca4507d8205"
+      "sha256": "de97b564b291edc4cb7487b11120326a211f40234f2920c394c84d86a35ab606"
     },
     {
       "skillId": "flow-guide",

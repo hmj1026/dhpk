@@ -464,7 +464,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "486e592ced353489ae4328c4d5917bbdd13dca31e50df48cb3d4d5ef44fe87e5"
+      "sha256": "bee5b5429df3352112849d0541edbd6d4013ebe30b0ef08417ac81227f010db1"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -1580,7 +1580,7 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "2338f46141662c68af432aa70e9ab723253122305711f359fa43a52c303320e9"
+      "sha256": "87d13973583d4922218998c096a905cd32f183d49eebaa2689a1716ba95c788d"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
@@ -1603,8 +1603,16 @@
       "sha256": "6fcd9e53d762762d6bf0f2c290fa5a4c5a458e802536d049342954d4fe237861"
     },
     {
+      "path": "skills/flow-drive/references/spec-delivery.md",
+      "sha256": "75f424d852215d046aa708f1a72bf3bf3e015f981e79efd7e542f447ea490e4f"
+    },
+    {
       "path": "skills/flow-drive/references/vue-2-notes/REFERENCE.md",
       "sha256": "fc768d8619a5374b0f78e797f701043864ea968073f6e6a52d4de91a93445739"
+    },
+    {
+      "path": "skills/flow-drive/scripts/plan-tickets.js",
+      "sha256": "de3117411075a9d8494a396dd073cfd186f2f6b0733fe296cc7358e2a21a19dd"
     },
     {
       "path": "skills/flow-guide/SKILL.md",
@@ -1640,7 +1648,7 @@
     },
     {
       "path": "skills/flow-guide/references/codex-usage-catalog.json",
-      "sha256": "f8cd86a44d949033d36f0f3067ecafaca5d1cae6cba88b3430fb4ca4507d8205"
+      "sha256": "de97b564b291edc4cb7487b11120326a211f40234f2920c394c84d86a35ab606"
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",

@@ -1,6 +1,6 @@
 # Flow and usage ownership
 
-Status: accepted
+Status: accepted (one confirmed specification counts as one outcome: see the 2026-12-17 amendment)
 
 ## Context
 
@@ -72,6 +72,13 @@ operator action and roll back to 0.53.0. Existing 0.47.0, 0.52.0, and 0.53.0
 ledger sections remain historical. Rollback means pinning and reinstalling the
 prior release through its ownership-aware installation path; it does not mean
 recreating a retired package in the current release.
+
+## Amendment 2026-12-17
+
+- **One confirmed specification is one outcome (#2060).** When it is split into
+  tickets, one `flow-drive` invocation delivers all of them, or the subset the
+  task text names, in dependency order. The input stays one task input with no
+  new option or mode. Several unrelated issues stay separate invocations.
 
 ## Related decisions
 

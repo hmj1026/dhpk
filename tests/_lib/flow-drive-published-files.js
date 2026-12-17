@@ -15,6 +15,8 @@ const FLOW_DRIVE_PUBLISHED_FILES = Object.freeze([
   'distribution.yaml',
   'references/migration.md',
   'references/production-diagnosability.md',
+  'references/spec-delivery.md',
+  'scripts/plan-tickets.js',
 ]);
 
 function normalizeFiles(files) {

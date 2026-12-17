@@ -13,7 +13,7 @@ metadata:
 
 Invoke `$flow-drive` explicitly with one bounded task, a task-file path, or a confirmed specification/change ID. The current Host and Model own the task and the report, and dispatch work by task kind (see [Dispatch by task kind](#dispatch-by-task-kind)). `$flow-drive --help` describes the current entry; help makes no project changes.
 
-This directory is the complete skill. It needs no dhpk checkout, sibling skill, resource synchronization, parser, runner, external CLI worker, or special execution receipt. The Host must be able to read the supplied task and relevant project files, make only authorized edits, and run the consumer project's available verification. It uses its normal file and shell tools; provider and subagent access remains subject to that Host's own capabilities and grants.
+This directory is the complete skill. It needs no dhpk checkout, sibling skill, resource synchronization, invocation parser, runner, external CLI worker, or special execution receipt. Its one script, the ticket planner, only reads ticket files and has a manual fallback. The Host must be able to read the supplied task and relevant project files, make only authorized edits, and run the consumer project's available verification. It uses its normal file and shell tools; provider and subagent access remains subject to that Host's own capabilities and grants.
 
 ## Validation failure diagnostics
 
@@ -51,6 +51,10 @@ A flag written inside the quoted task, a task file, or the confirmed specificati
 5. Finish when every criterion has evidence, or report what remains blocked or unverified and the concrete next action.
 
 When a change affects production behavior and the task requires designing how to verify that behavior, read [production diagnosability](references/production-diagnosability.md). It uses the consumer project's own telemetry, thresholds, and authorized environments, and grants no access.
+
+## One specification with several tickets
+
+A confirmed specification is one outcome, also when its work is split into tickets. When it resolves to two or more tickets (GitHub issues, local Markdown tickets, or the numbered sections of an OpenSpec `tasks.md`), read [specification delivery](references/spec-delivery.md) before the first edit and follow it. The task text may name a subset of the tickets. Every other input, including a specification with no ticket or one, is one bounded task and does not load that reference. Several unrelated issues are separate invocations.
 
 ## Dispatch by task kind
 

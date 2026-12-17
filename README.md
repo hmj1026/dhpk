@@ -169,7 +169,8 @@ implicit-eligible target and never executes an explicit-only target.
 route table (`NO_MATCH`). A miss stays deliberate classification. `--go` does not hand off a miss.
 `flow-drive` is an explicit native task/help entry. It accepts one bounded
 task, task-file path, or confirmed specification/change ID and uses the current
-Host and Model. Within the task it dispatches each kind of work (search,
+Host and Model. A specification that is split into tickets is one outcome: its
+tickets run in dependency order. Within the task it dispatches each kind of work (search,
 root-cause reasoning, implementation, review, verification) to the matching
 role when the Host provides one. It has no user-facing worker, reasoner,
 provider, planner, or architecture selector. Proposal authoring belongs to the external

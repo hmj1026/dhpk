@@ -527,6 +527,12 @@ follow a four-stage pipeline: test first (`tdd-workflow`), simplify
 docs-only and configuration-only tasks skip the first two stages. Dispatch is
 automatic and is not a user-facing selector.
 
+When a confirmed specification is split into two or more tickets (GitHub issues,
+local Markdown tickets, or the numbered sections of an OpenSpec `tasks.md`), one
+invocation delivers them in dependency order. Name a subset in the task text to
+deliver only those tickets. Before the first edit you see the order and every
+commit, push, pull request, merge, and ticket-closing action, and confirm once.
+
 The previous worker, reasoner, cross-provider, planner, architect, backend, and
 programmatic runner interfaces are retired. See the
 [Flow Drive migration guide](../skills/flow-drive/references/migration.md) for
