@@ -72,7 +72,7 @@ for (const [label, targetFor] of [
   ['plugin-cache', (env) => path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', 'dhpk', SOURCE_VERSION, 'skills', 'flow-guide')],
   ['user-agents-plugin-root', (env) => path.join(env.home, '.agents', 'plugins', 'dhpk-agent')],
   ['checkout-portable-core', (env) => path.join(env.root, 'checkout', 'dist', 'plugin', 'skills')],
-  ['agy-canonical-root', (env) => path.join(env.home, '.gemini', 'antigravity-cli', 'plugins', 'dhpk')],
+  ['agy-config-canonical', (env) => path.join(env.home, '.gemini', 'config', 'plugins', 'dhpk')],
   ['cursor-local-plugin', (env) => path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-agent')],
 ]) {
   test(`legacy classifier: ${label} target is not a LEGACY_MIGRATED_LINK`, () => {
@@ -87,7 +87,7 @@ for (const [label, targetFor, reason] of [
   ['plugins/dhpk-agy', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk-agy'), 'legacy-plugins-target'],
   ['plugins/dhpk-cursor', (env) => path.join(env.root, 'checkout', 'plugins', 'dhpk-cursor', 'skills'), 'legacy-plugins-target'],
   ['generated', (env) => path.join(env.root, 'checkout', 'generated', 'skills', 'flow-guide'), 'legacy-generated-target'],
-  ['agy-config', (env) => path.join(env.home, '.gemini', 'config', 'plugins', 'dhpk'), 'legacy-agy-config-target'],
+  ['agy-antigravity-cli', (env) => path.join(env.home, '.gemini', 'antigravity-cli', 'plugins', 'dhpk'), 'legacy-agy-config-target'],
 ]) {
   test(`legacy classifier: retired ${label} target stays LEGACY_MIGRATED_LINK`, () => {
     const found = legacyDiagnosticsForTarget(`retired-${reason}`, targetFor);

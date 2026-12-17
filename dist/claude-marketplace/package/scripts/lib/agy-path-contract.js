@@ -5,12 +5,19 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const PATH_CONTRACT_SCHEMA = 'dhpk.agy-install-path.v1';
+const OBSERVED_AGY_VERSION_RE = /^\d+\.\d+\.\d+$/;
+const CANONICAL_RELATIVE = '.gemini/config/plugins/dhpk';
+const LEGACY_RELATIVE = '.gemini/antigravity-cli/plugins/dhpk';
 const DEFAULT_PATH_CONTRACT = Object.freeze({
   schema: PATH_CONTRACT_SCHEMA,
   plugin_name: 'dhpk',
-  canonical_relative: '.gemini/antigravity-cli/plugins/dhpk',
-  legacy_relatives: Object.freeze(['.gemini/config/plugins/dhpk']),
+  canonical_relative: CANONICAL_RELATIVE,
+  legacy_relatives: Object.freeze([LEGACY_RELATIVE]),
   sandbox_home: '/home/agy',
+  observed_agy_versions: Object.freeze({
+    [CANONICAL_RELATIVE]: '1.5.32',
+    [LEGACY_RELATIVE]: '1.4.12',
+  }),
 });
 
 function isSafeRelative(value) {
@@ -18,6 +25,43 @@ function isSafeRelative(value) {
     && value.length > 0
     && !path.isAbsolute(value)
     && value.split(/[\\/]+/).every((part) => part && part !== '.' && part !== '..');
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function contractedRelatives(contract) {
+  const relatives = [];
+  if (typeof contract.canonical_relative === 'string') relatives.push(contract.canonical_relative);
+  if (Array.isArray(contract.legacy_relatives)) {
+    for (const relative of contract.legacy_relatives) {
+      if (typeof relative === 'string' && !relatives.includes(relative)) relatives.push(relative);
+    }
+  }
+  return relatives;
+}
+
+function validateObservedAgyVersions(contract, errors) {
+  if (!Object.prototype.hasOwnProperty.call(contract, 'observed_agy_versions')) return;
+  const observed = contract.observed_agy_versions;
+  if (!isPlainObject(observed)) {
+    errors.push('AGY path contract observed_agy_versions must be an object');
+    return;
+  }
+  const expected = new Set(contractedRelatives(contract));
+  for (const key of Object.keys(observed)) {
+    if (!expected.has(key)) errors.push(`AGY path contract observed_agy_versions has an unknown path: ${key}`);
+    const version = observed[key];
+    if (typeof version !== 'string' || !OBSERVED_AGY_VERSION_RE.test(version)) {
+      errors.push(`AGY path contract observed AGY version is malformed: ${key}`);
+    }
+  }
+  for (const relative of expected) {
+    if (!Object.prototype.hasOwnProperty.call(observed, relative)) {
+      errors.push(`AGY path contract observed_agy_versions is missing ${relative}`);
+    }
+  }
 }
 
 function validateAgyPathContract(input) {
@@ -41,17 +85,22 @@ function validateAgyPathContract(input) {
   if (contract.sandbox_home !== '/home/agy') {
     errors.push("AGY path contract sandbox_home must be '/home/agy'");
   }
+  validateObservedAgyVersions(contract, errors);
   return { ok: errors.length === 0, errors };
 }
 
 function cloneContract(contract) {
-  return {
+  const cloned = {
     schema: contract.schema,
     plugin_name: contract.plugin_name,
     canonical_relative: contract.canonical_relative,
     legacy_relatives: [...contract.legacy_relatives],
     sandbox_home: contract.sandbox_home,
   };
+  if (isPlainObject(contract.observed_agy_versions)) {
+    cloned.observed_agy_versions = { ...contract.observed_agy_versions };
+  }
+  return cloned;
 }
 
 function loadAgyPathContract(root = ROOT) {

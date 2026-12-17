@@ -103,9 +103,13 @@ function seedFixtureRepo({
       install_paths: {
         schema: 'dhpk.agy-install-path.v1',
         plugin_name: 'dhpk',
-        canonical_relative: '.gemini/antigravity-cli/plugins/dhpk',
-        legacy_relatives: ['.gemini/config/plugins/dhpk'],
+        canonical_relative: '.gemini/config/plugins/dhpk',
+        legacy_relatives: ['.gemini/antigravity-cli/plugins/dhpk'],
         sandbox_home: '/home/agy',
+        observed_agy_versions: {
+          '.gemini/config/plugins/dhpk': '1.5.32',
+          '.gemini/antigravity-cli/plugins/dhpk': '1.4.12',
+        },
       },
     },
   });
