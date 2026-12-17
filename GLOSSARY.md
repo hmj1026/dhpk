@@ -293,12 +293,16 @@ _Avoid_: guard coverage, threat model
 ## Implementation Workflow
 
 **Implementation Pipeline**:
-The fixed order a code change passes through before it is done: test-first build, behavior-preserving simplification, review along every applicable **Review Axis**, then fixes for the findings.
+The fixed order a code change passes through before it is done: test-first build, a **Simplification Pass**, review along every applicable **Review Axis**, then fixes for the findings.
 _Avoid_: implementation flow, dev loop
+
+**Simplification Pass**:
+The behavior-preserving step of the **Implementation Pipeline** that looks at a change for reuse, simplification, efficiency and altitude (fixing at the root cause rather than with a special case), fixes what stays inside the change, and lists what would change behavior or reach beyond it; it is recorded against the exact commit it covered.
+_Avoid_: cleanup review, simplify review
 
 **Review Axis**:
 One independent question a review answers about a change, such as Standards (does it follow the project's rules) or Spec (does it do what the originating issue or change asked); each axis yields its own findings.
-`code-simplify`'s cleanup angles (Reuse, Simplification, Efficiency, Altitude) are not Review Axes.
+The angles of a **Simplification Pass** (Reuse, Simplification, Efficiency, Altitude) are not Review Axes.
 _Avoid_: review dimension, review angle
 
 **Guard Review**:
