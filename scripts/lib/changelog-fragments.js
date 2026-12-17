@@ -33,6 +33,7 @@ function parseFragmentFile(dir, name) {
     slug: match ? match[2] : name.replace(/\.md$/, ''),
     scope: scopeMatch ? scopeMatch[1].trim() : '',
     note: noteMatch ? noteMatch[1].trim() : '',
+    hasTrailingNewline: raw.endsWith('\n'),
   };
 }
 
@@ -67,6 +68,9 @@ function validateFragments(fragments, markers = []) {
     }
     if (!frag.note) {
       errors.push(`${frag.file}: missing or empty 'note:' line`);
+    }
+    if (frag.hasTrailingNewline === false) {
+      errors.push(`${frag.file}: missing trailing newline (add a final newline to satisfy markdown lint)`);
     }
     if (seenSlugs.has(frag.slug)) {
       errors.push(`duplicate slug '${frag.slug}': ${seenSlugs.get(frag.slug)} and ${frag.file}`);
