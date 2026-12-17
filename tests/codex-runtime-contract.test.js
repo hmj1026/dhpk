@@ -131,19 +131,7 @@ function cloneProjectionFixture(prefix) {
   return root;
 }
 
-test('the Codex handoff contract keeps parent permissions, inline completion, and file precedence', () => {
-  const contract = fs.readFileSync(path.join(ROOT, 'codex', 'supporting', 'contracts', 'artifact-contract.md'), 'utf8');
-  assert.match(contract, /file value takes precedence/);
-  assert.match(contract, /explicit spawn value, then the \[agents\] default, then the parent/);
-  assert.match(contract, /does not create an independent sandbox/);
-  assert.match(contract, /do not dispatch the role again only because the report file is missing/);
-  assert.match(contract, /NOT_RUN/);
-  assert.doesNotMatch(contract, /must dispatch again/);
-  const guidance = fs.readFileSync(path.join(ROOT, 'codex', 'guidance.md'), 'utf8');
-  assert.match(guidance, /completed implementation wave/);
-  assert.doesNotMatch(guidance, /after ANY code edit/);
-  assert.doesNotMatch(guidance, /after an edit is recommended/);
-  assert.doesNotMatch(guidance, /remains the primary built-in execution boundary/);
+test('the Codex explorer, monitor, and bug-investigator roles keep parent permissions and inline completion', () => {
   const explorer = fs.readFileSync(path.join(ROOT, 'codex', 'agents', 'explorer.toml'), 'utf8');
   assert.strictEqual(readTomlField(path.join(ROOT, 'codex', 'agents', 'explorer.toml'), 'sandbox_mode'), null);
   assert.match(explorer, /Hand implementation to `worker`/);

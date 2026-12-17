@@ -39,12 +39,6 @@
       "reason": "stub shell loops that poll for a marker file with sleep 0.001 inside the child; a poll inside the stub, not a wait in the test process; #2107"
     }
   },
-  "codex-runtime-contract.test.js": {
-    "live-markdown-read": {
-      "count": 2,
-      "reason": "reads shipped codex/supporting/contracts/artifact-contract.md and codex/guidance.md to assert their wording; to be replaced by a structural check; #2107"
-    }
-  },
   "command-inspect-copies.test.js": {
     "wall-clock-bound": {
       "count": 1,
@@ -117,12 +111,6 @@
     "live-markdown-read": {
       "count": 2,
       "reason": "reads shipped agents/fast-worker.md and docs/subagent-prompt-template.md to assert their wording; to be replaced by a structural check; #2107"
-    }
-  },
-  "gen-codex-agents.test.js": {
-    "live-markdown-read": {
-      "count": 2,
-      "reason": "reads shipped agents/code-reviewer.md and agents/planner.md as generator input for the projection test; replace with fixture agents; #2107"
     }
   },
   "gen-cursor-plugin-package.test.js": {
