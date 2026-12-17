@@ -15,7 +15,8 @@ const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtur
 const {
   pluginFixture, generate, writeSkill, TEST_PLUGIN_PROVISION,
 } = require('./_lib/claude-plugin-fixture');
-const { classifyClaudeSkillsLink, gitTrackingOfSkillsLink } = require('../scripts/lib/install-adapters/project-sync');
+const { classifyClaudeSkillsLink } = require('../scripts/lib/bounded-filesystem');
+const { gitTrackingOfSkillsLink } = require('../scripts/lib/bounded-child-process');
 
 const { materializeRelocatableAgentsSkillsProjection, validateRelocatableAgentsSkillsProjection } = publisher;
 const { inspectSharedProjectionBlockers } = require('../scripts/lib/shared-projection-bindings');

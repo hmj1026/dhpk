@@ -1278,7 +1278,7 @@ const INSTALLER_HOSTS = Object.freeze(['.codex', '.cursor']);
 const HOST_JOURNAL_PHASES = Object.freeze(['committed', 'rolled_back', 'active', 'rollback_incomplete']);
 const JOURNAL_NAME = /^\.dhpk-transaction-(\d{8}T\d{6}Z-\d+)\.json$/;
 
-function inspectLegacyHostJournals(projectRoot, installerHosts) {
+function inspectLegacyHostJournals(projectRoot, installerHosts = INSTALLER_HOSTS) {
   const found = [];
   for (const hostRoot of installerHosts) {
     const directory = path.join(projectRoot, hostRoot);
@@ -1409,6 +1409,7 @@ function ownedNativeBindingLinks({ projectRoot, host, destinationRoot }) {
 }
 
 module.exports = {
+  inspectLegacyHostJournals,
   DIRECT_SHAPE,
   NATIVE_LINK_SHAPE,
   uniqueSorted,

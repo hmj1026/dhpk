@@ -41,18 +41,15 @@ function gitTrackingOfSkillsLink(projectRoot, env = process.env) {
   // Git's "not a git repository" text is localized. Force the C locale so a
   // temp project outside any work tree is untracked, not GIT_TRACKING_UNKNOWN.
   const gitEnv = { ...env, LC_ALL: 'C', LANG: 'C', LC_MESSAGES: 'C' };
-  const inside = spawnSync('git', ['-C', projectRoot, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8', env: gitEnv });
-  if (inside.error) return { state: 'unknown', reason: inside.error.code === 'ENOENT' ? 'GIT_UNAVAILABLE' : 'GIT_TRACKING_UNKNOWN' };
-  if (inside.status !== 0) {
-    const text = `${inside.stderr || ''}${inside.stdout || ''}`;
-    if (/not a git repository/i.test(text)) return { state: 'untracked' };
-    return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
-  }
+  const unknown = { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
+  // One spawn: ls-files exits 0 (tracked), 1 (untracked), or 128 with
+  // "not a git repository" outside any work tree.
   const listed = spawnSync('git', ['-C', projectRoot, 'ls-files', '--error-unmatch', '--', '.claude/skills'], { encoding: 'utf8', env: gitEnv });
-  if (listed.error) return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
+  if (listed.error) return listed.error.code === 'ENOENT' ? { state: 'unknown', reason: 'GIT_UNAVAILABLE' } : unknown;
   if (listed.status === 0) return { state: 'tracked' };
   if (listed.status === 1) return { state: 'untracked' };
-  return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
+  if (/not a git repository/i.test(`${listed.stderr || ''}`)) return { state: 'untracked' };
+  return unknown;
 }
 
 module.exports = { runNodeTest, terminateProcessGroup, gitTrackingOfSkillsLink };
