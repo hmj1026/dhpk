@@ -1848,11 +1848,15 @@
     },
     {
       "path": "skills/git-smart-commit/SKILL.md",
-      "sha256": "7422d732cddc5a183357028bacfee2a1b14c8912ab1d25a14fa9cba161ee71a4"
+      "sha256": "b8b4ca954fd54637a1bb7b037c3d7d87e281d9cf8589d736a0111796ff6dc42c"
     },
     {
       "path": "skills/git-smart-commit/references/collector.md",
       "sha256": "558fc8b2e60ef259cc8be00fde45e0d3c5cf8fa5058c58ed0a37f2118c0e9bdd"
+    },
+    {
+      "path": "skills/git-smart-commit/references/commit-message-format.md",
+      "sha256": "9d24aba68ba5592897ee61abf7221a815a5fc90baf116163e8fa93fc0b7a71ac"
     },
     {
       "path": "skills/git-smart-commit/references/manual-procedure.md",
