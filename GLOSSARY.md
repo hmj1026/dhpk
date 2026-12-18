@@ -49,7 +49,7 @@ The preferred **Target Agent**, **Model**, and Effort for one Role on one curren
 _Avoid_: Global default, first catalog entry
 
 **Model Floor**:
-The lowest **Model** tier that one Role may be dispatched on; a dispatch below it is refused rather than run. Roles that write code or issue verdicts on live behavior carry a Model Floor; advisory reviewers do not, so a cheaper review stays possible.
+The lowest **Model** tier that one Role may be dispatched on; a dispatch below it is refused rather than run. Only some Roles have one; a Role without a Model Floor may run on any tier.
 _Avoid_: model minimum, tier gate
 
 **Host Adapter**:
@@ -310,7 +310,7 @@ The angles of a **Simplification Pass** (Reuse, Simplification, Efficiency, Alti
 _Avoid_: review dimension, review angle
 
 **Review Verdict**:
-The single overall judgment a reviewing or verifying agent returns on the first line of its reply, such as approve, warning or block, so a reader or a gate can act on it without parsing the findings. It is distinct from a **Credential Verdict** or a **Git Verdict**, which judge one command rather than a change.
+The overall judgment a reviewing or verifying agent returns on the first line of its reply, so a reader or a gate can act on it without parsing the findings. Its vocabulary depends on the agent, such as approve, warning or block. It is distinct from a **Credential Verdict** or a **Git Verdict**, which judge one command rather than a change or a plan.
 _Avoid_: review result, terminal verdict
 
 **Guard Review**:
