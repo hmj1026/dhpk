@@ -9,10 +9,17 @@ const { validateCursorPackage } = require('../scripts/lib/cursor-plugin-package'
 const { materializeAgyPluginPackage, validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { rewriteCursorHarnessBody, rewriteCursorNativeAgentBody } = require('../scripts/lib/cursor-harness-adapt');
 const { AGY_SUPPORT_FILES, NATIVE_AGENT_SUPPORT_FILES, rewriteAgyNativeAgentBody, rewriteAgyNativeSupportBody, rewriteCursorNativeSupportBody, cursorNativeAgentClosureErrors, agyNativeAgentClosureErrors } = require('../scripts/lib/native-agent-support');
+const { NATIVE_AGENT_TRAP_FILES } = require('../scripts/lib/standalone-package-assets');
 
 const CLAUDE_ROOT = '${' + 'CLAUDE_PLUGIN_ROOT}';
 const CURSOR_ROOT = '${' + 'CURSOR_PLUGIN_ROOT}';
 const ROOT = path.join(__dirname, '..');
+const CLI_WORKER_CONTRACT = 'agent-traps/_common/cli-worker-contract.md';
+
+test('CLI agent roles link the shared worker contract and native packages ship it', () => {
+  assert.ok(AGY_SUPPORT_FILES.includes(CLI_WORKER_CONTRACT));
+  assert.ok(NATIVE_AGENT_TRAP_FILES.includes(CLI_WORKER_CONTRACT));
+});
 
 test('project-sync Cursor rewrite still targets the consumer .cursor tree', () => {
   const rewritten = rewriteCursorHarnessBody(`Load ${CLAUDE_ROOT}/agent-traps/_common/prompt-defense.md`);
@@ -76,11 +83,13 @@ function writeCursorPackage(root, { planner, worker, withFiles }) {
   fs.writeFileSync(path.join(root, 'agents', 'e2e-runner.md'), planner.replace(/name: planner/g, 'name: e2e-runner'));
   fs.writeFileSync(path.join(root, 'agents', 'codex-worker.md'), worker);
   fs.writeFileSync(path.join(root, 'agents', 'agy-worker.md'), worker.replace('run-codex.sh', 'run-agy.sh').replace(/name: codex-worker/g, 'name: agy-worker'));
+  fs.writeFileSync(path.join(root, 'agents', 'codex-reasoner.md'), worker.replace(/name: codex-worker/g, 'name: codex-reasoner'));
   if (withFiles) {
     for (const relative of [
       'agent-traps/_common/prompt-defense.md',
       'agent-traps/_common/trap-sheet-loader.md',
       'agent-traps/_common/cli-prompt-composition.md',
+      'agent-traps/_common/cli-worker-contract.md',
       'agent-traps/_common/build-resolver-skeleton.md',
       'agent-traps/e2e-runner/playwright.md',
     ]) {
@@ -139,6 +148,7 @@ test('Cursor validator accepts package-local support and a portable-owner adapte
       `Route ${CURSOR_ROOT}/rules/tool-routing.mdc`,
       `Load ${CURSOR_ROOT}/agent-traps/e2e-runner/playwright.md`,
       `Compose ${CURSOR_ROOT}/agent-traps/_common/cli-prompt-composition.md`,
+      `Load ${CURSOR_ROOT}/agent-traps/_common/cli-worker-contract.md`,
       `Skeleton ${CURSOR_ROOT}/agent-traps/_common/build-resolver-skeleton.md`,
     ].join('\n');
     const worker = [
@@ -148,6 +158,7 @@ test('Cursor validator accepts package-local support and a portable-owner adapte
       '---',
       `Load ${CURSOR_ROOT}/agent-traps/_common/prompt-defense.md`,
       `Compose ${CURSOR_ROOT}/agent-traps/_common/cli-prompt-composition.md`,
+      `Load ${CURSOR_ROOT}/agent-traps/_common/cli-worker-contract.md`,
       `Skeleton ${CURSOR_ROOT}/agent-traps/_common/build-resolver-skeleton.md`,
       `bash "${CURSOR_ROOT}/../dhpk-agent/scripts/cli-dispatch/adapters/run-codex.sh"`,
     ].join('\n');
@@ -199,6 +210,7 @@ test('AGY validator accepts plugin-relative traps and rejects a Claude-only root
       'agent-traps/_common/prompt-defense.md',
       'agent-traps/_common/trap-sheet-loader.md',
       'agent-traps/_common/cli-prompt-composition.md',
+      'agent-traps/_common/cli-worker-contract.md',
       'agent-traps/_common/build-resolver-skeleton.md',
       'agent-traps/e2e-runner/playwright.md',
     ]) fs.writeFileSync(path.join(root, relative), '# support\n');
@@ -209,6 +221,7 @@ test('AGY validator accepts plugin-relative traps and rejects a Claude-only root
       'Route rules/tool-routing.md',
       'Load agent-traps/e2e-runner/playwright.md',
       'Compose agent-traps/_common/cli-prompt-composition.md',
+      'Load agent-traps/_common/cli-worker-contract.md',
       'Skeleton agent-traps/_common/build-resolver-skeleton.md',
       'bash "scripts/cli-dispatch/adapters/run-codex.sh"',
       'bash "scripts/cli-dispatch/adapters/run-agy.sh"',
@@ -249,17 +262,17 @@ test('AGY native-agent closure assigns dispatch locators to their owning roles',
     {
       agent: 'codex-worker',
       locator: 'scripts/cli-dispatch/adapters/run-codex.sh',
-      support: ['agent-traps/_common/cli-prompt-composition.md', 'agent-traps/_common/build-resolver-skeleton.md'],
+      support: ['agent-traps/_common/cli-prompt-composition.md', 'agent-traps/_common/cli-worker-contract.md', 'agent-traps/_common/build-resolver-skeleton.md'],
     },
     {
       agent: 'codex-reasoner',
       locator: 'scripts/cli-dispatch/adapters/run-codex.sh',
-      support: ['agent-traps/_common/cli-prompt-composition.md'],
+      support: ['agent-traps/_common/cli-prompt-composition.md', 'agent-traps/_common/cli-worker-contract.md'],
     },
     {
       agent: 'agy-worker',
       locator: 'scripts/cli-dispatch/adapters/run-agy.sh',
-      support: ['agent-traps/_common/cli-prompt-composition.md', 'agent-traps/_common/build-resolver-skeleton.md'],
+      support: ['agent-traps/_common/cli-prompt-composition.md', 'agent-traps/_common/cli-worker-contract.md', 'agent-traps/_common/build-resolver-skeleton.md'],
     },
     {
       agent: 'fast-worker',
@@ -336,6 +349,7 @@ test('published native packages resolve representative support without a source 
     assert.match(planner, /\$\{CURSOR_PLUGIN_ROOT\}\/agent-traps\/_common\/prompt-defense\.md/);
     assert.ok(fs.existsSync(path.join(install, 'dhpk-cursor', 'agent-traps', '_common', 'prompt-defense.md')));
     assert.ok(fs.existsSync(path.join(install, 'dhpk-cursor', 'agent-traps', '_common', 'trap-sheet-loader.md')));
+    assert.ok(fs.existsSync(path.join(install, 'dhpk-cursor', 'agent-traps', '_common', 'cli-worker-contract.md')));
     assert.ok(fs.existsSync(path.join(install, 'dhpk-cursor', 'rules', 'execution-policy.mdc')));
     assert.ok(!fs.existsSync(path.join(install, 'dhpk-cursor', 'skills')));
     const worker = fs.readFileSync(path.join(install, 'dhpk-cursor', 'agents', 'codex-worker.md'), 'utf8');
@@ -345,6 +359,7 @@ test('published native packages resolve representative support without a source 
     assert.match(agyPlanner, /agent-traps\/_common\/prompt-defense\.md/);
     assert.ok(!agyPlanner.includes(CLAUDE_ROOT));
     assert.ok(fs.existsSync(path.join(install, 'dhpk-agy', 'agent-traps', '_common', 'prompt-defense.md')));
+    assert.ok(fs.existsSync(path.join(install, 'dhpk-agy', 'agent-traps', '_common', 'cli-worker-contract.md')));
     assert.ok(fs.existsSync(path.join(install, 'dhpk-agy', 'agent-traps', 'e2e-runner', 'playwright.md')));
   } finally {
     fs.rmSync(install, { recursive: true, force: true });
