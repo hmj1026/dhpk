@@ -33,7 +33,9 @@ path, not a fabricated lint version.
   `CLAUDE_PLUGIN_OPTION_JS_CHECK_PATH`, otherwise `js/`. Report deterministic
   JSON buckets and `total=N strict=N nocheck=N unmarked=N`. Scan immediate
   regular `.js` files only; `nocheck` takes precedence and comment mentions do
-  not count. Missing/unreadable/symlink paths are `UNAVAILABLE` without counts.
+  not count. For legacy-global sync, use
+  `scripts/legacy-globals.js --eslint <file> --ambient <file>` from the consumer
+  working directory. Missing/unreadable/symlink paths are `UNAVAILABLE` without counts.
   A completed UNAVAILABLE scan can exit0; its verdict is still not PASS.
 - ESLint tier/configuration or shaped globals (`setup`): read
   [setup](references/setup.md); use [static checks](references/static-checks.md)
