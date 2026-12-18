@@ -68,7 +68,7 @@
     },
     {
       "path": "agents/code-reviewer.md",
-      "sha256": "a92a52fc1aabfbc508a7c4d6f2bd8373bc508c0d5146960e5e439e830c98b5c8"
+      "sha256": "9cc9bd9be798507ec96f81e47adc518dabc948edfc342a07a56391f293802c46"
     },
     {
       "path": "agents/codex-reasoner.md",
@@ -84,7 +84,7 @@
     },
     {
       "path": "agents/database-reviewer.md",
-      "sha256": "c3a2f0a08e6e685f0e832effcc5702fc32b056460dd6aaabe5d5f9ed011376b4"
+      "sha256": "087566f9f87e6c5eb1261bdedb9154d9b98f98c4a554e196d71a8b45b370e9bd"
     },
     {
       "path": "agents/deep-reasoner.md",
@@ -92,7 +92,7 @@
     },
     {
       "path": "agents/doc-reviewer.md",
-      "sha256": "98abd75f6eca702088aa2d5755b21ba8b724051a48b6bed34ca6d71f1e5cc5e1"
+      "sha256": "a6112298f8df80c217c571e939e87b15679a97e0663d9100d8f20d52170842fb"
     },
     {
       "path": "agents/doc-updater.md",
@@ -100,7 +100,7 @@
     },
     {
       "path": "agents/docs-lookup.md",
-      "sha256": "bdf8977acdea6471ffb136a860e9f65034eb0ab24e5d6f4f859c5bd537ab5c51"
+      "sha256": "cc38d445cab92078d223d227c148722bf9f4b1da0b4432584ee706b2d5e489f7"
     },
     {
       "path": "agents/docs-writer.md",
@@ -124,15 +124,15 @@
     },
     {
       "path": "agents/migration-reviewer.md",
-      "sha256": "f85804114d059d34ecad99a525ee2b86fe45b445db73342d2dab0e7d99d0e001"
+      "sha256": "c989a3174a87c01d40e5f69fe0a03443992e5f1ebdb1336f7cb0e35f86a18b28"
     },
     {
       "path": "agents/performance-analyzer.md",
-      "sha256": "936469cfbefa5012581e8f6e8466c415b5535d02d90e2d5895ef29a2666a5c83"
+      "sha256": "d20a1b3b09a416ade66d9c44520f3974fc9482c6d0d210a4f6d8d50a9a888fc9"
     },
     {
       "path": "agents/planner.md",
-      "sha256": "6c34210dcbde701cc3b32b637aa5f0f0d76b14a3f0f2ebd45eb5c8f890cb8687"
+      "sha256": "918460f51db6f15ee1c2b4dd4f4db8548d8ebf4ce1dfa5b6ffeebecc759ea6b6"
     },
     {
       "path": "agents/qa-executor.md",
@@ -292,7 +292,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/code-reviewer.md",
-      "sha256": "122d2ab60e9350571b4d9220983e70ab43ba474025460f1a93de7f83c74fcda4"
+      "sha256": "03ebfd4bbea837033b40c7864ed4d525e08f75782d2283e8c400defbf453251d"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
@@ -308,7 +308,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/database-reviewer.md",
-      "sha256": "d28f87698dbbbf876a848f66c424304ce1cabbe0f54fec6ffe3d7fdb4c98b9e5"
+      "sha256": "8b6321c616e5f5aaefb78fed17391eaf828589b4ff15f825722b5cece35f4208"
     },
     {
       "path": "com.anthropic.claude-code/agents/deep-reasoner.md",
@@ -316,7 +316,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/doc-reviewer.md",
-      "sha256": "2a2fa02972b379bf9e9277d8b00181a2439766302a681e90197aee954b0825ce"
+      "sha256": "b4e43b854bdfdebf9eca5537c900328d602eaa62e06c21fb161ee90abe5f8503"
     },
     {
       "path": "com.anthropic.claude-code/agents/doc-updater.md",
@@ -324,7 +324,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/docs-lookup.md",
-      "sha256": "9676e5cf5fb9d5d6c0c03ea84c70f060d48a5c73ad4a583b8353095d640ec0fb"
+      "sha256": "33eef12430cdc5635a8db22425f26b25539b885efd16a582615e5f1e868e852e"
     },
     {
       "path": "com.anthropic.claude-code/agents/docs-writer.md",
@@ -348,15 +348,15 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/migration-reviewer.md",
-      "sha256": "4a36561adfa92d229cd71380fd90bc134d12bcef926545b096720118e3aafe97"
+      "sha256": "e5a4380969534ea3db7d73fd8d4571e3a0936f73c4b6db8a82d32324fc07ae9f"
     },
     {
       "path": "com.anthropic.claude-code/agents/performance-analyzer.md",
-      "sha256": "50440bd7b68ed54a69db99bb68375b4ede9119d6e31fee6be67e211895739500"
+      "sha256": "9012b84c7007be0a77ee9438cf98f2598cc64c30f49203ce91100d87641257f9"
     },
     {
       "path": "com.anthropic.claude-code/agents/planner.md",
-      "sha256": "c957d51aff591983afe67da71c9407c6de6e49f52860e27ab891294462071730"
+      "sha256": "0c1ddd73b2b5832f9642225191df35d55eb7f749954afac608bcd5815e705f35"
     },
     {
       "path": "com.anthropic.claude-code/agents/qa-executor.md",
@@ -1028,7 +1028,7 @@
     },
     {
       "path": "com.cursor/agents/code-reviewer.md",
-      "sha256": "02085336c2d59db2861d9ee3863138ddc85cb7534939ad772e063b9d39ab62b8"
+      "sha256": "8e6e2c9fcbda022ef1fceb55703012397cf63c0b9ad0dd1883274e4f0564da33"
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
@@ -1044,7 +1044,7 @@
     },
     {
       "path": "com.cursor/agents/database-reviewer.md",
-      "sha256": "a77caf612aea004945431225c4fcceea700a933bea64a129c7bada107ff6a947"
+      "sha256": "46f1965113aa76e399927e9e512ab110b95c05637d8ca738c78bfdbe8a2b7753"
     },
     {
       "path": "com.cursor/agents/deep-reasoner.md",
@@ -1052,7 +1052,7 @@
     },
     {
       "path": "com.cursor/agents/doc-reviewer.md",
-      "sha256": "36f07cb8411542f9a6ad2393a27b2e8aecc7a5e76af3abb0e69769e56f9eb5e4"
+      "sha256": "481645b54079e457d7617a49f04f7a251c3ed1e8b4dff22cfbc8882ac6d6f584"
     },
     {
       "path": "com.cursor/agents/doc-updater.md",
@@ -1060,7 +1060,7 @@
     },
     {
       "path": "com.cursor/agents/docs-lookup.md",
-      "sha256": "2e763553742752fdc74a4a12e87fae466d72d30f13fc50cf224bbfa3db4987fc"
+      "sha256": "c5784885e2da2de63a93219746db8b9663e4017c59ff6a8b92316939c38a3a2a"
     },
     {
       "path": "com.cursor/agents/docs-writer.md",
@@ -1084,15 +1084,15 @@
     },
     {
       "path": "com.cursor/agents/migration-reviewer.md",
-      "sha256": "0be30cf0cfd2fac2b0783b18b4fae1dbcff4ad8313d6b83b4fb52eb9de431a81"
+      "sha256": "2b3a8dc8411f115952c95722c17f6db9a16e68a8ca47348fdb74d19b10bf26ff"
     },
     {
       "path": "com.cursor/agents/performance-analyzer.md",
-      "sha256": "aca545029c27aa1bfd713cb36111eba528395ffa696f8bbc1395b07c0383cbe1"
+      "sha256": "82775aca3709f5c12cc241c9c6ddfb92c609c76200db4672db973e6705a76094"
     },
     {
       "path": "com.cursor/agents/planner.md",
-      "sha256": "4ec445f51d7a2ef831b973d78f3fd1de73a1b0201993b7ecf7c6fc53bea78e64"
+      "sha256": "9a21e74cfdf4aa6b122c21579c3ca7749b969ff1a9a9ac63e4adb0075543a7bd"
     },
     {
       "path": "com.cursor/agents/qa-executor.md",

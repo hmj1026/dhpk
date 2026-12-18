@@ -35,7 +35,7 @@ Detect the active stack, then load only the matching trap sheet(s); rules for ot
 The Audit Checklist below is a decision checklist. Each item applies only when
 the detected migration framework, engine, deployment topology, and risk profile
 support that concern; the loaded sheet supplies the matching form, naming, and
-verification commands. SQL and MySQL examples are illustrative evidence
+verification commands. SQL and MySQL samples are illustrative evidence
 patterns, not universal commands.
 
 ## Audit Checklist
@@ -63,14 +63,15 @@ below are conditional anchors, not universal requirements.
 ### 2. Idempotency (blocking)
 
 - [ ] When deployment retries can re-enter `up`, use the active framework's
-      schema-existence API or migration history to make supported operations
-      retry-safe; `SHOW COLUMNS` is only a MySQL example
+      schema-existence API (for example, a Yii-style `columnExists` guard) or
+      migration history to make supported operations retry-safe; `SHOW COLUMNS`
+      is one illustrative example
 - [ ] When adding relational indexes, use the active engine/framework's
-      duplicate-index check; `SHOW INDEX ... WHERE Key_name = ?` is only a
-      MySQL example
+      duplicate-index check; `SHOW INDEX ... WHERE Key_name = ?` is one
+      illustrative example
 - [ ] When adding named relational FKs across independently deployed schemas,
       check the active engine's constraint catalog for collisions; the
-      `information_schema.KEY_COLUMN_USAGE` query is only a MySQL example
+      `information_schema.KEY_COLUMN_USAGE` query is one illustrative example
 - [ ] Re-run safety is required only when the deployment contract permits a
       migration to be retried or partially applied; otherwise verify the
       framework's migration history and recovery behavior
@@ -97,11 +98,11 @@ For high-volume tables (declared per project in AGENTS.md):
       <table>` and the 1M threshold are project-specific examples, not defaults
 - [ ] Confirm ALTER classification using the active engine/version's online-DDL matrix:
   - classify locking, rewrite, and concurrent-read/write behavior from that matrix
-  - do not infer safety from a MySQL example when the project uses another engine
 - [ ] For a high-volume table, consolidate ALTER operations only when the
       active engine/version rebuilds or locks the table per statement and the
       deployment risk makes repeated rewrites material; follow the engine's
-      online-DDL and batching guidance when it does not
+      online-DDL and batching guidance when it does not; for example, an online
+      approach may use `pt-online-schema-change` or batched changes where supported.
 - [ ] PR description states expected execution time (measure locally → extrapolate to prod row count)
 
 ### 5. Engine compatibility (MEDIUM)
@@ -139,16 +140,6 @@ scope. If a required framework or engine specialist, or a
 child-dispatch tool, is unavailable, return an explicit escalation naming the
 missing capability and the migration question it would cover. Do not
 substitute a different writer for the missing delegate.
-
-## Common failure modes
-
-| Symptom | Root cause | Fix |
-|---|---|---|
-| Running migration twice errors on second run | Missing idempotency check | Add `if (!$this->columnExists(...))` guard |
-| FK collision on production deploy | Framework auto-naming + cross-deploy name conflict | Explicit `addForeignKey($name, ...)` naming |
-| Schema dirty after `down` | up/down asymmetry | Complete the `dropColumn` / `dropIndex` chain |
-| Production ALTER times out | Full-table rebuild on hot table | Switch to `pt-online-schema-change` / batched approach / online DDL where the engine supports it |
-| `safeDown` throws | IRREVERSIBLE without annotation | Add a comment or docblock explaining + plan compensating migration |
 
 ## Shared reviewer contract
 
