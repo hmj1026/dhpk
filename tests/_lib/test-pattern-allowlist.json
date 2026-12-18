@@ -245,6 +245,12 @@
       "reason": "asserts the session-start hook finishes within its time budget; replace with an injected timeout; #2107"
     }
   },
+  "simplification-pass.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads the shipped skills/code-simplify/SKILL.md output template so it cannot drift from verifySimplificationPassReport; #2088"
+    }
+  },
   "skill-routing-projection-parity.test.js": {
     "live-markdown-read": {
       "count": 1,

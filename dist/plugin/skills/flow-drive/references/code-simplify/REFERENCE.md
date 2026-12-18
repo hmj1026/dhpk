@@ -66,9 +66,19 @@ read-only review workflow such as `$change-verdict --mode code`.
 Use the following report and record the actual execution mode:
 
 ```markdown
+Simplification pass: PASS
+Simplification pass · <branch> · <sha>
+
 ## Refactoring Summary
 
 Execution Mode: parallel angle agents | single-pass | mixed
+
+## Angles
+
+- Reuse: reviewed
+- Simplification: reviewed
+- Efficiency: reviewed
+- Altitude: reviewed
 
 ### Applied
 
@@ -84,7 +94,11 @@ Execution Mode: parallel angle agents | single-pass | mixed
 - Final: PASS/FAIL/NOT_RUN — `<same command>`
 ```
 
-Record the reviewed angles and any missing evidence. Parallel angle agents are
+The first two lines are the record the delivery gate verifies: write
+`Simplification pass: PASS` only when every angle is `reviewed` and the final
+test passes, put the PR head branch and head commit sha in the header line, and
+copy each `behavior change` finding's summary into the PR body. Record any
+missing evidence. Parallel angle agents are
 the default when the Host supports them; single-pass is the fallback.
 Return control to the caller after delivering findings and verification.
 

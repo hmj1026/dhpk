@@ -56,7 +56,23 @@ const CI_PLAN_FILE = 'scripts/lib/ci-plan.js';
 const CI_RECOVERY_FILE = 'scripts/lib/ci-runner-recovery.js';
 const CI_EVIDENCE_FILE = 'scripts/lib/ci-evidence.js';
 const GH_FILE = 'scripts/lib/gh.js';
-const SOURCE_FILES = [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, GH_FILE, 'tests/_lib/macos-installer-files.js'];
+const SIMPLIFICATION_FILE = 'scripts/lib/simplification-pass.js';
+const SOURCE_FILES = [GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, GH_FILE, SIMPLIFICATION_FILE, 'tests/_lib/macos-installer-files.js'];
+// Stands in for git in the PR checkout: answers the gate's commit check and numstat from a file, delegates the rest.
+const GIT_SHIM = `#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+if (args.includes('cat-file')) process.exit(0);
+if (args.includes('--numstat')) { process.stdout.write(fs.readFileSync(process.env.GIT_SHIM_NUMSTAT, 'utf8')); process.exit(0); }
+const real = spawnSync('git', args, { stdio: 'inherit', env: { ...process.env, PATH: process.env.GIT_SHIM_REAL_PATH } });
+process.exit(real.status === null ? 1 : real.status);
+`;
+// numstat entries: [added, deleted, path] (counts "-" for a binary path) or [added, deleted, oldPath, newPath] for a rename.
+const SMALL_NUMSTAT = [['1', '1', 'scripts/lib/example.js']];
+const numstatOutput = (entries) => entries.map(([added, deleted, ...paths]) =>
+  `${added}\t${deleted}\t${paths.length === 2 ? `\0${paths[0]}\0${paths[1]}` : paths[0]}\0`).join('');
 const GH_STUB = `#!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
@@ -204,11 +220,20 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, head = HEAD, 
   branch = 'feature/501-test', legacy = false,
   reviewIssue = (/^[a-z]+\/([1-9][0-9]*)-/.exec(branch) || [null, '501'])[1],
   localLogContent = `HEAD: ${head}\nPASS: 372/372 test file(s) passed\n`,
-  scope, plan, planEntries, tree = null } = {}) {
+  scope, plan, planEntries, tree = null, numstat = SMALL_NUMSTAT, realGit = false, simplificationPass } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-delivery-gate-'));
   const bin = path.join(directory, 'bin');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'gh'), GH_STUB, { mode: 0o755 });
+  const numstatPath = path.join(directory, 'numstat.bin');
+  if (!tree && !realGit) {
+    fs.writeFileSync(path.join(bin, 'git'), GIT_SHIM, { mode: 0o755 });
+    fs.writeFileSync(numstatPath, numstatOutput(numstat));
+  }
+  // A gate tree is its own repository with real base and head commits; it also needs the module this fixture list adds.
+  if (tree && !fs.existsSync(path.join(tree.root, SIMPLIFICATION_FILE))) {
+    fs.copyFileSync(path.join(ROOT, SIMPLIFICATION_FILE), path.join(tree.root, SIMPLIFICATION_FILE));
+  }
   const localLog = path.join(directory, 'local.log');
   const reviewReport = path.join(directory, 'review.md');
   fs.writeFileSync(localLog, localLogContent);
@@ -223,8 +248,10 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, head = HEAD, 
     review: { headSha: head, status: 'APPROVE', reviewers: ['reviewer-one'], reportPath: reviewReport,
       ...legacy ? {} : { rounds: [{ round: 1, reportPath: 'review.md' }] } },
     metadata: { title: TITLE, bodySha256 },
+    ...simplificationPass === undefined ? {} : { simplificationPass: { headSha: head, reportPath: 'simplification.md', ...simplificationPass.evidence } },
     ...evidenceOverrides,
   };
+  if (simplificationPass?.report !== undefined) fs.writeFileSync(path.join(directory, 'simplification.md'), simplificationPass.report);
   const evidencePath = path.join(directory, 'evidence.json');
   fs.writeFileSync(evidencePath, JSON.stringify(evidence));
   const callsPath = path.join(directory, 'gh-calls.jsonl');
@@ -241,6 +268,7 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, head = HEAD, 
     GH_BODY_PATH: bodyPath,
     GH_BRANCH: branch,
     GH_BRIEF: VALID_BRIEF,
+    ...tree || realGit ? {} : { GIT_SHIM_NUMSTAT: numstatPath, GIT_SHIM_REAL_PATH: process.env.PATH || '' },
     ...plan === undefined ? {} : { GH_PLAN: plan, GH_PLAN_ZIP: path.join(directory, 'plan.zip') },
     ...tree ? { GH_SOURCE_ROOT: tree.root, GH_BASE_SHA: tree.baseSha } : {},
   };
@@ -286,6 +314,6 @@ function blockedOutput(result) {
 
 module.exports = {
   ROOT, CLI, OWNER_REPO, PR, HEAD, HEAD_LINE, TITLE, BODY, VALID_BRIEF, OTHER_HEAD,
-  GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE, CI_EVIDENCE_FILE, GH_FILE, SOURCE_FILES,
+  GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE, CI_EVIDENCE_FILE, GH_FILE, SIMPLIFICATION_FILE, SOURCE_FILES,
   planJson, makeFixture, runCli, runGate, metadataArgs, calls, withFixture, blockedOutput,
 };

@@ -2,9 +2,14 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { sha256Hex } = require('../lib/content-fingerprint');
 const { createCiPlan } = require('../lib/ci-plan');
+const {
+  SIMPLIFICATION_PASS_MIN_LINES, SIMPLIFICATION_PASS_MIN_SOURCE_FILES,
+  parseNumstat, simplificationPassRequired, verifySimplificationPassReport,
+} = require('../lib/simplification-pass');
 const { ciRunForHead, ghAdapter } = require('../lib/ci-evidence');
 const { ghSync } = require('../lib/gh');
 
@@ -20,7 +25,7 @@ An unexpired "Brief-exempt: <reason> (expires YYYY-MM-DD)" line in the PR body w
 Use --print-metadata to emit the PR title and body digest JSON for delivery evidence; bodySha256 is
 the SHA-256 of the PR body exactly as the REST API returns it, with no added newline.
 Validation first blocks when this script, scripts/lib/content-fingerprint.js, scripts/lib/bounded-filesystem.js,
-scripts/lib/ci-plan.js, scripts/lib/ci-evidence.js, or scripts/lib/ci-runner-recovery.js differs from the PR base branch on GitHub;
+scripts/lib/ci-plan.js, scripts/lib/ci-evidence.js, scripts/lib/ci-runner-recovery.js, or scripts/lib/simplification-pass.js differs from the PR base branch on GitHub;
 run the gate from a checkout synced with the base branch (a PR that edits the gate or the planner is gated from such a checkout).
 
 Flags:
@@ -41,6 +46,17 @@ Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals 
   under ## Criteria. The last verdict must be APPROVE at head. Release, sync and Brief-exempt PRs
   retain "dhpk.delivery-evidence.v1" with review.reportPath instead of rounds.
   metadata  {title, bodySha256: 64 hex characters}
+  simplificationPass  {headSha, reportPath}, optional below the threshold, required at or above it (v2 only)
+  Simplification Pass: the gate computes git diff --numstat --find-renames <base.sha>...<head> in its own checkout, ignores
+  prose and generated-projection paths, and requires simplificationPass when at least one source file (not under tests/)
+  remains and the remaining changed lines (tests/ included) total ${SIMPLIFICATION_PASS_MIN_LINES} or more
+  (SIMPLIFICATION_PASS_MIN_LINES = ${SIMPLIFICATION_PASS_MIN_LINES}), or ${SIMPLIFICATION_PASS_MIN_SOURCE_FILES} or more distinct source files
+  (SIMPLIFICATION_PASS_MIN_SOURCE_FILES = ${SIMPLIFICATION_PASS_MIN_SOURCE_FILES}); a binary path counts as one source file and requires it.
+  headSha must equal --head. The report (under the evidence directory) is the skills/code-simplify output: first line
+  "Simplification pass: PASS", header "Simplification pass · <branch> · <sha>", ## Angles with Reuse, Simplification,
+  Efficiency and Altitude each "reviewed", a ### Skipped list whose bullets carry "Reason: behavior change | out of scope |
+  false positive" (each behavior change summary must appear in the PR body), and a "Final: PASS" line. When the base or
+  head commit is missing locally, run: git fetch origin pull/<number>/head
   local.logPath's last nonempty line must be exactly "PASS: N/N test file(s) passed" (N >= 1, both counts equal)
   or "VERDICT: PASS", which may be followed by " | <path>". Any "FAIL: ..." test summary or "VERDICT: FAIL" blocks.
   Partial or skipped-run PASS summaries are not accepted. Paths are resolved relative to the evidence file.
@@ -222,6 +238,34 @@ function reviewRounds(review, opts, branch, issues) {
     line.trim().replace(/^[-*]\s+/, '').replace(/^\[[ xX]\]\s+/, '').toLowerCase());
 }
 
+function gitInRoot(args) {
+  return execFileSync('git', ['-C', path.join(__dirname, '..', '..'), ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+// Counts come from this checkout's git objects only; an unreadable diff is never treated as small.
+function diffNumstat(pull, head) {
+  const unavailable = `PR base or head commit is not in this checkout, so the diff size cannot be computed; run: git fetch origin pull/${pull.number}/head`;
+  requireGate(/^[a-f0-9]{40}$/.test(pull.base?.sha || ''), unavailable);
+  try {
+    gitInRoot(['cat-file', '-e', `${pull.base.sha}^{commit}`]);
+    gitInRoot(['cat-file', '-e', `${head}^{commit}`]);
+    return parseNumstat(gitInRoot(['diff', '--numstat', '-z', '--find-renames', `${pull.base.sha}...${head}`]));
+  } catch { throw new Error(unavailable); }
+}
+
+function requireSimplificationPass(evidence, opts, pull, branch) {
+  const need = simplificationPassRequired(diffNumstat(pull, opts['--head']));
+  if (!need.required) return;
+  const counts = `${need.unmeasurable ? 'an unmeasurable number of' : need.lines} changed line(s) and ${need.sourceFiles} changed source file(s)`;
+  const record = evidence.simplificationPass;
+  requireGate(record && typeof record === 'object',
+    `Simplification Pass required: ${counts} (SIMPLIFICATION_PASS_MIN_LINES = ${SIMPLIFICATION_PASS_MIN_LINES}, SIMPLIFICATION_PASS_MIN_SOURCE_FILES = ${SIMPLIFICATION_PASS_MIN_SOURCE_FILES}); add evidence simplificationPass {headSha, reportPath} from skills/code-simplify`);
+  requireGate(record.headSha === opts['--head'], 'simplificationPass: headSha differs from head');
+  const directory = fs.realpathSync(path.dirname(path.resolve(opts['--evidence'])));
+  verifySimplificationPassReport(readReport(directory, record.reportPath, 'simplificationPass'),
+    { branch, head: opts['--head'], prBody: pull.body });
+}
+
 function evidenceFor(opts, legacy) {
   let evidence;
   try { evidence = JSON.parse(fs.readFileSync(opts['--evidence'], 'utf8')); }
@@ -352,6 +396,7 @@ const GATE_SOURCES = Object.freeze([
   'scripts/lib/ci-evidence.js',
   'scripts/lib/ci-runner-recovery.js',
   'scripts/lib/gh.js',
+  'scripts/lib/simplification-pass.js',
   'tests/_lib/macos-installer-files.js',
 ]);
 
@@ -527,6 +572,7 @@ function validate(opts) {
     requireGate(issues.length > 0,
       `PR ${pull.number} names no issue in its branch or body; name the branch <type>/<issue>-<slug> or add a Brief-exempt line`);
     const lines = reviewRounds(evidence.review, opts, branch, issues);
+    requireSimplificationPass(evidence, opts, pull, branch);
     requireCurrentGate(opts['--repo'], pull.base.ref, [BRIEF_SOURCE]);
     requirePassingBriefs(opts['--repo'], issues, lines);
   }
