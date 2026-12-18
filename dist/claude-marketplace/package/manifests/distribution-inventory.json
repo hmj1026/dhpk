@@ -260,7 +260,7 @@
       "id": "codex-supporting-agent-traps-_common-trap-sheet-loader-md",
       "source": "codex/supporting/agent-traps/_common/trap-sheet-loader.md",
       "canonical_source": "agent-traps/_common/trap-sheet-loader.md",
-      "canonical_digest": "455bd99b50d68c2332a16dbdadc530a51767cccf4e29f6a3473a70c7929a3588",
+      "canonical_digest": "6c3dbcd9e46d607fa5c8bee8f655fe249a7d614969c372190286d05b1d2e44ad",
       "projection_digest": "b7df6f2e5c06b267ede3e9fb91fb36154915025b457bd265aef8a37ed8196dc9",
       "destination": "dhpk/agent-traps/_common/trap-sheet-loader.md"
     },
