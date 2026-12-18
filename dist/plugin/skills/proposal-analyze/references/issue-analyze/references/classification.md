@@ -63,7 +63,7 @@ When input is a PR review thread (not a GitHub Issue), use these dimensions inst
 |-----------|--------|-------------|
 | Category | `code_change` / `doc_update` / `question` / `disagree` / `nit` | Semantic type of the reviewer's comment |
 | Complexity | Low / High | Scope of suggested change |
-| Actionability | ACTIONABLE / NON_ACTIONABLE / UNCERTAIN | From Phase 2.5 independent verdict |
+| Actionability | ACTIONABLE / NON_ACTIONABLE / UNCERTAIN | From [Phase 2.5](verdict-assessment.md) independent verdict |
 
 ### Review Thread Category Mapping
 

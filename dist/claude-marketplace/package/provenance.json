@@ -3216,7 +3216,7 @@
       "sourcePath": "skills/issue-analyze/SKILL.md",
       "destination": "skills/proposal-analyze/references/issue-analyze/SKILL.md",
       "kind": "branch",
-      "sha256": "031c6ccd2a3499ebe3d67a7bf629e227dfbe62d3406b04558928c5c0f1620c06"
+      "sha256": "7cf22a070d5e64d490c762529ea92682ee8d38d840b522bef02d2b28c7c3bc87"
     },
     {
       "skillId": "issue-analyze",
@@ -3232,7 +3232,7 @@
       "sourcePath": "skills/issue-analyze/distribution.yaml",
       "destination": "skills/proposal-analyze/references/issue-analyze/distribution.yaml",
       "kind": "branch",
-      "sha256": "7c6a8ce80719501078d45a07f73ace2aec3474ad176c748c56a2f18b59bb2bb2"
+      "sha256": "32dba978096724b4590b2f09e0ba389adca65437779dc51d5edee28cbeff0685"
     },
     {
       "skillId": "issue-analyze",
@@ -3240,7 +3240,7 @@
       "sourcePath": "skills/issue-analyze/references/classification.md",
       "destination": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
       "kind": "branch",
-      "sha256": "b7f9a2fe49968124a3e91a1d77acc42676ff8d69ca4518119940729b623817bf"
+      "sha256": "956b5390d817d49a4e2fe6717713018b35a9d3a7100e37edb5ab8e4e2b2699d7"
     },
     {
       "skillId": "issue-analyze",
@@ -3257,6 +3257,14 @@
       "destination": "skills/proposal-analyze/references/issue-analyze/references/report-template.md",
       "kind": "branch",
       "sha256": "08f3a2dfe90b6182e15b6496528b3979d2327ddc98c18c3330ec7647562777f5"
+    },
+    {
+      "skillId": "issue-analyze",
+      "ownerId": "proposal-analyze",
+      "sourcePath": "skills/issue-analyze/references/verdict-assessment.md",
+      "destination": "skills/proposal-analyze/references/issue-analyze/references/verdict-assessment.md",
+      "kind": "branch",
+      "sha256": "4a0fa9dd3e8525476cb86f613ef4b9727683a53ef74079067d956514c33dd579"
     },
     {
       "skillId": "software-architecture",

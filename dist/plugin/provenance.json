@@ -2188,11 +2188,11 @@
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/REFERENCE.md",
-      "sha256": "955ad4242f25d35e3f2f4040750f006d6827be8defab48a385d6a0749c6a051f"
+      "sha256": "d58160f1cdad3111cfa7d109bbdc0efab906b0f7795f20a8e8781dd374cbfa06"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/classification.md",
-      "sha256": "b7f9a2fe49968124a3e91a1d77acc42676ff8d69ca4518119940729b623817bf"
+      "sha256": "956b5390d817d49a4e2fe6717713018b35a9d3a7100e37edb5ab8e4e2b2699d7"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
@@ -2201,6 +2201,10 @@
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/report-template.md",
       "sha256": "08f3a2dfe90b6182e15b6496528b3979d2327ddc98c18c3330ec7647562777f5"
+    },
+    {
+      "path": "skills/proposal-analyze/references/issue-analyze/references/verdict-assessment.md",
+      "sha256": "4a0fa9dd3e8525476cb86f613ef4b9727683a53ef74079067d956514c33dd579"
     },
     {
       "path": "skills/proposal-analyze/references/module-design/REFERENCE.md",
