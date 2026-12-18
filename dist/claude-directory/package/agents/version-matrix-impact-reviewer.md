@@ -27,23 +27,18 @@ locally before pushing?"**
 ## Detect stack (run once at start)
 
 ```bash
-# composer constraint — the *declared* matrix
-cat composer.json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print('PHP=',d.get('require',{}).get('php',''));[print(k,'=',v) for k,v in d.get('require',{}).items() if k!='php'];[print(k,'=',v) for k,v in d.get('require-dev',{}).items()]" 2>/dev/null
-
-# CI matrix — the *executed* matrix (only the rows CI actually runs)
-ls .github/workflows/*.yml .gitlab-ci.yml 2>/dev/null
-
-# Testsuite mapping — which test dirs run for which scenario
-test -f phpunit.xml && grep -A2 'testsuite' phpunit.xml | head -20
+node "${CLAUDE_PLUGIN_ROOT}/skills/library-author/scripts/matrix-snapshot.js"
 
 # Diff to analyse — staged first, then unstaged, then last commit
 git diff --staged --name-only 2>/dev/null
 git diff --name-only 2>/dev/null
 ```
 
-If `composer.json` has no `||` in any constraint and CI has no `matrix:`
-key, this agent has nothing to do — exit immediately with "single-version
-project; matrix audit not applicable."
+If the script cannot run, stop and report that fact; do not fall back to the
+removed inline detection block. If its JSON status is `UNAVAILABLE`, stop and
+report the diagnostic, never the single-version message. If its status is `OK`
+and `applicable` is `false`, exit immediately with "single-version project;
+matrix audit not applicable."
 
 ---
 
