@@ -346,7 +346,7 @@
     "skills/swift/references/swiftlint-config.md": {
       "skill_id": "swift",
       "source": "modules/xcode-tooling/references/swiftlint-config.md",
-      "sha256": "sha256:40cc51ec807e1cd9eb72814d463294ab7225a040f2dd3fe1c72ec1105d042c19",
+      "sha256": "sha256:d2d024ac2551a00977a7c825134897a5feb257941efc904bc63241f3e9702605",
       "mode": "0644"
     },
     "skills/swift/references/test-taxonomy.md": {

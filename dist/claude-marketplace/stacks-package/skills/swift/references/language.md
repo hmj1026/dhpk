@@ -19,10 +19,12 @@ on demand:
 
 ## Core rules
 
-1. **No force operators in non-test code.** `!` (force-unwrap), `try!`, `as!`,
-   and implicitly-unwrapped optionals (`var x: T!`) are banned outside tests
-   and `@IBOutlet`/lifecycle-guaranteed properties. Use `guard let … else`
-   (early exit), `if let`, `??`, `try?`, or `as?` + `guard`.
+1. **No force operators in non-test code.** Banned outside tests, `@IBOutlet`, and
+   lifecycle-guaranteed properties (use `// swiftlint:disable:next
+   implicitly_unwrapped_optional` for the latter). Prefer `guard let … else` (early
+   exit), `if let`, `??`, `try?`, or `as?` + `guard`. Enforced by `force_unwrapping`,
+   `force_cast`, `force_try`, and `implicitly_unwrapped_optional`; see
+   `swiftlint-config.md`.
 
 2. **Concurrency is type-checked, not hoped.** Shared mutable state that crosses
    an isolation boundary must be `Sendable` (a value type of Sendable members,
@@ -64,13 +66,13 @@ on demand:
 ## Output
 
 Reviewed or written `.swift` that compiles under the project's `SWIFT_VERSION`
-and `SWIFT_STRICT_CONCURRENCY`: no force operators outside tests, explicit
-isolation (`actor` / `@MainActor` / `Sendable`), optionals modelled with
+and `SWIFT_STRICT_CONCURRENCY`: no force-operator violations outside tests,
+explicit isolation (`actor` / `@MainActor` / `Sendable`), optionals modelled with
 `guard`/`if let`, and errors surfaced via `throws`/`Result`.
 
 ## Verification
 
-- [ ] No `!` / `try!` / `as!` / `var x: T!` outside tests or lifecycle-guaranteed properties.
+- [ ] `swiftlint lint --quiet` reports no `force_unwrapping`, `force_cast`, `force_try`, or `implicitly_unwrapped_optional` violation outside tests.
 - [ ] Cross-isolation state is `Sendable`, an `actor`, or audited `@unchecked Sendable` with a named lock.
 - [ ] UI / observable mutations happen on `@MainActor`.
 - [ ] Long-lived closures capture `[weak self]`.
