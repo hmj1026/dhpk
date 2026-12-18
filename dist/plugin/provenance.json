@@ -168,7 +168,7 @@
     },
     {
       "path": "agents/ui-ux-verifier.md",
-      "sha256": "c8a6fdd2ead5b8269a93d388d5564bbbc5742d9107b13f72e6b4565d6443365b"
+      "sha256": "a001d8d16657bb11853821f4f9d91e4695b335ed913fb82b04cfce65db2ee5a3"
     },
     {
       "path": "agents/version-matrix-impact-reviewer.md",
@@ -392,7 +392,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/ui-ux-verifier.md",
-      "sha256": "8bef4163452addd3aec14e4801e2cbec78375e10e454b1ce90731a9b1bd18605"
+      "sha256": "b8a786960173ef717f965a93453134a4da1933e88da0abba9b6afcba45d07e27"
     },
     {
       "path": "com.anthropic.claude-code/agents/version-matrix-impact-reviewer.md",
@@ -1128,7 +1128,7 @@
     },
     {
       "path": "com.cursor/agents/ui-ux-verifier.md",
-      "sha256": "05c1972a27ec09aa68f70f401a64de1e3ac9c26e649139ce75a189774cc1276a"
+      "sha256": "e5df135bf5855e9cf192276b38956a53b6b7e8f0b4271198ae38eade0937fee6"
     },
     {
       "path": "com.cursor/agents/version-matrix-impact-reviewer.md",
@@ -2400,11 +2400,15 @@
     },
     {
       "path": "skills/ui-ux-verify/SKILL.md",
-      "sha256": "360500aed27d9f7e5b46457eeffc57f0ecbe5ce0856e4eaed3adaaaa759768ee"
+      "sha256": "96c8bb00d14a326f25cef151cba517fdf26c5a0614b75cb0842c42742d2f948b"
     },
     {
       "path": "skills/ui-ux-verify/references/verification.md",
       "sha256": "5ff21bb3d6177c99494a2bc659619e44139d07089a5afd56774fd2f8c7691e66"
+    },
+    {
+      "path": "skills/ui-ux-verify/scripts/validate-target.js",
+      "sha256": "affac045a08ed29d4beca27c718f036bd106c184680fc824d5ccce7abbff412f"
     }
   ]
 }

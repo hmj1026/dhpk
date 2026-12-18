@@ -3888,7 +3888,7 @@
       "sourcePath": "skills/ui-ux-verify/SKILL.md",
       "destination": "skills/ui-ux-verify/SKILL.md",
       "kind": "entry",
-      "sha256": "360500aed27d9f7e5b46457eeffc57f0ecbe5ce0856e4eaed3adaaaa759768ee"
+      "sha256": "96c8bb00d14a326f25cef151cba517fdf26c5a0614b75cb0842c42742d2f948b"
     },
     {
       "skillId": "ui-ux-verify",
@@ -3904,7 +3904,7 @@
       "sourcePath": "skills/ui-ux-verify/distribution.yaml",
       "destination": "skills/ui-ux-verify/distribution.yaml",
       "kind": "entry",
-      "sha256": "d2259a8f8bd6e5c1645dde15c7d67a3aed64ee5d5b9f25992325747081018a3c"
+      "sha256": "c7bd13eaed8924381d4f039d1e040f73c7a7e8df024b5833216a52a27acc2ef6"
     },
     {
       "skillId": "ui-ux-verify",
@@ -3913,6 +3913,14 @@
       "destination": "skills/ui-ux-verify/references/verification.md",
       "kind": "entry",
       "sha256": "5ff21bb3d6177c99494a2bc659619e44139d07089a5afd56774fd2f8c7691e66"
+    },
+    {
+      "skillId": "ui-ux-verify",
+      "ownerId": "ui-ux-verify",
+      "sourcePath": "skills/ui-ux-verify/scripts/validate-target.js",
+      "destination": "skills/ui-ux-verify/scripts/validate-target.js",
+      "kind": "entry",
+      "sha256": "affac045a08ed29d4beca27c718f036bd106c184680fc824d5ccce7abbff412f"
     }
   ]
 }

@@ -128,6 +128,35 @@ function registerLocalToolFixtures() {
       assert.ok(!Object.prototype.hasOwnProperty.call(report, 'ambient_only'));
     },
   });
+  registerFixture({
+    id: 'ui-ux-verify-target-pass', skill: 'ui-ux-verify',
+    entry: 'scripts/validate-target.js',
+    args: [
+      '--url', 'https://app.example.test/x', '--allow-host', 'app.example.test',
+      '--slug', 'orders', '--slug', 'index',
+    ],
+    expected: { status: 0, output: '"status":"PASS"' },
+    assert(result) {
+      assert.strictEqual(result.status, 0, result.stderr);
+      const report = JSON.parse(result.stdout);
+      assert.strictEqual(report.status, 'PASS');
+      assert.strictEqual(report.url, 'https://app.example.test/x');
+      assert.deepStrictEqual(report.slugs, ['orders', 'index']);
+      assert.strictEqual(report.host_policy, 'allow-list');
+    },
+  });
+  registerFixture({
+    id: 'ui-ux-verify-target-blocked', skill: 'ui-ux-verify',
+    entry: 'scripts/validate-target.js',
+    args: ['--url', 'https://app.example.test/x;id'],
+    expected: { status: 1, output: '"status":"BLOCKED"' },
+    assert(result) {
+      assert.strictEqual(result.status, 1, result.stderr);
+      const report = JSON.parse(result.stdout);
+      assert.strictEqual(report.status, 'BLOCKED');
+      assert.strictEqual(report.reason, 'url_forbidden_character');
+    },
+  });
   registered = true;
   return getFixtures();
 }
