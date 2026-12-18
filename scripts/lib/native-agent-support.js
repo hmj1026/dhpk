@@ -31,6 +31,7 @@ const CURSOR_SUPPORT_FILES = Object.freeze([
   'agent-traps/_common/prompt-defense.md',
   'agent-traps/_common/trap-sheet-loader.md',
   'agent-traps/_common/cli-prompt-composition.md',
+  'agent-traps/_common/cli-worker-contract.md',
   'agent-traps/_common/build-resolver-skeleton.md',
   'agent-traps/build-resolver/python.md',
   'agent-traps/build-resolver/rust.md',
@@ -44,6 +45,7 @@ const AGY_SUPPORT_FILES = Object.freeze([
   'agent-traps/_common/prompt-defense.md',
   'agent-traps/_common/trap-sheet-loader.md',
   'agent-traps/_common/cli-prompt-composition.md',
+  'agent-traps/_common/cli-worker-contract.md',
   'agent-traps/_common/build-resolver-skeleton.md',
   'agent-traps/build-resolver/python.md',
   'agent-traps/build-resolver/rust.md',
@@ -127,11 +129,13 @@ function cursorCases() {
       agent: 'agents/codex-worker.md',
       required: [
         `${CURSOR_PLUGIN_ROOT_TOKEN}/agent-traps/_common/cli-prompt-composition.md`,
+        `${CURSOR_PLUGIN_ROOT_TOKEN}/agent-traps/_common/cli-worker-contract.md`,
         `${CURSOR_PLUGIN_ROOT_TOKEN}/agent-traps/_common/build-resolver-skeleton.md`,
         `${PORTABLE_ADAPTER_PREFIX}run-codex.sh`,
       ],
       files: [
         'agent-traps/_common/cli-prompt-composition.md',
+        'agent-traps/_common/cli-worker-contract.md',
         'agent-traps/_common/build-resolver-skeleton.md',
       ],
       forbidden: [
@@ -140,9 +144,28 @@ function cursorCases() {
       ],
     },
     {
+      agent: 'agents/codex-reasoner.md',
+      required: [
+        `${CURSOR_PLUGIN_ROOT_TOKEN}/agent-traps/_common/cli-prompt-composition.md`,
+        `${CURSOR_PLUGIN_ROOT_TOKEN}/agent-traps/_common/cli-worker-contract.md`,
+        `${PORTABLE_ADAPTER_PREFIX}run-codex.sh`,
+      ],
+      files: [
+        'agent-traps/_common/cli-prompt-composition.md',
+        'agent-traps/_common/cli-worker-contract.md',
+      ],
+      forbidden: [
+        '.cursor/dhpk/',
+        `${CURSOR_PLUGIN_ROOT_TOKEN}/scripts/cli-dispatch/adapters/run-codex.sh`,
+      ],
+    },
+    {
       agent: 'agents/agy-worker.md',
-      required: [`${PORTABLE_ADAPTER_PREFIX}run-agy.sh`],
-      files: [],
+      required: [
+        `${CURSOR_PLUGIN_ROOT_TOKEN}/agent-traps/_common/cli-worker-contract.md`,
+        `${PORTABLE_ADAPTER_PREFIX}run-agy.sh`,
+      ],
+      files: ['agent-traps/_common/cli-worker-contract.md'],
       forbidden: [`${CURSOR_PLUGIN_ROOT_TOKEN}/scripts/cli-dispatch/adapters/run-agy.sh`],
     },
   ];
@@ -186,11 +209,13 @@ function agyCases() {
       agent: 'agents/codex-worker.md',
       required: [
         'agent-traps/_common/cli-prompt-composition.md',
+        'agent-traps/_common/cli-worker-contract.md',
         'agent-traps/_common/build-resolver-skeleton.md',
         'scripts/cli-dispatch/adapters/run-codex.sh',
       ],
       files: [
         'agent-traps/_common/cli-prompt-composition.md',
+        'agent-traps/_common/cli-worker-contract.md',
         'agent-traps/_common/build-resolver-skeleton.md',
         ...NATIVE_AGENT_SUPPORT_FILES,
       ],
@@ -200,10 +225,12 @@ function agyCases() {
       agent: 'agents/codex-reasoner.md',
       required: [
         'agent-traps/_common/cli-prompt-composition.md',
+        'agent-traps/_common/cli-worker-contract.md',
         'scripts/cli-dispatch/adapters/run-codex.sh',
       ],
       files: [
         'agent-traps/_common/cli-prompt-composition.md',
+        'agent-traps/_common/cli-worker-contract.md',
         ...NATIVE_AGENT_SUPPORT_FILES,
       ],
       forbidden: [`${CLAUDE_PLUGIN_ROOT_TOKEN}/skills`],
@@ -212,11 +239,13 @@ function agyCases() {
       agent: 'agents/agy-worker.md',
       required: [
         'agent-traps/_common/cli-prompt-composition.md',
+        'agent-traps/_common/cli-worker-contract.md',
         'agent-traps/_common/build-resolver-skeleton.md',
         'scripts/cli-dispatch/adapters/run-agy.sh',
       ],
       files: [
         'agent-traps/_common/cli-prompt-composition.md',
+        'agent-traps/_common/cli-worker-contract.md',
         'agent-traps/_common/build-resolver-skeleton.md',
         ...NATIVE_AGENT_SUPPORT_FILES,
       ],

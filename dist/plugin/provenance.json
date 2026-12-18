@@ -27,6 +27,10 @@
       "sha256": "ff964326ca247fa595342703364048aabcb6c7839dab92a1212c9e53c4e1710d"
     },
     {
+      "path": "agent-traps/_common/cli-worker-contract.md",
+      "sha256": "3abe3f7499d9efb3909d734acc0f4498d60e9e22dfa2e569a49b964073b0a7ce"
+    },
+    {
       "path": "agent-traps/_common/prompt-defense.md",
       "sha256": "48863a89458a681470a111e4f7088eb4c4f27a2216ad6054c61fd866c2b6e847"
     },
@@ -52,7 +56,7 @@
     },
     {
       "path": "agents/agy-worker.md",
-      "sha256": "e3622d677d2a0dc26638c6e7425e9ae3b5c1a4ba6c6490bea001faa9e111b68c"
+      "sha256": "788654cfcbf5c3867b7c09ec593924855cdb32719f9394943ce9b1ca2473b4fd"
     },
     {
       "path": "agents/architect.md",
@@ -68,7 +72,7 @@
     },
     {
       "path": "agents/codex-reasoner.md",
-      "sha256": "3ac07be6ed9d225c07fb385dfb8a2fb24956794cfe7a17e9b2e9dbaeec1d0494"
+      "sha256": "0baa52bf9ecfeb7f323369485d2ce90535189df678dea06fc51b12d7474d1679"
     },
     {
       "path": "agents/codex-reviewer.md",
@@ -76,7 +80,7 @@
     },
     {
       "path": "agents/codex-worker.md",
-      "sha256": "f98237e84b8430cb20004e2fc9c2cfda26f02a7c5f8c114cedc8b0bf66e4900b"
+      "sha256": "ebe04c0d9ff44dbac5058d8dbc8a1d0b1a567f7a635f5735e22276d5aa5097c3"
     },
     {
       "path": "agents/database-reviewer.md",
@@ -183,6 +187,10 @@
       "sha256": "ff964326ca247fa595342703364048aabcb6c7839dab92a1212c9e53c4e1710d"
     },
     {
+      "path": "com.anthropic.claude-code/agent-traps/_common/cli-worker-contract.md",
+      "sha256": "3abe3f7499d9efb3909d734acc0f4498d60e9e22dfa2e569a49b964073b0a7ce"
+    },
+    {
       "path": "com.anthropic.claude-code/agent-traps/_common/prompt-defense.md",
       "sha256": "48863a89458a681470a111e4f7088eb4c4f27a2216ad6054c61fd866c2b6e847"
     },
@@ -272,7 +280,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
-      "sha256": "d15296053a53b86d11dc60803ed07bebdc4baf08a6fb08c2e3e2abb387ae88c4"
+      "sha256": "79e7578235d7800223bec02c79c4cf282fc5d8884f9e6734d54d398c18828946"
     },
     {
       "path": "com.anthropic.claude-code/agents/architect.md",
@@ -288,7 +296,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
-      "sha256": "02d6b312283220fd1dec9e79121c916899835e6bf688467b20ca8b2d49a6e3de"
+      "sha256": "10de27cfa102b6bf11c1a5ac1a86122868ed595ea30c5b06c5c2c99d5d2d4c8c"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reviewer.md",
@@ -296,7 +304,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-worker.md",
-      "sha256": "41a1cef6f0feda450d3c4fe0480a7ee27d9506643711d6e9c139aa566af15ff8"
+      "sha256": "110ed7b073abf45b2ce7c70df84246aea4e7f0bb5c0b8005b1c7435e36cbfd56"
     },
     {
       "path": "com.anthropic.claude-code/agents/database-reviewer.md",
@@ -404,7 +412,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "3e1675d80e6ce5d1c10d718ad2d7e5d321fcd96a0082e5b171e7572f2c4792a5"
+      "sha256": "c924ff3a2fa0301d6e6d61e23fc20653e040d221d804821e4a5cf36b63c620b5"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -979,6 +987,10 @@
       "sha256": "ff964326ca247fa595342703364048aabcb6c7839dab92a1212c9e53c4e1710d"
     },
     {
+      "path": "com.cursor/agent-traps/_common/cli-worker-contract.md",
+      "sha256": "3abe3f7499d9efb3909d734acc0f4498d60e9e22dfa2e569a49b964073b0a7ce"
+    },
+    {
       "path": "com.cursor/agent-traps/_common/prompt-defense.md",
       "sha256": "48863a89458a681470a111e4f7088eb4c4f27a2216ad6054c61fd866c2b6e847"
     },
@@ -1004,7 +1016,7 @@
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
-      "sha256": "e26ca3cef5cfbfe298340847f2ca48069904e5aa9e7370c620b477645439e9be"
+      "sha256": "8aabc2eaa46ff6fe8025e90f3e6cac6dac40583efde7c804950856f74d2cf3cb"
     },
     {
       "path": "com.cursor/agents/architect.md",
@@ -1020,7 +1032,7 @@
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
-      "sha256": "1320bc6c96cd6eb9f386b0e6ca52f4b6d03502dceb0f1d372dc3e41ef6ef13fb"
+      "sha256": "2be0e5d1bb244fa3bdce3112361658f605c9d0b75e794855d2dbeb073771c07b"
     },
     {
       "path": "com.cursor/agents/codex-reviewer.md",
@@ -1028,7 +1040,7 @@
     },
     {
       "path": "com.cursor/agents/codex-worker.md",
-      "sha256": "448590b8490e04cc2e84bf393b8e123a797829a9a29af1c8698e290d973b1baf"
+      "sha256": "4a0b5a731db041116df133eda70a420f66ebdd58a3802068e143ac3375423e5a"
     },
     {
       "path": "com.cursor/agents/database-reviewer.md",
