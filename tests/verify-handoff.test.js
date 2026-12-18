@@ -101,6 +101,28 @@ test('help prints portable usage and succeeds without verification arguments', (
   assert.match(result.stdout, /Exit codes:/);
 });
 
+test('subagent prompt template receipt schema matches verifier help', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], {
+    cwd: os.tmpdir(),
+    encoding: 'utf8',
+    timeout: 10000,
+  });
+
+  assert.strictEqual(result.status, 0, diagnostic(result));
+  const schemaLine = result.stdout.split(/\r?\n/).find((line) => /^  \{"status": "DONE"/.test(line));
+  assert.ok(schemaLine, 'help must print the receipt schema line');
+
+  const templatePath = path.join(ROOT, 'docs/subagent-prompt-template.md');
+  const template = fs.readFileSync(templatePath, 'utf8');
+  const templateSchemaLine = template.split(/\r?\n/).find((line) => /^  \{"status": "DONE"/.test(line));
+  assert.strictEqual(templateSchemaLine, schemaLine, 'template schema line must match verifier help exactly');
+  assert.match(template, /A handoff receipt uses this JSON object schema:/);
+  assert.doesNotMatch(template, /scripts\/[A-Za-z0-9_.-]+|\$\{?SCRIPTS\}?\/[A-Za-z0-9_.-]+/);
+  assert.match(template, /status` must be `"DONE"/);
+  assert.match(template, /files` must be a non-empty object/);
+  assert.match(template, /`null` means the file is deleted/);
+});
+
 test('missing parent-assigned file scope fails before the downstream command runs', () => {
   const fixture = createFixture();
   const markerPath = path.join(fixture.consumerRoot, 'ran');
