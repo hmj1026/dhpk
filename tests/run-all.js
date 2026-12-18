@@ -734,6 +734,53 @@ function ensureOnDemandPackages(root, env, options) {
   return helper.ensureOnDemandPackages(root, stripGitEnv(env), options);
 }
 
+function selectedFilesRequireOnDemandPrebuild(files) {
+  const helper = loadOnDemandPrebuild();
+  if (!helper || typeof helper.requiredOnDemandSurfaces !== 'function') return false;
+
+  let required = false;
+  for (const filePath of files) {
+    let stats;
+    try {
+      stats = fs.statSync(filePath);
+    } catch (error) {
+      // Leave missing selections to the existing test runner error path.
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue;
+      throw new Error(`run-all could not inspect ${filePath} for on-demand package requirements: ${error.message}`);
+    }
+    if (!stats.isFile()) continue;
+
+    let fd;
+    let readError;
+    try {
+      fd = fs.openSync(filePath, 'r');
+      fs.readSync(fd, Buffer.alloc(1), 0, 1, 0);
+    } catch (error) {
+      readError = error;
+    } finally {
+      if (fd !== undefined) {
+        try {
+          fs.closeSync(fd);
+        } catch (error) {
+          readError ||= error;
+        }
+      }
+    }
+    if (readError) {
+      throw new Error(`run-all could not read ${filePath} to check on-demand package requirements: ${readError.message}`);
+    }
+
+    let surfaces;
+    try {
+      surfaces = helper.requiredOnDemandSurfaces(filePath);
+    } catch (error) {
+      throw new Error(`run-all could not inspect ${filePath} for on-demand package requirements: ${error.message}`);
+    }
+    if (surfaces === 'ALL' || (Array.isArray(surfaces) && surfaces.length > 0)) required = true;
+  }
+  return required;
+}
+
 // Same fixture-tree rule: skip when tests/_lib/hook-bytecode.js is absent.
 function ensureHookBytecode(root, env) {
   const precompile = path.join(__dirname, '_lib', 'hook-bytecode.js');
@@ -760,7 +807,9 @@ async function main(argv = process.argv.slice(2), sourceEnv = process.env) {
     const env = prepareEnv(sourceEnv);
     const timeoutMs = readTimeoutMs(env);
     if (!options.worker) sweepStaleScratch(root);
-    const prebuild = (!options.worker && options.files.length === 0)
+    const needsOnDemandPrebuild = !options.worker
+      && (options.files.length === 0 || selectedFilesRequireOnDemandPrebuild(selectedFiles));
+    const prebuild = needsOnDemandPrebuild
       ? ensureOnDemandPackages(root, env)
       : EMPTY_PREBUILD;
     if (!options.worker) ensureHookBytecode(root, env);
