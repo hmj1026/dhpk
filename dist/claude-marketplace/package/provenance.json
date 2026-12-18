@@ -1808,7 +1808,7 @@
       "sourcePath": "docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
       "kind": "dependency",
-      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
+      "sha256": "4e92297b3f6a888b3b5b988c462918de45296c1b630c9bfcd52be2cc3b23d8a2"
     },
     {
       "skillId": "flow-guide",
@@ -1912,7 +1912,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "kind": "entry",
-      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
+      "sha256": "4e92297b3f6a888b3b5b988c462918de45296c1b630c9bfcd52be2cc3b23d8a2"
     },
     {
       "skillId": "flow-guide",
@@ -3248,7 +3248,7 @@
       "sourcePath": "skills/issue-analyze/references/intake-modes.md",
       "destination": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
       "kind": "branch",
-      "sha256": "1e73e3a96c0ccac29c27ec7a446ef0f90af095ba986e0b2d19cca486d86c0376"
+      "sha256": "d9657bb99ab9d55e2f6fc5d13237acbc6df78a895ac72c706fcbfe411f813500"
     },
     {
       "skillId": "issue-analyze",
