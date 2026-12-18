@@ -214,6 +214,9 @@ const CLASSIFICATION = Object.freeze({
   'repo-verify/scripts/verify-runner.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'swift/scripts/generate_icons.swift': { kind: 'cli', remainingEntry: true },
   'swift/scripts/iconify_gen.sh': { kind: 'cli', remainingEntry: true },
+  'ui-ux-verify/scripts/validate-target.js': {
+    kind: 'cli', args: ['--url', 'https://app.example.test/x'], expectedStatus: 0,
+  },
 });
 
 test('discovers packaged Skill scripts including remaining-entry paths', () => {

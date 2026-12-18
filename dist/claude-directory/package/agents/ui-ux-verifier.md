@@ -19,17 +19,24 @@ Compare live render vs OpenSpec spec. Audit-only.
 ## Flow
 
 1. **Spec** — user-given path, else Grep `openspec/changes/*/specs/` and `openspec/specs/`. **No spec → stop and ask.** Enumerate UI requirements as R1, R2, …
-2. **URL validation** (required before any browser command, since the URL reaches a shell):
-   - HTTPS, with a host and route permitted by the consumer's configured target policy (task input or project rules)
-   - No shell metachars: `;` `|` `&` `$` `` ` `` `(` `)` `<` `>` `\n` `\r` whitespace
-   - Invalid or underivable URL → stop and report the URL problem; do not run playwright-cli
+2. **URL validation** — before any browser command, run
+   `node "${CLAUDE_PLUGIN_ROOT}/skills/ui-ux-verify/scripts/validate-target.js"`
+   with `--url <url>` and one `--allow-host <host>` for each host named by the
+   consumer's target policy. Pass values as shell-quoted arguments. Continue
+   only when its JSON status is `PASS`; otherwise stop and report its `reason`.
+   If Node or the script cannot run, stop without running playwright-cli because
+   the URL is unvalidated.
 3. **Capture** — `playwright-cli open "<url>"` (quote the URL) → `snapshot`. Read latest `.playwright-cli/page-*.yml`. Fail 3× → stop (Anti-Loop).
 4. **Compare** — Content (text, money/date format), Structure (column order, hierarchy), Behavior (click target, sort, pagination, validation). Sort: follow the project's collation, not ASCII order. Money: follow the project's rounding convention from the task input or project rules.
 5. **Grade** — CRITICAL (data correctness, authz, wrong customer data) / HIGH (column order, flow break, missing required-field validation) / MEDIUM (button copy, format) / LOW (typo, full/half-width).
 
 ## Output
 
-Write to `.claude/artifacts/reviews/ui-ux-<YYYYMMDDHHmm>-<controller>-<action>.md`. Slug `[a-zA-Z0-9_-]` only; `/`, `.`, `..` → stop. Directory missing → stdout-only, do not error.
+Write to `.claude/artifacts/reviews/ui-ux-<YYYYMMDDHHmm>-<controller>-<action>.md`.
+Before building the report path, run the same validator with the URL, allowed
+hosts, `--slug <controller>`, and `--slug <action>`. Continue only when its JSON
+status is `PASS`; otherwise stop and report its `reason`. Directory missing →
+stdout-only, do not error.
 The `Verdict:` line must be the first line of the reply.
 
 ```
