@@ -31,6 +31,36 @@ function runValidator(tmp) {
   return { status: res.status, out: (res.stdout || '') + (res.stderr || '') };
 }
 
+function readRepoText(relativePath) {
+  return fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
+}
+
+function stageRealAgents(tmp) {
+  const sourcePlugin = JSON.parse(readRepoText(path.join('.claude-plugin', 'plugin.json')));
+  const stacksRel = path.join('distribution', 'stacks-plugin', 'plugin.json');
+  const stacksPlugin = JSON.parse(readRepoText(stacksRel));
+  fs.mkdirSync(path.join(tmp, path.dirname(stacksRel)), { recursive: true });
+  fs.writeFileSync(path.join(tmp, stacksRel), JSON.stringify({ ...stacksPlugin, userConfig: {}, commands: [] }));
+  for (const declaredPath of [...sourcePlugin.agents, ...stacksPlugin.agents]) {
+    const relative = declaredPath.replace(/^\.\//, '');
+    const target = path.join(tmp, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, relative), target);
+  }
+  const indexPath = path.join(tmp, 'agents', 'INDEX.md');
+  fs.mkdirSync(path.dirname(indexPath), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'agents', 'INDEX.md'), indexPath);
+  writePluginJson(tmp, { name: 'dhpk', version: '1.0.0', agents: sourcePlugin.agents });
+  return indexPath;
+}
+
+function rewrite(filePath, mutate) {
+  const text = fs.readFileSync(filePath, 'utf8');
+  const next = mutate(text);
+  assert.notStrictEqual(next, text, 'fixture mutation missed: ' + filePath);
+  fs.writeFileSync(filePath, next);
+}
+
 test('real repo plugin.json passes validation', () => {
   const res = spawnSync('node', [path.join(ROOT, 'scripts', 'ci', 'validate-plugin.js')], {
     encoding: 'utf8',
@@ -205,6 +235,242 @@ test('agents/INDEX.md prose wording may change without changing roster validatio
     const { status, out } = runValidator(tmp);
     assert.strictEqual(status, 0, `prose wording should not control roster validation:\n${out}`);
   } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('real agents/INDEX.md rows match on-disk agents and frontmatter models', () => {
+  const tmp = makeTempRepo();
+  try {
+    stageRealAgents(tmp);
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 0, out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('an agents/INDEX.md row whose link target is missing fails', () => {
+  const tmp = makeTempRepo();
+  try {
+    const indexPath = stageRealAgents(tmp);
+    rewrite(indexPath, (text) => text.replace(
+      '| [architect](architect.md) |',
+      '| [architect](missing-architect.md) |'
+    ));
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /agents\/INDEX\.md — row \[architect\] links to missing-architect\.md, which does not exist/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('deleting one agents/INDEX.md row fails and names that agent', () => {
+  const tmp = makeTempRepo();
+  try {
+    const indexPath = stageRealAgents(tmp);
+    rewrite(indexPath, (text) => {
+      const lines = text.split('\n');
+      const row = lines.find((line) => line.startsWith('| [architect]('));
+      assert.ok(row, 'architect table row should exist');
+      return lines.filter((line) => line !== row).join('\n');
+    });
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /agents\/architect\.md has no row in agents\/INDEX\.md/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a Model cell with a different tier than frontmatter fails', () => {
+  const tmp = makeTempRepo();
+  try {
+    const indexPath = stageRealAgents(tmp);
+    rewrite(indexPath, (text) => text.replace(
+      '| [architect](architect.md) | fable |',
+      '| [architect](architect.md) | haiku |'
+    ));
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /row \[architect\] declares model haiku but agents\/architect\.md declares fable/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a Model cell may add words after the frontmatter model token', () => {
+  const tmp = makeTempRepo();
+  try {
+    const indexPath = stageRealAgents(tmp);
+    rewrite(indexPath, (text) => text.replace(
+      '| [tdd-guide](tdd-guide.md) | sonnet |',
+      '| [tdd-guide](tdd-guide.md) | sonnet + codex CLI |'
+    ));
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 0, out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('changing only the prose column of an agents/INDEX.md row still passes', () => {
+  const tmp = makeTempRepo();
+  try {
+    const indexPath = stageRealAgents(tmp);
+    rewrite(indexPath, (text) => text.replace(
+      '| [architect](architect.md) | fable | Cross-module design, DDD layering, tech-debt analysis',
+      '| [architect](architect.md) | fable | opus should not be read as the model'
+    ));
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 0, out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('the module table checks polyfill-reviewer existence and presence but not model', () => {
+  const tmp = makeTempRepo();
+  const agentRel = path.join('modules', 'library-author', 'agents', 'polyfill-reviewer.md');
+  const tableLink = '| [polyfill-reviewer](../modules/library-author/agents/polyfill-reviewer.md) |';
+  const missingLink = '| [polyfill-reviewer](../modules/library-author/agents/missing-polyfill.md) |';
+  try {
+    const indexPath = stageRealAgents(tmp);
+    const original = fs.readFileSync(indexPath, 'utf8');
+    rewrite(indexPath, (text) => text.replace(tableLink, missingLink));
+    const missing = runValidator(tmp);
+    assert.strictEqual(missing.status, 1, missing.out);
+    assert.match(missing.out, /row \[polyfill-reviewer\] links to \.\.\/modules\/library-author\/agents\/missing-polyfill\.md, which does not exist/);
+
+    fs.writeFileSync(indexPath, original);
+    rewrite(indexPath, (text) => {
+      const lines = text.split('\n');
+      const row = lines.find((line) => line.startsWith('| [polyfill-reviewer]('));
+      assert.ok(row, 'polyfill-reviewer table row should exist');
+      return lines.filter((line) => line !== row).join('\n');
+    });
+    const absent = runValidator(tmp);
+    assert.strictEqual(absent.status, 1, absent.out);
+    assert.match(absent.out, /modules\/library-author\/agents\/polyfill-reviewer\.md has no row in agents\/INDEX\.md/);
+    assert.doesNotMatch(absent.out, /declares model/);
+
+    fs.writeFileSync(indexPath, original);
+    rewrite(path.join(tmp, agentRel), (text) => {
+      const marker = 'model: sonnet';
+      assert.strictEqual(text.indexOf(marker, text.indexOf(marker) + marker.length), -1);
+      return text.replace(marker, 'model: opus');
+    });
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 0, out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+function rosterComment(total, rootCount, moduleCount) {
+  return '<!-- dhpk-agent-roster-counts: {"schema":"dhpk.agent-roster-counts.v1","total":'
+    + total + ',"root":' + rootCount + ',"module":' + moduleCount + '} -->\n';
+}
+
+function writeSyntheticIndex(tmp, indexBody, agentBody) {
+  fs.mkdirSync(path.join(tmp, 'agents'), { recursive: true });
+  const agentName = 'a.md';
+  fs.writeFileSync(path.join(tmp, 'agents', agentName), agentBody);
+  fs.writeFileSync(path.join(tmp, 'agents', 'INDEX.md'), rosterComment(1, 1, 0) + indexBody);
+  writePluginJson(tmp, { name: 'dhpk', version: '1.0.0', agents: ['agents/' + agentName] });
+}
+
+test('an index with no parsable rows fails when agent files exist', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeSyntheticIndex(tmp, '# Index\n\nNo table here.\n', '---\nname: a\nmodel: sonnet\n---\n# a\n');
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /no agent rows found in agents\/INDEX\.md/);
+    assert.match(out, /agents\/a\.md has no row in agents\/INDEX\.md/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a row whose link target is not a markdown path fails', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeSyntheticIndex(
+      tmp,
+      '| Agent | Model | Role |\n| --- | --- | --- |\n| [a](a.txt) | sonnet | work |\n',
+      '---\nname: a\nmodel: sonnet\n---\n# a\n'
+    );
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /row \[a\] links to a\.txt, which is not a \.md path/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a row link that leaves the repository is rejected', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeSyntheticIndex(
+      tmp,
+      '| Agent | Model | Role |\n| --- | --- | --- |\n| [a](../../outside.md) | sonnet | work |\n',
+      '---\nname: a\nmodel: sonnet\n---\n# a\n'
+    );
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /row \[a\] links to \.\.\/\.\.\/outside\.md, which leaves the repository/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('an agent file with no model key still needs a row but is not model-compared', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeSyntheticIndex(
+      tmp,
+      '| Agent | Model | Role |\n| --- | --- | --- |\n| [a](a.md) | opus | work |\n',
+      '---\nname: a\n---\n# a\n'
+    );
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 0, out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('backticks around a Model cell do not change the compared token', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeSyntheticIndex(
+      tmp,
+      '| Agent | Model | Role |\n| --- | --- | --- |\n| [a](a.md) | `sonnet` + note | work |\n',
+      '---\nname: a\nmodel: sonnet\n---\n# a\n'
+    );
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 0, out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a linked agent file that cannot be read is an error', () => {
+  const tmp = makeTempRepo();
+  const agentPath = path.join(tmp, 'agents', 'a.md');
+  try {
+    writeSyntheticIndex(
+      tmp,
+      '| Agent | Model | Role |\n| --- | --- | --- |\n| [a](a.md) | sonnet | work |\n',
+      '---\nname: a\nmodel: sonnet\n---\n# a\n'
+    );
+    fs.chmodSync(agentPath, 0);
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /agents\/a\.md, which cannot be read/);
+  } finally {
+    try { fs.chmodSync(agentPath, 0o644); } catch { /* already gone */ }
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

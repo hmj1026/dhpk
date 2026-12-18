@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { createReporter } = require('./_lib/report');
+const { extract } = require('./_lib/frontmatter');
 const { listAgentFiles, relativePosix } = require('../lib/asset-inventory');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -18,6 +19,130 @@ const PLUGIN_JSON = path.join(ROOT, '.claude-plugin', 'plugin.json');
 const STACKS_PLUGIN_JSON = path.join(ROOT, 'distribution', 'stacks-plugin', 'plugin.json');
 
 const r = createReporter('plugin');
+
+function splitTableCells(line) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('|')) return null;
+  const body = trimmed.endsWith('|') ? trimmed.slice(1, -1) : trimmed.slice(1);
+  return body.split('|').map((cell) => cell.trim());
+}
+
+function isSeparatorRow(cells) {
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+// The whole first cell must be the link. Names and targets stay literal strings.
+function parseAgentLink(cell) {
+  if (!cell.startsWith('[') || !cell.endsWith(')')) return null;
+  const splitAt = cell.indexOf('](');
+  if (splitAt <= 0) return null;
+  const name = cell.slice(1, splitAt);
+  const target = cell.slice(splitAt + 2, -1);
+  if (!name || !target || target.includes(')')) return null;
+  return { name, target };
+}
+
+function firstModelToken(cell) {
+  const stripped = cell.split('`').join('').trim();
+  if (!stripped) return '';
+  const space = stripped.search(/\s/);
+  return space === -1 ? stripped : stripped.slice(0, space);
+}
+
+function repoRelative(root, resolved) {
+  const rel = path.relative(path.resolve(root), resolved);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  return rel.split(path.sep).join('/');
+}
+
+function validateAgentIndexRows(indexText, onDiskAgents) {
+  const rows = [];
+  let pendingHeader = null;
+  let modelColumn = false;
+
+  for (const line of indexText.split(/\r?\n/)) {
+    const cells = splitTableCells(line);
+    if (!cells) {
+      pendingHeader = null;
+      modelColumn = false;
+      continue;
+    }
+    if (isSeparatorRow(cells)) {
+      if (pendingHeader !== null) {
+        modelColumn = pendingHeader.startsWith('Model');
+        pendingHeader = null;
+      }
+      continue;
+    }
+    const link = parseAgentLink(cells[0] || '');
+    if (!link) {
+      pendingHeader = cells[1] || '';
+      modelColumn = false;
+      continue;
+    }
+    rows.push({
+      name: link.name,
+      target: link.target,
+      modelCell: cells[1] || '',
+      modelColumn,
+    });
+  }
+
+  if (rows.length === 0 && onDiskAgents.length > 0) {
+    r.err('no agent rows found in agents/INDEX.md');
+  }
+
+  const linked = new Set();
+  const agentsDir = path.join(ROOT, 'agents');
+  for (const row of rows) {
+    const label = 'agents/INDEX.md — row [' + row.name + ']';
+    if (!row.target.endsWith('.md')) {
+      r.err(label + ' links to ' + row.target + ', which is not a .md path');
+      continue;
+    }
+    const resolved = path.resolve(agentsDir, row.target);
+    const repoRel = repoRelative(ROOT, resolved);
+    if (repoRel === null) {
+      r.err(label + ' links to ' + row.target + ', which leaves the repository');
+      continue;
+    }
+    let stat;
+    try {
+      stat = fs.statSync(resolved);
+    } catch (error) {
+      if (error && error.code === 'ENOENT') {
+        r.err(label + ' links to ' + row.target + ', which does not exist');
+      } else {
+        r.err(label + ' links to ' + repoRel + ', which cannot be read');
+      }
+      continue;
+    }
+    if (!stat.isFile()) {
+      r.err(label + ' links to ' + row.target + ', which does not exist');
+      continue;
+    }
+    linked.add(repoRel);
+    let content;
+    try {
+      content = fs.readFileSync(resolved, 'utf8');
+    } catch {
+      r.err(label + ' links to ' + repoRel + ', which cannot be read');
+      continue;
+    }
+    if (!row.modelColumn) continue;
+    const fm = extract(content);
+    if (!Object.hasOwn(fm.values, 'model')) continue;
+    const token = firstModelToken(row.modelCell);
+    if (token !== fm.values.model) {
+      r.err(label + ' declares model ' + row.modelCell.trim() + ' but ' + repoRel + ' declares ' + fm.values.model);
+    }
+  }
+
+  for (const fp of onDiskAgents) {
+    const rp = relativePosix(ROOT, fp);
+    if (!linked.has(rp)) r.err(rp + ' has no row in agents/INDEX.md');
+  }
+}
 
 if (!fs.existsSync(PLUGIN_JSON)) {
   r.err('.claude-plugin/plugin.json not found');
@@ -104,6 +229,7 @@ if (fs.existsSync(agentIndex)) {
         + `contains ${registeredAgents.size} (${rootAgentCount} root-level, ${moduleAgentCount} module)`);
     }
   }
+  validateAgentIndexRows(indexText, onDiskAgents);
 }
 for (const fp of onDiskAgents) {
   const rp = relativePosix(ROOT, fp);
