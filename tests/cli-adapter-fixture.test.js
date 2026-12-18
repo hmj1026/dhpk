@@ -3,13 +3,14 @@
 // Self-test for tests/_lib/cli-adapter-fixture.js (issue #2114). A neutral
 // probe Host row stands in for a real Host; no adapter script is spawned.
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { createFixture, registerSharedCases } = require('./_lib/cli-adapter-fixture');
+const { createFixture, registerSharedCases, commandPath, roleContract, promptEvidence } = require('./_lib/cli-adapter-fixture');
 
 const PREFIX = 'cli-fixture-probe-' + process.pid + '-';
 const scratch = makeTempDir('cli-fixture-wrapper-');
@@ -193,6 +194,61 @@ test('a binary name with a path separator, .., or shell syntax is rejected befor
   assert.ok(!fs.existsSync(sentinel), 'a binary name must never reach a shell');
   assert.deepStrictEqual(probeDirs(), []);
   assert.doesNotThrow(() => createFixture(probeHost({ binary: 'tool-1.2_x+y' })));
+});
+
+test('exported commandPath resolves real paths and rejects missing or invalid tool names', () => {
+  const resolved = commandPath('bash');
+  assert.ok(path.isAbsolute(resolved));
+  assert.strictEqual(resolved, fs.realpathSync(resolved));
+  assert.throws(() => commandPath('no-such-tool-' + process.pid), /^Error: missing no-such-tool-/);
+  const sentinel = path.join(os.tmpdir(), 'cli-fixture-cmd-injection-' + process.pid);
+  for (const invalid of [null, undefined, 123, {}, '', '../sh', 'a/b', '-v', 'bash; touch ' + sentinel, '$(touch ' + sentinel + ')']) {
+    assert.throws(() => commandPath(invalid), /invalid tool name/, String(invalid));
+  }
+  assert.ok(!fs.existsSync(sentinel), 'invalid tool name must never invoke a shell');
+});
+
+test('exported roleContract defaults source_id to test.dispatch, honors custom sourceId, and rejects invalid sourceId', () => {
+  const fallback = roleContract('worker', 'workspace-write');
+  assert.strictEqual(fallback.schema, 'dhpk.role-contract.v1');
+  assert.strictEqual(fallback.requested_role, 'worker');
+  assert.strictEqual(fallback.effective_role, 'worker');
+  assert.strictEqual(fallback.authority, 'workspace-write');
+  assert.strictEqual(fallback.source_id, 'test.dispatch');
+  const expectedFields = { authority: 'workspace-write', effective_role: 'worker', requested_role: 'worker', source_id: 'test.dispatch' };
+  assert.strictEqual(fallback.evidence_sha256, crypto.createHash('sha256').update(JSON.stringify(expectedFields)).digest('hex'));
+
+  const custom = roleContract('worker', 'read-only', 'alias-role', 'test.role-map');
+  assert.strictEqual(custom.requested_role, 'alias-role');
+  assert.strictEqual(custom.effective_role, 'worker');
+  assert.strictEqual(custom.authority, 'read-only');
+  assert.strictEqual(custom.source_id, 'test.role-map');
+  assert.notStrictEqual(custom.evidence_sha256, roleContract('worker', 'read-only', 'alias-role').evidence_sha256);
+
+  for (const bad of ['', null, 42, {}, []]) {
+    assert.throws(() => roleContract('worker', 'read-only', 'worker', bad), /'sourceId'/, JSON.stringify(bad));
+  }
+});
+
+test('exported promptEvidence returns realpath, stat identity, and sha256, and throws ENOENT when missing', () => {
+  const dir = makeTempDir('cli-fixture-prompt-');
+  try {
+    const file = path.join(dir, 'prompt.txt');
+    const body = 'hello prompt evidence\n';
+    fs.writeFileSync(file, body);
+    const link = path.join(dir, 'prompt-link.txt');
+    fs.symlinkSync(file, link);
+    const info = fs.statSync(file);
+    assert.deepStrictEqual(promptEvidence(link), {
+      path: fs.realpathSync(file),
+      dev: info.dev,
+      ino: info.ino,
+      sha256: crypto.createHash('sha256').update(body).digest('hex'),
+    });
+    assert.throws(() => promptEvidence(path.join(dir, 'missing.txt')), { code: 'ENOENT' });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 run('cli-adapter-fixture');
