@@ -648,7 +648,7 @@
       "sourcePath": "skills/doc-maintain/references/update.md",
       "destination": "skills/doc-maintain/references/update.md",
       "kind": "entry",
-      "sha256": "1e20ae9fbe43acbf8b7c73b9fc0b8d2173239256acf15ae0548945667fd5b508"
+      "sha256": "841e4df501e24fe204d5053ed58d1f6582ccb7c161444175c0a7eb9c4d54b6f5"
     },
     {
       "skillId": "failure-diagnose",

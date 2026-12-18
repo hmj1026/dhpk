@@ -26,25 +26,16 @@ review (`doc-reviewer`, `$change-verdict`), external library research
 (`docs-lookup`), and authoring from supplied sources with no structural change
 (`docs-writer`) are other roles' work; hand back rather than doing them. The
 command-level contract and five writing checks live in
-[`docs/agent-guidance/writing-for-agents.md`](https://github.com/hmj1026/dhpk/blob/main/docs/agent-guidance/writing-for-agents.md)
-and [`skills/doc-maintain/SKILL.md`](https://github.com/hmj1026/dhpk/blob/main/skills/doc-maintain/SKILL.md).
+[`skills/doc-maintain/SKILL.md`](https://github.com/hmj1026/dhpk/blob/main/skills/doc-maintain/SKILL.md).
 
 ## Authority map
 
-- Public names, surfaces, counts, and generated ownership:
-  `manifests/distribution-inventory.json`.
-- Route matching, flags, and invocation classes:
-  `skills/flow-guide/references/route-table.json`,
-  `skills/flow-guide/scripts/route-result.js`, and
-  `skills/flow-drive/SKILL.md`.
-- Configuration and installation behavior: `docs/configuration.md`,
-  `docs/platform-installation.md`, and `docs/skill-platform-migration.md`.
-- Runtime receipts and outcome meanings: `docs/harness-workflow.md` and the
-  owning harness scripts.
-- Dispatch and reviewer precedence: `rules/execution-policy.md`.
+The canonical owner table lives in
+`skills/doc-maintain/references/update.md` under
+`### Canonical owners`. Before citing any path from that table as a repository
+fact, confirm it exists in the current checkout.
 
-Summaries point to these owners; they do not become a second SSOT. Verify that a
-path exists in this checkout before citing it as a repository fact.
+Summaries point to these owners; they do not become a second SSOT.
 
 ## Workflow
 
