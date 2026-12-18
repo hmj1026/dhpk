@@ -282,9 +282,15 @@ test('run-all separates dirty-tree NOT RUN suites from real failures and keeps c
 });
 
 function runAll(root, args, jobs = 1) {
+  const parent = path.dirname(path.resolve(root));
+  const ceilings = new Set([parent]);
+  if (fs.existsSync(parent)) ceilings.add(fs.realpathSync(parent));
   return spawnSync(process.execPath, [path.join(root, 'tests', 'run-all.js'), ...args], {
     cwd: root,
-    env: cleanGitEnv({ DHPK_TEST_JOBS: String(jobs) }),
+    env: cleanGitEnv({
+      DHPK_TEST_JOBS: String(jobs),
+      GIT_CEILING_DIRECTORIES: [...ceilings].join(path.delimiter),
+    }),
     encoding: 'utf8',
     timeout: 30000,
   });
@@ -337,6 +343,17 @@ test('run-all prints a HEAD line for an explicit file list and none in worker mo
     assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.deepStrictEqual(headLines(result.stdout), []);
     assert.match(result.stdout, /PASS: 1\/1 test file\(s\) passed\s*$/);
+  });
+  withTmp('dhpk-run-all-head-nogit-parent-', (parent) => {
+    fs.writeFileSync(path.join(parent, 'ancestor.txt'), 'ancestor\n');
+    initGitRepo(parent);
+    fs.writeFileSync(path.join(parent, 'dirty.txt'), 'dirty\n');
+    const child = path.join(parent, 'child');
+    createRunAllFixture(child, { 'one.test.js': "console.log('one: 1/1 passed');\n" });
+    fs.rmSync(path.join(child, '.git'), { recursive: true, force: true });
+    const result = runAll(child, [path.join(child, 'tests', 'one.test.js')]);
+    assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.deepStrictEqual(headLines(result.stdout), []);
   });
 });
 
