@@ -81,22 +81,14 @@ list. Plugin-shipped agents ignore `hooks`, `mcpServers`, and `permissionMode`
 
 Agent-only deltas on top of that reference:
 
+When the consumer repository has a frontmatter or link validator (package script or CI job), cite its result and report its failures without overriding them with a checklist pass; if absent, mark its evidence UNAVAILABLE and apply the checklist by reading the file.
+
 - [ ] Line 1 is exactly `---`; a closing `---` exists; keys parse as `key: value` (no tab indentation, no duplicate keys).
 - [ ] `name:` present, non-empty, kebab-case (`^[a-z0-9]+(-[a-z0-9]+)*$`).
 - [ ] `description:` present, non-empty. For agents / skills: carries "use when / not for" trigger guidance — bare one-liner with no trigger is a LOW finding.
 - [ ] **Agent role prompts** (`agents/*.md`, not `INDEX.md`): official `model` aliases include `haiku`, `sonnet`, `opus`, `fable`, `inherit`, and full model IDs (HARD if the value is not a documented alias/id). **Local policy:** `tools` present and non-empty (HARD if absent); `name` matches the file basename (HARD if mismatched). The roster index is navigation, not a role prompt — do not require `tools` on `INDEX.md`.
 - [ ] **Skill** (`*/SKILL.md`): official skill fields from the schema reference, including `disable-model-invocation`. `name` + `description` expected for shipped skills.
 - [ ] **Command** (`commands/*.md`): `description` present.
-
-```bash
-f="<file>"
-head -1 "$f"                                              # must be ---
-awk 'NR>1 && /^---[[:space:]]*$/{print NR; exit}' "$f"   # closing --- line number
-name="$(grep -m1 '^name:' "$f" | sed 's/^name:[[:space:]]*//;s/[[:space:]]*$//')"
-grep -m1 '^description:' "$f"
-grep -m1 '^model:' "$f" | sed 's/^model:[[:space:]]*//'
-printf '%s' "$name" | grep -Eq '^[a-z0-9]+(-[a-z0-9]+)*$' && echo kebab-ok || echo kebab-FAIL
-```
 
 ### 0b. Codex agent TOML
 
@@ -120,14 +112,6 @@ For every new / changed reference in the diff:
 
 When the file is a Codex custom agent TOML, a citation the consumer install does not ship is UNAVAILABLE, not a broken-link failure.
 
-```bash
-# Path references
-grep -oE '\.claude/[^ )`]+\.(md|sh|json|yml|yaml)' <changed-file>
-grep -oE '(docs|openspec|modules|scripts)/[^ )`]+' <changed-file>
-# Skill references
-grep -oE 'skill[s]?[:[: ]+`?[a-z][a-z0-9_-]+`?' <changed-file>
-```
-
 - Path reference → the file actually exists (`ls -la <path>` or `git ls-files <path>`).
 - Skill name → resolves under `.claude/skills/` or `~/.claude/skills/`.
 - Agent name → resolves under `.claude/agents/`.
@@ -135,10 +119,6 @@ grep -oE 'skill[s]?[:[: ]+`?[a-z][a-z0-9_-]+`?' <changed-file>
 ### 3. SSOT consistency (no rule should contradict itself across files)
 
 For each `MUST` / `HARD RULE` / `FORBIDDEN` / `禁止` label in the diff:
-
-```bash
-grep -rn "<key phrase>" .claude/rules/ .claude/skills/ | grep -v ":<self-file>:"
-```
 
 Legitimate overlaps (**do not report**):
 

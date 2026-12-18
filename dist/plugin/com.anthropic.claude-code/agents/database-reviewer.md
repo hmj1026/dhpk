@@ -34,14 +34,6 @@ loaded from a matching trap sheet take precedence over examples here.
 - **Transactions** — wrap multi-step writes in one transaction; update rows in a consistent order to avoid deadlocks.
 - **Query plans** — sample EXPLAIN / the query plan for complex queries; watch for full table scans.
 
-## Checklist
-
-- [ ] All dynamic SQL parameter-bound
-- [ ] No N+1: eager-load relations instead of querying inside a loop
-- [ ] Hot WHERE/ORDER BY columns indexed; composite order matches predicate
-- [ ] Multi-step writes wrapped in transaction; consistent row update order
-- [ ] EXPLAIN sampled for complex queries (no full table scan)
-
 ## Boundary with migration review
 
 Schema-change reversibility, idempotency, naming collisions, online DDL, engine

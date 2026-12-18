@@ -25,10 +25,10 @@ Detect the active stack, then load only the matching trap sheet(s); perf rules f
 
 ## Baseline (language-agnostic)
 
-- **No full table scan on large tables** — check the query plan (EXPLAIN / equivalent); a sequential scan on a high-volume table is a fix, not a warning.
+- **No full table scan on large tables** — check the query plan (EXPLAIN / equivalent); for example, `type=ALL` on a table with more than 10,000 rows is a high-volume scan to fix, not a warning.
 - **Index hot columns** — WHERE / ORDER BY columns are indexed; composite-index column order matches the predicate.
 - **No N+1** — batch / eager-load related rows instead of running a query inside a loop.
-- **Bound result sets** — cap rows with `LIMIT` (or cursor pagination for deep pages); no unbounded fetch on high-volume tables.
+- **Bound result sets** — cap rows with `LIMIT`; `LIMIT/OFFSET` is acceptable, and cursor pagination is preferred for deep pages. No unbounded fetch on high-volume tables.
 - **Filter before sort** — apply predicates to shrink the set before an expensive sort.
 - **Stable query count** — integration-test query count stays constant as data volume grows (does not scale with rows).
 
@@ -38,16 +38,6 @@ Detect the active stack, then load only the matching trap sheet(s); perf rules f
 - **Render cost** — no avoidable re-render / recompute on the hot path; memoize expensive work, virtualize long lists.
 - **Memory** — listeners / timers / subscriptions are torn down; no unbounded caches or retained closures.
 - **Payload** — bundle / asset size watched against a budget; defer / code-split non-critical paths.
-
-## Checklist
-
-- [ ] EXPLAIN reviewed: no `type=ALL` on tables with >10k rows
-- [ ] WHERE/ORDER BY columns indexed; composite index column order matches query predicate
-- [ ] No N+1: relations are eager-loaded, not accessed inside a loop
-- [ ] `LIMIT` applied before expensive sorting (filter first, sort after)
-- [ ] No unbounded `findAll()` on high-volume tables without a row cap
-- [ ] Pagination uses `LIMIT/OFFSET` (acceptable) or cursor (preferred for deep pages)
-- [ ] Integration test query count is bounded (does not grow with data volume)
 
 ## Output
 
