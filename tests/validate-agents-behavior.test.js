@@ -11,6 +11,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { INVENTORY_EXEMPTIONS, collectTrapSheetErrors } = require('../scripts/ci/_lib/trap-sheet-check');
+const { collectVerdictPlacementErrors } = require('../scripts/ci/validate-agents');
 const ROOT = path.join(__dirname, '..');
 const VALIDATOR = path.join(ROOT, 'scripts', 'ci', 'validate-agents.js');
 
@@ -40,7 +41,7 @@ function runValidator(tmp, extraArgs = []) {
   return { status: result.status, out: `${result.stdout || ''}${result.stderr || ''}` };
 }
 
-function agentFrontmatter(fields) {
+function agentFrontmatter(fields, body = 'body') {
   return [
     '---',
     'name: architect',
@@ -49,10 +50,99 @@ function agentFrontmatter(fields) {
     'tools: Read',
     ...Object.entries(fields).map(([key, value]) => `${key}: ${value}`),
     '---',
-    'body',
+    body,
     '',
   ].join('\n');
 }
+
+test('a verdict line with an explicit first-line placement passes', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, [
+      'The Verdict line must be the first line of the reply.',
+      '',
+      '```text',
+      'Verdict: PASS | WARNING | FAIL',
+      '```',
+    ].join('\n')));
+    const result = runValidator(tmp);
+    assert.strictEqual(result.status, 0, result.out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a verdict line without a first-line placement fails and names the agent', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, [
+      'Return a concise review.',
+      '',
+      '```text',
+      'Verdict: PASS | WARNING | FAIL',
+      '```',
+    ].join('\n')));
+    const result = runValidator(tmp);
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /agents\/architect\.md.*Verdict.*first line/i);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a placement phrase inside a fenced example does not satisfy the rule', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, [
+      '```markdown',
+      'The Verdict line must be the first line of the reply.',
+      'Verdict: PASS | WARNING | FAIL',
+      '```',
+    ].join('\n')));
+    const result = runValidator(tmp);
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /agents\/architect\.md.*Verdict.*first line/i);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('an injected verdict-placement exemption skips that agent', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, '```text\nVerdict: PASS\n```'));
+    assert.deepStrictEqual(
+      collectVerdictPlacementErrors(tmp, { exemptions: { architect: 'fixture exemption' } }),
+      [],
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('an agent without a verdict line is not subject to placement validation', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, 'No verdict is required for this role.'));
+    const result = runValidator(tmp);
+    assert.strictEqual(result.status, 0, result.out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('verdict placement validation includes module agents', () => {
+  const tmp = makeTempRepo();
+  try {
+    const moduleAgent = path.join(tmp, 'modules', 'library-author', 'agents', 'polyfill-reviewer.md');
+    fs.writeFileSync(moduleAgent, agentFrontmatter({}, '```text\nVerdict: PASS\n```'));
+    const errors = collectVerdictPlacementErrors(tmp);
+    assert.ok(errors.some((error) => error.includes('modules/library-author/agents/polyfill-reviewer.md')),
+      errors.join('\n'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
 
 test('agent frontmatter with an embedded --- delimiter fails the validator', () => {
   const tmp = makeTempRepo();

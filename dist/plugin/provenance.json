@@ -156,7 +156,7 @@
     },
     {
       "path": "agents/tdd-guide.md",
-      "sha256": "f814080bfe34aeabab98fbb037f1f5e87f7dcad928961f8fef0337da83aad1be"
+      "sha256": "b7a1259cd22a99b09d165e4d3ab65fc013f52317b5b916e6232e8f98b63e3e28"
     },
     {
       "path": "agents/type-design-analyzer.md",
@@ -164,7 +164,7 @@
     },
     {
       "path": "agents/ui-ux-verifier.md",
-      "sha256": "04e7ef9f697b22055108e2c6ea757ef02eecc644eeca4ee61311c9bd8e09baa6"
+      "sha256": "c8a6fdd2ead5b8269a93d388d5564bbbc5742d9107b13f72e6b4565d6443365b"
     },
     {
       "path": "agents/version-matrix-impact-reviewer.md",
@@ -376,7 +376,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/tdd-guide.md",
-      "sha256": "09a2e3fca40af2297104d69bd0e43139647e1d8a5044e177e36611bdb70c145c"
+      "sha256": "5828b28af3514981e7cecfbded3e0cf3df879bfe5c7eb7ba2e1c9bfa117b549a"
     },
     {
       "path": "com.anthropic.claude-code/agents/type-design-analyzer.md",
@@ -384,7 +384,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/ui-ux-verifier.md",
-      "sha256": "af72ff101295007c1dd1420d6310f7c9a724779ef8de5c3333eef7ecee39931f"
+      "sha256": "8bef4163452addd3aec14e4801e2cbec78375e10e454b1ce90731a9b1bd18605"
     },
     {
       "path": "com.anthropic.claude-code/agents/version-matrix-impact-reviewer.md",
@@ -1108,7 +1108,7 @@
     },
     {
       "path": "com.cursor/agents/tdd-guide.md",
-      "sha256": "1bb7a381e789717f5242ed8ad30dd3dc58985210dcbf7e53a1db5f30a9a487d9"
+      "sha256": "29483f685534b3240f9b7e105a8859e592e4642450306d7530b099a5fcf62361"
     },
     {
       "path": "com.cursor/agents/type-design-analyzer.md",
@@ -1116,7 +1116,7 @@
     },
     {
       "path": "com.cursor/agents/ui-ux-verifier.md",
-      "sha256": "d1219307585b38a48f4e6aa727e3b4acdf33ebb01d65018b4730db857b74614c"
+      "sha256": "05c1972a27ec09aa68f70f401a64de1e3ac9c26e649139ce75a189774cc1276a"
     },
     {
       "path": "com.cursor/agents/version-matrix-impact-reviewer.md",
@@ -2376,11 +2376,11 @@
     },
     {
       "path": "skills/ui-ux-verify/SKILL.md",
-      "sha256": "ec092f78587fd32779644ecae0086f14338b0e17ae89c35dbfff0799d1c3d89c"
+      "sha256": "360500aed27d9f7e5b46457eeffc57f0ecbe5ce0856e4eaed3adaaaa759768ee"
     },
     {
       "path": "skills/ui-ux-verify/references/verification.md",
-      "sha256": "11f4968f94be0fc4d2fbfeec63f172c617b35024b52a0ff37a410b96d11a0f35"
+      "sha256": "5ff21bb3d6177c99494a2bc659619e44139d07089a5afd56774fd2f8c7691e66"
     }
   ]
 }

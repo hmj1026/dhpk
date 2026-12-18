@@ -32,11 +32,12 @@ Compare live render vs OpenSpec spec. Audit-only.
 ## Output
 
 Write to `.claude/artifacts/reviews/ui-ux-<YYYYMMDDHHmm>-<controller>-<action>.md`. Slug `[a-zA-Z0-9_-]` only; `/`, `.`, `..` → stop. Directory missing → stdout-only, do not error.
+The `Verdict:` line must be the first line of the reply.
 
 ```
+Verdict: APPROVE | WARNING | BLOCK
 ## UI/UX Audit: <controller>/<action>
 | # | Severity | Spec ID | Actual | Element ref | Fix |
-Verdict: APPROVE | WARNING | BLOCK
 ```
 
 ## Fix-Plan Gate
