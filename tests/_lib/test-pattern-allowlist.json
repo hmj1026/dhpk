@@ -17,12 +17,6 @@
       "reason": "reads the shipped CHANGELOG.md to check the release-note format of the real file; replace with a fixture changelog; #2107"
     }
   },
-  "claude-directory-reduction.test.js": {
-    "live-markdown-read": {
-      "count": 1,
-      "reason": "reads shipped skills/<skill>/SKILL.md per skill to check its content; asserts shipped wording, to be replaced by a structural check; #2107"
-    }
-  },
   "claude-plugin-provision.test.js": {
     "fixed-wait": {
       "count": 1,
