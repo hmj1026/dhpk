@@ -244,12 +244,34 @@ function formatPlainAgentLine(key, value) {
   return `${key}: ${text}`;
 }
 
+const EXPLICIT_INVOCATION_FLAG = /^disable-model-invocation:\s*true\b/m;
+const EXPLICIT_DESCRIPTION_GUARD = 'Explicit user request only';
+const EXPLICIT_BODY_GUARD = 'Run this skill only on an explicit user request';
+
 function reduceSkillFrontmatter(markdownText, filePath = 'SKILL.md') {
   const parsed = normalizePortableFrontmatter(markdownText, {
     allowlist: SKILL_FRONTMATTER_KEYS,
   });
   if (!parsed.ok) {
     throw new Error(`${filePath}: cannot reduce skill frontmatter: ${parsed.errors.join('; ')}`);
+  }
+  const cleanInput = String(markdownText).replace(/^\uFEFF/, '');
+  const inputFm = cleanInput.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (inputFm && EXPLICIT_INVOCATION_FLAG.test(inputFm[1])) {
+    const missing = [];
+    if (!String(parsed.description || '').includes(EXPLICIT_DESCRIPTION_GUARD)) {
+      missing.push('description');
+    }
+    const reducedBody = stripYamlFrontmatter(parsed.output).trimStart();
+    const bodyHead = reducedBody.split(/\r?\n/).slice(0, 5).join('\n');
+    if (!bodyHead.includes(EXPLICIT_BODY_GUARD)) {
+      missing.push('body');
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `${filePath}: skill with disable-model-invocation: true is missing explicit-user-request guard in ${missing.join(' and ')}`,
+      );
+    }
   }
   return parsed.output;
 }

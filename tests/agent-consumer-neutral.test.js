@@ -42,6 +42,7 @@ const FORBIDDEN = [
   { label: 'consumer application host', pattern: /\.test\/dev3/ },
   { label: 'consumer collation', pattern: /utf8_unicode_ci/ },
   { label: 'consumer rounding helper', pattern: /\bbcround\b/ },
+  { label: 'consumer repository name', pattern: /\bbabylon(?:Tests|UITests)?\b/i },
 ];
 
 test('shipped agent bodies and trap sheets carry no consumer-private references', () => {
@@ -69,6 +70,26 @@ test('CLI-backed roles scope frontmatter model/effort to the outer agent', () =>
     assert.ok(body.includes('`<role>_target`'), `${file} must name <role>_target`);
     assert.match(body, /outer agent/i, `${file} must scope frontmatter to the outer agent`);
   }
+});
+
+const SKILL_FORBIDDEN = [
+  { label: 'consumer repository name (ccas)', pattern: /\bccas\b/i },
+  { label: 'consumer institution name (CTBC)', pattern: /\bCTBC\b/ },
+  { label: 'consumer table name (zdn_menu)', pattern: /\bzdn_menu\b/ },
+  { label: 'consumer namespace (Devkit)', pattern: /\bDevkit\\/ },
+];
+
+test('shipped skill markdown files carry no consumer-private references', () => {
+  const offenders = [];
+  for (const file of listMarkdown(path.join(ROOT, 'skills'))) {
+    const relative = path.relative(ROOT, file);
+    if (relative.includes(`${path.sep}evals${path.sep}`)) continue;
+    const text = fs.readFileSync(file, 'utf8');
+    for (const { label, pattern } of SKILL_FORBIDDEN) {
+      if (pattern.test(text)) offenders.push(`${relative}: ${label}`);
+    }
+  }
+  assert.deepStrictEqual(offenders, []);
 });
 
 run('agent-consumer-neutral');

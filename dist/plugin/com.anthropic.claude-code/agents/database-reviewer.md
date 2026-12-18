@@ -19,8 +19,7 @@ Review the changed-file scope you were supplied, following `${CLAUDE_PLUGIN_ROOT
 Detect the active stack, then load only the matching trap sheet(s); rules for other stacks (for example Core Data vs relational SQL) do not apply.
 
 1-2. Loader: `${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/agent-traps/_common/trap-sheet-loader.md` (`<agent-name>` = `database-reviewer`). Manifest detection also covers `*.xcdatamodeld` and `pyproject.toml`'s `sqlalchemy`/`alembic` deps.
-3. **Engine overlay** (independent of framework): if a Postgres driver is present — `pg` / `postgres` / `@supabase/*` in `package.json`, `psycopg` / `asyncpg` / `sqlalchemy[postgresql]` in `pyproject.toml`, `*/pgsql*` in `composer.json`, or a `supabase/` dir — also Read `database-reviewer/postgres.md` for RLS / index / keyset-pagination traps.
-4. No sheet matches → apply only the Baseline below.
+3. No sheet matches → apply only the Baseline below.
 
 ## Baseline (language-agnostic)
 

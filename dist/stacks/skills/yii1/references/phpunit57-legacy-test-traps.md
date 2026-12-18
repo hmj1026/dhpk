@@ -2,7 +2,7 @@
 
 Use this file when writing or reviewing tests for legacy PHP 5.6 + Yii 1.x codebases.
 
-Source basis: project conventions in `CLAUDE.md`, `protected/tests/AGENTS.md`, and `.codex/agents/tdd-guide-<your-project>.toml`.
+Source basis: consumer project conventions and legacy PHPUnit 5.7 testing guidelines.
 
 ## API compatibility traps
 
@@ -30,7 +30,7 @@ Source basis: project conventions in `CLAUDE.md`, `protected/tests/AGENTS.md`, a
 
 ## Ordering and collation traps
 
-- Use `strcasecmp()` when asserting MySQL ordering behavior under `utf8_unicode_ci`.
+- Use `strcasecmp()` only when asserting ASCII identifier ordering under `utf8_unicode_ci` (use collation-aware sorting for non-ASCII strings).
 - Do not use `strcmp()` for order assertions that are meant to match MySQL result order.
 
 ## Test health rules

@@ -1,0 +1,302 @@
+{
+  "agent-safety-policy.test.js": {
+    "live-markdown-read": {
+      "count": 4,
+      "reason": "reads shipped docs/agent-safety-policy.md in four tests to assert specification wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "bounded-child-process.test.js": {
+    "fixed-wait": {
+      "count": 6,
+      "reason": "child scripts that stay alive (setTimeout 5000) or write a late marker (1500, 250 ms) so the kill and cleanup paths are exercised; no wait runs in the test process; #2107"
+    }
+  },
+  "changelog-fragments.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads the shipped CHANGELOG.md to check the release-note format of the real file; replace with a fixture changelog; #2107"
+    }
+  },
+  "claude-plugin-provision.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "stub claude binary that runs /bin/sleep 30 so the provisioning timeout path is exercised; no wait in the test process; #2107"
+    }
+  },
+  "cli-dispatch-launcher.test.js": {
+    "fixed-wait": {
+      "count": 2,
+      "reason": "stub shell loops that poll for a marker file with sleep 0.001 inside the child; a poll inside the stub, not a wait in the test process; #2107"
+    }
+  },
+  "command-inspect-copies.test.js": {
+    "wall-clock-bound": {
+      "count": 1,
+      "reason": "asserts the copy scan finishes in under 15000 ms to catch super-linear growth; replace with a work-count assertion; #2107"
+    }
+  },
+  "command-shapes.test.js": {
+    "wall-clock-bound": {
+      "count": 1,
+      "reason": "backstop assert elapsed < 2000 inside a Python snippet that catches exponential backtracking in the wildcard matcher; replace with a step-count assertion; #2107"
+    }
+  },
+  "consumer-platform-probe.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "child script that sleeps 1000 ms so the Codex probe timeout path is exercised; no wait in the test process; #2107"
+    }
+  },
+  "context-reset-advisory.test.js": {
+    "wall-clock-bound": {
+      "count": 1,
+      "reason": "asserts a hook handles a large transcript within its declared timeout; replace with a size-bounded work assertion; #2107"
+    }
+  },
+  "credential-git.test.js": {
+    "fixed-wait": {
+      "count": 2,
+      "reason": "deliberate injected stall (time.sleep 0.35) inside a Python stub to prove verdicts do not depend on runner speed, #1285; not a wait for state; #2107"
+    }
+  },
+  "dhpk-install-consumer-probe.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "fake host body runs exec /bin/sleep 5 so the probe timeout path is exercised; no wait in the test process; #2107"
+    },
+    "live-markdown-read": {
+      "count": 3,
+      "reason": "reads shipped skills/flow-guide/SKILL.md and docs/platform-installation(.zh-TW).md to assert their wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "dhpk-install-status-remediation.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads shipped docs/platform-installation.md to assert remediation wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "dhpk-run.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "poll loop in the test process that sleeps 25 ms with Atomics.wait until the server writes its port file; replace with an exit or ready event; #2107"
+    }
+  },
+  "dispatch-engine.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads shipped ADR docs/adr/0020 to assert its wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "distribution-inventory-validate.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads each shipped skill SKILL.md and matches the dhpk-name-style frontmatter value; metadata check on the real files; #2107"
+    }
+  },
+  "fast-worker-selection.test.js": {
+    "live-markdown-read": {
+      "count": 2,
+      "reason": "reads shipped agents/fast-worker.md and docs/subagent-prompt-template.md to assert their wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "gen-cursor-plugin-package.test.js": {
+    "fixed-wait": {
+      "count": 6,
+      "reason": "child scripts that hang (setTimeout 1000 to 30000 ms) or ignore SIGTERM so probe timeout and group cleanup are exercised; no wait runs in the test process; #2107"
+    }
+  },
+  "host-cli-probe.test.js": {
+    "fixed-wait": {
+      "count": 4,
+      "reason": "child scripts that sleep (setTimeout 300, sleep 30) so the timeout and buffer-cap paths are exercised, plus a 25 ms Atomics.wait poll in a pid-liveness helper; #2107"
+    },
+    "wall-clock-bound": {
+      "count": 2,
+      "reason": "asserts the reported durationMs stays under 5000 and 10000 ms bounds; replace with an injected clock; #2107"
+    }
+  },
+  "install-codex-native-duplicate-remediation.test.js": {
+    "live-markdown-read": {
+      "count": 2,
+      "reason": "reads shipped docs/platform-installation.md and its zh-TW twin to assert remediation wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "install-codex-skills.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "spawnSync('sleep', ['1.5']) wait in the test process before asserting a timed-out provider query killed its background process; replace with a process-exit or completion signal; #2136"
+    },
+    "wall-clock-bound": {
+      "count": 4,
+      "reason": "asserts query timeouts, overrides and output caps finish before 15000, 5000, 3800 and 2000 ms against slow stubs; replace with an injected timeout; #2107"
+    }
+  },
+  "install-lock-bounded-wait.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "fixed 1500 ms wait in the test before asserting both runs still wait on a live lock holder; replace with a signal that both are blocked; #2107"
+    }
+  },
+  "library-doc-family-contract.test.js": {
+    "live-markdown-read": {
+      "count": 2,
+      "reason": "reads shipped skills/<family>/SKILL.md and skills/doc-maintain/SKILL.md to assert contract wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "library-doc-forwarder-retirement.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads shipped agents/agy-worker.md to assert retirement wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "maintainer-verification-run.test.js": {
+    "fixed-wait": {
+      "count": 5,
+      "reason": "10 to 30 ms poll sleeps in the test while waiting for a record file, a 5000 ms CLI kill guard, and a child script that polls for a ready file; replace with exit or ready events; #2107"
+    }
+  },
+  "manual-procedure-drift.test.js": {
+    "live-markdown-read": {
+      "count": 2,
+      "reason": "reads shipped skill SKILL.md files and skills/lesson-learn/references/manual-procedure.md to check drift against wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "on-demand-packages.test.js": {
+    "fixed-wait": {
+      "count": 3,
+      "reason": "child scripts that hold the surface lock for 20 to 60 ms or poll with Atomics.wait 10 ms so lock ordering is exercised; no wait in the test process; #2107"
+    }
+  },
+  "parallel-consumer-probes.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "fixture probe script that blocks with Atomics.wait for DHPK_PARALLEL_TEST_HANG_MS so parallel probes overlap on purpose; #2107"
+    }
+  },
+  "portable-stat.test.js": {
+    "fixed-wait": {
+      "count": 3,
+      "reason": "child scripts that sleep (sleep 5, /bin/sleep 2, perl sleep 30 ignoring TERM) so run_with_timeout kill paths are exercised; no wait in the test process; #2107"
+    },
+    "wall-clock-bound": {
+      "count": 2,
+      "reason": "asserts the timeout wrapper returns within 8000 and 12000 ms; replace with an injected timeout; #2107"
+    }
+  },
+  "posttool-agent-writer-advisory.test.js": {
+    "wall-clock-bound": {
+      "count": 1,
+      "reason": "asserts the hook stays inside its declared five-second PostToolUse budget; replace with an injected timeout; #2107"
+    }
+  },
+  "pre-bash-guard-dispatch.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "stub script that records its pid then runs exec sleep 30 so the dispatch kill path is exercised; no wait in the test process; #2107"
+    }
+  },
+  "pretool-agent-model-floor.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads shipped rules/model-economics.md to assert its wording; to be replaced by a structural check; #2107"
+    },
+    "wall-clock-bound": {
+      "count": 1,
+      "reason": "asserts the hook finishes in under 4000 ms; replace with an injected timeout; #2107"
+    }
+  },
+  "public-plugin-tree.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads shipped skills/flow-guide/SKILL.md to assert public tree content; to be replaced by a structural check; #2107"
+    }
+  },
+  "reachability-runner.test.js": {
+    "fixed-wait": {
+      "count": 2,
+      "reason": "fake bwrap and slirp processes emit exit or close after a 10 to 20 ms setTimeout to simulate ordering; a simulated event delay, not a wait for state; #2107"
+    }
+  },
+  "run-bounded-node-test.test.js": {
+    "fixed-wait": {
+      "count": 11,
+      "reason": "child scripts that hang (setTimeout 5000) or write a late marker (1000, 1500 ms) so timeout and kill paths are exercised (#2107), plus two spawnSync('sleep', ['2']) waits in the test process before checking detached descendant marker files (#2136)"
+    }
+  },
+  "run-cli-transport.test.js": {
+    "fixed-wait": {
+      "count": 3,
+      "reason": "provider stubs that sleep 4 s so the transport timeout is exercised, plus a 10 ms poll in a Python stub waiting for a zombie child; no wait in the test process; #2107"
+    }
+  },
+  "run-portable-bounded-command.test.js": {
+    "fixed-wait": {
+      "count": 2,
+      "reason": "child scripts that hang (setTimeout 5000) under a 1s bound so the portable timeout is exercised; no wait in the test process; #2107"
+    }
+  },
+  "session-start.test.js": {
+    "live-markdown-read": {
+      "count": 2,
+      "reason": "reads shipped rules/model-economics.md and agents/<agent>.md frontmatter to assert agent model settings; to be replaced by a structural check; #2107"
+    },
+    "wall-clock-bound": {
+      "count": 2,
+      "reason": "asserts the session-start hook finishes within its time budget; replace with an injected timeout; #2107"
+    }
+  },
+  "skill-routing-projection-parity.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads each shipped SKILL.md to compare against its routing projection; to be replaced by a structural check; #2107"
+    }
+  },
+  "skill-usage-contract.test.js": {
+    "live-markdown-read": {
+      "count": 2,
+      "reason": "reads shipped docs/codex-skill-usage.md and skills/flow-drive/SKILL.md to assert wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "stacks-plugin-package.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "reads shipped skills/harness-setup/references/claude-setup.md to assert wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "test-value.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "25 ms poll sleep in the test process while waiting for a ready file (5000 ms deadline); replace with a ready event; #2107"
+    }
+  },
+  "tinytest-tmpdir-leak.test.js": {
+    "fixed-wait": {
+      "count": 2,
+      "reason": "fixture test scripts that throw from a timer or sleep 30000 ms on purpose so tinytest leak and abort handling is exercised; #2107"
+    }
+  },
+  "validate-plugin.test.js": {
+    "live-markdown-read": {
+      "count": 5,
+      "reason": "reads shipped agents/INDEX.md, skill SKILL.md files and harness-setup claude-setup.md to assert wording; to be replaced by a structural check; #2107"
+    }
+  },
+  "validation-diagnostics.test.js": {
+    "wall-clock-bound": {
+      "count": 1,
+      "reason": "asserts a dead owner does not stall the hook beyond 2000 ms; replace with an injected timeout; #2107"
+    }
+  },
+  "verify-test-shards.test.js": {
+    "fixed-wait": {
+      "count": 1,
+      "reason": "5000 ms race guard in the test that resolves null if the early completion never arrives; replace with an injected timeout; #2107"
+    }
+  },
+  "workflow-package-closure.test.js": {
+    "live-markdown-read": {
+      "count": 4,
+      "reason": "reads shipped SKILL.md files and skills/change-verdict/references/shared/cli-backend.md to assert closure wording; to be replaced by a structural check; #2107"
+    }
+  }
+}

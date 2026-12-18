@@ -42,7 +42,9 @@ Apply the spec, run the verification command once, and report.
 
 Otherwise follow the `worker` role contract: the task spec contract, the parallel
 marker and assigned-scope rules, out-of-scope handling, the mandatory
-edited-file list, and the report format. Report `Model/effort:` as your configured default model / medium, and `Verify:` as `PASS | FAIL (1 attempt)`.
+edited-file list, and the report format. Report `Model/effort:` per
+`agents/worker.md` (do not infer effort from frontmatter; write `UNKNOWN`
+unless the Host states it in context), and `Verify:` as `PASS | FAIL (1 attempt)`.
 
 ## Closing: Artifact Output
 

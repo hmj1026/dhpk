@@ -7,7 +7,7 @@
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "1dc6d59729af5f13d4b5ef26d91dc5473bc53fbb599c17b299e20318250331c6"
+      "sha256": "b4bc577f5d61d2d85cb2d662004b0ad6255f91ac8a0ba1061fa86b1f3a1d4654"
     },
     {
       "path": "LICENSE",
@@ -123,7 +123,7 @@
     },
     {
       "path": "modules/laravel-10/skills/laravel/references/5-4.md",
-      "sha256": "12ef4890f4c5eab961844e34b619660bfcf325a31273870c76b1e65ff34412ac"
+      "sha256": "4b5f4ff6e34dc8525b2275e998d8162eaffcd68457f9b6b97c4ebce3358ea1a0"
     },
     {
       "path": "modules/laravel-10/skills/laravel/references/6.md",
@@ -187,7 +187,7 @@
     },
     {
       "path": "modules/laravel-11/skills/laravel/references/5-4.md",
-      "sha256": "12ef4890f4c5eab961844e34b619660bfcf325a31273870c76b1e65ff34412ac"
+      "sha256": "4b5f4ff6e34dc8525b2275e998d8162eaffcd68457f9b6b97c4ebce3358ea1a0"
     },
     {
       "path": "modules/laravel-11/skills/laravel/references/6.md",
@@ -251,7 +251,7 @@
     },
     {
       "path": "modules/laravel-5.4/skills/laravel/references/5-4.md",
-      "sha256": "12ef4890f4c5eab961844e34b619660bfcf325a31273870c76b1e65ff34412ac"
+      "sha256": "4b5f4ff6e34dc8525b2275e998d8162eaffcd68457f9b6b97c4ebce3358ea1a0"
     },
     {
       "path": "modules/laravel-5.4/skills/laravel/references/6.md",
@@ -315,7 +315,7 @@
     },
     {
       "path": "modules/laravel-6/skills/laravel/references/5-4.md",
-      "sha256": "12ef4890f4c5eab961844e34b619660bfcf325a31273870c76b1e65ff34412ac"
+      "sha256": "4b5f4ff6e34dc8525b2275e998d8162eaffcd68457f9b6b97c4ebce3358ea1a0"
     },
     {
       "path": "modules/laravel-6/skills/laravel/references/6.md",
@@ -379,7 +379,7 @@
     },
     {
       "path": "modules/laravel-7/skills/laravel/references/5-4.md",
-      "sha256": "12ef4890f4c5eab961844e34b619660bfcf325a31273870c76b1e65ff34412ac"
+      "sha256": "4b5f4ff6e34dc8525b2275e998d8162eaffcd68457f9b6b97c4ebce3358ea1a0"
     },
     {
       "path": "modules/laravel-7/skills/laravel/references/6.md",
@@ -443,7 +443,7 @@
     },
     {
       "path": "modules/laravel-8/skills/laravel/references/5-4.md",
-      "sha256": "12ef4890f4c5eab961844e34b619660bfcf325a31273870c76b1e65ff34412ac"
+      "sha256": "4b5f4ff6e34dc8525b2275e998d8162eaffcd68457f9b6b97c4ebce3358ea1a0"
     },
     {
       "path": "modules/laravel-8/skills/laravel/references/6.md",
@@ -507,7 +507,7 @@
     },
     {
       "path": "modules/laravel-9/skills/laravel/references/5-4.md",
-      "sha256": "12ef4890f4c5eab961844e34b619660bfcf325a31273870c76b1e65ff34412ac"
+      "sha256": "4b5f4ff6e34dc8525b2275e998d8162eaffcd68457f9b6b97c4ebce3358ea1a0"
     },
     {
       "path": "modules/laravel-9/skills/laravel/references/6.md",
@@ -571,7 +571,7 @@
     },
     {
       "path": "modules/laravel-mix/skills/laravel/references/5-4.md",
-      "sha256": "12ef4890f4c5eab961844e34b619660bfcf325a31273870c76b1e65ff34412ac"
+      "sha256": "4b5f4ff6e34dc8525b2275e998d8162eaffcd68457f9b6b97c4ebce3358ea1a0"
     },
     {
       "path": "modules/laravel-mix/skills/laravel/references/6.md",
@@ -635,7 +635,7 @@
     },
     {
       "path": "modules/library-author/skills/library-author/references/authoring-patterns.md",
-      "sha256": "cc935374e36d7d8e294de7cbd802903306aecc78b035f29c90851835e3b03a47"
+      "sha256": "9c96222c5e3eca2ff0358cc6dc94dabd8085339fb363941a899a62aa2019d96c"
     },
     {
       "path": "modules/library-author/skills/library-author/references/cell-onboard.md",
@@ -651,7 +651,7 @@
     },
     {
       "path": "modules/library-author/skills/library-author/references/polyfill-audit.md",
-      "sha256": "2d661a7c2feaafbc157aae7daa6e010bd06e244aba63c0b2f018458727fe5e7e"
+      "sha256": "ec32404224e3c317f2e96d729e1db33a9a11468367c0a582f196f3b7364556d1"
     },
     {
       "path": "modules/library-author/skills/library-author/references/suite-map.md",
@@ -727,7 +727,7 @@
     },
     {
       "path": "modules/phpunit-10/skills/phpunit/SKILL.md",
-      "sha256": "d7ae1450b52077dd5fb046cf37b9de1e6f98259ec735799d4636fb7287e031f2"
+      "sha256": "ef9695ef0520df3b1be8eecb2c304ad747bd0a3ed70f9f301c847c8c6f55772a"
     },
     {
       "path": "modules/phpunit-10/skills/phpunit/agents/openai.yaml",
@@ -747,7 +747,7 @@
     },
     {
       "path": "modules/phpunit-10/skills/phpunit/references/9.md",
-      "sha256": "3d82676d2a2e3ed1ea8546fed2b48e688d99cd64d27c1ad3e1a5cb16697eeeb8"
+      "sha256": "e838285f149a9f96ab4a9051f671e5788c3fb521da27c1cc3c935258a5e3a216"
     },
     {
       "path": "modules/phpunit-10/skills/phpunit/scripts/resolve-version.js",
@@ -763,7 +763,7 @@
     },
     {
       "path": "modules/phpunit-11/skills/phpunit/SKILL.md",
-      "sha256": "d7ae1450b52077dd5fb046cf37b9de1e6f98259ec735799d4636fb7287e031f2"
+      "sha256": "ef9695ef0520df3b1be8eecb2c304ad747bd0a3ed70f9f301c847c8c6f55772a"
     },
     {
       "path": "modules/phpunit-11/skills/phpunit/agents/openai.yaml",
@@ -783,7 +783,7 @@
     },
     {
       "path": "modules/phpunit-11/skills/phpunit/references/9.md",
-      "sha256": "3d82676d2a2e3ed1ea8546fed2b48e688d99cd64d27c1ad3e1a5cb16697eeeb8"
+      "sha256": "e838285f149a9f96ab4a9051f671e5788c3fb521da27c1cc3c935258a5e3a216"
     },
     {
       "path": "modules/phpunit-11/skills/phpunit/scripts/resolve-version.js",
@@ -827,7 +827,7 @@
     },
     {
       "path": "modules/phpunit-9/skills/phpunit/SKILL.md",
-      "sha256": "d7ae1450b52077dd5fb046cf37b9de1e6f98259ec735799d4636fb7287e031f2"
+      "sha256": "ef9695ef0520df3b1be8eecb2c304ad747bd0a3ed70f9f301c847c8c6f55772a"
     },
     {
       "path": "modules/phpunit-9/skills/phpunit/agents/openai.yaml",
@@ -847,7 +847,7 @@
     },
     {
       "path": "modules/phpunit-9/skills/phpunit/references/9.md",
-      "sha256": "3d82676d2a2e3ed1ea8546fed2b48e688d99cd64d27c1ad3e1a5cb16697eeeb8"
+      "sha256": "e838285f149a9f96ab4a9051f671e5788c3fb521da27c1cc3c935258a5e3a216"
     },
     {
       "path": "modules/phpunit-9/skills/phpunit/scripts/resolve-version.js",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "e197847bef216964027621908aa27296e7022861892534242cce2c963c858d2e"
+      "sha256": "037510a7ada3620c618e2a74de0fae2a93cc9264c4b25be2a16a7c0397e24ba2"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1119,7 +1119,7 @@
     },
     {
       "path": "scripts/hooks/_lib/writer-roles.txt",
-      "sha256": "c5a0869fda309c5c649308d0d4e85a557c463289103dfafc284de70b8ba18bb9"
+      "sha256": "d946e25b86028b0fe3c8e098ba01b25f23393f889e65e14167777f2c244d17f7"
     },
     {
       "path": "scripts/hooks/stacks-pre-bash-dispatch.sh",
@@ -1175,7 +1175,7 @@
     },
     {
       "path": "skills/laravel/references/5-4.md",
-      "sha256": "12ef4890f4c5eab961844e34b619660bfcf325a31273870c76b1e65ff34412ac"
+      "sha256": "4b5f4ff6e34dc8525b2275e998d8162eaffcd68457f9b6b97c4ebce3358ea1a0"
     },
     {
       "path": "skills/laravel/references/6.md",
@@ -1223,11 +1223,11 @@
     },
     {
       "path": "skills/php/SKILL.md",
-      "sha256": "34a08014634582d74a4157fc93c427a2384f377078701d736e0acf8d662a18cf"
+      "sha256": "cbd9b99f220b3b1f3a351200f70adb2a93e9d0d78cd56fbccb20a5f8725191a8"
     },
     {
       "path": "skills/php/references/7-4.md",
-      "sha256": "f09d8766d64fc59fcfc8ca300f372282941565dede2eb880434a34bb46679bee"
+      "sha256": "584964da93a7ac4ceb1abee4c5063b1f998989e5f82362ce9e07d0aa0f431197"
     },
     {
       "path": "skills/php/references/8-x.md",
@@ -1235,27 +1235,15 @@
     },
     {
       "path": "skills/php/references/agent-extracts/architect-code-examples.md",
-      "sha256": "056666cb84c5bb8369cea88791ff314d1d7a72f6e46035b379c541b8d8f4ea32"
-    },
-    {
-      "path": "skills/php/references/agent-extracts/security-owasp-examples.md",
-      "sha256": "ea8005e92895ff4408b02c1b46eefee5de8056eab953185facfa8217b46671a2"
+      "sha256": "2e1c90988ec80cfe6e3bd90a83a7ca45dcb775284bf117ba4714bb0c0aaf34de"
     },
     {
       "path": "skills/php/references/agent-extracts/tdd-code-templates.md",
-      "sha256": "8a755d4669224ef7bd31b5153e1e0ea558b510be3ae03579b8585ac7760ca6c3"
-    },
-    {
-      "path": "skills/php/references/async-patterns.md",
-      "sha256": "221bd4da1ff10a27db6743d952c2c9b039d6b43d5f9d80a5edae7726755edd64"
+      "sha256": "b8e2b7d5301225c610ae5cbbaf977e6a1d7c436235f39915d2d4af50846b023f"
     },
     {
       "path": "skills/php/references/feature-catalog.md",
       "sha256": "2240fab8ec3119eedbf59e50a0db0939d40d09210f69e6f61f30edb50420f425"
-    },
-    {
-      "path": "skills/php/references/laravel-patterns.md",
-      "sha256": "b7ff7d2efb20172bcb617c320ef8a991c2261940eeb7ce20e88a1b26f9a81335"
     },
     {
       "path": "skills/php/references/laravel-projects.md",
@@ -1274,10 +1262,6 @@
       "sha256": "05f76154f7f90c7f49dc67ee649c9f89680c301924445f4bf8489b6bac4f8c8b"
     },
     {
-      "path": "skills/php/references/modern-php-features.md",
-      "sha256": "08386e4ffeba86d0f35b17e96b8ecaee1011905b8c3bfc8de97e19d1c591cdbd"
-    },
-    {
       "path": "skills/php/references/php56-legacy.md",
       "sha256": "734ba4e6bbc0e1d303fc21b23b180a4ffb2d0fa73f6c805dc8150b07fee10b52"
     },
@@ -1287,15 +1271,11 @@
     },
     {
       "path": "skills/php/references/static-checks.md",
-      "sha256": "3bdd7441474f056c66ca1cd2989e5acfeb04476ed26820b22a2e17a1f02da38e"
-    },
-    {
-      "path": "skills/php/references/symfony-patterns.md",
-      "sha256": "c0efab6c589cfcd9fb96ec9c0f4735517f2ee3c17395df6cd9a6fa14218bea4e"
+      "sha256": "18df04d4952971d48f2735634fac267210d7dc69e24f86e57b1164041e871032"
     },
     {
       "path": "skills/php/references/testing-quality.md",
-      "sha256": "f41ed61cd1aa35cb7b7fc79715dacbd3cfd6eeaf6d3066d68fc4d247e6d8e3a1"
+      "sha256": "45a2656517b031969b80e3049b01a980301c169921793732118c08f38fcace73"
     },
     {
       "path": "skills/python/SKILL.md",
@@ -1303,19 +1283,19 @@
     },
     {
       "path": "skills/python/references/fastapi.md",
-      "sha256": "de15bbf31f3d957c560cb3ab59a55dc5080d89c118bde9670255f03e843f986d"
+      "sha256": "7c6f84ab4b4ef11de780dd376bf45c790cdd137a5b1d29201b745ddca3e12b22"
     },
     {
       "path": "skills/python/references/language.md",
-      "sha256": "d1996699ddbdd1b3b840594a7e1fc6dc857322c07ab03b82362828b92e89aeb9"
+      "sha256": "ea50f0ee77f41435665ade5c5a4d70bc38270de5fc0f5c6b46924dd0abfcdd8f"
     },
     {
       "path": "skills/python/references/static.md",
-      "sha256": "0dd6ea9e79f07b1ee86f079bf3c7a89aec80f2db7c3b3fd6f5864e8f6f8f811b"
+      "sha256": "da743e1f583344c0b7743acbbc6b09c005f8ac4f527956605c16c29a54f9f0f0"
     },
     {
       "path": "skills/python/references/testing.md",
-      "sha256": "16a6a71d0bb3d6356cfd79312c70f92a12564f3e3fa35755aa7a9b8c47f1175d"
+      "sha256": "5c5a25f0cd6b11c354fd2d6229f7cfc16cdb1777417f40f5db9ea7c497f133cc"
     },
     {
       "path": "skills/react/SKILL.md",
@@ -1495,11 +1475,11 @@
     },
     {
       "path": "skills/yii1/references/phpunit57-legacy-test-traps.md",
-      "sha256": "6e149afe0ad82c3b25b1e738cc0d5d12225785439b5e2cbb20d1dfa1228d11ca"
+      "sha256": "290d2fc532015d4d48cf77daf66814e01cc3c5c77f08f211b61583b2bacca38c"
     },
     {
       "path": "skills/yii1/references/security.md",
-      "sha256": "56745fc82fec347babf8e8aefa0c16d50e8b0dd96f4afc885be0c88a426bfcf5"
+      "sha256": "4b287775898058596507c003c1bec75a515df180f1d4a4491138a574ee67ecfd"
     },
     {
       "path": "skills/yii1/references/tdd-workflow-and-test-strategy.md",
@@ -1511,7 +1491,7 @@
     },
     {
       "path": "skills/yii1/references/yii1-security-patterns.md",
-      "sha256": "103fc60f836f2d93e7d65436a392bb1040e29a0c5f942947da6b63fff1fab18d"
+      "sha256": "24032c090c16b5c065763716b23a497a7515d5c35a51962123a32876d76d4d23"
     }
   ]
 }

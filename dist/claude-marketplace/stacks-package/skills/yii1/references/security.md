@@ -59,7 +59,7 @@
 ### 1) AccessControl 鑑權規則正確性（AUTH）
 
 **搜尋目標：**
-- `protected/components/Controller.php` 的 `filters()` / `filterCheckPermission()` / `filterAccessControl()`
+- 基底 `Controller` 的 `filters()` / `filterAccessControl()` 與自訂權限 filter
 - 各 Controller 的 `filters()` 與 `accessRules()` 是否存在及覆蓋哪些 actions
 - `protected/config/main.php` 的全域 filter 設定
 
@@ -68,16 +68,15 @@
 - 若 `accessRules()` 中有 `'actions'=>array(...)` 但遺漏已知危險 action → 輸出 AUTH 風險
 - 若直接使用 `getLevel() <= N` 等自訂鑑權但無統一 filter → 輸出 LOGIC 風險
 
-**<your-project> 模式提示：**
-基底 `Controller::filterCheckPermission()` 透過 `zdn_menu` 資料表動態查詢權限碼；
-子 Controller 必須在 `filters()` 中明確宣告 `'checkPermission'` 才能觸發。
+**自訂權限 filter 提示：**
+若專案基底 `Controller` 透過自訂權限表動態查詢權限碼，確認子 Controller 在 `filters()` 中有明確宣告對應 filter 才會觸發。
 
 ### 2) RBAC / 權限校驗完整性（AUTH/LOGIC）
 
 **搜尋目標：**
 - `Yii::app()->user->checkAccess('role')`、`->getLevel()`
 - 控制器 / 服務層對物件歸屬的校驗：是否同時驗證 `owner_id` / `user_id` / `store_no`
-- `hasPermission()` 在 <your-project> 中是專屬非標準方法，需確認其實作邏輯
+- 若專案使用自訂非標準權限檢查方法（如 `hasPermission()`），需確認其實作邏輯
 
 **判定規則：**
 - 若只判斷「用戶有某權限」，但未校驗被操作資源的歸屬 → 輸出 LOGIC 風險（IDOR 型別）

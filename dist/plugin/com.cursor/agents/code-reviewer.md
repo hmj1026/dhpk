@@ -79,11 +79,8 @@ HIGH / CRITICAL additionally require: exact snippet + line, the specific failure
 
 Detect the active stack, then load only the matching trap sheet(s); rules for other stacks do not apply.
 
-1. **Shared detection**: follow `${CURSOR_PLUGIN_ROOT}/com.cursor/agent-traps/_common/trap-sheet-loader.md` (`<agent-name>` = `code-reviewer`).
-2. **Exceptions (keep inline)**:
-   - Extra signal: a `fastapi` dependency on the root `pyproject.toml` additionally emits `fastapi`.
-   - Map non-PHP module ids before loading (`vue-2`→`vue`, `swiftui`/`ios-platform`→`swift`). For PHP, Laravel, and PHPUnit, follow the consumer's detected runtime and the trap-sheet loader. Do not hardcode a PHP or PHPUnit version as the project floor.
-3. No sheet matches → apply only the Baseline below.
+1. **Shared detection**: follow `${CURSOR_PLUGIN_ROOT}/com.cursor/agent-traps/_common/trap-sheet-loader.md` (`<agent-name>` = `code-reviewer`). For PHP, follow the consumer's detected runtime without hardcoding a PHP or PHPUnit version as the project floor.
+2. No sheet matches → apply only the Baseline below.
 
 ## Baseline (language-agnostic)
 
@@ -93,6 +90,7 @@ Detect the active stack, then load only the matching trap sheet(s); rules for ot
 - **Clarity** — dead code, misleading names, a function doing two jobs, magic values that aren't well-known constants.
 - **Observability** — for a diff that adds an endpoint, job, retry, queue, or external call: expect structured logging (stable event name + fields, not string interpolation) carrying a correlation/request id, and bounded-cardinality metric labels (route template / status class / provider — never user id, raw URL, or error text). Alert on user-felt symptoms, not causes (CPU/memory). Secrets / tokens / full PII in a log line → hand to `security-reviewer`. Zero telemetry on a prod-facing feature is a MEDIUM finding, not a nit.
 - **Interface contract** (design depth → `architect`) — one consistent error shape across endpoints (not throw-here / null-there / `{error}`-elsewhere); list endpoints paginated. A REST plural-noun preference is not a defect unless the project contract, the reviewer trigger, and a concrete failure outcome say so. Do not treat it as a mandatory fix for legacy Yii routes or other non-REST dispatch. A field type-change or removal on a public interface is a breaking change. A third-party API response is untrusted — validate its shape at the boundary before use.
+- **Vacuous negative tests** — when a changed test asserts that something does not happen (no write, no recovery, no call, unchanged file), confirm the fixture reaches the code path under test rather than failing an earlier guard (unsupported schema, malformed record). Require a fixture the system accepts (e.g., real writer output or simulated crash) or a mutation that turns the test red. Skip when the test's stated purpose is the early rejection itself.
 
 ## Reviewing AI-generated code (most diffs here are model-authored)
 

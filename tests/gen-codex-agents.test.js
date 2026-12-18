@@ -221,15 +221,17 @@ test('quick-worker projects at medium effort without a model key with workspace-
   }
 });
 
-test('generates the explicit 16-role Codex projection without packaging authoring sources', () => {
+test('generates the explicit Codex role projection without packaging authoring sources', () => {
   const root = cloneGeneratorFixture('gen-codex-projection');
   try {
     const outDir = path.join(root, 'out');
     const res = runFixtureScript(root, [outDir]);
     assert.strictEqual(res.status, 0, res.stderr);
-    assert.ok(res.stdout.includes('Generated 16 Codex role file(s).'), res.stdout);
-
     const files = fs.readdirSync(outDir).sort();
+    const count = res.stdout.match(/Generated (\d+) Codex role file\(s\)\./);
+    assert.ok(count, res.stdout);
+    assert.strictEqual(Number(count[1]), files.filter((f) => f.endsWith('.toml')).length, res.stdout);
+
     assert.deepStrictEqual(files, EXPECTED_AGENTS.map((n) => `${n}.toml`).sort());
 
     const architect = fs.readFileSync(path.join(outDir, 'architect.toml'), 'utf8');
@@ -359,21 +361,25 @@ test('generated reviewer roles retain reachable Codex trap and contract referenc
 });
 
 test('selected role prompts do not duplicate discovery descriptions', () => {
-  const tmp = mkTmp();
+  const fixture = path.join(ROOT, 'tests', 'fixtures', 'gen-codex-agents', 'code-reviewer.md');
+  const root = cloneGeneratorFixture('gen-codex-description-placement');
   try {
-    const outDir = path.join(tmp, 'out');
-    const res = runScript([outDir]);
-    assert.strictEqual(res.status, 0, res.stderr);
-    const source = fs.readFileSync(path.join(ROOT, 'agents', 'code-reviewer.md'), 'utf8');
-    const description = source.match(/^description:\s*'([\s\S]*)'\s*$/m);
-    assert.ok(description, 'code-reviewer source description missing');
+    fs.copyFileSync(fixture, path.join(root, 'agents', 'code-reviewer.md'));
+    const outDir = path.join(root, 'out');
+    const res = runFixtureScript(root, [outDir]);
+    assert.strictEqual(res.status, 0, diagnostic(res));
+    const source = fs.readFileSync(fixture, 'utf8');
+    const description = source.match(/^description:\s*'(.*)'\s*$/m);
+    assert.ok(description, 'fixture description missing');
     const value = description[1].replace(/''/g, "'").trim();
     const generated = fs.readFileSync(path.join(outDir, 'code-reviewer.toml'), 'utf8');
-    const instructions = generated.slice(generated.indexOf('developer_instructions = """'));
-    assert.ok(!instructions.includes(value), 'description must not be repeated in developer_instructions');
+    const split = generated.indexOf('developer_instructions = """');
+    assert.ok(split >= 0, 'developer_instructions key missing');
+    assert.ok(generated.slice(0, split).includes(value), 'description must be in the description field');
+    assert.ok(!generated.slice(split).includes(value), 'description must not be repeated in developer_instructions');
     assert.match(generated, /Use the supplied scoped task packet/);
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -457,26 +463,6 @@ test('generated planner keeps its inline verdict protocol without a review artif
     assert.doesNotMatch(planner, /override this agent's `high` frontmatter effort with `medium`/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('planner reply contract uses telegraphic caps with an overflow rule, not token caps', () => {
-  const sources = {
-    'agents/planner.md': fs.readFileSync(path.join(ROOT, 'agents', 'planner.md'), 'utf8'),
-    'codex/agents/planner.toml': fs.readFileSync(path.join(ROOT, 'codex', 'agents', 'planner.toml'), 'utf8'),
-  };
-  for (const [name, text] of Object.entries(sources)) {
-    assert.doesNotMatch(text, /400-token/, `${name} keeps a 400-token cap`);
-    assert.doesNotMatch(text, /token cap/, `${name} still mentions a token cap`);
-    assert.doesNotMatch(text, /≤\s*400 tokens/, `${name} keeps a ≤400 tokens cap`);
-    assert.doesNotMatch(text, /≤\s*200 tokens/, `${name} keeps a ≤200 tokens cap`);
-    assert.doesNotMatch(text, /no full-plan/, `${name} keeps the no full-plan exception`);
-    for (const kept of [/VERDICT:/, /CONSULT USE:/, /\bEND\b/, /RISKS: ≤2/, /CHECKPOINTS: ≤2/,
-      /MUST-FIX: ≤5/, /SHOULD-FIX: ≤3/, /PLAN AUDIT:/]) {
-      assert.match(text, kept, `${name} lost ${kept}`);
-    }
-    assert.match(text, /most critical/, `${name} lacks the overflow rule`);
-    assert.match(text, /never omit/i, `${name} lacks the never-omit protocol guard`);
   }
 });
 

@@ -24,7 +24,7 @@ edits. Loads the following on demand:
    rules in `${CURSOR_PLUGIN_ROOT}/com.cursor/rules/execution-policy.mdc`. Back-stop/full-review fallback restricts to
    `<frontend-root>/<view-template-roots>/`.
 2. Walk each leaf through the priority tiers below.
-3. Close out: write the artifact.
+3. Close out: emit the review artifact (per `docs/contracts/artifact-contract.md` §Degradation — inline if `.claude/artifacts/` or a write mechanism is unavailable).
 
 ## Priority tiers
 

@@ -13,13 +13,13 @@ Encodes a health/PHI app's at-rest-encryption + PDPA Art. 6 + App Review duties.
 | CRITICAL — SQLCipher silently falling back to plaintext SQLite (store type not registered / build flags missing) | verify the encrypted store type loaded; on-disk header must not be a readable SQLite header | |
 | HIGH — Missing / incomplete Privacy Manifest (`NSPrivacyAccessedAPITypes` reason codes, Health & Fitness in `NSPrivacyCollectedDataTypes`, `NSPrivacyTracking`) | add `PrivacyInfo.xcprivacy` with correct reason codes | |
 | HIGH — Missing usage strings (`NSCameraUsageDescription`, `NSFaceIDUsageDescription`, HealthKit, photos) | add honest purpose strings (app crashes / is rejected otherwise) | |
-| HIGH — `LAContext` result trusted without re-eval, no `LAError` handling, no passcode fallback policy | re-evaluate per gated foreground; map `LAError`; allow `.deviceOwnerAuthentication` fallback | force-unwrap inside a test target, or an `@IBOutlet` / lifecycle-guaranteed property |
+| HIGH — `LAContext` result trusted without re-eval, no `LAError` handling, no passcode fallback policy | re-evaluate per gated foreground; map `LAError`; allow `.deviceOwnerAuthentication` fallback | non-sensitive UI flows that do not require biometric/device-owner re-authentication |
 | HIGH — ATS disabled (`NSAllowsArbitraryLoads = true`) | remove; keep ATS at defaults | |
 | HIGH — PHI processed before the version-stamped consent gate | gate all PHI processing behind recorded consent (version + timestamp) | |
 | HIGH — PHI in `print` / `os_log` without redaction | `os_log("\(x, privacy: .private)")`; never log keys / drug data | |
 | HIGH — Data deletion that purges the store but leaves the Keychain key or encrypted image files | deletion must purge store + Keychain key + encrypted files (PDPA §15/§16) | |
 
-**Gate** (same verdict vocabulary as the rest of this review): any **CRITICAL** row present → `FAIL`; **HIGH**-only → `WARNING`; none → `PASS`. A `FAIL` on a PHI path blocks the commit.
+**Gate** (same verdict vocabulary as `agents/security-reviewer.md`): any **CRITICAL** or **HIGH** row present → `FAIL`; **MEDIUM** or **LOW** only → `WARNING`; none → `PASS`.
 
 ## Worked example
 
@@ -31,11 +31,3 @@ SecItemAdd([kSecAttrSynchronizable: true,
 SecItemAdd([kSecAttrSynchronizable: false,
             kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, ...] as CFDictionary, nil)
 ```
-
-## Terminal evidence contract
-
-See [the shared terminal evidence baseline](../_common/prompt-defense.md#terminal-evidence-contract).
-
-| Common excuse | Forced rebuttal | Required terminal evidence |
-| --- | --- | --- |
-| “The allowed request passed.” | Verify the denied case at the same authorization or input-validation boundary. | Executed negative-case command, exit code, and redacted rejection evidence, or `NOT_RUN` with the gap. |

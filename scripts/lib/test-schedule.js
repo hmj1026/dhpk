@@ -9,7 +9,10 @@ const path = require('node:path');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
 const TABLE_FILE = path.join('tests', '_lib', 'test-durations.json');
+const ALLOWLIST_FILE = path.join('tests', '_lib', 'slow-test-allowlist.json');
+const DOC = 'docs/maintainer/ci-test-selection.md';
 const SLOW_SECONDS = 30;
+const BUDGET_SECONDS = 10;
 const DRIFT_FACTOR = 2;
 // A hook-replay file holds every worker of its shard while it runs.
 const HOOK_REPLAY_FACTOR = 4;
@@ -44,6 +47,57 @@ function loadTable(root) {
     return { problem: { kind: 'invalid', message: `${TABLE_FILE} has a non-positive duration for ${bad.join(', ')}; ${FIX}` } };
   }
   return { table };
+}
+
+function isValidKey(key) {
+  if (key.length === 0 || key.includes('\\') || path.posix.isAbsolute(key)) return false;
+  if (key.split('/').includes('..')) return false;
+  return path.posix.normalize(key) === key;
+}
+
+function allowlistProblem(message) {
+  return { kind: 'allowlist-invalid', message: `${ALLOWLIST_FILE} ${message}` };
+}
+
+// Returns { allowlist, problems }; allowlist holds only keys that passed every check.
+// A missing file is an empty allowlist; any other defect is an allowlist-invalid problem.
+function loadAllowlist(root) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(root, ALLOWLIST_FILE), 'utf8');
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return { allowlist: {}, problems: [] };
+    const code = error && error.code ? error.code : 'unknown error';
+    return { allowlist: {}, problems: [allowlistProblem(`cannot be read (${code})`)] };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { allowlist: {}, problems: [allowlistProblem('is not valid JSON')] };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { allowlist: {}, problems: [allowlistProblem('must be an object of test file to reason')] };
+  }
+  const allowlist = {};
+  const problems = [];
+  for (const key of Object.keys(parsed)) {
+    if (!isValidKey(key)) {
+      problems.push(allowlistProblem(`has an invalid key ${JSON.stringify(key)}; use a normalized path relative to tests/ with / separators`));
+    } else if (typeof parsed[key] !== 'string' || parsed[key].trim() === '') {
+      problems.push(allowlistProblem(`needs a non-empty reason string for ${key}`));
+    } else {
+      Object.defineProperty(allowlist, key, { value: parsed[key], enumerable: true, writable: true, configurable: true });
+    }
+  }
+  return { allowlist, problems };
+}
+
+function overBudgetProblem(file, seconds) {
+  return {
+    kind: 'over-budget',
+    message: `${file} takes ${seconds.toFixed(1)} s, over the ${BUDGET_SECONDS} s per-file budget; move logic assertions to an in-process seam (an exported function) and keep subprocess or git use for entry contracts, or add ${file} with a reason to ${ALLOWLIST_FILE}; see ${DOC}`,
+  };
 }
 
 function tableKey(file, root) {
@@ -91,6 +145,19 @@ function placeFiles(files, shardCount, { root = DEFAULT_ROOT } = {}) {
   return shards;
 }
 
+// Problems of one measured file: over-budget (absent from the table, over the
+// budget, not allowlisted) plus the slow-file absent or drift problem.
+function measuredProblems(entry, table, allowlist, checkBudget) {
+  const seconds = entry.durationMs / 1000;
+  const problems = [];
+  if (checkBudget && seconds > BUDGET_SECONDS && !Object.hasOwn(table, entry.file) && !Object.hasOwn(allowlist, entry.file)) {
+    problems.push(overBudgetProblem(entry.file, seconds));
+  }
+  const slow = measuredProblem(entry, table);
+  if (slow) problems.push(slow);
+  return problems;
+}
+
 function measuredProblem(entry, table) {
   const seconds = entry.durationMs / 1000;
   if (seconds <= SLOW_SECONDS) return null;
@@ -110,11 +177,25 @@ function measuredProblem(entry, table) {
 function durationProblems(measured, { root = DEFAULT_ROOT } = {}) {
   const { table, problem } = loadTable(root);
   if (problem) return [problem];
+  const { allowlist, problems: invalid } = loadAllowlist(root);
+  const checkBudget = invalid.length === 0;
   const stale = Object.keys(table)
     .filter((key) => !fs.existsSync(path.join(root, 'tests', key)))
     .map((key) => ({ kind: 'stale', message: `${TABLE_FILE} has an entry for ${key}, which no longer exists; delete that line from ${TABLE_FILE}, or ${FIX}` }));
-  const found = measured.map((entry) => measuredProblem(entry, table)).filter(Boolean);
-  return [...stale, ...found];
+  const allowed = Object.keys(allowlist);
+  const allowlistStale = allowed
+    .filter((key) => !fs.existsSync(path.join(root, 'tests', key)))
+    .map((key) => ({ kind: 'stale', message: `${ALLOWLIST_FILE} has an entry for ${key}, which no longer exists; delete that line from ${ALLOWLIST_FILE}` }));
+  const unneeded = allowed
+    .filter((key) => Object.hasOwn(table, key) && table[key] <= BUDGET_SECONDS)
+    .map((key) => ({ kind: 'allowlist-unneeded', message: `${ALLOWLIST_FILE} lists ${key}, which ${TABLE_FILE} records at ${table[key]} s, within the ${BUDGET_SECONDS} s budget; delete that line from ${ALLOWLIST_FILE}` }));
+  const overBudget = checkBudget
+    ? Object.keys(table)
+      .filter((key) => table[key] > BUDGET_SECONDS && !Object.hasOwn(allowlist, key))
+      .map((key) => overBudgetProblem(key, table[key]))
+    : [];
+  const found = measured.flatMap((entry) => measuredProblems(entry, table, allowlist, checkBudget));
+  return [...invalid, ...stale, ...allowlistStale, ...unneeded, ...overBudget, ...found];
 }
 
 // peers: [{ file, durationMs }], the other files of one shard. Returns how many times

@@ -22,38 +22,14 @@ needs (GPT-5.x or Gemini, never both).
   changes named by the task spec. Report shape: conclusion first, then supporting
   evidence, then next action. Skip the prose for whichever half a CLI flag already
   enforces (see above) — don't state both.
-
-### Official-docs drift re-check (2026-08-17)
-
-The confirmed-valid no-action items from the official-docs drift review remain:
-
-- Claude frontmatter and hook argument shapes: no action; the existing contracts remain valid.
-- Codex `--ask-for-approval`: TUI-only and absent from `codex exec`; keep using the exec
-  approval configuration rather than adding a prompt flag.
-- agy `--cwd`: absent from the installed binary; keep using `--add-dir` and do not cite
-  the published example.
-
-Wrapper degrade path (landed with `adapt-cli-wrappers-to-new-behaviors`):
-
-- **agy** — one invocation; classify stderr containing `allow rule` as a
-  `settings.json` permissions hint; classify print-mode slash-command errors as
-  not a permissions retry; emit version-drift when installed ≠
-  `AGY_VERIFIED_BASELINE` 1.1.13. Do not bump the baseline from a drift notice.
-- **Codex** — `--output-last-message` on every contained role. The retired
-  standalone bridge report schema is no longer a runtime dependency.
-  `--ephemeral` / `--ignore-user-config` stay opt-in.
+- **No `--ask-for-approval` in `codex exec` and no `--cwd` in `agy`.** Codex
+  `--ask-for-approval` is TUI-only (use exec approval config); `agy` uses
+  `--add-dir` rather than `--cwd`.
 
 ## GPT-5.x section (codex-worker, codex-reasoner, codex-reviewer; aliases: codex-worker, codex-reasoner, internal mode-qualified bridge role)
 
-The heading name is a stable contract (`openspec/specs/cli-prompt-composition`); it covers the GPT-6 routes.
+The heading name is a stable contract (`openspec/specs/cli-prompt-composition`); it covers the active GPT-6 routes. Live model IDs, default efforts, and verified CLI baselines live in `manifests/host-profiles.json` and `manifests/provider-model-catalog.json` — do not duplicate them here.
 
-- **Source**: OpenAI latest-model guide. Every active Codex bridge route stays
-  in the GPT-6 family: `codex-reviewer` uses `gpt-6.1-sol` / `high`, while
-  `codex-worker` uses `gpt-6-luna` / `xhigh`. A pre-GPT-6 parent is never an
-  automatic fallback (an explicit user override is still honored) and its trace is not runtime acceptance evidence.
-- **Verified CLI baseline**: codex-cli 0.160.0 (`codex --version` and `codex debug
-  models --bundled`, checked 2026-10-05). `model_reasoning_effort=ultra` is present on
-  `gpt-6.1-sol` but intentionally unused by the wrapper.
 - **Autonomy boundary**: `read-only` sandbox → inspect-and-report; `workspace-write`
   → in-scope-changes-only, naming exactly the files the task spec authorizes.
 - **Report shape**: conclusion first, then evidence, then next action — GPT-5.x/6
@@ -65,15 +41,10 @@ The heading name is a stable contract (`openspec/specs/cli-prompt-composition`);
 
 ## Gemini section (agy-worker; alias: agy-worker)
 
-- **Source**: official Gemini 3 family guidance. The dispatched model is
-  Gemini 3.6 Flash — a minor-version gap; the family-level guidance below still
-  applies, but treat any Gemini-3.5-specific example as stale.
-- **Verified CLI baseline**: agy `AGY_VERIFIED_BASELINE=1.1.13` (`agy --version`
-  and `agy --help`, re-checked 2026-08-17). The structured-output feature floor
-  remains 1.1.8 and is not the verified baseline.
-- **Structured-output source**: official Antigravity CLI headless documentation
-  documents `--output-format json` together with `--json-schema`; use that pair
-  as the documented schema contract.
+Live model IDs and verified `agy` CLI baselines live in `manifests/host-profiles.json` and `manifests/provider-model-catalog.json` (confirm flags against `agy --help`).
+
+- **Structured-output source**: use `--output-format json` together with
+  `--json-schema` as the documented headless schema contract.
 - **Order matters**: put large context (file contents, task spec) first, the
   specific question last, anchored with "Based on the preceding information...".
   Put the single most important instruction at the very top, not buried mid-prompt.
@@ -82,16 +53,5 @@ The heading name is a stable contract (`openspec/specs/cli-prompt-composition`);
 - **Flash-tier grounding**: state the knowledge-cutoff caveat and a strict
   grounding clause (answer from the provided context and the actual working
   tree, not from training-data assumptions about this repo).
-- **Do not cite `--cwd`** — Context7 corpus and agy's own auto-generated docs
-  both suggest a `--cwd` flag that does not exist in the installed agy binary
-  (confirmed by `agy --help`). Treat both sources as lower-confidence than the
-  installed `--help` / `agy models` output, and never include a `--cwd` example
-  here.
-
-## Terminal evidence contract
-
-See [the shared terminal evidence baseline](prompt-defense.md#terminal-evidence-contract).
-
-| Common excuse | Forced rebuttal | Required terminal evidence |
-| --- | --- | --- |
-| “This role’s check is implied.” | Role-specific advice still needs an observed, applicable result. | Exact command, `PASS`, `FAIL`, or `NOT_RUN`; exit code; redacted output or readable path; reason when not PASS. |
+- **Do not cite `--cwd`** — treat external docs suggesting `agy --cwd` as stale;
+  verify against installed `agy --help` / `agy models` and use `--add-dir`.

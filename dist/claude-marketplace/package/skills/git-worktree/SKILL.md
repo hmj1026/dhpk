@@ -1,6 +1,6 @@
 ---
 name: git-worktree
-description: 'Manage Git worktree lifecycle with exact native git targets, branch/path validation, and dirty-worktree safety. Covers adding, listing, removing, and pruning worktrees. Not for: branch merging, broad cleanup, or removing or pruning without confirmation. Output: exact commands plus resulting worktree status.'
+description: 'Manage Git worktree lifecycle with exact native git targets, branch/path validation, and dirty-worktree safety. Covers adding, listing, removing, and pruning worktrees. Not for: branch merging, broad cleanup, or removing or pruning without confirmation. Output: exact commands plus resulting worktree status. Explicit user request only; stop and ask before any side effect if selected by the model.'
 argument-hint: '[<operation>] [--branch=<name>] [--base=<ref>]'
 disable-model-invocation: true
 metadata:
@@ -10,6 +10,8 @@ metadata:
 ---
 
 # Git Worktree
+
+Run this skill only on an explicit user request; otherwise stop and ask before any stage or side effect.
 
 ## Workflow
 

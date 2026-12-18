@@ -9,8 +9,8 @@ drives. The module never bundles config — it runs the project's own
 
 - **Two commands, one tool:** `ruff check` (lint) and `ruff format` (Black-compatible
   formatter). The hooks run both; CI should too.
-- **Rule selection** lives in `[tool.ruff.lint] select = [...]`. A solid baseline
-  (ccas uses it): `E` (pycodestyle), `F` (pyflakes), `I` (isort/import order),
+- **Rule selection** lives in `[tool.ruff.lint] select = [...]`. A solid baseline:
+  `E` (pycodestyle), `F` (pyflakes), `I` (isort/import order),
   `N` (pep8-naming), `W` (warnings), `UP` (pyupgrade — modern-syntax nudges).
   Add `B` (bugbear), `S` (bandit security), `ASYNC` as the codebase matures.
 - **Per-line suppression:** `# noqa: E501` (specific code, never bare `# noqa`).
@@ -25,7 +25,7 @@ drives. The module never bundles config — it runs the project's own
   `none`. Pick one and gate on it; running both doubles noise.
 - **pyright:** fast, excellent inference, `strict` mode is aggressive. Configure in
   `pyproject.toml` `[tool.pyright]` (or `pyrightconfig.json`): set `pythonVersion`,
-  `venvPath`/`venv`, and `typeCheckingMode`. ccas runs strict.
+  `venvPath`/`venv`, and `typeCheckingMode` (prefer `strict` where feasible).
 - **mypy:** ubiquitous, plugin ecosystem (pydantic, SQLAlchemy). Configure
   `[tool.mypy]`; adopt `--strict` incrementally via per-module overrides.
 - **Progressive adoption** for a legacy codebase: start non-strict, enable strict

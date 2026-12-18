@@ -34,8 +34,8 @@ visited branch can ship for months before someone files an issue.
 ## Inputs
 
 Given one of:
-- a file path (e.g. `src/Logging/GoogleChatHandler.php`)
-- a symbol (`cx definition --name GoogleChatHandler`)
+- a file path (e.g. `src/Logging/WebhookHandler.php`)
+- a symbol (`cx definition --name WebhookHandler`)
 - the keyword "all" — scan `src/` for any file with a version guard
 
 Read:

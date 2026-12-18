@@ -1,4 +1,4 @@
-# Architecture Code Examples (從 architect-<your-project> agent 提取)
+# Architecture Code Examples
 
 > 本檔為 agent spec 瘦身後的 code example 參考。由 agent 按需載入。
 
@@ -166,7 +166,7 @@ class OrderRepository implements IOrderRepository
 # ADR-001: DDD 分層架構
 
 ## 背景
-<your-project> 是遺留系統，需要現代化同時保持 PHP 5.6 相容。
+此範例為遺留系統，需要現代化同時保持 PHP 5.6 相容。
 
 ## 決策
 採用 DDD-like 分層：Interface → Domain → Infrastructure

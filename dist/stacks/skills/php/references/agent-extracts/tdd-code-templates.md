@@ -1,4 +1,4 @@
-# TDD Code Templates (從 tdd-guide-<your-project> agent 提取)
+# TDD Code Templates
 
 > 本檔為 agent spec 瘦身後的 code template 參考。由 agent 按需載入。
 

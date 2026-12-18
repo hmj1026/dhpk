@@ -74,8 +74,8 @@ Register the provider and alias in `composer.json`:
 {
   "extra": {
     "laravel": {
-      "providers": ["Devkit\\Laravel\\DevkitServiceProvider"],
-      "aliases": { "Trail": "Devkit\\Laravel\\Ui\\Facades\\Trail" }
+      "providers": ["Acme\\Package\\PackageServiceProvider"],
+      "aliases": { "Breadcrumbs": "Acme\\Package\\Ui\\Facades\\Breadcrumbs" }
     }
   }
 }

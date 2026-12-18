@@ -10,15 +10,21 @@ const { test, run, assert } = require('./_lib/tinytest');
 const schedule = require('../scripts/lib/test-schedule');
 
 const { placeFiles, durationProblems, peerSlowRatio } = schedule;
+const REASON = 'Issue #2106: fixture';
+const allow = (...names) => Object.fromEntries(names.map((name) => [name, REASON]));
 const HOOK_SOURCE = "require('./_lib/hookreplay');\n";
 
-function withRoot(table, body) {
+function withRoot(table, body, allowlist) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-schedule-'));
   try {
     fs.mkdirSync(path.join(root, 'tests', '_lib'), { recursive: true });
     if (table !== null) {
       const text = typeof table === 'string' ? table : JSON.stringify(table);
       fs.writeFileSync(path.join(root, 'tests', '_lib', 'test-durations.json'), text);
+    }
+    if (allowlist !== undefined) {
+      const text = typeof allowlist === 'string' ? allowlist : JSON.stringify(allowlist);
+      fs.writeFileSync(path.join(root, 'tests', '_lib', 'slow-test-allowlist.json'), text);
     }
     const add = (name, content = 'x\n') => {
       const file = path.join(root, 'tests', name);
@@ -156,7 +162,7 @@ test('durationProblems reports nothing for a consistent table', () => {
   withRoot({ 'a.test.js': 40, 'b.test.js': 2 }, (root, add) => {
     add('a.test.js'); add('b.test.js');
     assert.deepStrictEqual(durationProblems([measured('a.test.js', 45), measured('b.test.js', 9)], { root }), []);
-  });
+  }, allow('a.test.js'));
 });
 
 test('durationProblems names the regenerate command in every problem', () => {
@@ -167,16 +173,16 @@ test('durationProblems names the regenerate command in every problem', () => {
     for (const problem of problems) {
       assert.match(problem.message, /node scripts\/ci\/regenerate-test-durations\.js --run <run-id>/);
     }
-  });
+  }, allow('drift.test.js', 'new.test.js'));
 });
 
 test('durationProblems flags a file over 30 s that has no entry', () => {
   withRoot({}, (root, add) => {
     add('slow.test.js'); add('quick.test.js');
-    const problems = durationProblems([measured('slow.test.js', 31), measured('quick.test.js', 29.9)], { root });
+    const problems = durationProblems([measured('slow.test.js', 31), measured('quick.test.js', 9.9)], { root });
     assert.deepStrictEqual(kinds(problems), ['absent']);
     assert.match(problems[0].message, /slow\.test\.js/);
-  });
+  }, allow('slow.test.js'));
 });
 
 test('durationProblems flags drift only over 30 s and beyond a factor of two', () => {
@@ -187,14 +193,14 @@ test('durationProblems flags drift only over 30 s and beyond a factor of two', (
     ], { root });
     assert.deepStrictEqual(problems.map((problem) => problem.kind), ['drift']);
     assert.match(problems[0].message, /b\.test\.js/);
-  });
+  }, allow('a.test.js', 'b.test.js', 'c.test.js'));
 });
 
 test('durationProblems flags a slow file that is far below its entry', () => {
   withRoot({ 'a.test.js': 200 }, (root, add) => {
     add('a.test.js');
     assert.deepStrictEqual(kinds(durationProblems([measured('a.test.js', 31)], { root })), ['drift']);
-  });
+  }, allow('a.test.js'));
 });
 
 test('durationProblems flags an entry whose test file no longer exists', () => {
@@ -233,6 +239,112 @@ test('durationProblems rejects a malformed table', () => {
       assert.match(problems[0].message, /regenerate-test-durations/, label);
     });
   }
+});
+
+const BUDGET_DOC = /docs\/maintainer\/ci-test-selection\.md/;
+const ALLOWLIST_PATH = /tests\/_lib\/slow-test-allowlist\.json/;
+
+test('durationProblems flags a new 12 s file that is absent from the table and not allowlisted', () => {
+  withRoot({}, (root, add) => {
+    add('new.test.js');
+    const problems = durationProblems([measured('new.test.js', 12)], { root });
+    assert.deepStrictEqual(kinds(problems), ['over-budget']);
+    assert.match(problems[0].message, /new\.test\.js/);
+    assert.match(problems[0].message, /12\.0 s/);
+    assert.match(problems[0].message, /10 s/);
+    assert.match(problems[0].message, BUDGET_DOC);
+    assert.match(problems[0].message, ALLOWLIST_PATH);
+    assert.match(problems[0].message, /in-process seam/);
+  });
+});
+
+test('durationProblems accepts the same 12 s file once it is allowlisted', () => {
+  withRoot({}, (root, add) => {
+    add('new.test.js');
+    assert.deepStrictEqual(durationProblems([measured('new.test.js', 12)], { root }), []);
+  }, allow('new.test.js'));
+});
+
+test('durationProblems flags a 15 s table entry without an allowlist entry', () => {
+  withRoot({ 'a.test.js': 15 }, (root, add) => {
+    add('a.test.js');
+    const problems = durationProblems([], { root });
+    assert.deepStrictEqual(kinds(problems), ['over-budget']);
+    assert.match(problems[0].message, BUDGET_DOC);
+    assert.match(problems[0].message, ALLOWLIST_PATH);
+  });
+});
+
+test('durationProblems treats a missing allowlist file as empty', () => {
+  withRoot({ 'a.test.js': 10, 'b.test.js': 10.5 }, (root, add) => {
+    add('a.test.js'); add('b.test.js');
+    assert.deepStrictEqual(kinds(durationProblems([], { root })), ['over-budget']);
+  });
+});
+
+test('durationProblems flags an allowlist entry whose table value is within the budget', () => {
+  withRoot({ 'a.test.js': 5, 'b.test.js': 10 }, (root, add) => {
+    add('a.test.js'); add('b.test.js');
+    assert.deepStrictEqual(kinds(durationProblems([], { root })), ['allowlist-unneeded', 'allowlist-unneeded']);
+  }, allow('a.test.js', 'b.test.js'));
+});
+
+test('durationProblems accepts an allowlisted existing file that has no table entry yet', () => {
+  withRoot({}, (root, add) => {
+    add('fresh.test.js');
+    assert.deepStrictEqual(durationProblems([], { root }), []);
+  }, allow('fresh.test.js'));
+});
+
+test('durationProblems flags an allowlist key whose test file does not exist', () => {
+  withRoot({}, (root) => {
+    const problems = durationProblems([], { root });
+    assert.deepStrictEqual(kinds(problems), ['stale']);
+    assert.match(problems[0].message, /gone\.test\.js/);
+    assert.match(problems[0].message, ALLOWLIST_PATH);
+  }, allow('gone.test.js'));
+});
+
+test('durationProblems reports a malformed allowlist as allowlist-invalid without throwing or an over-budget comparison', () => {
+  const cases = {
+    'not json': '{oops',
+    'array': '[]',
+    'null': 'null',
+    'string': '"x"',
+    'empty reason': '{"a.test.js": ""}',
+    'whitespace reason': '{"a.test.js": "  "}',
+    'non-string reason': '{"a.test.js": 5}',
+    'parent key': '{"../x": "reason"}',
+    'absolute key': '{"/etc/x": "reason"}',
+    'backslash key': '{"sub\\\\a.test.js": "reason"}',
+    'unnormalized key': '{"sub/../a.test.js": "reason"}',
+    'dot key': '{"./a.test.js": "reason"}',
+  };
+  for (const [label, text] of Object.entries(cases)) {
+    withRoot({ 'a.test.js': 15 }, (root, add) => {
+      add('a.test.js');
+      const problems = durationProblems([measured('new.test.js', 12)], { root });
+      assert.deepStrictEqual(kinds(problems), ['allowlist-invalid'], label);
+      assert.match(problems[0].message, ALLOWLIST_PATH, label);
+    }, text);
+  }
+});
+
+test('durationProblems does not treat __proto__ as an allowlisted or tabled file', () => {
+  withRoot({}, (root, add) => {
+    add('x.test.js');
+    const problems = durationProblems([measured('__proto__', 12)], { root });
+    assert.deepStrictEqual(kinds(problems), ['over-budget']);
+  }, { 'x.test.js': REASON });
+});
+
+test('durationProblems reports an unreadable allowlist path with the error code', () => {
+  withRoot({}, (root) => {
+    fs.mkdirSync(path.join(root, 'tests', '_lib', 'slow-test-allowlist.json'));
+    const problems = durationProblems([], { root });
+    assert.deepStrictEqual(kinds(problems), ['allowlist-invalid']);
+    assert.match(problems[0].message, /EISDIR/);
+  });
 });
 
 run('test-schedule');

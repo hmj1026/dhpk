@@ -26,15 +26,9 @@ Yii 1.1 OWASP lanes for `security-reviewer`. Deeper Yii security patterns: `skil
 ```php
 // BAD — no ownership check: any logged-in user can read any order
 $order = Order::model()->findByPk($_GET['id']);
-// GOOD — scope the resource to the current principal
-$order = Order::model()->findByPk($_GET['id']);
+// GOOD — read validated input from the request wrapper, check existence, and scope to the current principal
+$id = (int) Yii::app()->request->getQuery('id');
+$order = Order::model()->findByPk($id);
+if ($order === null) throw new CHttpException(404);
 if ($order->owner_id !== Yii::app()->user->id) throw new CHttpException(403);
 ```
-
-## Terminal evidence contract
-
-See [the shared terminal evidence baseline](../_common/prompt-defense.md#terminal-evidence-contract).
-
-| Common excuse | Forced rebuttal | Required terminal evidence |
-| --- | --- | --- |
-| “The allowed request passed.” | Verify the denied case at the same authorization or input-validation boundary. | Executed negative-case command, exit code, and redacted rejection evidence, or `NOT_RUN` with the gap. |
