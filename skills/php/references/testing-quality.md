@@ -24,7 +24,7 @@ Use this reference after the PHP runtime and framework route has been selected. 
 
 **Check and act:** Inject the dependency through a small interface or constructor seam and supply a deterministic fake with controlled success and failure values. Match the repository’s confirmed PHPUnit runner version and invocation (see [legacy testing](phpunit57-php56-legacy.md) for PHPUnit 5.7). [PHPUnit 5.7: writing tests](https://phpunit.de/manual/5.7/en/writing-tests-for-phpunit.html#writing-tests-for-phpunit.data-providers), [PHPUnit 5.7: testing exceptions](https://phpunit.de/manual/5.7/en/writing-tests-for-phpunit.html#writing-tests-for-phpunit.exceptions)
 
-**Do not apply when:** The code under test has no collaborator boundary or the real behavior requires a framework or external system. Do not install Mockery, Pest, or another test dependency just for this example; use one only when the project already configures it.
+**Do not apply when:** The code under test has no collaborator boundary or the real behavior requires a framework or external system. Do not install Mockery, Pest, or another test dependency to build a fake; use one only when the project already configures it.
 
 ## Exercise HTTP and framework behavior in its real test context
 

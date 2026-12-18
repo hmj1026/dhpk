@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "1167ae10573aa96444d93bdd7fd31484859a064c7be2035d35dd19e6f6f8dbda"
+      "sha256": "35bb43039f7c15d04d972840496c154c10c2c9552dcb287d9d517a156ce14152"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1275,7 +1275,7 @@
     },
     {
       "path": "skills/php/references/testing-quality.md",
-      "sha256": "45a2656517b031969b80e3049b01a980301c169921793732118c08f38fcace73"
+      "sha256": "da118c1acb4ac01cd03ee5adbfb077f8d4b3d4fc96f7e0cd43949f425d120a8e"
     },
     {
       "path": "skills/python/SKILL.md",
@@ -1467,7 +1467,7 @@
     },
     {
       "path": "skills/yii1/references/development.md",
-      "sha256": "bdf94c08e93c653b2c1ea6cd1222d02eb6fc13ccb38245b16e9b48e17c8dd9a1"
+      "sha256": "64ff0ae02f5213cf8cca656d36d7241b1ece3aab746d32f2a6940d9a38a0b908"
     },
     {
       "path": "skills/yii1/references/php56-php7-safe-subset.md",
