@@ -2,7 +2,7 @@
 
 PHP language floor → the project's PHP coding rules. Deeper Yii
 security patterns → the installed Codex Yii security-audit skill.
-SQL injection as an OWASP finding → `security-reviewer/php.md` / `security-reviewer/yii.md`.
+SQL injection as an OWASP finding → `security-reviewer/yii.md`.
 
 | Trigger | Action | Non-apply |
 |---|---|---|

@@ -17,7 +17,7 @@ Run this skill only on an explicit user request; otherwise stop and ask before a
 
 ## Public options and execution guard
 
-`--scope <path>` limits collection; `--type <type>` selects the commit type; `--ai-co-author` opts into the approved trailer. `$SKILL_DIR` is the installed directory containing this file.
+`--scope <path>` limits collection; `--type <type>` selects the commit type; `--ai-co-author` adds a trailer only when the consumer project's commit convention defines one, never invents trailer text, and is ignored where the repository bans attribution trailers. `$SKILL_DIR` is the installed directory containing this file.
 
 Commit only within explicit user authorization. Reuse existing authorization for the same scope; plans and successful checks do not grant commit authority. Run the consumer project's required precommit checks before committing code. Preserve the existing index, partial staging, unrelated work and normal Git hooks. Inspect each staged diff and exclude secrets, credentials and unreviewed files. Do not bypass hooks or use destructive Git operations to force completion. Report failed checks and stop dependent commits.
 
@@ -35,7 +35,7 @@ Commit only within explicit user authorization. Reuse existing authorization for
 
 若收集器不存在、退出非零、JSON 無效或輸出不完整，回報摘要未完成並停止提交流程，不推斷「沒有變更」或「沒有 hook」。若 `files` 沒有範圍內變更，先檢查 `safety`，尤其範圍外 staged；確認沒有待處理安全狀態後，再回報目前範圍無需提交。
 
-摘要只用來選出待檢查的功能群。將 shell 工作目錄切換到輸出中的 `repoRoot`，依功能群建立完整且可複製的 literal pathspec 清單，再批次閱讀該群的 staged 與 unstaged diff；新增的未追蹤檔案要閱讀檔案內容。rename 必須同時列出來源與目的路徑，並保留每個查詢的完整 stdout 供審查：
+摘要只用來選出待檢查的功能群。變更量大時先整理功能群摘要，再逐組檢查；只有未解決的分組選擇或新增範圍需要使用者決定。將 shell 工作目錄切換到輸出中的 `repoRoot`，依功能群建立完整且可複製的 literal pathspec 清單，再批次閱讀該群的 staged 與 unstaged diff；新增的未追蹤檔案要閱讀檔案內容。rename 必須同時列出來源與目的路徑，並保留每個查詢的完整 stdout 供審查：
 
 ```bash
 git --literal-pathspecs diff -- <group-path-1> <group-path-2>
@@ -108,44 +108,7 @@ git commit -m "<type>(<scope>): <subject>"
 
 若完整 staged patch 超過可安全審查的大小，沿用已核對的 literal path 清單依原始順序分批執行 `git --literal-pathspecs diff --cached -- <verified-paths>`；分批完成後不得省略一次完整 index 路徑核對，且每個 commit 仍須確認所有 staged 路徑都已閱讀。
 
-優先遵循消費專案的 Project Convention（語言、格式與 scope）；未定義時才使用下方 fallback 格式。路徑需按 shell 規則引用，並保留 Git 路徑的原始拼寫。
-
-#### Commit Message fallback 格式
-
-```
-<type>(<scope>): <簡短描述，繁體中文>
-```
-
-**type 對照表：**
-
-| type | 使用時機 |
-|------|---------|
-| `feat` | 新增功能、API 或頁面 |
-| `fix` | 修復 bug 或異常處理 |
-| `style` | 純程式碼格式或樣式調整（不影響邏輯） |
-| `refactor` | 程式碼重構（不改變行為） |
-| `chore` | 雜務（設定檔、相依套件更新等） |
-| `docs` | 文件或註解更新 (如 `openspec/*`) |
-| `test` | 新增或修改測試 |
-
-**scope 規則（建議）：**
-- `domain`：領域層業務邏輯
-- `infra`：基礎設施或資料儲存實作
-- `model`：ActiveRecord 模型
-- `controller`：控制器與路由
-- `view`：視圖檔與介面
-- `frontend`：前端 JS/CSS (Legacy POS)
-- `migration`：資料庫異動
-- `config`：系統設定與全域配置
-- `spec`：OpenSpec 規格與設計文件
-- 元件或功能名稱：如果變更落在特定元件或模組（例如 `<core-lib>`、`<billing>` 等專案內部命名）也可以直接寫模組名稱。
-
-**subject 規則：**
-- 使用繁體中文
-- 不超過 100 字
-- 不以句號結尾
-- 用「動詞開頭」：新增、調整、修正、移除、重構
-- 簡短描述各別檔案的變更
+優先遵循消費專案的 Project Convention（語言、格式與 scope）；未定義時見 [commit message fallback 格式](references/commit-message-format.md)。路徑需按 shell 規則引用，並保留 Git 路徑的原始拼寫。
 
 ---
 
@@ -153,31 +116,11 @@ git commit -m "<type>(<scope>): <subject>"
 
 記錄收集器起始的 `head`。完成後檢查起始 HEAD 之後建立的 commit，逐筆核對其實際變更路徑與核准分組；起始 HEAD 為 `null` 時，逐筆核對本次建立的所有 commit（包含 root commit）。重新執行收集器，確認剩餘變更都能對應計畫中的保留項目。只列出 `git log --oneline -20` 不足以證明分組正確。
 
-## 邊界情況處理
-
-- **有衝突或 merge 狀態**：提醒使用者先解決衝突，不執行任何操作。
-- **有敏感檔案**：提醒使用者確認是否應被 gitignore (例如 `.env` 或 config 內的機密寫死)，不自動提交。
-- **變更量大**：先整理功能群摘要，再逐組檢查；沿用既有授權，只有未解決的分組選擇或新增範圍需要使用者決定。
-- **已有 staged 變更**：保留使用者的 index 狀態；先檢查 staged 與 unstaged 內容，再提供可核對的分組或人工 staging 方案。
-
----
-
 ## Output
-
-```markdown
-Commit 計畫（共 N 個 commit）
-
-1. <type>(<scope>): <subject>
-   → <file1>, <file2>
-
-...
-
-授權狀態：依既有明確授權執行；若尚未授權，先等待使用者確認。
-```
 
 - 尚未取得本計畫所需授權前，只讀取狀態、diff 和檔案內容；不執行 `git add` / `git commit`。
 - 授權後依序提供或執行各組指令，保留正常 hooks，hook 失敗即停止。
-- 全部完成後回報起始 HEAD 之後的 commit、每筆實際路徑，以及收集器所列的剩餘變更。
+- 全部完成後回報起始 HEAD 之後建立的 commit、每筆實際變更路徑，以及收集器所列的剩餘變更。
 
 ## Verification
 

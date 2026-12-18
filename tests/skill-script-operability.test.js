@@ -190,6 +190,7 @@ const CLASSIFICATION = Object.freeze({
   'harness-setup/scripts/install-codex-project.sh': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'harness-setup/scripts/lib/install-assets-writer.sh': { kind: 'module', reason: 'library under scripts/lib/' },
   'js-static-checks/scripts/status.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
+  'js-static-checks/scripts/legacy-globals.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   // No --help parser; unknown argv asks which Laravel version (exit 2).
   'laravel/scripts/resolve-version.js': { kind: 'cli', args: ['--help'], expectedStatus: 2 },
   'laravel/scripts/version-resolver.js': { kind: 'module', reason: 'require()\'d family resolver, CLI is resolve-version.js' },

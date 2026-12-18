@@ -131,8 +131,9 @@ need to be **declared three places** so all three tools agree they exist:
    shape. Optional refinement layer.
 
 Per-leaf cleanup PR that adds a new global **must** update all three. CI
-catches drift after the fact (`no-undef` / TS2304), but reviewer should
-verify the three-way sync proactively.
+catches drift after the fact (`no-undef` / TS2304). Run
+`node <skill-dir>/scripts/legacy-globals.js --eslint eslint.config.js --ambient <frontend-root>/<project>-ambient.d.ts`
+to compare the ESLint and ambient lists; `jsdoc-globals.js` is outside this check.
 
 Common buckets to organise the whitelist into:
 

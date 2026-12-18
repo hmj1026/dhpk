@@ -260,7 +260,7 @@
       "id": "codex-supporting-agent-traps-_common-trap-sheet-loader-md",
       "source": "codex/supporting/agent-traps/_common/trap-sheet-loader.md",
       "canonical_source": "agent-traps/_common/trap-sheet-loader.md",
-      "canonical_digest": "455bd99b50d68c2332a16dbdadc530a51767cccf4e29f6a3473a70c7929a3588",
+      "canonical_digest": "6c3dbcd9e46d607fa5c8bee8f655fe249a7d614969c372190286d05b1d2e44ad",
       "projection_digest": "b7df6f2e5c06b267ede3e9fb91fb36154915025b457bd265aef8a37ed8196dc9",
       "destination": "dhpk/agent-traps/_common/trap-sheet-loader.md"
     },
@@ -285,7 +285,7 @@
       "source": "codex/supporting/agent-traps/code-reviewer/yii.md",
       "canonical_source": "agent-traps/code-reviewer/yii.md",
       "canonical_digest": "48022ff5b82d3223914f584f78fa3cbc63b37863fa7f8c264b72df7555afcbcb",
-      "projection_digest": "ed7746ef24648756ce6ac3e1bf5dd7fc79554d5a76d0001782b75dfb845230ff",
+      "projection_digest": "716d08eb5a1de5f14e2e07aa99926bb96ccce40c2e4d99a3af38fa84b65b1dc5",
       "destination": "dhpk/agent-traps/code-reviewer/yii.md"
     },
     {
@@ -370,7 +370,7 @@
       "id": "codex-supporting-policies-execution-policy-md",
       "source": "codex/supporting/policies/execution-policy.md",
       "canonical_source": "rules/execution-policy.md",
-      "canonical_digest": "a0a877bfe4872ea58a4f32cc7f46647f7c7bcf8125b0eeb0be1d43b18eb90aff",
+      "canonical_digest": "248ceda0d022a89ee80f542f5a25157592e69149abe5d7cd3f0db3bb55378b85",
       "projection_digest": "c28fe7bd0a96e3b92fe5247ac11e11ca515d5df19dedcbcde2b654419662b8ac",
       "destination": "dhpk/policies/execution-policy.md"
     },
@@ -393,7 +393,7 @@
       "id": "codex-supporting-agent-traps-_common-build-resolver-skeleton-md",
       "source": "codex/supporting/agent-traps/_common/build-resolver-skeleton.md",
       "canonical_source": "agent-traps/_common/build-resolver-skeleton.md",
-      "canonical_digest": "2c1eb698a27fdbcb904488a1cd80a95eeb94821dfe609b51ef072912eacdf131",
+      "canonical_digest": "8d44656b9031e847695c48a5036a3a87dbf5f8a897f0a25407ced05210eb4908",
       "projection_digest": "d802d4a533fbf185f229ff9a42c3126c66573214def99098bf0eb7497436aa62",
       "destination": "dhpk/agent-traps/_common/build-resolver-skeleton.md"
     },
@@ -404,6 +404,11 @@
       "canonical_digest": "ff964326ca247fa595342703364048aabcb6c7839dab92a1212c9e53c4e1710d",
       "projection_digest": "b01d305a7de63f2880da86413074cfbe5be2aeab0d2e52dea16cb4617c391f86",
       "destination": "dhpk/agent-traps/_common/cli-prompt-composition.md"
+    },
+    {
+      "id": "codex-supporting-agent-traps-_common-cli-worker-contract-md",
+      "source": "agent-traps/_common/cli-worker-contract.md",
+      "destination": "dhpk/agent-traps/_common/cli-worker-contract.md"
     },
     {
       "id": "codex-supporting-docs-subagent-prompt-template-md",

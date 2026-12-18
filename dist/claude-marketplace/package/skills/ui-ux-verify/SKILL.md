@@ -92,9 +92,9 @@ Use only `[a-zA-Z0-9_-]` in controller/action slugs; unsafe path components
 are `BLOCKED`. The report body is shared:
 
 ```markdown
+Verdict: APPROVE | WARNING | BLOCK
 ## UI/UX Audit: <controller>/<action>
 | # | Severity | Spec ID | Actual | Element ref | Fix |
-Verdict: APPROVE | WARNING | BLOCK
 ```
 
 Return the report path, CRITICAL/HIGH/MEDIUM/LOW counts, browser evidence, and
@@ -106,8 +106,8 @@ one next action. `UNAVAILABLE` or `NOT_RUN` is never an approval.
 - [ ] Browser capability was available before capture, or `UNAVAILABLE` was
       reported without an E2E substitute.
 - [ ] Content, Structure, and Behavior comparisons cite live snapshot evidence.
-- [ ] Report path, slug, timestamp, severity counts, and terminal verdict are
-      valid for the current Host.
+- [ ] The verdict is the first line of the report; path, slug, timestamp, and
+      severity counts are valid for the current Host.
 - [ ] No application/data mutation or unconsented fix was performed.
 
 ## Reference

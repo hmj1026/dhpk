@@ -746,4 +746,63 @@ test('--help describes the decision phrase check', () => {
   assert.match(result.stdout, /decision phrases/i);
 });
 
+test('a /home/<name>/ path in Acceptance criteria fails and names the field and path', () => {
+  const criteria = fx('\n- [ ] ~git -C /home/someone/projects/dhpk grep -n x -- README.md~ prints nothing.');
+  const messages = check(makeBrief({ override: { 'Acceptance criteria': criteria } }));
+  assert.ok(messages.length >= 1, messages.join('\n'));
+  assert.ok(messages.some((m) => m.includes('Acceptance criteria') && m.includes('/home/someone/')), messages.join('\n'));
+});
+
+test('a /Users/<name>/ path in Stop conditions fails', () => {
+  const messages = check(makeBrief({ override: { 'Stop conditions': '\n- Stop when /Users/someone/projects/dhpk is missing.' } }));
+  assert.ok(messages.some((m) => m.includes('Stop conditions') && m.includes('/Users/someone/')), messages.join('\n'));
+});
+
+test('a C:\\Users\\<name>\\ path in Desired behavior fails', () => {
+  const desired = fx('\n- Run ~C:\\Users\\someone\\tool.exe~.');
+  const messages = check(makeBrief({ override: { 'Desired behavior': desired } }));
+  assert.ok(messages.some((m) => m.includes('Desired behavior') && m.includes('C:\\Users\\someone\\')), messages.join('\n'));
+});
+
+test('the same home paths in Current behavior evidence pass', () => {
+  const current = fx('\n- Linux. Evidence: ~git -C /home/someone/projects/dhpk grep -n x -- README.md~ prints nothing.\n- Mac. Evidence: ~ls /Users/someone/projects~ shows the tree.\n- Windows. Evidence: ~dir C:\\Users\\someone\\projects~ shows the tree.');
+  assert.deepStrictEqual(check(makeBrief({ override: { 'Current behavior': current } })), []);
+});
+
+test('a tilde install path in Desired behavior passes', () => {
+  assert.deepStrictEqual(check(makeBrief({ override: { 'Desired behavior': '\n- Read ~/.config/tool/auth.json or $HOME/.config/tool/auth.json when the override is unset.' } })), []);
+});
+
+test('a correction carrying a home path in Acceptance criteria fails', () => {
+  const text = fx(`${DISCLAIMER}
+
+## Agent Brief: correction
+
+${none}
+
+**Acceptance criteria:**
+- [ ] ~git -C /home/someone/projects/dhpk grep -n x -- README.md~ prints nothing.
+`);
+  const messages = check(text);
+  assert.ok(messages.some((m) => m.includes('Acceptance criteria') && m.includes('/home/someone/')), messages.join('\n'));
+});
+
+test('a home path inside a fenced block in a checked field fails', () => {
+  const desired = '\n```\ngit -C /home/someone/projects/dhpk status\n```';
+  const messages = check(makeBrief({ override: { 'Desired behavior': desired } }));
+  assert.ok(messages.some((m) => m.includes('Desired behavior') && m.includes('/home/someone/')), messages.join('\n'));
+});
+
+test('a brief with no action fields adds no home-path message', () => {
+  const messages = check(makeBrief({ drop: ['Desired behavior', 'Acceptance criteria', 'Stop conditions', 'Out of scope', 'Key interfaces'] }));
+  assert.ok(messages.length > 0);
+  assert.ok(messages.every((m) => !m.includes('machine-specific')), messages.join('\n'));
+});
+
+test('--help mentions the home-path check', () => {
+  const result = cli(['--help']);
+  assert.strictEqual(result.code, 0);
+  assert.match(result.stdout, /home directory path/);
+});
+
 run('maintainer-check-agent-brief');

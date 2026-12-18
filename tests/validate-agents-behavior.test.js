@@ -10,12 +10,17 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { INVENTORY_EXEMPTIONS, collectTrapSheetErrors } = require('../scripts/ci/_lib/trap-sheet-check');
+const { collectVerdictPlacementErrors } = require('../scripts/ci/validate-agents');
 const ROOT = path.join(__dirname, '..');
 const VALIDATOR = path.join(ROOT, 'scripts', 'ci', 'validate-agents.js');
 
-function makeTempRepo() {
+function makeTempRepo({ includeTraps = false } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-validate-agents-'));
-  for (const directory of ['agents', 'codex', 'manifests', 'modules']) {
+  const directories = includeTraps
+    ? ['agents', 'agent-traps', 'codex', 'manifests', 'modules']
+    : ['agents', 'codex', 'manifests', 'modules'];
+  for (const directory of directories) {
     fs.cpSync(path.join(ROOT, directory), path.join(tmp, directory), { recursive: true });
   }
   fs.mkdirSync(path.join(tmp, 'scripts', 'lib'), { recursive: true });
@@ -36,7 +41,7 @@ function runValidator(tmp, extraArgs = []) {
   return { status: result.status, out: `${result.stdout || ''}${result.stderr || ''}` };
 }
 
-function agentFrontmatter(fields) {
+function agentFrontmatter(fields, body = 'body') {
   return [
     '---',
     'name: architect',
@@ -45,10 +50,99 @@ function agentFrontmatter(fields) {
     'tools: Read',
     ...Object.entries(fields).map(([key, value]) => `${key}: ${value}`),
     '---',
-    'body',
+    body,
     '',
   ].join('\n');
 }
+
+test('a verdict line with an explicit first-line placement passes', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, [
+      'The Verdict line must be the first line of the reply.',
+      '',
+      '```text',
+      'Verdict: PASS | WARNING | FAIL',
+      '```',
+    ].join('\n')));
+    const result = runValidator(tmp);
+    assert.strictEqual(result.status, 0, result.out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a verdict line without a first-line placement fails and names the agent', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, [
+      'Return a concise review.',
+      '',
+      '```text',
+      'Verdict: PASS | WARNING | FAIL',
+      '```',
+    ].join('\n')));
+    const result = runValidator(tmp);
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /agents\/architect\.md.*Verdict.*first line/i);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a placement phrase inside a fenced example does not satisfy the rule', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, [
+      '```markdown',
+      'The Verdict line must be the first line of the reply.',
+      'Verdict: PASS | WARNING | FAIL',
+      '```',
+    ].join('\n')));
+    const result = runValidator(tmp);
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /agents\/architect\.md.*Verdict.*first line/i);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('an injected verdict-placement exemption skips that agent', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, '```text\nVerdict: PASS\n```'));
+    assert.deepStrictEqual(
+      collectVerdictPlacementErrors(tmp, { exemptions: { architect: 'fixture exemption' } }),
+      [],
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('an agent without a verdict line is not subject to placement validation', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeAgent(tmp, agentFrontmatter({}, 'No verdict is required for this role.'));
+    const result = runValidator(tmp);
+    assert.strictEqual(result.status, 0, result.out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('verdict placement validation includes module agents', () => {
+  const tmp = makeTempRepo();
+  try {
+    const moduleAgent = path.join(tmp, 'modules', 'library-author', 'agents', 'polyfill-reviewer.md');
+    fs.writeFileSync(moduleAgent, agentFrontmatter({}, '```text\nVerdict: PASS\n```'));
+    const errors = collectVerdictPlacementErrors(tmp);
+    assert.ok(errors.some((error) => error.includes('modules/library-author/agents/polyfill-reviewer.md')),
+      errors.join('\n'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
 
 test('agent frontmatter with an embedded --- delimiter fails the validator', () => {
   const tmp = makeTempRepo();
@@ -276,6 +370,149 @@ test('explicitly empty optional fields fail only in strict mode', () => {
     assert.match(result.out, /missing\/empty 'effort'/);
     const strictResult = runValidator(tmp, ['--strict']);
     assert.strictEqual(strictResult.status, 1, strictResult.out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('trap-sheet reachability passes on a real repository copy with agent-traps', () => {
+  const tmp = makeTempRepo({ includeTraps: true });
+  try {
+    const result = runValidator(tmp, ['--strict']);
+    assert.strictEqual(result.status, 0, result.out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('trap-sheet reachability passes when agent-traps directory is absent', () => {
+  const tmp = makeTempRepo({ includeTraps: false });
+  try {
+    assert.strictEqual(fs.existsSync(path.join(tmp, 'agent-traps')), false);
+    const result = runValidator(tmp, ['--strict']);
+    assert.strictEqual(result.status, 0, result.out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('trap-sheet reachability fails when the yii-1.1 row is deleted from the loader map', () => {
+  const tmp = makeTempRepo({ includeTraps: true });
+  try {
+    const loaderPath = path.join(tmp, 'agent-traps', '_common', 'trap-sheet-loader.md');
+    const updated = fs.readFileSync(loaderPath, 'utf8')
+      .split('\n')
+      .filter((line) => !line.includes('yii-1.1'))
+      .join('\n');
+    fs.writeFileSync(loaderPath, updated);
+    const result = runValidator(tmp, ['--strict']);
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /yii-1\.1.*yii/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('trap-sheet reachability fails for an unknown module id in the loader map', () => {
+  const tmp = makeTempRepo({ includeTraps: true });
+  try {
+    const loaderPath = path.join(tmp, 'agent-traps', '_common', 'trap-sheet-loader.md');
+    fs.appendFileSync(loaderPath, '\n| `nonexistent-mod` | `php` |\n');
+    const result = runValidator(tmp, ['--strict']);
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /unknown module id 'nonexistent-mod'/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('trap-sheet reachability fails for a sheet id with no matching file', () => {
+  const tmp = makeTempRepo({ includeTraps: true });
+  try {
+    const loaderPath = path.join(tmp, 'agent-traps', '_common', 'trap-sheet-loader.md');
+    fs.appendFileSync(loaderPath, '\n| `js` | `no-such-sheet` |\n');
+    const result = runValidator(tmp, ['--strict']);
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /sheet id 'no-such-sheet'.*has no agent-traps\/\*\/no-such-sheet\.md/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('trap-sheet reachability fails when a role directory has no calling agent file', () => {
+  const tmp = makeTempRepo({ includeTraps: true });
+  try {
+    const ghostDir = path.join(tmp, 'agent-traps', 'ghost-role');
+    fs.mkdirSync(ghostDir, { recursive: true });
+    fs.writeFileSync(path.join(ghostDir, 'php.md'), '# Ghost\n');
+    const result = runValidator(tmp, ['--strict']);
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /agent-traps\/ghost-role\/.*missing calling agent file agents\/ghost-role\.md/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('trap-sheet reachability fails for a sheet with an unmapped stem and no direct path mention', () => {
+  const tmp = makeTempRepo({ includeTraps: true });
+  try {
+    fs.writeFileSync(path.join(tmp, 'agent-traps', 'architect', 'cobol.md'), '# COBOL\n');
+    const result = runValidator(tmp, ['--strict']);
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /agent-traps\/architect\/cobol\.md.*unreachable trap sheet/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('trap-sheet reachability enforces inventory exemptions and flags missing or stale exemptions', () => {
+  assert.deepStrictEqual(
+    Object.keys(INVENTORY_EXEMPTIONS).sort(),
+    ['performance-analyzer', 'silent-failure-hunter'],
+  );
+  const tmp = makeTempRepo({ includeTraps: true });
+  try {
+    const reduced = { 'silent-failure-hunter': INVENTORY_EXEMPTIONS['silent-failure-hunter'] };
+    const missingErrors = collectTrapSheetErrors(tmp, { exemptions: reduced });
+    assert.ok(
+      missingErrors.some((msg) => msg.includes('agent-traps/performance-analyzer/yii.md')),
+      `expected missing-exemption error for performance-analyzer/yii.md, got: ${missingErrors.join('\n')}`,
+    );
+
+    const invPath = path.join(tmp, 'manifests', 'distribution-inventory.json');
+    const inv = JSON.parse(fs.readFileSync(invPath, 'utf8'));
+    inv.supporting_assets.push({
+      id: 'codex-supporting-agent-traps-performance-analyzer-yii-md',
+      source: 'agent-traps/performance-analyzer/yii.md',
+      destination: 'dhpk/agent-traps/performance-analyzer/yii.md',
+    });
+    fs.writeFileSync(invPath, JSON.stringify(inv, null, 2));
+    const staleErrors = collectTrapSheetErrors(tmp);
+    assert.ok(
+      staleErrors.some((msg) => msg.includes('performance-analyzer') && msg.includes('remove stale exemption')),
+      `expected stale-exemption error, got: ${staleErrors.join('\n')}`,
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('trap-sheet reachability rejects malformed map rows, missing loader, and invalid manifest JSON', () => {
+  const tmp = makeTempRepo({ includeTraps: true });
+  try {
+    const loaderPath = path.join(tmp, 'agent-traps', '_common', 'trap-sheet-loader.md');
+    fs.appendFileSync(loaderPath, '\n| `js` |\n| `vue-2` | |\n');
+    let errors = collectTrapSheetErrors(tmp);
+    assert.ok(errors.some((msg) => msg.includes('expected 2 cells')), errors.join('\n'));
+    assert.ok(errors.some((msg) => msg.includes('empty sheet ids')), errors.join('\n'));
+
+    fs.rmSync(loaderPath);
+    errors = collectTrapSheetErrors(tmp);
+    assert.ok(errors.some((msg) => msg.includes('agent-traps/_common/trap-sheet-loader.md')), errors.join('\n'));
+
+    fs.writeFileSync(path.join(tmp, 'manifests', 'module-catalog.json'), '{not-json');
+    errors = collectTrapSheetErrors(tmp);
+    assert.ok(errors.some((msg) => msg.includes('manifests/module-catalog.json') && msg.includes('invalid JSON')), errors.join('\n'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -18,9 +18,7 @@ Keep the review local and report findings in the current session.
 
 ## Process
 
-1. **Detect stack** (once per invocation). Use Read and Glob to inspect project files:
-   Composer PHP requirements and PHP framework dependencies, Node engine requirements and JavaScript dependencies,
-   Swift project or package files, and declared project modules.
+1. **Detect stack** once per invocation by following the Stack trap sheet section below, then reuse that result. Use Read and Glob to inspect project files.
 2. **Pin scope.** Use the changed-file scope supplied by the orchestrator and the
    reviewer rules in `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md`; audit the
    uncommitted working tree (`git diff --staged` + `git diff HEAD`). Only if BOTH fallback diffs are

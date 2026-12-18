@@ -27,7 +27,7 @@ Use this skill to work on generic Yii 1.x backend tasks in legacy PHP 5.6 enviro
 - Never leave business rules, validation rules, or SQL-heavy orchestration in a Controller when a Service, Domain object, or Repository boundary would make the change clearer.
 - Never trust mass assignment, request filters, sorting input, table names, or column names without scenario checks or allow-list validation.
 - Never concatenate untrusted input into SQL, and never assume `queryRow()` or `queryScalar()` returns `null` on no result.
-- Never use `strcmp()` to verify MySQL string ordering under `utf8_unicode_ci`; use `strcasecmp()` for ordering assertions.
+- Never use `strcmp()` to verify MySQL string ordering under `utf8_unicode_ci`; use `strcasecmp()` only when asserting ASCII identifier ordering under `utf8_unicode_ci` (use collation-aware sorting for non-ASCII strings).
 - Never pretend a risky legacy path is covered when it is not. Write a characterization test, isolate a smaller seam, or call out the coverage gap explicitly.
 
 ## Workflow

@@ -15,12 +15,7 @@ Final quality gate for a completed implementation wave and its source snapshot. 
 
 ## Process
 
-1. **Detect stack** (run once at start, cache result for this invocation):
-   - PHP: `cat composer.json 2>/dev/null | grep -oE '"php":[[:space:]]*"[^"]+"'` — captures the floor.
-   - JS/TS: `cat package.json 2>/dev/null | grep -oE '"engines":[[:space:]]*\{[^}]*\}'`.
-   - Frameworks: presence of `require.laravel/*`, `require.yiisoft/*`, `dependencies.next`, `dependencies.react`, etc.
-   - Swift/iOS: `ls *.xcodeproj *.xcworkspace **/Package.swift 2>/dev/null` — presence ⇒ load the `swift` trap sheet.
-   - Active dhpk modules: `printf '%s' "${DHPK_ACTIVE_MODULES:-}"` — feeds the trap-sheet loader below.
+1. **Detect stack** once per invocation by following the Stack trap sheet section below, then reuse that result. Use Read and Glob to inspect project files.
 2. **Pin scope.** Use the changed-file scope supplied by the orchestrator and the
    reviewer rules in `${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/rules/execution-policy.md`; audit the
    uncommitted working tree (`git diff --staged` + `git diff HEAD`). Only if BOTH fallback diffs are

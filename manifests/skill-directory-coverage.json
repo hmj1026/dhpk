@@ -126,6 +126,7 @@
         "references/progression-tables.md",
         "references/projects-generic.md",
         "references/projects-index.md",
+        "references/reference-load-map.md",
         "references/route-result.schema.json",
         "references/route-table.json",
         "references/script-operations.md",
@@ -537,6 +538,7 @@
       "references": [
         "agents/openai.yaml",
         "references/collector.md",
+        "references/commit-message-format.md",
         "references/manual-procedure.md"
       ],
       "executable_entries": [
@@ -555,7 +557,8 @@
         "agents/openai.yaml",
         "references/classification.md",
         "references/intake-modes.md",
-        "references/report-template.md"
+        "references/report-template.md",
+        "references/verdict-assessment.md"
       ],
       "executable_entries": [],
       "host_capabilities": []
@@ -1013,6 +1016,13 @@
             "js-status-local-classification",
             "js-status-missing-directory"
           ]
+        },
+        {
+          "path": "scripts/legacy-globals.js",
+          "fixture_ids": [
+            "js-legacy-globals-sync",
+            "js-legacy-globals-unavailable"
+          ]
         }
       ],
       "host_capabilities": []
@@ -1028,8 +1038,6 @@
         "references/agent-extracts/tdd-code-templates.md",
         "references/feature-catalog.md",
         "references/laravel-projects.md",
-        "references/laravel-v10.md",
-        "references/laravel-v11-v12.md",
         "references/laravel-version-checks.md",
         "references/php56-legacy.md",
         "references/phpunit57-php56-legacy.md",

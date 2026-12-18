@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## 0.100.0 — 2026-12-18 — Agent Brief path checker, legacy globals sync check, and skill and agent guidance slimming
+
+- **feat(agents)** — Agent validation now checks that declared verdicts are placed first in the reply.
+- **feat(deploy-list)** — Add self-contained --help output for deploy-list and remove duplicated CLI guidance from its skill instructions.
+- **feat(skills)** — Add a read-only check that compares ESLint legacy globals with ambient declarations.
+- **feat(maintainer)** — Reject absolute home-directory paths in Agent Brief action fields so a brief stays runnable from any checkout.
+- **fix(agents)** — doc-updater delegates the authority map to doc-maintain's canonical owners table with corrected flow-guide route paths.
+- **fix(agent-traps)** — Gate iOS security-reviewer PHI and PDPA trap rows behind a health-data trigger so non-health apps are not failed for missing PHI controls.
+- **fix(skills)** — Align PHP/Yii skill reference wording for `strcasecmp`, dependency-seam fakes, and the code-reviewer Yii trap SQL-injection route.
+- **fix(skills)** — repo-verify states evidence-snapshot reuse inline instead of linking to GitHub.
+- **refactor(agents)** — Simplify seven agent instructions by removing repeated rules while keeping their unique guidance in the canonical sections.
+- **refactor(agent-traps)** — Build-resolver skeleton stop conditions now point at execution-policy-kernel Loop limits instead of restating the Anti-Loop report contract.
+- **refactor(agents)** — Share CLI backend and dispatch contract rules across native CLI agents.
+- **refactor(flow-drive)** — Remove dhpk delivery-gate `HEAD:` requirement from chained verification steps in the flow-drive skill.
+- **refactor(flow-guide)** — Trimmed implementation dispatch guidance to point to its owning code and policy contracts.
+- **refactor(skills)** — Internal change-verdict skill prose consolidates read-only authority into one section.
+- **refactor(skills)** — Compress Laravel major reference files to version-floor bullets and upgrade-trap deltas without changing routed guidance.
+- **refactor(skills)** — Fold overlapping Laravel 10 and 11-12 PHP skill references into laravel-version-checks and point 7-4 mixed-floor 8.x rules at feature-catalog.
+- **refactor(skills)** — Shorten Swift reference docs by dropping full NoteStore and ProfileLoader listings while keeping trap guidance and minimal snippets.
+- **refactor(python)** — Python static-check reference now includes a copy-paste Ruff `select` block aligned with language.md rules.
+- **refactor(rules)** — Deduplicate shared workflow rules and point maintainers to their owning guidance.
+- **refactor(skills)** — Slim flow-guide SKILL.md by pointing route and host contracts at their code owners and moving the per-action reference load map into a shipped reference file.
+- **refactor(skills)** — Move git-smart-commit fallback commit-message format to a shipped reference and slim SKILL.md.
+- **refactor(skills)** — Moved issue-analyze verdict rubric and investigation tool table into references/verdict-assessment.md to slim SKILL.md.
+- **refactor(swift)** — Shipped SwiftLint config now pins all four force-operator rules to error and the swift language reference defers to them.
+- **refactor(vue-2-notes)** — Trim the vue-2-notes skill to reactivity caveats and cite eslint-plugin-vue rules for Options API patterns removed from the body.
+- **ci(ci)** — Check agents/INDEX.md table rows against on-disk agent files and require each Model cell to start with that agent's frontmatter model.
+- **ci(ci)** — Fail CI when a skill reference Markdown file is not mentioned by other harness Markdown.
+- **ci(ci)** — Validate section pointers after Markdown paths against headings in the referenced file.
+- **ci(ci)** — Fail `catalog.js --check` when `skills/INDEX.md` drifts from `manifests/distribution-inventory.json` or links to missing `SKILL.md` files.
+- **ci(ci)** — Validate trap-sheet reachability and inventory coverage in validate-agents, and add the module-id to sheet-id map to trap-sheet-loader.
+
 ## 0.99.0 — 2026-12-18 — Explicit-user-request skill guards, extended writer roles, and a 10 s per-file test duration budget
 
 - **feat(claude)** — Enforce explicit-user-request description and opening-body guards in `reduceSkillFrontmatter` when stripping `disable-model-invocation: true`, add the canonical guard phrases to `create-pr`, `flow-drive`, `git-worktree`, and `lesson-learn`, and replace the live Markdown read in `tests/claude-directory-reduction.test.js` with fixture tests.

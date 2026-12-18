@@ -6,7 +6,8 @@
       "agents/openai.yaml",
       "references/classification.md",
       "references/intake-modes.md",
-      "references/report-template.md"
+      "references/report-template.md",
+      "references/verdict-assessment.md"
     ],
     "executable_entries": [],
     "host_capabilities": []

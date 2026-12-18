@@ -14,9 +14,11 @@ const {
   checkInstallerTestClassification,
   checkModelTierTable,
   checkNumberedRuleReferences,
+  checkSectionPointers,
   checkHelpClaims,
   validateCommitMessage,
   validateRepo,
+  validateRepoAsync,
 } =require('../scripts/ci/validate-agent-guidance');
 
 const ROOT = path.join(__dirname, '..');
@@ -193,6 +195,131 @@ test('numbered rule cross-references to a rule file fail and name the fix', () =
   }
 });
 
+test('section pointers match existing headings and ignore prose, fenced code, and out-of-scope files', () => {
+  const tmp = makeTempRepo({
+    'rules/target.md': [
+      '# Anti-loop & verification ceilings',
+      '# Existing `literal` *heading*',
+      '# API [x].* compatibility',
+      '',
+    ].join('\n'),
+    'skills/example/SKILL.md': [
+      '# Skill Home',
+      '`../../rules/target.md` §API [x].*',
+      '`../../rules/target.md` §Anti-loop & verification',
+      '`../../rules/target.md` §Existing literal heading',
+      'PDPA §15 is not a file pointer.',
+      '```md',
+      '`missing.md` §No heading in a fenced example.',
+      '```',
+      '',
+    ].join('\n'),
+    'skills/example/references/guide.md': '`SKILL.md` §Skill Home\n',
+    'docs/history.md': '`missing.md` §Historical pointer is out of scope.\n',
+    'skills/example/comment.sh': '`missing.md` §Shell comments are out of scope.\n',
+  });
+  try {
+    assert.deepStrictEqual(checkSectionPointers(tmp), []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('section pointers support link, quoted, root-prefixed, wrapped, and continued forms', () => {
+  const pointers = [
+    '[target.md](../../rules/target.md) §Existing Heading',
+    '`../../rules/target.md` § "Quoted Heading"',
+    '`${CLAUDE_PLUGIN_ROOT}/rules/target.md` §Plugin Heading',
+    '`@/rules/target.md` §Existing Heading',
+    '`../../rules/target.md` §API [x].*',
+    '`../../rules/target.md` §Existing Heading and §Second Heading',
+    '`../../rules/target.md`',
+    '§Wrapped Heading',
+  ];
+  const withHeadings = makeTempRepo({
+    'rules/target.md': '# Existing Heading\n# Quoted Heading\n# Plugin Heading\n# Second Heading\n# Wrapped Heading\n# API [x].* compatibility\n',
+    'skills/example/guide.md': `${pointers.join('\n')}\n`,
+  });
+  try {
+    assert.deepStrictEqual(checkSectionPointers(withHeadings), []);
+  } finally {
+    fs.rmSync(withHeadings, { recursive: true, force: true });
+  }
+
+  const withoutHeadings = makeTempRepo({
+    'rules/target.md': '# Different Heading\n',
+    'skills/example/guide.md': `${pointers.join('\n')}\n`,
+  });
+  try {
+    const errors = checkSectionPointers(withoutHeadings);
+    assert.strictEqual(errors.length, 8, errors.join('\n'));
+    assert.ok(errors.some((error) => error.startsWith('skills/example/guide.md:8:')));
+    assert.ok(errors.every((error) => error.includes('rules/target.md')));
+  } finally {
+    fs.rmSync(withoutHeadings, { recursive: true, force: true });
+  }
+});
+
+test('section pointer text is compared as literal text, not as a pattern', () => {
+  const tmp = makeTempRepo({
+    'rules/literal.md': '# API x anything\n',
+    'skills/example/guide.md': '`../../rules/literal.md` §API [x].*\n',
+  });
+  try {
+    const errors = checkSectionPointers(tmp);
+    assert.strictEqual(errors.length, 1, errors.join('\n'));
+    assert.ok(errors[0].includes("section pointer '§API [x].*'"));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('section pointers report missing, headingless, empty, and outside-root targets', () => {
+  const tmp = makeTempRepo({
+    'rules/empty.md': 'No headings here.\n',
+    'skills/example/guide.md': [
+      '`../../missing.md` §Missing target',
+      '`../../rules/empty.md` §Missing heading',
+      '`../../rules/empty.md` §',
+      '`../../outside.md` §Outside target',
+      '`.claude/rules/private.md` §Consumer-only path',
+      'PDPA §15',
+    ].join('\n'),
+  });
+  try {
+    const errors = checkSectionPointers(tmp);
+    assert.strictEqual(errors.length, 4, errors.join('\n'));
+    assert.ok(errors.some((error) => error.startsWith('skills/example/guide.md:1:') && error.includes('missing.md')));
+    assert.ok(errors.some((error) => error.startsWith('skills/example/guide.md:2:') && error.includes('rules/empty.md')));
+    assert.ok(errors.some((error) => error.startsWith('skills/example/guide.md:3:') && error.includes("section pointer '§'")));
+    assert.ok(errors.some((error) => error.startsWith('skills/example/guide.md:4:') && error.includes('outside.md')));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('section pointer scanning tolerates absent directories and reports unreadable Markdown paths', () => {
+  const empty = makeTempRepo();
+  try {
+    assert.deepStrictEqual(checkSectionPointers(empty), []);
+  } finally {
+    fs.rmSync(empty, { recursive: true, force: true });
+  }
+
+  const tmp = makeTempRepo({ 'skills/example/guide.md': '`target.md` §Heading\n' });
+  try {
+    const cache = {
+      list: (dir) => fs.readdirSync(dir, { withFileTypes: true }),
+      read: () => { throw new Error('EACCES'); },
+    };
+    const errors = checkSectionPointers(tmp, cache);
+    assert.strictEqual(errors.length, 1, errors.join('\n'));
+    assert.ok(errors[0].includes('skills/example/guide.md'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('doc claiming --help for a script whose --help exits non-zero fails; a working --help passes', () => {
   const tmp = makeTempRepo({
     'scripts/bad.js': "console.error('BLOCKED: unknown argument'); process.exitCode = 2;\n",
@@ -224,6 +351,22 @@ test('validateRepo includes the tier, numbered-reference, and help-claim checks'
     const { errors } = validateRepo(tmp);
     assert.ok(errors.some((error) => /code-reviewer/.test(error)), errors.join('\n'));
     assert.ok(errors.some((error) => /model-economics rule 3/.test(error)), errors.join('\n'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('validateRepo and validateRepoAsync include section-pointer errors', async () => {
+  const tmp = makeTempRepo({
+    'AGENTS.md': '# Root\n',
+    'rules/section.md': '# Existing heading\n',
+    'skills/c/guide.md': '`../../rules/section.md` §Missing heading\n',
+  }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']]);
+  try {
+    const { errors } = validateRepo(tmp);
+    assert.ok(errors.some((error) => /section pointer '§Missing heading'/.test(error)), errors.join('\n'));
+    const asyncErrors = (await validateRepoAsync(tmp)).errors;
+    assert.ok(asyncErrors.some((error) => /section pointer '§Missing heading'/.test(error)), asyncErrors.join('\n'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

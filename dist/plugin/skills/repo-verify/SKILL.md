@@ -35,9 +35,10 @@ applicable runner is available, use the non-Node/manifest fallback and stage rul
 [`references/workflow.md`](references/workflow.md); unsupported manifests are
 terminal failures.
 
-For evidence applicability and reuse, follow the kernel's
-[Evidence snapshots](https://github.com/hmj1026/dhpk/blob/main/rules/execution-policy-kernel.md#evidence-snapshots)
-rule.
+A verification result applies only to the snapshot it ran on; any edit after
+the run invalidates that result for the touched scope. Reuse a valid result for
+untouched scope on the same snapshot, and treat the uncommitted working tree as
+part of the snapshot.
 
 ## When NOT to Use
 

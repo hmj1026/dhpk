@@ -48,6 +48,10 @@ _Avoid_: Full consult, default consult
 The preferred **Target Agent**, **Model**, and Effort for one Role on one current **Host**, followed by an explicitly ordered fallback list when the preferred choice is unavailable before side effects.
 _Avoid_: Global default, first catalog entry
 
+**Model Floor**:
+The lowest **Model** tier that one Role may be dispatched on; a dispatch below it is refused rather than run. Only some Roles have one; a Role without a Model Floor may run on any tier.
+_Avoid_: model minimum, tier gate
+
 **Host Adapter**:
 A generated integration that renders the canonical distribution for one **Host** without owning a second skill catalog.
 _Avoid_: Independent package, reverse-sync source
@@ -158,6 +162,10 @@ _Avoid_: Generated copies, shared content across different Hosts, same-name coll
 **Self-Contained Skill**:
 A Skill whose required code and bundled resources are contained in its canonical directory and remain usable when that directory is relocated, given its declared external tools and **Host** capabilities. Self-containment is independent of which Hosts the Skill supports.
 _Avoid_: Dependency-free skill, packaged-only completeness, cross-Host support
+
+**Managed Copy**:
+A byte-identical copy of one canonical file, placed inside a **Self-Contained Skill** so the Skill never reads outside its directory, registered as a copy of its source and checked to stay identical. It is legitimate duplication: removing it breaks self-containment. Text that two Skills merely keep in sync by hand is not a Managed Copy.
+_Avoid_: mirror, duplicate, vendored file
 
 **Host-Bound Skill**:
 A Skill whose functionality requires capabilities specific to a declared **Host**. A Host-Bound Skill can also be a **Self-Contained Skill**.
@@ -305,6 +313,10 @@ One independent question a review answers about a change, such as Standards (doe
 The angles of a **Simplification Pass** (Reuse, Simplification, Efficiency, Altitude) are not Review Axes.
 _Avoid_: review dimension, review angle
 
+**Review Verdict**:
+The overall judgment a reviewing or verifying agent returns on the first line of its reply, so a reader or a gate can act on it without parsing the findings. Its vocabulary depends on the agent, such as approve, warning or block. It is distinct from a **Credential Verdict** or a **Git Verdict**, which judge one command rather than a change or a plan.
+_Avoid_: review result, terminal verdict
+
 **Guard Review**:
 A **Review Axis** for changes to any **Pre-Exec Guard** that checks only cross-guard regressions against the base branch and real-session false blocks, never hunting **Constructed Bypasses**.
 _Avoid_: adversarial bypass hunt, security-reviewer guard audit
@@ -320,6 +332,10 @@ _Avoid_: handoff, compaction
 **Enforcement Level**:
 One of four ordered prevention tiers for a recurring mistake, from strongest to weakest: architecture (`L1`), types/lint/CI (`L2`), behavior test (`L3`), and rule or doc (`L4`).
 _Avoid_: fix priority, severity tier, guardrail level
+
+**Ratchet**:
+A committed baseline that a check lets move only toward improvement: a result worse than the baseline fails, and a result better than it fails until the baseline is lowered or its entry deleted, so tolerated debt only shrinks. Each entry carries the reason it is tolerated.
+_Avoid_: allowlist (when the entries may grow), budget, grandfather list
 
 **Repeat-Mistake Rule**:
 An entry in a repository's agent instruction table pairing a recurring mistake rule with what enforces it; a repeated violation escalates the rule to a higher **Enforcement Level**, and a rule whose mistake can no longer happen is dropped.

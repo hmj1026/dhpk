@@ -20,8 +20,9 @@ When a leaf introduces a new global, **all three lists must update together**
    adds value).
 
 A leaf PR that misses any of the three surfaces later as `no-undef` or
-TS2304. CI catches drift after the fact; reviewers should still verify
-three-way sync proactively.
+TS2304. CI catches drift after the fact. Run
+`node <skill-dir>/scripts/legacy-globals.js --eslint eslint.config.js --ambient <frontend-root>/<project>-ambient.d.ts`
+to compare the ESLint and ambient lists; `jsdoc-globals.js` is outside this check.
 
 ## `// @ts-check` progressive strategy
 

@@ -32,96 +32,16 @@ Tokens, passwords, and keys belong in the platform's secure storage under its ac
 Check the consumer's Swift language mode, default isolation, and Foundation availability before compiling this example.
 
 ```swift
-import Foundation
-
-struct NoteID: Hashable, Codable, Sendable { let raw: UUID }
-
-struct Note: Codable, Sendable {
-    let id: NoteID
-    var title: String
-}
-
-enum NoteStoreError: Error {
-    case duplicateID(NoteID)
-    case notFound(NoteID)
-    case corrupt(any Error)
-    case unreadable(any Error)
-    case writeFailed(any Error)
-}
-
-actor NoteStore {
-    private let fileURL: URL
-    private var cache: [NoteID: Note] = [:]
-    private var isLoaded = false
-
-    init(fileURL: URL) { self.fileURL = fileURL }
-
-    func all() throws -> [Note] {
-        try loadIfNeeded()
-        return cache.values.sorted { $0.id.raw.uuidString < $1.id.raw.uuidString }
+// Synchronous on purpose: no await between staging, writing, and publishing.
+private func commit(_ candidate: [NoteID: Note]) throws {
+    do {
+        let ordered = candidate.values.sorted { $0.id.raw.uuidString < $1.id.raw.uuidString }
+        let data = try JSONEncoder().encode(ordered)
+        try data.write(to: fileURL, options: .atomic)
+    } catch {
+        throw NoteStoreError.writeFailed(error) // cache keeps last good state
     }
-
-    func insert(_ note: Note) throws {
-        try loadIfNeeded()
-        guard cache[note.id] == nil else { throw NoteStoreError.duplicateID(note.id) }
-        try commit(cache.merging([note.id: note]) { old, _ in old })
-    }
-
-    func remove(_ id: NoteID) throws {
-        try loadIfNeeded()
-        guard cache[id] != nil else { throw NoteStoreError.notFound(id) }
-        try commit(cache.filter { $0.key != id })
-    }
-
-    private func loadIfNeeded() throws {
-        guard !isLoaded else { return }
-        let bytes: Data
-        do { bytes = try Data(contentsOf: fileURL) }
-        catch {
-            let failure = error as NSError
-            guard failure.domain == NSCocoaErrorDomain,
-                  failure.code == CocoaError.fileReadNoSuchFile.rawValue else {
-                throw NoteStoreError.unreadable(error)
-            }
-            isLoaded = true // policy: confirmed missing file means empty store
-            return
-        }
-        let decoded: [Note]
-        do { decoded = try JSONDecoder().decode([Note].self, from: bytes) }
-        catch { throw NoteStoreError.corrupt(error) } // file left untouched
-        var index: [NoteID: Note] = [:]
-        for note in decoded {
-            guard index[note.id] == nil else { throw NoteStoreError.duplicateID(note.id) }
-            index[note.id] = note
-        }
-        cache = index
-        isLoaded = true
-    }
-
-    // Synchronous on purpose: no await between staging, writing, and publishing.
-    private func commit(_ candidate: [NoteID: Note]) throws {
-        do {
-            let ordered = candidate.values.sorted { $0.id.raw.uuidString < $1.id.raw.uuidString }
-            let data = try JSONEncoder().encode(ordered)
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            throw NoteStoreError.writeFailed(error) // cache keeps last good state
-        }
-        cache = candidate
-    }
-}
-
-@MainActor
-final class NotesScreenModel {
-    private let store: NoteStore
-    private(set) var notes: [Note] = []
-    private(set) var lastError: (any Error)?
-
-    init(store: NoteStore) { self.store = store }
-
-    func refresh() async {
-        do { notes = try await store.all() } catch { lastError = error }
-    }
+    cache = candidate
 }
 ```
 

@@ -37,7 +37,7 @@ feature decision. Yii framework behavior and framework-security tasks belong to
 | PHP 8.x feature/minimum-version decision | [8.x](references/8-x.md), selected section of [feature catalog](references/feature-catalog.md) |
 | Static analysis/style setup | [static checks](references/static-checks.md) |
 | Generic test design | [test quality](references/testing-quality.md) |
-| Resolved Laravel application (or use the `laravel` skill) | [laravel projects](references/laravel-projects.md), [version checks](references/laravel-version-checks.md); [Laravel 10](references/laravel-v10.md) or [Laravel 11/12](references/laravel-v11-v12.md) only after exact major evidence |
+| Resolved Laravel application (or use the `laravel` skill) | [laravel projects](references/laravel-projects.md), [version checks](references/laravel-version-checks.md) |
 
 All named resources above live in `references/`. Local framework examples are
 starting points, not a substitute for the actual installed major and test

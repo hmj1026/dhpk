@@ -40,7 +40,7 @@
     "skills/flow-guide/references/execution-bundle/rules/anti-rationalization.md": {
       "skill_id": "flow-guide",
       "source": "rules/anti-rationalization.md",
-      "sha256": "sha256:528dcd31de0f7671350e89495a66d309cdf25c50a90c9c82c04d33f838965835",
+      "sha256": "sha256:845e530d36bea62fcca73513b0e35b96ebb83e78591a262edc5d2bc2eb96bc63",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/execution-policy-kernel.md": {
@@ -52,13 +52,13 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy.md",
-      "sha256": "sha256:a0a877bfe4872ea58a4f32cc7f46647f7c7bcf8125b0eeb0be1d43b18eb90aff",
+      "sha256": "sha256:248ceda0d022a89ee80f542f5a25157592e69149abe5d7cd3f0db3bb55378b85",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {
       "skill_id": "flow-guide",
       "source": "rules/model-economics.md",
-      "sha256": "sha256:58a094556f884ee9f85823db104e34af6ab9034c84903784533383ed94e310ee",
+      "sha256": "sha256:65e8e0b1327dd79ee22246d87a50d38c82a343719a08084ea79b745187dbbed9",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/tool-routing.md": {
@@ -124,7 +124,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/implementation-dispatch.md",
-      "sha256": "sha256:3b900cb0bd0d2e69b8d53fa1c1986e96c36744e0162f28e428a4f288e93e3402",
+      "sha256": "sha256:4e1e3c4d012f066fb947ea44eb7cc36da0fb7e6b3d2ca42050579e8a74c26d33",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md": {
@@ -232,7 +232,7 @@
     "skills/swift/references/actor-persistence.md": {
       "skill_id": "swift",
       "source": "modules/ios-platform/references/actor-persistence.md",
-      "sha256": "sha256:8b4efa741a95cfdd1f3fad3bbd1b5aa27b6afda5ae10897af767086456901711",
+      "sha256": "sha256:5f1588e4adea4d17d9b541c64741fbeb70cbba24a86809db06f39b996b58ec89",
       "mode": "0644"
     },
     "skills/swift/references/approachable-concurrency.md": {
@@ -316,7 +316,7 @@
     "skills/swift/references/protocol-di-host-testing.md": {
       "skill_id": "swift",
       "source": "modules/swift-testing/references/protocol-di-host-testing.md",
-      "sha256": "sha256:eb3003c291bb292b19b169dc1e5833cc4d1412c22c4311d32f3746a726933ee4",
+      "sha256": "sha256:3b62d9ed5c8a15efcff7da775ecacf0e4d8b8655f098f77f38b7936b2946c2dc",
       "mode": "0644"
     },
     "skills/swift/references/scheme-signing.md": {
@@ -346,7 +346,7 @@
     "skills/swift/references/swiftlint-config.md": {
       "skill_id": "swift",
       "source": "modules/xcode-tooling/references/swiftlint-config.md",
-      "sha256": "sha256:40cc51ec807e1cd9eb72814d463294ab7225a040f2dd3fe1c72ec1105d042c19",
+      "sha256": "sha256:d2d024ac2551a00977a7c825134897a5feb257941efc904bc63241f3e9702605",
       "mode": "0644"
     },
     "skills/swift/references/test-taxonomy.md": {
