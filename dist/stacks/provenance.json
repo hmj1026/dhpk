@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "8eb448f754e57ce6c21a5c6d94a0746aa06bc2b8aa14547f9a177a31bd429d33"
+      "sha256": "d3eb222f774042063186faa93fcdad97005f97cbe29551c43bde56a02bdcbc32"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1223,11 +1223,11 @@
     },
     {
       "path": "skills/php/SKILL.md",
-      "sha256": "cbd9b99f220b3b1f3a351200f70adb2a93e9d0d78cd56fbccb20a5f8725191a8"
+      "sha256": "a95c54c2a8eab281651997ffec36cfbee51fdd1e84dc40825f58490a5e338317"
     },
     {
       "path": "skills/php/references/7-4.md",
-      "sha256": "584964da93a7ac4ceb1abee4c5063b1f998989e5f82362ce9e07d0aa0f431197"
+      "sha256": "f6cf1406869020328fec5d6237e6ba4bfc7a6e0996ea124c6733fd2f5477ecf7"
     },
     {
       "path": "skills/php/references/8-x.md",
@@ -1247,19 +1247,11 @@
     },
     {
       "path": "skills/php/references/laravel-projects.md",
-      "sha256": "a4a46b54b62b04c4b24eb43a71441131058624e6050c697eeb61a581883cd7c9"
-    },
-    {
-      "path": "skills/php/references/laravel-v10.md",
-      "sha256": "85fe81e3becd6cb2c787a5882f6bc658874138af30aade85e7439721512d6a20"
-    },
-    {
-      "path": "skills/php/references/laravel-v11-v12.md",
-      "sha256": "895c83f3c4c07eb9511e52b99b309044d8230e83eeb7cc553540a58273200b84"
+      "sha256": "f073d420ab956305b16d855871526b83b850379b419795d844e1a57d37ff4c6d"
     },
     {
       "path": "skills/php/references/laravel-version-checks.md",
-      "sha256": "05f76154f7f90c7f49dc67ee649c9f89680c301924445f4bf8489b6bac4f8c8b"
+      "sha256": "830b6b4de55e0eb5c1cf83d6fd4d9a44a7ccbea11badad3b8bd7ab132d317790"
     },
     {
       "path": "skills/php/references/php56-legacy.md",
