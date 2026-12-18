@@ -32,7 +32,7 @@
     },
     {
       "path": "agent-traps/_common/trap-sheet-loader.md",
-      "sha256": "f1828cb7de67afde90c6b319c0d367ac473820cd7e5b1d0f53c29dd0f10aaae2"
+      "sha256": "d14a1be0232a5bf8c4cb5951cb166c9da86ae91901695fc2f94227ff398f0e61"
     },
     {
       "path": "agent-traps/build-resolver/python.md",
@@ -188,7 +188,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/trap-sheet-loader.md",
-      "sha256": "56272d0f7b8aaf81bb63e586f86c82552d38a02852e70f1af1a5aca5cbf6e301"
+      "sha256": "fb95dab9d04697db1a8e16e04b06fdfe0311013b222ab566defedade9da02840"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/architect/yii.md",
@@ -404,7 +404,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "3cfd02bfeeb11e4fe72321dce1ebb323952f73d4da204b9ef529ff8fe7a0b3b0"
+      "sha256": "b6d1a7f7401a18ce403de3c3ed98e45c33b52b91d6b1e728d9e0b9fe9d321c8b"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -457,6 +457,10 @@
     {
       "path": "com.anthropic.claude-code/scripts/ci/_lib/report.js",
       "sha256": "17bb283a7309ed1a8de53a9bb3911a10a2e4291379ce0ea2cd02e08eb98d7b00"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/ci/_lib/trap-sheet-check.js",
+      "sha256": "ac583bb56aaa47328fe29d194e0e66c00452efcff100a61c5930e03863b266e9"
     },
     {
       "path": "com.anthropic.claude-code/scripts/claude-duplicate-remediation.js",
@@ -980,7 +984,7 @@
     },
     {
       "path": "com.cursor/agent-traps/_common/trap-sheet-loader.md",
-      "sha256": "634622fb0aa7740b9fe5fcb135ad1e6e455bee8731e8877b7096a515de22e892"
+      "sha256": "67e216437aae9a31ab45c6bacf6bad0ad19c8938bc61ff4130fade97451a893a"
     },
     {
       "path": "com.cursor/agent-traps/build-resolver/python.md",

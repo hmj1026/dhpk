@@ -15,6 +15,7 @@ const path = require('path');
 const { extract, findEmbeddedDelimiters, isEmpty } = require('./_lib/frontmatter');
 const { createReporter } = require('./_lib/report');
 const { collectCodexCoverageErrors, collectCodexRuntimeErrors } = require('./_lib/codex-runtime');
+const { collectTrapSheetErrors } = require('./_lib/trap-sheet-check');
 
 const ROOT = path.join(__dirname, '..', '..');
 const VALID_MODELS = ['haiku', 'sonnet', 'opus', 'fable', 'inherit'];
@@ -125,6 +126,9 @@ for (const error of collectCodexRuntimeErrors(validationRoot)) {
   r.err(error);
 }
 for (const error of collectCodexCoverageErrors(validationRoot)) {
+  r.err(error);
+}
+for (const error of collectTrapSheetErrors(validationRoot)) {
   r.err(error);
 }
 
