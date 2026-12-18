@@ -1080,7 +1080,7 @@
       "sourcePath": "skills/php/SKILL.md",
       "destination": "skills/flow-drive/references/php/SKILL.md",
       "kind": "branch",
-      "sha256": "cbd9b99f220b3b1f3a351200f70adb2a93e9d0d78cd56fbccb20a5f8725191a8"
+      "sha256": "a95c54c2a8eab281651997ffec36cfbee51fdd1e84dc40825f58490a5e338317"
     },
     {
       "skillId": "php",
@@ -1096,7 +1096,7 @@
       "sourcePath": "skills/php/distribution.yaml",
       "destination": "skills/flow-drive/references/php/distribution.yaml",
       "kind": "branch",
-      "sha256": "5c02079dac16b8c732741c598077b7ba67066ca79237d7dc8f3863fe383fb11c"
+      "sha256": "4799fde5624f7300bcae786f3e5aacfad7e74d8c55944c17dd465d9932ce720a"
     },
     {
       "skillId": "php",
@@ -1112,7 +1112,7 @@
       "sourcePath": "skills/php/references/7-4.md",
       "destination": "skills/flow-drive/references/php/references/7-4.md",
       "kind": "branch",
-      "sha256": "584964da93a7ac4ceb1abee4c5063b1f998989e5f82362ce9e07d0aa0f431197"
+      "sha256": "f6cf1406869020328fec5d6237e6ba4bfc7a6e0996ea124c6733fd2f5477ecf7"
     },
     {
       "skillId": "php",
@@ -1152,23 +1152,7 @@
       "sourcePath": "skills/php/references/laravel-projects.md",
       "destination": "skills/flow-drive/references/php/references/laravel-projects.md",
       "kind": "branch",
-      "sha256": "a4a46b54b62b04c4b24eb43a71441131058624e6050c697eeb61a581883cd7c9"
-    },
-    {
-      "skillId": "php",
-      "ownerId": "flow-drive",
-      "sourcePath": "skills/php/references/laravel-v10.md",
-      "destination": "skills/flow-drive/references/php/references/laravel-v10.md",
-      "kind": "branch",
-      "sha256": "85fe81e3becd6cb2c787a5882f6bc658874138af30aade85e7439721512d6a20"
-    },
-    {
-      "skillId": "php",
-      "ownerId": "flow-drive",
-      "sourcePath": "skills/php/references/laravel-v11-v12.md",
-      "destination": "skills/flow-drive/references/php/references/laravel-v11-v12.md",
-      "kind": "branch",
-      "sha256": "895c83f3c4c07eb9511e52b99b309044d8230e83eeb7cc553540a58273200b84"
+      "sha256": "f073d420ab956305b16d855871526b83b850379b419795d844e1a57d37ff4c6d"
     },
     {
       "skillId": "php",
@@ -1176,7 +1160,7 @@
       "sourcePath": "skills/php/references/laravel-version-checks.md",
       "destination": "skills/flow-drive/references/php/references/laravel-version-checks.md",
       "kind": "branch",
-      "sha256": "05f76154f7f90c7f49dc67ee649c9f89680c301924445f4bf8489b6bac4f8c8b"
+      "sha256": "830b6b4de55e0eb5c1cf83d6fd4d9a44a7ccbea11badad3b8bd7ab132d317790"
     },
     {
       "skillId": "php",

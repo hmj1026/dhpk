@@ -6,6 +6,7 @@
 - Version Gate
 - Routing Decision
 - Version-Specific Risk Map
+- Editing Rules
 - Repository Checks Before Editing
 - Skip Rule
 - Official Basis
@@ -36,8 +37,8 @@ Confirm the actual runtime before proposing version-sensitive code:
 
 - If the task is ordinary controller, request, action, service, model, resource, or CRUD work, use `references/laravel-projects.md` and follow repository conventions.
 - If the task touches bootstrapping, middleware, auth, testing infrastructure, providers, or package wiring, treat version confirmation as mandatory.
-- If the resolved major version is `10.x`, load `references/laravel-v10.md`.
-- If the resolved major version is `11.x` or `12.x`, load `references/laravel-v11-v12.md`.
+- If the resolved major version is `10.x`, use the risk map and editing rules below.
+- If the resolved major version is `11.x` or `12.x`, use the risk map and editing rules below.
 - If the version cannot be confirmed, stay inside repository-proven patterns instead of inventing upgrade-specific code.
 
 ## Version-Specific Risk Map
@@ -49,6 +50,20 @@ Confirm the actual runtime before proposing version-sensitive code:
 | Middleware aliases / groups | Check `app/Http/Kernel.php` | Check `bootstrap/app.php` via `withMiddleware(...)` |
 | Exception handling | Check `app/Exceptions/Handler.php` and local overrides | Check `bootstrap/app.php` via `withExceptions(...)` plus local handlers |
 | Routes / health | Check `routes/*.php` and `RouteServiceProvider` | Check `bootstrap/app.php` `withRouting(...)` and `routes/*.php` |
+
+## Editing Rules
+
+**Laravel 10.x**
+
+- Do not propose `withMiddleware(...)` or `withExceptions(...)` unless the repo already has a custom fluent bootstrap.
+- Do not register providers in `bootstrap/providers.php` on Laravel 10.
+- Prefer the repo's installed package version over generic setup examples.
+
+**Laravel 11-12**
+
+- Do not edit `app/Http/Kernel.php` or `config/app.php` for provider registration unless legacy structures remain.
+- Confirm the repo skeleton before health-route, middleware-alias, or exception-hook edits.
+- Treat Laravel 11 like 12 here; verify when a package or starter kit overrides the skeleton.
 
 ## Repository Checks Before Editing
 

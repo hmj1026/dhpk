@@ -43,7 +43,7 @@ Inspect these files before proposing structure changes:
 
 ## Version Validation
 
-After Laravel is confirmed, load `references/laravel-version-checks.md` only for version-sensitive work. Let that file route you to `references/laravel-v10.md` or `references/laravel-v11-v12.md`. Skip version routing for routine Laravel CRUD work that stays within established repository patterns.
+After Laravel is confirmed, load `references/laravel-version-checks.md` only for version-sensitive work. Skip version routing for routine Laravel CRUD work that stays within established repository patterns.
 
 ## Architecture Defaults
 
@@ -123,4 +123,4 @@ final class StoreOrderController
 ## References
 
 - Laravel application structure, HTTP layer, queues, authorization, and testing docs
-- Laravel 10 and Laravel 12 official docs queried through Context7 for version-sensitive routing
+- `references/laravel-version-checks.md` for version-sensitive routing
