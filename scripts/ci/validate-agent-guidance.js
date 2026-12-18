@@ -391,6 +391,257 @@ function checkNumberedRuleReferences(root, cache = readCache()) {
   return errors;
 }
 
+const SECTION_POINTER_DIRS = Object.freeze(['rules', 'skills', 'agents', 'commands', 'agent-traps', 'modules']);
+
+function collectMarkdownFiles(root, relDir, cache, files = [], errors = []) {
+  const absDir = path.join(root, relDir);
+  if (!fs.existsSync(absDir)) return { files, errors };
+  let entries;
+  try {
+    entries = cache.list(absDir);
+  } catch (error) {
+    errors.push(`${relDir}: unable to list Markdown files: ${error.message}`);
+    return { files, errors };
+  }
+  for (const entry of entries) {
+    if (entry.name === 'node_modules' || entry.name === '.git') continue;
+    const rel = `${relDir}/${entry.name}`;
+    if (entry.isDirectory()) {
+      collectMarkdownFiles(root, rel, cache, files, errors);
+    } else if (entry.isFile() && path.extname(entry.name) === '.md') {
+      files.push(rel);
+    }
+  }
+  return { files, errors };
+}
+
+function markdownLinesOutsideFences(markdownText) {
+  const outside = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  for (const line of String(markdownText || '').split(/\r?\n/)) {
+    const marker = line.match(/^\s*(`{3,}|~{3,})/);
+    if (marker) {
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker[1][0];
+        fenceLen = marker[1].length;
+      } else if (marker[1][0] === fenceChar && marker[1].length >= fenceLen && /^\s*(?:`{3,}|~{3,})\s*$/.test(line)) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      outside.push(false);
+    } else {
+      outside.push(!inFence);
+    }
+  }
+  return outside;
+}
+
+function collectSectionHeadings(markdownText) {
+  const headings = [];
+  const lines = String(markdownText || '').split(/\r?\n/);
+  const outside = markdownLinesOutsideFences(markdownText);
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!outside[index]) continue;
+    const match = lines[index].match(/^#{1,6}\s+(.+?)\s*#*$/);
+    if (match) headings.push(match[1]);
+  }
+  return headings;
+}
+
+function sectionPathCandidates(line) {
+  const candidates = [];
+  const occupied = [];
+  const add = (start, end, filePath, linkTarget = null) => {
+    let suffixAt = end;
+    if (linkTarget === null && line[suffixAt] === '`') suffixAt += 1;
+    const suffix = line.slice(suffixAt);
+    const direct = suffix.match(/^ *§/);
+    const wrapped = /^ *$/.test(suffix);
+    if (!direct && !wrapped) return;
+    candidates.push({
+      start,
+      end: suffixAt,
+      filePath,
+      linkTarget,
+      pointerAt: direct ? suffixAt + direct[0].length - 1 : null,
+      wrapped,
+    });
+  };
+
+  for (const match of line.matchAll(/\[([^\]\n]*?\.md)\]\(([^)\n]*)\)/g)) {
+    add(match.index, match.index + match[0].length, match[1], match[2]);
+    occupied.push([match.index, match.index + match[0].length]);
+  }
+  for (const match of line.matchAll(/`([^`\n]+?\.md)`/g)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    if (occupied.some(([left, right]) => start < right && end > left)) continue;
+    add(start, end, match[1]);
+    occupied.push([start, end]);
+  }
+  for (const match of line.matchAll(/[^\s`()[\]<>]+\.md/g)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    if (occupied.some(([left, right]) => start < right && end > left)) continue;
+    if (start > 0 && !/\s/.test(line[start - 1])) continue;
+    add(start, end, match[0]);
+  }
+  return candidates.sort((left, right) => left.start - right.start);
+}
+
+function sectionPointerTexts(line, pointerAt) {
+  const pointers = [];
+  let start = pointerAt + 1;
+  while (start <= line.length) {
+    while (line[start] === ' ') start += 1;
+    let end = line.length;
+    let continuationAt = -1;
+    for (let index = start; index < line.length; index += 1) {
+      if (line.startsWith(' and §', index)) {
+        end = index;
+        continuationAt = index + ' and §'.length - 1;
+        break;
+      }
+      if (line.startsWith(' — ', index)) { end = index; break; }
+      if (line[index] === ';' || line[index] === ',' || line[index] === ')' || line[index] === '`') { end = index; break; }
+      if (line[index] === '.' && (index + 1 === line.length || line[index + 1] === ' ')) { end = index; break; }
+    }
+    const text = line.slice(start, end).trim().replace(/^['"“”‘’]+|['"“”‘’]+$/gu, '').trim();
+    pointers.push({ text, pointerAt });
+    if (continuationAt < 0) break;
+    pointerAt = continuationAt;
+    start = pointerAt + 1;
+  }
+  return pointers;
+}
+
+function normalizeSectionText(text) {
+  return String(text || '').toLowerCase().replace(/[`*_~]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function isWithinDirectory(directory, candidate) {
+  const relative = path.relative(directory, candidate);
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+function sectionTargetCandidates(root, sourceRel, filePath, linkTarget) {
+  const requestedPath = (linkTarget === null ? filePath : linkTarget).trim().replace(/^<|>$/g, '').replace(/[?#].*$/, '');
+  if (requestedPath.startsWith('.claude/') || requestedPath.startsWith('~/') || requestedPath.startsWith('/')) {
+    return { skipped: true, candidates: [] };
+  }
+  const rootRelativePath = requestedPath.replace(/^\$\{[^}]+\}\//, '').replace(/^@/, '').replace(/^\/+/, '');
+  const sourceDir = path.dirname(path.join(root, sourceRel));
+  const candidates = [path.resolve(sourceDir, requestedPath)];
+  candidates.push(path.resolve(root, rootRelativePath));
+  const segments = sourceRel.split('/');
+  if (segments[0] === 'skills' && segments[1] && segments[1] !== '.' && segments[1] !== '..') {
+    candidates.push(path.resolve(root, 'skills', segments[1], rootRelativePath));
+  }
+  return { skipped: false, candidates: [...new Set(candidates)] };
+}
+
+function resolveSectionPointerTarget(root, sourceRel, filePath, linkTarget) {
+  const rootAbs = path.resolve(root);
+  const realRoot = fs.existsSync(rootAbs) ? fs.realpathSync(rootAbs) : rootAbs;
+  const candidates = sectionTargetCandidates(rootAbs, sourceRel, filePath, linkTarget);
+  if (candidates.skipped) return { skipped: true };
+  let displayPath = '';
+  for (const candidate of candidates.candidates) {
+    displayPath = path.relative(rootAbs, candidate) || path.basename(candidate);
+    if (!isWithinDirectory(rootAbs, candidate)) return { outside: true, displayPath };
+    let stat;
+    try {
+      stat = fs.statSync(candidate);
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue;
+      return { unavailable: true, displayPath, error };
+    }
+    if (!stat.isFile()) continue;
+    let actualPath;
+    try {
+      actualPath = fs.realpathSync(candidate);
+    } catch (error) {
+      return { unavailable: true, displayPath, error };
+    }
+    if (!isWithinDirectory(realRoot, actualPath)) {
+      return { outside: true, displayPath: path.relative(realRoot, actualPath) };
+    }
+    return { path: actualPath, displayPath: path.relative(realRoot, actualPath) };
+  }
+  return { missing: true, displayPath };
+}
+
+function checkSectionPointers(root, cache = readCache()) {
+  const errors = [];
+  const files = [];
+  for (const dir of SECTION_POINTER_DIRS) collectMarkdownFiles(root, dir, cache, files, errors);
+  const rootAbs = path.resolve(root);
+  const headingsByPath = new Map();
+  for (const sourceRel of files.sort()) {
+    const sourceAbs = path.join(rootAbs, sourceRel);
+    let content;
+    try {
+      content = cache.read(sourceAbs);
+    } catch (error) {
+      errors.push(`${sourceRel}: unable to read Markdown file: ${error.message}`);
+      continue;
+    }
+    const lines = String(content).split(/\r?\n/);
+    const outside = markdownLinesOutsideFences(content);
+    for (let index = 0; index < lines.length; index += 1) {
+      if (!outside[index]) continue;
+      const candidates = sectionPathCandidates(lines[index]);
+      for (const candidate of candidates) {
+        let pointerAt = candidate.pointerAt;
+        let pointerLine = lines[index];
+        let pointerLineNumber = index + 1;
+        if (candidate.wrapped) {
+          if (index + 1 >= lines.length || !outside[index + 1]) continue;
+          const nextPointer = lines[index + 1].match(/^\s*§/);
+          if (!nextPointer) continue;
+          pointerLine = lines[index + 1];
+          pointerLineNumber = index + 2;
+          pointerAt = nextPointer[0].length - 1;
+        }
+        for (const pointer of sectionPointerTexts(pointerLine, pointerAt)) {
+          const target = resolveSectionPointerTarget(rootAbs, sourceRel, candidate.filePath, candidate.linkTarget);
+          if (target.skipped) continue;
+          if (target.unavailable) {
+            errors.push(`${target.displayPath}: unable to read Markdown target: ${target.error.message}`);
+            continue;
+          }
+          const targetRel = target.displayPath || candidate.filePath;
+          const error = `${sourceRel}:${pointerLineNumber}: section pointer '§${pointer.text}' matches no heading in ${targetRel}; cite an existing heading of that file`;
+          if (target.outside || target.missing) {
+            errors.push(error);
+            continue;
+          }
+          let headings = headingsByPath.get(target.path);
+          if (!headings) {
+            try {
+              headings = collectSectionHeadings(cache.read(target.path)).map(normalizeSectionText).filter(Boolean);
+              headingsByPath.set(target.path, headings);
+            } catch (readError) {
+              errors.push(`${target.displayPath}: unable to read Markdown target: ${readError.message}`);
+              continue;
+            }
+          }
+          const normalizedPointer = normalizeSectionText(pointer.text);
+          const matches = normalizedPointer && headings.some((heading) => (
+            heading === normalizedPointer || heading.startsWith(normalizedPointer) || normalizedPointer.startsWith(heading)
+          ));
+          if (!matches) errors.push(error);
+        }
+      }
+    }
+  }
+  return errors;
+}
+
 function helpClaims(root, cache) {
   const claims = [];
   for (const dir of ['rules', 'docs', 'skills']) {
@@ -451,6 +702,7 @@ function repoChecks(root, options, cache) {
     ...checkInstallerTestClassification(root),
     ...checkModelTierTable(root, cache),
     ...checkNumberedRuleReferences(root, cache),
+    ...checkSectionPointers(root, cache),
   ];
   return (helpErrors) => ({
     checkedDocs: linkCheck.checkedDocs,
@@ -514,6 +766,7 @@ module.exports = {
   checkInstallerTestClassification,
   checkModelTierTable,
   checkNumberedRuleReferences,
+  checkSectionPointers,
   checkHelpClaims,
   validateCommitMessage,
   checkCommitRange,
