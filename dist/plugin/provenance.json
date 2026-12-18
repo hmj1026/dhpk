@@ -20,7 +20,7 @@
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
-      "sha256": "bfa96b8b99a8092ce8681577e3e898ae7d4857f0c89e7eeef01d07fdaf84cb84"
+      "sha256": "d1d3df3bef1fc89eaabe8c1d091aace8c4b1eab085c1e7b992c176766f57c068"
     },
     {
       "path": "agent-traps/_common/cli-prompt-composition.md",
@@ -180,7 +180,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/build-resolver-skeleton.md",
-      "sha256": "0f91314a6f5e125c820d9257fc5494f462b0fa48002b2f3963b02ad797c56dd8"
+      "sha256": "eb919fe52b02db81378c553286367170bf9f0ad1e3331b2e869adbdd434d4eb3"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/cli-prompt-composition.md",
@@ -412,7 +412,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "c924ff3a2fa0301d6e6d61e23fc20653e040d221d804821e4a5cf36b63c620b5"
+      "sha256": "ec430a84f96a9234112bc5a66d76f1e6cb37f502c913417ce1a4750eae6f61d1"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -980,7 +980,7 @@
     },
     {
       "path": "com.cursor/agent-traps/_common/build-resolver-skeleton.md",
-      "sha256": "ac12e10c4c32c369f88d4ceba2839252f0c90c5b9507de4768f5ba291629869b"
+      "sha256": "158399ecfc0fb1ee7f84233e8a1185d28c914387e3c4ba4f01efefed12c2f35c"
     },
     {
       "path": "com.cursor/agent-traps/_common/cli-prompt-composition.md",

@@ -393,7 +393,7 @@
       "id": "codex-supporting-agent-traps-_common-build-resolver-skeleton-md",
       "source": "codex/supporting/agent-traps/_common/build-resolver-skeleton.md",
       "canonical_source": "agent-traps/_common/build-resolver-skeleton.md",
-      "canonical_digest": "2c1eb698a27fdbcb904488a1cd80a95eeb94821dfe609b51ef072912eacdf131",
+      "canonical_digest": "8d44656b9031e847695c48a5036a3a87dbf5f8a897f0a25407ced05210eb4908",
       "projection_digest": "d802d4a533fbf185f229ff9a42c3126c66573214def99098bf0eb7497436aa62",
       "destination": "dhpk/agent-traps/_common/build-resolver-skeleton.md"
     },
