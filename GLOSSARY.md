@@ -163,6 +163,10 @@ _Avoid_: Generated copies, shared content across different Hosts, same-name coll
 A Skill whose required code and bundled resources are contained in its canonical directory and remain usable when that directory is relocated, given its declared external tools and **Host** capabilities. Self-containment is independent of which Hosts the Skill supports.
 _Avoid_: Dependency-free skill, packaged-only completeness, cross-Host support
 
+**Managed Copy**:
+A byte-identical copy of one canonical file, placed inside a **Self-Contained Skill** so the Skill never reads outside its directory, registered as a copy of its source and checked to stay identical. It is legitimate duplication: removing it breaks self-containment. Text that two Skills merely keep in sync by hand is not a Managed Copy.
+_Avoid_: mirror, duplicate, vendored file
+
 **Host-Bound Skill**:
 A Skill whose functionality requires capabilities specific to a declared **Host**. A Host-Bound Skill can also be a **Self-Contained Skill**.
 _Avoid_: Incomplete skill, unavailable skill
@@ -328,6 +332,10 @@ _Avoid_: handoff, compaction
 **Enforcement Level**:
 One of four ordered prevention tiers for a recurring mistake, from strongest to weakest: architecture (`L1`), types/lint/CI (`L2`), behavior test (`L3`), and rule or doc (`L4`).
 _Avoid_: fix priority, severity tier, guardrail level
+
+**Ratchet**:
+A committed baseline that a check lets move only toward improvement: a result worse than the baseline fails, and a result better than it fails until the baseline is lowered or its entry deleted, so tolerated debt only shrinks. Each entry carries the reason it is tolerated.
+_Avoid_: allowlist (when the entries may grow), budget, grandfather list
 
 **Repeat-Mistake Rule**:
 An entry in a repository's agent instruction table pairing a recurring mistake rule with what enforces it; a repeated violation escalates the rule to a higher **Enforcement Level**, and a rule whose mistake can no longer happen is dropped.
