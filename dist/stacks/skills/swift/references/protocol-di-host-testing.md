@@ -25,45 +25,14 @@ A host unit test proves your type's logic against a stand-in for external I/O. I
 ## Example: one seam, three outcomes
 
 ```swift
-import Foundation
-import Testing
-
-// Production code
 protocol ProfileSource: Sendable {
     func readProfile(id: String) async throws -> Data?
 }
 
-struct Profile: Codable, Equatable, Sendable {
-    let id: String
-    let displayName: String
-}
-
-enum ProfileLoadError: Error, Equatable {
-    case notFound
-    case sourceUnavailable
-}
-
-struct ProfileLoader: Sendable {
-    let source: any ProfileSource
-
-    func load(id: String) async throws -> Profile {
-        let data: Data?
-        do { data = try await source.readProfile(id: id) }
-        catch { throw ProfileLoadError.sourceUnavailable }
-        guard let data else { throw ProfileLoadError.notFound }
-        return try JSONDecoder().decode(Profile.self, from: data)
-    }
-}
-
-// Test target
-struct SourceDown: Error {}
-
-actor ScriptedProfileSource: ProfileSource {
+actor FakeProfileSource: ProfileSource {
     enum Outcome: Sendable { case stored(Data), absent, fails }
     private let script: [String: Outcome]
     private(set) var requestedIDs: [String] = []
-
-    init(_ script: [String: Outcome]) { self.script = script }
 
     func readProfile(id: String) async throws -> Data? {
         requestedIDs.append(id)
@@ -71,37 +40,6 @@ actor ScriptedProfileSource: ProfileSource {
         case .stored(let data): return data
         case .absent: return nil
         case .fails: throw SourceDown()
-        }
-    }
-}
-
-struct ProfileLoaderTests {
-    @Test func returnsDecodedProfileWhenStored() async throws {
-        let expected = Profile(id: "p1", displayName: "Rin")
-        let source = ScriptedProfileSource(["p1": .stored(try JSONEncoder().encode(expected))])
-        let loaded = try await ProfileLoader(source: source).load(id: "p1")
-        #expect(loaded == expected)
-        let requested = await source.requestedIDs
-        #expect(requested == ["p1"])
-    }
-
-    @Test func reportsNotFoundWhenAbsent() async {
-        let loader = ProfileLoader(source: ScriptedProfileSource([:]))
-        do {
-            _ = try await loader.load(id: "missing")
-            Issue.record("Expected notFound")
-        } catch {
-            #expect(error as? ProfileLoadError == .notFound)
-        }
-    }
-
-    @Test func mapsSourceFailure() async {
-        let loader = ProfileLoader(source: ScriptedProfileSource(["p2": .fails]))
-        do {
-            _ = try await loader.load(id: "p2")
-            Issue.record("Expected sourceUnavailable")
-        } catch {
-            #expect(error as? ProfileLoadError == .sourceUnavailable)
         }
     }
 }

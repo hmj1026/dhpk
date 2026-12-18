@@ -31,7 +31,7 @@
     },
     {
       "destination": "modules/ios-platform/references/actor-persistence.md",
-      "sha256": "8b4efa741a95cfdd1f3fad3bbd1b5aa27b6afda5ae10897af767086456901711"
+      "sha256": "5f1588e4adea4d17d9b541c64741fbeb70cbba24a86809db06f39b996b58ec89"
     },
     {
       "destination": "modules/ios-platform/references/coredata-encryption.md",
@@ -895,7 +895,7 @@
     },
     {
       "destination": "modules/swift-testing/references/protocol-di-host-testing.md",
-      "sha256": "eb3003c291bb292b19b169dc1e5833cc4d1412c22c4311d32f3746a726933ee4"
+      "sha256": "3b62d9ed5c8a15efcff7da775ecacf0e4d8b8655f098f77f38b7936b2946c2dc"
     },
     {
       "destination": "modules/swift-testing/references/snapshot-testing.md",
@@ -1311,7 +1311,7 @@
     },
     {
       "destination": "skills/swift/references/actor-persistence.md",
-      "sha256": "8b4efa741a95cfdd1f3fad3bbd1b5aa27b6afda5ae10897af767086456901711"
+      "sha256": "5f1588e4adea4d17d9b541c64741fbeb70cbba24a86809db06f39b996b58ec89"
     },
     {
       "destination": "skills/swift/references/approachable-concurrency.md",
@@ -1383,7 +1383,7 @@
     },
     {
       "destination": "skills/swift/references/protocol-di-host-testing.md",
-      "sha256": "eb3003c291bb292b19b169dc1e5833cc4d1412c22c4311d32f3746a726933ee4"
+      "sha256": "3b62d9ed5c8a15efcff7da775ecacf0e4d8b8655f098f77f38b7936b2946c2dc"
     },
     {
       "destination": "skills/swift/references/scheme-signing.md",
