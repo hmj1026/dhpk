@@ -41,6 +41,114 @@ function runValidator(tmp) {
   return { status: res.status, out: (res.stdout || '') + (res.stderr || '') };
 }
 
+function addReference(tmp, fileName, contents = '') {
+  const referencePath = path.join(tmp, 'skills', 'demo', 'references', fileName);
+  fs.mkdirSync(path.dirname(referencePath), { recursive: true });
+  fs.writeFileSync(referencePath, contents);
+  return referencePath;
+}
+
+test('an unreferenced skill reference file fails check 8 with its path', () => {
+  const tmp = makeTempRepo();
+  try {
+    addReference(tmp, 'orphan.md');
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /FAIL \[check 8\] skills\/demo\/references\/orphan\.md: no other harness Markdown mentions orphan\.md/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a name-only mention in SKILL.md or a sibling reference satisfies check 8', () => {
+  for (const mentioner of ['skills/demo/SKILL.md', 'skills/demo/references/neighbor.md']) {
+    const tmp = makeTempRepo();
+    try {
+      addReference(tmp, 'orphan.md');
+      if (mentioner.endsWith('/neighbor.md')) {
+        addReference(tmp, 'neighbor.md', 'orphan.md');
+        const skillPath = path.join(tmp, 'skills', 'demo', 'SKILL.md');
+        fs.mkdirSync(path.dirname(skillPath), { recursive: true });
+        fs.writeFileSync(skillPath, 'neighbor.md');
+      } else {
+        fs.mkdirSync(path.join(tmp, 'skills', 'demo'), { recursive: true });
+        fs.writeFileSync(path.join(tmp, mentioner.replaceAll('/', path.sep)), '`orphan.md`');
+      }
+      const { status, out } = runValidator(tmp);
+      assert.strictEqual(status, 0, out);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a mention only in distribution.yaml does not satisfy check 8', () => {
+  const tmp = makeTempRepo();
+  try {
+    addReference(tmp, 'orphan.md');
+    fs.mkdirSync(path.join(tmp, 'skills', 'demo'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'skills', 'demo', 'distribution.yaml'), 'files: [orphan.md]\n');
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /FAIL \[check 8\] skills\/demo\/references\/orphan\.md/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('declared mirrored reference files are excluded from check 8', () => {
+  const tmp = makeTempRepo();
+  try {
+    addReference(tmp, 'mirrored.md');
+    fs.mkdirSync(path.join(tmp, 'manifests'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmp, 'manifests', 'skill-resource-copies.json'),
+      JSON.stringify({ files: { 'skills/demo/references/mirrored.md': {} } })
+    );
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 0, out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('check 8 matches literal filenames and requires whole-name boundaries', () => {
+  const tmp = makeTempRepo();
+  try {
+    addReference(tmp, 'a+b.md');
+    addReference(tmp, 'x.md');
+    const skillPath = path.join(tmp, 'skills', 'demo', 'SKILL.md');
+    fs.mkdirSync(path.dirname(skillPath), { recursive: true });
+    fs.writeFileSync(skillPath, 'aaab.md xamd and a+b');
+
+    const first = runValidator(tmp);
+    assert.strictEqual(first.status, 1, first.out);
+    assert.match(first.out, /FAIL \[check 8\] skills\/demo\/references\/a\+b\.md/);
+    assert.match(first.out, /FAIL \[check 8\] skills\/demo\/references\/x\.md/);
+
+    fs.writeFileSync(skillPath, '`a+b.md` and `x.md`');
+    const second = runValidator(tmp);
+    assert.strictEqual(second.status, 0, second.out);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('invalid resource-copy manifests fail with the manifest path', () => {
+  for (const contents of ['{ invalid json', JSON.stringify({ other: {} })]) {
+    const tmp = makeTempRepo();
+    try {
+      fs.mkdirSync(path.join(tmp, 'manifests'), { recursive: true });
+      fs.writeFileSync(path.join(tmp, 'manifests', 'skill-resource-copies.json'), contents);
+      const { status, out } = runValidator(tmp);
+      assert.strictEqual(status, 1, out);
+      assert.match(out, /manifests\/skill-resource-copies\.json/);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+});
+
 test('a dangling @rules ref in skills/ fails with a FAIL [check 1] line', () => {
   const tmp = makeTempRepo();
   try {
