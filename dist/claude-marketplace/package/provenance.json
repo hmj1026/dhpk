@@ -2384,7 +2384,7 @@
       "sourcePath": "skills/git-smart-commit/SKILL.md",
       "destination": "skills/git-smart-commit/SKILL.md",
       "kind": "entry",
-      "sha256": "7422d732cddc5a183357028bacfee2a1b14c8912ab1d25a14fa9cba161ee71a4"
+      "sha256": "b8b4ca954fd54637a1bb7b037c3d7d87e281d9cf8589d736a0111796ff6dc42c"
     },
     {
       "skillId": "git-smart-commit",
@@ -2400,7 +2400,7 @@
       "sourcePath": "skills/git-smart-commit/distribution.yaml",
       "destination": "skills/git-smart-commit/distribution.yaml",
       "kind": "entry",
-      "sha256": "3ea1b87c61142667cb20be5666dd1afcc8dcb5eb45e5a013ae6c882cdce57dd2"
+      "sha256": "cf0fcfca761d9afb420ad0f79448637b41759654db4f652492c2ef704a134955"
     },
     {
       "skillId": "git-smart-commit",
@@ -2409,6 +2409,14 @@
       "destination": "skills/git-smart-commit/references/collector.md",
       "kind": "entry",
       "sha256": "558fc8b2e60ef259cc8be00fde45e0d3c5cf8fa5058c58ed0a37f2118c0e9bdd"
+    },
+    {
+      "skillId": "git-smart-commit",
+      "ownerId": "git-smart-commit",
+      "sourcePath": "skills/git-smart-commit/references/commit-message-format.md",
+      "destination": "skills/git-smart-commit/references/commit-message-format.md",
+      "kind": "entry",
+      "sha256": "9d24aba68ba5592897ee61abf7221a815a5fc90baf116163e8fa93fc0b7a71ac"
     },
     {
       "skillId": "git-smart-commit",

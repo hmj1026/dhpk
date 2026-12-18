@@ -5,6 +5,7 @@
     "references": [
       "agents/openai.yaml",
       "references/collector.md",
+      "references/commit-message-format.md",
       "references/manual-procedure.md"
     ],
     "executable_entries": [
