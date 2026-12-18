@@ -14,6 +14,7 @@ const {
   ensurePhysicalDirectory,
   assertPhysicalDirectory,
   physicalPackageRootError,
+  readBoundedJson,
 } = require('../scripts/lib/bounded-filesystem');
 
 test('bounded traversal accounts file bytes before reading and exposes finite defaults', () => {
@@ -415,6 +416,33 @@ test('physical file walker enforces entry and depth budgets', () => {
     assert.throws(() => listPhysicalFiles(root, WALKER_LABELS, { maxEntries: 2 }), /maximum fingerprint entry count \(2\) exceeded/);
     assert.throws(() => listPhysicalFiles(root, WALKER_LABELS, { maxDepth: 1 }), /maximum directory depth \(1\) exceeded/);
   });
+});
+
+test('readBoundedJson follows a symlink only when asked and keeps the refusal messages', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-bounded-json-'));
+  try {
+    const real = path.join(root, 'real.json');
+    fs.writeFileSync(real, '{"a":1}');
+    const link = path.join(root, 'link.json');
+    fs.symlinkSync(real, link);
+    assert.strictEqual(readBoundedJson(link).error, 'path is a symlink');
+    assert.strictEqual(readBoundedJson(link, undefined, { follow: false }).error, 'path is a symlink');
+    const followed = readBoundedJson(link, 1024, { follow: true });
+    assert.deepStrictEqual([followed.valid, followed.unsafe, followed.data], [true, false, { a: 1 }]);
+    fs.symlinkSync(path.join(root, 'missing.json'), path.join(root, 'broken.json'));
+    assert.strictEqual(readBoundedJson(path.join(root, 'broken.json'), 1024, { follow: true }).error, 'symlink target does not exist (broken link)');
+    fs.symlinkSync(path.join(root, 'loop-b'), path.join(root, 'loop-a'));
+    fs.symlinkSync(path.join(root, 'loop-a'), path.join(root, 'loop-b'));
+    assert.strictEqual(readBoundedJson(path.join(root, 'loop-a'), 1024, { follow: true }).error, 'symlink loop');
+    fs.mkdirSync(path.join(root, 'dir'));
+    fs.symlinkSync(path.join(root, 'dir'), path.join(root, 'dir-link'));
+    const dir = readBoundedJson(path.join(root, 'dir-link'), 1024, { follow: true });
+    assert.deepStrictEqual([dir.present, dir.unsafe, dir.valid, dir.error], [true, true, false, 'symlink target is not a regular file']);
+    const big = readBoundedJson(link, 3, { follow: true });
+    assert.deepStrictEqual([big.unsafe, big.valid, big.error], [false, false, 'file exceeds 3 bytes']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 run('bounded-filesystem');

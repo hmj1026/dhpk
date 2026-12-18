@@ -20,7 +20,7 @@ const {
   resolveCodexProbeTimeoutMs, projectIsSource,
 } = require('./host-observation');
 const {
-  recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
+  recordAppliesToProject, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, attributeClaudeTextEntries, evaluateVersionPins,
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
@@ -54,35 +54,6 @@ function lstatOrNull(targetPath) {
     return fs.lstatSync(targetPath);
   } catch (_) {
     return null;
-  }
-}
-
-function describeSettingsLinkFailure(error) {
-  if (error && error.code === 'ENOENT') return 'symlink target does not exist (broken link)';
-  if (error && error.code === 'ELOOP') return 'symlink loop';
-  return `symlink target cannot be read (${(error && error.code) || 'unknown error'})`;
-}
-
-// Claude Code reads a symlinked settings.json, so the three settings layers follow a
-// symlink to a regular file. Every other caller of readBoundedJson keeps refusing links.
-function readSettingsJson(filePath, maxBytes = MAX_READ_BYTES) {
-  const link = lstatOrNull(filePath);
-  if (!link || !link.isSymbolicLink()) return readBoundedJson(filePath, maxBytes);
-  const refuse = (error) => ({ present: true, unsafe: true, valid: false, data: null, error });
-  let target;
-  try {
-    target = fs.statSync(filePath);
-  } catch (error) {
-    return refuse(describeSettingsLinkFailure(error));
-  }
-  if (!target.isFile()) return refuse('symlink target is not a regular file');
-  if (target.size > maxBytes) {
-    return { present: true, unsafe: false, valid: false, data: null, error: `file exceeds ${maxBytes} bytes` };
-  }
-  try {
-    return { present: true, unsafe: false, valid: true, data: JSON.parse(fs.readFileSync(filePath, 'utf8')), error: null };
-  } catch (error) {
-    return { present: true, unsafe: false, valid: false, data: null, error: error.message };
   }
 }
 
@@ -290,19 +261,6 @@ function normalizePathSafe(candidate) {
   } catch (_) {
     return path.resolve(candidate);
   }
-}
-
-function readEnabledPluginsMap(filePath) {
-  const parsed = readSettingsJson(filePath);
-  if (!parsed.present) return { present: false, valid: true, map: {} };
-  if (!parsed.valid || !parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
-    return { present: true, valid: false, map: {}, error: parsed.error || 'invalid settings JSON' };
-  }
-  const enabled = parsed.data.enabledPlugins;
-  if (enabled !== undefined && (!enabled || typeof enabled !== 'object' || Array.isArray(enabled))) {
-    return { present: true, valid: false, map: {}, error: 'enabledPlugins must be an object' };
-  }
-  return { present: true, valid: true, map: enabled || {} };
 }
 
 function checkVersionPins(projectRoot, versionsToCheck) {
@@ -614,7 +572,8 @@ function inspectClaudeSurface({
 
   const installedFile = path.join(home, '.claude', 'plugins', 'installed_plugins.json');
   const marketplacesFile = path.join(home, '.claude', 'plugins', 'known_marketplaces.json');
-  const installedRead = readBoundedJson(installedFile);
+  const chain = readClaudePluginSettingsChain({ home, projectRoot, maxBytes: MAX_READ_BYTES });
+  const installedRead = chain.registry;
   const marketplacesRead = readBoundedJson(marketplacesFile);
 
   if (installedRead.present && !installedRead.valid) {
@@ -628,15 +587,9 @@ function inspectClaudeSurface({
     });
   }
 
-  const userSettings = readEnabledPluginsMap(path.join(home, '.claude', 'settings.json'));
-  const projectSettings = readEnabledPluginsMap(path.join(projectRoot, '.claude', 'settings.json'));
-  const localSettings = readEnabledPluginsMap(path.join(projectRoot, '.claude', 'settings.local.json'));
-  const settingsLayers = [userSettings, projectSettings, localSettings];
-  for (const [label, layerPath, layer] of [
-    ['user', path.join(home, '.claude', 'settings.json'), userSettings],
-    ['project', path.join(projectRoot, '.claude', 'settings.json'), projectSettings],
-    ['local', path.join(projectRoot, '.claude', 'settings.local.json'), localSettings],
-  ]) {
+  const settingsLayers = chain.layers;
+  for (const layer of settingsLayers) {
+    const { label, path: layerPath } = layer;
     if (layer.present && !layer.valid) {
       diagnostics.push({
         surface: 'claude',
