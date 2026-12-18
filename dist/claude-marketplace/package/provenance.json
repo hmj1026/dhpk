@@ -3336,7 +3336,7 @@
       "sourcePath": "skills/deploy-list/SKILL.md",
       "destination": "skills/release-creator/references/deploy-list/SKILL.md",
       "kind": "branch",
-      "sha256": "6c94482446596032495f3722db6d67c6c836f3535e2129df0e75622aaa0bafb2"
+      "sha256": "2101329172e96430da9c4f04f735a1bdc5fced277cf581405ce33c5eebc430a7"
     },
     {
       "skillId": "deploy-list",
@@ -3560,7 +3560,7 @@
       "sourcePath": "skills/deploy-list/scripts/deploy-list.sh",
       "destination": "skills/release-creator/references/deploy-list/scripts/deploy-list.sh",
       "kind": "branch",
-      "sha256": "30b52c364a3e9c0e4bbc61fd89f185b1240969990cb9382de7b69fb7e3320f95"
+      "sha256": "e40eed3f6df3f2167af173c90a5ace0d741e93109d87f22d87367847f432e8c8"
     },
     {
       "skillId": "release-creator",

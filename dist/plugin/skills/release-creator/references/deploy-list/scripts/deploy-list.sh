@@ -5,25 +5,7 @@
 # python, generic) and i18n labels (zh-TW, en). Custom presets per project
 # live alongside the shipped ones — see references/presets.md.
 #
-# Usage:
-#   deploy-list.sh --tag "[v1]" --description "..." [options]
-#
-# Options:
-#   --date            YYYY/MM/DD           (default: today)
-#   --author          NAME                 (default: ${DEFAULT_AUTHOR:-${USER:-user}})
-#   --tag             "[tag]"              REQUIRED — pure metadata, shown in header, not used for grouping
-#   --description     TEXT                 REQUIRED
-#   --project         NAME                 (default: basename of git toplevel)
-#   --base            REF                  (default: ${DEFAULT_BASE:-master})
-#   --head            REF                  (default: HEAD)
-#   --preset          NAME                 (default: ${DEFAULT_PRESET} or auto-detect)
-#   --lang            CODE                 (default: ${DEFAULT_LANG:-en}) — currently zh-TW, en
-#   --deploy-commits  SHA1,SHA2,...        (CSV) commits whose union diff is the main group
-#                                          unset → entire base..head is one main group (no warn group)
-#   --anchor          STRING               source-code inline anchor (e.g. "2026/02/09 paul [tag]desc")
-#                                          → rg -l --fixed-strings finds matching source files as main group
-#                                          mutually exclusive with --deploy-commits / --auto-detect-tag
-#   --auto-detect-tag                      (off by default) try grep -i [tag] from commit messages
+# Run with --help for usage
 #
 # Layout:
 #   .claude/skills/deploy-list/
@@ -32,10 +14,62 @@
 #   ├── i18n/<lang>.sh             structural labels (header / section names)
 #   └── scripts/deploy-list.sh     (this file)
 #
-# Output contract — see SKILL.md §"Output Contract (schema=v1, immutable)".
-# Modifying any byte in the header/section markers requires bumping schema version.
+# Output markers are listed by --help and summarized in SKILL.md §"Output contract".
+# Modifying a locked marker requires bumping the schema version.
 
 set -uo pipefail
+
+usage() {
+    printf '%s\n' \
+        'Usage: deploy-list.sh --tag "[tag]" --description TEXT [options]' \
+        '' \
+        'Options (required):' \
+        '  --tag TEXT             required; pure metadata, wrapped in []' \
+        '  --description TEXT     required' \
+        '' \
+        'Options (optional; defaults shown):' \
+        '  --date YYYY/MM/DD      default: today' \
+        '  --author NAME          default: ${DEFAULT_AUTHOR:-${USER:-user}}' \
+        '  --project NAME         default: git toplevel basename, or cwd basename' \
+        '  --base REF             default: ${DEFAULT_BASE:-master}; ignored in anchor mode' \
+        '  --head REF             default: HEAD; ignored in anchor mode' \
+        '  --preset NAME          default: ${DEFAULT_PRESET:-} or auto-detect' \
+        '  --lang CODE            default: ${DEFAULT_LANG:-en}' \
+        '  --deploy-commits CSV   default: unset; selected commits form the main group' \
+        '  --anchor STRING        default: unset; mutually exclusive with --deploy-commits and --auto-detect-tag' \
+        '  --auto-detect-tag      default: off; find commits whose messages contain the tag' \
+        '' \
+        'Preset resolution (first match wins): --preset, DEFAULT_PRESET from config.sh, then auto-detect.' \
+        'Auto-detect probes protected/yii.php or protected/config/main.php with protected/views for php-yii;' \
+        'then artisan for laravel; package.json without composer.json for node; pyproject.toml or setup.py for python.' \
+        "Otherwise it selects generic and prints this stderr note: INFO: ecosystem auto-detect fell back to 'generic'; pass --preset explicitly to silence." \
+        'config.sh variables: DEFAULT_PRESET, DEFAULT_BASE, DEFAULT_LANG, DEFAULT_AUTHOR.' \
+        '' \
+        'Scope modes (mutually exclusive):' \
+        '  Anchor: --anchor searches source files with rg -l --fixed-strings; built-in excludes are .git/,' \
+        '    node_modules/, protected/tests/coverage/html/, gemini/attachmets/**, and .claude/.' \
+        '    The anchor is a literal full string (date, author, [tag], description); no regex escaping.' \
+        '  Pinned: --deploy-commits SHA1,SHA2,... uses the commits union as main and any remaining range as out-of-scope.' \
+        '  Fallback: without --anchor or selected deploy commits, base..head is one main group.' \
+        '' \
+        'Schema=v1 output markers, in order:' \
+        '  1. # deploy-list schema=v1 header (locked)' \
+        '  2. optional ⚠️ base-equals-head warning' \
+        '  3. update time, tag, and project lines' \
+        '  4. update-files line and main group' \
+        '  5. optional ⚠️ Out of scope header and group' \
+        '  6. 📊 Stats header and preset body' \
+        '  7. 🚫 Filtered out (not deployed) header and preset body' \
+        '  8. optional 🔁 Rollback hints header and preset body' \
+        '  9. # end deploy-list schema=v1 footer (locked)' \
+        'Header and footer markers, section ordering, and prefixes ⚠️ 📊 🚫 🔁 are locked.'
+}
+
+# Help is static and must work before probing tools or loading project config.
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+fi
 
 # ─── 0. Bash version + tool sanity probe ─────────────────────────────────────
 if [[ -z "${BASH_VERSINFO[0]:-}" || "${BASH_VERSINFO[0]}" -lt 3 ]]; then
