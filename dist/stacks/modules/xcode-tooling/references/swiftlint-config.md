@@ -5,9 +5,9 @@
 Scale rules from a clean greenfield app up without a flag day:
 
 - **Default rules on**, plus a curated set of `opt_in_rules` (the high-value ones
-  SwiftLint ships disabled): `force_unwrapping`, `empty_count`,
-  `first_where`, `contains_over_filter_count`, `redundant_nil_coalescing`,
-  `unused_import`, `weak_delegate`, `closure_spacing`.
+  SwiftLint ships disabled): `force_unwrapping`, `implicitly_unwrapped_optional`,
+  `empty_count`, `first_where`, `contains_over_filter_count`,
+  `redundant_nil_coalescing`, `unused_import`, `weak_delegate`, `closure_spacing`.
 - **`analyzer_rules`** (need a compiled build) for deeper checks:
   `unused_declaration`, `unused_import` — run in CI, not on every edit.
 - Treat newly-surfaced violations as a backlog (`warning` first), promote to
@@ -18,6 +18,7 @@ Scale rules from a clean greenfield app up without a flag day:
 ```yaml
 opt_in_rules:
   - force_unwrapping
+  - implicitly_unwrapped_optional
   - weak_delegate
   - empty_count
   - unused_import
@@ -27,7 +28,13 @@ excluded:
   - .build
   - "**/*.generated.swift"
   - "**/Snapshots"       # snapshot reference images dir
-force_unwrapping: error  # aligns with swift module "no force-unwrap" rule
+# force_cast and force_try are default-on; pinned to error here.
+# implicitly_unwrapped_optional ignores @IBOutlet by default; use
+# // swiftlint:disable:next implicitly_unwrapped_optional for lifecycle-guaranteed properties.
+force_cast: error
+force_try: error
+force_unwrapping: error
+implicitly_unwrapped_optional: error
 line_length:
   warning: 120
   error: 200
@@ -42,9 +49,10 @@ line_length:
 
 ## Alignment with the swift module
 
-- `force_unwrapping: error` enforces the swift module's "no `!` in non-test code"
-  rule mechanically. Test targets can relax it (`excluded:` the test dirs, or a
-  per-dir config) since force-unwrap is acceptable in tests.
+- `force_unwrapping`, `force_cast`, `force_try`, and `implicitly_unwrapped_optional`
+  at `error` enforce swift module core rule 1 (no force operators in non-test code)
+  mechanically. Test targets can relax them (`excluded:` the test dirs, or a per-dir
+  config) since force operators are acceptable in tests.
 
 ## Running
 

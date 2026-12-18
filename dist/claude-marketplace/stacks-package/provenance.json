@@ -995,7 +995,7 @@
     },
     {
       "destination": "modules/xcode-tooling/references/swiftlint-config.md",
-      "sha256": "40cc51ec807e1cd9eb72814d463294ab7225a040f2dd3fe1c72ec1105d042c19"
+      "sha256": "d2d024ac2551a00977a7c825134897a5feb257941efc904bc63241f3e9702605"
     },
     {
       "destination": "modules/xcode-tooling/references/xcodebuild-spm.md",
@@ -1355,7 +1355,7 @@
     },
     {
       "destination": "skills/swift/references/language.md",
-      "sha256": "ca0c04441c2c2f3f8a92d9c62481fbfe8fa7fee4c451786b0181c6b6bc84733b"
+      "sha256": "c40fa0143aa97a0c26426d6983aedf305a56244fb6b047fcfc3cb49e0ecb0fb8"
     },
     {
       "destination": "skills/swift/references/local-authentication.md",
@@ -1407,7 +1407,7 @@
     },
     {
       "destination": "skills/swift/references/swiftlint-config.md",
-      "sha256": "40cc51ec807e1cd9eb72814d463294ab7225a040f2dd3fe1c72ec1105d042c19"
+      "sha256": "d2d024ac2551a00977a7c825134897a5feb257941efc904bc63241f3e9702605"
     },
     {
       "destination": "skills/swift/references/test-taxonomy.md",
