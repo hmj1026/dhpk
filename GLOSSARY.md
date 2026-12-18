@@ -48,6 +48,10 @@ _Avoid_: Full consult, default consult
 The preferred **Target Agent**, **Model**, and Effort for one Role on one current **Host**, followed by an explicitly ordered fallback list when the preferred choice is unavailable before side effects.
 _Avoid_: Global default, first catalog entry
 
+**Model Floor**:
+The lowest **Model** tier that one Role may be dispatched on; a dispatch below it is refused rather than run. Only some Roles have one; a Role without a Model Floor may run on any tier.
+_Avoid_: model minimum, tier gate
+
 **Host Adapter**:
 A generated integration that renders the canonical distribution for one **Host** without owning a second skill catalog.
 _Avoid_: Independent package, reverse-sync source
@@ -304,6 +308,10 @@ _Avoid_: cleanup review, simplify review
 One independent question a review answers about a change, such as Standards (does it follow the project's rules) or Spec (does it do what the originating issue or change asked); each axis yields its own findings.
 The angles of a **Simplification Pass** (Reuse, Simplification, Efficiency, Altitude) are not Review Axes.
 _Avoid_: review dimension, review angle
+
+**Review Verdict**:
+The overall judgment a reviewing or verifying agent returns on the first line of its reply, so a reader or a gate can act on it without parsing the findings. Its vocabulary depends on the agent, such as approve, warning or block. It is distinct from a **Credential Verdict** or a **Git Verdict**, which judge one command rather than a change or a plan.
+_Avoid_: review result, terminal verdict
 
 **Guard Review**:
 A **Review Axis** for changes to any **Pre-Exec Guard** that checks only cross-guard regressions against the base branch and real-session false blocks, never hunting **Constructed Bypasses**.
