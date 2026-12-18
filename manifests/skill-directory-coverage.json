@@ -126,6 +126,7 @@
         "references/progression-tables.md",
         "references/projects-generic.md",
         "references/projects-index.md",
+        "references/reference-load-map.md",
         "references/route-result.schema.json",
         "references/route-table.json",
         "references/script-operations.md",

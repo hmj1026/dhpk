@@ -1784,7 +1784,7 @@
       "sourcePath": "skills/flow-guide/SKILL.md",
       "destination": "skills/flow-guide/SKILL.md",
       "kind": "entry",
-      "sha256": "7e9258ee373020f72b52fbeab8b7475b266ad049b5f9acbdf79ca5a3ef609b0d"
+      "sha256": "9aa2f4a33e31071678e93d0da6478ed911049d8873c9399bfd88e9194f64a65c"
     },
     {
       "skillId": "flow-guide",
@@ -1808,7 +1808,7 @@
       "sourcePath": "skills/flow-guide/distribution.yaml",
       "destination": "skills/flow-guide/distribution.yaml",
       "kind": "entry",
-      "sha256": "704c8841d865d780692572666beffc0a9d1c21d81274295fd75ba245f79426ce"
+      "sha256": "a44a3057a519ae3558f9095974959ee0d9180459f70b0ed7ed3e41ca37c95edd"
     },
     {
       "skillId": "flow-guide",
@@ -2153,6 +2153,14 @@
       "destination": "skills/flow-guide/references/projects-index.md",
       "kind": "entry",
       "sha256": "1d6e220352e18b733ef61e0adbdf029a5e89f6ceedc6bc56fc4b6e4abda783bc"
+    },
+    {
+      "skillId": "flow-guide",
+      "ownerId": "flow-guide",
+      "sourcePath": "skills/flow-guide/references/reference-load-map.md",
+      "destination": "skills/flow-guide/references/reference-load-map.md",
+      "kind": "entry",
+      "sha256": "c8e81d79456973441d98011a774a58a0c9b364eb5e7e5969a13ba2f03def78e2"
     },
     {
       "skillId": "flow-guide",
