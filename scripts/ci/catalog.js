@@ -5,8 +5,8 @@
 // invariants. Human-readable prose counts are informational and are not gated.
 //
 //   node scripts/ci/catalog.js            print the count table
-//   node scripts/ci/catalog.js --check    validate the retired Codex MCP surface
-//                                          and profile projection sets
+//   node scripts/ci/catalog.js --check    validate the retired Codex MCP surface,
+//                                          profile projection sets, and skills/INDEX.md
 //   node scripts/ci/catalog.js --check all  same as --check
 //   node scripts/ci/catalog.js --write    regenerate manifests/profile-projection-sets.json
 //
@@ -29,6 +29,9 @@ const {
 
 const ROOT = path.join(__dirname, '..', '..');
 const p = (...s) => path.join(ROOT, ...s);
+const INVENTORY_REL = 'manifests/distribution-inventory.json';
+const SKILLS_INDEX_REL = 'skills/INDEX.md';
+const SKILL_INDEX_ROW_RE = /^\| \[([^\]]+)\]\(([^)]+)\) \| `([^`]+)` \|/;
 // Codex MCP is retired. Keep this as an exact zero policy rather than a
 // ceiling: a newly introduced grant must fail CI even if it is the first one.
 const RETIRED_CODEX_MCP_SURFACE = Object.freeze({ skills: 0, commands: 0, commandGrants: 0 });
@@ -106,6 +109,87 @@ function checkOrWriteProjectionSets({ write }) {
   return drift.length;
 }
 
+function checkSkillsIndex() {
+  let distInventory;
+  try {
+    distInventory = readJsonFile(INVENTORY_REL);
+  } catch (error) {
+    console.error(`DRIFT ${SKILLS_INDEX_REL}: cannot read ${INVENTORY_REL}: ${error.message}`);
+    return 1;
+  }
+  if (!distInventory || !Array.isArray(distInventory.skills)) {
+    console.error(`DRIFT ${SKILLS_INDEX_REL}: ${INVENTORY_REL} skills field is not an array`);
+    return 1;
+  }
+
+  const indexPath = p(SKILLS_INDEX_REL);
+  let text;
+  try {
+    text = fs.readFileSync(indexPath, 'utf8');
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      if (distInventory.skills.length === 0) return 0;
+      console.error(`DRIFT ${SKILLS_INDEX_REL}: file is missing`);
+    } else {
+      console.error(`DRIFT ${SKILLS_INDEX_REL}: cannot read file: ${error.message}`);
+    }
+    return 1;
+  }
+
+  const rows = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = SKILL_INDEX_ROW_RE.exec(line);
+    if (match) rows.push({ name: match[1], target: match[2], id: match[3] });
+  }
+
+  if (distInventory.skills.length > 0 && rows.length === 0) {
+    console.error(`DRIFT ${SKILLS_INDEX_REL}: no skill rows found`);
+    return 1;
+  }
+
+  const byName = new Map();
+  for (const skill of distInventory.skills) {
+    byName.set(skill.name, skill.id);
+  }
+
+  const errors = [];
+  const seenCounts = new Map();
+  for (const { name, target, id } of rows) {
+    const count = (seenCounts.get(name) || 0) + 1;
+    seenCounts.set(name, count);
+    if (count === 2) {
+      errors.push(`row [${name}] appears more than once`);
+    }
+    if (count > 1) continue;
+
+    if (!byName.has(name)) {
+      errors.push(`row [${name}] has no inventory skill`);
+    } else if (id !== byName.get(name)) {
+      errors.push(`row [${name}] lists stable ID ${id} but the inventory id is ${byName.get(name)}`);
+    }
+
+    const expectedTarget = `${name}/SKILL.md`;
+    if (target !== expectedTarget) {
+      errors.push(`row [${name}] link target is ${target} but must be ${expectedTarget}`);
+    } else if (path.basename(name) === name && name !== '.' && name !== '..' && !name.includes('\\')) {
+      if (!fs.existsSync(p('skills', name, 'SKILL.md'))) {
+        errors.push(`row [${name}] links to missing file skills/${expectedTarget}`);
+      }
+    } else {
+      errors.push(`row [${name}] link target is ${target} and must not escape skills/`);
+    }
+  }
+
+  for (const skill of distInventory.skills) {
+    if (!seenCounts.has(skill.name)) {
+      errors.push(`inventory skill ${skill.name} (${skill.id}) has no row`);
+    }
+  }
+
+  for (const error of errors) console.error(`DRIFT ${SKILLS_INDEX_REL}: ${error}`);
+  return errors.length;
+}
+
 function checkOrWrite({ write }) {
   const inventory = collectInventory(ROOT);
   const retirementErrors = retiredCodexMcpErrors(inventory.counts, inventory);
@@ -115,6 +199,7 @@ function checkOrWrite({ write }) {
   const staleProjectionSets = checkOrWriteProjectionSets({ write });
   if (write) return staleProjectionSets > 0 ? 1 : 0;
   if (staleProjectionSets > 0) {
+    if (fs.existsSync(p(INVENTORY_REL))) checkSkillsIndex();
     console.error(`FAIL [catalog]: ${staleProjectionSets} projection set(s) in ${PROJECTION_SETS_REL} are stale.`);
     return 1;
   }
@@ -130,7 +215,9 @@ function checkOrWrite({ write }) {
     }
   }
 
-  console.log('PASS [catalog]: retired Codex MCP surface and profile projection sets are current.');
+  if (checkSkillsIndex() > 0) return 1;
+
+  console.log('PASS [catalog]: retired Codex MCP surface, profile projection sets, and skills/INDEX.md are current.');
   return 0;
 }
 
