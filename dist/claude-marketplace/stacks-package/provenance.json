@@ -1127,7 +1127,7 @@
     },
     {
       "destination": "skills/js-static-checks/SKILL.md",
-      "sha256": "5f3f9134ecce73458754f4cfd3b3393c6755e109ecb4dc6e9403b32867bf5d49"
+      "sha256": "4cfa2f2777eb5534700653cc0f01c118d6ee1a74624b4dc7c12952c3413c595e"
     },
     {
       "destination": "skills/js-static-checks/references/frontend-review-patterns.md",
@@ -1135,15 +1135,19 @@
     },
     {
       "destination": "skills/js-static-checks/references/rollout.md",
-      "sha256": "6fd5a99083076ed938734c8b597c30a3f35529f85eb533b57951712b6e775cbe"
+      "sha256": "125d5a4f2d25bfa564d5fed87b34615622e65de43d53780c720669ee063c877f"
     },
     {
       "destination": "skills/js-static-checks/references/setup.md",
-      "sha256": "ef466d129951ac7e0ae17e5c9aa3a0480d73f5a87716baaa26cda18157dd69e1"
+      "sha256": "272e200a638927bf96ae2e0e680cc4310b99661087982d42909f8c9e8a6a1958"
     },
     {
       "destination": "skills/js-static-checks/references/static-checks.md",
       "sha256": "7700a64618efe3ba6a301d152f43bb1b596bf47cb2e20478513361115b62ac25"
+    },
+    {
+      "destination": "skills/js-static-checks/scripts/legacy-globals.js",
+      "sha256": "286f562e0b26a91328edeb12a620ab71e43bb13307599e6282eb0837f8e0b3eb"
     },
     {
       "destination": "skills/js-static-checks/scripts/status.js",

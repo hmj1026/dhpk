@@ -69,6 +69,65 @@ function registerLocalToolFixtures() {
       assert.strictEqual(report.diagnostic, "scan path 'missing' does not exist");
     },
   });
+  registerFixture({
+    id: 'js-legacy-globals-sync', skill: 'js-static-checks',
+    entry: 'scripts/legacy-globals.js', args: ['--help'],
+    expected: { status: 0, output: 'usage: legacy-globals.js --eslint <file> --ambient <file>' },
+    assert(result, context) {
+      assert.strictEqual(result.status, 0, result.stderr);
+      const eslintPath = path.join(context.projectDir, 'eslint.config.js');
+      const ambientPath = path.join(context.projectDir, 'frontend-ambient.d.ts');
+      fs.writeFileSync(eslintPath, [
+        'const projectLegacyGlobals = {',
+        '  Foo: "readonly", // retained',
+        '  "B\\u0061r": "writable",',
+        '  Dollar$: "readonly",',
+        '  ...sharedLegacyGlobals,',
+        '  /* omitted: Commented */',
+        '};',
+      ].join('\n'));
+      fs.writeFileSync(ambientPath, [
+        'declare var Bar: any;',
+        'declare function Foo(): void;',
+        'declare const Dollar$: any;',
+      ].join('\n'));
+      const matching = context.run('scripts/legacy-globals.js', [
+        '--eslint', 'eslint.config.js', '--ambient', 'frontend-ambient.d.ts',
+      ]);
+      assert.strictEqual(matching.status, 0, matching.stderr);
+      const passReport = JSON.parse(matching.stdout);
+      assert.strictEqual(passReport.status, 'PASS');
+      assert.deepStrictEqual(passReport.eslint_only, []);
+      assert.deepStrictEqual(passReport.ambient_only, []);
+      assert.deepStrictEqual(passReport.counts, {
+        eslint: 3, ambient: 3, eslint_only: 0, ambient_only: 0,
+      });
+
+      fs.writeFileSync(eslintPath, 'const projectLegacyGlobals = { Foo: "readonly", NewESLint: "readonly" };');
+      fs.writeFileSync(ambientPath, 'declare let Foo: any;\ndeclare class NewAmbient {}\n');
+      const drift = context.run('scripts/legacy-globals.js', [
+        '--eslint', 'eslint.config.js', '--ambient', 'frontend-ambient.d.ts',
+      ]);
+      assert.strictEqual(drift.status, 1, drift.stderr);
+      const driftReport = JSON.parse(drift.stdout);
+      assert.strictEqual(driftReport.status, 'DRIFT');
+      assert.deepStrictEqual(driftReport.eslint_only, ['NewESLint']);
+      assert.deepStrictEqual(driftReport.ambient_only, ['NewAmbient']);
+    },
+  });
+  registerFixture({
+    id: 'js-legacy-globals-unavailable', skill: 'js-static-checks',
+    entry: 'scripts/legacy-globals.js', args: ['--ambient', 'frontend-ambient.d.ts'],
+    expected: { status: 2, output: '"status":"UNAVAILABLE"' },
+    assert(result) {
+      assert.strictEqual(result.status, 2, result.stderr);
+      const report = JSON.parse(result.stdout);
+      assert.strictEqual(report.status, 'UNAVAILABLE');
+      assert.match(report.diagnostic, /--eslint/);
+      assert.ok(!Object.prototype.hasOwnProperty.call(report, 'eslint_only'));
+      assert.ok(!Object.prototype.hasOwnProperty.call(report, 'ambient_only'));
+    },
+  });
   registered = true;
   return getFixtures();
 }

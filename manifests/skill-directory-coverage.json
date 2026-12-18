@@ -1016,6 +1016,13 @@
             "js-status-local-classification",
             "js-status-missing-directory"
           ]
+        },
+        {
+          "path": "scripts/legacy-globals.js",
+          "fixture_ids": [
+            "js-legacy-globals-sync",
+            "js-legacy-globals-unavailable"
+          ]
         }
       ],
       "host_capabilities": []
