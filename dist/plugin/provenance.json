@@ -92,7 +92,7 @@
     },
     {
       "path": "agents/doc-updater.md",
-      "sha256": "610cbf0c10494f1f43ad7b090cc40f9574f2de206ee4eab53af87a0be65f02c6"
+      "sha256": "f43f867ca34e2c5a2694d1d06c5327e02a1a0901e3245e52825ff7041c4dc2b2"
     },
     {
       "path": "agents/docs-lookup.md",
@@ -312,7 +312,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/doc-updater.md",
-      "sha256": "7b498adced45537e87a45d650e260e6d68279745fe9c550f3bf02aee2e79d316"
+      "sha256": "8816384c4d2de9f1994b1ceed04f7523906d8cf535905a854081f331e968f011"
     },
     {
       "path": "com.anthropic.claude-code/agents/docs-lookup.md",
@@ -1044,7 +1044,7 @@
     },
     {
       "path": "com.cursor/agents/doc-updater.md",
-      "sha256": "d0e378b4d936ba6d26543132941c56fd749de48a1853d1568a751d1a2d0bab63"
+      "sha256": "16e70f6282e042dc511159af4b37f614d81a5404e588b312d3e26b74dad37030"
     },
     {
       "path": "com.cursor/agents/docs-lookup.md",
@@ -1468,7 +1468,7 @@
     },
     {
       "path": "skills/doc-maintain/references/update.md",
-      "sha256": "1e20ae9fbe43acbf8b7c73b9fc0b8d2173239256acf15ae0548945667fd5b508"
+      "sha256": "841e4df501e24fe204d5053ed58d1f6582ccb7c161444175c0a7eb9c4d54b6f5"
     },
     {
       "path": "skills/failure-diagnose/SKILL.md",
