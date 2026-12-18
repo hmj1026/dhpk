@@ -1,9 +1,11 @@
 ---
 name: flow-drive
-description: "Use the current Host and Model to complete one bounded, authorized task and report observed verification evidence or a precise blocker."
+description: "Use the current Host and Model to complete one bounded, authorized task and report observed verification evidence or a precise blocker. Explicit user request only; stop and ask before any side effect if selected by the model."
 ---
 
 # Flow Drive
+
+Run this skill only on an explicit user request; otherwise stop and ask before any stage or side effect.
 
 Invoke `/dhpk-lite:flow-drive` explicitly with one bounded task, a task-file path, or a confirmed specification/change ID. The current Host and Model own the task and the report, and dispatch work by task kind (see [Dispatch by task kind](#dispatch-by-task-kind)). `/dhpk-lite:flow-drive --help` describes the current entry; help makes no project changes.
 

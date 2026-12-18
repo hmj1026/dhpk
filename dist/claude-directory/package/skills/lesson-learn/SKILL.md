@@ -1,9 +1,11 @@
 ---
 name: lesson-learn
-description: "Run an evidence-based retrospective over agent session logs (Claude Code and Codex) for a date range or single/current session, audit repository guardrails and Repeat-Mistake Rules, and propose ranked environment improvements using the four-level Enforcement Ladder. Use when asked to learn from past sessions, run a session retrospective, find repeated corrections, or audit missed sub-agent dispatch. Not for: reviewing a diff, diagnosing one failure, or applying fixes. Output: a ranked report or session findings with evidence and proposed issues."
+description: "Run an evidence-based retrospective over agent session logs (Claude Code and Codex) for a date range or single/current session, audit repository guardrails and Repeat-Mistake Rules, and propose ranked environment improvements using the four-level Enforcement Ladder. Use when asked to learn from past sessions, run a session retrospective, find repeated corrections, or audit missed sub-agent dispatch. Not for: reviewing a diff, diagnosing one failure, or applying fixes. Output: a ranked report or session findings with evidence and proposed issues. Explicit user request only; stop and ask before any side effect if selected by the model."
 ---
 
 # Lesson Learn
+
+Run this skill only on an explicit user request; otherwise stop and ask before any stage or side effect.
 
 Find what the user had to correct, repeat, or remind the agent about, audit the
 repository's guardrails and `Repeat-mistake rules` table, and turn repeated

@@ -90,7 +90,7 @@ function sampleFullPluginMap() {
     ['skills/change-verdict/SKILL.md', entry([
       '---',
       'name: change-verdict',
-      "description: 'Review code, PRs, security, tests, and docs.'",
+      "description: 'Review code, PRs, security, tests, and docs. Explicit user request only.'",
       "allowed-tools: 'Read, Grep, Glob, Bash(git diff:*)'",
       'argument-hint: "<mode>"',
       'disable-model-invocation: true',
@@ -106,6 +106,8 @@ function sampleFullPluginMap() {
       '---',
       '',
       '# Change Verdict',
+      '',
+      'Run this skill only on an explicit user request.',
       '',
       'Dispatch `dhpk:code-reviewer`, `/dhpk:doc-maintain`, `/dhpk:precommit`, or `$flow-drive`.',
       'Run `node ${CLAUDE_SKILL_DIR}/scripts/risk-analyze.js --json`.',
@@ -226,7 +228,7 @@ test('reduceSkillFrontmatter keeps only name and description as plain key: value
   const input = [
     '---',
     'name: change-verdict',
-    "description: 'Review code and docs.'",
+    "description: 'Review code and docs. Explicit user request only.'",
     "allowed-tools: 'Read, Bash'",
     'argument-hint: "<mode>"',
     'disable-model-invocation: true',
@@ -236,12 +238,14 @@ test('reduceSkillFrontmatter keeps only name and description as plain key: value
     '---',
     '# Body',
     '',
+    'Run this skill only on an explicit user request.',
+    '',
   ].join('\n');
   const reduced = reduceSkillFrontmatter(input, 'skills/change-verdict/SKILL.md');
   const fm = reduced.match(/^---\n([\s\S]*?)\n---/)[1].split('\n');
   assert.strictEqual(fm.length, 2);
   assert.strictEqual(fm[0], 'name: change-verdict');
-  assert.strictEqual(fm[1], 'description: "Review code and docs."');
+  assert.strictEqual(fm[1], 'description: "Review code and docs. Explicit user request only."');
   assert.ok(reduced.includes('# Body'));
 });
 
@@ -667,19 +671,86 @@ test('Directory package avoids phrases the directory scanner reads as credential
   assert.match(output.get('agent-traps/security-reviewer/yii.md').content.toString('utf8'), /User data into eval/);
 });
 
-test('user-only skills retain explicit-user-request guard in description and body after frontmatter reduction', () => {
-  const repoRoot = path.join(__dirname, '..');
-  for (const skill of ['release-creator', 'git-smart-commit', 'harness-setup', 'opsx-apply-resume']) {
-    const raw = fs.readFileSync(path.join(repoRoot, 'skills', skill, 'SKILL.md'), 'utf8');
-    assert.match(raw, /^disable-model-invocation:\s*true/m, `${skill} must keep disable-model-invocation in canonical SKILL.md`);
-    const reduced = reduceSkillFrontmatter(raw, `skills/${skill}/SKILL.md`);
-    const fm = reduced.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-    assert.ok(fm, `${skill} reduced SKILL.md must keep frontmatter`);
-    assert.doesNotMatch(fm[1], /disable-model-invocation/, `${skill} Directory Plugin frontmatter must drop disable-model-invocation`);
-    assert.match(fm[1], /Explicit user request only/, `${skill} description must keep explicit-user-request guard`);
-    const bodyHead = fm[2].trimStart().split('\n').slice(0, 5).join('\n');
-    assert.match(bodyHead, /Run this skill only on an explicit user request/, `${skill} body start must keep explicit-user-request guard`);
-  }
+test('reduceSkillFrontmatter enforces explicit-user-request guards when disable-model-invocation is true', () => {
+  const valid = [
+    '---',
+    'name: release-creator',
+    "description: 'Cut a release. Explicit user request only; stop and ask before any side effect if selected by the model.'",
+    'disable-model-invocation: true',
+    '---',
+    '',
+    '# Release Creator',
+    '',
+    'Run this skill only on an explicit user request; otherwise stop and ask before any stage or side effect.',
+    '',
+  ].join('\n');
+  const reduced = reduceSkillFrontmatter(valid, 'skills/release-creator/SKILL.md');
+  const fm = reduced.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  assert.ok(fm, 'reduced SKILL.md must keep frontmatter');
+  assert.doesNotMatch(fm[1], /disable-model-invocation/, 'Directory Plugin frontmatter must drop disable-model-invocation');
+  assert.match(fm[1], /Explicit user request only/);
+
+  const missingDescription = [
+    '---',
+    'name: release-creator',
+    "description: 'Cut a release.'",
+    'disable-model-invocation: true',
+    '---',
+    '',
+    '# Release Creator',
+    '',
+    'Run this skill only on an explicit user request.',
+    '',
+  ].join('\n');
+  assert.throws(
+    () => reduceSkillFrontmatter(missingDescription, 'skills/release-creator/SKILL.md'),
+    (error) => error.message.includes('skills/release-creator/SKILL.md') && error.message.includes('description'),
+  );
+
+  const missingBody = [
+    '---',
+    'name: release-creator',
+    "description: 'Cut a release. Explicit user request only.'",
+    'disable-model-invocation: true',
+    '---',
+    '',
+    '# Release Creator',
+    '',
+    'Line 2',
+    'Line 3',
+    'Line 4',
+    'Run this skill only on an explicit user request.',
+    '',
+  ].join('\n');
+  assert.throws(
+    () => reduceSkillFrontmatter(missingBody, 'skills/release-creator/SKILL.md'),
+    (error) => error.message.includes('skills/release-creator/SKILL.md') && error.message.includes('body'),
+  );
+
+  const implicit = [
+    '---',
+    'name: code-trace',
+    "description: 'Trace unfamiliar code.'",
+    '---',
+    '',
+    '# Code Trace',
+    '',
+    'Follow symbols and callers.',
+    '',
+  ].join('\n');
+  assert.doesNotThrow(() => reduceSkillFrontmatter(implicit, 'skills/code-trace/SKILL.md'));
+
+  const explicitFalse = [
+    '---',
+    'name: code-trace',
+    "description: 'Trace unfamiliar code.'",
+    'disable-model-invocation: false',
+    '---',
+    '',
+    '# Code Trace',
+    '',
+  ].join('\n');
+  assert.doesNotThrow(() => reduceSkillFrontmatter(explicitFalse, 'skills/code-trace/SKILL.md'));
 });
 
 test('not-shipped notes use manual procedure only for procedure-covered scripts', () => {

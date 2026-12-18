@@ -1,9 +1,11 @@
 ---
 name: create-pr
-description: "Create a GitHub pull request from a pushed branch with ticket-aware title and body generation. Not for: committing, pushing, merging, releasing, or editing an existing PR. Output: a dry-run gh pr create command by default, or the created PR URL after explicit execution."
+description: "Create a GitHub pull request from a pushed branch with ticket-aware title and body generation. Not for: committing, pushing, merging, releasing, or editing an existing PR. Output: a dry-run gh pr create command by default, or the created PR URL after explicit execution. Explicit user request only; stop and ask before any side effect if selected by the model."
 ---
 
 # Create PR
+
+Run this skill only on an explicit user request; otherwise stop and ask before any stage or side effect.
 
 ## Workflow
 
