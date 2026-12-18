@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-// Reference-integrity CI guard for shipped harness Markdown. It verifies that
-// explicit machine-facing references and natural-language capability handoffs
-// resolve to real resources in this repository.
+// Reference-integrity CI guard for shipped harness Markdown. Checks 1, 2, 3, 6
+// and 7 verify references resolve to real resources; check 8 requires each
+// non-mirrored skill reference Markdown file to be named by another harness file.
 //
 // Check 3 is deliberately scoped to `${CLAUDE_PLUGIN_ROOT}/…`-anchored paths:
 // those make an unambiguous claim that the path resolves inside the installed
@@ -21,7 +21,6 @@
 // (`.claude/skills/`, `plugins/*/skills/`, `~/…/skills/`) and placeholders or
 // globs are skipped. Besides the harness Markdown, agent-traps/ and root
 // README*.md are scanned (CHANGELOG, docs/, openspec/ are historical, not scanned).
-//
 // Also exports `scanRepo` / `scanText` so tests can exercise reference
 // resolution against the real tree and synthetic fixtures.
 
@@ -36,7 +35,9 @@ const {
 const ROOT = path.join(__dirname, '..', '..');
 const p = (...s) => path.join(ROOT, ...s);
 const WHITELIST_PATH = p('scripts', 'ci', 'reference-integrity-whitelist.json');
+const RESOURCE_COPIES_PATH = p('manifests', 'skill-resource-copies.json');
 const REFERENCE_REGISTRY = buildReferenceRegistry(ROOT);
+const NAME_TOKEN_CHAR_RE = /[\p{L}\p{N}_.-]/u;
 
 function walk(dir, test) {
   if (!fs.existsSync(dir)) return [];
@@ -78,6 +79,98 @@ function harnessFiles() {
 function loadWhitelist() {
   if (!fs.existsSync(WHITELIST_PATH)) return { rules_refs: [] };
   return JSON.parse(fs.readFileSync(WHITELIST_PATH, 'utf8'));
+}
+
+function loadResourceCopyFiles() {
+  let text;
+  try {
+    text = fs.readFileSync(RESOURCE_COPIES_PATH, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return new Set();
+    throw new Error(`unable to read ${relPath(RESOURCE_COPIES_PATH)}: ${error.message}`);
+  }
+
+  let manifest;
+  try {
+    manifest = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`invalid JSON in ${relPath(RESOURCE_COPIES_PATH)}: ${error.message}`);
+  }
+  if (
+    !manifest ||
+    typeof manifest !== 'object' ||
+    Array.isArray(manifest) ||
+    !manifest.files ||
+    typeof manifest.files !== 'object' ||
+    Array.isArray(manifest.files)
+  ) {
+    throw new Error(`invalid ${relPath(RESOURCE_COPIES_PATH)}: expected a files object`);
+  }
+  return new Set(Object.keys(manifest.files));
+}
+
+function readHarnessMarkdown(fp) {
+  try {
+    return fs.readFileSync(fp, 'utf8');
+  } catch (error) {
+    throw new Error(`unable to read harness Markdown ${relPath(fp)}: ${error.message}`);
+  }
+}
+
+function characterBefore(text, index) {
+  const last = text.charCodeAt(index - 1);
+  if (last >= 0xdc00 && last <= 0xdfff && index > 1) {
+    const prior = text.charCodeAt(index - 2);
+    if (prior >= 0xd800 && prior <= 0xdbff) return text.slice(index - 2, index);
+  }
+  return text.slice(index - 1, index);
+}
+
+function characterAfter(text, index) {
+  const first = text.charCodeAt(index);
+  if (first >= 0xd800 && first <= 0xdbff) {
+    const next = text.charCodeAt(index + 1);
+    if (next >= 0xdc00 && next <= 0xdfff) return text.slice(index, index + 2);
+  }
+  return text.slice(index, index + 1);
+}
+
+function hasWholeFilenameMention(text, fileName) {
+  let index = text.indexOf(fileName);
+  while (index !== -1) {
+    const end = index + fileName.length;
+    if (
+      !NAME_TOKEN_CHAR_RE.test(characterBefore(text, index)) &&
+      !NAME_TOKEN_CHAR_RE.test(characterAfter(text, end))
+    ) {
+      return true;
+    }
+    index = text.indexOf(fileName, index + 1);
+  }
+  return false;
+}
+
+function checkReferenceReachability(files, contents, resourceCopyFiles) {
+  const markdownFiles = files.filter((fp) => !resourceCopyFiles.has(relPath(fp)));
+  const candidates = markdownFiles.filter((fp) =>
+    /^skills\/[^/]+\/references\/.+\.md$/.test(relPath(fp))
+  );
+  const findings = [];
+
+  for (const candidate of candidates) {
+    const fileName = path.basename(candidate);
+    const isMentioned = markdownFiles.some((mentioner) =>
+      mentioner !== candidate && hasWholeFilenameMention(contents.get(mentioner), fileName)
+    );
+    if (!isMentioned) {
+      findings.push({
+        file: relPath(candidate),
+        check: 8,
+        detail: `no other harness Markdown mentions ${fileName}`,
+      });
+    }
+  }
+  return findings;
 }
 
 // Strip trailing punctuation (markdown/prose noise) that regex token capture
@@ -274,9 +367,11 @@ function scanRepo() {
   const findings = [];
   const files = harnessFiles();
   const index = referenceIndex(files);
+  const contents = new Map(files.map((fp) => [fp, readHarnessMarkdown(fp)]));
   for (const fp of files) {
-    findings.push(...scanText(relPath(fp), fs.readFileSync(fp, 'utf8'), index));
+    findings.push(...scanText(relPath(fp), contents.get(fp), index));
   }
+  findings.push(...checkReferenceReachability(files, contents, loadResourceCopyFiles()));
   return findings;
 }
 
@@ -286,7 +381,13 @@ function formatFinding(f) {
 }
 
 function main() {
-  const findings = scanRepo();
+  let findings;
+  try {
+    findings = scanRepo();
+  } catch (error) {
+    console.error(`FAIL [reference-integrity]: ${error.message}`);
+    return 1;
+  }
   if (findings.length === 0) {
     console.log('PASS [reference-integrity]: all checked references resolve.');
     return 0;
