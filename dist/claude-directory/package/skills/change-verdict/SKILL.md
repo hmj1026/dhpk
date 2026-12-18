@@ -5,12 +5,9 @@ description: "Review code, PRs, security, tests, documents, change risk, pending
 
 # Change Verdict
 
-Use the smallest mode or action and scope that answer the request. The six
-modes, `pending`, and default `deps` read evidence and return results without
-changing workspace or review state. Explicit dependency-remediation authority
-permits only a bounded `deps fix` delegation to an available authorized writer.
-The parent retains its read-only command grants; neither action metadata nor
-the user's fix request adds direct shell, `Write`, or `Edit` capability.
+Use the smallest mode or action and scope that answer the request. See
+`## Authority boundary` for what is read-only and the single `deps fix`
+exception.
 
 ## Modes
 
@@ -100,14 +97,19 @@ an unavailable CLI is reported as degraded evidence.
 ## Authority boundary
 
 Return review results in the response. The six modes, `pending`, and default
-`deps` keep tracked/untracked files, index, and lockfiles unchanged. Their
-read-only scope excludes fixers, generators, staging, commits, artifact
-writers, gate/sentinel emitters, and writer dispatch. `deps fix` is the sole
-bounded writer-delegation exception described above; fix success cannot clear a gate or
-replace the independent security verdict. A re-review is a new observation
-of a caller-supplied snapshot. Missing required local resources fail closed
-before dependent action; obtain no replacement from sibling skills or an
-ambient source checkout.
+`deps` read evidence and return results without changing workspace or review
+state. They keep tracked/untracked files, index, and lockfiles unchanged.
+Their read-only scope excludes fixers, generators, staging, commits, artifact
+writers, gate/sentinel emitters, and writer dispatch. Explicit
+dependency-remediation authority permits only a bounded `deps fix` delegation
+to an available authorized writer; see the `deps fix` row of `## Actions` for
+delegation scope and outcomes. Fix success cannot clear a gate or replace the
+independent security verdict. The parent retains its read-only command grants;
+neither action metadata nor the user's fix request adds direct shell, `Write`,
+or `Edit` capability. A re-review is a new observation of a caller-supplied
+snapshot. Missing required local resources fail closed before dependent
+action; obtain no replacement from sibling skills or an ambient source
+checkout.
 
 ## References
 
