@@ -8,8 +8,7 @@ the local fastapi.md procedure; for tests see the local testing.md procedure.
 
 ## Typing discipline
 
-- **Annotate every public function** (params + return). Prefer `X | None` over
-  `Optional[X]`, `list[str]` over `List[str]` (PEP 585 3.9+, PEP 604 3.10+).
+- **Annotate every public function** (params + return) (`ANN`, see `static.md`).
 - Run the type checker as a gate, not a suggestion. Prefer **pyright strict**;
   mypy is the alternative. Don't add `# type: ignore` without a reason comment.
 - Model data with `@dataclass(slots=True)` or **pydantic** models, not bare dicts.
@@ -20,8 +19,8 @@ the local fastapi.md procedure; for tests see the local testing.md procedure.
 
 ## Async-await discipline
 
-- Never call blocking I/O inside an `async def` coroutine — it stalls the event
-  loop. Wrap unavoidable blocking calls in `await asyncio.to_thread(...)`.
+- Never call blocking I/O inside an `async def` coroutine (`ASYNC`) — it stalls the
+  event loop. Wrap unavoidable blocking calls in `await asyncio.to_thread(...)`.
 - Don't mix sync and async DB sessions. With SQLAlchemy 2.0 async, every query is
   `await session.execute(...)`; never hold a session across `await` boundaries it
   doesn't own.
@@ -32,13 +31,10 @@ the local fastapi.md procedure; for tests see the local testing.md procedure.
 
 ## Errors & logging
 
-- **No `print()` in library/app code** — use the `logging` module (e.g., structured JSON
-  logs). `print` is for CLIs/scripts only. The post-edit hook flags stray prints.
+- Use the `logging` module, not `print()` (`T201`); `print` is for CLIs and scripts only.
 - Define a project exception hierarchy (`class AppError(Exception)` → specific
-  subclasses). Raise specific, catch specific. Never `except Exception: pass` — log
-  with context and re-raise or convert. (See the silent-failure-hunter agent.)
-- Preserve the chain: `raise NewError(...) from err`. Don't discard the original
-  traceback.
+  subclasses). Raise specific, catch specific. Log with context and re-raise or convert;
+  do not swallow (`S110`, `BLE001`). (See the silent-failure-hunter agent.)
 - Validate inputs at the boundary and fail fast with a descriptive message; don't
   let a `None` or malformed value propagate three layers deep.
 
@@ -48,16 +44,14 @@ the local fastapi.md procedure; for tests see the local testing.md procedure.
   Controller/Router → Service → Repository (or your stack's equivalent).
 - Dependency-inject collaborators (clients, sessions, clocks) so they're swappable
   in tests — don't reach for module-level singletons inside business logic.
-- Prefer comprehensions and generators over manual loops for transforms; prefer
-  `pathlib.Path` over `os.path`; prefer f-strings.
+- Prefer comprehensions and generators over manual loops for transforms.
 - Keep functions small; if a function needs a comment to explain a block, that
   block usually wants to be its own named function.
 
 ## Tooling baseline (what the hooks enforce)
 
-- `ruff check` (lint) + `ruff format` (formatting) — single tool, fast. A typical
-  baseline selects rule families `E, F, I, N, W, UP`. See the `static.md` reference for the
-  selection strategy.
+- `ruff check` (lint) + `ruff format` (formatting) — single tool, fast. Rule
+  selection: see `static.md`.
 - Type checker on every commit (pyright/mypy). Coverage floor via pytest-cov.
 - The consumer project tooling's pre-commit gate runs ruff + format-check + type-check on
   staged `.py`; `[skip-python-lint]` bypasses in an emergency.
@@ -72,12 +66,11 @@ For ruff/pyright config see `static.md`; for web-API specifics see
 ## Output
 
 Python that meets the checklist above: every public function annotated, data
-modelled with dataclasses/pydantic, no blocking I/O in `async def`, no stray
-`print`, a preserved exception chain — and that passes ruff + the type checker
-clean.
+modelled with dataclasses/pydantic, no blocking I/O in `async def` — and that
+passes ruff + the type checker clean.
 
 ## Verification
 
 - `ruff check` and `ruff format --check` report no findings.
 - `pyright` (strict) or `mypy` passes; no new `# type: ignore` without a reason.
-- No `print()` in library/app code; `pytest --cov` meets the coverage floor.
+- `pytest --cov` meets the coverage floor.

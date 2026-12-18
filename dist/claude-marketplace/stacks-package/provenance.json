@@ -1283,11 +1283,11 @@
     },
     {
       "destination": "skills/python/references/language.md",
-      "sha256": "ea50f0ee77f41435665ade5c5a4d70bc38270de5fc0f5c6b46924dd0abfcdd8f"
+      "sha256": "cc1dee6d1201edb229bcdb13b9cc3a5340663009c0622506874019b9a7acb464"
     },
     {
       "destination": "skills/python/references/static.md",
-      "sha256": "da743e1f583344c0b7743acbbc6b09c005f8ac4f527956605c16c29a54f9f0f0"
+      "sha256": "bd4dcf9318b40b06bce9782e71956df7de611e4a294dbe09f6ec36407923e351"
     },
     {
       "destination": "skills/python/references/testing.md",

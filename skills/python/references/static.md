@@ -9,10 +9,28 @@ drives. The module never bundles config — it runs the project's own
 
 - **Two commands, one tool:** `ruff check` (lint) and `ruff format` (Black-compatible
   formatter). The hooks run both; CI should too.
-- **Rule selection** lives in `[tool.ruff.lint] select = [...]`. A solid baseline:
-  `E` (pycodestyle), `F` (pyflakes), `I` (isort/import order),
-  `N` (pep8-naming), `W` (warnings), `UP` (pyupgrade — modern-syntax nudges).
-  Add `B` (bugbear), `S` (bandit security), `ASYNC` as the codebase matures.
+- **Rule selection** — paste into `pyproject.toml`:
+
+```toml
+[tool.ruff.lint]
+select = [
+  "E", "F", "I", "N", "W", "UP",   # baseline; UP also covers Optional/List spellings and f-strings
+  "B",                             # bugbear, includes B904 raise-from
+  "ASYNC",                         # blocking calls inside async def
+  "ANN",                           # annotations on function signatures
+  "C4",                            # comprehension simplifications
+  "PTH",                           # pathlib over os.path
+  "T201",                          # no print() in library or app code
+  "S110", "BLE001",                # no silent or blind except
+  "PGH003", "PGH004",              # no blanket type: ignore or noqa
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+```
+
+  Include `T201` in `select` so the post-edit hook's `ruff check` flags `print()` in
+  edited files (the hook does not scan for prints itself).
 - **Per-line suppression:** `# noqa: E501` (specific code, never bare `# noqa`).
   **Per-file:** `[tool.ruff.lint.per-file-ignores]` (e.g. allow unused imports in
   `__init__.py`, asserts in `tests/`).
