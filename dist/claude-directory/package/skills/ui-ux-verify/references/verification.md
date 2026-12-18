@@ -96,9 +96,9 @@ Write only the current Host's report directory:
 Use this exact body shape:
 
 ```markdown
+Verdict: APPROVE | WARNING | BLOCK
 ## UI/UX Audit: <controller>/<action>
 | # | Severity | Spec ID | Actual | Element ref | Fix |
-Verdict: APPROVE | WARNING | BLOCK
 ```
 
 `APPROVE` requires zero CRITICAL/HIGH findings and a successful read-only

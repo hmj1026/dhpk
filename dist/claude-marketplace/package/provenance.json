@@ -3872,7 +3872,7 @@
       "sourcePath": "skills/ui-ux-verify/SKILL.md",
       "destination": "skills/ui-ux-verify/SKILL.md",
       "kind": "entry",
-      "sha256": "ec092f78587fd32779644ecae0086f14338b0e17ae89c35dbfff0799d1c3d89c"
+      "sha256": "360500aed27d9f7e5b46457eeffc57f0ecbe5ce0856e4eaed3adaaaa759768ee"
     },
     {
       "skillId": "ui-ux-verify",
@@ -3896,7 +3896,7 @@
       "sourcePath": "skills/ui-ux-verify/references/verification.md",
       "destination": "skills/ui-ux-verify/references/verification.md",
       "kind": "entry",
-      "sha256": "11f4968f94be0fc4d2fbfeec63f172c617b35024b52a0ff37a410b96d11a0f35"
+      "sha256": "5ff21bb3d6177c99494a2bc659619e44139d07089a5afd56774fd2f8c7691e66"
     }
   ]
 }

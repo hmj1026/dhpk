@@ -62,9 +62,11 @@ Run commands live in the loaded stack trap sheet.
 
 ## Output
 
+The `Verdict:` line must be the first line of the reply.
+
 ```
-Phase: RED|GREEN|REFACTOR
 Verdict: PASS|WARNING|FAIL
+Phase: RED|GREEN|REFACTOR
 coverage_pct: <number or unavailable>
 Verification command: <command> → PASS | FAIL
 GREEN handback: none | worker-ready fix-spec (target files, acceptance criteria, test seam, exact change intent, scoped verification command)
