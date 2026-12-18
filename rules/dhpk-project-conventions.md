@@ -4,14 +4,13 @@ Applies only when developing the `dhpk` repository itself. Consumer projects sup
 
 ## Branches, PRs, and merge authority
 
-- Branch model: `feat|fix|docs|refactor/*` targets `develop` (PR base is `develop`); releases integrate into `main`.
+- Branch prefixes: `feat|fix|docs|refactor/*`; see `AGENTS.md` for the target branch and release flow.
 - Before pushing follow-up commits, check PR state and base so merged/deleted branches do not receive orphaned work.
-- Human merge is the default (`gh pr create --draft --base develop`). Only merge when explicitly authorized by the user, using `node scripts/maintainer/delivery-gate.js --help` (`gh pr merge --merge`, exact head, no `--auto`/`--admin`/remote branch delete).
+- Human merge is the default (`gh pr create --draft --base develop`). See `AGENTS.md` (Delivering a branch to develop) for the delivery gate and merge flow.
 - For squash-merge PRs with unrelated diffs, add an `Unrelated Changes` section (path, size, reason, reviewer).
 
 ## Delivery, verification, and closeout
 
-- Every non-test-only change needs a `changelog.d/` fragment or `.none` marker (`node scripts/ci/validate-changelog-fragments.js`).
 - Daily verification follows `scripts/ci/ci-plan.js` (scoped plan); do not add unconditional `npm run ci` when a scoped plan suffices. Report each check by its exact command and its own exit status (never a pipeline exit status).
 - Monitor PR CI to a terminal conclusion using `gh run watch` rather than shell polling.
 - After syncing this checkout, if `.agents/skills/.dhpk-projection.json` exists, check with `npm run check:local-skills` (update via `npm run sync:local-skills`; use `--preserve-unmanaged` if unmanaged third-party skills exist).

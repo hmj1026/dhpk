@@ -28,7 +28,7 @@ Live model IDs, timeouts, and Codex projections are owned by `agents/*.md`, `man
 ## Master cost rules
 
 1. **Default down, escalate on evidence**: start at the role's default tier; raise tier only after concrete ambiguity, failure, or material risk.
-2. **Never use expensive tiers for mechanical search or formatting**: route lookups to `Explore`; route a mechanical edit that passes the admission gate in `agents/quick-worker.md` to `quick-worker`, and anything else inline (only while no implementation worker owns the change) or to `fast-worker`. A `quick-worker` `RESULT: BLOCKED` is re-dispatched once to `fast-worker` with the same spec plus the failure output; a host without the `quick-worker` role keeps using `fast-worker`.
+2. **Never use expensive tiers for mechanical search or formatting**: route lookups to `Explore`; route a mechanical edit that passes the admission gate in `agents/quick-worker.md` to `quick-worker`, and anything else inline (only while no implementation worker owns the change) or to `fast-worker`. Fallback on `RESULT: BLOCKED` and on a host without the role: see the Small mechanical edit row in `rules/execution-policy.md`.
 3. **One parallel review wave**: dispatch all triggered reviewers concurrently on a single frozen snapshot instead of serial re-reviews.
 4. **No redundant re-verification**: reuse valid verdicts and test runs on an unchanged snapshot.
 5. **Bounded packets**: pass exact file paths, symbol names, and acceptance criteria to workers (`${POLICY_BUNDLE_ROOT}/docs/subagent-prompt-template.md`); avoid dumping full transcripts.
