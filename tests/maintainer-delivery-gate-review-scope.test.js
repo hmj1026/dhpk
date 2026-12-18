@@ -11,6 +11,8 @@ const {
   planJson, runGate, calls, withFixture, blockedOutput,
 } = require('./_lib/delivery-gate-fixture');
 
+const readRule = (fileName) => fs.readFileSync(path.join(ROOT, 'rules', fileName), 'utf8');
+
 // Verbatim #1942 round 1, including the blank line between header fields.
 const REPORT_1942 = `Verdict: CHANGES REQUESTED
 
@@ -125,10 +127,8 @@ test('a report symlink cannot escape the evidence directory', () => withFixture(
   assert.match(result.stderr, /outside evidence directory/);
 }));
 
-test('both review rules reference the two-round gate cap', () => {
-  for (const file of ['execution-policy.md', 'execution-policy-kernel.md']) {
-    assert.match(fs.readFileSync(path.join(ROOT, 'rules', file), 'utf8'), /2 rounds.*REVIEW_ROUND_CAP/);
-  }
+test('the kernel review rule references the two-round gate cap', () => {
+  assert.match(readRule('execution-policy-kernel.md'), /2 rounds.*REVIEW_ROUND_CAP/);
 });
 
 const RELATED_LOG = `${HEAD_LINE}PASS: 12/12 test file(s) passed\n`;

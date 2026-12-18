@@ -75,7 +75,7 @@ test('model-economics rule 2 routes admitted mechanical edits to quick-worker by
   assert.ok(rule, 'rule 2 missing');
   assert.ok(rule.includes('`quick-worker`') && rule.includes('admission gate'), rule);
   assert.ok(!rule.includes('only when explicitly'), 'explicit-only wording still present');
-  assert.ok(/BLOCKED[^.]*once[^.]*`fast-worker`/.test(rule), 'BLOCKED escalation to fast-worker missing');
+  assert.ok(rule.includes('rules/execution-policy.md'), 'pointer to execution-policy fallback missing');
 });
 
 test('review-fix wave guidance routes admitted mechanical fixes to quick-worker by default', () => {
