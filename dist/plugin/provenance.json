@@ -2216,7 +2216,7 @@
     },
     {
       "path": "skills/release-creator/references/deploy-list/REFERENCE.md",
-      "sha256": "5afe1a55ef628206ad9d0a7a2d9b10a3d50a5623e6d60dac8383b5ccd3f1bf34"
+      "sha256": "3e9ed89625e6b853e62b6a3f7425837c56a8a6cff7848948bc150058d5448e49"
     },
     {
       "path": "skills/release-creator/references/deploy-list/config.sh.example",
@@ -2264,7 +2264,7 @@
     },
     {
       "path": "skills/release-creator/references/deploy-list/scripts/deploy-list.sh",
-      "sha256": "30b52c364a3e9c0e4bbc61fd89f185b1240969990cb9382de7b69fb7e3320f95"
+      "sha256": "e40eed3f6df3f2167af173c90a5ace0d741e93109d87f22d87367847f432e8c8"
     },
     {
       "path": "skills/release-creator/references/manual-procedure.md",
