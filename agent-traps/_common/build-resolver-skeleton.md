@@ -23,9 +23,8 @@ the procedure shared by all three paths.
 
 ## Stop conditions (escalate, don't loop)
 
-Per the Anti-Loop Protocol, **stop after 3 failed attempts on the same error** and report. Also stop when the fix introduces more errors than it removes, the failure needs an architectural change (propose it, don't force it), or the failure is environmental / needs a user action. Each resolver names its own examples for the last two.
-
-On stop, output: the attempt log (what was tried + each error), ≥2 alternative paths with trade-offs, and a recommendation.
+Stop after 3 failed attempts on the same error and report, following Loop limits in
+`${CLAUDE_PLUGIN_ROOT}/rules/execution-policy-kernel.md` (what was tried, at least two alternatives, a recommended next step). Also stop when the fix introduces more errors than it removes, the failure needs an architectural change (propose it, don't force it), or the failure is environmental / needs a user action. Each resolver names its own examples for the last two.
 
 ## Edit mechanism
 
