@@ -28,7 +28,12 @@ requires one bullet each for absent:, invalid:, unavailable:, untrusted: with
 an outcome or "n/a - <reason>". Every repository path
 in an inline-code span under Key interfaces exists unless its bullet says
 "new", and Acceptance criteria has a checkbox. Open criteria, including those
-added by corrections, must avoid decision phrases. A "## Agent Brief: correction"
+added by corrections, must avoid decision phrases. Desired behavior, Acceptance
+criteria, Stop conditions, Out of scope, and Key interfaces reject an absolute
+home directory path (/home/<name>/, /Users/<name>/, /root/, or C:\\Users\\<name>\\),
+including inside inline code or a fenced block and on a correction. Use a
+repository-relative path, <home>, or an option the code reads. Current behavior
+is not checked. A "## Agent Brief: correction"
 brief needs the disclaimer and evidence on Current behavior or Verification
 bullets. Every correction needs **Acceptance criteria, removed:** with one
 bullet per removed criterion or a single "- none". In issue mode each removal
@@ -267,6 +272,34 @@ function addOpenCriteria(fields, open, correction = false) {
   for (const item of openCriteria(fields, correction)) open.add(criterionKey(item));
 }
 
+const ACTION_FIELDS = [
+  'Desired behavior', 'Acceptance criteria', 'Stop conditions', 'Out of scope', 'Key interfaces',
+];
+// Absolute home-directory prefixes. A trailing separator keeps ~/ and $HOME out.
+const MACHINE_HOME_PATH = /\/home\/[^/\s]+\/|\/Users\/[^/\s]+\/|\/root\/|[A-Za-z]:\\Users\\[^\\\s]+\\/g;
+
+function actionFieldBase(name) {
+  return name.replace(/,\s*(?:added|removed)\s*$/i, '').trim().toLowerCase();
+}
+
+function checkMachinePaths(fields) {
+  const watched = new Set(ACTION_FIELDS.map((name) => name.toLowerCase()));
+  const messages = [];
+  for (const field of fields) {
+    if (!watched.has(actionFieldBase(field.name))) continue;
+    const text = [field.inline, ...field.body].join('\n');
+    const seen = new Set();
+    for (const match of text.matchAll(new RegExp(MACHINE_HOME_PATH.source, 'g'))) {
+      const found = match[0];
+      const key = `${field.name}\0${found}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      messages.push(`${field.name}: "${found}" is a machine-specific home path; use a repository-relative path, <home>, or an option the code reads`);
+    }
+  }
+  return messages;
+}
+
 function checkDecisions(fields, correction = false) {
   const messages = [];
   for (const item of openCriteria(fields, correction)) {
@@ -342,8 +375,9 @@ function checkBrief(rawText, { root, open }) {
   }
   const fields = parseFields(section.lines);
   if (section.correction) {
+    const corrected = correctionFields(section.lines);
     return [...messages, ...checkCorrection(fields), ...checkRemovedCriteria(section.lines, open),
-      ...checkDecisions(correctionFields(section.lines), true)];
+      ...checkDecisions(corrected, true), ...checkMachinePaths(corrected)];
   }
   if (open) addOpenCriteria(fields, open);
   return [
@@ -357,6 +391,7 @@ function checkBrief(rawText, { root, open }) {
     ...checkCheckbox(fields),
     ...checkDecisions(fields),
     ...checkGuardScope(fields),
+    ...checkMachinePaths(fields),
   ];
 }
 
