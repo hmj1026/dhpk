@@ -18,6 +18,8 @@ dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; u
 
 Every `## Agent Brief: correction` must include `**Acceptance criteria, removed:**` with one bullet per removed criterion or a single `- none`. Each removal must match a still-open checkbox from the original brief or an earlier correction.
 
+Action fields must hold for every supported environment, so they name repository-relative paths and the official install layout with an override option, and machine-specific observations belong in Current behavior evidence.
+
 ```markdown
 **Category:**
 **Summary:**
