@@ -7,7 +7,7 @@ const { parseRequest, helpFor, execute } = require('./lib/dhpk-install-lifecycle
 const { formatStatusReport } = require('./lib/dhpk-install-status');
 const { formatConsumerVerifyReport } = require('./lib/dhpk-install-consumer-verify');
 const { formatRecoverReport, recoveryReceiptSamples } = require('./lib/dhpk-install-recover');
-const { shouldPrintGitignoreSuggestion } = require('./lib/dhpk-install-gitignore-suggestion');
+const { formatGitignoreSuggestion } = require('./lib/dhpk-install-gitignore-suggestion');
 const { appendInstallHistory, readPackageSourceVersion, readHostReceiptSummary } = require('./lib/install-history');
 
 const root = path.resolve(__dirname, '..');
@@ -53,10 +53,8 @@ function formatResult(request, result) {
   }
   if (['plan', 'install'].includes(request.action) && Array.isArray(result.consumerGitignoreLines) && result.consumerGitignoreLines.length > 0) {
     const projectRoot = request.projectRoot ? path.resolve(request.projectRoot) : null;
-    if (shouldPrintGitignoreSuggestion(projectRoot, result.consumerGitignoreLines)) {
-      process.stdout.write('Suggested .gitignore lines (not written):\n');
-      for (const line of result.consumerGitignoreLines) process.stdout.write(`  ${line}\n`);
-    }
+    const suggestion = formatGitignoreSuggestion(projectRoot, result.consumerGitignoreLines);
+    if (suggestion) process.stdout.write(suggestion);
   }
 }
 
