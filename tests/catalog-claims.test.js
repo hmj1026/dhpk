@@ -259,4 +259,174 @@ test('--write repairs a stale projection set and a second --write changes nothin
   });
 });
 
+// skills/INDEX.md drift check (#2173). catalog.js --check verifies that index
+// rows match manifests/distribution-inventory.json and point to existing
+// skills/<name>/SKILL.md files without generating or modifying the index.
+const SKILLS_INDEX_REL = path.join('skills', 'INDEX.md');
+const INVENTORY_REL = path.join('manifests', 'distribution-inventory.json');
+
+function withSkillsIndex(mutate, body) {
+  const fp = path.join(repo, SKILLS_INDEX_REL);
+  const original = fs.readFileSync(fp, 'utf8');
+  try {
+    fs.writeFileSync(fp, mutate(original));
+    body(fp, original);
+  } finally {
+    fs.writeFileSync(fp, original);
+  }
+}
+
+test('PASS message names skills/INDEX.md when the faithful copy passes', () => {
+  const { status, out } = runCheck(repo);
+  assert.strictEqual(status, 0, `expected --check to pass, got:\n${out}`);
+  assert.match(out, /PASS \[catalog\]:.*skills\/INDEX\.md/);
+});
+
+test('deleting a row from skills/INDEX.md fails --check naming that skill', () => {
+  withSkillsIndex(
+    (text) => text.split('\n').filter((line) => !line.startsWith('| [code-trace](')).join('\n'),
+    () => {
+      const { status, out } = runCheck(repo);
+      assert.strictEqual(status, 1, `missing index row must fail --check, got:\n${out}`);
+      assert.match(out, /DRIFT skills\/INDEX\.md: inventory skill code-trace \(code-trace\) has no row/);
+    },
+  );
+});
+
+test('changing a stable ID in skills/INDEX.md fails --check naming both IDs', () => {
+  withSkillsIndex(
+    (text) => text.replace(
+      '| [module-design](module-design/SKILL.md) | `software-architecture` |',
+      '| [module-design](module-design/SKILL.md) | `wrong-stable-id` |',
+    ),
+    () => {
+      const { status, out } = runCheck(repo);
+      assert.strictEqual(status, 1, `mismatched stable ID must fail --check, got:\n${out}`);
+      assert.match(out, /DRIFT skills\/INDEX\.md: row \[module-design\] lists stable ID wrong-stable-id but the inventory id is software-architecture/);
+    },
+  );
+});
+
+test('adding a row for a skill absent from the inventory fails --check', () => {
+  withSkillsIndex(
+    (text) => `${text}\n| [zz-phantom-skill](zz-phantom-skill/SKILL.md) | \`zz-phantom-skill\` | Ghost |\n`,
+    () => {
+      const { status, out } = runCheck(repo);
+      assert.strictEqual(status, 1, `unknown skill row must fail --check, got:\n${out}`);
+      assert.match(out, /DRIFT skills\/INDEX\.md: row \[zz-phantom-skill\] has no inventory skill/);
+    },
+  );
+});
+
+test('a link target for a missing skill directory fails --check', () => {
+  const skillDir = path.join(repo, 'skills', 'code-trace');
+  const backupDir = path.join(repo, 'skills', '.code-trace-backup');
+  fs.renameSync(skillDir, backupDir);
+  try {
+    const { status, out } = runCheck(repo);
+    assert.strictEqual(status, 1, `missing SKILL.md target must fail --check, got:\n${out}`);
+    assert.match(out, /DRIFT skills\/INDEX\.md: row \[code-trace\] links to missing file skills\/code-trace\/SKILL\.md/);
+  } finally {
+    fs.renameSync(backupDir, skillDir);
+  }
+});
+
+test('a duplicated row in skills/INDEX.md fails --check', () => {
+  withSkillsIndex(
+    (text) => {
+      const lines = text.split('\n');
+      const idx = lines.findIndex((line) => line.startsWith('| [code-trace]('));
+      assert.ok(idx >= 0, 'fixture must contain a code-trace row');
+      lines.splice(idx + 1, 0, lines[idx]);
+      return lines.join('\n');
+    },
+    () => {
+      const { status, out } = runCheck(repo);
+      assert.strictEqual(status, 1, `duplicate index row must fail --check, got:\n${out}`);
+      assert.match(out, /DRIFT skills\/INDEX\.md: row \[code-trace\] appears more than once/);
+    },
+  );
+});
+
+test('editing prose only in skills/INDEX.md still passes --check', () => {
+  withSkillsIndex(
+    (text) => text.replace(
+      '| [code-trace](code-trace/SKILL.md) | `code-trace` | `explore`, `history`, `select-tool` |',
+      '| [code-trace](code-trace/SKILL.md) | `code-trace` | Updated prose description only |',
+    ),
+    () => {
+      const { status, out } = runCheck(repo);
+      assert.strictEqual(status, 0, `prose-only edit must pass --check, got:\n${out}`);
+    },
+  );
+});
+
+test('missing skills/INDEX.md fails --check with DRIFT file is missing', () => {
+  const fp = path.join(repo, SKILLS_INDEX_REL);
+  const original = fs.readFileSync(fp, 'utf8');
+  fs.unlinkSync(fp);
+  try {
+    const { status, out } = runCheck(repo);
+    assert.strictEqual(status, 1, `missing INDEX.md must fail --check, got:\n${out}`);
+    assert.match(out, /DRIFT skills\/INDEX\.md: file is missing/);
+  } finally {
+    fs.writeFileSync(fp, original);
+  }
+});
+
+test('skills/INDEX.md with zero parsable rows fails --check', () => {
+  withSkillsIndex(
+    () => '# Skills index\n\nNo table rows here.\n',
+    () => {
+      const { status, out } = runCheck(repo);
+      assert.strictEqual(status, 1, `empty index must fail --check, got:\n${out}`);
+      assert.match(out, /DRIFT skills\/INDEX\.md: no skill rows found/);
+    },
+  );
+});
+
+test('unreadable skills/INDEX.md fails --check with its path', () => {
+  const fp = path.join(repo, SKILLS_INDEX_REL);
+  const original = fs.readFileSync(fp, 'utf8');
+  fs.unlinkSync(fp);
+  fs.mkdirSync(fp);
+  try {
+    const { status, out } = runCheck(repo);
+    assert.strictEqual(status, 1, `unreadable INDEX.md must fail --check, got:\n${out}`);
+    assert.match(out, /DRIFT skills\/INDEX\.md: cannot read file:/);
+  } finally {
+    fs.rmdirSync(fp);
+    fs.writeFileSync(fp, original);
+  }
+});
+
+test('untrusted traversal link target in skills/INDEX.md is rejected', () => {
+  withSkillsIndex(
+    (text) => text.replace(
+      '| [code-trace](code-trace/SKILL.md) | `code-trace` |',
+      '| [code-trace](../README.md) | `code-trace` |',
+    ),
+    () => {
+      const { status, out } = runCheck(repo);
+      assert.strictEqual(status, 1, `traversal link target must fail --check, got:\n${out}`);
+      assert.match(out, /DRIFT skills\/INDEX\.md: row \[code-trace\] link target is \.\.\/README\.md but must be code-trace\/SKILL\.md/);
+    },
+  );
+});
+
+test('non-array skills in distribution-inventory.json fails --check naming the inventory', () => {
+  const fp = path.join(repo, INVENTORY_REL);
+  const original = fs.readFileSync(fp, 'utf8');
+  try {
+    const inv = JSON.parse(original);
+    inv.skills = null;
+    fs.writeFileSync(fp, `${JSON.stringify(inv, null, 2)}\n`);
+    const { status, out } = runCheck(repo);
+    assert.strictEqual(status, 1, `non-array inventory.skills must fail --check, got:\n${out}`);
+    assert.match(out, /manifests\/distribution-inventory\.json/);
+  } finally {
+    fs.writeFileSync(fp, original);
+  }
+});
+
 run('catalog-claims');
