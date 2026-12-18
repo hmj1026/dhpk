@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "037510a7ada3620c618e2a74de0fae2a93cc9264c4b25be2a16a7c0397e24ba2"
+      "sha256": "3e49d93bd7e81936627d9bbdaf36bb080044bfe30c8ba8052a776312841bcf62"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
@@ -1287,11 +1287,11 @@
     },
     {
       "path": "skills/python/references/language.md",
-      "sha256": "ea50f0ee77f41435665ade5c5a4d70bc38270de5fc0f5c6b46924dd0abfcdd8f"
+      "sha256": "cc1dee6d1201edb229bcdb13b9cc3a5340663009c0622506874019b9a7acb464"
     },
     {
       "path": "skills/python/references/static.md",
-      "sha256": "da743e1f583344c0b7743acbbc6b09c005f8ac4f527956605c16c29a54f9f0f0"
+      "sha256": "bd4dcf9318b40b06bce9782e71956df7de611e4a294dbe09f6ec36407923e351"
     },
     {
       "path": "skills/python/references/testing.md",
