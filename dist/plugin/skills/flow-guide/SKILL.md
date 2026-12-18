@@ -18,10 +18,9 @@ owner's authority.
 
 ## When NOT to Use
 
-- Implementing a bounded task: invoke `$flow-drive <task-text|task-file|confirmed-spec-or-change-id>` directly.
-- Reviewing a branch or PR for Standards and Spec: use `diff-review`
-  (`change-verdict code` wraps it). Other review kinds stay with `change-verdict`.
-- Tracing code: use `code-trace`. Diagnosing a failure: use `failure-diagnose`.
+- Implementing: `$flow-drive <task-text|task-file|confirmed-spec-or-change-id>`.
+- Branch/PR review: `diff-review` (`change-verdict code` wraps it); other review kinds use `change-verdict`.
+- Code tracing: `code-trace`. Failures: `failure-diagnose`.
 
 ## Actions
 
@@ -33,12 +32,11 @@ owner's authority.
 | `next` | Progression from the current worktree or change is unclear | One next route is recommended from current evidence. |
 | `close` | The edit boundary is complete and handoff readiness must be checked | Changed files, required gates, open risks, and the handoff state are accounted for. |
 
-Choose exactly one action. Load only the references named by that action, and
-keep required, skipped, unavailable, and failed evidence distinct. Run the
-package-local `scripts/` helpers when present; when those scripts are absent
-(such as in the instruction-only Directory Plugin) or cannot execute, follow
-[`references/manual-procedure.md`](references/manual-procedure.md) for the
-matching action stage and report `mode: manual`.
+Choose exactly one action; load only its named references and keep required,
+skipped, unavailable, and failed evidence distinct. When package-local `scripts/`
+are absent (Directory Plugin) or cannot run, follow
+[`references/manual-procedure.md`](references/manual-procedure.md) for that action
+and report `mode: manual`.
 
 ## `help`
 
@@ -60,27 +58,21 @@ Unknown and known non-Codex skill names receive different diagnostics.
 4. Without `--go`, return advice only. With `--go`, produce at most one
    bounded handoff for an available implicit-eligible target. An explicit-only
    target is reported as `explicit-required`; it is never dispatched here.
-5. Validate and emit the closed `dhpk.route-result.v3` object. A route report
-   is not implementation, review, commit, merge, archive, release, or deploy
-   evidence.
-
-The result has exactly `schema`, `action`, `host`, `cleanedQuery`, `options`,
-`target`, `availability`, `diagnostics`, `disposition`, `requiredEvidence`, and
-`nextAction`. `options` is exactly `{go: boolean}`. The target is either null or
-`{id, publicName, invocationClass, command}`.
+5. Validate and emit the closed `dhpk.route-result.v3` object defined in
+   [`references/route-result.schema.json`](references/route-result.schema.json).
+   A route report is not implementation, review, commit, merge, archive, release,
+   or deploy evidence.
 
 ## `rules`
 
 Read the selected policy kernel first
-(`references/execution-bundle/rules/execution-policy-kernel.md`). Load a
-conditional section of
-`references/execution-bundle/rules/execution-policy.md` only after the kernel
-and only when the question needs that section. Listing a reference does not
-load it. Resolve these paths through the installed Skill's existing per-Host
-bundle (`references/execution-bundle/`).
-Use `references/execution-bundle/skills/flow-guide/references/invocation-precedence.md`
-when more than one owner appears to match, and load the phase-specific delivery
-reference only after the phase is known.
+(`references/execution-bundle/rules/execution-policy-kernel.md`). Load a conditional section of
+`references/execution-bundle/rules/execution-policy.md` only when the question
+needs it. Resolve paths through the installed Skill bundle
+(`references/execution-bundle/`). Use
+`references/execution-bundle/skills/flow-guide/references/invocation-precedence.md`
+when multiple owners match; load phase-specific delivery references only after
+the phase is known.
 Return the source pointer, applicable gate, and one next handoff.
 
 ## `next`
@@ -93,8 +85,8 @@ its `head` equals the analyzer's current HEAD and, if the worktree differs
 from HEAD, its `diff` (or `scope.diff`) equals the current diff identity.
 The same HEAD alone does not prove an uncommitted diff is unchanged. Unbound,
 stale, and scope-changed records stay readable and are not a current pass;
-unobserved, failed, and skipped stay distinct. For `next`, pass `--host codex-cli` on Codex, `--host cursor` on Cursor, or `--host agy` on AGY; the omitted Host defaults to `claude-code`. Supported Host names match the shared handoff contract (`claude-code`, `codex-cli`, `agy`, `cursor`, `claude`, `codex`). The Host changes invocation formatting and handoff evidence only. If the script cannot run, record the fallback evidence and the
-reason instead of treating the missing check as a pass.
+unobserved, failed, and skipped stay distinct. For `next`, pass `--host codex-cli` on Codex, `--host cursor` on Cursor, or `--host agy` on AGY; the omitted Host defaults to `claude-code`. Supported names are `HOSTS` in
+[`references/execution-bundle/scripts/lib/flow-handoff-contract.js`](references/execution-bundle/scripts/lib/flow-handoff-contract.js); Host affects invocation formatting and handoff evidence only. If the script cannot run, record fallback evidence and the reason instead of treating the missing check as a pass.
 
 When the request is an inbound issue with unsettled intent or acceptance, use
 the bounded read-only intake in
@@ -125,47 +117,15 @@ execution and completion evidence.
 
 ## References
 
-`references/execution-bundle/` holds maintainer-synchronized policy copies; never edit them here.
-The selected policy file defines its bundle base, and every required policy
-resource resolves beneath it. Listing a reference does not load it. Runtime lookup is fail-closed and Skill-local:
-missing resources report `BLOCKED_RESOURCE_MISSING`; no checkout, sibling Skill,
-repository inventory, environment variable, or upward search is consulted.
+Never edit `references/execution-bundle/`; it holds maintainer-synchronized copies.
+Policy resources resolve beneath each file's bundle base. Listing a reference does not load it. Fail-closed Skill-local lookup reports `BLOCKED_RESOURCE_MISSING`; no checkout, sibling Skill, inventory, environment variable, or upward search is used.
 
-- `references/route-table.json`, `references/route-result.schema.json`,
-  `scripts/pre-route.sh`, `scripts/route-result.js`, and
-  `scripts/action-runner.js` — deterministic route contract and matcher.
-- `references/execution-bundle/scripts/lib/flow-handoff-contract.js` — shared
-  neutral handoff and evidence contract; it never grants execution authority.
-- `scripts/usage-card.js` and `references/codex-usage-catalog.json` —
-  progressively disclosed Codex grammar.
-- `references/execution-bundle/skills/flow-guide/references/invocation-precedence.md` — competing-owner resolution.
-- `references/projects-index.md` — project-specific policy references.
-- `references/progression-tables.md` — generated agent fallback for `next`; canonical frontmatter owns progression.
-- `references/handoff-and-verification.md` — conditional handoff evidence.
-- `rules`: load `references/deterministic-first.md`,
-  `references/dispatch-and-gates.md`, `references/execution-bundle/skills/flow-guide/references/implementation-dispatch.md`,
-  `references/testing-policy.md`, or `references/component-addition-policy.md`
-  only for the matching policy question; use
-  `references/invocation-classification.md` or `references/codex-mode.md` only
-  when invocation or Codex delegation is the disputed boundary.
-- `next`: after classification, choose at most one of
-  `references/workflow-analysis.md`, `references/workflow-bugfix.md`,
-  `references/workflow-feature-delivery.md`, or
-  `references/workflow-lightweight.md`. Load
-  `references/task-modes.md`, `references/premise-verification.md`,
-  `references/work-item-and-gates.md`, `references/delivery-core.md`, or
-  `references/delivery-loop-gate.md` only when that selected branch points to
-  it. Project overrides use `references/profile-and-project-overrides.md` and
-  `references/projects-generic.md`.
-- `close`: use `references/output-shape.md`, `references/anti-loop.md`, and
-  `references/squash-merge-hygiene.md` only for their named closeout checks.
-- `references/workflow-checklists.md`, `references/script-operations.md`, and
-  `references/manual-procedure.md` remain conditional/fallback detail, not initial context.
-- Legacy deterministic helpers `scripts/openspec_gate_check.py`,
-  `scripts/prepare_dev_scope.py`, `scripts/prepare_workflow_profile.py`, and
-  `scripts/workflow_gate_check.py` are run only when a selected rule or next
-  branch explicitly requires their existing input/output contract. They are not
-  pre-approved; an unlisted command uses the host's normal permission flow.
+- `references/route-table.json`, `references/route-result.schema.json`, `scripts/pre-route.sh`, `scripts/route-result.js`, `scripts/action-runner.js` — route contract.
+- `references/execution-bundle/scripts/lib/flow-handoff-contract.js` — neutral handoff contract.
+- `scripts/usage-card.js`, `references/codex-usage-catalog.json` — Codex usage grammar.
+- `references/execution-bundle/skills/flow-guide/references/invocation-precedence.md` — owner precedence.
+- `references/projects-index.md`, `references/progression-tables.md`, `references/handoff-and-verification.md` — project policy, `next` fallback, conditional handoff.
+- [`references/reference-load-map.md`](references/reference-load-map.md) — per-action loads (`rules`, `next`, `close`), conditional detail, legacy helpers.
 
 ## Verification
 
