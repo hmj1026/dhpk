@@ -103,12 +103,12 @@ test('running version matches incompatible range → advisory printed', () => {
 
 test('running version matches neither list → "(unverified)" advisory', () => {
   const project = mkScratch();
-  const plugin = mkPluginRoot('0.99.0');
+  const plugin = mkPluginRoot('9.8.7');
   writePinFile(project, { verified: [{ range: '0.10.x' }], incompatible: [{ range: '0.3' }] });
   try {
     const res = runHook(project, plugin);
     assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
-    assert.ok(res.stdout.includes('0.99.0(unverified)'),
+    assert.ok(res.stdout.includes('9.8.7(unverified)'),
       `expected unverified advisory, got: ${res.stdout}`);
     assert.ok(res.stdout.includes('realpath .claude/dhpk-versions.json'),
       `expected symlink-safe write guidance, got: ${res.stdout}`);
@@ -120,7 +120,7 @@ test('running version matches neither list → "(unverified)" advisory', () => {
 
 test('foreign CLAUDE_PLUGIN_ROOT does not supply the running version', () => {
   const project = mkScratch();
-  const plugin = mkPluginRoot('0.99.0');
+  const plugin = mkPluginRoot('9.8.7');
   const foreign = mkScratch();
   fs.mkdirSync(path.join(foreign, '.claude-plugin'), { recursive: true });
   fs.writeFileSync(
@@ -132,7 +132,7 @@ test('foreign CLAUDE_PLUGIN_ROOT does not supply the running version', () => {
     const res = runHook(project, plugin, foreign);
     assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
     assert.ok(!res.stdout.includes('999.0.0'), `foreign version leaked: ${res.stdout}`);
-    assert.ok(res.stdout.includes('0.99.0(unverified)'), `expected own version, got: ${res.stdout}`);
+    assert.ok(res.stdout.includes('9.8.7(unverified)'), `expected own version, got: ${res.stdout}`);
   } finally {
     for (const d of [project, plugin, foreign]) fs.rmSync(d, { recursive: true, force: true });
   }
@@ -140,7 +140,7 @@ test('foreign CLAUDE_PLUGIN_ROOT does not supply the running version', () => {
 
 test('hook run through a symlink reads its physical package version', () => {
   const project = mkScratch();
-  const plugin = mkPluginRoot('0.99.0');
+  const plugin = mkPluginRoot('9.8.7');
   const linkDir = mkScratch();
   writePinFile(project, { verified: [{ range: '0.10.x' }], incompatible: [] });
   try {
@@ -150,7 +150,7 @@ test('hook run through a symlink reads its physical package version', () => {
     delete env.CLAUDE_PLUGIN_ROOT;
     const res = spawnSync('bash', [link], { cwd: project, env, encoding: 'utf8', timeout: 10000 });
     assert.strictEqual(res.status, 0, `expected exit 0: ${res.stderr}`);
-    assert.ok(res.stdout.includes('0.99.0(unverified)'), `got: ${res.stdout}`);
+    assert.ok(res.stdout.includes('9.8.7(unverified)'), `got: ${res.stdout}`);
   } finally {
     for (const d of [project, plugin, linkDir]) fs.rmSync(d, { recursive: true, force: true });
   }
