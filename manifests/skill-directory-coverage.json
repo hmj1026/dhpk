@@ -1087,7 +1087,15 @@
         "references/testbench-recipes.md",
         "references/testbench.md"
       ],
-      "executable_entries": [],
+      "executable_entries": [
+        {
+          "path": "scripts/matrix-snapshot.js",
+          "fixture_ids": [
+            "library-author-matrix-snapshot-ok",
+            "library-author-matrix-snapshot-unavailable"
+          ]
+        }
+      ],
       "host_capabilities": []
     },
     "doc-maintain": {
