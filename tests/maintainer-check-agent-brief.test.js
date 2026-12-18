@@ -787,6 +787,33 @@ ${none}
   assert.ok(messages.some((m) => m.includes('Acceptance criteria') && m.includes('/home/someone/')), messages.join('\n'));
 });
 
+test('a correction does not check home paths in removed acceptance criteria', () => {
+  const text = fx(`${DISCLAIMER}
+
+## Agent Brief: correction
+
+**Acceptance criteria, removed:**
+- [ ] git -C /home/someone/projects/dhpk grep -n x -- README.md prints nothing.
+`);
+  assert.deepStrictEqual(check(text), []);
+});
+
+test('a correction still checks home paths in base and added acceptance criteria', () => {
+  for (const name of ['Acceptance criteria', 'Acceptance criteria, added']) {
+    const text = fx(`${DISCLAIMER}
+
+## Agent Brief: correction
+
+${none}
+
+**${name}:**
+- [ ] git -C /home/someone/projects/dhpk grep -n x -- README.md prints nothing.
+`);
+    const messages = check(text);
+    assert.ok(messages.some((m) => m.includes(name) && m.includes('/home/someone/')), messages.join('\n'));
+  }
+});
+
 test('a home path inside a fenced block in a checked field fails', () => {
   const desired = '\n```\ngit -C /home/someone/projects/dhpk status\n```';
   const messages = check(makeBrief({ override: { 'Desired behavior': desired } }));
