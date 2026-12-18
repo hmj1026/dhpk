@@ -11,7 +11,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { terminateProcessGroup } = require('./bounded-child-process');
 const { isInside } = require('./bounded-filesystem');
-const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, extractReceiptSkillNames, resolveApplicableClaudePluginRecords, recordAppliesToProject } = require('./host-registry-state');
+const { isObject, isNonEmptyString, failure, readVerifiedClaudePluginCatalog, extractReceiptSkillNames, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, recordAppliesToProject } = require('./host-registry-state');
 const { hostCliProbeEvidence, refusedHostCliProbe, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
@@ -367,23 +367,6 @@ function readJsonCapped(file) {
   }
 }
 
-// Settings files may be symlinks to a shared file, which Claude Code reads through the
-// link; receipts and registry files keep the strict reader above.
-function readJsonCappedFollowingLinks(file) {
-  let stat;
-  try {
-    stat = fs.statSync(file);
-  } catch (_) {
-    return null;
-  }
-  if (!stat.isFile() || stat.size > RECEIPT_LIMIT_BYTES) return null;
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (_) {
-    return null;
-  }
-}
-
 function receiptNames(file) {
   return extractReceiptSkillNames(readJsonCapped(file));
 }
@@ -440,26 +423,14 @@ function skillEntries(rootDir, { scope, discoverySource, plugin, pluginId, owned
   return entries;
 }
 
-function enabledMap(file) {
-  const document = readJsonCappedFollowingLinks(file);
-  if (!document || !document.enabledPlugins || typeof document.enabledPlugins !== 'object' || Array.isArray(document.enabledPlugins)) {
-    return null;
-  }
-  return document.enabledPlugins;
-}
-
 function claudePluginRoots(home, projectRoot) {
-  const document = readJsonCapped(path.join(home, '.claude', 'plugins', 'installed_plugins.json'));
+  const { registry, layers } = readClaudePluginSettingsChain({ home, projectRoot, maxBytes: RECEIPT_LIMIT_BYTES });
+  const document = registry.valid ? registry.data : null;
   if (!document || !document.plugins || typeof document.plugins !== 'object' || Array.isArray(document.plugins)) return [];
-  const maps = [
-    enabledMap(path.join(home, '.claude', 'settings.json')),
-    enabledMap(path.join(projectRoot, '.claude', 'settings.json')),
-    enabledMap(path.join(projectRoot, '.claude', 'settings.local.json')),
-  ];
   return resolveApplicableClaudePluginRecords(document, {
     projectRoot,
     pluginIds: (id) => Boolean(familyOf(id)),
-    settingsChain: maps,
+    settingsChain: layers,
   }).filter(({ enabled, installPath }) => enabled !== false && installPath && path.isAbsolute(installPath))
     .map(({ id, installPath, scope }) => ({
       pluginId: id,
