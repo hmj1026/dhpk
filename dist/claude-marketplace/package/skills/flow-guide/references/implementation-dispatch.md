@@ -8,10 +8,9 @@ The main session is the high-capability owner of the requested outcome. Its impl
 
 Apply the canonical `Decision: CLEAR | REASONER_REQUIRED | HUMAN_REQUIRED |
 BLOCKED` contract in `rules/execution-policy.md` before selecting a writer. A
-settled static fact may be `CLEAR`; choose inline versus worker for the whole
-cohesive step from ownership, coupling, context locality, verification needs,
-and coordination benefit. A non-trivial unresolved root cause, algorithm, architecture,
-cross-file, data-shape, behavioral, runtime, or public-contract choice is
+settled static fact may be `CLEAR`; do not slice a cohesive step by individual
+edit. A non-trivial unresolved root cause, algorithm, architecture, cross-file,
+data-shape, behavioral, runtime, or public-contract choice is
 `REASONER_REQUIRED`: use a read-only reasoner first. A domain-boundary decision
 requiring architectural ownership consults `architect` first; if uncertainty
 remains, record `REASONER_REQUIRED` and obtain the reasoner result before any
@@ -19,7 +18,9 @@ writer. Its exact result is
 `Reasoner result: READY_FOR_DISPATCH | DECISION_FOR_USER | BLOCKED`; retain `##
 Conclusion`, file-and-line evidence, and `## Next actions`. Only
 `READY_FOR_DISPATCH` permits a bounded writer, `DECISION_FOR_USER` becomes
-`HUMAN_REQUIRED` and pauses, and `BLOCKED` stops.
+`HUMAN_REQUIRED` and pauses, and `BLOCKED` stops. Route a runtime observation to
+the executable probe or `e2e-runner` the reasoner names; do not turn an
+unobserved runtime claim into a writer task.
 
 ## Plan sufficiency and planner selection
 
@@ -48,21 +49,10 @@ reads), and no named Material Risk Signal. Otherwise select discovery and name
 the unmet condition. Keep consult scope separate from planner work mode and
 from the implementation `Decision` gate.
 
-Bounded consults allow at most four direct reads of the named sources and no
-discovery children. All required protocol reads count toward the four. A
-missing necessary fact in explicit bounded scope is a blocker; do not search,
-spawn, or upgrade scope. If the facts are resolved, reaching four reads is not
-itself a blocker. Discovery retains twelve reads and two read-only children.
-Warm review retains its separate maximum of four new reads and uses the
-selected scope's child limit. Report the requested and selected scope, selection
-reason, overridden signals, budgets, observed reads and children, and blockers;
-unobserved actuals remain null with `NOT_RUN` or `UNAVAILABLE`.
-
-Choose inline, worker, or parallel execution by independent ownership, coupling,
-context locality, exact scope, verification needs, and coordination benefit.
-Keep a cohesive implementation step together when making this choice; do not
-slice it by individual edit to change the apparent scope. File count alone does
-not require dispatch.
+Read budgets per consult scope are owned by `agents/planner.md`. Report the
+requested and selected scope, selection reason, overridden signals, budgets,
+observed reads and children, and blockers; unobserved actuals remain null with
+`NOT_RUN` or `UNAVAILABLE`.
 
 **Review-fix waves follow the same posture.** After a consolidated review batch,
 combine actionable findings into one fix-spec and assess the whole fix scope.
@@ -92,30 +82,14 @@ A message, aggregate `EvidenceResult`, or terminal lifecycle event alone is not 
 
 ## Native-first fallback
 
-Planner, reasoner, worker, and reviewer use one fallback contract. The
-selected target runs first. If the dispatcher confirms `CLI_UNAVAILABLE` or
-`AUTHENTICATION_OR_MODEL_UNAVAILABLE` with no provider side effect, it hands
-the same role contract to the native target. A next configured candidate is
-eligible only when `cross_provider` is explicitly enabled. If no valid target
-remains, return explicit `RESULT: BLOCKED`.
-
-Transport does not perform this selection, retry, or provider switch. It
-returns one of these canonical classes: `CLI_UNAVAILABLE`,
-`AUTHENTICATION_OR_MODEL_UNAVAILABLE`, `QUOTA_OR_RATE_LIMIT`,
-`SAFETY_OR_USER_DENIAL`, `TASK_OR_SEMANTIC_FAILURE`, or
-`TIMEOUT_OR_INTERRUPTION`. Quota/rate-limit evidence avoids the affected
-model, account, or pool and may select an explicitly different authorized pool
-only with cross-provider opt-in. Safety or user denial stays on the existing
-authorization path; task or semantic failure stays on repair; timeout or
-interruption enters the reconciliation contract below.
-
-The session carries `attempted_backends`, `unavailable_backends`, and one
-shared `retry_budget`. Every fallback consumes one unit, switching providers
-does not reset it, and unavailable candidates are not probed again. The
-handoff retains the original role, assigned scope, read/write authority,
-model/effort contract, and reviewer contract. The pure decision seam is
-`decideFallback` in `${POLICY_BUNDLE_ROOT}/scripts/lib/dispatch-engine.js`; it is not a coordinator. Partial
-writer reconciliation is isolated in
+The fallback contract is implemented by `decideFallback` and `FAILURE_CLASSES`
+in `${POLICY_BUNDLE_ROOT}/scripts/lib/dispatch-engine.js`. The selected target
+runs first; a confirmed `CLI_UNAVAILABLE` or
+`AUTHENTICATION_OR_MODEL_UNAVAILABLE` failure with no provider side effect hands
+the same role contract to the native target. With no valid target the result is
+`RESULT: BLOCKED`. Transport classifies failures and never selects a retry or a
+provider switch. Timeout or interruption enters `## CLI worker mid-batch
+timeout recovery` below; partial writer reconciliation lives in
 `${POLICY_BUNDLE_ROOT}/scripts/lib/partial-writer-handoff.js`.
 
 ## Parallel dispatch contract
@@ -174,11 +148,9 @@ hundreds of turns with a very large prompt; rounds keep each dispatch bounded.
   its scoped verification, and the owner of its handoff. A resume after a
   release pause and a post-review fix wave start new rounds. Commit count is
   not the boundary and grants no commit authority.
-- **Size threshold.** A worker passed the threshold when more than 120
-  assistant turns (de-duplicated by message ID) or a peak prompt above
-  200,000 tokens was observed. The peak is the per-message sum of input,
-  cache read, and cache creation tokens, a prompt proxy rather than the
-  context window. The
+- **Size threshold.** A worker passed the threshold when
+  `scripts/dispatch-telemetry-report.js` lists it under `oversized`
+  (`OVERSIZE_TURNS`, `OVERSIZE_PROMPT_TOKENS`, printed as `thresholds`). The
   orchestrator reads the size from the Host's completion usage (in Claude
   Code, the task notification's token and tool-use counts) or from the
   telemetry report, never from a running transcript. When neither gives it,
@@ -246,19 +218,22 @@ and terminal status before interpreting the exit code. A missing, invalid, or
 uncontained receipt is `BLOCKED`; a non-empty report never proves edits or
 success without independent path-scoped diff verification.
 
-**Path-scoped completion ledger.** Before dispatch, the dispatcher records the exact assigned file list and a path-scoped `git status --porcelain -- <assigned files>` baseline. After a verified runner timeout, the worker derives three disjoint sets covering the assigned list:
-
-- `confirmed` — intersection of the backend's own reported files and path-scoped diff evidence attributable to this dispatch.
-- `unconfirmed` — assigned files with changed or claimed work whose report or ownership evidence is incomplete.
-- `remaining` — assigned files with no confirmed or unconfirmed evidence.
-
-A global (non-path-scoped) `git status` is never completion or ownership evidence in parallel mode.
+**Path-scoped completion ledger.** Before dispatch, the dispatcher records the exact assigned file list and a path-scoped `git status --porcelain -- <assigned files>` baseline. After a verified runner timeout, `deriveCompletionLedger` in `${POLICY_BUNDLE_ROOT}/scripts/lib/partial-writer-handoff.js` derives the completion sets from path-scoped evidence attributable to the dispatch.
 
 **One scoped same-backend retry.** After the first verified runner timeout on a multi-file dispatch, the orchestrator may dispatch exactly one recovery invocation: same backend, same model/effort, same original intent, and write scope limited to `remaining ∪ unconfirmed` — confirmed files are not repeated. The worker never edits the unresolved files inline and never falls back to another backend because of a timeout (availability fallback is a separate, pre-reconciliation policy path).
 
 **Second timeout is terminal.** If the recovery invocation also has a verified runner timeout, the worker stops and reports `RESULT: PARTIAL` (at least one assigned file confirmed) or `RESULT: BLOCKED` (none confirmed), naming both timeout observations, the backend identity, all three ledger sets, and the next action.
 
-**PARTIAL marker (control-plane, not a product edit).** Before returning `RESULT: PARTIAL`, the worker writes one JSON marker at a dispatcher-preallocated path: `.claude/artifacts/sessions/.partial-cli-batch-<backend>-<session-id>-<dispatch-id>.json`, where `<session-id>`/`<dispatch-id>` are safe slugs the dispatcher allocates before dispatch (never a raw timestamp, to avoid collisions). The marker records backend, session/dispatch identity, the `assigned`/`confirmed`/`remaining`/`unconfirmed` sets, both timeout observations, and the next action. It is reported as a separate control-plane output, never counted in the assigned-scope edited-file list, and is not automatically resolved by the worker or by a reviewer. It stays until a human or the orchestrator explicitly reconciles it. An unresolved PARTIAL marker blocks marking the implementation task complete, but it is not itself a reviewer verdict or approval.
+**PARTIAL marker (control-plane, not a product edit).** Before returning
+`RESULT: PARTIAL`, the dispatcher preallocates safe-slug session and dispatch
+IDs, never a raw timestamp; `markerPath` and `buildPartialMarker` in
+`${POLICY_BUNDLE_ROOT}/scripts/lib/partial-writer-handoff.js` define its path
+and contents. It is reported as a separate control-plane output, never counted
+in the assigned-scope edited-file list, and is not automatically resolved by
+the worker or by a reviewer. It stays until a human or the orchestrator
+explicitly reconciles it. An unresolved PARTIAL marker blocks marking the
+implementation task complete, but it is not itself a reviewer verdict or
+approval.
 
 The six-file batch guideline lives in `## Dispatch size and fresh context` above.
 
@@ -272,25 +247,12 @@ Worker dispatch never weakens a gate. `fast-worker` always reports its complete 
 
 ## Verify worker output before accepting (implement phase)
 
-Before dependent verification starts, require the writer's `RESULT: DONE` and
-an exact receipt for every assigned file. Run the downstream command through
-the shared verification handoff gate documented at
+Follow the shared verification handoff contract documented at
 `${POLICY_BUNDLE_ROOT}/docs/agent-guidance/verification-handoff.md` and
-implemented at `${POLICY_BUNDLE_ROOT}/scripts/cli-dispatch/verify-handoff.js`.
-It rejects a stale receipt before launch and any assigned-file snapshot change
-after the command completes. A post-check mismatch is not a verification PASS;
-obtain fresh writer completion evidence and a new receipt before retrying. The
-gate detects edits but does not lock files or grant authority. The dispatch task
-spec must require the writer to write the handoff receipt when it reports
-`RESULT: DONE`; the receipt schema is in `verify-handoff.js --help`. Do not
-generate the receipt from the diff afterward, because that removes the
-independent check.
-
-When the downstream command requires a clean committed checkout, such as
-`check:generated` during branch-commit delivery, pass `--require-committed` and
-require the receipt's exact `headSha`. The committed mode rejects staged,
-unstaged, and untracked paths before launch and rechecks the same HEAD after
-the command. Keep the default mode for parallel dirty-worktree handoffs.
+implemented at `${POLICY_BUNDLE_ROOT}/scripts/cli-dispatch/verify-handoff.js`
+(`--help`). The dispatch task spec must require the writer to write the handoff
+receipt when it reports `RESULT: DONE`. Do not generate the receipt from the
+diff afterward.
 
 When a `fast-worker` (or `deep-reasoner` → `fast-worker`) dispatch returns, before marking the task complete the orchestrator (a) re-surfaces the worker's verification line (`<command> → PASS|FAIL`) and complete assigned-scope edited-file list plus out-of-scope observations into the conversation, so completion can be assessed from the reported evidence; (b) in parallel mode, cross-checks the assigned list against path-scoped `git status --short -- <assigned files>` / `git diff --name-only -- <assigned files>` and investigates any mismatch; (c) after all workers in the batch finish, performs the one whole-tree shared-state reconciliation described above; (d) derives the recommended reviewers from the edited-file list; (e) on a worker FAIL, out-of-scope write, or 3-attempt escalation, does NOT mark the task complete and re-scopes or re-dispatches `deep-reasoner` for a corrected fix-spec. This is a scoped cross-check. The confirmed implementation owner selects the applicable final verification from the project runner and change scope; this check does not require a full suite for each task. Wait on the dispatched worker's completion notification; do not poll marker files or sleep-loop awaiting agent results — this does not restrict the deterministic-completion-signal polling sanctioned by the no-block-polling rule below (polling an observable artifact such as a DB row baseline for a mutating worker remains permitted).
 
@@ -307,17 +269,6 @@ Anti-rationalization handling is mandatory here. If the reason for bypassing a r
 ## Phase scoping (implement phase only)
 
 The dispatch table governs the **implement phase**. OpenSpec artifact authoring (proposal / specs / design / tasks) is orchestrator-inline reasoning work — it is NOT mechanical and is never dispatched to `fast-worker`; the orchestrator authors it, seeded by any preceding investigation. Root-cause investigation dispatches read-only `deep-reasoner`, whose conclusion contract seeds the fix-spec or the authored artifacts. In plan mode only read-only workers (`deep-reasoner`, `Explore`) may be dispatched — `fast-worker` cannot apply edits until plan mode is exited; `deep-reasoner` **is** permitted in plan mode because it is read-only.
-
-## Decision gate before dispatching a write worker
-
-For a `REASONER_REQUIRED` decision, the read-only reasoner runs before a writer.
-Static / structural facts a Read settles are `CLEAR`, but a behavioral, runtime,
-algorithm, data-shape, cross-file, or public-contract choice is not. Route a
-runtime observation to the executable probe or `e2e-runner` the reasoner names;
-do not turn an unobserved runtime claim into a writer task. The reasoner must
-return the exact canonical result and preserve its `## Conclusion`, file-and-line
-evidence, and `## Next actions`; only `READY_FOR_DISPATCH` supplies a bounded
-writer spec. `DECISION_FOR_USER` is `HUMAN_REQUIRED`; `BLOCKED` stops.
 
 ## Dispatch-time role decision
 
