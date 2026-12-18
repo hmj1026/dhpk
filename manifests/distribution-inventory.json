@@ -406,6 +406,11 @@
       "destination": "dhpk/agent-traps/_common/cli-prompt-composition.md"
     },
     {
+      "id": "codex-supporting-agent-traps-_common-cli-worker-contract-md",
+      "source": "agent-traps/_common/cli-worker-contract.md",
+      "destination": "dhpk/agent-traps/_common/cli-worker-contract.md"
+    },
+    {
       "id": "codex-supporting-docs-subagent-prompt-template-md",
       "source": "docs/subagent-prompt-template.md",
       "destination": "dhpk/docs/subagent-prompt-template.md"
