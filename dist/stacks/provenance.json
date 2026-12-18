@@ -967,7 +967,7 @@
     },
     {
       "path": "modules/vue-2/skills/vue-2-notes/SKILL.md",
-      "sha256": "44dc617861e03b3b7978ef5653ac573ed17c434fa1e37ed7fa4d8f1c50eb5385"
+      "sha256": "cda5d304431e07088dde40ccdf91a17dea5d923121fc45d829eb335c15bfd1b3"
     },
     {
       "path": "modules/vue-2/skills/vue-2-notes/agents/openai.yaml",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "3e49d93bd7e81936627d9bbdaf36bb080044bfe30c8ba8052a776312841bcf62"
+      "sha256": "1167ae10573aa96444d93bdd7fd31484859a064c7be2035d35dd19e6f6f8dbda"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
