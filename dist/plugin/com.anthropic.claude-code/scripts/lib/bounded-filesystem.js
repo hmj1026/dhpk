@@ -154,7 +154,7 @@ function readFileBounded(filePath, options = {}) {
   return budget.readFile(filePath);
 }
 
-function readBoundedJson(filePath, maxBytes = 4 * 1024 * 1024) {
+function readBoundedJson(filePath, maxBytes = 4 * 1024 * 1024, { follow = false } = {}) {
   let stat;
   try {
     stat = fs.lstatSync(filePath);
@@ -162,7 +162,17 @@ function readBoundedJson(filePath, maxBytes = 4 * 1024 * 1024) {
     stat = null;
   }
   if (!stat) return { present: false, unsafe: false, valid: false, data: null, error: null };
-  if (stat.isSymbolicLink() || !stat.isFile()) {
+  if (follow && stat.isSymbolicLink()) {
+    const refuse = (error) => ({ present: true, unsafe: true, valid: false, data: null, error });
+    try {
+      stat = fs.statSync(filePath);
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return refuse('symlink target does not exist (broken link)');
+      if (error && error.code === 'ELOOP') return refuse('symlink loop');
+      return refuse(`symlink target cannot be read (${(error && error.code) || 'unknown error'})`);
+    }
+    if (!stat.isFile()) return refuse('symlink target is not a regular file');
+  } else if (stat.isSymbolicLink() || !stat.isFile()) {
     return {
       present: true,
       unsafe: true,

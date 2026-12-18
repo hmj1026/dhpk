@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { isInside, readFileBounded } = require('./bounded-filesystem');
+const { isInside, readFileBounded, readBoundedJson } = require('./bounded-filesystem');
 
 const CLAUDE_PLUGIN_CATALOG_SCHEMA = 'dhpk.claude-marketplace-catalog.v1';
 const PORTABLE_CORE_CATALOG_SCHEMA = 'dhpk.portable-core-package.v1';
@@ -278,6 +278,32 @@ function recordAppliesToProject(record, projectRoot) {
     && isInside(realpathOrResolve(projectPath), realpathOrResolve(projectRoot));
 }
 
+// One reader for the Claude plugin registry and the user, project, and local
+// settings layers. The registry is strict (a symlink is refused); settings
+// layers follow a symlink to a regular file, as Claude Code does. Callers keep
+// their own response to an invalid file.
+function settingsChainLayer(label, file, maxBytes) {
+  const parsed = readBoundedJson(file, maxBytes, { follow: true });
+  const base = { label, path: file };
+  if (!parsed.present) return { ...base, present: false, valid: true, unsafe: false, error: null, enabledPlugins: {} };
+  const invalid = (error) => ({ ...base, present: true, valid: false, unsafe: parsed.unsafe, error, enabledPlugins: {} });
+  if (!parsed.valid) return invalid(parsed.error || 'invalid settings JSON');
+  if (!isObject(parsed.data)) return invalid('invalid settings JSON');
+  const enabled = parsed.data.enabledPlugins;
+  if (enabled !== undefined && !isObject(enabled)) return invalid('enabledPlugins must be an object');
+  return { ...base, present: true, valid: true, unsafe: false, error: null, enabledPlugins: enabled || {} };
+}
+
+function readClaudePluginSettingsChain({ home, projectRoot, maxBytes = 4 * 1024 * 1024 } = {}) {
+  const registry = readBoundedJson(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), maxBytes);
+  const layers = [
+    ['user', path.join(home, '.claude', 'settings.json')],
+    ['project', path.join(projectRoot, '.claude', 'settings.json')],
+    ['local', path.join(projectRoot, '.claude', 'settings.local.json')],
+  ].map(([label, file]) => settingsChainLayer(label, file, maxBytes));
+  return { registry, layers };
+}
+
 function resolveApplicableClaudePluginRecords(document, { projectRoot, pluginIds, settingsChain = [] } = {}) {
   const selected = typeof pluginIds === 'function' ? pluginIds : (id) => !pluginIds || Array.from(pluginIds).includes(id);
   const plugins = document?.plugins;
@@ -457,6 +483,6 @@ if (require.main === module) {
 module.exports = {
   CLAUDE_PLUGIN_CATALOG_SCHEMA,
   isObject, isNonEmptyString, failure, recordAppliesToProject,
-  resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, inspectLocalMarketplaceFreshness,
+  resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, attributeClaudeTextEntries, inspectLocalMarketplaceFreshness,
   evaluateVersionPins, inspectProjectVersionPins, readVerifiedClaudePluginCatalog, extractReceiptSkillNames,
 };

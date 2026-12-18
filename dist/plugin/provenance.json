@@ -788,7 +788,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",
-      "sha256": "81fce843cb060b9248402041ab0abe060bbbe5ea17cd394739795db40ee73558"
+      "sha256": "6106cd0da7c675a267f851f05977db90cdf30f28eeaed38650bfb87890e1c38d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
@@ -852,11 +852,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
-      "sha256": "b7a612b358d41ce8158d49122c90460ac0c251a190e88f76591b1586565e6ebb"
+      "sha256": "72adee8cdf71de3b7ca10b67b938d7d7be02c0871047e9dd33fa49e953f8098d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",
-      "sha256": "57d686369196c5fa80d5c952207a1bd0e7a666b4eb545b086d254f39c7e1bd15"
+      "sha256": "0611a445ba36142700723ee4209c28fc141964f26748e39297283011c56b7727"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-skill-listing.js",
@@ -1928,7 +1928,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/bounded-filesystem.js",
-      "sha256": "81fce843cb060b9248402041ab0abe060bbbe5ea17cd394739795db40ee73558"
+      "sha256": "6106cd0da7c675a267f851f05977db90cdf30f28eeaed38650bfb87890e1c38d"
     },
     {
       "path": "skills/harness-setup/scripts/lib/content-fingerprint.js",
@@ -1948,11 +1948,11 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-observation.js",
-      "sha256": "b7a612b358d41ce8158d49122c90460ac0c251a190e88f76591b1586565e6ebb"
+      "sha256": "72adee8cdf71de3b7ca10b67b938d7d7be02c0871047e9dd33fa49e953f8098d"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-registry-state.js",
-      "sha256": "57d686369196c5fa80d5c952207a1bd0e7a666b4eb545b086d254f39c7e1bd15"
+      "sha256": "0611a445ba36142700723ee4209c28fc141964f26748e39297283011c56b7727"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-skill-listing.js",
@@ -1980,7 +1980,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "ac680a86688bf3c74a9b90c8db5668322453b1fcd0f9a668847fcc8da0d4279c"
+      "sha256": "b136bdfe68147465f96240aec1df80a8d5fb64cf33c1e14448f06bb9550af4c5"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",
