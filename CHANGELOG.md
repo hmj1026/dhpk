@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## 0.99.0 — 2026-12-18 — Explicit-user-request skill guards, extended writer roles, and a 10 s per-file test duration budget
+
+- **feat(claude)** — Enforce explicit-user-request description and opening-body guards in `reduceSkillFrontmatter` when stripping `disable-model-invocation: true`, add the canonical guard phrases to `create-pr`, `flow-drive`, `git-worktree`, and `lesson-learn`, and replace the live Markdown read in `tests/claude-directory-reduction.test.js` with fixture tests.
+- **feat(hooks)** — Extend `scripts/hooks/_lib/writer-roles.txt` with the remaining seven native writer roles (`quick-worker`, `docs-writer`, `doc-updater`, `refactor-cleaner`, `e2e-runner`, `harness-reviser`, `build-resolver`) and their `dhpk:`-prefixed aliases.
+- **feat(ci)** — Add a 10 s per-file test duration budget enforced by the duration validators, with a reasoned allowlist for existing slow test files.
+- **fix(agents)** — Fix contradictions, stale CLI baselines, consumer-repo leaks, and duplicate terminal-evidence footers across `agents/` and `agent-traps/`.
+- **fix(skills)** — Fix stale section pointers, factual errors, consumer-repo leaks, and five unreferenced orphan files in `skills/`.
+- **refactor(agents)** — Prune 15 generic textbook trap sheets (promoting vacuous negative test guidance to `agents/code-reviewer.md`), drop duplicate worked examples/error tables, and slim stale prose in `agents/INDEX.md`.
+- **refactor(skills)** — Prune four generic PHP textbook reference files and boilerplate example from `skills/php/`, fix `skills/php/SKILL.md` links, and restrict `strcasecmp()` in `skills/yii1/` to ASCII identifiers.
+- **docs(ci)** — Document how to refresh `tests/_lib/test-durations.json` with `node scripts/ci/regenerate-test-durations.js --run <run-id>` in `docs/maintainer/ci-test-selection.md`.
+- **docs(skills)** — Add generic test-writing rules to tdd-workflow: four Rejection Checklist entries, vetting a template test before copying it, choosing the cheapest covering seam, and shared-fake guidance.
+- **test(ci)** — Stop the Codex projection tests from asserting the wording of shipped Markdown; the description placement test now runs the generator on a fixture agent.
+- **test(install)** — Extract formatGitignoreSuggestion so consumer gitignore tests exercise formatting and lifecycle assertions in-process.
+- **test(install)** — Move the consumer gitignore suggestion check into its own module with an injectable timeout so its timeout test no longer waits on a stub sleep.
+- **ci(ci)** — Allowlist `pretag-suite-evidence.test.js` under the 10 s per-file test budget; it measured 10.5 s on CI before it had a duration-table entry, which failed shard verification for pull requests that selected it.
+- **ci(ci)** — Detect `spawnSync` and `execFileSync` calls targeting `sleep` or `/bin/sleep` as `fixed-wait` hits in `validate-test-patterns` and record the three existing hits in the allowlist (#2136).
+- **ci(ci)** — Run the test-pattern ratchet and the test-duration budget validators in the `preflight` job on every plan mode, so a pull request that adds a fixed wait or a slow test is checked even when the plan does not select the validator's own test.
+- **ci(ci)** — Regenerate `tests/_lib/test-durations.json` from full CI run `50196970442` (`5f6388eb12177532084895aeacb6adccdf6cbbcd`, 434 entries), remove three stale allowlist entries now under 10 s (`credential-path-construction.test.js`, `pretag-suite-evidence.test.js`, `run-agy.test.js`), and allowlist four files now over 10 s (`credential-find.test.js`, `credential-tar-cp.test.js`, `dhpk-cli.test.js`, `harness-facade-cli.test.js`) in `tests/_lib/slow-test-allowlist.json`.
+- **ci(ci)** — Add `validate-test-patterns` ratchet that fails when tests gain fixed waits, wall-clock upper bounds or live reads of shipped Markdown beyond the committed allowlist, and when an allowlisted count can be lowered.
+
 ## 0.98.0 — 2026-12-17 — AGY 1.5.32 install path, install-status remediation fixes, and flow-drive spec delivery
 
 - **feat(flow-drive)** — One `flow-drive` invocation now completes a confirmed specification that is split into dependent tickets (GitHub issues, local Markdown tickets, or an OpenSpec `tasks.md`), or a named subset of them, in dependency order.

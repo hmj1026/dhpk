@@ -1,2 +1,0 @@
-scope: ci
-note: Regenerate `tests/_lib/test-durations.json` from full CI run `50196970442` (`5f6388eb12177532084895aeacb6adccdf6cbbcd`, 434 entries), remove three stale allowlist entries now under 10 s (`credential-path-construction.test.js`, `pretag-suite-evidence.test.js`, `run-agy.test.js`), and allowlist four files now over 10 s (`credential-find.test.js`, `credential-tar-cp.test.js`, `dhpk-cli.test.js`, `harness-facade-cli.test.js`) in `tests/_lib/slow-test-allowlist.json`.
