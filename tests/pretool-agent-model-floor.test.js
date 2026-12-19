@@ -9,7 +9,10 @@ const { buildToolsOnlyDir } = require('./_lib/restricted-path');
 const { ROOT, hookPath, runHook } = require('./_lib/hookharness');
 
 const HOOK = 'pretool-agent-model-floor.sh';
-const FLOORED = ['fast-worker', 'qa-executor', 'smoke-tester'];
+const FLOORED = [
+  'fast-worker', 'qa-executor', 'smoke-tester',
+  'tdd-guide', 'doc-updater', 'refactor-cleaner', 'build-resolver',
+];
 const ALLOWED = ['sonnet', 'opus', 'fable'];
 
 function dispatch(input, options = {}) {
@@ -183,7 +186,7 @@ test('every tier map row with the floor phrase names at least one guard role', (
   }
 });
 
-test('the guard list matches the three floored roles named by the tier map', () => {
+test('the guard list matches the floored roles named by the tier map', () => {
   assert.deepStrictEqual([...guardRoles()].sort(), [...FLOORED].sort());
 });
 
