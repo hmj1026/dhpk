@@ -122,6 +122,59 @@ test('dry-run prints cells and arm diffs and runs no model', async () => {
     });
 });
 
+test('Codex dry-run reports the required cell cap and planned count', async () => {
+  await withRun(['--host', 'codex', '--mode', 'calibrate', '--tasks', 'M7', '--n', '1', '--dry-run'],
+    () => fakeSpawner(),
+    ({ result, logs }) => {
+      assert.strictEqual(result.exitCode, 0);
+      assert.ok(logs.some((line) => line.includes('cell cap: required') && line.includes('planned cells: 1')), logs.join('\n'));
+    });
+});
+
+test('Codex refuses leave-one-out plans above a missing or insufficient cell cap before spawning', async () => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-codex-cap-'));
+  const auth = path.join(dir, 'auth.json');
+  fs.writeFileSync(auth, JSON.stringify({ tokens: { access_token: 'fake-access-token-value' } }));
+  const codexOverrides = {
+    parseTranscript: (text) => ({ calls: [], finalText: String(text), result: { costUSD: 0, durationMs: null, isError: false } }),
+  };
+  const fakePreflight = () => ({ homeDir: '/home/test', codexAuth: auth, codexPackage: null });
+  const factory = () => {
+    const calls = [];
+    return {
+      calls,
+      spawner: async ({ cell, stdoutPath }) => {
+        calls.push(cell);
+        fs.writeFileSync(stdoutPath, GOOD[cell.task] || 'ok');
+        return { code: 0, timedOut: false };
+      },
+    };
+  };
+  try {
+    for (const cap of [null, '1']) {
+      const argv = ['--host', 'codex', '--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M7,M8', '--n', '1'];
+      if (cap) argv.push('--max-cells', cap);
+      await withRun(argv, factory, ({ result, calls, logs }) => {
+        assert.strictEqual(result.exitCode, 1);
+        assert.strictEqual(calls.length, 0);
+        assert.ok(logs.join('\n').includes('planned cell count: 8') && logs.join('\n').includes('--max-cells'));
+      }, { preflight: fakePreflight, hostOverrides: codexOverrides });
+    }
+
+    await withRun(['--host', 'codex', '--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M7,M8', '--n', '1', '--max-cells', '8'],
+      factory,
+      ({ result, calls }) => {
+        assert.strictEqual(result.exitCode, 0);
+        assert.strictEqual(calls.length, 8);
+      }, { preflight: fakePreflight, hostOverrides: codexOverrides });
+
+    await withRun(['--host', 'claude', '--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M7,M8', '--n', '1'],
+      () => fakeSpawner(),
+      ({ result }) => assert.strictEqual(result.exitCode, 0),
+      { preflight, hostOverrides });
+  } finally { fx.rmrf(dir); }
+});
+
 test('covered section arms run their declared task and negative control and can be removable', async () => {
   await withRun(['--mode', 'leave-one-out', '--sections', 'implementation-dispatch-1', '--tasks', 'M7,M8', '--n', '1'],
     () => fakeSpawner(),

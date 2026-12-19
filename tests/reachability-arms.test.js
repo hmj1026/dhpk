@@ -6,6 +6,8 @@ const { test, run, assert } = require('./_lib/tinytest');
 const {
   listLines, listSections, exportArm, buildLeaveOneOutArm, buildSectionArm, removeLine, removeSection, LEAKAGE_PATHS,
 } = require('../benchmarks/reachability/lib/arms');
+const { parseArgs } = require('../benchmarks/reachability/lib/args');
+const { planArms } = require('../benchmarks/reachability/lib/plan');
 const fx = require('./_lib/reachability-fixture');
 
 const lines = (file) => fs.readFileSync(file, 'utf8').split('\n');
@@ -29,16 +31,38 @@ test('listLines finds route-index, kernel rule and dispatch lines, not condition
 
 test('exportArm uses git archive: no .git, and the leakage guard removes benchmarks/reachability', () => {
   withRepo((root, dest) => {
+    const codexFragment = 'changelog.d/feat.reachability-eval-codex.md';
+    fx.put(root, codexFragment, 'scope: benchmarks\nnote: Add the Codex reachability host.\n');
+    fx.git(root, 'add', codexFragment);
+    fx.git(root, 'commit', '-m', 'test: add Codex benchmark fragment fixture');
     exportArm({ root, ref: 'HEAD', dest });
     assert.ok(!fs.existsSync(path.join(dest, '.git')));
     for (const leak of LEAKAGE_PATHS) assert.ok(!fs.existsSync(path.join(dest, leak)), leak);
-    for (const leak of ['tests/reachability-graders.test.js', 'tests/_lib/reachability-fixture.js', 'changelog.d/feat.reachability-eval.md']) {
+    for (const leak of ['tests/reachability-graders.test.js', 'tests/_lib/reachability-fixture.js', 'changelog.d/feat.reachability-eval.md', codexFragment]) {
       assert.ok(!fs.existsSync(path.join(dest, leak)), leak);
       assert.ok(fx.git(root, 'ls-files', leak).trim() === leak, `${leak} must exist in the source ref`);
     }
     assert.ok(fs.existsSync(path.join(dest, 'tests/note.md')));
     assert.ok(fs.existsSync(path.join(dest, 'AGENTS.md')));
     assert.ok(fs.lstatSync(path.join(dest, 'CLAUDE.md')).isSymbolicLink());
+  });
+});
+
+test('Codex line planning includes agents and skips kernel and dispatch; Claude still reaches all three', () => {
+  withRepo((root) => {
+    const codexCalibration = planArms(parseArgs(['--host', 'codex', '--mode', 'calibrate']), []);
+    assert.ok(!codexCalibration.baselineTasks.includes('K1'));
+    const lines = listLines(root);
+    const codexOpts = parseArgs(['--host', 'codex', '--mode', 'leave-one-out', '--lines', 'agents,kernel,dispatch']);
+    const codexPlan = planArms(codexOpts, lines);
+    assert.ok(codexPlan.arms.some((arm) => arm.line && arm.line.kind === 'agents'));
+    assert.ok(!codexPlan.arms.some((arm) => arm.line && ['kernel', 'dispatch'].includes(arm.line.kind)));
+    assert.deepStrictEqual(codexPlan.unavailableLineKinds, ['kernel', 'dispatch']);
+
+    const claudeOpts = parseArgs(['--host', 'claude', '--mode', 'leave-one-out', '--lines', 'agents,kernel,dispatch']);
+    const claudePlan = planArms(claudeOpts, lines);
+    assert.ok(claudePlan.arms.some((arm) => arm.line && arm.line.kind === 'kernel'));
+    assert.ok(claudePlan.arms.some((arm) => arm.line && arm.line.kind === 'dispatch'));
   });
 });
 

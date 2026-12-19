@@ -15,9 +15,19 @@ test('defaults: claude host with the haiku judging model, leave-one-out n=5', ()
 });
 
 test('default judging models per host (issue 1731 Q31)', () => {
-  assert.deepStrictEqual(DEFAULT_MODELS, { claude: 'haiku', cursor: 'composer-2.5', agy: 'gemini-4-hydrogen-low' });
+  assert.deepStrictEqual(DEFAULT_MODELS, { claude: 'haiku', cursor: 'composer-2.5', agy: 'gemini-4-hydrogen-low', codex: 'gpt-6-luna' });
   assert.strictEqual(parseArgs(['--host', 'cursor', '--mode', 'calibrate']).model, 'composer-2.5');
   assert.strictEqual(parseArgs(['--host', 'agy', '--mode', 'calibrate']).model, 'gemini-4-hydrogen-low');
+  assert.strictEqual(parseArgs(['--host', 'codex', '--mode', 'calibrate']).model, 'gpt-6-luna');
+});
+
+test('Codex options parse paths and a positive whole-cell cap', () => {
+  const o = parseArgs(['--host', 'codex', '--mode', 'calibrate', '--codex-bin', './bin/codex', '--codex-auth', './auth.json', '--max-cells', '12']);
+  assert.strictEqual(o.codexBin, require('node:path').resolve('./bin/codex'));
+  assert.strictEqual(o.codexAuth, require('node:path').resolve('./auth.json'));
+  assert.strictEqual(o.maxCells, 12);
+  assert.throws(() => parseArgs(['--host', 'codex', '--mode', 'calibrate', '--max-cells', '0']), /--max-cells.*positive/);
+  assert.throws(() => parseArgs(['--host', 'codex', '--mode', 'calibrate', '--max-cells', '1.5']), /--max-cells.*whole/);
 });
 
 test('parses every documented flag', () => {
@@ -35,7 +45,7 @@ test('parses every documented flag', () => {
 
 test('--help returns the help flag and HELP names every option', () => {
   assert.strictEqual(parseArgs(['--help']).help, true);
-  for (const flag of ['--host', '--model', '--arm-base', '--mode', '--tasks', '--lines', '--sections', '--n', '--out', '--budget-usd', '--dry-run']) {
+  for (const flag of ['--host', '--model', '--arm-base', '--mode', '--tasks', '--lines', '--sections', '--n', '--out', '--budget-usd', '--dry-run', '--codex-bin', '--codex-auth', '--max-cells']) {
     assert.ok(HELP.includes(flag), flag);
   }
 });
@@ -109,7 +119,6 @@ test('--allow-host-network is off by default and documented', () => {
 
 test('rejects bad input with UsageError', () => {
   const bad = [
-    ['--host', 'codex', '--mode', 'calibrate'],
     ['--mode', 'bogus'],
     [],
     ['--mode', 'calibrate', '--n', '0'],
@@ -119,6 +128,7 @@ test('rejects bad input with UsageError', () => {
     ['--mode', 'calibrate', '--budget-usd', '-1'],
     ['--mode', 'calibrate', '--nope'],
     ['--mode', 'calibrate', '--model'],
+    ['--mode', 'calibrate', '--max-cells', '-1'],
   ];
   for (const argv of bad) assert.throws(() => parseArgs(argv), UsageError, argv.join(' '));
 });

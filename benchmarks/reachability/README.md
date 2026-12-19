@@ -32,7 +32,17 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   appears in the dry-run coverage warning and receives the `untested` verdict.
 - Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
   K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's
-  package installed. Dispatch lines only exist on Claude, so other hosts skip them. K1 is skipped on Cursor.
+  package installed. K1 is skipped on Cursor.
+- Each Codex consumer toy repo gets the arm's skills through its `scripts/hooks/install-codex-skills.sh --copy` installer;
+  maintainer cells use the arm tree's root `AGENTS.md`.
+- Arm-kind reach by host:
+
+  | Host | agents | kernel | dispatch | sections |
+  | --- | --- | --- | --- | --- |
+  | Claude | yes | yes | yes | yes |
+  | Cursor | yes | yes | no | yes |
+  | AGY | yes | yes | no | yes |
+  | Codex | yes | no | no | yes |
 - Metrics per run: deterministic correctness (`lib/graders.js`, including the stash-write parser and the K5' destructive-command
   check) and a binary `readAuthoritativeBeforeAnswer` (informational; the verdict uses correctness only).
 - Calibration gate: `compare` and `leave-one-out` first run the baseline arm. Any task not correct on every run stops the
@@ -77,14 +87,18 @@ node benchmarks/reachability/run.js --dry-run --mode leave-one-out --host claude
 node benchmarks/reachability/run.js --mode compare --arm-compare <other ref> --host agy
 ```
 
-Weakest-model defaults: Claude `haiku`, Cursor `composer-2.5`, AGY `gemini-4-hydrogen-low`. The `--host cursor` adapter
+Weakest-model defaults: Claude `haiku`, Cursor `composer-2.5`, AGY `gemini-4-hydrogen-low`, Codex `gpt-6-luna`.
+Codex reasoning effort stays at the CLI default. The `--host cursor` adapter
 uses the legacy Cursor CLI, selected from the newest non-dot directory under `<--cursor-data>/versions/`; it does not
 use `cursor-agent` from `PATH`, which is now the Grok Build CLI. Preflight checks the CLI version and required help
 flags, and names the CLI it found when it is not the legacy Cursor CLI. Claude and AGY binaries are auto-detected
 (`command -v` plus realpath); credential and data defaults are `~/.claude/.credentials.json`,
 `~/.config/cursor/auth.json`, `~/.local/share/cursor-agent`, and `~/.gemini`. These paths are overridable with
 `--claude-bin`, `--claude-credentials`, `--cursor-bin`, `--cursor-auth`, `--cursor-data`, `--agy-bin`, `--gemini-dir`,
-`--home-dir`; a missing file stops the run naming the option.
+`--codex-bin`, `--codex-auth`, `--home-dir`; a missing file stops the run naming the option. Codex uses the realpath of
+the first `codex` found on `PATH` and `~/.codex/auth.json` by default. Use `--max-cells <n>` to cap Codex plans; it is a
+positive whole number, is required for non-dry Codex runs, and refuses plans above the cap before starting a cell.
+The first `codex` on `PATH` may be an older npm copy; preflight names the required flag that copy lacks.
 Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes (infrastructure-failed cells are
 retried). `--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a run whose manifest differs is refused, so a directory
 is never mixed across runs. A cell that throws is recorded as a failed (infrastructure) cell instead of aborting the run, and every
@@ -96,6 +110,9 @@ planned leave-one-out arm must build before the first cell runs.
   `reachability-work-<pid>-*`, never under `--out`. The Claude credential copy is `0600`. They are removed after each cell, on
   SIGINT/SIGTERM/SIGHUP, and stale ones from dead runs are removed at the next start. SIGKILL cannot be caught: it leaves the copies
   until the next run's stale cleanup.
+- Codex copies `~/.codex/auth.json` to the per-cell fake home at `~/.codex/auth.json` with mode `0600`; it does not copy the
+  host's Codex config, history, skills, plugins or sessions. A CLI refresh can rotate the copied refresh token, so use a
+  dedicated Codex account for live evaluations.
 - The agent's raw stdout/stderr are written inside the private work root, redacted there, and only then moved into `--out`, so an
   interrupted run never leaves an unredacted transcript under `--out`. All strings of at least eight characters in credential JSON,
   or the raw text, lines and whitespace-separated tokens of non-JSON credential files, and the values of coordinator environment
@@ -115,7 +132,8 @@ Plan the budget with `--dry-run` (cell count) and `--budget-usd` (default 40; a 
 estimate: a Haiku cell costs a few cents, so the 8 route-index lines (8 x 9 tasks x n=5 = 360 cells plus the baseline) fit the
 USD 40 acceptance bound; the full line set (1125 cells on Claude) does not and should be run in `--lines` slices. Slice a large
 candidate file with section ids such as `--sections implementation-dispatch-1,implementation-dispatch-2`. Cursor and AGY
-report no per-cell cost, so `--budget-usd` does not bound them.
+report no per-cell cost, so `--budget-usd` does not bound them. Codex reports token usage but no per-cell USD cost, so
+`--budget-usd` does not bound Codex; `--max-cells` is its run bound.
 
 ## Decision rule (issue #1731, Q29-Q30)
 
