@@ -744,7 +744,7 @@
       "sourcePath": "skills/flow-drive/SKILL.md",
       "destination": "skills/flow-drive/SKILL.md",
       "kind": "entry",
-      "sha256": "b9f50f2b3611ff1f200f19cb378d425382eaf5173b74379978ffaae541c90faf"
+      "sha256": "156fa8376f4342f4bb4d92be36d804698111dddac4f0864b41c0da9c88cd3612"
     },
     {
       "skillId": "flow-drive",
@@ -768,7 +768,7 @@
       "sourcePath": "skills/code-simplify/SKILL.md",
       "destination": "skills/flow-drive/references/code-simplify/SKILL.md",
       "kind": "branch",
-      "sha256": "d1c41508aa15d83e668da73ff3ad295fd475f97e9e0af2d30bae8eac9e114f56"
+      "sha256": "5feaa7997937e5b4e1a898d1eaf7037096abf05e494495657262c81a96acb9f3"
     },
     {
       "skillId": "code-simplify",
