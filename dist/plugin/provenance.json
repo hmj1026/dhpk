@@ -172,7 +172,7 @@
     },
     {
       "path": "agents/version-matrix-impact-reviewer.md",
-      "sha256": "03e822fe068619d91ac49a256afd12f380a804ce464c00d9e55a693830325c1b"
+      "sha256": "2bcb9e87f32b5ee848fbaaea30d9bf61ac46d95138023131183381ea18abd15e"
     },
     {
       "path": "assets/dhpk-icon.svg",
@@ -396,7 +396,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/version-matrix-impact-reviewer.md",
-      "sha256": "d12d988ae3e2249f6b90298884f336ed70f9634c3ae69a2f67587e9e7f486f21"
+      "sha256": "e83c7631fad200cb3b518fb28aaafd247f6eb0bbf52993496ba8cb2ce2850da4"
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
@@ -1136,7 +1136,7 @@
     },
     {
       "path": "com.cursor/agents/version-matrix-impact-reviewer.md",
-      "sha256": "15dfbf6034f00c7830de28c8ec812c9f0c620c3787a94590dbc9b590c5bd4456"
+      "sha256": "5f0ecee145cd0cf7f1c49f29c9410f720b8c34fe9a7a9f153bcc14210f176b7f"
     },
     {
       "path": "com.cursor/rules/anti-rationalization.mdc",
@@ -2137,6 +2137,10 @@
     {
       "path": "skills/library-author/references/testbench.md",
       "sha256": "6283af8fae18214f123f66588c2a94274f490369d4664e6f684985a4a6361a81"
+    },
+    {
+      "path": "skills/library-author/scripts/matrix-snapshot.js",
+      "sha256": "5ff36cf2c0211230257935f92e5f1d59d2ed80168999d1cf596e7b15734eab68"
     },
     {
       "path": "skills/opsx-apply-resume/SKILL.md",

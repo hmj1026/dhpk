@@ -627,7 +627,7 @@
     },
     {
       "path": "modules/library-author/skills/library-author/distribution.yaml",
-      "sha256": "a50ef14a950b2f3a7adea59a535749a14182fb76c333ccb7babbe1f66526c80f"
+      "sha256": "13334a51d6fc98dd9caaab9d9ef67519102391c6f55b9a853c670982896b7234"
     },
     {
       "path": "modules/library-author/skills/library-author/references/author.md",
@@ -664,6 +664,10 @@
     {
       "path": "modules/library-author/skills/library-author/references/testbench.md",
       "sha256": "6283af8fae18214f123f66588c2a94274f490369d4664e6f684985a4a6361a81"
+    },
+    {
+      "path": "modules/library-author/skills/library-author/scripts/matrix-snapshot.js",
+      "sha256": "5ff36cf2c0211230257935f92e5f1d59d2ed80168999d1cf596e7b15734eab68"
     },
     {
       "path": "modules/library-author/skills/openspec-artifact-guard/SKILL.md",
@@ -1019,7 +1023,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "a34a52c59a0c29df13c02b1814d5c15867c47caa94e98a95e3654c2b89392ecd"
+      "sha256": "9f39e1b6e431cb04bb522b9c1852ac2bcb6b61923a14e4086e0ae1b8d29d8f42"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",
