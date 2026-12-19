@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { readBoundedJson } = require('./bounded-filesystem');
+const { readBoundedJson, isInside } = require('./bounded-filesystem');
 const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
@@ -1906,10 +1906,129 @@ function formatStatusReport(report) {
   return `${lines.join('\n')}\n`;
 }
 
+const RESET_CACHE_PACKAGES = Object.freeze({
+  claude: Object.freeze(['dhpk', 'dhpk-stacks']),
+  cursor: Object.freeze(['dhpk']),
+});
+const DHPK_CACHE_NAMES = Object.freeze(['dhpk', 'dhpk-stacks', 'dhpk-agent', 'dhpk-cursor']);
+
+function hostCacheRoot(home, surface) {
+  if (surface === 'claude') return path.join(home, '.claude', 'plugins', 'cache');
+  if (surface === 'cursor') return path.join(home, '.cursor', 'plugins', 'cache');
+  return null;
+}
+
+function readCacheManifest(dir) {
+  for (const relative of [path.join('.claude-plugin', 'plugin.json'), path.join('.cursor-plugin', 'plugin.json'), 'plugin.json']) {
+    const manifestPath = path.join(dir, relative);
+    const stat = lstatOrNull(manifestPath);
+    if (!stat) continue;
+    if (stat.isSymbolicLink()) return { present: true, valid: false, data: null, untrusted: true, path: manifestPath };
+    const parsed = readBoundedJsonFollow(manifestPath);
+    return { ...parsed, untrusted: false, path: manifestPath };
+  }
+  return { present: false, valid: false, data: null, untrusted: false, path: null };
+}
+
+function classifyResetCacheEntry({ resolvedRoot, entryPath, targetVersion }) {
+  const listed = { path: entryPath, version: null, name: null };
+  let stat;
+  try {
+    stat = fs.lstatSync(entryPath);
+  } catch (_) {
+    return { ...listed, action: 'absent', reason: 'ABSENT' };
+  }
+  if (stat.isSymbolicLink()) {
+    return { ...listed, action: 'refuse', reason: 'UNTRUSTED_SYMLINK' };
+  }
+  if (!stat.isDirectory()) {
+    return { ...listed, action: 'invalid', reason: 'NOT_A_DIRECTORY' };
+  }
+  if (!resolvedRoot) {
+    return { ...listed, action: 'refuse', reason: 'UNTRUSTED_PATH' };
+  }
+  let resolvedEntry;
+  try {
+    resolvedEntry = fs.realpathSync(entryPath);
+  } catch (_) {
+    return { ...listed, action: 'refuse', reason: 'UNTRUSTED_PATH' };
+  }
+  if (!isInside(resolvedRoot, resolvedEntry)) {
+    return { ...listed, action: 'refuse', reason: 'OUTSIDE_CACHE_ROOT' };
+  }
+  const manifest = readCacheManifest(entryPath);
+  if (manifest.untrusted) {
+    return { ...listed, action: 'refuse', reason: 'UNTRUSTED_MANIFEST' };
+  }
+  const name = manifest.valid && manifest.data && typeof manifest.data.name === 'string' ? manifest.data.name : null;
+  const version = manifest.valid && manifest.data && typeof manifest.data.version === 'string' && manifest.data.version
+    ? manifest.data.version
+    : path.basename(entryPath);
+  listed.name = name;
+  listed.version = version;
+  if (!name || !DHPK_CACHE_NAMES.includes(name)) {
+    return { ...listed, action: 'invalid', reason: 'MANIFEST_NOT_DHPK' };
+  }
+  if (version === targetVersion) {
+    return { ...listed, action: 'keep', reason: 'TARGET_VERSION' };
+  }
+  return { ...listed, action: 'remove', reason: 'STALE_DHPK_CACHE' };
+}
+
+function listSurfaceResetCaches({ home, surface, targetVersion }) {
+  const cacheRoot = hostCacheRoot(home, surface);
+  const packages = RESET_CACHE_PACKAGES[surface];
+  const hostOwned = surface === 'cursor';
+  if (!packages) {
+    return { cacheRoot: null, entries: [], hostOwned: false };
+  }
+  const rootStat = lstatOrNull(cacheRoot);
+  if (!rootStat) return { cacheRoot, entries: [], hostOwned };
+  if (rootStat.isSymbolicLink()) {
+    return {
+      cacheRoot,
+      entries: [{ path: cacheRoot, action: 'refuse', reason: 'UNTRUSTED_SYMLINK', version: null, name: null }],
+      hostOwned,
+    };
+  }
+  let resolvedRoot = null;
+  try {
+    resolvedRoot = fs.realpathSync(cacheRoot);
+  } catch (_) {
+    resolvedRoot = null;
+  }
+  const entries = [];
+  for (const pkg of packages) {
+    const pkgRoot = path.join(cacheRoot, 'dhpk', pkg);
+    const pkgStat = lstatOrNull(pkgRoot);
+    if (!pkgStat) continue;
+    if (pkgStat.isSymbolicLink()) {
+      entries.push({ path: pkgRoot, action: 'refuse', reason: 'UNTRUSTED_SYMLINK', version: null, name: null });
+      continue;
+    }
+    let names;
+    try {
+      names = fs.readdirSync(pkgRoot).sort();
+    } catch (_) {
+      continue;
+    }
+    for (const name of names) {
+      if (name.startsWith('.')) continue;
+      entries.push(classifyResetCacheEntry({
+        resolvedRoot,
+        entryPath: path.join(pkgRoot, name),
+        targetVersion,
+      }));
+    }
+  }
+  return { cacheRoot, entries, hostOwned };
+}
+
 module.exports = {
   STATUS_SCHEMA,
   ALL_SURFACES,
   parseClaudeTextPluginList,
   inspectStatus,
   formatStatusReport,
+  listSurfaceResetCaches,
 };

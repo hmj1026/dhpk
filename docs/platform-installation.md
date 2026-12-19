@@ -312,9 +312,36 @@ with its existing code and continues with the rest. No network leaves the
 Claude marketplace step `BLOCKED` with the reason; local surfaces still run.
 The command never forces ownership of a foreign target and never passes
 `--force`. A host-owned step, including the Cursor marketplace cache, is
-printed as an action for the operator. The AGY step rebuilds
+printed as an action for the operator. `--force` keeps its installer meaning
+of bypassing the project-root heuristic; it is not an alias of `--purge`.
+The AGY step rebuilds
 `dist/on-demand/dhpk-agy` when its version differs from the checkout, then
 runs `plan` and `update` or `migrate` according to the plan state.
+
+`dhpk-install <surface> update --reset [--dry-run] [--yes] [--json]` and
+`dhpk-install update --all --reset [--dry-run] [--yes] [--json]` reinstall
+the latest dhpk on the selected surfaces and remove stale dhpk-owned cache
+directories. The command first prints the exact dhpk-owned paths it would
+remove. Without `--yes`, and with `--dry-run`, it removes and installs
+nothing. With `--yes` it uninstalls the surface, deletes only cache
+directories whose path and manifest identify them as dhpk and whose version
+is not the target version, installs the latest version, and runs
+`status --strict`. Other plugins and unknown directories stay untouched. A
+cache directory whose manifest does not identify dhpk is kept and reported.
+A cache path that is a symlink, or that resolves outside the host cache
+root, is refused. A surface with no install and no cache is skipped as
+`ABSENT`. If reinstall fails after removal, the command reports `BLOCKED`,
+keeps the removed-cache listing, and prints the restore command from the
+existing `rollback` action.
+
+`--purge` is the opt-in for the Cursor marketplace cache
+(`~/.cursor/plugins/cache/dhpk/`). `dhpk-install <surface|--all> update --reset --purge --yes`
+also removes dhpk-owned directories under that cache that are not the
+target version. Without `--purge`, `--reset` leaves that cache untouched
+and reports it as a host-owned action. `--purge` requires `--reset` and
+`--yes`; used without `--reset` it exits with an error and removes nothing.
+`--dry-run` lists the host cache paths `--purge` would remove. The same
+ownership, symlink, and cache-root checks apply to the host cache.
 
 <a id="consumer-probe-canaries"></a>
 
@@ -516,7 +543,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | Diagnostic code | Next step in the entry |
 | --- | --- |
 | `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | A host action dhpk cannot run: in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
-| `CACHE_DRIFT` (`cursor`) | A host action dhpk cannot run: dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
+| `CACHE_DRIFT` (`cursor`) | Status stays read-only: dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`) during `status`. To remove stale dhpk copies, run `dhpk-install cursor update --reset --purge --yes` (or the same flags with `update --all`). Without `--purge`, `--reset` leaves that cache untouched and reports it as a host-owned action. Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
 | `VERSION_DRIFT` (other surfaces), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
 | `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: on the canonical path, `install-agy-plugin.js update` from a built package; for a legacy receipt-owned install, use `migrate` instead of `update`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`; if that directory is absent, run `bin/dhpk distribution build agy-plugin` first. Other surfaces: the matrix above |
@@ -552,11 +579,14 @@ directories. Each entry has `package`, `version`, `path`, `orphaned`, and `stale
 | `false` | `true` | A real `CACHE_DRIFT`: a cached version that is neither active nor marked retired. |
 
 Removing an orphaned directory is safe when no Claude Code session still uses
-that version. dhpk never deletes cache directories and has no command or flag
-that does; remove them through Claude Code, or by hand after closing every
-Claude Code session. To move to the current version, use the supported update
-path: `/plugin marketplace update dhpk`, then `/reload-plugins` (see the
-[Surface matrix](#surface-matrix)).
+that version. `dhpk-install claude update --reset --yes` removes dhpk-owned
+Claude cache directories that are not the target version; see
+[Unified lifecycle CLI](#unified-lifecycle-cli). Directories whose manifest
+does not identify dhpk, and symlink or out-of-root cache paths, are kept.
+You can also remove leftover directories through Claude Code, or by hand
+after closing every Claude Code session. To move to the current version
+without a reset, use the supported update path: `/plugin marketplace update dhpk`,
+then `/reload-plugins` (see the [Surface matrix](#surface-matrix)).
 
 <a id="plan-json-boundary-remediation"></a>
 
