@@ -63,7 +63,7 @@ function assertFull(plan, { macos, reason }) {
 }
 
 test('the plan module exports exactly the plan interface and no test imports a path helper', () => {
-  assert.deepStrictEqual(Object.keys(planModule).sort(), ['FULL_SHARD_COUNT', 'createCiPlan', 'validateCiPlan', 'verifyCiResults']);
+  assert.deepStrictEqual(Object.keys(planModule).sort(), ['FULL_SHARD_COUNT', 'createCiPlan', 'isProsePath', 'validateCiPlan', 'verifyCiResults']);
   const exported = new Set(Object.keys(planModule));
   for (const file of fs.readdirSync(__dirname).filter((name) => name.endsWith('.js'))) {
     const source = fs.readFileSync(path.join(__dirname, file), 'utf8');

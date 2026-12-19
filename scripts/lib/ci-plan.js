@@ -271,4 +271,6 @@ function verifyCiResults(plan, results, expected = {}, runnerEvidence = null) {
   return { ok: errors.length === 0, errors, errorDetails };
 }
 
-module.exports = { FULL_SHARD_COUNT, createCiPlan, validateCiPlan, verifyCiResults };
+const isProsePath = (file) => PROSE_PATH.test(file);
+
+module.exports = { FULL_SHARD_COUNT, createCiPlan, validateCiPlan, verifyCiResults, isProsePath };
