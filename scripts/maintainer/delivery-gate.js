@@ -15,9 +15,12 @@ const { ghSync } = require('../lib/gh');
 
 const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --print-metadata
        node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <evidence.json> [--execute]
+       node scripts/maintainer/delivery-gate.js --repo <owner/name> --check-report <file> --round <k> --issue <n> --branch <name> --head <40-hex sha>
 
 Verifies a PR against delivery evidence and hosted checks. Read-only unless --execute is given,
 which merges the exact head after a second validation.
+--check-report validates one review round report with the same parser as a full gate run.
+It performs no merge and no PR lookup. Round 1 also checks coverage against the issue's effective Agent Brief.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
 Except for release, sync and Dependabot PRs, name at least one issue via <type>/<issue>-<slug> or a closing keyword.
 Require a trusted Agent Brief that passes check-agent-brief.js for the branch issue and every issue a closing keyword names.
@@ -35,6 +38,10 @@ Flags:
   --evidence  Path to the evidence JSON file
   --execute   Merge with --match-head-commit after validation (default: read-only)
   --print-metadata  Print {title, bodySha256} from the PR REST response (no --head or --evidence)
+  --check-report  Path to one review round report to validate offline
+  --round     Review round number for --check-report (1 or 2)
+  --issue     Issue number for --check-report
+  --branch    PR head branch name for --check-report
   --help      Print this help and exit 0
 
 Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals --head:
@@ -90,12 +97,25 @@ function options(argv) {
   const result = {};
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
-    requireGate(['--repo', '--pr', '--head', '--evidence', '--execute', '--print-metadata'].includes(key), 'unknown argument');
+    requireGate(['--repo', '--pr', '--head', '--evidence', '--execute', '--print-metadata',
+      '--check-report', '--round', '--issue', '--branch'].includes(key), 'unknown argument');
     requireGate(!Object.hasOwn(result, key), 'duplicate argument');
     result[key] = ['--execute', '--print-metadata'].includes(key) ? true : argv[++i];
     requireGate(result[key] !== undefined, 'missing argument value');
   }
   requireGate(/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(result['--repo']), 'invalid repo');
+  if (Object.hasOwn(result, '--check-report')) {
+    requireGate(!result['--execute'] && !result['--print-metadata'] &&
+      !Object.hasOwn(result, '--pr') && !Object.hasOwn(result, '--evidence'),
+      '--check-report cannot be combined with --pr, --evidence, --execute, or --print-metadata');
+    requireGate(typeof result['--check-report'] === 'string' && result['--check-report'].length > 0, 'missing --check-report');
+    requireGate(/^[1-9][0-9]*$/.test(result['--round']) && Number(result['--round']) <= REVIEW_ROUND_CAP, 'invalid round');
+    requireGate(/^[1-9][0-9]*$/.test(result['--issue']), 'invalid issue');
+    requireGate(nonempty(result['--branch']), 'invalid branch');
+    requireGate(/^[a-f0-9]{40}$/.test(result['--head']), 'invalid head SHA');
+    return result;
+  }
+  requireGate(!['--round', '--issue', '--branch'].some((key) => Object.hasOwn(result, key)), 'unknown argument');
   requireGate(/^[1-9][0-9]*$/.test(result['--pr']), 'invalid PR number');
   if (result['--print-metadata']) {
     requireGate(!result['--execute'] && !Object.hasOwn(result, '--head') && !Object.hasOwn(result, '--evidence'),
@@ -204,6 +224,39 @@ function readReport(directory, file, label) {
   throw new Error(`invalid evidence pointer: ${label} reportPath ${file}`);
 }
 
+function expectedRoundHeader(round, issue, branch, sha) {
+  return `Round ${round} of ${REVIEW_ROUND_CAP} · #${issue} · ${branch} · ${sha}`;
+}
+
+function parseRoundReport(report, { round, last, requireHead, branch, issues, head, label }) {
+  const lines = report.split(/\r?\n/);
+  const expected = expectedRoundHeader(round, issues[0] || '<issue>', branch, head);
+  requireGate(/^Verdict: (APPROVE|CHANGES REQUESTED)$/.test(lines[0]),
+    `${label}: invalid verdict; write Verdict: APPROVE or Verdict: CHANGES REQUESTED`);
+  const header = lines[1] === '' ? lines[2] : lines[1];
+  const match = /^Round (\d+) of (\d+) · #([1-9]\d*) · (\S+) · ([a-f0-9]{40})$/.exec(header);
+  requireGate(match && match[1] === String(round) && match[2] === String(REVIEW_ROUND_CAP),
+    `${label}: invalid round header or sha; write ${expected}`);
+  requireGate(match[4] === branch, `${label}: branch mismatch; write ${expected}`);
+  requireGate(!issues.length || issues.includes(match[3]), `${label}: issue mismatch; write ${expected}`);
+  if (last) {
+    requireGate(lines[0] === 'Verdict: APPROVE', `${label}: last verdict must be APPROVE; write Verdict: APPROVE`);
+  }
+  if (last || requireHead) {
+    requireGate(match[5] === head, `${label}: sha differs from head; write ${expected}`);
+  }
+  return lines;
+}
+
+function criteriaFromRound1(lines) {
+  const start = lines.findIndex((line) => line.trim() === '## Criteria');
+  requireGate(start >= 0, 'review round 1 missing ## Criteria; write ## Criteria');
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^#{1,2}\s/.test(line));
+  return rest.slice(0, end < 0 ? rest.length : end).map((line) =>
+    line.trim().replace(/^[-*]\s+/, '').replace(/^\[[ xX]\]\s+/, '').toLowerCase());
+}
+
 function reviewRounds(review, opts, branch, issues) {
   const { rounds } = review;
   requireGate(Array.isArray(rounds) && rounds.length, 'review: evidence v2 requires review.rounds');
@@ -216,26 +269,35 @@ function reviewRounds(review, opts, branch, issues) {
     const label = `review round ${round}`;
     requireGate(entry?.round === round, `${label}: missing or out-of-order round number`);
     const report = readReport(directory, entry.reportPath, label);
-    const lines = report.split(/\r?\n/);
-    requireGate(/^Verdict: (APPROVE|CHANGES REQUESTED)$/.test(lines[0]), `${label}: invalid verdict`);
-    const header = lines[1] === '' ? lines[2] : lines[1];
-    const match = /^Round (\d+) of (\d+) · #([1-9]\d*) · (\S+) · ([a-f0-9]{40})$/.exec(header);
-    requireGate(match && match[1] === String(round) && match[2] === String(REVIEW_ROUND_CAP),
-      `${label}: invalid round header or sha`);
-    requireGate(match[4] === branch, `${label}: branch mismatch`);
-    requireGate(!issues.length || issues.includes(match[3]), `${label}: issue mismatch`);
-    if (round === rounds.length) {
-      requireGate(lines[0] === 'Verdict: APPROVE', `${label}: last verdict must be APPROVE`);
-      requireGate(match[5] === opts['--head'], `${label}: sha differs from head`);
-    }
-    return lines;
+    return parseRoundReport(report, {
+      round, last: round === rounds.length, requireHead: false, branch, issues, head: opts['--head'], label,
+    });
   });
-  const start = reports[0].findIndex((line) => line.trim() === '## Criteria');
-  requireGate(start >= 0, 'review round 1 missing ## Criteria');
-  const lines = reports[0].slice(start + 1);
-  const end = lines.findIndex((line) => /^#{1,2}\s/.test(line));
-  return lines.slice(0, end < 0 ? lines.length : end).map((line) =>
-    line.trim().replace(/^[-*]\s+/, '').replace(/^\[[ xX]\]\s+/, '').toLowerCase());
+  return criteriaFromRound1(reports[0]);
+}
+
+function readCheckReport(file) {
+  let report;
+  try {
+    requireGate(fs.statSync(file).isFile(), 'not a file');
+    report = fs.readFileSync(file, 'utf8');
+  } catch {
+    throw new Error(`missing report file ${file}`);
+  }
+  requireGate(report.trim().length > 0, `empty report file ${file}`);
+  return report;
+}
+
+function checkReport(opts) {
+  const round = Number(opts['--round']);
+  const issue = opts['--issue'];
+  const report = readCheckReport(opts['--check-report']);
+  const lines = parseRoundReport(report, {
+    round, last: false, requireHead: true, branch: opts['--branch'], issues: [issue],
+    head: opts['--head'], label: `review round ${round}`,
+  });
+  if (round !== 1) return;
+  requirePassingBriefs(opts['--repo'], [issue], criteriaFromRound1(lines));
 }
 
 function gitInRoot(args) {
@@ -601,6 +663,12 @@ function main() {
     return;
   }
   const opts = options(process.argv.slice(2));
+  if (opts['--check-report']) {
+    agentBrief = require('./check-agent-brief');
+    checkReport(opts);
+    console.log(`PASS: review report ${opts['--check-report']}`);
+    return;
+  }
   if (!opts['--print-metadata']) loadGateShas();
   if (opts['--print-metadata']) {
     const pull = pullFor(opts);
