@@ -1336,22 +1336,11 @@ function managedFileError(code, label, relative, expected) {
 function readManagedFileBytes(target) {
   const stat = lstatOrNull(target);
   if (!stat || stat.isSymbolicLink() || !stat.isFile()) return null;
-  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
-  let fd;
   try {
-    fd = fs.openSync(target, flags);
+    return createTraversalBudget().readFile(target, stat, target);
   } catch (error) {
-    if (error && ['ENOENT', 'EACCES', 'EPERM', 'ELOOP', 'ENOTDIR'].includes(error.code)) return null;
+    if (error && ['ENOENT', 'EACCES', 'EPERM', 'ELOOP', 'ENOTDIR', 'EISDIR'].includes(error.code)) return null;
     throw error;
-  }
-  try {
-    if (!fs.fstatSync(fd).isFile()) return null;
-    return fs.readFileSync(fd);
-  } catch (error) {
-    if (error && ['ENOENT', 'EACCES', 'EPERM', 'EISDIR'].includes(error.code)) return null;
-    throw error;
-  } finally {
-    fs.closeSync(fd);
   }
 }
 
@@ -1699,7 +1688,7 @@ function cleanupEffects(roots, journal) {
 const DIRECTORY_ALIAS_BACKUP_PREFIX = '.dhpk-duplicate-remediation-directory-';
 const OWNED_PATH_ALLOWLIST = Object.freeze([CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT]);
 const SKILL_WALK_MAX_DEPTH = 8;
-const SKILL_WALK_MAX_FILES = 500;
+const SKILL_WALK_MAX_ENTRIES = 500;
 
 const TRANSIENT_NAME_PATTERNS = Object.freeze({
   backupName: /^\.dhpk-(?:projection-backup|duplicate-remediation)-[a-z0-9-]+$/i,
@@ -2892,32 +2881,47 @@ function isSkillDirectory(directory) {
   return Boolean(skill && (skill.isFile() || skill.isSymbolicLink()));
 }
 
+function rethrowSkillsDirectoryRead(error, directory, unreadableMessage, invalidMessage) {
+  if (error && error.projectionCode) throw error;
+  if (error && (error.code === 'EACCES' || error.code === 'EPERM')) {
+    throw fail('SKILLS_LINK_UNREADABLE', unreadableMessage, { paths: [directory] });
+  }
+  if (!error || !error.code) throw error;
+  throw fail('INVALID_SKILLS_LINK', invalidMessage, { paths: [directory] });
+}
+
 function listSkillLeaves(directory) {
   const leaves = [];
+  const budget = createTraversalBudget({
+    maxDepth: SKILL_WALK_MAX_DEPTH,
+    maxEntries: SKILL_WALK_MAX_ENTRIES,
+  });
   const walk = (current, relative, depth) => {
-    if (depth > SKILL_WALK_MAX_DEPTH || leaves.length > SKILL_WALK_MAX_FILES) {
-      leaves.exceeded = true;
-      return;
-    }
-    let entries;
+    let realDirectory;
     try {
-      entries = fs.readdirSync(current, { withFileTypes: true });
-    } catch (error) {
-      if (error && (error.code === 'EACCES' || error.code === 'EPERM')) {
-        throw fail('SKILLS_LINK_UNREADABLE', `skill directory cannot be read: ${relative || directory}`, { paths: [directory] });
+      let entries;
+      try {
+        realDirectory = budget.enterDirectory(current, depth);
+        entries = readDirectoryEntries(current, { budget });
+      } catch (error) {
+        rethrowSkillsDirectoryRead(
+          error,
+          directory,
+          `skill directory cannot be read: ${relative || directory}`,
+          `skill directory cannot be read: ${error.message}`,
+        );
       }
-      throw error.projectionCode ? error : fail('INVALID_SKILLS_LINK', `skill directory cannot be read: ${error.message}`, { paths: [directory] });
-    }
-    for (const entry of entries) {
-      const childRelative = relative ? `${relative}/${entry.name}` : entry.name;
-      if (entry.isSymbolicLink()) {
-        leaves.push(childRelative);
-        continue;
+      for (const entry of entries) {
+        const childRelative = relative ? `${relative}/${entry.name}` : entry.name;
+        if (entry.isSymbolicLink()) {
+          leaves.push(childRelative);
+          continue;
+        }
+        if (entry.isDirectory()) walk(path.join(current, entry.name), childRelative, depth + 1);
+        else leaves.push(childRelative);
       }
-      if (entry.isDirectory()) walk(path.join(current, entry.name), childRelative, depth + 1);
-      else leaves.push(childRelative);
-      if (leaves.length > SKILL_WALK_MAX_FILES) leaves.exceeded = true;
-      if (leaves.exceeded) return;
+    } finally {
+      if (realDirectory) budget.leaveDirectory(realDirectory);
     }
   };
   walk(directory, '', 0);
@@ -2960,7 +2964,7 @@ function classifyDirectorySkill(skill, receipt, providedIds) {
   if (!providedIds.has(entry.stableId)) return { retain: true, ...base, stableId: entry.stableId, reason: 'receipt-owned' };
   const known = new Set(entry.generatedPaths || []);
   const leaves = listSkillLeaves(skill.dir);
-  const unknown = leaves.exceeded || leaves.some((relative) => !known.has(`${skill.name}/${relative}`));
+  const unknown = leaves.some((relative) => !known.has(`${skill.name}/${relative}`));
   if (unknown) return { retain: true, ...base, stableId: entry.stableId, reason: 'unknown-files' };
   return { retain: false, ...base, stableId: entry.stableId };
 }
@@ -2983,10 +2987,12 @@ function planClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision = nu
   try {
     names = fs.readdirSync(link.real, { withFileTypes: true });
   } catch (error) {
-    if (error && (error.code === 'EACCES' || error.code === 'EPERM')) {
-      throw fail('SKILLS_LINK_UNREADABLE', '.agents/skills cannot be read', { paths: [link.real] });
-    }
-    throw fail('INVALID_SKILLS_LINK', `.agents/skills cannot be read: ${error.message}`, { paths: [link.real] });
+    rethrowSkillsDirectoryRead(
+      error,
+      link.real,
+      '.agents/skills cannot be read',
+      `.agents/skills cannot be read: ${error.message}`,
+    );
   }
   const excluded = [];
   const retained = [];

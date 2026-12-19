@@ -892,7 +892,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "acb7ff18179c3c3c9f482b5e60abdc00a10343ab1d510f0200b549e7fd32c5a0"
+      "sha256": "d3624b49e0573a721737611e6860c360d35ccfeea32bb649fa3cf57587a42843"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -2020,7 +2020,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "acb7ff18179c3c3c9f482b5e60abdc00a10343ab1d510f0200b549e7fd32c5a0"
+      "sha256": "d3624b49e0573a721737611e6860c360d35ccfeea32bb649fa3cf57587a42843"
     },
     {
       "path": "skills/harness-setup/scripts/lib/projection-artifact-store.js",

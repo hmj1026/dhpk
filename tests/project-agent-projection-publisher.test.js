@@ -15,7 +15,7 @@ const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtur
 const {
   pluginFixture, generate, writeSkill, TEST_PLUGIN_PROVISION,
 } = require('./_lib/claude-plugin-fixture');
-const { classifyClaudeSkillsLink } = require('../scripts/lib/bounded-filesystem');
+const { classifyClaudeSkillsLink, DEFAULT_TRAVERSAL_LIMITS } = require('../scripts/lib/bounded-filesystem');
 const { gitTrackingOfSkillsLink } = require('../scripts/lib/claude-skills-alias');
 
 const { materializeRelocatableAgentsSkillsProjection, validateRelocatableAgentsSkillsProjection } = publisher;
@@ -1935,6 +1935,77 @@ scenario('boundary inspection reports missing, changed, and symlinked receipt-ow
   assert.ok(traversed.some((item) => item.code === 'MANAGED_CONTENT_MISSING' && item.paths.includes('.agents/skills/../outside-canary.txt')));
   assert.ok(!JSON.stringify(traversed).includes('CANARY_OUTSIDE_CONTENT'), 'a traversal path must not be read');
   assert.strictEqual(fs.readFileSync(canary, 'utf8'), 'CANARY_OUTSIDE_CONTENT\n');
+
+  restore();
+  fs.rmSync(file);
+  const missingAgain = contentFindings(ctx.projectRoot).find((item) => item.code === 'MANAGED_CONTENT_MISSING');
+  assert.ok(missingAgain, 'an absent receipt-owned file must stay MANAGED_CONTENT_MISSING');
+
+  restore();
+  fs.chmodSync(file, 0);
+  try {
+    const denied = contentFindings(ctx.projectRoot).find((item) => item.code === 'MANAGED_CONTENT_MISSING');
+    assert.ok(denied, 'an unreadable receipt-owned file must stay MANAGED_CONTENT_MISSING');
+    assert.ok(denied.paths.includes(display), JSON.stringify(denied.paths));
+  } finally {
+    fs.chmodSync(file, 0o644);
+  }
+});
+
+scenario('boundary inspection refuses a managed file over the shared byte budget without reading it', (ctx) => {
+  ctx.sample();
+  ctx.mat();
+  const receipt = ctx.readReceipt();
+  const relative = receipt.managedPaths.find((item) => item.endsWith('/SKILL.md'));
+  assert.ok(relative, JSON.stringify(receipt.managedPaths));
+  const display = `.agents/skills/${relative}`;
+  const file = ctx.p(display);
+  const oversize = DEFAULT_TRAVERSAL_LIMITS.maxBytes + 1;
+  const fd = fs.openSync(file, 'w');
+  try {
+    fs.ftruncateSync(fd, oversize);
+  } finally {
+    fs.closeSync(fd);
+  }
+  assert.strictEqual(fs.lstatSync(file).size, oversize);
+
+  const opened = new Set();
+  const originalOpen = fs.openSync;
+  const originalClose = fs.closeSync;
+  const originalReadSync = fs.readSync;
+  const originalReadFile = fs.readFileSync;
+  let contentReads = 0;
+  fs.openSync = (target, ...args) => {
+    const handle = originalOpen(target, ...args);
+    if (target === file) opened.add(handle);
+    return handle;
+  };
+  fs.closeSync = (handle, ...args) => {
+    opened.delete(handle);
+    return originalClose(handle, ...args);
+  };
+  fs.readSync = (handle, ...args) => {
+    if (opened.has(handle)) contentReads += 1;
+    return originalReadSync(handle, ...args);
+  };
+  fs.readFileSync = (target, ...args) => {
+    if (target === file || opened.has(target)) contentReads += 1;
+    return originalReadFile(target, ...args);
+  };
+  let findings;
+  try {
+    findings = publisher.inspectProjectProjectionBoundaries({ projectRoot: ctx.projectRoot });
+  } finally {
+    fs.openSync = originalOpen;
+    fs.closeSync = originalClose;
+    fs.readSync = originalReadSync;
+    fs.readFileSync = originalReadFile;
+  }
+  const finding = findings.find((item) => item.code === 'MANAGED_CONTENT_MISSING');
+  assert.ok(finding, JSON.stringify(findings));
+  assert.ok(finding.paths.includes(display), JSON.stringify(finding.paths));
+  assert.match(finding.message, /maximum fingerprint byte budget \(134217728 bytes\) exceeded/);
+  assert.strictEqual(contentReads, 0, 'an oversize managed file must not be read into memory');
 });
 
 scenario('boundary inspection ignores managed files when the receipt is absent, unreadable, or superseded', (ctx) => {
@@ -2018,6 +2089,80 @@ test('directory symlink conversion refuses invalid, untrusted, and unknown input
   });
   assert.strictEqual(unknownFiles.retained.find((entry) => entry.name === 'flow-guide').reason, 'unknown-files');
   fs.rmSync(path.join(projectRoot, '.agents', 'skills', 'flow-guide', 'notes.txt'));
+
+  const skillDir = path.join(projectRoot, '.agents', 'skills', 'flow-guide');
+  const skillsRoot = path.join(projectRoot, '.agents', 'skills');
+  const preview = () => publisher.previewClaudeSkillsDirectoryConversion({
+    projectRoot, pluginProvision: directoryProvision(),
+  });
+  const outsideTree = path.join(fixture.root, 'outside-skill-tree');
+  fs.mkdirSync(outsideTree);
+  for (let index = 0; index < 501; index += 1) {
+    fs.writeFileSync(path.join(outsideTree, `secret-${index}.txt`), 'SECRET_SKILL_LEAF\n');
+  }
+  const linkedLeaf = path.join(skillDir, 'escape-link');
+  fs.symlinkSync(outsideTree, linkedLeaf);
+  const linked = preview();
+  assert.strictEqual(linked.retained.find((entry) => entry.name === 'flow-guide').reason, 'unknown-files');
+  assert.ok(!JSON.stringify(linked).includes('SECRET_SKILL_LEAF'), 'a skill-tree symlink must not be followed');
+  fs.rmSync(linkedLeaf);
+
+  const emptyNested = path.join(skillDir, 'empty-nested');
+  fs.mkdirSync(emptyNested);
+  assert.strictEqual(preview().ok, true);
+  fs.rmSync(emptyNested, { recursive: true });
+
+  const locked = path.join(skillDir, 'locked');
+  fs.mkdirSync(locked);
+  fs.chmodSync(locked, 0);
+  try {
+    assert.throws(
+      preview,
+      (error) => error.projectionCode === 'SKILLS_LINK_UNREADABLE'
+        && error.message === 'skill directory cannot be read: locked',
+    );
+  } finally {
+    fs.chmodSync(locked, 0o755);
+    fs.rmSync(locked, { recursive: true, force: true });
+  }
+
+  let deepest = skillDir;
+  for (let depth = 1; depth <= 9; depth += 1) {
+    deepest = path.join(deepest, `d${depth}`);
+    fs.mkdirSync(deepest);
+  }
+  assert.throws(
+    preview,
+    (error) => !error.projectionCode
+      && error.message === `maximum directory depth (8) exceeded: ${deepest}`,
+  );
+  fs.rmSync(path.join(skillDir, 'd1'), { recursive: true, force: true });
+
+  const existing = fs.readdirSync(skillDir).length;
+  for (let index = existing; index < 501; index += 1) {
+    fs.writeFileSync(path.join(skillDir, `extra-${String(index).padStart(3, '0')}.txt`), 'x');
+  }
+  assert.strictEqual(fs.readdirSync(skillDir).length, 501);
+  assert.throws(
+    preview,
+    (error) => !error.projectionCode
+      && String(error.message).startsWith('maximum fingerprint entry count (500) exceeded:'),
+  );
+  for (const name of fs.readdirSync(skillDir)) {
+    if (name.startsWith('extra-')) fs.rmSync(path.join(skillDir, name));
+  }
+
+  fs.chmodSync(skillsRoot, 0o111);
+  try {
+    assert.throws(
+      preview,
+      (error) => error.projectionCode === 'SKILLS_LINK_UNREADABLE'
+        && error.message === '.agents/skills cannot be read',
+    );
+  } finally {
+    fs.chmodSync(skillsRoot, 0o755);
+  }
+  assert.strictEqual(preview().ok, true);
 
   assert.throws(
     () => publisher.previewClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision: TEST_PLUGIN_PROVISION }),
