@@ -40,9 +40,23 @@
       "entry": "SKILL.md",
       "references": [
         "agents/openai.yaml",
-        "evals/evals.json"
+        "evals/evals.json",
+        "references/manual-procedure.md"
       ],
-      "executable_entries": [],
+      "executable_entries": [
+        {
+          "path": "scripts/check-openspec-artifacts.js",
+          "fixture_ids": [
+            "openspec-guard-ssot-edit",
+            "openspec-guard-delta-markers",
+            "openspec-guard-required-artifacts",
+            "openspec-guard-tasks-drift",
+            "openspec-guard-slug",
+            "openspec-guard-capability-refs",
+            "openspec-guard-clean-tree"
+          ]
+        }
+      ],
       "host_capabilities": []
     },
     "phpunit": {

@@ -671,7 +671,7 @@
     },
     {
       "destination": "modules/library-author/skills/openspec-artifact-guard/SKILL.md",
-      "sha256": "9c7b4e8b1fe4364586bb9d2edb1d25f36e6ee348823227a36f57e66e6aa17046"
+      "sha256": "7b5747b4d2ae824827df04b521c8346539101c5779d690627ce001b873410417"
     },
     {
       "destination": "modules/library-author/skills/openspec-artifact-guard/agents/openai.yaml",
@@ -679,11 +679,19 @@
     },
     {
       "destination": "modules/library-author/skills/openspec-artifact-guard/distribution.yaml",
-      "sha256": "d864f8a33dd2ccff9bf00b69f0c9f3147db0c3a453203a64148c008a73771555"
+      "sha256": "42e3e58537acc820c75892c718330ddc54c60e71081352c7af35e399237644eb"
     },
     {
       "destination": "modules/library-author/skills/openspec-artifact-guard/evals/evals.json",
       "sha256": "127384a4206626d694f1bb411a60e75aef35a6766a4e24ca3800b99d737cabb5"
+    },
+    {
+      "destination": "modules/library-author/skills/openspec-artifact-guard/references/manual-procedure.md",
+      "sha256": "c0164b71dc09ff8437beb7184a2651c0cd4cfc09c52e5252f48322553f10a847"
+    },
+    {
+      "destination": "modules/library-author/skills/openspec-artifact-guard/scripts/check-openspec-artifacts.js",
+      "sha256": "97774613aebfd3e7f8bc104a7e5171163071ad07754835b57d87c31c13e0ef23"
     },
     {
       "destination": "modules/nextjs-15.5/module.yaml",

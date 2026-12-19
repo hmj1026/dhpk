@@ -15,6 +15,7 @@ const MANUAL_PROCEDURE_COVERED_SCRIPT_BASENAMES = Object.freeze({
   'release-creator': Object.freeze(['release-runner.sh']),
   'change-verdict': Object.freeze(['risk-analyze.js']),
   'lesson-learn': Object.freeze(['extract.js']),
+  'openspec-artifact-guard': Object.freeze(['check-openspec-artifacts.js']),
 });
 
 function coveredBasenamesForSkill(skillName) {

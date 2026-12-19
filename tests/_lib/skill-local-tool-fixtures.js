@@ -6,8 +6,60 @@ const path = require('node:path');
 const { registerFixture, getFixtures } = require('./skill-directory-fixtures');
 let registered = false;
 
+function registerGuardFixtures() {
+  for (const [id, severity, verdict] of [
+    ['openspec-guard-ssot-edit', 'CRITICAL', 'BLOCK'],
+    ['openspec-guard-delta-markers', 'CRITICAL', 'BLOCK'],
+    ['openspec-guard-required-artifacts', 'HIGH', 'WARNING'],
+    ['openspec-guard-tasks-drift', 'HIGH', 'WARNING'],
+    ['openspec-guard-slug', 'MEDIUM', 'APPROVE'],
+    ['openspec-guard-capability-refs', 'HIGH', 'WARNING'],
+    ['openspec-guard-clean-tree', null, 'APPROVE'],
+  ]) {
+    const check = id.slice('openspec-guard-'.length);
+    const status = verdict === 'BLOCK' ? 1 : 0;
+    const output = severity ? `[${severity}] ${check}` : 'APPROVE: openspec/ shape is valid. 1 change(s) checked.';
+    registerFixture({
+      id, skill: 'openspec-artifact-guard', entry: 'scripts/check-openspec-artifacts.js',
+      args: [], expected: { status, output },
+      setup(root) {
+        const git = (...args) => require('node:child_process').execFileSync('git', args, { cwd: root });
+        git('init', '-q');
+        const slug = check === 'slug' ? 'Bad_Name' : 'add-cart';
+        const change = path.join(root, 'openspec/changes', slug);
+        const specs = path.join(change, 'specs/cart');
+        fs.mkdirSync(specs, { recursive: true });
+        for (const archive of ['archive', '.archive']) fs.mkdirSync(path.join(root, 'openspec/changes', archive));
+        fs.writeFileSync(path.join(specs, 'spec.md'), check === 'delta-markers' ? '' : '## ADDED Requirements\n');
+        fs.writeFileSync(path.join(change, 'proposal.md'), check === 'capability-refs' ? 'capability: ../cart' : '- **cart**: new');
+        if (check !== 'required-artifacts') fs.writeFileSync(path.join(change, 'tasks.md'), '- [ ] task');
+        for (let i = 1; i <= (check === 'tasks-drift' ? 4 : 1); i++) {
+          git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '--allow-empty',
+            '--no-gpg-sign', '-qm', `step ${i}`, '-m', slug);
+        }
+        if (check === 'ssot-edit') {
+          fs.mkdirSync(path.join(root, 'openspec/specs/cart'), { recursive: true });
+          fs.writeFileSync(path.join(root, 'openspec/specs/cart/spec.md'), 'edit');
+          git('add', '-f', 'openspec/specs');
+        }
+      },
+      assert(result) {
+        assert.strictEqual(result.status, status, result.stderr);
+        if (!severity) return assert.strictEqual(result.stdout, output + '\n');
+        assert.ok(result.stdout.includes(output), result.stdout);
+        assert.ok(result.stdout.trim().endsWith(`Verdict: ${verdict}`), result.stdout);
+        if (check === 'tasks-drift') {
+          assert.match(result.stdout, /step 4[\s\S]*step 3[\s\S]*step 2/);
+          assert.doesNotMatch(result.stdout, /step 1/);
+        }
+      },
+    });
+  }
+}
+
 function registerLocalToolFixtures() {
   if (registered) return getFixtures();
+  registerGuardFixtures();
   for (const [family, selector] of [['laravel', '10'], ['phpunit', '11']]) {
     registerFixture({
       id: `${family}-local-version-guidance`, skill: family,

@@ -1540,7 +1540,15 @@
     },
     {
       "path": "skills/flow-drive/references/openspec-artifact-guard/REFERENCE.md",
-      "sha256": "242a4ad870686ebeaad27b7bdf962cd8abf2ba4befb90a2269ea3c37211928b3"
+      "sha256": "24e8c8e68df9240523481ed897a4ec2123f2b4c8009bc529a204aa57e3a3b3dd"
+    },
+    {
+      "path": "skills/flow-drive/references/openspec-artifact-guard/references/manual-procedure.md",
+      "sha256": "c0164b71dc09ff8437beb7184a2651c0cd4cfc09c52e5252f48322553f10a847"
+    },
+    {
+      "path": "skills/flow-drive/references/openspec-artifact-guard/scripts/check-openspec-artifacts.js",
+      "sha256": "97774613aebfd3e7f8bc104a7e5171163071ad07754835b57d87c31c13e0ef23"
     },
     {
       "path": "skills/flow-drive/references/production-diagnosability.md",
