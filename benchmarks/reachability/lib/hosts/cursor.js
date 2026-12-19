@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync: defaultExecFileSync } = require('node:child_process');
 const { parseJsonLines, emptyTrace } = require('../transcript');
 const sandbox = require('../sandbox');
 
@@ -35,16 +36,88 @@ function parseTranscript(text) {
   return trace;
 }
 
-function preflight(opts) {
+function findCursorBin(dataDir, deps = {}) {
+  const fileSystem = deps.fs || fs;
+  const versionsDir = path.join(dataDir, 'versions');
+  let entries;
+  try {
+    entries = fileSystem.readdirSync(versionsDir, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+      throw new Error(`Cursor CLI versions directory not found at ${versionsDir}; pass --cursor-bin or install the legacy Cursor CLI`);
+    }
+    throw error;
+  }
+
+  const versions = entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map((entry) => ({
+      name: entry.name,
+      mtimeMs: fileSystem.statSync(path.join(versionsDir, entry.name)).mtimeMs,
+    }));
+  if (versions.length === 0) {
+    throw new Error(`no Cursor CLI versions found under ${versionsDir}; pass --cursor-bin or install the legacy Cursor CLI`);
+  }
+
+  versions.sort((left, right) => {
+    if (left.name.slice(0, 10) === right.name.slice(0, 10) && left.mtimeMs !== right.mtimeMs) {
+      return right.mtimeMs - left.mtimeMs;
+    }
+    return left.name < right.name ? 1 : left.name > right.name ? -1 : 0;
+  });
+  const bin = path.join(versionsDir, versions[0].name, 'cursor-agent');
+  try {
+    if (fileSystem.statSync(bin).isFile()) return bin;
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+  }
+  throw new Error(`Cursor CLI binary not found at ${bin}; pass --cursor-bin`);
+}
+
+function runProbe(bin, flag, homeDir, execFileSync) {
+  try {
+    return execFileSync(bin, [flag], {
+      timeout: 10000,
+      maxBuffer: 64 * 1024,
+      encoding: 'utf8',
+      env: { PATH: '/usr/bin:/bin', HOME: homeDir },
+    });
+  } catch (error) {
+    const reason = error.code === 'ETIMEDOUT' ? 'timed out' : 'failed';
+    const detail = error.code || 'execution error';
+    throw new Error(`cursor binary ${bin} ${reason} ${flag} probe (${detail})`);
+  }
+}
+
+function preflight(opts, deps = {}) {
   const data = opts.cursorData || path.join(opts.homeDir, '.local', 'share', 'cursor-agent');
-  const bin = opts.cursorBin || sandbox.detectBinary('cursor-agent');
+  const detectSystem = deps.detectSystem || sandbox.detectSystem;
+  const execFileSync = deps.execFileSync || defaultExecFileSync;
   const env = {
-    ...sandbox.detectSystem(opts),
+    ...detectSystem(opts),
     homeDir: opts.homeDir,
-    cursorBin: sandbox.requireFile(bin, '--cursor-bin'),
+    cursorBin: sandbox.requireFile(opts.cursorBin || findCursorBin(data, deps), '--cursor-bin'),
     cursorData: sandbox.requireFile(data, '--cursor-data'),
     cursorAuth: sandbox.requireFile(opts.cursorAuth || path.join(opts.homeDir, '.config', 'cursor', 'auth.json'), '--cursor-auth'),
   };
+
+  const versionOutput = runProbe(env.cursorBin, '--version', opts.homeDir, execFileSync);
+  const firstLine = String(versionOutput).split(/\r?\n/, 1)[0].trim();
+  if (!firstLine) {
+    throw new Error(`cursor binary ${env.cursorBin} returned an empty --version first line ""; pass --cursor-bin or --cursor-data`);
+  }
+  if (firstLine.toLowerCase().startsWith('grok')) {
+    throw new Error(`cursor binary ${env.cursorBin} reported "${firstLine}" and is the Grok Build CLI; --host cursor needs the legacy Cursor CLI; pass --cursor-bin or --cursor-data`);
+  }
+
+  const helpOutput = runProbe(env.cursorBin, '--help', opts.homeDir, execFileSync);
+  const helpText = String(helpOutput);
+  for (const token of ['--print', '--output-format', 'stream-json', '--model', '--force', '--trust', '--workspace']) {
+    if (!helpText.includes(token)) {
+      throw new Error(`cursor binary ${env.cursorBin} --help is missing required token ${token}`);
+    }
+  }
+
   if (!env.cursorBin.startsWith(`${env.cursorData}${path.sep}`)) {
     throw new Error(`cursor binary ${env.cursorBin} is not under ${env.cursorData}; pass --cursor-data or --cursor-bin consistently`);
   }
@@ -79,4 +152,4 @@ function buildInvocation(cell, env) {
   return { argv, env: {} };
 }
 
-module.exports = { id: 'cursor', parseTranscript, preflight, prepareHome, installRules, buildInvocation, credentialFiles: (env) => [env.cursorAuth] };
+module.exports = { id: 'cursor', parseTranscript, findCursorBin, preflight, prepareHome, installRules, buildInvocation, credentialFiles: (env) => [env.cursorAuth] };

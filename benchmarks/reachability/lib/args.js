@@ -48,7 +48,7 @@ options:
 environment options (auto-detected when omitted; a clear error names what is missing):
   --claude-bin <path>          Claude CLI binary (default: realpath of command -v claude)
   --claude-credentials <path>  default ~/.claude/.credentials.json
-  --cursor-bin <path>          default: realpath of command -v cursor-agent
+  --cursor-bin <path>          legacy Cursor CLI; default: newest non-dot version under --cursor-data/versions/
   --cursor-auth <path>         default ~/.config/cursor/auth.json
   --cursor-data <path>         default ~/.local/share/cursor-agent
   --agy-bin <path>             default: realpath of command -v agy

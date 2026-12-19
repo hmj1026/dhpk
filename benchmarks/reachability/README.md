@@ -77,10 +77,14 @@ node benchmarks/reachability/run.js --dry-run --mode leave-one-out --host claude
 node benchmarks/reachability/run.js --mode compare --arm-compare <other ref> --host agy
 ```
 
-Weakest-model defaults: Claude `haiku`, Cursor `composer-2.5`, AGY `gemini-4-hydrogen-low`. Binary and credential paths
-are auto-detected (`command -v` plus realpath; `~/.claude/.credentials.json`, `~/.config/cursor/auth.json`,
-`~/.local/share/cursor-agent`, `~/.gemini`) and overridable with `--claude-bin`, `--claude-credentials`, `--cursor-bin`,
-`--cursor-auth`, `--cursor-data`, `--agy-bin`, `--gemini-dir`, `--home-dir`; a missing file stops the run naming the option.
+Weakest-model defaults: Claude `haiku`, Cursor `composer-2.5`, AGY `gemini-4-hydrogen-low`. The `--host cursor` adapter
+uses the legacy Cursor CLI, selected from the newest non-dot directory under `<--cursor-data>/versions/`; it does not
+use `cursor-agent` from `PATH`, which is now the Grok Build CLI. Preflight checks the CLI version and required help
+flags, and names the CLI it found when it is not the legacy Cursor CLI. Claude and AGY binaries are auto-detected
+(`command -v` plus realpath); credential and data defaults are `~/.claude/.credentials.json`,
+`~/.config/cursor/auth.json`, `~/.local/share/cursor-agent`, and `~/.gemini`. These paths are overridable with
+`--claude-bin`, `--claude-credentials`, `--cursor-bin`, `--cursor-auth`, `--cursor-data`, `--agy-bin`, `--gemini-dir`,
+`--home-dir`; a missing file stops the run naming the option.
 Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes (infrastructure-failed cells are
 retried). `--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a run whose manifest differs is refused, so a directory
 is never mixed across runs. A cell that throws is recorded as a failed (infrastructure) cell instead of aborting the run, and every
