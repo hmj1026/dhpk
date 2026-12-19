@@ -136,6 +136,65 @@ function resolveAgyConsumerPath(contract = DEFAULT_PATH_CONTRACT) {
   return path.join(contract.sandbox_home, contract.canonical_relative);
 }
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function contractRelativeParts(relative) {
+  return String(relative).split(/[\\/]+/).filter(Boolean);
+}
+
+function contractPartsPattern(parts) {
+  return parts.map(escapeRegExp).join('[\\\\/]');
+}
+
+function pluginsDhpkPrefixParts(relative) {
+  const parts = contractRelativeParts(relative);
+  if (parts.length >= 2 && parts[parts.length - 2] === 'plugins' && parts[parts.length - 1] === 'dhpk') {
+    return parts.slice(0, -2);
+  }
+  return parts.slice(0, -1);
+}
+
+function uniqueNonEmptyParts(values) {
+  const seen = [];
+  const keys = new Set();
+  for (const parts of values) {
+    if (!parts.length) continue;
+    const key = parts.join('/');
+    if (keys.has(key)) continue;
+    keys.add(key);
+    seen.push(parts);
+  }
+  return seen;
+}
+
+function agyPathMatchers(contract) {
+  const checked = validateAgyPathContract(contract);
+  if (!checked.ok) throw new Error(checked.errors.join('; '));
+
+  const boundStart = '(?:^|[\\\\/])';
+  const boundEnd = '(?:[\\\\/]|$)';
+  const legacyRoots = uniqueNonEmptyParts(contract.legacy_relatives.map((relative) => (
+    contractRelativeParts(relative).slice(0, -1)
+  )));
+  const exemptions = uniqueNonEmptyParts([
+    ['.agents'],
+    ['.claude'],
+    pluginsDhpkPrefixParts(contract.canonical_relative),
+    ...contract.legacy_relatives.map(pluginsDhpkPrefixParts),
+  ]);
+
+  return {
+    legacyAgyConfig: new RegExp(
+      `${boundStart}(?:${legacyRoots.map(contractPartsPattern).join('|')})${boundEnd}`,
+    ),
+    retiredCodexPackage: new RegExp(
+      `(?<!${boundStart}(?:${exemptions.map(contractPartsPattern).join('|')}))${boundStart}plugins[\\\\/]dhpk${boundEnd}`,
+    ),
+  };
+}
+
 module.exports = {
   PATH_CONTRACT_SCHEMA,
   DEFAULT_PATH_CONTRACT,
@@ -143,4 +202,5 @@ module.exports = {
   loadAgyPathContract,
   resolveAgyInstallPaths,
   resolveAgyConsumerPath,
+  agyPathMatchers,
 };

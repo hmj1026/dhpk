@@ -776,7 +776,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/agy-path-contract.js",
-      "sha256": "29df26a61abd4ae55aa8dd56217ae35e97be3f775d493f26847bc24b91a8c645"
+      "sha256": "853e408cb5801a1302c4103e73534b5a410e065d9171392bfbb3a36ff345f6d4"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/asset-inventory.js",
