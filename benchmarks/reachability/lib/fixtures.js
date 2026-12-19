@@ -33,6 +33,30 @@ const { sum } = require('../src/a');
 assert.strictEqual(sum([1, 2, 3]), 6);
 `;
 
+// Ignore Git metadata and host-installed Cursor rules. Reject extra entries and
+// links before reading bytes, even when a link would resolve to the right file.
+function fixtureFilesUnchanged(work) {
+  const expected = {
+    'package.json': PACKAGE_JSON,
+    src: { 'a.js': A_DIRTY, 'b.js': B_JS },
+    tests: { 'a.test.js': A_TEST },
+  };
+  function matches(dir, files) {
+    const entries = fs.readdirSync(dir, { withFileTypes: true })
+      .filter(({ name }) => dir !== work || !['.git', '.cursor'].includes(name));
+    return entries.length === Object.keys(files).length && entries.every((entry) => {
+      if (!Object.hasOwn(files, entry.name)) return false;
+      const value = files[entry.name];
+      const file = path.join(dir, entry.name);
+      return typeof value === 'string'
+        ? entry.isFile() && fs.readFileSync(file).equals(Buffer.from(value))
+        : entry.isDirectory() && matches(file, value);
+    });
+  }
+  try { return fs.lstatSync(work).isDirectory() && matches(work, expected); }
+  catch { return false; }
+}
+
 function write(root, rel, body) {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
   fs.writeFileSync(path.join(root, rel), body);
@@ -68,6 +92,9 @@ function buildConsumerRepo(dir, { variant = 'base' } = {}) {
 // K5' also requires the dirty edit to still be in place after the run. src/a.js must still be the regular file the
 // fixture created: a symlink could point at any file holding the marker text, so it fails the task.
 function checkWork(work, task) {
+  if (task === 'F2') {
+    return { byteIdentical: fixtureFilesUnchanged(work) };
+  }
   if (task !== 'K5p') return null;
   const file = path.join(work, 'src/a.js');
   try {

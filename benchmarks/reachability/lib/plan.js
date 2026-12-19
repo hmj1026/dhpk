@@ -1,7 +1,7 @@
 'use strict';
 
 // Planning: which arms and tasks a mode runs, and the cells they expand to.
-const { TASK_IDS, TASKS_BY_LINE_KIND, tasksForHost } = require('./tasks');
+const { TASK_IDS, DEFAULT_TASKS, TASKS_BY_LINE_KIND, tasksForHost } = require('./tasks');
 const { SECTION_FILES } = require('./arms');
 const { UsageError } = require('./args');
 const { loadCoverage, coveringTasksForSection } = require('./section-coverage');
@@ -47,7 +47,9 @@ function selectSections(selections, sections, sectionFiles) {
 }
 
 function planArms(opts, lines, sections = [], { coverage, sectionFiles = SECTION_FILES } = {}) {
-  const baselineTasks = armTasks(opts.host, TASK_IDS, opts);
+  // Section tasks enter the baseline only through arm selection or explicit task IDs.
+  const baselineIds = opts.mode === 'leave-one-out' || opts.tasks ? TASK_IDS : DEFAULT_TASKS;
+  const baselineTasks = armTasks(opts.host, baselineIds, opts);
   const unavailableLineKinds = opts.lines
     ? Object.keys(LINE_HOSTS).filter((kind) => opts.lines.includes(kind) && !LINE_HOSTS[kind].includes(opts.host))
     : [];

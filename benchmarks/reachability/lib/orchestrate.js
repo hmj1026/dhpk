@@ -14,7 +14,7 @@ const { exportArm, buildLeaveOneOutArm, buildSectionArm, listLines, listSections
 const { planArms, expandCells, countCells } = require('./plan');
 const { runCells } = require('./runner');
 const { collectArm, driftedTasks, coveringTasks, verdictFor, writeReport } = require('./report');
-const { loadCoverage, validateCoverage, coveringTasksForSection } = require('./section-coverage');
+const { loadCoverage, validateCoverage, coveringTasksForSection, describeSectionCoverage } = require('./section-coverage');
 const { spawner: realSpawner } = require('./spawner');
 const safety = require('./safety');
 
@@ -43,8 +43,10 @@ function describeDryRun(plan, opts, diffs, coverage, log) {
     const d = diffs[arm.id];
     log(`arm ${arm.id}: tasks ${arm.tasks.join(',')}`);
     if (arm.line) log(`  removes [${arm.line.file}:${arm.line.line}] ${arm.line.text}`);
-    else if (arm.section) log(`  removes section [${arm.section.file}:${arm.section.first}-${arm.section.last}] ${arm.section.heading} (${arm.section.last - arm.section.first + 1} lines)`);
-    else log(`  ref ${arm.ref}`);
+    else if (arm.section) {
+      log(`  removes section [${arm.section.file}:${arm.section.first}-${arm.section.last}] ${arm.section.heading} (${arm.section.last - arm.section.first + 1} lines)`);
+      if (arm.tasks.length) log(`  ${describeSectionCoverage(arm.section, coverage)}`);
+    } else log(`  ref ${arm.ref}`);
     if (d && d.changedFiles.length) {
       const files = arm.section ? d.changedFiles.join(', ') : `${d.changedFiles.slice(0, 4).join(', ')}${d.changedFiles.length > 4 ? ', ...' : ''}`;
       log(`  files changed (${d.changedFiles.length}): ${files}`);

@@ -33,12 +33,12 @@ const IMPLEMENTATION_DISPATCH_MD = [
   '## Final behavior', '', 'Canonical body for the last section.', '',
 ].join('\n');
 const SECTION_COVERAGE = {
-  negativeControl: 'M8',
+  negativeControl: 'N1',
   files: {
     [IMPLEMENTATION_DISPATCH_PATH]: {
       sections: {
-        'Orchestrator posture': { tasks: ['M7'], anchors: ['first-section-anchor'] },
-        'Heading [literal] (v1)': { tasks: ['M7'], anchors: ['selected-section-anchor'] },
+        'Orchestrator posture': { tasks: ['D1'], anchors: ['Canonical body for the first section.'] },
+        'Heading [literal] (v1)': { tasks: ['D1'], anchors: ['Canonical body for the selected section.'] },
         'Final behavior': { untested: 'fixture section has no covering task' },
       },
     },

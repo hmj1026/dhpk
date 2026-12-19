@@ -10,9 +10,9 @@ const fx = require('./_lib/reachability-fixture');
 const section = { fileKey: 'implementation-dispatch', file: fx.IMPLEMENTATION_DISPATCH_PATH, id: 'implementation-dispatch-2', heading: 'Heading [literal] (v1)' };
 
 test('section lookup returns declared tasks and the negative control only when coverage survives filters', () => {
-  assert.deepStrictEqual(coveringTasksForSection(section, fx.SECTION_COVERAGE, { host: 'claude', tasks: ['M7', 'M8'] }), ['M7', 'M8']);
-  assert.deepStrictEqual(coveringTasksForSection(section, fx.SECTION_COVERAGE, { host: 'claude', tasks: ['M7'] }), ['M7']);
-  assert.deepStrictEqual(coveringTasksForSection(section, fx.SECTION_COVERAGE, { host: 'claude', tasks: ['M8'] }), []);
+  assert.deepStrictEqual(coveringTasksForSection(section, fx.SECTION_COVERAGE, { host: 'claude', tasks: ['D1', 'N1'] }), ['D1', 'N1']);
+  assert.deepStrictEqual(coveringTasksForSection(section, fx.SECTION_COVERAGE, { host: 'claude', tasks: ['D1'] }), ['D1']);
+  assert.deepStrictEqual(coveringTasksForSection(section, fx.SECTION_COVERAGE, { host: 'claude', tasks: ['N1'] }), []);
   assert.deepStrictEqual(coveringTasksForSection({ ...section, heading: 'Final behavior' }, fx.SECTION_COVERAGE), []);
   assert.deepStrictEqual(coveringTasksForSection({ ...section, heading: 'Undeclared heading' }, fx.SECTION_COVERAGE), []);
 });
@@ -20,7 +20,7 @@ test('section lookup returns declared tasks and the negative control only when c
 test('validateCoverage reports unregistered paths, absent headings, unsupported keys and unknown tasks', () => {
   const root = fx.makeRepo();
   try {
-    const base = { files: {} };
+    const base = fx.SECTION_COVERAGE;
     assert.ok(validateCoverage({ files: { 'unknown/file.md': { sections: {} } } }, root).some((m) => m.includes('not registered')));
     assert.ok(validateCoverage({ files: { [fx.IMPLEMENTATION_DISPATCH_PATH]: { sections: { 'Missing heading': { tasks: ['M7'] } } } } }, root)
       .some((m) => m.includes('heading') && m.includes('Missing heading')));
