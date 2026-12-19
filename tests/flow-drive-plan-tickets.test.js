@@ -551,4 +551,52 @@ test('plan-tickets script: executable, node builtins only, read-only', () => {
   }
 });
 
+test('plan-tickets: tracker and intake agree on triage states', () => {
+  assert.deepStrictEqual(trackerLabels(), intakeLabels());
+});
+
+test('plan-tickets: both sources hold every non-ready state and report a renamed state', () => withTmp(root => {
+  const canonical = [...trackerLabels()];
+  const localTicketExtra = 'needs-decision';
+  assert.ok(canonical.includes('ready-for-agent'));
+  assert.ok(!canonical.includes(localTicketExtra));
+  const labels = [...canonical, localTicketExtra];
+  const specs = labels.map((label, i) => [i + 1, { labels: [label] }]);
+  const dir = localTree(root, Object.fromEntries(specs));
+  const tickets = specs.map(([id, options]) => gh(id, options));
+  const renamed = labels.map(label => label === 'needs-info' ? 'needs-details' : label);
+  for (const r of [ghRun(root, { tickets }), runCli(['--issues', dir])]) {
+    assert.strictEqual(r.code, 0, r.out);
+    assert.deepStrictEqual(r.json.groups.flat(), [String(labels.indexOf('ready-for-agent') + 1)]);
+    assert.deepStrictEqual(holdMismatches(labels, r.json.held), []);
+    assert.deepStrictEqual(holdMismatches(renamed, r.json.held), ['needs-details']);
+  }
+}));
+
+function documentedLabels(file, extract, pattern) {
+  const text = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const block = extract(text) || '';
+  const labels = new Set(Array.from(block.matchAll(pattern), match => match[1]));
+  assert.ok(labels.size, `No triage state labels found in ${file}`);
+  return labels;
+}
+
+function trackerLabels() {
+  return documentedLabels('docs/maintainer/issue-tracker.md',
+    text => text.split(/^## /m).find(section => /^Triage labels\r?\n/.test(section))
+      ?.match(/^\| Label \|.*(?:\r?\n\|.*)*/m)?.[0],
+    /^\|[ \t]*`([^`\r\n]+)`[ \t]*\|/gm);
+}
+
+function intakeLabels() {
+  return documentedLabels('skills/issue-analyze/references/intake-modes.md',
+    text => text.match(/^- \*\*Labels\.\*\* The state labels are (.+?)\. The category labels/m)?.[1],
+    /`([^`]+)`/g);
+}
+
+function holdMismatches(labels, held) {
+  const reasons = new Map(held.map(({ id, reason }) => [id, reason]));
+  return labels.filter((label, i) => reasons.get(String(i + 1)) !== (label === 'ready-for-agent' ? undefined : label));
+}
+
 run('flow-drive-plan-tickets');
