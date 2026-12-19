@@ -34,7 +34,8 @@ read-only review workflow such as `/dhpk-lite:change-verdict --mode code`.
 2. **Establish the baseline.** Resolve the repository’s relevant test command,
    run it before editing, and record the exact command and result. Stop when it
    fails unless the caller explicitly accepts that known failure.
-3. **Review four angles.** When the Host has a sub-agent tool, launch four
+3. **Review four angles.** When the resolved diff is small, review all four angles in one pass.
+   Otherwise, when the Host has a sub-agent tool, launch four
    read-only review agents in one message, one per angle, each given the
    resolved diff and its angle only. Without that tool, review all four angles
    in one pass yourself. Complete any angle an agent did not return, and record

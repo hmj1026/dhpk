@@ -22,8 +22,8 @@ finding or mark it for human confirmation.
 
 ## Execution evidence
 
-- `parallel angle agents`: the default when the Host has a sub-agent tool; four read-only agents, one per angle, run in one message.
-- `single-pass`: the fallback without a sub-agent tool; the current Host reviews all four angles.
+- `parallel angle agents`: the default when the Host has a sub-agent tool and the resolved diff is not small; four read-only agents, one per angle, run in one message.
+- `single-pass`: used for a small resolved diff, and as the fallback without a sub-agent tool; the current Host reviews all four angles.
 - `mixed`: subagent observations and inline review complete the four angles.
 
 Name every unreviewed angle as incomplete evidence; preserve completed angles.
