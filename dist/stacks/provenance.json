@@ -667,7 +667,7 @@
     },
     {
       "path": "modules/library-author/skills/library-author/scripts/matrix-snapshot.js",
-      "sha256": "b1f10b1cfdbae03d7894354ee4d5a33b71eb3663a5520bca43e7a5e4e3ed63db"
+      "sha256": "5ff36cf2c0211230257935f92e5f1d59d2ed80168999d1cf596e7b15734eab68"
     },
     {
       "path": "modules/library-author/skills/openspec-artifact-guard/SKILL.md",
@@ -1023,7 +1023,7 @@
     },
     {
       "path": "provenance.json",
-      "sha256": "8299885fde11b46aef72820a34caf47bee26a88a4f5e62b9eb6ebfd37c9dd003"
+      "sha256": "9f39e1b6e431cb04bb522b9c1852ac2bcb6b61923a14e4086e0ae1b8d29d8f42"
     },
     {
       "path": "scripts/hooks/_lib/activate-modules.py",

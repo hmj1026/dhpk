@@ -146,7 +146,6 @@ function snapshotProject(root = process.cwd()) {
   const ci = workflowFiles(projectRoot, skipped);
   const gitlab = readOptionalFile(projectRoot, '.gitlab-ci.yml', skipped);
   if (gitlab !== null) ci.push({ file: '.gitlab-ci.yml', has_matrix: hasMatrix(gitlab) });
-  ci.sort((left, right) => left.file.localeCompare(right.file));
 
   const phpunit = [];
   for (const file of ['phpunit.xml', 'phpunit.xml.dist']) {
@@ -160,7 +159,6 @@ function snapshotProject(root = process.cwd()) {
     ci,
     phpunit,
     applicable: [
-      composer.php,
       ...Object.values(composer.require),
       ...Object.values(composer['require-dev']),
     ].some((item) => item.multi_version) || ci.some((file) => file.has_matrix),
