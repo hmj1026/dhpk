@@ -276,7 +276,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/INDEX.md",
-      "sha256": "0f2a7858b819fcda46963a357baf277b8d4094286256aa786a1a4dceb03d0737"
+      "sha256": "32106f883c5ce4d11f8cd72cfbe2d68a6efb740970c7672c55138b546dd109fb"
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
@@ -1464,7 +1464,7 @@
     },
     {
       "path": "skills/diff-review/SKILL.md",
-      "sha256": "3928b8f0c6dea1200af3d77bc82ed3e3c0cc53d224eb09a74ac331330baa0cb7"
+      "sha256": "524738b717bec4acd1da367de8e6766b9a8f5825e25db4214ccf3f63a3662fb9"
     },
     {
       "path": "skills/diff-review/references/axes.md",
@@ -1528,11 +1528,11 @@
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
-      "sha256": "423e3dfd4bc991d42ad1fea31ce5cf3f4b83e5cfd0a28b58e4f397093dc2c830"
+      "sha256": "98394478104ead626af1a8945b523a59b66c58415ea12b9e446bcf397bf196b3"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/references/refactor-contract.md",
-      "sha256": "1c84702bbb8ccfe8c466d5b8884504d9f6a28fab1d360f755c5e404da3f43e6d"
+      "sha256": "1ee7e0188cbcf720bd4c2546df70c6064b1e43db2995fffce1fa33ea60a18052"
     },
     {
       "path": "skills/flow-drive/references/migration.md",
