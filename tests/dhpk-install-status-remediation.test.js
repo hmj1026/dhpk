@@ -376,6 +376,14 @@ function remediationShape(entries) {
   }));
 }
 
+function assertRemediationJson(actualEntries, expected, message) {
+  assert.strictEqual(
+    JSON.stringify(remediationShape(actualEntries)),
+    JSON.stringify(expected),
+    message,
+  );
+}
+
 function statusVerify(surface) {
   return {
     summary: 'Re-run status for this surface to confirm the result.',
@@ -448,16 +456,8 @@ test('CACHE_DRIFT and VERSION_DRIFT remediation stays byte-identical on every st
     for (const code of ['CACHE_DRIFT', 'VERSION_DRIFT']) {
       const result = completed(surface, [diag(code, surface)]);
       const expected = PRECHANGE_DRIFT_REMEDIATION[surface][code];
-      assert.strictEqual(
-        JSON.stringify(remediationShape(result.diagnostics[0].remediation)),
-        JSON.stringify(expected),
-        `${surface} ${code} diagnostic`,
-      );
-      assert.strictEqual(
-        JSON.stringify(remediationShape(result.remediation)),
-        JSON.stringify(expected),
-        `${surface} ${code} surface`,
-      );
+      assertRemediationJson(result.diagnostics[0].remediation, expected, `${surface} ${code} diagnostic`);
+      assertRemediationJson(result.remediation, expected, `${surface} ${code} surface`);
     }
   }
 });
@@ -483,9 +483,9 @@ test('CACHE_DRIFT with absent or empty affectedPaths keeps the pre-change output
       if (paths === undefined) delete item.affectedPaths;
       else item.affectedPaths = paths;
       const result = completed(surface, [item]);
-      assert.strictEqual(
-        JSON.stringify(remediationShape(result.diagnostics[0].remediation)),
-        JSON.stringify(PRECHANGE_DRIFT_REMEDIATION[surface].CACHE_DRIFT),
+      assertRemediationJson(
+        result.diagnostics[0].remediation,
+        PRECHANGE_DRIFT_REMEDIATION[surface].CACHE_DRIFT,
         `${surface} ${JSON.stringify(paths)}`,
       );
     }
@@ -494,14 +494,11 @@ test('CACHE_DRIFT with absent or empty affectedPaths keeps the pre-change output
 
 test('an unknown surface or a surface that never emits CACHE_DRIFT takes the update route', () => {
   const unknown = completed('future-host', [diag('CACHE_DRIFT', 'future-host')]);
-  assert.strictEqual(
-    JSON.stringify(remediationShape(unknown.diagnostics[0].remediation)),
-    JSON.stringify(UNKNOWN_SURFACE_CACHE_DRIFT),
-  );
+  assertRemediationJson(unknown.diagnostics[0].remediation, UNKNOWN_SURFACE_CACHE_DRIFT);
   const neverEmits = completed('codex-sync', [diag('CACHE_DRIFT', 'codex-sync')]);
-  assert.strictEqual(
-    JSON.stringify(remediationShape(neverEmits.diagnostics[0].remediation)),
-    JSON.stringify(PRECHANGE_DRIFT_REMEDIATION['codex-sync'].CACHE_DRIFT),
+  assertRemediationJson(
+    neverEmits.diagnostics[0].remediation,
+    PRECHANGE_DRIFT_REMEDIATION['codex-sync'].CACHE_DRIFT,
   );
 });
 
