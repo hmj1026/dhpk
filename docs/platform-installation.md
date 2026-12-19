@@ -291,7 +291,7 @@ preflight `PASS` to `COMPLETE`.
 ## Unified lifecycle CLI
 
 `dhpk-install <surface> <action>` is the common lifecycle entrypoint (with
-`dhpk-install status --all`, `dhpk-install verify`, and `dhpk-install --recover` as cross-surface
+`dhpk-install status --all`, `dhpk-install update --all`, `dhpk-install verify`, and `dhpk-install --recover` as cross-surface
 commands). `<surface> verify` is the plan and distribution check for one surface;
 `dhpk-install verify` is the read-only consumer structural acceptance check across all
 surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <list>`).
@@ -301,6 +301,20 @@ surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <lis
 status and marks actions that must run on the host. Add `--json` to read the
 `upgradePlan` field. Run Codex sync and Cursor updates serially. The shared project
 install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
+
+`dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
+updates every installed surface in a fixed order, then runs
+`dhpk-install status --all --strict`. `npm run setup:update` calls the same
+command. `--dry-run` changes nothing. An absent surface is skipped, not
+installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
+continues. An invalid receipt or an ambiguous AGY target stops that surface
+with its existing code and continues with the rest. No network leaves the
+Claude marketplace step `BLOCKED` with the reason; local surfaces still run.
+The command never forces ownership of a foreign target and never passes
+`--force`. A host-owned step, including the Cursor marketplace cache, is
+printed as an action for the operator. The AGY step rebuilds
+`dist/on-demand/dhpk-agy` when its version differs from the checkout, then
+runs `plan` and `update` or `migrate` according to the plan state.
 
 <a id="consumer-probe-canaries"></a>
 
