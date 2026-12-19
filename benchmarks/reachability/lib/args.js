@@ -3,6 +3,7 @@
 const os = require('node:os');
 const path = require('node:path');
 const { TASK_IDS } = require('./tasks');
+const { SECTION_FILES } = require('./arms');
 
 const HOSTS = ['claude', 'cursor', 'agy'];
 const MODES = ['calibrate', 'compare', 'leave-one-out'];
@@ -30,6 +31,7 @@ options:
   --arm-compare <git ref>      second arm for --mode compare
   --tasks <ids>                comma-separated task ids (default: all that apply)
   --lines <filter>             leave-one-out: agents | kernel | dispatch | comma-separated line ids
+  --sections <selection>       leave-one-out: comma-separated section keys or <file-key>-<n> ids
   --n <count>                  repetitions per task (default 3, leave-one-out 5)
   --out <dir>                  output directory (default a fresh dir under the OS temp dir)
   --budget-usd <n>             soft cap: stop launching cells once spend reaches n (default 40);
@@ -59,7 +61,7 @@ exit codes: 0 ok, 1 error (including infrastructure failure or budget exhausted 
 
 const VALUE_FLAGS = {
   '--host': 'host', '--model': 'model', '--arm-base': 'armBase', '--arm-compare': 'armCompare', '--mode': 'mode',
-  '--tasks': 'tasks', '--lines': 'lines', '--n': 'n', '--out': 'out', '--budget-usd': 'budgetUsd',
+  '--tasks': 'tasks', '--lines': 'lines', '--sections': 'sections', '--n': 'n', '--out': 'out', '--budget-usd': 'budgetUsd',
   '--cell-budget-usd': 'cellBudgetUsd', '--concurrency': 'concurrency', '--timeout-sec': 'timeoutSec',
   '--claude-bin': 'claudeBin', '--claude-credentials': 'claudeCredentials', '--cursor-bin': 'cursorBin',
   '--cursor-auth': 'cursorAuth', '--cursor-data': 'cursorData', '--agy-bin': 'agyBin', '--gemini-dir': 'geminiDir',
@@ -84,7 +86,10 @@ function collect(argv) {
     else if (arg === '--allow-host-network') flags.add('allowHostNetwork');
     else if (VALUE_FLAGS[arg]) {
       const value = argv[i + 1];
-      if (value === undefined || value.startsWith('--')) throw new UsageError(`${arg} needs a value`);
+      if (value === undefined || value.startsWith('--')) {
+        if (arg === '--sections') throw new UsageError(`--sections needs a value; known file keys: ${Object.keys(SECTION_FILES).join(', ')}`);
+        throw new UsageError(`${arg} needs a value`);
+      }
       raw[VALUE_FLAGS[arg]] = value;
       i += 1;
     } else throw new UsageError(`unknown option ${arg}`);
@@ -97,6 +102,19 @@ function parseTasks(text) {
   const unknown = tasks.filter((t) => !TASK_IDS.includes(t));
   if (!tasks.length || unknown.length) throw new UsageError(`unknown task id(s): ${unknown.join(', ') || '(none given)'}; known: ${TASK_IDS.join(', ')}`);
   return tasks;
+}
+
+function parseSections(text, mode) {
+  const keys = Object.keys(SECTION_FILES);
+  const known = keys.join(', ');
+  if (mode !== 'leave-one-out') throw new UsageError(`--sections is valid only with --mode leave-one-out; known file keys: ${known}`);
+  const values = text.split(',').map((value) => value.trim());
+  if (!values.length || values.some((value) => !value)) throw new UsageError(`--sections needs non-empty values; known file keys: ${known}`);
+  const unknown = values.filter((value) => !keys.some((key) => (
+    value === key || (value.startsWith(`${key}-`) && /^\d+$/.test(value.slice(key.length + 1)))
+  )));
+  if (unknown.length) throw new UsageError(`unknown --sections value(s): ${unknown.join(', ')}; known file keys: ${known}`);
+  return values;
 }
 
 function parseArgs(argv) {
@@ -115,6 +133,7 @@ function parseArgs(argv) {
     armCompare: raw.armCompare || null,
     tasks: raw.tasks ? parseTasks(raw.tasks) : null,
     lines: raw.lines ? raw.lines.split(',').map((s) => s.trim()).filter(Boolean) : null,
+    sections: raw.sections === undefined ? null : parseSections(raw.sections, raw.mode),
     n: raw.n === undefined ? DEFAULT_N[raw.mode] : positive('--n', raw.n, { integer: true }),
     out: raw.out ? path.resolve(raw.out) : null,
     budgetUsd: raw.budgetUsd === undefined ? 40 : positive('--budget-usd', raw.budgetUsd, { allowZero: true }),

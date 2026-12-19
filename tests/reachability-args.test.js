@@ -2,6 +2,9 @@
 
 const { test, run, assert } = require('./_lib/tinytest');
 const { parseArgs, HELP, DEFAULT_MODELS, UsageError } = require('../benchmarks/reachability/lib/args');
+const { listLines, listSections } = require('../benchmarks/reachability/lib/arms');
+const { planArms } = require('../benchmarks/reachability/lib/plan');
+const fx = require('./_lib/reachability-fixture');
 
 test('defaults: claude host with the haiku judging model, leave-one-out n=5', () => {
   const o = parseArgs(['--mode', 'leave-one-out']);
@@ -32,9 +35,64 @@ test('parses every documented flag', () => {
 
 test('--help returns the help flag and HELP names every option', () => {
   assert.strictEqual(parseArgs(['--help']).help, true);
-  for (const flag of ['--host', '--model', '--arm-base', '--mode', '--tasks', '--n', '--out', '--budget-usd', '--dry-run']) {
+  for (const flag of ['--host', '--model', '--arm-base', '--mode', '--tasks', '--lines', '--sections', '--n', '--out', '--budget-usd', '--dry-run']) {
     assert.ok(HELP.includes(flag), flag);
   }
+});
+
+test('--sections parses file keys and section ids and can be combined with line filters', () => {
+  const sectionOnly = parseArgs(['--mode', 'leave-one-out', '--sections', 'implementation-dispatch,flow-drive-2']);
+  assert.deepStrictEqual(sectionOnly.sections, ['implementation-dispatch', 'flow-drive-2']);
+  assert.strictEqual(sectionOnly.lines, null);
+  const combined = parseArgs(['--mode', 'leave-one-out', '--lines', 'agents-1', '--sections', 'flow-drive']);
+  assert.deepStrictEqual(combined.lines, ['agents-1']);
+  assert.deepStrictEqual(combined.sections, ['flow-drive']);
+});
+
+test('--sections rejects empty, unknown and non-leave-one-out input with known keys', () => {
+  const known = 'implementation-dispatch, flow-drive';
+  for (const argv of [
+    ['--mode', 'leave-one-out', '--sections', ''],
+    ['--mode', 'leave-one-out', '--sections', 'implementation-dispatch,'],
+    ['--mode', 'leave-one-out', '--sections', 'nope'],
+    ['--mode', 'calibrate', '--sections', 'flow-drive'],
+  ]) {
+    assert.throws(() => parseArgs(argv), (err) => err instanceof UsageError && err.message.includes(known), argv.join(' '));
+  }
+});
+
+test('section keys select all file sections and ids past the file count name the count', () => {
+  const root = fx.makeRepo();
+  try {
+    const sections = listSections(root);
+    const opts = parseArgs(['--mode', 'leave-one-out', '--sections', 'implementation-dispatch', '--tasks', 'M7,M8']);
+    const plan = planArms(opts, listLines(root), sections, { coverage: fx.SECTION_COVERAGE });
+    assert.deepStrictEqual(plan.arms.filter((arm) => arm.section).map((arm) => arm.id), [
+      'implementation-dispatch-1', 'implementation-dispatch-2', 'implementation-dispatch-3',
+    ]);
+    assert.ok(plan.arms.every((arm) => arm.section), 'section-only selection plans no line arms');
+    assert.deepStrictEqual(plan.arms[2].tasks, []);
+    const combined = planArms(
+      parseArgs(['--mode', 'leave-one-out', '--lines', 'agents-1', '--sections', 'implementation-dispatch-2', '--tasks', 'M7,M8']),
+      listLines(root), sections, { coverage: fx.SECTION_COVERAGE },
+    );
+    assert.deepStrictEqual(combined.arms.map((arm) => arm.id), ['agents-1', 'implementation-dispatch-2']);
+    const pastEnd = { ...opts, sections: ['implementation-dispatch-4'] };
+    assert.throws(() => planArms(pastEnd, listLines(root), sections, { coverage: fx.SECTION_COVERAGE }),
+      (err) => err instanceof UsageError && err.message.includes('3 sections'));
+  } finally { fx.rmrf(root); }
+});
+
+test('an injected heading-less section file plans no arms and records the empty key', () => {
+  const root = fx.makeRepo();
+  const registry = { 'empty-file': 'rules/empty.md' };
+  try {
+    fx.put(root, registry['empty-file'], '# No sections\n');
+    const opts = { host: 'claude', mode: 'leave-one-out', lines: null, sections: ['empty-file'], tasks: null };
+    const plan = planArms(opts, listLines(root), listSections(root, registry), { coverage: { files: {} }, sectionFiles: registry });
+    assert.deepStrictEqual(plan.arms, []);
+    assert.deepStrictEqual(plan.emptySectionFiles, ['empty-file']);
+  } finally { fx.rmrf(root); }
 });
 
 test('--allow-out-in-repo is off by default and documented', () => {

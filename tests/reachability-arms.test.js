@@ -3,7 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { listLines, exportArm, buildLeaveOneOutArm, removeLine, LEAKAGE_PATHS } = require('../benchmarks/reachability/lib/arms');
+const {
+  listLines, listSections, exportArm, buildLeaveOneOutArm, buildSectionArm, removeLine, removeSection, LEAKAGE_PATHS,
+} = require('../benchmarks/reachability/lib/arms');
 const fx = require('./_lib/reachability-fixture');
 
 const lines = (file) => fs.readFileSync(file, 'utf8').split('\n');
@@ -85,6 +87,66 @@ test('removeLine refuses a line that is absent from its canonical file', () => {
   withRepo((root, dest) => {
     exportArm({ root, ref: 'HEAD', dest });
     assert.throws(() => removeLine(dest, { kind: 'agents', file: 'AGENTS.md', text: '- not there' }), /exactly once/);
+  });
+});
+
+test('listSections counts only outside-fence level-two headings and includes nested headings in the section', () => {
+  withRepo((root) => {
+    const found = listSections(root).filter((section) => section.file === fx.IMPLEMENTATION_DISPATCH_PATH);
+    assert.deepStrictEqual(found.map((section) => [section.id, section.heading]), [
+      ['implementation-dispatch-1', 'Orchestrator posture'],
+      ['implementation-dispatch-2', 'Heading [literal] (v1)'],
+      ['implementation-dispatch-3', 'Final behavior'],
+    ]);
+    assert.ok(found[1].text.includes('### Nested behavior'));
+    assert.ok(!found.some((section) => section.heading === 'Fenced heading is content'));
+  });
+});
+
+test('section removal uses each copy heading boundary, leaves tests alone and reports every edited copy', () => {
+  withRepo((root, dest) => {
+    const section = listSections(root).find((item) => item.heading === 'Heading [literal] (v1)');
+    const arm = buildSectionArm({ root, ref: 'HEAD', dest, section });
+    const expected = [
+      fx.IMPLEMENTATION_DISPATCH_PATH,
+      `skills/flow-guide/references/execution-bundle/${fx.IMPLEMENTATION_DISPATCH_PATH}`,
+      `dist/fixture/package/${fx.IMPLEMENTATION_DISPATCH_PATH}`,
+      `dist/claude-directory/package/${fx.IMPLEMENTATION_DISPATCH_PATH}`,
+    ].sort();
+    assert.deepStrictEqual(arm.changedFiles, expected);
+    for (const rel of expected) {
+      const after = fs.readFileSync(path.join(dest, rel), 'utf8');
+      assert.ok(!after.includes('## Heading [literal] (v1)'), rel);
+      assert.ok(after.includes('## Orchestrator posture') && after.includes('## Final behavior'), rel);
+      assert.ok(!after.includes('Nested content is part of the section.'), rel);
+    }
+    const directoryCopy = fs.readFileSync(path.join(dest, expected.find((rel) => rel.startsWith('dist/claude-directory/'))), 'utf8');
+    assert.ok(!directoryCopy.includes('Directory Plugin rewritten body.'));
+    assert.ok(fs.readFileSync(path.join(dest, `tests/${fx.IMPLEMENTATION_DISPATCH_PATH}`), 'utf8').includes('## Heading [literal] (v1)'));
+  });
+});
+
+test('section removal refuses a missing canonical section heading or a copy without that heading', () => {
+  withRepo((root, dest) => {
+    exportArm({ root, ref: 'HEAD', dest });
+    assert.throws(() => removeSection(dest, { file: fx.IMPLEMENTATION_DISPATCH_PATH, heading: 'missing [heading]' }), /exactly once/);
+  });
+  const root = fx.makeRepo({ missingSectionCopy: true });
+  const dest = `${root}-arm`;
+  try {
+    const section = listSections(root).find((item) => item.heading === 'Heading [literal] (v1)');
+    assert.throws(() => buildSectionArm({ root, ref: 'HEAD', dest, section }), /exactly once/);
+  } finally { fx.rmrf(root); fx.rmrf(dest); }
+});
+
+test('removing the last section keeps the file at one final newline', () => {
+  withRepo((root, dest) => {
+    const section = listSections(root).find((item) => item.heading === 'Final behavior');
+    buildSectionArm({ root, ref: 'HEAD', dest, section });
+    const after = fs.readFileSync(path.join(dest, fx.IMPLEMENTATION_DISPATCH_PATH), 'utf8');
+    assert.ok(!after.includes('Canonical body for the last section.'));
+    assert.ok(after.endsWith('\n') && !after.endsWith('\n\n'));
+    assert.ok(after.includes('## Heading [literal] (v1)'));
   });
 });
 

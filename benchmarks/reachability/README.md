@@ -16,6 +16,20 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   agent copies), so each host sees the removal. Cursor and Claude therefore use the already generated, edited copies
   (no generator re-run, which would need a `.git` checkout). AGY rebuilds its plugin per arm with the arm's own
   `bin/dhpk distribution build agy-plugin` and installer, run in a throwaway copy that has a temporary `.git`.
+- Section arms remove one `## ` section, including its `###` subsections. The registry in `lib/arms.js` maps
+  `implementation-dispatch` to `skills/flow-guide/references/implementation-dispatch.md` and `flow-drive` to
+  `skills/flow-drive/SKILL.md`; a new candidate needs one registry entry. Section boundaries ignore `## ` lines
+  inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
+  accepts comma-separated file keys (all their sections) and section ids such as `implementation-dispatch-3`;
+  it can be combined with `--lines`. With no `--lines`, only section arms run. Section arms run on every host.
+- A section is removed from the canonical candidate and each eligible copy whose path ends with its repository path.
+  Each copy uses its own matching `## ` heading and next-heading boundary, so rewritten copy bodies are removed too.
+  A missing or repeated heading makes the arm unbuildable before any cell starts. The report lists changed files.
+- Per-section coverage lives in `section-coverage.json`, keyed by repository path and exact heading text. Supported entry
+  forms are `{ "tasks": ["M7"], "anchors": ["text fragment"] }` and `{ "untested": "reason" }`; the optional
+  `negativeControl` task is added only when at least one declared task remains after host and `--tasks` filtering.
+  The shipped declaration is empty. An undeclared or explicitly untested section stays in the plan with no cells,
+  appears in the dry-run coverage warning and receives the `untested` verdict.
 - Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
   K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's
   package installed. Dispatch lines only exist on Claude, so other hosts skip them. K1 is skipped on Cursor.
@@ -59,6 +73,7 @@ node benchmarks/reachability/run.js --mode calibrate --host claude --model claud
 # Leave-one-out on the 8 route-index lines (n=5, weakest model per host)
 node benchmarks/reachability/run.js --mode leave-one-out --host claude --lines agents --out /path/out
 node benchmarks/reachability/run.js --mode leave-one-out --host cursor --lines kernel
+node benchmarks/reachability/run.js --dry-run --mode leave-one-out --host claude --sections implementation-dispatch-3
 node benchmarks/reachability/run.js --mode compare --arm-compare <other ref> --host agy
 ```
 
@@ -94,7 +109,8 @@ and one directory per arm and cell with `transcript.jsonl`, `stderr.txt` and `me
 
 Plan the budget with `--dry-run` (cell count) and `--budget-usd` (default 40; a soft cap: no new cell starts once spent, but in-flight cells can overshoot by up to concurrency x cell budget; if it runs out during calibration the run stops with "budget exhausted", exit 1, not drift). Rough, unmeasured
 estimate: a Haiku cell costs a few cents, so the 8 route-index lines (8 x 9 tasks x n=5 = 360 cells plus the baseline) fit the
-USD 40 acceptance bound; the full line set (1125 cells on Claude) does not and should be run in `--lines` slices. Cursor and AGY
+USD 40 acceptance bound; the full line set (1125 cells on Claude) does not and should be run in `--lines` slices. Slice a large
+candidate file with section ids such as `--sections implementation-dispatch-1,implementation-dispatch-2`. Cursor and AGY
 report no per-cell cost, so `--budget-usd` does not bound them.
 
 ## Decision rule (issue #1731, Q29-Q30)
