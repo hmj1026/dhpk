@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run } = require('./_lib/tinytest');
 const { snapshotProject } = require('../skills/library-author/scripts/matrix-snapshot');
 const { registerLocalToolFixtures } = require('./_lib/skill-local-tool-fixtures');
+const { runFixture } = require('./_lib/skill-directory-fixtures');
 const SCRIPT = path.join(__dirname, '..', 'skills', 'library-author', 'scripts', 'matrix-snapshot.js');
 
 function withProject(runProject) {
@@ -134,7 +135,7 @@ test('symlinked composer input is unavailable and unreadable optional files are 
   assert.strictEqual(result.applicable, false);
 }));
 
-test('local tool fixtures register OK and UNAVAILABLE cases for the public script', () => {
+test('local tool fixtures run each public script case once', () => {
   const fixtures = registerLocalToolFixtures();
   for (const id of ['library-author-matrix-snapshot-ok', 'library-author-matrix-snapshot-unavailable']) {
     assert.ok(fixtures[id], `${id} must be registered`);
@@ -145,6 +146,22 @@ test('local tool fixtures register OK and UNAVAILABLE cases for the public scrip
   }
   assert.strictEqual(fixtures['library-author-matrix-snapshot-ok'].expected.status, 0);
   assert.strictEqual(fixtures['library-author-matrix-snapshot-unavailable'].expected.status, 2);
+
+  for (const id of ['library-author-matrix-snapshot-ok', 'library-author-matrix-snapshot-unavailable']) {
+    withProject((projectDir) => {
+      let runs = 0;
+      const context = {
+        projectDir,
+        run(entry, args) {
+          runs += 1;
+          assert.strictEqual(entry, 'scripts/matrix-snapshot.js');
+          return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: projectDir, encoding: 'utf8' });
+        },
+      };
+      runFixture(id, context);
+      assert.strictEqual(runs, 1, `${id} should run the public script once`);
+    });
+  }
 });
 
 run('library-author-matrix-snapshot');

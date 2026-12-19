@@ -161,7 +161,7 @@ function registerLocalToolFixtures() {
     id: 'library-author-matrix-snapshot-ok', skill: 'library-author',
     entry: 'scripts/matrix-snapshot.js', args: ['--root', '.'],
     expected: { status: 0, output: '"status":"OK"' },
-    assert(_result, context) {
+    prepare(context) {
       const project = context.projectDir;
       fs.writeFileSync(path.join(project, 'composer.json'), JSON.stringify({
         require: { php: '^8.1 || ^8.2' }, 'require-dev': {},
@@ -170,7 +170,8 @@ function registerLocalToolFixtures() {
       fs.mkdirSync(workflowDir, { recursive: true });
       fs.writeFileSync(path.join(workflowDir, 'ci.yml'), 'jobs:\n  test:\n    strategy:\n      matrix:\n');
       fs.writeFileSync(path.join(project, 'phpunit.xml.dist'), '<phpunit><testsuite name="unit"/></phpunit>');
-      const result = context.run('scripts/matrix-snapshot.js', ['--root', '.']);
+    },
+    assert(result) {
       assert.strictEqual(result.status, 0, result.stderr);
       const report = JSON.parse(result.stdout);
       assert.strictEqual(report.status, 'OK');
@@ -184,8 +185,7 @@ function registerLocalToolFixtures() {
     id: 'library-author-matrix-snapshot-unavailable', skill: 'library-author',
     entry: 'scripts/matrix-snapshot.js', args: ['--root', '.'],
     expected: { status: 2, output: '"status":"UNAVAILABLE"' },
-    assert(_result, context) {
-      const result = context.run('scripts/matrix-snapshot.js', ['--root', '.']);
+    assert(result) {
       assert.strictEqual(result.status, 2, result.stderr);
       const report = JSON.parse(result.stdout);
       assert.strictEqual(report.status, 'UNAVAILABLE');
