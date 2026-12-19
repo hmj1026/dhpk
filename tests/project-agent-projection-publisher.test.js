@@ -2004,7 +2004,7 @@ scenario('boundary inspection refuses a managed file over the shared byte budget
   const finding = findings.find((item) => item.code === 'MANAGED_CONTENT_MISSING');
   assert.ok(finding, JSON.stringify(findings));
   assert.ok(finding.paths.includes(display), JSON.stringify(finding.paths));
-  assert.match(finding.message, /maximum fingerprint byte budget \(134217728 bytes\) exceeded/);
+  assert.match(finding.message, new RegExp(`maximum fingerprint byte budget \\(${DEFAULT_TRAVERSAL_LIMITS.maxBytes} bytes\\) exceeded`));
   assert.strictEqual(contentReads, 0, 'an oversize managed file must not be read into memory');
 });
 
@@ -2124,6 +2124,20 @@ test('directory symlink conversion refuses invalid, untrusted, and unknown input
   } finally {
     fs.chmodSync(locked, 0o755);
     fs.rmSync(locked, { recursive: true, force: true });
+  }
+
+  const searchless = path.join(skillDir, 'searchless');
+  fs.mkdirSync(path.join(searchless, 'nested'), { recursive: true });
+  fs.chmodSync(searchless, 0o444);
+  try {
+    assert.throws(
+      preview,
+      (error) => error.projectionCode === 'SKILLS_LINK_UNREADABLE'
+        && error.message === 'skill directory cannot be read: searchless/nested',
+    );
+  } finally {
+    fs.chmodSync(searchless, 0o755);
+    fs.rmSync(searchless, { recursive: true, force: true });
   }
 
   let deepest = skillDir;

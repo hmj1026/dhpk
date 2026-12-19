@@ -2890,6 +2890,19 @@ function rethrowSkillsDirectoryRead(error, directory, unreadableMessage, invalid
   throw fail('INVALID_SKILLS_LINK', invalidMessage, { paths: [directory] });
 }
 
+// enterDirectory rewraps realpath failures without error.code. Restore that
+// cause so EACCES/EPERM still become SKILLS_LINK_UNREADABLE. Budget errors
+// keep their missing code because realpath still succeeds.
+function directoryReadCause(error, current) {
+  if (!error || error.projectionCode || error.code) return error;
+  try {
+    fs.realpathSync(current);
+  } catch (cause) {
+    return cause || error;
+  }
+  return error;
+}
+
 function listSkillLeaves(directory) {
   const leaves = [];
   const budget = createTraversalBudget({
@@ -2904,11 +2917,12 @@ function listSkillLeaves(directory) {
         realDirectory = budget.enterDirectory(current, depth);
         entries = readDirectoryEntries(current, { budget });
       } catch (error) {
+        const cause = directoryReadCause(error, current);
         rethrowSkillsDirectoryRead(
-          error,
+          cause,
           directory,
           `skill directory cannot be read: ${relative || directory}`,
-          `skill directory cannot be read: ${error.message}`,
+          `skill directory cannot be read: ${cause.message}`,
         );
       }
       for (const entry of entries) {
