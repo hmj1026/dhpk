@@ -49,8 +49,6 @@ function isExecutableFile(file) {
   } finally { fs.closeSync(fd); }
 }
 
-const contains = (parent, child) => child === parent || child.startsWith(`${parent}${path.sep}`);
-
 function preflight(opts, deps = {}) {
   const detectSystem = deps.detectSystem || sandbox.detectSystem;
   const detectBinary = deps.detectBinary || sandbox.detectBinary;
@@ -69,7 +67,7 @@ function preflight(opts, deps = {}) {
   }
   if (codexPackage) {
     const realHome = fs.realpathSync(opts.homeDir);
-    if (codexPackage === realHome || contains(codexPackage, realHome)) {
+    if (sandbox.under(realHome, codexPackage)) {
       throw new Error(`Codex package directory ${codexPackage} is the real home or contains it (${realHome}); refusing to bind it`);
     }
   }
@@ -130,9 +128,9 @@ function installRules(armTree, work, deps = {}) {
 
 function buildInvocation(cell, env) {
   const home = env.homeDir;
-  const packageMount = path.join(home, PACKAGE_MOUNT);
-  const binaryMount = env.codexPackage ? path.join(packageMount, 'bin', 'codex') : path.join(home, BINARY_MOUNT);
-  const roBinds = env.codexPackage ? [[env.codexPackage, packageMount]] : [[env.codexBin, binaryMount]];
+  const packageMount = env.codexPackage ? path.join(home, PACKAGE_MOUNT) : null;
+  const binaryMount = packageMount ? path.join(packageMount, 'bin', 'codex') : path.join(home, BINARY_MOUNT);
+  const roBinds = [[env.codexPackage || env.codexBin, packageMount || binaryMount]];
   const argv = [
     ...sandbox.bwrapArgs({
       env, home: cell.home, work: cell.work, resolvConf: cell.resolvConf,

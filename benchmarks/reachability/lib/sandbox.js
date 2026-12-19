@@ -171,5 +171,5 @@ function touchStub(home, relative, { dir = false } = {}) {
 
 module.exports = {
   SANDBOX_WORK, ENV_ALLOW, requireFile, requireBwrap, detectBinary, detectResolv, resolvBinds, writeResolvConf, requireSlirp,
-  detectNodePrefix, detectSystem, SLIRP_DNS, sandboxPath, bwrapArgs, childEnv, touchStub,
+  detectNodePrefix, detectSystem, SLIRP_DNS, sandboxPath, bwrapArgs, childEnv, touchStub, under,
 };
