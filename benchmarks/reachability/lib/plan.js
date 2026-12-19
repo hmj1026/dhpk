@@ -14,8 +14,8 @@ function lineMatches(line, filter) {
 
 // Line kinds reach different host surfaces; unsupported kinds are reported in dry-run plans.
 const LINE_HOSTS = {
-  agents: ['claude', 'cursor', 'agy', 'codex'],
-  kernel: ['claude', 'cursor', 'agy'],
+  agents: ['claude', 'cursor', 'agy', 'codex', 'grok-build'],
+  kernel: ['claude', 'cursor', 'agy', 'grok-build'],
   dispatch: ['claude'],
 };
 const reachesHost = (line, host) => (LINE_HOSTS[line.kind] || []).includes(host);

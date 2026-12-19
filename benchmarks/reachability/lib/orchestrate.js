@@ -9,6 +9,7 @@ const hosts = {
   cursor: require('./hosts/cursor'),
   agy: require('./hosts/agy'),
   codex: require('./hosts/codex'),
+  'grok-build': require('./hosts/grok-build'),
 };
 const { exportArm, buildLeaveOneOutArm, buildSectionArm, listLines, listSections, SECTION_FILES, resolveRef } = require('./arms');
 const { planArms, expandCells, countCells } = require('./plan');
@@ -157,7 +158,8 @@ async function orchestrate(opts, deps = {}) {
 async function runAll(opts, deps, { host, outDir, workBase, log }) {
   const processEnv = deps.processEnv || process.env;
   fs.mkdirSync(path.join(outDir, '_arms'), { recursive: true });
-  const env = { ...(deps.preflight ? deps.preflight(opts) : host.preflight(opts)), cellBudgetUsd: opts.cellBudgetUsd, timeoutSec: opts.timeoutSec };
+  const preflightDeps = { workBase, log };
+  const env = { ...(deps.preflight ? deps.preflight(opts, preflightDeps) : host.preflight(opts, preflightDeps)), cellBudgetUsd: opts.cellBudgetUsd, timeoutSec: opts.timeoutSec };
   const secrets = safety.collectSecrets(processEnv, host.credentialFiles ? host.credentialFiles(env) : []);
   const ctx = {
     host, hostId: opts.host, env, outDir, workBase, processEnv, secrets, n: opts.n, model: opts.model,
