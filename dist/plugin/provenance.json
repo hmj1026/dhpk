@@ -1524,11 +1524,11 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "b9f50f2b3611ff1f200f19cb378d425382eaf5173b74379978ffaae541c90faf"
+      "sha256": "156fa8376f4342f4bb4d92be36d804698111dddac4f0864b41c0da9c88cd3612"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
-      "sha256": "98394478104ead626af1a8945b523a59b66c58415ea12b9e446bcf397bf196b3"
+      "sha256": "91ed582d5b2cd974af21d73dbb1086bdc5156763f44ed0aea104f656dd38a9d0"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/references/refactor-contract.md",

@@ -87,7 +87,7 @@ Code changes pass through these stages in order:
 
 1. **Test first.** Write or update the failing test at the agreed seam, then
    make it pass (`tdd-workflow` when available).
-2. **Simplify.** Run a behavior-preserving cleanup of the change
+2. **Simplification Pass.** Run a behavior-preserving Simplification Pass of the change
    (`code-simplify` when available) and rerun the same tests.
 3. **Review.** Review the final diff along every applicable Review Axis
    (Standards against project rules, Spec against the task;

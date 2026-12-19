@@ -1,6 +1,6 @@
 # Code simplification
 
-This is a behavior-preserving quality pass over the resolved change scope.
+This skill performs a **Simplification Pass** over the resolved change scope.
 Use `$ARGUMENTS` when a target is explicit; otherwise review the current
 change. Keep fixes inside that scope and leave correctness verdicts to a
 read-only review workflow such as `/dhpk-lite:change-verdict --mode code`.
