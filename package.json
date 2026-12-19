@@ -26,6 +26,7 @@
     "setup": "bash scripts/install.sh",
     "setup:dry-run": "bash scripts/install.sh --dry-run --non-interactive",
     "setup:status": "node scripts/dhpk-install.js claude status --scope user",
+    "setup:update": "node scripts/dhpk-install.js update --all",
     "dhpk-install": "node scripts/dhpk-install.js",
     "test": "node tests/run-all.js",
     "test:gate": "node scripts/release/source-gate.js --only repository-tests",
