@@ -116,7 +116,7 @@
     },
     {
       "path": "agents/frontend-reviewer.md",
-      "sha256": "f5d2043ecd79ac650f79552f32b071eb7cc38678ef4565f4354bd40177d4fa18"
+      "sha256": "74c3010d476e4f2bc5a9a4a653310bf494b98f8bae2a619520b45fa53a12ba10"
     },
     {
       "path": "agents/harness-reviser.md",
@@ -340,7 +340,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/frontend-reviewer.md",
-      "sha256": "706cacf3d2f282d5598e6892bf58cb878f5a232aaaef4420c1d198a028463b95"
+      "sha256": "0ba0e2e4ce0961200c7cb9c26e91e05c168d5721b9cc29a24fb648252261ad48"
     },
     {
       "path": "com.anthropic.claude-code/agents/harness-reviser.md",
@@ -1080,7 +1080,7 @@
     },
     {
       "path": "com.cursor/agents/frontend-reviewer.md",
-      "sha256": "ca7ef1e03a51527618b28292a9c15024cf92f55fac4716059d12c830e3068192"
+      "sha256": "e9995f9b763ae27bf30013c920c3c8c22267dd7fdfe56796d0fecff1ca716987"
     },
     {
       "path": "com.cursor/agents/harness-reviser.md",
