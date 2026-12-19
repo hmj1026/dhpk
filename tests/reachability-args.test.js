@@ -15,10 +15,18 @@ test('defaults: claude host with the haiku judging model, leave-one-out n=5', ()
 });
 
 test('default judging models per host (issue 1731 Q31)', () => {
-  assert.deepStrictEqual(DEFAULT_MODELS, { claude: 'haiku', cursor: 'composer-2.5', agy: 'gemini-4-hydrogen-low', codex: 'gpt-6-luna' });
+  assert.deepStrictEqual(DEFAULT_MODELS, { claude: 'haiku', cursor: 'composer-2.5', agy: 'gemini-4-hydrogen-low', codex: 'gpt-6-luna', 'grok-build': 'composer-2.5' });
   assert.strictEqual(parseArgs(['--host', 'cursor', '--mode', 'calibrate']).model, 'composer-2.5');
   assert.strictEqual(parseArgs(['--host', 'agy', '--mode', 'calibrate']).model, 'gemini-4-hydrogen-low');
   assert.strictEqual(parseArgs(['--host', 'codex', '--mode', 'calibrate']).model, 'gpt-6-luna');
+  assert.strictEqual(parseArgs(['--host', 'grok-build', '--mode', 'calibrate']).model, 'composer-2.5');
+});
+
+test('Grok Build options parse binary and auth paths', () => {
+  const path = require('node:path');
+  const options = parseArgs(['--host', 'grok-build', '--mode', 'calibrate', '--grok-bin', './bin/grok', '--grok-auth', './auth.json']);
+  assert.strictEqual(options.grokBin, path.resolve('./bin/grok'));
+  assert.strictEqual(options.grokAuth, path.resolve('./auth.json'));
 });
 
 test('Codex options parse paths and a positive whole-cell cap', () => {
@@ -45,7 +53,7 @@ test('parses every documented flag', () => {
 
 test('--help returns the help flag and HELP names every option', () => {
   assert.strictEqual(parseArgs(['--help']).help, true);
-  for (const flag of ['--host', '--model', '--arm-base', '--mode', '--tasks', '--lines', '--sections', '--n', '--out', '--budget-usd', '--dry-run', '--codex-bin', '--codex-auth', '--max-cells']) {
+  for (const flag of ['--host', '--model', '--arm-base', '--mode', '--tasks', '--lines', '--sections', '--n', '--out', '--budget-usd', '--dry-run', '--codex-bin', '--codex-auth', '--max-cells', '--grok-bin', '--grok-auth']) {
     assert.ok(HELP.includes(flag), flag);
   }
 });

@@ -5,10 +5,10 @@ const path = require('node:path');
 const { TASK_IDS } = require('./tasks');
 const { SECTION_FILES } = require('./arms');
 
-const HOSTS = ['claude', 'cursor', 'agy', 'codex'];
+const HOSTS = ['claude', 'cursor', 'agy', 'codex', 'grok-build'];
 const MODES = ['calibrate', 'compare', 'leave-one-out'];
 // Weakest supported model per host (issue 1731, Q31).
-const DEFAULT_MODELS = { claude: 'haiku', cursor: 'composer-2.5', agy: 'gemini-4-hydrogen-low', codex: 'gpt-6-luna' };
+const DEFAULT_MODELS = { claude: 'haiku', cursor: 'composer-2.5', agy: 'gemini-4-hydrogen-low', codex: 'gpt-6-luna', 'grok-build': 'composer-2.5' };
 const DEFAULT_N = { calibrate: 3, compare: 3, 'leave-one-out': 5 };
 
 class UsageError extends Error {}
@@ -24,10 +24,11 @@ modes:
   leave-one-out   calibrate, then one arm per guidance line with that line removed
 
 options:
-  --host <claude|cursor|agy|codex> host CLI to drive (default claude)
+  --host <claude|cursor|agy|codex|grok-build> host CLI to drive (default claude)
   --model <id>                 judging model (default per host: claude haiku,
                                cursor composer-2.5, agy gemini-4-hydrogen-low,
-                               codex gpt-6-luna; Codex reasoning effort uses the CLI default)
+                               codex gpt-6-luna, Grok Build composer-2.5)
+                               Codex and Grok Build use the CLI default reasoning effort
   --arm-base <git ref>         baseline arm (default HEAD of this repository)
   --arm-compare <git ref>      second arm for --mode compare
   --tasks <ids>                comma-separated task ids (default: all that apply)
@@ -40,7 +41,7 @@ options:
   --cell-budget-usd <n>        per-run cap passed to the Claude CLI (default 1)
   --concurrency <n>            parallel cells (default 3)
   --timeout-sec <n>            per-cell timeout (default 240)
-  --max-cells <n>              required positive whole-cell cap for Codex plans
+  --max-cells <n>              required positive whole-cell cap for Codex and Grok Build plans
   --allow-out-in-repo          permit --out inside a git worktree (refused by default: transcripts may hold sensitive output)
   --allow-host-network         share the host network namespace instead of a private one (needed only without
                                slirp4netns; agents can then reach host loopback services, so use a dedicated account)
@@ -57,6 +58,8 @@ environment options (auto-detected when omitted; a clear error names what is mis
   --gemini-dir <path>          default ~/.gemini
   --codex-bin <path>           default: realpath of command -v codex
   --codex-auth <path>          default ~/.codex/auth.json
+  --grok-bin <path>            Grok Build CLI binary (default: realpath of command -v grok)
+  --grok-auth <path>           default ~/.grok/auth.json
   --home-dir <path>            real home directory (default os.homedir())
 
 exit codes: 0 ok, 1 error (including infrastructure failure or budget exhausted during calibration),
@@ -71,6 +74,7 @@ const VALUE_FLAGS = {
   '--claude-bin': 'claudeBin', '--claude-credentials': 'claudeCredentials', '--cursor-bin': 'cursorBin',
   '--cursor-auth': 'cursorAuth', '--cursor-data': 'cursorData', '--agy-bin': 'agyBin', '--gemini-dir': 'geminiDir',
   '--codex-bin': 'codexBin', '--codex-auth': 'codexAuth',
+  '--grok-bin': 'grokBin', '--grok-auth': 'grokAuth',
   '--home-dir': 'homeDir',
 };
 
@@ -152,7 +156,7 @@ function parseArgs(argv) {
     allowHostNetwork: flags.has('allowHostNetwork'),
     homeDir: raw.homeDir || os.homedir(),
   };
-  for (const key of ['claudeBin', 'claudeCredentials', 'cursorBin', 'cursorAuth', 'cursorData', 'agyBin', 'geminiDir', 'codexBin', 'codexAuth']) {
+  for (const key of ['claudeBin', 'claudeCredentials', 'cursorBin', 'cursorAuth', 'cursorData', 'agyBin', 'geminiDir', 'codexBin', 'codexAuth', 'grokBin', 'grokAuth']) {
     if (raw[key]) opts[key] = path.resolve(raw[key]);
   }
   return opts;
