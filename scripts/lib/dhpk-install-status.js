@@ -10,8 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { readBoundedJson, classifyClaudeSkillsLink } = require('./bounded-filesystem');
-const { gitTrackingOfSkillsLink } = require('./bounded-child-process');
+const { readBoundedJson } = require('./bounded-filesystem');
 const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
@@ -26,7 +25,7 @@ const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
 const {
-  addCursorCacheDriftWarnings, inspectProjectSyncPlan, claudeSkillsDirectoryAliasRemediation,
+  addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
 } = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
@@ -535,15 +534,13 @@ function claudeManualDuplicateRemediation(groups) {
 
 function claudeDuplicateRemediation(duplicates, context) {
   const groups = classifyClaudeDuplicateGroups(duplicates);
-  const link = classifyClaudeSkillsLink(context.projectRoot);
-  if (link.kind === 'alias') {
-    const tracking = gitTrackingOfSkillsLink(context.projectRoot);
+  const alias = inspectClaudeSkillsAliasTracking({
+    projectRoot: context.projectRoot,
+    root: context.root,
+  });
+  if (alias) {
     return [
-      ...claudeSkillsDirectoryAliasRemediation({
-        projectRoot: context.projectRoot,
-        root: context.root,
-        tracked: tracking.state === 'tracked',
-      }),
+      ...(alias.remediation || []),
       ...claudeManualDuplicateRemediation({ binding: [], manual: groups.manual, overlappingPlugins: groups.overlappingPlugins }),
     ];
   }

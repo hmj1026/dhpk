@@ -586,7 +586,7 @@ const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'curso
 function projectSyncResult(request, host, selectionConfig) {
   const {
     planProjectSync, applyProjectSync, looksLikeProjectRoot,
-    inspectClaudeSkillsDirectoryAlias, claudeSkillsDirectoryAliasRemediation,
+    inspectClaudeSkillsDirectoryAlias,
   } = require('./install-adapters/project-sync');
   const boundary = require('./plan-boundary-envelope');
   const planning = request.action === 'plan';
@@ -611,8 +611,10 @@ function projectSyncResult(request, host, selectionConfig) {
   }
   const { root, error } = resolveSourceRoot(request, selectionConfig);
   if (error) return blocked('INVALID_SOURCE', error, 'Provide an existing dhpk source checkout for this surface.');
-  const alias = host === 'codex' && ['plan', 'install', 'update'].includes(request.action)
-    ? inspectClaudeSkillsDirectoryAlias({ projectRoot, env: selectionConfig.env || process.env })
+  const env = selectionConfig.env || process.env;
+  const inspectAlias = host === 'codex' && ['plan', 'install', 'update'].includes(request.action);
+  const alias = inspectAlias
+    ? inspectClaudeSkillsDirectoryAlias({ projectRoot, env, root })
     : null;
   const run = planning ? planProjectSync : applyProjectSync;
   const outcome = run({
@@ -626,8 +628,10 @@ function projectSyncResult(request, host, selectionConfig) {
     uninstall: request.action === 'uninstall',
     plan: request.dryRun,
     skillIds: request.skillIds || [],
-    baseEnv: selectionConfig.env || process.env,
-  }, selectionConfig.installerHooks);
+    baseEnv: env,
+  }, inspectAlias
+    ? { ...(selectionConfig.installerHooks || {}), claudeSkillsDirectoryAlias: alias }
+    : selectionConfig.installerHooks);
   const { plan, exitCode, verdict, blockers, counts, stdout, stderr, consumerGitignoreLines } = outcome;
   const reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
     ? [...outcome.reasonCodes, alias.code]
@@ -644,7 +648,7 @@ function projectSyncResult(request, host, selectionConfig) {
   const remediation = boundary.uniqueRemediation([
     ...(outcome.remediation || []),
     ...(alias && alias.code === 'CLAUDE_SKILLS_DIRECTORY_ALIAS'
-      ? claudeSkillsDirectoryAliasRemediation({ projectRoot, root, tracked: alias.tracked === true })
+      ? (alias.remediation || [])
       : []),
   ]);
   const installer = { exitCode, stderr: stderr.split('\n').filter(Boolean) };

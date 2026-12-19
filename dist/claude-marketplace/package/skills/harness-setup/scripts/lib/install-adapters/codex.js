@@ -3218,7 +3218,7 @@ function createInstaller(env, io = {}) {
   }
 
   function main() {
-    if (HARNESS_KIND === 'codex' && !UNINSTALL && !RECOVER) noteSkillsAlias(reasonCodes, printErr, PROJECT_ROOT, env);
+    if (HARNESS_KIND === 'codex' && !UNINSTALL && !RECOVER) noteSkillsAlias(reasonCodes, printErr, PROJECT_ROOT, env, io);
     PROVIDER_CHECK = probeCodexNativePlugin();
     if (PROVIDER_CHECK.status === 'ENABLED') {
       const receiptCheck = inspectReceiptForProviderBlock();

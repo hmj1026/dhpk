@@ -16,7 +16,7 @@ const {
   pluginFixture, generate, writeSkill, TEST_PLUGIN_PROVISION,
 } = require('./_lib/claude-plugin-fixture');
 const { classifyClaudeSkillsLink } = require('../scripts/lib/bounded-filesystem');
-const { gitTrackingOfSkillsLink } = require('../scripts/lib/bounded-child-process');
+const { gitTrackingOfSkillsLink } = require('../scripts/lib/claude-skills-alias');
 
 const { materializeRelocatableAgentsSkillsProjection, validateRelocatableAgentsSkillsProjection } = publisher;
 const { inspectSharedProjectionBlockers } = require('../scripts/lib/shared-projection-bindings');
