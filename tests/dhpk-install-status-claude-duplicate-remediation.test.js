@@ -394,6 +394,7 @@ test('directory symlink duplicate remediation previews and applies per-skill lin
   const preview = JSON.parse(previewRun.stdout);
   assert.strictEqual(preview.mode, 'directory-symlink');
   assert.strictEqual(preview.state, 'PREVIEW');
+  assert.ok(['tracked', 'untracked', 'unknown'].includes(preview.tracking), JSON.stringify(preview));
   assert.ok(preview.excluded.some((entry) => entry.name === 'flow-guide'), JSON.stringify(preview.excluded));
   assert.ok(preview.retained.some((entry) => entry.name === 'local-skill' && entry.reason === 'project-owned'));
   assert.ok(preview.retained.some((entry) => entry.reason === 'receipt-owned'), JSON.stringify(preview.retained.map((entry) => entry.name)));
@@ -461,6 +462,7 @@ test('directory conversion refuses absent, invalid, unreadable, and unknown plug
   const brokenRun = runJson([REMEDIATION, '--project-root', broken.project, '--preview', '--json'], broken.env, 60000);
   assert.strictEqual(brokenRun.status, 2);
   assert.strictEqual(brokenRun.report.code, 'INVALID_SKILLS_LINK');
+  assert.ok(Array.isArray(brokenRun.report.errors) && brokenRun.report.errors.length > 0, JSON.stringify(brokenRun.report));
   assert.strictEqual(fs.readlinkSync(brokenLink), '../.agents/missing-skills');
 
   const outside = minimalAlias('directory-outside');
@@ -472,6 +474,7 @@ test('directory conversion refuses absent, invalid, unreadable, and unknown plug
   const outsideRun = runJson([REMEDIATION, '--project-root', outside.project, '--apply', '--json'], outside.env, 60000);
   assert.strictEqual(outsideRun.status, 2);
   assert.strictEqual(outsideRun.report.code, 'PATH_ESCAPE');
+  assert.ok(Array.isArray(outsideRun.report.errors) && outsideRun.report.errors.length > 0, JSON.stringify(outsideRun.report));
   assert.strictEqual(fs.readlinkSync(outsideLink), outsideDir);
 
   const unreadable = minimalAlias('directory-unreadable');
@@ -482,6 +485,7 @@ test('directory conversion refuses absent, invalid, unreadable, and unknown plug
     const unreadableRun = runJson([REMEDIATION, '--project-root', unreadable.project, '--apply', '--json'], unreadable.env, 60000);
     assert.strictEqual(unreadableRun.status, 2);
     assert.strictEqual(unreadableRun.report.code, 'SKILLS_LINK_UNREADABLE');
+    assert.ok(Array.isArray(unreadableRun.report.errors) && unreadableRun.report.errors.length > 0, JSON.stringify(unreadableRun.report));
   } finally {
     fs.chmodSync(unreadableDir, 0o755);
   }
@@ -494,7 +498,36 @@ test('directory conversion refuses absent, invalid, unreadable, and unknown plug
   const unknownRun = runJson([REMEDIATION, '--project-root', unknown.project, '--apply', '--json'], unknown.env, 60000);
   assert.strictEqual(unknownRun.status, 2, `${unknownRun.stdout}\n${unknownRun.stderr}`);
   assert.strictEqual(unknownRun.report.code, 'CLAUDE_PLUGIN_STATE_UNKNOWN');
+  assert.ok(Array.isArray(unknownRun.report.errors) && unknownRun.report.errors.length > 0, JSON.stringify(unknownRun.report));
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(unknownRun.report, 'reason'), false);
   assert.strictEqual(fs.readlinkSync(unknownLink), unknownBefore);
+});
+
+test('directory conversion reports missing and corrupt receipts through the publisher blocked shape', () => {
+  const missing = minimalAlias('directory-missing-receipt');
+  const missingReceipt = path.join(missing.project, '.agents', '.dhpk-installed.json');
+  const missingLink = path.join(missing.project, '.claude', 'skills');
+  const missingBefore = fs.readlinkSync(missingLink);
+  const missingRun = runJson([REMEDIATION, '--project-root', missing.project, '--preview', '--json'], missing.env, 60000);
+  assert.strictEqual(missingRun.status, 2, `${missingRun.stdout}\n${missingRun.stderr}`);
+  assert.strictEqual(missingRun.report.state, 'BLOCKED');
+  assert.strictEqual(missingRun.report.code, 'MISSING_RECEIPT');
+  assert.ok(Array.isArray(missingRun.report.errors) && missingRun.report.errors.length > 0, JSON.stringify(missingRun.report));
+  assert.strictEqual(fs.existsSync(missingReceipt), false);
+  assert.strictEqual(fs.readlinkSync(missingLink), missingBefore);
+
+  const corrupt = aliasFixture('directory-corrupt-receipt');
+  const corruptReceipt = path.join(corrupt.project, '.agents', '.dhpk-installed.json');
+  const corruptLink = path.join(corrupt.project, '.claude', 'skills');
+  const corruptBefore = fs.readlinkSync(corruptLink);
+  fs.writeFileSync(corruptReceipt, '{\n');
+  const corruptBytes = fs.readFileSync(corruptReceipt);
+  const corruptRun = runJson([REMEDIATION, '--project-root', corrupt.project, '--apply', '--json'], corrupt.env, 60000);
+  assert.strictEqual(corruptRun.status, 2, `${corruptRun.stdout}\n${corruptRun.stderr}`);
+  assert.strictEqual(corruptRun.report.code, 'INVALID_RECEIPT');
+  assert.ok(Array.isArray(corruptRun.report.errors) && corruptRun.report.errors.length > 0, JSON.stringify(corruptRun.report));
+  assert.deepStrictEqual(fs.readFileSync(corruptReceipt), corruptBytes);
+  assert.strictEqual(fs.readlinkSync(corruptLink), corruptBefore);
 });
 
 test('codex-sync plan and install report an enabled directory alias and leave it unchanged', () => {

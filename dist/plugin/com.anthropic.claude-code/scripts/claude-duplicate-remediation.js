@@ -49,41 +49,22 @@ function blockedBy(args, error) {
   return blocked(args, error.projectionCode || error.code || 'REMEDIATION_BLOCKED', { errors });
 }
 
-function directoryFields(result) {
-  return {
-    ok: result.ok,
-    state: result.state,
-    mode: 'directory-symlink',
-    tracked: result.tracked,
-    requiresOptIn: result.requiresOptIn,
-    excluded: result.excluded,
-    retained: result.retained,
-    projectRoot: result.projectRoot,
-  };
-}
-
 // A directory symlink is not a set of receipt binding links. Convert it only
 // through the explicit preview/apply path; a real directory keeps withdrawal.
-function directoryResult(args) {
-  const link = classifyClaudeSkillsLink(args.projectRoot);
-  if (link.kind === 'broken') return blocked(args, 'INVALID_SKILLS_LINK');
-  if (link.kind === 'outside') return blocked(args, 'PATH_ESCAPE');
-  if (link.kind === 'unreadable') return blocked(args, 'SKILLS_LINK_UNREADABLE');
-  const observed = inspectHostBindingReceipt({ projectRoot: args.projectRoot });
-  if (!observed.present || !observed.receipt) return blocked(args, 'MISSING_RECEIPT');
-  const provision = resolveClaudePluginProvision({ projectRoot: args.projectRoot, override: 'auto' });
-  if (provision.status !== 'ENABLED') {
-    return blocked(args, 'CLAUDE_PLUGIN_STATE_UNKNOWN', { reason: provision.reason || provision.status });
-  }
+// The planner classifies again so apply can revalidate after the provision probe.
+function directoryResult(args, link) {
+  const provision = link.kind === 'alias'
+    ? resolveClaudePluginProvision({ projectRoot: args.projectRoot, override: 'auto' })
+    : null;
   try {
     if (args.mode === 'preview') {
-      return directoryFields(previewClaudeSkillsDirectoryConversion({ projectRoot: args.projectRoot, pluginProvision: provision }));
+      return previewClaudeSkillsDirectoryConversion({ projectRoot: args.projectRoot, pluginProvision: provision });
     }
-    return directoryFields(applyClaudeSkillsDirectoryConversion({
+    return applyClaudeSkillsDirectoryConversion({
       projectRoot: args.projectRoot,
       pluginProvision: provision,
-      replaceTrackedSymlink: args.replaceTrackedSymlink === true,
-    }));
+      replaceTrackedSymlink: args.replaceTrackedSymlink,
+    });
   } catch (error) {
     return blockedBy(args, error);
   }
@@ -94,7 +75,7 @@ function directoryResult(args) {
 function resultFor(args) {
   const link = classifyClaudeSkillsLink(args.projectRoot);
   if (link.kind === 'alias' || link.kind === 'broken' || link.kind === 'outside' || link.kind === 'unreadable') {
-    return directoryResult(args);
+    return directoryResult(args, link);
   }
   const observed = inspectHostBindingReceipt({ projectRoot: args.projectRoot });
   if (!observed.present || !observed.receipt) return blocked(args, 'MISSING_RECEIPT');

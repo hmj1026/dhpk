@@ -472,7 +472,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/claude-duplicate-remediation.js",
-      "sha256": "1ebaf8279b0285cba22f5ea57f4ad4e8382153f1435ac1f7a0a56d01d4d0203a"
+      "sha256": "35741b13464c87fd1d052d28c2346f397a88c1225260baa542a2e90da42f957b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-agy.sh",
