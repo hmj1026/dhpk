@@ -28,7 +28,7 @@ const {
   addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
 } = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
-const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
+const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
   resolveAgyInstallCandidates,
   observeAgyInstallCandidate,
@@ -41,12 +41,14 @@ const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
 // Retired in-checkout package roots (release 0.79.0 moved them to dist/).
 const LEGACY_PLUGINS_RE = /(?<!(?:^|[\\/])\.agents)(?:^|[\\/])plugins[\\/]dhpk-(?:agent|agy|cursor)(?:[\\/]|$)/;
 // ADR-0045 retires the checkout's Codex package in favor of dist/plugin.
-// The canonical AGY install is .gemini/config/plugins/dhpk (AGY 1.5.32). The
-// antigravity-cli exemption stays so that legacy root is not a Codex package.
-const RETIRED_CODEX_PACKAGE_RE = /(?<!(?:^|[\\/])(?:\.(?:agents|claude)|antigravity-cli|\.gemini[\\/]config))(?:^|[\\/])plugins[\\/]dhpk(?:[\\/]|$)/;
+// AGY install-path matchers are derived from the path contract on first use.
 const RETIRED_CODEX_PACKAGE_REASON = 'retired-codex-package-target';
-// AGY 1.4.12 loaded this tree. AGY 1.5.32 loads .gemini/config/plugins instead.
-const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]antigravity-cli[\\/]plugins(?:[\\/]|$)/;
+let cachedAgyPathMatchers = null;
+
+function loadAgyPathMatchers() {
+  if (!cachedAgyPathMatchers) cachedAgyPathMatchers = agyPathMatchers(loadAgyPathContract());
+  return cachedAgyPathMatchers;
+}
 
 function lstatOrNull(targetPath) {
   try {
@@ -127,10 +129,11 @@ function readGitHeadSha(root) {
 
 function classifyLegacyLinkTarget(target) {
   if (typeof target !== 'string' || !target) return null;
-  if (LEGACY_AGY_CONFIG_RE.test(target)) return 'legacy-agy-config-target';
+  const matchers = loadAgyPathMatchers();
+  if (matchers.legacyAgyConfig.test(target)) return 'legacy-agy-config-target';
   if (LEGACY_GENERATED_RE.test(target)) return 'legacy-generated-target';
   if (LEGACY_PLUGINS_RE.test(target)) return 'legacy-plugins-target';
-  if (RETIRED_CODEX_PACKAGE_RE.test(target)) return RETIRED_CODEX_PACKAGE_REASON;
+  if (matchers.retiredCodexPackage.test(target)) return RETIRED_CODEX_PACKAGE_REASON;
   return null;
 }
 
@@ -1219,8 +1222,9 @@ function inspectProjectHostSyncSurface({
 
 function inspectCodexBinding(installPath, label, scope) {
   const entry = inspectLink(installPath, { label, scope: scope || 'user' });
+  const retiredCodexPackage = loadAgyPathMatchers().retiredCodexPackage;
   const retired = [entry.path, entry.linkTarget, entry.resolvedPath]
-    .some((target) => target && RETIRED_CODEX_PACKAGE_RE.test(target));
+    .some((target) => target && retiredCodexPackage.test(target));
   return retired ? { ...entry, legacyLink: true, legacyReason: RETIRED_CODEX_PACKAGE_REASON } : entry;
 }
 

@@ -6,6 +6,7 @@ const path = require('path');
 const os = require('os');
 const { isInside } = require('./lib/bounded-filesystem');
 const { sha256Hex } = require('./lib/content-fingerprint');
+const { loadAgyPathContract } = require('./lib/agy-path-contract');
 
 const TOOL_NAME_MAP = new Map([
   ['Read', 'view_file'],
@@ -200,16 +201,24 @@ function refreshStagingReceipt(packageRoot) {
   verifyStagingReceipt(packageRoot);
 }
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function resolveStagingAgentsDir(stagingRoot) {
   const packageRoot = path.resolve(stagingRoot);
+  const pluginRootParts = loadAgyPathContract().canonical_relative.split(/[\\/]+/).filter(Boolean).slice(0, -1);
   const userPluginRoots = [
-    path.join(os.homedir(), '.gemini', 'config', 'plugins'),
-    process.env.HOME ? path.join(process.env.HOME, '.gemini', 'config', 'plugins') : null,
+    path.join(os.homedir(), ...pluginRootParts),
+    process.env.HOME ? path.join(process.env.HOME, ...pluginRootParts) : null,
   ].filter(Boolean);
   if (userPluginRoots.some((root) => isInside(root, packageRoot))) {
     throw new Error(`installation target is not an adapter staging package: ${packageRoot}`);
   }
-  if (/(?:^|[\\/])\.gemini[\\/]config[\\/]plugins(?:[\\/]|$)/.test(packageRoot)) {
+  const pluginRootRe = new RegExp(
+    `(?:^|[\\\\/])${pluginRootParts.map(escapeRegExp).join('[\\\\/]')}(?:[\\\\/]|$)`,
+  );
+  if (pluginRootRe.test(packageRoot)) {
     throw new Error(`installation target is not an adapter staging package: ${packageRoot}`);
   }
   if (!fs.existsSync(packageRoot)) {

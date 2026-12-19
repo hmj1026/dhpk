@@ -13,7 +13,7 @@ const {
 } = require('../scripts/lib/agy-plugin-install');
 const { createTraversalBudget } = require('../scripts/lib/bounded-filesystem');
 const {
-  DEFAULT_PATH_CONTRACT, loadAgyPathContract, resolveAgyConsumerPath, resolveAgyInstallPaths, validateAgyPathContract,
+  DEFAULT_PATH_CONTRACT, agyPathMatchers, loadAgyPathContract, resolveAgyConsumerPath, resolveAgyInstallPaths, validateAgyPathContract,
 } = require('../scripts/lib/agy-path-contract');
 
 const COMMIT = 'b'.repeat(40);
@@ -930,6 +930,77 @@ test('rejects malformed observed AGY version metadata and keeps the field option
 test('rejects a non-absolute home and malformed sandbox home', () => {
   assert.throws(() => resolveAgyInstallPaths('relative-home', DEFAULT_PATH_CONTRACT), /absolute/);
   assert.strictEqual(validateAgyPathContract({ ...DEFAULT_PATH_CONTRACT, sandbox_home: 'home/agy' }).ok, false);
+});
+
+test('DEFAULT_PATH_CONTRACT equals the inventory-owned AGY path contract', () => {
+  assert.deepStrictEqual(DEFAULT_PATH_CONTRACT, loadAgyPathContract());
+});
+
+test('a changed AGY path contract changes every derived matcher', () => {
+  const changed = {
+    ...DEFAULT_PATH_CONTRACT,
+    canonical_relative: '.gemini/next/plugins/dhpk',
+    legacy_relatives: ['.gemini/config/plugins/dhpk'],
+    observed_agy_versions: {
+      '.gemini/next/plugins/dhpk': '1.6.0',
+      '.gemini/config/plugins/dhpk': '1.5.32',
+    },
+  };
+  const matchers = agyPathMatchers(changed);
+  assert.strictEqual(matchers.retiredCodexPackage.test('/h/.gemini/next/plugins/dhpk'), false);
+  assert.strictEqual(matchers.legacyAgyConfig.test('/h/.gemini/config/plugins/dhpk'), true);
+  assert.strictEqual(matchers.legacyAgyConfig.test('/h/.gemini/antigravity-cli/plugins/dhpk'), false);
+});
+
+test('derived AGY matchers keep current contract paths segment-bounded', () => {
+  const matchers = agyPathMatchers(loadAgyPathContract());
+  for (const [matcher, target, expected] of [
+    ['legacyAgyConfig', '/h/.gemini/antigravity-cli/plugins/other', true],
+    ['legacyAgyConfig', '/h/.gemini/antigravity-cli/plugins/dhpk', true],
+    ['retiredCodexPackage', '/h/.gemini/config/plugins/dhpk', false],
+    ['retiredCodexPackage', '/h/.agents/plugins/dhpk', false],
+    ['retiredCodexPackage', '/h/.claude/plugins/dhpk', false],
+    ['retiredCodexPackage', '/h/checkout/plugins/dhpk', true],
+    ['retiredCodexPackage', '/h/antigravity-cli/plugins/dhpk', true],
+    ['legacyAgyConfig', '/h/.gemini/config/plugins/dhpkevil', false],
+    ['retiredCodexPackage', '/h/.gemini/config/plugins/dhpkevil', false],
+    ['legacyAgyConfig', '/h/x.gemini/antigravity-cli/plugins/dhpk', false],
+    ['legacyAgyConfig', 'C:\\h\\.gemini\\antigravity-cli\\plugins\\dhpk', true],
+    ['retiredCodexPackage', 'C:\\checkout\\plugins\\dhpk', true],
+    ['retiredCodexPackage', 'C:\\h\\.gemini\\config\\plugins\\dhpk', false],
+  ]) {
+    assert.strictEqual(matchers[matcher].test(target), expected, `${matcher} ${target}`);
+  }
+});
+
+test('derived AGY matchers treat contract metacharacters as literal text', () => {
+  const contract = {
+    ...DEFAULT_PATH_CONTRACT,
+    canonical_relative: 'foo+/plugins/dhpk',
+    observed_agy_versions: {
+      'foo+/plugins/dhpk': '1.5.32',
+      [LEGACY]: '1.4.12',
+    },
+  };
+  const matchers = agyPathMatchers(contract);
+  assert.strictEqual(matchers.retiredCodexPackage.test('/h/foo+/plugins/dhpk'), false);
+  assert.strictEqual(matchers.retiredCodexPackage.test('/h/fooo/plugins/dhpk'), true);
+});
+
+test('an invalid AGY path contract throws its validation errors', () => {
+  assert.throws(
+    () => agyPathMatchers({ ...DEFAULT_PATH_CONTRACT, canonical_relative: '/outside/dhpk' }),
+    /AGY path contract canonical_relative must be a safe relative path/,
+  );
+});
+
+rt('a missing AGY path contract surfaces the load error and is not read at require time', (root) => {
+  fs.mkdirSync(path.join(root, 'scripts', 'lib'), { recursive: true });
+  const copied = path.join(root, 'scripts', 'lib', 'agy-path-contract.js');
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'lib', 'agy-path-contract.js'), copied);
+  const isolated = require(copied);
+  assert.throws(() => isolated.loadAgyPathContract(), /cannot load AGY path contract/);
+  assert.throws(() => isolated.agyPathMatchers(isolated.loadAgyPathContract()), /cannot load AGY path contract/);
 });
 
 // ---- install CLI suite ----
