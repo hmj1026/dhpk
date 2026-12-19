@@ -95,6 +95,32 @@ function inspectFile(section) {
   ];
 }
 
+// Repo-relative AGY installer commands. Status names `plan` first so the
+// operator can review a receipt-owned legacy install before `migrate`.
+function agyRepoCommand(action) {
+  return `node scripts/ci/install-agy-plugin.js ${action}`;
+}
+
+function agyLegacyMigrate(diag, ctx) {
+  return [
+    inspect(
+      `Preview the receipt-owned legacy AGY install with plan first. See ${docRef(DOC_SECTIONS.agy)}.`,
+      agyRepoCommand('plan'),
+    ),
+    planBoundary.remediation(
+      'update',
+      `Migrate the receipt-owned legacy AGY install to the canonical path. See ${docRef(DOC_SECTIONS.agy)}.`,
+      { command: agyRepoCommand('migrate') },
+    ),
+    verifyAgain(ctx),
+  ];
+}
+
+function legacyMigratedLink(diag, ctx) {
+  if (ctx.surfaceName === 'agy-plugin') return agyLegacyMigrate(diag, ctx);
+  return inspectFile(DOC_SECTIONS.status)(diag, ctx);
+}
+
 function docAndVerify(lead, section) {
   return (diag, ctx) => [pointToDoc(lead, section), verifyAgain(ctx)];
 }
@@ -233,7 +259,7 @@ const REMEDIATION_BY_CODE = Object.freeze({
   COLLISION: collision,
   DUPLICATE_DISCOVERY: duplicateDiscovery,
   BROKEN_LINK: inspectFile(DOC_SECTIONS.status),
-  LEGACY_MIGRATED_LINK: inspectFile(DOC_SECTIONS.status),
+  LEGACY_MIGRATED_LINK: legacyMigratedLink,
   INVALID_VERSION_PIN: inspectFile(DOC_SECTIONS.troubleshooting),
   VERSION_PIN_MISMATCH: inspectFile(DOC_SECTIONS.troubleshooting),
   INVALID_ASSET_RECEIPT: inspectFile(DOC_SECTIONS.assetReceipt),

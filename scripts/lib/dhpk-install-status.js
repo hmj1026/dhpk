@@ -23,7 +23,7 @@ const {
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
-const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
+const { AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
 const {
   addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
 } = require('./install-adapters/project-sync');
@@ -1177,9 +1177,19 @@ function inspectProjectHostSyncSurface({
   }
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
-  const hasDrift = diagnostics.some((d) => d.severity === 'drift');
+  const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
+  const hasDrift = driftDiagnostics.length > 0;
   const anyInstalled = projectInstalled || userInstalled || caches.length > 0;
-  const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT'));
+  // A current Cursor project whose only drift is the host-owned marketplace
+  // cache is not a stale project sync: `update` cannot refresh that cache.
+  const projectCurrent = Boolean(projectInstalled && project.receipt && project.receipt.valid && project.receipt.state === 'current');
+  const onlyHostOwnedCacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
+    && projectCurrent
+    && hasDrift
+    && driftDiagnostics.every((d) => d.code === 'CACHE_DRIFT' && d.scope === 'user');
+  const state = hasBlocked
+    ? 'BLOCKED'
+    : (onlyHostOwnedCacheDrift ? 'DRIFT' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT')));
 
   const remediation = boundaryBlockers.flatMap((b) => b.remediation || []);
 
