@@ -12,8 +12,13 @@ function lineMatches(line, filter) {
   return !filter || filter.includes(line.kind) || filter.includes(line.id);
 }
 
-// Dispatch lines live in the Claude SessionStart hook; other hosts never see them.
-const reachesHost = (line, host) => line.kind !== 'dispatch' || host === 'claude';
+// Line kinds reach different host surfaces; unsupported kinds are reported in dry-run plans.
+const LINE_HOSTS = {
+  agents: ['claude', 'cursor', 'agy', 'codex'],
+  kernel: ['claude', 'cursor', 'agy'],
+  dispatch: ['claude'],
+};
+const reachesHost = (line, host) => (LINE_HOSTS[line.kind] || []).includes(host);
 
 // A task list for one arm: host-supported tasks, narrowed by --tasks.
 const armTasks = (host, ids, opts) => intersect(tasksForHost(host, ids), opts.tasks);
@@ -43,9 +48,12 @@ function selectSections(selections, sections, sectionFiles) {
 
 function planArms(opts, lines, sections = [], { coverage, sectionFiles = SECTION_FILES } = {}) {
   const baselineTasks = armTasks(opts.host, TASK_IDS, opts);
-  if (opts.mode === 'calibrate') return { baselineTasks, arms: [] };
+  const unavailableLineKinds = opts.lines
+    ? Object.keys(LINE_HOSTS).filter((kind) => opts.lines.includes(kind) && !LINE_HOSTS[kind].includes(opts.host))
+    : [];
+  if (opts.mode === 'calibrate') return { baselineTasks, arms: [], unavailableLineKinds };
   if (opts.mode === 'compare') {
-    return { baselineTasks, arms: [{ id: 'compare', ref: opts.armCompare, tasks: baselineTasks }] };
+    return { baselineTasks, arms: [{ id: 'compare', ref: opts.armCompare, tasks: baselineTasks }], unavailableLineKinds };
   }
   const lineArms = (!opts.sections || opts.lines !== null) ? lines
     .filter((l) => lineMatches(l, opts.lines) && reachesHost(l, opts.host))
@@ -64,7 +72,7 @@ function planArms(opts, lines, sections = [], { coverage, sectionFiles = SECTION
   }
   const arms = [...lineArms, ...sectionArms];
   const needed = new Set(arms.flatMap((a) => a.tasks));
-  return { baselineTasks: baselineTasks.filter((t) => needed.has(t)), arms, emptySectionFiles };
+  return { baselineTasks: baselineTasks.filter((t) => needed.has(t)), arms, emptySectionFiles, unavailableLineKinds };
 }
 
 function expandCells(armId, tree, tasks, n, extra = {}) {

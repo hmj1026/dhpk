@@ -8,6 +8,7 @@ const hosts = {
   claude: require('./hosts/claude'),
   cursor: require('./hosts/cursor'),
   agy: require('./hosts/agy'),
+  codex: require('./hosts/codex'),
 };
 const { exportArm, buildLeaveOneOutArm, buildSectionArm, listLines, listSections, SECTION_FILES, resolveRef } = require('./arms');
 const { planArms, expandCells, countCells } = require('./plan');
@@ -33,7 +34,10 @@ function describeDryRun(plan, opts, diffs, coverage, log) {
   if (uncoveredLines.length) log(`coverage warning: uncovered lines ${uncoveredLines.map((a) => `${a.id} [${a.line.file}:${a.line.line}] ${a.line.text}`).join('; ')}`);
   if (uncoveredSections.length) log(`coverage warning: uncovered sections ${uncoveredSections.map((a) => `${a.id} [${a.section.file}] ${a.section.heading}`).join('; ')}`);
   for (const key of plan.emptySectionFiles || []) log(`section file ${key} has no ## section or is missing`);
-  log(`cells: ${countCells(plan, opts.n)}`);
+  const plannedCells = countCells(plan, opts.n);
+  log(`cells: ${plannedCells}`);
+  if (hosts[opts.host].requiresCellCap) log(`cell cap: ${opts.maxCells === undefined ? 'required' : opts.maxCells}; planned cells: ${plannedCells}`);
+  for (const kind of plan.unavailableLineKinds || []) log(`line kind ${kind} is not available for host ${opts.host}`);
   log(`baseline (${opts.armBase}): tasks ${plan.baselineTasks.join(',') || '-'}`);
   for (const arm of plan.arms) {
     const d = diffs[arm.id];
@@ -165,7 +169,13 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
   assertCoverageValid(ctx.coverage, baseTree);
   const sectionFiles = deps.sectionFiles || SECTION_FILES;
   const plan = planArms(opts, listLines(baseTree), listSections(baseTree, sectionFiles), { coverage: ctx.coverage, sectionFiles });
-  log(`plan: ${countCells(plan, opts.n)} cells; baseline ${opts.armBase} (${base.sha.slice(0, 12)})`);
+  const plannedCells = countCells(plan, opts.n);
+  log(`plan: ${plannedCells} cells; baseline ${opts.armBase} (${base.sha.slice(0, 12)})`);
+  if (host.requiresCellCap && (opts.maxCells === undefined || plannedCells > opts.maxCells)) {
+    const cap = opts.maxCells === undefined ? '--max-cells is required' : `--max-cells ${opts.maxCells} is below the plan`;
+    log(`cell cap rejected: ${cap}; planned cell count: ${plannedCells}; no cells started`);
+    return { exitCode: 1, plannedCells, out: outDir };
+  }
   validateArms(opts, plan, path.join(workBase, 'validate'));
   checkManifest(outDir, buildManifest(opts, plan, base.sha));
 

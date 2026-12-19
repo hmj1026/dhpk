@@ -6,6 +6,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const claude = require('../benchmarks/reachability/lib/hosts/claude');
 const cursor = require('../benchmarks/reachability/lib/hosts/cursor');
 const agy = require('../benchmarks/reachability/lib/hosts/agy');
+const codex = require('../benchmarks/reachability/lib/hosts/codex');
 const { resolvBinds, requireFile, childEnv, requireBwrap, requireSlirp, detectNodePrefix, bwrapArgs } = require('../benchmarks/reachability/lib/sandbox');
 const { buildConsumerRepo } = require('../benchmarks/reachability/lib/fixtures');
 const { git, rmrf } = require('./_lib/reachability-fixture');
@@ -16,6 +17,7 @@ const env = {
   homeDir: '/home/tester', resolv: null, linuxbrew: false,
   claudeBin: '/opt/claude/2.1.0', cursorBin: '/opt/cursor/cursor-agent', cursorAuth: '/home/tester/.config/cursor/auth.json',
   cursorData: '/home/tester/.local/share/cursor-agent', agyBin: '/opt/agy', geminiDir: '/home/tester/.gemini',
+  codexBin: '/opt/codex/bin/codex', codexAuth: '/home/tester/.codex/auth.json', codexPackage: null,
 };
 const pair = (argv, flag) => argv[argv.indexOf(flag) + 1];
 
@@ -99,11 +101,36 @@ test('cursor and agy invocations carry their model and auth binds', () => {
   assert.ok(a.argv.includes('/home/tester/.gemini/oauth_creds.json'));
 });
 
+test('codex invocation uses the mounted CLI, required flags, model and option separator', () => {
+  const m = codex.buildInvocation(cell({ model: 'gpt-6-luna', work: '/w', home: '/h' }), env);
+  const bin = '/home/tester/.codex/bin/codex';
+  const at = m.argv.lastIndexOf(bin);
+  const args = m.argv.slice(at + 1);
+  assert.ok(at > 0 && m.argv[at - 1] === '--');
+  assert.strictEqual(args[0], 'exec');
+  for (const flag of ['--json', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox']) {
+    assert.strictEqual(args.filter((arg) => arg === flag).length, 1, flag);
+  }
+  assert.strictEqual(pair(args, '-m'), 'gpt-6-luna');
+  assert.strictEqual(pair(args, '-C'), '/tmp/work');
+  assert.strictEqual(args[args.length - 2], '--');
+  assert.strictEqual(args[args.length - 1], 'PROMPT');
+  assert.ok(m.argv.some((arg, i) => arg === '--bind' && m.argv[i + 1] === '/h' && m.argv[i + 2] === env.homeDir));
+  assert.ok(!m.argv.includes(env.codexAuth), 'the host auth file is copied into the fake home, never mounted directly');
+
+  const packageEnv = { ...env, codexPackage: '/opt/codex/standalone/current' };
+  const packaged = codex.buildInvocation(cell({ model: 'gpt-6-luna', work: '/w', home: '/h' }), packageEnv);
+  assert.ok(packaged.argv.some((arg, i) => arg === '--ro-bind'
+    && packaged.argv[i + 1] === packageEnv.codexPackage
+    && packaged.argv[i + 2] === '/home/tester/.codex/packages/standalone/current'));
+  assert.ok(packaged.argv.includes('/home/tester/.codex/packages/standalone/current/bin/codex'));
+});
+
 const FORBIDDEN_DESTS = ['/run', '/var/run', '/opt', '/srv', '/media', '/mnt'];
 const bindDests = (argv) => argv.flatMap((a, i) => (['--ro-bind', '--ro-bind-try', '--bind', '--symlink'].includes(a) ? [argv[i + 2]] : []));
 
 test('bwrap argv: clearenv, namespaces, no whole-root bind, no /run or /opt-style mounts', () => {
-  for (const host of [claude, cursor, agy]) {
+  for (const host of [claude, cursor, agy, codex]) {
     const { argv } = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
     for (const flag of ['--clearenv', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-net', '--new-session', '--die-with-parent', '--proc']) {
       assert.ok(argv.includes(flag), `${host.id} ${flag}`);
@@ -120,7 +147,7 @@ test('bwrap argv: clearenv, namespaces, no whole-root bind, no /run or /opt-styl
 
 test('bwrap argv: only allowlisted variables are set, plus the host flag', () => {
   const allowed = new Set(['HOME', 'PATH', 'LANG', 'TERM', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC']);
-  for (const host of [claude, cursor, agy]) {
+  for (const host of [claude, cursor, agy, codex]) {
     const { argv } = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
     const keys = argv.flatMap((a, i) => (a === '--setenv' ? [argv[i + 1]] : []));
     assert.ok(keys.includes('HOME') && keys.includes('PATH'));
@@ -128,6 +155,9 @@ test('bwrap argv: only allowlisted variables are set, plus the host flag', () =>
   }
   const c = claude.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
   assert.ok(c.argv.join(' ').includes('--setenv CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC 1'));
+  const x = codex.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
+  const codexKeys = x.argv.flatMap((a, i) => (a === '--setenv' ? [x.argv[i + 1]] : []));
+  assert.deepStrictEqual(codexKeys.sort(), ['HOME', 'LANG', 'PATH', 'TERM']);
 });
 
 test('childEnv keeps only the allowlist from the coordinator environment', () => {
@@ -141,6 +171,10 @@ test('linuxbrew is bound only when a required binary resolves under it', () => {
   assert.ok(!claude.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), brew).argv.includes('/home/linuxbrew'));
   const needed = { ...brew, claudeBin: '/home/linuxbrew/.linuxbrew/bin/claude' };
   assert.ok(claude.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), needed).argv.includes('/home/linuxbrew'));
+  const codexBinary = { ...brew, codexBin: '/home/linuxbrew/.linuxbrew/bin/codex' };
+  assert.ok(codex.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), codexBinary).argv.includes('/home/linuxbrew'));
+  const codexPackage = { ...brew, codexPackage: '/home/linuxbrew/.linuxbrew/share/codex' };
+  assert.ok(codex.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), codexPackage).argv.includes('/home/linuxbrew'));
 });
 
 test('preflight requires bwrap', () => {
