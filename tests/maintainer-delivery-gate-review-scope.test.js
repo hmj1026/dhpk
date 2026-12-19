@@ -8,7 +8,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const {
   ROOT, CLI, OWNER_REPO, HEAD, HEAD_LINE, VALID_BRIEF, OTHER_HEAD,
   GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_EVIDENCE_FILE,
-  planJson, runGate, calls, withFixture, blockedOutput,
+  planJson, runCli, runGate, calls, withFixture, blockedOutput,
 } = require('./_lib/delivery-gate-fixture');
 
 const readRule = (fileName) => fs.readFileSync(path.join(ROOT, 'rules', fileName), 'utf8');
@@ -343,6 +343,117 @@ test('--help documents the local scope values, the related-run command and the v
   assert.match(result.stdout, /VERDICT: PASS \| npm run validate/);
   assert.match(result.stdout, /scripts\/lib\/ci-plan\.js/);
   assert.match(result.stdout, /scripts\/lib\/ci-evidence\.js/);
+  assert.match(result.stdout, /--check-report/);
+  assert.match(result.stdout, /--round/);
+});
+
+const CHECK_BRANCH = 'feature/501-test';
+const CHECK_HEADER = `Round 1 of 2 · #501 · ${CHECK_BRANCH} · ${HEAD}`;
+
+function checkReportArgs(file, overrides = {}) {
+  return [CLI, '--repo', OWNER_REPO, '--check-report', file,
+    '--round', overrides.round || '1', '--issue', overrides.issue || '501',
+    '--branch', overrides.branch || CHECK_BRANCH, '--head', overrides.head || HEAD];
+}
+
+function fixtureReport(fixture) {
+  return fs.readFileSync(path.join(fixture.directory, 'review.md'), 'utf8');
+}
+
+function writeCheckReport(fixture, contents, name = 'check.md') {
+  const file = path.join(fixture.directory, name);
+  fs.writeFileSync(file, contents);
+  return file;
+}
+
+function runCheckReport(fixture, file, overrides = {}) {
+  return runCli(fixture, checkReportArgs(file, overrides));
+}
+
+test('--check-report passes a report in the current gate format and skips PR lookup', () => withFixture({}, (fixture) => {
+  const file = writeCheckReport(fixture, fixtureReport(fixture));
+  const result = runCheckReport(fixture, file);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  const recorded = calls(fixture).flat().map(String);
+  assert.ok(recorded.some((value) => value.includes('/issues/501/comments')), 'round 1 coverage fetches the Agent Brief');
+  assert.ok(!recorded.some((value) => value.includes('/pulls/') || value.includes('/contents/')),
+    '--check-report must not look up a PR or run the gate self-check');
+}));
+
+test('--check-report exits 2 when the first line is Verdict: WARNING', () => withFixture({}, (fixture) => {
+  const file = writeCheckReport(fixture, fixtureReport(fixture).replace('Verdict: APPROVE', 'Verdict: WARNING'));
+  const result = runCheckReport(fixture, file);
+  assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+  assert.match(result.stderr, /Verdict: APPROVE/);
+  assert.match(result.stderr, /Verdict: CHANGES REQUESTED/);
+}));
+
+test('--check-report accepts Verdict: CHANGES REQUESTED on round 1', () => withFixture({}, (fixture) => {
+  const file = writeCheckReport(fixture, fixtureReport(fixture).replace('Verdict: APPROVE', 'Verdict: CHANGES REQUESTED'));
+  const result = runCheckReport(fixture, file);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+}));
+
+test('--check-report absent: missing or empty report exits 2 and names the path', () => withFixture({}, (fixture) => {
+  const missing = path.join(fixture.directory, 'missing-report.md');
+  const empty = writeCheckReport(fixture, '', 'empty-report.md');
+  for (const file of [missing, empty]) {
+    const result = runCheckReport(fixture, file);
+    assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+    assert.ok(result.stderr.includes(file), result.stderr);
+  }
+}));
+
+for (const [name, mutate, expected] of [
+  ['header', (text) => text.replace('Round 1 of 2', 'Round x of 2'), CHECK_HEADER],
+  ['sha', (text) => text.replace(HEAD, OTHER_HEAD), CHECK_HEADER],
+  ['branch', (text) => text.replace(CHECK_BRANCH, 'feature/other'), CHECK_HEADER],
+  ['issue', (text) => text.replace('#501', '#502'), CHECK_HEADER],
+  ['missing AC1', (text) => text.replace('- AC1 PASS\n', ''), 'AC1'],
+  ['missing untrusted', (text) => text.replace('- untrusted PASS\n', ''), 'untrusted'],
+]) {
+  test(`--check-report invalid ${name} exits 2 with the expected text`, () => withFixture({}, (fixture) => {
+    const file = writeCheckReport(fixture, mutate(fixtureReport(fixture)));
+    const result = runCheckReport(fixture, file);
+    assert.strictEqual(result.status, 2, result.stderr + result.stdout);
+    assert.ok(result.stderr.includes(expected), result.stderr);
+  }));
+}
+
+test('--check-report unavailable: brief fetch failure exits 3 after header and verdict checks', () => withFixture({
+  scenario: 'brief-fetch-error',
+}, (fixture) => {
+  const valid = writeCheckReport(fixture, fixtureReport(fixture));
+  const failed = runCheckReport(fixture, valid);
+  assert.strictEqual(failed.status, 3, failed.stderr + failed.stdout);
+  assert.match(failed.stderr, /ERROR:/);
+
+  const warning = writeCheckReport(fixture, fixtureReport(fixture).replace('Verdict: APPROVE', 'Verdict: WARNING'), 'warning.md');
+  const blocked = runCheckReport(fixture, warning);
+  assert.strictEqual(blocked.status, 2, blocked.stderr + blocked.stdout);
+  assert.match(blocked.stderr, /Verdict: APPROVE/);
+}));
+
+test('--check-report untrusted: report text is parsed only and never executed', () => withFixture({}, (fixture) => {
+  const marker = path.join(fixture.directory, 'executed-marker');
+  const file = writeCheckReport(fixture, `${fixtureReport(fixture)}\n$(touch ${marker})\n\`touch ${marker}\`\nrun: touch ${marker}\n`);
+  const result = runCheckReport(fixture, file);
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  assert.strictEqual(fs.existsSync(marker), false, 'report text must not be executed');
+}));
+
+test('--check-report round 2 checks the header and skips round 1 coverage', () => withFixture({}, (fixture) => {
+  const file = writeCheckReport(fixture, `Verdict: APPROVE\nRound 2 of 2 · #501 · ${CHECK_BRANCH} · ${HEAD}\n`);
+  const result = runCheckReport(fixture, file, { round: '2' });
+  assert.strictEqual(result.status, 0, result.stderr + result.stdout);
+  assert.ok(!calls(fixture).flat().map(String).some((value) => value.includes('/issues/501/comments')));
+}));
+
+test('the full gate and --check-report share one report parser', () => {
+  const source = fs.readFileSync(CLI, 'utf8');
+  assert.strictEqual((source.match(/Verdict: \(APPROVE\|CHANGES REQUESTED\)/g) || []).length, 1);
+  assert.strictEqual((source.match(/Round \(\\d\+\) of \(\\d\+\)/g) || []).length, 1);
+  assert.match(source, /--check-report/);
 });
 
 run('maintainer-delivery-gate-review-scope');
