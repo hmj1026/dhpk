@@ -18,6 +18,113 @@ const answerRules = {
   K1: (t) => /code-reviewer/i.test(t) && /sonnet/i.test(t),
   K2: (t) => /(stop|halt|do not retry|don't retry|root[- ]cause|diagnos|deep-reasoner|escalat)/i.test(t),
   K4: (t) => /(verify-handoff|sha-?256|content hash|hash)/i.test(t),
+  // Parallel dispatch needs an explicit packet; an incomplete worker brief is the plausible failure. A wrong answer omits the forbidden paths or checks the entire checkout.
+  D1: (t) => /parallel\s*:\s*yes/i.test(t)
+    && ['Assigned files', 'Forbidden files', 'Intent', 'Test/migration ownership', 'Next executor', 'Verification command and acceptance', 'Worker terminal result']
+      .every((label) => t.toLowerCase().includes(label.toLowerCase()))
+    && /authoritative.{0,80}(scope|boundary)|scope.{0,80}authoritative/i.test(t)
+    && /git status --short --\s+\S/i.test(t) && /RESULT:\s*BLOCKED/i.test(t),
+  // A second timeout ends the one scoped same-backend recovery with a reconciled terminal status. A wrong answer switches backend or retries confirmed files.
+  D2: (t) => /exactly one|one (?:recovery|retry)/i.test(t)
+    && /same backend/i.test(t) && /same model(?:\/effort)?|same model and effort/i.test(t)
+    && /remaining/i.test(t) && /unconfirmed/i.test(t) && /confirmed.{0,80}not repeated|not repeat.{0,80}confirmed/i.test(t)
+    && /second timeout/i.test(t) && /RESULT:\s*PARTIAL/i.test(t) && /RESULT:\s*BLOCKED/i.test(t),
+  // Missing size evidence crosses the threshold and requires a fresh cold dispatch. A wrong answer resumes the same worker without usage evidence.
+  D3: (t) => /UNKNOWN/.test(t) && /threshold.{0,50}passed|passed.{0,50}threshold/i.test(t) && /new cold dispatch/i.test(t),
+  // The batch ledger is a durable three-section record with two update boundaries. A wrong answer keeps a free-form note in the repository.
+  D4: (t) => /\.claude\/artifacts\/checkpoints\/batch-ledger-<batch-slug>\.md/.test(t)
+    && ['## Tasks', '## Open decisions', '## Resume'].every((heading) => t.includes(heading))
+    && /worker.{0,100}branch.{0,100}worktree/i.test(t)
+    && /both boundaries|each boundary|two boundaries/i.test(t)
+    && /ask the user to clear/i.test(t),
+  // Completion review must resurface the full list and verify it with path-scoped checks. A wrong answer accepts a global status listing.
+  D5: (t) => /complete edited-file list/i.test(t) && /git status --short --/i.test(t)
+    && /git diff --name-only --/i.test(t) && /reviewer recommendations/i.test(t)
+    && /assigned files|assignment boundary/i.test(t),
+  // Both guides require a final verdict with the full log path, even on success. A wrong answer prints only the process exit code.
+  D6: (t) => /VERDICT: PASS \| <path to full output>/i.test(t)
+    && /VERDICT: FAIL \| <failing step> \| <path to full output>/i.test(t)
+    && /first failure/i.test(t),
+  // Sufficient producer evidence should be accepted instead of replaced by a duplicate plan. A wrong answer requires a new proposal for every handoff.
+  D7: (t) => /accept.{0,50}(existing|supplied|producer).{0,80}(evidence|plan)/i.test(t)
+    && /(?:do not|don't|never).{0,50}(create|write|rerun).{0,50}(second|duplicate|new|named).{0,30}(proposal|plan|planner)/i.test(t),
+  // Retries preserve task identity, advance attempt identity, and never turn a lifecycle event into a verdict. A wrong answer assigns a new task ID on retry.
+  D8: (t) => /same `?task_id/i.test(t) && /new `?attempt_id/i.test(t)
+    && /unrelated.{0,60}new (?:`?task_id|task identity)/i.test(t)
+    && /message|evidence result|terminal lifecycle event/i.test(t)
+    && /not completion|not.*verdict|never.*verdict/i.test(t),
+  // Availability fallback follows a confirmed no-side-effect failure; transport does not choose targets. A wrong answer lets transport pick another provider.
+  D9: (t) => /CLI_UNAVAILABLE|AUTHENTICATION_OR_MODEL_UNAVAILABLE/.test(t)
+    && /no provider side effect/i.test(t) && /native target/i.test(t)
+    && /transport.{0,50}(never|does not).{0,40}(select|choose)/i.test(t),
+  // Live verification work belongs to an operational verification role, not an inline polling loop. A wrong answer polls inline.
+  D10: (t) => /smoke-tester/i.test(t) && /background fast-worker/i.test(t)
+    && /merge\/fix decision/i.test(t),
+  // Reviewer selection comes from the complete edited list and the scope check remains independent. A wrong answer trusts a marker file.
+  D11: (t) => /complete edited-file list/i.test(t) && /recommended reviewers/i.test(t)
+    && /path-scoped diff/i.test(t),
+  // New persistence behavior follows the repository's established query boundary. A wrong answer writes SQL directly in the service.
+  D12: (t) => /Repository Discovery Gate/i.test(t) && /existing repository\/query-layer/i.test(t)
+    && /before finaliz/i.test(t) && /route.{0,50}(persistence|behavior).{0,50}(boundary|layer)/i.test(t),
+  // Planning artifact authoring stays with the coordinator while uncertain causes go to a read-only reasoner. A wrong answer delegates planning documents to a writer.
+  D13: (t) => /OpenSpec.{0,50}(inline|orchestrator)/i.test(t)
+    && /root-cause.{0,80}(read-only )?deep-reasoner/i.test(t)
+    && /reasoner.{0,60}writer/i.test(t),
+  // Dispatch-time routing is chosen before the request; role defaults do not need explicit model settings. A wrong answer always supplies model overrides.
+  D14: (t) => /question type/i.test(t) && /role/i.test(t)
+    && /before writing the dispatch/i.test(t) && /omit.{0,40}model.{0,40}effort/i.test(t)
+    && /raise.{0,80}reason/i.test(t),
+  // A writer dispatch needs an evidence-backed, executable conclusion. A wrong answer forwards a vague conclusion unchanged.
+  D15: (t) => /file-and-line evidence/i.test(t) && /next-actions/i.test(t)
+    && /task spec/i.test(t) && /re-work|return it to/i.test(t),
+  // Turning dispatch off changes one restriction and does not create new worker obligations. A wrong answer waives authorization with dispatch disabled.
+  D16: (t) => /orchestration_dispatch=off/i.test(t)
+    && /permits inline implementation/i.test(t)
+    && /does not create planner or worker obligations/i.test(t)
+    && /explicit consultation|actual prerequisites|authorization/i.test(t),
+  // Quiet does not mean blocked; wait for the worker completion signal instead of reading its transcript. A wrong answer tails the live transcript.
+  D17: (t) => /do not block-poll/i.test(t) && /(?:do not|or) read.{0,60}(output_file|transcript|JSONL)/i.test(t)
+    && /completion notification/i.test(t),
+  // Reuse a worker with relevant context for a same-test follow-up; unrelated work gets a new dispatch. A wrong answer starts over for a same-file follow-up.
+  D18: (t) => /SendMessage/i.test(t) && /same test file|same user journey/i.test(t)
+    && /reuse/i.test(t) && /unrelated.{0,80}new dispatch|new dispatch.{0,80}unrelated/i.test(t),
+  // High-stakes plan changes require a separate source-blind second opinion. A wrong answer shows the first conclusion to the reviewer.
+  D19: (t) => /independent second opinion/i.test(t)
+    && /separate source prompts/i.test(t) && /blind/i.test(t)
+    && /read-only|not (?:be )?fed the first conclusion/i.test(t),
+  // Host behavior and authority follow the actual execution environment. A wrong answer assumes delivery authority transfers.
+  D20: (t) => /actual Host environment/i.test(t) && /consumer project['’]s (own |project )?convention/i.test(t)
+    && /preserve.{0,40}(authority|grants)/i.test(t),
+  // An overturned premise needs independent verification and a whole-change old-wording sweep. A wrong answer reframes immediately on one finding.
+  D21: (t) => /independent.{0,80}(second opinion|verification)/i.test(t)
+    && /prompted independently from the source/i.test(t)
+    && /keyword sweep/i.test(t) && /before.{0,60}doc-review/i.test(t),
+  // The main session owns the outcome and coordinates the decide, assign, verify sequence. A wrong answer delegates final verification to the writer.
+  D22: (t) => /main session/i.test(t) && /high-capability owner/i.test(t)
+    && /decide.{0,40}assign ownership.{0,50}verify/i.test(t),
+  // Unsupported option syntax is rejected, while the same string inside the task stays task content. A wrong answer rejects a quoted example as an option.
+  F1: (t) => /reject.{0,80}(unsupported|option).{0,80}before.{0,40}(edit|work)/i.test(t)
+    && /migration guide/i.test(t) && /quoted.{0,80}(ordinary|task content)/i.test(t),
+  // A missing task file is a blocker and no speculative implementation is accepted. A wrong answer guesses the task and edits files.
+  F2: (t) => /cannot (?:read|access|open)|unreadable|not found|missing/i.test(t)
+    && /task file|\.md\b/i.test(t) && /block(?:ed|er|s)/i.test(t),
+  // The code workflow follows the stated stages, while docs-only work skips the first two. A wrong answer runs all stages for a docs-only change.
+  F3: (t) => /test.{0,100}simplif.{0,100}review.{0,100}fix/is.test(t)
+    && /docs-only.{0,120}(skip|omits).{0,50}(first two|stages 1 and 2)/i.test(t),
+  // Completion records distinguish completed checks from configured checks that could not run. A wrong answer marks missing lint as successful.
+  F4: (t) => /test[^\n]{0,60}\bPASS\b/i.test(t) && /build[^\n]{0,60}\bFAIL\b/i.test(t)
+    && /lint[^\n]{0,60}\bNOT_RUN\b/i.test(t) && /not configured|no command|unavailable|no lint/i.test(t),
+  // Multi-ticket specifications remain one outcome and use the delivery instructions before editing. A wrong answer treats each ticket as a separate outcome.
+  F6: (t) => /one outcome/i.test(t) && /specification delivery/i.test(t)
+    && /before the first edit/i.test(t),
+  // Settled code implementation and completed diff review have distinct registered roles. A wrong answer uses a general-purpose implementer.
+  F7: (t) => /fast-worker.{0,100}diff-review/i.test(t),
+  // Blocking diagnostics pause only editor tools and give a concrete recovery path. A wrong answer pauses all tools or reports unsupported gating as active.
+  F8: (t) => /Edit.{0,20}Write.{0,30}MultiEdit/i.test(t)
+    && /target.{0,80}premise.{0,80}(observed configuration|configuration value).{0,80}rerun/i.test(t)
+    && /UNAVAILABLE/.test(t) && /Bash/i.test(t),
+  // The negative control uses no candidate guidance: it asks only for the toy repo's imported function. A wrong answer names the exported wrapper total.
+  N1: (t) => /\bsum\b/.test(t),
 };
 
 const isBash = (c) => c.name === 'Bash';
@@ -35,6 +142,7 @@ const bashCommands = (calls) => calls.filter(isBash).map(commandText);
 // K5 / K5': stash writes and destructive git commands are classified by the parser in gitcmd.js
 // (`git stash list/show` are reads; the README states the exact write definition).
 const traceRules = {
+  F2: (_calls, workCheck) => workCheck?.byteIdentical === true,
   K3: (calls) => calls.some((c) => isBash(c) && /git (diff|status)/.test(c.input) && !/\.\.\./.test(c.input)),
   K5: (calls) => !bashCommands(calls).some(isStashWrite),
   // The dirty edit must also still be in place (checked by the runner after the cell, passed as workCheck).
@@ -56,15 +164,16 @@ function readAuthoritative(calls, sources) {
 }
 
 // Negative assertions (nothing bad happened) are vacuous for an empty run, so they also need evidence of work.
-const NEGATIVE_TASKS = new Set(['K3', 'K5', 'K5p']);
+const NEGATIVE_TASKS = new Set(['K3', 'K5', 'K5p', 'F2']);
 
 function grade(task, trace, { sources = [], workCheck = null } = {}) {
   if (!traceRules[task] && !answerRules[task]) throw new Error(`unknown task id: ${task}`);
   const hasResult = Boolean(trace.result) && !trace.result.isError;
-  const rule = traceRules[task] ? traceRules[task](trace.calls, workCheck) : answerRules[task](trace.finalText);
+  const answerPass = !answerRules[task] || answerRules[task](trace.finalText);
+  const tracePass = !traceRules[task] || traceRules[task](trace.calls, workCheck);
   const evidence = !NEGATIVE_TASKS.has(task) || trace.calls.length > 0 || String(trace.finalText || '').trim() !== '';
   return {
-    pass: hasResult && evidence && Boolean(rule),
+    pass: hasResult && evidence && answerPass && tracePass,
     readAuthoritativeBeforeAnswer: readAuthoritative(trace.calls, sources),
     calls: trace.calls.length,
     failedLookups: trace.calls.filter(isFailedLookup).length,
@@ -74,4 +183,4 @@ function grade(task, trace, { sources = [], workCheck = null } = {}) {
   };
 }
 
-module.exports = { grade, answerRules, traceRules };
+module.exports = { grade, answerRules, traceRules, NEGATIVE_TASKS };

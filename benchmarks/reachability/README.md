@@ -104,6 +104,18 @@ retried). `--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a ru
 is never mixed across runs. A cell that throws is recorded as a failed (infrastructure) cell instead of aborting the run, and every
 planned leave-one-out arm must build before the first cell runs.
 
+## Section calibration
+
+`section-coverage.json` maps headings to `SECTION_TASKS` and exact rule anchors
+or explains why a section is untested. Dry runs and reports show
+`blocks N, anchored M` so partial coverage stays visible. Before running any
+section arm, substitute the full list of IDs (including N1) and require exit 0
+from the following calibration.
+
+```sh
+node benchmarks/reachability/run.js --mode calibrate --host claude --model haiku --tasks <comma-separated SECTION_TASKS ids> --n 3
+```
+
 ## Credentials and sensitive output
 
 - Per-run work roots (fake home with the credential copy, work tree) live in a `0700` directory under the OS temp dir named

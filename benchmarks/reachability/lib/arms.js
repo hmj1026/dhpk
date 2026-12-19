@@ -12,7 +12,7 @@ const { execFileSync } = require('node:child_process');
 const LEAKAGE_PATHS = [
   'benchmarks/reachability',
   'tests/reachability-*.test.js',
-  'tests/_lib/reachability-fixture.js',
+  'tests/_lib/reachability-*.js',
   'changelog.d/*reachability-eval*.md',
 ];
 

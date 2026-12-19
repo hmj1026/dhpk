@@ -60,6 +60,8 @@ test('package manifests and inventories do not list the benchmark', () => {
 test('the arm leakage guard names the benchmark directory', () => {
   const { LEAKAGE_PATHS } = require('../benchmarks/reachability/lib/arms');
   assert.ok(LEAKAGE_PATHS.includes(NEEDLE));
+  assert.ok(LEAKAGE_PATHS.includes('tests/_lib/reachability-*.js'));
+  assert.ok(LEAKAGE_PATHS.includes('changelog.d/*reachability-eval*.md'));
 });
 
 run('reachability-packaging');
