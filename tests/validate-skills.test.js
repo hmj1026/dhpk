@@ -10,10 +10,12 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
+const LIST = 'scripts/ci/skill-size-allowlist.json';
 
 function makeTempRepo() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-validate-skills-'));
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(tmp, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, LIST), '{}');
   return tmp;
 }
 
@@ -249,6 +251,59 @@ test('directory identity keys use the shared nested metadata schema', () => {
     const invalid = runValidator(tmp);
     assert.strictEqual(invalid.status, 1);
     assert.match(invalid.out, /skills\/fixture\/SKILL\.md.*metadata\.dhpk-typo/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+const key = 'skills/demo/SKILL.md';
+const listed = bytes => ({ [key]: { bytes, reason: 'fixture' } });
+
+for (const [label, size, list, expected] of [
+  ['exact ceiling', 8192, {}],
+  ['recorded size', 8193, listed(8193)],
+  ['oversize', 8193, {}, '8193 bytes exceeds the 8192-byte ceiling'],
+  ['growth', 8194, listed(8193), 'grew from 8193 to 8194 bytes'],
+  ['shrink', 8193, listed(8194), 'lower bytes to 8193 in ' + LIST],
+  ['obsolete', 8192, listed(8194), 'delete the entry'],
+  ['missing skill', 1, { 'gone/SKILL.md': listed(8193)[key] }, 'gone/SKILL.md'],
+  ['missing reason', 1, { [key]: { bytes: 1 } }, key + ' — invalid'],
+  ['blank reason', 1, { [key]: { bytes: 1, reason: ' ' } }, key + ' — invalid'],
+  ['zero', 1, listed(0), key + ' — invalid'],
+  ['fraction', 1, listed(1.5), key + ' — invalid'],
+  ['null entry', 1, { [key]: null }, key + ' — invalid'],
+  ['absolute', 1, { '/outside': {} }, '/outside — invalid path'],
+  ['traversal', 1, { '../outside': {} }, '../outside — invalid path'],
+  ['array', 1, [], LIST],
+  ['invalid JSON', 1, '{', LIST],
+  ['missing list', 1, undefined, LIST],
+]) {
+  test('skill size: ' + label, () => {
+    const tmp = makeTempRepo();
+    try {
+      writeSkill(tmp, 'demo', size === 1 ? 'x' : '測'.padEnd(size - 2, 'x'));
+      if (list === undefined) fs.unlinkSync(path.join(tmp, LIST));
+      else fs.writeFileSync(path.join(tmp, LIST), typeof list === 'string' ? list : JSON.stringify(list));
+      const { status, out } = runValidator(tmp);
+      assert.strictEqual(status, expected ? 1 : 0, out);
+      if (expected) assert.ok(out.includes(expected), out);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+}
+
+test('size counts real files once and reports broken links', () => {
+  const tmp = makeTempRepo();
+  try {
+    writeSkill(tmp, 'demo', 'x'.repeat(8193));
+    fs.mkdirSync(path.join(tmp, 'modules/alias'), { recursive: true });
+    fs.symlinkSync(path.join(tmp, key), path.join(tmp, 'modules/alias/SKILL.md'));
+    fs.symlinkSync('missing', path.join(tmp, 'modules/broken'));
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.strictEqual(out.split('exceeds the').length, 2, out);
+    assert.ok(out.includes(key) && out.includes('modules/broken'), out);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

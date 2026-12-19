@@ -1,0 +1,22 @@
+{
+  "skills/change-verdict/SKILL.md": {
+    "bytes": 9373,
+    "reason": "Grandfathered over the 8192-byte ceiling by #2121. Trim or split into references/ before deleting this entry."
+  },
+  "skills/flow-drive/SKILL.md": {
+    "bytes": 10244,
+    "reason": "Grandfathered over the 8192-byte ceiling by #2121. Trim or split into references/ before deleting this entry."
+  },
+  "skills/flow-guide/SKILL.md": {
+    "bytes": 8856,
+    "reason": "Grandfathered over the 8192-byte ceiling by #2121. Trim or split into references/ before deleting this entry."
+  },
+  "skills/git-smart-commit/SKILL.md": {
+    "bytes": 9835,
+    "reason": "Grandfathered over the 8192-byte ceiling by #2121. Trim or split into references/ before deleting this entry."
+  },
+  "skills/openspec-artifact-guard/SKILL.md": {
+    "bytes": 9180,
+    "reason": "Grandfathered over the 8192-byte ceiling by #2121. Trim or split into references/ before deleting this entry."
+  }
+}
