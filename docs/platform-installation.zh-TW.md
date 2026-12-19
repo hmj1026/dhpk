@@ -22,7 +22,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 
 | Surface | 安裝 | 更新／移除 | 驗證 | 支援邊界 |
 |---|---|---|---|---|
-| Claude Code 預設（Repository Marketplace） | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`（checkout：`bash scripts/install.sh`） | `/plugin marketplace update dhpk`，再 `/reload-plugins`；移除用 `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`；`dhpk-install claude status --strict` | 結構檢查可通過；consumer discovery 在實際觀察前維持 `NOT_RUN` |
+| Claude Code 預設（Repository Marketplace） | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`（checkout：`bash scripts/install.sh`） | Session 內：`/plugin marketplace update dhpk`，再 `/reload-plugins`。終端機途徑（需要 `claude` 執行檔）：`claude plugin marketplace update dhpk`，再 `claude plugin update dhpk@dhpk`，然後重新啟動 Claude Code；`/reload-plugins` 適用於 session 內途徑。移除用 `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`；`dhpk-install claude status --strict` | 結構檢查可通過；consumer discovery 在實際觀察前維持 `NOT_RUN` |
 | Claude Code 技術棧模組 | `/plugin install dhpk-stacks@dhpk`（需要 `dhpk`） | 同上；`modules` 在此 plugin 的設定 | Fresh-session `/dhpk:harness-setup --show` | 只含技術棧 skill 與模組；`modules` 選取前沒有任何模組啟用 |
 | Claude Code Directory Plugin（`dhpk-lite`，純指引） | 未上架官方 Claude Plugin Directory（`NOT_PUBLISHED`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`（套件來源：`dist/claude-directory/package`）；與 Full Plugin `dhpk` 互斥 | 安裝 `dhpk@dhpk` 前先透過 `/plugin uninstall dhpk-lite` 停用／移除 `dhpk-lite` | Fresh-session `/dhpk-lite:flow-drive` | 純指引（`/dhpk-lite:<skill>`）；隨附套件內的每個 catalog skill（其中 6 個透過 `mode: manual` 的 Manual Procedure 執行）及其 agents；不含 hooks、scripts、`userConfig`、`agents/INDEX.md` 與外部 CLI agents |
 | Codex project-local sync | checkout：`bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` 或 `dhpk-install codex-sync install --project-root <dir>`（資料來源：`DHPK_INSTALLER_ROOT`，絕不用 `CLAUDE_PLUGIN_ROOT`）。sync 需使用 repository checkout；已安裝的 Claude plugin 不含 `codex/` | `--update`、`--migrate`、`--uninstall`（或 `dhpk-install codex-sync update\|uninstall --project-root <dir>`）；`--force` 只繞過 project-root heuristic | `.codex/.dhpk-installed.json` schema-v3、`.agents/skills/` 直接探索、`$dhpk-<name>` / `$change-verdict` discovery、`dhpk-install codex-sync status` | Supported Codex path 與 canonical daily-use route；安裝不等於 runtime callable |
@@ -33,7 +33,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Cursor Plugin | 從 GitHub Release 下載 `dhpk-cursor-<version>.tar.gz`，或執行 `bin/dhpk distribution build cursor-plugin`；複製到 `~/.cursor/plugins/local/dhpk-cursor`，並另安裝 `dhpk-agent` 供 shared portable skills 使用 | Cursor refresh/update/remove；只 rollback Cursor-owned files；shared Agent package 另行更新 | `.cursor-plugin/plugin.json`、rules、agents、commands、hooks、variables、shared-skill IDs | native components 需 Cursor evidence；shared portable skills 由 `dhpk-agent` 單獨擁有；缺口為 `SKIP_INCOMPATIBLE` |
 | Cursor project-local sync | checkout：`bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` 或 `dhpk-install cursor install --project-root <dir>`（資料來源：`DHPK_INSTALLER_ROOT`，絕不用 `CLAUDE_PLUGIN_ROOT`）。sync 需使用 repository checkout；已安裝的 Claude plugin 不含 `cursor/` | `--update`、`--migrate`、`--uninstall`（或 `dhpk-install cursor update\|uninstall --project-root <dir>`）；`--force` 只繞過 project-root heuristic | `.cursor/.dhpk-installed.json` schema-v3、`.mdc` rules、managed entries、`dhpk-install cursor status` | Supported Cursor project-local path；native hooks 不在 v1；安裝不等於 runtime callable |
 | Cursor CLI launch-scoped probe | 登入後執行 `cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package>` | CLI 沒有 persistent install；更新 source package 或 local symlink 後重開 session | `cursor-agent --version`、`cursor-agent status` 與 read-only `--mode ask` probe | Experimental/conditional：CLI help 有此 flag，但官方 CLI 文件尚未建立 plugin component discovery；release probe 使用隔離的 shared-network bubblewrap namespace，不得 unrestricted 執行 |
-| AGY native plugin | 從 GitHub Release 下載 `dhpk-agy-<version>.tar.gz`，或執行 `bin/dhpk distribution build agy-plugin`，再由 receipt-owned installer 安裝至 inventory-owned canonical path `~/.gemini/config/plugins/dhpk/` | `install-agy-plugin.js update`、明確的 `migrate`、`uninstall` 或 `rollback`；foreign files 保留，collision fail closed | AGY package validator；`agy plugins list` 只列 import；隔離 HOME 的 `agy agents` 才是 native load；`dhpk-install agy-plugin status`；以及 optional bounded Subagent probe | Package tier 為 `supported`；runtime evidence 為 Experimental，因 package/discovery 與 runtime 分開；缺少 `agy` 為 `UNAVAILABLE` |
+| AGY native plugin | 從 GitHub Release 下載 `dhpk-agy-<version>.tar.gz`，或執行 `bin/dhpk distribution build agy-plugin`，再由 receipt-owned installer 安裝至 inventory-owned canonical path `~/.gemini/config/plugins/dhpk/` | canonical path 使用 `install-agy-plugin.js update`；legacy receipt-owned 安裝則以 `migrate` 取代 `update`。亦可 `uninstall` 或 `rollback`。省略 `--source` 時，installer 會退回 `dist/on-demand/dhpk-agy`；若該目錄不存在，先以 `bin/dhpk distribution build agy-plugin` 建置。過期的本機建置可能裝到較舊版本。foreign files 保留，collision fail closed | AGY package validator；`agy plugins list` 只列 import；隔離 HOME 的 `agy agents` 才是 native load；`dhpk-install agy-plugin status`；以及 optional bounded Subagent probe | Package tier 為 `supported`；runtime evidence 為 Experimental，因 package/discovery 與 runtime 分開；缺少 `agy` 為 `UNAVAILABLE` |
 
 <a id="cross-host-installation-matrix"></a>
 
@@ -434,7 +434,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `VERSION_DRIFT`、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `UNMET_SKILL_DEPENDENCY`（Cursor） | 指名的 Cursor 項目刻意不在預設 `common` 選取內。下次 Cursor install/update 加入每個列出的 `--skill <stable-id>` 即可選用並保留既有 overlay，然後重新執行 status |
-| `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：以已建置的套件執行 `install-agy-plugin.js update`；其他 surface：上方矩陣 |
+| `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：canonical path 以已建置套件執行 `install-agy-plugin.js update`；legacy receipt-owned 安裝則以 `migrate` 取代 `update`。省略 `--source` 時，installer 會退回 `dist/on-demand/dhpk-agy`；若該目錄不存在，先以 `bin/dhpk distribution build agy-plugin` 建置。其他 surface：上方矩陣 |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` 會逐一列出各路徑的 採用（adoption）指引；status 不會覆寫 |
 | `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-sync`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Codex（`codex-native` 與專案 receipt 並存）：三步驟預覽（`codex plugin remove dhpk@dhpk`、開啟新的 Codex session，再執行 `dhpk-install codex-sync update --migrate --yes --project-root <dir>`）；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
@@ -667,7 +667,10 @@ Codex 直接從 `.agents/skills` 探索 project skill
 （[ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)）。`--update`
 會退役先前安裝留下、未變更且由 receipt 擁有的 `.codex/skills/<name>` link 或副本；
 在 source checkout 中，若 `.agents/skills` 需要 `npm run sync:local-skills`，
-會回報 `COMPATIBILITY_PROJECTION_STALE` 並保留該副本：
+會回報 `COMPATIBILITY_PROJECTION_STALE` 並保留該副本。
+`dhpk-install codex-sync status` 不會回報 `COMPATIBILITY_PROJECTION_STALE`；
+該警告出現在 `--update`（含 `--dry-run`），當 source checkout 需要
+`npm run sync:local-skills`：
 
 ```bash
 bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --copy
@@ -1409,7 +1412,9 @@ package 內的 plugin-relative `agent-traps/` 路徑定位 prompt-defense 與 tr
 sheet，不使用 `${CLAUDE_PLUGIN_ROOT}`。此 package 不再 commit：請從 GitHub Release 下載並解開
 `dhpk-agy-<version>.tar.gz`，或在乾淨 clone 執行
 `bin/dhpk distribution build agy-plugin`，會寫出被 gitignore 的
-`dist/on-demand/dhpk-agy/` 目錄。請直接安裝建置出的 package：
+`dist/on-demand/dhpk-agy/` 目錄。省略 `--source` 時，`install-agy-plugin.js`
+會退回該目錄。若該目錄不存在，先以 `bin/dhpk distribution build agy-plugin`
+建置；過期的本機建置可能裝到較舊版本。請直接安裝建置出的 package：
 
 ```bash
 node scripts/ci/install-agy-plugin.js install \

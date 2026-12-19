@@ -24,14 +24,19 @@ function extractAnchorIds(markdown) {
   return ids;
 }
 
-function extractMatrixRows(markdown, heading) {
+function sectionBody(markdown, heading) {
   const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const sectionRe = new RegExp(`^##\\s+${escaped}\\s*$`, 'm');
   const start = sectionRe.exec(markdown);
-  if (!start) return [];
+  if (!start) return '';
   const rest = markdown.slice(start.index + start[0].length);
   const nextHeading = /^##\s+/m.exec(rest);
-  const section = nextHeading ? rest.slice(0, nextHeading.index) : rest;
+  return nextHeading ? rest.slice(0, nextHeading.index) : rest;
+}
+
+function extractMatrixRows(markdown, heading) {
+  const section = sectionBody(markdown, heading);
+  if (!section) return [];
   const lines = section.split(/\r?\n/);
   const rows = [];
   let inTable = false;
@@ -198,6 +203,86 @@ test('harness-setup references align with Asset Receipt, DHPK_INSTALLER_ROOT, AD
 
   assert.match(manual, /\.dhpk-asset-receipt\.json/);
   assert.match(manual, /\.dhpk-asset-backups/);
+});
+
+function surfaceMatrixRow(markdown, needle) {
+  const row = extractMatrixRows(markdown, 'Surface matrix').find((line) => line.includes(needle));
+  assert.ok(row, `Surface matrix missing row containing ${needle}`);
+  return row;
+}
+
+function remediationSection(markdown) {
+  const start = markdown.indexOf('<a id="dhpk-install-status-remediation"></a>');
+  assert.ok(start >= 0, 'missing status remediation anchor');
+  const end = markdown.indexOf('<a id="claude-plugin-cache-orphaned"></a>', start);
+  assert.ok(end > start, 'missing cache-orphaned anchor after remediation map');
+  return markdown.slice(start, end);
+}
+
+function surfaceStaleRow(markdown) {
+  const row = remediationSection(markdown).split(/\r?\n/).find((line) => line.includes('`SURFACE_STALE`'));
+  assert.ok(row, 'status remediation map missing SURFACE_STALE row');
+  return row;
+}
+
+function codexSyncSection(markdown, heading) {
+  const section = sectionBody(markdown, heading);
+  assert.ok(section, `missing heading ${heading}`);
+  return section;
+}
+
+test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate/source fallback, and Codex status gap', () => {
+  const cases = [
+    {
+      rel: 'docs/platform-installation.md',
+      claudeNeedle: 'Claude Code Full Plugin',
+      agyNeedle: '| AGY native plugin |',
+      restart: /restart/i,
+      requiresClaude: /requires the `claude` binary/,
+      reloadInSession: /`\/reload-plugins` applies to the in-session route/,
+      migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*instead of[\s\S]*`update`|`migrate` replaces `update`[\s\S]*legacy/i,
+      statusGap: /`dhpk-install codex-sync status` does not report `COMPATIBILITY_PROJECTION_STALE`/,
+      buildFirst: /build[\s\S]*first|first[\s\S]*build/i,
+      codexHeading: 'Codex project-local sync (Supported)',
+    },
+    {
+      rel: 'docs/platform-installation.zh-TW.md',
+      claudeNeedle: 'Claude Code 預設',
+      agyNeedle: '| AGY native plugin |',
+      restart: /重新啟動/,
+      requiresClaude: /需要 `claude`/,
+      reloadInSession: /`\/reload-plugins` 適用於 session 內途徑/,
+      migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*取代[\s\S]*`update`|`migrate` 取代 `update`[\s\S]*legacy/i,
+      statusGap: /`dhpk-install codex-sync status` 不會回報 `COMPATIBILITY_PROJECTION_STALE`/,
+      buildFirst: /先[\s\S]*建置|建置[\s\S]*先/,
+      codexHeading: 'Codex project-local sync（Supported）',
+    },
+  ];
+
+  for (const spec of cases) {
+    const markdown = readDoc(spec.rel);
+    const claudeRow = surfaceMatrixRow(markdown, spec.claudeNeedle);
+    assert.match(claudeRow, /claude plugin marketplace update dhpk/, `${spec.rel} Claude row missing terminal marketplace update`);
+    assert.match(claudeRow, /claude plugin update dhpk@dhpk/, `${spec.rel} Claude row missing terminal plugin update`);
+    assert.match(claudeRow, spec.restart, `${spec.rel} Claude row missing terminal restart`);
+    assert.match(claudeRow, spec.reloadInSession, `${spec.rel} Claude row missing in-session /reload-plugins`);
+    assert.match(claudeRow, spec.requiresClaude, `${spec.rel} Claude row missing claude binary requirement`);
+
+    const agyRow = surfaceMatrixRow(markdown, spec.agyNeedle);
+    assert.match(agyRow, spec.migrateReplacesUpdate, `${spec.rel} AGY row must say migrate replaces update for a legacy install`);
+    assert.match(agyRow, /dist\/on-demand\/dhpk-agy/, `${spec.rel} AGY row missing default --source fallback`);
+    assert.match(agyRow, /bin\/dhpk distribution build agy-plugin/, `${spec.rel} AGY row missing rebuild command`);
+    assert.match(agyRow, spec.buildFirst, `${spec.rel} AGY row must tell a reader without the package to build it first`);
+
+    const staleRow = surfaceStaleRow(markdown);
+    assert.match(staleRow, /agy-plugin/, `${spec.rel} SURFACE_STALE row missing agy-plugin`);
+    assert.match(staleRow, spec.migrateReplacesUpdate, `${spec.rel} SURFACE_STALE row must say migrate replaces update for a legacy install`);
+    assert.match(staleRow, /dist\/on-demand\/dhpk-agy/, `${spec.rel} SURFACE_STALE row missing default --source fallback`);
+    assert.match(staleRow, /bin\/dhpk distribution build agy-plugin/, `${spec.rel} SURFACE_STALE row missing rebuild command`);
+
+    const codex = codexSyncSection(markdown, spec.codexHeading);
+    assert.match(codex, spec.statusGap, `${spec.rel} Codex section must state that status does not report COMPATIBILITY_PROJECTION_STALE`);
+  }
 });
 
 run('platform-installation-docs-parity');
