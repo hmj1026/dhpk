@@ -51,6 +51,18 @@ const WARNING_ONLY_CODES = Object.freeze([
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
 
+// CACHE_DRIFT owner per status surface. `host-ui` means the host owns the
+// cache and only its UI can refresh it. `update-route` uses the surface's
+// VERSION_DRIFT route. A name missing from this table behaves as `update-route`.
+const CACHE_OWNER_BY_SURFACE = Object.freeze({
+  claude: 'update-route',
+  'codex-sync': 'update-route',
+  'codex-native': 'update-route',
+  'agent-plugin': 'update-route',
+  cursor: 'host-ui',
+  'agy-plugin': 'update-route',
+});
+
 function docRef(section) {
   return `${section.file}#${section.anchor}`;
 }
@@ -110,7 +122,9 @@ function cursorMarketplaceCacheDrift(diag, ctx) {
 }
 
 function cacheDrift(diag, ctx) {
-  if (ctx.surfaceName === 'cursor') return cursorMarketplaceCacheDrift(diag, ctx);
+  if (CACHE_OWNER_BY_SURFACE[ctx.surfaceName] === 'host-ui') {
+    return cursorMarketplaceCacheDrift(diag, ctx);
+  }
   return surfaceUpdateOrDoc(diag, ctx);
 }
 
@@ -257,6 +271,7 @@ function completeSurfaceRemediation(report, { projectRoot, root, plan = null }) 
 
 module.exports = {
   AGY_BLOCKED_CLASSIFICATIONS,
+  CACHE_OWNER_BY_SURFACE,
   DOC_SECTIONS,
   REMEDIATION_BY_CODE,
   WARNING_ONLY_CODES,
