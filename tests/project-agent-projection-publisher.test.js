@@ -2077,6 +2077,25 @@ test('directory symlink conversion refuses invalid, untrusted, and unknown input
   );
 });
 
+test('directory alias conversion still lexically checks skipped Claude bindings', () => {
+  const fixture = publisherAlias('publisher-directory-lexical-bindings');
+  const projectRoot = fixture.project;
+  const receiptPath = path.join(projectRoot, '.agents/.dhpk-installed.json');
+  const original = fs.readFileSync(receiptPath, 'utf8');
+  const claudeBinding = (JSON.parse(original).bindingPaths.claude || [])[0];
+  assert.ok(claudeBinding, JSON.stringify(JSON.parse(original).bindingPaths));
+  for (const [field, value] of [['path', '../outside-skill'], ['target', '/tmp/escape']]) {
+    const receipt = JSON.parse(original);
+    receipt.bindingPaths.claude[0][field] = value;
+    putReceipt(receiptPath, sealed(receipt));
+    const error = caught(() => publisher.previewClaudeSkillsDirectoryConversion({
+      projectRoot, pluginProvision: directoryProvision(),
+    }));
+    assert.ok(error, `an out-of-scope binding ${field} must still be rejected`);
+    assert.strictEqual(error.projectionCode, 'UNSAFE_PATH');
+  }
+});
+
 function spawnGit(projectRoot, args) {
   return childProcess.spawnSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).status;
 }
