@@ -34,7 +34,7 @@ const {
 const {
   createTraversalBudget, readDirectoryEntries, lstatOrNull, classifyClaudeSkillsLink,
 } = require('./bounded-filesystem');
-const { gitTrackingOfSkillsLink } = require('./bounded-child-process');
+const skillsAlias = require('./claude-skills-alias');
 const journalCore = require('./projection-journal');
 const { LEGACY_JOURNAL_RECOVERY_RELEASE } = journalCore;
 
@@ -2974,7 +2974,7 @@ function planClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision = nu
     if (decision.retain) retained.push({ stableId: decision.stableId, name: decision.name, path: decision.path, reason: decision.reason });
     else excluded.push({ stableId: decision.stableId, name: decision.name, path: decision.path });
   }
-  const tracking = gitTrackingOfSkillsLink(roots.projectRoot, env);
+  const tracking = skillsAlias.gitTrackingOfSkillsLink(roots.projectRoot, env);
   return {
     mode: 'alias', roots, receipt, link, tracking, excluded, retained, projectRoot: roots.projectRoot,
   };

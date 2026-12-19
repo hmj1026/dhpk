@@ -530,4 +530,169 @@ test('codex-sync plan and install report an enabled directory alias and leave it
   assert.ok(!invalidPlan.report.remediation.some((entry) => entry.command && entry.command.includes('--apply')));
 });
 
+function gitTrackingModule() {
+  try {
+    return require('../scripts/lib/claude-skills-alias');
+  } catch (error) {
+    if (error && error.code === 'MODULE_NOT_FOUND') return require('../scripts/lib/bounded-child-process');
+    throw error;
+  }
+}
+
+function wrapExport(mod, name, counter) {
+  const original = mod[name];
+  mod[name] = function wrapped(...args) {
+    counter.count += 1;
+    return original.apply(this, args);
+  };
+  return () => { mod[name] = original; };
+}
+
+test('one codex-sync plan with an alias and an enabled plugin classifies and tracks git once', () => {
+  const fixture = minimalAlias('directory-once');
+  const boundedFs = require('../scripts/lib/bounded-filesystem');
+  const tracking = gitTrackingModule();
+  const classifyCalls = { count: 0 };
+  const gitCalls = { count: 0 };
+  const restoreClassify = wrapExport(boundedFs, 'classifyClaudeSkillsLink', classifyCalls);
+  const restoreGit = wrapExport(tracking, 'gitTrackingOfSkillsLink', gitCalls);
+  try {
+    const { execute } = require('../scripts/lib/dhpk-install-lifecycle');
+    const report = execute({
+      surface: 'codex-sync', action: 'plan', scope: 'project', mode: 'symlink',
+      projectRoot: fixture.project, yes: true, dryRun: true,
+    }, null, { root: REPO, env: fixture.env });
+    assert.ok(report.reasonCodes.includes('CLAUDE_SKILLS_DIRECTORY_ALIAS'), JSON.stringify(report.reasonCodes));
+    assert.strictEqual(classifyCalls.count, 1, `classify calls ${classifyCalls.count}`);
+    assert.strictEqual(gitCalls.count, 1, `git calls ${gitCalls.count}`);
+  } finally {
+    restoreClassify();
+    restoreGit();
+  }
+});
+
+test('the directory-alias inspection returns one finding with remediation when a source root is supplied', () => {
+  const fixture = minimalAlias('directory-finding');
+  const { inspectClaudeSkillsDirectoryAlias } = require('../scripts/lib/install-adapters/project-sync');
+  const finding = inspectClaudeSkillsDirectoryAlias({
+    projectRoot: fixture.project, env: fixture.env, root: REPO,
+  });
+  assert.ok(finding);
+  assert.strictEqual(finding.code, 'CLAUDE_SKILLS_DIRECTORY_ALIAS');
+  assert.strictEqual(typeof finding.message, 'string');
+  assert.strictEqual(finding.tracked, false);
+  assert.strictEqual(finding.tracking.state, 'untracked');
+  assert.strictEqual(finding.link.kind, 'alias');
+  assert.ok(Array.isArray(finding.remediation));
+  assert.ok(finding.remediation.some((entry) => entry.command && entry.command.includes('--preview')));
+  assert.ok(finding.remediation.some((entry) => entry.command && entry.command.includes('--apply')));
+});
+
+test('directory-alias inspection stays silent for absent, real, and non-alias skills paths', () => {
+  const { inspectClaudeSkillsDirectoryAlias } = require('../scripts/lib/install-adapters/project-sync');
+  const absent = pluginFixture('inspect-absent');
+  fs.mkdirSync(path.join(absent.project, '.claude'), { recursive: true });
+  assert.strictEqual(inspectClaudeSkillsDirectoryAlias({ projectRoot: absent.project, env: absent.env, root: REPO }), null);
+
+  const real = pluginFixture('inspect-real');
+  fs.mkdirSync(path.join(real.project, '.claude', 'skills'), { recursive: true });
+  assert.strictEqual(inspectClaudeSkillsDirectoryAlias({ projectRoot: real.project, env: real.env, root: REPO }), null);
+
+  const other = pluginFixture('inspect-other');
+  fs.mkdirSync(path.join(other.project, '.agents', 'skills'), { recursive: true });
+  fs.mkdirSync(path.join(other.project, '.claude'), { recursive: true });
+  fs.mkdirSync(path.join(other.project, 'other-skills'), { recursive: true });
+  fs.symlinkSync('../other-skills', path.join(other.project, '.claude', 'skills'));
+  assert.strictEqual(inspectClaudeSkillsDirectoryAlias({ projectRoot: other.project, env: other.env, root: REPO }), null);
+
+  const plan = runJson([CLI, 'codex-sync', 'plan', '--project-root', other.project, '--json'], other.env);
+  assert.ok(plan.report, `${plan.stdout}\n${plan.stderr}`);
+  assert.ok(!plan.report.reasonCodes.includes('CLAUDE_SKILLS_DIRECTORY_ALIAS'));
+  assert.ok(!plan.report.remediation.some((entry) => entry.command && entry.command.includes('claude-duplicate-remediation.js')));
+});
+
+test('directory-alias inspection keeps invalid links and unreadable plugin state from throwing', () => {
+  const { inspectClaudeSkillsDirectoryAlias } = require('../scripts/lib/install-adapters/project-sync');
+  const broken = minimalAlias('inspect-broken');
+  const brokenLink = path.join(broken.project, '.claude', 'skills');
+  fs.rmSync(brokenLink);
+  fs.symlinkSync('../.agents/missing-skills', brokenLink);
+  assert.strictEqual(inspectClaudeSkillsDirectoryAlias({ projectRoot: broken.project, env: broken.env }), null);
+
+  const outside = minimalAlias('inspect-outside');
+  const outsideDir = path.join(outside.root, 'outside-skills');
+  fs.mkdirSync(outsideDir);
+  const outsideLink = path.join(outside.project, '.claude', 'skills');
+  fs.rmSync(outsideLink);
+  fs.symlinkSync(outsideDir, outsideLink);
+  assert.strictEqual(inspectClaudeSkillsDirectoryAlias({ projectRoot: outside.project, env: outside.env }), null);
+
+  const unreadable = minimalAlias('inspect-unreadable');
+  const unreadableDir = path.join(unreadable.project, '.claude');
+  fs.chmodSync(unreadableDir, 0);
+  try {
+    assert.strictEqual(inspectClaudeSkillsDirectoryAlias({ projectRoot: unreadable.project, env: unreadable.env }), null);
+  } finally {
+    fs.chmodSync(unreadableDir, 0o755);
+  }
+
+  const invalid = minimalAlias('inspect-invalid-registry');
+  fs.writeFileSync(path.join(invalid.home, '.claude', 'plugins', 'installed_plugins.json'), '{\n');
+  const finding = inspectClaudeSkillsDirectoryAlias({ projectRoot: invalid.project, env: invalid.env, root: REPO });
+  assert.ok(finding);
+  assert.strictEqual(finding.code, 'CLAUDE_PLUGIN_STATE_UNKNOWN');
+  assert.match(finding.message, /Claude plugin state could not be read/);
+});
+
+test('git tracking stays unknown or untracked when git is missing or the project is outside a work tree', () => {
+  const tracking = gitTrackingModule();
+  const fixture = minimalAlias('inspect-git');
+  const hiddenGit = { ...fixture.env, PATH: path.join(fixture.root, 'missing-bin') };
+  assert.deepStrictEqual(tracking.gitTrackingOfSkillsLink(fixture.project, hiddenGit), {
+    state: 'unknown', reason: 'GIT_UNAVAILABLE',
+  });
+  assert.deepStrictEqual(tracking.gitTrackingOfSkillsLink(fixture.project, fixture.env), { state: 'untracked' });
+});
+
+test('status keeps its current directory-alias output when the plugin is disabled', () => {
+  const fixture = aliasFixture('directory-status-disabled');
+  writeJson(path.join(fixture.home, '.claude', 'settings.json'), { enabledPlugins: { 'dhpk@dhpk': false } });
+  const claude = status(fixture).surfaces.claude;
+  const commands = claude.remediation.filter((entry) => entry.command && entry.command.includes('claude-duplicate-remediation.js'));
+  assert.strictEqual(commands.length, 0, JSON.stringify(claude.remediation));
+});
+
+test('direct installer entry prints the alias finding once and quotes remediation paths', () => {
+  const fixture = minimalAlias('directory-cli');
+  const spaced = path.join(fixture.root, 'project with spaces');
+  fs.renameSync(fixture.project, spaced);
+  fixture.project = spaced;
+  const { installerEnv, runCaptured } = require('../scripts/lib/install-adapters/codex-cli');
+  const env = installerEnv({
+    host: 'codex', pluginRoot: REPO, projectRoot: fixture.project, mode: 'symlink', plan: true, baseEnv: fixture.env,
+  });
+  const result = runCaptured(env);
+  const aliasLines = String(result.stderr || '').split('\n').filter((line) => line.includes('CLAUDE_SKILLS_DIRECTORY_ALIAS'));
+  assert.strictEqual(aliasLines.length, 1, result.stderr);
+  const { inspectClaudeSkillsDirectoryAlias } = require('../scripts/lib/install-adapters/project-sync');
+  const finding = inspectClaudeSkillsDirectoryAlias({
+    projectRoot: fixture.project, env: fixture.env, root: REPO,
+  });
+  assert.ok(finding.remediation.every((entry) => entry.command.includes(`'${fixture.project}'`) || entry.command.includes(fixture.project)));
+  assert.ok(finding.remediation.some((entry) => entry.command.includes(`'${fixture.project}'`)));
+});
+
+test('bounded-child-process exports a generic git runner and no longer knows the skills path', () => {
+  const bounded = require('../scripts/lib/bounded-child-process');
+  const source = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'bounded-child-process.js'), 'utf8');
+  assert.strictEqual(source.includes('.claude/skills'), false);
+  assert.strictEqual(bounded.gitTrackingOfSkillsLink, undefined);
+  assert.strictEqual(typeof bounded.runGit, 'function');
+  const fixture = minimalAlias('inspect-rungit');
+  const listed = bounded.runGit(fixture.project, ['ls-files', '--error-unmatch', '--', '.claude/skills'], fixture.env);
+  assert.strictEqual(typeof listed.status, 'number');
+  assert.strictEqual(typeof listed.stderr, 'string');
+  assert.ok(listed.error === null || listed.error === undefined || typeof listed.error === 'object');
+});
+
 run('dhpk-install-status-claude-duplicate-remediation');
