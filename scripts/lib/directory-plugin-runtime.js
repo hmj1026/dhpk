@@ -1,6 +1,5 @@
 'use strict';
 
-const path = require('node:path');
 const { collectFileMapClosure } = require('./installer-modules');
 
 // Runtime-file selection for the Full Plugin (Claude Code package distributed
@@ -25,7 +24,11 @@ const NEVER_SHIPPED = Object.freeze([
 const RUNTIME_EXCEPTIONS = Object.freeze(['scripts/ci/_lib/']);
 
 // Runtime entries that carry a package-local CommonJS closure.
-const PACKAGE_RUNTIME_ENTRIES = Object.freeze(['scripts/claude-duplicate-remediation.js']);
+const PACKAGE_RUNTIME_ENTRIES = Object.freeze([
+  'scripts/claude-duplicate-remediation.js',
+  // Preserve the existing public paths in both Claude packages even without static callers.
+  ...['flow-handoff-contract', 'partial-writer-handoff', 'runner-utils'].map((name) => `scripts/lib/${name}.js`),
+]);
 
 // Files under a skill directory that Claude never reads: the per-skill
 // distribution record, the OpenAI listing metadata, and eval fixtures.
@@ -46,8 +49,7 @@ function stackSkillDestination(destination) {
 
 // Build-only non-lib files: nothing a hook, command, agent, or skill runs
 // requires them.  All scripts/lib/* files are excluded by default unless
-// reachable via require() from a selected runtime script or listed in
-// RUNTIME_LIB_ENTRIES.
+// reached from selected JavaScript or shell scripts.
 const BUILD_ONLY_FILES = Object.freeze([
   // The command facade and workspace inventory CLI require a source checkout;
   // neither is a Host runtime entry in the Plugin packages.
@@ -65,16 +67,6 @@ const BUILD_ONLY_FILES = Object.freeze([
   ].map((name) => `manifests/${name}.json`),
 ]);
 
-// scripts/lib/* entries invoked by shell hooks/scripts or dynamic loaders
-// rather than static require() calls.
-const RUNTIME_LIB_ENTRIES = Object.freeze([
-  'scripts/lib/distribution-inventory.js',
-  'scripts/lib/flow-handoff-contract.js',
-  'scripts/lib/package-root.js',
-  'scripts/lib/partial-writer-handoff.js',
-  'scripts/lib/resolve-invocation-class.js',
-  'scripts/lib/runner-utils.js',
-]);
 
 const isBuildOnly = (destination) => BUILD_ONLY_FILES.includes(destination)
   || SKILL_BUILD_FILE.test(destination) || SKILL_EVAL_FILE.test(destination);
@@ -93,47 +85,38 @@ const SHARED_INSTALLER_RUNTIME = new Set([
   'project-agent-projection-plan', 'skill-usage',
 ].map((name) => `scripts/lib/${name}.js`));
 
-function resolveLocalRequire(files, fromFile, spec) {
-  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), spec));
-  for (const candidate of [base, `${base}.js`, `${base}.json`, `${base}.cjs`, `${base}/index.js`]) {
-    if (files.has(candidate)) return candidate;
-  }
-  return null;
-}
+const SHELL_LIB_PATTERNS = [
+  /(?<!skills\/[^/\s]+\/)\bscripts\/lib\/([\w.-]+\.js)\b/g,
+  /\bpath\.join\(\s*[^,()]+,\s*['"]scripts['"],\s*['"]lib['"],\s*['"]([\w.-]+\.js)['"]/g,
+];
 
-function collectReachableRuntimeLibs(files, roots) {
-  const visited = new Set(roots);
-  const queue = [...roots];
-  const libs = new Set();
-  while (queue.length > 0) {
-    const file = queue.shift();
-    if (file.startsWith('scripts/lib/')) libs.add(file);
-    if (!/\.(?:js|cjs)$/.test(file)) continue;
-    const entry = files.get(file);
-    if (!entry || !entry.content) continue;
-    const text = Buffer.isBuffer(entry.content) ? entry.content.toString('utf8') : String(entry.content);
-    for (const [, spec] of text.matchAll(/require\(\s*['"](\.\.?\/[^'"]+)['"]\s*\)/g)) {
-      const target = resolveLocalRequire(files, file, spec);
-      if (target && !visited.has(target)) {
-        visited.add(target);
-        queue.push(target);
+function runtimeRoots(files) {
+  const roots = [];
+  for (const [id, file] of files) {
+    if (!isRuntimeFile(id)) continue;
+    if (/\.c?js$/.test(id)) roots.push(id);
+    if (!id.startsWith('scripts/') || !id.endsWith('.sh')) continue;
+    for (const line of file.content.toString('utf8').split('\n')) {
+      if (/^\s*(?:#|\/\/)/.test(line)) continue;
+      for (const pattern of SHELL_LIB_PATTERNS) {
+        for (const [, name] of line.matchAll(pattern)) {
+          const lib = `scripts/lib/${name}`;
+          if (files.has(lib)) roots.push(lib);
+        }
       }
     }
   }
-  return libs;
+  return roots;
 }
 
 function selectRuntimeFiles(files) {
   // The Stacks package and partial source trees may omit these entry scripts.
-  const runtimeClosure = new Set(PACKAGE_RUNTIME_ENTRIES
-    .filter((entry) => files.has(entry))
-    .flatMap((entry) => collectFileMapClosure(files, entry)));
+  const packageRoots = PACKAGE_RUNTIME_ENTRIES.filter((entry) => files.has(entry));
+  const runtimeClosure = new Set(collectFileMapClosure(files, packageRoots));
 
-  const baseRoots = [...files.keys()].filter((destination) => isRuntimeFile(destination) && /\.(?:js|cjs)$/.test(destination));
-  for (const entry of RUNTIME_LIB_ENTRIES) {
-    if (files.has(entry)) baseRoots.push(entry);
-  }
-  const reachableLibs = collectReachableRuntimeLibs(files, baseRoots);
+  const reachableLibs = new Set(collectFileMapClosure(files, runtimeRoots(files), {
+    allowNonLiteral: new Set(['skills/flow-guide/scripts/_lib/runtime-loader.js']),
+  }));
 
   return new Map([...files].filter(([destination]) => {
     if (runtimeClosure.has(destination)) return true;
@@ -152,6 +135,5 @@ module.exports = {
   stackSkillDestination,
   NEVER_SHIPPED,
   BUILD_ONLY_FILES,
-  RUNTIME_LIB_ENTRIES,
   STACK_SKILL_IDS,
 };
