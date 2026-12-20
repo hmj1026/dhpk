@@ -4,6 +4,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { Script } = require('node:vm');
+const { codeOnly } = require('../lib/installer-modules');
+
+const HOP_LIMIT = 20;
 
 const GENERIC_STEMS = new Set(['action', 'index', 'SKILL', 'README', 'package']);
 const NOT_RUNNABLE_NOTE = '(not a runnable test, not listed)';
@@ -24,6 +28,11 @@ const USAGE = [
   '  For each changed file: (a) repository-relative path, (b) stem without extension,',
   '  or (c) parent directory name when the stem is generic:',
   '  action, index (case-insensitive), SKILL, README (case-insensitive), package.',
+  '',
+  '  For scripts/*.js and .cjs (including subdirectories), always list namesake tests',
+  '  and direct relative literal require callers. Follow a second hop through scripts/',
+  `  or tests/_lib/ only if both hops total at most ${HOP_LIMIT} unique tests per module.`,
+  '  This heuristic supplements the full CI suite.',
   '',
   'output:',
   '  stdout lists only runnable test files: paths under tests/ ending in .test.js',
@@ -158,13 +167,13 @@ function validateExplicitPaths(root, rawPaths) {
   return [...files].sort();
 }
 
-function collectTestFiles(root) {
-  const testsRoot = path.join(root, 'tests');
-  if (!fs.existsSync(testsRoot) || !fs.statSync(testsRoot).isDirectory()) {
+function collectFiles(root, directory) {
+  const start = path.join(root, directory);
+  if (!fs.lstatSync(start, { throwIfNoEntry: false })?.isDirectory()) {
     return [];
   }
   const collected = [];
-  const stack = [testsRoot];
+  const stack = [start];
   while (stack.length > 0) {
     const dir = stack.pop();
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -181,6 +190,65 @@ function collectTestFiles(root) {
 
 function isRunnableTest(relPath) {
   return relPath.startsWith('tests/') && relPath.endsWith('.test.js');
+}
+
+// A backtick in a regex can make codeOnly mask later calls. In a valid
+// script, replacing the first letter with @ breaks code but leaves comments
+// and string contents valid. Probe only masked candidates, without execution.
+function isMaskedCall(source, index) {
+  try {
+    new Script(source.slice(0, index) + '@' + source.slice(index + 1));
+    return false;
+  } catch (error) {
+    return error instanceof SyntaxError;
+  }
+}
+
+function indexRequires(importers, files, file, source) {
+  const calls = /(?<![.\w$])require\s*\(\s*(['"])(\.{1,2}\/[^'"\n]+)\1\s*\)/g;
+  const literals = [...source.matchAll(calls)];
+  if (!literals.length) return;
+  try {
+    new Script(source); // Compile for syntax only. Never run repository code.
+  } catch {
+    return;
+  }
+  const code = codeOnly(source);
+  for (const match of literals) {
+    const base = path.posix.join(path.posix.dirname(file), match[2]);
+    if (base === '..' || base.startsWith('../')) continue;
+    const target = [base, `${base}.js`, `${base}/index.js`].find(candidate => files.has(candidate));
+    if (!target) continue;
+    if (!code.startsWith('require', match.index) && !isMaskedCall(source, match.index)) continue;
+    if (!importers.has(target)) importers.set(target, new Set());
+    importers.get(target).add(file);
+  }
+}
+
+function addConsumers(target, files, importers, matches, explanations) {
+  function add(testFile, reason) {
+    matches.add(testFile);
+    explanations.push({ term: `${target} (${reason})`, testFile });
+  }
+  const namesake = `tests/${path.posix.parse(target).name}.test.js`;
+  if (files.has(namesake)) add(namesake, 'namesake');
+
+  const direct = importers.get(target) || [];
+  const consumers = new Map();
+  for (const file of direct) {
+    if (isRunnableTest(file)) consumers.set(file, null);
+    if (!file.startsWith('scripts/') && !file.startsWith('tests/_lib/')) continue;
+    for (const test of importers.get(file) || []) {
+      if (isRunnableTest(test) && !consumers.has(test)) consumers.set(test, file);
+    }
+  }
+  if (consumers.size > HOP_LIMIT) {
+    explanations.push({ term: target, testFile: `skipped hop 2: ${consumers.size} tests exceed limit ${HOP_LIMIT}` });
+  }
+  for (const [test, via] of consumers) {
+    if (!via) add(test, 'direct require');
+    else if (consumers.size <= HOP_LIMIT) add(test, `require via ${via}`);
+  }
 }
 
 function findRelatedTests({ root, changedFiles, testFiles }) {
@@ -200,9 +268,20 @@ function findRelatedTests({ root, changedFiles, testFiles }) {
     }
   }
 
+  const targets = changedFiles.map(toPosix).filter(file => /^scripts\/.*\.c?js$/.test(file));
+  const scripts = targets.length ? collectFiles(root, 'scripts') : [];
+  // Keep deleted targets resolvable even when absent from the working tree.
+  const files = new Set([...scripts, ...targets, ...testFiles]);
+  const importers = new Map();
+  for (const file of scripts) {
+    if (/\.c?js$/.test(file)) indexRequires(importers, files, file, fs.readFileSync(path.join(root, file), 'utf8'));
+  }
   for (const testFile of testFiles) {
     const content = fs.readFileSync(path.join(root, testFile), 'utf8');
     const runnable = isRunnableTest(testFile);
+    if (targets.length && (runnable || /^tests\/_lib\/.*\.c?js$/.test(testFile))) {
+      indexRequires(importers, files, testFile, content);
+    }
     for (const term of terms) {
       if (content.includes(term)) {
         if (runnable) matches.add(testFile);
@@ -211,6 +290,7 @@ function findRelatedTests({ root, changedFiles, testFiles }) {
     }
   }
 
+  for (const target of targets) addConsumers(target, files, importers, matches, explanations);
   return { matchedFiles: [...matches].sort(), explanations };
 }
 
@@ -225,7 +305,7 @@ function main(argv = process.argv.slice(2)) {
     const changedFiles = options.base !== null
       ? changedFilesFromBase(root, options.base)
       : validateExplicitPaths(root, options.paths);
-    const testFiles = collectTestFiles(root);
+    const testFiles = collectFiles(root, 'tests');
     const { matchedFiles, explanations } = findRelatedTests({ root, changedFiles, testFiles });
 
     if (options.explain) {

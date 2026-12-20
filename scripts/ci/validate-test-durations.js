@@ -2,15 +2,16 @@
 'use strict';
 
 // Static check of the committed test duration table: present, well formed, and
-// free of entries for test files that no longer exist.
+// covering every default test without stale entries.
 
 const path = require('node:path');
 const { durationProblems } = require('../lib/test-schedule');
+const { findTests } = require('../../tests/run-all');
 
 const ROOT = path.join(__dirname, '..', '..');
 
 function validateTestDurations(root = ROOT) {
-  return durationProblems([], { root }).map((problem) => problem.message);
+  return durationProblems([], { root, findTests }).map((problem) => problem.message);
 }
 
 if (require.main === module) {

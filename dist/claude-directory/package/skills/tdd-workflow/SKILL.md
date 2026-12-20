@@ -55,6 +55,8 @@ delegation and downstream workflow decisions.
 
 ## Standard TDD
 
+For rules across many inputs, use [property tests](references/tests.md#property-tests).
+
 Work in one vertical slice at a time:
 
 1. **RED**: write one small observable-behavior test, run it before production

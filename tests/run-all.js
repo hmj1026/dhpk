@@ -913,9 +913,9 @@ async function runSelected(options, env, sourceEnv, timeoutMs, prebuild = EMPTY_
     return 1;
   }
   if (notRunFiles.length > 0) {
-    console.log(`PASS: ${result.total}/${result.total} executed test file(s) passed (0 failed; ${notRunFiles.length} NOT RUN due to dirty-tree precondition)`);
+    console.log(`INCOMPLETE: ${result.total}/${result.total} executed test file(s) passed (0 failed; ${notRunFiles.length} NOT RUN due to dirty-tree precondition)`);
     if (notRunSummary) console.log(notRunSummary);
-    return 0;
+    return 3;
   }
   console.log(`PASS: ${result.total}/${result.total} test file(s) passed`);
   return 0;
