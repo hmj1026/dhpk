@@ -817,9 +817,9 @@ function statusSnapshot(request, inventory, selectionConfig, { strict }) {
 function createHostQueryCache(spawn) {
   const results = new Map();
   return {
-    spawn(command, args, options = {}) {
+    spawn(command, args, options = {}, host) {
       const env = options.env || process.env;
-      const codexList = /^codex(?:\.exe)?$/.test(path.basename(command))
+      const codexList = host === 'codex'
         && args.length === 3 && args[0] === 'plugin' && args[1] === 'list' && args[2] === '--json';
       // The installer supplies the project via its control environment. Use
       // that cwd on cache misses too, so the key describes the actual query.
@@ -827,6 +827,7 @@ function createHostQueryCache(spawn) {
       const queryEnv = codexList && !env.CODEX_HOME && env.HOME
         ? { ...env, CODEX_HOME: path.join(env.HOME, '.codex') } : env;
       const identity = JSON.stringify([
+        host,
         command,
         args,
         path.resolve(cwd),

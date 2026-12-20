@@ -7,7 +7,7 @@ const { createHostQueryCache } = require('../scripts/lib/dhpk-install-lifecycle'
 
 test('only equivalent Codex plugin lists share the status reply', () => {
   const { home, project, binDir, codexHome } = setup('identity');
-  const binary = path.join(binDir, 'codex');
+  const binary = path.join(binDir, 'launcher.js');
   const args = ['plugin', 'list', '--json'];
   const env = { HOME: home, CODEX_HOME: codexHome };
   let calls = 0;
@@ -15,18 +15,21 @@ test('only equivalent Codex plugin lists share the status reply', () => {
     ({ status: 0, call: ++calls, cwd: options.cwd }));
   const installer = { HOME: home, DHPK_PROJECT_ROOT: project, DHPK_HARNESS_KIND: 'codex' };
   const query = (overrides = {}, command = binary) =>
-    cache.spawn(command, args, { env: { ...installer, ...overrides } }).call;
+    cache.spawn(command, args, { env: { ...installer, ...overrides } }, 'codex').call;
 
-  assert.strictEqual(cache.spawn(binary, args, { cwd: project, env }).call, 1);
+  assert.strictEqual(cache.spawn(binary, args, { cwd: project, env }, 'codex').call, 1);
   assert.strictEqual(query(), 1);
   assert.strictEqual(query({ CODEX_HOME: path.join(home, 'other') }), 2);
   assert.strictEqual(query({ DHPK_PROJECT_ROOT: home }), 3);
-  assert.strictEqual(cache.spawn(binary, args, { cwd: home, env }).cwd, home);
+  assert.strictEqual(cache.spawn(binary, args, { cwd: home, env }, 'codex').cwd, home);
   assert.strictEqual(query({ LANG: 'C' }), 4);
   assert.strictEqual(query({}, path.join(home, 'codex')), 5);
   const debug = ['debug', 'prompt-input'];
-  assert.strictEqual(cache.spawn(binary, debug, { cwd: project, env }).call, 6);
-  assert.strictEqual(cache.spawn(binary, debug, { cwd: project, env: { ...env, DHPK_PLAN: '1' } }).call, 7);
+  const plan = { ...env, DHPK_PLAN: '1' };
+  assert.strictEqual(cache.spawn(binary, debug, { cwd: project, env }, 'codex').call, 6);
+  assert.strictEqual(cache.spawn(binary, debug, { cwd: project, env: plan }, 'codex').call, 7);
+  assert.strictEqual(cache.spawn(binary, args, { cwd: project, env }, 'claude').call, 8);
+  assert.strictEqual(cache.spawn(binary, args, { cwd: project, env: plan }, 'claude').call, 9);
 });
 
 run('dhpk-install-codex-query-identity');

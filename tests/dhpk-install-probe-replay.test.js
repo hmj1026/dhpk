@@ -91,6 +91,7 @@ test('update --all dry-run still blocks codex-sync when a native plugin is enabl
   const row = report.rows.find((item) => item.surface === 'codex-sync');
 
   assert.strictEqual(row.result, 'BLOCKED', JSON.stringify(row));
+  assert.strictEqual(row.reasonCode, 'CODEX_NATIVE_PLUGIN_ENABLED', JSON.stringify(row));
   assert.strictEqual(queryCount(log, 'plugin list --json'), 1, fs.readFileSync(log, 'utf8'));
 });
 
