@@ -25,6 +25,13 @@ checkout contract.
 
 ## Good Tests
 
+Require one command, an explicit pass or fail, expected and actual values on
+failure, the same result across reruns of the same snapshot, and a runtime
+short enough to repeat during implementation. Name each missing property as
+a gap. List skipped, unrun, or manually interpreted checks as not verified,
+never as passed. For an unavailable tool or service, use `BLOCKED`.
+Keep `NOT_RUN` for checks left unexecuted.
+
 **Integration-style**: Test through real interfaces, not mocks of internal
 parts.
 

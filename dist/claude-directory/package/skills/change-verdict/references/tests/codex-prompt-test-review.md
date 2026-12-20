@@ -66,6 +66,15 @@ When reviewing test coverage, you **must** perform the following research:
 - Is mocking excessive (making tests ineffective)
 - Is mocking insufficient (making tests flaky)
 
+### 6. Checks an agent will rerun
+
+Require one command, an explicit pass or fail, expected and actual values on
+failure, the same result across reruns of the same snapshot, and a runtime
+short enough to repeat during implementation. Name each missing property as
+a gap. List skipped, unrun, or manually interpreted checks as not verified,
+never as passed. For an unavailable tool or service, preserve the reported
+`BLOCKED`, `NOT_RUN`, or `SKIP` status.
+
 ## Output Format
 
 ### Coverage Assessment
