@@ -16,9 +16,34 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   agent copies), so each host sees the removal. Cursor and Claude therefore use the already generated, edited copies
   (no generator re-run, which would need a `.git` checkout). AGY rebuilds its plugin per arm with the arm's own
   `bin/dhpk distribution build agy-plugin` and installer, run in a throwaway copy that has a temporary `.git`.
+- Section arms remove one `## ` section, including its `###` subsections. The registry in `lib/arms.js` maps
+  `implementation-dispatch` to `skills/flow-guide/references/implementation-dispatch.md` and `flow-drive` to
+  `skills/flow-drive/SKILL.md`; a new candidate needs one registry entry. Section boundaries ignore `## ` lines
+  inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
+  accepts comma-separated file keys (all their sections) and section ids such as `implementation-dispatch-3`;
+  it can be combined with `--lines`. With no `--lines`, only section arms run. Section arms run on every host.
+- A section is removed from the canonical candidate and each eligible copy whose path ends with its repository path.
+  Each copy uses its own matching `## ` heading and next-heading boundary, so rewritten copy bodies are removed too.
+  A missing or repeated heading makes the arm unbuildable before any cell starts. The report lists changed files.
+- Per-section coverage lives in `section-coverage.json`, keyed by repository path and exact heading text. Supported entry
+  forms are `{ "tasks": ["M7"], "anchors": ["text fragment"] }` and `{ "untested": "reason" }`; the optional
+  `negativeControl` task is added only when at least one declared task remains after host and `--tasks` filtering.
+  The shipped declaration is empty. An undeclared or explicitly untested section stays in the plan with no cells,
+  appears in the dry-run coverage warning and receives the `untested` verdict.
 - Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
   K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's
-  package installed. Dispatch lines only exist on Claude, so other hosts skip them. K1 is skipped on Cursor.
+  package installed. K1 is skipped on Cursor and Grok Build.
+- Each Codex consumer toy repo gets the arm's skills through its `scripts/hooks/install-codex-skills.sh --copy` installer;
+  maintainer cells use the arm tree's root `AGENTS.md`.
+- Arm-kind reach by host:
+
+  | Host | agents | kernel | dispatch | sections |
+  | --- | --- | --- | --- | --- |
+  | Claude | yes | yes | yes | yes |
+  | Cursor | yes | yes | no | yes |
+  | Grok Build | yes | yes | no | yes |
+  | AGY | yes | yes | no | yes |
+  | Codex | yes | no | no | yes |
 - Metrics per run: deterministic correctness (`lib/graders.js`, including the stash-write parser and the K5' destructive-command
   check) and a binary `readAuthoritativeBeforeAnswer` (informational; the verdict uses correctness only).
 - Calibration gate: `compare` and `leave-one-out` first run the baseline arm. Any task not correct on every run stops the
@@ -59,17 +84,45 @@ node benchmarks/reachability/run.js --mode calibrate --host claude --model claud
 # Leave-one-out on the 8 route-index lines (n=5, weakest model per host)
 node benchmarks/reachability/run.js --mode leave-one-out --host claude --lines agents --out /path/out
 node benchmarks/reachability/run.js --mode leave-one-out --host cursor --lines kernel
+node benchmarks/reachability/run.js --dry-run --mode leave-one-out --host claude --sections implementation-dispatch-3
 node benchmarks/reachability/run.js --mode compare --arm-compare <other ref> --host agy
 ```
 
-Weakest-model defaults: Claude `haiku`, Cursor `composer-2.5`, AGY `gemini-4-hydrogen-low`. Binary and credential paths
-are auto-detected (`command -v` plus realpath; `~/.claude/.credentials.json`, `~/.config/cursor/auth.json`,
-`~/.local/share/cursor-agent`, `~/.gemini`) and overridable with `--claude-bin`, `--claude-credentials`, `--cursor-bin`,
-`--cursor-auth`, `--cursor-data`, `--agy-bin`, `--gemini-dir`, `--home-dir`; a missing file stops the run naming the option.
+Weakest-model defaults: Claude `haiku`, Cursor and Grok Build `composer-2.5`, AGY `gemini-4-hydrogen-low`, Codex `gpt-6-luna`.
+Codex and Grok Build leave reasoning effort at the CLI default. The `--host cursor` adapter
+uses the legacy Cursor CLI, selected from the newest non-dot directory under `<--cursor-data>/versions/`; it does not
+use `cursor-agent` from `PATH`, which is now the Grok Build CLI. Preflight checks the CLI version and required help
+flags, and names the CLI it found when it is not the legacy Cursor CLI. Claude and AGY binaries are auto-detected
+(`command -v` plus realpath); credential and data defaults are `~/.claude/.credentials.json`,
+`~/.config/cursor/auth.json`, `~/.local/share/cursor-agent`, and `~/.gemini`. These paths are overridable with
+`--claude-bin`, `--claude-credentials`, `--cursor-bin`, `--cursor-auth`, `--cursor-data`, `--agy-bin`, `--gemini-dir`,
+`--codex-bin`, `--codex-auth`, `--home-dir`; a missing file stops the run naming the option. Codex uses the realpath of
+the first `codex` found on `PATH` and `~/.codex/auth.json` by default. Use `--max-cells <n>` to cap Codex plans; it is a
+positive whole number, is required for non-dry Codex runs, and refuses plans above the cap before starting a cell.
+The first `codex` on `PATH` may be an older npm copy; preflight names the required flag that copy lacks.
+
+`--host grok-build` resolves `grok` on PATH to its real file unless you supply `--grok-bin`. Each cell mounts only that
+binary and the runtime read-only. Preflight unpacks the roughly 386 MB runtime once per run in a private scratch home.
+`--trust` loads the arm's CLAUDE.md link to AGENTS.md or the consumer's generated Cursor rules. The sandbox disables
+Claude and Cursor hooks, cross-session memory and automatic updates to keep other activity from influencing the cell.
+Live runs require `--max-cells` and reject plans above it before starting any cell.
+
 Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes (infrastructure-failed cells are
 retried). `--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a run whose manifest differs is refused, so a directory
 is never mixed across runs. A cell that throws is recorded as a failed (infrastructure) cell instead of aborting the run, and every
 planned leave-one-out arm must build before the first cell runs.
+
+## Section calibration
+
+`section-coverage.json` maps headings to `SECTION_TASKS` and exact rule anchors
+or explains why a section is untested. Dry runs and reports show
+`blocks N, anchored M` so partial coverage stays visible. Before running any
+section arm, substitute the full list of IDs (including N1) and require exit 0
+from the following calibration.
+
+```sh
+node benchmarks/reachability/run.js --mode calibrate --host claude --model haiku --tasks <comma-separated SECTION_TASKS ids> --n 3
+```
 
 ## Credentials and sensitive output
 
@@ -77,6 +130,11 @@ planned leave-one-out arm must build before the first cell runs.
   `reachability-work-<pid>-*`, never under `--out`. The Claude credential copy is `0600`. They are removed after each cell, on
   SIGINT/SIGTERM/SIGHUP, and stale ones from dead runs are removed at the next start. SIGKILL cannot be caught: it leaves the copies
   until the next run's stale cleanup.
+- Grok Build requires a dedicated account. Each cell copies only `~/.grok/auth.json` (override with `--grok-auth`)
+  into its temporary home with mode `0600`. A refresh there can rotate the refresh token of the real login.
+- Codex copies `~/.codex/auth.json` to the per-cell fake home at `~/.codex/auth.json` with mode `0600`; it does not copy the
+  host's Codex config, history, skills, plugins or sessions. A CLI refresh can rotate the copied refresh token, so use a
+  dedicated Codex account for live evaluations.
 - The agent's raw stdout/stderr are written inside the private work root, redacted there, and only then moved into `--out`, so an
   interrupted run never leaves an unredacted transcript under `--out`. All strings of at least eight characters in credential JSON,
   or the raw text, lines and whitespace-separated tokens of non-JSON credential files, and the values of coordinator environment
@@ -94,8 +152,10 @@ and one directory per arm and cell with `transcript.jsonl`, `stderr.txt` and `me
 
 Plan the budget with `--dry-run` (cell count) and `--budget-usd` (default 40; a soft cap: no new cell starts once spent, but in-flight cells can overshoot by up to concurrency x cell budget; if it runs out during calibration the run stops with "budget exhausted", exit 1, not drift). Rough, unmeasured
 estimate: a Haiku cell costs a few cents, so the 8 route-index lines (8 x 9 tasks x n=5 = 360 cells plus the baseline) fit the
-USD 40 acceptance bound; the full line set (1125 cells on Claude) does not and should be run in `--lines` slices. Cursor and AGY
-report no per-cell cost, so `--budget-usd` does not bound them.
+USD 40 acceptance bound; the full line set (1125 cells on Claude) does not and should be run in `--lines` slices. Slice a large
+candidate file with section ids such as `--sections implementation-dispatch-1,implementation-dispatch-2`. Cursor and AGY
+report no per-cell cost, so `--budget-usd` does not bound them. Codex and Grok Build report tokens without USD prices.
+For both hosts, `--budget-usd` cannot limit spending. Use the required `--max-cells` to bound the run.
 
 ## Decision rule (issue #1731, Q29-Q30)
 

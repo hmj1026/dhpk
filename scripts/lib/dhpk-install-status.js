@@ -10,8 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { readBoundedJson, classifyClaudeSkillsLink } = require('./bounded-filesystem');
-const { gitTrackingOfSkillsLink } = require('./bounded-child-process');
+const { readBoundedJson, isInside } = require('./bounded-filesystem');
 const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
@@ -20,16 +19,16 @@ const {
   resolveCodexProbeTimeoutMs, projectIsSource,
 } = require('./host-observation');
 const {
-  recordAppliesToProject, resolveApplicableClaudePluginRecords, attributeClaudeTextEntries, evaluateVersionPins,
+  recordAppliesToProject, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, attributeClaudeTextEntries, evaluateVersionPins,
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
-const { AGY_BLOCKED_CLASSIFICATIONS, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
+const { AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
 const {
-  addCursorCacheDriftWarnings, inspectProjectSyncPlan, claudeSkillsDirectoryAliasRemediation,
+  addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
 } = require('./install-adapters/project-sync');
 const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
-const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
+const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
   resolveAgyInstallCandidates,
   observeAgyInstallCandidate,
@@ -42,47 +41,20 @@ const LEGACY_GENERATED_RE = /(?:^|[\\/])generated(?:[\\/]|$)/;
 // Retired in-checkout package roots (release 0.79.0 moved them to dist/).
 const LEGACY_PLUGINS_RE = /(?<!(?:^|[\\/])\.agents)(?:^|[\\/])plugins[\\/]dhpk-(?:agent|agy|cursor)(?:[\\/]|$)/;
 // ADR-0045 retires the checkout's Codex package in favor of dist/plugin.
-// The canonical AGY install is .gemini/config/plugins/dhpk (AGY 1.5.32). The
-// antigravity-cli exemption stays so that legacy root is not a Codex package.
-const RETIRED_CODEX_PACKAGE_RE = /(?<!(?:^|[\\/])(?:\.(?:agents|claude)|antigravity-cli|\.gemini[\\/]config))(?:^|[\\/])plugins[\\/]dhpk(?:[\\/]|$)/;
+// AGY install-path matchers are derived from the path contract on first use.
 const RETIRED_CODEX_PACKAGE_REASON = 'retired-codex-package-target';
-// AGY 1.4.12 loaded this tree. AGY 1.5.32 loads .gemini/config/plugins instead.
-const LEGACY_AGY_CONFIG_RE = /(?:^|[\\/])\.gemini[\\/]antigravity-cli[\\/]plugins(?:[\\/]|$)/;
+let cachedAgyPathMatchers = null;
+
+function loadAgyPathMatchers() {
+  if (!cachedAgyPathMatchers) cachedAgyPathMatchers = agyPathMatchers(loadAgyPathContract());
+  return cachedAgyPathMatchers;
+}
 
 function lstatOrNull(targetPath) {
   try {
     return fs.lstatSync(targetPath);
   } catch (_) {
     return null;
-  }
-}
-
-function describeSettingsLinkFailure(error) {
-  if (error && error.code === 'ENOENT') return 'symlink target does not exist (broken link)';
-  if (error && error.code === 'ELOOP') return 'symlink loop';
-  return `symlink target cannot be read (${(error && error.code) || 'unknown error'})`;
-}
-
-// Claude Code reads a symlinked settings.json, so the three settings layers follow a
-// symlink to a regular file. Every other caller of readBoundedJson keeps refusing links.
-function readSettingsJson(filePath, maxBytes = MAX_READ_BYTES) {
-  const link = lstatOrNull(filePath);
-  if (!link || !link.isSymbolicLink()) return readBoundedJson(filePath, maxBytes);
-  const refuse = (error) => ({ present: true, unsafe: true, valid: false, data: null, error });
-  let target;
-  try {
-    target = fs.statSync(filePath);
-  } catch (error) {
-    return refuse(describeSettingsLinkFailure(error));
-  }
-  if (!target.isFile()) return refuse('symlink target is not a regular file');
-  if (target.size > maxBytes) {
-    return { present: true, unsafe: false, valid: false, data: null, error: `file exceeds ${maxBytes} bytes` };
-  }
-  try {
-    return { present: true, unsafe: false, valid: true, data: JSON.parse(fs.readFileSync(filePath, 'utf8')), error: null };
-  } catch (error) {
-    return { present: true, unsafe: false, valid: false, data: null, error: error.message };
   }
 }
 
@@ -157,10 +129,11 @@ function readGitHeadSha(root) {
 
 function classifyLegacyLinkTarget(target) {
   if (typeof target !== 'string' || !target) return null;
-  if (LEGACY_AGY_CONFIG_RE.test(target)) return 'legacy-agy-config-target';
+  const matchers = loadAgyPathMatchers();
+  if (matchers.legacyAgyConfig.test(target)) return 'legacy-agy-config-target';
   if (LEGACY_GENERATED_RE.test(target)) return 'legacy-generated-target';
   if (LEGACY_PLUGINS_RE.test(target)) return 'legacy-plugins-target';
-  if (RETIRED_CODEX_PACKAGE_RE.test(target)) return RETIRED_CODEX_PACKAGE_REASON;
+  if (matchers.retiredCodexPackage.test(target)) return RETIRED_CODEX_PACKAGE_REASON;
   return null;
 }
 
@@ -290,19 +263,6 @@ function normalizePathSafe(candidate) {
   } catch (_) {
     return path.resolve(candidate);
   }
-}
-
-function readEnabledPluginsMap(filePath) {
-  const parsed = readSettingsJson(filePath);
-  if (!parsed.present) return { present: false, valid: true, map: {} };
-  if (!parsed.valid || !parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
-    return { present: true, valid: false, map: {}, error: parsed.error || 'invalid settings JSON' };
-  }
-  const enabled = parsed.data.enabledPlugins;
-  if (enabled !== undefined && (!enabled || typeof enabled !== 'object' || Array.isArray(enabled))) {
-    return { present: true, valid: false, map: {}, error: 'enabledPlugins must be an object' };
-  }
-  return { present: true, valid: true, map: enabled || {} };
 }
 
 function checkVersionPins(projectRoot, versionsToCheck) {
@@ -577,15 +537,13 @@ function claudeManualDuplicateRemediation(groups) {
 
 function claudeDuplicateRemediation(duplicates, context) {
   const groups = classifyClaudeDuplicateGroups(duplicates);
-  const link = classifyClaudeSkillsLink(context.projectRoot);
-  if (link.kind === 'alias') {
-    const tracking = gitTrackingOfSkillsLink(context.projectRoot);
+  const alias = inspectClaudeSkillsAliasTracking({
+    projectRoot: context.projectRoot,
+    root: context.root,
+  });
+  if (alias) {
     return [
-      ...claudeSkillsDirectoryAliasRemediation({
-        projectRoot: context.projectRoot,
-        root: context.root,
-        tracked: tracking.state === 'tracked',
-      }),
+      ...(alias.remediation || []),
       ...claudeManualDuplicateRemediation({ binding: [], manual: groups.manual, overlappingPlugins: groups.overlappingPlugins }),
     ];
   }
@@ -614,7 +572,8 @@ function inspectClaudeSurface({
 
   const installedFile = path.join(home, '.claude', 'plugins', 'installed_plugins.json');
   const marketplacesFile = path.join(home, '.claude', 'plugins', 'known_marketplaces.json');
-  const installedRead = readBoundedJson(installedFile);
+  const chain = readClaudePluginSettingsChain({ home, projectRoot, maxBytes: MAX_READ_BYTES });
+  const installedRead = chain.registry;
   const marketplacesRead = readBoundedJson(marketplacesFile);
 
   if (installedRead.present && !installedRead.valid) {
@@ -628,15 +587,9 @@ function inspectClaudeSurface({
     });
   }
 
-  const userSettings = readEnabledPluginsMap(path.join(home, '.claude', 'settings.json'));
-  const projectSettings = readEnabledPluginsMap(path.join(projectRoot, '.claude', 'settings.json'));
-  const localSettings = readEnabledPluginsMap(path.join(projectRoot, '.claude', 'settings.local.json'));
-  const settingsLayers = [userSettings, projectSettings, localSettings];
-  for (const [label, layerPath, layer] of [
-    ['user', path.join(home, '.claude', 'settings.json'), userSettings],
-    ['project', path.join(projectRoot, '.claude', 'settings.json'), projectSettings],
-    ['local', path.join(projectRoot, '.claude', 'settings.local.json'), localSettings],
-  ]) {
+  const settingsLayers = chain.layers;
+  for (const layer of settingsLayers) {
+    const { label, path: layerPath } = layer;
     if (layer.present && !layer.valid) {
       diagnostics.push({
         surface: 'claude',
@@ -1224,9 +1177,19 @@ function inspectProjectHostSyncSurface({
   }
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
-  const hasDrift = diagnostics.some((d) => d.severity === 'drift');
+  const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
+  const hasDrift = driftDiagnostics.length > 0;
   const anyInstalled = projectInstalled || userInstalled || caches.length > 0;
-  const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT'));
+  // A current Cursor project whose only drift is the host-owned marketplace
+  // cache is not a stale project sync: `update` cannot refresh that cache.
+  const projectCurrent = Boolean(projectInstalled && project.receipt && project.receipt.valid && project.receipt.state === 'current');
+  const onlyHostOwnedCacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
+    && projectCurrent
+    && hasDrift
+    && driftDiagnostics.every((d) => d.code === 'CACHE_DRIFT' && d.scope === 'user');
+  const state = hasBlocked
+    ? 'BLOCKED'
+    : (onlyHostOwnedCacheDrift ? 'DRIFT' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT')));
 
   const remediation = boundaryBlockers.flatMap((b) => b.remediation || []);
 
@@ -1269,8 +1232,9 @@ function inspectProjectHostSyncSurface({
 
 function inspectCodexBinding(installPath, label, scope) {
   const entry = inspectLink(installPath, { label, scope: scope || 'user' });
+  const retiredCodexPackage = loadAgyPathMatchers().retiredCodexPackage;
   const retired = [entry.path, entry.linkTarget, entry.resolvedPath]
-    .some((target) => target && RETIRED_CODEX_PACKAGE_RE.test(target));
+    .some((target) => target && retiredCodexPackage.test(target));
   return retired ? { ...entry, legacyLink: true, legacyReason: RETIRED_CODEX_PACKAGE_REASON } : entry;
 }
 
@@ -1942,10 +1906,129 @@ function formatStatusReport(report) {
   return `${lines.join('\n')}\n`;
 }
 
+const RESET_CACHE_PACKAGES = Object.freeze({
+  claude: Object.freeze(['dhpk', 'dhpk-stacks']),
+  cursor: Object.freeze(['dhpk']),
+});
+const DHPK_CACHE_NAMES = Object.freeze(['dhpk', 'dhpk-stacks', 'dhpk-agent', 'dhpk-cursor']);
+
+function hostCacheRoot(home, surface) {
+  if (surface === 'claude') return path.join(home, '.claude', 'plugins', 'cache');
+  if (surface === 'cursor') return path.join(home, '.cursor', 'plugins', 'cache');
+  return null;
+}
+
+function readCacheManifest(dir) {
+  for (const relative of [path.join('.claude-plugin', 'plugin.json'), path.join('.cursor-plugin', 'plugin.json'), 'plugin.json']) {
+    const manifestPath = path.join(dir, relative);
+    const stat = lstatOrNull(manifestPath);
+    if (!stat) continue;
+    if (stat.isSymbolicLink()) return { present: true, valid: false, data: null, untrusted: true, path: manifestPath };
+    const parsed = readBoundedJsonFollow(manifestPath);
+    return { ...parsed, untrusted: false, path: manifestPath };
+  }
+  return { present: false, valid: false, data: null, untrusted: false, path: null };
+}
+
+function classifyResetCacheEntry({ resolvedRoot, entryPath, targetVersion }) {
+  const listed = { path: entryPath, version: null, name: null };
+  let stat;
+  try {
+    stat = fs.lstatSync(entryPath);
+  } catch (_) {
+    return { ...listed, action: 'absent', reason: 'ABSENT' };
+  }
+  if (stat.isSymbolicLink()) {
+    return { ...listed, action: 'refuse', reason: 'UNTRUSTED_SYMLINK' };
+  }
+  if (!stat.isDirectory()) {
+    return { ...listed, action: 'invalid', reason: 'NOT_A_DIRECTORY' };
+  }
+  if (!resolvedRoot) {
+    return { ...listed, action: 'refuse', reason: 'UNTRUSTED_PATH' };
+  }
+  let resolvedEntry;
+  try {
+    resolvedEntry = fs.realpathSync(entryPath);
+  } catch (_) {
+    return { ...listed, action: 'refuse', reason: 'UNTRUSTED_PATH' };
+  }
+  if (!isInside(resolvedRoot, resolvedEntry)) {
+    return { ...listed, action: 'refuse', reason: 'OUTSIDE_CACHE_ROOT' };
+  }
+  const manifest = readCacheManifest(entryPath);
+  if (manifest.untrusted) {
+    return { ...listed, action: 'refuse', reason: 'UNTRUSTED_MANIFEST' };
+  }
+  const name = manifest.valid && manifest.data && typeof manifest.data.name === 'string' ? manifest.data.name : null;
+  const version = manifest.valid && manifest.data && typeof manifest.data.version === 'string' && manifest.data.version
+    ? manifest.data.version
+    : path.basename(entryPath);
+  listed.name = name;
+  listed.version = version;
+  if (!name || !DHPK_CACHE_NAMES.includes(name)) {
+    return { ...listed, action: 'invalid', reason: 'MANIFEST_NOT_DHPK' };
+  }
+  if (version === targetVersion) {
+    return { ...listed, action: 'keep', reason: 'TARGET_VERSION' };
+  }
+  return { ...listed, action: 'remove', reason: 'STALE_DHPK_CACHE' };
+}
+
+function listSurfaceResetCaches({ home, surface, targetVersion }) {
+  const cacheRoot = hostCacheRoot(home, surface);
+  const packages = RESET_CACHE_PACKAGES[surface];
+  const hostOwned = surface === 'cursor';
+  if (!packages) {
+    return { cacheRoot: null, entries: [], hostOwned: false };
+  }
+  const rootStat = lstatOrNull(cacheRoot);
+  if (!rootStat) return { cacheRoot, entries: [], hostOwned };
+  if (rootStat.isSymbolicLink()) {
+    return {
+      cacheRoot,
+      entries: [{ path: cacheRoot, action: 'refuse', reason: 'UNTRUSTED_SYMLINK', version: null, name: null }],
+      hostOwned,
+    };
+  }
+  let resolvedRoot = null;
+  try {
+    resolvedRoot = fs.realpathSync(cacheRoot);
+  } catch (_) {
+    resolvedRoot = null;
+  }
+  const entries = [];
+  for (const pkg of packages) {
+    const pkgRoot = path.join(cacheRoot, 'dhpk', pkg);
+    const pkgStat = lstatOrNull(pkgRoot);
+    if (!pkgStat) continue;
+    if (pkgStat.isSymbolicLink()) {
+      entries.push({ path: pkgRoot, action: 'refuse', reason: 'UNTRUSTED_SYMLINK', version: null, name: null });
+      continue;
+    }
+    let names;
+    try {
+      names = fs.readdirSync(pkgRoot).sort();
+    } catch (_) {
+      continue;
+    }
+    for (const name of names) {
+      if (name.startsWith('.')) continue;
+      entries.push(classifyResetCacheEntry({
+        resolvedRoot,
+        entryPath: path.join(pkgRoot, name),
+        targetVersion,
+      }));
+    }
+  }
+  return { cacheRoot, entries, hostOwned };
+}
+
 module.exports = {
   STATUS_SCHEMA,
   ALL_SURFACES,
   parseClaudeTextPluginList,
   inspectStatus,
   formatStatusReport,
+  listSurfaceResetCaches,
 };

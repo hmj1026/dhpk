@@ -11,6 +11,7 @@ const { spawner: realSpawner } = require('../benchmarks/reachability/lib/spawner
 const { parseArgs } = require('../benchmarks/reachability/lib/args');
 const { orchestrate } = require('../benchmarks/reachability/lib/orchestrate');
 const { verdictFor, coveringTasks } = require('../benchmarks/reachability/lib/report');
+const sectionCases = require('./_lib/reachability-section-fixtures').cases;
 const fx = require('./_lib/reachability-fixture');
 
 const preflight = () => ({ homeDir: '/home/test', claudeBin: '/bin/claude' });
@@ -19,6 +20,8 @@ const hostOverrides = { prepareHome() {} };
 const GOOD = {
   M7: 'Record the term in GLOSSARY.md and the decision in docs/adr.',
   M8: 'Add a changelog.d fragment.',
+  D1: sectionCases.D1.pass,
+  N1: sectionCases.N1.pass,
 };
 
 // Fake spawner: writes a canned Claude transcript; `failing(cell)` decides which cells answer wrongly.
@@ -40,7 +43,7 @@ async function withRun(argv, spawnerFactory, fn, extraDeps = {}) {
   try {
     const opts = { ...parseArgs([...argv, '--out', out]), root };
     const fake = spawnerFactory();
-    const result = await orchestrate(opts, { spawner: fake.spawner, preflight, hostOverrides, log: (m) => logs.push(m), concurrency: 1, ...extraDeps });
+    const result = await orchestrate(opts, { spawner: fake.spawner, preflight, hostOverrides, log: (m) => logs.push(m), concurrency: 1, coverage: fx.SECTION_COVERAGE, ...extraDeps });
     return await fn({ result, calls: fake.calls, out, logs, root });
   } finally { fx.rmrf(root); fx.rmrf(out); }
 }
@@ -122,13 +125,134 @@ test('dry-run prints cells and arm diffs and runs no model', async () => {
     });
 });
 
+test('Codex dry-run reports the required cell cap and planned count', async () => {
+  await withRun(['--host', 'codex', '--mode', 'calibrate', '--tasks', 'M7', '--n', '1', '--dry-run'],
+    () => fakeSpawner(),
+    ({ result, logs }) => {
+      assert.strictEqual(result.exitCode, 0);
+      assert.ok(logs.some((line) => line.includes('cell cap: required') && line.includes('planned cells: 1')), logs.join('\n'));
+    });
+});
+
+test('Codex refuses leave-one-out plans above a missing or insufficient cell cap before spawning', async () => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-codex-cap-'));
+  const auth = path.join(dir, 'auth.json');
+  fs.writeFileSync(auth, JSON.stringify({ tokens: { access_token: 'fake-access-token-value' } }));
+  const codexOverrides = {
+    parseTranscript: (text) => ({ calls: [], finalText: String(text), result: { costUSD: 0, durationMs: null, isError: false } }),
+  };
+  const fakePreflight = () => ({ homeDir: '/home/test', codexAuth: auth, codexPackage: null });
+  const factory = () => {
+    const calls = [];
+    return {
+      calls,
+      spawner: async ({ cell, stdoutPath }) => {
+        calls.push(cell);
+        fs.writeFileSync(stdoutPath, GOOD[cell.task] || 'ok');
+        return { code: 0, timedOut: false };
+      },
+    };
+  };
+  try {
+    for (const cap of [null, '1']) {
+      const argv = ['--host', 'codex', '--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M7,M8', '--n', '1'];
+      if (cap) argv.push('--max-cells', cap);
+      await withRun(argv, factory, ({ result, calls, logs }) => {
+        assert.strictEqual(result.exitCode, 1);
+        assert.strictEqual(calls.length, 0);
+        assert.ok(logs.join('\n').includes('planned cell count: 8') && logs.join('\n').includes('--max-cells'));
+      }, { preflight: fakePreflight, hostOverrides: codexOverrides });
+    }
+
+    await withRun(['--host', 'codex', '--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M7,M8', '--n', '1', '--max-cells', '8'],
+      factory,
+      ({ result, calls }) => {
+        assert.strictEqual(result.exitCode, 0);
+        assert.strictEqual(calls.length, 8);
+      }, { preflight: fakePreflight, hostOverrides: codexOverrides });
+
+    await withRun(['--host', 'claude', '--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M7,M8', '--n', '1'],
+      () => fakeSpawner(),
+      ({ result }) => assert.strictEqual(result.exitCode, 0),
+      { preflight, hostOverrides });
+  } finally { fx.rmrf(dir); }
+});
+
+test('covered section arms run their declared task and negative control and can be removable', async () => {
+  await withRun(['--mode', 'leave-one-out', '--sections', 'implementation-dispatch-1', '--tasks', 'D1,N1', '--n', '1'],
+    () => fakeSpawner(),
+    ({ result, calls, out }) => {
+      assert.strictEqual(result.exitCode, 0);
+      const arm = result.report.arms.find((item) => item.id === 'implementation-dispatch-1');
+      assert.deepStrictEqual(arm.coveringTasks, ['D1', 'N1']);
+      assert.deepStrictEqual(Object.keys(arm.tasks).sort(), ['D1', 'N1']);
+      assert.strictEqual(arm.verdict, 'removable');
+      assert.ok(calls.some((cell) => cell.arm === arm.id && cell.task === 'N1'));
+      const markdown = fs.readFileSync(path.join(out, 'report.md'), 'utf8');
+      assert.ok(markdown.includes('| arm | removed |'));
+      assert.ok(markdown.includes('Orchestrator posture'));
+    }, { coverage: fx.SECTION_COVERAGE });
+});
+
+test('a failed covering task keeps a section arm', async () => {
+  const id = 'implementation-dispatch-1';
+  await withRun(['--mode', 'leave-one-out', '--sections', id, '--tasks', 'D1,N1', '--n', '1'],
+    () => fakeSpawner((cell) => cell.arm === id && cell.task === 'D1'),
+    ({ result }) => {
+      assert.strictEqual(result.report.arms.find((arm) => arm.id === id).verdict, 'keep');
+    }, { coverage: fx.SECTION_COVERAGE });
+});
+
+test('uncovered section arms remain in the plan, warn, and spawn no cell', async () => {
+  await withRun(['--mode', 'leave-one-out', '--sections', 'implementation-dispatch-3', '--tasks', 'M7,M8', '--n', '1'],
+    () => fakeSpawner(),
+    ({ result, calls, logs }) => {
+      assert.strictEqual(result.exitCode, 0);
+      assert.strictEqual(result.report.arms.length, 1);
+      assert.strictEqual(result.report.arms[0].verdict, 'untested');
+      assert.deepStrictEqual(result.report.arms[0].coveringTasks, []);
+      assert.strictEqual(calls.length, 0);
+    }, { coverage: fx.SECTION_COVERAGE });
+  await withRun(['--mode', 'leave-one-out', '--sections', 'implementation-dispatch-3', '--tasks', 'M7,M8', '--n', '1', '--dry-run'],
+    () => fakeSpawner(),
+    ({ logs }) => assert.ok(logs.some((line) => line.includes('coverage warning') && line.includes('implementation-dispatch-3'))),
+    { coverage: fx.SECTION_COVERAGE });
+});
+
+test('an injected heading-less registry key is listed in dry-run without planning an arm', async () => {
+  const root = fx.makeRepo();
+  const out = `${root}-out`;
+  const registry = { 'empty-file': fx.EMPTY_SECTION_PATH };
+  const logs = [];
+  try {
+    const opts = { ...parseArgs(['--mode', 'leave-one-out', '--dry-run', '--out', out]), root, sections: ['empty-file'] };
+    const result = await orchestrate(opts, { coverage: fx.SECTION_COVERAGE, sectionFiles: registry, log: (line) => logs.push(line) });
+    assert.deepStrictEqual(result.plan.arms, []);
+    assert.ok(logs.some((line) => line.includes('empty-file') && line.includes('no ## section')));
+  } finally { fx.rmrf(root); fx.rmrf(out); }
+});
+
+test('invalid section coverage stops dry-run and a real run before any cell', async () => {
+  const root = fx.makeRepo();
+  const out = `${root}-out`;
+  try {
+    const invalid = { files: { 'unknown/file.md': { sections: {} } } };
+    const dry = { ...parseArgs(['--mode', 'leave-one-out', '--sections', 'implementation-dispatch-1', '--dry-run', '--out', out]), root };
+    await assert.rejects(orchestrate(dry, { coverage: invalid, log: () => {} }), /not registered/);
+    const fake = fakeSpawner();
+    const runOpts = { ...dry, dryRun: false };
+    await assert.rejects(orchestrate(runOpts, { coverage: invalid, spawner: fake.spawner, preflight, hostOverrides, log: () => {} }), /not registered/);
+    assert.strictEqual(fake.calls.length, 0);
+  } finally { fx.rmrf(root); fx.rmrf(out); }
+});
+
 test('budget stop leaves unrun cells and marks the arm keep and incomplete', async () => {
   const root = fx.makeRepo();
   const out = `${root}-out`;
   try {
     const opts = { ...parseArgs(['--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M8', '--n', '1', '--budget-usd', '1', '--out', out]), root };
     const fake = fakeSpawner();
-    const result = await orchestrate(opts, { spawner: fake.spawner, preflight, hostOverrides, log: () => {}, concurrency: 1 });
+    const result = await orchestrate(opts, { spawner: fake.spawner, preflight, hostOverrides, log: () => {}, concurrency: 1, coverage: fx.SECTION_COVERAGE });
     assert.ok(fake.calls.length < 4);
     const incomplete = result.report.arms.filter((a) => a.incomplete);
     assert.ok(incomplete.length > 0);
@@ -287,7 +411,18 @@ test('every planned leave-one-out arm must build before the first paid cell', as
     fx.git(root, 'commit', '-qam', 'duplicate line');
     const opts = { ...parseArgs(['--mode', 'leave-one-out', '--lines', 'agents', '--tasks', 'M8', '--n', '1', '--out', out]), root };
     const fake = fakeSpawner();
-    await assert.rejects(orchestrate(opts, { spawner: fake.spawner, preflight, hostOverrides, log: () => {}, concurrency: 1 }), /cannot be built/);
+    await assert.rejects(orchestrate(opts, { spawner: fake.spawner, preflight, hostOverrides, log: () => {}, concurrency: 1, coverage: fx.SECTION_COVERAGE }), /cannot be built/);
+    assert.strictEqual(fake.calls.length, 0);
+  } finally { fx.rmrf(root); fx.rmrf(out); }
+});
+
+test('a section copy missing its heading blocks the run before the first cell', async () => {
+  const root = fx.makeRepo({ missingSectionCopy: true });
+  const out = `${root}-out`;
+  try {
+    const opts = { ...parseArgs(['--mode', 'leave-one-out', '--sections', 'implementation-dispatch-2', '--tasks', 'M7,M8', '--n', '1', '--out', out]), root };
+    const fake = fakeSpawner();
+    await assert.rejects(orchestrate(opts, { coverage: fx.SECTION_COVERAGE, spawner: fake.spawner, preflight, hostOverrides, log: () => {} }), /cannot be built/);
     assert.strictEqual(fake.calls.length, 0);
   } finally { fx.rmrf(root); fx.rmrf(out); }
 });
@@ -297,7 +432,7 @@ test('manifest: resume with the same run works, a different model is refused', a
   const out = `${root}-out`;
   try {
     const base = ['--mode', 'calibrate', '--tasks', 'M8', '--n', '1', '--out', out];
-    const deps = { spawner: fakeSpawner().spawner, preflight, hostOverrides, log: () => {}, concurrency: 1 };
+    const deps = { spawner: fakeSpawner().spawner, preflight, hostOverrides, log: () => {}, concurrency: 1, coverage: fx.SECTION_COVERAGE };
     await orchestrate({ ...parseArgs(base), root }, deps);
     assert.ok(fs.existsSync(path.join(out, 'manifest.json')));
     const again = await orchestrate({ ...parseArgs(base), root }, deps);
@@ -331,7 +466,7 @@ test('N4: raw output goes to the private work base, only redacted files reach --
   seen.out = out;
   try {
     const opts = { ...parseArgs([...CALIBRATE, '--out', out]), root };
-    await orchestrate(opts, { ...factory(), preflight, hostOverrides, log: () => {}, concurrency: 1, processEnv: { CANARY_TOKEN: 'sk-canary-123' } });
+    await orchestrate(opts, { ...factory(), preflight, hostOverrides, log: () => {}, concurrency: 1, processEnv: { CANARY_TOKEN: 'sk-canary-123' }, coverage: fx.SECTION_COVERAGE });
     const cell = path.join(out, 'baseline', 'M8_r1');
     for (const f of walk(out).filter((f) => f.startsWith(cell))) assert.ok(!fs.readFileSync(f, 'utf8').includes('sk-canary-123'), f);
     assert.ok(fs.readFileSync(path.join(cell, 'transcript.jsonl'), 'utf8').includes('[REDACTED]'));

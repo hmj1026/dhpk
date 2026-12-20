@@ -102,7 +102,7 @@ function detectSystem(opts = {}) {
 // Linuxbrew is mounted only when a binary the run needs resolves under it.
 function needsBrew(env) {
   if (!env.linuxbrew) return false;
-  const required = [env.claudeBin, env.cursorBin, env.agyBin, env.cursorData, env.nodePrefix];
+  const required = [env.claudeBin, env.cursorBin, env.agyBin, env.cursorData, env.codexBin, env.codexPackage, env.grokBin, env.nodePrefix];
   return required.some((p) => under(p, LINUXBREW));
 }
 
@@ -171,5 +171,5 @@ function touchStub(home, relative, { dir = false } = {}) {
 
 module.exports = {
   SANDBOX_WORK, ENV_ALLOW, requireFile, requireBwrap, detectBinary, detectResolv, resolvBinds, writeResolvConf, requireSlirp,
-  detectNodePrefix, detectSystem, SLIRP_DNS, sandboxPath, bwrapArgs, childEnv, touchStub,
+  detectNodePrefix, detectSystem, SLIRP_DNS, sandboxPath, bwrapArgs, childEnv, touchStub, under,
 };

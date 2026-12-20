@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.100.0",
+  "sourceVersion": "0.101.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "c32fddb1ae31b75bb98595d5dd968793d99460cd804d0b573878fdab7a6c0e2b"
+      "sha256": "bd24523062ea4ba70929ecf430fb86d6c2cda718c6ee8bb14c347166333e79af"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "0933f2045a7f4ca3c8f9c37b7a5f17013f9ccfb817b1055c411b04aef7560c98"
+      "sha256": "163995373a40edef5fa0121d697186c8fd1fd297107b5628ef28451b9a226a5d"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "fd3b180cce320a98308f98645c8253bdd985bb7a72f3689aebaeebcad3930c6b"
+      "sha256": "42a4217e10a615cbdbbaf889e4c63efb158c2ae3f8d3824016130eedf377f68e"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "dcf06ddd9d0b43b877496ea7f9de44632297b56c15456ed804905598a42f02c2"
+      "sha256": "2a7aef0b803cbafb4f7f51d1b7811713684f5d69381ff73951e2f9876e9dfe18"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -68,7 +68,7 @@
     },
     {
       "path": "agents/code-reviewer.md",
-      "sha256": "9cc9bd9be798507ec96f81e47adc518dabc948edfc342a07a56391f293802c46"
+      "sha256": "9f70c2bb43e6ca687d7102b5bdac40640f533bb7ba138f795189dc7289690686"
     },
     {
       "path": "agents/codex-reasoner.md",
@@ -116,7 +116,7 @@
     },
     {
       "path": "agents/frontend-reviewer.md",
-      "sha256": "f5d2043ecd79ac650f79552f32b071eb7cc38678ef4565f4354bd40177d4fa18"
+      "sha256": "74c3010d476e4f2bc5a9a4a653310bf494b98f8bae2a619520b45fa53a12ba10"
     },
     {
       "path": "agents/harness-reviser.md",
@@ -168,11 +168,11 @@
     },
     {
       "path": "agents/ui-ux-verifier.md",
-      "sha256": "c8a6fdd2ead5b8269a93d388d5564bbbc5742d9107b13f72e6b4565d6443365b"
+      "sha256": "a001d8d16657bb11853821f4f9d91e4695b335ed913fb82b04cfce65db2ee5a3"
     },
     {
       "path": "agents/version-matrix-impact-reviewer.md",
-      "sha256": "03e822fe068619d91ac49a256afd12f380a804ce464c00d9e55a693830325c1b"
+      "sha256": "2bcb9e87f32b5ee848fbaaea30d9bf61ac46d95138023131183381ea18abd15e"
     },
     {
       "path": "assets/dhpk-icon.svg",
@@ -276,7 +276,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/INDEX.md",
-      "sha256": "0f2a7858b819fcda46963a357baf277b8d4094286256aa786a1a4dceb03d0737"
+      "sha256": "32106f883c5ce4d11f8cd72cfbe2d68a6efb740970c7672c55138b546dd109fb"
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",
@@ -292,7 +292,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/code-reviewer.md",
-      "sha256": "03ebfd4bbea837033b40c7864ed4d525e08f75782d2283e8c400defbf453251d"
+      "sha256": "0c3b7aeab15d66d86e7bf41647274a188205d9d9c44374d6671eccba421d737e"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
@@ -340,7 +340,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/frontend-reviewer.md",
-      "sha256": "706cacf3d2f282d5598e6892bf58cb878f5a232aaaef4420c1d198a028463b95"
+      "sha256": "0ba0e2e4ce0961200c7cb9c26e91e05c168d5721b9cc29a24fb648252261ad48"
     },
     {
       "path": "com.anthropic.claude-code/agents/harness-reviser.md",
@@ -392,11 +392,11 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/ui-ux-verifier.md",
-      "sha256": "8bef4163452addd3aec14e4801e2cbec78375e10e454b1ce90731a9b1bd18605"
+      "sha256": "b8a786960173ef717f965a93453134a4da1933e88da0abba9b6afcba45d07e27"
     },
     {
       "path": "com.anthropic.claude-code/agents/version-matrix-impact-reviewer.md",
-      "sha256": "d12d988ae3e2249f6b90298884f336ed70f9634c3ae69a2f67587e9e7f486f21"
+      "sha256": "e83c7631fad200cb3b518fb28aaafd247f6eb0bbf52993496ba8cb2ce2850da4"
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
@@ -452,7 +452,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
-      "sha256": "65e8e0b1327dd79ee22246d87a50d38c82a343719a08084ea79b745187dbbed9"
+      "sha256": "2ff00930579d47a4ad68dbe8af4ce03523c6106c9fa71dc28f71d12d63459d7c"
     },
     {
       "path": "com.anthropic.claude-code/rules/tool-routing.md",
@@ -472,7 +472,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/claude-duplicate-remediation.js",
-      "sha256": "1ebaf8279b0285cba22f5ea57f4ad4e8382153f1435ac1f7a0a56d01d4d0203a"
+      "sha256": "35741b13464c87fd1d052d28c2346f397a88c1225260baa542a2e90da42f957b"
     },
     {
       "path": "com.anthropic.claude-code/scripts/cli-dispatch/adapters/run-agy.sh",
@@ -740,7 +740,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-agent-model-floor.sh",
-      "sha256": "e8cbd57920bfe8580b853b6d4240405e3c075a530af80eb745fc3cace5e81edd"
+      "sha256": "12ca792d96f2fb87706409d5417f934dea1da6a42b9b4cc05f71dec80a20a2a0"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/pretool-git-gate.sh",
@@ -776,7 +776,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/agy-path-contract.js",
-      "sha256": "29df26a61abd4ae55aa8dd56217ae35e97be3f775d493f26847bc24b91a8c645"
+      "sha256": "853e408cb5801a1302c4103e73534b5a410e065d9171392bfbb3a36ff345f6d4"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/asset-inventory.js",
@@ -784,15 +784,19 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-child-process.js",
-      "sha256": "b2a935a6b1ad6b2c3901d515b548e487abb732be5d42bde7a120a795c3b957ff"
+      "sha256": "1ea25bb9d6fca4ae972825ae9eef0bae4f7d051733a8cc2d24c635d8e48fde79"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/bounded-filesystem.js",
-      "sha256": "81fce843cb060b9248402041ab0abe060bbbe5ea17cd394739795db40ee73558"
+      "sha256": "6106cd0da7c675a267f851f05977db90cdf30f28eeaed38650bfb87890e1c38d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/claude-projection-adapter.js",
       "sha256": "77d6790a53d57004843bcbf0ca17e1335a169bcb1057f47227c55173b9cefbd5"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/lib/claude-skills-alias.js",
+      "sha256": "3f8d1fffd98835190621d26513808b48a3a9b17d69350fc135475d6b4c0c092c"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/content-fingerprint.js",
@@ -852,11 +856,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
-      "sha256": "b7a612b358d41ce8158d49122c90460ac0c251a190e88f76591b1586565e6ebb"
+      "sha256": "72adee8cdf71de3b7ca10b67b938d7d7be02c0871047e9dd33fa49e953f8098d"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",
-      "sha256": "57d686369196c5fa80d5c952207a1bd0e7a666b4eb545b086d254f39c7e1bd15"
+      "sha256": "0611a445ba36142700723ee4209c28fc141964f26748e39297283011c56b7727"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-skill-listing.js",
@@ -888,7 +892,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "df56245acc217e701d727b0cf1c6d54350313d55b2c31be055703f6b472e7e0a"
+      "sha256": "0b5502b4b2f67677adfa6cb4597bf06354a97118e0630f9a23d8e5a7e3a970f6"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -1028,7 +1032,7 @@
     },
     {
       "path": "com.cursor/agents/code-reviewer.md",
-      "sha256": "8e6e2c9fcbda022ef1fceb55703012397cf63c0b9ad0dd1883274e4f0564da33"
+      "sha256": "306530c1e1f47cc6df10d3e57847ee08dbc1c6f08c85884a989f440835a7b82c"
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
@@ -1076,7 +1080,7 @@
     },
     {
       "path": "com.cursor/agents/frontend-reviewer.md",
-      "sha256": "ca7ef1e03a51527618b28292a9c15024cf92f55fac4716059d12c830e3068192"
+      "sha256": "e9995f9b763ae27bf30013c920c3c8c22267dd7fdfe56796d0fecff1ca716987"
     },
     {
       "path": "com.cursor/agents/harness-reviser.md",
@@ -1128,11 +1132,11 @@
     },
     {
       "path": "com.cursor/agents/ui-ux-verifier.md",
-      "sha256": "05c1972a27ec09aa68f70f401a64de1e3ac9c26e649139ce75a189774cc1276a"
+      "sha256": "e5df135bf5855e9cf192276b38956a53b6b7e8f0b4271198ae38eade0937fee6"
     },
     {
       "path": "com.cursor/agents/version-matrix-impact-reviewer.md",
-      "sha256": "15dfbf6034f00c7830de28c8ec812c9f0c620c3787a94590dbc9b590c5bd4456"
+      "sha256": "5f0ecee145cd0cf7f1c49f29c9410f720b8c34fe9a7a9f153bcc14210f176b7f"
     },
     {
       "path": "com.cursor/rules/anti-rationalization.mdc",
@@ -1148,7 +1152,7 @@
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
-      "sha256": "7f7452c0d0820d24d473420154aa53cf9ab594f99e875db23eccaa3da4bdb48c"
+      "sha256": "d4497836a658f88742717dc3ecd32ea58d3f098c572ff6fc0c1475adbd9bcd21"
     },
     {
       "path": "com.cursor/rules/tool-routing.mdc",
@@ -1176,7 +1180,7 @@
     },
     {
       "path": "rules/model-economics.md",
-      "sha256": "1c83060916affa025400c8de2f4574ee62b4fc739556cfcc830f25694b0a178d"
+      "sha256": "72d8e919a2a8c1fbca64f08c880efd758388f914ba90e1b1509a5dbc0aa14afa"
     },
     {
       "path": "rules/tool-routing.md",
@@ -1460,7 +1464,7 @@
     },
     {
       "path": "skills/diff-review/SKILL.md",
-      "sha256": "3928b8f0c6dea1200af3d77bc82ed3e3c0cc53d224eb09a74ac331330baa0cb7"
+      "sha256": "524738b717bec4acd1da367de8e6766b9a8f5825e25db4214ccf3f63a3662fb9"
     },
     {
       "path": "skills/diff-review/references/axes.md",
@@ -1520,15 +1524,15 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "b9f50f2b3611ff1f200f19cb378d425382eaf5173b74379978ffaae541c90faf"
+      "sha256": "156fa8376f4342f4bb4d92be36d804698111dddac4f0864b41c0da9c88cd3612"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
-      "sha256": "0b428fe4ccd1af67187560121259969f2d82ca77df8fe8e5900bbd3674c14f39"
+      "sha256": "91ed582d5b2cd974af21d73dbb1086bdc5156763f44ed0aea104f656dd38a9d0"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/references/refactor-contract.md",
-      "sha256": "1c84702bbb8ccfe8c466d5b8884504d9f6a28fab1d360f755c5e404da3f43e6d"
+      "sha256": "1ee7e0188cbcf720bd4c2546df70c6064b1e43db2995fffce1fa33ea60a18052"
     },
     {
       "path": "skills/flow-drive/references/migration.md",
@@ -1536,7 +1540,15 @@
     },
     {
       "path": "skills/flow-drive/references/openspec-artifact-guard/REFERENCE.md",
-      "sha256": "242a4ad870686ebeaad27b7bdf962cd8abf2ba4befb90a2269ea3c37211928b3"
+      "sha256": "24e8c8e68df9240523481ed897a4ec2123f2b4c8009bc529a204aa57e3a3b3dd"
+    },
+    {
+      "path": "skills/flow-drive/references/openspec-artifact-guard/references/manual-procedure.md",
+      "sha256": "c0164b71dc09ff8437beb7184a2651c0cd4cfc09c52e5252f48322553f10a847"
+    },
+    {
+      "path": "skills/flow-drive/references/openspec-artifact-guard/scripts/check-openspec-artifacts.js",
+      "sha256": "97774613aebfd3e7f8bc104a7e5171163071ad07754835b57d87c31c13e0ef23"
     },
     {
       "path": "skills/flow-drive/references/production-diagnosability.md",
@@ -1564,7 +1576,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
-      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
+      "sha256": "4e92297b3f6a888b3b5b988c462918de45296c1b630c9bfcd52be2cc3b23d8a2"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy-kernel.md",
@@ -1616,7 +1628,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
-      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
+      "sha256": "4e92297b3f6a888b3b5b988c462918de45296c1b630c9bfcd52be2cc3b23d8a2"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/manifests/host-profiles.json",
@@ -1640,7 +1652,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
-      "sha256": "65e8e0b1327dd79ee22246d87a50d38c82a343719a08084ea79b745187dbbed9"
+      "sha256": "2ff00930579d47a4ad68dbe8af4ce03523c6106c9fa71dc28f71d12d63459d7c"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/tool-routing.md",
@@ -1924,11 +1936,15 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/bounded-child-process.js",
-      "sha256": "b2a935a6b1ad6b2c3901d515b548e487abb732be5d42bde7a120a795c3b957ff"
+      "sha256": "1ea25bb9d6fca4ae972825ae9eef0bae4f7d051733a8cc2d24c635d8e48fde79"
     },
     {
       "path": "skills/harness-setup/scripts/lib/bounded-filesystem.js",
-      "sha256": "81fce843cb060b9248402041ab0abe060bbbe5ea17cd394739795db40ee73558"
+      "sha256": "6106cd0da7c675a267f851f05977db90cdf30f28eeaed38650bfb87890e1c38d"
+    },
+    {
+      "path": "skills/harness-setup/scripts/lib/claude-skills-alias.js",
+      "sha256": "3f8d1fffd98835190621d26513808b48a3a9b17d69350fc135475d6b4c0c092c"
     },
     {
       "path": "skills/harness-setup/scripts/lib/content-fingerprint.js",
@@ -1948,11 +1964,11 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-observation.js",
-      "sha256": "b7a612b358d41ce8158d49122c90460ac0c251a190e88f76591b1586565e6ebb"
+      "sha256": "72adee8cdf71de3b7ca10b67b938d7d7be02c0871047e9dd33fa49e953f8098d"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-registry-state.js",
-      "sha256": "57d686369196c5fa80d5c952207a1bd0e7a666b4eb545b086d254f39c7e1bd15"
+      "sha256": "0611a445ba36142700723ee4209c28fc141964f26748e39297283011c56b7727"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-skill-listing.js",
@@ -1960,7 +1976,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-cli.js",
-      "sha256": "61d4641e4a32629c94fad76cdeec806959a3003288108990f1d0a1302e8f9e38"
+      "sha256": "46b7ca370fb399de2acd202d45e98472f5f33f38f7c40e6be89bce21853a8a72"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-filesystem.js",
@@ -1972,7 +1988,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "2b4c619d17c917ac9fc952019099994e3f5166724bd7ba2d2aab049eb13df8a4"
+      "sha256": "48bd20c940a54f1711c4c735829d671da769ff42b2c9ade6a38a58dd69e26e46"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
@@ -1980,7 +1996,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "ac680a86688bf3c74a9b90c8db5668322453b1fcd0f9a668847fcc8da0d4279c"
+      "sha256": "0471cacc5a6faa00dab83c31c4143b9c8bf89e9fda6d4225a1e487d4000a01e6"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",
@@ -2012,7 +2028,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
-      "sha256": "df56245acc217e701d727b0cf1c6d54350313d55b2c31be055703f6b472e7e0a"
+      "sha256": "0b5502b4b2f67677adfa6cb4597bf06354a97118e0630f9a23d8e5a7e3a970f6"
     },
     {
       "path": "skills/harness-setup/scripts/lib/projection-artifact-store.js",
@@ -2131,6 +2147,10 @@
       "sha256": "6283af8fae18214f123f66588c2a94274f490369d4664e6f684985a4a6361a81"
     },
     {
+      "path": "skills/library-author/scripts/matrix-snapshot.js",
+      "sha256": "5ff36cf2c0211230257935f92e5f1d59d2ed80168999d1cf596e7b15734eab68"
+    },
+    {
       "path": "skills/opsx-apply-resume/SKILL.md",
       "sha256": "b93fa822d4d3a0348231506cd34566b1117f781673fa3ada0363c426b81f8fb3"
     },
@@ -2212,7 +2232,7 @@
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
-      "sha256": "1e73e3a96c0ccac29c27ec7a446ef0f90af095ba986e0b2d19cca486d86c0376"
+      "sha256": "d9657bb99ab9d55e2f6fc5d13237acbc6df78a895ac72c706fcbfe411f813500"
     },
     {
       "path": "skills/proposal-analyze/references/issue-analyze/references/report-template.md",
@@ -2400,11 +2420,15 @@
     },
     {
       "path": "skills/ui-ux-verify/SKILL.md",
-      "sha256": "360500aed27d9f7e5b46457eeffc57f0ecbe5ce0856e4eaed3adaaaa759768ee"
+      "sha256": "96c8bb00d14a326f25cef151cba517fdf26c5a0614b75cb0842c42742d2f948b"
     },
     {
       "path": "skills/ui-ux-verify/references/verification.md",
       "sha256": "5ff21bb3d6177c99494a2bc659619e44139d07089a5afd56774fd2f8c7691e66"
+    },
+    {
+      "path": "skills/ui-ux-verify/scripts/validate-target.js",
+      "sha256": "affac045a08ed29d4beca27c718f036bd106c184680fc824d5ccce7abbff412f"
     }
   ]
 }

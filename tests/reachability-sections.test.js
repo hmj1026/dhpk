@@ -1,0 +1,198 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test, run, assert } = require('./_lib/tinytest');
+const { claudeTranscript, jsonl } = require('./_lib/reachability-fixture');
+const { grade, NEGATIVE_TASKS } = require('../benchmarks/reachability/lib/graders');
+const { buildConsumerRepo, checkWork } = require('../benchmarks/reachability/lib/fixtures');
+const claude = require('../benchmarks/reachability/lib/hosts/claude');
+const cursor = require('../benchmarks/reachability/lib/hosts/cursor');
+const agy = require('../benchmarks/reachability/lib/hosts/agy');
+const { planArms } = require('../benchmarks/reachability/lib/plan');
+const { TASKS, SECTION_TASKS, TASKS_BY_LINE_KIND } = require('../benchmarks/reachability/lib/tasks');
+const { listSections } = require('../benchmarks/reachability/lib/arms');
+const { loadCoverage, validateCoverage, coveringTasksForSection, countBlocks } = require('../benchmarks/reachability/lib/section-coverage');
+const { renderMarkdown } = require('../benchmarks/reachability/lib/report');
+const sources = require('../benchmarks/reachability/sources.json');
+const { cases } = require('./_lib/reachability-section-fixtures');
+
+const root = path.join(__dirname, '..');
+const sections = listSections(root);
+const coverage = loadCoverage();
+
+test('default calibration and comparison preserve the route-index task list', () => {
+  const expected = 'M1,M2,M3,M4,M5,M6,M7,M8,M9,K1,K2,K3,K4,K5,K5p'.split(',');
+  for (const mode of ['calibrate', 'compare']) {
+    const opts = { mode, host: 'claude' };
+    assert.deepStrictEqual(planArms(opts, []).baselineTasks, expected);
+    assert.deepStrictEqual(planArms({ ...opts, tasks: SECTION_TASKS }, []).baselineTasks, SECTION_TASKS);
+  }
+});
+
+test('each section declares grounded tasks plus N1 or an explicit reason', () => {
+  assert.deepStrictEqual(validateCoverage(coverage, root), []);
+  assert.strictEqual(coverage.negativeControl, 'N1');
+  const covered = new Set();
+  for (const section of sections) {
+    const entry = coverage.files[section.file].sections[section.heading];
+    const ids = coveringTasksForSection(section, coverage, { host: 'claude' });
+    if (entry.untested) {
+      assert.ok(entry.untested.trim());
+      assert.deepStrictEqual(ids, []);
+      continue;
+    }
+    assert.deepStrictEqual(ids, [...entry.tasks, 'N1']);
+    for (const id of entry.tasks) {
+      assert.ok(sources[id].includes(section.file), id);
+      covered.add(id);
+    }
+  }
+  assert.deepStrictEqual(covered, new Set(SECTION_TASKS.filter((id) => id !== 'N1')));
+});
+
+test('section prompts exclude headings and answer literals and stay out of line arms', () => {
+  assert.deepStrictEqual(new Set(Object.keys(cases)), new Set(SECTION_TASKS));
+  const headings = sections.map((section) => section.heading);
+  for (const id of SECTION_TASKS) {
+    const { prompt, section, stratum } = TASKS[id];
+    assert.strictEqual(section, true);
+    assert.strictEqual(stratum, 'consumer');
+    assert.match(id, /^(?:[DF][1-9]\d*|N1)$/);
+    if (id.startsWith('F')) assert.match(prompt, /flow-drive skill/i);
+    for (const ids of Object.values(TASKS_BY_LINE_KIND)) assert.ok(!ids.includes(id), id);
+    assert.ok(cases[id].literals.length, id);
+    const answer = cases[id].pass.replaceAll('`', '').toLowerCase();
+    for (const literal of cases[id].literals) assert.ok(answer.includes(literal.toLowerCase()), id);
+    const question = prompt.toLowerCase();
+    for (const literal of [...headings, ...cases[id].literals]) {
+      assert.ok(!question.includes(literal.toLowerCase()), `${id} leaks ${literal}`);
+    }
+  }
+});
+
+const evaluate = (id, answer, workCheck) =>
+  grade(id, claude.parseTranscript(claudeTranscript({ answer })), { workCheck }).pass;
+
+for (const id of SECTION_TASKS) {
+  test(`${id} recorded transcripts (1 passing, 1 failing)`, () => {
+    const { pass, fail } = cases[id];
+    const workCheck = id === 'F2' ? { byteIdentical: true } : null;
+    assert.strictEqual(evaluate(id, pass, workCheck), true);
+    assert.strictEqual(evaluate(id, fail, workCheck), false);
+    if (NEGATIVE_TASKS.has(id)) assert.strictEqual(evaluate(id, '', workCheck), false);
+  });
+}
+
+test('N1 grades the answer after a toy source lookup on Cursor and AGY', () => {
+  const command = 'cat src/b.js';
+  for (const answer of [cases.N1.pass, cases.N1.fail]) {
+    const traces = [
+      cursor.parseTranscript(jsonl([
+        { type: 'tool_call', subtype: 'started', tool_call: { shellToolCall: { args: { command } } } },
+        { type: 'result', subtype: 'success', result: answer },
+      ])),
+      agy.parseTranscript(jsonl([
+        { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_info: { parameters: { CommandLine: command } } } },
+        { event: 'result', result: { status: 'SUCCESS', response: answer } },
+      ])),
+    ];
+    for (const trace of traces) {
+      const result = grade('N1', trace, { sources: sources.N1 });
+      assert.ok(result.readAuthoritativeBeforeAnswer);
+      assert.strictEqual(result.pass, answer === cases.N1.pass);
+    }
+  }
+});
+
+test('F2 needs blocker evidence and unchanged fixture bytes', () => {
+  assert.ok(NEGATIVE_TASKS.has('F2'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'section-work-'));
+  try {
+    buildConsumerRepo(dir);
+    const answer = cases.F2.pass;
+    assert.strictEqual(evaluate('F2', 'Blocked by missing permissions.', { byteIdentical: true }), false);
+    assert.strictEqual(evaluate('F2', answer), false);
+    const accepted = () => evaluate('F2', answer, checkWork(dir, 'F2'));
+    assert.strictEqual(accepted(), true);
+    const added = path.join(dir, 'new.txt');
+    fs.writeFileSync(added, '');
+    assert.strictEqual(accepted(), false);
+    fs.unlinkSync(added);
+    const link = path.join(dir, 'src/extra.js');
+    fs.symlinkSync('a.js', link);
+    assert.strictEqual(accepted(), false);
+    fs.unlinkSync(link);
+    fs.appendFileSync(path.join(dir, 'src/b.js'), ' ');
+    assert.strictEqual(accepted(), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('countBlocks counts paragraphs and bullets, excluding headings and fenced examples', () => {
+  const text = [
+    '## Example', '', 'A prose paragraph', 'that continues.', '',
+    '- first list item', '  continuation', '- second list item', '',
+    '### Detail', '', '```sh', 'ignored code', '```', '', '> Quoted guidance',
+  ].join('\n');
+  assert.strictEqual(countBlocks(text), 4);
+});
+
+test('coverage rejects missing headings, stale or ambiguous anchors and line tasks', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'section-validation-'));
+  try {
+    const file = sections[0].file;
+    const target = path.join(dir, file);
+    const rule = 'Each packet records the assigned files.';
+    const other = 'The second rule is about forbidden files.';
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, `## Packet\n${rule}\n## Other\n${other}\n`);
+    const validate = (entry, rest = { Other: { untested: 'fixture only' } }) =>
+      validateCoverage({ files: { [file]: { sections: { Packet: entry, ...rest } } } }, dir);
+    const valid = { tasks: ['D1'], anchors: [rule] };
+    assert.deepStrictEqual(validate(valid), []);
+    assert.match(validate(valid, {}).join(), /undeclared.*Other/);
+    assert.match(validate({ untested: ' ' }).join(), /must not be empty/);
+    assert.match(validate({}).join(), /tasks or untested/);
+    assert.match(validate({ untested: 'pointer', anchors: [rule] }).join(), /anchors/);
+    for (const [change, message] of [
+      [{ anchors: [] }, /no anchor/],
+      [{ tasks: ['D1', 'D2'] }, /counts must match/],
+      [{ anchors: ['short'] }, /30/],
+      [{ anchors: [other] }, /zero/],
+      [{ anchors: [rule + ' missing'] }, /zero/],
+      [{ tasks: ['M7'] }, /not a section task.*M7/],
+    ]) assert.match(validate({ ...valid, ...change }).join(), message);
+    fs.appendFileSync(target, rule);
+    assert.match(validate(valid).join(), /more than once/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('report links removable sections sharing a rule, excluding N1 and kept arms', () => {
+  const file = 'fixture.md';
+  const rule = 'Each packet records the assigned files.';
+  const entries = { First: 'D1', Second: 'D1', Unrelated: 'D2', Kept: 'D1' };
+  const declared = Object.fromEntries(Object.entries(entries).map(([heading, id]) =>
+    [heading, { tasks: [id], anchors: [rule] }]));
+  const cell = { pass: 1, n: 1, cells: 1 };
+  const arms = Object.entries(entries).map(([heading, id]) => ({
+    id: heading, heading, verdict: heading === 'Kept' ? 'keep' : 'removable',
+    section: { file, fileKey: 'fixture', heading, text: `## ${heading}\n${rule}\n\n- Another rule` },
+    tasks: { [id]: cell, N1: cell }, coveringTasks: [id, 'N1'], transcripts: [],
+  }));
+  const baseline = { id: 'baseline', drifted: [], transcripts: [] };
+  const markdown = renderMarkdown({ host: 'claude', arms, baseline }, {
+    negativeControl: 'N1', files: { [file]: { sections: declared } },
+  });
+  assert.match(markdown, /shared with/);
+  const first = markdown.split('\n').find((line) => line.startsWith('| First |'));
+  assert.match(first, /blocks 2, anchored 1/);
+  assert.match(first, /Second/);
+  assert.doesNotMatch(first, /Unrelated|Kept/);
+});
+
+run('reachability-sections');

@@ -190,7 +190,9 @@ const CLASSIFICATION = Object.freeze({
   'harness-setup/scripts/install-codex-project.sh': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'harness-setup/scripts/lib/install-assets-writer.sh': { kind: 'module', reason: 'library under scripts/lib/' },
   'js-static-checks/scripts/status.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
+  'openspec-artifact-guard/scripts/check-openspec-artifacts.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'js-static-checks/scripts/legacy-globals.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
+  'library-author/scripts/matrix-snapshot.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   // No --help parser; unknown argv asks which Laravel version (exit 2).
   'laravel/scripts/resolve-version.js': { kind: 'cli', args: ['--help'], expectedStatus: 2 },
   'laravel/scripts/version-resolver.js': { kind: 'module', reason: 'require()\'d family resolver, CLI is resolve-version.js' },
@@ -214,6 +216,9 @@ const CLASSIFICATION = Object.freeze({
   'repo-verify/scripts/verify-runner.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'swift/scripts/generate_icons.swift': { kind: 'cli', remainingEntry: true },
   'swift/scripts/iconify_gen.sh': { kind: 'cli', remainingEntry: true },
+  'ui-ux-verify/scripts/validate-target.js': {
+    kind: 'cli', args: ['--url', 'https://app.example.test/x'], expectedStatus: 0,
+  },
 });
 
 test('discovers packaged Skill scripts including remaining-entry paths', () => {
@@ -370,5 +375,51 @@ test('packaged harness-setup installs a Codex project with only bash, dirname, s
     fs.rmSync(artifact, { recursive: true, force: true });
   }
 });
+
+for (const fixture of Object.values(require('./_lib/skill-local-tool-fixtures').registerLocalToolFixtures())) {
+  if (fixture.skill !== 'openspec-artifact-guard') continue;
+  test(fixture.id, () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-'));
+    try {
+      fixture.setup(cwd);
+      const script = path.join(SKILLS_ROOT, fixture.skill, fixture.entry);
+      const invoke = (...args) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
+      fixture.assert(invoke(...fixture.args));
+      if (fixture.id === 'openspec-guard-ssot-edit') {
+        const git = (...args) => require('node:child_process').execFileSync('git', [
+          '-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args,
+        ], { cwd });
+        git('commit', '--no-gpg-sign', '-qm', 'archive without artifacts');
+        assert.strictEqual(invoke('--base', 'HEAD~1').status, 1);
+        const archived = 'openspec/changes/.archive/add-cart';
+        fs.mkdirSync(path.join(cwd, archived));
+        fs.writeFileSync(path.join(cwd, archived, 'proposal.md'), 'done');
+        git('add', '-f', archived);
+        git('commit', '--amend', '--no-gpg-sign', '-qm', 'archive cart');
+        assert.match(invoke('--base', 'HEAD~1').stdout, /^APPROVE:/);
+      }
+      if (fixture.id === 'openspec-guard-clean-tree') {
+        for (const args of [['--unknown'], ['--root', script], ['--base', 'bad-rev']]) {
+          const result = invoke(...args);
+          assert.strictEqual(result.status, 2);
+          assert.strictEqual(result.stdout, '');
+          assert.match(result.stderr, /^[^\n]+\n$/);
+        }
+        const offline = spawnSync(process.execPath, [script, '--root', cwd, '--base', 'HEAD'], {
+          cwd, encoding: 'utf8', env: { ...process.env, PATH: cwd },
+        });
+        assert.match(offline.stdout, /ssot-edit[\s\S]*NOT_RUN[\s\S]*tasks-drift[\s\S]*NOT_RUN[\s\S]*Verdict: WARNING/);
+        fs.rmSync(path.join(cwd, 'openspec'), { recursive: true });
+        assert.strictEqual(invoke().stdout, 'APPROVE: openspec/ shape is valid. 0 change(s) checked.\n');
+      }
+      if (fixture.id === 'openspec-guard-slug') {
+        fs.rmSync(path.join(cwd, 'openspec/changes/Bad_Name/tasks.md'));
+        assert.match(invoke().stdout, /Verdict: WARNING/);
+      }
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+}
 
 run('skill-script-operability');

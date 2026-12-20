@@ -14,9 +14,22 @@ const PACKAGED_ROOTS = ['dist', 'distribution', 'codex', 'cursor', 'plugins'];
 
 const tracked = () => execFileSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 256 << 20 }).split('\0').filter(Boolean);
 
+// Literal path-segment match: only a segment exactly equal to `reachability` offends.
+const isReachabilitySegmentOffender = (f) => PACKAGED_ROOTS.includes(f.split('/')[0]) && f.split('/').includes('reachability');
+
 test('no tracked file under a packaged root lives in or is named after the benchmark', () => {
-  const offenders = tracked().filter((f) => PACKAGED_ROOTS.includes(f.split('/')[0]) && f.includes('reachability'));
+  const offenders = tracked().filter(isReachabilitySegmentOffender);
   assert.deepStrictEqual(offenders, []);
+});
+
+test('reachability packaging check matches path segments, not substrings', () => {
+  assert.strictEqual(isReachabilitySegmentOffender('dist/scripts/ci/_lib/foo-reachability.js'), false);
+  assert.strictEqual(isReachabilitySegmentOffender('plugins/x/trap-sheet-reachability.js'), false);
+  assert.strictEqual(isReachabilitySegmentOffender('dist/benchmarks/reachability/x.js'), true);
+  assert.strictEqual(isReachabilitySegmentOffender('codex/benchmarks/reachability/x.js'), true);
+  assert.strictEqual(isReachabilitySegmentOffender('benchmarks/reachability/x.js'), false);
+  assert.strictEqual(isReachabilitySegmentOffender('dist//a?*(/reachability'), true);
+  assert.strictEqual(isReachabilitySegmentOffender(''), false);
 });
 
 test('no packaged file references the benchmark directory', () => {
@@ -47,6 +60,8 @@ test('package manifests and inventories do not list the benchmark', () => {
 test('the arm leakage guard names the benchmark directory', () => {
   const { LEAKAGE_PATHS } = require('../benchmarks/reachability/lib/arms');
   assert.ok(LEAKAGE_PATHS.includes(NEEDLE));
+  assert.ok(LEAKAGE_PATHS.includes('tests/_lib/reachability-*.js'));
+  assert.ok(LEAKAGE_PATHS.includes('changelog.d/*reachability-eval*.md'));
 });
 
 run('reachability-packaging');

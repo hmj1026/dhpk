@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const {
-  AGY_BLOCKED_CLASSIFICATIONS, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
+  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
 } = require('../scripts/lib/dhpk-install-status-remediation');
 const { pluginFixture, generate, writeSkill } = require('./_lib/claude-plugin-fixture');
 const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-status');
@@ -366,6 +366,140 @@ test('DUPLICATE_DISCOVERY for a .claude/skills directory symlink names a working
   const completed = completeSurfaceRemediation(claude, { projectRoot: fixture.project, root: ROOT });
   const completedCommands = completed.remediation.filter((entry) => entry.command && entry.command.includes('claude-duplicate-remediation.js'));
   assert.strictEqual(completedCommands.length, echoed.length);
+});
+
+function remediationShape(entries) {
+  return (entries || []).map((entry) => ({
+    summary: entry.summary,
+    command: entry.command,
+    kind: entry.kind,
+  }));
+}
+
+function assertRemediationJson(actualEntries, expected, message) {
+  assert.strictEqual(
+    JSON.stringify(remediationShape(actualEntries)),
+    JSON.stringify(expected),
+    message,
+  );
+}
+
+function statusVerify(surface) {
+  return {
+    summary: 'Re-run status for this surface to confirm the result.',
+    command: `dhpk-install ${surface} status --project-root ${PROJECT} --json`,
+    kind: 'manual-inspection',
+  };
+}
+
+const CLAUDE_HOST_UPDATE_ENTRY = {
+  summary: 'dhpk cannot update Claude Code plugin state. In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. See docs/platform-installation.md#cross-host-installation-matrix.',
+  command: null,
+  kind: 'manual-inspection',
+};
+const MATRIX_UPDATE_ROUTE_ENTRY = {
+  summary: 'Check the installed and source versions, then use the update route for this surface in the "Update / remove" column. See docs/platform-installation.md#cross-host-installation-matrix.',
+  command: null,
+  kind: 'manual-inspection',
+};
+const AGENT_PLUGIN_UPDATE_ENTRY = {
+  summary: 'Use the client-owned update route for a managed package, or follow the linked-checkout rebuild step in the matrix. See docs/platform-installation.md#cross-host-installation-matrix.',
+  command: null,
+  kind: 'manual-inspection',
+};
+const CURSOR_CACHE_DRIFT_ENTRY = {
+  summary: 'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. See docs/platform-installation.md#cross-host-installation-matrix.',
+  command: null,
+  kind: 'manual-inspection',
+};
+const AGY_UPDATE_ENTRY = {
+  summary: 'Preview the built AGY package, then run its direct installer update route. See docs/platform-installation.md#agy-install-path-contract.',
+  command: `node ${ROOT}/scripts/ci/install-agy-plugin.js plan --source ${ROOT}/dist/on-demand/dhpk-agy --json`,
+  kind: 'update',
+};
+
+// Captured from completeSurfaceRemediation before the cache-owner table (#2087).
+const PRECHANGE_DRIFT_REMEDIATION = Object.freeze({
+  claude: {
+    CACHE_DRIFT: [CLAUDE_HOST_UPDATE_ENTRY, statusVerify('claude')],
+    VERSION_DRIFT: [CLAUDE_HOST_UPDATE_ENTRY, statusVerify('claude')],
+  },
+  'codex-sync': {
+    CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('codex-sync')],
+    VERSION_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('codex-sync')],
+  },
+  'codex-native': {
+    CACHE_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('codex-native')],
+    VERSION_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('codex-native')],
+  },
+  'agent-plugin': {
+    CACHE_DRIFT: [AGENT_PLUGIN_UPDATE_ENTRY, statusVerify('agent-plugin')],
+    VERSION_DRIFT: [AGENT_PLUGIN_UPDATE_ENTRY, statusVerify('agent-plugin')],
+  },
+  cursor: {
+    CACHE_DRIFT: [CURSOR_CACHE_DRIFT_ENTRY, statusVerify('cursor')],
+    VERSION_DRIFT: [MATRIX_UPDATE_ROUTE_ENTRY, statusVerify('cursor')],
+  },
+  'agy-plugin': {
+    CACHE_DRIFT: [AGY_UPDATE_ENTRY, statusVerify('agy-plugin')],
+    VERSION_DRIFT: [AGY_UPDATE_ENTRY, statusVerify('agy-plugin')],
+  },
+});
+
+const UNKNOWN_SURFACE_CACHE_DRIFT = Object.freeze([
+  MATRIX_UPDATE_ROUTE_ENTRY,
+  statusVerify('future-host'),
+]);
+
+test('CACHE_DRIFT and VERSION_DRIFT remediation stays byte-identical on every status surface', () => {
+  for (const surface of ALL_SURFACES) {
+    for (const code of ['CACHE_DRIFT', 'VERSION_DRIFT']) {
+      const result = completed(surface, [diag(code, surface)]);
+      const expected = PRECHANGE_DRIFT_REMEDIATION[surface][code];
+      assertRemediationJson(result.diagnostics[0].remediation, expected, `${surface} ${code} diagnostic`);
+      assertRemediationJson(result.remediation, expected, `${surface} ${code} surface`);
+    }
+  }
+});
+
+test('the cache-owner table names every status surface', () => {
+  assert.ok(CACHE_OWNER_BY_SURFACE, 'CACHE_OWNER_BY_SURFACE must be exported');
+  assert.ok(Object.isFrozen(CACHE_OWNER_BY_SURFACE));
+  assert.deepStrictEqual(
+    Object.keys(CACHE_OWNER_BY_SURFACE).slice().sort(),
+    [...ALL_SURFACES].slice().sort(),
+  );
+  assert.strictEqual(CACHE_OWNER_BY_SURFACE.cursor, 'host-ui');
+  for (const surface of ALL_SURFACES) {
+    if (surface === 'cursor') continue;
+    assert.strictEqual(CACHE_OWNER_BY_SURFACE[surface], 'update-route', surface);
+  }
+});
+
+test('CACHE_DRIFT with absent or empty affectedPaths keeps the pre-change output', () => {
+  for (const surface of ['cursor', 'codex-sync']) {
+    for (const paths of [undefined, []]) {
+      const item = diag('CACHE_DRIFT', surface);
+      if (paths === undefined) delete item.affectedPaths;
+      else item.affectedPaths = paths;
+      const result = completed(surface, [item]);
+      assertRemediationJson(
+        result.diagnostics[0].remediation,
+        PRECHANGE_DRIFT_REMEDIATION[surface].CACHE_DRIFT,
+        `${surface} ${JSON.stringify(paths)}`,
+      );
+    }
+  }
+});
+
+test('an unknown surface or a surface that never emits CACHE_DRIFT takes the update route', () => {
+  const unknown = completed('future-host', [diag('CACHE_DRIFT', 'future-host')]);
+  assertRemediationJson(unknown.diagnostics[0].remediation, UNKNOWN_SURFACE_CACHE_DRIFT);
+  const neverEmits = completed('codex-sync', [diag('CACHE_DRIFT', 'codex-sync')]);
+  assertRemediationJson(
+    neverEmits.diagnostics[0].remediation,
+    PRECHANGE_DRIFT_REMEDIATION['codex-sync'].CACHE_DRIFT,
+  );
 });
 
 run('dhpk-install-status-remediation');

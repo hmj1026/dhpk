@@ -120,6 +120,8 @@ scope. The owner decides whether and how to repair findings.
 
 State `Verdict: APPROVE | WARNING | BLOCK` as the FIRST line of the reply — APPROVE = no CRITICAL/HIGH; WARNING = HIGH only; BLOCK = any CRITICAL. Follow with the severity table, then:
 
+When the coordinator supplies delivery-gate context (`--issue`, `--branch`, `--head`, `--round`, and `--repo`), write the delivery-gate round report instead of the WARNING/BLOCK verdict. Before replying, run `node scripts/maintainer/delivery-gate.js --repo <owner/name> --check-report <file> --round <k> --issue <n> --branch <name> --head <sha>` on that report and fix the report until the check exits 0.
+
 `Shell-written files: none | <permitted paths and authority> | UNKNOWN`
 
 ```

@@ -488,26 +488,10 @@ test('testCrashedBatchRecovery_preservesForeignFileContentAndPermissions', () =>
 });
 
 test('directory symlink conversion recovers to the original link or the completed directory', () => {
-  const { pluginFixture, generate, writeSkill, TEST_PLUGIN_PROVISION } = require('./_lib/claude-plugin-fixture');
-  const provision = {
-    ...TEST_PLUGIN_PROVISION,
-    status: 'ENABLED',
-    providedIdentities: [{ stableId: 'flow-guide', name: 'flow-guide' }],
-  };
-  const makeAlias = (label) => {
-    const fixture = pluginFixture(label);
-    generate(fixture, ['--claude-plugin-state', 'inactive']);
-    const skills = path.join(fixture.project, '.claude', 'skills');
-    fs.rmSync(skills, { recursive: true, force: true });
-    fs.symlinkSync('../.agents/skills', skills);
-    writeSkill(path.join(fixture.project, '.agents', 'skills'), 'local-skill');
-    return fixture;
-  };
   for (const when of ['after', 'mid']) {
     let crashes = 0;
     for (let step = 1; step <= 12; step += 1) {
-      const fixture = makeAlias(`directory-crash-${when}-${step}`);
-      const skills = path.join(fixture.project, '.claude', 'skills');
+      const { fixture, provision, skills } = aliasConversionFixture(`directory-crash-${when}-${step}`);
       const original = fs.readlinkSync(skills);
       let crashed = false;
       try {
@@ -546,6 +530,157 @@ test('directory symlink conversion recovers to the original link or the complete
       }
     }
     assert.ok(crashes > 0, `${when}: directory conversion never crashed`);
+  }
+});
+
+function aliasConversionFixture(label) {
+  const { pluginFixture, generate, writeSkill, TEST_PLUGIN_PROVISION } = require('./_lib/claude-plugin-fixture');
+  const provision = {
+    ...TEST_PLUGIN_PROVISION,
+    status: 'ENABLED',
+    providedIdentities: [{ stableId: 'flow-guide', name: 'flow-guide' }],
+  };
+  const fixture = pluginFixture(label);
+  generate(fixture, ['--claude-plugin-state', 'inactive']);
+  const skills = path.join(fixture.project, '.claude', 'skills');
+  fs.rmSync(skills, { recursive: true, force: true });
+  fs.symlinkSync('../.agents/skills', skills);
+  writeSkill(path.join(fixture.project, '.agents', 'skills'), 'local-skill');
+  return { fixture, provision, skills };
+}
+
+function crashDirectoryConversionAfterFirstEffect(projectRoot, provision) {
+  let crashed = false;
+  try {
+    publisher.applyClaudeSkillsDirectoryConversion({
+      projectRoot,
+      pluginProvision: provision,
+      afterStep: {
+        after: (step) => {
+          if (step === 1) {
+            crashed = true;
+            throw new publisher.__testing.SimulatedCrash(step);
+          }
+        },
+      },
+    });
+  } catch (error) {
+    if (!(error instanceof publisher.__testing.SimulatedCrash)) throw error;
+  }
+  assert.strictEqual(crashed, true, 'directory conversion never reached the first recorded effect');
+}
+
+function conversionJournalHeader(overrides = {}) {
+  return {
+    ...craftedJournal([]),
+    phase: 'prepared',
+    backupName: '.dhpk-duplicate-remediation-directory-x1',
+    ...overrides,
+  };
+}
+
+function assertUnsafeJournalRecovery(projectRoot, journal) {
+  write(path.join(projectRoot, JOURNAL), `${JSON.stringify(journal)}\n`);
+  const before = snapshot(projectRoot);
+  assert.throws(
+    () => publisher.recoverAgentsSkillsProjection({ projectRoot }),
+    (error) => error.projectionCode === 'UNSAFE_TRANSACTION',
+    JSON.stringify(journal.ownedPaths || journal.backupName),
+  );
+  assert.deepStrictEqual(snapshot(projectRoot), before);
+}
+
+test('directory alias conversion journal records ownedPaths after the first effect', () => {
+  const { fixture, provision } = aliasConversionFixture('directory-owned-paths');
+  crashDirectoryConversionAfterFirstEffect(fixture.project, provision);
+  const journal = JSON.parse(fs.readFileSync(path.join(fixture.project, JOURNAL), 'utf8'));
+  assert.deepStrictEqual(journal.ownedPaths, ['.claude/skills']);
+  publisher.recoverAgentsSkillsProjection({ projectRoot: fixture.project });
+});
+
+test('legacy alias journal without ownedPaths still recovers', () => {
+  const { fixture, provision, skills } = aliasConversionFixture('directory-legacy-owned-paths');
+  const original = fs.readlinkSync(skills);
+  crashDirectoryConversionAfterFirstEffect(fixture.project, provision);
+  const journalPath = path.join(fixture.project, JOURNAL);
+  const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8'));
+  delete journal.ownedPaths;
+  write(journalPath, `${JSON.stringify(journal)}\n`);
+  publisher.projectionJournalParticipant(fixture.project).validateHeader({ ...journal, cleanups: [] });
+  publisher.recoverAgentsSkillsProjection({ projectRoot: fixture.project });
+  assert.strictEqual(fs.existsSync(journalPath), false);
+  assert.strictEqual(fs.readlinkSync(skills), original);
+});
+
+test('journal without ownedPaths and a non-alias backupName does not own .claude/skills', () => {
+  const context = SCENARIOS.uninstall.prepare();
+  try {
+    const skills = path.join(context.projectRoot, '.claude', 'skills');
+    fs.mkdirSync(skills, { recursive: true });
+    assertUnsafeJournalRecovery(context.projectRoot, conversionJournalHeader({
+      backupName: '.dhpk-projection-backup-x1',
+      effects: [{
+        id: 1,
+        state: 'done',
+        kind: 'chmod',
+        args: { path: '.claude/skills', mode: 0o755 },
+        inverse: { kind: 'chmod', args: { path: '.claude/skills', mode: 0o755 } },
+      }],
+    }));
+  } finally {
+    cleanup(context);
+  }
+});
+
+test('invalid ownedPaths values fail closed without changing a file', () => {
+  const context = SCENARIOS.uninstall.prepare();
+  try {
+    const invalid = [
+      'not-an-array',
+      [1],
+      ['.claude/skills/x'],
+      ['../.claude/skills'],
+      ['.claude/skills', '.agents/skills'],
+    ];
+    for (const ownedPaths of invalid) {
+      const journal = conversionJournalHeader({ ownedPaths });
+      assertUnsafeJournalRecovery(context.projectRoot, journal);
+      assert.throws(
+        () => publisher.projectionJournalParticipant(context.projectRoot).validateHeader({
+          ...journal,
+          cleanups: [],
+        }),
+        (error) => error.projectionCode === 'UNSAFE_TRANSACTION',
+        JSON.stringify(ownedPaths),
+      );
+    }
+    assertUnsafeJournalRecovery(context.projectRoot, conversionJournalHeader({
+      backupName: 'not-a-transient',
+      ownedPaths: ['.claude/skills'],
+    }));
+  } finally {
+    cleanup(context);
+  }
+});
+
+test('ownedPaths grants only the exact .claude/skills path', () => {
+  const context = SCENARIOS.uninstall.prepare();
+  try {
+    const skills = path.join(context.projectRoot, '.claude', 'skills');
+    fs.mkdirSync(path.join(skills, 'child'), { recursive: true });
+    assertUnsafeJournalRecovery(context.projectRoot, conversionJournalHeader({
+      backupName: '.dhpk-projection-backup-x1',
+      ownedPaths: ['.claude/skills'],
+      effects: [{
+        id: 1,
+        state: 'done',
+        kind: 'chmod',
+        args: { path: '.claude/skills/child', mode: 0o755 },
+        inverse: { kind: 'chmod', args: { path: '.claude/skills/child', mode: 0o755 } },
+      }],
+    }));
+  } finally {
+    cleanup(context);
   }
 });
 

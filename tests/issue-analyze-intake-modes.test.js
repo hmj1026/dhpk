@@ -80,6 +80,13 @@ test('brief template lists the required lint fields in order', () => {
   assert.deepStrictEqual(fields, REQUIRED_FIELDS);
 });
 
+test('brief acceptance criteria allow manifests and projections for canonical source changes', () => {
+  const text = section('brief');
+  assert.ok(text.includes('`canonical_source` in `manifests/distribution-inventory.json`'));
+  assert.ok(text.includes('Acceptance criteria must allow the resulting manifest and generated projection changes'));
+  assert.ok(text.includes('must not require those diffs to be empty'));
+});
+
 test('decline never closes the issue', () => {
   const text = section('decline');
   assert.ok(/never closes it/.test(text));

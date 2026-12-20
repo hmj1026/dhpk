@@ -81,9 +81,9 @@ function resolveRelative(fromId, spec, { hasFile, label, location }) {
   throw new Error(`${label}: ${fromId} requires ${spec}, which does not resolve inside the ${location}`);
 }
 
-// The module closure of `entry`: id (repo-relative POSIX path) -> source and
+// The module closure of all entries: id (repo-relative POSIX path) -> source and
 // the specifier -> id map of its relative requires.
-function collectCommonJsClosure(entry, sourceTree) {
+function collectCommonJsClosure(entries, sourceTree) {
   const { readSource, label, limitsKiB = {} } = sourceTree;
   const modules = new Map();
   const visit = (id) => {
@@ -113,16 +113,17 @@ function collectCommonJsClosure(entry, sourceTree) {
         throw new Error(`${label}: ${id} requires ${spec}; only relative modules and node: built-ins may be shipped`);
       }
     }
+    if (sourceTree.allowNonLiteral?.has(id)) return;
     for (const match of code.matchAll(ANY_REQUIRE)) {
       if (!literal.has(match.index)) throw new Error(`${label}: ${id} has a require that is not a string literal (offset ${match.index})`);
     }
   };
-  visit(entry);
+  for (const entry of entries) visit(entry);
   return [...modules.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 function collectClosure(root, entry) {
-  return collectCommonJsClosure(entry, {
+  return collectCommonJsClosure([entry], {
     label: 'installer modules',
     location: 'repository',
     limitsKiB: MODULE_LIMITS_KIB,
@@ -134,8 +135,9 @@ function collectClosure(root, entry) {
   });
 }
 
-function collectFileMapClosure(files, entry) {
-  return collectCommonJsClosure(entry, {
+function collectFileMapClosure(files, entries, { allowNonLiteral } = {}) {
+  return collectCommonJsClosure(Array.isArray(entries) ? entries : [entries], {
+    allowNonLiteral,
     label: 'package runtime',
     location: 'package',
     hasFile: (id) => files.has(id),

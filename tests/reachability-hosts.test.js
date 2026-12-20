@@ -6,6 +6,8 @@ const { test, run, assert } = require('./_lib/tinytest');
 const claude = require('../benchmarks/reachability/lib/hosts/claude');
 const cursor = require('../benchmarks/reachability/lib/hosts/cursor');
 const agy = require('../benchmarks/reachability/lib/hosts/agy');
+const codex = require('../benchmarks/reachability/lib/hosts/codex');
+const grokBuild = require('../benchmarks/reachability/lib/hosts/grok-build');
 const { resolvBinds, requireFile, childEnv, requireBwrap, requireSlirp, detectNodePrefix, bwrapArgs } = require('../benchmarks/reachability/lib/sandbox');
 const { buildConsumerRepo } = require('../benchmarks/reachability/lib/fixtures');
 const { git, rmrf } = require('./_lib/reachability-fixture');
@@ -16,6 +18,9 @@ const env = {
   homeDir: '/home/tester', resolv: null, linuxbrew: false,
   claudeBin: '/opt/claude/2.1.0', cursorBin: '/opt/cursor/cursor-agent', cursorAuth: '/home/tester/.config/cursor/auth.json',
   cursorData: '/home/tester/.local/share/cursor-agent', agyBin: '/opt/agy', geminiDir: '/home/tester/.gemini',
+  codexBin: '/opt/codex/bin/codex', codexAuth: '/home/tester/.codex/auth.json', codexPackage: null,
+  grokBin: '/opt/grok/grok', grokAuth: '/home/tester/.grok/auth.json',
+  grokRuntime: { path: '/tmp/grok-runtime/hash', name: 'hash' },
 };
 const pair = (argv, flag) => argv[argv.indexOf(flag) + 1];
 
@@ -44,7 +49,7 @@ test('resolv.conf: the per-cell file is bound over /etc/resolv.conf, or over the
 });
 
 test('N1 argv: private netns by default with the status and block fds; host network drops them', () => {
-  for (const host of [claude, cursor, agy]) {
+  for (const host of [claude, cursor, agy, grokBuild]) {
     const { argv } = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
     assert.ok(argv.includes('--unshare-net'), host.id);
     assert.strictEqual(pair(argv, '--info-fd'), '3');
@@ -55,6 +60,29 @@ test('N1 argv: private netns by default with the status and block fds; host netw
     const open = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), { ...env, hostNetwork: true }).argv;
     for (const flag of ['--unshare-net', '--info-fd', '--block-fd']) assert.ok(!open.includes(flag), `${host.id} ${flag}`);
   }
+});
+
+test('Grok Build invocation uses its mounted binary, capped-model flags, auth copy and runtime binds', () => {
+  const m = grokBuild.buildInvocation(cell({ model: 'composer-2.5', work: '/w', home: '/h' }), env);
+  const at = m.argv.lastIndexOf('/home/tester/.grok/bin/grok');
+  assert.ok(at > 0 && m.argv[at - 1] === '--');
+  const args = m.argv.slice(at + 1);
+  assert.deepStrictEqual(args, ['-p', 'PROMPT', '-m', 'composer-2.5', '--output-format', 'stream-json', '--always-approve', '--trust', '--cwd', '/tmp/work', '--no-memory']);
+  assert.throws(() => grokBuild.buildInvocation(cell({ prompt: '-unsafe', model: 'composer-2.5', work: '/w', home: '/h' }), env), /prompt.*-unsafe/);
+  assert.ok(m.argv.some((arg, i) => arg === '--ro-bind' && m.argv[i + 1] === env.grokBin && m.argv[i + 2] === '/home/tester/.grok/bin/grok'));
+  assert.ok(m.argv.some((arg, i) => arg === '--ro-bind' && m.argv[i + 1] === env.grokRuntime.path && m.argv[i + 2] === '/home/tester/.grok/runtime/hash'));
+  assert.ok(!m.argv.includes(env.grokAuth), 'the host credential is copied into the fake home, never mounted');
+  assert.ok(!m.argv.includes('/home/tester/.grok'));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-grok-home-'));
+  try {
+    const auth = path.join(root, 'host-auth.json');
+    const home = path.join(root, 'home');
+    fs.writeFileSync(auth, '{"token":"synthetic"}');
+    fs.mkdirSync(home);
+    grokBuild.prepareHome(home, { ...env, grokAuth: auth });
+    assert.strictEqual(fs.readFileSync(path.join(home, '.grok/auth.json'), 'utf8'), '{"token":"synthetic"}');
+    assert.strictEqual(fs.statSync(path.join(home, '.grok/auth.json')).mode & 0o777, 0o600);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('N1 preflight: slirp4netns is required unless --allow-host-network, which warns loudly', () => {
@@ -99,11 +127,36 @@ test('cursor and agy invocations carry their model and auth binds', () => {
   assert.ok(a.argv.includes('/home/tester/.gemini/oauth_creds.json'));
 });
 
+test('codex invocation uses the mounted CLI, required flags, model and option separator', () => {
+  const m = codex.buildInvocation(cell({ model: 'gpt-6-luna', work: '/w', home: '/h' }), env);
+  const bin = '/home/tester/.codex/bin/codex';
+  const at = m.argv.lastIndexOf(bin);
+  const args = m.argv.slice(at + 1);
+  assert.ok(at > 0 && m.argv[at - 1] === '--');
+  assert.strictEqual(args[0], 'exec');
+  for (const flag of ['--json', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox']) {
+    assert.strictEqual(args.filter((arg) => arg === flag).length, 1, flag);
+  }
+  assert.strictEqual(pair(args, '-m'), 'gpt-6-luna');
+  assert.strictEqual(pair(args, '-C'), '/tmp/work');
+  assert.strictEqual(args[args.length - 2], '--');
+  assert.strictEqual(args[args.length - 1], 'PROMPT');
+  assert.ok(m.argv.some((arg, i) => arg === '--bind' && m.argv[i + 1] === '/h' && m.argv[i + 2] === env.homeDir));
+  assert.ok(!m.argv.includes(env.codexAuth), 'the host auth file is copied into the fake home, never mounted directly');
+
+  const packageEnv = { ...env, codexPackage: '/opt/codex/standalone/current' };
+  const packaged = codex.buildInvocation(cell({ model: 'gpt-6-luna', work: '/w', home: '/h' }), packageEnv);
+  assert.ok(packaged.argv.some((arg, i) => arg === '--ro-bind'
+    && packaged.argv[i + 1] === packageEnv.codexPackage
+    && packaged.argv[i + 2] === '/home/tester/.codex/packages/standalone/current'));
+  assert.ok(packaged.argv.includes('/home/tester/.codex/packages/standalone/current/bin/codex'));
+});
+
 const FORBIDDEN_DESTS = ['/run', '/var/run', '/opt', '/srv', '/media', '/mnt'];
 const bindDests = (argv) => argv.flatMap((a, i) => (['--ro-bind', '--ro-bind-try', '--bind', '--symlink'].includes(a) ? [argv[i + 2]] : []));
 
 test('bwrap argv: clearenv, namespaces, no whole-root bind, no /run or /opt-style mounts', () => {
-  for (const host of [claude, cursor, agy]) {
+  for (const host of [claude, cursor, agy, codex, grokBuild]) {
     const { argv } = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
     for (const flag of ['--clearenv', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-net', '--new-session', '--die-with-parent', '--proc']) {
       assert.ok(argv.includes(flag), `${host.id} ${flag}`);
@@ -118,16 +171,16 @@ test('bwrap argv: clearenv, namespaces, no whole-root bind, no /run or /opt-styl
   }
 });
 
-test('bwrap argv: only allowlisted variables are set, plus the host flag', () => {
-  const allowed = new Set(['HOME', 'PATH', 'LANG', 'TERM', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC']);
-  for (const host of [claude, cursor, agy]) {
+test('bwrap argv: only allowlisted variables are set, plus the host flags', () => {
+  const grokFlags = { GROK_DISABLE_AUTOUPDATER: '1', GROK_CLAUDE_HOOKS_ENABLED: '0', GROK_CURSOR_HOOKS_ENABLED: '0' };
+  const flags = { claude: { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }, 'grok-build': grokFlags };
+  for (const host of [claude, cursor, agy, codex, grokBuild]) {
     const { argv } = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
     const keys = argv.flatMap((a, i) => (a === '--setenv' ? [argv[i + 1]] : []));
-    assert.ok(keys.includes('HOME') && keys.includes('PATH'));
-    assert.deepStrictEqual(keys.filter((k) => !allowed.has(k)), []);
+    const extra = flags[host.id] || {};
+    assert.deepStrictEqual(keys.sort(), ['HOME', 'LANG', 'PATH', 'TERM', ...Object.keys(extra)].sort(), host.id);
+    for (const [key, value] of Object.entries(extra)) assert.strictEqual(pair(argv, key), value);
   }
-  const c = claude.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env);
-  assert.ok(c.argv.join(' ').includes('--setenv CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC 1'));
 });
 
 test('childEnv keeps only the allowlist from the coordinator environment', () => {
@@ -141,6 +194,12 @@ test('linuxbrew is bound only when a required binary resolves under it', () => {
   assert.ok(!claude.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), brew).argv.includes('/home/linuxbrew'));
   const needed = { ...brew, claudeBin: '/home/linuxbrew/.linuxbrew/bin/claude' };
   assert.ok(claude.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), needed).argv.includes('/home/linuxbrew'));
+  const codexBinary = { ...brew, codexBin: '/home/linuxbrew/.linuxbrew/bin/codex' };
+  assert.ok(codex.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), codexBinary).argv.includes('/home/linuxbrew'));
+  const grokBinary = { ...brew, grokBin: '/home/linuxbrew/.linuxbrew/bin/grok' };
+  assert.ok(grokBuild.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), grokBinary).argv.includes('/home/linuxbrew'));
+  const codexPackage = { ...brew, codexPackage: '/home/linuxbrew/.linuxbrew/share/codex' };
+  assert.ok(codex.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), codexPackage).argv.includes('/home/linuxbrew'));
 });
 
 test('preflight requires bwrap', () => {

@@ -40,9 +40,23 @@
       "entry": "SKILL.md",
       "references": [
         "agents/openai.yaml",
-        "evals/evals.json"
+        "evals/evals.json",
+        "references/manual-procedure.md"
       ],
-      "executable_entries": [],
+      "executable_entries": [
+        {
+          "path": "scripts/check-openspec-artifacts.js",
+          "fixture_ids": [
+            "openspec-guard-ssot-edit",
+            "openspec-guard-delta-markers",
+            "openspec-guard-required-artifacts",
+            "openspec-guard-tasks-drift",
+            "openspec-guard-slug",
+            "openspec-guard-capability-refs",
+            "openspec-guard-clean-tree"
+          ]
+        }
+      ],
       "host_capabilities": []
     },
     "phpunit": {
@@ -899,7 +913,15 @@
         "agents/openai.yaml",
         "references/verification.md"
       ],
-      "executable_entries": [],
+      "executable_entries": [
+        {
+          "path": "scripts/validate-target.js",
+          "fixture_ids": [
+            "ui-ux-verify-target-pass",
+            "ui-ux-verify-target-blocked"
+          ]
+        }
+      ],
       "host_capabilities": [
         "native-browser-capture"
       ],
@@ -1079,7 +1101,15 @@
         "references/testbench-recipes.md",
         "references/testbench.md"
       ],
-      "executable_entries": [],
+      "executable_entries": [
+        {
+          "path": "scripts/matrix-snapshot.js",
+          "fixture_ids": [
+            "library-author-matrix-snapshot-ok",
+            "library-author-matrix-snapshot-unavailable"
+          ]
+        }
+      ],
       "host_capabilities": []
     },
     "doc-maintain": {

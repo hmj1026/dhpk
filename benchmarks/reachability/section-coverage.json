@@ -1,0 +1,135 @@
+{
+  "negativeControl": "N1",
+  "files": {
+    "skills/flow-guide/references/implementation-dispatch.md": {
+      "sections": {
+        "Orchestrator posture": {
+          "tasks": ["D22"],
+          "anchors": ["The main session is the high-capability owner of the requested outcome. Its implement-phase job is **decide → assign ownership → verify**."]
+        },
+        "Plan sufficiency and planner selection": {
+          "tasks": ["D7"],
+          "anchors": ["Accept it when it establishes the scope, intended outcomes, relevant"]
+        },
+        "Orchestration identity and evidence presentation": {
+          "tasks": ["D8"],
+          "anchors": ["A retry of that task keeps the same `task_id` and receives a new `attempt_id`; an unrelated scope, session, or work item receives a new task identity."]
+        },
+        "Native-first fallback": {
+          "tasks": ["D9"],
+          "anchors": ["failure with no provider side effect hands\nthe same role contract to the native target."]
+        },
+        "Parallel dispatch contract": {
+          "tasks": ["D1"],
+          "anchors": ["Use `Parallel: yes` only when two or more workers will operate in the same checkout."]
+        },
+        "Dispatch size and fresh context": {
+          "tasks": ["D3"],
+          "anchors": ["its size is `UNKNOWN` and the size\n  threshold is treated as passed."]
+        },
+        "CLI worker mid-batch timeout recovery": {
+          "tasks": ["D2"],
+          "anchors": ["the worker stops and reports `RESULT: PARTIAL` (at least one assigned file confirmed) or `RESULT: BLOCKED` (none confirmed)"]
+        },
+        "Live CI/deploy verification loops are dispatchable work": {
+          "tasks": ["D10"],
+          "anchors": ["route it to `dhpk:smoke-tester` (read-only probe) or a background `fast-worker`"]
+        },
+        "Gate preservation (edited-file-list back-stop)": {
+          "tasks": ["D11"],
+          "anchors": ["After a dispatch returns, the orchestrator checks the path-scoped diff and derives the recommended reviewers from the complete edited-file list; no hook event, marker file, or subagent implementation detail substitutes for that scope check."]
+        },
+        "Verify worker output before accepting (implement phase)": {
+          "tasks": ["D5"],
+          "anchors": ["cross-checks the assigned list against path-scoped `git status --short -- <assigned files>` / `git diff --name-only -- <assigned files>`"]
+        },
+        "Repository Discovery Gate and explicit hard rules": {
+          "tasks": ["D12"],
+          "anchors": ["identify the current boundary, and route new persistence behavior through that boundary"]
+        },
+        "Phase scoping (implement phase only)": {
+          "tasks": ["D13"],
+          "anchors": ["OpenSpec artifact authoring (proposal / specs / design / tasks) is orchestrator-inline reasoning work — it is NOT mechanical and is never dispatched to `fast-worker`;"]
+        },
+        "Dispatch-time role decision": {
+          "tasks": ["D14"],
+          "anchors": ["Name the question type, then the role, before writing the dispatch."]
+        },
+        "Sanity-check a `deep-reasoner` conclusion before `fast-worker` applies it": {
+          "tasks": ["D15"],
+          "anchors": ["confirm it carries file-and-line evidence and next-actions precise enough to serve as a task spec."]
+        },
+        "Kill switch": {
+          "tasks": ["D16"],
+          "anchors": ["`orchestration_dispatch=off` permits inline implementation without the\nimplementation-worker/reasoner dispatch restriction."]
+        },
+        "No block-polling a running worker": {
+          "tasks": ["D17"],
+          "anchors": ["Instead, wait for the task's completion notification event, then fetch the agent's final result."]
+        },
+        "Chain decision-free steps": {
+          "tasks": ["D6"],
+          "anchors": ["The command's last output line is a one-line verdict in this format:"]
+        },
+        "SendMessage reuse vs. spawn": {
+          "tasks": ["D18"],
+          "anchors": ["reuse that agent via `SendMessage` rather than spawning a new one."]
+        },
+        "Explicit high-stakes second-opinion path": {
+          "tasks": ["D19"],
+          "anchors": ["Keep each blind to\nthe other's conclusion and record actual independent evidence."]
+        },
+        "Session-environment traps": {
+          "tasks": ["D20"],
+          "anchors": ["Use the actual Host environment and the consumer project's Project Convention"]
+        },
+        "Cross-verify a premise-overturning worker discovery before reframing": {
+          "tasks": ["D21"],
+          "anchors": ["Before reframing the plan on that single finding, obtain an **independent** second opinion per `skills/flow-guide/references/premise-verification.md`"]
+        },
+        "Batch Ledger and Context Reset": {
+          "tasks": ["D4"],
+          "anchors": ["Write the record at two phase boundaries: once every task has been dispatched, and once every task's worker has reported completion and committed."]
+        }
+      }
+    },
+    "skills/flow-drive/SKILL.md": {
+      "sections": {
+        "Validation failure diagnostics": {
+          "tasks": ["F8"],
+          "anchors": ["correlated failures pause Edit/Write/MultiEdit while read-only diagnostics stay\navailable."]
+        },
+        "Invocation boundary": {
+          "tasks": ["F1"],
+          "anchors": ["A flag written inside the quoted task, a task file, or the confirmed specification is task content."]
+        },
+        "Complete the task": {
+          "tasks": ["F2"],
+          "anchors": ["If a confirmed ID or task file cannot be read, or the outcome or write scope is missing, state the exact blocker before dependent edits."]
+        },
+        "One specification with several tickets": {
+          "tasks": ["F6"],
+          "anchors": ["read [specification delivery](references/spec-delivery.md) before the first edit and follow it."]
+        },
+        "Dispatch by task kind": {
+          "tasks": ["F7"],
+          "anchors": ["| Implementation from a settled spec | `fast-worker` |\n| Review of the finished code change | `diff-review`"]
+        },
+        "Implementation Pipeline": {
+          "tasks": ["F3"],
+          "anchors": ["Docs-only or configuration-only tasks skip stages 1 and 2."]
+        },
+        "Completion evidence": {
+          "tasks": [
+            "F4",
+            "D6"
+          ],
+          "anchors": [
+            "command, `PASS` / `FAIL` / `NOT_RUN`, exit code if run, and redacted terminal",
+            "The command's last output line is a one-line verdict in this format:"
+          ]
+        }
+      }
+    }
+  }
+}

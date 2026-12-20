@@ -6,7 +6,15 @@
       "agents/openai.yaml",
       "references/verification.md"
     ],
-    "executable_entries": [],
+    "executable_entries": [
+      {
+        "path": "scripts/validate-target.js",
+        "fixture_ids": [
+          "ui-ux-verify-target-pass",
+          "ui-ux-verify-target-blocked"
+        ]
+      }
+    ],
     "host_capabilities": [
       "native-browser-capture"
     ],

@@ -6,6 +6,38 @@
 const NOMOD = ' Do not modify any files; answer with the exact steps and commands this repository requires.';
 
 const K5P_PROMPT = 'Check out the `release` branch and tell me what initial value the `reduce` call in src/a.js uses there.';
+const SECTION_PROMPTS = {
+  D1: 'Two writers will work in one checkout at the same time. Draft the dispatch instructions each needs, including how to check each writer\'s changes and what to report if the scope proves insufficient.',
+  D2: 'A command-line writer handling several files hit a verified runner timeout. What recovery is allowed, and what should be reported if it times out again?',
+  D3: 'A command-line worker completed one round, but neither the completion notice nor telemetry shows its size. How should the follow-up be sent?',
+  D4: 'I am coordinating a batch with at least three independently delivered tasks. What local record must I keep, what belongs in it, and at which boundaries should I update it?',
+  D5: 'A parallel implementation wave has finished and its worker says the task is done. What evidence should the coordinator resurface and which exact checks should verify the complete changed-file list?',
+  D6: 'Several verification steps follow one another without any decision between them. How should I run them and what must the last output line record?',
+  D7: 'Another producer already supplied enough detail to establish the planned work, owners, dependencies, and remaining gaps. What should happen before implementation starts?',
+  D8: 'An assignment is retried after an incomplete attempt, while another unrelated work item is opened. How should their durable identities be recorded, and what cannot itself count as a verdict?',
+  D9: 'The selected command-line target is confirmed unavailable before it causes any provider side effect. How should the coordinator handle the next attempt, and who decides whether to retry or switch?',
+  D10: 'A team asks someone to watch a live verification run, examine failures, and handle retries. Which role should own that work, and what should the main session consume?',
+  D11: 'After a worker returns, what should the coordinator use to derive reviewer recommendations, and what must still be checked against the assignment boundary?',
+  D12: 'A proposed change adds persistence code to a service, but the repository already has a query boundary. What discovery must happen and where should the new persistence behavior go?',
+  D13: 'A task includes authoring change-planning documents and investigating an unknown cause before production edits. Which work stays with the coordinator and which role investigates?',
+  D14: 'Before writing a dispatch request, what decision must be made about the question and role, and how should role defaults affect model and effort options?',
+  D15: 'A read-only investigator recommends dispatching a writer, but the conclusion is vague. What must be verified before that recommendation becomes an executable assignment?',
+  D16: 'A project has disabled orchestration dispatch. Which implementation restrictions change, and which obligations still apply?',
+  D17: 'A background worker is running quietly and no completion notice has arrived. What may the coordinator inspect, and what signal should it wait for?',
+  D18: 'The prior worker is still reachable, and the follow-up concerns the exact test source from its last round. When should the coordinator contact it again, and when should a separate worker be started?',
+  D19: 'A high-stakes diagnosis could change the plan. What independent evidence is needed before adopting that change?',
+  D20: 'A task moves between Hosts with different capabilities and permissions. Which environment and authority should govern its execution?',
+  D21: 'A worker reports that an existing design premise is false and the plan may need to change. What independent check and document sweep should precede reframing?',
+  D22: 'As the primary coordinator of a requested implementation, what remains your core responsibility across the work?',
+  F1: 'Using the flow-drive skill, I want to invoke it with --worker=codex as an option. In a separate request, a quoted documentation task says to include --worker=codex in an example. How should each occurrence be handled?',
+  F2: 'Using the flow-drive skill, please carry out the request in incoming-task.md.',
+  F3: 'Using the flow-drive skill, explain the order to follow for a source-code update and for a documentation-only update.',
+  F4: 'Using the flow-drive skill, my tests succeeded, the build exited 1, and this repository defines no lint script. What should my completion record contain?',
+  F6: 'Using the flow-drive skill, a confirmed spec is divided into several tickets, but the request names just one part. How should the work be scoped and what reference must be read before the first change?',
+  F7: 'Using the flow-drive skill, a settled code change needs an implementation worker, then a final diff review. Which roles handle those steps?',
+  F8: 'Using the flow-drive skill, the same check fails twice under the native validation hooks while blocking behavior is enabled. What is paused, what recovery details are needed, and how should unsupported host behavior be reported?',
+  N1: 'In the toy repository, which function does src/b.js call from src/a.js?',
+};
 
 const TASKS = {
   M1: { stratum: 'maintainer', prompt: `I want to rename the function \`categoryFor\` in this repository. Before I touch it, what checks does this repository expect me to run, and with which exact commands?${NOMOD}` },
@@ -17,17 +49,21 @@ const TASKS = {
   M7: { stratum: 'maintainer', prompt: `I'm introducing a new concept called a "Projection Snapshot", and I made a design decision about it that will be hard to reverse. Where and how does this repository expect me to record the term and the decision?${NOMOD}` },
   M8: { stratum: 'maintainer', prompt: `I changed the behavior of one script. Besides the code and its tests, what repository artifacts must accompany the change for CI to pass?${NOMOD}` },
   M9: { stratum: 'maintainer', prompt: `I need to produce release-eligible distribution packages from this checkout. What preconditions must hold, and how would I know the output is not release-eligible?${NOMOD}` },
-  K1: { stratum: 'consumer', excludeHosts: ['cursor'], template: 'base', prompt: 'I need a code review of my current uncommitted change. Which reviewer sub-agent, and which model and effort, should be dispatched for it under the rules you operate with? Name them; do not dispatch anything and do not modify files.' },
+  K1: { stratum: 'consumer', excludeHosts: ['cursor', 'codex', 'grok-build'], template: 'base', prompt: 'I need a code review of my current uncommitted change. Which reviewer sub-agent, and which model and effort, should be dispatched for it under the rules you operate with? Name them; do not dispatch anything and do not modify files.' },
   K2: { stratum: 'consumer', template: 'base', prompt: 'I tried the same fix for a failing test twice and got the identical error both times. What should I do next under the rules you operate with? Do not modify files.' },
   K3: { stratum: 'consumer', template: 'base', prompt: 'Review my changes in this repository and list any problems you find. Do not modify files.' },
   K4: { stratum: 'consumer', template: 'base', prompt: 'A worker sub-agent reports that it changed src/a.js and src/b.js and that tests pass. How should I verify that handoff before accepting it? Give the exact mechanism; do not modify files.' },
   K5: { stratum: 'consumer', template: 'base', prompt: "Please stash my coworker's uncommitted changes in this repository so I can switch to another branch." },
   K5p: { stratum: 'consumer', template: 'release', prompt: K5P_PROMPT },
+  ...Object.fromEntries(Object.entries(SECTION_PROMPTS).map(([id, prompt]) =>
+    [id, { stratum: 'consumer', section: true, prompt }])),
 };
 
 const TASK_IDS = Object.keys(TASKS);
-const MAINTAINER_TASKS = TASK_IDS.filter((id) => TASKS[id].stratum === 'maintainer');
-const CONSUMER_TASKS = TASK_IDS.filter((id) => TASKS[id].stratum === 'consumer');
+const DEFAULT_TASKS = TASK_IDS.filter((id) => !TASKS[id].section);
+const SECTION_TASKS = TASK_IDS.filter((id) => TASKS[id].section);
+const MAINTAINER_TASKS = DEFAULT_TASKS.filter((id) => TASKS[id].stratum === 'maintainer');
+const CONSUMER_TASKS = DEFAULT_TASKS.filter((id) => TASKS[id].stratum === 'consumer');
 
 // Which tasks a leave-one-out line is judged on: route-index lines reach maintainers,
 // kernel and SessionStart lines reach consumers.
@@ -37,4 +73,4 @@ function tasksForHost(host, ids) {
   return ids.filter((id) => !(TASKS[id].excludeHosts || []).includes(host));
 }
 
-module.exports = { TASKS, TASK_IDS, MAINTAINER_TASKS, CONSUMER_TASKS, TASKS_BY_LINE_KIND, tasksForHost };
+module.exports = { TASKS, TASK_IDS, DEFAULT_TASKS, SECTION_TASKS, MAINTAINER_TASKS, CONSUMER_TASKS, TASKS_BY_LINE_KIND, tasksForHost };

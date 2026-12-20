@@ -12,14 +12,18 @@ const { execFileSync } = require('node:child_process');
 const LEAKAGE_PATHS = [
   'benchmarks/reachability',
   'tests/reachability-*.test.js',
-  'tests/_lib/reachability-fixture.js',
-  'changelog.d/feat.reachability-eval.md',
+  'tests/_lib/reachability-*.js',
+  'changelog.d/*reachability-eval*.md',
 ];
 
 const SOURCES = {
   agents: { file: 'AGENTS.md', copies: false },
   kernel: { file: 'rules/execution-policy-kernel.md', copies: true },
   dispatch: { file: 'scripts/hooks/session-start.sh', copies: true },
+};
+const SECTION_FILES = {
+  'implementation-dispatch': 'skills/flow-guide/references/implementation-dispatch.md',
+  'flow-drive': 'skills/flow-drive/SKILL.md',
 };
 // Copy scan skips these top-level trees (tests, docs and specs quote rule text but are not delivered rules).
 const COPY_SKIP_TOP = new Set(['tests', 'docs', 'benchmarks', 'openspec', 'node_modules', '.git']);
@@ -74,6 +78,78 @@ function listLines(tree) {
     EXTRACTORS[kind](lines).forEach((entry, i) => all.push({ id: `${kind}-${i + 1}`, kind, file, text: entry.text, line: entry.line }));
   }
   return all;
+}
+
+function fileLines(text) {
+  const lines = splitLines(text);
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
+
+function headingsOutsideFences(lines) {
+  const headings = [];
+  let fence = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (/^(?:```|~~~)/.test(lines[i])) {
+      const marker = lines[i].slice(0, 3);
+      if (fence === null) fence = marker;
+      else if (fence === marker) fence = null;
+      continue;
+    }
+    if (fence === null && lines[i].startsWith('## ')) headings.push({ heading: lines[i].slice(3), index: i });
+  }
+  return headings;
+}
+
+// Enumerate candidate sections by their literal level-two heading boundaries.
+function listSections(tree, registry = SECTION_FILES) {
+  const sections = [];
+  for (const [fileKey, file] of Object.entries(registry)) {
+    const full = path.join(tree, file);
+    if (!fs.existsSync(full)) continue;
+    const lines = fileLines(fs.readFileSync(full, 'utf8'));
+    const headings = headingsOutsideFences(lines);
+    headings.forEach(({ heading, index }, i) => {
+      const end = i + 1 < headings.length ? headings[i + 1].index : lines.length;
+      sections.push({
+        id: `${fileKey}-${i + 1}`, fileKey, file, heading,
+        first: index + 1, last: end, line: index + 1,
+        text: lines.slice(index, end).join('\n'),
+      });
+    });
+  }
+  return sections;
+}
+
+function removeSectionFromFile(file, heading) {
+  const original = fs.readFileSync(file, 'utf8');
+  const lines = fileLines(original);
+  const matches = headingsOutsideFences(lines).filter((item) => item.heading === heading);
+  if (matches.length !== 1) {
+    throw new Error(`section heading must appear exactly once in ${file}, found ${matches.length}: ${heading}`);
+  }
+  const start = matches[0].index;
+  const next = headingsOutsideFences(lines).find((item) => item.index > start);
+  const end = next ? next.index : lines.length;
+  lines.splice(start, end - start);
+  let result = lines.join('\n');
+  if (!next) result = `${result.replace(/\n+$/, '')}\n`;
+  else if (original.endsWith('\n')) result += '\n';
+  fs.writeFileSync(file, result);
+}
+
+// Remove a section from its canonical file and every eligible copy located by path suffix.
+function removeSection(tree, section) {
+  const file = section.file || SECTION_FILES[section.fileKey];
+  if (!file) throw new Error(`section file is not registered: ${section.fileKey || ''}`);
+  const changed = [];
+  for (const rel of walkTextFiles(tree)) {
+    if (rel !== file && !rel.endsWith(`/${file}`)) continue;
+    removeSectionFromFile(path.join(tree, rel), section.heading);
+    changed.push(rel);
+  }
+  if (!changed.includes(file)) throw new Error(`section file is missing from arm tree: ${file}`);
+  return changed.sort();
 }
 
 function removeFirstExact(file, text, { requireOnce }) {
@@ -155,4 +231,12 @@ function buildLeaveOneOutArm({ root, ref, dest, line }) {
   return { sha, changedFiles: removeLine(dest, line) };
 }
 
-module.exports = { LEAKAGE_PATHS, resolveRef, listLines, exportArm, removeLine, buildLeaveOneOutArm };
+function buildSectionArm({ root, ref, dest, section }) {
+  const { sha } = exportArm({ root, ref, dest });
+  return { sha, changedFiles: removeSection(dest, section) };
+}
+
+module.exports = {
+  LEAKAGE_PATHS, SECTION_FILES, resolveRef, listLines, listSections, exportArm,
+  removeLine, removeSection, buildLeaveOneOutArm, buildSectionArm,
+};

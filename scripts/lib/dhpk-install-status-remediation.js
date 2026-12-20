@@ -51,6 +51,18 @@ const WARNING_ONLY_CODES = Object.freeze([
 
 const CLAUDE_HOST_UPDATE = 'In Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`.';
 
+// CACHE_DRIFT owner per status surface. `host-ui` means the host owns the
+// cache and only its UI can refresh it. `update-route` uses the surface's
+// VERSION_DRIFT route. A name missing from this table behaves as `update-route`.
+const CACHE_OWNER_BY_SURFACE = Object.freeze({
+  claude: 'update-route',
+  'codex-sync': 'update-route',
+  'codex-native': 'update-route',
+  'agent-plugin': 'update-route',
+  cursor: 'host-ui',
+  'agy-plugin': 'update-route',
+});
+
 function docRef(section) {
   return `${section.file}#${section.anchor}`;
 }
@@ -83,6 +95,32 @@ function inspectFile(section) {
   ];
 }
 
+// Repo-relative AGY installer commands. Status names `plan` first so the
+// operator can review a receipt-owned legacy install before `migrate`.
+function agyRepoCommand(action) {
+  return `node scripts/ci/install-agy-plugin.js ${action}`;
+}
+
+function agyLegacyMigrate(diag, ctx) {
+  return [
+    inspect(
+      `Preview the receipt-owned legacy AGY install with plan first. See ${docRef(DOC_SECTIONS.agy)}.`,
+      agyRepoCommand('plan'),
+    ),
+    planBoundary.remediation(
+      'update',
+      `Migrate the receipt-owned legacy AGY install to the canonical path. See ${docRef(DOC_SECTIONS.agy)}.`,
+      { command: agyRepoCommand('migrate') },
+    ),
+    verifyAgain(ctx),
+  ];
+}
+
+function legacyMigratedLink(diag, ctx) {
+  if (ctx.surfaceName === 'agy-plugin') return agyLegacyMigrate(diag, ctx);
+  return inspectFile(DOC_SECTIONS.status)(diag, ctx);
+}
+
 function docAndVerify(lead, section) {
   return (diag, ctx) => [pointToDoc(lead, section), verifyAgain(ctx)];
 }
@@ -110,7 +148,9 @@ function cursorMarketplaceCacheDrift(diag, ctx) {
 }
 
 function cacheDrift(diag, ctx) {
-  if (ctx.surfaceName === 'cursor') return cursorMarketplaceCacheDrift(diag, ctx);
+  if (CACHE_OWNER_BY_SURFACE[ctx.surfaceName] === 'host-ui') {
+    return cursorMarketplaceCacheDrift(diag, ctx);
+  }
   return surfaceUpdateOrDoc(diag, ctx);
 }
 
@@ -219,7 +259,7 @@ const REMEDIATION_BY_CODE = Object.freeze({
   COLLISION: collision,
   DUPLICATE_DISCOVERY: duplicateDiscovery,
   BROKEN_LINK: inspectFile(DOC_SECTIONS.status),
-  LEGACY_MIGRATED_LINK: inspectFile(DOC_SECTIONS.status),
+  LEGACY_MIGRATED_LINK: legacyMigratedLink,
   INVALID_VERSION_PIN: inspectFile(DOC_SECTIONS.troubleshooting),
   VERSION_PIN_MISMATCH: inspectFile(DOC_SECTIONS.troubleshooting),
   INVALID_ASSET_RECEIPT: inspectFile(DOC_SECTIONS.assetReceipt),
@@ -257,6 +297,7 @@ function completeSurfaceRemediation(report, { projectRoot, root, plan = null }) 
 
 module.exports = {
   AGY_BLOCKED_CLASSIFICATIONS,
+  CACHE_OWNER_BY_SURFACE,
   DOC_SECTIONS,
   REMEDIATION_BY_CODE,
   WARNING_ONLY_CODES,

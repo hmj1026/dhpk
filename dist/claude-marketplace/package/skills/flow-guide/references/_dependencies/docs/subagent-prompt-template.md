@@ -35,6 +35,9 @@ Task identity and evidence:
 Output contract:
 - <required headings, evidence shape, edited-file report, and terminal status>
 - <any pre-existing or unrelated failure claim must cite the resolved merge-base or target-branch SHA, the same command, and a matching failure; otherwise report "cause unverified">
+- A handoff receipt uses this JSON object schema:
+  {"status": "DONE", "headSha": "<40-character commit SHA>", "files": {"<relative/path>": "<sha256 hex, 64 chars>" | null}}
+  `status` must be `"DONE"`; `files` must be a non-empty object; `null` means the file is deleted.
 ```
 
 ## Dispatch sizing and phrasing

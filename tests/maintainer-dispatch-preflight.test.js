@@ -100,4 +100,54 @@ for (const mode of ['missing', 'failure', 'unparsable']) {
   });
 }
 
+function withFragment(name, content, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-frag-'));
+  try {
+    if (content !== null) fs.writeFileSync(path.join(dir, name), content);
+    return fn(path.join(dir, name));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const fragmentBody = 'scope: maintainer\nnote: Adds a flag.\n';
+
+test('changelog file with a valid name passes', () => {
+  withFragment('feat.add-flag.md', fragmentBody, (file) => {
+    const result = invoke([...both, '--changelog-file', file], [good]);
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout, 'PASS #1\nPASS #2\nPASS changelog\n');
+  });
+});
+
+test('changelog file with a disallowed category fails and lists categories', () => {
+  withFragment('maintainer.foo.md', fragmentBody, (file) => {
+    const result = invoke([...both, '--changelog-file', file], [good]);
+    assert.equal(result.status, 2);
+    assert.match(result.stdout, /REFUSE changelog: .*invalid category 'maintainer'.*feat, fix/);
+  });
+});
+
+test('changelog file without scope fails', () => {
+  withFragment('feat.add-flag.md', 'note: Adds a flag.\n', (file) => {
+    const result = invoke([...both, '--changelog-file', file], [good]);
+    assert.equal(result.status, 2);
+    assert.match(result.stdout, /REFUSE changelog: .*scope/);
+  });
+});
+
+test('missing changelog file reports its path', () => {
+  withFragment('feat.absent.md', null, (file) => {
+    const result = invoke([...both, '--changelog-file', file], [good]);
+    assert.equal(result.status, 2);
+    assert.ok(result.stdout.includes(`REFUSE changelog: changelog file not found: ${file}`));
+  });
+});
+
+test('changelog flag without a value is a usage error', () => {
+  const result = invoke([...both, '--changelog-file'], [good]);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+});
+
 run('maintainer-dispatch-preflight');

@@ -34,7 +34,7 @@ const {
 const {
   createTraversalBudget, readDirectoryEntries, lstatOrNull, classifyClaudeSkillsLink,
 } = require('./bounded-filesystem');
-const { gitTrackingOfSkillsLink } = require('./bounded-child-process');
+const skillsAlias = require('./claude-skills-alias');
 const journalCore = require('./projection-journal');
 const { LEGACY_JOURNAL_RECOVERY_RELEASE } = journalCore;
 
@@ -232,7 +232,11 @@ function bindingTargetIn(roots, binding, label = 'projection binding', { allowCl
   return { destination, target, resolvedTarget };
 }
 
-function normalizeBindingPaths(bindingPaths, roots, label = 'project projection binding paths', { allowClaudeRoot = false, skipBindingPrefix = null } = {}) {
+function allBindingsInScope() {
+  return true;
+}
+
+function normalizeBindingPaths(bindingPaths, roots, label = 'project projection binding paths', { allowClaudeRoot = false, bindingScope = allBindingsInScope } = {}) {
   if (bindingPaths === undefined || bindingPaths === null) return {};
   if (!bindingPaths || typeof bindingPaths !== 'object' || Array.isArray(bindingPaths)) {
     throw fail('INVALID_RECEIPT', `${label} must be an object`);
@@ -248,9 +252,7 @@ function normalizeBindingPaths(bindingPaths, roots, label = 'project projection 
         throw fail('INVALID_RECEIPT', `${label} for '${hostId}' contains an invalid entry`);
       }
       const value = { path: entry.path, target: entry.target };
-      const skipped = typeof skipBindingPrefix === 'string'
-        && (value.path === skipBindingPrefix || value.path.startsWith(`${skipBindingPrefix}/`));
-      if (skipped) {
+      if (!bindingScope(value.path)) {
         assertSafeRelative(value.path, `${label} '${hostId}'`);
         assertSafeLinkTarget(value.target, `${label} '${hostId}' target`);
       } else {
@@ -272,7 +274,7 @@ function flattenBindingPaths(bindingPaths) {
   })));
 }
 
-function validateReceiptBindings(receipt, roots, { allowLegacyClaudeDiscovery = false, skipBindingPrefix = null } = {}) {
+function validateReceiptBindings(receipt, roots, { allowLegacyClaudeDiscovery = false, bindingScope = allBindingsInScope } = {}) {
   try {
     validateLegacyUnboundFlag(receipt);
   } catch (error) {
@@ -280,7 +282,7 @@ function validateReceiptBindings(receipt, roots, { allowLegacyClaudeDiscovery = 
   }
   const bindingPaths = normalizeBindingPaths(receipt.bindingPaths || {}, roots, 'project projection binding paths', {
     allowClaudeRoot: receipt.schema === PROJECT_RECEIPT_SCHEMA,
-    skipBindingPrefix,
+    bindingScope,
   });
   let legacyUnbound;
   try {
@@ -1334,22 +1336,11 @@ function managedFileError(code, label, relative, expected) {
 function readManagedFileBytes(target) {
   const stat = lstatOrNull(target);
   if (!stat || stat.isSymbolicLink() || !stat.isFile()) return null;
-  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
-  let fd;
   try {
-    fd = fs.openSync(target, flags);
+    return createTraversalBudget().readFile(target, stat, target);
   } catch (error) {
-    if (error && ['ENOENT', 'EACCES', 'EPERM', 'ELOOP', 'ENOTDIR'].includes(error.code)) return null;
+    if (error && ['ENOENT', 'EACCES', 'EPERM', 'ELOOP', 'ENOTDIR', 'EISDIR'].includes(error.code)) return null;
     throw error;
-  }
-  try {
-    if (!fs.fstatSync(fd).isFile()) return null;
-    return fs.readFileSync(fd);
-  } catch (error) {
-    if (error && ['ENOENT', 'EACCES', 'EPERM', 'EISDIR'].includes(error.code)) return null;
-    throw error;
-  } finally {
-    fs.closeSync(fd);
   }
 }
 
@@ -1428,7 +1419,7 @@ function collectManagedContentFindings(roots, receipt, receiptPath) {
   }));
 }
 
-function validateManagedFiles(roots, receipt, { requireBindings = true, skipBindingPrefix = null } = {}) {
+function validateManagedFiles(roots, receipt, { requireBindings = true, bindingScope = allBindingsInScope } = {}) {
   const errors = [];
   eachManagedFile(receipt, (managed, relative) => {
     try {
@@ -1440,9 +1431,9 @@ function validateManagedFiles(roots, receipt, { requireBindings = true, skipBind
   if (errors.length > 0) throw withCollectedPaths(errors[0], errors);
   for (const binding of flattenBindingPaths(normalizeBindingPaths(receipt.bindingPaths || {}, roots, 'project projection binding paths', {
     allowClaudeRoot: receipt.schema === PROJECT_RECEIPT_SCHEMA,
-    skipBindingPrefix,
+    bindingScope,
   }))) {
-    if (skipBindingPrefix && (binding.path === skipBindingPrefix || binding.path.startsWith(`${skipBindingPrefix}/`))) continue;
+    if (!bindingScope(binding.path)) continue;
     const resolved = bindingTargetIn(roots, binding, `receipt-owned ${binding.hostId} binding`, {
       allowClaudeRoot: receipt.schema === PROJECT_RECEIPT_SCHEMA,
     });
@@ -1695,14 +1686,32 @@ function cleanupEffects(roots, journal) {
 }
 
 const DIRECTORY_ALIAS_BACKUP_PREFIX = '.dhpk-duplicate-remediation-directory-';
+const OWNED_PATH_ALLOWLIST = Object.freeze([CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT]);
 const SKILL_WALK_MAX_DEPTH = 8;
-const SKILL_WALK_MAX_FILES = 500;
+const SKILL_WALK_MAX_ENTRIES = 500;
 
 const TRANSIENT_NAME_PATTERNS = Object.freeze({
   backupName: /^\.dhpk-(?:projection-backup|duplicate-remediation)-[a-z0-9-]+$/i,
   stageName: /^\.dhpk-projection-(?:artifact|rollback-candidate)-[a-z0-9-]+$/i,
   rollbackStageName: /^\.dhpk-projection-rollback-stage-[a-z0-9-]+$/i,
 });
+
+// One reader for the additive ownedPaths header: a present field is an
+// allowlisted exact-path list; a missing field on an alias-prefixed backup
+// still derives ['.claude/skills'] so journals already on disk keep recovering.
+function readOwnedPaths(journal) {
+  if (!Object.prototype.hasOwnProperty.call(journal, 'ownedPaths')) {
+    if (typeof journal.backupName === 'string' && journal.backupName.startsWith(DIRECTORY_ALIAS_BACKUP_PREFIX)) {
+      return OWNED_PATH_ALLOWLIST.slice();
+    }
+    return [];
+  }
+  const value = journal.ownedPaths;
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string' || !OWNED_PATH_ALLOWLIST.includes(entry))) {
+    throw fail('UNSAFE_TRANSACTION', 'project projection transaction has an unsafe ownedPaths');
+  }
+  return value.slice();
+}
 
 // The paths a recorded effect may touch (see validateJournalRecords): the
 // transient directories named in the header, the managed roots, the receipt,
@@ -1719,13 +1728,11 @@ function effectScope(roots, journal) {
   // Directory-alias conversion swaps the `.claude/skills` symlink itself.
   // Owning that exact path (never its children) lets the two renames move a
   // directory. Per-binding withdrawal keeps moving only child symlinks.
-  const swapsDirectoryAlias = typeof journal.backupName === 'string'
-    && journal.backupName.startsWith(DIRECTORY_ALIAS_BACKUP_PREFIX);
-  const claudeSkillsPath = path.resolve(roots.projectRoot, '.claude', 'skills');
+  const ownedExact = new Set(readOwnedPaths(journal).map((relative) => path.resolve(roots.projectRoot, relative)));
   return {
     transient: new Set(transient),
     isOwned: (absolute) => absolute === roots.receiptPath
-      || (swapsDirectoryAlias && path.resolve(absolute) === claudeSkillsPath)
+      || ownedExact.has(path.resolve(absolute))
       || managedRoots.some((root) => absolute !== root && isInside(root, absolute))
       || wholeRoots.some((root) => isInside(root, absolute)),
   };
@@ -1743,6 +1750,7 @@ function validateEffectHeader(roots, journal) {
   }
   if (journal.hold !== undefined) throw heldTransactionError();
   if (journal.adoption !== undefined && journal.adoption !== true) throw fail('UNSAFE_TRANSACTION', 'project projection transaction adoption flag is invalid');
+  readOwnedPaths(journal);
 }
 
 function validateEffectJournal(roots, journal) {
@@ -2873,36 +2881,70 @@ function isSkillDirectory(directory) {
   return Boolean(skill && (skill.isFile() || skill.isSymbolicLink()));
 }
 
+function rethrowSkillsDirectoryRead(error, directory, unreadableMessage, invalidMessage) {
+  if (error && error.projectionCode) throw error;
+  if (error && (error.code === 'EACCES' || error.code === 'EPERM')) {
+    throw fail('SKILLS_LINK_UNREADABLE', unreadableMessage, { paths: [directory] });
+  }
+  if (!error || !error.code) throw error;
+  throw fail('INVALID_SKILLS_LINK', invalidMessage, { paths: [directory] });
+}
+
+// enterDirectory rewraps realpath failures without error.code. Restore that
+// cause so EACCES/EPERM still become SKILLS_LINK_UNREADABLE. Budget errors
+// keep their missing code because realpath still succeeds.
+function directoryReadCause(error, current) {
+  if (!error || error.projectionCode || error.code) return error;
+  try {
+    fs.realpathSync(current);
+  } catch (cause) {
+    return cause || error;
+  }
+  return error;
+}
+
 function listSkillLeaves(directory) {
   const leaves = [];
+  const budget = createTraversalBudget({
+    maxDepth: SKILL_WALK_MAX_DEPTH,
+    maxEntries: SKILL_WALK_MAX_ENTRIES,
+  });
   const walk = (current, relative, depth) => {
-    if (depth > SKILL_WALK_MAX_DEPTH || leaves.length > SKILL_WALK_MAX_FILES) {
-      leaves.exceeded = true;
-      return;
-    }
-    let entries;
+    let realDirectory;
     try {
-      entries = fs.readdirSync(current, { withFileTypes: true });
-    } catch (error) {
-      if (error && (error.code === 'EACCES' || error.code === 'EPERM')) {
-        throw fail('SKILLS_LINK_UNREADABLE', `skill directory cannot be read: ${relative || directory}`, { paths: [directory] });
+      let entries;
+      try {
+        realDirectory = budget.enterDirectory(current, depth);
+        entries = readDirectoryEntries(current, { budget });
+      } catch (error) {
+        const cause = directoryReadCause(error, current);
+        rethrowSkillsDirectoryRead(
+          cause,
+          directory,
+          `skill directory cannot be read: ${relative || directory}`,
+          `skill directory cannot be read: ${cause.message}`,
+        );
       }
-      throw error.projectionCode ? error : fail('INVALID_SKILLS_LINK', `skill directory cannot be read: ${error.message}`, { paths: [directory] });
-    }
-    for (const entry of entries) {
-      const childRelative = relative ? `${relative}/${entry.name}` : entry.name;
-      if (entry.isSymbolicLink()) {
-        leaves.push(childRelative);
-        continue;
+      for (const entry of entries) {
+        const childRelative = relative ? `${relative}/${entry.name}` : entry.name;
+        if (entry.isSymbolicLink()) {
+          leaves.push(childRelative);
+          continue;
+        }
+        if (entry.isDirectory()) walk(path.join(current, entry.name), childRelative, depth + 1);
+        else leaves.push(childRelative);
       }
-      if (entry.isDirectory()) walk(path.join(current, entry.name), childRelative, depth + 1);
-      else leaves.push(childRelative);
-      if (leaves.length > SKILL_WALK_MAX_FILES) leaves.exceeded = true;
-      if (leaves.exceeded) return;
+    } finally {
+      if (realDirectory) budget.leaveDirectory(realDirectory);
     }
   };
   walk(directory, '', 0);
   return leaves;
+}
+
+function directoryAliasBindingScope(bindingPath) {
+  return bindingPath !== CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT
+    && !bindingPath.startsWith(`${CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT}/`);
 }
 
 function directoryAliasReceipt(roots) {
@@ -2919,13 +2961,13 @@ function directoryAliasReceipt(roots) {
   let receipt;
   try {
     receipt = validateReceipt(JSON.parse(receiptBytes.toString('utf8')), roots, {
-      skipBindingPrefix: CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT,
+      bindingScope: directoryAliasBindingScope,
     });
   } catch (error) {
     throw error.projectionCode ? error : fail('INVALID_RECEIPT', `project projection receipt is invalid: ${error.message}`);
   }
   if (!receipt) throw fail('MISSING_RECEIPT', 'project projection receipt is missing');
-  validateManagedFiles(roots, receipt, { skipBindingPrefix: CLAUDE_PROJECT_DISCOVERY_DESTINATION_ROOT });
+  validateManagedFiles(roots, receipt, { bindingScope: directoryAliasBindingScope });
   return receipt;
 }
 
@@ -2936,7 +2978,7 @@ function classifyDirectorySkill(skill, receipt, providedIds) {
   if (!providedIds.has(entry.stableId)) return { retain: true, ...base, stableId: entry.stableId, reason: 'receipt-owned' };
   const known = new Set(entry.generatedPaths || []);
   const leaves = listSkillLeaves(skill.dir);
-  const unknown = leaves.exceeded || leaves.some((relative) => !known.has(`${skill.name}/${relative}`));
+  const unknown = leaves.some((relative) => !known.has(`${skill.name}/${relative}`));
   if (unknown) return { retain: true, ...base, stableId: entry.stableId, reason: 'unknown-files' };
   return { retain: false, ...base, stableId: entry.stableId };
 }
@@ -2959,10 +3001,12 @@ function planClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision = nu
   try {
     names = fs.readdirSync(link.real, { withFileTypes: true });
   } catch (error) {
-    if (error && (error.code === 'EACCES' || error.code === 'EPERM')) {
-      throw fail('SKILLS_LINK_UNREADABLE', '.agents/skills cannot be read', { paths: [link.real] });
-    }
-    throw fail('INVALID_SKILLS_LINK', `.agents/skills cannot be read: ${error.message}`, { paths: [link.real] });
+    rethrowSkillsDirectoryRead(
+      error,
+      link.real,
+      '.agents/skills cannot be read',
+      `.agents/skills cannot be read: ${error.message}`,
+    );
   }
   const excluded = [];
   const retained = [];
@@ -2974,7 +3018,7 @@ function planClaudeSkillsDirectoryConversion({ projectRoot, pluginProvision = nu
     if (decision.retain) retained.push({ stableId: decision.stableId, name: decision.name, path: decision.path, reason: decision.reason });
     else excluded.push({ stableId: decision.stableId, name: decision.name, path: decision.path });
   }
-  const tracking = gitTrackingOfSkillsLink(roots.projectRoot, env);
+  const tracking = skillsAlias.gitTrackingOfSkillsLink(roots.projectRoot, env);
   return {
     mode: 'alias', roots, receipt, link, tracking, excluded, retained, projectRoot: roots.projectRoot,
   };
@@ -3025,6 +3069,7 @@ function applyClaudeSkillsDirectoryConversion({
   const skillsPath = path.join(roots.projectRoot, '.claude', 'skills');
   const tx = beginTransaction(roots, {
     phase: 'prepared', backupName, rollbackStageName: '.none', stageName: '.none',
+    ownedPaths: OWNED_PATH_ALLOWLIST.slice(),
   }, afterStep);
   let published = false;
   const renameEffect = (fromAbs, toAbs, check) => {

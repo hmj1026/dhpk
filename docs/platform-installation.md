@@ -25,7 +25,7 @@ callable only after the named consumer probe discovers the projected content.
 
 | Surface | Install | Update / remove | Verify | Support boundary |
 |---|---|---|---|---|
-| Claude Code Full Plugin (Repository Marketplace) | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk` (from a checkout: `bash scripts/install.sh`) | `/plugin marketplace update dhpk`, then `/reload-plugins`; remove with `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`; `dhpk-install claude status --strict` | Structural checks can pass; consumer discovery stays `NOT_RUN` until observed |
+| Claude Code Full Plugin (Repository Marketplace) | `/plugin marketplace add hmj1026/dhpk`, then `/plugin install dhpk@dhpk` (from a checkout: `bash scripts/install.sh`) | In-session: `/plugin marketplace update dhpk`, then `/reload-plugins`. Terminal route (requires the `claude` binary): `claude plugin marketplace update dhpk`, then `claude plugin update dhpk@dhpk`, then restart Claude Code; `/reload-plugins` applies to the in-session route. Remove with `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`; `dhpk-install claude status --strict` | Structural checks can pass; consumer discovery stays `NOT_RUN` until observed |
 | Claude Code stack modules | `/plugin install dhpk-stacks@dhpk` (requires Full Plugin `dhpk`) | Same as above; `modules` lives in this plugin's settings | Fresh-session `/dhpk:harness-setup --show` | Stack skills and modules only; no module is active until `modules` selects it |
 | Claude Code Directory Plugin (`dhpk-lite`, instruction-only) | Not listed in the official Claude Plugin Directory (`NOT_PUBLISHED`); install the Full Plugin with `/plugin marketplace add hmj1026/dhpk` then `/plugin install dhpk@dhpk` (package source: `dist/claude-directory/package`); mutually exclusive with Full Plugin `dhpk` | Disable/uninstall `dhpk-lite` via `/plugin uninstall dhpk-lite` before installing `dhpk@dhpk` | Fresh-session `/dhpk-lite:flow-drive` | Instruction-only (`/dhpk-lite:<skill>`); ships every catalog skill in the package (6 via Manual Procedures in `mode: manual`) and its agents; omits hooks, scripts, `userConfig`, `agents/INDEX.md`, and external CLI agents |
 | Codex project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh` or `dhpk-install codex-sync install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `codex/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install codex-sync update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.codex/.dhpk-installed.json` schema-v3, `.agents/skills/` direct discovery, `$dhpk-<name>` / `$change-verdict` discovery, `dhpk-install codex-sync status` | Supported Codex path and canonical daily-use route; install does not prove runtime callability |
@@ -36,7 +36,7 @@ callable only after the named consumer probe discovers the projected content.
 | Cursor Plugin | Download `dhpk-cursor-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build cursor-plugin`; copy to `~/.cursor/plugins/local/dhpk-cursor` and install `dhpk-agent` alongside it for shared portable skills | Cursor refresh/update/remove; rollback Cursor-owned files only; update the shared Agent package separately | `.cursor-plugin/plugin.json`, rules, agents, commands, hooks, variables, shared-skill IDs | Native components require Cursor evidence; shared portable skills are owned by `dhpk-agent`; gaps are `SKIP_INCOMPATIBLE` |
 | Cursor project-local sync | From a checkout: `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh` or `dhpk-install cursor install --project-root <dir>` (data source: `DHPK_INSTALLER_ROOT`, never `CLAUDE_PLUGIN_ROOT`). Sync requires a repository checkout; an installed Claude plugin does not include `cursor/` | `--update`, `--migrate`, `--uninstall` (or `dhpk-install cursor update\|uninstall --project-root <dir>`); `--force` only bypasses the project-root heuristic | `.cursor/.dhpk-installed.json` schema-v3, `.mdc` rules, managed entries, `dhpk-install cursor status` | Supported Cursor project-local path; native hooks are out of v1; install does not prove runtime callability |
 | Cursor CLI launch-scoped probe | `cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package>` after login | No persistent CLI install; update the source package or local symlink, then start a new session | `cursor-agent --version`, `cursor-agent status`, and a read-only `--mode ask` probe | Experimental/conditional: CLI help exposes the flag, but official CLI docs do not establish plugin component discovery; release probes use an isolated shared-network bubblewrap namespace, never unrestricted execution |
-| AGY native plugin | Download `dhpk-agy-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agy-plugin`, then receipt-owned install to the inventory-owned canonical path `~/.gemini/config/plugins/dhpk/` | `install-agy-plugin.js update`, explicit `migrate`, `uninstall`, or `rollback`; foreign files are preserved and collisions fail closed | AGY package validator; `agy plugins list` is import-only; isolated `agy agents` is native load; `dhpk-install agy-plugin status`; optional bounded Subagent probe | Package tier `supported`; runtime evidence is Experimental because package/discovery evidence is separate from runtime; absent `agy` is `UNAVAILABLE` |
+| AGY native plugin | Download `dhpk-agy-<version>.tar.gz` from the GitHub Release, or run `bin/dhpk distribution build agy-plugin`, then receipt-owned install to the inventory-owned canonical path `~/.gemini/config/plugins/dhpk/` | On the canonical path, `install-agy-plugin.js update`; for a legacy receipt-owned install, use `migrate` instead of `update`. Also `uninstall` or `rollback`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`; if that directory is absent, run `bin/dhpk distribution build agy-plugin` first. A stale local build can install an older version. Foreign files are preserved and collisions fail closed | AGY package validator; `agy plugins list` is import-only; isolated `agy agents` is native load; `dhpk-install agy-plugin status`; optional bounded Subagent probe | Package tier `supported`; runtime evidence is Experimental because package/discovery evidence is separate from runtime; absent `agy` is `UNAVAILABLE` |
 
 <a id="cross-host-installation-matrix"></a>
 
@@ -291,7 +291,7 @@ preflight `PASS` to `COMPLETE`.
 ## Unified lifecycle CLI
 
 `dhpk-install <surface> <action>` is the common lifecycle entrypoint (with
-`dhpk-install status --all`, `dhpk-install verify`, and `dhpk-install --recover` as cross-surface
+`dhpk-install status --all`, `dhpk-install update --all`, `dhpk-install verify`, and `dhpk-install --recover` as cross-surface
 commands). `<surface> verify` is the plan and distribution check for one surface;
 `dhpk-install verify` is the read-only consumer structural acceptance check across all
 surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <list>`).
@@ -301,6 +301,47 @@ surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <lis
 status and marks actions that must run on the host. Add `--json` to read the
 `upgradePlan` field. Run Codex sync and Cursor updates serially. The shared project
 install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
+
+`dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
+updates every installed surface in a fixed order, then runs
+`dhpk-install status --all --strict`. `npm run setup:update` calls the same
+command. `--dry-run` changes nothing. An absent surface is skipped, not
+installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
+continues. An invalid receipt or an ambiguous AGY target stops that surface
+with its existing code and continues with the rest. No network leaves the
+Claude marketplace step `BLOCKED` with the reason; local surfaces still run.
+The command never forces ownership of a foreign target and never passes
+`--force`. A host-owned step, including the Cursor marketplace cache, is
+printed as an action for the operator. `--force` keeps its installer meaning
+of bypassing the project-root heuristic; it is not an alias of `--purge`.
+The AGY step rebuilds
+`dist/on-demand/dhpk-agy` when its version differs from the checkout, then
+runs `plan` and `update` or `migrate` according to the plan state.
+
+`dhpk-install <surface> update --reset [--dry-run] [--yes] [--json]` and
+`dhpk-install update --all --reset [--dry-run] [--yes] [--json]` reinstall
+the latest dhpk on the selected surfaces and remove stale dhpk-owned cache
+directories. The command first prints the exact dhpk-owned paths it would
+remove. Without `--yes`, and with `--dry-run`, it removes and installs
+nothing. With `--yes` it uninstalls the surface, deletes only cache
+directories whose path and manifest identify them as dhpk and whose version
+is not the target version, installs the latest version, and runs
+`status --strict`. Other plugins and unknown directories stay untouched. A
+cache directory whose manifest does not identify dhpk is kept and reported.
+A cache path that is a symlink, or that resolves outside the host cache
+root, is refused. A surface with no install and no cache is skipped as
+`ABSENT`. If reinstall fails after removal, the command reports `BLOCKED`,
+keeps the removed-cache listing, and prints the restore command from the
+existing `rollback` action.
+
+`--purge` is the opt-in for the Cursor marketplace cache
+(`~/.cursor/plugins/cache/dhpk/`). `dhpk-install <surface|--all> update --reset --purge --yes`
+also removes dhpk-owned directories under that cache that are not the
+target version. Without `--purge`, `--reset` leaves that cache untouched
+and reports it as a host-owned action. `--purge` requires `--reset` and
+`--yes`; used without `--reset` it exits with an error and removes nothing.
+`--dry-run` lists the host cache paths `--purge` would remove. The same
+ownership, symlink, and cache-root checks apply to the host cache.
 
 <a id="consumer-probe-canaries"></a>
 
@@ -502,10 +543,10 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | Diagnostic code | Next step in the entry |
 | --- | --- |
 | `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | A host action dhpk cannot run: in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
-| `CACHE_DRIFT` (`cursor`) | A host action dhpk cannot run: dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
+| `CACHE_DRIFT` (`cursor`) | Status stays read-only: dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`) during `status`. To remove stale dhpk copies, run `dhpk-install cursor update --reset --purge --yes` (or the same flags with `update --all`). Without `--purge`, `--reset` leaves that cache untouched and reports it as a host-owned action. Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
 | `VERSION_DRIFT` (other surfaces), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
-| `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: `install-agy-plugin.js update` from a built package. Other surfaces: the matrix above |
+| `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: on the canonical path, `install-agy-plugin.js update` from a built package; for a legacy receipt-owned install, use `migrate` instead of `update`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`; if that directory is absent, run `bin/dhpk distribution build agy-plugin` first. Other surfaces: the matrix above |
 | `UNMET_SKILL_DEPENDENCY` (Cursor) | The named Cursor entry is intentionally excluded from the default `common` selection. Add every listed `--skill <stable-id>` to the next Cursor install/update to opt in while preserving existing overlays, then re-run status |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` lists adoption guidance per path; status never overwrites |
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-sync`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path; Codex (`codex-native` with project-local receipt): three-step preview (`codex plugin remove dhpk@dhpk`, start a new Codex session, then `dhpk-install codex-sync update --migrate --yes --project-root <dir>`). The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
@@ -538,11 +579,14 @@ directories. Each entry has `package`, `version`, `path`, `orphaned`, and `stale
 | `false` | `true` | A real `CACHE_DRIFT`: a cached version that is neither active nor marked retired. |
 
 Removing an orphaned directory is safe when no Claude Code session still uses
-that version. dhpk never deletes cache directories and has no command or flag
-that does; remove them through Claude Code, or by hand after closing every
-Claude Code session. To move to the current version, use the supported update
-path: `/plugin marketplace update dhpk`, then `/reload-plugins` (see the
-[Surface matrix](#surface-matrix)).
+that version. `dhpk-install claude update --reset --yes` removes dhpk-owned
+Claude cache directories that are not the target version; see
+[Unified lifecycle CLI](#unified-lifecycle-cli). Directories whose manifest
+does not identify dhpk, and symlink or out-of-root cache paths, are kept.
+You can also remove leftover directories through Claude Code, or by hand
+after closing every Claude Code session. To move to the current version
+without a reset, use the supported update path: `/plugin marketplace update dhpk`,
+then `/reload-plugins` (see the [Surface matrix](#surface-matrix)).
 
 <a id="plan-json-boundary-remediation"></a>
 
@@ -689,7 +733,7 @@ Release, so consumers can download them instead of building:
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.100.0 --json
+bin/dhpk distribution build agy-plugin --version=0.101.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -761,7 +805,10 @@ installer creates no per-skill `.codex/skills/<name>` links
 retires unchanged receipt-owned `.codex/skills/<name>` links or copies left by
 earlier installs; in a source checkout it reports
 `COMPATIBILITY_PROJECTION_STALE` and keeps the copy when `.agents/skills` needs
-`npm run sync:local-skills`:
+`npm run sync:local-skills`.
+`dhpk-install codex-sync status` does not report `COMPATIBILITY_PROJECTION_STALE`;
+that warning appears on `--update` (including `--dry-run`) when a source
+checkout needs `npm run sync:local-skills`:
 
 ```bash
 bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --copy
@@ -1648,8 +1695,10 @@ plugin-relative `agent-traps/` paths inside this package. Those paths do not
 use `${CLAUDE_PLUGIN_ROOT}`. The package is not committed: download
 `dhpk-agy-<version>.tar.gz` from the GitHub Release and extract it, or build it
 from a clean clone with `bin/dhpk distribution build agy-plugin`, which writes
-the ignored `dist/on-demand/dhpk-agy/` directory. Install that built package
-directly:
+the ignored `dist/on-demand/dhpk-agy/` directory. If `--source` is omitted,
+`install-agy-plugin.js` falls back to that directory. When it is absent, run
+`bin/dhpk distribution build agy-plugin` first; a stale local build can install
+an older version. Install that built package directly:
 
 ```bash
 node scripts/ci/install-agy-plugin.js install \
@@ -1711,7 +1760,7 @@ Maintainers may build and validate the package from a clean checkout (the build
 also writes the release archive beside it):
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.100.0 --json
+bin/dhpk distribution build agy-plugin --version=0.101.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

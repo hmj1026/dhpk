@@ -32,6 +32,37 @@ function formatResult(request, result) {
     process.stdout.write(formatStatusReport(result));
     return;
   }
+  if (request.action === 'update' && request.reset) {
+    const paths = result.preview ? (result.wouldRemove || []) : (result.removed || []);
+    for (const cachePath of paths) process.stdout.write(`${cachePath}\n`);
+    for (const row of result.rows || []) {
+      process.stdout.write(`${row.surface}\t${row.oldVersion || '-'}\t${row.newVersion || '-'}\t${row.result}\n`);
+    }
+    for (const item of result.hostActions || []) {
+      process.stdout.write(`host-owned\t${item.surface}\t${item.action}\n`);
+    }
+    for (const item of result.invalid || []) {
+      process.stdout.write(`kept\t${item.path}\t${item.reason}\n`);
+    }
+    for (const item of result.refused || []) {
+      process.stdout.write(`refused\t${item.path}\t${item.reason}\n`);
+    }
+    if (result.restoreCommand) process.stdout.write(`restore: ${result.restoreCommand}\n`);
+    if (result.status) process.stdout.write(formatStatusReport(result.status));
+    return;
+  }
+  if (request.action === 'update' && request.all) {
+    const rows = Array.isArray(result.rows) ? result.rows : [];
+    process.stdout.write('surface\toldVersion\tnewVersion\tresult\n');
+    for (const row of rows) {
+      process.stdout.write(`${row.surface}\t${row.oldVersion || '-'}\t${row.newVersion || '-'}\t${row.result}\n`);
+    }
+    for (const item of result.hostActions || []) {
+      process.stdout.write(`host-owned\t${item.surface}\t${item.action}\n`);
+    }
+    if (result.status) process.stdout.write(formatStatusReport(result.status));
+    return;
+  }
   if (request.action === 'verify' && !request.surface) {
     process.stdout.write(formatConsumerVerifyReport(result));
     return;
@@ -74,7 +105,7 @@ function main(argv) {
     const result = execute(request, inventory, { ...manifests, root, sourceVersion, env: process.env });
     const exitCode = result.exitCode ?? (result.lifecycle.verdict === 'BLOCKED' ? 2 : 0);
     formatResult(request, result);
-    if (request.action !== 'status' && !(request.action === 'verify' && !request.surface)) {
+    if (request.action !== 'status' && !(request.action === 'verify' && !request.surface) && !(request.action === 'update' && request.all && request.dryRun) && !(request.action === 'update' && request.reset && result.preview)) {
       const recoveredHost = result.projectionJournal?.host;
       const recoverySurface = { cursor: 'cursor', codex: 'codex-sync' }[recoveredHost];
       const surface = (recovering ? recoverySurface : request.surface) || 'dhpk-install';

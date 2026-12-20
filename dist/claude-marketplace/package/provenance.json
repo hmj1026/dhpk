@@ -576,7 +576,7 @@
       "sourcePath": "skills/diff-review/SKILL.md",
       "destination": "skills/diff-review/SKILL.md",
       "kind": "entry",
-      "sha256": "3928b8f0c6dea1200af3d77bc82ed3e3c0cc53d224eb09a74ac331330baa0cb7"
+      "sha256": "524738b717bec4acd1da367de8e6766b9a8f5825e25db4214ccf3f63a3662fb9"
     },
     {
       "skillId": "diff-review",
@@ -744,7 +744,7 @@
       "sourcePath": "skills/flow-drive/SKILL.md",
       "destination": "skills/flow-drive/SKILL.md",
       "kind": "entry",
-      "sha256": "b9f50f2b3611ff1f200f19cb378d425382eaf5173b74379978ffaae541c90faf"
+      "sha256": "156fa8376f4342f4bb4d92be36d804698111dddac4f0864b41c0da9c88cd3612"
     },
     {
       "skillId": "flow-drive",
@@ -768,7 +768,7 @@
       "sourcePath": "skills/code-simplify/SKILL.md",
       "destination": "skills/flow-drive/references/code-simplify/SKILL.md",
       "kind": "branch",
-      "sha256": "da70ea0580d09209c9e4763aca2df8eac4f32511370af166fa552e318229f360"
+      "sha256": "5feaa7997937e5b4e1a898d1eaf7037096abf05e494495657262c81a96acb9f3"
     },
     {
       "skillId": "code-simplify",
@@ -792,7 +792,7 @@
       "sourcePath": "skills/code-simplify/references/refactor-contract.md",
       "destination": "skills/flow-drive/references/code-simplify/references/refactor-contract.md",
       "kind": "branch",
-      "sha256": "1c84702bbb8ccfe8c466d5b8884504d9f6a28fab1d360f755c5e404da3f43e6d"
+      "sha256": "1ee7e0188cbcf720bd4c2546df70c6064b1e43db2995fffce1fa33ea60a18052"
     },
     {
       "skillId": "js-static-checks",
@@ -1056,7 +1056,7 @@
       "sourcePath": "skills/openspec-artifact-guard/SKILL.md",
       "destination": "skills/flow-drive/references/openspec-artifact-guard/SKILL.md",
       "kind": "reference",
-      "sha256": "9c7b4e8b1fe4364586bb9d2edb1d25f36e6ee348823227a36f57e66e6aa17046"
+      "sha256": "7b5747b4d2ae824827df04b521c8346539101c5779d690627ce001b873410417"
     },
     {
       "skillId": "openspec-artifact-guard",
@@ -1072,7 +1072,7 @@
       "sourcePath": "skills/openspec-artifact-guard/distribution.yaml",
       "destination": "skills/flow-drive/references/openspec-artifact-guard/distribution.yaml",
       "kind": "reference",
-      "sha256": "d864f8a33dd2ccff9bf00b69f0c9f3147db0c3a453203a64148c008a73771555"
+      "sha256": "42e3e58537acc820c75892c718330ddc54c60e71081352c7af35e399237644eb"
     },
     {
       "skillId": "openspec-artifact-guard",
@@ -1081,6 +1081,22 @@
       "destination": "skills/flow-drive/references/openspec-artifact-guard/evals/evals.json",
       "kind": "reference",
       "sha256": "127384a4206626d694f1bb411a60e75aef35a6766a4e24ca3800b99d737cabb5"
+    },
+    {
+      "skillId": "openspec-artifact-guard",
+      "ownerId": "flow-drive",
+      "sourcePath": "skills/openspec-artifact-guard/references/manual-procedure.md",
+      "destination": "skills/flow-drive/references/openspec-artifact-guard/references/manual-procedure.md",
+      "kind": "reference",
+      "sha256": "c0164b71dc09ff8437beb7184a2651c0cd4cfc09c52e5252f48322553f10a847"
+    },
+    {
+      "skillId": "openspec-artifact-guard",
+      "ownerId": "flow-drive",
+      "sourcePath": "skills/openspec-artifact-guard/scripts/check-openspec-artifacts.js",
+      "destination": "skills/flow-drive/references/openspec-artifact-guard/scripts/check-openspec-artifacts.js",
+      "kind": "reference",
+      "sha256": "97774613aebfd3e7f8bc104a7e5171163071ad07754835b57d87c31c13e0ef23"
     },
     {
       "skillId": "php",
@@ -1808,7 +1824,7 @@
       "sourcePath": "docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/_dependencies/docs/subagent-prompt-template.md",
       "kind": "dependency",
-      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
+      "sha256": "4e92297b3f6a888b3b5b988c462918de45296c1b630c9bfcd52be2cc3b23d8a2"
     },
     {
       "skillId": "flow-guide",
@@ -1912,7 +1928,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "destination": "skills/flow-guide/references/execution-bundle/docs/subagent-prompt-template.md",
       "kind": "entry",
-      "sha256": "94d3527d25fff3c6a93c89dd94f07b00fbacdf4494beb44646edec29b279e480"
+      "sha256": "4e92297b3f6a888b3b5b988c462918de45296c1b630c9bfcd52be2cc3b23d8a2"
     },
     {
       "skillId": "flow-guide",
@@ -1960,7 +1976,7 @@
       "sourcePath": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
       "destination": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
       "kind": "entry",
-      "sha256": "65e8e0b1327dd79ee22246d87a50d38c82a343719a08084ea79b745187dbbed9"
+      "sha256": "2ff00930579d47a4ad68dbe8af4ce03523c6106c9fa71dc28f71d12d63459d7c"
     },
     {
       "skillId": "flow-guide",
@@ -2568,7 +2584,7 @@
       "sourcePath": "scripts/lib/bounded-child-process.js",
       "destination": "skills/harness-setup/scripts/lib/bounded-child-process.js",
       "kind": "packaging-resource",
-      "sha256": "b2a935a6b1ad6b2c3901d515b548e487abb732be5d42bde7a120a795c3b957ff"
+      "sha256": "1ea25bb9d6fca4ae972825ae9eef0bae4f7d051733a8cc2d24c635d8e48fde79"
     },
     {
       "skillId": "harness-setup",
@@ -2576,7 +2592,15 @@
       "sourcePath": "scripts/lib/bounded-filesystem.js",
       "destination": "skills/harness-setup/scripts/lib/bounded-filesystem.js",
       "kind": "packaging-resource",
-      "sha256": "81fce843cb060b9248402041ab0abe060bbbe5ea17cd394739795db40ee73558"
+      "sha256": "6106cd0da7c675a267f851f05977db90cdf30f28eeaed38650bfb87890e1c38d"
+    },
+    {
+      "skillId": "harness-setup",
+      "ownerId": "harness-setup",
+      "sourcePath": "scripts/lib/claude-skills-alias.js",
+      "destination": "skills/harness-setup/scripts/lib/claude-skills-alias.js",
+      "kind": "packaging-resource",
+      "sha256": "3f8d1fffd98835190621d26513808b48a3a9b17d69350fc135475d6b4c0c092c"
     },
     {
       "skillId": "harness-setup",
@@ -2616,7 +2640,7 @@
       "sourcePath": "scripts/lib/host-observation.js",
       "destination": "skills/harness-setup/scripts/lib/host-observation.js",
       "kind": "packaging-resource",
-      "sha256": "b7a612b358d41ce8158d49122c90460ac0c251a190e88f76591b1586565e6ebb"
+      "sha256": "72adee8cdf71de3b7ca10b67b938d7d7be02c0871047e9dd33fa49e953f8098d"
     },
     {
       "skillId": "harness-setup",
@@ -2624,7 +2648,7 @@
       "sourcePath": "scripts/lib/host-registry-state.js",
       "destination": "skills/harness-setup/scripts/lib/host-registry-state.js",
       "kind": "packaging-resource",
-      "sha256": "57d686369196c5fa80d5c952207a1bd0e7a666b4eb545b086d254f39c7e1bd15"
+      "sha256": "0611a445ba36142700723ee4209c28fc141964f26748e39297283011c56b7727"
     },
     {
       "skillId": "harness-setup",
@@ -2640,7 +2664,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex-cli.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex-cli.js",
       "kind": "packaging-resource",
-      "sha256": "61d4641e4a32629c94fad76cdeec806959a3003288108990f1d0a1302e8f9e38"
+      "sha256": "46b7ca370fb399de2acd202d45e98472f5f33f38f7c40e6be89bce21853a8a72"
     },
     {
       "skillId": "harness-setup",
@@ -2664,7 +2688,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "2b4c619d17c917ac9fc952019099994e3f5166724bd7ba2d2aab049eb13df8a4"
+      "sha256": "48bd20c940a54f1711c4c735829d671da769ff42b2c9ade6a38a58dd69e26e46"
     },
     {
       "skillId": "harness-setup",
@@ -2680,7 +2704,7 @@
       "sourcePath": "scripts/lib/install-adapters/project-sync.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
       "kind": "packaging-resource",
-      "sha256": "ac680a86688bf3c74a9b90c8db5668322453b1fcd0f9a668847fcc8da0d4279c"
+      "sha256": "0471cacc5a6faa00dab83c31c4143b9c8bf89e9fda6d4225a1e487d4000a01e6"
     },
     {
       "skillId": "harness-setup",
@@ -2744,7 +2768,7 @@
       "sourcePath": "scripts/lib/project-agent-projection-publisher.js",
       "destination": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
       "kind": "packaging-resource",
-      "sha256": "df56245acc217e701d727b0cf1c6d54350313d55b2c31be055703f6b472e7e0a"
+      "sha256": "0b5502b4b2f67677adfa6cb4597bf06354a97118e0630f9a23d8e5a7e3a970f6"
     },
     {
       "skillId": "harness-setup",
@@ -2936,7 +2960,7 @@
       "sourcePath": "skills/library-author/distribution.yaml",
       "destination": "skills/library-author/distribution.yaml",
       "kind": "entry",
-      "sha256": "a50ef14a950b2f3a7adea59a535749a14182fb76c333ccb7babbe1f66526c80f"
+      "sha256": "13334a51d6fc98dd9caaab9d9ef67519102391c6f55b9a853c670982896b7234"
     },
     {
       "skillId": "library-author",
@@ -3009,6 +3033,14 @@
       "destination": "skills/library-author/references/testbench.md",
       "kind": "entry",
       "sha256": "6283af8fae18214f123f66588c2a94274f490369d4664e6f684985a4a6361a81"
+    },
+    {
+      "skillId": "library-author",
+      "ownerId": "library-author",
+      "sourcePath": "skills/library-author/scripts/matrix-snapshot.js",
+      "destination": "skills/library-author/scripts/matrix-snapshot.js",
+      "kind": "entry",
+      "sha256": "5ff36cf2c0211230257935f92e5f1d59d2ed80168999d1cf596e7b15734eab68"
     },
     {
       "skillId": "opsx-apply-resume",
@@ -3248,7 +3280,7 @@
       "sourcePath": "skills/issue-analyze/references/intake-modes.md",
       "destination": "skills/proposal-analyze/references/issue-analyze/references/intake-modes.md",
       "kind": "branch",
-      "sha256": "1e73e3a96c0ccac29c27ec7a446ef0f90af095ba986e0b2d19cca486d86c0376"
+      "sha256": "d9657bb99ab9d55e2f6fc5d13237acbc6df78a895ac72c706fcbfe411f813500"
     },
     {
       "skillId": "issue-analyze",
@@ -3888,7 +3920,7 @@
       "sourcePath": "skills/ui-ux-verify/SKILL.md",
       "destination": "skills/ui-ux-verify/SKILL.md",
       "kind": "entry",
-      "sha256": "360500aed27d9f7e5b46457eeffc57f0ecbe5ce0856e4eaed3adaaaa759768ee"
+      "sha256": "96c8bb00d14a326f25cef151cba517fdf26c5a0614b75cb0842c42742d2f948b"
     },
     {
       "skillId": "ui-ux-verify",
@@ -3904,7 +3936,7 @@
       "sourcePath": "skills/ui-ux-verify/distribution.yaml",
       "destination": "skills/ui-ux-verify/distribution.yaml",
       "kind": "entry",
-      "sha256": "d2259a8f8bd6e5c1645dde15c7d67a3aed64ee5d5b9f25992325747081018a3c"
+      "sha256": "c7bd13eaed8924381d4f039d1e040f73c7a7e8df024b5833216a52a27acc2ef6"
     },
     {
       "skillId": "ui-ux-verify",
@@ -3913,6 +3945,14 @@
       "destination": "skills/ui-ux-verify/references/verification.md",
       "kind": "entry",
       "sha256": "5ff21bb3d6177c99494a2bc659619e44139d07089a5afd56774fd2f8c7691e66"
+    },
+    {
+      "skillId": "ui-ux-verify",
+      "ownerId": "ui-ux-verify",
+      "sourcePath": "skills/ui-ux-verify/scripts/validate-target.js",
+      "destination": "skills/ui-ux-verify/scripts/validate-target.js",
+      "kind": "entry",
+      "sha256": "affac045a08ed29d4beca27c718f036bd106c184680fc824d5ccce7abbff412f"
     }
   ]
 }

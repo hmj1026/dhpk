@@ -1,6 +1,6 @@
 # Code simplification
 
-This is a behavior-preserving quality pass over the resolved change scope.
+This skill performs a **Simplification Pass** over the resolved change scope.
 Use `$ARGUMENTS` when a target is explicit; otherwise review the current
 change. Keep fixes inside that scope and leave correctness verdicts to a
 read-only review workflow such as `$change-verdict --mode code`.
@@ -34,7 +34,8 @@ read-only review workflow such as `$change-verdict --mode code`.
 2. **Establish the baseline.** Resolve the repository’s relevant test command,
    run it before editing, and record the exact command and result. Stop when it
    fails unless the caller explicitly accepts that known failure.
-3. **Review four angles.** When the Host has a sub-agent tool, launch four
+3. **Review four angles.** When the resolved diff is small, review all four angles in one pass.
+   Otherwise, when the Host has a sub-agent tool, launch four
    read-only review agents in one message, one per angle, each given the
    resolved diff and its angle only. Without that tool, review all four angles
    in one pass yourself. Complete any angle an agent did not return, and record
@@ -66,9 +67,19 @@ read-only review workflow such as `$change-verdict --mode code`.
 Use the following report and record the actual execution mode:
 
 ```markdown
+Simplification pass: PASS
+Simplification pass · <branch> · <sha>
+
 ## Refactoring Summary
 
 Execution Mode: parallel angle agents | single-pass | mixed
+
+## Angles
+
+- Reuse: reviewed
+- Simplification: reviewed
+- Efficiency: reviewed
+- Altitude: reviewed
 
 ### Applied
 
@@ -84,7 +95,11 @@ Execution Mode: parallel angle agents | single-pass | mixed
 - Final: PASS/FAIL/NOT_RUN — `<same command>`
 ```
 
-Record the reviewed angles and any missing evidence. Parallel angle agents are
+The first two lines are the record the delivery gate verifies: write
+`Simplification pass: PASS` only when every angle is `reviewed` and the final
+test passes, put the PR head branch and head commit sha in the header line, and
+copy each `behavior change` finding's summary into the PR body. Record any
+missing evidence. Parallel angle agents are
 the default when the Host supports them; single-pass is the fallback.
 Return control to the caller after delivering findings and verification.
 

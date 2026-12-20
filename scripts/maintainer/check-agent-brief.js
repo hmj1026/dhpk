@@ -279,7 +279,7 @@ const ACTION_FIELDS = [
 const MACHINE_HOME_PATH = /\/home\/[^/\s]+\/|\/Users\/[^/\s]+\/|\/root\/|[A-Za-z]:\\Users\\[^\\\s]+\\/g;
 
 function actionFieldBase(name) {
-  return name.replace(/,\s*(?:added|removed)\s*$/i, '').trim().toLowerCase();
+  return name.replace(/,\s*added\s*$/i, '').trim().toLowerCase();
 }
 
 function checkMachinePaths(fields) {

@@ -11,7 +11,7 @@ metadata:
 
 # Diff Review
 
-1. Resolve the requested fixed point and review head to commit SHAs. Ask for the fixed point when missing, then pick the base:
+1. Resolve the requested fixed point and review head to commit SHAs. When the fixed point is missing, review the current change. Then pick the base:
    - Direct comparison: use the supplied commit as the base.
    - Branch or PR against its target branch, or when requested: resolve the merge-base.
    - Explicit working-tree review: pin the base SHA and capture the tracked diff (`git diff <base> --`) plus the untracked, non-ignored file list (`git ls-files --others --exclude-standard`) once for both axes. Read each untracked file in full as an added file.

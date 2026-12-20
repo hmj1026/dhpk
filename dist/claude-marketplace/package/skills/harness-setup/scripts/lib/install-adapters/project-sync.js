@@ -4,9 +4,10 @@
 const path = require('node:path');
 const { DELEGATED_ENV } = require('../install-history');
 const fs = require('node:fs');
-const { readBoundedJson, classifyClaudeSkillsLink } = require('../bounded-filesystem');
-const { gitTrackingOfSkillsLink } = require('../bounded-child-process');
-const { resolveApplicableClaudePluginRecords } = require('../host-registry-state');
+const boundedFilesystem = require('../bounded-filesystem');
+const { readBoundedJson } = boundedFilesystem;
+const skillsAlias = require('../claude-skills-alias');
+const { resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain } = require('../host-registry-state');
 const planBoundary = require('../plan-boundary-envelope');
 const { inspectProjectionBlockers } = require('../shared-projection-bindings');
 const { inspectProjectSyncReceipts } = require('./project-sync-receipts');
@@ -231,62 +232,28 @@ function applyProjectSync(options, hooks) {
 
 const CLAUDE_PLUGIN_ID = 'dhpk@dhpk';
 const DIRECTORY_ALIAS_TRADEOFF = 'A skill added later under .agents/skills no longer appears in Claude automatically.';
-const SETTINGS_LIMIT_BYTES = 4 * 1024 * 1024;
-
-function readJsonDocument(file, { follow = false } = {}) {
-  let stat;
+// A path whose lstat fails for any reason but ENOENT (for example ENOTDIR) is unreadable evidence.
+function unreadableClaudePath(file) {
   try {
-    stat = fs.lstatSync(file);
+    fs.lstatSync(file);
+    return null;
   } catch (error) {
-    if (error && error.code === 'ENOENT') return { present: false, valid: true, unsafe: false, data: null, error: null };
-    return { present: true, valid: false, unsafe: true, data: null, error: (error && error.code) || 'unreadable' };
+    return error && error.code === 'ENOENT' ? null : ((error && error.code) || 'unreadable');
   }
-  if (!follow || !stat.isSymbolicLink()) return readBoundedJson(file);
-  let target;
-  try {
-    target = fs.statSync(file);
-  } catch (error) {
-    return { present: true, valid: false, unsafe: true, data: null, error: (error && error.code) || 'unreadable' };
-  }
-  if (!target.isFile()) return { present: true, valid: false, unsafe: true, data: null, error: 'symlink target is not a regular file' };
-  if (target.size > SETTINGS_LIMIT_BYTES) {
-    return { present: true, valid: false, unsafe: false, data: null, error: `file exceeds ${SETTINGS_LIMIT_BYTES} bytes` };
-  }
-  try {
-    return { present: true, valid: true, unsafe: false, data: JSON.parse(fs.readFileSync(file, 'utf8')), error: null };
-  } catch (error) {
-    return { present: true, valid: false, unsafe: false, data: null, error: error.message };
-  }
-}
-
-function settingsLayer(file) {
-  const parsed = readJsonDocument(file, { follow: true });
-  if (!parsed.present) return { present: false, valid: true, enabledPlugins: {} };
-  if (!parsed.valid || parsed.unsafe || !parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
-    return { present: true, valid: false, enabledPlugins: {} };
-  }
-  const enabled = parsed.data.enabledPlugins;
-  if (enabled !== undefined && (!enabled || typeof enabled !== 'object' || Array.isArray(enabled))) {
-    return { present: true, valid: false, enabledPlugins: {} };
-  }
-  return { present: true, valid: true, enabledPlugins: enabled || {} };
 }
 
 // Filesystem evidence only. Codex sync must not spawn `claude` to decide this.
 function claudePluginEnablement(projectRoot, env = process.env) {
   const home = env && typeof env.HOME === 'string' ? env.HOME : '';
   if (!home) return { state: 'unknown', reason: 'HOME_UNSET' };
-  const registryPath = path.join(home, '.claude', 'plugins', 'installed_plugins.json');
-  const registry = readJsonDocument(registryPath);
+  const chain = readClaudePluginSettingsChain({ home, projectRoot });
+  const { registry, layers } = chain;
+  const registryCode = unreadableClaudePath(path.join(home, '.claude', 'plugins', 'installed_plugins.json'));
+  if (registryCode) return { state: 'unknown', reason: registryCode };
   if (registry.present && (!registry.valid || registry.unsafe)) {
     return { state: 'unknown', reason: registry.error || 'INVALID_CLAUDE_REGISTRY' };
   }
-  const layers = [
-    settingsLayer(path.join(home, '.claude', 'settings.json')),
-    settingsLayer(path.join(projectRoot, '.claude', 'settings.json')),
-    settingsLayer(path.join(projectRoot, '.claude', 'settings.local.json')),
-  ];
-  if (layers.some((layer) => layer.present && layer.valid === false)) {
+  if (layers.some((layer) => unreadableClaudePath(layer.path) || (layer.present && layer.valid === false))) {
     return { state: 'unknown', reason: 'INVALID_CLAUDE_SETTINGS' };
   }
   let records;
@@ -303,14 +270,38 @@ function claudePluginEnablement(projectRoot, env = process.env) {
   return { state: enabled ? 'enabled' : 'disabled' };
 }
 
-function inspectClaudeSkillsDirectoryAlias({ projectRoot, env = process.env } = {}) {
-  if (!projectRoot || typeof projectRoot !== 'string') return null;
-  let link;
+function classifySkillsLink(projectRoot) {
   try {
-    link = classifyClaudeSkillsLink(projectRoot);
+    return boundedFilesystem.classifyClaudeSkillsLink(projectRoot);
   } catch (_) {
     return null;
   }
+}
+
+function trackingOfSkillsLink(projectRoot, env) {
+  try {
+    return skillsAlias.gitTrackingOfSkillsLink(projectRoot, env);
+  } catch (_) {
+    return { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
+  }
+}
+
+// Link kind plus git tracking, with no plugin-state gate. Status uses this
+// because duplicate evidence already implies a loaded plugin.
+function inspectClaudeSkillsAliasTracking({ projectRoot, env = process.env, root } = {}) {
+  if (!projectRoot || typeof projectRoot !== 'string') return null;
+  const link = classifySkillsLink(projectRoot);
+  if (!link || link.kind !== 'alias') return null;
+  const tracking = trackingOfSkillsLink(projectRoot, env);
+  const tracked = tracking.state === 'tracked';
+  const result = { link, tracking, tracked };
+  if (root) result.remediation = claudeSkillsDirectoryAliasRemediation({ projectRoot, root, tracked });
+  return result;
+}
+
+function inspectClaudeSkillsDirectoryAlias({ projectRoot, env = process.env, root } = {}) {
+  if (!projectRoot || typeof projectRoot !== 'string') return null;
+  const link = classifySkillsLink(projectRoot);
   if (!link || link.kind !== 'alias') return null;
   let plugin;
   try {
@@ -323,30 +314,32 @@ function inspectClaudeSkillsDirectoryAlias({ projectRoot, env = process.env } = 
       code: 'CLAUDE_PLUGIN_STATE_UNKNOWN',
       message: `.claude/skills is a directory symlink to .agents/skills, but Claude plugin state could not be read (${plugin.reason}). The symlink was not changed.`,
       link,
+      tracked: false,
+      tracking: null,
+      remediation: null,
     };
   }
   if (plugin.state !== 'enabled') return null;
-  let tracking;
-  try {
-    tracking = gitTrackingOfSkillsLink(projectRoot, env);
-  } catch (_) {
-    tracking = { state: 'unknown', reason: 'GIT_TRACKING_UNKNOWN' };
-  }
+  const tracking = trackingOfSkillsLink(projectRoot, env);
+  const tracked = tracking.state === 'tracked';
   return {
     code: 'CLAUDE_SKILLS_DIRECTORY_ALIAS',
     message: `.claude/skills is a directory symlink to .agents/skills while ${CLAUDE_PLUGIN_ID} is enabled. Codex sync does not change that symlink. Preview the per-skill conversion, then apply it explicitly. A git-tracked symlink needs --replace-tracked-symlink. ${DIRECTORY_ALIAS_TRADEOFF}`,
     link,
-    tracked: tracking.state === 'tracked',
+    tracked,
     tracking,
+    remediation: root ? claudeSkillsDirectoryAliasRemediation({ projectRoot, root, tracked }) : null,
   };
 }
 
-function noteSkillsAlias(reasonCodes, printErr, projectRoot, env) {
-  const finding = inspectClaudeSkillsDirectoryAlias({ projectRoot, env });
-  if (!finding) return null;
-  reasonCodes.add(finding.code);
-  printErr(`${finding.code}: ${finding.message}`);
-  return finding;
+function noteSkillsAlias(reasonCodes, printErr, projectRoot, env, hooks) {
+  const resolved = hooks && Object.prototype.hasOwnProperty.call(hooks, 'claudeSkillsDirectoryAlias')
+    ? hooks.claudeSkillsDirectoryAlias
+    : inspectClaudeSkillsDirectoryAlias({ projectRoot, env });
+  if (!resolved) return null;
+  reasonCodes.add(resolved.code);
+  printErr(`${resolved.code}: ${resolved.message}`);
+  return resolved;
 }
 
 function claudeSkillsDirectoryAliasRemediation({ projectRoot, root, tracked = false } = {}) {
@@ -381,6 +374,7 @@ module.exports = {
   resolveInstallerAction,
   addCursorCacheDriftWarnings,
   inspectClaudeSkillsDirectoryAlias,
+  inspectClaudeSkillsAliasTracking,
   noteSkillsAlias,
   claudeSkillsDirectoryAliasRemediation,
 };

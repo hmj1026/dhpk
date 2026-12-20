@@ -13,6 +13,7 @@ const path = require('node:path');
 const { hostCliProbeEvidence, runHostCliProbe } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const { createDuplicateDiscoveryReport } = require('./host-observation');
+const { loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 
 const SCHEMA = 'dhpk.release-rehearsal.v1';
 const SEMVER_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -555,7 +556,7 @@ function runAgyLifecycle({
   targetVersion,
   probeRunner,
 }) {
-  const agyTarget = path.join(sandboxHome, '.gemini', 'antigravity-cli', 'plugins', 'dhpk');
+  const agyTarget = resolveAgyInstallPaths(sandboxHome, loadAgyPathContract(repoRoot)).canonical;
   const runAgyCli = (scriptRoot, args) => invokeCli(
     process.execPath,
     [path.join(scriptRoot, 'scripts', 'ci', 'install-agy-plugin.js'), ...args],

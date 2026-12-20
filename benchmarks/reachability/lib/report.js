@@ -3,6 +3,7 @@
 // Per-arm aggregation from the recorded cells, verdicts, and the JSON/Markdown report.
 const fs = require('node:fs');
 const path = require('node:path');
+const { coveringTasksForSection, describeSectionCoverage } = require('./section-coverage');
 
 // Match named paths to source entries, which may use either full paths or their suffixes.
 function coveringTasks(line, taskIds, sources) {
@@ -51,20 +52,36 @@ function taskCell(t) {
   return `${t.pass}/${t.n}${t.cells < t.n ? ` (${t.cells} run)` : ''}`;
 }
 
-function renderMarkdown(report) {
+function renderMarkdown(report, coverage = { files: {} }) {
+  const rows = report.arms.map((arm) => {
+    const covering = arm.section
+      ? coveringTasksForSection(arm.section, coverage, { host: report.host, tasks: Object.keys(arm.tasks) })
+      : arm.coveringTasks || [];
+    return { arm, covering };
+  });
+  const sharedSections = new Map();
+  for (const row of rows.filter(({ arm }) => arm.section && arm.verdict === 'removable')) {
+    const declaredTasks = row.covering.filter((task) => task !== coverage.negativeControl);
+    const shared = rows.filter((other) => other !== row && other.arm.section && other.arm.verdict === 'removable'
+      && other.covering.some((task) => task !== coverage.negativeControl && declaredTasks.includes(task)));
+    if (shared.length) sharedSections.set(row.arm.id, shared.map(({ arm }) => `${arm.section.fileKey}: ${arm.section.heading}`));
+  }
   const lines = [
     `# Reachability report: ${report.host} / ${report.model}`,
     '',
     `Mode: ${report.mode}. Baseline: ${report.baseline.ref} (${report.baseline.sha}). n=${report.n}. Cost: USD ${report.totalCostUSD}.`,
     `Baseline calibration: **${report.baseline.verdict}**${report.baseline.drifted.length ? ` (drifted: ${report.baseline.drifted.join(', ')})` : ''}.`,
     '',
-    '| arm | removed line | verdict | covering tasks | tasks (correct/n) |',
-    '|---|---|---|---|---|',
+    '| arm | removed | verdict | covering tasks | section coverage | shared with | tasks (correct/n) |',
+    '|---|---|---|---|---|---|---|',
   ];
-  for (const arm of report.arms) {
+  for (const { arm, covering } of rows) {
     const cells = Object.entries(arm.tasks).map(([id, t]) => `${id} ${taskCell(t)}`).join(', ');
     const flag = arm.incomplete ? ' (incomplete)' : '';
-    lines.push(`| ${arm.id} | ${arm.line ? `\`${arm.line.replace(/\|/g, '\\|')}\`` : arm.ref || ''} | **${arm.verdict}**${flag} | ${(arm.coveringTasks || []).join(', ') || '-'} | ${cells} |`);
+    const removed = arm.section ? arm.heading : arm.line ? `\`${arm.line.replace(/\|/g, '\\|')}\`` : arm.ref || '';
+    const sectionCoverage = arm.section ? describeSectionCoverage(arm.section, coverage) : '-';
+    const shared = (sharedSections.get(arm.id) || []).join(', ') || '-';
+    lines.push(`| ${arm.id} | ${removed} | **${arm.verdict}**${flag} | ${covering.join(', ') || '-'} | ${sectionCoverage} | ${shared} | ${cells} |`);
   }
   lines.push('', '## Transcript hashes (sha256)', '');
   for (const arm of [report.baseline, ...report.arms]) {
@@ -75,9 +92,9 @@ function renderMarkdown(report) {
   return `${lines.join('\n')}\n`;
 }
 
-function writeReport(outDir, report) {
+function writeReport(outDir, report, coverage) {
   fs.writeFileSync(path.join(outDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
-  fs.writeFileSync(path.join(outDir, 'report.md'), renderMarkdown(report));
+  fs.writeFileSync(path.join(outDir, 'report.md'), renderMarkdown(report, coverage));
 }
 
 module.exports = { coveringTasks, verdictFor, collectArm, driftedTasks, renderMarkdown, writeReport };

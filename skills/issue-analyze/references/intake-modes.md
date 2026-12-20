@@ -82,6 +82,7 @@ Steps:
    - **Failure modes**: state an outcome for each tag (`absent`, `invalid`, `unavailable`, `untrusted`) or write `n/a - reason` for any that do not apply. A separate test is needed only when the outcome protects a safety decision, data, or a caller-visible contract.
    - **Key interfaces**: the types, commands, files, or contracts that change or must hold. Name them; carry no line numbers.
    - **Acceptance criteria**: testable checkboxes. Each is decidable by a command or an observation.
+     - If a file in **Key interfaces** is listed as a `canonical_source` in `manifests/distribution-inventory.json`, Acceptance criteria must allow the resulting manifest and generated projection changes and must not require those diffs to be empty.
    - **Out of scope**: what must not change.
    - **Stop conditions**: what makes the worker stop and report instead of continuing.
    - **Why this cannot be delegated**: only for a human-only issue; omit the field otherwise.

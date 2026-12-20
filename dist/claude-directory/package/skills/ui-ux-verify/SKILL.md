@@ -52,11 +52,11 @@ choice; audit one spec per invocation.
 1. Read the selected spec (first 80 lines for pre-processing), enumerate UI
    requirements as `R1`, `R2`, …, and extract advisory controller/action,
    target-page, and URL hints. The agent doing the audit has the final mapping.
-2. Validate the URL before any browser call: HTTPS, no shell metacharacters or
-   whitespace, and a host/route permitted by the consumer's configured target
-   policy. A configured application host may replace any shipped example;
-   never impose a literal project-specific hostname when a consumer policy is
-   available. Invalid or underivable URLs are `BLOCKED`.
+2. Before any browser call, run `validate-target.js` (not shipped in the Directory Plugin)
+   with one `--allow-host <host>` for each host named by the consumer's target
+   policy. Pass values as shell-quoted arguments. Continue only when its JSON
+   status is `PASS`; otherwise stop with its `reason`. If Node or the script
+   cannot run, stop without a browser call because the URL is unvalidated.
 3. Check browser capability before opening the page. Missing or unavailable
    `playwright-cli`/native browser capability is `UNAVAILABLE` with a resume
    command. Do not substitute an E2E journey, guessed screenshot, or static

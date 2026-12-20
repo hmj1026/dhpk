@@ -341,6 +341,10 @@ _Avoid_: allowlist (when the entries may grow), budget, grandfather list
 An entry in a repository's agent instruction table pairing a recurring mistake rule with what enforces it; a repeated violation escalates the rule to a higher **Enforcement Level**, and a rule whose mistake can no longer happen is dropped.
 _Avoid_: rule table row, permanent rule, prose guardrail
 
+**Reachability Eval**:
+A repeatable experiment that removes one piece of agent text at a time and uses deterministic tasks to judge whether each **Host**'s weakest supported **Model** still needs it.
+_Avoid_: ablation eval, prose eval
+
 **Issue Intake**:
 The maintainer activity of taking an issue from unlabelled to a recorded state: checking it against what already exists, verifying its claim, then asking the reporter, briefing a worker, or declining it. Each step runs alone; the caller composes them. See [ADR-0051](docs/adr/0051-internalize-missing-mechanisms-as-modes-of-existing-skills.md).
 _Avoid_: triage (except in label names), screening, grooming

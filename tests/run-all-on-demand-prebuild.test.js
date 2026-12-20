@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { ensureOnDemandPackages } = require('./run-all');
 
@@ -227,6 +227,62 @@ test('ensureOnDemandPackages skips and warns about missing and stale builds on a
     assert.strictEqual(warnings.length, 2, warnings.join('\n'));
     assert.match(warnings.find((w) => w.includes('cursor-plugin')) || '', /package is stale and the checkout has uncommitted changes/);
     assert.match(warnings.find((w) => w.includes('agy-plugin')) || '', /package is missing and the checkout has uncommitted changes/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('run-all prebuilds explicit selections only when a selected test requires on-demand packages', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-all-prebuild-selection-'));
+  try {
+    const testsDir = path.join(root, 'tests');
+    const helperDir = path.join(testsDir, '_lib');
+    fs.mkdirSync(helperDir, { recursive: true });
+    fs.cpSync(path.join(REPO, 'scripts', 'lib'), path.join(root, 'scripts', 'lib'), { recursive: true });
+    fs.copyFileSync(path.join(REPO, 'tests', 'run-all.js'), path.join(testsDir, 'run-all.js'));
+    fs.copyFileSync(path.join(REPO, 'tests', '_lib', 'tinytest.js'), path.join(helperDir, 'tinytest.js'));
+    const actualHelper = path.join(REPO, 'tests', '_lib', 'on-demand-prebuild.js');
+    fs.writeFileSync(path.join(helperDir, 'on-demand-prebuild.js'), [
+      "'use strict';",
+      "const fs = require('node:fs');",
+      `const helper = require(${JSON.stringify(actualHelper)});`,
+      'module.exports = {',
+      '  ...helper,',
+      "  ensureOnDemandPackages() { fs.appendFileSync(process.env.DHPK_TEST_PREBUILD_CALLS, 'called\\n'); return { dirty: false, dirtyPaths: [], skippedSurfaces: [] }; },",
+      '  readHeadLine() { return null; },',
+      '};',
+      '',
+    ].join('\n'));
+
+    const callsFile = path.join(root, 'prebuild-calls.log');
+    const unmarkedFile = path.join(testsDir, 'unmarked.test.js');
+    const markedFile = path.join(testsDir, 'release-artifact-manifest.test.js');
+    const fixtureTest = [
+      "'use strict';",
+      "const { test, run, assert } = require('./_lib/tinytest');",
+      "test('fixture passes', () => assert.ok(true));",
+      "run('prebuild-selection-fixture');",
+      '',
+    ].join('\n');
+    fs.writeFileSync(unmarkedFile, fixtureTest);
+    fs.writeFileSync(markedFile, `// dhpk:requires-on-demand-packages\n${fixtureTest}`);
+
+    const runSelectedFile = (file) => spawnSync(process.execPath, [
+      path.join(testsDir, 'run-all.js'),
+      path.relative(root, file),
+    ], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, DHPK_TEST_JOBS: '1', DHPK_TEST_PREBUILD_CALLS: callsFile },
+    });
+
+    const unmarked = runSelectedFile(unmarkedFile);
+    assert.strictEqual(unmarked.status, 0, unmarked.stderr);
+    assert.strictEqual(fs.existsSync(callsFile), false, 'an unmarked explicit selection must skip prebuild');
+
+    const marked = runSelectedFile(markedFile);
+    assert.strictEqual(marked.status, 0, marked.stderr);
+    assert.strictEqual(fs.readFileSync(callsFile, 'utf8'), 'called\n', 'a marked explicit selection must prebuild once');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

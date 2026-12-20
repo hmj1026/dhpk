@@ -8,11 +8,14 @@ const hosts = {
   claude: require('./hosts/claude'),
   cursor: require('./hosts/cursor'),
   agy: require('./hosts/agy'),
+  codex: require('./hosts/codex'),
+  'grok-build': require('./hosts/grok-build'),
 };
-const { exportArm, buildLeaveOneOutArm, listLines, resolveRef } = require('./arms');
+const { exportArm, buildLeaveOneOutArm, buildSectionArm, listLines, listSections, SECTION_FILES, resolveRef } = require('./arms');
 const { planArms, expandCells, countCells } = require('./plan');
 const { runCells } = require('./runner');
 const { collectArm, driftedTasks, coveringTasks, verdictFor, writeReport } = require('./report');
+const { loadCoverage, validateCoverage, coveringTasksForSection, describeSectionCoverage } = require('./section-coverage');
 const { spawner: realSpawner } = require('./spawner');
 const safety = require('./safety');
 
@@ -20,35 +23,62 @@ const SOURCES = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sources.j
 
 function buildArmTree(opts, planned, dest) {
   if (planned.line) return buildLeaveOneOutArm({ root: opts.root, ref: opts.armBase, dest, line: planned.line });
+  if (planned.section) return buildSectionArm({ root: opts.root, ref: opts.armBase, dest, section: planned.section });
   return { ...exportArm({ root: opts.root, ref: planned.ref || opts.armBase, dest }), changedFiles: [] };
 }
 
-function describeDryRun(plan, opts, diffs, log) {
+function describeDryRun(plan, opts, diffs, coverage, log) {
   log(`dry-run: host=${opts.host} model=${opts.model} mode=${opts.mode} n=${opts.n}`);
-  const uncovered = plan.arms.filter((a) => a.line && !coveringTasks(a.line.text, a.tasks, SOURCES).length);
-  if (uncovered.length) log(`coverage warning: uncovered lines ${uncovered.map((a) => `${a.id} [${a.line.file}:${a.line.line}] ${a.line.text}`).join('; ')}`);
-  log(`cells: ${countCells(plan, opts.n)}`);
+  const uncoveredLines = plan.arms.filter((a) => a.line && !coveringTasks(a.line.text, a.tasks, SOURCES).length);
+  const uncoveredSections = plan.arms.filter((a) => a.section
+    && !coveringTasksForSection(a.section, coverage, { host: opts.host, tasks: a.tasks }).length);
+  if (uncoveredLines.length) log(`coverage warning: uncovered lines ${uncoveredLines.map((a) => `${a.id} [${a.line.file}:${a.line.line}] ${a.line.text}`).join('; ')}`);
+  if (uncoveredSections.length) log(`coverage warning: uncovered sections ${uncoveredSections.map((a) => `${a.id} [${a.section.file}] ${a.section.heading}`).join('; ')}`);
+  for (const key of plan.emptySectionFiles || []) log(`section file ${key} has no ## section or is missing`);
+  const plannedCells = countCells(plan, opts.n);
+  log(`cells: ${plannedCells}`);
+  if (hosts[opts.host].requiresCellCap) log(`cell cap: ${opts.maxCells === undefined ? 'required' : opts.maxCells}; planned cells: ${plannedCells}`);
+  for (const kind of plan.unavailableLineKinds || []) log(`line kind ${kind} is not available for host ${opts.host}`);
   log(`baseline (${opts.armBase}): tasks ${plan.baselineTasks.join(',') || '-'}`);
   for (const arm of plan.arms) {
     const d = diffs[arm.id];
     log(`arm ${arm.id}: tasks ${arm.tasks.join(',')}`);
     if (arm.line) log(`  removes [${arm.line.file}:${arm.line.line}] ${arm.line.text}`);
-    else log(`  ref ${arm.ref}`);
-    if (d && d.changedFiles.length) log(`  files changed (${d.changedFiles.length}): ${d.changedFiles.slice(0, 4).join(', ')}${d.changedFiles.length > 4 ? ', ...' : ''}`);
+    else if (arm.section) {
+      log(`  removes section [${arm.section.file}:${arm.section.first}-${arm.section.last}] ${arm.section.heading} (${arm.section.last - arm.section.first + 1} lines)`);
+      if (arm.tasks.length) log(`  ${describeSectionCoverage(arm.section, coverage)}`);
+    } else log(`  ref ${arm.ref}`);
+    if (d && d.changedFiles.length) {
+      const files = arm.section ? d.changedFiles.join(', ') : `${d.changedFiles.slice(0, 4).join(', ')}${d.changedFiles.length > 4 ? ', ...' : ''}`;
+      log(`  files changed (${d.changedFiles.length}): ${files}`);
+    }
   }
 }
 
-async function dryRun(opts, log) {
+function resolveCoverage(deps) {
+  if (deps.coverage === undefined) return loadCoverage();
+  return typeof deps.coverage === 'string' ? loadCoverage(deps.coverage) : deps.coverage;
+}
+
+function assertCoverageValid(coverage, tree) {
+  const problems = validateCoverage(coverage, tree);
+  if (problems.length) throw new Error(problems.join('\n'));
+}
+
+async function dryRun(opts, deps, log) {
   const scratch = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-dry-'));
   try {
     const baseTree = path.join(scratch, 'baseline');
     exportArm({ root: opts.root, ref: opts.armBase, dest: baseTree });
-    const plan = planArms(opts, listLines(baseTree));
+    const coverage = resolveCoverage(deps);
+    assertCoverageValid(coverage, baseTree);
+    const sectionFiles = deps.sectionFiles || SECTION_FILES;
+    const plan = planArms(opts, listLines(baseTree), listSections(baseTree, sectionFiles), { coverage, sectionFiles });
     const diffs = {};
     for (const arm of plan.arms) {
-      if (arm.line) diffs[arm.id] = buildArmTree(opts, arm, path.join(scratch, arm.id));
+      if (arm.line || arm.section) diffs[arm.id] = buildArmTree(opts, arm, path.join(scratch, arm.id));
     }
-    describeDryRun(plan, opts, diffs, log);
+    describeDryRun(plan, opts, diffs, coverage, log);
     return { exitCode: 0, plan: { cells: countCells(plan, opts.n), baselineTasks: plan.baselineTasks, arms: plan.arms.map((a) => ({ id: a.id, tasks: a.tasks, changedFiles: (diffs[a.id] || {}).changedFiles || [] })) } };
   } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
 }
@@ -56,13 +86,16 @@ async function dryRun(opts, log) {
 function armResult(ctx, planned, built, taskIds) {
   const collected = collectArm(ctx.outDir, planned.id, taskIds, ctx.n);
   return {
-    id: planned.id, kind: planned.line ? planned.line.kind : 'ref', line: planned.line ? planned.line.text : null,
-    ref: planned.ref || null, file: planned.line ? planned.line.file : null, changedFiles: built.changedFiles,
-    coveringTasks: planned.line ? coveringTasks(planned.line.text, taskIds, ctx.sources) : [], ...collected,
+    id: planned.id, kind: planned.section ? 'section' : planned.line ? planned.line.kind : 'ref', line: planned.line ? planned.line.text : null,
+    heading: planned.section ? planned.section.heading : null, section: planned.section || null,
+    ref: planned.ref || null, file: planned.section ? planned.section.file : planned.line ? planned.line.file : null, changedFiles: built.changedFiles,
+    coveringTasks: planned.section
+      ? coveringTasksForSection(planned.section, ctx.coverage, { host: ctx.hostId, tasks: taskIds })
+      : planned.line ? coveringTasks(planned.line.text, taskIds, ctx.sources) : [], ...collected,
   };
 }
 
-// Every planned arm must build (each removed line must appear exactly once) before the first paid cell.
+// Every planned arm must build completely before the first paid cell.
 function validateArms(opts, plan, scratchRoot) {
   for (const planned of plan.arms) {
     const tree = path.join(scratchRoot, planned.id);
@@ -106,7 +139,7 @@ function calibrationAbort(baseCollected, skipped) {
 
 async function orchestrate(opts, deps = {}) {
   const log = deps.log || ((m) => console.log(m));
-  if (opts.dryRun) return dryRun(opts, log);
+  if (opts.dryRun) return dryRun(opts, deps, log);
 
   const host = { ...hosts[opts.host], ...(deps.hostOverrides || {}) };
   const outDir = opts.out || fs.mkdtempSync(path.join(os.tmpdir(), 'reachability-'));
@@ -125,18 +158,28 @@ async function orchestrate(opts, deps = {}) {
 async function runAll(opts, deps, { host, outDir, workBase, log }) {
   const processEnv = deps.processEnv || process.env;
   fs.mkdirSync(path.join(outDir, '_arms'), { recursive: true });
-  const env = { ...(deps.preflight ? deps.preflight(opts) : host.preflight(opts)), cellBudgetUsd: opts.cellBudgetUsd, timeoutSec: opts.timeoutSec };
+  const preflightDeps = { workBase, log };
+  const env = { ...(deps.preflight ? deps.preflight(opts, preflightDeps) : host.preflight(opts, preflightDeps)), cellBudgetUsd: opts.cellBudgetUsd, timeoutSec: opts.timeoutSec };
   const secrets = safety.collectSecrets(processEnv, host.credentialFiles ? host.credentialFiles(env) : []);
   const ctx = {
-    host, env, outDir, workBase, processEnv, secrets, n: opts.n, model: opts.model, sources: SOURCES, log, spent: 0,
+    host, hostId: opts.host, env, outDir, workBase, processEnv, secrets, n: opts.n, model: opts.model,
+    sources: SOURCES, coverage: resolveCoverage(deps), log, spent: 0,
     spawner: deps.spawner || realSpawner, budgetUsd: opts.budgetUsd, concurrency: deps.concurrency || opts.concurrency,
   };
 
   const armDir = (id) => path.join(outDir, '_arms', id);
   const baseTree = armDir('baseline');
   const base = exportArm({ root: opts.root, ref: opts.armBase, dest: baseTree });
-  const plan = planArms(opts, listLines(baseTree));
-  log(`plan: ${countCells(plan, opts.n)} cells; baseline ${opts.armBase} (${base.sha.slice(0, 12)})`);
+  assertCoverageValid(ctx.coverage, baseTree);
+  const sectionFiles = deps.sectionFiles || SECTION_FILES;
+  const plan = planArms(opts, listLines(baseTree), listSections(baseTree, sectionFiles), { coverage: ctx.coverage, sectionFiles });
+  const plannedCells = countCells(plan, opts.n);
+  log(`plan: ${plannedCells} cells; baseline ${opts.armBase} (${base.sha.slice(0, 12)})`);
+  if (host.requiresCellCap && (opts.maxCells === undefined || plannedCells > opts.maxCells)) {
+    const cap = opts.maxCells === undefined ? '--max-cells is required' : `--max-cells ${opts.maxCells} is below the plan`;
+    log(`cell cap rejected: ${cap}; planned cell count: ${plannedCells}; no cells started`);
+    return { exitCode: 1, plannedCells, out: outDir };
+  }
   validateArms(opts, plan, path.join(workBase, 'validate'));
   checkManifest(outDir, buildManifest(opts, plan, base.sha));
 
@@ -160,7 +203,7 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
   };
   if (abort || drifted.length) {
     report.totalCostUSD = Number(ctx.spent.toFixed(2));
-    writeReport(outDir, report);
+    writeReport(outDir, report, ctx.coverage);
     if (abort) {
       log(abort);
       return { exitCode: 1, drifted: [], aborted: abort, report, out: outDir };
@@ -180,7 +223,7 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
     fs.rmSync(tree, { recursive: true, force: true });
   }
   report.totalCostUSD = Number(ctx.spent.toFixed(2));
-  writeReport(outDir, report);
+  writeReport(outDir, report, ctx.coverage);
   log(`report: ${path.join(outDir, 'report.md')}`);
   return { exitCode: 0, drifted: [], report, out: outDir };
 }
