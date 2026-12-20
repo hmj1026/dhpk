@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test } = require('node:test');
+const { test, run } = require('./_lib/tinytest');
 
 test('workspace, local validation and full CI use the pinned checker', () => {
   const root = require('../package.json');
@@ -22,9 +22,16 @@ test('workspace, local validation and full CI use the pinned checker', () => {
   assert.match(read('workflows/ci.yml'), /preflight:[\s\S]*mode == 'full'\s+run: npm run validate:typecheck/);
 });
 
-test('isolated CLI compares injected diagnostics and fails closed', t => {
+test('isolated CLI compares injected diagnostics and fails closed', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'typecheck-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  try {
+    checkDiagnostics(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function checkDiagnostics(dir) {
   fs.mkdirSync(path.join(dir, 'scripts/ci'), { recursive: true });
   const cli = 'scripts/ci/validate-typecheck.js';
   fs.copyFileSync(path.join(__dirname, '..', cli), path.join(dir, cli));
@@ -59,4 +66,6 @@ test('isolated CLI compares injected diagnostics and fails closed', t => {
   fs.writeFileSync(path.join(dir, 'scripts/ci/typecheck-baseline.json'), '{');
   inject('', 0);
   check(1, /baseline/i);
-});
+}
+
+run('validate-typecheck');
