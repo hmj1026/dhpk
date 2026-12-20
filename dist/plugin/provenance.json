@@ -52,7 +52,7 @@
     },
     {
       "path": "agent-traps/e2e-runner/playwright.md",
-      "sha256": "8af4f5396e5d7f887781dcc46d75b4161f82a18da3aadf8eefd08956d1b69722"
+      "sha256": "31beb80331cacbf80d5dad5fe63ad2ed333dc5904c05c56e52a0ae3678c0d91b"
     },
     {
       "path": "agents/agy-worker.md",
@@ -108,7 +108,7 @@
     },
     {
       "path": "agents/e2e-runner.md",
-      "sha256": "bc641014bfaf7931fae6fd15c4c0c85b5045edd5901590bc8df2636bf6366cde"
+      "sha256": "2a3f15400c84c99091c647d2a96bff0f7dad36469c2d77fd6ca792a7807deb30"
     },
     {
       "path": "agents/fast-worker.md",
@@ -236,7 +236,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/e2e-runner/playwright.md",
-      "sha256": "8af4f5396e5d7f887781dcc46d75b4161f82a18da3aadf8eefd08956d1b69722"
+      "sha256": "31beb80331cacbf80d5dad5fe63ad2ed333dc5904c05c56e52a0ae3678c0d91b"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/migration-reviewer/ios.md",
@@ -332,7 +332,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/e2e-runner.md",
-      "sha256": "a813abb6c14d08ebbbc2e899dcb5d16ddbdbcda281665bb03bac9bca8d85b7fa"
+      "sha256": "4e1697478ad802b859196f3ce8c756223244d1baafde3066f971b2784db3ef12"
     },
     {
       "path": "com.anthropic.claude-code/agents/fast-worker.md",
@@ -1016,7 +1016,7 @@
     },
     {
       "path": "com.cursor/agent-traps/e2e-runner/playwright.md",
-      "sha256": "8af4f5396e5d7f887781dcc46d75b4161f82a18da3aadf8eefd08956d1b69722"
+      "sha256": "31beb80331cacbf80d5dad5fe63ad2ed333dc5904c05c56e52a0ae3678c0d91b"
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
@@ -1072,7 +1072,7 @@
     },
     {
       "path": "com.cursor/agents/e2e-runner.md",
-      "sha256": "229718a6bd445843f556a7563c5dfb7a1af72262c2c1d7c2c84f2aec5f409dcb"
+      "sha256": "fd7c7e91e28dddc1ff4ae21b956629513367e2c54a9848d51655825f18a69c1f"
     },
     {
       "path": "com.cursor/agents/fast-worker.md",
