@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+## 0.101.0 — 2026-12-20 — Reachability evals, update-all/reset commands, review capability gaps, and delivery-gate simplification pass
+
+- **feat(maintainer)** — Maintainers can check a versioned review capability-gap matrix against the observed Claude Code built-in review commands.
+- **feat(maintainer)** — The delivery gate can validate one review round report offline with the same parser the merge gate uses.
+- **feat(install-status)** — Name the AGY migrate command in legacy status remediation, and report a current Cursor project with only host-owned cache drift as DRIFT instead of STALE.
+- **feat(dhpk-install)** — Add dhpk-install update --all and npm run setup:update to update and verify every installed surface in one step.
+- **feat(dhpk-install)** — Add dhpk-install update --reset to reinstall the latest dhpk and purge stale dhpk-owned caches, with --purge as the Cursor marketplace-cache opt-in.
+- **feat(maintainer)** — The delivery gate requires a Simplification Pass record bound to the PR head when a develop PR changes 50 or more lines or 3 or more source files.
+- **feat(maintainer)** — dispatch-preflight accepts an optional --changelog-file flag that validates a changelog fragment with the shared fragment rules.
+- **feat(frontend-reviewer)** — The reviewer skips its bare-AJAX, `var`, `// @ts-check` anchor and size checks only when the caller supplies lint output covering the relevant rule for the changed file on this diff.
+- **feat(agents)** — The version-matrix reviewer now reports Composer constraints, CI matrix keys, and PHPUnit suites from a bundled snapshot script.
+- **feat(hooks)** — Require Sonnet or higher for explicit model overrides on tdd-guide, doc-updater, refactor-cleaner and build-resolver dispatches.
+- **feat(skills)** — Run six OpenSpec artifact checks locally with a read-only script or follow the manual procedure.
+- **feat(benchmarks)** — Add Codex support to the reachability evaluation.
+- **feat(benchmarks)** — Add Grok Build support to the reachability evaluation with a required cell cap.
+- **feat(benchmarks)** — Adds per-section leave-one-out arms and coverage declarations to the reachability benchmark.
+- **feat(benchmarks)** — Add deterministic consumer tasks and section coverage reports for implementation dispatch and flow-drive.
+- **feat(skills)** — Validate UI/UX audit URLs and report slugs before browser capture or report creation.
+- **fix(maintainer)** — Skip machine path checks for removed acceptance criteria.
+- **fix(benchmarks)** — Resolve the legacy Cursor CLI from its version directory and reject incompatible binaries during preflight.
+- **fix(maintainer)** — The reachability packaging test now matches path segments, so unrelated files with reachability in their name no longer fail it.
+- **fix(maintainer)** — Explicit test selections now prebuild on-demand packages when a selected suite requires them.
+- **refactor(agy-install-path)** — Derive AGY install-path matching and the release rehearsal target from the path contract.
+- **refactor(install)** — Record directory-alias journal ownership in ownedPaths and scope receipt conversion bindings with one predicate.
+- **refactor(install)** — Refuse receipt-owned managed files over the shared 128 MiB byte budget, and fail Claude skill-tree walks deeper than 8 levels or over 500 entries.
+- **refactor(install)** — Report blocked Claude directory-symlink remediation with the publisher errors array and drop the extra reason field from CLAUDE_PLUGIN_STATE_UNKNOWN.
+- **refactor(install)** — Share one Claude plugin settings-chain reader across project sync, host observation, and install status.
+- **refactor(install)** — Compute the .claude/skills directory-alias finding once per Codex sync run.
+- **refactor(claude-marketplace)** — Discover Full Plugin libraries from JavaScript and shell references while preserving the existing package contents.
+- **docs(install)** — Document the Claude CLI update route, AGY migrate and default source fallback, and that Codex status does not report COMPATIBILITY_PROJECTION_STALE.
+- **docs(skills)** — Name the Implementation Pipeline simplification step Simplification Pass in the flow-drive and code-simplify skills.
+- **docs(issue-analyze)** — Require brief acceptance criteria to account for manifest and projection changes when canonical sources change.
+- **docs(flow-guide)** — Include the verifier receipt schema and requirements in the subagent prompt template.
+- **ci(ci)** — Enforce an 8192-byte SKILL.md ceiling and require existing oversized skills to lower or remove their allowances as they shrink.
+
 ## 0.100.0 — 2026-12-18 — Agent Brief path checker, legacy globals sync check, and skill and agent guidance slimming
 
 - **feat(agents)** — Agent validation now checks that declared verdicts are placed first in the reply.
