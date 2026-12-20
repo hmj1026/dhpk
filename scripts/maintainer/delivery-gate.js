@@ -719,7 +719,7 @@ function main() {
 
 let journeys;
 try {
-  journeys = require('./journeys.json');
+  journeys = JSON.parse(fs.readFileSync(path.join(__dirname, 'journeys.json'), 'utf8'));
 } catch (error) {
   if (require.main !== module) throw error;
   console.error(`BLOCKED: journeys.json: ${error.message}`);
