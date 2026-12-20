@@ -276,7 +276,7 @@ function createInstaller(env, io = {}) {
       maxBuffer: PROVIDER_QUERY_OUTPUT_LIMIT,
       encoding: 'buffer',
       reapGroup: 'always',
-      spawn: (...args) => childProcess.spawnSync(...args),
+      spawn: io.spawnSync || childProcess.spawnSync,
     });
     const probe = { exitCode: result.exitCode, signal: result.signal, timedOut: result.timedOut, durationMs: result.durationMs };
     if (result.error || result.exitCode !== 0) return { output: null, probe };

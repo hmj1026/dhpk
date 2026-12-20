@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.101.0",
+  "sourceVersion": "0.102.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "bd24523062ea4ba70929ecf430fb86d6c2cda718c6ee8bb14c347166333e79af"
+      "sha256": "803680dfa888cf5ad96a958c692bd277189ded63ebfcd443c6538faf9a6b900d"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "163995373a40edef5fa0121d697186c8fd1fd297107b5628ef28451b9a226a5d"
+      "sha256": "5100578f564edb03e146857e8e7c0fbc5367eb7fa16bfa74f1cb88e9ad1b417a"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "42a4217e10a615cbdbbaf889e4c63efb158c2ae3f8d3824016130eedf377f68e"
+      "sha256": "54eef188975c6f0c541fa0b36e0654c358a8ad898e974c477c1053edac9eab87"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "2a7aef0b803cbafb4f7f51d1b7811713684f5d69381ff73951e2f9876e9dfe18"
+      "sha256": "6665531be01344fe4768edbafc96e35a250fb5cfee70c7cec826c2cbfe4f93bc"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -52,7 +52,7 @@
     },
     {
       "path": "agent-traps/e2e-runner/playwright.md",
-      "sha256": "8af4f5396e5d7f887781dcc46d75b4161f82a18da3aadf8eefd08956d1b69722"
+      "sha256": "31beb80331cacbf80d5dad5fe63ad2ed333dc5904c05c56e52a0ae3678c0d91b"
     },
     {
       "path": "agents/agy-worker.md",
@@ -108,7 +108,7 @@
     },
     {
       "path": "agents/e2e-runner.md",
-      "sha256": "bc641014bfaf7931fae6fd15c4c0c85b5045edd5901590bc8df2636bf6366cde"
+      "sha256": "2a3f15400c84c99091c647d2a96bff0f7dad36469c2d77fd6ca792a7807deb30"
     },
     {
       "path": "agents/fast-worker.md",
@@ -236,7 +236,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/e2e-runner/playwright.md",
-      "sha256": "8af4f5396e5d7f887781dcc46d75b4161f82a18da3aadf8eefd08956d1b69722"
+      "sha256": "31beb80331cacbf80d5dad5fe63ad2ed333dc5904c05c56e52a0ae3678c0d91b"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/migration-reviewer/ios.md",
@@ -332,7 +332,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/e2e-runner.md",
-      "sha256": "a813abb6c14d08ebbbc2e899dcb5d16ddbdbcda281665bb03bac9bca8d85b7fa"
+      "sha256": "4e1697478ad802b859196f3ce8c756223244d1baafde3066f971b2784db3ef12"
     },
     {
       "path": "com.anthropic.claude-code/agents/fast-worker.md",
@@ -852,11 +852,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-cli-probe.js",
-      "sha256": "eb0cda19a8f5b5b9ab59bd42ef5f081a8d7b32e16d588c211dea65d09da410b4"
+      "sha256": "759e1197866962785d82effb03948d96674a324749bcfdbbb5341d3a76e46f08"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
-      "sha256": "72adee8cdf71de3b7ca10b67b938d7d7be02c0871047e9dd33fa49e953f8098d"
+      "sha256": "e466cc5d5fe4f519439e535fe2d59fb7d2cb924a974b86cb8304edeec8a690d1"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",
@@ -1016,7 +1016,7 @@
     },
     {
       "path": "com.cursor/agent-traps/e2e-runner/playwright.md",
-      "sha256": "8af4f5396e5d7f887781dcc46d75b4161f82a18da3aadf8eefd08956d1b69722"
+      "sha256": "31beb80331cacbf80d5dad5fe63ad2ed333dc5904c05c56e52a0ae3678c0d91b"
     },
     {
       "path": "com.cursor/agents/agy-worker.md",
@@ -1072,7 +1072,7 @@
     },
     {
       "path": "com.cursor/agents/e2e-runner.md",
-      "sha256": "229718a6bd445843f556a7563c5dfb7a1af72262c2c1d7c2c84f2aec5f409dcb"
+      "sha256": "fd7c7e91e28dddc1ff4ae21b956629513367e2c54a9848d51655825f18a69c1f"
     },
     {
       "path": "com.cursor/agents/fast-worker.md",
@@ -1324,7 +1324,7 @@
     },
     {
       "path": "skills/change-verdict/references/tests/codex-prompt-test-review.md",
-      "sha256": "77aafd330dde1f9316e2704c082fe8827b141f143f8e7e08c223b0645918fefc"
+      "sha256": "07a70cb53a36f00b1d2ce0d2d70069de817765f45445cae87b7d297816c90999"
     },
     {
       "path": "skills/change-verdict/scripts/check-unrelated-changes.sh",
@@ -1960,11 +1960,11 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-cli-probe.js",
-      "sha256": "eb0cda19a8f5b5b9ab59bd42ef5f081a8d7b32e16d588c211dea65d09da410b4"
+      "sha256": "759e1197866962785d82effb03948d96674a324749bcfdbbb5341d3a76e46f08"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-observation.js",
-      "sha256": "72adee8cdf71de3b7ca10b67b938d7d7be02c0871047e9dd33fa49e953f8098d"
+      "sha256": "e466cc5d5fe4f519439e535fe2d59fb7d2cb924a974b86cb8304edeec8a690d1"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-registry-state.js",
@@ -1988,7 +1988,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "48bd20c940a54f1711c4c735829d671da769ff42b2c9ade6a38a58dd69e26e46"
+      "sha256": "163642c8eb1991abffe11e940ce01dd9ff8dff3ecfaa853f27fb0ab701339af1"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
@@ -2360,7 +2360,7 @@
     },
     {
       "path": "skills/repo-verify/references/workflow.md",
-      "sha256": "a40b272fb9a4bb084a8c9b47074b521e7b293c6745a39c830f1fd18105c64d08"
+      "sha256": "60ac0770874a12ef64728ce3e6e1efd010c220fc9239f3bf59f6ba6cd4a127b9"
     },
     {
       "path": "skills/repo-verify/scripts/lib/runner-utils.js",
@@ -2372,7 +2372,7 @@
     },
     {
       "path": "skills/tdd-workflow/SKILL.md",
-      "sha256": "acc830dfd21b4b675d418dd53b21721c381ed6de3ed55e36220e27437f828482"
+      "sha256": "e2c448bde12efdc02d425621cb82aeaf68cfb5bbbabfb520e7a07f624c034ffb"
     },
     {
       "path": "skills/tdd-workflow/references/defense-in-depth.md",
@@ -2416,7 +2416,7 @@
     },
     {
       "path": "skills/tdd-workflow/references/tests.md",
-      "sha256": "b15c8161f3446f2e2a8a602260e637172f1124b80322e8f62aa206f1038920ea"
+      "sha256": "1287f1e83c76a4ad8248a672fc547f9f53ee3905c5c7ed906597e690de429690"
     },
     {
       "path": "skills/ui-ux-verify/SKILL.md",

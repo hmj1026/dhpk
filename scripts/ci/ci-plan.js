@@ -44,7 +44,7 @@ const HELP = [
   'Commands: plan (default), validate, aggregate. plan accepts --out, --github-output (needs --out) and --summary <file>.',
   'validate accepts --require-clean. aggregate accepts optional --runner-evidence <json> to classify cancelled jobs from the Actions API.',
   "The plan's reason names the first path that forced full; the CI job summary prints it.",
-  '- New test files need no registration: tests/run-all.js discovers every tests/**/*.test.js except _lib/ and on-demand/.',
+  '- Each new default test file needs a duration entry in tests/_lib/test-durations.json. tests/run-all.js discovers every tests/**/*.test.js except _lib/ and on-demand/.',
   '',
 ].join('\n');
 

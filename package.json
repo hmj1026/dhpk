@@ -1,6 +1,6 @@
 {
   "name": "dhpk",
-  "version": "0.101.0",
+  "version": "0.102.0",
   "private": true,
   "description": "Reusable Claude Code harness with role-based agents, routed commands, advisory reviewer dispatch, opt-in PHP, Yii, PHPUnit, Laravel, JavaScript, Python, React, Next.js, and iOS/Swift modules, plus a parallel Codex CLI projection.",
   "license": "MIT",
@@ -58,7 +58,8 @@
     "validate:test-patterns": "node scripts/ci/validate-test-patterns.js",
     "validate:review-capability-matrix": "node scripts/ci/validate-review-capability-matrix.js",
     "validate:harness": "bash scripts/validate/validate-harness.sh || [ $? -eq 2 ]",
-    "validate": "npm run validate:agents && npm run validate:skills && npm run validate:modules && npm run validate:plugin && npm run validate:distribution && npm run validate:workflow-policy && npm run validate:hook-shellcheck && npm run validate:json-cli && npm run validate:js-guardrails && npm run validate:test-durations && npm run validate:plugin-root && npm run validate:references && npm run validate:invocation-policy && npm run validate:cursor-sync && npm run validate:directory-plugin && npm run validate:harness && npm run validate:doc-routing && npm run validate:agent-guidance && npm run validate:markdown && npm run validate:frontmatter-yaml && npm run validate:test-patterns && npm run validate:review-capability-matrix",
+    "validate": "npm run validate:agents && npm run validate:skills && npm run validate:modules && npm run validate:plugin && npm run validate:distribution && npm run validate:workflow-policy && npm run validate:hook-shellcheck && npm run validate:json-cli && npm run validate:js-guardrails && npm run validate:test-durations && npm run validate:plugin-root && npm run validate:references && npm run validate:invocation-policy && npm run validate:cursor-sync && npm run validate:directory-plugin && npm run validate:harness && npm run validate:doc-routing && npm run validate:agent-guidance && npm run validate:markdown && npm run validate:frontmatter-yaml && npm run validate:test-patterns && npm run validate:review-capability-matrix && npm run validate:typecheck",
+    "validate:typecheck": "node scripts/ci/validate-typecheck.js",
     "check:manifest": "node scripts/ci/gen-claude-manifest.js --check",
     "check:host-manifests": "node scripts/ci/gen-host-manifests.js --check",
     "check:marketplace": "node scripts/ci/gen-claude-marketplace-package.js --check",
@@ -86,7 +87,8 @@
   },
   "workspaces": [
     "tools/test-coverage",
-    "tools/markdown-lint"
+    "tools/markdown-lint",
+    "tools/typecheck"
   ],
   "overrides": {
     "glob": "^14.0.6",

@@ -25,6 +25,13 @@ checkout contract.
 
 ## Good Tests
 
+Require one command, an explicit pass or fail, expected and actual values on
+failure, the same result across reruns of the same snapshot, and a runtime
+short enough to repeat during implementation. Name each missing property as
+a gap. List skipped, unrun, or manually interpreted checks as not verified,
+never as passed. For an unavailable tool or service, use `BLOCKED`.
+Keep `NOT_RUN` for checks left unexecuted.
+
 **Integration-style**: Test through real interfaces, not mocks of internal
 parts.
 
@@ -134,6 +141,29 @@ this test.
 Write every fixture identifier, hash, commit, version, path, and count as an
 independent literal. Deriving an expected value from the constants of the
 module under test repeats its defect.
+
+## Property tests
+
+Use a property test when a rule must hold for many inputs.
+
+1. State the property as an observable rule over a defined input domain.
+   Reject checks that copy or call the production algorithm to compute expectations.
+2. Require a paired property. Reject the set if an identity function, constant
+   or empty result can pass. For integer sorting, require nondecreasing output
+   and preservation of each value's multiplicity. Include unsorted inputs,
+   duplicates and distinct nonempty lists to expose those shortcuts.
+   Keep hand-written examples for named acceptance values, such as
+   `sort([2, 1, 2])` returning `[1, 2, 2]`.
+3. Generate cases with the existing property-testing library and use its
+   shrinker to find a minimal counterexample that still violates the rule.
+   Without one, run a seeded loop in the existing test framework and reduce
+   failures manually by removing elements and simplifying values while the
+   same failure persists. Add no dependency. Keep generated inputs inside
+   the isolated test boundary.
+4. Run the property for RED. Record the seed or minimal counterexample on
+   failure so you can replay it. For GREEN, rerun the failing case and the
+   full property after the fix. If the runner is unavailable, report
+   `BLOCKED` for a missing prerequisite or `NOT_RUN` for an unexecuted check.
 
 ## Discriminating Tests
 

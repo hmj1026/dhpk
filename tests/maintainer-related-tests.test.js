@@ -309,4 +309,106 @@ test('deriveTerms handles normal and generic file names without mutating input',
   );
 });
 
+test('repository modules select their consumers', () => {
+  const topology = ['skill', 'topology'].join('-');
+  const status = ['dhpk-install', 'status'].join('-');
+  const result = runCli(path.dirname(__dirname), [
+    `scripts/lib/${topology}.js`, `scripts/lib/${status}-remediation.js`,
+  ]);
+  assert.strictEqual(result.status, 0, result.stderr);
+  for (const name of [topology, status]) {
+    assert.ok(result.stdout.split('\n').includes(`tests/${name}.test.js`), name);
+  }
+});
+
+test('help explains the bounded require walk', () => {
+  assert.match(runCli(__dirname, ['--help']).stdout, /require.*hop.*20/is);
+});
+
+for (const count of [20, 21]) {
+  test(`counts unique direct and indirect tests at ${count}`, () => {
+    const target = 'scripts/core.cjs';
+    const indirect = Array.from({ length: count - 1 }, (_, i) => `tests/use-${i}.test.js`);
+    const repo = createRepoFixture({
+      [target]: 'throw Error("never execute")',
+      'tests/_lib/link.js': "require('../../scripts/core.cjs')",
+      'tests/direct.test.js': "require('../scripts/core.cjs'); require('./_lib/link')",
+      'tests/text.test.js': '// core',
+      ...Object.fromEntries(indirect.map(file => [file, "require('./_lib/link')"])),
+    });
+    try {
+      const result = runCli(repo, [target, '--explain']);
+      assert.strictEqual(result.status, 0, result.stderr);
+      const expected = ['tests/direct.test.js', 'tests/text.test.js', ...(count === 20 ? indirect : [])];
+      assert.strictEqual(result.stdout, expected.sort().join('\n') + '\n');
+      if (count === 20) {
+        assert.match(result.stderr, /tests\/_lib\/link.js.*tests\/use-0.test.js/);
+      } else {
+        assert.strictEqual(result.stderr.split('\n').filter(line => /scripts\/core.cjs.*21.*20/.test(line)).length, 1);
+        writeRepoFile(repo, 'tests/core.test.js', '');
+        assert.ok(runCli(repo, [target]).stdout.includes('tests/core.test.js'));
+      }
+      assert.match(result.stderr, /require.*tests\/direct.test.js/);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+}
+
+test('a backtick in a regex leaves later direct and two-hop imports visible', () => {
+  const repo = createRepoFixture({
+    'scripts/core.js': '',
+    'scripts/link.js': "const pattern = /`/;\nrequire('./core')",
+    'tests/use.test.js': "require('../scripts/link')",
+    'tests/direct.test.js': "const pattern = /`/;\nrequire('../scripts/core')",
+  });
+  try {
+    const result = runCli(repo, ['--explain', 'scripts/core.js']);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.match(result.stderr, /require.*tests\/direct.test.js/);
+    assert.match(result.stdout, /tests\/use.test.js/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('cycle stops at two hops and invalid or outside edges are ignored without execution', () => {
+  const repo = createRepoFixture({
+    'scripts/leaf.js': "require('./bridge')",
+    'scripts/bridge.js': "require('./leaf'); require('node:fs').writeFileSync('executed', '')",
+    'scripts/deep.js': "require('./bridge')",
+    'scripts/broken.js': "require('./leaf'); const =",
+    'scripts/dynamic.js': "require('./leaf' + suffix)",
+    'scripts/out.js': "require('../../scripts/leaf')",
+    'scripts/comment.js': "// require('./leaf')",
+    ...Object.fromEntries(['bridge', 'deep', 'broken', 'dynamic', 'out', 'comment'].map(name =>
+      [`tests/${name}.test.js`, `require('../scripts/${name}')`])),
+  });
+  try {
+    const result = runCli(repo, ['scripts/leaf.js']);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, 'tests/bridge.test.js\n');
+    assert.ok(!fs.existsSync(path.join(repo, 'executed')));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('deleted modules keep text and require edges', () => {
+  const repo = createRepoFixture({
+    'scripts/gone.js': '',
+    'scripts/link.js': "require('./gone')",
+    'tests/use.test.js': "require('../scripts/link')",
+    'tests/text.test.js': '// gone',
+  });
+  try {
+    fs.unlinkSync(path.join(repo, 'scripts/gone.js'));
+    const result = runCli(repo, ['--base', 'HEAD']);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, 'tests/text.test.js\ntests/use.test.js\n');
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 run('maintainer-related-tests');

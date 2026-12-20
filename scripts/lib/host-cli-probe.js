@@ -64,8 +64,11 @@ function runHostCliProbe(command, args = [], {
   } catch (error) {
     raw = { status: null, signal: null, error };
   }
-  const durationMs = Number((process.hrtime.bigint() - startedAt) / 1000000n);
+  const measuredDurationMs = Number((process.hrtime.bigint() - startedAt) / 1000000n);
   raw = raw && typeof raw === 'object' ? raw : {};
+  const durationMs = Number.isSafeInteger(raw.probeDurationMs) && raw.probeDurationMs >= 0
+    ? raw.probeDurationMs
+    : measuredDurationMs;
 
   const error = raw.error || null;
   const exitCode = Number.isInteger(raw.status) ? raw.status : null;
