@@ -1,9 +1,8 @@
 'use strict';
 
-const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { test } = require('node:test');
+const { test, run, assert } = require('./_lib/tinytest');
 
 const read = file => readFileSync(join(__dirname, '../skills/tdd-workflow', file), 'utf8');
 const section = read('references/tests.md').split(/^## Property tests$/m)[1]?.split(/^## /m)[0] ?? '';
@@ -36,3 +35,5 @@ test('respect isolation and unavailable runner status', () => {
   assert.match(procedure, /generated inputs.*isolated test/i);
   assert.match(procedure, /runner.*BLOCKED.*NOT_RUN/);
 });
+
+run('tdd-workflow-properties');
