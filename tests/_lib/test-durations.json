@@ -3,6 +3,7 @@
   "agent-brief-label-check.test.js": 0.1,
   "agent-consumer-neutral.test.js": 0.1,
   "agent-edit-mechanism.test.js": 0.1,
+  "agent-runnable-checks.test.js": 0.1,
   "agent-safety-policy.test.js": 0.1,
   "agent-safety-projections-srt-ci.test.js": 0.1,
   "agent-skill-integrity.test.js": 0.1,

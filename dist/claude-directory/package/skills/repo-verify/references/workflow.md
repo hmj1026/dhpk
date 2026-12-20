@@ -1,5 +1,11 @@
 # Repository verification workflow
 
+Require one command, an explicit pass or fail, expected and actual values on
+failure, the same result across reruns of the same snapshot, and a runtime
+short enough to repeat during implementation. Name each missing property as
+a gap. List skipped, unrun, or manually interpreted checks as not verified,
+never as passed. For an unavailable tool or service, keep `SKIP` with the reason.
+
 1. Normalize arguments before running anything. No mode or `full` selects
    lint, typecheck, unit, integration, and e2e; `fast` selects lint and unit.
    Accept one mode token only. `--integration <path>` and `--e2e <path>` are
@@ -54,7 +60,11 @@
    | e2e | PASS/FAIL/SKIP | |
 
    ## Overall: PASS / FAIL
+   Not verified: <stages and reasons, or none>
    ```
+
+   List every `SKIP` stage as not verified beside the overall line, even
+   when the runner reports `PASS` and every stage was skipped.
 
    Include failure root cause and log/next action when applicable. Completion
    requires all applicable stages and one overall verdict.

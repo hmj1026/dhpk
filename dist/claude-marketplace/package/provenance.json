@@ -216,7 +216,7 @@
       "sourcePath": "skills/change-verdict/references/tests/codex-prompt-test-review.md",
       "destination": "skills/change-verdict/references/tests/codex-prompt-test-review.md",
       "kind": "entry",
-      "sha256": "77aafd330dde1f9316e2704c082fe8827b141f143f8e7e08c223b0645918fefc"
+      "sha256": "07a70cb53a36f00b1d2ce0d2d70069de817765f45445cae87b7d297816c90999"
     },
     {
       "skillId": "change-verdict",
@@ -3744,7 +3744,7 @@
       "sourcePath": "skills/repo-verify/references/workflow.md",
       "destination": "skills/repo-verify/references/workflow.md",
       "kind": "entry",
-      "sha256": "a40b272fb9a4bb084a8c9b47074b521e7b293c6745a39c830f1fd18105c64d08"
+      "sha256": "60ac0770874a12ef64728ce3e6e1efd010c220fc9239f3bf59f6ba6cd4a127b9"
     },
     {
       "skillId": "repo-verify",
@@ -3912,7 +3912,7 @@
       "sourcePath": "skills/tdd-workflow/references/tests.md",
       "destination": "skills/tdd-workflow/references/tests.md",
       "kind": "entry",
-      "sha256": "a83c27b1ee2f5aa1c621f6b266430116f6776bd52eb43541c02958290e2ef09a"
+      "sha256": "1287f1e83c76a4ad8248a672fc547f9f53ee3905c5c7ed906597e690de429690"
     },
     {
       "skillId": "ui-ux-verify",
