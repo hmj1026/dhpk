@@ -2632,7 +2632,7 @@
       "sourcePath": "scripts/lib/host-cli-probe.js",
       "destination": "skills/harness-setup/scripts/lib/host-cli-probe.js",
       "kind": "packaging-resource",
-      "sha256": "eb0cda19a8f5b5b9ab59bd42ef5f081a8d7b32e16d588c211dea65d09da410b4"
+      "sha256": "759e1197866962785d82effb03948d96674a324749bcfdbbb5341d3a76e46f08"
     },
     {
       "skillId": "harness-setup",
@@ -2688,7 +2688,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "48bd20c940a54f1711c4c735829d671da769ff42b2c9ade6a38a58dd69e26e46"
+      "sha256": "163642c8eb1991abffe11e940ce01dd9ff8dff3ecfaa853f27fb0ab701339af1"
     },
     {
       "skillId": "harness-setup",

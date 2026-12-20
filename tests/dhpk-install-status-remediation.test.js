@@ -315,6 +315,13 @@ test('cursor CACHE_DRIFT shell-quotes an untrusted project root and never execut
     verify.command,
     `dhpk-install cursor status --project-root '/tmp/dhpk-remediation/proj'\\''ect' --json`,
   );
+  const purge = result.remediation.find((entry) => entry.summary.includes('To remove stale dhpk copies'));
+  assert.ok(purge, JSON.stringify(result.remediation));
+  const quotedRoot = verify.command.split(' --project-root ')[1].replace(/ --json$/, '');
+  assert.ok(
+    purge.summary.includes('dhpk-install cursor update --reset --purge --yes --project-root ' + quotedRoot),
+    purge.summary,
+  );
   assert.ok(result.remediation.every((entry) => !(entry.command || '').includes('bad;name')));
   const parsed = spawnSync('sh', ['-c', `set -- ${verify.command}\nprintf '%s' "$5"`], { encoding: 'utf8' });
   assert.strictEqual(parsed.status, 0, parsed.stderr);
@@ -329,6 +336,9 @@ test('the status remediation map documents the Cursor CACHE_DRIFT host action', 
   assert.match(section, /`CACHE_DRIFT` \(`cursor`\)/);
   assert.match(section, CURSOR_CACHE_SUMMARY);
   assert.match(section, CURSOR_CACHE_ACTION);
+  assert.match(section, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
+  const resetSection = doc.slice(doc.indexOf('`--purge` is the opt-in for the Cursor marketplace cache'));
+  assert.match(resetSection, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
   assert.match(section, /`VERSION_DRIFT`, `CACHE_DRIFT` \(`claude`\)/);
   assert.match(section, /\/plugin marketplace update dhpk/);
 });
@@ -408,7 +418,7 @@ const AGENT_PLUGIN_UPDATE_ENTRY = {
   kind: 'manual-inspection',
 };
 const CURSOR_CACHE_DRIFT_ENTRY = {
-  summary: 'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. See docs/platform-installation.md#cross-host-installation-matrix.',
+  summary: 'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. To remove stale dhpk copies, run `dhpk-install cursor update --reset --purge --yes --project-root /tmp/dhpk-remediation-project`. See docs/platform-installation.md#cross-host-installation-matrix.',
   command: null,
   kind: 'manual-inspection',
 };

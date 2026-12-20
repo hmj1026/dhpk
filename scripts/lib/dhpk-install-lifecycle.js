@@ -14,7 +14,9 @@ const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
-const { surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE } = require('./dhpk-install-status-remediation');
+const {
+  surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand,
+} = require('./dhpk-install-status-remediation');
 const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
@@ -771,6 +773,11 @@ const UPDATE_ALL_STOP_CODES = Object.freeze([
 const HOST_OWNED_SURFACES = Object.freeze(['codex-native', 'agent-plugin']);
 const CURSOR_CACHE_ACTION = 'Update or uninstall the dhpk marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor.';
 
+function cursorCacheAction(projectRoot) {
+  const command = cursorCachePurgeCommand(projectRoot);
+  return `${CURSOR_CACHE_ACTION} To remove stale dhpk copies, run \`${command}\`.`;
+}
+
 function surfaceInstalledVersion(surfaceReport) {
   if (!surfaceReport || !surfaceReport.scopes) return null;
   for (const scope of Object.values(surfaceReport.scopes)) {
@@ -805,6 +812,38 @@ function statusSnapshot(request, inventory, selectionConfig, { strict }) {
     json: true,
     projectRoot: request.projectRoot,
   }, inventory, selectionConfig);
+}
+
+function createHostQueryCache(spawn) {
+  const results = new Map();
+  return {
+    spawn(command, args, options = {}) {
+      const env = options.env || process.env;
+      const identity = JSON.stringify([
+        command,
+        args,
+        path.resolve(options.cwd || process.cwd()),
+        Object.keys(env).sort().map((key) => [key, env[key]]),
+      ]);
+      if (results.has(identity)) return results.get(identity);
+      const startedAt = process.hrtime.bigint();
+      const result = spawn(command, args, options);
+      if (!result || typeof result !== 'object') {
+        results.set(identity, result);
+        return result;
+      }
+      const probeDurationMs = Number.isSafeInteger(result.probeDurationMs) && result.probeDurationMs >= 0
+        ? result.probeDurationMs
+        : Number((process.hrtime.bigint() - startedAt) / 1000000n);
+      // Only the original probe owns the process group. Never replay its pid.
+      const { pid, ...replay } = result;
+      results.set(identity, { ...replay, probeDurationMs });
+      return { ...replay, pid, probeDurationMs };
+    },
+    clear() {
+      results.clear();
+    },
+  };
 }
 
 function runHostCommand(command, args, env) {
@@ -951,14 +990,15 @@ function updateAgySurface(request, selectionConfig, env) {
   return { result: 'UPDATED', reasonCode: null, reason: null };
 }
 
-function hostOwnedOutcome(surface, surfaceReport, hostActions) {
+function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
   if (surface === 'cursor') {
     const cacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
       && (surfaceReport.diagnostics || []).some((item) => item && item.code === 'CACHE_DRIFT');
-    if (cacheDrift) hostActions.push({ surface: 'cursor', action: CURSOR_CACHE_ACTION });
+    const action = cacheDrift ? cursorCacheAction(request.projectRoot) : 'Cursor user-scope packages are host-owned';
+    if (cacheDrift) hostActions.push({ surface: 'cursor', action });
     const projectInstalled = projectScopeInstalled(surfaceReport);
     if (!projectInstalled) {
-      return { result: 'HOST_OWNED', reasonCode: cacheDrift ? 'CACHE_DRIFT' : null, reason: cacheDrift ? CURSOR_CACHE_ACTION : 'Cursor user-scope packages are host-owned' };
+      return { result: 'HOST_OWNED', reasonCode: cacheDrift ? 'CACHE_DRIFT' : null, reason: action };
     }
     return null;
   }
@@ -972,10 +1012,25 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions) {
   return null;
 }
 
+function plannedAction(outcome, plannedVersion) {
+  if (outcome.result === 'PLANNED') return `Update to ${plannedVersion}`;
+  if (outcome.result === 'HOST_OWNED') return outcome.reason || 'Host-owned action';
+  const reason = outcome.reasonCode ? ` (${outcome.reasonCode})` : '';
+  return `No action${reason}`;
+}
+
 function updateAllResult(request, inventory, selectionConfig = {}) {
   const env = { ...(selectionConfig.env || process.env) };
   if (!env.HOME) env.HOME = os.homedir();
-  const before = statusSnapshot(request, inventory, { ...selectionConfig, env }, { strict: false });
+  const plannedVersion = selectionConfig.sourceVersion || '-';
+  const hostQueryCache = createHostQueryCache(selectionConfig.spawn || spawnSync);
+  const cachedSelection = {
+    ...selectionConfig,
+    env,
+    spawn: hostQueryCache.spawn,
+    installerHooks: { ...(selectionConfig.installerHooks || {}), spawnSync: hostQueryCache.spawn },
+  };
+  const before = statusSnapshot(request, inventory, cachedSelection, { strict: false });
   const rows = [];
   const skipped = [];
   const hostActions = [];
@@ -992,26 +1047,32 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     if (stop) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
     } else {
-      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions);
+      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request);
       if (!outcome) {
+        if (!request.dryRun) hostQueryCache.clear();
         if (surface === 'claude') outcome = updateClaudeSurface(request, env);
-        else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, { ...selectionConfig, env });
-        else outcome = updateAgySurface(request, selectionConfig, env);
+        else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, cachedSelection);
+        else outcome = updateAgySurface(request, cachedSelection, env);
+        if (!request.dryRun) hostQueryCache.clear();
       }
     }
-    rows.push({
+    const row = {
       surface,
       oldVersion,
       newVersion: oldVersion,
       result: outcome.result,
       reasonCode: outcome.reasonCode,
       reason: outcome.reason,
-    });
+    };
+    if (request.dryRun) row.action = plannedAction(outcome, plannedVersion);
+    rows.push(row);
   }
 
-  const after = statusSnapshot(request, inventory, { ...selectionConfig, env }, { strict: true });
+  const after = statusSnapshot(request, inventory, cachedSelection, { strict: true });
   for (const row of rows) {
-    row.newVersion = surfaceInstalledVersion(after.surfaces[row.surface]) || row.oldVersion;
+    row.newVersion = request.dryRun && row.result === 'PLANNED'
+      ? plannedVersion
+      : (surfaceInstalledVersion(after.surfaces[row.surface]) || row.oldVersion);
   }
   const failed = rows.some((row) => ['BLOCKED', 'UNAVAILABLE', 'FAILED'].includes(row.result));
   const exitCode = failed ? 2 : (request.dryRun ? 0 : after.exitCode);
@@ -1170,10 +1231,10 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   const hasCache = caches.entries.length > 0;
   const hostActions = [];
   const protectHostCache = caches.hostOwned && !request.purge;
-  if (protectHostCache && hasCache) {
+  if (protectHostCache && removable.length > 0) {
     hostActions.push({
       surface: 'cursor',
-      action: 'Cursor marketplace cache is host-owned; re-run with --purge to remove stale dhpk cache directories.',
+      action: cursorCacheAction(request.projectRoot),
     });
   }
   const wouldRemove = protectHostCache ? [] : removable.map((entry) => entry.path);
