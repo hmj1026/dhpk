@@ -2,9 +2,13 @@
 
 Node.js (`>=24`) CommonJS repository whose root `package.json` declares no dependencies or devDependencies; dev tooling lives in `tools/*` workspaces. `CLAUDE.md`, `codex/AGENTS.md`, and `cursor/AGENTS.md` are relative symlinks to this file.
 
-- Run one test suite: `node tests/<name>.test.js`
-- Run full test suite: `DHPK_TEST_JOBS=2 npm test`
-- Run all validators: `npm run validate`
+In a fresh worktree, run `npm ci --workspace=tools/markdown-lint --ignore-scripts` once before verification.
+
+1. While editing, run `node tests/<name>.test.js`.
+2. Before handoff, run `node tests/run-all.js $(node scripts/maintainer/related-tests.js --base origin/develop)` and `npm run validate`. Selection is heuristic. An empty selection runs the full suite.
+3. Use the CI full suite on the PR head (plan mode `full`) as merge evidence. A `light` plan runs no tests.
+
+- Run the full suite locally with `DHPK_TEST_JOBS=2 npm test`.
 - Regenerate projections after editing canonical `skills/`, `agents/`, `rules/`, `modules/`, or `manifests/`: `npm run gen:fixpoint && npm run check:generated`
 - Non-test-only changes require a `changelog.d/` fragment or `.none` marker (`node scripts/ci/validate-changelog-fragments.js`)
 - Branch target is `develop`; commit messages carry no author/tool/agent/model attribution (`node scripts/ci/validate-agent-guidance.js --check-commits origin/develop..HEAD`)
@@ -25,7 +29,7 @@ Node.js (`>=24`) CommonJS repository whose root `package.json` declares no depen
 | Open the release PR into main only after its bump commit is on develop | `scripts/ci/validate-changelog-fragments.js` (missing release bump) |
 | Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed`; `scripts/hooks/posttool-agent-writer-advisory.sh` |
 | Writer roles change files with the edit tools, not the shell | the worktree write guard for writer roles |
-| Install the markdown-lint workspace in a fresh worktree before `npm test` or `npm run validate` | `tests/run-all.js` preflights dependent suites before running them; the Markdown validator prints the install command |
+| Complete the verification setup above | `tests/run-all.js` checks prerequisites for dependent suites. The Markdown validator prints the install command. |
 | Merge to develop only through the delivery gate | `.claude/hooks/block-raw-gh-pr-merge.js` |
 | Keep Pre-Exec Guard work inside ADR-0037 / Guard Review scope (no Constructed Bypass hunting) | `scripts/maintainer/check-agent-brief.js`; `.claude/hooks/block-guard-security-reviewer.js` |
 
