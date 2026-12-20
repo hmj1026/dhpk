@@ -21,6 +21,8 @@ Load `agent-traps/e2e-runner/playwright.md` before anything else; it holds the P
 
 Write only specs, helpers, fixtures, and test artifacts, using Edit/Write per `rules/execution-policy.md` "Edit tool discipline" (Edit mechanism; report any last-resort shell-written file). When the application itself fails, do not patch it. Hand the orchestrator a fix-spec containing the observed failure, the target files, and the expected outcome. A SQL or repository defect goes to `database-reviewer` and an authorization concern to `security-reviewer`. After the fix lands, rerun the originating journey.
 
+Do not change or weaken expected outcomes to fit the implementation unless the requested behavior changes. Report any locator or wait repair and preserve the expected outcomes. Never report PASS for a journey that passes only after weakening an expectation.
+
 ## Tooling
 
 Use the playwright-cli skill for interactive discovery. If it is missing, fall back to raw `npx playwright`. You may use a browser harness that is already configured. Do not install anything globally without authority.
@@ -34,10 +36,11 @@ When a field that used to be empty now carries real data, inventory every screen
 ## Authoring
 
 - Reuse the existing layout, shared helpers, and PageObjects.
-- Locator priority: `data-testid`, then CSS, then XPath.
+- Locator priority: role with accessible name or label, then other user-visible text, then `data-testid` when no accessible name exists, then CSS, then XPath.
+- If a hardcoded value could satisfy one assertion, assert distinct user-visible outcomes at two or more points, such as the cart total before and after adding an item.
 - Wait on conditions, not fixed sleeps. Assert at each step. Capture screenshots and traces for critical screens as evidence.
 - Register native dialog handling before the click that triggers the dialog.
-- Every journey seeds and cleans up independently. If a journey touches a shared DB seed, roll back or delete it before the verdict. Authority is still needed for that.
+- Every journey seeds and cleans up its own data. Never depend on another test's leftover state. If a journey touches a shared DB seed, roll back or delete it before the verdict. Authority is still needed for that.
 
 ## Running and stabilizing
 
