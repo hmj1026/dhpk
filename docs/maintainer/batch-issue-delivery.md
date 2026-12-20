@@ -2,6 +2,13 @@
 
 dhpk maintainers only; not shipped to consumers. This runbook describes how to deliver several `ready-for-agent` issues as one batch with the mechanisms the dhpk package already contains. It is documentation, not a skill, and it adds no rule: each fact below is owned by the source it links to. Stages connect by exit condition. A stage may be completed with any tool that produces its exit condition, and none requires a specific one; the commands named below are this repository's current means.
 
+## Critical journeys
+
+Check the [journey contracts and owner suites](../../scripts/maintainer/journeys.json) for the command to run.
+For a PR into `develop` that changes or deletes existing lines in a listed suite, removes it or
+renames it, add a line such as `Journey contract: Preserve uninstall coverage after moving the fixture.`
+The delivery gate requires non-empty text on that same line. Additions alone need no declaration.
+
 ## Orchestrator role
 
 - The outer session is the orchestrator. It owns the Batch Ledger ([glossary](../../GLOSSARY.md)), decides, briefs workers, and checks the evidence they return. It does not edit a change a worker owns ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)).
