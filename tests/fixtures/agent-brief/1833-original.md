@@ -28,7 +28,7 @@
 - [ ] With the install failing twice and then succeeding, the script exits 0 after three attempts.
 - [ ] With the index update failing once and then succeeding, the script retries and exits 0.
 - [ ] With every attempt failing, the script exits non-zero and the message names ripgrep and the attempt count.
-- [ ] The new tests fail before the implementation and pass after it; `node tests/install-ripgrep.test.js` exits 0.
+- [ ] The new tests fail before the implementation and pass after it. Reproduction: `node tests/install-ripgrep.test.js` exits 0.
 - [ ] The composite action calls the script and holds no inline apt command.
 - [ ] ShellCheck reports nothing for the new script under the repository's configuration.
 - [ ] `npm run validate` exits 0.

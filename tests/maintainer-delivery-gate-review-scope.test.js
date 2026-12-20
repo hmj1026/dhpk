@@ -99,7 +99,7 @@ for (const [before, after, expected] of [
   ['## Criteria', '## Findings', /## Criteria/],
   ['AC1', 'AC10', /no Criteria line for AC1 of issue 501/],
   ['- untrusted', '## Other\n- untrusted', /no Criteria line for untrusted of issue 501/],
-  ['AC1', 'A passing brief allows validation.', null],
+  ['AC1', 'A passing brief allows validation (exit `0`).', null],
 ]) {
   test(`round 1 checks ${expected || 'checkbox text'}`, () => withFixture({ pullBody: 'Closes #501' }, (fixture) => {
     const file = path.join(fixture.directory, 'review.md');
