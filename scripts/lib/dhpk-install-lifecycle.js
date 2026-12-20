@@ -1231,7 +1231,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   const hasCache = caches.entries.length > 0;
   const hostActions = [];
   const protectHostCache = caches.hostOwned && !request.purge;
-  if (protectHostCache && hasCache) {
+  if (protectHostCache && removable.length > 0) {
     hostActions.push({
       surface: 'cursor',
       action: cursorCacheAction(request.projectRoot),

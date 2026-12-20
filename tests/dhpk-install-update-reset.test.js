@@ -215,6 +215,19 @@ test('update --reset without --yes removes nothing', () => {
   assert.strictEqual(snapshotTree(env.root), before);
 });
 
+test('update --reset offers no purge when the only Cursor cache is current', () => {
+  const env = setup('cursor-current');
+  claudeStub(env);
+  const current = path.join(env.home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'current');
+  writeJson(path.join(current, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: SOURCE_VERSION });
+  const result = runCli([
+    'cursor', 'update', '--reset', '--yes', '--project-root', env.project, '--json',
+  ], env);
+  const report = parseJson(result, 'current Cursor cache');
+  assert.ok(report.rows.some((row) => row.kept.some((entry) => entry.path === current)));
+  assert.ok(!report.hostActions.some((item) => item.surface === 'cursor'), JSON.stringify(report.hostActions));
+});
+
 test('update --reset without --purge leaves the Cursor marketplace cache byte-identical', () => {
   const env = setup('cursor-keep');
   claudeStub(env);

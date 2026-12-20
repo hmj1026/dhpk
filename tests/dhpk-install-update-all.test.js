@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { snapshotTree, runInstaller } = require('./_lib/install-codex-skills-fixtures');
+const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { writeJson } = require('./_lib/claude-status-fixtures');
 const { parseRequest, execute } = require('../scripts/lib/dhpk-install-lifecycle');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
@@ -49,6 +49,24 @@ function fixtureEnv(env) {
     DHPK_NO_INSTALL_HISTORY: '1',
     ...env.extraEnv,
   };
+}
+
+function runLifecycle(env, args, { sourceVersion = SOURCE_VERSION, spawn } = {}) {
+  const request = parseRequest([...args, '--project-root', env.project, '--json']);
+  const report = execute(request, require('../manifests/distribution-inventory.json'), {
+    root: ROOT,
+    profiles: require('../manifests/install-profiles.json'),
+    moduleCatalog: require('../manifests/module-catalog.json'),
+    sourceVersion,
+    env: fixtureEnv(env),
+    spawn,
+  });
+  assert.notStrictEqual(report.exitCode, 64);
+  return report;
+}
+
+function updateAll(env, { mode = '--dry-run', ...options } = {}) {
+  return runLifecycle(env, ['update', '--all', mode], options);
 }
 
 function runCli(args, env) {
@@ -117,11 +135,10 @@ function parseJson(result, label) {
 }
 
 function installCodexSync(env) {
-  const result = runInstaller(env.project, ['--copy', '--force'], ROOT, {
-    HOME: env.home,
-    CODEX_HOME: env.codexHome,
-  });
-  assert.strictEqual(result.status, 0, `codex-sync install: ${result.stdout}\n${result.stderr}`);
+  const result = runLifecycle(env, [
+    'codex-sync', 'install', '--mode', 'copy', '--offline', '--yes', '--skill', 'merge-prep',
+  ]);
+  assert.strictEqual(result.exitCode, 0, JSON.stringify(result.diagnostics));
 }
 
 function agyInventory() {
@@ -189,9 +206,7 @@ test('update --all --dry-run leaves fixtures unchanged and reports one row per i
   installAgy(env);
   const before = snapshotFixture(env);
 
-  const status = parseJson(runCli([
-    'status', '--all', '--project-root', env.project, '--json',
-  ], env), 'status');
+  const status = runLifecycle(env, ['status', '--all']);
   const installed = Object.entries(status.surfaces)
     .filter(([, surface]) => surface.installed)
     .map(([name]) => name);
@@ -212,23 +227,30 @@ test('update --all --dry-run leaves fixtures unchanged and reports one row per i
     assert.ok(Object.hasOwn(row, 'newVersion'), JSON.stringify(row));
     assert.ok(row.result, JSON.stringify(row));
     assert.notStrictEqual(row.result, 'BLOCKED', JSON.stringify(row));
+    assert.ok(typeof row.action === 'string' && row.action.length > 0, JSON.stringify(row));
   }
   assert.ok(!surfaces.includes('cursor'), JSON.stringify(report.rows));
   assert.ok(!surfaces.includes('claude'), JSON.stringify(report.rows));
+
+  const textResult = runCli([
+    'update', '--all', '--dry-run', '--project-root', env.project,
+  ], env);
+  assert.notStrictEqual(textResult.status, 64, textResult.stderr);
+  const lines = textResult.stdout.trim().split('\n');
+  assert.strictEqual(lines[0], 'surface\toldVersion\tnewVersion\tresult\tplannedAction');
   for (const row of report.rows) {
-    assert.ok(typeof row.action === 'string' && row.action.length > 0, JSON.stringify(row));
+    const line = lines.find((item) => item.startsWith(`${row.surface}\t`));
+    assert.ok(line, `${row.surface}: missing text row`);
+    assert.strictEqual(line.split('\t')[4], row.action);
   }
+  assert.deepStrictEqual(snapshotFixture(env), before);
 });
 
 test('update --all dry-run reports the source version as the planned target', () => {
   const env = setup('planned-version');
   installAgy(env, '0.0.1');
 
-  const result = runCli([
-    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
-  ], env);
-  assert.notStrictEqual(result.status, 64, result.stderr);
-  const report = parseJson(result, 'planned version');
+  const report = updateAll(env);
   const row = report.rows.find((item) => item.surface === 'agy-plugin');
 
   assert.ok(row, JSON.stringify(report.rows));
@@ -240,45 +262,13 @@ test('update --all dry-run reports the source version as the planned target', ()
 test('update --all dry-run uses a dash when the source version is unknown', () => {
   const env = setup('unknown-source-version');
   installAgy(env, '0.0.1');
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const request = parseRequest([
-    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
-  ]);
-  const result = execute(request, inventory, {
-    root: ROOT,
-    sourceVersion: null,
-    env: fixtureEnv(env),
-  });
+  const result = updateAll(env, { sourceVersion: null });
   const row = result.rows.find((item) => item.surface === 'agy-plugin');
 
   assert.ok(row, JSON.stringify(result.rows));
   assert.strictEqual(row.result, 'PLANNED');
   assert.strictEqual(row.newVersion, '-');
   assert.strictEqual(row.action, 'Update to -');
-});
-
-test('update --all dry-run text prints an action for each row', () => {
-  const env = setup('planned-actions');
-  installCodexSync(env);
-  installAgy(env);
-
-  const jsonResult = runCli([
-    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
-  ], env);
-  const report = parseJson(jsonResult, 'planned actions JSON');
-  assert.ok(report.rows.every((row) => typeof row.action === 'string' && row.action.length > 0), JSON.stringify(report.rows));
-
-  const textResult = runCli([
-    'update', '--all', '--dry-run', '--project-root', env.project,
-  ], env);
-  assert.notStrictEqual(textResult.status, 64, textResult.stderr);
-  const lines = textResult.stdout.trim().split('\n');
-  assert.strictEqual(lines[0], 'surface\toldVersion\tnewVersion\tresult\tplannedAction');
-  for (const row of report.rows) {
-    const line = lines.find((item) => item.startsWith(`${row.surface}\t`));
-    assert.ok(line, `${row.surface}: missing text row`);
-    assert.ok(line.split('\t')[4], `${row.surface}: missing text action (${line})`);
-  }
 });
 
 test('update --all dry-run runs each identical host query once per process', () => {
@@ -301,14 +291,9 @@ test('update --all dry-run runs each identical host query once per process', () 
 
 test('update --all reports one cached timeout with the existing diagnostic', () => {
   const env = setup('probe-timeout');
-  installCodexSync(env);
   const log = stubCodex(env, { timeout: true });
 
-  const result = runCli([
-    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
-  ], env);
-  assert.notStrictEqual(result.status, 64, result.stderr);
-  const report = parseJson(result, 'probe timeout');
+  const report = updateAll(env);
   const diagnostic = report.status.surfaces['codex-native'].diagnostics
     .find((item) => item.code === 'CODEX_PROBE_TIMEOUT');
 
@@ -320,10 +305,6 @@ test('update --all reports one cached timeout with the existing diagnostic', () 
 test('update --all cache reuses the original probe duration without reaping the process group twice', () => {
   const env = setup('probe-cache-timeout');
   fs.writeFileSync(path.join(env.binDir, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const request = parseRequest([
-    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
-  ]);
   const processGroup = 24680;
   let spawnCalls = 0;
   const reaps = [];
@@ -350,16 +331,11 @@ test('update --all cache reuses the original probe duration without reaping the 
   };
   let result;
   try {
-    result = execute(request, inventory, {
-      root: ROOT,
-      sourceVersion: SOURCE_VERSION,
-      env: {
-        ...fixtureEnv(env),
-        PATH: `${env.binDir}:${NODE_BASH_ONLY_PATH}`,
-        DHPK_CODEX_PROBE_TIMEOUT_MS: '300',
-      },
-      spawn,
-    });
+    result = updateAll({
+      ...env,
+      path: `${env.binDir}:${NODE_BASH_ONLY_PATH}`,
+      extraEnv: { DHPK_CODEX_PROBE_TIMEOUT_MS: '300' },
+    }, { spawn });
   } finally {
     process.kill = originalKill;
   }
@@ -374,13 +350,9 @@ test('update --all cache reuses the original probe duration without reaping the 
 
 test('update --all preserves an unparsable probe result when reusing it', () => {
   const env = setup('probe-unparseable');
-  installCodexSync(env);
   const log = stubCodex(env, { invalid: true });
 
-  const result = runCli([
-    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
-  ], env);
-  const report = parseJson(result, 'unparseable probe');
+  const report = updateAll(env);
   const diagnostic = report.status.surfaces['codex-native'].diagnostics
     .find((item) => item.code === 'CODEX_PROBE_UNPARSEABLE');
 
@@ -393,11 +365,7 @@ test('update --all refreshes host queries after a mutating update', () => {
   installCodexSync(env);
   const log = stubCodex(env, { afterMutation: true });
 
-  const result = runCli([
-    'update', '--all', '--yes', '--project-root', env.project, '--json',
-  ], env);
-  assert.notStrictEqual(result.status, 64, result.stderr);
-  const report = parseJson(result, 'probe after mutation');
+  const report = updateAll(env, { mode: '--yes' });
 
   assert.strictEqual(report.mutation.performed, true, JSON.stringify(report.rows));
   assert.strictEqual(queryCount(log, 'plugin list --json'), 2, fs.readFileSync(log, 'utf8'));
@@ -413,11 +381,7 @@ test('update --all host action gives Cursor drift a quoted purge command', () =>
   installCursorUser(env);
   writeStaleCursorCache(env);
 
-  const result = runCli([
-    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
-  ], env);
-  assert.notStrictEqual(result.status, 64, result.stderr);
-  const report = parseJson(result, 'Cursor cache action');
+  const report = updateAll(env);
   const item = report.hostActions.find((action) => action.surface === 'cursor');
   const quotedProject = `'${env.project.replace(/'/g, "'\\''")}'`;
 
@@ -431,11 +395,7 @@ test('update --all --yes keeps the stale Cursor cache host-owned', () => {
   installCursorUser(env);
   const stale = writeStaleCursorCache(env);
 
-  const result = runCli([
-    'update', '--all', '--yes', '--project-root', env.project, '--json',
-  ], env);
-  assert.notStrictEqual(result.status, 64, result.stderr);
-  const report = parseJson(result, 'Cursor update all');
+  const report = updateAll(env, { mode: '--yes' });
   const row = report.rows.find((item) => item.surface === 'cursor');
 
   assert.strictEqual(row.result, 'HOST_OWNED', JSON.stringify(row));
@@ -453,15 +413,10 @@ test('update --all without dry-run keeps the existing four-column header', () =>
 
 test('update --all skips an absent surface and continues after a failing surface', () => {
   const env = setup('continue');
-  installCodexSync(env);
   installAgy(env);
-  fs.writeFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), '{not-json\n');
+  writeFile(path.join(env.project, '.codex', '.dhpk-installed.json'), '{not-json\n');
 
-  const result = runCli([
-    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
-  ], env);
-  assert.notStrictEqual(result.status, 64, result.stderr);
-  const report = parseJson(result, 'continue');
+  const report = updateAll(env);
   const bySurface = Object.fromEntries((report.rows || []).map((row) => [row.surface, row]));
 
   assert.ok(!rowSurfaces(report).includes('cursor'), JSON.stringify(report.rows));
