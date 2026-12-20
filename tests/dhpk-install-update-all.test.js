@@ -28,11 +28,13 @@ function setup(label) {
   const root = fs.realpathSync(makeTempDir(`dhpk-2242-${label}-`));
   const project = path.join(root, 'project');
   const home = path.join(root, 'home');
+  const binDir = path.join(root, 'bin');
   const xdgState = path.join(root, 'xdg-state');
   fs.mkdirSync(path.join(project, '.git'), { recursive: true });
   fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(binDir, { recursive: true });
   fs.mkdirSync(xdgState, { recursive: true });
-  return { root, project, home, xdgState, codexHome: path.join(home, '.codex') };
+  return { root, project, home, binDir, xdgState, codexHome: path.join(home, '.codex') };
 }
 
 function runCli(args, env) {
@@ -44,11 +46,59 @@ function runCli(args, env) {
       ...process.env,
       HOME: env.home,
       CODEX_HOME: env.codexHome,
-      PATH: NODE_BASH_ONLY_PATH,
+      PATH: env.path || NODE_BASH_ONLY_PATH,
       XDG_STATE_HOME: env.xdgState,
       DHPK_NO_INSTALL_HISTORY: '1',
+      ...(env.extraEnv || {}),
     },
   });
+}
+
+function stubCodex(env, { timeout = false, invalid = false, afterMutation = false } = {}) {
+  const log = path.join(env.root, 'codex-queries.log');
+  const state = path.join(env.root, 'codex-query-count');
+  const script = `#!/bin/sh
+printf '%s\\t%s\\tlogged\\n' "$*" "\${DHPK_HARNESS_KIND:-}" >> "${log}"
+if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then
+  if ${invalid ? 'true' : 'false'}; then
+    printf '%s\\n' 'not-json'
+  elif ${timeout ? 'true' : 'false'}; then
+    sleep 2
+  elif [ -n "\${DHPK_HARNESS_KIND:-}" ]; then
+    printf '%s\\n' '{"installed":[]}'
+  elif ${afterMutation ? 'true' : 'false'}; then
+    count=0
+    if [ -f "${state}" ]; then count=$(/bin/cat "${state}"); fi
+    count=$((count + 1))
+    printf '%s' "$count" > "${state}"
+    if [ "$count" -ge 2 ]; then
+      printf '%s\\n' '{"installed":[{"pluginId":"dhpk@dhpk","enabled":true,"version":"${SOURCE_VERSION}"}]}'
+    else
+      printf '%s\\n' '{"installed":[]}'
+    fi
+  else
+    printf '%s\\n' '{"installed":[]}'
+  fi
+  exit 0
+fi
+if [ "$1" = "debug" ] && [ "$2" = "prompt-input" ]; then
+  printf '%s\\n' '[{"type":"message","content":[{"type":"input_text","text":"<skills_instructions>\\n### Skill roots\\n### Available skills\\n</skills_instructions>"}]}]'
+  exit 0
+fi
+exit 0
+`;
+  fs.writeFileSync(path.join(env.binDir, 'codex'), script, { mode: 0o755 });
+  env.path = `${env.binDir}:${NODE_BASH_ONLY_PATH}`;
+  env.extraEnv = {
+    DHPK_CODEX_PROBE_TIMEOUT_MS: '150',
+  };
+  return log;
+}
+
+function queryCount(log, query, harnessKind = '') {
+  return fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean)
+    .map((line) => line.split('\t'))
+    .filter((fields) => fields[0] === query && fields[1] === harnessKind).length;
 }
 
 function parseJson(result, label) {
@@ -190,6 +240,75 @@ test('update --all dry-run text prints an action for each row', () => {
     assert.ok(line, `${row.surface}: missing text row`);
     assert.ok(line.split('\t')[4], `${row.surface}: missing text action (${line})`);
   }
+});
+
+test('update --all dry-run runs each identical host query once per process', () => {
+  const env = setup('probe-cache');
+  installCodexSync(env);
+  const log = stubCodex(env);
+
+  for (let index = 0; index < 2; index += 1) {
+    const result = runCli([
+      'update', '--all', '--dry-run', '--project-root', env.project, '--json',
+    ], env);
+    assert.notStrictEqual(result.status, 64, result.stderr);
+    parseJson(result, `probe cache ${index}`);
+  }
+
+  assert.strictEqual(queryCount(log, 'plugin list --json'), 2, fs.readFileSync(log, 'utf8'));
+  assert.strictEqual(queryCount(log, 'plugin list --json', 'codex'), 2);
+  assert.strictEqual(queryCount(log, 'debug prompt-input'), 2);
+});
+
+test('update --all reports one cached timeout with the existing diagnostic', () => {
+  const env = setup('probe-timeout');
+  installCodexSync(env);
+  const log = stubCodex(env, { timeout: true });
+
+  const result = runCli([
+    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
+  ], env);
+  assert.notStrictEqual(result.status, 64, result.stderr);
+  const report = parseJson(result, 'probe timeout');
+  const diagnostic = report.status.surfaces['codex-native'].diagnostics
+    .find((item) => item.code === 'CODEX_PROBE_TIMEOUT');
+
+  assert.ok(diagnostic, JSON.stringify(report.status.surfaces['codex-native'].diagnostics));
+  assert.strictEqual(queryCount(log, 'plugin list --json'), 1);
+});
+
+test('update --all preserves an unparsable probe result when reusing it', () => {
+  const env = setup('probe-unparseable');
+  installCodexSync(env);
+  const log = stubCodex(env, { invalid: true });
+
+  const result = runCli([
+    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
+  ], env);
+  const report = parseJson(result, 'unparseable probe');
+  const diagnostic = report.status.surfaces['codex-native'].diagnostics
+    .find((item) => item.code === 'CODEX_PROBE_UNPARSEABLE');
+
+  assert.ok(diagnostic, JSON.stringify(report.status.surfaces['codex-native'].diagnostics));
+  assert.strictEqual(queryCount(log, 'plugin list --json'), 1);
+});
+
+test('update --all refreshes host queries after a mutating update', () => {
+  const env = setup('probe-after-mutation');
+  installCodexSync(env);
+  const log = stubCodex(env, { afterMutation: true });
+
+  const result = runCli([
+    'update', '--all', '--yes', '--project-root', env.project, '--json',
+  ], env);
+  assert.notStrictEqual(result.status, 64, result.stderr);
+  const report = parseJson(result, 'probe after mutation');
+
+  assert.strictEqual(report.mutation.performed, true, JSON.stringify(report.rows));
+  assert.strictEqual(queryCount(log, 'plugin list --json'), 2, fs.readFileSync(log, 'utf8'));
+  assert.strictEqual(queryCount(log, 'plugin list --json', 'codex'), 1);
+  assert.strictEqual(queryCount(log, 'debug prompt-input'), 2);
+  assert.strictEqual(report.status.surfaces['codex-native'].cli.status, 'ENABLED');
 });
 
 test('update --all without dry-run keeps the existing four-column header', () => {

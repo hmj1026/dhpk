@@ -1988,7 +1988,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "48bd20c940a54f1711c4c735829d671da769ff42b2c9ade6a38a58dd69e26e46"
+      "sha256": "163642c8eb1991abffe11e940ce01dd9ff8dff3ecfaa853f27fb0ab701339af1"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",

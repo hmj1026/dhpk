@@ -807,6 +807,28 @@ function statusSnapshot(request, inventory, selectionConfig, { strict }) {
   }, inventory, selectionConfig);
 }
 
+function createHostQueryCache(spawn) {
+  const results = new Map();
+  return {
+    spawn(command, args, options = {}) {
+      const env = options.env || process.env;
+      const identity = JSON.stringify([
+        command,
+        args,
+        path.resolve(options.cwd || process.cwd()),
+        Object.keys(env).sort().map((key) => [key, env[key]]),
+      ]);
+      if (results.has(identity)) return results.get(identity);
+      const result = spawn(command, args, options);
+      results.set(identity, result);
+      return result;
+    },
+    clear() {
+      results.clear();
+    },
+  };
+}
+
 function runHostCommand(command, args, env) {
   return spawnSync(command, args, {
     encoding: 'utf8',
@@ -982,7 +1004,14 @@ function plannedAction(outcome, sourceVersion) {
 function updateAllResult(request, inventory, selectionConfig = {}) {
   const env = { ...(selectionConfig.env || process.env) };
   if (!env.HOME) env.HOME = os.homedir();
-  const before = statusSnapshot(request, inventory, { ...selectionConfig, env }, { strict: false });
+  const hostQueryCache = createHostQueryCache(selectionConfig.spawn || spawnSync);
+  const cachedSelection = {
+    ...selectionConfig,
+    env,
+    spawn: hostQueryCache.spawn,
+    installerHooks: { ...(selectionConfig.installerHooks || {}), spawnSync: hostQueryCache.spawn },
+  };
+  const before = statusSnapshot(request, inventory, cachedSelection, { strict: false });
   const rows = [];
   const skipped = [];
   const hostActions = [];
@@ -1001,9 +1030,11 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     } else {
       outcome = hostOwnedOutcome(surface, surfaceReport, hostActions);
       if (!outcome) {
+        if (!request.dryRun) hostQueryCache.clear();
         if (surface === 'claude') outcome = updateClaudeSurface(request, env);
-        else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, { ...selectionConfig, env });
-        else outcome = updateAgySurface(request, selectionConfig, env);
+        else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, cachedSelection);
+        else outcome = updateAgySurface(request, cachedSelection, env);
+        if (!request.dryRun) hostQueryCache.clear();
       }
     }
     const row = {
@@ -1018,7 +1049,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     rows.push(row);
   }
 
-  const after = statusSnapshot(request, inventory, { ...selectionConfig, env }, { strict: true });
+  const after = statusSnapshot(request, inventory, cachedSelection, { strict: true });
   for (const row of rows) {
     row.newVersion = request.dryRun && row.result === 'PLANNED'
       ? (before.source && before.source.version) || '-'
