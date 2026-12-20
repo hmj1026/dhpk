@@ -13,6 +13,43 @@ const entry = (text) => ({ content: Buffer.from(text), mode: 0o644 });
 const tree = (paths) => new Map(paths.map((file) => [file, entry(file)]));
 const selected = (paths) => [...selectRuntimeFiles(tree(paths)).keys()].sort();
 
+test('both Claude packages retain the three compatibility libraries without static callers', () => {
+  const libs = ['flow-handoff-contract', 'partial-writer-handoff', 'runner-utils']
+    .map((name) => `scripts/lib/${name}.js`);
+  assert.deepStrictEqual(selected(libs), libs);
+});
+
+test('comments and strings do not create runtime dependencies', () => {
+  const files = tree(['scripts/lib/x.js', 'scripts/lib/y.js', 'scripts/lib/z.js']);
+  files.set('scripts/hooks/a.js', entry(`// require('../lib/x')
+    /* require('../lib/y') */
+    "require('../lib/z')"`));
+  assert.deepStrictEqual([...selectRuntimeFiles(files).keys()], ['scripts/hooks/a.js']);
+});
+
+test('shell roots include direct and joined paths and their dependencies', () => {
+  const files = tree(['scripts/lib/x.js', 'scripts/lib/y.js', 'scripts/lib/joined.js', 'scripts/lib/dep.js']);
+  files.set('scripts/lib/direct.js', entry("require('./dep')"));
+  files.set('scripts/hooks/a.sh', entry(`
+    # node scripts/lib/y.js
+    node skills/a/scripts/lib/x.js
+    node scripts/lib/missing.js
+    node "$root/scripts/lib/direct.js"
+    require(path.join(root, 'scripts', 'lib', 'joined.js'))`));
+  assert.deepStrictEqual([...selectRuntimeFiles(files).keys()].sort(), [
+    'scripts/hooks/a.sh', 'scripts/lib/dep.js', 'scripts/lib/direct.js', 'scripts/lib/joined.js',
+  ]);
+});
+
+test('only the flow runtime loader may use non-literal requires', () => {
+  const files = new Map([['skills/flow-guide/scripts/_lib/runtime-loader.js', entry('require(target)')]]);
+  assert.strictEqual(selectRuntimeFiles(files).size, 1);
+  files.set('scripts/hooks/a.js', entry('require(target)'));
+  assert.throws(() => selectRuntimeFiles(files), /scripts\/hooks\/a.js.*not a string literal/);
+  files.set('scripts/hooks/a.js', entry("require('../lib/missing')"));
+  assert.throws(() => selectRuntimeFiles(files), /scripts\/hooks\/a.js.*missing/);
+});
+
 test('runtime directories and hook scripts are kept, while unreferenced scripts/lib modules are dropped', () => {
   const kept = ['skills/a/SKILL.md', 'agents/a.md', 'hooks/hooks.json', 'scripts/hooks/a.sh', 'manifests/m.json'];
   assert.deepStrictEqual(selected([...kept, 'scripts/lib/unreferenced-ci-tool.js']), [...kept].sort());
