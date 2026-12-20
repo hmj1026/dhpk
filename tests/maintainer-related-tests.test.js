@@ -355,6 +355,23 @@ for (const count of [20, 21]) {
   });
 }
 
+test('a backtick in a regex leaves later direct and two-hop imports visible', () => {
+  const repo = createRepoFixture({
+    'scripts/core.js': '',
+    'scripts/link.js': "const pattern = /`/;\nrequire('./core')",
+    'tests/use.test.js': "require('../scripts/link')",
+    'tests/direct.test.js': "const pattern = /`/;\nrequire('../scripts/core')",
+  });
+  try {
+    const result = runCli(repo, ['--explain', 'scripts/core.js']);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.match(result.stderr, /require.*tests\/direct.test.js/);
+    assert.match(result.stdout, /tests\/use.test.js/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test('cycle stops at two hops and invalid or outside edges are ignored without execution', () => {
   const repo = createRepoFixture({
     'scripts/leaf.js': "require('./bridge')",

@@ -192,6 +192,18 @@ function isRunnableTest(relPath) {
   return relPath.startsWith('tests/') && relPath.endsWith('.test.js');
 }
 
+// A backtick in a regex can make codeOnly mask later calls. In a valid
+// script, replacing the first letter with @ breaks code but leaves comments
+// and string contents valid. Probe only masked candidates, without execution.
+function isMaskedCall(source, index) {
+  try {
+    new Script(source.slice(0, index) + '@' + source.slice(index + 1));
+    return false;
+  } catch (error) {
+    return error instanceof SyntaxError;
+  }
+}
+
 function indexRequires(importers, files, file, source) {
   const calls = /(?<![.\w$])require\s*\(\s*(['"])(\.{1,2}\/[^'"\n]+)\1\s*\)/g;
   const literals = [...source.matchAll(calls)];
@@ -203,11 +215,11 @@ function indexRequires(importers, files, file, source) {
   }
   const code = codeOnly(source);
   for (const match of literals) {
-    if (!code.startsWith('require', match.index)) continue;
     const base = path.posix.join(path.posix.dirname(file), match[2]);
     if (base === '..' || base.startsWith('../')) continue;
     const target = [base, `${base}.js`, `${base}/index.js`].find(candidate => files.has(candidate));
     if (!target) continue;
+    if (!code.startsWith('require', match.index) && !isMaskedCall(source, match.index)) continue;
     if (!importers.has(target)) importers.set(target, new Set());
     importers.get(target).add(file);
   }
