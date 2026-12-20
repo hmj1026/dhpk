@@ -11,6 +11,7 @@ const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { snapshotTree, runInstaller } = require('./_lib/install-codex-skills-fixtures');
 const { writeJson } = require('./_lib/claude-status-fixtures');
+const { parseRequest, execute } = require('../scripts/lib/dhpk-install-lifecycle');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
 
@@ -38,20 +39,24 @@ function setup(label) {
   return { root, project, home, binDir, xdgState, codexHome: path.join(home, '.codex') };
 }
 
+function fixtureEnv(env) {
+  return {
+    ...process.env,
+    HOME: env.home,
+    CODEX_HOME: env.codexHome,
+    PATH: env.path || NODE_BASH_ONLY_PATH,
+    XDG_STATE_HOME: env.xdgState,
+    DHPK_NO_INSTALL_HISTORY: '1',
+    ...env.extraEnv,
+  };
+}
+
 function runCli(args, env) {
   return spawnSync(process.execPath, [CLI, ...args], {
     cwd: env.project,
     encoding: 'utf8',
     timeout: 120000,
-    env: {
-      ...process.env,
-      HOME: env.home,
-      CODEX_HOME: env.codexHome,
-      PATH: env.path || NODE_BASH_ONLY_PATH,
-      XDG_STATE_HOME: env.xdgState,
-      DHPK_NO_INSTALL_HISTORY: '1',
-      ...(env.extraEnv || {}),
-    },
+    env: fixtureEnv(env),
   });
 }
 
@@ -232,6 +237,26 @@ test('update --all dry-run reports the source version as the planned target', ()
   assert.strictEqual(row.newVersion, SOURCE_VERSION);
 });
 
+test('update --all dry-run uses a dash when the source version is unknown', () => {
+  const env = setup('unknown-source-version');
+  installAgy(env, '0.0.1');
+  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
+  const request = parseRequest([
+    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
+  ]);
+  const result = execute(request, inventory, {
+    root: ROOT,
+    sourceVersion: null,
+    env: fixtureEnv(env),
+  });
+  const row = result.rows.find((item) => item.surface === 'agy-plugin');
+
+  assert.ok(row, JSON.stringify(result.rows));
+  assert.strictEqual(row.result, 'PLANNED');
+  assert.strictEqual(row.newVersion, '-');
+  assert.strictEqual(row.action, 'Update to -');
+});
+
 test('update --all dry-run text prints an action for each row', () => {
   const env = setup('planned-actions');
   installCodexSync(env);
@@ -288,7 +313,63 @@ test('update --all reports one cached timeout with the existing diagnostic', () 
     .find((item) => item.code === 'CODEX_PROBE_TIMEOUT');
 
   assert.ok(diagnostic, JSON.stringify(report.status.surfaces['codex-native'].diagnostics));
+  assert.ok(diagnostic.probe.durationMs >= 100, JSON.stringify(diagnostic.probe));
   assert.strictEqual(queryCount(log, 'plugin list --json'), 1);
+});
+
+test('update --all cache reuses the original probe duration without reaping the process group twice', () => {
+  const env = setup('probe-cache-timeout');
+  fs.writeFileSync(path.join(env.binDir, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
+  const request = parseRequest([
+    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
+  ]);
+  const processGroup = 24680;
+  let spawnCalls = 0;
+  const reaps = [];
+  const spawn = (_command, args) => {
+    if (args.join(' ') === 'plugin list --json') {
+      spawnCalls += 1;
+      const error = Object.assign(new Error('probe timed out'), { code: 'ETIMEDOUT' });
+      return {
+        status: null, signal: 'SIGKILL', error, pid: processGroup,
+        stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), probeDurationMs: 220,
+      };
+    }
+    return { status: 0, signal: null, error: null, pid: undefined, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+  };
+  const originalKill = process.kill;
+  process.kill = (pid, signal) => {
+    if (pid === -processGroup && signal === 'SIGKILL') {
+      reaps.push([pid, signal]);
+      const error = new Error('already reaped');
+      error.code = 'ESRCH';
+      throw error;
+    }
+    return originalKill.call(process, pid, signal);
+  };
+  let result;
+  try {
+    result = execute(request, inventory, {
+      root: ROOT,
+      sourceVersion: SOURCE_VERSION,
+      env: {
+        ...fixtureEnv(env),
+        PATH: `${env.binDir}:${NODE_BASH_ONLY_PATH}`,
+        DHPK_CODEX_PROBE_TIMEOUT_MS: '300',
+      },
+      spawn,
+    });
+  } finally {
+    process.kill = originalKill;
+  }
+  const diagnostic = result.status.surfaces['codex-native'].diagnostics
+    .find((item) => item.code === 'CODEX_PROBE_TIMEOUT');
+
+  assert.strictEqual(spawnCalls, 1);
+  assert.ok(diagnostic, JSON.stringify(result.status.surfaces['codex-native'].diagnostics));
+  assert.strictEqual(diagnostic.probe.durationMs, 220);
+  assert.deepStrictEqual(reaps, [[-processGroup, 'SIGKILL']]);
 });
 
 test('update --all preserves an unparsable probe result when reusing it', () => {

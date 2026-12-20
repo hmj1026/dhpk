@@ -852,7 +852,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-cli-probe.js",
-      "sha256": "eb0cda19a8f5b5b9ab59bd42ef5f081a8d7b32e16d588c211dea65d09da410b4"
+      "sha256": "759e1197866962785d82effb03948d96674a324749bcfdbbb5341d3a76e46f08"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
@@ -1960,7 +1960,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-cli-probe.js",
-      "sha256": "eb0cda19a8f5b5b9ab59bd42ef5f081a8d7b32e16d588c211dea65d09da410b4"
+      "sha256": "759e1197866962785d82effb03948d96674a324749bcfdbbb5341d3a76e46f08"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-observation.js",

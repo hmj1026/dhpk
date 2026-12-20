@@ -17,6 +17,7 @@
 //   Plugins/Marketplace UI action. It is not the `VERSION_DRIFT` update route.
 // - Status never offers a command that deletes user-owned content.
 
+const path = require('node:path');
 const planBoundary = require('./plan-boundary-envelope');
 
 const PLATFORM_DOC = 'docs/platform-installation.md';
@@ -84,6 +85,11 @@ function verifyAgain(ctx) {
   return inspect('Re-run status for this surface to confirm the result.', statusCommand(ctx.surfaceName, ctx));
 }
 
+function cursorCachePurgeCommand(projectRoot) {
+  const root = projectRoot ? planBoundary.shellWord(path.resolve(projectRoot)) : '<dir>';
+  return `dhpk-install cursor update --reset --purge --yes --project-root ${root}`;
+}
+
 function pointToDoc(lead, section) {
   return inspect(`${lead} See ${docRef(section)}.`);
 }
@@ -141,6 +147,7 @@ function cursorMarketplaceCacheDrift(diag, ctx) {
     inspect(
       'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). '
       + 'Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. '
+      + `To remove stale dhpk copies, run \`${cursorCachePurgeCommand(ctx.projectRoot)}\`. `
       + `See ${docRef(DOC_SECTIONS.matrix)}.`,
     ),
     verifyAgain(ctx),
@@ -298,6 +305,7 @@ function completeSurfaceRemediation(report, { projectRoot, root, plan = null }) 
 module.exports = {
   AGY_BLOCKED_CLASSIFICATIONS,
   CACHE_OWNER_BY_SURFACE,
+  cursorCachePurgeCommand,
   DOC_SECTIONS,
   REMEDIATION_BY_CODE,
   WARNING_ONLY_CODES,

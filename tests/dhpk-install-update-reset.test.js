@@ -231,6 +231,12 @@ test('update --reset without --purge leaves the Cursor marketplace cache byte-id
   const report = parseJson(result, 'cursor reset no purge');
   const text = `${result.stdout}\n${JSON.stringify(report)}`;
   assert.match(text, /host-owned|marketplace cache|--purge/i);
+  const action = report.hostActions.find((item) => item.surface === 'cursor');
+  assert.ok(action, JSON.stringify(report.hostActions));
+  assert.ok(
+    action.action.includes(`dhpk-install cursor update --reset --purge --yes --project-root ${env.project}`),
+    action.action,
+  );
 });
 
 test('update --reset --purge --yes removes only non-target dhpk marketplace cache dirs', () => {
