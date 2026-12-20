@@ -15,6 +15,7 @@ const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const { surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE } = require('./dhpk-install-status-remediation');
+const { shellWord } = require('./plan-boundary-envelope');
 const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
@@ -771,6 +772,12 @@ const UPDATE_ALL_STOP_CODES = Object.freeze([
 const HOST_OWNED_SURFACES = Object.freeze(['codex-native', 'agent-plugin']);
 const CURSOR_CACHE_ACTION = 'Update or uninstall the dhpk marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor.';
 
+function cursorCacheAction(projectRoot) {
+  const root = projectRoot ? shellWord(path.resolve(projectRoot)) : '<dir>';
+  const command = `dhpk-install cursor update --reset --purge --yes --project-root ${root}`;
+  return `${CURSOR_CACHE_ACTION} To remove stale dhpk copies, run \`${command}\`.`;
+}
+
 function surfaceInstalledVersion(surfaceReport) {
   if (!surfaceReport || !surfaceReport.scopes) return null;
   for (const scope of Object.values(surfaceReport.scopes)) {
@@ -973,14 +980,15 @@ function updateAgySurface(request, selectionConfig, env) {
   return { result: 'UPDATED', reasonCode: null, reason: null };
 }
 
-function hostOwnedOutcome(surface, surfaceReport, hostActions) {
+function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
   if (surface === 'cursor') {
     const cacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
       && (surfaceReport.diagnostics || []).some((item) => item && item.code === 'CACHE_DRIFT');
-    if (cacheDrift) hostActions.push({ surface: 'cursor', action: CURSOR_CACHE_ACTION });
+    const action = cacheDrift ? cursorCacheAction(request.projectRoot) : 'Cursor user-scope packages are host-owned';
+    if (cacheDrift) hostActions.push({ surface: 'cursor', action });
     const projectInstalled = projectScopeInstalled(surfaceReport);
     if (!projectInstalled) {
-      return { result: 'HOST_OWNED', reasonCode: cacheDrift ? 'CACHE_DRIFT' : null, reason: cacheDrift ? CURSOR_CACHE_ACTION : 'Cursor user-scope packages are host-owned' };
+      return { result: 'HOST_OWNED', reasonCode: cacheDrift ? 'CACHE_DRIFT' : null, reason: action };
     }
     return null;
   }
@@ -1028,7 +1036,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     if (stop) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
     } else {
-      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions);
+      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request);
       if (!outcome) {
         if (!request.dryRun) hostQueryCache.clear();
         if (surface === 'claude') outcome = updateClaudeSurface(request, env);

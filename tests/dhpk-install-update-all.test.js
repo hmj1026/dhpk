@@ -10,6 +10,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { snapshotTree, runInstaller } = require('./_lib/install-codex-skills-fixtures');
+const { writeJson } = require('./_lib/claude-status-fixtures');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
 
@@ -147,6 +148,19 @@ function installAgy(env, version = SOURCE_VERSION) {
     targetRoot: path.join(env.home, CANONICAL_AGY),
     mode: 'install',
   });
+}
+
+function installCursorUser(env) {
+  writeJson(path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk-cursor', '.cursor-plugin', 'plugin.json'), {
+    name: 'dhpk-cursor',
+    version: SOURCE_VERSION,
+  });
+}
+
+function writeStaleCursorCache(env) {
+  const stale = path.join(env.home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'stalehash');
+  writeJson(path.join(stale, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: '0.0.1' });
+  return stale;
 }
 
 function snapshotFixture(env) {
@@ -309,6 +323,52 @@ test('update --all refreshes host queries after a mutating update', () => {
   assert.strictEqual(queryCount(log, 'plugin list --json', 'codex'), 1);
   assert.strictEqual(queryCount(log, 'debug prompt-input'), 2);
   assert.strictEqual(report.status.surfaces['codex-native'].cli.status, 'ENABLED');
+});
+
+test('update --all host action gives Cursor drift a quoted purge command', () => {
+  const env = setup('cursor-action');
+  env.project = path.join(env.root, "project's root");
+  fs.mkdirSync(path.join(env.project, '.git'), { recursive: true });
+  installCursorUser(env);
+  writeStaleCursorCache(env);
+
+  const result = runCli([
+    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
+  ], env);
+  assert.notStrictEqual(result.status, 64, result.stderr);
+  const report = parseJson(result, 'Cursor cache action');
+  const item = report.hostActions.find((action) => action.surface === 'cursor');
+  const quotedProject = `'${env.project.replace(/'/g, "'\\''")}'`;
+
+  assert.ok(item, JSON.stringify(report.hostActions));
+  assert.match(item.action, /dhpk-install cursor update --reset --purge --yes --project-root/);
+  assert.ok(item.action.includes(`--project-root ${quotedProject}`), item.action);
+});
+
+test('update --all --yes keeps the stale Cursor cache host-owned', () => {
+  const env = setup('cursor-update-all');
+  installCursorUser(env);
+  const stale = writeStaleCursorCache(env);
+
+  const result = runCli([
+    'update', '--all', '--yes', '--project-root', env.project, '--json',
+  ], env);
+  assert.notStrictEqual(result.status, 64, result.stderr);
+  const report = parseJson(result, 'Cursor update all');
+  const row = report.rows.find((item) => item.surface === 'cursor');
+
+  assert.strictEqual(row.result, 'HOST_OWNED', JSON.stringify(row));
+  assert.ok(fs.existsSync(stale), stale);
+});
+
+test('Cursor cache drift docs include the required project root on the purge command', () => {
+  const doc = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.md'), 'utf8');
+  const row = doc.split('\n').find((line) => line.includes('`CACHE_DRIFT` (`cursor`)'));
+  const resetSection = doc.slice(doc.indexOf('`--purge` is the opt-in for the Cursor marketplace cache'));
+
+  assert.ok(row, 'missing Cursor CACHE_DRIFT row');
+  assert.match(row, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
+  assert.match(resetSection, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
 });
 
 test('update --all without dry-run keeps the existing four-column header', () => {
