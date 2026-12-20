@@ -15,7 +15,7 @@ runs:
     # Local and CI Markdown validation share the pinned dev workspace.
     - name: Install Markdown lint dev tooling
       shell: bash
-      run: npm ci --workspace=tools/markdown-lint --ignore-scripts
+      run: npm ci --workspace=tools/markdown-lint --ignore-scripts --workspace=tools/typecheck
 
     # Ubuntu runners ship yq but not ripgrep. Several harness scripts
     # require rg, and the isolated fixtures delegate to the host binary.
