@@ -32,4 +32,33 @@ test('a missing, malformed, non-positive or stale table fails with the regenerat
   }
 });
 
+test('only discovered default tests need entries and local seconds suffice offline', () => {
+  withRoot('{"a.test.js": 1}', (root) => {
+    for (const dir of ['sub', '_lib', 'on-demand']) {
+      const folder = path.join(root, 'tests', dir);
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'b.test.js'), '');
+    }
+    const errors = validateTestDurations(root);
+    assert.strictEqual(errors.length, 1);
+    assert.match(errors[0], /sub\/b\.test\.js/);
+    assert.match(errors[0], /positive locally measured duration in seconds/);
+    assert.match(errors[0], /node scripts\/ci\/regenerate-test-durations\.js --run <run-id>/);
+    fs.writeFileSync(path.join(root, 'tests', '_lib', 'test-durations.json'),
+      '{"a.test.js": 1, "sub/b.test.js": 0.1}');
+    assert.deepStrictEqual(validateTestDurations(root), []);
+  });
+});
+
+test('every missing file is named', () => {
+  withRoot('{}', (root) => {
+    fs.writeFileSync(path.join(root, 'tests', 'b.test.js'), '');
+    const errors = validateTestDurations(root);
+    assert.strictEqual(errors.length, 2);
+    for (const file of ['a.test.js', 'b.test.js']) {
+      assert.ok(errors.some((error) => error.includes(file)));
+    }
+  });
+});
+
 run('validate-test-durations');

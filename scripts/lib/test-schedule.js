@@ -173,18 +173,24 @@ function measuredProblem(entry, table) {
 }
 
 // measured: [{ file, durationMs }] with file relative to tests/. Pass [] to
-// check the table alone.
-function durationProblems(measured, { root = DEFAULT_ROOT } = {}) {
+// check the table alone. Only static validation supplies findTests so shard
+// reports can still provide timings for new files.
+function durationProblems(measured, { root = DEFAULT_ROOT, findTests = () => [] } = {}) {
   const { table, problem } = loadTable(root);
   if (problem) return [problem];
+  const dir = path.join(root, 'tests');
+  const missing = findTests(dir)
+    .map((file) => path.relative(dir, file).split(path.sep).join('/'))
+    .filter((key) => !Object.hasOwn(table, key))
+    .map((key) => ({ kind: 'absent', message: `${TABLE_FILE} lacks ${key}; add a positive locally measured duration in seconds by hand, or ${FIX}` }));
   const { allowlist, problems: invalid } = loadAllowlist(root);
   const checkBudget = invalid.length === 0;
   const stale = Object.keys(table)
-    .filter((key) => !fs.existsSync(path.join(root, 'tests', key)))
+    .filter((key) => !fs.existsSync(path.join(dir, key)))
     .map((key) => ({ kind: 'stale', message: `${TABLE_FILE} has an entry for ${key}, which no longer exists; delete that line from ${TABLE_FILE}, or ${FIX}` }));
   const allowed = Object.keys(allowlist);
   const allowlistStale = allowed
-    .filter((key) => !fs.existsSync(path.join(root, 'tests', key)))
+    .filter((key) => !fs.existsSync(path.join(dir, key)))
     .map((key) => ({ kind: 'stale', message: `${ALLOWLIST_FILE} has an entry for ${key}, which no longer exists; delete that line from ${ALLOWLIST_FILE}` }));
   const unneeded = allowed
     .filter((key) => Object.hasOwn(table, key) && table[key] <= BUDGET_SECONDS)
@@ -195,7 +201,7 @@ function durationProblems(measured, { root = DEFAULT_ROOT } = {}) {
       .map((key) => overBudgetProblem(key, table[key]))
     : [];
   const found = measured.flatMap((entry) => measuredProblems(entry, table, allowlist, checkBudget));
-  return [...invalid, ...stale, ...allowlistStale, ...unneeded, ...overBudget, ...found];
+  return [...missing, ...invalid, ...stale, ...allowlistStale, ...unneeded, ...overBudget, ...found];
 }
 
 // peers: [{ file, durationMs }], the other files of one shard. Returns how many times
