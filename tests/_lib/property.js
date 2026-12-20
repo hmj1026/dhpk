@@ -3,10 +3,10 @@
 // A 32-bit linear congruential generator. Reset per property so a seed
 // reproduces a failure independently of suite ordering.
 function randomInt(seed) {
-  if (!/^\d+$/.test(seed) || Number(seed) > 0xffffffff) {
+  let state = Number(seed);
+  if (!/^\d+$/.test(seed) || state > 0xffffffff) {
     throw new Error('DHPK_PROPERTY_SEED must be an unsigned 32-bit integer');
   }
-  let state = Number(seed);
   return max => {
     state = (Math.imul(1664525, state) + 1013904223) >>> 0;
     return Math.floor(state / 2 ** 32 * max);
