@@ -817,17 +817,26 @@ function statusSnapshot(request, inventory, selectionConfig, { strict }) {
 function createHostQueryCache(spawn) {
   const results = new Map();
   return {
-    spawn(command, args, options = {}) {
+    spawn(command, args, options = {}, host) {
       const env = options.env || process.env;
+      const codexList = host === 'codex'
+        && args.length === 3 && args[0] === 'plugin' && args[1] === 'list' && args[2] === '--json';
+      // The installer supplies the project via its control environment. Use
+      // that cwd on cache misses too, so the key describes the actual query.
+      const cwd = options.cwd || (codexList && env.DHPK_PROJECT_ROOT) || process.cwd();
+      const queryEnv = codexList && !env.CODEX_HOME && env.HOME
+        ? { ...env, CODEX_HOME: path.join(env.HOME, '.codex') } : env;
       const identity = JSON.stringify([
+        host,
         command,
         args,
-        path.resolve(options.cwd || process.cwd()),
-        Object.keys(env).sort().map((key) => [key, env[key]]),
+        path.resolve(cwd),
+        Object.keys(queryEnv).filter((key) => !codexList || !key.startsWith('DHPK_'))
+          .sort().map((key) => [key, queryEnv[key]]),
       ]);
       if (results.has(identity)) return results.get(identity);
       const startedAt = process.hrtime.bigint();
-      const result = spawn(command, args, options);
+      const result = spawn(command, args, codexList ? { ...options, cwd } : options);
       if (!result || typeof result !== 'object') {
         results.set(identity, result);
         return result;
@@ -1412,6 +1421,7 @@ function execute(request, inventory, selectionConfig = {}) {
 }
 
 module.exports = {
+  createHostQueryCache,
   SURFACES,
   ACTIONS,
   SURFACE_ACTIONS,
