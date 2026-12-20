@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## 0.102.0 — 2026-12-21 — Rerunnable verification checks, critical-journey gate, property tests, and install/update fixes
+
+- **feat(repo-verify)** — Define rerunnable checks for verification, TDD and coverage review and list skipped stages beside the overall verdict.
+- **feat(delivery-gate)** — List six critical journeys and require a Journey contract declaration when changing existing owner suite lines.
+- **feat(tdd-workflow)** — Add paired property tests with reproducible counterexamples and a dependency-free fallback.
+- **fix(dhpk-install)** — Cursor cache drift guidance now includes a working project-root purge command.
+- **fix(e2e-runner)** — Journeys prefer user-visible locators, check for hardcoded results, and preserve expected outcomes during locator and wait repairs.
+- **fix(dhpk-install)** — Update dry-run rows now show their planned target version and action.
+- **fix(test-runner)** — Runs with dirty-tree skips and no failures now report INCOMPLETE and exit with status 3.
+- **fix(dhpk-install)** — During update --all, codex-sync reuses the status check for the same Codex plugin list, including timeouts.
+- **fix(dhpk-install)** — Cross-surface updates now reuse identical host CLI probes within one run.
+
 ## 0.101.0 — 2026-12-20 — Reachability evals, update-all/reset commands, review capability gaps, and delivery-gate simplification pass
 
 - **feat(maintainer)** — Maintainers can check a versioned review capability-gap matrix against the observed Claude Code built-in review commands.
