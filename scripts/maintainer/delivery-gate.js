@@ -719,7 +719,8 @@ function main() {
 
 let journeys;
 try {
-  journeys = JSON.parse(fs.readFileSync(path.join(__dirname, 'journeys.json'), 'utf8'));
+  // Keep the manifest in require.cache for GATE_SOURCES without enabling JSON imports across scripts.
+  journeys = require(path.join(__dirname, 'journeys.json'));
 } catch (error) {
   if (require.main !== module) throw error;
   console.error(`BLOCKED: journeys.json: ${error.message}`);
