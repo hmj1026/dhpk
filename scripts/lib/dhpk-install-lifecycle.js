@@ -972,6 +972,13 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions) {
   return null;
 }
 
+function plannedAction(outcome, sourceVersion) {
+  if (outcome.result === 'PLANNED') return `Update to ${sourceVersion || '-'}`;
+  if (outcome.result === 'HOST_OWNED') return outcome.reason || 'Host-owned action';
+  const reason = outcome.reasonCode ? ` (${outcome.reasonCode})` : '';
+  return `No action${reason}`;
+}
+
 function updateAllResult(request, inventory, selectionConfig = {}) {
   const env = { ...(selectionConfig.env || process.env) };
   if (!env.HOME) env.HOME = os.homedir();
@@ -999,19 +1006,23 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
         else outcome = updateAgySurface(request, selectionConfig, env);
       }
     }
-    rows.push({
+    const row = {
       surface,
       oldVersion,
       newVersion: oldVersion,
       result: outcome.result,
       reasonCode: outcome.reasonCode,
       reason: outcome.reason,
-    });
+    };
+    if (request.dryRun) row.action = plannedAction(outcome, before.source && before.source.version);
+    rows.push(row);
   }
 
   const after = statusSnapshot(request, inventory, { ...selectionConfig, env }, { strict: true });
   for (const row of rows) {
-    row.newVersion = surfaceInstalledVersion(after.surfaces[row.surface]) || row.oldVersion;
+    row.newVersion = request.dryRun && row.result === 'PLANNED'
+      ? (before.source && before.source.version) || '-'
+      : (surfaceInstalledVersion(after.surfaces[row.surface]) || row.oldVersion);
   }
   const failed = rows.some((row) => ['BLOCKED', 'UNAVAILABLE', 'FAILED'].includes(row.result));
   const exitCode = failed ? 2 : (request.dryRun ? 0 : after.exitCode);

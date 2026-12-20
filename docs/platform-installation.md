@@ -305,7 +305,11 @@ install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
 `dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
 updates every installed surface in a fixed order, then runs
 `dhpk-install status --all --strict`. `npm run setup:update` calls the same
-command. `--dry-run` changes nothing. An absent surface is skipped, not
+command. `--dry-run` changes nothing. Its rows show the source checkout version
+as `newVersion` for `PLANNED` updates and include a `plannedAction` column (also
+present as `action` in JSON) describing the update, host-owned step, or blocked
+reason. Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
+`result` columns. An absent surface is skipped, not
 installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
 continues. An invalid receipt or an ambiguous AGY target stops that surface
 with its existing code and continues with the rest. No network leaves the

@@ -78,7 +78,7 @@ function agyInventory() {
   };
 }
 
-function installAgy(env) {
+function installAgy(env, version = SOURCE_VERSION) {
   const source = path.join(env.root, 'agy-source');
   const output = path.join(env.root, 'agy-package');
   writeFile(path.join(source, 'agents', 'sample.md'), '---\nname: sample\ndescription: Sample\ntools: ["view_file"]\nmodel: inherit\n---\n\n# Agent\n');
@@ -88,8 +88,8 @@ function installAgy(env) {
     root: source,
     inventory: agyInventory(),
     outDir: output,
-    version: SOURCE_VERSION,
-    sourceVersion: SOURCE_VERSION,
+    version,
+    sourceVersion: version,
     sourceCommit: COMMIT,
   });
   installAgyPlugin({
@@ -146,6 +146,59 @@ test('update --all --dry-run leaves fixtures unchanged and reports one row per i
   }
   assert.ok(!surfaces.includes('cursor'), JSON.stringify(report.rows));
   assert.ok(!surfaces.includes('claude'), JSON.stringify(report.rows));
+  for (const row of report.rows) {
+    assert.ok(typeof row.action === 'string' && row.action.length > 0, JSON.stringify(row));
+  }
+});
+
+test('update --all dry-run reports the source version as the planned target', () => {
+  const env = setup('planned-version');
+  installAgy(env, '0.0.1');
+
+  const result = runCli([
+    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
+  ], env);
+  assert.notStrictEqual(result.status, 64, result.stderr);
+  const report = parseJson(result, 'planned version');
+  const row = report.rows.find((item) => item.surface === 'agy-plugin');
+
+  assert.ok(row, JSON.stringify(report.rows));
+  assert.strictEqual(row.result, 'PLANNED');
+  assert.strictEqual(row.oldVersion, '0.0.1');
+  assert.strictEqual(row.newVersion, SOURCE_VERSION);
+});
+
+test('update --all dry-run text prints an action for each row', () => {
+  const env = setup('planned-actions');
+  installCodexSync(env);
+  installAgy(env);
+
+  const jsonResult = runCli([
+    'update', '--all', '--dry-run', '--project-root', env.project, '--json',
+  ], env);
+  const report = parseJson(jsonResult, 'planned actions JSON');
+  assert.ok(report.rows.every((row) => typeof row.action === 'string' && row.action.length > 0), JSON.stringify(report.rows));
+
+  const textResult = runCli([
+    'update', '--all', '--dry-run', '--project-root', env.project,
+  ], env);
+  assert.notStrictEqual(textResult.status, 64, textResult.stderr);
+  const lines = textResult.stdout.trim().split('\n');
+  assert.strictEqual(lines[0], 'surface\toldVersion\tnewVersion\tresult\tplannedAction');
+  for (const row of report.rows) {
+    const line = lines.find((item) => item.startsWith(`${row.surface}\t`));
+    assert.ok(line, `${row.surface}: missing text row`);
+    assert.ok(line.split('\t')[4], `${row.surface}: missing text action (${line})`);
+  }
+});
+
+test('update --all without dry-run keeps the existing four-column header', () => {
+  const env = setup('non-dry-header');
+  const result = runCli([
+    'update', '--all', '--yes', '--project-root', env.project,
+  ], env);
+  assert.notStrictEqual(result.status, 64, result.stderr);
+  assert.strictEqual(result.stdout.split('\n')[0], 'surface\toldVersion\tnewVersion\tresult');
 });
 
 test('update --all skips an absent surface and continues after a failing surface', () => {
@@ -165,6 +218,7 @@ test('update --all skips an absent surface and continues after a failing surface
   assert.ok(bySurface['codex-sync'], JSON.stringify(report.rows));
   assert.strictEqual(bySurface['codex-sync'].reasonCode, 'INVALID_RECEIPT');
   assert.ok(['BLOCKED', 'FAILED'].includes(bySurface['codex-sync'].result), JSON.stringify(bySurface['codex-sync']));
+  assert.match(bySurface['codex-sync'].action, /^No action/);
   assert.ok(bySurface['agy-plugin'], JSON.stringify(report.rows));
   assert.notStrictEqual(bySurface['agy-plugin'].result, 'BLOCKED', JSON.stringify(bySurface['agy-plugin']));
 });

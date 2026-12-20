@@ -53,9 +53,13 @@ function formatResult(request, result) {
   }
   if (request.action === 'update' && request.all) {
     const rows = Array.isArray(result.rows) ? result.rows : [];
-    process.stdout.write('surface\toldVersion\tnewVersion\tresult\n');
+    process.stdout.write(request.dryRun
+      ? 'surface\toldVersion\tnewVersion\tresult\tplannedAction\n'
+      : 'surface\toldVersion\tnewVersion\tresult\n');
     for (const row of rows) {
-      process.stdout.write(`${row.surface}\t${row.oldVersion || '-'}\t${row.newVersion || '-'}\t${row.result}\n`);
+      const columns = [row.surface, row.oldVersion || '-', row.newVersion || '-', row.result];
+      if (request.dryRun) columns.push(row.action || 'No action');
+      process.stdout.write(`${columns.join('\t')}\n`);
     }
     for (const item of result.hostActions || []) {
       process.stdout.write(`host-owned\t${item.surface}\t${item.action}\n`);
