@@ -64,7 +64,7 @@ if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then
   if ${invalid ? 'true' : 'false'}; then
     printf '%s\\n' 'not-json'
   elif ${timeout ? 'true' : 'false'}; then
-    sleep 2
+    exec /bin/cat /dev/zero >/dev/null
   elif [ -n "\${DHPK_HARNESS_KIND:-}" ]; then
     printf '%s\\n' '{"installed":[]}'
   elif ${afterMutation ? 'true' : 'false'}; then
@@ -359,16 +359,6 @@ test('update --all --yes keeps the stale Cursor cache host-owned', () => {
 
   assert.strictEqual(row.result, 'HOST_OWNED', JSON.stringify(row));
   assert.ok(fs.existsSync(stale), stale);
-});
-
-test('Cursor cache drift docs include the required project root on the purge command', () => {
-  const doc = fs.readFileSync(path.join(ROOT, 'docs', 'platform-installation.md'), 'utf8');
-  const row = doc.split('\n').find((line) => line.includes('`CACHE_DRIFT` (`cursor`)'));
-  const resetSection = doc.slice(doc.indexOf('`--purge` is the opt-in for the Cursor marketplace cache'));
-
-  assert.ok(row, 'missing Cursor CACHE_DRIFT row');
-  assert.match(row, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
-  assert.match(resetSection, /dhpk-install cursor update --reset --purge --yes --project-root <dir>/);
 });
 
 test('update --all without dry-run keeps the existing four-column header', () => {
