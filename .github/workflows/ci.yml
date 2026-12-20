@@ -62,6 +62,10 @@ jobs:
       - uses: ./.github/actions/setup-dhpk-test-env
         if: needs.plan.outputs.mode != 'light'
 
+      - name: Check script types against baseline
+        if: needs.plan.outputs.mode == 'full'
+        run: npm run validate:typecheck
+
       - name: Validate workflow syntax
         if: needs.plan.outputs.mode == 'full'
         uses: reviewdog/action-actionlint@63472f129a96809089d4399247e62e489ab2d3ec # v1.85.1
