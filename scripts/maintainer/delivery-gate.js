@@ -54,6 +54,8 @@ Evidence schema "dhpk.delivery-evidence.v2" (JSON object), every headSha equals 
   retain "dhpk.delivery-evidence.v1" with review.reportPath instead of rounds.
   metadata  {title, bodySha256: 64 hex characters}
   simplificationPass  {headSha, reportPath}, optional below the threshold, required at or above it (v2 only)
+  Journey contract: add a non-empty line with this prefix when deleting or changing existing lines in a
+  suite listed in scripts/maintainer/journeys.json or removing the suite. Additions alone are exempt.
   Simplification Pass: the gate computes git diff --numstat --find-renames <base.sha>...<head> in its own checkout, ignores
   prose and generated-projection paths, and requires simplificationPass when at least one source file (not under tests/)
   remains and the remaining changed lines (tests/ included) total ${SIMPLIFICATION_PASS_MIN_LINES} or more
@@ -305,14 +307,36 @@ function gitInRoot(args) {
 }
 
 // Counts come from this checkout's git objects only; an unreadable diff is never treated as small.
-function diffNumstat(pull, head) {
+function diffNumstat(pull, head, suites) {
   const unavailable = `PR base or head commit is not in this checkout, so the diff size cannot be computed; run: git fetch origin pull/${pull.number}/head`;
   requireGate(/^[a-f0-9]{40}$/.test(pull.base?.sha || ''), unavailable);
   try {
-    gitInRoot(['cat-file', '-e', `${pull.base.sha}^{commit}`]);
-    gitInRoot(['cat-file', '-e', `${head}^{commit}`]);
-    return parseNumstat(gitInRoot(['diff', '--numstat', '-z', '--find-renames', `${pull.base.sha}...${head}`]));
+    // Count a renamed owner suite as removal even when its contents are unchanged.
+    const range = `${pull.base.sha}...${head}`;
+    const args = suites ? ['--no-renames', range, '--', ...suites] : ['--find-renames', range];
+    return parseNumstat(gitInRoot(['diff', '--numstat', '-z', ...args]));
   } catch { throw new Error(unavailable); }
+}
+
+function journeySuites(entries) {
+  requireGate(Array.isArray(entries) && entries.length === 6, 'invalid journeys.json list');
+  return entries.flatMap(entry => {
+    requireGate(nonempty(entry?.id) && nonempty(entry.contract) && nonempty(entry.command) &&
+      nonempty(entry.does_not_prove) && Array.isArray(entry.suites) &&
+      entry.suites.every(file => /^tests\/[\w-]+\.test\.js$/.test(file)) &&
+      (entry.id === 'projection-drift' ? !entry.suites.length : entry.suites.length > 0),
+    'invalid journeys.json entry');
+    return entry.suites;
+  });
+}
+
+function requireJourneyContract(pull, head) {
+  const suites = journeySuites(journeys);
+  const changes = diffNumstat(pull, head, suites);
+  if (changes.some(entry => suites.includes(entry.path) && (entry.deleted || entry.binary))) {
+    requireGate(/^Journey contract:[^\S\r\n]*\S/m.test(pull.body),
+      'Add a non-empty Journey contract: line for changes to existing owner suite lines');
+  }
 }
 
 function requireSimplificationPass(evidence, opts, pull, branch) {
@@ -452,6 +476,7 @@ function requireRecomputedMode(pull, head, artifactMode, name) {
 // The gate's own sources; a checkout behind the base branch would apply old rules silently (#1818).
 const GATE_SOURCES = Object.freeze([
   'scripts/maintainer/delivery-gate.js',
+  'scripts/maintainer/journeys.json',
   'scripts/lib/content-fingerprint.js',
   'scripts/lib/bounded-filesystem.js',
   'scripts/lib/ci-plan.js',
@@ -629,6 +654,7 @@ function validate(opts) {
   requireGate(pull.mergeable === true, 'PR mergeability is unresolved or conflicting');
   requireGate(pull.title === evidence.metadata.title && typeof pull.body === 'string' &&
     sha256Hex(pull.body) === evidence.metadata.bodySha256, 'PR title or body digest differs from metadata evidence');
+  requireJourneyContract(pull, opts['--head']);
   if (!legacy) {
     const issues = closingIssues(pull.body, opts['--repo'], branch);
     requireGate(issues.length > 0,
@@ -691,7 +717,16 @@ function main() {
   console.log(`PASS: merged head ${opts['--head']}; merge commit ${observed.merge_commit_sha}${exemptions}`);
 }
 
-module.exports = { GATE_SOURCES };
+let journeys;
+try {
+  journeys = require('./journeys.json');
+} catch (error) {
+  if (require.main !== module) throw error;
+  console.error(`BLOCKED: journeys.json: ${error.message}`);
+  process.exit(2);
+}
+
+module.exports = { GATE_SOURCES, journeySuites };
 
 if (require.main === module) {
   try { main(); } catch (error) {

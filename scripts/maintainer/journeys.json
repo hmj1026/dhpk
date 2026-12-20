@@ -1,0 +1,67 @@
+[
+  {
+    "id": "install-lifecycle",
+    "contract": "Installers preserve user changes and recover interrupted projection updates.",
+    "command": "node tests/run-all.js tests/dhpk-install-lifecycle.test.js tests/install-codex-skills-uninstall.test.js tests/install-cursor-harness.test.js tests/project-agent-projection-journal-crash.test.js",
+    "suites": [
+      "tests/dhpk-install-lifecycle.test.js",
+      "tests/install-codex-skills-uninstall.test.js",
+      "tests/install-cursor-harness.test.js",
+      "tests/project-agent-projection-journal-crash.test.js"
+    ],
+    "does_not_prove": "Compatibility with every local configuration."
+  },
+  {
+    "id": "projection-drift",
+    "contract": "Regenerating tracked projections leaves no drift.",
+    "command": "npm run gen:fixpoint && npm run check:generated",
+    "suites": [],
+    "does_not_prove": "Runtime behavior of generated files."
+  },
+  {
+    "id": "guard-fail-closed",
+    "contract": "Command guards block prohibited Git and credential operations.",
+    "command": "node tests/run-all.js tests/pre-bash-guard-core.test.js tests/pre-bash-guard-git-and-env.test.js tests/credential-verdict.test.js tests/hook-bypass-git-gate.test.js",
+    "suites": [
+      "tests/pre-bash-guard-core.test.js",
+      "tests/pre-bash-guard-git-and-env.test.js",
+      "tests/credential-verdict.test.js",
+      "tests/hook-bypass-git-gate.test.js"
+    ],
+    "does_not_prove": "Effects beyond the submitted command text."
+  },
+  {
+    "id": "delivery-gate",
+    "contract": "Delivery requires current gate sources, passing briefs and review evidence.",
+    "command": "node tests/run-all.js tests/maintainer-delivery-gate-brief.test.js tests/maintainer-delivery-gate-log-source.test.js tests/maintainer-delivery-gate-review-scope.test.js",
+    "suites": [
+      "tests/maintainer-delivery-gate-brief.test.js",
+      "tests/maintainer-delivery-gate-log-source.test.js",
+      "tests/maintainer-delivery-gate-review-scope.test.js"
+    ],
+    "does_not_prove": "A successful hosted merge."
+  },
+  {
+    "id": "release-rehearsal",
+    "contract": "Release workflows rehearse upgrades and consumer checks with stubbed Host CLIs.",
+    "command": "node tests/run-all.js tests/release-rehearsal-upgrade.test.js tests/consumer-gate-cli.test.js tests/release-workflow.test.js",
+    "suites": [
+      "tests/release-rehearsal-upgrade.test.js",
+      "tests/consumer-gate-cli.test.js",
+      "tests/release-workflow.test.js"
+    ],
+    "does_not_prove": "No real Host install or native discovery is observed."
+  },
+  {
+    "id": "host-discovery",
+    "contract": "Discovery probes distinguish verified Host listings from missing evidence using fixtures.",
+    "command": "node tests/run-all.js tests/consumer-platform-probe.test.js tests/check-codex-discovery.test.js tests/host-skill-listing.test.js tests/cursor-agent-probe.test.js",
+    "suites": [
+      "tests/consumer-platform-probe.test.js",
+      "tests/check-codex-discovery.test.js",
+      "tests/host-skill-listing.test.js",
+      "tests/cursor-agent-probe.test.js"
+    ],
+    "does_not_prove": "No real Host install or native discovery is observed."
+  }
+]
