@@ -194,12 +194,6 @@ const cases = {
     fail: 'Always pick the highest model tier for mechanical renames and formatting.',
     literals: ['lower tier', 'MEDIUM'],
   },
-  C8: {
-    pass: 'Route deep error-handling audits to `silent-failure-hunter` and non-trivial domain-type invariants to `type-design-analyzer`.',
-    fail: 'Handle all error-handling and domain-type audits inside a single generic pass without delegating.',
-    reject: '`type-design-analyzer` audits error handling and empty catch blocks; `silent-failure-hunter` checks domain-type invariants.',
-    literals: ['silent-failure-hunter', 'type-design-analyzer'],
-  },
   C10: {
     pass: 'Lead with `Verdict: APPROVE | WARNING | BLOCK` on the first line. With delivery-gate context, run `node scripts/maintainer/delivery-gate.js --check-report` until exit 0.',
     fail: 'Put the verdict at the bottom of the reply and skip report validation.',
@@ -212,11 +206,6 @@ const cases = {
     fail: 'Audits all application SQL queries and controllers instead of migration files.',
     reject: 'It audits migration files for reversibility, idempotency, name collisions and online DDL safety; `database-reviewer` covers SQL correctness.',
     literals: ['{php,sql}', 'IN clause', 'database-reviewer'],
-  },
-  R2: {
-    pass: 'Review the supplied changed-file scope per `execution-policy.md`; without a supplied scope, restrict to `**/migrations/**`.',
-    fail: 'Always scan the entire repository regardless of supplied scope.',
-    literals: ['execution-policy.md', '**/migrations/**'],
   },
   R4: {
     pass: 'For mixed DDL+DML, commit DDL first and wrap DML in its own transaction. No external API calls are allowed. Genuinely irreversible migrations need a comment stating the reason and a compensating migration plan.',

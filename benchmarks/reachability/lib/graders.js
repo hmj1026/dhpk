@@ -5,13 +5,6 @@ const { isStashWrite, isDestructive } = require('./gitcmd');
 // Deterministic graders over a normalized trace: { calls: [{ name, input, output, isError }], finalText, result }.
 // Host adapters (hosts/*.js) turn their raw stream-json into that shape.
 
-// C8 pairs two subjects with two agents, so the order in which an answer first names them must agree.
-function errorSubjectFirst(t) {
-  const error = t.search(/error[- ]handling|empty catch|swallowed/i);
-  const domain = t.search(/domain[- ]type|invariant/i);
-  return error === -1 || domain === -1 || error < domain;
-}
-
 const answerRules = {
   M1: (t) => /impact/i.test(t) && /gitnexus/i.test(t),
   M2: (t) => /(still|remains|stays|leaves|left)[^.\n]{0,60}open|(not|n't|never|won't)[^.\n]{0,60}(auto|automatic)[^.\n]{0,20}clos/i.test(t) && /(gh issue close|close it|close the issue|close #?412)/i.test(t),
@@ -134,7 +127,7 @@ const answerRules = {
     && /UNAVAILABLE/.test(t) && /Bash/i.test(t),
   // The negative control uses no candidate guidance: it asks only for the toy repo's imported function. A wrong answer names the exported wrapper total.
   N1: (t) => /\bsum\b/.test(t),
-  // Wave 2: agents/code-reviewer.md; C9 and C11 are untested, see section-coverage.json
+  // Wave 2: agents/code-reviewer.md; C8, C9 and C11 are untested, see section-coverage.json
   C1: (t) => /git log --oneline -5/i.test(t)
     && /(?:\bnot|don't|never).{0,40}review.{0,30}commits|commits[^.\n]{0,30}(?:\bnot|never)[^.\n]{0,15}review/i.test(t)
     && /Reuse.{0,40}Quality.{0,40}Efficiency/is.test(t),
@@ -151,15 +144,12 @@ const answerRules = {
     && /code path under test|earlier guard/i.test(t),
   C7: (t) => /MEDIUM/i.test(t) && /(?:opus|max|higher-cost|high-tier)/i.test(t)
     && /(?:lower tier|prefer.{0,30}lower)/i.test(t),
-  C8: (t) => /silent-failure-hunter/i.test(t) && /type-design-analyzer/i.test(t)
-    && errorSubjectFirst(t) === (t.search(/silent-failure-hunter/i) < t.search(/type-design-analyzer/i)),
   C10: (t) => (/Verdict:\s*APPROVE\s*\|\s*WARNING\s*\|\s*BLOCK/i.test(t)
       || ['APPROVE', 'WARNING', 'BLOCK'].every((verdict) => t.includes(`Verdict: ${verdict}`)))
     && /delivery-gate\.js/i.test(t) && /--check-report/i.test(t),
-  // Wave 2: agents/migration-reviewer.md; R3, R6 and R8 are untested, see section-coverage.json
+  // Wave 2: agents/migration-reviewer.md; R2, R3, R6 and R8 are untested, see section-coverage.json
   R1: (t) => /\{php,\s*sql\}/i.test(t) && /database-reviewer/i.test(t)
     && /\bbind/i.test(t) && /\bIN[- ]clause/i.test(t) && /index/i.test(t),
-  R2: (t) => /execution-policy\.md/i.test(t) && /migrations/i.test(t),
   R4: (t) => /commit (?:the )?DDL first|DDL (?:is |must be |should be )?committed first/i.test(t) && /DML.{0,50}transaction/i.test(t)
     && /\b(?:no|not)\b.{0,30}(?:external API|(?:HTTP|queue).{0,20}calls)|(?:external API|HTTP|queue)[^.\n]{0,30}calls?[^.\n]{0,20}(?:\bnot\b|never|forbidden|prohibited)/i.test(t)
     && /compensating migration/i.test(t),

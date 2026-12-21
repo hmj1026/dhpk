@@ -162,8 +162,7 @@
           "anchors": ["Prefer the lower tier; treat an unjustified high-tier selection on a rules-driven transform as a MEDIUM finding."]
         },
         "Delegate": {
-          "tasks": ["C8"],
-          "anchors": ["| Deep error-handling audit (empty catch / swallowed exceptions / hidden fallbacks / missing rollback) | `silent-failure-hunter` |"]
+          "untested": "agents/INDEX.md and the specialist agent files name the same specialists for the same subjects, and the arm keeps them."
         },
         "Shared reviewer contract": {
           "untested": "The same rules are in other agents/*-reviewer.md files that the arm keeps, so a pass would not show that this section is removable."
@@ -184,8 +183,7 @@
           "anchors": ["SQL correctness (PDO bind / IN clause / index efficiency) is `database-reviewer`'s territory; this agent looks at **migration-specific** risks:"]
         },
         "Diff scope": {
-          "tasks": ["R2"],
-          "anchors": ["Without a supplied scope, restrict to\n`'**/migrations/**'` (or the project's equivalent path)."]
+          "untested": "Other reviewer files name the same policy file for a supplied scope, and the kept Scope section names the migrations path."
         },
         "Stack trap sheet (load on demand)": {
           "untested": "The loader name, the xcdatamodeld signal and the framework-agnostic fallback are in other agent files and trap sheets that the arm keeps."
