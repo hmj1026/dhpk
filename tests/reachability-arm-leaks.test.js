@@ -11,7 +11,7 @@ const sectionFile = 'agents/reviewer.md';
 const heading = 'Stack traps';
 const section = { file: sectionFile, heading };
 const coverage = {
-  files: { [sectionFile]: { sections: { [heading]: { tasks: ['C5'] } } } },
+  files: { [sectionFile]: { sections: { [heading]: { tasks: ['C6'] } } } },
 };
 
 function withTree(fn) {
@@ -29,15 +29,15 @@ test('a kept duplicate reports its task, section and file, then clears when the 
     const sectionPath = path.join(tree, sectionFile);
     const duplicatePath = path.join(tree, 'agents/duplicate.md');
     fs.mkdirSync(path.dirname(sectionPath), { recursive: true });
-    fs.writeFileSync(sectionPath, `# Reviewer\n\n## ${heading}\n\n${cases.C5.pass}\n\n## Other\n`);
-    fs.writeFileSync(duplicatePath, cases.C5.pass);
+    fs.writeFileSync(sectionPath, `# Reviewer\n\n## ${heading}\n\n${cases.C6.pass}\n\n## Other\n`);
+    fs.writeFileSync(duplicatePath, cases.C6.pass);
 
     const leaks = findArmLeaks(tree, [section], coverage);
-    assert.deepStrictEqual(leaks, [{ task: 'C5', section: heading, files: ['agents/duplicate.md'] }], message(leaks));
+    assert.deepStrictEqual(leaks, [{ task: 'C6', section: heading, files: ['agents/duplicate.md'] }], message(leaks));
     assert.ok(fs.readFileSync(sectionPath, 'utf8').includes(`## ${heading}`), 'section file must be restored');
-    assert.strictEqual(fs.readFileSync(duplicatePath, 'utf8'), cases.C5.pass, 'kept file must be restored');
+    assert.strictEqual(fs.readFileSync(duplicatePath, 'utf8'), cases.C6.pass, 'kept file must be restored');
 
-    fs.writeFileSync(duplicatePath, 'This file does not answer the C5 task.');
+    fs.writeFileSync(duplicatePath, 'This file does not answer the C6 task.');
     assert.deepStrictEqual(findArmLeaks(tree, [section], coverage), []);
   });
 });
@@ -45,8 +45,8 @@ test('a kept duplicate reports its task, section and file, then clears when the 
 test('a section without maintainer task coverage is skipped', () => {
   withTree((tree) => {
     fs.mkdirSync(path.join(tree, 'agents'), { recursive: true });
-    fs.writeFileSync(path.join(tree, sectionFile), `## ${heading}\n\n${cases.C5.pass}\n`);
-    fs.writeFileSync(path.join(tree, 'agents/duplicate.md'), cases.C5.pass);
+    fs.writeFileSync(path.join(tree, sectionFile), `## ${heading}\n\n${cases.C6.pass}\n`);
+    fs.writeFileSync(path.join(tree, 'agents/duplicate.md'), cases.C6.pass);
     const consumerCoverage = {
       files: { [sectionFile]: { sections: { [heading]: { tasks: ['D1'] } } } },
     };
@@ -57,15 +57,15 @@ test('a section without maintainer task coverage is skipped', () => {
 test('oversized files and symlinks are skipped, while a missing section uses the arm error', () => {
   withTree((tree) => {
     fs.mkdirSync(path.join(tree, 'agents'), { recursive: true });
-    fs.writeFileSync(path.join(tree, sectionFile), `## ${heading}\n\n${cases.C5.pass}\n`);
+    fs.writeFileSync(path.join(tree, sectionFile), `## ${heading}\n\n${cases.C6.pass}\n`);
     const largePath = path.join(tree, 'agents/large.md');
-    fs.writeFileSync(largePath, `${cases.C5.pass}${'x'.repeat(1024 * 1024)}`);
+    fs.writeFileSync(largePath, `${cases.C6.pass}${'x'.repeat(1024 * 1024)}`);
     fs.symlinkSync(largePath, path.join(tree, 'agents/link.md'));
     assert.deepStrictEqual(findArmLeaks(tree, [section], coverage), []);
 
     const missing = { file: 'agents/missing.md', heading };
     const missingCoverage = {
-      files: { [missing.file]: { sections: { [heading]: { tasks: ['C5'] } } } },
+      files: { [missing.file]: { sections: { [heading]: { tasks: ['C6'] } } } },
     };
     assert.throws(() => findArmLeaks(tree, [missing], missingCoverage), /section file is missing from arm tree/);
   });
