@@ -412,7 +412,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "ec430a84f96a9234112bc5a66d76f1e6cb37f502c913417ce1a4750eae6f61d1"
+      "sha256": "479573a818cd818694e86909ba9e037ab6dffd83d810e6b0cb9aa4fe48438da2"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -448,7 +448,7 @@
     },
     {
       "path": "com.anthropic.claude-code/rules/execution-policy.md",
-      "sha256": "248ceda0d022a89ee80f542f5a25157592e69149abe5d7cd3f0db3bb55378b85"
+      "sha256": "5230919359f6bc069e50d5b5047e40cfe294774669de4389bd5b51047c4feef0"
     },
     {
       "path": "com.anthropic.claude-code/rules/model-economics.md",
@@ -1148,7 +1148,7 @@
     },
     {
       "path": "com.cursor/rules/execution-policy.mdc",
-      "sha256": "5acba19467faa96dc4b221f844ec2e62bf631445d8b1b2fb98d0f6621ae71fd3"
+      "sha256": "293e88922fcae89f2c0906d1f57ac07f64215c7b586e0790e2c835e5db3af4b3"
     },
     {
       "path": "com.cursor/rules/model-economics.mdc",
@@ -1524,7 +1524,7 @@
     },
     {
       "path": "skills/flow-drive/SKILL.md",
-      "sha256": "156fa8376f4342f4bb4d92be36d804698111dddac4f0864b41c0da9c88cd3612"
+      "sha256": "91b95f6e06835dba0e61ae8bc9bb17baf08558e16294f7213c02a6bc57840856"
     },
     {
       "path": "skills/flow-drive/references/code-simplify/REFERENCE.md",
@@ -1584,7 +1584,7 @@
     },
     {
       "path": "skills/flow-guide/references/_dependencies/rules/execution-policy.md",
-      "sha256": "248ceda0d022a89ee80f542f5a25157592e69149abe5d7cd3f0db3bb55378b85"
+      "sha256": "5230919359f6bc069e50d5b5047e40cfe294774669de4389bd5b51047c4feef0"
     },
     {
       "path": "skills/flow-guide/references/_dependencies/scripts/lib/flow-handoff-contract.js",
@@ -1648,7 +1648,7 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/execution-policy.md",
-      "sha256": "248ceda0d022a89ee80f542f5a25157592e69149abe5d7cd3f0db3bb55378b85"
+      "sha256": "5230919359f6bc069e50d5b5047e40cfe294774669de4389bd5b51047c4feef0"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/rules/model-economics.md",
@@ -1704,7 +1704,7 @@
     },
     {
       "path": "skills/flow-guide/references/handoff-and-verification.md",
-      "sha256": "7d9084d84cceacfd337a0533fb257214d8f9ac34e0549860d35962e54c187770"
+      "sha256": "65453c64f89086a22606fb5d6af47cb3377d846bacc94e27f0dd70399ea23d98"
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
