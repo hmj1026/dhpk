@@ -518,14 +518,16 @@ the core capabilities used in the project-defined workflow:
 
 Inside the task, Flow Drive dispatches each kind of work to a matching role when
 the Host provides one: broad search to `Explore`, multi-file root-cause
-reasoning to `deep-reasoner`, implementation from a settled spec to
-`fast-worker`, final-diff review to `diff-review`, document review to
-`doc-reviewer`, and live verification to `smoke-tester` or `qa-executor`. A
-missing role is performed inline and marked `inline` in the report. Code changes
-follow a four-stage pipeline: test first (`tdd-workflow`), simplify
-(`code-simplify`), review (`diff-review`), then fix and rerun the tests;
-docs-only and configuration-only tasks skip the first two stages. Dispatch is
-automatic and is not a user-facing selector.
+reasoning to `deep-reasoner`, seam choice / live test setup / separate RED
+ownership to `tdd-guide` (default: RED then fix-spec for GREEN),
+implementation from a settled spec to `fast-worker`, final-diff review to
+`diff-review`, document review to `doc-reviewer`, and live verification to
+`smoke-tester` or `qa-executor`. A missing role is performed inline and marked
+`inline` in the report. Code changes follow a four-stage pipeline: test first
+(`tdd-workflow`; `tdd-guide` when seam/RED needs a separate owner, then
+`fast-worker`), simplify (`code-simplify`), review (`diff-review`), then fix
+and rerun the tests; docs-only and configuration-only tasks skip the first two
+stages. Dispatch is automatic and is not a user-facing selector.
 
 When a confirmed specification is split into two or more tickets (GitHub issues,
 local Markdown tickets, or the numbered sections of an OpenSpec `tasks.md`), one

@@ -34,9 +34,13 @@ the advisory workflow and report hard gating as `UNAVAILABLE`.
 
 ## Invocation boundary
 
-Accept one task input and no execution-selection options. If a user supplies a retired Flow Drive role, backend, Provider, planning, or architecture option as invocation syntax, reject it before any dependent edits, explain that it is unsupported here, and point to [the migration guide](references/migration.md). Ask for one task-only input or a separate help invocation. Do not silently reinterpret a retired option as task text.
+Accept one task input and no execution-selection options. Reject any retired
+Flow Drive option as invocation syntax before dependent edits, explain it is
+unsupported here, and point to [the migration guide](references/migration.md).
+Ask for a task-only input or help. Do not reinterpret retired options as task
+text.
 
-A flag written inside the quoted task, a task file, or the confirmed specification is task content. For example, `/dhpk-lite:flow-drive "Update the documentation example that contains --worker=codex"` is an ordinary documentation task. Read and interpret that content as part of the task; do not treat the embedded flag as a Flow Drive option.
+A flag written inside the quoted task, a task file, or the confirmed specification is task content. Treat embedded flags (e.g. `--worker=codex`) as content, not options.
 
 ## Complete the task
 
@@ -64,8 +68,8 @@ architect role, not decided inside the task.
 | --- | --- |
 | Broad search or reading code, logs, or data before an edit | `Explore` (or the Host's read-only search agent) on a small model; a verifier on a mid-tier model when the result is doubtful |
 | Root cause needing multi-file reasoning | `deep-reasoner` |
-| Test seam unset, live integration or DB setup needed, or RED must be owned separately from production edits | `tdd-guide` (default: RED then worker-ready fix-spec for GREEN; not a substitute for `e2e-runner`) |
-| Production implementation or GREEN from a settled spec, seam, and fix-spec | `fast-worker` |
+| Seam choice, live test setup, or separate RED owner | `tdd-guide` (RED, then fix-spec for GREEN) |
+| Implementation from a settled spec | `fast-worker` |
 | Review of the finished code change | `diff-review` (Standards via `code-reviewer`, Spec against the task) |
 | Document review | `doc-reviewer` |
 | Post-deploy read-only fact gathering (deployed revision, file hashes, read-only DB inventory, server log grep) | `Explore` (or the Host's read-only search agent) on a small model; the brief lists an allowlist of permitted read-only commands, the agent returns facts only, and the PASS/FAIL verdict stays in the main context; not scenario-driven live proof (for setup/trigger/expected-outcome checks use the row below); the allowlist is a brief-level constraint, not tool-enforced, so read-only DB access must come from a read-only account or the bash guard, and when the Host cannot guarantee read-only access the work stays inline in the main context |
@@ -86,11 +90,8 @@ or role is missing, do that step yourself and mark it `inline` in the report.
 
 Code changes pass through these stages in order:
 
-1. **Test first.** Write or update the failing test at the agreed seam, then
-   make it pass. Use `tdd-workflow` in the main context when the seam is
-   settled; dispatch `tdd-guide` when seam choice, runtime setup, or separate
-   RED ownership is needed, then `fast-worker` for production GREEN unless an
-   explicitly authorized minimal GREEN slice stays with `tdd-guide`.
+1. **Test first.** Write a failing test at the agreed seam, then make it pass
+   (`tdd-workflow`; `tdd-guide` for seam/RED ownership, then `fast-worker`).
 2. **Simplification Pass.** Run a behavior-preserving Simplification Pass of the change
    (`code-simplify` when available) and rerun the same tests.
 3. **Review.** Review the final diff along every applicable Review Axis

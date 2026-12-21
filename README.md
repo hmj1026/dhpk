@@ -140,7 +140,7 @@ After installation, daily development follows this 5-step standard workflow (usi
    /dhpk:flow-guide route --go how does the login flow work  # one bounded handoff; code-trace is implicit-eligible
    /dhpk:failure-diagnose login redirect loop                        # root-cause failure evidence
    ```
-2. **Implement Confirmed Work**: Once requirements and boundaries are settled, invoke implementation (or lead test-first via `tdd-workflow`):
+2. **Implement Confirmed Work**: Once requirements and boundaries are settled, invoke implementation (lead test-first via `tdd-workflow`; dispatch `tdd-guide` when seam choice, live test setup, or separate RED ownership is needed, then `fast-worker` for production GREEN):
    ```text
    /dhpk:flow-drive "Fix the receipt total and verify it against the receipt lines."
    /dhpk:flow-drive --help
@@ -171,7 +171,7 @@ route table (`NO_MATCH`). A miss stays deliberate classification. `--go` does no
 task, task-file path, or confirmed specification/change ID and uses the current
 Host and Model. A specification that is split into tickets is one outcome: its
 tickets run in dependency order. Within the task it dispatches each kind of work (search,
-root-cause reasoning, implementation, review, verification) to the matching
+root-cause reasoning, seam/RED test design, implementation, review, verification) to the matching
 role when the Host provides one. It has no user-facing worker, reasoner,
 provider, planner, or architecture selector. Proposal authoring belongs to the external
 `$openspec-propose` skill. See the [OpenSpec authoring handoff](./docs/agent-guidance/openspec-authoring.md)
