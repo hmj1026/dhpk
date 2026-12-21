@@ -483,6 +483,30 @@ claude --plugin-dir ~/projects/dhpk
 
 Marketplace 安裝路徑（`claude plugin install`）會把插件複製到 `~/.claude/plugins/cache/`，所以對原始 repo 的編輯在那裡不會生效，必須 `claude plugin update dhpk@dhpk` 才會更新。
 
+### 測試與驗證
+
+在新的 checkout 或 worktree 中，先安裝一次 markdown lint workspace：
+
+```bash
+npm ci --workspace=tools/markdown-lint --ignore-scripts
+```
+
+常用本機檢查指令（完整規範見 [AGENTS.md](./AGENTS.md) 與 [CI test selection](./docs/maintainer/ci-test-selection.md)）：
+
+```bash
+node tests/<name>.test.js                                                                # 編輯時跑單一測試
+node tests/run-all.js $(node scripts/maintainer/related-tests.js --base origin/develop)  # 啟發式相關測試
+npm run validate                                                                         # 政策、schema、markdown 與連結檢查
+DHPK_TEST_JOBS=2 npm test                                                                # 本機全套測試
+npm run gen:fixpoint && npm run check:generated                                          # 修改 canonical 來源（skills、agents、rules、modules、manifests）後必跑
+node scripts/ci/validate-changelog-fragments.js                                          # 檢查 changelog.d/ fragment 或 .none 標記
+```
+
+### Benchmarks
+
+- [Reachability benchmark](./benchmarks/reachability/README.md) — 跨 Host 可達性基準測試與 section coverage anchors（`section-coverage.json`，由 `tests/reachability-sections.test.js` 驗證）。
+- [Worker context benchmark](./docs/worker-context-benchmark.md) — context budget 與效率量測（`npm run test:research-budgets`）。
+
 ## 安全
 
 漏洞請私下回報，不要開公開 issue。支援版本、回報管道與回應時程見[安全政策](./SECURITY.zh-TW.md)。
