@@ -54,5 +54,17 @@
   "R1": ["agents/migration-reviewer.md"],
   "R4": ["agents/migration-reviewer.md"],
   "R5": ["agents/migration-reviewer.md"],
-  "R7": ["agents/migration-reviewer.md"]
+  "R7": ["agents/migration-reviewer.md"],
+  "X1": ["skills/react/references/18.md"],
+  "X2": ["skills/react/references/18.md"],
+  "X3": ["skills/react/references/18.md"],
+  "X4": ["skills/react/references/19.md"],
+  "X5": ["skills/react/references/19.md"],
+  "X6": ["skills/react/references/19.md"],
+  "X7": ["skills/nextjs/references/15.5.md"],
+  "X8": ["skills/nextjs/references/15.5.md"],
+  "X9": ["skills/nextjs/references/15.5.md"],
+  "X10": ["skills/nextjs/references/16.md"],
+  "X11": ["skills/nextjs/references/16.md"],
+  "X12": ["skills/nextjs/references/16.md"]
 }

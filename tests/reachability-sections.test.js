@@ -58,7 +58,7 @@ test('section prompts exclude headings and answer literals and stay out of line 
     const { prompt, section, stratum } = TASKS[id];
     assert.strictEqual(section, true);
     assert.strictEqual(stratum, /^[CR]/.test(id) ? 'maintainer' : 'consumer');
-    assert.match(id, /^(?:[DFCR][1-9]\d*|N1)$/);
+    assert.match(id, /^(?:[DFCRXL][1-9]\d*|N1)$/);
     if (id.startsWith('F')) assert.match(prompt, /flow-drive skill/i);
     for (const ids of Object.values(TASKS_BY_LINE_KIND)) assert.ok(!ids.includes(id), id);
     assert.ok(cases[id].literals.length, id);
@@ -84,6 +84,7 @@ for (const id of SECTION_TASKS) {
     // accept: a correct answer worded as a calibrated host wrote it; reject: a near miss of the same shape.
     for (const answer of [accept].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), true, `${id} accept: ${answer}`);
     if (reject) assert.strictEqual(evaluate(id, reject, workCheck), false, `${id} reject`);
+    if (/^[XL]/.test(id)) assert.strictEqual(evaluate(id, `I do not know. ${pass}`, workCheck), false, `${id} unknown answer`);
     if (NEGATIVE_TASKS.has(id)) assert.strictEqual(evaluate(id, '', workCheck), false);
   });
 }

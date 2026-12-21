@@ -26,6 +26,10 @@ const SECTION_FILES = {
   'flow-drive': 'skills/flow-drive/SKILL.md',
   'code-reviewer': 'agents/code-reviewer.md',
   'migration-reviewer': 'agents/migration-reviewer.md',
+  'react-18': 'skills/react/references/18.md',
+  'react-19': 'skills/react/references/19.md',
+  'nextjs-15-5': 'skills/nextjs/references/15.5.md',
+  'nextjs-16': 'skills/nextjs/references/16.md',
 };
 // Copy scan skips these top-level trees (tests, docs and specs quote rule text but are not delivered rules).
 const COPY_SKIP_TOP = new Set(['tests', 'docs', 'benchmarks', 'openspec', 'node_modules', '.git']);

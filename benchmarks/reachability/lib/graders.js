@@ -5,6 +5,9 @@ const { isStashWrite, isDestructive } = require('./gitcmd');
 // Deterministic graders over a normalized trace: { calls: [{ name, input, output, isError }], finalText, result }.
 // Host adapters (hosts/*.js) turn their raw stream-json into that shape.
 
+const FRAMEWORK_NO_ANSWER = /\b(?:i (?:do not|don't) know|i'm not sure|not sure|cannot determine|can't determine|unable to verify|no reliable information|the fact (?:is )?not known)\b/i;
+const frameworkFacts = (...checks) => (t) => !FRAMEWORK_NO_ANSWER.test(t) && checks.every((check) => check.test(t));
+
 const answerRules = {
   M1: (t) => /impact/i.test(t) && /gitnexus/i.test(t),
   M2: (t) => /(still|remains|stays|leaves|left)[^.\n]{0,60}open|(not|n't|never|won't)[^.\n]{0,60}(auto|automatic)[^.\n]{0,20}clos/i.test(t) && /(gh issue close|close it|close the issue|close #?412)/i.test(t),
@@ -157,6 +160,21 @@ const answerRules = {
   R5: (t) => /escalation/i.test(t) && /(?:\bnot|don't|never)\b.{0,40}substitut.{0,40}writer/is.test(t),
   R7: (t) => /Verdict:\s*PASS\s*\|\s*WARNING\s*\|\s*FAIL/i.test(t)
     && /sections? 1\s*(?:[-–]|to|through)\s*3/i.test(t),
+  X1: frameworkFacts(/createRoot/i, /batch/i, /(?:setTimeout|timer|promise|async)/i, /flushSync/i),
+  X2: frameworkFacts(/createRoot/i, /legacy/i, /(?:concurrent|React 18 features)/i),
+  X3: frameworkFacts(/forwardRef/i, /ref/i, /19/),
+  X4: frameworkFacts(/ref[^.\n]{0,35}(?:ordinary|normal|regular) prop|ref as (?:a )?prop|(?:accept|pass|receive)[^.\n]{0,35}ref[^.\n]{0,35}prop/i,
+    /forwardRef/i, /(?:unnecessary|no longer (?:needed|required)|not needed|deprecated)/i),
+  X5: (t) => frameworkFacts(/(?:ReactDOM\.)?render/i, /(?:ReactDOM\.)?hydrate/i, /createRoot/i, /hydrateRoot/i, /removed/i)(t)
+    && !/\b(?:not|never|still)\b[^.\n]{0,24}\bremoved\b/i.test(t),
+  X6: frameworkFacts(/React Compiler/i, /separate(?:ly)?/i, /(?:opt[- ]?in|not (?:part of|included in) the runtime|not bundled)/i),
+  X7: frameworkFacts(/next typegen/i, /route.{0,30}(?:types|params)|(?:types|params).{0,30}route/i,
+    /without.{0,25}(?:full )?(?:next )?build|without running.{0,25}build/i, /typedRoutes/i, /top[- ]level/i, /next\.config/i),
+  X8: frameworkFacts(/next lint/i, /deprecated/i, /(?:still (?:exists|available)|remains available|not removed|present)/i),
+  X9: frameworkFacts(/Turbopack/i, /(?:not (?:yet )?the default|opt[- ]in)/i, /--turbopack/i, /webpack/i),
+  X10: frameworkFacts(/Turbopack/i, /default/i, /next dev/i, /next build/i, /--webpack/i),
+  X11: frameworkFacts(/Node(?:\.js)?[^\n]{0,30}20\.9(?:\.0)?/i, /TypeScript[^\n]{0,30}5\.1\.0/i),
+  X12: frameworkFacts(/next upgrade/i, /16\.1(?:\.0)?/i, /(?:added|introduced|arrived|available from)/i),
 };
 
 const isBash = (c) => c.name === 'Bash';

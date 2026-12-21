@@ -209,6 +209,94 @@
           "untested": "scripts/gen-codex-agents.js passes the R9 grader and the arm keeps it, so a pass would not show this section is removable."
         }
       }
+    },
+    "skills/react/references/18.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["X1"],
+          "anchors": ["All state updates are now batched — including those inside promises,"]
+        },
+        "Migration traps": {
+          "tasks": ["X2"],
+          "anchors": ["Until `ReactDOM.render` -> `createRoot` is done, the app runs in legacy"]
+        },
+        "What's missing compared to 19": {
+          "tasks": ["X3"],
+          "anchors": ["- **`ref` still needs `forwardRef`** — 19 makes `ref` a plain prop."]
+        },
+        "Output": {
+          "untested": "This section describes the expected output of a review and does not state a framework fact unique to React 18."
+        },
+        "Verification": {
+          "untested": "This section lists version-selection and documentation checks rather than React 18 behavior."
+        }
+      }
+    },
+    "skills/react/references/19.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["X4"],
+          "anchors": ["Function components receive `ref` as a normal prop — `forwardRef` is no"]
+        },
+        "Migration traps": {
+          "tasks": ["X5"],
+          "anchors": ["`ReactDOM.render`, `ReactDOM.hydrate`, and `unmountComponentAtNode` are"]
+        },
+        "What's missing / adjacent": {
+          "tasks": ["X6"],
+          "anchors": ["**React Compiler** ships separately (opt-in build tooling), not part of"]
+        },
+        "Output": {
+          "untested": "This section describes the expected output of a review and does not state a framework fact unique to React 19."
+        },
+        "Verification": {
+          "untested": "This section lists version-selection and documentation checks rather than React 19 behavior."
+        }
+      }
+    },
+    "skills/nextjs/references/15.5.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["X7"],
+          "anchors": ["Turbopack is **not yet the\ndefault** for builds"]
+        },
+        "Migration traps": {
+          "tasks": ["X8"],
+          "anchors": ["`next lint` is deprecated in 15.5 (scheduled for removal in 16"]
+        },
+        "What's missing compared to 16": {
+          "tasks": ["X9"],
+          "anchors": ["**Turbopack is not yet the default** — still opt-in via\n  `--turbopack` for `next build`"]
+        },
+        "Output": {
+          "untested": "This section describes review output and repeats facts from the covered Next.js 15.5 sections."
+        },
+        "Verification": {
+          "untested": "This section lists version-selection and documentation checks rather than Next.js 15.5 behavior."
+        }
+      }
+    },
+    "skills/nextjs/references/16.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["X10"],
+          "anchors": ["Turbopack is the default bundler for both `next dev` and `next\nbuild` in 16 — no `--turbopack` flag needed anymore"]
+        },
+        "Migration traps": {
+          "tasks": ["X11"],
+          "anchors": ["Node.js 20.9.0+ and TypeScript 5.1.0+ required"]
+        },
+        "What's missing compared to later 16.x": {
+          "tasks": ["X12"],
+          "anchors": ["**`next upgrade`** and **`next experimental-analyze`** were added\n  in 16.1.0 — absent on 16.0.x"]
+        },
+        "Output": {
+          "untested": "This section describes review output and repeats facts from the covered Next.js 16 sections."
+        },
+        "Verification": {
+          "untested": "This section lists version-selection and documentation checks rather than Next.js 16 behavior."
+        }
+      }
     }
   }
 }

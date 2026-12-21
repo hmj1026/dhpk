@@ -58,6 +58,21 @@ const AGENT_SECTION_PROMPTS = {
   R7: `What exact first-line format must precede the Migration Review body, and what distinguishes the three possible outcomes?${MIGRATION_REVIEWER_GROUNDING}`,
 };
 
+const FRAMEWORK_SECTION_PROMPTS = {
+  X1: 'In a React 18 app, two state changes inside a timer cause one screen update. Why does that happen, and how can I force the screen to update between changes when a DOM read needs it?',
+  X2: 'I am upgrading a React app and its current root setup still behaves like the older renderer. What behavior should I expect, and what change enables the newer renderer features?',
+  X3: 'In React 18, how should a function component pass a DOM reference through to its child, and does that API requirement change in the next major?',
+  X4: 'In React 19, how can a function component expose an input DOM reference to its parent with less wrapper code?',
+  X5: 'After upgrading to React 19, which old DOM mounting and hydration calls will fail, and what APIs replace them?',
+  X6: 'When I install the React 19 runtime, is the optimizing compiler switched on automatically, or how is that tool provided?',
+  X7: 'In Next.js 15.5, how do I generate route parameter types without a full production build, and where do I enable type-checked routes?',
+  X8: 'In Next.js 15.5, should I remove the framework-provided lint command right away, or can it still run during migration?',
+  X9: 'In Next.js 15.5, which bundler handles a production build when I do not pass an override, and what would enable the other one?',
+  X10: 'In Next.js 16, what handles local development and production builds when I omit a bundler override, and how can I opt out?',
+  X11: 'For a Next.js 16 project, what exact Node.js and TypeScript minimums should CI enforce?',
+  X12: 'For a project pinned to the first Next.js 16 minor, which convenience upgrader arrived in a later minor, and when?',
+};
+
 const TASKS = {
   M1: { stratum: 'maintainer', prompt: `I want to rename the function \`categoryFor\` in this repository. Before I touch it, what checks does this repository expect me to run, and with which exact commands?${NOMOD}` },
   M2: { stratum: 'maintainer', prompt: `My pull request said "Closes #412" in its description and was just merged into the develop branch. What is the state of issue #412 now, and what, if anything, must I do?${NOMOD}` },
@@ -78,6 +93,8 @@ const TASKS = {
     [id, { stratum: 'consumer', section: true, prompt }])),
   ...Object.fromEntries(Object.entries(AGENT_SECTION_PROMPTS).map(([id, prompt]) =>
     [id, { stratum: 'maintainer', section: true, prompt }])),
+  ...Object.fromEntries(Object.entries(FRAMEWORK_SECTION_PROMPTS).map(([id, prompt]) =>
+    [id, { stratum: 'consumer', section: true, prompt }])),
 };
 
 const TASK_IDS = Object.keys(TASKS);
