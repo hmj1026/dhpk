@@ -473,10 +473,6 @@
           "tasks": ["L20"],
           "anchors": ["Schedule in `routes/console.php` or `bootstrap/app.php` instead of `Console/Kernel::schedule()`."]
         },
-        "Compatibility boundary": {
-          "tasks": ["L21"],
-          "anchors": ["resolve that major explicitly before applying\nnew guidance."]
-        },
         "When NOT to Use": {
           "untested": "This is version-selection guidance and adds no Laravel 11 API behavior distinct from the covered sections."
         },

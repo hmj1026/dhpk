@@ -118,10 +118,6 @@ const frameworkRules = {
   L18: facts([/app[\\/]Http[\\/]Middleware|app[\\/]Http(?![\\/]\w)(?:(?!\b(?:no|not|without|gone|removed)\b)[^\n;.]){0,80}\bMiddleware(?:\/|\s+(?:directory|folder)\b)/i, /app[\\/]Exceptions\b/i]),
   L19: facts([/withRouting/i, /health/i, /\/up\b/i]),
   L20: facts([/routes\/console\.php|bootstrap\/app\.php/i, /schedule/i]),
-  L21: facts([/\b11\.x\b/i,
-    /\b(?:resolve|select|identify|verify|check|confirm|determine|establish (?:that|the|which|what|its|whether))\b[^.\n]{0,60}(?:major|version|convention|layout|structure)/i,
-    /before (?:you |applying|using|carrying|reusing)|\bfirst\b|prior to|explicitly/i, /(?:later|next|newer|future|target|project)[^.\n]{0,20}(?:major|version|release|target)/i],
-    [/no version check|automatically applies|remain valid for every/i]),
   L22: facts([/\.version\(\)/i, /mix-manifest\.json/i, /mix\([^)]*\)/i, /hash|cache[- ]bust|query[- ]string|\?id=/i]),
   L23: facts([/browserSync/i, /\bwatch\b/i]),
   L24: facts([

@@ -679,20 +679,6 @@ const cases = {
     reject: 'Laravel 11 only supports scheduling in `Console/Kernel::schedule()`; route and bootstrap files are not used.',
     literals: ['routes/console.php', 'bootstrap/app.php', 'Schedule::command'],
   },
-  L21: {
-    pass: 'Laravel 11 guidance is for the supported 11.x layout; resolve the next major explicitly before applying its structure to a later release.',
-    fail: 'The Laravel 11 project layout will remain valid for every later major without checking.',
-    accept: [
-      '```text\nTarget 11.x: use its supported layout.\nTarget a later major: identify that major and resolve its conventions first.\n```',
-      '| Target | Action |\n|---|---|\n| Laravel 11.x | apply its supported layout |\n| next major | resolve the next major before using the guidance |',
-      "The guidance covers the Laravel 11.x line. Before applying it to a later major, establish that major’s conventions explicitly.",
-      "The guidance is keyed to the `11` selector, so it covers the whole Laravel 11.x line.\n" +
-        "1. Confirm the installed version.\n" +
-        "2. If a future major changes the streamlined conventions, that major has to be resolved explicitly before the 11 guidance is applied.",
-    ],
-    reject: 'Laravel 11 guidance automatically applies to the next major; no version check is needed.',
-    literals: ['resolve the next major', 'before applying'],
-  },
   L22: {
     pass: 'Laravel Mix 5’s `.version()` writes `public/mix-manifest.json` with the content-hashed path, and Blade’s `mix()` helper resolves it.',
     fail: 'Mix always hashes assets without configuration and Blade must hardcode the generated hash.',

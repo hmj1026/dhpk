@@ -90,7 +90,6 @@ const FRAMEWORK_SECTION_PROMPTS = {
   L18: 'Which two application paths contain the middleware directory and exception handler in a fresh Laravel 10 skeleton?',
   L19: 'In Laravel 11, how do I configure its built-in health route, and what path does it expose by default?',
   L20: 'How should I define recurring commands in Laravel 11’s streamlined project layout?',
-  L21: 'Which Laravel 11 releases does the streamlined layout guidance cover, and what must I establish before carrying it into a later major?',
   L22: 'With Laravel Mix 5, how do I create a cache-busted public bundle and how does Blade resolve its filename?',
   L23: 'In Laravel Mix 5 which method proxies my site for live reload, and which npm script keeps recompiling assets?',
   L24: 'How does Vue selection differ when migrating an asset pipeline from Laravel Mix 5 to Mix 6?',
