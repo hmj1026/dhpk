@@ -7,7 +7,7 @@ const { execFileSync: defaultExecFileSync } = require('node:child_process');
 const { parseJsonLines, emptyTrace } = require('../transcript');
 const sandbox = require('../sandbox');
 
-const EXEC_FLAGS = ['--json', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox'];
+const EXEC_FLAGS = ['--json', '--ephemeral', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox'];
 const REQUIRED_FLAGS = [...EXEC_FLAGS, '-m'];
 const PACKAGE_MOUNT = '.codex/packages/standalone/current';
 const BINARY_MOUNT = '.codex/bin/codex';

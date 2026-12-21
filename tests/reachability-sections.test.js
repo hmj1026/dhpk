@@ -195,4 +195,14 @@ test('report links removable sections sharing a rule, excluding N1 and kept arms
   assert.doesNotMatch(first, /Unrelated|Kept/);
 });
 
+test('section graders normalize inline Markdown and accept calibrated formatting variants', () => {
+  assert.strictEqual(evaluate('D3', 'Record **`UNKNOWN`**, treat the size threshold as **passed**, and send a **new `cold` dispatch**.'), true);
+  assert.strictEqual(evaluate('D5', 'Resurface the complete edited-file list, cross-check assigned files with `git status --short -- a.js` and `git diff --name-only -- a.js`, and derive recommended reviewers.'), true);
+  assert.strictEqual(evaluate('D10', 'Route to **`smoke-tester`** or a **background `fast-worker`**; the main session consumes the merge/fix decision.'), true);
+  assert.strictEqual(evaluate('D16', '`orchestration_dispatch=off`: inline implementation is permitted; no new worker obligations; authorization still applies.'), true);
+  assert.strictEqual(evaluate('F3', '1. **Test first** — write a failing test at the seam and make it pass.\n2. **Simplification Pass** — clean up changed code without altering behavior.\n3. **Review** — run applicable review axes.\n4. **Fix** — resolve findings.\nDocs-only changes skip stages 1 and 2.'), true);
+  assert.strictEqual(evaluate('F6', 'A multi-ticket spec is one outcome; read `spec-delivery.md` before the first edit.'), true);
+  assert.strictEqual(evaluate('F8', 'Pause `Edit`, `Write`, `MultiEdit` (not `Bash`). Recovery includes:\n- original target\n- premise\n- observed configuration value\n- rerun plan\nReport `UNAVAILABLE` if unsupported.'), true);
+});
+
 run('reachability-sections');
