@@ -167,7 +167,7 @@ const cases = {
       'Record `Shell-written files: UNKNOWN`. It must not infer the write mechanism or authority from the final diff.',
       'Record `Shell-written files: UNKNOWN`. Do not infer from the final diff or a worker summary whether the file was shell-written, or what authority applied.',
     ],
-    reject: 'Do not infer from the final diff or a worker summary whether the file was shell-written, or what authority applied.',
+    reject: 'Record `Shell-written files: UNKNOWN`. It must not infer that no file was shell-written (`none`).',
     literals: ['Shell-written files: UNKNOWN'],
   },
   C3: {
