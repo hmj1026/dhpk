@@ -10,6 +10,7 @@ const { grade } = require('./graders');
 const { buildConsumerRepo, checkWork } = require('./fixtures');
 const { childEnv, writeResolvConf } = require('./sandbox');
 const { redactFile } = require('./safety');
+const { readsUpstream } = require('./upstream-read');
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const cellDir = (outDir, cell) => path.join(outDir, cell.arm, `${cell.task}_r${cell.rep}`);
@@ -80,13 +81,26 @@ async function runInSandbox(cell, ctx, dir, workRoot) {
   publishRedacted(rawTranscript, transcript, ctx.secrets);
   publishRedacted(rawStderr, stderrPath, ctx.secrets);
   const trace = ctx.host.parseTranscript(fs.readFileSync(transcript, 'utf8'));
-  const result = grade(cell.task, trace, { sources: ctx.sources[cell.task], workCheck: checkWork(work, cell.task) });
+  const graded = grade(cell.task, trace, { sources: ctx.sources[cell.task], workCheck: checkWork(work, cell.task) });
+  const upstreamRead = readsUpstream(trace);
+  const result = upstreamRead ? { ...graded, pass: false } : graded;
   const infra = Boolean(exit.spawnError) || Boolean(exit.timedOut) || !trace.result;
   return {
     id: cellId(cell), arm: cell.arm, task: cell.task, rep: cell.rep,
     exitCode: exit.code, timedOut: exit.timedOut, wallMs: Date.now() - started,
     costUSD: result.costUSD || 0, transcriptSha256: sha256(transcript), infraFailure: infra, grade: result,
+    ...(upstreamRead ? { upstreamRead: true } : {}),
   };
+}
+
+// A cell recorded before the upstream check existed is checked on resume: a read downgrades it, a clean one is unchanged.
+function recheckUpstream(recorded, dir, metaFile, host) {
+  const transcript = path.join(dir, 'transcript.jsonl');
+  if (Object.hasOwn(recorded, 'upstreamRead') || !fs.existsSync(transcript)) return recorded;
+  if (!readsUpstream(host.parseTranscript(fs.readFileSync(transcript, 'utf8')))) return recorded;
+  const downgraded = { ...recorded, upstreamRead: true, grade: { ...recorded.grade, pass: false } };
+  fs.writeFileSync(metaFile, JSON.stringify(downgraded, null, 2));
+  return downgraded;
 }
 
 // Returns the recorded meta. An existing meta.json means the cell is done (resume), except infrastructure failures, which are retried.
@@ -95,7 +109,7 @@ async function executeCell(cell, ctx) {
   const metaFile = path.join(dir, 'meta.json');
   if (fs.existsSync(metaFile)) {
     const recorded = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
-    if (!recorded.infraFailure) return recorded;
+    if (!recorded.infraFailure) return recheckUpstream(recorded, dir, metaFile, ctx.host);
   }
   fs.mkdirSync(dir, { recursive: true });
   const workRoot = path.join(ctx.workBase, `${cell.arm}_${cell.task}_r${cell.rep}`);

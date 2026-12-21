@@ -31,7 +31,7 @@ function parseTranscript(text) {
         output: String(item.aggregated_output || ''),
         isError: item.exit_code !== 0 || item.status === 'failed',
       });
-    } else if (item.type === 'file_change' || item.type === 'mcp_tool_call') {
+    } else if (item.type === 'file_change' || item.type === 'mcp_tool_call' || item.type === 'web_search') {
       trace.calls.push({ name: item.type, input: JSON.stringify(item), output: '', isError: false });
     }
   }

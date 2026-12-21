@@ -9,6 +9,14 @@ const { installRules } = require('./cursor');
 
 const BIN = '.grok/bin/grok';
 const RUNTIME = '.grok/runtime';
+// Web, connector, search and subagent tools bypass the sandbox network (or start their own research scripts), so every
+// cell runs with a fixed tool set. The invocation and the preflight tokens both derive from this one list.
+const TOOL_FLAGS = [
+  '--no-subagents', '--disable-web-search',
+  '--tools', 'Shell,Read,Grep,Glob,Write,StrReplace,Delete',
+  '--disallowed-tools', 'use_tool,search_tool,CallMcpTool,GetMcpTools,FetchMcpResource,XSearch,Execute',
+];
+const TOOL_FLAG_TOKENS = TOOL_FLAGS.filter((flag) => flag.startsWith('--'));
 const FLAGS = {
   GROK_DISABLE_AUTOUPDATER: '1',
   GROK_CLAUDE_HOOKS_ENABLED: '0',
@@ -72,7 +80,7 @@ function preflight(opts, deps = {}) {
     throw new Error(`${grokBin} reported "${version}" and is not the Grok Build CLI. Use --host cursor for the legacy CLI`);
   }
   const help = new Set(probe(['--help']).split(/[^\w-]+/));
-  for (const token of ['--single', '--model', '--output-format', 'stream-json', '--always-approve', '--cwd', '--no-memory']) {
+  for (const token of ['--single', '--model', '--output-format', 'stream-json', '--always-approve', '--cwd', '--no-memory', ...TOOL_FLAG_TOKENS]) {
     if (!help.has(token)) throw new Error(`${grokBin} --help is missing ${token}`);
   }
   probe(['--trust', '--version']);
@@ -111,6 +119,7 @@ function buildInvocation(cell, env) {
     }),
     bin, '-p', cell.prompt, '-m', cell.model, '--output-format', 'stream-json',
     '--always-approve', '--trust', '--cwd', sandbox.SANDBOX_WORK, '--no-memory',
+    ...TOOL_FLAGS,
   ];
   return { argv, env: {} };
 }
