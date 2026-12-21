@@ -37,23 +37,12 @@ function sectionTargets(section, files) {
 function snapshotFiles(tree, targets) {
   return targets.map((relative) => {
     const full = path.join(tree, relative);
-    const stat = fs.lstatSync(full);
-    return {
-      full,
-      content: fs.readFileSync(full),
-      mode: stat.mode & 0o7777,
-      atime: stat.atime,
-      mtime: stat.mtime,
-    };
+    return { full, content: fs.readFileSync(full) };
   });
 }
 
 function restoreFiles(snapshots) {
-  for (const snapshot of snapshots) {
-    fs.writeFileSync(snapshot.full, snapshot.content);
-    fs.chmodSync(snapshot.full, snapshot.mode);
-    fs.utimesSync(snapshot.full, snapshot.atime, snapshot.mtime);
-  }
+  for (const { full, content } of snapshots) fs.writeFileSync(full, content);
 }
 
 function findArmLeaks(tree, sections, coverage) {
@@ -69,8 +58,7 @@ function findArmLeaks(tree, sections, coverage) {
       removeSection(tree, section);
       for (const relative of files) {
         const full = path.join(tree, relative);
-        const stat = fs.lstatSync(full);
-        if (!stat.isFile() || stat.size > MAX_FILE_BYTES) continue;
+        if (fs.statSync(full).size > MAX_FILE_BYTES) continue;
         const text = fs.readFileSync(full, 'utf8');
         for (const task of tasks) {
           if (grade(task, { calls: [], finalText: text, result: { isError: false } }).pass) {
