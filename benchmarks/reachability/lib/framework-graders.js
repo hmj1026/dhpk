@@ -22,9 +22,6 @@ const facts = (need, wrong = []) => (answer) =>
 const labelledSamples = (rule) => (answer) =>
   rule(answer.replace(/^([ \t]*(?:(?:\/\/|#|\*|-|>|\d+[.)])[ \t]*)*(?:before|previously|older|old|deprecated)\b(?![^\n]*\b(?:set|add|use|enable|put|run|change)\b)[^\n]*)\n+(?=\s*experimental\s*:)/gim, '$1 '));
 
-// a leading "Yes" joins the sentence after it, so the sentence that explains the Yes is the clause its except words apply to.
-const yesLead = (rule) => (answer) => rule(answer.replace(/^(\W*yes)\W+(?=\S)/i, '$1, '));
-
 // a ... b with no stop word between them, so each half of a comparison is matched to its own side.
 const upTo = (a, b, stop, span = 120) => `${a}(?:(?!${stop})[\\s\\S]){0,${span}}(?:${b})`;
 const either = (...patterns) => new RegExp(patterns.join('|'), 'i');
@@ -54,9 +51,9 @@ const frameworkRules = {
   X2: facts([/strict ?mode[\s\S]{0,400}(?:twice|double|remount|extra|again)/i, /effects?/i,
     new RegExp(`clean(?:s|ed|ing)?[- ]?up[^\\n]{0,120}(?:missing|incomplete|forgot|bug|issue|leak|surface|reveal|expos)|(?:missing|incomplete|forgot\\w*|bug|issue|leak|surfac|reveal|expos)[^\\n]{0,120}clean(?:s|ed|ing)?[- ]?up|clean(?:s|ed|ing)?[- ]?up${SAME_PARAGRAPH}(?:${CLEANUP_FAULT})|(?:${CLEANUP_FAULT})${SAME_PARAGRAPH}clean(?:s|ed|ing)?[- ]?up`, 'i')],
   [/only in production/i, [/(?:does not|doesn't|never) (?:touch|affect|re-?run|remount)s? (?:its |the |their |any )?(?:effects?|components?)/i, /\bproduction\b/i]]),
-  X3: yesLead(facts([/Helmet|next\/head|(?:head|metadata).{0,60}(?:library|helper|manager)|document\.title/i,
+  X3: facts([/Helmet|next\/head|(?:head|metadata).{0,60}(?:library|helper|manager)|document\.title/i,
     /(?:\bno\b|\bnot\b|n't\b|cannot)[^\n]{0,120}(?:hoist|place|move|put|support|native|React 18)/i],
-  [[/^\W*yes\b/i, /(?:\bnot\b|n't\b|cannot|never)\s+(?:\w+\s+){0,2}(?:hoist|move|place|put)/i], [/18.{0,30}(?<!cannot )(?:natively|automatically) hoists?/i, NEGATED], /only needed (?:on|in) React 19/i])),
+  [/^\W*yes\b/i, [/18.{0,30}(?<!cannot )(?:natively|automatically) hoists?/i, NEGATED], /only needed (?:on|in) React 19/i]),
   X4: facts([/<[A-Z]\w*\s+value\s*=|(?:render|use) the context (?:itself|object) directly/i],
     [[/<[A-Z]\w*(?:\s+value[^>]*)?>[^.\n]{0,30}(?:not supported|unsupported|invalid)/i, /18|earlier|before|previous|prior|older/i]]),
   X5: facts([/\brender\b[\s\S]{0,300}createRoot|createRoot[\s\S]{0,300}\brender\b/i,
@@ -102,7 +99,7 @@ const frameworkRules = {
   L13: facts([/TransportInterface/]),
   L14: facts([/getSymfonyMessage/, /getSwiftMessage/],
     [/getSwiftMessage.{0,60}(?:\b(?:no|nothing|not|never)\b|n't\b).{0,24}\b(?:change|replace|update)\b/i,
-      /getSymfonyMessage[^.\n]{0,30}(?:renamed to|replaced by|became|→|->)[^.\n]{0,10}getSwiftMessage/i, [/(?:use|call|keep)[^.\n]{0,20}getSwiftMessage/i, /\bif\b.{0,40}\bcall(?:s|ing)? getSwiftMessage.{0,120}\b(?:change|replace|update|swap|switch|missing[- ]method|(?<!\bno )errors?)\b|instead of|rather than|\bnot\b|n't\b|earlier|before|previous|Laravel 8/i]]),
+      /getSymfonyMessage[^.\n]{0,30}(?:renamed to|replaced by|became|→|->)[^.\n]{0,10}getSwiftMessage/i, [/(?:use|call|keep)[^.\n]{0,20}getSwiftMessage/i, /\bif\b.{0,40}\bcall(?:ing)? getSwiftMessage.{0,50}\b(?:change|replace|update)|\bif\b(?![^\n]*\b(?:keeps? working|works? fine|(?:continues?|continued) to work|still works?)\b).{0,40}\bcalls? getSwiftMessage.{0,120}\b(?:swap|switch|change|replace|update)\w*\s+(?:over\s+)?to getSymfonyMessage|instead of|rather than|\bnot\b|n't\b|earlier|before|previous|Laravel 8/i]]),
   L16: facts([/Process::run/, /Process::fake/]),
   L17: facts([new RegExp(`predis[^\\n]{0,40}${PREDIS_2}|${PREDIS_2}[^.\\n]{0,30}predis`, 'i'),
     /phpredis|extension/i, /\bno\b|\bnot\b|n't\b|unaffected|only (?:matters|applies|affects)/i],
