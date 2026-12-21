@@ -265,6 +265,21 @@ function normalizePathSafe(candidate) {
   }
 }
 
+function compareStableVersions(left, right) {
+  const parse = (version) => {
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) return null;
+    return version.split('.').map(Number);
+  };
+  const leftParts = parse(left);
+  const rightParts = parse(right);
+  if (!leftParts || !rightParts) return null;
+  for (let index = 0; index < leftParts.length; index += 1) {
+    if (leftParts[index] < rightParts[index]) return -1;
+    if (leftParts[index] > rightParts[index]) return 1;
+  }
+  return 0;
+}
+
 function checkVersionPins(projectRoot, versionsToCheck) {
   const pinPath = path.join(projectRoot, '.claude', 'dhpk-versions.json');
   const linkHealth = inspectLink(pinPath, { label: 'version-pin-file', scope: 'project' });
@@ -733,20 +748,56 @@ function inspectClaudeSurface({
       registry: regMatch ? { raw: regMatch.raw } : null,
     };
 
-    const versions = new Set();
-    if (textMatch && textMatch.version) versions.add(textMatch.version);
-    if (jsonMatch && jsonMatch.version) versions.add(jsonMatch.version);
-    if (jsonMatch && jsonMatch.folderVersion) versions.add(jsonMatch.folderVersion);
-    if (regMatch && regMatch.version) versions.add(regMatch.version);
+    const versions = new Set([
+      textMatch && textMatch.version,
+      jsonMatch && jsonMatch.version,
+      jsonMatch && jsonMatch.folderVersion,
+      regMatch && regMatch.version,
+    ].filter((version) => typeof version === 'string' && version.length > 0));
+    const versionSources = [
+      { source: 'registry', version: regMatch ? regMatch.version : null, path: regMatch ? regMatch.installPath : null },
+      {
+        source: 'CLI install path',
+        version: jsonMatch && typeof jsonMatch.version === 'string' ? jsonMatch.version : null,
+        path: jsonMatch && typeof jsonMatch.installPath === 'string' ? jsonMatch.installPath : null,
+      },
+      {
+        source: 'folder',
+        version: jsonMatch && typeof jsonMatch.folderVersion === 'string' ? jsonMatch.folderVersion : null,
+        path: jsonMatch && typeof jsonMatch.readFromFolder === 'string' ? jsonMatch.readFromFolder : null,
+      },
+    ].filter(({ version, path: sourcePath }) => typeof version === 'string' || typeof sourcePath === 'string');
+    const sourceVersionDrift = typeof sourceVersion === 'string'
+      && [...versions].some((version) => version !== sourceVersion);
 
-    if (versions.size > 1) {
+    if (versions.size > 1 || sourceVersionDrift) {
+      const folderIsCurrent = Boolean(jsonMatch
+        && typeof jsonMatch.readFromFolder === 'string' && jsonMatch.readFromFolder.length > 0
+        && typeof jsonMatch.folderVersion === 'string'
+        && jsonMatch.folderVersion === sourceVersion);
+      const cachedVersionInputsAreStrings = [
+        regMatch && regMatch.raw && regMatch.raw.version,
+        jsonMatch && jsonMatch.version,
+      ].every((version) => version === undefined || version === null || typeof version === 'string');
+      const hasOlderCachedVersion = versionSources.some(({ source, version }) =>
+        source !== 'folder' && compareStableVersions(version, sourceVersion) === -1);
+      const noVersionIsNewerThanSource = [...versions]
+        .every((version) => [-1, 0].includes(compareStableVersions(version, sourceVersion)));
+      const driftKind = folderIsCurrent && cachedVersionInputsAreStrings && hasOlderCachedVersion && noVersionIsNewerThanSource
+        ? 'REGISTRY_BEHIND_FOLDER'
+        : 'STALE_CACHE';
+      const versionSummary = versionSources
+        .filter(({ version }) => typeof version === 'string')
+        .map(({ source, version, path: sourcePath }) => `${source} ${version}${sourcePath ? ` at ${sourcePath}` : ''}`);
       const diag = {
         surface: 'claude',
         scope,
         pluginId,
         code: 'VERSION_DRIFT',
         severity: 'drift',
-        message: `${pluginId} (${scope}) version disagrees across sources: ${[...versions].join(' vs ')}`,
+        message: `${pluginId} (${scope}) version disagrees across sources: ${versionSummary.join('; ')}. The documented manual /plugin marketplace update dhpk step clears this drift.`,
+        driftKind,
+        versionSources,
         evidence,
       };
       disagreements.push(diag);

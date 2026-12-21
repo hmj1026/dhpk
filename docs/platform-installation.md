@@ -507,6 +507,11 @@ never writes `.gitignore`.
   Without a record, `codex-native` is `UNAVAILABLE`. It counts toward
   `summary.counts.unavailable`. Consumer probes skip it. This warning alone
   leaves both `status --strict` and `verify` at exit `0`.
+- Claude `VERSION_DRIFT` lists versions and paths in `versionSources`.
+  When Claude reads the current folder and only the registry or cache lags,
+  `verify` lists `REGISTRY_BEHIND_FOLDER` under `pendingConsumerActions`.
+  This alone exits `0`. `STALE_CACHE` still exits `1`. Both need the manual
+  `/plugin marketplace update dhpk` step. `status --strict` still reports drift.
 - **Exit codes**: default runs exit `0` (`64` on invalid arguments such as bare
   `codex`). With `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,

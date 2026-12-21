@@ -431,6 +431,11 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   `CODEX_PROBE_TIMEOUT` 警告。有 registry 紀錄時仍依紀錄判定。
   沒有紀錄時，`codex-native` 為 `UNAVAILABLE`，計入 `summary.counts.unavailable`。
   消費端探測會略過它。只有此警告時，`status --strict` 和 `verify` 都回傳 `0`。
+- Claude 的 `VERSION_DRIFT` 在 `versionSources` 列出版本和路徑。
+  若 Claude 讀取最新資料夾，只有 registry 或快取落後，
+  `verify` 會將 `REGISTRY_BEHIND_FOLDER` 列入 `pendingConsumerActions`。
+  只有此項時回傳 `0`。`STALE_CACHE` 仍回傳 `1`。兩者都需手動執行
+  `/plugin marketplace update dhpk`。`status --strict` 仍回報漂移。
 - **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。加上 `--strict`
   時，無診斷且為 `CURRENT`/`ABSENT` 回傳 `0`；存在漂移診斷（`VERSION_DRIFT`、
   `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、`SURFACE_STALE`、

@@ -63,6 +63,11 @@ function toFinding(diagnostic) {
   if (Array.isArray(diagnostic.affectedPaths) && diagnostic.affectedPaths.length > 0) {
     finding.affectedPaths = diagnostic.affectedPaths;
   }
+  if (diagnostic.driftKind) {
+    finding.driftKind = diagnostic.driftKind;
+    finding.versionSources = diagnostic.versionSources;
+    finding.actionOwner = 'consumer';
+  }
   return finding;
 }
 
@@ -147,10 +152,16 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
   const policyViolations = [];
   const optionalSurfacesAbsent = [];
   const expectedNotices = [];
+  const pendingConsumerActions = [];
+  const exemptCodes = new Set();
 
   for (const diagnostic of statusReport.diagnostics || []) {
     const finding = toFinding(diagnostic);
-    if (UPGRADE_DIAGNOSTIC_CODES.has(diagnostic.code)) {
+    if (finding.severity === 'drift' && finding.surface === 'claude'
+      && finding.code === 'VERSION_DRIFT' && finding.driftKind === 'REGISTRY_BEHIND_FOLDER') {
+      pendingConsumerActions.push(finding);
+      exemptCodes.add(finding.code);
+    } else if (UPGRADE_DIAGNOSTIC_CODES.has(diagnostic.code)) {
       upgradeRequired.push(finding);
     } else if (classifySeverity(diagnostic.severity).bucket === 'expectedNotices') {
       expectedNotices.push(finding);
@@ -192,10 +203,13 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
   const hasBlocked = failingFindings.some((f) => classifySeverity(f.severity).exitEffect === 'blocked')
     || statusReport.summary?.verdict === 'BLOCKED';
   const hasDrift = failingFindings.some((f) => classifySeverity(f.severity).exitEffect === 'drift')
-    || statusReport.summary?.verdict === 'DRIFT';
+    || (statusReport.summary?.verdict === 'DRIFT'
+      && (!exemptCodes.size || statusReport.summary.driftReasons?.some(code => !exemptCodes.has(code))));
 
   const exitCode = hasBlocked ? 2 : (hasDrift ? 1 : 0);
-  const verdict = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (statusReport.summary?.verdict || 'ABSENT'));
+  const passingVerdict = statusReport.summary?.verdict === 'CURRENT' || statusReport.summary?.counts?.installed
+    ? 'CURRENT' : 'ABSENT';
+  const verdict = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : passingVerdict);
   const blockedReasons = [...new Set(failingFindings.filter((f) => classifySeverity(f.severity).exitEffect === 'blocked').map((f) => f.code).filter(Boolean))];
   const driftReasons = [...new Set(failingFindings.filter((f) => classifySeverity(f.severity).exitEffect === 'drift').map((f) => f.code).filter(Boolean))];
   const reasonCodes = [...new Set([...blockedReasons, ...driftReasons])];
@@ -221,6 +235,7 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
       policyViolations,
       optionalSurfacesAbsent,
       expectedNotices,
+      ...(pendingConsumerActions.length ? { pendingConsumerActions } : {}),
     }),
     consumerProbe: 'NOT_RUN',
     mutation: Object.freeze({ performed: false }),
@@ -236,7 +251,11 @@ function formatConsumerVerifyReport(report) {
   for (const [name, surface] of Object.entries(report.structural.surfaces || {})) {
     lines.push(`- ${name}: state=${surface.state} installed=${surface.installed} projectInstalled=${surface.projectInstalled}`);
   }
-  const { upgradeRequired, policyViolations, optionalSurfacesAbsent, expectedNotices } = report.classified;
+  const { upgradeRequired, policyViolations, optionalSurfacesAbsent, expectedNotices, pendingConsumerActions = [] } = report.classified;
+  if (pendingConsumerActions.length > 0) {
+    lines.push(`pendingConsumerActions (${pendingConsumerActions.length}):`);
+    for (const item of pendingConsumerActions) lines.push(`  [${item.code}] (${item.surface}) ${item.message}`);
+  }
   if (upgradeRequired.length > 0) {
     lines.push(`upgradeRequired (${upgradeRequired.length}):`);
     for (const item of upgradeRequired) lines.push(`  [${item.code}] (${item.surface}) ${item.message}`);
