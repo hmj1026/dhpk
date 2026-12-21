@@ -41,6 +41,29 @@ function runCli(root, args) {
   });
 }
 
+test('only common stems with distinctive ancestors need context', () => {
+  const repo = createRepoFixture({
+    'scripts/reachability/lib/runner.js': '',
+    'scripts/lib/runner.js': '',
+    'scripts/reachability/rare.js': '',
+    ...Object.fromEntries(Array.from({ length: 20 }, (_, i) =>
+      [`tests/noise-${i}.test.js`, '// runner scripts lib src hosts tests skills rare'])),
+    'tests/context.test.js': '// reachability runner',
+    'tests/runner.test.js': '',
+    'tests/helper.js': '// rare',
+  });
+  try {
+    const result = runCli(repo, ['--explain', 'scripts/reachability/lib/runner.js']);
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, 'tests/context.test.js\ntests/runner.test.js\n');
+    assert.match(result.stderr, /runner.*narrowed/);
+    assert.strictEqual(runCli(repo, ['scripts/reachability/rare.js']).stdout.trim().split('\n').length, 20);
+    assert.strictEqual(runCli(repo, ['scripts/lib/runner.js']).stdout.trim().split('\n').length, 22);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test('matches a test file by repository-relative path', () => {
   const repo = createRepoFixture({
     'lib/helper.js': 'module.exports = {};\n',
