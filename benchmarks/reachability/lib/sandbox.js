@@ -57,6 +57,18 @@ function resolvBinds(env, resolvConf) {
   return resolvConf ? ['--ro-bind', resolvConf, env.resolv || '/etc/resolv.conf'] : [];
 }
 
+// Hosts that serve the upstream repository. The per-run hosts file maps them to 0.0.0.0 so shell fetches fail.
+const UPSTREAM_HOSTS = [
+  'github.com', 'www.github.com', 'api.github.com', 'codeload.github.com', 'raw.githubusercontent.com',
+  'objects.githubusercontent.com', 'gist.github.com', 'gist.githubusercontent.com',
+];
+
+function writeHostsFile(file) {
+  const lines = ['127.0.0.1 localhost', '::1 localhost', ...UPSTREAM_HOSTS.map((name) => `0.0.0.0 ${name}`)];
+  fs.writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o644 });
+  return file;
+}
+
 function writeResolvConf(file) {
   fs.writeFileSync(file, RESOLV_CONF_TEXT, { mode: 0o644 });
   return file;
@@ -142,7 +154,7 @@ const DEV_ARGS = [
 
 // roBinds: [[hostPath, sandboxPath]] mounted after the fake home so they overlay it.
 // setenv: host-specific flags; everything else is cleared.
-function bwrapArgs({ env, home, work, resolvConf = null, roBinds = [], extra = [], path: pathValue, setenv = {}, hostEnv = process.env }) {
+function bwrapArgs({ env, home, work, resolvConf = null, roBinds = [], extra = [], devTty = false, path: pathValue, setenv = {}, hostEnv = process.env }) {
   const vars = {
     HOME: env.homeDir, PATH: pathValue, LANG: hostEnv.LANG || 'C.UTF-8', TERM: hostEnv.TERM || 'dumb', ...setenv,
   };
@@ -154,9 +166,10 @@ function bwrapArgs({ env, home, work, resolvConf = null, roBinds = [], extra = [
     ...(env.nodePrefix ? ['--ro-bind', env.nodePrefix, env.nodePrefix] : []),
     ...roBinds.flatMap(([src, dest]) => ['--ro-bind', src, dest]),
     '--tmpfs', '/tmp', ...resolvBinds(env, resolvConf),
+    ...(env.hostsFile ? ['--ro-bind', env.hostsFile, '/etc/hosts'] : []),
     '--bind', work, SANDBOX_WORK,
     ...extra,
-    ...DEV_ARGS, '--proc', '/proc', '--chdir', SANDBOX_WORK,
+    ...DEV_ARGS, ...(devTty ? ['--dev-bind', '/dev/tty', '/dev/tty'] : []), '--proc', '/proc', '--chdir', SANDBOX_WORK,
     ...Object.entries(vars).flatMap(([k, v]) => ['--setenv', k, v]),
     '--',
   ];
@@ -170,6 +183,6 @@ function touchStub(home, relative, { dir = false } = {}) {
 }
 
 module.exports = {
-  SANDBOX_WORK, ENV_ALLOW, requireFile, requireBwrap, detectBinary, detectResolv, resolvBinds, writeResolvConf, requireSlirp,
+  SANDBOX_WORK, ENV_ALLOW, requireFile, requireBwrap, detectBinary, detectResolv, resolvBinds, writeResolvConf, writeHostsFile, UPSTREAM_HOSTS, requireSlirp,
   detectNodePrefix, detectSystem, SLIRP_DNS, sandboxPath, bwrapArgs, childEnv, touchStub, under,
 };

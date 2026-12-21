@@ -9,7 +9,7 @@
 // parse frontmatter with real YAML and silently skip such a skill or agent.
 // This validator parses every tracked frontmatter block with js-yaml (a dev
 // dependency of the tools/markdown-lint workspace: run
-// `npm ci --workspace=tools/markdown-lint --ignore-scripts` first) and rejects what hosts
+// `npm ci --workspace=tools/typecheck --workspace=tools/markdown-lint --ignore-scripts` first) and rejects what hosts
 // would reject, including duplicate keys.
 //
 // Usage: node scripts/ci/validate-frontmatter-yaml.js [--root <dir>]
@@ -32,7 +32,7 @@ function loadYaml() {
     return require('js-yaml');
   } catch (e) {
     if (e.code !== 'MODULE_NOT_FOUND') throw e;
-    console.error('ERROR [frontmatter-yaml]: js-yaml is not installed. Run: npm ci --workspace=tools/markdown-lint --ignore-scripts');
+    console.error('ERROR [frontmatter-yaml]: js-yaml is not installed. Run: npm ci --workspace=tools/typecheck --workspace=tools/markdown-lint --ignore-scripts');
     process.exit(1);
   }
 }

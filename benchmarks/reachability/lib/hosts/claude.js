@@ -89,4 +89,4 @@ function pluginDirFor(armTree) {
   return path.join(armTree, 'dist', 'claude-marketplace', 'package');
 }
 
-module.exports = { id: 'claude', parseTranscript, preflight, prepareHome, buildInvocation, pluginDirFor, credentialFiles };
+module.exports = { id: 'claude', installsSkills: true, parseTranscript, preflight, prepareHome, buildInvocation, pluginDirFor, credentialFiles };

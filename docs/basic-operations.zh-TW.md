@@ -221,7 +221,7 @@ containment 或 modified-file safety。`--uninstall` 只移除 receipt-owned 且
 | 安裝後沒有 `/dhpk:*` 或 hooks | session 在安裝完成前已載入 skill list | Claude Code 內執行 `/reload-plugins` 或重啟 session |
 | `claude plugin list` 有 dhpk 但沒有 `/dhpk:harness-setup` | plugin 已安裝但 disabled | `claude plugin enable dhpk@dhpk`（或 `/plugin enable dhpk@dhpk`） |
 | `install.sh` 顯示找不到 `gum`／`jq` | 可選 UI dependency 缺少 | script 會 fallback 到 plain shell／`python3`；需要較好介面時再安裝 `gum`、`jq` |
-| skill description 在 `/doctor` 被截斷或消失 | modules 太多造成 skill-listing budget overflow（module skill 不論 `modules` 都會列出，[#12](https://github.com/hmj1026/dhpk/issues/12)） | 提高 `settings.json` 的 `skillListingBudgetFraction`（約 1% 可改 `0.02`–`0.03`），或減少 modules |
+| skill description 在 `/doctor` 被截斷或消失 | modules 太多造成 skill-listing budget overflow（module skill 不論 `modules` 都會列出，[#12](https://github.com/hmj1026/dhpk/issues/12)） | 提高 `settings.json` 的 `skillListingBudgetFraction`（約 1% 可改 `0.02`–`0.03`），減少 modules，或在不需要時用 `/plugin` 停用整個 plugin |
 | version advisory 要更新 `.claude/dhpk-versions.json`，但它是 symlink | Write tool 不接受 symlink target | 執行 `realpath .claude/dhpk-versions.json`，把驗證後 entry 寫入 real path；`scripts/version-diff.sh` 也會印出安全指示 |
 
 ## 常見工作流
@@ -482,10 +482,12 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 ```
 
 在 task 內，Flow Drive 會依工作類型把工作派給 Host 提供的對應 role：廣泛搜尋給
-`Explore`，多檔根因推理給 `deep-reasoner`，依已定規格的實作給 `fast-worker`，最終 diff
-審查給 `diff-review`，文件審查給 `doc-reviewer`，live 驗證給 `smoke-tester` 或
-`qa-executor`。缺少 role 時由本身內聯完成，並在報告中標為 `inline`。程式碼變更依四階段
-管線進行：先寫測試（`tdd-workflow`）、簡化（`code-simplify`）、審查（`diff-review`），
+`Explore`，多檔根因推理給 `deep-reasoner`，seam 選擇、活體測試環境或獨立 RED owner
+給 `tdd-guide`（預設完成 RED 後交 fix-spec 進行 GREEN），依已定規格的實作給
+`fast-worker`，最終 diff 審查給 `diff-review`，文件審查給 `doc-reviewer`，live 驗證給
+`smoke-tester` 或 `qa-executor`。缺少 role 時由本身內聯完成，並在報告中標為 `inline`。
+程式碼變更依四階段管線進行：先寫測試（`tdd-workflow`；seam／RED 需要獨立 owner 時派
+`tdd-guide`，再交 `fast-worker`）、簡化（`code-simplify`）、審查（`diff-review`），
 最後修正並重跑測試；只改文件或只改設定的 task 略過前兩階段。dispatch 是自動的，不是
 使用者可見的 selector。
 
@@ -815,7 +817,7 @@ Plugin 更新後以 `--update` 重新執行。Unowned collision 會保留；`--m
 receipt-owned、未修改的 legacy destination；edited、third-party、retargeted、malformed 或
 ambiguous path 仍會報告 conflict。`--uninstall` 只移除未修改且 receipt-owned 的 entry。
 Codex tree 是 canonical Claude package 的 curated subset，不是第二份完整 inventory。
-`codex/agents/` 有 20 個 direct role：4 個手動維護 generic role 與由 canonical Claude agent
+`codex/agents/` 有 20 個 direct role：4 個手動維護 generic role 與由 `scripts/gen-codex-agents.js` 從 canonical Claude agent
 產生的 16 個 role。雙 harness 模型請看 `codex/guidance.md` 與 `codex/README.md`。
 
 Generated role 可能依賴共用的 prompt-defense、trap-sheet、artifact-contract

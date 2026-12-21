@@ -8,7 +8,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const codex = require('../benchmarks/reachability/lib/hosts/codex');
 const { collectSecrets, redactText } = require('../benchmarks/reachability/lib/safety');
 
-const FLAGS = ['--json', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox', '-m'];
+const FLAGS = ['--json', '--ephemeral', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox', '-m'];
 const HELP = `codex exec ${FLAGS.join(' ')}`;
 
 function withTemp(fn) {

@@ -2,7 +2,7 @@
 
 Node.js (`>=24`) CommonJS repository whose root `package.json` declares no dependencies or devDependencies; dev tooling lives in `tools/*` workspaces. `CLAUDE.md`, `codex/AGENTS.md`, and `cursor/AGENTS.md` are relative symlinks to this file.
 
-In a fresh worktree, run `npm ci --workspace=tools/markdown-lint --ignore-scripts` once before verification.
+In a fresh worktree, run `npm ci --workspace=tools/typecheck --workspace=tools/markdown-lint --ignore-scripts` once before verification.
 
 1. While editing, run `node tests/<name>.test.js`.
 2. Before handoff, run `node tests/run-all.js $(node scripts/maintainer/related-tests.js --base origin/develop)` and `npm run validate`. Selection is heuristic. An empty selection runs the full suite.

@@ -121,6 +121,7 @@ test('a new hit above the allowlisted count fails with the kind, file and fix', 
     assert.strictEqual(errors.length, 1);
     assert.match(errors[0], /^new fixed-wait in a\.test\.js: 2 found, 1 allowed/);
     assert.match(errors[0], /completion signal/);
+    assert.match(errors[0], /pollUntil in tests\/_lib\/poll-until\.js/);
   });
 });
 

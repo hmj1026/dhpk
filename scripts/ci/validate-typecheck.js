@@ -12,7 +12,7 @@ function compile() {
   try {
     compiler = require.resolve('typescript/bin/tsc', { paths: [path.join(root, 'tools/typecheck')] });
   } catch {
-    throw new Error('Missing compiler. Run npm ci --workspace=tools/typecheck --ignore-scripts');
+    throw new Error('Missing compiler. Run npm ci --workspace=tools/typecheck --workspace=tools/markdown-lint --ignore-scripts');
   }
   const result = spawnSync(process.execPath, [compiler, '-p', 'tools/typecheck', '--pretty', 'false'], {
     cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,

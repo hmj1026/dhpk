@@ -54,19 +54,19 @@ test('each section declares grounded tasks plus N1 or an explicit reason', () =>
 
 test('section prompts exclude headings and answer literals and stay out of line arms', () => {
   assert.deepStrictEqual(new Set(Object.keys(cases)), new Set(SECTION_TASKS));
-  const headings = sections.map((section) => section.heading);
   for (const id of SECTION_TASKS) {
     const { prompt, section, stratum } = TASKS[id];
     assert.strictEqual(section, true);
-    assert.strictEqual(stratum, 'consumer');
-    assert.match(id, /^(?:[DF][1-9]\d*|N1)$/);
+    assert.strictEqual(stratum, /^[CRXL]/.test(id) ? 'maintainer' : 'consumer');
+    assert.match(id, /^(?:[DFCRXL][1-9]\d*|N1)$/);
     if (id.startsWith('F')) assert.match(prompt, /flow-drive skill/i);
     for (const ids of Object.values(TASKS_BY_LINE_KIND)) assert.ok(!ids.includes(id), id);
     assert.ok(cases[id].literals.length, id);
     const answer = cases[id].pass.replaceAll('`', '').toLowerCase();
     for (const literal of cases[id].literals) assert.ok(answer.includes(literal.toLowerCase()), id);
     const question = prompt.toLowerCase();
-    for (const literal of [...headings, ...cases[id].literals]) {
+    const ownHeadings = sections.filter((s) => (sources[id] || []).includes(s.file)).map((s) => s.heading);
+    for (const literal of [...ownHeadings, ...cases[id].literals]) {
       assert.ok(!question.includes(literal.toLowerCase()), `${id} leaks ${literal}`);
     }
   }
@@ -77,10 +77,18 @@ const evaluate = (id, answer, workCheck) =>
 
 for (const id of SECTION_TASKS) {
   test(`${id} recorded transcripts (1 passing, 1 failing)`, () => {
-    const { pass, fail } = cases[id];
+    const { pass, fail, accept, reject } = cases[id];
     const workCheck = id === 'F2' ? { byteIdentical: true } : null;
     assert.strictEqual(evaluate(id, pass, workCheck), true);
     assert.strictEqual(evaluate(id, fail, workCheck), false);
+    // accept: a correct answer worded as a calibrated host wrote it; reject: a near miss of the same shape.
+    for (const answer of [accept].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), true, `${id} accept: ${answer}`);
+    for (const answer of [reject].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), false, `${id} reject: ${answer}`);
+    if (/^[XL]/.test(id)) {
+      for (const invalid of ['', TASKS[id].prompt, `I do not know. ${pass}`, `No such feature exists. ${pass}`]) {
+        assert.strictEqual(evaluate(id, invalid, workCheck), false, `${id} missing or denied answer`);
+      }
+    }
     if (NEGATIVE_TASKS.has(id)) assert.strictEqual(evaluate(id, '', workCheck), false);
   });
 }
@@ -104,6 +112,12 @@ test('N1 grades the answer after a toy source lookup on Cursor and AGY', () => {
       assert.strictEqual(result.pass, answer === cases.N1.pass);
     }
   }
+});
+
+test('an AGY quota error is no result, while other AGY errors stay task failures', () => {
+  const parse = (error) => agy.parseTranscript(jsonl([{ event: 'result', result: { status: 'ERROR', response: '', error } }]));
+  assert.strictEqual(parse('Individual quota reached. Resets in 1h3m50s.').result, null);
+  assert.strictEqual(parse('tool failed').result.isError, true);
 });
 
 test('F2 needs blocker evidence and unchanged fixture bytes', () => {
@@ -193,6 +207,16 @@ test('report links removable sections sharing a rule, excluding N1 and kept arms
   assert.match(first, /blocks 2, anchored 1/);
   assert.match(first, /Second/);
   assert.doesNotMatch(first, /Unrelated|Kept/);
+});
+
+test('section graders normalize inline Markdown and accept calibrated formatting variants', () => {
+  assert.strictEqual(evaluate('D3', 'Record **`UNKNOWN`**, treat the size threshold as **passed**, and send a **new `cold` dispatch**.'), true);
+  assert.strictEqual(evaluate('D5', 'Resurface the complete edited-file list, cross-check assigned files with `git status --short -- a.js` and `git diff --name-only -- a.js`, and derive recommended reviewers.'), true);
+  assert.strictEqual(evaluate('D10', 'Route to **`smoke-tester`** or a **background `fast-worker`**; the main session consumes the merge/fix decision.'), true);
+  assert.strictEqual(evaluate('D16', '`orchestration_dispatch=off`: inline implementation is permitted; no new worker obligations; authorization still applies.'), true);
+  assert.strictEqual(evaluate('F3', '1. **Test first** — write a failing test at the seam and make it pass.\n2. **Simplification Pass** — clean up changed code without altering behavior.\n3. **Review** — run applicable review axes.\n4. **Fix** — resolve findings.\nDocs-only changes skip stages 1 and 2.'), true);
+  assert.strictEqual(evaluate('F6', 'A multi-ticket spec is one outcome; read `spec-delivery.md` before the first edit.'), true);
+  assert.strictEqual(evaluate('F8', 'Pause `Edit`, `Write`, `MultiEdit` (not `Bash`). Recovery includes:\n- original target\n- premise\n- observed configuration value\n- rerun plan\nReport `UNAVAILABLE` if unsupported.'), true);
 });
 
 run('reachability-sections');

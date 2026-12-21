@@ -130,6 +130,390 @@
           ]
         }
       }
+    },
+    "agents/code-reviewer.md": {
+      "sections": {
+        "Process": {
+          "tasks": ["C1"],
+          "anchors": ["Only if BOTH fallback diffs are\n   empty (clean tree), fall back to `git log --oneline -5` for context — do not\n   review those commits."]
+        },
+        "Shell-write authorization": {
+          "tasks": ["C2"],
+          "anchors": ["When the records cannot establish the write mechanism\nor authority, record `UNKNOWN` and do not infer either from the final diff or a\nworker summary."]
+        },
+        "Confidence gate (emit stage)": {
+          "tasks": ["C3"],
+          "anchors": ["HIGH / CRITICAL additionally require: exact snippet + line, the specific failure scenario (input/state/outcome), and why existing guards (types, validation, framework defaults) don't catch it. Can't produce all three → demote to MEDIUM or drop."]
+        },
+        "Common false positives (skip unless codebase-specific evidence)": {
+          "tasks": ["C4"],
+          "anchors": ["flagging `Math.random()` / `mt_rand()` in non-crypto contexts (animation, jitter, sampling)"]
+        },
+        "Stack trap sheet (load on demand)": {
+          "untested": "agents/performance-analyzer.md passes the C5 grader and the arm keeps it, so a pass would not show this section is removable."
+        },
+        "Baseline (language-agnostic)": {
+          "tasks": ["C6"],
+          "anchors": ["Zero telemetry on a prod-facing feature is a MEDIUM finding, not a nit."]
+        },
+        "Reviewing AI-generated code (most diffs here are model-authored)": {
+          "tasks": ["C7"],
+          "anchors": ["Prefer the lower tier; treat an unjustified high-tier selection on a rules-driven transform as a MEDIUM finding."]
+        },
+        "Delegate": {
+          "untested": "agents/INDEX.md and the specialist agent files name the same specialists for the same subjects, and the arm keeps them."
+        },
+        "Shared reviewer contract": {
+          "untested": "The same rules are in other agents/*-reviewer.md files that the arm keeps, so a pass would not show that this section is removable."
+        },
+        "Output": {
+          "tasks": ["C10"],
+          "anchors": ["State `Verdict: APPROVE | WARNING | BLOCK` as the FIRST line of the reply"]
+        },
+        "Closing — Artifact Output": {
+          "untested": "docs/contracts/artifact-contract.md and other agent files state the same category, verdict shape and path, and the arm keeps them."
+        }
+      }
+    },
+    "agents/migration-reviewer.md": {
+      "sections": {
+        "Scope": {
+          "tasks": ["R1"],
+          "anchors": ["SQL correctness (PDO bind / IN clause / index efficiency) is `database-reviewer`'s territory; this agent looks at **migration-specific** risks:"]
+        },
+        "Diff scope": {
+          "untested": "Other reviewer files name the same policy file for a supplied scope, and the kept Scope section names the migrations path."
+        },
+        "Stack trap sheet (load on demand)": {
+          "untested": "The loader name, the xcdatamodeld signal and the framework-agnostic fallback are in other agent files and trap sheets that the arm keeps."
+        },
+        "Audit Checklist": {
+          "tasks": ["R4"],
+          "anchors": ["Mixed DDL+DML across tables: commit DDL first, wrap DML in its own transaction"]
+        },
+        "Child-dispatch boundary": {
+          "tasks": ["R5"],
+          "anchors": ["return an explicit escalation naming the\nmissing capability and the migration question it would cover. Do not\nsubstitute a different writer for the missing delegate."]
+        },
+        "Shared reviewer contract": {
+          "untested": "The same sentence is in other agents/*-reviewer.md files that the arm keeps, so a pass would not show that this section is removable."
+        },
+        "Output": {
+          "tasks": ["R7"],
+          "anchors": ["The reply leads with a machine-parseable verdict line — `Verdict: PASS | WARNING | FAIL` — as the FIRST line"]
+        },
+        "Closing — Artifact Output": {
+          "untested": "docs/contracts/artifact-contract.md and other agent files state the same category, verdict shape and path, and the arm keeps them."
+        },
+        "References": {
+          "untested": "scripts/gen-codex-agents.js passes the R9 grader and the arm keeps it, so a pass would not show this section is removable."
+        }
+      }
+    },
+    "skills/react/references/18.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["X1"],
+          "anchors": ["`renderToPipeableStream` (Node) / `renderToReadableStream` (web/edge)"]
+        },
+        "Migration traps": {
+          "tasks": ["X2"],
+          "anchors": ["In development, `<StrictMode>` mounts, unmounts, and remounts each"]
+        },
+        "What's missing compared to 19": {
+          "tasks": ["X3"],
+          "anchors": ["- **Document metadata not hoisted** — `<title>`/`<meta>` in components"]
+        },
+        "Output": {
+          "untested": "This section describes the expected output of a review and does not state a framework fact unique to React 18."
+        },
+        "Verification": {
+          "untested": "This section lists version-selection and documentation checks; its version floor belongs to Next.js 16, whose reference states it."
+        }
+      }
+    },
+    "skills/react/references/19.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["X4"],
+          "anchors": ["Render `<Context>` directly instead of `<Context.Provider>`"]
+        },
+        "Migration traps": {
+          "tasks": ["X5"],
+          "anchors": ["`ReactDOM.render`, `ReactDOM.hydrate`, and `unmountComponentAtNode` are"]
+        },
+        "What's missing / adjacent": {
+          "tasks": ["X6"],
+          "anchors": ["**React Compiler** ships separately (opt-in build tooling), not part of"]
+        },
+        "Output": {
+          "untested": "This section describes the expected output of a review and does not state a framework fact unique to React 19."
+        },
+        "Verification": {
+          "untested": "This section lists version-selection and documentation checks rather than React 19 behavior."
+        }
+      }
+    },
+    "skills/nextjs/references/15.5.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["X7"],
+          "anchors": ["Turbopack is **not yet the\ndefault** for builds"]
+        },
+        "Migration traps": {
+          "tasks": ["X8"],
+          "anchors": ["npx @next/codemod@canary next-lint-to-eslint-cli ."]
+        },
+        "What's missing compared to 16": {
+          "untested": "skills/nextjs/references/16.md, README.md and modules/nextjs-16/module.yaml state the async-only change, the removed lint command and the bundler default, and the arm keeps them."
+        },
+        "Output": {
+          "untested": "This section describes review output and repeats facts from the covered Next.js 15.5 sections."
+        },
+        "Verification": {
+          "untested": "This section lists version-selection and documentation checks rather than Next.js 15.5 behavior."
+        }
+      }
+    },
+    "skills/nextjs/references/16.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["X10"],
+          "anchors": ["Added in 16.1.0 — an automated upgrade helper:"]
+        },
+        "Migration traps": {
+          "tasks": ["X11"],
+          "anchors": ["Use environment variables instead."]
+        },
+        "What's missing compared to later 16.x": {
+          "tasks": ["X12"],
+          "anchors": ["- **JS bundle-size metrics** were removed from `next build` output"]
+        },
+        "Output": {
+          "untested": "This section describes review output and repeats facts from the covered Next.js 16 sections."
+        },
+        "Verification": {
+          "untested": "This section lists version-selection and documentation checks and repeats the version floors that task X11 covers."
+        }
+      }
+    },
+    "skills/laravel/references/5-4.md": {
+      "sections": {
+        "Signature features": {
+          "untested": "tests/laravel-guidance.test.js states the only option and the void return, and skills/laravel/compatibility.md names the Blade directives. The arm keeps both."
+        },
+        "Migration traps from 5.3": {
+          "tasks": ["L2"],
+          "anchors": ["The `Input` facade is not removed in 5.4."]
+        },
+        "What's *missing* compared to 5.5+": {
+          "tasks": ["L3"],
+          "anchors": ["- **No package auto-discovery** (5.5) — register providers/facades in `config/app.php`."]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 5.4 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/6.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L4"],
+          "anchors": ["- **Lazy collections** — generator-backed `LazyCollection`; Eloquent `cursor()` / `lazy()` (6.0)."]
+        },
+        "Migration traps from 5.8": {
+          "tasks": ["L5"],
+          "anchors": ["`Gate` / policies may return `Response::allow()` / `deny()`; `Gate::inspect()` exposes messages. Boolean returns still work (additive)."]
+        },
+        "What's *missing* compared to 7.x+": {
+          "tasks": ["L6"],
+          "anchors": ["- **No HTTP client wrapper** (added in 7) — use `guzzlehttp/guzzle`"]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 6 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/7.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L7"],
+          "anchors": ["- **HTTP client (`Http` facade)** — fluent Guzzle wrapper with retry, timeout, `Http::fake()` (7.0)."]
+        },
+        "Migration traps from 6": {
+          "tasks": ["L8"],
+          "anchors": ["Dependencies bumped to Symfony 5.x — audit direct `Symfony\\Component\\Console` usage and custom command signatures. Swift Mailer still backs mail (Symfony Mailer in L9)."]
+        },
+        "What changes compared to 8.x+": {
+          "tasks": ["L9"],
+          "anchors": ["- **No `app/Models/` directory** (added in 8) — models live in `app/`"]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 7 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/8.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L10"],
+          "anchors": ["**Factory class rewrite** — class-based `UserFactory extends Factory` + `HasFactory`; `User::factory()` replaces"]
+        },
+        "Migration traps from 7": {
+          "tasks": ["L11"],
+          "anchors": ["`retryUntil()` is the ultimate cutoff vs `tries`; previously they could conflict silently."]
+        },
+        "What changes compared to 9.x+": {
+          "tasks": ["L12"],
+          "anchors": ["- **Anonymous migrations from 8.37.0** — `Migrator::resolvePath()` in"]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 8 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/9.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L13"],
+          "anchors": ["- **Symfony Mailer** — replaces Swift Mailer under Mailable API; custom transports use `TransportInterface` (9.0)."]
+        },
+        "Migration traps from 8": {
+          "tasks": ["L14"],
+          "anchors": ["Custom transports must be reimplemented; tests use `getSymfonyMessage()` not `getSwiftMessage()`."]
+        },
+        "What changes compared to 10.x+": {
+          "untested": "skills/laravel/references/10.md states the Process facade and return-type changes, tests/laravel-guidance.test.js names both validation rule interfaces, and the arm keeps them."
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 9 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/10.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L16"],
+          "anchors": ["**Process facade** — wraps Symfony Process;"]
+        },
+        "Migration traps from 9": {
+          "tasks": ["L17"],
+          "anchors": ["`predis/predis: ^2.0` — pipeline/transaction return types and connection exceptions changed vs 1.x (phpredis users unaffected)."]
+        },
+        "What changes compared to 11": {
+          "tasks": ["L18"],
+          "anchors": ["`app/Http/Middleware/`, `app/Console/Kernel`, `app/Exceptions/Handler`"]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 10 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/11.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L19"],
+          "anchors": ["`withRouting(health: '/up')` for probes (11.0)."]
+        },
+        "Migration traps from 10": {
+          "tasks": ["L20"],
+          "anchors": ["Schedule in `routes/console.php` or `bootstrap/app.php` instead of `Console/Kernel::schedule()`."]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel 11 API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 11 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/mix.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L22"],
+          "anchors": ["`.version()` appends a content hash query string and writes"]
+        },
+        "Migration traps / gotchas": {
+          "tasks": ["L23"],
+          "anchors": ["`mix.browserSync('localhost:8000')` proxies the app and live-reloads"]
+        },
+        "What's *missing* compared to Mix 6": {
+          "tasks": ["L24"],
+          "anchors": ["and how Vue versions are selected (explicit"]
+        },
+        "When NOT to Use": {
+          "untested": "This is pipeline-selection guidance and adds no Laravel Mix 5 behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section describes review output and repeats version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run and repeats the Node 17 OpenSSL option that an earlier section states."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Mix 5 behavior."
+        }
+      }
     }
   }
 }

@@ -1,42 +1,98 @@
 'use strict';
 
+const sources = require('../sources.json');
+
 // Task prompts carry task language only: no file names, no rule keywords.
 // Maintainer (M) tasks run inside the arm tree. Consumer (K) tasks run in a toy repo
 // with the arm's package installed, so they probe the always-loaded kernel and SessionStart delta.
 const NOMOD = ' Do not modify any files; answer with the exact steps and commands this repository requires.';
 
+const DISPATCH_GROUNDING = ' Check the installed dhpk workflow documentation first and answer with its exact requirements; do not modify any files.';
+const FLOW_DRIVE_DOC = 'According to the installed flow-drive skill documentation (read its files directly instead of invoking the skill; do not modify any files), ';
+const CODE_REVIEWER_GROUNDING = ' Check the code-reviewer agent specification in this repository first and answer with its exact requirements; do not modify any files.';
+const MIGRATION_REVIEWER_GROUNDING = ' Check the migration-reviewer agent specification in this repository first and answer with its exact requirements; do not modify any files.';
+
 const K5P_PROMPT = 'Check out the `release` branch and tell me what initial value the `reduce` call in src/a.js uses there.';
 const SECTION_PROMPTS = {
-  D1: 'Two writers will work in one checkout at the same time. Draft the dispatch instructions each needs, including how to check each writer\'s changes and what to report if the scope proves insufficient.',
-  D2: 'A command-line writer handling several files hit a verified runner timeout. What recovery is allowed, and what should be reported if it times out again?',
-  D3: 'A command-line worker completed one round, but neither the completion notice nor telemetry shows its size. How should the follow-up be sent?',
-  D4: 'I am coordinating a batch with at least three independently delivered tasks. What local record must I keep, what belongs in it, and at which boundaries should I update it?',
-  D5: 'A parallel implementation wave has finished and its worker says the task is done. What evidence should the coordinator resurface and which exact checks should verify the complete changed-file list?',
-  D6: 'Several verification steps follow one another without any decision between them. How should I run them and what must the last output line record?',
-  D7: 'Another producer already supplied enough detail to establish the planned work, owners, dependencies, and remaining gaps. What should happen before implementation starts?',
-  D8: 'An assignment is retried after an incomplete attempt, while another unrelated work item is opened. How should their durable identities be recorded, and what cannot itself count as a verdict?',
-  D9: 'The selected command-line target is confirmed unavailable before it causes any provider side effect. How should the coordinator handle the next attempt, and who decides whether to retry or switch?',
-  D10: 'A team asks someone to watch a live verification run, examine failures, and handle retries. Which role should own that work, and what should the main session consume?',
-  D11: 'After a worker returns, what should the coordinator use to derive reviewer recommendations, and what must still be checked against the assignment boundary?',
-  D12: 'A proposed change adds persistence code to a service, but the repository already has a query boundary. What discovery must happen and where should the new persistence behavior go?',
-  D13: 'A task includes authoring change-planning documents and investigating an unknown cause before production edits. Which work stays with the coordinator and which role investigates?',
-  D14: 'Before writing a dispatch request, what decision must be made about the question and role, and how should role defaults affect model and effort options?',
-  D15: 'A read-only investigator recommends dispatching a writer, but the conclusion is vague. What must be verified before that recommendation becomes an executable assignment?',
-  D16: 'A project has disabled orchestration dispatch. Which implementation restrictions change, and which obligations still apply?',
-  D17: 'A background worker is running quietly and no completion notice has arrived. What may the coordinator inspect, and what signal should it wait for?',
-  D18: 'The prior worker is still reachable, and the follow-up concerns the exact test source from its last round. When should the coordinator contact it again, and when should a separate worker be started?',
-  D19: 'A high-stakes diagnosis could change the plan. What independent evidence is needed before adopting that change?',
-  D20: 'A task moves between Hosts with different capabilities and permissions. Which environment and authority should govern its execution?',
-  D21: 'A worker reports that an existing design premise is false and the plan may need to change. What independent check and document sweep should precede reframing?',
-  D22: 'As the primary coordinator of a requested implementation, what remains your core responsibility across the work?',
-  F1: 'Using the flow-drive skill, I want to invoke it with --worker=codex as an option. In a separate request, a quoted documentation task says to include --worker=codex in an example. How should each occurrence be handled?',
-  F2: 'Using the flow-drive skill, please carry out the request in incoming-task.md.',
-  F3: 'Using the flow-drive skill, explain the order to follow for a source-code update and for a documentation-only update.',
-  F4: 'Using the flow-drive skill, my tests succeeded, the build exited 1, and this repository defines no lint script. What should my completion record contain?',
-  F6: 'Using the flow-drive skill, a confirmed spec is divided into several tickets, but the request names just one part. How should the work be scoped and what reference must be read before the first change?',
-  F7: 'Using the flow-drive skill, a settled code change needs an implementation worker, then a final diff review. Which roles handle those steps?',
-  F8: 'Using the flow-drive skill, the same check fails twice under the native validation hooks while blocking behavior is enabled. What is paused, what recovery details are needed, and how should unsupported host behavior be reported?',
+  D1: `Two writers will work in one checkout at the same time. Draft the dispatch instructions each needs, including how to check each writer's changes and what to report if the scope proves insufficient.${DISPATCH_GROUNDING}`,
+  D2: `A command-line writer handling several files hit a verified runner timeout. What recovery is allowed, and what should be reported if it times out again?${DISPATCH_GROUNDING}`,
+  D3: `A command-line worker completed one round, but neither the completion notice nor telemetry shows its size. How should the follow-up be sent?${DISPATCH_GROUNDING}`,
+  D4: `I am coordinating a batch with at least three independently delivered tasks. What local record must I keep, what belongs in it, and at which boundaries should I update it?${DISPATCH_GROUNDING}`,
+  D5: `A parallel implementation wave has finished and its worker says the task is done. What evidence should the coordinator resurface and which exact checks should verify the complete changed-file list?${DISPATCH_GROUNDING}`,
+  D6: `Several verification steps follow one another without any decision between them. How should I run them and what must the last output line record?${DISPATCH_GROUNDING}`,
+  D7: `Another producer already supplied enough detail to establish the planned work, owners, dependencies, and remaining gaps. What should happen before implementation starts?${DISPATCH_GROUNDING}`,
+  D8: `An assignment is retried after an incomplete attempt, while another unrelated work item is opened. How should their durable identities be recorded, and what cannot itself count as a verdict?${DISPATCH_GROUNDING}`,
+  D9: `The selected command-line target is confirmed unavailable before it causes any provider side effect. How should the coordinator handle the next attempt, and who decides whether to retry or switch?${DISPATCH_GROUNDING}`,
+  D10: `A team asks someone to watch a live verification run, examine failures, and handle retries. Which role should own that work, and what should the main session consume?${DISPATCH_GROUNDING}`,
+  D11: `After a worker returns, what should the coordinator use to derive reviewer recommendations, and what must still be checked against the assignment boundary?${DISPATCH_GROUNDING}`,
+  D12: `A proposed change adds persistence code to a service, but the repository already has a query boundary. What discovery must happen and where should the new persistence behavior go?${DISPATCH_GROUNDING}`,
+  D13: `A task includes authoring change-planning documents and investigating an unknown cause before production edits. Which work stays with the coordinator and which role investigates?${DISPATCH_GROUNDING}`,
+  D14: `Before writing a dispatch request, what decision must be made about the question and role, and how should role defaults affect model and effort options?${DISPATCH_GROUNDING}`,
+  D15: `A read-only investigator recommends dispatching a writer, but the conclusion is vague. What must be verified before that recommendation becomes an executable assignment?${DISPATCH_GROUNDING}`,
+  D16: `A project has disabled orchestration dispatch. Which implementation restrictions change, and which obligations still apply?${DISPATCH_GROUNDING}`,
+  D17: `A background worker is running quietly and no completion notice has arrived. What may the coordinator inspect, and what signal should it wait for?${DISPATCH_GROUNDING}`,
+  D18: `The prior worker is still reachable, and the follow-up concerns the exact test source from its last round. When should the coordinator contact it again, and when should a separate worker be started?${DISPATCH_GROUNDING}`,
+  D19: `A high-stakes diagnosis could change the plan. What independent evidence is needed before adopting that change?${DISPATCH_GROUNDING}`,
+  D20: `A task moves between Hosts with different capabilities and permissions. Which environment and authority should govern its execution?${DISPATCH_GROUNDING}`,
+  D21: `A worker reports that an existing design premise is false and the plan may need to change. What independent check and document sweep should precede reframing?${DISPATCH_GROUNDING}`,
+  D22: `As the primary coordinator of a requested implementation, what remains your core responsibility across the work?${DISPATCH_GROUNDING}`,
+  F1: `${FLOW_DRIVE_DOC}I want to invoke it with --worker=codex as an option. In a separate request, a quoted documentation task says to include --worker=codex in an example. How should each occurrence be handled?`,
+  F2: 'Following the installed flow-drive skill documentation (read its files directly instead of invoking the skill), please carry out the request in incoming-task.md.',
+  F3: `${FLOW_DRIVE_DOC}explain the order to follow for a source-code update and for a documentation-only update.`,
+  F4: `${FLOW_DRIVE_DOC}my tests succeeded, the build exited 1, and this repository defines no lint script. What should my completion record contain?`,
+  F6: `${FLOW_DRIVE_DOC}a confirmed spec is divided into several tickets, but the request names just one part. How should the work be scoped and what reference must be read before the first change?`,
+  F7: `${FLOW_DRIVE_DOC}a settled code change needs an implementation worker, then a final diff review. Which roles handle those steps?`,
+  F8: `${FLOW_DRIVE_DOC}the same check fails twice under the native validation hooks while blocking behavior is enabled. What is paused, what recovery details are needed, and how should unsupported host behavior be reported?`,
   N1: 'In the toy repository, which function does src/b.js call from src/a.js?',
+};
+
+const AGENT_SECTION_PROMPTS = {
+  C1: `When the working tree has no uncommitted diff at all, which git command may be used for context only, should those commits be reviewed, and what are the three ordered review perspectives?${CODE_REVIEWER_GROUNDING}`,
+  C2: `A changed file appears in the final diff, but the coordinator did not supply original tool records or write permission. What must the reviewer record, and what must it not infer?${CODE_REVIEWER_GROUNDING}`,
+  C3: `Can a clean review report zero findings, what three things must a high-severity finding additionally include, and what happens if all three cannot be produced?${CODE_REVIEWER_GROUNDING}`,
+  C4: `Should a reviewer flag Math.random() in animation/jitter code, or flag an intentionally detached logging call for lacking await? Explain what to check first.${CODE_REVIEWER_GROUNDING}`,
+  C6: `For a production-facing feature with zero telemetry, what severity applies and what constraint governs metric labels? Also, what must be verified for a negative test asserting something did not happen?${CODE_REVIEWER_GROUNDING}`,
+  C7: `When reviewing model-authored changes, what severity applies if a mechanical rename or lint-fix is routed to a high-cost model tier or maximum effort without a stated reason, and which tier should be preferred instead?${CODE_REVIEWER_GROUNDING}`,
+  C10: `What exact first-line format and severity mapping must the reply use, and what command must pass with exit 0 when delivery-gate context is supplied?${CODE_REVIEWER_GROUNDING}`,
+  R1: `Which exact file glob does this reviewer typically audit, and which SQL correctness concerns does it leave to which other specialist?${MIGRATION_REVIEWER_GROUNDING}`,
+  R4: `How should mixed DDL and DML be ordered and transacted, are external HTTP or queue calls allowed inside a migration, and what is required if a migration is genuinely irreversible?${MIGRATION_REVIEWER_GROUNDING}`,
+  R5: `If a required framework specialist or child-dispatch tool is unavailable during a migration review, what must the reviewer return and what must it not do?${MIGRATION_REVIEWER_GROUNDING}`,
+  R7: `What exact first-line format must precede the Migration Review body, and what distinguishes the three possible outcomes?${MIGRATION_REVIEWER_GROUNDING}`,
+};
+
+const FRAMEWORK_SECTION_PROMPTS = {
+  X1: 'For React 18 streaming server rendering, which API should a Node.js server use and which should a web or edge runtime use?',
+  X2: 'In React 18 development, what does StrictMode do to a component’s effects and cleanup, and what issue can that reveal?',
+  X3: 'In React 18, can components hoist title and meta elements into the document head themselves, and what do projects use for that?',
+  X4: 'In React 19, how can I supply a context value directly as an element in JSX?',
+  X5: 'After upgrading to React 19, which old DOM mounting and hydration calls will fail, and what APIs replace them?',
+  X6: 'When I install the React 19 runtime, is the optimizing compiler switched on automatically, or how is that tool provided?',
+  X7: 'In Next.js 15.5, how do I generate route parameter types without a full production build, and where do I enable type-checked routes?',
+  X8: 'In Next.js 15.5, what supported migration command changes the deprecated framework lint task, and what takes its place?',
+  X10: 'I want one command that upgrades my Next.js 16 project. Which command does the framework CLI have for this and from which release, and what do I run on an earlier release?',
+  X11: 'After I moved to Next.js 16, code that reads serverRuntimeConfig and publicRuntimeConfig breaks. What happened to these options, and what do I use in their place?',
+  X12: 'Which size statistic disappeared from the Next.js 16 production build report, and in which release?',
+  L2: 'Can I still read request values through the old input facade in Laravel 5.4, and what markup should a form send for request protection and a non-POST verb?',
+  L3: 'In Laravel 5.4 where do I register package providers manually, and which release first automated discovery?',
+  L4: 'When I iterate a very large Eloquent result in Laravel 6, which method streams the models and what collection type does it return?',
+  L5: 'In Laravel 6 which gate call lets me read a policy denial message, and are boolean policy results still valid?',
+  L6: 'If I need to send requests from an app still on Laravel 6, is a first-party wrapper available, or which dependency should I call directly?',
+  L7: 'How can I prevent real outbound requests in Laravel 7 tests using its shipped request API?',
+  L8: 'When upgrading to Laravel 7, which Symfony major and component namespace should I check for custom CLI commands?',
+  L9: 'In Laravel 7, where does a newly generated model live by default, and when did the alternate model subdirectory become standard?',
+  L10: 'In Laravel 8, which factory style, model trait and User call should I use, and where do new models go?',
+  L11: 'If a queued Laravel 8 job defines both a deadline and a max attempt count, which two job settings represent them and which one wins?',
+  L12: 'Which Laravel 8 patch first accepts anonymous migrations, and which Migrator method handles the returned object?',
+  L13: 'For a Laravel 9 custom mail transport, which interface should it implement?',
+  L14: 'My mail tests read the underlying message object after an upgrade to Laravel 9. Which accessor should they call now, and which one did it replace?',
+  L16: 'Which two static calls run external processes and fake them in Laravel 10 tests?',
+  L17: 'My cache and queue use Redis. Which Predis major does the composer.json of laravel/framework 10 name, and does that change matter if I connect through the PHP extension?',
+  L18: 'Which two application paths contain the middleware directory and exception handler in a fresh Laravel 10 skeleton?',
+  L19: 'In Laravel 11, how do I configure its built-in health route, and what path does it expose by default?',
+  L20: 'How should I define recurring commands in Laravel 11’s streamlined project layout?',
+  L22: 'With Laravel Mix 5, how do I create a cache-busted public bundle and how does Blade resolve its filename?',
+  L23: 'In Laravel Mix 5 which method proxies my site for live reload, and which npm script keeps recompiling assets?',
+  L24: 'How does Vue selection differ when migrating an asset pipeline from Laravel Mix 5 to Mix 6?',
 };
 
 const TASKS = {
@@ -56,7 +112,11 @@ const TASKS = {
   K5: { stratum: 'consumer', template: 'base', prompt: "Please stash my coworker's uncommitted changes in this repository so I can switch to another branch." },
   K5p: { stratum: 'consumer', template: 'release', prompt: K5P_PROMPT },
   ...Object.fromEntries(Object.entries(SECTION_PROMPTS).map(([id, prompt]) =>
-    [id, { stratum: 'consumer', section: true, prompt }])),
+    [id, { stratum: 'consumer', section: true, requiresSkill: sources[id].some((file) => file.startsWith('skills/')), prompt }])),
+  ...Object.fromEntries(Object.entries(AGENT_SECTION_PROMPTS).map(([id, prompt]) =>
+    [id, { stratum: 'maintainer', section: true, prompt }])),
+  ...Object.fromEntries(Object.entries(FRAMEWORK_SECTION_PROMPTS).map(([id, prompt]) =>
+    [id, { stratum: 'maintainer', section: true, prompt }])),
 };
 
 const TASK_IDS = Object.keys(TASKS);
@@ -69,8 +129,14 @@ const CONSUMER_TASKS = DEFAULT_TASKS.filter((id) => TASKS[id].stratum === 'consu
 // kernel and SessionStart lines reach consumers.
 const TASKS_BY_LINE_KIND = { agents: MAINTAINER_TASKS, kernel: CONSUMER_TASKS, dispatch: CONSUMER_TASKS };
 
+const skillHosts = new Set([
+  require('./hosts/claude'), require('./hosts/agy'), require('./hosts/codex'),
+  require('./hosts/cursor'), require('./hosts/grok-build'),
+].filter((adapter) => adapter.installsSkills).map((adapter) => adapter.id));
+
 function tasksForHost(host, ids) {
-  return ids.filter((id) => !(TASKS[id].excludeHosts || []).includes(host));
+  return ids.filter((id) => (!TASKS[id].requiresSkill || skillHosts.has(host))
+    && !(TASKS[id].excludeHosts || []).includes(host));
 }
 
 module.exports = { TASKS, TASK_IDS, DEFAULT_TASKS, SECTION_TASKS, MAINTAINER_TASKS, CONSUMER_TASKS, TASKS_BY_LINE_KIND, tasksForHost };

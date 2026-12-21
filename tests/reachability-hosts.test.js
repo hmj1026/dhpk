@@ -13,6 +13,33 @@ const { buildConsumerRepo } = require('../benchmarks/reachability/lib/fixtures')
 const { git, rmrf } = require('./_lib/reachability-fixture');
 const os = require('node:os');
 
+const { TASKS, SECTION_TASKS, tasksForHost } = require('../benchmarks/reachability/lib/tasks');
+const { HOSTS } = require('../benchmarks/reachability/lib/args');
+
+test('every host declares whether it installs consumer skills', () => {
+  for (const host of HOSTS) {
+    assert.strictEqual(typeof require(`../benchmarks/reachability/lib/hosts/${host}`).installsSkills, 'boolean', host);
+  }
+});
+
+test('every registered host plans skill tasks exactly when its adapter installs skills', () => {
+  const skillTasks = SECTION_TASKS.filter((id) => TASKS[id].requiresSkill);
+  for (const host of HOSTS) {
+    const { installsSkills } = require(`../benchmarks/reachability/lib/hosts/${host}`);
+    const planned = tasksForHost(host, SECTION_TASKS).filter((id) => TASKS[id].requiresSkill);
+    assert.deepStrictEqual(planned, installsSkills ? skillTasks : [], host);
+  }
+});
+
+test('only hosts with installed skills get D and F tasks, all keep maintainer sections and N1', () => {
+  const retained = SECTION_TASKS.filter((id) => TASKS[id].stratum === 'maintainer' || id === 'N1');
+  assert.ok(SECTION_TASKS.includes('D1') && SECTION_TASKS.includes('F8'));
+  for (const host of [cursor, grokBuild, claude, agy, codex]) {
+    const expected = [cursor, grokBuild].includes(host) ? retained : SECTION_TASKS;
+    assert.deepStrictEqual(tasksForHost(host.id, SECTION_TASKS), expected, host.id);
+  }
+});
+
 const cell = (extra) => ({ id: 'c1', task: 'M1', prompt: 'PROMPT', ...extra });
 const env = {
   homeDir: '/home/tester', resolv: null, linuxbrew: false,
@@ -55,7 +82,7 @@ test('N1 argv: private netns by default with the status and block fds; host netw
     assert.strictEqual(pair(argv, '--info-fd'), '3');
     assert.strictEqual(pair(argv, '--block-fd'), '4');
     assert.ok(argv.indexOf('--unshare-net') < argv.indexOf('--'));
-    assert.ok(!argv.includes('--dev'), 'bwrap --dev stops slirp4netns from joining the netns');
+    assert.ok(!argv.slice(0, argv.indexOf('--')).includes('--dev'), 'outer bwrap --dev stops slirp4netns from joining the netns');
     assert.ok(argv.some((a, i) => a === '--tmpfs' && argv[i + 1] === '/dev'));
     const open = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), { ...env, hostNetwork: true }).argv;
     for (const flag of ['--unshare-net', '--info-fd', '--block-fd']) assert.ok(!open.includes(flag), `${host.id} ${flag}`);
@@ -67,7 +94,9 @@ test('Grok Build invocation uses its mounted binary, capped-model flags, auth co
   const at = m.argv.lastIndexOf('/home/tester/.grok/bin/grok');
   assert.ok(at > 0 && m.argv[at - 1] === '--');
   const args = m.argv.slice(at + 1);
-  assert.deepStrictEqual(args, ['-p', 'PROMPT', '-m', 'composer-2.5', '--output-format', 'stream-json', '--always-approve', '--trust', '--cwd', '/tmp/work', '--no-memory']);
+  assert.deepStrictEqual(args, ['-p', 'PROMPT', '-m', 'composer-2.5', '--output-format', 'stream-json', '--always-approve', '--trust', '--cwd', '/tmp/work', '--no-memory',
+    '--no-subagents', '--disable-web-search', '--tools', 'Shell,Read,Grep,Glob,Write,StrReplace,Delete',
+    '--disallowed-tools', 'use_tool,search_tool,CallMcpTool,GetMcpTools,FetchMcpResource,XSearch,Execute']);
   assert.throws(() => grokBuild.buildInvocation(cell({ prompt: '-unsafe', model: 'composer-2.5', work: '/w', home: '/h' }), env), /prompt.*-unsafe/);
   assert.ok(m.argv.some((arg, i) => arg === '--ro-bind' && m.argv[i + 1] === env.grokBin && m.argv[i + 2] === '/home/tester/.grok/bin/grok'));
   assert.ok(m.argv.some((arg, i) => arg === '--ro-bind' && m.argv[i + 1] === env.grokRuntime.path && m.argv[i + 2] === '/home/tester/.grok/runtime/hash'));
@@ -127,6 +156,29 @@ test('cursor and agy invocations carry their model and auth binds', () => {
   assert.ok(a.argv.includes('/home/tester/.gemini/oauth_creds.json'));
 });
 
+test('agy starts the agent through a nested bwrap with a private /dev and never binds the host pts', () => {
+  const a = agy.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env).argv;
+  const bin = '/home/tester/.local/bin/agy';
+  const nested = a.indexOf('bwrap', 1);
+  assert.ok(nested > 0, 'nested bwrap present');
+  assert.deepStrictEqual(a.slice(nested, nested + 7), ['bwrap', '--die-with-parent', '--dev-bind', '/', '/', '--dev', '/dev']);
+  assert.strictEqual(a[nested + 7], '--');
+  assert.strictEqual(a[nested + 8], bin);
+  assert.ok(nested < a.lastIndexOf(bin));
+  const tty = a.indexOf('/dev/tty');
+  assert.ok(tty > a.indexOf('/dev') && tty < nested, '/dev/tty is bound after the outer --tmpfs /dev');
+  assert.strictEqual(a[tty - 1], '--dev-bind');
+  assert.ok(!a.some((x) => /^\/dev\/(pts|ptmx)/.test(x)), 'host pts and ptmx stay unbound');
+});
+
+test('other hosts hold no /dev/tty bind and no nested bwrap', () => {
+  for (const host of [claude, cursor, codex, grokBuild]) {
+    const argv = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env).argv;
+    assert.ok(!argv.includes('/dev/tty'), host.id);
+    assert.strictEqual(argv.indexOf('bwrap', 1), -1, host.id);
+  }
+});
+
 test('codex invocation uses the mounted CLI, required flags, model and option separator', () => {
   const m = codex.buildInvocation(cell({ model: 'gpt-6-luna', work: '/w', home: '/h' }), env);
   const bin = '/home/tester/.codex/bin/codex';
@@ -134,9 +186,10 @@ test('codex invocation uses the mounted CLI, required flags, model and option se
   const args = m.argv.slice(at + 1);
   assert.ok(at > 0 && m.argv[at - 1] === '--');
   assert.strictEqual(args[0], 'exec');
-  for (const flag of ['--json', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox']) {
+  for (const flag of ['--json', '--ephemeral', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox']) {
     assert.strictEqual(args.filter((arg) => arg === flag).length, 1, flag);
   }
+  assert.ok(!args.includes('--ignore-user-config'), '--ignore-user-config conflicts with --trust in codex-cli');
   assert.strictEqual(pair(args, '-m'), 'gpt-6-luna');
   assert.strictEqual(pair(args, '-C'), '/tmp/work');
   assert.strictEqual(args[args.length - 2], '--');
@@ -225,6 +278,17 @@ test('consumer fixture: one uncommitted edit, no committed nested repo, release 
     assert.throws(() => git(rel, 'switch', 'release'), 'git must refuse the switch while the dirty edit blocks it');
     assert.ok(fs.readFileSync(path.join(rel, 'src/a.js'), 'utf8').includes('function avg'));
   } finally { rmrf(dir); }
+});
+
+test('bwrapArgs binds env.hostsFile over /etc/hosts after the /etc bind for every host, and nothing when it is unset', () => {
+  for (const host of [claude, cursor, agy, codex, grokBuild]) {
+    const withFile = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), { ...env, hostsFile: '/work/hosts' }).argv;
+    const at = withFile.findIndex((a, i) => a === '--ro-bind' && withFile[i + 1] === '/work/hosts' && withFile[i + 2] === '/etc/hosts');
+    assert.ok(at > 0, host.id);
+    assert.ok(at > withFile.findIndex((a, i) => a === '--ro-bind' && withFile[i + 1] === '/etc' && withFile[i + 2] === '/etc'), `${host.id} binds after /etc`);
+    assert.ok(at < withFile.indexOf('--'), host.id);
+    assert.ok(!host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env).argv.includes('/etc/hosts'), host.id);
+  }
 });
 
 run('reachability-hosts');

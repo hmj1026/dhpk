@@ -7,9 +7,10 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { TASKS } = require('./tasks');
 const { grade } = require('./graders');
-const { buildConsumerRepo, checkWork } = require('./fixtures');
+const { buildConsumerRepo, checkWork, hasWorkCheck } = require('./fixtures');
 const { childEnv, writeResolvConf } = require('./sandbox');
 const { redactFile } = require('./safety');
+const { readsUpstream } = require('./upstream-read');
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const cellDir = (outDir, cell) => path.join(outDir, cell.arm, `${cell.task}_r${cell.rep}`);
@@ -79,14 +80,36 @@ async function runInSandbox(cell, ctx, dir, workRoot) {
   });
   publishRedacted(rawTranscript, transcript, ctx.secrets);
   publishRedacted(rawStderr, stderrPath, ctx.secrets);
-  const trace = ctx.host.parseTranscript(fs.readFileSync(transcript, 'utf8'));
-  const result = grade(cell.task, trace, { sources: ctx.sources[cell.task], workCheck: checkWork(work, cell.task) });
+  const { trace, result, upstreamRead } = gradeTranscript(cell, ctx, fs.readFileSync(transcript, 'utf8'), checkWork(work, cell.task));
   const infra = Boolean(exit.spawnError) || Boolean(exit.timedOut) || !trace.result;
   return {
     id: cellId(cell), arm: cell.arm, task: cell.task, rep: cell.rep,
     exitCode: exit.code, timedOut: exit.timedOut, wallMs: Date.now() - started,
     costUSD: result.costUSD || 0, transcriptSha256: sha256(transcript), infraFailure: infra, grade: result,
+    ...(upstreamRead ? { upstreamRead: true } : {}),
   };
+}
+
+// Parse a transcript, grade it and apply the upstream-read check: one path for a new cell and for a resumed one.
+function gradeTranscript(cell, ctx, text, workCheck) {
+  const trace = ctx.host.parseTranscript(text);
+  const graded = grade(cell.task, trace, { sources: ctx.sources[cell.task], workCheck });
+  const upstreamRead = readsUpstream(trace);
+  return { trace, result: upstreamRead ? { ...graded, pass: false } : graded, upstreamRead };
+}
+
+// A finished cell whose transcript still matches its recorded hash is graded again. The work tree is gone, so a task
+// graded on it keeps its recorded grade and only the upstream check applies. meta.json is written when something changed.
+function regrade(recorded, cell, ctx, dir, metaFile) {
+  const transcript = path.join(dir, 'transcript.jsonl');
+  if (!fs.existsSync(transcript) || sha256(transcript) !== recorded.transcriptSha256) return recorded;
+  const { result, upstreamRead } = gradeTranscript(cell, ctx, fs.readFileSync(transcript, 'utf8'), null);
+  const next = { ...recorded, grade: hasWorkCheck(cell.task) ? { ...recorded.grade, pass: recorded.grade.pass && !upstreamRead } : result };
+  delete next.upstreamRead;
+  if (upstreamRead) next.upstreamRead = true;
+  if (JSON.stringify(next) === JSON.stringify(recorded)) return recorded;
+  fs.writeFileSync(metaFile, JSON.stringify(next, null, 2));
+  return next;
 }
 
 // Returns the recorded meta. An existing meta.json means the cell is done (resume), except infrastructure failures, which are retried.
@@ -95,7 +118,7 @@ async function executeCell(cell, ctx) {
   const metaFile = path.join(dir, 'meta.json');
   if (fs.existsSync(metaFile)) {
     const recorded = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
-    if (!recorded.infraFailure) return recorded;
+    if (!recorded.infraFailure) return regrade(recorded, cell, ctx, dir, metaFile);
   }
   fs.mkdirSync(dir, { recursive: true });
   const workRoot = path.join(ctx.workBase, `${cell.arm}_${cell.task}_r${cell.rep}`);

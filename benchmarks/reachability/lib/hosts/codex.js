@@ -7,7 +7,7 @@ const { execFileSync: defaultExecFileSync } = require('node:child_process');
 const { parseJsonLines, emptyTrace } = require('../transcript');
 const sandbox = require('../sandbox');
 
-const EXEC_FLAGS = ['--json', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox'];
+const EXEC_FLAGS = ['--json', '--ephemeral', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox'];
 const REQUIRED_FLAGS = [...EXEC_FLAGS, '-m'];
 const PACKAGE_MOUNT = '.codex/packages/standalone/current';
 const BINARY_MOUNT = '.codex/bin/codex';
@@ -31,7 +31,7 @@ function parseTranscript(text) {
         output: String(item.aggregated_output || ''),
         isError: item.exit_code !== 0 || item.status === 'failed',
       });
-    } else if (item.type === 'file_change' || item.type === 'mcp_tool_call') {
+    } else if (item.type === 'file_change' || item.type === 'mcp_tool_call' || item.type === 'web_search') {
       trace.calls.push({ name: item.type, input: JSON.stringify(item), output: '', isError: false });
     }
   }
@@ -142,6 +142,6 @@ function buildInvocation(cell, env) {
 }
 
 module.exports = {
-  id: 'codex', parseTranscript, preflight, prepareHome, buildInvocation, installRules,
+  id: 'codex', installsSkills: true, parseTranscript, preflight, prepareHome, buildInvocation, installRules,
   credentialFiles: (env) => [env.codexAuth], requiresCellCap: true,
 };

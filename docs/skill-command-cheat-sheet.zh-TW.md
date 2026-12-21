@@ -15,7 +15,7 @@
 ## 預設集合與常用入口
 
 `manifests/install-profiles.json` 的 `common` collection 是唯一主要安裝預設。
-`flow-guide`、`code-trace`、`flow-drive` 與 `change-verdict` 是常用入口，
+`flow-guide`、`code-trace`、`failure-diagnose`、`flow-drive` 與 `change-verdict` 是常用入口，
 不代表完整集合清單。Host 支援、集合內容與選裝方式請見[平台安裝 SSOT](./platform-installation.zh-TW.md)。
 
 ## 30 秒選入口

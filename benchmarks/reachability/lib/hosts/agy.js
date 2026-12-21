@@ -29,7 +29,9 @@ function parseTranscript(text) {
     trace.calls.push({ name: shell ? 'Bash' : (info.name || 'tool'), input: JSON.stringify(shell ? { command: params.CommandLine } : params), output: '', isError: false });
   }
   const result = events.find((e) => e.event === 'result');
-  if (result && result.result) {
+  // An exhausted quota says nothing about the task: leave no result, so the runner records an infrastructure failure.
+  const quotaError = /quota reached|RESOURCE_EXHAUSTED/i.test(result?.result?.error || '');
+  if (result && result.result && !quotaError) {
     const ok = result.result.status === 'SUCCESS';
     trace.finalText = ok ? String(result.result.response || '') : '';
     trace.result = { costUSD: 0, durationMs: null, isError: !ok };
@@ -78,12 +80,15 @@ function buildInvocation(cell, env) {
     ...sandbox.bwrapArgs({
       env, home: cell.home, work: cell.work, resolvConf: cell.resolvConf,
       roBinds: [...auth, [env.agyBin, binMount]],
-      path: sandbox.sandboxPath(env, [path.join(home, '.local/bin')]),
+      path: sandbox.sandboxPath(env, [path.join(home, '.local/bin')]), devTty: true,
     }),
+    // AGY's shell tool needs a PTY. The outer --dev breaks slirp4netns, so a nested bwrap makes a private /dev
+    // (own devpts) inside the ready sandbox; the host /dev/pts stays invisible.
+    'bwrap', '--die-with-parent', '--dev-bind', '/', '/', '--dev', '/dev', '--',
     binMount, '-p', cell.prompt, '--model', cell.model, '--output-format', 'stream-json',
     '--dangerously-skip-permissions', '--add-dir', sandbox.SANDBOX_WORK, '--print-timeout', `${env.timeoutSec || 240}s`,
   ];
   return { argv, env: {} };
 }
 
-module.exports = { id: 'agy', parseTranscript, preflight, prepareArm, prepareHome, buildInvocation, PLUGIN_RELATIVE, credentialFiles: (env) => AUTH_FILES.map((f) => path.join(env.geminiDir, f)) };
+module.exports = { id: 'agy', installsSkills: true, parseTranscript, preflight, prepareArm, prepareHome, buildInvocation, PLUGIN_RELATIVE, credentialFiles: (env) => AUTH_FILES.map((f) => path.join(env.geminiDir, f)) };

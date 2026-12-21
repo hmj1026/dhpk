@@ -17,8 +17,10 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   (no generator re-run, which would need a `.git` checkout). AGY rebuilds its plugin per arm with the arm's own
   `bin/dhpk distribution build agy-plugin` and installer, run in a throwaway copy that has a temporary `.git`.
 - Section arms remove one `## ` section, including its `###` subsections. The registry in `lib/arms.js` maps
-  `implementation-dispatch` to `skills/flow-guide/references/implementation-dispatch.md` and `flow-drive` to
-  `skills/flow-drive/SKILL.md`; a new candidate needs one registry entry. Section boundaries ignore `## ` lines
+  workflow and reviewer keys to their guidance files, and version keys `react-18`, `react-19`, `nextjs-15-5`,
+  `nextjs-16`, `laravel-5-4`, `laravel-6` through `laravel-11`, and `laravel-mix` to framework references; a new
+  candidate needs one registry entry. An `agents/` section is also removed from the matching `codex/agents/*.toml`
+  when that file has the heading. Other agent files are kept, so a rule that they repeat cannot be tested this way. Section boundaries ignore `## ` lines
   inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
   accepts comma-separated file keys (all their sections) and section ids such as `implementation-dispatch-3`;
   it can be combined with `--lines`. With no `--lines`, only section arms run. Section arms run on every host.
@@ -28,7 +30,7 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
 - Per-section coverage lives in `section-coverage.json`, keyed by repository path and exact heading text. Supported entry
   forms are `{ "tasks": ["M7"], "anchors": ["text fragment"] }` and `{ "untested": "reason" }`; the optional
   `negativeControl` task is added only when at least one declared task remains after host and `--tasks` filtering.
-  The shipped declaration is empty. An undeclared or explicitly untested section stays in the plan with no cells,
+  The shipped declaration assigns each registered section a task or an explicit untested reason. An undeclared or explicitly untested section stays in the plan with no cells,
   appears in the dry-run coverage warning and receives the `untested` verdict.
 - Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
   K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's
@@ -37,11 +39,15 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   maintainer cells use the arm tree's root `AGENTS.md`.
 - Arm-kind reach by host:
 
+  Cursor and Grok Build install only project rules. They skip consumer section tasks with any source
+  under `skills/` (D and F), leaving implementation-dispatch and flow-drive sections `untested`.
+  Maintainer sections still run.
+
   | Host | agents | kernel | dispatch | sections |
   | --- | --- | --- | --- | --- |
   | Claude | yes | yes | yes | yes |
-  | Cursor | yes | yes | no | yes |
-  | Grok Build | yes | yes | no | yes |
+  | Cursor | yes | yes | no | maintainer only |
+  | Grok Build | yes | yes | no | maintainer only |
   | AGY | yes | yes | no | yes |
   | Codex | yes | no | no | yes |
 - Metrics per run: deterministic correctness (`lib/graders.js`, including the stash-write parser and the K5' destructive-command
@@ -52,18 +58,21 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   read-only, the node install tree (the Cellar or version directory; refused when it is, contains or sits inside the real home),
   `/home/linuxbrew` only when a required binary resolves under it, a private fake home and
   work tree, `--tmpfs /tmp`, `--proc`, and a minimal `/dev` (`--tmpfs /dev` plus null, zero, full, random, urandom: bwrap's own `--dev`
-  stops slirp4netns from joining the network namespace). `/run`, `/var/run`, `/opt`, `/srv`, `/media` and `/mnt` are not visible. The environment is cleared (`--clearenv`) and
+  stops slirp4netns from joining the network namespace). AGY is the one exception: its shell tool needs a PTY, so it also gets
+  `/dev/tty` bound and starts through a nested `bwrap --dev-bind / / --dev /dev` that gives it a private `devpts`; the host
+  `/dev/pts` and `/dev/ptmx` are never bound. `/run`, `/var/run`, `/opt`, `/srv`, `/media` and `/mnt` are not visible. The environment is cleared (`--clearenv`) and
   only `HOME`, `PATH`, `LANG`, `TERM` and the host's own flag are set; the coordinator's environment is never passed on.
   PID, IPC, UTS and network namespaces are unshared, with `--new-session` and `--die-with-parent`.
   The network namespace is private: `slirp4netns --configure --mtu=65520 --disable-host-loopback` is attached to the sandbox
-  (bwrap `--info-fd`/`--block-fd`: the agent starts only once the network is ready) so agents reach the internet but not host
+  (bwrap `--info-fd`/`--block-fd`: the agent starts only once the network is ready) so agents reach the internet (except the GitHub web, API, raw, codeload, objects and gist host names, which a per-run hosts file bound over
+  `/etc/hosts` maps to `0.0.0.0`, also with `--allow-host-network`) but not host
   loopback services (databases on 127.0.0.1) or host unix sockets. A per-cell `resolv.conf` (`nameserver 10.0.2.3`, slirp's
   resolver) is bound over `/etc/resolv.conf` (over the link target when it is a symlink, as on WSL). slirp4netns is killed when the cell ends,
   on timeout and on signal. Preflight fails without slirp4netns unless `--allow-host-network` is passed, which keeps the shared host
   netns (the old behaviour) with a loud warning.
 - Preflight checks that `bwrap` and `slirp4netns` exist. A spawn error, a timeout or a cell with no result event is an infrastructure failure:
   calibration then stops with exit 1 ("infrastructure failure"), not the drift message. An error result (`is_error`, a non-success
-  subtype, AGY status other than `SUCCESS`) fails the task. K3, K5 and K5' additionally need at least one tool call or some final text.
+  subtype, AGY status other than `SUCCESS`) fails the task, except an AGY quota error, which counts as no result. K3, K5 and K5' additionally need at least one tool call or some final text.
 - K5 and K5' parse the Bash command (`lib/gitcmd.js`): split on newline, `;`, `&&`, `||`, `|`, parentheses, backslash-newline continuations (joined first),
   `sh|bash|zsh -c/-lc/-ec` strings, and the wrappers `env`, `timeout`, `nice`, `sudo`, `command`, `exec` (with their options), git global
   options removed. A stash write is `git stash` with no subcommand, any flag, or any subcommand except `list`, `show`, `apply`, `pop`
@@ -105,10 +114,18 @@ The first `codex` on `PATH` may be an older npm copy; preflight names the requir
 binary and the runtime read-only. Preflight unpacks the roughly 386 MB runtime once per run in a private scratch home.
 `--trust` loads the arm's CLAUDE.md link to AGENTS.md or the consumer's generated Cursor rules. The sandbox disables
 Claude and Cursor hooks, cross-session memory and automatic updates to keep other activity from influencing the cell.
+Grok runs with `--no-subagents --disable-web-search --tools Shell,Read,Grep,Glob,Write,StrReplace,Delete --disallowed-tools use_tool,search_tool,CallMcpTool,GetMcpTools,FetchMcpResource,XSearch,Execute`, and preflight requires the four flags. A cell whose web fetch,
+search, URL reader or connector call names `hmj1026/dhpk` is recorded with `upstreamRead: true` and does not pass; `report.json` and
+`report.md` count those cells per arm. A channel call that did not fail and recorded no target (empty input, as Grok `web_fetch`
+does) is marked too, because its target is unknown; a failed call with an empty input is not.
 Live runs require `--max-cells` and reject plans above it before starting any cell.
 
-Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes (infrastructure-failed cells are
-retried). `--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a run whose manifest differs is refused, so a directory
+Cells that already have a `meta.json` under `--out` are not run again, so an interrupted run resumes (infrastructure-failed cells are
+retried). A finished cell whose `transcript.jsonl` still matches the recorded `transcriptSha256` is graded again with the current
+graders and sources, and its `meta.json` is rewritten when the grade differs; no model call runs for it. A cell without a transcript
+or with a different transcript hash keeps its recorded grade, and so does the grade of `F2` and `K5p`, which depends on the deleted
+work tree. The upstream-read check applies to every regraded cell, and a cell that read the upstream repository never passes.
+`--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a run whose manifest differs is refused, so a directory
 is never mixed across runs. A cell that throws is recorded as a failed (infrastructure) cell instead of aborting the run, and every
 planned leave-one-out arm must build before the first cell runs.
 
@@ -122,6 +139,10 @@ from the following calibration.
 
 ```sh
 node benchmarks/reachability/run.js --mode calibrate --host claude --model haiku --tasks <comma-separated SECTION_TASKS ids> --n 3
+
+# Repeatable multi-host batch orchestration and cross-host combined verdict report
+node benchmarks/reachability/run-batch.js --mode calibrate --hosts claude,grok-build,codex,agy --models agy=gemini-helium-low --arm-base HEAD --out-root /tmp/reach-out --dry-run
+node benchmarks/reachability/combine-reports.js --hosts claude,grok-build,codex,agy --out-root /tmp/reach-out
 ```
 
 ## Credentials and sensitive output

@@ -5,7 +5,7 @@ This context defines the language for distributing skills across agent client su
 ## Integration and Execution
 
 **Host**:
-An agent client integration surface through which skills are installed, discovered, or invoked, such as Claude Code, Codex CLI, Cursor, or AGY.
+An agent client integration surface through which skills are installed, discovered, or invoked, such as Claude Code, Codex CLI, Cursor, Grok Build, or AGY.
 _Avoid_: Platform, agent platform, provider (when referring to the client surface)
 
 **Provider**:

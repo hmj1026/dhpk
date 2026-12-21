@@ -137,7 +137,7 @@ Codex 使用者不必猜參數：執行 `$flow-guide help` 查看可用的 Codex
    /dhpk:flow-guide route --go 釐清登入流程    # 單一有界 handoff；code-trace 是 implicit-eligible
    /dhpk:failure-diagnose 登入 redirect loop                   # 追查 Bug 根因證據
    ```
-2. **規格確認後實作**：需求與邊界確認後，呼叫實作入口（或由 `tdd-workflow` 引導測試先寫）：
+2. **規格確認後實作**：需求與邊界確認後，呼叫實作入口（由 `tdd-workflow` 引導測試先寫；需要選擇 seam、活體測試環境或獨立 RED owner 時派 `tdd-guide`，再由 `fast-worker` 進行 production GREEN）：
    ```text
    /dhpk:flow-drive "修正收據總額，並依收據明細驗證。"
    /dhpk:flow-drive --help
@@ -166,7 +166,7 @@ explicit-only target。`實作密碼重設郵件通知` 不在高精確率 route
 `flow-drive` 是 explicit native task/help entry，只接受一個有界 task、task-file
 路徑或已確認的 specification/change ID，並使用目前 Host 與 Model。拆成多張工單的
 規格視為一個成果，依相依順序完成各工單。在 task 內，
-它會依工作類型（搜尋、根因推理、實作、審查、驗證）派給 Host 提供的對應 role。它沒有
+它會依工作類型（搜尋、根因推理、seam／RED 測試設計、實作、審查、驗證）派給 Host 提供的對應 role。它沒有
 使用者可見的 worker、reasoner、provider、planner 或 architecture selector。提案 authoring 由外部
 `$openspec-propose` skill 負責。另見
 [OpenSpec authoring handoff](./docs/agent-guidance/openspec-authoring.md) 與
@@ -183,7 +183,7 @@ explicit-only target。`實作密碼重設郵件通知` 不在高精確率 route
 
 ## userConfig
 
-`dhpk` 有 19 個旋鈕、`dhpk-stacks` 有 19 個，全部可在安裝時用 `--config <key>=<value>` 設定，也可隨時用 `/dhpk:harness-setup` 重新設定。完整參考（每個旋鈕在哪裡設定、所有選項、專案層級覆寫語法）見 **[`docs/configuration.zh-TW.md`](./docs/configuration.zh-TW.md)**。
+`dhpk` 有 21 個旋鈕、`dhpk-stacks` 有 22 個，全部可在安裝時用 `--config <key>=<value>` 設定，也可隨時用 `/dhpk:harness-setup` 重新設定。完整參考（每個旋鈕在哪裡設定、所有選項、專案層級覆寫語法）見 **[`docs/configuration.zh-TW.md`](./docs/configuration.zh-TW.md)**。
 
 ```bash
 claude plugin install dhpk-stacks@dhpk \
@@ -482,6 +482,30 @@ claude --plugin-dir ~/projects/dhpk
 對插件檔案的編輯，需要 `/reload-plugins` 後才會生效（hook、MCP、LSP），或重啟 session（monitor、skill 列表）。
 
 Marketplace 安裝路徑（`claude plugin install`）會把插件複製到 `~/.claude/plugins/cache/`，所以對原始 repo 的編輯在那裡不會生效，必須 `claude plugin update dhpk@dhpk` 才會更新。
+
+### 測試與驗證
+
+在新的 checkout 或 worktree 中，先安裝一次 markdown lint workspace：
+
+```bash
+npm ci --workspace=tools/markdown-lint --ignore-scripts
+```
+
+常用本機檢查指令（完整規範見 [AGENTS.md](./AGENTS.md) 與 [CI test selection](./docs/maintainer/ci-test-selection.md)）：
+
+```bash
+node tests/<name>.test.js                                                                # 編輯時跑單一測試
+node tests/run-all.js $(node scripts/maintainer/related-tests.js --base origin/develop)  # 啟發式相關測試
+npm run validate                                                                         # 政策、schema、markdown 與連結檢查
+DHPK_TEST_JOBS=2 npm test                                                                # 本機全套測試
+npm run gen:fixpoint && npm run check:generated                                          # 修改 canonical 來源（skills、agents、rules、modules、manifests）後必跑
+node scripts/ci/validate-changelog-fragments.js                                          # 檢查 changelog.d/ fragment 或 .none 標記
+```
+
+### Benchmarks
+
+- [Reachability benchmark](./benchmarks/reachability/README.md) — 跨 Host 可達性基準測試與 section coverage anchors（`section-coverage.json`，由 `tests/reachability-sections.test.js` 驗證）。
+- [Worker context benchmark](./docs/worker-context-benchmark.md) — context budget 與效率量測（`npm run test:research-budgets`）。
 
 ## 安全
 

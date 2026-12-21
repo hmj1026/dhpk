@@ -6,3 +6,5 @@
 - A file that must exceed the budget needs an entry with a non-empty reason in `tests/_lib/slow-test-allowlist.json`; delete the entry once the file is back under 10 s.
 - Refresh `tests/_lib/test-durations.json` with `node scripts/ci/regenerate-test-durations.js --run <run-id>`, using a completed full `CI` run on `hmj1026/dhpk` whose shard evidence is complete and whose test files all passed; a failing duration-table check on that run does not disqualify it.
 - Put logic assertions behind an in-process seam (an exported function) and keep subprocess or git use for entry contracts, so most test files stay fast.
+- A test file that reads the real `dist/on-demand` packages needs the header line `// dhpk:requires-on-demand-packages`, so that a partial `run-all` builds them first.
+- Seeded property checks with shrinking use `check` from `tests/_lib/property.js`.

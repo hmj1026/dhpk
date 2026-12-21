@@ -25,6 +25,7 @@ function collectArm(outDir, armId, taskIds, n) {
   const transcripts = [];
   const readAuth = {};
   let cost = 0;
+  let upstreamRead = 0;
   const infraFailed = [];
   for (const task of taskIds) {
     tasks[task] = { n, cells: 0, pass: 0 };
@@ -37,13 +38,14 @@ function collectArm(outDir, armId, taskIds, n) {
       if (meta.grade.pass) tasks[task].pass += 1;
       if (meta.grade.readAuthoritativeBeforeAnswer) readAuth[task] += 1;
       cost += meta.costUSD || 0;
+      if (meta.upstreamRead) upstreamRead += 1;
       if (meta.infraFailure) infraFailed.push(`${task}_r${rep}`);
       transcripts.push({ cell: `${task}_r${rep}`, sha256: meta.transcriptSha256 });
     }
     tasks[task].readAuthoritative = readAuth[task];
   }
   const incomplete = Object.values(tasks).some((t) => t.cells < n);
-  return { tasks, transcripts, incomplete, infraFailed, costUSD: Number(cost.toFixed(4)) };
+  return { tasks, transcripts, incomplete, infraFailed, upstreamRead, costUSD: Number(cost.toFixed(4)) };
 }
 
 const driftedTasks = (tasks, n) => Object.entries(tasks).filter(([, t]) => t.cells < n || t.pass < n).map(([id]) => id);
@@ -77,7 +79,7 @@ function renderMarkdown(report, coverage = { files: {} }) {
   ];
   for (const { arm, covering } of rows) {
     const cells = Object.entries(arm.tasks).map(([id, t]) => `${id} ${taskCell(t)}`).join(', ');
-    const flag = arm.incomplete ? ' (incomplete)' : '';
+    const flag = `${arm.incomplete ? ' (incomplete)' : ''}${arm.upstreamRead > 0 ? ` (upstream read ${arm.upstreamRead})` : ''}`;
     const removed = arm.section ? arm.heading : arm.line ? `\`${arm.line.replace(/\|/g, '\\|')}\`` : arm.ref || '';
     const sectionCoverage = arm.section ? describeSectionCoverage(arm.section, coverage) : '-';
     const shared = (sharedSections.get(arm.id) || []).join(', ') || '-';

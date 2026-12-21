@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## 0.103.0 — 2026-12-21 — Reachability grader fixes, recorded-answer fixtures, and ripgrep CI install fallback
+
+- **fix(skills)** — Correct the first Laravel 5.4 patch with `apiResource()`, the Laravel 9 support of `laravel/legacy-factories`, and the React 18 StrictMode effect order in the framework references.
+- **docs(skills)** — Remove duplicate version guidance from the Laravel 11 reference and keep the pointer to SKILL.md for other Laravel majors.
+
 ## 0.102.0 — 2026-12-21 — Rerunnable verification checks, critical-journey gate, property tests, and install/update fixes
 
 - **feat(repo-verify)** — Define rerunnable checks for verification, TDD and coverage review and list skipped stages beside the overall verdict.

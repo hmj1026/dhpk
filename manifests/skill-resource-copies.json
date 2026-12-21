@@ -52,7 +52,7 @@
     "skills/flow-guide/references/execution-bundle/rules/execution-policy.md": {
       "skill_id": "flow-guide",
       "source": "rules/execution-policy.md",
-      "sha256": "sha256:248ceda0d022a89ee80f542f5a25157592e69149abe5d7cd3f0db3bb55378b85",
+      "sha256": "sha256:5230919359f6bc069e50d5b5047e40cfe294774669de4389bd5b51047c4feef0",
       "mode": "0644"
     },
     "skills/flow-guide/references/execution-bundle/rules/model-economics.md": {

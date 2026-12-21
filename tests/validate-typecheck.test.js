@@ -44,7 +44,7 @@ function checkDiagnostics(dir) {
     assert.equal(result.status, status, log);
     assert.match(log, pattern);
   }
-  check(1, /npm ci --workspace=tools\/typecheck --ignore-scripts/);
+  check(1, /npm ci --workspace=tools\/typecheck --workspace=tools\/markdown-lint --ignore-scripts/);
   fs.mkdirSync(path.dirname(compiler), { recursive: true });
   const error = 'scripts/a.js(1,2): error TS2339: missing';
   inject(error);
