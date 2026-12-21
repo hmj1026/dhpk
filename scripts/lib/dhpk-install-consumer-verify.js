@@ -101,19 +101,24 @@ function upgradeStep(surface, phase, { kind, command = null, summary }) {
 
 /** Build an ordered preview from the observations and remediation in one status report. */
 function buildUpgradePlan(statusReport) {
+  return consumerVerifyReport(statusReport, { upgradePlan: true }).upgradePlan;
+}
+
+function planFromVerification(statusReport, violations, exitCode) {
   const { surfaces = {}, diagnostics = [], projectRoot } = statusReport;
   const upgradeFindings = diagnostics.filter(({ code }) => UPGRADE_DIAGNOSTIC_CODES.has(code));
-  const blockedFindings = diagnostics.filter(({ severity, code }) =>
-    severity === 'blocked' || code === 'UNKNOWN_RECEIPT_PROFILE');
+  const blockedFindings = [...violations, ...upgradeFindings.filter(({ severity }) => severity === 'blocked')];
   const blockedSurfaces = new Set(blockedFindings.map(({ surface }) => surface ?? null));
   for (const surface of ALL_SURFACES) {
     if (surfaces[surface]?.state === 'BLOCKED') blockedSurfaces.add(surface);
   }
-  const blockers = [...ALL_SURFACES, null].filter((surface) => blockedSurfaces.has(surface)).map((surface) => ({
-    surface,
-    remediation: surfaces[surface]?.remediation
-      ?? blockedFindings.filter((finding) => (finding.surface ?? null) === surface).flatMap((finding) => finding.remediation || []),
-  }));
+  const blockers = [...ALL_SURFACES, null].filter((surface) => blockedSurfaces.has(surface)).map((surface) => {
+    const findings = blockedFindings.filter((finding) => (finding.surface ?? null) === surface);
+    const remediation = surfaces[surface]?.remediation?.length
+      ? surfaces[surface].remediation : findings.flatMap((finding) => finding.remediation || []);
+    const codes = findings.filter((finding) => !finding.remediation?.length).map((finding) => finding.code);
+    return { surface, remediation, ...(codes.length ? { codes } : {}) };
+  });
   const steps = [];
   for (const phase of UPGRADE_PLAN_PHASES) {
     if (phase === 'verify' && steps.length > 0) {
@@ -138,7 +143,7 @@ function buildUpgradePlan(statusReport) {
       }
     }
   }
-  const blocked = blockedSurfaces.size > 0 || statusReport.summary?.verdict === 'BLOCKED';
+  const blocked = blockedSurfaces.size > 0 || exitCode === 2 || (exitCode !== 0 && !upgradeFindings.length);
   return {
     verdict: blocked ? PLAN_BLOCKED : (upgradeFindings.length > 0 ? PLAN_CHANGES_PENDING : PLAN_READY),
     steps: steps.map((step, index) => ({ order: index + 1, ...step })),
@@ -250,7 +255,7 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
     }),
     consumerProbe: 'NOT_RUN',
     mutation: Object.freeze({ performed: false }),
-    ...(upgradePlan ? { upgradePlan: buildUpgradePlan(statusReport) } : {}),
+    ...(upgradePlan ? { upgradePlan: planFromVerification(statusReport, policyViolations, exitCode) } : {}),
     exitCode,
   });
 }
@@ -285,8 +290,8 @@ function formatConsumerVerifyReport(report) {
   if (report.upgradePlan) {
     const { verdict, steps, blockers } = report.upgradePlan;
     lines.push(`Upgrade plan: ${verdict}`);
-    for (const { surface, remediation } of blockers) {
-      lines.push(`  Blocked: ${surface || 'installation'}`);
+    for (const { surface, remediation, codes } of blockers) {
+      lines.push(`  Blocked: ${surface || 'installation'}${codes ? ' ' + codes.join(', ') : ''}`);
       for (const entry of remediation) {
         lines.push(`    ${entry.summary}`);
         if (entry.command) lines.push(`    ${entry.command}`);

@@ -301,6 +301,9 @@ surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <lis
 status and marks actions that must run on the host. Add `--json` to read the
 `upgradePlan` field. Run Codex sync and Cursor updates serially. The shared project
 install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
+If verification fails, the plan cannot be `READY`. A policy violation blocks
+steps on that surface. This includes a missing required project installation.
+Exempt drift still shows `CHANGES_PENDING` and exits 0.
 
 `dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
 updates every installed surface in a fixed order, then runs
