@@ -134,9 +134,10 @@ test('codex invocation uses the mounted CLI, required flags, model and option se
   const args = m.argv.slice(at + 1);
   assert.ok(at > 0 && m.argv[at - 1] === '--');
   assert.strictEqual(args[0], 'exec');
-  for (const flag of ['--json', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox']) {
+  for (const flag of ['--json', '--ephemeral', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox']) {
     assert.strictEqual(args.filter((arg) => arg === flag).length, 1, flag);
   }
+  assert.ok(!args.includes('--ignore-user-config'), '--ignore-user-config conflicts with --trust in codex-cli');
   assert.strictEqual(pair(args, '-m'), 'gpt-6-luna');
   assert.strictEqual(pair(args, '-C'), '/tmp/work');
   assert.strictEqual(args[args.length - 2], '--');
