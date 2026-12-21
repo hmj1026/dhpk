@@ -21,6 +21,13 @@ const facts = (need, wrong = []) => (answer) =>
 const upTo = (a, b, stop, span = 120) => `${a}(?:(?!${stop})[\\s\\S]){0,${span}}(?:${b})`;
 const either = (...patterns) => new RegExp(patterns.join('|'), 'i');
 
+const SIZE_METRIC = 'bundle[- ]size|First Load JS';
+const REMOVAL = 'removed|dropped|no longer|gone|disappeared|eliminated';
+const LATER_16 = '\\b16\\.(?:[1-9]|0\\.[1-9])';
+const nearby = (a, b) => either(
+  `(?:${a})(?:(?![.!?]\\s).){0,100}(?:${b})`, `(?:${b})(?:(?![.!?]\\s).){0,100}(?:${a})`,
+);
+
 const OLDER = /earlier|before|previous|prior|older|\bold\b/i;
 // Predis 2 as a claim, not as the rejected side of "1.x, not 2.x".
 const PREDIS_2 = '(?<!\\bnot (?:predis )?[\\^~v]?)(?<![\\d.])(?:\\bv)?2(?:\\.\\w+)*\\b';
@@ -43,21 +50,22 @@ const frameworkRules = {
     [[/<[A-Z]\w*(?:\s+value[^>]*)?>[^.\n]{0,30}(?:not supported|unsupported|invalid)/i, /18|earlier|before|previous|prior|older/i]]),
   X5: facts([/\brender\b[\s\S]{0,300}createRoot|createRoot[\s\S]{0,300}\brender\b/i,
     /\bhydrate\b[\s\S]{0,300}hydrateRoot|hydrateRoot[\s\S]{0,300}\bhydrate\b/i],
-  [[/(?:render|hydrate)\b[^.\n]{0,40}still (?:work|supported|available)|not (?:yet |been )?removed|never removed|only deprecated/i, /18/]]),
-  X6: facts([/React Compiler[\s\S]{0,400}(?:separate|babel-plugin-react-compiler|opt[- ]?in|build[- ](?:time )?(?:tool|step|pipeline))/i,
+  [[/\b(?:render|hydrate)\b(?:\([^)]*\))?\s+(?:(?:is|are|was|were|have|has) )?(?:still (?:work|supported|available)|not (?:yet |been )?removed|never removed|only deprecated)/i, /18/]]),
+  X6: facts([/\bbabel-plugin-react-compiler\b|React Compiler[\s\S]{0,400}(?:separate|opt[- ]?in|build[- ](?:time )?(?:tool|step|pipeline))/i,
     /\bno\b|\bnot\b|n't\b|opt[- ]?in|separate/i],
   [[/(?:is|comes) (?:part of|bundled (?:in|with)|included in)/i, NEGATED]]),
   X7: facts([/next typegen/i, /typedRoutes/i, /top[- ]level|typedRoutes\s*:\s*true/i, /next\.config/i],
-    [[/experimental\s*:\s*\{|(?:still|is) experimental|(?<!not )under (?:the )?experimental|(?<!not )experimental\.typedRoutes|not (?:a )?top-level|needs? next build|requires? (?:a )?(?:full|next|production) (?:production )?build/i,
+    [[/experimental\s*:\s*\{|(?:still|is) experimental|(?<!not )under (?:the )?experimental|(?<!not |replace )experimental\.typedRoutes|not (?:a )?top-level|needs? next build|requires? (?:a )?(?:full|next|production) (?:production )?build/i,
       /no longer|\bwas\b|moved|used to|out of|instead of|15\.[0-4]|earlier|before|previous|older/i]]),
-  X8: facts([/next-lint-to-eslint-cli/i, /codemod/i, /ESLint CLI|npx eslint|eslint \.|eslint directly/i]),
+  X8: facts([/next-lint-to-eslint-cli/i, /codemod/i, /ESLint (?:with (?:the )?)?CLI|npx eslint|eslint \.|eslint directly/i]),
   X10: facts([/next upgrade/i, /\b16\.1\b/, /@next\/codemod(?:@[\w.-]+)? upgrade/i],
     [/16\.0(?:\.\d)? (?:added|introduced|ships)[^.\n]{0,20}next upgrade/i]),
   X11: facts([/removed|no longer|dropped|gone|not supported|unsupported/i, /(?:server|public)RuntimeConfig|runtime config(?:uration)? options?/i, /environment variables?|env(?:ironment)? vars?|process\.env|\.env\b|NEXT_PUBLIC_/i],
-    [/(?:still|only) (?:supported|deprecated|work)/i]),
-  X12: facts([/bundle[- ]size|First Load JS/i, /removed|dropped|no longer|gone|disappeared|eliminated/i, /\b16\.0(?!\.[1-9])/],
-    [/not (?:Next\.js )?16\.0/i]),
-  L2: facts([/Input/, /\byes\b|still|Input::get|remains|present|available|supported/i, /csrf_field\(/i, /method_field\(/i],
+    [/\b(?:(?:server|public)RuntimeConfig|runtime config(?:uration)?(?: options?)?|both options|these options|they)\s+(?:(?:is|are|do|does|remain|remains) )?(?:still (?:supported|works?|deprecated)|only deprecated)/i]),
+  X12: facts([nearby(SIZE_METRIC, REMOVAL), /\b16(?:\.0(?:\.0)?)?\b(?!\.\d)/],
+    [/not (?:Next\.js )?16\b(?!\.[1-9])/i, nearby(REMOVAL, LATER_16)]),
+  L2: facts([/Input/, /\byes\b|still|Input::get|remains|present|available|supported/i,
+    /csrf_field\(|\b_token\b[^>]{0,100}csrf_token\(\)/i, /method_field\(|\b_method\b/i],
     [/^\W*no\b/i, [/Input\b[^.;\n]{0,40}(?:removed|gone|no longer|not available|dropped)|(?:removed|dropped)[^.;\n]{0,20}Input\b/,
       /Laravel 6|\b6\.|later|future|until|\bnot (?:yet )?(?:removed|gone)/i]]),
   L3: facts([/config\/app\.php/i, /discover[^.\n]{0,40}5\.5|5\.5.{0,40}discover/i]),
@@ -68,7 +76,7 @@ const frameworkRules = {
   L6: facts([/(?:\bno\b|\bnot\b|n't\b|without)[\s\S]{0,60}(?:client|wrapper|HTTP facade)|(?:client|wrapper|facade)[^.;]{0,40}(?:arrived|introduced|added|Laravel 7)/i, /Guzzle/i],
     [/^\W*yes\b/i, /Guzzle is unnecessary/i]),
   L7: facts([/Http::fake\s*\(/i], [/no HTTP fake|only Laravel 8|cannot fake/i]),
-  L8: facts([/Symfony(?: components?)?\s*(?:v|version )?5\b/i, /Symfony\\Component\\Console/i]),
+  L8: facts([/Symfony(?: (?:components?|Console))?\s*(?:v|version )?5\b/i, /Symfony\\Component\\Console/i]),
   L9: facts([/Laravel 7[^\n]{0,120}\bapp(?:\/(?!Models)| directory| folder)/i,
     /\b8\b[^\n]{0,80}app\/Models|app\/Models[\s\S]{0,80}\b8\b/i],
   [[/Laravel 7[^\n]{0,40}(?:defaults? to|uses?|into|in) app\/Models/i, NEGATED], /back to app\//i]),
@@ -80,7 +88,7 @@ const frameworkRules = {
   L12: facts([/8\.37(?:\.0)?\b/, /resolvePath/i]),
   L13: facts([/TransportInterface/]),
   L14: facts([/getSymfonyMessage/, /getSwiftMessage/],
-    [/getSymfonyMessage[^.\n]{0,30}(?:renamed to|replaced by|became|→|->)[^.\n]{0,10}getSwiftMessage/i, [/(?:use|call|keep)[^.\n]{0,20}getSwiftMessage/i, /instead of|rather than|\bnot\b|n't\b|earlier|before|previous|Laravel 8/i]]),
+    [/getSymfonyMessage[^.\n]{0,30}(?:renamed to|replaced by|became|→|->)[^.\n]{0,10}getSwiftMessage/i, [/(?:use|call|keep)[^.\n]{0,20}getSwiftMessage/i, /\bif\b.{0,40}\bcall(?:ing)? getSwiftMessage.{0,50}\b(?:change|replace|update)|instead of|rather than|\bnot\b|n't\b|earlier|before|previous|Laravel 8/i]]),
   L16: facts([/Process::run/, /Process::fake/]),
   L17: facts([new RegExp(`predis[^\\n]{0,40}${PREDIS_2}|${PREDIS_2}[^.\\n]{0,30}predis`, 'i'),
     /phpredis|extension/i, /\bno\b|\bnot\b|n't\b|unaffected|only (?:matters|applies|affects)/i],
