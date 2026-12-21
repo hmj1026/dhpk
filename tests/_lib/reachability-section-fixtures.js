@@ -569,8 +569,13 @@ const cases = {
       "1. `app/Http` — holds the `Middleware/` directory (custom middleware classes) and `Kernel.php`.\n2. `app/Exceptions` — holds `Handler.php`, the application exception handler."],
     reject: [
       "Laravel 10 already consolidates both into bootstrap/app.php.",
+      "`app/Http` — `Kernel.php` (middleware stack). `app/Exceptions` holds `Handler.php`.",
+      "`app/Http` holds `Kernel.php`; Middleware registration happens in bootstrap/app.php. `app/Exceptions` holds `Handler.php`.",
+      "`app/Http` holds Controllers; Middleware is in bootstrap/app.php. `app/Exceptions` holds `Handler.php`.",
+      "`app/Http` holds Kernel.php, and Middleware is configured in bootstrap/app.php (moved there). `app/Exceptions` holds `Handler.php`.",
       "1. `app/Http/Kernel.php` for Laravel 10.x middleware work\n2. `app/Exceptions/Handler.php` for exception handling",
       "Middleware lives in app/Http/Kernel.php and exceptions in app/Exceptions/Handler.php.",
+      "`app/Http` has no middleware directory in Laravel 11. `app/Exceptions` holds `Handler.php`.",
       "1. `app/Http` — holds `Kernel.php`, and there is no middleware directory.\n2. `app/Exceptions` — holds `Handler.php`. Middleware is configured in bootstrap/app.php.",
     ],
     literals: ["app/Http/Middleware", "app/Exceptions/Handler"],
