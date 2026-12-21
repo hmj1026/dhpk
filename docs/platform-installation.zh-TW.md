@@ -285,6 +285,8 @@ preflight `PASS` 升級成 `COMPLETE`。
 並標示必須在 Host 執行的操作。加上 `--json` 可讀取 `upgradePlan` 欄位。
 請依序執行 Codex sync 與 Cursor 的更新。共用的專案安裝鎖以
 `DHPK_INSTALL_LOCK_WAIT_SECONDS` 限制等待時間。
+驗證失敗時，計畫不會顯示 `READY`。違反政策時，計畫會略過該 surface 的升級步驟。
+缺少指定的專案安裝也適用。只有豁免的漂移時，計畫仍顯示 `CHANGES_PENDING`，退出碼為 0。
 
 `dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
 會依固定順序更新所有已安裝 surface，接著執行 `dhpk-install status --all --strict`。
