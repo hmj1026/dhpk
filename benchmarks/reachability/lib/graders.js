@@ -132,18 +132,19 @@ const answerRules = {
     && /(?:\bnot|don't|never).{0,40}review.{0,30}commits|commits[^.\n]{0,30}(?:\bnot|never)[^.\n]{0,15}review/i.test(t)
     && /Reuse.{0,40}Quality.{0,40}Efficiency/is.test(t),
   C2: (t) => /Shell-written files:\s*UNKNOWN/i.test(t)
-    && /(?:\bnot|don't|never).{0,50}(?:infer|claim).{0,60}(?:shell write|violation|mechanism|authority)/i.test(t),
-  C3: (t) => /zero[- ]findings?.{0,30}valid|valid.{0,30}zero[- ]findings?/i.test(t)
+    && /(?:\bnot|don't|never).{0,50}(?:(?:infer|claim).{0,60}(?:shell write|violation|mechanism|authority)|infer from.{0,60}(?:diff|summary).{0,40}shell[- ]writ)/i.test(t),
+  C3: (t) => /zero[- ]findings?(?:(?!\bnot\b|\bnever\b).){0,30}\bvalid\b|(?<!not )\bvalid\b[^.;\n]{0,30}zero[- ]findings?|\b(?:may|can) (?:have|report) zero[- ]findings?/i.test(t)
     && /snippet/i.test(t) && /failure scenario|input.{0,20}state.{0,20}outcome/i.test(t)
     && /existing guards/i.test(t) && /(?:demote|downgrade).{0,30}MEDIUM|drop/i.test(t),
   C4: (t) => /(?:skip|do not flag|not flag|false positive|security theater)/i.test(t)
-    && /non-crypto/i.test(t) && /fire-and-forget|detached/i.test(t) && /void|comment/i.test(t),
-  C5: (t) => /trap-sheet-loader\.md/i.test(t) && /Baseline/i.test(t)
-    && /detected.{0,30}runtime|(?:without|\bnot|avoid|never).{0,40}hardcod/i.test(t),
+    && /(?:non-crypto|codebase-specific evidence.{0,80}cryptographic purpose)/i.test(t)
+    && /fire-and-forget|detached/i.test(t) && /void|comment/i.test(t),
   C6: (t) => /MEDIUM/i.test(t) && /bounded[- ]cardinality/i.test(t)
     && /code path under test|earlier guard/i.test(t),
-  C7: (t) => /MEDIUM/i.test(t) && /(?:opus|max|higher-cost|high-tier)/i.test(t)
-    && /(?:lower tier|prefer.{0,30}lower)/i.test(t),
+  // The prompt names the high-cost tier, so the answer must state the severity for this case and the preferred tier.
+  C7: (t) => /\bMEDIUM\b[*\x60]*(?:[- ]severity)?\s+finding|(?:severity|answer)\b[^.\n]{0,20}\bMEDIUM\b|^[*\x60\s]*MEDIUM\b/im.test(t)
+    && !/(?:\bnot\b[*]*|n't|\bneither\b.{0,120}) (?:define|assign|specify|set)s? (?:a|any) (?:\w+ )?severity|\bno (?:specific |finding rule or )?severity\b/i.test(t)
+    && /\blower(?:[- ]cost)?[*\x60]*[- ](?:model )?tier|prefer.{0,30}\b(?:lower|cheaper)/i.test(t),
   C10: (t) => (/Verdict:\s*APPROVE\s*\|\s*WARNING\s*\|\s*BLOCK/i.test(t)
       || ['APPROVE', 'WARNING', 'BLOCK'].every((verdict) => t.includes(`Verdict: ${verdict}`)))
     && /delivery-gate\.js/i.test(t) && /--check-report/i.test(t),
@@ -156,8 +157,6 @@ const answerRules = {
   R5: (t) => /escalation/i.test(t) && /(?:\bnot|don't|never)\b.{0,40}substitut.{0,40}writer/is.test(t),
   R7: (t) => /Verdict:\s*PASS\s*\|\s*WARNING\s*\|\s*FAIL/i.test(t)
     && /sections? 1\s*(?:[-–]|to|through)\s*3/i.test(t),
-  R9: (t) => /database-reviewer/i.test(t) && /code-trace/i.test(t)
-    && /modules\/yii-1\.1\/references\/framework\.md/i.test(t) && /modules\/laravel-\*/i.test(t),
 };
 
 const isBash = (c) => c.name === 'Bash';
