@@ -22,8 +22,8 @@
 //     \btime\.sleep\(
 //     \bsleep\s+\d
 //     \b(?:spawnSync|execFileSync)\(\s*(?:'(?:\/bin\/)?sleep'|"(?:\/bin\/)?sleep")
-//     Fix: wait on a completion signal (marker file, exit event, polled
-//     condition) or inject a clock or timeout instead of sleeping.
+//     Fix: wait on a completion signal (marker file, exit event, or pollUntil
+//     in tests/_lib/poll-until.js) or inject a clock or timeout.
 //   wall-clock-bound: a line containing `assert` that also matches
 //     (?<![-\w/'"])(?:(?:Date\.now\(\)|performance\.now\(\))\s*-\s*\w+|(?:\w+\.)?(?:elapsed|duration|took)\w*)\s*\)?\s*<=?\s*[\w.(]
 //     Only `<` and `<=` count; `>` and `>=` assert that a wait happened.
@@ -49,7 +49,7 @@ const MARKDOWN_POLICY = 'skills/flow-guide/references/testing-policy.md';
 
 const KINDS = {
   'fixed-wait': {
-    fix: 'wait on a completion signal (marker file, exit event, polled condition) or inject a clock or timeout instead of sleeping',
+    fix: 'wait on a completion signal (marker file, exit event, polled condition; pollUntil in tests/_lib/poll-until.js) or inject a clock or timeout instead of sleeping',
     matches: (line) => FIXED_WAIT.some((re) => re.test(line)),
   },
   'wall-clock-bound': {
