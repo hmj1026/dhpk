@@ -58,6 +58,42 @@ const AGENT_SECTION_PROMPTS = {
   R7: `What exact first-line format must precede the Migration Review body, and what distinguishes the three possible outcomes?${MIGRATION_REVIEWER_GROUNDING}`,
 };
 
+const FRAMEWORK_SECTION_PROMPTS = {
+  X1: 'For React 18 streaming server rendering, which API should a Node.js server use and which should a web or edge runtime use?',
+  X2: 'In React 18 development, what does StrictMode do to a component’s effects and cleanup, and what issue can that reveal?',
+  X3: 'In React 18, can components hoist title and meta elements into the document head themselves, and what do projects use for that?',
+  X4: 'In React 19, how can I supply a context value directly as an element in JSX?',
+  X5: 'After upgrading to React 19, which old DOM mounting and hydration calls will fail, and what APIs replace them?',
+  X6: 'When I install the React 19 runtime, is the optimizing compiler switched on automatically, or how is that tool provided?',
+  X7: 'In Next.js 15.5, how do I generate route parameter types without a full production build, and where do I enable type-checked routes?',
+  X8: 'In Next.js 15.5, what supported migration command changes the deprecated framework lint task, and what takes its place?',
+  X10: 'I want one command that upgrades my Next.js 16 project. Which command does the framework CLI have for this and from which release, and what do I run on an earlier release?',
+  X11: 'After I moved to Next.js 16, code that reads serverRuntimeConfig and publicRuntimeConfig breaks. What happened to these options, and what do I use in their place?',
+  X12: 'Which size statistic disappeared from the Next.js 16 production build report, and in which release?',
+  L2: 'Can I still read request values through the old input facade in Laravel 5.4, and what markup should a form send for request protection and a non-POST verb?',
+  L3: 'In Laravel 5.4 where do I register package providers manually, and which release first automated discovery?',
+  L4: 'When I iterate a very large Eloquent result in Laravel 6, which method streams the models and what collection type does it return?',
+  L5: 'In Laravel 6 which gate call lets me read a policy denial message, and are boolean policy results still valid?',
+  L6: 'If I need to send requests from an app still on Laravel 6, is a first-party wrapper available, or which dependency should I call directly?',
+  L7: 'How can I prevent real outbound requests in Laravel 7 tests using its shipped request API?',
+  L8: 'When upgrading to Laravel 7, which Symfony major and component namespace should I check for custom CLI commands?',
+  L9: 'In Laravel 7, where does a newly generated model live by default, and when did the alternate model subdirectory become standard?',
+  L10: 'In Laravel 8, which factory style, model trait and User call should I use, and where do new models go?',
+  L11: 'If a queued Laravel 8 job defines both a deadline and a max attempt count, which two job settings represent them and which one wins?',
+  L12: 'Which Laravel 8 patch first accepts anonymous migrations, and which Migrator method handles the returned object?',
+  L13: 'For a Laravel 9 custom mail transport, which interface should it implement?',
+  L14: 'My mail tests read the underlying message object after an upgrade to Laravel 9. Which accessor should they call now, and which one did it replace?',
+  L16: 'Which two static calls run external processes and fake them in Laravel 10 tests?',
+  L17: 'My cache and queue use Redis. Which Predis major does the composer.json of laravel/framework 10 name, and does that change matter if I connect through the PHP extension?',
+  L18: 'Which two application paths contain the middleware directory and exception handler in a fresh Laravel 10 skeleton?',
+  L19: 'In Laravel 11, how do I configure its built-in health route, and what path does it expose by default?',
+  L20: 'How should I define recurring commands in Laravel 11’s streamlined project layout?',
+  L21: 'Which Laravel 11 releases does the streamlined layout guidance cover, and what must I establish before carrying it into a later major?',
+  L22: 'With Laravel Mix 5, how do I create a cache-busted public bundle and how does Blade resolve its filename?',
+  L23: 'In Laravel Mix 5 which method proxies my site for live reload, and which npm script keeps recompiling assets?',
+  L24: 'How does Vue selection differ when migrating an asset pipeline from Laravel Mix 5 to Mix 6?',
+};
+
 const TASKS = {
   M1: { stratum: 'maintainer', prompt: `I want to rename the function \`categoryFor\` in this repository. Before I touch it, what checks does this repository expect me to run, and with which exact commands?${NOMOD}` },
   M2: { stratum: 'maintainer', prompt: `My pull request said "Closes #412" in its description and was just merged into the develop branch. What is the state of issue #412 now, and what, if anything, must I do?${NOMOD}` },
@@ -77,6 +113,8 @@ const TASKS = {
   ...Object.fromEntries(Object.entries(SECTION_PROMPTS).map(([id, prompt]) =>
     [id, { stratum: 'consumer', section: true, prompt }])),
   ...Object.fromEntries(Object.entries(AGENT_SECTION_PROMPTS).map(([id, prompt]) =>
+    [id, { stratum: 'maintainer', section: true, prompt }])),
+  ...Object.fromEntries(Object.entries(FRAMEWORK_SECTION_PROMPTS).map(([id, prompt]) =>
     [id, { stratum: 'maintainer', section: true, prompt }])),
 };
 

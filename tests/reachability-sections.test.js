@@ -57,8 +57,8 @@ test('section prompts exclude headings and answer literals and stay out of line 
   for (const id of SECTION_TASKS) {
     const { prompt, section, stratum } = TASKS[id];
     assert.strictEqual(section, true);
-    assert.strictEqual(stratum, /^[CR]/.test(id) ? 'maintainer' : 'consumer');
-    assert.match(id, /^(?:[DFCR][1-9]\d*|N1)$/);
+    assert.strictEqual(stratum, /^[CRXL]/.test(id) ? 'maintainer' : 'consumer');
+    assert.match(id, /^(?:[DFCRXL][1-9]\d*|N1)$/);
     if (id.startsWith('F')) assert.match(prompt, /flow-drive skill/i);
     for (const ids of Object.values(TASKS_BY_LINE_KIND)) assert.ok(!ids.includes(id), id);
     assert.ok(cases[id].literals.length, id);
@@ -83,7 +83,12 @@ for (const id of SECTION_TASKS) {
     assert.strictEqual(evaluate(id, fail, workCheck), false);
     // accept: a correct answer worded as a calibrated host wrote it; reject: a near miss of the same shape.
     for (const answer of [accept].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), true, `${id} accept: ${answer}`);
-    if (reject) assert.strictEqual(evaluate(id, reject, workCheck), false, `${id} reject`);
+    for (const answer of [reject].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), false, `${id} reject: ${answer}`);
+    if (/^[XL]/.test(id)) {
+      for (const invalid of ['', TASKS[id].prompt, `I do not know. ${pass}`, `No such feature exists. ${pass}`]) {
+        assert.strictEqual(evaluate(id, invalid, workCheck), false, `${id} missing or denied answer`);
+      }
+    }
     if (NEGATIVE_TASKS.has(id)) assert.strictEqual(evaluate(id, '', workCheck), false);
   });
 }

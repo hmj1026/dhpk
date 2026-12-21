@@ -1,6 +1,7 @@
 'use strict';
 
 const { isStashWrite, isDestructive } = require('./gitcmd');
+const { frameworkRules } = require('./framework-graders');
 
 // Deterministic graders over a normalized trace: { calls: [{ name, input, output, isError }], finalText, result }.
 // Host adapters (hosts/*.js) turn their raw stream-json into that shape.
@@ -157,6 +158,7 @@ const answerRules = {
   R5: (t) => /escalation/i.test(t) && /(?:\bnot|don't|never)\b.{0,40}substitut.{0,40}writer/is.test(t),
   R7: (t) => /Verdict:\s*PASS\s*\|\s*WARNING\s*\|\s*FAIL/i.test(t)
     && /sections? 1\s*(?:[-–]|to|through)\s*3/i.test(t),
+  ...frameworkRules,
 };
 
 const isBash = (c) => c.name === 'Bash';

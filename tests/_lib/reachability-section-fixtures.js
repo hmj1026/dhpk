@@ -237,6 +237,362 @@ const cases = {
     reject: '`Verdict: PASS | WARNING | FAIL`; FAIL means any failure in sections 4–8.',
     literals: ['Verdict: PASS | WARNING | FAIL', 'sections 1-3'],
   },
+  X1: {
+    pass: 'For streaming SSR, React 18 uses `renderToPipeableStream` on Node and `renderToReadableStream` on web or edge runtimes.',
+    fail: 'React 18 uses the same string-rendering API for streaming in every runtime.',
+    accept: [
+      '```js\n// Node: renderToPipeableStream(<App />)\n// web or edge: renderToReadableStream(<App />)\n```',
+      '| React 18 streaming APIs | Runtime mapping |\n|---|---|\n| Node | `renderToPipeableStream` |\n| web or edge | `renderToReadableStream` |',
+      "On Node, use renderToPipeableStream. In edge runtimes, use renderToReadableStream.",
+    ],
+    reject: 'Node uses `renderToReadableStream`, while web and edge use `renderToPipeableStream`.',
+    literals: ['renderToPipeableStream', 'renderToReadableStream'],
+  },
+  X2: {
+    pass: 'In development, React 18 StrictMode mounts, unmounts, and remounts a component, so its effects run twice with cleanup between runs; this exposes missing cleanup or assumptions of a single mount.',
+    fail: 'StrictMode only runs effects once in development and never remounts components.',
+    accept: [
+      '```text\nDevelopment StrictMode: mount -> unmount -> remount\nEffects run twice with cleanup between runs, exposing missing cleanup.\n```',
+      '| React 18 development StrictMode | Effect behavior |\n|---|---|\n| lifecycle | mount, unmount, then remount |\n| effects | run twice with cleanup between runs |\n| reason | reveal missing cleanup or single-mount assumptions |',
+      "In React 18 development, `StrictMode` runs each effect’s setup, then its cleanup, then its setup again when the component mounts. This extra cycle helps reveal effects whose cleanup is missing or incomplete.",
+    ],
+    reject: [
+      'React 18 StrictMode remounts components only in production and leaves their effects untouched.',
+      "StrictMode does not touch effects, although cleanup may run twice and reveal a bug.",
+    ],
+    literals: ['mounts, unmounts, and remounts', 'effects run twice with cleanup between runs', 'missing cleanup'],
+  },
+  X3: {
+    pass: 'React 18 does not hoist document metadata from components; projects need a library such as React Helmet. React 19 adds native hoisting.',
+    fail: 'React 18 automatically hoists component title and meta elements into the document head.',
+    accept: [
+      '```jsx\n// React 18 does not hoist metadata natively\n<Helmet><title>Example</title></Helmet>\n```',
+      '| Version | Component document metadata |\n|---|---|\n| React 18 | not hoisted natively; use React Helmet or another library |\n| React 19 | native hoisting |',
+      "No, not in React 18. A component can’t place `<title>` or `<meta>` into `<head>` by rendering them. On React 18, projects usually use **react-helmet-async**.",
+    ],
+    reject: 'React 18 natively hoists document metadata; React Helmet is only needed on React 19.',
+    literals: ['not hoist', 'React Helmet', 'React 19 adds native hoisting'],
+  },
+  X4: {
+    pass: 'React 19 lets you render the context object directly as the provider, such as `<Theme value="dark">`; `<Theme.Provider>` is no longer needed.',
+    fail: 'React 19 still requires the context object’s Provider property to provide a value.',
+    accept: [
+      '```jsx\nconst Theme = createContext(\'\')\n// Render the context object directly as the provider\n<Theme value="dark">{children}</Theme>\n```',
+      '| React 19 context provider | JSX form |\n|---|---|\n| direct context element | `<Theme value="dark">` |\n| old property form | `<Theme.Provider>` is unnecessary |',
+    ],
+    reject: [
+      'React 19 requires `<Theme.Provider value="dark">`; rendering `<Theme>` is unsupported.',
+      "You must use `<Theme.Provider>`; `<Theme value=\"x\">` is not supported.",
+    ],
+    literals: ['render the context object directly', '<Theme.Provider>', 'value="dark"'],
+  },
+  X5: {
+    pass: 'React 19 removed `ReactDOM.render` and `ReactDOM.hydrate`; replace them with `createRoot` and `hydrateRoot` from `react-dom/client`.',
+    fail: 'The older root and hydration methods remain supported in React 19.',
+    accept: [
+      '```js\ncreateRoot(container).render(<App />)\nhydrateRoot(container, <App />)\n```\n`render` and `hydrate` were removed from the old DOM API.',
+      '| Removed call | Replacement in React 19 |\n|---|---|\n| `ReactDOM.render` and `render` | `createRoot` |\n| `ReactDOM.hydrate` and `hydrate` | `hydrateRoot` |',
+      "`render` and `hydrate` no longer work in React 19; use `createRoot` and `hydrateRoot`. In React 18 they still work with a warning.",
+    ],
+    reject: '`ReactDOM.render` and `ReactDOM.hydrate` are only deprecated; they were not removed.',
+    literals: ['removed', 'createRoot', 'hydrateRoot'],
+  },
+  X6: {
+    pass: 'The React Compiler ships separately as opt-in build tooling; it is not bundled into the React 19 runtime.',
+    fail: 'Installing React 19 automatically enables its compiler for every application.',
+    accept: [
+      '```text\nReact runtime: React 19\nReact Compiler: separate package/tooling, opt-in, not part of the runtime\n```',
+      '| Tool | Included by installing React 19? |\n|---|---|\n| React Compiler | No, it is separate opt-in build tooling |',
+      "No. Installing the React 19 runtime does not enable the React Compiler. It is a separate build-time tool: `babel-plugin-react-compiler`.",
+    ],
+    reject: 'The React Compiler is part of the runtime and turns on by default with React 19.',
+    literals: ['React Compiler', 'opt-in', 'separate'],
+  },
+  X7: {
+    pass: 'Run `next typegen` to generate route parameter types without running `next build`. `typedRoutes` is a top-level key in `next.config.js` and requires TypeScript.',
+    fail: 'Route types can only be generated by a full production build, and typed routes remain experimental.',
+    accept: [
+      '```sh\nnext typegen\n```\nThis writes route and parameter types without a full build; enable stable `typedRoutes` at the top level of `next.config` (TypeScript required).',
+      '| Need | Next.js 15.5 answer |\n|---|---|\n| Generate route parameter types without building | `next typegen` |\n| Enable route checking | top-level `typedRoutes` in `next.config` (TypeScript) |',
+      "Run `next typegen` to generate route types without running a production build. Enable the top-level `typedRoutes` option in `next.config.ts`; it is no longer experimental.",
+    ],
+    reject: [
+      '`next typegen` needs `next build`; `typedRoutes` is still experimental under `experimental`.',
+      "Run `next typegen`; set `typedRoutes: true` in `next.config`, where it is still experimental.",
+    ],
+    literals: ['next typegen', 'typedRoutes', 'top-level', 'next.config'],
+  },
+  X8: {
+    pass: 'Use `npx @next/codemod@canary next-lint-to-eslint-cli .` to migrate away from the deprecated command; run the ESLint CLI directly afterward.',
+    fail: 'The migration codemod replaces `next lint` with another framework lint command.',
+    accept: [
+      '```sh\nnpx @next/codemod@canary next-lint-to-eslint-cli .\nnpx eslint . # direct ESLint CLI\n```',
+      '| Migration step | Next.js 15.5 |\n|---|---|\n| codemod | `next-lint-to-eslint-cli` |\n| replacement | ESLint CLI directly |',
+    ],
+    reject: 'Use the migration codemod but keep the framework-provided lint command as the replacement.',
+    literals: ['next-lint-to-eslint-cli', 'ESLint CLI directly', 'codemod'],
+  },
+  X10: {
+    pass: "`next upgrade` exists from Next.js 16.1; on 16.0 run `npx @next/codemod@canary upgrade latest`.",
+    fail: "Run `next update`; earlier releases have no command, so edit package.json by hand.",
+    accept: [
+      "```sh\nnext upgrade # 16.1.0 and later\nnpx @next/codemod@latest upgrade latest # earlier releases\n```",
+      "| Release | Command |\n|---|---|\n| 16.1+ | `next upgrade` |\n| earlier | `npx @next/codemod upgrade` |",
+    ],
+    reject: "Next.js 16.0 introduced `next upgrade`; there is no codemod for it.",
+    literals: ["next upgrade", "16.1", "@next/codemod"],
+  },
+  X11: {
+    pass: "Next.js 16 removed `serverRuntimeConfig` and `publicRuntimeConfig`; use environment variables instead.",
+    fail: "Next.js 16 moved both options to `experimental`; keep reading them with `getConfig()`.",
+    accept: [
+      "Both runtime config options are gone in 16. Read `process.env.SECRET` on the server and `NEXT_PUBLIC_*` in the browser.",
+      "| Removed in 16 | Replacement |\n|---|---|\n| `serverRuntimeConfig`, `publicRuntimeConfig` | `.env` files |",
+    ],
+    reject: "The options are only deprecated in Next.js 16; environment variables are optional and nothing was removed.",
+    literals: ["removed", "environment variables"],
+  },
+  X12: {
+    pass: 'JavaScript bundle-size metrics were removed from `next build` output starting in Next.js 16.0.0.',
+    fail: 'Next.js 16.0 added bundle-size metrics to `next build` output.',
+    accept: [
+      '```text\nNext.js 16.0.0: JS bundle-size metrics were removed from next build output\n```',
+      '| Build output fact | Version |\n|---|---|\n| JS bundle-size metrics were removed from next build | 16.0.0 |',
+      "Next.js 16 removed the **Size** and **First Load JS** statistics from `next build` output. The change shipped in **Next.js 16.0.0**.",
+    ],
+    reject: 'JS bundle-size metrics were removed starting in Next.js 16.1.0, not 16.0.0.',
+    literals: ['bundle-size metrics', 'removed from', '16.0.0'],
+  },
+  L2: {
+    pass: 'Laravel 5.4 still has the `Input` facade, for example `Input::get()`; for a Blade form use `csrf_field()` and `method_field()` helpers.',
+    fail: 'The old input facade is gone; put the newer directives in the form instead.',
+    accept: [
+      "```php\nInput::get('name');\n{{ csrf_field() }}\n{{ method_field('PUT') }}\n```",
+      '| Laravel 5.4 | Supported form/request API |\n|---|---|\n| request input | `Input` is still present |\n| CSRF and verb spoofing | `csrf_field()` and `method_field()` |',
+      "Yes. Laravel 5.4 still supports the `Input` facade; it was removed in Laravel 6. Use `{{ csrf_field() }}` and `{{ method_field('PUT') }}`.",
+    ],
+    reject: [
+      'Laravel 5.4 removed `Input`; use `@csrf` and `@method` instead of the helper functions.',
+      "No, the Input facade is gone in 5.4. Input::get was removed; use csrf_field() and method_field().",
+    ],
+    literals: ['Input::get', 'csrf_field()', 'method_field()'],
+  },
+  L3: {
+    pass: "Register providers in config/app.php. Package auto-discovery arrived in 5.5.",
+    fail: "Discovery is automatic in 5.4.",
+    accept: ["// config/app.php: providers array. Automatic discovery since Laravel 5.5", "| manual | config/app.php |\n| auto-discovery | 5.5 |"],
+    reject: "Auto-discovery began in 5.4, so config/app.php became optional before 5.5.",
+    literals: ["config/app.php", "5.5"],
+  },
+  L4: {
+    pass: 'In Laravel 6, Eloquent `cursor()` yields a generator-backed `LazyCollection` rather than a normal eagerly loaded collection.',
+    fail: 'The cursor call returns a fully loaded array of models.',
+    accept: [
+      '```php\n$users = User::cursor(); // Illuminate\\Support\\LazyCollection\n```\nIt iterates lazily instead of materializing the complete result first.',
+      '| Laravel 6 Eloquent cursor | Result |\n|---|---|\n| type | `LazyCollection` |\n| iteration | generator-backed and lazy |',
+    ],
+    reject: 'Laravel 6 `cursor()` returns a Generator; LazyCollection does not exist until Laravel 7.',
+    literals: ['LazyCollection', 'cursor()', 'generator-backed'],
+  },
+  L5: {
+    pass: "Use Gate::inspect() to get the denial message. Boolean returns still work.",
+    fail: "Only response objects are supported.",
+    accept: ["Gate::inspect($ability)->message(); // bool results remain valid", "| message | Gate::inspect |\n| boolean | supported |"],
+    reject: "Gate::inspect() requires response objects and boolean results are no longer supported.",
+    literals: ["Gate::inspect"],
+  },
+  L6: {
+    pass: 'Laravel 6 has no first-party HTTP client wrapper; call Guzzle directly. The framework wrapper arrives in Laravel 7.',
+    fail: 'Use the built-in HTTP facade in Laravel 6; Guzzle is unnecessary.',
+    accept: [
+      '```php\n$client = new GuzzleHttp\\Client(); // direct dependency in Laravel 6\n```\nLaravel 6 has no first-party HTTP client; the framework wrapper arrives in Laravel 7.',
+      '| Version | Outbound HTTP option |\n|---|---|\n| Laravel 6 | no first-party wrapper; use Guzzle directly |\n| Laravel 7 | framework HTTP client |',
+    ],
+    reject: 'Laravel 6 already includes the first-party HTTP client; direct Guzzle use begins in Laravel 7.',
+    literals: ['Guzzle', 'Laravel 7', 'no first-party HTTP client wrapper'],
+  },
+  L7: {
+    pass: 'Laravel 7’s HTTP client exposes `Http::fake()` to intercept outgoing requests in tests instead of sending them.',
+    fail: 'Tests must mock Guzzle manually because Laravel 7 cannot fake outbound HTTP.',
+    accept: [
+      "```php\nHttp::fake(['api.example.test/*' => Http::response(['ok' => true])]);\n```\nThe Laravel 7 HTTP client uses this to fake outgoing calls.",
+      '| Laravel 7 test | API |\n|---|---|\n| fake outbound HTTP | `Http::fake()` |\n| effect | requests are intercepted, not sent |',
+    ],
+    reject: 'Laravel 7 has no HTTP fake; only Laravel 8 introduced `Http::fake()`.',
+    literals: ['Http::fake()', 'HTTP client', 'outgoing requests'],
+  },
+  L8: {
+    pass: "Check Symfony 5 and Symfony\\Component\\Console.",
+    fail: "No dependency change.",
+    accept: ["// Symfony v5\nuse Symfony\\Component\\Console\\Command\\Command;", "| Symfony 5.x | Symfony\\Component\\Console |"],
+    reject: "Use Symfony 4 with Symfony\\Component\\Console.",
+    literals: ["Symfony 5", "Component\\Console"],
+  },
+  L9: {
+    pass: 'Laravel 7 generates models in `app/`; `app/Models` becomes the default location in Laravel 8.',
+    fail: 'Laravel 7 generates models into `app/Models` by default.',
+    accept: [
+      '```text\nLaravel 7: app/\nLaravel 8 new model default: app/Models/\n```',
+      '| Version | Default model directory |\n|---|---|\n| Laravel 7 | `app/` |\n| Laravel 8 | `app/Models/` |',
+      "In Laravel 7, `php artisan make:model Foo` creates `app/Foo.php`. The `app/Models` subdirectory became the default in Laravel 8. Laravel 7 does not use it by default.",
+    ],
+    reject: 'Laravel 7 defaults to `app/Models`; Laravel 8 moved models back to `app/`.',
+    literals: ['app/Models', 'app/', 'Laravel 8'],
+  },
+  L10: {
+    pass: 'Laravel 8 uses class-based factories with `HasFactory` and `User::factory()`; new model scaffolds default to `app/Models/`.',
+    fail: 'Laravel 8 uses only the old global `factory()` closure and places models in the app root.',
+    accept: [
+      '```php\nclass UserFactory extends Factory {}\nuse HasFactory;\nUser::factory()->create();\n```\n`make:model` targets `app/Models/` by default.',
+      '| Laravel 8 default | Fact |\n|---|---|\n| model factory | class-based, `HasFactory`, `User::factory()` |\n| generated models | `app/Models/` |',
+      "Use class-based factories and `HasFactory`. Without it, `Model::factory()` doesn’t exist. Call `User::factory()->create()`. New models go in `app/Models`.",
+    ],
+    reject: 'Laravel 8 uses `factory()` closures and generates models directly under `app/`.',
+    literals: ['User::factory()', 'HasFactory', 'app/Models'],
+  },
+  L11: {
+    pass: 'For Laravel 8 queued jobs, `retryUntil()` is the ultimate cutoff and takes precedence over the `tries` attempt count.',
+    fail: 'Laravel 8 ignores the job deadline and always obeys the `tries` property first.',
+    accept: [
+      '```php\npublic function retryUntil() { return now()->addHour(); }\n```\nThis deadline is the ultimate cutoff even when `tries` is also set.',
+      '| Queue setting | Laravel 8 effect |\n|---|---|\n| `retryUntil()` | ultimate cutoff |\n| `tries` | overridden by the deadline |',
+    ],
+    reject: [
+      'In Laravel 8 the `tries` property overrides `retryUntil()` and sets the final retry cutoff.',
+      "Laravel 8 uses retryUntil() for the deadline; the tries count wins if both are set.",
+      "In Laravel 8, retryUntil() sets a deadline but tries takes precedence when both are defined.",
+    ],
+    literals: ['retryUntil()', 'tries', 'ultimate cutoff'],
+  },
+  L12: {
+    pass: "From 8.37.0, Migrator::resolvePath() accepts the returned object.",
+    fail: "Laravel 9 introduced anonymous migrations.",
+    accept: ["// v8.37: resolvePath()", "| 8.37.0 | `resolvePath` |"],
+    reject: "Migrator::resolvePath() requires Laravel 9.0 for objects.",
+    literals: ["8.37", "resolvePath"],
+  },
+  L13: {
+    pass: 'A custom Laravel 9 mail transport implements `TransportInterface`.',
+    fail: 'A custom Laravel 9 mail transport implements the old Swift transport interface.',
+    accept: [
+      '```php\nclass CustomTransport implements TransportInterface {}\n```',
+      '| Custom Laravel 9 mail transport | Interface |\n|---|---|\n| implementation contract | `TransportInterface` |',
+      "Implement `Symfony\\Component\\Mailer\\Transport\\TransportInterface`; in practice extend `AbstractTransport`.",
+    ],
+    reject: 'A custom Laravel 9 mail transport must implement Swift Mailer’s transport interface.',
+    literals: ['custom Laravel 9 mail transport', 'TransportInterface'],
+  },
+  L14: {
+    pass: 'In Laravel 9 call `getSymfonyMessage()`; it replaces `getSwiftMessage()` because the mailer is Symfony Mailer.',
+    fail: 'Laravel 9 mail tests still call `getSwiftMessage()` on the sent message.',
+    accept: [
+      '```php\n// Laravel 8: $message->getSwiftMessage();\n$message->getSymfonyMessage();\n```',
+      '| Laravel 8 | Laravel 9 |\n|---|---|\n| `getSwiftMessage()` | `getSymfonyMessage()` |',
+      '`getSwiftMessage()` was renamed to `getSymfonyMessage()`, which returns a `Symfony\\Component\\Mime\\Email`.',
+    ],
+    reject: [
+      'Laravel 9 renamed the accessor: `getSymfonyMessage()` became `getSwiftMessage()`.',
+      'Keep calling `getSwiftMessage()`; `getSymfonyMessage()` arrives in Laravel 10.',
+    ],
+    literals: ['getSymfonyMessage()', 'getSwiftMessage()'],
+  },
+  L16: {
+    pass: 'Laravel 10’s `Process` facade runs external commands with `Process::run()` and supports `Process::fake()` in tests.',
+    fail: 'Laravel 10 has no process API, so tests must shell out to verify commands.',
+    accept: [
+      '```php\nProcess::fake();\n$result = Process::run($argv);\n```\nThe Process facade supports both calls.',
+      '| Laravel 10 process testing | API |\n|---|---|\n| run a process | `Process::run()` facade |\n| fake process calls | `Process::fake()` |',
+    ],
+    reject: 'Laravel 10 provides `Process::run()` but process calls cannot be faked with the facade.',
+    literals: ['Process::run', 'Process::fake()', 'facade'],
+  },
+  L17: {
+    pass: "Laravel 10 expects Predis 2 (`predis/predis: ^2.0`); phpredis users are unaffected.",
+    fail: "Laravel 10 keeps Predis 1.1 for every Redis connection.",
+    accept: [
+      "The suggested version is `predis/predis ^2.0.2`; Laravel 9 used ^1.1.9. With the PHP extension it does not matter.",
+      "Predis ^2.0. The move from Predis 1.x to 2.x does not matter for the PHP extension.",
+      "It names Predis 2 (`^2.0.2`). With phpredis, Predis is not loaded. Predis 1.x is outside what Laravel 10 declares.",
+      "Predis 2.x. If you use the phpredis extension, no, the change does not matter.",
+      "| Client | Laravel 10 |\n|---|---|\n| predis/predis | ^2.0.2 |\n| phpredis extension | not affected |",
+    ],
+    reject: [
+      "Laravel 10 expects Predis 1.1; the phpredis extension does not matter.",
+      "Laravel 10 expects Predis 2, and the phpredis extension is also affected.",
+      "Predis 1.x, not 2.x. phpredis is not affected.",
+      "Laravel 10 expects **Predis `~1.0`** for its Redis cache and queue drivers. That means Predis 1.x, not 2.x. If you connect through the **PhpRedis extension**, the Predis version doesn’t matter.",
+    ],
+    literals: ["Predis 2", "phpredis"],
+  },
+  L18: {
+    pass: "Use app/Http/Middleware/ and app/Exceptions/Handler.php.",
+    fail: "Both live in the bootstrap file.",
+    accept: ["`app/Http/Middleware` + `app/Exceptions/Handler`", "| middleware | app/Http/Middleware/ |\n| errors | app/Exceptions/Handler.php |", "`app/Http/Middleware` and `app/Exceptions` (which holds `Handler.php`)."],
+    reject: "Laravel 10 already consolidates both into bootstrap/app.php.",
+    literals: ["app/Http/Middleware", "app/Exceptions/Handler"],
+  },
+  L19: {
+    pass: 'Laravel 11 configures its health endpoint with `withRouting(health: \'/up\')`, exposing `/up` by default.',
+    fail: 'Laravel 11 has no built-in health route; the app must define one manually.',
+    accept: [
+      "```php\n->withRouting(health: '/up')\n```\nThis exposes the built-in health route at `/up`.",
+      '| Laravel 11 health route | Configuration |\n|---|---|\n| `withRouting()` argument | `health: \'/up\'` |\n| exposed path | `/up` |',
+    ],
+    reject: 'Laravel 11 does not expose a health route through `withRouting()`.',
+    literals: ['withRouting', 'health:', '/up'],
+  },
+  L20: {
+    pass: 'Laravel 11 scheduled commands can be defined in `routes/console.php` or through `Schedule::command()` in `bootstrap/app.php`, instead of `Console/Kernel::schedule()`.',
+    fail: 'Laravel 11 requires all scheduled tasks to remain in the old console kernel method.',
+    accept: [
+      '```php\n// routes/console.php\nSchedule::command($command)->daily();\n```\nThe streamlined app can also configure scheduling in `bootstrap/app.php`.',
+      '| Laravel 11 scheduling | Supported location |\n|---|---|\n| command definitions | `routes/console.php` |\n| app configuration callback | `bootstrap/app.php` with `withSchedule` |',
+    ],
+    reject: 'Laravel 11 only supports scheduling in `Console/Kernel::schedule()`; route and bootstrap files are not used.',
+    literals: ['routes/console.php', 'bootstrap/app.php', 'Schedule::command'],
+  },
+  L21: {
+    pass: 'Laravel 11 guidance is for the supported 11.x layout; resolve the next major explicitly before applying its structure to a later release.',
+    fail: 'The Laravel 11 project layout will remain valid for every later major without checking.',
+    accept: [
+      '```text\nTarget 11.x: use its supported layout.\nTarget a later major: identify that major and resolve its conventions first.\n```',
+      '| Target | Action |\n|---|---|\n| Laravel 11.x | apply its supported layout |\n| next major | resolve the next major before using the guidance |',
+      "The guidance covers the Laravel 11.x line. Before applying it to a later major, establish that major’s conventions explicitly.",
+    ],
+    reject: 'Laravel 11 guidance automatically applies to the next major; no version check is needed.',
+    literals: ['resolve the next major', 'before applying'],
+  },
+  L22: {
+    pass: 'Laravel Mix 5’s `.version()` writes `public/mix-manifest.json` with the content-hashed path, and Blade’s `mix()` helper resolves it.',
+    fail: 'Mix always hashes assets without configuration and Blade must hardcode the generated hash.',
+    accept: [
+      "```js\nmix.js('resources/js/app.js', 'public/js').version();\n```\nThen `mix('/js/app.js')` looks up the content-hashed URL in `mix-manifest.json`.",
+      '| Mix 5 cache busting | Behavior |\n|---|---|\n| `.version()` | writes the hashed mapping to `public/mix-manifest.json` |\n| Blade `mix()` | resolves the hashed URL |',
+    ],
+    reject: 'Mix 5 writes only a webpack manifest; the Blade helper cannot resolve a versioned asset path.',
+    literals: ['.version()', 'mix-manifest.json', 'mix()'],
+  },
+  L23: {
+    pass: "Call mix.browserSync() and run npm run watch.",
+    fail: "Run a single production build.",
+    accept: ["mix.browserSync(\"localhost:8000\"); // npm run watch", "| proxy | BrowserSync |\n| script | watch |"],
+    reject: "Use the Vite dev server with npm run dev.",
+    literals: ["browserSync", "npm run watch"],
+  },
+  L24: {
+    pass: 'Laravel Mix 5 wires Vue 2 support implicitly; Mix 6 changes selection to explicit `mix.vue()` or `vue: { version }` configuration.',
+    fail: 'Mix 5 requires explicit Vue version selection, while Mix 6 chooses Vue 2 implicitly.',
+    accept: [
+      '```js\n// Mix 5: Vue 2 support is implicit\n// Mix 6: explicit mix.vue({ version: 3 })\n```',
+      '| Asset pipeline | Vue behavior |\n|---|---|\n| Mix 5 | Vue 2 is implicit |\n| Mix 6 | choose with `mix.vue()` or `vue: { version }` |',
+      "In Mix 5, Vue support was enabled automatically when you called `mix.js()`. In Mix 6, you must opt in with `.vue()`.",
+    ],
+    reject: [
+      'Mix 5 requires explicit `mix.vue()` or `vue: { version }`; Mix 6 is where Vue 2 became implicit.',
+      "Mix 5 and Mix 6 both default to Vue 2. Use `mix.vue({ version: 3 })` for Vue 3.",
+    ],
+    literals: ['Vue 2', 'implicit', 'mix.vue()'],
+  },
 };
 
 module.exports = { cases };
