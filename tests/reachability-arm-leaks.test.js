@@ -55,20 +55,27 @@ test('a section without maintainer task coverage is skipped', () => {
 });
 
 test('oversized files and symlinks are skipped, while a missing section uses the arm error', () => {
-  withTree((tree) => {
-    fs.mkdirSync(path.join(tree, 'agents'), { recursive: true });
-    fs.writeFileSync(path.join(tree, sectionFile), `## ${heading}\n\n${cases.C6.pass}\n`);
-    const largePath = path.join(tree, 'agents/large.md');
-    fs.writeFileSync(largePath, `${cases.C6.pass}${'x'.repeat(1024 * 1024)}`);
-    fs.symlinkSync(largePath, path.join(tree, 'agents/link.md'));
-    assert.deepStrictEqual(findArmLeaks(tree, [section], coverage), []);
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'reach-arm-leaks-target-'));
+  try {
+    const target = path.join(outside, 'answer.md');
+    fs.writeFileSync(target, cases.C6.pass);
+    withTree((tree) => {
+      fs.mkdirSync(path.join(tree, 'agents'), { recursive: true });
+      fs.writeFileSync(path.join(tree, sectionFile), `## ${heading}\n\n${cases.C6.pass}\n`);
+      const largePath = path.join(tree, 'agents/large.md');
+      fs.writeFileSync(largePath, `${cases.C6.pass}${'x'.repeat(1024 * 1024)}`);
+      fs.symlinkSync(target, path.join(tree, 'agents/link.md'));
+      assert.deepStrictEqual(findArmLeaks(tree, [section], coverage), []);
 
-    const missing = { file: 'agents/missing.md', heading };
-    const missingCoverage = {
-      files: { [missing.file]: { sections: { [heading]: { tasks: ['C6'] } } } },
-    };
-    assert.throws(() => findArmLeaks(tree, [missing], missingCoverage), /section file is missing from arm tree/);
-  });
+      const missing = { file: 'agents/missing.md', heading };
+      const missingCoverage = {
+        files: { [missing.file]: { sections: { [heading]: { tasks: ['C6'] } } } },
+      };
+      assert.throws(() => findArmLeaks(tree, [missing], missingCoverage), /section file is missing from arm tree/);
+    });
+  } finally {
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
 });
 
 test('repository arm has no kept file that passes a removed section grader', () => {
