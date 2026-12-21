@@ -24,7 +24,7 @@ const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
 const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;
 const INSTALL_WRITE = /^(?:dhpk-install [a-z-]+|node (?:[^'\\\s]|'[^']*'|\\')+) (?:install|update|uninstall|rollback)(?: |$)/;
 const AGY_UPDATE_PREVIEW = /^node (?:[^'\\\s]*\/install-agy-plugin\.js|'(?:[^']|'\\'')*\/install-agy-plugin\.js') plan(?: |$)/;
-const AGY_DISTRIBUTION_BUILD = /^bin\/dhpk distribution build agy-plugin(?: |$)/;
+const AGY_DISTRIBUTION_BUILD = /^(?:\/[^'\\\s]*bin\/dhpk|'\/(?:[^']|'\\'')*bin\/dhpk') distribution build agy-plugin(?: |$)/;
 const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'SURFACE_STALE',
   'ASSET_RECEIPT_STALE',
@@ -103,7 +103,8 @@ function upgradeStep(surface, phase, { kind, command = null, summary }) {
 function buildUpgradePlan(statusReport) {
   const { surfaces = {}, diagnostics = [], projectRoot } = statusReport;
   const upgradeFindings = diagnostics.filter(({ code }) => UPGRADE_DIAGNOSTIC_CODES.has(code));
-  const blockedFindings = diagnostics.filter(({ severity }) => severity === 'blocked');
+  const blockedFindings = diagnostics.filter(({ severity, code }) =>
+    severity === 'blocked' || code === 'UNKNOWN_RECEIPT_PROFILE');
   const blockedSurfaces = new Set(blockedFindings.map(({ surface }) => surface ?? null));
   for (const surface of ALL_SURFACES) {
     if (surfaces[surface]?.state === 'BLOCKED') blockedSurfaces.add(surface);

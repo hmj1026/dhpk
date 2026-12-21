@@ -28,7 +28,7 @@ function writeFile(file, content) {
 
 function setup(label) {
   const dir = fs.realpathSync(makeTempDir(`dhpk-2368-${label}-`));
-  const root = path.join(dir, 'root');
+  const root = path.join(dir, 'source root');
   const home = path.join(dir, 'home');
   const project = path.join(dir, 'project');
   fs.mkdirSync(path.join(root, 'manifests'), { recursive: true });
@@ -96,7 +96,7 @@ test('current on-demand package reports all AGY versions without a build step', 
   assert.match(finding.message, /on-demand 0\.103\.0/);
   assert.match(finding.message, /source 0\.103\.0/);
   assert.strictEqual(surface.remediation.length, 1);
-  assert.match(surface.remediation[0].command, /install-agy-plugin\.js update/);
+  assert.match(surface.remediation[0].command, /install-agy-plugin\.js'? update/);
   assert.ok(!surface.remediation.some((entry) => /distribution build/.test(`${entry.summary} ${entry.command || ''}`)));
 });
 
@@ -113,13 +113,13 @@ test('stale on-demand package puts build before update in the upgrade plan', () 
   assert.match(agyFinding(report).message, /on-demand 0\.101\.0/);
   assert.match(agyFinding(report).message, /source(?: version)? 0\.103\.0/);
   const entries = report.surfaces['agy-plugin'].remediation;
-  assert.match(entries[0].command, /^bin\/dhpk distribution build agy-plugin/);
-  assert.match(entries[1].command, /install-agy-plugin\.js update/);
+  assert.strictEqual(entries[0].command, `'${env.root}/bin/dhpk' distribution build agy-plugin --json`);
+  assert.match(entries[1].command, /install-agy-plugin\.js'? update/);
   const verification = consumerVerifyReport(report, { upgradePlan: true });
   const steps = verification.upgradePlan.steps.filter((step) => step.surface === 'agy-plugin');
-  assert.match(steps[0].command, /^bin\/dhpk distribution build agy-plugin/);
+  assert.strictEqual(steps[0].command, entries[0].command);
   assert.strictEqual(steps[0].expectedExit, 0);
-  assert.match(steps[1].command, /install-agy-plugin\.js update/);
+  assert.match(steps[1].command, /install-agy-plugin\.js'? update/);
   assert.strictEqual(steps[1].expectedExit, 0);
 });
 
@@ -140,9 +140,13 @@ test('missing or invalid on-demand package is unavailable for remediation and na
     const packageState = report.surfaces['agy-plugin'].scopes.user.onDemandPackage;
     assert.strictEqual(packageState.state, kind === 'absent' ? 'ABSENT' : 'UNAVAILABLE');
     const build = report.surfaces['agy-plugin'].remediation[0];
-    assert.match(build.command, /^bin\/dhpk distribution build agy-plugin/);
+    if (kind !== 'absent') {
+      assert.match(build.summary, /inspect.*directory.*move.*away.*refus/i);
+      assert.doesNotMatch(build.command, /rm |delete/);
+    }
+    assert.match(build.command, /distribution build agy-plugin/);
     assert.match(build.summary, /package|version|build/i);
-    assert.match(report.surfaces['agy-plugin'].remediation[1].command, /install-agy-plugin\.js update/);
+    assert.match(report.surfaces['agy-plugin'].remediation[1].command, /install-agy-plugin\.js'? update/);
   }
 });
 

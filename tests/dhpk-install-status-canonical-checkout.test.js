@@ -59,6 +59,16 @@ test('project sync status reports stale paths and distinguishes unknown receipt 
   const unknown = report.diagnostics.find((entry) => entry.code === 'UNKNOWN_RECEIPT_PROFILE');
   assert.ok(unknown, JSON.stringify(report.diagnostics));
   assert.match(unknown.message, /no-such-profile/);
+  const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
+  const verify = consumerVerifyReport({
+    projectRoot: project, surfaces: { 'codex-sync': report }, diagnostics: report.diagnostics,
+  }, { upgradePlan: true });
+  assert.strictEqual(verify.exitCode, 1);
+  assert.strictEqual(verify.upgradePlan.verdict, 'BLOCKED');
+  assert.deepStrictEqual(verify.upgradePlan.blockers, [{ surface: 'codex-sync', remediation: report.remediation }]);
+  assert.deepStrictEqual(verify.upgradePlan.steps, []);
+  assert.ok(unknown.remediation.some(entry => entry.summary.includes('Inspect')));
+  assert.ok(unknown.remediation.some(entry => entry.command === `dhpk-install codex-sync plan --project-root ${project} --offline --json`));
   assert.strictEqual(report.diagnostics.some((entry) => entry.code === 'SURFACE_STALE'), false);
 
   receipt.profileId = `bad\nprofile ${'x'.repeat(500)}`;

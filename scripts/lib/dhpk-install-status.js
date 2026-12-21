@@ -771,21 +771,18 @@ function inspectClaudeSurface({
       && [...versions].some((version) => version !== sourceVersion);
 
     if (versions.size > 1 || sourceVersionDrift) {
-      const folderIsCurrent = Boolean(jsonMatch
-        && typeof jsonMatch.readFromFolder === 'string' && jsonMatch.readFromFolder.length > 0
-        && typeof jsonMatch.folderVersion === 'string'
-        && jsonMatch.folderVersion === sourceVersion);
-      const cachedVersionInputsAreStrings = [
-        regMatch && regMatch.raw && regMatch.raw.version,
-        jsonMatch && jsonMatch.version,
-      ].every((version) => version === undefined || version === null || typeof version === 'string');
-      const hasOlderCachedVersion = versionSources.some(({ source, version }) =>
-        source !== 'folder' && compareStableVersions(version, sourceVersion) === -1);
-      const noVersionIsNewerThanSource = [...versions]
-        .every((version) => [-1, 0].includes(compareStableVersions(version, sourceVersion)));
-      const driftKind = folderIsCurrent && cachedVersionInputsAreStrings && hasOlderCachedVersion && noVersionIsNewerThanSource
-        ? 'REGISTRY_BEHIND_FOLDER'
-        : 'STALE_CACHE';
+      const readsFolder = typeof jsonMatch?.readFromFolder === 'string' && jsonMatch.readFromFolder.length > 0;
+      const loadedVersion = readsFolder ? jsonMatch.folderVersion
+        : jsonMatch?.version ?? regMatch?.version ?? textMatch?.version;
+      const folderIsCurrent = readsFolder && typeof loadedVersion === 'string' && loadedVersion === sourceVersion;
+      const newer = compareStableVersions(loadedVersion, sourceVersion) === 1;
+      const registryBehind = folderIsCurrent
+        && [regMatch?.raw?.version, jsonMatch?.version].every(version => version == null || typeof version === 'string')
+        && versionSources.some(({ source, version }) => source !== 'folder' && compareStableVersions(version, sourceVersion) === -1)
+        && [...versions].every(version => [-1, 0].includes(compareStableVersions(version, sourceVersion)));
+      const driftKind = newer ? 'NEWER_THAN_SOURCE' : (registryBehind ? 'REGISTRY_BEHIND_FOLDER' : 'STALE_CACHE');
+      const nextStep = newer ? 'Update the dhpk source checkout.'
+        : 'The documented manual /plugin marketplace update dhpk step clears this drift.';
       const versionSummary = versionSources
         .filter(({ version }) => typeof version === 'string')
         .map(({ source, version, path: sourcePath }) => `${source} ${version}${sourcePath ? ` at ${sourcePath}` : ''}`);
@@ -795,7 +792,7 @@ function inspectClaudeSurface({
         pluginId,
         code: 'VERSION_DRIFT',
         severity: 'drift',
-        message: `${pluginId} (${scope}) version disagrees across sources: ${versionSummary.join('; ')}. The documented manual /plugin marketplace update dhpk step clears this drift.`,
+        message: `${pluginId} (${scope}) source ${sourceVersion || 'unknown'}; ${versionSummary.join('; ') || `loaded ${loadedVersion}`}. ${nextStep}`,
         driftKind,
         versionSources,
         evidence,

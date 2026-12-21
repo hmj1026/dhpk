@@ -39,7 +39,7 @@ function inspectClaude({ registryVersion, cliVersion, folderVersion, broken, fai
     cliRecord.folderVersion = folderVersion;
   }
   if (broken) fs.writeFileSync(path.join(home, '.claude/plugins/installed_plugins.json'), '{');
-  const payload = JSON.stringify({ plugins: registryVersion === null ? [] : [cliRecord] });
+  const payload = JSON.stringify({ plugins: registryVersion === null || cliVersion === undefined ? [] : [cliRecord] });
   const listing = folderPath ? `dhpk@dhpk\nVersion: ${folderVersion}\nRead from: ${folderPath}\nScope: user` : '';
   const fakeClaude = path.join(bin, 'claude');
   fs.writeFileSync(fakeClaude, `#!/bin/sh
@@ -78,6 +78,7 @@ test('statusClaudeVersionDrift_ReportsSourcesAndClassifiesFolderCurrentAsRegistr
   assert.strictEqual(verify.classified.pendingConsumerActions[0].actionOwner, 'consumer');
   assert.match(formatConsumerVerifyReport(verify), /pendingConsumerActions [(]1[)]:[\s\S]*marketplace update dhpk/);
   assert.ok(verify.upgradePlan.steps.some(step => step.hostSide));
+  assert.ok(diagnostic.message.includes(`source ${SOURCE_VERSION}`));
   assert.strictEqual(diagnostic.driftKind, 'REGISTRY_BEHIND_FOLDER');
   assert.deepStrictEqual(diagnostic.versionSources, [
     { source: 'registry', version: '0.102.0', path: diagnostic.versionSources[0].path },
@@ -94,6 +95,7 @@ test('statusClaudeVersionDrift_ReportsStaleCacheWithoutFolderEvidence', () => {
   const report = inspectClaude({ registryVersion: '0.102.0', cliVersion: '0.102.0' });
   const diagnostic = report.diagnostics.find(({ code }) => code === 'VERSION_DRIFT');
   assert.ok(diagnostic, JSON.stringify(report.diagnostics));
+  assert.ok(diagnostic.message.includes(`source ${SOURCE_VERSION}`));
   assert.strictEqual(diagnostic.driftKind, 'STALE_CACHE');
   const verify = consumerVerifyReport(report);
   assert.strictEqual(verify.exitCode, 1);
@@ -130,5 +132,25 @@ test('absence, invalid registry and failed JSON probe retain their severity', ()
   assert.ok(failed.diagnostics.some(d => d.driftKind === 'STALE_CACHE'));
   assert.strictEqual(consumerVerifyReport(failed).exitCode, 2);
 });
+
+for (const [name, versions] of [
+  ['registry alone', { registryVersion: '99.0.0' }],
+  ['loaded folder', { registryVersion: SOURCE_VERSION, cliVersion: SOURCE_VERSION, folderVersion: '99.0.0' }],
+]) {
+  test(`newer Claude version from ${name} requires updating the checkout`, () => {
+    const status = inspectClaude(versions);
+    const verify = consumerVerifyReport(status, { upgradePlan: true });
+    assert.strictEqual(verify.exitCode, 1);
+    const finding = verify.classified.upgradeRequired.find(item => item.code === 'VERSION_DRIFT');
+    assert.strictEqual(finding.driftKind, 'NEWER_THAN_SOURCE');
+    assert.strictEqual(finding.severity, 'drift');
+    assert.strictEqual(finding.actionOwner, 'consumer');
+    assert.ok(finding.message.includes(`source ${SOURCE_VERSION}`));
+    assert.match(finding.message, /update the dhpk source checkout/i);
+    assert.doesNotMatch(finding.message, /disagrees across sources/);
+    assert.match(finding.remediation[0].summary, /update the dhpk source checkout/i);
+    assert.doesNotMatch(JSON.stringify([finding, verify.upgradePlan]), /marketplace update/);
+  });
+}
 
 run('dhpk-install-claude-version-drift');
