@@ -17,7 +17,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const TOOLING_PACKAGE_PATH = path.join('tools', 'markdown-lint', 'package.json');
 const RULES_CONFIG_PATH = '.markdownlint.json';
 const GLOBS_CONFIG_PATH = '.markdownlint-cli2.jsonc';
-const INSTALL_COMMAND = 'npm ci --workspace=tools/markdown-lint --ignore-scripts';
+const INSTALL_COMMAND = 'npm ci --workspace=tools/typecheck --workspace=tools/markdown-lint --ignore-scripts';
 const EXACT_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 const HELP = `usage: node scripts/ci/validate-markdown.js [--root <dir>] [--tooling-root <dir>] [glob ...]

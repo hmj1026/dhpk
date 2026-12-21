@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 
 const REPO = path.join(__dirname, '..');
-const INSTALL_COMMAND = 'npm ci --workspace=tools/markdown-lint --ignore-scripts';
+const INSTALL_COMMAND = 'npm ci --workspace=tools/typecheck --workspace=tools/markdown-lint --ignore-scripts';
 const FIXTURES = [];
 
 function makeFixture() {
