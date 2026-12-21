@@ -371,7 +371,7 @@
       "source": "codex/supporting/policies/execution-policy.md",
       "canonical_source": "rules/execution-policy.md",
       "canonical_digest": "5230919359f6bc069e50d5b5047e40cfe294774669de4389bd5b51047c4feef0",
-      "projection_digest": "1ab48d60646934616b3583ee58061f5d01b47a4cfcf0fab8aea23d83d9084630",
+      "projection_digest": "aeff697ca04f9f6286dc31a19b8e6324a0e5dc2a66cf0a0123011f56b3fa0003",
       "destination": "dhpk/policies/execution-policy.md"
     },
     {
