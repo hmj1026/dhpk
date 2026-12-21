@@ -22,6 +22,15 @@ test('every host declares whether it installs consumer skills', () => {
   }
 });
 
+test('every registered host plans skill tasks exactly when its adapter installs skills', () => {
+  const skillTasks = SECTION_TASKS.filter((id) => TASKS[id].requiresSkill);
+  for (const host of HOSTS) {
+    const { installsSkills } = require(`../benchmarks/reachability/lib/hosts/${host}`);
+    const planned = tasksForHost(host, SECTION_TASKS).filter((id) => TASKS[id].requiresSkill);
+    assert.deepStrictEqual(planned, installsSkills ? skillTasks : [], host);
+  }
+});
+
 test('only hosts with installed skills get D and F tasks, all keep maintainer sections and N1', () => {
   const retained = SECTION_TASKS.filter((id) => TASKS[id].stratum === 'maintainer' || id === 'N1');
   assert.ok(SECTION_TASKS.includes('D1') && SECTION_TASKS.includes('F8'));
