@@ -15,7 +15,7 @@
 
 - OpenSpec apply-ready：`/opsx:apply`
 - bug root cause investigation in progress：`failure-diagnose`
-- implementation with failing tests ready：`tdd-guide` agent
+- RED proved at a settled seam, production GREEN not started：`tdd-guide` agent (hand off fix-spec) or `fast-worker` when the fix-spec is already in the brief
 - tiny localized cleanup after direct edit：`dhpk-lite:code-reviewer`
 
 ## Verification Checklist

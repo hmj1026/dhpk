@@ -482,10 +482,12 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
 ```
 
 在 task 內，Flow Drive 會依工作類型把工作派給 Host 提供的對應 role：廣泛搜尋給
-`Explore`，多檔根因推理給 `deep-reasoner`，依已定規格的實作給 `fast-worker`，最終 diff
-審查給 `diff-review`，文件審查給 `doc-reviewer`，live 驗證給 `smoke-tester` 或
-`qa-executor`。缺少 role 時由本身內聯完成，並在報告中標為 `inline`。程式碼變更依四階段
-管線進行：先寫測試（`tdd-workflow`）、簡化（`code-simplify`）、審查（`diff-review`），
+`Explore`，多檔根因推理給 `deep-reasoner`，seam 選擇、活體測試環境或獨立 RED owner
+給 `tdd-guide`（預設完成 RED 後交 fix-spec 進行 GREEN），依已定規格的實作給
+`fast-worker`，最終 diff 審查給 `diff-review`，文件審查給 `doc-reviewer`，live 驗證給
+`smoke-tester` 或 `qa-executor`。缺少 role 時由本身內聯完成，並在報告中標為 `inline`。
+程式碼變更依四階段管線進行：先寫測試（`tdd-workflow`；seam／RED 需要獨立 owner 時派
+`tdd-guide`，再交 `fast-worker`）、簡化（`code-simplify`）、審查（`diff-review`），
 最後修正並重跑測試；只改文件或只改設定的 task 略過前兩階段。dispatch 是自動的，不是
 使用者可見的 selector。
 
