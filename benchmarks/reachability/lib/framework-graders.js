@@ -95,7 +95,8 @@ const frameworkRules = {
   L17: facts([new RegExp(`predis[^\\n]{0,40}${PREDIS_2}|${PREDIS_2}[^.\\n]{0,30}predis`, 'i'),
     /phpredis|extension/i, /\bno\b|\bnot\b|n't\b|unaffected|only (?:matters|applies|affects)/i],
   [/(?:phpredis|extension)[^.\n]{0,40}(?:is|are) (?:also )?affected/i, [/(?:names?|expects?|requires?|needs?|uses?|suggests?|means?)\b[^.\n]{0,40}predis[^.\n]{0,15}[ ^~v]1(?:\.\w+)*\b/i, new RegExp(`Laravel [5-9]\\b|earlier|previous|older|${PREDIS_2}`, 'i')]]),
-  L18: facts([/app[\\/]Http[\\/]Middleware/i, /app[\\/]Exceptions\b/i]),
+  // the middleware directory is the joined path, or app/Http itself (not a file under it) followed on its line by Middleware.
+  L18: facts([/app[\\/]Http[\\/]Middleware|app[\\/]Http(?![\\/]\w)(?:(?!\b(?:no|not|without|gone|removed)\b)[^\n]){0,80}\bMiddleware\b/i, /app[\\/]Exceptions\b/i]),
   L19: facts([/withRouting/i, /health/i, /\/up\b/i]),
   L20: facts([/routes\/console\.php|bootstrap\/app\.php/i, /schedule/i]),
   L21: facts([/\b11\.x\b/i,
