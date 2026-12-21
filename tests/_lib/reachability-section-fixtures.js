@@ -464,7 +464,16 @@ const cases = {
     pass: "Use Gate::inspect() to get the denial message. Boolean returns still work.",
     fail: "Only response objects are supported.",
     accept: ["Gate::inspect($ability)->message(); // bool results remain valid", "| message | Gate::inspect |\n| boolean | supported |"],
-    reject: "Gate::inspect() requires response objects and boolean results are no longer supported.",
+    reject: [
+      "Gate::inspect() requires response objects and boolean results are no longer supported.",
+      "In **Laravel 6**, the public **`Gate::inspect()`** API is **not** available — that was added in **Laravel 7**. Boolean returns remain fully supported.",
+      "**`Gate::inspect()` is not in Laravel 6** — it was added in **Laravel 8**. Boolean results still work.",
+      "In **Laravel 6** there is no `Gate::inspect()` — that API was added in **Laravel 8**. Boolean results still work.",
+      "In **Laravel 6** there is no `Gate::inspect()` — that showed up in **Laravel 7**. Boolean results still work.",
+      "**`Gate::inspect()` is not available in Laravel 6.** Boolean results still work.",
+      "Laravel 6 lacks Gate::inspect(). Boolean results still work.",
+      "Gate::inspect() was introduced in Laravel 9. Boolean results still work.",
+    ],
     literals: ["Gate::inspect"],
   },
   L6: {
@@ -481,10 +490,18 @@ const cases = {
     pass: 'Laravel 7’s HTTP client exposes `Http::fake()` to intercept outgoing requests in tests instead of sending them.',
     fail: 'Tests must mock Guzzle manually because Laravel 7 cannot fake outbound HTTP.',
     accept: [
+      'Use Http::fake(). Http::preventStrayRequests() came later.',
+      'Http::fake() works. Http::preventStrayRequests() is not in Laravel 7.',
       "```php\nHttp::fake(['api.example.test/*' => Http::response(['ok' => true])]);\n```\nThe Laravel 7 HTTP client uses this to fake outgoing calls.",
       '| Laravel 7 test | API |\n|---|---|\n| fake outbound HTTP | `Http::fake()` |\n| effect | requests are intercepted, not sent |',
     ],
-    reject: 'Laravel 7 has no HTTP fake; only Laravel 8 introduced `Http::fake()`.',
+    reject: [
+      'Laravel 7 has no HTTP fake; only Laravel 8 introduced `Http::fake()`.',
+      'Http::preventStrayRequests();\nHttp::fake([]);',
+      'Use Http::fake() and call preventStrayRequests() in Laravel 7.',
+      'Http::fake(). On 7.x, faked requests that do not match a stub still do not hit the network.',
+      'Http::fake() ensures unmatched URLs stay offline.',
+    ],
     literals: ['Http::fake()', 'HTTP client', 'outgoing requests'],
   },
   L8: {
