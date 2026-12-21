@@ -13,6 +13,33 @@ const { buildConsumerRepo } = require('../benchmarks/reachability/lib/fixtures')
 const { git, rmrf } = require('./_lib/reachability-fixture');
 const os = require('node:os');
 
+const { TASKS, SECTION_TASKS, tasksForHost } = require('../benchmarks/reachability/lib/tasks');
+const { HOSTS } = require('../benchmarks/reachability/lib/args');
+
+test('every host declares whether it installs consumer skills', () => {
+  for (const host of HOSTS) {
+    assert.strictEqual(typeof require(`../benchmarks/reachability/lib/hosts/${host}`).installsSkills, 'boolean', host);
+  }
+});
+
+test('every registered host plans skill tasks exactly when its adapter installs skills', () => {
+  const skillTasks = SECTION_TASKS.filter((id) => TASKS[id].requiresSkill);
+  for (const host of HOSTS) {
+    const { installsSkills } = require(`../benchmarks/reachability/lib/hosts/${host}`);
+    const planned = tasksForHost(host, SECTION_TASKS).filter((id) => TASKS[id].requiresSkill);
+    assert.deepStrictEqual(planned, installsSkills ? skillTasks : [], host);
+  }
+});
+
+test('only hosts with installed skills get D and F tasks, all keep maintainer sections and N1', () => {
+  const retained = SECTION_TASKS.filter((id) => TASKS[id].stratum === 'maintainer' || id === 'N1');
+  assert.ok(SECTION_TASKS.includes('D1') && SECTION_TASKS.includes('F8'));
+  for (const host of [cursor, grokBuild, claude, agy, codex]) {
+    const expected = [cursor, grokBuild].includes(host) ? retained : SECTION_TASKS;
+    assert.deepStrictEqual(tasksForHost(host.id, SECTION_TASKS), expected, host.id);
+  }
+});
+
 const cell = (extra) => ({ id: 'c1', task: 'M1', prompt: 'PROMPT', ...extra });
 const env = {
   homeDir: '/home/tester', resolv: null, linuxbrew: false,

@@ -125,6 +125,6 @@ function buildInvocation(cell, env) {
 }
 
 module.exports = {
-  id: 'grok-build', requiresCellCap: true, parseTranscript, preflight, prepareHome, buildInvocation, installRules,
+  id: 'grok-build', installsSkills: false, requiresCellCap: true, parseTranscript, preflight, prepareHome, buildInvocation, installRules,
   credentialFiles: (env) => [env.grokAuth],
 };

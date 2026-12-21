@@ -152,4 +152,4 @@ function buildInvocation(cell, env) {
   return { argv, env: {} };
 }
 
-module.exports = { id: 'cursor', parseTranscript, findCursorBin, preflight, prepareHome, installRules, buildInvocation, credentialFiles: (env) => [env.cursorAuth] };
+module.exports = { id: 'cursor', installsSkills: false, parseTranscript, findCursorBin, preflight, prepareHome, installRules, buildInvocation, credentialFiles: (env) => [env.cursorAuth] };

@@ -142,6 +142,6 @@ function buildInvocation(cell, env) {
 }
 
 module.exports = {
-  id: 'codex', parseTranscript, preflight, prepareHome, buildInvocation, installRules,
+  id: 'codex', installsSkills: true, parseTranscript, preflight, prepareHome, buildInvocation, installRules,
   credentialFiles: (env) => [env.codexAuth], requiresCellCap: true,
 };

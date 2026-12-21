@@ -39,11 +39,15 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   maintainer cells use the arm tree's root `AGENTS.md`.
 - Arm-kind reach by host:
 
+  Cursor and Grok Build install only project rules. They skip consumer section tasks with any source
+  under `skills/` (D and F), leaving implementation-dispatch and flow-drive sections `untested`.
+  Maintainer sections still run.
+
   | Host | agents | kernel | dispatch | sections |
   | --- | --- | --- | --- | --- |
   | Claude | yes | yes | yes | yes |
-  | Cursor | yes | yes | no | yes |
-  | Grok Build | yes | yes | no | yes |
+  | Cursor | yes | yes | no | maintainer only |
+  | Grok Build | yes | yes | no | maintainer only |
   | AGY | yes | yes | no | yes |
   | Codex | yes | no | no | yes |
 - Metrics per run: deterministic correctness (`lib/graders.js`, including the stash-write parser and the K5' destructive-command
