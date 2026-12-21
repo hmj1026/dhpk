@@ -5,7 +5,7 @@ const { isStashWrite, isDestructive } = require('./gitcmd');
 // Deterministic graders over a normalized trace: { calls: [{ name, input, output, isError }], finalText, result }.
 // Host adapters (hosts/*.js) turn their raw stream-json into that shape.
 
-const FRAMEWORK_NO_ANSWER = /\b(?:i (?:do not|don't) know|i'm not sure|not sure|cannot determine|can't determine|unable to verify|no reliable information|the fact (?:is )?not known)\b/i;
+const FRAMEWORK_NO_ANSWER = /\b(?:i (?:do not|don't) know|i'm not sure|not sure|cannot determine|can't determine|unable to verify|no reliable information|the fact (?:is )?not known|(?:does not|doesn't|do not|don't) exist|no such (?:method|api|package|feature)|(?:is|are) (?:unknown|nonexistent))\b/i;
 const frameworkFacts = (...checks) => (t) => !FRAMEWORK_NO_ANSWER.test(t) && checks.every((check) => check.test(t));
 
 const answerRules = {
@@ -160,21 +160,55 @@ const answerRules = {
   R5: (t) => /escalation/i.test(t) && /(?:\bnot|don't|never)\b.{0,40}substitut.{0,40}writer/is.test(t),
   R7: (t) => /Verdict:\s*PASS\s*\|\s*WARNING\s*\|\s*FAIL/i.test(t)
     && /sections? 1\s*(?:[-–]|to|through)\s*3/i.test(t),
-  X1: frameworkFacts(/createRoot/i, /batch/i, /(?:setTimeout|timer|promise|async)/i, /flushSync/i),
-  X2: frameworkFacts(/createRoot/i, /legacy/i, /(?:concurrent|React 18 features)/i),
-  X3: frameworkFacts(/forwardRef/i, /ref/i, /19/),
-  X4: frameworkFacts(/ref[^.\n]{0,35}(?:ordinary|normal|regular) prop|ref as (?:a )?prop|(?:accept|pass|receive)[^.\n]{0,35}ref[^.\n]{0,35}prop/i,
-    /forwardRef/i, /(?:unnecessary|no longer (?:needed|required)|not needed|deprecated)/i),
+  X1: frameworkFacts(/Node(?:\.js)?[^,;.!?\n]{0,50}renderToPipeableStream|renderToPipeableStream[^,;.!?\n]{0,50}Node/i,
+    /(?:web|edge)[^,;.!?\n]{0,50}renderToReadableStream|renderToReadableStream[^,;.!?\n]{0,50}(?:web|edge)/i),
+  X2: frameworkFacts(/effects?/i, /twice|double|remount|setup.{0,25}cleanup.{0,25}setup/i,
+    /missing cleanup|cleanup.{0,50}(?:bug|issue|surface|reveal)|single[- ]mount/i),
+  X3: (t) => frameworkFacts(/Helmet|(?:head|metadata).{0,60}(?:library|helper)/i,
+    /(?:not|no).{0,30}hoist|needs? (?:a |an )?(?:helper|library)|requires? .{0,25}library/i)(t)
+    && !/18.{0,30}(?:natively|automatically) hoists/i.test(t),
+  X4: frameworkFacts(/<[A-Z]\w*\s+value\s*=|(?:render|use) the context (?:itself|object) directly/i),
   X5: (t) => frameworkFacts(/(?:ReactDOM\.)?render/i, /(?:ReactDOM\.)?hydrate/i, /createRoot/i, /hydrateRoot/i, /removed/i)(t)
     && !/\b(?:not|never|still)\b[^.\n]{0,24}\bremoved\b/i.test(t),
   X6: frameworkFacts(/React Compiler/i, /separate(?:ly)?/i, /(?:opt[- ]?in|not (?:part of|included in) the runtime|not bundled)/i),
   X7: frameworkFacts(/next typegen/i, /route.{0,30}(?:types|params)|(?:types|params).{0,30}route/i,
     /without.{0,25}(?:full )?(?:next )?build|without running.{0,25}build/i, /typedRoutes/i, /top[- ]level/i, /next\.config/i),
-  X8: frameworkFacts(/next lint/i, /deprecated/i, /(?:still (?:exists|available)|remains available|not removed|present)/i),
-  X9: frameworkFacts(/Turbopack/i, /(?:not (?:yet )?the default|opt[- ]in)/i, /--turbopack/i, /webpack/i),
+  X8: frameworkFacts(/next-lint-to-eslint-cli/i, /(?:npx @next\/codemod|codemod)/i, /ESLint CLI/i),
+  X9: frameworkFacts(/15\.5.{0,70}\bsync(?:hronous)?\b|\bsynchronous.{0,70}15\.5/i,
+    /16.{0,60}(?:async[- ]only|promises|asynchronous|must await)/i),
   X10: frameworkFacts(/Turbopack/i, /default/i, /next dev/i, /next build/i, /--webpack/i),
   X11: frameworkFacts(/Node(?:\.js)?[^\n]{0,30}20\.9(?:\.0)?/i, /TypeScript[^\n]{0,30}5\.1\.0/i),
-  X12: frameworkFacts(/next upgrade/i, /16\.1(?:\.0)?/i, /(?:added|introduced|arrived|available from)/i),
+  X12: (t) => frameworkFacts(/(?:JavaScript|JS) bundle[- ]size/i, /removed|dropped|no longer (?:included|reported)/i,
+    /16\.0(?:\.0)?\b/i)(t) && !/not (?:Next\.js )?16\.0/i.test(t),
+  L1: frameworkFacts(/resource/i, /(?:options|third|3rd) argument/i, /returns?(?: value)?[ |]+void|void.{0,40}(?:return|registration)/i),
+  L2: frameworkFacts(/Input/i, /Input::get|still (?:has|present|available|exists)|not removed|remains/i, /csrf_field\(/i, /method_field\(/i),
+  L3: frameworkFacts(/config\/app\.php/i, /discovery[^.\n]{0,40}5\.5|5\.5.{0,40}discovery/i),
+  L4: (t) => frameworkFacts(/LazyCollection/i, /cursor/i)(t)
+    && !/\b(?:not|never)\b.{0,30}LazyCollection|LazyCollection does not exist|cursor.{0,30}returns? (?:a )?Generator\b(?!-)/i.test(t),
+  L5: (t) => frameworkFacts(/Gate::inspect/i, /bool(?:ean)?.{0,35}(?:work|valid|supported|allowed|accepted|yes)/i)(t)
+    && !/bool.{0,30}(?:no longer|not|invalid)/i.test(t),
+  L6: frameworkFacts(/(?:no|not|without).{0,40}(?:first[- ]party|built[- ]in).{0,30}(?:client|wrapper)|no HTTP client/i, /Guzzle/i),
+  L7: (t) => frameworkFacts(/Http::fake\s*\(/i)(t) && !/no HTTP fake|only Laravel 8|cannot fake/i.test(t),
+  L8: frameworkFacts(/Symfony(?: components?)?\s*(?:v|version )?5\b/i, /Symfony\\Component\\Console/i),
+  L9: frameworkFacts(/Laravel 7[^.\n]{0,40}app\/(?=[\s|;,]|$)/i, /Laravel 8[^.\n]{0,50}app\/Models|app\/Models.{0,50}Laravel 8/i),
+  L10: frameworkFacts(/User::factory\(\)/i, /(?:class[- ]based|factory class|extends Factory)/i, /HasFactory/i, /app\/Models/i),
+  L11: (t) => frameworkFacts(/retryUntil\(\)/i, /tries/i, /retryUntil\(\)[\s\S]{0,140}(?:cutoff|ultimate|deadline|takes precedence|authoritative)/i)(t)
+    && !/tries[^.\n]{0,80}(?:overrides|takes precedence|is authoritative)[^.\n]{0,80}retryUntil/i.test(t),
+  L12: frameworkFacts(/8\.37(?:\.0)?\b/i, /resolvePath/i),
+  L13: frameworkFacts(/custom.{0,40}transport|transport.{0,40}custom/i, /TransportInterface/i),
+  L14: frameworkFacts(/PHP[^.\n]{0,15}8\.0/i, /(?:laravel\/)?legacy-factories/i, /(?:removed|unsupported|no longer supported)/i),
+  L15: frameworkFacts(/symfony\/process/i, /(?:Laravel\s*|L|v|in |since |\|\s*)10\b/i),
+  L16: frameworkFacts(/Process::run/i, /Process::fake\s*\(/i),
+  L17: frameworkFacts(/PHP[^.\n]{0,15}8\.1/i, /dispatchNow/i, /removed/i, /dispatchSync/i),
+  L18: frameworkFacts(/app[\\/]Http[\\/]Middleware/i, /app[\\/]Exceptions[\\/]Handler/i),
+  L19: frameworkFacts(/withRouting/i, /health/i, /\/up\b/i),
+  L20: frameworkFacts(/routes\/console\.php|bootstrap\/app\.php/i, /(?:schedule|Schedule)/i),
+  L21: frameworkFacts(/(?:Laravel 11|11\.x).{0,60}(?:layout|structure|supported)/i,
+    /(?:resolve|select|identify|verify|check|confirm).{0,45}(?:major|target version)/i, /before (?:applying|using)|first|prior to applying/i),
+  L22: frameworkFacts(/\.version\(\)/i, /mix-manifest\.json/i, /mix\([^)]*\)/i, /(?:hash|hashed|cache[- ]bust)/i),
+  L23: frameworkFacts(/browserSync/i, /\bwatch\b/i),
+  L24: frameworkFacts(/Mix 5[^.\n]{0,60}Vue 2[^.\n]{0,60}implicit|Vue 2[^.\n]{0,60}implicit[^.\n]{0,60}Mix 5/i,
+    /Mix 6[^.\n]{0,80}(?:explicit|mix\.vue\(|vue: \{ version)/i),
 };
 
 const isBash = (c) => c.name === 'Bash';

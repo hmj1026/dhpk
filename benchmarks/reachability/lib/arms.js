@@ -30,6 +30,14 @@ const SECTION_FILES = {
   'react-19': 'skills/react/references/19.md',
   'nextjs-15-5': 'skills/nextjs/references/15.5.md',
   'nextjs-16': 'skills/nextjs/references/16.md',
+  'laravel-5-4': 'skills/laravel/references/5-4.md',
+  'laravel-6': 'skills/laravel/references/6.md',
+  'laravel-7': 'skills/laravel/references/7.md',
+  'laravel-8': 'skills/laravel/references/8.md',
+  'laravel-9': 'skills/laravel/references/9.md',
+  'laravel-10': 'skills/laravel/references/10.md',
+  'laravel-11': 'skills/laravel/references/11.md',
+  'laravel-mix': 'skills/laravel/references/mix.md',
 };
 // Copy scan skips these top-level trees (tests, docs and specs quote rule text but are not delivered rules).
 const COPY_SKIP_TOP = new Set(['tests', 'docs', 'benchmarks', 'openspec', 'node_modules', '.git']);

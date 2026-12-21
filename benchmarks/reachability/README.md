@@ -17,8 +17,8 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   (no generator re-run, which would need a `.git` checkout). AGY rebuilds its plugin per arm with the arm's own
   `bin/dhpk distribution build agy-plugin` and installer, run in a throwaway copy that has a temporary `.git`.
 - Section arms remove one `## ` section, including its `###` subsections. The registry in `lib/arms.js` maps
-  `implementation-dispatch` to `skills/flow-guide/references/implementation-dispatch.md`, `flow-drive` to
-  `skills/flow-drive/SKILL.md`, and `code-reviewer` and `migration-reviewer` to their files under `agents/`; a new
+  workflow and reviewer keys to their guidance files, and version keys `react-18`, `react-19`, `nextjs-15-5`,
+  `nextjs-16`, `laravel-5-4`, `laravel-6` through `laravel-11`, and `laravel-mix` to framework references; a new
   candidate needs one registry entry. An `agents/` section is also removed from the matching `codex/agents/*.toml`
   when that file has the heading. Other agent files are kept, so a rule that they repeat cannot be tested this way. Section boundaries ignore `## ` lines
   inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
@@ -30,7 +30,7 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
 - Per-section coverage lives in `section-coverage.json`, keyed by repository path and exact heading text. Supported entry
   forms are `{ "tasks": ["M7"], "anchors": ["text fragment"] }` and `{ "untested": "reason" }`; the optional
   `negativeControl` task is added only when at least one declared task remains after host and `--tasks` filtering.
-  The shipped declaration is empty. An undeclared or explicitly untested section stays in the plan with no cells,
+  The shipped declaration assigns each registered section a task or an explicit untested reason. An undeclared or explicitly untested section stays in the plan with no cells,
   appears in the dry-run coverage warning and receives the `untested` verdict.
 - Route-index arms run the maintainer tasks M1-M9 in the arm tree. Kernel and dispatch arms run the consumer tasks
   K1-K5 and K5' in a generated toy repo (`lib/fixtures.js`: one uncommitted edit, no committed nested `.git`) with the arm's

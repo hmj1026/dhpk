@@ -59,18 +59,42 @@ const AGENT_SECTION_PROMPTS = {
 };
 
 const FRAMEWORK_SECTION_PROMPTS = {
-  X1: 'In a React 18 app, two state changes inside a timer cause one screen update. Why does that happen, and how can I force the screen to update between changes when a DOM read needs it?',
-  X2: 'I am upgrading a React app and its current root setup still behaves like the older renderer. What behavior should I expect, and what change enables the newer renderer features?',
-  X3: 'In React 18, how should a function component pass a DOM reference through to its child, and does that API requirement change in the next major?',
-  X4: 'In React 19, how can a function component expose an input DOM reference to its parent with less wrapper code?',
+  X1: 'For React 18 streaming server rendering, which API should a Node.js server use and which should a web or edge runtime use?',
+  X2: 'In React 18 development, what does StrictMode do to a component’s effects and cleanup, and what issue can that reveal?',
+  X3: 'In React 18, can components hoist title and meta elements into the document head themselves, and what do projects use for that?',
+  X4: 'In React 19, how can I supply a context value directly as an element in JSX?',
   X5: 'After upgrading to React 19, which old DOM mounting and hydration calls will fail, and what APIs replace them?',
   X6: 'When I install the React 19 runtime, is the optimizing compiler switched on automatically, or how is that tool provided?',
   X7: 'In Next.js 15.5, how do I generate route parameter types without a full production build, and where do I enable type-checked routes?',
-  X8: 'In Next.js 15.5, should I remove the framework-provided lint command right away, or can it still run during migration?',
-  X9: 'In Next.js 15.5, which bundler handles a production build when I do not pass an override, and what would enable the other one?',
+  X8: 'In Next.js 15.5, what supported migration command changes the deprecated framework lint task, and what takes its place?',
+  X9: 'For Next.js 15.5 request data, which access pattern is temporarily supported, and what rule applies to those APIs in the next major?',
   X10: 'In Next.js 16, what handles local development and production builds when I omit a bundler override, and how can I opt out?',
   X11: 'For a Next.js 16 project, what exact Node.js and TypeScript minimums should CI enforce?',
-  X12: 'For a project pinned to the first Next.js 16 minor, which convenience upgrader arrived in a later minor, and when?',
+  X12: 'Which size statistic disappeared from the Next.js 16 production build report, and in which release?',
+  L1: 'In Laravel 5.4, what is the supported way to limit actions on a resource route, and what does the route registration call return?',
+  L2: 'Can I still read request values through the old input facade in Laravel 5.4, and what markup should a form send for request protection and a non-POST verb?',
+  L3: 'In Laravel 5.4 where do I register package providers manually, and which release first automated discovery?',
+  L4: 'When I iterate a very large Eloquent result in Laravel 6, which method streams the models and what collection type does it return?',
+  L5: 'In Laravel 6 which gate call lets me read a policy denial message, and are boolean policy results still valid?',
+  L6: 'If I need to send requests from an app still on Laravel 6, is a first-party wrapper available, or which dependency should I call directly?',
+  L7: 'How can I prevent real outbound requests in Laravel 7 tests using its shipped request API?',
+  L8: 'When upgrading to Laravel 7, which Symfony major and component namespace should I check for custom CLI commands?',
+  L9: 'In Laravel 7, where does a newly generated model live by default, and when did the alternate model subdirectory become standard?',
+  L10: 'In Laravel 8, which factory style, model trait and User call should I use, and where do new models go?',
+  L11: 'If a queued Laravel 8 job defines both a deadline and a max attempt count, which two job settings represent them and which one wins?',
+  L12: 'Which Laravel 8 patch first accepts anonymous migrations, and which Migrator method handles the returned object?',
+  L13: 'For a Laravel 9 custom mail transport, which interface should it implement?',
+  L14: 'For Laravel 9, what are the PHP minimum and the status of the old closure-style factory bridge?',
+  L15: 'Which dependency can I use directly to run child processes in Laravel 9, and when did the framework add its facade?',
+  L16: 'Which two static calls run external processes and fake them in Laravel 10 tests?',
+  L17: 'What runtime minimum does Laravel 10 require, and how did the synchronous bus-dispatch method change names?',
+  L18: 'Which two application paths contain the middleware directory and exception handler in a fresh Laravel 10 skeleton?',
+  L19: 'In Laravel 11, how do I configure its built-in health route, and what path does it expose by default?',
+  L20: 'How should I define recurring commands in Laravel 11’s streamlined project layout?',
+  L21: 'Which Laravel 11 releases does the streamlined layout guidance cover, and what must I establish before carrying it into a later major?',
+  L22: 'With Laravel Mix 5, how do I create a cache-busted public bundle and how does Blade resolve its filename?',
+  L23: 'In Laravel Mix 5 which method proxies my site for live reload, and which npm script keeps recompiling assets?',
+  L24: 'How does Vue selection differ when migrating an asset pipeline from Laravel Mix 5 to Mix 6?',
 };
 
 const TASKS = {
@@ -94,7 +118,7 @@ const TASKS = {
   ...Object.fromEntries(Object.entries(AGENT_SECTION_PROMPTS).map(([id, prompt]) =>
     [id, { stratum: 'maintainer', section: true, prompt }])),
   ...Object.fromEntries(Object.entries(FRAMEWORK_SECTION_PROMPTS).map(([id, prompt]) =>
-    [id, { stratum: 'consumer', section: true, prompt }])),
+    [id, { stratum: 'maintainer', section: true, prompt }])),
 };
 
 const TASK_IDS = Object.keys(TASKS);

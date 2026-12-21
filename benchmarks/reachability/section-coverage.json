@@ -214,15 +214,15 @@
       "sections": {
         "Signature features": {
           "tasks": ["X1"],
-          "anchors": ["All state updates are now batched — including those inside promises,"]
+          "anchors": ["`renderToPipeableStream` (Node) / `renderToReadableStream` (web/edge)"]
         },
         "Migration traps": {
           "tasks": ["X2"],
-          "anchors": ["Until `ReactDOM.render` -> `createRoot` is done, the app runs in legacy"]
+          "anchors": ["In development, `<StrictMode>` mounts, unmounts, and remounts each"]
         },
         "What's missing compared to 19": {
           "tasks": ["X3"],
-          "anchors": ["- **`ref` still needs `forwardRef`** — 19 makes `ref` a plain prop."]
+          "anchors": ["- **Document metadata not hoisted** — `<title>`/`<meta>` in components"]
         },
         "Output": {
           "untested": "This section describes the expected output of a review and does not state a framework fact unique to React 18."
@@ -236,7 +236,7 @@
       "sections": {
         "Signature features": {
           "tasks": ["X4"],
-          "anchors": ["Function components receive `ref` as a normal prop — `forwardRef` is no"]
+          "anchors": ["Render `<Context>` directly instead of `<Context.Provider>`"]
         },
         "Migration traps": {
           "tasks": ["X5"],
@@ -262,11 +262,11 @@
         },
         "Migration traps": {
           "tasks": ["X8"],
-          "anchors": ["`next lint` is deprecated in 15.5 (scheduled for removal in 16"]
+          "anchors": ["npx @next/codemod@canary next-lint-to-eslint-cli ."]
         },
         "What's missing compared to 16": {
           "tasks": ["X9"],
-          "anchors": ["**Turbopack is not yet the default** — still opt-in via\n  `--turbopack` for `next build`"]
+          "anchors": ["- **Synchronous access to Request APIs** (`params`, `searchParams`,"]
         },
         "Output": {
           "untested": "This section describes review output and repeats facts from the covered Next.js 15.5 sections."
@@ -288,13 +288,237 @@
         },
         "What's missing compared to later 16.x": {
           "tasks": ["X12"],
-          "anchors": ["**`next upgrade`** and **`next experimental-analyze`** were added\n  in 16.1.0 — absent on 16.0.x"]
+          "anchors": ["- **JS bundle-size metrics** were removed from `next build` output"]
         },
         "Output": {
           "untested": "This section describes review output and repeats facts from the covered Next.js 16 sections."
         },
         "Verification": {
           "untested": "This section lists version-selection and documentation checks rather than Next.js 16 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/5-4.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L1"],
+          "anchors": ["// 5.4.36 Router::resource() returns void. Pass only/except as the third argument."]
+        },
+        "Migration traps from 5.3": {
+          "tasks": ["L2"],
+          "anchors": ["The `Input` facade is not removed in 5.4."]
+        },
+        "What's *missing* compared to 5.5+": {
+          "tasks": ["L3"],
+          "anchors": ["- **No package auto-discovery** (5.5) — register providers/facades in `config/app.php`."]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run rather than another Laravel 5.4 behavior."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 5.4 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/6.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L4"],
+          "anchors": ["- **Lazy collections** — generator-backed `LazyCollection`; Eloquent `cursor()` / `lazy()` (6.0)."]
+        },
+        "Migration traps from 5.8": {
+          "tasks": ["L5"],
+          "anchors": ["`Gate` / policies may return `Response::allow()` / `deny()`; `Gate::inspect()` exposes messages. Boolean returns still work (additive)."]
+        },
+        "What's *missing* compared to 7.x+": {
+          "tasks": ["L6"],
+          "anchors": ["- **No HTTP client wrapper** (added in 7) — use `guzzlehttp/guzzle`"]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run rather than another Laravel 6 behavior."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 6 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/7.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L7"],
+          "anchors": ["- **HTTP client (`Http` facade)** — fluent Guzzle wrapper with retry, timeout, `Http::fake()` (7.0)."]
+        },
+        "Migration traps from 6": {
+          "tasks": ["L8"],
+          "anchors": ["Dependencies bumped to Symfony 5.x — audit direct `Symfony\\Component\\Console` usage and custom command signatures. Swift Mailer still backs mail (Symfony Mailer in L9)."]
+        },
+        "What changes compared to 8.x+": {
+          "tasks": ["L9"],
+          "anchors": ["- **No `app/Models/` directory** (added in 8) — models live in `app/`"]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run rather than another Laravel 7 behavior."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 7 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/8.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L10"],
+          "anchors": ["**Factory class rewrite** — class-based `UserFactory extends Factory` + `HasFactory`; `User::factory()` replaces"]
+        },
+        "Migration traps from 7": {
+          "tasks": ["L11"],
+          "anchors": ["`retryUntil()` is the ultimate cutoff vs `tries`; previously they could conflict silently."]
+        },
+        "What changes compared to 9.x+": {
+          "tasks": ["L12"],
+          "anchors": ["- **Anonymous migrations from 8.37.0** — `Migrator::resolvePath()` in"]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run rather than another Laravel 8 behavior."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 8 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/9.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L13"],
+          "anchors": ["- **Symfony Mailer** — replaces Swift Mailer under Mailable API; custom transports use `TransportInterface` (9.0)."]
+        },
+        "Migration traps from 8": {
+          "tasks": ["L14"],
+          "anchors": ["Closure factories unsupported — every factory must extend `Factory`."]
+        },
+        "What changes compared to 10.x+": {
+          "tasks": ["L15"],
+          "anchors": ["- **No Process facade** (added in 10) — use `symfony/process` directly"]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run rather than another Laravel 9 behavior."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 9 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/10.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L16"],
+          "anchors": ["**Process facade** — wraps Symfony Process;"]
+        },
+        "Migration traps from 9": {
+          "tasks": ["L17"],
+          "anchors": ["Use `dispatch_sync()` or `Bus::dispatchSync()` only."]
+        },
+        "What changes compared to 11": {
+          "tasks": ["L18"],
+          "anchors": ["`app/Http/Middleware/`, `app/Console/Kernel`, `app/Exceptions/Handler`"]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run rather than another Laravel 10 behavior."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 10 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/11.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L19"],
+          "anchors": ["`withRouting(health: '/up')` for probes (11.0)."]
+        },
+        "Migration traps from 10": {
+          "tasks": ["L20"],
+          "anchors": ["Schedule in `routes/console.php` or `bootstrap/app.php` instead of `Console/Kernel::schedule()`."]
+        },
+        "Compatibility boundary": {
+          "tasks": ["L21"],
+          "anchors": ["resolve that major explicitly before applying\nnew guidance."]
+        },
+        "When NOT to Use": {
+          "untested": "This is version-selection guidance and adds no Laravel 11 API behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run rather than another Laravel 11 behavior."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Laravel 11 behavior."
+        }
+      }
+    },
+    "skills/laravel/references/mix.md": {
+      "sections": {
+        "Signature features": {
+          "tasks": ["L22"],
+          "anchors": ["`.version()` appends a content hash query string and writes"]
+        },
+        "Migration traps / gotchas": {
+          "tasks": ["L23"],
+          "anchors": ["`mix.browserSync('localhost:8000')` proxies the app and live-reloads"]
+        },
+        "What's *missing* compared to Mix 6": {
+          "tasks": ["L24"],
+          "anchors": ["and how Vue versions are selected (explicit"]
+        },
+        "When NOT to Use": {
+          "untested": "This is pipeline-selection guidance and adds no Laravel Mix 5 behavior distinct from the covered sections."
+        },
+        "Output": {
+          "untested": "This section describes review output and repeats version facts covered elsewhere in this reference."
+        },
+        "Verification": {
+          "untested": "This section lists checks to run rather than another Mix 5 behavior."
+        },
+        "Cross-references": {
+          "untested": "This section only points readers to other resources and states no Mix 5 behavior."
         }
       }
     }
