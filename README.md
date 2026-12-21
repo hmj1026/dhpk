@@ -189,7 +189,7 @@ for the full inspect → route → implement → review → verify → handoff f
 
 ## userConfig
 
-19 knobs on `dhpk` and 19 on `dhpk-stacks`, all settable at install time with `--config <key>=<value>`, reconfigurable any time via `/dhpk:harness-setup`. Full reference (where to set each one, every option, project-level override syntax): **[`docs/configuration.md`](./docs/configuration.md)**.
+21 knobs on `dhpk` and 22 on `dhpk-stacks`, all settable at install time with `--config <key>=<value>`, reconfigurable any time via `/dhpk:harness-setup`. Full reference (where to set each one, every option, project-level override syntax): **[`docs/configuration.md`](./docs/configuration.md)**.
 
 ```bash
 claude plugin install dhpk-stacks@dhpk \
