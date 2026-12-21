@@ -20,7 +20,7 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   `implementation-dispatch` to `skills/flow-guide/references/implementation-dispatch.md`, `flow-drive` to
   `skills/flow-drive/SKILL.md`, and `code-reviewer` and `migration-reviewer` to their files under `agents/`; a new
   candidate needs one registry entry. An `agents/` section is also removed from the matching `codex/agents/*.toml`
-  when that file has the heading. Section boundaries ignore `## ` lines
+  when that file has the heading. Other agent files are kept, so a rule that they repeat cannot be tested this way. Section boundaries ignore `## ` lines
   inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
   accepts comma-separated file keys (all their sections) and section ids such as `implementation-dispatch-3`;
   it can be combined with `--lines`. With no `--lines`, only section arms run. Section arms run on every host.

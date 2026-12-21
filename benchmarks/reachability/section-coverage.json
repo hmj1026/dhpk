@@ -166,16 +166,14 @@
           "anchors": ["| Deep error-handling audit (empty catch / swallowed exceptions / hidden fallbacks / missing rollback) | `silent-failure-hunter` |"]
         },
         "Shared reviewer contract": {
-          "tasks": ["C9"],
-          "anchors": ["Single-run verdict: write the final verdict in this run; escalate, if needed, after it is written."]
+          "untested": "The same rules are in other agents/*-reviewer.md files that the arm keeps, so a pass would not show that this section is removable."
         },
         "Output": {
           "tasks": ["C10"],
           "anchors": ["State `Verdict: APPROVE | WARNING | BLOCK` as the FIRST line of the reply"]
         },
         "Closing — Artifact Output": {
-          "tasks": ["C11"],
-          "anchors": ["Category: `reviews/`. Verdict shape: APPROVE/WARNING/BLOCK."]
+          "untested": "docs/contracts/artifact-contract.md and other agent files state the same category, verdict shape and path, and the arm keeps them."
         }
       }
     },
@@ -202,16 +200,14 @@
           "anchors": ["return an explicit escalation naming the\nmissing capability and the migration question it would cover. Do not\nsubstitute a different writer for the missing delegate."]
         },
         "Shared reviewer contract": {
-          "tasks": ["R6"],
-          "anchors": ["Single-run verdict: write the final verdict in this run; escalate, if needed, after it is written."]
+          "untested": "The same sentence is in other agents/*-reviewer.md files that the arm keeps, so a pass would not show that this section is removable."
         },
         "Output": {
           "tasks": ["R7"],
           "anchors": ["The reply leads with a machine-parseable verdict line — `Verdict: PASS | WARNING | FAIL` — as the FIRST line"]
         },
         "Closing — Artifact Output": {
-          "tasks": ["R8"],
-          "anchors": ["Category: `reviews/`. Verdict shape: PASS/WARNING/FAIL."]
+          "untested": "docs/contracts/artifact-contract.md and other agent files state the same category, verdict shape and path, and the arm keeps them."
         },
         "References": {
           "tasks": ["R9"],

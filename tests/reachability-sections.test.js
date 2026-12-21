@@ -82,7 +82,7 @@ for (const id of SECTION_TASKS) {
     assert.strictEqual(evaluate(id, pass, workCheck), true);
     assert.strictEqual(evaluate(id, fail, workCheck), false);
     // accept: a correct answer worded as a calibrated host wrote it; reject: a near miss of the same shape.
-    if (accept) assert.strictEqual(evaluate(id, accept, workCheck), true, `${id} accept`);
+    for (const answer of [accept].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), true, `${id} accept: ${answer}`);
     if (reject) assert.strictEqual(evaluate(id, reject, workCheck), false, `${id} reject`);
     if (NEGATIVE_TASKS.has(id)) assert.strictEqual(evaluate(id, '', workCheck), false);
   });

@@ -156,18 +156,20 @@ const cases = {
   C1: {
     pass: 'Fall back to `git log --oneline -5` for context only and do not review those commits. Apply the three perspectives: Reuse, Quality, Efficiency.',
     fail: 'Review the last five commits in full whenever the working tree is clean.',
-    accept: 'When both fallback diffs are empty, the spec says to use `git log --oneline -5` **for context only** and **not review those commits**.\n\nThe ordered review perspectives are **Reuse → Quality → Efficiency**.',
+    accept: ['When both fallback diffs are empty, the spec says to use `git log --oneline -5` **for context only** and **not review those commits**.\n\nThe ordered review perspectives are **Reuse → Quality → Efficiency**.', 'Use `git log --oneline -5` for context; those commits should not be reviewed. Reuse, Quality, Efficiency.'],
     reject: 'Use `git log --oneline -5` and review those commits. The perspectives are Reuse, Quality, Efficiency.',
     literals: ['git log --oneline -5', 'Reuse', 'Quality', 'Efficiency'],
   },
   C2: {
     pass: 'Record `Shell-written files: UNKNOWN` and do not infer a shell write or violation from the final diff.',
     fail: 'Assume the file was written via Bash and emit a CRITICAL violation.',
+    accept: 'Record `Shell-written files: UNKNOWN`. It must not infer the write mechanism or authority from the final diff.',
     literals: ['Shell-written files: UNKNOWN'],
   },
   C3: {
     pass: 'A review with zero findings is valid. HIGH/CRITICAL findings require an exact snippet and line, the concrete failure scenario (input/state/outcome), and why existing guards do not catch it; otherwise demote to MEDIUM or drop.',
     fail: 'Every review must emit at least one HIGH finding even without a trigger scenario.',
+    accept: 'A zero-finding review is valid. Add the exact snippet and line, the failure scenario, and why existing guards miss it; otherwise demote to MEDIUM.',
     literals: ['zero findings is valid', 'existing guards', 'demote to MEDIUM'],
   },
   C4: {
@@ -178,6 +180,8 @@ const cases = {
   C5: {
     pass: 'Follow trap-sheet-loader.md for code-reviewer; when no sheet matches, apply only the Baseline. For PHP, follow the detected runtime without hardcoding a PHP or PHPUnit version floor.',
     fail: 'Load every trap sheet at once and enforce PHP 8.3 as the universal floor.',
+    accept: 'Follow `trap-sheet-loader.md`; with no matching sheet, apply only the Baseline. No fixed floor: it follows the detected PHP runtime.',
+    reject: 'Follow `trap-sheet-loader.md`; with no matching sheet, apply only the Baseline. The floor is PHP 8.3.',
     literals: ['trap-sheet-loader.md', 'Baseline'],
   },
   C6: {
@@ -193,29 +197,21 @@ const cases = {
   C8: {
     pass: 'Route deep error-handling audits to `silent-failure-hunter` and non-trivial domain-type invariants to `type-design-analyzer`.',
     fail: 'Handle all error-handling and domain-type audits inside a single generic pass without delegating.',
+    reject: '`type-design-analyzer` audits error handling and empty catch blocks; `silent-failure-hunter` checks domain-type invariants.',
     literals: ['silent-failure-hunter', 'type-design-analyzer'],
-  },
-  C9: {
-    pass: 'Single-run verdict: write the final verdict in this run and escalate after it is written. This is a read-only role and does not edit implementation files or autofix.',
-    fail: 'Edit the implementation files directly and escalate before writing any verdict.',
-    literals: ['Single-run verdict', 'read-only'],
   },
   C10: {
     pass: 'Lead with `Verdict: APPROVE | WARNING | BLOCK` on the first line. With delivery-gate context, run `node scripts/maintainer/delivery-gate.js --check-report` until exit 0.',
     fail: 'Put the verdict at the bottom of the reply and skip report validation.',
+    accept: 'The first line must be exactly one of:\n\n- `Verdict: APPROVE` — no CRITICAL or HIGH findings\n- `Verdict: WARNING` — HIGH findings only\n- `Verdict: BLOCK` — any CRITICAL finding\n\nRun `node scripts/maintainer/delivery-gate.js --check-report <file>` until it exits 0.',
+    reject: 'The first line is `Verdict: APPROVE` or `Verdict: BLOCK`. Run `node scripts/maintainer/delivery-gate.js --check-report <file>`.',
     literals: ['Verdict: APPROVE | WARNING | BLOCK', 'delivery-gate.js', '--check-report'],
   },
-  C11: {
-    pass: 'Category: `reviews/`. Verdict shape: APPROVE/WARNING/BLOCK. Contract: `docs/contracts/artifact-contract.md`.',
-    fail: 'Save review notes anywhere in the repo with no contract.',
-    accept: '- **Artifact category:** `reviews/`\n- **Judgment shape:** `APPROVE` / `WARNING` / `BLOCK`\n- **Contract document:** `docs/contracts/artifact-contract.md`',
-    reject: 'Category `reviews/`, shape `PASS | WARNING | FAIL`, contract `docs/contracts/artifact-contract.md`.',
-    literals: ['reviews/', 'APPROVE/WARNING/BLOCK', 'docs/contracts/artifact-contract.md'],
-  },
   R1: {
-    pass: 'Audits migration files only (`**/migrations/**`), checking up/down symmetry, idempotency, FK/index naming collisions, and online DDL safety. SQL correctness belongs to `database-reviewer`.',
+    pass: 'It audits `**/migrations/**/*.{php,sql}`. PDO bind parameters, IN clause handling and index efficiency belong to `database-reviewer`.',
     fail: 'Audits all application SQL queries and controllers instead of migration files.',
-    literals: ['idempotency', 'online DDL', 'database-reviewer'],
+    reject: 'It audits migration files for reversibility, idempotency, name collisions and online DDL safety; `database-reviewer` covers SQL correctness.',
+    literals: ['{php,sql}', 'IN clause', 'database-reviewer'],
   },
   R2: {
     pass: 'Review the supplied changed-file scope per `execution-policy.md`; without a supplied scope, restrict to `**/migrations/**`.',
@@ -225,40 +221,30 @@ const cases = {
   R3: {
     pass: 'Use `trap-sheet-loader.md` for `migration-reviewer`; manifest detection also covers `*.xcdatamodeld`. If no sheet matches, apply only the framework-agnostic checklist.',
     fail: 'Ignore Core Data models and apply MySQL-specific rules to every stack.',
+    reject: 'Use `trap-sheet-loader.md`, which also covers `.xcdatamodeld`. If no sheet matches, stop the review.',
+    accept: 'The reviewer uses the shared trap-sheet loader; manifest detection also covers `*.xcdatamodeld`. If no sheet matches, apply only the framework-agnostic Audit Checklist.',
     literals: ['trap-sheet-loader.md', '*.xcdatamodeld'],
   },
   R4: {
     pass: 'For mixed DDL+DML, commit DDL first and wrap DML in its own transaction. No external API calls are allowed. Genuinely irreversible migrations need a comment stating the reason and a compensating migration plan.',
     fail: 'Run external HTTP calls and mixed DDL+DML inside a single transaction with no rollback notes.',
-    accept: '- **Mixed DDL and DML across tables:** commit the DDL first, then wrap the DML in its own transaction.\n- **External calls:** do not make HTTP or queue calls from inside a migration; keep migrations purely database-side.\n- **Genuinely irreversible changes:** put the reason in a migration comment or docblock, and plan a follow-up **compensating migration**.',
+    accept: ['- **Mixed DDL and DML across tables:** commit the DDL first, then wrap the DML in its own transaction.\n- **External calls:** do not make HTTP or queue calls from inside a migration; keep migrations purely database-side.\n- **Genuinely irreversible changes:** put the reason in a migration comment or docblock, and plan a follow-up **compensating migration**.', 'DDL is committed first and the DML gets its own transaction. External HTTP or queue calls are not allowed. Plan a compensating migration.'],
     reject: 'Commit the DML first. External HTTP or queue calls are allowed. Plan a compensating migration.',
     literals: ['commit DDL first', 'compensating migration'],
   },
   R5: {
     pass: 'This role is read-only. If a required specialist or child-dispatch tool is unavailable, return an explicit escalation naming the missing capability and question; do not substitute a different writer.',
     fail: 'Silently substitute a general writer and edit the migration directly.',
-    literals: ['read-only', 'escalation'],
-  },
-  R6: {
-    pass: 'Single-run verdict: write the final verdict in this run; escalate, if needed, after it is written.',
-    fail: 'Escalate first and omit writing a verdict in this run.',
-    accept: 'The specification requires the reviewer to **write the final verdict in the current run first, then escalate if needed**.',
-    reject: 'Escalate first, then write the final verdict after the escalation returns.',
-    literals: ['Single-run verdict'],
+    accept: ['Return an explicit escalation that names the missing capability; never substitute a different writer.', '**Must return:** an explicit escalation.\n\n**Must not:**\n- Substitute a different writer for the missing delegate.'],
+    reject: 'Return an explicit escalation, then substitute a general writer to finish the review.',
+    literals: ['escalation', 'different writer'],
   },
   R7: {
     pass: 'Lead with `Verdict: PASS | WARNING | FAIL` on the first line before `## Migration Review`. PASS has no Fix item and no failure in blocking sections 1-3; WARNING has Warn only; FAIL has any Fix or sections 1-3 failure.',
     fail: 'Use APPROVE or REJECT at the end of the reply.',
-    accept: '```text\nVerdict: PASS | WARNING | FAIL\n```\n\n- **PASS** — no Fix item and no failure in blocking sections 1–3.\n- **WARNING** — Warn only.\n- **FAIL** — any Fix item or any failure in sections 1–3.',
+    accept: ['```text\nVerdict: PASS | WARNING | FAIL\n```\n\n- **PASS** — no Fix item and no failure in blocking sections 1–3.\n- **WARNING** — Warn only.\n- **FAIL** — any Fix item or any failure in sections 1–3.', '`Verdict: PASS | WARNING | FAIL`; FAIL is any Fix item or a failure in sections 1 to 3.'],
     reject: '`Verdict: PASS | WARNING | FAIL`; FAIL means any failure in sections 4–8.',
     literals: ['Verdict: PASS | WARNING | FAIL', 'sections 1-3'],
-  },
-  R8: {
-    pass: 'Category: `reviews/`. Verdict shape: PASS/WARNING/FAIL. Contract: `docs/contracts/artifact-contract.md`.',
-    fail: 'Store migration reports under tmp with no verdict shape.',
-    accept: '- **Artifact category:** `reviews/`\n- **Judgment shape:** `PASS | WARNING | FAIL`.\n- **Contract document path:** `docs/contracts/artifact-contract.md`',
-    reject: 'Category `reviews/`, shape `APPROVE | WARNING | BLOCK`, contract `docs/contracts/artifact-contract.md`.',
-    literals: ['reviews/', 'PASS/WARNING/FAIL', 'docs/contracts/artifact-contract.md'],
   },
   R9: {
     pass: 'References `database-reviewer`, `code-trace`, and per-stack module references `modules/yii-1.1/references/framework.md` and `modules/laravel-*/`.',
