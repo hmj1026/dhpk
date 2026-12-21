@@ -54,7 +54,9 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   read-only, the node install tree (the Cellar or version directory; refused when it is, contains or sits inside the real home),
   `/home/linuxbrew` only when a required binary resolves under it, a private fake home and
   work tree, `--tmpfs /tmp`, `--proc`, and a minimal `/dev` (`--tmpfs /dev` plus null, zero, full, random, urandom: bwrap's own `--dev`
-  stops slirp4netns from joining the network namespace). `/run`, `/var/run`, `/opt`, `/srv`, `/media` and `/mnt` are not visible. The environment is cleared (`--clearenv`) and
+  stops slirp4netns from joining the network namespace). AGY is the one exception: its shell tool needs a PTY, so it also gets
+  `/dev/tty` bound and starts through a nested `bwrap --dev-bind / / --dev /dev` that gives it a private `devpts`; the host
+  `/dev/pts` and `/dev/ptmx` are never bound. `/run`, `/var/run`, `/opt`, `/srv`, `/media` and `/mnt` are not visible. The environment is cleared (`--clearenv`) and
   only `HOME`, `PATH`, `LANG`, `TERM` and the host's own flag are set; the coordinator's environment is never passed on.
   PID, IPC, UTS and network namespaces are unshared, with `--new-session` and `--die-with-parent`.
   The network namespace is private: `slirp4netns --configure --mtu=65520 --disable-host-loopback` is attached to the sandbox

@@ -154,7 +154,7 @@ const DEV_ARGS = [
 
 // roBinds: [[hostPath, sandboxPath]] mounted after the fake home so they overlay it.
 // setenv: host-specific flags; everything else is cleared.
-function bwrapArgs({ env, home, work, resolvConf = null, roBinds = [], extra = [], path: pathValue, setenv = {}, hostEnv = process.env }) {
+function bwrapArgs({ env, home, work, resolvConf = null, roBinds = [], extra = [], devTty = false, path: pathValue, setenv = {}, hostEnv = process.env }) {
   const vars = {
     HOME: env.homeDir, PATH: pathValue, LANG: hostEnv.LANG || 'C.UTF-8', TERM: hostEnv.TERM || 'dumb', ...setenv,
   };
@@ -169,7 +169,7 @@ function bwrapArgs({ env, home, work, resolvConf = null, roBinds = [], extra = [
     ...(env.hostsFile ? ['--ro-bind', env.hostsFile, '/etc/hosts'] : []),
     '--bind', work, SANDBOX_WORK,
     ...extra,
-    ...DEV_ARGS, '--proc', '/proc', '--chdir', SANDBOX_WORK,
+    ...DEV_ARGS, ...(devTty ? ['--dev-bind', '/dev/tty', '/dev/tty'] : []), '--proc', '/proc', '--chdir', SANDBOX_WORK,
     ...Object.entries(vars).flatMap(([k, v]) => ['--setenv', k, v]),
     '--',
   ];

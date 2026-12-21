@@ -80,8 +80,11 @@ function buildInvocation(cell, env) {
     ...sandbox.bwrapArgs({
       env, home: cell.home, work: cell.work, resolvConf: cell.resolvConf,
       roBinds: [...auth, [env.agyBin, binMount]],
-      path: sandbox.sandboxPath(env, [path.join(home, '.local/bin')]),
+      path: sandbox.sandboxPath(env, [path.join(home, '.local/bin')]), devTty: true,
     }),
+    // AGY's shell tool needs a PTY. The outer --dev breaks slirp4netns, so a nested bwrap makes a private /dev
+    // (own devpts) inside the ready sandbox; the host /dev/pts stays invisible.
+    'bwrap', '--die-with-parent', '--dev-bind', '/', '/', '--dev', '/dev', '--',
     binMount, '-p', cell.prompt, '--model', cell.model, '--output-format', 'stream-json',
     '--dangerously-skip-permissions', '--add-dir', sandbox.SANDBOX_WORK, '--print-timeout', `${env.timeoutSec || 240}s`,
   ];
