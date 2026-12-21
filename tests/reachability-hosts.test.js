@@ -55,7 +55,7 @@ test('N1 argv: private netns by default with the status and block fds; host netw
     assert.strictEqual(pair(argv, '--info-fd'), '3');
     assert.strictEqual(pair(argv, '--block-fd'), '4');
     assert.ok(argv.indexOf('--unshare-net') < argv.indexOf('--'));
-    assert.ok(!argv.includes('--dev'), 'bwrap --dev stops slirp4netns from joining the netns');
+    assert.ok(!argv.slice(0, argv.indexOf('--')).includes('--dev'), 'outer bwrap --dev stops slirp4netns from joining the netns');
     assert.ok(argv.some((a, i) => a === '--tmpfs' && argv[i + 1] === '/dev'));
     const open = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), { ...env, hostNetwork: true }).argv;
     for (const flag of ['--unshare-net', '--info-fd', '--block-fd']) assert.ok(!open.includes(flag), `${host.id} ${flag}`);
@@ -127,6 +127,29 @@ test('cursor and agy invocations carry their model and auth binds', () => {
   assert.strictEqual(pair(a.argv, '--model'), 'gemini-4-hydrogen-low');
   assert.ok(a.argv.includes('--dangerously-skip-permissions'));
   assert.ok(a.argv.includes('/home/tester/.gemini/oauth_creds.json'));
+});
+
+test('agy starts the agent through a nested bwrap with a private /dev and never binds the host pts', () => {
+  const a = agy.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env).argv;
+  const bin = '/home/tester/.local/bin/agy';
+  const nested = a.indexOf('bwrap', 1);
+  assert.ok(nested > 0, 'nested bwrap present');
+  assert.deepStrictEqual(a.slice(nested, nested + 7), ['bwrap', '--die-with-parent', '--dev-bind', '/', '/', '--dev', '/dev']);
+  assert.strictEqual(a[nested + 7], '--');
+  assert.strictEqual(a[nested + 8], bin);
+  assert.ok(nested < a.lastIndexOf(bin));
+  const tty = a.indexOf('/dev/tty');
+  assert.ok(tty > a.indexOf('/dev') && tty < nested, '/dev/tty is bound after the outer --tmpfs /dev');
+  assert.strictEqual(a[tty - 1], '--dev-bind');
+  assert.ok(!a.some((x) => /^\/dev\/(pts|ptmx)/.test(x)), 'host pts and ptmx stay unbound');
+});
+
+test('other hosts hold no /dev/tty bind and no nested bwrap', () => {
+  for (const host of [claude, cursor, codex, grokBuild]) {
+    const argv = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env).argv;
+    assert.ok(!argv.includes('/dev/tty'), host.id);
+    assert.strictEqual(argv.indexOf('bwrap', 1), -1, host.id);
+  }
 });
 
 test('codex invocation uses the mounted CLI, required flags, model and option separator', () => {
