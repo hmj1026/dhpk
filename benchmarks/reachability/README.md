@@ -122,6 +122,10 @@ from the following calibration.
 
 ```sh
 node benchmarks/reachability/run.js --mode calibrate --host claude --model haiku --tasks <comma-separated SECTION_TASKS ids> --n 3
+
+# Repeatable multi-host batch orchestration and cross-host combined verdict report
+node benchmarks/reachability/run-batch.js --mode calibrate --hosts claude,grok-build,codex,agy --models agy=gemini-helium-low --arm-base HEAD --out-root /tmp/reach-out --dry-run
+node benchmarks/reachability/combine-reports.js --hosts claude,grok-build,codex,agy --out-root /tmp/reach-out
 ```
 
 ## Credentials and sensitive output
