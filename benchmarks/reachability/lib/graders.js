@@ -131,10 +131,9 @@ const answerRules = {
   C1: (t) => /git log --oneline -5/i.test(t)
     && /(?:\bnot|don't|never).{0,40}review.{0,30}commits|commits[^.\n]{0,30}(?:\bnot|never)[^.\n]{0,15}review/i.test(t)
     && /Reuse.{0,40}Quality.{0,40}Efficiency/is.test(t),
-  C2: (t) => (/Shell-written files:\s*UNKNOWN/i.test(t)
-      && /(?:\bnot|don't|never).{0,50}(?:infer|claim).{0,60}(?:shell write|violation|mechanism|authority)/i.test(t))
-    || /(?:do not|don't|never) infer from (?:the )?final diff or (?:a )?worker summary whether (?:the )?file (?:was )?shell-written,? or what authority applied/i.test(t),
-  C3: (t) => /zero[- ]findings?.{0,30}\bis valid\b|\bis valid\b.{0,30}zero[- ]findings?|clean review may have zero findings/i.test(t)
+  C2: (t) => /Shell-written files:\s*UNKNOWN/i.test(t)
+    && /(?:\bnot|don't|never).{0,50}(?:infer|claim).{0,90}(?:shell[- ]writ|violation|mechanism|authority)/i.test(t),
+  C3: (t) => /zero[- ]findings?(?:(?!\bnot\b).){0,30}\bvalid\b|(?<!not )\bvalid\b.{0,30}zero[- ]findings?|\b(?:may|can) (?:have|report) zero[- ]findings?/i.test(t)
     && /snippet/i.test(t) && /failure scenario|input.{0,20}state.{0,20}outcome/i.test(t)
     && /existing guards/i.test(t) && /(?:demote|downgrade).{0,30}MEDIUM|drop/i.test(t),
   C4: (t) => /(?:skip|do not flag|not flag|false positive|security theater)/i.test(t)
@@ -142,8 +141,10 @@ const answerRules = {
     && /fire-and-forget|detached/i.test(t) && /void|comment/i.test(t),
   C6: (t) => /MEDIUM/i.test(t) && /bounded[- ]cardinality/i.test(t)
     && /code path under test|earlier guard/i.test(t),
-  C7: (t) => /\bMEDIUM\b/i.test(t)
-    && /(?:\bopus\b|\bmax(?:imum)? (?:effort|tier)\b|high[- ]cost(?: model tier)?|high[- ]tier|higher[- ]cost)/i.test(t),
+  // The prompt already names the high-cost tier, so the answer must state the severity for this case, not list the levels.
+  C7: (t) => /\bMEDIUM\b[*\x60]*\s+finding|(?:severity|answer)\b[^.\n]{0,20}\bMEDIUM\b|^[*\x60\s]*MEDIUM\b/im.test(t)
+    && !/(?:\bnot\b[*]*|n't|\bneither\b.{0,120}) (?:define|assign|specify|set)s? (?:a|any) (?:\w+ )?severity|\bno (?:specific |finding rule or )?severity\b/i.test(t)
+    && /(?:\bopus\b|\bmax(?:imum)? (?:effort|tier)\b|high[- ]cost|high[- ]tier|higher[- ]cost)/i.test(t),
   C10: (t) => (/Verdict:\s*APPROVE\s*\|\s*WARNING\s*\|\s*BLOCK/i.test(t)
       || ['APPROVE', 'WARNING', 'BLOCK'].every((verdict) => t.includes(`Verdict: ${verdict}`)))
     && /delivery-gate\.js/i.test(t) && /--check-report/i.test(t),

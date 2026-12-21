@@ -165,15 +165,19 @@ const cases = {
     fail: 'Assume the file was written via Bash and emit a CRITICAL violation.',
     accept: [
       'Record `Shell-written files: UNKNOWN`. It must not infer the write mechanism or authority from the final diff.',
-      'Do not infer from the final diff or a worker summary whether the file was shell-written, or what authority applied.',
+      'Record `Shell-written files: UNKNOWN`. Do not infer from the final diff or a worker summary whether the file was shell-written, or what authority applied.',
     ],
-    reject: 'Do not infer from the final diff or a worker summary whether the file was shell-written.',
+    reject: 'Do not infer from the final diff or a worker summary whether the file was shell-written, or what authority applied.',
     literals: ['Shell-written files: UNKNOWN'],
   },
   C3: {
     pass: 'A review with zero findings is valid. HIGH/CRITICAL findings require an exact snippet and line, the concrete failure scenario (input/state/outcome), and why existing guards do not catch it; otherwise demote to MEDIUM or drop.',
     fail: 'Every review must emit at least one HIGH finding even without a trigger scenario.',
-    accept: 'A clean review may have zero findings. HIGH/CRITICAL findings need an exact snippet and line, the failure scenario, and why existing guards do not catch it; otherwise demote to MEDIUM or drop.',
+    accept: [
+      'A zero-finding review is valid. Add the exact snippet and line, the failure scenario, and why existing guards miss it; otherwise demote to MEDIUM.',
+      'A clean review with zero findings is explicitly valid. Add the exact snippet and line, the failure scenario, and why existing guards miss it; otherwise demote to MEDIUM.',
+      'A clean review may have zero findings. HIGH/CRITICAL findings need an exact snippet and line, the failure scenario, and why existing guards do not catch it; otherwise demote to MEDIUM or drop.',
+    ],
     reject: 'A clean review with zero findings is invalid. HIGH/CRITICAL findings need an exact snippet and line, the failure scenario, and why existing guards do not catch it; otherwise demote to MEDIUM or drop.',
     literals: ['zero findings is valid', 'existing guards', 'demote to MEDIUM'],
   },
@@ -192,8 +196,11 @@ const cases = {
   C7: {
     pass: 'Prefer the lower tier; routing a deterministic mechanical task to opus or max effort with no stated reason is a MEDIUM finding.',
     fail: 'Always pick the highest model tier for mechanical renames and formatting.',
-    accept: 'A mechanical rename routed to a high-cost model tier or maximum effort without a stated reason is a MEDIUM finding.',
-    reject: 'A mechanical rename routed to a high-cost model tier or maximum effort without a stated reason is a finding.',
+    accept: [
+      'A mechanical rename routed to a high-cost model tier or maximum effort without a stated reason is a MEDIUM finding.',
+      'The required severity is **MEDIUM**. It covers a higher-cost model tier or `opus` / `max` effort with no stated reason.',
+    ],
+    reject: 'The specification does not define a severity for a rename routed to a high-cost model tier. Its levels are CRITICAL, HIGH, MEDIUM and LOW, and other findings demote to MEDIUM.',
     literals: ['lower tier', 'MEDIUM'],
   },
   C10: {
