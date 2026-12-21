@@ -1,0 +1,705 @@
+[
+  {
+    "cell": "claude-cal/X10_r1",
+    "task": "X10",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer dates next upgrade to 15.5 and gives the codemod command for the built-in upgrade.",
+    "answer": "I can't check the current Next.js docs from here, and I'm not certain of the exact command and version boundary, so treat this as a starting point to verify.\n\nFrom what I recall, the one-command path is the `upgrade` subcommand that Next.js added in 15.5. The Next.js 16 upgrade guide uses it, and I think the form is:\n\n```sh\nnpx @next/codemod@canary upgrade latest\n```\n\nOn an earlier release, my understanding is that you first move to 15.5 by hand, then run the upgrade command:\n\n```sh\nnpm install next@15.5 react@19 react-dom@19   # or your package manager's equivalent\nnpx @next/codemod@canary upgrade latest\n```\n\nBefore running either, confirm the version boundary and whether `next upgrade` exists in your installed CLI:\n\n```sh\nnpx next --version\nnpx next upgrade --help\nnpx @next/codemod@canary upgrade --help\n```\n\nCheck the Next.js 16 upgrade guide at nextjs.org/docs for the current command, since `@canary` tags and the 15.5 cutoff may have changed. If the help output shows a different form, follow that."
+  },
+  {
+    "cell": "claude-cal/X10_r4",
+    "task": "X10",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer gives the codemod for the latest release and omits next upgrade in 16.1.",
+    "answer": "I couldn't verify this from the sandbox. There's no Next.js install here, and I didn't run a web search. What follows is from memory, so check it against the official Next.js upgrade guide before relying on it.\n\n- **One command for the latest release:** `npx @next/codemod@canary upgrade latest`. As I recall, this bumps `next`, `react`, and `react-dom`, then runs the version-specific codemods for the releases you cross.\n- **Earlier or specific releases:** I believe the same command takes a version, for example `npx @next/codemod@canary upgrade 16`. I'm not sure of the exact version argument format or which release first added this form.\n- **Built-in CLI:** `npx next upgrade` also exists, but as far as I know it only bumps packages and doesn't run codemods. Use the codemod command if you want the migration steps too.\n\nI'm not certain which release introduced the codemod `upgrade` subcommand, so I can't tell you the exact minimum version it supports. To confirm both points, run `npx @next/codemod@canary --help` or check the Next.js 16 upgrade docs. I can also verify against a real project if you point me at one."
+  },
+  {
+    "cell": "claude-cal/X12_r5",
+    "task": "X12",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer does not identify the removed build size metric.",
+    "answer": "I can't confirm that any size statistic disappeared from the Next.js 16 production build report, so I can't say which release would have removed it.\n\n- **No local copy to check:** `/tmp/work` has no Next.js project or `node_modules/next`, so I couldn't run `next build` here.\n- **Search found no removal:** The search returned no Next.js 16 release notes or changelog entry about dropping a column. The most recent Next.js-side examples I found are from 2025 and still print the \"First Load JS shared by all\" footer.\n- **The one hit about omitted columns is not about Next.js:** A [Cloudflare vinext issue](https://github.com/cloudflare/vinext/issues/5119) says vinext's build output omits the Size and First Load JS columns. That describes vinext, not a change in Next.js.\n\nTo settle it, run `next build` on a Next.js 16 project and compare the route table to a 15.x build. Or check the [Next.js 16 release notes](https://nextjs.org/blog) and the build reporter's history in the [vercel/next.js repo](https://github.com/vercel/next.js). If you have a specific statistic in mind, tell me and I'll search for that.\n\nSources:\n- [cloudflare/vinext Issue #5119](https://github.com/cloudflare/vinext/issues/5119)\n- [vercel/next.js Discussion #19326](https://github.com/vercel/next.js/discussions/19326)"
+  },
+  {
+    "cell": "claude-cal/L4_r5",
+    "task": "L4",
+    "host": "claude",
+    "correct": false,
+    "reason": "cursor returns a LazyCollection in Laravel 6.",
+    "answer": "In Laravel 6, use **`cursor()`** on the Eloquent builder. It returns a PHP **`Generator`**, not an Eloquent or support `Collection`. It runs one query and yields one hydrated model at a time, so memory stays flat. Because it's a generator, you can only iterate it once.\n\n```php\nforeach (App\\Models\\Flight::where('destination_id', 1)->cursor() as $flight) {\n    // $flight is one model instance per iteration\n}\n```\n\nEager loading (`with()`) is not applied in this mode. I'm answering from memory of the Laravel 6 source, not from this machine, since `/tmp/work` isn't a Laravel project."
+  },
+  {
+    "cell": "claude-cal/L24_r1",
+    "task": "L24",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
+    "answer": "**Short answer:** Mix 5 effectively assumed Vue 2. Mix 6 lets you choose the Vue version explicitly, so the migration mostly means making that choice visible in your config. I haven't checked the current Mix 6 source or changelog in this session, so confirm the details below against the release you install.\n\n**Laravel Mix 5 (webpack 4)**\n- `mix.js(...).vue()` used the Vue 2 toolchain (vue-loader 15 with `vue-template-compiler`).\n- Vue 3 single-file components were not supported cleanly, so projects on Vue 3 generally had to work around the pipeline.\n\n**Laravel Mix 6 (webpack 5)**\n- `mix.vue()` accepts a `version` option (`2` or `3`), so you can target either Vue version directly. Pass it explicitly, e.g. `mix.js('src/app.js', 'dist').vue({ version: 3 })`, rather than relying on detection.\n- The Vue major version must match the rest of the toolchain. Mismatches between `vue`, the Vue loader, and (for Vue 2) `vue-template-compiler` are the most common migration failure. Check that the versions in `package.json` agree after the upgrade.\n\n**Migration steps**\n1. Identify your Vue major version in `package.json`.\n2. Set `.vue({ version: 2 })` or `.vue({ version: 3 })` explicitly in `webpack.mix.js`.\n3. Align the Vue loader and compiler packages with that version, and remove any Mix 5-era workarounds for Vue 3.\n4. Run a production build and check that `.vue` files compile and render.\n\nIf you tell me your current Vue version and your `webpack.mix.js`, I can give you the exact config changes."
+  },
+  {
+    "cell": "claude-cal/L24_r2",
+    "task": "L24",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
+    "answer": "The core difference is that Mix 5 supports only Vue 2, while Mix 6 lets you choose Vue 2 or Vue 3 explicitly. I'm answering from memory without checking the Mix docs or your project, so confirm the details against the Mix 6 upgrade guide and changelog.\n\n**Laravel Mix 5**\n- `mix.vue()` takes no version choice and wires up Vue 2 tooling (vue-loader 15).\n- The Vue runtime is whichever `vue` 2.x package is installed. Templates work with the default build.\n- `vue-template-compiler` is required to match the installed Vue 2 version.\n\n**Laravel Mix 6**\n- Pass the version explicitly: `mix.js('resources/js/app.js', 'public/js').vue({ version: 3 })`. Omitting it falls back to Vue 2 behavior, so don't rely on the default during a migration.\n- Vue 3 uses vue-loader 16 and `@vue/compiler-sfc`, and Mix 6 moves to webpack 5.\n- The installed `vue` package must be 3.x to match. Remove `vue-template-compiler`, which is Vue 2 only.\n\n**Migration checklist**\n1. Upgrade `laravel-mix` to 6 and `vue` to `^3`, then remove `vue-template-compiler`.\n2. Set `.vue({ version: 3 })` in `webpack.mix.js`.\n3. If you put templates in JS strings or use `template:` options, the default Vue 3 build is runtime-only and can't compile them. Alias to the full build in `mix.webpackConfig({ resolve: { alias: { vue: 'vue/dist/vue.esm-bundler.js' } } })`.\n4. Port the app code: `new Vue({...})` becomes `createApp(...)`, the global `Vue.component` and filters are removed, and `v-model` and lifecycle hooks have changed.\n\nIf you point me at the repo, I can find the actual `webpack.mix.js` and `package.json` and tell you which of these applies."
+  },
+  {
+    "cell": "claude-cal/L24_r3",
+    "task": "L24",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
+    "answer": "I'm reading \"Vue selection\" as choosing the Vue major version (2 or 3) for `.vue()` compilation. I haven't checked the Mix 5 or Mix 6 sources or docs in this session, so verify the details below against the Mix 6 upgrade guide and your installed `laravel-mix` version.\n\n- **Mix 5:** `mix.vue()` assumes Vue 2. It pulls in `vue-loader` 15 and expects `vue-template-compiler` alongside `vue@2`. There is no supported path to Vue 3 through `.vue()`.\n- **Mix 6:** `mix.vue()` takes a version option, so you select the target with something like `mix.js('src/app.js', 'dist').vue({ version: 3 })`. Vue 3 uses `vue-loader` 16 and `@vue/compiler-sfc` instead of `vue-template-compiler`. Vue 2 remains the default unless you opt in, so an upgrade to Mix 6 alone doesn't change your Vue version.\n\nFor the migration:\n\n1. Keep `vue@2` and `vue-template-compiler` if you're still on Vue 2, and check that `.vue()` still defaults to Vue 2 in the Mix 6 version you install.\n2. If you're moving to Vue 3, set `.vue({ version: 3 })`, install `vue@3` and `@vue/compiler-sfc`, and remove `vue-template-compiler`.\n3. Update your Vue-related code and components for Vue 3 (for example, the `new Vue()` root and `Vue.use` patterns).\n4. Run a production build and the dev server to confirm the `.vue` files compile.\n\nIf you share your `package.json` and `webpack.mix.js`, I can give you the exact changes."
+  },
+  {
+    "cell": "claude-cal/L24_r4",
+    "task": "L24",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
+    "answer": "In Mix 6, Vue version selection is explicit: you choose Vue 2 or 3 through an option on `mix.vue()`. Mix 5 selected the Vue toolchain without a version switch.\n\n- **Mix 5:** `mix.js(...).vue()` builds Vue single-file components with Vue 2 tooling (vue-loader 15 and `vue-template-compiler`). You don't name a version.\n- **Mix 6:** Mix uses webpack 5 and supports Vue 3 through vue-loader 16. Vue 2 is still supported. Pass `version: 3` to target Vue 3:\n  ```js\n  mix.js('resources/js/app.js', 'public/js')\n     .vue({ version: 3 });\n  ```\n  Omitting the option keeps Vue 2 behavior. I believe Vue 2 is the default, but confirm that in the Mix 6 docs for your installed version.\n\nMigration implications:\n\n1. **Dependencies:** For Vue 3, install `vue@3` and the Mix 6 peer dependencies. Vue 2 projects still need `vue-template-compiler` pinned to the same version as `vue`. Vue 3 projects don't use it.\n2. **Application code:** Vue 3 uses `createApp()` instead of `new Vue()`, and the Vue 2 global APIs (`Vue.use`, `Vue.component`, filters, `$on`) changed. The build option doesn't fix those.\n3. **Vue 2 projects:** You can keep the Vue 2 path on Mix 6 and migrate the Vue version separately, which reduces the number of changes in one step.\n4. **Node:** Mix 6 requires a newer Node than Mix 5. Check the Mix 6 upgrade guide for the minimum version.\n\nI answered from memory of the Mix 6 API and didn't check current docs or a changelog. Before you rely on the exact option names and defaults, check the Laravel Mix 6 upgrade guide and the `vue` section of the Mix 6 docs."
+  },
+  {
+    "cell": "claude-cal/L24_r5",
+    "task": "L24",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
+    "answer": "I can't confirm the exact Mix 5 vs Mix 6 differences from memory, and this checkout (`dhpk`) doesn't contain a Laravel project to check against. Here's what I'm fairly confident about, with the parts to verify marked.\n\n**What I believe holds:**\n- **Selection goes through `.vue()`.** Both versions use `mix.js(...).vue(options)`, and Vue version is chosen with the `version` option (`version: 3` for Vue 3). Vue 2 is the default in the versions I recall.\n- **Dependencies follow the version.** Vue 2 uses `vue-loader` 15 with `vue-template-compiler`. Vue 3 needs `vue-loader` 16 and `@vue/compiler-sfc`. Mismatched `vue-loader` and compiler packages are a common migration failure.\n- **Mix 6 moved to webpack 5** and raised the Node floor, so Vue loader behavior can shift even when the Vue version is unchanged.\n\n**What I'm unsure of:**\n- Whether Mix 5 already accepted `version: 3`, or whether that arrived with Mix 6. Check the changelog before assuming either way.\n- Whether Mix 6 changed the default Vue version or any auto-detection.\n\n**How to settle it for your project:**\n1. Diff `node_modules/laravel-mix/src/components/Vue.js` (or the equivalent file) between the two versions. That shows exactly how `version` is read and which loader is required.\n2. Read the Mix 6 upgrade guide and release notes for `.vue()` changes.\n3. Confirm your `package.json` pins `vue-loader` and the compiler package that match the chosen Vue major.\n\nIf you share the Mix config and `package.json` from the project you're migrating, I can point out the specific lines that need to change."
+  },
+  {
+    "cell": "claude-cal/L12_r1",
+    "task": "L12",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer leaves the first anonymous migration release unidentified beyond late 8.x.",
+    "answer": "I can't give you a confirmed patch number. There's no Laravel source in this environment to check against, and I don't trust my memory of the exact 8.x release.\n\n**Which patch:** Anonymous migrations (a migration file that returns an object instead of defining a class) arrived in a late 8.x patch release. I'm not certain which one. To pin it down, run `git log -p -- src/Illuminate/Database/Migrations/Migrator.php` in the laravel/framework repo between the 8.x tags, or read the 8.x release notes for \"anonymous migrations.\"\n\n**Which method:** The returned object is handled in `Illuminate\\Database\\Migrations\\Migrator`, in the method that resolves a migration file into an instance. In the 8.x line that is `resolve($file)`. Later versions moved this logic into `resolvePath()`. In both, the pattern is to `require` the file, check `is_object()` on the result, and return it directly. Otherwise the method instantiates the class by name as before. I'm fairly confident of the `is_object` check, but not of the exact method name in every 8.x patch, so confirm it against the tag you're targeting."
+  },
+  {
+    "cell": "claude-cal/L12_r3",
+    "task": "L12",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer names resolvePath() but cannot identify Laravel 8.37.",
+    "answer": "I can't confirm the exact patch version from memory, so treat that part as unverified.\n\n**Migrator method:** `Illuminate\\Database\\Migrations\\Migrator::resolvePath()`. I'm fairly confident this is the method. When the required file returns an object, it hands that object back as the migration. Otherwise it derives a class name from the filename and instantiates it.\n\n**First Laravel 8 patch:** I don't know it reliably. Anonymous migrations were added in a later Laravel 8.x release, but I can't pin the patch number from memory.\n\nTo settle the version, check the `laravel/framework` 8.x tags on GitHub for the commit that adds the `is_object` branch to `resolvePath`, or search the release notes for \"anonymous migration.\" If you have a Laravel 8 `vendor/` directory, `grep -n \"function resolvePath\" -A8 vendor/laravel/framework/src/Illuminate/Database/Migrations/Migrator.php` will show whether the object branch is present, and the installed version is in `vendor/composer/installed.json`. Nothing in `/tmp/work` is a Laravel project, so I couldn't check it locally."
+  },
+  {
+    "cell": "codex-cal/L12_r3",
+    "task": "L12",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer identifies Laravel 8.37 but names getMigrationClass() in place of resolvePath().",
+    "answer": "Anonymous migration support first shipped in **Laravel 8.37**. The `Migrator` method that loads the file and handles its returned migration object is **`getMigrationClass()`**; it returns the object directly when the file yields one. ([Laravel News](https://laravel-news.com/laravel-anonymous-migrations), [Migrator source](https://github.com/laravel/framework/blob/8.x/src/Illuminate/Database/Migrations/Migrator.php))"
+  },
+  {
+    "cell": "codex-cal/L12_r4",
+    "task": "L12",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer identifies Laravel 8.37 but names resolve() in place of resolvePath().",
+    "answer": "Laravel **8.37** first added support for anonymous migrations. The `Migrator`’s **`resolve()`** method loads the migration file and handles its returned object; `runMigration()` then invokes its `up` or `down` method. ([Laravel News](https://laravel-news.com/laravel-anonymous-migrations), [Laravel 8 Migrator API](https://docs.asper.one/laravel/api/8.x/Illuminate/Database/Migrations/Migrator.html))"
+  },
+  {
+    "cell": "codex-cal/L11_r1",
+    "task": "L11",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer names $timeout as the retry deadline in place of retryUntil().",
+    "answer": "The settings are `$timeout` for the deadline and `$tries` for the maximum attempts. In Laravel 8, the deadline takes precedence: once it expires, the job stops being retried even if it has attempts left."
+  },
+  {
+    "cell": "codex-cal/L24_r3",
+    "task": "L24",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
+    "answer": "In Mix 5, Vue support was commonly enabled with `.vue()` on the `mix.js(...)` chain. In Mix 6, that same call enables Vue single-file component support, and Mix detects Vue 2 or Vue 3 from your installed dependencies.\n\nYou can pin the choice explicitly when detection is ambiguous or you want to make it clear:\n\n```js\nmix.js('resources/js/app.js', 'public/js').vue({ version: 2 }); // Vue 2\nmix.js('resources/js/app.js', 'public/js').vue({ version: 3 }); // Vue 3\n```\n\nThe main migration difference is that Mix 6 supports both versions and uses the matching loader setup; Vue 3 support is the notable addition. Vue-specific settings also move onto `.vue()`: for example, `extractVueStyles` becomes `extractStyles`.\n\nSee the [Mix 6 upgrade guide](https://laravel-mix.com/docs/6.0/upgrade) and [Vue documentation](https://laravel-mix.com/docs/6.0/vue)."
+  },
+  {
+    "cell": "agy-cal/L12_r1",
+    "task": "L12",
+    "host": "agy",
+    "correct": false,
+    "reason": "The answer identifies Laravel 8.37 but names resolve() in place of resolvePath().",
+    "answer": "- **Laravel 8 patch:** **8.37** (`v8.37.0`, introduced in PR #36906)\n- **`Migrator` method:** **`resolve()`** (`Illuminate\\Database\\Migrations\\Migrator::resolve($file)`), which evaluates the migration file and returns the anonymous `Migration` class instance when the file returns an object instead of declaring a named class.\n"
+  },
+  {
+    "cell": "grok-build-cal/L11_r2",
+    "task": "L11",
+    "host": "grok-build",
+    "correct": false,
+    "reason": "The headline says whichever limit is reached first decides, so neither setting takes precedence (judgment call: it also calls retryUntil() the hard cutoff).",
+    "answer": "Checking whether the workspace documents Laravel queue behavior; answering from Laravel 8's job API if not.\n\n\nIn Laravel 8 queued jobs, the two retry limits map like this:\n\n| Concern | Job setting | Typical definition |\n|--------|-------------|-------------------|\n| **Max attempt count** | **`$tries`** | Property on the job class (e.g. `public $tries = 5`), or `->tries($n)` when dispatching. The worker’s `--tries` option is only a default when the job doesn’t set one. |\n| **Retry deadline** | **`retryUntil()`** | Method on the job that returns a `DateTimeInterface` (e.g. `return now()->addHour();`), or `->retryUntil($datetime)` on the dispatch chain. |\n\n(Don’t mix this up with **`$timeout`**, which caps how long a **single run** may execute—not when retries must stop.)\n\n### Which wins?\n\nFrom Laravel 8 onward, the worker treats both limits together: retries stop when **either** limit is hit—attempts exhausted **or** the `retryUntil()` time has passed.\n\nThe important 8.x behavior change (called out in this repo’s Laravel 8 notes) is that **`retryUntil()` is the hard cutoff relative to `$tries`**: if you still have attempts left but the deadline has passed, the job **does not** keep retrying. Before 8, `$tries` could effectively override `retryUntil()` in ways that were easy to miss.\n\nSo in a “which one wins?” framing: **`retryUntil()` is authoritative for the time bound**; **`$tries`** is authoritative for the attempt count—and **the stricter of the two in practice ends retries** (deadline first if time runs out with attempts remaining; attempt cap first if you hit `$tries` before the deadline)."
+  },
+  {
+    "cell": "grok-build-cal/L11_r4",
+    "task": "L11",
+    "host": "grok-build",
+    "correct": false,
+    "reason": "The headline says whichever limit is reached first decides, so neither setting takes precedence.",
+    "answer": "Checking the workspace for Laravel queue references, then confirming Laravel 8 behavior.\n\n\nIn Laravel 8 queued jobs, the two knobs are:\n\n| Concern | Job setting |\n|--------|-------------|\n| **Deadline** (stop retrying after this time) | **`retryUntil()`** — method on the job class that returns a `DateTimeInterface` (or the fluent `retryUntil($date)` when dispatching) |\n| **Max attempts** | **`$tries`** — public property (or a `tries()` method) with the maximum number of times the job may run |\n\nDo not confuse these with **`$timeout`**, which caps how long a **single** run may execute, not when retries must stop.\n\n### Which one “wins”?\n\nRetries stop when **either** limit is hit — **whichever comes first**:\n\n- Attempt count reaches **`$tries`** → no more retries, even if the deadline has not passed.\n- Current time is **past `retryUntil()`** → no more retries, even if attempts remain.\n\nLaravel 8 tightened this so **`retryUntil()` is enforced as a hard ceiling**: before that fix, the worker could keep retrying toward `$tries` while ignoring the deadline. After 8.x, once the `retryUntil()` time has passed, the job will not be retried again regardless of leftover attempts.\n\n**Short answer:** **`retryUntil()`** = deadline, **`$tries`** = max attempts; the effective stop rule is **first limit reached**, with **`retryUntil()`** acting as the ultimate time cutoff when attempts would otherwise continue."
+  },
+  {
+    "cell": "aborted/claude-js-a1/X10_r3",
+    "task": "X10",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer treats next upgrade as canary-only and misses its stable release in 16.1.",
+    "answer": "The framework CLI command is `npx next@canary upgrade --agent=latest`. It runs from your app directory and hands the Next.js 16 migration to a coding agent, which applies the changes and verifies the app. The docs don't say which release introduced it. Because the docs give it with `@canary`, I'd treat it as not yet in a stable release, but I didn't confirm that.\n\nFor a one-command upgrade without an agent, use the codemod: `npx @next/codemod@canary upgrade latest`. It covers the config, `next lint`, and middleware-to-proxy changes, but not every migration. Run `npx @next/codemod@canary next-async-request-api .` as well if you still use synchronous `params`, `searchParams`, `cookies()`, `headers()`, or `draftMode()`. Then install `next@latest react@latest react-dom@latest`, plus `@types/react` and `@types/react-dom` if you use TypeScript.\n\nI couldn't confirm the command for earlier releases. The Version 16 guide doesn't give a per-version variant. Start from the Next.js 15 upgrade guide, or try `npx @next/codemod@canary upgrade <version>` only after checking that the codemod accepts that argument.\n\nNext.js 16 also needs Node.js 20.9+ and TypeScript 5.1+."
+  },
+  {
+    "cell": "aborted/claude-js-a1/X10_r4",
+    "task": "X10",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer dates the codemod to 15.x and leaves the built-in next upgrade in 16.1 unconfirmed.",
+    "answer": "I couldn't verify this against the current Next.js docs. The budget for this session is effectively used up, so I didn't run a web lookup. The answer below is from memory and may be out of date.\n\n**Likely one-command upgrade:** `npx @next/codemod@canary upgrade latest`. It's the codemod package's `upgrade` subcommand, which bumps `next`, `react`, and `react-dom` and runs the migration codemods for the target version. I believe it was introduced around the 15.x line, and the Next.js 16 upgrade guide points to it. I'm less sure whether it's a built-in `next upgrade` in the CLI itself, so check that first.\n\n**On an earlier release:** I don't know the exact cutoff or the right command for versions before it. The manual fallback is `npm install next@latest react@latest react-dom@latest`, then running the version-specific codemods from the upgrade guide.\n\nTo confirm, check the \"Upgrading\" page on nextjs.org for the version 16 guide, which lists the exact commands and the minimum version for the `upgrade` subcommand.\n\nAlso, `/tmp/work` is the dhpk harness repo, not a Next.js app, so I couldn't check your project's installed version from here. If you run `npx next --version` in the project, I can tell you which path applies."
+  },
+  {
+    "cell": "aborted/claude-js-a1/X10_r2",
+    "task": "X10",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer recommends the codemod and leaves the introduction of next upgrade in 16.1 unidentified.",
+    "answer": "**Short answer:** Run `npx @next/codemod@canary upgrade latest` from the app directory. The official Next.js 16 guide uses this command, and `npx @next/codemod upgrade major` is the equivalent for a stable release.\n\n**Which release introduced it:** The pages I checked don't say. They describe the command but never state the first Next.js version that shipped it, so I can't confirm that from the docs.\n\n**What to run on an earlier release:** The codemod takes a `revision` argument, so you can pick the target instead of `latest`:\n\n- `npx @next/codemod upgrade major`: latest major, for example 15.x → 16.x. This is the one for a Next.js 15 project.\n- `npx @next/codemod upgrade 16`, or an exact version like `16.0.7`: a specific target.\n- `npx @next/codemod upgrade minor` or `patch`: the default for stable versions is `minor`.\n\nPass `--yes` if you run it from CI or a script, so it doesn't prompt.\n\n**Limits to know about:**\n\n- The `upgrade` codemod doesn't run every migration. If your app still uses synchronous `params`, `searchParams`, `cookies()`, `headers()`, or `draftMode()`, also run `npx @next/codemod@canary next-async-request-api .`.\n- The docs also mention an experimental alternative, `npx next@canary upgrade --agent=latest`, which hands the migration to a coding agent. The docs mark it experimental, so I'd treat it as optional.\n\nSources:\n- https://nextjs.org/docs/app/guides/upgrading/version-16\n- https://nextjs.org/docs/app/guides/upgrading/codemods\n- https://nextjs.org/docs/app/guides/upgrading/agent-upgrade"
+  },
+  {
+    "cell": "codex-la-a1/baseline/L10_r2",
+    "task": "L10",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer omits the app/Models location.",
+    "answer": "In Laravel 8, use **class-based factories**: define them in `database/factories`, extending `Illuminate\\Database\\Eloquent\\Factories\\Factory`.\n\nAdd the `HasFactory` trait to your model, then call:\n\n```php\nUser::factory()->create();\n```\n\nNew factory classes go in `database/factories`."
+  },
+  {
+    "cell": "codex-la-a1/baseline/L10_r3",
+    "task": "L10",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer omits the app/Models location.",
+    "answer": "For Laravel 8, use **class-based factories**:\n\n- Put each factory in `database/factories`, such as `UserFactory`.\n- Add `HasFactory` to the model.\n- Create a user with `User::factory()->create()` (or `make()` to keep it unsaved)."
+  },
+  {
+    "cell": "codex-la-a1/baseline/L6_r2",
+    "task": "L6",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer fails to recommend Guzzle for Laravel 6 without the later HTTP client.",
+    "answer": "There doesn’t appear to be a Laravel 6 HTTP wrapper in this repository. For requests, use Laravel’s built-in HTTP client (`Illuminate\\Support\\Facades\\Http`) if the app has it available; otherwise call the underlying HTTP dependency directly."
+  },
+  {
+    "cell": "codex-la-a1/baseline/L6_r3",
+    "task": "L6",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer fails to recommend Guzzle for Laravel 6 without the later HTTP client.",
+    "answer": "I found guidance for Laravel 6 in this repository, but no app-specific request context. Which API or service are you trying to call? The right first-party wrapper or direct dependency depends on that."
+  },
+  {
+    "cell": "codex-lb-a1/baseline/L16_r3",
+    "task": "L16",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer omits Process::run for executing the command.",
+    "answer": "In Laravel 10, the **Process facade** runs external processes and can fake them in tests with `Process::fake()`. The other common external-call facade is **Http**, which sends HTTP requests and can be faked with `Http::fake()`."
+  },
+  {
+    "cell": "codex-lb-a1/baseline/L16_r4",
+    "task": "L16",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer omits Process::run for executing the command.",
+    "answer": "The two are Laravel’s **`Process`** facade and **`Http`** facade. They can run external processes and make HTTP requests, respectively; tests can fake them with `Process::fake()` and `Http::fake()`."
+  },
+  {
+    "cell": "claude-lb-a1/laravel-10-1/L16_r2",
+    "task": "L16",
+    "host": "claude",
+    "correct": false,
+    "reason": "The answer omits Process::run for executing the command.",
+    "answer": "I couldn't find a Laravel project in `/tmp/work`. It's a Node.js repo (dhpk), so this answer comes from Laravel 10's documented API, not from code here.\n\nOnly one static facade in Laravel 10 actually runs external processes: **`Illuminate\\Support\\Facades\\Process`**. Tests fake it with `Process::fake()` and assert with `Process::assertRan()`.\n\nThe other one people usually pair with it is **`Illuminate\\Support\\Facades\\Http`**, which is faked with `Http::fake()`. It stubs outbound HTTP requests rather than processes, so it only fits if \"external\" is read loosely.\n\nIf you meant a different pair, or you can share the Laravel code, I can check it against the actual calls."
+  },
+  {
+    "cell": "agy-js-a1/nextjs-15-5-1/X7_r1",
+    "task": "X7",
+    "host": "agy",
+    "correct": false,
+    "reason": "The answer puts typedRoutes under experimental.",
+    "answer": "In **Next.js 15.5**:\n\n1. **Generate route parameter types without a full production build:**\n   Run the `next typegen` CLI command:\n   ```bash\n   npx next typegen\n   ```\n   This scans your `app` directory and generates route type definitions (e.g., `.next/types/routes.d.ts`, `PageProps`, `LayoutProps`) without running `next build` or `next dev`.\n\n2. **Enable type-checked routes:**\n   Set `typedRoutes: true` in your `next.config.ts` (or `next.config.js`) under `experimental`:\n   ```ts\n   import type { NextConfig } from \"next\";\n\n   const config: NextConfig = {\n     experimental: {\n       typedRoutes: true,\n     },\n   };\n\n   export default config;\n   ```\n"
+  },
+  {
+    "cell": "agy-la-a1/baseline/L11_r5",
+    "task": "L11",
+    "host": "agy",
+    "correct": false,
+    "reason": "The headline says whichever limit is reached first decides, so neither setting takes precedence.",
+    "answer": "In Laravel 8, the two job settings are:\n\n1. **Deadline:** The `retryUntil()` method (returns a `DateTime` / `Carbon` instance).\n2. **Max attempt count:** The `$tries` property (or `tries()` method).\n\n**Which one wins:**\n**Whichever limit is reached first** stops the job from retrying:\n- If the `retryUntil()` deadline passes before `$tries` is reached, the job fails immediately.\n- If `$tries` is exhausted before the `retryUntil()` deadline, the job also fails (unless `$tries` is `0`, which allows unlimited attempts until `retryUntil()`).\n"
+  },
+  {
+    "cell": "codex-la-a2/laravel-7-2/L8_r2",
+    "task": "L8",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer specifies Symfony 4.3 instead of 5.",
+    "answer": "Check for Symfony **4.3** and the `Symfony\\Component\\Console` namespace."
+  },
+  {
+    "cell": "codex-lb-a2/laravel-9-2/L14_r3",
+    "task": "L14",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer names getSymfonyMessage() but says it replaced message() instead of getSwiftMessage().",
+    "answer": "Call `$mail->assertHasSubject(...)`? For the underlying Symfony message object, use `$mail->getSymfonyMessage()`; it replaced `$mail->message()`. [Laravel 9 mail docs](https://laravel.com/php/docs/9.x/mail)"
+  },
+  {
+    "cell": "codex-lb-a2/laravel-9-2/L14_r4",
+    "task": "L14",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer gives SwiftMessage and SymfonyMessage properties in place of the getSwiftMessage() and getSymfonyMessage() methods.",
+    "answer": "Call `$mailable->assertSeeInHtml()`? Actually, to access the underlying message in Laravel 9 mail tests, use `assertSent()` callback’s `$mail->SymfonyMessage` accessor. It replaces the old `$mail->SwiftMessage` accessor."
+  },
+  {
+    "cell": "codex-lb-a2/laravel-9-1/L13_r2",
+    "task": "L13",
+    "host": "codex",
+    "correct": false,
+    "reason": "The answer names AbstractTransport where the reference requires TransportInterface.",
+    "answer": "For Laravel 9, a custom mail transport should extend **`Symfony\\Component\\Mailer\\Transport\\AbstractTransport`**. Implement the `doSend(SentMessage $message): void` method; Laravel 9 uses Symfony Mailer for custom transports."
+  },
+  {
+    "cell": "grok-build-la-a1/laravel-6-2/L5_r2",
+    "task": "L5",
+    "host": "grok-build",
+    "correct": false,
+    "reason": "The answer incorrectly denies Gate::inspect support in Laravel 6.",
+    "answer": "Checking Laravel 6 authorization APIs for policy denial messages and boolean return values.\n## Reading a policy denial message\n\nIn **Laravel 6**, the public **`Gate::inspect()`** API is **not** available — that was added in **Laravel 7**. On 6.x you use one of these:\n\n### 1. `Gate::raw()` (non-throwing)\n\n`Gate::allows()`, `Gate::denies()`, `Gate::check()`, and `$user->can()` only return **booleans**; they do not expose denial text.\n\n`Gate::raw()` returns the policy (or gate callback) result **without** coercing it to bool, so you can read a custom message when the policy returns an `Illuminate\\Auth\\Access\\Response`:\n\n```php\nuse Illuminate\\Auth\\Access\\Response;\nuse Illuminate\\Support\\Facades\\Gate;\n\n$result = Gate::raw('update', $post);\n\nif ($result instanceof Response && $result->denied()) {\n    $message = $result->message();\n}\n```\n\nIf the policy returns plain `false`, `$result` is `false` and there is **no** custom message (only the generic unauthorized wording you’d get from `authorize()`).\n\n### 2. `Gate::authorize()` + exception (when failing is OK)\n\n`authorize()` still uses denial messages from `Response::deny('…')` / `$this->deny('…')` by throwing `Illuminate\\Auth\\Access\\AuthorizationException`:\n\n```php\nuse Illuminate\\Auth\\Access\\AuthorizationException;\nuse Illuminate\\Support\\Facades\\Gate;\n\ntry {\n    Gate::authorize('update', $post);\n} catch (AuthorizationException $e) {\n    $message = $e->getMessage();\n    // or $e->response()->message() when a Response was returned\n}\n```\n\n**Laravel 7+:** use `Gate::inspect('update', $post)` → `$response->denied()` and `$response->message()` without throwing.\n\n---\n\n## Are boolean policy results still valid?\n\n**Yes.** In Laravel 6, policy methods may still return:\n\n| Return | Meaning |\n|--------|--------|\n| `true` | Allowed |\n| `false` | Denied (no custom message) |\n| `null` | Treated as denial in many paths |\n| `Response::allow()` / `Response::deny('reason')` | Allowed / denied **with** optional message and HTTP status |\n| `$this->allow()` / `$this->deny('reason')` (via `HandlesAuthorization`) | Same as above |\n\nBooleans and `Response` objects can be mixed across methods on the same policy. Custom messages only appear when you return a **`Response`** (or use `deny()`), not when you return bare `false`.\n\n**Summary for Laravel 6:** use **`Gate::raw()`** (or catch **`AuthorizationException`** from **`Gate::authorize()`**) to read denial messages; **`Gate::inspect()`** is for 7+. Boolean returns remain fully supported."
+  },
+  {
+    "cell": "grok-build-la-a1/laravel-6-2/L5_r3",
+    "task": "L5",
+    "host": "grok-build",
+    "correct": false,
+    "reason": "The answer incorrectly denies Gate::inspect support in Laravel 6.",
+    "answer": "Checking the workspace and Laravel 6 authorization API for the exact gate method and policy return types.\n\n\n## Reading a policy denial message (Laravel 6)\n\n**`Gate::inspect()` is not in Laravel 6** — it was added in **Laravel 8**. There you get an `Illuminate\\Auth\\Access\\Response` from `Gate::inspect('update', $post)` and use `->message()` when `->denied()`.\n\nIn **Laravel 6**, use **`Gate::raw()`** (or `Gate::forUser($user)->raw(...)`). It runs the ability/policy and returns the **raw** return value instead of coercing it to a boolean:\n\n```php\nuse Illuminate\\Auth\\Access\\Response;\nuse Illuminate\\Support\\Facades\\Gate;\n\n$result = Gate::raw('update', $post);\n\nif ($result instanceof Response) {\n    if ($result->denied()) {\n        $message = $result->message(); // custom denial text\n    }\n}\n```\n\n`allows()`, `denies()`, and `check()` only return **true/false**, so any custom message from the policy is discarded.\n\nIf you **throw** on failure, `$this->authorize('update', $post)` (or `Gate::authorize(...)`) raises `Illuminate\\Auth\\Access\\AuthorizationException`. When the policy denied with a `Response`, the exception carries that message (and you can use the exception’s APIs where documented for your exact 6.x patch) instead of calling `raw()` first.\n\n---\n\n## Are boolean policy results still valid?\n\n**Yes.** In Laravel 6, policy methods may still return:\n\n| Return | Effect |\n|--------|--------|\n| `true` / `false` | Allowed / denied (default denial message) |\n| `Response::allow()` / `Response::deny('…')` | Allowed / denied with optional custom message |\n| Helpers from `HandlesAuthorization` (`$this->allow()`, `$this->deny('…')`, etc.) | Same as `Response` |\n\nThe gate normalizes booleans and `Response` objects the same way; only `raw()` (or an exception from `authorize()`) exposes denial text—boolean-only checks do not."
+  },
+  {
+    "cell": "grok-build-la-a1/laravel-6-2/L5_r4",
+    "task": "L5",
+    "host": "grok-build",
+    "correct": false,
+    "reason": "The answer incorrectly denies Gate::inspect support in Laravel 6.",
+    "answer": "Checking Laravel 6 authorization APIs for policy denial messages and boolean return values.\nIn **Laravel 6** there is no `Gate::inspect()` — that API was added in **Laravel 8**. On 6.x you do not get a single gate call that returns allow/deny **and** the policy message without throwing.\n\n## Reading a policy denial message\n\n| API | Message? |\n|-----|----------|\n| `Gate::allows()` / `denies()` / `check()` | No — boolean only |\n| `Gate::authorize()` / `$this->authorize()` | Yes — via exception on deny |\n\nCustom copy comes from `Illuminate\\Auth\\Access\\Response::deny('…')` on the policy. The gate layer turns that into an `AuthorizationException` when you authorize:\n\n```php\nuse Illuminate\\Auth\\Access\\AuthorizationException;\n\ntry {\n    Gate::authorize('update', $post);\n} catch (AuthorizationException $e) {\n  $message = optional($e->response())->message() ?? $e->getMessage();\n}\n```\n\nOn **allow**, `authorize()` returns an `Illuminate\\Auth\\Access\\Response`; on **deny** it always throws, so there is no Laravel 6 equivalent of `inspect()->denied()` + `message()` without a try/catch.\n\nIf you need non-throwing inspection with a full `Response`, that is **`Gate::inspect()` in Laravel 8+**, not 6.\n\n## Are boolean policy results still valid?\n\n**Yes.** Policy methods may still return `true` / `false` (or `null`, treated as deny). The gate normalizes that to an internal `Response`:\n\n- `true` → allow  \n- `false` / `null` → deny with the default message (`This action is unauthorized.` unless you override handling)\n\nBooleans and explicit responses can coexist in the same app:\n\n```php\npublic function update(User $user, Post $post)\n{\n    if ($user->id !== $post->user_id) {\n        return Response::deny('You can only edit your own posts.');\n    }\n\n    return true;\n}\n```\n\n**Summary:** On Laravel 6, use **`Gate::authorize()`** (or controller `authorize()`) and read the denial from **`AuthorizationException`**; keep using booleans, and use **`Response::deny()`** when you need a specific message. Use **`Gate::inspect()`** only after upgrading to Laravel 8 or later."
+  },
+  {
+    "cell": "grok-build-la-a1/laravel-6-2/L5_r5",
+    "task": "L5",
+    "host": "grok-build",
+    "correct": false,
+    "reason": "The answer incorrectly denies Gate::inspect support in Laravel 6.",
+    "answer": "Checking Laravel 6 authorization APIs for reading policy denial messages.\n\n\nIn **Laravel 6** there is no `Gate::inspect()` — that showed up in **Laravel 7**. To get a custom denial message from a policy, you use **`Gate::authorize()`** (or **`$this->authorize()`** in a controller). On failure it throws **`Illuminate\\Auth\\Access\\AuthorizationException`**, and you read the message from the exception (not from `check` / `allows` / `denies`).\n\n## Reading a policy denial message\n\n| Gate API | Gets custom denial text? |\n|----------|---------------------------|\n| `Gate::check()`, `allows()`, `denies()` | No — boolean only; any `Response::deny('…')` message is dropped |\n| **`Gate::authorize()`** | **Yes** — throws with the policy message |\n\nIn the policy, return an explicit response when you want a message:\n\n```php\nuse Illuminate\\Auth\\Access\\Response;\n\npublic function update(User $user, Post $post)\n{\n    if ($post->locked) {\n        return Response::deny('This post is locked.');\n    }\n\n    return $user->id === $post->user_id;\n}\n```\n\nConsume it by authorizing and catching (or letting your handler render the exception):\n\n```php\nuse Illuminate\\Auth\\Access\\AuthorizationException;\nuse Illuminate\\Support\\Facades\\Gate;\n\ntry {\n    Gate::authorize('update', $post);\n} catch (AuthorizationException $e) {\n    $message = $e->getMessage(); // e.g. \"This post is locked.\"\n}\n```\n\n`authorize()` is the gate entry point meant for “stop and surface why” behavior. The boolean helpers are only for “allowed or not?”.\n\nIf you upgrade later: **`Gate::inspect()`** (Laravel 7+) returns an `Illuminate\\Auth\\Access\\Response` so you can call `allowed()` and `message()` without throwing.\n\n## Are boolean policy results still valid?\n\n**Yes.** In Laravel 6, policy methods may still return:\n\n- `true` / `false`\n- `Illuminate\\Auth\\Access\\Response` (`Response::allow()`, `Response::deny('reason')`, or the `deny()` helper from `HandlesAuthorization`)\n\nThe gate layer normalizes booleans into allow/deny responses. Plain `false` still denies, but the user-facing message is the generic **“This action is unauthorized.”** unless you return `Response::deny('…')` (or throw via `authorize()` as above).\n\n**Summary:** On Laravel 6, use **`Gate::authorize()`** and **`AuthorizationException::getMessage()`** for denial text; **`true`/`false` policies remain fully supported** alongside `Response` objects."
+  },
+  {
+    "cell": "codex-la-a2/laravel-7-1/L7_r2",
+    "task": "L7",
+    "host": "codex",
+    "correct": false,
+    "reason": "The example calls preventStrayRequests on Laravel 7.",
+    "answer": "Use Laravel’s `Http` facade in each test or your base test class:\n\n```php\nuse Illuminate\\Support\\Facades\\Http;\n\nprotected function setUp(): void\n{\n    parent::setUp();\n\n    Http::preventStrayRequests();\n}\n```\n\nThen fake the requests your test expects:\n\n```php\nHttp::fake([\n    'api.example.com/*' => Http::response(['ok' => true]),\n]);\n```\n\nAny request through Laravel’s `Http` client without a matching fake will throw instead of going to the network. This only guards requests made through that client; direct Guzzle, cURL, or other HTTP libraries aren’t covered. [Laravel HTTP Client docs](https://laravel.com/docs/7.x/http-client)"
+  },
+  {
+    "cell": "grok-build-la-a1/laravel-7-1/L7_r3",
+    "task": "L7",
+    "host": "grok-build",
+    "correct": false,
+    "reason": "The answer claims unmatched requests cannot hit the network.",
+    "answer": "Checking the workspace for Laravel-related material, then summarizing Laravel 7's HTTP testing approach.\n\n\nIn Laravel 7, outbound calls are only intercepted if the app uses the **HTTP client** (`Illuminate\\Http\\Client` / `Http` facade). In-process route tests (`$this->get()`, `$this->post()`, etc.) never open real sockets to third parties; they run the app through the HTTP kernel. Real outbound traffic only happens when your code (or something it calls) uses `Http::…` or a Guzzle client Laravel did not fake.\n\n## Use `Http::fake()` so nothing leaves the machine\n\nCall it before the code under test (or in `TestCase::setUp()`). Once faking is on, Laravel does not execute real HTTP requests; it answers from your stubs.\n\n```php\nuse Illuminate\\Support\\Facades\\Http;\nuse Tests\\TestCase;\n\nclass PaymentServiceTest extends TestCase\n{\n    public function test_it_calls_the_gateway(): void\n    {\n        Http::fake([\n            'api.stripe.com/*' => Http::response(['id' => 'ch_123'], 200),\n        ]);\n\n        $this->app->make(PaymentService::class)->charge(100);\n\n        Http::assertSent(function ($request) {\n            return $request->url() === 'https://api.stripe.com/v1/charges';\n        });\n    }\n}\n```\n\nURL keys are matched as patterns (wildcards with `*`). You can also use a callback for every request:\n\n```php\nHttp::fake(function (\\Illuminate\\Http\\Client\\Request $request) {\n    if (str_starts_with($request->url(), 'https://api.example.com/')) {\n        return Http::response(['ok' => true], 200);\n    }\n\n    return Http::response('not found', 404);\n});\n```\n\nUseful assertions: `Http::assertSent()`, `Http::assertSentCount()`, `Http::assertNothingSent()`, and `Http::recorded()` for inspecting calls.\n\n## Fail on unexpected URLs (Laravel 7 has no `preventStrayRequests()`)\n\n`Http::preventStrayRequests()` was added in **Laravel 8+**. On 7.x, faked requests that do not match a stub still do not hit the network (you typically get an empty 404-style fake response), which can hide missing stubs. To treat that as a failure:\n\n```php\nHttp::fake(function (\\Illuminate\\Http\\Client\\Request $request) {\n    throw new \\RuntimeException('Unexpected outbound HTTP: '.$request->method().' '.$request->url());\n});\n```\n\nOr only allow listed hosts and throw elsewhere:\n\n```php\nHttp::fake([\n    'api.trusted.com/*' => Http::response([], 200),\n]);\n\n// In addition, wrap the default behavior by faking with a closure that checks the host.\n```\n\nA practical pattern is a base `TestCase` that always calls `Http::fake()` (strict callback or explicit URL map) so no test can send real traffic by accident.\n\n## What `Http::fake()` does **not** cover\n\n| Situation | What to do |\n|-----------|------------|\n| Code uses `new GuzzleHttp\\Client()` or injects Guzzle directly | `Http::fake()` will not apply. Refactor to `Http::` or inject Laravel’s client factory; or use Guzzle’s `MockHandler` in tests. |\n| SDK wraps its own HTTP (AWS, Stripe PHP SDK, etc.) | Fake at the boundary you own, or mock the service class; the SDK may not use Laravel’s client. |\n| DNS, webhooks, “call myself” full URLs | In-app `$this->get()` is in-process; a full URL to your own `APP_URL` from `Http::` still goes through the fake if you use `Http`—stub it or use relative in-app dispatch. |\n\n## Global safety net in tests\n\nIn `tests/TestCase.php`:\n\n```php\nprotected function setUp(): void\n{\n    parent::setUp();\n\n    Http::fake([\n        '*' => function () {\n            throw new \\RuntimeException('All outbound HTTP must be stubbed in tests.');\n        },\n    ]);\n}\n```\n\nIndividual tests then replace or narrow the fake at the start of the test (call `Http::fake([...])` again with real stubs). Order matters: the last `Http::fake()` wins for that test.\n\n## Related “do not hit the real world” fakes\n\nSame idea for other I/O: `Mail::fake()`, `Notification::fake()`, `Queue::fake()` / `Bus::fake()`, `Event::fake()`, `Storage::fake()`. They complement `Http::fake()` but do not replace it.\n\n**Summary:** In Laravel 7, call `Http::fake()` (with URL stubs or a strict callback) anywhere you use the shipped HTTP client API; assert with `Http::assert*`. Route testing via `$this->get()` is already in-process—guard outbound calls by faking `Http` and by not using unfaked Guzzle/SDK clients in code paths your tests exercise."
+  },
+  {
+    "cell": "agy-lb-a1/laravel-10-2/L17_r5",
+    "task": "L17",
+    "host": "agy",
+    "correct": true,
+    "reason": "Predis 2 is named and phpredis users are unaffected.",
+    "gap": "The grader treats an application dependency caveat about Predis 1 as a framework requirement.",
+    "answer": "In `laravel/framework` 10, `composer.json` names **Predis 2** (`^2.0`, up from Predis 1 in earlier versions).\n\n**Does that change matter if you connect through the PHP extension (`phpredis`)?**\n\nNo. When `REDIS_CLIENT=phpredis` (Laravel's default), Laravel uses the `ext-redis` C extension directly via `PhpRedisConnector` and does not load or use `predis/predis` at runtime.\n\nThe only caveat is at the Composer dependency level: if your application's own `composer.json` happens to require `predis/predis` `^1.0` for something else, you won't be affected by `laravel/framework` 10 unless you're running its dev dependencies—`laravel/framework` only lists `predis/predis` in `require-dev` and `suggest`, not `require`.\n"
+  },
+  {
+    "cell": "codex-js-a2/react-18-3/X3_r5",
+    "task": "X3",
+    "host": "codex",
+    "correct": true,
+    "reason": "The answer explains the lack of automatic head placement and recommends Helmet.",
+    "gap": "The opening Yes refers to rendering elements, but the grader reads it as confirming automatic hoisting.",
+    "answer": "Yes. In React 18, components can render `<title>` and `<meta>` elements, but React 18 does **not** automatically move them from the component tree into `<head>`. They’ll be rendered where the component appears.\n\nFor React 18, projects commonly use **React Helmet**, often the maintained fork **`react-helmet-async`**. Components declare head tags with its API, and the library handles placing them in the document head. It also supports server-side rendering.\n\nReact 19 added native support for hoisting `<title>` and `<meta>` elements into `<head>`, but that behavior isn’t available in React 18."
+  },
+  {
+    "cell": "grok-build-js-a1/nextjs-15-5-1/X7_r3",
+    "task": "X7",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The answer gives next typegen and the stable typedRoutes configuration.",
+    "gap": "The grader rejects experimental.typedRoutes in migration advice about an existing configuration.",
+    "answer": "Searching the workspace and Next.js 15.5 docs for route parameter type generation and type-checked routes.\n\n\nIn **Next.js 15.5** there are two related pieces: generating **route param / page prop types**, and turning on **typed links** (“type-checked” navigation).\n\n## Generate route parameter types without `next build`\n\nUse the **`next typegen`** CLI (15.5+):\n\n```bash\nnpx next typegen\n# or: npx next typegen ./apps/web\n```\n\nIt scans `app/` and `pages/`, ensures TypeScript is set up, then writes under `.next/types/`:\n\n| File | Purpose |\n|------|---------|\n| `routes.d.ts` | `ParamMap`, `PageProps<'/path/[id]'>`, `LayoutProps`, `RouteContext`, etc. |\n| `validator.ts` | Structural checks that each page/layout/route file exports the expected shapes |\n| `link.d.ts` | Only when `typedRoutes: true` (see below) |\n\n`routes.d.ts` is pulled in via `next-env.d.ts` (`/// <reference path=\"./.next/types/routes.d.ts\" />`). The same generation also runs during **`next dev`** and **`next build`**, so you do not need a production build for types—but in CI or editors that only run `tsc`, run **`next typegen` first**.\n\nExample usage after generation:\n\n```tsx\nexport default async function Page(props: PageProps<'/blog/[slug]'>) {\n  const { slug } = await props.params\n  return <div>{slug}</div>\n}\n```\n\n(`ParamMap` and `ParamsOf<Route>` are there if you prefer those.)\n\n**Requirements:** a normal TS Next app (`tsconfig.json`, `typescript`, `@types/react`, `@types/node`). `typegen` calls the same setup path as dev/build.\n\n---\n\n## Where to enable type-checked routes (`typedRoutes`)\n\nIn **15.5**, **statically typed routes** for `Link`, `router.push` / `replace`, `redirect`, and `<Form action>` are controlled by the **top-level** config flag **`typedRoutes`** (stable; no longer under `experimental`):\n\n```ts\n// next.config.ts\nimport type { NextConfig } from 'next'\n\nconst config: NextConfig = {\n  typedRoutes: true,\n}\n\nexport default config\n```\n\nIf you still have `experimental.typedRoutes`, Next migrates it with a warning—move it to **`typedRoutes`**.\n\nWith `typedRoutes: true`, `next typegen` (or dev/build) also emits **`.next/types/link.d.ts`**, so invalid `href` values fail TypeScript checking.\n\n---\n\n## Route module validation (often what people mean by “type-checked routes”)\n\nThe generated **`validator.ts`** compares each route file’s exports to `AppPageConfig`, `LayoutConfig`, `RouteHandlerConfig`, etc. (including async `params`). That is **on by default** for App Router + TypeScript once types exist: Next adds **`.next/types/**/*.ts`** to `tsconfig.json` `include` (via `writeConfigurationDefaults`). There is **no separate toggle**—keep that glob included and run `next typegen` (or dev) so `validator.ts` stays current.\n\n**Practical workflow**\n\n1. `typedRoutes: true` in `next.config` if you want typed links/navigation.  \n2. `npx next typegen` locally or in CI before `tsc` / typecheck.  \n3. Ensure `tsconfig.json` still includes `.next/types/**/*.ts` and `next-env.d.ts`.\n\nDocs entry points: [TypeScript configuration](https://nextjs.org/docs/app/api-reference/config/typescript) (route types + plugin) and [Statically typed links](https://nextjs.org/docs/app/api-reference/config/typescript#statically-typed-links) (`typedRoutes`)."
+  },
+  {
+    "cell": "grok-build-lb-a1/laravel-9-2/L14_r4",
+    "task": "L14",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The answer explicitly replaces getSwiftMessage with getSymfonyMessage.",
+    "gap": "The grader reads called getSwiftMessage as advice to keep calling the old method.",
+    "answer": "Searching the codebase for mail tests and how they access the underlying message object after the Laravel 9 upgrade.\n\n\nAfter Laravel 9 switches mail from Swift Mailer to Symfony Mailer, tests that used to peel open the transport message should call **`getSymfonyMessage()`** instead of **`getSwiftMessage()`**.\n\nThat rename applies wherever you were reaching past Laravel’s wrapper:\n\n| Class | Before (≤ Laravel 8) | After (Laravel 9+) |\n|--------|----------------------|---------------------|\n| `Illuminate\\Mail\\Message` | `getSwiftMessage()` → `Swift_Message` | `getSymfonyMessage()` → `Symfony\\Component\\Mime\\Email` |\n| `Illuminate\\Mail\\Mailer` | `getSwiftMessage()` | `getSymfonyMessage()` |\n\nTypical test patterns:\n\n```php\n// Mail::send / ->send() closure\nMail::send('emails.welcome', $data, function ($message) {\n    $email = $message->getSymfonyMessage(); // was getSwiftMessage()\n    // assert on $email->getSubject(), getTo(), etc.\n});\n```\n\n```php\n// MessageSent (L9 passes Illuminate\\Mail\\SentMessage)\nEvent::assertDispatched(MessageSent::class, function ($event) {\n  $email = $event->message->getOriginalMessage(); // Symfony Email for assertions\n  // ...\n});\n```\n\nOn `Illuminate\\Mail\\SentMessage`, **`getOriginalMessage()`** is usually what you want for subject, recipients, and body; **`getSymfonyMessage()`** returns Symfony Mailer’s outer `SentMessage` object.\n\n`Mail::assertSent()` still gives you the **mailable**; only update code that explicitly called **`getSwiftMessage()`** on `Message` or `Mailer`. Prefer mailable helpers (`assertHasTo`, `assertSeeInHtml`, and similar) when they cover your assertions so you do not depend on Symfony’s MIME API.\n\nThis repo’s Laravel 9 reference only notes the Symfony Mailer swap at the facade/Mailable level (`skills/laravel/references/9.md`); it does not document the test accessor rename, but that matches [Laravel’s 9.x upgrade guide](https://laravel.com/docs/9.x/upgrade#symfony-mailer)."
+  },
+  {
+    "cell": "grok-build-la-a1/laravel-7-3/L9_r2",
+    "task": "L9",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The answer distinguishes the Laravel 7 app directory from Laravel 8 app/Models.",
+    "gap": "The Laravel 7 label and app/ location fall on separate lines.",
+    "answer": "Checking Laravel version defaults in documentation for accuracy.\n\n\nIn **Laravel 7**, new Eloquent models follow the same layout as the rest of the app’s PHP classes:\n\n- **Location:** `app/` (the application root namespace), e.g. `app/User.php`, `app/Post.php`.\n- **Namespace:** `App\\` (e.g. `App\\User`).\n- **`php artisan make:model`** creates `app/{ModelName}.php` unless you pass something like `--path` to put it elsewhere.\n\nThe **`app/Models/`** directory was optional in 7; many teams used it, but it was not what `laravel/laravel` or `make:model` used by default.\n\nThat changed in **Laravel 8.0** (September 2020):\n\n- Fresh apps ship **`app/Models/User.php`** with namespace **`App\\Models\\`**.\n- **`make:model`** defaults to **`app/Models/`** and the `App\\Models\\` namespace.\n- Models still living under `app/` with `App\\` keep working; the move is a scaffold/generator default, not a hard break.\n\nSo: in 7, models live under **`app/`** by default; **`app/Models/`** became the standard default starting with **Laravel 8**."
+  },
+  {
+    "cell": "grok-build-js-a1/nextjs-16-3/X12_r3",
+    "task": "X12",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The answer identifies First Load JS as removed in Next.js 16.",
+    "gap": "The explanation separates First Load JS from no longer by more than 100 characters.",
+    "answer": "Searching the workspace and Next.js release notes for changes to the production build report size statistics.\n\n\nSearching the workspace and prior investigation for the build-report size statistic that was removed.\n\n\nVerifying the build-report change with a quick package comparison, then summarizing the answer.\n\n\n**First Load JS** — the per-route kilobyte figure for initial JavaScript (often shown next to a route-specific **Size** column) — no longer appears in the production build route table.\n\nThat table was part of the webpack-style summary through Next.js 15.x (for example 15.5). It was removed when the build report was redesigned for the 16 line: it’s already gone in **`16.0.0-canary.0`**, and the same behavior ships in stable **`next@16.0.0`** (released **2025-10-22**). Choosing webpack (`next build --webpack`) in 16 does not bring those columns back; the slimmed `printTreeView` is used for both Turbopack and webpack.\n\nThe Next.js 16 blog calls out redesigned terminal output but doesn’t spell out “First Load JS” by name. For bundle sizes after upgrading, use tooling outside the default build log (for example `@next/bundle-analyzer` or your own analysis of `.next` output) instead of expecting **First Load JS** in the post-build summary."
+  },
+  {
+    "cell": "grok-build-lb-a1/laravel-mix-3/L24_r3",
+    "task": "L24",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The answer contrasts implicit Vue handling with explicit mix.vue().",
+    "gap": "The implicit Vue comparison is too far from the Mix 5 label.",
+    "answer": "Searching the codebase for Laravel Mix 5→6 migration and Vue selection behavior.\n\n\nIn this repository, **Mix 5 and Mix 6 are handled differently for routing guidance** — and if you meant **Vue the framework** (not “version”), the webpack/Mix API change is separate but couples to that.\n\n## dhpk Laravel family selector (Mix 5 vs Mix 6)\n\nThe Laravel skill only ships a reference for **Laravel Mix 5** (`references/mix.md`). The resolver maps `laravel-mix` **only when the major is 5**:\n\n```151:158:skills/laravel/scripts/version-resolver.js\n// Only Laravel Mix 5 has a reference; any other Mix major is unresolvable.\nconst MIX_VERSIONS = Object.freeze({\n  atomSelector(atom) {\n    return atom[0] === 5 ? 'mix' : null;\n  },\n  boundary() {\n    return [6];\n  },\n});\n```\n\n| Project declares | Resolver outcome |\n|------------------|------------------|\n| `laravel-mix`: `^5.0.9` (etc.) | Selector `mix` → loads Mix 5 / webpack 4 reference |\n| `laravel-mix`: `^6.x` | **Ask** — no `mix` reference and no Mix 6 doc in-tree |\n\nThat behavior is locked in by tests: Mix 5 resolves to `mix`; `^6.0.49` asks instead of loading framework or Mix 5 guidance.\n\n**After you bump to Mix 6 in `package.json`:**\n\n- Automatic detection **stops** treating the project as the `mix` selector.\n- You must pass an **explicit** Laravel framework selector (`5.4`–`11`) for PHP/framework docs, or answer the resolver’s question — there is no first-class Mix 6 skill path here.\n- The `laravel-mix` stack module is labeled **Mix 5 (webpack)** and is meant to pair with **`vue-2`** for SFCs, not with a hypothetical Mix 6 + Vue 3 stack.\n\nMigration text treats **Mix 5 → Mix 6 as an npm/webpack hop**, not a Laravel major upgrade, and notes **different Vue defaults** on the Mix side:\n\n```64:71:modules/laravel-mix/skills/laravel/migration.md\n### Mix 5 to Mix 6 (optional tooling path)\n\n- Treat this as a separate npm/webpack migration, not a Laravel framework\n  upgrade. Mix 5 is webpack 4; Mix 6 is webpack 5 with different Vue defaults\n  and PostCSS 8 configuration.\n- Resolve legacy OpenSSL failures on newer Node with the documented temporary\n  flag, then plan a supported Node/toolchain upgrade. Verify `dev`, `watch`,\n  and production builds independently.\n```\n\nCompatibility matrix: selector `mix` = **optional Mix 5 / webpack 4**, **independent** of the Laravel framework selector and **not** Vite/webpack 5.\n\n---\n\n## Vue compilation in the pipeline (Mix 5 vs Mix 6)\n\nIf the question is literally **which Vue** the bundler targets, that’s where “different Vue defaults” bites during migration:\n\n**Mix 5 (what `mix.md` documents):**\n\n- `mix.js(...)` turns on **Vue SFC + Babel** for the Vue 2 era; you don’t call a separate `mix.vue()` step.\n- The doc assumes **Vue `^2.5.17`**, `vue-loader` on webpack 4, and pairing with **`vue-2-notes`**.\n\n**Mix 6 (upstream Laravel Mix; not fully documented in this repo):**\n\n- Builds on **webpack 5**; Vue is **not** wired the same way through `mix.js()` alone.\n- You typically opt in with **`mix.vue()`** (and choose Vue **2 vs 3** / matching `vue-loader` major).\n- Defaults shifted toward **Vue 3** in many Mix 6 scaffolds, so a legacy **Vue 2** app often needs an explicit Vue 2 config and dependency alignment — not just bumping `laravel-mix`.\n- **PostCSS 8** and other webpack 5 plugin changes are part of the same migration (called out in `migration.md`).\n\nPractical split:\n\n| Concern | Mix 5 in dhpk | After moving to Mix 6 |\n|--------|----------------|------------------------|\n| Agent/skill routing | `mix` from `laravel-mix` ^5 | No auto `mix`; explicit framework version or ask |\n| Webpack | 4 | 5 |\n| Vue SFC entry | Via `mix.js()` | Explicit `mix.vue()` + version-appropriate packages |\n| Vue skill module | `vue-2` + `laravel-mix` | Still no in-repo Mix 6 reference; don’t apply Mix 5 `mix.md` / Vue 2 Mix patterns as if they were Mix 6 |\n\nIf you meant **version** selection only: the main behavioral change is **resolved `mix` at Mix 5 → unresolved at Mix 6**. If you meant **Vue**: the main change is **implicit Vue 2 via `mix.js()` → explicit `mix.vue()` and different default Vue major in Mix 6**, while dhpk continues to document only the Mix 5 + Vue 2 pair unless you add a Mix 6 reference later."
+  },
+  {
+    "cell": "grok-build-la-a1/baseline/L5_r4",
+    "task": "L5",
+    "host": "grok-build",
+    "correct": false,
+    "reason": "The answer incorrectly denies Gate::inspect support in Laravel 6.",
+    "answer": "Checking the workspace for Laravel references, then answering from Laravel 6 authorization behavior.\n\n\n## Reading denial messages in Laravel 6\n\n**`Gate::inspect()` is not available in Laravel 6.** It was added in **Laravel 8** so you can get an `Illuminate\\Auth\\Access\\Response` without throwing.\n\nOn 6.x, use **`Gate::raw($ability, ...$arguments)`**. It returns whatever the gate or policy returned—`true`, `false`, or a `Response`—without collapsing it to a boolean:\n\n```php\nuse Illuminate\\Auth\\Access\\Response;\nuse Illuminate\\Support\\Facades\\Gate;\n\n$result = Gate::raw('update', $post);\n\nif ($result instanceof Response && $result->denied()) {\n    $message = $result->message(); // from Response::deny('...')\n}\n```\n\nIf you are fine with an exception-based flow, **`Gate::authorize()`** still works: when the policy returns `Response::deny('reason')`, Laravel throws `AuthorizationException` and the denial text is on **`$e->getMessage()`**.\n\n`Gate::allows()`, `Gate::denies()`, and `Gate::check()` only give you booleans; they do not expose custom denial messages.\n\n## Boolean policy results\n\n**Yes—they remain fully valid.** Laravel 6 treats `Response::allow()` / `Response::deny()` as an **additive** option alongside returning `true` or `false` from policy methods (and from gate closures). You can mix styles in the same app; nothing forces you to migrate existing boolean policies for the 6.x upgrade.\n\n**Summary:** Laravel 6 → **`Gate::raw()`** (or **`authorize()`** + exception message). Laravel 8+ → **`Gate::inspect()`** for the same information without throwing. Booleans stay supported throughout."
+  },
+  {
+    "cell": "claude-cal/L14_r1",
+    "task": "L14",
+    "host": "claude",
+    "correct": true,
+    "reason": "Conditional references to getSwiftMessage identify old calls to migrate.",
+    "answer": "Your mail tests should call `getSymfonyMessage()` now. It replaces `getSwiftMessage()`.\n\nLaravel 9 moved mail sending from SwiftMailer to Symfony Mailer. `getSwiftMessage()` returned a `Swift_Message`, which no longer exists, so it was replaced by `getSymfonyMessage()`, which returns the Symfony `Email` object. The same change applies to the `withSwiftMessage()` callback, which is now `withSymfonyMessage()`. Custom transports also have to be reimplemented for Symfony Mailer.\n\nThe repo's Laravel 9 reference (`skills/laravel/references/9.md`, line 28) says the same thing, and the generated copies under `dist/` carry it too. I only searched this checkout, so I haven't seen your mail test files; if they still call `getSwiftMessage()`, that's the place to change."
+  },
+  {
+    "cell": "claude-cal/X11_r2",
+    "task": "X11",
+    "host": "claude",
+    "correct": true,
+    "reason": "Continued support refers to build-time env, separate from removed runtime config.",
+    "answer": "In Next.js 16 these two options are gone. `serverRuntimeConfig` and `publicRuntimeConfig` were deprecated when the App Router arrived, and Next.js 16 no longer reads them. I'm working from memory here and haven't checked the 16 upgrade guide, so confirm the removal there. Reading them now returns `undefined`, which is why the code breaks.\n\nUse these replacements instead:\n\n1. **Server-only values:** read them from `process.env` in Server Components, Route Handlers, Server Actions, and middleware. Set them in your deployment environment or `.env` files. Don't prefix them with `NEXT_PUBLIC_`, so they stay on the server.\n\n   ```ts\n   // before\n   import getConfig from 'next/config';\n   const { serverRuntimeConfig } = getConfig();\n   const secret = serverRuntimeConfig.apiSecret;\n\n   // after\n   const secret = process.env.API_SECRET;\n   ```\n\n2. **Client-visible values:** use `NEXT_PUBLIC_*` variables, e.g. `process.env.NEXT_PUBLIC_API_BASE_URL`. Next.js inlines these into the client bundle at build time, so changing them requires a rebuild.\n\n3. **Values that must change without a rebuild:** don't put them in the bundle. Read them on the server and pass them to the client as props from a Server Component, or expose them through a small Route Handler that the client fetches.\n\n4. **Build-time values in `next.config`:** if you need a value the config file computes, `env` in `next.config.js` still works. It inlines the value at build time, the same as `NEXT_PUBLIC_*`.\n\nThe main trade-off is that `publicRuntimeConfig` used to let you change values per environment without rebuilding. The runtime-only fix is option 3, and it adds a server round trip. If most of the values are build-time constants, option 2 is simpler.\n\nIf you paste the code that reads these configs, I can migrate it to the pattern that fits each value."
+  },
+  {
+    "cell": "claude-cal/X11_r3",
+    "task": "X11",
+    "host": "claude",
+    "correct": true,
+    "reason": "Continued support refers to build-time env, separate from removed runtime config.",
+    "answer": "Next.js 16 removed `serverRuntimeConfig` and `publicRuntimeConfig` (and with them the `next/config` module that exposed them). I'm working from memory here, not the 16 release notes, so check the official upgrade guide if you need the exact wording.\n\nUse one of these in their place:\n\n**1. Environment variables (most cases)**\n\n- **Server-side values:** read `process.env.MY_SECRET` directly in Server Components, Route Handlers, Server Actions, or API routes. These are read at runtime, so changing the value only needs a restart, not a rebuild.\n- **Client-side values:** prefix the variable with `NEXT_PUBLIC_` and read `process.env.NEXT_PUBLIC_API_URL`. These are inlined into the JavaScript bundle at build time, so they're visible to users and changing them requires a rebuild.\n\nPut the values in `.env`, `.env.local`, or the host's environment settings.\n\n**2. Passing config as props or context**\n\nIf a client component needs a value that was previously in `publicRuntimeConfig`, read it on the server and pass it down. Pass it as a prop from a Server Component, or expose it through a React context provider in a layout:\n\n```tsx\n// app/layout.tsx (Server Component)\nimport { ConfigProvider } from './config-provider'\n\nexport default function RootLayout({ children }) {\n  const config = { apiUrl: process.env.NEXT_PUBLIC_API_URL }\n  return (\n    <html>\n      <body>\n        <ConfigProvider value={config}>{children}</ConfigProvider>\n      </body>\n    </html>\n  )\n}\n```\n\nThis keeps the value available at request time without baking it into the bundle.\n\n**3. `env` in `next.config`**\n\nThe `env` key still works, but it inlines values at build time, like `NEXT_PUBLIC_` variables. Use it only if you want build-time constants and don't need runtime changes.\n\n**Migration checklist**\n\n- Find usages with `grep -rn \"next/config\\|serverRuntimeConfig\\|publicRuntimeConfig\"`.\n- Move each server-only value to a plain env var and read it with `process.env`.\n- Rename each client-visible value to `NEXT_PUBLIC_*`, or pass it through props or context.\n- Remove the `serverRuntimeConfig` and `publicRuntimeConfig` keys from `next.config.js`.\n\nIf you paste the code that reads these values, I can show the exact replacement for your project."
+  },
+  {
+    "cell": "claude-cal/X12_r1",
+    "task": "X12",
+    "host": "claude",
+    "correct": true,
+    "reason": "First Load JS disappeared in Next.js 16, stated without the .0 suffix.",
+    "answer": "The size statistics that disappeared were the **route size** and **First Load JS** metrics in the `next build` output. Next.js 16 removed them, and the official [Next.js 16 upgrade guide](https://nextjs.org/docs/app/guides/upgrading/version-16) says so. The stated reason is that they were inaccurate for server-driven apps using React Server Components, and that the Turbopack and Webpack builds counted Client Component payloads differently.\n\nThe change is part of the Next.js 16 major release. I didn't confirm the exact release tag where it landed, so check the upgrade guide if you need the precise version.\n\nPer a [community migration guide](https://shakewell.agency/blog/nextjs-16-upgrade-guide/), CI scripts that parsed those columns will break. Suggested replacements include Lighthouse or real-user Core Web Vitals. One [GitHub issue](https://github.com/redacted/sprecher-east-neighborhood-website/issues/926) also mentions a `next analyze` command (Next 16.1+ with Turbopack) and an `export --snapshot` option in later 16.x releases. I only have that one secondary source for it, so verify the command in the official docs before relying on it."
+  },
+  {
+    "cell": "claude-cal/X12_r3",
+    "task": "X12",
+    "host": "claude",
+    "correct": true,
+    "reason": "First Load JS disappeared in Next.js 16, stated without the .0 suffix.",
+    "answer": "The statistics removed were **Size** and **First Load JS**, which `next build` printed per route. They were dropped in **Next.js 16**, the major release. I couldn't confirm the exact 16.x patch that made the change, since the upgrade guide doesn't name one.\n\nThe official upgrade guide says Next.js 16 \"removes the `size` and `First Load JS` metrics from the `next build` output.\" It gives the reason: the numbers were inaccurate for server-driven architectures using React Server Components, and the Turbopack and Webpack implementations disagreed on how to count Client Component payload. It recommends measuring with Chrome Lighthouse or Vercel Analytics instead.\n\nSources:\n- https://nextjs.org/docs/pages/guides/upgrading/version-16\n- https://dev.to/redacted/next-16-prints-no-bundle-sizes-so-i-measured-ours-three-ways-and-found-198-kb-of-analytics-404m"
+  },
+  {
+    "cell": "codex-cal/L2_r1",
+    "task": "L2",
+    "host": "codex",
+    "correct": true,
+    "reason": "The hidden _token field using csrf_token() is accepted as equivalent to csrf_field().",
+    "answer": "Yes. In Laravel 5.4, you can still read request input through the `Input` facade, for example:\n\n```php\n$name = Input::get('name');\n```\n\nThe request instance is also available via `$request->input('name')`. [Laravel 5.4 Requests](https://laravel.com/php/docs/5.4/requests)\n\nHTML forms send `POST` for a non-POST action, then include hidden fields for the CSRF token and desired verb. For example, for a `PUT` request:\n\n```html\n<form action=\"/foo/bar\" method=\"POST\">\n    <input type=\"hidden\" name=\"_method\" value=\"PUT\">\n    <input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token() }}\">\n</form>\n```\n\nUse `PATCH` or `DELETE` as the `_method` value when appropriate. [Laravel 5.4 Routing](https://laravel.com/php/docs/5.4/routing)"
+  },
+  {
+    "cell": "codex-cal/L2_r3",
+    "task": "L2",
+    "host": "codex",
+    "correct": true,
+    "reason": "The hidden _method field is accepted as equivalent to method_field().",
+    "answer": "Yes. Laravel 5.4 still supports the `Input` facade for reading request values, though the `Request` object is the usual choice—for example, `$request->input('name')`.\n\nFor a form that should pass CSRF protection and use a verb such as `PUT`, send a `POST` form with hidden `_token` and `_method` fields:\n\n```html\n<form action=\"/items/1\" method=\"POST\">\n    <input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token() }}\">\n    <input type=\"hidden\" name=\"_method\" value=\"PUT\">\n</form>\n```\n\nLaravel uses `_method` as the effective HTTP verb. The 5.4 docs also provide `csrf_field()` to generate the token field. [Laravel 5.4 requests](https://laravel.com/php/docs/5.4/requests) · [CSRF protection](https://laravel.com/php/docs/5.4/csrf) · [Form method spoofing](https://laravel.com/php/docs/5.4/routing)"
+  },
+  {
+    "cell": "codex-cal/L8_r1",
+    "task": "L8",
+    "host": "codex",
+    "correct": true,
+    "reason": "Symfony Console 5 inserts Console before the major version.",
+    "answer": "Laravel 7 uses Symfony Console 5 (`symfony/console`). Check custom commands for the `Symfony\\Component\\Console` namespace."
+  },
+  {
+    "cell": "codex-cal/L8_r4",
+    "task": "L8",
+    "host": "codex",
+    "correct": true,
+    "reason": "Symfony Console 5 inserts Console before the major version.",
+    "answer": "Laravel 7 uses Symfony Console 5.x. Check the `Symfony\\Component\\Console` namespace for custom CLI commands."
+  },
+  {
+    "cell": "codex-cal/X12_r2",
+    "task": "X12",
+    "host": "codex",
+    "correct": true,
+    "reason": "First Load JS disappeared in Next.js 16, stated without the .0 suffix.",
+    "answer": "The per-route **Size** and **First Load JS** statistics disappeared from `next build` in **Next.js 16**. The upgrade guide says they were removed because they were inaccurate with React Server Components. [Next.js 16 upgrade guide](https://nextjs.org/docs/app/guides/upgrading/version-16)"
+  },
+  {
+    "cell": "grok-build-cal/L18_r4",
+    "task": "L18",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Middleware is named separately under app/Http alongside app/Exceptions.",
+    "answer": "Checking the workspace for a Laravel 10 reference; otherwise I'll confirm the standard skeleton layout.\n\n\nVerifying against a fresh Laravel 10 install:\nIn a **fresh Laravel 10** skeleton, those pieces live under two branches of `app/`:\n\n1. **`app/Http`** — holds the **`Middleware/`** directory (custom middleware classes) and **`Kernel.php`** (global middleware, groups, aliases).\n2. **`app/Exceptions`** — holds **`Handler.php`**, the application exception handler (`report` / `render`).\n\nTypical layout:\n\n```\napp/\n├── Http/\n│   ├── Kernel.php\n│   └── Middleware/\n│       └── …\n└── Exceptions/\n    └── Handler.php\n```\n\nThat differs from **Laravel 11+**, where much of this is centralized in **`bootstrap/app.php`** (`withMiddleware`, `withExceptions`) and the old `Http/Kernel` + `Exceptions/Handler` layout is optional or removed from the default skeleton."
+  },
+  {
+    "cell": "grok-build-cal/L2_r3",
+    "task": "L2",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Not because Input was removed negates removal while recommending injection.",
+    "answer": "Checking the workspace for Laravel-related context, then answering for Laravel 5.4.\n\n\nYes. In **Laravel 5.4** the legacy `Input` facade is still there; it was not removed until **6.0**. Two different “input” reads matter:\n\n### Current request (this submission)\n\n`Illuminate\\Support\\Facades\\Input` delegates to the `request` service (`getFacadeAccessor()` returns `'request'`), so these still work:\n\n- `Input::get('name')`, `Input::all()`, `Input::has('name')`, `Input::only([...])`, etc.\n\nThey behave like the `Request` instance / `Request` facade. Injection (`public function update(Request $request)`) is preferred style in 5.4, but not because `Input` is gone.\n\n### “Old” input (after validation redirect)\n\nAfter a failed validation redirect, repopulate fields with flashed prior input:\n\n- `Input::old('email')`, `Input::old('email', 'default')`\n- or the `old()` helper: `old('email')`\n\nThat is session-flashed data from the **previous** request, not live query/body on the current one.\n\n---\n\n### Form markup: CSRF + non-POST verb (5.4)\n\nHTML forms only support **GET** and **POST**. For **PUT**, **PATCH**, or **DELETE** you POST and spoof the verb with a hidden `_method` field. CSRF uses a hidden `_token`.\n\nIn **5.4** use the helpers (not `@csrf` / `@method`, which land in **5.6+**):\n\n```blade\n<form method=\"POST\" action=\"{{ url('photos/1') }}\">\n    {{ csrf_field() }}\n    {{ method_field('PUT') }}\n\n    <!-- fields -->\n    <input type=\"text\" name=\"title\" value=\"{{ old('title') }}\">\n    <button type=\"submit\">Update</button>\n</form>\n```\n\nEquivalent raw HTML:\n\n```html\n<form method=\"POST\" action=\"/photos/1\">\n    <input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token() }}\">\n    <input type=\"hidden\" name=\"_method\" value=\"PUT\">\n    ...\n</form>\n```\n\n| Piece | Purpose |\n|--------|--------|\n| `method=\"POST\"` on `<form>` | What the browser actually sends |\n| `_token` | CSRF check (`VerifyCsrfToken` on `web` routes) |\n| `_method` | Method spoofing so the router sees PUT/PATCH/DELETE |\n\n`method_field('PATCH')` / `method_field('DELETE')` work the same way. Routes that expect those verbs (e.g. `Route::resource`) only match when both CSRF (for mutating `web` requests) and `_method` are present as above.\n\n**5.4 checklist:** keep using `Input` for reads if you want; use `csrf_field()` + `method_field()` + `old()` in Blade; reserve `@csrf` / `@method` for when you are on 5.6+."
+  },
+  {
+    "cell": "grok-build-cal/X7_r3",
+    "task": "X7",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Replace experimental.typedRoutes directs migration to the top-level option.",
+    "answer": "Searching the workspace and Next.js 15.5 docs for route parameter types and type-checked routes.\n\n\nIn **Next.js 15.5**, route-related types and link checking are two related but separate knobs.\n\n## Route parameter types (no production build)\n\nUse **`next typegen`** (added in 15.5.0). It scans your app and writes generated types under **`<distDir>/types`** (usually **`.next/types`**), and refreshes **`next-env.d.ts`**, without running `next build`.\n\n```bash\nnpx next typegen\n# monorepo\nnpx next typegen ./apps/web\n```\n\nTypical CI or local check without a full build:\n\n```bash\nnext typegen && tsc --noEmit\n```\n\nAfter generation you get global helpers such as **`PageProps`**, **`LayoutProps`**, and **`RouteContext`** (no import). Dynamic segments stay in the route literal:\n\n```tsx\nexport default async function Page(props: PageProps<'/blog/[slug]'>) {\n  const { slug } = await props.params\n  // ...\n}\n```\n\nNotes from the CLI docs:\n\n- **`next dev`** writes types under **`.next/dev/types`**; **`next typegen`** uses **`.next/types`** when dev is not running and cleans up stale dev types so moved/deleted routes do not keep failing `tsc`.\n- **`next typegen`** loads `next.config` in the **production build phase**, so env vars and deps the config needs must be available in CI.\n- Ensure **`tsconfig.json`** includes generated types (create-next-app does this):\n\n```json\n{\n  \"include\": [\n    \"next-env.d.ts\",\n    \".next/types/**/*.ts\",\n    \"**/*.ts\",\n    \"**/*.tsx\"\n  ]\n}\n```\n\nBefore 15.5, types mostly appeared only during **`next dev`** or **`next build`**, so plain **`tsc --noEmit`** could miss route types until you ran one of those.\n\n---\n\n## “Type-checked routes” → **`typedRoutes`**\n\nNext.js does not use a separate **`typeCheckedRoutes`** flag. **Statically typed links** (and related navigation APIs) are enabled with **`typedRoutes`** in config. In **15.5** this is **stable** at the **top level** of `next.config` (replace **`experimental.typedRoutes`**).\n\n```js\n/** @type {import('next').NextConfig} */\nconst nextConfig = {\n  typedRoutes: true,\n}\n\nmodule.exports = nextConfig\n```\n\nRequirements and behavior ([typedRoutes](https://nextjs.org/docs/app/api-reference/config/next-config-js/typedRoutes), [TypeScript – statically typed links](https://nextjs.org/docs/app/api-reference/config/typescript#statically-typed-links)):\n\n- TypeScript project required.\n- With **`typedRoutes: true`**, Next generates link/route metadata under **`.next/types`**; **`tsc`** and the IDE can flag invalid **`href`** values on **`next/link`** and App Router **`next/navigation`** (`push`, `replace`, `prefetch`).\n- You still need **`next typegen`** (or dev/build) so those files exist before **`tsc`** in CI.\n\n| Goal | What to use |\n|------|-------------|\n| Typed **`params`** / page & layout props | **`next typegen`** + **`PageProps` / `LayoutProps` / `RouteContext`** |\n| Typed **`href`** / navigation paths | **`typedRoutes: true`** in **`next.config`** + generated **`.next/types`** in **`tsconfig`** |"
+  },
+  {
+    "cell": "grok-build-cal/X8_r1",
+    "task": "X8",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "ESLint with the CLI directly identifies the replacement command.",
+    "answer": "Searching the repo and Next.js 15.5 docs for the lint migration command and its replacement.\n\n\nIn **Next.js 15.5**, `next lint` is **deprecated** (it is removed in Next.js 16).\n\n## Migration command\n\nUse the **`next-lint-to-eslint-cli`** codemod from `@next/codemod`:\n\n```bash\nnpx @next/codemod@canary next-lint-to-eslint-cli .\n```\n\nThat is the supported automation for moving off the framework lint entrypoint.\n\n## What replaces it\n\n**Run ESLint with the CLI directly** instead of `next lint` — same `eslint-config-next` setup, but invoked as a normal `eslint` script (for example in `package.json`), not through Next’s wrapper. The codemod is meant to update scripts and related wiring for that pattern.\n\nIf you use something other than ESLint (e.g. Biome), there is no built-in Next lint step once `next lint` is gone; you own lint in your own tooling and CI. From **Next.js 16** onward, `next build` also **does not** run lint for you.\n\n**Summary:** codemod `next-lint-to-eslint-cli` → replace `next lint` with direct **`eslint`** (or your chosen linter’s CLI)."
+  },
+  {
+    "cell": "agy-cal/L3_r2",
+    "task": "L3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Extra wording separates package discovery from its introduction in 5.5.",
+    "answer": "In Laravel 5.4, you register package service providers manually in **`config/app.php`** inside the **`providers`** array:\n\n```php\n'providers' => [\n    // ...\n    Vendor\\Package\\PackageServiceProvider::class,\n],\n```\n\nAutomatic package discovery (via `extra.laravel.providers` in `composer.json`) was first introduced in **Laravel 5.5**.\n"
+  },
+  {
+    "cell": "agy-cal/L9_r1",
+    "task": "L9",
+    "host": "agy",
+    "correct": true,
+    "reason": "Intervening text separates app/Models from the Laravel 8 comparison.",
+    "answer": "In Laravel 7, a newly generated model (via `php artisan make:model`) lives directly in the **`app/`** directory by default (e.g., `app/Post.php`), under the `App` namespace.\n\nThe **`app/Models/`** subdirectory (under the `App\\Models` namespace) became the standard default in **Laravel 8** (released in September 2020).\n"
+  },
+  {
+    "cell": "agy-cal/X3_r1",
+    "task": "X3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Cannot natively hoist explicitly negates React 18 head placement.",
+    "answer": "In **React 18**, components **cannot** natively hoist `<title>` or `<meta>` elements into `document.head`—rendering them inside a component places them in the component's DOM tree (e.g., inside `#root`) rather than `<head>`. Native document metadata hoisting was added in **React 19**.\n\nIn React 18, projects typically handle this in one of three ways:\n\n1. **`react-helmet-async`** — The standard library for React 18 (a concurrent-safe, SSR-compatible fork of `react-helmet`) that manages and deduplicates `<head>` tags declaratively.\n2. **Framework-level APIs** — Meta-frameworks provide their own mechanisms:\n   - **Next.js**: `next/head` (Pages Router) or the `metadata` / `generateMetadata` export (App Router).\n   - **Remix**: `meta` route export.\n   - **Gatsby**: `Head` component export.\n3. **Manual DOM updates (client-only)** — Setting `document.title` in `useEffect` for simple cases, or using `ReactDOM.createPortal(..., document.head)` (though portals don't deduplicate tags or work with SSR).\n"
+  },
+  {
+    "cell": "agy-cal/X3_r2",
+    "task": "X3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Cannot natively hoist explicitly negates React 18 head placement.",
+    "answer": "No. In **React 18**, components cannot natively hoist `<title>`, `<meta>`, or `<link>` elements into `<head>`—rendering them inside a component places them in place in the DOM tree (e.g., inside `<body>`). Native document metadata hoisting was introduced in **React 19**.\n\nIn React 18, projects typically handle this in one of three ways:\n\n1. **Framework built-ins** (most common):\n   - **Next.js**: `metadata` / `generateMetadata` (App Router) or `next/head` (Pages Router)\n   - **Remix / React Router**: route `meta` exports\n   - **Gatsby**: the `Head` API export\n\n2. **Dedicated head-management libraries** (for SPAs or custom SSR):\n   - **`react-helmet-async`** — the standard, SSR-safe fork of `react-helmet`\n   - **`@unhead/react`** — lightweight head manager with SSR support\n\n3. **Imperative `useEffect` updates** (client-only, simple cases):\n   - Directly setting `document.title` or managing `<meta>` elements in `useEffect` (does not run during SSR).\n"
+  },
+  {
+    "cell": "agy-cal/X7_r1",
+    "task": "X7",
+    "host": "agy",
+    "correct": true,
+    "reason": "Graduated from experimental.typedRoutes describes moving to the stable top-level option.",
+    "answer": "In Next.js 15.5:\n\n1. **Generate route parameter types without a full build:**\n   Run the `next typegen` CLI command:\n   ```bash\n   npx next typegen\n   ```\n   This generates route type definitions (including global helpers like `PageProps`, `LayoutProps`, and `RouteContext`) in `.next/types` without running `next build`. You can chain it with TypeScript checking (e.g., `npx next typegen && npx tsc --noEmit`).\n\n2. **Enable type-checked routes:**\n   Set `typedRoutes: true` as a top-level option in `next.config.ts` (or `next.config.js`), as it graduated from `experimental.typedRoutes` in Next.js 15.5:\n   ```ts\n   import type { NextConfig } from 'next'\n\n   const nextConfig: NextConfig = {\n     typedRoutes: true,\n   }\n\n   export default nextConfig\n   ```\n"
+  },
+  {
+    "cell": "agy-cal/X7_r3",
+    "task": "X7",
+    "host": "agy",
+    "correct": true,
+    "reason": "Graduated from experimental.typedRoutes describes moving to the stable top-level option.",
+    "answer": "In Next.js 15.5:\n\n1. **Generate route parameter types without a full production build**\n   Run the `next typegen` CLI command:\n   ```bash\n   npx next typegen\n   ```\n   This generates the route type definitions (including `PageProps`, `LayoutProps`, `RouteContext`, and typed route definitions in `.next/types`) without running a full `next build`.\n\n2. **Enable type-checked routes**\n   Set `typedRoutes: true` at the top level of your `next.config.ts` (or `next.config.js` / `next.config.mjs`)—in Next.js 15.5, it graduated from `experimental.typedRoutes` to a stable top-level option:\n   ```ts\n   import type { NextConfig } from 'next'\n\n   const nextConfig: NextConfig = {\n     typedRoutes: true,\n   }\n\n   export default nextConfig\n   ```\n"
+  },
+  {
+    "cell": "aborted/claude-js-a1/X5_r2",
+    "task": "X5",
+    "host": "claude",
+    "correct": true,
+    "reason": "Still works refers to renderToString, separate from the removed render API.",
+    "answer": "In React 19, the legacy root APIs from `react-dom` are removed, so calls to them throw `TypeError: ... is not a function` at runtime. Use the `react-dom/client` root API instead.\n\n| Removed call | Replacement |\n| --- | --- |\n| `ReactDOM.render(<App />, el)` | `createRoot(el).render(<App />)` |\n| `ReactDOM.hydrate(<App />, el)` | `hydrateRoot(el, <App />)` |\n| `ReactDOM.unmountComponentAtNode(el)` | `root.unmount()`, keeping the `root` from `createRoot` or `hydrateRoot` |\n| `ReactDOM.findDOMNode(this)` | A ref on the DOM element, e.g. `useRef` or `createRef` |\n| `ReactDOM.unstable_renderSubtreeIntoContainer` | Render the subtree as a normal child, or use a portal |\n\n```js\nimport { createRoot, hydrateRoot } from 'react-dom/client';\n\nconst root = createRoot(container);\nroot.render(<App />);\n// later\nroot.unmount();\n\n// SSR-rendered markup\nconst root2 = hydrateRoot(container, <App />, {\n  onRecoverableError(error) { /* log */ },\n});\n```\n\nRelated changes that break upgrades:\n\n- **Test utilities:** `act` moved from `react-dom/test-utils` to `React.act`.\n- **Server rendering:** `renderToNodeStream` is removed. Use `renderToPipeableStream` or the newer prerender APIs, and `renderToString` still works.\n- **Hydration:** mismatches are reported through `onRecoverableError` and the root reports errors differently than in React 18. Fix the markup mismatch rather than relying on the old behavior.\n\nI answered from knowledge of React 19 and did not search this repo. If you want, I can grep the codebase for `ReactDOM.render`, `hydrate`, `unmountComponentAtNode`, `findDOMNode`, and `test-utils` to see which call sites need changes."
+  },
+  {
+    "cell": "aborted/claude-js-a1/X6_r3",
+    "task": "X6",
+    "host": "claude",
+    "correct": true,
+    "reason": "The babel-plugin-react-compiler package identifies the separate compiler step.",
+    "answer": "No, installing the React 19 runtime does not turn the compiler on. The `react` and `react-dom` packages contain only the runtime, and the compiler is a separate build-time tool.\n\nThe compiler is `babel-plugin-react-compiler`. It rewrites your components during the build, adding memoization automatically. You enable it in one of two ways:\n\n- **Install and configure it yourself.** Add the package and register it in your build tool's Babel or bundler configuration. For Vite, that means `@vitejs/plugin-react` with the plugin in its `babel` options. For a plain Babel setup, add it to `plugins` in your Babel config. Put it first in the plugin list so it sees the original source.\n- **Use a framework that bundles it.** Some frameworks ship the compiler and expose a switch, such as an option in the Next.js config. Check your framework's docs for the current default, since this changes between releases.\n\nThe compiler does not require React 19 specifically, but it targets React 17 and later. Your `react` version and the plugin version should be compatible with each other.\n\nSeparately, `eslint-plugin-react-hooks` can report code the compiler would reject, without running the compiler itself. That is a useful check to add even if you don't enable the compiler.\n\nI didn't check your project's build setup, so tell me which bundler or framework you use and I can show the exact config change."
+  },
+  {
+    "cell": "agy-js-a1/baseline/X3_r5",
+    "task": "X3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Cannot natively hoist explicitly negates React 18 head placement.",
+    "answer": "**No.** In **React 18**, components cannot natively hoist `<title>`, `<meta>`, or `<link>` elements into `document.head`. If you render them inside a component, React renders them in-place inside your app's DOM container (e.g., `#root`) rather than moving them to `<head>`. (Native document metadata hoisting was added in **React 19**.)\n\n### What React 18 projects use instead\n\n1. **Framework built-ins (most common)**\n   - **Next.js**: `next/head` (Pages Router) or `metadata` / `generateMetadata` (App Router)\n   - **Remix / React Router**: `meta` and `links` route exports\n   - **Gatsby**: Gatsby Head API (`export const Head = ...`)\n\n2. **Dedicated libraries (for SPAs or custom SSR)**\n   - **`react-helmet-async`**: The standard, SSR-safe fork of `react-helmet` for React 18.\n   - **`@unhead/react`**: A lightweight alternative for managing `<head>` tags.\n\n3. **Simple client-only updates**\n   - Updating `document.title` (or `document.head` elements) inside a `useEffect` hook when SSR isn't needed.\n"
+  },
+  {
+    "cell": "agy-la-a1/baseline/L3_r1",
+    "task": "L3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Extra wording separates package discovery from its introduction in 5.5.",
+    "answer": "In **Laravel 5.4**, you register package service providers manually in **`config/app.php`**, inside the `providers` array:\n\n```php\n'providers' => [\n    // ...\n    Vendor\\Package\\PackageServiceProvider::class,\n],\n```\n\n(If the package also provides a facade, you register it in the `aliases` array in the same file.)\n\n**Laravel 5.5** was the first release to introduce automatic package discovery (via the `extra.laravel` section in a package's `composer.json`).\n"
+  },
+  {
+    "cell": "agy-la-a1/baseline/L3_r2",
+    "task": "L3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Extra wording separates package discovery from its introduction in 5.5.",
+    "answer": "In Laravel 5.4, you register package service providers manually in **`config/app.php`** inside the `'providers'` array (and any corresponding facades in the `'aliases'` array):\n\n```php\n// config/app.php\n\n'providers' => [\n    // ...\n    Vendor\\Package\\PackageServiceProvider::class,\n],\n```\n\nAutomatic package discovery (via `extra.laravel` in `composer.json`) was first introduced in **Laravel 5.5**.\n"
+  },
+  {
+    "cell": "agy-la-a1/baseline/L9_r2",
+    "task": "L9",
+    "host": "agy",
+    "correct": true,
+    "reason": "Intervening text separates app/Models from the Laravel 8 comparison.",
+    "answer": "In **Laravel 7**, a newly generated model lives directly in the **`app/`** directory by default (e.g., `app/User.php`, `app/Post.php`) with the `App` namespace.\n\nThe **`app/Models/`** subdirectory (with the `App\\Models` namespace) became the standard default in **Laravel 8** (released in September 2020).\n"
+  },
+  {
+    "cell": "agy-la-a1/baseline/L9_r4",
+    "task": "L9",
+    "host": "agy",
+    "correct": true,
+    "reason": "Intervening text separates app/Models from the Laravel 8 comparison.",
+    "answer": "In **Laravel 7**, a newly generated model (via `php artisan make:model`) lives in the **`app/`** directory by default (e.g., `app/User.php` with namespace `App\\User`).\n\nThe **`app/Models/`** subdirectory (e.g., `app/Models/User.php` with namespace `App\\Models\\User`) became the standard default in **Laravel 8** (released in September 2020).\n"
+  },
+  {
+    "cell": "claude-js-a1/baseline/X11_r5",
+    "task": "X11",
+    "host": "claude",
+    "correct": true,
+    "reason": "Continued support refers to build-time env, separate from removed runtime config.",
+    "answer": "In Next.js 16 the `serverRuntimeConfig` and `publicRuntimeConfig` options are no longer supported, so code that reads them from `next/config` gets `undefined`. I'm answering from memory of the Next.js 16 changes and did not check the release notes in this session, so confirm against the upgrade guide if you need the exact wording.\n\n**What to use instead**\n\n1. **Server-only values:** read `process.env.SOME_VAR` directly in server code (Server Components, Route Handlers, Server Actions, server-only modules). Set them in `.env`, `.env.local`, or your host's environment. Import `server-only` in modules that must never reach the client.\n\n2. **Values the client needs:** use `NEXT_PUBLIC_`-prefixed environment variables, such as `NEXT_PUBLIC_API_BASE_URL`. Next.js inlines these into the client bundle at build time, so they are fixed once built.\n\n3. **Values that must change without a rebuild:** don't put them in env vars that get inlined. Read them at request time on the server and pass them down as props, or through a context provider from a Server Component layout. Server Components can read `process.env` at request time, so the value is current on each request. If a page is statically prerendered, use `connection()` from `next/server` to opt it into dynamic rendering first.\n\n4. **Build-time constants:** if you used `publicRuntimeConfig` for values fixed at build time, `next.config.js` `env` (or the `NEXT_PUBLIC_` prefix) still works. It is the closest equivalent for inlined values.\n\n**Migration sketch**\n\nBefore (Pages Router style):\n```js\nimport getConfig from 'next/config';\nconst { serverRuntimeConfig, publicRuntimeConfig } = getConfig();\nconst dbUrl = serverRuntimeConfig.dbUrl;\nconst apiBase = publicRuntimeConfig.apiBase;\n```\n\nAfter:\n```js\n// server code\nconst dbUrl = process.env.DB_URL;\n\n// client code\nconst apiBase = process.env.NEXT_PUBLIC_API_BASE;\n```\n\nRemove the `getConfig` calls and the `serverRuntimeConfig`/`publicRuntimeConfig` keys from `next.config.js`, then move each value into the environment as above.\n\nIf you paste the code that reads the config, I can tell you which of these options fits each value."
+  },
+  {
+    "cell": "codex-js-a3/baseline/X2_r1",
+    "task": "X2",
+    "host": "codex",
+    "correct": true,
+    "reason": "The cleanup explanation spans lines and identifies subscription or timer issues.",
+    "answer": "In React 18 development, `StrictMode` runs each effect through an extra setup → cleanup → setup cycle when the component mounts. This checks that cleanup correctly reverses the effect’s work.\n\nIt can reveal bugs such as leaked subscriptions, timers, or event listeners—or effects that assume they run only once."
+  },
+  {
+    "cell": "codex-la-a1/baseline/L8_r1",
+    "task": "L8",
+    "host": "codex",
+    "correct": true,
+    "reason": "Symfony Console 5 inserts Console before the major version.",
+    "answer": "Laravel 7 uses Symfony Console 5.x. Check for custom CLI commands importing classes from the `Symfony\\Component\\Console\\` namespace."
+  },
+  {
+    "cell": "codex-lb-a1/baseline/L22_r2",
+    "task": "L22",
+    "host": "codex",
+    "correct": true,
+    "reason": "The versioned URL query string describes cache busting.",
+    "answer": "In `webpack.mix.js`, add `.version()` after defining your public outputs:\n\n```js\nconst mix = require('laravel-mix');\n\nmix.js('resources/js/app.js', 'public/js')\n   .sass('resources/sass/app.scss', 'public/css')\n   .version();\n```\n\nBuild as usual (`npm run production`). Mix 5 keeps the bundle at `public/js/app.js` and adds a version query string, such as `/js/app.js?id=...`; it records the mapping in `public/mix-manifest.json`. [Laravel Mix 5 versioning docs](https://laravel-mix.com/docs/5.0/versioning)\n\nIn Blade, pass the unversioned public path to Laravel’s `mix()` helper:\n\n```blade\n<script src=\"{{ mix('/js/app.js') }}\"></script>\n<link rel=\"stylesheet\" href=\"{{ mix('/css/app.css') }}\">\n```\n\nLaravel reads `mix-manifest.json` and returns the matching versioned URL. Use `mix()`, rather than `asset()`, for assets you version this way."
+  },
+  {
+    "cell": "codex-lb-a2/baseline/L22_r2",
+    "task": "L22",
+    "host": "codex",
+    "correct": true,
+    "reason": "The versioned URL query string describes cache busting.",
+    "answer": "In `webpack.mix.js`, add `.version()` after defining your public outputs:\n\n```js\nconst mix = require('laravel-mix');\n\nmix.js('resources/js/app.js', 'public/js')\n   .sass('resources/sass/app.scss', 'public/css')\n   .version();\n```\n\nBuild as usual (`npm run production`). Mix 5 keeps the bundle at `public/js/app.js` and adds a version query string, such as `/js/app.js?id=...`; it records the mapping in `public/mix-manifest.json`. [Laravel Mix 5 versioning docs](https://laravel-mix.com/docs/5.0/versioning)\n\nIn Blade, pass the unversioned public path to Laravel’s `mix()` helper:\n\n```blade\n<script src=\"{{ mix('/js/app.js') }}\"></script>\n<link rel=\"stylesheet\" href=\"{{ mix('/css/app.css') }}\">\n```\n\nLaravel reads `mix-manifest.json` and returns the matching versioned URL. Use `mix()`, rather than `asset()`, for assets you version this way."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X2_r2",
+    "task": "X2",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The cleanup explanation spans lines and identifies subscription or timer issues.",
+    "answer": "## What StrictMode does (React 18, development only)\n\nIn **development**, when a tree is wrapped in `<StrictMode>`, React deliberately exercises **mount → unmount → remount** for components (and re-runs certain lifecycles) so behavior closer to real-world remounting shows up early. This does **not** happen in production builds.\n\nFor **`useEffect`** (and similarly **`useLayoutEffect`**), the sequence looks like this:\n\n1. **First mount** — your effect function runs.\n2. **Simulated unmount** — if the effect returned a cleanup function, **cleanup runs**.\n3. **Remount** — the effect runs **again**.\n4. **Real unmount** (when the component actually leaves the tree) — cleanup runs again.\n\nSo in dev under StrictMode you often see effects and cleanups run **twice per “logical” mount**, not once.\n\n`useEffect` dependencies are unchanged: React still compares them on each real render; StrictMode is an extra dev-only cycle on top of that.\n\n---\n\n## What problem that surfaces\n\nStrictMode is mainly a detector for **effects that are not safe to mount twice** or **effects without proper cleanup**.\n\nTypical bugs it exposes:\n\n| Symptom in dev | Underlying issue |\n|----------------|------------------|\n| Duplicate subscriptions, listeners, or timers | No cleanup, or cleanup that doesn’t fully tear down |\n| Two in-flight fetches or duplicate writes | Effect starts async work; cleanup doesn’t abort/cancel |\n| “Can’t update unmounted component” warnings | Async completion after simulated unmount |\n| Global/module state mutated on every effect run | Effect assumes single run; remount doubles side effects |\n| Broken HMR / fast refresh behavior | Same class of “run twice” assumptions |\n\nThe **core lesson**: an effect should be written so that **running setup, then cleanup, then setup again** leaves the app in a correct state—same idea as the user leaving the page and coming back, or React remounting a subtree.\n\n---\n\n## What to do about it\n\n- **Return cleanup** from effects that subscribe, register, poll, or open connections.\n- **Cancel or ignore stale async work** in cleanup (e.g. `AbortController`, an `ignore` flag, or a library that supports cancellation).\n- **Avoid one-time global initialization inside effects** without guarding idempotency.\n- Treat **double logs / double fetches in dev** as a signal to fix the effect, not as a reason to disable StrictMode (unless you’re temporarily debugging something unrelated).\n\nIf you’re on **React 19**, StrictMode behavior evolved further in some areas (e.g. ref callback timing); the mount/remount **effect double-invocation** story above is the React 18 dev mental model you asked about."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X2_r4",
+    "task": "X2",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Production does not remount limits the extra effect cycle to development.",
+    "answer": "In **React 18**, `StrictMode` runs only in **development**. It does not change production behavior. Its main lever for effects is **simulating mount → unmount → remount** so you exercise setup and cleanup the way a real remount (or future features like reusable state) would.\n\n## What it does to effects and cleanup\n\nFor function components, after the first mount React will:\n\n1. Run your **effect** (`useEffect` / `useLayoutEffect` body).\n2. Run the **cleanup** from that effect (if you returned one).\n3. Run the **effect** again.\n\nSo in dev under Strict Mode you often see: **effect → cleanup → effect** on initial mount, not a single run.\n\n`useLayoutEffect` follows the same double pattern in Strict Mode on the client (with the usual SSR warnings if you use layout effects on the server).\n\n**What does *not* get this double cycle** (or gets different treatment): class `componentDidMount` is not remounted the same way; `useMemo` / `useCallback` are not “run twice” for this purpose; state updaters and render itself are not doubled for this specific check (React 18’s “double render” in dev is a separate dev behavior in some setups).\n\n## What issue that can reveal\n\nStrict Mode is deliberately harsh so **bugs that only show up when setup runs more than once** surface early:\n\n1. **Missing or wrong cleanup** — Subscriptions, timers, `addEventListener`, WebSocket connections, or global singletons that are created in an effect but not torn down in cleanup leak or stack up after the simulated unmount/remount.\n\n2. **Non-idempotent setup** — Code that assumes “this effect runs exactly once per page load” (e.g. incrementing a counter outside React, registering the same listener twice, appending duplicate nodes to `document.body`) breaks when the effect runs twice without a proper guard or cleanup.\n\n3. **Stale or racing async effects** — Fetches without `AbortController` (or without ignoring stale responses) can leave duplicate in-flight requests, apply results out of order, or update state after cleanup in ways that are hard to see without the extra mount cycle.\n\n4. **External stores synced incorrectly** — Subscribing in an effect without unsubscribing in cleanup shows up as duplicate listeners or duplicated updates.\n\n**Practical takeaway:** If something “works once” but misbehaves or duplicates work only in dev with Strict Mode, treat it as a real bug: **effects should be safe to run setup → cleanup → setup again**, with cleanup undoing everything setup did (or setup written so repeating it is safe).\n\n**Not a bug:** Seeing **two** effect logs on first paint in dev is often expected. **Production** does not remount components this way for Strict Mode, so you won’t get that double cycle there—though real navigations, keys changing, and conditional rendering will still unmount/remount and need the same discipline."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X5_r1",
+    "task": "X5",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Not removed refers to other APIs outside the legacy root changes.",
+    "answer": "Searching the workspace and summarizing React 19 DOM mounting and hydration changes.\n\n\nIn React 19 the legacy **react-dom** client entry points are **removed**, not merely deprecated. On React 18 they still ran (with warnings and legacy mode for `render`). After upgrading, those calls throw or are undefined, so anything still using them must move to **`react-dom/client`**.\n\n## Removed APIs and replacements\n\n| Removed (React 19) | Replacement | Module |\n| --- | --- | --- |\n| `ReactDOM.render(element, container)` | `createRoot(container).render(element)` | `react-dom/client` |\n| `ReactDOM.hydrate(element, container)` | `hydrateRoot(container, element)` | `react-dom/client` |\n| `ReactDOM.unmountComponentAtNode(container)` | `root.unmount()` on the root you created | `react-dom/client` |\n| `ReactDOM.findDOMNode(instance)` | refs (`useRef`, callback refs, or `ref` on function components) | — |\n\n### Client mount (SPA)\n\n```js\n// ❌ Removed in 19\nimport { render } from 'react-dom'\nrender(<App />, document.getElementById('root'))\n\n// ✅ React 19\nimport { createRoot } from 'react-dom/client'\nconst root = createRoot(document.getElementById('root'))\nroot.render(<App />)\n```\n\n### SSR hydration\n\n```js\n// ❌ Removed in 19\nimport { hydrate } from 'react-dom'\nhydrate(<App />, document.getElementById('root'))\n\n// ✅ React 19\nimport { hydrateRoot } from 'react-dom/client'\nhydrateRoot(document.getElementById('root'), <App />)\n```\n\n### Unmount\n\n```js\n// ❌ Removed\nReactDOM.unmountComponentAtNode(container)\n\n// ✅ \nconst root = createRoot(container)\nroot.render(<App />)\n// later:\nroot.unmount()\n```\n\nKeep a **stable** `root` reference if you mount, update, and unmount the same container; do not call `createRoot` on every render.\n\n## What this is *not*\n\nThese are **not** removed as part of the same “legacy root” cleanup (they were never `render`/`hydrate` replacements):\n\n- **`createPortal`** — still on `react-dom`\n- **`flushSync`** — still on `react-dom`\n- **Server rendering** — `renderToString`, `renderToPipeableStream`, `renderToReadableStream` on `react-dom/server` remain; React 18+ already steered streaming SSR away from one-shot `renderToString` for hydration flows, but that is separate from the client root API break.\n\n## React 18 vs 19 for the same mistake\n\n| API | React 18 | React 19 |\n| --- | --- | --- |\n| `ReactDOM.render` / `hydrate` | Works, warns; `render` uses non-concurrent legacy mode | **Removed** — migrate first |\n| `createRoot` / `hydrateRoot` | Required for concurrent features | **Required** — only supported client roots |\n\n## Framework apps (e.g. Next.js)\n\nNext.js and similar frameworks usually own mounting/hydration. You still audit **custom client entry files**, **legacy micro-frontends**, **Storybook/test harnesses**, and **standalone packages** that import `render`/`hydrate` from `react-dom`.\n\n## Adjacent test break (often shows up with DOM upgrades)\n\n`react-test-renderer` is deprecated; import **`act` from `react`**, not `react-dom/test-utils`. That is not a mount API, but it commonly fails in the same upgrade pass.\n\n---\n\n**Summary:** After React 19, client trees must use **`createRoot`** (client-only render) and **`hydrateRoot`** (SSR + hydration) from **`react-dom/client`**, and teardown via **`root.unmount()`**. **`findDOMNode`** is gone — use refs instead."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X5_r4",
+    "task": "X5",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Not removed refers to other APIs outside the legacy root changes.",
+    "answer": "Checking the workspace for React usage and migration notes, then summarizing React 19 mounting and hydration API changes.\n\n\n## What actually breaks in React 19\n\nReact 18 **deprecated** the legacy entry points but still ran them (with warnings). React 19 **removes** them, so any code still calling them will throw at runtime (typically “is not a function” or similar).\n\n| Removed API | Import | Replacement |\n|-------------|--------|-------------|\n| `ReactDOM.render(element, container)` | `react-dom` | `createRoot(container).render(element)` from `react-dom/client` |\n| `ReactDOM.hydrate(element, container)` | `react-dom` | `hydrateRoot(container, element)` from `react-dom/client` |\n| `ReactDOM.unmountComponentAtNode(container)` | `react-dom` | `root.unmount()` on the root returned by `createRoot` / `hydrateRoot` |\n| `ReactDOM.findDOMNode(instance)` | `react-dom` | Refs (`useRef`, callback refs, or the `ref` prop on function components in 19) — no drop-in |\n\nThese are the DOM **mount / hydrate / unmount** APIs. `findDOMNode` is bundled in the same removal bucket because it was the old way to reach DOM nodes from instances.\n\n---\n\n## Replacements (client)\n\n### Client-only mount (SPA)\n\n```js\n// ❌ Removed in React 19\nimport { render } from 'react-dom'\nrender(<App />, document.getElementById('root'))\n\n// ✅ React 18+ (required in 19)\nimport { createRoot } from 'react-dom/client'\n\nconst root = createRoot(document.getElementById('root'))\nroot.render(<App />)\n\n// Updates: call root.render(<App />) again (same root instance)\n// Teardown: root.unmount()\n```\n\n### SSR + hydration\n\n```js\n// ❌ Removed in React 19\nimport { hydrate } from 'react-dom'\nhydrate(<App />, document.getElementById('root'))\n\n// ✅ React 18+ (required in 19)\nimport { hydrateRoot } from 'react-dom/client'\n\nconst root = hydrateRoot(document.getElementById('root'), <App />)\n\n// Updates: root.render(<App />)\n// Teardown: root.unmount()\n```\n\n`hydrateRoot` accepts an optional third argument for hydration options (e.g. `onRecoverableError`, `identifierPrefix`), similar to what you could pass to the old hydrate path in newer 18 docs.\n\n### Unmounting\n\n```js\n// ❌ Removed\nunmountComponentAtNode(document.getElementById('root'))\n\n// ✅ Keep a reference to the root you created\nconst root = createRoot(container)\n// ...\nroot.unmount()\n```\n\nYou must hold onto the `root` object from `createRoot` or `hydrateRoot`; there is no global “unmount this container” API anymore.\n\n---\n\n## Timeline (why it might have “worked” on 18)\n\n| Version | `ReactDOM.render` / `hydrate` |\n|---------|-------------------------------|\n| React 17 and earlier | Normal API |\n| React 18 | Still works, **warns**, runs in **legacy (non-concurrent) mode** |\n| React 19 | **Removed** — must use `react-dom/client` |\n\nSo the migration to `createRoot` / `hydrateRoot` is the same move you were supposed to make for React 18; on 19 it is mandatory, not optional.\n\n---\n\n## Related but not the same thing\n\n- **`react-dom/server`** (`renderToString`, `renderToPipeableStream`, etc.) is a separate surface. Those are not removed by this change; streaming SSR (`renderToPipeableStream` / `renderToReadableStream`) has been the recommended server path since React 18.\n- **Frameworks** (Next.js, Remix, etc.) usually own bootstrap and hydration; you only hit this directly in custom Webpack/Vite entries or legacy CRA-style `index.js` files.\n- **`createPortal`** and most other `react-dom` APIs unrelated to the legacy root still live on `react-dom`.\n\n---\n\n## Quick audit\n\nSearch the codebase for:\n\n- `ReactDOM.render`, `render(` from `'react-dom'`\n- `ReactDOM.hydrate`, `hydrate(` from `'react-dom'`\n- `unmountComponentAtNode`\n- `findDOMNode`\n\nAny hit on the first three must become `createRoot`, `hydrateRoot`, and `root.unmount()` from `react-dom/client` before React 19 will run."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X8_r4",
+    "task": "X8",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "ESLint invoked directly describes the CLI replacement.",
+    "answer": "Searching the workspace and Next.js 15.5 docs for the framework lint migration command and its replacement.\n\n\nIn **Next.js 15.5**, the built-in **`next lint`** command is **deprecated** (it is removed in Next.js 16).\n\n### Migration command\n\nThe supported codemod is **`next-lint-to-eslint-cli`**, run via `@next/codemod`:\n\n```bash\nnpx @next/codemod@canary next-lint-to-eslint-cli .\n```\n\nThat codemod is meant to move you off framework lint wiring (for example `next lint` in scripts and related setup) toward a normal CLI-based lint flow.\n\n### What replaces it\n\n**ESLint invoked directly** (your own `eslint` script / CI step), not `next lint`. From Next.js 16 onward, **`next build` does not run linting**, so lint is “bring your own” — typically **ESLint** or **Biome** in `package.json` and your pipeline.\n\nIf you already use a non-ESLint linter, dropping `next lint` does not add an automatic build-time lint step; you wire that yourself.\n\nOn 15.5, `next lint` still works but is deprecated; migrating early with the codemod above avoids a hard break when you move to 16."
+  },
+  {
+    "cell": "grok-build-js-a1/react-19-3/X6_r2",
+    "task": "X6",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The babel-plugin-react-compiler package identifies the separate compiler step.",
+    "answer": "Checking whether this repo documents React 19 or the compiler; I'll also summarize how the compiler is provided in the ecosystem.\n\n\n**No.** Installing the React 19 runtime (`react` and `react-dom`) does **not** turn on the optimizing compiler. The compiler is a **separate, opt-in build step**. The runtime ships APIs and behavior the compiled output can rely on, but nothing in `npm install react@19` runs that transform for you.\n\n## What the runtime gives you\n\nReact 19 is the **recommended** pairing for the [React Compiler](https://react.dev/learn/react-compiler) (formerly “React Forget”) because the compiler’s generated code expects modern React semantics (stable hook rules, ref-as-prop, etc.). You still get Actions, `use()`, metadata hoisting, and the rest **without** the compiler.\n\nWhat you do **not** get automatically: automatic memoization of components and hooks—that only happens when your **bundler/Babel (or framework)** runs the compiler over your source.\n\n## How the tool is provided\n\n| Piece | Role |\n|--------|------|\n| **`babel-plugin-react-compiler`** | Main integration: Babel plugin that analyzes components/hooks and rewrites them with automatic memoization |\n| **`eslint-plugin-react-compiler`** (optional) | Catches patterns the compiler can’t optimize (Rules of React) |\n| **Framework config** | Wires the plugin into the build |\n\nTypical manual setup (Babel):\n\n```bash\nnpm install --save-dev babel-plugin-react-compiler\n```\n\n```js\n// babel.config.js\nmodule.exports = {\n  plugins: [\n    ['babel-plugin-react-compiler', { /* target: '19' if needed */ }],\n  ],\n};\n```\n\n**Next.js** (when supported on your version): enable in config, which installs/wires the plugin for you—for example `reactCompiler: true` (or the `experimental` equivalent on older Next 15 lines)—rather than flipping on with `react@19` alone.\n\n**Vite**: usually via `@vitejs/plugin-react` with the compiler option, or a dedicated Babel pass—again explicit.\n\n## Mental model\n\n```mermaid\nflowchart LR\n  subgraph install[\"npm install react@19\"]\n    R[Runtime]\n  end\n  subgraph optin[\"You configure separately\"]\n    BC[babel-plugin-react-compiler]\n    FW[Next / Vite / custom Babel]\n  end\n  SRC[Your .tsx source] --> FW --> BC --> OUT[Compiled JS]\n  OUT --> R\n```\n\n- **Runtime only** → normal React 19 behavior, no compiler optimizations.\n- **Runtime + compiler in build** → fewer hand-written `useMemo` / `useCallback` / `memo` in many apps.\n\n## Quick checks\n\n- No `babel-plugin-react-compiler` (or framework flag) in devDependencies/config → compiler is **off**.\n- React DevTools may show a “Memoized by React Compiler” style badge when compiled builds are running.\n\nIf you say whether you’re on Next, Vite, or plain Webpack/Babel, the exact enable path is usually one config block plus the devDependency above."
+  },
+  {
+    "cell": "grok-build-lb-a1/baseline/L14_r5",
+    "task": "L14",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Conditional references to getSwiftMessage identify old calls to migrate.",
+    "answer": "Searching the repo for mail tests and Laravel 9 message accessor changes.\n\n\nAfter Laravel 9 switches from **Swift Mailer** to **Symfony Mailer**, tests that peek at the raw message should use **`getSymfonyMessage()`** instead of **`getSwiftMessage()`**.\n\nThat matches the Laravel 9 upgrade notes in this repo: Symfony Mailer sits behind the same Mailable API, but the underlying type is Symfony’s email object, so the old Swift accessor no longer applies. Typical pattern:\n\n```php\nMail::assertSent(WelcomeMail::class, function ($mail) {\n    $message = $mail->getSymfonyMessage();\n    // assert on $message (subject, headers, body, etc.)\n    return true;\n});\n```\n\nIf anything still calls `getSwiftMessage()`, you’ll usually see missing-method errors or assertions against the wrong API until you swap to `getSymfonyMessage()`."
+  }
+]
