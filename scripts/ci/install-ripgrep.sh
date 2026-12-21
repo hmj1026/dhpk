@@ -8,7 +8,8 @@ set -euo pipefail
 # (actions/runner-images#15501): "apt-get update" succeeds but ripgrep is not in
 # the index, so repeating the same commands does not help there. In that case
 # the script prints the apt source state, adds one fallback source and tries
-# again. Any other apt failure repeats the whole update-and-install attempt.
+# again. If a third-party source breaks the update but ripgrep is indexed,
+# warn and try installing immediately without adding a fallback source.
 #
 # Environment:
 #   INSTALL_RIPGREP_WAIT_SECONDS  wait between attempts (default 10; tests use 0)
@@ -57,21 +58,29 @@ if command -v rg > /dev/null 2>&1; then
   exit 0
 fi
 
-last_failed=""
 fallback_tried=false
 attempt=1
 while [ "$attempt" -le "$max_attempts" ]; do
+  last_failed=""
+  update_ok=true
   if ! sudo apt-get update; then
-    last_failed="sudo apt-get update"
-  elif ! sudo apt-get install -y ripgrep; then
+    update_ok=false
+    if apt-cache show ripgrep > /dev/null 2>&1; then
+      echo "::warning::sudo apt-get update failed; trying ripgrep from the existing package index"
+    else
+      last_failed="sudo apt-get update"
+    fi
+  fi
+  if [ -z "$last_failed" ]; then
+    if sudo apt-get install -y ripgrep; then
+      exit 0
+    fi
     last_failed="sudo apt-get install -y ripgrep"
-  else
-    exit 0
   fi
   echo "ripgrep install attempt $attempt of $max_attempts failed: $last_failed" >&2
 
   if [ "$fallback_tried" = false ] \
-    && [ "$last_failed" = "sudo apt-get install -y ripgrep" ] \
+    && [ "$update_ok" = true ] \
     && ! apt-cache show ripgrep > /dev/null 2>&1; then
     fallback_tried=true
     echo "ripgrep is not in the apt package index after a successful update: no Ubuntu archive source is in use on this runner" >&2

@@ -19,6 +19,7 @@ const SUDO_STUB = '#!/usr/bin/env bash\nexec "$@"\n';
 const ARCHIVE_UNAVAILABLE = `archive_unavailable() {
   case "\${STUB_ARCHIVE:-present}" in
     dead) return 0 ;;
+    cold) read -r updates < "$STUB_DIR/count-update"; [ "$updates" -le "$FAIL_UPDATE_TIMES" ] ;;
     missing) [ -s "$STUB_FALLBACK" ] && return 1 || return 0 ;;
     *) return 1 ;;
   esac
@@ -125,7 +126,7 @@ test('install fails twice then succeeds: exits 0 after three attempts', () => {
 });
 
 test('index update fails once then succeeds: retries and exits 0', () => {
-  const r = runScript({ failUpdate: 1 });
+  const r = runScript({ failUpdate: 1, archive: 'cold' });
   assert.strictEqual(r.status, 0, r.output);
   assert.strictEqual(count(r, 'apt-get update'), 2);
   assert.strictEqual(count(r, 'apt-get install -y ripgrep'), 1);
@@ -174,10 +175,28 @@ test('no codename in os-release: no fallback source and the script fails', () =>
   assert.strictEqual(count(r, 'apt-get update'), 3);
 });
 
-test('an update failure does not trigger the fallback', () => {
+test('failed update with indexed ripgrep warns and installs immediately', () => {
   const r = runScript({ failUpdate: 99 });
+  assert.strictEqual(r.status, 0, r.output);
+  assert.deepStrictEqual(r.calls, ['apt-get update', 'apt-cache show ripgrep', 'apt-get install -y ripgrep']);
+  assert.match(r.output, /::warning::.*apt-get update failed/);
+  assert.strictEqual(r.fallbackContent, null);
+});
+
+test('failed install after failed update names the install command', () => {
+  const r = runScript({ failUpdate: 99, failInstall: 99 });
   assert.notStrictEqual(r.status, 0);
-  assert.strictEqual(count(r, 'apt-cache show ripgrep'), 0);
+  assert.match(r.output, /last failing command: sudo apt-get install -y ripgrep/);
+  assert.strictEqual(count(r, 'apt-cache show ripgrep'), 3);
+  assert.strictEqual(r.fallbackContent, null);
+});
+
+test('an update failure does not trigger the fallback', () => {
+  const r = runScript({ failUpdate: 99, archive: 'dead' });
+  assert.notStrictEqual(r.status, 0);
+  assert.strictEqual(count(r, 'apt-get update'), 3);
+  assert.strictEqual(count(r, 'apt-cache show ripgrep'), 3);
+  assert.strictEqual(count(r, 'apt-get install -y ripgrep'), 0);
   assert.strictEqual(r.fallbackContent, null);
 });
 
