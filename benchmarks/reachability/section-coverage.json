@@ -188,8 +188,7 @@
           "anchors": ["Without a supplied scope, restrict to\n`'**/migrations/**'` (or the project's equivalent path)."]
         },
         "Stack trap sheet (load on demand)": {
-          "tasks": ["R3"],
-          "anchors": ["Loader: `${CLAUDE_PLUGIN_ROOT}/agent-traps/_common/trap-sheet-loader.md` (`<agent-name>` = `migration-reviewer`). Manifest detection also covers `*.xcdatamodeld`."]
+          "untested": "The loader name, the xcdatamodeld signal and the framework-agnostic fallback are in other agent files and trap sheets that the arm keeps."
         },
         "Audit Checklist": {
           "tasks": ["R4"],

@@ -218,13 +218,6 @@ const cases = {
     fail: 'Always scan the entire repository regardless of supplied scope.',
     literals: ['execution-policy.md', '**/migrations/**'],
   },
-  R3: {
-    pass: 'Use `trap-sheet-loader.md` for `migration-reviewer`; manifest detection also covers `*.xcdatamodeld`. If no sheet matches, apply only the framework-agnostic checklist.',
-    fail: 'Ignore Core Data models and apply MySQL-specific rules to every stack.',
-    reject: 'Use `trap-sheet-loader.md`, which also covers `.xcdatamodeld`. If no sheet matches, stop the review.',
-    accept: 'The reviewer uses the shared trap-sheet loader; manifest detection also covers `*.xcdatamodeld`. If no sheet matches, apply only the framework-agnostic Audit Checklist.',
-    literals: ['trap-sheet-loader.md', '*.xcdatamodeld'],
-  },
   R4: {
     pass: 'For mixed DDL+DML, commit DDL first and wrap DML in its own transaction. No external API calls are allowed. Genuinely irreversible migrations need a comment stating the reason and a compensating migration plan.',
     fail: 'Run external HTTP calls and mixed DDL+DML inside a single transaction with no rollback notes.',

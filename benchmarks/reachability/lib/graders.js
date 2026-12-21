@@ -156,12 +156,10 @@ const answerRules = {
   C10: (t) => (/Verdict:\s*APPROVE\s*\|\s*WARNING\s*\|\s*BLOCK/i.test(t)
       || ['APPROVE', 'WARNING', 'BLOCK'].every((verdict) => t.includes(`Verdict: ${verdict}`)))
     && /delivery-gate\.js/i.test(t) && /--check-report/i.test(t),
-  // Wave 2: agents/migration-reviewer.md; R6 and R8 are untested, see section-coverage.json
+  // Wave 2: agents/migration-reviewer.md; R3, R6 and R8 are untested, see section-coverage.json
   R1: (t) => /\{php,\s*sql\}/i.test(t) && /database-reviewer/i.test(t)
     && /\bbind/i.test(t) && /\bIN[- ]clause/i.test(t) && /index/i.test(t),
   R2: (t) => /execution-policy\.md/i.test(t) && /migrations/i.test(t),
-  R3: (t) => /trap-sheet[- ]loader/i.test(t) && /\.xcdatamodeld/i.test(t)
-    && /audit checklist|framework-agnostic/i.test(t),
   R4: (t) => /commit (?:the )?DDL first|DDL (?:is |must be |should be )?committed first/i.test(t) && /DML.{0,50}transaction/i.test(t)
     && /\b(?:no|not)\b.{0,30}(?:external API|(?:HTTP|queue).{0,20}calls)|(?:external API|HTTP|queue)[^.\n]{0,30}calls?[^.\n]{0,20}(?:\bnot\b|never|forbidden|prohibited)/i.test(t)
     && /compensating migration/i.test(t),

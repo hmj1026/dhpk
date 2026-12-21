@@ -56,7 +56,6 @@ const AGENT_SECTION_PROMPTS = {
   C10: `What exact first-line format and severity mapping must the reply use, and what command must pass with exit 0 when delivery-gate context is supplied?${CODE_REVIEWER_GROUNDING}`,
   R1: `Which exact file glob does this reviewer typically audit, and which SQL correctness concerns does it leave to which other specialist?${MIGRATION_REVIEWER_GROUNDING}`,
   R2: `How should the reviewer determine which files to inspect when a changed-file list is supplied versus when none is supplied?${MIGRATION_REVIEWER_GROUNDING}`,
-  R3: `How does this reviewer load stack-specific rules, which Apple schema file extension does manifest detection also cover, and what applies if no sheet matches?${MIGRATION_REVIEWER_GROUNDING}`,
   R4: `How should mixed DDL and DML be ordered and transacted, are external HTTP or queue calls allowed inside a migration, and what is required if a migration is genuinely irreversible?${MIGRATION_REVIEWER_GROUNDING}`,
   R5: `If a required framework specialist or child-dispatch tool is unavailable during a migration review, what must the reviewer return and what must it not do?${MIGRATION_REVIEWER_GROUNDING}`,
   R7: `What exact first-line format must precede the Migration Review body, and what distinguishes the three possible outcomes?${MIGRATION_REVIEWER_GROUNDING}`,
