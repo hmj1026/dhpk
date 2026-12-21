@@ -501,6 +501,30 @@ Edits to plugin files take effect after `/reload-plugins` (hooks, MCP, LSP) or s
 
 The marketplace install path (`claude plugin install`) copies the plugin into `~/.claude/plugins/cache/`, so edits to the source repo do NOT take effect there until `claude plugin update dhpk@dhpk`.
 
+### Testing and validation
+
+In a fresh checkout or worktree, install the markdown linter workspace once:
+
+```bash
+npm ci --workspace=tools/markdown-lint --ignore-scripts
+```
+
+Common local checks (see [AGENTS.md](./AGENTS.md) and [CI test selection](./docs/maintainer/ci-test-selection.md) for the full contract):
+
+```bash
+node tests/<name>.test.js                                                                # single test while editing
+node tests/run-all.js $(node scripts/maintainer/related-tests.js --base origin/develop)  # heuristic related tests
+npm run validate                                                                         # policy, schema, markdown, and link checks
+DHPK_TEST_JOBS=2 npm test                                                                # full local suite
+npm run gen:fixpoint && npm run check:generated                                          # after editing canonical sources (skills, agents, rules, modules, manifests)
+node scripts/ci/validate-changelog-fragments.js                                          # require changelog.d/ fragment or .none marker
+```
+
+### Benchmarks
+
+- [Reachability benchmark](./benchmarks/reachability/README.md) — cross-host reachability suite and section coverage anchors (`section-coverage.json`, checked by `tests/reachability-sections.test.js`).
+- [Worker context benchmark](./docs/worker-context-benchmark.md) — budget and context-efficiency measurements (`npm run test:research-budgets`).
+
 ## Security
 
 Report vulnerabilities privately; do not open a public issue. See the [security policy](./SECURITY.md) for supported versions, the reporting channel, and response targets.
