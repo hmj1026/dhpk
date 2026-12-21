@@ -110,7 +110,8 @@ binary and the runtime read-only. Preflight unpacks the roughly 386 MB runtime o
 Claude and Cursor hooks, cross-session memory and automatic updates to keep other activity from influencing the cell.
 Grok runs with `--disable-web-search --disallowed-tools use_tool,search_tool`, and preflight requires both flags. A cell whose web fetch,
 search, URL reader or connector call names `hmj1026/dhpk` is recorded with `upstreamRead: true` and does not pass; `report.json` and
-`report.md` count those cells per arm.
+`report.md` count those cells per arm. A channel call that did not fail and recorded no target (empty input, as Grok `web_fetch`
+does) is marked too, because its target is unknown; a failed call with an empty input is not.
 Live runs require `--max-cells` and reject plans above it before starting any cell.
 
 Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes (infrastructure-failed cells are

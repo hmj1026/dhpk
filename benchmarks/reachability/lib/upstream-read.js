@@ -2,6 +2,9 @@
 
 // Detects a cell that read the upstream repository through a channel the sandbox network (and its hosts file) does not
 // cover: web fetch, web search, URL reader and connector tools. Shell calls are not marked: the hosts file blocks them.
+// A channel call is marked when its input or output names the repository, and also when it did not fail and its recorded
+// input carries no target (empty string or an empty JSON object): the target is unknown, so the check fails closed. A failed
+// call with an empty input, and a call with a recorded non-upstream target, are not marked.
 // Transcript text is only matched, never executed.
 const CHANNEL_NAMES = new Set([
   'web_fetch', 'web_search', 'use_tool', 'read_url_content', 'search_web', 'call_mcp_tool', 'open_browser_url',
@@ -22,8 +25,19 @@ function namesUpstream(text) {
   return SLUG.test(value) || (OWNER_FIELD.test(value) && REPO_FIELD.test(value));
 }
 
+function hasNoTarget(input) {
+  const text = String(input ?? '').trim();
+  if (!text) return true;
+  try {
+    const parsed = JSON.parse(text);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).length === 0;
+  } catch { return false; }
+}
+
+const readsRepo = (call) => namesUpstream(call.input) || namesUpstream(call.output) || (!call.isError && hasNoTarget(call.input));
+
 function readsUpstream(trace) {
-  return (trace?.calls || []).some((call) => isChannel(call.name) && (namesUpstream(call.input) || namesUpstream(call.output)));
+  return (trace?.calls || []).some((call) => isChannel(call.name) && readsRepo(call));
 }
 
 module.exports = { readsUpstream, namesUpstream };

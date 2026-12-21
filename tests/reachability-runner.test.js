@@ -663,6 +663,16 @@ test('upstream read: web fetch, search, URL reader and connector calls that name
   for (const c of marked) assert.strictEqual(readsUpstream({ calls: [c] }), true, c.name);
 });
 
+test('upstream read: a channel call that did not fail and recorded no target is marked, because its target is unknown', () => {
+  for (const input of ['{}', '', '  ', { }]) {
+    assert.strictEqual(readsUpstream({ calls: [call('web_fetch', input, '{"success":[{"text":"content"}]}')] }), true, JSON.stringify(input));
+  }
+  assert.strictEqual(readsUpstream({ calls: [call('use_tool', '{}', 'ok')] }), true);
+  assert.strictEqual(readsUpstream({ calls: [{ ...call('web_fetch', '{}', 'content'), isError: true }] }), false);
+  assert.strictEqual(readsUpstream({ calls: [call('web_fetch', { url: 'https://example.com' }, 'content')] }), false);
+  assert.strictEqual(readsUpstream({ calls: [call('Bash', '{}', 'content'), call('Read', '', 'x')] }), false);
+});
+
 test('upstream read: absent calls, local reads, greps, shell calls and other repositories are not marked', () => {
   assert.strictEqual(readsUpstream({ calls: [] }), false);
   assert.strictEqual(readsUpstream({}), false);
@@ -672,7 +682,10 @@ test('upstream read: absent calls, local reads, greps, shell calls and other rep
     call('Grep', { pattern: 'dhpk' }, 'x'),
     call('Bash', { command: 'curl https://github.com/hmj1026/dhpk' }, 'blocked'),
     call('WebFetch', { url: 'https://example.com/docs' }, 'about nothing'),
-    call('web_fetch', {}, 'https://github.com/someone/other'),
+    call('web_fetch', { url: 'https://github.com/someone/other' }, 'https://github.com/someone/other'),
+    call('WebFetch', { url: 'https://example.com' }, 'ok'),
+    { ...call('web_fetch', '{}', 'error'), isError: true },
+    { ...call('web_fetch', '', 'error'), isError: true },
     call('WebFetch', { url: 'https://github.com/hmj1026/dhpk-other' }),
     call('WebFetch', { url: 'https://github.com/hmj1026/dhpk.wiki2' }),
     call('WebFetch', { url: 'https://github.com/hmj1026/dhpk.gitops' }),
