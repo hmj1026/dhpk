@@ -6,6 +6,8 @@
 
 const { PLAN_VERDICTS, shellWord, uniqueRemediation } = require('./plan-boundary-envelope');
 
+const { projectIsSource } = require('./host-observation');
+
 const CONSUMER_VERIFY_SCHEMA = 'dhpk.consumer-verify.v1';
 const PROJECT_SURFACES = Object.freeze(['claude', 'codex-sync', 'agent-plugin', 'cursor']);
 const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
@@ -154,12 +156,20 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
   const expectedNotices = [];
   const pendingConsumerActions = [];
   const exemptCodes = new Set();
+  const { source, projectRoot } = statusReport;
+  const canonical = typeof source?.version === 'string' && source.version.trim().length > 0
+    && projectIsSource(projectRoot, source.root);
 
   for (const diagnostic of statusReport.diagnostics || []) {
     const finding = toFinding(diagnostic);
     if (finding.severity === 'drift' && finding.surface === 'claude'
       && finding.code === 'VERSION_DRIFT' && finding.driftKind === 'REGISTRY_BEHIND_FOLDER') {
       pendingConsumerActions.push(finding);
+      exemptCodes.add(finding.code);
+    } else if (canonical && finding.severity === 'drift' && finding.scope === 'project'
+      && ['codex-sync', 'cursor'].includes(finding.surface)
+      && ['SURFACE_STALE', 'VERSION_DRIFT'].includes(finding.code)) {
+      expectedNotices.push({ ...finding, expectedReason: 'CANONICAL_CHECKOUT' });
       exemptCodes.add(finding.code);
     } else if (UPGRADE_DIAGNOSTIC_CODES.has(diagnostic.code)) {
       upgradeRequired.push(finding);
@@ -269,7 +279,7 @@ function formatConsumerVerifyReport(report) {
   }
   if (expectedNotices.length > 0) {
     lines.push(`expectedNotices (${expectedNotices.length}):`);
-    for (const item of expectedNotices) lines.push(`  [${item.code}] (${item.surface}) ${item.message}`);
+    for (const item of expectedNotices) lines.push(`  [${item.code}]${item.expectedReason ? ` [${item.expectedReason}]` : ''} (${item.surface}) ${item.message}`);
   }
   if (report.upgradePlan) {
     const { verdict, steps, blockers } = report.upgradePlan;

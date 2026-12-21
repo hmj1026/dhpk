@@ -436,6 +436,11 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   `verify` 會將 `REGISTRY_BEHIND_FOLDER` 列入 `pendingConsumerActions`。
   只有此項時回傳 `0`。`STALE_CACHE` 仍回傳 `1`。兩者都需手動執行
   `/plugin marketplace update dhpk`。`status --strict` 仍回報漂移。
+- 專案同步會在 `affectedPaths` 列出過期項目，訊息也會列出缺少的路徑。
+  未知設定檔會以 `UNKNOWN_RECEIPT_PROFILE` 判定失敗。
+  在版本已知的 dhpk 原始碼目錄，`verify` 會將 `codex-sync` 和 `cursor` 專案層的
+  `SURFACE_STALE` 和 `VERSION_DRIFT` 列為 `CANONICAL_CHECKOUT` 通知。
+  其他專案仍會失敗。`status --strict` 仍回報漂移。`verify --upgrade-plan` 保留更新步驟。
 - **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。加上 `--strict`
   時，無診斷且為 `CURRENT`/`ABSENT` 回傳 `0`；存在漂移診斷（`VERSION_DRIFT`、
   `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、`SURFACE_STALE`、

@@ -282,6 +282,7 @@ const REMEDIATION_BY_CODE = Object.freeze({
   ENABLED_STATE_MISMATCH: docAndVerify('Compare the text and JSON evidence in this report.', DOC_SECTIONS.status),
   UNMET_SKILL_DEPENDENCY: docAndVerify('Review the excluded dependency details in this report.', DOC_SECTIONS.status),
   SURFACE_STALE: staleSurface,
+  UNKNOWN_RECEIPT_PROFILE: inspectFile(DOC_SECTIONS.status),
   COLLISION: collision,
   DUPLICATE_DISCOVERY: duplicateDiscovery,
   BROKEN_LINK: inspectFile(DOC_SECTIONS.status),

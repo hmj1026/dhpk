@@ -1144,13 +1144,28 @@ function inspectProjectHostSyncSurface({
     }
   }
 
-  if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
+  const receiptProfileId = project.receipt && project.receipt.profileId;
+  const hasReceiptProfileId = receiptProfileId !== null && receiptProfileId !== undefined;
+  if (projectInstalled && hasReceiptProfileId && !knownProjectProfile(receiptProfileId, profiles)) {
+    diagnostics.push({
+      surface,
+      scope: 'project',
+      code: 'UNKNOWN_RECEIPT_PROFILE',
+      severity: 'drift',
+      message: `${surface} project receipt names unknown profile ${safeReceiptProfileLabel(receiptProfileId)}`,
+      affectedPaths: [`${hostDir}/.dhpk-installed.json`],
+    });
+  } else if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
+    const missingPaths = projectSyncPlanPaths(planReport, ['missing']);
+    const affectedPaths = projectSyncPlanPaths(planReport, ['missing', 'updates', 'retired']);
+    const missingSummary = missingPaths.length > 0 ? `; missing paths=${missingPaths.join(', ')}` : '';
     diagnostics.push({
       surface,
       scope: 'project',
       code: 'SURFACE_STALE',
       severity: 'drift',
-      message: `${surface} project installation is stale (updates=${(planReport.updates || []).length}, missing=${(planReport.missing || []).length}, retired=${(planReport.retired || []).length})`,
+      message: `${surface} project installation is stale (updates=${(planReport.updates || []).length}, missing=${(planReport.missing || []).length}, retired=${(planReport.retired || []).length}${missingSummary})`,
+      affectedPaths,
     });
   } else if (projectInstalled && installedVersion && sourceVersion && installedVersion !== sourceVersion
     && !diagnostics.some((d) => d.code === 'VERSION_DRIFT' || d.code === 'SURFACE_STALE')) {
@@ -1733,6 +1748,34 @@ function inventorySkillNames(inventory) {
     if (typeof skill.id === 'string') names.add(skill.id);
   }
   return names;
+}
+
+function projectSyncPlanPaths(planReport, keys) {
+  const paths = [];
+  for (const key of keys) {
+    for (const entry of Array.isArray(planReport?.[key]) ? planReport[key] : []) {
+      const relative = typeof entry === 'string' ? entry : entry && entry.path;
+      if (typeof relative === 'string' && relative.length > 0) paths.push(relative);
+    }
+  }
+  return [...new Set(paths)].sort();
+}
+
+function knownProjectProfile(profileId, profiles) {
+  if (typeof profileId !== 'string') return false;
+  return [profiles?.profiles, profiles?.legacy_profiles].some((group) => (
+    group && typeof group === 'object' && Object.hasOwn(group, profileId)
+  ));
+}
+
+function safeReceiptProfileLabel(profileId) {
+  if (typeof profileId !== 'string') return `<invalid ${typeof profileId}>`;
+  const limit = 100;
+  const shortened = profileId.slice(0, limit);
+  const escaped = JSON.stringify(shortened).replace(/[\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (character) => (
+    `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
+  ));
+  return profileId.length > limit ? `${escaped} (truncated)` : escaped;
 }
 
 function inspectStatus({

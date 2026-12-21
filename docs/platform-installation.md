@@ -512,6 +512,12 @@ never writes `.gitignore`.
   `verify` lists `REGISTRY_BEHIND_FOLDER` under `pendingConsumerActions`.
   This alone exits `0`. `STALE_CACHE` still exits `1`. Both need the manual
   `/plugin marketplace update dhpk` step. `status --strict` still reports drift.
+- Project sync lists stale entries in `affectedPaths` and names missing paths.
+  An unknown profile fails with `UNKNOWN_RECEIPT_PROFILE`.
+  In the dhpk checkout with a known source version, `verify` treats project
+  `SURFACE_STALE` and `VERSION_DRIFT` for `codex-sync` and `cursor` as
+  `CANONICAL_CHECKOUT` notices. Other projects still fail.
+  `status --strict` still flags drift. `verify --upgrade-plan` keeps the updates.
 - **Exit codes**: default runs exit `0` (`64` on invalid arguments such as bare
   `codex`). With `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
