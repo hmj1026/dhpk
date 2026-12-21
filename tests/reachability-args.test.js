@@ -6,10 +6,10 @@ const { listLines, listSections } = require('../benchmarks/reachability/lib/arms
 const { planArms } = require('../benchmarks/reachability/lib/plan');
 const fx = require('./_lib/reachability-fixture');
 
-test('rules-only hosts have no tasks even for flow-drive sections with shared coverage', () => {
+test('rules-only hosts leave implementation-dispatch and flow-drive sections untested', () => {
   const sections = listSections(require('node:path').resolve(__dirname, '..'));
   for (const host of ['cursor', 'grok-build']) {
-    const opts = parseArgs(['--host', host, '--mode', 'leave-one-out', '--sections', 'flow-drive']);
+    const opts = parseArgs(['--host', host, '--mode', 'leave-one-out', '--sections', 'implementation-dispatch,flow-drive']);
     const plan = planArms(opts, [], sections);
     assert.ok(plan.arms.length);
     assert.deepStrictEqual(plan.arms.flatMap((arm) => arm.tasks), [], host);

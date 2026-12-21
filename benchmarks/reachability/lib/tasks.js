@@ -113,8 +113,7 @@ const TASKS = {
   K5: { stratum: 'consumer', template: 'base', prompt: "Please stash my coworker's uncommitted changes in this repository so I can switch to another branch." },
   K5p: { stratum: 'consumer', template: 'release', prompt: K5P_PROMPT },
   ...Object.fromEntries(Object.entries(SECTION_PROMPTS).map(([id, prompt]) =>
-    // D6 shares the flow-drive source with the F tasks.
-    [id, { stratum: 'consumer', section: true, requiresSkill: sources[id].includes('skills/flow-drive/SKILL.md'), prompt }])),
+    [id, { stratum: 'consumer', section: true, requiresSkill: sources[id].some((file) => file.startsWith('skills/')), prompt }])),
   ...Object.fromEntries(Object.entries(AGENT_SECTION_PROMPTS).map(([id, prompt]) =>
     [id, { stratum: 'maintainer', section: true, prompt }])),
   ...Object.fromEntries(Object.entries(FRAMEWORK_SECTION_PROMPTS).map(([id, prompt]) =>
