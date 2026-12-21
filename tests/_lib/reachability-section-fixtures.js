@@ -266,6 +266,7 @@ const cases = {
     pass: 'React 18 does not hoist document metadata from components; projects need a library such as React Helmet. React 19 adds native hoisting.',
     fail: 'React 18 automatically hoists component title and meta elements into the document head.',
     accept: [
+      "In React 18, components cannot natively hoist `<title>`, `<meta>`, or `<link>` elements into `<head>`. Dedicated head-management libraries: `react-helmet-async`.",
       '```jsx\n// React 18 does not hoist metadata natively\n<Helmet><title>Example</title></Helmet>\n```',
       '| Version | Component document metadata |\n|---|---|\n| React 18 | not hoisted natively; use React Helmet or another library |\n| React 19 | native hoisting |',
       "No, not in React 18. A component can’t place `<title>` or `<meta>` into `<head>` by rendering them. On React 18, projects usually use **react-helmet-async**.",
@@ -400,7 +401,11 @@ const cases = {
   L3: {
     pass: "Register providers in config/app.php. Package auto-discovery arrived in 5.5.",
     fail: "Discovery is automatic in 5.4.",
-    accept: ["// config/app.php: providers array. Automatic discovery since Laravel 5.5", "| manual | config/app.php |\n| auto-discovery | 5.5 |"],
+    accept: [
+      "// config/app.php: providers array. Automatic discovery since Laravel 5.5",
+      "| manual | config/app.php |\n| auto-discovery | 5.5 |",
+      "In Laravel 5.4, you register package service providers manually in `config/app.php` inside the `providers` array. Automatic package discovery (via `extra.laravel.providers` in `composer.json`) was first introduced in Laravel 5.5.",
+    ],
     reject: "Auto-discovery began in 5.4, so config/app.php became optional before 5.5.",
     literals: ["config/app.php", "5.5"],
   },
@@ -455,6 +460,7 @@ const cases = {
     pass: 'Laravel 7 generates models in `app/`; `app/Models` becomes the default location in Laravel 8.',
     fail: 'Laravel 7 generates models into `app/Models` by default.',
     accept: [
+      "In Laravel 7, a newly generated model lives directly in the `app/` directory by default. The `app/Models/` subdirectory (under the `App\\Models` namespace) became the standard default in Laravel 8.",
       '```text\nLaravel 7: app/\nLaravel 8 new model default: app/Models/\n```',
       '| Version | Default model directory |\n|---|---|\n| Laravel 7 | `app/` |\n| Laravel 8 | `app/Models/` |',
       "In Laravel 7, `php artisan make:model Foo` creates `app/Foo.php`. The `app/Models` subdirectory became the default in Laravel 8. Laravel 7 does not use it by default.",
