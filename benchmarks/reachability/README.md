@@ -108,7 +108,7 @@ The first `codex` on `PATH` may be an older npm copy; preflight names the requir
 binary and the runtime read-only. Preflight unpacks the roughly 386 MB runtime once per run in a private scratch home.
 `--trust` loads the arm's CLAUDE.md link to AGENTS.md or the consumer's generated Cursor rules. The sandbox disables
 Claude and Cursor hooks, cross-session memory and automatic updates to keep other activity from influencing the cell.
-Grok runs with `--disable-web-search --disallowed-tools use_tool,search_tool`, and preflight requires both flags. A cell whose web fetch,
+Grok runs with `--no-subagents --disable-web-search --tools Shell,Read,Grep,Glob,Write,StrReplace,Delete --disallowed-tools use_tool,search_tool,CallMcpTool,GetMcpTools,FetchMcpResource,XSearch,Execute`, and preflight requires the four flags. A cell whose web fetch,
 search, URL reader or connector call names `hmj1026/dhpk` is recorded with `upstreamRead: true` and does not pass; `report.json` and
 `report.md` count those cells per arm. A channel call that did not fail and recorded no target (empty input, as Grok `web_fetch`
 does) is marked too, because its target is unknown; a failed call with an empty input is not.

@@ -8,7 +8,7 @@
 // Transcript text is only matched, never executed.
 const CHANNEL_NAMES = new Set([
   'web_fetch', 'web_search', 'use_tool', 'read_url_content', 'search_web', 'call_mcp_tool', 'open_browser_url',
-  'WebFetch', 'WebSearch',
+  'WebFetch', 'WebSearch', 'x_search', 'CallMcpTool', 'FetchMcpResource',
   // Codex connector calls and Cursor CLI tool_call keys.
   'mcp_tool_call', 'webFetchToolCall', 'webSearchToolCall', 'fetchToolCall', 'mcpToolCall', 'readMcpResourceToolCall',
 ]);

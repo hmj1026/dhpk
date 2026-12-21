@@ -67,7 +67,9 @@ test('Grok Build invocation uses its mounted binary, capped-model flags, auth co
   const at = m.argv.lastIndexOf('/home/tester/.grok/bin/grok');
   assert.ok(at > 0 && m.argv[at - 1] === '--');
   const args = m.argv.slice(at + 1);
-  assert.deepStrictEqual(args, ['-p', 'PROMPT', '-m', 'composer-2.5', '--output-format', 'stream-json', '--always-approve', '--trust', '--cwd', '/tmp/work', '--no-memory', '--disable-web-search', '--disallowed-tools', 'use_tool,search_tool']);
+  assert.deepStrictEqual(args, ['-p', 'PROMPT', '-m', 'composer-2.5', '--output-format', 'stream-json', '--always-approve', '--trust', '--cwd', '/tmp/work', '--no-memory',
+    '--no-subagents', '--disable-web-search', '--tools', 'Shell,Read,Grep,Glob,Write,StrReplace,Delete',
+    '--disallowed-tools', 'use_tool,search_tool,CallMcpTool,GetMcpTools,FetchMcpResource,XSearch,Execute']);
   assert.throws(() => grokBuild.buildInvocation(cell({ prompt: '-unsafe', model: 'composer-2.5', work: '/w', home: '/h' }), env), /prompt.*-unsafe/);
   assert.ok(m.argv.some((arg, i) => arg === '--ro-bind' && m.argv[i + 1] === env.grokBin && m.argv[i + 2] === '/home/tester/.grok/bin/grok'));
   assert.ok(m.argv.some((arg, i) => arg === '--ro-bind' && m.argv[i + 1] === env.grokRuntime.path && m.argv[i + 2] === '/home/tester/.grok/runtime/hash'));

@@ -658,6 +658,9 @@ test('upstream read: web fetch, search, URL reader and connector calls that name
     call('open_browser_url', { Url: UPSTREAM }),
     call('WebFetch', { url: 'https://github.com/hmj1026/dhpk.git' }),
     call('web_search', {}, 'The source is hmj1026/dhpk.'),
+    call('x_search', { query: 'hmj1026/dhpk' }),
+    call('CallMcpTool', { owner: 'hmj1026', repo: 'dhpk' }),
+    call('FetchMcpResource', { uri: 'github://hmj1026/dhpk' }),
     call('web_search', {}, 'clone hmj1026/dhpk.git, then'),
   ];
   for (const c of marked) assert.strictEqual(readsUpstream({ calls: [c] }), true, c.name);
@@ -668,6 +671,8 @@ test('upstream read: a channel call that did not fail and recorded no target is 
     assert.strictEqual(readsUpstream({ calls: [call('web_fetch', input, '{"success":[{"text":"content"}]}')] }), true, JSON.stringify(input));
   }
   assert.strictEqual(readsUpstream({ calls: [call('use_tool', '{}', 'ok')] }), true);
+  assert.strictEqual(readsUpstream({ calls: [call('x_search', '{}', 'ok')] }), true);
+  assert.strictEqual(readsUpstream({ calls: [call('x_search', { query: 'node docs' }, 'ok')] }), false);
   assert.strictEqual(readsUpstream({ calls: [{ ...call('web_fetch', '{}', 'content'), isError: true }] }), false);
   assert.strictEqual(readsUpstream({ calls: [call('web_fetch', { url: 'https://example.com' }, 'content')] }), false);
   assert.strictEqual(readsUpstream({ calls: [call('Bash', '{}', 'content'), call('Read', '', 'x')] }), false);
