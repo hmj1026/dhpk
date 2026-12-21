@@ -9,8 +9,8 @@
 const CHANNEL_NAMES = new Set([
   'web_fetch', 'web_search', 'use_tool', 'read_url_content', 'search_web', 'call_mcp_tool', 'open_browser_url',
   'WebFetch', 'WebSearch',
-  // Codex connector calls and Cursor CLI tool_call keys (webFetchToolCall, webSearchToolCall, mcpToolCall).
-  'mcp_tool_call', 'webFetchToolCall', 'webSearchToolCall', 'mcpToolCall',
+  // Codex connector calls and Cursor CLI tool_call keys.
+  'mcp_tool_call', 'webFetchToolCall', 'webSearchToolCall', 'fetchToolCall', 'mcpToolCall', 'readMcpResourceToolCall',
 ]);
 const isChannel = (name) => CHANNEL_NAMES.has(name) || String(name).startsWith('mcp__');
 

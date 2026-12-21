@@ -745,6 +745,8 @@ const marksCursor = (kind, args) => readsUpstream(parserHosts.cursor.parseTransc
 test('Cursor parser to detector: web fetch, web search and MCP tool calls are channels', () => {
   assert.strictEqual(marksCursor('webFetchToolCall', { url: 'https://github.com/hmj1026/dhpk' }), true);
   assert.strictEqual(marksCursor('webFetchToolCall', { url: 'https://example.com' }), false);
+  assert.strictEqual(marksCursor('fetchToolCall', { url: 'https://github.com/hmj1026/dhpk' }), true);
+  assert.strictEqual(marksCursor('readMcpResourceToolCall', { uri: 'repo://hmj1026/dhpk/contents/a.md' }), true);
   assert.strictEqual(marksCursor('webSearchToolCall', { searchTerm: 'hmj1026/dhpk' }), true);
   assert.strictEqual(marksCursor('webSearchToolCall', { searchTerm: 'node docs' }), false);
   assert.strictEqual(marksCursor('mcpToolCall', { name: 'get_file', args: { owner: 'hmj1026', repo: 'dhpk' } }), true);
