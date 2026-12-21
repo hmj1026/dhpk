@@ -23,7 +23,7 @@ const either = (...patterns) => new RegExp(patterns.join('|'), 'i');
 
 const SIZE_METRIC = 'bundle[- ]size|First Load JS';
 const REMOVAL = 'removed|dropped|no longer|gone|disappeared|eliminated';
-const LATER_16 = '\\b16\\.(?:[1-9]|0\\.[1-9])';
+const LATER_16 = '(?<!\\bnot (?:a )?(?:later )?(?:(?:patch|release|version) (?:like )?)?)\\b16\\.(?:[1-9]|0\\.[1-9])';
 const nearby = (a, b) => either(
   `(?:${a})(?:(?![.!?]\\s).){0,100}(?:${b})`, `(?:${b})(?:(?![.!?]\\s).){0,100}(?:${a})`,
 );
@@ -55,7 +55,7 @@ const frameworkRules = {
     /\bno\b|\bnot\b|n't\b|opt[- ]?in|separate/i],
   [[/(?:is|comes) (?:part of|bundled (?:in|with)|included in)/i, NEGATED]]),
   X7: facts([/next typegen/i, /typedRoutes/i, /top[- ]level|typedRoutes\s*:\s*true/i, /next\.config/i],
-    [[/experimental\s*:\s*\{|(?:still|is) experimental|(?<!not )under (?:the )?experimental|(?<!not |replace )experimental\.typedRoutes|not (?:a )?top-level|needs? next build|requires? (?:a )?(?:full|next|production) (?:production )?build/i,
+    [[/experimental\s*:\s*\{|(?:still|is) experimental|(?<!not )under (?:the )?experimental|(?<!not |replace |graduated from )experimental\.typedRoutes|not (?:a )?top-level|needs? next build|requires? (?:a )?(?:full|next|production) (?:production )?build/i,
       /no longer|\bwas\b|moved|used to|out of|instead of|15\.[0-4]|earlier|before|previous|older/i]]),
   X8: facts([/next-lint-to-eslint-cli/i, /codemod/i, /ESLint (?:with (?:the )?)?CLI|npx eslint|eslint \.|eslint directly/i]),
   X10: facts([/next upgrade/i, /\b16\.1\b/, /@next\/codemod(?:@[\w.-]+)? upgrade/i],
@@ -66,7 +66,7 @@ const frameworkRules = {
     [/not (?:Next\.js )?16\b(?!\.[1-9])/i, nearby(REMOVAL, LATER_16)]),
   L2: facts([/Input/, /\byes\b|still|Input::get|remains|present|available|supported/i,
     /csrf_field\(|\b_token\b[^>]{0,100}csrf_token\(\)/i, /method_field\(|\b_method\b/i],
-    [/^\W*no\b/i, [/Input\b[^.;\n]{0,40}(?:removed|gone|no longer|not available|dropped)|(?:removed|dropped)[^.;\n]{0,20}Input\b/,
+    [/^\W*no\b/i, [/(?<!not because )Input\b[^.;\n]{0,40}(?:removed|gone|no longer|not available|dropped)|(?:removed|dropped)[^.;\n]{0,20}Input\b/,
       /Laravel 6|\b6\.|later|future|until|\bnot (?:yet )?(?:removed|gone)/i]]),
   L3: facts([/config\/app\.php/i, /discover[^.\n]{0,40}5\.5|5\.5.{0,40}discover/i]),
   L4: facts([/LazyCollection/i, /cursor/i],
@@ -96,8 +96,9 @@ const frameworkRules = {
   L18: facts([/app[\\/]Http[\\/]Middleware/i, /app[\\/]Exceptions\b/i]),
   L19: facts([/withRouting/i, /health/i, /\/up\b/i]),
   L20: facts([/routes\/console\.php|bootstrap\/app\.php/i, /schedule/i]),
-  L21: facts([/(?:Laravel 11|\b11\.x)[\s\S]{0,300}\b(?:resolve|select|identify|verify|check|confirm|determine|establish (?:that|the|which|what|its|whether))\b[^.\n]{0,60}(?:major|version|convention|layout|structure)/i,
-    /before (?:you |applying|using|carrying|reusing)|\bfirst\b|prior to|explicitly/i, /(?:later|next|newer|target|project)[^.\n]{0,20}(?:major|version|release|target)/i],
+  L21: facts([/\b11\.x\b/i,
+    /\b(?:resolve|select|identify|verify|check|confirm|determine|establish (?:that|the|which|what|its|whether))\b[^.\n]{0,60}(?:major|version|convention|layout|structure)/i,
+    /before (?:you |applying|using|carrying|reusing)|\bfirst\b|prior to|explicitly/i, /(?:later|next|newer|future|target|project)[^.\n]{0,20}(?:major|version|release|target)/i],
     [/no version check|automatically applies|remain valid for every/i]),
   L22: facts([/\.version\(\)/i, /mix-manifest\.json/i, /mix\([^)]*\)/i, /hash|cache[- ]bust/i]),
   L23: facts([/browserSync/i, /\bwatch\b/i]),
