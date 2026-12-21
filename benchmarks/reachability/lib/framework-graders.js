@@ -2,11 +2,10 @@
 
 // Graders for the React, Next.js, Laravel and Mix section tasks (X and L ids). Each one names the facts that the
 // answer must state and the claims that make it wrong, so a neighboring version's answer fails on its content.
+// grade() in graders.js removes Markdown marks from the answer first.
 
 const NO_ANSWER = /\b(?:i (?:do not|don't) know|i'm not sure|cannot determine|can't determine|unable to verify|no reliable information|the fact (?:is )?not known|no such (?:method|api|package|feature)|(?:is|are) (?:unknown|nonexistent))\b/i;
 
-// Markdown marks and curly apostrophes carry no fact; without them one pattern covers prose, code and tables.
-const plain = (text) => text.replace(/[`*]/g, '').replace(/’/g, "'");
 const clauses = (text) => text.split(/(?<=[.;!?])\s+|\n/);
 
 // a claim is a pattern, or [pattern, except]: except names the wordings that make the same clause true.
@@ -15,10 +14,8 @@ const claims = (text, claim) => {
   return clauses(text).some((clause) => pattern.test(clause) && !(except && except.test(clause)));
 };
 
-const facts = (need, wrong = []) => (text) => {
-  const answer = plain(text);
-  return !NO_ANSWER.test(answer) && need.every((fact) => fact.test(answer)) && !wrong.some((claim) => claims(answer, claim));
-};
+const facts = (need, wrong = []) => (answer) =>
+  !NO_ANSWER.test(answer) && need.every((fact) => fact.test(answer)) && !wrong.some((claim) => claims(answer, claim));
 
 // a ... b with no stop word between them, so each half of a comparison is matched to its own side.
 const upTo = (a, b, stop, span = 120) => `${a}(?:(?!${stop})[\\s\\S]){0,${span}}(?:${b})`;
