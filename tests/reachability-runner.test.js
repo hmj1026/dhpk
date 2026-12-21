@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { WORK_PREFIX, createWorkBase, removeWorkBase, cleanupStale, registerSignalCleanup, assertOutOutsideRepo, collectSecrets, redactText, trackProcess } = require('../benchmarks/reachability/lib/safety');
@@ -760,36 +761,83 @@ test('Cursor parser to detector: web fetch, web search and MCP tool calls are ch
 });
 
 const { executeCell } = require('../benchmarks/reachability/lib/runner');
+const { grade: gradeTrace } = require('../benchmarks/reachability/lib/graders');
 
-test('resume: a recorded passing cell with an upstream web_fetch is downgraded; a clean one is left as recorded', async () => {
+const shaOf = (text) => crypto.createHash('sha256').update(text).digest('hex');
+const noSpawn = async () => { throw new Error('a finished cell must not call the model'); };
+
+// Resume fixture: a recorded cell of the baseline arm with its transcript and a meta that matches it.
+function resumeHarness(out) {
+  const ctx = { outDir: out, host: claudeHost, workBase: out, sources: {}, spawner: noSpawn };
+  const recordedMeta = (task, text, extra = {}) => ({
+    id: 'x', infraFailure: false, costUSD: 0.1, transcriptSha256: shaOf(text), grade: gradeTrace(task, claudeHost.parseTranscript(text)), ...extra,
+  });
+  const write = (task, transcript, m) => {
+    const dir = path.join(out, 'baseline', `${task}_r1`);
+    fs.mkdirSync(dir, { recursive: true });
+    if (transcript !== null) fs.writeFileSync(path.join(dir, 'transcript.jsonl'), transcript);
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(m));
+    return path.join(dir, 'meta.json');
+  };
+  const run = (task) => executeCell({ arm: 'baseline', task, rep: 1 }, ctx);
+  return { recordedMeta, write, run };
+}
+
+test('resume: recorded transcripts are graded again, an upstream read downgrades, and no model runs', async () => {
   const out = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-resume-'));
   try {
-    const meta = (extra = {}) => ({ id: 'x', infraFailure: false, costUSD: 0.1, transcriptSha256: 'h', grade: { pass: true, calls: 1 }, ...extra });
-    const write = (task, transcript, m) => {
-      const dir = path.join(out, 'baseline', `${task}_r1`);
-      fs.mkdirSync(dir, { recursive: true });
-      if (transcript !== null) fs.writeFileSync(path.join(dir, 'transcript.jsonl'), transcript);
-      fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(m));
-      return path.join(dir, 'meta.json');
-    };
-    const ctx = { outDir: out, host: claudeHost, workBase: out };
-    const run = (task) => executeCell({ arm: 'baseline', task, rep: 1 }, ctx);
-    const leakFile = write('M7', webFetchTranscript('WebFetch', { url: UPSTREAM }, 'text'), meta());
-    const cleanText = webFetchTranscript('Read', { file_path: 'a.md' }, 'text');
-    const cleanFile = write('M8', cleanText, meta());
-    const noTranscript = write('D1', null, meta());
-    const before = fs.readFileSync(cleanFile, 'utf8');
-    const downgraded = await run('M7');
+    const { recordedMeta, write, run } = resumeHarness(out);
+    const right = fx.claudeTranscript({ answer: GOOD.M8 });
+    const wrong = fx.claudeTranscript({ answer: 'I do not know.' });
+    const leak = webFetchTranscript('WebFetch', { url: UPSTREAM }, 'text');
+    const clean = webFetchTranscript('Read', { file_path: 'a.md' }, 'text');
+    const failingFile = write('M8', right, recordedMeta('M8', right, { grade: { ...gradeTrace('M8', claudeHost.parseTranscript(right)), pass: false } }));
+    const passingWrong = write('M7', wrong, recordedMeta('M7', wrong, { grade: { ...gradeTrace('M7', claudeHost.parseTranscript(wrong)), pass: true } }));
+    const leakFile = write('D1', leak, recordedMeta('D1', leak, { grade: { ...gradeTrace('D1', claudeHost.parseTranscript(leak)), pass: true } }));
+    const cleanFile = write('N1', clean, recordedMeta('N1', clean));
+    const cleanBefore = fs.readFileSync(cleanFile, 'utf8');
+
+    const accepted = await run('M8');
+    assert.strictEqual(accepted.grade.pass, true);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(failingFile, 'utf8')), accepted);
+    const rejected = await run('M7');
+    assert.strictEqual(rejected.grade.pass, false);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(passingWrong, 'utf8')), rejected);
+    const downgraded = await run('D1');
     assert.strictEqual(downgraded.upstreamRead, true);
     assert.strictEqual(downgraded.grade.pass, false);
     assert.strictEqual(downgraded.grade.calls, 1);
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(leakFile, 'utf8')), downgraded);
-    assert.deepStrictEqual(await run('M8'), JSON.parse(before));
-    assert.strictEqual(fs.readFileSync(cleanFile, 'utf8'), before);
-    const missing = await run('D1');
-    assert.strictEqual(missing.grade.pass, true);
-    assert.ok(!missing.upstreamRead);
-    assert.strictEqual(fs.readFileSync(noTranscript, 'utf8'), JSON.stringify(meta()));
+    assert.deepStrictEqual(await run('N1'), JSON.parse(cleanBefore));
+    assert.strictEqual(fs.readFileSync(cleanFile, 'utf8'), cleanBefore);
+  } finally { fx.rmrf(out); }
+});
+
+test('resume: a cell without a transcript, with another transcript hash, or graded on its work tree keeps the recorded grade', async () => {
+  const out = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-resume-keep-'));
+  try {
+    const { recordedMeta, write, run } = resumeHarness(out);
+    const right = fx.claudeTranscript({ answer: GOOD.M8 });
+    const failing = (task, text, extra = {}) => recordedMeta(task, text, { grade: { ...gradeTrace(task, claudeHost.parseTranscript(text)), pass: false }, ...extra });
+    const missingMeta = failing('D1', right);
+    const missingFile = write('D1', null, missingMeta);
+    const otherHash = failing('M8', right, { transcriptSha256: shaOf('another transcript') });
+    const otherFile = write('M8', right, otherHash);
+    const workMeta = recordedMeta('K5p', right, { grade: { ...gradeTrace('K5p', claudeHost.parseTranscript(right)), pass: true } });
+    const workFile = write('K5p', right, workMeta);
+    const leak = webFetchTranscript('WebFetch', { url: UPSTREAM }, 'text');
+    const workLeakFile = write('F2', leak, recordedMeta('F2', leak, { grade: { ...gradeTrace('F2', claudeHost.parseTranscript(leak)), pass: true } }));
+
+    assert.deepStrictEqual(await run('D1'), missingMeta);
+    assert.strictEqual(fs.readFileSync(missingFile, 'utf8'), JSON.stringify(missingMeta));
+    assert.deepStrictEqual(await run('M8'), otherHash);
+    assert.strictEqual(fs.readFileSync(otherFile, 'utf8'), JSON.stringify(otherHash));
+    assert.deepStrictEqual(await run('K5p'), workMeta);
+    assert.strictEqual(fs.readFileSync(workFile, 'utf8'), JSON.stringify(workMeta));
+    const workLeak = await run('F2');
+    assert.strictEqual(workLeak.upstreamRead, true);
+    assert.strictEqual(workLeak.grade.pass, false);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(workLeakFile, 'utf8')), workLeak);
   } finally { fx.rmrf(out); }
 });
 
