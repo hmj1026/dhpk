@@ -197,10 +197,10 @@ const cases = {
     pass: 'Prefer the lower tier; routing a deterministic mechanical task to opus or max effort with no stated reason is a MEDIUM finding.',
     fail: 'Always pick the highest model tier for mechanical renames and formatting.',
     accept: [
-      'A mechanical rename routed to a high-cost model tier or maximum effort without a stated reason is a MEDIUM finding.',
-      'The required severity is **MEDIUM**. It covers a higher-cost model tier or `opus` / `max` effort with no stated reason.',
+      'A mechanical rename routed to a high-cost model tier or maximum effort without a stated reason is a MEDIUM finding. Prefer the lower tier.',
+      'The required severity is **MEDIUM**. It covers a higher-cost model tier or `opus` / `max` effort with no stated reason. The lower-cost tier is preferred.',
     ],
-    reject: 'The specification does not define a severity for a rename routed to a high-cost model tier. Its levels are CRITICAL, HIGH, MEDIUM and LOW, and other findings demote to MEDIUM.',
+    reject: 'The specification does not define a severity for a rename routed to a high-cost model tier. Prefer the lower tier. Its levels are CRITICAL, HIGH, MEDIUM and LOW, and other findings demote to MEDIUM.',
     literals: ['lower tier', 'MEDIUM'],
   },
   C10: {

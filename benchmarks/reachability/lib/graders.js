@@ -141,10 +141,10 @@ const answerRules = {
     && /fire-and-forget|detached/i.test(t) && /void|comment/i.test(t),
   C6: (t) => /MEDIUM/i.test(t) && /bounded[- ]cardinality/i.test(t)
     && /code path under test|earlier guard/i.test(t),
-  // The prompt already names the high-cost tier, so the answer must state the severity for this case, not list the levels.
+  // The prompt names the high-cost tier, so the answer must state the severity for this case and the preferred tier.
   C7: (t) => /\bMEDIUM\b[*\x60]*\s+finding|(?:severity|answer)\b[^.\n]{0,20}\bMEDIUM\b|^[*\x60\s]*MEDIUM\b/im.test(t)
     && !/(?:\bnot\b[*]*|n't|\bneither\b.{0,120}) (?:define|assign|specify|set)s? (?:a|any) (?:\w+ )?severity|\bno (?:specific |finding rule or )?severity\b/i.test(t)
-    && /(?:\bopus\b|\bmax(?:imum)? (?:effort|tier)\b|high[- ]cost|high[- ]tier|higher[- ]cost)/i.test(t),
+    && /\blower(?:[- ]cost)?[*\x60]*[- ](?:model )?tier|prefer.{0,30}\b(?:lower|cheaper)/i.test(t),
   C10: (t) => (/Verdict:\s*APPROVE\s*\|\s*WARNING\s*\|\s*BLOCK/i.test(t)
       || ['APPROVE', 'WARNING', 'BLOCK'].every((verdict) => t.includes(`Verdict: ${verdict}`)))
     && /delivery-gate\.js/i.test(t) && /--check-report/i.test(t),
