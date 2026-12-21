@@ -35,7 +35,7 @@ function buildCanary(host, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
 function selectProbeHosts(statusReport) {
   const configured = Object.entries(HOST_BY_SURFACE).filter(([surface]) => {
     const report = statusReport.surfaces?.[surface];
-    return report && report.state !== 'ABSENT';
+    return report && report.state !== 'ABSENT' && report.state !== 'UNAVAILABLE';
   });
   const byHost = Map.groupBy(configured, ([, host]) => host);
   return Array.from(byHost, ([host, entries]) => ({ host, surfaces: entries.map(([surface]) => surface) }));

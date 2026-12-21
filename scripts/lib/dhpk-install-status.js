@@ -1393,7 +1393,8 @@ function inspectCodexNativeSurface({
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
-  const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : 'ABSENT'));
+  const uninstalledState = cliStatus === 'PROBE_TIMEOUT' ? 'UNAVAILABLE' : 'ABSENT';
+  const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : uninstalledState));
 
   return {
     surface: 'codex-native',
@@ -1798,13 +1799,15 @@ function inspectStatus({
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
   const duplicateDiagnostics = diagnostics.filter((d) => d.code === 'DUPLICATE_DISCOVERY');
 
+  const surfaceReports = Object.values(surfaces);
   const counts = {
     surfaces: selectedSurfaces.length,
-    installed: Object.values(surfaces).filter((s) => s.installed).length,
-    current: Object.values(surfaces).filter((s) => s.state === 'CURRENT').length,
-    stale: Object.values(surfaces).filter((s) => s.state === 'STALE' || s.state === 'DRIFT').length,
-    absent: Object.values(surfaces).filter((s) => s.state === 'ABSENT').length,
-    blocked: Object.values(surfaces).filter((s) => s.state === 'BLOCKED').length,
+    installed: surfaceReports.filter((s) => s.installed).length,
+    current: surfaceReports.filter((s) => s.state === 'CURRENT').length,
+    stale: surfaceReports.filter((s) => s.state === 'STALE' || s.state === 'DRIFT').length,
+    absent: surfaceReports.filter((s) => s.state === 'ABSENT').length,
+    unavailable: surfaceReports.filter((s) => s.state === 'UNAVAILABLE').length,
+    blocked: surfaceReports.filter((s) => s.state === 'BLOCKED').length,
     drift: driftDiagnostics.length,
     duplicates: duplicateDiagnostics.length,
   };

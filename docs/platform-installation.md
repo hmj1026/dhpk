@@ -503,9 +503,10 @@ never writes `.gitignore`.
   milliseconds win. Only plain decimal values up to one hour (3600000 ms) are
   accepted; zero, negative, non-numeric, hex, exponent and larger values fall back
   to the default. A probe that exceeds the budget is reported as the non-blocking
-  `CODEX_PROBE_TIMEOUT` warning (`cli.status: PROBE_TIMEOUT`), not as a blocked
-  `CODEX_PROBE_FAILED`: the surface state comes from the registry and receipts,
-  and `--strict` does not exit `2` because of it.
+  `CODEX_PROBE_TIMEOUT` warning. Registry records still determine the state.
+  Without a record, `codex-native` is `UNAVAILABLE`. It counts toward
+  `summary.counts.unavailable`. Consumer probes skip it. This warning alone
+  leaves both `status --strict` and `verify` at exit `0`.
 - **Exit codes**: default runs exit `0` (`64` on invalid arguments such as bare
   `codex`). With `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
