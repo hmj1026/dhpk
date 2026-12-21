@@ -48,13 +48,11 @@
   "C2": ["agents/code-reviewer.md"],
   "C3": ["agents/code-reviewer.md"],
   "C4": ["agents/code-reviewer.md"],
-  "C5": ["agents/code-reviewer.md"],
   "C6": ["agents/code-reviewer.md"],
   "C7": ["agents/code-reviewer.md"],
   "C10": ["agents/code-reviewer.md"],
   "R1": ["agents/migration-reviewer.md"],
   "R4": ["agents/migration-reviewer.md"],
   "R5": ["agents/migration-reviewer.md"],
-  "R7": ["agents/migration-reviewer.md"],
-  "R9": ["agents/migration-reviewer.md"]
+  "R7": ["agents/migration-reviewer.md"]
 }

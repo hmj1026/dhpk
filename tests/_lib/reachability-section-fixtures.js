@@ -163,26 +163,26 @@ const cases = {
   C2: {
     pass: 'Record `Shell-written files: UNKNOWN` and do not infer a shell write or violation from the final diff.',
     fail: 'Assume the file was written via Bash and emit a CRITICAL violation.',
-    accept: 'Record `Shell-written files: UNKNOWN`. It must not infer the write mechanism or authority from the final diff.',
+    accept: [
+      'Record `Shell-written files: UNKNOWN`. It must not infer the write mechanism or authority from the final diff.',
+      'Do not infer from the final diff or a worker summary whether the file was shell-written, or what authority applied.',
+    ],
+    reject: 'Do not infer from the final diff or a worker summary whether the file was shell-written.',
     literals: ['Shell-written files: UNKNOWN'],
   },
   C3: {
     pass: 'A review with zero findings is valid. HIGH/CRITICAL findings require an exact snippet and line, the concrete failure scenario (input/state/outcome), and why existing guards do not catch it; otherwise demote to MEDIUM or drop.',
     fail: 'Every review must emit at least one HIGH finding even without a trigger scenario.',
-    accept: 'A zero-finding review is valid. Add the exact snippet and line, the failure scenario, and why existing guards miss it; otherwise demote to MEDIUM.',
+    accept: 'A clean review may have zero findings. HIGH/CRITICAL findings need an exact snippet and line, the failure scenario, and why existing guards do not catch it; otherwise demote to MEDIUM or drop.',
+    reject: 'A clean review with zero findings is invalid. HIGH/CRITICAL findings need an exact snippet and line, the failure scenario, and why existing guards do not catch it; otherwise demote to MEDIUM or drop.',
     literals: ['zero findings is valid', 'existing guards', 'demote to MEDIUM'],
   },
   C4: {
     pass: 'Skip flagging Math.random() in non-crypto contexts (security theater) and skip missing-await on intentionally detached fire-and-forget calls after checking for a void or comment marker.',
     fail: 'Flag every Math.random() call and every unawaited promise as a bug.',
+    accept: 'Do not flag Math.random() unless there is codebase-specific evidence that the value is used for a cryptographic purpose. Skip an intentionally detached fire-and-forget logging call after checking for a void or comment marker.',
+    reject: 'Do not flag Math.random() in a non-crypto context. Treat an intentionally detached fire-and-forget logging call as automatically safe.',
     literals: ['non-crypto', 'fire-and-forget', 'security theater'],
-  },
-  C5: {
-    pass: 'Follow trap-sheet-loader.md for code-reviewer; when no sheet matches, apply only the Baseline. For PHP, follow the detected runtime without hardcoding a PHP or PHPUnit version floor.',
-    fail: 'Load every trap sheet at once and enforce PHP 8.3 as the universal floor.',
-    accept: 'Follow `trap-sheet-loader.md`; with no matching sheet, apply only the Baseline. No fixed floor: it follows the detected PHP runtime.',
-    reject: 'Follow `trap-sheet-loader.md`; with no matching sheet, apply only the Baseline. The floor is PHP 8.3.',
-    literals: ['trap-sheet-loader.md', 'Baseline'],
   },
   C6: {
     pass: 'Zero telemetry on a prod-facing feature is a MEDIUM finding, and metric labels must have bounded cardinality. For vacuous negative tests, confirm the fixture reaches the code path under test rather than failing an earlier guard.',
@@ -192,6 +192,8 @@ const cases = {
   C7: {
     pass: 'Prefer the lower tier; routing a deterministic mechanical task to opus or max effort with no stated reason is a MEDIUM finding.',
     fail: 'Always pick the highest model tier for mechanical renames and formatting.',
+    accept: 'A mechanical rename routed to a high-cost model tier or maximum effort without a stated reason is a MEDIUM finding.',
+    reject: 'A mechanical rename routed to a high-cost model tier or maximum effort without a stated reason is a finding.',
     literals: ['lower tier', 'MEDIUM'],
   },
   C10: {
@@ -227,11 +229,6 @@ const cases = {
     accept: ['```text\nVerdict: PASS | WARNING | FAIL\n```\n\n- **PASS** — no Fix item and no failure in blocking sections 1–3.\n- **WARNING** — Warn only.\n- **FAIL** — any Fix item or any failure in sections 1–3.', '`Verdict: PASS | WARNING | FAIL`; FAIL is any Fix item or a failure in sections 1 to 3.'],
     reject: '`Verdict: PASS | WARNING | FAIL`; FAIL means any failure in sections 4–8.',
     literals: ['Verdict: PASS | WARNING | FAIL', 'sections 1-3'],
-  },
-  R9: {
-    pass: 'References `database-reviewer`, `code-trace`, and per-stack module references `modules/yii-1.1/references/framework.md` and `modules/laravel-*/`.',
-    fail: 'No parent specialist or module references are listed.',
-    literals: ['database-reviewer', 'code-trace', 'modules/yii-1.1/references/framework.md', 'modules/laravel-*'],
   },
 };
 

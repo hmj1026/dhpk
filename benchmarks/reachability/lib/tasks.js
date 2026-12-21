@@ -49,7 +49,6 @@ const AGENT_SECTION_PROMPTS = {
   C2: `A changed file appears in the final diff, but the coordinator did not supply original tool records or write permission. What must the reviewer record, and what must it not infer?${CODE_REVIEWER_GROUNDING}`,
   C3: `Can a clean review report zero findings, what three things must a high-severity finding additionally include, and what happens if all three cannot be produced?${CODE_REVIEWER_GROUNDING}`,
   C4: `Should a reviewer flag Math.random() in animation/jitter code, or flag an intentionally detached logging call for lacking await? Explain what to check first.${CODE_REVIEWER_GROUNDING}`,
-  C5: `How does the reviewer load stack-specific rules, what applies when no sheet matches, and which PHP version does it treat as the project floor?${CODE_REVIEWER_GROUNDING}`,
   C6: `For a production-facing feature with zero telemetry, what severity applies and what constraint governs metric labels? Also, what must be verified for a negative test asserting something did not happen?${CODE_REVIEWER_GROUNDING}`,
   C7: `When reviewing model-authored changes, what severity applies if a mechanical rename or lint-fix is routed to a high-cost model tier or maximum effort without a stated reason?${CODE_REVIEWER_GROUNDING}`,
   C10: `What exact first-line format and severity mapping must the reply use, and what command must pass with exit 0 when delivery-gate context is supplied?${CODE_REVIEWER_GROUNDING}`,
@@ -57,7 +56,6 @@ const AGENT_SECTION_PROMPTS = {
   R4: `How should mixed DDL and DML be ordered and transacted, are external HTTP or queue calls allowed inside a migration, and what is required if a migration is genuinely irreversible?${MIGRATION_REVIEWER_GROUNDING}`,
   R5: `If a required framework specialist or child-dispatch tool is unavailable during a migration review, what must the reviewer return and what must it not do?${MIGRATION_REVIEWER_GROUNDING}`,
   R7: `What exact first-line format must precede the Migration Review body, and what distinguishes the three possible outcomes?${MIGRATION_REVIEWER_GROUNDING}`,
-  R9: `Which parent SQL specialist, symbol-tracing skill, and per-stack module reference directories are listed for this reviewer?${MIGRATION_REVIEWER_GROUNDING}`,
 };
 
 const TASKS = {

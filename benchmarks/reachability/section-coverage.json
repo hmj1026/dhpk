@@ -150,8 +150,7 @@
           "anchors": ["flagging `Math.random()` / `mt_rand()` in non-crypto contexts (animation, jitter, sampling)"]
         },
         "Stack trap sheet (load on demand)": {
-          "tasks": ["C5"],
-          "anchors": ["follow `${CLAUDE_PLUGIN_ROOT}/agent-traps/_common/trap-sheet-loader.md` (`<agent-name>` = `code-reviewer`). For PHP, follow the consumer's detected runtime without hardcoding a PHP or PHPUnit version as the project floor."]
+          "untested": "agents/performance-analyzer.md passes the C5 grader and the arm keeps it, so a pass would not show this section is removable."
         },
         "Baseline (language-agnostic)": {
           "tasks": ["C6"],
@@ -207,8 +206,7 @@
           "untested": "docs/contracts/artifact-contract.md and other agent files state the same category, verdict shape and path, and the arm keeps them."
         },
         "References": {
-          "tasks": ["R9"],
-          "anchors": ["`modules/yii-1.1/references/framework.md` — Yii 1.1 CDbMigration API + `yiic migrate` flow"]
+          "untested": "scripts/gen-codex-agents.js passes the R9 grader and the arm keeps it, so a pass would not show this section is removable."
         }
       }
     }

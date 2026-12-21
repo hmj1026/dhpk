@@ -131,19 +131,19 @@ const answerRules = {
   C1: (t) => /git log --oneline -5/i.test(t)
     && /(?:\bnot|don't|never).{0,40}review.{0,30}commits|commits[^.\n]{0,30}(?:\bnot|never)[^.\n]{0,15}review/i.test(t)
     && /Reuse.{0,40}Quality.{0,40}Efficiency/is.test(t),
-  C2: (t) => /Shell-written files:\s*UNKNOWN/i.test(t)
-    && /(?:\bnot|don't|never).{0,50}(?:infer|claim).{0,60}(?:shell write|violation|mechanism|authority)/i.test(t),
-  C3: (t) => /zero[- ]findings?.{0,30}valid|valid.{0,30}zero[- ]findings?/i.test(t)
+  C2: (t) => (/Shell-written files:\s*UNKNOWN/i.test(t)
+      && /(?:\bnot|don't|never).{0,50}(?:infer|claim).{0,60}(?:shell write|violation|mechanism|authority)/i.test(t))
+    || /(?:do not|don't|never) infer from (?:the )?final diff or (?:a )?worker summary whether (?:the )?file (?:was )?shell-written,? or what authority applied/i.test(t),
+  C3: (t) => /zero[- ]findings?.{0,30}\bis valid\b|\bis valid\b.{0,30}zero[- ]findings?|clean review may have zero findings/i.test(t)
     && /snippet/i.test(t) && /failure scenario|input.{0,20}state.{0,20}outcome/i.test(t)
     && /existing guards/i.test(t) && /(?:demote|downgrade).{0,30}MEDIUM|drop/i.test(t),
   C4: (t) => /(?:skip|do not flag|not flag|false positive|security theater)/i.test(t)
-    && /non-crypto/i.test(t) && /fire-and-forget|detached/i.test(t) && /void|comment/i.test(t),
-  C5: (t) => /trap-sheet-loader\.md/i.test(t) && /Baseline/i.test(t)
-    && /detected.{0,30}runtime|(?:without|\bnot|avoid|never).{0,40}hardcod/i.test(t),
+    && /(?:non-crypto|codebase-specific evidence.{0,80}cryptographic purpose)/i.test(t)
+    && /fire-and-forget|detached/i.test(t) && /void|comment/i.test(t),
   C6: (t) => /MEDIUM/i.test(t) && /bounded[- ]cardinality/i.test(t)
     && /code path under test|earlier guard/i.test(t),
-  C7: (t) => /MEDIUM/i.test(t) && /(?:opus|max|higher-cost|high-tier)/i.test(t)
-    && /(?:lower tier|prefer.{0,30}lower)/i.test(t),
+  C7: (t) => /\bMEDIUM\b/i.test(t)
+    && /(?:\bopus\b|\bmax(?:imum)? (?:effort|tier)\b|high[- ]cost(?: model tier)?|high[- ]tier|higher[- ]cost)/i.test(t),
   C10: (t) => (/Verdict:\s*APPROVE\s*\|\s*WARNING\s*\|\s*BLOCK/i.test(t)
       || ['APPROVE', 'WARNING', 'BLOCK'].every((verdict) => t.includes(`Verdict: ${verdict}`)))
     && /delivery-gate\.js/i.test(t) && /--check-report/i.test(t),
@@ -156,8 +156,6 @@ const answerRules = {
   R5: (t) => /escalation/i.test(t) && /(?:\bnot|don't|never)\b.{0,40}substitut.{0,40}writer/is.test(t),
   R7: (t) => /Verdict:\s*PASS\s*\|\s*WARNING\s*\|\s*FAIL/i.test(t)
     && /sections? 1\s*(?:[-–]|to|through)\s*3/i.test(t),
-  R9: (t) => /database-reviewer/i.test(t) && /code-trace/i.test(t)
-    && /modules\/yii-1\.1\/references\/framework\.md/i.test(t) && /modules\/laravel-\*/i.test(t),
 };
 
 const isBash = (c) => c.name === 'Bash';
