@@ -35,8 +35,8 @@ restricted context; the wrapper checks their evidence. On missing CLI, authentic
 failure (`401` → `codex login`), or rejected model, return `RESULT: BLOCKED` with the exact
 failure. Quote model errors verbatim and never retry with a guessed model. Fallback is the
 dispatcher's decision in `${CURSOR_PLUGIN_ROOT}/com.cursor/rules/execution-policy.mdc`; own analysis
-would bypass the selected backend. The dispatcher normally binds `gpt-6.1-sol` / `high`;
-`reasoner_target` or `--reasoner` may override them, and only the bound values apply.
+would bypass the selected backend. The dispatcher binds the model and effort from the host
+profile, `reasoner_target`, or `--reasoner`; only the bound values apply.
 
 ## Execute via the codex wrapper (read-only)
 
