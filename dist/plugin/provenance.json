@@ -68,7 +68,7 @@
     },
     {
       "path": "agents/code-reviewer.md",
-      "sha256": "9f70c2bb43e6ca687d7102b5bdac40640f533bb7ba138f795189dc7289690686"
+      "sha256": "bfeeba2a468e240b34c67afbce46c9659d31ff3463ef6de09f40378b510dcf04"
     },
     {
       "path": "agents/codex-reasoner.md",
@@ -292,7 +292,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/code-reviewer.md",
-      "sha256": "0c3b7aeab15d66d86e7bf41647274a188205d9d9c44374d6671eccba421d737e"
+      "sha256": "0d936b34f8d38b43d340bae7569d824252b6e0fe33d69a8fe615b774789988f3"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
@@ -1032,7 +1032,7 @@
     },
     {
       "path": "com.cursor/agents/code-reviewer.md",
-      "sha256": "306530c1e1f47cc6df10d3e57847ee08dbc1c6f08c85884a989f440835a7b82c"
+      "sha256": "034005e7047f958c065c603b7b9054569cce27191628cba15fab6982d691c33d"
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
