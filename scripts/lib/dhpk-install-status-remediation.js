@@ -164,6 +164,7 @@ function cacheDrift(diag, ctx) {
 function surfaceUpdateOrDoc(diag, ctx) {
   if (ctx.surfaceName === 'claude') return claudeHostUpdate(diag, ctx);
   if (ctx.surfaceName === 'agy-plugin') {
+    if (diag.code === 'VERSION_DRIFT' && ctx.surface?.scopes?.user?.onDemandPackage) return agyStaleSurface(diag, ctx);
     return [
       planBoundary.remediation('update',
         `Preview the built AGY package, then run its direct installer update route. See ${docRef(DOC_SECTIONS.agy)}.`,
@@ -189,11 +190,29 @@ function staleSurface(diag, ctx) {
       { command: `dhpk-install ${ctx.surfaceName} update${migrate} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
   }
   if (ctx.surfaceName === 'agy-plugin') {
-    return [planBoundary.remediation('update',
-      `Update the receipt-owned AGY package from a built package (build it with \`bin/dhpk distribution build agy-plugin\` first). See ${docRef(DOC_SECTIONS.agy)}.`,
-      { command: agyCommand('update', ctx) })];
+    return agyStaleSurface(diag, ctx);
   }
   return surfaceUpdateOrDoc(diag, ctx);
+}
+
+function agyStaleSurface(diag, ctx) {
+  const packageState = ctx.surface?.scopes?.user?.onDemandPackage?.state;
+  const update = planBoundary.remediation('update',
+    `Update the receipt-owned AGY package from the on-demand package. See ${docRef(DOC_SECTIONS.agy)}.`,
+    { command: agyCommand('update', ctx) });
+  if (packageState === 'CURRENT') return [update];
+
+  const reason = packageState === 'STALE'
+    ? 'The on-demand AGY package version differs from the source version.'
+    : (packageState === 'ABSENT'
+      ? 'The on-demand AGY package is missing.'
+      : 'The on-demand AGY package version is unavailable.');
+  return [
+    planBoundary.remediation('build',
+      `${reason} Build the AGY package before updating it. See ${docRef(DOC_SECTIONS.agy)}.`,
+      { command: 'bin/dhpk distribution build agy-plugin --json' }),
+    update,
+  ];
 }
 
 function agyCommand(action, ctx) {

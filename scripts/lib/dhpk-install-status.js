@@ -1545,6 +1545,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
 
   const existing = observations.filter((candidate) => candidate.installed);
   const onDemandAgy = path.join(root, 'dist', 'on-demand', 'dhpk-agy');
+  const onDemandPackage = inspectOnDemandAgyPackage(onDemandAgy, sourceVersion);
   let targetInspection = null;
   if (fs.existsSync(path.join(onDemandAgy, 'provenance.json'))) {
     try {
@@ -1598,7 +1599,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
         scope: 'user',
         code: 'SURFACE_STALE',
         severity: 'drift',
-        message: `AGY installation at ${selected.root} is stale compared to ${onDemandAgy}`,
+        message: `AGY installation at ${selected.root} is stale compared to ${onDemandAgy} (installed ${installedVersion || 'unknown'}, on-demand ${onDemandPackage.version || 'unknown'}, source ${sourceVersion || 'unknown'})`,
         affectedPaths: [selected.root],
       });
     } else if (installedVersion && sourceVersion && installedVersion !== sourceVersion) {
@@ -1607,7 +1608,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
         scope: 'user',
         code: 'VERSION_DRIFT',
         severity: 'drift',
-        message: `AGY installed version ${installedVersion} differs from source version ${sourceVersion}`,
+        message: `AGY installed version ${installedVersion} differs from source version ${sourceVersion} (on-demand ${onDemandPackage.version || 'unknown'})`,
         affectedPaths: [selected.root],
       });
     }
@@ -1633,6 +1634,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
         resolvedPath: existing[0] ? normalizePathSafe(existing[0].root) : null,
         canonicalPath: paths.canonical,
         legacyPaths: paths.legacy,
+        onDemandPackage,
       },
     },
     candidates: observations,
@@ -1642,6 +1644,33 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
     collisions: [],
     diagnostics,
     remediation: [],
+  };
+}
+
+function inspectOnDemandAgyPackage(packagePath, sourceVersion) {
+  let packageStat;
+  try {
+    packageStat = fs.statSync(packagePath);
+  } catch (error) {
+    const state = error && ['ENOENT', 'ENOTDIR'].includes(error.code) ? 'ABSENT' : 'UNAVAILABLE';
+    return { path: normalizePathSafe(packagePath), state, version: null };
+  }
+  if (!packageStat.isDirectory()) return { path: normalizePathSafe(packagePath), state: 'UNAVAILABLE', version: null };
+
+  const manifest = readBoundedJsonFollow(path.join(packagePath, 'plugin.json'));
+  const version = manifest.valid
+    && manifest.data
+    && typeof manifest.data.version === 'string'
+    && manifest.data.version.length > 0
+    ? manifest.data.version
+    : null;
+  if (!version) return { path: normalizePathSafe(packagePath), state: 'UNAVAILABLE', version: null };
+  return {
+    path: normalizePathSafe(packagePath),
+    state: typeof sourceVersion === 'string' && sourceVersion
+      ? (version === sourceVersion ? 'CURRENT' : 'STALE')
+      : 'UNAVAILABLE',
+    version,
   };
 }
 

@@ -22,6 +22,7 @@ const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
 const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;
 const INSTALL_WRITE = /^(?:dhpk-install [a-z-]+|node (?:[^'\\\s]|'[^']*'|\\')+) (?:install|update|uninstall|rollback)(?: |$)/;
 const AGY_UPDATE_PREVIEW = /^node (?:[^'\\\s]*\/install-agy-plugin\.js|'(?:[^']|'\\'')*\/install-agy-plugin\.js') plan(?: |$)/;
+const AGY_DISTRIBUTION_BUILD = /^bin\/dhpk distribution build agy-plugin(?: |$)/;
 const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'SURFACE_STALE',
   'ASSET_RECEIPT_STALE',
@@ -77,6 +78,7 @@ function upgradeStep(surface, phase, { kind, command = null, summary }) {
     if (INSTALL_WRITE.test(command)) expectedExit = 0;
     // The AGY preview reports CHANGES_PENDING with exit 1 for an owned upgrade.
     else if (AGY_UPDATE_PREVIEW.test(command)) expectedExit = 1;
+    else if (AGY_DISTRIBUTION_BUILD.test(command)) expectedExit = 0;
   }
   return {
     phase,
