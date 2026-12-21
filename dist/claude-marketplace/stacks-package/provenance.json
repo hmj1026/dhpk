@@ -123,7 +123,7 @@
     },
     {
       "destination": "modules/laravel-10/skills/laravel/references/5-4.md",
-      "sha256": "cd0f6c1901529d41910fce6b1456639beab9837163a586505aad3ac2d915373e"
+      "sha256": "6cc167f7bf2467b48bde79915af30dfadb808afb3c9067438a80d6d9d5142347"
     },
     {
       "destination": "modules/laravel-10/skills/laravel/references/6.md",
@@ -139,7 +139,7 @@
     },
     {
       "destination": "modules/laravel-10/skills/laravel/references/9.md",
-      "sha256": "3447864587ba9b919eba52095cff02aa7df9d8305b022ee3c28a54ed8c62cec9"
+      "sha256": "aa69bbb365fd3a7cffd3811ffccbe155c1487682b0cb407dd8cbbee69dfd2a9e"
     },
     {
       "destination": "modules/laravel-10/skills/laravel/references/mix.md",
@@ -187,7 +187,7 @@
     },
     {
       "destination": "modules/laravel-11/skills/laravel/references/5-4.md",
-      "sha256": "cd0f6c1901529d41910fce6b1456639beab9837163a586505aad3ac2d915373e"
+      "sha256": "6cc167f7bf2467b48bde79915af30dfadb808afb3c9067438a80d6d9d5142347"
     },
     {
       "destination": "modules/laravel-11/skills/laravel/references/6.md",
@@ -203,7 +203,7 @@
     },
     {
       "destination": "modules/laravel-11/skills/laravel/references/9.md",
-      "sha256": "3447864587ba9b919eba52095cff02aa7df9d8305b022ee3c28a54ed8c62cec9"
+      "sha256": "aa69bbb365fd3a7cffd3811ffccbe155c1487682b0cb407dd8cbbee69dfd2a9e"
     },
     {
       "destination": "modules/laravel-11/skills/laravel/references/mix.md",
@@ -251,7 +251,7 @@
     },
     {
       "destination": "modules/laravel-5.4/skills/laravel/references/5-4.md",
-      "sha256": "cd0f6c1901529d41910fce6b1456639beab9837163a586505aad3ac2d915373e"
+      "sha256": "6cc167f7bf2467b48bde79915af30dfadb808afb3c9067438a80d6d9d5142347"
     },
     {
       "destination": "modules/laravel-5.4/skills/laravel/references/6.md",
@@ -267,7 +267,7 @@
     },
     {
       "destination": "modules/laravel-5.4/skills/laravel/references/9.md",
-      "sha256": "3447864587ba9b919eba52095cff02aa7df9d8305b022ee3c28a54ed8c62cec9"
+      "sha256": "aa69bbb365fd3a7cffd3811ffccbe155c1487682b0cb407dd8cbbee69dfd2a9e"
     },
     {
       "destination": "modules/laravel-5.4/skills/laravel/references/mix.md",
@@ -315,7 +315,7 @@
     },
     {
       "destination": "modules/laravel-6/skills/laravel/references/5-4.md",
-      "sha256": "cd0f6c1901529d41910fce6b1456639beab9837163a586505aad3ac2d915373e"
+      "sha256": "6cc167f7bf2467b48bde79915af30dfadb808afb3c9067438a80d6d9d5142347"
     },
     {
       "destination": "modules/laravel-6/skills/laravel/references/6.md",
@@ -331,7 +331,7 @@
     },
     {
       "destination": "modules/laravel-6/skills/laravel/references/9.md",
-      "sha256": "3447864587ba9b919eba52095cff02aa7df9d8305b022ee3c28a54ed8c62cec9"
+      "sha256": "aa69bbb365fd3a7cffd3811ffccbe155c1487682b0cb407dd8cbbee69dfd2a9e"
     },
     {
       "destination": "modules/laravel-6/skills/laravel/references/mix.md",
@@ -379,7 +379,7 @@
     },
     {
       "destination": "modules/laravel-7/skills/laravel/references/5-4.md",
-      "sha256": "cd0f6c1901529d41910fce6b1456639beab9837163a586505aad3ac2d915373e"
+      "sha256": "6cc167f7bf2467b48bde79915af30dfadb808afb3c9067438a80d6d9d5142347"
     },
     {
       "destination": "modules/laravel-7/skills/laravel/references/6.md",
@@ -395,7 +395,7 @@
     },
     {
       "destination": "modules/laravel-7/skills/laravel/references/9.md",
-      "sha256": "3447864587ba9b919eba52095cff02aa7df9d8305b022ee3c28a54ed8c62cec9"
+      "sha256": "aa69bbb365fd3a7cffd3811ffccbe155c1487682b0cb407dd8cbbee69dfd2a9e"
     },
     {
       "destination": "modules/laravel-7/skills/laravel/references/mix.md",
@@ -443,7 +443,7 @@
     },
     {
       "destination": "modules/laravel-8/skills/laravel/references/5-4.md",
-      "sha256": "cd0f6c1901529d41910fce6b1456639beab9837163a586505aad3ac2d915373e"
+      "sha256": "6cc167f7bf2467b48bde79915af30dfadb808afb3c9067438a80d6d9d5142347"
     },
     {
       "destination": "modules/laravel-8/skills/laravel/references/6.md",
@@ -459,7 +459,7 @@
     },
     {
       "destination": "modules/laravel-8/skills/laravel/references/9.md",
-      "sha256": "3447864587ba9b919eba52095cff02aa7df9d8305b022ee3c28a54ed8c62cec9"
+      "sha256": "aa69bbb365fd3a7cffd3811ffccbe155c1487682b0cb407dd8cbbee69dfd2a9e"
     },
     {
       "destination": "modules/laravel-8/skills/laravel/references/mix.md",
@@ -507,7 +507,7 @@
     },
     {
       "destination": "modules/laravel-9/skills/laravel/references/5-4.md",
-      "sha256": "cd0f6c1901529d41910fce6b1456639beab9837163a586505aad3ac2d915373e"
+      "sha256": "6cc167f7bf2467b48bde79915af30dfadb808afb3c9067438a80d6d9d5142347"
     },
     {
       "destination": "modules/laravel-9/skills/laravel/references/6.md",
@@ -523,7 +523,7 @@
     },
     {
       "destination": "modules/laravel-9/skills/laravel/references/9.md",
-      "sha256": "3447864587ba9b919eba52095cff02aa7df9d8305b022ee3c28a54ed8c62cec9"
+      "sha256": "aa69bbb365fd3a7cffd3811ffccbe155c1487682b0cb407dd8cbbee69dfd2a9e"
     },
     {
       "destination": "modules/laravel-9/skills/laravel/references/mix.md",
@@ -571,7 +571,7 @@
     },
     {
       "destination": "modules/laravel-mix/skills/laravel/references/5-4.md",
-      "sha256": "cd0f6c1901529d41910fce6b1456639beab9837163a586505aad3ac2d915373e"
+      "sha256": "6cc167f7bf2467b48bde79915af30dfadb808afb3c9067438a80d6d9d5142347"
     },
     {
       "destination": "modules/laravel-mix/skills/laravel/references/6.md",
@@ -587,7 +587,7 @@
     },
     {
       "destination": "modules/laravel-mix/skills/laravel/references/9.md",
-      "sha256": "3447864587ba9b919eba52095cff02aa7df9d8305b022ee3c28a54ed8c62cec9"
+      "sha256": "aa69bbb365fd3a7cffd3811ffccbe155c1487682b0cb407dd8cbbee69dfd2a9e"
     },
     {
       "destination": "modules/laravel-mix/skills/laravel/references/mix.md",
@@ -1187,7 +1187,7 @@
     },
     {
       "destination": "skills/laravel/references/5-4.md",
-      "sha256": "cd0f6c1901529d41910fce6b1456639beab9837163a586505aad3ac2d915373e"
+      "sha256": "6cc167f7bf2467b48bde79915af30dfadb808afb3c9067438a80d6d9d5142347"
     },
     {
       "destination": "skills/laravel/references/6.md",
@@ -1203,7 +1203,7 @@
     },
     {
       "destination": "skills/laravel/references/9.md",
-      "sha256": "3447864587ba9b919eba52095cff02aa7df9d8305b022ee3c28a54ed8c62cec9"
+      "sha256": "aa69bbb365fd3a7cffd3811ffccbe155c1487682b0cb407dd8cbbee69dfd2a9e"
     },
     {
       "destination": "skills/laravel/references/mix.md",
@@ -1307,7 +1307,7 @@
     },
     {
       "destination": "skills/react/references/18.md",
-      "sha256": "68ce89cc9ab39b0a4fa60b620ee74f1c320b77162ccc6546282c7bc6383b5c72"
+      "sha256": "0301ca28a57eebbb7648139f130376fd0022a86c20f7708c39b73cd12fcb9cf9"
     },
     {
       "destination": "skills/react/references/19.md",
