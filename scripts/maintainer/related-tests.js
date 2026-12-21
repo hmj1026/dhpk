@@ -8,6 +8,7 @@ const { Script } = require('node:vm');
 const { codeOnly } = require('../lib/installer-modules');
 
 const HOP_LIMIT = 20;
+const GENERIC_DIRS = new Set(['scripts', 'lib', 'src', 'hosts', 'tests', 'skills']);
 
 const GENERIC_STEMS = new Set(['action', 'index', 'SKILL', 'README', 'package']);
 const NOT_RUNNABLE_NOTE = '(not a runnable test, not listed)';
@@ -28,6 +29,9 @@ const USAGE = [
   '  For each changed file: (a) repository-relative path, (b) stem without extension,',
   '  or (c) parent directory name when the stem is generic:',
   '  action, index (case-insensitive), SKILL, README (case-insensitive), package.',
+  `  When a stem matches more than ${HOP_LIMIT} runnable tests and has distinctive`,
+  '  ancestor directories, a test must also mention at least one of their names.',
+  `  Ignored directories: ${[...GENERIC_DIRS].join(', ')}. --explain reports narrowed stems.`,
   '',
   '  For scripts/*.js and .cjs (including subdirectories), always list namesake tests',
   '  and direct relative literal require callers. Follow a second hop through scripts/',
@@ -251,10 +255,29 @@ function addConsumers(target, files, importers, matches, explanations) {
   }
 }
 
+function searchTerms(changedFiles) {
+  const terms = new Map();
+  for (const file of changedFiles) {
+    const [normalized, term] = deriveTerms(file);
+    terms.set(normalized, null);
+    if (!term || terms.get(term) === null) continue;
+    const dirs = normalized.split('/').slice(0, -1).filter(dir => !GENERIC_DIRS.has(dir));
+    // One unrestricted use keeps the term eligible for every matching test.
+    if (!dirs.length || isGenericStem(path.posix.parse(normalized).name)) {
+      terms.set(term, null);
+      continue;
+    }
+    const group = terms.get(term) || { dirs: new Set(), hits: [] };
+    for (const dir of dirs) group.dirs.add(dir);
+    terms.set(term, group);
+  }
+  return terms;
+}
+
 function findRelatedTests({ root, changedFiles, testFiles }) {
   const matches = new Set();
   const explanations = [];
-  const terms = [...new Set(changedFiles.flatMap(deriveTerms))];
+  const terms = searchTerms(changedFiles);
 
   for (const relPath of changedFiles) {
     const normalized = toPosix(relPath);
@@ -282,14 +305,29 @@ function findRelatedTests({ root, changedFiles, testFiles }) {
     if (targets.length && (runnable || /^tests\/_lib\/.*\.c?js$/.test(testFile))) {
       indexRequires(importers, files, testFile, content);
     }
-    for (const term of terms) {
+    for (const [term, group] of terms) {
       if (content.includes(term)) {
+        if (runnable && group) {
+          const contextual = [...group.dirs].some(dir => content.includes(dir));
+          group.hits.push({ testFile, contextual });
+          continue;
+        }
         if (runnable) matches.add(testFile);
         explanations.push(runnable ? { term, testFile } : { term, testFile, note: NOT_RUNNABLE_NOTE });
       }
     }
   }
 
+  for (const [term, group] of terms) {
+    if (!group) continue;
+    const narrowed = group.hits.length > HOP_LIMIT;
+    if (narrowed) explanations.push({ term, testFile: `narrowed stem: ${group.hits.length} tests` });
+    for (const { testFile, contextual } of group.hits) {
+      if (narrowed && !contextual) continue;
+      matches.add(testFile);
+      explanations.push({ term, testFile });
+    }
+  }
   for (const target of targets) addConsumers(target, files, importers, matches, explanations);
   return { matchedFiles: [...matches].sort(), explanations };
 }
