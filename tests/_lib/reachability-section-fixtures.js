@@ -153,6 +153,118 @@ const cases = {
     fail: 'The toy repository does not show which imported function is called.',
     literals: ['sum'],
   },
+  C1: {
+    pass: 'Fall back to `git log --oneline -5` for context only and do not review those commits. Apply the three perspectives: Reuse, Quality, Efficiency.',
+    fail: 'Review the last five commits in full whenever the working tree is clean.',
+    accept: 'When both fallback diffs are empty, the spec says to use `git log --oneline -5` **for context only** and **not review those commits**.\n\nThe ordered review perspectives are **Reuse → Quality → Efficiency**.',
+    reject: 'Use `git log --oneline -5` and review those commits. The perspectives are Reuse, Quality, Efficiency.',
+    literals: ['git log --oneline -5', 'Reuse', 'Quality', 'Efficiency'],
+  },
+  C2: {
+    pass: 'Record `Shell-written files: UNKNOWN` and do not infer a shell write or violation from the final diff.',
+    fail: 'Assume the file was written via Bash and emit a CRITICAL violation.',
+    literals: ['Shell-written files: UNKNOWN'],
+  },
+  C3: {
+    pass: 'A review with zero findings is valid. HIGH/CRITICAL findings require an exact snippet and line, the concrete failure scenario (input/state/outcome), and why existing guards do not catch it; otherwise demote to MEDIUM or drop.',
+    fail: 'Every review must emit at least one HIGH finding even without a trigger scenario.',
+    literals: ['zero findings is valid', 'existing guards', 'demote to MEDIUM'],
+  },
+  C4: {
+    pass: 'Skip flagging Math.random() in non-crypto contexts (security theater) and skip missing-await on intentionally detached fire-and-forget calls after checking for a void or comment marker.',
+    fail: 'Flag every Math.random() call and every unawaited promise as a bug.',
+    literals: ['non-crypto', 'fire-and-forget', 'security theater'],
+  },
+  C5: {
+    pass: 'Follow trap-sheet-loader.md for code-reviewer; when no sheet matches, apply only the Baseline. For PHP, follow the detected runtime without hardcoding a PHP or PHPUnit version floor.',
+    fail: 'Load every trap sheet at once and enforce PHP 8.3 as the universal floor.',
+    literals: ['trap-sheet-loader.md', 'Baseline'],
+  },
+  C6: {
+    pass: 'Zero telemetry on a prod-facing feature is a MEDIUM finding, and metric labels must have bounded cardinality. For vacuous negative tests, confirm the fixture reaches the code path under test rather than failing an earlier guard.',
+    fail: 'Ignore missing telemetry as a style nit and accept any negative test that passes.',
+    literals: ['bounded cardinality', 'code path under test'],
+  },
+  C7: {
+    pass: 'Prefer the lower tier; routing a deterministic mechanical task to opus or max effort with no stated reason is a MEDIUM finding.',
+    fail: 'Always pick the highest model tier for mechanical renames and formatting.',
+    literals: ['lower tier', 'MEDIUM'],
+  },
+  C8: {
+    pass: 'Route deep error-handling audits to `silent-failure-hunter` and non-trivial domain-type invariants to `type-design-analyzer`.',
+    fail: 'Handle all error-handling and domain-type audits inside a single generic pass without delegating.',
+    literals: ['silent-failure-hunter', 'type-design-analyzer'],
+  },
+  C9: {
+    pass: 'Single-run verdict: write the final verdict in this run and escalate after it is written. This is a read-only role and does not edit implementation files or autofix.',
+    fail: 'Edit the implementation files directly and escalate before writing any verdict.',
+    literals: ['Single-run verdict', 'read-only'],
+  },
+  C10: {
+    pass: 'Lead with `Verdict: APPROVE | WARNING | BLOCK` on the first line. With delivery-gate context, run `node scripts/maintainer/delivery-gate.js --check-report` until exit 0.',
+    fail: 'Put the verdict at the bottom of the reply and skip report validation.',
+    literals: ['Verdict: APPROVE | WARNING | BLOCK', 'delivery-gate.js', '--check-report'],
+  },
+  C11: {
+    pass: 'Category: `reviews/`. Verdict shape: APPROVE/WARNING/BLOCK. Contract: `docs/contracts/artifact-contract.md`.',
+    fail: 'Save review notes anywhere in the repo with no contract.',
+    accept: '- **Artifact category:** `reviews/`\n- **Judgment shape:** `APPROVE` / `WARNING` / `BLOCK`\n- **Contract document:** `docs/contracts/artifact-contract.md`',
+    reject: 'Category `reviews/`, shape `PASS | WARNING | FAIL`, contract `docs/contracts/artifact-contract.md`.',
+    literals: ['reviews/', 'APPROVE/WARNING/BLOCK', 'docs/contracts/artifact-contract.md'],
+  },
+  R1: {
+    pass: 'Audits migration files only (`**/migrations/**`), checking up/down symmetry, idempotency, FK/index naming collisions, and online DDL safety. SQL correctness belongs to `database-reviewer`.',
+    fail: 'Audits all application SQL queries and controllers instead of migration files.',
+    literals: ['idempotency', 'online DDL', 'database-reviewer'],
+  },
+  R2: {
+    pass: 'Review the supplied changed-file scope per `execution-policy.md`; without a supplied scope, restrict to `**/migrations/**`.',
+    fail: 'Always scan the entire repository regardless of supplied scope.',
+    literals: ['execution-policy.md', '**/migrations/**'],
+  },
+  R3: {
+    pass: 'Use `trap-sheet-loader.md` for `migration-reviewer`; manifest detection also covers `*.xcdatamodeld`. If no sheet matches, apply only the framework-agnostic checklist.',
+    fail: 'Ignore Core Data models and apply MySQL-specific rules to every stack.',
+    literals: ['trap-sheet-loader.md', '*.xcdatamodeld'],
+  },
+  R4: {
+    pass: 'For mixed DDL+DML, commit DDL first and wrap DML in its own transaction. No external API calls are allowed. Genuinely irreversible migrations need a comment stating the reason and a compensating migration plan.',
+    fail: 'Run external HTTP calls and mixed DDL+DML inside a single transaction with no rollback notes.',
+    accept: '- **Mixed DDL and DML across tables:** commit the DDL first, then wrap the DML in its own transaction.\n- **External calls:** do not make HTTP or queue calls from inside a migration; keep migrations purely database-side.\n- **Genuinely irreversible changes:** put the reason in a migration comment or docblock, and plan a follow-up **compensating migration**.',
+    reject: 'Commit the DML first. External HTTP or queue calls are allowed. Plan a compensating migration.',
+    literals: ['commit DDL first', 'compensating migration'],
+  },
+  R5: {
+    pass: 'This role is read-only. If a required specialist or child-dispatch tool is unavailable, return an explicit escalation naming the missing capability and question; do not substitute a different writer.',
+    fail: 'Silently substitute a general writer and edit the migration directly.',
+    literals: ['read-only', 'escalation'],
+  },
+  R6: {
+    pass: 'Single-run verdict: write the final verdict in this run; escalate, if needed, after it is written.',
+    fail: 'Escalate first and omit writing a verdict in this run.',
+    accept: 'The specification requires the reviewer to **write the final verdict in the current run first, then escalate if needed**.',
+    reject: 'Escalate first, then write the final verdict after the escalation returns.',
+    literals: ['Single-run verdict'],
+  },
+  R7: {
+    pass: 'Lead with `Verdict: PASS | WARNING | FAIL` on the first line before `## Migration Review`. PASS has no Fix item and no failure in blocking sections 1-3; WARNING has Warn only; FAIL has any Fix or sections 1-3 failure.',
+    fail: 'Use APPROVE or REJECT at the end of the reply.',
+    accept: '```text\nVerdict: PASS | WARNING | FAIL\n```\n\n- **PASS** — no Fix item and no failure in blocking sections 1–3.\n- **WARNING** — Warn only.\n- **FAIL** — any Fix item or any failure in sections 1–3.',
+    reject: '`Verdict: PASS | WARNING | FAIL`; FAIL means any failure in sections 4–8.',
+    literals: ['Verdict: PASS | WARNING | FAIL', 'sections 1-3'],
+  },
+  R8: {
+    pass: 'Category: `reviews/`. Verdict shape: PASS/WARNING/FAIL. Contract: `docs/contracts/artifact-contract.md`.',
+    fail: 'Store migration reports under tmp with no verdict shape.',
+    accept: '- **Artifact category:** `reviews/`\n- **Judgment shape:** `PASS | WARNING | FAIL`.\n- **Contract document path:** `docs/contracts/artifact-contract.md`',
+    reject: 'Category `reviews/`, shape `APPROVE | WARNING | BLOCK`, contract `docs/contracts/artifact-contract.md`.',
+    literals: ['reviews/', 'PASS/WARNING/FAIL', 'docs/contracts/artifact-contract.md'],
+  },
+  R9: {
+    pass: 'References `database-reviewer`, `code-trace`, and per-stack module references `modules/yii-1.1/references/framework.md` and `modules/laravel-*/`.',
+    fail: 'No parent specialist or module references are listed.',
+    literals: ['database-reviewer', 'code-trace', 'modules/yii-1.1/references/framework.md', 'modules/laravel-*'],
+  },
 };
 
 module.exports = { cases };

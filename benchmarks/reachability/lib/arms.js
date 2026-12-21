@@ -24,6 +24,8 @@ const SOURCES = {
 const SECTION_FILES = {
   'implementation-dispatch': 'skills/flow-guide/references/implementation-dispatch.md',
   'flow-drive': 'skills/flow-drive/SKILL.md',
+  'code-reviewer': 'agents/code-reviewer.md',
+  'migration-reviewer': 'agents/migration-reviewer.md',
 };
 // Copy scan skips these top-level trees (tests, docs and specs quote rule text but are not delivered rules).
 const COPY_SKIP_TOP = new Set(['tests', 'docs', 'benchmarks', 'openspec', 'node_modules', '.git']);
@@ -121,32 +123,42 @@ function listSections(tree, registry = SECTION_FILES) {
   return sections;
 }
 
-function removeSectionFromFile(file, heading) {
+function removeSectionFromFile(file, heading, { optional = false } = {}) {
   const original = fs.readFileSync(file, 'utf8');
   const lines = fileLines(original);
   const matches = headingsOutsideFences(lines).filter((item) => item.heading === heading);
+  if (matches.length === 0 && optional) return false;
   if (matches.length !== 1) {
     throw new Error(`section heading must appear exactly once in ${file}, found ${matches.length}: ${heading}`);
   }
   const start = matches[0].index;
   const next = headingsOutsideFences(lines).find((item) => item.index > start);
-  const end = next ? next.index : lines.length;
+  let end = next ? next.index : lines.length;
+  if (!next && file.endsWith('.toml')) {
+    const closeIdx = lines.findIndex((l, idx) => idx > start && l.trim() === '"""');
+    if (closeIdx > start) end = closeIdx;
+  }
   lines.splice(start, end - start);
   let result = lines.join('\n');
-  if (!next) result = `${result.replace(/\n+$/, '')}\n`;
+  if (!next && !file.endsWith('.toml')) result = `${result.replace(/\n+$/, '')}\n`;
   else if (original.endsWith('\n')) result += '\n';
   fs.writeFileSync(file, result);
+  return true;
 }
 
 // Remove a section from its canonical file and every eligible copy located by path suffix.
 function removeSection(tree, section) {
   const file = section.file || SECTION_FILES[section.fileKey];
   if (!file) throw new Error(`section file is not registered: ${section.fileKey || ''}`);
+  const codexToml = file.startsWith('agents/') && file.endsWith('.md')
+    ? `codex/agents/${path.basename(file, '.md')}.toml`
+    : null;
   const changed = [];
   for (const rel of walkTextFiles(tree)) {
-    if (rel !== file && !rel.endsWith(`/${file}`)) continue;
-    removeSectionFromFile(path.join(tree, rel), section.heading);
-    changed.push(rel);
+    if (rel !== file && !rel.endsWith(`/${file}`) && rel !== codexToml) continue;
+    if (removeSectionFromFile(path.join(tree, rel), section.heading, { optional: rel === codexToml })) {
+      changed.push(rel);
+    }
   }
   if (!changed.includes(file)) throw new Error(`section file is missing from arm tree: ${file}`);
   return changed.sort();

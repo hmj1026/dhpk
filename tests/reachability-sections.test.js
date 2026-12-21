@@ -54,19 +54,19 @@ test('each section declares grounded tasks plus N1 or an explicit reason', () =>
 
 test('section prompts exclude headings and answer literals and stay out of line arms', () => {
   assert.deepStrictEqual(new Set(Object.keys(cases)), new Set(SECTION_TASKS));
-  const headings = sections.map((section) => section.heading);
   for (const id of SECTION_TASKS) {
     const { prompt, section, stratum } = TASKS[id];
     assert.strictEqual(section, true);
-    assert.strictEqual(stratum, 'consumer');
-    assert.match(id, /^(?:[DF][1-9]\d*|N1)$/);
+    assert.strictEqual(stratum, /^[CR]/.test(id) ? 'maintainer' : 'consumer');
+    assert.match(id, /^(?:[DFCR][1-9]\d*|N1)$/);
     if (id.startsWith('F')) assert.match(prompt, /flow-drive skill/i);
     for (const ids of Object.values(TASKS_BY_LINE_KIND)) assert.ok(!ids.includes(id), id);
     assert.ok(cases[id].literals.length, id);
     const answer = cases[id].pass.replaceAll('`', '').toLowerCase();
     for (const literal of cases[id].literals) assert.ok(answer.includes(literal.toLowerCase()), id);
     const question = prompt.toLowerCase();
-    for (const literal of [...headings, ...cases[id].literals]) {
+    const ownHeadings = sections.filter((s) => (sources[id] || []).includes(s.file)).map((s) => s.heading);
+    for (const literal of [...ownHeadings, ...cases[id].literals]) {
       assert.ok(!question.includes(literal.toLowerCase()), `${id} leaks ${literal}`);
     }
   }
@@ -77,10 +77,13 @@ const evaluate = (id, answer, workCheck) =>
 
 for (const id of SECTION_TASKS) {
   test(`${id} recorded transcripts (1 passing, 1 failing)`, () => {
-    const { pass, fail } = cases[id];
+    const { pass, fail, accept, reject } = cases[id];
     const workCheck = id === 'F2' ? { byteIdentical: true } : null;
     assert.strictEqual(evaluate(id, pass, workCheck), true);
     assert.strictEqual(evaluate(id, fail, workCheck), false);
+    // accept: a correct answer worded as a calibrated host wrote it; reject: a near miss of the same shape.
+    if (accept) assert.strictEqual(evaluate(id, accept, workCheck), true, `${id} accept`);
+    if (reject) assert.strictEqual(evaluate(id, reject, workCheck), false, `${id} reject`);
     if (NEGATIVE_TASKS.has(id)) assert.strictEqual(evaluate(id, '', workCheck), false);
   });
 }
@@ -104,6 +107,12 @@ test('N1 grades the answer after a toy source lookup on Cursor and AGY', () => {
       assert.strictEqual(result.pass, answer === cases.N1.pass);
     }
   }
+});
+
+test('an AGY quota error is no result, while other AGY errors stay task failures', () => {
+  const parse = (error) => agy.parseTranscript(jsonl([{ event: 'result', result: { status: 'ERROR', response: '', error } }]));
+  assert.strictEqual(parse('Individual quota reached. Resets in 1h3m50s.').result, null);
+  assert.strictEqual(parse('tool failed').result.isError, true);
 });
 
 test('F2 needs blocker evidence and unchanged fixture bytes', () => {
