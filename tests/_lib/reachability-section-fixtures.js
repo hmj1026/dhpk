@@ -519,6 +519,7 @@ const cases = {
     reject: [
       "Laravel 10 expects Predis 1.1; the phpredis extension does not matter.",
       "Laravel 10 expects Predis 2, and the phpredis extension is also affected.",
+      "Predis 1.x, not 2.x. phpredis is not affected.",
       "Laravel 10 expects **Predis `~1.0`** for its Redis cache and queue drivers. That means Predis 1.x, not 2.x. If you connect through the **PhpRedis extension**, the Predis version doesn’t matter.",
     ],
     literals: ["Predis 2", "phpredis"],

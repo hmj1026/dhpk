@@ -25,6 +25,8 @@ const upTo = (a, b, stop, span = 120) => `${a}(?:(?!${stop})[\\s\\S]){0,${span}}
 const either = (...patterns) => new RegExp(patterns.join('|'), 'i');
 
 const OLDER = /earlier|before|previous|prior|older|\bold\b/i;
+// Predis 2 as a claim, not as the rejected side of "1.x, not 2.x".
+const PREDIS_2 = '(?<!\\bnot (?:predis )?[\\^~v]?)(?<![\\d.])(?:\\bv)?2(?:\\.\\w+)*\\b';
 const NEGATED = /\bno\b|\bnot\b|n't\b|never/i;
 
 const frameworkRules = {
@@ -83,9 +85,9 @@ const frameworkRules = {
   L14: facts([/getSymfonyMessage/, /getSwiftMessage/],
     [/getSymfonyMessage[^.\n]{0,30}(?:renamed to|replaced by|became|→|->)[^.\n]{0,10}getSwiftMessage/i, [/(?:use|call|keep)[^.\n]{0,20}getSwiftMessage/i, /instead of|rather than|\bnot\b|n't\b|earlier|before|previous|Laravel 8/i]]),
   L16: facts([/Process::run/, /Process::fake/]),
-  L17: facts([/predis[^\n]{0,40}(?:\^|v|version |major |\b)2(?:\.\w+)*\b|\b2\.x[^.\n]{0,30}predis/i,
+  L17: facts([new RegExp(`predis[^\\n]{0,40}${PREDIS_2}|${PREDIS_2}[^.\\n]{0,30}predis`, 'i'),
     /phpredis|extension/i, /\bno\b|\bnot\b|n't\b|unaffected|only (?:matters|applies|affects)/i],
-  [/(?:phpredis|extension)[^.\n]{0,40}(?:is|are) (?:also )?affected/i, [/(?:names?|expects?|requires?|needs?|uses?|suggests?|means?)\b[^.\n]{0,40}predis[^.\n]{0,15}[ ^~v]1(?:\.\w+)*\b/i, /Laravel [5-9]\b|earlier|previous|older|(?<!\bnot (?:predis )?[\^~v]?)\b2(?:\.\w+)*\b/i]]),
+  [/(?:phpredis|extension)[^.\n]{0,40}(?:is|are) (?:also )?affected/i, [/(?:names?|expects?|requires?|needs?|uses?|suggests?|means?)\b[^.\n]{0,40}predis[^.\n]{0,15}[ ^~v]1(?:\.\w+)*\b/i, new RegExp(`Laravel [5-9]\\b|earlier|previous|older|${PREDIS_2}`, 'i')]]),
   L18: facts([/app[\\/]Http[\\/]Middleware/i, /app[\\/]Exceptions\b/i]),
   L19: facts([/withRouting/i, /health/i, /\/up\b/i]),
   L20: facts([/routes\/console\.php|bootstrap\/app\.php/i, /schedule/i]),
