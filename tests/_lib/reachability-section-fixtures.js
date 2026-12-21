@@ -431,9 +431,10 @@ const cases = {
     accept: [
       "// config/app.php: providers array. Automatic discovery since Laravel 5.5",
       "| manual | config/app.php |\n| auto-discovery | 5.5 |",
+      "Laravel 5.5 was the first release with package auto-discovery. Packages declare providers in composer.json under extra.laravel, so you usually don’t list them in config/app.php. In 5.4 there is no auto-discovery; manual registration in config/app.php is the normal path.",
       "In Laravel 5.4, you register package service providers manually in `config/app.php` inside the `providers` array. Automatic package discovery (via `extra.laravel.providers` in `composer.json`) was first introduced in Laravel 5.5.",
     ],
-    reject: "Auto-discovery began in 5.4, so config/app.php became optional before 5.5.",
+    reject: ["Auto-discovery began in 5.4, so config/app.php became optional before 5.5.", "Register providers in config/app.php. Package discovery came in 5.6; 5.5 still needs manual registration."],
     literals: ["config/app.php", "5.5"],
   },
   L4: {

@@ -27,7 +27,7 @@ const either = (...patterns) => new RegExp(patterns.join('|'), 'i');
 
 // up to 120 characters, crossing at most one blank line: a fault named in the next sentence still belongs to the cleanup.
 const SAME_PARAGRAPH = '(?:[^\\n]|\\n(?!\\n\\n)){0,120}';
-const SIZE_METRIC ='bundle[- ]size|First Load JS';
+const SIZE_METRIC = 'bundle[- ]size|First Load JS';
 const REMOVAL = 'removed|dropped|no longer|gone|disappeared|vanished|eliminated';
 const LATER_16 = '(?<!\\bnot (?:a )?(?:later )?(?:(?:patch|release|version) (?:like )?)?)\\b16\\.(?:[1-9]|0\\.[1-9])';
 const nearby = (a, b) => either(
@@ -75,7 +75,7 @@ const frameworkRules = {
     /csrf_field\(|\b_token\b[^>]{0,100}csrf_token\(\)/i, /method_field\(|\b_method\b/i],
     [/^\W*no\b/i, [/(?<!not because )Input\b[^.;\n]{0,40}(?:removed|gone|no longer|not available|dropped)|(?:removed|dropped)[^.;\n]{0,20}Input\b/,
       /Laravel 6|\b6\.|later|future|until|\bnot (?:yet )?(?:removed|gone)|\b(?:which|what) (?:release|version)\b/i]]),
-  L3: facts([/config\/app\.php/i, /discover(?:y)?(?:\s*\([^()\n]{1,100}\))?[^.\n]{0,40}5\.5|5\.5.{0,40}discover/i]),
+  L3: facts([/config\/app\.php/i, /discover(?:y)?(?:\s*\([^()\n]{1,100}\))?[^.\n]{0,80}5\.5|5\.5[^.\n]{0,80}discover/i]),
   L4: facts([/LazyCollection/i, /cursor/i],
     [[/(?:not|never) (?:return )?(?:a |an )?LazyCollection|LazyCollection (?:does not|doesn't) exist|cursor[^.]{0,30}returns? (?:a )?(?:PHP )?Generator\b(?!-)/i, /5\.|earlier|before|previous|prior|older/i]]),
   L5: facts([/Gate::inspect/i, /(?:bool(?:ean)?|true|false)[\s\S]{0,60}(?:work|valid|support|allowed|accepted|fine|\byes\b)|(?:\byes\b|still)[^.]{0,60}(?:bool|true|false)/i],
