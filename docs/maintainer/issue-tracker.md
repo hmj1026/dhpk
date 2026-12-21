@@ -7,7 +7,7 @@ dhpk maintainers only; not shipped to consumers. GitHub Issues is the tracker; u
 - See [Agent identity](agent-identity.md) for GitHub App setup and verification.
 - Create or comment with `--body-file -` and stream the body through a single-quoted heredoc. Keep shell-sensitive Markdown out of `--body`.
 - For feature PRs into `develop`, the delivery gate requires a passing trusted Agent Brief for every issue the PR body closes in this repository unless a dated exemption applies.
-- A merge into `develop` leaves `Closes #N` issues open. Close only when the delivery task says so.
+- A merge into `develop` leaves `Closes #N` issues open. Close each delivered issue right after its PR merges; no separate instruction is needed. Move leftover work to a linked follow-up issue first. Keep the issue open while the merge commit or its CI evidence cannot be read.
 - Close in two steps: stream the closing evidence as a comment (`gh issue comment <n> --body-file -`), then `gh issue close <n> --reason completed` with no inline comment.
 - PRs are not a triage surface; "publish to the issue tracker" means a GitHub issue.
 - Read with `gh issue view <n> --json comments --jq '.comments[].body'`. Read an "Agent Brief" comment before the body; it supersedes it. Write one with [`issue-analyze brief`](../../skills/issue-analyze/references/intake-modes.md#brief). Check it before posting with `node scripts/maintainer/check-agent-brief.js --file <path>` ([script](../../scripts/maintainer/check-agent-brief.js)).
