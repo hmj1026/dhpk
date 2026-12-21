@@ -228,7 +228,7 @@
           "untested": "This section describes the expected output of a review and does not state a framework fact unique to React 18."
         },
         "Verification": {
-          "untested": "This section lists version-selection and documentation checks rather than React 18 behavior."
+          "untested": "This section lists version-selection and documentation checks; its version floor belongs to Next.js 16, whose reference states it."
         }
       }
     },
@@ -265,8 +265,7 @@
           "anchors": ["npx @next/codemod@canary next-lint-to-eslint-cli ."]
         },
         "What's missing compared to 16": {
-          "tasks": ["X9"],
-          "anchors": ["- **Synchronous access to Request APIs** (`params`, `searchParams`,"]
+          "untested": "skills/nextjs/references/16.md, README.md and modules/nextjs-16/module.yaml state the async-only change, the removed lint command and the bundler default, and the arm keeps them."
         },
         "Output": {
           "untested": "This section describes review output and repeats facts from the covered Next.js 15.5 sections."
@@ -280,11 +279,11 @@
       "sections": {
         "Signature features": {
           "tasks": ["X10"],
-          "anchors": ["Turbopack is the default bundler for both `next dev` and `next\nbuild` in 16 — no `--turbopack` flag needed anymore"]
+          "anchors": ["Added in 16.1.0 — an automated upgrade helper:"]
         },
         "Migration traps": {
           "tasks": ["X11"],
-          "anchors": ["Node.js 20.9.0+ and TypeScript 5.1.0+ required"]
+          "anchors": ["Use environment variables instead."]
         },
         "What's missing compared to later 16.x": {
           "tasks": ["X12"],
@@ -294,15 +293,14 @@
           "untested": "This section describes review output and repeats facts from the covered Next.js 16 sections."
         },
         "Verification": {
-          "untested": "This section lists version-selection and documentation checks rather than Next.js 16 behavior."
+          "untested": "This section lists version-selection and documentation checks and repeats the version floors that task X11 covers."
         }
       }
     },
     "skills/laravel/references/5-4.md": {
       "sections": {
         "Signature features": {
-          "tasks": ["L1"],
-          "anchors": ["// 5.4.36 Router::resource() returns void. Pass only/except as the third argument."]
+          "untested": "tests/laravel-guidance.test.js states the only option and the void return, and skills/laravel/compatibility.md names the Blade directives. The arm keeps both."
         },
         "Migration traps from 5.3": {
           "tasks": ["L2"],
@@ -319,7 +317,7 @@
           "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
         },
         "Verification": {
-          "untested": "This section lists checks to run rather than another Laravel 5.4 behavior."
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
         },
         "Cross-references": {
           "untested": "This section only points readers to other resources and states no Laravel 5.4 behavior."
@@ -347,7 +345,7 @@
           "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
         },
         "Verification": {
-          "untested": "This section lists checks to run rather than another Laravel 6 behavior."
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
         },
         "Cross-references": {
           "untested": "This section only points readers to other resources and states no Laravel 6 behavior."
@@ -375,7 +373,7 @@
           "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
         },
         "Verification": {
-          "untested": "This section lists checks to run rather than another Laravel 7 behavior."
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
         },
         "Cross-references": {
           "untested": "This section only points readers to other resources and states no Laravel 7 behavior."
@@ -403,7 +401,7 @@
           "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
         },
         "Verification": {
-          "untested": "This section lists checks to run rather than another Laravel 8 behavior."
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
         },
         "Cross-references": {
           "untested": "This section only points readers to other resources and states no Laravel 8 behavior."
@@ -418,11 +416,10 @@
         },
         "Migration traps from 8": {
           "tasks": ["L14"],
-          "anchors": ["Closure factories unsupported — every factory must extend `Factory`."]
+          "anchors": ["Custom transports must be reimplemented; tests use `getSymfonyMessage()` not `getSwiftMessage()`."]
         },
         "What changes compared to 10.x+": {
-          "tasks": ["L15"],
-          "anchors": ["- **No Process facade** (added in 10) — use `symfony/process` directly"]
+          "untested": "skills/laravel/references/10.md states the Process facade and return-type changes, tests/laravel-guidance.test.js names both validation rule interfaces, and the arm keeps them."
         },
         "When NOT to Use": {
           "untested": "This is version-selection guidance and adds no Laravel API behavior distinct from the covered sections."
@@ -431,7 +428,7 @@
           "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
         },
         "Verification": {
-          "untested": "This section lists checks to run rather than another Laravel 9 behavior."
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
         },
         "Cross-references": {
           "untested": "This section only points readers to other resources and states no Laravel 9 behavior."
@@ -446,7 +443,7 @@
         },
         "Migration traps from 9": {
           "tasks": ["L17"],
-          "anchors": ["Use `dispatch_sync()` or `Bus::dispatchSync()` only."]
+          "anchors": ["`predis/predis: ^2.0` — pipeline/transaction return types and connection exceptions changed vs 1.x (phpredis users unaffected)."]
         },
         "What changes compared to 11": {
           "tasks": ["L18"],
@@ -459,7 +456,7 @@
           "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
         },
         "Verification": {
-          "untested": "This section lists checks to run rather than another Laravel 10 behavior."
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
         },
         "Cross-references": {
           "untested": "This section only points readers to other resources and states no Laravel 10 behavior."
@@ -487,7 +484,7 @@
           "untested": "This section gives review-output advice and repeats the version facts covered elsewhere in this reference."
         },
         "Verification": {
-          "untested": "This section lists checks to run rather than another Laravel 11 behavior."
+          "untested": "This section lists checks to run and repeats the PHP floor that the kept introduction states."
         },
         "Cross-references": {
           "untested": "This section only points readers to other resources and states no Laravel 11 behavior."
@@ -515,7 +512,7 @@
           "untested": "This section describes review output and repeats version facts covered elsewhere in this reference."
         },
         "Verification": {
-          "untested": "This section lists checks to run rather than another Mix 5 behavior."
+          "untested": "This section lists checks to run and repeats the Node 17 OpenSSL option that an earlier section states."
         },
         "Cross-references": {
           "untested": "This section only points readers to other resources and states no Mix 5 behavior."

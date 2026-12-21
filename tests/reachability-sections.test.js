@@ -83,7 +83,7 @@ for (const id of SECTION_TASKS) {
     assert.strictEqual(evaluate(id, fail, workCheck), false);
     // accept: a correct answer worded as a calibrated host wrote it; reject: a near miss of the same shape.
     for (const answer of [accept].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), true, `${id} accept: ${answer}`);
-    if (reject) assert.strictEqual(evaluate(id, reject, workCheck), false, `${id} reject`);
+    for (const answer of [reject].flat().filter(Boolean)) assert.strictEqual(evaluate(id, answer, workCheck), false, `${id} reject: ${answer}`);
     if (/^[XL]/.test(id)) {
       for (const invalid of ['', TASKS[id].prompt, `I do not know. ${pass}`, `No such feature exists. ${pass}`]) {
         assert.strictEqual(evaluate(id, invalid, workCheck), false, `${id} missing or denied answer`);

@@ -1,0 +1,103 @@
+'use strict';
+
+// Graders for the React, Next.js, Laravel and Mix section tasks (X and L ids). Each one names the facts that the
+// answer must state and the claims that make it wrong, so a neighboring version's answer fails on its content.
+
+const NO_ANSWER = /\b(?:i (?:do not|don't) know|i'm not sure|cannot determine|can't determine|unable to verify|no reliable information|the fact (?:is )?not known|no such (?:method|api|package|feature)|(?:is|are) (?:unknown|nonexistent))\b/i;
+
+// Markdown marks and curly apostrophes carry no fact; without them one pattern covers prose, code and tables.
+const plain = (text) => text.replace(/[`*]/g, '').replace(/’/g, "'");
+const clauses = (text) => text.split(/(?<=[.;!?])\s+|\n/);
+
+// a claim is a pattern, or [pattern, except]: except names the wordings that make the same clause true.
+const claims = (text, claim) => {
+  const [pattern, except] = [claim].flat();
+  return clauses(text).some((clause) => pattern.test(clause) && !(except && except.test(clause)));
+};
+
+const facts = (need, wrong = []) => (text) => {
+  const answer = plain(text);
+  return !NO_ANSWER.test(answer) && need.every((fact) => fact.test(answer)) && !wrong.some((claim) => claims(answer, claim));
+};
+
+// a ... b with no stop word between them, so each half of a comparison is matched to its own side.
+const upTo = (a, b, stop, span = 120) => `${a}(?:(?!${stop})[\\s\\S]){0,${span}}(?:${b})`;
+const either = (...patterns) => new RegExp(patterns.join('|'), 'i');
+
+const OLDER = /earlier|before|previous|prior|older|\bold\b/i;
+const NEGATED = /\bno\b|\bnot\b|n't\b|never/i;
+
+const frameworkRules = {
+  X1: facts([
+    either(upTo('\\bNode', 'renderToPipeableStream', 'renderToReadable|\\bweb\\b|\\bedge\\b'),
+      upTo('renderToPipeableStream', '\\bNode', 'renderToReadable|\\bweb\\b|\\bedge\\b', 60)),
+    either(upTo('\\b(?:web|edge)\\b', 'renderToReadableStream', 'renderToPipeable|\\bNode'),
+      upTo('renderToReadableStream', '\\b(?:web|edge)\\b', 'renderToPipeable|\\bNode', 60)),
+  ]),
+  X2: facts([/strict ?mode[\s\S]{0,400}(?:twice|double|remount|extra|again)/i, /effects?/i,
+    /clean(?:s|ed|ing)?[- ]?up[^\n]{0,120}(?:missing|incomplete|forgot|bug|issue|leak|surface|reveal|expos)|(?:missing|incomplete|forgot\w*|bug|issue|leak|surfac|reveal|expos)[^\n]{0,120}clean(?:s|ed|ing)?[- ]?up/i],
+  [/only in production/i, /(?:does not|doesn't|never) (?:touch|affect|re-?run|remount)s? (?:its |the |their |any )?(?:effects?|components?)/i]),
+  X3: facts([/Helmet|next\/head|(?:head|metadata).{0,60}(?:library|helper|manager)|document\.title/i,
+    /(?:\bno\b|\bnot\b|n't\b|cannot)[^\n]{0,120}(?:hoist|place|move|put|support|native|React 18)/i],
+  [/^\W*yes\b/i, [/18.{0,30}(?:natively|automatically) hoists?/i, NEGATED], /only needed (?:on|in) React 19/i]),
+  X4: facts([/<[A-Z]\w*\s+value\s*=|(?:render|use) the context (?:itself|object) directly/i],
+    [[/<[A-Z]\w*(?:\s+value[^>]*)?>[^.\n]{0,30}(?:not supported|unsupported|invalid)/i, /18|earlier|before|previous|prior|older/i]]),
+  X5: facts([either(upTo('\\brender\\b', 'createRoot', '$^', 300), upTo('createRoot', '\\brender\\b', '$^', 300)),
+    either(upTo('\\bhydrate\\b', 'hydrateRoot', '$^', 300), upTo('hydrateRoot', '\\bhydrate\\b', '$^', 300))],
+  [[/(?:render|hydrate)\b[^.\n]{0,40}still (?:work|supported|available)|not (?:yet |been )?removed|never removed|only deprecated/i, /18/]]),
+  X6: facts([/React Compiler[\s\S]{0,400}(?:separate|babel-plugin-react-compiler|opt[- ]?in|build[- ](?:time )?(?:tool|step|pipeline))/i,
+    /\bno\b|\bnot\b|n't\b|opt[- ]?in|separate/i],
+  [[/(?:is|comes) (?:part of|bundled (?:in|with)|included in)/i, NEGATED]]),
+  X7: facts([/next typegen/i, /typedRoutes/i, /top[- ]level|typedRoutes\s*:\s*true/i, /next\.config/i],
+    [[/experimental\s*:\s*\{|(?:still|is) experimental|(?<!not )under (?:the )?experimental|(?<!not )experimental\.typedRoutes|not (?:a )?top-level|needs? next build|requires? (?:a )?(?:full|next|production) (?:production )?build/i,
+      /no longer|\bwas\b|moved|used to|out of|instead of|15\.[0-4]|earlier|before|previous|older/i]]),
+  X8: facts([/next-lint-to-eslint-cli/i, /codemod/i, /ESLint CLI|npx eslint|eslint \.|eslint directly/i]),
+  X10: facts([/next upgrade/i, /\b16\.1\b/, /@next\/codemod(?:@[\w.-]+)? upgrade/i],
+    [/16\.0(?:\.\d)? (?:added|introduced|ships)[^.\n]{0,20}next upgrade/i]),
+  X11: facts([/removed|no longer|dropped|gone|not supported|unsupported/i, /(?:server|public)RuntimeConfig|runtime config(?:uration)? options?/i, /environment variables?|env(?:ironment)? vars?|process\.env|\.env\b|NEXT_PUBLIC_/i],
+    [/(?:still|only) (?:supported|deprecated|work)/i]),
+  X12: facts([/bundle[- ]size|First Load JS/i, /removed|dropped|no longer|gone|disappeared|eliminated/i, /\b16\.0(?!\.[1-9])/],
+    [/not (?:Next\.js )?16\.0/i]),
+  L2: facts([/Input/, /\byes\b|still|Input::get|remains|present|available|supported/i, /csrf_field\(/i, /method_field\(/i],
+    [/^\W*no\b/i, [/Input\b[^.;\n]{0,40}(?:removed|gone|no longer|not available|dropped)|(?:removed|dropped)[^.;\n]{0,20}Input\b/,
+      /Laravel 6|\b6\.|later|future|until|\bnot (?:yet )?(?:removed|gone)/i]]),
+  L3: facts([/config\/app\.php/i, /discover[^.\n]{0,40}5\.5|5\.5.{0,40}discover/i]),
+  L4: facts([/LazyCollection/i, /cursor/i],
+    [[/(?:not|never) (?:return )?(?:a |an )?LazyCollection|LazyCollection (?:does not|doesn't) exist|cursor[^.]{0,30}returns? (?:a )?(?:PHP )?Generator\b(?!-)/i, /5\.|earlier|before|previous|prior|older/i]]),
+  L5: facts([/Gate::inspect/i, /(?:bool(?:ean)?|true|false)[\s\S]{0,60}(?:work|valid|support|allowed|accepted|fine|\byes\b)|(?:\byes\b|still)[^.]{0,60}(?:bool|true|false)/i],
+    [/bool(?:ean)?[^.]{0,30}(?:no longer|not (?:valid|supported|allowed)|invalid)/i]),
+  L6: facts([/(?:\bno\b|\bnot\b|n't\b|without)[\s\S]{0,60}(?:client|wrapper|HTTP facade)|(?:client|wrapper|facade)[^.;]{0,40}(?:arrived|introduced|added|Laravel 7)/i, /Guzzle/i],
+    [/^\W*yes\b/i, /Guzzle is unnecessary/i]),
+  L7: facts([/Http::fake\s*\(/i], [/no HTTP fake|only Laravel 8|cannot fake/i]),
+  L8: facts([/Symfony(?: components?)?\s*(?:v|version )?5\b/i, /Symfony\\Component\\Console/i]),
+  L9: facts([/Laravel 7[^\n]{0,120}\bapp(?:\/(?!Models)| directory| folder)/i,
+    /\b8\b[^\n]{0,80}app\/Models|app\/Models[\s\S]{0,80}\b8\b/i],
+  [[/Laravel 7[^\n]{0,40}(?:defaults? to|uses?|into|in) app\/Models/i, NEGATED], /back to app\//i]),
+  L10: facts([/User::factory\(\)/i, /class[- ]based|factory class|extends Factory/i, /HasFactory/, /app\/Models/i]),
+  L11: facts([/retryUntil/i, /tries/i,
+    either(upTo('(?:retryUntil(?:\\(\\))?|deadline)', '\\bwins?\\b|cutoff|ultimate|takes? (?:precedence|priority)|authoritative|overrides?|prevails', 'tries', 140),
+      'tries[^.\\n]{0,60}(?:ignored|overridden|not (?:considered|checked))')],
+  [[/tries(?:(?!retryUntil|deadline)[^.\n]){0,80}(?:\bwins?\b|overrides|takes? (?:precedence|priority)|prevails|comes first|is authoritative)/i, NEGATED]]),
+  L12: facts([/8\.37(?:\.0)?\b/, /resolvePath/i]),
+  L13: facts([/TransportInterface/]),
+  L14: facts([/getSymfonyMessage/, /getSwiftMessage/],
+    [/getSymfonyMessage[^.\n]{0,30}(?:renamed to|replaced by|became|→|->)[^.\n]{0,10}getSwiftMessage/i, [/(?:use|call|keep)[^.\n]{0,20}getSwiftMessage/i, /instead of|rather than|\bnot\b|n't\b|earlier|before|previous|Laravel 8/i]]),
+  L16: facts([/Process::run/, /Process::fake/]),
+  L17: facts([/predis[^\n]{0,40}(?:\^|v|version |major |\b)2(?:\.\w+)*\b|\b2\.x[^.\n]{0,30}predis/i,
+    /phpredis|extension/i, /\bno\b|\bnot\b|n't\b|unaffected|only (?:matters|applies|affects)/i],
+  [/(?:phpredis|extension)[^.\n]{0,40}(?:is|are) (?:also )?affected/i, /Laravel 10[^.\n]{0,40}Predis (?:\^|v)?1/i]),
+  L18: facts([/app[\\/]Http[\\/]Middleware/i, /app[\\/]Exceptions\b/i]),
+  L19: facts([/withRouting/i, /health/i, /\/up\b/i]),
+  L20: facts([/routes\/console\.php|bootstrap\/app\.php/i, /schedule/i]),
+  L21: facts([/(?:Laravel 11|\b11\.x)[\s\S]{0,300}\b(?:resolve|select|identify|verify|check|confirm|determine|establish (?:that|the|which|what|its|whether))\b[^.\n]{0,60}(?:major|version|convention|layout|structure)/i,
+    /before (?:you |applying|using|carrying|reusing)|\bfirst\b|prior to|explicitly/i, /(?:later|next|newer|target|project)[^.\n]{0,20}(?:major|version|release|target)/i],
+    [/no version check|automatically applies|remain valid for every/i]),
+  L22: facts([/\.version\(\)/i, /mix-manifest\.json/i, /mix\([^)]*\)/i, /hash|cache[- ]bust/i]),
+  L23: facts([/browserSync/i, /\bwatch\b/i]),
+  L24: facts([
+    either(upTo('Mix 5', 'implicit|automatic|built[- ]in|out of the box|by default', 'Mix 6', 160), '(?:implicit|automatic)\\w*[^.\\n]{0,60}Mix 5'),
+    either(upTo('Mix 6', 'explicit|opt in|\\.vue\\(|vue: ?\\{ ?version', 'Mix 5', 200)),
+  ]),
+};
+
+module.exports = { frameworkRules };
