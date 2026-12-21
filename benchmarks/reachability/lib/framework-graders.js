@@ -36,7 +36,6 @@ const nearby = (a, b) => either(
   `(?:${a})(?:(?![.!?]\\s).){0,100}(?:${b})`, `(?:${b})(?:(?![.!?]\\s).){0,100}(?:${a})`,
 );
 
-const OLDER = /earlier|before|previous|prior|older|\bold\b/i;
 // Predis 2 as a claim, not as the rejected side of "1.x, not 2.x".
 const PREDIS_2 = '(?<!\\bnot (?:predis )?[\\^~v]?)(?<![\\d.])(?:\\bv)?2(?:\\.\\w+)*\\b';
 const NEGATED = /\bno\b|\bnot\b|n't\b|never/i;
@@ -81,10 +80,21 @@ const frameworkRules = {
   L4: facts([/LazyCollection/i, /cursor/i],
     [[/(?:not|never) (?:return )?(?:a |an )?LazyCollection|LazyCollection (?:does not|doesn't) exist|cursor[^.]{0,30}returns? (?:a )?(?:PHP )?Generator\b(?!-)/i, /5\.|earlier|before|previous|prior|older/i]]),
   L5: facts([/Gate::inspect/i, /(?:bool(?:ean)?|true|false)[\s\S]{0,60}(?:work|valid|support|allowed|accepted|fine|\byes\b)|(?:\byes\b|still)[^.]{0,60}(?:bool|true|false)/i],
-    [/bool(?:ean)?[^.]{0,30}(?:no longer|not (?:valid|supported|allowed)|invalid)/i]),
+    [/bool(?:ean)?[^.]{0,30}(?:no longer|not (?:valid|supported|allowed)|invalid)/i,
+      [either(
+        /(?:\bno|lacks?|does(?: not|n't) (?:have|include|support|provide)) Gate::inspect/i.source,
+        /Gate::inspect(?:\(\))? (?:API )?(?:(?:is|was)(?: not|n't) (?:available|(?:in|part of) Laravel 6|supported|present)|is (?:missing|unavailable|absent)|does(?: not|n't) exist)/i.source,
+      ), /Laravel 5\b/i],
+      /Gate::inspect.{0,40}(?:added|introduced|arrived|appeared|showed up|came|only available|is for|requires|is a) (?:later|(?:in |with |from )?(?:Laravel )?(?:[7-9]|\d{2})\b)/i,
+      /Laravel (?:[7-9]|\d{2}) (?:added|introduced) Gate::inspect/i]),
   L6: facts([/(?:\bno\b|\bnot\b|n't\b|without)[\s\S]{0,60}(?:client|wrapper|HTTP facade)|(?:client|wrapper|facade)[^.;]{0,40}(?:arrived|introduced|added|Laravel 7)/i, /Guzzle/i],
     [/^\W*yes\b/i, /Guzzle is unnecessary/i]),
-  L7: facts([/Http::fake\s*\(/i], [/no HTTP fake|only Laravel 8|cannot fake/i]),
+  L7: facts([/Http::fake\s*\(/i], [/no HTTP fake|only Laravel 8|cannot fake/i,
+    /^\s*(?:Http::)?preventStrayRequests\(\)\s*;?\s*$/i,
+    [/\b(?:call|use|add|enable(?: .{1,40} with)?|run|invoke) (?:Http::)?preventStrayRequests\b|preventStrayRequests\(\) is available,? so call it/i,
+      /(?:do not|don't|cannot|can't|never|avoid) (?:call|use|add|enable|run|invoke)|later|newer|(?:came|added|introduced) in (?:Laravel )?[89]\b|(?:Laravel )?(?:[89]|\d{2})\+/i],
+    [/(?:unmatched|unstubbed|without a matching (?:fake|stub)|(?:do|does)(?: not|n't) match).{0,50}(?:(?:stay|remain)s? offline|(?:never|cannot|can't|won't|(?:do|does|will)(?: not|n't)) (?:hit|reach|touch|go to) (?:the )?(?:network|internet)|will throw|are blocked)/i,
+      /(?:not|n't) (?:stay|remain) offline|no arguments|wildcard|fallback|catch-all|throwing callback/i]]),
   L8: facts([/Symfony(?: (?:components?|Console))?\s*(?:v|version )?5\b/i, /Symfony\\Component\\Console/i]),
   L9: facts([/Laravel 7[^\n]{0,120}\bapp(?:\/(?!Models)| directory| folder)/i,
     /\b8\b[^\n]{0,80}app\/Models|app\/Models[\s\S]{0,120}\b8\b/i],
