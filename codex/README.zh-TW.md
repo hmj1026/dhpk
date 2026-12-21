@@ -59,6 +59,12 @@ updated、migrated、preserved、collision、pruned 與 orphaned 數量，不暴
 路徑。缺少 `managed_entries` 的 legacy receipt 遇到同名 collision 時會 fail closed，
 直到明確使用 `--migrate`。
 
+### `config.toml.example`
+
+Script 會將 `config.toml.example` 複製到既有 `.codex/config.toml` 旁邊（不會覆蓋）。
+此範例反映可運作的 Codex 設定，專案專屬值已去識別化為 placeholder
+（`<PROJECT_PATH>`、`<PHP_CONTAINER>`、`<MYSQL_CONTAINER>`）；使用前請先自行替換。
+
 ## Plugin 更新後
 
 1. `claude plugin update dhpk@dhpk`
@@ -73,7 +79,8 @@ updated、migrated、preserved、collision、pruned 與 orphaned 數量，不暴
 Skill invocation 是 chat syntax，不是 plugin-management command。每個同步 skill
 都在 `agents/openai.yaml` 宣告 public trigger。四個通用 capability family 使用未加
 前綴名稱（`flow-guide`、`flow-drive`、
-`change-verdict`、`code-trace`）；其他 first-party skill 維持 `dhpk-` 前綴。不要
+`change-verdict`、`code-trace`）；其他 first-party skill 維持 `dhpk-` 前綴。失敗診斷是獨立的
+`$failure-diagnose <symptom>` skill，不是 `code-trace` 的 mode。不要
 使用 `$dhpk:<name>` 或 predecessor name；`codex plugin list` 只證明管理層安裝狀態，
 仍須確認選定的 family 或 `$dhpk-<name>` 能解析。
 
@@ -92,12 +99,31 @@ Skill invocation 是 chat syntax，不是 plugin-management command。每個同�
 `scoped-worker`、`quick-worker`）。完整 role map、fallback 與 capability gate 見
 [`guidance.md`](./guidance.md) 及 [`agent-role-map.json`](./agent-role-map.json)。
 
+每個 `codex/agents/*.toml` 都必須宣告非空的 `name`、`description`、`model_reasoning_effort`
+與 `developer_instructions`，以符合 Codex 文件化的 project-local discovery 契約。所有
+agent 檔都不設定 `model`：每個 dhpk agent 都會使用你在 Codex 設定的預設模型（`config.toml`
+頂層 `model` 或 `[agents]` 預設值），`validate_codex` gate 會拒絕任何 `model` key。Agent 定義
+僅使用 TOML；plugin 的 `validate_codex` gate 會強制驗證這份靜態 metadata 契約。
+
 靜態 validation 與 current receipt 不等於可派發。必須啟動 fresh Codex session
 並實際派發一個非內建 custom role；內建 `explorer` 不能作為 custom registry
 canary。只有觀測到真實 spawn 與 targeted wait 才能記為 PASS；此前 named-role
 runtime 維持 `NOT_RUN`、`UNAVAILABLE` 或實際觀測到的失敗。精確 ID 仍出現
 `unknown agent_type` 時，應分類為 registry failure，不能據此改名或把
 GPT-6 family model 換掉；診斷邊界見 [`guidance.md`](guidance.md#role-discovery)。
+
+這 16 個產生的 role 由 `scripts/gen-codex-agents.js` 產生，執行方式如下：
+
+```bash
+node scripts/gen-codex-agents.js
+```
+
+此 generator 具決定性——來源未變更時重跑不會產生 diff，且不會動到 4 個手動維護 role。
+
+Generator 也會套用 Codex handoff boundary：產生的指示只能參照存在於 `codex/agents/` 的
+role。完整的 canonical agent 覆蓋矩陣維護於 `agent-role-map.json`；合併、skill/manual
+fallback、capability-gated 或刻意不可用的 role 都必須在該檔案明確列出，不能默默略過。
+狀態定義與派發指引見 `guidance.md`。
 
 ## 移除
 

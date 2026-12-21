@@ -286,6 +286,27 @@ preflight `PASS` 升級成 `COMPLETE`。
 請依序執行 Codex sync 與 Cursor 的更新。共用的專案安裝鎖以
 `DHPK_INSTALL_LOCK_WAIT_SECONDS` 限制等待時間。
 
+`dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
+會依固定順序更新所有已安裝 surface，接著執行 `dhpk-install status --all --strict`。
+`npm run setup:update` 呼叫同一指令。`--dry-run` 不做任何變更；表格會顯示 `newVersion`
+與 `plannedAction`（JSON 內為 `action`），說明更新、host-owned 步驟或阻擋原因。
+非 dry-run 保留 `surface`、`oldVersion`、`newVersion`、`result` 欄位。未安裝的 surface
+會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。此指令絕不強行接管外來目標，
+也不會傳入 `--force`。
+
+`dhpk-install <surface> update --reset [--dry-run] [--yes] [--json]` 與
+`dhpk-install update --all --reset [--dry-run] [--yes] [--json]` 會重新安裝選定
+surface 的最新版並移除過期的 dhpk-owned cache 目錄。未加 `--yes` 或加上 `--dry-run`
+時只會列出路徑而不做任何移除或安裝。加上 `--yes` 後僅會刪除路徑與 manifest 確認為 dhpk
+且版本非目標版本的 cache 目錄；其他 plugin、未知目錄、symlink 或解析出 host cache root
+之外的路徑一律保留或拒絕。
+
+`--purge` 為 Cursor marketplace cache（`~/.cursor/plugins/cache/dhpk/`）的 opt-in 旗標：
+`dhpk-install <surface|--all> update --reset --purge --yes` 會一併清除該 cache 下非目標
+版本的 dhpk-owned 目錄。必須同時搭配 `--reset` 與 `--yes`；針對 Cursor 請加上必填的
+`--project-root <dir>`：
+`dhpk-install cursor update --reset --purge --yes --project-root <dir>`。
+
 `dhpk-install verify --consumer-probe --project-root <dir> --json` 會使用呼叫端的
 `PATH`、`HOME` 與登入狀態，對每個已設定的 Host 執行一次有時間上限的
 [模型 canary](platform-installation.md#consumer-probe-canaries)。此旗標可和 `--upgrade-plan`
@@ -431,6 +452,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | 診斷碼 | 項目中的下一步 |
 | --- | --- |
 | `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | dhpk 無法執行的 host 動作：在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
+| `CACHE_DRIFT`（`cursor`） | `dhpk-install cursor update --reset --purge --yes --project-root <dir>`（或 `dhpk-install update --all --reset --purge --yes`），然後重跑 status |
 | `VERSION_DRIFT`、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `UNMET_SKILL_DEPENDENCY`（Cursor） | 指名的 Cursor 項目刻意不在預設 `common` 選取內。下次 Cursor install/update 加入每個列出的 `--skill <stable-id>` 即可選用並保留既有 overlay，然後重新執行 status |
@@ -464,10 +486,11 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `true` | `true` | Claude Code 已淘汰的舊版本。僅供參考：不會產生 `CACHE_DRIFT`、不改變 surface 狀態，也不屬於 `DUPLICATE_DISCOVERY` 路徑。 |
 | `false` | `true` | 真正的 `CACHE_DRIFT`：cache 版本既非 active，也未被標記為已淘汰。 |
 
-當沒有任何 Claude Code session 仍在使用該版本時，移除 orphaned 目錄是安全的。dhpk 從不刪除
-cache 目錄，也沒有任何指令或旗標會這麼做；請透過 Claude Code 移除，或關閉所有 Claude Code
-session 後手動移除。若要升級到目前版本，使用支援的更新路徑：`/plugin marketplace update dhpk`，
-再 `/reload-plugins`（見 [Surface matrix](#surface-matrix)）。
+當沒有任何 Claude Code session 仍在使用該版本時，移除 orphaned 目錄是安全的。若要由 dhpk
+協助清除過期且確認為 dhpk-owned 的 Claude cache 目錄並重裝，可執行
+`dhpk-install claude update --reset --yes`（先不加 `--yes` 或加 `--dry-run` 預覽）；
+也可透過 Claude Code 移除，或關閉所有 Claude Code session 後手動移除。若要升級到目前版本，
+使用支援的更新路徑：`/plugin marketplace update dhpk`，再 `/reload-plugins`（見 [Surface matrix](#surface-matrix)）。
 
 <a id="plan-json-boundary-remediation"></a>
 

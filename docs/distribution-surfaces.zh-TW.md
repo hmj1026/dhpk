@@ -73,7 +73,7 @@ portal submission 與公開 publication 是分開的證據狀態。
 | `deprecated` | 已離開 promoted publication，但 compatibility window 期間保留 canonical source 與 migration guidance。 |
 
 Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（支援的
-`install-codex-skills.sh` 路徑）、`codex-native`（實驗性的 marketplace package）、
+`install-codex-skills.sh` 路徑）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
 `agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（支援的
 `install-cursor-harness.sh` project-local 路徑）。`agent-plugin`、
 `cursor-plugin` 與 `agy-plugin` 分別代表 Agent Plugin、Cursor 與 AGY publication package；
@@ -134,8 +134,8 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 
 | 套件 | 位置 | 對象 | 取得方式 |
 | --- | --- | --- | --- |
-| Full Plugin（`dhpk`） | `dist/claude-marketplace/package` | Claude Code（Repository Marketplace） | `/plugin install dhpk@dhpk` |
-| `dhpk-stacks` | `dist/claude-marketplace/stacks-package` | Claude Code；需要 Full Plugin | `/plugin install dhpk-stacks@dhpk` |
+| Full Plugin（`dhpk`） | `dist/plugin`（Portable Core；退役前保留 `dist/claude-marketplace/package`） | Claude Code（Repository Marketplace） | `/plugin install dhpk@dhpk` |
+| `dhpk-stacks` | `dist/stacks`（退役前保留 `dist/claude-marketplace/stacks-package`） | Claude Code；需要 Full Plugin | `/plugin install dhpk-stacks@dhpk` |
 | Directory Plugin（`dhpk-lite`） | `dist/claude-directory/package` | Claude Code（Official Plugin Directory，純指引） | 官方 Claude Plugin Directory 為 `NOT_PUBLISHED`（`dhpk-lite`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk` |
 | Public Plugin（`dhpk`） | Codex 從 `dist/plugin` 安裝；directory submission 在 checkout 外建置 | Codex 與 ChatGPT Work | Public Plugins Directory，或 `codex plugin add dhpk@dhpk` |
 | `dhpk-agent` | `dist/on-demand/dhpk-agent` | Agent Plugins 1.0.0 client | Release 壓縮檔，或 `bin/dhpk distribution build agent-plugin` |
@@ -145,6 +145,17 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 `dist/on-demand/` 已被 Git 忽略。Release workflow 會建置三個 on-demand 套件，並把
 `dhpk-agent`、`dhpk-cursor`、`dhpk-agy` 壓縮檔附在每個 GitHub Release。各 Host
 surface 維持獨立：建置 Cursor 或 AGY 不會改動 Published Package。
+
+### Portable Core 套件（維護者）
+
+[ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md) 新增 `dist/plugin/`
+（單一份共用 `skills/` 搭配各 Host manifest 以及 `com.anthropic.claude-code/` 與 `com.cursor/`
+擴充目錄）與 `dist/stacks/`。兩者皆會提交進 repo，且只由 `npm run build` 單次寫入；
+`npm run build -- --check` 可檢查漂移，`npm run build:parity` 會與上方舊套件比對。
+Cursor root marketplace（`.cursor-plugin/marketplace.json`）、Claude marketplace
+（`dhpk`、`dhpk-stacks`）與 Codex marketplace（`.agents/plugins/marketplace.json`）
+皆已指向 `./dist/plugin`（與 `./dist/stacks`）。Cursor probe 為
+`scripts/release/portable-core-cursor-probe.js`。舊目錄在退役變更前暫時保留。
 
 ## Standard Agent Plugin 與 Cursor native ownership
 
@@ -286,8 +297,8 @@ ownership 或 filesystem safety。完整操作見
 ## 維護與驗證
 
 只編輯 canonical `skills/<public-name>/` 與 inventory，不直接手改 module/Codex symlink
-projection。Portable Core 的 `dist/plugin/` 由 checkout 外的建置產生，並用既有
-generated-output 檢查驗證：
+projection。Portable Core 的 `dist/plugin/` 與 `dist/stacks/` 皆會提交進 repo，
+僅透過 `npm run build` 單次產生，並以既有 generated-output 檢查驗證：
 
 ```bash
 node scripts/ci/validate-distribution.js
@@ -296,6 +307,17 @@ npm run build
 npm run check:generated
 node tests/run-all.js
 ```
+
+## 工具刻意保留的暫存檔（#1323）
+
+除下列作為證據供使用者檢視的輸出外，產品腳本皆會自行清理暫存檔：
+
+- 未指定 `--output` 的 `bin/dhpk distribution <surface> preview` 會把預覽寫入 `TMPDIR` 下的
+  `dhpk-preview-output-*` 目錄並回報路徑；成功時保留供檢視（由呼叫端自行刪除），失敗時刪除。
+- `scripts/release/source-gate.js` 與 `package-gate.js`（透過 `scripts/lib/gate-runner.js`）
+  會將失敗步驟的完整輸出寫入 `TMPDIR` 下的 `dhpk-gate-*` 目錄，並在失敗原因附上
+  `[full output: <dir>/NN-step.log]`；通過時不建立任何檔案。
+- CLI dispatch request 檔與 `release-verify.sh` dry-run 演練目錄一律不保留。
 
 完整 deprecation schema、fingerprint/provenance、duplicate-surface matrix 與 release
 gate 細節以 [英文 canonical 文件](./distribution-surfaces.md) 為工程 SSOT。

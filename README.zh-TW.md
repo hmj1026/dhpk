@@ -183,7 +183,7 @@ explicit-only target。`實作密碼重設郵件通知` 不在高精確率 route
 
 ## userConfig
 
-`dhpk` 有 19 個旋鈕、`dhpk-stacks` 有 19 個，全部可在安裝時用 `--config <key>=<value>` 設定，也可隨時用 `/dhpk:harness-setup` 重新設定。完整參考（每個旋鈕在哪裡設定、所有選項、專案層級覆寫語法）見 **[`docs/configuration.zh-TW.md`](./docs/configuration.zh-TW.md)**。
+`dhpk` 有 21 個旋鈕、`dhpk-stacks` 有 22 個，全部可在安裝時用 `--config <key>=<value>` 設定，也可隨時用 `/dhpk:harness-setup` 重新設定。完整參考（每個旋鈕在哪裡設定、所有選項、專案層級覆寫語法）見 **[`docs/configuration.zh-TW.md`](./docs/configuration.zh-TW.md)**。
 
 ```bash
 claude plugin install dhpk-stacks@dhpk \

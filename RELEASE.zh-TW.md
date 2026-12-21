@@ -86,11 +86,21 @@ note: <user-visible change>
 使用 `node scripts/ci/validate-changelog-fragments.js --diff-base develop`
 驗證。Release preparation 會把 fragment 編入 `CHANGELOG.md`；不可手動遺漏或重複。
 
+Release PR（`develop` → `main`）是唯一沒有 pending fragment 的情況。為了避免
+豁免被濫用，必須同時滿足三個條件：
+
+0. PR 的 **base ref 是 `main`**（CI 由 pull-request event 提供 `--base-ref "$BASE_REF"`，為信任邊界）。
+1. diff **新增**了一個先前不存在於 diff base 的 `## X.Y.Z ...` heading。
+2. 該 `X.Y.Z` 與 `HEAD` 的 `.claude-plugin/plugin.json` 版本一致。
+
+缺少 `--base-ref`、非 release base 或無法讀取 manifest 時，一律 fail closed 維持一般 fragment 要求。
+
 ## 準備 release candidate
 
 在乾淨的 `develop` 上執行 preparation script。它會更新所有版本 SSOT、產生
 changelog，並重新產生 `prepare-release.js paths` 列出的 `dir` package
-（`dist/claude-marketplace/package/` 與 `dist/claude-marketplace/stacks-package/`）：
+（`dist/claude-marketplace/package/`、`dist/claude-marketplace/stacks-package/`、
+`dist/claude-directory/package/`，以及 Portable Core 的 `dist/plugin/` 與 `dist/stacks/`）：
 
 ```bash
 node scripts/release/prepare-release.js write \
@@ -107,12 +117,12 @@ node scripts/release/prepare-release.js paths
 每一行是下列三種之一：
 
 - `file <path>`：逐欄修改的 manifest、`CHANGELOG.md` heading、帶版本 pin 的安裝文件
-- `dir <prefix>`：整包重新產生的 `dist/claude-marketplace/package/` 與 `dist/claude-marketplace/stacks-package/`
+- `dir <prefix>`：整包重新產生的 `dist/claude-marketplace/package/`、`dist/claude-marketplace/stacks-package/`、`dist/claude-directory/package/`，以及 Portable Core `dist/plugin/` 與 `dist/stacks/`
 - `deleted changelog.d/`：已編入 CHANGELOG 的 fragment
 
 一次標準 bump 大約改動二十多個檔案。所有 manifest 必須是同一個 SemVer 版本，tag 格式固定為
 `vX.Y.Z`；無關的 source 變更不屬於 release preparation，runner 會拒絕它們。
-Canonical skill 只能修改 `skills/dhpk-*/`。Module/Codex projection 是 symlink，
+Canonical skill 請修改 `skills/<public-name>/`（含無前綴通用家族與 `dhpk-*`）。Module/Codex projection 是 symlink，
 native package 是 generated physical artifact，不可各自手改。
 
 ## 必跑驗證
@@ -170,6 +180,7 @@ native package 零 symlink。
 Release gate 分三層：
 
 1. **SOURCE**：inventory、canonical source、metadata 與版本一致。
+2. **PACKAGE**：驗證 generated package 結構與 provenance。
 3. **CONSUMER**：用真實 Codex CLI 安裝 exact tracked artifact，刪除 source checkout，
    再確認 installed cache 仍包含全部 physical skill。
 
@@ -197,9 +208,12 @@ Release gate 分三層：
    `TIMEOUT_SECONDS` 調整時限。
 6. runner 會再確認 merged PR SHA、`main` HEAD 與雙親 merge topology，並在合併後
    的 `main` 驗證 SOURCE + PACKAGE（包含 provenance）；通過後才建立 annotated semver tag。
-7. Push tag，等待 release workflow 與 GitHub Release 完成。GitHub API 錯誤中斷監看時，
-   runner 會繼續監看。若 runner 回報結果未知，tag 已經推送，不可再次執行 publish；
-   請觀察該 run 到結束，確認完成條件後切回 `develop`。
+7. Push tag，等待 release workflow 與 GitHub Release 完成。Release workflow 會再次執行
+   `scripts/ci/verify-release-parity.js` 與 `scripts/release/extract-notes.sh`，建置並附上
+   `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與 `dhpk-agy-<version>.tar.gz`
+   （`release-verify.sh` stage `host-packages`）。GitHub API 錯誤中斷監看時，runner 會繼續監看。
+   若 runner 回報結果未知，tag 已經推送，不可再次執行 publish；請觀察該 run 到結束，
+   確認完成條件後切回 `develop`。若 `publish` 失敗，不可手動建立 GitHub Release。
 8. 驗證 marketplace metadata、下載內容與 tag SHA 一致。
 9. Release 成功後，先確認 `origin/develop` 仍等於 merged release PR head，再確認
    tree 與 `origin/main` 相同，最後由 `sync-develop` 使用
@@ -211,15 +225,22 @@ consumer proof。
 
 ## 完成與 recovery
 
-發布完成必須記錄：
+發布完成必須滿足並記錄：
 
 - Version 與 tag。
 - Tag/merge commit SHA。
 - CI run 與 GitHub Release URL。
 - Claude supported gate 結果。
 - Codex project-sync gate 結果。
-- Codex native CONSUMER gate 的 PASS/UNAVAILABLE 狀態。
-- develop idle-align 結果與 expected release PR head SHA。
+- `consumer-verify` 必須回報 **`COMPLETE`**（`PUBLISHED_PENDING` 是非阻擋的證據收集 job，不等於發布完成；`PUBLISHED_UNHEALTHY`/`BLOCKED` 則須診斷）。
+- `release-check` job 在 tag commit 通過後，`sync-develop` 才會依 `DHPK_RELEASE_EXPECTED_DEVELOP_SHA` 與 tree 相等檢查，使用 `--force-with-lease` 將 `develop` 對齊 `main`（絕不使用裸 `--force` 或 `-f`）。
+
+若 `sync-develop` 因 tree 差異失敗，手動復原步驟如下（保留兩邊 branch，絕不 `reset --hard`）：
+
+1. 從 `develop` 建立復原分支：`git checkout -b recovery/back-merge-vX.Y.Z develop`
+2. 合併 `main`：`git merge --no-ff main`
+3. 解決衝突並執行標準測試：`node tests/run-all.js`
+4. 發 PR 到 `develop` 並走正常人工審查合併。
 
 若已發布版本有問題，不修改 tag 內容。建立新的 patch/hotfix release。Consumer
 rollback 代表重新安裝先前 known-good immutable version，並啟動新 session。
