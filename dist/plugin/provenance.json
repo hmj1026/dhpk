@@ -412,7 +412,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "479573a818cd818694e86909ba9e037ab6dffd83d810e6b0cb9aa4fe48438da2"
+      "sha256": "25660aeca0e717b4f7a054f667765579be6e792cbe88801e14637f6768f2b638"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",

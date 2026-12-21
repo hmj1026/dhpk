@@ -112,6 +112,19 @@ test('declared mirrored reference files are excluded from check 8', () => {
   }
 });
 
+test('a removed /opsx command in codex/ Markdown fails check 9', () => {
+  const tmp = makeTempRepo();
+  try {
+    fs.mkdirSync(path.join(tmp, 'codex', 'supporting'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'codex', 'supporting', 'policy.md'), 'see\n`/opsx:apply`\n');
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /FAIL \[check 9\] codex\/supporting\/policy\.md:2: \/opsx:apply /);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('check 8 matches literal filenames and requires whole-name boundaries', () => {
   const tmp = makeTempRepo();
   try {

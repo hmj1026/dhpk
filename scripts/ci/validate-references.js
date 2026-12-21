@@ -4,7 +4,8 @@
 // Reference-integrity CI guard for shipped harness Markdown. Checks 1, 2, 3, 6
 // and 7 verify references resolve to real resources; check 8 requires each
 // non-mirrored skill reference Markdown file to be named by another harness file;
-// check 9 rejects the `/opsx:<name>` commands that OpenSpec 2.0 removed.
+// check 9 rejects the `/opsx:<name>` commands that OpenSpec 2.0 removed,
+// in codex/ as well because its adapted projections have no canonical source text.
 //
 // Check 3 is deliberately scoped to `${CLAUDE_PLUGIN_ROOT}/…`-anchored paths:
 // those make an unambiguous claim that the path resolves inside the installed
@@ -385,6 +386,9 @@ function scanRepo() {
   const contents = new Map(files.map((fp) => [fp, readHarnessMarkdown(fp)]));
   for (const fp of files) {
     findings.push(...scanText(relPath(fp), contents.get(fp), index));
+  }
+  for (const fp of walk(p('codex'), isMarkdown)) {
+    findings.push(...checkOpsxCommands(relPath(fp), readHarnessMarkdown(fp)));
   }
   findings.push(...checkReferenceReachability(files, contents, loadResourceCopyFiles()));
   return findings;

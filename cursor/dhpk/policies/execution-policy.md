@@ -72,7 +72,7 @@ changelog, CI, and merge requirements, using the actual Host shell. Where CI
 or consumer verification is required, record its actual terminal conclusion;
 queued, partial, `NOT_RUN`, or `UNAVAILABLE` evidence does not satisfy that
 obligation. Close out with the selected entry's Verification contract and any
-project-required handoff. The external `/opsx:apply` flow remains unchanged.
+project-required handoff. The external `openspec-apply-change` flow remains unchanged.
 
 ## Planner consult scope
 
