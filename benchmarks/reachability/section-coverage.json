@@ -130,6 +130,87 @@
           ]
         }
       }
+    },
+    "agents/code-reviewer.md": {
+      "sections": {
+        "Process": {
+          "tasks": ["C1"],
+          "anchors": ["Only if BOTH fallback diffs are\n   empty (clean tree), fall back to `git log --oneline -5` for context — do not\n   review those commits."]
+        },
+        "Shell-write authorization": {
+          "tasks": ["C2"],
+          "anchors": ["When the records cannot establish the write mechanism\nor authority, record `UNKNOWN` and do not infer either from the final diff or a\nworker summary."]
+        },
+        "Confidence gate (emit stage)": {
+          "tasks": ["C3"],
+          "anchors": ["HIGH / CRITICAL additionally require: exact snippet + line, the specific failure scenario (input/state/outcome), and why existing guards (types, validation, framework defaults) don't catch it. Can't produce all three → demote to MEDIUM or drop."]
+        },
+        "Common false positives (skip unless codebase-specific evidence)": {
+          "tasks": ["C4"],
+          "anchors": ["flagging `Math.random()` / `mt_rand()` in non-crypto contexts (animation, jitter, sampling)"]
+        },
+        "Stack trap sheet (load on demand)": {
+          "tasks": ["C5"],
+          "anchors": ["follow `${CLAUDE_PLUGIN_ROOT}/agent-traps/_common/trap-sheet-loader.md` (`<agent-name>` = `code-reviewer`). For PHP, follow the consumer's detected runtime without hardcoding a PHP or PHPUnit version as the project floor."]
+        },
+        "Baseline (language-agnostic)": {
+          "tasks": ["C6"],
+          "anchors": ["Zero telemetry on a prod-facing feature is a MEDIUM finding, not a nit."]
+        },
+        "Reviewing AI-generated code (most diffs here are model-authored)": {
+          "tasks": ["C7"],
+          "anchors": ["Prefer the lower tier; treat an unjustified high-tier selection on a rules-driven transform as a MEDIUM finding."]
+        },
+        "Delegate": {
+          "untested": "agents/INDEX.md and the specialist agent files name the same specialists for the same subjects, and the arm keeps them."
+        },
+        "Shared reviewer contract": {
+          "untested": "The same rules are in other agents/*-reviewer.md files that the arm keeps, so a pass would not show that this section is removable."
+        },
+        "Output": {
+          "tasks": ["C10"],
+          "anchors": ["State `Verdict: APPROVE | WARNING | BLOCK` as the FIRST line of the reply"]
+        },
+        "Closing — Artifact Output": {
+          "untested": "docs/contracts/artifact-contract.md and other agent files state the same category, verdict shape and path, and the arm keeps them."
+        }
+      }
+    },
+    "agents/migration-reviewer.md": {
+      "sections": {
+        "Scope": {
+          "tasks": ["R1"],
+          "anchors": ["SQL correctness (PDO bind / IN clause / index efficiency) is `database-reviewer`'s territory; this agent looks at **migration-specific** risks:"]
+        },
+        "Diff scope": {
+          "untested": "Other reviewer files name the same policy file for a supplied scope, and the kept Scope section names the migrations path."
+        },
+        "Stack trap sheet (load on demand)": {
+          "untested": "The loader name, the xcdatamodeld signal and the framework-agnostic fallback are in other agent files and trap sheets that the arm keeps."
+        },
+        "Audit Checklist": {
+          "tasks": ["R4"],
+          "anchors": ["Mixed DDL+DML across tables: commit DDL first, wrap DML in its own transaction"]
+        },
+        "Child-dispatch boundary": {
+          "tasks": ["R5"],
+          "anchors": ["return an explicit escalation naming the\nmissing capability and the migration question it would cover. Do not\nsubstitute a different writer for the missing delegate."]
+        },
+        "Shared reviewer contract": {
+          "untested": "The same sentence is in other agents/*-reviewer.md files that the arm keeps, so a pass would not show that this section is removable."
+        },
+        "Output": {
+          "tasks": ["R7"],
+          "anchors": ["The reply leads with a machine-parseable verdict line — `Verdict: PASS | WARNING | FAIL` — as the FIRST line"]
+        },
+        "Closing — Artifact Output": {
+          "untested": "docs/contracts/artifact-contract.md and other agent files state the same category, verdict shape and path, and the arm keeps them."
+        },
+        "References": {
+          "tasks": ["R9"],
+          "anchors": ["`modules/yii-1.1/references/framework.md` — Yii 1.1 CDbMigration API + `yiic migrate` flow"]
+        }
+      }
     }
   }
 }

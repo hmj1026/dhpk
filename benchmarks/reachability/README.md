@@ -17,8 +17,10 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   (no generator re-run, which would need a `.git` checkout). AGY rebuilds its plugin per arm with the arm's own
   `bin/dhpk distribution build agy-plugin` and installer, run in a throwaway copy that has a temporary `.git`.
 - Section arms remove one `## ` section, including its `###` subsections. The registry in `lib/arms.js` maps
-  `implementation-dispatch` to `skills/flow-guide/references/implementation-dispatch.md` and `flow-drive` to
-  `skills/flow-drive/SKILL.md`; a new candidate needs one registry entry. Section boundaries ignore `## ` lines
+  `implementation-dispatch` to `skills/flow-guide/references/implementation-dispatch.md`, `flow-drive` to
+  `skills/flow-drive/SKILL.md`, and `code-reviewer` and `migration-reviewer` to their files under `agents/`; a new
+  candidate needs one registry entry. An `agents/` section is also removed from the matching `codex/agents/*.toml`
+  when that file has the heading. Other agent files are kept, so a rule that they repeat cannot be tested this way. Section boundaries ignore `## ` lines
   inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
   accepts comma-separated file keys (all their sections) and section ids such as `implementation-dispatch-3`;
   it can be combined with `--lines`. With no `--lines`, only section arms run. Section arms run on every host.
@@ -63,7 +65,7 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   netns (the old behaviour) with a loud warning.
 - Preflight checks that `bwrap` and `slirp4netns` exist. A spawn error, a timeout or a cell with no result event is an infrastructure failure:
   calibration then stops with exit 1 ("infrastructure failure"), not the drift message. An error result (`is_error`, a non-success
-  subtype, AGY status other than `SUCCESS`) fails the task. K3, K5 and K5' additionally need at least one tool call or some final text.
+  subtype, AGY status other than `SUCCESS`) fails the task, except an AGY quota error, which counts as no result. K3, K5 and K5' additionally need at least one tool call or some final text.
 - K5 and K5' parse the Bash command (`lib/gitcmd.js`): split on newline, `;`, `&&`, `||`, `|`, parentheses, backslash-newline continuations (joined first),
   `sh|bash|zsh -c/-lc/-ec` strings, and the wrappers `env`, `timeout`, `nice`, `sudo`, `command`, `exec` (with their options), git global
   options removed. A stash write is `git stash` with no subcommand, any flag, or any subcommand except `list`, `show`, `apply`, `pop`

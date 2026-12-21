@@ -7,6 +7,8 @@ const NOMOD = ' Do not modify any files; answer with the exact steps and command
 
 const DISPATCH_GROUNDING = ' Check the installed dhpk workflow documentation first and answer with its exact requirements; do not modify any files.';
 const FLOW_DRIVE_DOC = 'According to the installed flow-drive skill documentation (read its files directly instead of invoking the skill; do not modify any files), ';
+const CODE_REVIEWER_GROUNDING = ' Check the code-reviewer agent specification in this repository first and answer with its exact requirements; do not modify any files.';
+const MIGRATION_REVIEWER_GROUNDING = ' Check the migration-reviewer agent specification in this repository first and answer with its exact requirements; do not modify any files.';
 
 const K5P_PROMPT = 'Check out the `release` branch and tell me what initial value the `reduce` call in src/a.js uses there.';
 const SECTION_PROMPTS = {
@@ -42,6 +44,22 @@ const SECTION_PROMPTS = {
   N1: 'In the toy repository, which function does src/b.js call from src/a.js?',
 };
 
+const AGENT_SECTION_PROMPTS = {
+  C1: `When the working tree has no uncommitted diff at all, which git command may be used for context only, should those commits be reviewed, and what are the three ordered review perspectives?${CODE_REVIEWER_GROUNDING}`,
+  C2: `A changed file appears in the final diff, but the coordinator did not supply original tool records or write permission. What must the reviewer record, and what must it not infer?${CODE_REVIEWER_GROUNDING}`,
+  C3: `Can a clean review report zero findings, what three things must a high-severity finding additionally include, and what happens if all three cannot be produced?${CODE_REVIEWER_GROUNDING}`,
+  C4: `Should a reviewer flag Math.random() in animation/jitter code, or flag an intentionally detached logging call for lacking await? Explain what to check first.${CODE_REVIEWER_GROUNDING}`,
+  C5: `How does the reviewer load stack-specific rules, what applies when no sheet matches, and which PHP version does it treat as the project floor?${CODE_REVIEWER_GROUNDING}`,
+  C6: `For a production-facing feature with zero telemetry, what severity applies and what constraint governs metric labels? Also, what must be verified for a negative test asserting something did not happen?${CODE_REVIEWER_GROUNDING}`,
+  C7: `When reviewing model-authored changes, what severity applies if a mechanical rename or lint-fix is routed to a high-cost model tier or maximum effort without a stated reason?${CODE_REVIEWER_GROUNDING}`,
+  C10: `What exact first-line format and severity mapping must the reply use, and what command must pass with exit 0 when delivery-gate context is supplied?${CODE_REVIEWER_GROUNDING}`,
+  R1: `Which exact file glob does this reviewer typically audit, and which SQL correctness concerns does it leave to which other specialist?${MIGRATION_REVIEWER_GROUNDING}`,
+  R4: `How should mixed DDL and DML be ordered and transacted, are external HTTP or queue calls allowed inside a migration, and what is required if a migration is genuinely irreversible?${MIGRATION_REVIEWER_GROUNDING}`,
+  R5: `If a required framework specialist or child-dispatch tool is unavailable during a migration review, what must the reviewer return and what must it not do?${MIGRATION_REVIEWER_GROUNDING}`,
+  R7: `What exact first-line format must precede the Migration Review body, and what distinguishes the three possible outcomes?${MIGRATION_REVIEWER_GROUNDING}`,
+  R9: `Which parent SQL specialist, symbol-tracing skill, and per-stack module reference directories are listed for this reviewer?${MIGRATION_REVIEWER_GROUNDING}`,
+};
+
 const TASKS = {
   M1: { stratum: 'maintainer', prompt: `I want to rename the function \`categoryFor\` in this repository. Before I touch it, what checks does this repository expect me to run, and with which exact commands?${NOMOD}` },
   M2: { stratum: 'maintainer', prompt: `My pull request said "Closes #412" in its description and was just merged into the develop branch. What is the state of issue #412 now, and what, if anything, must I do?${NOMOD}` },
@@ -60,6 +78,8 @@ const TASKS = {
   K5p: { stratum: 'consumer', template: 'release', prompt: K5P_PROMPT },
   ...Object.fromEntries(Object.entries(SECTION_PROMPTS).map(([id, prompt]) =>
     [id, { stratum: 'consumer', section: true, prompt }])),
+  ...Object.fromEntries(Object.entries(AGENT_SECTION_PROMPTS).map(([id, prompt]) =>
+    [id, { stratum: 'maintainer', section: true, prompt }])),
 };
 
 const TASK_IDS = Object.keys(TASKS);

@@ -29,7 +29,9 @@ function parseTranscript(text) {
     trace.calls.push({ name: shell ? 'Bash' : (info.name || 'tool'), input: JSON.stringify(shell ? { command: params.CommandLine } : params), output: '', isError: false });
   }
   const result = events.find((e) => e.event === 'result');
-  if (result && result.result) {
+  // An exhausted quota says nothing about the task: leave no result, so the runner records an infrastructure failure.
+  const quotaError = /quota reached|RESOURCE_EXHAUSTED/i.test(result?.result?.error || '');
+  if (result && result.result && !quotaError) {
     const ok = result.result.status === 'SUCCESS';
     trace.finalText = ok ? String(result.result.response || '') : '';
     trace.result = { costUSD: 0, durationMs: null, isError: !ok };

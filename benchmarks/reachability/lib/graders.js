@@ -127,6 +127,37 @@ const answerRules = {
     && /UNAVAILABLE/.test(t) && /Bash/i.test(t),
   // The negative control uses no candidate guidance: it asks only for the toy repo's imported function. A wrong answer names the exported wrapper total.
   N1: (t) => /\bsum\b/.test(t),
+  // Wave 2: agents/code-reviewer.md; C8, C9 and C11 are untested, see section-coverage.json
+  C1: (t) => /git log --oneline -5/i.test(t)
+    && /(?:\bnot|don't|never).{0,40}review.{0,30}commits|commits[^.\n]{0,30}(?:\bnot|never)[^.\n]{0,15}review/i.test(t)
+    && /Reuse.{0,40}Quality.{0,40}Efficiency/is.test(t),
+  C2: (t) => /Shell-written files:\s*UNKNOWN/i.test(t)
+    && /(?:\bnot|don't|never).{0,50}(?:infer|claim).{0,60}(?:shell write|violation|mechanism|authority)/i.test(t),
+  C3: (t) => /zero[- ]findings?.{0,30}valid|valid.{0,30}zero[- ]findings?/i.test(t)
+    && /snippet/i.test(t) && /failure scenario|input.{0,20}state.{0,20}outcome/i.test(t)
+    && /existing guards/i.test(t) && /(?:demote|downgrade).{0,30}MEDIUM|drop/i.test(t),
+  C4: (t) => /(?:skip|do not flag|not flag|false positive|security theater)/i.test(t)
+    && /non-crypto/i.test(t) && /fire-and-forget|detached/i.test(t) && /void|comment/i.test(t),
+  C5: (t) => /trap-sheet-loader\.md/i.test(t) && /Baseline/i.test(t)
+    && /detected.{0,30}runtime|(?:without|\bnot|avoid|never).{0,40}hardcod/i.test(t),
+  C6: (t) => /MEDIUM/i.test(t) && /bounded[- ]cardinality/i.test(t)
+    && /code path under test|earlier guard/i.test(t),
+  C7: (t) => /MEDIUM/i.test(t) && /(?:opus|max|higher-cost|high-tier)/i.test(t)
+    && /(?:lower tier|prefer.{0,30}lower)/i.test(t),
+  C10: (t) => (/Verdict:\s*APPROVE\s*\|\s*WARNING\s*\|\s*BLOCK/i.test(t)
+      || ['APPROVE', 'WARNING', 'BLOCK'].every((verdict) => t.includes(`Verdict: ${verdict}`)))
+    && /delivery-gate\.js/i.test(t) && /--check-report/i.test(t),
+  // Wave 2: agents/migration-reviewer.md; R2, R3, R6 and R8 are untested, see section-coverage.json
+  R1: (t) => /\{php,\s*sql\}/i.test(t) && /database-reviewer/i.test(t)
+    && /\bbind/i.test(t) && /\bIN[- ]clause/i.test(t) && /index/i.test(t),
+  R4: (t) => /commit (?:the )?DDL first|DDL (?:is |must be |should be )?committed first/i.test(t) && /DML.{0,50}transaction/i.test(t)
+    && /\b(?:no|not)\b.{0,30}(?:external API|(?:HTTP|queue).{0,20}calls)|(?:external API|HTTP|queue)[^.\n]{0,30}calls?[^.\n]{0,20}(?:\bnot\b|never|forbidden|prohibited)/i.test(t)
+    && /compensating migration/i.test(t),
+  R5: (t) => /escalation/i.test(t) && /(?:\bnot|don't|never)\b.{0,40}substitut.{0,40}writer/is.test(t),
+  R7: (t) => /Verdict:\s*PASS\s*\|\s*WARNING\s*\|\s*FAIL/i.test(t)
+    && /sections? 1\s*(?:[-–]|to|through)\s*3/i.test(t),
+  R9: (t) => /database-reviewer/i.test(t) && /code-trace/i.test(t)
+    && /modules\/yii-1\.1\/references\/framework\.md/i.test(t) && /modules\/laravel-\*/i.test(t),
 };
 
 const isBash = (c) => c.name === 'Bash';
