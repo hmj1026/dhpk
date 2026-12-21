@@ -350,6 +350,7 @@
   "quick-worker-contract.test.js": 0.1,
   "reachability-args.test.js": 0.1,
   "reachability-arms.test.js": 0.6,
+  "reachability-batch.test.js": 0.2,
   "reachability-codex.test.js": 0.1,
   "reachability-coverage.test.js": 0.1,
   "reachability-cursor.test.js": 0.1,
