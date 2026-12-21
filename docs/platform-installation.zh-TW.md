@@ -428,8 +428,20 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   `codex-sync` plan 的 provider check 共用同一個時間預算，預設 30 秒。以
   `DHPK_CODEX_PROBE_TIMEOUT_MS`（毫秒）或 `DHPK_CODEX_PROBE_TIMEOUT_SECONDS`（秒）調整；
   兩者同時設定時毫秒優先；僅接受純十進位且不超過 1 小時（3600000 毫秒）的值，零、負數、非數字、十六進位、指數寫法或超過上限則退回預設值。探測超過預算時回報不阻擋的
-  `CODEX_PROBE_TIMEOUT` 警告（`cli.status: PROBE_TIMEOUT`），而非阻擋的 `CODEX_PROBE_FAILED`：
-  surface 狀態改由 registry 與 receipt 判定，`--strict` 也不會因此以 `2` 結束。
+  `CODEX_PROBE_TIMEOUT` 警告。有 registry 紀錄時仍依紀錄判定。
+  沒有紀錄時，`codex-native` 為 `UNAVAILABLE`，計入 `summary.counts.unavailable`。
+  消費端探測會略過它。只有此警告時，`status --strict` 和 `verify` 都回傳 `0`。
+- Claude 的 `VERSION_DRIFT` 在 `versionSources` 列出版本和路徑。
+  若 Claude 讀取最新資料夾，只有 registry 或快取落後，
+  `verify` 會將 `REGISTRY_BEHIND_FOLDER` 列入 `pendingConsumerActions`。
+  只有此項時回傳 `0`。`STALE_CACHE` 仍回傳 `1`。兩者都需手動執行
+  `/plugin marketplace update dhpk`。`status --strict` 仍回報漂移。
+  `NEWER_THAN_SOURCE` 表示 Claude 載入的版本較新。`verify` 回傳 `1`。請更新 dhpk 原始碼。
+- 專案同步會在 `affectedPaths` 列出過期項目，訊息也會列出缺少的路徑。
+  未知設定檔會以 `UNKNOWN_RECEIPT_PROFILE` 判定失敗。
+  在版本已知的 dhpk 原始碼目錄，`verify` 會將 `codex-sync` 和 `cursor` 專案層的
+  `SURFACE_STALE` 和 `VERSION_DRIFT` 列為 `CANONICAL_CHECKOUT` 通知。
+  其他專案仍會失敗。`status --strict` 仍回報漂移。`verify --upgrade-plan` 保留更新步驟。
 - **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。加上 `--strict`
   時，無診斷且為 `CURRENT`/`ABSENT` 回傳 `0`；存在漂移診斷（`VERSION_DRIFT`、
   `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、`SURFACE_STALE`、
@@ -451,12 +463,13 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 
 | 診斷碼 | 項目中的下一步 |
 | --- | --- |
-| `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | dhpk 無法執行的 host 動作：在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
+| `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | `NEWER_THAN_SOURCE` 時請更新 dhpk 原始碼。其他情況請在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
 | `CACHE_DRIFT`（`cursor`） | `dhpk-install cursor update --reset --purge --yes --project-root <dir>`（或 `dhpk-install update --all --reset --purge --yes`），然後重跑 status |
 | `VERSION_DRIFT`、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `UNMET_SKILL_DEPENDENCY`（Cursor） | 指名的 Cursor 項目刻意不在預設 `common` 選取內。下次 Cursor install/update 加入每個列出的 `--skill <stable-id>` 即可選用並保留既有 overlay，然後重新執行 status |
-| `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：canonical path 以已建置套件執行 `install-agy-plugin.js update`；legacy receipt-owned 安裝則以 `migrate` 取代 `update`。省略 `--source` 時，installer 會退回 `dist/on-demand/dhpk-agy`；若該目錄不存在，先以 `bin/dhpk distribution build agy-plugin` 建置。其他 surface：上方矩陣 |
+| `UNKNOWN_RECEIPT_PROFILE` | 升級計畫會阻擋此項。`verify` 回傳 `1`。檢查收據。執行 `dhpk-install <surface> plan --project-root <dir> --offline --json` 比對設定檔。先還原有效收據再更新。 |
+| `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：canonical path 以已建置套件執行 `install-agy-plugin.js update`；legacy receipt-owned 安裝則以 `migrate` 取代 `update`。省略 `--source` 時，installer 會退回 `dist/on-demand/dhpk-agy`；查看 `scopes.user.onDemandPackage` 的路徑、狀態和版本。比對安裝、套件和原始碼版本。`CURRENT` 只需更新。`STALE`、`ABSENT` 或 `UNAVAILABLE` 時先以 `bin/dhpk distribution build agy-plugin` 建置。若建置拒絕覆寫套件目錄，先檢查並移走該目錄。其他 surface：上方矩陣 |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` 會逐一列出各路徑的 採用（adoption）指引；status 不會覆寫 |
 | `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-sync`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Codex（`codex-native` 與專案 receipt 並存）：三步驟預覽（`codex plugin remove dhpk@dhpk`、開啟新的 Codex session，再執行 `dhpk-install codex-sync update --migrate --yes --project-root <dir>`）；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |

@@ -136,6 +136,9 @@ function hostCommand(command, lead, section) {
 }
 
 function claudeHostUpdate(diag, ctx) {
+  if (diag.driftKind === 'NEWER_THAN_SOURCE') {
+    return [inspect('Update the dhpk source checkout to match the loaded version.'), verifyAgain(ctx)];
+  }
   return [
     inspect(`dhpk cannot update Claude Code plugin state. ${CLAUDE_HOST_UPDATE} See ${docRef(DOC_SECTIONS.matrix)}.`),
     verifyAgain(ctx),
@@ -164,6 +167,7 @@ function cacheDrift(diag, ctx) {
 function surfaceUpdateOrDoc(diag, ctx) {
   if (ctx.surfaceName === 'claude') return claudeHostUpdate(diag, ctx);
   if (ctx.surfaceName === 'agy-plugin') {
+    if (diag.code === 'VERSION_DRIFT' && ctx.surface?.scopes?.user?.onDemandPackage) return agyStaleSurface(diag, ctx);
     return [
       planBoundary.remediation('update',
         `Preview the built AGY package, then run its direct installer update route. See ${docRef(DOC_SECTIONS.agy)}.`,
@@ -189,11 +193,29 @@ function staleSurface(diag, ctx) {
       { command: `dhpk-install ${ctx.surfaceName} update${migrate} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
   }
   if (ctx.surfaceName === 'agy-plugin') {
-    return [planBoundary.remediation('update',
-      `Update the receipt-owned AGY package from a built package (build it with \`bin/dhpk distribution build agy-plugin\` first). See ${docRef(DOC_SECTIONS.agy)}.`,
-      { command: agyCommand('update', ctx) })];
+    return agyStaleSurface(diag, ctx);
   }
   return surfaceUpdateOrDoc(diag, ctx);
+}
+
+function agyStaleSurface(diag, ctx) {
+  const packageState = ctx.surface?.scopes?.user?.onDemandPackage?.state;
+  const update = planBoundary.remediation('update',
+    `Update the receipt-owned AGY package from the on-demand package. See ${docRef(DOC_SECTIONS.agy)}.`,
+    { command: agyCommand('update', ctx) });
+  if (packageState === 'CURRENT') return [update];
+
+  const reason = packageState === 'STALE'
+    ? 'The on-demand AGY package version differs from the source version.'
+    : (packageState === 'ABSENT'
+      ? 'The on-demand AGY package is missing.'
+      : 'The on-demand AGY package version is unavailable. Inspect the package directory and move it away first if the build refuses to replace it.');
+  return [
+    planBoundary.remediation('build',
+      `${reason} Build the AGY package before updating it. See ${docRef(DOC_SECTIONS.agy)}.`,
+      { command: `${planBoundary.shellWord(path.resolve(ctx.root, 'bin/dhpk'))} distribution build agy-plugin --json` }),
+    update,
+  ];
 }
 
 function agyCommand(action, ctx) {
@@ -235,6 +257,14 @@ function codexProbe(diag, ctx) {
     DOC_SECTIONS.status)(diag, ctx);
 }
 
+function unknownReceiptProfile(diag, ctx) {
+  return [
+    inspect(`Inspect ${seePath(diag)}. Compare receipt_profile_id with profileId in the read-only plan. Restore a known good receipt before updating.`,
+      `dhpk-install ${ctx.surfaceName} plan --project-root ${planBoundary.shellWord(ctx.projectRoot)} --offline --json`),
+    verifyAgain(ctx),
+  ];
+}
+
 function collision(diag, ctx) {
   return [inspect(
     `Preview the plan: it lists adoption guidance for each collision. Status never overwrites. See ${docRef(DOC_SECTIONS.status)}.`,
@@ -263,6 +293,7 @@ const REMEDIATION_BY_CODE = Object.freeze({
   ENABLED_STATE_MISMATCH: docAndVerify('Compare the text and JSON evidence in this report.', DOC_SECTIONS.status),
   UNMET_SKILL_DEPENDENCY: docAndVerify('Review the excluded dependency details in this report.', DOC_SECTIONS.status),
   SURFACE_STALE: staleSurface,
+  UNKNOWN_RECEIPT_PROFILE: unknownReceiptProfile,
   COLLISION: collision,
   DUPLICATE_DISCOVERY: duplicateDiscovery,
   BROKEN_LINK: inspectFile(DOC_SECTIONS.status),

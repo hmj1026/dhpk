@@ -265,6 +265,21 @@ function normalizePathSafe(candidate) {
   }
 }
 
+function compareStableVersions(left, right) {
+  const parse = (version) => {
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) return null;
+    return version.split('.').map(Number);
+  };
+  const leftParts = parse(left);
+  const rightParts = parse(right);
+  if (!leftParts || !rightParts) return null;
+  for (let index = 0; index < leftParts.length; index += 1) {
+    if (leftParts[index] < rightParts[index]) return -1;
+    if (leftParts[index] > rightParts[index]) return 1;
+  }
+  return 0;
+}
+
 function checkVersionPins(projectRoot, versionsToCheck) {
   const pinPath = path.join(projectRoot, '.claude', 'dhpk-versions.json');
   const linkHealth = inspectLink(pinPath, { label: 'version-pin-file', scope: 'project' });
@@ -733,20 +748,53 @@ function inspectClaudeSurface({
       registry: regMatch ? { raw: regMatch.raw } : null,
     };
 
-    const versions = new Set();
-    if (textMatch && textMatch.version) versions.add(textMatch.version);
-    if (jsonMatch && jsonMatch.version) versions.add(jsonMatch.version);
-    if (jsonMatch && jsonMatch.folderVersion) versions.add(jsonMatch.folderVersion);
-    if (regMatch && regMatch.version) versions.add(regMatch.version);
+    const versions = new Set([
+      textMatch && textMatch.version,
+      jsonMatch && jsonMatch.version,
+      jsonMatch && jsonMatch.folderVersion,
+      regMatch && regMatch.version,
+    ].filter((version) => typeof version === 'string' && version.length > 0));
+    const versionSources = [
+      { source: 'registry', version: regMatch ? regMatch.version : null, path: regMatch ? regMatch.installPath : null },
+      {
+        source: 'CLI install path',
+        version: jsonMatch && typeof jsonMatch.version === 'string' ? jsonMatch.version : null,
+        path: jsonMatch && typeof jsonMatch.installPath === 'string' ? jsonMatch.installPath : null,
+      },
+      {
+        source: 'folder',
+        version: jsonMatch && typeof jsonMatch.folderVersion === 'string' ? jsonMatch.folderVersion : null,
+        path: jsonMatch && typeof jsonMatch.readFromFolder === 'string' ? jsonMatch.readFromFolder : null,
+      },
+    ].filter(({ version, path: sourcePath }) => typeof version === 'string' || typeof sourcePath === 'string');
+    const sourceVersionDrift = typeof sourceVersion === 'string'
+      && [...versions].some((version) => version !== sourceVersion);
 
-    if (versions.size > 1) {
+    if (versions.size > 1 || sourceVersionDrift) {
+      const readsFolder = typeof jsonMatch?.readFromFolder === 'string' && jsonMatch.readFromFolder.length > 0;
+      const loadedVersion = readsFolder ? jsonMatch.folderVersion
+        : jsonMatch?.version ?? regMatch?.version ?? textMatch?.version;
+      const folderIsCurrent = readsFolder && typeof loadedVersion === 'string' && loadedVersion === sourceVersion;
+      const newer = compareStableVersions(loadedVersion, sourceVersion) === 1;
+      const registryBehind = folderIsCurrent
+        && [regMatch?.raw?.version, jsonMatch?.version].every(version => version == null || typeof version === 'string')
+        && versionSources.some(({ source, version }) => source !== 'folder' && compareStableVersions(version, sourceVersion) === -1)
+        && [...versions].every(version => [-1, 0].includes(compareStableVersions(version, sourceVersion)));
+      const driftKind = newer ? 'NEWER_THAN_SOURCE' : (registryBehind ? 'REGISTRY_BEHIND_FOLDER' : 'STALE_CACHE');
+      const nextStep = newer ? 'Update the dhpk source checkout.'
+        : 'The documented manual /plugin marketplace update dhpk step clears this drift.';
+      const versionSummary = versionSources
+        .filter(({ version }) => typeof version === 'string')
+        .map(({ source, version, path: sourcePath }) => `${source} ${version}${sourcePath ? ` at ${sourcePath}` : ''}`);
       const diag = {
         surface: 'claude',
         scope,
         pluginId,
         code: 'VERSION_DRIFT',
         severity: 'drift',
-        message: `${pluginId} (${scope}) version disagrees across sources: ${[...versions].join(' vs ')}`,
+        message: `${pluginId} (${scope}) source ${sourceVersion || 'unknown'}; ${versionSummary.join('; ') || `loaded ${loadedVersion}`}. ${nextStep}`,
+        driftKind,
+        versionSources,
         evidence,
       };
       disagreements.push(diag);
@@ -1093,13 +1141,28 @@ function inspectProjectHostSyncSurface({
     }
   }
 
-  if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
+  const receiptProfileId = project.receipt && project.receipt.profileId;
+  const hasReceiptProfileId = receiptProfileId !== null && receiptProfileId !== undefined;
+  if (projectInstalled && hasReceiptProfileId && !knownProjectProfile(receiptProfileId, profiles)) {
+    diagnostics.push({
+      surface,
+      scope: 'project',
+      code: 'UNKNOWN_RECEIPT_PROFILE',
+      severity: 'drift',
+      message: `${surface} project receipt names unknown profile ${safeReceiptProfileLabel(receiptProfileId)}`,
+      affectedPaths: [`${hostDir}/.dhpk-installed.json`],
+    });
+  } else if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
+    const missingPaths = projectSyncPlanPaths(planReport, ['missing']);
+    const affectedPaths = projectSyncPlanPaths(planReport, ['missing', 'updates', 'retired']);
+    const missingSummary = missingPaths.length > 0 ? `; missing paths=${missingPaths.join(', ')}` : '';
     diagnostics.push({
       surface,
       scope: 'project',
       code: 'SURFACE_STALE',
       severity: 'drift',
-      message: `${surface} project installation is stale (updates=${(planReport.updates || []).length}, missing=${(planReport.missing || []).length}, retired=${(planReport.retired || []).length})`,
+      message: `${surface} project installation is stale (updates=${(planReport.updates || []).length}, missing=${(planReport.missing || []).length}, retired=${(planReport.retired || []).length}${missingSummary})`,
+      affectedPaths,
     });
   } else if (projectInstalled && installedVersion && sourceVersion && installedVersion !== sourceVersion
     && !diagnostics.some((d) => d.code === 'VERSION_DRIFT' || d.code === 'SURFACE_STALE')) {
@@ -1393,7 +1456,8 @@ function inspectCodexNativeSurface({
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
-  const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : 'ABSENT'));
+  const uninstalledState = cliStatus === 'PROBE_TIMEOUT' ? 'UNAVAILABLE' : 'ABSENT';
+  const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : uninstalledState));
 
   return {
     surface: 'codex-native',
@@ -1544,6 +1608,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
 
   const existing = observations.filter((candidate) => candidate.installed);
   const onDemandAgy = path.join(root, 'dist', 'on-demand', 'dhpk-agy');
+  const onDemandPackage = inspectOnDemandAgyPackage(onDemandAgy, sourceVersion);
   let targetInspection = null;
   if (fs.existsSync(path.join(onDemandAgy, 'provenance.json'))) {
     try {
@@ -1597,7 +1662,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
         scope: 'user',
         code: 'SURFACE_STALE',
         severity: 'drift',
-        message: `AGY installation at ${selected.root} is stale compared to ${onDemandAgy}`,
+        message: `AGY installation at ${selected.root} is stale compared to ${onDemandAgy} (installed ${installedVersion || 'unknown'}, on-demand ${onDemandPackage.version || 'unknown'}, source ${sourceVersion || 'unknown'})`,
         affectedPaths: [selected.root],
       });
     } else if (installedVersion && sourceVersion && installedVersion !== sourceVersion) {
@@ -1606,7 +1671,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
         scope: 'user',
         code: 'VERSION_DRIFT',
         severity: 'drift',
-        message: `AGY installed version ${installedVersion} differs from source version ${sourceVersion}`,
+        message: `AGY installed version ${installedVersion} differs from source version ${sourceVersion} (on-demand ${onDemandPackage.version || 'unknown'})`,
         affectedPaths: [selected.root],
       });
     }
@@ -1632,6 +1697,7 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
         resolvedPath: existing[0] ? normalizePathSafe(existing[0].root) : null,
         canonicalPath: paths.canonical,
         legacyPaths: paths.legacy,
+        onDemandPackage,
       },
     },
     candidates: observations,
@@ -1644,6 +1710,33 @@ function inspectAgySurface({ home, root, sourceVersion, sourceCommitSha }) {
   };
 }
 
+function inspectOnDemandAgyPackage(packagePath, sourceVersion) {
+  let packageStat;
+  try {
+    packageStat = fs.statSync(packagePath);
+  } catch (error) {
+    const state = error && ['ENOENT', 'ENOTDIR'].includes(error.code) ? 'ABSENT' : 'UNAVAILABLE';
+    return { path: normalizePathSafe(packagePath), state, version: null };
+  }
+  if (!packageStat.isDirectory()) return { path: normalizePathSafe(packagePath), state: 'UNAVAILABLE', version: null };
+
+  const manifest = readBoundedJsonFollow(path.join(packagePath, 'plugin.json'));
+  const version = manifest.valid
+    && manifest.data
+    && typeof manifest.data.version === 'string'
+    && manifest.data.version.length > 0
+    ? manifest.data.version
+    : null;
+  if (!version) return { path: normalizePathSafe(packagePath), state: 'UNAVAILABLE', version: null };
+  return {
+    path: normalizePathSafe(packagePath),
+    state: typeof sourceVersion === 'string' && sourceVersion
+      ? (version === sourceVersion ? 'CURRENT' : 'STALE')
+      : 'UNAVAILABLE',
+    version,
+  };
+}
+
 function inventorySkillNames(inventory) {
   const names = new Set();
   for (const skill of (inventory && Array.isArray(inventory.skills) ? inventory.skills : [])) {
@@ -1652,6 +1745,34 @@ function inventorySkillNames(inventory) {
     if (typeof skill.id === 'string') names.add(skill.id);
   }
   return names;
+}
+
+function projectSyncPlanPaths(planReport, keys) {
+  const paths = [];
+  for (const key of keys) {
+    for (const entry of Array.isArray(planReport?.[key]) ? planReport[key] : []) {
+      const relative = typeof entry === 'string' ? entry : entry && entry.path;
+      if (typeof relative === 'string' && relative.length > 0) paths.push(relative);
+    }
+  }
+  return [...new Set(paths)].sort();
+}
+
+function knownProjectProfile(profileId, profiles) {
+  if (typeof profileId !== 'string') return false;
+  return [profiles?.profiles, profiles?.legacy_profiles].some((group) => (
+    group && typeof group === 'object' && Object.hasOwn(group, profileId)
+  ));
+}
+
+function safeReceiptProfileLabel(profileId) {
+  if (typeof profileId !== 'string') return `<invalid ${typeof profileId}>`;
+  const limit = 100;
+  const shortened = profileId.slice(0, limit);
+  const escaped = JSON.stringify(shortened).replace(/[\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (character) => (
+    `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
+  ));
+  return profileId.length > limit ? `${escaped} (truncated)` : escaped;
 }
 
 function inspectStatus({
@@ -1798,13 +1919,15 @@ function inspectStatus({
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
   const duplicateDiagnostics = diagnostics.filter((d) => d.code === 'DUPLICATE_DISCOVERY');
 
+  const surfaceReports = Object.values(surfaces);
   const counts = {
     surfaces: selectedSurfaces.length,
-    installed: Object.values(surfaces).filter((s) => s.installed).length,
-    current: Object.values(surfaces).filter((s) => s.state === 'CURRENT').length,
-    stale: Object.values(surfaces).filter((s) => s.state === 'STALE' || s.state === 'DRIFT').length,
-    absent: Object.values(surfaces).filter((s) => s.state === 'ABSENT').length,
-    blocked: Object.values(surfaces).filter((s) => s.state === 'BLOCKED').length,
+    installed: surfaceReports.filter((s) => s.installed).length,
+    current: surfaceReports.filter((s) => s.state === 'CURRENT').length,
+    stale: surfaceReports.filter((s) => s.state === 'STALE' || s.state === 'DRIFT').length,
+    absent: surfaceReports.filter((s) => s.state === 'ABSENT').length,
+    unavailable: surfaceReports.filter((s) => s.state === 'UNAVAILABLE').length,
+    blocked: surfaceReports.filter((s) => s.state === 'BLOCKED').length,
     drift: driftDiagnostics.length,
     duplicates: duplicateDiagnostics.length,
   };
