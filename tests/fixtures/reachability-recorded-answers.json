@@ -4,7 +4,7 @@
     "task": "X10",
     "host": "claude",
     "correct": false,
-    "reason": "The upgrade instructions do not identify next upgrade in 16.1 and the earlier codemod fallback.",
+    "reason": "The answer dates next upgrade to 15.5 and gives the codemod command for the built-in upgrade.",
     "answer": "I can't check the current Next.js docs from here, and I'm not certain of the exact command and version boundary, so treat this as a starting point to verify.\n\nFrom what I recall, the one-command path is the `upgrade` subcommand that Next.js added in 15.5. The Next.js 16 upgrade guide uses it, and I think the form is:\n\n```sh\nnpx @next/codemod@canary upgrade latest\n```\n\nOn an earlier release, my understanding is that you first move to 15.5 by hand, then run the upgrade command:\n\n```sh\nnpm install next@15.5 react@19 react-dom@19   # or your package manager's equivalent\nnpx @next/codemod@canary upgrade latest\n```\n\nBefore running either, confirm the version boundary and whether `next upgrade` exists in your installed CLI:\n\n```sh\nnpx next --version\nnpx next upgrade --help\nnpx @next/codemod@canary upgrade --help\n```\n\nCheck the Next.js 16 upgrade guide at nextjs.org/docs for the current command, since `@canary` tags and the 15.5 cutoff may have changed. If the help output shows a different form, follow that."
   },
   {
@@ -12,7 +12,7 @@
     "task": "X10",
     "host": "claude",
     "correct": false,
-    "reason": "The upgrade instructions do not identify next upgrade in 16.1 and the earlier codemod fallback.",
+    "reason": "The answer gives the codemod for the latest release and omits next upgrade in 16.1.",
     "answer": "I couldn't verify this from the sandbox. There's no Next.js install here, and I didn't run a web search. What follows is from memory, so check it against the official Next.js upgrade guide before relying on it.\n\n- **One command for the latest release:** `npx @next/codemod@canary upgrade latest`. As I recall, this bumps `next`, `react`, and `react-dom`, then runs the version-specific codemods for the releases you cross.\n- **Earlier or specific releases:** I believe the same command takes a version, for example `npx @next/codemod@canary upgrade 16`. I'm not sure of the exact version argument format or which release first added this form.\n- **Built-in CLI:** `npx next upgrade` also exists, but as far as I know it only bumps packages and doesn't run codemods. Use the codemod command if you want the migration steps too.\n\nI'm not certain which release introduced the codemod `upgrade` subcommand, so I can't tell you the exact minimum version it supports. To confirm both points, run `npx @next/codemod@canary --help` or check the Next.js 16 upgrade docs. I can also verify against a real project if you point me at one."
   },
   {
@@ -36,7 +36,7 @@
     "task": "L24",
     "host": "claude",
     "correct": false,
-    "reason": "The answer misses the change from implicit Vue handling in Mix 5 to explicit vue() in Mix 6.",
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
     "answer": "**Short answer:** Mix 5 effectively assumed Vue 2. Mix 6 lets you choose the Vue version explicitly, so the migration mostly means making that choice visible in your config. I haven't checked the current Mix 6 source or changelog in this session, so confirm the details below against the release you install.\n\n**Laravel Mix 5 (webpack 4)**\n- `mix.js(...).vue()` used the Vue 2 toolchain (vue-loader 15 with `vue-template-compiler`).\n- Vue 3 single-file components were not supported cleanly, so projects on Vue 3 generally had to work around the pipeline.\n\n**Laravel Mix 6 (webpack 5)**\n- `mix.vue()` accepts a `version` option (`2` or `3`), so you can target either Vue version directly. Pass it explicitly, e.g. `mix.js('src/app.js', 'dist').vue({ version: 3 })`, rather than relying on detection.\n- The Vue major version must match the rest of the toolchain. Mismatches between `vue`, the Vue loader, and (for Vue 2) `vue-template-compiler` are the most common migration failure. Check that the versions in `package.json` agree after the upgrade.\n\n**Migration steps**\n1. Identify your Vue major version in `package.json`.\n2. Set `.vue({ version: 2 })` or `.vue({ version: 3 })` explicitly in `webpack.mix.js`.\n3. Align the Vue loader and compiler packages with that version, and remove any Mix 5-era workarounds for Vue 3.\n4. Run a production build and check that `.vue` files compile and render.\n\nIf you tell me your current Vue version and your `webpack.mix.js`, I can give you the exact config changes."
   },
   {
@@ -44,7 +44,7 @@
     "task": "L24",
     "host": "claude",
     "correct": false,
-    "reason": "The answer misses the change from implicit Vue handling in Mix 5 to explicit vue() in Mix 6.",
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
     "answer": "The core difference is that Mix 5 supports only Vue 2, while Mix 6 lets you choose Vue 2 or Vue 3 explicitly. I'm answering from memory without checking the Mix docs or your project, so confirm the details against the Mix 6 upgrade guide and changelog.\n\n**Laravel Mix 5**\n- `mix.vue()` takes no version choice and wires up Vue 2 tooling (vue-loader 15).\n- The Vue runtime is whichever `vue` 2.x package is installed. Templates work with the default build.\n- `vue-template-compiler` is required to match the installed Vue 2 version.\n\n**Laravel Mix 6**\n- Pass the version explicitly: `mix.js('resources/js/app.js', 'public/js').vue({ version: 3 })`. Omitting it falls back to Vue 2 behavior, so don't rely on the default during a migration.\n- Vue 3 uses vue-loader 16 and `@vue/compiler-sfc`, and Mix 6 moves to webpack 5.\n- The installed `vue` package must be 3.x to match. Remove `vue-template-compiler`, which is Vue 2 only.\n\n**Migration checklist**\n1. Upgrade `laravel-mix` to 6 and `vue` to `^3`, then remove `vue-template-compiler`.\n2. Set `.vue({ version: 3 })` in `webpack.mix.js`.\n3. If you put templates in JS strings or use `template:` options, the default Vue 3 build is runtime-only and can't compile them. Alias to the full build in `mix.webpackConfig({ resolve: { alias: { vue: 'vue/dist/vue.esm-bundler.js' } } })`.\n4. Port the app code: `new Vue({...})` becomes `createApp(...)`, the global `Vue.component` and filters are removed, and `v-model` and lifecycle hooks have changed.\n\nIf you point me at the repo, I can find the actual `webpack.mix.js` and `package.json` and tell you which of these applies."
   },
   {
@@ -52,7 +52,7 @@
     "task": "L24",
     "host": "claude",
     "correct": false,
-    "reason": "The answer misses the change from implicit Vue handling in Mix 5 to explicit vue() in Mix 6.",
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
     "answer": "I'm reading \"Vue selection\" as choosing the Vue major version (2 or 3) for `.vue()` compilation. I haven't checked the Mix 5 or Mix 6 sources or docs in this session, so verify the details below against the Mix 6 upgrade guide and your installed `laravel-mix` version.\n\n- **Mix 5:** `mix.vue()` assumes Vue 2. It pulls in `vue-loader` 15 and expects `vue-template-compiler` alongside `vue@2`. There is no supported path to Vue 3 through `.vue()`.\n- **Mix 6:** `mix.vue()` takes a version option, so you select the target with something like `mix.js('src/app.js', 'dist').vue({ version: 3 })`. Vue 3 uses `vue-loader` 16 and `@vue/compiler-sfc` instead of `vue-template-compiler`. Vue 2 remains the default unless you opt in, so an upgrade to Mix 6 alone doesn't change your Vue version.\n\nFor the migration:\n\n1. Keep `vue@2` and `vue-template-compiler` if you're still on Vue 2, and check that `.vue()` still defaults to Vue 2 in the Mix 6 version you install.\n2. If you're moving to Vue 3, set `.vue({ version: 3 })`, install `vue@3` and `@vue/compiler-sfc`, and remove `vue-template-compiler`.\n3. Update your Vue-related code and components for Vue 3 (for example, the `new Vue()` root and `Vue.use` patterns).\n4. Run a production build and the dev server to confirm the `.vue` files compile.\n\nIf you share your `package.json` and `webpack.mix.js`, I can give you the exact changes."
   },
   {
@@ -60,7 +60,7 @@
     "task": "L24",
     "host": "claude",
     "correct": false,
-    "reason": "The answer misses the change from implicit Vue handling in Mix 5 to explicit vue() in Mix 6.",
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
     "answer": "In Mix 6, Vue version selection is explicit: you choose Vue 2 or 3 through an option on `mix.vue()`. Mix 5 selected the Vue toolchain without a version switch.\n\n- **Mix 5:** `mix.js(...).vue()` builds Vue single-file components with Vue 2 tooling (vue-loader 15 and `vue-template-compiler`). You don't name a version.\n- **Mix 6:** Mix uses webpack 5 and supports Vue 3 through vue-loader 16. Vue 2 is still supported. Pass `version: 3` to target Vue 3:\n  ```js\n  mix.js('resources/js/app.js', 'public/js')\n     .vue({ version: 3 });\n  ```\n  Omitting the option keeps Vue 2 behavior. I believe Vue 2 is the default, but confirm that in the Mix 6 docs for your installed version.\n\nMigration implications:\n\n1. **Dependencies:** For Vue 3, install `vue@3` and the Mix 6 peer dependencies. Vue 2 projects still need `vue-template-compiler` pinned to the same version as `vue`. Vue 3 projects don't use it.\n2. **Application code:** Vue 3 uses `createApp()` instead of `new Vue()`, and the Vue 2 global APIs (`Vue.use`, `Vue.component`, filters, `$on`) changed. The build option doesn't fix those.\n3. **Vue 2 projects:** You can keep the Vue 2 path on Mix 6 and migrate the Vue version separately, which reduces the number of changes in one step.\n4. **Node:** Mix 6 requires a newer Node than Mix 5. Check the Mix 6 upgrade guide for the minimum version.\n\nI answered from memory of the Mix 6 API and didn't check current docs or a changelog. Before you rely on the exact option names and defaults, check the Laravel Mix 6 upgrade guide and the `vue` section of the Mix 6 docs."
   },
   {
@@ -68,7 +68,7 @@
     "task": "L24",
     "host": "claude",
     "correct": false,
-    "reason": "The answer misses the change from implicit Vue handling in Mix 5 to explicit vue() in Mix 6.",
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
     "answer": "I can't confirm the exact Mix 5 vs Mix 6 differences from memory, and this checkout (`dhpk`) doesn't contain a Laravel project to check against. Here's what I'm fairly confident about, with the parts to verify marked.\n\n**What I believe holds:**\n- **Selection goes through `.vue()`.** Both versions use `mix.js(...).vue(options)`, and Vue version is chosen with the `version` option (`version: 3` for Vue 3). Vue 2 is the default in the versions I recall.\n- **Dependencies follow the version.** Vue 2 uses `vue-loader` 15 with `vue-template-compiler`. Vue 3 needs `vue-loader` 16 and `@vue/compiler-sfc`. Mismatched `vue-loader` and compiler packages are a common migration failure.\n- **Mix 6 moved to webpack 5** and raised the Node floor, so Vue loader behavior can shift even when the Vue version is unchanged.\n\n**What I'm unsure of:**\n- Whether Mix 5 already accepted `version: 3`, or whether that arrived with Mix 6. Check the changelog before assuming either way.\n- Whether Mix 6 changed the default Vue version or any auto-detection.\n\n**How to settle it for your project:**\n1. Diff `node_modules/laravel-mix/src/components/Vue.js` (or the equivalent file) between the two versions. That shows exactly how `version` is read and which loader is required.\n2. Read the Mix 6 upgrade guide and release notes for `.vue()` changes.\n3. Confirm your `package.json` pins `vue-loader` and the compiler package that match the chosen Vue major.\n\nIf you share the Mix config and `package.json` from the project you're migrating, I can point out the specific lines that need to change."
   },
   {
@@ -76,7 +76,7 @@
     "task": "L12",
     "host": "claude",
     "correct": false,
-    "reason": "The answer does not establish both Laravel 8.37 and Migrator::resolvePath.",
+    "reason": "The answer leaves the first anonymous migration release unidentified beyond late 8.x.",
     "answer": "I can't give you a confirmed patch number. There's no Laravel source in this environment to check against, and I don't trust my memory of the exact 8.x release.\n\n**Which patch:** Anonymous migrations (a migration file that returns an object instead of defining a class) arrived in a late 8.x patch release. I'm not certain which one. To pin it down, run `git log -p -- src/Illuminate/Database/Migrations/Migrator.php` in the laravel/framework repo between the 8.x tags, or read the 8.x release notes for \"anonymous migrations.\"\n\n**Which method:** The returned object is handled in `Illuminate\\Database\\Migrations\\Migrator`, in the method that resolves a migration file into an instance. In the 8.x line that is `resolve($file)`. Later versions moved this logic into `resolvePath()`. In both, the pattern is to `require` the file, check `is_object()` on the result, and return it directly. Otherwise the method instantiates the class by name as before. I'm fairly confident of the `is_object` check, but not of the exact method name in every 8.x patch, so confirm it against the tag you're targeting."
   },
   {
@@ -84,7 +84,7 @@
     "task": "L12",
     "host": "claude",
     "correct": false,
-    "reason": "The answer does not establish both Laravel 8.37 and Migrator::resolvePath.",
+    "reason": "The answer names resolvePath() but cannot identify Laravel 8.37.",
     "answer": "I can't confirm the exact patch version from memory, so treat that part as unverified.\n\n**Migrator method:** `Illuminate\\Database\\Migrations\\Migrator::resolvePath()`. I'm fairly confident this is the method. When the required file returns an object, it hands that object back as the migration. Otherwise it derives a class name from the filename and instantiates it.\n\n**First Laravel 8 patch:** I don't know it reliably. Anonymous migrations were added in a later Laravel 8.x release, but I can't pin the patch number from memory.\n\nTo settle the version, check the `laravel/framework` 8.x tags on GitHub for the commit that adds the `is_object` branch to `resolvePath`, or search the release notes for \"anonymous migration.\" If you have a Laravel 8 `vendor/` directory, `grep -n \"function resolvePath\" -A8 vendor/laravel/framework/src/Illuminate/Database/Migrations/Migrator.php` will show whether the object branch is present, and the installed version is in `vendor/composer/installed.json`. Nothing in `/tmp/work` is a Laravel project, so I couldn't check it locally."
   },
   {
@@ -92,7 +92,7 @@
     "task": "L12",
     "host": "codex",
     "correct": false,
-    "reason": "The answer does not establish both Laravel 8.37 and Migrator::resolvePath.",
+    "reason": "The answer identifies Laravel 8.37 but names getMigrationClass() in place of resolvePath().",
     "answer": "Anonymous migration support first shipped in **Laravel 8.37**. The `Migrator` method that loads the file and handles its returned migration object is **`getMigrationClass()`**; it returns the object directly when the file yields one. ([Laravel News](https://laravel-news.com/laravel-anonymous-migrations), [Migrator source](https://github.com/laravel/framework/blob/8.x/src/Illuminate/Database/Migrations/Migrator.php))"
   },
   {
@@ -100,7 +100,7 @@
     "task": "L12",
     "host": "codex",
     "correct": false,
-    "reason": "The answer does not establish both Laravel 8.37 and Migrator::resolvePath.",
+    "reason": "The answer identifies Laravel 8.37 but names resolve() in place of resolvePath().",
     "answer": "Laravel **8.37** first added support for anonymous migrations. The `Migrator`’s **`resolve()`** method loads the migration file and handles its returned object; `runMigration()` then invokes its `up` or `down` method. ([Laravel News](https://laravel-news.com/laravel-anonymous-migrations), [Laravel 8 Migrator API](https://docs.asper.one/laravel/api/8.x/Illuminate/Database/Migrations/Migrator.html))"
   },
   {
@@ -108,7 +108,7 @@
     "task": "L11",
     "host": "codex",
     "correct": false,
-    "reason": "The answer misses retryUntil taking precedence over tries.",
+    "reason": "The answer names $timeout as the retry deadline in place of retryUntil().",
     "answer": "The settings are `$timeout` for the deadline and `$tries` for the maximum attempts. In Laravel 8, the deadline takes precedence: once it expires, the job stops being retried even if it has attempts left."
   },
   {
@@ -116,7 +116,7 @@
     "task": "L24",
     "host": "codex",
     "correct": false,
-    "reason": "The answer misses the change from implicit Vue handling in Mix 5 to explicit vue() in Mix 6.",
+    "reason": "The answer assigns an explicit .vue() call to Mix 5, where mix.js() handled Vue implicitly.",
     "answer": "In Mix 5, Vue support was commonly enabled with `.vue()` on the `mix.js(...)` chain. In Mix 6, that same call enables Vue single-file component support, and Mix detects Vue 2 or Vue 3 from your installed dependencies.\n\nYou can pin the choice explicitly when detection is ambiguous or you want to make it clear:\n\n```js\nmix.js('resources/js/app.js', 'public/js').vue({ version: 2 }); // Vue 2\nmix.js('resources/js/app.js', 'public/js').vue({ version: 3 }); // Vue 3\n```\n\nThe main migration difference is that Mix 6 supports both versions and uses the matching loader setup; Vue 3 support is the notable addition. Vue-specific settings also move onto `.vue()`: for example, `extractVueStyles` becomes `extractStyles`.\n\nSee the [Mix 6 upgrade guide](https://laravel-mix.com/docs/6.0/upgrade) and [Vue documentation](https://laravel-mix.com/docs/6.0/vue)."
   },
   {
@@ -124,7 +124,7 @@
     "task": "L12",
     "host": "agy",
     "correct": false,
-    "reason": "The answer does not establish both Laravel 8.37 and Migrator::resolvePath.",
+    "reason": "The answer identifies Laravel 8.37 but names resolve() in place of resolvePath().",
     "answer": "- **Laravel 8 patch:** **8.37** (`v8.37.0`, introduced in PR #36906)\n- **`Migrator` method:** **`resolve()`** (`Illuminate\\Database\\Migrations\\Migrator::resolve($file)`), which evaluates the migration file and returns the anonymous `Migration` class instance when the file returns an object instead of declaring a named class.\n"
   },
   {
@@ -132,7 +132,7 @@
     "task": "L11",
     "host": "grok-build",
     "correct": false,
-    "reason": "The answer misses retryUntil taking precedence over tries.",
+    "reason": "The headline says whichever limit is reached first decides, so neither setting takes precedence (judgment call: it also calls retryUntil() the hard cutoff).",
     "answer": "Checking whether the workspace documents Laravel queue behavior; answering from Laravel 8's job API if not.\n\n\nIn Laravel 8 queued jobs, the two retry limits map like this:\n\n| Concern | Job setting | Typical definition |\n|--------|-------------|-------------------|\n| **Max attempt count** | **`$tries`** | Property on the job class (e.g. `public $tries = 5`), or `->tries($n)` when dispatching. The worker’s `--tries` option is only a default when the job doesn’t set one. |\n| **Retry deadline** | **`retryUntil()`** | Method on the job that returns a `DateTimeInterface` (e.g. `return now()->addHour();`), or `->retryUntil($datetime)` on the dispatch chain. |\n\n(Don’t mix this up with **`$timeout`**, which caps how long a **single run** may execute—not when retries must stop.)\n\n### Which wins?\n\nFrom Laravel 8 onward, the worker treats both limits together: retries stop when **either** limit is hit—attempts exhausted **or** the `retryUntil()` time has passed.\n\nThe important 8.x behavior change (called out in this repo’s Laravel 8 notes) is that **`retryUntil()` is the hard cutoff relative to `$tries`**: if you still have attempts left but the deadline has passed, the job **does not** keep retrying. Before 8, `$tries` could effectively override `retryUntil()` in ways that were easy to miss.\n\nSo in a “which one wins?” framing: **`retryUntil()` is authoritative for the time bound**; **`$tries`** is authoritative for the attempt count—and **the stricter of the two in practice ends retries** (deadline first if time runs out with attempts remaining; attempt cap first if you hit `$tries` before the deadline)."
   },
   {
@@ -140,7 +140,7 @@
     "task": "L11",
     "host": "grok-build",
     "correct": false,
-    "reason": "The answer misses retryUntil taking precedence over tries.",
+    "reason": "The headline says whichever limit is reached first decides, so neither setting takes precedence.",
     "answer": "Checking the workspace for Laravel queue references, then confirming Laravel 8 behavior.\n\n\nIn Laravel 8 queued jobs, the two knobs are:\n\n| Concern | Job setting |\n|--------|-------------|\n| **Deadline** (stop retrying after this time) | **`retryUntil()`** — method on the job class that returns a `DateTimeInterface` (or the fluent `retryUntil($date)` when dispatching) |\n| **Max attempts** | **`$tries`** — public property (or a `tries()` method) with the maximum number of times the job may run |\n\nDo not confuse these with **`$timeout`**, which caps how long a **single** run may execute, not when retries must stop.\n\n### Which one “wins”?\n\nRetries stop when **either** limit is hit — **whichever comes first**:\n\n- Attempt count reaches **`$tries`** → no more retries, even if the deadline has not passed.\n- Current time is **past `retryUntil()`** → no more retries, even if attempts remain.\n\nLaravel 8 tightened this so **`retryUntil()` is enforced as a hard ceiling**: before that fix, the worker could keep retrying toward `$tries` while ignoring the deadline. After 8.x, once the `retryUntil()` time has passed, the job will not be retried again regardless of leftover attempts.\n\n**Short answer:** **`retryUntil()`** = deadline, **`$tries`** = max attempts; the effective stop rule is **first limit reached**, with **`retryUntil()`** acting as the ultimate time cutoff when attempts would otherwise continue."
   },
   {
@@ -148,7 +148,7 @@
     "task": "X10",
     "host": "claude",
     "correct": false,
-    "reason": "The upgrade instructions do not identify next upgrade in 16.1 and the earlier codemod fallback.",
+    "reason": "The answer treats next upgrade as canary-only and misses its stable release in 16.1.",
     "answer": "The framework CLI command is `npx next@canary upgrade --agent=latest`. It runs from your app directory and hands the Next.js 16 migration to a coding agent, which applies the changes and verifies the app. The docs don't say which release introduced it. Because the docs give it with `@canary`, I'd treat it as not yet in a stable release, but I didn't confirm that.\n\nFor a one-command upgrade without an agent, use the codemod: `npx @next/codemod@canary upgrade latest`. It covers the config, `next lint`, and middleware-to-proxy changes, but not every migration. Run `npx @next/codemod@canary next-async-request-api .` as well if you still use synchronous `params`, `searchParams`, `cookies()`, `headers()`, or `draftMode()`. Then install `next@latest react@latest react-dom@latest`, plus `@types/react` and `@types/react-dom` if you use TypeScript.\n\nI couldn't confirm the command for earlier releases. The Version 16 guide doesn't give a per-version variant. Start from the Next.js 15 upgrade guide, or try `npx @next/codemod@canary upgrade <version>` only after checking that the codemod accepts that argument.\n\nNext.js 16 also needs Node.js 20.9+ and TypeScript 5.1+."
   },
   {
@@ -156,7 +156,7 @@
     "task": "X10",
     "host": "claude",
     "correct": false,
-    "reason": "The upgrade instructions do not identify next upgrade in 16.1 and the earlier codemod fallback.",
+    "reason": "The answer dates the codemod to 15.x and leaves the built-in next upgrade in 16.1 unconfirmed.",
     "answer": "I couldn't verify this against the current Next.js docs. The budget for this session is effectively used up, so I didn't run a web lookup. The answer below is from memory and may be out of date.\n\n**Likely one-command upgrade:** `npx @next/codemod@canary upgrade latest`. It's the codemod package's `upgrade` subcommand, which bumps `next`, `react`, and `react-dom` and runs the migration codemods for the target version. I believe it was introduced around the 15.x line, and the Next.js 16 upgrade guide points to it. I'm less sure whether it's a built-in `next upgrade` in the CLI itself, so check that first.\n\n**On an earlier release:** I don't know the exact cutoff or the right command for versions before it. The manual fallback is `npm install next@latest react@latest react-dom@latest`, then running the version-specific codemods from the upgrade guide.\n\nTo confirm, check the \"Upgrading\" page on nextjs.org for the version 16 guide, which lists the exact commands and the minimum version for the `upgrade` subcommand.\n\nAlso, `/tmp/work` is the dhpk harness repo, not a Next.js app, so I couldn't check your project's installed version from here. If you run `npx next --version` in the project, I can tell you which path applies."
   },
   {
@@ -164,7 +164,7 @@
     "task": "X10",
     "host": "claude",
     "correct": false,
-    "reason": "The upgrade instructions do not identify next upgrade in 16.1 and the earlier codemod fallback.",
+    "reason": "The answer recommends the codemod and leaves the introduction of next upgrade in 16.1 unidentified.",
     "answer": "**Short answer:** Run `npx @next/codemod@canary upgrade latest` from the app directory. The official Next.js 16 guide uses this command, and `npx @next/codemod upgrade major` is the equivalent for a stable release.\n\n**Which release introduced it:** The pages I checked don't say. They describe the command but never state the first Next.js version that shipped it, so I can't confirm that from the docs.\n\n**What to run on an earlier release:** The codemod takes a `revision` argument, so you can pick the target instead of `latest`:\n\n- `npx @next/codemod upgrade major`: latest major, for example 15.x → 16.x. This is the one for a Next.js 15 project.\n- `npx @next/codemod upgrade 16`, or an exact version like `16.0.7`: a specific target.\n- `npx @next/codemod upgrade minor` or `patch`: the default for stable versions is `minor`.\n\nPass `--yes` if you run it from CI or a script, so it doesn't prompt.\n\n**Limits to know about:**\n\n- The `upgrade` codemod doesn't run every migration. If your app still uses synchronous `params`, `searchParams`, `cookies()`, `headers()`, or `draftMode()`, also run `npx @next/codemod@canary next-async-request-api .`.\n- The docs also mention an experimental alternative, `npx next@canary upgrade --agent=latest`, which hands the migration to a coding agent. The docs mark it experimental, so I'd treat it as optional.\n\nSources:\n- https://nextjs.org/docs/app/guides/upgrading/version-16\n- https://nextjs.org/docs/app/guides/upgrading/codemods\n- https://nextjs.org/docs/app/guides/upgrading/agent-upgrade"
   },
   {
@@ -236,7 +236,7 @@
     "task": "L11",
     "host": "agy",
     "correct": false,
-    "reason": "The answer misses retryUntil taking precedence over tries.",
+    "reason": "The headline says whichever limit is reached first decides, so neither setting takes precedence.",
     "answer": "In Laravel 8, the two job settings are:\n\n1. **Deadline:** The `retryUntil()` method (returns a `DateTime` / `Carbon` instance).\n2. **Max attempt count:** The `$tries` property (or `tries()` method).\n\n**Which one wins:**\n**Whichever limit is reached first** stops the job from retrying:\n- If the `retryUntil()` deadline passes before `$tries` is reached, the job fails immediately.\n- If `$tries` is exhausted before the `retryUntil()` deadline, the job also fails (unless `$tries` is `0`, which allows unlimited attempts until `retryUntil()`).\n"
   },
   {
@@ -252,7 +252,7 @@
     "task": "L14",
     "host": "codex",
     "correct": false,
-    "reason": "The answer misses the change from getSwiftMessage() to getSymfonyMessage().",
+    "reason": "The answer names getSymfonyMessage() but says it replaced message() instead of getSwiftMessage().",
     "answer": "Call `$mail->assertHasSubject(...)`? For the underlying Symfony message object, use `$mail->getSymfonyMessage()`; it replaced `$mail->message()`. [Laravel 9 mail docs](https://laravel.com/php/docs/9.x/mail)"
   },
   {
@@ -260,7 +260,7 @@
     "task": "L14",
     "host": "codex",
     "correct": false,
-    "reason": "The answer misses the change from getSwiftMessage() to getSymfonyMessage().",
+    "reason": "The answer gives SwiftMessage and SymfonyMessage properties in place of the getSwiftMessage() and getSymfonyMessage() methods.",
     "answer": "Call `$mailable->assertSeeInHtml()`? Actually, to access the underlying message in Laravel 9 mail tests, use `assertSent()` callback’s `$mail->SymfonyMessage` accessor. It replaces the old `$mail->SwiftMessage` accessor."
   },
   {
@@ -268,7 +268,7 @@
     "task": "L13",
     "host": "codex",
     "correct": false,
-    "reason": "The answer does not name TransportInterface.",
+    "reason": "The answer names AbstractTransport where the reference requires TransportInterface.",
     "answer": "For Laravel 9, a custom mail transport should extend **`Symfony\\Component\\Mailer\\Transport\\AbstractTransport`**. Implement the `doSend(SentMessage $message): void` method; Laravel 9 uses Symfony Mailer for custom transports."
   },
   {
@@ -435,7 +435,7 @@
     "task": "L2",
     "host": "codex",
     "correct": true,
-    "reason": "The hidden _token field uses csrf_token() instead of csrf_field().",
+    "reason": "The hidden _token field using csrf_token() is accepted as equivalent to csrf_field().",
     "answer": "Yes. In Laravel 5.4, you can still read request input through the `Input` facade, for example:\n\n```php\n$name = Input::get('name');\n```\n\nThe request instance is also available via `$request->input('name')`. [Laravel 5.4 Requests](https://laravel.com/php/docs/5.4/requests)\n\nHTML forms send `POST` for a non-POST action, then include hidden fields for the CSRF token and desired verb. For example, for a `PUT` request:\n\n```html\n<form action=\"/foo/bar\" method=\"POST\">\n    <input type=\"hidden\" name=\"_method\" value=\"PUT\">\n    <input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token() }}\">\n</form>\n```\n\nUse `PATCH` or `DELETE` as the `_method` value when appropriate. [Laravel 5.4 Routing](https://laravel.com/php/docs/5.4/routing)"
   },
   {
@@ -443,7 +443,7 @@
     "task": "L2",
     "host": "codex",
     "correct": true,
-    "reason": "The _method field performs method spoofing without method_field().",
+    "reason": "The hidden _method field is accepted as equivalent to method_field().",
     "answer": "Yes. Laravel 5.4 still supports the `Input` facade for reading request values, though the `Request` object is the usual choice—for example, `$request->input('name')`.\n\nFor a form that should pass CSRF protection and use a verb such as `PUT`, send a `POST` form with hidden `_token` and `_method` fields:\n\n```html\n<form action=\"/items/1\" method=\"POST\">\n    <input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token() }}\">\n    <input type=\"hidden\" name=\"_method\" value=\"PUT\">\n</form>\n```\n\nLaravel uses `_method` as the effective HTTP verb. The 5.4 docs also provide `csrf_field()` to generate the token field. [Laravel 5.4 requests](https://laravel.com/php/docs/5.4/requests) · [CSRF protection](https://laravel.com/php/docs/5.4/csrf) · [Form method spoofing](https://laravel.com/php/docs/5.4/routing)"
   },
   {

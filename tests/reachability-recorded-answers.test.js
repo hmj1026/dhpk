@@ -22,6 +22,7 @@ for (const { cell, task, host, correct, answer, reason, gap } of rows) {
   test(cell, () => {
     assert.ok(Object.hasOwn(TASKS, task) && cell.split('/').pop().split('_')[0] === task);
     assert.ok(['agy', 'claude', 'codex', 'grok-build'].includes(host));
+    assert.ok(cell.replace(/^aborted\//, '').startsWith(host + '-'), 'host must match the cell run');
     assert.strictEqual(typeof correct, 'boolean');
     assert.ok(typeof answer === 'string' && answer.trim());
     assert.ok(typeof reason === 'string' && reason.trim() && !/[\r\n]/.test(reason));
