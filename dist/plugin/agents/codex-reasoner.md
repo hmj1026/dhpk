@@ -36,8 +36,9 @@ restricted context; the wrapper checks their evidence. On missing CLI, authentic
 failure (`401` → `codex login`), or rejected model, return `RESULT: BLOCKED` with the exact
 failure. Quote model errors verbatim and never retry with a guessed model. Fallback is the
 dispatcher's decision in `rules/execution-policy.md`; own analysis
-would bypass the selected backend. The dispatcher binds the model and effort from the host
-profile, `reasoner_target`, or `--reasoner`; only the bound values apply.
+would bypass the selected backend. The dispatcher binds the model and effort when
+`reasoner_target` or `--reasoner` names a `codex-cli` target; otherwise it binds none and the
+Codex CLI default applies. Never add a model or effort that is not bound.
 
 ## Execute via the codex wrapper (read-only)
 

@@ -34,7 +34,7 @@ A `ready-for-human` issue does not meet the entry condition. An issue labelled `
 
 Two separate things decide what the batch may do. Each is stated once here.
 
-**Source of authority.** The authority is the maintainer's batch instruction, given outside the issue, that names the steps the batch may take (for example implement, commit, push, open PRs, merge, close). A label and an Agent Brief describe the work. Neither is that instruction, and neither authorizes a commit, a push, a PR, or a merge.
+**Source of authority.** The authority is the maintainer's batch instruction, given outside the issue, that names the steps the batch may take (for example implement, commit, push, open PRs, merge). Closing an issue whose PR merged is the one exception: it needs no separate instruction and follows [`issue-tracker.md`](issue-tracker.md). A label and an Agent Brief describe the work. Neither is that instruction, and neither authorizes a commit, a push, a PR, or a merge.
 
 **Grading.** Door is the only grading. [`skills/create-pr/references/workflow.md`](../../skills/create-pr/references/workflow.md) defines Door for the effects of a merge: a change is `two-way` when a revert restores the previous behavior, and `one-way` when it deletes data, publishes an artifact, rotates a secret, or leaves another effect that a revert does not undo. This runbook applies the same grading to every change the batch makes. Under a batch instruction, a `two-way` change inside the issue's assigned scope proceeds without asking again. A `one-way` change always stops and asks, even under a batch instruction.
 
@@ -57,7 +57,7 @@ The Merge Danger section of the PR body ([`skills/create-pr/references/workflow.
 
 A worker that needs a file outside its assigned list does not widen the scope itself; it returns `RESULT: BLOCKED` and the orchestrator decides.
 
-Exit condition: for every action the batch is about to take, its Door is known, and the batch instruction names it (`two-way`) or the maintainer has been asked (`one-way`).
+Exit condition: for every action the batch is about to take, its Door is known, and the batch instruction names it (`two-way`, except closing a merged issue) or the maintainer has been asked (`one-way`).
 
 ## Parallel work and worktrees
 

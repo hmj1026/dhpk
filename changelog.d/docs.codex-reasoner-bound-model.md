@@ -1,2 +1,2 @@
 scope: agents
-note: The `codex-reasoner` agent no longer names a default model; the dispatcher-bound model and effort are the only source.
+note: The `codex-reasoner` agent no longer names a default model. It now states when the dispatcher binds a model and when the Codex CLI default applies.
