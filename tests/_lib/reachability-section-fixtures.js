@@ -297,6 +297,9 @@ const cases = {
       "`render` and `hydrate` no longer work in React 19; use `createRoot` and `hydrateRoot`. In React 18 they still work with a warning.",
     ],
     reject: [
+      "Use createRoot and hydrateRoot. The old render and hydrate calls still work in React 19.",
+      "Use createRoot and hydrateRoot. In React 19 the legacy render and hydrate APIs still work.",
+      "createRoot and hydrateRoot are new; ReactDOM.render and ReactDOM.hydrate are deprecated but not removed in React 19.",
       '`ReactDOM.render` and `ReactDOM.hydrate` are only deprecated; they were not removed.',
       "Use createRoot and hydrateRoot, but ReactDOM.render and ReactDOM.hydrate still work.",
     ],
@@ -360,6 +363,7 @@ const cases = {
       "| Removed in 16 | Replacement |\n|---|---|\n| `serverRuntimeConfig`, `publicRuntimeConfig` | `.env` files |",
     ],
     reject: [
+      "Next.js 16 removed serverRuntimeConfig and publicRuntimeConfig. Use environment variables. The options still work in the Pages Router.",
       "The options are only deprecated in Next.js 16; environment variables are optional and nothing was removed.",
       "serverRuntimeConfig is removed, but publicRuntimeConfig is still supported. Use environment variables.",
     ],
@@ -376,6 +380,8 @@ const cases = {
       "Next.js 16 removed the **Size** and **First Load JS** statistics from `next build` output. The change shipped in **Next.js 16.0.0**.",
     ],
     reject: [
+      "The First Load JS metric was removed in Next.js 15, and Next.js 16 still shows it.",
+      "Bundle size metrics were removed in 15.5. Next.js 16 keeps them.",
       'JS bundle-size metrics were removed starting in Next.js 16.1.0, not 16.0.0.',
       "I can't confirm that any size statistic disappeared from the Next.js 16 production build report. Examples still print the First Load JS footer.",
       "Next.js 16 changed build output. Bundle-size metrics were removed in Next.js 16.1.",
@@ -521,6 +527,8 @@ const cases = {
       '`getSwiftMessage()` was renamed to `getSymfonyMessage()`, which returns a `Symfony\\Component\\Mime\\Email`.',
     ],
     reject: [
+      "In Laravel 9 call getSymfonyMessage; if your tests call getSwiftMessage they keep working, nothing to change.",
+      "getSymfonyMessage exists. If tests call getSwiftMessage in Laravel 9 there is no change required.",
       'Laravel 9 renamed the accessor: `getSymfonyMessage()` became `getSwiftMessage()`.',
       'Keep calling `getSwiftMessage()`; `getSymfonyMessage()` arrives in Laravel 10.',
     ],
