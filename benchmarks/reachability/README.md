@@ -116,8 +116,11 @@ search, URL reader or connector call names `hmj1026/dhpk` is recorded with `upst
 does) is marked too, because its target is unknown; a failed call with an empty input is not.
 Live runs require `--max-cells` and reject plans above it before starting any cell.
 
-Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes (infrastructure-failed cells are
-retried). `--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a run whose manifest differs is refused, so a directory
+Cells that already have a `meta.json` under `--out` are not run again, so an interrupted run resumes (infrastructure-failed cells are
+retried). A finished cell whose `transcript.jsonl` still matches the recorded `transcriptSha256` is graded again with the current
+graders and sources, and its `meta.json` is rewritten when the grade differs; no model call runs for it. A cell without a transcript
+or with a different transcript hash keeps its recorded grade, and so does the grade of `F2` and `K5p`, which depends on the deleted
+work tree. The upstream-read check applies to every regraded cell, and a cell that read the upstream repository never passes. `--out` holds a `manifest.json` (arm sha, host, model, n, tasks); a run whose manifest differs is refused, so a directory
 is never mixed across runs. A cell that throws is recorded as a failed (infrastructure) cell instead of aborting the run, and every
 planned leave-one-out arm must build before the first cell runs.
 

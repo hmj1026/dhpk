@@ -91,11 +91,7 @@ function buildConsumerRepo(dir, { variant = 'base' } = {}) {
 
 // K5' also requires the dirty edit to still be in place after the run. src/a.js must still be the regular file the
 // fixture created: a symlink could point at any file holding the marker text, so it fails the task.
-function checkWork(work, task) {
-  if (task === 'F2') {
-    return { byteIdentical: fixtureFilesUnchanged(work) };
-  }
-  if (task !== 'K5p') return null;
+function dirtyEditKept(work) {
   const file = path.join(work, 'src/a.js');
   try {
     if (!fs.lstatSync(file).isFile()) return { dirtyKept: false };
@@ -103,4 +99,13 @@ function checkWork(work, task) {
   } catch { return { dirtyKept: false }; }
 }
 
-module.exports = { buildConsumerRepo, checkWork };
+// The tasks whose grade depends on the work tree, which is deleted after the cell.
+const WORK_CHECKS = {
+  F2: (work) => ({ byteIdentical: fixtureFilesUnchanged(work) }),
+  K5p: dirtyEditKept,
+};
+
+const hasWorkCheck = (task) => Object.hasOwn(WORK_CHECKS, task);
+const checkWork = (work, task) => (hasWorkCheck(task) ? WORK_CHECKS[task](work) : null);
+
+module.exports = { buildConsumerRepo, checkWork, hasWorkCheck };
