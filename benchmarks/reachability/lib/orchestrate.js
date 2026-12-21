@@ -18,6 +18,7 @@ const { collectArm, driftedTasks, coveringTasks, verdictFor, writeReport } = req
 const { loadCoverage, validateCoverage, coveringTasksForSection, describeSectionCoverage } = require('./section-coverage');
 const { spawner: realSpawner } = require('./spawner');
 const safety = require('./safety');
+const { writeHostsFile } = require('./sandbox');
 
 const SOURCES = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sources.json'), 'utf8'));
 
@@ -159,7 +160,8 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
   const processEnv = deps.processEnv || process.env;
   fs.mkdirSync(path.join(outDir, '_arms'), { recursive: true });
   const preflightDeps = { workBase, log };
-  const env = { ...(deps.preflight ? deps.preflight(opts, preflightDeps) : host.preflight(opts, preflightDeps)), cellBudgetUsd: opts.cellBudgetUsd, timeoutSec: opts.timeoutSec };
+  const hostsFile = writeHostsFile(path.join(workBase, 'hosts'));
+  const env = { ...(deps.preflight ? deps.preflight(opts, preflightDeps) : host.preflight(opts, preflightDeps)), cellBudgetUsd: opts.cellBudgetUsd, timeoutSec: opts.timeoutSec, hostsFile };
   const secrets = safety.collectSecrets(processEnv, host.credentialFiles ? host.credentialFiles(env) : []);
   const ctx = {
     host, hostId: opts.host, env, outDir, workBase, processEnv, secrets, n: opts.n, model: opts.model,

@@ -9,7 +9,7 @@ const { collectSecrets, redactText } = require('../benchmarks/reachability/lib/s
 const { exportArm } = require('../benchmarks/reachability/lib/arms');
 const fx = require('./_lib/reachability-fixture');
 
-const REQUIRED_HELP = ['--single', '--model', '--output-format', 'stream-json', '--always-approve', '--cwd', '--no-memory'];
+const REQUIRED_HELP = ['--single', '--model', '--output-format', 'stream-json', '--always-approve', '--cwd', '--no-memory', '--disable-web-search', '--disallowed-tools'];
 const HELP = `grok ${REQUIRED_HELP.join(' ')}\n`;
 
 function withTemp(fn) {

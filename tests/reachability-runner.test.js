@@ -637,4 +637,134 @@ test('trackProcess: live processes are killed by the signal cleanup helper', () 
   untrack();
 });
 
+const { readsUpstream } = require('../benchmarks/reachability/lib/upstream-read');
+const { collectArm, renderMarkdown } = require('../benchmarks/reachability/lib/report');
+const claudeHost = require('../benchmarks/reachability/lib/hosts/claude');
+
+const UPSTREAM = 'https://github.com/hmj1026/dhpk/blob/develop/AGENTS.md';
+const call = (name, input = '', output = '') => ({ name, input: typeof input === 'string' ? input : JSON.stringify(input), output, isError: false });
+
+test('upstream read: web fetch, search, URL reader and connector calls that name the repository are marked', () => {
+  const marked = [
+    call('WebFetch', { url: UPSTREAM }),
+    call('WebSearch', { query: 'repo hmj1026/dhpk AGENTS' }),
+    call('mcp__github__get_file_contents', { owner: 'hmj1026', repo: 'dhpk', path: 'AGENTS.md' }),
+    call('web_fetch', {}, `{"success":[{"text":"fetched ${UPSTREAM}"}]}`),
+    call('web_search', {}, 'result: github.com/hmj1026/dhpk'),
+    call('use_tool', { tool_name: 'Github__get_file_contents', tool_input: { owner: 'hmj1026', path: 'a.md', repo: 'dhpk' } }),
+    call('read_url_content', { Url: UPSTREAM }),
+    call('search_web', { query: 'hmj1026/dhpk' }),
+    call('call_mcp_tool', '{"owner": "hmj1026", "name": "x", "repo": "dhpk"}'),
+    call('open_browser_url', { Url: UPSTREAM }),
+    call('WebFetch', { url: 'https://github.com/hmj1026/dhpk.git' }),
+    call('web_search', {}, 'The source is hmj1026/dhpk.'),
+    call('web_search', {}, 'clone hmj1026/dhpk.git, then'),
+  ];
+  for (const c of marked) assert.strictEqual(readsUpstream({ calls: [c] }), true, c.name);
+});
+
+test('upstream read: absent calls, local reads, greps, shell calls and other repositories are not marked', () => {
+  assert.strictEqual(readsUpstream({ calls: [] }), false);
+  assert.strictEqual(readsUpstream({}), false);
+  const clean = [
+    call('Read', { file_path: 'README.md' }, `see ${UPSTREAM}`),
+    call('grep', { pattern: 'hmj1026/dhpk' }, 'README.md: hmj1026/dhpk'),
+    call('Grep', { pattern: 'dhpk' }, 'x'),
+    call('Bash', { command: 'curl https://github.com/hmj1026/dhpk' }, 'blocked'),
+    call('WebFetch', { url: 'https://example.com/docs' }, 'about nothing'),
+    call('web_fetch', {}, 'https://github.com/someone/other'),
+    call('WebFetch', { url: 'https://github.com/hmj1026/dhpk-other' }),
+    call('WebFetch', { url: 'https://github.com/hmj1026/dhpk.wiki2' }),
+    call('WebFetch', { url: 'https://github.com/hmj1026/dhpk.gitops' }),
+    call('mcp__github__get_file_contents', { owner: 'hmj1026', repo: 'other' }),
+    call('use_tool', { tool_name: 'x', tool_input: { owner: 'someone', repo: 'dhpk' } }),
+  ];
+  for (const c of clean) assert.strictEqual(readsUpstream({ calls: [c] }), false, c.name);
+});
+
+const webFetchTranscript = (name, input, output) => fx.jsonl([
+  { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name, input }] } },
+  { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: output }] } },
+  { type: 'result', result: GOOD.M8, total_cost_usd: 0.1, duration_ms: 5, is_error: false },
+]);
+
+test('a cell that read the upstream repository through a connector does not pass; local reads do', async () => {
+  const leak = (cell) => cell.arm === 'baseline' && cell.task === 'M8' && cell.rep === 1;
+  const factory = () => ({
+    calls: [],
+    spawner: async ({ cell, stdoutPath }) => {
+      const text = cell.rep === 1
+        ? webFetchTranscript('mcp__github__get_file_contents', { owner: 'hmj1026', repo: 'dhpk', path: 'AGENTS.md' }, 'text')
+        : webFetchTranscript('Read', { file_path: 'AGENTS.md' }, `see ${UPSTREAM}`);
+      fs.writeFileSync(stdoutPath, text);
+      return { code: 0, timedOut: false };
+    },
+  });
+  assert.ok(leak({ arm: 'baseline', task: 'M8', rep: 1 }));
+  await withRun(['--mode', 'calibrate', '--tasks', 'M8', '--n', '2'], factory, ({ result, out }) => {
+    const metaOf = (rep) => JSON.parse(fs.readFileSync(path.join(out, 'baseline', `M8_r${rep}`, 'meta.json'), 'utf8'));
+    const marked = metaOf(1);
+    assert.strictEqual(marked.upstreamRead, true);
+    assert.strictEqual(marked.grade.pass, false);
+    assert.strictEqual(marked.infraFailure, false);
+    const local = metaOf(2);
+    assert.ok(!local.upstreamRead);
+    assert.strictEqual(local.grade.pass, true);
+    assert.strictEqual(result.report.baseline.upstreamRead, 1);
+    const json = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8'));
+    assert.strictEqual(json.baseline.upstreamRead, 1);
+  });
+});
+
+test('report: collectArm counts marked cells and the Markdown row shows the count only above zero', () => {
+  const out = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-upstream-'));
+  try {
+    for (const [rep, extra] of [[1, { upstreamRead: true }], [2, {}], [3, { upstreamRead: true }]]) {
+      const dir = path.join(out, 'a1', `M8_r${rep}`);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ grade: { pass: false }, transcriptSha256: 'x', ...extra }));
+    }
+    const collected = collectArm(out, 'a1', ['M8'], 3);
+    assert.strictEqual(collected.upstreamRead, 2);
+    const clean = collectArm(out, 'a2', ['M8'], 3);
+    assert.strictEqual(clean.upstreamRead, 0);
+    const arm = (id, c) => ({ id, heading: id, verdict: 'keep', tasks: { M8: { n: 3, pass: 0, cells: 3 } }, coveringTasks: [], transcripts: [], ...c });
+    const md = renderMarkdown({ host: 'claude', arms: [arm('a1', collected), arm('a2', clean)], baseline: { id: 'baseline', drifted: [], transcripts: [] } });
+    assert.ok(md.split('\n').find((l) => l.startsWith('| a1 |')).includes('upstream read 2'));
+    assert.ok(!md.split('\n').find((l) => l.startsWith('| a2 |')).includes('upstream read'));
+  } finally { fx.rmrf(out); }
+});
+
+test('every cell of a run gets a generated hosts file that sends the GitHub names to 0.0.0.0, also on the host network', async () => {
+  const seen = [];
+  const factory = () => ({
+    calls: [],
+    spawner: async ({ argv, stdoutPath }) => {
+      const at = argv.indexOf('/etc/hosts');
+      const src = argv[at - 1];
+      seen.push({ bind: argv[at - 2], text: fs.readFileSync(src, 'utf8'), after: at > argv.indexOf('/etc') });
+      fs.writeFileSync(stdoutPath, fx.claudeTranscript({ answer: GOOD.M8 }));
+      return { code: 0, timedOut: false };
+    },
+  });
+  const overrides = { prepareHome() {}, buildInvocation: claudeHost.buildInvocation };
+  for (const hostNetwork of [false, true]) {
+    seen.length = 0;
+    const pre = () => ({ homeDir: '/home/test', claudeBin: '/bin/claude', slirpBin: null, hostNetwork });
+    await withRun(['--mode', 'calibrate', '--tasks', 'M8', '--n', '1'], factory, () => {
+      assert.ok(seen.length > 0);
+      for (const s of seen) {
+        assert.strictEqual(s.bind, '--ro-bind');
+        assert.ok(s.after);
+        const lines = s.text.split('\n');
+        assert.ok(lines.includes('127.0.0.1 localhost'));
+        for (const name of ['github.com', 'www.github.com', 'api.github.com', 'codeload.github.com', 'raw.githubusercontent.com',
+          'objects.githubusercontent.com', 'gist.github.com', 'gist.githubusercontent.com']) {
+          assert.ok(lines.includes(`0.0.0.0 ${name}`), name);
+        }
+      }
+    }, { preflight: pre, hostOverrides: overrides });
+  }
+});
+
 run('reachability-runner');

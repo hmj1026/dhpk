@@ -58,7 +58,8 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   only `HOME`, `PATH`, `LANG`, `TERM` and the host's own flag are set; the coordinator's environment is never passed on.
   PID, IPC, UTS and network namespaces are unshared, with `--new-session` and `--die-with-parent`.
   The network namespace is private: `slirp4netns --configure --mtu=65520 --disable-host-loopback` is attached to the sandbox
-  (bwrap `--info-fd`/`--block-fd`: the agent starts only once the network is ready) so agents reach the internet but not host
+  (bwrap `--info-fd`/`--block-fd`: the agent starts only once the network is ready) so agents reach the internet (except the GitHub web, API, raw, codeload, objects and gist host names, which a per-run hosts file bound over
+  `/etc/hosts` maps to `0.0.0.0`, also with `--allow-host-network`) but not host
   loopback services (databases on 127.0.0.1) or host unix sockets. A per-cell `resolv.conf` (`nameserver 10.0.2.3`, slirp's
   resolver) is bound over `/etc/resolv.conf` (over the link target when it is a symlink, as on WSL). slirp4netns is killed when the cell ends,
   on timeout and on signal. Preflight fails without slirp4netns unless `--allow-host-network` is passed, which keeps the shared host
@@ -107,6 +108,9 @@ The first `codex` on `PATH` may be an older npm copy; preflight names the requir
 binary and the runtime read-only. Preflight unpacks the roughly 386 MB runtime once per run in a private scratch home.
 `--trust` loads the arm's CLAUDE.md link to AGENTS.md or the consumer's generated Cursor rules. The sandbox disables
 Claude and Cursor hooks, cross-session memory and automatic updates to keep other activity from influencing the cell.
+Grok runs with `--disable-web-search --disallowed-tools use_tool,search_tool`, and preflight requires both flags. A cell whose web fetch,
+search, URL reader or connector call names `hmj1026/dhpk` is recorded with `upstreamRead: true` and does not pass; `report.json` and
+`report.md` count those cells per arm.
 Live runs require `--max-cells` and reject plans above it before starting any cell.
 
 Cells that already have a `meta.json` under `--out` are skipped, so an interrupted run resumes (infrastructure-failed cells are

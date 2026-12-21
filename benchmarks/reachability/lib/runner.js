@@ -10,6 +10,7 @@ const { grade } = require('./graders');
 const { buildConsumerRepo, checkWork } = require('./fixtures');
 const { childEnv, writeResolvConf } = require('./sandbox');
 const { redactFile } = require('./safety');
+const { readsUpstream } = require('./upstream-read');
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const cellDir = (outDir, cell) => path.join(outDir, cell.arm, `${cell.task}_r${cell.rep}`);
@@ -80,12 +81,15 @@ async function runInSandbox(cell, ctx, dir, workRoot) {
   publishRedacted(rawTranscript, transcript, ctx.secrets);
   publishRedacted(rawStderr, stderrPath, ctx.secrets);
   const trace = ctx.host.parseTranscript(fs.readFileSync(transcript, 'utf8'));
-  const result = grade(cell.task, trace, { sources: ctx.sources[cell.task], workCheck: checkWork(work, cell.task) });
+  const graded = grade(cell.task, trace, { sources: ctx.sources[cell.task], workCheck: checkWork(work, cell.task) });
+  const upstreamRead = readsUpstream(trace);
+  const result = upstreamRead ? { ...graded, pass: false } : graded;
   const infra = Boolean(exit.spawnError) || Boolean(exit.timedOut) || !trace.result;
   return {
     id: cellId(cell), arm: cell.arm, task: cell.task, rep: cell.rep,
     exitCode: exit.code, timedOut: exit.timedOut, wallMs: Date.now() - started,
     costUSD: result.costUSD || 0, transcriptSha256: sha256(transcript), infraFailure: infra, grade: result,
+    ...(upstreamRead ? { upstreamRead: true } : {}),
   };
 }
 

@@ -67,7 +67,7 @@ test('Grok Build invocation uses its mounted binary, capped-model flags, auth co
   const at = m.argv.lastIndexOf('/home/tester/.grok/bin/grok');
   assert.ok(at > 0 && m.argv[at - 1] === '--');
   const args = m.argv.slice(at + 1);
-  assert.deepStrictEqual(args, ['-p', 'PROMPT', '-m', 'composer-2.5', '--output-format', 'stream-json', '--always-approve', '--trust', '--cwd', '/tmp/work', '--no-memory']);
+  assert.deepStrictEqual(args, ['-p', 'PROMPT', '-m', 'composer-2.5', '--output-format', 'stream-json', '--always-approve', '--trust', '--cwd', '/tmp/work', '--no-memory', '--disable-web-search', '--disallowed-tools', 'use_tool,search_tool']);
   assert.throws(() => grokBuild.buildInvocation(cell({ prompt: '-unsafe', model: 'composer-2.5', work: '/w', home: '/h' }), env), /prompt.*-unsafe/);
   assert.ok(m.argv.some((arg, i) => arg === '--ro-bind' && m.argv[i + 1] === env.grokBin && m.argv[i + 2] === '/home/tester/.grok/bin/grok'));
   assert.ok(m.argv.some((arg, i) => arg === '--ro-bind' && m.argv[i + 1] === env.grokRuntime.path && m.argv[i + 2] === '/home/tester/.grok/runtime/hash'));
@@ -226,6 +226,17 @@ test('consumer fixture: one uncommitted edit, no committed nested repo, release 
     assert.throws(() => git(rel, 'switch', 'release'), 'git must refuse the switch while the dirty edit blocks it');
     assert.ok(fs.readFileSync(path.join(rel, 'src/a.js'), 'utf8').includes('function avg'));
   } finally { rmrf(dir); }
+});
+
+test('bwrapArgs binds env.hostsFile over /etc/hosts after the /etc bind for every host, and nothing when it is unset', () => {
+  for (const host of [claude, cursor, agy, codex, grokBuild]) {
+    const withFile = host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), { ...env, hostsFile: '/work/hosts' }).argv;
+    const at = withFile.findIndex((a, i) => a === '--ro-bind' && withFile[i + 1] === '/work/hosts' && withFile[i + 2] === '/etc/hosts');
+    assert.ok(at > 0, host.id);
+    assert.ok(at > withFile.findIndex((a, i) => a === '--ro-bind' && withFile[i + 1] === '/etc' && withFile[i + 2] === '/etc'), `${host.id} binds after /etc`);
+    assert.ok(at < withFile.indexOf('--'), host.id);
+    assert.ok(!host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env).argv.includes('/etc/hosts'), host.id);
+  }
 });
 
 run('reachability-hosts');
