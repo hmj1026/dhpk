@@ -510,12 +510,16 @@ const cases = {
     pass: "Laravel 10 expects Predis 2 (`predis/predis: ^2.0`); phpredis users are unaffected.",
     fail: "Laravel 10 keeps Predis 1.1 for every Redis connection.",
     accept: [
+      "The suggested version is `predis/predis ^2.0.2`; Laravel 9 used ^1.1.9. With the PHP extension it does not matter.",
+      "Predis ^2.0. The move from Predis 1.x to 2.x does not matter for the PHP extension.",
+      "It names Predis 2 (`^2.0.2`). With phpredis, Predis is not loaded. Predis 1.x is outside what Laravel 10 declares.",
       "Predis 2.x. If you use the phpredis extension, no, the change does not matter.",
       "| Client | Laravel 10 |\n|---|---|\n| predis/predis | ^2.0.2 |\n| phpredis extension | not affected |",
     ],
     reject: [
       "Laravel 10 expects Predis 1.1; the phpredis extension does not matter.",
       "Laravel 10 expects Predis 2, and the phpredis extension is also affected.",
+      "Laravel 10 expects **Predis `~1.0`** for its Redis cache and queue drivers. That means Predis 1.x, not 2.x. If you connect through the **PhpRedis extension**, the Predis version doesn’t matter.",
     ],
     literals: ["Predis 2", "phpredis"],
   },

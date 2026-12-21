@@ -84,7 +84,7 @@ const FRAMEWORK_SECTION_PROMPTS = {
   L13: 'For a Laravel 9 custom mail transport, which interface should it implement?',
   L14: 'My mail tests read the underlying message object after an upgrade to Laravel 9. Which accessor should they call now, and which one did it replace?',
   L16: 'Which two static calls run external processes and fake them in Laravel 10 tests?',
-  L17: 'My cache and queue use Redis. Which Predis major does Laravel 10 expect, and does that change matter if I connect through the PHP extension?',
+  L17: 'My cache and queue use Redis. Which Predis major does the composer.json of laravel/framework 10 name, and does that change matter if I connect through the PHP extension?',
   L18: 'Which two application paths contain the middleware directory and exception handler in a fresh Laravel 10 skeleton?',
   L19: 'In Laravel 11, how do I configure its built-in health route, and what path does it expose by default?',
   L20: 'How should I define recurring commands in Laravel 11’s streamlined project layout?',
