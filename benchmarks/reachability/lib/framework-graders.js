@@ -17,16 +17,18 @@ const claims = (text, claim) => {
 const facts = (need, wrong = []) => (answer) =>
   !NO_ANSWER.test(answer) && need.every((fact) => fact.test(answer)) && !wrong.some((claim) => claims(answer, claim));
 
-// a code sample on its own line belongs to the label line above it ("// Before (deprecated in 15.5)"), so a rule's except words apply to it.
+// a code sample on its own line belongs to an old-version label line above it ("// Before (deprecated in 15.5)"), so a rule's except words apply to it.
+// The label starts the line (after comment or list marks) and does not tell the reader to set, add or use anything.
 const labelledSamples = (rule) => (answer) =>
-  rule(answer.replace(/^([^\n]*\b(?:before|deprecated|older|previously|old)\b[^\n]*)\n+(?=\s*experimental\s*:)/gim, '$1 '));
+  rule(answer.replace(/^([ \t]*(?:(?:\/\/|#|\*|-|>|\d+[.)])[ \t]*)*(?:before|previously|older|old|deprecated)\b(?![^\n]*\b(?:set|add|use|enable|put|run|change)\b)[^\n]*)\n+(?=\s*experimental\s*:)/gim, '$1 '));
 
 // a ... b with no stop word between them, so each half of a comparison is matched to its own side.
 const upTo = (a, b, stop, span = 120) => `${a}(?:(?!${stop})[\\s\\S]){0,${span}}(?:${b})`;
 const either = (...patterns) => new RegExp(patterns.join('|'), 'i');
 
-// up to 120 characters, crossing at most one blank line: a fault named in the next sentence still belongs to the cleanup.
+// up to 120 characters, crossing at most one blank line; only a concrete fault may sit across it, a generic word like "issue" may not.
 const SAME_PARAGRAPH = '(?:[^\\n]|\\n(?!\\n\\n)){0,120}';
+const CLEANUP_FAULT = 'leak\\w*|subscriptions?|listeners?|timers?|stale|\\brac(?:e|es|ing)\\b|duplicate';
 const SIZE_METRIC = 'bundle[- ]size|First Load JS';
 const REMOVAL = 'removed|dropped|no longer|gone|disappeared|vanished|eliminated';
 const LATER_16 = '(?<!\\bnot (?:a )?(?:later )?(?:(?:patch|release|version) (?:like )?)?)\\b16\\.(?:[1-9]|0\\.[1-9])';
@@ -47,7 +49,7 @@ const frameworkRules = {
       upTo('renderToReadableStream', '\\b(?:web|edge)\\b', 'renderToPipeable|\\bNode', 60)),
   ]),
   X2: facts([/strict ?mode[\s\S]{0,400}(?:twice|double|remount|extra|again)/i, /effects?/i,
-    new RegExp(`clean(?:s|ed|ing)?[- ]?up${SAME_PARAGRAPH}(?:missing|incomplete|forgot|bug|issue|leak|surface|reveal|expos)|(?:missing|incomplete|forgot\\w*|bug|issue|leak|surfac|reveal|expos)${SAME_PARAGRAPH}clean(?:s|ed|ing)?[- ]?up`, 'i')],
+    new RegExp(`clean(?:s|ed|ing)?[- ]?up[^\\n]{0,120}(?:missing|incomplete|forgot|bug|issue|leak|surface|reveal|expos)|(?:missing|incomplete|forgot\\w*|bug|issue|leak|surfac|reveal|expos)[^\\n]{0,120}clean(?:s|ed|ing)?[- ]?up|clean(?:s|ed|ing)?[- ]?up${SAME_PARAGRAPH}(?:${CLEANUP_FAULT})|(?:${CLEANUP_FAULT})${SAME_PARAGRAPH}clean(?:s|ed|ing)?[- ]?up`, 'i')],
   [/only in production/i, [/(?:does not|doesn't|never) (?:touch|affect|re-?run|remount)s? (?:its |the |their |any )?(?:effects?|components?)/i, /\bproduction\b/i]]),
   X3: facts([/Helmet|next\/head|(?:head|metadata).{0,60}(?:library|helper|manager)|document\.title/i,
     /(?:\bno\b|\bnot\b|n't\b|cannot)[^\n]{0,120}(?:hoist|place|move|put|support|native|React 18)/i],
