@@ -1,6 +1,6 @@
 {
   "name": "dhpk",
-  "version": "0.102.0",
+  "version": "0.103.0",
   "description": "dhpk native Antigravity CLI plugin",
   "skills": [
     "./skills/"
