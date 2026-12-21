@@ -93,13 +93,23 @@ async function runInSandbox(cell, ctx, dir, workRoot) {
   };
 }
 
+// A cell recorded before the upstream check existed is checked on resume: a read downgrades it, a clean one is unchanged.
+function recheckUpstream(recorded, dir, metaFile, host) {
+  const transcript = path.join(dir, 'transcript.jsonl');
+  if (Object.hasOwn(recorded, 'upstreamRead') || !fs.existsSync(transcript)) return recorded;
+  if (!readsUpstream(host.parseTranscript(fs.readFileSync(transcript, 'utf8')))) return recorded;
+  const downgraded = { ...recorded, upstreamRead: true, grade: { ...recorded.grade, pass: false } };
+  fs.writeFileSync(metaFile, JSON.stringify(downgraded, null, 2));
+  return downgraded;
+}
+
 // Returns the recorded meta. An existing meta.json means the cell is done (resume), except infrastructure failures, which are retried.
 async function executeCell(cell, ctx) {
   const dir = cellDir(ctx.outDir, cell);
   const metaFile = path.join(dir, 'meta.json');
   if (fs.existsSync(metaFile)) {
     const recorded = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
-    if (!recorded.infraFailure) return recorded;
+    if (!recorded.infraFailure) return recheckUpstream(recorded, dir, metaFile, ctx.host);
   }
   fs.mkdirSync(dir, { recursive: true });
   const workRoot = path.join(ctx.workBase, `${cell.arm}_${cell.task}_r${cell.rep}`);

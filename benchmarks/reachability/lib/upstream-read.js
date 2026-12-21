@@ -9,6 +9,8 @@
 const CHANNEL_NAMES = new Set([
   'web_fetch', 'web_search', 'use_tool', 'read_url_content', 'search_web', 'call_mcp_tool', 'open_browser_url',
   'WebFetch', 'WebSearch',
+  // Codex connector calls and Cursor CLI tool_call keys (webFetchToolCall, webSearchToolCall, mcpToolCall).
+  'mcp_tool_call', 'webFetchToolCall', 'webSearchToolCall', 'mcpToolCall',
 ]);
 const isChannel = (name) => CHANNEL_NAMES.has(name) || String(name).startsWith('mcp__');
 
@@ -20,13 +22,16 @@ const SLUG = new RegExp(`${OWNER}/${REPO}(?:\\.git(?![\\w-])|(?![\\w-]|\\.\\w))`
 const OWNER_FIELD = new RegExp(`"owner"\\s*:\\s*"${OWNER}"`, 'i');
 const REPO_FIELD = new RegExp(`"repo"\\s*:\\s*"${REPO}"`, 'i');
 
+// Hosts record some arguments and results as objects; match and test them in their JSON form.
+const asText = (value) => (typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value));
+
 function namesUpstream(text) {
-  const value = String(text || '');
+  const value = asText(text);
   return SLUG.test(value) || (OWNER_FIELD.test(value) && REPO_FIELD.test(value));
 }
 
 function hasNoTarget(input) {
-  const text = String(input ?? '').trim();
+  const text = asText(input).trim();
   if (!text) return true;
   try {
     const parsed = JSON.parse(text);

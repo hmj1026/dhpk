@@ -701,6 +701,91 @@ const webFetchTranscript = (name, input, output) => fx.jsonl([
   { type: 'result', result: GOOD.M8, total_cost_usd: 0.1, duration_ms: 5, is_error: false },
 ]);
 
+const parserHosts = {
+  grok: require('../benchmarks/reachability/lib/hosts/grok-build'),
+  codex: require('../benchmarks/reachability/lib/hosts/codex'),
+  cursor: require('../benchmarks/reachability/lib/hosts/cursor'),
+};
+const grokCall = (name, args, result = { success: 'ok' }) => fx.jsonl([
+  { type: 'tool_call', subtype: 'started', call_id: 'g1', tool_call: { function: { name, arguments: args } } },
+  { type: 'tool_call', subtype: 'completed', call_id: 'g1', tool_call: { function: { name, arguments: args, result } } },
+]);
+const marksGrok = (text) => readsUpstream(parserHosts.grok.parseTranscript(text));
+
+test('Grok parser to detector: object and string arguments are normalised before matching', () => {
+  assert.strictEqual(marksGrok(grokCall('web_fetch', {})), true);
+  assert.strictEqual(marksGrok(grokCall('web_fetch', '{}')), true);
+  assert.strictEqual(marksGrok(grokCall('web_fetch', {}, { error: { message: 'blocked' } })), false);
+  assert.strictEqual(marksGrok(grokCall('use_tool', { owner: 'hmj1026', repo: 'dhpk' })), true);
+  assert.strictEqual(marksGrok(grokCall('use_tool', { tool_name: 'x', tool_input: { owner: 'hmj1026', repo: 'dhpk' } })), true);
+  assert.strictEqual(marksGrok(grokCall('use_tool', { owner: 'someone', repo: 'other' })), false);
+  assert.strictEqual(marksGrok(grokCall('web_fetch', { url: 'https://example.com' }, { success: { content: { text: 'hmj1026/dhpk' } } })), true);
+  assert.strictEqual(marksGrok(grokCall('web_fetch', { url: 'https://example.com' }, { success: { content: { text: 'plain' } } })), false);
+});
+
+const codexItem = (item) => fx.jsonl([{ type: 'item.completed', item }]);
+const marksCodex = (item) => readsUpstream(parserHosts.codex.parseTranscript(codexItem(item)));
+
+test('Codex parser to detector: connector calls and web searches are channels', () => {
+  assert.strictEqual(marksCodex({ type: 'mcp_tool_call', server: 'github', tool: 'get_file_contents', arguments: { owner: 'hmj1026', repo: 'dhpk' } }), true);
+  assert.strictEqual(marksCodex({ type: 'mcp_tool_call', server: 'github', tool: 'get_file_contents', arguments: { owner: 'someone', repo: 'other' } }), false);
+  assert.strictEqual(marksCodex({ type: 'web_search', id: 'w1', query: 'hmj1026/dhpk AGENTS.md' }), true);
+  assert.strictEqual(marksCodex({ type: 'web_search', id: 'w1', query: 'node test runner docs' }), false);
+  const trace = parserHosts.codex.parseTranscript(codexItem({ type: 'web_search', id: 'w1', query: 'q' }));
+  assert.strictEqual(trace.calls[0].name, 'web_search');
+  assert.deepStrictEqual(JSON.parse(trace.calls[0].input), { type: 'web_search', id: 'w1', query: 'q' });
+});
+
+const cursorCall = (kind, args, output = {}) => fx.jsonl([
+  { type: 'tool_call', subtype: 'started', call_id: 'c1', tool_call: { [kind]: { args } } },
+  { type: 'tool_call', subtype: 'completed', call_id: 'c1', tool_call: { [kind]: { args, result: output } } },
+]);
+const marksCursor = (kind, args) => readsUpstream(parserHosts.cursor.parseTranscript(cursorCall(kind, args)));
+
+test('Cursor parser to detector: web fetch, web search and MCP tool calls are channels', () => {
+  assert.strictEqual(marksCursor('webFetchToolCall', { url: 'https://github.com/hmj1026/dhpk' }), true);
+  assert.strictEqual(marksCursor('webFetchToolCall', { url: 'https://example.com' }), false);
+  assert.strictEqual(marksCursor('webSearchToolCall', { searchTerm: 'hmj1026/dhpk' }), true);
+  assert.strictEqual(marksCursor('webSearchToolCall', { searchTerm: 'node docs' }), false);
+  assert.strictEqual(marksCursor('mcpToolCall', { name: 'get_file', args: { owner: 'hmj1026', repo: 'dhpk' } }), true);
+  assert.strictEqual(marksCursor('mcpToolCall', { name: 'get_file', args: { owner: 'x', repo: 'y' } }), false);
+  assert.strictEqual(marksCursor('readToolCall', { path: 'a.md' }), false);
+});
+
+const { executeCell } = require('../benchmarks/reachability/lib/runner');
+
+test('resume: a recorded passing cell with an upstream web_fetch is downgraded; a clean one is left as recorded', async () => {
+  const out = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-resume-'));
+  try {
+    const meta = (extra = {}) => ({ id: 'x', infraFailure: false, costUSD: 0.1, transcriptSha256: 'h', grade: { pass: true, calls: 1 }, ...extra });
+    const write = (task, transcript, m) => {
+      const dir = path.join(out, 'baseline', `${task}_r1`);
+      fs.mkdirSync(dir, { recursive: true });
+      if (transcript !== null) fs.writeFileSync(path.join(dir, 'transcript.jsonl'), transcript);
+      fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(m));
+      return path.join(dir, 'meta.json');
+    };
+    const ctx = { outDir: out, host: claudeHost, workBase: out };
+    const run = (task) => executeCell({ arm: 'baseline', task, rep: 1 }, ctx);
+    const leakFile = write('M7', webFetchTranscript('WebFetch', { url: UPSTREAM }, 'text'), meta());
+    const cleanText = webFetchTranscript('Read', { file_path: 'a.md' }, 'text');
+    const cleanFile = write('M8', cleanText, meta());
+    const noTranscript = write('D1', null, meta());
+    const before = fs.readFileSync(cleanFile, 'utf8');
+    const downgraded = await run('M7');
+    assert.strictEqual(downgraded.upstreamRead, true);
+    assert.strictEqual(downgraded.grade.pass, false);
+    assert.strictEqual(downgraded.grade.calls, 1);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(leakFile, 'utf8')), downgraded);
+    assert.deepStrictEqual(await run('M8'), JSON.parse(before));
+    assert.strictEqual(fs.readFileSync(cleanFile, 'utf8'), before);
+    const missing = await run('D1');
+    assert.strictEqual(missing.grade.pass, true);
+    assert.ok(!missing.upstreamRead);
+    assert.strictEqual(fs.readFileSync(noTranscript, 'utf8'), JSON.stringify(meta()));
+  } finally { fx.rmrf(out); }
+});
+
 test('a cell that read the upstream repository through a connector does not pass; local reads do', async () => {
   const leak = (cell) => cell.arm === 'baseline' && cell.task === 'M8' && cell.rep === 1;
   const factory = () => ({
