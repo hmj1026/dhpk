@@ -72,7 +72,7 @@ and report `mode: manual`.
    `openspec-apply-change` Skill. Claude may use native Skill dispatch; Codex
    invokes the available projected skill directly. If it is unavailable,
    report `UNAVAILABLE` and keep the handoff recoverable; never edit the
-   external skill or substitute `/opsx:apply` as a Skill ID.
+   external skill or substitute an `/opsx:*` command as a Skill ID.
 
 ## Host boundary
 

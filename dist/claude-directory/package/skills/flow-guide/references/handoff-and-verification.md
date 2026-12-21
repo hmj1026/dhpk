@@ -13,7 +13,7 @@
 
 ## Recommended Handoff
 
-- OpenSpec apply-ready：`/opsx:apply`
+- OpenSpec apply-ready：`openspec-apply-change`
 - bug root cause investigation in progress：`failure-diagnose`
 - RED proved at a settled seam, production GREEN not started：`tdd-guide` agent (hand off fix-spec) or `fast-worker` when the fix-spec is already in the brief
 - tiny localized cleanup after direct edit：`dhpk-lite:code-reviewer`

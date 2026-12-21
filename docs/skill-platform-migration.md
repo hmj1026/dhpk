@@ -108,7 +108,7 @@ current Host and Model. It has no dispatch selectors. Availability evidence is a
 receipt-owned `.agents/skills/flow-guide` or `.agents/skills/flow-drive` that
 resolves as the corresponding `$name`; `codex plugin list` is management
 evidence only. If a family is not discovered, instruction routing and explicit
-`/opsx:*` OpenSpec commands remain available — do not claim the missing `$name`
+`openspec-*` skills remain available — do not claim the missing `$name`
 is callable in Codex.
 
 Codex parameter discovery is progressive: `$flow-guide help` lists the current

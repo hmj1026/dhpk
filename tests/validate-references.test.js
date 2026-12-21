@@ -301,6 +301,17 @@ test('a whitelisted @rules ref is not flagged by the CLI', () => {
     const findings = scanText('synthetic/clean.md', text).filter((f) => f.check === 7);
     assert.strictEqual(findings.length, 0, JSON.stringify(findings));
   });
+
+  test('check 9 flags a concrete /opsx:<name> command and names the skill', () => {
+    const findings = scanText('synthetic/planted.md', 'then run `/opsx:new` or\n/opsx:bulk-archive').filter((f) => f.check === 9);
+    assert.deepStrictEqual(findings.map((f) => f.line), [1, 2]);
+    assert.match(findings[0].detail, /\/opsx:new .*openspec-/);
+  });
+
+  test('check 9 accepts openspec-* skill names, the /opsx:* wildcard and placeholders', () => {
+    const text = 'use `openspec-new-change`; a 1.x `/opsx:*` or `/opsx:<name>` command; `$opsx-apply-resume`';
+    assert.strictEqual(scanText('synthetic/clean.md', text).filter((f) => f.check === 9).length, 0);
+  });
 }
 
 test('scanRepo lists modules and reads the whitelist once', () => {

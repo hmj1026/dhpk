@@ -42,7 +42,7 @@ workflow.
 
 ## OpenSpec entry points
 
-Keep the caller's OpenSpec surface intact: a human `/opsx:*` command routes to
+Keep the caller's OpenSpec surface intact: a human `/opsx:*` command (OpenSpec 1.x only) routes to
 the matching OpenSpec artifact workflow, while a plugin skill uses the
 validated OpenSpec skill identifier. A DHPK-owned router must not translate an
 `opsx:*` alias into an unrelated generic skill call.

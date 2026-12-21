@@ -69,7 +69,7 @@ Codex may continue in the current turn or start a new turn, with no required
    the explicit path. The handoff remains on disk. If apply fails, leave
    `consuming` for retry; recovery uses the same helper to set `saved`.
 6. **Invoke external apply.** Use the canonical `openspec-apply-change` Skill
-   with `<change-id>`; never pass the `/opsx:apply` alias to a Skill tool and
+   with `<change-id>`; never pass an `/opsx:*` command to a Skill tool and
    never edit the external skill. Claude may use native Skill dispatch; Codex
    uses an available projected `openspec-apply-change` skill. If no such skill
    is available, record `UNAVAILABLE`, preserve the current `saved` or

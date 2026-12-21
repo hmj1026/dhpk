@@ -3,7 +3,8 @@
 
 // Reference-integrity CI guard for shipped harness Markdown. Checks 1, 2, 3, 6
 // and 7 verify references resolve to real resources; check 8 requires each
-// non-mirrored skill reference Markdown file to be named by another harness file.
+// non-mirrored skill reference Markdown file to be named by another harness file;
+// check 9 rejects the `/opsx:<name>` commands that OpenSpec 2.0 removed.
 //
 // Check 3 is deliberately scoped to `${CLAUDE_PLUGIN_ROOT}/…`-anchored paths:
 // those make an unambiguous claim that the path resolves inside the installed
@@ -344,6 +345,19 @@ function checkNaturalLanguageRefs(relFile, text) {
   return findings;
 }
 
+// --- Check 9: removed OpenSpec slash commands ------------------------------
+// OpenSpec 2.0 dropped `/opsx:<name>`; the `openspec-*` skills exist in 1.x and
+// 2.x. The `/opsx:*` wildcard and `<name>` placeholders may describe 1.x.
+
+function checkOpsxCommands(relFile, text) {
+  return text.split('\n').flatMap((line, index) => [...line.matchAll(/\/opsx:[a-z][a-z-]*/g)].map(([token]) => ({
+    file: relFile,
+    check: 9,
+    line: index + 1,
+    detail: `${token} was removed in OpenSpec 2.0; name the matching openspec-* skill`,
+  })));
+}
+
 // --- Public API -------------------------------------------------------------
 
 let defaultReferenceIndex;
@@ -360,6 +374,7 @@ function scanText(relFile, text, { whitelist, dhpkRefResolves } = getDefaultRefe
     ...checkPathRefs(relFile, text),
     ...checkSkillDirRefs(relFile, text),
     ...checkNaturalLanguageRefs(relFile, text),
+    ...checkOpsxCommands(relFile, text),
   ];
 }
 

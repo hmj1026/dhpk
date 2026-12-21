@@ -12,7 +12,7 @@
 
 - 使用者選擇 OpenSpec 時，依 OpenSpec 的 readiness 規則確認該 change 是否可 apply
 - 沿用已有且仍適用的規格、決策與 evidence；不要另建 proposal 或 planner artifact
-- apply 的必要前置結果未具備時，只指出該項缺口；外部 `/opsx:apply` 仍由其 owner 執行
+- apply 的必要前置結果未具備時，只指出該項缺口；外部 `openspec-apply-change` 仍由其 owner 執行
 - 完成後記錄實際 verify 結果；sync / archive 依適用流程與授權處理
 
 ### Generic Docs
