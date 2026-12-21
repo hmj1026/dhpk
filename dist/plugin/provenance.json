@@ -168,7 +168,7 @@
     },
     {
       "path": "agents/ui-ux-verifier.md",
-      "sha256": "a001d8d16657bb11853821f4f9d91e4695b335ed913fb82b04cfce65db2ee5a3"
+      "sha256": "0ab1aa65ecdb73e7b277edd44d35d93de5fdedeadc72bc95779fbed347534fef"
     },
     {
       "path": "agents/version-matrix-impact-reviewer.md",
@@ -392,7 +392,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/ui-ux-verifier.md",
-      "sha256": "b8a786960173ef717f965a93453134a4da1933e88da0abba9b6afcba45d07e27"
+      "sha256": "b541b04723498c6227fb7000cd8f64e37a55026599679686f1af7257791521c4"
     },
     {
       "path": "com.anthropic.claude-code/agents/version-matrix-impact-reviewer.md",
@@ -412,7 +412,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "479573a818cd818694e86909ba9e037ab6dffd83d810e6b0cb9aa4fe48438da2"
+      "sha256": "7534126d1c422c09c01a1aaa244b7bf705e868644ef14e57c8b65680cdd70992"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -1132,7 +1132,7 @@
     },
     {
       "path": "com.cursor/agents/ui-ux-verifier.md",
-      "sha256": "e5df135bf5855e9cf192276b38956a53b6b7e8f0b4271198ae38eade0937fee6"
+      "sha256": "cd835f9bd75a954b2d3781c6e539e93baf2ac998223b03456f98c2cafb67c160"
     },
     {
       "path": "com.cursor/agents/version-matrix-impact-reviewer.md",
@@ -1620,7 +1620,7 @@
     },
     {
       "path": "skills/flow-guide/references/dispatch-and-gates.md",
-      "sha256": "a02c7b99451d963653dc2add25bb923e89e2ba325886f2c2ba5103a7e3a7fdf2"
+      "sha256": "23da2c25bf824e1fa3bda0662dca5f39a0f29680d2edab4b291e0fb37fbb5391"
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/docs/agent-guidance/verification-handoff.md",
@@ -1700,11 +1700,11 @@
     },
     {
       "path": "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md",
-      "sha256": "7f585bcc5c085ebc69fbc244864d84d90336420d2cf4e09f9b321f1bf2776f7d"
+      "sha256": "18adc908c342bb33fc842ccfbfcdfc0a39c6d22d5c29609a93a5f8d845dba64c"
     },
     {
       "path": "skills/flow-guide/references/handoff-and-verification.md",
-      "sha256": "65453c64f89086a22606fb5d6af47cb3377d846bacc94e27f0dd70399ea23d98"
+      "sha256": "1f8db61da58ab3f1d604d0abf8880cf33f0be97ff2faf67cf339b61e24c82b5b"
     },
     {
       "path": "skills/flow-guide/references/implementation-dispatch.md",
@@ -1716,7 +1716,7 @@
     },
     {
       "path": "skills/flow-guide/references/invocation-precedence.md",
-      "sha256": "7f585bcc5c085ebc69fbc244864d84d90336420d2cf4e09f9b321f1bf2776f7d"
+      "sha256": "18adc908c342bb33fc842ccfbfcdfc0a39c6d22d5c29609a93a5f8d845dba64c"
     },
     {
       "path": "skills/flow-guide/references/manual-procedure.md",
@@ -1772,7 +1772,7 @@
     },
     {
       "path": "skills/flow-guide/references/task-modes.md",
-      "sha256": "324428cb8e0e86cff9aed028f17af7184ae45d7609440e20b9fa3054f655b1b2"
+      "sha256": "703a4285ac7966167ba36dcee8bcf510de5f540fc8024ba69cbb7d10e6615367"
     },
     {
       "path": "skills/flow-guide/references/testing-policy.md",
@@ -1780,11 +1780,11 @@
     },
     {
       "path": "skills/flow-guide/references/work-item-and-gates.md",
-      "sha256": "db83c535efd66df4d25e93df0ea90cc7e319ae4f554b4d3bc0ca68d960afc6ba"
+      "sha256": "a77b3daa79cfe3dd0de1b953775c52aced7c0bb82b2d29e76f2a968cdd99c098"
     },
     {
       "path": "skills/flow-guide/references/workflow-analysis.md",
-      "sha256": "895a343b785d9cd45919b4de6d322bbd76a5479737abbac4196c4a6688f556c5"
+      "sha256": "21cf501533636968abeedee7fa596671b1c41493ced0db15b3722f914f1dadfa"
     },
     {
       "path": "skills/flow-guide/references/workflow-bugfix.md",
@@ -1796,7 +1796,7 @@
     },
     {
       "path": "skills/flow-guide/references/workflow-feature-delivery.md",
-      "sha256": "cadff89df322e46dc3ee7378ce6222cb3e3878f55e7ec3bb15fd3f73df7d7185"
+      "sha256": "d26100fb03301b3ab4f1426e1a03fb726e650c969df27b91a585c8b650f6ddbb"
     },
     {
       "path": "skills/flow-guide/references/workflow-lightweight.md",
@@ -2152,7 +2152,7 @@
     },
     {
       "path": "skills/opsx-apply-resume/SKILL.md",
-      "sha256": "b93fa822d4d3a0348231506cd34566b1117f781673fa3ada0363c426b81f8fb3"
+      "sha256": "91fbe8015a0da831659779dbe56f59a727422752296bfe31f00fbf3b60035ef6"
     },
     {
       "path": "skills/opsx-apply-resume/references/load-context.md",
@@ -2168,11 +2168,11 @@
     },
     {
       "path": "skills/opsx-apply-resume/references/resume.md",
-      "sha256": "98200fedc50ce535c0c3d40a0d50e48087838b951e1937adc206a876eeca6294"
+      "sha256": "8a22da11ed3133eeacedcae8ce57967ba19060f5687d0c4d001de2ca3830ef22"
     },
     {
       "path": "skills/opsx-apply-resume/references/save.md",
-      "sha256": "dddf046add4ee9db7a9852961bbc0b7b6adba7bf0329f3c4eecc223e0b6e2414"
+      "sha256": "c017e4057b6f10be7a2b69aa3037c689f4c1fd4d588095580f493b2f509aaf5e"
     },
     {
       "path": "skills/opsx-apply-resume/scripts/detect-phase.sh",

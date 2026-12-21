@@ -51,7 +51,8 @@ handoff bytes on stdin after the Save content is assembled. Missing package asse
    Codex may use a native provider with the same collection contract; memory
    service availability is optional.
 5. **Identify the change.** Select `change-id` in this order: command
-   argument, most recent visible `/opsx:apply <name>`, then the Host's native
+   argument, most recent visible `openspec-apply-change <name>` (or its
+   OpenSpec 1.x `/opsx:*` command), then the Host's native
    selection prompt. Announce the selected name. Read only unchecked and
    in-progress tasks:
 

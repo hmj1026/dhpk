@@ -112,6 +112,19 @@ test('declared mirrored reference files are excluded from check 8', () => {
   }
 });
 
+test('a removed /opsx command in codex/ Markdown fails check 9', () => {
+  const tmp = makeTempRepo();
+  try {
+    fs.mkdirSync(path.join(tmp, 'codex', 'supporting'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'codex', 'supporting', 'policy.md'), 'see\n`/opsx:apply`\n');
+    const { status, out } = runValidator(tmp);
+    assert.strictEqual(status, 1, out);
+    assert.match(out, /FAIL \[check 9\] codex\/supporting\/policy\.md:2: \/opsx:apply /);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('check 8 matches literal filenames and requires whole-name boundaries', () => {
   const tmp = makeTempRepo();
   try {
@@ -300,6 +313,17 @@ test('a whitelisted @rules ref is not flagged by the CLI', () => {
     ].join('\n');
     const findings = scanText('synthetic/clean.md', text).filter((f) => f.check === 7);
     assert.strictEqual(findings.length, 0, JSON.stringify(findings));
+  });
+
+  test('check 9 flags a concrete /opsx:<name> command and names the skill', () => {
+    const findings = scanText('synthetic/planted.md', 'then run `/opsx:new` or\n/opsx:bulk-archive').filter((f) => f.check === 9);
+    assert.deepStrictEqual(findings.map((f) => f.line), [1, 2]);
+    assert.match(findings[0].detail, /\/opsx:new .*openspec-/);
+  });
+
+  test('check 9 accepts openspec-* skill names, the /opsx:* wildcard and placeholders', () => {
+    const text = 'use `openspec-new-change`; a 1.x `/opsx:*` or `/opsx:<name>` command; `$opsx-apply-resume`';
+    assert.strictEqual(scanText('synthetic/clean.md', text).filter((f) => f.check === 9).length, 0);
   });
 }
 

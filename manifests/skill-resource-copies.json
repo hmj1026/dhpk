@@ -130,7 +130,7 @@
     "skills/flow-guide/references/execution-bundle/skills/flow-guide/references/invocation-precedence.md": {
       "skill_id": "flow-guide",
       "source": "skills/flow-guide/references/invocation-precedence.md",
-      "sha256": "sha256:7f585bcc5c085ebc69fbc244864d84d90336420d2cf4e09f9b321f1bf2776f7d",
+      "sha256": "sha256:18adc908c342bb33fc842ccfbfcdfc0a39c6d22d5c29609a93a5f8d845dba64c",
       "mode": "0644"
     },
     "skills/flow-guide/scripts/_lib/command-namespace.js": {

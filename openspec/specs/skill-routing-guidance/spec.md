@@ -32,7 +32,7 @@ Each wayfinder decision ticket SHALL ask one bounded question, record the decisi
 #### Scenario: Decision is resolved
 
 - **WHEN** the owner confirms the destination and acceptance boundary
-- **THEN** the next instruction points to the matching `/opsx:new` or `$dhpk:openspec-new-change` entry and preserves the decision record
+- **THEN** the next instruction points to the matching `openspec-new-change` skill and preserves the decision record
 
 ### Requirement: Planning remains distinct from doing
 

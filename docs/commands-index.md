@@ -5,8 +5,8 @@ description: 'Navigation index for dhpk plugin commands. Internal documentation;
 # Commands Index (dhpk plugin)
 
 > Navigation for slash entries shipped by the dhpk plugin. The plugin ships no
-> `commands/` directory; every entry is a skill invoked as `/dhpk:<skill-name>`. External OpenSpec commands, when that separate
-> plugin is installed, use `/opsx:<name>`. dhpk ships no slash commands; these
+> `commands/` directory; every entry is a skill invoked as `/dhpk:<skill-name>`. External OpenSpec workflows, when that separate
+> plugin is installed, use its `openspec-*` skills. dhpk ships no slash commands; these
 > are skill entries invoked by skill name.
 
 ## 工作入口與交付
@@ -16,7 +16,7 @@ description: 'Navigation index for dhpk plugin commands. Internal documentation;
 | `/dhpk:flow-guide` / `/dhpk:flow-drive` | 唯讀 usage discovery、路由與已確認工作的 explicit-only 實作 front door；`flow-drive` 依 task kind 將工作派給對應 role（見 `skills/flow-drive/SKILL.md` 的 Dispatch by task kind）。 |
 | `/dhpk:lesson-learn` | 對 agent session log 做有證據的回顧並提出環境改善建議；僅限明確呼叫。 |
 | `/dhpk:proposal-analyze` | 深入分析提案並產出 roadmap。 |
-| `/dhpk:opsx-apply-resume` | 長時間 `opsx:apply` 的 context handoff。 |
+| `/dhpk:opsx-apply-resume` | 長時間 `openspec-apply-change` 的 context handoff。 |
 
 ## Review、測試與驗證
 
