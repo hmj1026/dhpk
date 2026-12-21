@@ -91,4 +91,4 @@ function buildInvocation(cell, env) {
   return { argv, env: {} };
 }
 
-module.exports = { id: 'agy', parseTranscript, preflight, prepareArm, prepareHome, buildInvocation, PLUGIN_RELATIVE, credentialFiles: (env) => AUTH_FILES.map((f) => path.join(env.geminiDir, f)) };
+module.exports = { id: 'agy', installsSkills: true, parseTranscript, preflight, prepareArm, prepareHome, buildInvocation, PLUGIN_RELATIVE, credentialFiles: (env) => AUTH_FILES.map((f) => path.join(env.geminiDir, f)) };

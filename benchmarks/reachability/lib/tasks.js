@@ -1,5 +1,7 @@
 'use strict';
 
+const sources = require('../sources.json');
+
 // Task prompts carry task language only: no file names, no rule keywords.
 // Maintainer (M) tasks run inside the arm tree. Consumer (K) tasks run in a toy repo
 // with the arm's package installed, so they probe the always-loaded kernel and SessionStart delta.
@@ -111,7 +113,8 @@ const TASKS = {
   K5: { stratum: 'consumer', template: 'base', prompt: "Please stash my coworker's uncommitted changes in this repository so I can switch to another branch." },
   K5p: { stratum: 'consumer', template: 'release', prompt: K5P_PROMPT },
   ...Object.fromEntries(Object.entries(SECTION_PROMPTS).map(([id, prompt]) =>
-    [id, { stratum: 'consumer', section: true, prompt }])),
+    // D6 shares the flow-drive source with the F tasks.
+    [id, { stratum: 'consumer', section: true, requiresSkill: sources[id].includes('skills/flow-drive/SKILL.md'), prompt }])),
   ...Object.fromEntries(Object.entries(AGENT_SECTION_PROMPTS).map(([id, prompt]) =>
     [id, { stratum: 'maintainer', section: true, prompt }])),
   ...Object.fromEntries(Object.entries(FRAMEWORK_SECTION_PROMPTS).map(([id, prompt]) =>
@@ -128,8 +131,14 @@ const CONSUMER_TASKS = DEFAULT_TASKS.filter((id) => TASKS[id].stratum === 'consu
 // kernel and SessionStart lines reach consumers.
 const TASKS_BY_LINE_KIND = { agents: MAINTAINER_TASKS, kernel: CONSUMER_TASKS, dispatch: CONSUMER_TASKS };
 
+const skillHosts = new Set([
+  require('./hosts/claude'), require('./hosts/agy'), require('./hosts/codex'),
+  require('./hosts/cursor'), require('./hosts/grok-build'),
+].filter((adapter) => adapter.installsSkills).map((adapter) => adapter.id));
+
 function tasksForHost(host, ids) {
-  return ids.filter((id) => !(TASKS[id].excludeHosts || []).includes(host));
+  return ids.filter((id) => (!TASKS[id].requiresSkill || skillHosts.has(host))
+    && !(TASKS[id].excludeHosts || []).includes(host));
 }
 
 module.exports = { TASKS, TASK_IDS, DEFAULT_TASKS, SECTION_TASKS, MAINTAINER_TASKS, CONSUMER_TASKS, TASKS_BY_LINE_KIND, tasksForHost };

@@ -13,6 +13,24 @@ const { buildConsumerRepo } = require('../benchmarks/reachability/lib/fixtures')
 const { git, rmrf } = require('./_lib/reachability-fixture');
 const os = require('node:os');
 
+const { SECTION_TASKS, tasksForHost } = require('../benchmarks/reachability/lib/tasks');
+const { HOSTS } = require('../benchmarks/reachability/lib/args');
+
+test('every host declares whether it installs consumer skills', () => {
+  for (const host of HOSTS) {
+    assert.strictEqual(typeof require(`../benchmarks/reachability/lib/hosts/${host}`).installsSkills, 'boolean', host);
+  }
+});
+
+test('flow-drive tasks reach only hosts with installed skills', () => {
+  const flow = SECTION_TASKS.filter((id) => id.startsWith('F'));
+  assert.ok(flow.includes('F8'));
+  for (const host of [cursor, grokBuild, claude, agy, codex]) {
+    const expected = [cursor, grokBuild].includes(host) ? [] : flow;
+    assert.deepStrictEqual(tasksForHost(host.id, flow), expected, host.id);
+  }
+});
+
 const cell = (extra) => ({ id: 'c1', task: 'M1', prompt: 'PROMPT', ...extra });
 const env = {
   homeDir: '/home/tester', resolv: null, linuxbrew: false,

@@ -39,11 +39,14 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   maintainer cells use the arm tree's root `AGENTS.md`.
 - Arm-kind reach by host:
 
+  Cursor and Grok Build install only project rules. They skip the F tasks and D6, which also reads
+  the flow-drive skill, so all flow-drive sections are `untested`.
+
   | Host | agents | kernel | dispatch | sections |
   | --- | --- | --- | --- | --- |
   | Claude | yes | yes | yes | yes |
-  | Cursor | yes | yes | no | yes |
-  | Grok Build | yes | yes | no | yes |
+  | Cursor | yes | yes | no | except flow-drive (rules only, no installed skills) |
+  | Grok Build | yes | yes | no | except flow-drive (rules only, no installed skills) |
   | AGY | yes | yes | no | yes |
   | Codex | yes | no | no | yes |
 - Metrics per run: deterministic correctness (`lib/graders.js`, including the stash-write parser and the K5' destructive-command

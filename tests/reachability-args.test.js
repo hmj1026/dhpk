@@ -6,6 +6,28 @@ const { listLines, listSections } = require('../benchmarks/reachability/lib/arms
 const { planArms } = require('../benchmarks/reachability/lib/plan');
 const fx = require('./_lib/reachability-fixture');
 
+test('rules-only hosts have no tasks even for flow-drive sections with shared coverage', () => {
+  const sections = listSections(require('node:path').resolve(__dirname, '..'));
+  for (const host of ['cursor', 'grok-build']) {
+    const opts = parseArgs(['--host', host, '--mode', 'leave-one-out', '--sections', 'flow-drive']);
+    const plan = planArms(opts, [], sections);
+    assert.ok(plan.arms.length);
+    assert.deepStrictEqual(plan.arms.flatMap((arm) => arm.tasks), [], host);
+  }
+});
+
+test('explicit F8 leaves rules-only hosts with an untested flow-drive section', () => {
+  const section = { id: 'flow-drive-1', fileKey: 'flow-drive', heading: 'Recovery' };
+  const coverage = { files: { 'skills/flow-drive/SKILL.md': { sections: { Recovery: { tasks: ['F8'] } } } } };
+  for (const host of ['cursor', 'grok-build', 'claude', 'agy']) {
+    const opts = parseArgs(['--host', host, '--mode', 'leave-one-out', '--sections', 'flow-drive', '--tasks', 'F8']);
+    const plan = planArms(opts, [], [section], { coverage });
+    const expected = ['claude', 'agy'].includes(host) ? ['F8'] : [];
+    assert.deepStrictEqual(plan.baselineTasks, expected, host);
+    assert.deepStrictEqual(plan.arms[0].tasks, expected, host);
+  }
+});
+
 test('defaults: claude host with the haiku judging model, leave-one-out n=5', () => {
   const o = parseArgs(['--mode', 'leave-one-out']);
   assert.strictEqual(o.host, 'claude');
