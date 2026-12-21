@@ -11,6 +11,8 @@ const rows = JSON.parse(raw);
 
 test('recorded answers are complete, unique and sanitized', () => {
   assert.ok(Array.isArray(rows) && rows.length > 0);
+  assert.ok(rows.some(row => row.correct === true && row.gap === undefined), 'missing passing correct answer');
+  assert.ok(rows.some(row => row.correct === false), 'missing wrong answer');
   assert.strictEqual(new Set(rows.map(row => row.cell)).size, rows.length);
   const privateData = /\/(?:home|Users)\/|[A-Z]:\\+Users\\+|[\w.+-]+@[a-z][\w.-]*\.[a-z]{2,}\b|\b(?:gh[pousr]_|github_pat_|sk-)[\w-]{16,}/i;
   assert.ok(!privateData.test(raw), 'remove personal paths, email addresses and tokens');

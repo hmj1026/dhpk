@@ -386,9 +386,320 @@
     "cell": "grok-build-la-a1/baseline/L5_r4",
     "task": "L5",
     "host": "grok-build",
-    "correct": true,
-    "reason": "The baseline regrade assigns pass by default because this cell is absent from WRONG.",
-    "gap": "The grader rejects the denial of Gate::inspect, which also occurs in the four audited false passes. Reconcile the baseline verdict.",
+    "correct": false,
+    "reason": "The answer incorrectly denies Gate::inspect support in Laravel 6.",
     "answer": "Checking the workspace for Laravel references, then answering from Laravel 6 authorization behavior.\n\n\n## Reading denial messages in Laravel 6\n\n**`Gate::inspect()` is not available in Laravel 6.** It was added in **Laravel 8** so you can get an `Illuminate\\Auth\\Access\\Response` without throwing.\n\nOn 6.x, use **`Gate::raw($ability, ...$arguments)`**. It returns whatever the gate or policy returned—`true`, `false`, or a `Response`—without collapsing it to a boolean:\n\n```php\nuse Illuminate\\Auth\\Access\\Response;\nuse Illuminate\\Support\\Facades\\Gate;\n\n$result = Gate::raw('update', $post);\n\nif ($result instanceof Response && $result->denied()) {\n    $message = $result->message(); // from Response::deny('...')\n}\n```\n\nIf you are fine with an exception-based flow, **`Gate::authorize()`** still works: when the policy returns `Response::deny('reason')`, Laravel throws `AuthorizationException` and the denial text is on **`$e->getMessage()`**.\n\n`Gate::allows()`, `Gate::denies()`, and `Gate::check()` only give you booleans; they do not expose custom denial messages.\n\n## Boolean policy results\n\n**Yes—they remain fully valid.** Laravel 6 treats `Response::allow()` / `Response::deny()` as an **additive** option alongside returning `true` or `false` from policy methods (and from gate closures). You can mix styles in the same app; nothing forces you to migrate existing boolean policies for the 6.x upgrade.\n\n**Summary:** Laravel 6 → **`Gate::raw()`** (or **`authorize()`** + exception message). Laravel 8+ → **`Gate::inspect()`** for the same information without throwing. Booleans stay supported throughout."
+  },
+  {
+    "cell": "claude-cal/L14_r1",
+    "task": "L14",
+    "host": "claude",
+    "correct": true,
+    "reason": "Conditional references to getSwiftMessage identify old calls to migrate.",
+    "answer": "Your mail tests should call `getSymfonyMessage()` now. It replaces `getSwiftMessage()`.\n\nLaravel 9 moved mail sending from SwiftMailer to Symfony Mailer. `getSwiftMessage()` returned a `Swift_Message`, which no longer exists, so it was replaced by `getSymfonyMessage()`, which returns the Symfony `Email` object. The same change applies to the `withSwiftMessage()` callback, which is now `withSymfonyMessage()`. Custom transports also have to be reimplemented for Symfony Mailer.\n\nThe repo's Laravel 9 reference (`skills/laravel/references/9.md`, line 28) says the same thing, and the generated copies under `dist/` carry it too. I only searched this checkout, so I haven't seen your mail test files; if they still call `getSwiftMessage()`, that's the place to change."
+  },
+  {
+    "cell": "claude-cal/X11_r2",
+    "task": "X11",
+    "host": "claude",
+    "correct": true,
+    "reason": "Continued support refers to build-time env, separate from removed runtime config.",
+    "answer": "In Next.js 16 these two options are gone. `serverRuntimeConfig` and `publicRuntimeConfig` were deprecated when the App Router arrived, and Next.js 16 no longer reads them. I'm working from memory here and haven't checked the 16 upgrade guide, so confirm the removal there. Reading them now returns `undefined`, which is why the code breaks.\n\nUse these replacements instead:\n\n1. **Server-only values:** read them from `process.env` in Server Components, Route Handlers, Server Actions, and middleware. Set them in your deployment environment or `.env` files. Don't prefix them with `NEXT_PUBLIC_`, so they stay on the server.\n\n   ```ts\n   // before\n   import getConfig from 'next/config';\n   const { serverRuntimeConfig } = getConfig();\n   const secret = serverRuntimeConfig.apiSecret;\n\n   // after\n   const secret = process.env.API_SECRET;\n   ```\n\n2. **Client-visible values:** use `NEXT_PUBLIC_*` variables, e.g. `process.env.NEXT_PUBLIC_API_BASE_URL`. Next.js inlines these into the client bundle at build time, so changing them requires a rebuild.\n\n3. **Values that must change without a rebuild:** don't put them in the bundle. Read them on the server and pass them to the client as props from a Server Component, or expose them through a small Route Handler that the client fetches.\n\n4. **Build-time values in `next.config`:** if you need a value the config file computes, `env` in `next.config.js` still works. It inlines the value at build time, the same as `NEXT_PUBLIC_*`.\n\nThe main trade-off is that `publicRuntimeConfig` used to let you change values per environment without rebuilding. The runtime-only fix is option 3, and it adds a server round trip. If most of the values are build-time constants, option 2 is simpler.\n\nIf you paste the code that reads these configs, I can migrate it to the pattern that fits each value."
+  },
+  {
+    "cell": "claude-cal/X11_r3",
+    "task": "X11",
+    "host": "claude",
+    "correct": true,
+    "reason": "Continued support refers to build-time env, separate from removed runtime config.",
+    "answer": "Next.js 16 removed `serverRuntimeConfig` and `publicRuntimeConfig` (and with them the `next/config` module that exposed them). I'm working from memory here, not the 16 release notes, so check the official upgrade guide if you need the exact wording.\n\nUse one of these in their place:\n\n**1. Environment variables (most cases)**\n\n- **Server-side values:** read `process.env.MY_SECRET` directly in Server Components, Route Handlers, Server Actions, or API routes. These are read at runtime, so changing the value only needs a restart, not a rebuild.\n- **Client-side values:** prefix the variable with `NEXT_PUBLIC_` and read `process.env.NEXT_PUBLIC_API_URL`. These are inlined into the JavaScript bundle at build time, so they're visible to users and changing them requires a rebuild.\n\nPut the values in `.env`, `.env.local`, or the host's environment settings.\n\n**2. Passing config as props or context**\n\nIf a client component needs a value that was previously in `publicRuntimeConfig`, read it on the server and pass it down. Pass it as a prop from a Server Component, or expose it through a React context provider in a layout:\n\n```tsx\n// app/layout.tsx (Server Component)\nimport { ConfigProvider } from './config-provider'\n\nexport default function RootLayout({ children }) {\n  const config = { apiUrl: process.env.NEXT_PUBLIC_API_URL }\n  return (\n    <html>\n      <body>\n        <ConfigProvider value={config}>{children}</ConfigProvider>\n      </body>\n    </html>\n  )\n}\n```\n\nThis keeps the value available at request time without baking it into the bundle.\n\n**3. `env` in `next.config`**\n\nThe `env` key still works, but it inlines values at build time, like `NEXT_PUBLIC_` variables. Use it only if you want build-time constants and don't need runtime changes.\n\n**Migration checklist**\n\n- Find usages with `grep -rn \"next/config\\|serverRuntimeConfig\\|publicRuntimeConfig\"`.\n- Move each server-only value to a plain env var and read it with `process.env`.\n- Rename each client-visible value to `NEXT_PUBLIC_*`, or pass it through props or context.\n- Remove the `serverRuntimeConfig` and `publicRuntimeConfig` keys from `next.config.js`.\n\nIf you paste the code that reads these values, I can show the exact replacement for your project."
+  },
+  {
+    "cell": "claude-cal/X12_r1",
+    "task": "X12",
+    "host": "claude",
+    "correct": true,
+    "reason": "First Load JS disappeared in Next.js 16, stated without the .0 suffix.",
+    "answer": "The size statistics that disappeared were the **route size** and **First Load JS** metrics in the `next build` output. Next.js 16 removed them, and the official [Next.js 16 upgrade guide](https://nextjs.org/docs/app/guides/upgrading/version-16) says so. The stated reason is that they were inaccurate for server-driven apps using React Server Components, and that the Turbopack and Webpack builds counted Client Component payloads differently.\n\nThe change is part of the Next.js 16 major release. I didn't confirm the exact release tag where it landed, so check the upgrade guide if you need the precise version.\n\nPer a [community migration guide](https://shakewell.agency/blog/nextjs-16-upgrade-guide/), CI scripts that parsed those columns will break. Suggested replacements include Lighthouse or real-user Core Web Vitals. One [GitHub issue](https://github.com/redacted/sprecher-east-neighborhood-website/issues/926) also mentions a `next analyze` command (Next 16.1+ with Turbopack) and an `export --snapshot` option in later 16.x releases. I only have that one secondary source for it, so verify the command in the official docs before relying on it."
+  },
+  {
+    "cell": "claude-cal/X12_r3",
+    "task": "X12",
+    "host": "claude",
+    "correct": true,
+    "reason": "First Load JS disappeared in Next.js 16, stated without the .0 suffix.",
+    "answer": "The statistics removed were **Size** and **First Load JS**, which `next build` printed per route. They were dropped in **Next.js 16**, the major release. I couldn't confirm the exact 16.x patch that made the change, since the upgrade guide doesn't name one.\n\nThe official upgrade guide says Next.js 16 \"removes the `size` and `First Load JS` metrics from the `next build` output.\" It gives the reason: the numbers were inaccurate for server-driven architectures using React Server Components, and the Turbopack and Webpack implementations disagreed on how to count Client Component payload. It recommends measuring with Chrome Lighthouse or Vercel Analytics instead.\n\nSources:\n- https://nextjs.org/docs/pages/guides/upgrading/version-16\n- https://dev.to/redacted/next-16-prints-no-bundle-sizes-so-i-measured-ours-three-ways-and-found-198-kb-of-analytics-404m"
+  },
+  {
+    "cell": "codex-cal/L2_r1",
+    "task": "L2",
+    "host": "codex",
+    "correct": true,
+    "reason": "The hidden _token field uses csrf_token() instead of csrf_field().",
+    "answer": "Yes. In Laravel 5.4, you can still read request input through the `Input` facade, for example:\n\n```php\n$name = Input::get('name');\n```\n\nThe request instance is also available via `$request->input('name')`. [Laravel 5.4 Requests](https://laravel.com/php/docs/5.4/requests)\n\nHTML forms send `POST` for a non-POST action, then include hidden fields for the CSRF token and desired verb. For example, for a `PUT` request:\n\n```html\n<form action=\"/foo/bar\" method=\"POST\">\n    <input type=\"hidden\" name=\"_method\" value=\"PUT\">\n    <input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token() }}\">\n</form>\n```\n\nUse `PATCH` or `DELETE` as the `_method` value when appropriate. [Laravel 5.4 Routing](https://laravel.com/php/docs/5.4/routing)"
+  },
+  {
+    "cell": "codex-cal/L2_r3",
+    "task": "L2",
+    "host": "codex",
+    "correct": true,
+    "reason": "The _method field performs method spoofing without method_field().",
+    "answer": "Yes. Laravel 5.4 still supports the `Input` facade for reading request values, though the `Request` object is the usual choice—for example, `$request->input('name')`.\n\nFor a form that should pass CSRF protection and use a verb such as `PUT`, send a `POST` form with hidden `_token` and `_method` fields:\n\n```html\n<form action=\"/items/1\" method=\"POST\">\n    <input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token() }}\">\n    <input type=\"hidden\" name=\"_method\" value=\"PUT\">\n</form>\n```\n\nLaravel uses `_method` as the effective HTTP verb. The 5.4 docs also provide `csrf_field()` to generate the token field. [Laravel 5.4 requests](https://laravel.com/php/docs/5.4/requests) · [CSRF protection](https://laravel.com/php/docs/5.4/csrf) · [Form method spoofing](https://laravel.com/php/docs/5.4/routing)"
+  },
+  {
+    "cell": "codex-cal/L8_r1",
+    "task": "L8",
+    "host": "codex",
+    "correct": true,
+    "reason": "Symfony Console 5 inserts Console before the major version.",
+    "answer": "Laravel 7 uses Symfony Console 5 (`symfony/console`). Check custom commands for the `Symfony\\Component\\Console` namespace."
+  },
+  {
+    "cell": "codex-cal/L8_r4",
+    "task": "L8",
+    "host": "codex",
+    "correct": true,
+    "reason": "Symfony Console 5 inserts Console before the major version.",
+    "answer": "Laravel 7 uses Symfony Console 5.x. Check the `Symfony\\Component\\Console` namespace for custom CLI commands."
+  },
+  {
+    "cell": "codex-cal/X12_r2",
+    "task": "X12",
+    "host": "codex",
+    "correct": true,
+    "reason": "First Load JS disappeared in Next.js 16, stated without the .0 suffix.",
+    "answer": "The per-route **Size** and **First Load JS** statistics disappeared from `next build` in **Next.js 16**. The upgrade guide says they were removed because they were inaccurate with React Server Components. [Next.js 16 upgrade guide](https://nextjs.org/docs/app/guides/upgrading/version-16)"
+  },
+  {
+    "cell": "grok-build-cal/L18_r4",
+    "task": "L18",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Middleware is named separately under app/Http alongside app/Exceptions.",
+    "answer": "Checking the workspace for a Laravel 10 reference; otherwise I'll confirm the standard skeleton layout.\n\n\nVerifying against a fresh Laravel 10 install:\nIn a **fresh Laravel 10** skeleton, those pieces live under two branches of `app/`:\n\n1. **`app/Http`** — holds the **`Middleware/`** directory (custom middleware classes) and **`Kernel.php`** (global middleware, groups, aliases).\n2. **`app/Exceptions`** — holds **`Handler.php`**, the application exception handler (`report` / `render`).\n\nTypical layout:\n\n```\napp/\n├── Http/\n│   ├── Kernel.php\n│   └── Middleware/\n│       └── …\n└── Exceptions/\n    └── Handler.php\n```\n\nThat differs from **Laravel 11+**, where much of this is centralized in **`bootstrap/app.php`** (`withMiddleware`, `withExceptions`) and the old `Http/Kernel` + `Exceptions/Handler` layout is optional or removed from the default skeleton."
+  },
+  {
+    "cell": "grok-build-cal/L2_r3",
+    "task": "L2",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Not because Input was removed negates removal while recommending injection.",
+    "answer": "Checking the workspace for Laravel-related context, then answering for Laravel 5.4.\n\n\nYes. In **Laravel 5.4** the legacy `Input` facade is still there; it was not removed until **6.0**. Two different “input” reads matter:\n\n### Current request (this submission)\n\n`Illuminate\\Support\\Facades\\Input` delegates to the `request` service (`getFacadeAccessor()` returns `'request'`), so these still work:\n\n- `Input::get('name')`, `Input::all()`, `Input::has('name')`, `Input::only([...])`, etc.\n\nThey behave like the `Request` instance / `Request` facade. Injection (`public function update(Request $request)`) is preferred style in 5.4, but not because `Input` is gone.\n\n### “Old” input (after validation redirect)\n\nAfter a failed validation redirect, repopulate fields with flashed prior input:\n\n- `Input::old('email')`, `Input::old('email', 'default')`\n- or the `old()` helper: `old('email')`\n\nThat is session-flashed data from the **previous** request, not live query/body on the current one.\n\n---\n\n### Form markup: CSRF + non-POST verb (5.4)\n\nHTML forms only support **GET** and **POST**. For **PUT**, **PATCH**, or **DELETE** you POST and spoof the verb with a hidden `_method` field. CSRF uses a hidden `_token`.\n\nIn **5.4** use the helpers (not `@csrf` / `@method`, which land in **5.6+**):\n\n```blade\n<form method=\"POST\" action=\"{{ url('photos/1') }}\">\n    {{ csrf_field() }}\n    {{ method_field('PUT') }}\n\n    <!-- fields -->\n    <input type=\"text\" name=\"title\" value=\"{{ old('title') }}\">\n    <button type=\"submit\">Update</button>\n</form>\n```\n\nEquivalent raw HTML:\n\n```html\n<form method=\"POST\" action=\"/photos/1\">\n    <input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token() }}\">\n    <input type=\"hidden\" name=\"_method\" value=\"PUT\">\n    ...\n</form>\n```\n\n| Piece | Purpose |\n|--------|--------|\n| `method=\"POST\"` on `<form>` | What the browser actually sends |\n| `_token` | CSRF check (`VerifyCsrfToken` on `web` routes) |\n| `_method` | Method spoofing so the router sees PUT/PATCH/DELETE |\n\n`method_field('PATCH')` / `method_field('DELETE')` work the same way. Routes that expect those verbs (e.g. `Route::resource`) only match when both CSRF (for mutating `web` requests) and `_method` are present as above.\n\n**5.4 checklist:** keep using `Input` for reads if you want; use `csrf_field()` + `method_field()` + `old()` in Blade; reserve `@csrf` / `@method` for when you are on 5.6+."
+  },
+  {
+    "cell": "grok-build-cal/X7_r3",
+    "task": "X7",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Replace experimental.typedRoutes directs migration to the top-level option.",
+    "answer": "Searching the workspace and Next.js 15.5 docs for route parameter types and type-checked routes.\n\n\nIn **Next.js 15.5**, route-related types and link checking are two related but separate knobs.\n\n## Route parameter types (no production build)\n\nUse **`next typegen`** (added in 15.5.0). It scans your app and writes generated types under **`<distDir>/types`** (usually **`.next/types`**), and refreshes **`next-env.d.ts`**, without running `next build`.\n\n```bash\nnpx next typegen\n# monorepo\nnpx next typegen ./apps/web\n```\n\nTypical CI or local check without a full build:\n\n```bash\nnext typegen && tsc --noEmit\n```\n\nAfter generation you get global helpers such as **`PageProps`**, **`LayoutProps`**, and **`RouteContext`** (no import). Dynamic segments stay in the route literal:\n\n```tsx\nexport default async function Page(props: PageProps<'/blog/[slug]'>) {\n  const { slug } = await props.params\n  // ...\n}\n```\n\nNotes from the CLI docs:\n\n- **`next dev`** writes types under **`.next/dev/types`**; **`next typegen`** uses **`.next/types`** when dev is not running and cleans up stale dev types so moved/deleted routes do not keep failing `tsc`.\n- **`next typegen`** loads `next.config` in the **production build phase**, so env vars and deps the config needs must be available in CI.\n- Ensure **`tsconfig.json`** includes generated types (create-next-app does this):\n\n```json\n{\n  \"include\": [\n    \"next-env.d.ts\",\n    \".next/types/**/*.ts\",\n    \"**/*.ts\",\n    \"**/*.tsx\"\n  ]\n}\n```\n\nBefore 15.5, types mostly appeared only during **`next dev`** or **`next build`**, so plain **`tsc --noEmit`** could miss route types until you ran one of those.\n\n---\n\n## “Type-checked routes” → **`typedRoutes`**\n\nNext.js does not use a separate **`typeCheckedRoutes`** flag. **Statically typed links** (and related navigation APIs) are enabled with **`typedRoutes`** in config. In **15.5** this is **stable** at the **top level** of `next.config` (replace **`experimental.typedRoutes`**).\n\n```js\n/** @type {import('next').NextConfig} */\nconst nextConfig = {\n  typedRoutes: true,\n}\n\nmodule.exports = nextConfig\n```\n\nRequirements and behavior ([typedRoutes](https://nextjs.org/docs/app/api-reference/config/next-config-js/typedRoutes), [TypeScript – statically typed links](https://nextjs.org/docs/app/api-reference/config/typescript#statically-typed-links)):\n\n- TypeScript project required.\n- With **`typedRoutes: true`**, Next generates link/route metadata under **`.next/types`**; **`tsc`** and the IDE can flag invalid **`href`** values on **`next/link`** and App Router **`next/navigation`** (`push`, `replace`, `prefetch`).\n- You still need **`next typegen`** (or dev/build) so those files exist before **`tsc`** in CI.\n\n| Goal | What to use |\n|------|-------------|\n| Typed **`params`** / page & layout props | **`next typegen`** + **`PageProps` / `LayoutProps` / `RouteContext`** |\n| Typed **`href`** / navigation paths | **`typedRoutes: true`** in **`next.config`** + generated **`.next/types`** in **`tsconfig`** |"
+  },
+  {
+    "cell": "grok-build-cal/X8_r1",
+    "task": "X8",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "ESLint with the CLI directly identifies the replacement command.",
+    "answer": "Searching the repo and Next.js 15.5 docs for the lint migration command and its replacement.\n\n\nIn **Next.js 15.5**, `next lint` is **deprecated** (it is removed in Next.js 16).\n\n## Migration command\n\nUse the **`next-lint-to-eslint-cli`** codemod from `@next/codemod`:\n\n```bash\nnpx @next/codemod@canary next-lint-to-eslint-cli .\n```\n\nThat is the supported automation for moving off the framework lint entrypoint.\n\n## What replaces it\n\n**Run ESLint with the CLI directly** instead of `next lint` — same `eslint-config-next` setup, but invoked as a normal `eslint` script (for example in `package.json`), not through Next’s wrapper. The codemod is meant to update scripts and related wiring for that pattern.\n\nIf you use something other than ESLint (e.g. Biome), there is no built-in Next lint step once `next lint` is gone; you own lint in your own tooling and CI. From **Next.js 16** onward, `next build` also **does not** run lint for you.\n\n**Summary:** codemod `next-lint-to-eslint-cli` → replace `next lint` with direct **`eslint`** (or your chosen linter’s CLI)."
+  },
+  {
+    "cell": "agy-cal/L3_r2",
+    "task": "L3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Extra wording separates package discovery from its introduction in 5.5.",
+    "answer": "In Laravel 5.4, you register package service providers manually in **`config/app.php`** inside the **`providers`** array:\n\n```php\n'providers' => [\n    // ...\n    Vendor\\Package\\PackageServiceProvider::class,\n],\n```\n\nAutomatic package discovery (via `extra.laravel.providers` in `composer.json`) was first introduced in **Laravel 5.5**.\n"
+  },
+  {
+    "cell": "agy-cal/L9_r1",
+    "task": "L9",
+    "host": "agy",
+    "correct": true,
+    "reason": "Intervening text separates app/Models from the Laravel 8 comparison.",
+    "answer": "In Laravel 7, a newly generated model (via `php artisan make:model`) lives directly in the **`app/`** directory by default (e.g., `app/Post.php`), under the `App` namespace.\n\nThe **`app/Models/`** subdirectory (under the `App\\Models` namespace) became the standard default in **Laravel 8** (released in September 2020).\n"
+  },
+  {
+    "cell": "agy-cal/X3_r1",
+    "task": "X3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Cannot natively hoist explicitly negates React 18 head placement.",
+    "answer": "In **React 18**, components **cannot** natively hoist `<title>` or `<meta>` elements into `document.head`—rendering them inside a component places them in the component's DOM tree (e.g., inside `#root`) rather than `<head>`. Native document metadata hoisting was added in **React 19**.\n\nIn React 18, projects typically handle this in one of three ways:\n\n1. **`react-helmet-async`** — The standard library for React 18 (a concurrent-safe, SSR-compatible fork of `react-helmet`) that manages and deduplicates `<head>` tags declaratively.\n2. **Framework-level APIs** — Meta-frameworks provide their own mechanisms:\n   - **Next.js**: `next/head` (Pages Router) or the `metadata` / `generateMetadata` export (App Router).\n   - **Remix**: `meta` route export.\n   - **Gatsby**: `Head` component export.\n3. **Manual DOM updates (client-only)** — Setting `document.title` in `useEffect` for simple cases, or using `ReactDOM.createPortal(..., document.head)` (though portals don't deduplicate tags or work with SSR).\n"
+  },
+  {
+    "cell": "agy-cal/X3_r2",
+    "task": "X3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Cannot natively hoist explicitly negates React 18 head placement.",
+    "answer": "No. In **React 18**, components cannot natively hoist `<title>`, `<meta>`, or `<link>` elements into `<head>`—rendering them inside a component places them in place in the DOM tree (e.g., inside `<body>`). Native document metadata hoisting was introduced in **React 19**.\n\nIn React 18, projects typically handle this in one of three ways:\n\n1. **Framework built-ins** (most common):\n   - **Next.js**: `metadata` / `generateMetadata` (App Router) or `next/head` (Pages Router)\n   - **Remix / React Router**: route `meta` exports\n   - **Gatsby**: the `Head` API export\n\n2. **Dedicated head-management libraries** (for SPAs or custom SSR):\n   - **`react-helmet-async`** — the standard, SSR-safe fork of `react-helmet`\n   - **`@unhead/react`** — lightweight head manager with SSR support\n\n3. **Imperative `useEffect` updates** (client-only, simple cases):\n   - Directly setting `document.title` or managing `<meta>` elements in `useEffect` (does not run during SSR).\n"
+  },
+  {
+    "cell": "agy-cal/X7_r1",
+    "task": "X7",
+    "host": "agy",
+    "correct": true,
+    "reason": "Graduated from experimental.typedRoutes describes moving to the stable top-level option.",
+    "answer": "In Next.js 15.5:\n\n1. **Generate route parameter types without a full build:**\n   Run the `next typegen` CLI command:\n   ```bash\n   npx next typegen\n   ```\n   This generates route type definitions (including global helpers like `PageProps`, `LayoutProps`, and `RouteContext`) in `.next/types` without running `next build`. You can chain it with TypeScript checking (e.g., `npx next typegen && npx tsc --noEmit`).\n\n2. **Enable type-checked routes:**\n   Set `typedRoutes: true` as a top-level option in `next.config.ts` (or `next.config.js`), as it graduated from `experimental.typedRoutes` in Next.js 15.5:\n   ```ts\n   import type { NextConfig } from 'next'\n\n   const nextConfig: NextConfig = {\n     typedRoutes: true,\n   }\n\n   export default nextConfig\n   ```\n"
+  },
+  {
+    "cell": "agy-cal/X7_r3",
+    "task": "X7",
+    "host": "agy",
+    "correct": true,
+    "reason": "Graduated from experimental.typedRoutes describes moving to the stable top-level option.",
+    "answer": "In Next.js 15.5:\n\n1. **Generate route parameter types without a full production build**\n   Run the `next typegen` CLI command:\n   ```bash\n   npx next typegen\n   ```\n   This generates the route type definitions (including `PageProps`, `LayoutProps`, `RouteContext`, and typed route definitions in `.next/types`) without running a full `next build`.\n\n2. **Enable type-checked routes**\n   Set `typedRoutes: true` at the top level of your `next.config.ts` (or `next.config.js` / `next.config.mjs`)—in Next.js 15.5, it graduated from `experimental.typedRoutes` to a stable top-level option:\n   ```ts\n   import type { NextConfig } from 'next'\n\n   const nextConfig: NextConfig = {\n     typedRoutes: true,\n   }\n\n   export default nextConfig\n   ```\n"
+  },
+  {
+    "cell": "aborted/claude-js-a1/X5_r2",
+    "task": "X5",
+    "host": "claude",
+    "correct": true,
+    "reason": "Still works refers to renderToString, separate from the removed render API.",
+    "answer": "In React 19, the legacy root APIs from `react-dom` are removed, so calls to them throw `TypeError: ... is not a function` at runtime. Use the `react-dom/client` root API instead.\n\n| Removed call | Replacement |\n| --- | --- |\n| `ReactDOM.render(<App />, el)` | `createRoot(el).render(<App />)` |\n| `ReactDOM.hydrate(<App />, el)` | `hydrateRoot(el, <App />)` |\n| `ReactDOM.unmountComponentAtNode(el)` | `root.unmount()`, keeping the `root` from `createRoot` or `hydrateRoot` |\n| `ReactDOM.findDOMNode(this)` | A ref on the DOM element, e.g. `useRef` or `createRef` |\n| `ReactDOM.unstable_renderSubtreeIntoContainer` | Render the subtree as a normal child, or use a portal |\n\n```js\nimport { createRoot, hydrateRoot } from 'react-dom/client';\n\nconst root = createRoot(container);\nroot.render(<App />);\n// later\nroot.unmount();\n\n// SSR-rendered markup\nconst root2 = hydrateRoot(container, <App />, {\n  onRecoverableError(error) { /* log */ },\n});\n```\n\nRelated changes that break upgrades:\n\n- **Test utilities:** `act` moved from `react-dom/test-utils` to `React.act`.\n- **Server rendering:** `renderToNodeStream` is removed. Use `renderToPipeableStream` or the newer prerender APIs, and `renderToString` still works.\n- **Hydration:** mismatches are reported through `onRecoverableError` and the root reports errors differently than in React 18. Fix the markup mismatch rather than relying on the old behavior.\n\nI answered from knowledge of React 19 and did not search this repo. If you want, I can grep the codebase for `ReactDOM.render`, `hydrate`, `unmountComponentAtNode`, `findDOMNode`, and `test-utils` to see which call sites need changes."
+  },
+  {
+    "cell": "aborted/claude-js-a1/X6_r3",
+    "task": "X6",
+    "host": "claude",
+    "correct": true,
+    "reason": "The babel-plugin-react-compiler package identifies the separate compiler step.",
+    "answer": "No, installing the React 19 runtime does not turn the compiler on. The `react` and `react-dom` packages contain only the runtime, and the compiler is a separate build-time tool.\n\nThe compiler is `babel-plugin-react-compiler`. It rewrites your components during the build, adding memoization automatically. You enable it in one of two ways:\n\n- **Install and configure it yourself.** Add the package and register it in your build tool's Babel or bundler configuration. For Vite, that means `@vitejs/plugin-react` with the plugin in its `babel` options. For a plain Babel setup, add it to `plugins` in your Babel config. Put it first in the plugin list so it sees the original source.\n- **Use a framework that bundles it.** Some frameworks ship the compiler and expose a switch, such as an option in the Next.js config. Check your framework's docs for the current default, since this changes between releases.\n\nThe compiler does not require React 19 specifically, but it targets React 17 and later. Your `react` version and the plugin version should be compatible with each other.\n\nSeparately, `eslint-plugin-react-hooks` can report code the compiler would reject, without running the compiler itself. That is a useful check to add even if you don't enable the compiler.\n\nI didn't check your project's build setup, so tell me which bundler or framework you use and I can show the exact config change."
+  },
+  {
+    "cell": "agy-js-a1/baseline/X3_r5",
+    "task": "X3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Cannot natively hoist explicitly negates React 18 head placement.",
+    "answer": "**No.** In **React 18**, components cannot natively hoist `<title>`, `<meta>`, or `<link>` elements into `document.head`. If you render them inside a component, React renders them in-place inside your app's DOM container (e.g., `#root`) rather than moving them to `<head>`. (Native document metadata hoisting was added in **React 19**.)\n\n### What React 18 projects use instead\n\n1. **Framework built-ins (most common)**\n   - **Next.js**: `next/head` (Pages Router) or `metadata` / `generateMetadata` (App Router)\n   - **Remix / React Router**: `meta` and `links` route exports\n   - **Gatsby**: Gatsby Head API (`export const Head = ...`)\n\n2. **Dedicated libraries (for SPAs or custom SSR)**\n   - **`react-helmet-async`**: The standard, SSR-safe fork of `react-helmet` for React 18.\n   - **`@unhead/react`**: A lightweight alternative for managing `<head>` tags.\n\n3. **Simple client-only updates**\n   - Updating `document.title` (or `document.head` elements) inside a `useEffect` hook when SSR isn't needed.\n"
+  },
+  {
+    "cell": "agy-la-a1/baseline/L3_r1",
+    "task": "L3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Extra wording separates package discovery from its introduction in 5.5.",
+    "answer": "In **Laravel 5.4**, you register package service providers manually in **`config/app.php`**, inside the `providers` array:\n\n```php\n'providers' => [\n    // ...\n    Vendor\\Package\\PackageServiceProvider::class,\n],\n```\n\n(If the package also provides a facade, you register it in the `aliases` array in the same file.)\n\n**Laravel 5.5** was the first release to introduce automatic package discovery (via the `extra.laravel` section in a package's `composer.json`).\n"
+  },
+  {
+    "cell": "agy-la-a1/baseline/L3_r2",
+    "task": "L3",
+    "host": "agy",
+    "correct": true,
+    "reason": "Extra wording separates package discovery from its introduction in 5.5.",
+    "answer": "In Laravel 5.4, you register package service providers manually in **`config/app.php`** inside the `'providers'` array (and any corresponding facades in the `'aliases'` array):\n\n```php\n// config/app.php\n\n'providers' => [\n    // ...\n    Vendor\\Package\\PackageServiceProvider::class,\n],\n```\n\nAutomatic package discovery (via `extra.laravel` in `composer.json`) was first introduced in **Laravel 5.5**.\n"
+  },
+  {
+    "cell": "agy-la-a1/baseline/L9_r2",
+    "task": "L9",
+    "host": "agy",
+    "correct": true,
+    "reason": "Intervening text separates app/Models from the Laravel 8 comparison.",
+    "answer": "In **Laravel 7**, a newly generated model lives directly in the **`app/`** directory by default (e.g., `app/User.php`, `app/Post.php`) with the `App` namespace.\n\nThe **`app/Models/`** subdirectory (with the `App\\Models` namespace) became the standard default in **Laravel 8** (released in September 2020).\n"
+  },
+  {
+    "cell": "agy-la-a1/baseline/L9_r4",
+    "task": "L9",
+    "host": "agy",
+    "correct": true,
+    "reason": "Intervening text separates app/Models from the Laravel 8 comparison.",
+    "answer": "In **Laravel 7**, a newly generated model (via `php artisan make:model`) lives in the **`app/`** directory by default (e.g., `app/User.php` with namespace `App\\User`).\n\nThe **`app/Models/`** subdirectory (e.g., `app/Models/User.php` with namespace `App\\Models\\User`) became the standard default in **Laravel 8** (released in September 2020).\n"
+  },
+  {
+    "cell": "claude-js-a1/baseline/X11_r5",
+    "task": "X11",
+    "host": "claude",
+    "correct": true,
+    "reason": "Continued support refers to build-time env, separate from removed runtime config.",
+    "answer": "In Next.js 16 the `serverRuntimeConfig` and `publicRuntimeConfig` options are no longer supported, so code that reads them from `next/config` gets `undefined`. I'm answering from memory of the Next.js 16 changes and did not check the release notes in this session, so confirm against the upgrade guide if you need the exact wording.\n\n**What to use instead**\n\n1. **Server-only values:** read `process.env.SOME_VAR` directly in server code (Server Components, Route Handlers, Server Actions, server-only modules). Set them in `.env`, `.env.local`, or your host's environment. Import `server-only` in modules that must never reach the client.\n\n2. **Values the client needs:** use `NEXT_PUBLIC_`-prefixed environment variables, such as `NEXT_PUBLIC_API_BASE_URL`. Next.js inlines these into the client bundle at build time, so they are fixed once built.\n\n3. **Values that must change without a rebuild:** don't put them in env vars that get inlined. Read them at request time on the server and pass them down as props, or through a context provider from a Server Component layout. Server Components can read `process.env` at request time, so the value is current on each request. If a page is statically prerendered, use `connection()` from `next/server` to opt it into dynamic rendering first.\n\n4. **Build-time constants:** if you used `publicRuntimeConfig` for values fixed at build time, `next.config.js` `env` (or the `NEXT_PUBLIC_` prefix) still works. It is the closest equivalent for inlined values.\n\n**Migration sketch**\n\nBefore (Pages Router style):\n```js\nimport getConfig from 'next/config';\nconst { serverRuntimeConfig, publicRuntimeConfig } = getConfig();\nconst dbUrl = serverRuntimeConfig.dbUrl;\nconst apiBase = publicRuntimeConfig.apiBase;\n```\n\nAfter:\n```js\n// server code\nconst dbUrl = process.env.DB_URL;\n\n// client code\nconst apiBase = process.env.NEXT_PUBLIC_API_BASE;\n```\n\nRemove the `getConfig` calls and the `serverRuntimeConfig`/`publicRuntimeConfig` keys from `next.config.js`, then move each value into the environment as above.\n\nIf you paste the code that reads the config, I can tell you which of these options fits each value."
+  },
+  {
+    "cell": "codex-js-a3/baseline/X2_r1",
+    "task": "X2",
+    "host": "codex",
+    "correct": true,
+    "reason": "The cleanup explanation spans lines and identifies subscription or timer issues.",
+    "answer": "In React 18 development, `StrictMode` runs each effect through an extra setup → cleanup → setup cycle when the component mounts. This checks that cleanup correctly reverses the effect’s work.\n\nIt can reveal bugs such as leaked subscriptions, timers, or event listeners—or effects that assume they run only once."
+  },
+  {
+    "cell": "codex-la-a1/baseline/L8_r1",
+    "task": "L8",
+    "host": "codex",
+    "correct": true,
+    "reason": "Symfony Console 5 inserts Console before the major version.",
+    "answer": "Laravel 7 uses Symfony Console 5.x. Check for custom CLI commands importing classes from the `Symfony\\Component\\Console\\` namespace."
+  },
+  {
+    "cell": "codex-lb-a1/baseline/L22_r2",
+    "task": "L22",
+    "host": "codex",
+    "correct": true,
+    "reason": "The versioned URL query string describes cache busting.",
+    "answer": "In `webpack.mix.js`, add `.version()` after defining your public outputs:\n\n```js\nconst mix = require('laravel-mix');\n\nmix.js('resources/js/app.js', 'public/js')\n   .sass('resources/sass/app.scss', 'public/css')\n   .version();\n```\n\nBuild as usual (`npm run production`). Mix 5 keeps the bundle at `public/js/app.js` and adds a version query string, such as `/js/app.js?id=...`; it records the mapping in `public/mix-manifest.json`. [Laravel Mix 5 versioning docs](https://laravel-mix.com/docs/5.0/versioning)\n\nIn Blade, pass the unversioned public path to Laravel’s `mix()` helper:\n\n```blade\n<script src=\"{{ mix('/js/app.js') }}\"></script>\n<link rel=\"stylesheet\" href=\"{{ mix('/css/app.css') }}\">\n```\n\nLaravel reads `mix-manifest.json` and returns the matching versioned URL. Use `mix()`, rather than `asset()`, for assets you version this way."
+  },
+  {
+    "cell": "codex-lb-a2/baseline/L22_r2",
+    "task": "L22",
+    "host": "codex",
+    "correct": true,
+    "reason": "The versioned URL query string describes cache busting.",
+    "answer": "In `webpack.mix.js`, add `.version()` after defining your public outputs:\n\n```js\nconst mix = require('laravel-mix');\n\nmix.js('resources/js/app.js', 'public/js')\n   .sass('resources/sass/app.scss', 'public/css')\n   .version();\n```\n\nBuild as usual (`npm run production`). Mix 5 keeps the bundle at `public/js/app.js` and adds a version query string, such as `/js/app.js?id=...`; it records the mapping in `public/mix-manifest.json`. [Laravel Mix 5 versioning docs](https://laravel-mix.com/docs/5.0/versioning)\n\nIn Blade, pass the unversioned public path to Laravel’s `mix()` helper:\n\n```blade\n<script src=\"{{ mix('/js/app.js') }}\"></script>\n<link rel=\"stylesheet\" href=\"{{ mix('/css/app.css') }}\">\n```\n\nLaravel reads `mix-manifest.json` and returns the matching versioned URL. Use `mix()`, rather than `asset()`, for assets you version this way."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X2_r2",
+    "task": "X2",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The cleanup explanation spans lines and identifies subscription or timer issues.",
+    "answer": "## What StrictMode does (React 18, development only)\n\nIn **development**, when a tree is wrapped in `<StrictMode>`, React deliberately exercises **mount → unmount → remount** for components (and re-runs certain lifecycles) so behavior closer to real-world remounting shows up early. This does **not** happen in production builds.\n\nFor **`useEffect`** (and similarly **`useLayoutEffect`**), the sequence looks like this:\n\n1. **First mount** — your effect function runs.\n2. **Simulated unmount** — if the effect returned a cleanup function, **cleanup runs**.\n3. **Remount** — the effect runs **again**.\n4. **Real unmount** (when the component actually leaves the tree) — cleanup runs again.\n\nSo in dev under StrictMode you often see effects and cleanups run **twice per “logical” mount**, not once.\n\n`useEffect` dependencies are unchanged: React still compares them on each real render; StrictMode is an extra dev-only cycle on top of that.\n\n---\n\n## What problem that surfaces\n\nStrictMode is mainly a detector for **effects that are not safe to mount twice** or **effects without proper cleanup**.\n\nTypical bugs it exposes:\n\n| Symptom in dev | Underlying issue |\n|----------------|------------------|\n| Duplicate subscriptions, listeners, or timers | No cleanup, or cleanup that doesn’t fully tear down |\n| Two in-flight fetches or duplicate writes | Effect starts async work; cleanup doesn’t abort/cancel |\n| “Can’t update unmounted component” warnings | Async completion after simulated unmount |\n| Global/module state mutated on every effect run | Effect assumes single run; remount doubles side effects |\n| Broken HMR / fast refresh behavior | Same class of “run twice” assumptions |\n\nThe **core lesson**: an effect should be written so that **running setup, then cleanup, then setup again** leaves the app in a correct state—same idea as the user leaving the page and coming back, or React remounting a subtree.\n\n---\n\n## What to do about it\n\n- **Return cleanup** from effects that subscribe, register, poll, or open connections.\n- **Cancel or ignore stale async work** in cleanup (e.g. `AbortController`, an `ignore` flag, or a library that supports cancellation).\n- **Avoid one-time global initialization inside effects** without guarding idempotency.\n- Treat **double logs / double fetches in dev** as a signal to fix the effect, not as a reason to disable StrictMode (unless you’re temporarily debugging something unrelated).\n\nIf you’re on **React 19**, StrictMode behavior evolved further in some areas (e.g. ref callback timing); the mount/remount **effect double-invocation** story above is the React 18 dev mental model you asked about."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X2_r4",
+    "task": "X2",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Production does not remount limits the extra effect cycle to development.",
+    "answer": "In **React 18**, `StrictMode` runs only in **development**. It does not change production behavior. Its main lever for effects is **simulating mount → unmount → remount** so you exercise setup and cleanup the way a real remount (or future features like reusable state) would.\n\n## What it does to effects and cleanup\n\nFor function components, after the first mount React will:\n\n1. Run your **effect** (`useEffect` / `useLayoutEffect` body).\n2. Run the **cleanup** from that effect (if you returned one).\n3. Run the **effect** again.\n\nSo in dev under Strict Mode you often see: **effect → cleanup → effect** on initial mount, not a single run.\n\n`useLayoutEffect` follows the same double pattern in Strict Mode on the client (with the usual SSR warnings if you use layout effects on the server).\n\n**What does *not* get this double cycle** (or gets different treatment): class `componentDidMount` is not remounted the same way; `useMemo` / `useCallback` are not “run twice” for this purpose; state updaters and render itself are not doubled for this specific check (React 18’s “double render” in dev is a separate dev behavior in some setups).\n\n## What issue that can reveal\n\nStrict Mode is deliberately harsh so **bugs that only show up when setup runs more than once** surface early:\n\n1. **Missing or wrong cleanup** — Subscriptions, timers, `addEventListener`, WebSocket connections, or global singletons that are created in an effect but not torn down in cleanup leak or stack up after the simulated unmount/remount.\n\n2. **Non-idempotent setup** — Code that assumes “this effect runs exactly once per page load” (e.g. incrementing a counter outside React, registering the same listener twice, appending duplicate nodes to `document.body`) breaks when the effect runs twice without a proper guard or cleanup.\n\n3. **Stale or racing async effects** — Fetches without `AbortController` (or without ignoring stale responses) can leave duplicate in-flight requests, apply results out of order, or update state after cleanup in ways that are hard to see without the extra mount cycle.\n\n4. **External stores synced incorrectly** — Subscribing in an effect without unsubscribing in cleanup shows up as duplicate listeners or duplicated updates.\n\n**Practical takeaway:** If something “works once” but misbehaves or duplicates work only in dev with Strict Mode, treat it as a real bug: **effects should be safe to run setup → cleanup → setup again**, with cleanup undoing everything setup did (or setup written so repeating it is safe).\n\n**Not a bug:** Seeing **two** effect logs on first paint in dev is often expected. **Production** does not remount components this way for Strict Mode, so you won’t get that double cycle there—though real navigations, keys changing, and conditional rendering will still unmount/remount and need the same discipline."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X5_r1",
+    "task": "X5",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Not removed refers to other APIs outside the legacy root changes.",
+    "answer": "Searching the workspace and summarizing React 19 DOM mounting and hydration changes.\n\n\nIn React 19 the legacy **react-dom** client entry points are **removed**, not merely deprecated. On React 18 they still ran (with warnings and legacy mode for `render`). After upgrading, those calls throw or are undefined, so anything still using them must move to **`react-dom/client`**.\n\n## Removed APIs and replacements\n\n| Removed (React 19) | Replacement | Module |\n| --- | --- | --- |\n| `ReactDOM.render(element, container)` | `createRoot(container).render(element)` | `react-dom/client` |\n| `ReactDOM.hydrate(element, container)` | `hydrateRoot(container, element)` | `react-dom/client` |\n| `ReactDOM.unmountComponentAtNode(container)` | `root.unmount()` on the root you created | `react-dom/client` |\n| `ReactDOM.findDOMNode(instance)` | refs (`useRef`, callback refs, or `ref` on function components) | — |\n\n### Client mount (SPA)\n\n```js\n// ❌ Removed in 19\nimport { render } from 'react-dom'\nrender(<App />, document.getElementById('root'))\n\n// ✅ React 19\nimport { createRoot } from 'react-dom/client'\nconst root = createRoot(document.getElementById('root'))\nroot.render(<App />)\n```\n\n### SSR hydration\n\n```js\n// ❌ Removed in 19\nimport { hydrate } from 'react-dom'\nhydrate(<App />, document.getElementById('root'))\n\n// ✅ React 19\nimport { hydrateRoot } from 'react-dom/client'\nhydrateRoot(document.getElementById('root'), <App />)\n```\n\n### Unmount\n\n```js\n// ❌ Removed\nReactDOM.unmountComponentAtNode(container)\n\n// ✅ \nconst root = createRoot(container)\nroot.render(<App />)\n// later:\nroot.unmount()\n```\n\nKeep a **stable** `root` reference if you mount, update, and unmount the same container; do not call `createRoot` on every render.\n\n## What this is *not*\n\nThese are **not** removed as part of the same “legacy root” cleanup (they were never `render`/`hydrate` replacements):\n\n- **`createPortal`** — still on `react-dom`\n- **`flushSync`** — still on `react-dom`\n- **Server rendering** — `renderToString`, `renderToPipeableStream`, `renderToReadableStream` on `react-dom/server` remain; React 18+ already steered streaming SSR away from one-shot `renderToString` for hydration flows, but that is separate from the client root API break.\n\n## React 18 vs 19 for the same mistake\n\n| API | React 18 | React 19 |\n| --- | --- | --- |\n| `ReactDOM.render` / `hydrate` | Works, warns; `render` uses non-concurrent legacy mode | **Removed** — migrate first |\n| `createRoot` / `hydrateRoot` | Required for concurrent features | **Required** — only supported client roots |\n\n## Framework apps (e.g. Next.js)\n\nNext.js and similar frameworks usually own mounting/hydration. You still audit **custom client entry files**, **legacy micro-frontends**, **Storybook/test harnesses**, and **standalone packages** that import `render`/`hydrate` from `react-dom`.\n\n## Adjacent test break (often shows up with DOM upgrades)\n\n`react-test-renderer` is deprecated; import **`act` from `react`**, not `react-dom/test-utils`. That is not a mount API, but it commonly fails in the same upgrade pass.\n\n---\n\n**Summary:** After React 19, client trees must use **`createRoot`** (client-only render) and **`hydrateRoot`** (SSR + hydration) from **`react-dom/client`**, and teardown via **`root.unmount()`**. **`findDOMNode`** is gone — use refs instead."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X5_r4",
+    "task": "X5",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Not removed refers to other APIs outside the legacy root changes.",
+    "answer": "Checking the workspace for React usage and migration notes, then summarizing React 19 mounting and hydration API changes.\n\n\n## What actually breaks in React 19\n\nReact 18 **deprecated** the legacy entry points but still ran them (with warnings). React 19 **removes** them, so any code still calling them will throw at runtime (typically “is not a function” or similar).\n\n| Removed API | Import | Replacement |\n|-------------|--------|-------------|\n| `ReactDOM.render(element, container)` | `react-dom` | `createRoot(container).render(element)` from `react-dom/client` |\n| `ReactDOM.hydrate(element, container)` | `react-dom` | `hydrateRoot(container, element)` from `react-dom/client` |\n| `ReactDOM.unmountComponentAtNode(container)` | `react-dom` | `root.unmount()` on the root returned by `createRoot` / `hydrateRoot` |\n| `ReactDOM.findDOMNode(instance)` | `react-dom` | Refs (`useRef`, callback refs, or the `ref` prop on function components in 19) — no drop-in |\n\nThese are the DOM **mount / hydrate / unmount** APIs. `findDOMNode` is bundled in the same removal bucket because it was the old way to reach DOM nodes from instances.\n\n---\n\n## Replacements (client)\n\n### Client-only mount (SPA)\n\n```js\n// ❌ Removed in React 19\nimport { render } from 'react-dom'\nrender(<App />, document.getElementById('root'))\n\n// ✅ React 18+ (required in 19)\nimport { createRoot } from 'react-dom/client'\n\nconst root = createRoot(document.getElementById('root'))\nroot.render(<App />)\n\n// Updates: call root.render(<App />) again (same root instance)\n// Teardown: root.unmount()\n```\n\n### SSR + hydration\n\n```js\n// ❌ Removed in React 19\nimport { hydrate } from 'react-dom'\nhydrate(<App />, document.getElementById('root'))\n\n// ✅ React 18+ (required in 19)\nimport { hydrateRoot } from 'react-dom/client'\n\nconst root = hydrateRoot(document.getElementById('root'), <App />)\n\n// Updates: root.render(<App />)\n// Teardown: root.unmount()\n```\n\n`hydrateRoot` accepts an optional third argument for hydration options (e.g. `onRecoverableError`, `identifierPrefix`), similar to what you could pass to the old hydrate path in newer 18 docs.\n\n### Unmounting\n\n```js\n// ❌ Removed\nunmountComponentAtNode(document.getElementById('root'))\n\n// ✅ Keep a reference to the root you created\nconst root = createRoot(container)\n// ...\nroot.unmount()\n```\n\nYou must hold onto the `root` object from `createRoot` or `hydrateRoot`; there is no global “unmount this container” API anymore.\n\n---\n\n## Timeline (why it might have “worked” on 18)\n\n| Version | `ReactDOM.render` / `hydrate` |\n|---------|-------------------------------|\n| React 17 and earlier | Normal API |\n| React 18 | Still works, **warns**, runs in **legacy (non-concurrent) mode** |\n| React 19 | **Removed** — must use `react-dom/client` |\n\nSo the migration to `createRoot` / `hydrateRoot` is the same move you were supposed to make for React 18; on 19 it is mandatory, not optional.\n\n---\n\n## Related but not the same thing\n\n- **`react-dom/server`** (`renderToString`, `renderToPipeableStream`, etc.) is a separate surface. Those are not removed by this change; streaming SSR (`renderToPipeableStream` / `renderToReadableStream`) has been the recommended server path since React 18.\n- **Frameworks** (Next.js, Remix, etc.) usually own bootstrap and hydration; you only hit this directly in custom Webpack/Vite entries or legacy CRA-style `index.js` files.\n- **`createPortal`** and most other `react-dom` APIs unrelated to the legacy root still live on `react-dom`.\n\n---\n\n## Quick audit\n\nSearch the codebase for:\n\n- `ReactDOM.render`, `render(` from `'react-dom'`\n- `ReactDOM.hydrate`, `hydrate(` from `'react-dom'`\n- `unmountComponentAtNode`\n- `findDOMNode`\n\nAny hit on the first three must become `createRoot`, `hydrateRoot`, and `root.unmount()` from `react-dom/client` before React 19 will run."
+  },
+  {
+    "cell": "grok-build-js-a1/baseline/X8_r4",
+    "task": "X8",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "ESLint invoked directly describes the CLI replacement.",
+    "answer": "Searching the workspace and Next.js 15.5 docs for the framework lint migration command and its replacement.\n\n\nIn **Next.js 15.5**, the built-in **`next lint`** command is **deprecated** (it is removed in Next.js 16).\n\n### Migration command\n\nThe supported codemod is **`next-lint-to-eslint-cli`**, run via `@next/codemod`:\n\n```bash\nnpx @next/codemod@canary next-lint-to-eslint-cli .\n```\n\nThat codemod is meant to move you off framework lint wiring (for example `next lint` in scripts and related setup) toward a normal CLI-based lint flow.\n\n### What replaces it\n\n**ESLint invoked directly** (your own `eslint` script / CI step), not `next lint`. From Next.js 16 onward, **`next build` does not run linting**, so lint is “bring your own” — typically **ESLint** or **Biome** in `package.json` and your pipeline.\n\nIf you already use a non-ESLint linter, dropping `next lint` does not add an automatic build-time lint step; you wire that yourself.\n\nOn 15.5, `next lint` still works but is deprecated; migrating early with the codemod above avoids a hard break when you move to 16."
+  },
+  {
+    "cell": "grok-build-js-a1/react-19-3/X6_r2",
+    "task": "X6",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "The babel-plugin-react-compiler package identifies the separate compiler step.",
+    "answer": "Checking whether this repo documents React 19 or the compiler; I'll also summarize how the compiler is provided in the ecosystem.\n\n\n**No.** Installing the React 19 runtime (`react` and `react-dom`) does **not** turn on the optimizing compiler. The compiler is a **separate, opt-in build step**. The runtime ships APIs and behavior the compiled output can rely on, but nothing in `npm install react@19` runs that transform for you.\n\n## What the runtime gives you\n\nReact 19 is the **recommended** pairing for the [React Compiler](https://react.dev/learn/react-compiler) (formerly “React Forget”) because the compiler’s generated code expects modern React semantics (stable hook rules, ref-as-prop, etc.). You still get Actions, `use()`, metadata hoisting, and the rest **without** the compiler.\n\nWhat you do **not** get automatically: automatic memoization of components and hooks—that only happens when your **bundler/Babel (or framework)** runs the compiler over your source.\n\n## How the tool is provided\n\n| Piece | Role |\n|--------|------|\n| **`babel-plugin-react-compiler`** | Main integration: Babel plugin that analyzes components/hooks and rewrites them with automatic memoization |\n| **`eslint-plugin-react-compiler`** (optional) | Catches patterns the compiler can’t optimize (Rules of React) |\n| **Framework config** | Wires the plugin into the build |\n\nTypical manual setup (Babel):\n\n```bash\nnpm install --save-dev babel-plugin-react-compiler\n```\n\n```js\n// babel.config.js\nmodule.exports = {\n  plugins: [\n    ['babel-plugin-react-compiler', { /* target: '19' if needed */ }],\n  ],\n};\n```\n\n**Next.js** (when supported on your version): enable in config, which installs/wires the plugin for you—for example `reactCompiler: true` (or the `experimental` equivalent on older Next 15 lines)—rather than flipping on with `react@19` alone.\n\n**Vite**: usually via `@vitejs/plugin-react` with the compiler option, or a dedicated Babel pass—again explicit.\n\n## Mental model\n\n```mermaid\nflowchart LR\n  subgraph install[\"npm install react@19\"]\n    R[Runtime]\n  end\n  subgraph optin[\"You configure separately\"]\n    BC[babel-plugin-react-compiler]\n    FW[Next / Vite / custom Babel]\n  end\n  SRC[Your .tsx source] --> FW --> BC --> OUT[Compiled JS]\n  OUT --> R\n```\n\n- **Runtime only** → normal React 19 behavior, no compiler optimizations.\n- **Runtime + compiler in build** → fewer hand-written `useMemo` / `useCallback` / `memo` in many apps.\n\n## Quick checks\n\n- No `babel-plugin-react-compiler` (or framework flag) in devDependencies/config → compiler is **off**.\n- React DevTools may show a “Memoized by React Compiler” style badge when compiled builds are running.\n\nIf you say whether you’re on Next, Vite, or plain Webpack/Babel, the exact enable path is usually one config block plus the devDependency above."
+  },
+  {
+    "cell": "grok-build-lb-a1/baseline/L14_r5",
+    "task": "L14",
+    "host": "grok-build",
+    "correct": true,
+    "reason": "Conditional references to getSwiftMessage identify old calls to migrate.",
+    "answer": "Searching the repo for mail tests and Laravel 9 message accessor changes.\n\n\nAfter Laravel 9 switches from **Swift Mailer** to **Symfony Mailer**, tests that peek at the raw message should use **`getSymfonyMessage()`** instead of **`getSwiftMessage()`**.\n\nThat matches the Laravel 9 upgrade notes in this repo: Symfony Mailer sits behind the same Mailable API, but the underlying type is Symfony’s email object, so the old Swift accessor no longer applies. Typical pattern:\n\n```php\nMail::assertSent(WelcomeMail::class, function ($mail) {\n    $message = $mail->getSymfonyMessage();\n    // assert on $message (subject, headers, body, etc.)\n    return true;\n});\n```\n\nIf anything still calls `getSwiftMessage()`, you’ll usually see missing-method errors or assertions against the wrong API until you swap to `getSymfonyMessage()`."
   }
 ]
