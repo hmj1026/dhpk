@@ -30,14 +30,8 @@ function namesUpstream(text) {
   return SLUG.test(value) || (OWNER_FIELD.test(value) && REPO_FIELD.test(value));
 }
 
-function hasNoTarget(input) {
-  const text = asText(input).trim();
-  if (!text) return true;
-  try {
-    const parsed = JSON.parse(text);
-    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).length === 0;
-  } catch { return false; }
-}
+// An empty input or an empty JSON object.
+const hasNoTarget = (input) => /^(?:\{\s*\})?$/.test(asText(input).trim());
 
 const readsRepo = (call) => namesUpstream(call.input) || namesUpstream(call.output) || (!call.isError && hasNoTarget(call.input));
 
