@@ -486,11 +486,14 @@ function physicalPath(entryPath) {
 
 // Claude loads one skill once however many Claude paths link to its
 // directory. Entries resolving to one physical directory merge into the
-// first by path order; plugin entries merge only with their own plugin.
+// first by path order. Plugin entries merge by plugin ID and Skill Identity
+// instead, because each install scope of one plugin has its own directory.
 function mergeByPhysicalPath(entries) {
   const merged = new Map();
   for (const entry of entries.slice().sort((left, right) => left.path.localeCompare(right.path))) {
-    const key = `${entry.discoverySource === 'plugin' ? entry.pluginId : ''}\0${physicalPath(entry.path)}`;
+    const key = entry.discoverySource === 'plugin'
+      ? `plugin\0${entry.pluginId}\0${entry.skillIdentity}`
+      : `path\0${physicalPath(entry.path)}`;
     if (!merged.has(key)) merged.set(key, entry);
   }
   return [...merged.values()];

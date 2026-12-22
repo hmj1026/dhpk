@@ -573,7 +573,8 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | --- | --- |
 | `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | For `NEWER_THAN_SOURCE`, update the dhpk source checkout. Otherwise, in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
 | `CACHE_DRIFT` (`cursor`) | Status stays read-only: dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`) during `status`. To remove stale dhpk copies, run `dhpk-install cursor update --reset --purge --yes --project-root <dir>` (or `dhpk-install update --all --reset --purge --yes --project-root <dir>`). Without `--purge`, `--reset` leaves that cache untouched and reports it as a host-owned action. Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
-| `VERSION_DRIFT` (other surfaces), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
+| `VERSION_DRIFT` (`cursor`, user scope) | dhpk does not replace the user-level package that the diagnostic names (`dhpk-cursor` or `dhpk-agent`). Build it with `bin/dhpk distribution build cursor-plugin` (`dhpk-cursor`) or `bin/dhpk distribution build agent-plugin` (`dhpk-agent`), or download the release archive. Replace the `~/.cursor/plugins/local/<name>` directory, then reload Cursor and re-run status. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) |
+| `VERSION_DRIFT` (other surfaces, and `cursor` project scope), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
 | `UNKNOWN_RECEIPT_PROFILE` | The upgrade plan is blocked. `verify` exits `1`. Inspect the receipt. Run `dhpk-install <surface> plan --project-root <dir> --offline --json` to compare profiles. Restore a known good receipt before updating. |
 | `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: on the canonical path, `install-agy-plugin.js update` from a built package; for a legacy receipt-owned install, use `migrate` instead of `update`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`. Check `scopes.user.onDemandPackage` for the path, state and version. Compare the installed, package and source versions. For `CURRENT`, update only. For `STALE`, `ABSENT` or `UNAVAILABLE`, run `bin/dhpk distribution build agy-plugin` first. If the build refuses to replace the package directory, inspect it and move it away first. Other surfaces: the matrix above |
@@ -763,7 +764,7 @@ Release, so consumers can download them instead of building:
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.103.3 --json
+bin/dhpk distribution build agy-plugin --version=0.103.4 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1792,7 +1793,7 @@ Maintainers may build and validate the package from a clean checkout (the build
 also writes the release archive beside it):
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.103.3 --json
+bin/dhpk distribution build agy-plugin --version=0.103.4 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

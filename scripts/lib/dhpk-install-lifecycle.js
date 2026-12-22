@@ -18,7 +18,7 @@ const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
-  surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand,
+  surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
 const { inspectProjectSyncReceipts, installableOverlays } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
@@ -901,10 +901,12 @@ function updateClaudeSurface(request, env, { current = false } = {}) {
 }
 
 // The mode and skill overlays that the receipt of a project-sync surface records.
-function recordedProjectSync(projectRoot, surface, selectionConfig) {
+// An overlay this source cannot install would fail the plan, and a reset only
+// after its uninstall, so it is left out.
+function recordedProjectSync(request, surface, selectionConfig) {
   const host = PROJECT_SYNC_HOSTS[surface];
   const evidence = inspectProjectSyncReceipts({
-    projectRoot: path.resolve(projectRoot),
+    projectRoot: path.resolve(request.projectRoot || process.cwd()),
     host,
     hostDir: `.${host}`,
     surface,
@@ -912,24 +914,22 @@ function recordedProjectSync(projectRoot, surface, selectionConfig) {
   });
   return {
     mode: evidence.mode === 'copy' || evidence.mode === 'symlink' ? evidence.mode : 'auto',
-    skillIds: evidence.skillIds || [],
+    skillIds: installableOverlays({
+      recorded: evidence.skillIds,
+      sourceRoot: resolveSourceRoot({ ...request, surface }, selectionConfig).root,
+      host,
+    }).sort(),
   };
 }
 
-// A reset reinstalls what was recorded. An overlay this source cannot install
-// would fail the reinstall after the uninstall, so it is left out.
+// A reset reinstalls what was recorded.
 function resetRequest(request, surface, selectionConfig) {
   if (!PROJECT_SYNC_HOSTS[surface] || !request.projectRoot) return request;
-  const recorded = recordedProjectSync(request.projectRoot, surface, selectionConfig);
-  const overlays = installableOverlays({
-    recorded: recorded.skillIds,
-    sourceRoot: resolveSourceRoot({ ...request, surface }, selectionConfig).root,
-    host: PROJECT_SYNC_HOSTS[surface],
-  });
+  const recorded = recordedProjectSync(request, surface, selectionConfig);
   return {
     ...request,
     mode: request.mode && request.mode !== 'auto' ? request.mode : recorded.mode,
-    skillIds: [...new Set([...(request.skillIds || []), ...overlays])].sort(),
+    skillIds: [...new Set([...(request.skillIds || []), ...recorded.skillIds])].sort(),
   };
 }
 
@@ -942,7 +942,7 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
     action: 'update',
     scope: 'project',
     projectRoot,
-    ...recordedProjectSync(projectRoot, surface, selectionConfig),
+    ...recordedProjectSync(request, surface, selectionConfig),
   }, host, selectionConfig);
   if (!outcome.ok || outcome.lifecycle.verdict === 'BLOCKED') {
     return {
@@ -1036,11 +1036,19 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
   if (surface === 'cursor') {
     const cacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
       && (surfaceReport.diagnostics || []).some((item) => item && item.code === 'CACHE_DRIFT');
-    const action = cacheDrift ? cursorCacheAction(request.projectRoot) : 'Cursor user-scope packages are host-owned';
-    if (cacheDrift) hostActions.push({ surface: 'cursor', action });
+    const actions = cacheDrift ? [cursorCacheAction(request.projectRoot)] : [];
+    const packageActions = (surfaceReport.diagnostics || [])
+      .filter((item) => item && item.packageName)
+      .map((item) => cursorPackageAction(item.packageName));
+    actions.push(...packageActions);
+    hostActions.push(...actions.map((action) => ({ surface: 'cursor', action })));
     const projectInstalled = projectScopeInstalled(surfaceReport);
     if (!projectInstalled) {
-      return { result: 'HOST_OWNED', reasonCode: cacheDrift ? 'CACHE_DRIFT' : null, reason: action };
+      return {
+        result: 'HOST_OWNED',
+        reasonCode: cacheDrift ? 'CACHE_DRIFT' : (packageActions.length > 0 ? 'VERSION_DRIFT' : null),
+        reason: actions.join(' ') || 'Cursor user-scope packages are host-owned',
+      };
     }
     return null;
   }

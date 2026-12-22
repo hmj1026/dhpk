@@ -472,7 +472,8 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | --- | --- |
 | `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | `NEWER_THAN_SOURCE` 時請更新 dhpk 原始碼。其他情況請在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
 | `CACHE_DRIFT`（`cursor`） | `dhpk-install cursor update --reset --purge --yes --project-root <dir>`（或 `dhpk-install update --all --reset --purge --yes`），然後重跑 status |
-| `VERSION_DRIFT`、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
+| `VERSION_DRIFT`（`cursor`，user scope） | dhpk 不會替換診斷指名的 user-level 套件（`dhpk-cursor` 或 `dhpk-agent`）。以 `bin/dhpk distribution build cursor-plugin`（`dhpk-cursor`）或 `bin/dhpk distribution build agent-plugin`（`dhpk-agent`）建置，或下載發行封存檔；替換 `~/.cursor/plugins/local/<name>` 目錄後重新載入 Cursor，再重跑 status。見[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix) |
+| `VERSION_DRIFT`（其他 surface，以及 `cursor` project scope）、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `UNMET_SKILL_DEPENDENCY`（Cursor） | 指名的 Cursor 項目刻意不在預設 `common` 選取內。下次 Cursor install/update 加入每個列出的 `--skill <stable-id>` 即可選用並保留既有 overlay，然後重新執行 status |
 | `UNKNOWN_RECEIPT_PROFILE` | 升級計畫會阻擋此項。`verify` 回傳 `1`。檢查收據。執行 `dhpk-install <surface> plan --project-root <dir> --offline --json` 比對設定檔。先還原有效收據再更新。 |
@@ -647,7 +648,7 @@ Directory submission 在 checkout 外建置。Agent、Cursor 與 AGY package 改
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.103.3 --json
+bin/dhpk distribution build agy-plugin --version=0.103.4 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1511,7 +1512,7 @@ node scripts/ci/install-agy-plugin.js migrate \
 Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.103.3 --json
+bin/dhpk distribution build agy-plugin --version=0.103.4 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

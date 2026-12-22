@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.103.3",
+  "sourceVersion": "0.103.4",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "a4cbb1aa2504f631867a6661ceed41c8626daf42787e3e8e6114aa23ba99f717"
+      "sha256": "5c07c851bd7880a07d37c4450b5079973ce51ccff7218cba5fd1e52ccae8ccfb"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "268f11f942d38015d153ab7c26e6553f90355de62fd949398e086143840ce729"
+      "sha256": "1c779c10327b159632ff0b56ca8a7f910c21fc51fcd37f9c8be8184253cf3ae3"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "9bbffafdb57eae9e06f836038165cb8e04338f925aa02d437ea7143f3e0e2208"
+      "sha256": "27f347d30cee7aeeb37591cf062eb53baa1ca6eef15e4265e39b0097679beb41"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "6167d42c1971fa1f26af03654ef1b03a7ed24edb06e85fbee31bc2baf008e940"
+      "sha256": "1cfcdccf6ae12623b64fe519bcf49c984464024c59c0eac1b8bf4a6b983b9bb1"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -596,7 +596,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_options.py",
-      "sha256": "855265378578717244d15061b20a7d8a2596aecff473a9d23c40d340f3dbf2f6"
+      "sha256": "c9272719feebf66d7b2861879688d81c9ddd9430c97326949eadda424566e402"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_policy.py",
@@ -860,7 +860,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
-      "sha256": "0e5b34e877c04bc9e2e1c5a7c6c0f60023c6accd447fd15d188c1447c1791dfb"
+      "sha256": "a9172c15ad4faeec97e198e04cbdb8e0f57d619287686c6d9234d46652a77b81"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",
@@ -1968,7 +1968,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-observation.js",
-      "sha256": "0e5b34e877c04bc9e2e1c5a7c6c0f60023c6accd447fd15d188c1447c1791dfb"
+      "sha256": "a9172c15ad4faeec97e198e04cbdb8e0f57d619287686c6d9234d46652a77b81"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-registry-state.js",
@@ -2000,7 +2000,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "4d250c6de4fc53ea8f2435493b0546afe9cbb917402141012f888f6aa7c3c38d"
+      "sha256": "b1139c55c137aaef183bc4ca33f2d58297bed2336e7303feb6ebaff24ab18c4e"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",

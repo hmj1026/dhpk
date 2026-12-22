@@ -5,6 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { textListing, writeJson } = require('./_lib/claude-status-fixtures');
@@ -152,6 +153,41 @@ function syncRow(report) {
   assert.ok(row, JSON.stringify(report.rows));
   return row;
 }
+
+// #2396: a shared receipt records IDs for a Host binding that the Host cannot install.
+test('a recorded skill the Host surface cannot install does not block status or update --all', () => {
+  const env = setup('uninstallable-recorded');
+  const generated = spawnSync(process.execPath, [
+    path.join(ROOT, 'scripts', 'ci', 'gen-agents-skills.js'),
+    '--source-root', ROOT, '--project-root', env.project, '--profile', 'portable-core',
+    '--host', 'claude', '--host', 'codex', '--host', 'cursor', '--host', 'agy',
+  ], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome }, timeout: 120000 });
+  assert.strictEqual(generated.status, 0, `${generated.stdout}\n${generated.stderr}`);
+  const receipt = JSON.parse(fs.readFileSync(path.join(env.project, '.agents', '.dhpk-installed.json'), 'utf8'));
+  assert.ok((receipt.hostBindings || receipt.bindings).codex.selectedStableIds.includes('deploy-list'));
+
+  const surface = runLifecycle(env, ['status', '--all']).surfaces['codex-sync'];
+  assert.notStrictEqual(surface.state, 'BLOCKED', JSON.stringify(surface.diagnostics));
+  const row = syncRow(updateAll(env));
+  assert.notStrictEqual(row.result, 'BLOCKED', JSON.stringify(row));
+
+  const requested = runLifecycle(env, ['codex-sync', 'update', '--skill', 'deploy-list', '--dry-run']);
+  assert.strictEqual(requested.exitCode, 2, JSON.stringify(requested.diagnostics));
+});
+
+test('update --all keeps an installable recorded overlay beside an uninstallable one', () => {
+  const env = setup('kept-overlay');
+  installCodexSync(env);
+  const file = path.join(env.project, '.codex', '.dhpk-installed.json');
+  const { selectedStableIds } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.ok(selectedStableIds.includes('merge-prep'));
+  editCodexReceipt(env, { selectedStableIds: [...selectedStableIds, 'deploy-list'], plugin_version: '0.0.1' });
+
+  assert.strictEqual(syncRow(updateAll(env, { mode: '--yes' })).result, 'UPDATED');
+  const after = JSON.parse(fs.readFileSync(file, 'utf8')).selectedStableIds;
+  assert.ok(after.includes('merge-prep'), JSON.stringify(after));
+  assert.ok(!after.includes('deploy-list'), JSON.stringify(after));
+});
 
 test('update --all dry-run plans a pending project-sync update that --yes then applies', () => {
   const env = setup('pending-sync');
@@ -321,6 +357,54 @@ test('update --all --yes keeps the stale Cursor cache host-owned', () => {
 
   assert.strictEqual(row.result, 'HOST_OWNED', JSON.stringify(row));
   assert.ok(fs.existsSync(stale), stale);
+});
+
+// #2395: stale user-level Cursor packages are host-owned actions.
+function installStaleCursorPackages(env) {
+  const local = path.join(env.home, '.cursor', 'plugins', 'local');
+  writeJson(path.join(local, 'dhpk-cursor', '.cursor-plugin', 'plugin.json'), { name: 'dhpk-cursor', version: '0.0.1' });
+  writeJson(path.join(local, 'dhpk-agent', 'plugin.json'), { name: 'dhpk-agent', version: '0.0.1' });
+}
+
+function cursorActions(report) {
+  return report.hostActions.filter((item) => item.surface === 'cursor').map((item) => item.action).join('\n');
+}
+
+test('update --all lists each stale Cursor package and keeps a package-only surface host-owned', () => {
+  const env = setup('cursor-packages');
+  installStaleCursorPackages(env);
+
+  const report = updateAll(env, { mode: '--yes' });
+  const row = report.rows.find((item) => item.surface === 'cursor');
+
+  assert.deepStrictEqual([row.result, row.reasonCode], ['HOST_OWNED', 'VERSION_DRIFT'], JSON.stringify(row));
+  assert.strictEqual(report.hostActions.filter((item) => item.surface === 'cursor').length, 2, JSON.stringify(report.hostActions));
+  assert.match(cursorActions(report), /`dhpk-cursor`/);
+  assert.match(cursorActions(report), /`dhpk-agent`/);
+  assert.notStrictEqual(report.exitCode, 0);
+
+  // A cache copy that matches a local package version is not CACHE_DRIFT.
+  writeJson(path.join(env.home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'hash', '.claude-plugin', 'plugin.json'), {
+    name: 'dhpk', version: '0.0.2',
+  });
+  const withCache = updateAll(env).rows.find((item) => item.surface === 'cursor');
+  assert.strictEqual(withCache.reasonCode, 'CACHE_DRIFT', JSON.stringify(withCache));
+});
+
+test('update --all updates an installed Cursor projection while packages are stale', () => {
+  const env = setup('cursor-packages-project');
+  assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+  installStaleCursorPackages(env);
+  const surface = runLifecycle(env, ['status', '--all']).surfaces.cursor;
+  assert.strictEqual(surface.state, 'DRIFT', JSON.stringify(surface.diagnostics));
+  const file = path.join(env.project, '.cursor', '.dhpk-installed.json');
+  writeJson(file, { ...JSON.parse(fs.readFileSync(file, 'utf8')), plugin_version: '0.0.1' });
+
+  const report = updateAll(env, { mode: '--yes' });
+
+  assert.strictEqual(report.rows.find((item) => item.surface === 'cursor').result, 'UPDATED', JSON.stringify(report.rows));
+  assert.match(cursorActions(report), /`dhpk-cursor`/);
+  assert.match(cursorActions(report), /`dhpk-agent`/);
 });
 
 test('update --all without dry-run keeps the existing four-column header', () => {

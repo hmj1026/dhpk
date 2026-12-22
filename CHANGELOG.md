@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## 0.103.4 — 2026-12-22 — Status surfaces report stale Cursor packages and stop double-counting, and the Bash guard accepts grep -I
+
+- **fix(bash-guard)** — The Bash guard accepts `grep -I` (skip binary files), as it already did for `git grep -I`.
+- **fix(status)** — Claude duplicate discovery now counts a skill of one plugin once when that plugin is installed at more than one scope.
+- **fix(status)** — The `cursor` status surface and `update --all` now report each stale user-level `dhpk-cursor` or `dhpk-agent` package as version drift with a replacement step.
+- **fix(install)** — Project-sync status and `update --all` now ignore a recorded skill ID that the Host surface cannot install.
+
 ## 0.103.3 — 2026-12-22 — Install commands and previews keep the recorded setup, and agents reference only files they can reach
 
 - **fix(agents)** — `docs-lookup` can use Context7 from the claude.ai connector and the Claude Code plugin, not only from an MCP server named `context7` (#2388).

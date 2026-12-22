@@ -23,7 +23,9 @@ const {
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
-const { AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, completeSurfaceRemediation } = require('./dhpk-install-status-remediation');
+const {
+  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
+} = require('./dhpk-install-status-remediation');
 const {
   addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
 } = require('./install-adapters/project-sync');
@@ -1183,12 +1185,26 @@ function inspectProjectHostSyncSurface({
     userInstalled = userCodexReceipt.present || userAgentsReceipt.present;
     userVersion = (userCodexReceipt.valid && userCodexReceipt.data && userCodexReceipt.data.plugin_version) || null;
   } else {
-    const localCursorManifest = readBoundedJsonFollow(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-cursor', '.cursor-plugin', 'plugin.json'));
-    const localAgentManifest = readBoundedJsonFollow(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent', 'plugin.json'));
-    userInstalled = localCursorManifest.present || localAgentManifest.present;
-    userVersion = (localCursorManifest.valid && localCursorManifest.data && localCursorManifest.data.version)
-      || (localAgentManifest.valid && localAgentManifest.data && localAgentManifest.data.version)
-      || null;
+    for (const { name, manifest } of CURSOR_LOCAL_PACKAGES) {
+      const packageDir = path.join(home, '.cursor', 'plugins', 'local', name);
+      const manifestPath = path.join(packageDir, ...manifest);
+      const read = readBoundedJsonFollow(manifestPath);
+      if (!read.present) continue;
+      userInstalled = true;
+      const declared = read.valid && read.data && read.data.version;
+      const version = typeof declared === 'string' && declared ? declared : null;
+      userVersion = userVersion || version;
+      if (!sourceVersion || version === sourceVersion) continue;
+      diagnostics.push({
+        surface,
+        scope: 'user',
+        code: 'VERSION_DRIFT',
+        severity: 'drift',
+        message: `${surface} user package ${name} version ${version || 'unknown'} differs from source version ${sourceVersion} (${packageDir})`,
+        affectedPaths: [packageDir],
+        packageName: name,
+      });
+    }
   }
 
   const codexOverlap = hostKind === 'codex' && projectIsSource(projectRoot, root);
@@ -1243,16 +1259,18 @@ function inspectProjectHostSyncSurface({
   const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
   const hasDrift = driftDiagnostics.length > 0;
   const anyInstalled = projectInstalled || userInstalled || caches.length > 0;
-  // A current Cursor project whose only drift is the host-owned marketplace
-  // cache is not a stale project sync: `update` cannot refresh that cache.
+  // A current Cursor project whose only drift is host-owned (marketplace cache
+  // or a user-level package) is not a stale project sync: `update` cannot
+  // refresh either. Package drift needs no project install; cache drift alone does.
   const projectCurrent = Boolean(projectInstalled && project.receipt && project.receipt.valid && project.receipt.state === 'current');
-  const onlyHostOwnedCacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
-    && projectCurrent
+  const packageDrift = driftDiagnostics.some((d) => 'packageName' in d);
+  const onlyHostOwnedDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
+    && (projectCurrent || (!projectInstalled && packageDrift))
     && hasDrift
-    && driftDiagnostics.every((d) => d.code === 'CACHE_DRIFT' && d.scope === 'user');
+    && driftDiagnostics.every((d) => d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d));
   const state = hasBlocked
     ? 'BLOCKED'
-    : (onlyHostOwnedCacheDrift ? 'DRIFT' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT')));
+    : (onlyHostOwnedDrift ? 'DRIFT' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT')));
 
   const remediation = boundaryBlockers.flatMap((b) => b.remediation || []);
 

@@ -246,6 +246,76 @@ test('surfaces that are CURRENT or ABSENT keep an empty remediation', () => {
   assert.deepStrictEqual(report.remediation, []);
 });
 
+// #2395: each user-level Cursor package is compared with the source version.
+const CURSOR_PACKAGES = {
+  'dhpk-cursor': ['.cursor-plugin', 'plugin.json'],
+  'dhpk-agent': ['plugin.json'],
+};
+
+function cursorPackageDir(env, name) {
+  return path.join(env.home, '.cursor', 'plugins', 'local', name);
+}
+
+function writeCursorPackage(env, name, manifest) {
+  const file = path.join(cursorPackageDir(env, name), ...CURSOR_PACKAGES[name]);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ name, ...manifest }));
+}
+
+function cursorStatus(env) {
+  return status(env, ['status', '--all', '--offline']).surfaces.cursor;
+}
+
+function packageDrift(cursor) {
+  return cursor.diagnostics.filter((d) => d.code === 'VERSION_DRIFT');
+}
+
+test('a stale dhpk-cursor package is VERSION_DRIFT with remediation and fails --strict', () => {
+  const env = setup('cursor-package-stale');
+  writeCursorPackage(env, 'dhpk-cursor', { version: '0.0.1' });
+  const report = status(env, ['status', '--all', '--offline']);
+  const cursor = report.surfaces.cursor;
+  assert.strictEqual(cursor.state, 'DRIFT', JSON.stringify(cursor.diagnostics));
+  const [drift] = packageDrift(cursor);
+  assert.strictEqual(drift.scope, 'user');
+  assert.deepStrictEqual(drift.affectedPaths, [cursorPackageDir(env, 'dhpk-cursor')]);
+  for (const text of ['dhpk-cursor', '0.0.1', SOURCE_VERSION, cursorPackageDir(env, 'dhpk-cursor')]) {
+    assert.ok(drift.message.includes(text), drift.message);
+  }
+  const summary = cursor.remediation.map((entry) => entry.summary).join('\n');
+  assert.match(summary, /dhpk does not replace the user-level package `dhpk-cursor`/);
+  assert.match(summary, /bin\/dhpk distribution build cursor-plugin/);
+  assert.doesNotMatch(summary, /\brm\b|delete|0\.0\.1/i);
+  assertContract(report);
+  const strict = spawnSync(process.execPath, [CLI, 'status', '--all', '--offline', '--strict', '--project-root', env.project], {
+    cwd: ROOT, encoding: 'utf8', timeout: 60000,
+    env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: `${env.binDir}:/usr/bin:/bin` },
+  });
+  assert.notStrictEqual(strict.status, 0, strict.stdout);
+});
+
+test('one current and one stale Cursor package give one diagnostic naming the stale one', () => {
+  for (const [stale, current] of [['dhpk-cursor', 'dhpk-agent'], ['dhpk-agent', 'dhpk-cursor']]) {
+    const env = setup(`cursor-package-${stale}`);
+    writeCursorPackage(env, stale, { version: '0.0.1' });
+    writeCursorPackage(env, current, { version: SOURCE_VERSION });
+    const drift = packageDrift(cursorStatus(env));
+    assert.deepStrictEqual(drift.map((d) => d.packageName), [stale]);
+  }
+});
+
+test('a Cursor package manifest without a version string is drift with an unknown version', () => {
+  for (const manifest of [{}, { version: '' }, { version: 7 }, { version: { text: 'x' } }]) {
+    const env = setup('cursor-package-no-version');
+    writeCursorPackage(env, 'dhpk-agent', manifest);
+    const cursor = cursorStatus(env);
+    const drift = packageDrift(cursor);
+    assert.strictEqual(drift.length, 1, JSON.stringify(manifest));
+    assert.match(drift[0].message, /version unknown/);
+    assert.strictEqual(cursor.scopes.user.installedVersion, null, JSON.stringify(manifest));
+  }
+});
+
 test('CANONICAL_CHECKOUT_OVERLAP is in WARNING_ONLY_CODES', () => {
   assert.ok(WARNING_ONLY_CODES.includes('CANONICAL_CHECKOUT_OVERLAP'));
 });
