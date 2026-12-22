@@ -106,7 +106,7 @@ const PROVIDER_RECEIPT_PATH_LIMIT = 64;
 const PROVIDER_RECEIPT_VERSION_LIMIT = 128;
 const ENTRY_LEGACY_MARKER = 'legacy';
 const DEPENDENCY_GATED_KINDS = Object.freeze(['commands', 'agents']);
-const SKILL_REF_RE = /skills\/([A-Za-z0-9._-]+)\//g;
+const SKILL_REF_RE = /(?<!dhpk-stacks:)skills\/([A-Za-z0-9._-]+)\//g;
 const HEX64 = /^[0-9a-fA-F]{64}$/;
 
 // Python truthiness: None, False, 0, '', and empty containers are false.
