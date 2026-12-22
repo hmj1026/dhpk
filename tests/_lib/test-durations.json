@@ -97,6 +97,7 @@
   "credential-verdict.test.js": 0.8,
   "cross-cli-parity.test.js": 0.3,
   "cursor-agent-probe.test.js": 2.2,
+  "cursor-local-upgrade-docs.test.js": 0.7,
   "cursor-plugin-package.test.js": 1.1,
   "cursor-root-marketplace.test.js": 0.1,
   "cursor-selector-identity.test.js": 0.1,

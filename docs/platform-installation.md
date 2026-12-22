@@ -1631,10 +1631,10 @@ the first-install steps. Symlinked packages only need a rebuild.
 
 Run `bin/dhpk distribution build cursor-plugin` and `bin/dhpk distribution build agent-plugin`,
 or download both archives from the GitHub Release into `dist/on-demand/`.
-Set `version` to the archive version. The backup directory must be new.
+Replace `X.Y.Z` with the archive version. The backup directory must be new.
 
 ```bash
-version=0.104.1 &&
+version=X.Y.Z &&
 backup="$HOME/.cursor/dhpk-backup/before-$version" &&
 plugins="$HOME/.cursor/plugins/local" &&
 tar -tzf "dist/on-demand/dhpk-cursor-$version.tar.gz" >/dev/null &&

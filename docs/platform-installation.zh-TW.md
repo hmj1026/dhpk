@@ -1368,10 +1368,10 @@ portable `dhpk-agent` package。
 
 執行 `bin/dhpk distribution build cursor-plugin` 和 `bin/dhpk distribution build agent-plugin`，
 或從 GitHub Release 下載兩個封存檔，放入 `dist/on-demand/`。
-將 `version` 改成封存檔的版本。備份目錄必須尚未存在。
+將 `X.Y.Z` 改成封存檔的版本。備份目錄必須尚未存在。
 
 ```bash
-version=0.104.1 &&
+version=X.Y.Z &&
 backup="$HOME/.cursor/dhpk-backup/before-$version" &&
 plugins="$HOME/.cursor/plugins/local" &&
 tar -tzf "dist/on-demand/dhpk-cursor-$version.tar.gz" >/dev/null &&
