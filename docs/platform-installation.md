@@ -301,6 +301,9 @@ surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <lis
 status and marks actions that must run on the host. Add `--json` to read the
 `upgradePlan` field. Run Codex sync and Cursor updates serially. The shared project
 install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
+If verification fails, the plan cannot be `READY`. A policy violation blocks
+steps on that surface. This includes a missing required project installation.
+Exempt drift still shows `CHANGES_PENDING` and exits 0.
 
 `dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
 updates every installed surface in a fixed order, then runs
@@ -503,9 +506,23 @@ never writes `.gitignore`.
   milliseconds win. Only plain decimal values up to one hour (3600000 ms) are
   accepted; zero, negative, non-numeric, hex, exponent and larger values fall back
   to the default. A probe that exceeds the budget is reported as the non-blocking
-  `CODEX_PROBE_TIMEOUT` warning (`cli.status: PROBE_TIMEOUT`), not as a blocked
-  `CODEX_PROBE_FAILED`: the surface state comes from the registry and receipts,
-  and `--strict` does not exit `2` because of it.
+  `CODEX_PROBE_TIMEOUT` warning. Registry records still determine the state.
+  Without a record, `codex-native` is `UNAVAILABLE`. It counts toward
+  `summary.counts.unavailable`. Consumer probes skip it. This warning alone
+  leaves both `status --strict` and `verify` at exit `0`.
+- Claude `VERSION_DRIFT` lists versions and paths in `versionSources`.
+  When Claude reads the current folder and only the registry or cache lags,
+  `verify` lists `REGISTRY_BEHIND_FOLDER` under `pendingConsumerActions`.
+  This alone exits `0`. `STALE_CACHE` still exits `1`. Both need the manual
+  `/plugin marketplace update dhpk` step. `status --strict` still reports drift.
+  `NEWER_THAN_SOURCE` means Claude loaded a newer version.
+  `verify` exits `1`. Update the dhpk source checkout.
+- Project sync lists stale entries in `affectedPaths` and names missing paths.
+  An unknown profile fails with `UNKNOWN_RECEIPT_PROFILE`.
+  In the dhpk checkout with a known source version, `verify` treats project
+  `SURFACE_STALE` and `VERSION_DRIFT` for `codex-sync` and `cursor` as
+  `CANONICAL_CHECKOUT` notices. Other projects still fail.
+  `status --strict` still flags drift. `verify --upgrade-plan` keeps the updates.
 - **Exit codes**: default runs exit `0` (`64` on invalid arguments such as bare
   `codex`). With `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
@@ -548,11 +565,12 @@ happened. A guard test fails when a status diagnostic code has no mapping
 
 | Diagnostic code | Next step in the entry |
 | --- | --- |
-| `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | A host action dhpk cannot run: in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
+| `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | For `NEWER_THAN_SOURCE`, update the dhpk source checkout. Otherwise, in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
 | `CACHE_DRIFT` (`cursor`) | Status stays read-only: dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`) during `status`. To remove stale dhpk copies, run `dhpk-install cursor update --reset --purge --yes --project-root <dir>` (or `dhpk-install update --all --reset --purge --yes --project-root <dir>`). Without `--purge`, `--reset` leaves that cache untouched and reports it as a host-owned action. Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
 | `VERSION_DRIFT` (other surfaces), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
-| `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: on the canonical path, `install-agy-plugin.js update` from a built package; for a legacy receipt-owned install, use `migrate` instead of `update`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`; if that directory is absent, run `bin/dhpk distribution build agy-plugin` first. Other surfaces: the matrix above |
+| `UNKNOWN_RECEIPT_PROFILE` | The upgrade plan is blocked. `verify` exits `1`. Inspect the receipt. Run `dhpk-install <surface> plan --project-root <dir> --offline --json` to compare profiles. Restore a known good receipt before updating. |
+| `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: on the canonical path, `install-agy-plugin.js update` from a built package; for a legacy receipt-owned install, use `migrate` instead of `update`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`. Check `scopes.user.onDemandPackage` for the path, state and version. Compare the installed, package and source versions. For `CURRENT`, update only. For `STALE`, `ABSENT` or `UNAVAILABLE`, run `bin/dhpk distribution build agy-plugin` first. If the build refuses to replace the package directory, inspect it and move it away first. Other surfaces: the matrix above |
 | `UNMET_SKILL_DEPENDENCY` (Cursor) | The named Cursor entry is intentionally excluded from the default `common` selection. Add every listed `--skill <stable-id>` to the next Cursor install/update to opt in while preserving existing overlays, then re-run status |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` lists adoption guidance per path; status never overwrites |
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-sync`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path; Codex (`codex-native` with project-local receipt): three-step preview (`codex plugin remove dhpk@dhpk`, start a new Codex session, then `dhpk-install codex-sync update --migrate --yes --project-root <dir>`). The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
@@ -739,7 +757,7 @@ Release, so consumers can download them instead of building:
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.103.0 --json
+bin/dhpk distribution build agy-plugin --version=0.103.1 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1766,7 +1784,7 @@ Maintainers may build and validate the package from a clean checkout (the build
 also writes the release archive beside it):
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.103.0 --json
+bin/dhpk distribution build agy-plugin --version=0.103.1 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

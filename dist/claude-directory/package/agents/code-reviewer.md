@@ -99,6 +99,8 @@ Detect the active stack, then load only the matching trap sheet(s); rules for ot
 This plugin reviews predominantly Claude-authored code. Bias attention toward the failure modes that AI generation produces:
 
 1. **Behavioral regression / edge cases** — the happy path is usually correct while the error / boundary path is silently dropped or weakened.
+   Claim a change or regression only if the same probe on the base revision or base code at `file:line` shows a difference, and cite that evidence.
+   Otherwise describe and rate the defect at HEAD and say if you did not check the base.
 2. **Trust boundaries** — confirm new code did not move validation / authz off the layer that previously enforced it.
 3. **Hidden coupling / architecture drift** — shortcuts that bypass the project's Controller → Service → Repository path or introduce cross-layer dependencies.
 4. **Unjustified complexity & cost** — speculative abstractions, or routing a deterministic / mechanical task (rename, format, codemod, lint-fix) to a higher-cost model tier or `opus` / `max` effort with no stated reason. Prefer the lower tier; treat an unjustified high-tier selection on a rules-driven transform as a MEDIUM finding.

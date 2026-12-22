@@ -26,7 +26,7 @@
    `references/delivery-loop-gate.md` 完成適用的 verification、test adequacy、
    freshness、single review wave 與 `/precommit`；充分的外部 evidence 可提供
    相同 outcome，不重複指定 producer 或 receipt。
-6. **Handoff**：更新工作單與 handoff；apply-ready 時指向 `/opsx:apply`，
+6. **Handoff**：更新工作單與 handoff；apply-ready 時指向 `openspec-apply-change`，
    不重跑已通過的前置階段。
 
 ## Blocking Rules

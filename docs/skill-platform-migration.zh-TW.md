@@ -95,7 +95,7 @@ Codex 內建 command（`/hooks`、`/agent`）不是 dhpk 自訂 `/dhpk:*` comman
 `flow-guide` 擁有唯讀 usage help、routing、policy、progression 與 closeout；`flow-drive`
 是使用目前 Host 和 Model 的 explicit native task/help entry，沒有 dispatch selector。可用性證據是 receipt-owned 的
 `.agents/skills/flow-guide` 或 `.agents/skills/flow-drive` 能解析為對應的 `$name`；`codex plugin list` 只是管理層
-證據。若 family 未被發現，instruction routing 與明確 `/opsx:*` OpenSpec command
+證據。若 family 未被發現，instruction routing 與明確 `openspec-*` skill
 仍可用——不要宣稱 Codex 有可呼叫的缺少 `$name`。
 
 Codex 參數採 progressive discovery：`$flow-guide help` 列出目前 catalogue，

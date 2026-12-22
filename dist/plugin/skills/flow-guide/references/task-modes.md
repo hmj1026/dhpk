@@ -6,19 +6,19 @@ SSOT for the six change types, their flow, and OpenSpec ask-behavior: `_dependen
 
 You can describe the symptom but not the cause. Example: "intermittent 500 on /checkout, no useful stack trace".
 
-`failure-diagnose` drives gitnexus_impact + log review + hypothesis testing BEFORE writing any code when the cause is not established. Reuse a sufficient diagnosis or evidence report; continue only when root cause and the safe repair are settled. Ask about OpenSpec when its acceptance or task outcomes are still missing (✅ per the SSOT table) — y: `/opsx:new`; n: resolve only the remaining planning gap, then use the applicable test-first implementation path.
+`failure-diagnose` drives gitnexus_impact + log review + hypothesis testing BEFORE writing any code when the cause is not established. Reuse a sufficient diagnosis or evidence report; continue only when root cause and the safe repair are settled. Ask about OpenSpec when its acceptance or task outcomes are still missing (✅ per the SSOT table) — y: `openspec-new-change`; n: resolve only the remaining planning gap, then use the applicable test-first implementation path.
 
 ## Feature Delivery (cross-module / DDD)
 
 Touches multiple modules or introduces a new pattern. Example: "extract auth into a separate service", "introduce a Repository pattern".
 
-Consult `dhpk:architect` when cross-module boundaries remain undecided before code lands; reuse an approved design when it already settles them. Ask about OpenSpec when acceptance or task outcomes remain missing (✅ per the SSOT table) — y: `/opsx:new`; n: resolve only the remaining gap, then use the applicable test-first implementation path.
+Consult `dhpk:architect` when cross-module boundaries remain undecided before code lands; reuse an approved design when it already settles them. Ask about OpenSpec when acceptance or task outcomes remain missing (✅ per the SSOT table) — y: `openspec-new-change`; n: resolve only the remaining gap, then use the applicable test-first implementation path.
 
 ## Feature Delivery (normal)
 
 User asks for a new capability, single module. Example: "add an admin endpoint to export users as CSV".
 
-Ask about OpenSpec when the behavior or acceptance boundary is not already settled (✅ per the SSOT table) — y: `/opsx:new`; n: reuse adequate existing evidence and resolve only missing outcomes. Test-first remains appropriate for new business behavior; use `tdd-guide` when the test seam or runtime setup needs a separate specialist.
+Ask about OpenSpec when the behavior or acceptance boundary is not already settled (✅ per the SSOT table) — y: `openspec-new-change`; n: reuse adequate existing evidence and resolve only missing outcomes. Test-first remains appropriate for new business behavior; use `tdd-guide` when the test seam or runtime setup needs a separate specialist.
 
 ## Bug Fix (known root cause)
 

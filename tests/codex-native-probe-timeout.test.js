@@ -37,7 +37,7 @@ function statusFor({ env = {}, strict = false, registry = null, all = false, off
   const home = path.join(root, 'home');
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(path.join(project, '.git'), { recursive: true });
-  fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\n[ "$1" = plugin ] || exit 0\nwhile :; do :; done\n', { mode: 0o755 });
   if (registry) {
     fs.mkdirSync(path.join(home, '.codex', 'plugins'), { recursive: true });
     fs.writeFileSync(path.join(home, '.codex', 'plugins', 'installed_plugins.json'), JSON.stringify(registry));
@@ -54,12 +54,28 @@ function statusFor({ env = {}, strict = false, registry = null, all = false, off
       profiles: null,
       sourceVersion: '1.0.0',
       env: { HOME: home, PATH: `${bin}${path.delimiter}${NODE_BASH_ONLY_PATH}`, ...env },
-      spawn,
+      spawn: onPluginList ? spawn : undefined,
     });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
+
+test('a hanging CLI is neither absent nor configured', () => {
+  const report = statusFor({ strict: true, env: { DHPK_CODEX_PROBE_TIMEOUT_MS: '80' } });
+  const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
+  const { selectProbeHosts } = require('../scripts/lib/dhpk-install-consumer-probe');
+  const verify = consumerVerifyReport(report);
+  assert.match(report.diagnostics.find(d => d.code === 'CODEX_PROBE_TIMEOUT').message,
+    /codex plugin list --json probe timed out after [0-9]+ ms/);
+  assert.strictEqual(report.exitCode, 0);
+  assert.strictEqual(verify.exitCode, 0);
+  assert.ok(verify.structural.pass);
+  assert.deepStrictEqual(verify.classified.optionalSurfacesAbsent, []);
+  assert.strictEqual(report.summary.counts.unavailable, 1);
+  assert.strictEqual(report.summary.counts.absent, 0);
+  assert.deepStrictEqual(selectProbeHosts({ surfaces: { ...report.surfaces, 'codex-sync': { state: 'ABSENT' } } }), []);
+});
 
 function recordedBudget(env) {
   let timeout = null;
@@ -124,10 +140,10 @@ test('classifyProbeOutcome separates a timeout from other failures', () => {
   assert.strictEqual(failure.status, 'PROBE_FAILED');
 });
 
-test('a timed-out probe leaves codex-native ABSENT and non-blocking, even with --strict', () => {
+test('a timed-out probe leaves codex-native UNAVAILABLE and non-blocking, even with --strict', () => {
   const report = statusFor({ strict: true, onPluginList: timedOutResult });
   const surface = report.surfaces['codex-native'];
-  assert.strictEqual(surface.state, 'ABSENT');
+  assert.strictEqual(surface.state, 'UNAVAILABLE');
   assert.strictEqual(surface.cli.status, 'PROBE_TIMEOUT');
   assert.notStrictEqual(report.summary.verdict, 'BLOCKED');
   assert.strictEqual(report.exitCode, 0);

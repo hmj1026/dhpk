@@ -39,6 +39,6 @@
 Use this only when the destination or owning workflow is unclear and the work
 spans more than one session or agent. Record one bounded question, destination
 candidates, the settled evidence frontier, and the next decision that unblocks
-one route. Preserve the decision record when handing off to `/opsx:new`; a map,
+one route. Preserve the decision record when handing off to `openspec-new-change`; a map,
 proposal, design, or task list is planning evidence, not an applied,
 verified, pull-request, or archived change.

@@ -71,7 +71,7 @@ family or `dhpk-*` trigger resolves.
 The explicit main-flow Codex entry is `$flow-drive <task>` when that family is
 discovered; use `$flow-guide route <task>` for classification only.
 Codex has no `/dhpk:do` command. If `$flow-drive` is not discovered, use
-instruction routing in `guidance.md` and explicit `/opsx:*`; do not invent a
+instruction routing in `guidance.md` and explicit `openspec-*` skills; do not invent a
 callable `/dhpk:do`.
 
 ## Agent roles

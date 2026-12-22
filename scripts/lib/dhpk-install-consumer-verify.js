@@ -6,6 +6,8 @@
 
 const { PLAN_VERDICTS, shellWord, uniqueRemediation } = require('./plan-boundary-envelope');
 
+const { projectIsSource } = require('./host-observation');
+
 const CONSUMER_VERIFY_SCHEMA = 'dhpk.consumer-verify.v1';
 const PROJECT_SURFACES = Object.freeze(['claude', 'codex-sync', 'agent-plugin', 'cursor']);
 const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
@@ -22,6 +24,7 @@ const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
 const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;
 const INSTALL_WRITE = /^(?:dhpk-install [a-z-]+|node (?:[^'\\\s]|'[^']*'|\\')+) (?:install|update|uninstall|rollback)(?: |$)/;
 const AGY_UPDATE_PREVIEW = /^node (?:[^'\\\s]*\/install-agy-plugin\.js|'(?:[^']|'\\'')*\/install-agy-plugin\.js') plan(?: |$)/;
+const AGY_DISTRIBUTION_BUILD = /^(?:\/[^'\\\s]*bin\/dhpk|'\/(?:[^']|'\\'')*bin\/dhpk') distribution build agy-plugin(?: |$)/;
 const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'SURFACE_STALE',
   'ASSET_RECEIPT_STALE',
@@ -62,6 +65,11 @@ function toFinding(diagnostic) {
   if (Array.isArray(diagnostic.affectedPaths) && diagnostic.affectedPaths.length > 0) {
     finding.affectedPaths = diagnostic.affectedPaths;
   }
+  if (diagnostic.driftKind) {
+    finding.driftKind = diagnostic.driftKind;
+    finding.versionSources = diagnostic.versionSources;
+    finding.actionOwner = 'consumer';
+  }
   return finding;
 }
 
@@ -77,6 +85,7 @@ function upgradeStep(surface, phase, { kind, command = null, summary }) {
     if (INSTALL_WRITE.test(command)) expectedExit = 0;
     // The AGY preview reports CHANGES_PENDING with exit 1 for an owned upgrade.
     else if (AGY_UPDATE_PREVIEW.test(command)) expectedExit = 1;
+    else if (AGY_DISTRIBUTION_BUILD.test(command)) expectedExit = 0;
   }
   return {
     phase,
@@ -92,18 +101,24 @@ function upgradeStep(surface, phase, { kind, command = null, summary }) {
 
 /** Build an ordered preview from the observations and remediation in one status report. */
 function buildUpgradePlan(statusReport) {
+  return consumerVerifyReport(statusReport, { upgradePlan: true }).upgradePlan;
+}
+
+function planFromVerification(statusReport, violations, exitCode) {
   const { surfaces = {}, diagnostics = [], projectRoot } = statusReport;
   const upgradeFindings = diagnostics.filter(({ code }) => UPGRADE_DIAGNOSTIC_CODES.has(code));
-  const blockedFindings = diagnostics.filter(({ severity }) => severity === 'blocked');
+  const blockedFindings = [...violations, ...upgradeFindings.filter(({ severity }) => severity === 'blocked')];
   const blockedSurfaces = new Set(blockedFindings.map(({ surface }) => surface ?? null));
   for (const surface of ALL_SURFACES) {
     if (surfaces[surface]?.state === 'BLOCKED') blockedSurfaces.add(surface);
   }
-  const blockers = [...ALL_SURFACES, null].filter((surface) => blockedSurfaces.has(surface)).map((surface) => ({
-    surface,
-    remediation: surfaces[surface]?.remediation
-      ?? blockedFindings.filter((finding) => (finding.surface ?? null) === surface).flatMap((finding) => finding.remediation || []),
-  }));
+  const blockers = [...ALL_SURFACES, null].filter((surface) => blockedSurfaces.has(surface)).map((surface) => {
+    const findings = blockedFindings.filter((finding) => (finding.surface ?? null) === surface);
+    const remediation = surfaces[surface]?.remediation?.length
+      ? surfaces[surface].remediation : findings.flatMap((finding) => finding.remediation || []);
+    const codes = findings.filter((finding) => !finding.remediation?.length).map((finding) => finding.code);
+    return { surface, remediation, ...(codes.length ? { codes } : {}) };
+  });
   const steps = [];
   for (const phase of UPGRADE_PLAN_PHASES) {
     if (phase === 'verify' && steps.length > 0) {
@@ -128,7 +143,7 @@ function buildUpgradePlan(statusReport) {
       }
     }
   }
-  const blocked = blockedSurfaces.size > 0 || statusReport.summary?.verdict === 'BLOCKED';
+  const blocked = blockedSurfaces.size > 0 || exitCode === 2 || (exitCode !== 0 && !upgradeFindings.length);
   return {
     verdict: blocked ? PLAN_BLOCKED : (upgradeFindings.length > 0 ? PLAN_CHANGES_PENDING : PLAN_READY),
     steps: steps.map((step, index) => ({ order: index + 1, ...step })),
@@ -145,10 +160,24 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
   const policyViolations = [];
   const optionalSurfacesAbsent = [];
   const expectedNotices = [];
+  const pendingConsumerActions = [];
+  const exemptCodes = new Set();
+  const { source, projectRoot } = statusReport;
+  const canonical = typeof source?.version === 'string' && source.version.trim().length > 0
+    && projectIsSource(projectRoot, source.root);
 
   for (const diagnostic of statusReport.diagnostics || []) {
     const finding = toFinding(diagnostic);
-    if (UPGRADE_DIAGNOSTIC_CODES.has(diagnostic.code)) {
+    if (finding.severity === 'drift' && finding.surface === 'claude'
+      && finding.code === 'VERSION_DRIFT' && finding.driftKind === 'REGISTRY_BEHIND_FOLDER') {
+      pendingConsumerActions.push(finding);
+      exemptCodes.add(finding.code);
+    } else if (canonical && finding.severity === 'drift' && finding.scope === 'project'
+      && ['codex-sync', 'cursor'].includes(finding.surface)
+      && ['SURFACE_STALE', 'VERSION_DRIFT'].includes(finding.code)) {
+      expectedNotices.push({ ...finding, expectedReason: 'CANONICAL_CHECKOUT' });
+      exemptCodes.add(finding.code);
+    } else if (UPGRADE_DIAGNOSTIC_CODES.has(diagnostic.code)) {
       upgradeRequired.push(finding);
     } else if (classifySeverity(diagnostic.severity).bucket === 'expectedNotices') {
       expectedNotices.push(finding);
@@ -190,10 +219,13 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
   const hasBlocked = failingFindings.some((f) => classifySeverity(f.severity).exitEffect === 'blocked')
     || statusReport.summary?.verdict === 'BLOCKED';
   const hasDrift = failingFindings.some((f) => classifySeverity(f.severity).exitEffect === 'drift')
-    || statusReport.summary?.verdict === 'DRIFT';
+    || (statusReport.summary?.verdict === 'DRIFT'
+      && (!exemptCodes.size || statusReport.summary.driftReasons?.some(code => !exemptCodes.has(code))));
 
   const exitCode = hasBlocked ? 2 : (hasDrift ? 1 : 0);
-  const verdict = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (statusReport.summary?.verdict || 'ABSENT'));
+  const passingVerdict = statusReport.summary?.verdict === 'CURRENT' || statusReport.summary?.counts?.installed
+    ? 'CURRENT' : 'ABSENT';
+  const verdict = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : passingVerdict);
   const blockedReasons = [...new Set(failingFindings.filter((f) => classifySeverity(f.severity).exitEffect === 'blocked').map((f) => f.code).filter(Boolean))];
   const driftReasons = [...new Set(failingFindings.filter((f) => classifySeverity(f.severity).exitEffect === 'drift').map((f) => f.code).filter(Boolean))];
   const reasonCodes = [...new Set([...blockedReasons, ...driftReasons])];
@@ -219,10 +251,11 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
       policyViolations,
       optionalSurfacesAbsent,
       expectedNotices,
+      ...(pendingConsumerActions.length ? { pendingConsumerActions } : {}),
     }),
     consumerProbe: 'NOT_RUN',
     mutation: Object.freeze({ performed: false }),
-    ...(upgradePlan ? { upgradePlan: buildUpgradePlan(statusReport) } : {}),
+    ...(upgradePlan ? { upgradePlan: planFromVerification(statusReport, policyViolations, exitCode) } : {}),
     exitCode,
   });
 }
@@ -234,7 +267,11 @@ function formatConsumerVerifyReport(report) {
   for (const [name, surface] of Object.entries(report.structural.surfaces || {})) {
     lines.push(`- ${name}: state=${surface.state} installed=${surface.installed} projectInstalled=${surface.projectInstalled}`);
   }
-  const { upgradeRequired, policyViolations, optionalSurfacesAbsent, expectedNotices } = report.classified;
+  const { upgradeRequired, policyViolations, optionalSurfacesAbsent, expectedNotices, pendingConsumerActions = [] } = report.classified;
+  if (pendingConsumerActions.length > 0) {
+    lines.push(`pendingConsumerActions (${pendingConsumerActions.length}):`);
+    for (const item of pendingConsumerActions) lines.push(`  [${item.code}] (${item.surface}) ${item.message}`);
+  }
   if (upgradeRequired.length > 0) {
     lines.push(`upgradeRequired (${upgradeRequired.length}):`);
     for (const item of upgradeRequired) lines.push(`  [${item.code}] (${item.surface}) ${item.message}`);
@@ -248,13 +285,13 @@ function formatConsumerVerifyReport(report) {
   }
   if (expectedNotices.length > 0) {
     lines.push(`expectedNotices (${expectedNotices.length}):`);
-    for (const item of expectedNotices) lines.push(`  [${item.code}] (${item.surface}) ${item.message}`);
+    for (const item of expectedNotices) lines.push(`  [${item.code}]${item.expectedReason ? ` [${item.expectedReason}]` : ''} (${item.surface}) ${item.message}`);
   }
   if (report.upgradePlan) {
     const { verdict, steps, blockers } = report.upgradePlan;
     lines.push(`Upgrade plan: ${verdict}`);
-    for (const { surface, remediation } of blockers) {
-      lines.push(`  Blocked: ${surface || 'installation'}`);
+    for (const { surface, remediation, codes } of blockers) {
+      lines.push(`  Blocked: ${surface || 'installation'}${codes ? ' ' + codes.join(', ') : ''}`);
       for (const entry of remediation) {
         lines.push(`    ${entry.summary}`);
         if (entry.command) lines.push(`    ${entry.command}`);

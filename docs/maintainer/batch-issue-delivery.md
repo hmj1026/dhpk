@@ -34,7 +34,7 @@ A `ready-for-human` issue does not meet the entry condition. An issue labelled `
 
 Two separate things decide what the batch may do. Each is stated once here.
 
-**Source of authority.** The authority is the maintainer's batch instruction, given outside the issue, that names the steps the batch may take (for example implement, commit, push, open PRs, merge, close). A label and an Agent Brief describe the work. Neither is that instruction, and neither authorizes a commit, a push, a PR, or a merge.
+**Source of authority.** The authority is the maintainer's batch instruction, given outside the issue, that names the steps the batch may take (for example implement, commit, push, open PRs, merge). Closing an issue whose PR merged is the one exception: it needs no separate instruction and follows [`issue-tracker.md`](issue-tracker.md). A label and an Agent Brief describe the work. Neither is that instruction, and neither authorizes a commit, a push, a PR, or a merge.
 
 **Grading.** Door is the only grading. [`skills/create-pr/references/workflow.md`](../../skills/create-pr/references/workflow.md) defines Door for the effects of a merge: a change is `two-way` when a revert restores the previous behavior, and `one-way` when it deletes data, publishes an artifact, rotates a secret, or leaves another effect that a revert does not undo. This runbook applies the same grading to every change the batch makes. Under a batch instruction, a `two-way` change inside the issue's assigned scope proceeds without asking again. A `one-way` change always stops and asks, even under a batch instruction.
 
@@ -57,7 +57,7 @@ The Merge Danger section of the PR body ([`skills/create-pr/references/workflow.
 
 A worker that needs a file outside its assigned list does not widen the scope itself; it returns `RESULT: BLOCKED` and the orchestrator decides.
 
-Exit condition: for every action the batch is about to take, its Door is known, and the batch instruction names it (`two-way`) or the maintainer has been asked (`one-way`).
+Exit condition: for every action the batch is about to take, its Door is known, and the batch instruction names it (`two-way`, except closing a merged issue) or the maintainer has been asked (`one-way`).
 
 ## Parallel work and worktrees
 
@@ -121,10 +121,10 @@ Run these once every issue's evidence is complete.
 1. **Repository checks.** The stage is done when the repository's required checks pass on the final head. The root agent guidance file ([`AGENTS.md`](../../AGENTS.md)) names this repository's current commands.
 2. **Delivery gate.** Run [`scripts/maintainer/delivery-gate.js`](../../scripts/maintainer/delivery-gate.js) from a checkout in sync with the PR base branch (`develop`). The gate blocks when its sources differ from the PR base branch; see `node scripts/maintainer/delivery-gate.js --help`, which also gives the evidence schema. Validation is read-only. `--execute` merges the exact head after a second validation and needs a non-draft PR, so use it only for a merge the batch instruction names. Open PRs one at a time in merge order (see Parallel work and worktrees). Done when every PR head is either merged after a passing gate validation or recorded as blocked with the reason.
 3. **Lessons.** `$lesson-learn` ([`skills/lesson-learn/SKILL.md`](../../skills/lesson-learn/SKILL.md)) is explicit-only. Invoke it only when the maintainer asks, and only after the batch evidence is complete. It proposes issues; it applies no fixes. Done when the lessons request is answered: findings are reported to the maintainer, or the maintainer did not ask for lessons and none were gathered.
-4. **Close issues.** A merge into `develop` leaves `Closes #N` issues open, and [`issue-tracker.md`](issue-tracker.md) says to close only when the delivery task says so. The batch instruction covering closing is the "delivery task says so" of `issue-tracker.md`. Close an issue only when it does, and then in the two steps in `issue-tracker.md`: stream the closing evidence as a comment, then `gh issue close <n> --reason completed` with no inline comment. Done when each issue the batch instruction covers is closed after its closing-evidence comment, and every other issue is left open.
+4. **Close issues.** Close each issue whose PR merged into `develop`, following the timing, leftover and two-step evidence rules in [`issue-tracker.md`](issue-tracker.md). Done when every merged issue is closed after its closing-evidence comment, and every other issue is left open.
 5. **Delete the Batch Ledger.** Delete it when every task is delivered or dropped. An existing ledger means the batch is unfinished. Done when no ledger file remains.
 
-Exit condition: every issue is merged or dropped, issues are closed only where the batch instruction covers it, and no Batch Ledger file remains.
+Exit condition: every issue is merged or dropped, every merged issue is closed, and no Batch Ledger file remains.
 
 ## Guard Review
 

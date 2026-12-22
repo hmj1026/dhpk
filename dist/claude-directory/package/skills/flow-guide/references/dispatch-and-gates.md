@@ -35,9 +35,9 @@ Reviewer 有 findings 時：合併成一份 fix-spec；CRITICAL 須在回報完�
 
 | Workflow Type | Planning | Next Command | Outcomes to carry |
 |---|---|---|---|
-| Bug Investigation & Fix（根因未知且無適用診斷 evidence） | 只追查會改變修復路徑的根因缺口 | 若需要追蹤規格則 `/opsx:new`；否則採用充分的 issue / report / plan | 症狀、root cause、影響範圍與 regression / verification gaps |
-| Feature Delivery（跨模組且尚未決定邊界） | 取得必要的 architecture / dependency outcome | 若需要追蹤規格則 `/opsx:new`；否則採用已批准 plan | 範圍、行為、依賴與驗收 outcomes |
-| Feature Delivery（計畫與決策已充分） | 沿用已確認 evidence；只補必要缺口 | `/opsx:apply` 或 `/dhpk-lite:flow-drive`，依選定 owner | 已確認的 plan、acceptance 與必要 verification |
+| Bug Investigation & Fix（根因未知且無適用診斷 evidence） | 只追查會改變修復路徑的根因缺口 | 若需要追蹤規格則 `openspec-new-change`；否則採用充分的 issue / report / plan | 症狀、root cause、影響範圍與 regression / verification gaps |
+| Feature Delivery（跨模組且尚未決定邊界） | 取得必要的 architecture / dependency outcome | 若需要追蹤規格則 `openspec-new-change`；否則採用已批准 plan | 範圍、行為、依賴與驗收 outcomes |
+| Feature Delivery（計畫與決策已充分） | 沿用已確認 evidence；只補必要缺口 | `openspec-apply-change` 或 `/dhpk-lite:flow-drive`，依選定 owner | 已確認的 plan、acceptance 與必要 verification |
 | Lightweight Maintenance | 不需額外 planning，除非發現會影響修改的未知項 | Read → Edit | targeted verification 與明確 skip 項目 |
 
 若輸入含有已退休的 `--codex`，依 [codex-mode](codex-mode.md) 回報
@@ -54,7 +54,7 @@ reasoner 或 app-server。新流程預設使用 Codex-free route；CLI 後端與
 Requirements → [Reuse plan / OpenSpec when needed] → [TDD when required] → Implement → Review
                   │                       │       │          │
                   ▼                       ▼       ▼          ▼
-             /opsx:new 或 brief plan  tdd-guide (conditional)  Edit   applicable reviewers
+   openspec-new-change 或 brief plan  tdd-guide (conditional)  Edit   applicable reviewers
                                                                    (one parallel batch)
 ```
 
@@ -63,7 +63,7 @@ Requirements → [Reuse plan / OpenSpec when needed] → [TDD when required] →
 Investigate → [Reuse diagnosis / OpenSpec when needed] → [TDD when required] → Implement → Review
      │            │                     │       │             │
      ▼            ▼                     ▼       ▼             ▼
-code-trace /opsx:new 或 brief plan tdd-guide (conditional) Edit  applicable reviewers
+code-trace openspec-new-change 或 brief plan tdd-guide (conditional) Edit  applicable reviewers
                                                                    (one parallel batch)
 ```
 
