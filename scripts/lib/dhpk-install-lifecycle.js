@@ -13,7 +13,7 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
-const { previewOutcome } = require('./dhpk-install-preview');
+const { withProjectCopy } = require('./project-sync-copy');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
@@ -661,12 +661,36 @@ function statusResult(request, inventory, selectionConfig = {}) {
 }
 
 const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'cursor' });
+const DRY_RUN_NOTICE = '[dhpk-install] dry-run: ran on a temporary copy; the project is unchanged';
+
+function copyHooks(baseHooks, realProjectRoot, copyRoot, alias) {
+  const baseSpawn = (baseHooks && baseHooks.spawnSync) || spawnSync;
+  return {
+    ...(baseHooks || {}),
+    ...(alias !== undefined ? { claudeSkillsDirectoryAlias: alias } : {}),
+    realProjectRoot,
+    spawnSync: (command, args, options = {}, hostName) => baseSpawn(
+      command,
+      args,
+      { ...options, cwd: !options.cwd || options.cwd === copyRoot ? realProjectRoot : options.cwd },
+      hostName,
+    ),
+  };
+}
+
+function executeProjectSync(runOptions, { request, projectRoot, planning, alias, inspectAlias, baseHooks }) {
+  const { planProjectSync, applyProjectSync } = require('./install-adapters/project-sync');
+  const directHooks = inspectAlias ? { ...baseHooks, claudeSkillsDirectoryAlias: alias } : baseHooks;
+  if (planning) return planProjectSync({ ...runOptions, plan: request.dryRun }, directHooks);
+  if (!request.dryRun) return applyProjectSync(runOptions, directHooks);
+  return withProjectCopy(projectRoot, (copyRoot) => applyProjectSync(
+    { ...runOptions, projectRoot: copyRoot },
+    copyHooks(baseHooks, projectRoot, copyRoot, inspectAlias ? alias : undefined),
+  ));
+}
 
 function projectSyncResult(request, host, selectionConfig) {
-  const {
-    planProjectSync, applyProjectSync, looksLikeProjectRoot,
-    inspectClaudeSkillsDirectoryAlias,
-  } = require('./install-adapters/project-sync');
+  const { looksLikeProjectRoot, inspectClaudeSkillsDirectoryAlias } = require('./install-adapters/project-sync');
   const boundary = require('./plan-boundary-envelope');
   const planning = request.action === 'plan';
   const blocked = (reasonCode, message, guidance) => {
@@ -692,32 +716,32 @@ function projectSyncResult(request, host, selectionConfig) {
   if (error) return blocked('INVALID_SOURCE', error, 'Provide an existing dhpk source checkout for this surface.');
   const env = selectionConfig.env || process.env;
   const inspectAlias = host === 'codex' && ['plan', 'install', 'update'].includes(request.action);
-  const alias = inspectAlias
-    ? inspectClaudeSkillsDirectoryAlias({ projectRoot, env, root })
-    : null;
-  const run = planning ? planProjectSync : applyProjectSync;
-  const installed = run({
-    host,
-    pluginRoot: root,
-    projectRoot,
-    mode: request.mode === 'copy' ? 'copy' : 'symlink',
-    modeExplicit: request.mode !== 'auto',
-    update: planning || request.action === 'update',
-    migrate: request.migrate,
-    uninstall: request.action === 'uninstall',
-    plan: request.dryRun,
-    skillIds: request.skillIds || [],
-    baseEnv: env,
-  }, inspectAlias
-    ? { ...(selectionConfig.installerHooks || {}), claudeSkillsDirectoryAlias: alias }
-    : selectionConfig.installerHooks);
-  const outcome = request.dryRun && !planning
-    ? previewOutcome(installed, { request, host, root, projectRoot })
-    : installed;
+  const alias = inspectAlias ? inspectClaudeSkillsDirectoryAlias({ projectRoot, env, root }) : null;
+  const runOptions = {
+    host, pluginRoot: root, projectRoot,
+    mode: request.mode === 'copy' ? 'copy' : 'symlink', modeExplicit: request.mode !== 'auto',
+    update: planning || request.action === 'update', migrate: request.migrate,
+    uninstall: request.action === 'uninstall', plan: false, skillIds: request.skillIds || [], baseEnv: env,
+  };
+  let outcome;
+  try {
+    outcome = executeProjectSync(runOptions, {
+      request, projectRoot, planning, alias, inspectAlias, baseHooks: selectionConfig.installerHooks || {},
+    });
+  } catch (copyErr) {
+    return blocked(copyErr.code || 'DRY_RUN_COPY_FAILED', copyErr.message);
+  }
+  return formatProjectSyncResult({ request, planning, alias, outcome, boundary });
+}
+
+function formatProjectSyncResult({ request, planning, alias, outcome, boundary }) {
   const { plan, exitCode, verdict, blockers, counts, stdout, stderr, consumerGitignoreLines } = outcome;
   const reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
     ? [...outcome.reasonCodes, alias.code]
-    : outcome.reasonCodes;
+    : [...outcome.reasonCodes];
+  if (request.dryRun && !planning && outcome.ok && outcome.changed && !reasonCodes.includes('RECONCILIATION_PENDING')) {
+    reasonCodes.push('RECONCILIATION_PENDING');
+  }
   const lifecycleVerdict = planning && exitCode !== 2 ? 'NOT_RUN'
     : !outcome.ok ? 'BLOCKED'
       : request.dryRun ? 'NOT_RUN' : 'INSTALL_PASS';
@@ -729,12 +753,13 @@ function projectSyncResult(request, host, selectionConfig) {
   }));
   const remediation = boundary.uniqueRemediation([
     ...(outcome.remediation || []),
-    ...(alias && alias.code === 'CLAUDE_SKILLS_DIRECTORY_ALIAS'
-      ? (alias.remediation || [])
-      : []),
+    ...(alias && alias.code === 'CLAUDE_SKILLS_DIRECTORY_ALIAS' ? (alias.remediation || []) : []),
   ]);
   const installer = { exitCode, stderr: stderr.split('\n').filter(Boolean) };
-  if (!planning) installer.stdout = stdout.split('\n').filter(Boolean);
+  if (!planning) {
+    const lines = stdout.split('\n').filter(Boolean);
+    installer.stdout = request.dryRun ? [DRY_RUN_NOTICE, ...lines] : lines;
+  }
   return {
     ...createLifecycleResult({ lifecycleVerdict, request, plan: planning ? plan : null, diagnostics, remediation }),
     ...(planning && plan ? boundary.envelope(verdict, { ...plan, remediation }) : { verdict: lifecycleVerdict }),
@@ -1232,6 +1257,46 @@ function resetRow(base, overrides) {
   };
 }
 
+function previewProjectSyncReset(request, reinstallRequest, surface, selectionConfig, env, { base, oldVersion, targetVersion, wouldRemove }) {
+  if (!request.projectRoot) {
+    return resetRow(base, {
+      result: 'BLOCKED', oldVersion, newVersion: oldVersion,
+      reasonCode: 'PROJECT_ROOT_REQUIRED', reason: `${surface} reset requires --project-root <dir>`,
+    });
+  }
+  const realProject = path.resolve(request.projectRoot);
+  let previewRun;
+  try {
+    previewRun = withProjectCopy(realProject, (copyRoot) => {
+      const copyCfg = {
+        ...selectionConfig,
+        installerHooks: copyHooks(selectionConfig.installerHooks, realProject, copyRoot),
+      };
+      const uninstall = uninstallSurfaceForReset({ ...request, dryRun: false, projectRoot: copyRoot }, surface, copyCfg, env);
+      if (uninstall.result === 'BLOCKED' || uninstall.result === 'UNAVAILABLE') return { uninstall, install: null };
+      const install = installSurfaceForReset({ ...reinstallRequest, dryRun: false, projectRoot: copyRoot }, surface, copyCfg, env);
+      return { uninstall, install };
+    });
+  } catch (copyErr) {
+    return resetRow(base, {
+      result: 'BLOCKED', oldVersion, newVersion: oldVersion,
+      reasonCode: copyErr.code || 'DRY_RUN_COPY_FAILED', reason: copyErr.message,
+    });
+  }
+  if (previewRun.uninstall.result === 'BLOCKED' || previewRun.uninstall.result === 'UNAVAILABLE') {
+    return resetRow(base, { ...previewRun.uninstall, oldVersion, newVersion: oldVersion });
+  }
+  if (previewRun.install.result === 'BLOCKED' || previewRun.install.result === 'UNAVAILABLE') {
+    return resetRow(base, {
+      result: 'BLOCKED', oldVersion, newVersion: null, wouldRemove,
+      reasonCode: previewRun.install.reasonCode || 'REINSTALL_FAILED',
+      reason: previewRun.install.reason,
+      restoreCommand: restoreCommand(surface, request),
+    });
+  }
+  return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
+}
+
 function resetSurface(request, surface, surfaceReport, selectionConfig, env, targetVersion) {
   const home = env.HOME || os.homedir();
   const caches = listSurfaceResetCaches({ home, surface, targetVersion });
@@ -1261,23 +1326,16 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
     });
   }
   const oldVersion = surfaceInstalledVersion(surfaceReport);
+  const reinstall = installed && !HOST_OWNED_SURFACES.includes(surface);
+  const reinstallRequest = reinstall ? resetRequest(request, surface, selectionConfig) : request;
   if (resetPreview(request)) {
-    // The real run starts with this uninstall, so its preview shows the same blockers.
-    const uninstall = installed && PROJECT_SYNC_HOSTS[surface]
-      ? uninstallSurfaceForReset({ ...request, dryRun: true }, surface, selectionConfig, env)
-      : null;
-    if (uninstall && uninstall.result === 'BLOCKED') {
-      return resetRow(base, { ...uninstall, oldVersion, newVersion: oldVersion });
+    if (!reinstall || !PROJECT_SYNC_HOSTS[surface]) {
+      return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
     }
-    return resetRow(base, {
-      result: 'PLANNED',
-      oldVersion,
-      newVersion: targetVersion,
-      wouldRemove,
+    return previewProjectSyncReset(request, reinstallRequest, surface, selectionConfig, env, {
+      base, oldVersion, targetVersion, wouldRemove,
     });
   }
-  const reinstall = installed && !HOST_OWNED_SURFACES.includes(surface);
-  const reinstallRequest = resetRequest(request, surface, selectionConfig);
   if (reinstall) {
     const uninstalled = uninstallSurfaceForReset(request, surface, selectionConfig, env);
     if (uninstalled.result === 'BLOCKED' || uninstalled.result === 'UNAVAILABLE') {
