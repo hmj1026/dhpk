@@ -5,9 +5,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { projectOverlapsSource } = require('./host-observation');
-const { retainedSkillIds } = require('./install-adapters/project-sync-receipts');
+const { inspectProjectSyncReceipts, retainedSkillIds } = require('./install-adapters/project-sync-receipts');
 const planBoundary = require('./plan-boundary-envelope');
 const { ownedNativeBindingLinks } = require('./shared-projection-bindings');
+
+const LINK_HOSTS = Object.freeze(['codex', 'cursor']);
 
 // Receipt-owned skill links of one Host that an install would recreate
 // (missing) or refuse to touch (changed). Reads only.
@@ -25,10 +27,11 @@ function inspectOwnedBindingLinks({ projectRoot, host }) {
 }
 
 function stalePreviewBoundary(plan, { request, host, root, projectRoot }) {
+  const recorded = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, surface: request.surface, profiles: null });
   return planBoundary.staleReceiptBoundary({
     surface: request.surface,
     projectRoot,
-    copy: request.mode === 'copy',
+    copy: (request.mode === 'auto' ? recorded.mode : request.mode) === 'copy',
     affectedPath: `.${host}/.dhpk-installed.json`,
     skillIds: retainedSkillIds({
       requested: request.skillIds,
@@ -58,17 +61,21 @@ function previewOutcome(outcome, context) {
   const { plan } = outcome;
   // An installer failure also exits 1, but it leaves no plan.
   if (!plan || !['READY', 'CHANGES_PENDING'].includes(outcome.verdict)) return outcome;
-  if (request.action === 'uninstall') return { ...outcome, ok: true };
   const blocked = (boundary) => ({
     ...outcome, ok: false, exitCode: 2, reasonCodes: [boundary.reasonCode], blockers: boundary.blockers, remediation: boundary.remediation,
   });
-  if (plan.requires_structural_migration && !request.migrate) return blocked(stalePreviewBoundary(plan, context));
+  const uninstall = request.action === 'uninstall';
+  if (plan.requires_structural_migration && !request.migrate && !uninstall) return blocked(stalePreviewBoundary(plan, context));
   // The installer leaves the links alone when the project is the source checkout.
+  // Otherwise it refuses to run while a link of any Host is changed.
   const links = projectOverlapsSource(projectRoot, root)
-    ? { missing: [], changed: [] }
-    : inspectOwnedBindingLinks({ projectRoot, host });
-  if (links.changed.length > 0) return blocked(changedLinksBoundary(links.changed));
-  const pending = outcome.verdict === 'CHANGES_PENDING' || links.missing.length > 0;
+    ? []
+    : LINK_HOSTS.map((owner) => ({ owner, ...inspectOwnedBindingLinks({ projectRoot, host: owner }) }));
+  const changed = links.flatMap((item) => item.changed);
+  if (changed.length > 0) return blocked(changedLinksBoundary(changed));
+  if (uninstall) return { ...outcome, ok: true };
+  const pending = outcome.verdict === 'CHANGES_PENDING'
+    || links.some((item) => item.owner === host && item.missing.length > 0);
   return { ...outcome, ok: true, reasonCodes: pending ? ['RECONCILIATION_PENDING'] : outcome.reasonCodes };
 }
 

@@ -138,4 +138,50 @@ test('testStatusRemediation_StaleSurfaceWithOverlay_KeepsTheSkill', () => {
   assert.ok(overlayInstalled(env));
 });
 
+function assertCopyInstall(env) {
+  assert.strictEqual(JSON.parse(fs.readFileSync(receiptFile(env), 'utf8')).mode, 'copy');
+  assert.ok(fs.lstatSync(path.join(env.project, '.cursor', 'agents', 'code-reviewer.md')).isFile());
+}
+
+test('testStaleReceiptCommand_CopyInstall_KeepsTheCopyMode', () => {
+  const env = setup('mode-stale');
+  installCursor(env, ['--mode', 'copy']);
+  assertCopyInstall(env);
+  editReceipt(env, () => ({ selectionFingerprint: 'changed' }));
+
+  const report = blockedUpdate(env);
+  const { command } = printedCommand(report);
+  assert.strictEqual(command, `dhpk-install cursor update --migrate --mode copy --project-root ${env.project}`);
+  assert.ok(report.installer.stderr.some((line) => /ACTION REQUIRED: bash \S+ --copy --migrate/.test(line)),
+    report.installer.stderr.join('\n'));
+  assert.ok(!printedCommand(blockedUpdate(env, ['--mode', 'symlink'])).command.includes('--mode'));
+
+  const applied = runPrinted(env, command);
+  assert.strictEqual(applied.exitCode, 0, JSON.stringify(applied.diagnostics));
+  assertCopyInstall(env);
+});
+
+test('testStaleReceiptCommand_UntrustedRecordedMode_AddsNoFlag', () => {
+  const env = setup('mode-untrusted');
+  installCursor(env);
+  editReceipt(env, () => ({ selectionFingerprint: 'changed', mode: `copy; ${HOSTILE}` }));
+
+  const report = blockedUpdate(env);
+  assert.strictEqual(printedCommand(report).command, `dhpk-install cursor update --migrate --project-root ${env.project}`);
+  assert.ok(!report.installer.stderr.join('\n').includes('--copy'));
+});
+
+test('testStatusRemediation_StaleCopyInstall_KeepsTheCopyMode', () => {
+  const env = setup('mode-status');
+  installCursor(env, ['--mode', 'copy']);
+  editReceipt(env, () => ({ plugin_version: '0.0.1' }));
+
+  const status = runLifecycle(env, ['cursor', 'status', '--offline']);
+  const diagnostic = status.surfaces.cursor.diagnostics.find((item) => item.code === 'SURFACE_STALE');
+  const { command } = printedCommand(diagnostic);
+  assert.match(command, / --mode copy /);
+  assert.strictEqual(runPrinted(env, command).exitCode, 0);
+  assertCopyInstall(env);
+});
+
 run('dhpk-install-skill-remediation');

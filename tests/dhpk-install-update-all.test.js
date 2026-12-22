@@ -219,6 +219,21 @@ test('update --all dry-run checks the Cursor skill links that --yes checks', () 
   }
 });
 
+test('a replaced Cursor link blocks codex-sync and uninstall in the dry run and the real run', () => {
+  const env = setup('cross-host-link');
+  installCodexSync(env);
+  assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+  const link = path.join(env.project, '.cursor', 'skills', 'change-verdict');
+  fs.unlinkSync(link);
+  fs.mkdirSync(link);
+
+  for (const mode of ['--dry-run', '--yes']) {
+    const row = syncRow(updateAll(env, { mode }));
+    assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'MANAGED_CONTENT_CHANGED'], mode);
+    assert.strictEqual(runLifecycle(env, ['cursor', 'uninstall', mode]).exitCode, 2, mode);
+  }
+});
+
 test('a single-surface update --dry-run predicts the outcome of the real update', () => {
   const env = setup('single-dry-run');
   installCodexSync(env);
@@ -235,7 +250,7 @@ test('a single-surface update --dry-run predicts the outcome of the real update'
   const stale = runLifecycle(env, update);
   assert.strictEqual(stale.exitCode, 2);
   assert.deepStrictEqual(stale.reasonCodes, ['STALE_RECEIPT']);
-  assert.match(stale.remediation[0].command, /^dhpk-install codex-sync update --migrate --skill merge-prep /);
+  assert.match(stale.remediation[0].command, /^dhpk-install codex-sync update --migrate --mode copy --skill merge-prep /);
   assert.deepStrictEqual(stale.remediation, runLifecycle(env, ['codex-sync', 'update', '--skill', 'merge-prep', '--yes']).remediation);
   assert.match(stale.installer.stdout.join('\n'), /re-run with --migrate --update \(repeat each --skill to keep it\)/);
 
