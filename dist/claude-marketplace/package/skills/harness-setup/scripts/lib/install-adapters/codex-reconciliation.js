@@ -14,7 +14,7 @@ const BACKUP_DIR = '.dhpk-backups';
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
 
 function createInstallerReconciliation({
-  session, ADOPT_PATHS, CODEX_ROOT, DEST_REL, INSTALLER_ROOT, INSTALLER_SCRIPT, MANAGED_KINDS, MANIFEST,
+  session, ADOPT_PATHS, CODEX_ROOT, DEST_REL, INSTALLER_ROOT, MANAGED_KINDS, MANIFEST,
   MIGRATE, NATIVE_STAGE, NATIVE_TOMBSTONES, PLUGIN_ROOT, PROJECT_ROOT, SOURCE_KINDS, SRC_REL,
   SURFACE_LABEL, UNINSTALL, UPDATE, backupRecords, beginTransaction, classifyLegacyNativeDeclaredSkills,
   compatibilityProvesSkill, consumerEvidenceEnvKey, copyFdEntry, copySourceIntoStage,
@@ -885,11 +885,11 @@ function createInstallerReconciliation({
         sourceRoot: PLUGIN_ROOT,
         host: sharedProjectionHost(),
       });
-      const copy = session.MODE === 'copy';
+      const mode = session.MODE === 'copy' ? 'copy' : session.MODE_EXPLICIT ? 'symlink' : 'recorded';
       printErr('[install-codex-skills] state=stale_receipt: explicit migration is required before changing this projection');
       for (const reason of classification.reasons || []) printErr(`[install-codex-skills] stale evidence: ${reason}`);
-      printErr(`[install-codex-skills] ACTION REQUIRED: ${installerUpdateCommand({ installerScript: INSTALLER_SCRIPT, copy, skillIds })}`);
-      if (typeof reportStaleReceipt === 'function') reportStaleReceipt(skillIds, copy);
+      const command = reportStaleReceipt(skillIds, mode);
+      printErr(`[install-codex-skills] ACTION REQUIRED: ${command}`);
       exit(2, 'STALE_RECEIPT');
     }
     const priorReconciliation = isDict(receipt) ? receipt.reconciliation : {};
@@ -995,30 +995,33 @@ function createInstallerRemediation({
     });
     return evidence.skillIds;
   };
-  const installCommand = (copy) => (HOST
+  const installCommand = (mode) => (HOST
     ? projectSyncCommand({
       surface: HOST.declaredProjectionHostKey,
       action: 'install',
       projectRoot: PROJECT_ROOT,
-      copy,
+      mode,
       skillIds: recordedSkillIds(),
     })
     : INSTALLER_SCRIPT);
-  const transitionRemediation = (copy) => planBoundary.versionBoundaryRemediation({
+  const transitionRemediation = (mode) => planBoundary.versionBoundaryRemediation({
     surface: declaredProjectionHostKey(),
     projectRoot: PROJECT_ROOT,
-    copy: copy === true,
+    mode,
     skillIds: recordedSkillIds(),
     uninstallCommand: uninstallCommand(),
   });
-  const reportStaleReceipt = (skillIds, copy) => {
-    setOutcomeBoundary(planBoundary.staleReceiptBoundary({
+  const reportStaleReceipt = (skillIds, mode) => {
+    const boundary = planBoundary.staleReceiptBoundary({
       surface: declaredProjectionHostKey(),
       projectRoot: PROJECT_ROOT,
-      copy,
+      mode,
       affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null,
       skillIds,
-    }));
+    });
+    setOutcomeBoundary(boundary);
+    return mode === 'symlink' ? boundary.remediation[0].command
+      : installerUpdateCommand({ installerScript: INSTALLER_SCRIPT, mode, skillIds });
   };
   const reportManagedContentFailure = (error) => {
     const boundary = planBoundary.managedContentBoundary(error);
@@ -1026,19 +1029,19 @@ function createInstallerRemediation({
   };
   const retiredProfileRemediation = (receipt) => planBoundary.retiredProfileRemediation({
     uninstallCommand: uninstallCommand(),
-    installCommand: installCommand(getMode() === 'copy' || isCopy(receipt)),
+    installCommand: installCommand(getMode() === 'copy' || isCopy(receipt) ? 'copy' : 'recorded'),
   });
   const sharedProjectionBoundaryBlockers = () => (sharedProjectionRelocatable()
     ? sharedBindings.inspectSharedProjectionBlockers(PROJECT_ROOT, {
       surface: declaredProjectionHostKey(),
       recoverCommand: RECOVER_COMMAND,
-      copy: getMode() === 'copy' || manifestCopy(),
+      mode: getMode() === 'copy' || manifestCopy() ? 'copy' : 'recorded',
       skillIds: recordedSkillIds(),
     })
     : []);
   const codexNativeDuplicateRemediation = () => planBoundary.codexNativeDuplicateRemediation({
     projectRoot: PROJECT_ROOT,
-    copy: manifestCopy(),
+    mode: manifestCopy() ? 'copy' : 'recorded',
     skillIds: recordedSkillIds(),
   });
   return {

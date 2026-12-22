@@ -66,6 +66,7 @@ const publisherModule = require('../project-agent-projection-publisher');
 const sharedBindings = require('../shared-projection-bindings');
 const portableSkillMetadata = require('../portable-skill-metadata');
 const planBoundary = require('../plan-boundary-envelope');
+const { adoptCommand } = require('../project-sync-command');
 
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
 const O_NONBLOCK = fs.constants.O_NONBLOCK || 0;
@@ -2353,7 +2354,7 @@ function createInstaller(env, io = {}) {
         message: `${collision.path}: ownership=${collision.ownership} action=${collision.action}`,
         affectedPaths: [destinationPath(collision.path)],
         remediation: adopt
-          ? [planBoundary.remediation('adopt', 'Adopt the reviewed destination from this fresh plan; adoption backs it up first.', { command: `${INSTALLER_SCRIPT} --update ${collision.action}` })]
+          ? [planBoundary.remediation('adopt', 'Adopt the reviewed destination from this fresh plan; adoption backs it up first.', { command: adoptCommand(INSTALLER_SCRIPT, collision.action) })]
           : planBoundary.manualRemediation(`Resolve ${collision.path} (${collision.ownership}): ${collision.action}`),
       });
     });
@@ -2522,7 +2523,7 @@ function createInstaller(env, io = {}) {
     const fingerprint = ['MISSING_FINGERPRINT_ALGORITHM', 'UNSUPPORTED_FINGERPRINT_ALGORITHM'].includes(reasonCode);
     let remediation;
     if (legacy) remediation = planBoundary.transitionRecoverRemediation({ transitionVersion: journalCore.LEGACY_JOURNAL_RECOVERY_RELEASE, recoverCommand: RECOVER_COMMAND });
-    else if (fingerprint) remediation = transitionRemediation(MODE === 'copy' || manifestCopy());
+    else if (fingerprint) remediation = transitionRemediation(MODE === 'copy' || manifestCopy() ? 'copy' : 'recorded');
     else remediation = planBoundary.manualRemediation(`Inspect ${DEST_REL}/${journalName} and the backups it names; this release does not recover it.`);
     return planBoundary.blocker({
       reasonCode,
@@ -3165,7 +3166,7 @@ function createInstaller(env, io = {}) {
         message: errorText(error),
         receiptVersion: isDict(recorded) && isStr(recorded.plugin_version) ? recorded.plugin_version : null,
         affectedPaths: [projectRelative(MANIFEST)],
-        remediation: transitionRemediation(MODE === 'copy' || isCopy(recorded)),
+        remediation: transitionRemediation(MODE === 'copy' || isCopy(recorded) ? 'copy' : 'recorded'),
       })];
     }
   }
@@ -3468,13 +3469,14 @@ function createInstaller(env, io = {}) {
     session: {
       get BACKUP_RUN() { return BACKUP_RUN; },
       get MODE() { return MODE; },
+      MODE_EXPLICIT,
       get RUN_ENTRIES() { return RUN_ENTRIES; },
       get RUN_ORPHANED() { return RUN_ORPHANED; },
       get SELECTION_EMITTED_IDS() { return SELECTION_EMITTED_IDS; },
       get TX() { return TX; },
       set TX(value) { TX = value; },
     },
-    ADOPT_PATHS, CODEX_ROOT, DEST_REL, INSTALLER_ROOT, INSTALLER_SCRIPT, MANAGED_KINDS, MANIFEST, MIGRATE,
+    ADOPT_PATHS, CODEX_ROOT, DEST_REL, INSTALLER_ROOT, MANAGED_KINDS, MANIFEST, MIGRATE,
     NATIVE_STAGE, NATIVE_TOMBSTONES, PLUGIN_ROOT, PROJECT_ROOT, SOURCE_KINDS, SRC_REL, SURFACE_LABEL,
     UNINSTALL, UPDATE, backupRecords, beginTransaction, classifyLegacyNativeDeclaredSkills,
     compatibilityProvesSkill, consumerEvidenceEnvKey, copyFdEntry, copySourceIntoStage,
