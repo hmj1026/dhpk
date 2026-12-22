@@ -336,8 +336,8 @@ Reuse evidence; mutate first, then review the final diff.
   `/dhpk:create-pr` (dry-run by default; `--execute` creates the PR).
 - **Output**: a final diff, current evidence for the affected paths, and a
   `gh pr create` command or PR URL.
-- **Done**: required gates for this diff are current, and the create-pr
-  entry was used explicitly.
+- **Done**: required gates for this diff are current, and any created PR was
+  covered by your request or by user or project standing instructions.
 - **Blocked**: mutating checks fail, or later edits left review/verify
   evidence stale.
 - **Skip**: re-running every reviewer; re-diagnosing a settled cause;

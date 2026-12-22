@@ -246,6 +246,42 @@ test('usage schema rejects child authority above the parent maximum', () => {
   );
 });
 
+function implicitWriteCase(id, authority) {
+  const effect = (action) => ({ ...action, effect_authority: authority });
+  return [
+    skill({ id, invocation_class: 'implicit-eligible' }),
+    usage({
+      invocation_class: 'implicit-eligible',
+      effect_authority: authority,
+      actions: usage().actions.map(effect),
+    }),
+  ];
+}
+
+const REQUIRES_EXPLICIT = /requires explicit-only invocation/;
+
+test('create-pr may be implicit-eligible with external-write', () => {
+  const [entry, candidate] = implicitWriteCase('create-pr', 'external-write');
+  assert.deepStrictEqual(validateUsageContract({ ...entry, name: 'flow-drive' }, candidate).errors, []);
+});
+
+test('create-pr may not be implicit-eligible with git-write', () => {
+  const [entry, candidate] = implicitWriteCase('create-pr', 'git-write');
+  assertUsageError(entry, candidate, REQUIRES_EXPLICIT);
+});
+
+test('another skill may not be implicit-eligible with external-write', () => {
+  const [entry, candidate] = implicitWriteCase('release-creator', 'external-write');
+  assertUsageError(entry, candidate, REQUIRES_EXPLICIT);
+  assertUsageError({ ...entry, name: 'create-pr' }, {
+    ...candidate,
+    syntax: '$create-pr',
+    actions: [],
+    options: [],
+    examples: [{ prompt: '$create-pr', summary: 'Borrow the reviewed public name' }],
+  }, REQUIRES_EXPLICIT);
+});
+
 test('normalization returns a deterministic closed usage object', () => {
   const api = usageApi();
   assert.strictEqual(typeof api.normalizeSkillUsage, 'function',

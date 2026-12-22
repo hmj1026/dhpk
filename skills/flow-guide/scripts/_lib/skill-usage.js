@@ -90,6 +90,12 @@ const AUTHORITY_RANK = Object.freeze({
   'external-write': 4,
 });
 
+// Reviewed exceptions to "write authority requires explicit-only", keyed on the
+// stable skill id. See openspec/specs/skill-invocation-policy/spec.md.
+const IMPLICIT_WRITE_EXCEPTIONS = Object.freeze([
+  Object.freeze({ id: 'create-pr', effect_authority: 'external-write' }),
+]);
+
 const IDENTIFIER = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 function isRecord(value) {
@@ -453,7 +459,9 @@ function validateSkillUsage(input) {
   );
   if (parentAuthorityValid
       && (usage.effect_authority === 'git-write' || usage.effect_authority === 'external-write')
-      && usage.invocation_class !== 'explicit-only') {
+      && usage.invocation_class !== 'explicit-only'
+      && !IMPLICIT_WRITE_EXCEPTIONS.some((entry) => isRecord(skill)
+        && entry.id === skill.id && entry.effect_authority === usage.effect_authority)) {
     errors.push(owner + " usage.effect_authority '" + usage.effect_authority + "' requires explicit-only invocation");
   }
 

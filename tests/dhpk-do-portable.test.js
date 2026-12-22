@@ -374,34 +374,46 @@ test('[3.1] flow-drive retains explicit-only invocation metadata', () => {
 test('[3.2] --go reports explicit-required for an available explicit-only target', () => {
   const result = routeV3({
     host: 'claude',
-    argv: ['--go', 'create', 'a', 'PR'],
+    argv: ['--go', 'create', 'a', 'release'],
     observed: {
-      invocationClasses: { 'create-pr': 'explicit-only' },
-      discovered: ['create-pr'],
-      published: ['create-pr'],
+      invocationClasses: { 'release-creator': 'explicit-only' },
+      discovered: ['release-creator'],
+      published: ['release-creator'],
     },
   });
   assertV3Shape(result);
-  assert.strictEqual(result.target.id, 'create-pr');
+  assert.strictEqual(result.target.id, 'release-creator');
   assert.strictEqual(result.target.invocationClass, 'explicit-only');
   assert.strictEqual(result.availability, 'available');
   assert.strictEqual(result.disposition, 'explicit-required');
   assert.match(result.nextAction, /direct human invocation|explicit-only/i);
 });
 
+test('[3.2] --go gives create-pr one bounded ready handoff from its published class', () => {
+  const result = routeV3({
+    host: 'claude',
+    argv: ['--go', 'create', 'a', 'PR'],
+    observed: { discovered: ['create-pr'], published: ['create-pr'] },
+  });
+  assertV3Shape(result);
+  assert.strictEqual(result.target.id, 'create-pr');
+  assert.strictEqual(result.target.invocationClass, 'implicit-eligible');
+  assert.strictEqual(result.disposition, 'ready');
+});
+
 test('[3.2] retired flags cannot authorize an explicit-only target', () => {
   const result = routeV3({
     host: 'claude',
-    argv: ['--route-only', '--execute-explicit', 'create', 'a', 'PR'],
+    argv: ['--route-only', '--execute-explicit', 'create', 'a', 'release'],
     observed: {
-      invocationClasses: { 'create-pr': 'explicit-only' },
-      discovered: ['create-pr'],
-      published: ['create-pr'],
+      invocationClasses: { 'release-creator': 'explicit-only' },
+      discovered: ['release-creator'],
+      published: ['release-creator'],
     },
   });
   assertV3Shape(result);
   assert.strictEqual(result.options.go, false);
-  assert.strictEqual(result.target.id, 'create-pr');
+  assert.strictEqual(result.target.id, 'release-creator');
   assert.strictEqual(result.disposition, 'blocked');
   assert.ok(result.diagnostics.some((item) => /retired|unsupported/i.test(item)));
   assert.notStrictEqual(result.disposition, 'ready');
@@ -531,10 +543,10 @@ test('[4.1] --go disposition is deterministic across implicit, explicit, and una
     observed: { published: ['code-trace'], discovered: ['code-trace'] },
   });
   const explicit = routeV3({
-    host: 'claude', argv: ['--go', 'create', 'a', 'PR'],
+    host: 'claude', argv: ['--go', 'create', 'a', 'release'],
     observed: {
-      invocationClasses: { 'create-pr': 'explicit-only' },
-      discovered: ['create-pr'], published: ['create-pr'],
+      invocationClasses: { 'release-creator': 'explicit-only' },
+      discovered: ['release-creator'], published: ['release-creator'],
     },
   });
   const unavailable = routeV3({

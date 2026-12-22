@@ -1,6 +1,6 @@
 {
   "schema": "dhpk.skill-usage-catalog.v1",
-  "sourceInventoryRevision": "sha256:8a7508084a2a54597b3e9dc0d8dc5168301a271dedb3cea2c9416a0283259287",
+  "sourceInventoryRevision": "sha256:005866601ae9326cacd5d6eca119c2fd8584215bfcb4c3286c661d544878b2cb",
   "entries": [
     {
       "id": "change-verdict",
@@ -276,7 +276,7 @@
         "summary": "Create a ticket-aware pull request with a safe dry-run boundary",
         "syntax": "$create-pr [--head=<branch>] [--base=<branch>] [--title=<text>] [--execute] [--dry-run]",
         "input_kind": "none",
-        "invocation_class": "explicit-only",
+        "invocation_class": "implicit-eligible",
         "effect_authority": "external-write",
         "inputs": [],
         "actions": [
@@ -334,7 +334,7 @@
           }
         ]
       },
-      "usageFingerprint": "f0da5b3f83857f6bb3b5f4a0cc91fde5a2e046f267c0899b0fce16276ba77ec0"
+      "usageFingerprint": "c0aadcc8f75440264d9edbe1616bea95a29aa5df8c8db06411a91a3497ff3fc0"
     },
     {
       "id": "diff-review",
@@ -1181,7 +1181,7 @@
       "create-pr": {
         "id": "create-pr",
         "publicName": "create-pr",
-        "invocationClass": "explicit-only",
+        "invocationClass": "implicit-eligible",
         "command": "$create-pr [--head=<branch>] [--base=<branch>] [--title=<text>] [--execute] [--dry-run]",
         "codexInvokable": true,
         "actions": {

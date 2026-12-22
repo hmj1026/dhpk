@@ -53,10 +53,11 @@
 7. Construct the `gh pr create` command with `--head <selected-head>`,
    `--base <selected-base>`, `--title`, and `--body`. `--dry-run` and omitted
    mode print the command only. Do not call `gh pr create` in that mode.
-8. For `--execute`, show the final command, ask for confirmation, and call it
-   only after confirmation. Use the caller's existing `gh` credentials and
-   report the returned URL. A rejected confirmation, auth error, or command
-   failure is `FAIL`, not a created PR.
+8. For `--execute`, show the final command and apply the
+   [authority rule](../SKILL.md#authority). Call it only with that authority,
+   using the caller's existing `gh` credentials, and report the returned URL.
+   Missing authority, an auth error, or a command failure is `FAIL`, not a
+   created PR.
 
 ## Command contract
 

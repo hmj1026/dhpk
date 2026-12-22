@@ -1385,7 +1385,7 @@
       "profiles": [
         "core"
       ],
-      "invocation_class": "explicit-only",
+      "invocation_class": "implicit-eligible",
       "surfaces": [
         "claude-core",
         "codex-sync",
@@ -1397,7 +1397,7 @@
         "summary": "Create a ticket-aware pull request with a safe dry-run boundary",
         "syntax": "$create-pr [--head=<branch>] [--base=<branch>] [--title=<text>] [--execute] [--dry-run]",
         "input_kind": "none",
-        "invocation_class": "explicit-only",
+        "invocation_class": "implicit-eligible",
         "effect_authority": "external-write",
         "inputs": [],
         "actions": [
