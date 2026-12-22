@@ -143,7 +143,7 @@ test('Directory Plugin report shares structured CLI rules', () => {
 });
 
 test('Directory Plugin carrying docs, CI, or release files fails', () => {
-  for (const file of ['docs/guide.md', '.github/workflows/ci.yml', 'scripts/ci/gen.js', 'scripts/release/prepare.js']) {
+  for (const file of ['docs/guide.md', 'docs/contracts/other.md', '.github/workflows/ci.yml', 'scripts/ci/gen.js', 'scripts/release/prepare.js']) {
     const errors = directoryErrors({ [file]: Buffer.from('x') });
     assert.ok(errors.some((error) => error.includes(file)), `${file}: ${errors.join('; ')}`);
   }
@@ -151,6 +151,7 @@ test('Directory Plugin carrying docs, CI, or release files fails', () => {
 
 test('Directory Plugin keeps runtime scripts and hooks', () => {
   assert.deepStrictEqual(directoryErrors({
+    'docs/contracts/artifact-contract.md': Buffer.from('x'),
     'scripts/hooks/a.sh': Buffer.from('x'), 'hooks/hooks.json': Buffer.from('{}'), 'scripts/ci/_lib/frontmatter.js': Buffer.from('x'),
   }), []);
 });

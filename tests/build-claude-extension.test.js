@@ -78,9 +78,14 @@ test('agent document check flags repository paths and documents missing from the
     [agent('ok'), entry(`\`${pluginRoot}/${extension}/docs/contracts/a.md\` \`.claude/docs/local.md\` https://example.com/docs/a.md`)],
     [agent('bare'), entry('see `docs/contracts/a.md`')],
     [agent('link'), entry('see [a](../docs/contracts/a.md)')],
+    [agent('dot'), entry('see [a](./docs/contracts/a.md)')],
+    [agent('root'), entry('see [a](/docs/contracts/a.md)')],
+    [agent('quoted'), entry(`see "${pluginRoot}"/${extension}/agent-traps/none.md`)],
     [agent('missing'), entry(`see ${pluginRoot}/${extension}/agent-traps/none.md`)],
   ]));
-  assert.deepEqual(missing.map((line) => line.split(':')[0]), [agent('bare'), agent('link'), agent('missing')]);
+  assert.deepEqual(missing.map((line) => line.split(':')[0]), [
+    agent('bare'), agent('link'), agent('dot'), agent('root'), agent('quoted'), agent('missing'),
+  ]);
 });
 
 run('build-claude-extension');

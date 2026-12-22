@@ -134,6 +134,7 @@ module.exports = {
   isRuntimeFile,
   stackSkillDestination,
   NEVER_SHIPPED,
+  RUNTIME_EXCEPTIONS,
   BUILD_ONLY_FILES,
   STACK_SKILL_IDS,
 };

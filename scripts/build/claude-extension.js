@@ -88,8 +88,8 @@ function staleReferences(files) {
 
 // Documents that agent text names: a repository-relative docs/ path, which no
 // consumer project resolves, or a plugin-root path under the extension.
-const REPOSITORY_DOCUMENT = /(?<![\w./}-])(?:\.\.\/)*docs\/[\w./-]+\.md\b/g;
-const PACKAGED_DOCUMENT = /\$\{CLAUDE_PLUGIN_ROOT\}\/(com\.anthropic\.claude-code\/[\w./-]+\.md)\b/g;
+const REPOSITORY_DOCUMENT = /(?<![\w./}-])(?:\.{0,2}\/)*docs\/[\w./-]+\.md\b/g;
+const PACKAGED_DOCUMENT = /\$\{CLAUDE_PLUGIN_ROOT\}"?\/(com\.anthropic\.claude-code\/[\w./-]+\.md)\b/g;
 
 function missingAgentDocuments(files) {
   const missing = [];

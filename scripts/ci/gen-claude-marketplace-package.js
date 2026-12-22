@@ -235,7 +235,7 @@ function compileSkillContent(sourceRoot) {
   const inventory = fs.existsSync(inventoryPath) ? JSON.parse(fs.readFileSync(inventoryPath, 'utf8')) : null;
   const publicationView = inventory
     ? loadMarketplaceHostPublication({ root: sourceRoot, inventory, hostSurface: 'claude-core' }) : null;
-  // docs/ never ships in the Directory Plugin; only rules/ is a retained host resource.
+  // Skills may link to rules/ in the package; docs/ is not a retained host resource.
   const retainedHostResourcePaths = new Set(['rules']);
   const content = publicationView
     ? compileMarketplaceSkillContent({ root: sourceRoot, inventory, publicationView, retainedHostResourcePaths }) : null;
