@@ -382,7 +382,7 @@ if (process.env.DHPK_PARITY_SHARD) {
     }
   });
 
-  test('dhpk-install-preview.js is removed and unreferenced', () => {
+  test('legacy preview predictor is removed and unreferenced', () => {
     const legacy = `dhpk-install-${'preview'}`;
     assert.strictEqual(fs.existsSync(path.join(ROOT, 'scripts', 'lib', `${legacy}.js`)), false);
     const git = spawnSync('git', ['grep', '-l', legacy], { cwd: ROOT, encoding: 'utf8' });
