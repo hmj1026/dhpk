@@ -44,7 +44,7 @@ const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|
 const PROJECT_SYNC_COMMAND_MODULE = 'scripts/lib/project-sync-command.js';
 const HAND_WRITTEN_PROJECT_SYNC_COMMAND = /\bdhpk-install\s+(?:codex-sync|cursor|\$\{[^}\r\n]+\})\s+(?:install\b|update\b(?!\s+--reset\b)|\$\{[^}\r\n]+\})/;
 const STRING_OR_TEMPLATE = /(['"])(?:\\[\s\S]|(?!\1)[^\\])*\1|`(?:\\[\s\S]|[^`\\])*`/g;
-const HAND_WRITTEN_HOOK_COMMAND = /(?:install-(?:codex-skills|cursor-harness)\.sh|\$\{INSTALLER_SCRIPT\})[\s\S]*?(?:--migrate\b|--update\b(?![ \t]+(?:--adopt\b|--plan\b|\$\{collision\.action\})))/;
+const HAND_WRITTEN_HOOK_COMMAND = /(?:install-(?:codex-skills|cursor-harness)\.sh|\$\{INSTALLER_SCRIPT\})[\s\S]*?(?:--migrate\b|--update\b(?![ \t]+--plan\b))/;
 
 const WRITE_APIS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'mkdirSync', 'mkdtempSync',

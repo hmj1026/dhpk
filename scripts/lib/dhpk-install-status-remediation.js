@@ -214,12 +214,11 @@ function staleSurface(diag, ctx) {
   const syncHosts = ['codex-sync', 'cursor'];
   if (syncHosts.includes(ctx.surfaceName)) {
     const migrate = ctx.plan?.requires_structural_migration === true;
-    const copy = ctx.surface?.scopes?.project?.mode === 'copy';
     const command = projectSyncCommand({
       surface: ctx.surfaceName,
       action: 'update',
       projectRoot: ctx.projectRoot,
-      copy,
+      mode: ctx.surface?.scopes?.project?.mode === 'copy' ? 'copy' : 'recorded',
       skillIds: ctx.skillIds,
       migrate,
     });
@@ -276,7 +275,7 @@ function duplicateDiscovery(diag, ctx) {
     });
     return planBoundary.codexNativeDuplicateRemediation({
       projectRoot: ctx.projectRoot,
-      copy: evidence.mode === 'copy',
+      mode: evidence.mode === 'copy' ? 'copy' : 'recorded',
       skillIds: evidence.skillIds,
     });
   }

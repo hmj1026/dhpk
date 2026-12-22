@@ -6,7 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { setup, runLifecycle, installCodexSync } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runLifecycle, installCodexSync, runCli, parseJson } = require('./_lib/dhpk-install-update-fixtures');
 const { staleReceiptCommand } = require('../scripts/lib/plan-boundary-envelope');
 
 const OVERLAY = 'harness-setup';
@@ -116,7 +116,7 @@ test('testStaleReceiptCommand_NonListRecordedSelection_IsIgnored', () => {
 
 test('testStaleReceiptCommand_SkillIds_AreShellQuoted', () => {
   assert.strictEqual(
-    staleReceiptCommand({ surface: 'cursor', projectRoot: '/tmp/project', copy: false, skillIds: ['a', '$(id)'] }),
+    staleReceiptCommand({ surface: 'cursor', projectRoot: '/tmp/project', mode: 'recorded', skillIds: ['a', '$(id)'] }),
     "dhpk-install cursor update --migrate --skill a --skill '$(id)' --project-root /tmp/project",
   );
 });
@@ -155,13 +155,44 @@ test('testStaleReceiptCommand_CopyInstall_KeepsTheCopyMode', () => {
   assert.ok(report.installer.stderr.some((line) => /ACTION REQUIRED: bash \S+ --copy --migrate/.test(line)),
     report.installer.stderr.join('\n'));
   const symlink = blockedUpdate(env, ['--mode', 'symlink']);
-  assert.ok(!printedCommand(symlink).command.includes('--mode'));
+  assert.ok(printedCommand(symlink).command.includes('--mode symlink'));
   assert.ok(!symlink.installer.stderr.join('\n').includes('--copy'));
 
   const applied = runPrinted(env, command);
   assert.strictEqual(applied.exitCode, 0, JSON.stringify(applied.diagnostics));
   assertCopyInstall(env);
 });
+
+for (const [surface, dir] of [['cursor', '.cursor'], ['codex-sync', '.codex']]) {
+  test(`${surface} stale copy reruns the printed update in explicit symlink mode`, () => {
+    const env = setup(`stale-${surface}`);
+    const root = ['--yes', '--project-root', env.project];
+    const installed = runCli([surface, 'install', '--mode', 'copy', ...root], env);
+    assert.strictEqual(installed.status, 0, installed.stderr);
+    const file = path.join(env.project, dir, '.dhpk-installed.json');
+    const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+    const receipt = read();
+    assert.strictEqual(receipt.mode, 'copy');
+    fs.writeFileSync(file, JSON.stringify({ ...receipt, selectionFingerprint: 'changed' }));
+    const args = [surface, 'update', '--mode', 'symlink', ...root];
+    const blocked = runCli([...args, '--json'], env);
+    assert.strictEqual(blocked.status, 2, blocked.stderr);
+    const report = parseJson(blocked, surface);
+    assert.deepStrictEqual(report.reasonCodes, ['STALE_RECEIPT']);
+    const { command } = printedCommand(report);
+    assert.strictEqual(command, `dhpk-install ${surface} update --migrate --mode symlink --project-root ${env.project}`);
+    assert.ok(report.installer.stderr.some((line) => line.endsWith(`ACTION REQUIRED: ${command}`)));
+    const plain = runCli(args, env);
+    assert.strictEqual(plain.status, 2);
+    assert.ok((plain.stdout + plain.stderr).includes(command));
+    for (const output of [plain.stdout, plain.stderr, blocked.stdout, blocked.stderr]) {
+      assert.doesNotMatch(output, /dhpk-install \S+ update(?! --migrate --mode symlink)|install-\S+\.sh --migrate/);
+    }
+    const applied = runCli([...command.split(' ').slice(1), '--yes'], env);
+    assert.strictEqual(applied.status, 0, applied.stderr);
+    assert.strictEqual(read().mode, 'symlink');
+  });
+}
 
 test('testStaleReceiptCommand_UntrustedRecordedMode_AddsNoFlag', () => {
   const env = setup('mode-untrusted');
@@ -231,6 +262,39 @@ test('testCodexNativeDuplicateRemediation_InstalledOverlay_KeepsTheSkillAndCopyM
   assert.ok(fs.existsSync(mergePrepSkill), 'merge-prep skill must still be installed');
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'utf8')).mode, 'copy');
 });
+
+for (const [recorded, requested] of [['copy', 'symlink'], ['symlink', 'copy']]) {
+  test(`native duplicate update respects ${requested} over recorded ${recorded}`, () => {
+    const env = setup(`duplicate-${recorded}`);
+    const installed = runLifecycle(env, ['codex-sync', 'install', '--mode', recorded, '--yes']);
+    assert.strictEqual(installed.exitCode, 0);
+    writeCodexStub(env, { enabled: true });
+    const implicit = recorded === 'copy' ? ' --mode copy' : '';
+    for (const [args, flags] of [[[], implicit], [['--mode', 'auto'], implicit], [['--mode', requested], ` --mode ${requested}`]]) {
+      const report = runLifecycle(env, ['codex-sync', 'update', '--yes', ...args]);
+      assert.strictEqual(report.exitCode, 2);
+      assert.strictEqual(report.remediation.at(-1).command,
+        `dhpk-install codex-sync update --migrate${flags} --yes --project-root ${env.project}`);
+    }
+  });
+}
+
+for (const [surface, dir] of [['cursor', '.cursor'], ['codex-sync', '.codex']]) {
+  test(`${surface} retired profile reinstall prefers explicit symlink over recorded copy`, () => {
+    const env = setup(`retired-${surface}`);
+    const installed = runLifecycle(env, [surface, 'install', '--mode', 'copy', '--yes']);
+    assert.strictEqual(installed.exitCode, 0);
+    const file = path.join(env.project, dir, '.dhpk-installed.json');
+    const receipt = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ ...receipt, profileId: 'full' }));
+    for (const [args, mode] of [[[], 'copy'], [['--mode', 'symlink'], 'symlink']]) {
+      const report = runLifecycle(env, [surface, 'plan', ...args]);
+      assert.strictEqual(report.exitCode, 2);
+      const reinstall = report.remediation.find((item) => item.kind === 'reinstall');
+      assert.strictEqual(reinstall.command, `dhpk-install ${surface} install --mode ${mode} --project-root ${env.project}`);
+    }
+  });
+}
 
 test('testTransitionAndRetiredProfile_RecordedCopyAndOverlaysAreRepeated', () => {
   const env = setup('transition-and-retired');

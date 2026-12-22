@@ -185,7 +185,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
     projectRoot,
     installerHosts: [hostDir],
     surface,
-    copy: evidence.mode === 'copy',
+    mode: evidence.mode === 'copy' ? 'copy' : 'recorded',
     skillIds,
   }).blockers;
   const blockers = [...projectionBlockers, ...evidence.blockers];

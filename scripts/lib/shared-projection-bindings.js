@@ -1330,15 +1330,15 @@ function inspectLegacyHostJournals(projectRoot, installerHosts = INSTALLER_HOSTS
 
 /**
  * @param {string} projectRoot
- * @param {{ surface?: string, recoverCommand?: string, copy?: boolean, skillIds?: string[] }} [options]
+ * @param {{ surface?: string, recoverCommand?: string, mode?: string, skillIds?: string[] }} [options]
  */
-function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover', copy, skillIds } = {}) {
+function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover', mode, skillIds } = {}) {
   const { inspectProjectProjectionBoundaries } = require('./project-agent-projection-publisher');
   const projectArg = `--project-root ${planBoundary.shellWord(projectRoot)}`;
   const versionBoundary = () => planBoundary.versionBoundaryRemediation({
     surface,
     projectRoot,
-    copy,
+    mode,
     skillIds,
     uninstallCommand: `dhpk-install ${surface} uninstall ${projectArg}`,
   });
@@ -1376,9 +1376,9 @@ function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', 
 }
 
 /**
- * @param {{ projectRoot?: string, installerHosts?: readonly string[], surface?: string, copy?: boolean, skillIds?: string[] }} [options]
+ * @param {{ projectRoot?: string, installerHosts?: readonly string[], surface?: string, mode?: string, skillIds?: string[] }} [options]
  */
-function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface, copy, skillIds } = {}) {
+function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface, mode, skillIds } = {}) {
   const legacyHostJournals = inspectLegacyHostJournals(projectRoot, installerHosts);
   const legacyBlockers = legacyHostJournals.map((journal) => {
     const relative = path.relative(projectRoot, journal.journalPath).split(path.sep).join('/');
@@ -1395,7 +1395,7 @@ function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOS
         }),
     });
   });
-  const sharedOptions = { copy, skillIds };
+  const sharedOptions = { mode, skillIds };
   if (typeof surface === 'string' && surface.length > 0) sharedOptions.surface = surface;
   return { blockers: [...legacyBlockers, ...inspectSharedProjectionBlockers(projectRoot, sharedOptions)], legacyHostJournals };
 }

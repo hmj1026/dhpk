@@ -83,10 +83,10 @@ function blockedEnvelope(blockers) {
 // is a fixed flag, never a receipt field. Without its `--skill` flags the
 // command would remove an installed overlay (#2383).
 /**
- * @param {{ surface?: string, projectRoot?: string, copy?: boolean, skillIds?: string[] }} [options]
+ * @param {{ surface?: string, projectRoot?: string, mode?: string, skillIds?: string[] }} [options]
  */
-function staleReceiptCommand({ surface, projectRoot, copy, skillIds } = {}) {
-  return projectSyncCommand({ surface, action: 'update', projectRoot, copy, skillIds, migrate: true });
+function staleReceiptCommand({ surface, projectRoot, mode, skillIds } = {}) {
+  return projectSyncCommand({ surface, action: 'update', projectRoot, mode, skillIds, migrate: true });
 }
 
 function staleReceiptRemediation(options) {
@@ -97,14 +97,12 @@ function staleReceiptRemediation(options) {
 }
 
 /**
- * @param {{ surface?: string, projectRoot?: string, copy?: boolean, affectedPath?: string|null, skillIds?: string[] }} [options]
+ * @param {{ surface?: string, projectRoot?: string, mode?: string, affectedPath?: string|null, skillIds?: string[] }} [options]
  */
-function staleReceiptBoundary({ surface, projectRoot, copy, affectedPath = null, skillIds } = {}) {
-  if (typeof copy !== 'boolean') throw new TypeError('staleReceiptBoundary requires copy as a boolean');
-  if (!Array.isArray(skillIds)) throw new TypeError('staleReceiptBoundary requires skillIds as an array');
+function staleReceiptBoundary({ surface, projectRoot, mode, affectedPath = null, skillIds } = {}) {
   let entries;
   try {
-    entries = staleReceiptRemediation({ surface, projectRoot, copy, skillIds });
+    entries = staleReceiptRemediation({ surface, projectRoot, mode, skillIds });
   } catch (error) {
     if (error instanceof TypeError) throw error;
     entries = manualRemediation('Re-run this update with --migrate before changing this projection.');
@@ -122,11 +120,11 @@ function staleReceiptBoundary({ surface, projectRoot, copy, affectedPath = null,
 // prove into Released Entries without deleting a file. An unsupported surface
 // omits the transition command instead of naming the wrong hook.
 /**
- * @param {{ uninstallCommand?: string, installCommand?: string|null, surface?: string|null, projectRoot?: string|null, copy?: boolean, skillIds?: string[] }} [options]
+ * @param {{ uninstallCommand?: string, installCommand?: string|null, surface?: string|null, projectRoot?: string|null, mode?: string, skillIds?: string[] }} [options]
  */
-function versionBoundaryRemediation({ uninstallCommand, installCommand = null, surface = null, projectRoot = null, copy, skillIds } = {}) {
+function versionBoundaryRemediation({ uninstallCommand, installCommand = null, surface = null, projectRoot = null, mode, skillIds } = {}) {
   const command = Object.hasOwn(TRANSITION_UPGRADE_SCRIPTS, surface)
-    ? transitionUpgradeCommand({ surface, projectRoot, copy, skillIds })
+    ? transitionUpgradeCommand({ surface, projectRoot, mode, skillIds })
     : null;
   const note = command ? skillOmissionNote(skillIds) : '';
   return [
@@ -186,15 +184,15 @@ function managedContentBoundary(error) {
 // Preview-only three-step remediation when native Codex plugin dhpk@dhpk is
 // enabled alongside a project-local codex-sync install (#1868).
 /**
- * @param {{ projectRoot: string, copy?: boolean, skillIds?: string[] }} options
+ * @param {{ projectRoot: string, mode?: string, skillIds?: string[] }} options
  */
-function codexNativeDuplicateRemediation({ projectRoot, copy, skillIds }) {
+function codexNativeDuplicateRemediation({ projectRoot, mode, skillIds }) {
   if (!projectRoot) throw new Error('projectRoot is required for codexNativeDuplicateRemediation');
   const command = projectSyncCommand({
     surface: 'codex-sync',
     action: 'update',
     projectRoot,
-    copy,
+    mode,
     skillIds,
     migrate: true,
     yes: true,

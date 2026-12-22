@@ -428,6 +428,8 @@ test('hand-written project-sync commands across line breaks, + joins, or hook mi
     ['plus join across lines', 'scripts/lib/d.js', "const cmd = 'dhpk-install '\n  + surface\n  + ' install';"],
     ['codex hook update', 'scripts/lib/e.js', "const cmd = 'bash scripts/hooks/install-codex-skills.sh --update --force';"],
     ['cursor hook migrate', 'scripts/lib/f.js', 'const cmd = `bash install-cursor-harness.sh --migrate --update`;'],
+    ['literal adopt', 'scripts/lib/g.js', 'const cmd = "install-codex-skills.sh --update --adopt=value";'],
+    ['collision adopt', 'scripts/lib/h.js', 'const cmd = `${INSTALLER_SCRIPT} --update ${collision.action}`;'],
     ['old codex-reconciliation line', 'scripts/lib/install-adapters/codex-reconciliation.js', OLD_CODEX_RECONCILIATION_LINE],
   ]) {
     const errors = errorsFor({ [file]: `'use strict';\n${code}\n` });

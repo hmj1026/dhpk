@@ -39,7 +39,7 @@ function nativeReceiptBoundaryBlockers({ projectRoot, hostDir, profiles, surface
       remediation: planBoundary.versionBoundaryRemediation({
         surface,
         projectRoot,
-        copy: receipt.mode === 'copy',
+        mode: receipt.mode === 'copy' ? 'copy' : 'recorded',
         skillIds,
         uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
       }),
@@ -59,7 +59,7 @@ function nativeReceiptBoundaryBlockers({ projectRoot, hostDir, profiles, surface
           surface,
           action: 'install',
           projectRoot,
-          copy: receipt.mode === 'copy',
+          mode: receipt.mode === 'copy' ? 'copy' : 'recorded',
           skillIds,
         }),
       }),
@@ -149,4 +149,4 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
   };
 }
 
-module.exports = { inspectProjectSyncReceipts, installableOverlays, nativeReceiptFingerprintIssue, retainedSkillIds };
+module.exports = { inspectProjectSyncReceipts, nativeReceiptFingerprintIssue, retainedSkillIds };
