@@ -214,6 +214,7 @@ function createInstaller(env, io = {}) {
     codexNativeDuplicateRemediation,
   } = createInstallerRemediation({
     DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT,
+    requestedMode: MODE_EXPLICIT ? MODE : null,
     declaredProjectionHostKey, getMode: () => MODE, lexists, projectRelative, readManifestDocument,
     setOutcomeBoundary: (value) => { outcomeBoundary = value; }, sharedProjectionHost, sharedProjectionRelocatable,
   });
@@ -3469,7 +3470,6 @@ function createInstaller(env, io = {}) {
     session: {
       get BACKUP_RUN() { return BACKUP_RUN; },
       get MODE() { return MODE; },
-      MODE_EXPLICIT,
       get RUN_ENTRIES() { return RUN_ENTRIES; },
       get RUN_ORPHANED() { return RUN_ORPHANED; },
       get SELECTION_EMITTED_IDS() { return SELECTION_EMITTED_IDS; },

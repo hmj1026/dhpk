@@ -2680,7 +2680,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex-reconciliation.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
       "kind": "packaging-resource",
-      "sha256": "1e9134718cbb4580cb61f428a43e418d498237a62772bfd6261aead0efbc9811"
+      "sha256": "1d5f2aa786a5eeaf816f4c8d1a97cb9e6a3534ee88413e0c7ca052061386d43d"
     },
     {
       "skillId": "harness-setup",
@@ -2688,7 +2688,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "4cd6b8afb135fe3ec6b34f6cf3b63f41b1eaf36398083a495e345f3817b001f1"
+      "sha256": "0c3d81cde05e8e79f4a1284823f0a945af32bbf6f12b3b02b9fc952dfe7dbb34"
     },
     {
       "skillId": "harness-setup",
