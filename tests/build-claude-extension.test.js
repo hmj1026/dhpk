@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run } = require('./_lib/tinytest');
 const { buildClaudeExtension, missingAgentDocuments, staleReferences } = require('../scripts/build/claude-extension');
-
 const { planStacksTree } = require('../scripts/ci/gen-claude-marketplace-package');
 
 const root = path.join(__dirname, '..');
@@ -94,12 +93,17 @@ test('agent text marks every file of the dhpk-stacks plugin', () => {
   const entry = (content) => ({ content: Buffer.from(content), mode: 0o644 });
   const sheet = (name) => `${extension}/agent-traps/reviewer/${name}.md`;
   const missing = missingAgentDocuments(new Map([
-    [sheet('ok'), entry(`\`dhpk-stacks:modules/js/a.md\` \`skills/core/a.md\` \`${pluginRoot}/skills/core/a.md\` \`.claude/skills/own/SKILL.md\``)],
+    [sheet('ok'), entry(`\`dhpk-stacks:modules/js/a.md\` \`skills/core/a.md\` \`${pluginRoot}/skills/core/a.md\` \`.claude/skills/own/SKILL.md\` [a](../skills/core/a.md) src/modules/js/a.md`)],
     [sheet('module'), entry('see `modules/js/a.md`')],
+    [sheet('module-link'), entry('see [a](../modules/js/a.md)')],
+    [sheet('module-dot'), entry('see ./modules/js/a.md')],
+    [sheet('skill-link'), entry('see [a](../../skills/php/a.md)')],
     [sheet('stack-skill'), entry('see `skills/php/a.md`')],
     [sheet('absent-skill-file'), entry(`see ${pluginRoot}/skills/core/none.md`)],
   ]), ['skills/core/a.md']);
-  assert.deepEqual(missing.map((line) => line.split(':')[0]), [sheet('module'), sheet('stack-skill'), sheet('absent-skill-file')]);
+  assert.deepEqual(missing.map((line) => line.split(':')[0]), [
+    sheet('module'), sheet('module-link'), sheet('module-dot'), sheet('skill-link'), sheet('stack-skill'), sheet('absent-skill-file'),
+  ]);
 });
 
 test('every dhpk-stacks path that agent text names is in the dhpk-stacks package', () => {

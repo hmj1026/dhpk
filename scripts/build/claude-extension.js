@@ -93,7 +93,7 @@ const PACKAGED_DOCUMENT = /\$\{CLAUDE_PLUGIN_ROOT\}"?\/(com\.anthropic\.claude-c
 
 // A stack module or skill path. dhpk-stacks ships the modules and the stack
 // skills; text that names one marks it with the dhpk-stacks: prefix.
-const STACK_PATH = /(?<![\w./:}>~-])(modules|skills)\/([\w.*-]+)\/[\w./*-]*/g;
+const STACK_PATH = /(?<![\w./:}>~-])(?:\.{1,2}\/)*(modules|skills)\/([\w.*-]+)\/[\w./*-]*/g;
 const PACKAGED_SKILL_FILE = /\$\{CLAUDE_PLUGIN_ROOT\}"?\/(skills\/[\w./-]+\.\w+)/g;
 const AGENT_TEXT = [`${EXTENSION}/agents/`, `${EXTENSION}/agent-traps/`];
 
