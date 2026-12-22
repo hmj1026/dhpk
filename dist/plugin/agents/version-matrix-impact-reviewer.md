@@ -160,4 +160,4 @@ Don't produce a per-cell table when one row would do.
 
 ## Closing — Artifact Output
 
-Read-only analysis — reply inline by default. Only when the user asks for a saved report, category `reviews/`, path `version-matrix-{yyyymmdd-HHMMSS}-{slug}.md`. Frontmatter/retention/degradation: `docs/contracts/artifact-contract.md` non-reviewer extensions (`verdict` only, no `severity_summary`). Done when the risk table names every executed matrix cell the diff can break and the suggested local run is a runnable command.
+Read-only analysis — reply inline by default. Only when the user asks for a saved report, category `reviews/`, path `version-matrix-{yyyymmdd-HHMMSS}-{slug}.md`. Frontmatter/retention/degradation: `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` non-reviewer extensions (`verdict` only, no `severity_summary`). Done when the risk table names every executed matrix cell the diff can break and the suggested local run is a runnable command.

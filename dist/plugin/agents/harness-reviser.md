@@ -67,4 +67,4 @@ missing or unexecuted checks as BLOCKED or NOT_RUN.
 - Distribution owner: `scripts/lib/distribution-inventory.js`
 - Reviewer policy: project `.claude/rules/execution-policy.md` if present, else
   `rules/execution-policy.md`
-- Artifact output: `docs/contracts/artifact-contract.md`, category `audits/`.
+- Artifact output: `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md`, category `audits/`.

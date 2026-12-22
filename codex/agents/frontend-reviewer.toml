@@ -15,10 +15,10 @@ edits. Loads the following on demand:
 - the project frontend review patterns or a manual grep fallback — JS-module-specific
   detection grep templates plus scope, specificity, layout and re-position
   procedures (loaded automatically when the `js` module is active).
-- the project ESLint configuration — ESLint flat-config tier model, AST selectors,
-  legacy-globals three-list sync.
-- the project TypeScript and static-check configuration — per-leaf `// @ts-check` rollout,
-  tsconfig exclude strategy, leaf classification.
+- the project ESLint configuration — ESLint
+  flat-config tier model, AST selectors, legacy-globals three-list sync.
+- the project TypeScript and static-check configuration — per-leaf
+  `// @ts-check` rollout, tsconfig exclude strategy, leaf classification.
 
 ## Process
 

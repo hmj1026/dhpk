@@ -31,6 +31,7 @@ const PACKAGE_PATHS = [
   '.claude-plugin/icon.png',
   'agent-traps',
   'agents',
+  'docs/contracts/artifact-contract.md',
   'hooks',
   'manifests',
   'rules',
@@ -195,7 +196,8 @@ function relocateText(files, content) {
     const original = file.content.toString('utf8');
     const rewritten = relocations.reduce((body, relocation) => {
       const escaped = relocation.source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return body.replace(new RegExp(`${escaped}(?=/)`, 'g'), relocation.destination);
+      // A dhpk-stacks: path keeps its location in that package.
+      return body.replace(new RegExp(`(?<!dhpk-stacks:)${escaped}(?=/)`, 'g'), relocation.destination);
     }, original);
     if (rewritten !== original) files.set(destination, { ...file, content: Buffer.from(rewritten) });
   }
@@ -234,7 +236,7 @@ function compileSkillContent(sourceRoot) {
   const inventory = fs.existsSync(inventoryPath) ? JSON.parse(fs.readFileSync(inventoryPath, 'utf8')) : null;
   const publicationView = inventory
     ? loadMarketplaceHostPublication({ root: sourceRoot, inventory, hostSurface: 'claude-core' }) : null;
-  // docs/ never ships in the Directory Plugin; only rules/ is a retained host resource.
+  // Skills may link to rules/ in the package; docs/ is not a retained host resource.
   const retainedHostResourcePaths = new Set(['rules']);
   const content = publicationView
     ? compileMarketplaceSkillContent({ root: sourceRoot, inventory, publicationView, retainedHostResourcePaths }) : null;

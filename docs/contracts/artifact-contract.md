@@ -60,7 +60,7 @@ scope: [path/a, path/b]
 The retired reviewer-sentinel path once required this frontmatter as the
 leading, delimited block of `<agent>-YYYYMMDD-HHMMSS-<slug>.md`.
 `subagent-stop-verify.sh` used to accept only `APPROVE` or `PASS` after those
-fields validated. [ADR 0026](../adr/0026-remove-review-gate.md) retired that
+fields validated. [ADR 0026](https://github.com/hmj1026/dhpk/blob/main/docs/adr/0026-remove-review-gate.md) retired that
 hook check; it is not current behavior.
 
 ## Reviewer-family extension

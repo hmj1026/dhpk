@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { CANONICAL_REPOSITORY_URL } = require('./markdown-link-sanitizer');
 
 const CLAUDE_PLUGIN_ROOT_TOKEN = '${' + 'CLAUDE_PLUGIN_ROOT}';
 const CURSOR_PLUGIN_ROOT_TOKEN = '${' + 'CURSOR_PLUGIN_ROOT}';
@@ -59,6 +60,7 @@ const AGY_SUPPORT_FILES = Object.freeze([
 function rewriteAgyNativeAgentBody(body) {
   return String(body || '')
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/agent-traps/`).join('agent-traps/')
+    .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/docs/`).join(`${CANONICAL_REPOSITORY_URL}docs/`)
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/rules/`).join('rules/')
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/skills/`).join('skills/')
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/scripts/`).join('scripts/');

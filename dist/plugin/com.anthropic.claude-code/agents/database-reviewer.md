@@ -64,7 +64,7 @@ Suggestions: ...
 
 ## Closing — Artifact Output
 
-Category: `reviews/`. Verdict shape: PASS/WARNING/FAIL. Path, frontmatter, retention, and degradation: [`docs/contracts/artifact-contract.md`](../docs/contracts/artifact-contract.md) §Reviewer-family extension and §Degradation.
+Category: `reviews/`. Verdict shape: PASS/WARNING/FAIL. Path, frontmatter, retention, and degradation: `${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/docs/contracts/artifact-contract.md` §Reviewer-family extension and §Degradation.
 
 ## References
 

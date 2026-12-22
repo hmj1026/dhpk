@@ -260,15 +260,15 @@
       "id": "codex-supporting-agent-traps-_common-trap-sheet-loader-md",
       "source": "codex/supporting/agent-traps/_common/trap-sheet-loader.md",
       "canonical_source": "agent-traps/_common/trap-sheet-loader.md",
-      "canonical_digest": "6c3dbcd9e46d607fa5c8bee8f655fe249a7d614969c372190286d05b1d2e44ad",
-      "projection_digest": "b7df6f2e5c06b267ede3e9fb91fb36154915025b457bd265aef8a37ed8196dc9",
+      "canonical_digest": "ad8268fb656800f19601a01741d2c73eb98b644d3e9a6c71da9b04a29476423f",
+      "projection_digest": "83ffa1cf5753ca2a0b3ece0e6d33dc132dc166dc241c5e9d44f6695c921d1bf9",
       "destination": "dhpk/agent-traps/_common/trap-sheet-loader.md"
     },
     {
       "id": "codex-supporting-agent-traps-architect-yii-md",
       "source": "codex/supporting/agent-traps/architect/yii.md",
       "canonical_source": "agent-traps/architect/yii.md",
-      "canonical_digest": "afe65328721e1e3b4338008cdf35f8fb2bc52f18e66e43bb62b48486fb1c9ead",
+      "canonical_digest": "7ec91c6dd916296e17426fa5161f7426d1e8a05b63a1490188db2c49c60c68a5",
       "projection_digest": "5fdde7b8f51393f77f3efa122083dadea8f47344b679f8e041bdf84a7286b3e9",
       "destination": "dhpk/agent-traps/architect/yii.md"
     },
@@ -276,7 +276,7 @@
       "id": "codex-supporting-agent-traps-code-reviewer-php-md",
       "source": "codex/supporting/agent-traps/code-reviewer/php.md",
       "canonical_source": "agent-traps/code-reviewer/php.md",
-      "canonical_digest": "e7f50e599c2ae8083c3f6b7a0f6ee9f1b717f9123e43c4b256587180c4bdc0f3",
+      "canonical_digest": "be888cd1209d7ec67f0a0f0d4b28c761c2a52d0f414292f2e3a2c009fe280904",
       "projection_digest": "69b1187691574f97351feb9672369c1785263f76eb6d2c66d8746a507897df64",
       "destination": "dhpk/agent-traps/code-reviewer/php.md"
     },
@@ -284,7 +284,7 @@
       "id": "codex-supporting-agent-traps-code-reviewer-yii-md",
       "source": "codex/supporting/agent-traps/code-reviewer/yii.md",
       "canonical_source": "agent-traps/code-reviewer/yii.md",
-      "canonical_digest": "48022ff5b82d3223914f584f78fa3cbc63b37863fa7f8c264b72df7555afcbcb",
+      "canonical_digest": "3e42d2c8724f62e7ce267be54adb9ce354f9661a41de55519ebde6bf8dc0e1dd",
       "projection_digest": "716d08eb5a1de5f14e2e07aa99926bb96ccce40c2e4d99a3af38fa84b65b1dc5",
       "destination": "dhpk/agent-traps/code-reviewer/yii.md"
     },
@@ -302,7 +302,7 @@
       "id": "codex-supporting-agent-traps-database-reviewer-yii-md",
       "source": "codex/supporting/agent-traps/database-reviewer/yii.md",
       "canonical_source": "agent-traps/database-reviewer/yii.md",
-      "canonical_digest": "e4aca00aa95ef94765355de78a8d3d078014b900b254c9b3bebc3c00d792d61e",
+      "canonical_digest": "c03328fd8e67b59e2ed4b2233dd5c456684675679fa9de1c9692693a18b68ed0",
       "projection_digest": "900c1aa6b52774d252eb43f48b9c0f6ddbbc540e5ed428411d553c73dc422eda",
       "destination": "dhpk/agent-traps/database-reviewer/yii.md"
     },
@@ -320,7 +320,7 @@
       "id": "codex-supporting-agent-traps-security-reviewer-yii-md",
       "source": "codex/supporting/agent-traps/security-reviewer/yii.md",
       "canonical_source": "agent-traps/security-reviewer/yii.md",
-      "canonical_digest": "5793665e439c05f34fff16661330a94cda00db39ce93db6b8741b5e5f4a94a0b",
+      "canonical_digest": "3533e0dfe913a660e2f1ed86845b2b58fd6306d858921f220769c7530222a01a",
       "projection_digest": "982b29eb7a531a52de77da45ffc34d0087b5375546c6593a64a2043a5b68ade8",
       "destination": "dhpk/agent-traps/security-reviewer/yii.md"
     },
@@ -328,7 +328,7 @@
       "id": "codex-supporting-agent-traps-tdd-guide-php-md",
       "source": "codex/supporting/agent-traps/tdd-guide/php.md",
       "canonical_source": "agent-traps/tdd-guide/php.md",
-      "canonical_digest": "c14d5707c98b4c52505f4374f9d3f44853dfad754c63c52978258c3deca4b81f",
+      "canonical_digest": "a168eb4d7688b07ef8d1322bb89f5af5044f9ab32ec6563653eb326eed972d9d",
       "projection_digest": "e78db9cf565c350f93693af7c231b126856980167ba5bc61452a619803995a45",
       "destination": "dhpk/agent-traps/tdd-guide/php.md"
     },
@@ -354,7 +354,7 @@
       "id": "codex-supporting-agent-traps-migration-reviewer-yii-md",
       "source": "codex/supporting/agent-traps/migration-reviewer/yii.md",
       "canonical_source": "agent-traps/migration-reviewer/yii.md",
-      "canonical_digest": "82dbbeb242a170a0ce00a05ea92a268e20d3379400dfa804e3bbd31d93043c5d",
+      "canonical_digest": "15b901924199d26d94b649a15a4ee6720dede1d129a69d374babd9a58bc5f491",
       "projection_digest": "f901e666ff18711a06155dd35b487296d15c1c0b424d83c9398469173e66f1d2",
       "destination": "dhpk/agent-traps/migration-reviewer/yii.md"
     },
@@ -362,7 +362,7 @@
       "id": "codex-supporting-contracts-artifact-contract-md",
       "source": "codex/supporting/contracts/artifact-contract.md",
       "canonical_source": "docs/contracts/artifact-contract.md",
-      "canonical_digest": "6a5ada394091da9780e1f83691ffeaa0de64773795b2e7361cfc9450e4cb2715",
+      "canonical_digest": "b883f94c7f5d229e86f63fcd2f21ac62f73c578dc4d27a8ecd78fd69b0254e30",
       "projection_digest": "03890c7948b7c29051ebe3a75b96675850f726d37fba148626eb3ec31993129b",
       "destination": "dhpk/contracts/artifact-contract.md"
     },

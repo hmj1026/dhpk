@@ -22,16 +22,18 @@ effort: medium
 # Frontend reviewer
 
 Final gate for frontend-tier JS/TS source + template-embedded `<script>`
-edits. Loads the following on demand:
+edits. Loads the following on demand. They are files of the `dhpk-stacks`
+plugin; find and skip them per
+`${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/agent-traps/_common/trap-sheet-loader.md`:
 
-- `modules/js/references/static-checks.md` — toolchain + tier index.
-- `modules/js/references/frontend-review-patterns.md` — JS-module-specific
+- `dhpk-stacks:modules/js/references/static-checks.md` — toolchain + tier index.
+- `dhpk-stacks:modules/js/references/frontend-review-patterns.md` — JS-module-specific
   detection grep templates plus scope, specificity, layout and re-position
   procedures (loaded automatically when the `js` module is active).
-- skill `js-lint-config` — ESLint flat-config tier model, AST selectors,
-  legacy-globals three-list sync.
-- skill `js-static-check-strategy` — per-leaf `// @ts-check` rollout,
-  tsconfig exclude strategy, leaf classification.
+- `dhpk-stacks:skills/js-static-checks/references/setup.md` — ESLint
+  flat-config tier model, AST selectors, legacy-globals three-list sync.
+- `dhpk-stacks:skills/js-static-checks/references/rollout.md` — per-leaf
+  `// @ts-check` rollout, tsconfig exclude strategy, leaf classification.
 
 > Use `cx overview <frontend-root>/<leaf>.js` to map a leaf's structure;
 > use `grep` for spot-checks against tier rules and whitelists. Do not bulk
@@ -43,7 +45,7 @@ edits. Loads the following on demand:
    rules in `${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/rules/execution-policy.md`. Back-stop/full-review fallback restricts to
    `<frontend-root>/<view-template-roots>/`.
 2. Walk each leaf through the priority tiers below.
-3. Close out: emit the review artifact (per `docs/contracts/artifact-contract.md` §Degradation — inline if `.claude/artifacts/` or a write mechanism is unavailable).
+3. Close out: emit the review artifact (per `${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/docs/contracts/artifact-contract.md` §Degradation — inline if `.claude/artifacts/` or a write mechanism is unavailable).
 
 ## Priority tiers
 
@@ -98,7 +100,7 @@ Apply the row as written if evidence is absent, the rule ID or file is missing o
 - DB / SQL — handled by database-reviewer.
 - Vendored libraries / `*.min.js` / files in the project's documented
   Global ignores.
-- Any file classified by `modules/js/hooks/_lib/js-tier-detect.sh` as
+- Any file classified by `dhpk-stacks:modules/js/hooks/_lib/js-tier-detect.sh` as
   `vendor` or `non-js`.
 
 ## Delegate
@@ -146,4 +148,4 @@ Examples:
 
 ## Closing — Artifact Output
 
-Category: `reviews/`, scope holds `<frontend-root>/foo.js` style paths. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: [`docs/contracts/artifact-contract.md`](../docs/contracts/artifact-contract.md) §Reviewer-family extension and §Degradation.
+Category: `reviews/`, scope holds `<frontend-root>/foo.js` style paths. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: `${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/docs/contracts/artifact-contract.md` §Reviewer-family extension and §Degradation.

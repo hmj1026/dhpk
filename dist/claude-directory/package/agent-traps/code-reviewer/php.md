@@ -1,7 +1,7 @@
 # code-reviewer — PHP traps
 
 Language floor and banned-syntax tables live at
-`modules/php-5.6/references/coding-style.md`. Apply them at the project's
+`dhpk-stacks:modules/php-5.6/references/coding-style.md`. Apply them at the project's
 `composer.json` `require.php` floor. Do not restate those tables here.
 
 ## LSP exceptions (do not flag)

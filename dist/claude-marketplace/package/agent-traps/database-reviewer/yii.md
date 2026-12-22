@@ -2,12 +2,12 @@
 
 For the database-reviewer agent on Yii 1.1 / MySQL. Neighboring agents: security-reviewer (bind params), performance-analyzer (query count), tdd-guide (DAO vs AR asserts).
 
-SQL shape: `bindParam` and `addInCondition`. IN-clause pointer: `modules/yii-1.1/references/patterns.md`. Framework: `modules/yii-1.1/references/framework.md`. Coding style: `modules/php-5.6/references/coding-style.md`.
+SQL shape: `bindParam` and `addInCondition`. IN-clause pointer: `dhpk-stacks:modules/yii-1.1/references/patterns.md`. Framework: `dhpk-stacks:modules/yii-1.1/references/framework.md`. Coding style: `dhpk-stacks:modules/php-5.6/references/coding-style.md`.
 
 | Trigger | Action | Non-apply |
 |---|---|---|
 | SQL built with string concat / interpolation | `Yii::app()->db->createCommand($sql)->bindParam(':id', $id, PDO::PARAM_INT)->queryAll()` or `Model::model()->findAll('id = :id', [':id' => $id])` | — |
-| IN / NOT IN with interpolated values | `CDbCriteria::addInCondition()` / `addNotInCondition()` — `modules/yii-1.1/references/patterns.md` | — |
+| IN / NOT IN with interpolated values | `CDbCriteria::addInCondition()` / `addNotInCondition()` — `dhpk-stacks:modules/yii-1.1/references/patterns.md` | — |
 | AR relation accessed inside a loop (N+1) | eager-load with `Model::model()->with('relation')->findAll($criteria)` | fixed small cardinality |
 | ORDER BY field from user input | whitelist the column | — |
 | LIMIT/OFFSET from request | cast to `(int)` before SQL | — |

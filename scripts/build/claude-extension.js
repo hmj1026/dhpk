@@ -17,7 +17,7 @@ const HOOKS_SOURCE = 'hooks/hooks.json';
 const HOOKS = `${EXTENSION}/hooks.json`;
 const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}';
 // Runtime directories that move under the extension.
-const NESTED_DIRECTORIES = ['agent-traps', 'agents', 'hooks', 'manifests', 'rules', 'scripts', 'templates'];
+const NESTED_DIRECTORIES = ['agent-traps', 'agents', 'docs', 'hooks', 'manifests', 'rules', 'scripts', 'templates'];
 // Referenced directories that keep their package-root location (core skills).
 const ROOT_DIRECTORIES = ['skills'];
 // Root files of the runtime map that belong to the core package, not the extension.
@@ -86,9 +86,46 @@ function staleReferences(files) {
   return stale;
 }
 
-function assertRelocated(files) {
+// Documents that agent text names: a repository-relative docs/ path, which no
+// consumer project resolves, or a plugin-root path under the extension.
+const REPOSITORY_DOCUMENT = /(?<![\w./}>~-])(?:\.{0,2}\/)*docs\/[\w./-]+\.md\b/g;
+const PACKAGED_DOCUMENT = /\$\{CLAUDE_PLUGIN_ROOT\}"?\/(com\.anthropic\.claude-code\/[\w./-]+\.md)\b/g;
+
+// A stack module or skill path. dhpk-stacks ships the modules and the stack
+// skills; text that names one marks it with the dhpk-stacks: prefix.
+const STACK_PATH = /(?<![\w./:}>~-])(?:\.{1,2}\/)*(modules|skills)\/([\w.*-]+)\/[\w./*-]*/g;
+const PACKAGED_SKILL_FILE = /\$\{CLAUDE_PLUGIN_ROOT\}"?\/(skills\/[\w./-]+\.\w+)/g;
+const AGENT_TEXT = [`${EXTENSION}/agents/`, `${EXTENSION}/agent-traps/`];
+
+function missingAgentDocuments(files, skillFiles = []) {
+  const missing = [];
+  const shippedSkillFiles = new Set(skillFiles);
+  const shippedSkills = new Set(skillFiles.map((file) => file.split('/')[1]));
+  for (const [file, entry] of files) {
+    // The index is not a registered agent.
+    if (!AGENT_TEXT.some((prefix) => file.startsWith(prefix)) || !file.endsWith('.md') || path.posix.basename(file) === 'INDEX.md') continue;
+    const text = Buffer.from(entry.content).toString('utf8');
+    for (const [match] of text.matchAll(REPOSITORY_DOCUMENT)) missing.push(`${file}: repository path ${match}`);
+    for (const [match, target] of text.matchAll(PACKAGED_DOCUMENT)) {
+      if (!files.has(target)) missing.push(`${file}: missing document ${match}`);
+    }
+    for (const [match, kind, id] of text.matchAll(STACK_PATH)) {
+      if (kind === 'modules' || !shippedSkills.has(id)) missing.push(`${file}: unmarked dhpk-stacks path ${match}`);
+    }
+    for (const [match, target] of text.matchAll(PACKAGED_SKILL_FILE)) {
+      if (!shippedSkillFiles.has(target)) missing.push(`${file}: missing skill file ${match}`);
+    }
+  }
+  return missing;
+}
+
+function assertRelocated(files, skillFiles) {
   const stale = staleReferences(files);
   if (stale.length > 0) throw new Error(`Claude extension keeps ${PLUGIN_ROOT} references to the old layout:\n${stale.join('\n')}`);
+  const missing = missingAgentDocuments(files, skillFiles);
+  if (missing.length > 0) {
+    throw new Error(`Claude agents reference documents the package does not contain (ship the document and use ${PLUGIN_ROOT}/docs/..., or write dhpk-stacks:<path> for a file of that plugin):\n${missing.join('\n')}`);
+  }
 }
 
 function claudeManifest(runtime, files) {
@@ -109,9 +146,9 @@ function claudeManifest(runtime, files) {
 function buildClaudeExtension({ root, version }) {
   const runtime = buildCanonicalRuntimeMap(fs.realpathSync(root), { version });
   const files = relocate(runtime);
-  assertRelocated(files);
+  assertRelocated(files, [...runtime.keys()].filter((file) => file.startsWith('skills/')));
   files.set(MANIFEST, { content: claudeManifest(runtime, files), mode: 0o644 });
   return new Map([...files].sort(([left], [right]) => (left < right ? -1 : (left > right ? 1 : 0))));
 }
 
-module.exports = { EXTENSION, buildClaudeExtension, staleReferences };
+module.exports = { EXTENSION, buildClaudeExtension, missingAgentDocuments, staleReferences };

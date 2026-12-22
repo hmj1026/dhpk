@@ -7,6 +7,7 @@
 const { findInternalPathReferences } = require('./public-plugin-paths');
 const { unquote } = require('./agent-frontmatter');
 const { checkDirectoryPluginReport, DIRECTORY_FILE_LIMIT, FILE_BUDGET_REMEDY } = require('./directory-plugin-conformance');
+const { RUNTIME_EXCEPTIONS } = require('./directory-plugin-runtime');
 
 const MANIFEST_PATHS = Object.freeze(['plugin.json', '.codex-plugin/plugin.json']);
 const CLAUDE_VALIDATE_TIMEOUT_MS = 120000;
@@ -146,8 +147,6 @@ function checkPublicPlugin(files, { version } = {}) {
 const DIRECTORY_MANIFEST = '.claude-plugin/plugin.json';
 const DIRECTORY_MIN_README_WORDS = 40;
 const DIRECTORY_FORBIDDEN_PREFIXES = Object.freeze(['docs/', '.github/', 'scripts/ci/', 'scripts/release/']);
-// Shared library that runtime scripts require, so it ships although it sits under scripts/ci/.
-const DIRECTORY_RUNTIME_LIBRARY = 'scripts/ci/_lib/';
 // Claude holds a package over 512 files, or with a non-image file over 256 KiB, for manual review.
 const DIRECTORY_MAX_FILE_BYTES = 256 * 1024;
 const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|svg|ico|bmp)$/i;
@@ -194,7 +193,7 @@ function checkDirectoryPlugin(files, { version } = {}) {
   const errors = sizeErrors(files);
 
   for (const file of files.keys()) {
-    if (file.startsWith(DIRECTORY_RUNTIME_LIBRARY)) continue;
+    if (RUNTIME_EXCEPTIONS.some((prefix) => file.startsWith(prefix))) continue;
     if (DIRECTORY_FORBIDDEN_PREFIXES.some((prefix) => file.startsWith(prefix))) {
       errors.push(`Directory Plugin must not contain non-runtime file: ${file}`);
     }

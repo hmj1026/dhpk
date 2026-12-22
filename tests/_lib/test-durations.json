@@ -111,6 +111,7 @@
   "dhpk-install-consumer-verify.test.js": 19.1,
   "dhpk-install-lifecycle.test.js": 12.1,
   "dhpk-install-probe-cache.test.js": 2.4,
+  "dhpk-install-skill-remediation.test.js": 3,
   "dhpk-install-probe-replay.test.js": 4,
   "dhpk-install-status-agy-legacy-cursor-cache.test.js": 3.6,
   "dhpk-install-status-agy-on-demand.test.js": 0.4,

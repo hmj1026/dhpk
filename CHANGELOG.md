@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## 0.103.3 — 2026-12-22 — Install commands and previews keep the recorded setup, and agents reference only files they can reach
+
+- **fix(agents)** — `docs-lookup` can use Context7 from the claude.ai connector and the Claude Code plugin, not only from an MCP server named `context7` (#2388).
+- **fix(install)** — The update commands printed for `STALE_RECEIPT` and `SURFACE_STALE` keep `--mode copy` for a copy install, so following them no longer converts it to symlinks, and a `codex-sync` or uninstall dry run now reports a changed skill link as `BLOCKED` like the real run (#2385).
+- **fix(agents)** — Agents and trap sheets mark files of the `dhpk-stacks` plugin as `dhpk-stacks:<path>` and say how to find or skip them, instead of naming paths that a consumer project does not have (#2391).
+- **fix(install)** — `update --reset` keeps the recorded copy mode and added skills of `codex-sync` and `cursor`, its dry run and the `uninstall` dry run report only what blocks the real run, and the duplicate Codex plugin command keeps `--mode copy` (#2389).
+- **fix(plugin)** — The Claude Code plugin ships `docs/contracts/artifact-contract.md`, and its agents reference it through the plugin root, so report path, frontmatter and degradation rules resolve in consumer projects (#2387).
+- **fix(install)** — The update commands printed for `STALE_RECEIPT` and `SURFACE_STALE` repeat the requested and installed `--skill` overlays, so following them no longer removes a skill (#2383).
+- **fix(install)** — `update --dry-run` shows pending Codex and Cursor changes as `PLANNED` and an up-to-date surface as `CURRENT`, and blocks only when the real update would (#2382).
+
 ## 0.103.2 — 2026-12-22 — Codex plugin probes no longer wait for the remote catalog
 
 - **fix(install)** — Codex plugin probes list only the `dhpk` marketplace, so status, verify and codex-sync no longer time out while Codex downloads its remote plugin catalog (#2379).

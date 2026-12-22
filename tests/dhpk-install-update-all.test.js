@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
-const { writeJson } = require('./_lib/claude-status-fixtures');
+const { textListing, writeJson } = require('./_lib/claude-status-fixtures');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
 const {
@@ -138,6 +139,148 @@ test('update --all dry-run reports the source version as the planned target', ()
   assert.strictEqual(row.result, 'PLANNED');
   assert.strictEqual(row.oldVersion, '0.0.1');
   assert.strictEqual(row.newVersion, SOURCE_VERSION);
+});
+
+function editCodexReceipt(env, change) {
+  const file = path.join(env.project, '.codex', '.dhpk-installed.json');
+  const receipt = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, `${JSON.stringify({ ...receipt, ...change }, null, 2)}\n`);
+}
+
+function syncRow(report) {
+  const row = report.rows.find((item) => item.surface === 'codex-sync');
+  assert.ok(row, JSON.stringify(report.rows));
+  return row;
+}
+
+test('update --all dry-run plans a pending project-sync update that --yes then applies', () => {
+  const env = setup('pending-sync');
+  installCodexSync(env);
+  editCodexReceipt(env, { plugin_version: '0.0.1' });
+  const before = snapshotFixture(env);
+
+  const preview = updateAll(env);
+
+  assert.deepStrictEqual(snapshotFixture(env), before);
+  assert.strictEqual(preview.exitCode, 0, JSON.stringify(preview.rows));
+  const { reason, ...planned } = syncRow(preview);
+  assert.deepStrictEqual(planned, {
+    surface: 'codex-sync', oldVersion: '0.0.1', newVersion: SOURCE_VERSION,
+    result: 'PLANNED', reasonCode: null, action: `Update to ${SOURCE_VERSION}`,
+  });
+  assert.strictEqual(syncRow(updateAll(env, { mode: '--yes' })).result, 'UPDATED');
+});
+
+test('update --all dry-run reports an up-to-date surface as current', () => {
+  const env = setup('current-rows');
+  installCodexSync(env);
+  installAgy(env);
+
+  const report = updateAll(env);
+
+  assert.strictEqual(syncRow(report).result, 'CURRENT');
+  assert.strictEqual(syncRow(report).newVersion, SOURCE_VERSION);
+  assert.match(syncRow(report).action, /^No action \(already current\)$/);
+});
+
+test('update --all dry-run blocks a project-sync update that needs --migrate, as --yes does', () => {
+  const env = setup('needs-migrate');
+  installCodexSync(env);
+  editCodexReceipt(env, { selectionFingerprint: 'changed' });
+
+  const preview = updateAll(env);
+
+  assert.strictEqual(preview.exitCode, 2);
+  assert.strictEqual(syncRow(preview).result, 'BLOCKED');
+  assert.strictEqual(syncRow(preview).reasonCode, 'STALE_RECEIPT');
+  assert.strictEqual(syncRow(updateAll(env, { mode: '--yes' })).reasonCode, 'STALE_RECEIPT');
+});
+
+test('update --all dry-run checks the Cursor skill links that --yes checks', () => {
+  const cases = [
+    { label: 'missing', change: () => {}, preview: ['PLANNED', null], applied: ['UPDATED', null] },
+    { label: 'replaced', change: (link) => fs.mkdirSync(link), preview: ['BLOCKED', 'MANAGED_CONTENT_CHANGED'], applied: ['BLOCKED', 'MANAGED_CONTENT_CHANGED'] },
+    { label: 'retargeted', change: (link, env) => fs.symlinkSync(env.home, link), preview: ['BLOCKED', 'MANAGED_CONTENT_CHANGED'], applied: ['BLOCKED', 'MANAGED_CONTENT_CHANGED'] },
+  ];
+  for (const item of cases) {
+    const env = setup(`cursor-link-${item.label}`);
+    assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+    const outcome = (mode) => {
+      const row = updateAll(env, { mode }).rows.find(({ surface }) => surface === 'cursor');
+      return [row.result, row.reasonCode];
+    };
+    assert.deepStrictEqual(outcome('--dry-run'), ['CURRENT', null], item.label);
+    const link = path.join(env.project, '.cursor', 'skills', 'change-verdict');
+    assert.ok(fs.lstatSync(link).isSymbolicLink());
+    fs.unlinkSync(link);
+    item.change(link, env);
+    assert.deepStrictEqual(outcome('--dry-run'), item.preview, item.label);
+    assert.deepStrictEqual(outcome('--yes'), item.applied, item.label);
+  }
+});
+
+test('a replaced Cursor link blocks codex-sync and uninstall in the dry run and the real run', () => {
+  const env = setup('cross-host-link');
+  installCodexSync(env);
+  assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+  const link = path.join(env.project, '.cursor', 'skills', 'change-verdict');
+  fs.unlinkSync(link);
+  fs.mkdirSync(link);
+
+  for (const mode of ['--dry-run', '--yes']) {
+    const row = syncRow(updateAll(env, { mode }));
+    assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'MANAGED_CONTENT_CHANGED'], mode);
+    assert.strictEqual(runLifecycle(env, ['cursor', 'uninstall', mode]).exitCode, 2, mode);
+  }
+});
+
+test('a single-surface update --dry-run predicts the outcome of the real update', () => {
+  const env = setup('single-dry-run');
+  installCodexSync(env);
+  const update = ['codex-sync', 'update', '--skill', 'merge-prep', '--dry-run'];
+
+  editCodexReceipt(env, { plugin_version: '0.0.1' });
+  const pending = runLifecycle(env, update);
+  assert.strictEqual(pending.exitCode, 0, JSON.stringify(pending.diagnostics));
+  assert.strictEqual(pending.verdict, 'NOT_RUN');
+  assert.deepStrictEqual(pending.reasonCodes, ['RECONCILIATION_PENDING']);
+  assert.ok(!pending.installer.stdout.join('\n').includes('--migrate'), pending.installer.stdout.join('\n'));
+
+  editCodexReceipt(env, { selectionFingerprint: 'changed' });
+  const stale = runLifecycle(env, update);
+  assert.strictEqual(stale.exitCode, 2);
+  assert.deepStrictEqual(stale.reasonCodes, ['STALE_RECEIPT']);
+  assert.match(stale.remediation[0].command, /^dhpk-install codex-sync update --migrate --mode copy --skill merge-prep /);
+  assert.deepStrictEqual(stale.remediation, runLifecycle(env, ['codex-sync', 'update', '--skill', 'merge-prep', '--yes']).remediation);
+  assert.match(stale.installer.stdout.join('\n'), /re-run with --migrate --update \(repeat each --skill to keep it\)/);
+
+  const migrate = runLifecycle(env, [...update, '--migrate']);
+  assert.strictEqual(migrate.exitCode, 0, JSON.stringify(migrate.diagnostics));
+  assert.strictEqual(migrate.verdict, 'NOT_RUN');
+});
+
+test('update --all dry-run reports a current Claude plugin as current only when its CLI is available', () => {
+  const env = setup('claude-current');
+  const installPath = path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', 'dhpk', SOURCE_VERSION);
+  writeJson(path.join(installPath, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: SOURCE_VERSION });
+  writeJson(path.join(env.home, '.claude', 'plugins', 'installed_plugins.json'), {
+    version: 2, plugins: { 'dhpk@dhpk': [{ scope: 'user', version: SOURCE_VERSION, installPath }] },
+  });
+  const claudeRow = () => updateAll(env).rows.find((item) => item.surface === 'claude');
+
+  assert.strictEqual(claudeRow().result, 'UNAVAILABLE', JSON.stringify(claudeRow()));
+
+  const listing = { id: 'dhpk@dhpk', version: SOURCE_VERSION, scope: 'user', enabled: true, installPath };
+  fs.writeFileSync(path.join(env.binDir, 'claude'), [
+    '#!/bin/sh',
+    'case "$*" in',
+    `  "plugin list --json") printf '%s' '${JSON.stringify([listing])}' ;;`,
+    `  "plugin list") printf '%s' '${textListing([listing])}' ;;`,
+    'esac',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  env.path = `${env.binDir}${path.delimiter}${NODE_BASH_ONLY_PATH}`;
+  assert.strictEqual(claudeRow().result, 'CURRENT', JSON.stringify(updateAll(env).status.surfaces.claude.diagnostics));
 });
 
 test('update --all dry-run uses a dash when the source version is unknown', () => {

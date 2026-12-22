@@ -96,9 +96,19 @@ function transitionUpgradeCommand({ surface, projectRoot, copy = false } = {}) {
   return `(cd ${shellWord(projectRoot)} && ${script} ${flags.join(' ')})`;
 }
 
+function skillFlags(skillIds) {
+  return (skillIds || []).map((id) => ` --skill ${shellWord(id)}`).join('');
+}
+
+// Said next to a printed command that carries skillFlags.
+function skillOmissionNote(skillIds) {
+  return (skillIds || []).length > 0 ? ' Omit a --skill value only to remove that skill.' : '';
+}
+
 // The current dhpk-install update that gets past STALE_RECEIPT. `--mode copy`
-// is a fixed flag, never a receipt field.
-function staleReceiptCommand({ surface, projectRoot, copy = false } = {}) {
+// is a fixed flag, never a receipt field. Without its `--skill` flags the
+// command would remove an installed overlay (#2383).
+function staleReceiptCommand({ surface, projectRoot, copy = false, skillIds = [] } = {}) {
   if (surface !== 'codex-sync' && surface !== 'cursor') {
     const error = new Error('stale-receipt remediation requires surface codex-sync or cursor');
     error.code = 'UNSUPPORTED_SURFACE';
@@ -110,19 +120,22 @@ function staleReceiptCommand({ surface, projectRoot, copy = false } = {}) {
     throw error;
   }
   const mode = copy === true ? ' --mode copy' : '';
-  return `dhpk-install ${surface} update --migrate${mode} --project-root ${shellWord(projectRoot)}`;
+  return `dhpk-install ${surface} update --migrate${mode}${skillFlags(skillIds)} --project-root ${shellWord(projectRoot)}`;
 }
 
 function staleReceiptRemediation(options) {
   return [remediation('update',
-    'Re-run this update with --migrate before changing this projection.',
+    `Re-run this update with --migrate before changing this projection.${skillOmissionNote(options.skillIds)}`,
     { command: staleReceiptCommand(options) })];
 }
 
-function staleReceiptBoundary({ surface, projectRoot, copy = false, affectedPath = null } = {}) {
+/**
+ * @param {{ surface?: string, projectRoot?: string, copy?: boolean, affectedPath?: string|null, skillIds?: string[] }} [options]
+ */
+function staleReceiptBoundary({ surface, projectRoot, copy = false, affectedPath = null, skillIds = [] } = {}) {
   let entries;
   try {
-    entries = staleReceiptRemediation({ surface, projectRoot, copy });
+    entries = staleReceiptRemediation({ surface, projectRoot, copy, skillIds });
   } catch {
     entries = manualRemediation('Re-run this update with --migrate before changing this projection.');
   }
@@ -198,7 +211,7 @@ function managedContentBoundary(error) {
 
 // Preview-only three-step remediation when native Codex plugin dhpk@dhpk is
 // enabled alongside a project-local codex-sync install (#1868).
-function codexNativeDuplicateRemediation({ projectRoot }) {
+function codexNativeDuplicateRemediation({ projectRoot, copy = false }) {
   if (!projectRoot) throw new Error('projectRoot is required for codexNativeDuplicateRemediation');
   return [
     remediation('manual-inspection',
@@ -208,7 +221,7 @@ function codexNativeDuplicateRemediation({ projectRoot }) {
       'Start a new Codex session so the host drops the removed native plugin from active session state. See docs/platform-installation.md#check-for-duplicate-codex-discovery.'),
     remediation('update',
       'Re-run project-local codex-sync migration for this project.',
-      { command: `dhpk-install codex-sync update --migrate --yes --project-root ${shellWord(projectRoot)}` }),
+      { command: `dhpk-install codex-sync update --migrate${copy ? ' --mode copy' : ''} --yes --project-root ${shellWord(projectRoot)}` }),
   ];
 }
 
@@ -228,6 +241,8 @@ module.exports = {
   blockedEnvelope,
   versionBoundaryRemediation,
   transitionUpgradeCommand,
+  skillFlags,
+  skillOmissionNote,
   staleReceiptCommand,
   staleReceiptBoundary,
   transitionRecoverRemediation,

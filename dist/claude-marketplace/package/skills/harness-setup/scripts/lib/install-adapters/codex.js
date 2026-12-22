@@ -106,7 +106,7 @@ const PROVIDER_RECEIPT_PATH_LIMIT = 64;
 const PROVIDER_RECEIPT_VERSION_LIMIT = 128;
 const ENTRY_LEGACY_MARKER = 'legacy';
 const DEPENDENCY_GATED_KINDS = Object.freeze(['commands', 'agents']);
-const SKILL_REF_RE = /skills\/([A-Za-z0-9._-]+)\//g;
+const SKILL_REF_RE = /(?<!dhpk-stacks:)skills\/([A-Za-z0-9._-]+)\//g;
 const HEX64 = /^[0-9a-fA-F]{64}$/;
 
 // Python truthiness: None, False, 0, '', and empty containers are false.
@@ -211,10 +211,10 @@ function createInstaller(env, io = {}) {
     surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: copy === true,
     uninstallCommand: lifecycleCommand('uninstall'),
   });
-  const reportStaleReceipt = () => {
+  const reportStaleReceipt = (skillIds, copy) => {
     outcomeBoundary = planBoundary.staleReceiptBoundary({
-      surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: MODE === 'copy',
-      affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null,
+      surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy,
+      affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null, skillIds,
     });
   };
   const reportManagedContentFailure = (error) => {
@@ -2295,8 +2295,7 @@ function createInstaller(env, io = {}) {
     else state = 'current';
     let nextAction = null;
     if (collisions.length) nextAction = 'review collision evidence, then re-run with --update --adopt=<reported-relative-path>@<destination-fingerprint>@<source-fingerprint>';
-    else if (pyTruthy(classification.requires_migration)) nextAction = 're-run with --migrate --update';
-    else if (state !== 'current') nextAction = 're-run with --update (and --migrate when the receipt is legacy)';
+    else if (state !== 'current') nextAction = `re-run with ${MIGRATE || classification.requires_structural_migration ? '--migrate --update (repeat each --skill to keep it)' : '--update'}`;
     const get = (key) => (isDict(receipt) && Object.prototype.hasOwnProperty.call(receipt, key) ? receipt[key] : null);
     const report = {
       schema_version: SCHEMA_VERSION,
@@ -3235,7 +3234,7 @@ function createInstaller(env, io = {}) {
           ...blockedReport,
           ...planBoundary.envelope('BLOCKED', {
             reasonCode: 'CODEX_NATIVE_PLUGIN_ENABLED',
-            remediation: planBoundary.codexNativeDuplicateRemediation({ projectRoot: PROJECT_ROOT }),
+            remediation: planBoundary.codexNativeDuplicateRemediation({ projectRoot: PROJECT_ROOT, copy: manifestCopy() }),
           }),
       });
       if (!JSON_OUTPUT) {

@@ -20,6 +20,7 @@
 const path = require('node:path');
 const planBoundary = require('./plan-boundary-envelope');
 const { CODEX_PLUGIN_LIST_COMMAND } = require('./host-observation');
+const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 
 const PLATFORM_DOC = 'docs/platform-installation.md';
 const BASIC_OPS_DOC = 'docs/basic-operations.md';
@@ -189,9 +190,10 @@ function staleSurface(diag, ctx) {
   const syncHosts = ['codex-sync', 'cursor'];
   if (syncHosts.includes(ctx.surfaceName)) {
     const migrate = ctx.plan?.requires_structural_migration === true ? ' --migrate' : '';
+    const mode = ctx.surface?.scopes?.project?.mode === 'copy' ? ' --mode copy' : '';
     return [planBoundary.remediation('update',
-      'Apply the project update for this host; preview it first with `plan`. Status never writes.',
-      { command: `dhpk-install ${ctx.surfaceName} update${migrate} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
+      `Apply the project update for this host; preview it first with \`plan\`. Status never writes.${planBoundary.skillOmissionNote(ctx.skillIds)}`,
+      { command: `dhpk-install ${ctx.surfaceName} update${migrate}${mode}${planBoundary.skillFlags(ctx.skillIds)} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
   }
   if (ctx.surfaceName === 'agy-plugin') {
     return agyStaleSurface(diag, ctx);
@@ -236,7 +238,12 @@ function duplicateDiscovery(diag, ctx) {
   // The Claude duplicate path already attaches class-specific entries (#1608).
   if (ctx.surfaceName === 'claude' && ctx.surface.remediation.length > 0) return [];
   if (ctx.surfaceName === 'codex-native' || diag.surface === 'codex-native') {
-    return planBoundary.codexNativeDuplicateRemediation({ projectRoot: ctx.projectRoot });
+    return planBoundary.codexNativeDuplicateRemediation({
+      projectRoot: ctx.projectRoot,
+      copy: inspectProjectSyncReceipts({
+        projectRoot: ctx.projectRoot, host: 'codex', hostDir: '.codex', surface: 'codex-sync', profiles: null,
+      }).mode === 'copy',
+    });
   }
   const host = ctx.surfaceName === 'claude' ? 'claude' : 'codex';
   const section = host === 'claude' ? DOC_SECTIONS.duplicates : DOC_SECTIONS.codexDuplicates;
@@ -318,8 +325,8 @@ function needsRemediation(diag) {
   return diag.severity === 'drift' || diag.severity === 'blocked';
 }
 
-function completeSurfaceRemediation(report, { projectRoot, root, plan = null }) {
-  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan };
+function completeSurfaceRemediation(report, { projectRoot, root, plan = null, skillIds = [] }) {
+  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan, skillIds };
   const generated = [];
   const diagnostics = (report.diagnostics || []).map((diag) => {
     if (!needsRemediation(diag) || (diag.remediation || []).length > 0) return diag;

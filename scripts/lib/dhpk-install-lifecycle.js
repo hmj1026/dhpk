@@ -13,13 +13,14 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
+const { previewOutcome } = require('./dhpk-install-preview');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
   surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand,
 } = require('./dhpk-install-status-remediation');
-const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
+const { inspectProjectSyncReceipts, installableOverlays } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
 
@@ -692,7 +693,7 @@ function projectSyncResult(request, host, selectionConfig) {
     ? inspectClaudeSkillsDirectoryAlias({ projectRoot, env, root })
     : null;
   const run = planning ? planProjectSync : applyProjectSync;
-  const outcome = run({
+  const installed = run({
     host,
     pluginRoot: root,
     projectRoot,
@@ -707,6 +708,9 @@ function projectSyncResult(request, host, selectionConfig) {
   }, inspectAlias
     ? { ...(selectionConfig.installerHooks || {}), claudeSkillsDirectoryAlias: alias }
     : selectionConfig.installerHooks);
+  const outcome = request.dryRun && !planning
+    ? previewOutcome(installed, { request, host, root, projectRoot })
+    : installed;
   const { plan, exitCode, verdict, blockers, counts, stdout, stderr, consumerGitignoreLines } = outcome;
   const reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
     ? [...outcome.reasonCodes, alias.code]
@@ -875,11 +879,11 @@ function missingClaudeCli() {
   return { result: 'UNAVAILABLE', reasonCode: 'CLI_NOT_FOUND', reason: 'claude CLI is not installed on PATH' };
 }
 
-function updateClaudeSurface(request, env) {
+function updateClaudeSurface(request, env, { current = false } = {}) {
   if (request.dryRun) {
     const probe = spawnSync('claude', ['--version'], { encoding: 'utf8', env, timeout: 10000 });
     if (probe.error && probe.error.code === 'ENOENT') return missingClaudeCli();
-    return { result: 'PLANNED', reasonCode: null, reason: null };
+    return { result: current ? 'CURRENT' : 'PLANNED', reasonCode: null, reason: null };
   }
   const marketplaceArgs = ['plugin', 'marketplace', 'update', 'dhpk', '--json'];
   const marketplace = runHostCommand('claude', marketplaceArgs, env);
@@ -896,8 +900,8 @@ function updateClaudeSurface(request, env) {
   return { result: 'UPDATED', reasonCode: null, reason: null };
 }
 
-function updateProjectSyncSurface(request, surface, selectionConfig) {
-  const projectRoot = request.projectRoot || process.cwd();
+// The mode and skill overlays that the receipt of a project-sync surface records.
+function recordedProjectSync(projectRoot, surface, selectionConfig) {
   const host = PROJECT_SYNC_HOSTS[surface];
   const evidence = inspectProjectSyncReceipts({
     projectRoot: path.resolve(projectRoot),
@@ -906,14 +910,39 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
     surface,
     profiles: selectionConfig.profiles || null,
   });
+  return {
+    mode: evidence.mode === 'copy' || evidence.mode === 'symlink' ? evidence.mode : 'auto',
+    skillIds: evidence.skillIds || [],
+  };
+}
+
+// A reset reinstalls what was recorded. An overlay this source cannot install
+// would fail the reinstall after the uninstall, so it is left out.
+function resetRequest(request, surface, selectionConfig) {
+  if (!PROJECT_SYNC_HOSTS[surface] || !request.projectRoot) return request;
+  const recorded = recordedProjectSync(request.projectRoot, surface, selectionConfig);
+  const overlays = installableOverlays({
+    recorded: recorded.skillIds,
+    sourceRoot: resolveSourceRoot({ ...request, surface }, selectionConfig).root,
+    host: PROJECT_SYNC_HOSTS[surface],
+  });
+  return {
+    ...request,
+    mode: request.mode && request.mode !== 'auto' ? request.mode : recorded.mode,
+    skillIds: [...new Set([...(request.skillIds || []), ...overlays])].sort(),
+  };
+}
+
+function updateProjectSyncSurface(request, surface, selectionConfig) {
+  const projectRoot = request.projectRoot || process.cwd();
+  const host = PROJECT_SYNC_HOSTS[surface];
   const outcome = projectSyncResult({
     ...request,
     surface,
     action: 'update',
     scope: 'project',
     projectRoot,
-    mode: evidence.mode === 'copy' || evidence.mode === 'symlink' ? evidence.mode : 'auto',
-    skillIds: evidence.skillIds || [],
+    ...recordedProjectSync(projectRoot, surface, selectionConfig),
   }, host, selectionConfig);
   if (!outcome.ok || outcome.lifecycle.verdict === 'BLOCKED') {
     return {
@@ -922,7 +951,10 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
       reason: (outcome.diagnostics && outcome.diagnostics[0] && outcome.diagnostics[0].message) || `${surface} update failed`,
     };
   }
-  if (request.dryRun) return { result: 'PLANNED', reasonCode: null, reason: null };
+  if (request.dryRun) {
+    const pending = outcome.reasonCodes.includes('RECONCILIATION_PENDING');
+    return { result: pending ? 'PLANNED' : 'CURRENT', reasonCode: null, reason: null };
+  }
   return { result: 'UPDATED', reasonCode: null, reason: null };
 }
 
@@ -984,7 +1016,7 @@ function updateAgySurface(request, selectionConfig, env) {
   }
   const legacy = planReport.classification === 'LEGACY_OWNED' || planReport.state === 'LEGACY' || planReport.target_role === 'legacy';
   if (!legacy && planReport.verdict === 'READY' && plan.status !== 1) {
-    return { result: request.dryRun ? 'PLANNED' : 'CURRENT', reasonCode: null, reason: null };
+    return { result: 'CURRENT', reasonCode: null, reason: null };
   }
   if (request.dryRun) return { result: 'PLANNED', reasonCode: null, reason: null };
   const action = legacy ? 'migrate' : 'update';
@@ -1025,6 +1057,7 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
 function plannedAction(outcome, plannedVersion) {
   if (outcome.result === 'PLANNED') return `Update to ${plannedVersion}`;
   if (outcome.result === 'HOST_OWNED') return outcome.reason || 'Host-owned action';
+  if (outcome.result === 'CURRENT') return 'No action (already current)';
   const reason = outcome.reasonCode ? ` (${outcome.reasonCode})` : '';
   return `No action${reason}`;
 }
@@ -1060,7 +1093,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
       outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request);
       if (!outcome) {
         if (!request.dryRun) hostQueryCache.clear();
-        if (surface === 'claude') outcome = updateClaudeSurface(request, env);
+        if (surface === 'claude') outcome = updateClaudeSurface(request, env, { current: surfaceReport.state === 'CURRENT' });
         else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, cachedSelection);
         else outcome = updateAgySurface(request, cachedSelection, env);
         if (!request.dryRun) hostQueryCache.clear();
@@ -1260,6 +1293,13 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   }
   const oldVersion = surfaceInstalledVersion(surfaceReport);
   if (resetPreview(request)) {
+    // The real run starts with this uninstall, so its preview shows the same blockers.
+    const uninstall = installed && PROJECT_SYNC_HOSTS[surface]
+      ? uninstallSurfaceForReset({ ...request, dryRun: true }, surface, selectionConfig, env)
+      : null;
+    if (uninstall && uninstall.result === 'BLOCKED') {
+      return resetRow(base, { ...uninstall, oldVersion, newVersion: oldVersion });
+    }
     return resetRow(base, {
       result: 'PLANNED',
       oldVersion,
@@ -1268,6 +1308,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
     });
   }
   const reinstall = installed && !HOST_OWNED_SURFACES.includes(surface);
+  const reinstallRequest = resetRequest(request, surface, selectionConfig);
   if (reinstall) {
     const uninstalled = uninstallSurfaceForReset(request, surface, selectionConfig, env);
     if (uninstalled.result === 'BLOCKED' || uninstalled.result === 'UNAVAILABLE') {
@@ -1292,7 +1333,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   }
   let installedOutcome = { result: 'SKIPPED', reasonCode: null, reason: null };
   if (reinstall) {
-    installedOutcome = installSurfaceForReset(request, surface, selectionConfig, env);
+    installedOutcome = installSurfaceForReset(reinstallRequest, surface, selectionConfig, env);
   } else if (!installed && hasCache && surface === 'claude') {
     installedOutcome = installSurfaceForReset(request, surface, selectionConfig, env);
   }
