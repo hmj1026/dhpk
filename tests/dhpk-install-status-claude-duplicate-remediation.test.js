@@ -316,6 +316,25 @@ test('status gives manual remediation to disable one plugin when two plugin fami
   assert.match(manual[0].summary, /dhpk-lite@claude-plugins-official/);
 });
 
+test('status reports version drift, not a duplicate, for one plugin installed at two scopes', () => {
+  const fixture = pluginFixture('two-scope');
+  const projectPlugin = path.join(fixture.root, 'project-plugin');
+  writeSkill(path.join(projectPlugin, 'skills'), 'flow-guide');
+  writeJson(path.join(fixture.home, '.claude', 'plugins', 'installed_plugins.json'), {
+    version: 2,
+    plugins: {
+      'dhpk@dhpk': [
+        { scope: 'user', installPath: path.join(fixture.root, 'plugin'), version: '1.0.0' },
+        { scope: 'project', projectPath: fixture.project, installPath: projectPlugin, version: '2.0.0' },
+      ],
+    },
+  });
+  const claude = status(fixture).surfaces.claude;
+  assert.ok(claude.diagnostics.some((diagnostic) => diagnostic.code === 'VERSION_DRIFT'), JSON.stringify(claude.diagnostics));
+  assert.deepStrictEqual(duplicateDiagnostics(claude), []);
+  assert.ok(!claude.remediation.some((entry) => /disable/i.test(entry.summary)), JSON.stringify(claude.remediation));
+});
+
 test('the single-surface claude report carries the same remediation as the aggregated result', () => {
   const fixture = syncedWhileInactive('single-surface');
   const all = status(fixture);

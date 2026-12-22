@@ -207,6 +207,38 @@ test('claude baseline merges user and project Claude skill links to one physical
   assert.deepStrictEqual(baseline(tree), report);
 });
 
+// #2397: one plugin installed at user and project scope is one entry per skill.
+function enableTwoScopePlugin(tree, names) {
+  enablePlugin(tree, names);
+  const projectPlugin = path.join(tree.root, 'project-plugin');
+  for (const name of names) writeSkill(path.join(projectPlugin, 'skills'), name);
+  writeJson(path.join(tree.home, '.claude', 'plugins', 'installed_plugins.json'), {
+    version: 2,
+    plugins: {
+      'dhpk@dhpk': [
+        { scope: 'user', installPath: path.join(tree.root, 'plugin'), version: '1.0.0' },
+        { scope: 'project', projectPath: tree.project, installPath: projectPlugin, version: '2.0.0' },
+      ],
+    },
+  });
+}
+
+test('claude baseline counts one plugin installed at two scopes once', () => {
+  const tree = newTree('two-scope');
+  enableTwoScopePlugin(tree, ['flow-guide', 'code-trace']);
+  const report = baseline(tree);
+  assert.strictEqual(report.verdict, 'PASS', JSON.stringify(report.duplicates));
+});
+
+test('claude baseline keeps a project skill beside a two-scope plugin a duplicate with one plugin entry', () => {
+  const tree = newTree('two-scope-project-skill');
+  writeSkill(path.join(tree.project, '.claude', 'skills'), 'flow-guide');
+  enableTwoScopePlugin(tree, ['flow-guide']);
+  const report = baseline(tree);
+  assert.strictEqual(report.duplicates.length, 1);
+  assert.deepStrictEqual(sources(report.duplicates[0]), ['claude-project-skills', 'plugin']);
+});
+
 function treeListing(dir) {
   const out = [];
   const walk = (current) => {
