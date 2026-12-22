@@ -203,6 +203,9 @@ function installedProject(surface, plugin, args = ['--copy', '--force']) {
 
 function withPlugin(body) {
   const plugin = fakePlugin();
+  writeJson(path.join(plugin, 'manifests', 'install-profiles.json'), {
+    profiles: { common: { skillIds: ['codex-only', 'portable'] } },
+  });
   try {
     body(plugin);
   } finally {
