@@ -585,7 +585,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | --- | --- |
 | `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | For `NEWER_THAN_SOURCE`, update the dhpk source checkout. Otherwise, in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
 | `CACHE_DRIFT` (`cursor`) | Status stays read-only: dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`) during `status`. To remove stale dhpk copies, run `dhpk-install cursor update --reset --purge --yes --project-root <dir>` (or `dhpk-install update --all --reset --purge --yes --project-root <dir>`). Without `--purge`, `--reset` leaves that cache untouched and reports it as a host-owned action. Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
-| `VERSION_DRIFT` (`cursor`, user scope) | dhpk does not replace the user-level package that the diagnostic names (`dhpk-cursor` or `dhpk-agent`). Build it with `bin/dhpk distribution build cursor-plugin` (`dhpk-cursor`) or `bin/dhpk distribution build agent-plugin` (`dhpk-agent`), or download the release archive. Replace the `~/.cursor/plugins/local/<name>` directory, then reload Cursor and re-run status. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) |
+| `VERSION_DRIFT` (`cursor`, user scope) | dhpk does not replace `dhpk-cursor` or `dhpk-agent`. Follow the [local package upgrade steps](#cursor-local-package-upgrade). |
 | `VERSION_DRIFT` (other surfaces, and `cursor` project scope), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
 | `UNKNOWN_RECEIPT_PROFILE` | The upgrade plan is blocked. `verify` exits `1`. Inspect the receipt. Run `dhpk-install <surface> plan --project-root <dir> --offline --json` to compare profiles. Restore a known good receipt before updating. |
@@ -1594,7 +1594,8 @@ verified.
 The native projection is `dist/on-demand/dhpk-cursor/` with
 `.cursor-plugin/plugin.json`. Download `dhpk-cursor-<version>.tar.gz` from the
 GitHub Release (extract it beside `dhpk-agent`), or build it with
-`bin/dhpk distribution build cursor-plugin`. For local testing:
+`bin/dhpk distribution build cursor-plugin`. For the first install, the target
+of `cp -R` must not exist. If it exists, follow the [local package upgrade steps](#cursor-local-package-upgrade).
 
 ```bash
 mkdir -p ~/.cursor/plugins/local
@@ -1620,6 +1621,37 @@ with the matrix fallback; missing Cursor tooling is `UNAVAILABLE`.
 Rollback removes or restores only `~/.cursor/plugins/local/dhpk-cursor` and its
 Cursor-owned receipt. It must not remove Codex, Claude, project-owned Cursor
 files, or the portable `dhpk-agent` package.
+
+<a id="cursor-local-package-upgrade"></a>
+
+### Upgrade local copies of Cursor packages
+
+Use these steps when both packages are copies. For a missing package, follow
+the first-install steps. Symlinked packages only need a rebuild.
+
+Run `bin/dhpk distribution build cursor-plugin` and `bin/dhpk distribution build agent-plugin`,
+or download both archives from the GitHub Release into `dist/on-demand/`.
+Set `version` to the archive version. The backup directory must be new.
+
+```bash
+version=0.104.1 &&
+backup="$HOME/.cursor/dhpk-backup/before-$version" &&
+plugins="$HOME/.cursor/plugins/local" &&
+tar -tzf "dist/on-demand/dhpk-cursor-$version.tar.gz" >/dev/null &&
+tar -tzf "dist/on-demand/dhpk-agent-$version.tar.gz" >/dev/null &&
+test -d "$plugins/dhpk-cursor" &&
+test -d "$plugins/dhpk-agent" &&
+mkdir -p "$HOME/.cursor/dhpk-backup" &&
+mkdir "$backup" &&
+mv "$plugins/dhpk-cursor" "$backup/" &&
+mv "$plugins/dhpk-agent" "$backup/" &&
+tar -xzf "dist/on-demand/dhpk-cursor-$version.tar.gz" -C "$plugins" &&
+tar -xzf "dist/on-demand/dhpk-agent-$version.tar.gz" -C "$plugins"
+```
+
+To restore, move any new package directories aside. Move the old directories
+from `$backup` back into `$plugins`. After upgrading or restoring, reload Cursor
+and run `bin/dhpk-install status --all` again.
 
 ## Cursor project-local sync (Supported)
 
