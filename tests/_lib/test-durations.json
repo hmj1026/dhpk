@@ -245,6 +245,7 @@
   "maintainer-cli-help.test.js": 0.6,
   "maintainer-delivery-gate-brief.test.js": 34.1,
   "maintainer-delivery-gate-evidence.test.js": 48.1,
+  "maintainer-delivery-gate-generate.test.js": 7.5,
   "maintainer-delivery-gate-incomplete.test.js": 0.7,
   "maintainer-delivery-gate-log-source.test.js": 26.9,
   "maintainer-delivery-gate-review-scope.test.js": 48.1,

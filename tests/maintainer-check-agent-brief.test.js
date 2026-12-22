@@ -566,6 +566,7 @@ test('effective open criteria skip removed items and append additions in order',
   const result = checkEffectiveBrief({ original, corrections, messages: [] }, ROOT);
   assert.deepStrictEqual(result.messages, []);
   assert.deepStrictEqual(result.open, ['`second`', 'third']);
+  assert.deepStrictEqual(result.openText, ['`Second`.', 'Third.']);
 });
 
 test('only open criteria from earlier briefs can be removed once', () => {

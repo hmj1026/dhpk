@@ -322,7 +322,10 @@ function* openCriteria(fields, correction = false) {
 }
 
 function addOpenCriteria(fields, open, correction = false) {
-  for (const item of openCriteria(fields, correction)) open.add(criterionKey(item));
+  for (const item of openCriteria(fields, correction)) {
+    const key = criterionKey(item);
+    if (!open.has(key)) open.set(key, item.trim());
+  }
 }
 
 const ACTION_FIELDS = [
@@ -402,14 +405,14 @@ function checkRemovedCriteria(lines, open) {
 }
 
 function checkEffectiveBrief({ original, corrections, messages }, root) {
-  const open = new Set();
+  const open = new Map();
   const options = { root, open };
   const results = [
     ...checkBrief(original, options),
     ...corrections.flatMap((comment) => checkBrief(comment.body, options)),
     ...messages,
   ];
-  return { messages: results, open: [...open] };
+  return { messages: results, open: [...open.keys()], openText: [...open.values()] };
 }
 
 function checkBrief(rawText, { root, open }) {
