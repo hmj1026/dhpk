@@ -14,6 +14,7 @@ const { createEvidenceResult, VERDICTS } = require('./distribution-projection-co
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { withProjectCopy } = require('./project-sync-copy');
+const boundary = require('./plan-boundary-envelope');
 const { shellWord } = require('./project-sync-command');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
@@ -684,7 +685,6 @@ function projectSyncResult(request, host, selectionConfig) {
     planProjectSync, applyProjectSync, looksLikeProjectRoot,
     inspectClaudeSkillsDirectoryAlias,
   } = require('./install-adapters/project-sync');
-  const boundary = require('./plan-boundary-envelope');
   const planning = request.action === 'plan';
   const blocked = (reasonCode, message, guidance) => {
     const remediation = guidance ? boundary.manualRemediation(guidance) : [];
@@ -1172,6 +1172,7 @@ function projectSyncResetOutcome(outcome, fallbackCode, fallbackReason, successR
     return {
       result: 'BLOCKED',
       reasonCode: (outcome.reasonCodes && outcome.reasonCodes[0]) || fallbackCode,
+      remediation: outcome.remediation,
       reason: (outcome.diagnostics && outcome.diagnostics[0] && outcome.diagnostics[0].message) || fallbackReason,
     };
   }
@@ -1259,6 +1260,7 @@ function resetRow(base, overrides) {
     hostActions: base.hostActions,
     reasonCode: overrides.reasonCode || null,
     reason: overrides.reason || null,
+    ...(overrides.remediation?.length ? { remediation: overrides.remediation } : {}),
     ...(overrides.restoreCommand ? { restoreCommand: overrides.restoreCommand } : {}),
   };
 }
@@ -1281,19 +1283,21 @@ function finishResetRow({
       wouldRemove,
       reasonCode: uninstall.reasonCode,
       reason: uninstall.reason,
+      remediation: uninstall.remediation,
     });
   }
   if (install && (install.result === 'BLOCKED' || install.result === 'UNAVAILABLE')) {
     return resetRow(base, {
       result: 'BLOCKED',
       oldVersion,
-      newVersion: null,
+      newVersion: base.preflight ? oldVersion : null,
       removed,
       wouldRemove,
       refused,
       reasonCode: install.reasonCode || 'REINSTALL_FAILED',
       reason: install.reason,
-      restoreCommand: restoreCommand(surface, request),
+      remediation: install.remediation,
+      restoreCommand: base.preflight ? null : restoreCommand(surface, request),
     });
   }
   const skipped = install && install.counts ? Number(install.counts.skipped_collision || 0) : 0;
@@ -1386,13 +1390,17 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   const oldVersion = surfaceInstalledVersion(surfaceReport);
   const reinstall = installed && !HOST_OWNED_SURFACES.includes(surface);
   const reinstallRequest = reinstall ? resetRequest(request, surface, selectionConfig) : request;
-  if (resetPreview(request)) {
-    if (!reinstall || !PROJECT_SYNC_HOSTS[surface]) {
-      return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
-    }
-    return previewProjectSyncReset(request, reinstallRequest, surface, selectionConfig, env, {
-      base, oldVersion, targetVersion, wouldRemove,
+  const preview = resetPreview(request);
+  const projectSync = reinstall && PROJECT_SYNC_HOSTS[surface];
+  if (preview && !projectSync) {
+    return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
+  }
+  const missingLedger = projectSync && !fs.existsSync(path.join(request.projectRoot || process.cwd(), '.agents/.dhpk-installed.json'));
+  if (projectSync && (preview || missingLedger)) {
+    const row = previewProjectSyncReset(request, reinstallRequest, surface, selectionConfig, env, {
+      base: { ...base, preflight: missingLedger }, oldVersion, targetVersion, wouldRemove,
     });
+    if (preview || row.result === 'BLOCKED') return row;
   }
   let uninstalled = null;
   if (reinstall) {
@@ -1444,7 +1452,19 @@ function resetResult(request, inventory, selectionConfig = {}) {
   const reportFor = (snapshot, surface) => (request.all
     ? snapshot.surfaces[surface]
     : (snapshot.surfaceReport || snapshot.surfaces[surface]));
-  const before = readStatus(false);
+  let before;
+  try {
+    before = readStatus(false);
+  } catch (error) {
+    if (!PROJECT_SYNC_HOSTS[request.surface] || !['EACCES', 'EPERM'].includes(error.code)) throw error;
+    const remediation = boundary.manualRemediation('Check access to the project host directory and retry.');
+    return {
+      schema: 'dhpk.install-update-reset.v1', reset: true, preview: resetPreview(request),
+      lifecycle: { verdict: 'BLOCKED' }, verdict: 'BLOCKED', exitCode: 64,
+      mutation: { performed: false }, reasonCodes: [error.code], remediation,
+      rows: [{ surface: request.surface, result: 'BLOCKED', reasonCode: error.code, reason: error.message, remediation }],
+    };
+  }
   const rows = [];
   const removed = [];
   const wouldRemove = [];
@@ -1471,6 +1491,7 @@ function resetResult(request, inventory, selectionConfig = {}) {
   const restore = rows.map((row) => row.restoreCommand).find(Boolean) || null;
   const verdict = failed ? 'BLOCKED' : (preview ? 'NOT_RUN' : 'INSTALL_PASS');
   const exitCode = failed ? 2 : (after ? after.exitCode : 0);
+  const statusFailure = after?.exitCode && rows.some((row) => row.result === 'RESET') ? after : null;
   return {
     schema: 'dhpk.install-update-reset.v1',
     reset: true,
@@ -1486,6 +1507,7 @@ function resetResult(request, inventory, selectionConfig = {}) {
     invalid,
     hostActions,
     restoreCommand: restore,
+    remediation: rows.flatMap((row) => row.remediation || []).concat(statusFailure?.remediation || []),
     status: after,
     lifecycle: { verdict },
     verdict,
@@ -1496,7 +1518,10 @@ function resetResult(request, inventory, selectionConfig = {}) {
       ),
     },
     exitCode,
-    reasonCodes: [...new Set(rows.map((row) => row.reasonCode).filter(Boolean))],
+    reasonCodes: [...new Set([
+      ...rows.map((row) => row.reasonCode).filter(Boolean),
+      ...(statusFailure?.diagnostics || []).map((item) => item.code),
+    ])],
   };
 }
 

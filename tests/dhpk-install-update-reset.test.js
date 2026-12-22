@@ -705,4 +705,20 @@ test('update --reset dry-run inspects Claude skills directory alias on the real 
   assert.strictEqual(dryReport.rows[0].reasonCode, 'CLAUDE_SKILLS_DIRECTORY_ALIAS');
 });
 
+test('missing ledger blocks reset before uninstall and prints the same recovery for preview and apply', () => {
+  const env = setup('missing-ledger');
+  assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--mode', 'copy', '--yes']).exitCode, 0);
+  fs.unlinkSync(path.join(env.project, '.agents', '.dhpk-installed.json'));
+  const args = ['cursor', 'update', '--reset'];
+  const dry = runLifecycle(env, [...args, '--dry-run']);
+  const real = runLifecycle(env, [...args, '--yes']);
+  assert.deepStrictEqual(dry.rows, real.rows);
+  assert.strictEqual(real.rows[0].restoreCommand, undefined);
+  assert.deepStrictEqual(real.remediation, real.rows[0].remediation);
+  const text = runCli([...args, '--yes', '--project-root', env.project], env);
+  assert.strictEqual(text.status, 2);
+  assert.ok(text.stdout.includes(real.remediation[0].command));
+  assert.ok(!text.stdout.includes('restore:'));
+});
+
 run('dhpk-install-update-reset');
