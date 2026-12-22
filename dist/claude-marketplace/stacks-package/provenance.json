@@ -1091,7 +1091,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_verdict.py",
-      "sha256": "af4a4b6f1ef96b533ff0341497e58691ebd2328ca4ac8ffee3fe9f1b4ca5dd3a"
+      "sha256": "e1f81926944efcb8ae8deefe9344792bf23ce8fb0f0fbbbf2a9c99a793231964"
     },
     {
       "destination": "scripts/hooks/_lib/load-project-config.sh",

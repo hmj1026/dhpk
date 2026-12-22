@@ -1,5 +1,6 @@
 """The credential guard's single decision type; every Verdict is built here."""
 
+import dataclasses
 import functools
 import posixpath
 import re
@@ -151,8 +152,7 @@ def with_heredoc_hint(found, command):
     """Append the here-document separation hint to an unsupported-syntax verdict."""
     if found.kind != UNSUPPORTED or HEREDOC_DATA_HINT in found.hint or not HEREDOC_OPERATOR.search(command):
         return found
-    hint = '%s %s' % (found.hint, HEREDOC_DATA_HINT) if found.hint else HEREDOC_DATA_HINT
-    return Verdict(found.kind, found.detail, hint, found.glob_target, found.glob_cwd)
+    return dataclasses.replace(found, hint='%s %s' % (found.hint, HEREDOC_DATA_HINT))
 
 
 def ambiguous(detail='', recovery=None, glob_target=None, glob_cwd=None):
