@@ -43,7 +43,12 @@ The `harness-setup` skill (run it as `/dhpk:harness-setup`) is explicit-only. Wh
 The plugin ships no MCP server. Some agents list MCP tools that you must provide yourself:
 
 - `mcp__gitnexus__impact`, `mcp__gitnexus__query`, and `mcp__gitnexus__rename` from a GitNexus MCP server, used by the reviewer and refactor agents.
-- `mcp__context7__resolve-library-id` and `mcp__context7__query-docs` from a Context7 MCP server, used by the `docs-lookup` agent.
+- `resolve-library-id` and `query-docs` from Context7, used by the `docs-lookup` agent. Supported setups:
+  - an MCP server registered as `context7` (`mcp__context7__*`)
+  - the claude.ai Context7 connector (`mcp__claude_ai_Context7__*`)
+  - the `context7` Claude Code plugin (`mcp__plugin_context7_context7__*`)
+
+  A Context7 server registered under another name is not available to the agent.
 
 Without these servers the affected agents still load, but the listed tools are unavailable and the agents fall back to `Read` and `Grep`.
 

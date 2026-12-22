@@ -100,7 +100,7 @@
     },
     {
       "path": "agents/docs-lookup.md",
-      "sha256": "cc38d445cab92078d223d227c148722bf9f4b1da0b4432584ee706b2d5e489f7"
+      "sha256": "03d8810946ee6a9b393371c25a5f3bb2e5a33ed45618e8c93ddd7dd3e82b4535"
     },
     {
       "path": "agents/docs-writer.md",
@@ -324,7 +324,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/docs-lookup.md",
-      "sha256": "33eef12430cdc5635a8db22425f26b25539b885efd16a582615e5f1e868e852e"
+      "sha256": "987a1af1087d8e4544d83bb709d2f9e52d0698f51b6927516541e6c67e87d5e3"
     },
     {
       "path": "com.anthropic.claude-code/agents/docs-writer.md",
@@ -1068,7 +1068,7 @@
     },
     {
       "path": "com.cursor/agents/docs-lookup.md",
-      "sha256": "c5784885e2da2de63a93219746db8b9663e4017c59ff6a8b92316939c38a3a2a"
+      "sha256": "1c9395498bc6774d85cdb0b1e4b1f13dbaef03c0e5bb75b379c38226e689397c"
     },
     {
       "path": "com.cursor/agents/docs-writer.md",

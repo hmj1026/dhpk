@@ -658,4 +658,14 @@ test('validate-agents-skills CLI reports structural PASS and runtime boundary', 
   });
 }
 
+test('docs-lookup allows Context7 under every supported installation', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'agents', 'docs-lookup.md'), 'utf8');
+  const tools = source.match(/^tools: (.+)$/m)[1].split(', ');
+  for (const server of ['context7', 'claude_ai_Context7', 'plugin_context7_context7']) {
+    for (const tool of ['resolve-library-id', 'query-docs']) {
+      assert.ok(tools.includes(`mcp__${server}__${tool}`), `${server} ${tool}`);
+    }
+  }
+});
+
 run('validate-agents-behavior');
