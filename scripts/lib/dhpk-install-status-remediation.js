@@ -66,8 +66,23 @@ const CACHE_OWNER_BY_SURFACE = Object.freeze({
   'agy-plugin': 'update-route',
 });
 
+// The user-level Cursor packages that status compares with the source version.
+// Each lives at `~/.cursor/plugins/local/<name>`.
+const CURSOR_LOCAL_PACKAGES = Object.freeze([
+  Object.freeze({ name: 'dhpk-cursor', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']), buildSurface: 'cursor-plugin' }),
+  Object.freeze({ name: 'dhpk-agent', manifest: Object.freeze(['plugin.json']), buildSurface: 'agent-plugin' }),
+]);
+
 function docRef(section) {
   return `${section.file}#${section.anchor}`;
+}
+
+function cursorPackageAction(packageName) {
+  const { name, buildSurface } = CURSOR_LOCAL_PACKAGES.find((item) => item.name === packageName);
+  return `dhpk does not replace the user-level package \`${name}\`. `
+    + `Build it with \`bin/dhpk distribution build ${buildSurface}\` or download the release archive, `
+    + `replace the \`~/.cursor/plugins/local/${name}\` directory, then reload Cursor. `
+    + `See ${docRef(DOC_SECTIONS.matrix)}.`;
 }
 
 function inspect(summary, command = null) {
@@ -162,6 +177,13 @@ function cursorMarketplaceCacheDrift(diag, ctx) {
 function cacheDrift(diag, ctx) {
   if (CACHE_OWNER_BY_SURFACE[ctx.surfaceName] === 'host-ui') {
     return cursorMarketplaceCacheDrift(diag, ctx);
+  }
+  return surfaceUpdateOrDoc(diag, ctx);
+}
+
+function versionDrift(diag, ctx) {
+  if (ctx.surfaceName === 'cursor' && diag.scope === 'user' && diag.packageName) {
+    return [inspect(cursorPackageAction(diag.packageName)), verifyAgain(ctx)];
   }
   return surfaceUpdateOrDoc(diag, ctx);
 }
@@ -295,7 +317,7 @@ const REMEDIATION_BY_CODE = Object.freeze({
   CLAUDE_JSON_PROBE_UNPARSEABLE: claudeProbe('list --json'),
   CODEX_PROBE_FAILED: codexProbe,
   CODEX_PROBE_UNPARSEABLE: codexProbe,
-  VERSION_DRIFT: surfaceUpdateOrDoc,
+  VERSION_DRIFT: versionDrift,
   CACHE_DRIFT: cacheDrift,
   SOURCE_MISMATCH: docAndVerify('Compare the text, JSON and registry evidence in this report.', DOC_SECTIONS.status),
   ENABLED_STATE_MISMATCH: docAndVerify('Compare the text and JSON evidence in this report.', DOC_SECTIONS.status),
@@ -345,6 +367,8 @@ module.exports = {
   AGY_BLOCKED_CLASSIFICATIONS,
   CACHE_OWNER_BY_SURFACE,
   cursorCachePurgeCommand,
+  CURSOR_LOCAL_PACKAGES,
+  cursorPackageAction,
   DOC_SECTIONS,
   REMEDIATION_BY_CODE,
   WARNING_ONLY_CODES,

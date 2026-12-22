@@ -18,7 +18,7 @@ const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
-  surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand,
+  surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
 const { inspectProjectSyncReceipts, installableOverlays } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
@@ -1036,11 +1036,19 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
   if (surface === 'cursor') {
     const cacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
       && (surfaceReport.diagnostics || []).some((item) => item && item.code === 'CACHE_DRIFT');
-    const action = cacheDrift ? cursorCacheAction(request.projectRoot) : 'Cursor user-scope packages are host-owned';
-    if (cacheDrift) hostActions.push({ surface: 'cursor', action });
+    const actions = cacheDrift ? [cursorCacheAction(request.projectRoot)] : [];
+    const packageActions = (surfaceReport.diagnostics || [])
+      .filter((item) => item && item.packageName)
+      .map((item) => cursorPackageAction(item.packageName));
+    actions.push(...packageActions);
+    hostActions.push(...actions.map((action) => ({ surface: 'cursor', action })));
     const projectInstalled = projectScopeInstalled(surfaceReport);
     if (!projectInstalled) {
-      return { result: 'HOST_OWNED', reasonCode: cacheDrift ? 'CACHE_DRIFT' : null, reason: action };
+      return {
+        result: 'HOST_OWNED',
+        reasonCode: cacheDrift ? 'CACHE_DRIFT' : (packageActions.length > 0 ? 'VERSION_DRIFT' : null),
+        reason: actions.join(' ') || 'Cursor user-scope packages are host-owned',
+      };
     }
     return null;
   }

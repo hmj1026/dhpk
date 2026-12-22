@@ -359,6 +359,54 @@ test('update --all --yes keeps the stale Cursor cache host-owned', () => {
   assert.ok(fs.existsSync(stale), stale);
 });
 
+// #2395: stale user-level Cursor packages are host-owned actions.
+function installStaleCursorPackages(env) {
+  const local = path.join(env.home, '.cursor', 'plugins', 'local');
+  writeJson(path.join(local, 'dhpk-cursor', '.cursor-plugin', 'plugin.json'), { name: 'dhpk-cursor', version: '0.0.1' });
+  writeJson(path.join(local, 'dhpk-agent', 'plugin.json'), { name: 'dhpk-agent', version: '0.0.1' });
+}
+
+function cursorActions(report) {
+  return report.hostActions.filter((item) => item.surface === 'cursor').map((item) => item.action).join('\n');
+}
+
+test('update --all lists each stale Cursor package and keeps a package-only surface host-owned', () => {
+  const env = setup('cursor-packages');
+  installStaleCursorPackages(env);
+
+  const report = updateAll(env, { mode: '--yes' });
+  const row = report.rows.find((item) => item.surface === 'cursor');
+
+  assert.deepStrictEqual([row.result, row.reasonCode], ['HOST_OWNED', 'VERSION_DRIFT'], JSON.stringify(row));
+  assert.strictEqual(report.hostActions.filter((item) => item.surface === 'cursor').length, 2, JSON.stringify(report.hostActions));
+  assert.match(cursorActions(report), /`dhpk-cursor`/);
+  assert.match(cursorActions(report), /`dhpk-agent`/);
+  assert.notStrictEqual(report.exitCode, 0);
+
+  // A cache copy that matches a local package version is not CACHE_DRIFT.
+  writeJson(path.join(env.home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'hash', '.claude-plugin', 'plugin.json'), {
+    name: 'dhpk', version: '0.0.2',
+  });
+  const withCache = updateAll(env).rows.find((item) => item.surface === 'cursor');
+  assert.strictEqual(withCache.reasonCode, 'CACHE_DRIFT', JSON.stringify(withCache));
+});
+
+test('update --all updates an installed Cursor projection while packages are stale', () => {
+  const env = setup('cursor-packages-project');
+  assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+  installStaleCursorPackages(env);
+  const surface = runLifecycle(env, ['status', '--all']).surfaces.cursor;
+  assert.strictEqual(surface.state, 'DRIFT', JSON.stringify(surface.diagnostics));
+  const file = path.join(env.project, '.cursor', '.dhpk-installed.json');
+  writeJson(file, { ...JSON.parse(fs.readFileSync(file, 'utf8')), plugin_version: '0.0.1' });
+
+  const report = updateAll(env, { mode: '--yes' });
+
+  assert.strictEqual(report.rows.find((item) => item.surface === 'cursor').result, 'UPDATED', JSON.stringify(report.rows));
+  assert.match(cursorActions(report), /`dhpk-cursor`/);
+  assert.match(cursorActions(report), /`dhpk-agent`/);
+});
+
 test('update --all without dry-run keeps the existing four-column header', () => {
   const env = setup('non-dry-header');
   const result = runCli([
