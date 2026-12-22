@@ -600,7 +600,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_policy.py",
-      "sha256": "eeebf0c1cd521bdcc85167a6d83bb5cf96af6e1d79ecc53be7014f3b1741bdb6"
+      "sha256": "e3f1e0c631eb02a24052ba43e18a285ebc5a320408628c8a14a1fabc545e4958"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_scan.py",
@@ -612,7 +612,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_verdict.py",
-      "sha256": "c608953df72f90c6c6d140e88c745ae498db62c267c6992a894d796fdb63e8a9"
+      "sha256": "af4a4b6f1ef96b533ff0341497e58691ebd2328ca4ac8ffee3fe9f1b4ca5dd3a"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/detect-stack-hints.sh",
