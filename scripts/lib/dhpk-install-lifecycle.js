@@ -1468,7 +1468,7 @@ function resetResult(request, inventory, selectionConfig = {}) {
       row.newVersion = surfaceInstalledVersion(reportFor(after, row.surface)) || row.newVersion;
     }
   }
-  const restore = failed && failed.restoreCommand ? failed.restoreCommand : null;
+  const restore = rows.map((row) => row.restoreCommand).find(Boolean) || null;
   const verdict = failed ? 'BLOCKED' : (preview ? 'NOT_RUN' : 'INSTALL_PASS');
   const exitCode = failed ? 2 : (after ? after.exitCode : 0);
   return {

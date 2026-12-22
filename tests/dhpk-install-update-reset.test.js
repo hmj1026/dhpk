@@ -10,6 +10,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { runLifecycle } = require('./_lib/dhpk-install-update-fixtures');
 const { SOURCE_VERSION, writeFile, writeJson } = require('./_lib/claude-status-fixtures');
 
 const ROOT = path.join(__dirname, '..');
@@ -630,6 +631,41 @@ test('update --reset reports BLOCKED UNOWNED_COLLISION when receipt is deleted o
   assert.strictEqual(realReport.rows[0].restoreCommand, undefined);
   assert.strictEqual(fs.readFileSync(editedPath, 'utf8'), 'local edit\n');
   assert.strictEqual(fs.existsSync(untouchedOther), true, 'other managed entries must be reinstalled');
+});
+
+test('a blocked reset prints its reason and the plan command without --json', () => {
+  const env = setup('reset-text');
+  assert.strictEqual(runCli(['codex-sync', 'install', '--project-root', env.project, '--yes', '--json'], env).status, 0);
+  fs.rmSync(path.join(env.project, '.codex', '.dhpk-installed.json'));
+  for (const mode of ['--dry-run', '--yes']) {
+    const result = runCli(['codex-sync', 'update', '--reset', mode, '--project-root', env.project], env);
+    assert.strictEqual(result.status, 2, mode);
+    assert.match(result.stdout, /^codex-sync\t.*\tBLOCKED$/m, mode);
+    assert.match(result.stderr, /^dhpk-install: UNOWNED_COLLISION: \d+ unowned entries .*dhpk-install codex-sync plan --project-root /m, mode);
+  }
+});
+
+test('a collision row does not hide the restore command of a later failed reinstall', () => {
+  const env = setup('reset-restore');
+  for (const surface of ['codex-sync', 'cursor']) {
+    assert.strictEqual(runCli([surface, 'install', '--mode', 'copy', '--project-root', env.project, '--yes', '--json'], env).status, 0);
+  }
+  const agents = JSON.parse(fs.readFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'utf8')).managed_entries.agents;
+  fs.writeFileSync(path.join(env.project, '.codex', Object.values(agents)[0].destination), 'local edit\n');
+  const cursorReceipt = path.join(env.project, '.cursor', '.dhpk-installed.json');
+  let cursorRemoved = false;
+  const report = runLifecycle(env, ['update', '--all', '--reset', '--yes'], {
+    installerHooks: {
+      afterStep(step) {
+        if (cursorRemoved && step === 1) throw new Error('cursor reinstall fails');
+        cursorRemoved = cursorRemoved || !fs.existsSync(cursorReceipt);
+      },
+    },
+  });
+  const row = (surface) => report.rows.find((item) => item.surface === surface);
+  assert.strictEqual(row('codex-sync').reasonCode, 'UNOWNED_COLLISION');
+  assert.match(row('cursor').restoreCommand, /^dhpk-install cursor rollback /);
+  assert.strictEqual(report.restoreCommand, row('cursor').restoreCommand);
 });
 
 test('update --reset dry-run inspects Claude skills directory alias on the real project root', () => {

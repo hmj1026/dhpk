@@ -37,6 +37,7 @@ function formatResult(request, result) {
     for (const cachePath of paths) process.stdout.write(`${cachePath}\n`);
     for (const row of result.rows || []) {
       process.stdout.write(`${row.surface}\t${row.oldVersion || '-'}\t${row.newVersion || '-'}\t${row.result}\n`);
+      if (['BLOCKED', 'UNAVAILABLE'].includes(row.result)) process.stderr.write(`dhpk-install: ${row.reasonCode}: ${row.reason}\n`);
     }
     for (const item of result.hostActions || []) {
       process.stdout.write(`host-owned\t${item.surface}\t${item.action}\n`);
