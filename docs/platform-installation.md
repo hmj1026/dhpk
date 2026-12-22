@@ -308,7 +308,10 @@ Exempt drift still shows `CHANGES_PENDING` and exits 0.
 `dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
 updates every installed surface in a fixed order, then runs
 `dhpk-install status --all --strict`. `npm run setup:update` calls the same
-command. `--dry-run` changes nothing. Its rows show the source checkout version
+command. A current surface stays `CURRENT` and is not rewritten. For Claude, it
+updates every stale `dhpk` and `dhpk-stacks` installation that applies to the
+project root (user, project and local scope). It then checks each installed
+version. `--dry-run` changes nothing. Its rows show the source checkout version
 as `newVersion` for `PLANNED` updates and include a `plannedAction` column (also
 present as `action` in JSON) describing the update, host-owned step, or blocked
 reason. A surface with nothing to change is `CURRENT`. Pending changes do not

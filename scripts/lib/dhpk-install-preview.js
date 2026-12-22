@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { projectOverlapsSource } = require('./host-observation');
+const { lstatOrNull } = require('./bounded-filesystem');
 const { inspectProjectSyncReceipts, retainedSkillIds } = require('./install-adapters/project-sync-receipts');
 const planBoundary = require('./plan-boundary-envelope');
 const { ownedNativeBindingLinks } = require('./shared-projection-bindings');
@@ -66,6 +67,13 @@ function uninstallPasses(outcome, host) {
   ));
 }
 
+// The installer plan does not report a lost shared ledger of an installed Host.
+// It does block on a missing shared file that the ledger records.
+function sharedLedgerMissing({ projectRoot, host }) {
+  return Boolean(lstatOrNull(path.join(projectRoot, `.${host}`, '.dhpk-installed.json')))
+    && !lstatOrNull(path.join(projectRoot, '.agents', '.dhpk-installed.json'));
+}
+
 // A dry run stops at the installer plan. Report what the same request would do:
 // pending changes are not a blocker, and a boundary that stops the real run
 // stops the preview too (#2382). The plan does not cover the skill links.
@@ -82,7 +90,8 @@ function previewOutcome(outcome, context) {
   if (plan.requires_structural_migration && !request.migrate && !uninstall) return blocked(stalePreviewBoundary(plan, context));
   // The installer leaves the links alone when the project is the source checkout.
   // Otherwise it refuses to run while a link of any Host is changed.
-  const links = projectOverlapsSource(projectRoot, root)
+  const overlaps = projectOverlapsSource(projectRoot, root);
+  const links = overlaps
     ? []
     : LINK_HOSTS.map((owner) => ({ owner, ...inspectOwnedBindingLinks({ projectRoot, host: owner }) }));
   const changed = links.flatMap((item) => item.changed);
@@ -90,7 +99,8 @@ function previewOutcome(outcome, context) {
   if (passes) return { ...outcome, ok: true, exitCode: 0, reasonCodes: ['RECONCILIATION_PENDING'], blockers: [], remediation: [] };
   if (uninstall) return { ...outcome, ok: true };
   const pending = outcome.verdict === 'CHANGES_PENDING'
-    || links.some((item) => item.owner === host && item.missing.length > 0);
+    || links.some((item) => item.owner === host && item.missing.length > 0)
+    || (!overlaps && sharedLedgerMissing({ projectRoot, host }));
   return { ...outcome, ok: true, reasonCodes: pending ? ['RECONCILIATION_PENDING'] : outcome.reasonCodes };
 }
 

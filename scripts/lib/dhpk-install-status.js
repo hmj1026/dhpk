@@ -1158,13 +1158,16 @@ function inspectProjectHostSyncSurface({
     const missingPaths = projectSyncPlanPaths(planReport, ['missing']);
     const affectedPaths = projectSyncPlanPaths(planReport, ['missing', 'updates', 'retired']);
     const missingSummary = missingPaths.length > 0 ? `; missing paths=${missingPaths.join(', ')}` : '';
+    const reasons = staleReasons(planReport.reasons, installedVersion, sourceVersion);
+    const reasonSummary = reasons.length > 0 ? `; reasons: ${reasons.join('; ')}` : '';
     diagnostics.push({
       surface,
       scope: 'project',
       code: 'SURFACE_STALE',
       severity: 'drift',
-      message: `${surface} project installation is stale (updates=${(planReport.updates || []).length}, missing=${(planReport.missing || []).length}, retired=${(planReport.retired || []).length}${missingSummary})`,
+      message: `${surface} project installation is stale (updates=${(planReport.updates || []).length}, missing=${(planReport.missing || []).length}, retired=${(planReport.retired || []).length}${missingSummary})${reasonSummary}`,
       affectedPaths,
+      ...(reasons.length > 0 ? { reasons } : {}),
     });
   } else if (projectInstalled && installedVersion && sourceVersion && installedVersion !== sourceVersion
     && !diagnostics.some((d) => d.code === 'VERSION_DRIFT' || d.code === 'SURFACE_STALE')) {
@@ -1783,14 +1786,30 @@ function knownProjectProfile(profileId, profiles) {
   ));
 }
 
-function safeReceiptProfileLabel(profileId) {
-  if (typeof profileId !== 'string') return `<invalid ${typeof profileId}>`;
-  const limit = 100;
-  const shortened = profileId.slice(0, limit);
-  const escaped = JSON.stringify(shortened).replace(/[\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (character) => (
+function safeReceiptText(text, { limit = 100, quoted = true } = {}) {
+  const json = JSON.stringify(text.slice(0, limit)).replace(/[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (character) => (
     `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
   ));
-  return profileId.length > limit ? `${escaped} (truncated)` : escaped;
+  const escaped = quoted ? json : json.slice(1, -1);
+  return text.length > limit ? `${escaped} (truncated)` : escaped;
+}
+
+function safeReceiptProfileLabel(profileId) {
+  if (typeof profileId !== 'string') return `<invalid ${typeof profileId}>`;
+  return safeReceiptText(profileId);
+}
+
+// Plan reasons explain a stale state that the entry counts cannot; anything but a string array is ignored.
+function staleReasons(reasons, installedVersion, sourceVersion) {
+  if (!Array.isArray(reasons) || reasons.length === 0) return [];
+  if (!reasons.every((reason) => typeof reason === 'string')) return [];
+  const limit = 10;
+  const versions = installedVersion && sourceVersion && installedVersion !== sourceVersion
+    ? [`installed version ${safeReceiptText(installedVersion)} differs from source version ${safeReceiptText(sourceVersion)}`]
+    : [];
+  const omitted = reasons.length > limit ? [`${reasons.length - limit} more reason(s) omitted`] : [];
+  const shown = reasons.slice(0, limit).map((reason) => safeReceiptText(reason, { limit: 200, quoted: false }));
+  return [...versions, ...shown, ...omitted];
 }
 
 function inspectStatus({
@@ -2172,4 +2191,6 @@ module.exports = {
   inspectStatus,
   formatStatusReport,
   listSurfaceResetCaches,
+  staleReasons,
+  compareStableVersions,
 };
