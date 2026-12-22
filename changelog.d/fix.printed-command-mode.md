@@ -1,2 +1,2 @@
 scope: dhpk-install
-note: Preserve an explicit --mode symlink in stale-receipt update commands for codex-sync and cursor.
+note: Preserve the requested install mode in codex-sync and cursor commands for stale receipts, duplicate native plugins and retired profiles.
