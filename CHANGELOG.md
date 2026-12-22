@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## 0.103.1 — 2026-12-22 — Install verify accuracy, upgrade blocker derivation, AGY build guidance, and OpenSpec skill names
+
+- **fix(install)** — Show AGY package versions and recommend a build only when the package is missing, stale or unavailable.
+- **fix(install)** — Identify stale project paths and unknown profiles and treat expected checkout drift as a verify notice.
+- **fix(install)** — Separate pending Claude registry updates from stale loaded plugins in verify.
+- **fix(install)** — Report Codex probe timeouts without registry evidence as unavailable.
+- **fix(skills)** — Name the `openspec-*` skills instead of the `/opsx:*` commands that OpenSpec 2.0 removed.
+- **fix(install)** — Upgrade plans now block affected surfaces when verification finds a policy violation, including a missing required project installation.
+- **docs(agents)** — The `codex-reasoner` agent no longer names a default model. It now states when the dispatcher binds a model and when the Codex CLI default applies.
+- **docs(agents)** — Code reviewers now cite base evidence before calling a defect a regression.
+
 ## 0.103.0 — 2026-12-21 — Reachability grader fixes, recorded-answer fixtures, and ripgrep CI install fallback
 
 - **fix(skills)** — Correct the first Laravel 5.4 patch with `apiResource()`, the Laravel 9 support of `laravel/legacy-factories`, and the React 18 StrictMode effect order in the framework references.
