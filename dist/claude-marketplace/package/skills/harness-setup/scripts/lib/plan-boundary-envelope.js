@@ -100,6 +100,11 @@ function skillFlags(skillIds) {
   return (skillIds || []).map((id) => ` --skill ${shellWord(id)}`).join('');
 }
 
+// Said next to a printed command that carries skillFlags.
+function skillOmissionNote(skillIds) {
+  return (skillIds || []).length > 0 ? ' Omit a --skill value only to remove that skill.' : '';
+}
+
 // The current dhpk-install update that gets past STALE_RECEIPT. `--mode copy`
 // is a fixed flag, never a receipt field. Without its `--skill` flags the
 // command would remove an installed overlay (#2383).
@@ -119,12 +124,14 @@ function staleReceiptCommand({ surface, projectRoot, copy = false, skillIds = []
 }
 
 function staleReceiptRemediation(options) {
-  const overlayNote = (options.skillIds || []).length > 0 ? ' Omit a --skill value only to remove that skill.' : '';
   return [remediation('update',
-    `Re-run this update with --migrate before changing this projection.${overlayNote}`,
+    `Re-run this update with --migrate before changing this projection.${skillOmissionNote(options.skillIds)}`,
     { command: staleReceiptCommand(options) })];
 }
 
+/**
+ * @param {{ surface?: string, projectRoot?: string, copy?: boolean, affectedPath?: string|null, skillIds?: string[] }} [options]
+ */
 function staleReceiptBoundary({ surface, projectRoot, copy = false, affectedPath = null, skillIds = [] } = {}) {
   let entries;
   try {
@@ -235,6 +242,7 @@ module.exports = {
   versionBoundaryRemediation,
   transitionUpgradeCommand,
   skillFlags,
+  skillOmissionNote,
   staleReceiptCommand,
   staleReceiptBoundary,
   transitionRecoverRemediation,

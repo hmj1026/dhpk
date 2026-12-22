@@ -61,7 +61,7 @@ test('testStaleReceiptCommand_InstalledOverlay_KeepsTheSkill', () => {
   const report = blockedUpdate(env);
   const entry = printedCommand(report);
   assert.match(entry.command, /--skill harness-setup\b/);
-  assert.match(entry.summary, /Omit(ting)? .*--skill/);
+  assert.match(entry.summary, /Omit .*--skill/);
   assert.ok(report.installer.stderr.some((line) => /ACTION REQUIRED: .*--migrate .*--skill harness-setup/.test(line)),
     report.installer.stderr.join('\n'));
 
@@ -131,6 +131,7 @@ test('testStatusRemediation_StaleSurfaceWithOverlay_KeepsTheSkill', () => {
   assert.ok(diagnostic, JSON.stringify(status.surfaces.cursor.diagnostics));
   const entry = printedCommand(diagnostic);
   assert.match(entry.command, /--skill harness-setup\b/);
+  assert.match(entry.summary, /Omit .*--skill/);
 
   const applied = runPrinted(env, entry.command);
   assert.strictEqual(applied.exitCode, 0, JSON.stringify(applied.diagnostics));

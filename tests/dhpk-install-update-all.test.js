@@ -196,6 +196,29 @@ test('update --all dry-run blocks a project-sync update that needs --migrate, as
   assert.strictEqual(syncRow(updateAll(env, { mode: '--yes' })).reasonCode, 'STALE_RECEIPT');
 });
 
+test('update --all dry-run checks the Cursor skill links that --yes checks', () => {
+  const cases = [
+    { label: 'missing', change: () => {}, preview: ['PLANNED', null], applied: ['UPDATED', null] },
+    { label: 'replaced', change: (link) => fs.mkdirSync(link), preview: ['BLOCKED', 'MANAGED_CONTENT_CHANGED'], applied: ['BLOCKED', 'MANAGED_CONTENT_CHANGED'] },
+    { label: 'retargeted', change: (link, env) => fs.symlinkSync(env.home, link), preview: ['BLOCKED', 'MANAGED_CONTENT_CHANGED'], applied: ['BLOCKED', 'MANAGED_CONTENT_CHANGED'] },
+  ];
+  for (const item of cases) {
+    const env = setup(`cursor-link-${item.label}`);
+    assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+    const outcome = (mode) => {
+      const row = updateAll(env, { mode }).rows.find(({ surface }) => surface === 'cursor');
+      return [row.result, row.reasonCode];
+    };
+    assert.deepStrictEqual(outcome('--dry-run'), ['CURRENT', null], item.label);
+    const link = path.join(env.project, '.cursor', 'skills', 'change-verdict');
+    assert.ok(fs.lstatSync(link).isSymbolicLink());
+    fs.unlinkSync(link);
+    item.change(link, env);
+    assert.deepStrictEqual(outcome('--dry-run'), item.preview, item.label);
+    assert.deepStrictEqual(outcome('--yes'), item.applied, item.label);
+  }
+});
+
 test('a single-surface update --dry-run predicts the outcome of the real update', () => {
   const env = setup('single-dry-run');
   installCodexSync(env);
@@ -212,8 +235,9 @@ test('a single-surface update --dry-run predicts the outcome of the real update'
   const stale = runLifecycle(env, update);
   assert.strictEqual(stale.exitCode, 2);
   assert.deepStrictEqual(stale.reasonCodes, ['STALE_RECEIPT']);
-  assert.match(stale.remediation[0].command, /^dhpk-install codex-sync update --migrate --mode copy --skill merge-prep /);
-  assert.match(stale.installer.stdout.join('\n'), /re-run with --migrate --update/);
+  assert.match(stale.remediation[0].command, /^dhpk-install codex-sync update --migrate --skill merge-prep /);
+  assert.deepStrictEqual(stale.remediation, runLifecycle(env, ['codex-sync', 'update', '--skill', 'merge-prep', '--yes']).remediation);
+  assert.match(stale.installer.stdout.join('\n'), /re-run with --migrate --update \(repeat each --skill to keep it\)/);
 
   const migrate = runLifecycle(env, [...update, '--migrate']);
   assert.strictEqual(migrate.exitCode, 0, JSON.stringify(migrate.diagnostics));

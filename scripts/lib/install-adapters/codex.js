@@ -2295,7 +2295,7 @@ function createInstaller(env, io = {}) {
     else state = 'current';
     let nextAction = null;
     if (collisions.length) nextAction = 'review collision evidence, then re-run with --update --adopt=<reported-relative-path>@<destination-fingerprint>@<source-fingerprint>';
-    else if (state !== 'current') nextAction = `re-run with ${MIGRATE || classification.requires_structural_migration ? '--migrate ' : ''}--update`;
+    else if (state !== 'current') nextAction = `re-run with ${MIGRATE || classification.requires_structural_migration ? '--migrate --update (repeat each --skill to keep it)' : '--update'}`;
     const get = (key) => (isDict(receipt) && Object.prototype.hasOwnProperty.call(receipt, key) ? receipt[key] : null);
     const report = {
       schema_version: SCHEMA_VERSION,

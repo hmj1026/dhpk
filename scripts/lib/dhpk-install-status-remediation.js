@@ -190,7 +190,7 @@ function staleSurface(diag, ctx) {
   if (syncHosts.includes(ctx.surfaceName)) {
     const migrate = ctx.plan?.requires_structural_migration === true ? ' --migrate' : '';
     return [planBoundary.remediation('update',
-      'Apply the project update for this host; preview it first with `plan`. Status never writes.',
+      `Apply the project update for this host; preview it first with \`plan\`. Status never writes.${planBoundary.skillOmissionNote(ctx.skillIds)}`,
       { command: `dhpk-install ${ctx.surfaceName} update${migrate}${planBoundary.skillFlags(ctx.skillIds)} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
   }
   if (ctx.surfaceName === 'agy-plugin') {

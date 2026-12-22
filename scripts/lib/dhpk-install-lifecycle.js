@@ -13,13 +13,14 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
+const { previewOutcome } = require('./dhpk-install-preview');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
   surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand,
 } = require('./dhpk-install-status-remediation');
-const { inspectProjectSyncReceipts, retainedSkillIds } = require('./install-adapters/project-sync-receipts');
+const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
 
@@ -657,34 +658,6 @@ function statusResult(request, inventory, selectionConfig = {}) {
 }
 
 const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'cursor' });
-
-// A dry run stops at the installer plan. Report what the same request would do:
-// pending changes are not a blocker, and an update that needs --migrate stops
-// with the boundary the real run reports (#2382).
-function previewOutcome(outcome, { request, host, root, projectRoot }) {
-  const { plan } = outcome;
-  // An installer failure also exits 1, but it leaves no plan.
-  if (!plan || outcome.verdict !== 'CHANGES_PENDING') return outcome;
-  const needsMigrate = plan.requires_structural_migration && !request.migrate && request.action !== 'uninstall';
-  if (!needsMigrate) return { ...outcome, ok: true };
-  const { mode } = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, surface: request.surface, profiles: null });
-  const boundary = require('./plan-boundary-envelope').staleReceiptBoundary({
-    surface: request.surface,
-    projectRoot,
-    copy: (request.mode === 'auto' ? mode : request.mode) === 'copy',
-    affectedPath: `.${host}/.dhpk-installed.json`,
-    skillIds: retainedSkillIds({
-      requested: request.skillIds,
-      recorded: plan.receipt_selected_stable_ids,
-      selected: plan.emittedStableIds,
-      sourceRoot: root,
-      host,
-    }),
-  });
-  return {
-    ...outcome, exitCode: 2, reasonCodes: [boundary.reasonCode], blockers: boundary.blockers, remediation: boundary.remediation,
-  };
-}
 
 function projectSyncResult(request, host, selectionConfig) {
   const {
