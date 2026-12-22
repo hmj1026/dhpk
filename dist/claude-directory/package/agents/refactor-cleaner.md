@@ -31,9 +31,11 @@ No role-specific trap sheets exist under `agent-traps/refactor-cleaner/`; apply 
   existing wrapper instead of bare `fetch`/`$.ajax`; attach globals to a
   single project-owned namespace rather than `window`.
 
-Stack-specific module overlays (e.g. `modules/php-5.6/`, `modules/yii-1.1/`)
-may provide more detailed checklists per framework — consult them if the
-matching module is enabled.
+Stack-specific modules of the `dhpk-stacks` plugin (e.g.
+`dhpk-stacks:modules/php-5.6/references/coding-style.md`) may provide more
+detailed checklists per framework. Consult them if the matching module is
+enabled; find and skip them per
+`${CLAUDE_PLUGIN_ROOT}/agent-traps/_common/trap-sheet-loader.md`.
 
 ## What counts as removable
 

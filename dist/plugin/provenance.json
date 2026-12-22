@@ -36,7 +36,7 @@
     },
     {
       "path": "agent-traps/_common/trap-sheet-loader.md",
-      "sha256": "d14a1be0232a5bf8c4cb5951cb166c9da86ae91901695fc2f94227ff398f0e61"
+      "sha256": "de1abdd07e8a57d669a288cc3689f5f1d4e8c5d5656f8e375c8541efc8c6425d"
     },
     {
       "path": "agent-traps/build-resolver/python.md",
@@ -116,7 +116,7 @@
     },
     {
       "path": "agents/frontend-reviewer.md",
-      "sha256": "3c4e4cbafd859b530d7895b691413975ae0df12bb007358d976dc9886f972af5"
+      "sha256": "b1a1e489b4754ed10e50949c78efd718daca5bdc096d9264fd5fa82383ad235f"
     },
     {
       "path": "agents/harness-reviser.md",
@@ -124,7 +124,7 @@
     },
     {
       "path": "agents/migration-reviewer.md",
-      "sha256": "db393014a8354ccc6ff6cfd5711d8079d2992d2e97829b955d5ca8ae36ce5439"
+      "sha256": "74dfae0d16abd8be46702788da7740747bd04c103590f5beb7ca51148cc15221"
     },
     {
       "path": "agents/performance-analyzer.md",
@@ -144,7 +144,7 @@
     },
     {
       "path": "agents/refactor-cleaner.md",
-      "sha256": "6b00c9f4db38cb955122b4744a91d3defd84c100a19d56ad461db2fb21b09f97"
+      "sha256": "d855f5a73d33545f141700b22a49a3e2fac34cf448edc03e17a67661d818d275"
     },
     {
       "path": "agents/security-reviewer.md",
@@ -196,11 +196,11 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/_common/trap-sheet-loader.md",
-      "sha256": "fb95dab9d04697db1a8e16e04b06fdfe0311013b222ab566defedade9da02840"
+      "sha256": "1130928e1f2fc731c64c8c340064d10c3532c9bbb90528058a279c1d93f6fb6e"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/architect/yii.md",
-      "sha256": "afe65328721e1e3b4338008cdf35f8fb2bc52f18e66e43bb62b48486fb1c9ead"
+      "sha256": "7ec91c6dd916296e17426fa5161f7426d1e8a05b63a1490188db2c49c60c68a5"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/build-resolver/python.md",
@@ -216,11 +216,11 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/code-reviewer/php.md",
-      "sha256": "e7f50e599c2ae8083c3f6b7a0f6ee9f1b717f9123e43c4b256587180c4bdc0f3"
+      "sha256": "be888cd1209d7ec67f0a0f0d4b28c761c2a52d0f414292f2e3a2c009fe280904"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/code-reviewer/yii.md",
-      "sha256": "48022ff5b82d3223914f584f78fa3cbc63b37863fa7f8c264b72df7555afcbcb"
+      "sha256": "3e42d2c8724f62e7ce267be54adb9ce354f9661a41de55519ebde6bf8dc0e1dd"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/database-reviewer/fastapi.md",
@@ -232,7 +232,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/database-reviewer/yii.md",
-      "sha256": "e4aca00aa95ef94765355de78a8d3d078014b900b254c9b3bebc3c00d792d61e"
+      "sha256": "c03328fd8e67b59e2ed4b2233dd5c456684675679fa9de1c9692693a18b68ed0"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/e2e-runner/playwright.md",
@@ -244,11 +244,11 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/migration-reviewer/yii.md",
-      "sha256": "82dbbeb242a170a0ce00a05ea92a268e20d3379400dfa804e3bbd31d93043c5d"
+      "sha256": "15b901924199d26d94b649a15a4ee6720dede1d129a69d374babd9a58bc5f491"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/performance-analyzer/yii.md",
-      "sha256": "80aaf9a22507fcfee925c883687ecdaafffbfab25fa0353737bff4cb306324a3"
+      "sha256": "3483f6b80f714ead989853cb1f8cd1afe577852f130908fa39b8b7a1d4c7379e"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/security-reviewer/fastapi.md",
@@ -260,7 +260,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/security-reviewer/yii.md",
-      "sha256": "5793665e439c05f34fff16661330a94cda00db39ce93db6b8741b5e5f4a94a0b"
+      "sha256": "3533e0dfe913a660e2f1ed86845b2b58fd6306d858921f220769c7530222a01a"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/silent-failure-hunter/php.md",
@@ -268,7 +268,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/tdd-guide/php.md",
-      "sha256": "c14d5707c98b4c52505f4374f9d3f44853dfad754c63c52978258c3deca4b81f"
+      "sha256": "a168eb4d7688b07ef8d1322bb89f5af5044f9ab32ec6563653eb326eed972d9d"
     },
     {
       "path": "com.anthropic.claude-code/agent-traps/tdd-guide/swift.md",
@@ -340,7 +340,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/frontend-reviewer.md",
-      "sha256": "f93b5101c37c0ae5f6d6d34ff189c7babf7c3efdcbec20816ef4de441cc6db0c"
+      "sha256": "26696fb276a38b9de6deb8d3034b0e82ee39d400a7929fcb708bca889dcbaa48"
     },
     {
       "path": "com.anthropic.claude-code/agents/harness-reviser.md",
@@ -348,7 +348,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/migration-reviewer.md",
-      "sha256": "ed8edfad9d948da72817ac122dabf7c19bdb753f15bd4d334cbe2a012088d19c"
+      "sha256": "28a999f19bfa48af9f9b66ed8e98df19ba5906365881ab8444868839f104c914"
     },
     {
       "path": "com.anthropic.claude-code/agents/performance-analyzer.md",
@@ -368,7 +368,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/refactor-cleaner.md",
-      "sha256": "a82eef71977c29b13ab3e0e62f7a1febfd0abb7b031e0e70480eb8b2cb821343"
+      "sha256": "dba594a3ab14766acd43f2e6b969f4ea4802a41c63c2c3f756a3299973b0daeb"
     },
     {
       "path": "com.anthropic.claude-code/agents/security-reviewer.md",
@@ -416,7 +416,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "71c4ce06d8acfc7166e1dd0f382c81da33d9b264f51a92d2613902ebf24cfd30"
+      "sha256": "f1aeac5f001f510d0a683be85c5036a00ba54bb97f9c972c1b95ef7b69c382e8"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -1004,7 +1004,7 @@
     },
     {
       "path": "com.cursor/agent-traps/_common/trap-sheet-loader.md",
-      "sha256": "67e216437aae9a31ab45c6bacf6bad0ad19c8938bc61ff4130fade97451a893a"
+      "sha256": "623c8ce7fc48bf0bf8171cc90be9814a16f2e6f6db3318e992d7bd4a1688fe28"
     },
     {
       "path": "com.cursor/agent-traps/build-resolver/python.md",
@@ -1084,7 +1084,7 @@
     },
     {
       "path": "com.cursor/agents/frontend-reviewer.md",
-      "sha256": "4f7b894dffc5dd70c84830609480d4aa93877b907dad73d9063edd21abe1cf60"
+      "sha256": "3257a121334945fd97e9ad242bb8609ea72b7e67ca951c9df99988b2a6051994"
     },
     {
       "path": "com.cursor/agents/harness-reviser.md",
@@ -1092,7 +1092,7 @@
     },
     {
       "path": "com.cursor/agents/migration-reviewer.md",
-      "sha256": "1703310a0b1894b49d9b00e720d4233fe08baacda4421c341810c8085397a4c8"
+      "sha256": "7577de434aed03d916e77e43fae848a7e50183cf2726fdb6babeca384bafada6"
     },
     {
       "path": "com.cursor/agents/performance-analyzer.md",
@@ -1112,7 +1112,7 @@
     },
     {
       "path": "com.cursor/agents/refactor-cleaner.md",
-      "sha256": "162102414488e54c02343498177eed4608fb99b208702869e441b1ae6b88c449"
+      "sha256": "12d76a21c6820f31f9d092d238c38cb82dc08a3986883cdc3e7d56e73ceef090"
     },
     {
       "path": "com.cursor/agents/security-reviewer.md",

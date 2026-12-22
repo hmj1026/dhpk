@@ -20,6 +20,12 @@ dispatch capability is unavailable, the owning role reports an escalation and
 the unresolved outcome rather than inventing a delegate or silently changing
 authority.
 
+## Files of the dhpk-stacks plugin
+
+`dhpk-stacks:<path>` names a file of a Claude Code plugin that this Host does
+not load. Skip the file, continue with the project's own evidence, and say once
+which file you skipped.
+
 ## Terminal evidence contract
 
 See [the shared terminal evidence baseline](prompt-defense.md#terminal-evidence-contract).

@@ -408,13 +408,12 @@ function adaptCodexBody(agentName, body) {
   }
   if (agentName === 'frontend-reviewer') {
     adapted = adapted
-      .replaceAll('`modules/js/references/static-checks.md`', 'the project frontend lint and type-check configuration')
-      .replaceAll('`modules/js/references/frontend-review-patterns.md`', 'the project frontend review patterns or a manual grep fallback')
-      .replaceAll('skill `js-lint-config`', 'the project ESLint configuration')
-      .replaceAll('skill `js-static-check-strategy`', 'the project TypeScript and static-check configuration')
-      .replaceAll('`js-lint-config`', 'the project ESLint configuration')
-      .replaceAll('`js-static-check-strategy`', 'the project TypeScript and static-check configuration')
-      .replaceAll('`modules/js/hooks/_lib/js-tier-detect.sh`', 'the project stack-detection command, when one is provided');
+      .replace(/on demand\. They are files of the `dhpk-stacks`\nplugin; find and skip them per\n`[^`]+`:/, 'on demand:')
+      .replaceAll('`dhpk-stacks:modules/js/references/static-checks.md`', 'the project frontend lint and type-check configuration')
+      .replaceAll('`dhpk-stacks:modules/js/references/frontend-review-patterns.md`', 'the project frontend review patterns or a manual grep fallback')
+      .replaceAll('`dhpk-stacks:skills/js-static-checks/references/setup.md`', 'the project ESLint configuration')
+      .replaceAll('`dhpk-stacks:skills/js-static-checks/references/rollout.md`', 'the project TypeScript and static-check configuration')
+      .replaceAll('`dhpk-stacks:modules/js/hooks/_lib/js-tier-detect.sh`', 'the project stack-detection command, when one is provided');
   }
   if (agentName === 'migration-reviewer') {
     adapted = adapted
@@ -423,8 +422,8 @@ function adaptCodexBody(agentName, body) {
         '`code-trace` skill (cx / GitNexus / claude-mem routing for the symbol-level pre-edit lookups)',
         '`cx`/GitNexus symbol-level pre-edit guidance',
       )
-      .replaceAll('`modules/yii-1.1/references/framework.md`', 'the project Yii migration API documentation')
-      .replaceAll('`modules/laravel-*/`', 'the project Laravel migration documentation');
+      .replaceAll('`dhpk-stacks:modules/yii-1.1/references/framework.md`', 'the project Yii migration API documentation')
+      .replaceAll('`dhpk-stacks:skills/laravel/SKILL.md`', 'the project Laravel migration documentation');
   }
   if (agentName === 'quick-worker') {
     // Codex edits through apply_patch, and the

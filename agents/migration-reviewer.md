@@ -179,5 +179,5 @@ Category: `reviews/`. Verdict shape: PASS/WARNING/FAIL. Path, frontmatter, reten
 - `database-reviewer` agent (parent SQL specialist for query correctness)
 - `code-trace` skill (`cx`/GitNexus symbol-level pre-edit guidance)
 - Per-stack module references (loaded only when the matching module is enabled):
-  - `modules/yii-1.1/references/framework.md` — Yii 1.1 CDbMigration API + `yiic migrate` flow
-  - `modules/laravel-*/` — Laravel migration patterns per major version
+  - `dhpk-stacks:modules/yii-1.1/references/framework.md` — Yii 1.1 CDbMigration API + `yiic migrate` flow
+  - `dhpk-stacks:skills/laravel/SKILL.md` — Laravel migration patterns per major version

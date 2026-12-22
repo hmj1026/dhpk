@@ -8,6 +8,6 @@
 
 Layer detail: consult the consumer repository's own layer conventions (e.g., application/domain/infrastructure docs).
 
-PHP 5.6 limits: `modules/php-5.6/references/coding-style.md`
+PHP 5.6 limits: `dhpk-stacks:modules/php-5.6/references/coding-style.md`
 
-Deeper examples: `skills/php/references/agent-extracts/architect-code-examples.md`
+Deeper examples: `dhpk-stacks:skills/php/references/agent-extracts/architect-code-examples.md`
