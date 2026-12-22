@@ -93,8 +93,8 @@ def _grammar(name):
                      '--exclude': (True, 'exclude'), '--exclude-from': (True, 'file_invalid'),
                      '--include': (True, 'invalid'), '--exclude-dir': (True, 'invalid')})
     if name == 'grep':
-        # 只限 grep：rg 的 -E 是帶值的 --encoding、-h 是 --help，語意不同，誤設 neutral 會讓參數錯位。
-        short.update({c: NEUTRAL for c in 'hEFP'})
+        # 只限 grep：rg 的 -E 是帶值的 --encoding、-h 是 --help、-I 是 --no-filename，語意不同，誤設 neutral 會讓參數錯位。
+        short.update({c: NEUTRAL for c in 'hEFPI'})
         # -R 會跟隨目錄連結，不能沿用 -r 的掃描假設。
         short.update({'r': RECURSE, 'R': (False, 'follow'), 'd': (True, 'directories')})
         long.update({'--recursive': RECURSE, '--dereference-recursive': (False, 'follow'),
