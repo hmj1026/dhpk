@@ -124,9 +124,15 @@ you have with each. Examples to inspect, not to blindly enable:
 ```
 mcp__claude_ai_Gmail__*
 mcp__claude_ai_Google_Calendar__*
+mcp__context7__*
+mcp__claude_ai_Context7__*
 mcp__plugin_context7_context7__*
 mcp__plugin_claude-mem_mcp-search__*
 ```
+
+The three Context7 entries are the setups that the `docs-lookup` agent supports:
+an MCP server named `context7`, the claude.ai connector, and the Claude Code
+plugin. Keep only the one you use.
 
 Audit each entry against the MCP server's documented capabilities before
 adding. The retired Codex peer grant is not a valid dhpk permission; use an

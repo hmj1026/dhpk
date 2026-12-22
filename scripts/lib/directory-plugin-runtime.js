@@ -20,8 +20,8 @@ const NEVER_SHIPPED = Object.freeze([
 ]);
 
 // scripts/ci/_lib is a shared library that runtime scripts require, minus the
-// two modules only the generators use.
-const RUNTIME_EXCEPTIONS = Object.freeze(['scripts/ci/_lib/']);
+// two modules only the generators use. The agents read the artifact contract.
+const RUNTIME_EXCEPTIONS = Object.freeze(['scripts/ci/_lib/', 'docs/contracts/artifact-contract.md']);
 
 // Runtime entries that carry a package-local CommonJS closure.
 const PACKAGE_RUNTIME_ENTRIES = Object.freeze([
@@ -134,6 +134,7 @@ module.exports = {
   isRuntimeFile,
   stackSkillDestination,
   NEVER_SHIPPED,
+  RUNTIME_EXCEPTIONS,
   BUILD_ONLY_FILES,
   STACK_SKILL_IDS,
 };

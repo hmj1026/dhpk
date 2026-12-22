@@ -1,5 +1,7 @@
 'use strict';
 
+const { CANONICAL_REPOSITORY_URL } = require('./markdown-link-sanitizer');
+
 const CLAUDE_PLUGIN_ROOT_TOKEN = '${' + 'CLAUDE_PLUGIN_ROOT}';
 const CURSOR_PLUGIN_ROOT_TOKEN = '${' + 'CURSOR_PLUGIN_ROOT}';
 const CODEX_SUPPORT_ROOT = '.codex/dhpk';
@@ -106,6 +108,7 @@ function rewriteCursorNativeAgentBody(body) {
   const packagedSharedScriptPrefix = `${CURSOR_PLUGIN_ROOT_TOKEN}/../${CURSOR_PORTABLE_SKILL_OWNER}/scripts/cli-dispatch/`;
   return rewriteCursorHarnessBody(String(body || '').split(canonicalSharedScriptPrefix).join(packagedSharedScriptPrefix))
     .split('.cursor/dhpk/agent-traps/').join(`${CURSOR_PLUGIN_ROOT_TOKEN}/agent-traps/`)
+    .split('.cursor/dhpk/contracts/').join(`${CANONICAL_REPOSITORY_URL}docs/contracts/`)
     .split('.cursor/dhpk/policies/execution-policy.md').join(`${CURSOR_PLUGIN_ROOT_TOKEN}/rules/execution-policy.mdc`)
     .split('.cursor/rules/').join(`${CURSOR_PLUGIN_ROOT_TOKEN}/rules/`);
 }

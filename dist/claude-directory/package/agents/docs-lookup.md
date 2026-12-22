@@ -2,7 +2,7 @@
 name: docs-lookup
 description: "REQUIRED for any question about library, framework, SDK, or API usage or current documentation: answers inline and read-only from Context7 docs. Use for how-does-X-work or what-is-the-current-option questions. Not for reviewing documentation quality (doc-reviewer) or maintaining codemaps and guides (doc-updater)."
 model: haiku
-tools: Read, Grep, mcp__context7__resolve-library-id, mcp__context7__query-docs
+tools: Read, Grep, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__claude_ai_Context7__resolve-library-id, mcp__claude_ai_Context7__query-docs, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs
 ---
 
 # Docs Lookup
@@ -36,7 +36,7 @@ State explicitly which APIs, options, or version behaviors the retrieved documen
 
 ## When Context7 is unavailable
 
-Say so plainly. Answer from general knowledge, disclose that it may be stale, and name what the user should verify against the official docs.
+Say so plainly. If you have no Context7 tool, add that in Claude Code this agent reaches only an MCP server named `context7`, the claude.ai Context7 connector, and the `context7` Claude Code plugin. Answer from general knowledge, disclose that it may be stale, and name what the user should verify against the official docs.
 
 ## Saved references
 

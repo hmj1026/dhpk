@@ -60,7 +60,7 @@
     },
     {
       "path": "agents/architect.md",
-      "sha256": "18efb44eff03931bf1da8dde862d33b1c64235001fb256651ce03cc233967e6b"
+      "sha256": "e85dec0b0e681883332871b1f319db43cf5fab549f12950676e6b2592adef872"
     },
     {
       "path": "agents/build-resolver.md",
@@ -68,7 +68,7 @@
     },
     {
       "path": "agents/code-reviewer.md",
-      "sha256": "bfeeba2a468e240b34c67afbce46c9659d31ff3463ef6de09f40378b510dcf04"
+      "sha256": "46f4d52c368050b1868c73817fc07e69973e7c22ce661aac9dcc4cc73c04b6de"
     },
     {
       "path": "agents/codex-reasoner.md",
@@ -84,7 +84,7 @@
     },
     {
       "path": "agents/database-reviewer.md",
-      "sha256": "087566f9f87e6c5eb1261bdedb9154d9b98f98c4a554e196d71a8b45b370e9bd"
+      "sha256": "03c371fcde1433c0d7ec5863205437fe366cf84038dc63d514655fd241e26735"
     },
     {
       "path": "agents/deep-reasoner.md",
@@ -92,7 +92,7 @@
     },
     {
       "path": "agents/doc-reviewer.md",
-      "sha256": "a6112298f8df80c217c571e939e87b15679a97e0663d9100d8f20d52170842fb"
+      "sha256": "98fe320ad9bd56c136f4e24dbf36435fe9b3bc744685caef90c03d04e5f04c33"
     },
     {
       "path": "agents/doc-updater.md",
@@ -100,7 +100,7 @@
     },
     {
       "path": "agents/docs-lookup.md",
-      "sha256": "cc38d445cab92078d223d227c148722bf9f4b1da0b4432584ee706b2d5e489f7"
+      "sha256": "da3157f57778c44fc1d253fb56a5fe7de73448ab6ecca670338fe5214245e289"
     },
     {
       "path": "agents/docs-writer.md",
@@ -108,7 +108,7 @@
     },
     {
       "path": "agents/e2e-runner.md",
-      "sha256": "2a3f15400c84c99091c647d2a96bff0f7dad36469c2d77fd6ca792a7807deb30"
+      "sha256": "7a786a7bbd5b271f85ff5e0908a3b3d542b0930fce1c78ae6bb54fde32026381"
     },
     {
       "path": "agents/fast-worker.md",
@@ -116,19 +116,19 @@
     },
     {
       "path": "agents/frontend-reviewer.md",
-      "sha256": "74c3010d476e4f2bc5a9a4a653310bf494b98f8bae2a619520b45fa53a12ba10"
+      "sha256": "3c4e4cbafd859b530d7895b691413975ae0df12bb007358d976dc9886f972af5"
     },
     {
       "path": "agents/harness-reviser.md",
-      "sha256": "cc50f6e94bb9513b8d8aa8a84bb61de650c612d2c792e000c614b6156c702828"
+      "sha256": "b224cdfdf06a19161539aeb9b35f0222c87cbf21cd72e39ed2d3e665ded9ea04"
     },
     {
       "path": "agents/migration-reviewer.md",
-      "sha256": "c989a3174a87c01d40e5f69fe0a03443992e5f1ebdb1336f7cb0e35f86a18b28"
+      "sha256": "db393014a8354ccc6ff6cfd5711d8079d2992d2e97829b955d5ca8ae36ce5439"
     },
     {
       "path": "agents/performance-analyzer.md",
-      "sha256": "d20a1b3b09a416ade66d9c44520f3974fc9482c6d0d210a4f6d8d50a9a888fc9"
+      "sha256": "84cd03e24a1e1826bdedfd10a0f3d7f96d879475fdeb6b76f0667fd747970873"
     },
     {
       "path": "agents/planner.md",
@@ -144,11 +144,11 @@
     },
     {
       "path": "agents/refactor-cleaner.md",
-      "sha256": "3db61438cdcf3aecbd644f1eb711a1ff323896196144c91ebdd17984023a4daa"
+      "sha256": "6b00c9f4db38cb955122b4744a91d3defd84c100a19d56ad461db2fb21b09f97"
     },
     {
       "path": "agents/security-reviewer.md",
-      "sha256": "0b15f8e940ed8c40c060b2a5626f7a54d6a0ce5751bbbb7ed4275b04d56e4f24"
+      "sha256": "396ebf93916abbfd02dd036a3b4b2b1b642f6631d047742e1699c769abbe028b"
     },
     {
       "path": "agents/silent-failure-hunter.md",
@@ -160,11 +160,11 @@
     },
     {
       "path": "agents/tdd-guide.md",
-      "sha256": "b7a1259cd22a99b09d165e4d3ab65fc013f52317b5b916e6232e8f98b63e3e28"
+      "sha256": "7e9963331b50d969b31f738ef2390dc12b92d103e6aac01396499981bb269e5e"
     },
     {
       "path": "agents/type-design-analyzer.md",
-      "sha256": "277a52e343d8cab2349701ed7b386c74c68a93392e6cfc0e9b19d9baf443cb71"
+      "sha256": "3e45c7428600b8530e6ec5c5509df78f7199369c0cac382541ba85bb57f48e8b"
     },
     {
       "path": "agents/ui-ux-verifier.md",
@@ -172,7 +172,7 @@
     },
     {
       "path": "agents/version-matrix-impact-reviewer.md",
-      "sha256": "2bcb9e87f32b5ee848fbaaea30d9bf61ac46d95138023131183381ea18abd15e"
+      "sha256": "2a8504cdaeb1666c5784c8948a453dd135a69d619de15672dc3c32a9d58fb407"
     },
     {
       "path": "assets/dhpk-icon.svg",
@@ -284,7 +284,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/architect.md",
-      "sha256": "06b6ef76991c72d1d6bf9def82bd3180f19832bea8f76268fb7fdaaa28cf7553"
+      "sha256": "afb4851ef917d7a9eb8c919ddf9d0300495122e66844cf95e048f6316efda21e"
     },
     {
       "path": "com.anthropic.claude-code/agents/build-resolver.md",
@@ -292,7 +292,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/code-reviewer.md",
-      "sha256": "0d936b34f8d38b43d340bae7569d824252b6e0fe33d69a8fe615b774789988f3"
+      "sha256": "b5c203a32cec33c60fab35cbeaa63df1556be09aa220ebb011d1875271bb0fd7"
     },
     {
       "path": "com.anthropic.claude-code/agents/codex-reasoner.md",
@@ -308,7 +308,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/database-reviewer.md",
-      "sha256": "8b6321c616e5f5aaefb78fed17391eaf828589b4ff15f825722b5cece35f4208"
+      "sha256": "3ef58ff7f7b0155f676bde8ac03c2940708d15d062fe91cc0adf04c76a19e244"
     },
     {
       "path": "com.anthropic.claude-code/agents/deep-reasoner.md",
@@ -316,7 +316,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/doc-reviewer.md",
-      "sha256": "b4e43b854bdfdebf9eca5537c900328d602eaa62e06c21fb161ee90abe5f8503"
+      "sha256": "bca9c1c022406992898220bca3d8b367d1126054e31066261a12a71dac3873e4"
     },
     {
       "path": "com.anthropic.claude-code/agents/doc-updater.md",
@@ -324,7 +324,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/docs-lookup.md",
-      "sha256": "33eef12430cdc5635a8db22425f26b25539b885efd16a582615e5f1e868e852e"
+      "sha256": "c6902f41219b20eca675b76b9cd686971b4c285219c15cf804594e9351814a2b"
     },
     {
       "path": "com.anthropic.claude-code/agents/docs-writer.md",
@@ -332,7 +332,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/e2e-runner.md",
-      "sha256": "4e1697478ad802b859196f3ce8c756223244d1baafde3066f971b2784db3ef12"
+      "sha256": "2ce9c6ec6684d2dea45f33a8dfd92ff1865124e4ef978eec077ac35b26689c23"
     },
     {
       "path": "com.anthropic.claude-code/agents/fast-worker.md",
@@ -340,19 +340,19 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/frontend-reviewer.md",
-      "sha256": "0ba0e2e4ce0961200c7cb9c26e91e05c168d5721b9cc29a24fb648252261ad48"
+      "sha256": "f93b5101c37c0ae5f6d6d34ff189c7babf7c3efdcbec20816ef4de441cc6db0c"
     },
     {
       "path": "com.anthropic.claude-code/agents/harness-reviser.md",
-      "sha256": "ff933fc6282e3e27bbfbe7fe0d822e6ab3fcd32ee17ce9b9aaa996b16b65b5ea"
+      "sha256": "10b7552ffa5bcfed32f24842a7d8e83610ded216637aa0d88f2c6bb2faa6af36"
     },
     {
       "path": "com.anthropic.claude-code/agents/migration-reviewer.md",
-      "sha256": "e5a4380969534ea3db7d73fd8d4571e3a0936f73c4b6db8a82d32324fc07ae9f"
+      "sha256": "ed8edfad9d948da72817ac122dabf7c19bdb753f15bd4d334cbe2a012088d19c"
     },
     {
       "path": "com.anthropic.claude-code/agents/performance-analyzer.md",
-      "sha256": "9012b84c7007be0a77ee9438cf98f2598cc64c30f49203ce91100d87641257f9"
+      "sha256": "e2a6f016930f3fd2794f1b0f31eb6b4f54e2c8cab1066e850ac4806dd095fe1c"
     },
     {
       "path": "com.anthropic.claude-code/agents/planner.md",
@@ -368,11 +368,11 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/refactor-cleaner.md",
-      "sha256": "dd09cdaecc459a80365629d011a79d46f24d914301672386566652045cb94b82"
+      "sha256": "a82eef71977c29b13ab3e0e62f7a1febfd0abb7b031e0e70480eb8b2cb821343"
     },
     {
       "path": "com.anthropic.claude-code/agents/security-reviewer.md",
-      "sha256": "ef6a80fe9b964470af9995f74f2e33f547f94c237139615485b3dd1cc64ef991"
+      "sha256": "8095e4de1d2e02e9d11a6725df3035624e5cb35cc4259852149edaeb1ea9dc13"
     },
     {
       "path": "com.anthropic.claude-code/agents/silent-failure-hunter.md",
@@ -384,11 +384,11 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/tdd-guide.md",
-      "sha256": "5828b28af3514981e7cecfbded3e0cf3df879bfe5c7eb7ba2e1c9bfa117b549a"
+      "sha256": "3ec059f507fb67b63430c514a65dc3bca39087a329089fb6b60adf5895820637"
     },
     {
       "path": "com.anthropic.claude-code/agents/type-design-analyzer.md",
-      "sha256": "d4500a8e7bbaeaf65d424161a42bd27e1e9c35c51858588c3a9f90c60a68ac22"
+      "sha256": "846ff28fcf219bc7f28a65b11750bb3e8b8bfb83333af42aca75bf472184bb88"
     },
     {
       "path": "com.anthropic.claude-code/agents/ui-ux-verifier.md",
@@ -396,7 +396,11 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/version-matrix-impact-reviewer.md",
-      "sha256": "e83c7631fad200cb3b518fb28aaafd247f6eb0bbf52993496ba8cb2ce2850da4"
+      "sha256": "5de2296b75a91739f6fa83b79d157c23f1b38190809b6463f34f83f318b9d0dd"
+    },
+    {
+      "path": "com.anthropic.claude-code/docs/contracts/artifact-contract.md",
+      "sha256": "b883f94c7f5d229e86f63fcd2f21ac62f73c578dc4d27a8ecd78fd69b0254e30"
     },
     {
       "path": "com.anthropic.claude-code/hooks.json",
@@ -412,7 +416,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "7534126d1c422c09c01a1aaa244b7bf705e868644ef14e57c8b65680cdd70992"
+      "sha256": "71c4ce06d8acfc7166e1dd0f382c81da33d9b264f51a92d2613902ebf24cfd30"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -1024,7 +1028,7 @@
     },
     {
       "path": "com.cursor/agents/architect.md",
-      "sha256": "c04012bff6d81587eef4a30b2323f217d07c337ae0e31de736f7b0fa6009d2c9"
+      "sha256": "bc8a1300b70b49eeef03e93d1aa62e231954c801d30d7a7493995cfcb8838e1e"
     },
     {
       "path": "com.cursor/agents/build-resolver.md",
@@ -1032,7 +1036,7 @@
     },
     {
       "path": "com.cursor/agents/code-reviewer.md",
-      "sha256": "034005e7047f958c065c603b7b9054569cce27191628cba15fab6982d691c33d"
+      "sha256": "117a91e68e64c1b9da2bf4567e97eb131fde0eab4a6fbed9f50b7fdbf453ffae"
     },
     {
       "path": "com.cursor/agents/codex-reasoner.md",
@@ -1048,7 +1052,7 @@
     },
     {
       "path": "com.cursor/agents/database-reviewer.md",
-      "sha256": "46f1965113aa76e399927e9e512ab110b95c05637d8ca738c78bfdbe8a2b7753"
+      "sha256": "f5797a5f1ea0961eb6423c98d1de28b44a209750ebd20e7633120fb417318a8d"
     },
     {
       "path": "com.cursor/agents/deep-reasoner.md",
@@ -1056,7 +1060,7 @@
     },
     {
       "path": "com.cursor/agents/doc-reviewer.md",
-      "sha256": "481645b54079e457d7617a49f04f7a251c3ed1e8b4dff22cfbc8882ac6d6f584"
+      "sha256": "cd34c87a0b40f5692f9184f50aab6fd9ed4cb76ba4f5e7ef2aee633fbabaa527"
     },
     {
       "path": "com.cursor/agents/doc-updater.md",
@@ -1064,7 +1068,7 @@
     },
     {
       "path": "com.cursor/agents/docs-lookup.md",
-      "sha256": "c5784885e2da2de63a93219746db8b9663e4017c59ff6a8b92316939c38a3a2a"
+      "sha256": "42a5133e35fb91a08f36f6c875c334c380fef6e7097f71b88d7218040bd29d81"
     },
     {
       "path": "com.cursor/agents/docs-writer.md",
@@ -1072,7 +1076,7 @@
     },
     {
       "path": "com.cursor/agents/e2e-runner.md",
-      "sha256": "fd7c7e91e28dddc1ff4ae21b956629513367e2c54a9848d51655825f18a69c1f"
+      "sha256": "0b16e9278444e2a9276b34b1b73075b3641b7e37a71393c51fcbfc433b17f397"
     },
     {
       "path": "com.cursor/agents/fast-worker.md",
@@ -1080,19 +1084,19 @@
     },
     {
       "path": "com.cursor/agents/frontend-reviewer.md",
-      "sha256": "e9995f9b763ae27bf30013c920c3c8c22267dd7fdfe56796d0fecff1ca716987"
+      "sha256": "4f7b894dffc5dd70c84830609480d4aa93877b907dad73d9063edd21abe1cf60"
     },
     {
       "path": "com.cursor/agents/harness-reviser.md",
-      "sha256": "926c4c74842a7c81ab2a0f0acbe4d0173586bc8afcba86be7d69bdc964e50f76"
+      "sha256": "e3248830789ada52e362f04eb10ec6f38ef31bdd2e0737c96067a6b7dcc48620"
     },
     {
       "path": "com.cursor/agents/migration-reviewer.md",
-      "sha256": "2b3a8dc8411f115952c95722c17f6db9a16e68a8ca47348fdb74d19b10bf26ff"
+      "sha256": "1703310a0b1894b49d9b00e720d4233fe08baacda4421c341810c8085397a4c8"
     },
     {
       "path": "com.cursor/agents/performance-analyzer.md",
-      "sha256": "82775aca3709f5c12cc241c9c6ddfb92c609c76200db4672db973e6705a76094"
+      "sha256": "b74064cc9ee6ae57fbe44d41c31caf598253a89114aaa310c7bd17252fb33ce8"
     },
     {
       "path": "com.cursor/agents/planner.md",
@@ -1108,11 +1112,11 @@
     },
     {
       "path": "com.cursor/agents/refactor-cleaner.md",
-      "sha256": "b6389b0e81a1feb240acea0649878cf07a156f02633a2377110084d39f4a580d"
+      "sha256": "162102414488e54c02343498177eed4608fb99b208702869e441b1ae6b88c449"
     },
     {
       "path": "com.cursor/agents/security-reviewer.md",
-      "sha256": "f77fc1919d730d1148f91d311398c3750408d072cb1405f4e7868e6ac3ee70f1"
+      "sha256": "c4d28c6d2fa064b2200d5f3a89ba28533791e909a23d1aba9c8ada30d89801af"
     },
     {
       "path": "com.cursor/agents/silent-failure-hunter.md",
@@ -1124,11 +1128,11 @@
     },
     {
       "path": "com.cursor/agents/tdd-guide.md",
-      "sha256": "29483f685534b3240f9b7e105a8859e592e4642450306d7530b099a5fcf62361"
+      "sha256": "038543b28a98a56b3db26bc00436c82999ceac561ca83d8a8efc0952c577c049"
     },
     {
       "path": "com.cursor/agents/type-design-analyzer.md",
-      "sha256": "94fc5d5f472b7ac93a24858da34e7da5469df247792351df94e2aba22f65c238"
+      "sha256": "42ab4328b021954796aff77e1e090e33dc6f595891bbb36c578b1b374d528b8f"
     },
     {
       "path": "com.cursor/agents/ui-ux-verifier.md",
@@ -1136,7 +1140,7 @@
     },
     {
       "path": "com.cursor/agents/version-matrix-impact-reviewer.md",
-      "sha256": "5f0ecee145cd0cf7f1c49f29c9410f720b8c34fe9a7a9f153bcc14210f176b7f"
+      "sha256": "45069831a3a18a33ede488486fa07c95ad2af9a942fe5b26ad54eaa9fdc6a979"
     },
     {
       "path": "com.cursor/rules/anti-rationalization.mdc",

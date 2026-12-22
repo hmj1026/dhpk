@@ -44,4 +44,4 @@ Report inline by default.
 
 ## Saved report
 
-Only when the user explicitly asks for a saved report, return it inline with the target path `type-design-{yyyymmdd-HHMMSS}-{slug}.md` under the reviews category so the caller can persist it (this role has no `Write` or `Bash` tool). Follow `docs/contracts/artifact-contract.md` for retention, frontmatter, and degradation. You are a non-reviewer for this purpose: record a verdict only and omit `severity_summary`.
+Only when the user explicitly asks for a saved report, return it inline with the target path `type-design-{yyyymmdd-HHMMSS}-{slug}.md` under the reviews category so the caller can persist it (this role has no `Write` or `Bash` tool). Follow `${CLAUDE_PLUGIN_ROOT}/com.anthropic.claude-code/docs/contracts/artifact-contract.md` for retention, frontmatter, and degradation. You are a non-reviewer for this purpose: record a verdict only and omit `severity_summary`.

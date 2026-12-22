@@ -52,7 +52,7 @@ Suggestion: ...
 
 ## Closing — Artifact Output
 
-Category: `reviews/`. Frontmatter/retention/degradation: reviewer-family shape (PASS/WARNING/FAIL) in `docs/contracts/artifact-contract.md`.
+Category: `reviews/`. Frontmatter/retention/degradation: reviewer-family shape (PASS/WARNING/FAIL) in `${CLAUDE_PLUGIN_ROOT}/docs/contracts/artifact-contract.md`.
 
 ## References
 

@@ -134,7 +134,7 @@ Issue / Fix
 
 ## Closing — Artifact Output
 
-Category: `reviews/`. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: [`docs/contracts/artifact-contract.md`](https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md) §Reviewer-family extension and §Degradation.
+Category: `reviews/`. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` §Reviewer-family extension and §Degradation.
 
 <!-- dhpk:rule-kernel:start (subagent subset generated from rules/execution-policy-kernel.md; do not edit) -->
 ## Safety and authorization

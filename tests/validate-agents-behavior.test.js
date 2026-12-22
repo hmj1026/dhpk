@@ -11,6 +11,8 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { INVENTORY_EXEMPTIONS, collectTrapSheetErrors } = require('../scripts/ci/_lib/trap-sheet-check');
+const { EXTENSION, buildClaudeExtension } = require('../scripts/build/claude-extension');
+const { parseFrontmatter } = require('../scripts/lib/agent-frontmatter');
 const { collectVerdictPlacementErrors } = require('../scripts/ci/validate-agents');
 const ROOT = path.join(__dirname, '..');
 const VALIDATOR = path.join(ROOT, 'scripts', 'ci', 'validate-agents.js');
@@ -657,5 +659,15 @@ test('validate-agents-skills CLI reports structural PASS and runtime boundary', 
   }
   });
 }
+
+test('docs-lookup allows Context7 under every supported installation', () => {
+  const agent = buildClaudeExtension({ root: ROOT, version: '1.0.0' }).get(`${EXTENSION}/agents/docs-lookup.md`);
+  const tools = parseFrontmatter(agent.content).values.tools.split(', ');
+  for (const server of ['context7', 'claude_ai_Context7', 'plugin_context7_context7']) {
+    for (const tool of ['resolve-library-id', 'query-docs']) {
+      assert.ok(tools.includes(`mcp__${server}__${tool}`), `${server} ${tool}`);
+    }
+  }
+});
 
 run('validate-agents-behavior');

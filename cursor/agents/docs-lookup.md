@@ -35,7 +35,7 @@ State explicitly which APIs, options, or version behaviors the retrieved documen
 
 ## When Context7 is unavailable
 
-Say so plainly. Answer from general knowledge, disclose that it may be stale, and name what the user should verify against the official docs.
+Say so plainly. If you have no Context7 tool, add that in Claude Code this agent reaches only an MCP server named `context7`, the claude.ai Context7 connector, and the `context7` Claude Code plugin. Answer from general knowledge, disclose that it may be stale, and name what the user should verify against the official docs.
 
 ## Saved references
 

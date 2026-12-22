@@ -24,7 +24,7 @@ function fileFingerprint(file) {
 }
 
 // Sources the Claude package generators read from the checkout: the Directory
-// Plugin README, LICENSE, and the dhpk-stacks manifest-adjacent files and hook
+// Plugin README, LICENSE, the artifact contract, and the dhpk-stacks manifest-adjacent files and hook
 // libraries. The stacks plugin.json itself is written by writeVersionManifests.
 function seedPackageSources(root) {
   const copy = (relative) => {
@@ -32,7 +32,7 @@ function seedPackageSources(root) {
     fs.copyFileSync(path.join(ROOT, relative), path.join(root, relative));
   };
   for (const relative of [
-    'distribution/directory-plugin/README.md', 'LICENSE',
+    'distribution/directory-plugin/README.md', 'LICENSE', 'docs/contracts/artifact-contract.md',
     // Portable Core build inputs (scripts/build/): listing metadata and the
     // execution-policy kernel embedded into Cursor subagents.
     'manifests/listing-metadata.json', 'rules/execution-policy-kernel.md',
@@ -288,7 +288,11 @@ testWithRepo('write mode regenerates a drifted Claude marketplace package', (rep
 
     const res = runCli(repo, ['write', '--version', '1.1.0', '--date', '2026-07-27', '--summary', 'Add widget']);
     assert.strictEqual(res.status, 0, res.stderr);
-    assert.ok(!fs.existsSync(path.join(generatedPackage, 'docs')), 'Directory Plugin ships runtime files only, with no docs/ (ADR-0040, #1500)');
+    assert.deepStrictEqual(
+      fs.readdirSync(path.join(generatedPackage, 'docs'), { recursive: true }).sort(),
+      ['contracts', path.join('contracts', 'artifact-contract.md')],
+      'the package ships runtime files only; the artifact contract is the one document agents read (#1500, #2387)',
+    );
     assert.ok(fs.existsSync(path.join(generatedPackage, 'skills')), 'Directory Plugin must still ship runtime skills');
 
     const generatedPlugin = JSON.parse(fs.readFileSync(path.join(repo, 'dist', 'claude-marketplace', 'package', '.claude-plugin', 'plugin.json'), 'utf8'));

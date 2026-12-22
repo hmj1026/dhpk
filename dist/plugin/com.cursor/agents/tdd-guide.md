@@ -86,7 +86,7 @@ Stack-specific references (PHPUnit API, framework testing rules, TESTING_STANDAR
 
 ## Closing — Artifact Output
 
-When producing a substantive TDD session report (not a one-shot helper response): category `reviews/`, path `tdd-{yyyymmdd-HHMMSS}-{slug}.md`. Frontmatter/retention/degradation: `docs/contracts/artifact-contract.md` non-reviewer extensions (`coverage_pct` + PASS/WARNING/FAIL).
+When producing a substantive TDD session report (not a one-shot helper response): category `reviews/`, path `tdd-{yyyymmdd-HHMMSS}-{slug}.md`. Frontmatter/retention/degradation: `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` non-reviewer extensions (`coverage_pct` + PASS/WARNING/FAIL).
 
 <!-- dhpk:rule-kernel:start (subagent subset generated from rules/execution-policy-kernel.md; do not edit) -->
 ## Safety and authorization

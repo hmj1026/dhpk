@@ -35,6 +35,8 @@ function writeDirectoryRootFiles(root) {
   fs.mkdirSync(path.join(root, 'distribution', 'directory-plugin'), { recursive: true });
   fs.writeFileSync(path.join(root, 'distribution', 'directory-plugin', 'README.md'), 'fixture readme\n');
   fs.writeFileSync(path.join(root, 'LICENSE'), 'MIT\n');
+  fs.mkdirSync(path.join(root, 'docs', 'contracts'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', 'contracts', 'artifact-contract.md'), 'contract\n');
 }
 
 function makeHarnessPackageRoot(parent) {
@@ -166,10 +168,10 @@ test('Claude marketplace generator ships runtime files only, plus README and LIC
 
     GENERATOR.materialize({ root, out });
 
-    for (const rel of ['docs', 'scripts/ci/gen.js', 'scripts/release']) {
+    for (const rel of ['docs/contracts/package-boundary.md', 'scripts/ci/gen.js', 'scripts/release']) {
       assert.strictEqual(fs.existsSync(path.join(out, rel)), false, `non-runtime path was packaged: ${rel}`);
     }
-    for (const rel of ['scripts/hooks/guard.sh', 'scripts/ci/_lib/frontmatter.js']) {
+    for (const rel of ['docs/contracts/artifact-contract.md', 'scripts/hooks/guard.sh', 'scripts/ci/_lib/frontmatter.js']) {
       assert.ok(fs.existsSync(path.join(out, rel)), `runtime path was dropped: ${rel}`);
     }
     assert.strictEqual(fs.readFileSync(path.join(out, 'README.md'), 'utf8'), 'fixture readme\n');

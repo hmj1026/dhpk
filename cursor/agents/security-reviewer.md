@@ -70,6 +70,6 @@ List each finding with its severity and `file:line`, then Issue, then Fix. End w
 
 ## Artifacts
 
-Reviews use the `reviews/` category and follow the reviewer extension and degradation rules in `docs/contracts/artifact-contract.md`. Keep `severity_summary` consistent with the findings.
+Reviews use the `reviews/` category and follow the reviewer extension and degradation rules in `.cursor/dhpk/contracts/artifact-contract.md`. Keep `severity_summary` consistent with the findings.
 
 Make no application writes unless write authority was separately delegated.

@@ -17,7 +17,7 @@ const HOOKS_SOURCE = 'hooks/hooks.json';
 const HOOKS = `${EXTENSION}/hooks.json`;
 const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}';
 // Runtime directories that move under the extension.
-const NESTED_DIRECTORIES = ['agent-traps', 'agents', 'hooks', 'manifests', 'rules', 'scripts', 'templates'];
+const NESTED_DIRECTORIES = ['agent-traps', 'agents', 'docs', 'hooks', 'manifests', 'rules', 'scripts', 'templates'];
 // Referenced directories that keep their package-root location (core skills).
 const ROOT_DIRECTORIES = ['skills'];
 // Root files of the runtime map that belong to the core package, not the extension.
@@ -86,9 +86,31 @@ function staleReferences(files) {
   return stale;
 }
 
+// Documents that agent text names: a repository-relative docs/ path, which no
+// consumer project resolves, or a plugin-root path under the extension.
+const REPOSITORY_DOCUMENT = /(?<![\w./}-])(?:\.{0,2}\/)*docs\/[\w./-]+\.md\b/g;
+const PACKAGED_DOCUMENT = /\$\{CLAUDE_PLUGIN_ROOT\}"?\/(com\.anthropic\.claude-code\/[\w./-]+\.md)\b/g;
+
+function missingAgentDocuments(files) {
+  const missing = [];
+  for (const [file, entry] of files) {
+    if (!file.startsWith(`${EXTENSION}/agents/`) || !file.endsWith('.md')) continue;
+    const text = Buffer.from(entry.content).toString('utf8');
+    for (const [match] of text.matchAll(REPOSITORY_DOCUMENT)) missing.push(`${file}: repository path ${match}`);
+    for (const [match, target] of text.matchAll(PACKAGED_DOCUMENT)) {
+      if (!files.has(target)) missing.push(`${file}: missing document ${match}`);
+    }
+  }
+  return missing;
+}
+
 function assertRelocated(files) {
   const stale = staleReferences(files);
   if (stale.length > 0) throw new Error(`Claude extension keeps ${PLUGIN_ROOT} references to the old layout:\n${stale.join('\n')}`);
+  const missing = missingAgentDocuments(files);
+  if (missing.length > 0) {
+    throw new Error(`Claude agents reference documents the package does not contain (ship the document and use ${PLUGIN_ROOT}/docs/...):\n${missing.join('\n')}`);
+  }
 }
 
 function claudeManifest(runtime, files) {
@@ -114,4 +136,4 @@ function buildClaudeExtension({ root, version }) {
   return new Map([...files].sort(([left], [right]) => (left < right ? -1 : (left > right ? 1 : 0))));
 }
 
-module.exports = { EXTENSION, buildClaudeExtension, staleReferences };
+module.exports = { EXTENSION, buildClaudeExtension, missingAgentDocuments, staleReferences };

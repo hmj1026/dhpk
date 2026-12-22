@@ -141,4 +141,4 @@ Issue / Fix
 
 ## Closing — Artifact Output
 
-Category: `reviews/`. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: [`docs/contracts/artifact-contract.md`](../docs/contracts/artifact-contract.md) §Reviewer-family extension and §Degradation.
+Category: `reviews/`. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: `${CLAUDE_PLUGIN_ROOT}/docs/contracts/artifact-contract.md` §Reviewer-family extension and §Degradation.
