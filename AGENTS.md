@@ -32,6 +32,7 @@ In a fresh worktree, run `npm ci --workspace=tools/typecheck --workspace=tools/m
 | Complete the verification setup above | `tests/run-all.js` checks prerequisites for dependent suites. The Markdown validator prints the install command. |
 | Merge to develop only through the delivery gate | `.claude/hooks/block-raw-gh-pr-merge.js` |
 | Keep Pre-Exec Guard work inside ADR-0037 / Guard Review scope (no Constructed Bypass hunting) | `scripts/maintainer/check-agent-brief.js`; `.claude/hooks/block-guard-security-reviewer.js` |
+| Build every printed `dhpk-install` install or update command for `codex-sync` and `cursor` with `projectSyncCommand` | `scripts/ci/validate-js-guardrails.js` |
 
 ## Where to look
 

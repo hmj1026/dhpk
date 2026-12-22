@@ -884,7 +884,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "ce0f0916b4eef59f5b56cbdee94154113b480511d535bc08960e524e71ab1b98"
+      "sha256": "84ab6298503ae0e8145f668f0abbeb67cf54cf0ca4b52fe7a45c8beb2b7c4d91"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/portable-skill-metadata.js",
@@ -897,6 +897,10 @@
     {
       "path": "com.anthropic.claude-code/scripts/lib/project-agent-projection-publisher.js",
       "sha256": "0b5502b4b2f67677adfa6cb4597bf06354a97118e0630f9a23d8e5a7e3a970f6"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/lib/project-sync-command.js",
+      "sha256": "3d477ae72f09bd3ce465db01da8e1119616cd8a4b3f92477da767fb5f8b190d9"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/projection-artifact-store.js",
@@ -928,7 +932,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/shared-projection-bindings.js",
-      "sha256": "efc7579709792eca5ff1db2302f21fa5b9a03d076becd785726e1dc6ea93dd10"
+      "sha256": "764b83fb66c3d10c3f0bfc58b2adb6fc59c21268281136542b50e6eada36ec22"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-routing-projection.js",
@@ -1988,19 +1992,19 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
-      "sha256": "9502c141520c397d5b85a9e9a993381cab5f001dc1bf4c84a046342ed8014b5e"
+      "sha256": "8d6b7e52d3962748dbb851f8966bac35b55e96beea26cd5c9d35d1fcc63c4d2f"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "acbc2375cf90fd696c7bf79f577228751865b132220b239814b4956b7c2eae13"
+      "sha256": "5aa2e68239344ac63d1ca6b786b3283d44fe2f48791df344f5b1374a5f8cde46"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
-      "sha256": "ba180259ee7d347876ef911d9f8468404b58d473ea6ec6b343826dfb84493840"
+      "sha256": "89ccfc8a27e8ef1802de86606418cc3fca993232423c0d175e3719576429c342"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "b1139c55c137aaef183bc4ca33f2d58297bed2336e7303feb6ebaff24ab18c4e"
+      "sha256": "74edd98a476dce53dd11a40869d69d10bb62e4d0ff2c91ab9947e64dd920f816"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",
@@ -2020,7 +2024,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "ce0f0916b4eef59f5b56cbdee94154113b480511d535bc08960e524e71ab1b98"
+      "sha256": "84ab6298503ae0e8145f668f0abbeb67cf54cf0ca4b52fe7a45c8beb2b7c4d91"
     },
     {
       "path": "skills/harness-setup/scripts/lib/portable-skill-metadata.js",
@@ -2033,6 +2037,10 @@
     {
       "path": "skills/harness-setup/scripts/lib/project-agent-projection-publisher.js",
       "sha256": "0b5502b4b2f67677adfa6cb4597bf06354a97118e0630f9a23d8e5a7e3a970f6"
+    },
+    {
+      "path": "skills/harness-setup/scripts/lib/project-sync-command.js",
+      "sha256": "3d477ae72f09bd3ce465db01da8e1119616cd8a4b3f92477da767fb5f8b190d9"
     },
     {
       "path": "skills/harness-setup/scripts/lib/projection-artifact-store.js",
@@ -2056,7 +2064,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/shared-projection-bindings.js",
-      "sha256": "efc7579709792eca5ff1db2302f21fa5b9a03d076becd785726e1dc6ea93dd10"
+      "sha256": "764b83fb66c3d10c3f0bfc58b2adb6fc59c21268281136542b50e6eada36ec22"
     },
     {
       "path": "skills/harness-setup/scripts/lib/skill-usage.js",

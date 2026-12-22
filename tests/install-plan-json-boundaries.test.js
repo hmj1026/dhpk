@@ -19,10 +19,13 @@ const { CODEX_STUB_BIN, snapshotTree } = require('./_lib/install-codex-skills-fi
 const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtures');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const {
-  transitionUpgradeCommand,
   versionBoundaryRemediation,
   staleReceiptCommand,
+  staleReceiptBoundary,
+  codexNativeDuplicateRemediation,
 } = require('../scripts/lib/plan-boundary-envelope');
+const { projectSyncCommand, transitionUpgradeCommand, installerUpdateCommand } = require('../scripts/lib/project-sync-command');
+const { inspectProjectSyncReceipts } = require('../scripts/lib/install-adapters/project-sync-receipts');
 
 const ROOT = path.join(__dirname, '..');
 const HOOKS = {
@@ -200,6 +203,9 @@ function installedProject(surface, plugin, args = ['--copy', '--force']) {
 
 function withPlugin(body) {
   const plugin = fakePlugin();
+  writeJson(path.join(plugin, 'manifests', 'install-profiles.json'), {
+    profiles: { common: { skillIds: ['codex-only', 'portable'] } },
+  });
   try {
     body(plugin);
   } finally {
@@ -378,7 +384,9 @@ test('a retired named profile receipt blocks the plan with JSON and exit 2 acros
         assert.strictEqual(hook.receipt_profile_id, 'full');
         assert.deepStrictEqual(hook.receipt_selected_stable_ids, ['codex-only', 'portable'], 'the plan still reports the stored selection');
         // dhpk-install reads the profile table of its own package, which keeps `full` retired.
-        assertBlocked(planThroughDhpkInstall(surface, project), expected, `${surface} dhpk-install`);
+        const cliReport = assertBlocked(planThroughDhpkInstall(surface, project), expected, `${surface} dhpk-install`);
+        const reinstall = cliReport.remediation.find((item) => item.kind === 'reinstall');
+        assert.match(reinstall.command, / --mode copy /, `${surface}: retired-profile reinstall keeps --mode copy`);
         assert.strictEqual(snapshotTree(project), before);
       });
     }
@@ -563,31 +571,92 @@ test('transition and stale-receipt commands fail closed on absent, invalid, and 
     fingerprint_algorithm: 'tree-merkle-v1`id`',
   };
   assert.strictEqual(
-    transitionUpgradeCommand({ surface: 'codex-sync', projectRoot: '/tmp/project', copy: evil.mode === 'copy' }),
+    transitionUpgradeCommand({ surface: 'codex-sync', projectRoot: '/tmp/project', copy: evil.mode === 'copy', skillIds: [] }),
     '(cd /tmp/project && install-codex-skills.sh --migrate --update --force)',
   );
   assert.strictEqual(
-    transitionUpgradeCommand({ surface: 'codex-sync', projectRoot: '/tmp/my project;$(id)', copy: false }),
-    "(cd '/tmp/my project;$(id)' && install-codex-skills.sh --migrate --update --force)",
+    transitionUpgradeCommand({ surface: 'codex-sync', projectRoot: '/tmp/my project;$(id)', copy: false, skillIds: ['merge-prep', 'a'] }),
+    "(cd '/tmp/my project;$(id)' && install-codex-skills.sh --migrate --update --force --skill merge-prep --skill a)",
   );
   assert.strictEqual(
-    transitionUpgradeCommand({ surface: 'cursor', projectRoot: "/tmp/o'brien", copy: true }),
-    "(cd '/tmp/o'\\''brien' && install-cursor-harness.sh --copy --migrate --update --force)",
+    transitionUpgradeCommand({ surface: 'cursor', projectRoot: "/tmp/o'brien", copy: true, skillIds: ['a'] }),
+    "(cd '/tmp/o'\\''brien' && install-cursor-harness.sh --copy --migrate --update --force --skill a)",
   );
   assert.strictEqual(
-    staleReceiptCommand({ surface: 'cursor', projectRoot: '/tmp/my project;$(id)', copy: evil.mode === 'copy' }),
+    staleReceiptCommand({ surface: 'cursor', projectRoot: '/tmp/my project;$(id)', copy: evil.mode === 'copy', skillIds: [] }),
     "dhpk-install cursor update --migrate --project-root '/tmp/my project;$(id)'",
   );
   assert.strictEqual(
-    staleReceiptCommand({ surface: 'codex-sync', projectRoot: "/tmp/o'brien", copy: true }),
+    staleReceiptCommand({ surface: 'codex-sync', projectRoot: "/tmp/o'brien", copy: true, skillIds: [] }),
     "dhpk-install codex-sync update --migrate --mode copy --project-root '/tmp/o'\\''brien'",
   );
   for (const command of [
-    transitionUpgradeCommand({ surface: 'codex-sync', projectRoot: '/tmp/project', copy: true }),
-    staleReceiptCommand({ surface: 'codex-sync', projectRoot: '/tmp/project', copy: true }),
+    transitionUpgradeCommand({ surface: 'codex-sync', projectRoot: '/tmp/project', copy: true, skillIds: [] }),
+    staleReceiptCommand({ surface: 'codex-sync', projectRoot: '/tmp/project', copy: true, skillIds: [] }),
   ]) {
     for (const value of Object.values(evil)) assert.ok(!command.includes(value), command);
   }
+});
+
+test('command builders throw TypeError naming the missing field when copy or skillIds is omitted or wrong type', () => {
+  const calls = [
+    ['projectSyncCommand install', (extra) => projectSyncCommand({ surface: 'codex-sync', action: 'install', projectRoot: '/tmp/p', ...extra })],
+    ['projectSyncCommand update', (extra) => projectSyncCommand({ surface: 'cursor', action: 'update', projectRoot: '/tmp/p', ...extra })],
+    ['transitionUpgradeCommand', (extra) => transitionUpgradeCommand({ surface: 'codex-sync', projectRoot: '/tmp/p', ...extra })],
+    ['installerUpdateCommand', (extra) => installerUpdateCommand({ installerScript: 'scripts/hooks/install-codex-skills.sh', ...extra })],
+    ['staleReceiptCommand', (extra) => staleReceiptCommand({ surface: 'cursor', projectRoot: '/tmp/p', ...extra })],
+    ['staleReceiptBoundary', (extra) => staleReceiptBoundary({ surface: 'cursor', projectRoot: '/tmp/p', ...extra })],
+    ['staleReceiptBoundary unsupported surface', (extra) => staleReceiptBoundary({ surface: null, projectRoot: '/tmp/p', ...extra })],
+    ['codexNativeDuplicateRemediation', (extra) => codexNativeDuplicateRemediation({ projectRoot: '/tmp/p', ...extra })],
+    ['versionBoundaryRemediation', (extra) => versionBoundaryRemediation({ surface: 'codex-sync', projectRoot: '/tmp/p', uninstallCommand: 'dhpk-install codex-sync uninstall --project-root /tmp/p', ...extra })],
+  ];
+  for (const [label, call] of calls) {
+    for (const badCopy of [undefined, null, 'copy', 1]) {
+      assert.throws(() => call({ copy: badCopy, skillIds: [] }), (e) => e instanceof TypeError && /\bcopy\b/.test(e.message), `${label} copy=${badCopy}`);
+    }
+    for (const badSkills of [undefined, null, 'merge-prep', {}]) {
+      assert.throws(() => call({ copy: false, skillIds: badSkills }), (e) => e instanceof TypeError && /\bskillIds\b/.test(e.message), `${label} skillIds=${badSkills}`);
+    }
+  }
+  assert.strictEqual(
+    projectSyncCommand({ surface: 'codex-sync', action: 'update', projectRoot: '/tmp/p', copy: true, skillIds: ['a', 'b'], migrate: true, yes: true }),
+    'dhpk-install codex-sync update --migrate --mode copy --skill a --skill b --yes --project-root /tmp/p',
+  );
+  assert.strictEqual(
+    projectSyncCommand({ surface: 'cursor', action: 'install', projectRoot: '/tmp/p', copy: false, skillIds: [] }),
+    'dhpk-install cursor install --project-root /tmp/p',
+  );
+  assert.strictEqual(
+    installerUpdateCommand({ installerScript: 'scripts/hooks/install-codex-skills.sh', copy: true, skillIds: ['merge-prep'] }),
+    'bash scripts/hooks/install-codex-skills.sh --copy --migrate --update --force --skill merge-prep',
+  );
+  assert.strictEqual(
+    installerUpdateCommand({ installerScript: 'scripts/hooks/install-cursor-harness.sh', copy: false, skillIds: [] }),
+    'bash scripts/hooks/install-cursor-harness.sh --migrate --update --force',
+  );
+});
+
+test('inspectProjectSyncReceipts requires sourceRoot and returns no recorded skills when sourceRoot is null', () => {
+  const project = tempDir('receipts-sourceroot');
+  withProject(project, () => {
+    fs.mkdirSync(path.join(project, '.codex'), { recursive: true });
+    writeJson(path.join(project, '.codex', '.dhpk-installed.json'), {
+      mode: 'copy',
+      selectedStableIds: ['merge-prep'],
+    });
+    assert.throws(
+      () => inspectProjectSyncReceipts({ projectRoot: project, host: 'codex', hostDir: '.codex', surface: 'codex-sync' }),
+      (e) => e instanceof TypeError && /\bsourceRoot\b/.test(e.message),
+    );
+    const noSource = inspectProjectSyncReceipts({
+      projectRoot: project, host: 'codex', hostDir: '.codex', surface: 'codex-sync', sourceRoot: null,
+    });
+    assert.deepStrictEqual(noSource.skillIds, []);
+    const withSource = inspectProjectSyncReceipts({
+      projectRoot: project, host: 'codex', hostDir: '.codex', surface: 'codex-sync', sourceRoot: ROOT,
+    });
+    assert.deepStrictEqual(withSource.skillIds, ['merge-prep']);
+  });
 });
 
 run('install-plan-json-boundaries');

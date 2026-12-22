@@ -4,6 +4,7 @@ const path = require('node:path');
 const { readBoundedJson } = require('../bounded-filesystem');
 const { TREE_FINGERPRINT_ALGORITHM } = require('../content-fingerprint');
 const planBoundary = require('../plan-boundary-envelope');
+const { projectSyncCommand } = require('../project-sync-command');
 const { isDict } = require('./python-compat');
 
 function nativeReceiptFingerprintIssue(record) {
@@ -11,7 +12,7 @@ function nativeReceiptFingerprintIssue(record) {
   return record.fingerprint_algorithm === TREE_FINGERPRINT_ALGORITHM ? null : 'UNSUPPORTED_FINGERPRINT_ALGORITHM';
 }
 
-function nativeReceiptBoundaryBlockers({ projectRoot, hostDir, profiles, surface, parsed }) {
+function nativeReceiptBoundaryBlockers({ projectRoot, hostDir, profiles, surface, parsed, skillIds }) {
   const relPath = `${hostDir}/.dhpk-installed.json`;
   if (!parsed.present) return [];
   if (!parsed.valid || !parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
@@ -39,6 +40,7 @@ function nativeReceiptBoundaryBlockers({ projectRoot, hostDir, profiles, surface
         surface,
         projectRoot,
         copy: receipt.mode === 'copy',
+        skillIds,
         uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
       }),
     }));
@@ -53,7 +55,13 @@ function nativeReceiptBoundaryBlockers({ projectRoot, hostDir, profiles, surface
       affectedPaths: [relPath],
       remediation: planBoundary.retiredProfileRemediation({
         uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-        installCommand: `dhpk-install ${surface} install --project-root ${planBoundary.shellWord(projectRoot)}`,
+        installCommand: projectSyncCommand({
+          surface,
+          action: 'install',
+          projectRoot,
+          copy: receipt.mode === 'copy',
+          skillIds,
+        }),
       }),
     }));
   }
@@ -101,7 +109,16 @@ function retainedSkillIds({ requested = [], recorded, selected, sourceRoot, host
   return [...new Set([...requested, ...dropped])].sort();
 }
 
-function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles }) {
+function resolveCommonProfiles(profiles, sourceRoot) {
+  if (profiles) return profiles;
+  if (!sourceRoot) return null;
+  return readBoundedJson(path.join(sourceRoot, 'manifests', 'install-profiles.json')).data;
+}
+
+function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles = null, sourceRoot }) {
+  if (sourceRoot === undefined || (sourceRoot !== null && (typeof sourceRoot !== 'string' || sourceRoot.length === 0))) {
+    throw new TypeError('inspectProjectSyncReceipts requires sourceRoot');
+  }
   const receiptPath = path.join(projectRoot, hostDir, '.dhpk-installed.json');
   const sharedReceiptPath = path.join(projectRoot, '.agents', '.dhpk-installed.json');
   const nativeRead = readBoundedJson(receiptPath);
@@ -110,14 +127,19 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
   const shared = sharedRead.valid ? sharedRead.data : null;
   const bindings = shared?.hostBindings || shared?.bindings;
   const binding = isDict(bindings) ? bindings[host] : null;
+  const resolvedProfiles = resolveCommonProfiles(profiles, sourceRoot);
+  const recorded = recordedSkillOverlays(native, binding, resolvedProfiles);
+  const skillIds = sourceRoot === null ? [] : installableOverlays({ recorded, sourceRoot, host }).sort();
   const installedVersion = typeof native?.plugin_version === 'string'
     ? native.plugin_version : (typeof shared?.sourceVersion === 'string' ? shared.sourceVersion : null);
   return {
     hasInstallEvidence: nativeRead.present || hasSharedHostBinding(sharedRead, host),
     installedVersion,
     mode: native?.mode || null,
-    skillIds: recordedSkillOverlays(native, binding, profiles),
-    blockers: nativeReceiptBoundaryBlockers({ projectRoot, hostDir, profiles, surface, parsed: nativeRead }),
+    skillIds,
+    blockers: nativeReceiptBoundaryBlockers({
+      projectRoot, hostDir, profiles: resolvedProfiles, surface, parsed: nativeRead, skillIds,
+    }),
     receipt: nativeRead.present ? {
       path: receiptPath, valid: nativeRead.valid, profileId: native?.profileId || null,
     } : null,

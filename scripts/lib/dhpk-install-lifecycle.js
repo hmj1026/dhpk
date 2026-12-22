@@ -20,7 +20,7 @@ const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
   surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
-const { inspectProjectSyncReceipts, installableOverlays } = require('./install-adapters/project-sync-receipts');
+const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
 const {
@@ -868,20 +868,18 @@ function createHostQueryCache(spawn) {
 // after its uninstall, so it is left out.
 function recordedProjectSync(request, surface, selectionConfig) {
   const host = PROJECT_SYNC_HOSTS[surface];
+  const sourceRoot = resolveSourceRoot({ ...request, surface }, selectionConfig).root;
   const evidence = inspectProjectSyncReceipts({
     projectRoot: path.resolve(request.projectRoot || process.cwd()),
     host,
     hostDir: `.${host}`,
     surface,
     profiles: selectionConfig.profiles || null,
+    sourceRoot,
   });
   return {
     mode: evidence.mode === 'copy' || evidence.mode === 'symlink' ? evidence.mode : 'auto',
-    skillIds: installableOverlays({
-      recorded: evidence.skillIds,
-      sourceRoot: resolveSourceRoot({ ...request, surface }, selectionConfig).root,
-      host,
-    }).sort(),
+    skillIds: evidence.skillIds,
   };
 }
 

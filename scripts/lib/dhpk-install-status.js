@@ -2002,7 +2002,7 @@ function inspectStatus({
       continue;
     }
     // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
-    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root });
+    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root, profiles });
   }
 
   const diagnostics = [];

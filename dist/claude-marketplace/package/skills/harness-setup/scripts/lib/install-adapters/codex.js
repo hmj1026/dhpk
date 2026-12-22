@@ -17,7 +17,7 @@ const path = require('node:path');
 const childProcess = require('node:child_process');
 const compat = require('./python-compat');
 const { createInstallerFilesystem } = require('./codex-filesystem');
-const { createInstallerReconciliation } = require('./codex-reconciliation');
+const { createInstallerReconciliation, createInstallerRemediation } = require('./codex-reconciliation');
 const {
   versionBoundaryMessage: nodeVersionBoundaryMessage,
   TREE_FINGERPRINT_ALGORITHM,
@@ -200,28 +200,22 @@ function createInstaller(env, io = {}) {
   };
 
   // Remediation commands a `--plan --json` envelope names (#1584).
-  const PROJECT_ARG = `--project-root ${planBoundary.shellWord(PROJECT_ROOT)}`;
-  const lifecycleCommand = (action) => (HOST
-    ? `dhpk-install ${HOST.declaredProjectionHostKey} ${action} ${PROJECT_ARG}`
-    : `${INSTALLER_SCRIPT}${action === 'install' ? '' : ` --${action}`}`);
-  const RECOVER_COMMAND = `dhpk-install --recover ${PROJECT_ARG}`;
-  const isCopy = (record) => isDict(record) && record.mode === 'copy';
-  const manifestCopy = () => { try { return isCopy(readManifestDocument()); } catch { return false; } };
-  const transitionRemediation = (copy) => planBoundary.versionBoundaryRemediation({
-    surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: copy === true,
-    uninstallCommand: lifecycleCommand('uninstall'),
-  });
-  const reportStaleReceipt = (skillIds, copy) => {
-    outcomeBoundary = planBoundary.staleReceiptBoundary({
-      surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy,
-      affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null, skillIds,
-    });
-  };
-  const reportManagedContentFailure = (error) => {
-    const boundary = planBoundary.managedContentBoundary(error);
-    if (boundary) outcomeBoundary = boundary;
-  };
   const projectRelative = (absolute) => path.relative(PROJECT_ROOT, absolute).split(path.sep).join('/');
+  const {
+    RECOVER_COMMAND,
+    isCopy,
+    manifestCopy,
+    transitionRemediation,
+    reportStaleReceipt,
+    reportManagedContentFailure,
+    retiredProfileRemediation,
+    sharedProjectionBoundaryBlockers,
+    codexNativeDuplicateRemediation,
+  } = createInstallerRemediation({
+    DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT,
+    declaredProjectionHostKey, getMode: () => MODE, lexists, projectRelative, readManifestDocument,
+    setOutcomeBoundary: (value) => { outcomeBoundary = value; }, sharedProjectionHost, sharedProjectionRelocatable,
+  });
 
   // Evidence collections persisted in the receipt; paths are relative to the
   // project or the destination root.
@@ -619,7 +613,7 @@ function createInstaller(env, io = {}) {
       message: `receipt profile ${block.receipt_profile_id} is ${block.receipt_state === 'legacy_profile' ? 'a retired named profile' : 'not a supported profile'}; ${block.next_action}`,
       receiptVersion: isStr(receipt.plugin_version) ? receipt.plugin_version : null,
       affectedPaths: [projectRelative(MANIFEST)],
-      remediation: planBoundary.retiredProfileRemediation({ uninstallCommand: lifecycleCommand('uninstall'), installCommand: lifecycleCommand('install') }),
+      remediation: retiredProfileRemediation(receipt),
     });
   }
 
@@ -3151,17 +3145,6 @@ function createInstaller(env, io = {}) {
   // ---------------------------------------------------------------------
   // Entry point: lines 5114-5781 of the Python, in order.
 
-  // The Shared Projection boundaries a publication would refuse (#1584).
-  function sharedProjectionBoundaryBlockers() {
-    return sharedProjectionRelocatable()
-      ? sharedBindings.inspectSharedProjectionBlockers(PROJECT_ROOT, {
-        surface: declaredProjectionHostKey(),
-        recoverCommand: RECOVER_COMMAND,
-        copy: MODE === 'copy' || manifestCopy(),
-      })
-      : [];
-  }
-
   // The native receipt's version boundary, read without changing a file.
   function nativeReceiptBoundaryBlockers() {
     try {
@@ -3234,7 +3217,7 @@ function createInstaller(env, io = {}) {
           ...blockedReport,
           ...planBoundary.envelope('BLOCKED', {
             reasonCode: 'CODEX_NATIVE_PLUGIN_ENABLED',
-            remediation: planBoundary.codexNativeDuplicateRemediation({ projectRoot: PROJECT_ROOT, copy: manifestCopy() }),
+            remediation: codexNativeDuplicateRemediation(),
           }),
       });
       if (!JSON_OUTPUT) {

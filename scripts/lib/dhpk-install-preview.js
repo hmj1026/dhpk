@@ -28,7 +28,7 @@ function inspectOwnedBindingLinks({ projectRoot, host }) {
 }
 
 function stalePreviewBoundary(plan, { request, host, root, projectRoot }) {
-  const recorded = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, surface: request.surface, profiles: null });
+  const recorded = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, surface: request.surface, profiles: null, sourceRoot: root });
   return planBoundary.staleReceiptBoundary({
     surface: request.surface,
     projectRoot,
