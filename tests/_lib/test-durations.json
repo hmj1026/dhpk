@@ -105,7 +105,7 @@
   "dhpk-cli.test.js": 9.7,
   "dhpk-distribution.test.js": 32.1,
   "dhpk-do-portable.test.js": 0.1,
-  "dhpk-four-platform-verify.test.js": 3.6,
+  "dhpk-four-platform-verify.test.js": 6.7,
   "dhpk-install-claude-version-drift.test.js": 0.5,
   "dhpk-install-codex-query-identity.test.js": 0.2,
   "dhpk-install-consumer-probe.test.js": 5,
