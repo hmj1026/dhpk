@@ -179,16 +179,17 @@ function hasHostPath(projectRoot, hostDir) {
 
 // Status uses the update plan without running a Host CLI or recording history.
 function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env }) {
-  const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles });
+  const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles, sourceRoot });
+  const skillIds = installableOverlays({ recorded: evidence.skillIds, sourceRoot, host }).sort();
   const projectionBlockers = inspectProjectionBlockers({
     projectRoot,
     installerHosts: [hostDir],
     surface,
     copy: evidence.mode === 'copy',
+    skillIds,
   }).blockers;
   const blockers = [...projectionBlockers, ...evidence.blockers];
   const shouldPlan = blockers.length === 0 && (evidence.hasInstallEvidence || hasHostPath(projectRoot, hostDir));
-  const skillIds = installableOverlays({ recorded: evidence.skillIds, sourceRoot, host }).sort();
   const { plan } = shouldPlan ? planProjectSync({
     host,
     pluginRoot: sourceRoot,

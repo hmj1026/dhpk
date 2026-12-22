@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const journalCore = require('../projection-journal');
 const path = require('node:path');
 const planBoundary = require('../plan-boundary-envelope');
-const { retainedSkillIds } = require('./project-sync-receipts');
+const { projectSyncCommand, skillFlags } = require('../project-sync-command');
+const { inspectProjectSyncReceipts, installableOverlays, retainedSkillIds } = require('./project-sync-receipts');
 const sharedBindings = require('../shared-projection-bindings');
 
 const BACKUP_DIR = '.dhpk-backups';
@@ -887,7 +888,7 @@ function createInstallerReconciliation({
       const copy = session.MODE === 'copy';
       printErr('[install-codex-skills] state=stale_receipt: explicit migration is required before changing this projection');
       for (const reason of classification.reasons || []) printErr(`[install-codex-skills] stale evidence: ${reason}`);
-      printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${copy ? '--copy ' : ''}--migrate --update --force${planBoundary.skillFlags(skillIds)}`);
+      printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${copy ? '--copy ' : ''}--migrate --update --force${skillFlags(skillIds)}`);
       if (typeof reportStaleReceipt === 'function') reportStaleReceipt(skillIds, copy);
       exit(2, 'STALE_RECEIPT');
     }
@@ -970,4 +971,88 @@ function createInstallerReconciliation({
   };
 }
 
-module.exports = { createInstallerReconciliation };
+function createInstallerRemediation({
+  DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT,
+  declaredProjectionHostKey, getMode, lexists, projectRelative, readManifestDocument,
+  setOutcomeBoundary, sharedProjectionHost, sharedProjectionRelocatable,
+}) {
+  const PROJECT_ARG = `--project-root ${planBoundary.shellWord(PROJECT_ROOT)}`;
+  const RECOVER_COMMAND = `dhpk-install --recover ${PROJECT_ARG}`;
+  const isCopy = (record) => isDict(record) && record.mode === 'copy';
+  const manifestCopy = () => { try { return isCopy(readManifestDocument()); } catch { return false; } };
+  const uninstallCommand = () => (HOST
+    ? `dhpk-install ${HOST.declaredProjectionHostKey} uninstall ${PROJECT_ARG}`
+    : `${INSTALLER_SCRIPT} --uninstall`);
+  const recordedSkillIds = () => {
+    const host = sharedProjectionHost();
+    if (!host) return [];
+    const evidence = inspectProjectSyncReceipts({
+      projectRoot: PROJECT_ROOT,
+      host,
+      hostDir: DEST_REL,
+      surface: declaredProjectionHostKey(),
+      sourceRoot: PLUGIN_ROOT,
+    });
+    return installableOverlays({ recorded: evidence.skillIds, sourceRoot: PLUGIN_ROOT, host }).sort();
+  };
+  const installCommand = (copy) => (HOST
+    ? projectSyncCommand({
+      surface: HOST.declaredProjectionHostKey,
+      action: 'install',
+      projectRoot: PROJECT_ROOT,
+      copy,
+      skillIds: recordedSkillIds(),
+    })
+    : INSTALLER_SCRIPT);
+  const transitionRemediation = (copy) => planBoundary.versionBoundaryRemediation({
+    surface: declaredProjectionHostKey(),
+    projectRoot: PROJECT_ROOT,
+    copy: copy === true,
+    skillIds: recordedSkillIds(),
+    uninstallCommand: uninstallCommand(),
+  });
+  const reportStaleReceipt = (skillIds, copy) => {
+    setOutcomeBoundary(planBoundary.staleReceiptBoundary({
+      surface: declaredProjectionHostKey(),
+      projectRoot: PROJECT_ROOT,
+      copy,
+      affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null,
+      skillIds,
+    }));
+  };
+  const reportManagedContentFailure = (error) => {
+    const boundary = planBoundary.managedContentBoundary(error);
+    if (boundary) setOutcomeBoundary(boundary);
+  };
+  const retiredProfileRemediation = (receipt) => planBoundary.retiredProfileRemediation({
+    uninstallCommand: uninstallCommand(),
+    installCommand: installCommand(getMode() === 'copy' || isCopy(receipt)),
+  });
+  const sharedProjectionBoundaryBlockers = () => (sharedProjectionRelocatable()
+    ? sharedBindings.inspectSharedProjectionBlockers(PROJECT_ROOT, {
+      surface: declaredProjectionHostKey(),
+      recoverCommand: RECOVER_COMMAND,
+      copy: getMode() === 'copy' || manifestCopy(),
+      skillIds: recordedSkillIds(),
+    })
+    : []);
+  const codexNativeDuplicateRemediation = () => planBoundary.codexNativeDuplicateRemediation({
+    projectRoot: PROJECT_ROOT,
+    copy: manifestCopy(),
+    skillIds: recordedSkillIds(),
+  });
+  return {
+    PROJECT_ARG,
+    RECOVER_COMMAND,
+    isCopy,
+    manifestCopy,
+    transitionRemediation,
+    reportStaleReceipt,
+    reportManagedContentFailure,
+    retiredProfileRemediation,
+    sharedProjectionBoundaryBlockers,
+    codexNativeDuplicateRemediation,
+  };
+}
+
+module.exports = { createInstallerReconciliation, createInstallerRemediation };
