@@ -30,6 +30,7 @@ const blocked = [
   'head -5 .env', 'tail -20 my.cnf', "sed -i 's/a/b/' .env",
   // rg -E 是 --encoding（帶值）；若當成 grep 的 -E，pattern 會被誤認成檔案而跳過遞迴檢查。
   'rg -E utf8 package.json', 'rg -E . ordinary', 'rg -E utf8 -e x ordinary', 'grep -E "a|b" .env', 'grep -F needle credentials.json',
+  'grep -I needle .env', 'grep -rIn needle .',
   // (#1453) 沒有可見來源的 parameter expansion 夾在字面中；去掉後可組成 Protected Path 就不能放行。
   'cat .e${x}nv', "cat .e$x'nv'", 'cat ${x}.env', 'cat .env${x}', 'base64 .e${x}nv', 'cat .e${x}n${y}v', 'cat "${x}.env"',
   // positional and special parameters, other input entrances, and values set in unseen ways
@@ -45,6 +46,8 @@ const allowed = [
   // 數字簡寫與常見 grep 旗標不是讀取保護檔，舊版因語法表缺項而誤擋。
   'git tag | head -15', 'git log --oneline | tail -5', 'head -40 ordinary',
   'grep -E "a|b" ordinary', 'grep -F needle ordinary', 'grep -P "x+" ordinary', 'grep -h needle ordinary',
+  // (#2398) -I only skips binary files.
+  'grep -I needle ordinary', 'grep -rIn --exclude="*" needle .',
   "sed -i 's/\\r//' script.sh",
   // (#1453) 沒有受保護字面的 expansion、template 例外與 quoted 單獨變數仍可讀。
   'cat ordinary${x}', 'cat "$f"', 'cat $f', 'cat ${x}ordinary', 'cat .e${x}',
