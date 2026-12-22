@@ -12,7 +12,7 @@ decision 2 for the full rule; summarized here:
 
 **explicit-only** — any normal path can initiate: setup, installation,
 credentials/session configuration, OpenSpec apply or another broad execution
-workflow, release, commit, push, pull-request creation, deployment,
+workflow, release, commit, push, deployment,
 publication, external-system writes, batch governance (bulk mutation of the
 harness/policy surface itself), or orchestration that starts another
 high-authority workflow.
@@ -24,6 +24,11 @@ inside the user's current request do not by themselves force explicit-only.
 Class reflects maximum authority and does not change with flags — a
 lower-authority mode (e.g. a read-only default) does not make a high-authority
 entry (one whose flag enables broad mutation) implicit-eligible.
+
+One reviewed exception: `create-pr` may be implicit-eligible because its default
+changes nothing and its write needs user authority for a pull request. This does
+not extend to commit, push, merge, release, or deployment, and class still
+reflects maximum authority for every other entry.
 
 ## Root skills (`skills/*/SKILL.md`)
 
@@ -71,7 +76,7 @@ The plugin ships no `commands/` directory. Every workflow is a skill invoked as
 `/dhpk:<skill-name>`; the removed command names and their replacement skill
 invocations are listed in the changelog. Skills keep the invocation class
 recorded in their own metadata (for example `git-smart-commit`,
-`release-creator`, `create-pr`, and `harness-setup` stay explicit-only).
+`release-creator`, and `harness-setup` stay explicit-only).
 
 ## Family migration
 

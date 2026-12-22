@@ -480,7 +480,7 @@
       "sourcePath": "skills/create-pr/SKILL.md",
       "destination": "skills/create-pr/SKILL.md",
       "kind": "entry",
-      "sha256": "8a08df400b39027934e875ae63cb7f6a2e11d04703f36b6a01f40f59a2b4bff7"
+      "sha256": "8d5fc9282c969eb638e285b04385bd206439bca7356fc41059e90ad440dcc065"
     },
     {
       "skillId": "create-pr",
@@ -488,7 +488,7 @@
       "sourcePath": "skills/create-pr/agents/openai.yaml",
       "destination": "skills/create-pr/agents/openai.yaml",
       "kind": "entry",
-      "sha256": "7af82ea756906fc088934870694dcd94c51fd17c64b25488f778d418f10d1d1b"
+      "sha256": "ce3cbc817b61b149d693b9d6903d1c24b2de09cf7155a1bd4d6747a488c0495c"
     },
     {
       "skillId": "create-pr",
@@ -496,7 +496,7 @@
       "sourcePath": "skills/create-pr/distribution.yaml",
       "destination": "skills/create-pr/distribution.yaml",
       "kind": "entry",
-      "sha256": "89a1793da2e96767f0202f421f63291e9efc5bb29e6375c05c4fe805a9acde21"
+      "sha256": "3cafa4eb0d57c8f45f9929911f56f21913ea149366a3170ddde91292c9a7d0d3"
     },
     {
       "skillId": "merge-prep",
@@ -568,7 +568,7 @@
       "sourcePath": "skills/create-pr/references/workflow.md",
       "destination": "skills/create-pr/references/workflow.md",
       "kind": "entry",
-      "sha256": "e0d6545bdd0157227a2a9e8c3817926d0fac213d146467f9393c360471ed9b9a"
+      "sha256": "f879a4180b7ecae1a3d5b81af836233dab6bf43d5b911727e8505cba9c2a73d4"
     },
     {
       "skillId": "diff-review",
@@ -1872,7 +1872,7 @@
       "sourcePath": "skills/flow-guide/references/codex-usage-catalog.json",
       "destination": "skills/flow-guide/references/codex-usage-catalog.json",
       "kind": "entry",
-      "sha256": "de97b564b291edc4cb7487b11120326a211f40234f2920c394c84d86a35ab606"
+      "sha256": "7b4943ff07e779daa6241c4904fa81d5c0ead4e6f08894e4261862e378ead710"
     },
     {
       "skillId": "flow-guide",
@@ -2096,7 +2096,7 @@
       "sourcePath": "skills/flow-guide/references/invocation-classification.md",
       "destination": "skills/flow-guide/references/invocation-classification.md",
       "kind": "entry",
-      "sha256": "81752533018c5bfc4cdee54228ed00b7e24e07d1ee4fdd2dda4b4a63512393ba"
+      "sha256": "ef983893cc197a5d6623412c8189f3b8597f6c33c0e74d6e541f5773f73f1018"
     },
     {
       "skillId": "flow-guide",
@@ -2320,7 +2320,7 @@
       "sourcePath": "skills/flow-guide/scripts/_lib/skill-usage.js",
       "destination": "skills/flow-guide/scripts/_lib/skill-usage.js",
       "kind": "entry",
-      "sha256": "20bf5503cd0eb94b52c9581d1a1cc7d2e21a211fa7cdc6c423f04a29884373ef"
+      "sha256": "94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730"
     },
     {
       "skillId": "flow-guide",
@@ -2824,7 +2824,7 @@
       "sourcePath": "scripts/lib/skill-usage.js",
       "destination": "skills/harness-setup/scripts/lib/skill-usage.js",
       "kind": "packaging-resource",
-      "sha256": "20bf5503cd0eb94b52c9581d1a1cc7d2e21a211fa7cdc6c423f04a29884373ef"
+      "sha256": "94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730"
     },
     {
       "skillId": "harness-setup",

@@ -23,6 +23,9 @@ const {
 const { inspectProjectSyncReceipts, installableOverlays } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
+const {
+  runHostCommand, commandFailureReason, missingClaudeCli, updateClaudeSurface, staleCopyBlocker,
+} = require('./dhpk-install-claude-update');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const ACTIONS = Object.freeze(['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status']);
@@ -860,46 +863,6 @@ function createHostQueryCache(spawn) {
   };
 }
 
-function runHostCommand(command, args, env) {
-  return spawnSync(command, args, {
-    encoding: 'utf8',
-    env,
-    timeout: 120000,
-  });
-}
-
-function commandFailureReason(result) {
-  const text = `${result.stderr || ''}${result.stdout || ''}`.trim();
-  if (result.error && result.error.code === 'ENOENT') return 'host CLI is not installed on PATH';
-  if (result.error) return result.error.message;
-  return text || `exit ${result.status}`;
-}
-
-function missingClaudeCli() {
-  return { result: 'UNAVAILABLE', reasonCode: 'CLI_NOT_FOUND', reason: 'claude CLI is not installed on PATH' };
-}
-
-function updateClaudeSurface(request, env, { current = false } = {}) {
-  if (request.dryRun) {
-    const probe = spawnSync('claude', ['--version'], { encoding: 'utf8', env, timeout: 10000 });
-    if (probe.error && probe.error.code === 'ENOENT') return missingClaudeCli();
-    return { result: current ? 'CURRENT' : 'PLANNED', reasonCode: null, reason: null };
-  }
-  const marketplaceArgs = ['plugin', 'marketplace', 'update', 'dhpk', '--json'];
-  const marketplace = runHostCommand('claude', marketplaceArgs, env);
-  if (marketplace.error && marketplace.error.code === 'ENOENT') return missingClaudeCli();
-  if (marketplace.status !== 0) {
-    return { result: 'BLOCKED', reasonCode: 'MARKETPLACE_UPDATE_FAILED', reason: commandFailureReason(marketplace) };
-  }
-  const updateArgs = ['plugin', 'update', 'dhpk@dhpk', '--json'];
-  if (request.yes) updateArgs.push('-y');
-  const updated = runHostCommand('claude', updateArgs, env);
-  if (updated.status !== 0) {
-    return { result: 'BLOCKED', reasonCode: 'PLUGIN_UPDATE_FAILED', reason: commandFailureReason(updated) };
-  }
-  return { result: 'UPDATED', reasonCode: null, reason: null };
-}
-
 // The mode and skill overlays that the receipt of a project-sync surface records.
 // An overlay this source cannot install would fail the plan, and a reset only
 // after its uninstall, so it is left out.
@@ -936,26 +899,21 @@ function resetRequest(request, surface, selectionConfig) {
 function updateProjectSyncSurface(request, surface, selectionConfig) {
   const projectRoot = request.projectRoot || process.cwd();
   const host = PROJECT_SYNC_HOSTS[surface];
-  const outcome = projectSyncResult({
+  const update = {
     ...request,
     surface,
     action: 'update',
     scope: 'project',
     projectRoot,
     ...recordedProjectSync(request, surface, selectionConfig),
-  }, host, selectionConfig);
-  if (!outcome.ok || outcome.lifecycle.verdict === 'BLOCKED') {
-    return {
-      result: 'BLOCKED',
-      reasonCode: (outcome.reasonCodes && outcome.reasonCodes[0]) || 'UPDATE_FAILED',
-      reason: (outcome.diagnostics && outcome.diagnostics[0] && outcome.diagnostics[0].message) || `${surface} update failed`,
-    };
-  }
-  if (request.dryRun) {
-    const pending = outcome.reasonCodes.includes('RECONCILIATION_PENDING');
-    return { result: pending ? 'PLANNED' : 'CURRENT', reasonCode: null, reason: null };
-  }
-  return { result: 'UPDATED', reasonCode: null, reason: null };
+  };
+  // Both modes plan first: a real run of a current surface would rewrite its receipt.
+  let outcome = projectSyncResult({ ...update, dryRun: true }, host, selectionConfig);
+  const pending = outcome.ok && outcome.lifecycle.verdict !== 'BLOCKED'
+    && outcome.reasonCodes.includes('RECONCILIATION_PENDING');
+  if (pending && !request.dryRun) outcome = projectSyncResult(update, host, selectionConfig);
+  const applied = pending ? (request.dryRun ? 'PLANNED' : 'UPDATED') : 'CURRENT';
+  return projectSyncResetOutcome(outcome, 'UPDATE_FAILED', `${surface} update failed`, applied);
 }
 
 function agyPackageVersion(root) {
@@ -1085,6 +1043,8 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
   const rows = [];
   const skipped = [];
   const hostActions = [];
+  // Per-row facts that are not part of the output rows.
+  const outcomes = new Map();
 
   for (const surface of ALL_SURFACES) {
     const surfaceReport = before.surfaces[surface];
@@ -1101,29 +1061,32 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
       outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request);
       if (!outcome) {
         if (!request.dryRun) hostQueryCache.clear();
-        if (surface === 'claude') outcome = updateClaudeSurface(request, env, { current: surfaceReport.state === 'CURRENT' });
+        if (surface === 'claude') outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
         else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, cachedSelection);
         else outcome = updateAgySurface(request, cachedSelection, env);
         if (!request.dryRun) hostQueryCache.clear();
       }
     }
+    const startVersion = outcome.oldVersion || oldVersion;
     const row = {
       surface,
-      oldVersion,
-      newVersion: oldVersion,
+      oldVersion: startVersion,
+      newVersion: startVersion,
       result: outcome.result,
       reasonCode: outcome.reasonCode,
       reason: outcome.reason,
     };
     if (request.dryRun) row.action = plannedAction(outcome, plannedVersion);
     rows.push(row);
+    outcomes.set(surface, outcome);
   }
 
   const after = statusSnapshot(request, inventory, cachedSelection, { strict: true });
   for (const row of rows) {
     row.newVersion = request.dryRun && row.result === 'PLANNED'
       ? plannedVersion
-      : (surfaceInstalledVersion(after.surfaces[row.surface]) || row.oldVersion);
+      : (outcomes.get(row.surface).newVersion || surfaceInstalledVersion(after.surfaces[row.surface]) || row.oldVersion);
+    if (row.surface === 'claude') Object.assign(row, staleCopyBlocker(outcomes.get('claude'), after.surfaces.claude));
   }
   const failed = rows.some((row) => ['BLOCKED', 'UNAVAILABLE', 'FAILED'].includes(row.result));
   const exitCode = failed ? 2 : (request.dryRun ? 0 : after.exitCode);
@@ -1137,7 +1100,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     status: after,
     lifecycle: { verdict: failed ? 'BLOCKED' : 'INSTALL_PASS' },
     verdict: failed ? 'BLOCKED' : (request.dryRun ? 'NOT_RUN' : 'INSTALL_PASS'),
-    mutation: { performed: !request.dryRun && rows.some((row) => row.result === 'UPDATED') },
+    mutation: { performed: !request.dryRun && rows.some((row) => row.result === 'UPDATED' || outcomes.get(row.surface).changed) },
     exitCode,
     reasonCodes: [...new Set(rows.map((row) => row.reasonCode).filter(Boolean))],
   };

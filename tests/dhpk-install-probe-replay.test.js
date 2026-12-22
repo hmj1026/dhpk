@@ -71,6 +71,9 @@ test('update --all preserves an unparsable probe result when reusing it', () => 
 test('update --all refreshes host queries after a mutating update', () => {
   const env = setup('probe-after-mutation');
   installCodexSync(env);
+  // A pending receipt makes the codex-sync update write something.
+  const receipt = path.join(env.project, '.codex', '.dhpk-installed.json');
+  fs.writeFileSync(receipt, JSON.stringify({ ...JSON.parse(fs.readFileSync(receipt, 'utf8')), plugin_version: '0.0.1' }));
   const log = stubCodex(env, { afterMutation: true });
 
   const report = updateAll(env, { mode: '--yes' });

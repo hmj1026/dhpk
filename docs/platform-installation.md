@@ -308,7 +308,10 @@ Exempt drift still shows `CHANGES_PENDING` and exits 0.
 `dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
 updates every installed surface in a fixed order, then runs
 `dhpk-install status --all --strict`. `npm run setup:update` calls the same
-command. `--dry-run` changes nothing. Its rows show the source checkout version
+command. A current surface stays `CURRENT` and is not rewritten. For Claude, it
+updates every stale `dhpk` and `dhpk-stacks` installation that applies to the
+project root (user, project and local scope). It then checks each installed
+version. `--dry-run` changes nothing. Its rows show the source checkout version
 as `newVersion` for `PLANNED` updates and include a `plannedAction` column (also
 present as `action` in JSON) describing the update, host-owned step, or blocked
 reason. A surface with nothing to change is `CURRENT`. Pending changes do not
@@ -764,7 +767,7 @@ Release, so consumers can download them instead of building:
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.103.4 --json
+bin/dhpk distribution build agy-plugin --version=0.104.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1793,7 +1796,7 @@ Maintainers may build and validate the package from a clean checkout (the build
 also writes the release archive beside it):
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.103.4 --json
+bin/dhpk distribution build agy-plugin --version=0.104.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

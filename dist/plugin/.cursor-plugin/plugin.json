@@ -1,6 +1,6 @@
 {
   "name": "dhpk",
-  "version": "0.103.4",
+  "version": "0.104.0",
   "description": "Reusable software-development workflows, role-based subagents, and rules for Cursor.",
   "author": {
     "name": "hmj1026"

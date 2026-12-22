@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## 0.104.0 — 2026-12-22 — Models can open pull requests in authorized workflows, and update --all repairs every stale installation
+
+- **feat(create-pr)** — A model may now call `create-pr` when your request or your standing instructions cover opening a pull request; dry-run stays the default, and `--execute` then creates it without a further question.
+- **fix(install)** — The `SURFACE_STALE` status diagnostic of `codex-sync` and `cursor` now reports why an installation is stale, including the installed and source versions when they differ.
+- **fix(install)** — `dhpk-install update --all` now updates every stale `dhpk` and `dhpk-stacks` Claude installation that applies to the project root and reports `BLOCKED` when one stays behind.
+- **fix(install)** — `dhpk-install update --all` now reports `CURRENT` for a surface that is already current and leaves its receipt unchanged.
+
 ## 0.103.4 — 2026-12-22 — Status surfaces report stale Cursor packages and stop double-counting, and the Bash guard accepts grep -I
 
 - **fix(bash-guard)** — The Bash guard accepts `grep -I` (skip binary files), as it already did for `git grep -I`.

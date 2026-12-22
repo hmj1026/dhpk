@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.103.4",
+  "sourceVersion": "0.104.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "5c07c851bd7880a07d37c4450b5079973ce51ccff7218cba5fd1e52ccae8ccfb"
+      "sha256": "046a633d5172c983bbcd44917da1d6848fdd8d6f2081dc56f3dda996e9a9ff15"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "1c779c10327b159632ff0b56ca8a7f910c21fc51fcd37f9c8be8184253cf3ae3"
+      "sha256": "1fb02e93f6193de35c49a5e56f8442343e6b1b70d0c5a9400fab491f909709eb"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "27f347d30cee7aeeb37591cf062eb53baa1ca6eef15e4265e39b0097679beb41"
+      "sha256": "f9ee80142ab055451950b67482b6355c9c1220af75c26d3c53adcef42943a0bc"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "1cfcdccf6ae12623b64fe519bcf49c984464024c59c0eac1b8bf4a6b983b9bb1"
+      "sha256": "a30851dcc756b10447fdfb22cc3d4fe128b1e2d8c4406a8b0ad07fa86d035b32"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -416,7 +416,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "f1aeac5f001f510d0a683be85c5036a00ba54bb97f9c972c1b95ef7b69c382e8"
+      "sha256": "47c8b611dfcf780025f459dcb6587954a65900529a3b9fd2c642be56c49ebeae"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -940,7 +940,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/skill-usage.js",
-      "sha256": "20bf5503cd0eb94b52c9581d1a1cc7d2e21a211fa7cdc6c423f04a29884373ef"
+      "sha256": "94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/standalone-skill-dependencies.js",
@@ -1444,7 +1444,7 @@
     },
     {
       "path": "skills/create-pr/SKILL.md",
-      "sha256": "8a08df400b39027934e875ae63cb7f6a2e11d04703f36b6a01f40f59a2b4bff7"
+      "sha256": "8d5fc9282c969eb638e285b04385bd206439bca7356fc41059e90ad440dcc065"
     },
     {
       "path": "skills/create-pr/references/merge-prep/REFERENCE.md",
@@ -1464,7 +1464,7 @@
     },
     {
       "path": "skills/create-pr/references/workflow.md",
-      "sha256": "e0d6545bdd0157227a2a9e8c3817926d0fac213d146467f9393c360471ed9b9a"
+      "sha256": "f879a4180b7ecae1a3d5b81af836233dab6bf43d5b911727e8505cba9c2a73d4"
     },
     {
       "path": "skills/diff-review/SKILL.md",
@@ -1604,7 +1604,7 @@
     },
     {
       "path": "skills/flow-guide/references/codex-usage-catalog.json",
-      "sha256": "de97b564b291edc4cb7487b11120326a211f40234f2920c394c84d86a35ab606"
+      "sha256": "7b4943ff07e779daa6241c4904fa81d5c0ead4e6f08894e4261862e378ead710"
     },
     {
       "path": "skills/flow-guide/references/component-addition-policy.md",
@@ -1716,7 +1716,7 @@
     },
     {
       "path": "skills/flow-guide/references/invocation-classification.md",
-      "sha256": "81752533018c5bfc4cdee54228ed00b7e24e07d1ee4fdd2dda4b4a63512393ba"
+      "sha256": "ef983893cc197a5d6623412c8189f3b8597f6c33c0e74d6e541f5773f73f1018"
     },
     {
       "path": "skills/flow-guide/references/invocation-precedence.md",
@@ -1768,7 +1768,7 @@
     },
     {
       "path": "skills/flow-guide/references/skill-next-map.json",
-      "sha256": "45f73f2258110f3d387521ce27c28f0d401dd44c580baba410128c3cec18bd3d"
+      "sha256": "7ed4ec8affbe30ea078b70abe3b76305aa856dcff6a5cca475b7455cd171ecf3"
     },
     {
       "path": "skills/flow-guide/references/squash-merge-hygiene.md",
@@ -1832,7 +1832,7 @@
     },
     {
       "path": "skills/flow-guide/scripts/_lib/skill-usage.js",
-      "sha256": "20bf5503cd0eb94b52c9581d1a1cc7d2e21a211fa7cdc6c423f04a29884373ef"
+      "sha256": "94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730"
     },
     {
       "path": "skills/flow-guide/scripts/action-runner.js",
@@ -2060,7 +2060,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/skill-usage.js",
-      "sha256": "20bf5503cd0eb94b52c9581d1a1cc7d2e21a211fa7cdc6c423f04a29884373ef"
+      "sha256": "94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730"
     },
     {
       "path": "skills/harness-setup/scripts/lib/standalone-skill-dependencies.js",

@@ -290,7 +290,9 @@ preflight `PASS` 升級成 `COMPLETE`。
 
 `dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
 會依固定順序更新所有已安裝 surface，接著執行 `dhpk-install status --all --strict`。
-`npm run setup:update` 呼叫同一指令。`--dry-run` 不做任何變更；表格會顯示 `newVersion`
+`npm run setup:update` 呼叫同一指令。已是最新的 surface 維持 `CURRENT`，不會被改寫。
+Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-stacks` 安裝（user、project、local scope），
+再逐一檢查安裝版本。`--dry-run` 不做任何變更；表格會顯示 `newVersion`
 與 `plannedAction`（JSON 內為 `action`），說明更新、host-owned 步驟或阻擋原因。
 沒有變更的 surface 顯示 `CURRENT`。有待套用的變更不會讓 dry run 失敗；需要 `--migrate` 的更新
 與實際執行相同，顯示 `BLOCKED` 與 `STALE_RECEIPT`。
@@ -648,7 +650,7 @@ Directory submission 在 checkout 外建置。Agent、Cursor 與 AGY package 改
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.103.4 --json
+bin/dhpk distribution build agy-plugin --version=0.104.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1512,7 +1514,7 @@ node scripts/ci/install-agy-plugin.js migrate \
 Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.103.4 --json
+bin/dhpk distribution build agy-plugin --version=0.104.0 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
