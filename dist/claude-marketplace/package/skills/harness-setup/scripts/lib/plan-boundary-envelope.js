@@ -211,7 +211,7 @@ function managedContentBoundary(error) {
 
 // Preview-only three-step remediation when native Codex plugin dhpk@dhpk is
 // enabled alongside a project-local codex-sync install (#1868).
-function codexNativeDuplicateRemediation({ projectRoot }) {
+function codexNativeDuplicateRemediation({ projectRoot, copy = false }) {
   if (!projectRoot) throw new Error('projectRoot is required for codexNativeDuplicateRemediation');
   return [
     remediation('manual-inspection',
@@ -221,7 +221,7 @@ function codexNativeDuplicateRemediation({ projectRoot }) {
       'Start a new Codex session so the host drops the removed native plugin from active session state. See docs/platform-installation.md#check-for-duplicate-codex-discovery.'),
     remediation('update',
       'Re-run project-local codex-sync migration for this project.',
-      { command: `dhpk-install codex-sync update --migrate --yes --project-root ${shellWord(projectRoot)}` }),
+      { command: `dhpk-install codex-sync update --migrate${copy ? ' --mode copy' : ''} --yes --project-root ${shellWord(projectRoot)}` }),
   ];
 }
 

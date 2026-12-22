@@ -884,7 +884,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "37f281cb82b77ccaca6f7fc0ac82692bd0e8fef81603a5fea19a32d17d008e4b"
+      "sha256": "ce0f0916b4eef59f5b56cbdee94154113b480511d535bc08960e524e71ab1b98"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/portable-skill-metadata.js",
@@ -1992,7 +1992,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "f47861e770e0d52ad0b134b421b2e6dbea1b027bece8d85cfd809439bdcf24a2"
+      "sha256": "43a427163d0688362b5f51ed0774378314a1ce349ef09a8c70a03cd152701f6a"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
@@ -2020,7 +2020,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
-      "sha256": "37f281cb82b77ccaca6f7fc0ac82692bd0e8fef81603a5fea19a32d17d008e4b"
+      "sha256": "ce0f0916b4eef59f5b56cbdee94154113b480511d535bc08960e524e71ab1b98"
     },
     {
       "path": "skills/harness-setup/scripts/lib/portable-skill-metadata.js",
