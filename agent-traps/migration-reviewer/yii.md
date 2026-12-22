@@ -4,7 +4,7 @@ Applies when the `yii-1.1` module is active OR `composer.json` declares `yiisoft
 (Laravel / Doctrine equivalents noted as Non-apply pointers, not a second sheet). The
 framework-agnostic Audit Checklist lives in the agent body; this sheet adds the
 concrete form, naming, and verification commands. Cross-link:
-`modules/yii-1.1/references/framework.md` — Yii 1.1 `CDbMigration` API + `yiic migrate`
+`dhpk-stacks:modules/yii-1.1/references/framework.md` — Yii 1.1 `CDbMigration` API + `yiic migrate`
 flow.
 
 | Trigger | Action | Non-apply |

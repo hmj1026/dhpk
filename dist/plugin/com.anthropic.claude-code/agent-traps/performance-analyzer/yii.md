@@ -46,5 +46,5 @@ docker exec -i ${MYSQL_CONTAINER:-mysql} mysql -u root -proot <your-db-name> -e 
 
 ## References
 
-- `modules/yii-1.1/references/patterns.md` (Repository conventions, queryBuilder)
-- `modules/phpunit-5.7/references/testing.md` (PHPUnit 5.7, integration test patterns)
+- `dhpk-stacks:modules/yii-1.1/references/patterns.md` (Repository conventions, queryBuilder)
+- `dhpk-stacks:modules/phpunit-5.7/references/testing.md` (PHPUnit 5.7, integration test patterns)

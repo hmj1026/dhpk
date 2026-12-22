@@ -303,7 +303,8 @@ preflight `PASS` 升級成 `COMPLETE`。
 surface 的最新版並移除過期的 dhpk-owned cache 目錄。未加 `--yes` 或加上 `--dry-run`
 時只會列出路徑而不做任何移除或安裝。加上 `--yes` 後僅會刪除路徑與 manifest 確認為 dhpk
 且版本非目標版本的 cache 目錄；其他 plugin、未知目錄、symlink 或解析出 host cache root
-之外的路徑一律保留或拒絕。
+之外的路徑一律保留或拒絕。`codex-sync` 與 `cursor` 重新安裝時會保留已記錄的安裝模式與
+加裝的 skill，指定 `--mode` 時只改用該模式；若實際執行無法解除安裝，dry run 也會回報 `BLOCKED`。
 
 `--purge` 為 Cursor marketplace cache（`~/.cursor/plugins/cache/dhpk/`）的 opt-in 旗標：
 `dhpk-install <surface|--all> update --reset --purge --yes` 會一併清除該 cache 下非目標

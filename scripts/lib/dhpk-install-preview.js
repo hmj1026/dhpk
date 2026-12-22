@@ -53,6 +53,19 @@ function changedLinksBoundary(paths) {
   })]);
 }
 
+// The plan stops at a Host receipt it cannot read or update, and at a Host file
+// it does not own. An uninstall replaces that receipt and keeps those files.
+const UNINSTALL_PASSES = new Set([
+  'LEGACY_PROFILE_UPDATE_UNSUPPORTED', 'MISSING_FINGERPRINT_ALGORITHM', 'UNOWNED_COLLISION', 'UNSUPPORTED_FINGERPRINT_ALGORITHM',
+]);
+
+function uninstallPasses(outcome, host) {
+  return outcome.verdict === 'BLOCKED' && outcome.blockers.length > 0 && outcome.blockers.every((item) => (
+    UNINSTALL_PASSES.has(item.reasonCode) && item.affectedPaths.length > 0
+    && item.affectedPaths.every((file) => file.startsWith(`.${host}/`))
+  ));
+}
+
 // A dry run stops at the installer plan. Report what the same request would do:
 // pending changes are not a blocker, and a boundary that stops the real run
 // stops the preview too (#2382). The plan does not cover the skill links.
@@ -60,11 +73,12 @@ function previewOutcome(outcome, context) {
   const { request, host, root, projectRoot } = context;
   const { plan } = outcome;
   // An installer failure also exits 1, but it leaves no plan.
-  if (!plan || !['READY', 'CHANGES_PENDING'].includes(outcome.verdict)) return outcome;
+  const uninstall = request.action === 'uninstall';
+  const passes = uninstall && uninstallPasses(outcome, host);
+  if (!plan || (!passes && !['READY', 'CHANGES_PENDING'].includes(outcome.verdict))) return outcome;
   const blocked = (boundary) => ({
     ...outcome, ok: false, exitCode: 2, reasonCodes: [boundary.reasonCode], blockers: boundary.blockers, remediation: boundary.remediation,
   });
-  const uninstall = request.action === 'uninstall';
   if (plan.requires_structural_migration && !request.migrate && !uninstall) return blocked(stalePreviewBoundary(plan, context));
   // The installer leaves the links alone when the project is the source checkout.
   // Otherwise it refuses to run while a link of any Host is changed.
@@ -73,6 +87,7 @@ function previewOutcome(outcome, context) {
     : LINK_HOSTS.map((owner) => ({ owner, ...inspectOwnedBindingLinks({ projectRoot, host: owner }) }));
   const changed = links.flatMap((item) => item.changed);
   if (changed.length > 0) return blocked(changedLinksBoundary(changed));
+  if (passes) return { ...outcome, ok: true, exitCode: 0, reasonCodes: ['RECONCILIATION_PENDING'], blockers: [], remediation: [] };
   if (uninstall) return { ...outcome, ok: true };
   const pending = outcome.verdict === 'CHANGES_PENDING'
     || links.some((item) => item.owner === host && item.missing.length > 0);

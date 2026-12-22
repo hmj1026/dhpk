@@ -341,7 +341,9 @@ A cache path that is a symlink, or that resolves outside the host cache
 root, is refused. A surface with no install and no cache is skipped as
 `ABSENT`. If reinstall fails after removal, the command reports `BLOCKED`,
 keeps the removed-cache listing, and prints the restore command from the
-existing `rollback` action.
+existing `rollback` action. For `codex-sync` and `cursor`, the reinstall keeps
+the added skills and the recorded install mode; `--mode` replaces the mode. The
+dry run is `BLOCKED` when the real run cannot uninstall.
 
 `--purge` is the opt-in for the Cursor marketplace cache
 (`~/.cursor/plugins/cache/dhpk/`). `dhpk-install <surface|--all> update --reset --purge --yes`

@@ -21,16 +21,18 @@ model: pro
 # Frontend reviewer
 
 Final gate for frontend-tier JS/TS source + template-embedded `<script>`
-edits. Loads the following on demand:
+edits. Loads the following on demand. They are files of the `dhpk-stacks`
+plugin; find and skip them per
+`agent-traps/_common/trap-sheet-loader.md`:
 
-- `modules/js/references/static-checks.md` — toolchain + tier index.
-- `modules/js/references/frontend-review-patterns.md` — JS-module-specific
+- `dhpk-stacks:modules/js/references/static-checks.md` — toolchain + tier index.
+- `dhpk-stacks:modules/js/references/frontend-review-patterns.md` — JS-module-specific
   detection grep templates plus scope, specificity, layout and re-position
   procedures (loaded automatically when the `js` module is active).
-- skill `js-lint-config` — ESLint flat-config tier model, AST selectors,
-  legacy-globals three-list sync.
-- skill `js-static-check-strategy` — per-leaf `// @ts-check` rollout,
-  tsconfig exclude strategy, leaf classification.
+- `dhpk-stacks:skills/js-static-checks/references/setup.md` — ESLint
+  flat-config tier model, AST selectors, legacy-globals three-list sync.
+- `dhpk-stacks:skills/js-static-checks/references/rollout.md` — per-leaf
+  `// @ts-check` rollout, tsconfig exclude strategy, leaf classification.
 
 > Use `cx overview <frontend-root>/<leaf>.js` to map a leaf's structure;
 > use `grep` for spot-checks against tier rules and whitelists. Do not bulk
@@ -97,7 +99,7 @@ Apply the row as written if evidence is absent, the rule ID or file is missing o
 - DB / SQL — handled by database-reviewer.
 - Vendored libraries / `*.min.js` / files in the project's documented
   Global ignores.
-- Any file classified by `modules/js/hooks/_lib/js-tier-detect.sh` as
+- Any file classified by `dhpk-stacks:modules/js/hooks/_lib/js-tier-detect.sh` as
   `vendor` or `non-js`.
 
 ## Delegate

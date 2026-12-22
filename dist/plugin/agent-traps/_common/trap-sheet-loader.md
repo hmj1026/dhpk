@@ -14,6 +14,15 @@ dispatch capability is unavailable, the owning role reports an escalation and
 the unresolved outcome rather than inventing a delegate or silently changing
 authority.
 
+## Files of the dhpk-stacks plugin
+
+`dhpk-stacks:<path>` names a file of the separate `dhpk-stacks` plugin. In Claude
+Code, its root is the `installPath` of `dhpk-stacks@dhpk` in
+`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json`. In a dhpk
+source checkout, it is the repository root. When the plugin is not installed, or
+the Host is not Claude Code, skip the file, continue with the project's own
+evidence, and say once which file you skipped.
+
 ## Module-id to sheet-id map
 
 | Module id | Sheet ids |

@@ -196,7 +196,8 @@ function relocateText(files, content) {
     const original = file.content.toString('utf8');
     const rewritten = relocations.reduce((body, relocation) => {
       const escaped = relocation.source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return body.replace(new RegExp(`${escaped}(?=/)`, 'g'), relocation.destination);
+      // A dhpk-stacks: path keeps its location in that package.
+      return body.replace(new RegExp(`(?<!dhpk-stacks:)${escaped}(?=/)`, 'g'), relocation.destination);
     }, original);
     if (rewritten !== original) files.set(destination, { ...file, content: Buffer.from(rewritten) });
   }

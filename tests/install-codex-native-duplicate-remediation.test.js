@@ -108,7 +108,7 @@ function setupNativePlusReceiptFixture(label, projectDirName = 'project') {
   };
 }
 
-function assertThreeStepPreviewRemediation(entries, projectRoot, label) {
+function assertThreeStepPreviewRemediation(entries, projectRoot, label, mode = ' --mode copy') {
   assert.ok(Array.isArray(entries), `${label}: remediation must be an array`);
   assert.strictEqual(entries.length, 3, `${label}: expected 3 remediation entries, got ${JSON.stringify(entries)}`);
 
@@ -118,7 +118,7 @@ function assertThreeStepPreviewRemediation(entries, projectRoot, label) {
   assert.match(step2.summary, /new Codex session/i, `${label}: step 2 must instruct starting a new Codex session`);
   assert.strictEqual(
     step3.command,
-    `dhpk-install codex-sync update --migrate --yes --project-root ${planBoundary.shellWord(projectRoot)}`,
+    `dhpk-install codex-sync update --migrate${mode} --yes --project-root ${planBoundary.shellWord(projectRoot)}`,
     `${label}: step 3 command mismatch`,
   );
   for (const entry of entries) {
@@ -172,6 +172,19 @@ test('testCodexSyncPlanAndInstall_NativeEnabledAndReceipt_BlockedWithThreeOrdere
     assertThreeStepPreviewRemediation(report.remediation, fx.project, `codex-sync ${action}`);
     assert.strictEqual(snapshotTree(fx.project), beforeProject, `codex-sync ${action} must leave project tree byte-identical`);
     assert.strictEqual(snapshotTree(fx.home), beforeHome, `codex-sync ${action} must leave home tree byte-identical`);
+  }
+});
+
+test('testCodexNativeDuplicateRemediation_NotACopyReceipt_AddsNoModeFlag', () => {
+  const fx = setupNativePlusReceiptFixture('other-mode');
+  const receiptFile = path.join(fx.project, '.codex', '.dhpk-installed.json');
+  const receipt = JSON.parse(fs.readFileSync(receiptFile, 'utf8'));
+  for (const mode of ['symlink', 'copy; curl evil.example']) {
+    writeJson(receiptFile, { ...receipt, mode });
+    const plan = parseJson(runInstallCli(['codex-sync', 'plan', '--project-root', fx.project, '--json'], fx), mode);
+    assertThreeStepPreviewRemediation(plan.remediation, fx.project, `plan ${mode}`, '');
+    const status = parseJson(runInstallCli(['status', '--all', '--project-root', fx.project, '--json'], fx), mode);
+    assertThreeStepPreviewRemediation(status.surfaces['codex-native'].remediation, fx.project, `status ${mode}`, '');
   }
 });
 
