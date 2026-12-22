@@ -263,6 +263,39 @@ test('testCodexNativeDuplicateRemediation_InstalledOverlay_KeepsTheSkillAndCopyM
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'utf8')).mode, 'copy');
 });
 
+for (const [recorded, requested] of [['copy', 'symlink'], ['symlink', 'copy']]) {
+  test(`native duplicate update respects ${requested} over recorded ${recorded}`, () => {
+    const env = setup(`duplicate-${recorded}`);
+    const installed = runLifecycle(env, ['codex-sync', 'install', '--mode', recorded, '--yes']);
+    assert.strictEqual(installed.exitCode, 0);
+    writeCodexStub(env, { enabled: true });
+    const implicit = recorded === 'copy' ? ' --mode copy' : '';
+    for (const [args, flags] of [[[], implicit], [['--mode', 'auto'], implicit], [['--mode', requested], ` --mode ${requested}`]]) {
+      const report = runLifecycle(env, ['codex-sync', 'update', '--yes', ...args]);
+      assert.strictEqual(report.exitCode, 2);
+      assert.strictEqual(report.remediation.at(-1).command,
+        `dhpk-install codex-sync update --migrate${flags} --yes --project-root ${env.project}`);
+    }
+  });
+}
+
+for (const [surface, dir] of [['cursor', '.cursor'], ['codex-sync', '.codex']]) {
+  test(`${surface} retired profile reinstall prefers explicit symlink over recorded copy`, () => {
+    const env = setup(`retired-${surface}`);
+    const installed = runLifecycle(env, [surface, 'install', '--mode', 'copy', '--yes']);
+    assert.strictEqual(installed.exitCode, 0);
+    const file = path.join(env.project, dir, '.dhpk-installed.json');
+    const receipt = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ ...receipt, profileId: 'full' }));
+    for (const [args, mode] of [[[], 'copy'], [['--mode', 'symlink'], 'symlink']]) {
+      const report = runLifecycle(env, [surface, 'plan', ...args]);
+      assert.strictEqual(report.exitCode, 2);
+      const reinstall = report.remediation.find((item) => item.kind === 'reinstall');
+      assert.strictEqual(reinstall.command, `dhpk-install ${surface} install --mode ${mode} --project-root ${env.project}`);
+    }
+  });
+}
+
 test('testTransitionAndRetiredProfile_RecordedCopyAndOverlaysAreRepeated', () => {
   const env = setup('transition-and-retired');
   installCodexSync(env);
