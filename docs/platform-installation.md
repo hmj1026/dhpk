@@ -342,11 +342,14 @@ is not the target version, installs the latest version, and runs
 cache directory whose manifest does not identify dhpk is kept and reported.
 A cache path that is a symlink, or that resolves outside the host cache
 root, is refused. A surface with no install and no cache is skipped as
-`ABSENT`. If reinstall fails after removal, the command reports `BLOCKED`,
-keeps the removed-cache listing, and prints the restore command from the
-existing `rollback` action. For `codex-sync` and `cursor`, the reinstall keeps
-the added skills and the recorded install mode; `--mode` replaces the mode. The
-dry run is `BLOCKED` when the real run cannot uninstall.
+`ABSENT`. The Claude plugin cache is shared by all projects. A version that
+another installation still uses is kept and listed under `kept`. If the Claude
+plugin registry is invalid, no Claude cache is removed. If reinstall fails
+after removal, the command reports `BLOCKED`, keeps the removed-cache listing,
+and prints the restore command from the existing `rollback` action. For
+`codex-sync` and `cursor`, the reinstall keeps the added skills and the recorded
+install mode; `--mode` replaces the mode. The dry run is `BLOCKED` when the real
+run cannot uninstall.
 
 `--purge` is the opt-in for the Cursor marketplace cache
 (`~/.cursor/plugins/cache/dhpk/`). `dhpk-install <surface|--all> update --reset --purge --yes`
@@ -519,6 +522,12 @@ never writes `.gitignore`.
   Without a record, `codex-native` is `UNAVAILABLE`. It counts toward
   `summary.counts.unavailable`. Consumer probes skip it. This warning alone
   leaves both `status --strict` and `verify` at exit `0`.
+- **Broken Codex marketplace snapshot**: an interrupted refresh can leave the
+  `dhpk` snapshot without a manifest (openai/codex#58095). Status reports
+  `CODEX_MARKETPLACE_SNAPSHOT_INVALID`. It is a warning, and `codex-native` is
+  `UNAVAILABLE`, when no `dhpk@dhpk` record exists. It blocks when the user or
+  project `config.toml` or `installed_plugins.json` names `dhpk@dhpk`, or when
+  one of these files cannot be read. Run `codex plugin marketplace upgrade dhpk`.
 - Claude `VERSION_DRIFT` lists versions and paths in `versionSources`.
   When Claude reads the current folder and only the registry or cache lags,
   `verify` lists `REGISTRY_BEHIND_FOLDER` under `pendingConsumerActions`.
@@ -586,6 +595,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-sync`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path; Codex (`codex-native` with project-local receipt): three-step preview (`codex plugin remove dhpk@dhpk`, start a new Codex session, then `dhpk-install codex-sync update --migrate --yes --project-root <dir>`). The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
 | `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json --marketplace dhpk` (`codex-native`) or `codex debug prompt-input` (`codex-sync`) from the project directory to see the error |
+| `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | Run `codex plugin marketplace upgrade dhpk`. If you do not want the native plugin, `codex plugin marketplace remove dhpk` removes the leftover marketplace |
 | `INVALID_CLAUDE_REGISTRY`, `INVALID_CLAUDE_SETTINGS`, `INVALID_CODEX_PLUGIN_REGISTRY` | Inspect and fix or restore the file named in the diagnostic; status never rewrites it |
 | `BROKEN_LINK`, `LEGACY_MIGRATED_LINK` | Inspect the link named in the diagnostic; status never repairs links |
 | `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
@@ -604,17 +614,18 @@ directories. Each entry has `package`, `version`, `path`, `orphaned`, and `stale
 - `orphaned: true` means the directory holds a `.orphaned_at` marker. Claude Code
   writes that marker, not dhpk, when a version is no longer active.
 - `stale: true` means the cached version matches no active install and is not the
-  source version.
+  source version. An active install is an install in any project.
 
 | `orphaned` | `stale` | Meaning |
 |---|---|---|
-| `false` | `false` | The active (or current source) version. |
+| `false` | `false` | A version installed in any project, or the current source version. |
 | `true` | `true` | An old version Claude Code retired. Reported for information only: it does not raise `CACHE_DRIFT`, does not change the surface state, and is not a `DUPLICATE_DISCOVERY` path. |
-| `false` | `true` | A real `CACHE_DRIFT`: a cached version that is neither active nor marked retired. |
+| `false` | `true` | A real `CACHE_DRIFT`: a cached version that no project installs and that is not marked retired. |
 
 Removing an orphaned directory is safe when no Claude Code session still uses
 that version. `dhpk-install claude update --reset --yes` removes dhpk-owned
-Claude cache directories that are not the target version; see
+Claude cache directories that are not the target version and that no other
+installation uses; see
 [Unified lifecycle CLI](#unified-lifecycle-cli). Directories whose manifest
 does not identify dhpk, and symlink or out-of-root cache paths, are kept.
 You can also remove leftover directories through Claude Code, or by hand

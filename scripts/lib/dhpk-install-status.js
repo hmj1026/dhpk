@@ -19,7 +19,7 @@ const {
   resolveCodexProbeTimeoutMs, projectIsSource,
 } = require('./host-observation');
 const {
-  recordAppliesToProject, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, attributeClaudeTextEntries, evaluateVersionPins,
+  isObject, recordAppliesToProject, resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain, attributeClaudeTextEntries, evaluateVersionPins,
 } = require('./host-registry-state');
 const planBoundary = require('./plan-boundary-envelope');
 const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
@@ -430,7 +430,20 @@ function inspectAssetReceipt(projectRoot, sourceVersion) {
   };
 }
 
-function inspectClaudeCaches(home, activeVersions, sourceVersion) {
+// The plugin cache is user-wide, so this reads the records of every project.
+// Returns the installed versions per cache package; malformed records are skipped.
+function claudeRegistryCacheVersions(document, skip) {
+  const versions = { dhpk: new Set(), 'dhpk-stacks': new Set() };
+  for (const [pkg, installed] of Object.entries(versions)) {
+    const records = document?.plugins?.[`${pkg}@dhpk`];
+    for (const record of Array.isArray(records) ? records : [records]) {
+      if (typeof record?.version === 'string' && !skip?.(pkg, record)) installed.add(record.version);
+    }
+  }
+  return versions;
+}
+
+function inspectClaudeCaches(home, activeVersions, sourceVersion, registryVersions) {
   const caches = [];
   for (const pkg of ['dhpk', 'dhpk-stacks']) {
     const pkgCacheRoot = path.join(home, '.claude', 'plugins', 'cache', 'dhpk', pkg);
@@ -449,7 +462,8 @@ function inspectClaudeCaches(home, activeVersions, sourceVersion) {
         : entry.name;
       const orphaned = Boolean(lstatOrNull(path.join(cacheDir, '.orphaned_at')));
       const linkHealth = inspectLink(cacheDir, { label: `claude-cache:${pkg}:${entry.name}`, scope: 'user' });
-      const matchesActive = activeVersions.has(cachedVersion) || cachedVersion === sourceVersion;
+      const matchesActive = activeVersions.has(cachedVersion) || cachedVersion === sourceVersion
+        || registryVersions[pkg].has(cachedVersion);
       caches.push({
         package: pkg,
         path: cacheDir,
@@ -857,7 +871,8 @@ function inspectClaudeSurface({
     if (r && r.folderVersion) activeVersions.add(r.folderVersion);
   }
 
-  const caches = inspectClaudeCaches(home, activeVersions, sourceVersion);
+  const registryVersions = claudeRegistryCacheVersions(installedRead.valid ? installedRead.data : null);
+  const caches = inspectClaudeCaches(home, activeVersions, sourceVersion, registryVersions);
   for (const cache of caches) {
     effectivePaths.push(cache.linkHealth);
     if (cache.stale && !cache.orphaned) {
@@ -1337,6 +1352,30 @@ const ABSENT_PROBE_DIAGNOSTICS = Object.freeze({
   },
 });
 
+// The redacted CLI error as one bounded line, from its last `Error:` line on.
+function codexCliErrorText(stderrTail) {
+  const lines = String(stderrTail || '').split(/\r?\n/);
+  const start = lines.reduce((found, line, index) => (line.startsWith('Error:') ? index : found), 0);
+  const message = lines.slice(start).join(' ').replace(/\s+/g, ' ').trim();
+  return message ? safeReceiptText(message, { limit: 300, quoted: false }) : '';
+}
+
+// codex-cli stops when the dhpk marketplace snapshot lost its manifest (openai/codex#58095).
+function isBrokenDhpkSnapshot(stderr) {
+  const lines = String(stderr || '').split(/\r?\n/).map((line) => line.trimEnd());
+  return lines.some((line) => line.includes('failed to load configured marketplace snapshot(s)'))
+    && lines.some((line) => line.startsWith('- `dhpk` at ') && line.endsWith('marketplace root does not contain a supported manifest'));
+}
+
+// A text match, with no TOML parser: any doubt counts as a configured plugin.
+function codexConfigMayNameDhpk(configPath) {
+  try {
+    return fs.readFileSync(configPath, 'utf8').includes('dhpk@dhpk');
+  } catch (error) {
+    return error.code !== 'ENOENT' && error.code !== 'ENOTDIR';
+  }
+}
+
 function inspectCodexNativeSurface({
   projectRoot,
   home,
@@ -1379,6 +1418,7 @@ function inspectCodexNativeSurface({
   let cliStatus = offline ? 'NOT_RUN' : 'CLI_NOT_INSTALLED';
   let cliProbe = null;
   let cliRecord = null;
+  let snapshotWarning = false;
   const remediation = [];
   if (!offline) {
     const probeEnv = { ...env, HOME: home, CODEX_HOME: codexHome };
@@ -1401,14 +1441,36 @@ function inspectCodexNativeSurface({
       ));
     } else if (outcome.failed) {
       cliStatus = 'PROBE_FAILED';
-      diagnostics.push({
-        surface: 'codex-native',
-        scope: 'user',
-        code: 'CODEX_PROBE_FAILED',
-        severity: 'blocked',
-        message: `${CODEX_PLUGIN_LIST_COMMAND} probe failed (${outcome.reason})`,
-        probe: cliProbe,
-      });
+      const cliError = codexCliErrorText(cliProbe.stderrTail);
+      if (isBrokenDhpkSnapshot(probe.stderr)) {
+        snapshotWarning = registryRecords.length === 0
+          && !(installedRead.present && !installedRead.valid)
+          && ![codexHome, path.join(projectRoot, '.codex')].some((dir) => codexConfigMayNameDhpk(path.join(dir, 'config.toml')));
+        const note = snapshotWarning ? ' No dhpk@dhpk plugin is configured, so this does not block.' : '';
+        diagnostics.push({
+          surface: 'codex-native',
+          scope: 'user',
+          code: 'CODEX_MARKETPLACE_SNAPSHOT_INVALID',
+          severity: snapshotWarning ? 'warning' : 'blocked',
+          message: `${CODEX_PLUGIN_LIST_COMMAND} probe failed: the dhpk marketplace snapshot has no manifest.${note} Run \`codex plugin marketplace upgrade dhpk\`. CLI error: ${cliError}`,
+          probe: cliProbe,
+        });
+        // A blocked diagnostic gets its entry from REMEDIATION_BY_CODE.
+        if (snapshotWarning) {
+          remediation.push(planBoundary.remediation('manual-inspection',
+            'Refresh the dhpk marketplace snapshot. If you do not want the native plugin, `codex plugin marketplace remove dhpk` removes the leftover marketplace.',
+            { command: 'codex plugin marketplace upgrade dhpk' }));
+        }
+      } else {
+        diagnostics.push({
+          surface: 'codex-native',
+          scope: 'user',
+          code: 'CODEX_PROBE_FAILED',
+          severity: 'blocked',
+          message: `${CODEX_PLUGIN_LIST_COMMAND} probe failed (${outcome.reason})${cliError ? `: ${cliError}` : ''}`,
+          probe: cliProbe,
+        });
+      }
     } else if (outcome.status === 'OK') {
       try {
         const match = parseCodexInstalledPlugins(probe.stdout).find((entry) => entry && entry.pluginId === 'dhpk@dhpk');
@@ -1477,7 +1539,7 @@ function inspectCodexNativeSurface({
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
-  const uninstalledState = cliStatus === 'PROBE_TIMEOUT' ? 'UNAVAILABLE' : 'ABSENT';
+  const uninstalledState = cliStatus === 'PROBE_TIMEOUT' || snapshotWarning ? 'UNAVAILABLE' : 'ABSENT';
   const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : uninstalledState));
 
   return {
@@ -2135,6 +2197,21 @@ function classifyResetCacheEntry({ resolvedRoot, entryPath, targetVersion }) {
   return { ...listed, action: 'remove', reason: 'STALE_DHPK_CACHE' };
 }
 
+// Keeps a removable Claude cache version that another installation still uses.
+// The reset replaces only the user-scope dhpk@dhpk record, so it does not count.
+function claudeCacheUseGuard(home) {
+  const registry = readBoundedJson(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), MAX_READ_BYTES);
+  const inUse = claudeRegistryCacheVersions(registry.data,
+    (pkg, record) => pkg === 'dhpk' && (record.scope || 'user') === 'user');
+  const unreadable = registry.present && !isObject(registry.data?.plugins);
+  return (pkg, entry) => {
+    if (entry.action !== 'remove') return entry;
+    if (unreadable) return { ...entry, action: 'refuse', reason: 'INVALID_CLAUDE_REGISTRY' };
+    if (inUse[pkg].has(entry.version)) return { ...entry, action: 'keep', reason: 'IN_USE_BY_OTHER_INSTALL' };
+    return entry;
+  };
+}
+
 function listSurfaceResetCaches({ home, surface, targetVersion }) {
   const cacheRoot = hostCacheRoot(home, surface);
   const packages = RESET_CACHE_PACKAGES[surface];
@@ -2158,6 +2235,7 @@ function listSurfaceResetCaches({ home, surface, targetVersion }) {
     resolvedRoot = null;
   }
   const entries = [];
+  const guard = surface === 'claude' ? claudeCacheUseGuard(home) : (_pkg, entry) => entry;
   for (const pkg of packages) {
     const pkgRoot = path.join(cacheRoot, 'dhpk', pkg);
     const pkgStat = lstatOrNull(pkgRoot);
@@ -2174,11 +2252,11 @@ function listSurfaceResetCaches({ home, surface, targetVersion }) {
     }
     for (const name of names) {
       if (name.startsWith('.')) continue;
-      entries.push(classifyResetCacheEntry({
+      entries.push(guard(pkg, classifyResetCacheEntry({
         resolvedRoot,
         entryPath: path.join(pkgRoot, name),
         targetVersion,
-      }));
+      })));
     }
   }
   return { cacheRoot, entries, hostOwned };
