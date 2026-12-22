@@ -15,7 +15,7 @@ const { hostCliProbeEvidence } = require('./host-cli-probe');
 const { redactSensitiveText } = require('./redaction');
 const {
   createDuplicateDiscoveryReport, runProbe, parseClaudeTextPluginList, classifyProbeOutcome,
-  probeClaudePluginState, probeCodexPluginState, parseCodexInstalledPlugins, readClaudePluginCatalog,
+  probeClaudePluginState, probeCodexPluginState, CODEX_PLUGIN_LIST_COMMAND, parseCodexInstalledPlugins, readClaudePluginCatalog,
   resolveCodexProbeTimeoutMs, projectIsSource,
 } = require('./host-observation');
 const {
@@ -1308,7 +1308,7 @@ const ABSENT_PROBE_DIAGNOSTICS = Object.freeze({
   },
   AVAILABLE: {
     code: 'CODEX_CLI_LISTED_NO_DHPK',
-    message: (cwd) => `codex plugin list --json (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
+    message: (cwd) => `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
   },
   NOT_RUN: {
     code: 'CODEX_PROBE_NOT_RUN',
@@ -1372,7 +1372,7 @@ function inspectCodexNativeSurface({
         scope: 'user',
         code: 'CODEX_PROBE_TIMEOUT',
         severity: 'warning',
-        message: `codex plugin list --json probe timed out after ${probe.durationMs} ms (budget ${timeoutMs} ms); the CLI view is unavailable. Raise the budget with DHPK_CODEX_PROBE_TIMEOUT_MS or DHPK_CODEX_PROBE_TIMEOUT_SECONDS`,
+        message: `${CODEX_PLUGIN_LIST_COMMAND} probe timed out after ${probe.durationMs} ms (budget ${timeoutMs} ms); the CLI view is unavailable. Raise the budget with DHPK_CODEX_PROBE_TIMEOUT_MS or DHPK_CODEX_PROBE_TIMEOUT_SECONDS`,
         probe: cliProbe,
       });
       remediation.push(...planBoundary.manualRemediation(
@@ -1385,7 +1385,7 @@ function inspectCodexNativeSurface({
         scope: 'user',
         code: 'CODEX_PROBE_FAILED',
         severity: 'blocked',
-        message: `codex plugin list --json probe failed (${outcome.reason})`,
+        message: `${CODEX_PLUGIN_LIST_COMMAND} probe failed (${outcome.reason})`,
         probe: cliProbe,
       });
     } else if (outcome.status === 'OK') {
@@ -1404,7 +1404,7 @@ function inspectCodexNativeSurface({
           scope: 'user',
           code: 'CODEX_PROBE_UNPARSEABLE',
           severity: 'blocked',
-          message: `codex plugin list --json returned unparseable output: ${error.message}`,
+          message: `${CODEX_PLUGIN_LIST_COMMAND} returned unparseable output: ${error.message}`,
           probe: cliProbe,
         });
       }

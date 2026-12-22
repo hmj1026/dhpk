@@ -7,7 +7,7 @@ const {
   setup, updateAll, runCli, parseJson, installCodexSync,
 } = require('./_lib/dhpk-install-update-fixtures');
 
-const { stubCodex, queryCount } = require('./_lib/dhpk-install-probe-stub');
+const { PLUGIN_LIST_QUERY, stubCodex, queryCount } = require('./_lib/dhpk-install-probe-stub');
 
 function stubLinkedCodex(env, options) {
   const log = stubCodex(env, options);
@@ -30,8 +30,8 @@ test('update --all dry-run runs each symlinked Codex query once per process', ()
     parseJson(result, `probe cache ${index}`);
   }
 
-  assert.strictEqual(queryCount(log, 'plugin list --json'), 2, fs.readFileSync(log, 'utf8'));
-  assert.strictEqual(queryCount(log, 'plugin list --json', 'codex'), 0);
+  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY), 2, fs.readFileSync(log, 'utf8'));
+  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY, 'codex'), 0);
   assert.strictEqual(queryCount(log, 'debug prompt-input'), 2);
 });
 
@@ -46,7 +46,7 @@ test('update --all reports one cached timeout with the existing diagnostic', () 
 
   assert.ok(diagnostic, JSON.stringify(report.status.surfaces['codex-native'].diagnostics));
   assert.ok(diagnostic.probe.durationMs >= 100, JSON.stringify(diagnostic.probe));
-  assert.strictEqual(queryCount(log, 'plugin list --json'), 1, fs.readFileSync(log, 'utf8'));
+  assert.strictEqual(queryCount(log, PLUGIN_LIST_QUERY), 1, fs.readFileSync(log, 'utf8'));
 });
 
 run('dhpk-install-probe-cache');
