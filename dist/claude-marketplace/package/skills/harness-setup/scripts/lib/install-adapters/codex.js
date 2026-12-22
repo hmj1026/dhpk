@@ -802,7 +802,7 @@ function createInstaller(env, io = {}) {
   }
 
   function relocatableProjectOverlapsSource() {
-    return projectOverlapsSource(PROJECT_ROOT, PLUGIN_ROOT);
+    return projectOverlapsSource(io.realProjectRoot || PROJECT_ROOT, PLUGIN_ROOT);
   }
 
   function sharedProjectionRelocatable() {
