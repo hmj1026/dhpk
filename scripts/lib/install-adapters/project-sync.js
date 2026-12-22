@@ -10,7 +10,7 @@ const skillsAlias = require('../claude-skills-alias');
 const { resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain } = require('../host-registry-state');
 const planBoundary = require('../plan-boundary-envelope');
 const { inspectProjectionBlockers } = require('../shared-projection-bindings');
-const { inspectProjectSyncReceipts, installableOverlays } = require('./project-sync-receipts');
+const { inspectProjectSyncReceipts } = require('./project-sync-receipts');
 const { isDict, isDirFollow, pyJsonLoads, pySorted } = require('./python-compat');
 
 const DRIFT_MESSAGE = 'Cursor marketplace hash cache is not SSOT; local packages '
@@ -180,7 +180,7 @@ function hasHostPath(projectRoot, hostDir) {
 // Status uses the update plan without running a Host CLI or recording history.
 function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env }) {
   const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles, sourceRoot });
-  const skillIds = installableOverlays({ recorded: evidence.skillIds, sourceRoot, host }).sort();
+  const skillIds = evidence.skillIds;
   const projectionBlockers = inspectProjectionBlockers({
     projectRoot,
     installerHosts: [hostDir],

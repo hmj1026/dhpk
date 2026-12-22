@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const journalCore = require('../projection-journal');
 const path = require('node:path');
 const planBoundary = require('../plan-boundary-envelope');
-const { projectSyncCommand, skillFlags } = require('../project-sync-command');
-const { inspectProjectSyncReceipts, installableOverlays, retainedSkillIds } = require('./project-sync-receipts');
+const { installerUpdateCommand, projectSyncCommand } = require('../project-sync-command');
+const { inspectProjectSyncReceipts, retainedSkillIds } = require('./project-sync-receipts');
 const sharedBindings = require('../shared-projection-bindings');
 
 const BACKUP_DIR = '.dhpk-backups';
@@ -888,7 +888,7 @@ function createInstallerReconciliation({
       const copy = session.MODE === 'copy';
       printErr('[install-codex-skills] state=stale_receipt: explicit migration is required before changing this projection');
       for (const reason of classification.reasons || []) printErr(`[install-codex-skills] stale evidence: ${reason}`);
-      printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${copy ? '--copy ' : ''}--migrate --update --force${skillFlags(skillIds)}`);
+      printErr(`[install-codex-skills] ACTION REQUIRED: ${installerUpdateCommand({ installerScript: INSTALLER_SCRIPT, copy, skillIds })}`);
       if (typeof reportStaleReceipt === 'function') reportStaleReceipt(skillIds, copy);
       exit(2, 'STALE_RECEIPT');
     }
@@ -993,7 +993,7 @@ function createInstallerRemediation({
       surface: declaredProjectionHostKey(),
       sourceRoot: PLUGIN_ROOT,
     });
-    return installableOverlays({ recorded: evidence.skillIds, sourceRoot: PLUGIN_ROOT, host }).sort();
+    return evidence.skillIds;
   };
   const installCommand = (copy) => (HOST
     ? projectSyncCommand({
@@ -1042,7 +1042,6 @@ function createInstallerRemediation({
     skillIds: recordedSkillIds(),
   });
   return {
-    PROJECT_ARG,
     RECOVER_COMMAND,
     isCopy,
     manifestCopy,

@@ -91,7 +91,7 @@ function recordedSkillOverlays(native, binding, profiles) {
 // The recorded overlays that `sourceRoot` can still install for `host`. Only an
 // ID that equals a selectable inventory ID passes, so receipt text never does.
 function installableOverlays({ recorded, sourceRoot, host }) {
-  if (!Array.isArray(recorded) || recorded.length === 0 || typeof sourceRoot !== 'string' || !sourceRoot) return [];
+  if (!Array.isArray(recorded) || recorded.length === 0) return [];
   const surface = host === 'cursor' ? 'cursor-sync' : 'codex-native';
   const inventory = readBoundedJson(path.join(sourceRoot, 'manifests', 'distribution-inventory.json')).data;
   const skills = Array.isArray(inventory?.skills) ? inventory.skills : [];
@@ -109,17 +109,16 @@ function retainedSkillIds({ requested = [], recorded, selected, sourceRoot, host
   return [...new Set([...requested, ...dropped])].sort();
 }
 
-function resolveCommonProfiles(profiles, sourceRoot, surface) {
+function resolveCommonProfiles(profiles, sourceRoot) {
   if (profiles) return profiles;
   if (!sourceRoot) return null;
-  const installProfiles = readBoundedJson(path.join(sourceRoot, 'manifests', 'install-profiles.json')).data;
-  if (installProfiles) return installProfiles;
-  const sets = readBoundedJson(path.join(sourceRoot, 'manifests', 'profile-projection-sets.json')).data;
-  const commonIds = sets?.profiles?.common?.[surface];
-  return Array.isArray(commonIds) ? { profiles: { common: { skillIds: commonIds } } } : null;
+  return readBoundedJson(path.join(sourceRoot, 'manifests', 'install-profiles.json')).data;
 }
 
-function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles = null, sourceRoot = null }) {
+function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles = null, sourceRoot }) {
+  if (sourceRoot === undefined || (sourceRoot !== null && (typeof sourceRoot !== 'string' || sourceRoot.length === 0))) {
+    throw new TypeError('inspectProjectSyncReceipts requires sourceRoot');
+  }
   const receiptPath = path.join(projectRoot, hostDir, '.dhpk-installed.json');
   const sharedReceiptPath = path.join(projectRoot, '.agents', '.dhpk-installed.json');
   const nativeRead = readBoundedJson(receiptPath);
@@ -128,9 +127,9 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
   const shared = sharedRead.valid ? sharedRead.data : null;
   const bindings = shared?.hostBindings || shared?.bindings;
   const binding = isDict(bindings) ? bindings[host] : null;
-  const resolvedProfiles = resolveCommonProfiles(profiles, sourceRoot, surface);
-  const skillIds = recordedSkillOverlays(native, binding, resolvedProfiles);
-  const blockerSkillIds = sourceRoot ? installableOverlays({ recorded: skillIds, sourceRoot, host }).sort() : [];
+  const resolvedProfiles = resolveCommonProfiles(profiles, sourceRoot);
+  const recorded = recordedSkillOverlays(native, binding, resolvedProfiles);
+  const skillIds = sourceRoot === null ? [] : installableOverlays({ recorded, sourceRoot, host }).sort();
   const installedVersion = typeof native?.plugin_version === 'string'
     ? native.plugin_version : (typeof shared?.sourceVersion === 'string' ? shared.sourceVersion : null);
   return {
@@ -139,7 +138,7 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
     mode: native?.mode || null,
     skillIds,
     blockers: nativeReceiptBoundaryBlockers({
-      projectRoot, hostDir, profiles: resolvedProfiles, surface, parsed: nativeRead, skillIds: blockerSkillIds,
+      projectRoot, hostDir, profiles: resolvedProfiles, surface, parsed: nativeRead, skillIds,
     }),
     receipt: nativeRead.present ? {
       path: receiptPath, valid: nativeRead.valid, profileId: native?.profileId || null,

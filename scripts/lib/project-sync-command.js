@@ -18,12 +18,12 @@ function shellWord(value) {
 }
 
 function skillFlags(skillIds) {
-  return (skillIds || []).map((id) => ` --skill ${shellWord(id)}`).join('');
+  return skillIds.map((id) => ` --skill ${shellWord(id)}`).join('');
 }
 
 // Said next to a printed command that carries skillFlags.
 function skillOmissionNote(skillIds) {
-  return (skillIds || []).length > 0 ? ' Omit a --skill value only to remove that skill.' : '';
+  return skillIds.length > 0 ? ' Omit a --skill value only to remove that skill.' : '';
 }
 
 function assertSelection({ copy, skillIds }, caller) {
@@ -33,6 +33,11 @@ function assertSelection({ copy, skillIds }, caller) {
   if (!Array.isArray(skillIds)) {
     throw new TypeError(`${caller} requires skillIds as an array`);
   }
+}
+
+function migrateHookArgs({ copy, skillIds }, caller) {
+  assertSelection({ copy, skillIds }, caller);
+  return `${copy ? '--copy ' : ''}--migrate --update --force${skillFlags(skillIds)}`;
 }
 
 function codedError(message, code) {
@@ -74,19 +79,26 @@ function transitionUpgradeCommand({ surface, projectRoot, copy, skillIds } = {})
   if (typeof projectRoot !== 'string' || projectRoot.length === 0) {
     throw codedError('transition-upgrade remediation requires a projectRoot', 'PROJECT_ROOT_REQUIRED');
   }
-  assertSelection({ copy, skillIds }, 'transitionUpgradeCommand');
-  const script = TRANSITION_UPGRADE_SCRIPTS[surface];
-  const flags = copy === true
-    ? ['--copy', '--migrate', '--update', '--force']
-    : ['--migrate', '--update', '--force'];
-  return `(cd ${shellWord(projectRoot)} && ${script} ${flags.join(' ')}${skillFlags(skillIds)})`;
+  const args = migrateHookArgs({ copy, skillIds }, 'transitionUpgradeCommand');
+  return `(cd ${shellWord(projectRoot)} && ${TRANSITION_UPGRADE_SCRIPTS[surface]} ${args})`;
+}
+
+/**
+ * @param {{ installerScript?: string, copy?: boolean, skillIds?: string[] }} [options]
+ */
+function installerUpdateCommand({ installerScript, copy, skillIds } = {}) {
+  if (typeof installerScript !== 'string' || installerScript.length === 0) {
+    throw codedError('installerUpdateCommand requires an installerScript', 'INSTALLER_SCRIPT_REQUIRED');
+  }
+  const args = migrateHookArgs({ copy, skillIds }, 'installerUpdateCommand');
+  return `bash ${shellWord(installerScript)} ${args}`;
 }
 
 module.exports = {
   TRANSITION_UPGRADE_SCRIPTS,
   projectSyncCommand,
   transitionUpgradeCommand,
-  skillFlags,
+  installerUpdateCommand,
   skillOmissionNote,
   shellWord,
 };

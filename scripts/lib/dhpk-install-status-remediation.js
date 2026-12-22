@@ -21,7 +21,7 @@ const path = require('node:path');
 const planBoundary = require('./plan-boundary-envelope');
 const { projectSyncCommand, skillOmissionNote } = require('./project-sync-command');
 const { CODEX_PLUGIN_LIST_COMMAND } = require('./host-observation');
-const { inspectProjectSyncReceipts, installableOverlays } = require('./install-adapters/project-sync-receipts');
+const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 
 const PLATFORM_DOC = 'docs/platform-installation.md';
 const BASIC_OPS_DOC = 'docs/basic-operations.md';
@@ -215,17 +215,17 @@ function staleSurface(diag, ctx) {
   if (syncHosts.includes(ctx.surfaceName)) {
     const migrate = ctx.plan?.requires_structural_migration === true;
     const copy = ctx.surface?.scopes?.project?.mode === 'copy';
-    const skillIds = Array.isArray(ctx.skillIds) ? ctx.skillIds : [];
+    const command = projectSyncCommand({
+      surface: ctx.surfaceName,
+      action: 'update',
+      projectRoot: ctx.projectRoot,
+      copy,
+      skillIds: ctx.skillIds,
+      migrate,
+    });
     return [planBoundary.remediation('update',
-      `Apply the project update for this host; preview it first with \`plan\`. Status never writes.${skillOmissionNote(skillIds)}`,
-      { command: projectSyncCommand({
-        surface: ctx.surfaceName,
-        action: 'update',
-        projectRoot: ctx.projectRoot,
-        copy,
-        skillIds,
-        migrate,
-      }) })];
+      `Apply the project update for this host; preview it first with \`plan\`. Status never writes.${skillOmissionNote(ctx.skillIds)}`,
+      { command })];
   }
   if (ctx.surfaceName === 'agy-plugin') {
     return agyStaleSurface(diag, ctx);
@@ -277,7 +277,7 @@ function duplicateDiscovery(diag, ctx) {
     return planBoundary.codexNativeDuplicateRemediation({
       projectRoot: ctx.projectRoot,
       copy: evidence.mode === 'copy',
-      skillIds: installableOverlays({ recorded: evidence.skillIds, sourceRoot: ctx.root, host: 'codex' }).sort(),
+      skillIds: evidence.skillIds,
     });
   }
   const host = ctx.surfaceName === 'claude' ? 'claude' : 'codex';
@@ -362,7 +362,11 @@ function needsRemediation(diag) {
   return diag.severity === 'drift' || diag.severity === 'blocked';
 }
 
-function completeSurfaceRemediation(report, { projectRoot, root, plan = null, skillIds = [], profiles = null }) {
+/**
+ * @param {object} report
+ * @param {{ projectRoot: string, root: string, plan?: object|null, skillIds?: string[], profiles?: object|null }} options
+ */
+function completeSurfaceRemediation(report, { projectRoot, root, plan = null, skillIds, profiles = null }) {
   const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan, skillIds, profiles };
   const generated = [];
   const diagnostics = (report.diagnostics || []).map((diag) => {

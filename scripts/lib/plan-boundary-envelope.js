@@ -12,7 +12,6 @@ const {
   TRANSITION_UPGRADE_SCRIPTS,
   projectSyncCommand,
   transitionUpgradeCommand,
-  skillFlags,
   skillOmissionNote,
   shellWord,
 } = require('./project-sync-command');
@@ -221,10 +220,6 @@ module.exports = {
   blocker,
   blockedEnvelope,
   versionBoundaryRemediation,
-  projectSyncCommand,
-  transitionUpgradeCommand,
-  skillFlags,
-  skillOmissionNote,
   staleReceiptCommand,
   staleReceiptBoundary,
   transitionRecoverRemediation,
