@@ -16,6 +16,7 @@
   "credential-tar-cp.test.js": "Issue #2141: measured 12.7 s on CI run 50196970442 (was 9.7 s); remove when the file drops under 10 s",
   "dhpk-distribution.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "dhpk-install-consumer-verify.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
+  "dhpk-install-dry-run-parity.test.js": "Issue #2429: measured 37.9 s locally; compares 120 dry runs with real runs; remove when the file drops under 10 s",
   "dhpk-install-lifecycle.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "dhpk-install-status-claude-duplicate-remediation.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "dhpk-install-status-legacy-links.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",

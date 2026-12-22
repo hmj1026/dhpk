@@ -37,7 +37,7 @@ function fixtureEnv(env) {
   };
 }
 
-function runLifecycle(env, args, { sourceVersion = SOURCE_VERSION, spawn } = {}) {
+function runLifecycle(env, args, { sourceVersion = SOURCE_VERSION, spawn, installerHooks } = {}) {
   const request = parseRequest([...args, '--project-root', env.project, '--json']);
   const report = execute(request, require('../../manifests/distribution-inventory.json'), {
     root: ROOT,
@@ -46,6 +46,7 @@ function runLifecycle(env, args, { sourceVersion = SOURCE_VERSION, spawn } = {})
     sourceVersion,
     env: fixtureEnv(env),
     spawn,
+    installerHooks,
   });
   assert.notStrictEqual(report.exitCode, 64);
   return report;

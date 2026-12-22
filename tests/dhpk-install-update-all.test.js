@@ -287,8 +287,10 @@ test('a single-surface update --dry-run predicts the outcome of the real update'
   assert.strictEqual(stale.exitCode, 2);
   assert.deepStrictEqual(stale.reasonCodes, ['STALE_RECEIPT']);
   assert.match(stale.remediation[0].command, /^dhpk-install codex-sync update --migrate --mode copy --skill merge-prep /);
-  assert.deepStrictEqual(stale.remediation, runLifecycle(env, ['codex-sync', 'update', '--skill', 'merge-prep', '--yes']).remediation);
-  assert.match(stale.installer.stdout.join('\n'), /re-run with --migrate --update \(repeat each --skill to keep it\)/);
+  const realStale = runLifecycle(env, ['codex-sync', 'update', '--skill', 'merge-prep', '--yes']);
+  assert.deepStrictEqual(stale.remediation, realStale.remediation);
+  assert.match(stale.installer.stdout[0] || '', /temporary copy.*unchanged/i);
+  assert.match(stale.installer.stderr.join('\n'), /ACTION REQUIRED: .*--migrate --update .*--skill merge-prep/);
 
   const migrate = runLifecycle(env, [...update, '--migrate']);
   assert.strictEqual(migrate.exitCode, 0, JSON.stringify(migrate.diagnostics));
@@ -698,7 +700,7 @@ test('update --all restores a removed shared projection of codex-sync', () => {
 test('update --all does not report a surface with an incomplete shared projection as current', () => {
   const blocked = ['BLOCKED', 'INSTALL_FAILED'];
   for (const [surface, removed] of [['codex-sync', SHARED_LEDGER], ['cursor', SHARED_LEDGER], ['cursor', '.agents']]) {
-    assert.deepStrictEqual(outcomesWithout(surface, removed).rows, [['PLANNED', null], blocked], `${surface} ${removed}`);
+    assert.deepStrictEqual(outcomesWithout(surface, removed).rows, [blocked, blocked], `${surface} ${removed}`);
   }
   for (const surface of ['codex-sync', 'cursor']) {
     for (const removed of [SHARED_SKILL, path.join('.agents', 'skills')]) {
@@ -719,6 +721,29 @@ test('update --all --yes reports a missing claude CLI even when Claude is curren
   const row = claudeRowOf(updateAll(env, { mode: '--yes' }));
 
   assert.deepStrictEqual([row.result, row.reasonCode], ['UNAVAILABLE', 'CLI_NOT_FOUND'], JSON.stringify(row));
+});
+
+test('update --all --yes updates a stale install when TMPDIR is inside the project, while --dry-run is blocked', () => {
+  const env = setup('tmpdir-in-project');
+  installCodexSync(env);
+  editCodexReceipt(env, { plugin_version: '0.0.1' });
+  const innerTmp = path.join(env.project, '.tmp');
+  fs.mkdirSync(innerTmp, { recursive: true });
+  const previousTmp = process.env.TMPDIR;
+  process.env.TMPDIR = innerTmp;
+  try {
+    const dry = updateAll(env);
+    assert.strictEqual(dry.exitCode, 2);
+    assert.deepStrictEqual([syncRow(dry).result, syncRow(dry).reasonCode], ['BLOCKED', 'DRY_RUN_COPY_FAILED']);
+
+    const real = updateAll(env, { mode: '--yes' });
+    assert.strictEqual(real.exitCode, 0, JSON.stringify(real.rows));
+    assert.strictEqual(syncRow(real).result, 'UPDATED', JSON.stringify(real.rows));
+    assert.strictEqual(syncRow(real).newVersion, SOURCE_VERSION);
+  } finally {
+    if (previousTmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = previousTmp;
+  }
 });
 
 test('package.json exposes setup:update', () => {
