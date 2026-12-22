@@ -918,7 +918,7 @@ activate the marketplace plugin on the same host.
 
 If the native plugin is enabled and you choose project-local sync, remove it
 manually with `codex plugin remove dhpk@dhpk`, then start a new Codex session.
-The sync installer checks `codex plugin list --json` before install, update,
+The sync installer checks `codex plugin list --json --marketplace dhpk` before install, update,
 migrate, and plan: a positively enabled native plugin blocks those operations
 before writes, and `--force` cannot bypass the gate. `--uninstall` remains
 available. If the query is missing or unsupported, the result reports

@@ -11,6 +11,7 @@ const { discoverCodexSurfaces } = require('../release/consumer-gate');
 const { inspectCodexActivation } = require('../lib/host-observation');
 const {
   CODEX_NATIVE_PLUGIN_ID,
+  CODEX_PLUGIN_LIST_COMMAND,
   probeCodexNativeActivation,
   normalizeActivationOverride,
 } = require('../lib/host-observation');
@@ -118,7 +119,7 @@ function run(argv) {
     : report.duplicateInvokableNames.length > 0
       ? 'Native Codex plugin dhpk@dhpk is enabled; run `codex plugin remove dhpk@dhpk` and start a new Codex session, or use a disposable isolated CODEX_HOME for the native experiment.'
       : reasonCode === 'CODEX_ACTIVATION_UNKNOWN'
-        ? 'Codex activation state is unknown; confirm with `codex plugin list --json` that dhpk@dhpk is not enabled before relying on this PASS.'
+        ? `Codex activation state is unknown; confirm with \`${CODEX_PLUGIN_LIST_COMMAND}\` that dhpk@dhpk is not enabled before relying on this PASS.`
         : null;
   const output = {
     verdict,

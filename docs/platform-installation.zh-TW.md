@@ -426,8 +426,10 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   `NOT_RUN`（`reason: 'offline'`）。找不到 CLI 時回報 `CLI_NOT_INSTALLED`；探測失敗或
   無法解析則回報 `PROBE_FAILED`／`CLAUDE_TEXT_PROBE_FAILED`／`CLAUDE_JSON_PROBE_FAILED`／
   `CODEX_PROBE_FAILED`，絕不把失敗誤判為 `PASS`。
-- **Codex 探測逾時**：`codex-native` status 的 `codex plugin list --json` 探測與
-  `codex-sync` plan 的 provider check 共用同一個時間預算，預設 30 秒。以
+- **Codex 探測逾時**：`codex-native` status 的 `codex plugin list --json --marketplace dhpk` 探測與
+  `codex-sync` plan 的 provider check 共用同一個時間預算，預設 30 秒。
+  `--marketplace dhpk` 讓 Codex 不必先下載遠端 plugin catalog；該快取超過 3 小時後，
+  重新下載可能需要數分鐘。以
   `DHPK_CODEX_PROBE_TIMEOUT_MS`（毫秒）或 `DHPK_CODEX_PROBE_TIMEOUT_SECONDS`（秒）調整；
   兩者同時設定時毫秒優先；僅接受純十進位且不超過 1 小時（3600000 毫秒）的值，零、負數、非數字、十六進位、指數寫法或超過上限則退回預設值。探測超過預算時回報不阻擋的
   `CODEX_PROBE_TIMEOUT` 警告。有 registry 紀錄時仍依紀錄判定。
@@ -475,7 +477,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` 會逐一列出各路徑的 採用（adoption）指引；status 不會覆寫 |
 | `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-sync`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Codex（`codex-native` 與專案 receipt 並存）：三步驟預覽（`codex plugin remove dhpk@dhpk`、開啟新的 Codex session，再執行 `dhpk-install codex-sync update --migrate --yes --project-root <dir>`）；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
-| `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json`（`codex-native`）或 `codex debug prompt-input`（`codex-sync`）查看錯誤 |
+| `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json --marketplace dhpk`（`codex-native`）或 `codex debug prompt-input`（`codex-sync`）查看錯誤 |
 | `INVALID_CLAUDE_REGISTRY`、`INVALID_CLAUDE_SETTINGS`、`INVALID_CODEX_PLUGIN_REGISTRY` | 檢查診斷中指出的檔案並自行修正或還原；status 不會改寫它 |
 | `BROKEN_LINK`、`LEGACY_MIGRATED_LINK` | 檢查診斷中指出的連結；status 不會修復連結 |
 | `INVALID_VERSION_PIN`、`VERSION_PIN_MISMATCH` | 檢查 `.claude/dhpk-versions.json`（[Install troubleshooting](basic-operations.md#install-troubleshooting)） |
@@ -722,7 +724,7 @@ bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
 此處的 `--force` 只繞過 project-root heuristic。
 
 `codex-sync` 是支援且 canonical 的日常使用路徑。在 `install`、`update`、
-`migrate` 或 `plan` 操作前，installer 會查詢 `codex plugin list --json`。
+`migrate` 或 `plan` 操作前，installer 會查詢 `codex plugin list --json --marketplace dhpk`。
 若明確回報 `dhpk@dhpk` 已 enabled，操作會在任何寫入前 `BLOCKED`；`--force`
 不能繞過這個 gate，但仍可使用 `--uninstall`。若 query 缺少或不受支援，JSON
 結果回報 `providerCheck: UNAVAILABLE`，project sync 仍可繼續。Installer 不會
@@ -872,7 +874,7 @@ generated artifact，本身並不代表已啟用的 runtime provider。fingerpri
 相同且 provenance 有效時，`integrityVerdict: PASS` 仍可能成立；stale、unowned
 或 conflicting artifact 則依既有 integrity 規則處理。另一方面，只有當 project
 與 native surface 暴露相同的 invokable public name **且** `codex plugin list
---json` 回報 `dhpk@dhpk` 為 enabled 時，runtime verdict 才會是
+--json --marketplace dhpk` 回報 `dhpk@dhpk` 為 enabled 時，runtime verdict 才會是
 `BLOCKED`，並帶有 `reasonCode: DUPLICATE_CODEX_PROVIDER`，即使 fingerprint
 相同也一樣。`duplicateInvokableNames` 會列出受影響名稱；non-invokable
 support package 不列入。Precedence 不能把重疊的 invokable name 變成 runtime

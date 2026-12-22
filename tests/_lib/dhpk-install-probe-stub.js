@@ -5,13 +5,19 @@ const path = require('node:path');
 const { NODE_BASH_ONLY_PATH } = require('./node-only-path');
 const { SOURCE_VERSION } = require('./dhpk-install-update-fixtures');
 
+// The argv dhpk sends. Like the real CLI with a stale remote catalog, the stub
+// never answers a listing that is not scoped to the dhpk marketplace (#2379).
+const PLUGIN_LIST_QUERY = 'plugin list --json --marketplace dhpk';
+
 function stubCodex(env, { timeout = false, invalid = false, afterMutation = false, enabled = false } = {}) {
   const log = path.join(env.root, 'codex-queries.log');
   const state = path.join(env.root, 'codex-query-count');
   const script = `#!/bin/sh
 printf '%s\\t%s\\tlogged\\n' "$*" "\${DHPK_HARNESS_KIND:-}" >> "${log}"
 if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then
-  if ${invalid ? 'true' : 'false'}; then
+  if [ "$*" != "${PLUGIN_LIST_QUERY}" ]; then
+    exec /bin/cat /dev/zero >/dev/null
+  elif ${invalid ? 'true' : 'false'}; then
     printf '%s\\n' 'not-json'
   elif ${timeout ? 'true' : 'false'}; then
     exec /bin/cat /dev/zero >/dev/null
@@ -54,4 +60,4 @@ function queryCount(log, query, harnessKind = null) {
     .filter((fields) => fields[0] === query && (harnessKind === null || fields[1] === harnessKind)).length;
 }
 
-module.exports = { stubCodex, queryCount };
+module.exports = { PLUGIN_LIST_QUERY, stubCodex, queryCount };

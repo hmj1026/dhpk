@@ -8,7 +8,7 @@ const { createHostQueryCache } = require('../scripts/lib/dhpk-install-lifecycle'
 test('only equivalent Codex plugin lists share the status reply', () => {
   const { home, project, binDir, codexHome } = setup('identity');
   const binary = path.join(binDir, 'launcher.js');
-  const args = ['plugin', 'list', '--json'];
+  const args = ['plugin', 'list', '--json', '--marketplace', 'dhpk'];
   const env = { HOME: home, CODEX_HOME: codexHome };
   let calls = 0;
   const cache = createHostQueryCache((_command, _args, options) =>

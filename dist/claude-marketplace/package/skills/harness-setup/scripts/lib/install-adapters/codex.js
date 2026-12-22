@@ -23,7 +23,7 @@ const {
   TREE_FINGERPRINT_ALGORITHM,
   isBytecodeName,
 } = require('../content-fingerprint');
-const { runSafeProbe: runHostCliProbe, resolveCodexProbeTimeoutMs, projectOverlapsSource } = require('../host-observation');
+const { runCodexPluginList, resolveCodexProbeTimeoutMs, projectOverlapsSource } = require('../host-observation');
 
 const {
   ValueError,
@@ -270,7 +270,7 @@ function createInstaller(env, io = {}) {
   // Provider check
 
   function runBoundedProviderQuery(codex) {
-    const result = runHostCliProbe(codex, ['plugin', 'list', '--json'], {
+    const result = runCodexPluginList(codex, {
       env,
       timeoutMs: PROVIDER_QUERY_TIMEOUT_MS,
       maxBuffer: PROVIDER_QUERY_OUTPUT_LIMIT,
