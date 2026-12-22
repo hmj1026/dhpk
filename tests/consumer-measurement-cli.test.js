@@ -108,7 +108,7 @@ test('ordinary selected consumer acceptance does not run context research or a H
     const hostCalls = readLines(hostCallLog).map((line) => JSON.parse(line));
     const allowedNonInferenceCalls = hostCalls.filter((call) => (
       ['--version', '--help'].includes(call.args[0])
-      || (call.command === 'codex' && JSON.stringify(call.args) === JSON.stringify(['plugin', 'list', '--json']))
+      || (call.command === 'codex' && JSON.stringify(call.args) === JSON.stringify(['plugin', 'list', '--json', '--marketplace', 'dhpk']))
     ));
     assert.deepStrictEqual(hostCalls, allowedNonInferenceCalls, `unexpected Host/model calls: ${JSON.stringify(hostCalls)}`);
   } finally {

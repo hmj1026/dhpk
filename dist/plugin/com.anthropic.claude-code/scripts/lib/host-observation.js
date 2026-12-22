@@ -273,6 +273,15 @@ function probeClaudePluginState({ projectRoot, env, timeoutMs, spawn, format = '
 }
 
 const CODEX_NATIVE_PLUGIN_ID = 'dhpk@dhpk';
+// Without --marketplace, Codex first downloads its remote plugin catalog
+// whenever the on-disk copy is over 3 hours old, which can outlast any probe
+// budget (#2379, openai/codex#47286).
+const CODEX_PLUGIN_LIST_ARGS = Object.freeze(['plugin', 'list', '--json', '--marketplace', 'dhpk']);
+const CODEX_PLUGIN_LIST_COMMAND = `codex ${CODEX_PLUGIN_LIST_ARGS.join(' ')}`;
+
+function runCodexPluginList(codex, options) {
+  return runSafeProbe(codex, CODEX_PLUGIN_LIST_ARGS, options);
+}
 
 function unavailable(probe = null) {
   const result = { status: 'UNAVAILABLE', source: 'codex-plugin-list' };
@@ -307,8 +316,8 @@ function probeCodexPluginState({
   projectRoot = process.cwd(), env = process.env, spawn = spawnSync,
   timeoutMs = resolveCodexProbeTimeoutMs(env), includeProbe = false,
 } = {}) {
-  if (includeProbe) return runProbe('codex', ['plugin', 'list', '--json'], { cwd: projectRoot, env, spawn, timeoutMs });
-  const result = runSafeProbe('codex', ['plugin', 'list', '--json'], {
+  if (includeProbe) return runProbe('codex', CODEX_PLUGIN_LIST_ARGS, { cwd: projectRoot, env, spawn, timeoutMs });
+  const result = runCodexPluginList('codex', {
     cwd: projectRoot,
     env,
     timeoutMs,
@@ -1143,7 +1152,7 @@ function inspectDuplicateDiscovery({ projectRoot, home, codexHome, host, offline
 
 module.exports = {
   CLAUDE_PLUGIN_ID, CLAUDE_PLUGIN_PROVISION_SCHEMA, CLAUDE_PLUGIN_CATALOG_SCHEMA, CLAUDE_PLUGIN_STATUSES,
-  CODEX_NATIVE_PLUGIN_ID, SCHEMA, VERDICTS,
+  CODEX_NATIVE_PLUGIN_ID, CODEX_PLUGIN_LIST_ARGS, CODEX_PLUGIN_LIST_COMMAND, SCHEMA, VERDICTS,
   classifyClaudePluginRecords, resolveClaudeExecutable, resolveSafeHostExecutable,
   readClaudePluginCatalog: readVerifiedClaudePluginCatalog,
   probeClaudePluginProvision, probeClaudePluginState,
@@ -1151,5 +1160,5 @@ module.exports = {
   probeCodexNativeActivation: probeCodexPluginState, probeCodexPluginState, normalizeActivationOverride, parseCodexInstalledPlugins,
   resolveCodexProbeTimeoutMs, inspectCodexActivation, inspectCodexDiscovery, inspectDuplicateDiscovery, createDuplicateDiscoveryReport,
   parseClaudePluginListing, parseClaudeTextPluginList, parseCodexSkillListing, codexLiveDuplicates, classifyProbeOutcome, runProbe,
-  reportExitCode, runSafeProbe, projectOverlapsSource, projectIsSource,
+  reportExitCode, runSafeProbe, runCodexPluginList, projectOverlapsSource, projectIsSource,
 };

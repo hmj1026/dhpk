@@ -835,7 +835,7 @@ submission 在 checkout 外建置，repository 不再追蹤 native package。這
 ```bash
 codex plugin marketplace add hmj1026/dhpk   # or a local path during development
 codex plugin add dhpk@dhpk
-codex plugin list
+codex plugin list --marketplace dhpk
 ```
 
 上述是取決於 CLI 支援的 repository command；官方 Codex 文件不是這條
@@ -860,7 +860,7 @@ codex plugin marketplace remove dhpk
 
 若 native plugin 已啟用而要採用 project-local sync，請手動執行
 `codex plugin remove dhpk@dhpk`，再啟動新的 Codex session。Installer 會在
-install、update、migrate 與 plan 前查詢 `codex plugin list --json`：若明確回報
+install、update、migrate 與 plan 前查詢 `codex plugin list --json --marketplace dhpk`：若明確回報
 native plugin 已 enabled，會在寫入前阻擋，`--force` 不能繞過；`--uninstall` 仍可用。
 若 query 缺少或不受支援，結果回報 `providerCheck: UNAVAILABLE`，sync 可繼續；installer
 不會自動移除 global plugin。不要刪除整個 `.codex/` 目錄。

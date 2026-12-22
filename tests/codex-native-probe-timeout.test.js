@@ -7,6 +7,8 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
+const { setup, runLifecycle } = require('./_lib/dhpk-install-update-fixtures');
+const { stubCodex } = require('./_lib/dhpk-install-probe-stub');
 const { inspectStatus, formatStatusReport } = require('../scripts/lib/dhpk-install-status');
 const { resolveCodexProbeTimeoutMs, classifyProbeOutcome } = require('../scripts/lib/host-observation');
 
@@ -28,7 +30,7 @@ function okResult(payload) {
   return { status: 0, stdout: payload, stderr: '', pid: null };
 }
 
-// `onPluginList` receives the spawn options of the `codex plugin list --json` call
+// `onPluginList` receives the spawn options of the `codex plugin list` call
 // and returns the fake spawn result for it.
 function statusFor({ env = {}, strict = false, registry = null, all = false, offline = false, onPluginList }) {
   const root = makeTempDir('dhpk-codex-timeout-');
@@ -67,7 +69,7 @@ test('a hanging CLI is neither absent nor configured', () => {
   const { selectProbeHosts } = require('../scripts/lib/dhpk-install-consumer-probe');
   const verify = consumerVerifyReport(report);
   assert.match(report.diagnostics.find(d => d.code === 'CODEX_PROBE_TIMEOUT').message,
-    /codex plugin list --json probe timed out after [0-9]+ ms/);
+    /codex plugin list --json --marketplace dhpk probe timed out after [0-9]+ ms/);
   assert.strictEqual(report.exitCode, 0);
   assert.strictEqual(verify.exitCode, 0);
   assert.ok(verify.structural.pass);
@@ -270,6 +272,15 @@ test('the text report prints the CLI probe status for codex-native in both modes
       assert.ok(text.includes(`cwd=${item.cwd === false ? 'n/a' : report.projectRoot}`));
     }
   }
+});
+
+test('status codex-native reads the plugin without waiting for the remote catalog', () => {
+  const env = setup('scoped-list');
+  stubCodex(env, { enabled: true });
+  const report = runLifecycle(env, ['codex-native', 'status']);
+  const surface = report.surfaces['codex-native'];
+  assert.strictEqual(surface.cli.status, 'ENABLED', JSON.stringify(surface.diagnostics));
+  assert.strictEqual(surface.state, 'CURRENT', JSON.stringify(surface.diagnostics));
 });
 
 run('codex-native-probe-timeout');

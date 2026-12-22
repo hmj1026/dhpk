@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.103.1",
+  "sourceVersion": "0.103.2",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "1ede0c11c8b69ae401729feaf476dae0c9736f689543d4adb34f72df1cb4a092"
+      "sha256": "24701bb3d2dcaecdbe67f6b63af8f196b728586213d6e9db708b2d52e598951f"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "da634bd59544f9bcf63f613b4ee518e728dba6097ab84046f3e96f63dcef6767"
+      "sha256": "46c617a9515e216f0209c8ed60781fe43a1fbe26df3610a5ead704e52a0fea16"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "a91cb0df10c1cce1f1df0f449500c3ed33ec3eda88944fc8bd3bcd1c903dc987"
+      "sha256": "8a6fc425a31641a58733f828274fa7f6a006712ebae1b58a93d8c5002dcaaa6a"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "b64c64962ae59a3de5f6c6e10fb57cadd5b49199ce0868119d10a1d9d589dc06"
+      "sha256": "9843f0e78d56034a37fd97da600d85a83e1dc05a9f7334317e38eb7aa209889c"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
@@ -856,7 +856,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-observation.js",
-      "sha256": "e466cc5d5fe4f519439e535fe2d59fb7d2cb924a974b86cb8304edeec8a690d1"
+      "sha256": "0e5b34e877c04bc9e2e1c5a7c6c0f60023c6accd447fd15d188c1447c1791dfb"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/host-registry-state.js",
@@ -1964,7 +1964,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-observation.js",
-      "sha256": "e466cc5d5fe4f519439e535fe2d59fb7d2cb924a974b86cb8304edeec8a690d1"
+      "sha256": "0e5b34e877c04bc9e2e1c5a7c6c0f60023c6accd447fd15d188c1447c1791dfb"
     },
     {
       "path": "skills/harness-setup/scripts/lib/host-registry-state.js",
@@ -1988,7 +1988,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
-      "sha256": "163642c8eb1991abffe11e940ce01dd9ff8dff3ecfaa853f27fb0ab701339af1"
+      "sha256": "3ee25e2ab8bddae80e0060c0bdd7fe2c93a12225084b246034ffebb78545c98f"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",

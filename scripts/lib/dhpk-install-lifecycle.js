@@ -7,10 +7,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { isDeepStrictEqual } = require('node:util');
 const { sha256Hex } = require('./content-fingerprint');
 const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
+const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
@@ -819,8 +821,7 @@ function createHostQueryCache(spawn) {
   return {
     spawn(command, args, options = {}, host) {
       const env = options.env || process.env;
-      const codexList = host === 'codex'
-        && args.length === 3 && args[0] === 'plugin' && args[1] === 'list' && args[2] === '--json';
+      const codexList = host === 'codex' && isDeepStrictEqual(args, CODEX_PLUGIN_LIST_ARGS);
       // The installer supplies the project via its control environment. Use
       // that cwd on cache misses too, so the key describes the actual query.
       const cwd = options.cwd || (codexList && env.DHPK_PROJECT_ROOT) || process.cwd();

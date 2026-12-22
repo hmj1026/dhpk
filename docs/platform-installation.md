@@ -499,8 +499,10 @@ never writes `.gitignore`.
   `CLI_NOT_INSTALLED`; failing or unparseable probes report `PROBE_FAILED` /
   `CLAUDE_TEXT_PROBE_FAILED` / `CLAUDE_JSON_PROBE_FAILED` / `CODEX_PROBE_FAILED`
   without turning failures into `PASS`.
-- **Codex probe timeout**: the `codex plugin list --json` probe of `codex-native`
+- **Codex probe timeout**: the `codex plugin list --json --marketplace dhpk` probe of `codex-native`
   status and the `codex-sync` plan provider check share one budget, 30 s by default.
+  `--marketplace dhpk` keeps Codex from downloading its remote plugin catalog first,
+  which can take minutes when the catalog cache is over 3 hours old.
   Set `DHPK_CODEX_PROBE_TIMEOUT_MS` (milliseconds) or
   `DHPK_CODEX_PROBE_TIMEOUT_SECONDS` (seconds) to change it; when both are set,
   milliseconds win. Only plain decimal values up to one hour (3600000 ms) are
@@ -575,7 +577,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` lists adoption guidance per path; status never overwrites |
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-sync`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path; Codex (`codex-native` with project-local receipt): three-step preview (`codex plugin remove dhpk@dhpk`, start a new Codex session, then `dhpk-install codex-sync update --migrate --yes --project-root <dir>`). The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
-| `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json` (`codex-native`) or `codex debug prompt-input` (`codex-sync`) from the project directory to see the error |
+| `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json --marketplace dhpk` (`codex-native`) or `codex debug prompt-input` (`codex-sync`) from the project directory to see the error |
 | `INVALID_CLAUDE_REGISTRY`, `INVALID_CLAUDE_SETTINGS`, `INVALID_CODEX_PLUGIN_REGISTRY` | Inspect and fix or restore the file named in the diagnostic; status never rewrites it |
 | `BROKEN_LINK`, `LEGACY_MIGRATED_LINK` | Inspect the link named in the diagnostic; status never repairs links |
 | `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
@@ -757,7 +759,7 @@ Release, so consumers can download them instead of building:
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.103.1 --json
+bin/dhpk distribution build agy-plugin --version=0.103.2 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -849,7 +851,7 @@ heuristic.
 
 `codex-sync` is the supported and canonical daily-use route. Before an
 `install`, `update`, `migrate`, or `plan` operation, the installer queries
-`codex plugin list --json`. A positively enabled `dhpk@dhpk` blocks the
+`codex plugin list --json --marketplace dhpk`. A positively enabled `dhpk@dhpk` blocks the
 operation before any write; `--force` cannot bypass this gate, while
 `--uninstall` remains available. If the query is missing or unsupported, the
 JSON result reports `providerCheck: UNAVAILABLE` and project sync may proceed.
@@ -1044,7 +1046,7 @@ provider. Identical fingerprints with valid provenance may produce
 `integrityVerdict: PASS`; stale, unowned, or conflicting artifacts follow the
 existing integrity rules. The runtime verdict is independently `BLOCKED` with
 `reasonCode: DUPLICATE_CODEX_PROVIDER` whenever project and native surfaces
-expose the same invokable public name AND `codex plugin list --json` reports
+expose the same invokable public name AND `codex plugin list --json --marketplace dhpk` reports
 `dhpk@dhpk` as enabled, even when their fingerprints match.
 `duplicateInvokableNames` lists the affected names; non-invokable support
 packages are excluded. Precedence does not turn an overlapping invokable name
@@ -1784,7 +1786,7 @@ Maintainers may build and validate the package from a clean checkout (the build
 also writes the release archive beside it):
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.103.1 --json
+bin/dhpk distribution build agy-plugin --version=0.103.2 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

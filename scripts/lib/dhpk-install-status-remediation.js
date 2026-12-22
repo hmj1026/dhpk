@@ -19,6 +19,7 @@
 
 const path = require('node:path');
 const planBoundary = require('./plan-boundary-envelope');
+const { CODEX_PLUGIN_LIST_COMMAND } = require('./host-observation');
 
 const PLATFORM_DOC = 'docs/platform-installation.md';
 const BASIC_OPS_DOC = 'docs/basic-operations.md';
@@ -251,7 +252,7 @@ function claudeProbe(args) {
 }
 
 function codexProbe(diag, ctx) {
-  const command = ctx.surfaceName === 'codex-native' ? 'codex plugin list --json' : 'codex debug prompt-input';
+  const command = ctx.surfaceName === 'codex-native' ? CODEX_PLUGIN_LIST_COMMAND : 'codex debug prompt-input';
   return hostCommand(command,
     'Run this from the project directory to see the error the probe hit; `--offline` skips live probes.',
     DOC_SECTIONS.status)(diag, ctx);

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## 0.103.2 — 2026-12-22 — Codex plugin probes no longer wait for the remote catalog
+
+- **fix(install)** — Codex plugin probes list only the `dhpk` marketplace, so status, verify and codex-sync no longer time out while Codex downloads its remote plugin catalog (#2379).
+
 ## 0.103.1 — 2026-12-22 — Install verify accuracy, upgrade blocker derivation, AGY build guidance, and OpenSpec skill names
 
 - **fix(install)** — Show AGY package versions and recommend a build only when the package is missing, stale or unavailable.
