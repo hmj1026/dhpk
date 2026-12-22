@@ -14,6 +14,7 @@ const { createEvidenceResult, VERDICTS } = require('./distribution-projection-co
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { withProjectCopy } = require('./project-sync-copy');
+const { shellWord } = require('./project-sync-command');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
@@ -666,7 +667,7 @@ const DRY_RUN_NOTICE = '[dhpk-install] dry-run: ran on a temporary copy; the pro
 function copyHooks(baseHooks, realProjectRoot, copyRoot, alias) {
   const baseSpawn = (baseHooks && baseHooks.spawnSync) || spawnSync;
   return {
-    ...(baseHooks || {}),
+    ...baseHooks,
     ...(alias !== undefined ? { claudeSkillsDirectoryAlias: alias } : {}),
     realProjectRoot,
     spawnSync: (command, args, options = {}, hostName) => baseSpawn(
@@ -730,7 +731,7 @@ function projectSyncResult(request, host, selectionConfig) {
         copyHooks(baseHooks, projectRoot, copyRoot, inspectAlias ? alias : undefined),
       ));
     } catch (copyErr) {
-      if (!copyErr || copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
+      if (copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
       return blocked(copyErr.code, copyErr.message);
     }
   }
@@ -935,13 +936,12 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
   };
   // Both modes plan first: a real run of a current surface would rewrite its receipt.
   let outcome = projectSyncResult({ ...update, dryRun: true }, host, selectionConfig);
-  const copyBlocked = !outcome.ok && outcome.reasonCodes && outcome.reasonCodes.includes('DRY_RUN_COPY_FAILED');
-  const pending = outcome.ok && outcome.lifecycle.verdict !== 'BLOCKED'
-    && outcome.reasonCodes.includes('RECONCILIATION_PENDING');
-  if (!request.dryRun && (pending || copyBlocked)) outcome = projectSyncResult(update, host, selectionConfig);
-  const applied = copyBlocked && !request.dryRun
-    ? 'UPDATED'
-    : (pending ? (request.dryRun ? 'PLANNED' : 'UPDATED') : 'CURRENT');
+  // A real run does not depend on the copy: without one, the installer decides.
+  const undecided = !request.dryRun && outcome.reasonCodes.includes('DRY_RUN_COPY_FAILED');
+  const pending = undecided || (outcome.ok && outcome.lifecycle.verdict !== 'BLOCKED'
+    && outcome.reasonCodes.includes('RECONCILIATION_PENDING'));
+  if (pending && !request.dryRun) outcome = projectSyncResult(update, host, selectionConfig);
+  const applied = pending ? (request.dryRun ? 'PLANNED' : 'UPDATED') : 'CURRENT';
   return projectSyncResetOutcome(outcome, 'UPDATE_FAILED', `${surface} update failed`, applied);
 }
 
@@ -1264,7 +1264,6 @@ function resetRow(base, overrides) {
 }
 
 function resetCollisionReason(surface, projectRoot, skipped) {
-  const { shellWord } = require('./project-sync-command');
   const entryWord = skipped === 1 ? 'entry was' : 'entries were';
   const planCommand = `dhpk-install ${surface} plan --project-root ${shellWord(projectRoot)}`;
   return `${skipped} unowned ${entryWord} left unchanged; run \`${planCommand}\` to list them with their adopt commands`;
@@ -1343,7 +1342,7 @@ function previewProjectSyncReset(request, reinstallRequest, surface, selectionCo
       return { uninstall, install };
     });
   } catch (copyErr) {
-    if (!copyErr || copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
+    if (copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
     return finishResetRow({
       base, request, surface, oldVersion, targetVersion, wouldRemove, preview: true,
       uninstall: { result: 'BLOCKED', reasonCode: copyErr.code, reason: copyErr.message },

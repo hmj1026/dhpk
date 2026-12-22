@@ -19,45 +19,46 @@ const IGNORED_COPY_PATHS = new Set(['.agents/.dhpk-projection-rollback']);
 
 const copyError = (message) => Object.assign(new Error(message), { code: 'DRY_RUN_COPY_FAILED' });
 
-function lstatSafe(target, allowNotDir = false) {
-  try { return fs.lstatSync(target); } catch (error) {
-    if (error && (error.code === 'ENOENT' || (allowNotDir && error.code === 'ENOTDIR'))) return null;
+// Null for a missing path and for a socket, pipe or device, which the installer never writes.
+function entryStat(target) {
+  let stat;
+  try {
+    stat = fs.lstatSync(target);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
     throw error;
   }
+  return stat.isFile() || stat.isDirectory() || stat.isSymbolicLink() ? stat : null;
 }
 
-const isSupportedEntry = (stat) => Boolean(stat && (stat.isFile() || stat.isDirectory() || stat.isSymbolicLink()));
-
-function resolveSafeTmpBase(projectRoot) {
+function tmpBaseOutside(projectRoot) {
   let realProject = path.resolve(projectRoot);
   try { realProject = fs.realpathSync(realProject); } catch (_) { /* project may not exist yet */ }
-  let tmpBase;
-  try {
-    tmpBase = fs.realpathSync(path.resolve(os.tmpdir()));
-    if (!fs.statSync(tmpBase).isDirectory()) throw new Error('temporary directory is not a directory');
-  } catch (error) {
-    throw copyError(`cannot create dry-run project copy: ${error.message}`);
-  }
+  const tmpBase = fs.realpathSync(os.tmpdir());
   if (tmpBase === realProject || tmpBase.startsWith(`${realProject}${path.sep}`)) {
-    throw copyError(`cannot create dry-run project copy: temporary directory '${tmpBase}' is inside project root '${realProject}'`);
+    throw new Error(`temporary directory '${tmpBase}' is inside project root '${realProject}'`);
   }
   return tmpBase;
 }
 
 function copyProjectPaths(projectRoot, copyRoot) {
   for (const rel of PROJECT_COPY_PATHS) {
-    const src = path.join(projectRoot, ...rel.split('/'));
-    if (!isSupportedEntry(lstatSafe(src, rel === '.claude/skills'))) continue;
-    const dst = path.join(copyRoot, ...rel.split('/'));
+    const src = path.join(projectRoot, rel);
+    if (!entryStat(src)) continue;
+    const dst = path.join(copyRoot, rel);
     fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
-    fs.cpSync(src, dst, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, filter: (e) => isSupportedEntry(lstatSafe(e)) });
+    fs.cpSync(src, dst, {
+      recursive: true, verbatimSymlinks: true, preserveTimestamps: true, filter: (entry) => entryStat(entry) !== null,
+    });
   }
 }
 
 function mapStrings(value, replacements) {
-  if (typeof value === 'string') return replacements.reduce((t, [from, to]) => t.split(from).join(to), value);
+  if (typeof value === 'string') return replacements.reduce((text, [from, to]) => text.split(from).join(to), value);
   if (Array.isArray(value)) return value.map((item) => mapStrings(item, replacements));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapStrings(v, replacements)]));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapStrings(item, replacements)]));
+  }
   return value;
 }
 
@@ -65,96 +66,83 @@ function stripVolatileReceiptFields(buffer, fields) {
   try {
     const doc = JSON.parse(buffer.toString('utf8'));
     if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return null;
-    const cleaned = { ...doc };
-    for (const field of fields) delete cleaned[field];
-    return cleaned;
-  } catch (_) { return null; }
+    return Object.fromEntries(Object.entries(doc).filter(([key]) => !fields.includes(key)));
+  } catch (_) {
+    return null;
+  }
 }
 
 function filesDiffer(leftPath, rightPath, relPath, leftStat, rightStat) {
   if (leftStat.size === rightStat.size && leftStat.mtimeMs === rightStat.mtimeMs) return false;
   const volatileFields = VOLATILE_RECEIPT_FIELDS.get(relPath);
   if (!volatileFields && leftStat.size !== rightStat.size) return true;
-  const leftBuf = fs.readFileSync(leftPath);
-  const rightBuf = fs.readFileSync(rightPath);
+  const left = fs.readFileSync(leftPath);
+  const right = fs.readFileSync(rightPath);
   if (volatileFields) {
-    const leftDoc = stripVolatileReceiptFields(leftBuf, volatileFields);
-    const rightDoc = stripVolatileReceiptFields(rightBuf, volatileFields);
+    const leftDoc = stripVolatileReceiptFields(left, volatileFields);
+    const rightDoc = stripVolatileReceiptFields(right, volatileFields);
     if (leftDoc && rightDoc) return !isDeepStrictEqual(leftDoc, rightDoc);
   }
-  return !leftBuf.equals(rightBuf);
+  return !left.equals(right);
 }
 
-function sortedSupportedNames(dirPath, relPath) {
+function comparableNames(dirPath, relPath) {
   return fs.readdirSync(dirPath)
-    .filter((name) => !IGNORED_COPY_PATHS.has(`${relPath}/${name}`) && isSupportedEntry(lstatSafe(path.join(dirPath, name))))
+    .filter((name) => !IGNORED_COPY_PATHS.has(`${relPath}/${name}`) && entryStat(path.join(dirPath, name)))
     .sort();
 }
 
 function entriesDiffer(leftPath, rightPath, relPath) {
-  const left = isSupportedEntry(lstatSafe(leftPath, relPath === '.claude/skills')) ? lstatSafe(leftPath, relPath === '.claude/skills') : null;
-  const right = isSupportedEntry(lstatSafe(rightPath, relPath === '.claude/skills')) ? lstatSafe(rightPath, relPath === '.claude/skills') : null;
-  if (!left && !right) return false;
-  if (!left || !right) return true;
+  const left = entryStat(leftPath);
+  const right = entryStat(rightPath);
+  if (!left || !right) return left !== right;
   if (left.isSymbolicLink() || right.isSymbolicLink()) {
     return !left.isSymbolicLink() || !right.isSymbolicLink() || fs.readlinkSync(leftPath) !== fs.readlinkSync(rightPath);
   }
-  if (left.isDirectory() || right.isDirectory()) {
-    if (!left.isDirectory() || !right.isDirectory()) return true;
-    const leftNames = sortedSupportedNames(leftPath, relPath);
-    const rightNames = sortedSupportedNames(rightPath, relPath);
-    return leftNames.length !== rightNames.length || leftNames.some((name, idx) => (
-      name !== rightNames[idx] || entriesDiffer(path.join(leftPath, name), path.join(rightPath, rightNames[idx]), `${relPath}/${name}`)
-    ));
-  }
-  return filesDiffer(leftPath, rightPath, relPath, left, right);
+  if (left.isDirectory() !== right.isDirectory()) return true;
+  if (left.isFile()) return filesDiffer(leftPath, rightPath, relPath, left, right);
+  const names = comparableNames(leftPath, relPath);
+  return !isDeepStrictEqual(names, comparableNames(rightPath, relPath))
+    || names.some((name) => entriesDiffer(path.join(leftPath, name), path.join(rightPath, name), `${relPath}/${name}`));
 }
 
-function makeDirsWritable(target) {
-  const stat = lstatSafe(target);
-  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) return;
-  try { fs.chmodSync(target, (stat.mode & 0o777) | 0o700); } catch (_) { /* rmSync reports failure */ }
-  let entries;
-  try { entries = fs.readdirSync(target); } catch (_) { return; }
-  for (const name of entries) makeDirsWritable(path.join(target, name));
+// A copied directory keeps its mode, and rmSync cannot empty a read-only one.
+function removeCopy(box) {
+  const makeWritable = (dir) => {
+    fs.chmodSync(dir, 0o700);
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) makeWritable(path.join(dir, entry.name));
+    }
+  };
+  makeWritable(box);
+  fs.rmSync(box, { recursive: true, force: true });
 }
 
 function withProjectCopy(projectRoot, fn) {
-  const tmpBase = resolveSafeTmpBase(projectRoot);
   let box = null;
   let copyRoot = null;
-  let fnSucceeded = false;
-  const pathPairs = () => [
-    ...(copyRoot ? [[shellWord(copyRoot), shellWord(projectRoot)], [copyRoot, projectRoot]] : []),
-    ...(box ? [[shellWord(box), shellWord(projectRoot)], [box, projectRoot]] : []),
-  ];
+  let finished = false;
+  const toProject = (value) => (box ? mapStrings(value, [
+    [shellWord(copyRoot), shellWord(projectRoot)], [copyRoot, projectRoot], [box, projectRoot],
+  ]) : value);
   try {
     try {
-      box = fs.mkdtempSync(path.join(tmpBase, 'dhpk dry-run-'));
+      box = fs.mkdtempSync(path.join(tmpBaseOutside(projectRoot), 'dhpk dry-run-'));
       copyRoot = path.join(box, 'project');
       fs.mkdirSync(copyRoot, { mode: 0o700 });
       copyProjectPaths(projectRoot, copyRoot);
     } catch (error) {
-      if (error && error.code === 'DRY_RUN_COPY_FAILED') throw error;
-      throw copyError(`cannot create dry-run project copy: ${mapStrings(error.message, pathPairs())}`);
+      throw copyError(`cannot create dry-run project copy: ${toProject(error.message)}`);
     }
     const result = fn(copyRoot);
-    const changed = PROJECT_COPY_PATHS.some((rel) => entriesDiffer(
-      path.join(projectRoot, ...rel.split('/')),
-      path.join(copyRoot, ...rel.split('/')),
-      rel,
-    ));
-    const mapped = mapStrings(result, [[shellWord(copyRoot), shellWord(projectRoot)], [copyRoot, projectRoot]]);
-    fnSucceeded = true;
-    return { ...mapped, changed };
+    const changed = PROJECT_COPY_PATHS.some((rel) => entriesDiffer(path.join(projectRoot, rel), path.join(copyRoot, rel), rel));
+    finished = true;
+    return { ...toProject(result), changed };
   } finally {
-    if (box) {
-      try {
-        makeDirsWritable(box);
-        fs.rmSync(box, { recursive: true, force: true });
-      } catch (cleanupError) {
-        if (fnSucceeded) throw copyError(`cannot remove dry-run project copy: ${mapStrings(cleanupError.message, pathPairs())}`);
-      }
+    try {
+      if (box) removeCopy(box);
+    } catch (error) {
+      if (finished) throw copyError(`cannot remove dry-run project copy: ${toProject(error.message)}`);
     }
   }
 }
