@@ -1171,6 +1171,7 @@ installer 把 native 與 shared projection 的步驟記錄在同一個 Projectio
 若缺少 `.agents/.dhpk-installed.json` 且安裝程式回報 `SHARED_LEDGER_MISSING`，
 請將現有的 `.agents/skills` 和 `.cursor/skills` 目錄移到專案外並保留備份。
 接著執行畫面列出的 `update --migrate` 指令，依原先記錄的模式與技能重建共用帳本。
+若 Codex 與 Cursor 都已安裝，移出目錄也會一併移除另一個 Host 的技能，因此之後請對另一個 Host 執行 `update`，再執行它印出的指令。
 
 已啟用的 plugin 提供的 identity 缺少 `.claude/skills/<name>` 連結是預期行為，見
 [Claude plugin 與 project binding](#claude-plugin-與-project-binding)。

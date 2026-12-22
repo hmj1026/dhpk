@@ -1394,6 +1394,7 @@ If `.agents/.dhpk-installed.json` is missing and the installer reports
 `SHARED_LEDGER_MISSING`, move `.agents/skills` and `.cursor/skills` outside
 the project wherever present. Keep both backups and run the printed
 `update --migrate` command to rebuild the ledger with the recorded mode and skills.
+When both Codex and Cursor are installed, the move also removes the other Host's skills, so run `update` for that Host afterwards and then the command that it prints.
 
 A missing `.claude/skills/<name>` link for an identity the enabled plugin
 provides is expected; see [Claude plugin and project bindings](#claude-plugin-and-project-bindings).
