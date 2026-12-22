@@ -891,7 +891,7 @@ package is maintained here. Use this route with a fresh disposable isolated
 ```bash
 codex plugin marketplace add hmj1026/dhpk   # or a local path during development
 codex plugin add dhpk@dhpk
-codex plugin list
+codex plugin list --marketplace dhpk
 ```
 
 The commands above are conditional repository instructions for a CLI that

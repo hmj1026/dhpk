@@ -835,7 +835,7 @@ submission 在 checkout 外建置，repository 不再追蹤 native package。這
 ```bash
 codex plugin marketplace add hmj1026/dhpk   # or a local path during development
 codex plugin add dhpk@dhpk
-codex plugin list
+codex plugin list --marketplace dhpk
 ```
 
 上述是取決於 CLI 支援的 repository command；官方 Codex 文件不是這條
