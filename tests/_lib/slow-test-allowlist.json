@@ -18,7 +18,7 @@
   "dhpk-install-consumer-verify.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "dhpk-install-dry-run-parity.test.js": "Issue #2429: measured 37.9 s locally; compares 120 dry runs with real runs; remove when the file drops under 10 s",
   "dhpk-install-lifecycle.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
-  "dhpk-install-refusal-reasons.test.js": "Issue #2431: measured 41.2 s locally; checks refusal reasons and recovery across 102 cases; remove when the file drops under 10 s",
+  "dhpk-install-refusal-reasons.test.js": "Issue #2431: measured 47.2 s locally; checks refusal reasons and recovery across 102 cases; remove when the file drops under 10 s",
   "dhpk-install-status-claude-duplicate-remediation.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "dhpk-install-status-legacy-links.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "dhpk-install-status.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",

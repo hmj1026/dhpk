@@ -27,10 +27,48 @@ const states = {
   invalid: (at) => fs.writeFileSync(at(ledger), '{'),
   unreadable: (at) => fs.chmodSync(at(ledger), 0),
   foreign(at) {
-    fs.mkdirSync(path.dirname(at(skill)), { recursive: true });
+    const dir = path.dirname(at(skill));
+    remove(dir);
+    fs.mkdirSync(dir);
     fs.writeFileSync(at(skill), 'foreign');
   },
 };
+// The reason code of each refusal. `null` means exit 0: codex-sync restores a removed `.agents`.
+const expectedCodes = {
+  missing: 'MANAGED_CONTENT_MISSING',
+  edited: 'MANAGED_CONTENT_CHANGED',
+  link: 'UNSAFE_PATH',
+  ledger: 'SHARED_LEDGER_MISSING',
+  manifest: 'SHARED_LEDGER_MISSING',
+  agents: { 'codex-sync': null, cursor: 'SHARED_LEDGER_MISSING' },
+  invalid: 'INVALID_RECEIPT',
+  unreadable: 'INVALID_RECEIPT',
+  foreign: 'MANAGED_CONTENT_CHANGED',
+};
+const statesWithoutLedger = ['ledger', 'manifest', 'agents'];
+
+function expectedCode(surface, state, action) {
+  if (action === 'uninstall' && statesWithoutLedger.includes(state)) return null;
+  const code = expectedCodes[state];
+  return typeof code === 'string' ? code : code[surface];
+}
+
+// snapshotTree reads each file, so an unreadable ledger is opened for the snapshot only.
+function snapshotProject(env, state) {
+  if (state !== 'unreadable') return snapshotTree(env.project);
+  const file = path.join(env.project, ledger);
+  fs.chmodSync(file, 0o644);
+  const snapshot = snapshotTree(env.project);
+  fs.chmodSync(file, 0);
+  return snapshot;
+}
+
+function installedTemplate(surface) {
+  const template = setup(surface);
+  const result = runLifecycle(template, [surface, 'install', '--mode', 'copy', '--yes']);
+  assert.strictEqual(result.exitCode, 0, `${surface} template install`);
+  return template;
+}
 
 function recover(env, entry) {
   for (const dir of ['.agents/skills', '.cursor/skills']) {
@@ -48,33 +86,27 @@ function recover(env, entry) {
 
 function check(template, surface, state, action) {
   const env = setup('refusal');
-  if (state !== 'foreign') fs.cpSync(template.project, env.project, { recursive: true, verbatimSymlinks: true });
+  fs.cpSync(template.project, env.project, { recursive: true, verbatimSymlinks: true });
   states[state]((file) => path.join(env.project, file));
-  const expected = {
-    missing: 'MANAGED_CONTENT_MISSING',
-    edited: 'MANAGED_CONTENT_CHANGED',
-    ledger: 'SHARED_LEDGER_MISSING',
-    invalid: 'INVALID_RECEIPT',
-    link: 'UNSAFE_PATH',
-  }[state];
-  const before = expected && snapshotTree(env.project);
+  const expected = expectedCode(surface, state, action);
+  const before = expected && snapshotProject(env, state);
   const args = action === 'install' ? ['install', '--mode', 'copy'] : action.split(' ');
   const report = runLifecycle(env, [surface, ...args, '--yes']);
   const label = [surface, state, action, report.reasonCodes].join(' ');
-  if (expected && !(state === 'ledger' && action === 'uninstall')) {
-    assert.strictEqual(report.exitCode, 2, label);
-    assert.strictEqual(report.reasonCodes[0], expected, label);
-    assert.ok(snapshotTree(env.project) === before, label);
-    assert.ok(!report.restoreCommand && !report.rows?.[0]?.restoreCommand, label);
-    if (state === 'ledger' && action !== 'update') recover(env, report.remediation[0]);
+  if (!expected) {
+    assert.strictEqual(report.exitCode, 0, label);
+    return;
   }
-  if (!report.exitCode || (state === 'foreign' && report.reasonCodes.includes('ABSENT'))) return;
-  assert.ok(report.reasonCodes.length && !report.reasonCodes.includes('INSTALL_FAILED'), label);
+  assert.strictEqual(report.exitCode, 2, label);
+  assert.strictEqual(report.reasonCodes[0], expected, label);
+  assert.ok(snapshotProject(env, state) === before, label);
+  assert.ok(!report.restoreCommand && !report.rows?.[0]?.restoreCommand, label);
   assert.ok(report.remediation?.length, label);
+  if (state === 'ledger' && action !== 'update') recover(env, report.remediation[0]);
 }
 
 for (const surface of ['codex-sync', 'cursor']) {
-  const template = setup(surface);
+  const template = installedTemplate(surface);
   for (const kind of ['missing', 'link', 'file']) {
     test(`${surface} uninstall refuses a ${kind} project root`, () => {
       const env = setup('root');
@@ -89,15 +121,23 @@ for (const surface of ['codex-sync', 'cursor']) {
     });
   }
   test(`${surface} empty uninstall`, () => {
-    const before = snapshotTree(template.project);
-    const result = runLifecycle(template, [surface, 'uninstall', '--yes']);
+    const env = setup('empty');
+    const before = snapshotTree(env.project);
+    const result = runLifecycle(env, [surface, 'uninstall', '--yes']);
     assert.strictEqual(result.exitCode, 0);
     assert.match(result.installer.stdout.join(' '), /nothing installed/i);
-    assert.strictEqual(snapshotTree(template.project), before);
+    assert.strictEqual(snapshotTree(env.project), before);
   });
-  test(`${surface} copy fixture`, () => {
-    const result = runLifecycle(template, [surface, 'install', '--mode', 'copy', '--yes']);
-    assert.strictEqual(result.exitCode, 0);
+  test(`${surface} install over a foreign skill in an empty project`, () => {
+    const env = setup('foreign');
+    fs.mkdirSync(path.join(env.project, path.dirname(skill)), { recursive: true });
+    fs.writeFileSync(path.join(env.project, skill), 'foreign');
+    const before = snapshotTree(env.project);
+    const result = runLifecycle(env, [surface, 'install', '--mode', 'copy', '--yes']);
+    assert.strictEqual(result.exitCode, 2);
+    assert.strictEqual(result.reasonCodes[0], 'GENERATED_PATH_COLLISION');
+    assert.ok(result.remediation?.length);
+    assert.strictEqual(snapshotTree(env.project), before);
   });
   test(`${surface} ledger recovery retains overlay`, () => {
     const env = setup('overlay');
