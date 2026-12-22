@@ -990,7 +990,7 @@ def analyze(command, patterns, cwd, remote=False, nested=False, executed=False, 
         lexed = lex(command, executed)
     except ValueError as error:
         # scanner 以固定字串拒絕有歧義的 shell 語法；這是語法不支援，不是檢查失敗。
-        return verdict.unsupported(None, 'shell syntax: %s' % error)
+        return verdict.with_heredoc_hint(verdict.unsupported(None, 'shell syntax: %s' % error), command)
     disclose_glob = not nested and not any(
         token.dynamic or token.substitution or token.parts or token.unresolved
         for token in lexed.tokens if not token.operator
@@ -1020,7 +1020,7 @@ def analyze(command, patterns, cwd, remote=False, nested=False, executed=False, 
     for body in lexed.executed_bodies:
         found = analyze(body, patterns, cwd, remote, True, True, shadowed)
         if not found.allowed:
-            return found
+            return verdict.with_heredoc_hint(found, command)
     if not nested and safe_extraction(tokens, remote):
         return verdict.allow()
     # 任何一段（例如先前的 `export GIT_DIR=…`）設定了搬移 repository 的 GIT_* 變數，
