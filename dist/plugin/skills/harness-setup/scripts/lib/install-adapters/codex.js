@@ -211,10 +211,10 @@ function createInstaller(env, io = {}) {
     surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: copy === true,
     uninstallCommand: lifecycleCommand('uninstall'),
   });
-  const reportStaleReceipt = () => {
+  const reportStaleReceipt = (skillIds) => {
     outcomeBoundary = planBoundary.staleReceiptBoundary({
       surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: MODE === 'copy',
-      affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null,
+      affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null, skillIds,
     });
   };
   const reportManagedContentFailure = (error) => {
@@ -2295,8 +2295,7 @@ function createInstaller(env, io = {}) {
     else state = 'current';
     let nextAction = null;
     if (collisions.length) nextAction = 'review collision evidence, then re-run with --update --adopt=<reported-relative-path>@<destination-fingerprint>@<source-fingerprint>';
-    else if (pyTruthy(classification.requires_migration)) nextAction = 're-run with --migrate --update';
-    else if (state !== 'current') nextAction = 're-run with --update (and --migrate when the receipt is legacy)';
+    else if (state !== 'current') nextAction = `re-run with ${MIGRATE || classification.requires_structural_migration ? '--migrate --update (repeat each --skill to keep it)' : '--update'}`;
     const get = (key) => (isDict(receipt) && Object.prototype.hasOwnProperty.call(receipt, key) ? receipt[key] : null);
     const report = {
       schema_version: SCHEMA_VERSION,

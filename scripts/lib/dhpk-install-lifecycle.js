@@ -13,6 +13,7 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
+const { previewOutcome } = require('./dhpk-install-preview');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
@@ -692,7 +693,7 @@ function projectSyncResult(request, host, selectionConfig) {
     ? inspectClaudeSkillsDirectoryAlias({ projectRoot, env, root })
     : null;
   const run = planning ? planProjectSync : applyProjectSync;
-  const outcome = run({
+  const installed = run({
     host,
     pluginRoot: root,
     projectRoot,
@@ -707,6 +708,9 @@ function projectSyncResult(request, host, selectionConfig) {
   }, inspectAlias
     ? { ...(selectionConfig.installerHooks || {}), claudeSkillsDirectoryAlias: alias }
     : selectionConfig.installerHooks);
+  const outcome = request.dryRun && !planning
+    ? previewOutcome(installed, { request, host, root, projectRoot })
+    : installed;
   const { plan, exitCode, verdict, blockers, counts, stdout, stderr, consumerGitignoreLines } = outcome;
   const reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
     ? [...outcome.reasonCodes, alias.code]
@@ -875,11 +879,11 @@ function missingClaudeCli() {
   return { result: 'UNAVAILABLE', reasonCode: 'CLI_NOT_FOUND', reason: 'claude CLI is not installed on PATH' };
 }
 
-function updateClaudeSurface(request, env) {
+function updateClaudeSurface(request, env, { current = false } = {}) {
   if (request.dryRun) {
     const probe = spawnSync('claude', ['--version'], { encoding: 'utf8', env, timeout: 10000 });
     if (probe.error && probe.error.code === 'ENOENT') return missingClaudeCli();
-    return { result: 'PLANNED', reasonCode: null, reason: null };
+    return { result: current ? 'CURRENT' : 'PLANNED', reasonCode: null, reason: null };
   }
   const marketplaceArgs = ['plugin', 'marketplace', 'update', 'dhpk', '--json'];
   const marketplace = runHostCommand('claude', marketplaceArgs, env);
@@ -922,7 +926,10 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
       reason: (outcome.diagnostics && outcome.diagnostics[0] && outcome.diagnostics[0].message) || `${surface} update failed`,
     };
   }
-  if (request.dryRun) return { result: 'PLANNED', reasonCode: null, reason: null };
+  if (request.dryRun) {
+    const pending = outcome.reasonCodes.includes('RECONCILIATION_PENDING');
+    return { result: pending ? 'PLANNED' : 'CURRENT', reasonCode: null, reason: null };
+  }
   return { result: 'UPDATED', reasonCode: null, reason: null };
 }
 
@@ -984,7 +991,7 @@ function updateAgySurface(request, selectionConfig, env) {
   }
   const legacy = planReport.classification === 'LEGACY_OWNED' || planReport.state === 'LEGACY' || planReport.target_role === 'legacy';
   if (!legacy && planReport.verdict === 'READY' && plan.status !== 1) {
-    return { result: request.dryRun ? 'PLANNED' : 'CURRENT', reasonCode: null, reason: null };
+    return { result: 'CURRENT', reasonCode: null, reason: null };
   }
   if (request.dryRun) return { result: 'PLANNED', reasonCode: null, reason: null };
   const action = legacy ? 'migrate' : 'update';
@@ -1025,6 +1032,7 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
 function plannedAction(outcome, plannedVersion) {
   if (outcome.result === 'PLANNED') return `Update to ${plannedVersion}`;
   if (outcome.result === 'HOST_OWNED') return outcome.reason || 'Host-owned action';
+  if (outcome.result === 'CURRENT') return 'No action (already current)';
   const reason = outcome.reasonCode ? ` (${outcome.reasonCode})` : '';
   return `No action${reason}`;
 }
@@ -1060,7 +1068,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
       outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request);
       if (!outcome) {
         if (!request.dryRun) hostQueryCache.clear();
-        if (surface === 'claude') outcome = updateClaudeSurface(request, env);
+        if (surface === 'claude') outcome = updateClaudeSurface(request, env, { current: surfaceReport.state === 'CURRENT' });
         else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, cachedSelection);
         else outcome = updateAgySurface(request, cachedSelection, env);
         if (!request.dryRun) hostQueryCache.clear();

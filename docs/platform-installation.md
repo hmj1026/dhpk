@@ -311,7 +311,9 @@ updates every installed surface in a fixed order, then runs
 command. `--dry-run` changes nothing. Its rows show the source checkout version
 as `newVersion` for `PLANNED` updates and include a `plannedAction` column (also
 present as `action` in JSON) describing the update, host-owned step, or blocked
-reason. Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
+reason. A surface with nothing to change is `CURRENT`. Pending changes do not
+make the dry run fail; an update that needs `--migrate` is `BLOCKED` with
+`STALE_RECEIPT`, as in the real run. Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
 `result` columns. An absent surface is skipped, not
 installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
 continues. An invalid receipt or an ambiguous AGY target stops that surface
@@ -845,9 +847,10 @@ bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
 
 After a skill-selection change, a Codex or Cursor upgrade can stop with
 `STALE_RECEIPT` (exit 2) and print
-`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force`. Run
-that command exactly as printed. Here `--force` only bypasses the project-root
-heuristic.
+`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force [--skill <stable-id>]...`.
+Run that command exactly as printed. Here `--force` only bypasses the
+project-root heuristic. The command repeats each `--skill` overlay that you
+requested or that the receipt records. Omit one only to remove that skill.
 
 `codex-sync` is the supported and canonical daily-use route. Before an
 `install`, `update`, `migrate`, or `plan` operation, the installer queries
@@ -1649,9 +1652,10 @@ bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --uninstall
 
 After a skill-selection change, a Codex or Cursor upgrade can stop with
 `STALE_RECEIPT` (exit 2) and print
-`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force`. Run
-that command exactly as printed. Here `--force` only bypasses the project-root
-heuristic.
+`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force [--skill <stable-id>]...`.
+Run that command exactly as printed. Here `--force` only bypasses the
+project-root heuristic. The command repeats each `--skill` overlay that you
+requested or that the receipt records. Omit one only to remove that skill.
 
 New Cursor installs also use `common`, retain additive `--skill` overlays, and reject public `--profile` flags. Historical named-profile receipts preserve exact stored scope for read, plan, uninstall, and recovery; update is `BLOCKED` before mutation. Unannotated older receipts retain the existing structural migration route. Unknown, retired, deprecated, duplicate, or surface-incompatible IDs in new selections fail before changing `.cursor/`.
 

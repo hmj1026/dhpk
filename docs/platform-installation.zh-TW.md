@@ -292,6 +292,8 @@ preflight `PASS` 升級成 `COMPLETE`。
 會依固定順序更新所有已安裝 surface，接著執行 `dhpk-install status --all --strict`。
 `npm run setup:update` 呼叫同一指令。`--dry-run` 不做任何變更；表格會顯示 `newVersion`
 與 `plannedAction`（JSON 內為 `action`），說明更新、host-owned 步驟或阻擋原因。
+沒有變更的 surface 顯示 `CURRENT`。有待套用的變更不會讓 dry run 失敗；需要 `--migrate` 的更新
+與實際執行相同，顯示 `BLOCKED` 與 `STALE_RECEIPT`。
 非 dry-run 保留 `surface`、`oldVersion`、`newVersion`、`result` 欄位。未安裝的 surface
 會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。此指令絕不強行接管外來目標，
 也不會傳入 `--force`。
@@ -720,8 +722,9 @@ bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
 ```
 
 變更 skill 選取後，Codex 或 Cursor 升級可能以 `STALE_RECEIPT`（exit 2）停止，並印出
-`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force`。請照印出的指令原樣執行；
-此處的 `--force` 只繞過 project-root heuristic。
+`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force [--skill <stable-id>]...`。
+請照印出的指令原樣執行；此處的 `--force` 只繞過 project-root heuristic。指令會帶上你要求的，
+以及 receipt 已記錄的每個 `--skill` overlay；只有要移除該 skill 時才省略。
 
 `codex-sync` 是支援且 canonical 的日常使用路徑。在 `install`、`update`、
 `migrate` 或 `plan` 操作前，installer 會查詢 `codex plugin list --json --marketplace dhpk`。
@@ -1386,8 +1389,9 @@ bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --uninstall
 ```
 
 變更 skill 選取後，Codex 或 Cursor 升級可能以 `STALE_RECEIPT`（exit 2）停止，並印出
-`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force`。請照印出的指令原樣執行；
-此處的 `--force` 只繞過 project-root heuristic。
+`ACTION REQUIRED: bash <installer> [--copy] --migrate --update --force [--skill <stable-id>]...`。
+請照印出的指令原樣執行；此處的 `--force` 只繞過 project-root heuristic。指令會帶上你要求的，
+以及 receipt 已記錄的每個 `--skill` overlay；只有要移除該 skill 時才省略。
 
 Cursor 新安裝同樣使用 `common`，支援既有 additive `--skill` overlay，拒絕公開 `--profile`。歷史 named-profile receipt 的 read、plan、uninstall、recovery 保留精確 stored scope，update 在 mutation 前 `BLOCKED`；未標註舊 receipt 使用既有 structural migration 路徑。新選取中的 unknown、retired、deprecated、duplicate 或 surface 不相容 ID 會在修改 `.cursor/` 前拒絕。
 

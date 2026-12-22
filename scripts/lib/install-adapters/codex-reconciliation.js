@@ -5,6 +5,8 @@ const { OSError, ValueError, errorText, isDict, isDirFollow, isExit, isLink, isO
 const fs = require('node:fs');
 const journalCore = require('../projection-journal');
 const path = require('node:path');
+const planBoundary = require('../plan-boundary-envelope');
+const { retainedSkillIds } = require('./project-sync-receipts');
 const sharedBindings = require('../shared-projection-bindings');
 
 const BACKUP_DIR = '.dhpk-backups';
@@ -875,10 +877,17 @@ function createInstallerReconciliation({
   function reconcile(run) {
     const { classification, receipt, pluginVersion, fingerprint, legacy, releasedEntries, orphaned, counts, collisions, adoptPaths } = run;
     if (classification.requires_structural_migration && !MIGRATE && UNINSTALL === false) {
+      const skillIds = retainedSkillIds({
+        requested: String(env.DHPK_SKILL_IDS || '').split(/\r?\n/).filter(Boolean),
+        recorded: isDict(receipt) ? receipt.selectedStableIds : null,
+        selected: session.SELECTION_EMITTED_IDS,
+        sourceRoot: PLUGIN_ROOT,
+        host: sharedProjectionHost(),
+      });
       printErr('[install-codex-skills] state=stale_receipt: explicit migration is required before changing this projection');
       for (const reason of classification.reasons || []) printErr(`[install-codex-skills] stale evidence: ${reason}`);
-      printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${session.MODE === 'copy' ? '--copy ' : ''}--migrate --update --force`);
-      if (typeof reportStaleReceipt === 'function') reportStaleReceipt();
+      printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${session.MODE === 'copy' ? '--copy ' : ''}--migrate --update --force${planBoundary.skillFlags(skillIds)}`);
+      if (typeof reportStaleReceipt === 'function') reportStaleReceipt(skillIds);
       exit(2, 'STALE_RECEIPT');
     }
     const priorReconciliation = isDict(receipt) ? receipt.reconciliation : {};
