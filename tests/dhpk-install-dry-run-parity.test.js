@@ -109,7 +109,6 @@ function summarize(result) {
   const row = Array.isArray(result.rows) ? result.rows[0] : null;
   if (row) {
     return {
-      isRow: true,
       exit: result.exitCode,
       blocked: row.result === 'BLOCKED',
       code: row.reasonCode || null,
@@ -119,7 +118,6 @@ function summarize(result) {
   }
   const codes = result.reasonCodes || [];
   return {
-    isRow: false,
     exit: result.exitCode,
     blocked: result.exitCode !== 0 || result.verdict === 'BLOCKED',
     code: codes[0] || null,
@@ -187,7 +185,7 @@ function runMatrixShard(shardIndex, shardTotal) {
             if (projectMutated) mismatches.push(`${surface} | ${state} | ${actionName}: dry-run mutated project`);
             if (homeMutated) mismatches.push(`${surface} | ${state} | ${actionName}: dry-run mutated home`);
             if (xdgMutated) mismatches.push(`${surface} | ${state} | ${actionName}: dry-run mutated xdgState`);
-            if ((!d.isRow && d.exit !== r.exit) || d.blocked !== r.blocked || (r.blocked && d.code !== r.code)) {
+            if (d.exit !== r.exit || d.blocked !== r.blocked || (r.blocked && d.code !== r.code)) {
               mismatches.push(`${surface} | ${state} | ${actionName}: verdict dry=${d.exit}/${d.raw}/${d.code} real=${r.exit}/${r.raw}/${r.code}`);
             } else if (!r.blocked && d.predicted !== actualChanged) {
               mismatches.push(`${surface} | ${state} | ${actionName}: predicted=${d.predicted} actualChanged=${actualChanged} (dry=${d.raw}; real=${r.raw})`);
