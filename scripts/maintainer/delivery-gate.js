@@ -28,6 +28,8 @@ Verifies a PR against delivery evidence and hosted checks. Read-only unless --ex
 which merges the exact head after a second validation.
 --check-report validates one review round report with the same parser as a full gate run.
 It performs no merge and no PR lookup. Round 1 also checks coverage against the issue's effective Agent Brief.
+--print-report-template prints a review report template with ${REPORT_PLACEHOLDER} placeholder text;
+a report that still contains the placeholder text is refused by --check-report and the gate, also when a finding quotes it.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
 Except for release, sync and Dependabot PRs, name at least one issue via <type>/<issue>-<slug> or a closing keyword.
 Require a trusted Agent Brief that passes check-agent-brief.js for the branch issue and every issue a closing keyword names.
@@ -118,6 +120,7 @@ function parseWriteEvidenceOptions(result) {
   requireGate(reviewers.length > 0 && reviewers.every(nonempty), 'invalid --reviewers');
   requireGate(!Object.hasOwn(result, '--scope') || LOCAL_SCOPES.includes(result['--scope']),
     `unknown local scope ${JSON.stringify(result['--scope'])}; expected "full", "related" or "validators"`);
+  result.reviewers = reviewers;
   return result;
 }
 
@@ -599,34 +602,32 @@ function fetchPassingBrief(repo, issue) {
     if (error instanceof agentBrief.UsageError) throw error;
     throw new agentBrief.OperationalError(`issue ${issue} Agent Brief lookup failed`);
   }
-  const { messages, open } = agentBrief.checkEffectiveBrief(brief, path.resolve(__dirname, '..', '..'));
+  const { messages, open, openText } = agentBrief.checkEffectiveBrief(brief, path.resolve(__dirname, '..', '..'));
   requireGate(messages.length === 0, `issue ${issue} Agent Brief failed lint: ${messages.join('; ')}`);
-  return open;
+  return { open, openText };
 }
 
 function requirePassingBriefs(repo, issues, lines) {
-  for (const issue of issues) requireCoverage(lines, fetchPassingBrief(repo, issue), issue);
+  for (const issue of issues) requireCoverage(lines, fetchPassingBrief(repo, issue).open, issue);
 }
 
 function printReportTemplate(opts) {
   const round = Number(opts['--round']);
-  const openCriteria = round === 1 ? fetchPassingBrief(opts['--repo'], opts['--issue']) : [];
+  const openCriteria = round === 1 ? fetchPassingBrief(opts['--repo'], opts['--issue']).openText : [];
   const roundHeader = expectedRoundHeader(round, opts['--issue'], opts['--branch'], opts['--head']);
   process.stdout.write(buildReportTemplate({ round, roundHeader, openCriteria }));
 }
 
 function writeEvidence(opts) {
-  const reviewers = opts['--reviewers'].split(',').map((name) => name.trim());
   return generateEvidence({
     dir: opts['--write-evidence'],
     repo: opts['--repo'],
     pr: opts['--pr'],
     head: opts['--head'],
-    reviewers,
+    reviewers: opts.reviewers,
     scope: opts['--scope'],
     deps: {
-      pullFor, pullBriefStatus, closingIssues, reviewRounds,
-      requirePassingBriefs, verifySimplificationPassReport, sha256Hex,
+      pullFor, pullBriefStatus, closingIssues, reviewRounds, requirePassingBriefs,
     },
   });
 }

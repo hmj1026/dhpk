@@ -3,15 +3,13 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { sha256Hex } = require('./content-fingerprint');
+const { verifySimplificationPassReport } = require('./simplification-pass');
 
 const REPORT_PLACEHOLDER = '<REPLACE>';
 const FAILURE_MODE_TAGS = Object.freeze(['absent', 'invalid', 'unavailable', 'untrusted']);
 const LOCAL_SCOPES = Object.freeze(['full', 'related', 'validators']);
-const SCOPE_COMMANDS = Object.freeze({
-  full: 'DHPK_TEST_JOBS=2 npm test',
-  related: 'node tests/run-all.js $(node scripts/maintainer/related-tests.js --base origin/develop)',
-  validators: 'npm run validate',
-});
+const UNRECORDED_COMMAND = 'not recorded; see local.log';
 
 function requireGate(condition, message) {
   if (!condition) throw new Error(message);
@@ -160,19 +158,18 @@ function resolveDirectory(rawDir) {
 function generateEvidence({ dir, repo, pr, head, reviewers, scope, deps }) {
   const directory = resolveDirectory(dir);
   const evidencePath = path.join(directory, 'evidence.json');
-  const resolvedScope = scope || 'full';
-  verifyLocalLog('local.log', evidencePath, head, resolvedScope);
+  verifyLocalLog('local.log', evidencePath, head, scope || 'full');
 
   const pull = deps.pullFor({ '--repo': repo, '--pr': pr });
-  requireGate(pull?.number === Number(pr) && pull.state === 'open' && pull.merged === false &&
+  requireGate(pull && typeof pull === 'object', 'PR must be OPEN targeting develop');
+  const { branch, legacy } = deps.pullBriefStatus(pull);
+  requireGate(!legacy,
+    'schema v1 is not supported by --write-evidence (release, sync, Dependabot, and Brief-exempt PRs use v1)');
+  requireGate(pull.number === Number(pr) && pull.state === 'open' && pull.merged === false &&
     pull.base?.ref === 'develop', 'PR must be OPEN targeting develop');
   requireGate(pull.head?.sha === head, 'PR head SHA changed');
   requireGate(typeof pull.body === 'string', 'PR body is not a string');
   requireGate(typeof pull.title === 'string' && nonempty(pull.title), 'PR title is not a non-empty string');
-
-  const { branch, legacy } = deps.pullBriefStatus(pull);
-  requireGate(!legacy,
-    'schema v1 is not supported by --write-evidence (release, sync, Dependabot, and Brief-exempt PRs use v1)');
 
   const issues = deps.closingIssues(pull.body, repo, branch);
   requireGate(issues.length > 0,
@@ -185,7 +182,7 @@ function generateEvidence({ dir, repo, pr, head, reviewers, scope, deps }) {
 
   let simplificationPass;
   if (filePresent(directory, 'simplify.md')) {
-    deps.verifySimplificationPassReport(
+    verifySimplificationPassReport(
       readReport(directory, 'simplify.md', 'simplificationPass'),
       { branch, head, prBody: pull.body },
     );
@@ -194,11 +191,11 @@ function generateEvidence({ dir, repo, pr, head, reviewers, scope, deps }) {
 
   const evidence = buildEvidence({
     head,
-    command: SCOPE_COMMANDS[resolvedScope],
+    command: UNRECORDED_COMMAND,
     scope,
     reviewers,
     rounds,
-    metadata: { title: pull.title, bodySha256: deps.sha256Hex(pull.body) },
+    metadata: { title: pull.title, bodySha256: sha256Hex(pull.body) },
     simplificationPass,
   });
   writeJsonAtomic(directory, 'evidence.json', evidence);
@@ -206,7 +203,7 @@ function generateEvidence({ dir, repo, pr, head, reviewers, scope, deps }) {
 }
 
 module.exports = {
-  REPORT_PLACEHOLDER, FAILURE_MODE_TAGS, LOCAL_SCOPES, SCOPE_COMMANDS,
+  REPORT_PLACEHOLDER, FAILURE_MODE_TAGS, LOCAL_SCOPES,
   requireGate, nonempty, verifyLocalLog, readReport,
-  buildReportTemplate, buildEvidence, writeJsonAtomic, generateEvidence,
+  buildReportTemplate, generateEvidence,
 };
