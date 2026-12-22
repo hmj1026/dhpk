@@ -721,4 +721,25 @@ test('missing ledger blocks reset before uninstall and prints the same recovery 
   assert.ok(!text.stdout.includes('restore:'));
 });
 
+test('a reset without the ledger that the preview blocks on an unowned entry reports no change', () => {
+  const env = setup('missing-ledger-collision');
+  const installed = runCli(['codex-sync', 'install', '--mode', 'copy', '--project-root', env.project, '--yes', '--json'], env);
+  assert.strictEqual(installed.status, 0, installed.stdout);
+  fs.rmSync(path.join(env.project, '.agents'), { recursive: true });
+  fs.appendFileSync(path.join(env.project, '.codex', 'agents', 'architect.toml'), 'local edit\n');
+  const before = snapshotTree(env.project);
+
+  const args = ['codex-sync', 'update', '--reset'];
+  const dry = runLifecycle(env, [...args, '--dry-run']);
+  const real = runLifecycle(env, [...args, '--yes']);
+
+  assert.strictEqual(snapshotTree(env.project), before);
+  assert.strictEqual(real.exitCode, 2);
+  assert.strictEqual(real.rows[0].reasonCode, 'UNOWNED_COLLISION');
+  assert.deepStrictEqual(dry.rows, real.rows);
+  assert.strictEqual(real.mutation.performed, false);
+  assert.strictEqual(real.rows[0].newVersion, real.rows[0].oldVersion);
+  assert.strictEqual(real.rows[0].restoreCommand, undefined);
+});
+
 run('dhpk-install-update-reset');
