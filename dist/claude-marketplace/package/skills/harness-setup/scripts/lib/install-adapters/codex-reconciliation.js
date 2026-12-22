@@ -1045,6 +1045,7 @@ function createInstallerRemediation({
       mode: printedMode(recorded),
       skillIds: retainedSkillIds({
         requested: requestedSkillIds,
+        selected: requestedSkillIds,
         recorded: recorded.skillIds,
         sourceRoot: PLUGIN_ROOT,
         host: sharedProjectionHost(),

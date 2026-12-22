@@ -1992,7 +1992,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
-      "sha256": "99eea5b6853b521ad8050db00c51096a5af3ad1856952f32426c2e3db220f205"
+      "sha256": "0b8cb5e9cb22377f3c712b2f59daab6f1f5551393da06efb71424a87e9b9ae47"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
