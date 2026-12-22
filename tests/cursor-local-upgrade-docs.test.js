@@ -1,6 +1,6 @@
 'use strict';
 
-const assert = require('node:assert/strict');
+const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const { join } = require('node:path');
@@ -52,13 +52,16 @@ for (const file of ['platform-installation.md', 'platform-installation.zh-TW.md'
   const command = section.split(/^## /m)[0].match(/```bash\n([\s\S]*?)\n```/)[1];
   for (const failure of [null, 'missing', 'corrupt', 'collision']) {
     for (const target of failure ? packages : [null]) {
-      const home = fs.mkdtempSync(join(os.tmpdir(), 'cursor-upgrade-'));
-      try {
-        check(home, command, failure, target);
-      } finally {
-        fs.rmSync(home, { recursive: true, force: true });
-      }
+      test([file, failure || 'upgrade and guard', target].filter(Boolean).join(' '), () => {
+        const home = fs.mkdtempSync(join(os.tmpdir(), 'cursor-upgrade-'));
+        try {
+          check(home, command, failure, target);
+        } finally {
+          fs.rmSync(home, { recursive: true, force: true });
+        }
+      });
     }
   }
-  console.log(file + ' upgrade, guard and failure cases passed');
 }
+
+run('cursor-local-upgrade-docs');
