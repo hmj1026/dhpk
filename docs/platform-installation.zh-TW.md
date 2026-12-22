@@ -714,7 +714,8 @@ bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh
 此 source-directory projection 預設會把 skill tree 與
 `.codex/agents/*.toml` materialize 為實體檔；Codex 必須把後者作為
 configuration layer 載入。Supporting asset 預設仍使用 relative symlink，
-`--copy` 會一併將它們改為實體檔。此規則適用於 source-directory materialization；
+`--copy` 會一併將它們改為實體檔。安裝後，未指定 `--mode` 或 `--copy` 的後續
+`plan`、`install` 與 `update` 會沿用 receipt 記錄的模式。此規則適用於 source-directory materialization；
 Codex 直接從 `.agents/skills` 探索 project skill
 （[Codex skills](https://developers.openai.com/codex/skills)），因此 installer
 不建立逐一 skill 的 `.codex/skills/<name>` link
@@ -1425,7 +1426,7 @@ project-local receipt。除非 Cursor 已卸載該 marketplace plugin，否則�
 bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh
 ```
 
-installer 使用 project-root heuristic，預設建立相對 symlink，並支援 `--copy`：
+installer 使用 project-root heuristic，預設建立相對 symlink，並支援 `--copy`。安裝後，未指定 `--mode` 或 `--copy` 的後續 `plan`、`install` 與 `update` 會沿用 receipt 記錄的模式：
 
 ```bash
 bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --copy
