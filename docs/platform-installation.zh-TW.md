@@ -1363,30 +1363,33 @@ portable `dhpk-agent` package。
 
 ### 升級複製到本機的 Cursor 套件
 
-以下步驟適用於兩個套件都以複製方式安裝的情況。尚未安裝的套件請依首次安裝步驟處理。
-使用符號連結時，只需重新建置。
+對 status 列出的每個過期副本各執行一次，將 `name` 設為 `dhpk-cursor` 或 `dhpk-agent`。
+尚未安裝的套件請依首次安裝步驟處理。符號連結只需重新建置，以下指令遇到連結會停止，不做變更。
+混合安裝時，只對副本執行以下指令。
 
-執行 `bin/dhpk distribution build cursor-plugin` 和 `bin/dhpk distribution build agent-plugin`，
-或從 GitHub Release 下載兩個封存檔，放入 `dist/on-demand/`。
-將 `X.Y.Z` 改成封存檔的版本。備份目錄必須尚未存在。
+`dhpk-cursor` 請執行 `bin/dhpk distribution build cursor-plugin`，
+`dhpk-agent` 請執行 `bin/dhpk distribution build agent-plugin`。
+也可從 GitHub Release 下載對應的封存檔至 `dist/on-demand/`。將 `X.Y.Z` 改成封存檔的版本。
 
 ```bash
+name=dhpk-cursor &&
 version=X.Y.Z &&
-backup="$HOME/.cursor/dhpk-backup/before-$version" &&
 plugins="$HOME/.cursor/plugins/local" &&
-tar -tzf "dist/on-demand/dhpk-cursor-$version.tar.gz" >/dev/null &&
-tar -tzf "dist/on-demand/dhpk-agent-$version.tar.gz" >/dev/null &&
-test -d "$plugins/dhpk-cursor" &&
-test -d "$plugins/dhpk-agent" &&
-mkdir -p "$HOME/.cursor/dhpk-backup" &&
-mkdir "$backup" &&
-mv "$plugins/dhpk-cursor" "$backup/" &&
-mv "$plugins/dhpk-agent" "$backup/" &&
-tar -xzf "dist/on-demand/dhpk-cursor-$version.tar.gz" -C "$plugins" &&
-tar -xzf "dist/on-demand/dhpk-agent-$version.tar.gz" -C "$plugins"
+backup="$HOME/.cursor/dhpk-backup/before-$version" &&
+tar -tzf "dist/on-demand/$name-$version.tar.gz" >/dev/null &&
+test -d "$plugins/$name" &&
+test ! -L "$plugins/$name" &&
+test ! -e "$backup/$name" &&
+mkdir -p "$backup" &&
+mv "$plugins/$name" "$backup/" &&
+tar -xzf "dist/on-demand/$name-$version.tar.gz" -C "$plugins"
 ```
 
-若要還原，先將新版套件目錄移到別處，再把 `$backup` 中的舊套件目錄移回 `$plugins`。
+任一步驟失敗就會停止。`mv` 之前，已安裝的套件保持不變。
+若最後一步失敗，請先還原再重試。還原時，若 `~/.cursor/plugins/local/<name>` 存在，
+先將它移到 `~/.cursor/plugins/local` 以外，再將
+`~/.cursor/dhpk-backup/before-<version>/<name>` 移回 `~/.cursor/plugins/local/`。
+
 升級或還原後，重新載入 Cursor，再執行 `bin/dhpk-install status --all`。
 
 ## Cursor project-local sync（Supported）

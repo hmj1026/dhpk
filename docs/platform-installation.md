@@ -1626,31 +1626,36 @@ files, or the portable `dhpk-agent` package.
 
 ### Upgrade local copies of Cursor packages
 
-Use these steps when both packages are copies. For a missing package, follow
-the first-install steps. Symlinked packages only need a rebuild.
+Run this block once for each outdated copy listed by status. Set `name` to
+`dhpk-cursor` or `dhpk-agent`. For a missing package, follow the first-install steps.
+Symlinked packages only need a rebuild. The block stops at a symlink without
+changing it. For a mixed install, run the block only for the copy.
 
-Run `bin/dhpk distribution build cursor-plugin` and `bin/dhpk distribution build agent-plugin`,
-or download both archives from the GitHub Release into `dist/on-demand/`.
-Replace `X.Y.Z` with the archive version. The backup directory must be new.
+Run `bin/dhpk distribution build cursor-plugin` for `dhpk-cursor` or
+`bin/dhpk distribution build agent-plugin` for `dhpk-agent`. You can also download
+the archive from the GitHub Release into `dist/on-demand/`.
+Replace `X.Y.Z` with the archive version.
 
 ```bash
+name=dhpk-cursor &&
 version=X.Y.Z &&
-backup="$HOME/.cursor/dhpk-backup/before-$version" &&
 plugins="$HOME/.cursor/plugins/local" &&
-tar -tzf "dist/on-demand/dhpk-cursor-$version.tar.gz" >/dev/null &&
-tar -tzf "dist/on-demand/dhpk-agent-$version.tar.gz" >/dev/null &&
-test -d "$plugins/dhpk-cursor" &&
-test -d "$plugins/dhpk-agent" &&
-mkdir -p "$HOME/.cursor/dhpk-backup" &&
-mkdir "$backup" &&
-mv "$plugins/dhpk-cursor" "$backup/" &&
-mv "$plugins/dhpk-agent" "$backup/" &&
-tar -xzf "dist/on-demand/dhpk-cursor-$version.tar.gz" -C "$plugins" &&
-tar -xzf "dist/on-demand/dhpk-agent-$version.tar.gz" -C "$plugins"
+backup="$HOME/.cursor/dhpk-backup/before-$version" &&
+tar -tzf "dist/on-demand/$name-$version.tar.gz" >/dev/null &&
+test -d "$plugins/$name" &&
+test ! -L "$plugins/$name" &&
+test ! -e "$backup/$name" &&
+mkdir -p "$backup" &&
+mv "$plugins/$name" "$backup/" &&
+tar -xzf "dist/on-demand/$name-$version.tar.gz" -C "$plugins"
 ```
 
-To restore, move any new package directories aside. Move the old directories
-from `$backup` back into `$plugins`. After upgrading or restoring, reload Cursor
+The block stops at the first failure. Nothing in the install changes before `mv`.
+If the last step fails, restore before retrying. To restore, move
+`~/.cursor/plugins/local/<name>` outside `~/.cursor/plugins/local` if it exists.
+Then move `~/.cursor/dhpk-backup/before-<version>/<name>` back to `~/.cursor/plugins/local/`.
+
+After upgrading or restoring, reload Cursor
 and run `bin/dhpk-install status --all` again.
 
 ## Cursor project-local sync (Supported)
