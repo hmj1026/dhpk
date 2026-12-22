@@ -171,8 +171,9 @@ for (const [surface, dir] of [['cursor', '.cursor'], ['codex-sync', '.codex']]) 
     assert.strictEqual(installed.status, 0, installed.stderr);
     const file = path.join(env.project, dir, '.dhpk-installed.json');
     const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
-    assert.strictEqual(read().mode, 'copy');
-    fs.writeFileSync(file, JSON.stringify({ ...read(), selectionFingerprint: 'changed' }));
+    const receipt = read();
+    assert.strictEqual(receipt.mode, 'copy');
+    fs.writeFileSync(file, JSON.stringify({ ...receipt, selectionFingerprint: 'changed' }));
     const args = [surface, 'update', '--mode', 'symlink', ...root];
     const blocked = runCli([...args, '--json'], env);
     assert.strictEqual(blocked.status, 2, blocked.stderr);
@@ -183,8 +184,9 @@ for (const [surface, dir] of [['cursor', '.cursor'], ['codex-sync', '.codex']]) 
     assert.ok(report.installer.stderr.some((line) => line.endsWith(`ACTION REQUIRED: ${command}`)));
     const plain = runCli(args, env);
     assert.strictEqual(plain.status, 2);
+    assert.ok((plain.stdout + plain.stderr).includes(command));
     for (const output of [plain.stdout, plain.stderr, blocked.stdout, blocked.stderr]) {
-      assert.doesNotMatch(output, /--migrate(?! --mode symlink)/);
+      assert.doesNotMatch(output, /dhpk-install \S+ update(?! --migrate --mode symlink)|install-\S+\.sh --migrate/);
     }
     const applied = runCli([...command.split(' ').slice(1), '--yes'], env);
     assert.strictEqual(applied.status, 0, applied.stderr);

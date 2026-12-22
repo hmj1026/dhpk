@@ -552,11 +552,11 @@ test('transition and stale-receipt commands fail closed on absent, invalid, and 
     (error) => error.code === 'UNSUPPORTED_TRANSITION_SURFACE' && !String(error.message).includes('install-codex-skills'),
   );
   assert.throws(
-    () => staleReceiptCommand({ projectRoot: '/tmp/project' }),
+    () => staleReceiptCommand({ projectRoot: '/tmp/project', mode: 'recorded', skillIds: [] }),
     (error) => error.code === 'UNSUPPORTED_SURFACE' && !String(error.message).includes('undefined'),
   );
   assert.throws(
-    () => staleReceiptCommand({ surface: 'codex-sync' }),
+    () => staleReceiptCommand({ surface: 'codex-sync', mode: 'recorded', skillIds: [] }),
     (error) => error.code === 'PROJECT_ROOT_REQUIRED' && !String(error.message).includes('undefined'),
   );
   const omitted = versionBoundaryRemediation({
