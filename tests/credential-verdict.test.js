@@ -322,7 +322,7 @@ with tempfile.TemporaryDirectory() as root:
         'rewrite with supported options and explicit non-protected files.'
     ), res_no_heredoc.message()
     for non_heredoc_cmd in (
-        'cat <<< "$(unfinished"',
+        'cat <<< word "$(unfinished"',
         'echo "<<" "$(unfinished"',
         '(( 1 << 2 )); echo "$(unfinished"',
     ):
