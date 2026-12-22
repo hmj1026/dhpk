@@ -41,6 +41,8 @@ const GH_MODULE = 'scripts/lib/gh.js';
 const DIRECT_GH_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*(?:,|\))/;
 const RUNNER_GH_CALL = /(?:^|[^\w$.])(?!if\b|for\b|while\b|switch\b|catch\b|return\b|throw\b|typeof\b|void\b|delete\b|new\b)[A-Za-z_$][\w$]*\s*\(\s*['"`]gh['"`]\s*,/;
 const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*,/;
+const PROJECT_SYNC_COMMAND_MODULE = 'scripts/lib/project-sync-command.js';
+const HAND_WRITTEN_PROJECT_SYNC_COMMAND = /\bdhpk-install[ \t]+(?:codex-sync|cursor|\$\{[^}\r\n]+\})[ \t]+(?:install\b|update\b(?![ \t]+--reset\b)|\$\{[^}\r\n]+\})/;
 
 const WRITE_APIS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'mkdirSync', 'mkdtempSync',
@@ -155,6 +157,15 @@ function directGhErrors(relativePath, source) {
   return [];
 }
 
+function projectSyncCommandErrors(relativePath, source) {
+  if (!relativePath.startsWith('scripts/') || relativePath === PROJECT_SYNC_COMMAND_MODULE) return [];
+  const code = source.replace(BLOCK_COMMENT, '').replace(LINE_COMMENT, '');
+  if (HAND_WRITTEN_PROJECT_SYNC_COMMAND.test(code)) {
+    return [`${relativePath}: builds a dhpk-install project-sync command directly; use projectSyncCommand from ${PROJECT_SYNC_COMMAND_MODULE}`];
+  }
+  return [];
+}
+
 function checkFiles(root, files, stats = { plannerFiles: [] }) {
   const errors = [];
   const testFiles = new Set(files.filter((relativePath) => (
@@ -197,6 +208,7 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
       errors.push(`${relativePath}: json-cli module calls process.exit(); set process.exitCode so piped stdout can drain`);
     }
     errors.push(...directGhErrors(relativePath, source));
+    errors.push(...projectSyncCommandErrors(relativePath, source));
     if (!PLANNER_MARKER_LINE.test(source)) continue;
     stats.plannerFiles.push(relativePath);
     errors.push(...plannerErrors(relativePath, source));
