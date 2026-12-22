@@ -1,22 +1,22 @@
 {
   "schema": "dhpk.portable-core-package.v1",
-  "sourceVersion": "0.103.4",
+  "sourceVersion": "0.104.0",
   "files": [
     {
       "path": ".antigravity-plugin/plugin.json",
-      "sha256": "5c07c851bd7880a07d37c4450b5079973ce51ccff7218cba5fd1e52ccae8ccfb"
+      "sha256": "046a633d5172c983bbcd44917da1d6848fdd8d6f2081dc56f3dda996e9a9ff15"
     },
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "1c779c10327b159632ff0b56ca8a7f910c21fc51fcd37f9c8be8184253cf3ae3"
+      "sha256": "1fb02e93f6193de35c49a5e56f8442343e6b1b70d0c5a9400fab491f909709eb"
     },
     {
       "path": ".codex-plugin/plugin.json",
-      "sha256": "27f347d30cee7aeeb37591cf062eb53baa1ca6eef15e4265e39b0097679beb41"
+      "sha256": "f9ee80142ab055451950b67482b6355c9c1220af75c26d3c53adcef42943a0bc"
     },
     {
       "path": ".cursor-plugin/plugin.json",
-      "sha256": "1cfcdccf6ae12623b64fe519bcf49c984464024c59c0eac1b8bf4a6b983b9bb1"
+      "sha256": "a30851dcc756b10447fdfb22cc3d4fe128b1e2d8c4406a8b0ad07fa86d035b32"
     },
     {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
