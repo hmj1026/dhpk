@@ -586,4 +586,37 @@ test('an unknown surface or a surface that never emits CACHE_DRIFT takes the upd
   );
 });
 
+test('completeSurfaceRemediation uses projectSyncCommand for stale surface and codex-native duplicate discovery', () => {
+  const stale = completeSurfaceRemediation({
+    surface: 'cursor',
+    state: 'STALE',
+    scopes: { project: { mode: 'copy' } },
+    diagnostics: [diag('SURFACE_STALE', 'cursor')],
+    remediation: [],
+  }, { projectRoot: PROJECT, root: ROOT, plan: { requires_structural_migration: true }, skillIds: ['merge-prep'] });
+  const staleUpdate = stale.remediation.find((entry) => entry.kind === 'update');
+  assert.strictEqual(
+    staleUpdate.command,
+    `dhpk-install cursor update --migrate --mode copy --skill merge-prep --project-root ${PROJECT}`,
+  );
+
+  const env = setup('codex-native-dup-remediation');
+  fs.mkdirSync(path.join(env.project, '.codex'), { recursive: true });
+  fs.writeFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), JSON.stringify({
+    mode: 'copy',
+    selectedStableIds: ['merge-prep'],
+  }));
+  const dup = completeSurfaceRemediation({
+    surface: 'codex-native',
+    state: 'DRIFT',
+    diagnostics: [diag('DUPLICATE_DISCOVERY', 'codex-native')],
+    remediation: [],
+  }, { projectRoot: env.project, root: ROOT });
+  const dupUpdate = dup.remediation.find((entry) => entry.kind === 'update');
+  assert.strictEqual(
+    dupUpdate.command,
+    `dhpk-install codex-sync update --migrate --mode copy --skill merge-prep --yes --project-root ${env.project}`,
+  );
+});
+
 run('dhpk-install-status-remediation');

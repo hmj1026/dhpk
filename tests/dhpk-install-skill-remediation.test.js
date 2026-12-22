@@ -6,7 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { setup, runLifecycle } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runLifecycle, installCodexSync } = require('./_lib/dhpk-install-update-fixtures');
 const { staleReceiptCommand } = require('../scripts/lib/plan-boundary-envelope');
 
 const OVERLAY = 'harness-setup';
@@ -116,7 +116,7 @@ test('testStaleReceiptCommand_NonListRecordedSelection_IsIgnored', () => {
 
 test('testStaleReceiptCommand_SkillIds_AreShellQuoted', () => {
   assert.strictEqual(
-    staleReceiptCommand({ surface: 'cursor', projectRoot: '/tmp/project', skillIds: ['a', '$(id)'] }),
+    staleReceiptCommand({ surface: 'cursor', projectRoot: '/tmp/project', copy: false, skillIds: ['a', '$(id)'] }),
     "dhpk-install cursor update --migrate --skill a --skill '$(id)' --project-root /tmp/project",
   );
 });
@@ -184,6 +184,79 @@ test('testStatusRemediation_StaleCopyInstall_KeepsTheCopyMode', () => {
   assert.match(command, / --mode copy /);
   assert.strictEqual(runPrinted(env, command).exitCode, 0);
   assertCopyInstall(env);
+});
+
+function writeCodexStub(env, { enabled }) {
+  const codexBin = path.join(env.binDir, 'codex');
+  const installed = enabled ? [{ pluginId: 'dhpk@dhpk', enabled: true, version: '0.0.1' }] : [];
+  fs.writeFileSync(codexBin, [
+    '#!/bin/sh',
+    'if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then',
+    `  printf '%s\\n' '${JSON.stringify({ installed, available: [] })}'`,
+    '  exit 0',
+    'fi',
+    'if [ "$1" = "debug" ] && [ "$2" = "prompt-input" ]; then',
+    `  printf '%s\\n' '[{"type":"message","content":[{"type":"input_text","text":"<skills_instructions>\\n### Skill roots\\n### Available skills\\n</skills_instructions>"}]}]'`,
+    '  exit 0',
+    'fi',
+    'exit 2',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  env.path = `${env.binDir}:/usr/bin:/bin`;
+}
+
+test('testCodexNativeDuplicateRemediation_InstalledOverlay_KeepsTheSkillAndCopyMode', () => {
+  const env = setup('codex-dup-overlay');
+  installCodexSync(env);
+  const mergePrepSkill = path.join(env.project, '.agents', 'skills', 'merge-prep', 'SKILL.md');
+  assert.ok(fs.existsSync(mergePrepSkill));
+  writeCodexStub(env, { enabled: true });
+
+  const plan = runLifecycle(env, ['codex-sync', 'plan']);
+  assert.strictEqual(plan.exitCode, 2, JSON.stringify(plan.reasonCodes));
+  const lastPlan = plan.remediation[plan.remediation.length - 1];
+  assert.strictEqual(
+    lastPlan.command,
+    `dhpk-install codex-sync update --migrate --mode copy --skill merge-prep --yes --project-root ${env.project}`,
+  );
+
+  const status = runLifecycle(env, ['status', '--all']);
+  const codexNative = status.surfaces['codex-native'];
+  const lastStatus = codexNative.remediation[codexNative.remediation.length - 1];
+  assert.strictEqual(lastStatus.command, lastPlan.command);
+
+  writeCodexStub(env, { enabled: false });
+  const applied = runPrinted(env, lastPlan.command);
+  assert.strictEqual(applied.exitCode, 0, JSON.stringify(applied.diagnostics));
+  assert.ok(fs.existsSync(mergePrepSkill), 'merge-prep skill must still be installed');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'utf8')).mode, 'copy');
+});
+
+test('testTransitionAndRetiredProfile_RecordedCopyAndOverlaysAreRepeated', () => {
+  const env = setup('transition-and-retired');
+  installCodexSync(env);
+  const receiptPath = path.join(env.project, '.codex', '.dhpk-installed.json');
+  const original = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+
+  const unmarked = { ...original };
+  delete unmarked.fingerprint_algorithm;
+  fs.writeFileSync(receiptPath, `${JSON.stringify(unmarked, null, 2)}\n`);
+  const transitionPlan = runLifecycle(env, ['codex-sync', 'plan']);
+  assert.strictEqual(transitionPlan.exitCode, 2);
+  const transition = transitionPlan.remediation.find((item) => item.kind === 'transition-upgrade');
+  assert.strictEqual(
+    transition.command,
+    `(cd ${env.project} && install-codex-skills.sh --copy --migrate --update --force --skill merge-prep)`,
+  );
+
+  fs.writeFileSync(receiptPath, `${JSON.stringify({ ...original, profileId: 'full' }, null, 2)}\n`);
+  const retiredPlan = runLifecycle(env, ['codex-sync', 'plan']);
+  assert.strictEqual(retiredPlan.exitCode, 2);
+  const reinstall = retiredPlan.remediation.find((item) => item.kind === 'reinstall');
+  assert.strictEqual(
+    reinstall.command,
+    `dhpk-install codex-sync install --mode copy --skill merge-prep --project-root ${env.project}`,
+  );
 });
 
 run('dhpk-install-skill-remediation');

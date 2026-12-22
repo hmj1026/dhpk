@@ -384,4 +384,38 @@ test('scripts/lib/gh.js, non-gh calls, and method lookups with gh are allowed', 
   }), []);
 });
 
+const B1B7574D_STATUS_REMEDIATION_LINE = '{ command: `dhpk-install ${ctx.surfaceName} update${migrate} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];';
+const B1B7574D_PLAN_BOUNDARY_LINE = '{ command: `dhpk-install codex-sync update --migrate --yes --project-root ${shellWord(projectRoot)}` }),';
+
+test('hand-written project-sync dhpk-install commands under scripts/ are rejected and name projectSyncCommand', () => {
+  for (const [file, code] of [
+    ['scripts/lib/dhpk-install-status-remediation.js', `function f() { return [r('u', 's',\n${B1B7574D_STATUS_REMEDIATION_LINE}\n}`],
+    ['scripts/lib/plan-boundary-envelope.js', `function f() { return [r('u', 's',\n${B1B7574D_PLAN_BOUNDARY_LINE}\n]; }`],
+    ['scripts/lib/install-adapters/codex.js', 'const cmd = `dhpk-install ${HOST.declaredProjectionHostKey} ${action} ${PROJECT_ARG}`;'],
+    ['scripts/lib/install-adapters/project-sync-receipts.js', 'const cmd = `dhpk-install cursor install --project-root ${shellWord(projectRoot)}`;'],
+  ]) {
+    const errors = errorsFor({ [file]: `'use strict';\n${code}\n` });
+    assert.strictEqual(errors.length, 1, `${file} -> ${errors.join('; ')}`);
+    assert.ok(errors[0].includes('scripts/lib/project-sync-command.js'), errors[0]);
+    assert.ok(errors[0].includes('projectSyncCommand'), errors[0]);
+  }
+});
+
+test('project-sync-command.js, update --reset, status, plan, uninstall, comments, and tests/ are allowed', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'scripts/lib/project-sync-command.js': "'use strict';\nconst cmd = `dhpk-install ${surface} ${action} --project-root ${shellWord(projectRoot)}`;\n",
+    'scripts/lib/ok.js': [
+      "'use strict';",
+      'const a = `dhpk-install cursor update --reset --purge --yes --project-root ${root}`;',
+      'const b = `dhpk-install ${surface} status --project-root ${root} --json`;',
+      'const c = `dhpk-install ${surface} plan --project-root ${root} --json`;',
+      'const d = `dhpk-install ${surface} uninstall --project-root ${root}`;',
+      '// const e = `dhpk-install codex-sync update --project-root ${root}`;',
+      '/* const f = `dhpk-install cursor install --project-root ${root}`; */',
+      '',
+    ].join('\n'),
+    'tests/helper.js': "'use strict';\nconst cmd = `dhpk-install codex-sync update --migrate --yes --project-root ${p}`;\n",
+  }), []);
+});
+
 run('validate-js-guardrails');
