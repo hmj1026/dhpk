@@ -31,6 +31,22 @@ function usePhysicalTmpdir() {
 }
 usePhysicalTmpdir();
 
+// A commit starts detached Git maintenance, which can write below .git/objects
+// while the test removes the repository, and the run then fails at random with
+// TMPDIR LEAK (#2435). Every Git process of a test inherits this setting, so a
+// fixture does not repeat it. Git itself reports an invalid count.
+function disableGitMaintenance() {
+  const first = Number(process.env.GIT_CONFIG_COUNT || 0);
+  if (!Number.isSafeInteger(first) || first < 0) return;
+  const entries = [['maintenance.auto', 'false'], ['gc.auto', '0']];
+  entries.forEach(([key, value], index) => {
+    process.env[`GIT_CONFIG_KEY_${first + index}`] = key;
+    process.env[`GIT_CONFIG_VALUE_${first + index}`] = value;
+  });
+  process.env.GIT_CONFIG_COUNT = String(first + entries.length);
+}
+disableGitMaintenance();
+
 // Leak rule for issue #1841, a copy of the one in tests/run-all.js (which keeps
 // its own inline because tests copy that runner into trees with no sibling
 // _lib); tests/tinytest-tmpdir-leak.test.js asserts the two agree.
