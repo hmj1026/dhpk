@@ -56,9 +56,10 @@ const CI_PLAN_FILE = 'scripts/lib/ci-plan.js';
 const CI_RECOVERY_FILE = 'scripts/lib/ci-runner-recovery.js';
 const CI_EVIDENCE_FILE = 'scripts/lib/ci-evidence.js';
 const GH_FILE = 'scripts/lib/gh.js';
+const DELIVERY_EVIDENCE_FILE = 'scripts/lib/delivery-evidence.js';
 const SIMPLIFICATION_FILE = 'scripts/lib/simplification-pass.js';
 const JOURNEYS_FILE = 'scripts/maintainer/journeys.json';
-const SOURCE_FILES = [GATE_FILE, JOURNEYS_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, GH_FILE, SIMPLIFICATION_FILE, 'tests/_lib/macos-installer-files.js'];
+const SOURCE_FILES = [GATE_FILE, JOURNEYS_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_EVIDENCE_FILE, CI_RECOVERY_FILE, DELIVERY_EVIDENCE_FILE, GH_FILE, SIMPLIFICATION_FILE, 'tests/_lib/macos-installer-files.js'];
 // Stands in for git in the PR checkout: answers the gate's commit check and numstat from a file, delegates the rest.
 const GIT_SHIM = `#!/usr/bin/env node
 'use strict';
@@ -232,7 +233,7 @@ function makeFixture({ scenario = 'valid', evidenceOverrides = {}, head = HEAD, 
     fs.writeFileSync(numstatPath, numstatOutput(numstat));
   }
   // A gate tree is its own repository with real base and head commits; it also needs the module this fixture list adds.
-  for (const file of [SIMPLIFICATION_FILE, JOURNEYS_FILE]) {
+  for (const file of [SIMPLIFICATION_FILE, JOURNEYS_FILE, DELIVERY_EVIDENCE_FILE]) {
     if (tree && !fs.existsSync(path.join(tree.root, file))) fs.copyFileSync(path.join(ROOT, file), path.join(tree.root, file));
   }
   const localLog = path.join(directory, 'local.log');
