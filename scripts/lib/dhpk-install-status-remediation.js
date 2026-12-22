@@ -189,9 +189,10 @@ function staleSurface(diag, ctx) {
   const syncHosts = ['codex-sync', 'cursor'];
   if (syncHosts.includes(ctx.surfaceName)) {
     const migrate = ctx.plan?.requires_structural_migration === true ? ' --migrate' : '';
+    const mode = ctx.surface?.scopes?.project?.mode === 'copy' ? ' --mode copy' : '';
     return [planBoundary.remediation('update',
       `Apply the project update for this host; preview it first with \`plan\`. Status never writes.${planBoundary.skillOmissionNote(ctx.skillIds)}`,
-      { command: `dhpk-install ${ctx.surfaceName} update${migrate}${planBoundary.skillFlags(ctx.skillIds)} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
+      { command: `dhpk-install ${ctx.surfaceName} update${migrate}${mode}${planBoundary.skillFlags(ctx.skillIds)} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
   }
   if (ctx.surfaceName === 'agy-plugin') {
     return agyStaleSurface(diag, ctx);

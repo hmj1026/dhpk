@@ -211,9 +211,9 @@ function createInstaller(env, io = {}) {
     surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: copy === true,
     uninstallCommand: lifecycleCommand('uninstall'),
   });
-  const reportStaleReceipt = (skillIds) => {
+  const reportStaleReceipt = (skillIds, copy) => {
     outcomeBoundary = planBoundary.staleReceiptBoundary({
-      surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy: MODE === 'copy',
+      surface: declaredProjectionHostKey(), projectRoot: PROJECT_ROOT, copy,
       affectedPath: lexists(MANIFEST) ? projectRelative(MANIFEST) : null, skillIds,
     });
   };
