@@ -60,7 +60,7 @@ test('plain git globals preserve credential pathspec behavior in the Bash guard'
   Object.assign(gitEnv, {
     HOME: home,
     GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: path.join(repo, 'empty.gitconfig'),
+    GIT_CONFIG_GLOBAL: path.join(repo, 'fixture.gitconfig'),
     GIT_AUTHOR_NAME: 'Synthetic Test',
     GIT_AUTHOR_EMAIL: 'synthetic@example.invalid',
     GIT_COMMITTER_NAME: 'Synthetic Test',
@@ -75,7 +75,8 @@ test('plain git globals preserve credential pathspec behavior in the Bash guard'
   };
 
   try {
-    fs.writeFileSync(path.join(repo, 'empty.gitconfig'), '');
+    // gitEnv drops the setting of the test harness, so this fixture turns off background maintenance itself.
+    fs.writeFileSync(path.join(repo, 'fixture.gitconfig'), '[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n');
     git('init', '-q', '-b', 'main');
     fs.writeFileSync(path.join(repo, '.env'), `${secret}\ncommitted line\n`);
     fs.writeFileSync(path.join(repo, 'README.md'), 'ordinary fixture content\n');
