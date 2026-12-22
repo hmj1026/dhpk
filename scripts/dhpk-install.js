@@ -140,4 +140,11 @@ function main(argv) {
   }
 }
 
+// A reader that closes the pipe early must not replace the command's exit status.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', (error) => {
+    if (error.code !== 'EPIPE') throw error;
+  });
+}
+
 process.exitCode = main(process.argv.slice(2));

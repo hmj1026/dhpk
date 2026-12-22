@@ -305,7 +305,8 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 surface 的最新版並移除過期的 dhpk-owned cache 目錄。未加 `--yes` 或加上 `--dry-run`
 時只會列出路徑而不做任何移除或安裝。加上 `--yes` 後僅會刪除路徑與 manifest 確認為 dhpk
 且版本非目標版本的 cache 目錄；其他 plugin、未知目錄、symlink 或解析出 host cache root
-之外的路徑一律保留或拒絕。`codex-sync` 與 `cursor` 重新安裝時會保留已記錄的安裝模式與
+之外的路徑一律保留或拒絕。Claude plugin cache 由所有專案共用；其他安裝仍在使用的版本
+會保留並列在 `kept`。若 Claude plugin registry 無效，則不移除任何 Claude cache。`codex-sync` 與 `cursor` 重新安裝時會保留已記錄的安裝模式與
 加裝的 skill，指定 `--mode` 時只改用該模式；若實際執行無法解除安裝，dry run 也會回報 `BLOCKED`。
 
 `--purge` 為 Cursor marketplace cache（`~/.cursor/plugins/cache/dhpk/`）的 opt-in 旗標：
@@ -440,6 +441,11 @@ route。Generic route 會持續 fail-closed，直到未來變更明確
   `CODEX_PROBE_TIMEOUT` 警告。有 registry 紀錄時仍依紀錄判定。
   沒有紀錄時，`codex-native` 為 `UNAVAILABLE`，計入 `summary.counts.unavailable`。
   消費端探測會略過它。只有此警告時，`status --strict` 和 `verify` 都回傳 `0`。
+- **Codex marketplace snapshot 損壞**：更新中斷可能讓 `dhpk` snapshot 缺少 manifest
+  （openai/codex#58095）。status 會回報 `CODEX_MARKETPLACE_SNAPSHOT_INVALID`。
+  沒有 `dhpk@dhpk` 紀錄時，它是警告，`codex-native` 為 `UNAVAILABLE`。
+  使用者或專案的 `config.toml` 或 `installed_plugins.json` 列有 `dhpk@dhpk`，
+  或其中某個檔案無法讀取時，它會阻擋。請執行 `codex plugin marketplace upgrade dhpk`。
 - Claude 的 `VERSION_DRIFT` 在 `versionSources` 列出版本和路徑。
   若 Claude 讀取最新資料夾，只有 registry 或快取落後，
   `verify` 會將 `REGISTRY_BEHIND_FOLDER` 列入 `pendingConsumerActions`。
@@ -484,6 +490,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-sync`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Codex（`codex-native` 與專案 receipt 並存）：三步驟預覽（`codex plugin remove dhpk@dhpk`、開啟新的 Codex session，再執行 `dhpk-install codex-sync update --migrate --yes --project-root <dir>`）；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
 | `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json --marketplace dhpk`（`codex-native`）或 `codex debug prompt-input`（`codex-sync`）查看錯誤 |
+| `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | 執行 `codex plugin marketplace upgrade dhpk`。不需要 native plugin 時，`codex plugin marketplace remove dhpk` 會移除殘留的 marketplace |
 | `INVALID_CLAUDE_REGISTRY`、`INVALID_CLAUDE_SETTINGS`、`INVALID_CODEX_PLUGIN_REGISTRY` | 檢查診斷中指出的檔案並自行修正或還原；status 不會改寫它 |
 | `BROKEN_LINK`、`LEGACY_MIGRATED_LINK` | 檢查診斷中指出的連結；status 不會修復連結 |
 | `INVALID_VERSION_PIN`、`VERSION_PIN_MISMATCH` | 檢查 `.claude/dhpk-versions.json`（[Install troubleshooting](basic-operations.md#install-troubleshooting)） |
@@ -502,15 +509,16 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 - `orphaned: true` 表示該目錄含 `.orphaned_at` marker。該 marker 由 Claude Code 寫入，
   不是 dhpk；代表該版本已不再 active。
 - `stale: true` 表示該 cache 版本不符合任何 active 安裝，也不是 source 版本。
+  active 安裝指任一專案中的安裝。
 
 | `orphaned` | `stale` | 意義 |
 |---|---|---|
-| `false` | `false` | active（或目前 source）版本。 |
+| `false` | `false` | 任一專案已安裝的版本，或目前 source 版本。 |
 | `true` | `true` | Claude Code 已淘汰的舊版本。僅供參考：不會產生 `CACHE_DRIFT`、不改變 surface 狀態，也不屬於 `DUPLICATE_DISCOVERY` 路徑。 |
-| `false` | `true` | 真正的 `CACHE_DRIFT`：cache 版本既非 active，也未被標記為已淘汰。 |
+| `false` | `true` | 真正的 `CACHE_DRIFT`：沒有任何專案安裝該 cache 版本，且未被標記為已淘汰。 |
 
 當沒有任何 Claude Code session 仍在使用該版本時，移除 orphaned 目錄是安全的。若要由 dhpk
-協助清除過期且確認為 dhpk-owned 的 Claude cache 目錄並重裝，可執行
+協助清除過期、確認為 dhpk-owned 且沒有其他安裝使用的 Claude cache 目錄並重裝，可執行
 `dhpk-install claude update --reset --yes`（先不加 `--yes` 或加 `--dry-run` 預覽）；
 也可透過 Claude Code 移除，或關閉所有 Claude Code session 後手動移除。若要升級到目前版本，
 使用支援的更新路徑：`/plugin marketplace update dhpk`，再 `/reload-plugins`（見 [Surface matrix](#surface-matrix)）。
@@ -650,7 +658,7 @@ Directory submission 在 checkout 外建置。Agent、Cursor 與 AGY package 改
 ```bash
 bin/dhpk distribution build agent-plugin --json
 bin/dhpk distribution build cursor-plugin --json
-bin/dhpk distribution build agy-plugin --version=0.104.0 --json
+bin/dhpk distribution build agy-plugin --version=0.104.1 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 
@@ -1514,7 +1522,7 @@ node scripts/ci/install-agy-plugin.js migrate \
 Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
 
 ```bash
-bin/dhpk distribution build agy-plugin --version=0.104.0 --json
+bin/dhpk distribution build agy-plugin --version=0.104.1 --json
 bin/dhpk distribution agy-plugin validate --json
 ```
 

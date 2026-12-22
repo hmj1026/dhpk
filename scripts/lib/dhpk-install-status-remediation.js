@@ -317,6 +317,8 @@ const REMEDIATION_BY_CODE = Object.freeze({
   CLAUDE_JSON_PROBE_UNPARSEABLE: claudeProbe('list --json'),
   CODEX_PROBE_FAILED: codexProbe,
   CODEX_PROBE_UNPARSEABLE: codexProbe,
+  CODEX_MARKETPLACE_SNAPSHOT_INVALID: hostCommand('codex plugin marketplace upgrade dhpk',
+    'Refresh the dhpk marketplace snapshot, then re-run status.', DOC_SECTIONS.status),
   VERSION_DRIFT: versionDrift,
   CACHE_DRIFT: cacheDrift,
   SOURCE_MISMATCH: docAndVerify('Compare the text, JSON and registry evidence in this report.', DOC_SECTIONS.status),

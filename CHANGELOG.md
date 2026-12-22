@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## 0.104.1 — 2026-12-22 — Install status no longer blocks on shared Claude caches, broken Codex snapshots, or closed output
+
+- **fix(install)** — Status no longer reports a Claude plugin cache version that another project still installs as stale, and `--reset` keeps it.
+- **fix(install)** — A broken Codex `dhpk` marketplace snapshot is now a warning when no `dhpk@dhpk` plugin is configured, and status shows the CLI error and the `codex plugin marketplace upgrade dhpk` repair command.
+- **fix(install)** — `dhpk-install` no longer crashes with an `EPIPE` stack trace when its output is piped to a reader that closes early, and it keeps its exit status.
+
 ## 0.104.0 — 2026-12-22 — Models can open pull requests in authorized workflows, and update --all repairs every stale installation
 
 - **feat(create-pr)** — A model may now call `create-pr` when your request or your standing instructions cover opening a pull request; dry-run stays the default, and `--execute` then creates it without a further question.
