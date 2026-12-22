@@ -3318,6 +3318,8 @@ function createInstaller(env, io = {}) {
     if (UNINSTALL && !receiptHasTreeMarker(originalReceipt)) releaseUnmarkedReceiptForUninstall(originalReceipt, pluginVersion);
     const [receipt, releasedEntries] = releaseUnprovableEntries(originalReceipt);
     RUN_RECEIPT = receipt;
+    const recordedMode = isDict(receipt) ? receipt.mode : null;
+    if (!MODE_EXPLICIT && (recordedMode === 'copy' || recordedMode === 'symlink')) MODE = recordedMode;
     let blockedProfileUpdate;
     try {
       blockedProfileUpdate = receiptProfileUpdateBlock(receipt);
@@ -3360,7 +3362,6 @@ function createInstaller(env, io = {}) {
     const fingerprint = sourceFingerprint(inventory);
 
     if (ADOPT_PATHS.length) {
-      const recordedMode = isDict(receipt) ? receipt.mode : null;
       if (!['symlink', 'copy'].includes(recordedMode)) {
         printErr('[install-codex-skills] ERROR: --adopt requires a schema-v3 receipt with a recorded projection mode');
         exit(2);
@@ -3369,9 +3370,6 @@ function createInstaller(env, io = {}) {
         printErr(`[install-codex-skills] ERROR: --adopt mode mismatch: receipt uses ${recordedMode}, requested ${MODE}; omit --copy or use the recorded mode`);
         exit(2);
       }
-      // A path-scoped adoption must not switch the projection mode of
-      // unrelated managed entries.
-      if (!MODE_EXPLICIT) MODE = recordedMode;
     }
 
     const classification = classifyReceipt(receipt, legacy, sources, skillMetadata, pluginVersion, fingerprint);

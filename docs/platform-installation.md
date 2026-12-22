@@ -842,7 +842,9 @@ bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh
 For this source-directory projection, the default materializes skill trees and
 `.codex/agents/*.toml` as physical files; Codex must load the latter as
 configuration layers. Supporting assets remain relative symlinks by default,
-and `--copy` makes those physical too. This rule describes source-directory
+and `--copy` makes those physical too. Once installed, later `plan`, `install`,
+and `update` runs without `--mode` or `--copy` keep the mode recorded in the
+receipt. This rule describes source-directory
 materialization; Codex discovers project skills from `.agents/skills`
 ([Codex skills](https://developers.openai.com/codex/skills)) directly, so the
 installer creates no per-skill `.codex/skills/<name>` links
@@ -1695,7 +1697,9 @@ bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh
 ```
 
 The installer uses the project-root heuristic, creates relative symlinks by
-default, and supports `--copy` for a physical portable projection:
+default, and supports `--copy` for a physical portable projection. Once
+installed, later `plan`, `install`, and `update` runs without `--mode` or
+`--copy` keep the mode recorded in the receipt:
 
 ```bash
 bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --copy
