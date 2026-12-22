@@ -1328,13 +1328,18 @@ function inspectLegacyHostJournals(projectRoot, installerHosts = INSTALLER_HOSTS
   return found;
 }
 
-function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover', copy = false } = {}) {
+/**
+ * @param {string} projectRoot
+ * @param {{ surface?: string, recoverCommand?: string, copy?: boolean, skillIds?: string[] }} [options]
+ */
+function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', recoverCommand = 'dhpk-install --recover', copy, skillIds } = {}) {
   const { inspectProjectProjectionBoundaries } = require('./project-agent-projection-publisher');
   const projectArg = `--project-root ${planBoundary.shellWord(projectRoot)}`;
   const versionBoundary = () => planBoundary.versionBoundaryRemediation({
     surface,
     projectRoot,
-    copy: copy === true,
+    copy,
+    skillIds,
     uninstallCommand: `dhpk-install ${surface} uninstall ${projectArg}`,
   });
   return inspectProjectProjectionBoundaries({ projectRoot }).map((finding) => {
@@ -1370,7 +1375,10 @@ function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', 
   });
 }
 
-function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface, copy = false } = {}) {
+/**
+ * @param {{ projectRoot?: string, installerHosts?: readonly string[], surface?: string, copy?: boolean, skillIds?: string[] }} [options]
+ */
+function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface, copy, skillIds } = {}) {
   const legacyHostJournals = inspectLegacyHostJournals(projectRoot, installerHosts);
   const legacyBlockers = legacyHostJournals.map((journal) => {
     const relative = path.relative(projectRoot, journal.journalPath).split(path.sep).join('/');
@@ -1387,7 +1395,7 @@ function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOS
         }),
     });
   });
-  const sharedOptions = { copy: copy === true };
+  const sharedOptions = { copy, skillIds };
   if (typeof surface === 'string' && surface.length > 0) sharedOptions.surface = surface;
   return { blockers: [...legacyBlockers, ...inspectSharedProjectionBlockers(projectRoot, sharedOptions)], legacyHostJournals };
 }
