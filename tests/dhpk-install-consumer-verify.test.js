@@ -495,6 +495,7 @@ test('testBuildUpgradePlan_StatusRemediationCommands_AllClassified', () => {
       root: '/tmp/dhpk checkout',
       projectRoot: '/tmp/project with spaces',
       plan: { requires_structural_migration: surface === 'cursor' },
+      ...(['codex-sync', 'cursor'].includes(surface) ? { skillIds: [] } : {}),
     });
     const { steps } = buildUpgradePlan(upgradeStatus(diagnostics));
     const commands = entries.map(({ command }) => command).filter(Boolean);

@@ -418,4 +418,34 @@ test('project-sync-command.js, update --reset, status, plan, uninstall, comments
   }), []);
 });
 
+const OLD_CODEX_RECONCILIATION_LINE = "printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${copy ? '--copy ' : ''}--migrate --update --force${planBoundary.skillFlags(skillIds)}`);";
+
+test('hand-written project-sync commands across line breaks, + joins, or hook migrate/update strings are rejected', () => {
+  for (const [label, file, code] of [
+    ['line break', 'scripts/lib/a.js', 'const cmd = `dhpk-install codex-sync\n  update --project-root ${p}`;'],
+    ['line break template surface', 'scripts/lib/b.js', 'const cmd = `dhpk-install ${surface}\ninstall --project-root ${p}`;'],
+    ['plus join with variable', 'scripts/lib/c.js', "const cmd = 'dhpk-install ' + surface + ' update --project-root ' + p;"],
+    ['plus join across lines', 'scripts/lib/d.js', "const cmd = 'dhpk-install '\n  + surface\n  + ' install';"],
+    ['codex hook update', 'scripts/lib/e.js', "const cmd = 'bash scripts/hooks/install-codex-skills.sh --update --force';"],
+    ['cursor hook migrate', 'scripts/lib/f.js', 'const cmd = `bash install-cursor-harness.sh --migrate --update`;'],
+    ['old codex-reconciliation line', 'scripts/lib/install-adapters/codex-reconciliation.js', OLD_CODEX_RECONCILIATION_LINE],
+  ]) {
+    const errors = errorsFor({ [file]: `'use strict';\n${code}\n` });
+    assert.strictEqual(errors.length, 1, `${label} -> ${errors.join('; ')}`);
+    assert.ok(errors[0].includes('scripts/lib/project-sync-command.js'), `${label}: ${errors[0]}`);
+  }
+});
+
+test('spawn argument arrays for hook scripts pass the project-sync guardrail', () => {
+  assert.deepStrictEqual(harnessErrorsFor({
+    'scripts/lib/spawn-ok.js': [
+      "'use strict';",
+      "spawnSync('bash', ['scripts/hooks/install-codex-skills.sh', '--update']);",
+      "spawnSync('bash', [script, '--update', '--plan', '--json']);",
+      "spawnSync('bash', [path.join(root, 'scripts', 'hooks', 'install-cursor-harness.sh'), '--migrate']);",
+      '',
+    ].join('\n'),
+  }), []);
+});
+
 run('validate-js-guardrails');

@@ -34,7 +34,10 @@ function diag(code, surface, extra = {}) {
 }
 
 function completed(surface, diagnostics, remediation = []) {
-  return completeSurfaceRemediation({ surface, state: 'DRIFT', diagnostics, remediation }, { projectRoot: PROJECT, root: ROOT });
+  const options = ['codex-sync', 'cursor'].includes(surface)
+    ? { projectRoot: PROJECT, root: ROOT, skillIds: [] }
+    : { projectRoot: PROJECT, root: ROOT };
+  return completeSurfaceRemediation({ surface, state: 'DRIFT', diagnostics, remediation }, options);
 }
 
 function githubSlug(heading) {
@@ -617,6 +620,22 @@ test('completeSurfaceRemediation uses projectSyncCommand for stale surface and c
     dupUpdate.command,
     `dhpk-install codex-sync update --migrate --mode copy --skill merge-prep --yes --project-root ${env.project}`,
   );
+});
+
+test('completeSurfaceRemediation throws TypeError when skillIds is missing on a project-sync stale surface', () => {
+  for (const surface of ['codex-sync', 'cursor']) {
+    assert.throws(
+      () => completeSurfaceRemediation({
+        surface,
+        state: 'STALE',
+        scopes: { project: { mode: 'copy' } },
+        diagnostics: [diag('SURFACE_STALE', surface)],
+        remediation: [],
+      }, { projectRoot: PROJECT, root: ROOT }),
+      (e) => e instanceof TypeError && /\bskillIds\b/.test(e.message),
+      surface,
+    );
+  }
 });
 
 run('dhpk-install-status-remediation');
