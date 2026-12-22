@@ -60,7 +60,8 @@ run the pre-flight checks in that reference. Count commits with
 with `No commits between <selected-base> and <selected-head> — nothing to open a PR for`.
 
 Dry-run is the default and only prints a copy-pasteable `gh pr create`
-command. `--execute` is the sole creation path: verify the branch is pushed,
+command. `--execute` is the sole creation path: verify the remote branch is at
+the selected head commit,
 verify no PR already exists, require the existing GitHub authorization, apply
 the [authority rule](#authority), and then report the URL. Do not commit,
 push, merge, release, or edit an existing pull request.
@@ -75,15 +76,16 @@ push, merge, release, or edit an existing pull request.
 
 - Dry-run: one copy-pasteable `gh pr create` command block and no PR URL claim.
 - Execute: the URL returned by `gh pr create`.
-- Missing refs, no commits, an unpushed branch, an existing PR, unavailable
-  `gh`, failed authorization, or missing pull-request authority are terminal
-  failures;
+- Without pull-request authority: nothing is created; show the dry-run command
+  and ask.
+- Missing refs, no commits, an unpushed or differing remote head, an existing
+  PR, unavailable `gh`, or failed authorization are terminal failures;
   never report a created PR without the URL evidence.
 
 ## Verification
 
 - [ ] The selected head and base resolve, and that range's commit count is non-zero.
-- [ ] The selected head is pushed and no matching PR already exists for that head and base.
+- [ ] The remote branch is at the selected head commit and no matching PR already exists for that head and base.
 - [ ] Dry-run performed no PR mutation, or execute mode has a returned URL.
 - [ ] The title, body, ticket, and diff describe the selected head and base.
 - [ ] Summary uses one form from the workflow guide; Evidence pairs a

@@ -480,7 +480,7 @@
       "sourcePath": "skills/create-pr/SKILL.md",
       "destination": "skills/create-pr/SKILL.md",
       "kind": "entry",
-      "sha256": "ea9cc0bfd350e247d52efe0de4c180f6cc41e80ac010953a2d62282cd8f70a39"
+      "sha256": "8d5fc9282c969eb638e285b04385bd206439bca7356fc41059e90ad440dcc065"
     },
     {
       "skillId": "create-pr",
@@ -568,7 +568,7 @@
       "sourcePath": "skills/create-pr/references/workflow.md",
       "destination": "skills/create-pr/references/workflow.md",
       "kind": "entry",
-      "sha256": "2c5e5a36952e69a62a2125ded8e9f4d13f974598c998156140f2edf357a729d4"
+      "sha256": "f879a4180b7ecae1a3d5b81af836233dab6bf43d5b911727e8505cba9c2a73d4"
     },
     {
       "skillId": "diff-review",

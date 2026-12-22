@@ -47,17 +47,20 @@
    The message names the refs actually selected. A zero count on the checkout
    does not reject a selected head that has commits. A non-zero count on the
    checkout does not allow a selected head whose selected range is empty.
-6. Verify the selected head has a remote ref. The workflow does not push it.
-   Query existing PRs for that same head and base. An unpushed selected head
-   or an existing matching PR is a terminal `BLOCKED` result.
+6. Verify the selected head is pushed. Query the remote itself, not a possibly
+   stale tracking ref, with `git ls-remote --heads <remote> <branch>`. The
+   commit it returns must equal `git rev-parse <selected-head>`. The workflow
+   does not push it. Query existing PRs for that same head and base. An
+   unpushed selected head, a remote commit that differs, or an existing
+   matching PR is a terminal `BLOCKED` result.
 7. Construct the `gh pr create` command with `--head <selected-head>`,
    `--base <selected-base>`, `--title`, and `--body`. `--dry-run` and omitted
    mode print the command only. Do not call `gh pr create` in that mode.
 8. For `--execute`, show the final command and apply the
    [authority rule](../SKILL.md#authority). Call it only with that authority,
    using the caller's existing `gh` credentials, and report the returned URL.
-   Missing authority, an auth error, or a command failure is `FAIL`, not a
-   created PR.
+   Without that authority, create nothing, show the dry-run command, and ask.
+   An auth error or a command failure is `FAIL`, not a created PR.
 
 ## Command contract
 
