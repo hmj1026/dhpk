@@ -299,7 +299,11 @@ test('one current and one stale Cursor package give one diagnostic naming the st
     const env = setup(`cursor-package-${stale}`);
     writeCursorPackage(env, stale, { version: '0.0.1' });
     writeCursorPackage(env, current, { version: SOURCE_VERSION });
-    const drift = packageDrift(cursorStatus(env));
+    const cursor = cursorStatus(env);
+    const drift = packageDrift(cursor);
+    assert.ok(cursor.remediation.some(({ summary }) =>
+      summary.includes(stale) && summary.includes('docs/platform-installation.md#cursor-local-package-upgrade')
+    ), stale);
     assert.deepStrictEqual(drift.map((d) => d.packageName), [stale]);
   }
 });

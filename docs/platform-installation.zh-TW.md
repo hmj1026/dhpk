@@ -480,7 +480,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | --- | --- |
 | `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | `NEWER_THAN_SOURCE` 時請更新 dhpk 原始碼。其他情況請在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
 | `CACHE_DRIFT`（`cursor`） | `dhpk-install cursor update --reset --purge --yes --project-root <dir>`（或 `dhpk-install update --all --reset --purge --yes`），然後重跑 status |
-| `VERSION_DRIFT`（`cursor`，user scope） | dhpk 不會替換診斷指名的 user-level 套件（`dhpk-cursor` 或 `dhpk-agent`）。以 `bin/dhpk distribution build cursor-plugin`（`dhpk-cursor`）或 `bin/dhpk distribution build agent-plugin`（`dhpk-agent`）建置，或下載發行封存檔；替換 `~/.cursor/plugins/local/<name>` 目錄後重新載入 Cursor，再重跑 status。見[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix) |
+| `VERSION_DRIFT`（`cursor`，user scope） | dhpk 不會自動替換 `dhpk-cursor` 或 `dhpk-agent`。請依照[本機套件升級步驟](#cursor-local-package-upgrade)操作。 |
 | `VERSION_DRIFT`（其他 surface，以及 `cursor` project scope）、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `UNMET_SKILL_DEPENDENCY`（Cursor） | 指名的 Cursor 項目刻意不在預設 `common` 選取內。下次 Cursor install/update 加入每個列出的 `--skill <stable-id>` 即可選用並保留既有 overlay，然後重新執行 status |
@@ -1333,7 +1333,8 @@ Prerequisites：loader 支援 native manifest/components 的 Cursor desktop clie
 
 native projection 是 `dist/on-demand/dhpk-cursor/`，manifest 為
 `.cursor-plugin/plugin.json`。從 GitHub Release 下載 `dhpk-cursor-<version>.tar.gz`
-（解壓到 `dhpk-agent` 旁邊），或執行 `bin/dhpk distribution build cursor-plugin`。local 測試：
+（解壓到 `dhpk-agent` 旁邊），或執行 `bin/dhpk distribution build cursor-plugin`。
+首次安裝時，`cp -R` 的目標目錄必須尚未存在。若已存在，請依照[本機套件升級步驟](#cursor-local-package-upgrade)操作。
 
 ```bash
 mkdir -p ~/.cursor/plugins/local
@@ -1357,6 +1358,39 @@ package：請安裝 `dist/on-demand/dhpk-agent/` 作為專案唯一的 physical 
 Rollback 只移除或還原 `~/.cursor/plugins/local/dhpk-cursor` 與其
 Cursor-owned receipt，不可刪除 Codex、Claude、project-owned Cursor files 或
 portable `dhpk-agent` package。
+
+<a id="cursor-local-package-upgrade"></a>
+
+### 升級複製到本機的 Cursor 套件
+
+對 status 列出的每個過期副本各執行一次，將 `name` 設為 `dhpk-cursor` 或 `dhpk-agent`。
+尚未安裝的套件請依首次安裝步驟處理。符號連結只需重新建置，以下指令遇到連結會停止，不做變更。
+混合安裝時，只對副本執行以下指令。
+
+`dhpk-cursor` 請執行 `bin/dhpk distribution build cursor-plugin`，
+`dhpk-agent` 請執行 `bin/dhpk distribution build agent-plugin`。
+也可從 GitHub Release 下載對應的封存檔至 `dist/on-demand/`。將 `X.Y.Z` 改成封存檔的版本。
+
+```bash
+name=dhpk-cursor &&
+version=X.Y.Z &&
+plugins="$HOME/.cursor/plugins/local" &&
+backup="$HOME/.cursor/dhpk-backup/before-$version" &&
+tar -tzf "dist/on-demand/$name-$version.tar.gz" >/dev/null &&
+test -d "$plugins/$name" &&
+test ! -L "$plugins/$name" &&
+test ! -e "$backup/$name" &&
+mkdir -p "$backup" &&
+mv "$plugins/$name" "$backup/" &&
+tar -xzf "dist/on-demand/$name-$version.tar.gz" -C "$plugins"
+```
+
+任一步驟失敗就會停止。`mv` 之前，已安裝的套件保持不變。
+若最後一步失敗，請先還原再重試。還原時，若 `~/.cursor/plugins/local/<name>` 存在，
+先將它移到 `~/.cursor/plugins/local` 以外，再將
+`~/.cursor/dhpk-backup/before-<version>/<name>` 移回 `~/.cursor/plugins/local/`。
+
+升級或還原後，重新載入 Cursor，再執行 `bin/dhpk-install status --all`。
 
 ## Cursor project-local sync（Supported）
 

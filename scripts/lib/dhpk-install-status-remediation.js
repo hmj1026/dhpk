@@ -28,6 +28,7 @@ const BASIC_OPS_DOC = 'docs/basic-operations.md';
 // Documentation sections the entries point to. The dedicated test checks that
 // each one exists, so a renamed heading cannot leave a dead pointer.
 const DOC_SECTIONS = Object.freeze({
+  cursorUpgrade: { file: PLATFORM_DOC, anchor: 'cursor-local-package-upgrade' },
   status: { file: PLATFORM_DOC, anchor: 'dhpk-install-status' },
   map: { file: PLATFORM_DOC, anchor: 'dhpk-install-status-remediation' },
   duplicates: { file: PLATFORM_DOC, anchor: 'duplicate-discovery-diagnostics' },
@@ -82,7 +83,7 @@ function cursorPackageAction(packageName) {
   return `dhpk does not replace the user-level package \`${name}\`. `
     + `Build it with \`bin/dhpk distribution build ${buildSurface}\` or download the release archive, `
     + `replace the \`~/.cursor/plugins/local/${name}\` directory, then reload Cursor. `
-    + `See ${docRef(DOC_SECTIONS.matrix)}.`;
+    + `See ${docRef(DOC_SECTIONS.cursorUpgrade)}.`;
 }
 
 function inspect(summary, command = null) {
