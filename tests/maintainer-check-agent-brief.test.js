@@ -874,4 +874,90 @@ test('--help mentions the home-path check', () => {
   assert.match(result.stdout, /home directory path/);
 });
 
+test('a new default test file without tests/_lib/test-durations.json fails with exit 2', () => {
+  for (const testPath of ['tests/example.test.js', 'tests/sub/example.test.js']) {
+    const brief = makeBrief({
+      override: { 'Key interfaces': `\n- ~${testPath}~: new.` },
+    });
+    const messages = check(brief);
+    assert.strictEqual(messages.length, 1, messages.join('\n'));
+    assert.ok(messages[0].startsWith('Key interfaces, bullet 1:'), messages[0]);
+    assert.ok(messages[0].includes(testPath), messages[0]);
+    assert.ok(messages[0].includes('tests/_lib/test-durations.json'), messages[0]);
+    const result = cli(['--file', '-', '--root', ROOT], brief);
+    assert.strictEqual(result.code, 2, result.stderr);
+    assert.ok(result.stderr.includes(testPath), result.stderr);
+    assert.ok(result.stderr.includes('tests/_lib/test-durations.json'), result.stderr);
+  }
+});
+
+test('a new default test file with a tests/_lib/test-durations.json bullet passes', () => {
+  const brief = makeBrief({
+    override: {
+      'Key interfaces': '\n- ~scripts/maintainer/check-agent-brief.js~: target.\n- ~tests/example.test.js~: new.\n- ~tests/_lib/test-durations.json~: add duration entry.',
+    },
+  });
+  assert.deepStrictEqual(check(brief, REPO_ROOT), []);
+  const result = cli(['--file', '-', '--root', REPO_ROOT], brief);
+  assert.strictEqual(result.code, 0, result.stderr);
+});
+
+test('a bullet saying new for an existing test file needs no duration table path', () => {
+  const brief = makeBrief({
+    override: { 'Key interfaces': '\n- ~tests/maintainer-check-agent-brief.test.js~: new cases added.' },
+  });
+  assert.deepStrictEqual(check(brief, REPO_ROOT), []);
+  const result = cli(['--file', '-', '--root', REPO_ROOT], brief);
+  assert.strictEqual(result.code, 0, result.stderr);
+});
+
+test('new non-default test paths and non-test files need no duration table path', () => {
+  for (const filePath of ['tests/_lib/helper.test.js', 'tests/on-demand/bench.test.js', 'tests/helper.js', 'scripts/new-tool.js']) {
+    const brief = makeBrief({
+      override: { 'Key interfaces': `\n- ~${filePath}~: new.` },
+    });
+    assert.deepStrictEqual(check(brief), [], filePath);
+  }
+});
+
+test('an outside test path in a bullet marked new is not looked up on disk', () => {
+  const keys = fx('\n- ~../../tests/outside.test.js~: new.\n- ~/tmp/tests/outside.test.js~: new.');
+  const tested = [];
+  const original = fs.existsSync;
+  fs.existsSync = (target) => {
+    tested.push(String(target));
+    return original(target);
+  };
+  let messages;
+  try {
+    messages = check(makeBrief({ override: { 'Key interfaces': keys } }));
+  } finally {
+    fs.existsSync = original;
+  }
+  assert.deepStrictEqual(messages, []);
+  assert.ok(!tested.some((p) => p.includes('outside.test.js')), tested.join('\n'));
+});
+
+test('a correction naming a new default test file does not require tests/_lib/test-durations.json', () => {
+  for (const fieldName of ['Key interfaces', 'Key interfaces, added']) {
+    const text = fx(`${DISCLAIMER}
+
+## Agent Brief: correction
+
+${none}
+
+**${fieldName}:**
+- ~tests/example.test.js~: new.
+`);
+    assert.deepStrictEqual(check(text), [], fieldName);
+  }
+});
+
+test('--help describes the new test duration table rule', () => {
+  const result = cli(['--help']);
+  assert.strictEqual(result.code, 0);
+  assert.match(result.stdout, /tests\/_lib\/test-durations\.json/);
+  assert.match(result.stdout, /tests\/\*\*\/\*\.test\.js/);
+});
+
 run('maintainer-check-agent-brief');
