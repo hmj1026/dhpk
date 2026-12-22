@@ -678,19 +678,11 @@ function copyHooks(baseHooks, realProjectRoot, copyRoot, alias) {
   };
 }
 
-function executeProjectSync(runOptions, { request, projectRoot, planning, alias, inspectAlias, baseHooks }) {
-  const { planProjectSync, applyProjectSync } = require('./install-adapters/project-sync');
-  const directHooks = inspectAlias ? { ...baseHooks, claudeSkillsDirectoryAlias: alias } : baseHooks;
-  if (planning) return planProjectSync({ ...runOptions, plan: request.dryRun }, directHooks);
-  if (!request.dryRun) return applyProjectSync(runOptions, directHooks);
-  return withProjectCopy(projectRoot, (copyRoot) => applyProjectSync(
-    { ...runOptions, projectRoot: copyRoot },
-    copyHooks(baseHooks, projectRoot, copyRoot, inspectAlias ? alias : undefined),
-  ));
-}
-
 function projectSyncResult(request, host, selectionConfig) {
-  const { looksLikeProjectRoot, inspectClaudeSkillsDirectoryAlias } = require('./install-adapters/project-sync');
+  const {
+    planProjectSync, applyProjectSync, looksLikeProjectRoot,
+    inspectClaudeSkillsDirectoryAlias,
+  } = require('./install-adapters/project-sync');
   const boundary = require('./plan-boundary-envelope');
   const planning = request.action === 'plan';
   const blocked = (reasonCode, message, guidance) => {
@@ -723,13 +715,23 @@ function projectSyncResult(request, host, selectionConfig) {
     update: planning || request.action === 'update', migrate: request.migrate,
     uninstall: request.action === 'uninstall', plan: false, skillIds: request.skillIds || [], baseEnv: env,
   };
+  const baseHooks = selectionConfig.installerHooks || {};
+  const directHooks = inspectAlias ? { ...baseHooks, claudeSkillsDirectoryAlias: alias } : baseHooks;
   let outcome;
-  try {
-    outcome = executeProjectSync(runOptions, {
-      request, projectRoot, planning, alias, inspectAlias, baseHooks: selectionConfig.installerHooks || {},
-    });
-  } catch (copyErr) {
-    return blocked(copyErr.code || 'DRY_RUN_COPY_FAILED', copyErr.message);
+  if (planning) {
+    outcome = planProjectSync(runOptions, directHooks);
+  } else if (!request.dryRun) {
+    outcome = applyProjectSync(runOptions, directHooks);
+  } else {
+    try {
+      outcome = withProjectCopy(projectRoot, (copyRoot) => applyProjectSync(
+        { ...runOptions, projectRoot: copyRoot },
+        copyHooks(baseHooks, projectRoot, copyRoot, inspectAlias ? alias : undefined),
+      ));
+    } catch (copyErr) {
+      if (!copyErr || copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
+      return blocked(copyErr.code, copyErr.message);
+    }
   }
   return formatProjectSyncResult({ request, planning, alias, outcome, boundary });
 }
@@ -1278,9 +1280,10 @@ function previewProjectSyncReset(request, reinstallRequest, surface, selectionCo
       return { uninstall, install };
     });
   } catch (copyErr) {
+    if (!copyErr || copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
     return resetRow(base, {
       result: 'BLOCKED', oldVersion, newVersion: oldVersion,
-      reasonCode: copyErr.code || 'DRY_RUN_COPY_FAILED', reason: copyErr.message,
+      reasonCode: copyErr.code, reason: copyErr.message,
     });
   }
   if (previewRun.uninstall.result === 'BLOCKED' || previewRun.uninstall.result === 'UNAVAILABLE') {

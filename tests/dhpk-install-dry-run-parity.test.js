@@ -6,8 +6,10 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { parseRequest, execute } = require('../scripts/lib/dhpk-install-lifecycle');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {
-  ROOT, setup, runLifecycle, updateAll,
+  ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll,
 } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { PLUGIN_LIST_QUERY } = require('./_lib/dhpk-install-probe-stub');
@@ -378,6 +380,97 @@ if (process.env.DHPK_PARITY_SHARD) {
       assert.strictEqual(unavailable.reasonCodes[0], untrusted.reasonCodes[0]);
       assert.match(unavailable.diagnostics[0].message, /no-such-tmp|ENOENT/i);
     } finally {
+      fs.rmSync(env.root, { recursive: true, force: true });
+    }
+  });
+
+  test('dry-run in a project with a 0555 directory matches real run and cleans TMPDIR', () => {
+    const env = setup('readonly-dir');
+    const tmpDir = path.join(env.root, 'tmp');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    const ownDir = path.join(env.project, '.claude', 'skills', 'own');
+    try {
+      assert.strictEqual(runLifecycle(env, ['codex-sync', 'install', '--yes']).exitCode, 0);
+      fs.mkdirSync(ownDir, { recursive: true });
+      fs.writeFileSync(path.join(ownDir, 'SKILL.md'), '# own\n');
+      fs.chmodSync(ownDir, 0o555);
+
+      const dry = withTempRoot(tmpDir, () => runLifecycle(env, ['codex-sync', 'update', '--dry-run']));
+      assert.deepStrictEqual(fs.readdirSync(tmpDir), []);
+      const real = runLifecycle(env, ['codex-sync', 'update', '--yes']);
+      assert.strictEqual(dry.exitCode, real.exitCode, JSON.stringify(dry));
+      assert.strictEqual(dry.exitCode, 0, JSON.stringify(dry.diagnostics));
+      assert.deepStrictEqual(dry.reasonCodes, real.reasonCodes);
+    } finally {
+      try { fs.chmodSync(ownDir, 0o755); } catch (_) { /* ignore */ }
+      fs.rmSync(env.root, { recursive: true, force: true });
+    }
+  });
+
+  test('copy error hides temporary path and unexpected installer errors are rethrown', () => {
+    const env = setup('copy-error-rethrow');
+    const tmpDir = path.join(env.root, 'tmp');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    const ownDir = path.join(env.project, '.claude', 'skills', 'own');
+    const secret = path.join(ownDir, 'secret');
+    try {
+      assert.strictEqual(runLifecycle(env, ['codex-sync', 'install', '--yes']).exitCode, 0);
+      fs.mkdirSync(ownDir, { recursive: true });
+      fs.writeFileSync(secret, 'hidden\n');
+      fs.chmodSync(secret, 0o000);
+
+      const copyBlocked = withTempRoot(tmpDir, () => runLifecycle(env, ['codex-sync', 'update', '--dry-run']));
+      assert.strictEqual(copyBlocked.exitCode, 2);
+      assert.strictEqual(copyBlocked.verdict, 'BLOCKED');
+      assert.deepStrictEqual(copyBlocked.reasonCodes, ['DRY_RUN_COPY_FAILED']);
+      assert.ok(!copyBlocked.diagnostics[0].message.includes('dhpk dry-run-'), copyBlocked.diagnostics[0].message);
+      assert.deepStrictEqual(fs.readdirSync(tmpDir), []);
+
+      fs.chmodSync(secret, 0o644);
+      const { withProjectCopy } = require('../scripts/lib/project-sync-copy');
+      assert.throws(
+        () => withTempRoot(tmpDir, () => withProjectCopy(env.project, () => {
+          fs.chmodSync(tmpDir, 0o555);
+          return { ok: true };
+        })),
+        (err) => err && err.code === 'DRY_RUN_COPY_FAILED' && !err.message.includes('dhpk dry-run-'),
+      );
+      fs.chmodSync(tmpDir, 0o755);
+
+      const { SimulatedCrash } = require('../scripts/lib/projection-journal');
+      const runWithThrow = (args) => {
+        const request = parseRequest([...args, '--project-root', env.project, '--json']);
+        return execute(request, require('../manifests/distribution-inventory.json'), {
+          root: ROOT,
+          profiles: require('../manifests/install-profiles.json'),
+          moduleCatalog: require('../manifests/module-catalog.json'),
+          sourceVersion: SOURCE_VERSION,
+          env: {
+            ...process.env,
+            HOME: env.home,
+            CODEX_HOME: env.codexHome,
+            PATH: NODE_BASH_ONLY_PATH,
+            XDG_STATE_HOME: env.xdgState,
+            DHPK_NO_INSTALL_HISTORY: '1',
+          },
+          installerHooks: {
+            afterStep(step) {
+              if (step === 2) throw new SimulatedCrash(step);
+            },
+            rethrow: () => true,
+          },
+        });
+      };
+      for (const args of [
+        ['codex-sync', 'update', '--dry-run'],
+        ['codex-sync', 'update', '--reset', '--dry-run'],
+        ['codex-sync', 'update', '--yes'],
+      ]) {
+        assert.throws(() => runWithThrow(args), (err) => err instanceof SimulatedCrash, args.join(' '));
+      }
+    } finally {
+      try { fs.chmodSync(tmpDir, 0o755); } catch (_) { /* ignore */ }
+      try { fs.chmodSync(secret, 0o644); } catch (_) { /* ignore */ }
       fs.rmSync(env.root, { recursive: true, force: true });
     }
   });

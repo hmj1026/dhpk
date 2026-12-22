@@ -171,11 +171,34 @@ function projectCopyChanged(projectRoot, copyRoot) {
   ));
 }
 
+function mapCopyErrorMessage(message, projectRoot, copyRoot, box) {
+  const replacements = [];
+  if (copyRoot) replacements.push([shellWord(copyRoot), shellWord(projectRoot)], [copyRoot, projectRoot]);
+  if (box) replacements.push([shellWord(box), shellWord(projectRoot)], [box, projectRoot]);
+  return replacements.length > 0 ? mapStrings(message, replacements) : message;
+}
+
+function makeDirsWritable(target) {
+  const stat = lstatSafe(target);
+  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) return;
+  try {
+    fs.chmodSync(target, (stat.mode & 0o777) | 0o700);
+  } catch (_) { /* let rmSync report any remaining permission failure */ }
+  let entries;
+  try {
+    entries = fs.readdirSync(target);
+  } catch (_) {
+    return;
+  }
+  for (const name of entries) makeDirsWritable(path.join(target, name));
+}
+
 function withProjectCopy(projectRoot, fn) {
   const tmpBase = resolveSafeTmpBase(projectRoot);
   let box = null;
+  let copyRoot = null;
+  let fnSucceeded = false;
   try {
-    let copyRoot;
     try {
       box = fs.mkdtempSync(path.join(tmpBase, 'dhpk dry-run-'));
       fs.chmodSync(box, 0o700);
@@ -184,9 +207,9 @@ function withProjectCopy(projectRoot, fn) {
       fs.chmodSync(copyRoot, 0o700);
       copyProjectPaths(projectRoot, copyRoot);
     } catch (error) {
-      throw error && error.code === 'DRY_RUN_COPY_FAILED'
-        ? error
-        : copyError(`cannot create dry-run project copy: ${error.message}`);
+      if (error && error.code === 'DRY_RUN_COPY_FAILED') throw error;
+      const message = mapCopyErrorMessage(error.message, projectRoot, copyRoot, box);
+      throw copyError(`cannot create dry-run project copy: ${message}`);
     }
     const result = fn(copyRoot);
     const changed = projectCopyChanged(projectRoot, copyRoot);
@@ -194,9 +217,21 @@ function withProjectCopy(projectRoot, fn) {
       [shellWord(copyRoot), shellWord(projectRoot)],
       [copyRoot, projectRoot],
     ];
-    return { ...mapStrings(result, replacements), changed };
+    const mapped = mapStrings(result, replacements);
+    fnSucceeded = true;
+    return { ...mapped, changed };
   } finally {
-    if (box) fs.rmSync(box, { recursive: true, force: true });
+    if (box) {
+      try {
+        makeDirsWritable(box);
+        fs.rmSync(box, { recursive: true, force: true });
+      } catch (cleanupError) {
+        if (fnSucceeded) {
+          const message = mapCopyErrorMessage(cleanupError.message, projectRoot, copyRoot, box);
+          throw copyError(`cannot remove dry-run project copy: ${message}`);
+        }
+      }
+    }
   }
 }
 
