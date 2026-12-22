@@ -2000,7 +2000,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "4d250c6de4fc53ea8f2435493b0546afe9cbb917402141012f888f6aa7c3c38d"
+      "sha256": "b1139c55c137aaef183bc4ca33f2d58297bed2336e7303feb6ebaff24ab18c4e"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",

@@ -5,6 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { textListing, writeJson } = require('./_lib/claude-status-fixtures');
@@ -152,6 +153,41 @@ function syncRow(report) {
   assert.ok(row, JSON.stringify(report.rows));
   return row;
 }
+
+// #2396: a shared receipt records IDs for a Host binding that the Host cannot install.
+test('a recorded skill the Host surface cannot install does not block status or update --all', () => {
+  const env = setup('uninstallable-recorded');
+  const generated = spawnSync(process.execPath, [
+    path.join(ROOT, 'scripts', 'ci', 'gen-agents-skills.js'),
+    '--source-root', ROOT, '--project-root', env.project, '--profile', 'portable-core',
+    '--host', 'claude', '--host', 'codex', '--host', 'cursor', '--host', 'agy',
+  ], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome }, timeout: 120000 });
+  assert.strictEqual(generated.status, 0, `${generated.stdout}\n${generated.stderr}`);
+  const receipt = JSON.parse(fs.readFileSync(path.join(env.project, '.agents', '.dhpk-installed.json'), 'utf8'));
+  assert.ok((receipt.hostBindings || receipt.bindings).codex.selectedStableIds.includes('deploy-list'));
+
+  const surface = runLifecycle(env, ['status', '--all']).surfaces['codex-sync'];
+  assert.notStrictEqual(surface.state, 'BLOCKED', JSON.stringify(surface.diagnostics));
+  const row = syncRow(updateAll(env));
+  assert.notStrictEqual(row.result, 'BLOCKED', JSON.stringify(row));
+
+  const requested = runLifecycle(env, ['codex-sync', 'update', '--skill', 'deploy-list', '--dry-run']);
+  assert.strictEqual(requested.exitCode, 2, JSON.stringify(requested.diagnostics));
+});
+
+test('update --all keeps an installable recorded overlay beside an uninstallable one', () => {
+  const env = setup('kept-overlay');
+  installCodexSync(env);
+  const file = path.join(env.project, '.codex', '.dhpk-installed.json');
+  const { selectedStableIds } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.ok(selectedStableIds.includes('merge-prep'));
+  editCodexReceipt(env, { selectedStableIds: [...selectedStableIds, 'deploy-list'], plugin_version: '0.0.1' });
+
+  assert.strictEqual(syncRow(updateAll(env, { mode: '--yes' })).result, 'UPDATED');
+  const after = JSON.parse(fs.readFileSync(file, 'utf8')).selectedStableIds;
+  assert.ok(after.includes('merge-prep'), JSON.stringify(after));
+  assert.ok(!after.includes('deploy-list'), JSON.stringify(after));
+});
 
 test('update --all dry-run plans a pending project-sync update that --yes then applies', () => {
   const env = setup('pending-sync');

@@ -188,6 +188,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
   }).blockers;
   const blockers = [...projectionBlockers, ...evidence.blockers];
   const shouldPlan = blockers.length === 0 && (evidence.hasInstallEvidence || hasHostPath(projectRoot, hostDir));
+  const skillIds = installableOverlays({ recorded: evidence.skillIds, sourceRoot, host }).sort();
   const { plan } = shouldPlan ? planProjectSync({
     host,
     pluginRoot: sourceRoot,
@@ -195,7 +196,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
     mode: evidence.mode === 'copy' ? 'copy' : 'symlink',
     modeExplicit: Boolean(evidence.mode),
     update: true,
-    skillIds: evidence.skillIds,
+    skillIds,
     baseEnv: { ...env, PATH: '' },
   }) : { plan: null };
   const collisions = Array.isArray(plan?.collisions) ? plan.collisions : [];
@@ -211,7 +212,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
   }
   return {
     plan, collisions, blockers,
-    skillIds: installableOverlays({ recorded: evidence.skillIds, sourceRoot, host }).sort(),
+    skillIds,
     project: {
       installed: evidence.hasInstallEvidence || blockers.length > 0,
       installedVersion: evidence.installedVersion,
