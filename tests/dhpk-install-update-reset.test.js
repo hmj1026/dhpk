@@ -511,10 +511,12 @@ test('the reset and uninstall dry runs do not stop at a Host receipt that the re
   };
 
   const { fingerprint_algorithm: _omitted, ...unmarked } = JSON.parse(original);
-  for (const damaged of [JSON.stringify(unmarked), JSON.stringify({ ...JSON.parse(original), profileId: 'minimal' }), '{broken']) {
+  for (const damaged of [JSON.stringify(unmarked), '{broken']) {
     fs.writeFileSync(hostReceipt, damaged);
-    assert.deepStrictEqual(dryRuns(), ['PLANNED', 0], damaged.slice(0, 80));
+    assert.deepStrictEqual(dryRuns(), ['BLOCKED', 0], damaged.slice(0, 80));
   }
+  fs.writeFileSync(hostReceipt, JSON.stringify({ ...JSON.parse(original), profileId: 'minimal' }));
+  assert.deepStrictEqual(dryRuns(), ['PLANNED', 0], 'profileId minimal');
   fs.writeFileSync(hostReceipt, original);
   const shared = fs.readFileSync(sharedReceipt, 'utf8');
   fs.writeFileSync(sharedReceipt, '{broken');
@@ -554,6 +556,117 @@ test('update --reset dry-run reports BLOCKED when reinstall fails after uninstal
   assert.strictEqual(realReport.verdict, 'BLOCKED');
   assert.deepStrictEqual([realReport.rows[0].result, realReport.rows[0].reasonCode], ['BLOCKED', 'CODEX_NATIVE_PLUGIN_ENABLED']);
   assert.ok(realReport.rows[0].restoreCommand);
+});
+
+test('update --reset reports BLOCKED UNOWNED_COLLISION when receipt is deleted or a managed file is edited', () => {
+  const { shellWord } = require('../scripts/lib/project-sync-command');
+  for (const surface of ['codex-sync', 'cursor']) {
+    const env = setup(`reset-missing-receipt-${surface}`);
+    env.project = path.join(env.root, 'project dir');
+    fs.mkdirSync(path.join(env.project, '.git'), { recursive: true });
+    const hostDir = surface === 'codex-sync' ? '.codex' : '.cursor';
+    const installed = runCli([surface, 'install', '--mode', 'copy', '--project-root', env.project, '--yes', '--json'], env);
+    assert.strictEqual(installed.status, 0, installed.stdout);
+    const receiptFile = path.join(env.project, hostDir, '.dhpk-installed.json');
+    const firstAgent = Object.values(JSON.parse(fs.readFileSync(receiptFile, 'utf8')).managed_entries.agents)[0].destination;
+    const sampleFile = path.join(env.project, hostDir, firstAgent);
+    const sampleContent = fs.readFileSync(sampleFile, 'utf8');
+    fs.rmSync(receiptFile);
+
+    const beforeDry = snapshotTree(env.project);
+    const dry = runCli([surface, 'update', '--reset', '--dry-run', '--project-root', env.project, '--json'], env);
+    const dryReport = parseJson(dry, `reset missing receipt dry ${surface}`);
+    assert.strictEqual(snapshotTree(env.project), beforeDry);
+    assert.strictEqual(dry.status, 2, `${surface} dry status`);
+    assert.strictEqual(dryReport.verdict, 'BLOCKED');
+    assert.strictEqual(dryReport.restoreCommand, null);
+    assert.strictEqual(dryReport.mutation.performed, false);
+    assert.strictEqual(dryReport.rows[0].result, 'BLOCKED');
+    assert.strictEqual(dryReport.rows[0].reasonCode, 'UNOWNED_COLLISION');
+    assert.strictEqual(dryReport.rows[0].newVersion, SOURCE_VERSION);
+    assert.strictEqual(dryReport.rows[0].restoreCommand, undefined);
+    const expectedPlan = `dhpk-install ${surface} plan --project-root ${shellWord(env.project)}`;
+    assert.ok(dryReport.rows[0].reason.includes(expectedPlan), dryReport.rows[0].reason);
+
+    const real = runCli([surface, 'update', '--reset', '--yes', '--project-root', env.project, '--json'], env);
+    const realReport = parseJson(real, `reset missing receipt real ${surface}`);
+    assert.strictEqual(real.status, 2, `${surface} real status`);
+    assert.strictEqual(realReport.verdict, 'BLOCKED');
+    assert.strictEqual(realReport.restoreCommand, null);
+    assert.strictEqual(realReport.mutation.performed, true);
+    assert.strictEqual(realReport.rows[0].result, 'BLOCKED');
+    assert.strictEqual(realReport.rows[0].reasonCode, 'UNOWNED_COLLISION');
+    assert.strictEqual(realReport.rows[0].newVersion, SOURCE_VERSION);
+    assert.strictEqual(realReport.rows[0].restoreCommand, undefined);
+    assert.ok(realReport.rows[0].reason.includes(expectedPlan), realReport.rows[0].reason);
+    assert.strictEqual(fs.readFileSync(sampleFile, 'utf8'), sampleContent);
+  }
+
+  const env = setup('reset-edited-file');
+  const installed = runCli(['codex-sync', 'install', '--mode', 'copy', '--project-root', env.project, '--yes', '--json'], env);
+  assert.strictEqual(installed.status, 0, installed.stdout);
+  const receipt = JSON.parse(fs.readFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'utf8'));
+  const entries = Object.values(receipt.managed_entries.agents);
+  const editedPath = path.join(env.project, '.codex', entries[0].destination);
+  const untouchedOther = path.join(env.project, '.codex', entries[1].destination);
+  fs.writeFileSync(editedPath, 'local edit\n');
+  fs.rmSync(untouchedOther);
+
+  const dry = runCli(['codex-sync', 'update', '--reset', '--dry-run', '--project-root', env.project, '--json'], env);
+  const dryReport = parseJson(dry, 'reset edited file dry');
+  assert.strictEqual(dry.status, 2);
+  assert.deepStrictEqual([dryReport.rows[0].result, dryReport.rows[0].reasonCode], ['BLOCKED', 'UNOWNED_COLLISION']);
+  assert.match(dryReport.rows[0].reason, /^1 unowned entry/);
+  assert.strictEqual(fs.existsSync(untouchedOther), false);
+
+  const real = runCli(['codex-sync', 'update', '--reset', '--yes', '--project-root', env.project, '--json'], env);
+  const realReport = parseJson(real, 'reset edited file real');
+  assert.strictEqual(real.status, 2);
+  assert.strictEqual(realReport.verdict, 'BLOCKED');
+  assert.strictEqual(realReport.mutation.performed, true);
+  assert.strictEqual(realReport.rows[0].result, 'BLOCKED');
+  assert.strictEqual(realReport.rows[0].reasonCode, 'UNOWNED_COLLISION');
+  assert.strictEqual(realReport.rows[0].newVersion, SOURCE_VERSION);
+  assert.strictEqual(realReport.rows[0].restoreCommand, undefined);
+  assert.strictEqual(fs.readFileSync(editedPath, 'utf8'), 'local edit\n');
+  assert.strictEqual(fs.existsSync(untouchedOther), true, 'other managed entries must be reinstalled');
+});
+
+test('update --reset dry-run inspects Claude skills directory alias on the real project root', () => {
+  const env = setup('reset-alias-f5');
+  const installed = runCli(['codex-sync', 'install', '--mode', 'copy', '--project-root', env.project, '--yes', '--json'], env);
+  assert.strictEqual(installed.status, 0, installed.stdout);
+  fs.mkdirSync(path.join(env.project, '.claude'), { recursive: true });
+  fs.symlinkSync(path.join('..', '.agents', 'skills'), path.join(env.project, '.claude', 'skills'));
+  writeJson(path.join(env.project, '.claude', 'settings.json'), { enabledPlugins: { 'dhpk@dhpk': true } });
+  writeJson(path.join(env.home, '.claude', 'plugins', 'installed_plugins.json'), {
+    version: 2,
+    plugins: { 'dhpk@dhpk': [{ scope: 'project', projectPath: env.project, installPath: path.join(env.home, 'cache'), version: SOURCE_VERSION }] },
+  });
+  writeStub(env.binDir, 'codex', [
+    '#!/bin/sh',
+    'if [ "$1" = "plugin" ] && [ "$2" = "list" ]; then',
+    `  printf '{"installed":[{"pluginId":"dhpk@dhpk","enabled":true,"version":"${SOURCE_VERSION}"}]}\\n'`,
+    '  exit 0',
+    'fi',
+    'exit 0',
+    '',
+  ].join('\n'));
+  const before = snapshotTree(env.project);
+
+  const dry = runCli(['codex-sync', 'update', '--reset', '--dry-run', '--project-root', env.project, '--json'], env);
+  const dryReport = parseJson(dry, 'reset alias dry');
+  assert.strictEqual(snapshotTree(env.project), before);
+  const real = runCli(['codex-sync', 'update', '--reset', '--yes', '--project-root', env.project, '--json'], env);
+  const realReport = parseJson(real, 'reset alias real');
+
+  assert.strictEqual(dry.status, 2);
+  assert.strictEqual(real.status, 2);
+  assert.deepStrictEqual(
+    [dryReport.rows[0].result, dryReport.rows[0].reasonCode],
+    [realReport.rows[0].result, realReport.rows[0].reasonCode],
+  );
+  assert.strictEqual(dryReport.rows[0].reasonCode, 'CLAUDE_SKILLS_DIRECTORY_ALIAS');
 });
 
 run('dhpk-install-update-reset');

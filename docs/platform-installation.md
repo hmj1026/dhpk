@@ -357,7 +357,10 @@ and prints the restore command from the existing `rollback` action. For
 install mode; `--mode` replaces the mode. For those surfaces, the `--dry-run`
 (or missing `--yes`) preview runs both uninstall and install on one temporary
 copy of the project sync directories, so it reports `BLOCKED` whenever either
-step would block in the real run.
+step would block in the real run. If the reinstall leaves unowned entries
+unchanged (`skipped_collision` > 0), the row reports `BLOCKED` with
+`UNOWNED_COLLISION` and names `dhpk-install <surface> plan --project-root <dir>`
+with no rollback command because the remaining entries were reinstalled.
 
 `--purge` is the opt-in for the Cursor marketplace cache
 (`~/.cursor/plugins/cache/dhpk/`). `dhpk-install <surface|--all> update --reset --purge --yes`

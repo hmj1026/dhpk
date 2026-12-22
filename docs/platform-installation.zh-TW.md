@@ -312,7 +312,7 @@ surface 的最新版並移除過期的 dhpk-owned cache 目錄。未加 `--yes` 
 之外的路徑一律保留或拒絕。Claude plugin cache 由所有專案共用；其他安裝仍在使用的版本
 會保留並列在 `kept`。若 Claude plugin registry 無效，則不移除任何 Claude cache。`codex-sync` 與 `cursor` 重新安裝時會保留已記錄的安裝模式與
 加裝的 skill，指定 `--mode` 時只改用該模式；預覽（`--dry-run` 或未加 `--yes`）會在同一份
-專案同步目錄的暫存副本上依序執行解除安裝與重新安裝，只要任一步在實際執行會失敗，預覽就會回報 `BLOCKED`。
+專案同步目錄的暫存副本上依序執行解除安裝與重新安裝，只要任一步在實際執行會失敗，預覽就會回報 `BLOCKED`。若重新安裝因既有未受管檔案衝突而保留部分項目未覆寫，該列會回報 `BLOCKED` 與 `UNOWNED_COLLISION` 並提示執行 `dhpk-install <surface> plan --project-root <dir>`（因其他項目已重裝完成，不附帶 rollback 指令）。
 
 `--purge` 為 Cursor marketplace cache（`~/.cursor/plugins/cache/dhpk/`）的 opt-in 旗標：
 `dhpk-install <surface|--all> update --reset --purge --yes` 會一併清除該 cache 下非目標

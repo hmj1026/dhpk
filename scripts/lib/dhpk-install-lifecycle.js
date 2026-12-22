@@ -707,15 +707,16 @@ function projectSyncResult(request, host, selectionConfig) {
   const { root, error } = resolveSourceRoot(request, selectionConfig);
   if (error) return blocked('INVALID_SOURCE', error, 'Provide an existing dhpk source checkout for this surface.');
   const env = selectionConfig.env || process.env;
+  const baseHooks = selectionConfig.installerHooks || {};
   const inspectAlias = host === 'codex' && ['plan', 'install', 'update'].includes(request.action);
-  const alias = inspectAlias ? inspectClaudeSkillsDirectoryAlias({ projectRoot, env, root }) : null;
+  const aliasProjectRoot = baseHooks.realProjectRoot || projectRoot;
+  const alias = inspectAlias ? inspectClaudeSkillsDirectoryAlias({ projectRoot: aliasProjectRoot, env, root }) : null;
   const runOptions = {
     host, pluginRoot: root, projectRoot,
     mode: request.mode === 'copy' ? 'copy' : 'symlink', modeExplicit: request.mode !== 'auto',
     update: planning || request.action === 'update', migrate: request.migrate,
     uninstall: request.action === 'uninstall', plan: false, skillIds: request.skillIds || [], baseEnv: env,
   };
-  const baseHooks = selectionConfig.installerHooks || {};
   const directHooks = inspectAlias ? { ...baseHooks, claudeSkillsDirectoryAlias: alias } : baseHooks;
   let outcome;
   if (planning) {
@@ -1174,7 +1175,7 @@ function projectSyncResetOutcome(outcome, fallbackCode, fallbackReason, successR
       reason: (outcome.diagnostics && outcome.diagnostics[0] && outcome.diagnostics[0].message) || fallbackReason,
     };
   }
-  return { result: successResult, reasonCode: null, reason: null };
+  return { result: successResult, reasonCode: null, reason: null, counts: outcome.counts || null };
 }
 
 function uninstallSurfaceForReset(request, surface, selectionConfig, env) {
@@ -1262,11 +1263,70 @@ function resetRow(base, overrides) {
   };
 }
 
+function resetCollisionReason(surface, projectRoot, skipped) {
+  const { shellWord } = require('./project-sync-command');
+  const entryWord = skipped === 1 ? 'entry was' : 'entries were';
+  const planCommand = `dhpk-install ${surface} plan --project-root ${shellWord(projectRoot)}`;
+  return `${skipped} unowned ${entryWord} left unchanged; run \`${planCommand}\` to list them with their adopt commands`;
+}
+
+function finishResetRow({
+  base, request, surface, oldVersion, targetVersion,
+  uninstall, install, removed = [], wouldRemove = [], refused = base.refused, preview = false,
+}) {
+  if (uninstall && (uninstall.result === 'BLOCKED' || uninstall.result === 'UNAVAILABLE')) {
+    return resetRow(base, {
+      result: uninstall.result,
+      oldVersion,
+      newVersion: oldVersion,
+      wouldRemove,
+      reasonCode: uninstall.reasonCode,
+      reason: uninstall.reason,
+    });
+  }
+  if (install && (install.result === 'BLOCKED' || install.result === 'UNAVAILABLE')) {
+    return resetRow(base, {
+      result: 'BLOCKED',
+      oldVersion,
+      newVersion: null,
+      removed,
+      wouldRemove,
+      refused,
+      reasonCode: install.reasonCode || 'REINSTALL_FAILED',
+      reason: install.reason,
+      restoreCommand: restoreCommand(surface, request),
+    });
+  }
+  const skipped = install && install.counts ? Number(install.counts.skipped_collision || 0) : 0;
+  if (skipped > 0) {
+    const projectRoot = path.resolve(request.projectRoot || process.cwd());
+    return resetRow(base, {
+      result: 'BLOCKED',
+      oldVersion,
+      newVersion: targetVersion,
+      removed,
+      wouldRemove,
+      refused,
+      reasonCode: 'UNOWNED_COLLISION',
+      reason: resetCollisionReason(surface, projectRoot, skipped),
+    });
+  }
+  return resetRow(base, {
+    result: preview ? 'PLANNED' : 'RESET',
+    oldVersion,
+    newVersion: targetVersion,
+    removed,
+    wouldRemove,
+    refused,
+  });
+}
+
 function previewProjectSyncReset(request, reinstallRequest, surface, selectionConfig, env, { base, oldVersion, targetVersion, wouldRemove }) {
   if (!request.projectRoot) {
-    return resetRow(base, {
-      result: 'BLOCKED', oldVersion, newVersion: oldVersion,
-      reasonCode: 'PROJECT_ROOT_REQUIRED', reason: `${surface} reset requires --project-root <dir>`,
+    return finishResetRow({
+      base, request, surface, oldVersion, targetVersion, wouldRemove, preview: true,
+      uninstall: { result: 'BLOCKED', reasonCode: 'PROJECT_ROOT_REQUIRED', reason: `${surface} reset requires --project-root <dir>` },
+      install: null,
     });
   }
   const realProject = path.resolve(request.projectRoot);
@@ -1284,23 +1344,16 @@ function previewProjectSyncReset(request, reinstallRequest, surface, selectionCo
     });
   } catch (copyErr) {
     if (!copyErr || copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
-    return resetRow(base, {
-      result: 'BLOCKED', oldVersion, newVersion: oldVersion,
-      reasonCode: copyErr.code, reason: copyErr.message,
+    return finishResetRow({
+      base, request, surface, oldVersion, targetVersion, wouldRemove, preview: true,
+      uninstall: { result: 'BLOCKED', reasonCode: copyErr.code, reason: copyErr.message },
+      install: null,
     });
   }
-  if (previewRun.uninstall.result === 'BLOCKED' || previewRun.uninstall.result === 'UNAVAILABLE') {
-    return resetRow(base, { ...previewRun.uninstall, oldVersion, newVersion: oldVersion });
-  }
-  if (previewRun.install.result === 'BLOCKED' || previewRun.install.result === 'UNAVAILABLE') {
-    return resetRow(base, {
-      result: 'BLOCKED', oldVersion, newVersion: null, wouldRemove,
-      reasonCode: previewRun.install.reasonCode || 'REINSTALL_FAILED',
-      reason: previewRun.install.reason,
-      restoreCommand: restoreCommand(surface, request),
-    });
-  }
-  return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
+  return finishResetRow({
+    base, request, surface, oldVersion, targetVersion, wouldRemove, preview: true,
+    uninstall: previewRun.uninstall, install: previewRun.install,
+  });
 }
 
 function resetSurface(request, surface, surfaceReport, selectionConfig, env, targetVersion) {
@@ -1342,16 +1395,13 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
       base, oldVersion, targetVersion, wouldRemove,
     });
   }
+  let uninstalled = null;
   if (reinstall) {
-    const uninstalled = uninstallSurfaceForReset(request, surface, selectionConfig, env);
+    uninstalled = uninstallSurfaceForReset(request, surface, selectionConfig, env);
     if (uninstalled.result === 'BLOCKED' || uninstalled.result === 'UNAVAILABLE') {
-      return resetRow(base, {
-        result: uninstalled.result,
-        oldVersion,
-        newVersion: oldVersion,
-        wouldRemove,
-        reasonCode: uninstalled.reasonCode,
-        reason: uninstalled.reason,
+      return finishResetRow({
+        base, request, surface, oldVersion, targetVersion, wouldRemove,
+        uninstall: uninstalled, install: null,
       });
     }
   }
@@ -1370,26 +1420,10 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   } else if (!installed && hasCache && surface === 'claude') {
     installedOutcome = installSurfaceForReset(request, surface, selectionConfig, env);
   }
-  if (installedOutcome.result === 'BLOCKED' || installedOutcome.result === 'UNAVAILABLE') {
-    return resetRow(base, {
-      result: 'BLOCKED',
-      oldVersion,
-      newVersion: null,
-      removed,
-      wouldRemove: removed,
-      refused,
-      reasonCode: installedOutcome.reasonCode || 'REINSTALL_FAILED',
-      reason: installedOutcome.reason,
-      restoreCommand: restoreCommand(surface, request),
-    });
-  }
-  return resetRow(base, {
-    result: 'RESET',
-    oldVersion,
-    newVersion: targetVersion,
-    removed,
-    wouldRemove: removed,
-    refused,
+  return finishResetRow({
+    base, request, surface, oldVersion, targetVersion,
+    uninstall: uninstalled, install: installedOutcome,
+    removed, wouldRemove: removed, refused,
   });
 }
 
@@ -1456,7 +1490,12 @@ function resetResult(request, inventory, selectionConfig = {}) {
     status: after,
     lifecycle: { verdict },
     verdict,
-    mutation: { performed: !preview && removed.length + rows.filter((row) => row.result === 'RESET').length > 0 },
+    mutation: {
+      performed: !preview && (
+        removed.length > 0
+        || rows.some((row) => row.result === 'RESET' || (row.result === 'BLOCKED' && row.reasonCode === 'UNOWNED_COLLISION'))
+      ),
+    },
     exitCode,
     reasonCodes: [...new Set(rows.map((row) => row.reasonCode).filter(Boolean))],
   };
