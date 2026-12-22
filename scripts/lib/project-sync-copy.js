@@ -31,16 +31,11 @@ function entryStat(target) {
   return stat.isFile() || stat.isDirectory() || stat.isSymbolicLink() ? stat : null;
 }
 
-// A project that does not exist yet has nothing to copy; a file is no project.
+// The copy root is always a physical directory, so the installer cannot see
+// that the project root is a link, a file or missing, which it refuses.
 function realProjectPath(projectRoot) {
-  try {
-    const real = fs.realpathSync(projectRoot);
-    if (!fs.statSync(real).isDirectory()) throw new Error(`project root '${projectRoot}' is not a directory`);
-    return real;
-  } catch (error) {
-    if (error.code === 'ENOENT') return path.resolve(projectRoot);
-    throw error;
-  }
+  if (!fs.lstatSync(projectRoot).isDirectory()) throw new Error(`project root '${projectRoot}' is not a physical directory`);
+  return fs.realpathSync(projectRoot);
 }
 
 function tmpBaseOutside(projectRoot) {

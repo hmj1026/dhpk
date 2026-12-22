@@ -454,17 +454,29 @@ if (process.env.DHPK_PARITY_SHARD) {
     }
   });
 
-  test('a project root that is not a directory is BLOCKED in the dry run as in the real run', () => {
-    const env = setup('file-root');
+  test('a project root that is not a physical directory is BLOCKED in the dry run as in the real run', () => {
+    const env = setup('root-kind');
     const file = path.join(env.root, 'some-file');
+    const link = path.join(env.root, 'link');
+    const dangling = path.join(env.root, 'dangling');
+    const missing = path.join(env.root, 'missing');
     fs.writeFileSync(file, 'keep\n');
+    fs.symlinkSync(env.project, link);
+    fs.symlinkSync(missing, dangling);
+    const install = ['install'];
+    const reset = ['update', '--reset'];
+    const cases = [file, path.join(file, 'below'), missing, dangling, link].map((project) => [project, install]);
     try {
-      for (const project of [file, path.join(file, 'below')]) {
-        const at = { ...env, project };
-        const dry = runLifecycle(at, ['codex-sync', 'install', '--yes', '--dry-run']);
-        const real = runLifecycle(at, ['codex-sync', 'install', '--yes']);
-        assert.deepStrictEqual([dry.exitCode, dry.verdict], [real.exitCode, real.verdict], project);
-        assert.deepStrictEqual([dry.exitCode, dry.verdict], [2, 'BLOCKED'], project);
+      for (const surface of ['codex-sync', 'cursor']) {
+        assert.strictEqual(runLifecycle(env, [surface, 'install', '--mode', 'copy', '--yes']).exitCode, 0);
+        for (const [project, action] of [...cases, [link, ['update']], [link, ['uninstall']], [link, reset]]) {
+          const at = { ...env, project };
+          const label = `${surface} ${action.join(' ')} ${path.relative(env.root, project)}`;
+          const dry = runLifecycle(at, [surface, ...action, '--yes', '--dry-run']);
+          const real = runLifecycle(at, [surface, ...action, '--yes']);
+          assert.deepStrictEqual([dry.exitCode, dry.verdict], [2, 'BLOCKED'], `dry ${label}`);
+          assert.deepStrictEqual([real.exitCode, real.verdict], [2, 'BLOCKED'], `real ${label}`);
+        }
       }
       assert.strictEqual(fs.readFileSync(file, 'utf8'), 'keep\n');
     } finally {
