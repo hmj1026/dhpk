@@ -1079,7 +1079,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_policy.py",
-      "sha256": "1d9aacd697b34aed98ca973ebe9277020b7dfb1ac425344ef5b40fcd0f85a14d"
+      "sha256": "eeebf0c1cd521bdcc85167a6d83bb5cf96af6e1d79ecc53be7014f3b1741bdb6"
     },
     {
       "destination": "scripts/hooks/_lib/credential_scan.py",
@@ -1091,7 +1091,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_verdict.py",
-      "sha256": "07fe7f2602afc5b272e22bb8bf8938acaa32ded06b3a719226328a80305854a4"
+      "sha256": "c608953df72f90c6c6d140e88c745ae498db62c267c6992a894d796fdb63e8a9"
     },
     {
       "destination": "scripts/hooks/_lib/load-project-config.sh",

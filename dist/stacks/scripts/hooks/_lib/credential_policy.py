@@ -12,7 +12,7 @@ import re
 import stat
 import sys
 
-from credential_shell import ASSIGNMENT, EXEC_SHELLS, RESERVED_WORDS, Token, lex, xargs_command
+from credential_shell import ASSIGNMENT, CHAR, EXEC_SHELLS, RESERVED_WORDS, Token, _Cursor, _Nesting, _backtick_end, _paren_end, lex, xargs_command
 from credential_expand import expand_variants, function_names
 from credential_code import RELOCATING_WRAPPERS, WRAPPERS, cluster_takes_next, code_strings, command_head, expand_aliases, option_keeps_directory
 from credential_options import ADAPTERS, INERT_HEADS, READERS, WEAK_READERS, ReadPlan, exclusion_syntax
@@ -983,6 +983,45 @@ def distrust_shadowed(tokens, shadowed):
     return result
 
 
+def _has_heredoc(command):
+    """True when `command` contains a here-document operator (`<<` or `<<-`, not `<<<`)."""
+    pending = [command]
+    while pending:
+        text = pending.pop()
+        if '<<' not in text:
+            continue
+        cursor = _Cursor(text, comments='line')
+        nesting = _Nesting()
+        while not cursor.at_end():
+            position = cursor.i
+            kind, ch = cursor.next()
+            if kind == CHAR and ch == '$' and cursor.quote != "'" and text.startswith('(', cursor.i) and not text.startswith('((', cursor.i):
+                try:
+                    end = _paren_end(text, cursor.i + 1)
+                except ValueError:
+                    pending.append(text[cursor.i + 1:])
+                    break
+                pending.append(text[cursor.i + 1:end - 1])
+                cursor.seek(end)
+                continue
+            if kind == CHAR and ch == '`' and cursor.quote != "'":
+                try:
+                    end = _backtick_end(text, cursor.i, False)
+                except ValueError:
+                    pending.append(text[cursor.i:])
+                    break
+                pending.append(text[cursor.i:end])
+                cursor.seek(end + 1)
+                continue
+            if kind == CHAR and cursor.quote is None:
+                nesting.feed(text, position, ch)
+            if kind == CHAR and cursor.quote is None and text.startswith('<<', position) and not nesting.inside():
+                if not text.startswith('<<<', position):
+                    return True
+                cursor.seek(position + 3)
+    return False
+
+
 def analyze(command, patterns, cwd, remote=False, nested=False, executed=False, shadowed=frozenset()):
     """Return the Credential Verdict for one agent command."""
     try:
@@ -990,7 +1029,8 @@ def analyze(command, patterns, cwd, remote=False, nested=False, executed=False, 
         lexed = lex(command, executed)
     except ValueError as error:
         # scanner 以固定字串拒絕有歧義的 shell 語法；這是語法不支援，不是檢查失敗。
-        return verdict.unsupported(None, 'shell syntax: %s' % error)
+        found = verdict.unsupported(None, 'shell syntax: %s' % error)
+        return verdict.with_heredoc_hint(found) if _has_heredoc(command) else found
     disclose_glob = not nested and not any(
         token.dynamic or token.substitution or token.parts or token.unresolved
         for token in lexed.tokens if not token.operator
@@ -1020,7 +1060,7 @@ def analyze(command, patterns, cwd, remote=False, nested=False, executed=False, 
     for body in lexed.executed_bodies:
         found = analyze(body, patterns, cwd, remote, True, True, shadowed)
         if not found.allowed:
-            return found
+            return verdict.with_heredoc_hint(found) if _has_heredoc(command) else found
     if not nested and safe_extraction(tokens, remote):
         return verdict.allow()
     # 任何一段（例如先前的 `export GIT_DIR=…`）設定了搬移 repository 的 GIT_* 變數，

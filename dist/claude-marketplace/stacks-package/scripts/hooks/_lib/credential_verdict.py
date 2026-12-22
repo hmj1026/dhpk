@@ -31,6 +31,7 @@ TRANSFORMED_COMMAND = 'command word %s built from a visible value the guard cann
 TRANSFORMED_COMMAND_RECOVERY = 'write the command name literally, or assign the whole command line to a variable without transforming it.'
 OPAQUE_EXPANSION = 'write the file name as one literal word, or assign the variable earlier in the same command so its value is visible.'
 TARGET_SEARCH = '%s; %s.' % (LITERAL_TARGETS, DIRECTORY_SEARCH)
+HEREDOC_DATA_HINT = 'if this text is here-document data, write the file in a separate command from the one that runs python, node or a shell.'
 
 
 @dataclass(frozen=True)
@@ -143,6 +144,14 @@ def unsupported(syntax, detail='', recovery=None):
     if syntax:
         parts.append('for a recursive search, ' + _exclusion_clause(syntax))
     return Verdict(UNSUPPORTED, detail, '; '.join(parts) + '.')
+
+
+def with_heredoc_hint(found):
+    """Append the here-document separation hint to an unsupported-syntax verdict."""
+    if found.kind != UNSUPPORTED or HEREDOC_DATA_HINT in found.hint:
+        return found
+    hint = '%s %s' % (found.hint, HEREDOC_DATA_HINT) if found.hint else HEREDOC_DATA_HINT
+    return Verdict(found.kind, found.detail, hint, found.glob_target, found.glob_cwd)
 
 
 def ambiguous(detail='', recovery=None, glob_target=None, glob_cwd=None):
