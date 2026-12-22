@@ -174,8 +174,7 @@ function projectionRemediation(code, paths, missingLedger) {
   if (missingLedger) {
     const { surface, projectRoot, mode, skillIds, directories } = missingLedger;
     const command = projectSyncCommand({
-      surface, projectRoot, action: 'update', migrate: true, yes: true, skillIds,
-      mode: ['copy', 'symlink'].includes(mode) ? mode : 'recorded',
+      surface, projectRoot, action: 'update', migrate: true, yes: true, skillIds, mode,
     });
     return [remediation('update', `Move ${directories.join(' and ')} outside the project, then rebuild the shared ledger`, { command })];
   }

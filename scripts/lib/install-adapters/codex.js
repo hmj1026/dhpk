@@ -216,6 +216,7 @@ function createInstaller(env, io = {}) {
     receiptRoot: io.realProjectRoot || PROJECT_ROOT,
     DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT,
     requestedMode: MODE_EXPLICIT ? MODE : null,
+    requestedSkillIds: REQUESTED_SKILL_IDS,
     declaredProjectionHostKey, getMode: () => MODE, lexists, projectRelative, readManifestDocument,
     setOutcomeBoundary: (value) => { outcomeBoundary = value; }, sharedProjectionHost, sharedProjectionRelocatable,
   });
@@ -3255,6 +3256,11 @@ function createInstaller(env, io = {}) {
       // A receipt naming an unknown fingerprint algorithm blocks before the
       // lock file is created or any recovery runs.
       try {
+        const root = fs.lstatSync(PROJECT_ROOT);
+        if (!root.isDirectory()) {
+          printErr('[install-codex-skills] ERROR: uninstall requires a physical project directory');
+          exit(2, root.isSymbolicLink() ? 'UNSAFE_PATH' : 'ENOTDIR');
+        }
         ensureCodexRootSafe();
         readReceipt(true);
         checkTransactionJournalMarkers();

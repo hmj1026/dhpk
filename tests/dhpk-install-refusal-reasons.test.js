@@ -75,6 +75,19 @@ function check(template, surface, state, action) {
 
 for (const surface of ['codex-sync', 'cursor']) {
   const template = setup(surface);
+  for (const kind of ['missing', 'link', 'file']) {
+    test(`${surface} uninstall refuses a ${kind} project root`, () => {
+      const env = setup('root');
+      const project = path.join(env.root, kind);
+      if (kind === 'link') fs.symlinkSync(env.project, project, 'dir');
+      if (kind === 'file') fs.writeFileSync(project, 'file');
+      const before = snapshotTree(env.root);
+      const result = runLifecycle({ ...env, project }, [surface, 'uninstall', '--yes']);
+      assert.strictEqual(result.exitCode, 2);
+      assert.strictEqual(result.remediation.length, 1);
+      assert.strictEqual(snapshotTree(env.root), before);
+    });
+  }
   test(`${surface} empty uninstall`, () => {
     const before = snapshotTree(template.project);
     const result = runLifecycle(template, [surface, 'uninstall', '--yes']);
@@ -91,6 +104,9 @@ for (const surface of ['codex-sync', 'cursor']) {
     const install = runLifecycle(env, [surface, 'install', '--mode', 'copy', '--skill', 'merge-prep', '--yes']);
     assert.strictEqual(install.exitCode, 0);
     remove(path.join(env.project, ledger));
+    const update = runLifecycle(env, [surface, 'update', '--migrate', '--mode', 'symlink', '--skill', 'code-simplify', '--yes']);
+    assert.strictEqual(update.reasonCodes[0], 'SHARED_LEDGER_MISSING');
+    assert.match(update.remediation[0].command, /--mode symlink --skill code-simplify --skill merge-prep /);
     const result = runLifecycle(env, [surface, 'update', '--reset', '--yes']);
     assert.strictEqual(result.reasonCodes[0], 'SHARED_LEDGER_MISSING');
     assert.ok(result.remediation[0].command.includes('--skill merge-prep'));

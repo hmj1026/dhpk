@@ -976,7 +976,7 @@ function createInstallerReconciliation({
 
 function createInstallerRemediation({
   DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT, receiptRoot = PROJECT_ROOT,
-  declaredProjectionHostKey, getMode, lexists, projectRelative, readManifestDocument, requestedMode,
+  declaredProjectionHostKey, getMode, lexists, projectRelative, readManifestDocument, requestedMode, requestedSkillIds,
   setOutcomeBoundary, sharedProjectionHost, sharedProjectionRelocatable,
 }) {
   const PROJECT_ARG = `--project-root ${planBoundary.shellWord(PROJECT_ROOT)}`;
@@ -1037,11 +1037,18 @@ function createInstallerRemediation({
     const missing = (code === 'LEGACY_UNBOUND'
       || (code === 'GENERATED_PATH_COLLISION' && lexists(path.join(receiptRoot, DEST_REL, '.dhpk-installed.json'))))
       && !lexists(path.join(receiptRoot, '.agents/.dhpk-installed.json'));
+    const recorded = missing && recordedSelection(receiptRoot);
     const boundary = planBoundary.managedContentBoundary(error, missing ? {
       surface: declaredProjectionHostKey(),
       projectRoot: receiptRoot,
       directories: ['.agents/skills', '.cursor/skills'].filter((dir) => lexists(path.join(receiptRoot, dir))),
-      ...recordedSelection(receiptRoot),
+      mode: printedMode(recorded),
+      skillIds: retainedSkillIds({
+        requested: requestedSkillIds,
+        recorded: recorded.skillIds,
+        sourceRoot: PLUGIN_ROOT,
+        host: sharedProjectionHost(),
+      }),
     } : null);
     if (boundary) setOutcomeBoundary(boundary);
   };
