@@ -525,4 +525,35 @@ test('the reset and uninstall dry runs do not stop at a Host receipt that the re
   assert.strictEqual(projectSyncReset(env, '--yes').report.rows[0].result, 'RESET');
 });
 
+test('update --reset dry-run reports BLOCKED when reinstall fails after uninstall', () => {
+  const env = setup('reinstall-blocked');
+  const installed = runCli(['codex-sync', 'install', '--mode', 'copy', '--project-root', env.project, '--yes', '--json'], env);
+  assert.strictEqual(installed.status, 0, installed.stdout);
+  writeStub(env.binDir, 'codex', [
+    '#!/bin/sh',
+    'if [ "$1" = "plugin" ] && [ "$2" = "list" ]; then',
+    `  printf '{"installed":[{"pluginId":"dhpk@dhpk","enabled":true,"version":"%s"}]}\\n'`,
+    '  exit 0',
+    'fi',
+    'exit 0',
+    '',
+  ].join('\n').replace('%s', SOURCE_VERSION));
+  const before = snapshotTree(env.project);
+
+  const dry = runCli(['codex-sync', 'update', '--reset', '--dry-run', '--project-root', env.project, '--json'], env);
+  const dryReport = parseJson(dry, 'reset reinstall-blocked dry-run');
+  assert.strictEqual(dry.status, 2);
+  assert.strictEqual(dryReport.verdict, 'BLOCKED');
+  assert.deepStrictEqual([dryReport.rows[0].result, dryReport.rows[0].reasonCode], ['BLOCKED', 'CODEX_NATIVE_PLUGIN_ENABLED']);
+  assert.ok(dryReport.rows[0].restoreCommand);
+  assert.strictEqual(snapshotTree(env.project), before);
+
+  const real = runCli(['codex-sync', 'update', '--reset', '--yes', '--project-root', env.project, '--json'], env);
+  const realReport = parseJson(real, 'reset reinstall-blocked yes');
+  assert.strictEqual(real.status, 2);
+  assert.strictEqual(realReport.verdict, 'BLOCKED');
+  assert.deepStrictEqual([realReport.rows[0].result, realReport.rows[0].reasonCode], ['BLOCKED', 'CODEX_NATIVE_PLUGIN_ENABLED']);
+  assert.ok(realReport.rows[0].restoreCommand);
+});
+
 run('dhpk-install-update-reset');

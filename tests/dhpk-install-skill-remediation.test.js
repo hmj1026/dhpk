@@ -259,4 +259,20 @@ test('testTransitionAndRetiredProfile_RecordedCopyAndOverlaysAreRepeated', () =>
   );
 });
 
+test('testStaleReceiptCommand_DryRun_MatchesRealRemediationWithAndWithoutSpaces', () => {
+  for (const dirName of ['plain', 'dir with space']) {
+    const env = setup('dry-remediation');
+    env.project = path.join(env.root, dirName);
+    fs.mkdirSync(path.join(env.project, '.git'), { recursive: true });
+    installCursor(env, ['--skill', OVERLAY]);
+    editReceipt(env, () => ({ selectionFingerprint: 'changed' }));
+
+    const dry = runLifecycle(env, ['cursor', 'update', '--dry-run']);
+    const real = blockedUpdate(env);
+    assert.strictEqual(dry.exitCode, 2, dirName);
+    assert.deepStrictEqual(dry.reasonCodes, real.reasonCodes, dirName);
+    assert.deepStrictEqual(dry.remediation, real.remediation, dirName);
+  }
+});
+
 run('dhpk-install-skill-remediation');

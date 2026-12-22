@@ -287,8 +287,10 @@ test('a single-surface update --dry-run predicts the outcome of the real update'
   assert.strictEqual(stale.exitCode, 2);
   assert.deepStrictEqual(stale.reasonCodes, ['STALE_RECEIPT']);
   assert.match(stale.remediation[0].command, /^dhpk-install codex-sync update --migrate --mode copy --skill merge-prep /);
-  assert.deepStrictEqual(stale.remediation, runLifecycle(env, ['codex-sync', 'update', '--skill', 'merge-prep', '--yes']).remediation);
-  assert.match(stale.installer.stdout.join('\n'), /re-run with --migrate --update \(repeat each --skill to keep it\)/);
+  const realStale = runLifecycle(env, ['codex-sync', 'update', '--skill', 'merge-prep', '--yes']);
+  assert.deepStrictEqual(stale.remediation, realStale.remediation);
+  assert.match(stale.installer.stdout[0] || '', /temporary copy.*unchanged/i);
+  assert.match(stale.installer.stderr.join('\n'), /ACTION REQUIRED: .*--migrate --update .*--skill merge-prep/);
 
   const migrate = runLifecycle(env, [...update, '--migrate']);
   assert.strictEqual(migrate.exitCode, 0, JSON.stringify(migrate.diagnostics));
@@ -698,7 +700,7 @@ test('update --all restores a removed shared projection of codex-sync', () => {
 test('update --all does not report a surface with an incomplete shared projection as current', () => {
   const blocked = ['BLOCKED', 'INSTALL_FAILED'];
   for (const [surface, removed] of [['codex-sync', SHARED_LEDGER], ['cursor', SHARED_LEDGER], ['cursor', '.agents']]) {
-    assert.deepStrictEqual(outcomesWithout(surface, removed).rows, [['PLANNED', null], blocked], `${surface} ${removed}`);
+    assert.deepStrictEqual(outcomesWithout(surface, removed).rows, [blocked, blocked], `${surface} ${removed}`);
   }
   for (const surface of ['codex-sync', 'cursor']) {
     for (const removed of [SHARED_SKILL, path.join('.agents', 'skills')]) {
