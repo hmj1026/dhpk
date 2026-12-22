@@ -14,7 +14,6 @@ const { createEvidenceResult, VERDICTS } = require('./distribution-projection-co
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { withProjectCopy } = require('./project-sync-copy');
-const boundary = require('./plan-boundary-envelope');
 const { shellWord } = require('./project-sync-command');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
@@ -685,6 +684,7 @@ function projectSyncResult(request, host, selectionConfig) {
     planProjectSync, applyProjectSync, looksLikeProjectRoot,
     inspectClaudeSkillsDirectoryAlias,
   } = require('./install-adapters/project-sync');
+  const boundary = require('./plan-boundary-envelope');
   const planning = request.action === 'plan';
   const blocked = (reasonCode, message, guidance) => {
     const remediation = guidance ? boundary.manualRemediation(guidance) : [];
@@ -1452,19 +1452,7 @@ function resetResult(request, inventory, selectionConfig = {}) {
   const reportFor = (snapshot, surface) => (request.all
     ? snapshot.surfaces[surface]
     : (snapshot.surfaceReport || snapshot.surfaces[surface]));
-  let before;
-  try {
-    before = readStatus(false);
-  } catch (error) {
-    if (!PROJECT_SYNC_HOSTS[request.surface] || !['EACCES', 'EPERM'].includes(error.code)) throw error;
-    const remediation = boundary.manualRemediation('Check access to the project host directory and retry.');
-    return {
-      schema: 'dhpk.install-update-reset.v1', reset: true, preview: resetPreview(request),
-      lifecycle: { verdict: 'BLOCKED' }, verdict: 'BLOCKED', exitCode: 64,
-      mutation: { performed: false }, reasonCodes: [error.code], remediation,
-      rows: [{ surface: request.surface, result: 'BLOCKED', reasonCode: error.code, reason: error.message, remediation }],
-    };
-  }
+  const before = readStatus(false);
   const rows = [];
   const removed = [];
   const wouldRemove = [];
@@ -1491,7 +1479,6 @@ function resetResult(request, inventory, selectionConfig = {}) {
   const restore = rows.map((row) => row.restoreCommand).find(Boolean) || null;
   const verdict = failed ? 'BLOCKED' : (preview ? 'NOT_RUN' : 'INSTALL_PASS');
   const exitCode = failed ? 2 : (after ? after.exitCode : 0);
-  const statusFailure = after?.exitCode && rows.some((row) => row.result === 'RESET') ? after : null;
   return {
     schema: 'dhpk.install-update-reset.v1',
     reset: true,
@@ -1507,7 +1494,7 @@ function resetResult(request, inventory, selectionConfig = {}) {
     invalid,
     hostActions,
     restoreCommand: restore,
-    remediation: rows.flatMap((row) => row.remediation || []).concat(statusFailure?.remediation || []),
+    remediation: rows.flatMap((row) => row.remediation || []),
     status: after,
     lifecycle: { verdict },
     verdict,
@@ -1518,10 +1505,7 @@ function resetResult(request, inventory, selectionConfig = {}) {
       ),
     },
     exitCode,
-    reasonCodes: [...new Set([
-      ...rows.map((row) => row.reasonCode).filter(Boolean),
-      ...(statusFailure?.diagnostics || []).map((item) => item.code),
-    ])],
+    reasonCodes: [...new Set(rows.map((row) => row.reasonCode).filter(Boolean))],
   };
 }
 
