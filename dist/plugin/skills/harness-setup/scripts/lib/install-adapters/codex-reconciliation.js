@@ -884,8 +884,7 @@ function createInstallerReconciliation({
         sourceRoot: PLUGIN_ROOT,
         host: sharedProjectionHost(),
       });
-      const recordedCopy = isDict(receipt) && receipt.mode === 'copy';
-      const copy = session.MODE === 'copy' || (recordedCopy && env.DHPK_MODE_EXPLICIT !== '1');
+      const copy = session.MODE === 'copy';
       printErr('[install-codex-skills] state=stale_receipt: explicit migration is required before changing this projection');
       for (const reason of classification.reasons || []) printErr(`[install-codex-skills] stale evidence: ${reason}`);
       printErr(`[install-codex-skills] ACTION REQUIRED: bash ${INSTALLER_SCRIPT} ${copy ? '--copy ' : ''}--migrate --update --force${planBoundary.skillFlags(skillIds)}`);
