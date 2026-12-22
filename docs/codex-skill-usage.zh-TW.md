@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-來源 inventory revision：`sha256:8a7508084a2a54597b3e9dc0d8dc5168301a271dedb3cea2c9416a0283259287`。使用 `$flow-guide help` 取得唯讀、逐步揭露的參數卡。
+來源 inventory revision：`sha256:005866601ae9326cacd5d6eca119c2fd8584215bfcb4c3286c661d544878b2cb`。使用 `$flow-guide help` 取得唯讀、逐步揭露的參數卡。
 
 ## 可用技能
 
@@ -68,7 +68,7 @@ Actions：
 
 摘要：Create a ticket-aware pull request with a safe dry-run boundary
 語法：`$create-pr [--head=<branch>] [--base=<branch>] [--title=<text>] [--execute] [--dry-run]`
-呼叫類別：`explicit-only`
+呼叫類別：`implicit-eligible`
 最高 authority：`external-write`
 
 Actions：

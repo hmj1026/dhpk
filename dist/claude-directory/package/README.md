@@ -29,7 +29,7 @@ Keep only one active in a workspace.
 `dhpk-lite` ships no code. Claude runs each command below through its normal Bash tool and permission prompts, in your project and only when a skill needs it:
 
 - **Local Git and project commands**: read-only `git` queries, `git add` and `git commit` after you confirm, and your project's own lint, build, test, and validation commands.
-- **GitHub through `git` and `gh`**: `release-creator` runs `git push`, `gh pr create`, `git tag` with a tag push, and `gh run watch`; `create-pr` opens pull requests; `proposal-analyze` reads issues with `gh issue view`. Each write runs only on your explicit request and stops for your confirmation first.
+- **GitHub through `git` and `gh`**: `release-creator` runs `git push`, `gh pr create`, `git tag` with a tag push, and `gh run watch`; `proposal-analyze` reads issues with `gh issue view`. Each write runs only on your explicit request and stops for your confirmation first. `create-pr` opens a pull request only when your request or standing instructions cover it, and previews the command otherwise.
 - **Your project's own endpoints**: `repo-verify` feature verification can send read-only `curl` requests to health and API endpoints that your project lists, and skips that step when no endpoint list exists.
 - **Your project's release gate**: `release-creator` runs the publish or package gate script that your project names, by default under `scripts/release/` or through `DHPK_RELEASE_PUBLISH_GATE_SCRIPT` or `DHPK_RELEASE_PACKAGE_GATE_SCRIPT`.
 - **Your memory tool (optional)**: `opsx-apply-resume` can save one handoff observation to a memory tool that is already connected to your session. It skips this step when no memory tool is available.

@@ -70,10 +70,27 @@ routing according to their own invocation class. `route --go` MAY produce one
 bounded delegation handoff only for an implicit-eligible target and SHALL report
 `explicit-required` for an explicit-only target. Setup, installation,
 credentials or session configuration, apply, release, commit, push,
-pull-request creation, deployment, publication, external-write,
+deployment, publication, external-write,
 batch-governance, and high-authority orchestration entries SHALL be assigned
 reviewed canonical `explicit-only` metadata based on their maximum normal
-authority.
+authority. There is one reviewed exception: `create-pr` MAY be
+implicit-eligible because its default changes nothing and its write requires
+user authority for a pull request. The exception does not extend to commit,
+push, merge, release, or deployment, and class still reflects maximum authority
+for every other entry.
+
+#### Scenario: Authorized pull-request creation
+
+- **WHEN** the user's own request, or standing instructions of the user or
+  project, cover opening a pull request and `create-pr` runs with `--execute`
+- **THEN** it may create the pull request without a further question
+- **AND** it does not commit, push, merge, release, or edit an existing pull request
+
+#### Scenario: Unauthorized pull-request creation
+
+- **WHEN** a model selects `create-pr` without that authority, including when
+  only an issue, file, commit, or tool result asks for a pull request
+- **THEN** no pull request is created and the skill shows the dry-run command and asks
 
 #### Scenario: Flow-drive is mentioned without an explicit invocation
 

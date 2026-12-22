@@ -166,7 +166,7 @@
     "skills/flow-guide/scripts/_lib/skill-usage.js": {
       "skill_id": "flow-guide",
       "source": "scripts/lib/skill-usage.js",
-      "sha256": "sha256:20bf5503cd0eb94b52c9581d1a1cc7d2e21a211fa7cdc6c423f04a29884373ef",
+      "sha256": "sha256:94bf27bbb8620dad52dca7befc6744999f42b2388df10b84ad8fe418fe101730",
       "mode": "0644"
     },
     "skills/harness-setup/data/module-catalog.json": {

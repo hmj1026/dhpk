@@ -2,7 +2,7 @@
 
 <!-- GENERATED: inventory-owned Usage Grammar. Do not edit manually. -->
 
-Source inventory revision: `sha256:8a7508084a2a54597b3e9dc0d8dc5168301a271dedb3cea2c9416a0283259287`. Use `$flow-guide help` for read-only progressive usage cards.
+Source inventory revision: `sha256:005866601ae9326cacd5d6eca119c2fd8584215bfcb4c3286c661d544878b2cb`. Use `$flow-guide help` for read-only progressive usage cards.
 
 ## Available skills
 
@@ -68,7 +68,7 @@ Examples:
 
 Summary: Create a ticket-aware pull request with a safe dry-run boundary
 Syntax: `$create-pr [--head=<branch>] [--base=<branch>] [--title=<text>] [--execute] [--dry-run]`
-Invocation class: `explicit-only`
+Invocation class: `implicit-eligible`
 Maximum authority: `external-write`
 
 Actions:

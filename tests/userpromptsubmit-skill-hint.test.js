@@ -206,11 +206,6 @@ test('retired unattended goal requests emit no skill hint', () => {
 test('real explicit-only routes emit exact commands without Skill-tool advice', () => {
   const cases = [
     [
-      'please create a PR for this branch',
-      'create-pr',
-      '[skill-hint] This prompt looks like a create PR task — run /dhpk:create-pr directly; do not call the generic Skill tool.',
-    ],
-    [
       'please create a release',
       'release-creator',
       '[skill-hint] This prompt looks like a create release task — run /dhpk:release-creator directly; do not call the generic Skill tool.',
@@ -243,6 +238,17 @@ test('real implicit-eligible route retains generic advisory wording', () => {
   assert.ok(context.includes('/dhpk:change-verdict pending'), `expected implicit route command: ${context}`);
   assert.ok(context.includes('Suggest it (or run it)'), `expected generic wording: ${context}`);
   assert.ok(!/do not call the generic Skill tool/i.test(context), `implicit route must not get explicit-only restriction: ${context}`);
+});
+
+test('a pull request prompt gets implicit advisory wording for create-pr', () => {
+  assert.strictEqual(resolveInvocationClass('create-pr'), 'implicit-eligible');
+  const res = runHookAgainstRealRoutes('please create a PR for this branch');
+  const context = assertHintOutput(
+    res,
+    '[skill-hint] This prompt looks like a create PR task — the /dhpk:create-pr workflow may fit. Suggest it (or run it) if appropriate.',
+    'create-pr implicit hint'
+  );
+  assert.ok(!/do not call the generic Skill tool/i.test(context), `create-pr must not get explicit-only restriction: ${context}`);
 });
 
 function mkSkillActionRouteTable(target, fallback = false) {

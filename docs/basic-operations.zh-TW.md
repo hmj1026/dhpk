@@ -307,7 +307,7 @@ Host 語法見 [README — 你會得到什麼](../README.zh-TW.md#你會得到�
   呼叫 `/dhpk:create-pr`（預設 dry-run；`--execute` 才建立 PR）。
 - **產物**：最終 diff、受影響路徑的有效證據，以及 `gh pr create` 指令或
   PR URL。
-- **完成**：此 diff 的必要 gate 仍有效，且已明確使用 create-pr 入口。
+- **完成**：此 diff 的必要 gate 仍有效，且任何已建立的 PR 都在你的要求，或使用者／專案常設指示的授權範圍內。
 - **阻塞**：會改檔的檢查失敗，或後續修改讓審查／驗證證據過期。
 - **可跳過**：不必重跑所有 reviewer；已定案的原因不必再診斷；不必
   OpenSpec。審查後若又改檔，只重查受影響證據。`create-pr` 不會

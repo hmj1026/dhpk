@@ -32,7 +32,7 @@
       }
     },
     "create-pr": {
-      "invocationClass": "explicit-only",
+      "invocationClass": "implicit-eligible",
       "next": {
         "BLOCKED": "none",
         "FAIL": "none",
