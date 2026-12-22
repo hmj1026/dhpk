@@ -27,7 +27,9 @@ Summary must describe one deliverable (no inline <a|b> targets). Failure modes
 requires one bullet each for absent:, invalid:, unavailable:, untrusted: with
 an outcome or "n/a - <reason>". Every repository path
 in an inline-code span under Key interfaces exists unless its bullet says
-"new". Acceptance criteria needs a checkbox with a non-empty inline-code
+"new"; a new default test file (tests/**/*.test.js outside tests/_lib/ and
+tests/on-demand/) that does not yet exist also requires
+tests/_lib/test-durations.json in Key interfaces. Acceptance criteria needs a checkbox with a non-empty inline-code
 span (value, command or file path). Bugs also need Reproduction: followed
 immediately by a non-empty inline-code span. Indented checkbox continuations
 and bold **Reproduction:** are accepted. Open criteria, including those
@@ -214,12 +216,39 @@ function isInsideRoot(root, span) {
   return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
+const DURATION_TABLE = 'tests/_lib/test-durations.json';
+const DEFAULT_TEST_PATH = /^tests\/(?!_lib\/|on-demand\/)(?:[^/]+\/)*[^/]+\.test\.js$/;
+
+function isDefaultTestPath(span) {
+  return DEFAULT_TEST_PATH.test(path.posix.normalize(span));
+}
+
+function hasDurationTablePath(bullets) {
+  return bullets.some((bullet) => pathSpans(bullet).some((span) => path.posix.normalize(span) === DURATION_TABLE));
+}
+
+function checkNewTestDuration(bullet, index, root, hasDurationTable) {
+  if (hasDurationTable) return [];
+  const messages = [];
+  for (const span of pathSpans(bullet)) {
+    if (!isInsideRoot(root, span) || !isDefaultTestPath(span)) continue;
+    if (fs.existsSync(path.resolve(root, span))) continue;
+    messages.push(`Key interfaces, bullet ${index + 1}: new test file "${span}" needs a duration entry; add \`${DURATION_TABLE}\` to Key interfaces`);
+  }
+  return messages;
+}
+
 function checkPaths(fields, root) {
   const field = findField(fields, 'Key interfaces');
   if (!field) return [];
+  const bullets = fieldBullets(field);
+  const hasDurationTable = hasDurationTablePath(bullets);
   const messages = [];
-  fieldBullets(field).forEach((bullet, i) => {
-    if (/\bnew\b/i.test(bullet)) return;
+  bullets.forEach((bullet, i) => {
+    if (/\bnew\b/i.test(bullet)) {
+      messages.push(...checkNewTestDuration(bullet, i, root, hasDurationTable));
+      return;
+    }
     for (const span of pathSpans(bullet)) {
       if (!isInsideRoot(root, span)) {
         messages.push(`Key interfaces, bullet ${i + 1}: \`${span}\` is not a repository path; name a path inside the repository`);
