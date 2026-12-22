@@ -117,6 +117,7 @@
   "dhpk-install-probe-cache.test.js": 2.4,
   "dhpk-install-skill-remediation.test.js": 3,
   "dhpk-install-probe-replay.test.js": 4,
+  "dhpk-install-refusal-reasons.test.js": 36,
   "dhpk-install-status-agy-legacy-cursor-cache.test.js": 3.6,
   "dhpk-install-status-agy-on-demand.test.js": 0.4,
   "dhpk-install-status-canonical-checkout.test.js": 2.1,
