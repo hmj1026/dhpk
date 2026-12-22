@@ -41,12 +41,16 @@ for (const name of ['bash', 'sh', 'cat', 'mkdir', 'date', 'dirname', 'basename',
 }
 fs.symlinkSync(process.execPath, path.join(TOOLS, 'node'));
 
+// A tool offered under another name needs a wrapper: a multicall binary such
+// as uutils coreutils refuses a symlink whose name it does not know.
+const forward = (file, target) => stub(file, `exec '${target}' "$@"`);
+
 // The time-limit tool is kept apart so a case can rename or remove it. Hosts
 // without coreutils get a minimal stand-in with the same calling shape.
 const TIMEOUT_DIR = makeTempDir('dhpk-4p-timeout-');
 const realTimeout = which('timeout') || which('gtimeout');
 if (realTimeout) {
-  fs.symlinkSync(realTimeout, path.join(TIMEOUT_DIR, 'timeout'));
+  forward(path.join(TIMEOUT_DIR, 'timeout'), realTimeout);
 } else {
   writeFile(path.join(TIMEOUT_DIR, 'timeout'), `#!${process.execPath}
 const { spawnSync } = require('node:child_process');
@@ -271,7 +275,7 @@ test('a probe over its time limit is FAIL, also through gtimeout', () => {
   const f = fixture();
   f.stub('claude', HANG);
   const gdir = makeTempDir('dhpk-4p-gtimeout-');
-  fs.symlinkSync(path.join(TIMEOUT_DIR, 'timeout'), path.join(gdir, 'gtimeout'));
+  forward(path.join(gdir, 'gtimeout'), path.join(TIMEOUT_DIR, 'timeout'));
   const r = verify(f, { DHPK_PROBE_TIMEOUT_SECONDS: '1' }, gdir);
   expectExit(r, 1);
   expect(r, 'load-claude', 'FAIL', /timed out/);
