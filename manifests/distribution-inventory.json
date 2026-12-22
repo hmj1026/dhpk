@@ -362,7 +362,7 @@
       "id": "codex-supporting-contracts-artifact-contract-md",
       "source": "codex/supporting/contracts/artifact-contract.md",
       "canonical_source": "docs/contracts/artifact-contract.md",
-      "canonical_digest": "6a5ada394091da9780e1f83691ffeaa0de64773795b2e7361cfc9450e4cb2715",
+      "canonical_digest": "b883f94c7f5d229e86f63fcd2f21ac62f73c578dc4d27a8ecd78fd69b0254e30",
       "projection_digest": "03890c7948b7c29051ebe3a75b96675850f726d37fba148626eb3ec31993129b",
       "destination": "dhpk/contracts/artifact-contract.md"
     },

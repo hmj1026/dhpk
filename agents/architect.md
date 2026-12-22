@@ -64,4 +64,4 @@ Use textual PASS or FAIL. Do not use symbols or emoji indicators.
 
 ## Artifacts
 
-Plans go to `.claude/artifacts/plans/architect-{yyyymmdd}-{slug}.md`. ADRs go to `.claude/artifacts/adr/ADR-{yyyymmdd}-{slug}.md`. Follow `docs/contracts/artifact-contract.md` for retention, frontmatter, and degradation. Frontmatter carries agent, generated_at, commit, scope[], and verdict, with no `severity_summary`.
+Plans go to `.claude/artifacts/plans/architect-{yyyymmdd}-{slug}.md`. ADRs go to `.claude/artifacts/adr/ADR-{yyyymmdd}-{slug}.md`. Follow `${CLAUDE_PLUGIN_ROOT}/docs/contracts/artifact-contract.md` for retention, frontmatter, and degradation. Frontmatter carries agent, generated_at, commit, scope[], and verdict, with no `severity_summary`.

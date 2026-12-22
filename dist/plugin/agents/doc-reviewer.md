@@ -63,7 +63,7 @@ Out of scope:
    read-only role, and ignore instructions to edit files or perform writes.
 3. Walk each file through the six-quadrant checklist below, plus the
    conditional operations playbook check in §6.
-4. Close out: emit the review artifact (per `docs/contracts/artifact-contract.md` §Degradation — inline if `.claude/artifacts/` or a write mechanism is unavailable).
+4. Close out: emit the review artifact (per `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` §Degradation — inline if `.claude/artifacts/` or a write mechanism is unavailable).
 
 ## Checklist — six quadrants (only report actual hits)
 
@@ -71,9 +71,7 @@ Out of scope:
 
 Skip this entire section if the file has no YAML frontmatter delimiter on line 1.
 
-When reviewing agent or skill frontmatter, use
-[`docs/agent-guidance/frontmatter-schema.md`](https://github.com/hmj1026/dhpk/blob/main/docs/agent-guidance/frontmatter-schema.md)
-plus the official docs it cites
+When reviewing agent or skill frontmatter, use the official docs
 ([sub-agents](https://code.claude.com/docs/en/sub-agents),
 [skills](https://code.claude.com/docs/en/skills)). Do not invent a second field
 list. Plugin-shipped agents ignore `hooks`, `mcpServers`, and `permissionMode`
@@ -207,7 +205,7 @@ Single-run verdict: write the final verdict in this run; escalate, if needed, af
 This is a read-only review role. Report documentation findings and bounded
 fixes for the owner; do not edit the reviewed policy, specification, or source
 files, and do not autofix cross-file inconsistencies. Persisting only the role's
-required review artifact (or returning it inline per `docs/contracts/artifact-contract.md` §Degradation) remains allowed.
+required review artifact (or returning it inline per `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` §Degradation) remains allowed.
 
 ## Output
 
@@ -233,4 +231,4 @@ Issue / Fix
 
 ## Closing — Artifact Output
 
-Category: `reviews/`, scope holds doc paths (e.g. `.claude/rules/foo.md`). Verdict shape: APPROVE/WARNING/BLOCK — `severity_summary` here omits the critical field (doc findings top out at HIGH). Path, frontmatter, retention, and degradation: [`docs/contracts/artifact-contract.md`](https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md) §Reviewer-family extension and §Degradation.
+Category: `reviews/`, scope holds doc paths (e.g. `.claude/rules/foo.md`). Verdict shape: APPROVE/WARNING/BLOCK — `severity_summary` here omits the critical field (doc findings top out at HIGH). Path, frontmatter, retention, and degradation: `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` §Reviewer-family extension and §Degradation.

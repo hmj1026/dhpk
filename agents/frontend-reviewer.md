@@ -43,7 +43,7 @@ edits. Loads the following on demand:
    rules in `${CLAUDE_PLUGIN_ROOT}/rules/execution-policy.md`. Back-stop/full-review fallback restricts to
    `<frontend-root>/<view-template-roots>/`.
 2. Walk each leaf through the priority tiers below.
-3. Close out: emit the review artifact (per `docs/contracts/artifact-contract.md` §Degradation — inline if `.claude/artifacts/` or a write mechanism is unavailable).
+3. Close out: emit the review artifact (per `${CLAUDE_PLUGIN_ROOT}/docs/contracts/artifact-contract.md` §Degradation — inline if `.claude/artifacts/` or a write mechanism is unavailable).
 
 ## Priority tiers
 
@@ -146,4 +146,4 @@ Examples:
 
 ## Closing — Artifact Output
 
-Category: `reviews/`, scope holds `<frontend-root>/foo.js` style paths. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: [`docs/contracts/artifact-contract.md`](../docs/contracts/artifact-contract.md) §Reviewer-family extension and §Degradation.
+Category: `reviews/`, scope holds `<frontend-root>/foo.js` style paths. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: `${CLAUDE_PLUGIN_ROOT}/docs/contracts/artifact-contract.md` §Reviewer-family extension and §Degradation.

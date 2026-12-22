@@ -82,4 +82,4 @@ When nothing could run, as in a BLOCKED response, use `NOT_RUN` for `pass_rate` 
 
 ## Artifacts
 
-A substantive report goes to `reviews/e2e-{yyyymmdd-HHMMSS}-{slug}.md`, following `docs/contracts/artifact-contract.md` as a non-reviewer with the `pass_rate` extension.
+A substantive report goes to `reviews/e2e-{yyyymmdd-HHMMSS}-{slug}.md`, following `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` as a non-reviewer with the `pass_rate` extension.

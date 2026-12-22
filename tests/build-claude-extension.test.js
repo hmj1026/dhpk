@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run } = require('./_lib/tinytest');
-const { buildClaudeExtension, staleReferences } = require('../scripts/build/claude-extension');
+const { buildClaudeExtension, missingAgentDocuments, staleReferences } = require('../scripts/build/claude-extension');
 
 const root = path.join(__dirname, '..');
 const version = '1.0.0';
@@ -62,6 +62,25 @@ test('relocation check flags bare and un-rewritten plugin root references', () =
   assert.ok(stale.some((line) => line.startsWith('com.anthropic.claude-code/bare-quoted.sh')));
   assert.ok(stale.some((line) => line.startsWith('com.anthropic.claude-code/braced.sh')));
   assert.deepEqual(staleReferences(new Map([['skills/x.md', file('plain')]])), []);
+});
+
+test('every document a registered agent references is in the package', () => {
+  const files = buildClaudeExtension({ root, version });
+  assert.deepEqual(missingAgentDocuments(files), []);
+  assert.ok(files.has(`${extension}/docs/contracts/artifact-contract.md`));
+});
+
+test('agent document check flags repository paths and documents missing from the package', () => {
+  const entry = (content) => ({ content: Buffer.from(content), mode: 0o644 });
+  const agent = (name) => `${extension}/agents/${name}.md`;
+  const missing = missingAgentDocuments(new Map([
+    [`${extension}/docs/contracts/a.md`, entry('contract')],
+    [agent('ok'), entry(`\`${pluginRoot}/${extension}/docs/contracts/a.md\` \`.claude/docs/local.md\` https://example.com/docs/a.md`)],
+    [agent('bare'), entry('see `docs/contracts/a.md`')],
+    [agent('link'), entry('see [a](../docs/contracts/a.md)')],
+    [agent('missing'), entry(`see ${pluginRoot}/${extension}/agent-traps/none.md`)],
+  ]));
+  assert.deepEqual(missing.map((line) => line.split(':')[0]), [agent('bare'), agent('link'), agent('missing')]);
 });
 
 run('build-claude-extension');

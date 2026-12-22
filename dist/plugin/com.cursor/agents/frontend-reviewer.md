@@ -24,7 +24,7 @@ edits. Loads the following on demand:
    rules in `${CURSOR_PLUGIN_ROOT}/com.cursor/rules/execution-policy.mdc`. Back-stop/full-review fallback restricts to
    `<frontend-root>/<view-template-roots>/`.
 2. Walk each leaf through the priority tiers below.
-3. Close out: emit the review artifact (per `docs/contracts/artifact-contract.md` §Degradation — inline if `.claude/artifacts/` or a write mechanism is unavailable).
+3. Close out: emit the review artifact (per `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` §Degradation — inline if `.claude/artifacts/` or a write mechanism is unavailable).
 
 ## Priority tiers
 
@@ -127,7 +127,7 @@ Examples:
 
 ## Closing — Artifact Output
 
-Category: `reviews/`, scope holds `<frontend-root>/foo.js` style paths. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: [`docs/contracts/artifact-contract.md`](https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md) §Reviewer-family extension and §Degradation.
+Category: `reviews/`, scope holds `<frontend-root>/foo.js` style paths. Verdict shape: APPROVE/WARNING/BLOCK. Path, frontmatter, retention, and degradation: `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` §Reviewer-family extension and §Degradation.
 
 <!-- dhpk:rule-kernel:start (subagent subset generated from rules/execution-policy-kernel.md; do not edit) -->
 ## Safety and authorization

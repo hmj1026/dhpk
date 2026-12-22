@@ -31,6 +31,7 @@ const PACKAGE_PATHS = [
   '.claude-plugin/icon.png',
   'agent-traps',
   'agents',
+  'docs/contracts/artifact-contract.md',
   'hooks',
   'manifests',
   'rules',

@@ -32,13 +32,15 @@ test('Cursor native agents locate support files in the package and adapters in t
     `Load ${CLAUDE_ROOT}/agent-traps/_common/prompt-defense.md`,
     `Policy ${CLAUDE_ROOT}/rules/execution-policy.md`,
     `Routing ${CLAUDE_ROOT}/rules/tool-routing.md`,
+    `Artifacts ${CLAUDE_ROOT}/docs/contracts/artifact-contract.md`,
     `bash "${CLAUDE_ROOT}/scripts/cli-dispatch/adapters/run-codex.sh"`,
   ].join('\n'));
   assert.match(rewritten, /\$\{CURSOR_PLUGIN_ROOT\}\/agent-traps\/_common\/prompt-defense\.md/);
   assert.match(rewritten, /\$\{CURSOR_PLUGIN_ROOT\}\/rules\/execution-policy\.mdc/);
   assert.match(rewritten, /\$\{CURSOR_PLUGIN_ROOT\}\/rules\/tool-routing\.mdc/);
   assert.match(rewritten, /\$\{CURSOR_PLUGIN_ROOT\}\/\.\.\/dhpk-agent\/scripts\/cli-dispatch\/adapters\/run-codex\.sh/);
-  assert.ok(!rewritten.includes('.cursor/dhpk/agent-traps'));
+  assert.ok(rewritten.includes('https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md'));
+  assert.ok(!rewritten.includes('.cursor/dhpk/'));
   assert.ok(!rewritten.includes(`${CURSOR_ROOT}/skills/flow-drive/`));
   assert.ok(!rewritten.includes(CLAUDE_ROOT));
 });
@@ -49,11 +51,13 @@ test('AGY native agents use plugin-relative support paths', () => {
     `Policy ${CLAUDE_ROOT}/rules/execution-policy.md`,
     `bash "${CLAUDE_ROOT}/scripts/cli-dispatch/adapters/run-codex.sh"`,
     `Selector ${CLAUDE_ROOT}/scripts/fast-worker-selector.js`,
+    `Artifacts ${CLAUDE_ROOT}/docs/contracts/artifact-contract.md`,
   ].join('\n'));
   assert.match(rewritten, /agent-traps\/_common\/prompt-defense\.md/);
   assert.match(rewritten, /rules\/execution-policy\.md/);
   assert.match(rewritten, /scripts\/cli-dispatch\/adapters\/run-codex\.sh/);
   assert.match(rewritten, /scripts\/fast-worker-selector\.js/);
+  assert.ok(rewritten.includes('https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md'));
   assert.ok(!rewritten.includes(CLAUDE_ROOT));
 });
 

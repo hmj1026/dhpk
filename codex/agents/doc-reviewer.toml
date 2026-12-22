@@ -56,9 +56,7 @@ Out of scope:
 
 Skip this entire section if the file has no YAML frontmatter delimiter on line 1.
 
-When reviewing agent or skill frontmatter, use
-the Claude frontmatter schema when that file is present in the checkout; if it is absent, record the citation as UNAVAILABLE instead of a broken-link failure
-plus the official docs it cites
+When reviewing agent or skill frontmatter, use the official docs
 ([sub-agents](https://code.claude.com/docs/en/sub-agents),
 [skills](https://code.claude.com/docs/en/skills)). Do not invent a second field
 list. Plugin-shipped agents ignore `hooks`, `mcpServers`, and `permissionMode`

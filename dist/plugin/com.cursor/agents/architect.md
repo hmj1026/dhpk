@@ -62,7 +62,7 @@ Use textual PASS or FAIL. Do not use symbols or emoji indicators.
 
 ## Artifacts
 
-Plans go to `.claude/artifacts/plans/architect-{yyyymmdd}-{slug}.md`. ADRs go to `.claude/artifacts/adr/ADR-{yyyymmdd}-{slug}.md`. Follow `docs/contracts/artifact-contract.md` for retention, frontmatter, and degradation. Frontmatter carries agent, generated_at, commit, scope[], and verdict, with no `severity_summary`.
+Plans go to `.claude/artifacts/plans/architect-{yyyymmdd}-{slug}.md`. ADRs go to `.claude/artifacts/adr/ADR-{yyyymmdd}-{slug}.md`. Follow `https://github.com/hmj1026/dhpk/blob/main/docs/contracts/artifact-contract.md` for retention, frontmatter, and degradation. Frontmatter carries agent, generated_at, commit, scope[], and verdict, with no `severity_summary`.
 
 <!-- dhpk:rule-kernel:start (subagent subset generated from rules/execution-policy-kernel.md; do not edit) -->
 ## Safety and authorization
