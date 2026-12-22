@@ -32,7 +32,11 @@ function okResult(payload) {
 
 // `onPluginList` receives the spawn options of the `codex plugin list` call
 // and returns the fake spawn result for it.
-function statusFor({ env = {}, strict = false, registry = null, all = false, offline = false, onPluginList }) {
+// `userConfig` and `projectConfig` are config.toml text, or a function that
+// creates the path; `null` makes it a directory, which cannot be read even as root.
+function statusFor({
+  env = {}, strict = false, registry = null, all = false, offline = false, userConfig, projectConfig, onPluginList,
+}) {
   const root = makeTempDir('dhpk-codex-timeout-');
   const bin = path.join(root, 'bin');
   const project = path.join(root, 'project');
@@ -42,7 +46,15 @@ function statusFor({ env = {}, strict = false, registry = null, all = false, off
   fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\n[ "$1" = plugin ] || exit 0\nwhile :; do :; done\n', { mode: 0o755 });
   if (registry) {
     fs.mkdirSync(path.join(home, '.codex', 'plugins'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.codex', 'plugins', 'installed_plugins.json'), JSON.stringify(registry));
+    fs.writeFileSync(path.join(home, '.codex', 'plugins', 'installed_plugins.json'),
+      typeof registry === 'string' ? registry : JSON.stringify(registry));
+  }
+  for (const [base, content] of [[home, userConfig], [project, projectConfig]]) {
+    if (content === undefined) continue;
+    const file = path.join(base, '.codex', 'config.toml');
+    fs.mkdirSync(content === null ? file : path.dirname(file), { recursive: true });
+    if (typeof content === 'function') content(file);
+    else if (content !== null) fs.writeFileSync(file, content);
   }
   const spawn = (_command, args, options) => {
     if (args[0] === 'plugin') return onPluginList(options);
@@ -281,6 +293,130 @@ test('status codex-native reads the plugin without waiting for the remote catalo
   const surface = report.surfaces['codex-native'];
   assert.strictEqual(surface.cli.status, 'ENABLED', JSON.stringify(surface.diagnostics));
   assert.strictEqual(surface.state, 'CURRENT', JSON.stringify(surface.diagnostics));
+});
+
+// A broken dhpk marketplace snapshot (#2413).
+
+const UPGRADE = 'codex plugin marketplace upgrade dhpk';
+
+function snapshotStderr(marketplace = 'dhpk') {
+  return [
+    'WARNING: proceeding, even though we could not update PATH',
+    'Error: failed to load configured marketplace snapshot(s):',
+    `- \`${marketplace}\` at /codex/.tmp/marketplaces/${marketplace}: marketplace root does not contain a supported manifest`,
+    '',
+  ].join('\n');
+}
+
+const failsWith = (stderr) => () => ({ status: 1, stdout: '', stderr, pid: null });
+
+function snapshotStatus(options = {}) {
+  return statusFor({ strict: true, onPluginList: failsWith(snapshotStderr()), ...options });
+}
+
+function snapshotDiagnostic(report) {
+  return report.surfaces['codex-native'].diagnostics.find((d) => d.code === 'CODEX_MARKETPLACE_SNAPSHOT_INVALID');
+}
+
+function upgradeEntries(report) {
+  return report.surfaces['codex-native'].remediation.filter((entry) => entry.command === UPGRADE);
+}
+
+test('a snapshot error without a dhpk@dhpk record is a warning and UNAVAILABLE', () => {
+  const unrelated = '[marketplaces.dhpk]\nsource = "x"\n\n[plugins."other@dhpk"]\nenabled = true\n';
+  for (const options of [{}, { userConfig: unrelated, projectConfig: unrelated }]) {
+    const report = snapshotStatus(options);
+    const surface = report.surfaces['codex-native'];
+    const diagnostic = snapshotDiagnostic(report);
+    assert.strictEqual(diagnostic?.severity, 'warning', JSON.stringify(surface.diagnostics));
+    assert.match(diagnostic.message, /no manifest/);
+    assert.match(diagnostic.message, /No dhpk@dhpk plugin is configured, so this does not block/);
+    assert.match(diagnostic.message, /Error: failed to load configured marketplace snapshot\(s\): - `dhpk` at/);
+    assert.doesNotMatch(diagnostic.message, /\n|WARNING:/);
+    assert.strictEqual(surface.state, 'UNAVAILABLE');
+    assert.strictEqual(report.exitCode, 0);
+    assert.strictEqual(upgradeEntries(report).length, 1, JSON.stringify(surface.remediation));
+    assert.match(upgradeEntries(report)[0].summary, /codex plugin marketplace remove dhpk/);
+    assert.match(formatStatusReport(report), /Run `codex plugin marketplace upgrade dhpk`\. CLI error: /);
+  }
+});
+
+test('verify and the consumer probes treat the snapshot warning like a probe timeout', () => {
+  const report = snapshotStatus();
+  const { consumerVerifyReport } = require('../scripts/lib/dhpk-install-consumer-verify');
+  const { selectProbeHosts } = require('../scripts/lib/dhpk-install-consumer-probe');
+  const verify = consumerVerifyReport(report);
+  assert.strictEqual(verify.exitCode, 0);
+  assert.ok(verify.structural.pass);
+  assert.deepStrictEqual(verify.classified.optionalSurfacesAbsent, []);
+  assert.strictEqual(report.summary.counts.unavailable, 1);
+  assert.strictEqual(report.summary.counts.absent, 0);
+  assert.deepStrictEqual(selectProbeHosts({ surfaces: { ...report.surfaces, 'codex-sync': { state: 'ABSENT' } } }), []);
+});
+
+test('a snapshot error stays BLOCKED with a record or when its absence cannot be confirmed', () => {
+  const entry = '[plugins."dhpk@dhpk"]\nenabled = true\n';
+  const cases = {
+    'user entry': { userConfig: entry },
+    'project entry': { projectConfig: entry },
+    'registry record': { registry: { installed: [{ pluginId: 'dhpk@dhpk', version: '1.0.0', scope: 'user' }] } },
+    'unreadable user config': { userConfig: null },
+    'unreadable project config': { projectConfig: null },
+    // Sparse, and over the 4 MiB read limit.
+    'oversized project config': {
+      projectConfig: (file) => { fs.writeFileSync(file, ''); fs.truncateSync(file, 4 * 1024 * 1024 + 1); },
+    },
+    'invalid registry': { registry: '{broken' },
+  };
+  for (const [name, options] of Object.entries(cases)) {
+    const report = snapshotStatus(options);
+    const surface = report.surfaces['codex-native'];
+    assert.strictEqual(snapshotDiagnostic(report)?.severity, 'blocked', name);
+    assert.match(snapshotDiagnostic(report).message, /marketplace root does not contain a supported manifest/, name);
+    assert.strictEqual(surface.state, 'BLOCKED', name);
+    assert.strictEqual(report.exitCode, 2, name);
+    assert.strictEqual(upgradeEntries(report).length, 1, `${name}: ${JSON.stringify(surface.remediation)}`);
+    assert.match(formatStatusReport(report), /Run `codex plugin marketplace upgrade dhpk`\. CLI error: /, name);
+  }
+  assert.ok(snapshotStatus({ registry: '{broken' }).surfaces['codex-native'].diagnostics
+    .some((d) => d.code === 'INVALID_CODEX_PLUGIN_REGISTRY' && d.severity === 'blocked'));
+});
+
+test('a linked config.toml without an entry still gives the warning', () => {
+  const linked = (file) => {
+    fs.writeFileSync(`${file}.real`, 'model = "x"\n');
+    fs.symlinkSync(`${file}.real`, file);
+  };
+  const report = snapshotStatus({ userConfig: linked, projectConfig: linked });
+  assert.strictEqual(snapshotDiagnostic(report)?.severity, 'warning');
+  assert.strictEqual(report.exitCode, 0);
+});
+
+test('any other probe failure stays CODEX_PROBE_FAILED and shows the CLI error', () => {
+  for (const stderr of [snapshotStderr('other'), 'note\nError: something else broke\n  detail line\n']) {
+    const report = snapshotStatus({ onPluginList: failsWith(stderr) });
+    const surface = report.surfaces['codex-native'];
+    const diagnostic = surface.diagnostics.find((d) => d.code === 'CODEX_PROBE_FAILED');
+    assert.strictEqual(diagnostic.severity, 'blocked');
+    assert.match(diagnostic.message, /probe failed \(host-cli-failed\): Error: /);
+    assert.doesNotMatch(diagnostic.message, /\n/);
+    assert.strictEqual(snapshotDiagnostic(report), undefined);
+    assert.strictEqual(report.exitCode, 2);
+  }
+  const silent = snapshotStatus({ onPluginList: failsWith('') }).surfaces['codex-native'];
+  assert.match(silent.diagnostics.find((d) => d.code === 'CODEX_PROBE_FAILED').message, /probe failed \(host-cli-failed\)$/);
+});
+
+test('the CLI error is redacted and length-bounded', () => {
+  const secret = `ghp_${'a1'.repeat(18)}`;
+  const report = snapshotStatus({
+    onPluginList: failsWith(`Error: denied ${secret} token=hunter2value \u001b[31m${'x'.repeat(500)}\n`),
+  });
+  const text = JSON.stringify(report);
+  assert.ok(!text.includes(secret) && !text.includes('hunter2value'), 'secret leaked');
+  const { message } = report.surfaces['codex-native'].diagnostics.find((d) => d.code === 'CODEX_PROBE_FAILED');
+  assert.match(message, /<redacted-token>.*\\u001b.*\(truncated\)$/);
+  assert.ok(message.length < 450, String(message.length));
 });
 
 run('codex-native-probe-timeout');

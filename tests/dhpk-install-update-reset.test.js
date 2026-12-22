@@ -352,6 +352,91 @@ test('failed reinstall after cache removal reports BLOCKED with the rollback res
   assert.ok(removed.some((item) => item.includes(OLD_A)) || !fs.existsSync(fixture.oldA), JSON.stringify(report));
 });
 
+// Issue #2412: the Claude plugin cache is shared by every project.
+function seedSharedClaudeCache(env) {
+  const other = path.join(env.root, 'other-project');
+  fs.mkdirSync(path.join(other, '.git'), { recursive: true });
+  const replaced = writeClaudeInstall(env, OLD_A);
+  const usedByOther = writeClaudeCache(env.home, OLD_B);
+  const stacksRoot = path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', 'dhpk-stacks');
+  const stacksUsed = path.join(stacksRoot, OLD_A);
+  const stacksUnused = path.join(stacksRoot, OLD_B);
+  writeJson(path.join(stacksUsed, '.claude-plugin', 'plugin.json'), { name: 'dhpk-stacks', version: OLD_A });
+  writeJson(path.join(stacksUnused, '.claude-plugin', 'plugin.json'), { name: 'dhpk-stacks', version: OLD_B });
+  const usedByThisProject = writeClaudeCache(env.home, '0.0.3');
+  writeJson(path.join(env.home, '.claude', 'plugins', 'installed_plugins.json'), {
+    version: 2,
+    plugins: {
+      'dhpk@dhpk': [
+        { scope: 'user', installPath: replaced, version: OLD_A },
+        { scope: 'project', projectPath: env.project, installPath: usedByThisProject, version: '0.0.3' },
+        { scope: 'project', projectPath: other, installPath: usedByOther, version: OLD_B },
+      ],
+      'dhpk-stacks@dhpk': [{ scope: 'project', projectPath: other, installPath: stacksUsed, version: OLD_A }],
+    },
+  });
+  return { replaced, usedByOther, usedByThisProject, stacksUsed, stacksUnused };
+}
+
+function claudeReset(env, mode) {
+  const result = runCli([
+    'claude', 'update', '--reset', mode, '--scope', 'user',
+    '--project-root', env.project, '--json',
+  ], env);
+  return parseJson(result, `claude reset ${mode}`).rows[0];
+}
+
+test('update --reset keeps a cache version that another install still uses', () => {
+  for (const mode of ['--dry-run', '--yes']) {
+    const env = setup('reset-shared');
+    claudeStub(env);
+    const fixture = seedSharedClaudeCache(env);
+    const row = claudeReset(env, mode);
+
+    const kept = row.kept.filter((entry) => entry.reason === 'IN_USE_BY_OTHER_INSTALL').map((entry) => entry.path);
+    const expected = [fixture.usedByOther, fixture.usedByThisProject, fixture.stacksUsed];
+    assert.deepStrictEqual(kept.sort(), expected.sort(), mode);
+    assert.strictEqual(fs.existsSync(fixture.usedByThisProject), true, mode);
+    const gone = mode === '--yes' ? row.removed : row.wouldRemove;
+    assert.deepStrictEqual(gone.slice().sort(), [fixture.replaced, fixture.stacksUnused].sort(), mode);
+    assert.strictEqual(fs.existsSync(fixture.usedByOther), true, mode);
+    assert.strictEqual(fs.existsSync(fixture.stacksUsed), true, mode);
+    assert.strictEqual(fs.existsSync(fixture.replaced), mode !== '--yes', mode);
+    assert.strictEqual(fs.existsSync(fixture.stacksUnused), mode !== '--yes', mode);
+  }
+});
+
+test('update --reset removes no Claude cache when the plugin registry is invalid', () => {
+  for (const mode of ['--dry-run', '--yes']) {
+    const env = setup('reset-bad-registry');
+    claudeStub(env);
+    const fixture = seedClaudeResetFixture(env);
+    writeFile(path.join(env.home, '.claude', 'plugins', 'installed_plugins.json'), '{broken');
+    const row = claudeReset(env, mode);
+
+    assert.deepStrictEqual([row.removed, row.wouldRemove], [[], []], mode);
+    const refused = row.refused.filter((entry) => entry.reason === 'INVALID_CLAUDE_REGISTRY').map((entry) => entry.path);
+    assert.deepStrictEqual(refused.sort(), [fixture.oldA, fixture.oldB].sort(), mode);
+    assert.ok(row.refused.some((entry) => entry.path === fixture.link && entry.reason === 'UNTRUSTED_SYMLINK'), mode);
+    assert.strictEqual(fs.existsSync(fixture.oldA), true, mode);
+    assert.strictEqual(fs.existsSync(fixture.oldB), true, mode);
+  }
+});
+
+test('update --reset treats a registry without a plugins object as invalid', () => {
+  for (const document of [{ version: 2, plugins: 'x' }, []]) {
+    const env = setup('reset-shape');
+    claudeStub(env);
+    const fixture = seedClaudeResetFixture(env);
+    writeJson(path.join(env.home, '.claude', 'plugins', 'installed_plugins.json'), document);
+    const row = claudeReset(env, '--dry-run');
+
+    assert.deepStrictEqual(row.wouldRemove, [], JSON.stringify(document));
+    const refused = row.refused.filter((entry) => entry.reason === 'INVALID_CLAUDE_REGISTRY').map((entry) => entry.path);
+    assert.deepStrictEqual(refused.sort(), [fixture.oldA, fixture.oldB].sort(), JSON.stringify(document));
+  }
+});
+
 function projectSyncReset(env, mode, args = []) {
   const result = runCli(['cursor', 'update', '--reset', mode, '--project-root', env.project, '--json', ...args], env);
   return { status: result.status, report: parseJson(result, `reset ${mode}`) };
