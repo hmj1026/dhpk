@@ -1168,6 +1168,10 @@ installer 把 native 與 shared projection 的步驟記錄在同一個 Projectio
 
 ### 復原 receipt-owned shared skills
 
+若缺少 `.agents/.dhpk-installed.json` 且安裝程式回報 `SHARED_LEDGER_MISSING`，
+請將現有的 `.agents/skills` 和 `.cursor/skills` 目錄移到專案外並保留備份。
+接著執行畫面列出的 `update --migrate` 指令，依原先記錄的模式與技能重建共用帳本。
+
 已啟用的 plugin 提供的 identity 缺少 `.claude/skills/<name>` 連結是預期行為，見
 [Claude plugin 與 project binding](#claude-plugin-與-project-binding)。
 
