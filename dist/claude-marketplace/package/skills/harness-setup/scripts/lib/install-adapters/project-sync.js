@@ -10,7 +10,7 @@ const skillsAlias = require('../claude-skills-alias');
 const { resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain } = require('../host-registry-state');
 const planBoundary = require('../plan-boundary-envelope');
 const { inspectProjectionBlockers } = require('../shared-projection-bindings');
-const { inspectProjectSyncReceipts } = require('./project-sync-receipts');
+const { inspectProjectSyncReceipts, installableOverlays } = require('./project-sync-receipts');
 const { isDict, isDirFollow, pyJsonLoads, pySorted } = require('./python-compat');
 
 const DRIFT_MESSAGE = 'Cursor marketplace hash cache is not SSOT; local packages '
@@ -211,6 +211,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
   }
   return {
     plan, collisions, blockers,
+    skillIds: installableOverlays({ recorded: evidence.skillIds, sourceRoot, host }).sort(),
     project: {
       installed: evidence.hasInstallEvidence || blockers.length > 0,
       installedVersion: evidence.installedVersion,

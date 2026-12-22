@@ -19,7 +19,7 @@ const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
   surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand,
 } = require('./dhpk-install-status-remediation');
-const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
+const { inspectProjectSyncReceipts, retainedSkillIds } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
 
@@ -658,6 +658,34 @@ function statusResult(request, inventory, selectionConfig = {}) {
 
 const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'cursor' });
 
+// A dry run stops at the installer plan. Report what the same request would do:
+// pending changes are not a blocker, and an update that needs --migrate stops
+// with the boundary the real run reports (#2382).
+function previewOutcome(outcome, { request, host, root, projectRoot }) {
+  const { plan } = outcome;
+  // An installer failure also exits 1, but it leaves no plan.
+  if (!plan || outcome.verdict !== 'CHANGES_PENDING') return outcome;
+  const needsMigrate = plan.requires_structural_migration && !request.migrate && request.action !== 'uninstall';
+  if (!needsMigrate) return { ...outcome, ok: true };
+  const { mode } = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, surface: request.surface, profiles: null });
+  const boundary = require('./plan-boundary-envelope').staleReceiptBoundary({
+    surface: request.surface,
+    projectRoot,
+    copy: (request.mode === 'auto' ? mode : request.mode) === 'copy',
+    affectedPath: `.${host}/.dhpk-installed.json`,
+    skillIds: retainedSkillIds({
+      requested: request.skillIds,
+      recorded: plan.receipt_selected_stable_ids,
+      selected: plan.emittedStableIds,
+      sourceRoot: root,
+      host,
+    }),
+  });
+  return {
+    ...outcome, exitCode: 2, reasonCodes: [boundary.reasonCode], blockers: boundary.blockers, remediation: boundary.remediation,
+  };
+}
+
 function projectSyncResult(request, host, selectionConfig) {
   const {
     planProjectSync, applyProjectSync, looksLikeProjectRoot,
@@ -692,7 +720,7 @@ function projectSyncResult(request, host, selectionConfig) {
     ? inspectClaudeSkillsDirectoryAlias({ projectRoot, env, root })
     : null;
   const run = planning ? planProjectSync : applyProjectSync;
-  const outcome = run({
+  const installed = run({
     host,
     pluginRoot: root,
     projectRoot,
@@ -707,6 +735,9 @@ function projectSyncResult(request, host, selectionConfig) {
   }, inspectAlias
     ? { ...(selectionConfig.installerHooks || {}), claudeSkillsDirectoryAlias: alias }
     : selectionConfig.installerHooks);
+  const outcome = request.dryRun && !planning
+    ? previewOutcome(installed, { request, host, root, projectRoot })
+    : installed;
   const { plan, exitCode, verdict, blockers, counts, stdout, stderr, consumerGitignoreLines } = outcome;
   const reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
     ? [...outcome.reasonCodes, alias.code]
@@ -875,11 +906,11 @@ function missingClaudeCli() {
   return { result: 'UNAVAILABLE', reasonCode: 'CLI_NOT_FOUND', reason: 'claude CLI is not installed on PATH' };
 }
 
-function updateClaudeSurface(request, env) {
+function updateClaudeSurface(request, env, { current = false } = {}) {
   if (request.dryRun) {
     const probe = spawnSync('claude', ['--version'], { encoding: 'utf8', env, timeout: 10000 });
     if (probe.error && probe.error.code === 'ENOENT') return missingClaudeCli();
-    return { result: 'PLANNED', reasonCode: null, reason: null };
+    return { result: current ? 'CURRENT' : 'PLANNED', reasonCode: null, reason: null };
   }
   const marketplaceArgs = ['plugin', 'marketplace', 'update', 'dhpk', '--json'];
   const marketplace = runHostCommand('claude', marketplaceArgs, env);
@@ -922,7 +953,10 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
       reason: (outcome.diagnostics && outcome.diagnostics[0] && outcome.diagnostics[0].message) || `${surface} update failed`,
     };
   }
-  if (request.dryRun) return { result: 'PLANNED', reasonCode: null, reason: null };
+  if (request.dryRun) {
+    const pending = outcome.reasonCodes.includes('RECONCILIATION_PENDING');
+    return { result: pending ? 'PLANNED' : 'CURRENT', reasonCode: null, reason: null };
+  }
   return { result: 'UPDATED', reasonCode: null, reason: null };
 }
 
@@ -984,7 +1018,7 @@ function updateAgySurface(request, selectionConfig, env) {
   }
   const legacy = planReport.classification === 'LEGACY_OWNED' || planReport.state === 'LEGACY' || planReport.target_role === 'legacy';
   if (!legacy && planReport.verdict === 'READY' && plan.status !== 1) {
-    return { result: request.dryRun ? 'PLANNED' : 'CURRENT', reasonCode: null, reason: null };
+    return { result: 'CURRENT', reasonCode: null, reason: null };
   }
   if (request.dryRun) return { result: 'PLANNED', reasonCode: null, reason: null };
   const action = legacy ? 'migrate' : 'update';
@@ -1025,6 +1059,7 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
 function plannedAction(outcome, plannedVersion) {
   if (outcome.result === 'PLANNED') return `Update to ${plannedVersion}`;
   if (outcome.result === 'HOST_OWNED') return outcome.reason || 'Host-owned action';
+  if (outcome.result === 'CURRENT') return 'No action (already current)';
   const reason = outcome.reasonCode ? ` (${outcome.reasonCode})` : '';
   return `No action${reason}`;
 }
@@ -1060,7 +1095,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
       outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request);
       if (!outcome) {
         if (!request.dryRun) hostQueryCache.clear();
-        if (surface === 'claude') outcome = updateClaudeSurface(request, env);
+        if (surface === 'claude') outcome = updateClaudeSurface(request, env, { current: surfaceReport.state === 'CURRENT' });
         else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, cachedSelection);
         else outcome = updateAgySurface(request, cachedSelection, env);
         if (!request.dryRun) hostQueryCache.clear();

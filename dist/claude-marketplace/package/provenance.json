@@ -2680,7 +2680,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex-reconciliation.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
       "kind": "packaging-resource",
-      "sha256": "c0699c796dcf8b8045dcfb7be803b64f68d471690054196590c306105be972d4"
+      "sha256": "07a81dc29c7208d7e3e16b2d12934964740a1685ca2ef272657c4e4c2c29268f"
     },
     {
       "skillId": "harness-setup",
@@ -2688,7 +2688,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "3ee25e2ab8bddae80e0060c0bdd7fe2c93a12225084b246034ffebb78545c98f"
+      "sha256": "05b1c7ad64b8f31c0d256beb0d8d1b8a74333ffe580952a388cc777651f55e9e"
     },
     {
       "skillId": "harness-setup",
@@ -2696,7 +2696,7 @@
       "sourcePath": "scripts/lib/install-adapters/project-sync-receipts.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
       "kind": "packaging-resource",
-      "sha256": "f7f03da6024ef8d4649d2f3d046277d04e3bc7deca9f3ecc91151f4754981e33"
+      "sha256": "ba180259ee7d347876ef911d9f8468404b58d473ea6ec6b343826dfb84493840"
     },
     {
       "skillId": "harness-setup",
@@ -2704,7 +2704,7 @@
       "sourcePath": "scripts/lib/install-adapters/project-sync.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
       "kind": "packaging-resource",
-      "sha256": "0471cacc5a6faa00dab83c31c4143b9c8bf89e9fda6d4225a1e487d4000a01e6"
+      "sha256": "4d250c6de4fc53ea8f2435493b0546afe9cbb917402141012f888f6aa7c3c38d"
     },
     {
       "skillId": "harness-setup",
@@ -2744,7 +2744,7 @@
       "sourcePath": "scripts/lib/plan-boundary-envelope.js",
       "destination": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
       "kind": "packaging-resource",
-      "sha256": "ed2c9f8bc8c099d2c24943d923da080c186953e8ab98cb902e1121ccad9863bb"
+      "sha256": "12c229697520808b6663babf96a07b9cc9ebfe5d958ec3c39668e18504631758"
     },
     {
       "skillId": "harness-setup",

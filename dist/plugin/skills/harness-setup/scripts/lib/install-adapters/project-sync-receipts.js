@@ -80,6 +80,27 @@ function recordedSkillOverlays(native, binding, profiles) {
     .filter((id) => typeof id === 'string' && id.trim() !== '' && !common.has(id));
 }
 
+// The recorded overlays that `sourceRoot` can still install for `host`. Only an
+// ID that equals a selectable inventory ID passes, so receipt text never does.
+function installableOverlays({ recorded, sourceRoot, host }) {
+  if (!Array.isArray(recorded) || recorded.length === 0) return [];
+  const surface = host === 'cursor' ? 'cursor-sync' : 'codex-native';
+  const inventory = readBoundedJson(path.join(sourceRoot, 'manifests', 'distribution-inventory.json')).data;
+  const skills = Array.isArray(inventory?.skills) ? inventory.skills : [];
+  return skills
+    .filter((skill) => isDict(skill) && recorded.includes(skill.id) && skill.lifecycle !== 'deprecated'
+      && skill.invokable !== false && Array.isArray(skill.surfaces) && skill.surfaces.includes(surface))
+    .map((skill) => skill.id);
+}
+
+// Overlays a printed update command must repeat: the requested ones, plus the
+// recorded ones that the current selection would drop.
+function retainedSkillIds({ requested = [], recorded, selected, sourceRoot, host }) {
+  const current = new Set(selected || []);
+  const dropped = installableOverlays({ recorded, sourceRoot, host }).filter((id) => !current.has(id));
+  return [...new Set([...requested, ...dropped])].sort();
+}
+
 function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles }) {
   const receiptPath = path.join(projectRoot, hostDir, '.dhpk-installed.json');
   const sharedReceiptPath = path.join(projectRoot, '.agents', '.dhpk-installed.json');
@@ -106,4 +127,4 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
   };
 }
 
-module.exports = { inspectProjectSyncReceipts, nativeReceiptFingerprintIssue };
+module.exports = { inspectProjectSyncReceipts, installableOverlays, nativeReceiptFingerprintIssue, retainedSkillIds };

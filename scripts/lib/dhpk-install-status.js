@@ -1065,7 +1065,7 @@ function inspectProjectHostSyncSurface({
   const diagnostics = [];
   const effectivePaths = [];
   const {
-    plan: planReport, collisions, blockers: boundaryBlockers, project,
+    plan: planReport, collisions, blockers: boundaryBlockers, project, skillIds,
   } = inspectProjectSyncPlan({ host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env });
   const { installed: projectInstalled, installedVersion } = project;
 
@@ -1290,7 +1290,7 @@ function inspectProjectHostSyncSurface({
     discovery: codexDiscovery,
     diagnostics,
     remediation,
-  }, { projectRoot, root, plan: legacyVerify ? null : planReport });
+  }, { projectRoot, root, plan: legacyVerify ? null : planReport, skillIds });
 }
 
 function inspectCodexBinding(installPath, label, scope) {

@@ -191,7 +191,7 @@ function staleSurface(diag, ctx) {
     const migrate = ctx.plan?.requires_structural_migration === true ? ' --migrate' : '';
     return [planBoundary.remediation('update',
       'Apply the project update for this host; preview it first with `plan`. Status never writes.',
-      { command: `dhpk-install ${ctx.surfaceName} update${migrate} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
+      { command: `dhpk-install ${ctx.surfaceName} update${migrate}${planBoundary.skillFlags(ctx.skillIds)} --project-root ${planBoundary.shellWord(ctx.projectRoot)}` })];
   }
   if (ctx.surfaceName === 'agy-plugin') {
     return agyStaleSurface(diag, ctx);
@@ -318,8 +318,8 @@ function needsRemediation(diag) {
   return diag.severity === 'drift' || diag.severity === 'blocked';
 }
 
-function completeSurfaceRemediation(report, { projectRoot, root, plan = null }) {
-  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan };
+function completeSurfaceRemediation(report, { projectRoot, root, plan = null, skillIds = [] }) {
+  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan, skillIds };
   const generated = [];
   const diagnostics = (report.diagnostics || []).map((diag) => {
     if (!needsRemediation(diag) || (diag.remediation || []).length > 0) return diag;
