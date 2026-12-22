@@ -20,7 +20,7 @@ const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
   surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand,
 } = require('./dhpk-install-status-remediation');
-const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
+const { inspectProjectSyncReceipts, installableOverlays } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
 
@@ -900,8 +900,8 @@ function updateClaudeSurface(request, env, { current = false } = {}) {
   return { result: 'UPDATED', reasonCode: null, reason: null };
 }
 
-function updateProjectSyncSurface(request, surface, selectionConfig) {
-  const projectRoot = request.projectRoot || process.cwd();
+// The mode and skill overlays that the receipt of a project-sync surface records.
+function recordedProjectSync(projectRoot, surface, selectionConfig) {
   const host = PROJECT_SYNC_HOSTS[surface];
   const evidence = inspectProjectSyncReceipts({
     projectRoot: path.resolve(projectRoot),
@@ -910,14 +910,39 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
     surface,
     profiles: selectionConfig.profiles || null,
   });
+  return {
+    mode: evidence.mode === 'copy' || evidence.mode === 'symlink' ? evidence.mode : 'auto',
+    skillIds: evidence.skillIds || [],
+  };
+}
+
+// A reset reinstalls what was recorded. An overlay this source cannot install
+// would fail the reinstall after the uninstall, so it is left out.
+function resetRequest(request, surface, selectionConfig) {
+  if (!PROJECT_SYNC_HOSTS[surface] || !request.projectRoot) return request;
+  const recorded = recordedProjectSync(request.projectRoot, surface, selectionConfig);
+  const overlays = installableOverlays({
+    recorded: recorded.skillIds,
+    sourceRoot: selectionConfig.root || path.resolve(__dirname, '..', '..'),
+    host: PROJECT_SYNC_HOSTS[surface],
+  });
+  return {
+    ...request,
+    mode: request.mode && request.mode !== 'auto' ? request.mode : recorded.mode,
+    skillIds: [...new Set([...(request.skillIds || []), ...overlays])].sort(),
+  };
+}
+
+function updateProjectSyncSurface(request, surface, selectionConfig) {
+  const projectRoot = request.projectRoot || process.cwd();
+  const host = PROJECT_SYNC_HOSTS[surface];
   const outcome = projectSyncResult({
     ...request,
     surface,
     action: 'update',
     scope: 'project',
     projectRoot,
-    mode: evidence.mode === 'copy' || evidence.mode === 'symlink' ? evidence.mode : 'auto',
-    skillIds: evidence.skillIds || [],
+    ...recordedProjectSync(projectRoot, surface, selectionConfig),
   }, host, selectionConfig);
   if (!outcome.ok || outcome.lifecycle.verdict === 'BLOCKED') {
     return {
@@ -1268,6 +1293,13 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   }
   const oldVersion = surfaceInstalledVersion(surfaceReport);
   if (resetPreview(request)) {
+    // The real run starts with this uninstall, so its preview shows the same blockers.
+    const uninstall = installed && PROJECT_SYNC_HOSTS[surface]
+      ? uninstallSurfaceForReset({ ...request, dryRun: true }, surface, selectionConfig, env)
+      : null;
+    if (uninstall && uninstall.result === 'BLOCKED') {
+      return resetRow(base, { ...uninstall, oldVersion, newVersion: oldVersion });
+    }
     return resetRow(base, {
       result: 'PLANNED',
       oldVersion,
@@ -1276,6 +1308,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
     });
   }
   const reinstall = installed && !HOST_OWNED_SURFACES.includes(surface);
+  const reinstallRequest = resetRequest(request, surface, selectionConfig);
   if (reinstall) {
     const uninstalled = uninstallSurfaceForReset(request, surface, selectionConfig, env);
     if (uninstalled.result === 'BLOCKED' || uninstalled.result === 'UNAVAILABLE') {
@@ -1300,7 +1333,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   }
   let installedOutcome = { result: 'SKIPPED', reasonCode: null, reason: null };
   if (reinstall) {
-    installedOutcome = installSurfaceForReset(request, surface, selectionConfig, env);
+    installedOutcome = installSurfaceForReset(reinstallRequest, surface, selectionConfig, env);
   } else if (!installed && hasCache && surface === 'claude') {
     installedOutcome = installSurfaceForReset(request, surface, selectionConfig, env);
   }
