@@ -342,7 +342,7 @@ root, is refused. A surface with no install and no cache is skipped as
 `ABSENT`. If reinstall fails after removal, the command reports `BLOCKED`,
 keeps the removed-cache listing, and prints the restore command from the
 existing `rollback` action. For `codex-sync` and `cursor`, the reinstall keeps
-the recorded install mode and added skills unless you pass `--mode`, and the
+the added skills and the recorded install mode; `--mode` replaces the mode. The
 dry run is `BLOCKED` when the real run cannot uninstall.
 
 `--purge` is the opt-in for the Cursor marketplace cache

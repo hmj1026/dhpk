@@ -923,7 +923,7 @@ function resetRequest(request, surface, selectionConfig) {
   const recorded = recordedProjectSync(request.projectRoot, surface, selectionConfig);
   const overlays = installableOverlays({
     recorded: recorded.skillIds,
-    sourceRoot: selectionConfig.root || path.resolve(__dirname, '..', '..'),
+    sourceRoot: resolveSourceRoot({ ...request, surface }, selectionConfig).root,
     host: PROJECT_SYNC_HOSTS[surface],
   });
   return {

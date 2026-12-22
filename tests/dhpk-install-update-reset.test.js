@@ -396,4 +396,48 @@ test('update --reset is blocked by a replaced skill link in the dry run and the 
   }
 });
 
+test('update --reset from another source leaves out a recorded skill that the source cannot install', () => {
+  const env = setup('other-source');
+  installCursorCopy(env);
+  const source = path.join(env.root, 'other-source');
+  for (const entry of ['.claude-plugin', 'agents', 'cursor', 'docs', 'manifests', 'rules', 'scripts', 'skills']) {
+    fs.cpSync(path.join(ROOT, entry), path.join(source, entry), { recursive: true });
+  }
+  const inventoryFile = path.join(source, 'manifests', 'distribution-inventory.json');
+  const inventory = JSON.parse(fs.readFileSync(inventoryFile, 'utf8'));
+  inventory.skills.find((skill) => skill.id === 'harness-setup').lifecycle = 'deprecated';
+  writeJson(inventoryFile, inventory);
+
+  const { report } = projectSyncReset(env, '--yes', ['--source', source]);
+  assert.strictEqual(report.rows[0].result, 'RESET', JSON.stringify(report.rows));
+  const receipt = JSON.parse(fs.readFileSync(path.join(env.project, '.cursor', '.dhpk-installed.json'), 'utf8'));
+  assert.strictEqual(receipt.mode, 'copy');
+});
+
+test('the reset and uninstall dry runs do not stop at a Host receipt that the real run replaces', () => {
+  const env = setup('damaged-receipt');
+  installCursorCopy(env);
+  const hostReceipt = path.join(env.project, '.cursor', '.dhpk-installed.json');
+  const sharedReceipt = path.join(env.project, '.agents', '.dhpk-installed.json');
+  const original = fs.readFileSync(hostReceipt, 'utf8');
+  const dryRuns = () => {
+    const uninstall = runCli(['cursor', 'uninstall', '--dry-run', '--project-root', env.project, '--json'], env);
+    return [projectSyncReset(env, '--dry-run').report.rows[0].result, uninstall.status];
+  };
+
+  const { fingerprint_algorithm: _omitted, ...unmarked } = JSON.parse(original);
+  for (const damaged of [JSON.stringify(unmarked), JSON.stringify({ ...JSON.parse(original), profileId: 'minimal' }), '{broken']) {
+    fs.writeFileSync(hostReceipt, damaged);
+    assert.deepStrictEqual(dryRuns(), ['PLANNED', 0], damaged.slice(0, 80));
+  }
+  fs.writeFileSync(hostReceipt, original);
+  const shared = fs.readFileSync(sharedReceipt, 'utf8');
+  fs.writeFileSync(sharedReceipt, '{broken');
+  assert.deepStrictEqual(dryRuns(), ['BLOCKED', 2]);
+
+  fs.writeFileSync(sharedReceipt, shared);
+  fs.writeFileSync(hostReceipt, JSON.stringify({ ...JSON.parse(original), profileId: 'minimal' }));
+  assert.strictEqual(projectSyncReset(env, '--yes').report.rows[0].result, 'RESET');
+});
+
 run('dhpk-install-update-reset');
