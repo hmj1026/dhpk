@@ -154,7 +154,9 @@ test('testStaleReceiptCommand_CopyInstall_KeepsTheCopyMode', () => {
   assert.strictEqual(command, `dhpk-install cursor update --migrate --mode copy --project-root ${env.project}`);
   assert.ok(report.installer.stderr.some((line) => /ACTION REQUIRED: bash \S+ --copy --migrate/.test(line)),
     report.installer.stderr.join('\n'));
-  assert.ok(!printedCommand(blockedUpdate(env, ['--mode', 'symlink'])).command.includes('--mode'));
+  const symlink = blockedUpdate(env, ['--mode', 'symlink']);
+  assert.ok(!printedCommand(symlink).command.includes('--mode'));
+  assert.ok(!symlink.installer.stderr.join('\n').includes('--copy'));
 
   const applied = runPrinted(env, command);
   assert.strictEqual(applied.exitCode, 0, JSON.stringify(applied.diagnostics));
