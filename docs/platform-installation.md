@@ -311,12 +311,18 @@ updates every installed surface in a fixed order, then runs
 command. A current surface stays `CURRENT` and is not rewritten. For Claude, it
 updates every stale `dhpk` and `dhpk-stacks` installation that applies to the
 project root (user, project and local scope). It then checks each installed
-version. `--dry-run` changes nothing. Its rows show the source checkout version
-as `newVersion` for `PLANNED` updates and include a `plannedAction` column (also
-present as `action` in JSON) describing the update, host-owned step, or blocked
-reason. A surface with nothing to change is `CURRENT`. Pending changes do not
-make the dry run fail; an update that needs `--migrate` is `BLOCKED` with
-`STALE_RECEIPT`, as in the real run. Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
+version. `--dry-run` changes nothing. For project-sync surfaces (`codex-sync` and
+`cursor`), `install`, `update`, and `uninstall` with `--dry-run` copy only the
+project sync directories (`.codex`, `.cursor`, `.agents`, and `.claude/skills`)
+to a private temporary directory, execute the real installer call there, map
+paths back, and remove the copy. In `update --all --dry-run`, rows show the
+source checkout version as `newVersion` for `PLANNED` updates and include a
+`plannedAction` column (also present as `action` in JSON) describing the
+update, host-owned step, or blocked reason. A surface with nothing to change is
+`CURRENT`. Pending changes do not make the dry run fail; an update that needs
+`--migrate` is `BLOCKED` with `STALE_RECEIPT`, and any failure of the real
+run (including an incomplete shared projection) reports the same `BLOCKED` code.
+Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
 `result` columns. An absent surface is skipped, not
 installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
 continues. An invalid receipt or an ambiguous AGY target stops that surface
@@ -348,8 +354,10 @@ plugin registry is invalid, no Claude cache is removed. If reinstall fails
 after removal, the command reports `BLOCKED`, keeps the removed-cache listing,
 and prints the restore command from the existing `rollback` action. For
 `codex-sync` and `cursor`, the reinstall keeps the added skills and the recorded
-install mode; `--mode` replaces the mode. The dry run is `BLOCKED` when the real
-run cannot uninstall.
+install mode; `--mode` replaces the mode. For those surfaces, the `--dry-run`
+(or missing `--yes`) preview runs both uninstall and install on one temporary
+copy of the project sync directories, so it reports `BLOCKED` whenever either
+step would block in the real run.
 
 `--purge` is the opt-in for the Cursor marketplace cache
 (`~/.cursor/plugins/cache/dhpk/`). `dhpk-install <surface|--all> update --reset --purge --yes`

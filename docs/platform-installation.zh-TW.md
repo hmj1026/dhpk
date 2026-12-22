@@ -292,10 +292,14 @@ preflight `PASS` 升級成 `COMPLETE`。
 會依固定順序更新所有已安裝 surface，接著執行 `dhpk-install status --all --strict`。
 `npm run setup:update` 呼叫同一指令。已是最新的 surface 維持 `CURRENT`，不會被改寫。
 Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-stacks` 安裝（user、project、local scope），
-再逐一檢查安裝版本。`--dry-run` 不做任何變更；表格會顯示 `newVersion`
-與 `plannedAction`（JSON 內為 `action`），說明更新、host-owned 步驟或阻擋原因。
+再逐一檢查安裝版本。`--dry-run` 不做任何變更。對 project-sync surface（`codex-sync` 與 `cursor`），
+`install`、`update` 與 `uninstall` 加上 `--dry-run` 時會僅複製專案同步目錄
+（`.codex`、`.cursor`、`.agents` 與 `.claude/skills`）至私有暫存目錄、在該副本上執行
+實際安裝程式、將路徑映射回原專案並移除副本。`update --all --dry-run` 的表格會顯示
+`newVersion` 與 `plannedAction`（JSON 內為 `action`），說明更新、host-owned 步驟或阻擋原因。
 沒有變更的 surface 顯示 `CURRENT`。有待套用的變更不會讓 dry run 失敗；需要 `--migrate` 的更新
-與實際執行相同，顯示 `BLOCKED` 與 `STALE_RECEIPT`。
+與實際執行相同，顯示 `BLOCKED` 與 `STALE_RECEIPT`，實際執行會失敗的狀態（含不完整的共用投影）
+也會回報相同的 `BLOCKED` 代碼。
 非 dry-run 保留 `surface`、`oldVersion`、`newVersion`、`result` 欄位。未安裝的 surface
 會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。此指令絕不強行接管外來目標，
 也不會傳入 `--force`。
@@ -307,7 +311,8 @@ surface 的最新版並移除過期的 dhpk-owned cache 目錄。未加 `--yes` 
 且版本非目標版本的 cache 目錄；其他 plugin、未知目錄、symlink 或解析出 host cache root
 之外的路徑一律保留或拒絕。Claude plugin cache 由所有專案共用；其他安裝仍在使用的版本
 會保留並列在 `kept`。若 Claude plugin registry 無效，則不移除任何 Claude cache。`codex-sync` 與 `cursor` 重新安裝時會保留已記錄的安裝模式與
-加裝的 skill，指定 `--mode` 時只改用該模式；若實際執行無法解除安裝，dry run 也會回報 `BLOCKED`。
+加裝的 skill，指定 `--mode` 時只改用該模式；預覽（`--dry-run` 或未加 `--yes`）會在同一份
+專案同步目錄的暫存副本上依序執行解除安裝與重新安裝，只要任一步在實際執行會失敗，預覽就會回報 `BLOCKED`。
 
 `--purge` 為 Cursor marketplace cache（`~/.cursor/plugins/cache/dhpk/`）的 opt-in 旗標：
 `dhpk-install <surface|--all> update --reset --purge --yes` 會一併清除該 cache 下非目標
