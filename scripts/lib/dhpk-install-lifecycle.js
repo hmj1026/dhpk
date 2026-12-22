@@ -934,10 +934,13 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
   };
   // Both modes plan first: a real run of a current surface would rewrite its receipt.
   let outcome = projectSyncResult({ ...update, dryRun: true }, host, selectionConfig);
+  const copyBlocked = !outcome.ok && outcome.reasonCodes && outcome.reasonCodes.includes('DRY_RUN_COPY_FAILED');
   const pending = outcome.ok && outcome.lifecycle.verdict !== 'BLOCKED'
     && outcome.reasonCodes.includes('RECONCILIATION_PENDING');
-  if (pending && !request.dryRun) outcome = projectSyncResult(update, host, selectionConfig);
-  const applied = pending ? (request.dryRun ? 'PLANNED' : 'UPDATED') : 'CURRENT';
+  if (!request.dryRun && (pending || copyBlocked)) outcome = projectSyncResult(update, host, selectionConfig);
+  const applied = copyBlocked && !request.dryRun
+    ? 'UPDATED'
+    : (pending ? (request.dryRun ? 'PLANNED' : 'UPDATED') : 'CURRENT');
   return projectSyncResetOutcome(outcome, 'UPDATE_FAILED', `${surface} update failed`, applied);
 }
 

@@ -723,6 +723,29 @@ test('update --all --yes reports a missing claude CLI even when Claude is curren
   assert.deepStrictEqual([row.result, row.reasonCode], ['UNAVAILABLE', 'CLI_NOT_FOUND'], JSON.stringify(row));
 });
 
+test('update --all --yes updates a stale install when TMPDIR is inside the project, while --dry-run is blocked', () => {
+  const env = setup('tmpdir-in-project');
+  installCodexSync(env);
+  editCodexReceipt(env, { plugin_version: '0.0.1' });
+  const innerTmp = path.join(env.project, '.tmp');
+  fs.mkdirSync(innerTmp, { recursive: true });
+  const previousTmp = process.env.TMPDIR;
+  process.env.TMPDIR = innerTmp;
+  try {
+    const dry = updateAll(env);
+    assert.strictEqual(dry.exitCode, 2);
+    assert.deepStrictEqual([syncRow(dry).result, syncRow(dry).reasonCode], ['BLOCKED', 'DRY_RUN_COPY_FAILED']);
+
+    const real = updateAll(env, { mode: '--yes' });
+    assert.strictEqual(real.exitCode, 0, JSON.stringify(real.rows));
+    assert.strictEqual(syncRow(real).result, 'UPDATED', JSON.stringify(real.rows));
+    assert.strictEqual(syncRow(real).newVersion, SOURCE_VERSION);
+  } finally {
+    if (previousTmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = previousTmp;
+  }
+});
+
 test('package.json exposes setup:update', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.strictEqual(pkg.scripts['setup:update'], 'node scripts/dhpk-install.js update --all');
