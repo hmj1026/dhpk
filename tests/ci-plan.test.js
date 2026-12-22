@@ -24,7 +24,6 @@ function withRepo({ base = {}, change, baseRef = 'develop' }, check) {
     git('config', 'user.email', 'test@example.invalid');
     git('config', 'user.name', 'Test');
     git('config', 'commit.gpgsign', 'false');
-    git('config', 'gc.auto', '0');
     write('tests/fixture.test.js', '// fixture\n');
     Object.entries(base).forEach(([file, content]) => write(file, content));
     git('add', '-A');

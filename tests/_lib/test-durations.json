@@ -443,6 +443,7 @@
   "test-schedule.test.js": 0.1,
   "test-value.test.js": 1,
   "timestamps.test.js": 0.1,
+  "tinytest-git-maintenance.test.js": 0.5,
   "tinytest-names.test.js": 0.2,
   "tinytest-tmpdir-leak.test.js": 2.8,
   "tmpdir-leaks.test.js": 0.1,
