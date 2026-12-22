@@ -32,8 +32,8 @@ function okResult(payload) {
 
 // `onPluginList` receives the spawn options of the `codex plugin list` call
 // and returns the fake spawn result for it.
-// `userConfig` and `projectConfig` are config.toml text; `null` makes the path a
-// directory, which cannot be read even as root.
+// `userConfig` and `projectConfig` are config.toml text, or a function that
+// creates the path; `null` makes it a directory, which cannot be read even as root.
 function statusFor({
   env = {}, strict = false, registry = null, all = false, offline = false, userConfig, projectConfig, onPluginList,
 }) {
@@ -53,7 +53,8 @@ function statusFor({
     if (content === undefined) continue;
     const file = path.join(base, '.codex', 'config.toml');
     fs.mkdirSync(content === null ? file : path.dirname(file), { recursive: true });
-    if (content !== null) fs.writeFileSync(file, content);
+    if (typeof content === 'function') content(file);
+    else if (content !== null) fs.writeFileSync(file, content);
   }
   const spawn = (_command, args, options) => {
     if (args[0] === 'plugin') return onPluginList(options);
@@ -361,6 +362,10 @@ test('a snapshot error stays BLOCKED with a record or when its absence cannot be
     'registry record': { registry: { installed: [{ pluginId: 'dhpk@dhpk', version: '1.0.0', scope: 'user' }] } },
     'unreadable user config': { userConfig: null },
     'unreadable project config': { projectConfig: null },
+    // Sparse, and over the 4 MiB read limit.
+    'oversized project config': {
+      projectConfig: (file) => { fs.writeFileSync(file, ''); fs.truncateSync(file, 4 * 1024 * 1024 + 1); },
+    },
     'invalid registry': { registry: '{broken' },
   };
   for (const [name, options] of Object.entries(cases)) {
@@ -375,6 +380,16 @@ test('a snapshot error stays BLOCKED with a record or when its absence cannot be
   }
   assert.ok(snapshotStatus({ registry: '{broken' }).surfaces['codex-native'].diagnostics
     .some((d) => d.code === 'INVALID_CODEX_PLUGIN_REGISTRY' && d.severity === 'blocked'));
+});
+
+test('a linked config.toml without an entry still gives the warning', () => {
+  const linked = (file) => {
+    fs.writeFileSync(`${file}.real`, 'model = "x"\n');
+    fs.symlinkSync(`${file}.real`, file);
+  };
+  const report = snapshotStatus({ userConfig: linked, projectConfig: linked });
+  assert.strictEqual(snapshotDiagnostic(report)?.severity, 'warning');
+  assert.strictEqual(report.exitCode, 0);
 });
 
 test('any other probe failure stays CODEX_PROBE_FAILED and shows the CLI error', () => {

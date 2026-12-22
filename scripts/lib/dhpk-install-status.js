@@ -1370,6 +1370,9 @@ function isBrokenDhpkSnapshot(stderr) {
 // A text match, with no TOML parser: any doubt counts as a configured plugin.
 function codexConfigMayNameDhpk(configPath) {
   try {
+    // The repository controls this path: do not read a device, a FIFO or a huge file.
+    const stat = fs.statSync(configPath);
+    if (!stat.isFile() || stat.size > MAX_READ_BYTES) return true;
     return fs.readFileSync(configPath, 'utf8').includes('dhpk@dhpk');
   } catch (error) {
     return error.code !== 'ENOENT' && error.code !== 'ENOTDIR';
