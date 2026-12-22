@@ -293,11 +293,11 @@ function createInstallerReconciliation({
     if (typeof reportManagedContentFailure === 'function') reportManagedContentFailure(error);
   }
 
-  function failOpenTransaction(error) {
+  function failOpenTransaction(error, message = null) {
     rollbackPending();
-    printErr(`[install-codex-skills] ERROR: ${error instanceof Error ? errorText(error) : String(error)}`);
+    printErr(`[install-codex-skills] ERROR: ${message ? message + ': ' : ''}${error instanceof Error ? errorText(error) : String(error)}`);
     noteManagedContent(error);
-    exit(2);
+    exit(2, error?.code);
   }
 
   // ---------------------------------------------------------------------
@@ -307,7 +307,7 @@ function createInstallerReconciliation({
     const detail = error && error.message ? `FAIL [install-native-shared-skills]: ${error.message}` : '';
     const wrapped = new ValueError(detail || fallback);
     const code = error && error.projectionCode;
-    if (code === 'MANAGED_CONTENT_MISSING' || code === 'MANAGED_CONTENT_CHANGED') {
+    if (code) {
       wrapped.projectionCode = code;
       wrapped.projectionDetails = { paths: Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths.slice() : [] };
     }
@@ -388,7 +388,11 @@ function createInstallerReconciliation({
     }
     if (result && result.ok === false) {
       const detail = result.error && result.error.message ? result.error.message : (result.state || 'uninstall blocked');
-      throw new ValueError(`FAIL [install-native-shared-skills]: ${detail}`);
+      throw sharedFailure({
+        message: detail,
+        projectionCode: result.error?.code,
+        projectionDetails: { paths: result.preservedPaths },
+      }, 'uninstall blocked');
     }
   }
 
@@ -568,7 +572,7 @@ function createInstallerReconciliation({
       rethrowExit(error);
       if (journalCore.isSimulatedCrash(error)) throw error;
       if (message === null && !isValueError(error)) throw error;
-      failOpenTransaction(message === null ? error : `${message}: ${errorText(error)}`);
+      failOpenTransaction(error, message);
     }
     return undefined;
   }
@@ -971,7 +975,7 @@ function createInstallerReconciliation({
 }
 
 function createInstallerRemediation({
-  DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT,
+  DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT, receiptRoot = PROJECT_ROOT,
   declaredProjectionHostKey, getMode, lexists, projectRelative, readManifestDocument, requestedMode,
   setOutcomeBoundary, sharedProjectionHost, sharedProjectionRelocatable,
 }) {
@@ -987,18 +991,18 @@ function createInstallerRemediation({
   const uninstallCommand = () => (HOST
     ? `dhpk-install ${HOST.declaredProjectionHostKey} uninstall ${PROJECT_ARG}`
     : `${INSTALLER_SCRIPT} --uninstall`);
-  const recordedSkillIds = () => {
+  const recordedSelection = (projectRoot) => {
     const host = sharedProjectionHost();
-    if (!host) return [];
-    const evidence = inspectProjectSyncReceipts({
-      projectRoot: PROJECT_ROOT,
+    if (!host) return { skillIds: [], mode: null };
+    return inspectProjectSyncReceipts({
+      projectRoot,
       host,
       hostDir: DEST_REL,
       surface: declaredProjectionHostKey(),
       sourceRoot: PLUGIN_ROOT,
     });
-    return evidence.skillIds;
   };
+  const recordedSkillIds = () => recordedSelection(PROJECT_ROOT).skillIds;
   const installCommand = (mode) => (HOST
     ? projectSyncCommand({
       surface: HOST.declaredProjectionHostKey,
@@ -1029,7 +1033,16 @@ function createInstallerRemediation({
       : installerUpdateCommand({ installerScript: INSTALLER_SCRIPT, mode, skillIds });
   };
   const reportManagedContentFailure = (error) => {
-    const boundary = planBoundary.managedContentBoundary(error);
+    const code = error?.projectionCode;
+    const missing = (code === 'LEGACY_UNBOUND'
+      || (code === 'GENERATED_PATH_COLLISION' && lexists(path.join(receiptRoot, DEST_REL, '.dhpk-installed.json'))))
+      && !lexists(path.join(receiptRoot, '.agents/.dhpk-installed.json'));
+    const boundary = planBoundary.managedContentBoundary(error, missing ? {
+      surface: declaredProjectionHostKey(),
+      projectRoot: receiptRoot,
+      directories: ['.agents/skills', '.cursor/skills'].filter((dir) => lexists(path.join(receiptRoot, dir))),
+      ...recordedSelection(receiptRoot),
+    } : null);
     if (boundary) setOutcomeBoundary(boundary);
   };
   const retiredProfileRemediation = (receipt) => planBoundary.retiredProfileRemediation({

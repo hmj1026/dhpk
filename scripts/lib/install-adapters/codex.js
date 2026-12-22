@@ -213,6 +213,7 @@ function createInstaller(env, io = {}) {
     sharedProjectionBoundaryBlockers,
     codexNativeDuplicateRemediation,
   } = createInstallerRemediation({
+    receiptRoot: io.realProjectRoot || PROJECT_ROOT,
     DEST_REL, HOST, INSTALLER_SCRIPT, MANIFEST, PLUGIN_ROOT, PROJECT_ROOT,
     requestedMode: MODE_EXPLICIT ? MODE : null,
     declaredProjectionHostKey, getMode: () => MODE, lexists, projectRelative, readManifestDocument,
@@ -3244,7 +3245,7 @@ function createInstaller(env, io = {}) {
       } catch (error) {
         if (!isOSOrValueError(error)) throw error;
         printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
-        exit(2, error.reasonCode);
+        exit(2, error.reasonCode || error.code);
       }
       if (earlyProfileBlock) {
         printReceiptProfileUpdateBlock(earlyProfileBlock);
@@ -3257,10 +3258,15 @@ function createInstaller(env, io = {}) {
         ensureCodexRootSafe();
         readReceipt(true);
         checkTransactionJournalMarkers();
+        if (!fs.lstatSync(CODEX_ROOT, { throwIfNoEntry: false })
+            && !fs.lstatSync(path.join(PROJECT_ROOT, '.agents/.dhpk-installed.json'), { throwIfNoEntry: false })) {
+          print('[install-codex-skills] nothing installed');
+          exit(0);
+        }
       } catch (error) {
         if (!isOSOrValueError(error)) throw error;
         printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
-        exit(2);
+        exit(2, error.code);
       }
     }
 
@@ -3458,7 +3464,10 @@ function createInstaller(env, io = {}) {
       : exitCode === 0 ? 'INSTALL_PASS' : exitCode === 1 ? 'PARTIAL' : 'BLOCKED';
     return {
       ok: exitCode === 0, exitCode, verdict, reasonCodes: [...reasonCodes],
-      blockers, remediation: boundary.remediation || [], plan: resultPlan, counts,
+      blockers, remediation: exitCode === 2 && !boundary.remediation?.length
+        ? planBoundary.manualRemediation('Review the installer error above, correct the reported problem and retry.')
+        : boundary.remediation || [],
+      plan: resultPlan, counts,
       ...(runConsumerGitignoreLines ? { consumerGitignoreLines: runConsumerGitignoreLines } : {}),
       stdout: stdout.join(''), stderr: errors.join(''),
     };

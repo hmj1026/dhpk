@@ -1096,7 +1096,10 @@ function throwIfUninstallFailed(result) {
     const detail = result.error && result.error.message
       ? result.error.message
       : 'shared projection uninstall failed';
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), {
+      projectionCode: result.error?.code,
+      projectionDetails: { paths: result.preservedPaths || [] },
+    });
   }
   return result;
 }

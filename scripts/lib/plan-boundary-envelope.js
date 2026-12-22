@@ -170,14 +170,29 @@ function managedContentRemediation(code) {
   return manualRemediation(summary);
 }
 
-function managedContentBoundary(error) {
-  const code = error && error.projectionCode;
-  if (code !== 'MANAGED_CONTENT_MISSING' && code !== 'MANAGED_CONTENT_CHANGED') return null;
+function projectionRemediation(code, paths, missingLedger) {
+  if (missingLedger) {
+    const { surface, projectRoot, mode, skillIds, directories } = missingLedger;
+    const command = projectSyncCommand({
+      surface, projectRoot, action: 'update', migrate: true, yes: true, skillIds,
+      mode: ['copy', 'symlink'].includes(mode) ? mode : 'recorded',
+    });
+    return [remediation('update', `Move ${directories.join(' and ')} outside the project, then rebuild the shared ledger`, { command })];
+  }
+  if (code === 'MANAGED_CONTENT_MISSING' || code === 'MANAGED_CONTENT_CHANGED') return managedContentRemediation(code);
+  const target = paths.length ? paths.join(', ') : 'the shared projection';
+  return manualRemediation(`Inspect ${target}, preserve local changes and resolve the reported conflict before retrying.`);
+}
+
+function managedContentBoundary(error, missingLedger = null) {
+  if (!error?.projectionCode) return null;
+  const code = missingLedger ? 'SHARED_LEDGER_MISSING' : error.projectionCode;
+  const paths = Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths : [];
   return blockedEnvelope([blocker({
     reasonCode: code,
     message: error instanceof Error ? error.message : String(error),
-    affectedPaths: Array.isArray(error.projectionDetails?.paths) ? error.projectionDetails.paths : [],
-    remediation: managedContentRemediation(code),
+    affectedPaths: paths,
+    remediation: projectionRemediation(code, paths, missingLedger),
   })]);
 }
 
