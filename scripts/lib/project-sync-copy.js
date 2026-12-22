@@ -31,9 +31,20 @@ function entryStat(target) {
   return stat.isFile() || stat.isDirectory() || stat.isSymbolicLink() ? stat : null;
 }
 
+// A project that does not exist yet has nothing to copy; a file is no project.
+function realProjectPath(projectRoot) {
+  try {
+    const real = fs.realpathSync(projectRoot);
+    if (!fs.statSync(real).isDirectory()) throw new Error(`project root '${projectRoot}' is not a directory`);
+    return real;
+  } catch (error) {
+    if (error.code === 'ENOENT') return path.resolve(projectRoot);
+    throw error;
+  }
+}
+
 function tmpBaseOutside(projectRoot) {
-  let realProject = path.resolve(projectRoot);
-  try { realProject = fs.realpathSync(realProject); } catch (_) { /* project may not exist yet */ }
+  const realProject = realProjectPath(projectRoot);
   const tmpBase = fs.realpathSync(os.tmpdir());
   if (tmpBase === realProject || tmpBase.startsWith(`${realProject}${path.sep}`)) {
     throw new Error(`temporary directory '${tmpBase}' is inside project root '${realProject}'`);

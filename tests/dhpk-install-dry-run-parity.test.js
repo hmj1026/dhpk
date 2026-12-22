@@ -6,10 +6,8 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { parseRequest, execute } = require('../scripts/lib/dhpk-install-lifecycle');
-const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {
-  ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll,
+  ROOT, setup, runLifecycle, updateAll,
 } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { PLUGIN_LIST_QUERY } = require('./_lib/dhpk-install-probe-stub');
@@ -436,39 +434,40 @@ if (process.env.DHPK_PARITY_SHARD) {
       fs.chmodSync(tmpDir, 0o755);
 
       const { SimulatedCrash } = require('../scripts/lib/projection-journal');
-      const runWithThrow = (args) => {
-        const request = parseRequest([...args, '--project-root', env.project, '--json']);
-        return execute(request, require('../manifests/distribution-inventory.json'), {
-          root: ROOT,
-          profiles: require('../manifests/install-profiles.json'),
-          moduleCatalog: require('../manifests/module-catalog.json'),
-          sourceVersion: SOURCE_VERSION,
-          env: {
-            ...process.env,
-            HOME: env.home,
-            CODEX_HOME: env.codexHome,
-            PATH: NODE_BASH_ONLY_PATH,
-            XDG_STATE_HOME: env.xdgState,
-            DHPK_NO_INSTALL_HISTORY: '1',
-          },
-          installerHooks: {
-            afterStep(step) {
-              if (step === 2) throw new SimulatedCrash(step);
-            },
-            rethrow: () => true,
-          },
-        });
+      const installerHooks = {
+        afterStep(step) {
+          if (step === 2) throw new SimulatedCrash(step);
+        },
+        rethrow: () => true,
       };
       for (const args of [
         ['codex-sync', 'update', '--dry-run'],
         ['codex-sync', 'update', '--reset', '--dry-run'],
         ['codex-sync', 'update', '--yes'],
       ]) {
-        assert.throws(() => runWithThrow(args), (err) => err instanceof SimulatedCrash, args.join(' '));
+        assert.throws(() => runLifecycle(env, args, { installerHooks }), (err) => err instanceof SimulatedCrash, args.join(' '));
       }
     } finally {
       try { fs.chmodSync(tmpDir, 0o755); } catch (_) { /* ignore */ }
       try { fs.chmodSync(secret, 0o644); } catch (_) { /* ignore */ }
+      fs.rmSync(env.root, { recursive: true, force: true });
+    }
+  });
+
+  test('a project root that is not a directory is BLOCKED in the dry run as in the real run', () => {
+    const env = setup('file-root');
+    const file = path.join(env.root, 'some-file');
+    fs.writeFileSync(file, 'keep\n');
+    try {
+      for (const project of [file, path.join(file, 'below')]) {
+        const at = { ...env, project };
+        const dry = runLifecycle(at, ['codex-sync', 'install', '--yes', '--dry-run']);
+        const real = runLifecycle(at, ['codex-sync', 'install', '--yes']);
+        assert.deepStrictEqual([dry.exitCode, dry.verdict], [real.exitCode, real.verdict], project);
+        assert.deepStrictEqual([dry.exitCode, dry.verdict], [2, 'BLOCKED'], project);
+      }
+      assert.strictEqual(fs.readFileSync(file, 'utf8'), 'keep\n');
+    } finally {
       fs.rmSync(env.root, { recursive: true, force: true });
     }
   });
