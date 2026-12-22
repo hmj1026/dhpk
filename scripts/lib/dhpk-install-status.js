@@ -1344,7 +1344,9 @@ const ABSENT_PROBE_DIAGNOSTICS = Object.freeze({
   },
   AVAILABLE: {
     code: 'CODEX_CLI_LISTED_NO_DHPK',
-    message: (cwd) => `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
+    message: (cwd, hasSyncReceipt) => hasSyncReceipt
+      ? 'codex-sync is installed for this project. The absence of the native plugin is expected and nothing is needed.'
+      : `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
   },
   NOT_RUN: {
     code: 'CODEX_PROBE_NOT_RUN',
@@ -1497,6 +1499,8 @@ function inspectCodexNativeSurface({
     }
   }
 
+  const syncReceiptPath = path.join(projectRoot, '.codex', '.dhpk-installed.json');
+  const hasSyncReceipt = Boolean(lstatOrNull(syncReceiptPath));
   const absentProbeDiagnostic = ABSENT_PROBE_DIAGNOSTICS[cliStatus];
   if (absentProbeDiagnostic && registryRecords.length === 0) {
     diagnostics.push({
@@ -1504,7 +1508,7 @@ function inspectCodexNativeSurface({
       scope: 'user',
       code: absentProbeDiagnostic.code,
       severity: 'notice',
-      message: absentProbeDiagnostic.message(projectRoot),
+      message: absentProbeDiagnostic.message(projectRoot, hasSyncReceipt),
       ...(cliProbe ? { probe: cliProbe } : {}),
     });
   }
@@ -1529,14 +1533,14 @@ function inspectCodexNativeSurface({
       message: `codex-native installed version ${installedVersion} differs from source version ${sourceVersion}`,
     });
   }
-  if (cliStatus === 'ENABLED' && lstatOrNull(path.join(projectRoot, '.codex', '.dhpk-installed.json'))) {
+  if (cliStatus === 'ENABLED' && hasSyncReceipt) {
     diagnostics.push({
       surface: 'codex-native',
       scope: 'project',
       code: 'DUPLICATE_DISCOVERY',
       severity: 'drift',
       message: 'codex-native dhpk@dhpk is ENABLED alongside a project-local codex-sync receipt (.codex/.dhpk-installed.json)',
-      affectedPaths: [path.join(projectRoot, '.codex', '.dhpk-installed.json')],
+      affectedPaths: [syncReceiptPath],
     });
   }
 
