@@ -14,7 +14,7 @@ const { createEvidenceResult, VERDICTS } = require('./distribution-projection-co
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { previewOutcome } = require('./dhpk-install-preview');
-const { inspectStatus, listSurfaceResetCaches, compareStableVersions } = require('./dhpk-install-status');
+const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
@@ -23,7 +23,9 @@ const {
 const { inspectProjectSyncReceipts, installableOverlays } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
-const { readClaudePluginSettingsChain, resolveApplicableClaudePluginRecords } = require('./host-registry-state');
+const {
+  runHostCommand, commandFailureReason, missingClaudeCli, updateClaudeSurface, staleCopyBlocker,
+} = require('./dhpk-install-claude-update');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const ACTIONS = Object.freeze(['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status']);
@@ -861,108 +863,6 @@ function createHostQueryCache(spawn) {
   };
 }
 
-function runHostCommand(command, args, env, options = {}) {
-  return spawnSync(command, args, {
-    encoding: 'utf8',
-    env,
-    timeout: 120000,
-    ...options,
-  });
-}
-
-function commandFailureReason(result) {
-  const text = `${result.stderr || ''}${result.stdout || ''}`.trim();
-  if (result.error && result.error.code === 'ENOENT') return 'host CLI is not installed on PATH';
-  if (result.error) return result.error.message;
-  return text || `exit ${result.status}`;
-}
-
-function missingClaudeCli() {
-  return { result: 'UNAVAILABLE', reasonCode: 'CLI_NOT_FOUND', reason: 'claude CLI is not installed on PATH' };
-}
-
-// Only these IDs and scopes may become `claude plugin update` arguments.
-const CLAUDE_UPDATE_IDS = Object.freeze(['dhpk@dhpk', 'dhpk-stacks@dhpk']);
-const CLAUDE_UPDATE_SCOPES = Object.freeze(['user', 'project', 'local']);
-
-function claudeTargets(projectRoot, home) {
-  // The casts cover option types that the checker infers from defaults only.
-  const chain = readClaudePluginSettingsChain(/** @type {any} */ ({ home, projectRoot }));
-  return resolveApplicableClaudePluginRecords(chain.registry.valid ? chain.registry.data : null, /** @type {any} */ ({
-    projectRoot,
-    pluginIds: CLAUDE_UPDATE_IDS,
-    settingsChain: chain.layers,
-  })).filter((record) => CLAUDE_UPDATE_SCOPES.includes(record.scope));
-}
-
-// An unknown source version makes every installation stale. A newer one is not:
-// the host cannot downgrade.
-function isStaleVersion(version, sourceVersion) {
-  if (!sourceVersion) return true;
-  const order = compareStableVersions(version, sourceVersion);
-  return order === null ? version !== sourceVersion : order < 0;
-}
-
-function oldestVersion(records) {
-  const versions = records.map((record) => record.version).filter((version) => typeof version === 'string' && version);
-  return versions.reduce((oldest, version) => (compareStableVersions(version, oldest) === -1 ? version : oldest), versions[0] || null);
-}
-
-function targetKey(record) {
-  return `${record.id} (${record.scope})`;
-}
-
-function runClaudeUpdates(request, env, projectRoot, targets) {
-  const failures = new Map();
-  for (const target of targets) {
-    const args = ['plugin', 'update', target.id, '--scope', target.scope, '--json'];
-    if (request.yes) args.push('-y');
-    const updated = runHostCommand('claude', args, env, { cwd: projectRoot });
-    if (updated.status !== 0) failures.set(targetKey(target), commandFailureReason(updated));
-  }
-  return failures;
-}
-
-function claudeUpdateOutcome({ targets, failures, before, after, sourceVersion }) {
-  const behind = (key) => {
-    const records = after.filter((record) => targetKey(record) === key);
-    return records.length === 0 || records.some((record) => isStaleVersion(record.version, sourceVersion));
-  };
-  const affected = targets.map(targetKey).flatMap((key) => {
-    if (failures.has(key)) return [`${key}: ${failures.get(key)}`];
-    return sourceVersion && behind(key) ? [`${key}: did not reach ${sourceVersion}`] : [];
-  });
-  const changed = !isDeepStrictEqual(before.map((record) => record.version), after.map((record) => record.version));
-  const versions = { oldVersion: oldestVersion(before), newVersion: oldestVersion(after), changed };
-  if (affected.length === 0) return { result: 'UPDATED', reasonCode: null, reason: null, ...versions };
-  return {
-    result: 'BLOCKED',
-    reasonCode: failures.size > 0 ? 'PLUGIN_UPDATE_FAILED' : 'VERSION_NOT_REACHED',
-    reason: affected.join('; '),
-    ...versions,
-  };
-}
-
-function updateClaudeSurface(request, env, { sourceVersion = null } = {}) {
-  const probe = spawnSync('claude', ['--version'], { encoding: 'utf8', env, timeout: 10000 });
-  if (probe.error && probe.error.code === 'ENOENT') return missingClaudeCli();
-  const projectRoot = path.resolve(request.projectRoot || process.cwd());
-  const before = claudeTargets(projectRoot, env.HOME);
-  const stale = before.filter((record) => isStaleVersion(record.version, sourceVersion));
-  const targets = [...new Map(stale.map((record) => [targetKey(record), record])).values()];
-  const oldest = oldestVersion(before);
-  const unchanged = { reasonCode: null, reason: null, oldVersion: oldest, newVersion: oldest };
-  if (targets.length === 0) return { result: 'CURRENT', ...unchanged };
-  if (request.dryRun) return { result: 'PLANNED', ...unchanged };
-  const marketplace = runHostCommand('claude', ['plugin', 'marketplace', 'update', 'dhpk', '--json'], env);
-  if (marketplace.status !== 0) {
-    return { result: 'BLOCKED', reasonCode: 'MARKETPLACE_UPDATE_FAILED', reason: commandFailureReason(marketplace) };
-  }
-  const failures = runClaudeUpdates(request, env, projectRoot, targets);
-  const after = claudeTargets(projectRoot, env.HOME);
-  return claudeUpdateOutcome({ targets, failures, before, after, sourceVersion });
-}
-
 // The mode and skill overlays that the receipt of a project-sync surface records.
 // An overlay this source cannot install would fail the plan, and a reset only
 // after its uninstall, so it is left out.
@@ -1161,7 +1061,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
       outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request);
       if (!outcome) {
         if (!request.dryRun) hostQueryCache.clear();
-        if (surface === 'claude') outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion });
+        if (surface === 'claude') outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
         else if (surface === 'codex-sync' || surface === 'cursor') outcome = updateProjectSyncSurface(request, surface, cachedSelection);
         else outcome = updateAgySurface(request, cachedSelection, env);
         if (!request.dryRun) hostQueryCache.clear();
@@ -1186,6 +1086,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     row.newVersion = request.dryRun && row.result === 'PLANNED'
       ? plannedVersion
       : (outcomes.get(row.surface).newVersion || surfaceInstalledVersion(after.surfaces[row.surface]) || row.oldVersion);
+    if (row.surface === 'claude') Object.assign(row, staleCopyBlocker(outcomes.get('claude'), after.surfaces.claude));
   }
   const failed = rows.some((row) => ['BLOCKED', 'UNAVAILABLE', 'FAILED'].includes(row.result));
   const exitCode = failed ? 2 : (request.dryRun ? 0 : after.exitCode);

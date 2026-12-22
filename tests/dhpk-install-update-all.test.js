@@ -445,19 +445,23 @@ function fakeClaudeSource(env) {
     "const path = require('node:path');",
     `const { textListing } = require(${JSON.stringify(path.join(__dirname, '_lib', 'claude-status-fixtures'))});`,
     `const registry = ${JSON.stringify(registryFile(env))};`,
-    `const behavior = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(env.root, 'behavior.json'))}, 'utf8'));`,
+    `const behaviorFile = ${JSON.stringify(path.join(env.root, 'behavior.json'))};`,
+    "const behavior = JSON.parse(fs.readFileSync(behaviorFile, 'utf8'));",
     'const args = process.argv.slice(2);',
     "const command = args.join(' ');",
-    "const read = () => JSON.parse(fs.readFileSync(registry, 'utf8'));",
-    "const applies = (record) => record.scope === 'user' || record.projectPath === process.cwd();",
+    '// A host still lists its plugin when the registry file cannot be parsed.',
+    `const fallback = { plugins: { 'dhpk@dhpk': [{ scope: 'user', version: ${JSON.stringify(OLD_VERSION)} }] } };`,
+    "const read = () => { try { return JSON.parse(fs.readFileSync(registry, 'utf8')); } catch (_) { return fallback; } };",
+    "const applies = (record) => record.scope !== 'project' && record.scope !== 'local' || record.projectPath === process.cwd();",
     "if (command.startsWith('plugin list')) {",
     '  const listing = Object.entries(read().plugins).flatMap(([id, records]) => records.filter(applies)',
-    '    .map((record) => ({ id, enabled: true, ...record })));',
+    "    .map((record) => ({ id, enabled: true, ...record, ...behavior.folder[id + ':' + record.scope] })));",
     "  process.stdout.write(args.includes('--json') ? JSON.stringify(listing) : textListing(listing));",
     '  process.exit(0);',
     '}',
     "if (command === '--version') process.exit(0);",
     `fs.appendFileSync(${JSON.stringify(path.join(env.root, 'claude.log'))}, command + '\\t' + process.cwd() + '\\n');`,
+    "if (args[1] === 'marketplace' && !behavior.keepFolder) fs.writeFileSync(behaviorFile, JSON.stringify({ ...behavior, folder: {} }));",
     "if (args[1] === 'update') {",
     "  const key = args[2] + ':' + args[4];",
     "  if (behavior.fail.includes(key)) { process.stderr.write('host refused ' + key); process.exit(1); }",
@@ -477,7 +481,12 @@ function registryFile(env) {
   return path.join(env.home, '.claude', 'plugins', 'installed_plugins.json');
 }
 
-function installClaude(env, records, { fail = [], noop = [] } = {}) {
+// `stale` lists the `id:scope` copies that the host loads from an old folder;
+// a marketplace update drops them unless `keepFolder` is set.
+function installClaude(env, records, { fail = [], noop = [], stale = [], keepFolder = false } = {}) {
+  const readFrom = path.join(env.root, 'folder-copy');
+  const folder = Object.fromEntries(stale.map((key) => [key, { readFromFolder: readFrom, readFrom, folderVersion: OLD_VERSION }]));
+  if (stale.length > 0) writeJson(path.join(readFrom, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: OLD_VERSION });
   const plugins = {};
   records.forEach(([id, scope, version, projectPath = env.project], index) => {
     const installPath = path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', id.split('@')[0], `${index}`);
@@ -487,7 +496,7 @@ function installClaude(env, records, { fail = [], noop = [] } = {}) {
     }];
   });
   writeJson(registryFile(env), { version: 2, plugins });
-  writeJson(path.join(env.root, 'behavior.json'), { fail, noop });
+  writeJson(path.join(env.root, 'behavior.json'), { fail, noop, folder, keepFolder });
   fs.writeFileSync(path.join(env.binDir, 'claude'), fakeClaudeSource(env), { mode: 0o755 });
   env.path = `${env.binDir}${path.delimiter}${NODE_BASH_ONLY_PATH}`;
 }
@@ -621,10 +630,85 @@ test('update --all runs no Claude update on an invalid plugin registry', () => {
   writeFile(registryFile(env), '{not-json\n');
 
   const report = updateAll(env, { mode: '--yes' });
-  const row = report.rows.find((item) => item.surface === 'claude');
 
-  if (row) assert.strictEqual(row.result, 'BLOCKED', JSON.stringify(row));
+  assert.strictEqual(claudeRowOf(report).result, 'BLOCKED', JSON.stringify(report.rows));
   assert.deepStrictEqual(claudeCalls(env), []);
+});
+
+test('update --all refreshes a current Claude installation whose loaded copy is stale', () => {
+  const env = setup('claude-stale-folder');
+  installClaude(env, [['dhpk@dhpk', 'user', SOURCE_VERSION]], { stale: ['dhpk@dhpk:user'] });
+
+  assert.strictEqual(claudeRowOf(updateAll(env)).result, 'PLANNED');
+  assert.deepStrictEqual(claudeCalls(env), []);
+
+  const report = updateAll(env, { mode: '--yes' });
+
+  assert.strictEqual(claudeRowOf(report).result, 'UPDATED', JSON.stringify(report.rows));
+  assert.strictEqual(report.mutation.performed, true);
+  assert.deepStrictEqual(claudeCalls(env).map(([call]) => call), [MARKETPLACE_CALL, updateCall('dhpk@dhpk', 'user')]);
+});
+
+test('update --all blocks a stale loaded copy that the host commands leave behind', () => {
+  const env = setup('claude-kept-folder');
+  installClaude(env, [['dhpk@dhpk', 'user', SOURCE_VERSION]], { stale: ['dhpk@dhpk:user'], keepFolder: true });
+
+  const report = updateAll(env, { mode: '--yes' });
+  const row = claudeRowOf(report);
+
+  assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'VERSION_NOT_REACHED'], JSON.stringify(row));
+  assert.match(row.reason, /dhpk@dhpk \(user\).*\/plugin marketplace update dhpk/);
+  assert.strictEqual(report.mutation.performed, false);
+  assert.strictEqual(report.exitCode, 2);
+});
+
+test('update --all reports a stale Claude installation it does not update as host-owned', () => {
+  for (const [id, scope] of [['dhpk-lite@dhpk', 'user'], ['dhpk@dhpk', 'managed']]) {
+    const env = setup(`claude-host-owned-${scope}`);
+    installClaude(env, [[id, scope, OLD_VERSION]]);
+
+    for (const mode of ['--dry-run', '--yes']) {
+      const row = claudeRowOf(updateAll(env, { mode }));
+      assert.strictEqual(row.result, 'HOST_OWNED', `${mode} ${JSON.stringify(row)}`);
+      assert.ok(row.reason.includes(`${id} (${scope})`), row.reason);
+    }
+    assert.deepStrictEqual(claudeCalls(env), []);
+  }
+});
+
+const SHARED_SKILL = path.join('.agents', 'skills', 'change-verdict', 'SKILL.md');
+const SHARED_LEDGER = path.join('.agents', '.dhpk-installed.json');
+
+// The dry-run and real result of one surface after `removed` is deleted.
+function outcomesWithout(surface, removed) {
+  const env = setup(`shared-${surface}-${path.basename(removed)}`);
+  if (surface === 'codex-sync') installCodexSync(env);
+  else assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+  fs.rmSync(path.join(env.project, removed), { recursive: true });
+  const rows = ['--dry-run', '--yes'].map((mode) => updateAll(env, { mode }).rows.find((row) => row.surface === surface));
+  return { env, rows: rows.map((row) => [row.result, row.reasonCode]) };
+}
+
+test('update --all restores a removed shared projection of codex-sync', () => {
+  const { env, rows } = outcomesWithout('codex-sync', '.agents');
+  assert.deepStrictEqual(rows, [['PLANNED', null], ['UPDATED', null]]);
+  assert.ok(fs.existsSync(path.join(env.project, SHARED_SKILL)));
+});
+
+test('update --all does not report a surface with an incomplete shared projection as current', () => {
+  const blocked = ['BLOCKED', 'INSTALL_FAILED'];
+  for (const [surface, removed] of [['codex-sync', SHARED_LEDGER], ['cursor', SHARED_LEDGER], ['cursor', '.agents']]) {
+    assert.deepStrictEqual(outcomesWithout(surface, removed).rows, [['PLANNED', null], blocked], `${surface} ${removed}`);
+  }
+  for (const surface of ['codex-sync', 'cursor']) {
+    for (const removed of [SHARED_SKILL, path.join('.agents', 'skills')]) {
+      for (const row of outcomesWithout(surface, removed).rows) {
+        assert.deepStrictEqual(row, ['BLOCKED', 'MANAGED_CONTENT_MISSING'], `${surface} ${removed}`);
+      }
+    }
+    const marker = path.join('.agents', 'skills', '.dhpk-projection.json');
+    assert.notStrictEqual(outcomesWithout(surface, marker).rows[0][0], 'CURRENT', `${surface} ${marker}`);
+  }
 });
 
 test('update --all --yes reports a missing claude CLI even when Claude is current', () => {
