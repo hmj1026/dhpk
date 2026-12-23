@@ -169,14 +169,6 @@ function planProjectSync(options, hooks) {
   return executeInstallerEnv(installerEnv({ ...options, plan: true }), hooks);
 }
 
-function hasHostPath(projectRoot, hostDir) {
-  try {
-    return Boolean(fs.lstatSync(path.join(projectRoot, hostDir), { throwIfNoEntry: false }));
-  } catch (_) {
-    return false;
-  }
-}
-
 // Status uses the update plan without running a Host CLI or recording history.
 function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env }) {
   const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles, sourceRoot });
@@ -188,8 +180,8 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
     mode: evidence.mode === 'copy' ? 'copy' : 'recorded',
     skillIds,
   }).blockers;
-  const blockers = [...projectionBlockers, ...evidence.blockers];
-  const shouldPlan = blockers.length === 0 && (evidence.hasInstallEvidence || hasHostPath(projectRoot, hostDir));
+  const blockers = [...projectionBlockers, ...(evidence.installed ? evidence.blockers : [])];
+  const shouldPlan = blockers.length === 0 && (evidence.installed || evidence.interrupted);
   const { plan } = shouldPlan ? planProjectSync({
     host,
     pluginRoot: sourceRoot,
@@ -215,7 +207,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
     plan, collisions, blockers,
     skillIds,
     project: {
-      installed: evidence.hasInstallEvidence || blockers.length > 0,
+      installed: evidence.installed,
       installedVersion: evidence.installedVersion,
       mode: evidence.mode,
       receipt: evidence.receipt ? {

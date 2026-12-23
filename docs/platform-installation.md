@@ -603,6 +603,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `VERSION_DRIFT` (`cursor`, user scope) | dhpk does not replace `dhpk-cursor` or `dhpk-agent`. Follow the [local package upgrade steps](#cursor-local-package-upgrade). |
 | `VERSION_DRIFT` (other surfaces, and `cursor` project scope), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
+| `LEFTOVER_ENTRIES` | The project sync is `ABSENT`. If `.codex` or `.cursor` contains a dhpk backup directory or receipt, this notice counts files and links that no dhpk install manages. Status leaves them untouched. |
 | `UNKNOWN_RECEIPT_PROFILE` | The upgrade plan is blocked. `verify` exits `1`. Inspect the receipt. Run `dhpk-install <surface> plan --project-root <dir> --offline --json` to compare profiles. Restore a known good receipt before updating. |
 | `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: on the canonical path, `install-agy-plugin.js update` from a built package; for a legacy receipt-owned install, use `migrate` instead of `update`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`. Check `scopes.user.onDemandPackage` for the path, state and version. Compare the installed, package and source versions. For `CURRENT`, update only. For `STALE`, `ABSENT` or `UNAVAILABLE`, run `bin/dhpk distribution build agy-plugin` first. If the build refuses to replace the package directory, inspect it and move it away first. Other surfaces: the matrix above |
 | `UNMET_SKILL_DEPENDENCY` (Cursor) | The named Cursor entry is intentionally excluded from the default `common` selection. Add every listed `--skill <stable-id>` to the next Cursor install/update to opt in while preserving existing overlays, then re-run status |
@@ -923,9 +924,15 @@ or later. A record without `fingerprint_algorithm` fails closed with a
 diagnostic that names the field and changes nothing; so does a record naming any
 other algorithm. To recover, either upgrade through 0.69.x and run one install
 or update, which rewrites the receipt with `tree-merkle-v1`, or uninstall and
-reinstall. `--uninstall` over a receipt without the marker deletes no file: it
-removes the receipt and lists every entry as a Released Entry, which you can
-delete by hand before reinstalling. Do not downgrade the installer across this boundary: an older
+reinstall. If the marker is missing or unsupported, `--uninstall` removes the
+host receipt and lists every entry as a Released Entry. Its files stay in place.
+As in a normal uninstall, shared skills used only by this host are removed. If
+`.agents/.dhpk-installed.json` also lacks `fingerprint_algorithm` or names an
+unsupported algorithm, `--uninstall` archives it to `shared-receipt.json` in
+the host backup directory and leaves `.agents/skills` (and `.cursor/skills`,
+if present) in place; move those directories outside the project before
+reinstalling, or restore `shared-receipt.json` before upgrading through 0.69.x.
+Do not downgrade the installer across this boundary: an older
 installer cannot verify a `tree-merkle-v1` receipt. An `--adopt` request
 copied from a plan made by an earlier installer fails with
 `adoption preflight changed`; run a fresh plan.
@@ -1398,6 +1405,8 @@ If `.agents/.dhpk-installed.json` is missing and the installer reports
 `SHARED_LEDGER_MISSING`, move `.agents/skills` and `.cursor/skills` outside
 the project wherever present. Keep both backups and run the printed
 `update --migrate` command to rebuild the ledger with the recorded mode and skills.
+When no host receipt is present (for example after uninstalling an unmarked receipt),
+run the printed `install` command instead of `update --migrate`.
 When both Codex and Cursor are installed, the move also removes the other Host's skills, so run `update` for that Host afterwards and then the command that it prints.
 
 A missing `.claude/skills/<name>` link for an identity the enabled plugin

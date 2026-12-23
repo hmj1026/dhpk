@@ -1,11 +1,18 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { readBoundedJson } = require('../bounded-filesystem');
 const { TREE_FINGERPRINT_ALGORITHM } = require('../content-fingerprint');
 const planBoundary = require('../plan-boundary-envelope');
 const { projectSyncCommand } = require('../project-sync-command');
-const { isDict } = require('./python-compat');
+const { LEGACY_JOURNAL_RECOVERY_RELEASE } = require('../projection-journal');
+const { ValueError, isDict, isStr, pyRepr } = require('./python-compat');
+
+const BACKUP_DIR = '.dhpk-backups';
+const HEX64 = /^[0-9a-fA-F]{64}$/;
+const HOST_JOURNAL_NAME = /^\.dhpk-transaction-(\d{8}T\d{6}Z-\d+)\.json$/;
+const SHARED_PROJECTION_PHASES = Object.freeze(['requested', 'held', 'committing']);
 
 function nativeReceiptFingerprintIssue(record) {
   if (!isDict(record) || !Object.hasOwn(record, 'fingerprint_algorithm')) return 'MISSING_FINGERPRINT_ALGORITHM';
@@ -115,6 +122,81 @@ function resolveCommonProfiles(profiles, sourceRoot) {
   return readBoundedJson(path.join(sourceRoot, 'manifests', 'install-profiles.json')).data;
 }
 
+// Validate a journal's path and transaction binding, so a damaged record is
+// never skipped as history.
+function classifyJournalEnvelope(journal, journalName, run, requireAlgorithm) {
+  if (!isDict(journal) || journal.relative !== journalName || journal.run !== run || !Number.isInteger(journal.pid)
+    || journal.pid <= 0 || journal.started !== true || !isStr(journal.plugin_version)) {
+    throw new ValueError(`transaction journal ${run} identity is malformed; manual recovery required`);
+  }
+  const present = journal.receipt_snapshot_present;
+  const snapshot = journal.receipt_snapshot;
+  if (typeof present !== 'boolean' || (present && !isDict(snapshot)) || (!present && snapshot !== null && snapshot !== undefined)) {
+    throw new ValueError(`transaction journal ${run} receipt snapshot is malformed; manual recovery required`);
+  }
+  if (Object.prototype.hasOwnProperty.call(journal, 'receipt_archive') && journal.receipt_archive !== `${BACKUP_DIR}/${run}/receipt.json`) {
+    throw new ValueError(`transaction journal ${run} receipt archive is not transaction-bound; manual recovery required`);
+  }
+  if (['prunes', 'mutations', 'adoptions'].some((key) => Object.prototype.hasOwnProperty.call(journal, key) && !Array.isArray(journal[key]))) {
+    throw new ValueError(`transaction journal ${run} rollback lists are malformed; manual recovery required`);
+  }
+  const shared = journal.shared_projection;
+  if (shared !== undefined && shared !== null && (!isDict(shared) || shared.transaction !== run
+    || !SHARED_PROJECTION_PHASES.includes(shared.phase) || !isStr(shared.host)
+    || !['receipt', 'archive'].includes(Object.prototype.hasOwnProperty.call(shared, 'finalize') ? shared.finalize : 'receipt'))) {
+    throw new ValueError(`transaction journal ${run} shared projection record is malformed; manual recovery required`);
+  }
+  const phase = journal.phase;
+  if (!['active', 'committed', 'rolled_back', 'rollback_incomplete'].includes(phase)) {
+    throw new ValueError(`transaction journal ${run} has unsupported phase ${pyRepr(phase)}; manual recovery required`);
+  }
+  const source = journal.source_fingerprint;
+  // Older receipt releases wrote an empty source; accept only a complete,
+  // fully identifiable transaction of that shape.
+  const oldRelease = phase === 'committed' && source === ''
+    && journal.fingerprint_algorithm === TREE_FINGERPRINT_ALGORITHM
+    && present && Object.keys(snapshot).length > 0 && snapshot.fingerprint_algorithm !== TREE_FINGERPRINT_ALGORITHM
+    && journal.receipt_archive === `${BACKUP_DIR}/${run}/receipt.json`
+    && ['prunes', 'mutations', 'adoptions'].every((key) => Array.isArray(journal[key]) && journal[key].length === 0);
+  if (!oldRelease && (!isStr(source) || !HEX64.test(source))) {
+    throw new ValueError(`transaction journal ${run} source fingerprint is malformed; manual recovery required`);
+  }
+  if (phase === 'active' || Object.prototype.hasOwnProperty.call(journal, 'fingerprint_algorithm')) requireAlgorithm(journal);
+  // Checked last so a damaged or unknown-algorithm record keeps its own, more specific message.
+  if (phase === 'active' || phase === 'rollback_incomplete') {
+    throw Object.assign(new ValueError(`transaction journal ${run} was left ${phase} by a dhpk 0.72/0.73 installer; this release no longer recovers it. Run this installer's --recover (or \`dhpk-install --recover\`) with dhpk ${LEGACY_JOURNAL_RECOVERY_RELEASE}, the last release line that recovers it, then retry`), { reasonCode: 'LEGACY_HOST_JOURNAL' });
+  }
+  return phase;
+}
+
+function requireTreeAlgorithm(record) {
+  const issue = nativeReceiptFingerprintIssue(record);
+  if (issue) throw new ValueError(issue);
+}
+
+// A committed or rolled-back Host journal is history, not an interrupted run.
+function isFinishedHostJournal(directory, name) {
+  const match = HOST_JOURNAL_NAME.exec(name);
+  if (!match) return true;
+  const read = readBoundedJson(path.join(directory, name));
+  if (!read.valid) return false;
+  try {
+    classifyJournalEnvelope(read.data, name, match[1], requireTreeAlgorithm);
+    return true;
+  } catch (error) {
+    if (!(error instanceof ValueError)) throw error;
+    return false;
+  }
+}
+
+function interruptedInstall(projectRoot, host, hostDir) {
+  const journal = readBoundedJson(path.join(projectRoot, '.agents', '.dhpk-projection-journal.json'));
+  if (journal.present && journal.data?.host !== (host === 'cursor' ? 'codex' : 'cursor')) return true;
+  const directory = path.join(projectRoot, hostDir);
+  return fs.lstatSync(directory, { throwIfNoEntry: false })?.isDirectory() === true
+    && fs.readdirSync(directory).some((name) => !isFinishedHostJournal(directory, name));
+}
+
 function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles = null, sourceRoot }) {
   if (sourceRoot === undefined || (sourceRoot !== null && (typeof sourceRoot !== 'string' || sourceRoot.length === 0))) {
     throw new TypeError('inspectProjectSyncReceipts requires sourceRoot');
@@ -132,8 +214,17 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
   const skillIds = sourceRoot === null ? [] : installableOverlays({ recorded, sourceRoot, host }).sort();
   const installedVersion = typeof native?.plugin_version === 'string'
     ? native.plugin_version : (typeof shared?.sourceVersion === 'string' ? shared.sourceVersion : null);
+  const bound = hasSharedHostBinding(sharedRead, host);
+  const hasInstallEvidence = nativeRead.present || bound;
+  // Uninstall keeps a receipt so it can retire the last orphan later.
+  const onlyOrphans = nativeRead.valid && nativeReceiptFingerprintIssue(native) === null
+    && isDict(native.orphaned_entries) && Object.keys(native.orphaned_entries).length > 0
+    && isDict(native.managed_entries) && Object.values(native.managed_entries).every((kind) =>
+      isDict(kind) && Object.values(kind).every((entry) => entry?.orphaned === true));
   return {
-    hasInstallEvidence: nativeRead.present || hasSharedHostBinding(sharedRead, host),
+    hasInstallEvidence,
+    interrupted: interruptedInstall(projectRoot, host, hostDir),
+    installed: hasInstallEvidence && (bound || !onlyOrphans),
     installedVersion,
     mode: native?.mode || null,
     skillIds,
@@ -149,4 +240,6 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
   };
 }
 
-module.exports = { inspectProjectSyncReceipts, nativeReceiptFingerprintIssue, retainedSkillIds };
+module.exports = {
+  HOST_JOURNAL_NAME, classifyJournalEnvelope, inspectProjectSyncReceipts, nativeReceiptFingerprintIssue, retainedSkillIds,
+};

@@ -132,7 +132,7 @@ function versionBoundaryRemediation({ uninstallCommand, installCommand = null, s
       `Run one install or update with dhpk ${FINGERPRINT_TRANSITION_VERSION}; it rewrites the record with tree-merkle-v1, which this release reads.${note}`,
       { command, transitionVersion: FINGERPRINT_TRANSITION_VERSION }),
     remediation('uninstall-and-reinstall',
-      `Or run --uninstall with this release: receipt entries are released into Released Entries and no file is deleted; then install again${installCommand ? ` (${installCommand})` : ''}.`,
+      `Or run --uninstall with this release. The files of Released Entries stay in place. Then install again${installCommand ? ` (${installCommand})` : ''}.`,
       { command: uninstallCommand, releasesEntries: true }),
   ];
 }
@@ -172,11 +172,12 @@ function managedContentRemediation(code) {
 
 function projectionRemediation(code, paths, missingLedger) {
   if (missingLedger) {
-    const { surface, projectRoot, mode, skillIds, directories } = missingLedger;
+    const { surface, projectRoot, mode, skillIds, directories, action } = missingLedger;
+    const isInstall = action === 'install';
     const command = projectSyncCommand({
-      surface, projectRoot, action: 'update', migrate: true, yes: true, skillIds, mode,
+      surface, projectRoot, action: isInstall ? 'install' : 'update', migrate: !isInstall, yes: true, skillIds, mode,
     });
-    return [remediation('update', `Move ${directories.join(' and ')} outside the project, then rebuild the shared ledger`, { command })];
+    return [remediation(isInstall ? 'reinstall' : 'update', `Move ${directories.join(' and ')} outside the project, then ${isInstall ? 'reinstall' : 'rebuild the shared ledger'}`, { command })];
   }
   if (code === 'MANAGED_CONTENT_MISSING' || code === 'MANAGED_CONTENT_CHANGED') return managedContentRemediation(code);
   const target = paths.length ? paths.join(', ') : 'the shared projection';

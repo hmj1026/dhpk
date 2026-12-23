@@ -493,6 +493,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `VERSION_DRIFT`（其他 surface，以及 `cursor` project scope）、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `UNMET_SKILL_DEPENDENCY`（Cursor） | 指名的 Cursor 項目刻意不在預設 `common` 選取內。下次 Cursor install/update 加入每個列出的 `--skill <stable-id>` 即可選用並保留既有 overlay，然後重新執行 status |
+| `LEFTOVER_ENTRIES` | 專案同步狀態為 `ABSENT`。若 `.codex` 或 `.cursor` 內有 dhpk 備份目錄或收據，此通知會列出未受任何 dhpk 安裝管理的檔案與連結數量。狀態查詢會保留這些項目。 |
 | `UNKNOWN_RECEIPT_PROFILE` | 升級計畫會阻擋此項。`verify` 回傳 `1`。檢查收據。執行 `dhpk-install <surface> plan --project-root <dir> --offline --json` 比對設定檔。先還原有效收據再更新。 |
 | `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：canonical path 以已建置套件執行 `install-agy-plugin.js update`；legacy receipt-owned 安裝則以 `migrate` 取代 `update`。省略 `--source` 時，installer 會退回 `dist/on-demand/dhpk-agy`；查看 `scopes.user.onDemandPackage` 的路徑、狀態和版本。比對安裝、套件和原始碼版本。`CURRENT` 只需更新。`STALE`、`ABSENT` 或 `UNAVAILABLE` 時先以 `bin/dhpk distribution build agy-plugin` 建置。若建置拒絕覆寫套件目錄，先檢查並移走該目錄。其他 surface：上方矩陣 |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` 會逐一列出各路徑的 採用（adoption）指引；status 不會覆寫 |
@@ -780,9 +781,14 @@ recipe，為逐層 Merkle digest，空目錄、檔案 mode 與 root path 都不�
 `fingerprint_algorithm` 的 record 會 fail closed，並以指名該欄位的診斷訊息 block，
 且不做任何變更；record 指名其他 algorithm 時亦同。復原方式有兩種：先升級經過
 0.69.x 並執行一次 install 或 update（會以 `tree-merkle-v1` 重寫 receipt），或
-uninstall 後重新 install。對沒有 marker 的 receipt 執行 `--uninstall` 不會刪除任何
-檔案：它只移除 receipt，並將所有 entry 列為 Released Entry，可在重新 install 前
-自行刪除。請勿跨此界線降版 installer：舊版 installer 無法驗證
+uninstall 後重新 install。若 marker 缺失或不受支援，`--uninstall` 會移除主機的
+receipt，並將所有 entry 列為 Released Entry，保留這些項目的檔案。
+與一般解除安裝相同，只有這台主機使用的共用技能會被移除。若
+`.agents/.dhpk-installed.json` 也缺少 `fingerprint_algorithm` 或指名不支援的演算法，
+`--uninstall` 會將它封存至主機備份目錄中的 `shared-receipt.json`，並保留 `.agents/skills`
+（以及 `.cursor/skills`，若存在）；重新安裝前請先將這些目錄移到專案外，或先還原
+`shared-receipt.json` 再透過 0.69.x 升級。
+請勿跨此界線降版 installer：舊版 installer 無法驗證
 `tree-merkle-v1` receipt。從較早 installer 產生的 plan 複製而來的 `--adopt`
 會以 `adoption preflight changed` 失敗；請重新 plan。
 
@@ -1175,6 +1181,8 @@ installer 把 native 與 shared projection 的步驟記錄在同一個 Projectio
 若缺少 `.agents/.dhpk-installed.json` 且安裝程式回報 `SHARED_LEDGER_MISSING`，
 請將現有的 `.agents/skills` 和 `.cursor/skills` 目錄移到專案外並保留備份。
 接著執行畫面列出的 `update --migrate` 指令，依原先記錄的模式與技能重建共用帳本。
+若沒有主機 receipt（例如已解除安裝未標記的 receipt），請改執行畫面列出的 `install` 指令，
+而非 `update --migrate`。
 若 Codex 與 Cursor 都已安裝，移出目錄也會一併移除另一個 Host 的技能，因此之後請對另一個 Host 執行 `update`，再執行它印出的指令。
 
 已啟用的 plugin 提供的 identity 缺少 `.claude/skills/<name>` 連結是預期行為，見

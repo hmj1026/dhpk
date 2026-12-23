@@ -6,8 +6,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, assert } = require('./tinytest');
-const { setup, runLifecycle, runCli } = require('./dhpk-install-update-fixtures');
+const { setup, runLifecycle, runCli, updateAll } = require('./dhpk-install-update-fixtures');
 const { snapshotTree } = require('./install-codex-skills-fixtures');
+const { JOURNAL, markHolderDead } = require('./adapter-journal-sweep');
+const { SimulatedCrash } = require('../../scripts/lib/projection-journal');
 
 const actions = ['uninstall', 'install', 'update', 'update --migrate', 'update --reset'];
 const ledger = '.agents/.dhpk-installed.json';
@@ -87,6 +89,14 @@ function recover(env, entry) {
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(env.project, host, '.dhpk-installed.json'))).mode, 'copy');
 }
 
+function assertAbsent(env, surface) {
+  const status = runLifecycle(env, [surface, 'status', '--strict']);
+  const row = status.surfaces[surface];
+  assert.strictEqual(row.state, 'ABSENT');
+  assert.strictEqual(status.exitCode, 0);
+  return row;
+}
+
 function check(template, surface, state, action) {
   const env = setup('refusal');
   fs.cpSync(template.project, env.project, { recursive: true, verbatimSymlinks: true });
@@ -98,6 +108,7 @@ function check(template, surface, state, action) {
   const label = [surface, state, action, report.reasonCodes].join(' ');
   if (!expected) {
     assert.strictEqual(report.exitCode, 0, label);
+    if (action === 'uninstall') assertAbsent(env, surface);
     return;
   }
   assert.strictEqual(report.exitCode, 2, label);
@@ -110,6 +121,157 @@ function check(template, surface, state, action) {
 
 function registerRefusalTests(surface) {
   const template = installedTemplate(surface);
+  const host = surface === 'cursor' ? '.cursor' : '.codex';
+  const other = surface === 'cursor' ? 'codex-sync' : 'cursor';
+  test(`${surface} reports a broken project link while absent`, () => {
+    const env = setup('broken');
+    const skills = path.join(env.project, host, 'skills');
+    fs.mkdirSync(skills, { recursive: true });
+    fs.symlinkSync('missing', path.join(skills, 'x'));
+    const row = assertAbsent(env, surface);
+    const links = row.diagnostics.filter(({ code }) => code === 'BROKEN_LINK');
+    assert.strictEqual(links.length, 1);
+    assert.strictEqual(links[0].severity, 'notice');
+  });
+  for (const step of [1, 30]) {
+    test(`${surface} recovers a first install interrupted after step ${step}`, () => {
+      const env = setup('interrupted');
+      const installerHooks = {
+        afterStep(current) {
+          if (current === step) throw new SimulatedCrash(step);
+        },
+        rethrow: () => true,
+      };
+      assert.throws(() => runLifecycle(env, [surface, 'install', '--yes'], { installerHooks }), SimulatedCrash);
+      markHolderDead(env.project);
+      assert.ok(fs.existsSync(path.join(env.project, JOURNAL)));
+      const before = snapshotTree(env.project);
+      assertAbsent(env, other);
+      const noop = runLifecycle(env, [other, 'uninstall', '--yes']);
+      assert.strictEqual(noop.exitCode, 0);
+      assert.match(noop.installer.stdout.join(' '), /nothing installed/);
+      assert.ok(snapshotTree(env.project) === before);
+      const status = runLifecycle(env, [surface, 'status', '--strict']);
+      assert.strictEqual(status.surfaces[surface].state, 'BLOCKED');
+      assert.strictEqual(status.exitCode, 2);
+      assert.ok(status.surfaces[surface].diagnostics.some(({ code }) => code === 'INTERRUPTED_PROJECTION_JOURNAL'));
+      const result = runLifecycle(env, [surface, 'uninstall', '--yes']);
+      assert.strictEqual(result.exitCode, 0, result.reasonCodes.join());
+      assert.ok(!fs.existsSync(path.join(env.project, JOURNAL)));
+      assert.ok(!/^(file|link):/m.test(snapshotTree(env.project)));
+      assertAbsent(env, surface);
+    });
+  }
+  for (const scenario of ['missing', 'unsupported', 'refused']) {
+    test(`${surface} releases host entries and unbinds shared skills (${scenario})`, () => {
+      const env = setup('release');
+      fs.cpSync(template.project, env.project, { recursive: true, verbatimSymlinks: true });
+      if (scenario === 'unsupported') {
+        assert.strictEqual(runLifecycle(env, [other, 'install', '--mode', 'copy', '--yes']).exitCode, 0);
+      }
+      const dir = path.join(env.project, host);
+      const file = path.join(dir, '.dhpk-installed.json');
+      const receipt = JSON.parse(fs.readFileSync(file, 'utf8'));
+      fs.writeFileSync(file, JSON.stringify({ ...receipt, fingerprint_algorithm: scenario === 'unsupported' ? 'other' : undefined }));
+      const shared = path.join(env.project, ledger);
+      const bindings = () => fs.existsSync(shared) ? JSON.parse(fs.readFileSync(shared, 'utf8')).hostBindings : {};
+      const otherHost = other === 'cursor' ? 'cursor' : 'codex';
+      const previous = bindings()[otherHost];
+      if (scenario === 'unsupported') assert.ok(previous);
+      if (scenario === 'refused') fs.appendFileSync(path.join(env.project, skill), 'changed');
+      const before = snapshotTree(env.project);
+      const agents = snapshotTree(path.join(dir, 'agents'));
+      const result = runLifecycle(env, [surface, 'uninstall', '--yes']);
+      if (scenario === 'refused') {
+        assert.strictEqual(result.exitCode, 2);
+        assert.strictEqual(result.reasonCodes[0], 'MANAGED_CONTENT_CHANGED');
+        assert.ok(snapshotTree(env.project) === before);
+        return;
+      }
+      assert.strictEqual(result.exitCode, 0, result.reasonCodes.join());
+      assert.ok(!fs.existsSync(file));
+      const row = assertAbsent(env, surface);
+      assert.ok(!bindings()[host.slice(1)]);
+      assert.deepStrictEqual(bindings()[otherHost], previous);
+      assert.ok(snapshotTree(path.join(dir, 'agents')) === agents);
+      const count = snapshotTree(dir).split('\n').filter((line) => /^(file|link):/.test(line) && !line.includes('/.dhpk-backups/')).length;
+      const notices = row.diagnostics.filter(({ code }) => code === 'LEFTOVER_ENTRIES');
+      assert.strictEqual(notices.length, 1);
+      assert.strictEqual(notices[0].message, `${host} holds ${count} files or links that no dhpk install manages`);
+    });
+  }
+  test(`${surface} uninstall refuses a linked host without a receipt`, () => {
+    const env = setup('linked-host');
+    fs.symlinkSync(env.home, path.join(env.project, host), 'dir');
+    const result = runLifecycle(env, [surface, 'uninstall', '--yes']);
+    assert.strictEqual(result.exitCode, 2);
+    assert.deepStrictEqual(result.reasonCodes, ['INSTALL_FAILED']);
+  });
+  test(`${surface} project files alone give no project diagnostic`, () => {
+    const env = setup('own');
+    const rules = path.join(env.project, host, 'rules');
+    fs.mkdirSync(rules, { recursive: true });
+    fs.writeFileSync(path.join(rules, 'own.mdc'), 'own');
+    const row = assertAbsent(env, surface);
+    assert.deepStrictEqual(row.diagnostics.filter((item) => item.scope === 'project'), []);
+  });
+  if (process.getuid?.() !== 0) {
+    test(`${surface} counts readable leftovers beside an unreadable directory`, () => {
+      const env = setup('unreadable');
+      const dir = path.join(env.project, host);
+      fs.mkdirSync(path.join(dir, '.dhpk-backups'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'own'), 'own');
+      const hidden = path.join(dir, 'hidden');
+      fs.mkdirSync(hidden, { mode: 0 });
+      try {
+        const row = assertAbsent(env, surface);
+        const notice = row.diagnostics.find(({ code }) => code === 'LEFTOVER_ENTRIES');
+        assert.strictEqual(notice.message, `${host} holds 1 files or links that no dhpk install manages`);
+      } finally {
+        fs.chmodSync(hidden, 0o700);
+      }
+    });
+  }
+  test(`${surface} uninstall with only the other surface installed`, () => {
+    const env = installedTemplate(other);
+    const before = snapshotTree(env.project);
+    const result = runLifecycle(env, [surface, 'uninstall', '--yes']);
+    assert.strictEqual(result.exitCode, 0);
+    assert.match(result.installer.stdout.join(' '), /nothing installed/i);
+    assert.ok(snapshotTree(env.project) === before);
+  });
+  for (const state of ['receipt removed', 'agent replaced']) {
+    test(`${surface} uninstall leaves status absent with ${state}`, () => {
+      const env = setup('leftovers');
+      fs.cpSync(template.project, env.project, { recursive: true, verbatimSymlinks: true });
+      const dir = path.join(env.project, host);
+      const agents = path.join(dir, 'agents');
+      const name = fs.readdirSync(agents)[0];
+      if (state === 'receipt removed') remove(path.join(dir, '.dhpk-installed.json'));
+      else {
+        remove(path.join(agents, name));
+        fs.writeFileSync(path.join(agents, name), 'changed');
+      }
+      const result = runLifecycle(env, [surface, 'uninstall', '--yes']);
+      assert.strictEqual(result.exitCode, 0);
+      const row = assertAbsent(env, surface);
+      if (state === 'agent replaced') {
+        assert.ok(result.installer.stdout.join(' ').includes(name));
+        const notices = row.diagnostics.filter(({ code }) => code === 'LEFTOVER_ENTRIES');
+        assert.strictEqual(notices.length, 1);
+        assert.strictEqual(notices[0].severity, 'notice');
+        assert.strictEqual(notices[0].message, `${host} holds 1 files or links that no dhpk install manages`);
+        const update = updateAll(env);
+        assert.strictEqual(update.exitCode, 0);
+        assert.ok(!update.rows.some((item) => item.surface === surface));
+        remove(path.join(agents, name));
+        assert.strictEqual(runLifecycle(env, [surface, 'uninstall', '--yes']).exitCode, 0);
+        assert.ok(!fs.existsSync(path.join(dir, '.dhpk-installed.json')));
+        const after = assertAbsent(env, surface);
+        assert.ok(!after.diagnostics.some(({ code }) => code === 'LEFTOVER_ENTRIES'));
+      }
+    });
+  }
   for (const kind of ['missing', 'link', 'file']) {
     test(`${surface} uninstall refuses a ${kind} project root`, () => {
       const env = setup('root');
