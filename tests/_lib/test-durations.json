@@ -262,6 +262,7 @@
   "maintainer-delivery-gate-simplification-pass-required.test.js": 3.6,
   "maintainer-delivery-gate-simplification-pass-thresholds.test.js": 3.1,
   "maintainer-delivery-gate-simplification-pass.test.js": 4.5,
+  "maintainer-delivery-run.test.js": 6.1,
   "maintainer-dispatch-preflight.test.js": 1.5,
   "maintainer-guard-session-diff.test.js": 0.4,
   "maintainer-issue-snapshot.test.js": 1.8,
