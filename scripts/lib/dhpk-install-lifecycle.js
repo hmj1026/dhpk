@@ -1185,6 +1185,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
       result: outcome.result,
       reasonCode: outcome.reasonCode,
       reason: outcome.reason,
+      ...(outcome.remediation?.length ? { remediation: outcome.remediation } : {}),
     };
     if (request.dryRun) row.action = plannedAction(outcome, plannedVersion);
     rows.push(row);
