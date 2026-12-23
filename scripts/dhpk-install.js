@@ -15,7 +15,7 @@ const hostDirs = { 'codex-sync': '.codex', cursor: '.cursor' };
 
 function loadManifests() {
   const read = (name) => JSON.parse(fs.readFileSync(path.join(root, 'manifests', name), 'utf8'));
-  return { inventory: require('../manifests/distribution-inventory.json'), profiles: read('install-profiles.json'), moduleCatalog: read('module-catalog.json') };
+  return { inventory: read('distribution-inventory.json'), profiles: read('install-profiles.json'), moduleCatalog: read('module-catalog.json') };
 }
 
 function printRemediation(result) {

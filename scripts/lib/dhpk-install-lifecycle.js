@@ -29,7 +29,9 @@ const {
 } = require('./dhpk-install-claude-update');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
-const { installation_contract: contract } = require('../../manifests/distribution-inventory.json');
+const { installation_contract: contract } = JSON.parse(fs.readFileSync(
+  path.join(__dirname, '..', '..', 'manifests', 'distribution-inventory.json'), 'utf8',
+));
 const ACTIONS = Object.freeze(contract.operations);
 const SCOPES = Object.freeze(['project', 'user', 'local']);
 const MODES = Object.freeze(['auto', 'copy', 'symlink', 'client-managed']);
