@@ -119,6 +119,28 @@ function crashClaudeWithdrawalAt(fixture, crashStep, stableIds = ['flow-guide'])
   return crashed;
 }
 
+const CLI = path.join(REPO, 'scripts', 'dhpk-install.js');
+const REMEDIATION = path.join(REPO, 'scripts', 'claude-duplicate-remediation.js');
+
+function status(fixture, args = ['status', '--all']) {
+  const result = spawnSync(process.execPath, [
+    CLI, ...args, '--project-root', fixture.project, '--offline', '--json',
+  ], { cwd: REPO, encoding: 'utf8', env: fixture.env, timeout: 60000 });
+  assert.strictEqual(result.error, undefined, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+function duplicateDiagnostics(claude) {
+  return claude.diagnostics.filter((diagnostic) => diagnostic.code === 'DUPLICATE_DISCOVERY');
+}
+
+function syncedWhileInactive(label) {
+  const fixture = pluginFixture(label);
+  generate(fixture, ['--claude-plugin-state', 'inactive']);
+  return fixture;
+}
+
 module.exports = {
   REPO, writeJson, writeSkill, link, newTree, pluginFixture, generate, TEST_PLUGIN_PROVISION, crashClaudeWithdrawalAt,
+  CLI, REMEDIATION, status, duplicateDiagnostics, syncedWhileInactive,
 };
