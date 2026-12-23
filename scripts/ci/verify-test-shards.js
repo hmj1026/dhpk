@@ -221,13 +221,15 @@ function fileDurationFindings(files, root, changedFiles) {
     .filter((entry) => typeof entry.durationMs === 'number' && entry.durationMs > FILE_DURATION_CAP_MS)
     .forEach((entry) => {
       const took = `${entry.file} took ${(entry.durationMs / 1000).toFixed(1)} s, over the ${FILE_DURATION_CAP_MS / 1000} s limit for one test file`;
-      if (changed.has(`tests/${entry.file}`)) {
-        failures.push(`${took}, and the file is part of the change; split the file or make its cases cheaper.`);
-        return;
-      }
       const peers = files.filter((peer) => peer.shardIndex === entry.shardIndex && peer.file !== entry.file);
       const ratio = peerSlowRatio(peers, { root });
-      if (ratio !== null && ratio >= SLOW_SHARD_RATIO) {
+      const slowShard = ratio !== null && ratio >= SLOW_SHARD_RATIO;
+      if (changed.has(`tests/${entry.file}`)) {
+        const advice = slowShard
+          ? `shard ${entry.shardIndex} was slow (its other files took ${ratio.toFixed(1)} times their usual time), so rerun all jobs if the file is usually far below the limit, and split it otherwise.`
+          : 'split the file or make its cases cheaper.';
+        failures.push(`${took}, and the file is part of the change; ${advice}`);
+      } else if (slowShard) {
         warnings.push(`${took}, but shard ${entry.shardIndex} was slow: its other files took ${ratio.toFixed(1)} times their usual time.`);
       } else {
         failures.push(`${took}; split the file or make its cases cheaper.`);
@@ -459,7 +461,16 @@ function readChangedFiles(planPath) {
   const { errors } = validateCiPlan(plan);
   if (errors.length === 0 && plan.files.some((file) => typeof file !== 'string')) errors.push('plan file list has an entry that is not a name');
   if (errors.length > 0) throw new Error(`CI plan ${planPath} is not usable: ${errors.join('; ')}`);
+  // The plan job writes an empty list when `git diff` failed; that list means unknown, not "no change".
+  if (plan.diffError !== undefined) {
+    throw new Error(`CI plan ${planPath} has no list of changed files because the diff was not available; rerun all jobs.`);
+  }
   return plan.files;
+}
+
+// A file name in a message must not start a line of its own, where GitHub would read a command.
+function failLine(message) {
+  return `FAIL: ${message.replace(/[\r\n]+/g, ' ')}\n`;
 }
 
 // GitHub ends a workflow command at a line break, so a file name must not carry one through.
@@ -473,13 +484,13 @@ function main(argv = process.argv.slice(2)) {
   const result = verifyShardReports({ ...options, root: process.cwd(), changedFiles });
   (result.fileWarnings || []).forEach((warning) => process.stdout.write(warningAnnotation(warning)));
   if (!result.ok) {
-    result.errors.forEach((error) => process.stderr.write(`FAIL: ${error}\n`));
+    result.errors.forEach((error) => process.stderr.write(failLine(error)));
     return 1;
   }
   const problems = durationProblems(result.measured, { root: process.cwd() });
   const failures = options.release ? [] : problems.filter((problem) => problem.kind !== 'drift');
   if (failures.length > 0) {
-    failures.forEach((problem) => process.stderr.write(`FAIL: ${problem.message}\n`));
+    failures.forEach((problem) => process.stderr.write(failLine(problem.message)));
     return 1;
   }
   result.headroomWarnings = [...result.headroomWarnings, ...problems.map((problem) => problem.message)];

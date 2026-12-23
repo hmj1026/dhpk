@@ -528,7 +528,6 @@ const RUN_51081374833_TABLE = {
 };
 
 const PARITY = 'dhpk-install-dry-run-parity.test.js';
-const REHEARSAL = 'release-rehearsal-upgrade.test.js';
 
 // Run the command on fixture shards and keep what it prints. A file that the table records over
 // the 10 s budget needs an allowlist entry.
@@ -558,6 +557,7 @@ test('a changed file over 90 s fails on a slow shard, and an unchanged one there
   const failures = stderr.split('\n').filter(Boolean);
   assert.strictEqual(failures.length, 1, stderr);
   assert.match(failures[0], /dhpk-install-dry-run-parity\.test\.js took 100\.6 s, over the 90 s limit.*part of the change/);
+  assert.strictEqual(failures[0], `FAIL: ${PARITY} took 100.6 s, over the 90 s limit for one test file, and the file is part of the change; shard 0 was slow (its other files took 1.9 times their usual time), so rerun all jobs if the file is usually far below the limit, and split it otherwise.`);
   assert.strictEqual(annotations.length, 1, annotations.join('\n'));
   assert.match(annotations[0], /^::warning::release-rehearsal-upgrade\.test\.js took 99\.7 s.*2\.0 times/);
 });
@@ -611,9 +611,36 @@ fixtureTest('the pull request mode stops when the plan is missing or unusable', 
 
 const PAIR = { 'big.test.js': 100000, 'peer.test.js': 35000 };
 const pairTable = (peerSeconds) => ({ 'big.test.js': 30, 'peer.test.js': peerSeconds });
-const verifyPair = (table, shards = [{ files: PAIR }]) => withShards(shards, table, ({ root, directory, overrides }) => (
-  verify({ root, directory, overrides })
+const verifyPair = (table, shards = [{ files: PAIR }], extra = {}) => withShards(shards, table, ({ root, directory, overrides }) => (
+  verify({ root, directory, overrides: { ...overrides, ...extra } })
 ));
+
+test('a changed file on a shard that was not slow, or of unknown speed, is told to split', () => {
+  for (const table of [pairTable(20.01), { 'big.test.js': 30 }]) {
+    const result = verifyPair(table, undefined, { changedFiles: ['tests/big.test.js'] });
+    assertRejected(result);
+    assert.strictEqual(result.errors[0], 'big.test.js took 100.0 s, over the 90 s limit for one test file, and the file is part of the change; split the file or make its cases cheaper.');
+  }
+});
+
+test('a line break in a file name does not start a new line on standard error', () => {
+  const name = 'a\n::error::y.test.js';
+  const { exitCode, stderr } = runCommand(
+    [{ files: { [name]: 100000, 'peer.test.js': 35000 } }],
+    { [name]: 30, 'peer.test.js': 35 },
+    { changed: [`tests/${name}`] },
+  );
+  assert.strictEqual(exitCode, 1);
+  const lines = stderr.split(/[\r\n]+/).filter(Boolean);
+  assert.strictEqual(lines.length, 1, stderr);
+  assert.ok(lines[0].startsWith('FAIL: a ::error::y.test.js took 100.0 s'), lines[0]);
+});
+
+fixtureTest('a plan whose diff was not available stops the pull request mode', ({ root, directory }) => {
+  const planPath = writePlan(root, []);
+  fs.writeFileSync(planPath, JSON.stringify({ ...JSON.parse(fs.readFileSync(planPath, 'utf8')), diffError: 'git diff failed' }));
+  assert.throws(() => runMainSummary({ root, directory, planPath }), /no list of changed files because the diff was not available.*rerun all jobs/);
+});
 
 test('a file over 90 s fails when its peers ran just under 1.75 times their usual time', () => {
   const result = verifyPair(pairTable(20.01));
