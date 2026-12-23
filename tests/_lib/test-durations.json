@@ -120,6 +120,7 @@
   "dhpk-install-probe-replay.test.js": 4,
   "dhpk-install-refusal-reasons-cursor.test.js": 12.2,
   "dhpk-install-refusal-reasons.test.js": 22.3,
+  "dhpk-install-reset-host-surfaces.test.js": 7.0,
   "dhpk-install-status-agy-legacy-cursor-cache.test.js": 3.6,
   "dhpk-install-status-agy-on-demand.test.js": 0.4,
   "dhpk-install-status-canonical-checkout.test.js": 2.1,
