@@ -322,6 +322,53 @@ function registerRefusalTests(surface) {
       test(`${surface} ${state} ${action}`, () => check(template, surface, state, action));
     }
   }
+  // #2454: a failure after argument parsing ends with exit status 2 and a report.
+  if (process.getuid?.() !== 0) {
+    for (const action of ['status', 'update --reset --dry-run', 'update --reset --yes']) {
+      test(`${surface} unreadable host directory ${action} reports EACCES`, () => {
+        const env = setup('runtime-failure');
+        fs.cpSync(template.project, env.project, { recursive: true, verbatimSymlinks: true });
+        env.extraEnv = { DHPK_NO_INSTALL_HISTORY: '' };
+        const dir = path.join(env.project, host);
+        const before = snapshotTree(env.project);
+        const args = [surface, ...action.split(' '), '--project-root', env.project];
+        let json;
+        let text;
+        fs.chmodSync(dir, 0);
+        try {
+          json = runCli([...args, '--json'], env);
+          text = runCli(args, env);
+        } finally {
+          fs.chmodSync(dir, 0o755);
+        }
+        assert.strictEqual(json.status, 2, json.stderr);
+        const report = JSON.parse(json.stdout);
+        assert.strictEqual(report.reasonCodes[0], 'EACCES');
+        assert.strictEqual(report.ok, false);
+        assert.strictEqual(report.verdict, 'BLOCKED');
+        assert.strictEqual(report.lifecycle.verdict, 'BLOCKED');
+        assert.deepStrictEqual(report.diagnostics.map(({ code }) => code), ['EACCES']);
+        assert.match(report.diagnostics[0].message, /permission denied/);
+        assert.strictEqual(report.remediation.length, 1);
+        assert.ok(report.remediation[0].summary.includes(dir), report.remediation[0].summary);
+        assert.ok(!/\n\s+at /.test(json.stdout), json.stdout);
+        const name = action.split(' ')[0];
+        assert.strictEqual(text.status, 2);
+        assert.strictEqual(text.stdout, `BLOCKED: ${surface} ${name} (EACCES)\n`);
+        assert.match(text.stderr, /^dhpk-install: EACCES: permission denied/);
+        assert.ok(snapshotTree(env.project) === before);
+        const history = path.join(env.xdgState, 'dhpk', 'install-history.jsonl');
+        const records = fs.existsSync(history)
+          ? fs.readFileSync(history, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+          : [];
+        const expected = [surface, name, 2, 'EACCES'].join(' ');
+        assert.deepStrictEqual(
+          records.map((item) => [item.surface, item.action, item.exitCode, ...item.reasonCodes].join(' ')),
+          name === 'status' ? [] : [expected, expected],
+        );
+      });
+    }
+  }
 }
 
 module.exports = { registerRefusalTests };
