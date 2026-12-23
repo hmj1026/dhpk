@@ -493,6 +493,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `VERSION_DRIFT`（其他 surface，以及 `cursor` project scope）、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `UNMET_SKILL_DEPENDENCY`（Cursor） | 指名的 Cursor 項目刻意不在預設 `common` 選取內。下次 Cursor install/update 加入每個列出的 `--skill <stable-id>` 即可選用並保留既有 overlay，然後重新執行 status |
+| `LEFTOVER_ENTRIES` | 專案同步狀態為 `ABSENT`。若 `.codex` 或 `.cursor` 內有 dhpk 備份目錄或收據，此通知會列出未受任何 dhpk 安裝管理的檔案與連結數量。狀態查詢會保留這些項目。 |
 | `UNKNOWN_RECEIPT_PROFILE` | 升級計畫會阻擋此項。`verify` 回傳 `1`。檢查收據。執行 `dhpk-install <surface> plan --project-root <dir> --offline --json` 比對設定檔。先還原有效收據再更新。 |
 | `SURFACE_STALE` | `codex-sync` 與 `cursor`：`dhpk-install <surface> update --project-root <dir>`；`agy-plugin`：canonical path 以已建置套件執行 `install-agy-plugin.js update`；legacy receipt-owned 安裝則以 `migrate` 取代 `update`。省略 `--source` 時，installer 會退回 `dist/on-demand/dhpk-agy`；查看 `scopes.user.onDemandPackage` 的路徑、狀態和版本。比對安裝、套件和原始碼版本。`CURRENT` 只需更新。`STALE`、`ABSENT` 或 `UNAVAILABLE` 時先以 `bin/dhpk distribution build agy-plugin` 建置。若建置拒絕覆寫套件目錄，先檢查並移走該目錄。其他 surface：上方矩陣 |
 | `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` 會逐一列出各路徑的 採用（adoption）指引；status 不會覆寫 |

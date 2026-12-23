@@ -132,8 +132,16 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
   const skillIds = sourceRoot === null ? [] : installableOverlays({ recorded, sourceRoot, host }).sort();
   const installedVersion = typeof native?.plugin_version === 'string'
     ? native.plugin_version : (typeof shared?.sourceVersion === 'string' ? shared.sourceVersion : null);
+  const bound = hasSharedHostBinding(sharedRead, host);
+  const hasInstallEvidence = nativeRead.present || bound;
+  // Uninstall keeps a receipt so it can retire the last orphan later.
+  const onlyOrphans = nativeRead.valid && nativeReceiptFingerprintIssue(native) === null
+    && isDict(native.orphaned_entries) && Object.keys(native.orphaned_entries).length > 0
+    && isDict(native.managed_entries) && Object.values(native.managed_entries).every((kind) =>
+      isDict(kind) && Object.values(kind).every((entry) => entry?.orphaned === true));
   return {
-    hasInstallEvidence: nativeRead.present || hasSharedHostBinding(sharedRead, host),
+    hasInstallEvidence,
+    installed: hasInstallEvidence && (bound || !onlyOrphans),
     installedVersion,
     mode: native?.mode || null,
     skillIds,

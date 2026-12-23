@@ -54,7 +54,7 @@ const {
   utcStamp,
 } = compat;
 const { addCursorCacheDriftWarnings, noteSkillsAlias } = require('./project-sync');
-const { nativeReceiptFingerprintIssue } = require('./project-sync-receipts');
+const { inspectProjectSyncReceipts, nativeReceiptFingerprintIssue } = require('./project-sync-receipts');
 
 // The installer's own code. These are static requires on purpose: they resolve
 // against this file, so a checkout runs the checkout's modules and
@@ -3253,19 +3253,19 @@ function createInstaller(env, io = {}) {
         exit(2);
       }
     } else if (UNINSTALL) {
-      // A receipt naming an unknown fingerprint algorithm blocks before the
-      // lock file is created or any recovery runs.
+      // Validate receipts before locking or recovery.
       try {
         const root = fs.lstatSync(PROJECT_ROOT);
         if (!root.isDirectory()) {
           printErr('[install-codex-skills] ERROR: uninstall requires a physical project directory');
           exit(2, root.isSymbolicLink() ? 'UNSAFE_PATH' : 'ENOTDIR');
         }
-        ensureCodexRootSafe();
         readReceipt(true);
         checkTransactionJournalMarkers();
-        if (!fs.lstatSync(CODEX_ROOT, { throwIfNoEntry: false })
-            && !fs.lstatSync(path.join(PROJECT_ROOT, '.agents/.dhpk-installed.json'), { throwIfNoEntry: false })) {
+        if (!inspectProjectSyncReceipts({
+          projectRoot: PROJECT_ROOT, host: HARNESS_KIND, hostDir: DEST_REL,
+          surface: declaredProjectionHostKey(), sourceRoot: null,
+        }).hasInstallEvidence) {
           print('[install-codex-skills] nothing installed');
           exit(0);
         }

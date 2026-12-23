@@ -1067,6 +1067,30 @@ function inspectClaudeSurface({
   };
 }
 
+/**
+ * @param {string} directory
+ * @returns {number}
+ */
+function countLeftoverEntries(directory, hostRoot = true) {
+  let entries;
+  try {
+    entries = fs.readdirSync(directory, { withFileTypes: true });
+  } catch (_) {
+    return 0;
+  }
+  if (hostRoot) {
+    const files = entries.filter(({ name }) => name !== '.dhpk-backups' && name !== '.dhpk-installed.json');
+    if (files.length === entries.length) return 0;
+    entries = files;
+  }
+  let count = 0;
+  for (const entry of entries) {
+    if (entry.isDirectory()) count += countLeftoverEntries(path.join(directory, entry.name), false);
+    else if (entry.isFile() || entry.isSymbolicLink()) count += 1;
+  }
+  return count;
+}
+
 function inspectProjectHostSyncSurface({
   surface,
   hostKind,
@@ -1088,6 +1112,24 @@ function inspectProjectHostSyncSurface({
     plan: planReport, collisions, blockers: boundaryBlockers, project, skillIds,
   } = inspectProjectSyncPlan({ host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env });
   const { installed: projectInstalled, installedVersion } = project;
+
+  if (!projectInstalled) {
+    const directory = path.join(projectRoot, hostDir);
+    const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
+    if (stat?.isSymbolicLink()) {
+      diagnostics.push({
+        surface, scope: 'project', code: 'UNSAFE_PATH', severity: 'blocked',
+        message: `${hostDir} is a symbolic link`, affectedPaths: [hostDir],
+      });
+    } else if (stat?.isDirectory()) {
+      const count = countLeftoverEntries(directory);
+      if (count) diagnostics.push({
+        surface, scope: 'project', code: 'LEFTOVER_ENTRIES', severity: 'notice',
+        message: `${hostDir} holds ${count} files or links that no dhpk install manages`,
+        affectedPaths: [hostDir],
+      });
+    }
+  }
 
   for (const blocker of boundaryBlockers) {
     diagnostics.push({
@@ -1130,16 +1172,20 @@ function inspectProjectHostSyncSurface({
 
   // Symlink / legacy migrated link inspection
   if (hostKind === 'codex') {
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.codex', 'skills'), { label: 'codex-project-skills', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.codex', 'agents'), { label: 'codex-project-agents', scope: 'project' }));
+    if (projectInstalled) {
+      effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.codex', 'skills'), { label: 'codex-project-skills', scope: 'project' }));
+      effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.codex', 'agents'), { label: 'codex-project-agents', scope: 'project' }));
+    }
     effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.agents', 'skills'), { label: 'shared-projection-skills', scope: 'project' }));
     effectivePaths.push(...scanDirectoryLinks(path.join(codexHome, 'skills'), { label: 'codex-user-skills', scope: 'user' }));
     effectivePaths.push(...scanDirectoryLinks(path.join(home, '.agents', 'skills'), { label: 'user-agents-skills', scope: 'user' }));
   } else {
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'skills'), { label: 'cursor-project-skills', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'agents'), { label: 'cursor-project-agents', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'rules'), { label: 'cursor-project-rules', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'commands'), { label: 'cursor-project-commands', scope: 'project' }));
+    if (projectInstalled) {
+      effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'skills'), { label: 'cursor-project-skills', scope: 'project' }));
+      effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'agents'), { label: 'cursor-project-agents', scope: 'project' }));
+      effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'rules'), { label: 'cursor-project-rules', scope: 'project' }));
+      effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'commands'), { label: 'cursor-project-commands', scope: 'project' }));
+    }
     effectivePaths.push(...scanDirectoryLinks(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent'), { label: 'cursor-local-agent-plugin', scope: 'user' }));
     effectivePaths.push(...scanDirectoryLinks(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-cursor'), { label: 'cursor-local-cursor-plugin', scope: 'user' }));
   }
