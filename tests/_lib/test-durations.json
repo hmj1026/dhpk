@@ -138,6 +138,7 @@
   "dhpk-install-update-all.test.js": 12,
   "dhpk-install-update-reset.test.js": 2,
   "dhpk-install-upgrade-plan-invariant.test.js": 0.1,
+  "dhpk-install-write-targets.test.js": 3,
   "dhpk-project-claude.test.js": 0.3,
   "dhpk-project-codex.test.js": 0.5,
   "dhpk-project-srt-canary.test.js": 0.1,

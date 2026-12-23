@@ -289,8 +289,9 @@ preflight `PASS` 升級成 `COMPLETE`。
 缺少指定的專案安裝也適用。只有豁免的漂移時，計畫仍顯示 `CHANGES_PENDING`，退出碼為 0。
 
 `dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
-會依固定順序更新所有已安裝 surface，接著執行 `dhpk-install status --all --strict`。
-`npm run setup:update` 呼叫同一指令。已是最新的 surface 維持 `CURRENT`，不會被改寫。
+未加 `--yes` 時只會預覽，效果與 `--dry-run` 相同。加上 `--yes` 後會依固定順序更新
+已安裝的 surface，接著執行 `dhpk-install status --all --strict`。
+`npm run setup:update` 會帶入 `--yes`。已是最新的 surface 維持 `CURRENT`，不會被改寫。
 Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-stacks` 安裝（user、project、local scope），
 再逐一檢查安裝版本。`--dry-run` 不做任何變更。對 project-sync surface（`codex-sync` 與 `cursor`），
 `install`、`update` 與 `uninstall` 加上 `--dry-run` 時會僅複製專案同步目錄
@@ -392,7 +393,7 @@ Plan 會將 closed projection evidence vocabulary 與 lifecycle presentation 分
 CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。project scope 的
 `codex-sync` 與 `cursor` write action（install、update、uninstall）會執行與
 `install-codex-skills.sh`、`install-cursor-harness.sh` 相同的 JS installer，且必須明確
-指定 `--project-root`；其他 write action 在任何 mutation 前都會回傳 `BLOCKED`
+指定 `--project-root`；這兩個 surface 收到其他 scope 時會以 exit status 64 拒絕。其他 write action 在任何 mutation 前都會回傳 `BLOCKED`
 與 stable `NOT_IMPLEMENTED` diagnostic。兩支 installer script 仍是受支援的
 route。Generic route 會持續 fail-closed，直到未來變更明確
 移交 ArtifactStore write ownership；只有 adapter characterization 絕不會啟用 mutation。

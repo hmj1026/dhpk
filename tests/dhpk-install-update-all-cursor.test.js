@@ -87,6 +87,7 @@ test('update --all --yes keeps the stale Cursor cache host-owned', () => {
   const row = report.rows.find((item) => item.surface === 'cursor');
 
   assert.strictEqual(row.result, 'HOST_OWNED', JSON.stringify(row));
+  assert.ok(!report.skipped.includes('cursor'));
   assert.ok(fs.existsSync(stale), stale);
 });
 

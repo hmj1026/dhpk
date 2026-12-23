@@ -9,7 +9,7 @@ const { PLAN_VERDICTS, shellWord, uniqueRemediation } = require('./plan-boundary
 const { projectIsSource } = require('./host-observation');
 
 const CONSUMER_VERIFY_SCHEMA = 'dhpk.consumer-verify.v1';
-const PROJECT_SURFACES = Object.freeze(['claude', 'codex-sync', 'agent-plugin', 'cursor']);
+const PROJECT_SURFACES = Object.freeze(['claude', 'codex-sync', 'cursor']);
 const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const UPGRADE_PLAN_PHASES = Object.freeze(['project-sync', 'user-scope', 'host-side', 'verify']);
 const UPGRADE_PHASE_BY_SURFACE = Object.freeze({

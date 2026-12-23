@@ -68,7 +68,7 @@ function rowSurfaces(report) {
 test('update --all --dry-run leaves fixtures unchanged and reports one row per installed surface', () => {
   const env = setup('dry-run');
   installCodexSync(env);
-  installAgy(env);
+  installAgy(env, '0.0.1');
   const before = snapshotFixture(env);
 
   const status = runLifecycle(env, ['status', '--all']);
@@ -103,6 +103,7 @@ test('update --all --dry-run leaves fixtures unchanged and reports one row per i
   assert.notStrictEqual(textResult.status, 64, textResult.stderr);
   const lines = textResult.stdout.trim().split('\n');
   assert.strictEqual(lines[0], 'surface\toldVersion\tnewVersion\tresult\tplannedAction');
+  assert.strictEqual(lines[report.rows.length + 1], 'Nothing was changed. To update, run with --yes and without --dry-run.');
   for (const row of report.rows) {
     const line = lines.find((item) => item.startsWith(`${row.surface}\t`));
     assert.ok(line, `${row.surface}: missing text row`);
@@ -298,7 +299,7 @@ test('update --all --yes updates a stale install when TMPDIR is inside the proje
 
 test('package.json exposes setup:update', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.strictEqual(pkg.scripts['setup:update'], 'node scripts/dhpk-install.js update --all');
+  assert.strictEqual(pkg.scripts['setup:update'], 'node scripts/dhpk-install.js update --all --yes');
 });
 
 run('dhpk-install-update-all');

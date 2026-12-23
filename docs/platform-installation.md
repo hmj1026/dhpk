@@ -306,9 +306,9 @@ steps on that surface. This includes a missing required project installation.
 Exempt drift still shows `CHANGES_PENDING` and exits 0.
 
 `dhpk-install update --all [--project-root <dir>] [--dry-run] [--yes] [--json]`
-updates every installed surface in a fixed order, then runs
-`dhpk-install status --all --strict`. `npm run setup:update` calls the same
-command. A current surface stays `CURRENT` and is not rewritten. For Claude, it
+previews changes without `--yes`, just like `--dry-run`. With `--yes`, it updates
+installed surfaces in a fixed order, then runs `dhpk-install status --all --strict`.
+`npm run setup:update` passes `--yes`. A current surface stays `CURRENT` and is not rewritten. For Claude, it
 updates every stale `dhpk` and `dhpk-stacks` installation that applies to the
 project root (user, project and local scope). It then checks each installed
 version. `--dry-run` changes nothing. For project-sync surfaces (`codex-sync` and
@@ -463,7 +463,8 @@ closed projection evidence vocabulary separate from lifecycle presentation.
 `INSTALL_PASS + CONSUMER_BLOCKED` is never a projection `PASS` and cannot
 promote a support tier. The project-scope `codex-sync` and `cursor` write actions (install, update,
 uninstall) run the same JS installer as `install-codex-skills.sh` and
-`install-cursor-harness.sh`, and require an explicit `--project-root`; every
+`install-cursor-harness.sh`, and require an explicit `--project-root`; these two
+surfaces refuse another scope with exit status 64. Every
 other write action returns `BLOCKED` with the stable `NOT_IMPLEMENTED`
 diagnostic before any mutation. Both installer scripts remain supported routes. The generic route
 stays fail-closed until a future change explicitly transfers ArtifactStore
