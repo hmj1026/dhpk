@@ -119,6 +119,8 @@
   "dhpk-install-printed-commands.test.js": 8.5,
   "dhpk-install-probe-cache.test.js": 2.4,
   "dhpk-install-probe-replay.test.js": 4,
+  "dhpk-install-read-command-parity-codex.test.js": 12,
+  "dhpk-install-read-command-parity.test.js": 11,
   "dhpk-install-refusal-reasons-cursor.test.js": 34.8,
   "dhpk-install-refusal-reasons.test.js": 40.8,
   "dhpk-install-reset-host-surfaces.test.js": 7,

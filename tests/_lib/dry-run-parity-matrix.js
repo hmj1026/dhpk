@@ -302,21 +302,38 @@ function runChildShard(entryFile, shardIndex, shardTotal) {
   });
 }
 
-// Registers the matrix of one surface. `entryFile` is the calling test file: each
-// child process runs it again, so a child runs a shard of that surface only.
-// Returns false in a child, where the caller must register no other test.
-function registerParityMatrix(surface, entryFile) {
+// `entryFile` is the calling test file: each child process runs it again, so a
+// child runs a shard of that file only. Returns false in a child, where the
+// caller must register no other test.
+function registerSharded(name, entryFile, runShard) {
   if (process.env.DHPK_PARITY_SHARD) {
     const [shardIndex, shardTotal] = process.env.DHPK_PARITY_SHARD.split('/').map(Number);
-    test(`parity shard ${shardIndex}/${shardTotal}`, () => runMatrixShard(surface, shardIndex, shardTotal));
-    test('status and plan agree with update --dry-run', () => runReadCommandStates(surface, shardIndex, shardTotal));
+    test(`parity shard ${shardIndex}/${shardTotal}`, () => runShard(shardIndex, shardTotal));
     return false;
   }
-  test('dry-run matches the real run across states and actions without mutating state', async () => {
+  test(name, async () => {
     const shards = Math.min(4, Math.max(2, os.availableParallelism ? os.availableParallelism() : 2));
     await Promise.all(Array.from({ length: shards }, (_, index) => runChildShard(entryFile, index, shards)));
   });
   return true;
 }
 
-module.exports = { editReceipt, withTempRoot, registerParityMatrix };
+// The dry run against the real run, over states and actions of one surface.
+function registerParityMatrix(surface, entryFile) {
+  return registerSharded(
+    'dry-run matches the real run across states and actions without mutating state',
+    entryFile,
+    (shardIndex, shardTotal) => runMatrixShard(surface, shardIndex, shardTotal),
+  );
+}
+
+// `status` and `plan` against the dry run, over every state of one surface.
+function registerReadCommandParity(surface, entryFile) {
+  return registerSharded(
+    'status and plan agree with update --dry-run',
+    entryFile,
+    (shardIndex, shardTotal) => runReadCommandStates(surface, shardIndex, shardTotal),
+  );
+}
+
+module.exports = { editReceipt, withTempRoot, registerParityMatrix, registerReadCommandParity };
