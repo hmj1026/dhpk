@@ -3,14 +3,16 @@
 // Apply a native projection plan and record its effects in the project journal.
 const { OSError, ValueError, errorText, isDict, isDirFollow, isExit, isLink, isOSOrValueError, isStr, isValueError, lexists, pyJsonDumps, pyJsonLoads, pySorted, rethrowExit, sha256, uuidHex } = require('./python-compat');
 const fs = require('node:fs');
+const { lstatOrNull, readBoundedJson } = require('../bounded-filesystem');
 const journalCore = require('../projection-journal');
 const path = require('node:path');
 const planBoundary = require('../plan-boundary-envelope');
 const { installerUpdateCommand, projectSyncCommand } = require('../project-sync-command');
-const { inspectProjectSyncReceipts, retainedSkillIds } = require('./project-sync-receipts');
+const { inspectProjectSyncReceipts, nativeReceiptFingerprintIssue, retainedSkillIds } = require('./project-sync-receipts');
 const sharedBindings = require('../shared-projection-bindings');
 
 const BACKUP_DIR = '.dhpk-backups';
+const SHARED_LEDGER = '.agents/.dhpk-installed.json';
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
 
 function createInstallerReconciliation({
@@ -421,6 +423,31 @@ function createInstallerReconciliation({
   // ---------------------------------------------------------------------
   // Reconciliation (lines 5285-5781 of the Python)
 
+  // The shared ledger, only when it is readable but its fingerprint algorithm
+  // is not supported. Any other ledger takes the shared projection uninstall.
+  function readUnmarkedLedger() {
+    if (!sharedProjectionHost() || relocatableProjectOverlapsSource()) return null;
+    if (!lstatOrNull(path.join(PROJECT_ROOT, '.agents'))?.isDirectory()) return null;
+    const { valid, data } = readBoundedJson(path.join(PROJECT_ROOT, SHARED_LEDGER));
+    return valid && isDict(data) && nativeReceiptFingerprintIssue(data) ? data : null;
+  }
+
+  // Archive the ledger with the last host receipt; every shared file stays.
+  // Returns the surface that still uses the ledger, or null when it is archived.
+  function releaseUnmarkedLedger(ledger) {
+    const bindings = ledger.hostBindings || ledger.bindings;
+    const other = sharedProjectionHost() === 'cursor' ? 'codex' : 'cursor';
+    if (isDict(bindings) && Object.hasOwn(bindings, other)
+      && lexists(path.join(PROJECT_ROOT, `.${other}`, path.basename(MANIFEST)))) {
+      return other === 'codex' ? 'codex-sync' : 'cursor';
+    }
+    journalCore.recordRename(session.TX, path.join(PROJECT_ROOT, SHARED_LEDGER), path.join(backupRunDirectory(), 'shared-receipt.json'));
+    backupRecords.push({
+      path: `${DEST_REL}/${BACKUP_DIR}/${session.BACKUP_RUN}/shared-receipt.json`, original: SHARED_LEDGER, reason: 'uninstall-receipt',
+    });
+    return null;
+  }
+
   // Uninstall over a receipt this installer cannot interpret: release every
   // entry, quarantine the receipt, touch no destination, exit 0.
   function releaseUnmarkedReceiptForUninstall(receipt) {
@@ -434,6 +461,7 @@ function createInstallerReconciliation({
     }
     const orphanedRecords = receipt.orphaned_entries;
     if (isDict(orphanedRecords)) released.push(...Object.keys(orphanedRecords));
+    let nextSurface = null;
     try {
       const root = openRelativeDirectory('', { create: false });
       const receiptFingerprint = fingerprintFdEntry(root, path.basename(MANIFEST));
@@ -441,7 +469,9 @@ function createInstallerReconciliation({
         throw new ValueError('uninstall receipt changed before transaction');
       }
       beginTransaction();
-      if (sharedProjectionHost()) uninstallSharedProjection();
+      const ledger = readUnmarkedLedger();
+      if (ledger) nextSurface = releaseUnmarkedLedger(ledger);
+      else if (sharedProjectionHost()) uninstallSharedProjection();
       archiveReceiptForUninstall(receiptFingerprint);
       commitTransaction();
     } catch (error) {
@@ -450,6 +480,7 @@ function createInstallerReconciliation({
     }
     for (const relative of pySorted(new Set(released))) print(`[install-codex-skills] released: ${relative} (removed from the receipt; its files stay in place)`);
     print('[install-codex-skills] receipt removed; the files of released entries stay in place');
+    if (nextSurface) print(`[install-codex-skills] ${SHARED_LEDGER} is still used by ${nextSurface}; next run: dhpk-install ${nextSurface} uninstall --project-root ${planBoundary.shellWord(PROJECT_ROOT)}`);
     exit(0);
   }
 

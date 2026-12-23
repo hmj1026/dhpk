@@ -54,7 +54,7 @@ const {
   utcStamp,
 } = compat;
 const { addCursorCacheDriftWarnings, noteSkillsAlias } = require('./project-sync');
-const { inspectProjectSyncReceipts, nativeReceiptFingerprintIssue } = require('./project-sync-receipts');
+const { HOST_JOURNAL_NAME, classifyJournalEnvelope, inspectProjectSyncReceipts, nativeReceiptFingerprintIssue } = require('./project-sync-receipts');
 
 // The installer's own code. These are static requires on purpose: they resolve
 // against this file, so a checkout runs the checkout's modules and
@@ -2427,9 +2427,6 @@ function createInstaller(env, io = {}) {
   // validated history; an active or rollback_incomplete one was left by a
   // dhpk 0.72/0.73 installer and fails closed (issue #1321).
 
-  const SHARED_PROJECTION_PHASES = Object.freeze(['requested', 'held', 'committing']);
-  const HOST_JOURNAL_NAME = /^\.dhpk-transaction-(\d{8}T\d{6}Z-\d+)\.json$/;
-
   function readRelativeJson(parent, name) {
     const descriptor = fs.openSync(path.join(parent, name), fs.constants.O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
     try {
@@ -2438,53 +2435,6 @@ function createInstaller(env, io = {}) {
     } finally {
       fs.closeSync(descriptor);
     }
-  }
-
-  // Validate a journal's path and transaction binding, so a damaged record is
-  // never skipped as history.
-  function classifyJournalEnvelope(journal, journalName, run) {
-    if (!isDict(journal) || journal.relative !== journalName || journal.run !== run || !Number.isInteger(journal.pid)
-      || journal.pid <= 0 || journal.started !== true || !isStr(journal.plugin_version)) {
-      throw new ValueError(`transaction journal ${run} identity is malformed; manual recovery required`);
-    }
-    const present = journal.receipt_snapshot_present;
-    const snapshot = journal.receipt_snapshot;
-    if (typeof present !== 'boolean' || (present && !isDict(snapshot)) || (!present && snapshot !== null && snapshot !== undefined)) {
-      throw new ValueError(`transaction journal ${run} receipt snapshot is malformed; manual recovery required`);
-    }
-    if (Object.prototype.hasOwnProperty.call(journal, 'receipt_archive') && journal.receipt_archive !== `${BACKUP_DIR}/${run}/receipt.json`) {
-      throw new ValueError(`transaction journal ${run} receipt archive is not transaction-bound; manual recovery required`);
-    }
-    if (['prunes', 'mutations', 'adoptions'].some((key) => Object.prototype.hasOwnProperty.call(journal, key) && !Array.isArray(journal[key]))) {
-      throw new ValueError(`transaction journal ${run} rollback lists are malformed; manual recovery required`);
-    }
-    const shared = journal.shared_projection;
-    if (shared !== undefined && shared !== null && (!isDict(shared) || shared.transaction !== run
-      || !SHARED_PROJECTION_PHASES.includes(shared.phase) || !isStr(shared.host)
-      || !['receipt', 'archive'].includes(Object.prototype.hasOwnProperty.call(shared, 'finalize') ? shared.finalize : 'receipt'))) {
-      throw new ValueError(`transaction journal ${run} shared projection record is malformed; manual recovery required`);
-    }
-    const phase = journal.phase;
-    if (!['active', 'committed', 'rolled_back', 'rollback_incomplete'].includes(phase)) {
-      throw new ValueError(`transaction journal ${run} has unsupported phase ${pyRepr(phase)}; manual recovery required`);
-    }
-    const source = journal.source_fingerprint;
-    // Older receipt releases wrote an empty source; accept only a complete,
-    // fully identifiable transaction of that shape.
-    const oldRelease = phase === 'committed' && source === ''
-      && journal.fingerprint_algorithm === TREE_FINGERPRINT_ALGORITHM
-      && present && !receiptHasTreeMarker(snapshot)
-      && journal.receipt_archive === `${BACKUP_DIR}/${run}/receipt.json`
-      && ['prunes', 'mutations', 'adoptions'].every((key) => Array.isArray(journal[key]) && journal[key].length === 0);
-    if (!oldRelease && (!isStr(source) || !HEX64.test(source))) {
-      throw new ValueError(`transaction journal ${run} source fingerprint is malformed; manual recovery required`);
-    }
-    if (phase === 'active' || Object.prototype.hasOwnProperty.call(journal, 'fingerprint_algorithm')) recordFingerprintAlgorithm(journal);
-    // Checked last so a damaged or unknown-algorithm record keeps its own, more specific message.
-    if (phase === 'active' || phase === 'rollback_incomplete') {
-      throw withReasonCode(new ValueError(`transaction journal ${run} was left ${phase} by a dhpk 0.72/0.73 installer; this release no longer recovers it. Run this installer's --recover (or \`dhpk-install --recover\`) with dhpk ${journalCore.LEGACY_JOURNAL_RECOVERY_RELEASE}, the last release line that recovers it, then retry`), 'LEGACY_HOST_JOURNAL');
-    }
-    return phase;
   }
 
   function hostJournalNames() {
@@ -2516,7 +2466,7 @@ function createInstaller(env, io = {}) {
         if (isOSError(error) || error instanceof SyntaxError) throw new ValueError(`transaction journal ${journalName} is unreadable: ${errorText(error)}`);
         throw error;
       }
-      classifyJournalEnvelope(journal, journalName, match[1]);
+      classifyJournalEnvelope(journal, journalName, match[1], recordFingerprintAlgorithm);
     }
   }
 
@@ -2558,7 +2508,7 @@ function createInstaller(env, io = {}) {
         }
         let phase;
         try {
-          phase = classifyJournalEnvelope(journal, journalName, match[1]);
+          phase = classifyJournalEnvelope(journal, journalName, match[1], recordFingerprintAlgorithm);
         } catch (error) {
           if (!isValueError(error)) throw error;
           blocked.push(hostJournalBlocker(journalName, journal, `${journalName}: ${errorText(error)}`, error.reasonCode || 'MALFORMED_TRANSACTION_JOURNAL'));

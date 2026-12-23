@@ -2680,7 +2680,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex-reconciliation.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
       "kind": "packaging-resource",
-      "sha256": "4369eb18d65556ab3dff982a4ae3d821d89dc825f63edaeadb3a78dd3c7fe2f4"
+      "sha256": "40272d89cd16bd24eb3ca1cc0f5a96e503a308fde8e7d215804d2d24837218c2"
     },
     {
       "skillId": "harness-setup",
@@ -2688,7 +2688,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "d14f9e96998444f4614ce7c13bebb786a906572126b401b75ce6754e699315aa"
+      "sha256": "97eeabe8a43dab10875ccd5fc43326c72ddaa0f33a842ccef6fcffcac772046c"
     },
     {
       "skillId": "harness-setup",
@@ -2696,7 +2696,7 @@
       "sourcePath": "scripts/lib/install-adapters/project-sync-receipts.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
       "kind": "packaging-resource",
-      "sha256": "8ba26a493d1af3fbb75496f576b851115bedf56b012ef535c3226515c831d250"
+      "sha256": "e387871a1956895ea5355e146d91995a9727d50a0deb659d5e56dea5e5e37877"
     },
     {
       "skillId": "harness-setup",
