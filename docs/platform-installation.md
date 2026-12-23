@@ -360,10 +360,13 @@ and prints an `install` command to retry the reinstall. For
 install mode; `--mode` replaces the mode. For those surfaces, the `--dry-run`
 (or missing `--yes`) preview runs both uninstall and install on one temporary
 copy of the project sync directories, so it reports `BLOCKED` whenever either
-step would block in the real run. If the reinstall leaves unowned entries
-unchanged (`skipped_collision` > 0), the row reports `BLOCKED` with
-`UNOWNED_COLLISION` and names `dhpk-install <surface> plan --project-root <dir>`
-with no restore command because the remaining entries were reinstalled.
+step would block in the real run. An `install` or `update` of `codex-sync` or
+`cursor`, or its dry run, that leaves unowned entries unchanged
+(`skipped_collision` > 0) reports `BLOCKED` with `UNOWNED_COLLISION`, exits
+with status `2`, and gives `dhpk-install <surface> plan --project-root <dir>`
+as the next step. The other files that the run wrote stay written. A reset row
+reports the same code and next step, with no restore command because the
+remaining entries were reinstalled.
 
 `--purge` is the opt-in for the Cursor marketplace cache
 (`~/.cursor/plugins/cache/dhpk/`). `dhpk-install <surface|--all> update --reset --purge --yes`

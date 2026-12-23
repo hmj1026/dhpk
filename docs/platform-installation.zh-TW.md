@@ -318,7 +318,7 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 若 `codex-sync` 或 `cursor` 解除安裝後重新安裝失敗，指令會回報 `BLOCKED`、保留已移除的快取清單，並列出可重試的 `install` 指令。
 `codex-sync` 與 `cursor` 重新安裝時會保留已記錄的安裝模式與
 加裝的 skill，指定 `--mode` 時只改用該模式；預覽（`--dry-run` 或未加 `--yes`）會在同一份
-專案同步目錄的暫存副本上依序執行解除安裝與重新安裝，只要任一步在實際執行會失敗，預覽就會回報 `BLOCKED`。若重新安裝因既有未受管檔案衝突而保留部分項目未覆寫，該列會回報 `BLOCKED` 與 `UNOWNED_COLLISION` 並提示執行 `dhpk-install <surface> plan --project-root <dir>`（因其他項目已重裝完成，不附帶還原指令）。
+專案同步目錄的暫存副本上依序執行解除安裝與重新安裝，只要任一步在實際執行會失敗，預覽就會回報 `BLOCKED`。`codex-sync` 或 `cursor` 的 `install`、`update`（含 dry run）若保留未受管項目未覆寫（`skipped_collision` > 0），會回報 `BLOCKED` 與 `UNOWNED_COLLISION`、以狀態碼 `2` 結束，並以 `dhpk-install <surface> plan --project-root <dir>` 作為下一步；該次執行已寫入的其他檔案會保留。reset 的列回報相同的代碼與下一步（因其他項目已重裝完成，不附帶還原指令）。
 
 `--purge` 為 Cursor marketplace cache（`~/.cursor/plugins/cache/dhpk/`）的 opt-in 旗標：
 `dhpk-install <surface|--all> update --reset --purge --yes` 會一併清除該 cache 下非目標

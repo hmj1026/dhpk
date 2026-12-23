@@ -687,7 +687,8 @@ function statusResult(request, inventory, selectionConfig = {}) {
 // The update of a project sync, run on a project copy. `plan`, `status`,
 // `update --dry-run` and `update --all` take their outcome from this run.
 function previewProjectSyncUpdate(request, host, selectionConfig) {
-  return projectSyncResult({ ...request, action: 'update', dryRun: true }, host, selectionConfig);
+  // `status` and `plan` list the adopt texts, so their run does not send the reader to `plan`.
+  return projectSyncResult({ ...request, action: 'update', dryRun: true, omitPlanStep: true }, host, selectionConfig);
 }
 
 const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'cursor' });
@@ -771,7 +772,7 @@ function projectSyncResult(request, host, selectionConfig) {
         `Make the path readable, or set TMPDIR to a writable directory outside the project, then re-run. ${copyErr.message}`);
     }
   }
-  return formatProjectSyncResult({ request, planning, alias, outcome, boundary });
+  return formatProjectSyncResult({ request, planning, alias, outcome, boundary, projectRoot: aliasProjectRoot });
 }
 
 // The plan outcome: the details of the plan with the verdict, exit status,
@@ -804,22 +805,31 @@ function planEnvelope(boundary, verdict, plan, blockers, reasonCodes, remediatio
   return { ...blocked, remediation };
 }
 
-function formatProjectSyncResult({ request, planning, alias, outcome, boundary }) {
+function unownedSummary(skipped) {
+  return `${skipped} unowned ${skipped === 1 ? 'entry was' : 'entries were'} left unchanged`;
+}
+
+function unownedPlanCommand(surface, projectRoot) {
+  return `dhpk-install ${surface} plan --project-root ${shellWord(projectRoot)}`;
+}
+
+function formatProjectSyncResult({ request, planning, alias, outcome, boundary, projectRoot }) {
   const { plan, exitCode, verdict, blockers, counts, stdout, stderr, consumerGitignoreLines } = outcome;
-  const reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
+  let reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
     ? [...outcome.reasonCodes, alias.code]
     : [...outcome.reasonCodes];
   if (request.dryRun && !planning && outcome.ok && outcome.changed && !reasonCodes.includes('RECONCILIATION_PENDING')) {
     reasonCodes.push('RECONCILIATION_PENDING');
   }
-  // An update that skips unowned files names them as the reason.
-  const incomplete = reasonCodes.indexOf('RECONCILIATION_INCOMPLETE');
-  if (request.action === 'update' && counts?.skipped_collision > 0 && incomplete >= 0) {
-    reasonCodes.splice(incomplete, 1);
-    reasonCodes.unshift('UNOWNED_COLLISION');
+  // An install or update that skips unowned files is refused and names them as
+  // the reason, in place of the adapter's `*_INCOMPLETE` exit-status fallback.
+  const skipped = ['install', 'update'].includes(request.action) ? Number(counts?.skipped_collision || 0) : 0;
+  if (skipped > 0) {
+    reasonCodes = ['UNOWNED_COLLISION', ...reasonCodes.filter((code) => code !== 'UNOWNED_COLLISION' && !code.endsWith('_INCOMPLETE'))];
   }
+  const ok = outcome.ok && skipped === 0;
   const lifecycleVerdict = planning && exitCode !== 2 ? 'NOT_RUN'
-    : !outcome.ok ? 'BLOCKED'
+    : !ok ? 'BLOCKED'
       : request.dryRun ? 'NOT_RUN' : 'INSTALL_PASS';
   const diagnostics = reasonCodes.map((code) => ({
     code,
@@ -827,7 +837,12 @@ function formatProjectSyncResult({ request, planning, alias, outcome, boundary }
       ? alias.message
       : (blockers.find((item) => item.reasonCode === code)?.message || code),
   }));
+  const planStep = skipped > 0 && !request.omitPlanStep
+    ? [boundary.remediation('manual-inspection', `${unownedSummary(skipped)}; run the plan to list them with their adopt commands.`,
+      { command: unownedPlanCommand(request.surface, projectRoot) })]
+    : [];
   const remediation = boundary.uniqueRemediation([
+    ...planStep,
     ...(outcome.remediation || []),
     ...(alias && alias.code === 'CLAUDE_SKILLS_DIRECTORY_ALIAS' ? (alias.remediation || []) : []),
   ]);
@@ -839,7 +854,7 @@ function formatProjectSyncResult({ request, planning, alias, outcome, boundary }
   return {
     ...createLifecycleResult({ lifecycleVerdict, request, plan: planning ? plan : null, diagnostics, remediation }),
     ...(planning && plan ? planEnvelope(boundary, verdict, plan, blockers, reasonCodes, remediation) : { verdict: lifecycleVerdict }),
-    ok: outcome.ok,
+    ok,
     exitCode: planning ? exitCode : lifecycleVerdict === 'BLOCKED' ? 2 : 0,
     reasonCodes,
     blockers,
@@ -1251,6 +1266,8 @@ function projectSyncResetOutcome(outcome, fallbackCode, fallbackReason, successR
       reasonCode: (outcome.reasonCodes && outcome.reasonCodes[0]) || fallbackCode,
       remediation: outcome.remediation,
       reason: (outcome.diagnostics && outcome.diagnostics[0] && outcome.diagnostics[0].message) || fallbackReason,
+      // The installer itself succeeded: the run is refused for unowned files only.
+      ...(outcome.installer?.exitCode === 0 ? { counts: outcome.counts } : {}),
     };
   }
   return { result: successResult, reasonCode: null, reason: null, counts: outcome.counts || null };
@@ -1307,9 +1324,7 @@ function resetRow(base, overrides) {
 }
 
 function resetCollisionReason(surface, projectRoot, skipped) {
-  const entryWord = skipped === 1 ? 'entry was' : 'entries were';
-  const planCommand = `dhpk-install ${surface} plan --project-root ${shellWord(projectRoot)}`;
-  return `${skipped} unowned ${entryWord} left unchanged; run \`${planCommand}\` to list them with their adopt commands`;
+  return `${unownedSummary(skipped)}; run \`${unownedPlanCommand(surface, projectRoot)}\` to list them with their adopt commands`;
 }
 
 function finishResetRow({
@@ -1327,7 +1342,8 @@ function finishResetRow({
       remediation: uninstall.remediation,
     });
   }
-  if (install && (install.result === 'BLOCKED' || install.result === 'UNAVAILABLE')) {
+  const skipped = Number(install?.counts?.skipped_collision || 0);
+  if (skipped === 0 && install && (install.result === 'BLOCKED' || install.result === 'UNAVAILABLE')) {
     return resetRow(base, {
       result: 'BLOCKED',
       oldVersion,
@@ -1345,7 +1361,6 @@ function finishResetRow({
       }),
     });
   }
-  const skipped = install && install.counts ? Number(install.counts.skipped_collision || 0) : 0;
   if (skipped > 0) {
     const projectRoot = path.resolve(request.projectRoot || process.cwd());
     return resetRow(base, {
@@ -1357,6 +1372,7 @@ function finishResetRow({
       refused,
       reasonCode: 'UNOWNED_COLLISION',
       reason: resetCollisionReason(surface, projectRoot, skipped),
+      remediation: install.remediation,
     });
   }
   return resetRow(base, {

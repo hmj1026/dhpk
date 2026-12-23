@@ -371,4 +371,44 @@ function registerRefusalTests(surface) {
   }
 }
 
-module.exports = { registerRefusalTests };
+// A run that left unowned files unchanged is refused with one next step (#2453).
+function registerUnownedTests(surface) {
+  const template = installedTemplate(surface);
+  const host = surface === 'cursor' ? '.cursor' : '.codex';
+  const unowned = () => {
+    const env = setup('unowned');
+    fs.cpSync(template.project, env.project, { recursive: true, verbatimSymlinks: true });
+    remove(path.join(env.project, host, '.dhpk-installed.json'));
+    return env;
+  };
+  const assertRefused = (env, report, label) => {
+    assert.strictEqual(report.exitCode, 2, label);
+    assert.strictEqual(report.reasonCodes[0], 'UNOWNED_COLLISION', label);
+    assert.ok(!report.reasonCodes.includes('RECONCILIATION_INCOMPLETE'), label);
+    assert.ok(!report.restoreCommand && !report.rows?.[0]?.restoreCommand, label);
+    assert.strictEqual(report.remediation.length, 1, label);
+    const [{ summary, command }] = report.remediation;
+    assert.match(summary, /^\d+ unowned (entry was|entries were) left unchanged/, label);
+    assert.strictEqual(command, `dhpk-install ${surface} plan --project-root ${env.project}`, label);
+    return command;
+  };
+  for (const action of ['install', 'install --dry-run', 'update', 'update --migrate', 'update --reset', 'update --reset --dry-run']) {
+    test(`${surface} unowned files refuse ${action}`, () => {
+      const env = unowned();
+      const [name, ...flags] = action.split(' ');
+      const args = name === 'install' ? [name, '--mode', 'copy', ...flags] : [name, ...flags];
+      const report = runLifecycle(env, [surface, ...args, '--yes']);
+      const command = assertRefused(env, report, `${surface} ${action} ${report.reasonCodes}`);
+      const printed = runCli([...command.split(' ').slice(1), '--json'], env);
+      assert.strictEqual(printed.status, 2, printed.stderr);
+      const plan = JSON.parse(printed.stdout);
+      assert.strictEqual(plan.reasonCodes[0], 'UNOWNED_COLLISION');
+      // The plan lists the adopt text and does not send the reader back to itself.
+      assert.ok(plan.remediation.length, action);
+      assert.ok(plan.remediation.every((entry) => entry.command !== command), action);
+      assert.ok(plan.blockers.every((item) => item.remediation.every((entry) => entry.command !== command)), action);
+    });
+  }
+}
+
+module.exports = { registerRefusalTests, registerUnownedTests };

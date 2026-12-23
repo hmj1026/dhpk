@@ -3,10 +3,11 @@
 // The cursor half is in tests/dhpk-install-refusal-reasons-cursor.test.js.
 
 const { run, test, assert } = require('./_lib/tinytest');
-const { registerRefusalTests } = require('./_lib/refusal-reasons-cases');
+const { registerRefusalTests, registerUnownedTests } = require('./_lib/refusal-reasons-cases');
 const { refusalBlockers } = require('../scripts/lib/install-adapters/project-sync');
 
 registerRefusalTests('codex-sync');
+registerUnownedTests('codex-sync');
 
 test('a stale lock that names no Host gets a manual step, not --recover', () => {
   const error = 'ERROR: stale install lock .agents/.dhpk-install.lock (held by the unknown installer): rerun this installer with --recover';
