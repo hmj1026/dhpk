@@ -1,0 +1,292 @@
+'use strict';
+
+// Issues #2242, #2403 and #2404: `dhpk-install update --all` on Claude plugin
+// installations. The other surfaces are in dhpk-install-update-all.test.js.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { test, run, assert } = require('./_lib/tinytest');
+const { textListing, writeJson } = require('./_lib/claude-status-fixtures');
+const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
+const {
+  SOURCE_VERSION, setup, runLifecycle, updateAll, installCodexSync, writeFile,
+} = require('./_lib/dhpk-install-update-fixtures');
+
+test('update --all dry-run reports a current Claude plugin as current only when its CLI is available', () => {
+  const env = setup('claude-current');
+  const installPath = path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', 'dhpk', SOURCE_VERSION);
+  writeJson(path.join(installPath, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: SOURCE_VERSION });
+  writeJson(path.join(env.home, '.claude', 'plugins', 'installed_plugins.json'), {
+    version: 2, plugins: { 'dhpk@dhpk': [{ scope: 'user', version: SOURCE_VERSION, installPath }] },
+  });
+  const claudeRow = () => updateAll(env).rows.find((item) => item.surface === 'claude');
+
+  assert.strictEqual(claudeRow().result, 'UNAVAILABLE', JSON.stringify(claudeRow()));
+
+  const listing = { id: 'dhpk@dhpk', version: SOURCE_VERSION, scope: 'user', enabled: true, installPath };
+  fs.writeFileSync(path.join(env.binDir, 'claude'), [
+    '#!/bin/sh',
+    'case "$*" in',
+    `  "plugin list --json") printf '%s' '${JSON.stringify([listing])}' ;;`,
+    `  "plugin list") printf '%s' '${textListing([listing])}' ;;`,
+    'esac',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  env.path = `${env.binDir}${path.delimiter}${NODE_BASH_ONLY_PATH}`;
+  assert.strictEqual(claudeRow().result, 'CURRENT', JSON.stringify(updateAll(env).status.surfaces.claude.diagnostics));
+});
+
+// #2403 and #2404: a fake `claude` that logs each call with its cwd and, on
+// `plugin update`, rewrites the registry record of that ID and scope.
+const OLD_VERSION = '0.0.1';
+
+function fakeClaudeSource(env) {
+  return [
+    `#!${process.execPath}`,
+    "'use strict';",
+    "const fs = require('node:fs');",
+    "const path = require('node:path');",
+    `const { textListing } = require(${JSON.stringify(path.join(__dirname, '_lib', 'claude-status-fixtures'))});`,
+    `const registry = ${JSON.stringify(registryFile(env))};`,
+    `const behaviorFile = ${JSON.stringify(path.join(env.root, 'behavior.json'))};`,
+    "const behavior = JSON.parse(fs.readFileSync(behaviorFile, 'utf8'));",
+    'const args = process.argv.slice(2);',
+    "const command = args.join(' ');",
+    '// A host still lists its plugin when the registry file cannot be parsed.',
+    `const fallback = { plugins: { 'dhpk@dhpk': [{ scope: 'user', version: ${JSON.stringify(OLD_VERSION)} }] } };`,
+    "const read = () => { try { return JSON.parse(fs.readFileSync(registry, 'utf8')); } catch (_) { return fallback; } };",
+    "const applies = (record) => record.scope !== 'project' && record.scope !== 'local' || record.projectPath === process.cwd();",
+    "if (command.startsWith('plugin list')) {",
+    '  const listing = Object.entries(read().plugins).flatMap(([id, records]) => records.filter(applies)',
+    "    .map((record) => ({ id, enabled: true, ...record, ...behavior.folder[id + ':' + record.scope] })));",
+    "  process.stdout.write(args.includes('--json') ? JSON.stringify(listing) : textListing(listing));",
+    '  process.exit(0);',
+    '}',
+    "if (command === '--version') process.exit(0);",
+    `fs.appendFileSync(${JSON.stringify(path.join(env.root, 'claude.log'))}, command + '\\t' + process.cwd() + '\\n');`,
+    "if (args[1] === 'marketplace' && !behavior.keepFolder) fs.writeFileSync(behaviorFile, JSON.stringify({ ...behavior, folder: {} }));",
+    "if (args[1] === 'update') {",
+    "  const key = args[2] + ':' + args[4];",
+    "  if (behavior.fail.includes(key)) { process.stderr.write('host refused ' + key); process.exit(1); }",
+    '  if (!behavior.noop.includes(key)) {',
+    '    const document = read();',
+    '    for (const record of document.plugins[args[2]]) {',
+    `      if (record.scope === args[4] && applies(record)) record.version = ${JSON.stringify(SOURCE_VERSION)};`,
+    '    }',
+    '    fs.writeFileSync(registry, JSON.stringify(document));',
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+}
+
+function registryFile(env) {
+  return path.join(env.home, '.claude', 'plugins', 'installed_plugins.json');
+}
+
+// `stale` lists the `id:scope` copies that the host loads from an old folder;
+// a marketplace update drops them unless `keepFolder` is set.
+function installClaude(env, records, { fail = [], noop = [], stale = [], keepFolder = false } = {}) {
+  const readFrom = path.join(env.root, 'folder-copy');
+  const folder = Object.fromEntries(stale.map((key) => [key, { readFromFolder: readFrom, readFrom, folderVersion: OLD_VERSION }]));
+  if (stale.length > 0) writeJson(path.join(readFrom, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: OLD_VERSION });
+  const plugins = {};
+  records.forEach(([id, scope, version, projectPath = env.project], index) => {
+    const installPath = path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', id.split('@')[0], `${index}`);
+    writeJson(path.join(installPath, '.claude-plugin', 'plugin.json'), { name: id.split('@')[0], version });
+    plugins[id] = [...(plugins[id] || []), {
+      scope, version, installPath, ...(scope === 'user' ? {} : { projectPath }),
+    }];
+  });
+  writeJson(registryFile(env), { version: 2, plugins });
+  writeJson(path.join(env.root, 'behavior.json'), { fail, noop, folder, keepFolder });
+  fs.writeFileSync(path.join(env.binDir, 'claude'), fakeClaudeSource(env), { mode: 0o755 });
+  env.path = `${env.binDir}${path.delimiter}${NODE_BASH_ONLY_PATH}`;
+}
+
+function claudeCalls(env) {
+  const log = path.join(env.root, 'claude.log');
+  if (!fs.existsSync(log)) return [];
+  return fs.readFileSync(log, 'utf8').trim().split('\n').map((line) => line.split('\t'));
+}
+
+function claudeRowOf(report) {
+  const row = report.rows.find((item) => item.surface === 'claude');
+  assert.ok(row, JSON.stringify(report.rows));
+  return row;
+}
+
+const MARKETPLACE_CALL = 'plugin marketplace update dhpk --json';
+
+function updateCall(id, scope) {
+  return `plugin update ${id} --scope ${scope} --json -y`;
+}
+
+function staleThreeTargets(env, behavior) {
+  const other = path.join(env.root, 'other-project');
+  fs.mkdirSync(path.join(other, '.git'), { recursive: true });
+  installClaude(env, [
+    ['dhpk@dhpk', 'user', OLD_VERSION],
+    ['dhpk@dhpk', 'project', OLD_VERSION],
+    ['dhpk-stacks@dhpk', 'project', OLD_VERSION],
+    ['dhpk-stacks@dhpk', 'local', OLD_VERSION, other],
+  ], behavior);
+}
+
+const THREE_UPDATES = [
+  updateCall('dhpk@dhpk', 'user'),
+  updateCall('dhpk@dhpk', 'project'),
+  updateCall('dhpk-stacks@dhpk', 'project'),
+];
+
+test('update --all updates every stale Claude installation of the project root and no other', () => {
+  const env = setup('claude-scopes');
+  staleThreeTargets(env);
+  assert.notStrictEqual(process.cwd(), env.project);
+
+  const preview = claudeRowOf(updateAll(env));
+  assert.strictEqual(preview.result, 'PLANNED', JSON.stringify(preview));
+  assert.deepStrictEqual([preview.oldVersion, preview.newVersion], [OLD_VERSION, SOURCE_VERSION]);
+  assert.deepStrictEqual(claudeCalls(env), []);
+
+  const report = updateAll(env, { mode: '--yes' });
+  const row = claudeRowOf(report);
+
+  assert.strictEqual(row.result, 'UPDATED', JSON.stringify(row));
+  assert.deepStrictEqual([row.oldVersion, row.newVersion], [OLD_VERSION, SOURCE_VERSION]);
+  assert.strictEqual(report.mutation.performed, true);
+  const [marketplace, ...updates] = claudeCalls(env);
+  assert.strictEqual(marketplace[0], MARKETPLACE_CALL);
+  assert.deepStrictEqual(updates, THREE_UPDATES.map((call) => [call, env.project]));
+  const stacks = JSON.parse(fs.readFileSync(registryFile(env), 'utf8')).plugins['dhpk-stacks@dhpk'];
+  assert.strictEqual(stacks.find((record) => record.scope === 'local').version, OLD_VERSION);
+});
+
+test('update --all blocks a Claude installation that a successful host command left behind', () => {
+  const env = setup('claude-unchanged');
+  installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]], { noop: ['dhpk@dhpk:user'] });
+
+  const report = updateAll(env, { mode: '--yes' });
+  const row = claudeRowOf(report);
+
+  assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'VERSION_NOT_REACHED'], JSON.stringify(row));
+  assert.match(row.reason, /dhpk@dhpk \(user\)/);
+  assert.strictEqual(report.mutation.performed, false);
+});
+
+test('update --all updates the remaining Claude installations after one fails', () => {
+  const env = setup('claude-one-fails');
+  staleThreeTargets(env, { fail: ['dhpk@dhpk:user'], noop: ['dhpk-stacks@dhpk:project'] });
+
+  const report = updateAll(env, { mode: '--yes' });
+  const row = claudeRowOf(report);
+
+  assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'PLUGIN_UPDATE_FAILED'], JSON.stringify(row));
+  assert.match(row.reason, /dhpk@dhpk \(user\): host refused/);
+  assert.match(row.reason, /dhpk-stacks@dhpk \(project\)/);
+  assert.doesNotMatch(row.reason, /dhpk@dhpk \(project\)/);
+  assert.deepStrictEqual(claudeCalls(env).slice(1).map(([call]) => call), THREE_UPDATES);
+  assert.strictEqual(report.mutation.performed, true);
+});
+
+test('update --all leaves current surfaces and their receipts untouched', () => {
+  const env = setup('all-current');
+  installCodexSync(env);
+  assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+  installClaude(env, [['dhpk@dhpk', 'user', SOURCE_VERSION], ['dhpk-stacks@dhpk', 'project', SOURCE_VERSION]]);
+  const receipts = () => ['.codex', '.cursor']
+    .map((host) => fs.readFileSync(path.join(env.project, host, '.dhpk-installed.json')));
+  const before = receipts();
+
+  for (const mode of ['--dry-run', '--yes']) {
+    const report = updateAll(env, { mode });
+    const results = Object.fromEntries(report.rows.map((row) => [row.surface, row.result]));
+    for (const surface of ['claude', 'codex-sync', 'cursor']) assert.strictEqual(results[surface], 'CURRENT', `${mode} ${surface}`);
+    assert.strictEqual(report.mutation.performed, false, mode);
+  }
+  assert.deepStrictEqual(receipts(), before);
+  assert.deepStrictEqual(claudeCalls(env), []);
+});
+
+test('update --all does not downgrade a Claude installation newer than the source', () => {
+  const env = setup('claude-newer');
+  installClaude(env, [['dhpk@dhpk', 'user', '999.0.0']]);
+
+  assert.strictEqual(claudeRowOf(updateAll(env, { mode: '--yes' })).result, 'CURRENT');
+  assert.deepStrictEqual(claudeCalls(env), []);
+});
+
+test('update --all judges Claude updates by the host exit status when the source version is unknown', () => {
+  const env = setup('claude-unknown-source');
+  installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]], { noop: ['dhpk@dhpk:user'] });
+
+  const row = claudeRowOf(updateAll(env, { mode: '--yes', sourceVersion: null }));
+
+  assert.strictEqual(row.result, 'UPDATED', JSON.stringify(row));
+  assert.deepStrictEqual(claudeCalls(env).map(([call]) => call), [MARKETPLACE_CALL, updateCall('dhpk@dhpk', 'user')]);
+});
+
+test('update --all runs no Claude update on an invalid plugin registry', () => {
+  const env = setup('claude-invalid-registry');
+  installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]]);
+  installCodexSync(env);
+  writeFile(registryFile(env), '{not-json\n');
+
+  const report = updateAll(env, { mode: '--yes' });
+
+  assert.strictEqual(claudeRowOf(report).result, 'BLOCKED', JSON.stringify(report.rows));
+  assert.deepStrictEqual(claudeCalls(env), []);
+});
+
+test('update --all refreshes a current Claude installation whose loaded copy is stale', () => {
+  const env = setup('claude-stale-folder');
+  installClaude(env, [['dhpk@dhpk', 'user', SOURCE_VERSION]], { stale: ['dhpk@dhpk:user'] });
+
+  assert.strictEqual(claudeRowOf(updateAll(env)).result, 'PLANNED');
+  assert.deepStrictEqual(claudeCalls(env), []);
+
+  const report = updateAll(env, { mode: '--yes' });
+
+  assert.strictEqual(claudeRowOf(report).result, 'UPDATED', JSON.stringify(report.rows));
+  assert.strictEqual(report.mutation.performed, true);
+  assert.deepStrictEqual(claudeCalls(env).map(([call]) => call), [MARKETPLACE_CALL, updateCall('dhpk@dhpk', 'user')]);
+});
+
+test('update --all blocks a stale loaded copy that the host commands leave behind', () => {
+  const env = setup('claude-kept-folder');
+  installClaude(env, [['dhpk@dhpk', 'user', SOURCE_VERSION]], { stale: ['dhpk@dhpk:user'], keepFolder: true });
+
+  const report = updateAll(env, { mode: '--yes' });
+  const row = claudeRowOf(report);
+
+  assert.deepStrictEqual([row.result, row.reasonCode], ['BLOCKED', 'VERSION_NOT_REACHED'], JSON.stringify(row));
+  assert.match(row.reason, /dhpk@dhpk \(user\).*\/plugin marketplace update dhpk/);
+  assert.strictEqual(report.mutation.performed, false);
+  assert.strictEqual(report.exitCode, 2);
+});
+
+test('update --all reports a stale Claude installation it does not update as host-owned', () => {
+  for (const [id, scope] of [['dhpk-lite@dhpk', 'user'], ['dhpk@dhpk', 'managed']]) {
+    const env = setup(`claude-host-owned-${scope}`);
+    installClaude(env, [[id, scope, OLD_VERSION]]);
+
+    for (const mode of ['--dry-run', '--yes']) {
+      const row = claudeRowOf(updateAll(env, { mode }));
+      assert.strictEqual(row.result, 'HOST_OWNED', `${mode} ${JSON.stringify(row)}`);
+      assert.ok(row.reason.includes(`${id} (${scope})`), row.reason);
+    }
+    assert.deepStrictEqual(claudeCalls(env), []);
+  }
+});
+
+test('update --all --yes reports a missing claude CLI even when Claude is current', () => {
+  const env = setup('claude-missing-cli');
+  installClaude(env, [['dhpk@dhpk', 'user', SOURCE_VERSION]]);
+  fs.rmSync(path.join(env.binDir, 'claude'));
+
+  const row = claudeRowOf(updateAll(env, { mode: '--yes' }));
+
+  assert.deepStrictEqual([row.result, row.reasonCode], ['UNAVAILABLE', 'CLI_NOT_FOUND'], JSON.stringify(row));
+});
+
+run('dhpk-install-update-all-claude');

@@ -81,4 +81,9 @@ function installCodexSync(env) {
   assert.strictEqual(result.exitCode, 0, JSON.stringify(result.diagnostics));
 }
 
-module.exports = { ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync };
+function writeFile(file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+}
+
+module.exports = { ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync, writeFile };
