@@ -5,6 +5,12 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
 
+const HELP = `usage: node scripts/maintainer/delivery-run.js verify --root <worktree> --evidence <dir> [--head <40-hex sha>] --assigned-file <path> [--assigned-file <path> ...]
+       node scripts/maintainer/delivery-run.js merge --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <dir> --reviewers <a,b>
+
+Use an existing evidence directory. Merge requires local.log and review-r1.md.
+Exit status: 0 success, 1 failed step, 2 invalid or missing input.`;
+
 /** @param {string[]} argv */
 function options(argv) {
   const [action, ...args] = argv;
@@ -15,7 +21,7 @@ function options(argv) {
   for (let i = 0; i < args.length; i += 2) {
     const key = args[i];
     const value = args[i + 1];
-    if (key !== '--evidence' && !required.includes(key)) throw new Error('unknown option ' + key);
+    if (key !== '--evidence' && key !== '--head' && !required.includes(key)) throw new Error('unknown option ' + key);
     if (!value || value.startsWith('--')) throw new Error('missing value for ' + key);
     if (key === '--assigned-file') assigned.push(value);
     else if (values[key]) throw new Error('duplicate ' + key);
@@ -24,11 +30,21 @@ function options(argv) {
   for (const key of [...required, '--evidence']) {
     if (!values[key]) throw new Error('missing ' + key);
   }
-  const root = path.resolve(values['--root'] || '.');
+  if (values['--head'] && !/^[a-f0-9]{40}$/i.test(values['--head'])) throw new Error('invalid --head');
+  let root = path.resolve(values['--root'] || '.');
   const evidence = path.resolve(values['--evidence']);
   if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Error('missing --root ' + root);
   if (!fs.statSync(evidence, { throwIfNoEntry: false })?.isDirectory()) throw new Error('missing --evidence ' + evidence);
-  if (action === 'merge' && !/^[1-9]\d*$/.test(values['--pr'])) throw new Error('invalid --pr');
+  if (action === 'merge') {
+    if (!/^[1-9]\d*$/.test(values['--pr'])) throw new Error('invalid --pr');
+    const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+    if (top.status !== 0) throw new Error('merge requires a Git checkout');
+    root = top.stdout.trimEnd();
+    for (const file of ['local.log', 'review-r1.md']) {
+      const input = path.join(evidence, file);
+      if (!fs.statSync(input, { throwIfNoEntry: false })?.isFile()) throw new Error('missing ' + input);
+    }
+  }
   return { action, root, evidence, assigned, values };
 }
 
@@ -65,6 +81,9 @@ function run({ action, root, evidence, assigned, values }) {
   function verify() {
     clean();
     const headSha = git('head', 'rev-parse', 'HEAD');
+    if (values['--head'] && values['--head'].toLowerCase() !== headSha) {
+      throw new Error('HEAD differs from reported ' + values['--head']);
+    }
     const changed = git('assigned', 'diff', '--name-only', '--no-renames', '-z', 'origin/develop...HEAD')
       .split('\0').filter(Boolean);
     const expected = new Set(assigned);
@@ -77,6 +96,7 @@ function run({ action, root, evidence, assigned, values }) {
     }));
     const receipt = path.join(evidence, 'receipt.json');
     fs.writeFileSync(receipt, JSON.stringify({ status: 'DONE', headSha, files }));
+    clean();
 
     execute('related', process.execPath, ['scripts/maintainer/related-tests.js', '--base', 'origin/develop']);
     const tests = fs.readFileSync(log, 'utf8').trim().split(/\r?\n/).filter(Boolean);
@@ -119,7 +139,8 @@ function run({ action, root, evidence, assigned, values }) {
 }
 
 try {
-  run(options(process.argv.slice(2)));
+  if (process.argv[2] === '--help') console.log(HELP);
+  else run(options(process.argv.slice(2)));
 } catch (error) {
   console.error(String(error));
   process.exitCode = 2;

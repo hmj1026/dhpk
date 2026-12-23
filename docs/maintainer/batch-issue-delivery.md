@@ -75,14 +75,15 @@ Exit condition: each issue has its own worktree with its work confined to its as
 ## Handoff acceptance
 
 - Create an evidence directory outside the tracked files, for example under `.scratchpad`. Use that directory for verification and merge.
-- Require the writer's `RESULT: DONE` and a committed branch. Run `node scripts/maintainer/delivery-run.js verify --root <writer-repo> --evidence <dir> --assigned-file <path> [--assigned-file <path> ...]` with the complete assigned-file list. It checks that the worktree is clean and that the changed files equal the assigned files, then runs the committed handoff check, related tests, `npm run validate`, and `npm run check:generated` in order. A failure stops the remaining steps. The related-test output is saved as `<dir>/local.log` for `--write-evidence --scope related`.
+- Require the writer's `RESULT: DONE`. Run `node scripts/maintainer/delivery-run.js verify --root <writer-repo> --head <writer-sha> --evidence <dir> --assigned-file <path> [--assigned-file <path> ...]` with all assigned files. On a committed branch, the SHA the writer reports binds the content, so the command builds the receipt and the writer does not write one. Verification checks cleanliness and the exact changed-file set, runs related tests into `<dir>/local.log`, then runs `npm run validate` and `npm run check:generated`.
+- For a dirty worktree without a commit, run `verify-handoff.js` with the [writer's receipt](../agent-guidance/verification-handoff.md).
 - The test list comes from `node scripts/maintainer/related-tests.js --base origin/develop` ([`scripts/maintainer/related-tests.js`](../../scripts/maintainer/related-tests.js)); `delivery-run verify` runs that selection before the repository validators.
 - Cross-check the worker's reported edited-file list against `git diff --name-only --no-renames origin/develop...HEAD` and the assigned files. Investigate any mismatch.
 - On a worker `FAIL`, an out-of-scope write, or a third failed attempt, do not mark the issue complete. Re-scope it.
 - When a worker has stopped unfinished, the orchestrator sends one fix-spec to the worker that owns the change, or to a fresh `fast-worker` when that worker cannot be continued, with file pointers and the verification command. The orchestrator does not finish the change in its own context ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)). Only when the Host has no sub-agent tool or the role is unavailable does it do the step itself and mark it `inline`.
 - A CLI worker that reports a verified runner timeout on a multi-file dispatch gets at most one scoped retry for the remaining and unconfirmed files; a second timeout ends in `RESULT: PARTIAL` or `RESULT: BLOCKED` ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md)).
 
-Exit condition: `delivery-run verify` passes on the committed branch, the changed and assigned file lists match, and the edited-file list matches the assigned list.
+Exit condition: `delivery-run verify` passes for the writer's committed HEAD, the changed and assigned file lists match, and the edited-file list matches the assigned list.
 
 ## Per-issue evidence
 
@@ -113,7 +114,7 @@ Generate each review report skeleton from the issue's effective Agent Brief with
 
 Validate a Simplification Pass report offline before evidence generation with `node scripts/maintainer/delivery-gate.js --check-simplification <file> --branch <name> --head <sha> [--pr-body <file>]`. Without `--pr-body`, the body is empty and a behavior-change finding is refused.
 
-The merge step uses `<dir>/local.log`, the review reports, and when present `simplify.md` to write `<dir>/evidence.json` in schema v2. It validates the log, reports, and head before the gate run and rejects v1 branches or Brief-exempt PRs.
+The merge step uses `<dir>/local.log`, the review reports, and when present `simplify.md` to write `<dir>/evidence.json` in schema v2. It validates the log, reports, and head before the gate run and rejects v1 branches or Brief-exempt PRs. If a light CI plan, no related tests, or lack of merge authority prevents this flow, write evidence directly with `node scripts/maintainer/delivery-gate.js --write-evidence <dir> --repo <owner/name> --pr <number> --head <sha> --reviewers <a,b> --scope <full|related|validators>`. Then run `node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <sha> --evidence <dir>/evidence.json` without `--execute`.
 
 For added or changed tests, [`scripts/maintainer/test-value.js`](../../scripts/maintainer/test-value.js) checks which added cases already pass on the base.
 
