@@ -600,7 +600,11 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_policy.py",
-      "sha256": "e3f1e0c631eb02a24052ba43e18a285ebc5a320408628c8a14a1fabc545e4958"
+      "sha256": "c6800036fd840564716a397c9b36262d985bf2df64e9c0fc9e2f2bd46587db48"
+    },
+    {
+      "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_reach.py",
+      "sha256": "ef7cf65329846cd4cf9a1b72bb88119beb1001b7b258c9b26db0993420b03aee"
     },
     {
       "path": "com.anthropic.claude-code/scripts/hooks/_lib/credential_scan.py",

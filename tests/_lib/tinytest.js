@@ -46,6 +46,8 @@ function disableGitMaintenance() {
   process.env.GIT_CONFIG_COUNT = String(first + entries.length);
 }
 disableGitMaintenance();
+// No Credential Guard cache for tests (#2475): nothing can be made below /dev/null.
+process.env.XDG_CACHE_HOME = '/dev/null';
 
 // Leak rule for issue #1841, a copy of the one in tests/run-all.js (which keeps
 // its own inline because tests copy that runner into trees with no sibling
