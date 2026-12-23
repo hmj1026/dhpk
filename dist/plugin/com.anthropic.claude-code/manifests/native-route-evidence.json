@@ -1,0 +1,29 @@
+{
+  "schema": "dhpk.native-route-evidence.v1",
+  "hosts": {
+    "codex": {
+      "result": "NOT_RUN",
+      "reason": "AWAITING_REAL_RUN",
+      "clientVersion": null,
+      "date": null,
+      "packageVersion": null,
+      "checks": []
+    },
+    "cursor": {
+      "result": "NOT_RUN",
+      "reason": "AWAITING_REAL_RUN",
+      "clientVersion": null,
+      "date": null,
+      "packageVersion": null,
+      "checks": []
+    },
+    "agy": {
+      "result": "NOT_RUN",
+      "reason": "AWAITING_REAL_RUN",
+      "clientVersion": null,
+      "date": null,
+      "packageVersion": null,
+      "checks": []
+    }
+  }
+}

@@ -299,6 +299,7 @@
   "module-catalog.test.js": 0.1,
   "modules.test.js": 0.1,
   "native-agent-support.test.js": 1.9,
+  "native-route-probe.test.js": 4,
   "native-shared-skill-install.test.js": 4.4,
   "nextjs-guidance.test.js": 0.6,
   "node-only-path.test.js": 0.1,

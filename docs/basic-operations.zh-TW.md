@@ -53,28 +53,66 @@ dhpk 刻意提供多個不同支援等級的 surface：
 | Claude marketplace | Supported | 主要 consumer 安裝與更新路徑。 |
 | `claude --plugin-dir` | Development-only | Working-tree 迭代，不是 release channel。 |
 | `scripts/install.sh` | Convenience wrapper | 執行 Claude 安裝契約，不是另一個分發管道。 |
-| `install-codex-skills.sh` | Supported | 穩定且 canonical 的 Codex project sync 路徑；runtime activation 與 native `dhpk@dhpk` plugin 互斥。 |
-| `install-cursor-harness.sh` | Supported | 穩定的 Cursor project-local sync 路徑（`.cursor/`）。 |
-| Codex plugin marketplace | Experimental | 僅供 disposable isolated `CODEX_HOME` 實驗的實體 publication package；runtime activation 與 project-local sync 互斥，在另一次升級決策前維持 Experimental。 |
+| Codex native plugin | 支援的原生途徑 | Codex 的首選，subagents 以 `$dhpk-setup` 安裝（[指令](#native-routes)）。 |
+| Cursor native plugin | 支援的原生途徑 | Cursor 的首選：複製 `dist/plugin/`（[指令](#native-routes)）。 |
+| AGY `agy plugin install` | 支援的原生途徑 | AGY 的首選（[指令](#native-routes)）。 |
+| `install-codex-skills.sh` | Supported | ADR-0045 將退役的舊 Codex project sync；runtime activation 與 native `dhpk@dhpk` plugin 互斥。 |
+| `install-cursor-harness.sh` | Supported | ADR-0045 將退役的舊 Cursor project-local sync（`.cursor/`）。 |
 | OpenAI Public Plugin Directory | Submission candidate（`NOT_PUBLISHED`） | 平台核准並發布後，才是 Codex 與 ChatGPT Work 的預定日常路徑；local/repository marketplace 只供開發與測試。 |
 | Antigravity / AGY sync | Adapter/package | Antigravity project skills 使用 `.agents/skills` mapping，rules/workflows 仍在 `.agent`；AGY 使用原生 plugin package 與 validator。 |
 
 OpenAI Public Plugin 尚未出現在公開目錄。發布前，僅在現有流程仍適用時使用下方的
 supported 與 compatibility 程序。公開 listing 發布後才成為預定日常路徑；一次性舊安裝
-cutover executor 尚未交付。目前的 native Codex marketplace 是另一個 experimental
+cutover executor 尚未交付。native Codex marketplace 是另一個
 package；local repository marketplace 不會發布 OpenAI listing。詳見
 [提交準備 SSOT](./openai-submission.zh-TW.md)。
 
 Plugin 管理指令（`claude plugin …`、`codex plugin …`）與 skill invocation 分開。
-每個 host 只選一條 Codex runtime route：日常工作使用支援的 project-local
-`codex-sync`，或只在 disposable isolated `CODEX_HOME` 使用 experimental native
-package。
+每個 host 只選一條 Codex runtime route：native plugin，或舊的 project-local
+`codex-sync`，不可兩者併用。
 Claude workflow 從 `/dhpk:flow-guide`、`/dhpk:flow-drive` 或明確 family skill
 進入；Cursor 在 `install-cursor-harness.sh` 之後使用同步的 skill；Codex 在
 project-local `.codex/` 同步後從 `$flow-guide`／`$flow-drive` 進入（Codex 沒有
 `/dhpk:*` command）。
 
 ## 安裝
+
+<a id="native-routes"></a>
+
+### Codex、Cursor、AGY：優先使用 native 途徑
+
+在 checkout 或 release 原始碼封存檔的根目錄執行。細節與證據：
+[平台安裝](./platform-installation.zh-TW.md#native-codex)。
+
+Codex，**支援的原生途徑**（安裝後在 session 執行 `$dhpk-setup`）：
+
+```bash
+codex plugin marketplace add <checkout>          # 安裝
+codex plugin add dhpk@dhpk
+codex plugin remove dhpk@dhpk && codex plugin add dhpk@dhpk   # 更新
+codex plugin remove dhpk@dhpk && codex plugin marketplace remove dhpk   # 移除
+```
+
+更新後再執行一次 `$dhpk-setup`；移除前先執行 `$dhpk-setup uninstall`。
+
+Cursor，**支援的原生途徑**（安裝時目標目錄必須不存在）：
+
+```bash
+mkdir -p ~/.cursor/plugins/local
+cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 安裝
+rm -rf ~/.cursor/plugins/local/dhpk && cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 更新
+rm -rf ~/.cursor/plugins/local/dhpk              # 移除
+```
+
+AGY，**支援的原生途徑**：
+
+```bash
+agy plugin install dist/plugin                                  # 安裝
+agy plugin uninstall dhpk && agy plugin install dist/plugin     # 更新
+agy plugin uninstall dhpk                                       # 移除
+```
+
+### Claude Code
 
 dhpk 遵循標準的 [Claude Code plugin distribution model](https://docs.claude.com/en/docs/claude-code/plugins)：
 同一個 marketplace + manifest 提供兩個 surface，請選擇適合自己的方式：
@@ -787,6 +825,8 @@ runner 介面均已退役。舊介面的處置與保留這些功能的固定版�
 
 ## 同步 Codex CLI 內容
 
+此 project sync 是 ADR-0045 將退役的舊途徑。新安裝請使用 [native 途徑](#native-routes)。
+
 同時使用 Claude Code 與 Codex CLI 的 project：
 
 已安裝的 Claude plugin 不含 `codex/`；請從 repository checkout 執行 installer。
@@ -829,8 +869,7 @@ Runtime projection validator 會拒絕 unreachable reference 或 Claude plugin-r
 
 Codex 從 `dist/plugin/` 的 Portable Core Public Plugin 安裝。Directory
 submission 在 checkout 外建置，repository 不再追蹤 native package。這條 route
-只能使用全新的 disposable isolated `CODEX_HOME`，且不得建立 project-local
-`.codex/` projection：
+不得與 project-local `.codex/` projection 併用。[native 途徑](#native-routes)列出簡短形式。
 
 ```bash
 codex plugin marketplace add hmj1026/dhpk   # or a local path during development
@@ -841,7 +880,7 @@ codex plugin list --marketplace dhpk
 上述是取決於 CLI 支援的 repository command；官方 Codex 文件不是這條
 dhpk-specific install route 的證明。
 
-實驗性生命週期指令（marketplace upgrade 適用於已設定的 Git marketplace；local-path development
+生命週期指令（marketplace upgrade 適用於已設定的 Git marketplace；local-path development
 marketplace 請先 refresh 或重新加入 local source，再重新安裝）：
 
 ```bash
@@ -855,8 +894,7 @@ codex plugin marketplace remove dhpk
 ```
 
 `codex plugin list` 只代表管理證據，不代表安裝 cache 內的檔案可運作。Production
-工作請使用 `install-codex-skills.sh` 作為 canonical project-local sync route，
-不要在同一個 host 啟用 marketplace plugin。
+不要在同一個 host 上同時啟用 marketplace plugin 與 `install-codex-skills.sh` project sync。
 
 若 native plugin 已啟用而要採用 project-local sync，請手動執行
 `codex plugin remove dhpk@dhpk`，再啟動新的 Codex session。Installer 會在
