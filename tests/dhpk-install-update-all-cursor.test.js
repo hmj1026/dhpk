@@ -8,7 +8,7 @@ const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { writeJson } = require('./_lib/claude-status-fixtures');
 const {
-  SOURCE_VERSION, setup, runLifecycle, updateAll, installCodexSync,
+  SOURCE_VERSION, setup, runLifecycle, updateAll, installCodexSync, syncRow,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 function installCursorUser(env) {
@@ -22,12 +22,6 @@ function writeStaleCursorCache(env) {
   const stale = path.join(env.home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk', 'stalehash');
   writeJson(path.join(stale, '.claude-plugin', 'plugin.json'), { name: 'dhpk', version: '0.0.1' });
   return stale;
-}
-
-function syncRow(report) {
-  const row = report.rows.find((item) => item.surface === 'codex-sync');
-  assert.ok(row, JSON.stringify(report.rows));
-  return row;
 }
 
 test('update --all dry-run checks the Cursor skill links that --yes checks', () => {

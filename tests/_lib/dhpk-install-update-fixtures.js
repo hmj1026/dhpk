@@ -86,4 +86,10 @@ function writeFile(file, content) {
   fs.writeFileSync(file, content);
 }
 
-module.exports = { ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync, writeFile };
+function syncRow(report) {
+  const row = report.rows.find((item) => item.surface === 'codex-sync');
+  assert.ok(row, JSON.stringify(report.rows));
+  return row;
+}
+
+module.exports = { ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync, writeFile, syncRow };

@@ -13,7 +13,7 @@ const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
 const {
-  ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync, writeFile,
+  ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync, writeFile, syncRow,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 const COMMIT = 'c'.repeat(40);
@@ -128,12 +128,6 @@ function editCodexReceipt(env, change) {
   const file = path.join(env.project, '.codex', '.dhpk-installed.json');
   const receipt = JSON.parse(fs.readFileSync(file, 'utf8'));
   fs.writeFileSync(file, `${JSON.stringify({ ...receipt, ...change }, null, 2)}\n`);
-}
-
-function syncRow(report) {
-  const row = report.rows.find((item) => item.surface === 'codex-sync');
-  assert.ok(row, JSON.stringify(report.rows));
-  return row;
 }
 
 // #2396: a shared receipt records IDs for a Host binding that the Host cannot install.
