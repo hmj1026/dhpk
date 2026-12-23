@@ -176,9 +176,10 @@ function installerErrors(run) {
     .join(' ');
 }
 
+// Only the install lock gets a step here; other errors carry their own.
 // `--recover` takes the Host from the lock, so it cannot clear a lock that names none.
 function recoveryStep(error, projectRoot) {
-  if (!error.includes('--recover')) return [];
+  if (!/(stale|unreadable) install lock/.test(error)) return [];
   if (/unreadable install lock|held by the unknown installer/.test(error)) {
     return planBoundary.manualRemediation('Confirm that no dhpk installer is running, remove .agents/.dhpk-install.lock, then re-run.');
   }
