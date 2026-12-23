@@ -660,7 +660,7 @@ test('a collision row does not hide the restore command of a later failed reinst
   });
   const row = (surface) => report.rows.find((item) => item.surface === surface);
   assert.strictEqual(row('codex-sync').reasonCode, 'UNOWNED_COLLISION');
-  assert.match(row('cursor').restoreCommand, /^dhpk-install cursor rollback /);
+  assert.match(row('cursor').restoreCommand, /^dhpk-install cursor install /);
   assert.strictEqual(report.restoreCommand, row('cursor').restoreCommand);
 });
 

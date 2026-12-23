@@ -14,7 +14,7 @@ const { createEvidenceResult, VERDICTS } = require('./distribution-projection-co
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { withProjectCopy } = require('./project-sync-copy');
-const { shellWord } = require('./project-sync-command');
+const { projectSyncCommand, shellWord } = require('./project-sync-command');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
@@ -29,12 +29,8 @@ const {
 } = require('./dhpk-install-claude-update');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
-const ACTIONS = Object.freeze(['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status']);
-const READ_ONLY_ACTIONS = Object.freeze(['plan', 'verify', 'status']);
-const SURFACE_ACTIONS = Object.freeze({
-  'agent-plugin': READ_ONLY_ACTIONS,
-  'agy-plugin': READ_ONLY_ACTIONS,
-});
+const { installation_contract: contract } = require('../../manifests/distribution-inventory.json');
+const ACTIONS = Object.freeze(contract.operations);
 const SCOPES = Object.freeze(['project', 'user', 'local']);
 const MODES = Object.freeze(['auto', 'copy', 'symlink', 'client-managed']);
 const AGENT_PROFILES = Object.freeze(['core', 'extended', 'full']);
@@ -90,7 +86,9 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
       + 'options: --all --project-root <dir> --offline --strict --json --help\n';
   }
   if (!surface) return HELP;
-  const actions = SURFACE_ACTIONS[surface] || ACTIONS;
+  const { operations } = contract.surfaces[surface];
+  const actions = Object.keys(operations).filter((name) =>
+    operations[name] === 'READ_ONLY' || (PROJECT_SYNC_HOSTS[surface] && operations[name] === 'ADAPTER'));
   if (!action) {
     return `usage: dhpk install ${surface} <action> [options]\n`
       + `actions: ${actions.join(' | ')}\n`
@@ -324,7 +322,9 @@ function parseRequest(argv) {
   }
   if (!action) throw failure('usage: dhpk install <surface> <action> [options]');
   if (action.startsWith('-')) rejectLeadingOption(action, rest[0]);
-  if (!ACTIONS.includes(action) && !(action === 'recover' && ['codex-sync', 'cursor'].includes(surface))) throw failure(`unknown action '${action}'`);
+  if (!Object.hasOwn(contract.surfaces[surface].operations, action) && !(action === 'recover' && PROJECT_SYNC_HOSTS[surface])) {
+    throw failure(`unknown action '${action}'`);
+  }
   let help = false;
   const request = {
     surface,
@@ -404,8 +404,12 @@ function parseRequest(argv) {
     throw failure('--migrate and --update are only valid with codex-sync or cursor update');
   }
   validateResetFlags(request, { requireUpdateAction: true });
-  if (PROJECT_SYNC_HOSTS[surface] && ['install', 'update', 'uninstall'].includes(action) && request.scope !== 'project') {
-    throw failure(`${surface} does not support scope '${request.scope}'. Use --scope project.`);
+  if (action === 'recover' && request.dryRun) throw failure('--dry-run is not supported for recover');
+  if (PROJECT_SYNC_HOSTS[surface] && ['install', 'update', 'uninstall'].includes(action)) {
+    if (request.scope !== 'project') throw failure(`${surface} does not support scope '${request.scope}'. Use --scope project.`);
+    if (request.standaloneSkillIds.length) throw failure(`--standalone is not supported for ${surface} ${action}`);
+    if (request.agents.length) throw failure(`--agent is not supported for ${surface} ${action}`);
+    if (request.agentProfile && request.agentProfile !== 'core') throw failure(`--agent-profile is not supported for ${surface} ${action}`);
   }
   if (request.scope && !SCOPES.includes(request.scope)) throw failure(`unsupported scope '${request.scope}'`);
   if (!MODES.includes(request.mode)) throw failure(`unsupported mode '${request.mode}'`);
@@ -1141,14 +1145,6 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
   };
 }
 
-function restoreCommand(surface, request) {
-  const scope = request.scope || defaultScope(surface) || (surface === 'claude' ? 'user' : null);
-  const parts = ['dhpk-install', surface, 'rollback'];
-  if (scope) parts.push('--scope', scope);
-  if (request.projectRoot) parts.push('--project-root', request.projectRoot);
-  return parts.join(' ');
-}
-
 function projectScopeInstalled(surfaceReport) {
   return Boolean(surfaceReport && surfaceReport.scopes && surfaceReport.scopes.project && surfaceReport.scopes.project.installed);
 }
@@ -1267,7 +1263,11 @@ function finishResetRow({
       reasonCode: install.reasonCode || 'REINSTALL_FAILED',
       reason: install.reason,
       remediation: install.remediation,
-      restoreCommand: restoreCommand(surface, request),
+      restoreCommand: projectSyncCommand({
+        surface, action: 'install', projectRoot: request.projectRoot,
+        mode: request.mode === 'auto' ? 'recorded' : request.mode,
+        skillIds: request.skillIds, yes: true,
+      }),
     });
   }
   const skipped = install && install.counts ? Number(install.counts.skipped_collision || 0) : 0;
@@ -1324,7 +1324,7 @@ function previewProjectSyncReset(request, reinstallRequest, surface, selectionCo
     });
   }
   return finishResetRow({
-    base, request, surface, oldVersion, targetVersion, wouldRemove, preview: true,
+    base, request: reinstallRequest, surface, oldVersion, targetVersion, wouldRemove, preview: true,
     uninstall: previewRun.uninstall, install: previewRun.install,
   });
 }
@@ -1446,7 +1446,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
     installedOutcome = installSurfaceForReset(reinstallRequest, surface, selectionConfig, env);
   }
   return finishResetRow({
-    base, request, surface, oldVersion, targetVersion,
+    base, request: reinstallRequest, surface, oldVersion, targetVersion,
     uninstall: uninstalled, install: installedOutcome,
     removed, wouldRemove: removed, refused,
   });
@@ -1570,7 +1570,6 @@ module.exports = {
   createHostQueryCache,
   SURFACES,
   ACTIONS,
-  SURFACE_ACTIONS,
   SCOPES,
   MODES,
   AGENT_PROFILES,

@@ -187,7 +187,7 @@ const CLIENT_METADATA_BOUNDARY = {
 };
 const PROJECTION_CONTRACT_SCHEMA = 'dhpk.distribution-projection-contract.v1';
 const INSTALLATION_CONTRACT_SCHEMA = 'dhpk.installation-lifecycle.v1';
-const INSTALLATION_OPERATIONS = ['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status'];
+const INSTALLATION_OPERATIONS = ['plan', 'install', 'verify', 'update', 'uninstall', 'status'];
 const INSTALLATION_OPERATION_STATES = ['READ_ONLY', 'ADAPTER', 'BLOCKED'];
 const INSTALLATION_SURFACES = ['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin'];
 const PROJECTION_SYMLINK_POLICIES = ['forbid', 'contained-relative', 'declared-source-relative'];
@@ -1836,7 +1836,11 @@ function validateInstallationLifecycleContract(contract) {
       errors.push(`${prefix} must be an object`);
       continue;
     }
-    if (typeof rule.adapter !== 'string' || rule.adapter.trim() === '') errors.push(`${prefix}.adapter must be non-empty`);
+    if (typeof rule.adapter !== 'string' || rule.adapter.trim() === '') {
+      errors.push(`${prefix}.adapter must be non-empty`);
+    } else if (!fs.existsSync(path.resolve(__dirname, '..', '..', rule.adapter))) {
+      errors.push(`${prefix}.adapter path '${rule.adapter}' does not exist`);
+    }
     if (typeof rule.support_tier !== 'string' || rule.support_tier.trim() === '') errors.push(`${prefix}.support_tier must be non-empty`);
     if (!rule.operations || typeof rule.operations !== 'object' || Array.isArray(rule.operations)) {
       errors.push(`${prefix}.operations must be an object`);

@@ -3,7 +3,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseRequest, helpFor, execute } = require('./lib/dhpk-install-lifecycle');
 const { formatStatusReport } = require('./lib/dhpk-install-status');
 const { formatConsumerVerifyReport } = require('./lib/dhpk-install-consumer-verify');
 const { formatRecoverReport, recoveryReceiptSamples } = require('./lib/dhpk-install-recover');
@@ -16,7 +15,7 @@ const hostDirs = { 'codex-sync': '.codex', cursor: '.cursor' };
 
 function loadManifests() {
   const read = (name) => JSON.parse(fs.readFileSync(path.join(root, 'manifests', name), 'utf8'));
-  return { inventory: read('distribution-inventory.json'), profiles: read('install-profiles.json'), moduleCatalog: read('module-catalog.json') };
+  return { inventory: require('../manifests/distribution-inventory.json'), profiles: read('install-profiles.json'), moduleCatalog: read('module-catalog.json') };
 }
 
 function printRemediation(result) {
@@ -105,6 +104,7 @@ function formatResult(request, result) {
 function main(argv) {
   let request;
   try {
+    const { parseRequest, helpFor, execute } = require('./lib/dhpk-install-lifecycle');
     request = parseRequest(argv);
     if (request.help) {
       process.stdout.write(helpFor(request));

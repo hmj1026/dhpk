@@ -3545,7 +3545,6 @@
       "verify",
       "update",
       "uninstall",
-      "rollback",
       "status"
     ],
     "surfaces": {
@@ -3564,7 +3563,6 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "BLOCKED",
           "status": "READ_ONLY"
         }
       },
@@ -3583,7 +3581,6 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "ADAPTER",
           "status": "READ_ONLY"
         }
       },
@@ -3602,12 +3599,11 @@
           "verify": "READ_ONLY",
           "update": "BLOCKED",
           "uninstall": "BLOCKED",
-          "rollback": "BLOCKED",
           "status": "READ_ONLY"
         }
       },
       "agent-plugin": {
-        "adapter": "scripts/lib/project-agent-publisher.js",
+        "adapter": "scripts/lib/project-agent-projection-publisher.js",
         "support_tier": "projection",
         "owner": "plugins/dhpk-agent",
         "owned_roots": [
@@ -3621,7 +3617,6 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "ADAPTER",
           "status": "READ_ONLY"
         }
       },
@@ -3640,12 +3635,11 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "ADAPTER",
           "status": "READ_ONLY"
         }
       },
       "agy-plugin": {
-        "adapter": "scripts/install-agy-plugin.js",
+        "adapter": "scripts/ci/install-agy-plugin.js",
         "support_tier": "supported",
         "owner": "plugins/dhpk-agy",
         "owned_roots": [
@@ -3659,7 +3653,6 @@
           "verify": "READ_ONLY",
           "update": "ADAPTER",
           "uninstall": "ADAPTER",
-          "rollback": "ADAPTER",
           "status": "READ_ONLY"
         }
       }

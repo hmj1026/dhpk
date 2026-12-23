@@ -489,8 +489,8 @@ test('inventory bootstrap preserves projection contracts on regeneration', () =>
     projection_contract: { schema: PROJECTION_SCHEMA },
     installation_contract: {
       schema: 'dhpk.installation-lifecycle.v1',
-      operations: ['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status'],
-      surfaces: { 'codex-sync': { adapter: 'scripts/hooks/install-codex-skills.sh', support_tier: 'supported', operations: { plan: 'READ_ONLY', install: 'ADAPTER', verify: 'READ_ONLY', update: 'ADAPTER', uninstall: 'ADAPTER', rollback: 'ADAPTER', status: 'READ_ONLY' } } },
+      operations: ['plan', 'install', 'verify', 'update', 'uninstall', 'status'],
+      surfaces: { 'codex-sync': { adapter: 'scripts/hooks/install-codex-skills.sh', support_tier: 'supported', operations: { plan: 'READ_ONLY', install: 'ADAPTER', verify: 'READ_ONLY', update: 'ADAPTER', uninstall: 'ADAPTER', status: 'READ_ONLY' } } },
     },
   };
   const merged = preserveProjectionContract(generated, existing);
@@ -517,6 +517,16 @@ test('installation lifecycle contract requires the exact surface and operation m
   const extra = clone(contract);
   extra.surfaces.claude.operations.typo = 'BLOCKED';
   assert.ok(validateInstallationLifecycleContract(extra).errors.some((error) => /unsupported operation 'typo'/i));
+});
+
+test('installation lifecycle contract rejects adapter paths missing from the checkout', () => {
+  const contract = checkedInInventory().installation_contract;
+  contract.surfaces.cursor.adapter = 'scripts/missing-installation-adapter.js';
+
+  assert.ok(
+    validateInstallationLifecycleContract(contract).errors.some((error) => /adapter.*does not exist/i.test(error)),
+    validateInstallationLifecycleContract(contract).errors.join('\n'),
+  );
 });
 
 // Merged from tests/distribution-scoped-counts.test.js. The fixture and
