@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
-const OUTPUT = path.join('skills', 'dhpk-setup', 'data', 'codex-agents.json');
+const OUTPUT = 'skills/dhpk-setup/data/codex-agents.json';
 
 function read(root, relative) {
   return fs.readFileSync(path.join(root, relative), 'utf8');
@@ -22,7 +22,8 @@ function readAgent(root, name) {
   return text;
 }
 
-function renderPayload(root) {
+// `version` lets a release render the target version before package.json has it.
+function renderPayload(root, version) {
   const inventory = JSON.parse(read(root, path.join('manifests', 'distribution-inventory.json')));
   const files = fs.readdirSync(path.join(root, 'codex', 'agents'))
     .filter((name) => name.endsWith('.toml'))
@@ -33,7 +34,7 @@ function renderPayload(root) {
   files.sort(([left], [right]) => (left < right ? -1 : 1));
   const document = {
     schema: 'dhpk.codex-agents-payload.v1',
-    version: JSON.parse(read(root, 'package.json')).version,
+    version: version || JSON.parse(read(root, 'package.json')).version,
     files: Object.fromEntries(files),
   };
   return `${JSON.stringify(document, null, 2)}\n`;
@@ -58,4 +59,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { renderPayload };
+module.exports = { OUTPUT, renderPayload };
