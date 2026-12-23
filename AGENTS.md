@@ -29,7 +29,7 @@ In a fresh worktree, run `npm ci --workspace=tools/typecheck --workspace=tools/m
 | Verify committed writer delivery against a clean, pinned HEAD | `verify-handoff.js --require-committed`; `scripts/hooks/posttool-agent-writer-advisory.sh` |
 | Writer roles change files with the edit tools, not the shell | the worktree write guard for writer roles |
 | Complete the verification setup above | `tests/run-all.js` checks prerequisites for dependent suites. The Markdown validator prints the install command. |
-| Merge to develop only through the delivery gate | `.claude/hooks/block-raw-gh-pr-merge.js` |
+| Merge to develop only through the delivery gate, which also deletes the merged remote branch | `.claude/hooks/block-raw-gh-pr-merge.js`; `scripts/maintainer/delivery-gate.js` |
 | Keep Pre-Exec Guard work inside ADR-0037 / Guard Review scope (no Constructed Bypass hunting) | `scripts/maintainer/check-agent-brief.js`; `.claude/hooks/block-guard-security-reviewer.js` |
 | Build every printed `dhpk-install` install or update command for `codex-sync` and `cursor` with `projectSyncCommand` | `scripts/ci/validate-js-guardrails.js` |
 | Let a dry run of a project sync execute the real run on a project copy; add no second prediction | `tests/dhpk-install-dry-run-parity.test.js` |

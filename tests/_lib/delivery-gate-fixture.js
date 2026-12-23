@@ -125,11 +125,11 @@ if (endpoint.includes('/actions/runs?')) {
   pullCount = all.length;
   const changed = scenario === 'head-changes-before-merge' && pullCount > 1;
   const draftChanged = scenario === 'draft-before-merge' && pullCount > 1;
-  const merged = ['merge-readback', 'no-rules-merge'].includes(scenario) && fs.existsSync(process.env.GH_MERGE_MARKER);
+  const merged = ['merge-readback', 'merge-delete-fails', 'no-rules-merge'].includes(scenario) && fs.existsSync(process.env.GH_MERGE_MARKER);
   process.stdout.write(JSON.stringify({
     number: ${PR}, state: merged ? 'closed' : 'open', merged,
     draft: ['draft', 'draft-conflict'].includes(scenario) || draftChanged, base: { ref: scenario === 'release-base' ? 'release/x' : 'develop', sha: process.env.GH_BASE_SHA || '${'d'.repeat(40)}' },
-    head: { sha: changed ? '${'b'.repeat(40)}' : head, ref: process.env.GH_BRANCH || 'feature/test' },
+    head: { sha: changed ? '${'b'.repeat(40)}' : head, ref: process.env.GH_BRANCH || 'feature/test', repo: { full_name: '${OWNER_REPO}' } },
     title: ${JSON.stringify(TITLE)}, body,
     review_decision: 'APPROVED', mergeable: ['conflict', 'draft-conflict'].includes(scenario) ? false : true,
     merge_commit_sha: merged ? head : null,
@@ -207,6 +207,12 @@ if (endpoint.includes('/actions/runs?')) {
 } else if (endpoint.includes('/compare/develop...')) {
   process.stdout.write(JSON.stringify(scenario === 'no-rules-bad-compare' ? { ahead_by: 1 }
     : { behind_by: scenario === 'no-rules-behind' ? 3 : 0, ahead_by: 1 }));
+} else if (endpoint.includes('/git/ref/heads/')) {
+  process.stdout.write(JSON.stringify({ object: { sha: head } }));
+} else if (endpoint.includes('/pulls?state=open&base=')) {
+  process.stdout.write('[]');
+} else if (args.includes('DELETE') && endpoint.includes('/git/refs/heads/')) {
+  if (scenario === 'merge-delete-fails') { process.stderr.write('gh: Reference update failed (HTTP 422)'); process.exit(1); }
 } else if (args[0] === 'pr' && args[1] === 'merge') {
   fs.writeFileSync(process.env.GH_MERGE_MARKER, '1');
   process.env.GH_MERGE_CALLED = '1';
