@@ -271,7 +271,7 @@ function duplicateDiscovery(diag, ctx) {
   if (ctx.surfaceName === 'claude' && ctx.surface.remediation.length > 0) return [];
   if (ctx.surfaceName === 'codex-native' || diag.surface === 'codex-native') {
     const evidence = inspectProjectSyncReceipts({
-      projectRoot: ctx.projectRoot, host: 'codex', hostDir: '.codex', surface: 'codex-sync',
+      projectRoot: ctx.projectRoot, host: 'codex', hostDir: '.codex',
       profiles: ctx.profiles || null, sourceRoot: ctx.root,
     });
     return planBoundary.codexNativeDuplicateRemediation({

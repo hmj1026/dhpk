@@ -55,7 +55,10 @@ test('project sync status reports stale paths and distinguishes unknown receipt 
   receipt.profileId = 'no-such-profile';
   writeJson(receiptPath, receipt);
 
+  // The update refuses an unknown profile, so status reports that refusal.
   const report = status(project, env);
+  const refusal = report.diagnostics.find((entry) => entry.code === 'UNSUPPORTED_RECEIPT_PROFILE');
+  assert.ok(refusal?.remediation.length > 0, JSON.stringify(report.diagnostics));
   const unknown = report.diagnostics.find((entry) => entry.code === 'UNKNOWN_RECEIPT_PROFILE');
   assert.ok(unknown, JSON.stringify(report.diagnostics));
   assert.match(unknown.message, /no-such-profile/);
@@ -63,7 +66,7 @@ test('project sync status reports stale paths and distinguishes unknown receipt 
   const verify = consumerVerifyReport({
     projectRoot: project, surfaces: { 'codex-sync': report }, diagnostics: report.diagnostics,
   }, { upgradePlan: true });
-  assert.strictEqual(verify.exitCode, 1);
+  assert.strictEqual(verify.exitCode, 2);
   assert.strictEqual(verify.upgradePlan.verdict, 'BLOCKED');
   assert.deepStrictEqual(verify.upgradePlan.blockers, [{ surface: 'codex-sync', remediation: report.remediation }]);
   assert.deepStrictEqual(verify.upgradePlan.steps, []);

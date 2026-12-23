@@ -267,7 +267,9 @@ test('update --all skips an absent surface and continues after a failing surface
 
   assert.ok(!rowSurfaces(report).includes('cursor'), JSON.stringify(report.rows));
   assert.ok(bySurface['codex-sync'], JSON.stringify(report.rows));
-  assert.strictEqual(bySurface['codex-sync'].reasonCode, 'INVALID_RECEIPT');
+  assert.strictEqual(bySurface['codex-sync'].reasonCode, 'STALE_RECEIPT');
+  assert.ok(bySurface['codex-sync'].remediation?.some((entry) => entry.command?.includes('--migrate')),
+    JSON.stringify(bySurface['codex-sync']));
   assert.ok(['BLOCKED', 'FAILED'].includes(bySurface['codex-sync'].result), JSON.stringify(bySurface['codex-sync']));
   assert.match(bySurface['codex-sync'].action, /^No action/);
   assert.ok(bySurface['agy-plugin'], JSON.stringify(report.rows));

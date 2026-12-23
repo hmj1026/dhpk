@@ -801,8 +801,12 @@ test('status reads historical shared bindings when hostBindings is absent', () =
   const status = runInstallCli([
     'codex-sync', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
   ], cliOptions);
-  assert.strictEqual(status.status, 0, `${status.stderr}\n${status.stdout}`);
-  assert.strictEqual(parseJson(status, 'historical bindings').surfaces['codex-sync'].state, 'CURRENT');
+  // The update refuses this ledger, so status reports that refusal.
+  assert.strictEqual(status.status, 2, `${status.stderr}\n${status.stdout}`);
+  const surface = parseJson(status, 'historical bindings').surfaces['codex-sync'];
+  assert.strictEqual(surface.state, 'BLOCKED');
+  const refusal = surface.diagnostics.find((diagnostic) => diagnostic.code === 'INVALID_RECEIPT');
+  assert.ok(refusal?.remediation.length > 0, JSON.stringify(surface.diagnostics));
 });
 
 test('Cursor status explains expected dependency exclusions and the supported opt-in', () => {

@@ -9,7 +9,6 @@ const { readBoundedJson } = boundedFilesystem;
 const skillsAlias = require('../claude-skills-alias');
 const { resolveApplicableClaudePluginRecords, readClaudePluginSettingsChain } = require('../host-registry-state');
 const planBoundary = require('../plan-boundary-envelope');
-const { inspectProjectionBlockers } = require('../shared-projection-bindings');
 const { inspectProjectSyncReceipts } = require('./project-sync-receipts');
 const { isDict, isDirFollow, pyJsonLoads, pySorted } = require('./python-compat');
 
@@ -169,20 +168,54 @@ function planProjectSync(options, hooks) {
   return executeInstallerEnv(installerEnv({ ...options, plan: true }), hooks);
 }
 
-// Status uses the update plan without running a Host CLI or recording history.
-function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env }) {
-  const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles, sourceRoot });
+// A run with no message of its own for a code says why only on stderr.
+function installerErrors(run) {
+  return (run.installer?.stderr || [])
+    .filter((line) => /^\[install-[^\]]*\] ERROR:/.test(line))
+    .map((line) => line.replace(/^\[install-[^\]]*\] /, ''))
+    .join(' ');
+}
+
+// Only the install lock gets a step here; other errors carry their own.
+// `--recover` takes the Host from the lock, so it cannot clear a lock that names none.
+function recoveryStep(error, projectRoot) {
+  if (!/(stale|unreadable) install lock/.test(error)) return [];
+  if (/unreadable install lock|held by the unknown installer/.test(error)) {
+    return planBoundary.manualRemediation('Confirm that no dhpk installer is running, remove .agents/.dhpk-install.lock, then re-run.');
+  }
+  return planBoundary.recoverRemediation({ recoverCommand: `dhpk-install --recover --project-root ${planBoundary.shellWord(projectRoot)}` });
+}
+
+// The findings of a refused update: the first reason code of the run comes
+// first, with its remediation. The blocked plan details follow, so that no
+// specific code or next step is lost.
+function refusalBlockers(detailBlockers, run, projectRoot) {
+  const detail = Array.isArray(detailBlockers) ? detailBlockers : [];
+  const code = run.reasonCodes[0] || 'UPDATE_FAILED';
+  const matching = detail.filter((item) => item.reasonCode === code);
+  const others = detail.filter((item) => item.reasonCode !== code && item.reasonCode !== 'INSTALLER_PRECONDITION_FAILED');
+  if (matching.length) {
+    const [first, ...rest] = matching;
+    const remediation = planBoundary.uniqueRemediation([...run.remediation, ...first.remediation]);
+    return [{ ...first, remediation }, ...rest, ...others];
+  }
+  const unnamed = detail.find((item) => item.reasonCode === 'INSTALLER_PRECONDITION_FAILED');
+  const named = unnamed?.message || run.diagnostics?.find((item) => item.code === code && item.message !== code)?.message;
+  const error = named ? '' : installerErrors(run);
+  return [planBoundary.blocker({
+    reasonCode: code,
+    message: named || error || code,
+    remediation: [...run.remediation, ...recoveryStep(error, projectRoot), ...(unnamed?.remediation || [])],
+  }), ...others];
+}
+
+// Status takes its outcome from `previewUpdate`, the update on a project copy.
+// The plan gives details only, without running a Host CLI or recording history.
+function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env, previewUpdate }) {
+  const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, profiles, sourceRoot });
   const skillIds = evidence.skillIds;
-  const projectionBlockers = inspectProjectionBlockers({
-    projectRoot,
-    installerHosts: [hostDir],
-    surface,
-    mode: evidence.mode === 'copy' ? 'copy' : 'recorded',
-    skillIds,
-  }).blockers;
-  const blockers = [...projectionBlockers, ...(evidence.installed ? evidence.blockers : [])];
-  const shouldPlan = blockers.length === 0 && (evidence.installed || evidence.interrupted);
-  const { plan } = shouldPlan ? planProjectSync({
+  const present = evidence.installed || evidence.interrupted;
+  const { plan } = present ? planProjectSync({
     host,
     pluginRoot: sourceRoot,
     projectRoot,
@@ -193,18 +226,15 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
     baseEnv: { ...env, PATH: '' },
   }) : { plan: null };
   const collisions = Array.isArray(plan?.collisions) ? plan.collisions : [];
-  const seenReasons = new Set();
-  if (plan?.verdict === 'BLOCKED' && Array.isArray(plan.blockers)) {
-    for (const blocker of plan.blockers) {
-      // Each unowned path has its own adoption instruction.
-      if (blocker.reasonCode === 'UNOWNED_COLLISION' || !seenReasons.has(blocker.reasonCode)) {
-        blockers.push(blocker);
-        seenReasons.add(blocker.reasonCode);
-      }
-    }
-  }
+  // An interrupted first install is not one that an update brings up to date:
+  // it is not run on a copy, and the plan details say why it is blocked.
+  const run = evidence.installed ? previewUpdate({ mode: evidence.mode, skillIds }) : null;
+  let blockers = [];
+  if (run?.exitCode === 2) blockers = refusalBlockers(plan?.blockers, run, projectRoot);
+  else if (!run && plan?.verdict === 'BLOCKED') blockers = plan.blockers || [];
   return {
     plan, collisions, blockers,
+    pending: Boolean(run && run.exitCode !== 2 && run.reasonCodes.includes('RECONCILIATION_PENDING')),
     skillIds,
     project: {
       installed: evidence.installed,
@@ -361,6 +391,7 @@ function recoverProjectSync(options, hooks) {
 module.exports = {
   planProjectSync,
   inspectProjectSyncPlan,
+  refusalBlockers,
   applyProjectSync,
   recoverProjectSync,
   executeInstallerEnv,
