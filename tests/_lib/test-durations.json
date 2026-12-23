@@ -415,6 +415,7 @@
   "resolve-review-triggers.test.js": 0.3,
   "restricted-path.test.js": 0.1,
   "run-agy.test.js": 4.2,
+  "run-all-case-timing.test.js": 3,
   "run-all-checkout-lock.test.js": 0.7,
   "run-all-exit.test.js": 1.2,
   "run-all-markdownlint-preflight.test.js": 0.3,

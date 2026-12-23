@@ -184,12 +184,51 @@ function test(name, fn) {
   tests.push([name, fn]);
 }
 
+// tests/run-all.js hands its direct child a private file for the case times. The
+// variables leave the environment here, and the parent check covers a child that
+// copied them earlier, so a nested run cannot write over the outer report.
+function takeCaseReportFile() {
+  const { DHPK_TEST_CASE_REPORT: file, DHPK_TEST_CASE_RUNNER: runner } = process.env;
+  delete process.env.DHPK_TEST_CASE_REPORT;
+  delete process.env.DHPK_TEST_CASE_RUNNER;
+  return file && Number(runner) === process.ppid ? file : null;
+}
+
+const caseReportFile = takeCaseReportFile();
+let slowestCase = null;
+let batchNs = 0n;
+
+// A batch that many cases share is not time of the case that happens to start it.
+function timeBatch(fn) {
+  const startedAt = process.hrtime.bigint();
+  try {
+    return fn();
+  } finally {
+    batchNs += process.hrtime.bigint() - startedAt;
+  }
+}
+
+function writeCaseReport() {
+  if (!caseReportFile) return;
+  const report = {
+    ...(slowestCase ? { slowest_case: slowestCase } : {}),
+    ...(batchNs > 0n ? { batch_duration_ms: Math.round(Number(batchNs) / 1e6) } : {}),
+  };
+  try {
+    fs.writeFileSync(caseReportFile, JSON.stringify(report));
+  } catch (e) {
+    console.error(`tinytest: cannot write the case report '${caseReportFile}': ${e.message}`);
+  }
+}
+
 async function run(suite) {
   if (typeof suite !== 'string' || suite.trim() === '') {
     throw new TypeError('tinytest.run requires a non-empty suite name');
   }
   let failed = 0;
   for (const [name, fn] of tests) {
+    const batchBefore = batchNs;
+    const startedAt = process.hrtime.bigint();
     try {
       await fn();
       console.log(`  ok   - ${name}`);
@@ -197,10 +236,14 @@ async function run(suite) {
       failed += 1;
       console.error(`  FAIL - ${name}\n    ${e.message}`);
     }
+    const ownNs = process.hrtime.bigint() - startedAt - (batchNs - batchBefore);
+    const durationMs = Math.round(Number(ownNs) / 1e6);
+    if (!slowestCase || durationMs > slowestCase.duration_ms) slowestCase = { name: String(name), duration_ms: durationMs };
   }
+  writeCaseReport();
   const passed = tests.length - failed;
   console.log(`${suite}: ${passed}/${tests.length} passed`);
   if (failed > 0) process.exitCode = 1;
 }
 
-module.exports = { test, run, assert, leakPrefix, scanLeaks, formatLeakReport };
+module.exports = { test, run, assert, timeBatch, leakPrefix, scanLeaks, formatLeakReport };
