@@ -265,7 +265,7 @@ test('plans expose the shared installation identity and recovery contract', () =
 
 test('every lifecycle surface declares operation capability while generic writes stay blocked', () => {
   const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const operations = ['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status'];
+  const operations = ['plan', 'install', 'verify', 'update', 'uninstall', 'status'];
   const surfaces = ['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin'];
   assert.deepStrictEqual(inventory.installation_contract.operations, operations);
   for (const surface of surfaces) {
@@ -336,7 +336,7 @@ test('help flags, zero args, and valid prefixes emit canonical usage on stdout w
         assert.match(result.stdout, /^usage: dhpk install <surface> <action> \[options\]/m, label);
         assert.match(result.stdout, /dhpk install --recover/, label);
         assert.match(result.stdout, /surfaces: claude \| codex-sync \| codex-native \| agent-plugin \| cursor \| agy-plugin/, label);
-        assert.match(result.stdout, /actions: plan \| install \| verify \| update \| uninstall \| rollback \| status/, label);
+        assert.match(result.stdout, /actions: plan \| install \| verify \| update \| uninstall \| status/, label);
       }
       const validPrefixes = [
         ['--recover', '--help'],

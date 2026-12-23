@@ -416,7 +416,7 @@
     },
     {
       "path": "com.anthropic.claude-code/manifests/distribution-inventory.json",
-      "sha256": "47c8b611dfcf780025f459dcb6587954a65900529a3b9fd2c642be56c49ebeae"
+      "sha256": "bb59ab4d5c9fe34cb74b9ab6dd6e97d3306085cbdc5d0ebf68e8b365ad68e02f"
     },
     {
       "path": "com.anthropic.claude-code/manifests/host-profiles.json",
@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-inventory.js",
-      "sha256": "c3a0cae2438c2ffe6ea121729fd0fe406a5aa3a384be0daf5c731e122e062635"
+      "sha256": "d69e2f8f975c2c33d01a7a51e1a5768e647716de3cbedc0e93dd2de48773ca26"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-projection-contract.js",

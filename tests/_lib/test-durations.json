@@ -116,6 +116,7 @@
   "dhpk-install-dry-run-parity.test.js": 31.4,
   "dhpk-install-legacy-uninstall.test.js": 19,
   "dhpk-install-lifecycle.test.js": 12.1,
+  "dhpk-install-printed-commands.test.js": 8.5,
   "dhpk-install-probe-cache.test.js": 2.4,
   "dhpk-install-probe-replay.test.js": 4,
   "dhpk-install-refusal-reasons-cursor.test.js": 34.8,

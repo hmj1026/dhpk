@@ -62,7 +62,7 @@ bash scripts/install.sh --non-interactive --yes
 profile（預設 `standard`）。需要 `claude` CLI。
 
 本版 generic `dhpk-install` lifecycle CLI 的寫入 action 仍是唯讀邊界；
-`install`、`update`、`uninstall`、`rollback` 回傳
+`install`、`update`、`uninstall` 回傳
 `BLOCKED/NOT_IMPLEMENTED`。請使用上表已 characterization 的 adapter。完整指令、
 collision、選裝與 rollback 見[平台安裝 SSOT](./docs/platform-installation.zh-TW.md)。僅透過 marketplace 安裝時
 `dhpk-install` 不在 `PATH` 上，見

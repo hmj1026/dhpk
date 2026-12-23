@@ -3,7 +3,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseRequest, helpFor, execute } = require('./lib/dhpk-install-lifecycle');
 const { formatStatusReport } = require('./lib/dhpk-install-status');
 const { formatConsumerVerifyReport } = require('./lib/dhpk-install-consumer-verify');
 const { formatRecoverReport, recoveryReceiptSamples } = require('./lib/dhpk-install-recover');
@@ -105,6 +104,7 @@ function formatResult(request, result) {
 function main(argv) {
   let request;
   try {
+    const { parseRequest, helpFor, execute } = require('./lib/dhpk-install-lifecycle');
     request = parseRequest(argv);
     if (request.help) {
       process.stdout.write(helpFor(request));

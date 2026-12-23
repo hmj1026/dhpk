@@ -20,6 +20,7 @@ const { collectInventory, relativePosix, readJson } = require('../lib/asset-inve
 const {
   validateDistributionInventory,
   validateSupportingAssets,
+  validateInstallationAdapters,
   reconcileDistribution,
 } = require('../lib/distribution-inventory');
 const { verifyClaudeProjection } = require('../lib/claude-projection-adapter');
@@ -51,6 +52,7 @@ for (const msg of structural.errors) r.err(msg);
 
 const supporting = validateSupportingAssets({ inventory, root: ROOT });
 for (const msg of supporting.errors) r.err(msg);
+for (const msg of validateInstallationAdapters({ inventory, root: ROOT }).errors) r.err(msg);
 
 const codexSkillsDir = path.join(ROOT, 'codex', 'skills');
 const codexMirrorNames = fs.existsSync(codexSkillsDir) ? fs.readdirSync(codexSkillsDir) : [];
