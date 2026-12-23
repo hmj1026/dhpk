@@ -217,6 +217,15 @@ This ADR was accepted on 2026-12-13, so the parser-expansion work stays
 superseded rather than paused. The two exceptions above remain the only
 allowed guard changes.
 
+Added 2026-12-23 (#2475): the Credential Guard allows a git read when no
+repository that the command can reach holds a protected name in its index, its
+HEAD tree, or the history of its refs and reflogs. The reach is the session
+directory and every literal absolute `cd` target. The history answer comes from
+a per-user cache that a detached build fills. The change uses the second
+exception and adds no shell grammar. An unknown reach, a filesystem read, or a
+missing cache keeps the earlier verdict. A replay of the Bash commands in local
+transcripts is its evidence; #2475 and its pull request give the counts.
+
 ## Consequences
 
 - Confinement depends on the effective grants and the tested runtime.
