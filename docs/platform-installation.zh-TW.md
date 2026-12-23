@@ -390,7 +390,7 @@ Plan 會將 closed projection evidence vocabulary 與 lifecycle presentation 分
 CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。project scope 的
 `codex-sync` 與 `cursor` write action（install、update、uninstall）會執行與
 `install-codex-skills.sh`、`install-cursor-harness.sh` 相同的 JS installer，且必須明確
-指定 `--project-root`；其他 write action 在任何 mutation 前都會回傳 `BLOCKED`
+指定 `--project-root`；這兩個 surface 收到其他 scope 時會以 exit status 64 拒絕。其他 write action 在任何 mutation 前都會回傳 `BLOCKED`
 與 stable `NOT_IMPLEMENTED` diagnostic。兩支 installer script 仍是受支援的
 route。Generic route 會持續 fail-closed，直到未來變更明確
 移交 ArtifactStore write ownership；只有 adapter characterization 絕不會啟用 mutation。

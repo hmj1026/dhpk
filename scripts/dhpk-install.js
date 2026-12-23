@@ -71,7 +71,7 @@ function formatResult(request, result) {
       process.stdout.write(`${columns.join('\t')}\n`);
     }
     if (request.dryRun && rows.some((row) => row.result === 'PLANNED')) {
-      process.stdout.write('Nothing was changed. Run with --yes to apply updates.\n');
+      process.stdout.write('Nothing was changed. To update, run with --yes and without --dry-run.\n');
     }
     for (const item of result.hostActions || []) {
       process.stdout.write(`host-owned\t${item.surface}\t${item.action}\n`);

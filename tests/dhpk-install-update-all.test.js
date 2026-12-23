@@ -103,7 +103,7 @@ test('update --all --dry-run leaves fixtures unchanged and reports one row per i
   assert.notStrictEqual(textResult.status, 64, textResult.stderr);
   const lines = textResult.stdout.trim().split('\n');
   assert.strictEqual(lines[0], 'surface\toldVersion\tnewVersion\tresult\tplannedAction');
-  assert.strictEqual(lines[report.rows.length + 1], 'Nothing was changed. Run with --yes to apply updates.');
+  assert.strictEqual(lines[report.rows.length + 1], 'Nothing was changed. To update, run with --yes and without --dry-run.');
   for (const row of report.rows) {
     const line = lines.find((item) => item.startsWith(`${row.surface}\t`));
     assert.ok(line, `${row.surface}: missing text row`);

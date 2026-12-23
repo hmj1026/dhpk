@@ -460,7 +460,8 @@ closed projection evidence vocabulary separate from lifecycle presentation.
 `INSTALL_PASS + CONSUMER_BLOCKED` is never a projection `PASS` and cannot
 promote a support tier. The project-scope `codex-sync` and `cursor` write actions (install, update,
 uninstall) run the same JS installer as `install-codex-skills.sh` and
-`install-cursor-harness.sh`, and require an explicit `--project-root`; every
+`install-cursor-harness.sh`, and require an explicit `--project-root`; these two
+surfaces refuse another scope with exit status 64. Every
 other write action returns `BLOCKED` with the stable `NOT_IMPLEMENTED`
 diagnostic before any mutation. Both installer scripts remain supported routes. The generic route
 stays fail-closed until a future change explicitly transfers ArtifactStore

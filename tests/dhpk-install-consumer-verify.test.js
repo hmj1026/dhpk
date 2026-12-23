@@ -195,16 +195,14 @@ test('testConsumerVerify_ExpectProjectSurfacesInvalidArgs_Exits64', () => {
     { args: ['verify', '--expect-project-surfaces', 'bogus'], bad: 'bogus' },
     { args: ['verify', '--expect-project-surfaces', 'codex-native'], bad: 'codex-native' },
     { args: ['verify', '--expect-project-surfaces=agy-plugin'], bad: 'agy-plugin' },
+    { args: ['verify', '--expect-project-surfaces', 'agent-plugin'], bad: 'agent-plugin' },
   ];
   for (const { args, bad } of badSurfaceCases) {
     const res = runInstallCli(args, {});
     assert.strictEqual(res.status, 64, `${args.join(' ')}: ${res.stderr}`);
     assert.strictEqual(res.stdout, '', `${args.join(' ')}: stdout must be empty`);
     assert.ok(res.stderr.includes(bad), `stderr should name '${bad}': ${res.stderr}`);
-    assert.match(res.stderr, /claude/);
-    assert.match(res.stderr, /codex-sync/);
-    assert.match(res.stderr, /agent-plugin/);
-    assert.match(res.stderr, /cursor/);
+    assert.match(res.stderr, /allowed: claude, codex-sync, cursor$/m);
   }
 
   const emptyCases = [
