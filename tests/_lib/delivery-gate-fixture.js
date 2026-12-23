@@ -311,6 +311,7 @@ function withFixture(options, fn) {
 }
 
 const OTHER_HEAD = 'b'.repeat(40);
+const PLAN_NAME = 'ci-plan.json';
 
 function blockedOutput(result) {
   assert.strictEqual(result.status, 2, result.stderr + result.stdout);
@@ -318,7 +319,7 @@ function blockedOutput(result) {
 }
 
 module.exports = {
-  ROOT, CLI, OWNER_REPO, PR, HEAD, HEAD_LINE, TITLE, BODY, VALID_BRIEF, OTHER_HEAD,
+  ROOT, CLI, OWNER_REPO, PR, HEAD, HEAD_LINE, TITLE, BODY, VALID_BRIEF, OTHER_HEAD, PLAN_NAME,
   GATE_FILE, FINGERPRINT_FILE, BOUNDED_FILESYSTEM_FILE, CI_PLAN_FILE, CI_RECOVERY_FILE, CI_EVIDENCE_FILE, GH_FILE, SIMPLIFICATION_FILE, SOURCE_FILES,
   planJson, makeFixture, runCli, runGate, metadataArgs, calls, withFixture, blockedOutput,
 };

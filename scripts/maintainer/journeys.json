@@ -33,11 +33,14 @@
   {
     "id": "delivery-gate",
     "contract": "Delivery requires current gate sources, passing briefs and review evidence.",
-    "command": "node tests/run-all.js tests/maintainer-delivery-gate-brief.test.js tests/maintainer-delivery-gate-log-source.test.js tests/maintainer-delivery-gate-review-scope.test.js",
+    "command": "node tests/run-all.js tests/maintainer-delivery-gate-brief.test.js tests/maintainer-delivery-gate-issue-refs.test.js tests/maintainer-delivery-gate-log-source.test.js tests/maintainer-delivery-gate-review-scope.test.js tests/maintainer-delivery-gate-local-scope.test.js tests/maintainer-delivery-gate-recomputed-plan.test.js",
     "suites": [
       "tests/maintainer-delivery-gate-brief.test.js",
+      "tests/maintainer-delivery-gate-issue-refs.test.js",
       "tests/maintainer-delivery-gate-log-source.test.js",
-      "tests/maintainer-delivery-gate-review-scope.test.js"
+      "tests/maintainer-delivery-gate-review-scope.test.js",
+      "tests/maintainer-delivery-gate-local-scope.test.js",
+      "tests/maintainer-delivery-gate-recomputed-plan.test.js"
     ],
     "does_not_prove": "A successful hosted merge."
   },
