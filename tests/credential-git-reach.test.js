@@ -183,9 +183,9 @@ const KEPT = [
         'git diff "$X" "$Y"'`)],
   ['a command substitution as a target', kept(`'git log -p -- "$(cat list)"'`)],
   ['a literal protected operand', kept(`'git log -p -- .env', 'cd %s; git show HEAD:.env' % root`)],
-  ['git diff of two directories outside any repository', String.raw`
+  ['a reach with no repository', String.raw`
     outside = mk(); write(outside, 'a/.env'); write(outside, 'b/x')
-    blocked(['git diff %s/a %s/b' % (outside, outside)], outside)`],
+    blocked(['git diff %s/a %s/b' % (outside, outside), 'git diff', "git grep -n x -- 'a*'"], outside)`],
   ['diff.submodule=diff', String.raw`
     root = repo(); warm(root); git(root, 'config', 'diff.submodule', 'diff')
     assert judge('git log -p', root).kind == v.UNSUPPORTED`],

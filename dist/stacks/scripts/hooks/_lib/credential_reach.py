@@ -77,7 +77,7 @@ def clean(reach, plan, patterns, seconds, memo):
         return False
     deadline = time.monotonic() + seconds
     diff = bool(listing.steps) and listing.steps[0][0] == 'diff'
-    result = True
+    result, repositories = True, False
     try:
         for directory in dict.fromkeys(reach):
             # Join without normpath: the kernel resolves `..` after a link as git does.
@@ -85,11 +85,13 @@ def clean(reach, plan, patterns, seconds, memo):
             if workdir not in memo:
                 memo[workdir] = _repository(workdir, patterns, deadline)
             top, safe = memo[workdir]
+            repositories = repositories or top is not None
             # Every member is judged, so one command starts the builds for all of them.
             result = result and safe and not (diff and _reads_filesystem(plan.targets, directory, top))
     except (_Limit, _Error, OSError, ValueError):
         return False
-    return result
+    # With no repository in the reach, a git read fails or compares files; the listing verdict stays.
+    return result and repositories
 
 
 def _reads_filesystem(targets, directory, top):

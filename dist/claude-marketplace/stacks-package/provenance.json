@@ -1083,7 +1083,7 @@
     },
     {
       "destination": "scripts/hooks/_lib/credential_reach.py",
-      "sha256": "ef7cf65329846cd4cf9a1b72bb88119beb1001b7b258c9b26db0993420b03aee"
+      "sha256": "a3d04557e99dc1dec04981e358c07c5e500b0bfcca895b1dcbf9ad7448e92ff6"
     },
     {
       "destination": "scripts/hooks/_lib/credential_scan.py",
