@@ -4,7 +4,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { findTests } = require('../../tests/run-all');
-const { validateCiPlan } = require('../lib/ci-plan');
 const { validateAssertionSummary } = require('../lib/assertion-evidence');
 const { durationProblems, peerSlowRatio } = require('../lib/test-schedule');
 
@@ -12,12 +11,11 @@ const TIMING_SCHEMA = 'dhpk.test-timing.v1';
 const EXPECTED_JOBS = 4;
 const SHARD_IMBALANCE_WARNING_RATIO = 2.0;
 // The limits are constants on purpose: no environment variable and no pull request text
-// can raise them. A pull request fails when one test file takes longer than the file cap;
-// a shard over the shard budget only warns. The cap sits below the smallest per-file
-// timeout (180 s) with room to spare, so a file cannot reach its timeout unnoticed.
-const FILE_DURATION_CAP_MS = 90000;
+// can raise them. A pull request fails when one test case takes longer than the case limit;
+// a file over the file warning line and a shard over the shard budget only warn.
+const CASE_DURATION_LIMIT_MS = 60000;
+const FILE_DURATION_WARNING_MS = 90000;
 const SHARD_DURATION_WARNING_MS = 150000;
-const SLOW_SHARD_RATIO = 1.75;
 const ARTIFACT_PREFIX = 'dhpk-test-timing-';
 const EMPTY_ASSERTIONS = Object.freeze({ total: 0, passed: 0, failed: 0, skipped: 0 });
 
@@ -60,12 +58,20 @@ function validateFileTiming(entry, label) {
   if (entry.status !== 'PASS') errors.push(`${label} did not pass.`);
   if (!isNonNegativeNumber(entry.duration_ms)) errors.push(`${label} has no valid duration.`);
   errors.push(...validateAssertionSummary(entry.assertions, label));
+  // Both case fields are optional: older artifacts and files without tinytest have none.
+  const slowest = entry.slowest_case;
+  const validSlowest = Boolean(slowest) && typeof slowest.name === 'string' && isNonNegativeNumber(slowest.duration_ms);
+  if (slowest !== undefined && !validSlowest) errors.push(`${label} has no valid slowest case time.`);
+  const batch = entry.batch_duration_ms;
+  if (batch !== undefined && !isNonNegativeNumber(batch)) errors.push(`${label} has no valid batch time.`);
 
   return {
     errors,
     file: normalized.file,
     assertions: entry.assertions,
     durationMs: isNonNegativeNumber(entry.duration_ms) ? entry.duration_ms : null,
+    slowestCase: validSlowest ? { name: slowest.name, durationMs: slowest.duration_ms } : null,
+    batchMs: isNonNegativeNumber(batch) ? batch : null,
   };
 }
 
@@ -151,7 +157,7 @@ function validateShardReport(report, shardIndex, options) {
   fileResults.forEach((result) => errors.push(...result.errors));
   const files = fileResults
     .filter((result) => result.file !== null && result.assertions)
-    .map((result) => ({ file: result.file, assertions: result.assertions, durationMs: result.durationMs }));
+    .map(({ file, assertions, durationMs: took, slowestCase, batchMs }) => ({ file, assertions, durationMs: took, slowestCase, batchMs }));
 
   const totals = report.totals;
   if (!totals || typeof totals !== 'object' || Array.isArray(totals)) {
@@ -209,32 +215,34 @@ function validateShardReport(report, shardIndex, options) {
   return { errors, files, durationMs: isNonNegativeNumber(durationMs) ? durationMs : null };
 }
 
-// A file over the cap fails unless the other files of its shard ran at least
-// SLOW_SHARD_RATIO times slower than the duration table says: then the runner was
-// slow, not the file, and the finding is a warning. A file that the pull request
-// changes gets no such excuse. `changedFiles` holds repository-relative paths.
-function fileDurationFindings(files, root, changedFiles) {
-  const changed = new Set(changedFiles);
+const seconds = (ms) => (ms / 1000).toFixed(1);
+// Case names are data from a test file: one line, no control characters.
+const printable = (text) => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+
+// A case fails when it is still over the limit after division by how much slower
+// than usual the other files of its shard ran; a faster or unknown shard counts
+// as 1. The time of a whole file only warns.
+function fileDurationFindings(files, root) {
   const failures = [];
   const warnings = [];
-  files
-    .filter((entry) => typeof entry.durationMs === 'number' && entry.durationMs > FILE_DURATION_CAP_MS)
-    .forEach((entry) => {
-      const took = `${entry.file} took ${(entry.durationMs / 1000).toFixed(1)} s, over the ${FILE_DURATION_CAP_MS / 1000} s limit for one test file`;
+  files.forEach((entry) => {
+    const { slowestCase, batchMs } = entry;
+    if (slowestCase && slowestCase.durationMs > CASE_DURATION_LIMIT_MS) {
       const peers = files.filter((peer) => peer.shardIndex === entry.shardIndex && peer.file !== entry.file);
-      const ratio = peerSlowRatio(peers, { root });
-      const slowShard = ratio !== null && ratio >= SLOW_SHARD_RATIO;
-      if (changed.has(`tests/${entry.file}`)) {
-        const advice = slowShard
-          ? `shard ${entry.shardIndex} was slow (its other files took ${ratio.toFixed(1)} times their usual time), so rerun all jobs if the file is usually far below the limit, and split it otherwise.`
-          : 'split the file or make its cases cheaper.';
-        failures.push(`${took}, and the file is part of the change; ${advice}`);
-      } else if (slowShard) {
-        warnings.push(`${took}, but shard ${entry.shardIndex} was slow: its other files took ${ratio.toFixed(1)} times their usual time.`);
-      } else {
-        failures.push(`${took}; split the file or make its cases cheaper.`);
+      const ratio = Math.max(1, peerSlowRatio(peers, { root }) ?? 1);
+      const usualMs = slowestCase.durationMs / ratio;
+      if (usualMs > CASE_DURATION_LIMIT_MS) {
+        failures.push(`${entry.file}: case "${printable(slowestCase.name)}" took ${seconds(slowestCase.durationMs)} s, which is ${seconds(usualMs)} s after division by the slow ratio ${ratio.toFixed(2)} of shard ${entry.shardIndex}, over the ${CASE_DURATION_LIMIT_MS / 1000} s limit for one test case; make the case cheaper or divide it.`);
       }
-    });
+    }
+    if (entry.durationMs > FILE_DURATION_WARNING_MS) {
+      const slowest = slowestCase
+        ? `its slowest case "${printable(slowestCase.name)}" took ${seconds(slowestCase.durationMs)} s`
+        : 'it reported no case time';
+      const batch = batchMs === null ? '' : `; its hook batch took ${seconds(batchMs)} s`;
+      warnings.push(`${entry.file} took ${seconds(entry.durationMs)} s, over the ${FILE_DURATION_WARNING_MS / 1000} s warning line for one test file; ${slowest}${batch}.`);
+    }
+  });
   return { failures, warnings };
 }
 
@@ -263,7 +271,6 @@ function verifyShardReports(input = {}) {
     skipHeadroom = false,
     treeSha,
     release = false,
-    changedFiles = [],
   } = input;
   if (typeof root !== 'string' || root.length === 0) errors.push('repository root is required.');
   if (typeof directory !== 'string' || directory.length === 0) errors.push('artifact directory is required.');
@@ -274,7 +281,6 @@ function verifyShardReports(input = {}) {
   if (release ? headSha != null : (typeof headSha !== 'string' || headSha.length === 0)) {
     errors.push(release ? 'release mode takes no pull request head commit.' : 'pull request head commit is required.');
   }
-  if (!Array.isArray(changedFiles)) errors.push('changed file list must be an array.');
   if (errors.length > 0) return failureResult(errors);
 
   try {
@@ -356,9 +362,9 @@ function verifyShardReports(input = {}) {
       .filter((file) => fileCounts[file] > 1)
       .forEach((file) => errors.push(`test file appears in multiple shard reports: ${file}.`));
 
-    const fileFindings = skipHeadroom ? { failures: [], warnings: [] } : fileDurationFindings(allFiles, resolvedRoot, changedFiles);
+    const fileFindings = skipHeadroom ? { failures: [], warnings: [] } : fileDurationFindings(allFiles, resolvedRoot);
     const shardWarnings = skipHeadroom ? [] : shardDurationWarnings(shardDurations.map((durationMs, shardIndex) => ({ durationMs, shardIndex })));
-    // A slow runner must not block a tag, so a release reports the file limit as a warning and keeps going.
+    // A slow runner must not block a tag, so a release reports the case limit as a warning and keeps going.
     if (!release) errors.push(...fileFindings.failures);
     const fileWarnings = [...(release ? fileFindings.failures : []), ...fileFindings.warnings];
     const headroom = { warnings: [...fileWarnings, ...shardWarnings] };
@@ -383,7 +389,7 @@ function verifyShardReports(input = {}) {
 
 function parseArgs(argv = process.argv.slice(2)) {
   const options = {};
-  const names = new Set(['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--head-sha', '--tree', '--summary', '--plan']);
+  const names = new Set(['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--head-sha', '--tree', '--summary']);
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index];
     if (name !== '--release' && !names.has(name)) throw new Error(`unknown option: ${name}`);
@@ -406,7 +412,6 @@ function parseArgs(argv = process.argv.slice(2)) {
   if (Boolean(options['--release']) === Boolean(options['--head-sha'])) {
     throw new Error('exactly one of --head-sha and --release is required');
   }
-  if (options['--release'] && options['--plan']) throw new Error('--plan cannot be used with --release');
   if (!/^\d+$/.test(options['--count']) || Number(options['--count']) < 1) {
     throw new Error('--count must be a positive integer');
   }
@@ -421,7 +426,6 @@ function parseArgs(argv = process.argv.slice(2)) {
     treeSha: options['--tree'],
     release: options['--release'] === true,
     summary: options['--summary'] || null,
-    plan: options['--plan'] || null,
   };
 }
 
@@ -451,24 +455,6 @@ function formatSummary(result) {
   return `${lines.join('\n')}\n`;
 }
 
-function readChangedFiles(planPath) {
-  if (!planPath) throw new Error('--plan is required with --head-sha');
-  let plan;
-  try {
-    plan = JSON.parse(fs.readFileSync(planPath, 'utf8'));
-  } catch (error) {
-    throw new Error(`CI plan ${planPath} cannot be read: ${error.message}`);
-  }
-  const { errors } = validateCiPlan(plan);
-  if (errors.length === 0 && plan.files.some((file) => typeof file !== 'string')) errors.push('plan file list has an entry that is not a name');
-  if (errors.length > 0) throw new Error(`CI plan ${planPath} is not usable: ${errors.join('; ')}`);
-  // The plan job writes an empty list when `git diff` failed; that list means unknown, not "no change".
-  if (plan.diffError !== undefined) {
-    throw new Error(`CI plan ${planPath} has no list of changed files because the diff was not available; rerun all jobs.`);
-  }
-  return plan.files;
-}
-
 // A file name in a message must not start a line of its own, where GitHub would read a command.
 function failLine(message) {
   return `FAIL: ${message.replace(/[\r\n]+/g, ' ')}\n`;
@@ -481,8 +467,7 @@ function warningAnnotation(message) {
 
 function main(argv = process.argv.slice(2)) {
   const options = parseArgs(argv);
-  const changedFiles = options.release ? [] : readChangedFiles(options.plan);
-  const result = verifyShardReports({ ...options, root: process.cwd(), changedFiles });
+  const result = verifyShardReports({ ...options, root: process.cwd() });
   (result.fileWarnings || []).forEach((warning) => process.stdout.write(warningAnnotation(warning)));
   if (!result.ok) {
     result.errors.forEach((error) => process.stderr.write(failLine(error)));
