@@ -1343,7 +1343,21 @@ function finishResetRow({
     });
   }
   const skipped = Number(install?.counts?.skipped_collision || 0);
-  if (skipped === 0 && install && (install.result === 'BLOCKED' || install.result === 'UNAVAILABLE')) {
+  if (skipped > 0) {
+    const projectRoot = path.resolve(request.projectRoot || process.cwd());
+    return resetRow(base, {
+      result: 'BLOCKED',
+      oldVersion,
+      newVersion: targetVersion,
+      removed,
+      wouldRemove,
+      refused,
+      reasonCode: 'UNOWNED_COLLISION',
+      reason: resetCollisionReason(surface, projectRoot, skipped),
+      remediation: install.remediation,
+    });
+  }
+  if (install && (install.result === 'BLOCKED' || install.result === 'UNAVAILABLE')) {
     return resetRow(base, {
       result: 'BLOCKED',
       oldVersion,
@@ -1359,20 +1373,6 @@ function finishResetRow({
         mode: request.mode === 'auto' ? 'recorded' : request.mode,
         skillIds: request.skillIds, yes: true,
       }),
-    });
-  }
-  if (skipped > 0) {
-    const projectRoot = path.resolve(request.projectRoot || process.cwd());
-    return resetRow(base, {
-      result: 'BLOCKED',
-      oldVersion,
-      newVersion: targetVersion,
-      removed,
-      wouldRemove,
-      refused,
-      reasonCode: 'UNOWNED_COLLISION',
-      reason: resetCollisionReason(surface, projectRoot, skipped),
-      remediation: install.remediation,
     });
   }
   return resetRow(base, {
