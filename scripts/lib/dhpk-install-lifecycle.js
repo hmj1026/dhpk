@@ -823,7 +823,10 @@ function formatProjectSyncResult({ request, planning, alias, outcome, boundary, 
   }
   // An install or update that skips unowned files is refused and names them as
   // the reason, in place of the adapter's exit-status fallback code.
-  const skipped = ['install', 'update'].includes(request.action) ? Number(counts?.skipped_collision || 0) : 0;
+  // Only a run that finished counts: one that failed for another reason keeps its own report.
+  const finished = exitCode === 0 || (exitCode === 1
+    && outcome.reasonCodes.every((code) => code === 'RECONCILIATION_INCOMPLETE' || code === alias?.code));
+  const skipped = finished && ['install', 'update'].includes(request.action) ? Number(counts?.skipped_collision || 0) : 0;
   if (skipped > 0) {
     reasonCodes = ['UNOWNED_COLLISION', ...reasonCodes.filter((code) => code !== 'UNOWNED_COLLISION' && code !== 'RECONCILIATION_INCOMPLETE')];
   }

@@ -392,6 +392,32 @@ function registerUnownedTests(surface) {
     assert.strictEqual(command, `dhpk-install ${surface} plan --project-root ${env.project}`, label);
     return command;
   };
+  // A run that fails after it skipped files keeps its own reason.
+  if (process.getuid?.() !== 0) {
+    for (const action of ['install', 'update', 'update --reset']) {
+      test(`${surface} write failure after unowned files keeps its reason: ${action}`, () => {
+        const env = unowned();
+        const [name, ...flags] = action.split(' ');
+        const args = name === 'install' ? [name, '--mode', 'copy'] : [name, ...flags];
+        const dir = path.join(env.project, host);
+        let report;
+        fs.chmodSync(dir, 0o555);
+        try {
+          report = runLifecycle(env, [surface, ...args, '--yes']);
+        } finally {
+          fs.chmodSync(dir, 0o755);
+        }
+        assert.strictEqual(report.exitCode, 2, action);
+        assert.deepStrictEqual(report.reasonCodes, ['EACCES'], action);
+        assert.ok(report.remediation.length && report.remediation.every((entry) => !entry.command), action);
+        if (action !== 'update --reset') return;
+        assert.strictEqual(report.rows[0].reasonCode, 'EACCES');
+        assert.strictEqual(report.rows[0].reason, 'EACCES');
+        assert.strictEqual(report.rows[0].restoreCommand, `dhpk-install ${surface} install --yes --project-root ${env.project}`);
+        assert.strictEqual(report.mutation.performed, false);
+      });
+    }
+  }
   for (const mode of ['--dry-run', '--yes']) {
     test(`${surface} unowned files block the update --all ${mode} row with the plan command`, () => {
       const env = unowned();
