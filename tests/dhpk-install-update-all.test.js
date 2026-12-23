@@ -685,7 +685,7 @@ const SHARED_LEDGER = path.join('.agents', '.dhpk-installed.json');
 function outcomesWithout(surface, removed) {
   const env = setup(`shared-${surface}-${path.basename(removed)}`);
   if (surface === 'codex-sync') installCodexSync(env);
-  else assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+  else assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--mode', 'copy', '--yes']).exitCode, 0);
   fs.rmSync(path.join(env.project, removed), { recursive: true });
   const rows = ['--dry-run', '--yes'].map((mode) => updateAll(env, { mode }).rows.find((row) => row.surface === surface));
   return { env, rows: rows.map((row) => [row.result, row.reasonCode]) };
@@ -698,7 +698,7 @@ test('update --all restores a removed shared projection of codex-sync', () => {
 });
 
 test('update --all does not report a surface with an incomplete shared projection as current', () => {
-  const blocked = ['BLOCKED', 'INSTALL_FAILED'];
+  const blocked = ['BLOCKED', 'SHARED_LEDGER_MISSING'];
   for (const [surface, removed] of [['codex-sync', SHARED_LEDGER], ['cursor', SHARED_LEDGER], ['cursor', '.agents']]) {
     assert.deepStrictEqual(outcomesWithout(surface, removed).rows, [blocked, blocked], `${surface} ${removed}`);
   }

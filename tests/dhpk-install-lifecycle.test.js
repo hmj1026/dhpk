@@ -384,4 +384,23 @@ test('help flags, zero args, and valid prefixes emit canonical usage on stdout w
   }
 });
 
+test('uninstall reports an invalid host directory without treating it as absent', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-host-file-'));
+  try {
+    for (const surface of ['codex-sync', 'cursor']) {
+      const file = path.join(root, surface === 'cursor' ? '.cursor' : '.codex');
+      fs.writeFileSync(file, 'owned');
+      const result = invoke([surface, 'uninstall', '--yes', '--json', '--project-root', root], {
+        env: { HOME: root, DHPK_NO_INSTALL_HISTORY: '1' },
+      });
+      assert.strictEqual(result.status, 2);
+      assert.deepStrictEqual(json(result).reasonCodes, ['ENOTDIR']);
+      assert.ok(json(result).remediation.length);
+      assert.strictEqual(fs.readFileSync(file, 'utf8'), 'owned');
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 run('dhpk-install-lifecycle');

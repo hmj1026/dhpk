@@ -2680,7 +2680,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex-reconciliation.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
       "kind": "packaging-resource",
-      "sha256": "1d5f2aa786a5eeaf816f4c8d1a97cb9e6a3534ee88413e0c7ca052061386d43d"
+      "sha256": "0b8cb5e9cb22377f3c712b2f59daab6f1f5551393da06efb71424a87e9b9ae47"
     },
     {
       "skillId": "harness-setup",
@@ -2688,7 +2688,7 @@
       "sourcePath": "scripts/lib/install-adapters/codex.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
       "kind": "packaging-resource",
-      "sha256": "0c3d81cde05e8e79f4a1284823f0a945af32bbf6f12b3b02b9fc952dfe7dbb34"
+      "sha256": "65ee51933fd62b1ab07d463d89c9b6af3fb3cdec74f6a854d574c8d7613f66ca"
     },
     {
       "skillId": "harness-setup",
@@ -2744,7 +2744,7 @@
       "sourcePath": "scripts/lib/plan-boundary-envelope.js",
       "destination": "skills/harness-setup/scripts/lib/plan-boundary-envelope.js",
       "kind": "packaging-resource",
-      "sha256": "464014c3ff03c45662f28a0bdef8648e1ac52b09b48509ce33418d2d7ef472e4"
+      "sha256": "b5ce44e51dbfcb346c32f30c24c978285d299afa7ad83baf77797b5982f26bb5"
     },
     {
       "skillId": "harness-setup",
@@ -2824,7 +2824,7 @@
       "sourcePath": "scripts/lib/shared-projection-bindings.js",
       "destination": "skills/harness-setup/scripts/lib/shared-projection-bindings.js",
       "kind": "packaging-resource",
-      "sha256": "5ab6de1d7cc39b18ce572b2256d78d40359f5160656321135a6fd3bfa889e601"
+      "sha256": "02c6564d37a847246a12e1cb39f2f61661f5c8ee2fa9a5e285f83ae9e16a9fa7"
     },
     {
       "skillId": "harness-setup",

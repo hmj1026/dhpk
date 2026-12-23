@@ -1172,6 +1172,7 @@ function projectSyncResetOutcome(outcome, fallbackCode, fallbackReason, successR
     return {
       result: 'BLOCKED',
       reasonCode: (outcome.reasonCodes && outcome.reasonCodes[0]) || fallbackCode,
+      remediation: outcome.remediation,
       reason: (outcome.diagnostics && outcome.diagnostics[0] && outcome.diagnostics[0].message) || fallbackReason,
     };
   }
@@ -1259,6 +1260,7 @@ function resetRow(base, overrides) {
     hostActions: base.hostActions,
     reasonCode: overrides.reasonCode || null,
     reason: overrides.reason || null,
+    ...(overrides.remediation?.length ? { remediation: overrides.remediation } : {}),
     ...(overrides.restoreCommand ? { restoreCommand: overrides.restoreCommand } : {}),
   };
 }
@@ -1281,6 +1283,7 @@ function finishResetRow({
       wouldRemove,
       reasonCode: uninstall.reasonCode,
       reason: uninstall.reason,
+      remediation: uninstall.remediation,
     });
   }
   if (install && (install.result === 'BLOCKED' || install.result === 'UNAVAILABLE')) {
@@ -1293,6 +1296,7 @@ function finishResetRow({
       refused,
       reasonCode: install.reasonCode || 'REINSTALL_FAILED',
       reason: install.reason,
+      remediation: install.remediation,
       restoreCommand: restoreCommand(surface, request),
     });
   }
@@ -1355,7 +1359,8 @@ function previewProjectSyncReset(request, reinstallRequest, surface, selectionCo
   });
 }
 
-function resetSurface(request, surface, surfaceReport, selectionConfig, env, targetVersion) {
+// `blockedBeforeChange` collects the rows that a preview blocked before the real project changed.
+function resetSurface(request, surface, surfaceReport, selectionConfig, env, targetVersion, blockedBeforeChange) {
   const home = env.HOME || os.homedir();
   const caches = listSurfaceResetCaches({ home, surface, targetVersion });
   const removable = caches.entries.filter((entry) => entry.action === 'remove');
@@ -1386,13 +1391,23 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   const oldVersion = surfaceInstalledVersion(surfaceReport);
   const reinstall = installed && !HOST_OWNED_SURFACES.includes(surface);
   const reinstallRequest = reinstall ? resetRequest(request, surface, selectionConfig) : request;
-  if (resetPreview(request)) {
-    if (!reinstall || !PROJECT_SYNC_HOSTS[surface]) {
-      return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
-    }
-    return previewProjectSyncReset(request, reinstallRequest, surface, selectionConfig, env, {
+  const preview = resetPreview(request);
+  const projectSync = reinstall && PROJECT_SYNC_HOSTS[surface];
+  if (preview && !projectSync) {
+    return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
+  }
+  const missingLedger = projectSync && !fs.existsSync(path.join(request.projectRoot || process.cwd(), '.agents/.dhpk-installed.json'));
+  if (projectSync && (preview || missingLedger)) {
+    const row = previewProjectSyncReset(request, reinstallRequest, surface, selectionConfig, env, {
       base, oldVersion, targetVersion, wouldRemove,
     });
+    if (missingLedger && row.result === 'BLOCKED') {
+      const { restoreCommand: _nothingToRestore, ...unchanged } = row;
+      const blocked = { ...unchanged, newVersion: oldVersion };
+      blockedBeforeChange.add(blocked);
+      return blocked;
+    }
+    if (preview || row.result === 'BLOCKED') return row;
   }
   let uninstalled = null;
   if (reinstall) {
@@ -1451,8 +1466,9 @@ function resetResult(request, inventory, selectionConfig = {}) {
   const hostActions = [];
   const refused = [];
   const invalid = [];
+  const blockedBeforeChange = new Set();
   for (const surface of surfaces) {
-    const row = resetSurface(request, surface, reportFor(before, surface), cfg, env, targetVersion);
+    const row = resetSurface(request, surface, reportFor(before, surface), cfg, env, targetVersion, blockedBeforeChange);
     rows.push(row);
     removed.push(...row.removed);
     wouldRemove.push(...row.wouldRemove);
@@ -1486,13 +1502,15 @@ function resetResult(request, inventory, selectionConfig = {}) {
     invalid,
     hostActions,
     restoreCommand: restore,
+    remediation: rows.flatMap((row) => row.remediation || []),
     status: after,
     lifecycle: { verdict },
     verdict,
     mutation: {
       performed: !preview && (
         removed.length > 0
-        || rows.some((row) => row.result === 'RESET' || (row.result === 'BLOCKED' && row.reasonCode === 'UNOWNED_COLLISION'))
+        || rows.some((row) => row.result === 'RESET'
+          || (row.result === 'BLOCKED' && row.reasonCode === 'UNOWNED_COLLISION' && !blockedBeforeChange.has(row)))
       ),
     },
     exitCode,
