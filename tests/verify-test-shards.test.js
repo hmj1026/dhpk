@@ -129,19 +129,31 @@ function setShardDurations(directory, durations) {
   });
 }
 
-function runMainSummary({ root, directory, identity = ['--head-sha', HEAD_SHA] }) {
+function writePlan(root, files) {
+  const file = path.join(root, 'ci-plan.json');
+  fs.writeFileSync(file, JSON.stringify({
+    schema: 'dhpk.ci-plan.v2', mode: 'full', reason: 'fixture', files, requiredJobs: [], skippedJobs: [], testFiles: [], shardCount: SHARD_COUNT,
+    identities: { baseSha: CHECKOUT_SHA, headSha: HEAD_SHA, checkoutSha: CHECKOUT_SHA, baseRef: 'develop' },
+  }));
+  return file;
+}
+
+// The pull request mode reads a plan; `planPath` null leaves the option out.
+function runMainSummary({ root, directory, identity = ['--head-sha', HEAD_SHA], shardCount = SHARD_COUNT, changed = [], planPath }) {
+  const plan = planPath === undefined && identity[0] === '--head-sha' ? writePlan(root, changed) : planPath;
   const summaryPath = path.join(root, 'summary.md');
   const previousDirectory = process.cwd();
   try {
     process.chdir(root);
     const exitCode = main([
       '--directory', directory,
-      '--count', String(SHARD_COUNT),
+      '--count', String(shardCount),
       '--run-id', RUN_ID,
       '--run-attempt', RUN_ATTEMPT,
       '--checkout-sha', CHECKOUT_SHA,
       '--tree', TREE_SHA,
       ...identity,
+      ...(plan ? ['--plan', plan] : []),
       '--summary', summaryPath,
     ]);
     return { exitCode, summary: fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf8') : '' };
@@ -465,11 +477,170 @@ test('the stalled shard of run 49742238595 warns for its two slow files and fail
   })
 ));
 
+const RUN_51081374833 = require('./fixtures/ci-timing-run-51081374833.json');
+
+// The table values below belong to this test and do not follow the committed duration table.
+const RUN_51081374833_TABLE = {
+  'release-rehearsal-upgrade.test.js': 44.6,
+  'maintainer-delivery-gate-generate.test.js': 7.5,
+  'dhpk-install-status-agy-legacy-cursor-cache.test.js': 3.6,
+  'dhpk-install-status-canonical-checkout.test.js': 2.1,
+  'codex-native-probe-timeout.test.js': 1.4,
+  'property-path.test.js': 1,
+  'pre-route.test.js': 0.5,
+  'runtime-config-csv.test.js': 0.2,
+  'host-package-pipeline.test.js': 0.1,
+  'pytest-marker-guidance.test.js': 0.1,
+  'validate-plugin-root-resolution.test.js': 0.1,
+  'dhpk-install-dry-run-parity.test.js': 31.4,
+  'consumer-platform-probe.test.js': 11.6,
+  'install-codex-project-metadata.test.js': 5.4,
+  'cli-adapter-fixture.test.js': 2.7,
+  'install-codex-skills-data-source.test.js': 2,
+  'gen-cursor-sync.test.js': 0.6,
+  'installer-modules.test.js': 0.4,
+  'dhpk-install-codex-query-identity.test.js': 0.2,
+  'cli-role-resolver.test.js': 0.1,
+  'manual-procedure-drift.test.js': 0.1,
+  'receipt-json-primitives.test.js': 0.1,
+  'dhpk-distribution.test.js': 32.1,
+  'credential-read-policy-exclusion-hints.test.js': 18.1,
+  'precommit-runner.test.js': 4.7,
+  'maintainer-journey-required.test.js': 2.7,
+  'subagent-stop-verify.test.js': 1.6,
+  'validate-agent-guidance.test.js': 0.9,
+  'reachability-arms.test.js': 0.6,
+  'agent-safety-policy.test.js': 0.1,
+  'deploy-list-help.test.js': 0.1,
+  'package-reduction.test.js': 0.1,
+  'simplification-pass.test.js': 0.1,
+  'install-cursor-adapter-journal.test.js': 23.9,
+  'heredoc-data-message.test.js': 20.5,
+  'install-codex-skills-uninstall.test.js': 10.2,
+  'marketplace-host-catalog.test.js': 3.5,
+  'library-doc-family-contract.test.js': 1.4,
+  'validate-directory-plugin.test.js': 0.8,
+  'cross-cli-parity.test.js': 0.3,
+  'plugin-root.test.js': 0.3,
+  'file-tree.test.js': 0.1,
+  'portable-core-cursor-probe.test.js': 0.1,
+  'sync-codex-supporting.test.js': 0.1,
+};
+
+const PARITY = 'dhpk-install-dry-run-parity.test.js';
+
+// Run the command on fixture shards and keep what it prints. A file that the table records over
+// the 10 s budget needs an allowlist entry.
+function runCommand(shards, table, options = {}) {
+  return withShards(shards, table, ({ root, directory }) => {
+    put(root, 'tests/_lib/slow-test-allowlist.json', JSON.stringify(
+      Object.fromEntries(Object.keys(table).filter((file) => table[file] > 10).map((file) => [file, 'Issue #2442: fixture'])),
+    ));
+    if (options.identity && options.identity[0] === '--release') {
+      shards.forEach((_, shardIndex) => writeChangedReport(directory, shardIndex, (report) => { report.ci.head_sha = null; }));
+    }
+    const original = process.stdout.write;
+    let stdout = '';
+    process.stdout.write = (chunk) => { stdout += chunk; return true; };
+    try {
+      const result = runMainCapturingStderr({ root, directory, shardCount: shards.length, ...options });
+      return { ...result, annotations: stdout.split('\n').filter((line) => line.startsWith('::')) };
+    } finally {
+      process.stdout.write = original;
+    }
+  });
+}
+
+test('a changed file over 90 s fails on a slow shard, and an unchanged one there only warns', () => {
+  const { exitCode, stderr, annotations } = runCommand(RUN_51081374833.shards, RUN_51081374833_TABLE, { changed: [`tests/${PARITY}`] });
+  assert.strictEqual(exitCode, 1);
+  const failures = stderr.split('\n').filter(Boolean);
+  assert.strictEqual(failures.length, 1, stderr);
+  assert.match(failures[0], /dhpk-install-dry-run-parity\.test\.js took 100\.6 s, over the 90 s limit.*part of the change/);
+  assert.strictEqual(failures[0], `FAIL: ${PARITY} took 100.6 s, over the 90 s limit for one test file, and the file is part of the change; shard 0 was slow (its other files took 1.9 times their usual time), so rerun all jobs if the file is usually far below the limit, and split it otherwise.`);
+  assert.strictEqual(annotations.length, 1, annotations.join('\n'));
+  assert.match(annotations[0], /^::warning::release-rehearsal-upgrade\.test\.js took 99\.7 s.*2\.0 times/);
+});
+
+test('with no changed file the same run passes and prints one warning annotation for each slow file', () => {
+  const { exitCode, stderr, summary, annotations } = runCommand(RUN_51081374833.shards, RUN_51081374833_TABLE);
+  assert.strictEqual(exitCode, 0, stderr);
+  assert.strictEqual(annotations.length, 2, annotations.join('\n'));
+  assert.match(annotations[0], /^::warning::release-rehearsal-upgrade\.test\.js took 99\.7 s/);
+  assert.match(annotations[1], /^::warning::dhpk-install-dry-run-parity\.test\.js took 100\.6 s.*1\.9 times/);
+  assert.match(summary, new RegExp(`WARNING: ${PARITY.replace(/\./g, '\\.')} took 100\\.6 s`));
+  assert.ok(!summary.includes('::warning'), summary);
+});
+
+test('the release mode takes no plan, never fails on the file limit and annotates each slow file', () => {
+  const { exitCode, stderr, annotations } = runCommand(RUN_51081374833.shards, RUN_51081374833_TABLE, { identity: ['--release'] });
+  assert.strictEqual(exitCode, 0, stderr);
+  assert.strictEqual(annotations.length, 2, annotations.join('\n'));
+  assert.throws(() => parseArgs(['--directory', 'd', '--count', '4', '--run-id', RUN_ID, '--run-attempt', RUN_ATTEMPT,
+    '--checkout-sha', CHECKOUT_SHA, '--tree', TREE_SHA, '--release', '--plan', 'p']), /--plan .*--release/);
+});
+
+test('a percent sign or a line break in a file name is escaped in the annotation', () => {
+  const name = 'a%b\r\n::error::x.test.js';
+  const { exitCode, stderr, annotations } = runCommand(
+    [{ files: { [name]: 100000, 'peer.test.js': 35000 } }],
+    { [name]: 30, 'peer.test.js': 20 },
+  );
+  assert.strictEqual(exitCode, 0, stderr);
+  assert.strictEqual(annotations.length, 1, annotations.join('\n'));
+  assert.ok(annotations[0].startsWith('::warning::a%25b%0D%0A::error::x.test.js took 100.0 s'), annotations[0]);
+});
+
+fixtureTest('the pull request mode stops when the plan is missing or unusable', ({ root, directory }) => {
+  assert.throws(() => runMainSummary({ root, directory, planPath: null }), /--plan is required/);
+  const planPath = path.join(root, 'ci-plan.json');
+  assert.throws(() => runMainSummary({ root, directory, planPath }), /CI plan .*ci-plan\.json/);
+  fs.writeFileSync(planPath, '{not json');
+  assert.throws(() => runMainSummary({ root, directory, planPath }), /CI plan .*ci-plan\.json/);
+  const plan = JSON.parse(fs.readFileSync(writePlan(root, []), 'utf8'));
+  for (const files of [undefined, 'alpha.test.js', [1]]) {
+    fs.writeFileSync(planPath, JSON.stringify({ ...plan, files }));
+    assert.throws(() => runMainSummary({ root, directory, planPath }), /CI plan .*ci-plan\.json/);
+  }
+  const script = path.join(__dirname, '..', 'scripts', 'ci', 'verify-test-shards.js');
+  const child = spawnSync(process.execPath, [script, '--directory', directory, '--count', String(SHARD_COUNT), '--run-id', RUN_ID,
+    '--run-attempt', RUN_ATTEMPT, '--checkout-sha', CHECKOUT_SHA, '--head-sha', HEAD_SHA, '--tree', TREE_SHA], { cwd: root, encoding: 'utf8' });
+  assert.notStrictEqual(child.status, 0);
+  assert.match(child.stderr, /--plan is required/);
+});
+
 const PAIR = { 'big.test.js': 100000, 'peer.test.js': 35000 };
 const pairTable = (peerSeconds) => ({ 'big.test.js': 30, 'peer.test.js': peerSeconds });
-const verifyPair = (table, shards = [{ files: PAIR }]) => withShards(shards, table, ({ root, directory, overrides }) => (
-  verify({ root, directory, overrides })
+const verifyPair = (table, shards = [{ files: PAIR }], extra = {}) => withShards(shards, table, ({ root, directory, overrides }) => (
+  verify({ root, directory, overrides: { ...overrides, ...extra } })
 ));
+
+test('a changed file on a shard that was not slow, or of unknown speed, is told to split', () => {
+  for (const table of [pairTable(20.01), { 'big.test.js': 30 }]) {
+    const result = verifyPair(table, undefined, { changedFiles: ['tests/big.test.js'] });
+    assertRejected(result);
+    assert.strictEqual(result.errors[0], 'big.test.js took 100.0 s, over the 90 s limit for one test file, and the file is part of the change; split the file or make its cases cheaper.');
+  }
+});
+
+test('a line break in a file name does not start a new line on standard error', () => {
+  const name = 'a\n::error::y.test.js';
+  const { exitCode, stderr } = runCommand(
+    [{ files: { [name]: 100000, 'peer.test.js': 35000 } }],
+    { [name]: 30, 'peer.test.js': 35 },
+    { changed: [`tests/${name}`] },
+  );
+  assert.strictEqual(exitCode, 1);
+  const lines = stderr.split(/[\r\n]+/).filter(Boolean);
+  assert.strictEqual(lines.length, 1, stderr);
+  assert.ok(lines[0].startsWith('FAIL: a ::error::y.test.js took 100.0 s'), lines[0]);
+});
+
+fixtureTest('a plan whose diff was not available stops the pull request mode', ({ root, directory }) => {
+  const planPath = writePlan(root, []);
+  fs.writeFileSync(planPath, JSON.stringify({ ...JSON.parse(fs.readFileSync(planPath, 'utf8')), diffError: 'git diff failed' }));
+  assert.throws(() => runMainSummary({ root, directory, planPath }), /no list of changed files because the diff was not available.*rerun all jobs/);
+});
 
 test('a file over 90 s fails when its peers ran just under 1.75 times their usual time', () => {
   const result = verifyPair(pairTable(20.01));

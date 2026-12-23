@@ -81,4 +81,15 @@ function installCodexSync(env) {
   assert.strictEqual(result.exitCode, 0, JSON.stringify(result.diagnostics));
 }
 
-module.exports = { ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync };
+function writeFile(file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+}
+
+function syncRow(report) {
+  const row = report.rows.find((item) => item.surface === 'codex-sync');
+  assert.ok(row, JSON.stringify(report.rows));
+  return row;
+}
+
+module.exports = { ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync, writeFile, syncRow };

@@ -24,7 +24,7 @@
   "dhpk-install-status-claude-duplicate-remediation.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "dhpk-install-status-legacy-links.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "dhpk-install-status.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
-  "dhpk-install-update-all.test.js": "Issues #2403/#2404: measured 32.9 s locally (16.1 s before these tests); remove when the file drops under 10 s",
+  "dhpk-install-update-all.test.js": "Issue #2442: project sync and AGY cases, 12 s after the split; remove when the file drops under 10 s",
   "dispatch-telemetry-report.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "gen-agents-skills.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "harness-facade-cli.test.js": "Issue #2141: measured 11.4 s on CI run 50196970442 (10.6 s on 50196755264); remove when the file drops under 10 s",

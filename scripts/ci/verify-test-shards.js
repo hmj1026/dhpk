@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { findTests } = require('../../tests/run-all');
+const { validateCiPlan } = require('../lib/ci-plan');
 const { validateAssertionSummary } = require('../lib/assertion-evidence');
 const { durationProblems, peerSlowRatio } = require('../lib/test-schedule');
 
@@ -210,8 +211,10 @@ function validateShardReport(report, shardIndex, options) {
 
 // A file over the cap fails unless the other files of its shard ran at least
 // SLOW_SHARD_RATIO times slower than the duration table says: then the runner was
-// slow, not the file, and the finding is a warning.
-function fileDurationFindings(files, root) {
+// slow, not the file, and the finding is a warning. A file that the pull request
+// changes gets no such excuse. `changedFiles` holds repository-relative paths.
+function fileDurationFindings(files, root, changedFiles) {
+  const changed = new Set(changedFiles);
   const failures = [];
   const warnings = [];
   files
@@ -220,7 +223,13 @@ function fileDurationFindings(files, root) {
       const took = `${entry.file} took ${(entry.durationMs / 1000).toFixed(1)} s, over the ${FILE_DURATION_CAP_MS / 1000} s limit for one test file`;
       const peers = files.filter((peer) => peer.shardIndex === entry.shardIndex && peer.file !== entry.file);
       const ratio = peerSlowRatio(peers, { root });
-      if (ratio !== null && ratio >= SLOW_SHARD_RATIO) {
+      const slowShard = ratio !== null && ratio >= SLOW_SHARD_RATIO;
+      if (changed.has(`tests/${entry.file}`)) {
+        const advice = slowShard
+          ? `shard ${entry.shardIndex} was slow (its other files took ${ratio.toFixed(1)} times their usual time), so rerun all jobs if the file is usually far below the limit, and split it otherwise.`
+          : 'split the file or make its cases cheaper.';
+        failures.push(`${took}, and the file is part of the change; ${advice}`);
+      } else if (slowShard) {
         warnings.push(`${took}, but shard ${entry.shardIndex} was slow: its other files took ${ratio.toFixed(1)} times their usual time.`);
       } else {
         failures.push(`${took}; split the file or make its cases cheaper.`);
@@ -235,6 +244,7 @@ function shardDurationWarnings(shards) {
     .map((shard) => `shard ${shard.shardIndex} took ${(shard.durationMs / 1000).toFixed(1)} s, over the ${SHARD_DURATION_WARNING_MS / 1000} s shard budget; move files to a lighter shard or split the slowest files.`);
 }
 
+/** @param {Record<string, any>} [input] */
 function verifyShardReports(input = {}) {
   const errors = [];
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -253,6 +263,7 @@ function verifyShardReports(input = {}) {
     skipHeadroom = false,
     treeSha,
     release = false,
+    changedFiles = [],
   } = input;
   if (typeof root !== 'string' || root.length === 0) errors.push('repository root is required.');
   if (typeof directory !== 'string' || directory.length === 0) errors.push('artifact directory is required.');
@@ -263,6 +274,7 @@ function verifyShardReports(input = {}) {
   if (release ? headSha != null : (typeof headSha !== 'string' || headSha.length === 0)) {
     errors.push(release ? 'release mode takes no pull request head commit.' : 'pull request head commit is required.');
   }
+  if (!Array.isArray(changedFiles)) errors.push('changed file list must be an array.');
   if (errors.length > 0) return failureResult(errors);
 
   try {
@@ -344,13 +356,14 @@ function verifyShardReports(input = {}) {
       .filter((file) => fileCounts[file] > 1)
       .forEach((file) => errors.push(`test file appears in multiple shard reports: ${file}.`));
 
-    const fileFindings = skipHeadroom ? { failures: [], warnings: [] } : fileDurationFindings(allFiles, resolvedRoot);
+    const fileFindings = skipHeadroom ? { failures: [], warnings: [] } : fileDurationFindings(allFiles, resolvedRoot, changedFiles);
     const shardWarnings = skipHeadroom ? [] : shardDurationWarnings(shardDurations.map((durationMs, shardIndex) => ({ durationMs, shardIndex })));
     // A slow runner must not block a tag, so a release reports the file limit as a warning and keeps going.
     if (!release) errors.push(...fileFindings.failures);
-    const headroom = { warnings: [...(release ? fileFindings.failures : []), ...fileFindings.warnings, ...shardWarnings] };
+    const fileWarnings = [...(release ? fileFindings.failures : []), ...fileFindings.warnings];
+    const headroom = { warnings: [...fileWarnings, ...shardWarnings] };
 
-    if (errors.length > 0) return failureResult(errors);
+    if (errors.length > 0) return { ...failureResult(errors), fileWarnings };
     const assertions = sumAssertionRecords(allFiles);
     return {
       ok: true,
@@ -358,6 +371,7 @@ function verifyShardReports(input = {}) {
       durationMs: Math.max(...shardDurations),
       shardDurations: shardDurations.slice(),
       headroomWarnings: headroom.warnings,
+      fileWarnings,
       measured: allFiles.filter((entry) => entry.durationMs !== null).map(({ file, durationMs }) => ({ file, durationMs })),
       files: allFiles.length,
       assertions,
@@ -369,7 +383,7 @@ function verifyShardReports(input = {}) {
 
 function parseArgs(argv = process.argv.slice(2)) {
   const options = {};
-  const names = new Set(['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--head-sha', '--tree', '--summary']);
+  const names = new Set(['--directory', '--count', '--run-id', '--run-attempt', '--checkout-sha', '--head-sha', '--tree', '--summary', '--plan']);
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index];
     if (name !== '--release' && !names.has(name)) throw new Error(`unknown option: ${name}`);
@@ -392,6 +406,7 @@ function parseArgs(argv = process.argv.slice(2)) {
   if (Boolean(options['--release']) === Boolean(options['--head-sha'])) {
     throw new Error('exactly one of --head-sha and --release is required');
   }
+  if (options['--release'] && options['--plan']) throw new Error('--plan cannot be used with --release');
   if (!/^\d+$/.test(options['--count']) || Number(options['--count']) < 1) {
     throw new Error('--count must be a positive integer');
   }
@@ -406,6 +421,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     treeSha: options['--tree'],
     release: options['--release'] === true,
     summary: options['--summary'] || null,
+    plan: options['--plan'] || null,
   };
 }
 
@@ -435,17 +451,47 @@ function formatSummary(result) {
   return `${lines.join('\n')}\n`;
 }
 
+function readChangedFiles(planPath) {
+  if (!planPath) throw new Error('--plan is required with --head-sha');
+  let plan;
+  try {
+    plan = JSON.parse(fs.readFileSync(planPath, 'utf8'));
+  } catch (error) {
+    throw new Error(`CI plan ${planPath} cannot be read: ${error.message}`);
+  }
+  const { errors } = validateCiPlan(plan);
+  if (errors.length === 0 && plan.files.some((file) => typeof file !== 'string')) errors.push('plan file list has an entry that is not a name');
+  if (errors.length > 0) throw new Error(`CI plan ${planPath} is not usable: ${errors.join('; ')}`);
+  // The plan job writes an empty list when `git diff` failed; that list means unknown, not "no change".
+  if (plan.diffError !== undefined) {
+    throw new Error(`CI plan ${planPath} has no list of changed files because the diff was not available; rerun all jobs.`);
+  }
+  return plan.files;
+}
+
+// A file name in a message must not start a line of its own, where GitHub would read a command.
+function failLine(message) {
+  return `FAIL: ${message.replace(/[\r\n]+/g, ' ')}\n`;
+}
+
+// GitHub ends a workflow command at a line break, so a file name must not carry one through.
+function warningAnnotation(message) {
+  return `::warning::${message.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}\n`;
+}
+
 function main(argv = process.argv.slice(2)) {
   const options = parseArgs(argv);
-  const result = verifyShardReports({ ...options, root: process.cwd() });
+  const changedFiles = options.release ? [] : readChangedFiles(options.plan);
+  const result = verifyShardReports({ ...options, root: process.cwd(), changedFiles });
+  (result.fileWarnings || []).forEach((warning) => process.stdout.write(warningAnnotation(warning)));
   if (!result.ok) {
-    result.errors.forEach((error) => process.stderr.write(`FAIL: ${error}\n`));
+    result.errors.forEach((error) => process.stderr.write(failLine(error)));
     return 1;
   }
   const problems = durationProblems(result.measured, { root: process.cwd() });
   const failures = options.release ? [] : problems.filter((problem) => problem.kind !== 'drift');
   if (failures.length > 0) {
-    failures.forEach((problem) => process.stderr.write(`FAIL: ${problem.message}\n`));
+    failures.forEach((problem) => process.stderr.write(failLine(problem.message)));
     return 1;
   }
   result.headroomWarnings = [...result.headroomWarnings, ...problems.map((problem) => problem.message)];
