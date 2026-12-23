@@ -470,6 +470,7 @@
   "validate-agents-behavior.test.js": 10.4,
   "validate-directory-plugin.test.js": 0.8,
   "validate-distribution.test.js": 0.1,
+  "validate-bilingual-docs.test.js": 0.5,
   "validate-doc-routing.test.js": 0.5,
   "validate-frontmatter-yaml.test.js": 0.1,
   "validate-harness.test.js": 1,
