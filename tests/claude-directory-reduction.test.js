@@ -186,7 +186,10 @@ function sampleFullPluginMap() {
 test('reviewed omission lists and allowlists match the specification', () => {
   assert.strictEqual(DIRECTORY_PLUGIN_NAME, 'dhpk-lite');
   assert.strictEqual(SKILL_NEXT_MAP_PATH, 'skill-next-map.json');
-  assert.strictEqual(reduction.OMITTED_SKILLS, undefined);
+  assert.deepStrictEqual(reduction.OMITTED_SKILLS, ['dhpk-setup']);
+  const input = sampleFullPluginMap();
+  input.set('skills/dhpk-setup/SKILL.md', entry('---\nname: dhpk-setup\ndescription: Codex\n---\n# Setup\n'));
+  assert.ok(![...reduceToDirectoryPlugin(input, { version: VERSION }).keys()].some((key) => key.startsWith('skills/dhpk-setup/')));
   assert.strictEqual(DIRECTORY_SKILL_NAMES.length, 20);
   assert.deepStrictEqual([...OMITTED_AGENTS].sort(), [
     'agy-worker',

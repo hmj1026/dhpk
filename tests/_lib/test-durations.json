@@ -154,6 +154,7 @@
   "dhpk-project-srt.test.js": 1.5,
   "dhpk-project-write.test.js": 0.9,
   "dhpk-run.test.js": 2.7,
+  "dhpk-setup-codex-agents.test.js": 3.9,
   "directory-plugin-runtime.test.js": 0.1,
   "dirty-tree-precondition.test.js": 3.5,
   "discover-models.test.js": 0.1,

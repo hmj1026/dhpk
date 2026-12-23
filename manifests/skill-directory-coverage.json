@@ -1204,6 +1204,55 @@
         }
       ],
       "host_capabilities": []
+    },
+    "dhpk-setup": {
+      "entry": "SKILL.md",
+      "references": [
+        "agents/openai.yaml",
+        "data/codex-agents.json"
+      ],
+      "executable_entries": [
+        {
+          "path": "scripts/codex-agents.js",
+          "fixture_ids": [
+            "dhpk-setup-codex-agents-lifecycle"
+          ]
+        }
+      ],
+      "host_capabilities": [],
+      "api_entries": [],
+      "internal_helpers": [
+        {
+          "path": "scripts/lib/actions.js",
+          "required_by": [
+            "scripts/codex-agents.js"
+          ]
+        },
+        {
+          "path": "scripts/lib/files.js",
+          "required_by": [
+            "scripts/codex-agents.js"
+          ]
+        },
+        {
+          "path": "scripts/lib/payload.js",
+          "required_by": [
+            "scripts/codex-agents.js"
+          ]
+        },
+        {
+          "path": "scripts/lib/receipt.js",
+          "required_by": [
+            "scripts/codex-agents.js"
+          ]
+        },
+        {
+          "path": "scripts/lib/refusal.js",
+          "required_by": [
+            "scripts/codex-agents.js"
+          ]
+        }
+      ]
     }
   }
 }

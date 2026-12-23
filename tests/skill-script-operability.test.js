@@ -155,6 +155,12 @@ const CLASSIFICATION = Object.freeze({
   'deploy-list/scripts/check-golden.sh': { kind: 'cli', remainingEntry: true },
   'deploy-list/scripts/deploy-list.sh': { kind: 'cli', remainingEntry: true },
   'failure-diagnose/scripts/find-polluter.sh': { kind: 'cli', remainingEntry: true },
+  'dhpk-setup/scripts/codex-agents.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
+  'dhpk-setup/scripts/lib/actions.js': { kind: 'module', reason: 'library under scripts/lib/' },
+  'dhpk-setup/scripts/lib/files.js': { kind: 'module', reason: 'library under scripts/lib/' },
+  'dhpk-setup/scripts/lib/payload.js': { kind: 'module', reason: 'library under scripts/lib/' },
+  'dhpk-setup/scripts/lib/receipt.js': { kind: 'module', reason: 'library under scripts/lib/' },
+  'dhpk-setup/scripts/lib/refusal.js': { kind: 'module', reason: 'library under scripts/lib/' },
   'feature-verify/scripts/api-exec.sh': { kind: 'cli', remainingEntry: true },
   'feature-verify/scripts/health-probe.sh': { kind: 'cli', remainingEntry: true },
   // audit.js has no --help; empty isolated project is not a git repo (exit 2).

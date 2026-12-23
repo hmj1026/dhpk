@@ -1,6 +1,6 @@
 {
   "schema": "dhpk.claude-marketplace-catalog.v1",
-  "selectionDigest": "8f1ed9ae9d73ea2658179250c4b1eaeaab539061d32b0e2870558bb04033bdd0",
+  "selectionDigest": "2ba0ee4dbb636632801bc97c2fd3fe2d1f1293c7919693238918e78d0c20c280",
   "publicEntryIds": [
     "flow-guide",
     "code-trace",
@@ -23,6 +23,7 @@
   "hostOnlyIds": [
     "library-author",
     "harness-setup",
+    "dhpk-setup",
     "opsx-apply-resume"
   ],
   "files": [
@@ -569,6 +570,86 @@
       "destination": "skills/create-pr/references/workflow.md",
       "kind": "entry",
       "sha256": "f879a4180b7ecae1a3d5b81af836233dab6bf43d5b911727e8505cba9c2a73d4"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/SKILL.md",
+      "destination": "skills/dhpk-setup/SKILL.md",
+      "kind": "entry",
+      "sha256": "a72960691ca243aebbe011eb27b86bf39a132e0a173f14dcae8d959682b5ec23"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/agents/openai.yaml",
+      "destination": "skills/dhpk-setup/agents/openai.yaml",
+      "kind": "entry",
+      "sha256": "4da781c296361d36a3f37974731e4c074c8a8630ba800e2db6ac010611b14a67"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/data/codex-agents.json",
+      "destination": "skills/dhpk-setup/data/codex-agents.json",
+      "kind": "entry",
+      "sha256": "14f0dc3961202c7865bee93ae71a261d88beafc496abc9f0e16bde8bf8b0a998"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/distribution.yaml",
+      "destination": "skills/dhpk-setup/distribution.yaml",
+      "kind": "entry",
+      "sha256": "6648867e429704d64982dc29b752f5619d32e8add781bb6be133b1dc5b6a274e"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/scripts/codex-agents.js",
+      "destination": "skills/dhpk-setup/scripts/codex-agents.js",
+      "kind": "entry",
+      "sha256": "e153ac038a1ebda6b50422213c2d4e5e5247f7687a6e684ea8653c4bcd299048"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/scripts/lib/actions.js",
+      "destination": "skills/dhpk-setup/scripts/lib/actions.js",
+      "kind": "entry",
+      "sha256": "5b6b04225b4738187aee9102ff6890aae8a8d951969635cc3ff12ff02e910758"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/scripts/lib/files.js",
+      "destination": "skills/dhpk-setup/scripts/lib/files.js",
+      "kind": "entry",
+      "sha256": "7a1a6137a2623a035b73714d24afd1b89c0cfefbd71427950808d1bc79f717c5"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/scripts/lib/payload.js",
+      "destination": "skills/dhpk-setup/scripts/lib/payload.js",
+      "kind": "entry",
+      "sha256": "bc54c84d2006ad5da1a42fb4980da8e43a9a0f3b0f26f1ca6505a8c8ccebcb5e"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/scripts/lib/receipt.js",
+      "destination": "skills/dhpk-setup/scripts/lib/receipt.js",
+      "kind": "entry",
+      "sha256": "307c6a8d4115b8d168641aaf99cd5268b0bb8cbb6c3cc2fe5f9a22abdbd15e6f"
+    },
+    {
+      "skillId": "dhpk-setup",
+      "ownerId": "dhpk-setup",
+      "sourcePath": "skills/dhpk-setup/scripts/lib/refusal.js",
+      "destination": "skills/dhpk-setup/scripts/lib/refusal.js",
+      "kind": "entry",
+      "sha256": "1c958a775c40ec5e3c6474cce4522f9db6c40372270665b4e9c6a96528b16f97"
     },
     {
       "skillId": "diff-review",
@@ -1872,7 +1953,7 @@
       "sourcePath": "skills/flow-guide/references/codex-usage-catalog.json",
       "destination": "skills/flow-guide/references/codex-usage-catalog.json",
       "kind": "entry",
-      "sha256": "7b4943ff07e779daa6241c4904fa81d5c0ead4e6f08894e4261862e378ead710"
+      "sha256": "44c39075edd993083e9ec42753cce7d01d911ac71352c8ae9b8e85986183043a"
     },
     {
       "skillId": "flow-guide",
