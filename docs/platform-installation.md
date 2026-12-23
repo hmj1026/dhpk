@@ -348,8 +348,8 @@ dhpk and whose version differs from the target. It then runs
 `status --strict`. Other plugins and unknown directories stay untouched. A
 cache directory whose manifest does not identify dhpk is kept and reported.
 A cache path that is a symlink, or that resolves outside the host cache
-root, is refused. With nothing to change, `claude` and `agy-plugin` report
-`CURRENT`. Other surfaces with no install or cache report `ABSENT`.
+root, is refused. Any surface with no install and no cache reports `ABSENT`.
+An installed `claude` or `agy-plugin` with nothing to change reports `CURRENT`.
 The Claude plugin cache is shared by all projects. A version that
 another installation still uses is kept and listed under `kept`. If the Claude
 plugin registry is invalid, no Claude cache is removed. If reinstall fails

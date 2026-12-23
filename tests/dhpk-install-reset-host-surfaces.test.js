@@ -68,14 +68,24 @@ test('Claude cleans an orphan cache without installing the plugin', () => {
   assert.strictEqual(fs.existsSync(cache), false);
 });
 
-test('an invalid registry prevents Claude probes and cleanup', () => {
+test('an invalid registry prevents Claude writes and cleanup', () => {
   const { env, registry, cache, calls } = claudeFixture();
   for (const document of ['{broken', '{"plugins":"x"}']) {
     writeFile(registry, document);
-    const row = runLifecycle(env, ['claude', 'update', '--reset', '--scope', 'user', '--yes']).rows[0];
-    assert.strictEqual(calls(), '');
-    assert.strictEqual(row.reasonCode, 'INVALID_CLAUDE_REGISTRY');
+    runLifecycle(env, ['claude', 'update', '--reset', '--scope', 'user', '--yes']);
+    assert.doesNotMatch(calls(), /plugin (update|marketplace|install|uninstall)/);
     assert.ok(fs.existsSync(cache));
+  }
+});
+
+test('Claude and AGY stay absent without an install or cache', () => {
+  const { env, cache } = claudeFixture();
+  fs.rmSync(cache, { recursive: true });
+  for (const surface of ['claude', 'agy-plugin']) {
+    for (const mode of ['--dry-run', '--yes']) {
+      const row = runLifecycle(env, [surface, 'update', '--reset', '--scope', 'user', mode]).rows[0];
+      assert.strictEqual(row.result, 'ABSENT', surface + mode);
+    }
   }
 });
 
@@ -83,6 +93,8 @@ test('Claude keeps a newer user version and reports a missing CLI without cleanu
   const { env, registry, cache } = claudeFixture();
   writeJson(registry, { version: 2, plugins: { 'dhpk@dhpk': [{ scope: 'user', version: '0.0.1', installPath: cache }] } });
   const args = ['claude', 'update', '--reset', '--scope', 'user', '--yes'];
+  const preview = runLifecycle(env, [...args, '--dry-run'], { sourceVersion: '0.0.0' }).rows[0];
+  assert.deepStrictEqual(preview.wouldRemove, []);
   const current = runLifecycle(env, args, { sourceVersion: '0.0.0' }).rows[0];
   assert.strictEqual(current.result, 'CURRENT');
   const missing = runLifecycle({ ...env, path: NODE_BASH_ONLY_PATH }, args).rows[0];

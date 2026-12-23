@@ -2205,11 +2205,11 @@ function classifyResetCacheEntry({ resolvedRoot, entryPath, targetVersion }) {
 }
 
 // Keeps a removable Claude cache version that another installation still uses.
-// The reset replaces only the user-scope dhpk@dhpk record, so it does not count.
-function claudeCacheUseGuard(home) {
+// Only a preview can discount the user record that the update will replace.
+function claudeCacheUseGuard(home, replaceClaudeUserRecord) {
   const registry = readBoundedJson(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), MAX_READ_BYTES);
   const inUse = claudeRegistryCacheVersions(registry.data,
-    (pkg, record) => pkg === 'dhpk' && (record.scope || 'user') === 'user');
+    (pkg, record) => replaceClaudeUserRecord && pkg === 'dhpk' && (record.scope || 'user') === 'user');
   const unreadable = registry.present && !isObject(registry.data?.plugins);
   return (pkg, entry) => {
     if (entry.action !== 'remove') return entry;
@@ -2219,7 +2219,7 @@ function claudeCacheUseGuard(home) {
   };
 }
 
-function listSurfaceResetCaches({ home, surface, targetVersion }) {
+function listSurfaceResetCaches({ home, surface, targetVersion, replaceClaudeUserRecord = false }) {
   const cacheRoot = hostCacheRoot(home, surface);
   const packages = RESET_CACHE_PACKAGES[surface];
   const hostOwned = surface === 'cursor';
@@ -2242,7 +2242,7 @@ function listSurfaceResetCaches({ home, surface, targetVersion }) {
     resolvedRoot = null;
   }
   const entries = [];
-  const guard = surface === 'claude' ? claudeCacheUseGuard(home) : (_pkg, entry) => entry;
+  const guard = surface === 'claude' ? claudeCacheUseGuard(home, replaceClaudeUserRecord) : (_pkg, entry) => entry;
   for (const pkg of packages) {
     const pkgRoot = path.join(cacheRoot, 'dhpk', pkg);
     const pkgStat = lstatOrNull(pkgRoot);
