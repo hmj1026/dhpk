@@ -1,7 +1,7 @@
 'use strict';
 
-// Refusal reasons and recovery of one project sync surface. Each surface has its
-// own test file to stay under the CI limit.
+// Refusal reasons, recovery and unowned files of one project sync surface. Each
+// surface has its own test files to stay under the CI limit.
 
 const fs = require('node:fs');
 const path = require('node:path');
