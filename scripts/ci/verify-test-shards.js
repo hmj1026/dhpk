@@ -244,6 +244,7 @@ function shardDurationWarnings(shards) {
     .map((shard) => `shard ${shard.shardIndex} took ${(shard.durationMs / 1000).toFixed(1)} s, over the ${SHARD_DURATION_WARNING_MS / 1000} s shard budget; move files to a lighter shard or split the slowest files.`);
 }
 
+/** @param {Record<string, any>} [input] */
 function verifyShardReports(input = {}) {
   const errors = [];
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
