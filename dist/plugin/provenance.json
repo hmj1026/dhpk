@@ -968,7 +968,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/run-skill.sh",
-      "sha256": "567fcd6ae59844dd026a04308e6e97f76590855ddd2029d43f911617504a80a2"
+      "sha256": "0dee46d44d628a3985e0c32a371309eaaed7b93f678c42b748a86c09f422c7d2"
     },
     {
       "path": "com.anthropic.claude-code/scripts/statusline/statusline.sh",

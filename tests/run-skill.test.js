@@ -54,6 +54,40 @@ test('the Claude marketplace wrapper accepts its packaged inventory before looki
   assert.doesNotMatch(result.stderr, /distribution inventory/);
 });
 
+test('the Claude marketplace plugin wrapper runs a script from the skills directory beside its root', () => {
+  const wrapper = path.join(ROOT, 'dist/plugin/com.anthropic.claude-code/scripts/run-skill.sh');
+  const result = spawnSync('bash', [wrapper, 'flow-drive', 'plan-tickets.js', '--help'], { encoding: 'utf8', timeout: 10000 });
+  assert.doesNotMatch(result.stderr, /canonical skills root is unavailable/);
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^Usage: plan-tickets\.js/);
+});
+
+test('a skills directory above a root with another name is never used', () => {
+  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-run-skill-parent-skills-')));
+  try {
+    const root = path.join(scratch, 'other-root');
+    fs.cpSync(path.join(ROOT, 'scripts'), path.join(root, 'scripts'), { recursive: true, dereference: true });
+    fs.mkdirSync(path.join(root, 'manifests'), { recursive: true });
+    fs.copyFileSync(
+      path.join(ROOT, 'manifests', 'distribution-inventory.json'),
+      path.join(root, 'manifests', 'distribution-inventory.json'),
+    );
+    const helperPath = path.join(scratch, 'skills', 'repo-intake', 'scripts', 'helper.js');
+    fs.mkdirSync(path.dirname(helperPath), { recursive: true });
+    fs.writeFileSync(helperPath, 'process.stdout.write("parent-helper-executed\\n");\n');
+    const res = spawnSync('bash', [path.join(root, 'scripts', 'run-skill.sh'), 'repo-intake', 'helper.js'], {
+      cwd: scratch,
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    assert.strictEqual(res.status, 2, res.stderr);
+    assert.match(res.stderr, /canonical skills root is unavailable/i);
+    assert.strictEqual(res.stdout, '');
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
 test('bash -n syntax check passes', () => {
   const res = spawnSync('bash', ['-n', SCRIPT], { encoding: 'utf8' });
   assert.strictEqual(res.status, 0, res.stderr);

@@ -7,7 +7,8 @@
 #
 # Resolves to <repo>/skills/<skill-name>/scripts/<script-file> relative to this
 # wrapper's own location (works regardless of CWD), then executes it with the
-# matching interpreter. Documented invocation for skills that ship a helper
+# matching interpreter. In the marketplace plugin, where the wrapper's root is
+# com.anthropic.claude-code, the skills directory is beside that root. Documented invocation for skills that ship a helper
 # script (`skill-scope`, `change-verdict`, `project-audit`, `flow-guide`,
 # and `repo-intake`).
 #
@@ -81,11 +82,15 @@ fi
 
 # Both paths are required to exist before canonicalization, so use the
 # portable BSD/GNU realpath form rather than GNU-only -e/-- options.
-if [ ! -d "$ROOT/skills" ]; then
+skills_dir="$ROOT/skills"
+if [ "$(basename "$ROOT")" = "com.anthropic.claude-code" ]; then
+  skills_dir="$ROOT/../skills"
+fi
+if [ ! -d "$skills_dir" ]; then
   echo "run-skill: canonical skills root is unavailable; refusing to execute" >&2
   exit 2
 fi
-skills_root="$(realpath "$ROOT/skills" 2>/dev/null)" || {
+skills_root="$(realpath "$skills_dir" 2>/dev/null)" || {
   echo "run-skill: canonical skills root is unavailable; refusing to execute" >&2
   exit 2
 }
