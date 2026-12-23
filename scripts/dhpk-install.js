@@ -101,6 +101,35 @@ function formatResult(request, result) {
   }
 }
 
+// A failure after argument parsing is not a usage error: exit 2 with a report.
+function reportRuntimeFailure(request, error) {
+  const { createLifecycleResult } = require('./lib/dhpk-install-lifecycle');
+  const { manualRemediation } = require('./lib/plan-boundary-envelope');
+  const code = error.code || 'UNEXPECTED_FAILURE';
+  process.stderr.write(`dhpk-install: ${error.message}\n`);
+  if (request.json) {
+    // A named input: the inferred parameter type of createLifecycleResult omits lifecycleVerdict.
+    const blocked = {
+      lifecycleVerdict: 'BLOCKED', request,
+      diagnostics: [{ code, message: error.message }],
+      remediation: manualRemediation(error.path
+        ? `Inspect ${error.path}, fix the reported error and run the command again.`
+        : 'Fix the reported error and run the command again.'),
+    };
+    formatResult(request, { ...createLifecycleResult(blocked), ok: false, verdict: 'BLOCKED', reasonCodes: [code] });
+  } else {
+    process.stdout.write(`BLOCKED: ${request.surface || 'dhpk-install'} ${request.action} (${code})\n`);
+  }
+  if (request.action !== 'status') {
+    appendInstallHistory({
+      surface: request.surface || 'dhpk-install', action: request.action, scope: request.scope,
+      projectRoot: request.projectRoot ? path.resolve(request.projectRoot) : null,
+      sourceVersion, exitCode: 2, verdict: 'BLOCKED', reasonCodes: [code],
+    });
+  }
+  return 2;
+}
+
 function main(argv) {
   let request;
   try {
@@ -138,6 +167,7 @@ function main(argv) {
     }
     return exitCode;
   } catch (error) {
+    if (request && !request.help) return reportRuntimeFailure(request, error);
     process.stderr.write(`dhpk-install: ${error.message}\n`);
     const recover = argv.includes('--recover');
     appendInstallHistory({
