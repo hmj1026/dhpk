@@ -52,6 +52,49 @@ const STATES = {
   noAlgorithm: (project, surface) => editReceipt(project, surface, { fingerprint_algorithm: undefined }),
 };
 
+// States that only the read commands are checked against.
+const READ_ONLY_STATES = {
+  staleLock: (project) => fs.writeFileSync(path.join(project, '.agents', '.dhpk-install.lock'), '{"pid":99999999}\n'),
+  removedAgents: (project) => fs.rmSync(path.join(project, '.agents'), { recursive: true, force: true }),
+};
+
+// The verdict and exit status that `plan` owes for the outcome of `update --dry-run`.
+function planForDryRun(dry) {
+  if (dry.exitCode === 2) return ['BLOCKED', 2];
+  return dry.reasonCodes.includes('RECONCILIATION_PENDING') ? ['CHANGES_PENDING', 1] : ['READY', 0];
+}
+
+// plan against update --dry-run, and status against update --migrate --dry-run,
+// each with the options the fixture recorded.
+function readCommandMismatches(env, surface, state) {
+  const recorded = ['--skill', SKILL_FOR[surface]];
+  const dry = runLifecycle(env, [surface, 'update', ...recorded, '--dry-run']);
+  const migrate = runLifecycle(env, [surface, 'update', ...recorded, '--migrate', '--dry-run']);
+  const plan = runLifecycle(env, [surface, 'plan', ...recorded]);
+  const status = runLifecycle(env, [surface, 'status']);
+  const found = [];
+  const report = (text) => found.push(`${surface} | ${state} | ${text}`);
+  const expected = planForDryRun(dry);
+  if (plan.verdict !== expected[0] || plan.exitCode !== expected[1]) {
+    report(`plan=${plan.verdict}/${plan.exitCode} dry=${expected.join('/')}`);
+  }
+  if (plan.verdict === 'BLOCKED' && plan.exitCode !== 2) report(`plan is BLOCKED with exit ${plan.exitCode}`);
+  const blocked = status.summary.verdict === 'BLOCKED';
+  if (blocked !== (migrate.exitCode === 2)) report(`status=${status.summary.verdict} migrate exit=${migrate.exitCode}`);
+  if (dry.exitCode === 2 && plan.reasonCodes[0] !== dry.reasonCodes[0]) {
+    report(`first code plan=${plan.reasonCodes[0]} dry=${dry.reasonCodes[0]}`);
+  }
+  if (migrate.exitCode === 2 && status.reasonCodes[0] !== migrate.reasonCodes[0]) {
+    report(`first code status=${status.reasonCodes[0]} migrate=${migrate.reasonCodes[0]}`);
+  }
+  // A locally edited managed file is named the same way by all three.
+  if (state === 'editedEntry') {
+    const codes = [dry.reasonCodes[0], plan.reasonCodes[0], status.reasonCodes[0]];
+    if (codes.some((code) => code !== 'UNOWNED_COLLISION')) report(`codes dry,plan,status=${codes}`);
+  }
+  return found;
+}
+
 const CODEX_ACTIONS = {
   install: (surface) => [surface, 'install'],
   'install+skill': (surface) => [surface, 'install', '--skill', SKILL_FOR[surface]],
@@ -196,6 +239,32 @@ function runMatrixShard(surface, shardIndex, shardTotal) {
   assert.deepStrictEqual(mismatches, []);
 }
 
+function runReadCommandStates(surface, shardIndex, shardTotal) {
+  const states = Object.entries({ ...STATES, ...READ_ONLY_STATES })
+    .filter((_, index) => index % shardTotal === shardIndex);
+  const baseFixture = createBaseFixture(surface);
+  const mismatches = [];
+  try {
+    for (const [state, change] of states) {
+      const env = setup(`r-${surface}-${state}`);
+      try {
+        if (change) {
+          fs.cpSync(baseFixture.project, env.project, {
+            recursive: true, verbatimSymlinks: true, preserveTimestamps: true,
+          });
+          change(env.project, surface);
+        }
+        mismatches.push(...readCommandMismatches(env, surface, state));
+      } finally {
+        fs.rmSync(env.root, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    fs.rmSync(baseFixture.root, { recursive: true, force: true });
+  }
+  assert.deepStrictEqual(mismatches, []);
+}
+
 function runChildShard(entryFile, shardIndex, shardTotal) {
   const childTmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), `dhpk-parity-s${shardIndex}-`));
   return new Promise((resolve, reject) => {
@@ -227,13 +296,13 @@ function registerParityMatrix(surface, entryFile) {
   if (process.env.DHPK_PARITY_SHARD) {
     const [shardIndex, shardTotal] = process.env.DHPK_PARITY_SHARD.split('/').map(Number);
     test(`parity shard ${shardIndex}/${shardTotal}`, () => runMatrixShard(surface, shardIndex, shardTotal));
+    test('status and plan agree with update --dry-run', () => runReadCommandStates(surface, shardIndex, shardTotal));
     return false;
   }
   test('dry-run matches the real run across states and actions without mutating state', async () => {
     const shards = Math.min(4, Math.max(2, os.availableParallelism ? os.availableParallelism() : 2));
     await Promise.all(Array.from({ length: shards }, (_, index) => runChildShard(entryFile, index, shards)));
-  });
-  return true;
+  });  return true;
 }
 
 module.exports = { editReceipt, withTempRoot, registerParityMatrix };

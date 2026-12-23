@@ -4,8 +4,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { readBoundedJson } = require('../bounded-filesystem');
 const { TREE_FINGERPRINT_ALGORITHM } = require('../content-fingerprint');
-const planBoundary = require('../plan-boundary-envelope');
-const { projectSyncCommand } = require('../project-sync-command');
 const { LEGACY_JOURNAL_RECOVERY_RELEASE } = require('../projection-journal');
 const { ValueError, isDict, isStr, pyRepr } = require('./python-compat');
 
@@ -17,62 +15,6 @@ const SHARED_PROJECTION_PHASES = Object.freeze(['requested', 'held', 'committing
 function nativeReceiptFingerprintIssue(record) {
   if (!isDict(record) || !Object.hasOwn(record, 'fingerprint_algorithm')) return 'MISSING_FINGERPRINT_ALGORITHM';
   return record.fingerprint_algorithm === TREE_FINGERPRINT_ALGORITHM ? null : 'UNSUPPORTED_FINGERPRINT_ALGORITHM';
-}
-
-function nativeReceiptBoundaryBlockers({ projectRoot, hostDir, profiles, surface, parsed, skillIds }) {
-  const relPath = `${hostDir}/.dhpk-installed.json`;
-  if (!parsed.present) return [];
-  if (!parsed.valid || !parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
-    return [planBoundary.blocker({
-      reasonCode: 'INVALID_RECEIPT',
-      message: `${relPath}: ${parsed.error || 'unreadable or unsafe receipt'}`,
-      affectedPaths: [relPath],
-      remediation: planBoundary.manualRemediation(`Inspect ${relPath}; this release cannot read it.`),
-    })];
-  }
-  const receipt = parsed.data;
-  const receiptVersion = typeof receipt.plugin_version === 'string' ? receipt.plugin_version : null;
-  const blockers = [];
-  const fingerprintIssue = nativeReceiptFingerprintIssue(receipt);
-  if (fingerprintIssue) {
-    const message = fingerprintIssue === 'MISSING_FINGERPRINT_ALGORITHM'
-      ? 'receipt is missing fingerprint_algorithm'
-      : `unsupported fingerprint_algorithm '${receipt.fingerprint_algorithm}'`;
-    blockers.push(planBoundary.blocker({
-      reasonCode: fingerprintIssue,
-      receiptVersion,
-      message: `${relPath}: ${message}`,
-      affectedPaths: [relPath],
-      remediation: planBoundary.versionBoundaryRemediation({
-        surface,
-        projectRoot,
-        mode: receipt.mode === 'copy' ? 'copy' : 'recorded',
-        skillIds,
-        uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-      }),
-    }));
-  }
-  const legacyProfiles = profiles && profiles.legacy_profiles ? profiles.legacy_profiles : {};
-  if (typeof receipt.profileId === 'string' && receipt.profileId !== 'common'
-    && Object.prototype.hasOwnProperty.call(legacyProfiles, receipt.profileId)) {
-    blockers.push(planBoundary.blocker({
-      reasonCode: 'LEGACY_PROFILE_UPDATE_UNSUPPORTED',
-      receiptVersion,
-      message: `${relPath}: receipt uses retired profile '${receipt.profileId}'`,
-      affectedPaths: [relPath],
-      remediation: planBoundary.retiredProfileRemediation({
-        uninstallCommand: `dhpk-install ${surface} uninstall --project-root ${planBoundary.shellWord(projectRoot)}`,
-        installCommand: projectSyncCommand({
-          surface,
-          action: 'install',
-          projectRoot,
-          mode: receipt.mode === 'copy' ? 'copy' : 'recorded',
-          skillIds,
-        }),
-      }),
-    }));
-  }
-  return blockers;
 }
 
 function hasSharedHostBinding(sharedReceipt, hostKind) {
@@ -228,9 +170,6 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
     installedVersion,
     mode: native?.mode || null,
     skillIds,
-    blockers: nativeReceiptBoundaryBlockers({
-      projectRoot, hostDir, profiles: resolvedProfiles, surface, parsed: nativeRead, skillIds,
-    }),
     receipt: nativeRead.present ? {
       path: receiptPath, valid: nativeRead.valid, profileId: native?.profileId || null,
     } : null,

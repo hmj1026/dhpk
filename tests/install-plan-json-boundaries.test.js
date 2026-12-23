@@ -188,6 +188,14 @@ function assertPrintedTransition(report, { surface, projectRoot, mode }) {
   return entry;
 }
 
+// dhpk-install names the code of the update run first and keeps the plan's code.
+function assertBlockedByRun(result, expected, runCode) {
+  const report = assertBlocked(result, { ...expected, reasonCode: runCode }, 'dhpk-install');
+  assert.strictEqual(report.reasonCodes[0], runCode, JSON.stringify(report.reasonCodes));
+  assert.ok(report.reasonCodes.includes(expected.reasonCode), JSON.stringify(report.reasonCodes));
+  return report;
+}
+
 // dhpk-install reports the installer's envelope at its own top level.
 function planThroughDhpkInstall(surface, project) {
   return runDhpkInstall([surface, 'plan', '--project-root', project, '--json'], project);
@@ -296,7 +304,7 @@ test('a superseded generatorVersion in the Shared Projection receipt blocks the 
         command: /uninstall/,
       };
       const hookReport = assertBlocked(runHook('codex-sync', project, PLAN, plugin), expected, 'codex hook');
-      const installReport = assertBlocked(planThroughDhpkInstall('codex-sync', project), expected, 'dhpk-install');
+      const installReport = assertBlockedByRun(planThroughDhpkInstall('codex-sync', project), expected, 'STALE_RECEIPT');
       assertPrintedTransition(hookReport, { surface: 'codex-sync', projectRoot: project, mode: 'copy' });
       assertPrintedTransition(installReport, { surface: 'codex-sync', projectRoot: project, mode: 'copy' });
       assert.strictEqual(snapshotTree(project), before);
@@ -353,7 +361,7 @@ test('a held v3 publisher journal blocks the plan with JSON naming its schema an
         command: /--recover/,
       };
       assertBlocked(runHook('codex-sync', project, PLAN, plugin), expected, 'codex hook');
-      assertBlocked(planThroughDhpkInstall('codex-sync', project), expected, 'dhpk-install');
+      assertBlockedByRun(planThroughDhpkInstall('codex-sync', project), expected, 'UNSAFE_TRANSACTION');
       assert.strictEqual(snapshotTree(project), before);
     });
   });

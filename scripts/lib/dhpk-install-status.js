@@ -1105,12 +1105,16 @@ function inspectProjectHostSyncSurface({
   env,
   discoveryReport,
   legacyVerify,
+  previewProjectSync,
 }) {
   const diagnostics = [];
   const effectivePaths = [];
   const {
-    plan: planReport, collisions, blockers: boundaryBlockers, project, skillIds,
-  } = inspectProjectSyncPlan({ host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env });
+    plan: planReport, collisions, blockers: boundaryBlockers, pending, project, skillIds,
+  } = inspectProjectSyncPlan({
+    host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env,
+    previewUpdate: (recorded) => previewProjectSync(surface, projectRoot, recorded),
+  });
   const { installed: projectInstalled, installedVersion } = project;
 
   if (!projectInstalled) {
@@ -1217,7 +1221,7 @@ function inspectProjectHostSyncSurface({
       message: `${surface} project receipt names unknown profile ${safeReceiptProfileLabel(receiptProfileId)}`,
       affectedPaths: [`${hostDir}/.dhpk-installed.json`],
     });
-  } else if (projectInstalled && planReport && planReport.state === 'stale' && collisions.length === 0) {
+  } else if (projectInstalled && pending) {
     const missingPaths = projectSyncPlanPaths(planReport, ['missing']);
     const affectedPaths = projectSyncPlanPaths(planReport, ['missing', 'updates', 'retired']);
     const missingSummary = missingPaths.length > 0 ? `; missing paths=${missingPaths.join(', ')}` : '';
@@ -1908,6 +1912,7 @@ function inspectStatus({
   plan = null,
   env = process.env,
   spawn = spawnSync,
+  previewProjectSync = undefined,
 } = {}) {
   const projectRoot = path.resolve(request.projectRoot || process.cwd());
   const home = path.resolve(env.HOME || os.homedir());
@@ -1972,6 +1977,7 @@ function inspectStatus({
         env,
         discoveryReport,
         legacyVerify,
+        previewProjectSync,
       });
       continue;
     }

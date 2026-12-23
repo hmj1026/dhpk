@@ -664,6 +664,10 @@ function statusResult(request, inventory, selectionConfig = {}) {
     const compiled = compileLifecyclePlan(planRequest, inventory, selectionConfig);
     if (compiled.ok) plan = compiled.value;
   }
+  const env = selectionConfig.env || process.env;
+  // Status starts no Host CLI: the run gets an empty PATH and the default spawn.
+  const { spawnSync: _hostSpawn, ...installerHooks } = selectionConfig.installerHooks || {};
+  const previewConfig = { ...selectionConfig, root, installerHooks, env: { ...env, PATH: '' } };
   return inspectStatus({
     request,
     root,
@@ -671,9 +675,19 @@ function statusResult(request, inventory, selectionConfig = {}) {
     profiles: selectionConfig.profiles || null,
     sourceVersion: selectionConfig.sourceVersion || '0.0.0',
     plan,
-    env: selectionConfig.env || process.env,
+    env,
     spawn: selectionConfig.spawn,
+    previewProjectSync: (surface, projectRoot, { mode, skillIds }) => previewProjectSyncUpdate({
+      surface, projectRoot, scope: 'project', source: 'local', skillIds, yes: true, migrate: true,
+      mode: mode === 'copy' || mode === 'symlink' ? mode : 'auto',
+    }, PROJECT_SYNC_HOSTS[surface], previewConfig),
   });
+}
+
+// The update of a project sync, run on a project copy. `plan`, `status`,
+// `update --dry-run` and `update --all` take their outcome from this run.
+function previewProjectSyncUpdate(request, host, selectionConfig) {
+  return projectSyncResult({ ...request, action: 'update', dryRun: true }, host, selectionConfig);
 }
 
 const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'cursor' });
@@ -736,7 +750,13 @@ function projectSyncResult(request, host, selectionConfig) {
   const directHooks = inspectAlias ? { ...baseHooks, claudeSkillsDirectoryAlias: alias } : baseHooks;
   let outcome;
   if (planning) {
-    outcome = planProjectSync(runOptions, directHooks);
+    // The plan gives the details; the update on a project copy gives the outcome.
+    const details = planProjectSync(runOptions, directHooks);
+    const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, surface: request.surface, sourceRoot: null });
+    // An interrupted first install is not run on a copy; its details decide.
+    const copy = evidence.installed || (!evidence.interrupted && details.verdict === 'BLOCKED');
+    const run = copy ? previewProjectSyncUpdate(request, host, selectionConfig) : null;
+    return formatProjectSyncResult({ request, planning, alias, outcome: planOutcome(details, run), boundary });
   } else if (!request.dryRun) {
     outcome = applyProjectSync(runOptions, directHooks);
   } else {
@@ -747,10 +767,41 @@ function projectSyncResult(request, host, selectionConfig) {
       ));
     } catch (copyErr) {
       if (copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
-      return blocked(copyErr.code, copyErr.message);
+      return blocked(copyErr.code, copyErr.message,
+        `Make the path readable, or set TMPDIR to a writable directory outside the project, then re-run. ${copyErr.message}`);
     }
   }
   return formatProjectSyncResult({ request, planning, alias, outcome, boundary });
+}
+
+// The plan outcome: the details of the plan with the verdict, exit status,
+// reason codes and remediation of the run. Without a run, the plan decides.
+function planOutcome(details, run) {
+  if (!run) return details.verdict === 'BLOCKED' ? { ...details, exitCode: 2 } : details;
+  const refused = run.exitCode === 2;
+  const pending = !refused && run.reasonCodes.includes('RECONCILIATION_PENDING');
+  const { refusalBlockers } = require('./install-adapters/project-sync');
+  const blockers = refused ? refusalBlockers(details.blockers, run) : [];
+  const reasonCodes = [...new Set([...run.reasonCodes, ...blockers.map((item) => item.reasonCode)])];
+  return {
+    ...details,
+    ok: !refused,
+    verdict: refused ? 'BLOCKED' : (pending ? 'CHANGES_PENDING' : 'READY'),
+    exitCode: refused ? 2 : (pending ? 1 : 0),
+    reasonCodes,
+    blockers,
+    remediation: [...run.remediation, ...blockers.flatMap((item) => item.remediation)],
+  };
+}
+
+// The top-level envelope of a plan, from the outcome and not from the details.
+function planEnvelope(boundary, verdict, plan, blockers, reasonCodes, remediation) {
+  if (verdict !== 'BLOCKED' || !blockers.length) {
+    const reasonCode = verdict === 'READY' ? null : reasonCodes[0] || null;
+    return boundary.envelope(verdict, { ...plan, reasonCode, affectedPaths: [], remediation });
+  }
+  const { blockers: _listed, ...blocked } = boundary.blockedEnvelope(blockers);
+  return { ...blocked, remediation };
 }
 
 function formatProjectSyncResult({ request, planning, alias, outcome, boundary }) {
@@ -760,6 +811,12 @@ function formatProjectSyncResult({ request, planning, alias, outcome, boundary }
     : [...outcome.reasonCodes];
   if (request.dryRun && !planning && outcome.ok && outcome.changed && !reasonCodes.includes('RECONCILIATION_PENDING')) {
     reasonCodes.push('RECONCILIATION_PENDING');
+  }
+  // An update that skips unowned files names them as the reason.
+  const incomplete = reasonCodes.indexOf('RECONCILIATION_INCOMPLETE');
+  if (request.action === 'update' && counts?.skipped_collision > 0 && incomplete >= 0) {
+    reasonCodes.splice(incomplete, 1);
+    reasonCodes.unshift('UNOWNED_COLLISION');
   }
   const lifecycleVerdict = planning && exitCode !== 2 ? 'NOT_RUN'
     : !outcome.ok ? 'BLOCKED'
@@ -781,7 +838,7 @@ function formatProjectSyncResult({ request, planning, alias, outcome, boundary }
   }
   return {
     ...createLifecycleResult({ lifecycleVerdict, request, plan: planning ? plan : null, diagnostics, remediation }),
-    ...(planning && plan ? boundary.envelope(verdict, { ...plan, remediation }) : { verdict: lifecycleVerdict }),
+    ...(planning && plan ? planEnvelope(boundary, verdict, plan, blockers, reasonCodes, remediation) : { verdict: lifecycleVerdict }),
     ok: outcome.ok,
     exitCode: planning ? exitCode : lifecycleVerdict === 'BLOCKED' ? 2 : 0,
     reasonCodes,
@@ -848,6 +905,14 @@ function surfaceStopDiagnostic(surfaceReport) {
       || { code: 'BLOCKED', message: 'BLOCKED' };
   }
   return null;
+}
+
+// The exit status after a write. The write does not depend on the project copy,
+// so a status that could not make one does not fail it.
+function appliedExitCode(status) {
+  const blocked = (status.diagnostics || []).filter((item) => item.severity === 'blocked');
+  if (!blocked.length || blocked.some((item) => item.code !== 'DRY_RUN_COPY_FAILED')) return status.exitCode;
+  return status.summary?.driftReasons?.length ? 1 : 0;
 }
 
 function statusSnapshot(request, inventory, selectionConfig, { strict }) {
@@ -950,7 +1015,7 @@ function updateProjectSyncSurface(request, surface, selectionConfig) {
     ...recordedProjectSync(request, surface, selectionConfig),
   };
   // Both modes plan first: a real run of a current surface would rewrite its receipt.
-  let outcome = projectSyncResult({ ...update, dryRun: true }, host, selectionConfig);
+  let outcome = previewProjectSyncUpdate(update, host, selectionConfig);
   // A real run does not depend on the copy: without one, the installer decides.
   const undecided = !request.dryRun && outcome.reasonCodes.includes('DRY_RUN_COPY_FAILED');
   const pending = undecided || (outcome.ok && outcome.lifecycle.verdict !== 'BLOCKED'
@@ -1097,7 +1162,8 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
       continue;
     }
     const oldVersion = surfaceInstalledVersion(surfaceReport);
-    const stop = surfaceStopDiagnostic(surfaceReport);
+    // A project sync is decided by its own run, not by the status snapshot.
+    const stop = PROJECT_SYNC_HOSTS[surface] ? null : surfaceStopDiagnostic(surfaceReport);
     let outcome;
     if (stop) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
@@ -1133,7 +1199,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     if (row.surface === 'claude') Object.assign(row, staleCopyBlocker(outcomes.get('claude'), after.surfaces.claude));
   }
   const failed = rows.some((row) => ['BLOCKED', 'UNAVAILABLE', 'FAILED'].includes(row.result));
-  const exitCode = failed ? 2 : (request.dryRun ? 0 : after.exitCode);
+  const exitCode = failed ? 2 : (request.dryRun ? 0 : appliedExitCode(after));
   return {
     schema: 'dhpk.install-update-all.v1',
     dryRun: Boolean(request.dryRun),
@@ -1506,7 +1572,7 @@ function resetResult(request, inventory, selectionConfig = {}) {
   }
   const restore = rows.map((row) => row.restoreCommand).find(Boolean) || null;
   const verdict = failed ? 'BLOCKED' : (preview ? 'NOT_RUN' : 'INSTALL_PASS');
-  const exitCode = failed ? 2 : (after ? after.exitCode : 0);
+  const exitCode = failed ? 2 : (after ? appliedExitCode(after) : 0);
   return {
     schema: 'dhpk.install-update-reset.v1',
     reset: true,
