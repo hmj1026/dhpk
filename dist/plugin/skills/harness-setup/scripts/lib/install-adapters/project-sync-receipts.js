@@ -139,7 +139,7 @@ function interruptedInstall(projectRoot, host, hostDir) {
     && fs.readdirSync(directory).some((name) => !isFinishedHostJournal(directory, name));
 }
 
-function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles = null, sourceRoot }) {
+function inspectProjectSyncReceipts({ projectRoot, host, hostDir, profiles = null, sourceRoot }) {
   if (sourceRoot === undefined || (sourceRoot !== null && (typeof sourceRoot !== 'string' || sourceRoot.length === 0))) {
     throw new TypeError('inspectProjectSyncReceipts requires sourceRoot');
   }

@@ -1992,7 +1992,7 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex-reconciliation.js",
-      "sha256": "4769a58017ac2e3b90bbfa4fe4838d4ec1b99c8984fdfebbd0af89756d954c5c"
+      "sha256": "4e53ed650bd573af234aed6a9989701011f3a2f263b6f1c4fb491b4b50b596a5"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/codex.js",
@@ -2000,11 +2000,11 @@
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync-receipts.js",
-      "sha256": "e351e178936b19b359122ccdcf57bd80441acc9b543ca63dea9120c87c571fcb"
+      "sha256": "be1d93585d65be914106cd99ac650baa38ae563f703674d916d9a4a1331f09b7"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
-      "sha256": "7b73193144f6e9698da737237e99148c2456ee52e1eee70743b321dc38cf29cf"
+      "sha256": "6cd2b9c4ba372e0001754993d636a6c8b72180892426bc671a62cc7e5aa2903c"
     },
     {
       "path": "skills/harness-setup/scripts/lib/install-adapters/python-compat.js",

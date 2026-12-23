@@ -1038,7 +1038,6 @@ function createInstallerRemediation({
       projectRoot,
       host,
       hostDir: DEST_REL,
-      surface: declaredProjectionHostKey(),
       sourceRoot: PLUGIN_ROOT,
     });
   };

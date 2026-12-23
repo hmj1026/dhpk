@@ -193,7 +193,7 @@ function refusalBlockers(detailBlockers, run) {
 // Status takes its outcome from `previewUpdate`, the update on a project copy.
 // The plan gives details only, without running a Host CLI or recording history.
 function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env, previewUpdate }) {
-  const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles, sourceRoot });
+  const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, profiles, sourceRoot });
   const skillIds = evidence.skillIds;
   const present = evidence.installed || evidence.interrupted;
   const { plan } = present ? planProjectSync({
