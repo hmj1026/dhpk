@@ -21,6 +21,7 @@ const { ghSync } = require('../lib/gh');
 const HELP = `usage: node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --print-metadata
        node scripts/maintainer/delivery-gate.js --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <evidence.json> [--execute]
        node scripts/maintainer/delivery-gate.js --repo <owner/name> --check-report <file> --round <k> --issue <n> --branch <name> --head <40-hex sha>
+       node scripts/maintainer/delivery-gate.js --check-simplification <file> --branch <name> --head <40-hex sha> [--pr-body <file>]
        node scripts/maintainer/delivery-gate.js --print-report-template --repo <owner/name> --round <k> --issue <n> --branch <name> --head <40-hex sha>
        node scripts/maintainer/delivery-gate.js --write-evidence <dir> --repo <owner/name> --pr <number> --head <40-hex sha> --reviewers <a,b> [--scope full|related|validators]
 
@@ -28,6 +29,8 @@ Verifies a PR against delivery evidence and hosted checks. Read-only unless --ex
 which merges the exact head after a second validation.
 --check-report validates one review round report with the same parser as a full gate run.
 It performs no merge and no PR lookup. Round 1 also checks coverage against the issue's effective Agent Brief.
+--check-simplification validates a Simplification Pass report offline with no PR lookup.
+Without --pr-body, behavior change findings are checked against an empty PR body.
 --print-report-template prints a review report template with ${REPORT_PLACEHOLDER} placeholder text;
 a report that still contains the placeholder text is refused by --check-report and the gate, also when a finding quotes it.
 Read-only validation accepts draft PRs and reports their status; --execute requires a nondraft PR.
@@ -52,6 +55,8 @@ Flags:
   --reviewers Comma-separated reviewer names for --write-evidence
   --scope     Local run scope for --write-evidence: full, related, or validators
   --check-report  Path to one review round report to validate offline
+  --check-simplification  Path to one Simplification Pass report to validate offline
+  --pr-body   Path to the PR body text used for behavior change findings
   --round     Review round number for --check-report or --print-report-template (1 or 2)
   --issue     Issue number for --check-report or --print-report-template
   --branch    PR head branch name for --check-report or --print-report-template
@@ -127,7 +132,7 @@ function parseWriteEvidenceOptions(result) {
 function options(argv) {
   const result = {};
   const allowed = ['--repo', '--pr', '--head', '--evidence', '--execute', '--print-metadata',
-    '--check-report', '--print-report-template', '--round', '--issue', '--branch',
+    '--check-report', '--check-simplification', '--pr-body', '--print-report-template', '--round', '--issue', '--branch',
     '--write-evidence', '--reviewers', '--scope'];
   const flags = ['--execute', '--print-metadata', '--print-report-template'];
   for (let i = 0; i < argv.length; i += 1) {
@@ -135,7 +140,23 @@ function options(argv) {
     requireGate(allowed.includes(key), 'unknown argument');
     requireGate(!Object.hasOwn(result, key), 'duplicate argument');
     result[key] = flags.includes(key) ? true : argv[++i];
+    if (argv.includes('--check-simplification')) {
+      requireGate(result[key] !== undefined && !allowed.includes(result[key]), `${key} requires a value`);
+    }
     requireGate(result[key] !== undefined, 'missing argument value');
+  }
+  if (Object.hasOwn(result, '--check-simplification') || Object.hasOwn(result, '--pr-body')) {
+    requireGate(Object.hasOwn(result, '--check-simplification'), '--pr-body requires --check-simplification');
+    requireGate(!['--repo', '--pr', '--evidence', '--execute', '--print-metadata', '--check-report',
+      '--print-report-template', '--round', '--issue', '--write-evidence', '--reviewers', '--scope']
+      .some((key) => Object.hasOwn(result, key)),
+    '--check-simplification cannot be combined with PR or evidence options');
+    requireGate(nonempty(result['--check-simplification']), 'missing --check-simplification');
+    requireGate(nonempty(result['--branch']), 'missing --branch');
+    requireGate(nonempty(result['--head']), 'missing --head');
+    requireGate(/^[a-f0-9]{40}$/.test(result['--head']), 'invalid head SHA');
+    requireGate(!Object.hasOwn(result, '--pr-body') || nonempty(result['--pr-body']), 'missing --pr-body');
+    return result;
   }
   requireGate(/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(result['--repo']), 'invalid repo');
   if (Object.hasOwn(result, '--check-report') || result['--print-report-template']) {
@@ -271,6 +292,16 @@ function checkReport(opts) {
   });
   if (round !== 1) return;
   requirePassingBriefs(opts['--repo'], [issue], criteriaFromRound1(lines));
+}
+
+function checkSimplification(opts) {
+  const report = readCheckReport(opts['--check-simplification']);
+  let prBody = '';
+  if (opts['--pr-body']) {
+    try { prBody = fs.readFileSync(opts['--pr-body'], 'utf8'); }
+    catch { throw new Error(`missing PR body file ${opts['--pr-body']}`); }
+  }
+  verifySimplificationPassReport(report, { branch: opts['--branch'], head: opts['--head'], prBody });
 }
 
 function gitInRoot(args) {
@@ -692,6 +723,11 @@ function main() {
     agentBrief = require('./check-agent-brief');
     checkReport(opts);
     console.log(`PASS: review report ${opts['--check-report']}`);
+    return;
+  }
+  if (Object.hasOwn(opts, '--check-simplification')) {
+    checkSimplification(opts);
+    console.log(`PASS: simplification pass report ${opts['--check-simplification']}`);
     return;
   }
   if (opts['--print-report-template']) {
