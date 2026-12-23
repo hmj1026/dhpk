@@ -432,12 +432,16 @@ function inspectAssetReceipt(projectRoot, sourceVersion) {
 
 // The plugin cache is user-wide, so this reads the records of every project.
 // Returns the installed versions per cache package; malformed records are skipped.
-function claudeRegistryCacheVersions(document, skip) {
+function claudeRegistryCacheVersions(document, { loaded = [], isReplaced = null } = {}) {
   const versions = { dhpk: new Set(), 'dhpk-stacks': new Set() };
   for (const [pkg, installed] of Object.entries(versions)) {
-    const records = document?.plugins?.[`${pkg}@dhpk`];
-    for (const record of Array.isArray(records) ? records : [records]) {
-      if (typeof record?.version === 'string' && !skip?.(pkg, record)) installed.add(record.version);
+    const id = `${pkg}@dhpk`;
+    const records = document?.plugins?.[id];
+    for (const record of [...(Array.isArray(records) ? records : [records]), ...loaded.filter((entry) => entry.id === id)]) {
+      if (!isObject(record) || isReplaced?.(id, record)) continue;
+      if (typeof record.version === 'string') installed.add(record.version);
+      // The directory can hold another version than the record says.
+      if (typeof record.installPath === 'string') installed.add(path.basename(record.installPath));
     }
   }
   return versions;
@@ -463,7 +467,7 @@ function inspectClaudeCaches(home, activeVersions, sourceVersion, registryVersio
       const orphaned = Boolean(lstatOrNull(path.join(cacheDir, '.orphaned_at')));
       const linkHealth = inspectLink(cacheDir, { label: `claude-cache:${pkg}:${entry.name}`, scope: 'user' });
       const matchesActive = activeVersions.has(cachedVersion) || cachedVersion === sourceVersion
-        || registryVersions[pkg].has(cachedVersion);
+        || registryVersions[pkg].has(cachedVersion) || registryVersions[pkg].has(entry.name);
       caches.push({
         package: pkg,
         path: cacheDir,
@@ -2204,22 +2208,23 @@ function classifyResetCacheEntry({ resolvedRoot, entryPath, targetVersion }) {
   return { ...listed, action: 'remove', reason: 'STALE_DHPK_CACHE' };
 }
 
-// Keeps a removable Claude cache version that another installation still uses.
-// The reset replaces only the user-scope dhpk@dhpk record, so it does not count.
-function claudeCacheUseGuard(home) {
+// Keeps a removable Claude cache version that an installation still uses. `loaded` has the plugins
+// that the Host reports. In a preview `isReplaced` tells the records that the planned update replaces.
+function claudeCacheUseGuard(home, { loaded, isReplaced }) {
   const registry = readBoundedJson(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), MAX_READ_BYTES);
-  const inUse = claudeRegistryCacheVersions(registry.data,
-    (pkg, record) => pkg === 'dhpk' && (record.scope || 'user') === 'user');
+  const inUse = claudeRegistryCacheVersions(registry.data, { loaded, isReplaced });
   const unreadable = registry.present && !isObject(registry.data?.plugins);
   return (pkg, entry) => {
     if (entry.action !== 'remove') return entry;
     if (unreadable) return { ...entry, action: 'refuse', reason: 'INVALID_CLAUDE_REGISTRY' };
-    if (inUse[pkg].has(entry.version)) return { ...entry, action: 'keep', reason: 'IN_USE_BY_OTHER_INSTALL' };
+    if (inUse[pkg].has(entry.version) || inUse[pkg].has(path.basename(entry.path))) {
+      return { ...entry, action: 'keep', reason: 'IN_USE_BY_OTHER_INSTALL' };
+    }
     return entry;
   };
 }
 
-function listSurfaceResetCaches({ home, surface, targetVersion }) {
+function listSurfaceResetCaches({ home, surface, targetVersion, loaded = [], isReplaced = null }) {
   const cacheRoot = hostCacheRoot(home, surface);
   const packages = RESET_CACHE_PACKAGES[surface];
   const hostOwned = surface === 'cursor';
@@ -2242,7 +2247,7 @@ function listSurfaceResetCaches({ home, surface, targetVersion }) {
     resolvedRoot = null;
   }
   const entries = [];
-  const guard = surface === 'claude' ? claudeCacheUseGuard(home) : (_pkg, entry) => entry;
+  const guard = surface === 'claude' ? claudeCacheUseGuard(home, { loaded, isReplaced }) : (_pkg, entry) => entry;
   for (const pkg of packages) {
     const pkgRoot = path.join(cacheRoot, 'dhpk', pkg);
     const pkgStat = lstatOrNull(pkgRoot);

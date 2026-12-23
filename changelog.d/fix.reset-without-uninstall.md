@@ -1,0 +1,2 @@
+scope: dhpk-install
+note: `update --reset` now updates `claude` and `agy-plugin` before cache cleanup and never uninstalls them. An absent Claude plugin stays absent. Failed updates keep caches and report update errors such as `MARKETPLACE_UPDATE_FAILED`, `PLUGIN_UPDATE_FAILED`, `VERSION_NOT_REACHED`, `PACKAGE_REBUILD_FAILED`, `AGY_PLAN_FAILED` or `AGY_UPDATE_FAILED` without a rollback command. These replace `PLUGIN_UNINSTALL_FAILED`, `PLUGIN_INSTALL_FAILED`, `AGY_UNINSTALL_FAILED` and `AGY_INSTALL_FAILED`.

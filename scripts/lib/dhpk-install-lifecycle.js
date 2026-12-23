@@ -25,7 +25,7 @@ const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
 const {
-  runHostCommand, commandFailureReason, missingClaudeCli, updateClaudeSurface, staleCopyBlocker,
+  commandFailureReason, updateClaudeSurface, staleCopyBlocker,
 } = require('./dhpk-install-claude-update');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
@@ -1180,14 +1180,6 @@ function projectSyncResetOutcome(outcome, fallbackCode, fallbackReason, successR
 }
 
 function uninstallSurfaceForReset(request, surface, selectionConfig, env) {
-  if (surface === 'claude') {
-    const removed = runHostCommand('claude', ['plugin', 'uninstall', 'dhpk@dhpk', '-y'], env);
-    if (removed.error && removed.error.code === 'ENOENT') return missingClaudeCli();
-    if (removed.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'PLUGIN_UNINSTALL_FAILED', reason: commandFailureReason(removed) };
-    }
-    return { result: 'UNINSTALLED', reasonCode: null, reason: null };
-  }
   if (surface === 'codex-sync' || surface === 'cursor') {
     if (!request.projectRoot) {
       return { result: 'BLOCKED', reasonCode: 'PROJECT_ROOT_REQUIRED', reason: `${surface} reset requires --project-root <dir>` };
@@ -1200,30 +1192,10 @@ function uninstallSurfaceForReset(request, surface, selectionConfig, env) {
       projectRoot: request.projectRoot,
     }, PROJECT_SYNC_HOSTS[surface], selectionConfig), 'UNINSTALL_FAILED', `${surface} uninstall failed`, 'UNINSTALLED');
   }
-  if (surface === 'agy-plugin') {
-    const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
-    const applied = runAgyInstaller(root, 'uninstall', env);
-    if (applied.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'AGY_UNINSTALL_FAILED', reason: commandFailureReason(applied) };
-    }
-    return { result: 'UNINSTALLED', reasonCode: null, reason: null };
-  }
   return { result: 'HOST_OWNED', reasonCode: null, reason: `${surface} uninstall is host-owned` };
 }
 
 function installSurfaceForReset(request, surface, selectionConfig, env) {
-  if (surface === 'claude') {
-    const marketplace = runHostCommand('claude', ['plugin', 'marketplace', 'update', 'dhpk', '--json'], env);
-    if (marketplace.error && marketplace.error.code === 'ENOENT') return missingClaudeCli();
-    if (marketplace.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'MARKETPLACE_UPDATE_FAILED', reason: commandFailureReason(marketplace) };
-    }
-    const installed = runHostCommand('claude', ['plugin', 'install', 'dhpk@dhpk'], env);
-    if (installed.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'PLUGIN_INSTALL_FAILED', reason: commandFailureReason(installed) };
-    }
-    return { result: 'INSTALLED', reasonCode: null, reason: null };
-  }
   if (surface === 'codex-sync' || surface === 'cursor') {
     return projectSyncResetOutcome(projectSyncResult({
       ...request,
@@ -1234,14 +1206,6 @@ function installSurfaceForReset(request, surface, selectionConfig, env) {
       projectRoot: request.projectRoot,
       yes: true,
     }, PROJECT_SYNC_HOSTS[surface], selectionConfig), 'INSTALL_FAILED', `${surface} install failed`, 'INSTALLED');
-  }
-  if (surface === 'agy-plugin') {
-    const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
-    const applied = runAgyInstaller(root, 'install', env);
-    if (applied.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'AGY_INSTALL_FAILED', reason: commandFailureReason(applied) };
-    }
-    return { result: 'INSTALLED', reasonCode: null, reason: null };
   }
   return { result: 'HOST_OWNED', reasonCode: null, reason: `${surface} install is host-owned` };
 }
@@ -1359,15 +1323,45 @@ function previewProjectSyncReset(request, reinstallRequest, surface, selectionCo
   });
 }
 
-// `blockedBeforeChange` collects the rows that a preview blocked before the real project changed.
-function resetSurface(request, surface, surfaceReport, selectionConfig, env, targetVersion, blockedBeforeChange) {
+function stopOutcome(surfaceReport) {
+  const stop = surfaceStopDiagnostic(surfaceReport);
+  return stop && { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
+}
+
+// The outcome of the update that a reset of `claude` or `agy-plugin` starts with.
+function updateForReset(request, surface, surfaceReport, selectionConfig, env) {
+  if (!surfaceHasInstall(surface, surfaceReport)) {
+    return { result: 'CURRENT', reason: 'No plugin installed. Cache cleanup only.' };
+  }
+  if (surface === 'agy-plugin') return updateAgySurface(request, selectionConfig, env);
+  return updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
+}
+
+// `run.blockedBeforeChange` collects the rows that a preview blocked before the real project changed,
+// `run.changedByHost` the surfaces that a Host update changed.
+function resetSurface(request, surface, surfaceReport, selectionConfig, env, targetVersion, run) {
   const home = env.HOME || os.homedir();
-  const caches = listSurfaceResetCaches({ home, surface, targetVersion });
+  const installed = surfaceHasInstall(surface, surfaceReport);
+  const preview = resetPreview(request);
+  const oldVersion = surfaceInstalledVersion(surfaceReport);
+  const hostReset = surface === 'claude' || surface === 'agy-plugin';
+  let update = hostReset
+    ? stopOutcome(surfaceReport) || updateForReset({ ...request, dryRun: preview }, surface, surfaceReport, selectionConfig, env)
+    : null;
+  let report = surfaceReport;
+  if (surface === 'claude' && update.result === 'UPDATED') {
+    // The Host can report success and still load the old copy.
+    report = run.readReport(surface);
+    update = { ...update, ...(stopOutcome(report) || staleCopyBlocker(update, report)) };
+  }
+  if (update?.changed) run.changedByHost.add(surface);
+  const caches = listSurfaceResetCaches({
+    home, surface, targetVersion, loaded: report?.cli?.json?.raw, isReplaced: update?.isReplaced,
+  });
   const removable = caches.entries.filter((entry) => entry.action === 'remove');
   const kept = caches.entries.filter((entry) => entry.action === 'keep' || entry.action === 'invalid');
   const refused = caches.entries.filter((entry) => entry.action === 'refuse');
   const invalid = caches.entries.filter((entry) => entry.action === 'invalid');
-  const installed = surfaceHasInstall(surface, surfaceReport);
   const hasCache = caches.entries.length > 0;
   const hostActions = [];
   const protectHostCache = caches.hostOwned && !request.purge;
@@ -1379,6 +1373,9 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   }
   const wouldRemove = protectHostCache ? [] : removable.map((entry) => entry.path);
   const base = { surface, kept, refused, invalid, hostActions };
+  if (update && (update.result === 'BLOCKED' || update.result === 'UNAVAILABLE')) {
+    return resetRow(base, { ...update, oldVersion, newVersion: oldVersion });
+  }
   if (!installed && !hasCache) {
     return resetRow(base, {
       result: 'ABSENT',
@@ -1388,10 +1385,13 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
       reason: `${surface} has no install and no cache`,
     });
   }
-  const oldVersion = surfaceInstalledVersion(surfaceReport);
-  const reinstall = installed && !HOST_OWNED_SURFACES.includes(surface);
+  const updatedVersion = ['PLANNED', 'UPDATED'].includes(update?.result) ? targetVersion : oldVersion;
+  if (update && preview) {
+    const result = wouldRemove.length ? 'PLANNED' : update.result;
+    return resetRow(base, { ...update, result, oldVersion, newVersion: updatedVersion, wouldRemove });
+  }
+  const reinstall = !hostReset && installed && !HOST_OWNED_SURFACES.includes(surface);
   const reinstallRequest = reinstall ? resetRequest(request, surface, selectionConfig) : request;
-  const preview = resetPreview(request);
   const projectSync = reinstall && PROJECT_SYNC_HOSTS[surface];
   if (preview && !projectSync) {
     return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
@@ -1404,7 +1404,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
     if (missingLedger && row.result === 'BLOCKED') {
       const { restoreCommand: _nothingToRestore, ...unchanged } = row;
       const blocked = { ...unchanged, newVersion: oldVersion };
-      blockedBeforeChange.add(blocked);
+      run.blockedBeforeChange.add(blocked);
       return blocked;
     }
     if (preview || row.result === 'BLOCKED') return row;
@@ -1428,11 +1428,13 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
       refused.push({ path: cachePath, action: 'refuse', reason: error.code || 'UNTRUSTED_PATH' });
     }
   }
+  if (update) {
+    const result = update.result === 'UPDATED' || removed.length ? 'RESET' : update.result;
+    return resetRow(base, { ...update, result, oldVersion, newVersion: updatedVersion, removed, wouldRemove: removed });
+  }
   let installedOutcome = { result: 'SKIPPED', reasonCode: null, reason: null };
   if (reinstall) {
     installedOutcome = installSurfaceForReset(reinstallRequest, surface, selectionConfig, env);
-  } else if (!installed && hasCache && surface === 'claude') {
-    installedOutcome = installSurfaceForReset(request, surface, selectionConfig, env);
   }
   return finishResetRow({
     base, request, surface, oldVersion, targetVersion,
@@ -1466,9 +1468,13 @@ function resetResult(request, inventory, selectionConfig = {}) {
   const hostActions = [];
   const refused = [];
   const invalid = [];
-  const blockedBeforeChange = new Set();
+  const run = {
+    blockedBeforeChange: new Set(),
+    changedByHost: new Set(),
+    readReport: (surface) => reportFor(readStatus(false), surface),
+  };
   for (const surface of surfaces) {
-    const row = resetSurface(request, surface, reportFor(before, surface), cfg, env, targetVersion, blockedBeforeChange);
+    const row = resetSurface(request, surface, reportFor(before, surface), cfg, env, targetVersion, run);
     rows.push(row);
     removed.push(...row.removed);
     wouldRemove.push(...row.wouldRemove);
@@ -1508,9 +1514,9 @@ function resetResult(request, inventory, selectionConfig = {}) {
     verdict,
     mutation: {
       performed: !preview && (
-        removed.length > 0
+        removed.length > 0 || run.changedByHost.size > 0
         || rows.some((row) => row.result === 'RESET'
-          || (row.result === 'BLOCKED' && row.reasonCode === 'UNOWNED_COLLISION' && !blockedBeforeChange.has(row)))
+          || (row.result === 'BLOCKED' && row.reasonCode === 'UNOWNED_COLLISION' && !run.blockedBeforeChange.has(row)))
       ),
     },
     exitCode,

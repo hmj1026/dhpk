@@ -6,7 +6,9 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { isDeepStrictEqual } = require('node:util');
 const { compareStableVersions } = require('./dhpk-install-status');
-const { readClaudePluginSettingsChain, resolveApplicableClaudePluginRecords } = require('./host-registry-state');
+const {
+  readClaudePluginSettingsChain, recordAppliesToProject, resolveApplicableClaudePluginRecords,
+} = require('./host-registry-state');
 
 // Only these IDs and scopes may become `claude plugin update` arguments.
 const CLAUDE_UPDATE_IDS = Object.freeze(['dhpk@dhpk', 'dhpk-stacks@dhpk']);
@@ -126,7 +128,12 @@ function updateClaudeSurface(request, env, { sourceVersion = null, report = null
   const oldest = oldestVersion(before);
   const versions = { oldVersion: oldest, newVersion: oldest };
   if (targets.length === 0) return { ...idleClaudeOutcome(report), ...versions };
-  if (request.dryRun) return { result: 'PLANNED', reasonCode: null, reason: null, ...versions };
+  if (request.dryRun) {
+    const keys = targets.map(targetKey);
+    const isReplaced = (id, record) => keys.includes(targetKey({ id, scope: record.scope || 'user' }))
+      && recordAppliesToProject(record, projectRoot);
+    return { result: 'PLANNED', reasonCode: null, reason: null, ...versions, isReplaced };
+  }
   const marketplace = runHostCommand('claude', ['plugin', 'marketplace', 'update', 'dhpk', '--json'], env);
   if (marketplace.status !== 0) {
     return { result: 'BLOCKED', reasonCode: 'MARKETPLACE_UPDATE_FAILED', reason: commandFailureReason(marketplace) };

@@ -89,7 +89,7 @@ function writeClaudeInstall(env, version) {
   return cacheInstall;
 }
 
-function claudeStub(env, { installExit = 0 } = {}) {
+function claudeStub(env, { updateExit = 0 } = {}) {
   const registry = path.join(env.home, '.claude', 'plugins', 'installed_plugins.json');
   const cacheRoot = path.join(env.home, '.claude', 'plugins', 'cache', 'dhpk', 'dhpk');
   writeStub(env.binDir, 'claude', `#!/bin/sh
@@ -112,23 +112,16 @@ fi
 if [ "$1" = "plugin" ] && [ "$2" = "marketplace" ]; then
   exit 0
 fi
-if [ "$1" = "plugin" ] && [ "$2" = "uninstall" ]; then
-  rm -f "${registry}"
-  exit 0
-fi
-if [ "$1" = "plugin" ] && [ "$2" = "install" ]; then
-  if [ "${installExit}" != "0" ]; then
-    printf 'install failed\\n' >&2
-    exit ${installExit}
+if [ "$1" = "plugin" ] && [ "$2" = "update" ]; then
+  if [ "${updateExit}" != "0" ]; then
+    printf 'update failed\\n' >&2
+    exit ${updateExit}
   fi
   mkdir -p "${cacheRoot}/${SOURCE_VERSION}/.claude-plugin"
   printf '{"name":"dhpk","version":"%s"}\\n' "${SOURCE_VERSION}" > "${cacheRoot}/${SOURCE_VERSION}/.claude-plugin/plugin.json"
-  mkdir -p "$(dirname "${registry}")"
-  printf '{"version":2,"plugins":{"dhpk@dhpk":[{"scope":"user","installPath":"%s","version":"%s"}]}}\\n' "${cacheRoot}/${SOURCE_VERSION}" "${SOURCE_VERSION}" > "${registry}"
-  exit 0
-fi
-if [ "$1" = "plugin" ] && [ "$2" = "update" ]; then
-  exit 0
+  sed '/"scope": "user"/,/"version":/s/${OLD_A.replaceAll('.', '[.]')}/${SOURCE_VERSION}/g' "${registry}" > "${registry}.next"
+  mv "${registry}.next" "${registry}"
+  exit $?
 fi
 exit 2
 `);
@@ -335,22 +328,23 @@ test('cache directory whose manifest is not dhpk is kept and reported', () => {
   assert.match(text, /not-dhpk|invalid|kept/i);
 });
 
-test('failed reinstall after cache removal reports BLOCKED with the rollback restore command', () => {
-  const env = setup('reinstall-fail');
-  claudeStub(env, { installExit: 7 });
+test('failed update reports BLOCKED and keeps the caches without a restore command', () => {
+  const env = setup('update-fail');
+  claudeStub(env, { updateExit: 7 });
   const fixture = seedClaudeResetFixture(env);
+  writeClaudeInstall(env, OLD_A);
 
   const result = runCli([
     'claude', 'update', '--reset', '--yes', '--scope', 'user',
     '--project-root', env.project, '--json',
   ], env);
   assert.notStrictEqual(result.status, 0, result.stderr || result.stdout);
-  const report = parseJson(result, 'reinstall fail');
+  const report = parseJson(result, 'update fail');
   assert.strictEqual(report.verdict || report.lifecycle && report.lifecycle.verdict, 'BLOCKED');
-  const text = `${result.stdout}\n${result.stderr}\n${JSON.stringify(report)}`;
-  assert.match(text, /rollback/);
-  const removed = listedPaths(report);
-  assert.ok(removed.some((item) => item.includes(OLD_A)) || !fs.existsSync(fixture.oldA), JSON.stringify(report));
+  assert.strictEqual(report.rows[0].reasonCode, 'PLUGIN_UPDATE_FAILED');
+  assert.strictEqual(report.rows[0].restoreCommand, undefined);
+  assert.deepStrictEqual(report.removed, []);
+  assert.ok(fs.existsSync(fixture.oldA) && fs.existsSync(fixture.oldB));
 });
 
 // Issue #2412: the Claude plugin cache is shared by every project.
@@ -364,13 +358,15 @@ function seedSharedClaudeCache(env) {
   const stacksUnused = path.join(stacksRoot, OLD_B);
   writeJson(path.join(stacksUsed, '.claude-plugin', 'plugin.json'), { name: 'dhpk-stacks', version: OLD_A });
   writeJson(path.join(stacksUnused, '.claude-plugin', 'plugin.json'), { name: 'dhpk-stacks', version: OLD_B });
-  const usedByThisProject = writeClaudeCache(env.home, '0.0.3');
+  // A newer project install stays in use when the user install updates.
+  const projectVersion = '999.0.0';
+  const usedByThisProject = writeClaudeCache(env.home, projectVersion);
   writeJson(path.join(env.home, '.claude', 'plugins', 'installed_plugins.json'), {
     version: 2,
     plugins: {
       'dhpk@dhpk': [
         { scope: 'user', installPath: replaced, version: OLD_A },
-        { scope: 'project', projectPath: env.project, installPath: usedByThisProject, version: '0.0.3' },
+        { scope: 'project', projectPath: env.project, installPath: usedByThisProject, version: projectVersion },
         { scope: 'project', projectPath: other, installPath: usedByOther, version: OLD_B },
       ],
       'dhpk-stacks@dhpk': [{ scope: 'project', projectPath: other, installPath: stacksUsed, version: OLD_A }],
