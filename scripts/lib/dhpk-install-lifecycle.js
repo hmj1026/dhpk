@@ -756,7 +756,7 @@ function projectSyncResult(request, host, selectionConfig) {
     // An interrupted first install is not run on a copy; its details decide.
     const copy = evidence.installed || (!evidence.interrupted && details.verdict === 'BLOCKED');
     const run = copy ? previewProjectSyncUpdate(request, host, selectionConfig) : null;
-    outcome = planOutcome(details, run);
+    outcome = planOutcome(details, run, projectRoot);
   } else if (!request.dryRun) {
     outcome = applyProjectSync(runOptions, directHooks);
   } else {
@@ -776,12 +776,12 @@ function projectSyncResult(request, host, selectionConfig) {
 
 // The plan outcome: the details of the plan with the verdict, exit status,
 // reason codes and remediation of the run. Without a run, the plan decides.
-function planOutcome(details, run) {
+function planOutcome(details, run, projectRoot) {
   if (!run) return details.verdict === 'BLOCKED' ? { ...details, exitCode: 2 } : details;
   const refused = run.exitCode === 2;
   const pending = !refused && run.reasonCodes.includes('RECONCILIATION_PENDING');
   const { refusalBlockers } = require('./install-adapters/project-sync');
-  const blockers = refused ? refusalBlockers(details.blockers, run) : [];
+  const blockers = refused ? refusalBlockers(details.blockers, run, projectRoot) : [];
   const reasonCodes = [...new Set([...run.reasonCodes, ...blockers.map((item) => item.reasonCode)])];
   return {
     ...details,

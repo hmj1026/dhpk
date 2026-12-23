@@ -2704,7 +2704,7 @@
       "sourcePath": "scripts/lib/install-adapters/project-sync.js",
       "destination": "skills/harness-setup/scripts/lib/install-adapters/project-sync.js",
       "kind": "packaging-resource",
-      "sha256": "6cd2b9c4ba372e0001754993d636a6c8b72180892426bc671a62cc7e5aa2903c"
+      "sha256": "c10b5e65b74ba17a616e41980c9c9b3c35262050fd810cc7a68a36391c468d4f"
     },
     {
       "skillId": "harness-setup",

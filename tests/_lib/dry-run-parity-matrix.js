@@ -54,7 +54,10 @@ const STATES = {
 
 // States that only the read commands are checked against.
 const READ_ONLY_STATES = {
-  staleLock: (project) => fs.writeFileSync(path.join(project, '.agents', '.dhpk-install.lock'), '{"pid":99999999}\n'),
+  staleLock: (project, surface) => fs.writeFileSync(
+    path.join(project, '.agents', '.dhpk-install.lock'),
+    `{"pid":99999999,"host":"${SURFACE_DIR[surface].slice(1)}"}\n`,
+  ),
   removedAgents: (project) => fs.rmSync(path.join(project, '.agents'), { recursive: true, force: true }),
 };
 
@@ -91,6 +94,16 @@ function readCommandMismatches(env, surface, state) {
   if (state === 'editedEntry') {
     const codes = [dry.reasonCodes[0], plan.reasonCodes[0], status.reasonCodes[0]];
     if (codes.some((code) => code !== 'UNOWNED_COLLISION')) report(`codes dry,plan,status=${codes}`);
+  }
+  // A code with no message of its own shows the installer error and the way out.
+  if (state === 'staleLock') {
+    for (const [name, result] of [['status', status], ['plan', plan]]) {
+      const message = result.diagnostics.find((item) => item.code === result.reasonCodes[0])?.message;
+      if (!/stale install lock/.test(message)) report(`${name} message=${message}`);
+      const steps = result.remediation.map((entry) => entry.command || '');
+      if (!steps.some((step) => step.startsWith('dhpk-install --recover --project-root '))) report(`${name} has no --recover step`);
+      if (JSON.stringify(result).includes('dhpk dry-run-')) report(`${name} names the project copy`);
+    }
   }
   return found;
 }

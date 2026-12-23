@@ -168,10 +168,27 @@ function planProjectSync(options, hooks) {
   return executeInstallerEnv(installerEnv({ ...options, plan: true }), hooks);
 }
 
+// A run with no message of its own for a code says why only on stderr.
+function installerErrors(run) {
+  return (run.installer?.stderr || [])
+    .filter((line) => /^\[install-[^\]]*\] ERROR:/.test(line))
+    .map((line) => line.replace(/^\[install-[^\]]*\] /, ''))
+    .join(' ');
+}
+
+// `--recover` takes the Host from the lock, so it cannot clear a lock that names none.
+function recoveryStep(error, projectRoot) {
+  if (!error.includes('--recover')) return [];
+  if (/unreadable install lock|held by the unknown installer/.test(error)) {
+    return planBoundary.manualRemediation('Confirm that no dhpk installer is running, remove .agents/.dhpk-install.lock, then re-run.');
+  }
+  return planBoundary.recoverRemediation({ recoverCommand: `dhpk-install --recover --project-root ${planBoundary.shellWord(projectRoot)}` });
+}
+
 // The findings of a refused update: the first reason code of the run comes
 // first, with its remediation. The blocked plan details follow, so that no
 // specific code or next step is lost.
-function refusalBlockers(detailBlockers, run) {
+function refusalBlockers(detailBlockers, run, projectRoot) {
   const detail = Array.isArray(detailBlockers) ? detailBlockers : [];
   const code = run.reasonCodes[0] || 'UPDATE_FAILED';
   const matching = detail.filter((item) => item.reasonCode === code);
@@ -182,11 +199,12 @@ function refusalBlockers(detailBlockers, run) {
     return [{ ...first, remediation }, ...rest, ...others];
   }
   const unnamed = detail.find((item) => item.reasonCode === 'INSTALLER_PRECONDITION_FAILED');
-  const message = unnamed?.message || run.diagnostics?.find((item) => item.code === code)?.message || code;
+  const named = unnamed?.message || run.diagnostics?.find((item) => item.code === code && item.message !== code)?.message;
+  const error = named ? '' : installerErrors(run);
   return [planBoundary.blocker({
     reasonCode: code,
-    message,
-    remediation: [...run.remediation, ...(unnamed?.remediation || [])],
+    message: named || error || code,
+    remediation: [...run.remediation, ...recoveryStep(error, projectRoot), ...(unnamed?.remediation || [])],
   }), ...others];
 }
 
@@ -211,7 +229,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
   // it is not run on a copy, and the plan details say why it is blocked.
   const run = evidence.installed ? previewUpdate({ mode: evidence.mode, skillIds }) : null;
   let blockers = [];
-  if (run?.exitCode === 2) blockers = refusalBlockers(plan?.blockers, run);
+  if (run?.exitCode === 2) blockers = refusalBlockers(plan?.blockers, run, projectRoot);
   else if (!run && plan?.verdict === 'BLOCKED') blockers = plan.blockers || [];
   return {
     plan, collisions, blockers,
