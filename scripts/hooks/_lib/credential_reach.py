@@ -22,9 +22,12 @@ if __name__ == '__main__':
     # The detached build runs with -I, which leaves the script directory off the path.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from credential_expand import _expands_tilde
 from credential_git import DIFF_FLAGS, _Error, _Limit, _git, _git_optional
 
 VERSION = 1
+# A build that failed is not started again before this time.
+RETRY_SECONDS = 3600
 BUILD_SECONDS = 120.0
 # A lock older than every build belongs to a build that died.
 LOCK_STALE_SECONDS = 300
@@ -87,23 +90,31 @@ def clean(reach, plan, patterns, seconds, memo):
             top, safe = memo[workdir]
             repositories = repositories or top is not None
             # Every member is judged, so one command starts the builds for all of them.
-            result = result and safe and not (diff and _reads_filesystem(plan.targets, directory, top))
+            result = result and safe and not (diff and _reads_filesystem(plan, directory, top))
     except (_Limit, _Error, OSError, ValueError):
         return False
     # With no repository in the reach, a git read fails or compares files; the listing verdict stays.
     return result and repositories
 
 
-def _reads_filesystem(targets, directory, top):
+def _reads_filesystem(plan, directory, top):
     """True when `git diff` may compare paths as with --no-index: outside a repository, or a path outside it."""
+    # The listing step holds the operands as written; a target is joined with `-C` and normalized, which can
+    # remove a `~`. Braces are already split into one plan for each alternative.
+    words = [word for word in plan.listing.steps[0][2:] if not word.startswith('-')]
+    # The shell replaces `~` and, in zsh, a leading `=`; git gets another path than this text.
+    if any(word.startswith('=') or _expands_tilde(word) for word in words):
+        return True
     if top is None:
-        return bool(targets)
-    for token in targets:
-        if token.dynamic:
-            if len(targets) > 1:
+        return bool(words)
+    dynamic = {token.value for token in plan.targets if token.dynamic}
+    base = os.path.join(directory, *plan.listing.directories)
+    for word in words:
+        if word in dynamic:
+            if len(plan.targets) > 1:
                 return True
             continue
-        path = os.path.join(directory, token.value)
+        path = os.path.join(base, word)
         for resolved in (os.path.normpath(path), os.path.realpath(path)):
             if resolved != top and not resolved.startswith(os.path.join(top, '')):
                 return True
@@ -136,8 +147,11 @@ def _repository(workdir, patterns, deadline):
     if _outside_repositories(workdir):
         return None, True
     # A bare repository has no toplevel; git fails and the listing verdict stays.
-    head = _git(workdir, ['rev-parse', '--show-toplevel', '--git-common-dir'], deadline)
-    top, common = head.decode('utf-8', 'surrogateescape').strip('\n').split('\n')
+    head = _git(workdir, ['rev-parse', '--show-toplevel', '--git-common-dir', '--is-shallow-repository'], deadline)
+    top, common, shallow = head.decode('utf-8', 'surrogateescape').strip('\n').split('\n')
+    # A walk ends at a shallow boundary, so a recorded tip would not mean that everything behind it was walked.
+    if shallow != 'false':
+        return top, False
     common = os.path.realpath(os.path.join(workdir, common))
     # diff.submodule=diff prints files that no name of this repository shows.
     setting = _git_optional(workdir, ['config', '--get', 'diff.submodule'], deadline, overrides=False)
@@ -267,6 +281,14 @@ def _lock(path):
 
 def _start_build(top, path, patterns):
     """Start one detached build; a failure to start is not an error of the command."""
+    # Without os.getuid no cache file is trusted, so a build would be of no use.
+    if not hasattr(os, 'getuid'):
+        return
+    try:
+        if time.time() - os.lstat(path + '.failed').st_mtime < RETRY_SECONDS:
+            return
+    except OSError:
+        pass
     try:
         lock = _lock(path)
     except OSError:
@@ -280,20 +302,32 @@ def _start_build(top, path, patterns):
         os.unlink(lock)
 
 
-def build(top, path, patterns):
+def _rebuild(top, path, patterns):
     deadline = time.monotonic() + BUILD_SECONDS
+    loaded = _load(path)
+    if loaded and not loaded[0].get('dirty'):
+        try:
+            _walk(top, path, loaded[0].get('tips', []), patterns, deadline)
+            return
+        except _Error:
+            pass
+    # An unusable record must not stay, also when it says clean for an old state.
+    if os.path.lexists(path):
+        os.unlink(path)
+    _walk(top, path, [], patterns, deadline)
+
+
+def build(top, path, patterns):
+    failed = path + '.failed'
     try:
-        loaded = _load(path)
-        if loaded and not loaded[0].get('dirty'):
-            try:
-                _walk(top, path, loaded[0].get('tips', []), patterns, deadline)
-                return
-            except _Error:
-                pass
-        # An unusable record must not stay, also when it says clean for an old state.
-        if os.path.lexists(path):
-            os.unlink(path)
-        _walk(top, path, [], patterns, deadline)
+        try:
+            _rebuild(top, path, patterns)
+        except Exception:
+            os.close(os.open(failed, os.O_WRONLY | os.O_CREAT, 0o600))
+            os.utime(failed)
+            raise
+        if os.path.lexists(failed):
+            os.unlink(failed)
     finally:
         os.unlink(path + '.lock')
 

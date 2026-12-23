@@ -181,7 +181,17 @@ const KEPT = [
   ['a dynamic -C', kept(`'git -C "$D" log -p'`)],
   ['git diff operands outside the repository', kept(`'git diff %s %s' % (a, b), 'cd %s; git diff %s %s' % (root, a, b),
         'git diff "$X" "$Y"'`)],
-  ['a command substitution as a target', kept(`'git log -p -- "$(cat list)"'`)],
+  ['git diff operands that the shell expands', String.raw`
+    root = repo(); warm(root); home = mk(); write(home, 'other/.env'); write(home, 'other/x'); write(home, 'clean/x')
+    previous = os.environ.get('HOME'); os.environ['HOME'] = home
+    try:
+        for command in ('git diff ~/other ~/clean', 'git diff ~/other/x ~/other/.en*', 'git -C %s/src diff ~/.. x' % root,
+                        'git diff =ls =cat'):
+            expected, got = base_kind(command, root), judge(command, root).kind
+            assert got == expected and got != v.ALLOW, (command, expected, got)
+    finally:
+        os.environ['HOME'] = previous or ''`],
+  ['a command substitution as a target',kept(`'git log -p -- "$(cat list)"'`)],
   ['a literal protected operand', kept(`'git log -p -- .env', 'cd %s; git show HEAD:.env' % root`)],
   ['a reach with no repository', String.raw`
     outside = mk(); write(outside, 'a/.env'); write(outside, 'b/x')
@@ -234,7 +244,44 @@ const CACHE_CASES = [
     allowed([read], root)
     commit(root, '.env'); drop(root, '.env')
     blocked([read], root)`)],
-  ['a lock, which stops a second build until it is stale', cache(`cold_then_warm()
+  ['a shallow history, then unshallowed', String.raw`
+    origin = repo(); commit(origin, '.env'); drop(origin, '.env'); root = os.path.join(mk(), 'clone')
+    git(origin, 'clone', '-q', '--depth', '1', 'file://' + origin, root)
+    warm(root)
+    assert not judge('cd %s && git log -p' % root, root).allowed
+    git(root, 'fetch', '-q', '--unshallow')
+    blocked(['cd %s && git log -p' % root], root)`],
+  ['a record of a complete repository, which a shallow one does not extend', cache(`origin = root
+    root = os.path.join(mk(), 'clone'); git(origin, 'clone', '-q', 'file://' + origin, root)
+    read = 'cd %s; git log -p' % root
+    cold_then_warm()
+    [own] = own_files()
+    with open(own) as handle:
+        record = handle.read()
+    commit(origin, '.env'); drop(origin, '.env')
+    git(root, 'fetch', '-q', '--depth', '1', 'origin', 'main'); git(root, 'reset', '-q', '--hard', 'FETCH_HEAD')
+    started = len(BUILDS)
+    assert judge(read, root).kind == v.RECURSIVE_UNPROVEN
+    assert len(BUILDS) == started
+    with open(own) as handle:
+        assert handle.read() == record
+    git(root, 'fetch', '-q', '--unshallow')
+    blocked([read], root)`)],
+  ['a build that fails, which is not started again at once', String.raw`
+    origin = repo(); git(origin, 'config', 'uploadpack.allowFilter', 'true'); commit(origin, 'docs/b.md')
+    root = os.path.join(mk(), 'partial')
+    git(origin, 'clone', '-q', '--filter=tree:0', 'file://' + origin, root)
+    read = 'cd %s && git log -p' % root
+    started = len(BUILDS)
+    for _ in range(3):
+        assert judge(read, root).kind == v.RECURSIVE_UNPROVEN
+        settle()
+    assert len(BUILDS) == started + 1, len(BUILDS) - started
+    for marker in glob.glob(os.path.join(CACHE, '*.failed')):
+        os.utime(marker, (0, 0))
+    assert judge(read, root).kind == v.RECURSIVE_UNPROVEN
+    assert len(BUILDS) == started + 2`],
+  ['a lock, which stops a second build until it is stale',cache(`cold_then_warm()
     [own] = own_files(); os.unlink(own)
     with open(own + '.lock', 'w'):
         pass
