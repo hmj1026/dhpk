@@ -266,7 +266,8 @@ if (registerParityMatrix('cursor', __filename)) {
   test('legacy preview predictor is removed and unreferenced', () => {
     const legacy = `dhpk-install-${'preview'}`;
     assert.strictEqual(fs.existsSync(path.join(ROOT, 'scripts', 'lib', `${legacy}.js`)), false);
-    const git = spawnSync('git', ['grep', '-l', legacy], { cwd: ROOT, encoding: 'utf8' });
+    // A fixture may quote an old issue that names the module; it does not use the module.
+    const git = spawnSync('git', ['grep', '-l', legacy, '--', ':!tests/fixtures/'], { cwd: ROOT, encoding: 'utf8' });
     assert.strictEqual(git.status, 1, `unexpected references:\n${git.stdout}`);
   });
 }
