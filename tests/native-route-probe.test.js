@@ -33,7 +33,11 @@ const linked = fs.existsSync(login) && fs.lstatSync(login).isSymbolicLink();
 const installed = fs.existsSync(path.join(env.HOME || '', '.cursor/plugins/local/dhpk'));
 const duplicates = fs.existsSync(path.join(process.cwd(), '.claude/agents'));
 fs.appendFileSync(env.STUB_LOG, JSON.stringify({ args, linked, installed, duplicates, git: fs.existsSync('.git') }) + '\\n');
-if (env.STUB_SLEEP) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(env.STUB_SLEEP));
+// A client that never ends: an open interval keeps it alive until it is killed.
+if (env.STUB_HANG) {
+  setInterval(Function.prototype, 1e6);
+  return;
+}
 let names = JSON.parse(env.STUB_NAMES);
 if (env.STUB_HOST === 'cursor') {
   const base = JSON.parse(env.STUB_BASE || '[]');
@@ -235,7 +239,7 @@ test('agy expects only the implicit skills and the agents', () => {
 
 test('a session that does not end is NOT_RUN with TIMEOUT', () => {
   withSandbox('agy', PLUGIN_NAMES, (box) => {
-    const result = probe(box, { env: { STUB_SLEEP: '20000' }, args: ['--timeout-ms', '1500'] });
+    const result = probe(box, { env: { STUB_HANG: '1' }, args: ['--timeout-ms', '1500'] });
     assert.strictEqual(result.status, 2, result.stdout + result.stderr);
     assert.strictEqual(result.record.result, 'NOT_RUN');
     assert.strictEqual(result.record.reason, 'TIMEOUT');

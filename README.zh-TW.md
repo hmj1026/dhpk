@@ -79,7 +79,6 @@ receipt-owned 的 AGY 套件是
 [ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md) 將退役的舊途徑。
 不要與 native 途徑併用。
 
-
 從 checkout 安裝時，`bash scripts/install.sh --dry-run` 預覽，`bash scripts/install.sh`
 安裝。腳本或 CI 情境下，安裝腳本也支援非互動旗標（需要 `claude` CLI）：
 

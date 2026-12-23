@@ -80,7 +80,6 @@ The project sync scripts (`install-codex-skills.sh`,
 that [ADR-0045](./docs/adr/0045-one-portable-core-with-per-host-extensions.md)
 retires. Do not combine one with a native route.
 
-
 From a checkout, `bash scripts/install.sh --dry-run` previews and `bash scripts/install.sh`
 installs. For scripted or CI use, the installer also accepts non-interactive flags
 (the `claude` CLI is required):

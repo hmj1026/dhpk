@@ -431,10 +431,6 @@
       "sha256": "365131a380dfb9d9ed300cafa530949d879e7fce0fb68ecf14660969a06e0a24"
     },
     {
-      "path": "com.anthropic.claude-code/manifests/native-route-evidence.json",
-      "sha256": "f734c324cfc492a7f591b717f7bd0d04c95aceddf9f3c04630d7f62cc12e5f7f"
-    },
-    {
       "path": "com.anthropic.claude-code/manifests/profile-projection-sets.json",
       "sha256": "e3f52ee7697ea866ef632bce272d7d74c26b8437b723d85da1b233e68e6fb9f2"
     },
