@@ -1378,31 +1378,6 @@ function inspectSharedProjectionBlockers(projectRoot, { surface = 'codex-sync', 
   });
 }
 
-/**
- * @param {{ projectRoot?: string, installerHosts?: readonly string[], surface?: string, mode?: string, skillIds?: string[] }} [options]
- */
-function inspectProjectionBlockers({ projectRoot, installerHosts = INSTALLER_HOSTS, surface, mode, skillIds } = {}) {
-  const legacyHostJournals = inspectLegacyHostJournals(projectRoot, installerHosts);
-  const legacyBlockers = legacyHostJournals.map((journal) => {
-    const relative = path.relative(projectRoot, journal.journalPath).split(path.sep).join('/');
-    return planBoundary.blocker({
-      reasonCode: 'LEGACY_HOST_JOURNAL',
-      journalVersion: journal.journalVersion,
-      message: `${relative}: ${surface || journal.host} transaction ${journal.run} is ${journal.phase}`,
-      affectedPaths: [relative],
-      remediation: journal.phase === 'unreadable'
-        ? planBoundary.manualRemediation(journal.action)
-        : planBoundary.transitionRecoverRemediation({
-          transitionVersion: LEGACY_JOURNAL_RECOVERY_RELEASE,
-          recoverCommand: 'dhpk-install --recover',
-        }),
-    });
-  });
-  const sharedOptions = { mode, skillIds };
-  if (typeof surface === 'string' && surface.length > 0) sharedOptions.surface = surface;
-  return { blockers: [...legacyBlockers, ...inspectSharedProjectionBlockers(projectRoot, sharedOptions)], legacyHostJournals };
-}
-
 function ownedNativeBindingLinks({ projectRoot, host, destinationRoot }) {
   const { inspectHostBindingReceipt } = require('./project-agent-projection-publisher');
   const { receipt } = inspectHostBindingReceipt({ projectRoot });
@@ -1483,7 +1458,6 @@ module.exports = {
   NATIVE_SHARED_SKILL_HOSTS,
   syncHostSkillBindings,
   unbindHostSkills,
-  inspectProjectionBlockers,
   inspectSharedProjectionBlockers,
   ownedNativeBindingLinks,
 };
