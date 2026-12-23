@@ -352,7 +352,8 @@ root, is refused. Any surface with no install and no cache reports `ABSENT`.
 An installed `claude` or `agy-plugin` with nothing to change reports `CURRENT`.
 The Claude plugin cache is shared by all projects. A version that
 another installation still uses is kept and listed under `kept`. If the Claude
-plugin registry is invalid, no Claude cache is removed. If reinstall fails
+plugin registry is invalid, or Claude still loads an old copy after the update,
+no Claude cache is removed. If the reinstall of `codex-sync` or `cursor` fails
 after removal, the command reports `BLOCKED`, keeps the removed-cache listing,
 and prints the restore command from the existing `rollback` action. For
 `codex-sync` and `cursor`, the reinstall keeps the added skills and the recorded
