@@ -74,16 +74,15 @@ Exit condition: each issue has its own worktree with its work confined to its as
 
 ## Handoff acceptance
 
-- Require the writer's `RESULT: DONE` and a handoff receipt for every assigned file, written by the writer, not rebuilt from the diff afterward ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md), [`docs/agent-guidance/verification-handoff.md`](../agent-guidance/verification-handoff.md)).
-- Verify with `node scripts/cli-dispatch/verify-handoff.js --root <writer-repo> --handoff <receipt.json> --assigned-file <path> [--assigned-file <path> ...] -- <command> [args...]`. The set of `--assigned-file` paths must equal the receipt's file set exactly: no missing and no extra path. Run `node scripts/cli-dispatch/verify-handoff.js --help` for the receipt schema and exit codes.
-- Default mode is for parallel handoffs from dirty worktrees. Add `--require-committed` for committed delivery, such as running `check:generated` on a branch commit: it requires a clean worktree and a receipt `headSha` equal to the writer checkout's HEAD, before and after the downstream command.
-- A mismatch is not a pass; obtain fresh writer evidence and a new receipt.
-- Cross-check the worker's reported edited-file list against path-scoped `git status --short -- <assigned files>` and `git diff --name-only -- <assigned files>`. Investigate any mismatch.
+- Create an evidence directory outside the tracked files, for example under `.scratchpad`. Use that directory for verification and merge.
+- Require the writer's `RESULT: DONE` and a committed branch. Run `node scripts/maintainer/delivery-run.js verify --root <writer-repo> --evidence <dir> --assigned-file <path> [--assigned-file <path> ...]` with the complete assigned-file list. It checks that the worktree is clean and that the changed files equal the assigned files, then runs the committed handoff check, related tests, `npm run validate`, and `npm run check:generated` in order. A failure stops the remaining steps. The related-test output is saved as `<dir>/local.log` for `--write-evidence --scope related`.
+- The test list comes from `node scripts/maintainer/related-tests.js --base origin/develop` ([`scripts/maintainer/related-tests.js`](../../scripts/maintainer/related-tests.js)); `delivery-run verify` runs that selection before the repository validators.
+- Cross-check the worker's reported edited-file list against `git diff --name-only --no-renames origin/develop...HEAD` and the assigned files. Investigate any mismatch.
 - On a worker `FAIL`, an out-of-scope write, or a third failed attempt, do not mark the issue complete. Re-scope it.
 - When a worker has stopped unfinished, the orchestrator sends one fix-spec to the worker that owns the change, or to a fresh `fast-worker` when that worker cannot be continued, with file pointers and the verification command. The orchestrator does not finish the change in its own context ([ADR-0050](../adr/0050-bound-the-main-context-edit-exception.md)). Only when the Host has no sub-agent tool or the role is unavailable does it do the step itself and mark it `inline`.
 - A CLI worker that reports a verified runner timeout on a multi-file dispatch gets at most one scoped retry for the remaining and unconfirmed files; a second timeout ends in `RESULT: PARTIAL` or `RESULT: BLOCKED` ([implementation dispatch](../../skills/flow-guide/references/implementation-dispatch.md)).
 
-Exit condition: the receipt verified against the assigned files, the downstream command exited 0, and the edited-file list matches the assigned list. For committed delivery, the receipt `headSha` equals the branch HEAD.
+Exit condition: `delivery-run verify` passes on the committed branch, the changed and assigned file lists match, and the edited-file list matches the assigned list.
 
 ## Per-issue evidence
 
@@ -94,7 +93,7 @@ Keep one record per issue for the closing comment. The check fields follow Compl
 | Issue | Number and the acceptance criteria from its Agent Brief |
 | Owner | Worker role (or `inline`), branch, worktree |
 | Head | Branch HEAD sha (40 hex) the evidence was observed on |
-| Handoff | The `verify-handoff.js` command, its exit code, and whether `--require-committed` was used |
+| Handoff | The `delivery-run.js verify` command, its exit code, and the evidence directory |
 | Checks | Per check: command, `PASS` / `FAIL` / `NOT_RUN`, exit code if run, output or evidence path, reason if not `PASS` |
 | Criteria | Each acceptance criterion mapped to the check that covers it, or `NOT_RUN` with the reason |
 | Door | `one-way` or `two-way`, with the reason a revert does or does not restore the previous behavior |
@@ -112,7 +111,9 @@ Use `dhpk.delivery-evidence.v2` and keep the local, metadata and review head, st
 
 Generate each review report skeleton from the issue's effective Agent Brief with `node scripts/maintainer/delivery-gate.js --print-report-template --repo <owner/name> --round <k> --issue <n> --branch <name> --head <sha>`, replace the verdict line and every placeholder, then validate it with `node scripts/maintainer/delivery-gate.js --repo <owner/name> --check-report <file> --round <k> --issue <n> --branch <name> --head <sha>` before the gate run. The check reuses the gate parser, refuses any leftover placeholder with its line number, and names the expected line on failure. Round 2 verifies fixes only. The final report must approve the exact PR head.
 
-Generate `<dir>/evidence.json` in schema v2 from `local.log`, `review-r1.md`, and when present `review-r2.md` and `simplify.md` in `<dir>` with `node scripts/maintainer/delivery-gate.js --write-evidence <dir> --repo <owner/name> --pr <number> --head <sha> --reviewers <a,b> [--scope full|related|validators]`. It validates the log, reports, and head before writing and rejects v1 branches or Brief-exempt PRs; a full gate run is still required.
+Validate a Simplification Pass report offline before evidence generation with `node scripts/maintainer/delivery-gate.js --check-simplification <file> --branch <name> --head <sha> [--pr-body <file>]`. Without `--pr-body`, the body is empty and a behavior-change finding is refused.
+
+The merge step uses `<dir>/local.log`, the review reports, and when present `simplify.md` to write `<dir>/evidence.json` in schema v2. It validates the log, reports, and head before the gate run and rejects v1 branches or Brief-exempt PRs.
 
 For added or changed tests, [`scripts/maintainer/test-value.js`](../../scripts/maintainer/test-value.js) checks which added cases already pass on the base.
 
@@ -121,7 +122,7 @@ For added or changed tests, [`scripts/maintainer/test-value.js`](../../scripts/m
 Run these once every issue's evidence is complete.
 
 1. **Repository checks.** The stage is done when the repository's required checks pass on the final head. The root agent guidance file ([`AGENTS.md`](../../AGENTS.md)) names this repository's current commands.
-2. **Delivery gate.** Run [`scripts/maintainer/delivery-gate.js`](../../scripts/maintainer/delivery-gate.js) from a checkout in sync with the PR base branch (`develop`). The gate blocks when its sources differ from the PR base branch; see `node scripts/maintainer/delivery-gate.js --help`, which also gives the evidence schema. Validation is read-only. `--execute` merges the exact head after a second validation and needs a non-draft PR, so use it only for a merge the batch instruction names. Open PRs one at a time in merge order (see Parallel work and worktrees). Done when every PR head is either merged after a passing gate validation or recorded as blocked with the reason.
+2. **Delivery gate.** After the PR is open at the final head, wait for its CI with `node scripts/maintainer/verification-run.js ci-watch --repo <owner/name> --pr <number> --head <sha> --log <absolute-path>`. Then, for a merge named by the batch instruction, run `node scripts/maintainer/delivery-run.js merge --repo <owner/name> --pr <number> --head <sha> --evidence <dir> --reviewers <a,b>` from a clean checkout on `develop`. It fast-forwards `develop`, fetches the PR head, writes related evidence, validates the gate, and executes the gate to merge that exact head. It stops on the first failure and reports the step. See `node scripts/maintainer/delivery-gate.js --help` for the evidence schema. Open PRs one at a time in merge order (see Parallel work and worktrees). Done when every PR head is either merged through the gate or recorded as blocked with the reason.
 3. **Lessons.** `$lesson-learn` ([`skills/lesson-learn/SKILL.md`](../../skills/lesson-learn/SKILL.md)) is explicit-only. Invoke it only when the maintainer asks, and only after the batch evidence is complete. It proposes issues; it applies no fixes. Done when the lessons request is answered: findings are reported to the maintainer, or the maintainer did not ask for lessons and none were gathered.
 4. **Close issues.** Close each issue whose PR merged into `develop`, following the timing, leftover and two-step evidence rules in [`issue-tracker.md`](issue-tracker.md). Done when every merged issue is closed after its closing-evidence comment, and every other issue is left open.
 5. **Delete the Batch Ledger.** Delete it when every task is delivered or dropped. An existing ledger means the batch is unfinished. Done when no ledger file remains.

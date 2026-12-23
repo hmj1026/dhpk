@@ -1,0 +1,126 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { sha256Hex } = require('../lib/content-fingerprint');
+
+/** @param {string[]} argv */
+function options(argv) {
+  const [action, ...args] = argv;
+  if (action !== 'verify' && action !== 'merge') throw new Error('expected verify or merge');
+  const required = action === 'verify' ? ['--root', '--assigned-file'] : ['--repo', '--pr', '--head', '--reviewers'];
+  const values = /** @type {Record<string, string>} */ ({});
+  const assigned = [];
+  for (let i = 0; i < args.length; i += 2) {
+    const key = args[i];
+    const value = args[i + 1];
+    if (key !== '--evidence' && !required.includes(key)) throw new Error('unknown option ' + key);
+    if (!value || value.startsWith('--')) throw new Error('missing value for ' + key);
+    if (key === '--assigned-file') assigned.push(value);
+    else if (values[key]) throw new Error('duplicate ' + key);
+    values[key] = value;
+  }
+  for (const key of [...required, '--evidence']) {
+    if (!values[key]) throw new Error('missing ' + key);
+  }
+  const root = path.resolve(values['--root'] || '.');
+  const evidence = path.resolve(values['--evidence']);
+  if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Error('missing --root ' + root);
+  if (!fs.statSync(evidence, { throwIfNoEntry: false })?.isDirectory()) throw new Error('missing --evidence ' + evidence);
+  if (action === 'merge' && !/^[1-9]\d*$/.test(values['--pr'])) throw new Error('invalid --pr');
+  return { action, root, evidence, assigned, values };
+}
+
+/** @param {ReturnType<typeof options>} opts */
+function run({ action, root, evidence, assigned, values }) {
+  const env = { DHPK_TEST_JOBS: '2', DHPK_TEST_TIMEOUT_MS: '480000', ...process.env };
+  let step = '';
+  let log = '';
+
+  /** @param {string} name @param {string} cmd @param {string[]} args */
+  function execute(name, cmd, args) {
+    step = name;
+    log = path.join(evidence, step + '.log');
+    const fd = fs.openSync(log, 'w');
+    try {
+      const result = spawnSync(cmd, args, { cwd: root, env, stdio: ['ignore', fd, fd] });
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw new Error(cmd + ' failed: ' + (result.signal || result.status));
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+
+  /** @param {string} name @param {string[]} args */
+  function git(name, ...args) {
+    execute(name, 'git', args);
+    return fs.readFileSync(log, 'utf8').trimEnd();
+  }
+
+  function clean() {
+    if (git('clean', 'status', '--porcelain')) throw new Error('dirty worktree');
+  }
+
+  function verify() {
+    clean();
+    const headSha = git('head', 'rev-parse', 'HEAD');
+    const changed = git('assigned', 'diff', '--name-only', '--no-renames', '-z', 'origin/develop...HEAD')
+      .split('\0').filter(Boolean);
+    const expected = new Set(assigned);
+    if (changed.length !== expected.size || changed.some(file => !expected.has(file))) {
+      throw new Error('changed files differ from assignment ' + JSON.stringify(assigned));
+    }
+    const files = Object.fromEntries(changed.map(file => {
+      const target = path.join(root, file);
+      return [file, fs.existsSync(target) ? sha256Hex(fs.readFileSync(target)) : null];
+    }));
+    const receipt = path.join(evidence, 'receipt.json');
+    fs.writeFileSync(receipt, JSON.stringify({ status: 'DONE', headSha, files }));
+
+    execute('related', process.execPath, ['scripts/maintainer/related-tests.js', '--base', 'origin/develop']);
+    const tests = fs.readFileSync(log, 'utf8').trim().split(/\r?\n/).filter(Boolean);
+    if (!tests.length) throw new Error('no related tests');
+    execute('prepare', process.execPath, ['-e',
+      "require('./tests/_lib/on-demand-prebuild.js').ensureOnDemandPackages(process.cwd(), process.env)"]);
+    execute('local', process.execPath, ['scripts/cli-dispatch/verify-handoff.js', '--root', root, '--handoff', receipt,
+      ...changed.flatMap(file => ['--assigned-file', file]), '--require-committed', '--',
+      process.execPath, 'tests/run-all.js', ...tests]);
+    execute('validate', 'npm', ['run', 'validate']);
+    execute('generated', 'npm', ['run', 'check:generated']);
+  }
+
+  function merge() {
+    if (git('branch', 'branch', '--show-current') !== 'develop') throw new Error('expected develop');
+    clean();
+    execute('pull', 'git', ['pull', '--ff-only', 'origin', 'develop']);
+    if (git('level', 'rev-list', '--count', 'origin/develop...HEAD') !== '0') throw new Error('develop differs from origin');
+    execute('fetch', 'git', ['fetch', 'origin', 'pull/' + values['--pr'] + '/head']);
+    const gate = ['scripts/maintainer/delivery-gate.js', '--repo', values['--repo'], '--pr', values['--pr'], '--head', values['--head']];
+    execute('write', process.execPath, [...gate, '--write-evidence', evidence, '--reviewers', values['--reviewers'], '--scope', 'related']);
+    const check = [...gate, '--evidence', path.join(evidence, 'evidence.json')];
+    execute('gate', process.execPath, check);
+    execute('execute', process.execPath, [...check, '--execute']);
+  }
+
+  try {
+    if (action === 'verify') verify();
+    else merge();
+    console.log('VERDICT: PASS | ' + evidence);
+  } catch (error) {
+    try {
+      fs.appendFileSync(log, '\n' + String(error) + '\n');
+    } catch {
+      console.error(String(error));
+    }
+    console.log('VERDICT: FAIL | ' + step + ' | ' + log);
+    process.exitCode = 1;
+  }
+}
+
+try {
+  run(options(process.argv.slice(2)));
+} catch (error) {
+  console.error(String(error));
+  process.exitCode = 2;
+}
