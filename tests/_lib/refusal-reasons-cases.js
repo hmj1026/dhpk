@@ -1,7 +1,7 @@
 'use strict';
 
-// Refusal reasons and recovery of one project sync surface. Each surface has its
-// own test file to stay under the CI limit.
+// Refusal reasons, recovery and unowned files of one project sync surface. Each
+// surface has its own test files to stay under the CI limit.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -371,4 +371,79 @@ function registerRefusalTests(surface) {
   }
 }
 
-module.exports = { registerRefusalTests };
+// A run that left unowned files unchanged is refused with one next step (#2453).
+function registerUnownedTests(surface) {
+  const template = installedTemplate(surface);
+  const host = surface === 'cursor' ? '.cursor' : '.codex';
+  const unowned = () => {
+    const env = setup('unowned');
+    fs.cpSync(template.project, env.project, { recursive: true, verbatimSymlinks: true });
+    remove(path.join(env.project, host, '.dhpk-installed.json'));
+    return env;
+  };
+  const assertRefused = (env, report, label) => {
+    assert.strictEqual(report.exitCode, 2, label);
+    assert.strictEqual(report.reasonCodes[0], 'UNOWNED_COLLISION', label);
+    assert.ok(!report.reasonCodes.includes('RECONCILIATION_INCOMPLETE'), label);
+    assert.ok(!report.restoreCommand && !report.rows?.[0]?.restoreCommand, label);
+    assert.strictEqual(report.remediation.length, 1, label);
+    const [{ summary, command }] = report.remediation;
+    assert.match(summary, /^\d+ unowned (entry was|entries were) left unchanged/, label);
+    assert.strictEqual(command, `dhpk-install ${surface} plan --project-root ${env.project}`, label);
+    return command;
+  };
+  // A run that fails after it skipped files keeps its own reason.
+  if (process.getuid?.() !== 0) {
+    for (const action of ['install', 'update', 'update --reset']) {
+      test(`${surface} write failure after unowned files keeps its reason: ${action}`, () => {
+        const env = unowned();
+        const [name, ...flags] = action.split(' ');
+        const args = name === 'install' ? [name, '--mode', 'copy'] : [name, ...flags];
+        const dir = path.join(env.project, host);
+        let report;
+        fs.chmodSync(dir, 0o555);
+        try {
+          report = runLifecycle(env, [surface, ...args, '--yes']);
+        } finally {
+          fs.chmodSync(dir, 0o755);
+        }
+        assert.strictEqual(report.exitCode, 2, action);
+        assert.deepStrictEqual(report.reasonCodes, ['EACCES'], action);
+        assert.ok(report.remediation.length && report.remediation.every((entry) => !entry.command), action);
+        if (action !== 'update --reset') return;
+        assert.strictEqual(report.rows[0].reasonCode, 'EACCES');
+        assert.strictEqual(report.rows[0].reason, 'EACCES');
+        assert.strictEqual(report.rows[0].restoreCommand, `dhpk-install ${surface} install --yes --project-root ${env.project}`);
+        assert.strictEqual(report.mutation.performed, false);
+      });
+    }
+  }
+  for (const mode of ['--dry-run', '--yes']) {
+    test(`${surface} unowned files block the update --all ${mode} row with the plan command`, () => {
+      const env = unowned();
+      const row = updateAll(env, { mode }).rows.find((item) => item.surface === surface);
+      assert.strictEqual(row.result, 'BLOCKED');
+      assert.strictEqual(row.reasonCode, 'UNOWNED_COLLISION');
+      assert.strictEqual(row.remediation?.[0]?.command, `dhpk-install ${surface} plan --project-root ${env.project}`);
+    });
+  }
+  for (const action of ['install', 'install --dry-run', 'update', 'update --migrate', 'update --reset', 'update --reset --dry-run']) {
+    test(`${surface} unowned files refuse ${action}`, () => {
+      const env = unowned();
+      const [name, ...flags] = action.split(' ');
+      const args = name === 'install' ? [name, '--mode', 'copy', ...flags] : [name, ...flags];
+      const report = runLifecycle(env, [surface, ...args, '--yes']);
+      const command = assertRefused(env, report, `${surface} ${action} ${report.reasonCodes}`);
+      const printed = runCli([...command.split(' ').slice(1), '--json'], env);
+      assert.strictEqual(printed.status, 2, printed.stderr);
+      const plan = JSON.parse(printed.stdout);
+      assert.strictEqual(plan.reasonCodes[0], 'UNOWNED_COLLISION');
+      // The plan lists the adopt text and does not send the reader back to itself.
+      assert.ok(plan.remediation.length, action);
+      assert.ok(plan.remediation.every((entry) => entry.command !== command), action);
+      assert.ok(plan.blockers.every((item) => item.remediation.every((entry) => entry.command !== command)), action);
+    });
+  }
+}
+
+module.exports = { registerRefusalTests, registerUnownedTests };
