@@ -98,6 +98,14 @@ for (const host of ['codex', 'cursor']) {
           const src = path.join(env.project, dir);
           if (fs.existsSync(src)) fs.renameSync(src, path.join(env.root, `moved-${dir.replace(/\//g, '-')}`));
         }
+        const unowned = runLifecycle(env, [surface, 'install', '--mode', 'copy', '--yes']);
+        assert.strictEqual(unowned.exitCode, 2);
+        assert.strictEqual(unowned.reasonCodes[0], 'UNOWNED_COLLISION');
+        assert.ok(unowned.remediation[0].command.startsWith(`dhpk-install ${surface} plan`), unowned.remediation[0].command);
+        const hostDir = path.join(env.project, `.${host}`);
+        for (const name of fs.readdirSync(hostDir).filter((entry) => !entry.startsWith('.dhpk'))) {
+          fs.renameSync(path.join(hostDir, name), path.join(env.root, `moved-${host}-${name}`));
+        }
         const reinstalled = runLifecycle(env, [surface, 'install', '--mode', 'copy', '--yes']);
         assert.strictEqual(reinstalled.exitCode, 0, reinstalled.reasonCodes.join());
         assert.ok(fs.existsSync(ledger));

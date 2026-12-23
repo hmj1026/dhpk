@@ -680,15 +680,14 @@ function statusResult(request, inventory, selectionConfig = {}) {
     previewProjectSync: (surface, projectRoot, { mode, skillIds }) => previewProjectSyncUpdate({
       surface, projectRoot, scope: 'project', source: 'local', skillIds, yes: true, migrate: true,
       mode: recordedMode(mode),
-    }, PROJECT_SYNC_HOSTS[surface], previewConfig),
+    }, PROJECT_SYNC_HOSTS[surface], previewConfig, { planStep: false }),
   });
 }
 
 // The update of a project sync, run on a project copy. `plan`, `status`,
 // `update --dry-run` and `update --all` take their outcome from this run.
-function previewProjectSyncUpdate(request, host, selectionConfig) {
-  // `status` and `plan` list the adopt texts, so their run does not send the reader to `plan`.
-  return projectSyncResult({ ...request, action: 'update', dryRun: true, omitPlanStep: true }, host, selectionConfig);
+function previewProjectSyncUpdate(request, host, selectionConfig, options) {
+  return projectSyncResult({ ...request, action: 'update', dryRun: true }, host, selectionConfig, options);
 }
 
 const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'cursor' });
@@ -709,7 +708,8 @@ function copyHooks(baseHooks, realProjectRoot, copyRoot, alias) {
   };
 }
 
-function projectSyncResult(request, host, selectionConfig) {
+// `status` and `plan` list the adopt texts, so they pass `planStep: false`.
+function projectSyncResult(request, host, selectionConfig, { planStep = true } = {}) {
   const {
     planProjectSync, applyProjectSync, looksLikeProjectRoot,
     inspectClaudeSkillsDirectoryAlias,
@@ -756,7 +756,7 @@ function projectSyncResult(request, host, selectionConfig) {
     const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, sourceRoot: null });
     // An interrupted first install is not run on a copy; its details decide.
     const copy = evidence.installed || (!evidence.interrupted && details.verdict === 'BLOCKED');
-    const run = copy ? previewProjectSyncUpdate(request, host, selectionConfig) : null;
+    const run = copy ? previewProjectSyncUpdate(request, host, selectionConfig, { planStep: false }) : null;
     outcome = planOutcome(details, run, projectRoot);
   } else if (!request.dryRun) {
     outcome = applyProjectSync(runOptions, directHooks);
@@ -772,7 +772,7 @@ function projectSyncResult(request, host, selectionConfig) {
         `Make the path readable, or set TMPDIR to a writable directory outside the project, then re-run. ${copyErr.message}`);
     }
   }
-  return formatProjectSyncResult({ request, planning, alias, outcome, boundary, projectRoot: aliasProjectRoot });
+  return formatProjectSyncResult({ request, planning, alias, outcome, boundary, projectRoot: aliasProjectRoot, planStep });
 }
 
 // The plan outcome: the details of the plan with the verdict, exit status,
@@ -813,7 +813,7 @@ function unownedPlanCommand(surface, projectRoot) {
   return `dhpk-install ${surface} plan --project-root ${shellWord(projectRoot)}`;
 }
 
-function formatProjectSyncResult({ request, planning, alias, outcome, boundary, projectRoot }) {
+function formatProjectSyncResult({ request, planning, alias, outcome, boundary, projectRoot, planStep }) {
   const { plan, exitCode, verdict, blockers, counts, stdout, stderr, consumerGitignoreLines } = outcome;
   let reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
     ? [...outcome.reasonCodes, alias.code]
@@ -822,10 +822,10 @@ function formatProjectSyncResult({ request, planning, alias, outcome, boundary, 
     reasonCodes.push('RECONCILIATION_PENDING');
   }
   // An install or update that skips unowned files is refused and names them as
-  // the reason, in place of the adapter's `*_INCOMPLETE` exit-status fallback.
+  // the reason, in place of the adapter's exit-status fallback code.
   const skipped = ['install', 'update'].includes(request.action) ? Number(counts?.skipped_collision || 0) : 0;
   if (skipped > 0) {
-    reasonCodes = ['UNOWNED_COLLISION', ...reasonCodes.filter((code) => code !== 'UNOWNED_COLLISION' && !code.endsWith('_INCOMPLETE'))];
+    reasonCodes = ['UNOWNED_COLLISION', ...reasonCodes.filter((code) => code !== 'UNOWNED_COLLISION' && code !== 'RECONCILIATION_INCOMPLETE')];
   }
   const ok = outcome.ok && skipped === 0;
   const lifecycleVerdict = planning && exitCode !== 2 ? 'NOT_RUN'
@@ -837,12 +837,12 @@ function formatProjectSyncResult({ request, planning, alias, outcome, boundary, 
       ? alias.message
       : (blockers.find((item) => item.reasonCode === code)?.message || code),
   }));
-  const planStep = skipped > 0 && !request.omitPlanStep
+  const nextStep = skipped > 0 && planStep
     ? [boundary.remediation('manual-inspection', `${unownedSummary(skipped)}; run the plan to list them with their adopt commands.`,
       { command: unownedPlanCommand(request.surface, projectRoot) })]
     : [];
   const remediation = boundary.uniqueRemediation([
-    ...planStep,
+    ...nextStep,
     ...(outcome.remediation || []),
     ...(alias && alias.code === 'CLAUDE_SKILLS_DIRECTORY_ALIAS' ? (alias.remediation || []) : []),
   ]);

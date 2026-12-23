@@ -392,6 +392,15 @@ function registerUnownedTests(surface) {
     assert.strictEqual(command, `dhpk-install ${surface} plan --project-root ${env.project}`, label);
     return command;
   };
+  for (const mode of ['--dry-run', '--yes']) {
+    test(`${surface} unowned files block the update --all ${mode} row with the plan command`, () => {
+      const env = unowned();
+      const row = updateAll(env, { mode }).rows.find((item) => item.surface === surface);
+      assert.strictEqual(row.result, 'BLOCKED');
+      assert.strictEqual(row.reasonCode, 'UNOWNED_COLLISION');
+      assert.strictEqual(row.remediation?.[0]?.command, `dhpk-install ${surface} plan --project-root ${env.project}`);
+    });
+  }
   for (const action of ['install', 'install --dry-run', 'update', 'update --migrate', 'update --reset', 'update --reset --dry-run']) {
     test(`${surface} unowned files refuse ${action}`, () => {
       const env = unowned();
