@@ -926,7 +926,12 @@ other algorithm. To recover, either upgrade through 0.69.x and run one install
 or update, which rewrites the receipt with `tree-merkle-v1`, or uninstall and
 reinstall. If the marker is missing or unsupported, `--uninstall` removes the
 host receipt and lists every entry as a Released Entry. Its files stay in place.
-As in a normal uninstall, shared skills used only by this host are removed.
+As in a normal uninstall, shared skills used only by this host are removed. If
+`.agents/.dhpk-installed.json` also lacks `fingerprint_algorithm` or names an
+unsupported algorithm, `--uninstall` archives it to `shared-receipt.json` in
+the host backup directory and leaves `.agents/skills` (and `.cursor/skills`,
+if present) in place; move those directories outside the project before
+reinstalling, or restore `shared-receipt.json` before upgrading through 0.69.x.
 Do not downgrade the installer across this boundary: an older
 installer cannot verify a `tree-merkle-v1` receipt. An `--adopt` request
 copied from a plan made by an earlier installer fails with
@@ -1400,6 +1405,8 @@ If `.agents/.dhpk-installed.json` is missing and the installer reports
 `SHARED_LEDGER_MISSING`, move `.agents/skills` and `.cursor/skills` outside
 the project wherever present. Keep both backups and run the printed
 `update --migrate` command to rebuild the ledger with the recorded mode and skills.
+When no host receipt is present (for example after uninstalling an unmarked receipt),
+run the printed `install` command instead of `update --migrate`.
 When both Codex and Cursor are installed, the move also removes the other Host's skills, so run `update` for that Host afterwards and then the command that it prints.
 
 A missing `.claude/skills/<name>` link for an identity the enabled plugin

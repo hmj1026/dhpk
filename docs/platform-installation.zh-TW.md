@@ -783,7 +783,11 @@ recipe，為逐層 Merkle digest，空目錄、檔案 mode 與 root path 都不�
 0.69.x 並執行一次 install 或 update（會以 `tree-merkle-v1` 重寫 receipt），或
 uninstall 後重新 install。若 marker 缺失或不受支援，`--uninstall` 會移除主機的
 receipt，並將所有 entry 列為 Released Entry，保留這些項目的檔案。
-與一般解除安裝相同，只有這台主機使用的共用技能會被移除。
+與一般解除安裝相同，只有這台主機使用的共用技能會被移除。若
+`.agents/.dhpk-installed.json` 也缺少 `fingerprint_algorithm` 或指名不支援的演算法，
+`--uninstall` 會將它封存至主機備份目錄中的 `shared-receipt.json`，並保留 `.agents/skills`
+（以及 `.cursor/skills`，若存在）；重新安裝前請先將這些目錄移到專案外，或先還原
+`shared-receipt.json` 再透過 0.69.x 升級。
 請勿跨此界線降版 installer：舊版 installer 無法驗證
 `tree-merkle-v1` receipt。從較早 installer 產生的 plan 複製而來的 `--adopt`
 會以 `adoption preflight changed` 失敗；請重新 plan。
@@ -1177,6 +1181,8 @@ installer 把 native 與 shared projection 的步驟記錄在同一個 Projectio
 若缺少 `.agents/.dhpk-installed.json` 且安裝程式回報 `SHARED_LEDGER_MISSING`，
 請將現有的 `.agents/skills` 和 `.cursor/skills` 目錄移到專案外並保留備份。
 接著執行畫面列出的 `update --migrate` 指令，依原先記錄的模式與技能重建共用帳本。
+若沒有主機 receipt（例如已解除安裝未標記的 receipt），請改執行畫面列出的 `install` 指令，
+而非 `update --migrate`。
 若 Codex 與 Cursor 都已安裝，移出目錄也會一併移除另一個 Host 的技能，因此之後請對另一個 Host 執行 `update`，再執行它印出的指令。
 
 已啟用的 plugin 提供的 identity 缺少 `.claude/skills/<name>` 連結是預期行為，見

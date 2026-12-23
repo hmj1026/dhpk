@@ -172,11 +172,12 @@ function managedContentRemediation(code) {
 
 function projectionRemediation(code, paths, missingLedger) {
   if (missingLedger) {
-    const { surface, projectRoot, mode, skillIds, directories } = missingLedger;
+    const { surface, projectRoot, mode, skillIds, directories, action } = missingLedger;
+    const isInstall = action === 'install';
     const command = projectSyncCommand({
-      surface, projectRoot, action: 'update', migrate: true, yes: true, skillIds, mode,
+      surface, projectRoot, action: isInstall ? 'install' : 'update', migrate: !isInstall, yes: true, skillIds, mode,
     });
-    return [remediation('update', `Move ${directories.join(' and ')} outside the project, then rebuild the shared ledger`, { command })];
+    return [remediation(isInstall ? 'reinstall' : 'update', `Move ${directories.join(' and ')} outside the project, then ${isInstall ? 'reinstall' : 'rebuild the shared ledger'}`, { command })];
   }
   if (code === 'MANAGED_CONTENT_MISSING' || code === 'MANAGED_CONTENT_CHANGED') return managedContentRemediation(code);
   const target = paths.length ? paths.join(', ') : 'the shared projection';

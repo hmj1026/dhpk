@@ -81,6 +81,27 @@ for (const host of ['codex', 'cursor']) {
       }));
       const row = absent(env, surface);
       assert.strictEqual(row.diagnostics.filter(({ code }) => code === 'LEFTOVER_ENTRIES').length, 1);
+      if (scenario === 'single') {
+        const stdout = first.installer.stdout.join('\n');
+        assert.ok(stdout.includes('shared-receipt.json'), stdout);
+        assert.ok(stdout.includes('outside the project before reinstalling'), stdout);
+        const blocked = runLifecycle(env, [surface, 'install', '--mode', 'copy', '--yes']);
+        assert.strictEqual(blocked.exitCode, 2);
+        assert.strictEqual(blocked.reasonCodes[0], 'SHARED_LEDGER_MISSING');
+        assert.strictEqual(blocked.remediation[0].kind, 'reinstall');
+        const cmd = blocked.remediation[0].command;
+        assert.ok(cmd.includes(`dhpk-install ${surface} install`), cmd);
+        assert.ok(cmd.includes('--mode copy'), cmd);
+        assert.ok(cmd.includes('--yes'), cmd);
+        assert.ok(!cmd.includes('update --migrate'), cmd);
+        for (const dir of ['.agents/skills', '.cursor/skills']) {
+          const src = path.join(env.project, dir);
+          if (fs.existsSync(src)) fs.renameSync(src, path.join(env.root, `moved-${dir.replace(/\//g, '-')}`));
+        }
+        const reinstalled = runLifecycle(env, [surface, 'install', '--mode', 'copy', '--yes']);
+        assert.strictEqual(reinstalled.exitCode, 0, reinstalled.reasonCodes.join());
+        assert.ok(fs.existsSync(ledger));
+      }
     });
   }
 

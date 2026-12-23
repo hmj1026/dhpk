@@ -462,6 +462,7 @@ function createInstallerReconciliation({
     const orphanedRecords = receipt.orphaned_entries;
     if (isDict(orphanedRecords)) released.push(...Object.keys(orphanedRecords));
     let nextSurface = null;
+    let archivedLedger = false;
     try {
       const root = openRelativeDirectory('', { create: false });
       const receiptFingerprint = fingerprintFdEntry(root, path.basename(MANIFEST));
@@ -470,8 +471,10 @@ function createInstallerReconciliation({
       }
       beginTransaction();
       const ledger = readUnmarkedLedger();
-      if (ledger) nextSurface = releaseUnmarkedLedger(ledger);
-      else if (sharedProjectionHost()) uninstallSharedProjection();
+      if (ledger) {
+        nextSurface = releaseUnmarkedLedger(ledger);
+        archivedLedger = !nextSurface;
+      } else if (sharedProjectionHost()) uninstallSharedProjection();
       archiveReceiptForUninstall(receiptFingerprint);
       commitTransaction();
     } catch (error) {
@@ -480,6 +483,11 @@ function createInstallerReconciliation({
     }
     for (const relative of pySorted(new Set(released))) print(`[install-codex-skills] released: ${relative} (removed from the receipt; its files stay in place)`);
     print('[install-codex-skills] receipt removed; the files of released entries stay in place');
+    if (archivedLedger) {
+      const sharedDirs = ['.agents/skills', '.cursor/skills'].filter((dir) => lexists(path.join(PROJECT_ROOT, dir)));
+      const dirsText = sharedDirs.length ? sharedDirs.join(' and ') : '.agents/skills';
+      print(`[install-codex-skills] ${SHARED_LEDGER} archived to ${DEST_REL}/${BACKUP_DIR}/${session.BACKUP_RUN}/shared-receipt.json; move ${dirsText} outside the project before reinstalling (or restore shared-receipt.json to upgrade through 0.69.x)`);
+    }
     if (nextSurface) print(`[install-codex-skills] ${SHARED_LEDGER} is still used by ${nextSurface}; next run: dhpk-install ${nextSurface} uninstall --project-root ${planBoundary.shellWord(PROJECT_ROOT)}`);
     exit(0);
   }
@@ -1066,13 +1074,15 @@ function createInstallerRemediation({
   };
   const reportManagedContentFailure = (error) => {
     const code = error?.projectionCode;
+    const hasHostReceipt = lexists(path.join(receiptRoot, DEST_REL, '.dhpk-installed.json'));
     const missing = (code === 'LEGACY_UNBOUND'
-      || (code === 'GENERATED_PATH_COLLISION' && lexists(path.join(receiptRoot, DEST_REL, '.dhpk-installed.json'))))
+      || (code === 'GENERATED_PATH_COLLISION' && hasHostReceipt))
       && !lexists(path.join(receiptRoot, '.agents/.dhpk-installed.json'));
     const recorded = missing && recordedSelection(receiptRoot);
     const boundary = planBoundary.managedContentBoundary(error, missing ? {
       surface: declaredProjectionHostKey(),
       projectRoot: receiptRoot,
+      action: hasHostReceipt ? 'update' : 'install',
       directories: ['.agents/skills', '.cursor/skills'].filter((dir) => lexists(path.join(receiptRoot, dir))),
       mode: printedMode(recorded),
       skillIds: retainedSkillIds({
