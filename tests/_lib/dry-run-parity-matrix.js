@@ -302,7 +302,8 @@ function registerParityMatrix(surface, entryFile) {
   test('dry-run matches the real run across states and actions without mutating state', async () => {
     const shards = Math.min(4, Math.max(2, os.availableParallelism ? os.availableParallelism() : 2));
     await Promise.all(Array.from({ length: shards }, (_, index) => runChildShard(entryFile, index, shards)));
-  });  return true;
+  });
+  return true;
 }
 
 module.exports = { editReceipt, withTempRoot, registerParityMatrix };

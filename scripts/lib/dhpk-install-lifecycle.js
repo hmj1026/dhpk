@@ -679,7 +679,7 @@ function statusResult(request, inventory, selectionConfig = {}) {
     spawn: selectionConfig.spawn,
     previewProjectSync: (surface, projectRoot, { mode, skillIds }) => previewProjectSyncUpdate({
       surface, projectRoot, scope: 'project', source: 'local', skillIds, yes: true, migrate: true,
-      mode: mode === 'copy' || mode === 'symlink' ? mode : 'auto',
+      mode: recordedMode(mode),
     }, PROJECT_SYNC_HOSTS[surface], previewConfig),
   });
 }
@@ -752,11 +752,11 @@ function projectSyncResult(request, host, selectionConfig) {
   if (planning) {
     // The plan gives the details; the update on a project copy gives the outcome.
     const details = planProjectSync(runOptions, directHooks);
-    const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, surface: request.surface, sourceRoot: null });
+    const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, sourceRoot: null });
     // An interrupted first install is not run on a copy; its details decide.
     const copy = evidence.installed || (!evidence.interrupted && details.verdict === 'BLOCKED');
     const run = copy ? previewProjectSyncUpdate(request, host, selectionConfig) : null;
-    return formatProjectSyncResult({ request, planning, alias, outcome: planOutcome(details, run), boundary });
+    outcome = planOutcome(details, run);
   } else if (!request.dryRun) {
     outcome = applyProjectSync(runOptions, directHooks);
   } else {
@@ -972,6 +972,10 @@ function createHostQueryCache(spawn) {
   };
 }
 
+function recordedMode(mode) {
+  return mode === 'copy' || mode === 'symlink' ? mode : 'auto';
+}
+
 // The mode and skill overlays that the receipt of a project-sync surface records.
 // An overlay this source cannot install would fail the plan, and a reset only
 // after its uninstall, so it is left out.
@@ -982,12 +986,11 @@ function recordedProjectSync(request, surface, selectionConfig) {
     projectRoot: path.resolve(request.projectRoot || process.cwd()),
     host,
     hostDir: `.${host}`,
-    surface,
     profiles: selectionConfig.profiles || null,
     sourceRoot,
   });
   return {
-    mode: evidence.mode === 'copy' || evidence.mode === 'symlink' ? evidence.mode : 'auto',
+    mode: recordedMode(evidence.mode),
     skillIds: evidence.skillIds,
   };
 }
