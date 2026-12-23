@@ -1083,10 +1083,9 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
 
   for (const surface of ALL_SURFACES) {
     const surfaceReport = before.surfaces[surface];
-    if (!surfaceHasInstall(surface, surfaceReport)) {
+    if (!surfaceHasInstall(surface, surfaceReport) && !(surface === 'cursor' && surfaceReport?.installed)) {
       skipped.push(surface);
-      // Cursor can still report host-owned packages without a project sync.
-      if (surface !== 'cursor' || !surfaceReport?.installed) continue;
+      continue;
     }
     const oldVersion = surfaceInstalledVersion(surfaceReport);
     const stop = surfaceStopDiagnostic(surfaceReport);
@@ -1506,7 +1505,6 @@ function resetResult(request, inventory, selectionConfig = {}) {
     projectRoot: request.projectRoot || null,
     targetVersion,
     rows,
-    ...(request.all ? { skipped: surfaces.filter((surface) => !surfaceHasInstall(surface, reportFor(before, surface))) } : {}),
     removed: preview ? [] : removed,
     wouldRemove,
     refused,

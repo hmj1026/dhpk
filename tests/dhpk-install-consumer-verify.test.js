@@ -562,7 +562,7 @@ test('testUpgradePlan_ReadOnly_PreservesFixtureBytesAndLegacyJson', () => {
       verdict: 'CURRENT',
       pass: true,
       surfaces: {
-        claude: absent, 'codex-sync': absent, 'codex-native': absent, 'agent-plugin': absent, cursor: installed, 'agy-plugin': absent,
+        claude: absent, 'codex-sync': absent, 'codex-native': absent, 'agent-plugin': installed, cursor: installed, 'agy-plugin': absent,
       },
       reasonCodes: [],
       blockedReasons: [],
