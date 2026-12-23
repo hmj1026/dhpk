@@ -29,7 +29,6 @@ const {
 const {
   addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
 } = require('./install-adapters/project-sync');
-const { inspectSharedProjectionBlockers } = require('./shared-projection-bindings');
 const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
   resolveAgyInstallCandidates,
@@ -1574,27 +1573,13 @@ function inspectCodexNativeSurface({
   };
 }
 
-function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sourceCommitSha }) {
+function inspectAgentPluginSurface({ home, root, sourceVersion, sourceCommitSha }) {
   const diagnostics = [];
   const effectivePaths = [];
-  const boundaryBlockers = inspectSharedProjectionBlockers(projectRoot, { surface: 'agent-plugin' });
-  for (const blocker of boundaryBlockers) {
-    diagnostics.push({
-      surface: 'agent-plugin',
-      scope: 'project',
-      code: blocker.reasonCode,
-      severity: 'blocked',
-      message: blocker.message,
-      affectedPaths: blocker.affectedPaths || [],
-      remediation: blocker.remediation || [],
-    });
-  }
 
   const onDemandDir = path.join(root, 'dist', 'on-demand', 'dhpk-agent');
   const localAgentDir = path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent');
   const homeAgentsPluginDir = path.join(home, '.agents', 'plugins', 'dhpk-agent');
-  const sharedReceiptPath = path.join(projectRoot, '.agents', '.dhpk-installed.json');
-  const sharedReceipt = readBoundedJson(sharedReceiptPath);
 
   const localManifestPath = path.join(localAgentDir, 'plugin.json');
   const homeManifestPath = path.join(homeAgentsPluginDir, 'plugin.json');
@@ -1604,11 +1589,10 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
   effectivePaths.push(
     inspectLink(localAgentDir, { label: 'agent-plugin-cursor-local', scope: 'user' }),
     inspectLink(homeAgentsPluginDir, { label: 'agent-plugin-home-agents', scope: 'user' }),
-    ...scanDirectoryLinks(path.join(projectRoot, '.agents', 'skills'), { label: 'agent-plugin-shared-skills', scope: 'project' }),
   );
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'agent-plugin'));
 
-  const userInstalled = localManifest.present || homeManifest.present;
+  const installed = localManifest.present || homeManifest.present;
   const localVersion = localManifest.valid && localManifest.data && localManifest.data.version;
   const homeVersion = homeManifest.valid && homeManifest.data && homeManifest.data.version;
   const userVersion = localVersion || homeVersion || null;
@@ -1616,11 +1600,7 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
     manifestPath: normalizePathSafe(localVersion ? localManifestPath : homeManifestPath),
     fallback: !localVersion,
   } : null;
-  const projectInstalled = sharedReceipt.present || boundaryBlockers.length > 0;
-  const projectVersion = sharedReceipt.valid && sharedReceipt.data && sharedReceipt.data.sourceVersion
-    ? sharedReceipt.data.sourceVersion
-    : null;
-  if (userInstalled && userVersion && sourceVersion && userVersion !== sourceVersion) {
+  if (installed && userVersion && sourceVersion && userVersion !== sourceVersion) {
     diagnostics.push({
       surface: 'agent-plugin',
       scope: 'user',
@@ -1629,17 +1609,6 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
       message: `agent-plugin user version ${userVersion} differs from source version ${sourceVersion}`,
     });
   }
-  if (projectInstalled && projectVersion && sourceVersion && projectVersion !== sourceVersion) {
-    diagnostics.push({
-      surface: 'agent-plugin',
-      scope: 'project',
-      code: 'VERSION_DRIFT',
-      severity: 'drift',
-      message: `agent-plugin project projection version ${projectVersion} differs from source version ${sourceVersion}`,
-    });
-  }
-
-  const installed = userInstalled || projectInstalled;
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
   const hasDrift = diagnostics.some((d) => d.severity === 'drift');
   const state = hasBlocked ? 'BLOCKED' : (hasDrift ? 'DRIFT' : (installed ? 'CURRENT' : 'ABSENT'));
@@ -1657,12 +1626,12 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
     },
     scopes: {
       project: {
-        installed: projectInstalled,
-        installedVersion: projectVersion,
-        resolvedPath: projectInstalled ? normalizePathSafe(path.join(projectRoot, '.agents')) : null,
+        installed: false,
+        installedVersion: null,
+        resolvedPath: null,
       },
       user: {
-        installed: userInstalled,
+        installed,
         installedVersion: userVersion,
         versionSource,
         resolvedPath: localManifest.present ? normalizePathSafe(localAgentDir) : (homeManifest.present ? normalizePathSafe(homeAgentsPluginDir) : null),
@@ -1670,10 +1639,10 @@ function inspectAgentPluginSurface({ projectRoot, home, root, sourceVersion, sou
     },
     effectivePaths: effectivePaths.filter((item) => item && item.exists),
     caches: [],
-    boundaryBlockers,
+    boundaryBlockers: [],
     collisions: [],
     diagnostics,
-    remediation: boundaryBlockers.flatMap((b) => b.remediation || []),
+    remediation: [],
   };
 }
 
@@ -1985,7 +1954,6 @@ function inspectStatus({
       });
     } else if (surface === 'agent-plugin') {
       surfaces['agent-plugin'] = inspectAgentPluginSurface({
-        projectRoot,
         home,
         root,
         sourceVersion,

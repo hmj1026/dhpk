@@ -298,7 +298,7 @@ test('update --all --yes updates a stale install when TMPDIR is inside the proje
 
 test('package.json exposes setup:update', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.strictEqual(pkg.scripts['setup:update'], 'node scripts/dhpk-install.js update --all');
+  assert.strictEqual(pkg.scripts['setup:update'], 'node scripts/dhpk-install.js update --all --yes');
 });
 
 run('dhpk-install-update-all');

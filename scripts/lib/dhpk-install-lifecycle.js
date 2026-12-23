@@ -55,6 +55,7 @@ const HELP = [
   'usage: dhpk install <surface> <action> [options]',
   '       dhpk install status --all [--project-root <dir>] [--offline] [--strict] [--json]',
   '       dhpk install update --all [--project-root <dir>] [--dry-run] [--yes] [--reset] [--purge] [--json]',
+  '       update --all previews changes unless you pass --yes.',
   '       dhpk install <surface> update --reset [--purge] [--dry-run] [--yes] [--json]',
   `       ${CONSUMER_VERIFY_USAGE}`,
   '       dhpk install --recover [--project-root <dir>] [--json]',
@@ -81,6 +82,7 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
   }
   if (!surface && action === 'update') {
     return 'usage: dhpk install update --all [--project-root <dir>] [--dry-run] [--yes] [--reset] [--purge] [--json]\n'
+      + 'update --all previews changes unless you pass --yes.\n'
       + 'options: --all --project-root <dir> --dry-run --yes --reset --purge --json --help\n';
   }
   if (all || (!surface && action === 'status')) {
@@ -184,6 +186,7 @@ function parseAllUpdateRequest(rest) {
   if (help) return Object.freeze({ help: true, surface: null, action: 'update', all: true });
   if (!seenAll) throw failure('update without a surface requires --all (or specify a surface: dhpk-install <surface> update)');
   validateResetFlags(request);
+  if (!request.yes && !request.reset) request.dryRun = true;
   return Object.freeze(request);
 }
 
@@ -401,6 +404,9 @@ function parseRequest(argv) {
     throw failure('--migrate and --update are only valid with codex-sync or cursor update');
   }
   validateResetFlags(request, { requireUpdateAction: true });
+  if (PROJECT_SYNC_HOSTS[surface] && ['install', 'update', 'uninstall'].includes(action) && request.scope !== 'project') {
+    throw failure(`${surface} does not support scope '${request.scope}'. Use --scope project.`);
+  }
   if (request.scope && !SCOPES.includes(request.scope)) throw failure(`unsupported scope '${request.scope}'`);
   if (!MODES.includes(request.mode)) throw failure(`unsupported mode '${request.mode}'`);
   if (typeof request.source !== 'string' || request.source.length === 0) throw failure('source must be non-empty');
@@ -1077,9 +1083,10 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
 
   for (const surface of ALL_SURFACES) {
     const surfaceReport = before.surfaces[surface];
-    if (!surfaceReport || !surfaceReport.installed) {
+    if (!surfaceHasInstall(surface, surfaceReport)) {
       skipped.push(surface);
-      continue;
+      // Cursor can still report host-owned packages without a project sync.
+      if (surface !== 'cursor' || !surfaceReport?.installed) continue;
     }
     const oldVersion = surfaceInstalledVersion(surfaceReport);
     const stop = surfaceStopDiagnostic(surfaceReport);
@@ -1390,6 +1397,9 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   }
   const oldVersion = surfaceInstalledVersion(surfaceReport);
   const reinstall = installed && !HOST_OWNED_SURFACES.includes(surface);
+  if (!reinstall && !wouldRemove.length && (surface === 'cursor' || HOST_OWNED_SURFACES.includes(surface))) {
+    return resetRow(base, { result: 'CURRENT', oldVersion, newVersion: oldVersion });
+  }
   const reinstallRequest = reinstall ? resetRequest(request, surface, selectionConfig) : request;
   const preview = resetPreview(request);
   const projectSync = reinstall && PROJECT_SYNC_HOSTS[surface];
@@ -1496,6 +1506,7 @@ function resetResult(request, inventory, selectionConfig = {}) {
     projectRoot: request.projectRoot || null,
     targetVersion,
     rows,
+    ...(request.all ? { skipped: surfaces.filter((surface) => !surfaceHasInstall(surface, reportFor(before, surface))) } : {}),
     removed: preview ? [] : removed,
     wouldRemove,
     refused,

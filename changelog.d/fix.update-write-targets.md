@@ -1,0 +1,2 @@
+scope: dhpk-install
+note: `update --all` now previews changes with the same exit code as `--dry-run` unless given `--yes`. `setup:update` passes `--yes`. Bulk updates and resets only write existing project syncs. Codex sync and Cursor reject non-project install, update, reset and uninstall scopes with exit code 64. Shared project receipts no longer count as Agent Plugin installs. Agent Plugin and Codex native resets report `ABSENT` or `CURRENT` when no step runs.
