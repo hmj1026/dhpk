@@ -1,9 +1,66 @@
 'use strict';
 
+// What the payload wants, how it differs from the Codex directory, and how to apply it.
+
 const fs = require('node:fs');
 const path = require('node:path');
-const { inspect, pruneEmptyDirectories, sha256, writeAtomic } = require('./files');
-const { deleteReceipt, saveReceipt } = require('./receipt');
+const store = require('./store');
+
+const { Refusal, inspect, isSafeName, saveReceipt, sha256, writeAtomic } = store;
+const PAYLOAD_PATH = path.join(__dirname, '..', '..', 'data', 'codex-agents.json');
+const PAYLOAD_SCHEMA = 'dhpk.codex-agents-payload.v1';
+// `~/.codex/dhpk/` and `<project>/.codex/dhpk/` are not project-relative references.
+const RELATIVE_REFERENCE = /(?<![\w~/.-])\.codex\/dhpk\//g;
+
+function invalidPayload(detail) {
+  return new Refusal('PAYLOAD_INVALID', `The payload is not usable: ${detail}.`, 'Reinstall the dhpk plugin, then run the command again.');
+}
+
+function readPayloadText() {
+  try {
+    return fs.readFileSync(PAYLOAD_PATH, 'utf8');
+  } catch (error) {
+    throw new Refusal('BLOCKED_RESOURCE_MISSING', `The payload file cannot be read: ${PAYLOAD_PATH} (${error.code}).`,
+      'Reinstall the dhpk plugin, then run the command again.');
+  }
+}
+
+function loadPayload() {
+  const text = readPayloadText();
+  let payload;
+  try {
+    payload = JSON.parse(text);
+  } catch (error) {
+    throw invalidPayload(error.message);
+  }
+  if (!payload || payload.schema !== PAYLOAD_SCHEMA || typeof payload.version !== 'string'
+    || !payload.files || typeof payload.files !== 'object') throw invalidPayload('it has another schema');
+  for (const [name, content] of Object.entries(payload.files)) {
+    if (!isSafeName(name) || typeof content !== 'string') throw invalidPayload(`unsafe entry ${JSON.stringify(name)}`);
+  }
+  return payload;
+}
+
+// The agent bodies are TOML basic strings, where a quote, a backslash or a
+// control character would need escaping.
+function referenceRoot(codexDir) {
+  const root = path.sep === '\\' ? codexDir.replaceAll('\\', '/') : codexDir;
+  if (/["\\\u0000-\u001f\u007f]/.test(root)) {
+    throw new Refusal('CODEX_HOME_UNSUPPORTED',
+      `The Codex directory path holds a quote, a backslash or a control character: ${JSON.stringify(codexDir)}.`,
+      'Set CODEX_HOME to a path without these characters, then run the command again.');
+  }
+  return `${root}/dhpk/`;
+}
+
+// Returns Map<name, content> as it is written for this scope.
+function desiredFiles(payload, { scope, codexDir }) {
+  const root = scope === 'user' ? referenceRoot(codexDir) : null;
+  return new Map(Object.entries(payload.files).map(([name, content]) => [
+    name,
+    root === null ? content : content.replace(RELATIVE_REFERENCE, () => root),
+  ]));
+}
 
 function without(object, name) {
   const copy = { ...object };
@@ -88,16 +145,16 @@ function applyInstall({ codexDir, scope, version, desired, receipt, plan }) {
   saveReceipt(codexDir, record);
   writeFiles(codexDir, record, desired, [...plan.create, ...plan.update]);
   removeFiles(codexDir, record, plan.remove);
-  pruneEmptyDirectories(codexDir, plan.remove);
+  store.pruneEmptyDirectories(codexDir, plan.remove);
   saveReceipt(codexDir, { ...record, version });
 }
 
 function applyUninstall({ codexDir, receipt, plan }) {
   const record = { ...receipt, files: { ...receipt.files }, pending: { ...receipt.pending } };
   removeFiles(codexDir, record, [...plan.remove, ...plan.gone]);
-  pruneEmptyDirectories(codexDir, [...plan.remove, ...plan.gone]);
+  store.pruneEmptyDirectories(codexDir, [...plan.remove, ...plan.gone]);
   if (Object.keys(record.files).length || Object.keys(record.pending).length) saveReceipt(codexDir, record);
-  else deleteReceipt(codexDir);
+  else store.deleteReceipt(codexDir);
 }
 
 function installedState(receipt, version, plan) {
@@ -107,4 +164,4 @@ function installedState(receipt, version, plan) {
   return plan.update.length || plan.remove.length ? 'OUTDATED' : 'CURRENT';
 }
 
-module.exports = { applyInstall, applyUninstall, buildPlan, installedState };
+module.exports = { applyInstall, applyUninstall, buildPlan, desiredFiles, installedState, loadPayload };

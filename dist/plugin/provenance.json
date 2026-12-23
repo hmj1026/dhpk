@@ -1484,27 +1484,15 @@
     },
     {
       "path": "skills/dhpk-setup/scripts/codex-agents.js",
-      "sha256": "e153ac038a1ebda6b50422213c2d4e5e5247f7687a6e684ea8653c4bcd299048"
+      "sha256": "f578a3a65df18084517155ef74f5b3b134a81ff25eadc39e4225d8f7e60b80d1"
     },
     {
-      "path": "skills/dhpk-setup/scripts/lib/actions.js",
-      "sha256": "5b6b04225b4738187aee9102ff6890aae8a8d951969635cc3ff12ff02e910758"
+      "path": "skills/dhpk-setup/scripts/lib/plan.js",
+      "sha256": "41d6bc31751291c26ef546a7e46ba8d646409ed2fecf641fa3f6336270b452cd"
     },
     {
-      "path": "skills/dhpk-setup/scripts/lib/files.js",
-      "sha256": "7a1a6137a2623a035b73714d24afd1b89c0cfefbd71427950808d1bc79f717c5"
-    },
-    {
-      "path": "skills/dhpk-setup/scripts/lib/payload.js",
-      "sha256": "bc54c84d2006ad5da1a42fb4980da8e43a9a0f3b0f26f1ca6505a8c8ccebcb5e"
-    },
-    {
-      "path": "skills/dhpk-setup/scripts/lib/receipt.js",
-      "sha256": "307c6a8d4115b8d168641aaf99cd5268b0bb8cbb6c3cc2fe5f9a22abdbd15e6f"
-    },
-    {
-      "path": "skills/dhpk-setup/scripts/lib/refusal.js",
-      "sha256": "1c958a775c40ec5e3c6474cce4522f9db6c40372270665b4e9c6a96528b16f97"
+      "path": "skills/dhpk-setup/scripts/lib/store.js",
+      "sha256": "c4829d838b210bcef6c3a2d3df3cc749a486bd0cb99915ca1b3def5adcf41f8a"
     },
     {
       "path": "skills/diff-review/SKILL.md",

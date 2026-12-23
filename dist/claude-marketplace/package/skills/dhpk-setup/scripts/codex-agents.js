@@ -6,11 +6,8 @@
 
 const os = require('node:os');
 const path = require('node:path');
-const { applyInstall, applyUninstall, buildPlan, installedState } = require('./lib/actions');
-const { lstatIfPresent, refuseLink } = require('./lib/files');
-const { desiredFiles, loadPayload } = require('./lib/payload');
-const { readReceipt } = require('./lib/receipt');
-const { Refusal } = require('./lib/refusal');
+const { applyInstall, applyUninstall, buildPlan, desiredFiles, installedState, loadPayload } = require('./lib/plan');
+const { Refusal, lstatIfPresent, readReceipt, refuseLink } = require('./lib/store');
 
 const EXIT_REFUSED = 2;
 const EXIT_USAGE = 64;

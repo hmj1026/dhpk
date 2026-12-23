@@ -20,6 +20,7 @@ const SOURCES = Object.freeze({
   swift: 'swift',
   'code-trace': 'code-trace',
   'deploy-list': 'deploy-list',
+  'dhpk-setup': 'dhpk-setup',
   'failure-diagnose': 'failure-diagnose',
   'feature-verify': 'feature-verify',
   'change-verdict': 'change-verdict',
@@ -249,6 +250,15 @@ function registerRemainingFixtures() {
   if (registered) return getFixtures();
 
   const definitions = [
+    {
+      id: 'remaining-dhpk-setup-plan', skill: 'dhpk-setup', entry: 'scripts/codex-agents.js',
+      args: ['plan', '--json'],
+      envFactory: (context) => ({ CODEX_HOME: path.join(context.projectDir, 'codex home') }),
+      expected: { status: 0, output: ['"create"', 'agents/worker.toml'] },
+      verify(result, context) {
+        assert.ok(!fs.existsSync(path.join(context.projectDir, 'codex home')), 'plan must not write');
+      },
+    },
     {
       id: 'remaining-ios-iconify-generate', skill: 'swift', entry: 'scripts/iconify_gen.sh',
       args: ['mdi:receipt-text-outline', 'fixture-icon', '--output', 'icons', '--color', '#ff00aa', '--size', '12'],

@@ -1215,7 +1215,7 @@
         {
           "path": "scripts/codex-agents.js",
           "fixture_ids": [
-            "dhpk-setup-codex-agents-lifecycle"
+            "remaining-dhpk-setup-plan"
           ]
         }
       ],
@@ -1223,31 +1223,13 @@
       "api_entries": [],
       "internal_helpers": [
         {
-          "path": "scripts/lib/actions.js",
+          "path": "scripts/lib/plan.js",
           "required_by": [
             "scripts/codex-agents.js"
           ]
         },
         {
-          "path": "scripts/lib/files.js",
-          "required_by": [
-            "scripts/codex-agents.js"
-          ]
-        },
-        {
-          "path": "scripts/lib/payload.js",
-          "required_by": [
-            "scripts/codex-agents.js"
-          ]
-        },
-        {
-          "path": "scripts/lib/receipt.js",
-          "required_by": [
-            "scripts/codex-agents.js"
-          ]
-        },
-        {
-          "path": "scripts/lib/refusal.js",
+          "path": "scripts/lib/store.js",
           "required_by": [
             "scripts/codex-agents.js"
           ]
