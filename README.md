@@ -64,7 +64,7 @@ choice) and cannot install without `--yes`; `--hook-profile minimal|standard|str
 selects the hook profile (default `standard`). Requires the `claude` CLI.
 
 The generic `dhpk-install` lifecycle CLI is read-only for write actions in this
-release. `install`, `update`, `uninstall`, and `rollback` return
+release. `install`, `update`, and `uninstall` return
 `BLOCKED/NOT_IMPLEMENTED`; use the named, characterized adapter above. Full
 commands, collision handling, optional capability selection, and rollback are
 in the [platform installation SSOT](./docs/platform-installation.md). A marketplace-only

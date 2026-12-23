@@ -102,10 +102,32 @@ test('printed project-sync commands parse and reach a handler for each receipt s
   }
 });
 
+test('a skill selection cannot uninstall an entire project sync', () => {
+  for (const surface of SURFACES) {
+    const env = setup(`uninstall-${surface}`);
+    const installed = runLifecycle(env, [surface, 'install', '--mode', 'symlink', '--skill', 'merge-prep', '--yes']);
+    assert.strictEqual(installed.exitCode, 0);
+    const before = snapshotTree(env.project);
+    const result = runCli([surface, 'uninstall', '--skill', 'merge-prep', '--yes', '--project-root', env.project], env);
+    assert.strictEqual(result.status, 64, result.stderr);
+    assert.match(result.stderr, /--skill/);
+    assert.strictEqual(snapshotTree(env.project), before);
+  }
+});
+
+test('surface help lists reset after the read-only actions', () => {
+  for (const surface of ['claude', 'codex-native', 'agy-plugin']) {
+    const lines = lifecycle.helpFor({ surface }).split('\n');
+    assert.strictEqual(lines[lines.findIndex((line) => line.startsWith('actions:')) + 1],
+      `reset: dhpk install ${surface} update --reset [--purge] [--dry-run] [--yes]`);
+  }
+});
+
 test('removed actions and unhandled project-sync options fail before changing a project', () => {
   for (const [args, message] of [
     [['rollback', '--yes'], "unknown action 'rollback'"],
     [['recover', '--dry-run'], '--dry-run'],
+    [['recover', '--skill', 'merge-prep'], '--skill'],
     [['install', '--standalone', 'flow-guide', '--yes'], '--standalone'],
     [['update', '--agent', 'architect', '--yes'], '--agent'],
   ]) {
@@ -121,7 +143,8 @@ test('removed actions and unhandled project-sync options fail before changing a 
   }
 
   for (const surface of SURFACES) {
-    for (const action of ['install', 'update', 'uninstall']) {
+    assert.throws(() => lifecycle.parseRequest([surface, 'recover', '--skill=merge-prep']), /--skill/);
+    for (const action of ['install', 'update', 'uninstall', 'recover']) {
       for (const option of [['--standalone', 'flow-guide'], ['--agent', 'architect'], ['--agent-profile', 'extended']]) {
         assert.throws(
           () => lifecycle.parseRequest([surface, action, ...option, '--yes', '--json']),

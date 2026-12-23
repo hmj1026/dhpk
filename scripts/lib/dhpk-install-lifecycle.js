@@ -94,6 +94,8 @@ function helpFor({ surface = null, action = null, recover = false, all = false }
   if (!action) {
     return `usage: dhpk install ${surface} <action> [options]\n`
       + `actions: ${actions.join(' | ')}\n`
+      + (['claude', 'codex-native', 'agy-plugin'].includes(surface)
+        ? `reset: dhpk install ${surface} update --reset [--purge] [--dry-run] [--yes]\n` : '')
       + `${installOptionsHelp(surface)}\n`;
   }
   return `usage: dhpk install ${surface} ${action} [options]\n`
@@ -407,8 +409,9 @@ function parseRequest(argv) {
   }
   validateResetFlags(request, { requireUpdateAction: true });
   if (action === 'recover' && request.dryRun) throw failure('--dry-run is not supported for recover');
-  if (PROJECT_SYNC_HOSTS[surface] && ['install', 'update', 'uninstall'].includes(action)) {
-    if (request.scope !== 'project') throw failure(`${surface} does not support scope '${request.scope}'. Use --scope project.`);
+  if (PROJECT_SYNC_HOSTS[surface] && ['install', 'update', 'uninstall', 'recover'].includes(action)) {
+    if (action !== 'recover' && request.scope !== 'project') throw failure(`${surface} does not support scope '${request.scope}'. Use --scope project.`);
+    if (request.skillIds.length && ['uninstall', 'recover'].includes(action)) throw failure(`--skill is not supported for ${surface} ${action}`);
     if (request.standaloneSkillIds.length) throw failure(`--standalone is not supported for ${surface} ${action}`);
     if (request.agents.length) throw failure(`--agent is not supported for ${surface} ${action}`);
     if (request.agentProfile && request.agentProfile !== 'core') throw failure(`--agent-profile is not supported for ${surface} ${action}`);
