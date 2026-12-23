@@ -16,13 +16,19 @@ Source (give exactly one):
                        latest full brief and all later corrections from
                        OWNER, MEMBER, or COLLABORATOR authors
 Options:
-  --root DIR           checkout used for the Key interfaces path check
+  --root DIR           checkout used for the path checks
                        (default: the git top-level of the current directory)
   --help               print this text
 
-Checks: disclaimer line, "## Agent Brief" heading, the nine required fields
+Checks: disclaimer line, "## Agent Brief" heading, the ten required fields
 present and not empty, Category is bug or enhancement, every Current behavior
 bullet has "Evidence:" with a command or file beyond documentation references.
+Existing tests names the tests or fixtures that pin the behavior to change: each
+bullet names at least one existing file under tests/ in inline code before
+"Evidence:", or one bullet alone starts with "none"; at least one bullet has
+"Evidence:" with the search command (never run). Stop conditions must not say
+"if an existing test ..."; run the search before posting. A correction needs
+neither of these two checks.
 Summary must describe one deliverable (no inline <a|b> targets). Failure modes
 requires one bullet each for absent:, invalid:, unavailable:, untrusted: with
 an outcome or "n/a - <reason>". Every repository path
@@ -65,8 +71,10 @@ const EVIDENCE_PATTERN = /Evidence:[^`]*`[^`\n]*\S[^`\n]*`/;
 const PATH_EXTENSIONS = ['js', 'cjs', 'mjs', 'ts', 'json', 'md', 'sh', 'yml', 'yaml', 'toml', 'py', 'txt'];
 const REQUIRED_FIELDS = [
   'Category', 'Summary', 'Current behavior', 'Desired behavior', 'Failure modes',
-  'Key interfaces', 'Acceptance criteria', 'Out of scope', 'Stop conditions',
+  'Key interfaces', 'Existing tests', 'Acceptance criteria', 'Out of scope', 'Stop conditions',
 ];
+// A stop condition of this form asks the implementer to run a search the brief author can run now.
+const DEFERRED_SEARCH_PATTERN = /\bif\s+(?:an|a|any)\s+existing\s+tests?\b/i;
 const CATEGORIES = ['bug', 'enhancement'];
 // Only comments from these author associations count as a brief in --repo mode.
 const TRUSTED_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
@@ -261,6 +269,46 @@ function checkPaths(fields, root) {
   return messages;
 }
 
+function checkTestPaths(bullet, prefix, root) {
+  // Paths after "Evidence:" belong to the search command, not to the named tests.
+  const spans = pathSpans(bullet.split('Evidence:')[0]);
+  if (spans.length === 0) {
+    return [`${prefix}: names no file; name a file under tests/ in inline code, or make "none" the only bullet`];
+  }
+  return spans.flatMap((span) => {
+    if (!isInsideRoot(root, span) || !path.posix.normalize(span).startsWith('tests/')) {
+      return [`${prefix}: "${span}" is not a path under tests/; name a test or fixture under tests/ (put a command after "Evidence:")`];
+    }
+    const file = path.resolve(root, span);
+    if (fs.existsSync(file) && fs.statSync(file).isFile()) return [];
+    return [`${prefix}: file "${span}" does not exist in the checkout; fix the path`];
+  });
+}
+
+function checkExistingTests(fields, root) {
+  const field = findField(fields, 'Existing tests');
+  // checkPresence reports a missing or empty field.
+  if (!field || (field.inline === '' && field.body.length === 0)) return [];
+  const bullets = fieldBullets(field);
+  if (bullets.length === 0) {
+    return ['Existing tests: no bullets; add one bullet per pinning test with its path under tests/, or one "none" bullet, and "Evidence:" with the search command'];
+  }
+  const messages = bullets.flatMap((bullet, i) => {
+    const prefix = `Existing tests, bullet ${i + 1}`;
+    if (!/^none\b/i.test(bullet)) return checkTestPaths(bullet, prefix, root);
+    return bullets.length === 1 ? [] : [`${prefix}: "none" stands next to other bullets; keep only "none" or remove it`];
+  });
+  if (!bullets.some((bullet) => EVIDENCE_PATTERN.test(bullet))) {
+    messages.push('Existing tests: no search command; add "Evidence:" with the search you ran in inline code to a bullet');
+  }
+  return messages;
+}
+
+function checkStopConditions(field) {
+  if (!field || !DEFERRED_SEARCH_PATTERN.test([field.inline, ...field.body].join('\n'))) return [];
+  return ['Stop conditions: "if an existing test" defers a search; run the search now and put the answer in Existing tests'];
+}
+
 function checkCheckbox(fields) {
   const field = findField(fields, 'Acceptance criteria');
   if (!field || (field.inline === '' && field.body.length === 0)) return [];
@@ -444,6 +492,8 @@ function checkBrief(rawText, { root, open }) {
     ...checkEvidence(findField(fields, 'Current behavior'), { rejectDocs: true }),
     ...checkFailureModes(fields),
     ...checkPaths(fields, root),
+    ...checkExistingTests(fields, root),
+    ...checkStopConditions(findField(fields, 'Stop conditions')),
     ...checkCheckbox(fields),
     ...checkDecisions(fields),
     ...checkGuardScope(fields),
