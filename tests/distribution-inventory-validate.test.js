@@ -21,6 +21,7 @@ const {
   normalizeExternalSkillPackages,
   externalSkillPackagesFingerprint,
   validateSupportingAssets,
+  validateInstallationAdapters,
   validatePlatformCapabilityMatrix,
   validateInstallationLifecycleContract,
   validatePortableFrontmatterContract,
@@ -519,14 +520,12 @@ test('installation lifecycle contract requires the exact surface and operation m
   assert.ok(validateInstallationLifecycleContract(extra).errors.some((error) => /unsupported operation 'typo'/i));
 });
 
-test('installation lifecycle contract rejects adapter paths missing from the checkout', () => {
-  const contract = checkedInInventory().installation_contract;
-  contract.surfaces.cursor.adapter = 'scripts/missing-installation-adapter.js';
-
-  assert.ok(
-    validateInstallationLifecycleContract(contract).errors.some((error) => /adapter.*does not exist/i.test(error)),
-    validateInstallationLifecycleContract(contract).errors.join('\n'),
-  );
+test('installation adapters must exist in the checkout', () => {
+  const inventory = checkedInInventory();
+  assert.deepStrictEqual(validateInstallationAdapters({ inventory, root: ROOT }).errors, []);
+  inventory.installation_contract.surfaces.cursor.adapter = 'scripts/missing-installation-adapter.js';
+  const { errors } = validateInstallationAdapters({ inventory, root: ROOT });
+  assert.match(errors.join('\n'), /cursor\.adapter.*missing-installation-adapter\.js.*does not exist/);
 });
 
 // Merged from tests/distribution-scoped-counts.test.js. The fixture and

@@ -832,7 +832,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-inventory.js",
-      "sha256": "be5ca3988bfc67a4e00ecacf1c21771084b65580a53665c730751051cc1f3a32"
+      "sha256": "d69e2f8f975c2c33d01a7a51e1a5768e647716de3cbedc0e93dd2de48773ca26"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-projection-contract.js",

@@ -46,6 +46,14 @@ function isolatedRunSkill({ inventory, helper, target }) {
   }
 }
 
+test('the Claude marketplace wrapper accepts its packaged inventory before looking up a script', () => {
+  const wrapper = path.join(ROOT, 'dist/claude-marketplace/package/scripts/run-skill.sh');
+  const result = spawnSync('bash', [wrapper, 'repo-intake', 'no-such.js'], { encoding: 'utf8', timeout: 10000 });
+  assert.strictEqual(result.status, 2, result.stderr);
+  assert.match(result.stderr, /script not found/);
+  assert.doesNotMatch(result.stderr, /distribution inventory/);
+});
+
 test('bash -n syntax check passes', () => {
   const res = spawnSync('bash', ['-n', SCRIPT], { encoding: 'utf8' });
   assert.strictEqual(res.status, 0, res.stderr);

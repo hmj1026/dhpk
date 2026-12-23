@@ -319,6 +319,18 @@ function isSafeInventoryPath(value) {
   return normalized === value && normalized !== '.' && normalized !== '..' && !normalized.startsWith('../');
 }
 
+// Only the source checkout contains every installation adapter.
+function validateInstallationAdapters({ inventory, root }) {
+  const errors = [];
+  for (const [surface, rule] of Object.entries(inventory?.installation_contract?.surfaces || {})) {
+    const adapter = rule?.adapter;
+    if (!isSafeInventoryPath(adapter) || !fs.existsSync(path.join(root, adapter))) {
+      errors.push(`installation_contract.surfaces.${surface}.adapter path '${adapter}' does not exist in the checkout`);
+    }
+  }
+  return { errors };
+}
+
 function validateSupportingAssets({ inventory, root, exists = fs.existsSync }) {
   const errors = [];
   const entries = inventory && Array.isArray(inventory.supporting_assets)
@@ -1836,11 +1848,7 @@ function validateInstallationLifecycleContract(contract) {
       errors.push(`${prefix} must be an object`);
       continue;
     }
-    if (typeof rule.adapter !== 'string' || rule.adapter.trim() === '') {
-      errors.push(`${prefix}.adapter must be non-empty`);
-    } else if (!fs.existsSync(path.resolve(__dirname, '..', '..', rule.adapter))) {
-      errors.push(`${prefix}.adapter path '${rule.adapter}' does not exist`);
-    }
+    if (typeof rule.adapter !== 'string' || rule.adapter.trim() === '') errors.push(`${prefix}.adapter must be non-empty`);
     if (typeof rule.support_tier !== 'string' || rule.support_tier.trim() === '') errors.push(`${prefix}.support_tier must be non-empty`);
     if (!rule.operations || typeof rule.operations !== 'object' || Array.isArray(rule.operations)) {
       errors.push(`${prefix}.operations must be an object`);
@@ -2321,6 +2329,7 @@ module.exports = {
   serializeInventory,
   writeInventoryAtomically,
   validateSupportingAssets,
+  validateInstallationAdapters,
   refreshSupportingDigests,
   validateDistributionInventory,
   validateExternalSkillPackages,
