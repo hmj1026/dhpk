@@ -273,11 +273,11 @@ function checkTestPaths(bullet, prefix, root) {
   // Paths after "Evidence:" belong to the search command, not to the named tests.
   const spans = pathSpans(bullet.split('Evidence:')[0]);
   if (spans.length === 0) {
-    return [`${prefix}: names no file; name a file under tests/ in inline code, or make "none" the only bullet`];
+    return [`${prefix}: names no file; name a file under tests/ in inline code before "Evidence:" (a full path, no glob, line number or command), or make "none" the only bullet`];
   }
   return spans.flatMap((span) => {
     if (!isInsideRoot(root, span) || !path.posix.normalize(span).startsWith('tests/')) {
-      return [`${prefix}: "${span}" is not a path under tests/; name a test or fixture under tests/ (put a command after "Evidence:")`];
+      return [`${prefix}: "${span}" is not a path under tests/; name a test or fixture under tests/ (move a source file or a command after "Evidence:")`];
     }
     const file = path.resolve(root, span);
     if (fs.existsSync(file) && fs.statSync(file).isFile()) return [];

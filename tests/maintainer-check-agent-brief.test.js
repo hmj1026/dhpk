@@ -106,7 +106,7 @@ const FIELD_TEXT = {
   'Desired behavior': '\n- It works.',
   'Failure modes': MODES,
   'Existing tests': '\n- ~tests/_lib/tinytest.js~: the runner. Evidence: ~git grep -l exists -- tests~ lists it.',
-  'Key interfaces':'\n- ~scripts/exists.js~: the entry point.',
+  'Key interfaces': '\n- ~scripts/exists.js~: the entry point.',
   'Acceptance criteria': '\n- [ ] It works.\n- [ ] ~node a.js~ succeeds.',
   'Out of scope': '\n- Everything else.',
   'Stop conditions': '\n- Stop when blocked.',
@@ -994,8 +994,8 @@ for (const [label, text] of [
   });
 }
 
-const NO_FILE = 'Existing tests, bullet 1: names no file; name a file under tests/ in inline code, or make "none" the only bullet';
-const outside = (span) => `Existing tests, bullet 1: "${span}" is not a path under tests/; name a test or fixture under tests/ (put a command after "Evidence:")`;
+const NO_FILE = 'Existing tests, bullet 1: names no file; name a file under tests/ in inline code before "Evidence:" (a full path, no glob, line number or command), or make "none" the only bullet';
+const outside = (span) => `Existing tests, bullet 1: "${span}" is not a path under tests/; name a test or fixture under tests/ (move a source file or a command after "Evidence:")`;
 const absent = (span) => `Existing tests, bullet 1: file "${span}" does not exist in the checkout; fix the path`;
 const NO_SEARCH = 'Existing tests: no search command; add "Evidence:" with the search you ran in inline code to a bullet';
 for (const [label, text, message] of [
@@ -1003,6 +1003,8 @@ for (const [label, text, message] of [
   ['no bullets', 'none', 'Existing tests: no bullets; add one bullet per pinning test with its path under tests/, or one "none" bullet, and "Evidence:" with the search command'],
   ['a bullet without a file', `\n- The runner pins it. ${EVIDENCE}`, NO_FILE],
   ['a path only in the Evidence command', '\n- The runner pins it. Evidence: ~tests/_lib/tinytest.js~ run.', NO_FILE],
+  ['a glob', `\n- ~tests/maintainer-delivery-gate-*.test.js~: pins it. ${EVIDENCE}`, NO_FILE],
+  ['a path with a line number', `\n- ~tests/_lib/tinytest.js:40~: pins it. ${EVIDENCE}`, NO_FILE],
   ['a missing file', `\n- ~tests/absent.test.js~: pins it. ${EVIDENCE}`, absent('tests/absent.test.js')],
   ['a directory', `\n- ~tests/_lib/~: pins it. ${EVIDENCE}`, absent('tests/_lib/')],
   ['a file outside tests/', `\n- ~scripts/exists.js~: pins it. ${EVIDENCE}`, outside('scripts/exists.js')],
