@@ -388,12 +388,38 @@ function parseFailedFileNames(output) {
 // root, so a leaked directory is attributed to the file that made it (even when
 // workers run in parallel) and never accumulates in the shared temp root.
 // Without DHPK_TEST_TMP_ROOT (a bare call) the file runs in the ambient TMPDIR.
+// The file for the case times (#2472) sits next to that TMPDIR, not inside it,
+// so it is not a leak. An inherited one belongs to an outer run and is dropped.
 function beginFileTmpdir(env, index) {
-  const root = env.DHPK_TEST_TMP_ROOT;
-  if (!root) return { env, dir: null };
+  const { DHPK_TEST_CASE_REPORT: _report, DHPK_TEST_CASE_RUNNER: _runner, ...base } = env;
+  const root = base.DHPK_TEST_TMP_ROOT;
+  if (!root) return { env: base, dir: null, caseReport: null };
   const dir = path.join(root, `${process.pid}-${index}`);
   fs.mkdirSync(dir, { recursive: true });
-  return { env: { ...env, TMPDIR: dir }, dir };
+  const caseReport = `${dir}.cases.json`;
+  fs.rmSync(caseReport, { force: true });
+  return {
+    env: { ...base, TMPDIR: dir, DHPK_TEST_CASE_REPORT: caseReport, DHPK_TEST_CASE_RUNNER: String(process.pid) },
+    dir,
+    caseReport,
+  };
+}
+
+// Empty when the file has no tinytest or was killed before the end of run().
+// The values are checked by scripts/ci/verify-test-shards.js.
+function readCaseReport(file) {
+  if (!file) return {};
+  try {
+    const { slowest_case: slowest, batch_duration_ms: batch } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return {
+      ...(slowest !== undefined ? { slowest_case: slowest } : {}),
+      ...(batch !== undefined ? { batch_duration_ms: batch } : {}),
+    };
+  } catch (_error) {
+    return {};
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
 }
 
 function endFileTmpdir(isolation) {
@@ -429,7 +455,10 @@ async function runSequential(files, env, timeoutMs) {
       console.error(leakReport);
       result.status = result.status || 1;
     }
-    const timing = createFileTiming(file, result, elapsedMilliseconds(fileStartedAt));
+    const timing = {
+      ...createFileTiming(file, result, elapsedMilliseconds(fileStartedAt)),
+      ...readCaseReport(isolation.caseReport),
+    };
     if (leakReport) timing.leaks = leaks;
     fileTimings.push(timing);
     if (progressEnabled) {

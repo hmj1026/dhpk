@@ -129,18 +129,7 @@ function setShardDurations(directory, durations) {
   });
 }
 
-function writePlan(root, files) {
-  const file = path.join(root, 'ci-plan.json');
-  fs.writeFileSync(file, JSON.stringify({
-    schema: 'dhpk.ci-plan.v2', mode: 'full', reason: 'fixture', files, requiredJobs: [], skippedJobs: [], testFiles: [], shardCount: SHARD_COUNT,
-    identities: { baseSha: CHECKOUT_SHA, headSha: HEAD_SHA, checkoutSha: CHECKOUT_SHA, baseRef: 'develop' },
-  }));
-  return file;
-}
-
-// The pull request mode reads a plan; `planPath` null leaves the option out.
-function runMainSummary({ root, directory, identity = ['--head-sha', HEAD_SHA], shardCount = SHARD_COUNT, changed = [], planPath }) {
-  const plan = planPath === undefined && identity[0] === '--head-sha' ? writePlan(root, changed) : planPath;
+function runMainSummary({ root, directory, identity = ['--head-sha', HEAD_SHA], shardCount = SHARD_COUNT }) {
   const summaryPath = path.join(root, 'summary.md');
   const previousDirectory = process.cwd();
   try {
@@ -153,7 +142,6 @@ function runMainSummary({ root, directory, identity = ['--head-sha', HEAD_SHA], 
       '--checkout-sha', CHECKOUT_SHA,
       '--tree', TREE_SHA,
       ...identity,
-      ...(plan ? ['--plan', plan] : []),
       '--summary', summaryPath,
     ]);
     return { exitCode, summary: fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf8') : '' };
@@ -242,14 +230,14 @@ fixtureTest('release mode needs no PR head, and refuses a report that names one'
   assertRejected(verify({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } }));
 });
 
-fixtureTest('a slow file warns in release mode and fails without it', ({ root, directory }) => {
-  setDurationOf(directory, 0, 150000);
+fixtureTest('a slow case warns in release mode and fails without it', ({ root, directory }) => {
+  setSlowCase(directory, 150000);
   const strict = verify({ root, directory, overrides: { treeSha: TREE_SHA } });
   assertRejected(strict);
-  assert.ok(strict.errors.some((error) => /alpha\.test\.js.*150\.0 s.*90 s/.test(error)), strict.errors.join('; '));
+  assert.ok(strict.errors.some((error) => /alpha\.test\.js.*150\.0 s.*60 s limit/.test(error)), strict.errors.join('; '));
   withoutHead(directory);
   const result = verifyAccepted({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } });
-  assert.ok(result.headroomWarnings.some((warning) => /alpha\.test\.js.*150\.0 s.*90 s/.test(warning)), result.headroomWarnings.join('; '));
+  assert.ok(result.headroomWarnings.some((warning) => /alpha\.test\.js.*150\.0 s.*60 s limit/.test(warning)), result.headroomWarnings.join('; '));
 });
 
 fixtureTest('the command line refuses a missing tree and anything but exactly one of --head-sha and --release', () => {
@@ -259,6 +247,7 @@ fixtureTest('the command line refuses a missing tree and anything but exactly on
   assert.throws(() => parseArgs([...base, '--head-sha', HEAD_SHA]), /--tree is required/);
   assert.throws(() => parseArgs([...base, '--tree', TREE_SHA]), /exactly one of --head-sha and --release/);
   assert.throws(() => parseArgs([...base, '--tree', TREE_SHA, '--release', '--head-sha', HEAD_SHA]), /exactly one of --head-sha and --release/);
+  assert.throws(() => parseArgs([...base, '--tree', TREE_SHA, '--release', '--plan', 'p']), /unknown option: --plan/);
 });
 
 fixtureTest('the command line turns duration-table problems into warnings in release mode only', ({ root, directory }) => {
@@ -354,13 +343,15 @@ fixtureTest('a missing or malformed duration table fails shard verification', ({
 });
 
 // The limits are written out as numbers on purpose: they are what the failure message tells an author.
-// A pull request fails when one file takes over 90 s; a shard over 150 s only warns.
-function setFileDuration(directory, durationMs) {
+// A pull request fails when one case takes over 60 s; a file over 90 s and a shard over 150 s only warn.
+function setSlowCase(directory, durationMs) {
   writeChangedReport(directory, 0, (report) => {
-    report.files[0].duration_ms = durationMs;
+    report.files[0].slowest_case = { name: 'one case', duration_ms: durationMs };
     syncReportFileAggregates(report);
   });
 }
+
+const setFileDuration = (directory, durationMs) => setDurationOf(directory, 0, durationMs);
 
 fixtureTest('a file of exactly 90 s passes without a warning', ({ root, directory }) => {
   setFileDuration(directory, 90000);
@@ -371,17 +362,12 @@ fixtureTest('a file of exactly 90 s passes without a warning', ({ root, director
   assert.ok(!/WARNING/.test(summary), summary);
 });
 
-fixtureTest('a file just over 90 s fails with its name, duration and the fix, and does not advise raising a timeout', ({ root, directory }) => {
+fixtureTest('a file just over 90 s passes with a warning that does not advise raising a timeout', ({ root, directory }) => {
   setFileDuration(directory, 90001);
-  const result = verify({ root, directory });
-  assertRejected(result);
-  assert.strictEqual(result.errors.length, 1, result.errors.join('\n'));
-  assert.match(result.errors[0], /alpha\.test\.js took 90\.0 s, over the 90 s limit for one test file/);
-  assert.match(result.errors[0], /split the file or make its cases cheaper/);
-  assert.doesNotMatch(result.errors[0], /TIMEOUT_HINTS|Raise|75%/);
-  const { exitCode, stderr } = runMainCapturingStderr({ root, directory });
-  assert.strictEqual(exitCode, 1);
-  assert.match(stderr, /alpha\.test\.js took 90\.0 s/);
+  const result = verifyAccepted({ root, directory });
+  assert.strictEqual(result.headroomWarnings.length, 1, result.headroomWarnings.join('\n'));
+  assert.match(result.headroomWarnings[0], /alpha\.test\.js took 90\.0 s, over the 90 s warning line for one test file/);
+  assert.doesNotMatch(result.headroomWarnings[0], /TIMEOUT_HINTS|Raise|75%/);
 });
 
 fixtureTest('a file under 90 s that used to pass the 75% rule no longer warns about headroom', ({ root, directory }) => {
@@ -419,7 +405,7 @@ fixtureTest('a shard just over 150 s warns in the summary and does not fail the 
 const RUN_49694571727 = require('./fixtures/ci-timing-run-49694571727.json');
 const RUN_49742238595 = require('./fixtures/ci-timing-run-49742238595.json');
 
-// shards: [{ duration_ms, files: { name: ms } }]. table: an object, a raw string, or null for no table file.
+// shards: [{ duration_ms, files: { name: ms }, cases: { name: [case, ms] }, batch: { name: ms } }]. table: an object, a raw string, or null for no table file.
 function withShards(shards, table, body) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-test-shards-run-'));
   try {
@@ -431,7 +417,12 @@ function withShards(shards, table, body) {
       const report = createReport(shardIndex, files);
       report.runner.shard_count = shards.length;
       report.duration_ms = shard.duration_ms || 1000;
-      report.files.forEach((entry) => { entry.duration_ms = shard.files[entry.file]; });
+      report.files.forEach((entry) => {
+        entry.duration_ms = shard.files[entry.file];
+        const slowest = shard.cases && shard.cases[entry.file];
+        if (slowest) entry.slowest_case = { name: slowest[0], duration_ms: slowest[1] };
+        if (shard.batch && shard.batch[entry.file] !== undefined) entry.batch_duration_ms = shard.batch[entry.file];
+      });
       syncReportFileAggregates(report);
       const workers = Math.min(report.runner.jobs, files.length);
       report.jobs = Array.from({ length: workers }, (_, worker) => {
@@ -470,10 +461,10 @@ test('the stalled shard of run 49742238595 warns for its two slow files and fail
   withShards(RUN_49742238595.shards, RUN_49742238595_TABLE, ({ root, directory, overrides }) => {
     const result = verify({ root, directory, overrides });
     assert.strictEqual(result.ok, true, (result.errors || []).join('\n'));
-    const warnings = result.headroomWarnings.filter((warning) => /over the 90 s limit/.test(warning));
+    const warnings = result.headroomWarnings.filter((warning) => /over the 90 s warning line/.test(warning));
     assert.strictEqual(warnings.length, 2, result.headroomWarnings.join('\n'));
-    assert.match(warnings[0], /^install-codex-adapter-journal\.test\.js took 164\.2 s, over the 90 s limit.*shard 0.*2\.5 times/);
-    assert.match(warnings[1], /^install-consumer-gitignore\.test\.js took 154\.2 s, over the 90 s limit.*shard 0.*2\.7 times/);
+    assert.match(warnings[0], /^install-codex-adapter-journal\.test\.js took 164\.2 s/);
+    assert.match(warnings[1], /^install-consumer-gitignore\.test\.js took 154\.2 s/);
   })
 ));
 
@@ -551,34 +542,25 @@ function runCommand(shards, table, options = {}) {
   });
 }
 
-test('a changed file over 90 s fails on a slow shard, and an unchanged one there only warns', () => {
-  const { exitCode, stderr, annotations } = runCommand(RUN_51081374833.shards, RUN_51081374833_TABLE, { changed: [`tests/${PARITY}`] });
-  assert.strictEqual(exitCode, 1);
-  const failures = stderr.split('\n').filter(Boolean);
-  assert.strictEqual(failures.length, 1, stderr);
-  assert.match(failures[0], /dhpk-install-dry-run-parity\.test\.js took 100\.6 s, over the 90 s limit.*part of the change/);
-  assert.strictEqual(failures[0], `FAIL: ${PARITY} took 100.6 s, over the 90 s limit for one test file, and the file is part of the change; shard 0 was slow (its other files took 1.9 times their usual time), so rerun all jobs if the file is usually far below the limit, and split it otherwise.`);
-  assert.strictEqual(annotations.length, 1, annotations.join('\n'));
-  assert.match(annotations[0], /^::warning::release-rehearsal-upgrade\.test\.js took 99\.7 s.*2\.0 times/);
+// PR #2466 failed on one file of 98.2 s whose cases were all cheap.
+test('a file of 98.2 s without a slow case passes with a warning', () => {
+  const shards = [{ files: { 'big.test.js': 98200, 'peer.test.js': 30000 }, cases: { 'big.test.js': ['one case', 4000] } }];
+  const { exitCode, stderr, annotations } = runCommand(shards, { 'big.test.js': 60, 'peer.test.js': 30 });
+  assert.strictEqual(exitCode, 0, stderr);
+  assert.deepStrictEqual(annotations, ['::warning::big.test.js took 98.2 s, over the 90 s warning line for one test file; its slowest case "one case" took 4.0 s.']);
 });
 
-test('with no changed file the same run passes and prints one warning annotation for each slow file', () => {
-  const { exitCode, stderr, summary, annotations } = runCommand(RUN_51081374833.shards, RUN_51081374833_TABLE);
-  assert.strictEqual(exitCode, 0, stderr);
-  assert.strictEqual(annotations.length, 2, annotations.join('\n'));
-  assert.match(annotations[0], /^::warning::release-rehearsal-upgrade\.test\.js took 99\.7 s/);
-  assert.match(annotations[1], /^::warning::dhpk-install-dry-run-parity\.test\.js took 100\.6 s.*1\.9 times/);
-  assert.match(summary, new RegExp(`WARNING: ${PARITY.replace(/\./g, '\\.')} took 100\\.6 s`));
-  assert.ok(!summary.includes('::warning'), summary);
-});
-
-test('the release mode takes no plan, never fails on the file limit and annotates each slow file', () => {
-  const { exitCode, stderr, annotations } = runCommand(RUN_51081374833.shards, RUN_51081374833_TABLE, { identity: ['--release'] });
-  assert.strictEqual(exitCode, 0, stderr);
-  assert.strictEqual(annotations.length, 2, annotations.join('\n'));
-  assert.throws(() => parseArgs(['--directory', 'd', '--count', '4', '--run-id', RUN_ID, '--run-attempt', RUN_ATTEMPT,
-    '--checkout-sha', CHECKOUT_SHA, '--tree', TREE_SHA, '--release', '--plan', 'p']), /--plan .*--release/);
-});
+for (const identity of [['--head-sha', HEAD_SHA], ['--release']]) {
+  test(`with ${identity[0]} each slow file gets one warning annotation and the run passes`, () => {
+    const { exitCode, stderr, summary, annotations } = runCommand(RUN_51081374833.shards, RUN_51081374833_TABLE, { identity });
+    assert.strictEqual(exitCode, 0, stderr);
+    assert.strictEqual(annotations.length, 2, annotations.join('\n'));
+    assert.match(annotations[0], /^::warning::release-rehearsal-upgrade\.test\.js took 99\.7 s/);
+    assert.match(annotations[1], /^::warning::dhpk-install-dry-run-parity\.test\.js took 100\.6 s/);
+    assert.match(summary, /WARNING: dhpk-install-dry-run-parity\.test\.js took 100\.6 s/);
+    assert.ok(!summary.includes('::warning'), summary);
+  });
+}
 
 test('a percent sign or a line break in a file name is escaped in the annotation', () => {
   const name = 'a%b\r\n::error::x.test.js';
@@ -591,99 +573,87 @@ test('a percent sign or a line break in a file name is escaped in the annotation
   assert.ok(annotations[0].startsWith('::warning::a%25b%0D%0A::error::x.test.js took 100.0 s'), annotations[0]);
 });
 
-fixtureTest('the pull request mode stops when the plan is missing or unusable', ({ root, directory }) => {
-  assert.throws(() => runMainSummary({ root, directory, planPath: null }), /--plan is required/);
-  const planPath = path.join(root, 'ci-plan.json');
-  assert.throws(() => runMainSummary({ root, directory, planPath }), /CI plan .*ci-plan\.json/);
-  fs.writeFileSync(planPath, '{not json');
-  assert.throws(() => runMainSummary({ root, directory, planPath }), /CI plan .*ci-plan\.json/);
-  const plan = JSON.parse(fs.readFileSync(writePlan(root, []), 'utf8'));
-  for (const files of [undefined, 'alpha.test.js', [1]]) {
-    fs.writeFileSync(planPath, JSON.stringify({ ...plan, files }));
-    assert.throws(() => runMainSummary({ root, directory, planPath }), /CI plan .*ci-plan\.json/);
-  }
-  const script = path.join(__dirname, '..', 'scripts', 'ci', 'verify-test-shards.js');
-  const child = spawnSync(process.execPath, [script, '--directory', directory, '--count', String(SHARD_COUNT), '--run-id', RUN_ID,
-    '--run-attempt', RUN_ATTEMPT, '--checkout-sha', CHECKOUT_SHA, '--head-sha', HEAD_SHA, '--tree', TREE_SHA], { cwd: root, encoding: 'utf8' });
-  assert.notStrictEqual(child.status, 0);
-  assert.match(child.stderr, /--plan is required/);
-});
-
-const PAIR = { 'big.test.js': 100000, 'peer.test.js': 35000 };
-const pairTable = (peerSeconds) => ({ 'big.test.js': 30, 'peer.test.js': peerSeconds });
-const verifyPair = (table, shards = [{ files: PAIR }], extra = {}) => withShards(shards, table, ({ root, directory, overrides }) => (
-  verify({ root, directory, overrides: { ...overrides, ...extra } })
+// One shard: big.test.js holds the case, peer.test.js took 30 s and gives the slow ratio.
+const caseShard = (caseMs, name = 'one case') => [{
+  files: { 'big.test.js': 70000, 'peer.test.js': 30000 }, cases: { 'big.test.js': [name, caseMs] },
+}];
+const caseTable = (peerSeconds) => ({ 'big.test.js': 60, 'peer.test.js': peerSeconds });
+const verifyShards = (shards, table) => withShards(shards, table, ({ root, directory, overrides }) => (
+  verify({ root, directory, overrides })
 ));
 
-test('a changed file on a shard that was not slow, or of unknown speed, is told to split', () => {
-  for (const table of [pairTable(20.01), { 'big.test.js': 30 }]) {
-    const result = verifyPair(table, undefined, { changedFiles: ['tests/big.test.js'] });
-    assertRejected(result);
-    assert.strictEqual(result.errors[0], 'big.test.js took 100.0 s, over the 90 s limit for one test file, and the file is part of the change; split the file or make its cases cheaper.');
-  }
-});
-
-test('a line break in a file name does not start a new line on standard error', () => {
-  const name = 'a\n::error::y.test.js';
-  const { exitCode, stderr } = runCommand(
-    [{ files: { [name]: 100000, 'peer.test.js': 35000 } }],
-    { [name]: 30, 'peer.test.js': 35 },
-    { changed: [`tests/${name}`] },
-  );
+test('a case of 61 s at ratio 1 fails and names the file, the case, both times and the step', () => {
+  const { exitCode, stderr } = runCommand(caseShard(61000), caseTable(30));
   assert.strictEqual(exitCode, 1);
-  const lines = stderr.split(/[\r\n]+/).filter(Boolean);
-  assert.strictEqual(lines.length, 1, stderr);
-  assert.ok(lines[0].startsWith('FAIL: a ::error::y.test.js took 100.0 s'), lines[0]);
+  assert.strictEqual(stderr, 'FAIL: big.test.js: case "one case" took 61.0 s, which is 61.0 s after division by the slow ratio 1.00 of shard 0, over the 60 s limit for one test case; make the case cheaper or divide it.\n');
 });
 
-fixtureTest('a plan whose diff was not available stops the pull request mode', ({ root, directory }) => {
-  const planPath = writePlan(root, []);
-  fs.writeFileSync(planPath, JSON.stringify({ ...JSON.parse(fs.readFileSync(planPath, 'utf8')), diffError: 'git diff failed' }));
-  assert.throws(() => runMainSummary({ root, directory, planPath }), /no list of changed files because the diff was not available.*rerun all jobs/);
-});
-
-test('a file over 90 s fails when its peers ran just under 1.75 times their usual time', () => {
-  const result = verifyPair(pairTable(20.01));
-  assertRejected(result);
-  assert.match(result.errors[0], /^big\.test\.js took 100\.0 s, over the 90 s limit/);
-});
-
-test('a file over 90 s only warns when its peers ran exactly 1.75 times their usual time', () => {
-  const result = verifyPair(pairTable(20));
+test('the same case passes at ratio 1.5', () => {
+  const result = verifyShards(caseShard(61000), caseTable(20));
   assert.strictEqual(result.ok, true, (result.errors || []).join('\n'));
-  assert.strictEqual(result.headroomWarnings.length, 1, result.headroomWarnings.join('\n'));
-  assert.match(result.headroomWarnings[0], /^big\.test\.js took 100\.0 s, over the 90 s limit.*shard 0.*1\.8 times/);
+  assert.deepStrictEqual(result.headroomWarnings, []);
 });
 
-test('a file over 90 s fails when no peer has a table entry', () => {
-  assertRejected(verifyPair({ 'big.test.js': 30 }));
+test('a case of exactly 60 s after division passes, and one just over fails', () => {
+  assert.strictEqual(verifyShards(caseShard(60000), caseTable(30)).ok, true);
+  assert.strictEqual(verifyShards(caseShard(90000), caseTable(20)).ok, true);
+  assertRejected(verifyShards(caseShard(60001), caseTable(30)));
+  assertRejected(verifyShards(caseShard(90002), caseTable(20)));
 });
 
-test('a file over 90 s fails when it has no peer in its shard, whatever another shard did', () => {
-  assertRejected(verifyPair(pairTable(1), [{ files: { 'big.test.js': 100000 } }, { files: { 'peer.test.js': 90000 } }]));
-});
-
-test('a file over 90 s fails when the duration table is missing or unreadable', () => {
-  for (const table of [null, '{not json', { 'peer.test.js': -1 }]) {
-    assertRejected(verifyPair(table));
+test('a ratio under 1, no ratio and an unreadable table all count as ratio 1', () => {
+  for (const table of [caseTable(60), { 'big.test.js': 60 }, null, '{not json']) {
+    assert.strictEqual(verifyShards(caseShard(60000), table).ok, true, JSON.stringify(table));
+    assertRejected(verifyShards(caseShard(61000), table));
   }
 });
 
-test('the recorded durations of run 49694571727 fail on pre-bash-guard.test.js and on no other file', () => withRunFixture(({ root, directory }) => {
-  const result = verify({ root, directory });
-  assertRejected(result);
-  assert.strictEqual(result.errors.length, 1, result.errors.join('\n'));
-  assert.match(result.errors[0], /^pre-bash-guard\.test\.js took 152\.5 s, over the 90 s limit/);
-}));
+test('a case name is printed on one line without control characters', () => {
+  const { exitCode, stderr, annotations } = runCommand(caseShard(61000, 'a\r\n::error::b\u001b[31m\u2028c'), caseTable(30));
+  assert.strictEqual(exitCode, 1);
+  assert.deepStrictEqual(annotations, []);
+  assert.match(stderr, /^FAIL: big\.test\.js: case "a ::error::b \[31m c" took 61\.0 s[^\r\n\u001b\u2028]*\n$/);
+});
 
-test('the same run only warns in release mode, with that file and each shard over 150 s', () => withRunFixture(({ root, directory }) => {
-  for (let shardIndex = 0; shardIndex < SHARD_COUNT; shardIndex += 1) {
-    writeChangedReport(directory, shardIndex, (report) => { report.ci.head_sha = null; });
+test('a release run only warns for a slow case', () => {
+  const { exitCode, stderr, annotations } = runCommand(caseShard(61000), caseTable(30), { identity: ['--release'] });
+  assert.strictEqual(exitCode, 0, stderr);
+  assert.strictEqual(annotations.length, 1, annotations.join('\n'));
+  assert.match(annotations[0], /^::warning::big\.test\.js: case "one case" took 61\.0 s/);
+});
+
+test('the warning for a slow file names its slowest case and its hook batch time', () => {
+  const shards = [{ files: { 'big.test.js': 95000 }, cases: { 'big.test.js': ['one case', 2000] }, batch: { 'big.test.js': 80000 } }];
+  const result = verifyShards(shards, { 'big.test.js': 60 });
+  assert.strictEqual(result.ok, true, (result.errors || []).join('\n'));
+  assert.deepStrictEqual(result.headroomWarnings, ['big.test.js took 95.0 s, over the 90 s warning line for one test file; its slowest case "one case" took 2.0 s; its hook batch took 80.0 s.']);
+});
+
+fixtureTest('a case or batch time that is not a finite number of 0 or more fails the artifact check', ({ root, directory }) => {
+  const invalid = [
+    ...[-1, '61000', null].map((value) => ({ slowest_case: { name: 'n', duration_ms: value } })),
+    { slowest_case: { duration_ms: 1 } },
+    { slowest_case: null },
+    { slowest_case: [] },
+    ...[-1, '1', null].map((value) => ({ batch_duration_ms: value })),
+  ];
+  for (const extra of invalid) {
+    writeShardReport({ directory, shardIndex: 0, files: SHARD_FILES[0] });
+    writeChangedReport(directory, 0, (report) => {
+      Object.assign(report.files[0], extra);
+      syncReportFileAggregates(report);
+    });
+    const result = verify({ root, directory });
+    assert.strictEqual(result.ok, false, JSON.stringify(extra));
+    assert.match(result.errors[0], /shard 0 file 1 has no valid (slowest case|batch) time/);
   }
-  const result = verifyAccepted({ root, directory, overrides: { ...RELEASE, treeSha: TREE_SHA } });
-  const fileWarnings = result.headroomWarnings.filter((warning) => /took .* s, over the 90 s limit/.test(warning));
+});
+
+test('the recorded durations of run 49694571727 have no case data, so they only warn', () => withRunFixture(({ root, directory }) => {
+  const result = verifyAccepted({ root, directory });
+  const fileWarnings = result.headroomWarnings.filter((warning) => /over the 90 s warning line/.test(warning));
   assert.strictEqual(fileWarnings.length, 1, result.headroomWarnings.join('\n'));
-  assert.match(fileWarnings[0], /^pre-bash-guard\.test\.js took 152\.5 s/);
+  assert.match(fileWarnings[0], /^pre-bash-guard\.test\.js took 152\.5 s.*it reported no case time\.$/);
   assert.strictEqual(result.headroomWarnings.filter((warning) => /^shard \d took/.test(warning)).length, SHARD_COUNT);
 }));
 
@@ -694,7 +664,7 @@ test('no environment variable and no pull request text changes the limits', () =
   withFixture(({ root, directory }) => {
     const event = path.join(root, 'event.json');
     fs.writeFileSync(event, JSON.stringify({ pull_request: { body: 'DHPK_FILE_DURATION_CAP_MS=999999999 file cap: 999 s' } }));
-    setFileDuration(directory, 90001);
+    setSlowCase(directory, 60001);
     setShardDurations(directory, [200000, 200000, 200000, 200000]);
     try {
       for (const name of names) process.env[name] = '999999999';
