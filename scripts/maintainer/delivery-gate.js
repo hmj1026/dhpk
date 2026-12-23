@@ -48,7 +48,9 @@ Flags:
   --pr        PR number
   --head      Expected PR head SHA (40 lowercase hex characters)
   --evidence  Path to the evidence JSON file
-  --execute   Merge with --match-head-commit after validation (default: read-only)
+  --execute   Merge with --match-head-commit after validation (default: read-only). After a confirmed merge,
+              delete the remote head branch unless it is in another repository, moved, the base of an open PR,
+              or named main, develop, release/*, hotfix/* or sync/*; a failure there only warns
   --print-metadata  Print {title, bodySha256} from the PR REST response (no --head or --evidence)
   --print-report-template  Print a review report template for --round (1 or 2) to stdout
   --write-evidence  Validate local.log, reports, and head, then write <dir>/evidence.json (v2 only)
@@ -713,6 +715,34 @@ function validate(opts) {
   return { pull, exemptions: exemptions.map((line) => `; ${line}`).join('') };
 }
 
+const KEPT_BRANCH = /^(?:main|develop|(?:release|hotfix|sync)\/.*)$/;
+
+// Best effort after a confirmed merge: every path returns one line to print and none throws into the merge result.
+function deleteMergedBranch(repo, pull, head, run = gh) {
+  const ref = pull.head?.ref;
+  try { execFileSync('git', ['check-ref-format', `refs/heads/${ref || ''}`], { stdio: 'ignore' }); }
+  catch { return `WARNING: remote branch kept: ${JSON.stringify(ref ?? null)} is not a valid branch name`; }
+  const kept = (reason) => `remote branch ${ref} kept: ${reason}`;
+  if (pull.head.repo?.full_name?.toLowerCase() !== repo.toLowerCase()) return kept('the head is in another repository');
+  if (KEPT_BRANCH.test(ref)) return kept('the name is protected');
+  // The branch name comes from the PR: encode each part, also the characters a shell would read in the printed command.
+  const encoded = ref.split('/').map((part) => encodeURIComponent(part)
+    .replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
+  const target = `repos/${repo}/git/refs/heads/${encoded}`;
+  try {
+    const found = run(['api', `repos/${repo}/git/ref/heads/${encoded}`], true);
+    if (found === null) return `remote branch ${ref} is already gone`;
+    const { sha } = JSON.parse(String(found)).object;
+    if (sha !== head) return kept(`its ref moved to ${sha}`);
+    const open = JSON.parse(String(run(['api', `repos/${repo}/pulls?state=open&base=${encoded}`])));
+    if (open.length !== 0) return kept(`an open pull request uses it as base (#${open[0].number})`);
+    run(['api', '-X', 'DELETE', target]);
+    return `deleted remote branch ${ref}`;
+  } catch {
+    return `WARNING: ${kept('the GitHub API call failed')}; to delete it, run: gh api -X DELETE ${target}`;
+  }
+}
+
 function main() {
   if (process.argv.length === 3 && process.argv[2] === '--help') {
     console.log(HELP);
@@ -760,6 +790,7 @@ function main() {
   requireGate(observed?.number === Number(opts['--pr']) && observed.merged === true && observed.state === 'closed' &&
     observed.head?.sha === opts['--head'] && /^[a-f0-9]{40}$/.test(observed.merge_commit_sha), 'merge readback pending or head mismatch; no confirmed merge');
   console.log(`PASS: merged head ${opts['--head']}; merge commit ${observed.merge_commit_sha}${exemptions}`);
+  console.log(deleteMergedBranch(opts['--repo'], observed, opts['--head']));
 }
 
 let journeys;
@@ -772,7 +803,7 @@ try {
   process.exit(2);
 }
 
-module.exports = { GATE_SOURCES, journeySuites };
+module.exports = { GATE_SOURCES, journeySuites, deleteMergedBranch };
 
 if (require.main === module) {
   try { main(); } catch (error) {
