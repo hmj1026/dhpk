@@ -924,9 +924,10 @@ or later. A record without `fingerprint_algorithm` fails closed with a
 diagnostic that names the field and changes nothing; so does a record naming any
 other algorithm. To recover, either upgrade through 0.69.x and run one install
 or update, which rewrites the receipt with `tree-merkle-v1`, or uninstall and
-reinstall. `--uninstall` over a receipt without the marker deletes no file: it
-removes the receipt and lists every entry as a Released Entry, which you can
-delete by hand before reinstalling. Do not downgrade the installer across this boundary: an older
+reinstall. If the marker is missing or unsupported, `--uninstall` removes the
+host receipt and lists every entry as a Released Entry. Its files stay in place.
+As in a normal uninstall, shared skills used only by this host are removed.
+Do not downgrade the installer across this boundary: an older
 installer cannot verify a `tree-merkle-v1` receipt. An `--adopt` request
 copied from a plan made by an earlier installer fails with
 `adoption preflight changed`; run a fresh plan.

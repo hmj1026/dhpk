@@ -781,9 +781,10 @@ recipe，為逐層 Merkle digest，空目錄、檔案 mode 與 root path 都不�
 `fingerprint_algorithm` 的 record 會 fail closed，並以指名該欄位的診斷訊息 block，
 且不做任何變更；record 指名其他 algorithm 時亦同。復原方式有兩種：先升級經過
 0.69.x 並執行一次 install 或 update（會以 `tree-merkle-v1` 重寫 receipt），或
-uninstall 後重新 install。對沒有 marker 的 receipt 執行 `--uninstall` 不會刪除任何
-檔案：它只移除 receipt，並將所有 entry 列為 Released Entry，可在重新 install 前
-自行刪除。請勿跨此界線降版 installer：舊版 installer 無法驗證
+uninstall 後重新 install。若 marker 缺失或不受支援，`--uninstall` 會移除主機的
+receipt，並將所有 entry 列為 Released Entry，保留這些項目的檔案。
+與一般解除安裝相同，只有這台主機使用的共用技能會被移除。
+請勿跨此界線降版 installer：舊版 installer 無法驗證
 `tree-merkle-v1` receipt。從較早 installer 產生的 plan 複製而來的 `--adopt`
 會以 `adoption preflight changed` 失敗；請重新 plan。
 

@@ -3203,6 +3203,17 @@ function createInstaller(env, io = {}) {
     exit(2, error.reasonCode);
   }
 
+  function exitIfAbsent() {
+    const { hasInstallEvidence, interrupted } = inspectProjectSyncReceipts({
+      projectRoot: PROJECT_ROOT, host: HARNESS_KIND, hostDir: DEST_REL,
+      surface: declaredProjectionHostKey(), sourceRoot: null,
+    });
+    if (!hasInstallEvidence && !interrupted) {
+      print('[install-codex-skills] nothing installed');
+      exit(0);
+    }
+  }
+
   function main() {
     if (HARNESS_KIND === 'codex' && !UNINSTALL && !RECOVER) noteSkillsAlias(reasonCodes, printErr, PROJECT_ROOT, env, io);
     PROVIDER_CHECK = probeCodexNativePlugin();
@@ -3234,8 +3245,7 @@ function createInstaller(env, io = {}) {
       printErr(`[install-codex-skills] note: ${SURFACE_LABEL} provider check UNAVAILABLE; project-local sync will continue without native-plugin activation evidence.`);
     }
 
-    // A historical receipt can be rejected before the lock or any recovery;
-    // it is checked again after the lock is held.
+    // Check receipts before locking and again after recovery.
     if (!PLAN && !UNINSTALL) {
       let earlyProfileBlock;
       try {
@@ -3253,7 +3263,6 @@ function createInstaller(env, io = {}) {
         exit(2);
       }
     } else if (UNINSTALL) {
-      // Validate receipts before locking or recovery.
       try {
         const root = fs.lstatSync(PROJECT_ROOT);
         if (!root.isDirectory()) {
@@ -3262,13 +3271,7 @@ function createInstaller(env, io = {}) {
         }
         readReceipt(true);
         checkTransactionJournalMarkers();
-        if (!inspectProjectSyncReceipts({
-          projectRoot: PROJECT_ROOT, host: HARNESS_KIND, hostDir: DEST_REL,
-          surface: declaredProjectionHostKey(), sourceRoot: null,
-        }).hasInstallEvidence) {
-          print('[install-codex-skills] nothing installed');
-          exit(0);
-        }
+        exitIfAbsent();
       } catch (error) {
         if (!isOSOrValueError(error)) throw error;
         printErr(`[install-codex-skills] ERROR: ${errorText(error)}`);
@@ -3293,6 +3296,7 @@ function createInstaller(env, io = {}) {
       } else {
         acquireInstallLock();
         recoverStaleTransactions();
+        if (UNINSTALL) exitIfAbsent();
       }
     } catch (error) {
       if (!isOSOrValueError(error)) throw error;

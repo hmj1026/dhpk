@@ -441,14 +441,15 @@ function createInstallerReconciliation({
         throw new ValueError('uninstall receipt changed before transaction');
       }
       beginTransaction();
+      if (sharedProjectionHost()) uninstallSharedProjection();
       archiveReceiptForUninstall(receiptFingerprint);
       commitTransaction();
     } catch (error) {
       if (!isOSOrValueError(error)) throw error;
-      failOpenTransaction(`uninstall receipt quarantine failed: ${errorText(error)}`);
+      failOpenTransaction(error, 'uninstall failed');
     }
     for (const relative of pySorted(new Set(released))) print(`[install-codex-skills] released: ${relative} (removed from the receipt; its files stay in place)`);
-    print('[install-codex-skills] receipt removed; no destination file was deleted');
+    print('[install-codex-skills] receipt removed; the files of released entries stay in place');
     exit(0);
   }
 

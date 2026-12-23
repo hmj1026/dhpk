@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { readBoundedJson } = require('../bounded-filesystem');
 const { TREE_FINGERPRINT_ALGORITHM } = require('../content-fingerprint');
@@ -115,6 +116,14 @@ function resolveCommonProfiles(profiles, sourceRoot) {
   return readBoundedJson(path.join(sourceRoot, 'manifests', 'install-profiles.json')).data;
 }
 
+function interruptedInstall(projectRoot, host, hostDir) {
+  const journal = readBoundedJson(path.join(projectRoot, '.agents', '.dhpk-projection-journal.json'));
+  if (journal.present && journal.data?.host !== (host === 'cursor' ? 'codex' : 'cursor')) return true;
+  const directory = path.join(projectRoot, hostDir);
+  return fs.lstatSync(directory, { throwIfNoEntry: false })?.isDirectory() === true
+    && fs.readdirSync(directory).some((name) => /^\.dhpk-transaction-.*\.json$/.test(name));
+}
+
 function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profiles = null, sourceRoot }) {
   if (sourceRoot === undefined || (sourceRoot !== null && (typeof sourceRoot !== 'string' || sourceRoot.length === 0))) {
     throw new TypeError('inspectProjectSyncReceipts requires sourceRoot');
@@ -141,6 +150,7 @@ function inspectProjectSyncReceipts({ projectRoot, host, hostDir, surface, profi
       isDict(kind) && Object.values(kind).every((entry) => entry?.orphaned === true));
   return {
     hasInstallEvidence,
+    interrupted: interruptedInstall(projectRoot, host, hostDir),
     installed: hasInstallEvidence && (bound || !onlyOrphans),
     installedVersion,
     mode: native?.mode || null,

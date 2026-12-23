@@ -132,7 +132,7 @@ function versionBoundaryRemediation({ uninstallCommand, installCommand = null, s
       `Run one install or update with dhpk ${FINGERPRINT_TRANSITION_VERSION}; it rewrites the record with tree-merkle-v1, which this release reads.${note}`,
       { command, transitionVersion: FINGERPRINT_TRANSITION_VERSION }),
     remediation('uninstall-and-reinstall',
-      `Or run --uninstall with this release: receipt entries are released into Released Entries and no file is deleted; then install again${installCommand ? ` (${installCommand})` : ''}.`,
+      `Or run --uninstall with this release. The files of Released Entries stay in place. Then install again${installCommand ? ` (${installCommand})` : ''}.`,
       { command: uninstallCommand, releasesEntries: true }),
   ];
 }

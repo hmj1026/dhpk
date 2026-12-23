@@ -181,7 +181,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
     skillIds,
   }).blockers;
   const blockers = [...projectionBlockers, ...(evidence.installed ? evidence.blockers : [])];
-  const shouldPlan = blockers.length === 0 && evidence.installed;
+  const shouldPlan = blockers.length === 0 && (evidence.installed || evidence.interrupted);
   const { plan } = shouldPlan ? planProjectSync({
     host,
     pluginRoot: sourceRoot,
