@@ -25,8 +25,10 @@ const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-
 const { readPackageSourceVersion } = require('./install-history');
 const { onDemandPackageDir } = require('./on-demand-packages');
 const {
-  runHostCommand, commandFailureReason, missingClaudeCli, updateClaudeSurface, staleCopyBlocker,
+  commandFailureReason, updateClaudeSurface, staleCopyBlocker,
 } = require('./dhpk-install-claude-update');
+const { readBoundedJson } = require('./bounded-filesystem');
+const { isObject } = require('./host-registry-state');
 
 const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const ACTIONS = Object.freeze(['plan', 'install', 'verify', 'update', 'uninstall', 'rollback', 'status']);
@@ -1180,14 +1182,6 @@ function projectSyncResetOutcome(outcome, fallbackCode, fallbackReason, successR
 }
 
 function uninstallSurfaceForReset(request, surface, selectionConfig, env) {
-  if (surface === 'claude') {
-    const removed = runHostCommand('claude', ['plugin', 'uninstall', 'dhpk@dhpk', '-y'], env);
-    if (removed.error && removed.error.code === 'ENOENT') return missingClaudeCli();
-    if (removed.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'PLUGIN_UNINSTALL_FAILED', reason: commandFailureReason(removed) };
-    }
-    return { result: 'UNINSTALLED', reasonCode: null, reason: null };
-  }
   if (surface === 'codex-sync' || surface === 'cursor') {
     if (!request.projectRoot) {
       return { result: 'BLOCKED', reasonCode: 'PROJECT_ROOT_REQUIRED', reason: `${surface} reset requires --project-root <dir>` };
@@ -1200,30 +1194,10 @@ function uninstallSurfaceForReset(request, surface, selectionConfig, env) {
       projectRoot: request.projectRoot,
     }, PROJECT_SYNC_HOSTS[surface], selectionConfig), 'UNINSTALL_FAILED', `${surface} uninstall failed`, 'UNINSTALLED');
   }
-  if (surface === 'agy-plugin') {
-    const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
-    const applied = runAgyInstaller(root, 'uninstall', env);
-    if (applied.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'AGY_UNINSTALL_FAILED', reason: commandFailureReason(applied) };
-    }
-    return { result: 'UNINSTALLED', reasonCode: null, reason: null };
-  }
   return { result: 'HOST_OWNED', reasonCode: null, reason: `${surface} uninstall is host-owned` };
 }
 
 function installSurfaceForReset(request, surface, selectionConfig, env) {
-  if (surface === 'claude') {
-    const marketplace = runHostCommand('claude', ['plugin', 'marketplace', 'update', 'dhpk', '--json'], env);
-    if (marketplace.error && marketplace.error.code === 'ENOENT') return missingClaudeCli();
-    if (marketplace.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'MARKETPLACE_UPDATE_FAILED', reason: commandFailureReason(marketplace) };
-    }
-    const installed = runHostCommand('claude', ['plugin', 'install', 'dhpk@dhpk'], env);
-    if (installed.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'PLUGIN_INSTALL_FAILED', reason: commandFailureReason(installed) };
-    }
-    return { result: 'INSTALLED', reasonCode: null, reason: null };
-  }
   if (surface === 'codex-sync' || surface === 'cursor') {
     return projectSyncResetOutcome(projectSyncResult({
       ...request,
@@ -1234,14 +1208,6 @@ function installSurfaceForReset(request, surface, selectionConfig, env) {
       projectRoot: request.projectRoot,
       yes: true,
     }, PROJECT_SYNC_HOSTS[surface], selectionConfig), 'INSTALL_FAILED', `${surface} install failed`, 'INSTALLED');
-  }
-  if (surface === 'agy-plugin') {
-    const root = selectionConfig.root || path.resolve(__dirname, '..', '..');
-    const applied = runAgyInstaller(root, 'install', env);
-    if (applied.status !== 0) {
-      return { result: 'BLOCKED', reasonCode: 'AGY_INSTALL_FAILED', reason: commandFailureReason(applied) };
-    }
-    return { result: 'INSTALLED', reasonCode: null, reason: null };
   }
   return { result: 'HOST_OWNED', reasonCode: null, reason: `${surface} install is host-owned` };
 }
@@ -1362,12 +1328,40 @@ function previewProjectSyncReset(request, reinstallRequest, surface, selectionCo
 // `blockedBeforeChange` collects the rows that a preview blocked before the real project changed.
 function resetSurface(request, surface, surfaceReport, selectionConfig, env, targetVersion, blockedBeforeChange) {
   const home = env.HOME || os.homedir();
+  const installed = surfaceHasInstall(surface, surfaceReport);
+  const preview = resetPreview(request);
+  const oldVersion = surfaceInstalledVersion(surfaceReport);
+  const hostReset = surface === 'claude' || surface === 'agy-plugin';
+  let update = null;
+  if (hostReset) {
+    const stop = surfaceStopDiagnostic(surfaceReport);
+    const plan = { ...request, dryRun: preview };
+    if (surface === 'claude' && selectionConfig.invalidClaudeRegistry) {
+      update = { result: 'BLOCKED', reasonCode: 'INVALID_CLAUDE_REGISTRY', reason: selectionConfig.invalidClaudeRegistry };
+    } else if (stop) update = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
+    else if (!installed) update = { result: 'CURRENT', reason: 'No plugin installed. Cache cleanup only.' };
+    else if (surface === 'claude') {
+      update = updateClaudeSurface(plan, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
+    } else update = updateAgySurface(plan, selectionConfig, env);
+  }
+  // The update can change which versions are still in use.
   const caches = listSurfaceResetCaches({ home, surface, targetVersion });
+  if (surface === 'claude' && installed && ['CURRENT', 'UPDATED'].includes(update.result)) {
+    // The cache list assumes the user record is replaced. The Host may keep a newer version.
+    const registry = readBoundedJson(path.join(home, '.claude/plugins/installed_plugins.json'));
+    const records = registry.data?.plugins?.['dhpk@dhpk'];
+    const versions = new Set((Array.isArray(records) ? records : [records]).map((record) => record?.version));
+    for (const entry of caches.entries) {
+      if (entry.action === 'remove' && entry.name === 'dhpk' && versions.has(entry.version)) {
+        entry.action = 'keep';
+        entry.reason = 'IN_USE_BY_OTHER_INSTALL';
+      }
+    }
+  }
   const removable = caches.entries.filter((entry) => entry.action === 'remove');
   const kept = caches.entries.filter((entry) => entry.action === 'keep' || entry.action === 'invalid');
   const refused = caches.entries.filter((entry) => entry.action === 'refuse');
   const invalid = caches.entries.filter((entry) => entry.action === 'invalid');
-  const installed = surfaceHasInstall(surface, surfaceReport);
   const hasCache = caches.entries.length > 0;
   const hostActions = [];
   const protectHostCache = caches.hostOwned && !request.purge;
@@ -1379,7 +1373,14 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   }
   const wouldRemove = protectHostCache ? [] : removable.map((entry) => entry.path);
   const base = { surface, kept, refused, invalid, hostActions };
-  if (!installed && !hasCache) {
+  if (update && (update.result === 'BLOCKED' || update.result === 'UNAVAILABLE')) {
+    return resetRow(base, { ...update, oldVersion, newVersion: oldVersion });
+  }
+  if (update && preview) {
+    const result = wouldRemove.length ? 'PLANNED' : update.result;
+    return resetRow(base, { ...update, result, oldVersion, newVersion: installed ? targetVersion : null, wouldRemove });
+  }
+  if (!hostReset && !installed && !hasCache) {
     return resetRow(base, {
       result: 'ABSENT',
       oldVersion: null,
@@ -1388,10 +1389,8 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
       reason: `${surface} has no install and no cache`,
     });
   }
-  const oldVersion = surfaceInstalledVersion(surfaceReport);
-  const reinstall = installed && !HOST_OWNED_SURFACES.includes(surface);
+  const reinstall = !hostReset && installed && !HOST_OWNED_SURFACES.includes(surface);
   const reinstallRequest = reinstall ? resetRequest(request, surface, selectionConfig) : request;
-  const preview = resetPreview(request);
   const projectSync = reinstall && PROJECT_SYNC_HOSTS[surface];
   if (preview && !projectSync) {
     return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
@@ -1428,11 +1427,13 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
       refused.push({ path: cachePath, action: 'refuse', reason: error.code || 'UNTRUSTED_PATH' });
     }
   }
+  if (update) {
+    const result = update.result === 'UPDATED' || removed.length ? 'RESET' : 'CURRENT';
+    return resetRow(base, { ...update, result, oldVersion, newVersion: installed ? targetVersion : null, removed, wouldRemove: removed });
+  }
   let installedOutcome = { result: 'SKIPPED', reasonCode: null, reason: null };
   if (reinstall) {
     installedOutcome = installSurfaceForReset(reinstallRequest, surface, selectionConfig, env);
-  } else if (!installed && hasCache && surface === 'claude') {
-    installedOutcome = installSurfaceForReset(request, surface, selectionConfig, env);
   }
   return finishResetRow({
     base, request, surface, oldVersion, targetVersion,
@@ -1447,6 +1448,16 @@ function resetResult(request, inventory, selectionConfig = {}) {
   const cfg = { ...selectionConfig, env };
   const targetVersion = selectionConfig.sourceVersion || '0.0.0';
   const surfaces = request.all ? ALL_SURFACES : [request.surface];
+  if (surfaces.includes('claude')) {
+    // Status normally probes the Host before reporting a broken registry.
+    const registry = readBoundedJson(path.join(env.HOME, '.claude/plugins/installed_plugins.json'));
+    if (registry.present && !isObject(registry.data?.plugins)) {
+      cfg.invalidClaudeRegistry = registry.error ? `Invalid Claude installed_plugins.json: ${registry.error}` : 'Invalid Claude plugins object';
+      cfg.spawn = (command, args, options, host) => host === 'claude'
+        ? { status: 1, stdout: '', stderr: 'Invalid Claude plugin registry' }
+        : (selectionConfig.spawn || spawnSync)(command, args, options, host);
+    }
+  }
   const readStatus = (strict) => (request.all
     ? statusSnapshot(request, inventory, cfg, { strict })
     : statusResult({

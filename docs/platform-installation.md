@@ -337,18 +337,20 @@ The AGY step rebuilds
 runs `plan` and `update` or `migrate` according to the plan state.
 
 `dhpk-install <surface> update --reset [--dry-run] [--yes] [--json]` and
-`dhpk-install update --all --reset [--dry-run] [--yes] [--json]` reinstall
-the latest dhpk on the selected surfaces and remove stale dhpk-owned cache
-directories. The command first prints the exact dhpk-owned paths it would
-remove. Without `--yes`, and with `--dry-run`, it removes and installs
-nothing. With `--yes` it uninstalls the surface, deletes only cache
-directories whose path and manifest identify them as dhpk and whose version
-is not the target version, installs the latest version, and runs
+`dhpk-install update --all --reset [--dry-run] [--yes] [--json]` preview
+the reset and list stale cache paths when you omit `--yes` or use `--dry-run`.
+With `--yes`, `claude` and `agy-plugin` update in place, then clean up stale
+dhpk caches. Neither uninstalls. A failed update leaves caches in place.
+If the Claude plugin is absent, reset only cleans its cache.
+`codex-sync` and `cursor` uninstall, clean up caches, and reinstall.
+Reset deletes only directories whose path and manifest identify them as
+dhpk and whose version differs from the target. It then runs
 `status --strict`. Other plugins and unknown directories stay untouched. A
 cache directory whose manifest does not identify dhpk is kept and reported.
 A cache path that is a symlink, or that resolves outside the host cache
-root, is refused. A surface with no install and no cache is skipped as
-`ABSENT`. The Claude plugin cache is shared by all projects. A version that
+root, is refused. With nothing to change, `claude` and `agy-plugin` report
+`CURRENT`. Other surfaces with no install or cache report `ABSENT`.
+The Claude plugin cache is shared by all projects. A version that
 another installation still uses is kept and listed under `kept`. If the Claude
 plugin registry is invalid, no Claude cache is removed. If reinstall fails
 after removal, the command reports `BLOCKED`, keeps the removed-cache listing,

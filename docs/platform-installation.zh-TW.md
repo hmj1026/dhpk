@@ -305,9 +305,11 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 也不會傳入 `--force`。
 
 `dhpk-install <surface> update --reset [--dry-run] [--yes] [--json]` 與
-`dhpk-install update --all --reset [--dry-run] [--yes] [--json]` 會重新安裝選定
-surface 的最新版並移除過期的 dhpk-owned cache 目錄。未加 `--yes` 或加上 `--dry-run`
-時只會列出路徑而不做任何移除或安裝。加上 `--yes` 後僅會刪除路徑與 manifest 確認為 dhpk
+`dhpk-install update --all --reset [--dry-run] [--yes] [--json]` 在未加 `--yes` 或加上
+`--dry-run` 時只預覽操作並列出過期快取路徑。加上 `--yes` 後，`claude` 與 `agy-plugin`
+會先原地更新，再清理過期快取，全程不解除安裝。更新失敗時保留快取，沒有變更時回報
+`CURRENT`。若未安裝 Claude plugin，則只清理快取。`codex-sync` 與 `cursor` 會依序解除安裝、
+清理快取並重新安裝。清理時僅會刪除路徑與 manifest 確認為 dhpk
 且版本非目標版本的 cache 目錄；其他 plugin、未知目錄、symlink 或解析出 host cache root
 之外的路徑一律保留或拒絕。Claude plugin cache 由所有專案共用；其他安裝仍在使用的版本
 會保留並列在 `kept`。若 Claude plugin registry 無效，則不移除任何 Claude cache。`codex-sync` 與 `cursor` 重新安裝時會保留已記錄的安裝模式與
