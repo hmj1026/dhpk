@@ -154,6 +154,54 @@ test('missing option stops before steps', () => {
   assert.match(result.stderr, /--root/);
 });
 
+test('verify blocks before tests when pr-body.md omits Journey contract for edited owner suite', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'delivery-journey-'));
+  try {
+    const { cwd, git, write } = repository(tmp);
+    const trace = path.join(tmp, 'trace');
+    fs.writeFileSync(trace, '');
+    const stub = "#!/usr/bin/env node\nrequire('fs').appendFileSync(process.env.TRACE, 'ran\\n');\n";
+    write('scripts/maintainer/related-tests.js', stub + "console.log('tests/owner.test.js')");
+    write('tests/_lib/on-demand-prebuild.js', "exports.ensureOnDemandPackages = () => {};");
+    write('scripts/cli-dispatch/verify-handoff.js', "process.exit(0)");
+    write('tests/run-all.js', "console.log('PASS: 1/1 test file(s) passed')");
+    write('../npm', "#!/usr/bin/env node\nprocess.exit(0)\n");
+    write('scripts/maintainer/journeys.json', JSON.stringify([{
+      id: 'owner', contract: 'c', command: 'cmd', does_not_prove: 'x', suites: ['tests/owner.test.js'],
+    }]));
+    write('tests/owner.test.js', 'line1\nline2\n');
+    git('init', '-qb', 'develop');
+    git('add', '-A');
+    git('-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'base');
+    git('update-ref', 'refs/remotes/origin/develop', 'HEAD');
+    git('checkout', '-qb', 'fix/1-owner');
+    write('tests/owner.test.js', 'line1\nline2-edited\n');
+    git('add', '-A');
+    git('-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'edit owner suite');
+    const evidence = path.join(tmp, 'ev');
+    fs.mkdirSync(evidence);
+    const prBody = path.join(evidence, 'pr-body.md');
+    fs.writeFileSync(prBody, 'Closes #1\n');
+    const runVerify = () => spawnSync(process.execPath, [
+      cli, 'verify', '--root', cwd, '--evidence', evidence, '--assigned-file', 'tests/owner.test.js',
+    ], {
+      cwd, encoding: 'utf8',
+      env: { ...process.env, PATH: tmp + path.delimiter + process.env.PATH, TRACE: trace },
+    });
+    const blocked = runVerify();
+    assert.strictEqual(blocked.status, 1);
+    assert.match(blocked.stdout, /VERDICT: FAIL \| journey \|/);
+    assert.match(fs.readFileSync(path.join(evidence, 'journey.log'), 'utf8'), /Journey contract:/);
+    assert.strictEqual(fs.readFileSync(trace, 'utf8'), '');
+    fs.writeFileSync(prBody, 'Journey contract: owner — updated expected line.\n\nCloses #1\n');
+    const ok = runVerify();
+    assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, /VERDICT: PASS \|/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 async function main() {
   try {
     head = setup();

@@ -185,6 +185,16 @@ jobs:
       - name: Validate doc routing
         run: node scripts/ci/validate-doc-routing.js
 
+      - name: Validate bilingual doc parity
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            node scripts/ci/validate-bilingual-docs.js --diff-base "origin/$BASE_REF"
+          else
+            node scripts/ci/validate-bilingual-docs.js
+          fi
+
       # Non-bot PRs into develop also reject author/tool/agent/model attribution in commits.
       - name: Validate agent guidance
         env:

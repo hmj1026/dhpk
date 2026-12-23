@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
+const { parseNumstat } = require('../lib/simplification-pass');
 
 const HELP = `usage: node scripts/maintainer/delivery-run.js verify --root <worktree> --evidence <dir> [--head <40-hex sha>] --assigned-file <path> [--assigned-file <path> ...]
        node scripts/maintainer/delivery-run.js merge --repo <owner/name> --pr <number> --head <40-hex sha> --evidence <dir> --reviewers <a,b>
@@ -89,6 +90,27 @@ function run({ action, root, evidence, assigned, values }) {
     const expected = new Set(assigned);
     if (changed.length !== expected.size || changed.some(file => !expected.has(file))) {
       throw new Error('changed files differ from assignment ' + JSON.stringify(assigned));
+    }
+    const journeysPath = path.join(root, 'scripts/maintainer/journeys.json');
+    if (fs.statSync(journeysPath, { throwIfNoEntry: false })?.isFile()) {
+      const journeys = JSON.parse(fs.readFileSync(journeysPath, 'utf8'));
+      const suites = Array.isArray(journeys) ? journeys.flatMap(entry => Array.isArray(entry?.suites) ? entry.suites : []) : [];
+      if (suites.length && changed.some(file => suites.includes(file))) {
+        const raw = git('journey', 'diff', '--numstat', '-z', '--no-renames', 'origin/develop...HEAD', '--', ...suites);
+        const touched = parseNumstat(raw).filter(entry => suites.includes(entry.path) && (entry.deleted || entry.binary));
+        if (touched.length) {
+          const names = touched.map(entry => entry.path).join(', ');
+          const prBodyPath = path.join(evidence, 'pr-body.md');
+          if (fs.statSync(prBodyPath, { throwIfNoEntry: false })?.isFile()) {
+            const body = fs.readFileSync(prBodyPath, 'utf8');
+            if (!/^Journey contract:[^\S\r\n]*\S/m.test(body)) {
+              throw new Error('Add a non-empty Journey contract: line to pr-body.md for changes to existing owner suite lines: ' + names);
+            }
+          } else {
+            fs.appendFileSync(log, `\nNOTICE: Journey contract: line required in PR body for: ${names}\n`);
+          }
+        }
+      }
     }
     const files = Object.fromEntries(changed.map(file => {
       const target = path.join(root, file);
