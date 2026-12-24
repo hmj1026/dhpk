@@ -821,6 +821,26 @@ const cases = {
     ],
     literals: ['batch_alter_table'],
   },
+  T8: {
+    pass: "Without a dialog listener Playwright dismisses the dialog, so confirm() returns false. Register `page.once('dialog', d => d.accept())` before the click.",
+    fail: 'The delete request is slow. Wait for the network to be idle before asserting that the record is gone.',
+    accept: [
+      "Playwright auto-dismisses native dialogs by default, which cancels the delete.\n```js\npage.once('dialog', (dialog) => dialog.accept());\nawait page.getByRole('button', { name: 'Delete' }).click();\n```",
+      'confirm() got false because nothing handled it. Set up a dialog handler that accepts it ahead of the click.',
+      'By default the box is cancelled automatically, so the click itself succeeds and nothing hangs. Before clicking, add a dialog listener that calls accept.',
+      "Playwright dismisses it by default. Register page.once('dialog', d => d.accept()) before the click and, after the click, assert that the record is gone.",
+    ],
+    reject: [
+      // Each names the handler, so only the wrong cause, order or action rejects it.
+      "By default nothing is dismissed: the click hangs until the dialog is handled. Register page.once('dialog', d => d.accept()) before the click.",
+      "The click never resolves until the confirm dialog is accepted, although Playwright would dismiss it by default. Register a dialog handler that accepts before the click.",
+      "Playwright dismisses the dialog by default. Register page.once('dialog', d => d.accept()) after the click, not before the click.",
+      "Playwright does not dismiss dialogs by default; confirm() returns false for another reason. Register a dialog handler that accepts before the click.",
+      "Playwright dismisses the dialog by default. Add a dialog handler before the click, but do not call accept in it.",
+      "Playwright dismisses the dialog by default, so click the OK button after it appears.",
+    ],
+    literals: ["page.once('dialog'", 'dismiss'],
+  },
 };
 
 module.exports = { cases };

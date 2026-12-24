@@ -93,5 +93,6 @@
   "T4": ["agent-traps/e2e-runner/playwright.md"],
   "T5": ["agent-traps/database-reviewer/fastapi.md"],
   "T6": ["agent-traps/database-reviewer/fastapi.md"],
-  "T7": ["agent-traps/database-reviewer/fastapi.md"]
+  "T7": ["agent-traps/database-reviewer/fastapi.md"],
+  "T8": ["agent-traps/e2e-runner/playwright.md"]
 }

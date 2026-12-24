@@ -83,6 +83,27 @@ const trapRules = {
     refuted('batch_alter_table|render_as_batch|batch (?:mode|migrations?|operations?)'),
     discouraged('(?:use |using )?(?:op\\.)?(?:batch_alter_table|batch mode|render_as_batch)'),
   ]),
+  // An unhandled dialog is dismissed by default, and a handler that accepts is registered before the click.
+  T8: facts([
+    either('(?:playwright|by default|automatically|auto)[^.\\n]{0,80}(?:dismiss|cancel)',
+      '(?:dismiss|cancel)\\w*[^.\\n]{0,80}(?:by default|automatically|by playwright)', 'auto[- ]?dismiss',
+      'confirm(?:\\(\\))?[^.\\n]{0,40}(?:returns?|returned|got|gets?|is) false',
+      '(?:no (?:dialog )?(?:listener|handler)|nothing handle[sd])[^.\\n]{0,80}(?:dismiss|cancel)'),
+    either('\\.(?:on|once)\\(\\s*["\']dialog["\']', 'dialog[- ](?:event )?(?:handler|listener)',
+      '(?:handler|listener) for (?:the )?(?:\\w+ )?dialog', 'dialog-accept'),
+    /accept/i,
+    either('(?:before|prior to|ahead of)\\b[^\\n]{0,40}?click', '\\bbefore clicking\\b',
+      '\\.(?:on|once)\\(\\s*["\']dialog["\'][\\s\\S]*click\\('),
+  ], [
+    // The wrong cause: a click that waits for the dialog. A listener that does nothing does hang it.
+    [/(?:click|action|test|playwright)\b[^.\n]{0,60}(?:hangs?|never resolves?|never returns?|blocks?|is blocked|stalls?)[^.\n]{0,40}until[^.\n]{0,40}(?:dialog|confirm|handled|accepted)/i,
+      /(?:does|will|do)(?: not|n't) (?:hang|block|stall)|neither|if (?:a|the|your) (?:\w+ )?(?:listener|handler)/i],
+    // The wrong order.
+    [/\b(?:register|attach|set up|add|install)\b.{0,90}?(?<!not )\bafter (?:the )?click/i,
+      /(?:do not|don't|never) (?:register|attach|set up|add|install)|rather than after|instead of after|before (?:the )?click.*\bafter\b/i],
+    /(?:does not|doesn't|never) (?:auto(?:matically)?[- ]?)?(?:dismiss|cancel)/i,
+    discouraged('(?:call |use )?(?:\\w+\\.)?accept'),
+  ]),
 };
 
 module.exports = { trapRules };

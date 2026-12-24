@@ -554,8 +554,9 @@
           "tasks": ["T3"],
           "anchors": ["Capture `scrollY` after any auto-scroll settles"]
         },
-        "Native dialog blocks until handled: a native `window.confirm()` / `alert()` / `prompt()` (common on destructive actions — delete / clear / discard / void) blocks Playwright: the click that raises it never resolves, and the journey stalls **silently with no error and no assertion failure**. If a step that should complete just hangs, an unhandled native dialog is the first suspect.": {
-          "untested": "The row's claim is being corrected in a separate issue, and its task follows that correction."
+        "A click can raise a native dialog (`window.confirm()`, `alert()`, `prompt()`), common on delete, clear, discard and void actions.": {
+          "tasks": ["T8"],
+          "anchors": ["With no dialog listener, Playwright dismisses the dialog."]
         },
         "Diagnostic ordering": {
           "tasks": ["T4"],
