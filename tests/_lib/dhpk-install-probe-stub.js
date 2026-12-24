@@ -12,7 +12,9 @@ const PLUGIN_LIST_QUERY = 'plugin list --json --marketplace dhpk';
 // A readable `debug prompt-input` listing with no skills.
 const EMPTY_LISTING = `[{"type":"message","content":[{"type":"input_text","text":"<skills_instructions>\\n### Skill roots\\n### Available skills\\n</skills_instructions>"}]}]`;
 
-function stubCodex(env, { timeout = false, invalid = false, afterMutation = false, enabled = false, listing = EMPTY_LISTING } = {}) {
+// `timeoutMs` makes the listing hang and is the probe budget of that run.
+function stubCodex(env, { timeoutMs, invalid = false, afterMutation = false, enabled = false, listing = EMPTY_LISTING } = {}) {
+  const hangs = timeoutMs !== undefined;
   const log = path.join(env.root, 'codex-queries.log');
   const state = path.join(env.root, 'codex-query-count');
   const script = `#!/bin/sh
@@ -22,7 +24,7 @@ if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then
     exec /bin/cat /dev/zero >/dev/null
   elif ${invalid ? 'true' : 'false'}; then
     printf '%s\\n' 'not-json'
-  elif ${timeout ? 'true' : 'false'}; then
+  elif ${hangs ? 'true' : 'false'}; then
     exec /bin/cat /dev/zero >/dev/null
   elif ${enabled ? 'true' : 'false'}; then
     printf '%s\\n' '{"installed":[{"pluginId":"dhpk@dhpk","enabled":true,"version":"${SOURCE_VERSION}"}]}'
@@ -53,7 +55,7 @@ exit 0
   env.path = `${env.binDir}:${NODE_BASH_ONLY_PATH}`;
   // Only a timeout case gets a short budget: a loaded machine can delay an
   // answering stub beyond it (#2535).
-  env.extraEnv = timeout ? { DHPK_CODEX_PROBE_TIMEOUT_MS: '150' } : {};
+  env.extraEnv = hangs ? { DHPK_CODEX_PROBE_TIMEOUT_MS: String(timeoutMs) } : {};
   return log;
 }
 
