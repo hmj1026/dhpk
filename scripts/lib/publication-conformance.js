@@ -10,13 +10,13 @@ const { RUNTIME_EXCEPTIONS } = require('./directory-plugin-runtime');
 const CLAUDE_VALIDATE_TIMEOUT_MS = 120000;
 
 // Parsed JSON of a package file, or null when it is absent or invalid (the
-// invalid case adds an error, prefixed with `label` when one is given).
-function readJsonFile(files, file, errors, label = '') {
+// invalid case adds an error).
+function readJsonFile(files, file, errors) {
   if (!files.has(file)) return null;
   try {
     return JSON.parse(files.get(file).toString('utf8'));
   } catch {
-    errors.push(`${label ? `${label} ` : ''}${file} is not valid JSON`);
+    errors.push(`${file} is not valid JSON`);
     return null;
   }
 }

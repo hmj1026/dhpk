@@ -1,6 +1,6 @@
 # Consumer Acceptance Contract
 
-Schemas, marker paths, size caps, and exit codes are owned by `scripts/release/consumer-gate.js`, `manifests/marketplace-runtime-acceptance.json`, and the accepted specs under `openspec/specs/consumer-post-install-validation/` and `openspec/specs/consumer-evidence-normalization/`.
+Schemas, marker paths, size caps, and exit codes are owned by `scripts/release/consumer-gate.js`, `scripts/lib/marketplace-runtime-acceptance.js`, `manifests/marketplace-runtime-acceptance.json`, and the accepted specs under `openspec/specs/consumer-post-install-validation/` and `openspec/specs/consumer-evidence-normalization/`.
 
 ## Irreducible trust boundaries & non-goals
 

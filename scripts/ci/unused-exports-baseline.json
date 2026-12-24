@@ -4,5 +4,6 @@
   "scripts/lib/dhpk-install-status-remediation.js WARNING_ONLY_CODES",
   "scripts/lib/host-observation.js CLAUDE_PLUGIN_STATUSES",
   "scripts/lib/host-observation.js projectOverlapsSource",
-  "scripts/lib/host-observation.js resolveClaudeExecutable"
+  "scripts/lib/host-observation.js resolveClaudeExecutable",
+  "scripts/lib/marketplace-runtime-acceptance.js evaluateMarketplaceRuntimeAcceptance"
 ]

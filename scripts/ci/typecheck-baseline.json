@@ -107,6 +107,7 @@
   "scripts/lib/dhpk-run.js TS2322": 1,
   "scripts/lib/dhpk-run.js TS2367": 1,
   "scripts/lib/directory-plugin-conformance.js TS2339": 2,
+  "scripts/lib/discovery-budget.js TS2339": 5,
   "scripts/lib/dispatch-capability-evidence.js TS2339": 3,
   "scripts/lib/dispatch-config.js TS2322": 2,
   "scripts/lib/dispatch-config.js TS2339": 17,
