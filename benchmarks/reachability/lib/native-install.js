@@ -53,4 +53,4 @@ function differingFiles(baseline, content) {
   return [...files].filter((file) => baseline[file] !== content[file]).sort();
 }
 
-module.exports = { INSTALL_TIMEOUT_MS, requireManifest, templateEnv, runStep, hashFiles, differingFiles };
+module.exports = { requireManifest, templateEnv, runStep, hashFiles, differingFiles };

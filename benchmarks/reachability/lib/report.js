@@ -61,10 +61,14 @@ function installedDiffLines(arms) {
     ...listed.flatMap((arm) => [`### ${arm.id}`, '', ...arm.installedDiff.map((file) => `- ${file}`), ''])];
 }
 
+// One sentence for the console and the report.
+function notDeliveredNotice(host, { id, file, section, removed }) {
+  return `${id}: not delivered on ${host} (${section ? `${file}, section "${section}"` : removed})`;
+}
+
 function notDeliveredLines({ host, notDelivered = [] }) {
   if (!notDelivered.length) return [];
-  return ['', `## Arms not delivered on ${host}`, '',
-    ...notDelivered.map((arm) => `- ${arm.id}: not delivered on ${host} (${arm.section ? `${arm.file}, section "${arm.section}"` : arm.removed})`)];
+  return ['', `## Arms not delivered on ${host}`, '', ...notDelivered.map((arm) => `- ${notDeliveredNotice(host, arm)}`)];
 }
 
 function renderMarkdown(report, coverage = { files: {} }) {
@@ -113,4 +117,4 @@ function writeReport(outDir, report, coverage) {
   fs.writeFileSync(path.join(outDir, 'report.md'), renderMarkdown(report, coverage));
 }
 
-module.exports = { coveringTasks, verdictFor, collectArm, driftedTasks, renderMarkdown, writeReport };
+module.exports = { coveringTasks, verdictFor, collectArm, driftedTasks, notDeliveredNotice, renderMarkdown, writeReport };

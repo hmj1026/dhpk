@@ -16,7 +16,7 @@ const { planArms, expandCells, countCells } = require('./plan');
 const { runCells } = require('./runner');
 const { TASKS } = require('./tasks');
 const { differingFiles } = require('./native-install');
-const { collectArm, driftedTasks, coveringTasks, verdictFor, writeReport } = require('./report');
+const { collectArm, driftedTasks, coveringTasks, verdictFor, notDeliveredNotice, writeReport } = require('./report');
 const { loadCoverage, validateCoverage, coveringTasksForSection, describeSectionCoverage } = require('./section-coverage');
 const { spawner: realSpawner } = require('./spawner');
 const safety = require('./safety');
@@ -123,23 +123,20 @@ function installBaseline(installer) {
 const isDelivered = (planned, files) => !files || files.length > 0
   || planned.tasks.every((id) => TASKS[id].stratum === 'maintainer');
 
-function removedPart({ section, line, ref }) {
-  if (section) return `${section.file}, section "${section.heading}"`;
-  return line ? `${line.file}:${line.line}` : `ref ${ref}`;
+function notDeliveredEntry({ id, section, line, ref }) {
+  if (section) return { id, file: section.file, section: section.heading };
+  return { id, removed: line ? `${line.file}:${line.line}` : `ref ${ref}` };
 }
 
 // The arms that the Host receives, the baseline tasks that they still need, and the list of the other arms.
 function deliveredPlan(plan, diffs, hostId, log) {
   const skipped = plan.arms.filter((arm) => !isDelivered(arm, diffs[arm.id]));
   if (!skipped.length) return { ...plan, notDelivered: [] };
-  for (const arm of skipped) log(`${arm.id}: not delivered on ${hostId} (${removedPart(arm)})`);
+  const notDelivered = skipped.map(notDeliveredEntry);
+  for (const entry of notDelivered) log(notDeliveredNotice(hostId, entry));
   const arms = plan.arms.filter((arm) => !skipped.includes(arm));
   if (!arms.length) throw new Error(`no selected arm is delivered on ${hostId}: ${skipped.map((arm) => arm.id).join(', ')}`);
   const needed = new Set(arms.flatMap((arm) => arm.tasks));
-  const notDelivered = skipped.map((arm) => ({
-    id: arm.id,
-    ...(arm.section ? { file: arm.section.file, section: arm.section.heading } : { removed: removedPart(arm) }),
-  }));
   return { ...plan, arms, baselineTasks: plan.baselineTasks.filter((id) => needed.has(id)), notDelivered };
 }
 
