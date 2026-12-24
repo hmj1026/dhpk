@@ -4,8 +4,14 @@
 // returns Map<relPath, { content, mode }> and writes nothing.
 
 const { planStacksTree } = require('../ci/gen-claude-marketplace-package');
+const { GROK_MANIFEST, grokManifest } = require('./claude-extension');
 
 const MANIFEST = '.claude-plugin/plugin.json';
+// The Claude manifest names neither hooks nor skills: Claude Code finds both by default.
+function defaultComponents(files) {
+  const hasSkills = [...files.keys()].some((file) => file.startsWith('skills/'));
+  return { ...(hasSkills ? { skills: './skills/' } : {}), hooks: './hooks/hooks.json' };
+}
 
 function withCoreDependency(entry) {
   const manifest = JSON.parse(Buffer.from(entry.content).toString('utf8'));
@@ -20,6 +26,8 @@ function buildStacks({ root, version }) {
   const manifest = files.get(MANIFEST);
   if (!manifest) throw new Error(`stacks package has no ${MANIFEST}`);
   files.set(MANIFEST, withCoreDependency(manifest));
+  const claude = JSON.parse(Buffer.from(manifest.content).toString('utf8'));
+  files.set(GROK_MANIFEST, { content: Buffer.from(grokManifest(claude, defaultComponents(files))), mode: 0o644 });
   return new Map([...files].sort(([left], [right]) => (left < right ? -1 : (left > right ? 1 : 0))));
 }
 
