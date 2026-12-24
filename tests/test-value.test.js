@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'maintainer', 'test-value.js');
 const TINYTEST_SRC = fs.readFileSync(path.join(__dirname, '_lib', 'tinytest.js'), 'utf8');
@@ -238,7 +239,7 @@ test('SIGTERM cleans up worktree, temp directory, and running child', async () =
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + ANSWER_LIMIT_MS;
     while (!fs.existsSync(readyFile) && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 25));
     }

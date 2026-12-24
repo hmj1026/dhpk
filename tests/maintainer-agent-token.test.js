@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
 const exec = require('node:util').promisify(require('node:child_process').execFile);
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const script = path.resolve(__dirname, '../scripts/maintainer/agent-token.js');
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -40,7 +41,7 @@ async function fixture(check) {
     async function invoke({ args = repo, env, status = 201, body = good } = {}) {
       reply = { status, body };
       const options = {
-        cwd, timeout: 6000,
+        cwd, timeout: ANSWER_LIMIT_MS,
         env: {
           PATH: root + path.delimiter + process.env.PATH,
           GH_TOKEN: 'ambient-one', GITHUB_TOKEN: 'ambient-two',
@@ -49,7 +50,7 @@ async function fixture(check) {
         },
       };
       const prefix = status ? [script] : ['-e',
-        'require(' + JSON.stringify(script) + ').main(process.argv.slice(1), 500).then(c => process.exitCode = c)', '--'];
+        'require(' + JSON.stringify(script) + ').main(process.argv.slice(1), 2000).then(c => process.exitCode = c)', '--'];
       const result = await exec(process.execPath, [...prefix, ...args], options).catch(e => e);
       assert(!fs.existsSync(path.join(cwd, 'invoked')));
       assert(!/ambient-|stub-secret|PRIVATE KEY|eyJ|bad-key/.test(result.stderr));

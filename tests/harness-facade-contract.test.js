@@ -394,7 +394,6 @@ test('CLI exposes the harness help contract', () => {
     try {
       const result = harness.runReleaseProbes(root, REQUIRED, undefined, harness.runConsumerProbe, {
         probeConcurrency: 2,
-        probeTimeoutMs: 1000,
         runtimeEnv: { ...process.env, DHPK_TEST_BATCH_JSON: JSON.stringify(batch) },
       });
 

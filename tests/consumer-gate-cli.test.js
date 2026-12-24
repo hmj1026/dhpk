@@ -43,6 +43,7 @@ function withConsumerGateBin(fn) {
 // real `claude` CLI lives, so "claude absent" is genuinely absent rather
 // than relying on ordering against the host's real PATH.
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 // The installation checks compare the installed version with the target; use the real
 // repo's own current version so these tests don't depend on a fixture tree.
@@ -604,7 +605,7 @@ test('requirements FIFO inputs are rejected promptly without blocking the gate',
     ], {
       encoding: 'utf8',
       env: { ...process.env, PATH: NODE_BASH_ONLY_PATH },
-      timeout: 1500,
+      timeout: ANSWER_LIMIT_MS,
     });
     assert.ifError(result.error);
     assert.strictEqual(result.status, 2, result.stdout + result.stderr);

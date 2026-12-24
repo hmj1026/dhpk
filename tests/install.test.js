@@ -315,7 +315,7 @@ test('no-jq malformed profile fails closed before prompts or destinations', () =
   const res = runScript(
     ['--dry-run'],
     '',
-    { script: path.join(pluginRoot, 'scripts', 'install.sh'), noJq: true, timeout: 3000 },
+    { script: path.join(pluginRoot, 'scripts', 'install.sh'), noJq: true },
   );
   assert.strictEqual(res.status, 1, res.stderr);
   assert.match(res.stderr, /ERROR profile-extraction/);
@@ -329,7 +329,7 @@ test('no-jq invalid preset selection exits instead of looping', () => {
   const res = runScript(
     ['--dry-run'],
     'y\n9\n',
-    { script: path.join(pluginRoot, 'scripts', 'install.sh'), noJq: true, timeout: 3000 },
+    { script: path.join(pluginRoot, 'scripts', 'install.sh'), noJq: true },
   );
   assert.strictEqual(res.status, 1, res.stderr);
   assert.match(res.stderr, /ERROR preset-selection/);
@@ -341,7 +341,7 @@ test('no-jq missing module fails closed before preset prompts', () => {
   const res = runScript(
     ['--dry-run'],
     '',
-    { script: path.join(pluginRoot, 'scripts', 'install.sh'), noJq: true, timeout: 3000 },
+    { script: path.join(pluginRoot, 'scripts', 'install.sh'), noJq: true },
   );
   assert.strictEqual(res.status, 1, res.stderr);
   assert.match(res.stderr, /ERROR module-extraction/);

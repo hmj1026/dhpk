@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const HELPER = path.join(ROOT, 'scripts', 'maintainer', 'ci-watch.js');
@@ -129,7 +130,7 @@ const { runCiWatch } = require(${JSON.stringify(HELPER)});
   const result = spawnSync(process.execPath, ['-e', driver], {
     cwd: ROOT,
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: ANSWER_LIMIT_MS,
     env: {
       ...process.env,
       PATH: `${f.bin}${path.delimiter}${process.env.PATH || ''}`,

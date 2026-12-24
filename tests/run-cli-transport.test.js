@@ -7,6 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { commandPath, roleContract: baseRoleContract, promptEvidence } = require('./_lib/cli-adapter-fixture');
+const { ANSWER_LIMIT_MS, OUTER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const RUNNER = path.join(ROOT, 'scripts', 'cli-dispatch', 'transport', 'run-cli-transport.py');
@@ -37,7 +38,7 @@ function withRequest(fn) {
       requested_role: 'codex-worker', effective_role: 'codex-worker', role_contract: roleContract('codex-worker', 'workspace-write'),
       mode: 'workspace-write', workdir: root, prompt_file: promptFile, prompt_evidence: promptEvidence(promptFile),
       artifact_root: artifactRoot, receipt_path: path.join(artifactRoot, 'receipt.json'), assigned_files: ['allowed.txt'],
-      report_only: true, timeout_secs: 3, task_id: 'task-test', attempt_id: 'attempt-test', requested_model: null, requested_effort: null,
+      report_only: true, timeout_secs: ANSWER_LIMIT_MS / 1000, task_id: 'task-test', attempt_id: 'attempt-test', requested_model: null, requested_effort: null,
       stdin_mode: 'prompt', adapter_metadata: {}, runtime_path: runtimePath, runtime_source_path: runtimePath,
       runtime_executables: {
         codex: { path: provider, sha256: digest(provider) },
@@ -67,7 +68,7 @@ function writeRequest(root, request, { attested = true } = {}) {
 
 function invoke(root, request, options) {
   const requestPath = writeRequest(root, request, options);
-  return spawnSync(commandPath('python3'), [RUNNER, '--request', requestPath], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  return spawnSync(commandPath('python3'), [RUNNER, '--request', requestPath], { cwd: root, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
 }
 
 function invokeWithRunnerPatch(root, request, patch) {
@@ -84,7 +85,7 @@ function invokeWithRunnerPatch(root, request, patch) {
     'sys.argv = [runner, "--request", request_path]',
     'sys.exit(module.main())',
   ].join('\n'), { mode: 0o600 });
-  return spawnSync(commandPath('python3'), [driver], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  return spawnSync(commandPath('python3'), [driver], { cwd: root, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
 }
 
 // --consume-request unlinks only the inode it opened (#1323 review LOW-1).
@@ -101,7 +102,7 @@ function consumeDriver(root, requestPath, patch) {
     'sys.argv = [runner, "--request", request_path, "--consume-request"]',
     'sys.exit(module.main())',
   ].join('\n'), { mode: 0o600 });
-  return spawnSync(commandPath('python3'), [driver], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  return spawnSync(commandPath('python3'), [driver], { cwd: root, encoding: 'utf8', timeout: OUTER_LIMIT_MS });
 }
 
 test('--consume-request removes a rejected request that is the inode it opened', () => {
@@ -488,7 +489,7 @@ test('process-group liveness treats an unreaped zombie member as terminated', ()
     'spec.loader.exec_module(module)',
     "child = subprocess.Popen(['/bin/sleep', '10'], start_new_session=True)",
     'os.kill(child.pid, signal.SIGKILL)',
-    'deadline = time.time() + 2',
+    `deadline = time.time() + ${ANSWER_LIMIT_MS / 1000}`,
     'while time.time() < deadline:',
     '    try:',
     "        if open('/proc/%d/stat' % child.pid, 'r').read().rsplit(')', 1)[1].split()[0] == 'Z': break",
@@ -497,7 +498,7 @@ test('process-group liveness treats an unreaped zombie member as terminated', ()
     "else: raise RuntimeError('child did not become zombie')",
     'print(module.process_group_has_live_members(child.pid))',
   ].join('\n');
-  const result = spawnSync(commandPath('python3'), ['-c', script], { encoding: 'utf8', timeout: 5000 });
+  const result = spawnSync(commandPath('python3'), ['-c', script], { encoding: 'utf8', timeout: OUTER_LIMIT_MS });
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(result.stdout.trim(), 'False');
 });

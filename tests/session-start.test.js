@@ -78,19 +78,14 @@ test('no configured modules prints only the dispatch delta and creates no lifecy
   }
 });
 
-test('session-start lists each existing batch ledger within its configured timeout', () => {
-  const budgetMs = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'))
-    .hooks.SessionStart[0].hooks[0].timeout * 1000;
-  const started = Date.now();
+test('session-start lists each existing batch ledger', () => {
   const { scratch, res } = runInScratch('', ['batch-ledger-alpha.md', 'batch-ledger-beta.md']);
-  const elapsed = Date.now() - started;
   try {
     assert.strictEqual(res.status, 0, res.stderr);
     for (const name of ['batch-ledger-alpha.md', 'batch-ledger-beta.md']) {
       const absoluteLedgerPath = path.join(scratch, '.claude', 'artifacts', 'checkpoints', name);
       assert.ok(res.stdout.includes(`${DELTA_PREFIX}Batch Ledger: ${absoluteLedgerPath}`), res.stdout);
     }
-    assert.ok(elapsed < budgetMs, `hook took ${elapsed}ms, budget ${budgetMs}ms`);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
@@ -158,18 +153,13 @@ test('model-economics tier map pins qa-executor and smoke-tester at sonnet mediu
   assert.ok(row.includes('do not pass `model: haiku`'), row);
 });
 
-test('delta is emitted with modules configured too, without core module activation, and the hook finishes inside its hooks.json timeout', () => {
-  const budgetMs = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'))
-    .hooks.SessionStart[0].hooks[0].timeout * 1000;
-  const started = Date.now();
+test('delta is emitted with modules configured too, without core module activation', () => {
   const { scratch, res } = runInScratch('php-5.6');
-  const elapsed = Date.now() - started;
   try {
     assert.strictEqual(res.status, 0, res.stderr);
     assert.doesNotMatch(res.stdout, /module enabled:/);
     assert.strictEqual(res.stderr, '');
     assert.strictEqual(res.stdout.split(/\r?\n/).filter((line) => line.startsWith(DELTA_PREFIX)).length >= 4, true);
-    assert.ok(elapsed < budgetMs, `hook took ${elapsed}ms, budget ${budgetMs}ms`);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

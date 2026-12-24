@@ -4,6 +4,8 @@
 // bound only: a passing test returns as soon as the predicate is truthy. The
 // pause between polls lives here so test files carry no fixed wait.
 
+const { ANSWER_LIMIT_MS } = require('./run-until-killed');
+
 function requirePositiveSafeInteger(value, name, ErrorType) {
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new ErrorType(`${name} must be a positive safe integer, got ${String(value)}`);
@@ -16,7 +18,7 @@ function realPause(ms) {
 
 function pollUntil(predicate, options = {}) {
   const {
-    timeoutMs = 5000,
+    timeoutMs = ANSWER_LIMIT_MS,
     intervalMs = 25,
     now = Date.now,
     pause = realPause,

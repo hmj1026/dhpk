@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { networkSandboxProbe } = require('../scripts/lib/cursor-plugin-package');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'release', 'cursor-agent-probe.js');
@@ -49,7 +50,7 @@ test('Cursor CLI wrapper emits bounded launch-scoped PASS evidence', () => {
     const result = invoke([
       '--agent-package', agent,
       '--cursor-package', cursor,
-      '--timeout-ms', '1000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
       '--max-output-bytes', '1024',
     ], { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` });
     assert.strictEqual(result.status, 0, result.stdout + result.stderr);
@@ -57,7 +58,7 @@ test('Cursor CLI wrapper emits bounded launch-scoped PASS evidence', () => {
     assert.strictEqual(report.surface, 'cursor-cli');
     assert.strictEqual(report.action, 'launch-scoped-probe');
     assert.strictEqual(report.status, 'PASS');
-    assert.strictEqual(report.timeout_ms, 1000);
+    assert.strictEqual(report.timeout_ms, ANSWER_LIMIT_MS);
     assert.strictEqual(report.output_limit_bytes, 1024);
     assert.match(report.diagnostic, /response.*<redacted>/i);
     assert.doesNotMatch(report.diagnostic, /dhpk skills commands agents rules/);
@@ -125,7 +126,7 @@ test('Cursor CLI wrapper blocks a successful client with no JSON response', () =
     const result = invoke([
       '--agent-package', path.join(root, 'agent'),
       '--cursor-package', path.join(root, 'cursor'),
-      '--timeout-ms', '1000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
     ], { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` });
     assert.strictEqual(result.status, 1);
     const report = JSON.parse(result.stdout);
@@ -156,7 +157,7 @@ test('Cursor CLI wrapper passes --trust so launch-scoped probes do not wait for 
     const result = invoke([
       '--agent-package', agent,
       '--cursor-package', cursor,
-      '--timeout-ms', '1000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
       '--max-output-bytes', '1024',
     ], { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` });
     assert.strictEqual(result.status, 0, result.stdout + result.stderr);
@@ -181,7 +182,7 @@ test('Cursor CLI wrapper blocks valid JSON without requested capability evidence
     const result = invoke([
       '--agent-package', path.join(root, 'agent'),
       '--cursor-package', path.join(root, 'cursor'),
-      '--timeout-ms', '1000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
     ], { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` });
     assert.strictEqual(result.status, 1);
     const report = JSON.parse(result.stdout);
@@ -203,7 +204,7 @@ test('Cursor CLI wrapper rejects symlinked package content before staging', () =
     const result = invoke([
       '--agent-package', agent,
       '--cursor-package', cursor,
-      '--timeout-ms', '1000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
     ], { ...process.env, PATH: process.env.PATH || '' });
     assert.strictEqual(result.status, 1, result.stdout + result.stderr);
     const report = JSON.parse(result.stdout);
@@ -232,7 +233,7 @@ test('Cursor CLI wrapper accepts symlinked package roots and stages their physic
     const result = invoke([
       '--agent-package', agentLink,
       '--cursor-package', cursorLink,
-      '--timeout-ms', '1000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
     ], { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` });
     const report = JSON.parse(result.stdout);
     assert.notStrictEqual(report.reason_code, 'PACKAGE_INVALID', result.stdout + result.stderr);
@@ -263,7 +264,7 @@ test('Cursor CLI wrapper stages under a symlinked temp root without a false phys
     const result = invoke([
       '--agent-package', agent,
       '--cursor-package', cursor,
-      '--timeout-ms', '1000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
     ], { ...process.env, TMPDIR: linkedTmp, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` });
     const report = JSON.parse(result.stdout);
     // A real OS-sandbox limitation (no bubblewrap/unshare on this host) is a
@@ -288,7 +289,7 @@ test('Cursor CLI wrapper preserves an inner exit 124 as a timeout and exits 124'
     const result = invoke([
       '--agent-package', path.join(root, 'agent'),
       '--cursor-package', path.join(root, 'cursor'),
-      '--timeout-ms', '5000',
+      '--timeout-ms', String(ANSWER_LIMIT_MS),
     ], { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` });
     assert.strictEqual(result.status, 124, result.stdout + result.stderr);
     const report = JSON.parse(result.stdout);

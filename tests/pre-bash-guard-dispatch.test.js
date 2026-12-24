@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { OUTER_LIMIT_MS, runUntilKilled } = require('./_lib/run-until-killed');
 const { ROOT, mkRepo, rmRepo, runHook: runHookRaw } = require('./_lib/hookharness');
 const { runRoleHook, statusChecker } = require('./_lib/pre-bash-guard-helpers');
 
@@ -253,15 +254,24 @@ test('a one-second stub blocks an outer timeout and stops the managed child', ()
   fs.writeFileSync(script, '#!/bin/sh\necho $$ > "$DHPK_STUB_PID"\nexec sleep 30\n');
   fs.chmodSync(script, 0o755);
   try {
-    const res = spawnSync('bash', ['-c', 'source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout 1 "$DHPK_STUB"'], {
-      env: {
-        ...process.env,
-        PORTABLE_TIMEOUT_LIB: path.join(ROOT, 'scripts/hooks/_lib/portable-timeout.sh'),
-        DHPK_STUB: script,
-        DHPK_STUB_PID: pidFile,
+    const { result: res } = runUntilKilled({
+      limitMs: 1000,
+      run: (limit) => {
+        fs.rmSync(pidFile, { force: true });
+        return spawnSync('bash', ['-c', `source "$PORTABLE_TIMEOUT_LIB"; run_with_timeout ${limit / 1000} "$DHPK_STUB"`], {
+          env: {
+            ...process.env,
+            PORTABLE_TIMEOUT_LIB: path.join(ROOT, 'scripts/hooks/_lib/portable-timeout.sh'),
+            DHPK_STUB: script,
+            DHPK_STUB_PID: pidFile,
+          },
+          encoding: 'utf8',
+          timeout: OUTER_LIMIT_MS,
+        });
       },
-      encoding: 'utf8',
-      timeout: 10000,
+      killed: (result) => result.status === 124,
+      // The stub recorded its pid.
+      reached: () => fs.existsSync(pidFile) && /^\d+\n$/.test(fs.readFileSync(pidFile, 'utf8')),
     });
     assert.strictEqual(res.status, 124, `${res.status} ${res.stderr}`);
     const pid = fs.readFileSync(pidFile, 'utf8').trim();

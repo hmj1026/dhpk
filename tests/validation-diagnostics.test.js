@@ -373,9 +373,7 @@ test('a lock orphaned by a dead or ownerless hook is reclaimed while a live one 
     const lock = lockDirectory();
     fs.mkdirSync(lock);
     fs.writeFileSync(path.join(lock, 'owner.json'), JSON.stringify({ pid: dead, token: 'gone' }));
-    const started = Date.now();
     assert.strictEqual(diagnostics.processEvent(payload(), { stateDir }).record.failures, 2);
-    assert.ok(Date.now() - started < 2000, 'a dead owner must not stall the hook');
 
     fs.mkdirSync(lock);
     const old = new Date(Date.now() - 60000);

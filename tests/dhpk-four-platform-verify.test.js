@@ -9,6 +9,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const REPO = path.resolve(__dirname, '..');
 const VERIFY = path.join(REPO, 'scripts', 'maintainer', 'dhpk-four-platform-verify.sh');
@@ -273,10 +274,12 @@ test('one missing Cursor package is FAIL, not SKIP', () => {
 
 test('a probe over its time limit is FAIL, also through gtimeout', () => {
   const f = fixture();
-  f.stub('claude', HANG);
   const gdir = makeTempDir('dhpk-4p-gtimeout-');
-  forward(path.join(gdir, 'gtimeout'), path.join(TIMEOUT_DIR, 'timeout'));
-  const r = verify(f, { DHPK_PROBE_TIMEOUT_SECONDS: '1' }, gdir);
+  // Called as `gtimeout -k 5 <limit> <command>`: reports the claude probe as
+  // over the given limit and runs the others, so load cannot end one of them.
+  const seconds = String(ANSWER_LIMIT_MS / 1000);
+  stub(path.join(gdir, 'gtimeout'), `[ "$3 $4" = "${seconds} claude" ] && exit 124\nshift 3\nexec "$@"`);
+  const r = verify(f, { DHPK_PROBE_TIMEOUT_SECONDS: seconds }, gdir);
   expectExit(r, 1);
   expect(r, 'load-claude', 'FAIL', /timed out/);
   expect(r, 'load-agy', 'PASS');

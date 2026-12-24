@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { verifyShardReports, main, parseArgs } = require('../scripts/ci/verify-test-shards');
-const { runUntilKilled } = require('./_lib/run-until-killed');
+const { ANSWER_LIMIT_MS, runUntilKilled } = require('./_lib/run-until-killed');
 
 const withTmp = (prefix, body) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -1148,7 +1148,7 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
       let earlyTimeout;
       const earlyCompletion = await Promise.race([
         earlyCompletionPromise,
-        new Promise((resolve) => { earlyTimeout = setTimeout(() => resolve(null), 5000); }),
+        new Promise((resolve) => { earlyTimeout = setTimeout(() => resolve(null), ANSWER_LIMIT_MS); }),
       ]);
       clearTimeout(earlyTimeout);
       fs.writeFileSync(releaseFile, 'release');

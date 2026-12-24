@@ -738,7 +738,7 @@ test('Cursor network-disabled fixtures retain a verified disabled-network backen
   const observation = path.join(out, 'disabled-runtime.txt');
   try {
     const probe = nodeProbe(out, `require('node:fs').writeFileSync(${JSON.stringify(observation)}, 'ok')`, {
-      pathValue: process.env.PATH, cwd: out, allowUnauthenticatedFixture: true, networkMode: 'disabled', timeoutMs: 500,
+      pathValue: process.env.PATH, cwd: out, allowUnauthenticatedFixture: true, networkMode: 'disabled',
     });
     assert.strictEqual(probe.status, 'PASS', JSON.stringify(probe));
     assert.strictEqual(probe.network, 'disabled', JSON.stringify(probe));
@@ -798,16 +798,23 @@ tt('Cursor probe timeout cleans up ordinary descendants in the probe group', 1, 
     "const { spawn } = require('node:child_process');",
     `const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });`,
     `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));`,
-    'setTimeout(() => {}, 3000);',
+    'setInterval(() => {}, 1000);',
   );
-  const probe = nodeProbe(out, probeCode, { pathValue: '', allowUnauthenticatedFixture: true, timeoutMs: 1000 });
+  const pidText = () => (fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8') : '');
+  const { result: probe } = runUntilKilled({
+    limitMs: 1000,
+    run: (timeoutMs) => {
+      fs.rmSync(pidFile, { force: true });
+      return nodeProbe(out, probeCode, { pathValue: '', allowUnauthenticatedFixture: true, timeoutMs });
+    },
+    killed: (result) => result.timed_out === true,
+    // A positive integer in the pid file: the fixture spawned its descendant.
+    reached: () => /^[1-9][0-9]*$/.test(pidText()),
+  });
   assert.strictEqual(probe.status, 'SKIP_INCOMPATIBLE');
   assert.strictEqual(probe.timed_out, true);
   assert.strictEqual(probe.no_stdout, true);
-  assert.ok(fs.existsSync(pidFile), 'fixture did not reach spawn before the probe timeout');
-  const pidText = fs.readFileSync(pidFile, 'utf8');
-  assert.match(pidText, /^[1-9][0-9]*$/, 'descendant pid file must hold a positive integer');
-  assert.strictEqual(pollUntil(() => processGone(Number(pidText))), true, 'ordinary descendant survived the timeout group cleanup');
+  assert.strictEqual(pollUntil(() => processGone(Number(pidText()))), true, 'ordinary descendant survived the timeout group cleanup');
 });
 
 tt('Cursor consumer probe rejects invalid limits and bounds redacted output', 1, (out) => {
@@ -816,7 +823,7 @@ tt('Cursor consumer probe rejects invalid limits and bounds redacted output', 1,
   assert.throws(limited(0), /positive safe integer/i);
   assert.throws(limited(Number.MAX_SAFE_INTEGER), /positive safe integer.*<=/i);
   const probe = nodeProbe(out, `process.stdout.write('token="${marker}"'.repeat(100))`, {
-    pathValue: '', timeoutMs: 500, maxOutputBytes: 32, allowUnauthenticatedFixture: true,
+    pathValue: '', maxOutputBytes: 32, allowUnauthenticatedFixture: true,
   });
   assert.strictEqual(probe.status, 'BLOCKED');
   assert.strictEqual(probe.output_limited, true);
@@ -828,7 +835,7 @@ tt('Cursor consumer probe does not inherit arbitrary credential environment', 1,
   const key = 'DHPK_CURSOR_PROBE_SECRET_MARKER';
   withEnv(key, 'credential-value-should-not-cross-boundary', () => {
     const probe = nodeProbe(out, `process.stdout.write(JSON.stringify({ type: 'status', code: process.env.${key} ? 'present' : 'absent' }))`, {
-      timeoutMs: 500, allowUnauthenticatedFixture: true,
+      allowUnauthenticatedFixture: true,
     });
     assert.strictEqual(probe.status, 'PASS');
     assert.doesNotMatch(JSON.stringify(probe), /credential-value-should-not-cross-boundary/);
@@ -847,7 +854,7 @@ tt('Cursor consumer probe clones only allowlisted login files into a disposable 
     "const home = process.env.HOME;",
     `const xdgConfigHome = process.env.XDG_CONFIG_HOME; const result = { home, hostHome: ${JSON.stringify(hostHome)}, xdgConfigHome, auth: fs.existsSync(path.join(home, '.config/cursor/auth.json')), xdgAuth: fs.existsSync(path.join(xdgConfigHome, 'cursor/auth.json')), cli: fs.existsSync(path.join(home, '.cursor/cli-config.json')), unlisted: fs.existsSync(path.join(home, '.config/cursor/unlisted.json')), authMode: fs.statSync(path.join(home, '.config/cursor/auth.json')).mode & 0o777, cliMode: fs.statSync(path.join(home, '.cursor/cli-config.json')).mode & 0o777 };`,
     `fs.writeFileSync(${JSON.stringify(observation)}, JSON.stringify(result));`,
-  ].join(''), { hostHome, pathValue: '', allowUnauthenticatedFixture: true, cwd: out, timeoutMs: 500 });
+  ].join(''), { hostHome, pathValue: '', allowUnauthenticatedFixture: true, cwd: out });
   assert.strictEqual(probe.status, 'PASS', JSON.stringify(probe));
   const result = readJson(observation);
   assert.notStrictEqual(result.home, hostHome);
@@ -865,7 +872,7 @@ tt('Cursor consumer probe clones only allowlisted login files into a disposable 
 tt('Cursor authentication-required output is BLOCKED and API-key-only auth is ignored', 2, (out, hostHome) => {
   withEnv('CURSOR_API_KEY', 'api-key-must-not-authenticate', () => {
     const probe = nodeProbe(out, "process.stderr.write('Authentication required\\n'); process.exit(1)", {
-      hostHome, pathValue: '', allowUnauthenticatedFixture: true, timeoutMs: 500,
+      hostHome, pathValue: '', allowUnauthenticatedFixture: true,
     });
     assert.strictEqual(probe.status, 'BLOCKED', JSON.stringify(probe));
     assert.match(probe.reason, /authentication|login/i);
@@ -923,7 +930,7 @@ test('Cursor PATH resolution is anchored before the probe changes cwd', () => {
   try {
     process.chdir(root);
     const probe = runCursorConsumerProbe({
-      packageRoot, pathValue: 'trusted-bin', args: ['--version'], timeoutMs: 500, allowUnauthenticatedFixture: true,
+      packageRoot, pathValue: 'trusted-bin', args: ['--version'], allowUnauthenticatedFixture: true,
     });
     assert.strictEqual(probe.status, 'PASS');
     assert.match(probe.diagnostic, /trusted/);
@@ -945,7 +952,7 @@ tt('Cursor consumer runtime resolution ignores the desktop cursor binary', 1, (r
 tt('Cursor session cloning rejects symlinked allowlist ancestors', 3, (out, hostHome, outside) => {
   write(path.join(outside, 'cursor', 'auth.json'), '{"token":"outside"}\n');
   fs.symlinkSync(path.join(outside, 'cursor'), path.join(hostHome, '.config'), 'dir');
-  const probe = nodeProbe(out, "process.stdout.write('ok')", { hostHome, pathValue: '', allowUnauthenticatedFixture: true, timeoutMs: 500 });
+  const probe = nodeProbe(out, "process.stdout.write('ok')", { hostHome, pathValue: '', allowUnauthenticatedFixture: true });
   assert.strictEqual(probe.status, 'PASS', JSON.stringify(probe));
   assert.deepStrictEqual(probe.session_files, []);
 });

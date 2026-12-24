@@ -235,7 +235,7 @@ function assertNoDhpkNotice(surface) {
   return notice;
 }
 
-test('a stub without timeout: true may answer late and still be read (#2535)', () => {
+test('a stub without timeoutMs may answer late and still be read (#2535)', () => {
   const env = setup('slow-stub');
   stubCodex(env);
   const stub = path.join(env.binDir, 'codex');
