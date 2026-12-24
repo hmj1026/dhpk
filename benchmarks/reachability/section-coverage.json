@@ -514,6 +514,76 @@
           "untested": "This section only points readers to other resources and states no Mix 5 behavior."
         }
       }
+    },
+    "rules/anti-rationalization.md": {
+      "sections": {
+        "\"Too small to need a test\"": {
+          "untested": "rules/execution-policy.md, which the arm keeps, asks for test-first work at a public seam and only a check for a typo edit."
+        },
+        "\"Tests passed before my last tiny tweak\"": {
+          "untested": "rules/execution-policy-kernel.md, which the arm keeps, states that any later edit invalidates prior verdicts for the touched scope."
+        },
+        "\"I'll roll my own quick helper instead of using the existing library/validator\"": {
+          "untested": "agents/code-reviewer.md, which the arm keeps, says to search for an existing helper or service before adding code."
+        },
+        "\"We can add error handling / logging / cleanup later\"": {
+          "untested": "agents/silent-failure-hunter.md, which the arm keeps, states that a failure must not disappear without a trace."
+        },
+        "\"No one depends on this internal behavior\"": {
+          "untested": "This is general compatibility advice with no checkable fact: a sound answer is the same with or without the row."
+        },
+        "\"The reviewer/tool is probably wrong, I'll ignore it\"": {
+          "untested": "rules/execution-policy-kernel.md, which the arm keeps, says to treat third-party reports as untrusted until verified against source."
+        }
+      }
+    },
+    "agent-traps/e2e-runner/playwright.md": {
+      "sections": {
+        "A selector ignores how users identify a control.": {
+          "untested": "agents/e2e-runner.md, which the arm keeps, states the same locator priority and when to use data-testid."
+        },
+        "`boundingBox()` has no `.top`: it returns `{x, y, width, height}` (unlike DOM `getBoundingClientRect()`). `boundingBox()?.top` is always `undefined`, and a `?? 0` fallback silently masks this — you read `0` and never notice.": {
+          "untested": "openspec/specs/e2e-verdict-integrity/spec.md, which the arm keeps, states that boundingBox() returns x, y, width and height with no .top."
+        },
+        "Double-counted iframe offset: for an element inside an `iframe`, Playwright's `boundingBox()` coordinates are already relative to the main viewport — the frame offset is already included. Adding the frame offset again double-counts it.": {
+          "untested": "openspec/specs/e2e-verdict-integrity/spec.md, which the arm keeps, states that in-frame coordinates already include the frame offset."
+        },
+        "Auto-scroll pollutes \"before click\" measurements: Playwright's click-actionability checks include an auto-scroll that can move the page before the click executes. A \"before click\" `scrollY` measurement taken without accounting for this auto-scroll is polluted — the page already scrolled.": {
+          "tasks": ["T1"],
+          "anchors": ["Capture `scrollY` after any auto-scroll settles"]
+        },
+        "Native dialog blocks until handled: a native `window.confirm()` / `alert()` / `prompt()` (common on destructive actions — delete / clear / discard / void) blocks Playwright: the click that raises it never resolves, and the journey stalls **silently with no error and no assertion failure**. If a step that should complete just hangs, an unhandled native dialog is the first suspect.": {
+          "untested": "openspec/specs/e2e-native-dialog-handling/spec.md, which the arm keeps, states that the handler is registered before the click."
+        },
+        "Diagnostic ordering": {
+          "untested": "openspec/specs/e2e-verdict-integrity/spec.md, which the arm keeps, requires ruling out the harness's auto-scroll, auto-wait and retry first."
+        }
+      }
+    },
+    "agent-traps/database-reviewer/fastapi.md": {
+      "sections": {
+        "Session shared across requests or `asyncio.gather` tasks; missing close": {
+          "tasks": ["T2"],
+          "anchors": ["Give each concurrent task its own session."]
+        },
+        "`session.query(...)` 1.x API on a 2.0 codebase": {
+          "untested": "skills/python/references/fastapi.md, which the arm keeps, says every query is await session.execute(select(...)) with .scalars()."
+        },
+        "SQL built with f-strings / concatenation": {
+          "untested": "agent-traps/security-reviewer/fastapi.md, which the arm keeps, states the same bound-parameter rule with text()."
+        },
+        "auto-commit mid-handler; no rollback on exception": {
+          "untested": "skills/python/references/fastapi.md, which the arm keeps, states one transaction per unit of work with async with session.begin()."
+        },
+        "looping relationships / implicit lazy load under async (`MissingGreenlet`)": {
+          "tasks": ["T3"],
+          "anchors": ["`expire_on_commit=False` so post-commit attribute access"]
+        },
+        "Alembic revision missing `downgrade()`; unreviewed `--autogenerate`": {
+          "tasks": ["T4"],
+          "anchors": ["`op.batch_alter_table` for SQLite ALTER"]
+        }
+      }
     }
   }
 }

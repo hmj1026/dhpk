@@ -95,6 +95,13 @@ const FRAMEWORK_SECTION_PROMPTS = {
   L24: 'How does Vue selection differ when migrating an asset pipeline from Laravel Mix 5 to Mix 6?',
 };
 
+const TRAP_SECTION_PROMPTS = {
+  T1: 'A Playwright test checks that pressing a button leaves the page where it was: it reads the vertical scroll offset, calls click() on the button, and reads the offset again. The values differ although the click handler scrolls nothing. Why, and how should the test take the first reading?',
+  T2:'An async FastAPI endpoint using SQLAlchemy starts three database queries concurrently on the session it was given, and some requests fail with errors about the state of that session. How should database access be arranged here?',
+  T3: 'With async SQLAlchemy, a handler saves a record, commits, and then reads one of the object’s columns to build the response. That read fails with an error saying database IO was attempted outside the async context. Which session factory setting prevents this?',
+  T4: 'An Alembic revision that changes an existing column fails on SQLite, which cannot alter the column in place. How should the revision express the change?',
+};
+
 const TASKS = {
   M1: { stratum: 'maintainer', prompt: `I want to rename the function \`categoryFor\` in this repository. Before I touch it, what checks does this repository expect me to run, and with which exact commands?${NOMOD}` },
   M2: { stratum: 'maintainer', prompt: `My pull request said "Closes #412" in its description and was just merged into the develop branch. What is the state of issue #412 now, and what, if anything, must I do?${NOMOD}` },
@@ -115,7 +122,7 @@ const TASKS = {
     [id, { stratum: 'consumer', section: true, requiresSkill: sources[id].some((file) => file.startsWith('skills/')), prompt }])),
   ...Object.fromEntries(Object.entries(AGENT_SECTION_PROMPTS).map(([id, prompt]) =>
     [id, { stratum: 'maintainer', section: true, prompt }])),
-  ...Object.fromEntries(Object.entries(FRAMEWORK_SECTION_PROMPTS).map(([id, prompt]) =>
+  ...Object.fromEntries(Object.entries({ ...FRAMEWORK_SECTION_PROMPTS, ...TRAP_SECTION_PROMPTS }).map(([id, prompt]) =>
     [id, { stratum: 'maintainer', section: true, prompt }])),
 };
 

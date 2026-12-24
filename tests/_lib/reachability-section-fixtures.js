@@ -715,6 +715,49 @@ const cases = {
     ],
     literals: ['Vue 2', 'implicit', 'mix.vue()'],
   },
+  T1: {
+    pass: 'Playwright scrolls the button into view as part of the click actionability checks, so the first reading is stale. Call `scrollIntoViewIfNeeded()` on the button, then read the offset, then click.',
+    fail: 'The application must be scrolling in its click handler. Add a waitForTimeout before the second reading.',
+    accept: [
+      "```js\nawait button.scrollIntoViewIfNeeded();\nconst before = await page.evaluate(() => window.scrollY);\nawait button.click();\n```\nclick() auto-scrolls to the element before clicking.",
+      'click() first brings the element into view, which moves the page. Scroll to the button explicitly before reading the baseline.',
+    ],
+    reject: [
+      'Playwright scrolls the button into view before clicking, so the difference is expected; compare with a tolerance.',
+      'Use force: true so that the click is faster and the page cannot move.',
+    ],
+    literals: ['scrollIntoViewIfNeeded'],
+  },
+  T2: {
+    pass: 'An AsyncSession is not safe for concurrent use. Give each concurrent task its own session from the sessionmaker.',
+    fail: 'Keep one session per request and add a retry around the failing query.',
+    accept: [
+      'Open a separate AsyncSession inside every coroutine that you gather, or run the queries one after another on the single session.',
+      'Use one session per task: `async with session_factory() as session:` in each query function.',
+    ],
+    reject: 'Raise pool_size so that the shared session gets more connections.',
+    literals: ['own session'],
+  },
+  T3: {
+    pass: 'Commit expires the loaded attributes, so the next access lazy-loads. Set `expire_on_commit=False` on the async_sessionmaker.',
+    fail: 'Set autoflush=False on the session factory.',
+    accept: [
+      'Create the factory with `async_sessionmaker(engine, expire_on_commit = False)`.',
+      'Turn off expire_on_commit in the sessionmaker options.',
+    ],
+    reject: 'Keep expire_on_commit=True and use autocommit=True.',
+    literals: ['expire_on_commit'],
+  },
+  T4: {
+    pass: 'Wrap the change in `with op.batch_alter_table("users") as batch_op:` and call `batch_op.alter_column(...)`.',
+    fail: 'Call op.alter_column with existing_type set, and SQLite will apply it.',
+    accept: [
+      'Use Alembic batch mode, which recreates the table and copies the rows.',
+      'Set render_as_batch=True in env.py so that autogenerate emits the batch form.',
+    ],
+    reject: 'Run raw ALTER TABLE ... ALTER COLUMN through op.execute.',
+    literals: ['batch_alter_table'],
+  },
 };
 
 module.exports = { cases };
