@@ -11,6 +11,15 @@ const { Stop } = require('./session');
 
 const LOGIN_FAILURE = /not logged in|authentication required|unauthorized|please (log|sign) ?in/i;
 
+// The native install route of each Host: the arguments of each client step, and
+// for Cursor the package directory below the home. The reachability benchmark
+// reads the same table.
+const INSTALL_ROUTES = {
+  codex: (marketplace) => [['plugin', 'marketplace', 'add', marketplace], ['plugin', 'add', 'dhpk@dhpk']],
+  cursor: path.join('.cursor', 'plugins', 'local', 'dhpk'),
+  agy: (plugin) => [['plugin', 'install', plugin]],
+};
+
 function realHome(env) {
   return env.HOME || os.homedir();
 }
@@ -56,7 +65,7 @@ function implicitSkillNames(plugin) {
 async function runCodex(ctx) {
   const codexHome = ctx.workspace.directory('codex-home');
   const env = { ...homeEnv(ctx.env, codexHome), CODEX_HOME: codexHome };
-  const installed = await install(ctx, [['plugin', 'marketplace', 'add', ctx.root], ['plugin', 'add', 'dhpk@dhpk']], env);
+  const installed = await install(ctx, INSTALL_ROUTES.codex(ctx.root), env);
   if (installed.result !== 'PASS') return [installed];
   ctx.workspace.linkLogin(ctx.login, path.join(codexHome, 'auth.json'));
   const script = path.join(ctx.plugin, 'skills', 'dhpk-setup', 'scripts', 'codex-agents.js');
@@ -71,7 +80,7 @@ async function runCodex(ctx) {
 function cursorHome(ctx, label, { withPackage }) {
   const home = ctx.workspace.directory(label);
   ctx.workspace.linkLogin(ctx.login, path.join(home, '.config', 'cursor', 'auth.json'));
-  if (withPackage) fs.cpSync(ctx.plugin, path.join(home, '.cursor', 'plugins', 'local', 'dhpk'), { recursive: true });
+  if (withPackage) fs.cpSync(ctx.plugin, path.join(home, INSTALL_ROUTES.cursor), { recursive: true });
   return homeEnv(ctx.env, home);
 }
 
@@ -126,7 +135,7 @@ async function runCursor(ctx) {
 async function runAgy(ctx) {
   const home = ctx.workspace.directory('home');
   const env = homeEnv(ctx.env, home);
-  const installed = await install(ctx, [['plugin', 'install', ctx.plugin]], env);
+  const installed = await install(ctx, INSTALL_ROUTES.agy(ctx.plugin), env);
   if (installed.result !== 'PASS') return [installed];
   ctx.workspace.linkLogin(ctx.login, path.join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'));
   const listed = await listSession(ctx, ['--mode', 'plan', '--no-server', '--print', names.PROMPT], env);
@@ -161,4 +170,4 @@ const ADAPTERS = {
   },
 };
 
-module.exports = { ADAPTERS };
+module.exports = { ADAPTERS, INSTALL_ROUTES };

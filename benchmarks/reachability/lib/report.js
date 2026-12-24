@@ -54,6 +54,13 @@ function taskCell(t) {
   return `${t.pass}/${t.n}${t.cells < t.n ? ` (${t.cells} run)` : ''}`;
 }
 
+function installedDiffLines(arms) {
+  const listed = arms.filter((arm) => arm.installedDiff);
+  if (!listed.length) return [];
+  return ['', '## Installed files that differ from the baseline', '',
+    ...listed.flatMap((arm) => [`### ${arm.id}`, '', ...arm.installedDiff.map((file) => `- ${file}`), ''])];
+}
+
 function renderMarkdown(report, coverage = { files: {} }) {
   const rows = report.arms.map((arm) => {
     const covering = arm.section
@@ -85,6 +92,7 @@ function renderMarkdown(report, coverage = { files: {} }) {
     const shared = (sharedSections.get(arm.id) || []).join(', ') || '-';
     lines.push(`| ${arm.id} | ${removed} | **${arm.verdict}**${flag} | ${covering.join(', ') || '-'} | ${sectionCoverage} | ${shared} | ${cells} |`);
   }
+  lines.push(...installedDiffLines(report.arms));
   lines.push('', '## Transcript hashes (sha256)', '');
   for (const arm of [report.baseline, ...report.arms]) {
     lines.push(`### ${arm.id}`, '');

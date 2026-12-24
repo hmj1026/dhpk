@@ -1,13 +1,16 @@
 'use strict';
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const { parseJsonLines, emptyTrace } = require('../transcript');
 const sandbox = require('../sandbox');
+const native = require('../native-install');
+const { INSTALL_ROUTES } = require('../../../../scripts/maintainer/native-route/hosts');
 
-const PLUGIN_RELATIVE = '.gemini/antigravity-cli/plugins/dhpk';
+const PLUGIN_RELATIVE = '.gemini/config/plugins/dhpk';
+const MANIFEST = 'dist/plugin/.antigravity-plugin/plugin.json';
+// The installed directories that agy loads; they are compared with those of the baseline arm.
+const LOADED = ['agents', 'rules', 'skills'];
 // Google auth files bound read-only into the fake home (relative to the gemini dir).
 const AUTH_FILES = ['oauth_creds.json', 'google_accounts.json', 'installation_id', 'antigravity-cli/antigravity-oauth-token', 'antigravity-cli/installation_id'];
 
@@ -47,24 +50,18 @@ function preflight(opts) {
   return { ...sandbox.detectSystem(opts), homeDir: opts.homeDir, agyBin: sandbox.requireFile(bin, '--agy-bin'), geminiDir: gemini };
 }
 
-// Build the arm's AGY plugin with the arm's own generator and installer into a home template.
-// The generator checks git cleanliness, so a throwaway repo is made around a COPY of the arm
-// tree; the arm tree itself (what the agent sees) never gets a .git.
-function prepareArm(armTree, destHome) {
-  const scratch = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-agy-'));
-  try {
-    const copy = path.join(scratch, 'tree');
-    fs.cpSync(armTree, copy, { recursive: true, verbatimSymlinks: true });
-    const git = (...a) => execFileSync('git', ['-C', copy, '-c', 'user.name=reach', '-c', 'user.email=reach@example.invalid', ...a], { stdio: 'pipe' });
-    git('init', '-q');
-    git('add', '.');
-    git('commit', '-qm', 'arm');
-    const pkg = path.join(scratch, 'pkg', 'out');
-    execFileSync('bash', [path.join(copy, 'bin', 'dhpk'), 'distribution', 'build', 'agy-plugin', '--output', pkg], { cwd: copy, stdio: 'pipe' });
-    const target = path.join(destHome, PLUGIN_RELATIVE);
-    fs.mkdirSync(target, { recursive: true });
-    execFileSync('node', [path.join(copy, 'scripts', 'ci', 'install-agy-plugin.js'), 'install', '--source', pkg, '--target', target], { cwd: copy, stdio: 'pipe' });
-  } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
+// Install the package of the arm with the native route into a home template. Nothing of the arm tree is run.
+function prepareArm(armTree, destHome, env, deps = {}) {
+  native.requireManifest(armTree, MANIFEST);
+  const home = path.resolve(destHome);
+  fs.rmSync(home, { recursive: true, force: true });
+  fs.mkdirSync(home, { recursive: true });
+  for (const args of INSTALL_ROUTES.agy(path.resolve(armTree, 'dist', 'plugin'))) {
+    native.runStep(env.agyBin, args, { env: native.templateEnv(home), cwd: home, timeoutMs: deps.timeoutMs });
+  }
+  const installed = native.hashFiles(path.join(home, PLUGIN_RELATIVE), LOADED);
+  if (!Object.keys(installed).length) throw new Error(`agy plugin install left no content in ${PLUGIN_RELATIVE}`);
+  return installed;
 }
 
 function prepareHome(home) {

@@ -6,11 +6,16 @@ const path = require('node:path');
 const { execFileSync: defaultExecFileSync } = require('node:child_process');
 const { parseJsonLines, emptyTrace } = require('../transcript');
 const sandbox = require('../sandbox');
+const native = require('../native-install');
+const { renderPayload } = require('../../../../scripts/ci/gen-codex-agents-payload');
+const { INSTALL_ROUTES } = require('../../../../scripts/maintainer/native-route/hosts');
 
 const EXEC_FLAGS = ['--json', '--ephemeral', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox'];
 const REQUIRED_FLAGS = [...EXEC_FLAGS, '-m'];
 const PACKAGE_MOUNT = '.codex/packages/standalone/current';
 const BINARY_MOUNT = '.codex/bin/codex';
+const MANIFEST = 'dist/plugin/.codex-plugin/plugin.json';
+const SETUP_SKILL = path.join(__dirname, '..', '..', '..', '..', 'skills', 'dhpk-setup');
 
 function parseTranscript(text) {
   const trace = emptyTrace();
@@ -98,32 +103,60 @@ function prepareHome(home, env) {
   else sandbox.touchStub(home, BINARY_MOUNT);
 }
 
-function installRules(armTree, work, deps = {}) {
-  const execFileSync = deps.execFileSync || defaultExecFileSync;
-  const home = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-codex-installer-'));
-  const installer = path.join(armTree, 'scripts', 'hooks', 'install-codex-skills.sh');
-  const historyFile = path.join(home, 'install-history.json');
-  const env = {
-    PATH: process.env.PATH || '/usr/bin:/bin',
-    HOME: home,
-    DHPK_INSTALLER_ROOT: armTree,
-    DHPK_INSTALL_HISTORY_FILE: historyFile,
-  };
+// The setup script of this checkout, from a scratch copy whose payload is that of the arm tree.
+// So an arm of any revision is installed, and no script of the arm is run.
+function installSubagents(armTree, projectRoot, { timeoutMs } = {}) {
+  const scratch = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-codex-setup-'));
   try {
-    fs.chmodSync(home, 0o700);
-    execFileSync('bash', [installer, '--copy'], { cwd: work, env });
-    if (!fs.existsSync(path.join(work, '.agents', 'skills'))) {
-      throw new Error(`Codex installer did not create .agents/skills in ${work}`);
-    }
-    const exclude = path.join(work, '.git', 'info', 'exclude');
-    const existing = fs.readFileSync(exclude, 'utf8');
-    const lines = new Set(existing.split(/\r?\n/));
-    const missing = ['.agents/', '.codex/'].filter((line) => !lines.has(line));
-    if (missing.length) {
-      const prefix = existing && !existing.endsWith('\n') ? '\n' : '';
-      fs.appendFileSync(exclude, `${prefix}${missing.join('\n')}\n`);
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+    const skill = path.join(scratch, 'dhpk-setup');
+    fs.cpSync(SETUP_SKILL, skill, { recursive: true });
+    fs.mkdirSync(path.join(skill, 'data'), { recursive: true });
+    fs.writeFileSync(path.join(skill, 'data', 'codex-agents.json'), renderPayload(armTree));
+    const args = [path.join(skill, 'scripts', 'codex-agents.js'), 'install', '--yes', '--scope', 'project', '--project-root', projectRoot];
+    native.runStep(process.execPath, args, { env: native.templateEnv(scratch), cwd: scratch, timeoutMs });
+  } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
+}
+
+function installRules(armTree, work, deps = {}) {
+  installSubagents(armTree, work, deps);
+  const exclude = path.join(work, '.git', 'info', 'exclude');
+  const existing = fs.readFileSync(exclude, 'utf8');
+  if (existing.split(/\r?\n/).includes('.codex/')) return;
+  const prefix = existing && !existing.endsWith('\n') ? '\n' : '';
+  fs.appendFileSync(exclude, `${prefix}.codex/\n`);
+}
+
+function installedPlugin(codexHome) {
+  const cache = path.join(codexHome, 'plugins', 'cache', 'dhpk', 'dhpk');
+  const versions = fs.existsSync(cache) ? fs.readdirSync(cache) : [];
+  if (versions.length !== 1) throw new Error(`expected one installed plugin version in ${cache}, found ${versions.length}`);
+  return path.join(cache, versions[0]);
+}
+
+// The skills of the installed plugin, which its manifest declares, and the subagents of a project.
+function installedContent(armTree, codexHome, deps) {
+  const project = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-codex-project-'));
+  try {
+    installSubagents(armTree, project, deps);
+    return {
+      ...native.hashFiles(installedPlugin(codexHome), ['skills']),
+      ...native.hashFiles(project, ['.codex/agents', '.codex/dhpk']),
+    };
+  } finally { fs.rmSync(project, { recursive: true, force: true }); }
+}
+
+// Install the plugin of the arm with the native route into the CODEX_HOME of a home template.
+function prepareArm(armTree, destHome, env, deps = {}) {
+  native.requireManifest(armTree, MANIFEST);
+  const home = path.resolve(destHome);
+  const codexHome = path.join(home, '.codex');
+  fs.rmSync(home, { recursive: true, force: true });
+  fs.mkdirSync(codexHome, { recursive: true });
+  const stepEnv = native.templateEnv(home, { CODEX_HOME: codexHome });
+  for (const args of INSTALL_ROUTES.codex(path.resolve(armTree))) {
+    native.runStep(env.codexBin, args, { env: stepEnv, cwd: home, timeoutMs: deps.timeoutMs });
+  }
+  return installedContent(armTree, codexHome, deps);
 }
 
 function buildInvocation(cell, env) {
@@ -142,6 +175,6 @@ function buildInvocation(cell, env) {
 }
 
 module.exports = {
-  id: 'codex', installsSkills: true, parseTranscript, preflight, prepareHome, buildInvocation, installRules,
+  id: 'codex', installsSkills: true, parseTranscript, preflight, prepareHome, buildInvocation, prepareArm, installRules,
   credentialFiles: (env) => [env.codexAuth], requiresCellCap: true,
 };

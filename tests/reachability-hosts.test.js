@@ -10,7 +10,12 @@ const codex = require('../benchmarks/reachability/lib/hosts/codex');
 const grokBuild = require('../benchmarks/reachability/lib/hosts/grok-build');
 const { resolvBinds, requireFile, childEnv, requireBwrap, requireSlirp, detectNodePrefix, bwrapArgs } = require('../benchmarks/reachability/lib/sandbox');
 const { buildConsumerRepo } = require('../benchmarks/reachability/lib/fixtures');
-const { git, rmrf } = require('./_lib/reachability-fixture');
+const fixture = require('./_lib/reachability-fixture');
+const { git, rmrf } = fixture;
+const { orchestrate } = require('../benchmarks/reachability/lib/orchestrate');
+const { parseArgs } = require('../benchmarks/reachability/lib/args');
+const { cases } = require('./_lib/reachability-section-fixtures');
+const { INSTALL_ROUTES } = require('../scripts/maintainer/native-route/hosts');
 const os = require('node:os');
 
 const { TASKS, SECTION_TASKS, tasksForHost } = require('../benchmarks/reachability/lib/tasks');
@@ -289,6 +294,140 @@ test('bwrapArgs binds env.hostsFile over /etc/hosts after the /etc bind for ever
     assert.ok(at < withFile.indexOf('--'), host.id);
     assert.ok(!host.buildInvocation(cell({ model: 'm', work: '/w', home: '/h' }), env).argv.includes('/etc/hosts'), host.id);
   }
+});
+
+// The stub records each call with its environment and installs like the real client does.
+function stubAgy(dir, mode = '') {
+  const log = path.join(dir, 'client.jsonl');
+  const bin = path.join(dir, 'stub-agy');
+  fs.writeFileSync(bin, `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, env: process.env }) + '\\n');
+const mode = ${JSON.stringify(mode)};
+if (mode === 'fail') { console.log('stub install refused'); process.exit(3); }
+if (mode === 'hang') return setInterval(Function.prototype, 1e6);
+fs.cpSync(args[2], path.join(process.env.HOME, '.gemini', 'config', 'plugins', 'dhpk'), { recursive: true });
+`);
+  fs.chmodSync(bin, 0o755);
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+  return { bin, calls };
+}
+
+const KERNEL = 'rules/execution-policy-kernel.md';
+const DRIVE = 'skills/flow-drive/SKILL.md';
+const REVIEWER = 'agents/code-reviewer.md';
+const GATE_BODY = 'Gate body that is long enough to anchor the coverage.';
+const AGENT_TEXT = `# agent\n\n## Gate\n\n${GATE_BODY}\n\n## Rest\n\nRest body.\n`;
+const sectionFiles = { 'flow-drive': DRIVE, 'code-reviewer': REVIEWER };
+const coverage = {
+  files: {
+    ...fixture.SECTION_COVERAGE.files,
+    ...Object.fromEntries(Object.values(sectionFiles).map((file) => [file, {
+      sections: { Gate: { tasks: ['D1'], anchors: [GATE_BODY] }, Rest: { untested: 'fixture section without a task' } },
+    }])),
+  },
+};
+
+// The package part of an arm tree that agy installs.
+function writeArm(armTree) {
+  const put = (rel, body) => fixture.put(armTree, rel, body);
+  put('dist/plugin/.antigravity-plugin/plugin.json', '{"name":"dhpk"}\n');
+  for (const rel of [DRIVE, REVIEWER, `dist/plugin/${DRIVE}`, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.cursor/agents/code-reviewer.md']) put(rel, AGENT_TEXT);
+  put(`dist/plugin/${KERNEL}`, fs.existsSync(path.join(armTree, KERNEL)) ? fs.readFileSync(path.join(armTree, KERNEL), 'utf8') : '# kernel\n');
+}
+
+function withDir(fn) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-agy-test-'));
+  const cleanup = () => rmrf(dir);
+  let result;
+  try { result = fn(dir); } catch (error) { cleanup(); throw error; }
+  return Promise.resolve(result).finally(cleanup);
+}
+
+test('the benchmark and the probe read one table of native install steps', () => {
+  assert.deepStrictEqual(INSTALL_ROUTES.codex('/tree'), [['plugin', 'marketplace', 'add', '/tree'], ['plugin', 'add', 'dhpk@dhpk']]);
+  assert.deepStrictEqual(INSTALL_ROUTES.agy('/tree/dist/plugin'), [['plugin', 'install', '/tree/dist/plugin']]);
+  assert.strictEqual(INSTALL_ROUTES.cursor, path.join('.cursor', 'plugins', 'local', 'dhpk'));
+  assert.strictEqual(agy.PLUGIN_RELATIVE, path.join('.gemini', 'config', 'plugins', 'dhpk'));
+});
+
+test('agy arm install runs the native step on the arm package with the home template as home', () => withDir((dir) => {
+  const armTree = path.join(dir, 'arm');
+  writeArm(armTree);
+  const client = stubAgy(dir);
+  const home = path.join(dir, 'template');
+  const installed = agy.prepareArm(armTree, home, { agyBin: client.bin });
+  const calls = client.calls();
+  assert.deepStrictEqual(calls.map((call) => call.args), [['plugin', 'install', path.join(armTree, 'dist', 'plugin')]]);
+  assert.strictEqual(calls[0].env.HOME, home);
+  assert.strictEqual(calls[0].env.XDG_CONFIG_HOME, path.join(home, '.config'));
+  assert.deepStrictEqual(Object.keys(installed).sort(), [REVIEWER, KERNEL, DRIVE]);
+  assert.ok(fs.existsSync(path.join(home, agy.PLUGIN_RELATIVE, DRIVE)));
+}));
+
+test('an agy arm without the manifest, with a failed step or with an endless step fails', () => withDir((dir) => {
+  const armTree = path.join(dir, 'arm');
+  writeArm(armTree);
+  const home = path.join(dir, 'template');
+  const failing = stubAgy(dir, 'fail');
+  assert.throws(() => agy.prepareArm(armTree, home, { agyBin: failing.bin }),
+    (error) => !error.infrastructure && /status 3[\s\S]*stub install refused/.test(error.message));
+  const hanging = stubAgy(dir, 'hang');
+  assert.throws(() => agy.prepareArm(armTree, home, { agyBin: hanging.bin }, { timeoutMs: 500 }), (error) => error.infrastructure === true);
+  fs.rmSync(path.join(armTree, 'dist', 'plugin', '.antigravity-plugin'), { recursive: true });
+  const before = failing.calls().length;
+  assert.throws(() => agy.prepareArm(armTree, home, { agyBin: failing.bin }), /dist\/plugin\/\.antigravity-plugin\/plugin\.json/);
+  assert.strictEqual(failing.calls().length, before);
+}));
+
+async function withAgyRun(argv, client, fn) {
+  const root = fixture.makeRepo();
+  writeArm(root);
+  fixture.git(root, 'add', '.');
+  fixture.git(root, 'commit', '-qm', 'arm package');
+  await withDir(async (dir) => {
+    const cells = [];
+    const stub = client(dir);
+    const opts = { ...parseArgs(['--host', 'agy', ...argv, '--n', '1', '--out', path.join(dir, 'out')]), root };
+    const run = () => orchestrate(opts, {
+      preflight: () => ({ homeDir: '/home/test', agyBin: stub.bin, geminiDir: '/home/test/.gemini' }),
+      spawner: async ({ cell, stdoutPath }) => { cells.push(cell); fs.writeFileSync(stdoutPath, cell.task === 'D1' ? cases.D1.pass : 'diagnose the root cause'); return { code: 0 }; },
+      hostOverrides: { prepareHome() {}, parseTranscript: (answer) => ({ calls: [], finalText: answer, result: { costUSD: 0, isError: false } }) },
+      sectionFiles, coverage, log: () => {}, concurrency: 1,
+    });
+    await fn({ run, cells });
+  }).finally(() => rmrf(root));
+}
+
+test('the report lists the installed files that an agy arm changes', async () => {
+  await withAgyRun(['--mode', 'leave-one-out', '--sections', 'flow-drive-1,code-reviewer-1', '--tasks', 'D1'], stubAgy, async ({ run: go }) => {
+    const result = await go();
+    assert.strictEqual(result.exitCode, 0);
+    const diffs = Object.fromEntries(result.report.arms.map((arm) => [arm.id, arm.installedDiff]));
+    assert.deepStrictEqual(diffs, { 'flow-drive-1': [DRIVE], 'code-reviewer-1': [REVIEWER] });
+  });
+});
+
+test('an agy kernel arm lists the kernel rule of the installed plugin', async () => {
+  await withAgyRun(['--mode', 'leave-one-out', '--lines', 'kernel-1', '--tasks', 'K2'], stubAgy, async ({ run: go }) => {
+    const result = await go();
+    assert.strictEqual(result.exitCode, 0);
+    assert.deepStrictEqual(result.report.arms.map((arm) => arm.installedDiff), [[KERNEL]]);
+  });
+});
+
+test('an agy arm equal to the baseline or with a failed install starts no cell', async () => {
+  const compare = ['--mode', 'compare', '--arm-compare', 'HEAD', '--tasks', 'D1'];
+  await withAgyRun(compare, stubAgy, async ({ run: go, cells }) => {
+    await assert.rejects(go(), /arm compare cannot be built: installed content equals the baseline/);
+    assert.strictEqual(cells.length, 0);
+  });
+  await withAgyRun(compare, (dir) => stubAgy(dir, 'fail'), async ({ run: go, cells }) => {
+    await assert.rejects(go(), /arm baseline cannot be built[\s\S]*stub install refused/);
+    assert.strictEqual(cells.length, 0);
+  });
 });
 
 run('reachability-hosts');

@@ -6,6 +6,11 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const codex = require('../benchmarks/reachability/lib/hosts/codex');
+const { orchestrate } = require('../benchmarks/reachability/lib/orchestrate');
+const { parseArgs } = require('../benchmarks/reachability/lib/args');
+const { cases } = require('./_lib/reachability-section-fixtures');
+const fx = require('./_lib/reachability-fixture');
+const { git } = fx;
 const { collectSecrets, redactText } = require('../benchmarks/reachability/lib/safety');
 
 const FLAGS = ['--json', '--ephemeral', '--skip-git-repo-check', '--trust', '--dangerously-bypass-approvals-and-sandbox', '-m'];
@@ -181,39 +186,167 @@ test('Codex credential redaction covers every long synthetic auth string', () =>
   });
 });
 
-test('Codex consumer install uses a cleared scratch environment, ignores projections, and fails without skills', () => {
+// The stub records each call with its environment and installs like the real client does.
+function stubCodex(dir, mode = '') {
+  const log = path.join(dir, 'client.jsonl');
+  const bin = path.join(dir, 'stub-codex');
+  fs.writeFileSync(bin, `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, env: process.env }) + '\\n');
+const mode = ${JSON.stringify(mode)};
+if (mode === 'fail') { console.error('stub install refused'); process.exit(3); }
+if (mode === 'hang') return setInterval(Function.prototype, 1e6);
+const home = process.env.CODEX_HOME;
+const marker = path.join(home, 'stub-source');
+if (args[1] === 'marketplace') fs.writeFileSync(marker, args[3]);
+else fs.cpSync(path.join(fs.readFileSync(marker, 'utf8'), 'dist', 'plugin'), path.join(home, 'plugins', 'cache', 'dhpk', 'dhpk', '1.0.0'), { recursive: true });
+`);
+  fs.chmodSync(bin, 0o755);
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+  return { bin, calls };
+}
+
+// An arm tree without the dhpk-setup skill, as an older revision has it.
+function writeArm(armTree) {
+  const put = (rel, body) => fx.put(armTree, rel, body);
+  put('package.json', '{"version":"1.2.3"}\n');
+  put('manifests/distribution-inventory.json', '{"supporting_assets":[{"source":"assets/note.md","destination":"dhpk/note.md"}]}\n');
+  put('assets/note.md', 'arm note\n');
+  put('codex/agents/code-reviewer.toml', 'name = "code-reviewer"\ndeveloper_instructions = """\nArm body.\n"""\n');
+  put('dist/plugin/.codex-plugin/plugin.json', '{"name":"dhpk"}\n');
+  put('dist/plugin/skills/alpha/SKILL.md', '# alpha\n');
+}
+
+function toyRepo(dir) {
+  const work = path.join(dir, 'toy-repo');
+  fs.mkdirSync(work);
+  execFileSync('git', ['init', work], { stdio: 'ignore' });
+  return work;
+}
+
+test('Codex arm install runs the native steps with CODEX_HOME inside the home template', () => {
   withTemp((dir) => {
     const armTree = path.join(dir, 'arm');
-    const installer = path.join(armTree, 'scripts', 'hooks', 'install-codex-skills.sh');
-    fs.mkdirSync(path.dirname(installer), { recursive: true });
-    fs.writeFileSync(installer, '# fixture installer\n');
-    const work = path.join(dir, 'toy-repo');
-    fs.mkdirSync(work);
-    execFileSync('git', ['init', work], { stdio: 'ignore' });
-    const calls = [];
-    codex.installRules(armTree, work, {
-      execFileSync: (file, args, options) => {
-        calls.push({ file, args, options });
-        assert.strictEqual(file, 'bash');
-        assert.deepStrictEqual(args, [installer, '--copy']);
-        assert.strictEqual(options.cwd, work);
-        assert.deepStrictEqual(Object.keys(options.env).sort(), ['DHPK_INSTALLER_ROOT', 'DHPK_INSTALL_HISTORY_FILE', 'HOME', 'PATH']);
-        assert.strictEqual(options.env.DHPK_INSTALLER_ROOT, armTree);
-        assert.ok(options.env.HOME && options.env.DHPK_INSTALL_HISTORY_FILE.startsWith(options.env.HOME));
-        fs.mkdirSync(path.join(work, '.agents', 'skills', 'flow-guide'), { recursive: true });
-        fs.writeFileSync(path.join(work, '.agents', 'skills', 'flow-guide', 'SKILL.md'), '# fixture\n');
-        fs.mkdirSync(path.join(work, '.codex'), { recursive: true });
-      },
-    });
-    assert.strictEqual(calls.length, 1);
-    const exclude = fs.readFileSync(path.join(work, '.git', 'info', 'exclude'), 'utf8');
-    assert.ok(exclude.split(/\r?\n/).includes('.agents/'));
-    assert.ok(exclude.split(/\r?\n/).includes('.codex/'));
-    assert.ok(!fs.existsSync(path.join(armTree, '.git')));
+    writeArm(armTree);
+    const client = stubCodex(dir);
+    const home = path.join(dir, 'template');
+    const installed = codex.prepareArm(armTree, home, { codexBin: client.bin });
+    const calls = client.calls();
+    assert.deepStrictEqual(calls.map((call) => call.args), [['plugin', 'marketplace', 'add', armTree], ['plugin', 'add', 'dhpk@dhpk']]);
+    for (const { env } of calls) {
+      assert.strictEqual(env.HOME, home);
+      assert.strictEqual(env.CODEX_HOME, path.join(home, '.codex'));
+      assert.strictEqual(env.XDG_CONFIG_HOME, path.join(home, '.config'));
+    }
+    assert.deepStrictEqual(Object.keys(installed).sort(), ['.codex/agents/code-reviewer.toml', '.codex/dhpk/note.md', 'skills/alpha/SKILL.md']);
+    assert.ok(!fs.existsSync(path.join(home, '.codex', 'auth.json')), 'no login file in the template');
+  });
+});
 
-    assert.throws(() => codex.installRules(armTree, work, { execFileSync: () => { throw new Error('exit status 5'); } }), /exit status 5/);
-    fs.rmSync(path.join(work, '.agents'), { recursive: true, force: true });
-    assert.throws(() => codex.installRules(armTree, work, { execFileSync: () => {} }), /\.agents\/skills/);
+test('Codex subagents come from the payload of the arm tree and an arm without dhpk-setup works', () => {
+  withTemp((dir) => {
+    const armTree = path.join(dir, 'arm');
+    writeArm(armTree);
+    assert.ok(!fs.existsSync(path.join(armTree, 'skills', 'dhpk-setup')));
+    const work = toyRepo(dir);
+    codex.installRules(armTree, work);
+    assert.ok(fs.readFileSync(path.join(work, '.codex', 'agents', 'code-reviewer.toml'), 'utf8').includes('Arm body.'));
+    assert.strictEqual(fs.readFileSync(path.join(work, '.codex', 'dhpk', 'note.md'), 'utf8'), 'arm note\n');
+    assert.ok(!fs.existsSync(path.join(work, '.agents')));
+    assert.ok(fs.readFileSync(path.join(work, '.git', 'info', 'exclude'), 'utf8').split(/\r?\n/).includes('.codex/'));
+    assert.strictEqual(git(work, 'status', '--porcelain'), '');
+  });
+});
+
+test('Codex arm without the package manifest is unbuildable before any install step', () => {
+  withTemp((dir) => {
+    const armTree = path.join(dir, 'arm');
+    writeArm(armTree);
+    fs.rmSync(path.join(armTree, 'dist', 'plugin', '.codex-plugin'), { recursive: true });
+    const client = stubCodex(dir);
+    assert.throws(() => codex.prepareArm(armTree, path.join(dir, 'template'), { codexBin: client.bin }),
+      /dist\/plugin\/\.codex-plugin\/plugin\.json/);
+    assert.deepStrictEqual(client.calls(), []);
+  });
+});
+
+test('a failed or endless install step and a refused agent file fail the arm', () => {
+  withTemp((dir) => {
+    const armTree = path.join(dir, 'arm');
+    writeArm(armTree);
+    const home = path.join(dir, 'template');
+    const failing = stubCodex(dir, 'fail');
+    assert.throws(() => codex.prepareArm(armTree, home, { codexBin: failing.bin }),
+      (error) => !error.infrastructure && /status 3[\s\S]*stub install refused/.test(error.message));
+    assert.strictEqual(failing.calls().length, 1);
+    const hanging = stubCodex(dir, 'hang');
+    assert.throws(() => codex.prepareArm(armTree, home, { codexBin: hanging.bin }, { timeoutMs: 500 }),
+      (error) => error.infrastructure === true && /did not end within 500 ms/.test(error.message));
+    fx.put(armTree, 'codex/agents/code-reviewer.toml', "name = 'code-reviewer'\n");
+    assert.throws(() => codex.prepareArm(armTree, home, { codexBin: stubCodex(dir).bin }), /codex\/agents\/code-reviewer\.toml/);
+  });
+});
+
+const REVIEWER = 'agents/code-reviewer.md';
+const DRIVE = 'skills/flow-drive/SKILL.md';
+const GATE_BODY = 'Gate body that is long enough to anchor the coverage.';
+const AGENT_TEXT = `# agent\n\n## Gate\n\n${GATE_BODY}\n\n## Rest\n\nRest body.\n`;
+const sectionFiles = { 'flow-drive': DRIVE, 'code-reviewer': REVIEWER };
+const coverage = {
+  files: {
+    ...fx.SECTION_COVERAGE.files,
+    ...Object.fromEntries(Object.values(sectionFiles).map((file) => [file, {
+      sections: { Gate: { tasks: ['D1'], anchors: [GATE_BODY] }, Rest: { untested: 'fixture section without a task' } },
+    }])),
+  },
+};
+
+function armRepo() {
+  const root = fx.makeRepo();
+  writeArm(root);
+  for (const rel of [DRIVE, `dist/plugin/${DRIVE}`, REVIEWER, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.cursor/agents/code-reviewer.md']) fx.put(root, rel, AGENT_TEXT);
+  fx.put(root, 'codex/agents/code-reviewer.toml', `name = "code-reviewer"\ndeveloper_instructions = """\n${AGENT_TEXT}"""\n`);
+  fx.git(root, 'add', '.');
+  fx.git(root, 'commit', '-qm', 'arm package');
+  return root;
+}
+
+async function withRun(argv, extraDeps, fn) {
+  const root = armRepo();
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-codex-run-'));
+  const client = stubCodex(dir);
+  const cells = [];
+  const out = path.join(dir, 'out');
+  try {
+    const auth = writeAuth(dir);
+    const opts = { ...parseArgs(['--host', 'codex', ...argv, '--n', '1', '--max-cells', '20', '--out', out]), root };
+    const deps = {
+      preflight: () => ({ homeDir: '/home/test', codexBin: client.bin, codexAuth: auth, codexPackage: null }),
+      spawner: async ({ cell, stdoutPath }) => { cells.push(cell); fs.writeFileSync(stdoutPath, cases.D1.pass); return { code: 0 }; },
+      hostOverrides: { parseTranscript: (text) => ({ calls: [], finalText: text, result: { costUSD: 0, isError: false } }) },
+      sectionFiles, coverage, log: () => {}, concurrency: 1, ...extraDeps,
+    };
+    await fn({ run: () => orchestrate(opts, deps), cells, client, out, root });
+  } finally { fx.rmrf(root); fx.rmrf(dir); }
+}
+
+test('the report lists the installed files that a Codex section arm changes', async () => {
+  await withRun(['--mode', 'leave-one-out', '--sections', 'flow-drive-1,code-reviewer-1', '--tasks', 'D1'], {}, async ({ run: go, out }) => {
+    const result = await go();
+    assert.strictEqual(result.exitCode, 0);
+    const diffs = Object.fromEntries(result.report.arms.map((arm) => [arm.id, arm.installedDiff]));
+    assert.deepStrictEqual(diffs, { 'flow-drive-1': [DRIVE], 'code-reviewer-1': ['.codex/agents/code-reviewer.toml'] });
+    const markdown = fs.readFileSync(path.join(out, 'report.md'), 'utf8');
+    assert.ok(markdown.includes('## Installed files that differ from the baseline') && markdown.includes(`- ${DRIVE}`));
+  });
+});
+
+test('a Codex arm whose installed content equals the baseline is unbuildable before any cell', async () => {
+  await withRun(['--mode', 'compare', '--arm-compare', 'HEAD', '--tasks', 'D1'], {}, async ({ run: go, cells }) => {
+    await assert.rejects(go(), /arm compare cannot be built: installed content equals the baseline/);
+    assert.strictEqual(cells.length, 0);
   });
 });
 
