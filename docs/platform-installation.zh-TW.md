@@ -50,7 +50,7 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Cursor native plugin | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` | 已提交的 Portable Core `dist/plugin/` | Cursor **支援的原生途徑**（[步驟](#native-cursor)） | `node scripts/maintainer/native-route-probe.js --host cursor` |
 | AGY `agy plugin install` | `agy plugin install dist/plugin` | 已提交的 Portable Core `dist/plugin/` | AGY **支援的原生途徑**（[步驟](#native-agy)） | `node scripts/maintainer/native-route-probe.js --host agy` |
 | 殘留的 project sync（Codex、Cursor） | 無；由[最後可解除安裝的版本](#last-release-with-uninstall)移除 | 無 | 已移除（ADR-0045）；status 將殘留 receipt 回報為 `RETIRED_ROUTE` | `dhpk-install codex-native status --project-root <dir> --strict`、`dhpk-install cursor status --project-root <dir> --strict` |
-| Cursor／Standard Agent Plugin（`agent-plugin`，已退役的本機套件） | `dhpk-install agent-plugin status`，再手動移除 `~/.cursor/plugins/local/dhpk-{agent,cursor}` | 無；[之後的版本不建置封存檔](#last-release-with-archives) | 已退役（ADR-0045）；只保留 status 與移除。Cursor UI marketplace hash cache（`~/.cursor/plugins/cache/dhpk/`）非 SSOT（`CACHE_DRIFT`） | `dhpk-install agent-plugin status --strict` |
+| Cursor／Standard Agent Plugin（`agent-plugin`，已退役的本機套件） | `dhpk-install agent-plugin status`，再手動移除 `~/.cursor/plugins/local/dhpk-{agent,cursor}` | 無；[之後的版本不建置封存檔](#last-release-with-archives) | 已退役（ADR-0045）；只保留 status 與移除。Cursor UI marketplace hash cache（`~/.cursor/plugins/cache/dhpk/`）非 SSOT（`CACHE_DRIFT`，notice） | `dhpk-install agent-plugin status --strict` |
 | AGY 自訂安裝（`agy-plugin`，installer 已移除） | `dhpk-install agy-plugin status` | canonical target `~/.gemini/config/plugins/dhpk/`；legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | 已移除（ADR-0045）；status 回報該安裝。`FOREIGN_CHECKOUT` 與 `AMBIGUOUS_TARGETS` fail closed | `dhpk-install agy-plugin status --strict` |
 | 跨 Host 診斷 | `dhpk-install status --all`、`node scripts/ci/check-duplicate-discovery.js`、`node scripts/release/release-rehearsal.js` | 所屬 checkout／套件根目錄（`scripts/lib/package-root.js`）；Install History 使用 `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | 不可傳入裸 `codex` 給 `dhpk-install`（exit 64）；請改用 `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
@@ -457,7 +457,8 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。此指令絕不強行接管外來目標，
 也不會傳入 `--force`。自訂的 AGY 安裝與 `dhpk-agent`、`dhpk-cursor` 套件的列為
 `RETIRED` 並附移除步驟：不建置、不執行、不移除。原生 AGY 套件回報 `CURRENT`，版本較舊時為
-`HOST_OWNED`。
+`HOST_OWNED`。過期的 Cursor marketplace cache 只印出 host-owned 步驟供參考：
+不產生列、reason code 或失敗的退出碼。
 
 `dhpk-install <surface> update --reset [--dry-run] [--yes] [--json]` 與
 `dhpk-install update --all --reset [--dry-run] [--yes] [--json]` 在未加 `--yes` 或加上
@@ -609,10 +610,11 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。已�
   status 不讀取 receipt、不執行任何 installer，也不複製專案。
 - **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。指令本身執行失敗時，預設執行也會回傳 `2`。加上 `--strict`
   時，無診斷且為 `CURRENT`/`ABSENT` 回傳 `0`；存在漂移診斷（`VERSION_DRIFT`、
-  `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、
+  `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`（`claude`）、
   `DUPLICATE_DISCOVERY`、`BROKEN_LINK`、`LEGACY_MIGRATED_LINK`、
   `ASSET_RECEIPT_STALE`、`VERSION_PIN_MISMATCH`、`PROJECTION_BESIDE_NATIVE`、`CODEX_ROLE_FILE_MISSING`）回傳 `1`；存在阻擋診斷（邊界阻擋、探測失敗、
-  無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。
+  無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。`cursor` 的 `CACHE_DRIFT` 是 notice：
+  只有它時仍回傳 `0`，文字輸出會印出處理步驟。
 - **Claude 重複的修復建議**：Claude 的 `DUPLICATE_DISCOVERY` 會依類別列出受影響的 identity，並在 Claude surface 與彙總的 `--all` 結果加入結構化 `remediation[]`。receipt-owned 的專案 binding 與已啟用的 plugin skill 並存時，會得到唯讀 preview 指令與 apply 指令，由 package 內的 `scripts/claude-duplicate-remediation.js` 執行檔承接。preview 為 `node <package-root>/scripts/claude-duplicate-remediation.js --project-root <dir> --preview --json`；apply 改為加上 `--apply`。plugin 項目保留，只撤回 receipt-owned 的 Claude link，共用內容與 Codex、Cursor、AGY 的 binding 不變。該執行檔及其本地 require closure 隨 Repository Marketplace 的 Full/core package 發布，不加入純指引的 Directory Plugin。plugin catalog 無法讀取時，summary 會指向下方的 `CLAUDE_PLUGIN_STATE_UNKNOWN` 復原步驟。dhpk 不擁有的項目或兩個重疊的 plugin 則得到 `command: null` 的 `manual-inspection` 項目；status 不會提供刪除使用者內容的指令。
 
 <a id="dhpk-install-status-remediation"></a>
@@ -621,14 +623,14 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。已�
 
 status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶一個 `remediation[]` 項目
 （共用項目形狀：`kind`、`summary`、`command`）。`--all` 結果中每個項目只出現一次；`CURRENT` 或
-`ABSENT` 的 surface 維持 `remediation: []`。項目只指出下一步：一個現在可用的指令，或一個文件章節；
+`ABSENT` 的 surface 維持 `remediation: []`，`cursor` 的 `CACHE_DRIFT` notice 除外。項目只指出下一步：一個現在可用的指令，或一個文件章節；
 不會指向安裝器以 `NOT_IMPLEMENTED` 拒絕的指令，也不會說明狀態為何發生。status 診斷碼若沒有對應，
 守門測試會失敗（`scripts/lib/dhpk-install-status-remediation.js`）。
 
 | 診斷碼 | 項目中的下一步 |
 | --- | --- |
 | `VERSION_DRIFT`、`CACHE_DRIFT`（`claude`） | `NEWER_THAN_SOURCE` 時請更新 dhpk 原始碼。其他情況請在 Claude Code 執行 `/plugin marketplace update dhpk`，再執行 `/reload-plugins`，然後重跑 status。`dhpk-install claude update` 尚未啟用 |
-| `CACHE_DRIFT`（`cursor`） | dhpk 無法更新或移除 Cursor 的 marketplace cache（`~/.cursor/plugins/cache/dhpk/`）。請在 Cursor 的 Plugins/Marketplace UI 更新或解除安裝 `dhpk` marketplace plugin，再重新載入或重新啟動 Cursor，然後重跑 status |
+| `CACHE_DRIFT`（`cursor`） | 屬於 notice：不改變狀態或退出碼。dhpk 無法更新或移除 Cursor 的 marketplace cache（`~/.cursor/plugins/cache/dhpk/`）。請在 Cursor 的 Plugins/Marketplace UI 更新或解除安裝 `dhpk` marketplace plugin，再重新載入或重新啟動 Cursor，然後重跑 status |
 | `VERSION_DRIFT`（`cursor`，user scope） | 替換原生 `dhpk` 套件（[步驟](#native-cursor)） |
 | `VERSION_DRIFT`（`agy-plugin`，原生套件） | 替換原生套件（[步驟](#native-agy)） |
 | `RETIRED_ROUTE`（`agy-plugin`、`agent-plugin`、`cursor` user scope） | AGY：備份目錄並移走，或使用[最後可解除安裝的版本](#last-release-with-uninstall)；再做[原生步驟](#native-agy)。Cursor：[手動移除已退役套件](#cursor-local-package-upgrade)，再做[原生步驟](#native-cursor) |

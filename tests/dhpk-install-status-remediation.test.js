@@ -11,7 +11,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
 const {
-  AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
+  AGY_BLOCKED_CLASSIFICATIONS, DOC_SECTIONS, REMEDIATION_BY_CODE, WARNING_ONLY_CODES, completeSurfaceRemediation,
 } = require('../scripts/lib/dhpk-install-status-remediation');
 const { pluginFixture, generate, writeSkill } = require('./_lib/claude-plugin-fixture');
 const { ALL_SURFACES } = require('../scripts/lib/dhpk-install-status');
@@ -392,6 +392,7 @@ test('the status remediation map documents the Cursor CACHE_DRIFT host action', 
   const row = section.split('\n').find((line) => line.startsWith('| `CACHE_DRIFT` (`cursor`)'));
   assert.match(row, /Plugins\/Marketplace UI, then reload or restart Cursor/);
   assert.doesNotMatch(row, /--reset|--purge|dhpk-install cursor (?!status\b)/);
+  assert.match(row, /notice/);
   assert.match(section, /`VERSION_DRIFT`, `CACHE_DRIFT` \(`claude`\)/);
   assert.match(section, /\/plugin marketplace update dhpk/);
 });
@@ -521,18 +522,11 @@ test('CACHE_DRIFT and VERSION_DRIFT remediation stays byte-identical on every st
   }
 });
 
-test('the cache-owner table names every status surface', () => {
-  assert.ok(CACHE_OWNER_BY_SURFACE, 'CACHE_OWNER_BY_SURFACE must be exported');
-  assert.ok(Object.isFrozen(CACHE_OWNER_BY_SURFACE));
-  assert.deepStrictEqual(
-    Object.keys(CACHE_OWNER_BY_SURFACE).slice().sort(),
-    [...ALL_SURFACES].slice().sort(),
-  );
-  assert.strictEqual(CACHE_OWNER_BY_SURFACE.cursor, 'host-ui');
-  for (const surface of ALL_SURFACES) {
-    if (surface === 'cursor') continue;
-    assert.strictEqual(CACHE_OWNER_BY_SURFACE[surface], 'update-route', surface);
-  }
+test('the CACHE_DRIFT notice keeps its step and other notices get none', () => {
+  const cache = completed('cursor', [diag('CACHE_DRIFT', 'cursor', { severity: 'notice' })]);
+  assertRemediationJson(cache.diagnostics[0].remediation, PRECHANGE_DRIFT_REMEDIATION.cursor.CACHE_DRIFT);
+  const link = completed('codex-native', [diag('BROKEN_LINK', 'codex-native', { severity: 'notice' })]);
+  assert.deepStrictEqual(link.remediation, []);
 });
 
 test('CACHE_DRIFT with absent or empty affectedPaths keeps the pre-change output', () => {

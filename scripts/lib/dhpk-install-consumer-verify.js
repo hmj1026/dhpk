@@ -40,6 +40,11 @@ const UNKNOWN_SEVERITY_CLASSIFICATION = Object.freeze({
   exitEffect: 'drift',
 });
 
+// The `cursor` CACHE_DRIFT notice asks for no upgrade: no dhpk command repairs it.
+function isUpgradeFinding({ code, severity }) {
+  return UPGRADE_DIAGNOSTIC_CODES.has(code) && !(code === 'CACHE_DRIFT' && severity === 'notice');
+}
+
 function classifySeverity(severity) {
   return Object.hasOwn(SEVERITY_CLASSIFICATION, severity)
     ? SEVERITY_CLASSIFICATION[severity]
@@ -93,7 +98,7 @@ function buildUpgradePlan(statusReport) {
 
 function planFromVerification(statusReport, violations, exitCode) {
   const { surfaces = {}, diagnostics = [], projectRoot } = statusReport;
-  const upgradeFindings = diagnostics.filter(({ code }) => UPGRADE_DIAGNOSTIC_CODES.has(code));
+  const upgradeFindings = diagnostics.filter(isUpgradeFinding);
   const blockedFindings = [...violations, ...upgradeFindings.filter(({ severity }) => severity === 'blocked')];
   const blockedSurfaces = new Set(blockedFindings.map(({ surface }) => surface ?? null));
   for (const surface of ALL_SURFACES) {
@@ -156,7 +161,7 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
       && finding.code === 'VERSION_DRIFT' && finding.driftKind === 'REGISTRY_BEHIND_FOLDER') {
       pendingConsumerActions.push(finding);
       exemptCodes.add(finding.code);
-    } else if (UPGRADE_DIAGNOSTIC_CODES.has(diagnostic.code)) {
+    } else if (isUpgradeFinding(diagnostic)) {
       upgradeRequired.push(finding);
     } else if (classifySeverity(diagnostic.severity).bucket === 'expectedNotices') {
       expectedNotices.push(finding);

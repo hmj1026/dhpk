@@ -275,7 +275,7 @@ test('Cursor cache drift beside a leftover receipt names no write of it', () => 
   cursorCacheFile(env.home, '0.0.1');
   const report = statusReport('cursor', env);
   assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
-  assert.ok(report.diagnostics.some((entry) => entry.code === 'CACHE_DRIFT' && entry.scope === 'user'), JSON.stringify(report.diagnostics));
+  assert.ok(report.diagnostics.some((entry) => entry.code === 'CACHE_DRIFT' && entry.scope === 'user' && entry.severity === 'notice'), JSON.stringify(report.diagnostics));
   assert.ok(report.diagnostics.some((entry) => entry.code === 'RETIRED_ROUTE'), JSON.stringify(report.diagnostics));
   assert.ok(!remediationCommands(report).some((command) => /cursor (update|install)/.test(command)), JSON.stringify(report.remediation));
 });

@@ -53,7 +53,7 @@ Use this matrix as the single linkable entry index for Host entrypoints, explici
 | Cursor native plugin | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` | Committed Portable Core `dist/plugin/` | **Supported native route** for Cursor ([steps](#native-cursor)) | `node scripts/maintainer/native-route-probe.js --host cursor` |
 | AGY `agy plugin install` | `agy plugin install dist/plugin` | Committed Portable Core `dist/plugin/` | **Supported native route** for AGY ([steps](#native-agy)) | `node scripts/maintainer/native-route-probe.js --host agy` |
 | Leftover project sync (Codex, Cursor) | None; [the last release with the uninstall](#last-release-with-uninstall) removes it | None | Removed (ADR-0045); status reports a leftover receipt as `RETIRED_ROUTE` | `dhpk-install codex-native status --project-root <dir> --strict`, `dhpk-install cursor status --project-root <dir> --strict` |
-| Cursor / Standard Agent Plugin (`agent-plugin`, retired local packages) | `dhpk-install agent-plugin status`, then remove `~/.cursor/plugins/local/dhpk-{agent,cursor}` by hand | None; [no release builds the archives](#last-release-with-archives) | Retired (ADR-0045); only status and removal remain. Cursor UI marketplace hash cache (`~/.cursor/plugins/cache/dhpk/`) is not SSOT (`CACHE_DRIFT`) | `dhpk-install agent-plugin status --strict` |
+| Cursor / Standard Agent Plugin (`agent-plugin`, retired local packages) | `dhpk-install agent-plugin status`, then remove `~/.cursor/plugins/local/dhpk-{agent,cursor}` by hand | None; [no release builds the archives](#last-release-with-archives) | Retired (ADR-0045); only status and removal remain. Cursor UI marketplace hash cache (`~/.cursor/plugins/cache/dhpk/`) is not SSOT (`CACHE_DRIFT`, a notice) | `dhpk-install agent-plugin status --strict` |
 | AGY custom install (`agy-plugin`, installer removed) | `dhpk-install agy-plugin status` | Canonical target `~/.gemini/config/plugins/dhpk/`; legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | Removed (ADR-0045); status reports the install. `FOREIGN_CHECKOUT` and `AMBIGUOUS_TARGETS` fail closed | `dhpk-install agy-plugin status --strict` |
 | Cross-Host diagnostics | `dhpk-install status --all`, `node scripts/ci/check-duplicate-discovery.js`, `node scripts/release/release-rehearsal.js` | Owning checkout/package root (`scripts/lib/package-root.js`); Install History uses `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | Never pass bare `codex` to `dhpk-install` (exit 64); use `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`, `node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
@@ -505,7 +505,8 @@ with its existing code and continues with the rest. No network leaves the
 Claude marketplace step `BLOCKED` with the reason; local surfaces still run.
 The command never forces ownership of a foreign target and never passes
 `--force`. A host-owned step, including the Cursor marketplace cache, is
-printed as an action for the operator.
+printed as an action for the operator. A stale Cursor marketplace cache is
+information only: it gives no row, reason code or failing exit code.
 A custom AGY install and the `dhpk-agent` and `dhpk-cursor` packages get
 the row `RETIRED` with the steps that remove them: nothing is built, run or
 removed. The native AGY package is `CURRENT`, or `HOST_OWNED` when it is older.
@@ -711,12 +712,13 @@ native route.
   `codex`). A default run also exits `2` when the command itself fails. With
   `--strict`, exit `0` means `CURRENT`/`ABSENT` with no
   diagnostics, exit `1` means drift diagnostics exist (`VERSION_DRIFT`,
-  `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH`, `CACHE_DRIFT`,
+  `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH`, `CACHE_DRIFT` (`claude`),
   `DUPLICATE_DISCOVERY`, `BROKEN_LINK`, `LEGACY_MIGRATED_LINK`,
   `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`,
   `PROJECTION_BESIDE_NATIVE`, `CODEX_ROLE_FILE_MISSING`), and exit `2` means blocked
   diagnostics exist (boundary blockers, failed probes, invalid registries or
-  receipts, `AMBIGUOUS_TARGETS`).
+  receipts, `AMBIGUOUS_TARGETS`). `CACHE_DRIFT` on `cursor` is a notice: alone
+  it keeps exit `0`, and the text output prints its step.
 - **Claude duplicate remediation**: a Claude `DUPLICATE_DISCOVERY` names the
   affected identities by class and adds structured `remediation[]` entries to
   the Claude surface and to the aggregated `--all` result. A receipt-owned
@@ -742,7 +744,8 @@ native route.
 Every `DRIFT`, `STALE` or `BLOCKED` surface in a status result carries at least
 one `remediation[]` entry (the shared entry shape: `kind`, `summary`,
 `command`). The `--all` result repeats each entry once. A `CURRENT` or `ABSENT`
-surface keeps `remediation: []`. An entry names one thing to do next: a command
+surface keeps `remediation: []`, except for the `cursor` `CACHE_DRIFT` notice.
+An entry names one thing to do next: a command
 that works today or a documentation section. It never names a command the
 installer rejects as `NOT_IMPLEMENTED`, and it does not say why the state
 happened. A guard test fails when a status diagnostic code has no mapping
@@ -751,7 +754,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | Diagnostic code | Next step in the entry |
 | --- | --- |
 | `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | For `NEWER_THAN_SOURCE`, update the dhpk source checkout. Otherwise, in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
-| `CACHE_DRIFT` (`cursor`) | dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
+| `CACHE_DRIFT` (`cursor`) | A notice: it changes no state or exit code. dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
 | `VERSION_DRIFT` (`cursor`, user scope) | Replace the native `dhpk` package ([steps](#native-cursor)) |
 | `VERSION_DRIFT` (`agy-plugin`, native package) | Replace the native package ([steps](#native-agy)) |
 | `RETIRED_ROUTE` (`agy-plugin`, `agent-plugin`, `cursor` user scope) | AGY: back up the directory and move it away, or use [the last release with the uninstall](#last-release-with-uninstall); then the [native step](#native-agy). Cursor: [remove the retired packages by hand](#cursor-local-package-upgrade), then the [native step](#native-cursor) |
