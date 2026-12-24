@@ -47,8 +47,10 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
   console and the report list it as `not delivered on <host>` with its section. The other arms run; the run ends with an
   error only when every selected arm is skipped. A skill that `dist/plugin` does not ship (the `react`, `nextjs` and
   `laravel` stack skills) is therefore not tested on Codex or AGY.
-- AGY compares `agents/`, `rules/` and `skills/` of the installed plugin; Codex compares the `skills/` of the installed
-  plugin and the files below `.codex/`. The report lists the installed files that differ.
+- AGY compares `agent-traps/`, `agents/`, `rules/` and `skills/` of the installed plugin. Codex compares `agent-traps/`
+  and `skills/` of the installed plugin, and `.codex/agents/` and `.codex/dhpk/`. The extension directories of other Hosts
+  are not compared. The report lists the installed files that differ.
+- The `--max-cells` check runs before the arms are installed, so arms that are later skipped as not delivered still count.
 - Arm-kind reach by host:
 
   Cursor and Grok Build install only project rules. They skip consumer section tasks with any source

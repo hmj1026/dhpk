@@ -8,6 +8,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 const codex = require('../benchmarks/reachability/lib/hosts/codex');
 const { orchestrate } = require('../benchmarks/reachability/lib/orchestrate');
 const { parseArgs } = require('../benchmarks/reachability/lib/args');
+const { renderMarkdown } = require('../benchmarks/reachability/lib/report');
 const { cases } = require('./_lib/reachability-section-fixtures');
 const fx = require('./_lib/reachability-fixture');
 const { git } = fx;
@@ -217,6 +218,9 @@ function writeArm(armTree) {
   put('codex/agents/code-reviewer.toml', 'name = "code-reviewer"\ndeveloper_instructions = """\nArm body.\n"""\n');
   put('dist/plugin/.codex-plugin/plugin.json', '{"name":"dhpk"}\n');
   put('dist/plugin/skills/alpha/SKILL.md', '# alpha\n');
+  // A skill names the trap sheets of the plugin; Codex never reads the agents and extension directories of the plugin.
+  put('dist/plugin/agent-traps/_common/prompt-defense.md', '# trap sheet\n');
+  put('dist/plugin/com.anthropic.claude-code/note.md', '# other Host\n');
 }
 
 function toyRepo(dir) {
@@ -240,7 +244,8 @@ test('Codex arm install runs the native steps with CODEX_HOME inside the home te
       assert.strictEqual(env.CODEX_HOME, path.join(home, '.codex'));
       assert.strictEqual(env.XDG_CONFIG_HOME, path.join(home, '.config'));
     }
-    assert.deepStrictEqual(Object.keys(installed).sort(), ['.codex/agents/code-reviewer.toml', '.codex/dhpk/note.md', 'skills/alpha/SKILL.md']);
+    assert.deepStrictEqual(Object.keys(installed).sort(),
+      ['.codex/agents/code-reviewer.toml', '.codex/dhpk/note.md', 'agent-traps/_common/prompt-defense.md', 'skills/alpha/SKILL.md']);
     assert.ok(!fs.existsSync(path.join(home, '.codex', 'auth.json')), 'no login file in the template');
   });
 });
@@ -323,7 +328,7 @@ async function withRun(argv, extraDeps, fn) {
   const out = path.join(dir, 'out');
   try {
     const auth = writeAuth(dir);
-    const opts = { ...parseArgs(['--host', 'codex', ...argv, '--n', '1', '--max-cells', '20', '--out', out]), root };
+    const opts = { ...parseArgs(['--host', 'codex', '--max-cells', '20', ...argv, '--n', '1', '--out', out]), root };
     const deps = {
       preflight: () => ({ homeDir: '/home/test', codexBin: client.bin, codexAuth: auth, codexPackage: null }),
       spawner: async ({ cell, stdoutPath }) => { cells.push(cell); fs.writeFileSync(stdoutPath, cases.D1.pass); return { code: 0 }; },
@@ -359,6 +364,27 @@ test('an arm that Codex does not receive is listed and starts no cell while the 
     assert.ok(messages.includes(notice), messages.join('\n'));
     assert.ok(fs.readFileSync(path.join(out, 'report.md'), 'utf8').includes(`- ${notice}`));
   });
+});
+
+test('the cell cap message of Codex says that skipped arms still count', async () => {
+  const messages = [];
+  const argv = ['--mode', 'leave-one-out', '--sections', 'flow-drive-1,react-18-1', '--tasks', 'D1,D2', '--max-cells', '1'];
+  await withRun(argv, { log: (message) => messages.push(message) }, async ({ run: go, cells }) => {
+    const result = await go();
+    assert.strictEqual(result.exitCode, 1);
+    assert.strictEqual(cells.length, 0);
+    assert.ok(messages.some((message) => message.startsWith('cell cap rejected')
+      && message.includes('arms that are later skipped as not delivered still count')), messages.join('\n'));
+  });
+});
+
+test('the report prints the installed-files heading only for arms that changed a file', () => {
+  const arm = (id, installedDiff) => ({ id, verdict: 'keep', tasks: {}, coveringTasks: [], transcripts: [], installedDiff });
+  const render = (...arms) => renderMarkdown({ host: 'codex', arms, baseline: { id: 'baseline', drifted: [], transcripts: [] } });
+  assert.ok(!render(arm('a1', [])).includes('Installed files'));
+  const mixed = render(arm('a1', []), arm('a2', [DRIVE]));
+  assert.ok(mixed.includes(`### a2\n\n- ${DRIVE}`));
+  assert.strictEqual(mixed.split('### a1').length, 2, 'a1 stays only in the transcript list');
 });
 
 test('a run whose selected arms are all not delivered to Codex ends with an error and no cell', async () => {

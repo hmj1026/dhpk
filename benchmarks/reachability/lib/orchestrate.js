@@ -227,7 +227,8 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
   log(`plan: ${plannedCells} cells; baseline ${opts.armBase} (${base.sha.slice(0, 12)})`);
   if (host.requiresCellCap && (opts.maxCells === undefined || plannedCells > opts.maxCells)) {
     const cap = opts.maxCells === undefined ? '--max-cells is required' : `--max-cells ${opts.maxCells} is below the plan`;
-    log(`cell cap rejected: ${cap}; planned cell count: ${plannedCells}; no cells started`);
+    const skipNote = host.prepareArm ? ' (arms that are later skipped as not delivered still count)' : '';
+    log(`cell cap rejected: ${cap}; planned cell count: ${plannedCells}${skipNote}; no cells started`);
     return { exitCode: 1, plannedCells, out: outDir };
   }
   const installer = armInstaller(host, env, armDir);

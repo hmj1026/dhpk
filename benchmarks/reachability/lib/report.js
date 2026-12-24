@@ -55,7 +55,7 @@ function taskCell(t) {
 }
 
 function installedDiffLines(arms) {
-  const listed = arms.filter((arm) => arm.installedDiff);
+  const listed = arms.filter((arm) => arm.installedDiff?.length);
   if (!listed.length) return [];
   return ['', '## Installed files that differ from the baseline', '',
     ...listed.flatMap((arm) => [`### ${arm.id}`, '', ...arm.installedDiff.map((file) => `- ${file}`), ''])];

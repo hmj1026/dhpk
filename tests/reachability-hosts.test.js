@@ -320,12 +320,15 @@ const DRIVE = 'skills/flow-drive/SKILL.md';
 const REVIEWER = 'agents/code-reviewer.md';
 const GATE_BODY = 'Gate body that is long enough to anchor the coverage.';
 const AGENT_TEXT = `# agent\n\n## Gate\n\n${GATE_BODY}\n\n## Rest\n\nRest body.\n`;
-const sectionFiles = { 'flow-drive': DRIVE, 'code-reviewer': REVIEWER };
+// A skill that the package of the arm does not ship, as the framework skills are.
+const UNSHIPPED = 'skills/react/references/18.md';
+const TRAP = 'agent-traps/_common/prompt-defense.md';
+const sectionFiles = { 'flow-drive': DRIVE, 'code-reviewer': REVIEWER, 'react-18': UNSHIPPED };
 const coverage = {
   files: {
     ...fixture.SECTION_COVERAGE.files,
     ...Object.fromEntries(Object.values(sectionFiles).map((file) => [file, {
-      sections: { Gate: { tasks: ['D1'], anchors: [GATE_BODY] }, Rest: { untested: 'fixture section without a task' } },
+      sections: { Gate: { tasks: [file === UNSHIPPED ? 'D2' : 'D1'], anchors: [GATE_BODY] }, Rest: { untested: 'fixture section without a task' } },
     }])),
   },
 };
@@ -334,7 +337,10 @@ const coverage = {
 function writeArm(armTree) {
   const put = (rel, body) => fixture.put(armTree, rel, body);
   put('dist/plugin/.antigravity-plugin/plugin.json', '{"name":"dhpk"}\n');
-  for (const rel of [DRIVE, REVIEWER, `dist/plugin/${DRIVE}`, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.cursor/agents/code-reviewer.md']) put(rel, AGENT_TEXT);
+  for (const rel of [UNSHIPPED, DRIVE, REVIEWER, `dist/plugin/${DRIVE}`, `dist/plugin/${REVIEWER}`, 'dist/plugin/com.cursor/agents/code-reviewer.md']) put(rel, AGENT_TEXT);
+  // Installed agents read the trap sheets; the extension directories of other Hosts are never read by agy.
+  put(`dist/plugin/${TRAP}`, '# trap sheet\n');
+  put('dist/plugin/com.anthropic.claude-code/note.md', '# other Host\n');
   put(`dist/plugin/${KERNEL}`, fs.existsSync(path.join(armTree, KERNEL)) ? fs.readFileSync(path.join(armTree, KERNEL), 'utf8') : '# kernel\n');
 }
 
@@ -363,7 +369,7 @@ test('agy arm install runs the native step on the arm package with the home temp
   assert.deepStrictEqual(calls.map((call) => call.args), [['plugin', 'install', path.join(armTree, 'dist', 'plugin')]]);
   assert.strictEqual(calls[0].env.HOME, home);
   assert.strictEqual(calls[0].env.XDG_CONFIG_HOME, path.join(home, '.config'));
-  assert.deepStrictEqual(Object.keys(installed).sort(), [REVIEWER, KERNEL, DRIVE]);
+  assert.deepStrictEqual(Object.keys(installed).sort(), [TRAP, REVIEWER, KERNEL, DRIVE]);
   assert.ok(fs.existsSync(path.join(home, agy.PLUGIN_RELATIVE, DRIVE)));
 }));
 
@@ -415,6 +421,17 @@ test('an agy kernel arm lists the kernel rule of the installed plugin', async ()
     const result = await go();
     assert.strictEqual(result.exitCode, 0);
     assert.deepStrictEqual(result.report.arms.map((arm) => arm.installedDiff), [[KERNEL]]);
+  });
+});
+
+test('an arm that agy does not receive is listed and starts no cell while the other arm runs', async () => {
+  const argv = ['--mode', 'leave-one-out', '--sections', 'flow-drive-1,react-18-1', '--tasks', 'D1,D2'];
+  await withAgyRun(argv, stubAgy, async ({ run: go, cells }) => {
+    const result = await go();
+    assert.strictEqual(result.exitCode, 0);
+    assert.deepStrictEqual(result.report.arms.map((arm) => arm.id), ['flow-drive-1']);
+    assert.deepStrictEqual(result.report.notDelivered, [{ id: 'react-18-1', file: UNSHIPPED, section: 'Gate' }]);
+    assert.deepStrictEqual(cells.map((cell) => `${cell.arm}:${cell.task}`), ['baseline:D1', 'flow-drive-1:D1']);
   });
 });
 

@@ -133,13 +133,14 @@ function installedPlugin(codexHome) {
   return path.join(cache, versions[0]);
 }
 
-// The skills of the installed plugin, which its manifest declares, and the subagents of a project.
+// The skills of the installed plugin, which its manifest declares, the trap sheets that a skill
+// names, and the subagents of a project.
 function installedContent(armTree, codexHome, deps) {
   const project = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'reach-codex-project-'));
   try {
     installSubagents(armTree, project, deps);
     return {
-      ...native.hashFiles(installedPlugin(codexHome), ['skills']),
+      ...native.hashFiles(installedPlugin(codexHome), ['agent-traps', 'skills']),
       ...native.hashFiles(project, ['.codex/agents', '.codex/dhpk']),
     };
   } finally { fs.rmSync(project, { recursive: true, force: true }); }

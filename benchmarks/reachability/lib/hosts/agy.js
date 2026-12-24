@@ -10,7 +10,8 @@ const { INSTALL_ROUTES } = require('../../../../scripts/maintainer/native-route/
 const PLUGIN_RELATIVE = '.gemini/config/plugins/dhpk';
 const MANIFEST = 'dist/plugin/.antigravity-plugin/plugin.json';
 // The installed directories that agy loads; they are compared with those of the baseline arm.
-const LOADED = ['agents', 'rules', 'skills'];
+// The installed agents read the trap sheets. The extension directories of other Hosts are left out.
+const LOADED = ['agent-traps', 'agents', 'rules', 'skills'];
 // Google auth files bound read-only into the fake home (relative to the gemini dir).
 const AUTH_FILES = ['oauth_creds.json', 'google_accounts.json', 'installation_id', 'antigravity-cli/antigravity-oauth-token', 'antigravity-cli/installation_id'];
 
