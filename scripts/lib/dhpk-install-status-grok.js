@@ -2,7 +2,8 @@
 
 // The `grok` status surface (#2543): what Grok Build itself says it loaded.
 // dhpk asks the client and reads the manifests at the path that the client
-// reports; it holds no path of a Grok directory and it changes nothing.
+// reports; it holds no path of a Grok directory and it writes nothing. The
+// client that it starts writes its own log and cache.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,6 +24,7 @@ const GROK_COMMANDS = Object.freeze({
   inspect: 'grok inspect',
   list: 'grok plugin list --json',
   update: 'grok plugin update dhpk',
+  enable: 'grok plugin enable dhpk',
   remove: 'grok plugin uninstall dhpk',
 });
 
@@ -129,23 +131,43 @@ function packageFacts(pluginPath) {
   return { version: clean(version), expected: claude.agents.length };
 }
 
+// The steps of a copy that Grok Build installed, where an update does not repair.
+// `grok plugin` has no command that grants trust.
+const GROK_OWNED_STEPS = Object.freeze({
+  PLUGIN_DISABLED: planBoundary.remediation('native-route', 'Enable the dhpk plugin of Grok Build.',
+    { command: GROK_COMMANDS.enable }),
+  PLUGIN_UNTRUSTED: planBoundary.remediation('manual-inspection',
+    'Review and trust the dhpk plugin in the `/plugins` interface of Grok Build. '
+    + 'See docs/platform-installation.md#grok-build.'),
+});
+
 // Who updates the loaded copy: Grok Build when it lists the plugin as its own.
-function nextStep(projectRoot, options) {
+// `codeSteps` holds the findings for which `nextStep` is not the step.
+function ownerSteps(projectRoot, options) {
   let listed;
   try {
     listed = askJson(['plugin', 'list', '--json'], options);
     if (!Array.isArray(listed)) throw new Unavailable(`The answer of \`${GROK_COMMANDS.list}\` is not a list.`);
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
-    return planBoundary.remediation('manual-inspection',
-      `dhpk could not ask which plugins Grok Build installed. ${error.message}`, { command: GROK_COMMANDS.list });
+    return {
+      nextStep: planBoundary.remediation('manual-inspection',
+        `dhpk could not ask which plugins Grok Build installed. ${error.message}`, { command: GROK_COMMANDS.list }),
+    };
   }
   if (listed.some((item) => item?.name === PLUGIN_NAME)) {
-    return planBoundary.remediation('native-route', 'Update the dhpk plugin of Grok Build.', { command: GROK_COMMANDS.update });
+    return {
+      nextStep: planBoundary.remediation('native-route', 'Update the dhpk plugin of Grok Build.',
+        { command: GROK_COMMANDS.update }),
+      codeSteps: GROK_OWNED_STEPS,
+    };
   }
-  return planBoundary.remediation('manual-inspection',
-    'Grok Build did not install this copy; it loads the plugin of Claude Code. Check and update it there.',
-    { command: `dhpk-install claude status --project-root ${planBoundary.shellWord(projectRoot)}` });
+  return {
+    nextStep: planBoundary.remediation('manual-inspection',
+      'Grok Build did not install this copy; it loads the plugin of Claude Code. Check and update it there.',
+      { command: `dhpk-install claude status --project-root ${planBoundary.shellWord(projectRoot)}` }),
+    loadsClaudeCopy: true,
+  };
 }
 
 function driftDiagnostics({ plugin, facts, registered, sourceVersion }) {
@@ -234,7 +256,7 @@ function observedReport(input, options) {
     installed: true,
     enabled: plugin.enabled,
     agents: { registered, expected: facts.expected },
-    nextStep: nextStep(projectRoot, options),
+    ...ownerSteps(projectRoot, options),
     scopes: {
       [scope]: {
         installed: true,

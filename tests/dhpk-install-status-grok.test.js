@@ -26,6 +26,7 @@ answer() {
     : > "$STUB_DIR/$1.reached"
     exec /bin/cat /dev/zero >/dev/null
   fi
+  if [ -f "$STUB_DIR/$1.big" ]; then exec head -c 9000000 /dev/zero; fi
   if [ -f "$STUB_DIR/$1.err" ]; then /bin/cat "$STUB_DIR/$1.err" >&2; fi
   if [ -f "$STUB_DIR/$1.out" ]; then /bin/cat "$STUB_DIR/$1.out"; exit 0; fi
   exit 2
@@ -281,6 +282,62 @@ test('a manifest that cannot be read at the reported path is UNAVAILABLE', () =>
   assertUnavailable(inspect(fx), /"agents"/);
   fs.rmSync(path.join(fx.plugin, '.claude-plugin'), { recursive: true });
   assertUnavailable(inspect(fx), /\.claude-plugin/);
+});
+
+test('an answer over the size limit is UNAVAILABLE', () => {
+  const fx = fixture('too-large');
+  writeFile(path.join(fx.stub, 'inspect.big'), '');
+  assertUnavailable(inspect(fx), /inspect --json.*larger than 8388608 bytes/);
+});
+
+// The step of each diagnostic code, as `status` completes it.
+function stepsByCode(fx) {
+  const report = JSON.parse(cli(fx, ['grok', 'status', '--json']).stdout);
+  return Object.fromEntries(report.surfaces.grok.diagnostics.map((item) => [item.code, item.remediation[0]]));
+}
+
+test('a disabled or untrusted copy of Grok Build gets the step that repairs it', () => {
+  const fx = fixture('grok-disabled', { version: '0.0.1' });
+  answer(fx, 'list', JSON.stringify([{ name: 'dhpk' }]));
+  inspectAnswer(fx, { plugin: { enabled: false, trusted: false } });
+  const steps = stepsByCode(fx);
+  assert.strictEqual(steps.PLUGIN_DISABLED.command, 'grok plugin enable dhpk');
+  assert.strictEqual(steps.PLUGIN_UNTRUSTED.command, null);
+  assert.match(steps.PLUGIN_UNTRUSTED.summary, /\/plugins.*docs\/platform-installation\.md#grok-build/);
+  assert.strictEqual(steps.VERSION_DRIFT.command, 'grok plugin update dhpk');
+  const update = cli(fx, ['update', '--all', '--dry-run', '--json']);
+  const row = JSON.parse(update.stdout).rows.find((item) => item.surface === 'grok');
+  assert.match(row.reason, /grok plugin enable dhpk/);
+});
+
+test('a disabled or untrusted copy of Claude Code keeps the pointer to Claude Code', () => {
+  const fx = fixture('claude-disabled');
+  inspectAnswer(fx, { plugin: { enabled: false, trusted: false } });
+  const steps = stepsByCode(fx);
+  for (const code of ['PLUGIN_DISABLED', 'PLUGIN_UNTRUSTED']) {
+    assert.match(steps[code].command, /^dhpk-install claude status /, code);
+  }
+});
+
+test('verify --upgrade-plan shows the step of missing agents beside an older version', () => {
+  for (const [label, list, step] of [
+    ['plan-grok', [{ name: 'dhpk' }], /^grok plugin update dhpk$/],
+    ['plan-claude', [], /^dhpk-install claude status /],
+  ]) {
+    for (const version of [SOURCE_VERSION, '0.0.1']) {
+      const fx = fixture(`${label}-${version}`, { version });
+      answer(fx, 'list', JSON.stringify(list));
+      inspectAnswer(fx, { agents: registered([]) });
+      const result = cli(fx, ['verify', '--upgrade-plan', '--json']);
+      assert.strictEqual(result.status, 1, result.stderr);
+      const report = JSON.parse(result.stdout);
+      assert.ok(report.classified.upgradeRequired.some((item) => item.code === 'AGENTS_MISSING'), result.stdout);
+      assert.strictEqual(report.upgradePlan.verdict, 'CHANGES_PENDING', result.stdout);
+      const steps = report.upgradePlan.steps.filter((item) => item.surface === 'grok');
+      assert.strictEqual(steps.length, 1, result.stdout);
+      assert.match(steps[0].command, step);
+    }
+  }
 });
 
 test('a client that does not answer in time is UNAVAILABLE', () => {

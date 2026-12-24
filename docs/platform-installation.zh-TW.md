@@ -345,7 +345,12 @@ grok inspect
 
 `dhpk-install grok status`（也包含在 `status --all`）回報 Grok Build 自己說它載入了什麼。
 它在專案根目錄執行 `grok --version`、`grok inspect --json`，清單列有 `dhpk` 時再執行
-`grok plugin list --json`，並讀取 Grok Build 回報路徑上的 manifest。它不做任何變更。
+`grok plugin list --json`，並讀取 Grok Build 回報路徑上的 manifest。dhpk 不寫入任何內容，
+但 Grok Build client 被詢問時會寫入自己的 log 與快取（在空的 home 中還會寫入它的文件）。
+它不啟動 session，也不需要登入。
+
+版本取自套件的 `.grok-plugin/plugin.json`。沒有該檔案的套件（例如 0.107.0）則取自
+`.claude-plugin/plugin.json`。
 
 | 狀態或代碼 | 意義 |
 | --- | --- |
@@ -359,6 +364,15 @@ grok inspect
 drift 的下一步取決於 `grok plugin list --json`。清單列有 `dhpk` 時，執行
 `grok plugin update dhpk`。沒有時，該副本屬於 Claude Code：執行
 `dhpk-install claude status`。`dhpk-install` 對 `grok` 沒有其他動作，`update --all` 只印出這一步。
+若 `update --all` 更新了 Grok Build 載入的 Claude Code 副本，且沒有剩下任何問題，該列為
+`CURRENT`，不印出步驟。
+
+Grok Build 自行安裝的副本，有兩種問題的步驟不同：
+
+- `PLUGIN_DISABLED`：執行 `grok plugin enable dhpk`。
+- `PLUGIN_UNTRUSTED`：`grok plugin` 沒有信任指令。請在 Grok Build 的 `/plugins` 介面檢視並信任該 plugin。
+
+`grok plugin list --json` 失敗時，狀態維持 `inspect` 的結果，下一步是該指令，摘要會指出失敗原因。
 
 <a id="last-release-with-uninstall"></a>
 
@@ -577,8 +591,9 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。已�
 ### 跨 Host 唯讀檢查（`dhpk-install status`）
 
 `dhpk-install status --all [--project-root <dir>] [--scope <project|user|local>] [--offline] [--strict] [--json]`
-（以及 `dhpk-install <surface> status [...]`）不對檔案系統進行任何寫入
-（`schema: dhpk.install-status.v1`、`mutation.performed: false`）：
+（以及 `dhpk-install <surface> status [...]`）本身不寫入任何檔案
+（`schema: dhpk.install-status.v1`、`mutation.performed: false`）。status 啟動的 Host client
+可能寫入它自己的檔案；[Grok Build](#grok-build) 會寫入它的 log 與快取：
 
 - **Scope 與 surface 涵蓋範圍**：檢查全部六個 canonical surface（`claude`、
   `codex-native`、`agent-plugin`、`cursor`、`agy-plugin`、[`grok`](#grok-build)）、
@@ -657,7 +672,7 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `VERSION_DRIFT`（其他 surface）、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
 | `RETIRED_ROUTE`（`codex-native`、`cursor` project scope） | 殘留的 project sync receipt。本版不能解除安裝；使用[最後可解除安裝的版本](#last-release-with-uninstall)，再做該 Host 的 native 步驟 |
-| `PLUGIN_DISABLED`、`PLUGIN_UNTRUSTED`、`AGENTS_MISSING`、`VERSION_DRIFT`（`grok`） | 副本由 Grok Build 安裝時執行 `grok plugin update dhpk`，否則執行 `dhpk-install claude status`（[Grok Build](#grok-build)） |
+| `PLUGIN_DISABLED`、`PLUGIN_UNTRUSTED`、`AGENTS_MISSING`、`VERSION_DRIFT`（`grok`） | 副本由 Grok Build 安裝時：執行 `grok plugin update dhpk`；停用的 plugin 執行 `grok plugin enable dhpk`；不受信任的 plugin 使用它的 `/plugins` 介面。否則執行 `dhpk-install claude status`（[Grok Build](#grok-build)） |
 | `SURFACE_STALE` | 不回報：原本回報它的途徑都已退役 |
 | `PROJECTION_BESIDE_NATIVE`（`codex-native`、`cursor`、`agy-plugin`） | 共享 projection 與 native 套件都把 dhpk 交付給該 Host。`node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` 會移除 receipt 中每個 Host 的 projection。binding 無法讀取時，見英文版的 [Recover receipt-owned shared skills](platform-installation.md#recover-receipt-owned-shared-skills) |
 | `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-native`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |

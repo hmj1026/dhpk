@@ -19,7 +19,9 @@ const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
   grok: 'host-side',
 });
 const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
-const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;
+// The status command of the same surface only repeats the check; the status
+// command of another surface is a step.
+const STATUS_RECHECK = /^dhpk-install ([a-z-]+) status(?: |$)/;
 const INSTALL_WRITE = /^(?:dhpk-install [a-z-]+|node (?:[^'\\\s]|'[^']*'|\\')+) (?:install|update|uninstall|rollback)(?: |$)/;
 const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'ASSET_RECEIPT_STALE',
@@ -28,6 +30,7 @@ const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'SOURCE_MISMATCH',
   'LEGACY_MIGRATED_LINK',
   'RETIRED_ROUTE',
+  'AGENTS_MISSING',
 ]);
 const SEVERITY_CLASSIFICATION = Object.freeze({
   notice: Object.freeze({ bucket: 'expectedNotices', exitEffect: 'none' }),
@@ -132,7 +135,7 @@ function planFromVerification(statusReport, violations, exitCode) {
         .filter((finding) => finding.surface === surface)
         .flatMap((finding) => finding.remediation || []));
       for (const entry of entries) {
-        if (!STATUS_RECHECK.test(entry.command || '')) steps.push(upgradeStep(surface, phase, entry));
+        if (STATUS_RECHECK.exec(entry.command || '')?.[1] !== surface) steps.push(upgradeStep(surface, phase, entry));
       }
     }
   }

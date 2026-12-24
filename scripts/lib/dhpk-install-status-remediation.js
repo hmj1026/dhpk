@@ -156,10 +156,11 @@ function versionDrift(diag, ctx) {
   return surfaceUpdateOrDoc(diag, ctx);
 }
 
-// The `grok` report names who updates the loaded copy.
+// The `grok` report names the step of the copy that Grok Build loads.
 function grokFinding(diag, ctx) {
-  if (!ctx.surface.nextStep) return docAndVerify('Check what Grok Build loaded.', DOC_SECTIONS.grok)(diag, ctx);
-  return [ctx.surface.nextStep, verifyAgain(ctx)];
+  const step = ctx.surface.codeSteps?.[diag.code] || ctx.surface.nextStep;
+  if (!step) return docAndVerify('Check what Grok Build loaded.', DOC_SECTIONS.grok)(diag, ctx);
+  return [step, verifyAgain(ctx)];
 }
 
 function surfaceUpdateOrDoc(diag, ctx) {

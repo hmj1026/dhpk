@@ -824,26 +824,30 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions) {
 }
 
 // Grok Build manages its own plugins: dhpk changes nothing and names the step.
-function grokOutcome(surfaceReport, hostActions) {
-  const { summary, command } = surfaceReport.nextStep;
-  const action = `${summary} \`${command}\``;
-  hostActions.push({ surface: 'grok', action });
+// A client that could not be asked is not reported as absent. A copy of Claude
+// Code with no finding after its update in this run needs no step.
+function grokOutcome(surfaceReport, hostActions, { claudeChanged }) {
+  if (surfaceReport.state === 'ABSENT') return { result: 'ABSENT', reasonCode: 'ABSENT', reason: 'grok has no install' };
+  if (!surfaceReport.installed) {
+    return { result: 'HOST_OWNED', reasonCode: 'GROK_UNAVAILABLE', reason: surfaceReport.reason };
+  }
   const found = surfaceReport.diagnostics.find((item) => item.severity === 'drift');
+  if (claudeChanged && !found && surfaceReport.loadsClaudeCopy) {
+    return { result: 'CURRENT', reasonCode: null, reason: null };
+  }
+  const { summary, command } = found?.remediation[0] || surfaceReport.nextStep;
+  const action = command ? `${summary} \`${command}\`` : summary;
+  hostActions.push({ surface: 'grok', action });
   return { result: 'HOST_OWNED', reasonCode: found?.code || null, reason: action };
 }
 
-// The reset removes nothing for Grok Build. A client that could not be asked
-// is not reported as absent.
-function grokResetRow(surfaceReport) {
+// The reset removes nothing for Grok Build.
+function grokResetRow(before, after, claudeChanged) {
   const base = { surface: 'grok', kept: [], refused: [], invalid: [], hostActions: [] };
-  const version = surfaceInstalledVersion(surfaceReport);
-  const versions = { oldVersion: version, newVersion: version };
-  if (surfaceReport.installed) return resetRow(base, { ...grokOutcome(surfaceReport, base.hostActions), ...versions });
-  if (surfaceReport.state === 'ABSENT') {
-    return resetRow(base, { ...versions, result: 'ABSENT', reasonCode: 'ABSENT', reason: 'grok has no install' });
-  }
   return resetRow(base, {
-    ...versions, result: 'HOST_OWNED', reasonCode: 'GROK_UNAVAILABLE', reason: surfaceReport.reason,
+    ...grokOutcome(after, base.hostActions, { claudeChanged }),
+    oldVersion: surfaceInstalledVersion(before),
+    newVersion: surfaceInstalledVersion(after),
   });
 }
 
@@ -903,7 +907,12 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     if (stop) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
     } else if (surface === 'grok') {
-      outcome = grokOutcome(surfaceReport, hostActions);
+      // A Claude update of this run can change the copy that Grok Build loads.
+      const claudeChanged = Boolean(outcomes.get('claude')?.changed);
+      const current = claudeChanged
+        ? statusSnapshot(request, inventory, cachedSelection, { strict: false }).surfaces.grok
+        : surfaceReport;
+      outcome = grokOutcome(current, hostActions, { claudeChanged });
     } else if (surface === 'claude') {
       if (!request.dryRun) hostQueryCache.clear();
       outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
@@ -1096,7 +1105,10 @@ function resetResult(request, inventory, selectionConfig = {}) {
   };
   for (const surface of surfaces) {
     const report = reportFor(before, surface);
-    let row = (surface === 'grok' ? grokResetRow(report) : retiredResetRow(surface, report))
+    const claudeChanged = run.changedByHost.has('claude');
+    let row = (surface === 'grok'
+      ? grokResetRow(report, claudeChanged ? run.readReport(surface) : report, claudeChanged)
+      : retiredResetRow(surface, report))
       || resetSurface(request, surface, report, cfg, env, targetVersion, run);
     // A leftover receipt of a surface that stays is named when the reset has nothing to do.
     const leftover = ['ABSENT', 'CURRENT'].includes(row.result) && retiredPackageOutcome(report);

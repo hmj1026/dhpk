@@ -1,7 +1,8 @@
 'use strict';
 
 // Read-only cross-scope and cross-Host installation inspection (#1586).
-// Performs zero filesystem writes; reuses plan-boundary-envelope (#1584),
+// dhpk writes nothing here (a Host client that it starts can write its own log
+// and cache); reuses plan-boundary-envelope (#1584),
 // duplicate-discovery (#1583), host-cli-probe (#1581), agy-plugin-install,
 // and project-agent-projection-publisher.
 

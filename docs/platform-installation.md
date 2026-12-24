@@ -373,7 +373,12 @@ their skills, hooks and agents.
 `dhpk-install grok status` (also part of `status --all`) reports what Grok Build
 says it loaded. It runs `grok --version`, `grok inspect --json` and, when `dhpk`
 is listed, `grok plugin list --json` in the project root, and reads the manifests
-at the path that Grok Build reports. It changes nothing.
+at the path that Grok Build reports. dhpk writes nothing, but the Grok Build
+client writes its own log and cache when it is asked (in an empty home, also its
+documentation). It starts no session and needs no login.
+
+The version comes from `.grok-plugin/plugin.json` of the package. A package
+without that file, such as 0.107.0, gives it in `.claude-plugin/plugin.json`.
 
 | State or code | Meaning |
 | --- | --- |
@@ -387,7 +392,18 @@ at the path that Grok Build reports. It changes nothing.
 The next step of a drift depends on `grok plugin list --json`. When it lists
 `dhpk`, run `grok plugin update dhpk`. When it does not, the copy belongs to
 Claude Code: run `dhpk-install claude status`. `dhpk-install` has no other action
-for `grok`, and `update --all` only prints this step.
+for `grok`, and `update --all` only prints this step. When `update --all` updated
+the Claude Code copy that Grok Build loads and no finding remains, the row is
+`CURRENT` and no step is printed.
+
+For a copy that Grok Build installed, two findings have another step:
+
+- `PLUGIN_DISABLED`: run `grok plugin enable dhpk`.
+- `PLUGIN_UNTRUSTED`: `grok plugin` has no trust command. Review and trust the
+  plugin in the `/plugins` interface of Grok Build.
+
+When `grok plugin list --json` fails, the state stays as `inspect` shows it, the
+next step is that command, and its summary names the failure.
 
 <a id="last-release-with-uninstall"></a>
 
@@ -664,8 +680,10 @@ native route.
 ### Read-only cross-Host inspection (`dhpk-install status`)
 
 `dhpk-install status --all [--project-root <dir>] [--scope <project|user|local>] [--offline] [--strict] [--json]`
-(and `dhpk-install <surface> status [...]`) performs zero filesystem writes
-(`schema: dhpk.install-status.v1`, `mutation.performed: false`):
+(and `dhpk-install <surface> status [...]`) writes no file itself
+(`schema: dhpk.install-status.v1`, `mutation.performed: false`). A Host client
+that status starts can write its own files; [Grok Build](#grok-build) writes its
+log and cache.
 
 - **Scopes & surfaces**: inspects all six canonical surfaces (`claude`,
   `codex-native`, `agent-plugin`, `cursor`, `agy-plugin`, [`grok`](#grok-build)),
@@ -784,7 +802,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `RETIRED_ROUTE` (`agy-plugin`, `agent-plugin`, `cursor` user scope) | AGY: back up the directory and move it away, or use [the last release with the uninstall](#last-release-with-uninstall); then the [native step](#native-agy). Cursor: [remove the retired packages by hand](#cursor-local-package-upgrade), then the [native step](#native-cursor) |
 | `VERSION_DRIFT` (other surfaces), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
-| `PLUGIN_DISABLED`, `PLUGIN_UNTRUSTED`, `AGENTS_MISSING`, `VERSION_DRIFT` (`grok`) | `grok plugin update dhpk` when Grok Build installed the copy, else `dhpk-install claude status` ([Grok Build](#grok-build)) |
+| `PLUGIN_DISABLED`, `PLUGIN_UNTRUSTED`, `AGENTS_MISSING`, `VERSION_DRIFT` (`grok`) | When Grok Build installed the copy: `grok plugin update dhpk`, `grok plugin enable dhpk` for a disabled plugin, or its `/plugins` interface for an untrusted one. Else `dhpk-install claude status` ([Grok Build](#grok-build)) |
 | `SURFACE_STALE` | Not reported: every route that had it is retired |
 | `RETIRED_ROUTE` (`codex-native`, `cursor` project scope) | A leftover project sync receipt. This release cannot uninstall it. Use [the last release with the uninstall](#last-release-with-uninstall), then the native steps of the Host |
 | `PROJECTION_BESIDE_NATIVE` (`codex-native`, `cursor`, `agy-plugin`) | The shared projection and the native package both deliver dhpk to the Host. `node <checkout>/scripts/ci/gen-agents-skills.js --project-root <dir> --uninstall` removes the projection for every Host in the receipt. For unreadable bindings, see [Recover receipt-owned shared skills](#recover-receipt-owned-shared-skills) |
