@@ -8,6 +8,8 @@ const { execFileSync, spawn } = require('node:child_process');
 const { sha256Hex } = require('../lib/content-fingerprint');
 const SCHEMA = 'dhpk.verification-run.v1';
 const RECORD_DIR = 'docs/evidence/verification-runs';
+// 第一筆 record 需在 fsync 後才出現，忙碌的主機可能耗時數百毫秒以上。
+const FIRST_RECORD_WAIT_MS = 10000;
 const directoryHandles = [];
 
 const USAGE = `Usage:
@@ -178,7 +180,8 @@ function summary(record, reused) {
 
 async function existingRecord(io, recordPath) {
   // 同時啟動可能遇到已 claim 尚未寫入 record 的短暫空窗；只等初始化，絕不重新執行。
-  for (let attempt = 0; attempt < 25; attempt += 1) {
+  const deadline = Date.now() + FIRST_RECORD_WAIT_MS;
+  while (Date.now() < deadline) {
     try { return readRecord(path.join(io, 'record.json')); } catch (error) {
       if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 10));
