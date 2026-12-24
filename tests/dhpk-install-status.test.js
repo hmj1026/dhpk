@@ -1164,6 +1164,46 @@ test('codex-native status survives lines crafted to exhaust the role reader', ()
   assert.strictEqual(found.length, 1);
 });
 
+test('codex-native status honors an escaped quote in a multiline string', () => {
+  const env = roleProject('role-escaped-quotes', [
+    'a = """',
+    'x \\""" y',
+    '[agents.fake]',
+    'config_file = "fake.toml"',
+    '"""',
+    'b = """x \\""" y"""',
+    '[agents.worker]',
+    'config_file = "agents/worker.toml"',
+  ]);
+  const { found } = roleStatus(env);
+  assert.strictEqual(found.length, 1);
+  assert.match(found[0].message, /"worker"/);
+  assert.doesNotMatch(found[0].message, /fake/);
+});
+
+test('codex-native status reads a config with CRLF line ends', () => {
+  const env = setupCleanEnv('role-crlf');
+  writeFile(path.join(env.project, '.codex', 'config.toml'), '[agents.worker]\r\nconfig_file = "agents/worker.toml"\r\n');
+  const { found } = roleStatus(env);
+  assert.strictEqual(found.length, 1);
+  assert.match(found[0].message, /worker\.toml"\)$/);
+});
+
+test('codex-native status lists at most 20 missing roles and counts the rest', () => {
+  const env = roleProject('role-many', Array.from({ length: 23 }, (_, i) => `[agents.role${i}]\nconfig_file = "gone${i}.toml"`));
+  const { found } = roleStatus(env);
+  assert.ok(found[0].message.includes('"role19"'), found[0].message);
+  assert.ok(!found[0].message.includes('"role20"'), found[0].message);
+  assert.match(found[0].message, / and 3 more$/);
+});
+
+test('codex-native status does not take the user-level config for a project config', () => {
+  const env = setupCleanEnv('role-user-config');
+  writeFile(path.join(env.codexHome, 'config.toml'), '[agents.worker]\nconfig_file = "agents/worker.toml"\n');
+  const { surface, found } = roleStatus({ ...env, project: path.dirname(env.codexHome) });
+  assert.deepStrictEqual(found, [], JSON.stringify(surface.diagnostics));
+});
+
 test('codex-native status gives no role diagnostic without a readable regular config.toml', () => {
   const table = '[agents.worker]\nconfig_file = "agents/worker.toml"\n';
   const absent = setupCleanEnv('role-no-config');

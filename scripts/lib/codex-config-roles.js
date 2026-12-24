@@ -17,6 +17,20 @@ const CONFIG_FILE_RE = new RegExp(`^\\s*config_file\\s*=\\s*(?:${BASIC}|${LITERA
 // A closing quote is optional, so an unterminated string is scanned only once.
 const TOKEN_RE = /"""|'''|"(?:\\.|[^"\\])*"?|'[^']*'?|#.*/g;
 
+// The index after the closing delimiter, or -1. A basic string can escape a quote.
+function closingEnd(line, delimiter, at) {
+  if (delimiter === "'''") {
+    const end = line.indexOf(delimiter, at);
+    return end < 0 ? -1 : end + delimiter.length;
+  }
+  const parts = /\\.|"""/g;
+  parts.lastIndex = at;
+  for (let match = parts.exec(line); match; match = parts.exec(line)) {
+    if (match[0] === delimiter) return parts.lastIndex;
+  }
+  return -1;
+}
+
 // The multiline string delimiter that is still open after `line`, or null.
 // A loop, not recursion: the project controls how many delimiters a line has.
 function openStringAfter(line, open) {
@@ -25,9 +39,8 @@ function openStringAfter(line, open) {
   let at = 0;
   while (at < line.length) {
     if (current) {
-      const end = line.indexOf(current, at);
-      if (end < 0) return current;
-      at = end + current.length;
+      at = closingEnd(line, current, at);
+      if (at < 0) return current;
       current = null;
       continue;
     }
