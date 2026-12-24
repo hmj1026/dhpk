@@ -6,8 +6,8 @@ const { test, run, assert } = require('./_lib/tinytest');
 const {
   compileMarketplaceSelection,
   compileMarketplacePublicationView,
-  compileDispositionLedger,
 } = require('../scripts/lib/marketplace-selection');
+const { compileDispositionLedger } = require('./_lib/disposition-ledger');
 
 const { builtPackage } = require('./_lib/on-demand-packages-fixture');
 

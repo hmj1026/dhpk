@@ -30,7 +30,7 @@ const {
   collectDirectoryEntries,
   directoryEntriesFingerprint,
   fingerprintPath,
-  resolveFingerprintAlgorithm,
+  requireTreeMerkle,
   treeFingerprint,
 } = require('../scripts/lib/content-fingerprint');
 
@@ -67,7 +67,7 @@ function readJson(file) {
 // Recipe named by the tracked package's provenance marker.
 function packageAlgorithm(packageName) {
   const packageRoot = builtPackage({ 'dhpk-cursor': 'cursor-plugin', 'dhpk-agy': 'agy-plugin' }[packageName]);
-  return resolveFingerprintAlgorithm(readJson(path.join(packageRoot, 'provenance.json')));
+  return requireTreeMerkle(readJson(path.join(packageRoot, 'provenance.json')).fingerprintAlgorithm, 'fingerprintAlgorithm');
 }
 
 function tempDir(label) {

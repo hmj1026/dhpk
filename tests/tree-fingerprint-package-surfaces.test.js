@@ -16,10 +16,12 @@ const { builtPackage, writeCursorPackage } = require('./_lib/on-demand-packages-
 const {
   TREE_FINGERPRINT_ALGORITHM,
   treeFingerprint,
-  treeNodeFingerprint,
+  treeNodeFingerprints,
   collectDirectoryEntries,
   versionBoundaryMessage,
 } = require('../scripts/lib/content-fingerprint');
+
+const treeNodeFingerprint = (entries, prefix) => treeNodeFingerprints(entries, [prefix]).get(prefix);
 const agent = require('../scripts/lib/agent-plugin-package');
 const cursor = require('../scripts/lib/cursor-plugin-package');
 
