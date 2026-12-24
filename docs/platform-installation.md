@@ -124,9 +124,9 @@ alias.
 | Host route | Discovery and selection | Public invocation |
 |---|---|---|
 | Claude Code | After install/update, start a fresh session and select the DHPK plugin skill shown as `DHPK Change Verdict` | `/dhpk:change-verdict --mode code` |
-| Codex project-local sync | After `install-codex-skills.sh` or `--update`, select the one discovered `DHPK Change Verdict` row; verify its stable name is `change-verdict` | `$change-verdict --mode=code` |
+| Codex project-local sync (retired) | For a sync that is already installed, select the one discovered `DHPK Change Verdict` row; verify its stable name is `change-verdict` | `$change-verdict --mode=code` |
 | Codex Public Plugin | After the approved public listing is available, select the discovered `DHPK Change Verdict` row in a fresh session; this route is currently `NOT_PUBLISHED` | `$change-verdict --mode=code` |
-| Cursor project-local sync | After `install-cursor-harness.sh` or `--update`, choose the discovered `change-verdict` skill in Cursor's skill chooser; do not rename the `.cursor/skills/change-verdict/` directory | Invoke the selected `change-verdict` skill using Cursor's documented skill UI/entrypoint |
+| Cursor project-local sync (retired) | For a sync that is already installed, choose the discovered `change-verdict` skill in Cursor's skill chooser; do not rename the `.cursor/skills/change-verdict/` directory | Invoke the selected `change-verdict` skill using Cursor's documented skill UI/entrypoint |
 
 Record discovery and invocation separately. A package, receipt, or selected
 row is discovery evidence only; an unexecuted invocation remains `NOT_RUN`, and
@@ -402,7 +402,7 @@ surfaces (`dhpk.consumer-verify.v1`, with opt-in `--expect-project-surfaces <lis
 
 `dhpk-install verify --upgrade-plan --project-root <dir>` previews upgrade steps from
 status and marks actions that must run on the host. Add `--json` to read the
-`upgradePlan` field. Run Codex sync and Cursor updates serially. The shared project
+`upgradePlan` field. Run `codex-sync` and `cursor` project changes serially. The shared project
 install lock uses `DHPK_INSTALL_LOCK_WAIT_SECONDS` to bound the wait.
 If verification fails, the plan cannot be `READY`. A policy violation blocks
 steps on that surface. This includes a missing required project installation.
@@ -414,17 +414,16 @@ installed surfaces in a fixed order, then runs `dhpk-install status --all --stri
 `npm run setup:update` passes `--yes`. A current surface stays `CURRENT` and is not rewritten. For Claude, it
 updates every stale `dhpk` and `dhpk-stacks` installation that applies to the
 project root (user, project and local scope). It then checks each installed
-version. `--dry-run` changes nothing. For project-sync surfaces (`codex-sync` and
-`cursor`), `install`, `update`, and `uninstall` with `--dry-run` copy only the
+version. `--dry-run` changes nothing. For the retired project-sync surfaces
+(`codex-sync` and `cursor`), `uninstall --dry-run` copies only the
 project sync directories (`.codex`, `.cursor`, `.agents`, and `.claude/skills`)
-to a private temporary directory, execute the real installer call there, map
-paths back, and remove the copy. In `update --all --dry-run`, rows show the
+to a private temporary directory, executes the real uninstall there, maps
+paths back, and removes the copy; `update --all` reports a present project sync
+as `RETIRED` and leaves it in place. In `update --all --dry-run`, rows show the
 source checkout version as `newVersion` for `PLANNED` updates and include a
 `plannedAction` column (also present as `action` in JSON) describing the
 update, host-owned step, or blocked reason. A surface with nothing to change is
-`CURRENT`. Pending changes do not make the dry run fail; an update that needs
-`--migrate` is `BLOCKED` with `STALE_RECEIPT`, and any failure of the real
-run (including an incomplete shared projection) reports the same `BLOCKED` code.
+`CURRENT`. Pending changes do not make the dry run fail.
 Non-dry-run rows keep the `surface`, `oldVersion`, `newVersion`, and
 `result` columns. An absent surface is skipped, not
 installed. A missing host CLI marks that surface `UNAVAILABLE` and the run
@@ -445,7 +444,6 @@ the reset and list stale cache paths when you omit `--yes` or use `--dry-run`.
 With `--yes`, `claude` and `agy-plugin` update in place, then clean up stale
 dhpk caches. Neither uninstalls. A failed update leaves caches in place.
 If the Claude plugin is absent, reset only cleans its cache.
-`codex-sync` and `cursor` uninstall, clean up caches, and reinstall.
 Reset deletes only directories whose path and manifest identify them as
 dhpk and whose version differs from the target. It then runs
 `status --strict`. Other plugins and unknown directories stay untouched. A
@@ -456,31 +454,17 @@ An installed `claude` or `agy-plugin` with nothing to change reports `CURRENT`.
 The Claude plugin cache is shared by all projects. A version that
 another installation still uses is kept and listed under `kept`. If the Claude
 plugin registry is invalid, or Claude still loads an old copy after the update,
-no Claude cache is removed. If the reinstall of `codex-sync` or `cursor` fails
-after removal, the command reports `BLOCKED`, keeps the removed-cache listing,
-and prints an `install` command to retry the reinstall. For
-`codex-sync` and `cursor`, the reinstall keeps the added skills and the recorded
-install mode; `--mode` replaces the mode. For those surfaces, the `--dry-run`
-(or missing `--yes`) preview runs both uninstall and install on one temporary
-copy of the project sync directories, so it reports `BLOCKED` whenever either
-step would block in the real run. An `install` or `update` of `codex-sync` or
-`cursor`, or its dry run, that leaves unowned entries unchanged
-(`skipped_collision` > 0) reports `BLOCKED` with `UNOWNED_COLLISION`, exits
-with status `2`, and gives `dhpk-install <surface> plan --project-root <dir>`
-as the next step. The other files that the run wrote stay written. A reset row
-reports the same code and next step, with no restore command because the
-remaining entries were reinstalled.
+no Claude cache is removed.
 
-`--purge` is the opt-in for the Cursor marketplace cache
-(`~/.cursor/plugins/cache/dhpk/`). `dhpk-install <surface|--all> update --reset --purge --yes`
-also removes dhpk-owned directories under that cache that are not the
-target version. Without `--purge`, `--reset` leaves that cache untouched
-and reports it as a host-owned action. `--purge` requires `--reset` and
-`--yes`; used without `--reset` it exits with an error and removes nothing.
-For Cursor, include the required project root:
-`dhpk-install cursor update --reset --purge --yes --project-root <dir>`.
-`--dry-run` lists the host cache paths `--purge` would remove. The same
-ownership, symlink, and cache-root checks apply to the host cache.
+The reset of `codex-sync` and `cursor` is retired (ADR-0045): it removes
+nothing, the single form ends with `RETIRED_ROUTE` and `--all` reports the row
+as `RETIRED`.
+
+`--purge` was the opt-in of the `cursor` reset for the Cursor marketplace cache
+(`~/.cursor/plugins/cache/dhpk/`). That reset is retired, so no dhpk command
+reaches this cache. Update or uninstall the `dhpk` plugin in Cursor's
+Plugins/Marketplace UI, then reload or restart Cursor. `--purge` still requires
+`--reset`; used without it the command exits with an error and removes nothing.
 
 <a id="consumer-probe-canaries"></a>
 
@@ -512,7 +496,7 @@ and directs the caller to `codex-sync`, `codex-native`, or `dhpk-install status 
 For example:
 
 ```bash
-dhpk-install cursor plan --scope project --json
+dhpk-install claude plan --scope project --json
 dhpk-install status --all --project-root /path/to/project --strict --json
 ```
 
@@ -567,25 +551,18 @@ not permission for this generic CLI to write.
 The plan keeps the
 closed projection evidence vocabulary separate from lifecycle presentation.
 `INSTALL_PASS + CONSUMER_BLOCKED` is never a projection `PASS` and cannot
-promote a support tier. The project-scope `codex-sync` and `cursor` write actions (install, update,
-uninstall) run the same JS installer as `install-codex-skills.sh` and
-`install-cursor-harness.sh`, and require an explicit `--project-root`; these two
-surfaces refuse another scope with exit status 64. Every
-other write action returns `BLOCKED` with the stable `NOT_IMPLEMENTED`
-diagnostic before any mutation. Both installer scripts remain supported routes. The generic route
-stays fail-closed until a future change explicitly transfers ArtifactStore
-write ownership; adapter characterization alone never enables mutation.
+promote a support tier. The only project-scope write of `codex-sync` and `cursor`
+is `uninstall`, which runs the same JS installer as
+`install-codex-skills.sh --uninstall` and `install-cursor-harness.sh --uninstall`
+and requires an explicit `--project-root`; these two surfaces refuse another
+scope with exit status 64. Their other writes end with `RETIRED_ROUTE`
+(ADR-0045). Every other write action returns `BLOCKED` with the stable
+`NOT_IMPLEMENTED` diagnostic before any mutation. The generic route stays
+fail-closed until a future change explicitly transfers ArtifactStore write
+ownership; adapter characterization alone never enables mutation.
 
-For an owned legacy Codex Sync or Cursor projection, use
-`dhpk-install <surface> update --project-root <dir> --migrate --dry-run` to
-preview migration. Rerun without `--dry-run` to apply the migration when ready.
-
-For project-scoped `codex-sync` and `cursor` `plan` and `install` runs, the JSON
-output includes `consumerGitignoreLines`: the minimal patterns derived from the
-installer's owned paths and state files (without ignoring consumer-owned paths
-under `.agents/skills/`). Text output prints these lines once as a suggestion
-when at least one pattern is not already matched by `git check-ignore`, and
-never writes `.gitignore`.
+A legacy Codex Sync or Cursor projection is not migrated any more: uninstall it
+and use the native route.
 
 <a id="dhpk-install-status"></a>
 
@@ -705,15 +682,16 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | Diagnostic code | Next step in the entry |
 | --- | --- |
 | `VERSION_DRIFT`, `CACHE_DRIFT` (`claude`) | For `NEWER_THAN_SOURCE`, update the dhpk source checkout. Otherwise, in Claude Code run `/plugin marketplace update dhpk`, then `/reload-plugins`. Then re-run status. `dhpk-install claude update` is not enabled |
-| `CACHE_DRIFT` (`cursor`) | Status stays read-only: dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`) during `status`. To remove stale dhpk copies, run `dhpk-install cursor update --reset --purge --yes --project-root <dir>` (or `dhpk-install update --all --reset --purge --yes --project-root <dir>`). Without `--purge`, `--reset` leaves that cache untouched and reports it as a host-owned action. Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
-| `VERSION_DRIFT` (`cursor`, user scope) | dhpk does not replace `dhpk-cursor` or `dhpk-agent`. Follow the [local package upgrade steps](#cursor-local-package-upgrade). |
+| `CACHE_DRIFT` (`cursor`) | dhpk cannot refresh or remove Cursor's marketplace cache (`~/.cursor/plugins/cache/dhpk/`). Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins/Marketplace UI, then reload or restart Cursor. See the [Cross-Host installation and verification matrix](#cross-host-installation-matrix) and [Unified lifecycle CLI](#unified-lifecycle-cli). Then re-run `dhpk-install cursor status --project-root <dir> --json` |
+| `VERSION_DRIFT` (`cursor`, user scope) | dhpk does not replace `dhpk-cursor` or `dhpk-agent`. Follow the [local package upgrade steps](#cursor-local-package-upgrade). For the native `dhpk` package, run the replacement command of the [native route](#native-cursor). |
 | `VERSION_DRIFT` (other surfaces, and `cursor` project scope), `CACHE_DRIFT` (surfaces other than `claude` and `cursor`) | The update route for the surface in the "Update / remove" column of the [Cross-Host installation and verification matrix](#cross-host-installation-matrix), then re-run status |
 | `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH` | Compare the raw evidence in the report (see [status](#dhpk-install-status)), then re-run status |
 | `LEFTOVER_ENTRIES` | The project sync is `ABSENT`. If `.codex` or `.cursor` contains a dhpk backup directory or receipt, this notice counts files and links that no dhpk install manages. Status leaves them untouched. |
-| `UNKNOWN_RECEIPT_PROFILE` | The upgrade plan is blocked. `verify` exits `1`. Inspect the receipt. Run `dhpk-install <surface> plan --project-root <dir> --offline --json` to compare profiles. Restore a known good receipt before updating. |
-| `SURFACE_STALE` | `codex-sync` and `cursor`: `dhpk-install <surface> update --project-root <dir>`. `agy-plugin`: on the canonical path, `install-agy-plugin.js update` from a built package; for a legacy receipt-owned install, use `migrate` instead of `update`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`. Check `scopes.user.onDemandPackage` for the path, state and version. Compare the installed, package and source versions. For `CURRENT`, update only. For `STALE`, `ABSENT` or `UNAVAILABLE`, run `bin/dhpk distribution build agy-plugin` first. If the build refuses to replace the package directory, inspect it and move it away first. Other surfaces: the matrix above |
-| `UNMET_SKILL_DEPENDENCY` (Cursor) | The named Cursor entry is intentionally excluded from the default `common` selection. Add every listed `--skill <stable-id>` to the next Cursor install/update to opt in while preserving existing overlays, then re-run status |
-| `COLLISION` | `dhpk-install <surface> plan --project-root <dir> --json` lists adoption guidance per path; status never overwrites |
+| `UNKNOWN_RECEIPT_PROFILE` | Not reported for the retired `codex-sync` and `cursor`, which report `RETIRED_ROUTE` with their uninstall command. |
+| `SURFACE_STALE` | Not reported for `codex-sync` and `cursor`. `agy-plugin`: on the canonical path, `install-agy-plugin.js update` from a built package; for a legacy receipt-owned install, use `migrate` instead of `update`. If `--source` is omitted, the installer falls back to `dist/on-demand/dhpk-agy`. Check `scopes.user.onDemandPackage` for the path, state and version. Compare the installed, package and source versions. For `CURRENT`, update only. For `STALE`, `ABSENT` or `UNAVAILABLE`, run `bin/dhpk distribution build agy-plugin` first. If the build refuses to replace the package directory, inspect it and move it away first. Other surfaces: the matrix above |
+| `UNMET_SKILL_DEPENDENCY` (Cursor) | No longer reported: the Cursor project sync is retired |
+| `COLLISION` | No longer reported for the retired project syncs; status never overwrites |
+| `RETIRED_ROUTE` (`codex-sync`, `cursor`) | Run the uninstall command of the entry, then the native steps of the Host |
 | `DUPLICATE_DISCOVERY` | Claude: the entries described under "Claude duplicate remediation"; Codex (`codex-sync`): `check-duplicate-discovery.js --host codex` ([Check for duplicate Codex discovery](#check-for-duplicate-codex-discovery)) and keep one activation path; Codex (`codex-native` with project-local receipt): uninstall the retired project sync (`dhpk-install codex-sync uninstall --project-root <dir>`); the native plugin stays. The Claude entries link [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
 | `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json --marketplace dhpk` (`codex-native`) or `codex debug prompt-input` (`codex-sync`) from the project directory to see the error |
@@ -759,11 +737,9 @@ then `/reload-plugins` (see the [Surface matrix](#surface-matrix)).
 
 ### Structured `--plan --json` boundary remediation
 
-`install-codex-skills.sh --update --plan --json`,
-`install-cursor-harness.sh --update --plan --json`,
-`install-agy-plugin.js plan --json`, and
-`dhpk-install <codex-sync|cursor> plan --project-root <dir> --json` share one
-fail-closed boundary envelope (`scripts/lib/plan-boundary-envelope.js`):
+`install-agy-plugin.js plan --json` and the `RETIRED_ROUTE` refusal of a retired
+project sync plan share one fail-closed boundary envelope
+(`scripts/lib/plan-boundary-envelope.js`):
 
 - **Verdicts and exit codes**: `READY` (exit `0`), `CHANGES_PENDING` (exit `1`),
   and `BLOCKED` (exit `2`, project left byte-for-byte unchanged).
@@ -949,6 +925,7 @@ verification and release gates.
 
 ## Codex project-local sync (Retired)
 
+<!-- retired-command: names the refused forms to explain the refusal -->
 This route is retired (ADR-0045). `dhpk-install codex-sync <plan|install|update|verify>`,
 `update --reset` and every other form of the shell script end with
 `RETIRED_ROUTE` (exit 2), write nothing and print the steps of the
@@ -1334,21 +1311,26 @@ interrupted transaction automatically.
 
 ### Recover receipt-owned shared skills
 
-If `.agents/.dhpk-installed.json` is missing and the installer reports
-`SHARED_LEDGER_MISSING`, move `.agents/skills` and `.cursor/skills` outside
-the project wherever present. Keep both backups and run the printed
-`update --migrate` command to rebuild the ledger with the recorded mode and skills.
-When no host receipt is present (for example after uninstalling an unmarked receipt),
-run the printed `install` command instead of `update --migrate`.
-When both Codex and Cursor are installed, the move also removes the other Host's skills, so run `update` for that Host afterwards and then the command that it prints.
+The project sync is retired (ADR-0045), so dhpk does not rewrite these files.
+The way out is to restore what is damaged, uninstall the project sync, and use
+the native route ([Codex](#native-codex), [Cursor](#native-cursor)). An
+interrupted transaction (`.agents/.dhpk-installed.transaction.json`) is resolved
+first, with `dhpk-install --recover --project-root <dir>`.
+
+If the shared ledger `.agents/.dhpk-installed.json` is missing, `status` still
+reports `STALE` and `uninstall` runs. It removes what the Host receipt owns and
+leaves the shared skills in `.agents/skills`. Restore the ledger from a backup
+before you uninstall. Without a backup, move the dhpk skill directories out of
+`.agents/skills` by hand after the uninstall, and keep your own skills and a
+copy of what you move.
 
 A missing `.claude/skills/<name>` link for an identity the enabled plugin
 provides is expected; see [Claude plugin and project bindings](#claude-plugin-and-project-bindings).
 
 Use this procedure when a previously managed directory under
 `.agents/skills/` was replaced by a symlink, or its receipt-owned files are
-missing. An update deliberately refuses both states. Removing the symlink
-alone does not restore receipt integrity.
+missing, and you want the uninstall to remove the whole install. Removing the
+symlink alone does not restore receipt integrity.
 
 1. Stop installers and other writers in the consumer project. Preserve the
    current `.agents/.dhpk-installed.json`, the conflicting symlink and its
@@ -1383,12 +1365,10 @@ alone does not restore receipt integrity.
    Use `sha256sum /path/to/backup/git-smart-commit/SKILL.md` (or
    `shasum -a 256` on macOS) for each corresponding backup file, including
    scripts and resources. This inspection does not validate the receipt's
-   authenticity; the installer validates the sealed receipt when retried.
+   authenticity; the installer validates the sealed receipt when it runs.
 4. If a file is absent, unsafe, or has a different hash, stop. Keep the current
    receipt and consumer content unchanged and obtain a matching backup or
-   maintainer assistance. Existing `--repair` handles receipt-less legacy
-   adoption; it does not restore missing files in an existing lifecycle receipt.
-   `--rollback` also requires the current managed content to pass validation.
+   maintainer assistance.
 5. Once all affected backup files match, move the conflicting symlink itself
    to a separate preserved location without following it. If it was already
    removed, keep the destination absent. Confirm all its parents under the
@@ -1398,14 +1378,11 @@ alone does not restore receipt integrity.
    receipt-listed files; preserve backup-only foreign files externally. Recheck
    restored hashes and the unchanged receipt hash. Preserve unrelated files
    and other Hosts' bindings.
-6. From the consumer project, retry the same native installer with
-   `--migrate --update` and the original selection arguments. Successful
-   validation and update complete recovery.
-   If another affected path is reported, repeat the checks for that path;
-   retain diagnostics if receipt validation fails. Never delete receipt entries
-   or use `--force` to work around ownership or fingerprint validation. The
-   only sanctioned `--force` is the installer's printed
-   `ACTION REQUIRED ... --migrate --update --force` command.
+6. Run `dhpk-install status --all --project-root <dir>`, then the uninstall
+   command that it prints, then the native steps. If another affected path is
+   reported, repeat the checks for that path; retain diagnostics if receipt
+   validation fails. Never delete receipt entries or use `--force` to work around
+   ownership or fingerprint validation.
 
 ## Cursor standard Agent Plugin
 
@@ -1625,6 +1602,7 @@ and run `bin/dhpk-install status --all` again.
 
 ## Cursor project-local sync (Retired)
 
+<!-- retired-command: names the refused forms to explain the refusal -->
 This route is retired (ADR-0045). `dhpk-install cursor <plan|install|update|verify>`,
 `update --reset` and every other form of the shell script end with
 `RETIRED_ROUTE` (exit 2), write nothing and print the steps of the
