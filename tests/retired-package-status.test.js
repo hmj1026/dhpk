@@ -16,7 +16,6 @@ const { retiredRoute, LAST_UNINSTALL_RELEASE } = require('../scripts/lib/retired
 
 const CANONICAL = '.gemini/config/plugins/dhpk';
 const LEGACY = '.gemini/antigravity-cli/plugins/dhpk';
-const NATIVE_AGY = retiredRoute('agy-plugin', 'install').steps[0].command;
 const NATIVE_CURSOR = retiredRoute('cursor', 'install').steps[0].command;
 
 const builtPackages = new Map();

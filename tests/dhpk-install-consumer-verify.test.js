@@ -434,9 +434,9 @@ test('testBuildUpgradePlan_UnorderedStatus_EmitsSerializedUpdatesThenHostSteps',
     command: "dhpk-install claude status --project-root '/tmp/project with spaces' --json",
   });
   const statusReport = upgradeStatus([
-    statusDiagnostic('cursor', 'SURFACE_STALE', [remediation('update', 'Update Cursor.', { command: 'dhpk-install cursor update' })]),
+    statusDiagnostic('cursor', 'VERSION_DRIFT', [remediation('update', 'Update Cursor.', { command: 'dhpk-install cursor update' })]),
     statusDiagnostic('claude', 'VERSION_DRIFT', [remediation('manual-inspection', 'Update in Claude Code.'), claudeRecheck]),
-    statusDiagnostic('agy-plugin', 'SURFACE_STALE', [remediation('update', agyHint, { command: 'node scripts/tool.js update' })]),
+    statusDiagnostic('agy-plugin', 'VERSION_DRIFT', [remediation('update', agyHint, { command: 'node scripts/tool.js update' })]),
   ]);
   const plan = buildUpgradePlan(statusReport);
   assert.strictEqual(plan.verdict, 'CHANGES_PENDING');
@@ -495,7 +495,7 @@ test('testBuildUpgradePlan_BlockedSurface_KeepsRemediationAndOtherSurfaceSteps',
   ];
   const statusReport = upgradeStatus([
     statusDiagnostic('cursor', 'COLLISION', blockedEntries, 'blocked'),
-    statusDiagnostic('agy-plugin', 'SURFACE_STALE', [remediation('update', 'Update AGY.', { command: 'agy plugin update dhpk' })]),
+    statusDiagnostic('agy-plugin', 'VERSION_DRIFT', [remediation('update', 'Update AGY.', { command: 'agy plugin update dhpk' })]),
   ]);
   statusReport.diagnostics.push(statusDiagnostic('cursor', 'VERSION_DRIFT', [remediation('manual-inspection', 'Inspect Cursor version.')]));
   const plan = buildUpgradePlan(statusReport);

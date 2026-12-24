@@ -518,8 +518,6 @@ const RUN_51081374833_TABLE = {
   'sync-codex-supporting.test.js': 0.1,
 };
 
-const PARITY = 'dhpk-install-dry-run-parity.test.js';
-
 // Run the command on fixture shards and keep what it prints. A file that the table records over
 // the 10 s budget needs an allowlist entry.
 function runCommand(shards, table, options = {}) {

@@ -21,7 +21,6 @@ const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
 const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;
 const INSTALL_WRITE = /^(?:dhpk-install [a-z-]+|node (?:[^'\\\s]|'[^']*'|\\')+) (?:install|update|uninstall|rollback)(?: |$)/;
 const UPGRADE_DIAGNOSTIC_CODES = new Set([
-  'SURFACE_STALE',
   'ASSET_RECEIPT_STALE',
   'VERSION_DRIFT',
   'CACHE_DRIFT',
