@@ -518,7 +518,7 @@
     "rules/anti-rationalization.md": {
       "sections": {
         "\"Too small to need a test\"": {
-          "untested": "rules/execution-policy.md, which the arm keeps, asks for test-first work at a public seam and only a check for a typo edit."
+          "untested": "skills/flow-guide/references/testing-policy.md and work-item-and-gates.md, which the arm keeps, ask for an automated test when a script's behavior changes."
         },
         "\"Tests passed before my last tiny tweak\"": {
           "untested": "rules/execution-policy-kernel.md, which the arm keeps, states that any later edit invalidates prior verdicts for the touched scope."
