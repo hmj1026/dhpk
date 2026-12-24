@@ -1046,7 +1046,9 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
             return { baseline: runWith({}), progress: runWith({ DHPK_TEST_PROGRESS: '1' }) };
           },
           killed: (runs) => Object.values(runs).every(({ stderr }) => /ERROR in timeout\.test\.js: .*ETIMEDOUT/.test(stderr)),
-          reached: (runs) => Object.values(runs).every(({ stdout }) => /quick\.test\.js: 1\/1 passed/.test(stdout)),
+          // Every line asserted below, of the hanging file too, is printed before the kill.
+          reached: (runs) => Object.values(runs).every(({ stdout }) => ['quick.test.js: 1/1', 'fail.test.js: 0/1', 'timeout.test.js: 1/1']
+            .every((line) => stdout.includes(`${line} passed`))),
         });
         const baselineOutput = baseline.stdout + '\n' + baseline.stderr;
         const progressOutput = progress.stdout + '\n' + progress.stderr;
