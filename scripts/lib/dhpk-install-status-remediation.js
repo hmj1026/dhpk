@@ -17,7 +17,6 @@
 //   Plugins/Marketplace UI action. It is not the `VERSION_DRIFT` update route.
 // - Status never offers a command that deletes user-owned content.
 
-const path = require('node:path');
 const planBoundary = require('./plan-boundary-envelope');
 const {
   RETIRED_PACKAGES, nativeUpdateRemediation, nativeRemediation, packageRemediation,
