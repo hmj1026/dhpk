@@ -74,8 +74,6 @@ const CONSUMER_REQUIREMENT_TRIGGERS = new Set([
 const MAX_REQUIREMENTS_BYTES = 64 * 1024;
 const MAX_REQUIREMENT_CHECKS = 64;
 const MAX_CONSUMER_EVIDENCE_BYTES = 4 * 1024 * 1024;
-const MAX_CONSUMER_EVIDENCE_ENVELOPES = 16;
-const MAX_CONSUMER_EVIDENCE_CHECKS = 100;
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const REQUIREMENT_TEXT_CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -692,48 +690,6 @@ function readConsumerEvidenceFileBounded(filePath) {
   }
 }
 
-function collectConsumerEvidenceCandidates(filePath) {
-  let bytes;
-  try {
-    bytes = readConsumerEvidenceFileBounded(filePath);
-  } catch (error) {
-    throw new Error(`evidence file is invalid: ${error.message}`);
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(bytes.toString('utf8'));
-  } catch (_) {
-    throw new Error('evidence JSON is malformed');
-  }
-  const envelopes = Array.isArray(parsed) ? parsed : [parsed];
-  if (envelopes.length === 0 || envelopes.length > MAX_CONSUMER_EVIDENCE_ENVELOPES) {
-    throw new Error('evidence file must contain between 1 and 16 Consumer Evidence envelopes');
-  }
-
-  const candidates = [];
-  for (const [envelopeIndex, envelope] of envelopes.entries()) {
-    let normalized;
-    try {
-      normalized = normalizeConsumerEvidence(envelope);
-    } catch (_) {
-      throw new Error(`evidence envelope ${envelopeIndex} is not a valid normalized Consumer Evidence envelope`);
-    }
-    if (normalized.stage !== 'CONSUMER') {
-      throw new Error(`evidence envelope ${envelopeIndex} must use the CONSUMER stage`);
-    }
-    for (const surfaceResult of normalized.surfaceResults) {
-      const requirementEvidence = surfaceResult.requirementEvidence || {};
-      for (const [slot, evidence] of Object.entries(requirementEvidence)) {
-        candidates.push({ envelopeIndex, surface: surfaceResult.surface, slot, evidence });
-        if (candidates.length > MAX_CONSUMER_EVIDENCE_CHECKS) {
-          throw new Error('evidence file exceeds the 100 consumer check bound');
-        }
-      }
-    }
-  }
-  return candidates;
-}
-
 function parseArgs(argv) {
   const args = { root: DEFAULT_ROOT, skipClaudeReinstall: false };
   for (let i = 0; i < argv.length; i += 1) {
@@ -757,21 +713,13 @@ function parseArgs(argv) {
       }
       args.requirementsFile = value;
     }
-    else if (arg === '--evidence') {
-      const value = argv[++i];
-      if (!value || value.startsWith('--') || args.evidenceFile) {
-        console.error('consumer-gate: --evidence requires one JSON file path');
-        process.exit(2);
-      }
-      args.evidenceFile = value;
-    }
     else {
       console.error(`consumer-gate: unknown argument '${arg}'`);
       process.exit(2);
     }
   }
   if (!args.version) {
-    console.error('usage: consumer-gate.js --version X.Y.Z [--repo-root <path>] [--surface <surface>] [--requirements <json-file>] [--evidence <json-file>] [--skip-claude-reinstall]');
+    console.error('usage: consumer-gate.js --version X.Y.Z [--repo-root <path>] [--surface <surface>] [--requirements <json-file>] [--skip-claude-reinstall]');
     process.exit(2);
   }
   if (args.surface && !CONSUMER_SURFACES.includes(args.surface)) {
@@ -788,19 +736,6 @@ function parseArgs(argv) {
     if (args.surface && (args.requirements.selectedSurfaces.length !== 1
       || args.requirements.selectedSurfaces[0] !== args.surface)) {
       console.error('consumer-gate: --surface conflicts with the --requirements selected surface scope');
-      process.exit(2);
-    }
-  }
-  if (args.evidenceFile) {
-    if (!args.requirementsFile) {
-      console.error('consumer-gate: --evidence requires --requirements');
-      process.exit(2);
-    }
-    try {
-      // No remaining check reuses evidence; the input is still validated.
-      collectConsumerEvidenceCandidates(args.evidenceFile);
-    } catch (error) {
-      console.error(`consumer-gate: invalid --evidence: ${error.message}`);
       process.exit(2);
     }
   }
@@ -1430,6 +1365,7 @@ module.exports = {
   fingerprintDir,
   fingerprintPath,
   fingerprintProjectSkill,
+  readConsumerEvidenceFileBounded,
   redactEvidence,
   runGate,
 };
