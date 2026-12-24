@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'ci', 'check-codex-discovery.js');
 
 // Stub `codex plugin list --json` on PATH so activation-gated tests never
-// reach a real Codex CLI. Mirrors the stub in tests/install-codex-skills.test.js.
+// reach a real Codex CLI.
 const CODEX_STUB_BIN = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-discovery-codex-stub-')));
 fs.writeFileSync(path.join(CODEX_STUB_BIN, 'codex'), `#!/bin/sh
 if [ "$1" = "plugin" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then

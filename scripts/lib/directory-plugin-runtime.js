@@ -57,8 +57,7 @@ const BUILD_ONLY_FILES = Object.freeze([
   'scripts/agy-adapt-agents.js', 'scripts/check-cross-cli-drift.sh', 'scripts/check-portability.sh',
   'scripts/gen-codex-agents.js', 'scripts/dhpk-distribution.js',
   'scripts/ci/_lib/codex-runtime.js', 'scripts/ci/_lib/skill-distribution-generator.js',
-  // Checkout installer chain.  harness-setup ships its own installer modules under the skill directory;
-  // the two scripts/hooks/install-*.sh entries stay because they tell a plugin-only user to use a checkout.
+  // Checkout installer chain.
   'scripts/dhpk-install.js', 'scripts/dhpk-harness.js', 'scripts/install.sh', 'scripts/setup/install-assets.sh',
   ...[
     'claude-user-config-legacy', 'claude-user-config-metadata',
@@ -77,13 +76,6 @@ const isRuntimeFile = (destination) => {
   return RUNTIME_EXCEPTIONS.some((prefix) => destination.startsWith(prefix))
     || !NEVER_SHIPPED.some((prefix) => destination.startsWith(prefix));
 };
-
-// These installer dependencies also serve entrypoints in the Full Plugin root.
-const SHARED_INSTALLER_RUNTIME = new Set([
-  'bounded-filesystem', 'content-fingerprint', 'distribution-compiler',
-  'distribution-projection-contract', 'host-registry-state', 'plan-boundary-envelope',
-  'project-agent-projection-plan', 'skill-usage',
-].map((name) => `scripts/lib/${name}.js`));
 
 const SHELL_LIB_PATTERNS = [
   /(?<!skills\/[^/\s]+\/)\bscripts\/lib\/([\w.-]+\.js)\b/g,
@@ -120,11 +112,7 @@ function selectRuntimeFiles(files) {
 
   return new Map([...files].filter(([destination]) => {
     if (runtimeClosure.has(destination)) return true;
-    if (destination.startsWith('scripts/lib/')) {
-      if (!reachableLibs.has(destination)) return false;
-      const copiedIntoInstaller = files.has(`skills/harness-setup/${destination}`);
-      return !copiedIntoInstaller || SHARED_INSTALLER_RUNTIME.has(destination);
-    }
+    if (destination.startsWith('scripts/lib/')) return reachableLibs.has(destination);
     return isRuntimeFile(destination);
   }));
 }

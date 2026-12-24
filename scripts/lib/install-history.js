@@ -1,8 +1,6 @@
 'use strict';
 
 // User-local, append-only, de-identified Install History JSONL persistence.
-// Kept as a small standalone relative module so codex-cli.js stays within the
-// installer-modules closure (relative .js + node: built-ins only, <= 256 KB).
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
