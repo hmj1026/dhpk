@@ -582,7 +582,8 @@ test('stubbed Host CLIs verify generated/ -> dist/ marketplace migration, live d
   };
   const probeRunner = (command, args, options) => {
     const script = path.basename(args[0] || '');
-    if (script === 'dhpk-install.js' && args[2] === 'status') {
+    // Project sync statuses only: the AGY status and the refused installs are other steps.
+    if (script === 'dhpk-install.js' && ['codex-sync', 'cursor'].includes(args[1]) && args[2] === 'status') {
       projectSteps.push(`${args[1] === 'cursor' ? 'cursor' : 'codex'}:status`);
     }
     if (script === 'check-duplicate-discovery.js') {
