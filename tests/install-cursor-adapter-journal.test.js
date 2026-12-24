@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // js-projection-journal stage 4: the JS adapter run as the Cursor installer
@@ -10,7 +11,6 @@ require('./_lib/ungated-installer');
 // moving off the Python installer: the lock shared with Codex, leftovers of
 // the previous Python Cursor installer, and running without python3.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');

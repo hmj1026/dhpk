@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // `--plan --json` on fail-closed policy and version boundaries (ADR-0031,
@@ -11,7 +12,6 @@ require('./_lib/ungated-installer');
 // fingerprint_algorithm, the unfinished journals a 0.72/0.73 installer left,
 // and a receipt of a retired named profile.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

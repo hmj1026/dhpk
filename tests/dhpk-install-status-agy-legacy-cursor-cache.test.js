@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // Issue #2241: legacy AGY status names the migrate command, and a Cursor
@@ -9,7 +10,6 @@ require('./_lib/ungated-installer');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');

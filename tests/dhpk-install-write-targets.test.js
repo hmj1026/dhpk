@@ -1,10 +1,10 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { setup, runLifecycle, runCli, installCodexSync, writeFile, syncRow } = require('./_lib/dhpk-install-update-fixtures');
 

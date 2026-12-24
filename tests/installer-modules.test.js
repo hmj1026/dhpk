@@ -1,12 +1,12 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // scripts/lib/installer-modules.js names the JS Codex/Cursor installer and its
 // module closure, which a packaged harness-setup Skill ships as readable source
 // files (no generated bundle) so it runs without a scripts/lib/ tree beside it.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

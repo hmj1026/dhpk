@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // js-projection-journal stage 5 (task 5.1): install-codex-skills.sh and
@@ -7,7 +8,6 @@ require('./_lib/ungated-installer');
 // golden table in tests/install-shell-entry-parity.test.js pins what they do;
 // this pins what they are.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

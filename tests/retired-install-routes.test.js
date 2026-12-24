@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 const { test, assert, run } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { setup, runCli, parseJson, writeFile, SOURCE_VERSION } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runCli, runLifecycle, parseJson, writeFile, SOURCE_VERSION } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { ungatedEnv } = require('./_lib/ungated-preload');
 const { markHolderDead } = require('./_lib/adapter-journal-sweep');
@@ -238,12 +238,23 @@ function install(env, surface) {
   assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
 }
 
+// One install per surface, copied into each state: an install is the slow part.
+const templates = new Map();
+function installed(env, surface) {
+  if (!templates.has(surface)) {
+    const template = setup('retired-template');
+    install(template, surface);
+    templates.set(surface, template.project);
+  }
+  fs.cpSync(templates.get(surface), env.project, { recursive: true, verbatimSymlinks: true });
+}
+
 const receiptFile = (env, surface) => path.join(env.project, HOST_DIRS[surface], '.dhpk-installed.json');
 
 const STATES = {
-  current: install,
+  current: installed,
   noAlgorithm(env, surface) {
-    install(env, surface);
+    installed(env, surface);
     const receipt = JSON.parse(fs.readFileSync(receiptFile(env, surface), 'utf8'));
     delete receipt.fingerprint_algorithm;
     fs.writeFileSync(receiptFile(env, surface), JSON.stringify(receipt));
@@ -256,11 +267,11 @@ const STATES = {
     markHolderDead(env.project);
   },
   unreadable(env, surface) {
-    install(env, surface);
+    installed(env, surface);
     fs.writeFileSync(receiptFile(env, surface), '{');
   },
   unreadableLedger(env, surface) {
-    install(env, surface);
+    installed(env, surface);
     fs.writeFileSync(path.join(env.project, '.agents', '.dhpk-installed.json'), '{');
   },
   hostLink(env, surface) {
@@ -284,12 +295,13 @@ function assertNoRetiredCommand(output, label) {
   }
 }
 
-function keptRun(env, surface, args, label) {
-  const result = runCli([...args, '--project-root', env.project, '--json'], env);
-  const output = `${result.stdout}\n${result.stderr}`;
-  assert.doesNotMatch(result.stdout, /"code": "(SURFACE_STALE|COLLISION|UNKNOWN_RECEIPT_PROFILE|UNMET_SKILL_DEPENDENCY)"/, label);
-  assertNoRetiredCommand(output, `${label} ${args.join(' ')}\n${output.slice(0, 2000)}`);
-  return result;
+// The kept actions run in process: the entry contracts are covered above.
+function keptRun(env, args, label) {
+  const report = runLifecycle(env, args);
+  const output = JSON.stringify(report, null, 2);
+  assert.doesNotMatch(output, /"code": "(SURFACE_STALE|COLLISION|UNKNOWN_RECEIPT_PROFILE|UNMET_SKILL_DEPENDENCY)"/, label);
+  assertNoRetiredCommand([output, ...(report.installer?.stderr || [])].join('\n'), `${label} ${args.join(' ')}`);
+  return { report, output, status: report.exitCode ?? 0 };
 }
 
 for (const surface of SURFACES) {
@@ -298,38 +310,38 @@ for (const surface of SURFACES) {
       const env = setup('retired-state');
       prepare(env, surface);
       const before = snapshotTree(env.project);
-      const status = keptRun(env, surface, [surface, 'status', '--offline'], state);
+      const status = keptRun(env, [surface, 'status', '--offline'], state);
       assert.strictEqual(snapshotTree(env.project), before, 'status writes nothing');
-      const report = parseJson(status, state).surfaces[surface];
+      const report = status.report.surfaces[surface];
       const codes = report.diagnostics.map((item) => item.code);
       // Uninstall accepts an unreadable Host receipt, so status says the same.
       if (['current', 'noAlgorithm', 'unreadable'].includes(state)) {
-        assert.strictEqual(status.status, 0, status.stdout);
-        assert.strictEqual(report.state, 'STALE', status.stdout);
+        assert.strictEqual(status.status, 0, status.output);
+        assert.strictEqual(report.state, 'STALE', status.output);
         assert.deepStrictEqual(report.diagnostics.filter((item) => item.severity === 'drift').map((item) => item.code),
           ['RETIRED_ROUTE']);
         assert.strictEqual(report.remediation[0].command, `dhpk-install ${surface} uninstall --project-root ${env.project}`);
       }
-      if (state === 'absent') assert.strictEqual(report.state, 'ABSENT', status.stdout);
+      if (state === 'absent') assert.strictEqual(report.state, 'ABSENT', status.output);
       if (state === 'unreadableLedger') assert.ok(codes.includes('INVALID_RECEIPT'), codes.join());
       if (['interrupted', 'unreadableLedger', 'hostLink'].includes(state)) {
-        assert.strictEqual(report.state, 'BLOCKED', status.stdout);
+        assert.strictEqual(report.state, 'BLOCKED', status.output);
         assert.ok(!codes.includes('RETIRED_ROUTE'), codes.join());
       }
-      const uninstalled = keptRun(env, surface, [surface, 'uninstall'], state);
+      const uninstalled = keptRun(env, [surface, 'uninstall'], state);
       if (state === 'current' || state === 'noAlgorithm' || state === 'absent') {
-        assert.strictEqual(uninstalled.status, 0, uninstalled.stdout);
+        assert.strictEqual(uninstalled.status, 0, uninstalled.output);
       }
-      keptRun(env, surface, ['--recover'], state);
-      const after = keptRun(env, surface, [surface, 'status', '--offline'], state);
-      if (state === 'noAlgorithm') assert.match(after.stdout, /clear [^\n]+ by hand before you use the native route/);
+      keptRun(env, ['--recover'], state);
+      const after = keptRun(env, [surface, 'status', '--offline'], state);
+      if (state === 'noAlgorithm') assert.match(after.output, /clear [^\n]+ by hand before you use the native route/);
     });
   }
 }
 
 test('update --all updates the other surface and leaves each old project sync in place', () => {
   const env = setup('retired-update-all');
-  SURFACES.forEach((surface) => install(env, surface));
+  SURFACES.forEach((surface) => installed(env, surface));
   const before = snapshotTree(env.project);
   for (const [flags, status] of [[['--dry-run'], 0], [['--yes'], 1], [['--reset', '--yes'], 1]]) {
     const result = runCli(['update', '--all', ...flags, '--project-root', env.project, '--json'], env);

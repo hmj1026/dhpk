@@ -414,7 +414,7 @@
   "resolve-invocation-class.test.js": 0.2,
   "resolve-review-triggers.test.js": 0.3,
   "restricted-path.test.js": 0.1,
-  "retired-install-routes.test.js": 12,
+  "retired-install-routes.test.js": 35,
   "run-agy.test.js": 4.2,
   "run-all-case-timing.test.js": 3,
   "run-all-checkout-lock.test.js": 0.7,

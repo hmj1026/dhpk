@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // Issues #2242, #2403 and #2404: `dhpk-install update --all` on Claude plugin
@@ -7,7 +8,6 @@ require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { textListing, writeJson } = require('./_lib/claude-status-fixtures');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {

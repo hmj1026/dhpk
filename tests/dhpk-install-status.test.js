@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // Behavioral tests for `dhpk-install <surface> status` and `dhpk-install status --all` (#1586).
@@ -8,7 +9,6 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const { inspectStatus } = require('../scripts/lib/dhpk-install-status');

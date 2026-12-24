@@ -1,12 +1,12 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // Issue #2243: `dhpk-install update --reset` reinstalls the latest dhpk and
 // removes dhpk-owned stale caches. `--purge` is the Cursor marketplace-cache
 // opt-in.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');

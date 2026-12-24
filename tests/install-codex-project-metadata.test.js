@@ -1,7 +1,7 @@
 'use strict';
 
-require('./_lib/ungated-installer');
 const { test, run, assert } = require('./_lib/tinytest');
+require('./_lib/ungated-installer');
 const { copyDereferenced } = require('./_lib/copy-dereferenced');
 
 const fs = require('node:fs');

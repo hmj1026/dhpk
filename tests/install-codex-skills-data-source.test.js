@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // ADR 0038 / issue #1446: the installer's data source is chosen only by the
@@ -11,7 +12,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { fakePlugin } = require('./_lib/shared-projection-plugin');
 const { ROOT, HOOK, CODEX_STUB_BIN, projectRoot } = require('./_lib/install-codex-skills-fixtures');
 

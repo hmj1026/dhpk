@@ -1,10 +1,10 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {
   setup, updateAll, installCodexSync,

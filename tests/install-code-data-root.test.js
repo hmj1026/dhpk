@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // js-projection-journal stage 5 (task 5.1): the installer's code and the
@@ -9,7 +10,6 @@ require('./_lib/ungated-installer');
 // the generated bundle in a packaged Skill -- and never from the artifact, so
 // a user-supplied artifact cannot make the installer execute its JavaScript.
 
-const { test, run, assert } = require('./_lib/tinytest');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

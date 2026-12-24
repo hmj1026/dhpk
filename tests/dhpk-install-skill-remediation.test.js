@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // Issue #2383: the update commands dhpk prints for a project-sync surface keep
@@ -7,7 +8,6 @@ require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { setup, runLifecycle, installCodexSync, runCli, parseJson } = require('./_lib/dhpk-install-update-fixtures');
 const { staleReceiptCommand } = require('../scripts/lib/plan-boundary-envelope');
 

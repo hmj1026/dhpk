@@ -105,7 +105,7 @@ const REQUIRED_SSOT_CONTRACTS = [
   ['DHPK_INSTALLER_ROOT', /DHPK_INSTALLER_ROOT/],
   ['ADR-0038 explicit non-use of CLAUDE_PLUGIN_ROOT for Codex/Cursor installer data', /CLAUDE_PLUGIN_ROOT/],
   ['ADR-0042 Codex direct .agents/skills discovery', /0042-codex-direct-shared-projection-discovery\.md/],
-  ['COMPATIBILITY_PROJECTION_STALE', /COMPATIBILITY_PROJECTION_STALE/],
+  ['RETIRED_ROUTE', /RETIRED_ROUTE/],
   ['dhpk-install status --all', /dhpk-install status --all/],
   ['--strict', /--strict/],
   ['--offline', /--offline/],
@@ -281,7 +281,8 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
 
     const codex = codexSyncSection(markdown, spec.codexHeading);
     assert.match(codex, /RETIRED_ROUTE/, `${spec.rel} Codex section must state the retirement`);
-    assert.doesNotMatch(codex, /--migrate|--update\b|codex-sync (install|update) --/, `${spec.rel} Codex section names a retired write`);
+    // The duplicate-discovery subsection quotes the checker's own wording.
+    assert.doesNotMatch(codex.split('\n### ')[0], /--migrate|--update\b|codex-sync (install|update) --/, `${spec.rel} Codex section names a retired write`);
   }
 });
 

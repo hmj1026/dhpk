@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // `dhpk-install update --all` on the Cursor surface. The other surface cases are
@@ -7,7 +8,6 @@ require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const { writeJson } = require('./_lib/claude-status-fixtures');
 const {
   SOURCE_VERSION, setup, runLifecycle, updateAll, installCodexSync, syncRow,

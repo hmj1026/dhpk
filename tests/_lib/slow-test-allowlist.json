@@ -69,6 +69,7 @@
   "prepare-release-cli.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "project-agent-projection-journal-crash.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "release-rehearsal-upgrade.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
+  "retired-install-routes.test.js": "Issue #2480: measured 35 s locally; drives every entry of both retired surfaces and six install states through real child processes; remove when the retired code is deleted",
   "run-bounded-node-test.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "run-cli-transport.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",
   "run-portable-bounded-command.test.js": "Issue #2106: existing before the 10 s budget; remove when the file drops under 10 s",

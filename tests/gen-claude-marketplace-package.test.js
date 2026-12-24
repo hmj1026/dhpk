@@ -231,7 +231,7 @@ test('Claude packaging supplies a physical Codex installer that survives standal
       timeout: 10000,
     });
     assert.strictEqual(help.status, 0, `${help.stdout}\n${help.stderr}`);
-    assert.match(help.stdout, /--migrate/);
+    assert.match(help.stdout, /--recover/);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }

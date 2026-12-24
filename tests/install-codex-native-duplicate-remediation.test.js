@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // Acceptance tests for preview-only Codex native-vs-project-local duplicate remediation (#1868).
@@ -7,7 +8,6 @@ require('./_lib/ungated-installer');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
 const planBoundary = require('../scripts/lib/plan-boundary-envelope');

@@ -1,5 +1,6 @@
 'use strict';
 
+const { test, run, assert } = require('./_lib/tinytest');
 require('./_lib/ungated-installer');
 
 // `dhpk-install update --all` when a part of the shared `.agents` projection is
@@ -7,7 +8,6 @@ require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, run, assert } = require('./_lib/tinytest');
 const {
   setup, runLifecycle, updateAll, installCodexSync,
 } = require('./_lib/dhpk-install-update-fixtures');

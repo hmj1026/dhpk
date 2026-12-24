@@ -217,6 +217,12 @@
       "reason": "fake bwrap and slirp processes emit exit or close after a 10 to 20 ms setTimeout to simulate ordering; a simulated event delay, not a wait for state; #2107"
     }
   },
+  "retired-install-routes.test.js": {
+    "live-markdown-read": {
+      "count": 1,
+      "reason": "compares each native command of the retirement table with the lines of the native sections of the shipped guide, which #2480 requires to be the same texts"
+    }
+  },
   "run-bounded-node-test.test.js": {
     "fixed-wait": {
       "count": 11,
