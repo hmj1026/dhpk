@@ -64,10 +64,11 @@ test('both failures show the status, signal and end of the output of the child',
   }
 });
 
-test('both failures show a shortened JSON of a result of another shape', () => {
+test('both failures show the head and the end of a long JSON of a result of another shape', () => {
   for (const killed of [false, true]) {
-    const message = failureOf({ report: 'first-part', rest: 'x'.repeat(5000) }, killed);
+    const message = failureOf({ report: 'first-part', rest: 'x'.repeat(5000), reason: 'last-part' }, killed);
     assert.ok(message.includes('first-part'), message);
+    assert.ok(message.includes('last-part'), message);
     assert.ok(message.length < 2000, String(message.length));
     assert.ok(failureOf(undefined, killed).includes('undefined'));
   }

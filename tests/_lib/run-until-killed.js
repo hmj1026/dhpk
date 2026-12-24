@@ -17,7 +17,9 @@ const JSON_HEAD = 1000;
 // A bounded text of what an attempt returned, for a failure message.
 function describe(result) {
   if (!result || (result.stdout === undefined && result.stderr === undefined)) {
-    return String(JSON.stringify(result)).slice(0, JSON_HEAD);
+    const json = String(JSON.stringify(result));
+    if (json.length <= JSON_HEAD + OUTPUT_TAIL) return json;
+    return `${json.slice(0, JSON_HEAD)} ... ${json.slice(-OUTPUT_TAIL)}`;
   }
   const tail = (output) => String(output ?? '').slice(-OUTPUT_TAIL);
   return `status=${result.status} signal=${result.signal}\nstdout: ${tail(result.stdout)}\nstderr: ${tail(result.stderr)}`;
