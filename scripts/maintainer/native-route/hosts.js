@@ -6,19 +6,31 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { NATIVE_HOSTS, PACKAGE, REPOSITORY, commandArgs } = require('../../lib/native-hosts');
 const names = require('./names');
 const { Stop } = require('./session');
 
 const LOGIN_FAILURE = /not logged in|authentication required|unauthorized|please (log|sign) ?in/i;
 
+// The arguments of each install step of a Host, with one placeholder filled.
+function installSteps(id, placeholder) {
+  return (value) => NATIVE_HOSTS[id].install.map((command) => commandArgs(command, { [placeholder]: value }));
+}
+
 // The native install route of each Host: the arguments of each client step, and
 // for Cursor the package directory below the home. The reachability benchmark
 // reads the same table.
 const INSTALL_ROUTES = {
-  codex: (marketplace) => [['plugin', 'marketplace', 'add', marketplace], ['plugin', 'add', 'dhpk@dhpk']],
-  cursor: path.join('.cursor', 'plugins', 'local', 'dhpk'),
-  agy: (plugin) => [['plugin', 'install', plugin]],
+  codex: installSteps('codex', REPOSITORY),
+  cursor: path.join(...NATIVE_HOSTS.cursor.packageDirectory.split('/')),
+  agy: installSteps('agy', PACKAGE),
 };
+
+// The registry row gives the client and the version pattern of an adapter.
+function adapter(id, rest) {
+  const { client, version } = NATIVE_HOSTS[id];
+  return { cli: client, version, ...rest };
+}
 
 function realHome(env) {
   return env.HOME || os.homedir();
@@ -147,27 +159,21 @@ async function runAgy(ctx) {
 }
 
 const ADAPTERS = {
-  codex: {
-    cli: 'codex',
-    version: /^codex-cli (\d+\.\d+\.\d+\S*)/m,
+  codex: adapter('codex', {
     foreign: 'NOT_CODEX_CLI',
     login: (env) => path.join(env.CODEX_HOME || path.join(realHome(env), '.codex'), 'auth.json'),
     run: runCodex,
-  },
-  cursor: {
-    cli: 'cursor-agent',
-    version: /^(\d{4}\.\d{2}\.\d{2}(?:-[0-9a-f]+)?)\s*$/m,
+  }),
+  cursor: adapter('cursor', {
     foreign: 'NOT_CURSOR_CLI',
     login: (env) => path.join(env.XDG_CONFIG_HOME || path.join(realHome(env), '.config'), 'cursor', 'auth.json'),
     run: runCursor,
-  },
-  agy: {
-    cli: 'agy',
-    version: /^(?:agy )?v?(\d+\.\d+\.\d+)\s*$/m,
+  }),
+  agy: adapter('agy', {
     foreign: 'NOT_AGY_CLI',
     login: (env) => path.join(realHome(env), '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
     run: runAgy,
-  },
+  }),
 };
 
 module.exports = { ADAPTERS, INSTALL_ROUTES };

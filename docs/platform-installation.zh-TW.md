@@ -320,7 +320,13 @@ agy plugin uninstall dhpk
 agy plugin install dist/plugin
 ```
 
-以 `agy plugin uninstall dhpk` 移除。probe 以 `dist/plugin` 的絕對路徑執行安裝指令。
+移除：
+
+```bash
+agy plugin uninstall dhpk
+```
+
+probe 以 `dist/plugin` 的絕對路徑執行安裝指令。
 probe 未執行：更新與移除指令。AGY 不會把 explicit-only skill 列給模型。
 
 <a id="grok-build"></a>
