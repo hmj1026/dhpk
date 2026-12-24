@@ -104,7 +104,7 @@ function readBoundedDescriptor(descriptor, openedStat, maximumBytes) {
     || openedStat.ctimeMs !== finalStat.ctimeMs) {
     return { status: 'CHANGED' };
   }
-  return { status: 'PASS', buffer, finalStat };
+  return { status: 'PASS', buffer };
 }
 
 function readRequirementsFileBounded(filePath) {
