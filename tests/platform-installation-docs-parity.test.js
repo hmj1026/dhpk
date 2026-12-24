@@ -232,7 +232,7 @@ function codexSyncSection(markdown, heading) {
   return section;
 }
 
-test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate/source fallback, and Codex status gap', () => {
+test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate/source fallback, and Codex retirement', () => {
   const cases = [
     {
       rel: 'docs/platform-installation.md',
@@ -242,9 +242,8 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
       requiresClaude: /requires the `claude` binary/,
       reloadInSession: /`\/reload-plugins` applies to the in-session route/,
       migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*instead of[\s\S]*`update`|`migrate` replaces `update`[\s\S]*legacy/i,
-      statusGap: /`dhpk-install codex-sync status` does not report `COMPATIBILITY_PROJECTION_STALE`/,
       buildFirst: /build[\s\S]*first|first[\s\S]*build/i,
-      codexHeading: 'Codex project-local sync (Supported)',
+      codexHeading: 'Codex project-local sync (Retired)',
     },
     {
       rel: 'docs/platform-installation.zh-TW.md',
@@ -254,9 +253,8 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
       requiresClaude: /需要 `claude`/,
       reloadInSession: /`\/reload-plugins` 適用於 session 內途徑/,
       migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*取代[\s\S]*`update`|`migrate` 取代 `update`[\s\S]*legacy/i,
-      statusGap: /`dhpk-install codex-sync status` 不會回報 `COMPATIBILITY_PROJECTION_STALE`/,
       buildFirst: /先[\s\S]*建置|建置[\s\S]*先/,
-      codexHeading: 'Codex project-local sync（Supported）',
+      codexHeading: 'Codex project-local sync（Retired）',
     },
   ];
 
@@ -282,7 +280,8 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
     assert.match(staleRow, /bin\/dhpk distribution build agy-plugin/, `${spec.rel} SURFACE_STALE row missing rebuild command`);
 
     const codex = codexSyncSection(markdown, spec.codexHeading);
-    assert.match(codex, spec.statusGap, `${spec.rel} Codex section must state that status does not report COMPATIBILITY_PROJECTION_STALE`);
+    assert.match(codex, /RETIRED_ROUTE/, `${spec.rel} Codex section must state the retirement`);
+    assert.doesNotMatch(codex, /--migrate|--update\b|codex-sync (install|update) --/, `${spec.rel} Codex section names a retired write`);
   }
 });
 

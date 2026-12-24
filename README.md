@@ -6,7 +6,7 @@
 >
 > Platform installation SSOT: [English](./docs/platform-installation.md) · [繁體中文](./docs/platform-installation.zh-TW.md)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins) [![Codex project sync](https://img.shields.io/badge/Codex%20project%20sync-supported-412991)](./docs/platform-installation.md#codex-project-local-sync-supported) [![Cursor project sync](https://img.shields.io/badge/Cursor%20project%20sync-supported-F2A900)](./docs/platform-installation.md#cursor-project-local-sync-supported)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE) [![Version](https://img.shields.io/github/v/tag/hmj1026/dhpk?label=version&sort=semver)](https://github.com/hmj1026/dhpk/tags) [![CI](https://img.shields.io/github/actions/workflow/status/hmj1026/dhpk/ci.yml?branch=main&label=CI)](https://github.com/hmj1026/dhpk/actions/workflows/ci.yml) [![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A63D2)](https://docs.claude.com/en/docs/claude-code/plugins) [![Codex project sync](https://img.shields.io/badge/Codex%20project%20sync-retired-lightgrey)](./docs/platform-installation.md#codex-project-local-sync-retired) [![Cursor project sync](https://img.shields.io/badge/Cursor%20project%20sync-retired-lightgrey)](./docs/platform-installation.md#cursor-project-local-sync-retired)
 [![Supported native route: Codex, Cursor and AGY](https://img.shields.io/badge/native%20routes-Codex%20%7C%20Cursor%20%7C%20AGY-brightgreen)](./docs/platform-installation.md#native-codex)
 
 A generic, install-and-go Claude Code harness. It ships a **role-based agent roster** (root-level agents plus one module-scoped reviewer; see [`agents/INDEX.md`](./agents/INDEX.md)), skills invoked as `/dhpk:<skill-name>`, task-shaped portable capability families, a cross-session learning DB (opt-in), advisory reviewer dispatch (code / db / sec / frontend / doc / polyfill / migration), statusline, harness scripts, and **31 opt-in stack modules** across PHP, Yii, PHPUnit, Laravel, JavaScript, Vue, Laravel Mix, Next.js, React, Python, and iOS/Swift. Modules contribute hooks at runtime via the **wrapper-dispatch** model (see [`docs/hook-extension.md`](./docs/hook-extension.md)). A curated Codex CLI projection is included for dual-assistant projects.
@@ -27,8 +27,8 @@ If you are not sure which skill or command to start with, use the **[Skill & Sla
 | `python3` | Required for the Claude Bash gate | Inspects credential reads and parses `module.yaml` for opt-in module activation and routing |
 | `jq` | Optional (python3 fallback exists) | Faster JSON payload extraction |
 | `docker` | Optional | Used only by an explicitly registered consumer Docker workflow (see `docs/docker-setup.md`) |
-| Codex CLI binary | Optional | Required only for CLI-backed roles/reviews, `codex exec` second opinions, or `install-codex-skills.sh` when Codex should load the synced content |
-| Cursor | Optional | Required ONLY if you run `install-cursor-harness.sh` and want Cursor to load the project-local `.cursor/` harness |
+| Codex CLI binary | Optional | Required only for CLI-backed roles/reviews, `codex exec` second opinions, or the native Codex plugin |
+| Cursor | Optional | Required ONLY if you want Cursor to load the native dhpk package |
 | `cx` CLI | Optional | Semantic code navigation. Primary tool in `rules/tool-routing.md` for `cx overview` / `cx definition` / `cx references`. Referenced by the reviewer agents and the `code-trace` family. Missing → falls back to `Grep` / `Read`. |
 | `gitnexus` MCP server | Optional | Use MCP or `.gitnexus/run.cjs` directly for impact, query, context, and detect-changes. The six wrapper skills are retired. Missing or unresolved graph evidence stays unresolved and needs source confirmation under project rules. |
 | `claude-mem` | Optional | Cross-session memory search (`mem-search`). Referenced by `rules/tool-routing.md` for past-decision lookups. Missing → skip. |
@@ -432,33 +432,31 @@ The statusline renders `[branch] +staged ~modified | docker:status | profile=<p>
 
 ## Sync Codex CLI content
 
-This project sync is the older route that ADR-0045 retires; use the
-[native route](#native-routes-for-codex-cursor-and-agy) for a new install.
+The Codex project sync is retired (ADR-0045); use the
+[native route](#native-routes-for-codex-cursor-and-agy). An existing sync keeps
+only these commands:
 
-For projects using both Claude Code and the standalone Codex CLI (separate
-from the retired MCP mechanism above), the supported path is `bash
-/path/to/dhpk/scripts/hooks/install-codex-skills.sh`. Sync requires a
-repository checkout; an installed Claude plugin does not include `codex/`.
-Its default hybrid projection keeps skills/supporting assets linked to the plugin root but
-always materializes agent TOMLs as physical files; `--copy` is the fully
-physical portable fallback. It creates the curated Codex projection in the
-project's `.codex/`. The clean-install materialization proof for [issue #88](https://github.com/hmj1026/dhpk/issues/88)
-now passes for the shipped physical package. Full
-policy and instructions: **[`docs/basic-operations.md`](./docs/basic-operations.md#sync-codex-cli-content)**.
+```bash
+dhpk-install codex-sync status --project-root <dir>
+dhpk-install codex-sync uninstall --project-root <dir>
+dhpk-install --recover --project-root <dir>
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
+```
 
 ## Sync Cursor project-local harness
 
-This project sync is the older route that ADR-0045 retires; use the
-[native route](#native-routes-for-codex-cursor-and-agy) for a new install.
+The Cursor project sync is retired (ADR-0045); use the
+[native route](#native-routes-for-codex-cursor-and-agy). An existing sync keeps
+only these commands:
 
-For projects that want Cursor to load dhpk skills, subagents, `.mdc` rules, and
-commands from the project itself (not only from `~/.cursor/plugins/local/`),
-the supported path is `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh`.
-Sync requires a repository checkout; an installed Claude plugin does not include
-`cursor/`. Cursor retains its all-symlink default; `--copy` is the portable fallback. The
-installer writes a schema-v3 receipt at `.cursor/.dhpk-installed.json` and does
-not write `.cursor/hooks.json`. Keep `dist/on-demand/dhpk-cursor/` for the marketplace
-/ user-plugin route. Full policy: **[`docs/platform-installation.md`](./docs/platform-installation.md)**.
+```bash
+dhpk-install cursor status --project-root <dir>
+dhpk-install cursor uninstall --project-root <dir>
+dhpk-install --recover --project-root <dir>
+bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --uninstall
+bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --recover
+```
 
 ## Migrating an existing project
 

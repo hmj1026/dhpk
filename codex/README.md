@@ -13,49 +13,27 @@ Plugin routes, see the [platform installation SSOT](../docs/platform-installatio
 > built from `dist/plugin/` outside this checkout. See `guidance.md` for the
 > canonical mapping and maintenance rule.
 
-## Sync into a project
+## Project sync (retired)
 
-From the project root:
-
-An installed Claude plugin cannot supply `codex/`. Invoke the installer from a
-persistent checkout: set `DHPK_ROOT=/absolute/path/to/dhpk` and run
-`bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh"`. Do not rely on an
-ephemeral marketplace-cache path.
+The project sync into `.codex/` is retired (ADR-0045). Install and update dhpk
+with the native route:
 
 ```bash
-DHPK_ROOT=/absolute/path/to/dhpk
-bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh"
+codex plugin marketplace add hmj1026/dhpk
+codex plugin add dhpk@dhpk
 ```
 
-By default the script uses a **hybrid projection**: skills and receipt-managed supporting assets are symlinked back to the source, while every `<project>/.codex/agents/*.toml` is a physical file so Codex can load it as a configuration layer. Re-run with `--update` after a plugin version bump; existing receipt-owned agent links are migrated to physical files without rematerializing skill links. The receipt is an ownership boundary: only entries recorded in `.dhpk-installed.json` whose destination still matches its marker can be replaced or removed.
+Then start a new Codex session and run the skill `$dhpk-setup`. An install,
+update or plan of the project sync ends with `RETIRED_ROUTE`. An existing sync
+keeps only these commands:
 
-### Flags
-
-| Flag | Effect |
-|------|--------|
-| `--copy` | Make the entire projection physical. Agent TOMLs are already physical in the default hybrid mode. |
-| `--update` | Re-sync even when the recorded plugin version matches. Use after a manual edit to the plugin or after pulling a new plugin version. |
-| `--migrate` | Upgrade a legacy receipt. Only exact source matches are adopted; user-owned or mismatched destinations are preserved and reported. |
-| `--uninstall` | Remove unchanged receipt-owned entries. Edited or orphaned entries and unrelated project assets are preserved. |
-| `--force` | Skip the project-root heuristic check (`.git/`, `.claude/`, `package.json`, or `composer.json` must exist). |
-| `--help` | Print this summary inline. |
-
-### Idempotency
-
-The ownership record is a schema-v3 receipt.
-
-The script writes `<project>/.codex/.dhpk-installed.json` with schema version 3, plugin version, source fingerprint, mode, and a managed-entry inventory for skills, agents, and supporting assets. Skill entries retain the stable inventory `id`, current public `name`, destination, content fingerprint, source, and mode. Supporting assets remain schema-compatible and are declared in `manifests/distribution-inventory.json`, so generated agent references resolve inside a clean `.codex/` projection without Claude-only plugin-root paths. On `--update` or `--migrate`, receipt-owned unchanged legacy skill destinations are renamed to their public `dhpk-*` names; edited, unowned, third-party, retargeted, malformed, or ambiguous paths are preserved and reported as conflicts. Every mutating run prints deterministic created, updated, migrated, preserved, collision, pruned, and orphaned counts without absolute private paths. A legacy receipt without `managed_entries` fails closed for same-name collisions until `--migrate` is requested.
-
-### `config.toml.example`
-
-The script copies `config.toml.example` next to (not over) any existing `.codex/config.toml`. The example reflects <your-project>'s working Codex setup with project-specific values redacted to placeholders (`<PROJECT_PATH>`, `<PHP_CONTAINER>`, `<MYSQL_CONTAINER>`); edit those before using.
-
-## After a plugin update
-
-1. `claude plugin update dhpk@dhpk`
-2. From each project that uses Codex: `bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh" --update`
-
-The script detects the version delta from `.dhpk-installed.json` and re-syncs everything.
+```bash
+dhpk-install codex-sync status --project-root <dir>
+dhpk-install codex-sync uninstall --project-root <dir>
+dhpk-install --recover --project-root <dir>
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
+bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
+```
 
 ## Invoke a skill
 

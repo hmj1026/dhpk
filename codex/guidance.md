@@ -1,6 +1,6 @@
 # Codex Guidance
 
-Codex installation and surface details live in [docs/platform-installation.md](../docs/platform-installation.md) and `scripts/hooks/install-codex-skills.sh --help`. Role ownership and mappings live in `codex/agent-projection-manifest.json`, `codex/agent-role-map.json`, and `scripts/gen-codex-agents.js` (validated by `npm run validate:agents`).
+Codex installation and surface details live in [docs/platform-installation.md](../docs/platform-installation.md). The project sync is retired (ADR-0045); `scripts/hooks/install-codex-skills.sh --help` lists its uninstall and recovery commands. Role ownership and mappings live in `codex/agent-projection-manifest.json`, `codex/agent-role-map.json`, and `scripts/gen-codex-agents.js` (validated by `npm run validate:agents`).
 
 ## Runtime evidence boundary
 
