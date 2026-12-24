@@ -178,7 +178,7 @@ test('AGY uninstall names only a removal that works for the installed state', ()
 });
 
 const INSTALLER_CLI = path.join(ROOT, 'scripts', 'ci', 'install-agy-plugin.js');
-const RETIRED_ADVICE = /install-agy-plugin\.js'? (plan|install|update|migrate)|\b(migrat|retire the|back up|AGY update|AGY install\b)/i;
+const RETIRED_ADVICE = /install-agy-plugin\.js'? (plan|install|update|migrate)|\b(migrat|retire the|AGY update|AGY install\b)/i;
 
 // `install-agy-plugin.js status` keeps its classification and exit code, and
 // names the removal and the native route only.
@@ -206,8 +206,64 @@ test('the AGY installer status offers no retired action', () => {
     const commands = commandsOf(report.remediation);
     assertNoRetiredAction(commands, state);
     assert.strictEqual(commands.filter((command) => INSTALLER.test(command)).length, removals[state], state);
-    assert.strictEqual(commands.includes(NATIVE_AGY), state !== 'native', state);
+    assert.strictEqual(commands.includes(NATIVE_AGY), !['native', 'modified'].includes(state), state);
     if (state === 'native') assert.match(report.next_action, /native dhpk package is installed/);
+    for (const command of commands) assert.strictEqual(runPrinted(env, command).status, 0, `${state} ${command}`);
+  }
+});
+
+// `agy plugin install` replaces the directory at the canonical path without a
+// question, so no entry may print it while that directory holds other files.
+test('no entry prints the native AGY install over files that the installer does not own', () => {
+  const modify = (env, relative) => fs.appendFileSync(path.join(ownedInstall(env, relative), 'rules', 'sample.md'), 'changed\n');
+  const states = {
+    modified: (env) => modify(env),
+    'modified legacy': (env) => modify(env, LEGACY),
+    unbound: (env) => writeFile(path.join(env.home, CANONICAL, 'note.md'), 'x\n'),
+    foreign: (env) => writeFile(path.join(env.home, CANONICAL, '.git', 'HEAD'), 'x\n'),
+    'invalid receipt': (env) => writeFile(path.join(env.home, CANONICAL, 'provenance.json'), '{'),
+    'owned with a user file': (env) => writeFile(path.join(ownedInstall(env), 'rules', 'note.md'), 'mine\n'),
+  };
+  for (const [state, prepare] of Object.entries(states)) {
+    const env = setup('retired-agy-overwrite');
+    prepare(env);
+    const before = snapshotTree(env.home);
+    const installer = (action) => JSON.parse(spawnSync(process.execPath, [INSTALLER_CLI, action, '--source', agyPackage(), '--json'], {
+      encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: env.home, DHPK_NO_INSTALL_HISTORY: '1' },
+    }).stdout);
+    const reports = {
+      'installer status': installer('status'),
+      'installer update': installer('update'),
+      'dhpk-install status': statusOf(env, 'agy-plugin'),
+      'dhpk-install update': runLifecycle(env, ['agy-plugin', 'update']),
+      'update --all': rowOf(updateAllWith(env, ['--dry-run']), 'agy-plugin'),
+    };
+    // A BLOCKED row of `update --all` has no remediation of its own.
+    for (const [entry, { remediation = [] }] of Object.entries(reports)) {
+      const label = `${state}: ${entry}`;
+      for (const command of commandsOf(remediation)) assert.doesNotMatch(command, /agy plugin/, label);
+      assert.ok(entry === 'update --all' || remediation.length > 0, label);
+    }
+    for (const entry of ['installer status', 'installer update', 'dhpk-install update']) {
+      assert.match(JSON.stringify(reports[entry].remediation), /[Bb]ack up/, `${state}: ${entry}`);
+    }
+    assert.strictEqual(snapshotTree(env.home), before, state);
+  }
+});
+
+test('a refused AGY update names the steps for the installed state', () => {
+  const states = {
+    absent: [() => {}, [/^agy plugin install /]],
+    owned: [(env) => ownedInstall(env), [INSTALLER, /^agy plugin install /]],
+    native: [(env) => nativeInstall(env), [/^agy plugin uninstall dhpk && agy plugin install /]],
+    both: [(env) => [nativeInstall(env), ownedInstall(env, LEGACY)], [INSTALLER, /^agy plugin uninstall dhpk && /]],
+  };
+  for (const [state, [prepare, expected]] of Object.entries(states)) {
+    const env = setup('retired-agy-refusal');
+    prepare(env);
+    const commands = commandsOf(runLifecycle(env, ['agy-plugin', 'update']).remediation);
+    assert.strictEqual(commands.length, expected.length, `${state} ${commands.join()}`);
+    expected.forEach((pattern, index) => assert.match(commands[index], pattern, state));
     for (const command of commands) assert.strictEqual(runPrinted(env, command).status, 0, `${state} ${command}`);
   }
 });

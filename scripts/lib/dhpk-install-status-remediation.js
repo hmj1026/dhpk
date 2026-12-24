@@ -19,9 +19,9 @@
 
 const planBoundary = require('./plan-boundary-envelope');
 const {
-  RETIRED_PACKAGES, nativeUpdateRemediation, nativeRemediation, packageRemediation,
+  RETIRED_PACKAGES, nativeUpdateRemediation, packageRemediation,
 } = require('./retired-install-routes');
-const { ownedAgyRemovals } = require('./agy-plugin-install');
+const { ownedAgyRemovals, agyNativeSteps } = require('./agy-plugin-install');
 const { projectSyncCommand, skillOmissionNote } = require('./project-sync-command');
 const { CODEX_PLUGIN_LIST_COMMAND } = require('./host-observation');
 
@@ -120,7 +120,7 @@ function inspectFile(section) {
 
 // A retired AGY install or retired Cursor packages (ADR-0045).
 function retiredInstall(diag, ctx) {
-  if (ctx.surfaceName === 'agy-plugin') return [...ownedAgyRemovals(diag.affectedPaths || []), ...nativeRemediation('agy-plugin')];
+  if (ctx.surfaceName === 'agy-plugin') return agyNativeSteps(diag.affectedPaths || []);
   return packageRemediation(diag.affectedPaths, ctx.env);
 }
 

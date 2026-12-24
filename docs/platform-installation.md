@@ -335,7 +335,9 @@ and is not part of this route. A `cursor-agent` binary of another product is
 
 ### AGY native install
 
-This is the **Supported native route** for AGY:
+This is the **Supported native route** for AGY. `agy plugin install` replaces an
+existing `~/.gemini/config/plugins/dhpk/` without a question. Uninstall a retired
+install first, and back up and move away a directory that holds your own files:
 
 ```bash
 agy plugin install dist/plugin
@@ -874,7 +876,8 @@ Agent, Cursor and AGY packages are built on demand.
 `dist/on-demand/<name>/` directory, validates it, and writes
 `dist/on-demand/<name>-<version>.tar.gz` next to it. The release workflow runs
 the same command for the three surfaces and attaches the archives to the GitHub
-Release, so consumers can download them instead of building:
+Release. The local installs of these packages are retired (ADR-0045), so the
+archives are for maintainer checks during the retirement window:
 
 ```bash
 bin/dhpk distribution build agent-plugin --json
@@ -884,8 +887,7 @@ bin/dhpk distribution agy-plugin validate --json
 ```
 
 `build` requires a clean source checkout, like `generate`, and is accepted only
-for `agent-plugin`, `cursor-plugin` and `agy-plugin`. Extract a downloaded
-archive into one directory so that `dhpk-cursor` sits beside `dhpk-agent`.
+for `agent-plugin`, `cursor-plugin` and `agy-plugin`.
 
 For dirty-source inspection, `preview` snapshots the tracked `HEAD` plus
 nonignored worktree changes into a disposable external output. It records

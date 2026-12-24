@@ -311,7 +311,9 @@ cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 僅更新時
 
 ### AGY native install
 
-這是 AGY 的支援的原生途徑：
+這是 AGY 的支援的原生途徑。`agy plugin install` 會直接取代既有的
+`~/.gemini/config/plugins/dhpk/`，不會詢問。請先移除已淘汰的安裝；若目錄內有自己的
+檔案，請先備份並移走：
 
 ```bash
 agy plugin install dist/plugin
@@ -747,7 +749,8 @@ Directory submission 在 checkout 外建置。Agent、Cursor 與 AGY package 改
 `bin/dhpk distribution build <surface>` 會把 package 產生到被 gitignore 的
 `dist/on-demand/<name>/`、驗證，並在旁邊寫出
 `dist/on-demand/<name>-<version>.tar.gz`。release workflow 對這三個 surface 執行
-同一指令並把 archive 附在 GitHub Release，consumer 可直接下載而不必自行建置：
+同一指令並把 archive 附在 GitHub Release。這些 package 的本機安裝已淘汰（ADR-0045），
+archive 只供維護者在淘汰期間檢查：
 
 ```bash
 bin/dhpk distribution build agent-plugin --json
@@ -757,8 +760,7 @@ bin/dhpk distribution agy-plugin validate --json
 ```
 
 `build` 與 `generate` 一樣需要乾淨的 source checkout，且只接受 `agent-plugin`、
-`cursor-plugin` 與 `agy-plugin`。解開下載的 archive 時，請讓 `dhpk-cursor` 與
-`dhpk-agent` 位於同一個目錄。
+`cursor-plugin` 與 `agy-plugin`。
 
 要檢查尚未提交的來源，可用 `preview` 將 `HEAD` 加上未忽略的工作目錄變更
 寫入 checkout 外的暫存輸出。Receipt 會記錄

@@ -21,10 +21,12 @@ const {
   rollbackAgyPlugin,
   uninstallAgyPlugin,
   readNativeAgyPackage,
+  installedAgyRoots,
   agyRemovalRemediation,
+  agyNativeSteps,
 } = require('../lib/agy-plugin-install');
 const planBoundary = require('../lib/plan-boundary-envelope');
-const { retiredAgyInstaller, nativeRemediation } = require('../lib/retired-install-routes');
+const { retiredAgyInstaller } = require('../lib/retired-install-routes');
 const { appendInstallHistory, readPackageSourceVersion } = require('../lib/install-history');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -101,7 +103,7 @@ function statusGuidance(report) {
   const remediation = roots.length && roots.every((root) => readNativeAgyPackage(root))
     ? [planBoundary.remediation('manual-inspection',
       `The native dhpk package is installed at ${roots.join(', ')}; this installer does not manage it.`)]
-    : [...agyRemovalRemediation(roots), ...nativeRemediation('agy-plugin')];
+    : [...(roots.length ? [] : agyRemovalRemediation(roots)), ...agyNativeSteps(roots)];
   const next = remediation.map((entry) => (entry.command ? `${entry.summary} ${entry.command}` : entry.summary));
   return { remediation, next_action: next.join(' ') };
 }
@@ -135,9 +137,10 @@ function readAgyVersionSummary(targetRoot) {
   }
 }
 
-// The refusal of a retired action. It reads neither the source nor the target.
+// The refusal of a retired action. It never reads the source; it reads the
+// installed roots only to name steps that lose no file.
 function reportRetired({ action, target, json }, refusal) {
-  const remediation = nativeRemediation('agy-plugin');
+  const remediation = agyNativeSteps(installedAgyRoots());
   const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
   if (json) {
     console.log(JSON.stringify({

@@ -17,7 +17,7 @@ const { withProjectCopy } = require('./project-sync-copy');
 const { projectSyncCommand, shellWord } = require('./project-sync-command');
 const { KEPT_ACTIONS, retiredRoute, retirementRemediation } = require('./retired-install-routes');
 const planBoundary = require('./plan-boundary-envelope');
-const { installedAgyRoots, agyRemovalRemediation } = require('./agy-plugin-install');
+const { installedAgyRoots, agyRemovalRemediation, agyNativeSteps } = require('./agy-plugin-install');
 const { retiredProjectSync } = require('./install-adapters/project-sync');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
@@ -653,7 +653,9 @@ function retiredPackageSurface(request, env) {
   if (PROJECT_SYNC_HOSTS[request.surface] || !['plan', 'verify', 'install', 'update'].includes(request.action)) return null;
   const refusal = retiredRoute(request.surface, request.action);
   if (!refusal) return null;
-  const remediation = retirementRemediation(request.surface, { env });
+  const remediation = request.surface === 'agy-plugin'
+    ? agyNativeSteps(installedAgyRoots(env.HOME || os.homedir()))
+    : retirementRemediation(request.surface, { env });
   const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
   return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };
 }
