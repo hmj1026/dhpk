@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { validateTestPatterns, countTestPatterns } = require('../scripts/ci/validate-test-patterns');
+const { validateTestPatterns } = require('../scripts/ci/validate-test-patterns');
 
 // Every fixture line is built from joined parts so this file has no hit of its own.
 const ASSERT = ['as', 'sert'].join('');
@@ -50,12 +50,14 @@ function withRoot(files, allowlist, body) {
   }
 }
 
+// Without an allowlist, each error states the count of one kind in one file.
+const found = (root) => validateTestPatterns(root).map((error) => error.split(',')[0]);
+
 test('each kind is detected once and counted per file', () => {
   const content = [WAIT_ATOMICS, BOUND_ELAPSED, READ_LIVE].join('\n');
   withRoot({ 'a.test.js': content }, undefined, (root) => {
-    const { counts, problems } = countTestPatterns(root);
-    assert.deepStrictEqual(problems, []);
-    assert.deepStrictEqual(counts, { 'a.test.js': { 'fixed-wait': 1, 'wall-clock-bound': 1, 'live-markdown-read': 1 } });
+    assert.deepStrictEqual(found(root), ['fixed-wait', 'wall-clock-bound', 'live-markdown-read']
+      .map((kind) => `new ${kind} in a.test.js: 1 found`));
   });
 });
 
@@ -72,13 +74,13 @@ test('every fixed-wait form counts, and a line matching two forms counts once', 
     `${WAIT_ATOMICS}; ${WAIT_TIMER}`,
   ].join('\n');
   withRoot({ 'a.test.js': content }, undefined, (root) => {
-    assert.deepStrictEqual(countTestPatterns(root).counts, { 'a.test.js': { 'fixed-wait': 9 } });
+    assert.deepStrictEqual(found(root), ['new fixed-wait in a.test.js: 9 found']);
   });
 });
 
 test('both wall-clock clock forms count', () => {
   withRoot({ 'a.test.js': [BOUND_CLOCK, BOUND_ELAPSED].join('\n') }, undefined, (root) => {
-    assert.deepStrictEqual(countTestPatterns(root).counts, { 'a.test.js': { 'wall-clock-bound': 2 } });
+    assert.deepStrictEqual(found(root), ['new wall-clock-bound in a.test.js: 2 found']);
   });
 });
 
@@ -95,7 +97,7 @@ test('near-miss lines do not count', () => {
     'elapsed < 5',
   ].join('\n');
   withRoot({ 'a.test.js': content }, undefined, (root) => {
-    assert.deepStrictEqual(countTestPatterns(root).counts, {});
+    assert.deepStrictEqual(found(root), []);
   });
 });
 

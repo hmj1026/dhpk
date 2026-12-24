@@ -13,7 +13,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { writeVersionManifests } = require('./_lib/release-manifest-fixtures');
-const { STACKS_SHARED_HOOK_LIBS, compileStacksPackage, check: checkClaudePackage } = require('../scripts/ci/gen-claude-marketplace-package');
+const { stacksSharedHookLibraries, compileStacksPackage, check: checkClaudePackage } = require('../scripts/ci/gen-claude-marketplace-package');
 const { check: checkPortableCore } = require('../scripts/build/build');
 
 const ROOT = path.join(__dirname, '..');
@@ -40,7 +40,7 @@ function seedPackageSources(root) {
     'distribution/stacks-plugin/README.md', 'distribution/stacks-plugin/hooks/hooks.json',
     'distribution/stacks-plugin/scripts/hooks/stacks-pre-bash-dispatch.sh',
     'distribution/stacks-plugin/scripts/hooks/stacks-session-start.sh',
-    ...STACKS_SHARED_HOOK_LIBS.map((library) => `scripts/hooks/_lib/${library}`),
+    ...stacksSharedHookLibraries(ROOT).map((library) => `scripts/hooks/_lib/${library}`),
   ]) copy(relative);
 }
 

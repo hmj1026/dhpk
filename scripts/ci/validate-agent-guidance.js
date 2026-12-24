@@ -710,12 +710,6 @@ function repoChecks(root, options, cache) {
   });
 }
 
-function validateRepo(root = ROOT, options = {}) {
-  const cache = readCache();
-  const finish = repoChecks(root, options, cache);
-  return finish(checkHelpClaims(root, cache));
-}
-
 async function validateRepoAsync(root = ROOT, options = {}) {
   const cache = readCache();
   const finish = repoChecks(root, options, cache);
@@ -770,7 +764,6 @@ module.exports = {
   checkHelpClaims,
   validateCommitMessage,
   checkCommitRange,
-  validateRepo,
   collectAnchors,
   githubSlug,
 };

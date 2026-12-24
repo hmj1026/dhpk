@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('../_lib/tinytest');
 const {
-  loadDiscoveryBudgets,
+  loadDiscoveryBudgetManifest,
   inspectDiscoveryContext,
   inspectAggregateDiscoveryContext,
   renderBudgetReport,
@@ -16,7 +16,7 @@ const { evaluateAggregateDiscoveryBudget } = require('../../scripts/lib/discover
 const ROOT = path.join(__dirname, '..', '..');
 
 test('discovery budgets are declared by lifecycle and host surface', () => {
-  const budgets = loadDiscoveryBudgets(ROOT);
+  const { budgets } = loadDiscoveryBudgetManifest(ROOT);
   for (const lifecycle of ['promoted', 'optional', 'experimental', 'deprecated']) {
     for (const surface of ['claude-core', 'claude-module', 'codex-sync', 'codex-native']) {
       assert.ok(budgets[lifecycle][surface].words > 0, `${lifecycle}/${surface} words`);

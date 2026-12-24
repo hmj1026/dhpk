@@ -137,11 +137,6 @@ function scan(root) {
   return { counts, problems, files: new Set(listed.files) };
 }
 
-function countTestPatterns(root = ROOT) {
-  const { counts, problems } = scan(root);
-  return { counts, problems };
-}
-
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -257,4 +252,4 @@ if (require.main === module) {
   process.exitCode = errors.length === 0 ? 0 : 1;
 }
 
-module.exports = { validateTestPatterns, countTestPatterns };
+module.exports = { validateTestPatterns };

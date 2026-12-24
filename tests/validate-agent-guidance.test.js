@@ -17,7 +17,6 @@ const {
   checkSectionPointers,
   checkHelpClaims,
   validateCommitMessage,
-  validateRepo,
   validateRepoAsync,
 } =require('../scripts/ci/validate-agent-guidance');
 
@@ -38,8 +37,8 @@ function makeTempRepo(files = {}, symlinks = []) {
   return dir;
 }
 
-test('the real repository satisfies validate-agent-guidance', () => {
-  const result = validateRepo(ROOT);
+test('the real repository satisfies validate-agent-guidance', async () => {
+  const result = await validateRepoAsync(ROOT);
   assert.deepStrictEqual(result.errors, [], result.errors.join('\n'));
   assert.ok(result.checkedDocs > 0, 'must check at least one guidance doc');
 });
@@ -338,7 +337,7 @@ test('doc claiming --help for a script whose --help exits non-zero fails; a work
   }
 });
 
-test('validateRepo includes the tier, numbered-reference, and help-claim checks', () => {
+test('validateRepoAsync includes the tier, numbered-reference, and help-claim checks', async () => {
   const tmp = makeTempRepo({
     'AGENTS.md': '# Root\n',
     'rules/model-economics.md': TIER_TABLE,
@@ -348,7 +347,7 @@ test('validateRepo includes the tier, numbered-reference, and help-claim checks'
     'skills/c/SKILL.md': 'model-economics rule 3\n',
   }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']]);
   try {
-    const { errors } = validateRepo(tmp);
+    const { errors } = await validateRepoAsync(tmp);
     assert.ok(errors.some((error) => /code-reviewer/.test(error)), errors.join('\n'));
     assert.ok(errors.some((error) => /model-economics rule 3/.test(error)), errors.join('\n'));
   } finally {
@@ -356,17 +355,15 @@ test('validateRepo includes the tier, numbered-reference, and help-claim checks'
   }
 });
 
-test('validateRepo and validateRepoAsync include section-pointer errors', async () => {
+test('validateRepoAsync includes section-pointer errors', async () => {
   const tmp = makeTempRepo({
     'AGENTS.md': '# Root\n',
     'rules/section.md': '# Existing heading\n',
     'skills/c/guide.md': '`../../rules/section.md` §Missing heading\n',
   }, [['CLAUDE.md', 'AGENTS.md'], ['codex/AGENTS.md', '../AGENTS.md'], ['cursor/AGENTS.md', '../AGENTS.md']]);
   try {
-    const { errors } = validateRepo(tmp);
+    const { errors } = await validateRepoAsync(tmp);
     assert.ok(errors.some((error) => /section pointer '§Missing heading'/.test(error)), errors.join('\n'));
-    const asyncErrors = (await validateRepoAsync(tmp)).errors;
-    assert.ok(asyncErrors.some((error) => /section pointer '§Missing heading'/.test(error)), asyncErrors.join('\n'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -391,7 +388,7 @@ test('repo caches reads per validation and bounds concurrent probes in claim ord
       if (name === dir) lists++;
       return readdirSync(name, ...args);
     };
-    validateRepo(tmp);
+    await validateRepoAsync(tmp);
     assert.deepStrictEqual([reads, lists], [1, 1]);
     fs.writeFileSync(file, 'sample rule 1');
     assert.ok((await validateRepoAsync(tmp)).errors.some((e) => e.includes('numbered rule')));
