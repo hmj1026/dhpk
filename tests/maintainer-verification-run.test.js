@@ -58,12 +58,12 @@ function commandArgs(fixture, { delay = 120, exitCode = 0, capture = '', extra =
 
 function runStart(fixture, {
   task = 'task-a', attempt = 'attempt-a', key = 'phpunit-fast', args = commandArgs(fixture),
-  retry = false, env = {}, expectSuccess = true,
+  retry = false, env = {}, expectSuccess = true, nodeArgs = [],
 } = {}) {
   const cliArgs = [CLI, 'start', '--root', fixture.repo, '--task', task, '--attempt', attempt, '--key', key];
   if (retry) cliArgs.push('--retry');
   cliArgs.push('--', ...args);
-  const result = spawnSync(process.execPath, cliArgs, {
+  const result = spawnSync(process.execPath, [...nodeArgs, ...cliArgs], {
     cwd: ROOT,
     encoding: 'utf8',
     timeout: 5000,
@@ -145,7 +145,7 @@ function runStartAsync(fixture, options = {}) {
     '--attempt', options.attempt || 'attempt-a', '--key', options.key || 'phpunit-fast'];
   cliArgs.push('--', ...(options.args || commandArgs(fixture)));
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, cliArgs, {
+    const child = spawn(process.execPath, [...(options.nodeArgs || []), ...cliArgs], {
       cwd: ROOT, env: { ...process.env, ...(options.env || {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -206,6 +206,57 @@ childTest('simultaneous starts for one claim launch one child and return the sam
     assert.strictEqual(results[0].response.recordPath, results[1].response.recordPath);
     await waitForStatus(fixture, results[0].response.recordPath, 'passed');
     assert.strictEqual(counterRuns(fixture), 1);
+  } finally { cleanup(fixture); }
+});
+
+childTest('a second start waits for a delayed first record instead of reporting unknown', async () => {
+  const fixture = makeFixture();
+  try {
+    // The preload lives outside the repository: an untracked file there would change the snapshot.
+    const preload = path.join(fixture.tmp, 'slow-record.js');
+    fs.writeFileSync(preload, `
+'use strict';
+const fs = require('node:fs');
+const rename = fs.renameSync;
+let blocked = false;
+fs.renameSync = (from, to) => {
+  if (!blocked && String(to).endsWith('record.json')) {
+    blocked = true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+  }
+  return rename(from, to);
+};
+`);
+    const options = { args: commandArgs(fixture, { delay: 20 }), nodeArgs: ['-r', preload] };
+    const results = await Promise.all([runStartAsync(fixture, options), runStartAsync(fixture, options)]);
+    assert.deepStrictEqual(results.map((item) => item.code), [0, 0]);
+    assert.strictEqual(results[0].response.recordPath, results[1].response.recordPath);
+    await waitForStatus(fixture, results[0].response.recordPath, 'passed');
+    assert.strictEqual(counterRuns(fixture), 1);
+  } finally { cleanup(fixture); }
+});
+
+childTest('a claim that never gets a record stays unknown and does not launch the command', () => {
+  const fixture = makeFixture();
+  try {
+    const args = commandArgs(fixture, { delay: 20 });
+    const first = runStart(fixture, { args });
+    fs.rmSync(first.response.recordPath);
+    fs.rmSync(fixture.counter);
+    // Each clock read moves 4 s ahead, so the deadline passes without a real wait.
+    const preload = path.join(fixture.tmp, 'fast-clock.js');
+    fs.writeFileSync(preload, `
+'use strict';
+const now = performance.now.bind(performance);
+let skew = 0;
+performance.now = () => now() + (skew += 4000);
+`);
+    const orphaned = runStart(fixture, { args, expectSuccess: false, nodeArgs: ['-r', preload] });
+    assert.strictEqual(orphaned.status, 2, orphaned.stderr || String(orphaned.error));
+    assert.strictEqual(orphaned.response.status, 'unknown');
+    assert.strictEqual(orphaned.response.recordPath, first.response.recordPath);
+    assert.strictEqual(counterRuns(fixture), 0);
+    assert.strictEqual(fs.existsSync(first.response.recordPath), false);
   } finally { cleanup(fixture); }
 });
 
