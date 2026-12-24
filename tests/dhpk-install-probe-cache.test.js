@@ -52,7 +52,7 @@ function assertOneCachedTimeout(prepare = () => {}) {
       return { log, report: updateAll(env) };
     },
     killed: ({ report }) => Boolean(timeoutDiagnostic(report)),
-    reached: ({ log }) => fs.existsSync(log) && queryCount(log, PLUGIN_LIST_QUERY) === 1,
+    reached: ({ log }) => fs.existsSync(log) && queryCount(log, PLUGIN_LIST_QUERY) >= 1,
   });
   const diagnostic = timeoutDiagnostic(report);
 
@@ -67,7 +67,9 @@ test('update --all reports one cached timeout with the existing diagnostic', () 
 test('the cached timeout case passes when the Codex stub starts 0.3 s late', () => {
   assertOneCachedTimeout((stub) => {
     const script = fs.readFileSync(stub, 'utf8');
-    fs.writeFileSync(stub, script.replace('#!/bin/sh\n', '#!/bin/sh\n/bin/sleep 0.3\n'));
+    const late = script.replace('#!/bin/sh\n', '#!/bin/sh\n/bin/sleep 0.3\n');
+    assert.notStrictEqual(late, script, 'the stub no longer starts with the line that the late start follows');
+    fs.writeFileSync(stub, late);
   });
 });
 

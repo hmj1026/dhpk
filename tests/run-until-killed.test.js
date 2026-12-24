@@ -45,6 +45,34 @@ test('a child that was not killed fails at once and names ANSWER_LIMIT_MS', () =
   assert.strictEqual(runs, 1);
 });
 
+// The message of the failure of a case whose every attempt returns `result`.
+function failureOf(result, killed) {
+  try {
+    runUntilKilled({ limitMs: 8000, run: () => result, killed: () => killed, reached: () => false });
+  } catch (error) {
+    return error.message;
+  }
+  return assert.fail('the case did not fail');
+}
+
+test('both failures show the status, signal and end of the output of the child', () => {
+  const child = { status: 7, signal: 'SIGKILL', stdout: `${'x'.repeat(5000)}last-out`, stderr: Buffer.from('last-err') };
+  for (const killed of [false, true]) {
+    const message = failureOf(child, killed);
+    for (const part of ['status=7', 'signal=SIGKILL', 'last-out', 'last-err']) assert.ok(message.includes(part), message);
+    assert.ok(message.length < 2000, String(message.length));
+  }
+});
+
+test('both failures show a shortened JSON of a result of another shape', () => {
+  for (const killed of [false, true]) {
+    const message = failureOf({ report: 'first-part', rest: 'x'.repeat(5000) }, killed);
+    assert.ok(message.includes('first-part'), message);
+    assert.ok(message.length < 2000, String(message.length));
+    assert.ok(failureOf(undefined, killed).includes('undefined'));
+  }
+});
+
 test('a missing reached is a TypeError before the child runs', () => {
   let runs = 0;
   assert.throws(() => runUntilKilled({
