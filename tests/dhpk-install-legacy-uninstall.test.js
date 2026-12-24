@@ -319,6 +319,58 @@ for (const surface of ['codex-sync', 'cursor']) {
   });
 }
 
+const hostReceipt = (env, surface) => path.join(hostDir(env, surface), '.dhpk-installed.json');
+const receiptDamages = {
+  'directory deleted': (env, surface) => removeTree(hostDir(env, surface)),
+  'receipt deleted': (env, surface) => fs.rmSync(hostReceipt(env, surface)),
+};
+
+for (const surface of ['codex-sync', 'cursor']) {
+  const other = otherOf(surface);
+  for (const [label, damage] of Object.entries(receiptDamages)) {
+    test(`${surface} refuses a shared receipt of a newer dhpk with its ${label}`, () => {
+      const { env } = damaged(templates.copy[hostOf(surface)]);
+      oldReceipt(ledgerOf(env), 'tree-merkle-v9');
+      damage(env, surface);
+      assertRefused(env, surface, 'INVALID_RECEIPT');
+    });
+  }
+
+  for (const [label, damage] of Object.entries({
+    'no Host receipt': receiptDamages['directory deleted'],
+    'an old Host receipt': (env) => oldReceipt(hostReceipt(env, surface), undefined),
+  })) {
+    test(`${surface} with ${label} names the current ${other} receipt instead of its uninstall`, () => {
+      const { env } = damaged(templates.copy.both);
+      oldReceipt(ledgerOf(env), undefined);
+      damage(env, surface);
+      const original = fs.readFileSync(ledgerOf(env), 'utf8');
+      const stdout = uninstall(env, surface).installer.stdout.join('\n');
+      assert.ok(!stdout.includes(`dhpk-install ${other} uninstall`), stdout);
+      assert.ok(stdout.includes(`.${hostOf(other)}/.dhpk-installed.json`), stdout);
+      assert.strictEqual(fs.readFileSync(ledgerOf(env), 'utf8'), original);
+    });
+  }
+
+  test(`${surface} releases an old shared receipt when only its Host receipt was deleted`, () => {
+    const state = damaged(templates.copy[hostOf(surface)]);
+    const { env } = state;
+    oldReceipt(ledgerOf(env), undefined);
+    fs.rmSync(hostReceipt(env, surface));
+    const original = fs.readFileSync(ledgerOf(env), 'utf8');
+    const files = sharedSkillFiles(env);
+    const own = () => fs.readdirSync(hostDir(env, surface))
+      .filter((name) => !name.startsWith('.dhpk'))
+      .map((name) => snapshotTree(path.join(hostDir(env, surface), name)));
+    const hostFiles = own();
+    uninstall(env, surface);
+    assert.deepStrictEqual(archivedLedgers(env, surface), [original]);
+    assert.strictEqual(sharedSkillFiles(env), files);
+    assert.deepStrictEqual(own(), hostFiles);
+    assertRemoved(state, surface);
+  });
+}
+
 function assertRefused(env, surface, reasonCode) {
   const tree = snapshotTree(env.project);
   const result = runLifecycle(env, [surface, 'uninstall', '--yes']);

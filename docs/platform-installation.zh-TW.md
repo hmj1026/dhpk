@@ -1115,8 +1115,10 @@ project sync 已退役（ADR-0045），dhpk 不再改寫這些檔案。處理方
 已啟用的 plugin 提供的 identity 缺少 `.claude/skills/<name>` 連結是預期行為，見
 [Claude plugin 與 project binding](#claude-plugin-與-project-binding)。
 
+Host 目錄（`.codex/` 或 `.cursor/`）被刪除時不需要修復：直接解除安裝即可。
+
 當 `.agents/skills/` 下原本受管理的 skill 目錄被換成 symlink，或 receipt-owned
-檔案遺失，且你要讓解除安裝移除整個安裝時，依此程序處理。只移除 symlink 不會恢復
+檔案遺失或被編輯，且你要讓解除安裝移除整個安裝時，依此程序處理。只移除 symlink 不會恢復
 receipt 完整性。英文版的 [復原程序](platform-installation.md#recover-receipt-owned-shared-skills)
 包含列出預期 SHA-256 的唯讀指令。
 
@@ -1137,11 +1139,13 @@ receipt 完整性。英文版的 [復原程序](platform-installation.md#recover
 4. 任一檔案遺失、不安全或 hash 不符時停止，保留 receipt 與 consumer 內容，取得
    符合的備份或維護者協助。
 5. 全部備份檔案符合後，將衝突 symlink 本身移到另一個保存位置，勿跟隨 target。
-   已移除 symlink 時保持 destination 不存在。確認 project 下所有父目錄均為實體，
+   已移除 symlink 時保持 destination 不存在。若受影響的 skill 是內含已編輯檔案的目錄，
+   先將整個目錄移到另一個保存位置。確認 project 下所有父目錄均為實體，
    destination 不存在（包括 dangling link），再將驗證過的 skill 還原至原位置為
    實體目錄與檔案，只還原 receipt 列出的檔案；備份內其他 foreign files 保留在外部。
    重新比對還原檔案的 hash 與 receipt 未變的 hash，保留備份、無關檔案及其他 Host bindings。
-6. 執行 `dhpk-install status --all --project-root <dir>`，再執行它印出的解除安裝指令，
+6. 對每個已安裝的 project sync 執行
+   `dhpk-install <codex-sync|cursor> uninstall --project-root <dir>`，
    最後執行 native 步驟。若回報其他受影響路徑，對該路徑重複比對；receipt 驗證失敗時
    保留診斷。勿刪除 receipt entries 或用 `--force` 繞過 ownership／fingerprint 驗證。
 

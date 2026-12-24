@@ -435,24 +435,31 @@ function createInstallerReconciliation({
   }
 
   // Archive the ledger with the last host receipt; every shared file stays.
-  // Returns the surface that still uses the ledger, or null when it is archived.
+  // Returns the surface that still uses the ledger (empty when it is archived)
+  // and its receipt when the uninstall of that surface cannot release it.
   function releaseUnmarkedLedger(ledger) {
     const bindings = ledger.hostBindings || ledger.bindings;
     const other = sharedProjectionHost() === 'cursor' ? 'codex' : 'cursor';
-    if (isDict(bindings) && Object.hasOwn(bindings, other)
-      && lexists(path.join(PROJECT_ROOT, `.${other}`, path.basename(MANIFEST)))) {
-      return other === 'codex' ? 'codex-sync' : 'cursor';
+    const receipt = `.${other}/${path.basename(MANIFEST)}`;
+    if (isDict(bindings) && Object.hasOwn(bindings, other) && lexists(path.join(PROJECT_ROOT, receipt))) {
+      const { valid, data } = readBoundedJson(path.join(PROJECT_ROOT, receipt));
+      const releasable = valid && isDict(data) && Object.keys(data).length > 0 && nativeReceiptFingerprintIssue(data);
+      return { nextSurface: other === 'codex' ? 'codex-sync' : 'cursor', blocking: releasable ? null : receipt };
     }
     journalCore.recordRename(session.TX, path.join(PROJECT_ROOT, SHARED_LEDGER), path.join(backupRunDirectory(), 'shared-receipt.json'));
     backupRecords.push({
       path: `${DEST_REL}/${BACKUP_DIR}/${session.BACKUP_RUN}/shared-receipt.json`, original: SHARED_LEDGER, reason: 'uninstall-receipt',
     });
-    return null;
+    return {};
   }
 
   // Says what happened to an old shared receipt; null when there was none.
   function printLedgerRelease(release) {
     if (!release) return;
+    if (release.blocking) {
+      print(`[install-codex-skills] ${SHARED_LEDGER} is still used by ${release.nextSurface}; ${release.blocking} is not an old receipt, so ${release.nextSurface} uninstall cannot release it`);
+      return;
+    }
     if (release.nextSurface) {
       print(`[install-codex-skills] ${SHARED_LEDGER} is still used by ${release.nextSurface}; next run: dhpk-install ${release.nextSurface} uninstall --project-root ${planBoundary.shellWord(PROJECT_ROOT)}`);
       return;
@@ -462,10 +469,13 @@ function createInstallerReconciliation({
     print(`[install-codex-skills] ${SHARED_LEDGER} archived to ${DEST_REL}/${BACKUP_DIR}/${session.BACKUP_RUN}/shared-receipt.json; move ${dirsText} outside the project before reinstalling (or restore shared-receipt.json to upgrade through 0.69.x)`);
   }
 
-  // Without a Host receipt, an old shared receipt is released here.
+  // Without a Host receipt, a shared receipt from before 0.69 is released here.
+  // One with an unsupported algorithm may be from a newer dhpk and is refused.
   function uninstallSharedState() {
     const ledger = lexists(MANIFEST) ? null : readUnmarkedLedger();
-    if (ledger) return guarded(() => ({ nextSurface: releaseUnmarkedLedger(ledger) }), 'uninstall failed');
+    if (ledger && nativeReceiptFingerprintIssue(ledger) === 'MISSING_FINGERPRINT_ALGORITHM') {
+      return guarded(() => releaseUnmarkedLedger(ledger), 'uninstall failed');
+    }
     if (sharedProjectionHost()) uninstallSharedProjection();
     return null;
   }
@@ -492,7 +502,7 @@ function createInstallerReconciliation({
       }
       beginTransaction();
       const ledger = readUnmarkedLedger();
-      if (ledger) release = { nextSurface: releaseUnmarkedLedger(ledger) };
+      if (ledger) release = releaseUnmarkedLedger(ledger);
       else if (sharedProjectionHost()) uninstallSharedProjection();
       archiveReceiptForUninstall(receiptFingerprint);
       commitTransaction();
