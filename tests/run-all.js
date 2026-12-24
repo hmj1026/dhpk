@@ -70,19 +70,14 @@ function formatLeakReport(file, leaks) {
 const MAX_JOBS = 8;
 
 // Per-file timeout floors. The default 180s budget is enough for most files,
-// but installer copy-mode hashing and harness `release` (seven sequential
+// but harness `release` (seven sequential
 // consumer-gate children with a 120s inner cap) overrun that under four-way
 // CI contention inside a 2G cgroup.
 const TIMEOUT_HINTS = Object.freeze({
-  'install-codex-skills-reconciliation.test.js': 300000,
-  'macos-installer-darwin.test.js': 240000,
   'harness-facade-cli.test.js': 240000,
   // About 120s of consumer-gate children alone; 180s overran twice under the
   // four-way local portable publish gate for 0.72.0.
   'consumer-gate-cli.test.js': 300000,
-  // About 208s alone at load average 3.6 (2026-12-14); 180s overran twice under the
-  // local SOURCE gate for v0.95.0 and once in the local full run for #1982.
-  'install-consumer-gitignore.test.js': 420000,
   // About 18s alone (598 cases spawning the real Bash hooks); 180s overran in the
   // single-job Release workflow test step for v0.87.0 (run 47013556505).
   'credential-code-strings.test.js': 300000,
@@ -96,10 +91,6 @@ const TIMEOUT_HINTS = Object.freeze({
   // About 48s alone; after #1506 it shares CI shard 1 with xargs-batched hook suites and ran
   // 158-180s there, timing out three times against the 180s default.
   'hook-differential.test.js': 300000,
-  // Crash and failure sweeps re-run the installer once per step: 130-155s
-  // alone; 180s overran under the four-way local publish gate for 0.73.0.
-  'install-codex-adapter-journal.test.js': 300000,
-  'install-cursor-adapter-journal.test.js': 300000,
 });
 
 function findTests(dir) {
