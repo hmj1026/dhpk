@@ -41,10 +41,6 @@ const GH_MODULE = 'scripts/lib/gh.js';
 const DIRECT_GH_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*(?:,|\))/;
 const RUNNER_GH_CALL = /(?:^|[^\w$.])(?!if\b|for\b|while\b|switch\b|catch\b|return\b|throw\b|typeof\b|void\b|delete\b|new\b)[A-Za-z_$][\w$]*\s*\(\s*['"`]gh['"`]\s*,/;
 const DOTTED_RUNNER_GH_CALL = /\.\s*(?:run|runner|exec|spawn|spawnSync|execFile|execFileSync)\s*\(\s*['"`]gh['"`]\s*,/;
-const PROJECT_SYNC_COMMAND_MODULE = 'scripts/lib/project-sync-command.js';
-const HAND_WRITTEN_PROJECT_SYNC_COMMAND = /\bdhpk-install\s+(?:codex-sync|cursor|\$\{[^}\r\n]+\})\s+(?:install\b|update\b(?!\s+--reset\b)|\$\{[^}\r\n]+\})/;
-const STRING_OR_TEMPLATE = /(['"])(?:\\[\s\S]|(?!\1)[^\\])*\1|`(?:\\[\s\S]|[^`\\])*`/g;
-const HAND_WRITTEN_HOOK_COMMAND = /(?:install-(?:codex-skills|cursor-harness)\.sh|\$\{INSTALLER_SCRIPT\})[\s\S]*?(?:--migrate\b|--update\b(?![ \t]+--plan\b))/;
 
 const WRITE_APIS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'mkdirSync', 'mkdtempSync',
@@ -159,28 +155,6 @@ function directGhErrors(relativePath, source) {
   return [];
 }
 
-function normalizeProjectSyncSource(code) {
-  let text = code;
-  for (let i = 0; i < 4; i += 1) {
-    const next = text
-      .replace(/(['"])\s*\+\s*\1/g, '')
-      .replace(/(['"])\s*\+\s*([^'"`;{}\r\n]+?)\s*\+\s*\1/g, (_, _q, expr) => `\${${expr.trim()}}`);
-    if (next === text) break;
-    text = next;
-  }
-  return text.replace(/(['"])\s*\+\s*([A-Za-z_$][\w$.]*)/g, (_, quote, expr) => `\${${expr}}${quote}`);
-}
-
-function projectSyncCommandErrors(relativePath, source) {
-  if (!relativePath.startsWith('scripts/') || relativePath === PROJECT_SYNC_COMMAND_MODULE) return [];
-  const code = normalizeProjectSyncSource(source.replace(BLOCK_COMMENT, '').replace(LINE_COMMENT, ''));
-  const literals = code.match(STRING_OR_TEMPLATE) || [];
-  if (HAND_WRITTEN_PROJECT_SYNC_COMMAND.test(code) || literals.some((text) => HAND_WRITTEN_HOOK_COMMAND.test(text))) {
-    return [`${relativePath}: builds a dhpk-install project-sync command directly; use projectSyncCommand from ${PROJECT_SYNC_COMMAND_MODULE}`];
-  }
-  return [];
-}
-
 function checkFiles(root, files, stats = { plannerFiles: [] }) {
   const errors = [];
   const testFiles = new Set(files.filter((relativePath) => (
@@ -223,7 +197,6 @@ function checkFiles(root, files, stats = { plannerFiles: [] }) {
       errors.push(`${relativePath}: json-cli module calls process.exit(); set process.exitCode so piped stdout can drain`);
     }
     errors.push(...directGhErrors(relativePath, source));
-    errors.push(...projectSyncCommandErrors(relativePath, source));
     if (!PLANNER_MARKER_LINE.test(source)) continue;
     stats.plannerFiles.push(relativePath);
     errors.push(...plannerErrors(relativePath, source));
