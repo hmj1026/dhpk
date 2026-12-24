@@ -424,7 +424,8 @@ test('untrusted: a project that codex-sync manages is CODEX_SYNC_ACTIVE', () => 
     const yes = action === 'install' || action === 'uninstall' ? ['--yes'] : [];
     const result = cliJson(env, [action, ...yes, '--scope', 'project', '--project-root', env.project]);
     assertRefused(result, 'CODEX_SYNC_ACTIVE');
-    assert.match(result.report.next, /dhpk-install codex-sync uninstall --project-root/);
+    assert.match(result.report.next, /cannot uninstall codex-sync: use dhpk \d+\.\d+\.\d+, the last release that can/);
+    assert.doesNotMatch(result.report.next, /dhpk-install/);
   }
   assert.deepStrictEqual(Object.keys(tree(path.join(env.project, '.codex'))), ['.dhpk-installed.json']);
 }));

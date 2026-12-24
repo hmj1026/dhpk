@@ -13,22 +13,18 @@ const { compileDistribution } = require('./distribution-compiler');
 const { createEvidenceResult, VERDICTS } = require('./distribution-projection-contract');
 const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
-const { withProjectCopy } = require('./project-sync-copy');
-const { projectSyncCommand, shellWord } = require('./project-sync-command');
-const { KEPT_ACTIONS, retiredRoute, retirementRemediation } = require('./retired-install-routes');
+const { retiredRoute, removedCommandMessage, retirementRemediation, lastUninstallRemediation } = require('./retired-install-routes');
 const planBoundary = require('./plan-boundary-envelope');
 const { installedAgyRoots, agyRemovalRemediation, agyNativeSteps } = require('./agy-plugin-install');
-const { retiredProjectSync } = require('./install-adapters/project-sync');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
   AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
-const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 const { updateClaudeSurface, staleCopyBlocker } = require('./dhpk-install-claude-update');
 
-const SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
+const SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
 const { installation_contract: contract } = JSON.parse(fs.readFileSync(
   path.join(__dirname, '..', '..', 'manifests', 'distribution-inventory.json'), 'utf8',
 ));
@@ -45,24 +41,13 @@ const INSTALL_OPTIONS_HELP = [
 // A retired surface lists only its kept actions and the native route (ADR-0045).
 function retiredHelp(surface) {
   const { hostName, steps } = retiredRoute(surface, 'install');
-  if (!PROJECT_SYNC_HOSTS[surface]) return retiredPackageHelp(surface, hostName, steps);
-  return [
-    `usage: dhpk install ${surface} <uninstall|status> [--project-root <dir>] [--json]`,
-    '       dhpk install --recover [--project-root <dir>] [--json]',
-    `actions: ${KEPT_ACTIONS.join(' | ')}`,
-    `The project sync of this surface is retired (ADR-0045). Use the native route of ${hostName}:`,
-    ...steps.map((item) => `  ${item.command || item.summary}`),
-    'options: --project-root <dir> --offline --strict --dry-run --yes --json --help',
-    '',
-  ].join('\n');
-}
-
-function retiredPackageHelp(surface, hostName, steps) {
   return [
     `usage: dhpk install ${surface} status [--project-root <dir>] [--offline] [--strict] [--json]`,
     'actions: status',
     `This surface is retired (ADR-0045). Use the native route of ${hostName}:`,
     ...steps.map((item) => `  ${item.command || item.summary}`),
+    ...(surface === 'agy-plugin'
+      ? ['This command replaces an existing directory. Back up its files first: see docs/platform-installation.md#native-agy.'] : []),
     'options: --project-root <dir> --offline --strict --json --help',
     '',
   ].join('\n');
@@ -77,7 +62,6 @@ const HELP = [
   '       update --all previews changes unless you pass --yes.',
   '       dhpk install <surface> update --reset [--purge] [--dry-run] [--yes] [--json]',
   `       ${CONSUMER_VERIFY_USAGE}`,
-  '       dhpk install --recover [--project-root <dir>] [--json]',
   `surfaces: ${SURFACES.join(' | ')}`,
   `actions: ${ACTIONS.join(' | ')}`,
   'verify: <surface> verify is the plan and distribution check; dhpk-install verify is the consumer structural acceptance check',
@@ -86,11 +70,7 @@ const HELP = [
   '',
 ].join('\n');
 
-function helpFor({ surface = null, action = null, recover = false, all = false } = {}) {
-  if (recover) {
-    return 'usage: dhpk install --recover [--project-root <dir>] [--json]\n'
-      + 'options: --project-root <dir> --json --help\n';
-  }
+function helpFor({ surface = null, action = null, all = false } = {}) {
   if (!surface && action === 'verify') {
     return `usage: ${CONSUMER_VERIFY_USAGE}\n`
       + `options: --project-root <dir> --offline --strict --json --upgrade-plan --consumer-probe --expect-project-surfaces <${PROJECT_SURFACES.join(',')}> --help\n`
@@ -155,7 +135,7 @@ function sourceSurface(surface) {
 }
 
 function defaultScope(surface) {
-  if (surface === 'cursor' || surface === 'codex-sync') return 'project';
+  if (surface === 'cursor') return 'project';
   if (surface === 'agy-plugin') return 'user';
   return null;
 }
@@ -328,9 +308,8 @@ function parseRequest(argv) {
     validateTrailingHelpArgs(argv.slice(1));
     return Object.freeze({ help: true, surface: null, action: null });
   }
-  if (argv.includes('--recover')) {
-    const { parseRecoverArgs } = require('./dhpk-install-recover');
-    return Object.freeze({ ...parseRecoverArgs(argv), recover: true, action: 'recover', scope: 'project', surface: null });
+  if (argv[0] === 'codex-sync' || argv.includes('--recover') || (SURFACES.includes(argv[0]) && argv[1] === 'recover')) {
+    throw failure(removedCommandMessage(), 'RETIRED_ROUTE');
   }
   if (argv[0] === 'status') return parseAllStatusRequest(argv.slice(1));
   if (argv[0] === 'update') return parseAllUpdateRequest(argv.slice(1));
@@ -338,7 +317,7 @@ function parseRequest(argv) {
   const [surface, action, ...rest] = argv;
   if (surface.startsWith('-')) rejectLeadingOption(surface, action);
   if (surface === 'codex') {
-    throw failure("unknown surface 'codex'; use canonical surface 'codex-sync' or 'codex-native', or run 'dhpk-install status --all'");
+    throw failure("unknown surface 'codex'; use canonical surface 'codex-native', or run 'dhpk-install status --all'");
   }
   if (!SURFACES.includes(surface)) throw failure(`unknown surface '${surface}'`);
   if (action === '--help' || action === '-h') {
@@ -347,7 +326,7 @@ function parseRequest(argv) {
   }
   if (!action) throw failure('usage: dhpk install <surface> <action> [options]');
   if (action.startsWith('-')) rejectLeadingOption(action, rest[0]);
-  if (!Object.hasOwn(contract.surfaces[surface].operations, action) && !(action === 'recover' && PROJECT_SYNC_HOSTS[surface])) {
+  if (!Object.hasOwn(contract.surfaces[surface].operations, action)) {
     throw failure(`unknown action '${action}'`);
   }
   let help = false;
@@ -425,18 +404,11 @@ function parseRequest(argv) {
     request.scope = request.scope || defaultScope(surface);
     if (!request.scope && !help) throw failure(`--scope is required for '${surface}'`);
   }
-  if ((request.migrate || request.legacyUpdate) && (!['codex-sync', 'cursor'].includes(surface) || action !== 'update')) {
-    throw failure('--migrate and --update are only valid with codex-sync or cursor update');
+  // Accepted so that an old cursor command line ends with RETIRED_ROUTE.
+  if ((request.migrate || request.legacyUpdate) && (surface !== 'cursor' || action !== 'update')) {
+    throw failure('--migrate and --update are only valid with cursor update');
   }
   validateResetFlags(request, { requireUpdateAction: true });
-  if (action === 'recover' && request.dryRun) throw failure('--dry-run is not supported for recover');
-  if (PROJECT_SYNC_HOSTS[surface] && ['install', 'update', 'uninstall', 'recover'].includes(action)) {
-    if (action !== 'recover' && request.scope !== 'project') throw failure(`${surface} does not support scope '${request.scope}'. Use --scope project.`);
-    if (request.skillIds.length && ['uninstall', 'recover'].includes(action)) throw failure(`--skill is not supported for ${surface} ${action}`);
-    if (request.standaloneSkillIds.length) throw failure(`--standalone is not supported for ${surface} ${action}`);
-    if (request.agents.length) throw failure(`--agent is not supported for ${surface} ${action}`);
-    if (request.agentProfile && request.agentProfile !== 'core') throw failure(`--agent-profile is not supported for ${surface} ${action}`);
-  }
   if (request.scope && !SCOPES.includes(request.scope)) throw failure(`unsupported scope '${request.scope}'`);
   if (!MODES.includes(request.mode)) throw failure(`unsupported mode '${request.mode}'`);
   if (typeof request.source !== 'string' || request.source.length === 0) throw failure('source must be non-empty');
@@ -647,27 +619,30 @@ function unsupportedWriteResult(request, selectionConfig = {}) {
   });
 }
 
-// The refusal of a write or plan on a retired package surface. Uninstall and
-// recover stay NOT_IMPLEMENTED.
+// The refusal of a write or plan on a retired surface. `cursor` keeps only
+// status; the uninstall of the other surfaces stays NOT_IMPLEMENTED.
 function retiredPackageSurface(request, env) {
-  if (PROJECT_SYNC_HOSTS[request.surface] || !['plan', 'verify', 'install', 'update'].includes(request.action)) return null;
+  if (!request.surface) return null;
+  if (request.surface !== 'cursor' && !['plan', 'verify', 'install', 'update'].includes(request.action)) return null;
   const refusal = retiredRoute(request.surface, request.action);
   if (!refusal) return null;
   const remediation = request.surface === 'agy-plugin'
     ? agyNativeSteps(installedAgyRoots(env.HOME || os.homedir()))
-    : retirementRemediation(request.surface, { env });
+    : [
+      ...(request.action === 'uninstall' ? [lastUninstallRemediation('This release cannot uninstall a project sync.')] : []),
+      ...retirementRemediation(request.surface, { env }),
+    ];
   const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
   return { ...refusal, remediation, envelope: planBoundary.blockedEnvelope([blocker]) };
 }
 
 function resolveSourceRoot(request, selectionConfig) {
   const localRoot = selectionConfig.root || path.resolve(__dirname, '..', '..');
-  if (!['codex-sync', 'cursor'].includes(request.surface) || !request.source || request.source === 'local') return { root: localRoot };
+  if (request.surface !== 'cursor' || !request.source || request.source === 'local') return { root: localRoot };
   const root = path.resolve(request.source);
-  const hostDirectory = request.surface === 'cursor' ? 'cursor' : 'codex';
   try {
     if (fs.statSync(root).isDirectory()
-      && fs.statSync(path.join(root, hostDirectory)).isDirectory()
+      && fs.statSync(path.join(root, 'cursor')).isDirectory()
       && fs.statSync(path.join(root, 'manifests', 'distribution-inventory.json')).isFile()
       && JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8')).name === 'dhpk') return { root };
   } catch (_) {
@@ -695,241 +670,15 @@ function statusResult(request, inventory, selectionConfig = {}) {
     const compiled = compileLifecyclePlan(planRequest, inventory, selectionConfig);
     if (compiled.ok) plan = compiled.value;
   }
-  const env = selectionConfig.env || process.env;
-  // Status starts no Host CLI: the run gets an empty PATH and the default spawn.
-  const { spawnSync: _hostSpawn, ...installerHooks } = selectionConfig.installerHooks || {};
-  const previewConfig = { ...selectionConfig, root, installerHooks, env: { ...env, PATH: '' } };
   return inspectStatus({
     request,
     root,
     inventory,
-    profiles: selectionConfig.profiles || null,
     sourceVersion: selectionConfig.sourceVersion || '0.0.0',
     plan,
-    env,
+    env: selectionConfig.env || process.env,
     spawn: selectionConfig.spawn,
-    previewProjectSync: (surface, projectRoot, { mode, skillIds }) => previewProjectSyncStatus({
-      surface, projectRoot, scope: 'project', source: 'local', skillIds, yes: true, migrate: true,
-      mode: recordedMode(mode),
-    }, PROJECT_SYNC_HOSTS[surface], previewConfig),
   });
-}
-
-// What status runs on a project copy: the update, or the uninstall of a retired surface.
-function previewProjectSyncStatus(request, host, selectionConfig) {
-  const options = { planStep: false };
-  if (!retiredRoute(request.surface, 'update')) return previewProjectSyncUpdate(request, host, selectionConfig, options);
-  return projectSyncResult({ ...request, action: 'uninstall', dryRun: true }, host, selectionConfig, options);
-}
-
-// The update of a project sync, run on a project copy. `plan`, `status`,
-// `update --dry-run` and `update --all` take their outcome from this run.
-function previewProjectSyncUpdate(request, host, selectionConfig, options) {
-  return projectSyncResult({ ...request, action: 'update', dryRun: true }, host, selectionConfig, options);
-}
-
-const PROJECT_SYNC_HOSTS = Object.freeze({ 'codex-sync': 'codex', cursor: 'cursor' });
-const DRY_RUN_NOTICE = '[dhpk-install] dry-run: ran on a temporary copy; the project is unchanged';
-
-function copyHooks(baseHooks, realProjectRoot, copyRoot, alias) {
-  const baseSpawn = (baseHooks && baseHooks.spawnSync) || spawnSync;
-  return {
-    ...baseHooks,
-    ...(alias !== undefined ? { claudeSkillsDirectoryAlias: alias } : {}),
-    realProjectRoot,
-    spawnSync: (command, args, options = {}, hostName) => baseSpawn(
-      command,
-      args,
-      { ...options, cwd: !options.cwd || options.cwd === copyRoot ? realProjectRoot : options.cwd },
-      hostName,
-    ),
-  };
-}
-
-// `status` and `plan` list the adopt texts, so they pass `planStep: false`.
-function projectSyncResult(request, host, selectionConfig, { planStep = true } = {}) {
-  const {
-    planProjectSync, applyProjectSync, looksLikeProjectRoot,
-    inspectClaudeSkillsDirectoryAlias,
-  } = require('./install-adapters/project-sync');
-  const boundary = require('./plan-boundary-envelope');
-  const planning = request.action === 'plan';
-  const blocked = (reasonCode, message, guidance) => {
-    const remediation = guidance ? boundary.manualRemediation(guidance) : [];
-    const blocker = boundary.blocker({ reasonCode, message, remediation });
-    return {
-      ...createLifecycleResult({ lifecycleVerdict: 'BLOCKED', request, diagnostics: [{ code: reasonCode, message }], remediation }),
-      ...boundary.blockedEnvelope([blocker]),
-      ok: false,
-      exitCode: 2,
-      reasonCodes: [reasonCode],
-    };
-  };
-  if (!request.projectRoot) return blocked('PROJECT_ROOT_REQUIRED', `${request.surface} ${request.action} requires --project-root <dir>`);
-  const projectRoot = path.resolve(request.projectRoot);
-  if (request.mode === 'client-managed') {
-    return blocked('UNSUPPORTED_MODE', `${request.surface} supports --mode copy, symlink, or auto`, 'Re-run with --mode copy, symlink, or auto.');
-  }
-  if (request.action !== 'uninstall' && !request.yes && !looksLikeProjectRoot(projectRoot)) {
-    return blocked('NOT_A_PROJECT_ROOT', `'${projectRoot}' does not look like a project root`, 'Re-run with --yes to bypass this check.');
-  }
-  const { root, error } = resolveSourceRoot(request, selectionConfig);
-  if (error) return blocked('INVALID_SOURCE', error, 'Provide an existing dhpk source checkout for this surface.');
-  const env = selectionConfig.env || process.env;
-  const baseHooks = selectionConfig.installerHooks || {};
-  const inspectAlias = host === 'codex' && ['plan', 'install', 'update'].includes(request.action);
-  const aliasProjectRoot = baseHooks.realProjectRoot || projectRoot;
-  const alias = inspectAlias ? inspectClaudeSkillsDirectoryAlias({ projectRoot: aliasProjectRoot, env, root }) : null;
-  const runOptions = {
-    host, pluginRoot: root, projectRoot,
-    mode: request.mode === 'copy' ? 'copy' : 'symlink', modeExplicit: request.mode !== 'auto',
-    update: planning || request.action === 'update', migrate: request.migrate,
-    uninstall: request.action === 'uninstall', plan: false, skillIds: request.skillIds || [], baseEnv: env,
-  };
-  const directHooks = inspectAlias ? { ...baseHooks, claudeSkillsDirectoryAlias: alias } : baseHooks;
-  let outcome;
-  if (planning) {
-    // The plan gives the details; the update on a project copy gives the outcome.
-    const details = planProjectSync(runOptions, directHooks);
-    const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir: `.${host}`, sourceRoot: null });
-    // An interrupted first install is not run on a copy; its details decide.
-    const copy = evidence.installed || (!evidence.interrupted && details.verdict === 'BLOCKED');
-    const run = copy ? previewProjectSyncUpdate(request, host, selectionConfig, { planStep: false }) : null;
-    outcome = planOutcome(details, run, projectRoot);
-  } else if (!request.dryRun) {
-    outcome = applyProjectSync(runOptions, directHooks);
-  } else {
-    try {
-      outcome = withProjectCopy(projectRoot, (copyRoot) => applyProjectSync(
-        { ...runOptions, projectRoot: copyRoot },
-        copyHooks(baseHooks, projectRoot, copyRoot, inspectAlias ? alias : undefined),
-      ));
-    } catch (copyErr) {
-      if (copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
-      return blocked(copyErr.code, copyErr.message,
-        `Make the path readable, or set TMPDIR to a writable directory outside the project, then re-run. ${copyErr.message}`);
-    }
-  }
-  return formatProjectSyncResult({ request, planning, alias, outcome, boundary, projectRoot: aliasProjectRoot, planStep });
-}
-
-// The plan outcome: the details of the plan with the verdict, exit status,
-// reason codes and remediation of the run. Without a run, the plan decides.
-function planOutcome(details, run, projectRoot) {
-  if (!run) return details.verdict === 'BLOCKED' ? { ...details, exitCode: 2 } : details;
-  const refused = run.exitCode === 2;
-  const pending = !refused && run.reasonCodes.includes('RECONCILIATION_PENDING');
-  const { refusalBlockers } = require('./install-adapters/project-sync');
-  const blockers = refused ? refusalBlockers(details.blockers, run, projectRoot) : [];
-  const reasonCodes = [...new Set([...run.reasonCodes, ...blockers.map((item) => item.reasonCode)])];
-  return {
-    ...details,
-    ok: !refused,
-    verdict: refused ? 'BLOCKED' : (pending ? 'CHANGES_PENDING' : 'READY'),
-    exitCode: refused ? 2 : (pending ? 1 : 0),
-    reasonCodes,
-    blockers,
-    remediation: [...run.remediation, ...blockers.flatMap((item) => item.remediation)],
-  };
-}
-
-// The top-level envelope of a plan, from the outcome and not from the details.
-function planEnvelope(boundary, verdict, plan, blockers, reasonCodes, remediation) {
-  if (verdict !== 'BLOCKED' || !blockers.length) {
-    const reasonCode = verdict === 'READY' ? null : reasonCodes[0] || null;
-    return boundary.envelope(verdict, { ...plan, reasonCode, affectedPaths: [], remediation });
-  }
-  const { blockers: _listed, ...blocked } = boundary.blockedEnvelope(blockers);
-  return { ...blocked, remediation };
-}
-
-function unownedSummary(skipped) {
-  return `${skipped} unowned ${skipped === 1 ? 'entry was' : 'entries were'} left unchanged`;
-}
-
-function unownedPlanCommand(surface, projectRoot) {
-  return `dhpk-install ${surface} plan --project-root ${shellWord(projectRoot)}`;
-}
-
-function formatProjectSyncResult({ request, planning, alias, outcome, boundary, projectRoot, planStep }) {
-  const { plan, exitCode, verdict, blockers, counts, stdout, stderr, consumerGitignoreLines } = outcome;
-  let reasonCodes = alias && !outcome.reasonCodes.includes(alias.code)
-    ? [...outcome.reasonCodes, alias.code]
-    : [...outcome.reasonCodes];
-  if (request.dryRun && !planning && outcome.ok && outcome.changed && !reasonCodes.includes('RECONCILIATION_PENDING')) {
-    reasonCodes.push('RECONCILIATION_PENDING');
-  }
-  // An install or update that skips unowned files is refused and names them as
-  // the reason, in place of the adapter's exit-status fallback code.
-  // Only a run that finished counts: one that failed for another reason keeps its own report.
-  const finished = exitCode === 0 || (exitCode === 1
-    && outcome.reasonCodes.every((code) => code === 'RECONCILIATION_INCOMPLETE' || code === alias?.code));
-  const skipped = finished && ['install', 'update'].includes(request.action) ? Number(counts?.skipped_collision || 0) : 0;
-  if (skipped > 0) {
-    reasonCodes = ['UNOWNED_COLLISION', ...reasonCodes.filter((code) => code !== 'UNOWNED_COLLISION' && code !== 'RECONCILIATION_INCOMPLETE')];
-  }
-  const ok = outcome.ok && skipped === 0;
-  const lifecycleVerdict = planning && exitCode !== 2 ? 'NOT_RUN'
-    : !ok ? 'BLOCKED'
-      : request.dryRun ? 'NOT_RUN' : 'INSTALL_PASS';
-  const diagnostics = reasonCodes.map((code) => ({
-    code,
-    message: alias && code === alias.code
-      ? alias.message
-      : (blockers.find((item) => item.reasonCode === code)?.message || code),
-  }));
-  const nextStep = skipped > 0 && planStep
-    ? [boundary.remediation('manual-inspection', `${unownedSummary(skipped)}; run the plan to list them with their adopt commands.`,
-      { command: unownedPlanCommand(request.surface, projectRoot) })]
-    : [];
-  const remediation = boundary.uniqueRemediation([
-    ...nextStep,
-    ...(outcome.remediation || []),
-    ...(alias && alias.code === 'CLAUDE_SKILLS_DIRECTORY_ALIAS' ? (alias.remediation || []) : []),
-  ]);
-  const installer = { exitCode, stderr: stderr.split('\n').filter(Boolean) };
-  if (!planning) {
-    const lines = stdout.split('\n').filter(Boolean);
-    installer.stdout = request.dryRun ? [DRY_RUN_NOTICE, ...lines] : lines;
-  }
-  return {
-    ...createLifecycleResult({ lifecycleVerdict, request, plan: planning ? plan : null, diagnostics, remediation }),
-    ...(planning && plan ? planEnvelope(boundary, verdict, plan, blockers, reasonCodes, remediation) : { verdict: lifecycleVerdict }),
-    ok,
-    exitCode: planning ? exitCode : lifecycleVerdict === 'BLOCKED' ? 2 : 0,
-    reasonCodes,
-    blockers,
-    counts,
-    ...(Array.isArray(consumerGitignoreLines) && (planning || request.action === 'install') ? { consumerGitignoreLines } : {}),
-    installer,
-  };
-}
-
-function recoveryResult(request, selectionConfig) {
-  const { recoverProject } = require('./dhpk-install-recover');
-  const installerRoot = selectionConfig.root || path.resolve(__dirname, '..', '..');
-  if (!request.projectRoot) {
-    return {
-      ...createLifecycleResult({
-        lifecycleVerdict: 'BLOCKED', request,
-        diagnostics: [{ code: 'PROJECT_ROOT_REQUIRED', message: 'Recovery requires --project-root <dir>.' }],
-      }),
-      ok: false, exitCode: 2, verdict: 'BLOCKED', reasonCodes: ['PROJECT_ROOT_REQUIRED'],
-    };
-  }
-  const projectRoot = path.resolve(request.projectRoot);
-  let report;
-  try {
-    report = recoverProject({ projectRoot, installerRoot, historyDelegated: true });
-  } catch (error) {
-    report = { ok: false, projectRoot, sharedProjection: { state: 'BLOCKED', code: 'RECOVERY_FAILED', message: error.message }, installerJournals: [] };
-  }
-  const reasonCodes = report.ok ? [] : [...new Set([
-    report.projectionJournal?.code, report.sharedProjection?.code,
-    ...report.installerJournals.map((item) => item.code || 'UNREADABLE_TRANSACTION_JOURNAL'),
-  ].filter(Boolean))];
-  const verdict = report.ok ? 'INSTALL_PASS' : 'BLOCKED';
-  return { ...report, request, lifecycle: { verdict }, verdict, reasonCodes, exitCode: report.ok ? 0 : 2 };
 }
 
 const UPDATE_ALL_STOP_CODES = Object.freeze([
@@ -949,21 +698,14 @@ function surfaceInstalledVersion(surfaceReport) {
 
 function surfaceStopDiagnostic(surfaceReport) {
   const diagnostics = surfaceReport && Array.isArray(surfaceReport.diagnostics) ? surfaceReport.diagnostics : [];
-  const blocked = diagnostics.find((item) => item && item.severity === 'blocked' && UPDATE_ALL_STOP_CODES.includes(item.code));
-  if (blocked) return blocked;
-  if (surfaceReport && surfaceReport.state === 'BLOCKED') {
-    return diagnostics.find((item) => item && item.severity === 'blocked' && item.code)
-      || { code: 'BLOCKED', message: 'BLOCKED' };
+  const blockers = diagnostics.filter((item) => item && item.severity === 'blocked');
+  const stops = blockers.filter((item) => item.stopsUpdate !== false);
+  const known = stops.find((item) => UPDATE_ALL_STOP_CODES.includes(item.code));
+  if (known) return known;
+  if (surfaceReport && surfaceReport.state === 'BLOCKED' && (stops.length || !blockers.length)) {
+    return stops.find((item) => item.code) || { code: 'BLOCKED', message: 'BLOCKED' };
   }
   return null;
-}
-
-// The exit status after a write. The write does not depend on the project copy,
-// so a status that could not make one does not fail it.
-function appliedExitCode(status) {
-  const blocked = (status.diagnostics || []).filter((item) => item.severity === 'blocked');
-  if (!blocked.length || blocked.some((item) => item.code !== 'DRY_RUN_COPY_FAILED')) return status.exitCode;
-  return status.summary?.driftReasons?.length ? 1 : 0;
 }
 
 function statusSnapshot(request, inventory, selectionConfig, { strict }) {
@@ -989,8 +731,8 @@ function createHostQueryCache(spawn) {
     spawn(command, args, options = {}, host) {
       const env = options.env || process.env;
       const codexList = host === 'codex' && isDeepStrictEqual(args, CODEX_PLUGIN_LIST_ARGS);
-      // The installer supplies the project via its control environment. Use
-      // that cwd on cache misses too, so the key describes the actual query.
+      // A caller can supply the project via its control environment. Use that
+      // cwd on cache misses too, so the key describes the actual query.
       const cwd = options.cwd || (codexList && env.DHPK_PROJECT_ROOT) || process.cwd();
       const queryEnv = codexList && !env.CODEX_HOME && env.HOME
         ? { ...env, CODEX_HOME: path.join(env.HOME, '.codex') } : env;
@@ -1023,72 +765,16 @@ function createHostQueryCache(spawn) {
   };
 }
 
-function recordedMode(mode) {
-  return mode === 'copy' || mode === 'symlink' ? mode : 'auto';
-}
-
-// The mode and skill overlays that the receipt of a project-sync surface records.
-// An overlay this source cannot install would fail the plan, and a reset only
-// after its uninstall, so it is left out.
-function recordedProjectSync(request, surface, selectionConfig) {
-  const host = PROJECT_SYNC_HOSTS[surface];
-  const sourceRoot = resolveSourceRoot({ ...request, surface }, selectionConfig).root;
-  const evidence = inspectProjectSyncReceipts({
-    projectRoot: path.resolve(request.projectRoot || process.cwd()),
-    host,
-    hostDir: `.${host}`,
-    profiles: selectionConfig.profiles || null,
-    sourceRoot,
-  });
-  return {
-    mode: recordedMode(evidence.mode),
-    skillIds: evidence.skillIds,
-  };
-}
-
-// A reset reinstalls what was recorded.
-function resetRequest(request, surface, selectionConfig) {
-  if (!PROJECT_SYNC_HOSTS[surface] || !request.projectRoot) return request;
-  const recorded = recordedProjectSync(request, surface, selectionConfig);
-  return {
-    ...request,
-    mode: request.mode && request.mode !== 'auto' ? request.mode : recorded.mode,
-    skillIds: [...new Set([...(request.skillIds || []), ...recorded.skillIds])].sort(),
-  };
-}
-
-function updateProjectSyncSurface(request, surface, selectionConfig) {
-  const projectRoot = request.projectRoot || process.cwd();
-  const host = PROJECT_SYNC_HOSTS[surface];
-  const update = {
-    ...request,
-    surface,
-    action: 'update',
-    scope: 'project',
-    projectRoot,
-    ...recordedProjectSync(request, surface, selectionConfig),
-  };
-  // Both modes plan first: a real run of a current surface would rewrite its receipt.
-  let outcome = previewProjectSyncUpdate(update, host, selectionConfig);
-  // A real run does not depend on the copy: without one, the installer decides.
-  const undecided = !request.dryRun && outcome.reasonCodes.includes('DRY_RUN_COPY_FAILED');
-  const pending = undecided || (outcome.ok && outcome.lifecycle.verdict !== 'BLOCKED'
-    && outcome.reasonCodes.includes('RECONCILIATION_PENDING'));
-  if (pending && !request.dryRun) outcome = projectSyncResult(update, host, selectionConfig);
-  const applied = pending ? (request.dryRun ? 'PLANNED' : 'UPDATED') : 'CURRENT';
-  return projectSyncResetOutcome(outcome, 'UPDATE_FAILED', `${surface} update failed`, applied);
-}
-
-// The row of a retired AGY install or Cursor package; status names the steps.
+// The row of a retired AGY install, Cursor package or leftover receipt; status
+// names the steps.
 function retiredPackageOutcome(surfaceReport) {
-  const found = (surfaceReport?.diagnostics || [])
-    .filter((item) => item.code === 'RETIRED_ROUTE' && item.scope === 'user');
+  const found = (surfaceReport?.diagnostics || []).filter((item) => item.code === 'RETIRED_ROUTE');
   if (!found.length) return null;
   return {
     result: 'RETIRED',
     reasonCode: found[0].code,
     reason: found[0].message,
-    remediation: found.flatMap((item) => item.remediation || []),
+    remediation: planBoundary.uniqueRemediation(found.flatMap((item) => item.remediation || [])),
   };
 }
 
@@ -1100,7 +786,7 @@ function nativeAgyOutcome(surfaceReport) {
   return { result: 'HOST_OWNED', reasonCode: drift.code, reason: drift.message, remediation: drift.remediation };
 }
 
-function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
+function hostOwnedOutcome(surface, surfaceReport, hostActions) {
   if (surface === 'cursor') {
     const cacheDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
       && (surfaceReport.diagnostics || []).some((item) => item && item.code === 'CACHE_DRIFT');
@@ -1110,54 +796,30 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
       .map(() => cursorPackageAction());
     actions.push(...packageActions);
     hostActions.push(...actions.map((action) => ({ surface: 'cursor', action })));
-    const projectInstalled = projectScopeInstalled(surfaceReport);
-    if (!projectInstalled) {
-      return retiredPackageOutcome(surfaceReport) || {
-        result: 'HOST_OWNED',
-        reasonCode: cacheDrift ? 'CACHE_DRIFT' : (packageActions.length > 0 ? 'VERSION_DRIFT' : null),
-        reason: actions.join(' ') || 'Cursor user-scope packages are host-owned',
-      };
-    }
-    return null;
+    return retiredPackageOutcome(surfaceReport) || {
+      result: 'HOST_OWNED',
+      reasonCode: cacheDrift ? 'CACHE_DRIFT' : (packageActions.length > 0 ? 'VERSION_DRIFT' : null),
+      reason: actions.join(' ') || 'Cursor user-scope packages are host-owned',
+    };
   }
   if (HOST_OWNED_SURFACES.includes(surface)) {
-    const retired = retiredPackageOutcome(surfaceReport);
-    if (retired) return retired;
     const action = surface === 'codex-native'
       ? 'Update dhpk@dhpk with the Codex client marketplace commands.'
       : 'Update the managed Agent Plugin through the client-owned route.';
-    hostActions.push({ surface, action });
-    return { result: 'HOST_OWNED', reasonCode: null, reason: action };
+    const retired = retiredPackageOutcome(surfaceReport);
+    // A leftover receipt does not take the update of an installed plugin away.
+    if (!retired || (surface === 'codex-native' && surfaceReport.installed)) hostActions.push({ surface, action });
+    return retired || { result: 'HOST_OWNED', reasonCode: null, reason: action };
   }
   return null;
 }
 
-// A retired route is never updated or reset; its row says how to leave it.
-function retiredRowOutcome(surface, request, surfaceReport, env) {
-  const packages = retiredPackageOutcome(surfaceReport);
-  if (!PROJECT_SYNC_HOSTS[surface]) return nativeAgyOutcome(surfaceReport) || packages;
-  const refusal = retiredRoute(surface, 'update');
-  if (!refusal) return null;
-  const projectRoot = path.resolve(request.projectRoot || process.cwd());
-  return {
-    result: 'RETIRED',
-    reasonCode: refusal.reasonCode,
-    reason: refusal.message,
-    remediation: planBoundary.uniqueRemediation([
-      ...retirementRemediation(surface, { projectRoot, installed: true, env }),
-      ...(packages?.remediation || []),
-    ]),
-  };
-}
-
 // The reset of a retired surface removes nothing, not even a cache.
-function retiredResetRow(request, surface, surfaceReport, env) {
+function retiredResetRow(surface, surfaceReport) {
   if (!retiredRoute(surface, 'update')) return null;
   const base = { surface, kept: [], refused: [], invalid: [], hostActions: [] };
-  const stop = PROJECT_SYNC_HOSTS[surface] ? null : stopOutcome(surfaceReport);
-  const retired = stop || (surfaceHasInstall(surface, surfaceReport)
-    ? retiredRowOutcome(surface, request, surfaceReport, env)
-    : retiredPackageOutcome(surfaceReport));
+  const stop = surface === 'cursor' ? null : stopOutcome(surfaceReport);
+  const retired = stop || nativeAgyOutcome(surfaceReport) || retiredPackageOutcome(surfaceReport);
   if (!retired) {
     return resetRow(base, {
       result: 'ABSENT', oldVersion: null, newVersion: null, reasonCode: 'ABSENT', reason: `${surface} has no install`,
@@ -1184,7 +846,6 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     ...selectionConfig,
     env,
     spawn: hostQueryCache.spawn,
-    installerHooks: { ...(selectionConfig.installerHooks || {}), spawnSync: hostQueryCache.spawn },
   };
   const before = statusSnapshot(request, inventory, cachedSelection, { strict: false });
   const rows = [];
@@ -1195,25 +856,25 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
 
   for (const surface of ALL_SURFACES) {
     const surfaceReport = before.surfaces[surface];
-    if (!surfaceHasInstall(surface, surfaceReport) && !(surface === 'cursor' && surfaceReport?.installed)) {
+    if (!surfaceReport?.installed && !retiredPackageOutcome(surfaceReport)) {
       skipped.push(surface);
       continue;
     }
     const oldVersion = surfaceInstalledVersion(surfaceReport);
-    // A project sync is decided by its own run, not by the status snapshot.
-    const stop = PROJECT_SYNC_HOSTS[surface] ? null : surfaceStopDiagnostic(surfaceReport);
+    const stop = surface === 'cursor' ? null : surfaceStopDiagnostic(surfaceReport);
     let outcome;
     if (stop) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
+    } else if (surface === 'claude') {
+      if (!request.dryRun) hostQueryCache.clear();
+      outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
+      if (!request.dryRun) hostQueryCache.clear();
     } else {
-      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request)
-        || retiredRowOutcome(surface, request, surfaceReport, env);
-      if (!outcome) {
-        if (!request.dryRun) hostQueryCache.clear();
-        if (surface === 'claude') outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
-        else outcome = updateProjectSyncSurface(request, surface, cachedSelection);
-        if (!request.dryRun) hostQueryCache.clear();
-      }
+      // A retired route is never updated; its row says how to leave it.
+      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions)
+        || nativeAgyOutcome(surfaceReport)
+        || retiredPackageOutcome(surfaceReport)
+        || { result: 'CURRENT', reasonCode: null, reason: null };
     }
     const startVersion = outcome.oldVersion || oldVersion;
     const row = {
@@ -1238,7 +899,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     if (row.surface === 'claude') Object.assign(row, staleCopyBlocker(outcomes.get('claude'), after.surfaces.claude));
   }
   const failed = rows.some((row) => ['BLOCKED', 'UNAVAILABLE', 'FAILED'].includes(row.result));
-  const exitCode = failed ? 2 : (request.dryRun ? 0 : appliedExitCode(after));
+  const exitCode = failed ? 2 : (request.dryRun ? 0 : after.exitCode);
   return {
     schema: 'dhpk.install-update-all.v1',
     dryRun: Boolean(request.dryRun),
@@ -1255,16 +916,6 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
   };
 }
 
-function projectScopeInstalled(surfaceReport) {
-  return Boolean(surfaceReport && surfaceReport.scopes && surfaceReport.scopes.project && surfaceReport.scopes.project.installed);
-}
-
-function surfaceHasInstall(surface, surfaceReport) {
-  if (!surfaceReport) return false;
-  if (surface === 'cursor' || surface === 'codex-sync') return projectScopeInstalled(surfaceReport);
-  return Boolean(surfaceReport.installed);
-}
-
 function resetPreview(request) {
   return Boolean(request.dryRun || !request.yes);
 }
@@ -1277,51 +928,6 @@ function removeCacheDir(entryPath) {
     throw error;
   }
   fs.rmSync(entryPath, { recursive: true, force: false });
-}
-
-function projectSyncResetOutcome(outcome, fallbackCode, fallbackReason, successResult) {
-  if (!outcome.ok || outcome.lifecycle.verdict === 'BLOCKED') {
-    return {
-      result: 'BLOCKED',
-      reasonCode: (outcome.reasonCodes && outcome.reasonCodes[0]) || fallbackCode,
-      remediation: outcome.remediation,
-      reason: (outcome.diagnostics && outcome.diagnostics[0] && outcome.diagnostics[0].message) || fallbackReason,
-      // The installer itself succeeded: the run is refused for unowned files only.
-      ...(outcome.installer?.exitCode === 0 ? { counts: outcome.counts } : {}),
-    };
-  }
-  return { result: successResult, reasonCode: null, reason: null, counts: outcome.counts || null };
-}
-
-function uninstallSurfaceForReset(request, surface, selectionConfig, env) {
-  if (surface === 'codex-sync' || surface === 'cursor') {
-    if (!request.projectRoot) {
-      return { result: 'BLOCKED', reasonCode: 'PROJECT_ROOT_REQUIRED', reason: `${surface} reset requires --project-root <dir>` };
-    }
-    return projectSyncResetOutcome(projectSyncResult({
-      ...request,
-      surface,
-      action: 'uninstall',
-      scope: 'project',
-      projectRoot: request.projectRoot,
-    }, PROJECT_SYNC_HOSTS[surface], selectionConfig), 'UNINSTALL_FAILED', `${surface} uninstall failed`, 'UNINSTALLED');
-  }
-  return { result: 'HOST_OWNED', reasonCode: null, reason: `${surface} uninstall is host-owned` };
-}
-
-function installSurfaceForReset(request, surface, selectionConfig, env) {
-  if (surface === 'codex-sync' || surface === 'cursor') {
-    return projectSyncResetOutcome(projectSyncResult({
-      ...request,
-      surface,
-      action: 'install',
-      scope: 'project',
-      mode: request.mode || 'auto',
-      projectRoot: request.projectRoot,
-      yes: true,
-    }, PROJECT_SYNC_HOSTS[surface], selectionConfig), 'INSTALL_FAILED', `${surface} install failed`, 'INSTALLED');
-  }
-  return { result: 'HOST_OWNED', reasonCode: null, reason: `${surface} install is host-owned` };
 }
 
 function resetRow(base, overrides) {
@@ -1339,105 +945,7 @@ function resetRow(base, overrides) {
     reasonCode: overrides.reasonCode || null,
     reason: overrides.reason || null,
     ...(overrides.remediation?.length ? { remediation: overrides.remediation } : {}),
-    ...(overrides.restoreCommand ? { restoreCommand: overrides.restoreCommand } : {}),
   };
-}
-
-function resetCollisionReason(surface, projectRoot, skipped) {
-  return `${unownedSummary(skipped)}; run \`${unownedPlanCommand(surface, projectRoot)}\` to list them with their adopt commands`;
-}
-
-function finishResetRow({
-  base, request, surface, oldVersion, targetVersion,
-  uninstall, install, removed = [], wouldRemove = [], refused = base.refused, preview = false,
-}) {
-  if (uninstall && (uninstall.result === 'BLOCKED' || uninstall.result === 'UNAVAILABLE')) {
-    return resetRow(base, {
-      result: uninstall.result,
-      oldVersion,
-      newVersion: oldVersion,
-      wouldRemove,
-      reasonCode: uninstall.reasonCode,
-      reason: uninstall.reason,
-      remediation: uninstall.remediation,
-    });
-  }
-  const skipped = Number(install?.counts?.skipped_collision || 0);
-  if (skipped > 0) {
-    const projectRoot = path.resolve(request.projectRoot || process.cwd());
-    return resetRow(base, {
-      result: 'BLOCKED',
-      oldVersion,
-      newVersion: targetVersion,
-      removed,
-      wouldRemove,
-      refused,
-      reasonCode: 'UNOWNED_COLLISION',
-      reason: resetCollisionReason(surface, projectRoot, skipped),
-      remediation: install.remediation,
-    });
-  }
-  if (install && (install.result === 'BLOCKED' || install.result === 'UNAVAILABLE')) {
-    return resetRow(base, {
-      result: 'BLOCKED',
-      oldVersion,
-      newVersion: null,
-      removed,
-      wouldRemove,
-      refused,
-      reasonCode: install.reasonCode || 'REINSTALL_FAILED',
-      reason: install.reason,
-      remediation: install.remediation,
-      restoreCommand: projectSyncCommand({
-        surface, action: 'install', projectRoot: request.projectRoot,
-        mode: request.mode === 'auto' ? 'recorded' : request.mode,
-        skillIds: request.skillIds, yes: true,
-      }),
-    });
-  }
-  return resetRow(base, {
-    result: preview ? 'PLANNED' : 'RESET',
-    oldVersion,
-    newVersion: targetVersion,
-    removed,
-    wouldRemove,
-    refused,
-  });
-}
-
-function previewProjectSyncReset(request, reinstallRequest, surface, selectionConfig, env, { base, oldVersion, targetVersion, wouldRemove }) {
-  if (!request.projectRoot) {
-    return finishResetRow({
-      base, request, surface, oldVersion, targetVersion, wouldRemove, preview: true,
-      uninstall: { result: 'BLOCKED', reasonCode: 'PROJECT_ROOT_REQUIRED', reason: `${surface} reset requires --project-root <dir>` },
-      install: null,
-    });
-  }
-  const realProject = path.resolve(request.projectRoot);
-  let previewRun;
-  try {
-    previewRun = withProjectCopy(realProject, (copyRoot) => {
-      const copyCfg = {
-        ...selectionConfig,
-        installerHooks: copyHooks(selectionConfig.installerHooks, realProject, copyRoot),
-      };
-      const uninstall = uninstallSurfaceForReset({ ...request, dryRun: false, projectRoot: copyRoot }, surface, copyCfg, env);
-      if (uninstall.result === 'BLOCKED' || uninstall.result === 'UNAVAILABLE') return { uninstall, install: null };
-      const install = installSurfaceForReset({ ...reinstallRequest, dryRun: false, projectRoot: copyRoot }, surface, copyCfg, env);
-      return { uninstall, install };
-    });
-  } catch (copyErr) {
-    if (copyErr.code !== 'DRY_RUN_COPY_FAILED') throw copyErr;
-    return finishResetRow({
-      base, request, surface, oldVersion, targetVersion, wouldRemove, preview: true,
-      uninstall: { result: 'BLOCKED', reasonCode: copyErr.code, reason: copyErr.message },
-      install: null,
-    });
-  }
-  return finishResetRow({
-    base, request: reinstallRequest, surface, oldVersion, targetVersion, wouldRemove, preview: true,
-    uninstall: previewRun.uninstall, install: previewRun.install,
-  });
 }
 
 function stopOutcome(surfaceReport) {
@@ -1446,23 +954,23 @@ function stopOutcome(surfaceReport) {
 }
 
 // The outcome of the update that a reset of `claude` starts with.
-function updateForReset(request, surface, surfaceReport, selectionConfig, env) {
-  if (!surfaceHasInstall(surface, surfaceReport)) {
+function updateForReset(request, surfaceReport, selectionConfig, env) {
+  if (!surfaceReport?.installed) {
     return { result: 'CURRENT', reason: 'No plugin installed. Cache cleanup only.' };
   }
   return updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
 }
 
-// `run.blockedBeforeChange` collects the rows that a preview blocked before the real project changed,
-// `run.changedByHost` the surfaces that a Host update changed.
+// `claude` and `codex-native` are reset; the other surfaces are retired.
+// `run.changedByHost` collects the surfaces that a Host update changed.
 function resetSurface(request, surface, surfaceReport, selectionConfig, env, targetVersion, run) {
   const home = env.HOME || os.homedir();
-  const installed = surfaceHasInstall(surface, surfaceReport);
+  const installed = Boolean(surfaceReport?.installed);
   const preview = resetPreview(request);
   const oldVersion = surfaceInstalledVersion(surfaceReport);
   const hostReset = surface === 'claude';
   let update = hostReset
-    ? stopOutcome(surfaceReport) || updateForReset({ ...request, dryRun: preview }, surface, surfaceReport, selectionConfig, env)
+    ? stopOutcome(surfaceReport) || updateForReset({ ...request, dryRun: preview }, surfaceReport, selectionConfig, env)
     : null;
   let report = surfaceReport;
   if (surface === 'claude' && update.result === 'UPDATED') {
@@ -1479,16 +987,8 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
   const refused = caches.entries.filter((entry) => entry.action === 'refuse');
   const invalid = caches.entries.filter((entry) => entry.action === 'invalid');
   const hasCache = caches.entries.length > 0;
-  const hostActions = [];
-  const protectHostCache = caches.hostOwned && !request.purge;
-  if (protectHostCache && removable.length > 0) {
-    hostActions.push({
-      surface: 'cursor',
-      action: CURSOR_CACHE_ACTION,
-    });
-  }
-  const wouldRemove = protectHostCache ? [] : removable.map((entry) => entry.path);
-  const base = { surface, kept, refused, invalid, hostActions };
+  const wouldRemove = removable.map((entry) => entry.path);
+  const base = { surface, kept, refused, invalid, hostActions: [] };
   if (update && (update.result === 'BLOCKED' || update.result === 'UNAVAILABLE')) {
     return resetRow(base, { ...update, oldVersion, newVersion: oldVersion });
   }
@@ -1506,38 +1006,10 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
     const result = wouldRemove.length ? 'PLANNED' : update.result;
     return resetRow(base, { ...update, result, oldVersion, newVersion: updatedVersion, wouldRemove });
   }
-  const reinstall = !hostReset && installed && !HOST_OWNED_SURFACES.includes(surface);
-  if (!hostReset && !reinstall && !wouldRemove.length) {
+  if (!hostReset && !wouldRemove.length) {
     return resetRow(base, { result: 'CURRENT', oldVersion, newVersion: oldVersion });
   }
-  const reinstallRequest = reinstall ? resetRequest(request, surface, selectionConfig) : request;
-  const projectSync = reinstall && PROJECT_SYNC_HOSTS[surface];
-  if (preview && !projectSync) {
-    return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
-  }
-  const missingLedger = projectSync && !fs.existsSync(path.join(request.projectRoot || process.cwd(), '.agents/.dhpk-installed.json'));
-  if (projectSync && (preview || missingLedger)) {
-    const row = previewProjectSyncReset(request, reinstallRequest, surface, selectionConfig, env, {
-      base, oldVersion, targetVersion, wouldRemove,
-    });
-    if (missingLedger && row.result === 'BLOCKED') {
-      const { restoreCommand: _nothingToRestore, ...unchanged } = row;
-      const blocked = { ...unchanged, newVersion: oldVersion };
-      run.blockedBeforeChange.add(blocked);
-      return blocked;
-    }
-    if (preview || row.result === 'BLOCKED') return row;
-  }
-  let uninstalled = null;
-  if (reinstall) {
-    uninstalled = uninstallSurfaceForReset(request, surface, selectionConfig, env);
-    if (uninstalled.result === 'BLOCKED' || uninstalled.result === 'UNAVAILABLE') {
-      return finishResetRow({
-        base, request, surface, oldVersion, targetVersion, wouldRemove,
-        uninstall: uninstalled, install: null,
-      });
-    }
-  }
+  if (preview) return resetRow(base, { result: 'PLANNED', oldVersion, newVersion: targetVersion, wouldRemove });
   const removed = [];
   for (const cachePath of wouldRemove) {
     try {
@@ -1551,15 +1023,7 @@ function resetSurface(request, surface, surfaceReport, selectionConfig, env, tar
     const result = update.result === 'UPDATED' || removed.length ? 'RESET' : update.result;
     return resetRow(base, { ...update, result, oldVersion, newVersion: updatedVersion, removed, wouldRemove: removed });
   }
-  let installedOutcome = { result: 'SKIPPED', reasonCode: null, reason: null };
-  if (reinstall) {
-    installedOutcome = installSurfaceForReset(reinstallRequest, surface, selectionConfig, env);
-  }
-  return finishResetRow({
-    base, request: reinstallRequest, surface, oldVersion, targetVersion,
-    uninstall: uninstalled, install: installedOutcome,
-    removed, wouldRemove: removed, refused,
-  });
+  return resetRow(base, { result: 'RESET', oldVersion, newVersion: targetVersion, removed, wouldRemove: removed });
 }
 
 function resetResult(request, inventory, selectionConfig = {}) {
@@ -1588,14 +1052,16 @@ function resetResult(request, inventory, selectionConfig = {}) {
   const refused = [];
   const invalid = [];
   const run = {
-    blockedBeforeChange: new Set(),
     changedByHost: new Set(),
     readReport: (surface) => reportFor(readStatus(false), surface),
   };
   for (const surface of surfaces) {
     const report = reportFor(before, surface);
-    const row = retiredResetRow(request, surface, report, env)
+    let row = retiredResetRow(surface, report)
       || resetSurface(request, surface, report, cfg, env, targetVersion, run);
+    // A leftover receipt of a surface that stays is named when the reset has nothing to do.
+    const leftover = ['ABSENT', 'CURRENT'].includes(row.result) && retiredPackageOutcome(report);
+    if (leftover) row = { ...row, ...leftover };
     rows.push(row);
     removed.push(...row.removed);
     wouldRemove.push(...row.wouldRemove);
@@ -1611,9 +1077,8 @@ function resetResult(request, inventory, selectionConfig = {}) {
       row.newVersion = surfaceInstalledVersion(reportFor(after, row.surface)) || row.newVersion;
     }
   }
-  const restore = rows.map((row) => row.restoreCommand).find(Boolean) || null;
   const verdict = failed ? 'BLOCKED' : (preview ? 'NOT_RUN' : 'INSTALL_PASS');
-  const exitCode = failed ? 2 : (after ? appliedExitCode(after) : 0);
+  const exitCode = failed ? 2 : (after ? after.exitCode : 0);
   return {
     schema: 'dhpk.install-update-reset.v1',
     reset: true,
@@ -1628,16 +1093,14 @@ function resetResult(request, inventory, selectionConfig = {}) {
     refused,
     invalid,
     hostActions,
-    restoreCommand: restore,
+    restoreCommand: null,
     remediation: rows.flatMap((row) => row.remediation || []),
     status: after,
     lifecycle: { verdict },
     verdict,
     mutation: {
       performed: !preview && (
-        removed.length > 0 || run.changedByHost.size > 0
-        || rows.some((row) => row.result === 'RESET'
-          || (row.result === 'BLOCKED' && row.reasonCode === 'UNOWNED_COLLISION' && !run.blockedBeforeChange.has(row)))
+        removed.length > 0 || run.changedByHost.size > 0 || rows.some((row) => row.result === 'RESET')
       ),
     },
     exitCode,
@@ -1663,17 +1126,10 @@ function retiredResult(request, refusal) {
 
 function executeAction(request, inventory, selectionConfig = {}) {
   // Before any project copy, Host CLI or write.
-  const refusal = retiredPackageSurface(request, selectionConfig.env || process.env)
-    || (PROJECT_SYNC_HOSTS[request.surface] && retiredProjectSync(request.surface, request.action,
-      request.projectRoot ? path.resolve(request.projectRoot) : null, selectionConfig.env || process.env));
+  const refusal = retiredPackageSurface(request, selectionConfig.env || process.env);
   if (refusal) return retiredResult(request, refusal);
-  const host = request.scope === 'project' && PROJECT_SYNC_HOSTS[request.surface];
-  if (request.action === 'recover') return request.recover || host ? recoveryResult(request, selectionConfig) : unsupportedWriteResult(request, selectionConfig);
   if (request.action === 'update' && request.reset) return resetResult(request, inventory, selectionConfig);
   if (request.action === 'update' && request.all) return updateAllResult(request, inventory, selectionConfig);
-  if (host && (['install', 'update', 'uninstall'].includes(request.action) || (request.action === 'plan' && request.projectRoot))) {
-    return projectSyncResult(request, host, selectionConfig);
-  }
   if (request.action === 'status') return statusResult(request, inventory, selectionConfig);
   if (request.action === 'verify' && !request.surface) {
     const statusReport = statusResult(request, inventory, selectionConfig);

@@ -5,9 +5,8 @@
 ## 範圍與 runtime 證據（#848/#854）
 
 安裝驗收涵蓋選定的格式、資源、設定、所有權與生命週期檢查。只有選定的整合
-變更、啟用缺陷或明確 native 要求，才需要 native runtime 證據。Named-role
-canary 與 registry diagnostics 仍可供這些情境使用；必要檢查不可用或失敗時仍
-不是通過。Skills-only 安裝不代表所有 Host 都已有 runtime proof。
+變更、啟用缺陷或明確 native 要求，才需要 native runtime 證據。必要檢查不可用或
+失敗時仍不是通過。Skills-only 安裝不代表所有 Host 都已有 runtime proof。
 
 本文件是 dhpk 各 distribution surface 的安裝、驗證、支援層級與 rollback
 SSOT。package 或 manifest 只能證明結構；只有指定的 consumer probe 找到
@@ -25,17 +24,17 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Claude Code 預設（Repository Marketplace） | `/plugin marketplace add hmj1026/dhpk`，再 `/plugin install dhpk@dhpk`（checkout：`bash scripts/install.sh`） | Session 內：`/plugin marketplace update dhpk`，再 `/reload-plugins`。終端機途徑（需要 `claude` 執行檔）：`claude plugin marketplace update dhpk`，再 `claude plugin update dhpk@dhpk`，然後重新啟動 Claude Code；`/reload-plugins` 適用於 session 內途徑。移除用 `/plugin uninstall dhpk@dhpk` | Fresh-session `/dhpk:flow-guide help`；`dhpk-install claude status --strict` | 結構檢查可通過；consumer discovery 在實際觀察前維持 `NOT_RUN` |
 | Claude Code 技術棧模組 | `/plugin install dhpk-stacks@dhpk`（需要 `dhpk`） | 同上；`modules` 在此 plugin 的設定 | Fresh-session `/dhpk:harness-setup --show` | 只含技術棧 skill 與模組；`modules` 選取前沒有任何模組啟用 |
 | Claude Code Directory Plugin（`dhpk-lite`，純指引） | 未上架官方 Claude Plugin Directory（`NOT_PUBLISHED`）；請改裝 Full Plugin：`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`（套件來源：`dist/claude-directory/package`）；與 Full Plugin `dhpk` 互斥 | 安裝 `dhpk@dhpk` 前先透過 `/plugin uninstall dhpk-lite` 停用／移除 `dhpk-lite` | Fresh-session `/dhpk-lite:flow-drive` | 純指引（`/dhpk-lite:<skill>`）；隨附套件內的每個 catalog skill（其中 6 個透過 `mode: manual` 的 Manual Procedure 執行）及其 agents；不含 hooks、scripts、`userConfig`、`agents/INDEX.md` 與外部 CLI agents |
-| Codex Public Plugin（native） | 於 checkout：`codex plugin marketplace add <checkout>`、`codex plugin add dhpk@dhpk`，再於 session 執行 `$dhpk-setup` 取得 subagents | [更新與移除](#native-codex) | `node scripts/maintainer/native-route-probe.js --host codex` | 紀錄為 `PASS` 時，為 Codex **支援的原生途徑**；不可與 `codex-sync` 併用 |
+| Codex Public Plugin（native） | 於 checkout：`codex plugin marketplace add <checkout>`、`codex plugin add dhpk@dhpk`，再於 session 執行 `$dhpk-setup` 取得 subagents | [更新與移除](#native-codex) | `node scripts/maintainer/native-route-probe.js --host codex` | 紀錄為 `PASS` 時，為 Codex **支援的原生途徑**；不可與殘留的 project sync 併用 |
 | Cursor native plugin（Portable Core） | 於 checkout 或 release 原始碼：`cp -R dist/plugin ~/.cursor/plugins/local/dhpk`（目標目錄必須不存在） | [更新與移除](#native-cursor) | `node scripts/maintainer/native-route-probe.js --host cursor` | 紀錄為 `PASS` 時，為 Cursor **支援的原生途徑** |
 | AGY `agy plugin install`（Portable Core） | 於 checkout 或 release 原始碼：`agy plugin install dist/plugin` | [更新與移除](#native-agy) | `node scripts/maintainer/native-route-probe.js --host agy` | 紀錄為 `PASS` 時，為 AGY **支援的原生途徑**；不可與已退役的 receipt-owned AGY 安裝併用 |
-| Codex project-local sync | 已退役：不再安裝或更新 | `dhpk-install codex-sync uninstall --project-root <dir>`；`dhpk-install --recover` | `dhpk-install codex-sync status` | 依 ADR-0045 退役；請用 [native 途徑](#native-codex) |
+| Codex project-local sync | 已移除 | 本版沒有指令；見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install codex-native status --project-root <dir>` | 依 ADR-0045 移除；請用 [native 途徑](#native-codex) |
 | OpenAI Public Plugin Directory（Codex 與 ChatGPT Work） | 公開 listing 出現後，在產品 Plugins Directory 搜尋 DHPK | 使用該產品的 plugin manager | 核准的公開 listing，以及每個 Host 的 fresh-session workflow probe | 目前僅為 candidate，狀態 `NOT_PUBLISHED`；local/repository marketplace 僅供開發 |
 | Standard Agent Plugin | 已退役：不再進行本機安裝或更新；退役期間每個 release 仍附上 `dhpk-agent-<version>.tar.gz` | [手動移除本機目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [Cursor](#native-cursor) 或 [AGY](#native-agy) 的 native 途徑 |
 | Cursor standard Agent Plugin（`dhpk-agent`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install agent-plugin status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
 | Cursor Plugin（`dhpk-cursor`） | 已退役：不再進行本機安裝或更新 | [手動移除目錄](#cursor-local-package-upgrade) | `dhpk-install cursor status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
-| Cursor project-local sync | 已退役：不再安裝或更新 | `dhpk-install cursor uninstall --project-root <dir>`；`dhpk-install --recover` | `dhpk-install cursor status` | 依 ADR-0045 退役；請用 [native 途徑](#native-cursor) |
+| Cursor project-local sync | 已移除 | 本版沒有指令；見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install cursor status --project-root <dir>` | 依 ADR-0045 移除；請用 [native 途徑](#native-cursor) |
 | Cursor CLI launch-scoped probe | 登入後執行 `cursor-agent --plugin-dir <agent-package> --plugin-dir <cursor-package>` | CLI 沒有 persistent install；更新 source package 或 local symlink 後重開 session | `cursor-agent --version`、`cursor-agent status` 與 read-only `--mode ask` probe | Experimental/conditional：CLI help 有此 flag，但官方 CLI 文件尚未建立 plugin component discovery；release probe 使用隔離的 shared-network bubblewrap namespace，不得 unrestricted 執行 |
-| AGY native plugin | 已退役：receipt-owned installer 不再安裝或更新 | `node scripts/ci/install-agy-plugin.js uninstall --target <root>`；`rollback` 相同 | `dhpk-install agy-plugin status`；`node scripts/ci/install-agy-plugin.js status` | 依 ADR-0045 退役；請用 [native 途徑](#native-agy) |
+| AGY native plugin | 已移除：自訂的 receipt-owned installer | 備份目錄並移走，或見[最後可解除安裝的版本](#last-release-with-uninstall) | `dhpk-install agy-plugin status` | 依 ADR-0045 移除；請用 [native 途徑](#native-agy) |
 
 <a id="cross-host-installation-matrix"></a>
 
@@ -47,14 +46,13 @@ projection 內容後，才能宣稱 client 可呼叫。
 |---|---|---|---|---|
 | Claude Code（`claude`） | `/plugin install dhpk@dhpk`、`/plugin install dhpk-stacks@dhpk`、`bash scripts/install.sh`、`scripts/setup/install-assets.sh`（或 Skill 內 `skills/harness-setup/scripts/install-assets.sh`） | 所屬 plugin/package root（`dhpk_plugin_root` / `package-root.js`）；`install-assets.sh` 使用 `--source <dir>` / `--source-artifact <dir>` | 勿同時啟用 `dhpk@dhpk` 與 `dhpk-lite`；專案 asset 使用獨立 Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json`（`dhpk.asset-receipt.v1`） | `dhpk-install claude status --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --host claude --project-root <dir>`、`claude plugin validate /path/to/dhpk --strict` |
 | Claude Code Directory（`dhpk-lite`） | 官方 Claude Plugin Directory 為 `NOT_PUBLISHED`；請改裝 Full Plugin（`/plugin marketplace add hmj1026/dhpk`，再執行 `/plugin install dhpk@dhpk`）（套件來源：`dist/claude-directory/package`） | 自包含精簡套件（script-backed skill 使用 `mode: manual`） | 安裝 `dhpk@dhpk` 前先移除 `dhpk-lite` | `npm run validate:directory-plugin`、fresh-session `/dhpk-lite:flow-drive` |
-| Codex Public Plugin（`codex-native`） | `codex plugin marketplace add <checkout>` + `codex plugin add dhpk@dhpk` + `$dhpk-setup` | 已提交的 Portable Core `dist/plugin/` | Codex **支援的原生途徑**（[步驟](#native-codex)）；與 `codex-sync` 互斥 | `node scripts/maintainer/native-route-probe.js --host codex`、`dhpk-install codex-native status --strict` |
+| Codex Public Plugin（`codex-native`） | `codex plugin marketplace add <checkout>` + `codex plugin add dhpk@dhpk` + `$dhpk-setup` | 已提交的 Portable Core `dist/plugin/` | Codex **支援的原生途徑**（[步驟](#native-codex)）；與殘留的 project sync 互斥 | `node scripts/maintainer/native-route-probe.js --host codex`、`dhpk-install codex-native status --strict` |
 | Cursor native plugin | `cp -R dist/plugin ~/.cursor/plugins/local/dhpk` | 已提交的 Portable Core `dist/plugin/` | Cursor **支援的原生途徑**（[步驟](#native-cursor)） | `node scripts/maintainer/native-route-probe.js --host cursor` |
 | AGY `agy plugin install` | `agy plugin install dist/plugin` | 已提交的 Portable Core `dist/plugin/` | AGY **支援的原生途徑**（[步驟](#native-agy)） | `node scripts/maintainer/native-route-probe.js --host agy` |
-| Codex project-local sync（`codex-sync`） | `dhpk-install codex-sync <status\|uninstall> --project-root <dir>`, `dhpk-install --recover`, `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh <--uninstall\|--recover>` | `DHPK_INSTALLER_ROOT` | 已退役（ADR-0045）；只保留解除安裝、status 與復原 | `dhpk-install codex-sync status --project-root <dir> --strict` |
-| Cursor project-local sync（`cursor`） | `dhpk-install cursor <status\|uninstall> --project-root <dir>`, `dhpk-install --recover`, `bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh <--uninstall\|--recover>` | `DHPK_INSTALLER_ROOT` | 已退役（ADR-0045）；只保留解除安裝、status 與復原 | `dhpk-install cursor status --project-root <dir> --strict` |
+| 殘留的 project sync（Codex、Cursor） | 無；由[最後可解除安裝的版本](#last-release-with-uninstall)移除 | 無 | 已移除（ADR-0045）；status 將殘留 receipt 回報為 `RETIRED_ROUTE` | `dhpk-install codex-native status --project-root <dir> --strict`、`dhpk-install cursor status --project-root <dir> --strict` |
 | Cursor／Standard Agent Plugin（`agent-plugin`，已退役的本機套件） | `dhpk-install agent-plugin status`，再手動移除 `~/.cursor/plugins/local/dhpk-{agent,cursor}` | 無；release 仍建置封存檔 | 已退役（ADR-0045）；只保留 status 與移除。Cursor UI marketplace hash cache（`~/.cursor/plugins/cache/dhpk/`）非 SSOT（`CACHE_DRIFT`） | `dhpk-install agent-plugin status --strict` |
-| AGY native plugin（`agy-plugin`，已退役的 installer） | `node scripts/ci/install-agy-plugin.js <status\|uninstall\|rollback> --target <root>` | canonical target `~/.gemini/config/plugins/dhpk/`；legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | 已退役（ADR-0045）；只保留 status、uninstall 與 rollback。`FOREIGN_CHECKOUT` 與 `AMBIGUOUS_TARGETS` fail closed | `node scripts/ci/install-agy-plugin.js status --json`、`dhpk-install agy-plugin status --strict` |
-| 跨 Host 診斷與復原 | `dhpk-install status --all`、`dhpk-install --recover`、`node scripts/ci/check-duplicate-discovery.js`、`node scripts/release/release-rehearsal.js` | 所屬 checkout／套件根目錄（`scripts/lib/package-root.js`）；Install History 使用 `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | 不可傳入裸 `codex` 給 `dhpk-install`（exit 64）；請改用 `codex-sync` 或 `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
+| AGY 自訂安裝（`agy-plugin`，installer 已移除） | `dhpk-install agy-plugin status` | canonical target `~/.gemini/config/plugins/dhpk/`；legacy `$HOME/.gemini/antigravity-cli/plugins/dhpk/` | 已移除（ADR-0045）；status 回報該安裝。`FOREIGN_CHECKOUT` 與 `AMBIGUOUS_TARGETS` fail closed | `dhpk-install agy-plugin status --strict` |
+| 跨 Host 診斷 | `dhpk-install status --all`、`node scripts/ci/check-duplicate-discovery.js`、`node scripts/release/release-rehearsal.js` | 所屬 checkout／套件根目錄（`scripts/lib/package-root.js`）；Install History 使用 `DHPK_INSTALL_HISTORY_FILE` / `XDG_STATE_HOME` | 不可傳入裸 `codex` 給 `dhpk-install`（exit 64）；請改用 `codex-native` | `dhpk-install status --all --project-root <dir> --strict --json`、`node scripts/ci/check-duplicate-discovery.js --project-root <dir>` |
 
 <a id="dhpk-installer-root-contract"></a>
 
@@ -63,9 +61,8 @@ projection 內容後，才能宣稱 client 可呼叫。
 依 [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md)，可執行程式碼與 installer payload 資料有嚴格邊界：
 
 - **可執行程式碼根目錄**：Bash 腳本（`dhpk_plugin_root` / `$HERE`）與 Node.js 模組（`scripts/lib/package-root.js` `resolveOwningPackageRoot`）永遠從自身所屬的實體套件解析可執行碼，**絕不**讀取或注入 `CLAUDE_PLUGIN_ROOT` 來選取執行期腳本或 installer 邏輯。
-- **明確 installer 資料來源選擇器（`DHPK_INSTALLER_ROOT`）**：`scripts/hooks/install-codex-skills.sh`、`scripts/hooks/install-cursor-harness.sh` 與 `scripts/lib/install-adapters/codex-cli.js` 接受 `DHPK_INSTALLER_ROOT` 作為唯一明確的 payload 資料來源覆寫（`codex/`、`cursor/`、`manifests/`、`skills/`）。`CLAUDE_PLUGIN_ROOT` **絕不**用於選取 Codex 或 Cursor installer 的資料來源。
-- **無效來源 fail-closed 停止**：若 `DHPK_INSTALLER_ROOT` 指向不存在、只透過 `CDPATH` 找到，或不完整的目錄（例如缺少 `codex/` 或 `cursor/`），安裝會立即停止，不進行 fallback 搜尋也不寫入目標。
-- **Checkout validator 變數（`DHPK_ROOT`）**：在 consumer 專案外執行 repository validator 或測試（`scripts/ci/...`、`tests/...`）時，維護者命令慣例會設 `DHPK_ROOT=/absolute/path/to/dhpk`；Codex/Cursor installer 本身讀取的是 `DHPK_INSTALLER_ROOT`，不是 `DHPK_ROOT`。
+- **已移除的 installer 選擇器（`DHPK_INSTALLER_ROOT`）**：Codex 與 Cursor 的 project sync installer 讀取此變數。兩者已移除；native 途徑不使用它。
+- **Checkout validator 變數（`DHPK_ROOT`）**：在 consumer 專案外執行 repository validator 或測試（`scripts/ci/...`、`tests/...`）時，維護者命令慣例會設 `DHPK_ROOT=/absolute/path/to/dhpk`。
 
 只需要 Flow Drive 的 Codex 使用者，可將完整且固定版本的 canonical skill
 安裝到目前專案。安裝、明確更新／移除，以及 managed installation 切換方式，請見
@@ -82,13 +79,11 @@ projection 內容後，才能宣稱 client 可呼叫。
 | Route | Client／版本假設 | OS 與 shell 假設 | 必要 tooling | Evidence gate |
 |---|---|---|---|---|
 | Claude Code | 支援 marketplace/plugin；最低版本尚未建立 | Client 支援的 OS 與 POSIX shell | `bash`、`python3`、Claude Code | 執行 installer，並在 fresh session 觀察 selected package |
-| Codex project-local sync | Codex project-local loader；schema-v3 receipt；最低 Codex CLI 0.159.0（role 使用 `gpt-6.1-terra`，需 0.159.0+；2026-11-01 於 0.166.0 探測） | Linux、macOS 或 WSL POSIX shell，從 project root 執行 | `bash`、`git`、Node.js（Codex installer 以 Node.js 執行） | 執行 installer、檢查 `.codex/.dhpk-installed.json`，並執行列出的 metadata/test 命令 |
-| Codex Public Plugin（native） | 支援 marketplace/plugin 命令的 Codex CLI；執行 `codex --version`；最低 Codex CLI 0.159.0（role 使用 `gpt-6.1-terra`，需 0.159.0+；2026-11-01 於 0.166.0 探測） | Linux、macOS 或 WSL shell；同一專案沒有 `codex-sync` 安裝 | `codex`、marketplace access、`git` | 執行 marketplace route 並記錄 CLI 輸出；CLI/route 缺少時為 `UNAVAILABLE` 或 `BLOCKED` |
+| Codex Public Plugin（native） | 支援 marketplace/plugin 命令的 Codex CLI；執行 `codex --version`；最低 Codex CLI 0.159.0（role 使用 `gpt-6.1-terra`，需 0.159.0+；2026-11-01 於 0.166.0 探測） | Linux、macOS 或 WSL shell；同一專案沒有殘留的 project sync | `codex`、marketplace access、`git` | 執行 marketplace route 並記錄 CLI 輸出；CLI/route 缺少時為 `UNAVAILABLE` 或 `BLOCKED` |
 | OpenAI Public Plugin Directory | Codex 或 ChatGPT Work 的 public plugin manager；最低 client version 尚未建立 | 產品支援的 client 或 web surface | 已發布的 DHPK listing 與 account access | 公開 listing 核准並可見前維持 `NOT_PUBLISHED`；分別記錄 client version 與 fresh-session discovery |
 | Standard Agent Plugin | 實作 Agent Plugins 1.0.0 schema 的 consumer；最低 client version 尚未建立 | client 支援的 OS；package validation 從 POSIX shell 執行 | 已驗證的 Agent Plugin loader；Node.js 僅供結構驗證 | 執行兩個 package 命令，再記錄 client discovery evidence |
 | Cursor standard Agent Plugin | 接受 portable package 的 Cursor desktop/plugin loader；記錄 Cursor version；最低版本尚未建立 | Cursor 支援的 desktop OS；local path 為 `~/.cursor/plugins/local/` | Cursor Customize → Plugins 或 local loader；Node.js 僅供 validation | reload 後觀察 discovered skills/MCP；無 loader 為 `UNAVAILABLE` 或 `BLOCKED` |
 | Cursor Plugin（native） | 支援 `.cursor-plugin/plugin.json` 的 Cursor plugin loader；記錄 Cursor version；最低版本尚未建立 | Cursor 支援的 desktop OS；local path 為 `~/.cursor/plugins/local/` | Cursor reload/UI、local filesystem、無 secret 的 variable 設定；以 Agent provenance 比對 shared IDs | reload 後觀察每個 selected native component 與 hook 行為；只有明確 matrix overlay 才能有 Cursor `skills/` |
-| Cursor project-local sync | Cursor project-local loader；schema-v3 receipt；最低 Cursor version 尚未建立 | Linux、macOS 或 WSL POSIX shell，從 project root 執行 | `bash`、`git`、Node.js（Cursor installer 以 Node.js 執行） | 執行 installer、檢查 `.cursor/.dhpk-installed.json`，並執行列出的 installer 測試；缺少 live Cursor client 不得視為 runtime `PASS` |
 | Cursor CLI launch-scoped probe | `cursor-agent` 在 `PATH`；記錄 `cursor-agent --version`；使用 `cursor-agent login` 驗證；最低版本尚未建立 | Linux、macOS 或 WSL POSIX shell | `cursor-agent`、`--plugin-dir`、已登入 Cursor session，以及 Linux 上已驗證的 bubblewrap；Node.js 僅供 package validation | Experimental/conditional：先執行 `cursor-agent status` 再做 read-only probe；未登入為 `BLOCKED`、缺 CLI／sandbox 為 `UNAVAILABLE`／`BLOCKED`，discovery 另行記錄；只提供 API key 不接受 |
 | AGY native plugin | `agy` version 與 AGY model/tool enum 尚未鎖定；可用時記錄 `agy --version`；已觀察 AGY 1.5.32 從 canonical path `~/.gemini/config/plugins/dhpk/` 載入，AGY 1.4.12 從 legacy path `~/.gemini/antigravity-cli/plugins/dhpk/` 載入 | Linux、macOS 或 WSL POSIX shell；install root 為 user scope | Node.js、`git`、generated package，以及 optional `agy` CLI | 先做 structural validation；`agy plugins list` 只列 import，隔離 HOME 的 `agy agents` 才是 native load；未執行適用且明確請求的 native probe 時，runtime 保持 `NOT_RUN` |
 
@@ -117,11 +112,9 @@ DHPK review capability 保留公開名稱 `change-verdict` 與能力識別碼
 | Host route | Discovery 與選取 | 公開呼叫 |
 |---|---|---|
 | Claude Code | 安裝／更新後開啟 fresh session，選取顯示為 `DHPK Change Verdict` 的 DHPK plugin skill | `/dhpk:change-verdict --mode code` |
-| Codex project-local sync（已退役） | 已安裝的 sync：選取唯一的 `DHPK Change Verdict` discovery 列，並核對 stable name 為 `change-verdict` | `$change-verdict --mode=code` |
 | Codex Public Plugin | 公開 listing 核准後，在 fresh session 的 plugin 選單選取 `DHPK Change Verdict` 列；目前仍是 `NOT_PUBLISHED` | `$change-verdict --mode=code` |
-| Cursor project-local sync（已退役） | 已安裝的 sync：在 Cursor skill chooser 選取 discovery 的 `change-verdict`；不可改名 `.cursor/skills/change-verdict/` | 使用 Cursor 文件定義的 skill UI／entrypoint 呼叫已選取的 `change-verdict` |
 
-Discovery 與實際呼叫要分開記錄。套件、receipt 或選取列只算 discovery
+Discovery 與實際呼叫要分開記錄。套件或選取列只算 discovery
 證據；尚未執行的呼叫維持 `NOT_RUN`，Host 缺少能力則記 `UNAVAILABLE`。
 
 ## Claude Code 安裝路徑
@@ -244,8 +237,9 @@ closed（exit `4`），即使加 `--force` 亦然；未納管的舊版 runner（
 
 請優先使用這些途徑（[ADR-0045](adr/0045-one-portable-core-with-per-host-extensions.md)）。
 三者都安裝 checkout 或 release 原始碼封存檔中已提交的 `dist/plugin/`，指令在該根目錄執行。
-project sync 與 receipt-owned 的 AGY 套件是 ADR-0045 將退役的舊途徑；不要與
-native 途徑併用，否則同一名稱會列出兩次。
+這些是僅有的安裝途徑。project sync 與自訂的 AGY installer 已移除（ADR-0045）。
+其中任一項的殘留安裝可能讓同一名稱列出兩次；見
+[最後可解除安裝的版本](#last-release-with-uninstall)。
 
 只有當 `manifests/native-route-evidence.json` 中的紀錄為 `PASS` 時，該途徑才算支援。
 `node scripts/maintainer/native-route-probe.js --host <codex|cursor|agy> --write`
@@ -312,8 +306,8 @@ cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 僅更新時
 ### AGY native install
 
 這是 AGY 的支援的原生途徑。`agy plugin install` 會直接取代既有的
-`~/.gemini/config/plugins/dhpk/`，不會詢問。請先移除已淘汰的安裝；若目錄內有自己的
-檔案，請先備份並移走：
+`~/.gemini/config/plugins/dhpk/`，不會詢問。若該處有自訂的 AGY 安裝或你自己的
+檔案，請先備份目錄並移走：
 
 ```bash
 agy plugin install dist/plugin
@@ -328,6 +322,36 @@ agy plugin install dist/plugin
 
 以 `agy plugin uninstall dhpk` 移除。probe 以 `dist/plugin` 的絕對路徑執行安裝指令。
 probe 未執行：更新與移除指令。AGY 不會把 explicit-only skill 列給模型。
+
+<a id="last-release-with-uninstall"></a>
+
+## 最後可解除安裝的版本
+
+最後能解除安裝 project sync 或自訂 AGY 安裝的版本是 **0.105.0**。本版不能。本版沒有
+project sync、沒有 shell installer、沒有自訂的 AGY installer、沒有
+`dhpk-install --recover`，也沒有它們的解除安裝。
+
+若你仍有這些安裝，請用舊版自己的 checkout 執行：
+
+<!-- retired-command: commands of the old release, run from its own checkout -->
+```bash
+git clone --branch v0.105.0 https://github.com/hmj1026/dhpk.git dhpk-last-uninstall
+bash dhpk-last-uninstall/bin/dhpk-install --recover --project-root <dir>   # 僅在執行中斷後
+bash dhpk-last-uninstall/bin/dhpk-install codex-sync uninstall --project-root <dir>
+bash dhpk-last-uninstall/bin/dhpk-install cursor uninstall --project-root <dir>
+node dhpk-last-uninstall/scripts/ci/install-agy-plugin.js uninstall --target <root>
+```
+
+只執行你有安裝的那幾行，接著做該 Host 的 native 步驟。自訂 AGY 安裝也可以改為備份目錄
+並移走。`agy plugin install` 之前請擇一完成，因為它會不經詢問就取代該目錄。
+
+`dhpk-install status` 將殘留 receipt `.codex/.dhpk-installed.json` 回報在
+`codex-native`，`.cursor/.dhpk-installed.json` 回報在 `cursor`，各為
+`RETIRED_ROUTE`。它不讀取 receipt 內容。已退役的 Cursor 套件與自訂 AGY 安裝也回報為
+`RETIRED_ROUTE`。
+
+`codex-sync` 不是 `dhpk-install` 的 surface：它的 action 與 `--recover` 以 exit status 64
+結束。`cursor` 只保留 `status`；其他 action 以 `RETIRED_ROUTE` 與 exit status 2 結束。
 
 ## 受控 authenticated runner preflight
 
@@ -358,8 +382,8 @@ runtime 先使用 `--unshare-all` 再使用 `--share-net`；DNS/proxy 失敗分�
 `DNS_UNAVAILABLE` 或 `TRANSPORT_UNAVAILABLE`，有界 timeout output 維持
 non-PASS。
 
-受監督的順序是：先 preflight exact tree，再 deploy 同一棵 tree，執行七個
-identity rows，驗證六個 required-runtime rows，並保留 receipt。失敗時保留
+受監督的順序是：先 preflight exact tree，再 deploy 同一棵 tree，執行五個
+identity rows，驗證五個 required-runtime rows，並保留 receipt。失敗時保留
 receipt，只移除 receipt-owned temporary files，透過 provider refresh/revoke
 session，再 rollback deployment 後重試。不可重用 dirty checkout，也不可把
 preflight `PASS` 升級成 `COMPLETE`。
@@ -369,15 +393,15 @@ preflight `PASS` 升級成 `COMPLETE`。
 ## Unified lifecycle CLI
 
 `dhpk-install <surface> <action>` 是共同 lifecycle entrypoint（並提供跨 surface 的
-`dhpk-install status --all`、`dhpk-install verify` 與 `dhpk-install --recover`）。
+`dhpk-install status --all`、`dhpk-install verify`）。
 `<surface> verify` 是單一 surface 的 plan 與 distribution check；`dhpk-install verify`
 則是跨 surface 的唯讀 consumer structural acceptance check（輸出 `dhpk.consumer-verify.v1`，
-並支援 opt-in 的 `--expect-project-surfaces <list>`）。`--strict` 為與 `status` 保持參數一致而接受；無論是否加上 `--strict`，`verify` 只要發現問題就會失敗。
+並支援 opt-in 的 `--expect-project-surfaces <list>`）。清單只接受 `claude`。`--strict` 為與 `status` 保持參數一致而接受；無論是否加上 `--strict`，`verify` 只要發現問題就會失敗。
 
 `dhpk-install verify --upgrade-plan --project-root <dir>` 會依據 status 預覽升級步驟，
 並標示必須在 Host 執行的操作。加上 `--json` 可讀取 `upgradePlan` 欄位。
-請依序執行 `codex-sync` 與 `cursor` 的專案變更。共用的專案安裝鎖以
-`DHPK_INSTALL_LOCK_WAIT_SECONDS` 限制等待時間。
+步驟的 `phase` 為 `user-scope`（`cursor`、`agy-plugin`）、`host-side`（`claude`、
+`codex-native`、`agent-plugin`）或 `verify`。舊版的 `project-sync` phase 已移除。
 驗證失敗時，計畫不會顯示 `READY`。違反政策時，計畫會略過該 surface 的升級步驟。
 缺少指定的專案安裝也適用。只有豁免的漂移時，計畫仍顯示 `CHANGES_PENDING`，退出碼為 0。
 
@@ -386,16 +410,12 @@ preflight `PASS` 升級成 `COMPLETE`。
 已安裝的 surface，接著執行 `dhpk-install status --all --strict`。
 `npm run setup:update` 會帶入 `--yes`。已是最新的 surface 維持 `CURRENT`，不會被改寫。
 Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-stacks` 安裝（user、project、local scope），
-再逐一檢查安裝版本。`--dry-run` 不做任何變更。對已退役的 project-sync surface（`codex-sync` 與 `cursor`），
-`uninstall --dry-run` 會僅複製專案同步目錄
-（`.codex`、`.cursor`、`.agents` 與 `.claude/skills`）至私有暫存目錄、在該副本上執行
-實際解除安裝、將路徑映射回原專案並移除副本；`update --all` 將既有的 project sync 回報為
-`RETIRED` 並保留不動。`update --all --dry-run` 的表格會顯示
+再逐一檢查安裝版本。`--dry-run` 不做任何變更。`update --all --dry-run` 的表格會顯示
 `newVersion` 與 `plannedAction`（JSON 內為 `action`），說明更新、host-owned 步驟或阻擋原因。
 沒有變更的 surface 顯示 `CURRENT`。有待套用的變更不會讓 dry run 失敗。
 非 dry-run 保留 `surface`、`oldVersion`、`newVersion`、`result` 欄位。未安裝的 surface
 會略過；缺少 host CLI 則標記為 `UNAVAILABLE` 並繼續其餘項目。此指令絕不強行接管外來目標，
-也不會傳入 `--force`。receipt-owned 的 AGY 安裝與 `dhpk-agent`、`dhpk-cursor` 套件的列為
+也不會傳入 `--force`。自訂的 AGY 安裝與 `dhpk-agent`、`dhpk-cursor` 套件的列為
 `RETIRED` 並附移除步驟：不建置、不執行、不移除。原生 AGY 套件回報 `CURRENT`，版本較舊時為
 `HOST_OWNED`。
 
@@ -409,7 +429,7 @@ Claude 會更新套用於此專案根目錄的每一個過期 `dhpk` 與 `dhpk-s
 之外的路徑一律保留或拒絕。Claude plugin cache 由所有專案共用；其他安裝仍在使用的版本
 會保留並列在 `kept`。若 Claude plugin registry 無效，或更新後 Claude 仍載入舊版，則不移除任何 Claude cache。
 
-`codex-sync`、`cursor`、`agent-plugin` 與 `agy-plugin` 的 reset 已退役（ADR-0045）：不移除任何內容，單一形式以
+`cursor`、`agent-plugin` 與 `agy-plugin` 的 reset 已退役（ADR-0045）：不移除任何內容，單一形式以
 `RETIRED_ROUTE` 結束，`--all` 將該列回報為 `RETIRED`。
 
 `--purge` 原是 `cursor` reset 清理 Cursor marketplace cache（`~/.cursor/plugins/cache/dhpk/`）
@@ -428,12 +448,13 @@ Host CLI 會在專案根目錄執行並套用該儲存庫的 hooks 與 MCP 設�
 未設定的 surface 或結構檢查被阻擋時回報 `NOT_RUN`。報告包含 `consumerProbe` 摘要及
 `consumerProbeSurfaces` 中各 surface 的結果，指令和有長度上限的 stdout 尾端均會遮蔽敏感資訊。
 
-允許的 canonical surface 為 `claude`、`codex-sync`、`codex-native`、`agent-plugin`、
+允許的 canonical surface 為 `claude`、`codex-native`、`agent-plugin`、
 `cursor` 與 `agy-plugin`。
-`agent-plugin` 和 `agy-plugin` 已退役：只保留 `status`；`plan`、`verify`、`install`、`update`
-與 `update --reset` 以 `RETIRED_ROUTE`（exit 2）結束。
+`agent-plugin`、`cursor` 和 `agy-plugin` 已退役：`plan`、`verify`、`install`、`update`
+與 `update --reset` 以 `RETIRED_ROUTE`（exit 2）結束，`cursor` 只保留 `status`。
+`codex-sync` 與 `--recover` 已移除，以 exit status 64 結束。
 傳入有歧義的裸名稱 `codex` 會以 exit `64`（`INVALID_ARGUMENT`）拒絕，並指示改用
-`codex-sync`、`codex-native` 或 `dhpk-install status --all`。例如：
+`codex-native` 或 `dhpk-install status --all`。例如：
 
 ```bash
 dhpk-install claude plan --scope project --json
@@ -445,7 +466,7 @@ dhpk-install status --all --project-root /path/to/project --strict --json
 ### Marketplace 安裝後的 `dhpk-install` 與 `PATH`
 
 `/plugin install dhpk@dhpk` 不會把 `dhpk-install` 放進 `PATH`：Claude Code plugin
-cache 內的 plugin 副本沒有 `bin/` 目錄，也沒有 Codex 或 Cursor installer payload。
+cache 內的 plugin 副本沒有 `bin/` 目錄。
 可執行的 CLI 只存在兩處：執行 `/plugin marketplace add hmj1026/dhpk` 後 Claude Code
 保留的 marketplace checkout（預設為 `~/.claude/plugins/marketplaces/dhpk/`），以及你自己的
 clone。使用前先確認該 checkout 存在：
@@ -483,15 +504,12 @@ operation matrix；`ADAPTER` 代表既有、已 characterization 的 route，不
 generic CLI 取得寫入權。
 
 Plan 會將 closed projection evidence vocabulary 與 lifecycle presentation 分開。`INSTALL_PASS +
-CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。`codex-sync` 與 `cursor`
-在 project scope 唯一的 write 是 `uninstall`，它執行與
-`install-codex-skills.sh --uninstall`、`install-cursor-harness.sh --uninstall` 相同的 JS installer，
-且必須明確指定 `--project-root`；這兩個 surface 收到其他 scope 時會以 exit status 64 拒絕。
-它們的其他 write 以 `RETIRED_ROUTE` 結束（ADR-0045）。其他 write action 在任何 mutation 前都會回傳
+CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。已退役的 write
+以 `RETIRED_ROUTE` 結束（ADR-0045）。其他 write action 在任何 mutation 前都會回傳
 `BLOCKED` 與 stable `NOT_IMPLEMENTED` diagnostic。Generic route 會持續 fail-closed，直到未來變更明確
 移交 ArtifactStore write ownership；只有 adapter characterization 絕不會啟用 mutation。
 
-舊版 Codex Sync 或 Cursor projection 不再遷移：請解除安裝後改用 native 途徑。
+舊版 Codex Sync 或 Cursor projection 不再遷移：見[最後可解除安裝的版本](#last-release-with-uninstall)，再改用 native 途徑。
 
 <a id="dhpk-install-status"></a>
 
@@ -501,8 +519,8 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。`cod
 （以及 `dhpk-install <surface> status [...]`）不對檔案系統進行任何寫入
 （`schema: dhpk.install-status.v1`、`mutation.performed: false`）：
 
-- **Scope 與 surface 涵蓋範圍**：檢查全部六個 canonical surface（`claude`、
-  `codex-sync`、`codex-native`、`agent-plugin`、`cursor`、`agy-plugin`）、
+- **Scope 與 surface 涵蓋範圍**：檢查全部五個 canonical surface（`claude`、
+  `codex-native`、`agent-plugin`、`cursor`、`agy-plugin`）、
   `project`/`user`/`local`/`managed` scope、symlink 健康度（`BROKEN_LINK`、
   `LEGACY_MIGRATED_LINK`）、Asset Receipt（`.claude/dhpk/.dhpk-asset-receipt.json`）、
   version pins（`.claude/dhpk-versions.json`）、Cursor hash cache 漂移、AGY 候選路徑與雙層
@@ -526,8 +544,8 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。`cod
   `NOT_RUN`（`reason: 'offline'`）。找不到 CLI 時回報 `CLI_NOT_INSTALLED`；探測失敗或
   無法解析則回報 `PROBE_FAILED`／`CLAUDE_TEXT_PROBE_FAILED`／`CLAUDE_JSON_PROBE_FAILED`／
   `CODEX_PROBE_FAILED`，絕不把失敗誤判為 `PASS`。
-- **Codex 探測逾時**：`codex-native` status 的 `codex plugin list --json --marketplace dhpk` 探測與
-  `codex-sync` plan 的 provider check 共用同一個時間預算，預設 30 秒。
+- **Codex 探測逾時**：`codex-native` status 的 `codex plugin list --json --marketplace dhpk` 探測的
+  時間預算預設 30 秒。
   `--marketplace dhpk` 讓 Codex 不必先下載遠端 plugin catalog；該快取超過 3 小時後，
   重新下載可能需要數分鐘。以
   `DHPK_CODEX_PROBE_TIMEOUT_MS`（毫秒）或 `DHPK_CODEX_PROBE_TIMEOUT_SECONDS`（秒）調整；
@@ -546,18 +564,15 @@ CONSUMER_BLOCKED` 不是 projection `PASS`，也不能提升 support tier。`cod
   只有此項時回傳 `0`。`STALE_CACHE` 仍回傳 `1`。兩者都需手動執行
   `/plugin marketplace update dhpk`。`status --strict` 仍回報漂移。
   `NEWER_THAN_SOURCE` 表示 Claude 載入的版本較新。`verify` 回傳 `1`。請更新 dhpk 原始碼。
-- 專案同步會在 `affectedPaths` 列出過期項目，訊息也會列出缺少的路徑。
-  未知設定檔會以 `UNKNOWN_RECEIPT_PROFILE` 判定失敗。
-  在版本已知的 dhpk 原始碼目錄，`verify` 會將 `codex-sync` 和 `cursor` 專案層的
-  `SURFACE_STALE` 和 `VERSION_DRIFT` 列為 `CANONICAL_CHECKOUT` 通知。
-  其他專案仍會失敗。`status --strict` 仍回報漂移。`verify --upgrade-plan` 保留更新步驟。
+- **殘留的 project sync**：receipt `.codex/.dhpk-installed.json` 回報在 `codex-native`，
+  `.cursor/.dhpk-installed.json` 回報在 `cursor`，各為一個漂移診斷 `RETIRED_ROUTE`。
+  status 不讀取 receipt、不執行任何 installer，也不複製專案。
 - **Exit codes**：預設執行以 `0` 結束（無效參數如裸 `codex` 回傳 `64`）。加上 `--strict`
   時，無診斷且為 `CURRENT`/`ABSENT` 回傳 `0`；存在漂移診斷（`VERSION_DRIFT`、
-  `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、`SURFACE_STALE`、
-  `DUPLICATE_DISCOVERY`、`COLLISION`、`BROKEN_LINK`、`LEGACY_MIGRATED_LINK`、
+  `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH`、`CACHE_DRIFT`、
+  `DUPLICATE_DISCOVERY`、`BROKEN_LINK`、`LEGACY_MIGRATED_LINK`、
   `ASSET_RECEIPT_STALE`、`VERSION_PIN_MISMATCH`）回傳 `1`；存在阻擋診斷（邊界阻擋、探測失敗、
-  無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。Codex 或 Cursor 的專案同步計畫
-  若有 `UNOWNED_COLLISION`，status 會回報 `BLOCKED` 並列出各路徑的採用指引。
+  無效 registry 或 receipt、`AMBIGUOUS_TARGETS`）回傳 `2`。
 - **Claude 重複的修復建議**：Claude 的 `DUPLICATE_DISCOVERY` 會依類別列出受影響的 identity，並在 Claude surface 與彙總的 `--all` 結果加入結構化 `remediation[]`。receipt-owned 的專案 binding 與已啟用的 plugin skill 並存時，會得到唯讀 preview 指令與 apply 指令，由 package 內的 `scripts/claude-duplicate-remediation.js` 執行檔承接。preview 為 `node <package-root>/scripts/claude-duplicate-remediation.js --project-root <dir> --preview --json`；apply 改為加上 `--apply`。plugin 項目保留，只撤回 receipt-owned 的 Claude link，共用內容與 Codex、Cursor、AGY 的 binding 不變。該執行檔及其本地 require closure 隨 Repository Marketplace 的 Full/core package 發布，不加入純指引的 Directory Plugin。plugin catalog 無法讀取時，summary 會指向下方的 `CLAUDE_PLUGIN_STATE_UNKNOWN` 復原步驟。dhpk 不擁有的項目或兩個重疊的 plugin 則得到 `command: null` 的 `manual-inspection` 項目；status 不會提供刪除使用者內容的指令。
 
 <a id="dhpk-install-status-remediation"></a>
@@ -576,25 +591,21 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 | `CACHE_DRIFT`（`cursor`） | dhpk 無法更新或移除 Cursor 的 marketplace cache（`~/.cursor/plugins/cache/dhpk/`）。請在 Cursor 的 Plugins/Marketplace UI 更新或解除安裝 `dhpk` marketplace plugin，再重新載入或重新啟動 Cursor，然後重跑 status |
 | `VERSION_DRIFT`（`cursor`，user scope） | 替換原生 `dhpk` 套件（[步驟](#native-cursor)） |
 | `VERSION_DRIFT`（`agy-plugin`，原生套件） | 替換原生套件（[步驟](#native-agy)） |
-| `RETIRED_ROUTE`（`agy-plugin`、`agent-plugin`、`cursor` user scope） | AGY：執行項目中的解除安裝指令，再做[原生步驟](#native-agy)。Cursor：[手動移除已退役套件](#cursor-local-package-upgrade)，再做[原生步驟](#native-cursor) |
-| `VERSION_DRIFT`（其他 surface，以及 `cursor` project scope）、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
+| `RETIRED_ROUTE`（`agy-plugin`、`agent-plugin`、`cursor` user scope） | AGY：備份目錄並移走，或使用[最後可解除安裝的版本](#last-release-with-uninstall)；再做[原生步驟](#native-agy)。Cursor：[手動移除已退役套件](#cursor-local-package-upgrade)，再做[原生步驟](#native-cursor) |
+| `VERSION_DRIFT`（其他 surface）、`CACHE_DRIFT`（其他 surface） | 該 surface 在[跨 Host 安裝與驗證矩陣](#cross-host-installation-matrix)「Update / remove」欄的更新途徑，然後重跑 status |
 | `SOURCE_MISMATCH`、`ENABLED_STATE_MISMATCH` | 比對報告中的原始證據（見 [status](#dhpk-install-status)），然後重跑 status |
-| `UNMET_SKILL_DEPENDENCY`（Cursor） | 不再回報：Cursor project sync 已退役 |
-| `RETIRED_ROUTE`（`codex-sync`、`cursor`） | 執行項目中的解除安裝指令，再執行該 Host 的 native 步驟 |
-| `LEFTOVER_ENTRIES` | 專案同步狀態為 `ABSENT`。若 `.codex` 或 `.cursor` 內有 dhpk 備份目錄或收據，此通知會列出未受任何 dhpk 安裝管理的檔案與連結數量。狀態查詢會保留這些項目。 |
-| `UNKNOWN_RECEIPT_PROFILE` | 已退役的 `codex-sync` 與 `cursor` 不回報此碼，它們回報 `RETIRED_ROUTE` 與解除安裝指令。 |
+| `RETIRED_ROUTE`（`codex-native`、`cursor` project scope） | 殘留的 project sync receipt。本版不能解除安裝；使用[最後可解除安裝的版本](#last-release-with-uninstall)，再做該 Host 的 native 步驟 |
 | `SURFACE_STALE` | 不回報：原本回報它的途徑都已退役 |
-| `COLLISION` | 已退役的 project sync 不再回報；status 不會覆寫 |
-| `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-sync`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Codex（`codex-native` 與專案 receipt 並存）：解除安裝已退役的 project sync（`dhpk-install codex-sync uninstall --project-root <dir>`）；native plugin 保留；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
+| `DUPLICATE_DISCOVERY` | Claude：「Claude 重複的修復建議」所述項目；Codex（`codex-native`）：`check-duplicate-discovery.js --host codex`（[檢查 Codex 重複 discovery](#檢查-codex-重複-discovery)），只保留一條啟用路徑；Claude 的項目連到 [Duplicate Discovery](#duplicate-discovery-diagnostics) |
 | `CLAUDE_TEXT_PROBE_FAILED`、`CLAUDE_JSON_PROBE_FAILED`、`CLAUDE_JSON_PROBE_UNPARSEABLE` | 在專案目錄執行 `claude plugin list` 或 `claude plugin list --json` 查看錯誤；`--offline` 會略過即時探測 |
-| `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json --marketplace dhpk`（`codex-native`）或 `codex debug prompt-input`（`codex-sync`）查看錯誤 |
+| `CODEX_PROBE_FAILED`、`CODEX_PROBE_UNPARSEABLE` | 在專案目錄執行 `codex plugin list --json --marketplace dhpk` 或 `codex debug prompt-input` 查看錯誤 |
 | `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | 執行 `codex plugin marketplace upgrade dhpk`。不需要 native plugin 時，`codex plugin marketplace remove dhpk` 會移除殘留的 marketplace |
 | `INVALID_CLAUDE_REGISTRY`、`INVALID_CLAUDE_SETTINGS`、`INVALID_CODEX_PLUGIN_REGISTRY` | 檢查診斷中指出的檔案並自行修正或還原；status 不會改寫它 |
 | `BROKEN_LINK`、`LEGACY_MIGRATED_LINK` | 檢查診斷中指出的連結；status 不會修復連結 |
 | `INVALID_VERSION_PIN`、`VERSION_PIN_MISMATCH` | 檢查 `.claude/dhpk-versions.json`（[Install troubleshooting](basic-operations.md#install-troubleshooting)） |
 | `INVALID_ASSET_RECEIPT`、`ASSET_RECEIPT_STALE` | 檢查 receipt；receipt 過期時先預覽 `install-assets.sh ... --plan --json`（[Asset Receipt](#claude-專案資產安裝程式與獨立-asset-receipt)） |
-| `AMBIGUOUS_TARGETS`、`FOREIGN_CHECKOUT`、`INVALID_RECEIPT`、`MODIFIED_MANAGED`、`UNOWNED_TARGET`、`UNSAFE_TARGET`、`LEGACY_UNBOUND`（`agy-plugin`） | 自行檢查目標。只有保有該 installer 未變更安裝的 root，項目才會給出 `install-agy-plugin.js uninstall --target <root>`；它不會移除其他目標（[AGY install-path contract](#agy-install-path-contract)） |
-| Plan-boundary blocker（`MISSING_FINGERPRINT_ALGORITHM`、`HELD_PROJECTION_JOURNAL` 等） | blocker 本身帶的項目（[boundary remediation](#plan-json-boundary-remediation)） |
+| `AMBIGUOUS_TARGETS`、`FOREIGN_CHECKOUT`、`INVALID_RECEIPT`、`MODIFIED_MANAGED`、`UNOWNED_TARGET`、`UNSAFE_TARGET`、`LEGACY_UNBOUND`（`agy-plugin`） | 自行檢查目標。本版不移除任何 AGY 目標（[AGY install-path contract](#agy-install-path-contract)） |
+| 其他任何 `drift` 或 `blocked` code | 依本表處理回報的 finding，再重跑 status |
 
 <a id="claude-plugin-cache-orphaned"></a>
 
@@ -626,29 +637,23 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 ### 結構化 `--plan --json` 邊界修復建議
 
 <!-- retired-command: names the refusal that uses this envelope -->
-`install-agy-plugin.js plan --json` 與已退役 project sync plan 的 `RETIRED_ROUTE` 拒絕
-共用同一份 fail-closed 邊界輸出信封（`scripts/lib/plan-boundary-envelope.js`）：
+已退役的 `cursor`、`agent-plugin` 與 `agy-plugin` action 的 `RETIRED_ROUTE` 拒絕
+使用同一份 fail-closed 邊界輸出信封（`scripts/lib/plan-boundary-envelope.js`）：
 
 - **Verdict 與 exit codes**：`READY`（exit `0`）、`CHANGES_PENDING`（exit `1`）、
   `BLOCKED`（exit `2`，且專案檔案位元組完全維持不變）。
 - **信封欄位**：`verdict`、`reasonCode`、`receiptVersion`、`journalVersion`、
   `affectedPaths`、`remediation[]`（每筆含 `kind`、`summary`、`command`、
   `transitionVersion`、`releasesEntries`），以及觸發 fail-closed 阻擋時的 `blockers[]`。
-- **邊界過渡指引**：缺少或不支援的 `fingerprint_algorithm`（本版僅讀 `tree-merkle-v1`）
-  或舊版 generator 會回報 `MISSING_FINGERPRINT_ALGORITHM`／
-  `UNSUPPORTED_FINGERPRINT_ALGORITHM`／`SUPERSEDED_GENERATOR_VERSION`，並提供
-  `transitionVersion: "0.69.x"` 或 `--uninstall`（`releasesEntries: true`）。未完成的
-  0.72/0.73 Python Host journal（`LEGACY_HOST_JOURNAL`）或 held projection journal
-  （`HELD_PROJECTION_JOURNAL`）會回報 `transitionVersion: "0.74.x"` 並建議執行
-  `dhpk-install --recover`。已退休的 named-profile receipt 回報
-  `LEGACY_PROFILE_UPDATE_UNSUPPORTED`，建議先 `--uninstall` 再重新安裝。
+- **舊版共用紀錄**：shared projection 只讀 `tree-merkle-v1` fingerprint。以 dhpk 0.69.x
+  執行一次 install 或 update 可改寫較舊的紀錄。0.72 或 0.73 installer 留下的 held
+  transaction 只能由 dhpk 0.74.x 復原。
 
 <a id="install-history"></a>
 
 ### Install History JSONL
 
-各生命週期入口（`dhpk-install`、`install-codex-skills.sh`、
-`install-cursor-harness.sh`、`install-agy-plugin.js`、`install-assets.sh` 與
+各生命週期入口（`dhpk-install`、`install-assets.sh` 與
 `install.sh`）每次執行會附加一筆去識別化 JSONL 紀錄（`schema: dhpk.install-history.v1`）：
 
 - **預設路徑**：`$XDG_STATE_HOME/dhpk/install-history.jsonl`；未設定
@@ -656,8 +661,8 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
 - **環境變數**：
   - `DHPK_INSTALL_HISTORY_FILE`：覆寫 JSONL 輸出檔案路徑。
   - `DHPK_NO_INSTALL_HISTORY=1`（或 `true`）：停用 Install History 紀錄。
-  - `DHPK_INSTALL_HISTORY_DELEGATED=1`：內部去重複旗標，當 `dhpk-install` 委派給
-    `codex-cli.js` 時設定，確保單次呼叫只寫一筆紀錄。
+  - `DHPK_INSTALL_HISTORY_DELEGATED=1`：內部去重複旗標。自行記錄該次執行的呼叫端會設定它，
+    因此一次呼叫只寫一筆紀錄。
 - **去識別化與失敗契約**：將 `projectRoot` 雜湊為 `projectId: "sha256:..."`，遮罩家目錄
   前綴、使用者名稱、憑證與 token，絕不寫入原始專案路徑或密鑰。寫入為 best-effort、失敗僅
   警告（印出已遮罩的 warning 到 stderr，絕不改變指令 exit code）。Install History 不擁有任何
@@ -679,9 +684,8 @@ status 結果中每個 `DRIFT`、`STALE` 或 `BLOCKED` 的 surface，至少帶�
    用 `null` 加 `UNAVAILABLE`；不可由 package generation 或 default 推測。
 3. **以既有 adapter 驗證 destination ownership。** Generic
    `dhpk-install <surface> plan` 僅代表 selection/request，不證明已安裝路徑 ownership。
-   實際 target 使用唯讀 adapter plan：Codex `.codex/.dhpk-installed.json`、Cursor
-   `.cursor/.dhpk-installed.json`（schema v3）或 AGY receipt-owned plan；並檢查共享的
-   `.agents/.dhpk-installed.json` receipt 與 Host bindings。預設
+   檢查共享的 `.agents/.dhpk-installed.json` receipt 與 Host bindings。殘留的 project sync
+   或自訂 AGY 安裝，見[最後可解除安裝的版本](#last-release-with-uninstall)。預設
    `node scripts/ci/gen-agents-skills.js` 會寫入，不能當 plan。Generic writes 維持
    `BLOCKED` / `NOT_IMPLEMENTED`；不要發明 flags。
 4. **逐一分類目標路徑。**
@@ -790,43 +794,17 @@ listing 目前只是 submission candidate，狀態為 `NOT_PUBLISHED`，尚不�
 
 Codex CLI 的 `codex plugin add` 與 `codex plugin remove` 管理已設定 marketplace
 中的 plugin。對此 repository 而言，local/repository marketplace 僅供開發與測試，不會
-發布或取代公開 listing。既有安裝的一次性 migration/cutover executor 尚未交付。下方
-Codex project-sync 與 legacy native 指引仍是相容流程，不代表 cutover 已完成。套件驗證
+發布或取代公開 listing。既有安裝的一次性 migration/cutover executor 尚未交付。套件驗證
 與 release gate 見 [OpenAI submission guide](./openai-submission.zh-TW.md)。
 
-## Codex project-local sync（Retired）
+## 檢查 Codex 重複 discovery
 
-<!-- retired-command: names the refused forms to explain the refusal -->
-此途徑已退役（ADR-0045）。`dhpk-install codex-sync <plan|install|update|verify>`、
-`update --reset` 以及 shell script 的其他形式都會以 `RETIRED_ROUTE`（exit 2）結束，
-不寫入任何內容，並印出 [native 途徑](#native-codex) 的步驟。`update --all` 與
-`update --all --reset` 將該列回報為 `RETIRED`，並保留既有安裝。
-
-只保留解除安裝、status 與復原；舊 receipt（包含沒有 `fingerprint_algorithm` 者）
-同樣適用：
-
-```bash
-dhpk-install codex-sync status --project-root <dir>
-dhpk-install codex-sync uninstall --project-root <dir>
-dhpk-install --recover --project-root <dir>
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
-```
-
-`status` 會在專案副本上執行解除安裝。成功時該 surface 為 `STALE` 並帶
-`RETIRED_ROUTE`；被拒絕時為 `BLOCKED` 並帶該次執行的原因。解除安裝只移除未變更的
-receipt-owned entries，保留編輯過、unowned 與第三方檔案。dhpk 不會移除其餘檔案，
-使用 native 途徑前請手動清理 `.codex/`。不要刪除專案自有的檔案。
-
-### 檢查 Codex 重複 discovery
-
-Project-local sync 與 native package 是分開發布、分開取得的
-surface，但 runtime activation 互斥。使用 `codex-sync` 的 host 不可同時啟用
-`dhpk@dhpk`，否則同一個 public skill name 可能顯示兩次。
+殘留的 project sync 與 native plugin 不可同時啟用，否則同一個 public skill name 可能顯示
+兩次。
 
 <a id="duplicate-discovery-diagnostics"></a>
 
-#### 跨 Host 雙層 Duplicate Discovery 診斷（`check-duplicate-discovery.js`）
+### 跨 Host 雙層 Duplicate Discovery 診斷（`check-duplicate-discovery.js`）
 
 針對 Codex 與 Claude 執行共用的雙層 Duplicate Discovery 診斷（`schema: dhpk.duplicate-discovery.v1`）：
 
@@ -887,8 +865,8 @@ fingerprint error 會列在 `invalidProviders` 中；report 不會臆造 fingerp
 entries 必須人工檢查、修復或移除。這不表示 `--update` 會清理 unowned links。
 
 這個 command 只回報證據，不會刪除 projection、cache 或 host registration。
-Remediation 由人決定。project sync 已退役（ADR-0045），因此保留 native plugin，
-並以 `dhpk-install codex-sync uninstall --project-root <dir>` 解除安裝
+Remediation 由人決定。project sync 已移除（ADR-0045），因此保留 native plugin，
+並以[最後可解除安裝的版本](#last-release-with-uninstall)移除
 project-local projection；不要刪除整個 `.codex/` 目錄。
 
 ## Standard Agent Plugin
@@ -1052,7 +1030,7 @@ plugin 的名稱與某個已選取 skill 相同、stable ID 卻不同時，照�
 `UNKNOWN`（`PLUGIN_ROOTS_DISAGREE`）；只有 catalog 雜湊不同不算不一致，記錄的雜湊取自
 Host 實際讀取的根目錄（`readFromFolder`，否則 `installPath`）。Host
 回報的 `enabled` 已實測（Claude Code 2.1.326）是以工作目錄計算的有效值，但 Host 並未
-文件化這點。Codex 與 Cursor 安裝程式不做探測，只沿用 receipt 中記錄的撤回。
+文件化這點。
 
 `--rollback` 會精確還原 snapshot；退回到撤回之前的狀態會在 plugin 仍啟用時重建重複連結，
 下一次以 Claude 為目標的執行會再撤回一次。
@@ -1065,75 +1043,44 @@ Host 實際讀取的根目錄（`readFromFolder`，否則 `installPath`）。Hos
 
 ### 中斷的安裝與明確復原
 
-Codex 或 Cursor 的 install、update、uninstall 是跨 native installer 與 shared
-projection 的同一個 transaction（[ADR-0033](adr/0033-one-projection-journal-owns-install-crash-order.md)）。
-installer 把 native 與 shared projection 的步驟記錄在同一個 Projection Journal
-（`.agents/.dhpk-projection-journal.json`），並在單一提交點（journal 到達
-`published`）同時提交；下一次執行會自動完成或撤銷中斷的 transaction。
+shared projection 的一次變更是一個 transaction，記錄在
+`.agents/.dhpk-installed.transaction.json`。中斷時以下列指令復原：
 
-- 一個 project lock 讓所有 Codex 與 Cursor 的執行序列化。另一個執行持有該鎖時，
-  installer 以 `2` 結束並顯示 `already reconciling this project:
-  .agents/.dhpk-install.lock (held by the <host> installer, pid N, ...)`，
-  且不更動任何檔案；`DHPK_INSTALL_LOCK_WAIT_SECONDS`（預設 `30`，上限 `3600`；`0` 會立即失敗）
-  會先對存活的持有者等待至多該秒數。若該執行已死亡，重新執行 installer
-  即會接手並復原其 transaction，或以 `--recover` 執行。因此某個 Host 的執行可能
-  撤銷或完成另一個 Host 中斷的 transaction；它會印出 `recovered interrupted
-  <host> transaction ...: rolled back|finished`，撤銷後需重新執行該 Host 的
-  installer 才會套用。
-- 打包的 `harness-setup` 副本與 checkout、plugin cache 執行同一個 JS installer
-  （installer 的可讀原始碼模組放在 skill 自己的 `scripts/lib/`），因此取得相同的 project
-  lock 與 Projection Journal。Codex 與 Cursor installer 都不需要 `python3`，但必須有
-  Node.js。`TRANSACTION_HELD` 不再產生；自 0.75.0 起，0.72 或 0.73 留下未完成的
-  transaction（`active` 或 `rollback_incomplete` 的 Python Host journal，或帶有
-  `hold` 的 publisher journal）不再被復原：installer 會在變更任何檔案前中止，並指示
-  執行 dhpk 0.74.x 的 `--recover`。請先以 0.74.x 執行 `--recover`，再升級。
-  降版前請先復原進行中的安裝。
-- `dhpk-install --recover` 對兩種舊格式的回報不同。停在 `active` 或
-  `rollback_incomplete` 的 Python Host journal（`.codex/` 或 `.cursor/` 的
-  `.dhpk-transaction-*.json`）列在 `installerJournals` 下，code 為
-  `LEGACY_HOST_JOURNAL`；phase 缺漏或未知者在同處以 `unreadable`（"unsupported
-  phase"）列出並附路徑，需人工檢視。帶有 `hold` 的 publisher journal 不會列在那裡：
-  它以 `UNSAFE_TRANSACTION` 失敗，顯示於 shared projection 區塊為 `BLOCKED`，並指示
-  dhpk 0.74.x。
-- 只要存在任何此類會阻擋的 Host journal，`dhpk-install --recover` 就不變更任何內容：
-  它略過 projection journal 與 shared projection 的復原（兩者皆回報 `SKIPPED`，
-  code 為 `LEGACY_HOST_JOURNAL`），並回傳 `ok: false`，以 `2` 結束。請先以
-  dhpk 0.74.x 復原該 Host journal。
-- `did not finish rolling back` 會列出剩餘路徑與備份目錄。排除回報的原因後，
-  以 `--recover` 執行同一個 installer；它重播 rollback 後即停止，不會安裝。
-- `dhpk-install --recover [--project-root DIR] [--json]` 會撤銷 installer journal
-  已不存在的 held shared projection（它尚未到達提交點）、在該 installer journal
-  仍為 active 時拒絕處理，並列出每個會阻擋的舊版 Host journal。JSON 項目沒有
-  `command` 欄位；文字報告則指示以 dhpk 0.74.x 的 `--recover` 復原。只要仍有待處理
-  項目就以 `2` 結束。
+```bash
+node "$DHPK_ROOT/scripts/ci/install-native-shared-skills.js" recover \
+  --project-root "$PROJECT_ROOT"
+```
+
+0.72 或 0.73 installer 留下的 held transaction 需用 dhpk 0.74.x 的 `--recover`。
+中斷的 project sync 見[最後可解除安裝的版本](#last-release-with-uninstall)。
 
 ### 復原 receipt-owned shared skills
 
-project sync 已退役（ADR-0045），dhpk 不再改寫這些檔案。處理方式是還原受損的內容、
-解除安裝 project sync，再改用 native 途徑（[Codex](#native-codex)、[Cursor](#native-cursor)）。
-若有中斷的 transaction（`.agents/.dhpk-installed.transaction.json`），先以
-`dhpk-install --recover --project-root <dir>` 處理。
+dhpk 不會改寫你改動或刪除的 receipt-owned 檔案。請先還原受損的內容。若有中斷的
+transaction（`.agents/.dhpk-installed.transaction.json`），在那之前先復原（見
+[中斷的安裝與明確復原](#中斷的安裝與明確復原)）。project sync 已移除（ADR-0045）；要解除
+安裝，見[最後可解除安裝的版本](#last-release-with-uninstall)，再改用 native 途徑
+（[Codex](#native-codex)、[Cursor](#native-cursor)）。
 
-若缺少共用帳本 `.agents/.dhpk-installed.json`，`status` 仍回報 `STALE`，`uninstall` 也可執行。
-它會移除 Host receipt 擁有的內容，並留下 `.agents/skills` 內的共用技能。請在解除安裝前
-從備份還原帳本。若沒有備份，解除安裝後自行將 dhpk 的技能目錄移出 `.agents/skills`，
-保留你自己的技能，以及移出內容的副本。
+若缺少共用帳本 `.agents/.dhpk-installed.json`，請在解除安裝前從備份還原。若沒有備份，
+舊版解除安裝會移除 Host receipt 擁有的內容，並留下 `.agents/skills` 內的共用技能。請自行
+將 dhpk 的技能目錄移出 `.agents/skills`，保留你自己的技能，以及移出內容的副本。
 
 已啟用的 plugin 提供的 identity 缺少 `.claude/skills/<name>` 連結是預期行為，見
 [Claude plugin 與 project binding](#claude-plugin-與-project-binding)。
 
-Host 目錄（`.codex/` 或 `.cursor/`）被刪除時不需要修復：直接解除安裝即可。
+Host 目錄（`.codex/` 或 `.cursor/`）被刪除時不需要修復：舊版解除安裝可直接執行。
 
 當 `.agents/skills/` 下原本受管理的 skill 目錄被換成 symlink，或 receipt-owned
-檔案遺失或被編輯，且你要讓解除安裝移除整個安裝時，依此程序處理。只移除 symlink 不會恢復
+檔案遺失或被編輯，且你要讓某次解除安裝移除整個安裝時，依此程序處理。只移除 symlink 不會恢復
 receipt 完整性。英文版的 [復原程序](platform-installation.md#recover-receipt-owned-shared-skills)
 包含列出預期 SHA-256 的唯讀指令。
 
-1. 停止 consumer 專案的 installer 與其他寫入程序。保留目前的
+1. 停止 consumer 專案的所有寫入程序。保留目前的
    `.agents/.dhpk-installed.json`、衝突 symlink、其 target 與可用備份，存放於
    managed／discovery tree 之外，並記錄目前 receipt 的 SHA-256。
    若存在 `.agents/.dhpk-installed.transaction.json`，先停止人工復原，透過
-   installer 或 `dhpk-install --recover` 處理中斷的 transaction；失敗時保留診斷與
+   [中斷的安裝與明確復原](#中斷的安裝與明確復原)處理中斷的 transaction；失敗時保留診斷與
    備份，交由維護者協助。
 2. 找到符合**目前 receipt** 所記錄安裝內容的實體 skill 備份，例如替換前保存的
    原始目錄。rollback 目錄是上一版內容，只能作為候選來源；目前 canonical source
@@ -1151,9 +1098,8 @@ receipt 完整性。英文版的 [復原程序](platform-installation.md#recover
    destination 不存在（包括 dangling link），再將驗證過的 skill 還原至原位置為
    實體目錄與檔案，只還原 receipt 列出的檔案；備份內其他 foreign files 保留在外部。
    重新比對還原檔案的 hash 與 receipt 未變的 hash，保留備份、無關檔案及其他 Host bindings。
-6. 對每個已安裝的 project sync 執行
-   `dhpk-install <codex-sync|cursor> uninstall --project-root <dir>`，
-   最後執行 native 步驟。若回報其他受影響路徑，對該路徑重複比對；receipt 驗證失敗時
+6. 解除安裝。project sync 使用[最後可解除安裝的版本](#last-release-with-uninstall)，
+   最後執行 native 步驟；`gen-agents-skills.js` 的 projection 使用其 `--uninstall`。若回報其他受影響路徑，對該路徑重複比對；receipt 驗證失敗時
    保留診斷。勿刪除 receipt entries 或用 `--force` 繞過 ownership／fingerprint 驗證。
 
 ## Cursor standard Agent Plugin（Retired）
@@ -1246,12 +1192,10 @@ package validator 只證明 structure 與 provenance；runtime `PASS` 必須由�
 `cursor-agent` CLI 實際 discover projection content；在此之前 CLI route 維持
 `NOT_RUN` 或 `BLOCKED`。若 CLI 回報 `Authentication required`，在完成 login
 前證據是 `BLOCKED`。若缺少 `cursor-agent`，記錄 `UNAVAILABLE`；desktop
-`cursor` binary、GUI discovery 與 project-local `.cursor/` installer 都不是
-替代證據。missing CLI（缺少 `cursor-agent`）記錄為 `UNAVAILABLE`。`cursor-sync` installer identity row 在未執行 installer runtime
-時預期為 `NOT_RUN`，不等於 Cursor consumer-runtime PASS，也不會單獨造成
-`NO-SHIP`。但 installer `FAIL` 仍代表 unhealthy，必須調查。若安裝的 CLI 沒有 `--plugin-dir`，記錄 `UNAVAILABLE`，
+`cursor` binary、GUI discovery 與 project-local `.cursor/` 檔案都不是
+替代證據。missing CLI（缺少 `cursor-agent`）記錄為 `UNAVAILABLE`。若安裝的 CLI 沒有 `--plugin-dir`，記錄 `UNAVAILABLE`，
 Cursor desktop GUI、Customize → Plugins、desktop `cursor` binary 與
-project-local `.cursor/` 安裝只屬於 setup 或 installer evidence，不能替代已登入
+project-local `.cursor/` 檔案只屬於 setup evidence，不能替代已登入
 `cursor-agent` 的 runtime proof。
 即使要求更大的值，probe 仍強制 5 分鐘 timeout 上限與 4 MiB output 上限。
 若 wrapper 回報 `SKIP_INCOMPATIBLE` 且 `timed_out: true`、`no_stdout: true`，
@@ -1293,50 +1237,17 @@ status 會列出找到的每個退役目錄：`~/.cursor/plugins/local/dhpk-agen
 指令。請逐一手動移除；若是符號連結，只移除連結、不動其目標。接著做
 [原生 Cursor 步驟](#native-cursor)、重新載入 Cursor，再執行 `dhpk-install status --all`。
 
-## Cursor project-local sync（Retired）
-
-<!-- retired-command: names the refused forms to explain the refusal -->
-此途徑已退役（ADR-0045）。`dhpk-install cursor <plan|install|update|verify>`、
-`update --reset` 以及 shell script 的其他形式都會以 `RETIRED_ROUTE`（exit 2）結束，
-不寫入任何內容，並印出 [native 途徑](#native-cursor) 的步驟。`update --all` 與
-`update --all --reset` 將該列回報為 `RETIRED`，並保留既有安裝。
-
-只保留解除安裝、status 與復原；舊 receipt（包含沒有 `fingerprint_algorithm` 者）
-同樣適用：
-
-```bash
-dhpk-install cursor status --project-root <dir>
-dhpk-install cursor uninstall --project-root <dir>
-dhpk-install --recover --project-root <dir>
-bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --uninstall
-bash /path/to/dhpk/scripts/hooks/install-cursor-harness.sh --recover
-```
-
-`status` 會在專案副本上執行解除安裝。成功時該 surface 為 `STALE` 並帶
-`RETIRED_ROUTE`；被拒絕時為 `BLOCKED` 並帶該次執行的原因。解除安裝只移除未變更的
-receipt-owned entries，保留編輯過、unowned 與第三方檔案。dhpk 不會移除其餘檔案，
-使用 native 途徑前請手動清理 `.cursor/`。不要刪除專案自有的檔案。
-
-## AGY／Antigravity CLI plugin（Retired installer）
+## AGY／Antigravity CLI plugin
 
 <!-- retired-command: explains the refusal of these actions -->
-receipt-owned 套件及其 installer 已退役（ADR-0045）。請使用 [native 途徑](#native-agy)。
-`install-agy-plugin.js` 的 `plan`、`install`、`update`、`migrate`，以及
+自訂的 receipt-owned installer 已移除（ADR-0045）。請使用 [native 途徑](#native-agy)。
 `dhpk-install agy-plugin <plan|verify|install|update>`（含 `update --reset`）以
-`RETIRED_ROUTE`（exit 2）結束，不寫入任何內容並印出原生步驟。`update --all` 將
-receipt-owned 安裝回報為 `RETIRED` 並保留。只保留 status、uninstall 與 rollback：
+`RETIRED_ROUTE`（exit 2）結束，不寫入任何內容並印出原生步驟。`update --all` 將自訂安裝
+回報為 `RETIRED` 並保留。
 
-```bash
-dhpk-install agy-plugin status
-node scripts/ci/install-agy-plugin.js status --json
-node scripts/ci/install-agy-plugin.js uninstall --target <root>
-node scripts/ci/install-agy-plugin.js rollback --target <root>
-```
-
-status 將 canonical 或 legacy path 上的 receipt-owned 安裝回報為 `STALE` 與
-`RETIRED_ROUTE`，並印出該 root 的 `uninstall` 指令。原生套件為 `CURRENT`，版本較舊時為
-`DRIFT` 與 `VERSION_DRIFT`。`uninstall` 與 `rollback` 拒絕沒有本 installer owner receipt
-的目標，因此不會移除原生安裝。
+status 將 canonical 或 legacy path 上的自訂安裝回報為 `RETIRED_ROUTE`。原生套件為
+`CURRENT`，版本較舊時為 `DRIFT` 與 `VERSION_DRIFT`。自訂安裝請在 native 安裝前備份目錄並
+移走；或見[最後可解除安裝的版本](#last-release-with-uninstall)。
 
 `manifests/distribution-inventory.json` 中的 package tier 為 `supported`；此標題的「Experimental」指 runtime evidence，仍與 package 及 discovery evidence 分開。
 
@@ -1351,7 +1262,7 @@ sheet，不使用 `${CLAUDE_PLUGIN_ROOT}`。此 package 不再 commit。退役�
 path contract 版本固定在 `manifests/distribution-inventory.json`，並記錄每條路徑的實測 AGY 版本。
 AGY 1.5.32 實測的 canonical path 是 `$HOME/.gemini/config/plugins/dhpk/`；較早的
 `$HOME/.gemini/antigravity-cli/plugins/dhpk/`（AGY 1.4.12 實測）仍保留為 legacy candidate，供唯讀偵測。
-任一路徑上的 receipt-owned 安裝回報 `STALE` 與 `RETIRED_ROUTE`。
+任一路徑上的自訂安裝回報 `RETIRED_ROUTE`。
 
 證據（agy 1.5.32）：`agy plugin list` 列出安裝於
 `~/.gemini/config/plugins/dhpk/` 的 receipt-owned 套件，新 session 會從該目錄載入 dhpk skills。
@@ -1365,9 +1276,7 @@ AGY 1.5.32 實測的 canonical path 是 `$HOME/.gemini/config/plugins/dhpk/`；�
 會移除所有 server 未在 package 內宣告的 MCP tool。
 
 `status` 是唯讀操作。receipt-owned legacy installation 會回報 `LEGACY_OWNED`；
-canonical 與 legacy 同時存在時回報 `BLOCKED`／`AMBIGUOUS_TARGETS`，請以 `--target`
-逐一解除安裝。explicit target 不會被推論為 canonical，仍會套用相同的 receipt、
-collision、physical path 與 rollback 檢查。
+canonical 與 legacy 同時存在時回報 `BLOCKED`／`AMBIGUOUS_TARGETS`，請逐一處理各 root。
 
 Maintainer 可在 clean checkout 建置並驗證 package（build 也會在旁邊寫出 release archive）：
 
@@ -1398,7 +1307,7 @@ bin/dhpk distribution agy-plugin validate --json
 
 此指令回報 deterministic package structure，native runtime 維持 `NOT_RUN`。`agy-project` platform probe 適用於具有合法 shared projection 與 receipt 的 consumer project root。
 
-原生 discovery、模型及 Subagent runtime 只在改動對應整合或明確請求時執行；未執行維持 `NOT_RUN`，缺少能力維持 non-pass。安裝 receipt、static manifest 或 discovery listing 不能當作 runtime `PASS`。歷史 AGY 1.1.13 的 loader 限制與研究結果維持原證據狀態。rollback／uninstall 只移除 receipt-owned 且 fingerprint 相符的檔案，保留 user-owned 與 foreign content。
+原生 discovery、模型及 Subagent runtime 只在改動對應整合或明確請求時執行；未執行維持 `NOT_RUN`，缺少能力維持 non-pass。安裝 receipt、static manifest 或 discovery listing 不能當作 runtime `PASS`。歷史 AGY 1.1.13 的 loader 限制與研究結果維持原證據狀態。
 
 ## Maintainer evidence
 
@@ -1427,8 +1336,7 @@ node scripts/release/release-rehearsal.js \
 
 Rehearsal 會從完整 Git 歷史自動解析先前的 release tag `v(N-1)`（或使用明確傳入的
 `--prior-tag <vX.Y.Z>`），在隔離沙箱中驗證 `v(N-1)` -> `HEAD` 升級、冪等重跑、
-rollback、`generated/` -> `dist/` marketplace 遷移、Cursor 本機連結驗證、已退役的 AGY
-安裝（前一版安裝、head `status` 回報 `RETIRED_ROUTE`、head `uninstall --target`），以及雙層
+rollback、`generated/` -> `dist/` marketplace 遷移、Cursor 本機連結驗證，以及雙層
 Duplicate Discovery。`--offline` 會誠實保留
 即時探測為 `NOT_RUN`／`UNAVAILABLE` 而非偽造 `PASS`；僅在明確授權即時 CLI 驗證時使用
 `--execute-live`。支援 `--out-file <path>` 以 `0600` 權限寫出結果。

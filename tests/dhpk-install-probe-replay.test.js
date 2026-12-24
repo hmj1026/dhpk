@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const path = require('node:path');

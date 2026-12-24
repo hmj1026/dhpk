@@ -7,15 +7,12 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const MARKETPLACE = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
 const ENTRY = MARKETPLACE.plugins.find((plugin) => plugin.name === 'dhpk');
 const GENERATOR = require('../scripts/ci/gen-claude-marketplace-package');
-const INSTALLER = path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh');
-const ADAPTER = path.join(ROOT, 'skills', 'harness-setup', 'scripts', 'install-codex-project.sh');
 
 function resolvePackagePath(value) {
   return path.resolve(ROOT, value.replace(/^\.\//, ''));
@@ -37,63 +34,6 @@ function writeDirectoryRootFiles(root) {
   fs.writeFileSync(path.join(root, 'LICENSE'), 'MIT\n');
   fs.mkdirSync(path.join(root, 'docs', 'contracts'), { recursive: true });
   fs.writeFileSync(path.join(root, 'docs', 'contracts', 'artifact-contract.md'), 'contract\n');
-}
-
-function makeHarnessPackageRoot(parent) {
-  const root = path.join(parent, 'source checkout');
-  for (const relative of [
-    '.claude-plugin', 'agent-traps', 'agents', 'commands', 'docs', 'hooks',
-    'manifests', 'modules', 'rules', 'scripts', 'skills', 'templates',
-  ]) fs.mkdirSync(path.join(root, relative), { recursive: true });
-
-  fs.writeFileSync(path.join(root, '.claude-plugin', 'plugin.json'),
-    '{"name":"dhpk","version":"1.0.0"}\n');
-  fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'icon.png'),
-    path.join(root, '.claude-plugin', 'icon.png'));
-  writeDirectoryRootFiles(root);
-  const skillRoot = path.join(root, 'skills', 'harness-setup');
-  fs.mkdirSync(path.join(skillRoot, 'scripts'), { recursive: true });
-  fs.writeFileSync(path.join(skillRoot, 'SKILL.md'), [
-    '---',
-    'name: harness-setup',
-    'description: Configure harness assets.',
-    '---',
-    'Run the explicit setup adapter.',
-    '',
-  ].join('\n'));
-  fs.copyFileSync(ADAPTER, path.join(skillRoot, 'scripts', 'install-codex-project.sh'));
-  fs.chmodSync(path.join(skillRoot, 'scripts', 'install-codex-project.sh'), 0o755);
-
-  fs.mkdirSync(path.join(root, 'scripts', 'hooks'), { recursive: true });
-  fs.copyFileSync(INSTALLER, path.join(root, 'scripts', 'hooks', 'install-codex-skills.sh'));
-  fs.chmodSync(path.join(root, 'scripts', 'hooks', 'install-codex-skills.sh'), 0o755);
-  // The entry the packaged installer ships, with one helper module.
-  fs.mkdirSync(path.join(root, 'scripts', 'lib', 'install-adapters'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'scripts', 'lib', 'install-adapters', 'codex-cli.js'),
-    "'use strict';\nconst { greeting } = require('../fake-helper');\nprocess.stdout.write(greeting + '\\n');\n");
-  fs.writeFileSync(path.join(root, 'scripts', 'lib', 'fake-helper.js'), "'use strict';\nmodule.exports = { greeting: 'packaged installer ran' };\n");
-  fs.writeFileSync(path.join(root, 'manifests', 'distribution-inventory.json'), `${JSON.stringify({
-    schema: 'dhpk.distribution-inventory.v2',
-    surfaces: ['claude-core'],
-    skills: [{
-      id: 'harness-setup',
-      name: 'harness-setup',
-      path: 'skills/harness-setup',
-      profiles: ['core'],
-      surfaces: ['claude-core'],
-    }],
-  }, null, 2)}\n`);
-  fs.writeFileSync(path.join(root, 'manifests', 'marketplace-selection.json'), `${JSON.stringify({
-    schema: 'dhpk.marketplace-selection.v1',
-    skills: [{
-      id: 'harness-setup',
-      authority: 'workspace-write',
-      kind: 'entry',
-      owner: 'harness-setup',
-      selection: 'host-only',
-    }],
-  }, null, 2)}\n`);
-  return { root, skillRoot };
 }
 
 test('Claude marketplace points at a physical package without root project context', () => {
@@ -176,98 +116,6 @@ test('Claude marketplace generator ships runtime files only, plus README and LIC
     }
     assert.strictEqual(fs.readFileSync(path.join(out, 'README.md'), 'utf8'), 'fixture readme\n');
     assert.strictEqual(fs.readFileSync(path.join(out, 'LICENSE'), 'utf8'), 'MIT\n');
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
-  }
-});
-
-test('Claude packaging supplies a physical Codex installer that survives standalone relocation', () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-claude-harness-package-'));
-  const { root, skillRoot } = makeHarnessPackageRoot(temp);
-  const out = path.join(temp, 'package');
-  try {
-    const source = path.join(root, 'scripts', 'hooks', 'install-codex-skills.sh');
-    const localSource = path.join(skillRoot, 'scripts', 'lib', 'install-codex-skills.sh');
-    assert.strictEqual(fs.existsSync(localSource), false,
-      'the canonical checkout source must not contain a Skill-local duplicate');
-
-    GENERATOR.materialize({ root, out });
-
-    const packagedInstaller = path.join(out, 'skills', 'harness-setup', 'scripts', 'lib', 'install-codex-skills.sh');
-    const stat = fs.lstatSync(packagedInstaller);
-    assert.ok(stat.isFile() && !stat.isSymbolicLink(), 'the generated installer must be a physical file');
-    assert.ok((stat.mode & 0o111) !== 0, 'the generated installer must stay executable');
-    assert.deepStrictEqual(fs.readFileSync(packagedInstaller), fs.readFileSync(source));
-
-    const provenance = JSON.parse(fs.readFileSync(path.join(out, 'provenance.json'), 'utf8'));
-    const record = provenance.files.find((file) =>
-      file.destination === 'skills/harness-setup/scripts/lib/install-codex-skills.sh');
-    assert.ok(record, 'the package resource must be recorded in provenance');
-    assert.strictEqual(record.sourcePath, 'scripts/hooks/install-codex-skills.sh');
-
-    // The JS installer the helper execs travels as readable source: the entry
-    // and its module closure at the same scripts/lib/ paths, no generated bundle.
-    const libDir = path.join(out, 'skills', 'harness-setup', 'scripts', 'lib');
-    assert.strictEqual(fs.existsSync(path.join(libDir, 'dhpk-installer.cjs')), false, 'no generated installer bundle may ship');
-    for (const [name, source] of [['install-adapters/codex-cli.js', 'scripts/lib/install-adapters/codex-cli.js'], ['fake-helper.js', 'scripts/lib/fake-helper.js']]) {
-      const stat = fs.lstatSync(path.join(libDir, name));
-      assert.ok(stat.isFile() && !stat.isSymbolicLink(), `${name} must be a physical file`);
-      assert.strictEqual(fs.readFileSync(path.join(libDir, name), 'utf8'), fs.readFileSync(path.join(root, source), 'utf8'));
-      const moduleRecord = provenance.files.find((file) => file.destination === `skills/harness-setup/scripts/lib/${name}`);
-      assert.ok(moduleRecord, `${name} must be recorded in provenance`);
-      assert.strictEqual(moduleRecord.sourcePath, source);
-      assert.strictEqual(moduleRecord.kind, 'packaging-resource');
-    }
-    const standalone = spawnSync(process.execPath, [path.join(libDir, 'install-adapters', 'codex-cli.js')], { cwd: temp, encoding: 'utf8', timeout: 10000 });
-    assert.strictEqual(standalone.stdout, 'packaged installer ran\n', standalone.stderr);
-
-    const relocated = path.join(temp, 'relocated skill');
-    fs.cpSync(path.join(out, 'skills', 'harness-setup'), relocated, { recursive: true });
-    fs.rmSync(root, { recursive: true, force: true });
-    const adapter = path.join(relocated, 'scripts', 'install-codex-project.sh');
-    const help = spawnSync('bash', [adapter, '--help'], {
-      cwd: temp,
-      encoding: 'utf8',
-      timeout: 10000,
-    });
-    assert.strictEqual(help.status, 0, `${help.stdout}\n${help.stderr}`);
-    assert.match(help.stdout, /--recover/);
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
-  }
-});
-
-test('Claude package drift check detects a changed package-only Codex installer', () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-claude-harness-drift-'));
-  const { root } = makeHarnessPackageRoot(temp);
-  const out = path.join(temp, 'package');
-  try {
-    GENERATOR.materialize({ root, out });
-    const packagedInstaller = path.join(out, 'skills', 'harness-setup', 'scripts', 'lib', 'install-codex-skills.sh');
-    fs.appendFileSync(packagedInstaller, '\n# manual drift\n');
-    const result = GENERATOR.check({ root, out });
-    assert.strictEqual(result.ok, false);
-    assert.match(result.error, /out of date/i);
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
-  }
-});
-
-test('Claude package drift check detects a changed installer module', () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-claude-module-drift-'));
-  const { root } = makeHarnessPackageRoot(temp);
-  const out = path.join(temp, 'package');
-  try {
-    GENERATOR.materialize({ root, out });
-    assert.strictEqual(GENERATOR.check({ root, out }).ok, true);
-    fs.appendFileSync(path.join(out, 'skills', 'harness-setup', 'scripts', 'lib', 'fake-helper.js'), '\n// manual drift\n');
-    const result = GENERATOR.check({ root, out });
-    assert.strictEqual(result.ok, false);
-    assert.match(result.error, /out of date/i);
-    // A change to a bundled module changes the package, so the package goes stale.
-    GENERATOR.materialize({ root, out: path.join(temp, 'package-2') });
-    fs.writeFileSync(path.join(root, 'scripts', 'lib', 'fake-helper.js'), "'use strict';\nmodule.exports = { greeting: 'changed' };\n");
-    assert.strictEqual(GENERATOR.check({ root, out: path.join(temp, 'package-2') }).ok, false);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
@@ -415,73 +263,9 @@ test('cache-like names cannot hide escaping source symlinks or output symlinks',
   } finally { fs.rmSync(fixture.temp, { recursive: true, force: true }); }
 });
 
-function hasGitAncestor(start) {
-  let current = fs.realpathSync(start);
-  while (true) {
-    if (fs.existsSync(path.join(current, '.git'))) return current;
-    const parent = path.dirname(current);
-    if (parent === current) return null;
-    current = parent;
-  }
-}
-
-function artifactInstallerEnv(artifact) {
-  const env = { ...process.env, CLAUDE_PLUGIN_ROOT: artifact };
-  delete env.DHPK_PLUGIN_ROOT;
-  delete env.DHPK_INSTALLER_ROOT;
-  delete env.DHPK_SRC_REL;
-  delete env.DHPK_INSTALLER_NAME;
-  return env;
-}
-
-test('artifact-only Claude package requires a checkout for Codex and Cursor sync', () => {
+test('the Claude package carries no Codex or Cursor project tree', () => {
   assert.ok(!GENERATOR.PACKAGE_PATHS.includes('codex'), 'PACKAGE_PATHS must keep excluding codex/');
   assert.ok(!GENERATOR.PACKAGE_PATHS.includes('cursor'), 'PACKAGE_PATHS must keep excluding cursor/');
-
-  const tmpRoot = fs.realpathSync(os.tmpdir());
-  assert.ok(!tmpRoot.startsWith(`${ROOT}${path.sep}`) && tmpRoot !== ROOT,
-    `temp root '${tmpRoot}' must not live under the repository`);
-
-  const generatedParent = fs.mkdtempSync(path.join(tmpRoot, 'dhpk-artifact-generated-'));
-  const isolatedParent = fs.mkdtempSync(path.join(tmpRoot, 'dhpk-artifact-isolated-'));
-  const project = fs.mkdtempSync(path.join(tmpRoot, 'dhpk-artifact-project-'));
-  try {
-    const generatedOut = path.join(generatedParent, 'package');
-    GENERATOR.materialize({ root: ROOT, out: generatedOut });
-    const artifact = path.join(isolatedParent, 'package');
-    fs.cpSync(generatedOut, artifact, { recursive: true, dereference: true });
-    fs.mkdirSync(path.join(project, '.git'));
-
-    assert.strictEqual(hasGitAncestor(artifact), null,
-      `artifact '${artifact}' must not have a repository ancestor`);
-    assert.ok(!fs.existsSync(path.join(artifact, 'codex')), 'generated package must omit codex/');
-    assert.ok(!fs.existsSync(path.join(artifact, 'cursor')), 'generated package must omit cursor/');
-
-    const env = artifactInstallerEnv(artifact);
-    for (const name of ['install-codex-skills.sh', 'install-cursor-harness.sh']) {
-      const result = spawnSync('bash', [
-        path.join(artifact, 'scripts', 'hooks', name),
-        '--plan', '--json',
-      ], {
-        cwd: project,
-        env,
-        encoding: 'utf8',
-        timeout: 30_000,
-      });
-      const output = `${result.stdout}\n${result.stderr}`;
-      assert.notEqual(result.status, 0, `${name} must fail without a checkout:\n${output}`);
-      assert.notEqual(result.status, null, `${name} timed out:\n${output}`);
-      assert.match(output, /requires a repository checkout/i,
-        `${name} must print a checkout-required diagnostic:\n${output}`);
-      assert.match(output, new RegExp(`bash /path/to/dhpk/scripts/hooks/${name.replace('.', '\\.')} --uninstall \\(or --recover\\)`),
-        `${name} must give the kept checkout command:\n${output}`);
-      assert.deepStrictEqual(fs.readdirSync(project, { recursive: true }), ['.git'], `${name} must write nothing`);
-    }
-  } finally {
-    fs.rmSync(generatedParent, { recursive: true, force: true });
-    fs.rmSync(isolatedParent, { recursive: true, force: true });
-    fs.rmSync(project, { recursive: true, force: true });
-  }
 });
 
 function scratchSiblings(directory) {

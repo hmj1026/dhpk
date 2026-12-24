@@ -65,8 +65,8 @@ separate. A selected-scope installation acceptance may be `PASS` while a raw
 runtime observation is `NOT_RUN`; that does not claim runtime support. Release
 readiness combines SOURCE, PACKAGE, and the current acceptance verdict for the
 selected consumer scope. `COMPLETE` means those readiness gates passed; it is
-not publication or deployment authority. The seven supported consumer surface
-IDs are `claude-core`, `codex-sync`, `codex-native`, `cursor-sync`,
+not publication or deployment authority. The five supported consumer surface
+IDs are `claude-core`, `codex-native`,
 `cursor-plugin`, `agent-plugin`, and `agy-plugin`.
 
 An explicit requirements declaration stays atomic across the facade boundary.

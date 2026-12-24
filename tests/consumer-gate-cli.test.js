@@ -18,13 +18,10 @@ const CLI = path.join(ROOT, 'scripts', 'release', 'consumer-gate.js');
 const {
   discoverCodexSurface,
   discoverCodexSurfaces,
-  evaluateCodexSurfaceMatrix,
   fingerprintDir,
   fingerprintPath,
   fingerprintProjectSkill,
   redactEvidence,
-  runCodexNamedRoleProbe,
-  validateCodexAgentMaterialization,
 } = require(CLI);
 const { inspectCodexDiscovery } = require('../scripts/lib/host-observation');
 const { normalizeConsumerEvidence } = require('../scripts/lib/release-evidence');
@@ -46,326 +43,14 @@ function withConsumerGateBin(fn) {
   }
 }
 
-function successfulCodexRoleProbeStub(logFile) {
-  return `#!/bin/sh
-printf '%s\\n' "$*" >> ${JSON.stringify(logFile)}
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; exit 0; fi
-if [ "$1" != "exec" ]; then exit 93; fi
-case "$*" in
-  *"values: security-reviewer."*) role=security-reviewer ;;
-  *"values: explorer."*) role=explorer ;;
-  *"values: scoped-worker."*) role=scoped-worker ;;
-  *) echo 'expected one exact role in prompt' >&2; exit 94 ;;
-esac
-role_path=$(printf '%s' "$role" | tr '-' '_')
-session_dir="$CODEX_HOME/sessions/2026/01/01"
-mkdir -p "$session_dir"
-printf '%s\\n' '{"type":"session_meta","payload":{"id":"parent-1","thread_source":"root"}}' > "$session_dir/rollout-parent.jsonl"
-printf '{"type":"session_meta","payload":{"id":"thread-%s","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"%s","agent_path":"/root/dhpk_probe_%s"}}\\n' "$role" "$role" "$role_path" > "$session_dir/rollout-child.jsonl"
-printf '%s\\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$session_dir/rollout-child.jsonl"
-printf '%s\\n' '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX_DHPK_NAMED_ROLES=PASS"}}'
-exit 0
-`;
-}
-
 // PATH containing real node/bash but deliberately excluding wherever the
 // real `claude` CLI lives, so "claude absent" is genuinely absent rather
 // than relying on ordering against the host's real PATH.
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 
-// The codex-sync check verifies the installed manifest version against the
-// target; use the real repo's own current version so these tests don't
-// depend on a fixture package tree.
+// The package checks compare the built version with the target; use the real
+// repo's own current version so these tests don't depend on a fixture tree.
 const REAL_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version;
-
-function projectRootForCodexProbe() {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-codex-role-probe-')));
-  const agents = path.join(project, '.codex', 'agents');
-  fs.mkdirSync(path.join(project, '.git'));
-  fs.mkdirSync(agents, { recursive: true });
-  for (const role of ['explorer', 'deep-reasoner', 'code-reviewer', 'doc-reviewer']) {
-    fs.writeFileSync(path.join(agents, `${role}.toml`), [
-      `name = "${role}"`,
-      `description = "Fixture ${role} role"`,
-      'developer_instructions = "Complete the standalone probe task and report the result."',
-      '',
-    ].join('\n'));
-  }
-  return project;
-}
-
-test('Codex consumer validation rejects linked agent roles and mismatched receipt modes', () => {
-  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-codex-agent-shape-')));
-  try {
-    const agents = path.join(project, '.codex', 'agents');
-    fs.mkdirSync(agents, { recursive: true });
-    const source = path.join(project, 'source.toml');
-    fs.writeFileSync(source, 'name = "demo"\n');
-    fs.copyFileSync(source, path.join(agents, 'physical.toml'));
-    fs.symlinkSync(source, path.join(agents, 'linked.toml'));
-    const manifest = {
-      managed_entries: {
-        agents: {
-          'physical.toml': { destination: 'agents/physical.toml', mode: 'symlink' },
-          'linked.toml': { destination: 'agents/linked.toml', mode: 'symlink' },
-        },
-      },
-    };
-
-    const errors = validateCodexAgentMaterialization(project, manifest);
-    assert.ok(errors.some((error) => /physical\.toml.*mode.*copy/i.test(error)), errors.join('\n'));
-    assert.ok(errors.some((error) => /linked\.toml.*physical|linked\.toml.*symlink/i.test(error)), errors.join('\n'));
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-});
-
-test('Codex named-role probe relies on physical project-role auto-discovery and rejects ELOOP', () => {
-  withConsumerGateBin((bin) => {
-    const log = path.join(bin, 'codex-argv.log');
-    const homeLog = path.join(bin, 'codex-home.log');
-    const configLog = path.join(bin, 'codex-config.log');
-    const configModeLog = path.join(bin, 'codex-config-mode.log');
-    const authTargetLog = path.join(bin, 'codex-auth-target.log');
-    const sourceCodexHome = path.join(bin, 'source-codex-home');
-    const sourceAuth = path.join(sourceCodexHome, 'auth.json');
-    fs.mkdirSync(sourceCodexHome);
-    fs.writeFileSync(sourceAuth, '{"fixture":"unchanged"}\n', { mode: 0o600 });
-    mkBinStub(bin, 'codex', `#!/bin/sh
-printf '%s\n' "$*" >> ${JSON.stringify(log)}
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; exit 0; fi
-printf '%s\n' "$CODEX_HOME" > ${JSON.stringify(homeLog)}
-cat "$CODEX_HOME/config.toml" > ${JSON.stringify(configLog)}
-mode=$(stat -c '%a' "$CODEX_HOME/config.toml" 2>/dev/null || stat -f '%Lp' "$CODEX_HOME/config.toml")
-printf '%s\n' "$mode" > ${JSON.stringify(configModeLog)}
-readlink "$CODEX_HOME/auth.json" > ${JSON.stringify(authTargetLog)}
-SESS="$CODEX_HOME/sessions/2026/01/01"
-mkdir -p "$SESS"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"parent-1","thread_source":"root"}}' > "$SESS/rollout-parent.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-explorer","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"explorer","agent_path":"/root/dhpk_probe_explorer"}}' > "$SESS/rollout-explorer.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-explorer.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-deep","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"deep-reasoner","agent_path":"/root/dhpk_probe_deep_reasoner"}}' > "$SESS/rollout-deep-reasoner.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-deep-reasoner.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-code","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"code-reviewer","agent_path":"/root/dhpk_probe_code_reviewer"}}' > "$SESS/rollout-code-reviewer.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-code-reviewer.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-doc","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"doc-reviewer","agent_path":"/root/dhpk_probe_doc_reviewer"}}' > "$SESS/rollout-doc-reviewer.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-doc-reviewer.jsonl"
-printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX_DHPK_NAMED_ROLES=PASS"}}'
-exit 0
-`);
-    const project = projectRootForCodexProbe();
-    try {
-      const result = runCodexNamedRoleProbe(project, {
-        env: { ...process.env, CODEX_HOME: sourceCodexHome, PATH: `${bin}:${NODE_BASH_ONLY_PATH}` },
-      });
-      assert.strictEqual(result.status, 'PASS', JSON.stringify(result));
-      assert.deepStrictEqual(result.runtimeEvidence, {
-        registryPreconditions: {
-          disposableCodexHome: true,
-          authReference: 'symlink',
-          projectTrust: 'trusted',
-          userConfigIgnored: false,
-        },
-        roles: [
-          { id: 'explorer', agentTypeAccepted: true, threadId: 'thread-explorer', childCompleted: true },
-          { id: 'deep-reasoner', agentTypeAccepted: true, threadId: 'thread-deep', childCompleted: true },
-          { id: 'code-reviewer', agentTypeAccepted: true, threadId: 'thread-code', childCompleted: true },
-          { id: 'doc-reviewer', agentTypeAccepted: true, threadId: 'thread-doc', childCompleted: true },
-        ],
-      });
-      const argv = fs.readFileSync(log, 'utf8');
-      for (const role of ['explorer', 'deep-reasoner', 'code-reviewer', 'doc-reviewer']) {
-        assert.doesNotMatch(argv, new RegExp(`agents\\.\\"${role}\\"\\.config_file`), argv);
-        assert.match(argv, new RegExp(`task_name=\\"dhpk_probe_${role.replace(/-/g, '_')}\\"`), argv);
-      }
-      assert.doesNotMatch(argv, /-c agents\./, argv);
-      assert.doesNotMatch(argv, /--ignore-user-config/, argv);
-      assert.doesNotMatch(argv, /--ephemeral/, argv);
-      const disposableCodexHome = fs.readFileSync(homeLog, 'utf8').trim();
-      assert.notStrictEqual(disposableCodexHome, sourceCodexHome);
-      assert.strictEqual(fs.existsSync(disposableCodexHome), false);
-      assert.strictEqual(fs.readFileSync(authTargetLog, 'utf8').trim(), sourceAuth);
-      assert.strictEqual(fs.readFileSync(configModeLog, 'utf8').trim(), '600');
-      assert.strictEqual(fs.readFileSync(configLog, 'utf8'), [
-        `[projects.${JSON.stringify(project)}]`,
-        'trust_level = "trusted"',
-        '',
-      ].join('\n'));
-    } finally {
-      fs.rmSync(project, { recursive: true, force: true });
-    }
-
-    mkBinStub(bin, 'codex', `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; exit 0; fi
-printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"spawn_agent does not support an agent_type parameter, so the requested role cannot be typed"}}'
-printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX_DHPK_NAMED_ROLES=PASS"}}'
-exit 0
-`);
-    const falsePositiveProject = projectRootForCodexProbe();
-    try {
-      const falsePositive = runCodexNamedRoleProbe(falsePositiveProject, {
-        env: { ...process.env, CODEX_HOME: sourceCodexHome, PATH: `${bin}:${NODE_BASH_ONLY_PATH}` },
-      });
-      assert.strictEqual(falsePositive.status, 'FAIL', JSON.stringify(falsePositive));
-      assert.strictEqual(falsePositive.reasonCode, 'CUSTOM_AGENT_REGISTRY_UNAVAILABLE');
-      assert.match(falsePositive.diagnostic, /spawn|dispatch evidence|receiver/i);
-    } finally {
-      fs.rmSync(falsePositiveProject, { recursive: true, force: true });
-    }
-
-    mkBinStub(bin, 'codex', `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; exit 0; fi
-SESS="$CODEX_HOME/sessions/2026/01/01"
-mkdir -p "$SESS"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"parent-1","thread_source":"root"}}' > "$SESS/rollout-parent.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-shared","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"explorer","agent_path":"/root/dhpk_probe_explorer"}}' > "$SESS/rollout-explorer.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-explorer.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-shared","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"deep-reasoner","agent_path":"/root/dhpk_probe_deep_reasoner"}}' > "$SESS/rollout-deep-reasoner.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-deep-reasoner.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-shared","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"code-reviewer","agent_path":"/root/dhpk_probe_code_reviewer"}}' > "$SESS/rollout-code-reviewer.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-code-reviewer.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-shared","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"doc-reviewer","agent_path":"/root/dhpk_probe_doc_reviewer"}}' > "$SESS/rollout-doc-reviewer.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-doc-reviewer.jsonl"
-printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX_DHPK_NAMED_ROLES=PASS"}}'
-exit 0
-`);
-    const aliasedProject = projectRootForCodexProbe();
-    try {
-      const aliased = runCodexNamedRoleProbe(aliasedProject, {
-        env: { ...process.env, CODEX_HOME: sourceCodexHome, PATH: `${bin}:${NODE_BASH_ONLY_PATH}` },
-      });
-      assert.strictEqual(aliased.status, 'FAIL', JSON.stringify(aliased));
-      assert.match(aliased.diagnostic, /distinct|spawn evidence|receiver/i);
-    } finally {
-      fs.rmSync(aliasedProject, { recursive: true, force: true });
-    }
-
-    mkBinStub(bin, 'codex', `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; exit 0; fi
-SESS="$CODEX_HOME/sessions/2026/01/01"
-mkdir -p "$SESS"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"parent-1","thread_source":"root"}}' > "$SESS/rollout-parent.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-explorer","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"explorer","agent_path":"/root/dhpk_probe_explorer"}}' > "$SESS/rollout-explorer.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-explorer.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-deep","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"deep-reasoner","agent_path":"/root/dhpk_probe_deep_reasoner"}}' > "$SESS/rollout-deep-reasoner.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-deep-reasoner.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-code","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"code-reviewer","agent_path":"/root/dhpk_probe_code_reviewer"}}' > "$SESS/rollout-code-reviewer.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-code-reviewer.jsonl"
-printf '%s\n' '{"type":"session_meta","payload":{"id":"thread-doc","thread_source":"subagent","parent_thread_id":"parent-1","agent_role":"doc-reviewer","agent_path":"/root/dhpk_probe_doc_reviewer"}}' > "$SESS/rollout-doc-reviewer.jsonl"
-printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete"}}' >> "$SESS/rollout-doc-reviewer.jsonl"
-printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX_DHPK_NAMED_ROLES=PASS"}}' >&2
-echo 'CODEX_DHPK_NAMED_ROLES=PASS marker only present on stderr, not stdout' >&2
-exit 0
-`);
-    const stderrProject = projectRootForCodexProbe();
-    try {
-      const stderrOnly = runCodexNamedRoleProbe(stderrProject, {
-        env: { ...process.env, CODEX_HOME: sourceCodexHome, PATH: `${bin}:${NODE_BASH_ONLY_PATH}` },
-      });
-      assert.strictEqual(stderrOnly.status, 'FAIL', JSON.stringify(stderrOnly));
-      assert.match(stderrOnly.diagnostic, /stdout|spawn evidence|receiver/i);
-    } finally {
-      fs.rmSync(stderrProject, { recursive: true, force: true });
-    }
-
-    mkBinStub(bin, 'codex', `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; exit 0; fi
-echo 'failed to apply role to config: Symbolic link loop (os error 40)' >&2
-printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX_DHPK_NAMED_ROLES=FAIL"}}'
-exit 0
-`);
-    const failedProject = projectRootForCodexProbe();
-    try {
-      const failed = runCodexNamedRoleProbe(failedProject, {
-        env: { ...process.env, CODEX_HOME: sourceCodexHome, PATH: `${bin}:${NODE_BASH_ONLY_PATH}` },
-      });
-      assert.strictEqual(failed.status, 'FAIL', JSON.stringify(failed));
-      assert.strictEqual(failed.reasonCode, undefined);
-      assert.match(failed.diagnostic, /Symbolic link loop|os error 40/i);
-    } finally {
-      fs.rmSync(failedProject, { recursive: true, force: true });
-    }
-
-    mkBinStub(bin, 'codex', `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; exit 0; fi
-echo 'remote worker service unavailable' >&2
-exit 1
-`);
-    const genericFailureProject = projectRootForCodexProbe();
-    try {
-      const genericFailure = runCodexNamedRoleProbe(genericFailureProject, {
-        env: { ...process.env, CODEX_HOME: sourceCodexHome, PATH: `${bin}:${NODE_BASH_ONLY_PATH}` },
-      });
-      assert.strictEqual(genericFailure.status, 'FAIL', JSON.stringify(genericFailure));
-      assert.strictEqual(genericFailure.reasonCode, undefined);
-      assert.match(genericFailure.diagnostic, /remote worker service unavailable/i);
-    } finally {
-      fs.rmSync(genericFailureProject, { recursive: true, force: true });
-    }
-  });
-});
-
-test('Codex named-role probe blocks when the source auth file is unavailable', () => {
-  withConsumerGateBin((bin) => {
-    mkBinStub(bin, 'codex', `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; exit 0; fi
-exit 99
-`);
-    const project = projectRootForCodexProbe();
-    const emptyCodexHome = path.join(bin, 'empty-codex-home');
-    fs.mkdirSync(emptyCodexHome);
-    try {
-      const result = runCodexNamedRoleProbe(project, {
-        env: { ...process.env, CODEX_HOME: emptyCodexHome, PATH: `${bin}:${NODE_BASH_ONLY_PATH}` },
-      });
-      assert.strictEqual(result.status, 'BLOCKED', JSON.stringify(result));
-      assert.strictEqual(result.reasonCode, undefined);
-      assert.match(result.diagnostic, /auth\.json/i);
-    } finally {
-      fs.rmSync(project, { recursive: true, force: true });
-    }
-  });
-});
-
-test('Codex named-role probe treats an inner exit 124 as a timeout with partial diagnostics', () => {
-  withConsumerGateBin((bin) => {
-    const sourceCodexHome = path.join(bin, 'source-codex-home');
-    fs.mkdirSync(sourceCodexHome);
-    fs.writeFileSync(path.join(sourceCodexHome, 'auth.json'), '{"fixture":"unchanged"}\n', { mode: 0o600 });
-    mkBinStub(bin, 'codex', `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; exit 0; fi
-echo 'spawned explorer; waiting for children' >&2
-exit 124
-`);
-    const project = projectRootForCodexProbe();
-    try {
-      const result = runCodexNamedRoleProbe(project, {
-        env: { ...process.env, CODEX_HOME: sourceCodexHome, PATH: `${bin}:${NODE_BASH_ONLY_PATH}` },
-      });
-      assert.strictEqual(result.status, 'BLOCKED', JSON.stringify(result));
-      assert.strictEqual(result.probe.exitCode, 124);
-      assert.strictEqual(result.probe.timedOut, true);
-      assert.ok(Number.isInteger(result.probe.durationMs));
-      assert.match(result.diagnostic, /timed out/);
-      assert.match(result.probe.stderrTail, /waiting for children/);
-    } finally {
-      fs.rmSync(project, { recursive: true, force: true });
-    }
-  });
-});
-
-test('Codex named-role probe reports NOT_RUN when the CLI is absent', () => {
-  const project = projectRootForCodexProbe();
-  try {
-    const result = runCodexNamedRoleProbe(project, {
-      env: { ...process.env, PATH: NODE_BASH_ONLY_PATH },
-    });
-    assert.strictEqual(result.status, 'NOT_RUN', JSON.stringify(result));
-    assert.match(result.diagnostic, /codex CLI not found/i);
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-});
 
 function runCli(env, extraArgs = []) {
   return runCliAtRoot(ROOT, env, extraArgs);
@@ -737,12 +422,10 @@ test('configured Claude with a missing CLI keeps raw UNAVAILABLE and typed BLOCK
   }
 });
 
-test('all seven public consumer surfaces round-trip through final evidence normalization', () => {
+test('all five public consumer surfaces round-trip through final evidence normalization', () => {
   const surfaces = [
     ['claude-core', 'claude'],
-    ['codex-sync', 'codex-sync'],
     ['codex-native', 'codex-native'],
-    ['cursor-sync', 'cursor-sync'],
     ['agent-plugin', 'agent-plugin'],
     ['cursor-plugin', 'cursor-plugin'],
     ['agy-plugin', 'agy-plugin'],
@@ -1039,22 +722,19 @@ exit 0
       assert.strictEqual(stage.verdict, 'PASS', JSON.stringify(stage));
       assert.strictEqual(stage.acceptance.verdict, 'PASS');
       assert.strictEqual(res.status, 0);
-      const expectedSurfaces = ['claude', 'cursor-sync', 'agent-plugin', 'cursor-plugin', 'agy-plugin'];
+      const expectedSurfaces = ['claude', 'agent-plugin', 'cursor-plugin', 'agy-plugin'];
       assert.deepStrictEqual(stage.surfaceResults.map((row) => row.surface), expectedSurfaces);
       assert.deepStrictEqual(stage.acceptance.requiredChecks.map((check) => check.surface), expectedSurfaces);
       assert.ok(stage.acceptance.requiredChecks.every((check) => check.kind === 'installation' && check.status === 'PASS'));
       assert.ok(stage.surfaceResults.every((result) => result.stage === 'CONSUMER'));
       assert.ok(stage.surfaceResults.some((result) => result.surface === 'agent-plugin'));
-      assert.strictEqual(stage.surfaceResults.find((result) => result.surface === 'cursor-sync').status, 'NOT_RUN');
       assert.ok(stage.commands.some((c) => /claude plugin validate .* --strict/.test(c.cmd) && c.exitCode === 0), JSON.stringify(stage));
       assert.ok(stage.acceptance.excludedChecks.some((check) => (
-        check.surface === 'cursor-sync' && check.kind === 'native' && check.status === 'NOT_RUN'
+        check.surface === 'agent-plugin' && check.kind === 'native'
       )), JSON.stringify(stage.acceptance));
-      for (const surface of ['codex-sync', 'codex-native']) {
-        assert.ok(stage.acceptance.excludedChecks.some((check) => (
-          check.surface === surface && check.status === 'NOT_CONFIGURED'
-        )), JSON.stringify(stage.acceptance));
-      }
+      assert.ok(stage.acceptance.excludedChecks.some((check) => (
+        check.surface === 'codex-native' && check.status === 'NOT_CONFIGURED'
+      )), JSON.stringify(stage.acceptance));
     });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -1116,147 +796,18 @@ test('Cursor plugin installation acceptance requires its sibling Agent package c
   }
 });
 
-test('verifies the Cursor project-local sync route in an isolated project', () => {
-  const res = runCli({ PATH: NODE_BASH_ONLY_PATH });
-  const stage = JSON.parse(res.stdout);
-  const cursorSync = stage.surfaceResults.find((result) => result.surface === 'cursor-sync');
-  assert.ok(cursorSync, JSON.stringify(stage));
-  assert.strictEqual(cursorSync.status, 'NOT_RUN', JSON.stringify(cursorSync));
-  assert.strictEqual(cursorSync.stage, 'CONSUMER');
-  assert.strictEqual(cursorSync.adapter.id, 'cursor-sync-installer');
-  // The retired project sync passes by refusing and writing no receipt (ADR-0045).
-  assert.deepStrictEqual(cursorSync.checkedClaims, ['retired-route-refusal'], JSON.stringify(cursorSync));
-  assert.strictEqual(cursorSync.installationEvidence.status, 'PASS', JSON.stringify(cursorSync));
-});
-
-// A repository whose shell entries refuse; `cli` is the body of its dhpk-install.
-function retiredEntryRoot(cli) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-retired-'));
-  const write = (relative, content) => {
-    fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
-    fs.writeFileSync(path.join(root, relative), content);
-  };
-  for (const hook of ['install-codex-skills.sh', 'install-cursor-harness.sh']) {
-    write(path.join('scripts', 'hooks', hook), 'echo RETIRED_ROUTE >&2\nexit 2\n');
-  }
-  write(path.join('scripts', 'ci', 'validate-cursor-sync.js'), '');
-  write(path.join('scripts', 'dhpk-install.js'), cli);
-  return root;
-}
-
-test('a retired surface fails the gate when dhpk-install does not refuse the install', () => {
-  const refuses = "console.log('RETIRED_ROUTE');\nprocess.exit(2);\n";
-  const cases = [
-    [refuses, 'PASS'],
-    ["console.log('installed');\n", 'FAIL'],
-    [`require('node:fs').writeFileSync('left-behind', '');\n${refuses}`, 'FAIL'],
-  ];
-  for (const surface of ['codex-sync', 'cursor-sync']) {
-    for (const [cli, expected] of cases) {
-      const root = retiredEntryRoot(cli);
-      try {
-        const res = runCliAtRoot(root, { PATH: NODE_BASH_ONLY_PATH }, ['--surface', surface]);
-        const row = JSON.parse(res.stdout).surfaceResults.find((item) => item.surface === surface);
-        const passed = row.installationEvidence?.status === 'PASS';
-        assert.strictEqual(passed ? 'PASS' : 'FAIL', expected, `${surface} ${cli}\n${res.stdout}`);
-        if (!passed) assert.match(JSON.stringify(row), /dhpk-install/, surface);
-      } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    }
-  }
-});
-
-test('selected Cursor sync evidence keeps the gate pending without a Cursor client probe', () => {
-  const res = spawnSync('node', [CLI, '--version', REAL_VERSION, '--repo-root', ROOT, '--surface', 'cursor-sync'], {
-    encoding: 'utf8',
-    env: { ...process.env, PATH: NODE_BASH_ONLY_PATH },
-  });
-  assert.strictEqual(res.status, 0, res.stdout + res.stderr);
-  const stage = JSON.parse(res.stdout);
-  assert.strictEqual(stage.verdict, 'PASS', JSON.stringify(stage));
-  assert.strictEqual(stage.acceptance.verdict, 'PASS');
-  assert.strictEqual(stage.surfaceResults.length, 1, JSON.stringify(stage));
-  assert.strictEqual(stage.surfaceResults[0].surface, 'cursor-sync');
-  assert.strictEqual(stage.surfaceResults[0].status, 'NOT_RUN');
-  assert.strictEqual(stage.surfaceResults[0].installationEvidence.status, 'PASS');
-  assert.ok(stage.commands.some((command) => /install-cursor-harness/.test(command.cmd)), JSON.stringify(stage.commands));
-});
-
-test('selected Cursor sync accepts the installation contract while retaining native NOT_RUN evidence', () => {
-  const res = runCli({ PATH: NODE_BASH_ONLY_PATH, CI: 'true' }, ['--surface', 'cursor-sync']);
-  assert.strictEqual(res.status, 0, res.stdout + res.stderr);
-  const stage = JSON.parse(res.stdout);
-  const cursorSync = stage.surfaceResults.find((result) => result.surface === 'cursor-sync');
-
-  assert.strictEqual(stage.schemaVersion, 2, JSON.stringify(stage));
-  assert.strictEqual(stage.stage, 'CONSUMER');
-  assert.strictEqual(stage.verdict, 'PASS', JSON.stringify(stage));
-  assert.strictEqual(stage.acceptance.verdict, 'PASS', JSON.stringify(stage.acceptance));
-  assert.ok(stage.acceptance.requiredChecks.some((check) => (
-    check.kind === 'installation'
-      && check.surface === 'cursor-sync'
-      && check.status === 'PASS'
-      && check.evidenceRef === 'surfaceResults.cursor-sync.installationEvidence'
-  )), JSON.stringify(stage.acceptance));
-  assert.ok(stage.acceptance.excludedChecks.some((check) => (
-    check.kind === 'native'
-      && check.surface === 'cursor-sync'
-      && check.status === 'NOT_RUN'
-      && check.evidenceRef === 'surfaceResults.cursor-sync.runtimeEvidence'
-  )), JSON.stringify(stage.acceptance));
-  assert.strictEqual(cursorSync.status, 'NOT_RUN', JSON.stringify(cursorSync));
-  assert.strictEqual(cursorSync.installationEvidence.status, 'PASS', JSON.stringify(cursorSync));
-  assert.notStrictEqual(stage.runtimeVerified, true);
-});
-
-test('selected Codex sync accepts installation without running the named-role probe from CI or execute flags', () => {
-  withConsumerGateBin((bin) => {
-    const log = path.join(bin, 'codex-argv.log');
-    const codexHome = path.join(bin, 'empty-codex-home');
-    fs.mkdirSync(codexHome);
-    mkBinStub(bin, 'codex', `#!/bin/sh
-printf '%s\\n' "$*" >> ${JSON.stringify(log)}
-if [ "$1" = "--version" ]; then echo 'codex-cli fixture'; fi
-exit 0
-`);
-
-    const res = runCli({
-      PATH: `${bin}:${NODE_BASH_ONLY_PATH}`,
-      CODEX_HOME: codexHome,
-      CI: 'true',
-      DHPK_CONSUMER_PROBE_EXECUTE: '1',
-    }, ['--surface', 'codex-sync']);
-    assert.strictEqual(res.status, 0, res.stdout + res.stderr);
-    const stage = JSON.parse(res.stdout);
-    const codexSync = stage.surfaceResults.find((result) => result.surface === 'codex-sync');
-
-    assert.strictEqual(stage.schemaVersion, 2, JSON.stringify(stage));
-    assert.strictEqual(stage.verdict, 'PASS', JSON.stringify(stage));
-    assert.strictEqual(stage.acceptance.verdict, 'PASS', JSON.stringify(stage.acceptance));
-    assert.strictEqual(codexSync.installationEvidence.status, 'PASS', JSON.stringify(codexSync));
-    assert.strictEqual(codexSync.runtimeEvidence.status, 'NOT_RUN', JSON.stringify(codexSync));
-    assert.ok(stage.acceptance.excludedChecks.some((check) => (
-      check.kind === 'native' && check.surface === 'codex-sync' && check.status === 'NOT_RUN'
-    )), JSON.stringify(stage.acceptance));
-    const codexArguments = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
-    assert.doesNotMatch(codexArguments, /(?:^|\n)exec(?:\s|$)/m, 'ordinary acceptance ran a Codex prompt');
-    assert.notStrictEqual(stage.runtimeVerified, true);
-  });
-});
-
 test('requirements select a deterministic surface and accept a passing installation contract', () => {
   const res = runRequirements({
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['cursor-sync'],
+    selectedSurfaces: ['cursor-plugin'],
     checks: [{
       id: 'cursor-receipt',
-      surface: 'cursor-sync',
+      surface: 'cursor-plugin',
       host: 'cursor',
       capability: 'installation-contract',
       trigger: 'loader-change',
-      reason: 'Confirm the installed project receipt.',
-      question: 'Did the sync contract pass?',
+      reason: 'Confirm the package installation contract.',
+      question: 'Did the package contract pass?',
       evidenceKind: 'contract',
       authorization: { authorized: false },
     }],
@@ -1264,11 +815,11 @@ test('requirements select a deterministic surface and accept a passing installat
   assert.strictEqual(res.status, 0, res.stdout + res.stderr);
   const stage = JSON.parse(res.stdout);
   assert.strictEqual(stage.acceptance.verdict, 'PASS', JSON.stringify(stage));
-  assert.deepStrictEqual(stage.surfaceResults.map((result) => result.surface), ['cursor-sync']);
+  assert.deepStrictEqual(stage.surfaceResults.map((result) => result.surface), ['cursor-plugin']);
   assert.ok(stage.acceptance.requiredChecks.some((check) => (
     check.id === 'requirement.cursor-receipt'
       && check.status === 'PASS'
-      && check.evidenceRef === 'surfaceResults.cursor-sync.requirementEvidence.check1'
+      && check.evidenceRef === 'surfaceResults.cursor-plugin.requirementEvidence.check1'
   )), JSON.stringify(stage.acceptance));
   const normalized = normalizeConsumerEvidence(stage);
   assert.deepStrictEqual(normalized.acceptance, stage.acceptance);
@@ -1299,17 +850,15 @@ test('requirements bind Agent Plugin and Cursor Plugin surfaces to the canonical
 
 test('unsupported native capabilities stay BLOCKED without invoking native adapters', () => {
   withConsumerGateBin((bin) => {
-    const log = path.join(bin, 'codex-argv.log');
-    const codexHome = path.join(bin, 'empty-codex-home');
-    fs.mkdirSync(codexHome);
-    mkBinStub(bin, 'codex', `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexit 0\n`);
+    const log = path.join(bin, 'cursor-argv.log');
+    mkBinStub(bin, 'cursor-agent', `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexit 0\n`);
     const res = runRequirements({
       schema: 'dhpk.consumer-requirements.v1',
-      selectedSurfaces: ['codex-sync'],
+      selectedSurfaces: ['cursor-plugin'],
       checks: [{
-        id: 'named-role-runtime',
-        surface: 'codex-sync',
-        host: 'codex',
+        id: 'agent-dispatch-runtime',
+        surface: 'cursor-plugin',
+        host: 'cursor',
         capability: 'named-agent-dispatch',
         trigger: 'role-registration-change',
         reason: 'Verify native named-role dispatch.',
@@ -1319,7 +868,6 @@ test('unsupported native capabilities stay BLOCKED without invoking native adapt
       }],
     }, {
       PATH: `${bin}:${NODE_BASH_ONLY_PATH}`,
-      CODEX_HOME: codexHome,
       CI: 'true',
       DHPK_CONSUMER_PROBE_EXECUTE: '1',
     });
@@ -1327,44 +875,9 @@ test('unsupported native capabilities stay BLOCKED without invoking native adapt
     const stage = JSON.parse(res.stdout);
     assert.strictEqual(stage.acceptance.verdict, 'BLOCKED', JSON.stringify(stage.acceptance));
     assert.ok(stage.acceptance.requiredChecks.some((check) => (
-      check.id === 'requirement.named-role-runtime' && check.status === 'BLOCKED'
+      check.id === 'requirement.agent-dispatch-runtime' && check.status === 'BLOCKED'
     )), JSON.stringify(stage.acceptance));
-    const codexArguments = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
-    assert.doesNotMatch(codexArguments, /(?:^|\n)exec(?:\s|$)/m, 'native requirement ran a Codex prompt');
-  });
-});
-
-test('a named-role check that needs the retired project sync is BLOCKED and runs no role', () => {
-  withConsumerGateBin((bin) => {
-    const log = path.join(bin, 'codex-argv.log');
-    mkBinStub(bin, 'codex', successfulCodexRoleProbeStub(log));
-    const makeCheck = (id, evidenceKind, authorized) => ({
-      id,
-      surface: 'codex-sync',
-      host: 'codex',
-      capability: 'named-role-security-reviewer',
-      trigger: evidenceKind === 'native' ? 'explicit-native' : 'activation-defect',
-      reason: 'Verify the selected role.',
-      question: 'Does the exact role work?',
-      evidenceKind,
-      authorization: { authorized },
-    });
-    const res = runRequirements({
-      schema: 'dhpk.consumer-requirements.v1',
-      selectedSurfaces: ['codex-sync'],
-      checks: [makeCheck('role-contract', 'contract', false), makeCheck('role-native', 'native', true)],
-    }, { PATH: `${bin}:${NODE_BASH_ONLY_PATH}`, DHPK_CONSUMER_PROBE_EXECUTE: '1' });
-
-    assert.strictEqual(res.status, 1, res.stdout + res.stderr);
-    const stage = JSON.parse(res.stdout);
-    assert.strictEqual(stage.acceptance.verdict, 'BLOCKED', JSON.stringify(stage.acceptance));
-    const codex = stage.surfaceResults.find((entry) => entry.surface === 'codex-sync');
-    assert.strictEqual(codex.installationEvidence.status, 'PASS', JSON.stringify(codex));
-    for (const evidence of Object.values(codex.requirementEvidence)) {
-      assert.deepStrictEqual([evidence.status, evidence.outcomeReason], ['BLOCKED', 'RETIRED_ROUTE']);
-    }
-    assert.strictEqual(Object.keys(codex.requirementEvidence).length, 2);
-    assert.ok(!fs.existsSync(log) || !/^exec /m.test(fs.readFileSync(log, 'utf8')), 'no role runs');
+    assert.strictEqual(fs.existsSync(log), false, 'native requirement invoked the client');
   });
 });
 
@@ -1506,27 +1019,46 @@ test('authorized Cursor Plugin loader requirement passes through the challenged 
   }
 });
 
+test('a requirements file that names a removed surface ends with a usage error that names it', () => {
+  const check = (surface, host) => ({
+    id: 'removed-surface', surface, host, capability: 'installation-contract', trigger: 'loader-change',
+    reason: 'Name a removed surface.', question: 'Is it refused?',
+    evidenceKind: 'contract', authorization: { authorized: false },
+  });
+  const cases = [
+    ['codex-sync', { selectedSurfaces: ['codex-sync'], checks: [check('codex-sync', 'codex')] }],
+    ['cursor-sync', { checks: [check('cursor-sync', 'cursor')] }],
+    ['codex-sync', { selectedSurfaces: ['claude-core', 'codex-sync'], checks: [check('claude-core', 'claude')] }],
+  ];
+  for (const [surface, body] of cases) {
+    const res = runRequirements({ schema: 'dhpk.consumer-requirements.v1', ...body }, { PATH: NODE_BASH_ONLY_PATH });
+    assert.strictEqual(res.status, 2, res.stdout + res.stderr);
+    assert.ok(res.stderr.includes(`names the removed consumer surface '${surface}'`), res.stderr);
+    assert.strictEqual(res.stdout, '');
+  }
+});
+
 test('requirements reject malformed schemas and conflicting CLI surface scope before adapters', () => {
   const malformed = runRequirements({ schema: 'unknown', checks: [] }, { PATH: NODE_BASH_ONLY_PATH });
   assert.strictEqual(malformed.status, 2, malformed.stdout + malformed.stderr);
   assert.match(malformed.stderr, /requirements.*schema/i);
 
   const validCheck = {
-    id: 'codex-native', surface: 'codex-sync', host: 'codex', capability: 'named-role-registration',
+    id: 'codex-native', surface: 'codex-native', host: 'codex', capability: 'named-agent-dispatch',
     trigger: 'explicit-native', reason: 'Check native dispatch.', question: 'Can it dispatch?',
     evidenceKind: 'native', authorization: { authorized: true },
   };
   const mismatched = runRequirements({
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['codex-sync'],
+    selectedSurfaces: ['codex-native'],
     checks: [validCheck],
-  }, { PATH: NODE_BASH_ONLY_PATH }, ['--surface', 'cursor-sync']);
+  }, { PATH: NODE_BASH_ONLY_PATH }, ['--surface', 'claude-core']);
   assert.strictEqual(mismatched.status, 2, mismatched.stdout + mismatched.stderr);
   assert.match(mismatched.stderr, /surface.*conflict/i);
 
   const wrongHost = runRequirements({
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['codex-sync'],
+    selectedSurfaces: ['codex-native'],
     checks: [{ ...validCheck, host: 'cursor' }],
   }, { PATH: NODE_BASH_ONLY_PATH });
   assert.strictEqual(wrongHost.status, 2, wrongHost.stdout + wrongHost.stderr);
@@ -1534,7 +1066,7 @@ test('requirements reject malformed schemas and conflicting CLI surface scope be
 
   const dottedId = runRequirements({
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['codex-sync'],
+    selectedSurfaces: ['codex-native'],
     checks: [{ ...validCheck, id: 'codex.roles.native' }],
   }, { PATH: NODE_BASH_ONLY_PATH });
   assert.strictEqual(dottedId.status, 2, dottedId.stdout + dottedId.stderr);
@@ -1542,7 +1074,7 @@ test('requirements reject malformed schemas and conflicting CLI surface scope be
 
   const oversized = runRequirements({
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['codex-sync'],
+    selectedSurfaces: ['codex-native'],
     checks: [validCheck],
     ignored: 'x'.repeat(65 * 1024),
   }, { PATH: NODE_BASH_ONLY_PATH });
@@ -1558,13 +1090,13 @@ test('out-of-scope explicit native requirements remain required without invoking
     mkBinStub(bin, 'codex', `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexit 0\n`);
     const res = runRequirements({
       schema: 'dhpk.consumer-requirements.v1',
-      selectedSurfaces: ['cursor-sync'],
+      selectedSurfaces: ['cursor-plugin'],
       checks: [{
-        id: 'cursor-contract', surface: 'cursor-sync', host: 'cursor', capability: 'sync',
-        trigger: 'new-host', reason: 'Check cursor sync.', question: 'Did sync pass?',
+        id: 'cursor-contract', surface: 'cursor-plugin', host: 'cursor', capability: 'sync',
+        trigger: 'new-host', reason: 'Check the Cursor package.', question: 'Did it pass?',
         evidenceKind: 'contract', authorization: { authorized: false },
       }, {
-        id: 'codex-native', surface: 'codex-sync', host: 'codex', capability: 'runtime',
+        id: 'codex-native', surface: 'codex-native', host: 'codex', capability: 'runtime',
         trigger: 'explicit-native', reason: 'Check native dispatch.', question: 'Can it dispatch?',
         evidenceKind: 'native', authorization: { authorized: true },
       }],
@@ -1576,7 +1108,7 @@ test('out-of-scope explicit native requirements remain required without invoking
       check.id === 'requirement.codex-native' && check.status === 'BLOCKED'
     )), JSON.stringify(stage.acceptance));
     assert.ok(stage.acceptance.excludedChecks.every((check) => check.id !== 'requirement.codex-native'));
-    assert.deepStrictEqual(stage.surfaceResults.map((result) => result.surface), ['cursor-sync', 'codex-sync']);
+    assert.deepStrictEqual(stage.surfaceResults.map((result) => result.surface), ['cursor-plugin', 'codex-native']);
     assert.strictEqual(fs.existsSync(log), false, 'unselected Codex adapter ran');
   });
 });
@@ -1584,10 +1116,10 @@ test('out-of-scope explicit native requirements remain required without invoking
 test('activation-defect requirements cannot pass from installation evidence alone', () => {
   const res = runRequirements({
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['cursor-sync'],
+    selectedSurfaces: ['cursor-plugin'],
     checks: [{
       id: 'cursor-activation-defect',
-      surface: 'cursor-sync',
+      surface: 'cursor-plugin',
       host: 'cursor',
       capability: 'installation-contract',
       trigger: 'activation-defect',
@@ -1609,10 +1141,10 @@ test('activation-defect requirements cannot pass from installation evidence alon
 test('unsupported contract capabilities stay required and BLOCKED', () => {
   const res = runRequirements({
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['cursor-sync'],
+    selectedSurfaces: ['cursor-plugin'],
     checks: [{
       id: 'cursor-custom-loader',
-      surface: 'cursor-sync',
+      surface: 'cursor-plugin',
       host: 'cursor',
       capability: 'custom-loader-activation',
       trigger: 'loader-change',
@@ -1648,7 +1180,7 @@ test('default scope runs configured targets and excludes unconfigured Hosts with
       assert.strictEqual(stage.acceptance.verdict, 'PASS', JSON.stringify(stage.acceptance));
       assert.deepStrictEqual(stage.surfaceResults.map((entry) => entry.surface), ['claude']);
       assert.deepStrictEqual(stage.acceptance.requiredChecks.map((check) => check.surface), ['claude']);
-      assert.ok(['codex-sync', 'codex-native', 'cursor-sync', 'agent-plugin', 'cursor-plugin']
+      assert.ok(['codex-native', 'agent-plugin', 'cursor-plugin']
         .every((surface) => stage.acceptance.excludedChecks.some((check) => (
           check.surface === surface && check.status === 'NOT_CONFIGURED'
         ))), JSON.stringify(stage.acceptance.excludedChecks));
@@ -1674,7 +1206,7 @@ test('default scope with no configured target blocks without invoking adapters',
         && check.status === 'BLOCKED'
         && check.evidenceRef === null
     )), JSON.stringify(stage.acceptance));
-    assert.strictEqual(stage.acceptance.excludedChecks.length, 7, JSON.stringify(stage.acceptance));
+    assert.strictEqual(stage.acceptance.excludedChecks.length, 5, JSON.stringify(stage.acceptance));
     assert.ok(stage.acceptance.excludedChecks.every((check) => check.status === 'NOT_CONFIGURED'));
     assert.doesNotThrow(() => normalizeConsumerEvidence(stage));
   } finally {
@@ -1727,10 +1259,10 @@ exit 0
 test('authorized explicit-native installation-contract checks remain BLOCKED when unsupported', () => {
   const res = runRequirements({
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['cursor-sync'],
+    selectedSurfaces: ['cursor-plugin'],
     checks: [{
       id: 'native-trigger-check',
-      surface: 'cursor-sync',
+      surface: 'cursor-plugin',
       host: 'cursor',
       capability: 'installation-contract',
       trigger: 'explicit-native',
@@ -1753,10 +1285,10 @@ test('authorized explicit-native installation-contract checks remain BLOCKED whe
 test('valid hyphenated requirement IDs normalize without dangling evidence references', () => {
   const res = runRequirements({
     schema: 'dhpk.consumer-requirements.v1',
-    selectedSurfaces: ['cursor-sync'],
+    selectedSurfaces: ['cursor-plugin'],
     checks: [{
       id: 'token-mapping',
-      surface: 'cursor-sync',
+      surface: 'cursor-plugin',
       host: 'cursor',
       capability: 'installation-contract',
       trigger: 'loader-change',
@@ -2001,40 +1533,6 @@ exit 0
     assert.ok(stage.failureReasons.some((r) => /official.*strict|claude.*validate|ios-platform/i.test(r)), JSON.stringify(stage));
     assert.ok(stage.commands.some((c) => /claude plugin validate .* --strict/.test(c.cmd) && c.exitCode !== 0), JSON.stringify(stage));
   });
-});
-
-test('duplicate Codex surfaces use the deterministic PASS/WARN/BLOCKED matrix', () => {
-  const base = { id: 'dhpk:demo', version: '1.0.0', owned: true, current: true };
-  assert.strictEqual(evaluateCodexSurfaceMatrix({
-    project: { ...base, fingerprint: 'same' },
-    native: { ...base, fingerprint: 'same' },
-    precedence: 'project-local',
-    nativeExperimental: true,
-  }).verdict, 'PASS');
-  assert.strictEqual(evaluateCodexSurfaceMatrix({
-    project: { ...base, fingerprint: 'project' },
-    native: { ...base, fingerprint: 'native' },
-    precedence: 'project-local',
-    nativeExperimental: true,
-  }).verdict, 'WARN');
-  assert.strictEqual(evaluateCodexSurfaceMatrix({
-    project: { ...base, owned: false, fingerprint: 'same' },
-    native: { ...base, fingerprint: 'same' },
-    precedence: 'project-local',
-    nativeExperimental: true,
-  }).verdict, 'BLOCKED');
-  assert.strictEqual(evaluateCodexSurfaceMatrix({
-    project: { ...base, fingerprint: 'same' },
-    native: { ...base, fingerprint: 'same' },
-    precedence: null,
-    nativeExperimental: true,
-  }).verdict, 'BLOCKED');
-  assert.strictEqual(evaluateCodexSurfaceMatrix({
-    project: { ...base, fingerprint: 'same' },
-    native: { ...base, current: false, fingerprint: 'same' },
-    precedence: 'project-local',
-    nativeExperimental: true,
-  }).verdict, 'BLOCKED');
 });
 
 test('consumer gate resolves a relative repository root before entering its sandbox', () => {
@@ -2494,7 +1992,7 @@ test('restricted Claude requirements preserve an independently passing selected 
     mkBinStub(bin, 'claude', recordingClaudeScript(log));
     const result = runRequirements({
       schema: 'dhpk.consumer-requirements.v1',
-      selectedSurfaces: ['claude-core', 'cursor-sync'],
+      selectedSurfaces: ['claude-core', 'cursor-plugin'],
       checks: [{
         id: 'claude-install',
         surface: 'claude-core',
@@ -2511,10 +2009,10 @@ test('restricted Claude requirements preserve an independently passing selected 
     assert.strictEqual(result.status, 1, `${result.stdout}\n${result.stderr}`);
     const stage = JSON.parse(result.stdout);
     const claude = stage.surfaceResults.find((row) => row.surface === 'claude');
-    const cursor = stage.surfaceResults.find((row) => row.surface === 'cursor-sync');
+    const cursor = stage.surfaceResults.find((row) => row.surface === 'cursor-plugin');
     assert.strictEqual(stage.schemaVersion, 2, JSON.stringify(stage));
     assert.strictEqual(stage.acceptance.verdict, 'BLOCKED', JSON.stringify(stage.acceptance));
-    assert.deepStrictEqual(stage.surfaceResults.map((row) => row.surface), ['claude', 'cursor-sync']);
+    assert.deepStrictEqual(stage.surfaceResults.map((row) => row.surface), ['claude', 'cursor-plugin']);
     assert.strictEqual(claude.status, 'NOT_RUN', JSON.stringify(claude));
     assert.strictEqual(claude.installationEvidence.status, 'BLOCKED', JSON.stringify(claude));
     assert.strictEqual(claude.runtimeEvidence.status, 'NOT_RUN', JSON.stringify(claude));
@@ -2523,7 +2021,7 @@ test('restricted Claude requirements preserve an independently passing selected 
       check.id === 'requirement.claude-install' && check.status === 'BLOCKED'
     )), JSON.stringify(stage.acceptance));
     assert.ok(stage.acceptance.requiredChecks.some((check) => (
-      check.id === 'install.cursor-sync' && check.status === 'PASS'
+      check.id === 'install.cursor-plugin' && check.status === 'PASS'
     )), JSON.stringify(stage.acceptance));
     assert.strictEqual(fs.existsSync(log), false, 'requirements restriction resolved or invoked Claude');
   });

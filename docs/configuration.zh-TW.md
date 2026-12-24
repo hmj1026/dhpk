@@ -228,7 +228,7 @@ gate；不會註冊已退休的 MCP server，也不是任何 dhpk capability 的
 | `openai/codex-plugin-cc` | `/plugin install codex@openai-codex` | `/codex:*` 指令與 app-server collaboration | 選用的外部 plugin |
 | 已退休 Codex MCP | 歷史上的 `codex mcp-server` 註冊 | `mcp__codex__codex` / `mcp__codex__codex-reply` | 無；只保留歷史說明 |
 
-獨立 Codex CLI 雙軌同步（`install-codex-skills.sh`，見
+native Codex plugin（見
 docs/basic-operations.zh-TW.md）也與已退休的 MCP 機制
 無關，不需要 server 註冊。
 

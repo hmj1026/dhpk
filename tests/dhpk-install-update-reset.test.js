@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // Issue #2243: `dhpk-install update --reset` reinstalls the latest dhpk and
 // removes dhpk-owned stale caches. `--purge` is the Cursor marketplace-cache
@@ -11,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { snapshotTree } = require('./_lib/snapshot-tree');
 const { SOURCE_VERSION, writeFile, writeJson } = require('./_lib/claude-status-fixtures');
 
 const ROOT = path.join(__dirname, '..');

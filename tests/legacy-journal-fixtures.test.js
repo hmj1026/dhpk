@@ -13,7 +13,6 @@ const path = require('node:path');
 const publisher = require('../scripts/lib/project-agent-projection-publisher');
 const projectionJournal = require('../scripts/lib/projection-journal');
 const { recoverSharedProjection } = require('../scripts/lib/shared-projection-bindings');
-const { recoverProject, formatRecoverReport } = require('../scripts/lib/dhpk-install-recover');
 const { loadLegacyFixture, restoreTree } = require('./_lib/legacy-journal-fixtures');
 
 const JOURNAL = '.agents/.dhpk-installed.transaction.json';
@@ -92,34 +91,6 @@ for (const name of ['held-v3-install', 'held-v3-install-killed']) {
       assert.strictEqual(result.state, 'BLOCKED');
       assert.strictEqual(result.code, 'UNSAFE_TRANSACTION');
       assertNamesLastRecoveringRelease(result.message);
-      assert.deepStrictEqual(snapshot(project), before);
-    } finally {
-      fs.rmSync(project, { recursive: true, force: true });
-    }
-  });
-}
-
-// The Python Host recordings: the installers' own fail-closed behavior is
-// pinned in tests/install-{codex,cursor}-adapter-journal.test.js; this pins the
-// `dhpk-install --recover` report, which no longer offers a replay command.
-for (const [name, hostRoot] of [['python-codex-host-journal', '.codex'], ['python-cursor-host-journal', '.cursor']]) {
-  test(`testPythonHostRecording_${name}_isReportedAsLegacyHostJournalWithoutChangingFiles`, () => {
-    const recording = loadLegacyFixture(name);
-    const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-legacy-host-')));
-    try {
-      restoreTree(recording.interrupted, project, { '@@PROJECT@@': project, '@@PLUGIN@@': path.join(project, '.no-plugin') });
-      const before = snapshot(project);
-      const report = recoverProject({ projectRoot: project, installerRoot: path.join(project, '.no-installer') });
-      assert.strictEqual(report.ok, false);
-      const active = report.installerJournals.filter((entry) => entry.phase === 'active');
-      assert.ok(active.length >= 1, JSON.stringify(report.installerJournals));
-      for (const entry of active) {
-        assert.strictEqual(entry.host, hostRoot);
-        assert.strictEqual(entry.code, 'LEGACY_HOST_JOURNAL');
-        assert.ok(!('command' in entry));
-        assertNamesLastRecoveringRelease(entry.action);
-        assert.ok(formatRecoverReport(report).includes(`${hostRoot} transaction ${entry.run} is active; recover it with dhpk 0.74.x --recover`));
-      }
       assert.deepStrictEqual(snapshot(project), before);
     } finally {
       fs.rmSync(project, { recursive: true, force: true });

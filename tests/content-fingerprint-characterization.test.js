@@ -22,7 +22,7 @@ const { loadPrivateFunction } = require('./_lib/private-function');
 const receipts = require('../scripts/lib/receipt-primitives');
 const { fingerprintDir: agentFingerprintDir } = require('../scripts/lib/agent-plugin-package');
 const { fingerprintPath: cursorFingerprintPath } = require('../scripts/lib/cursor-plugin-package');
-const { fingerprintPath: gateFingerprintPath, fingerprintDir: gateFingerprintDir } = require('../scripts/release/consumer-gate');
+const { fingerprintPath: gateFingerprintPath } = require('../scripts/release/consumer-gate');
 const { packageFingerprints } = require('../scripts/lib/release-artifact-manifest');
 const marketplace = require('../scripts/ci/gen-claude-marketplace-package');
 const agentsSkills = require('../scripts/lib/agents-skills-package');
@@ -35,7 +35,6 @@ const {
   treeFingerprint,
   treeNodeFingerprint,
 } = require('../scripts/lib/content-fingerprint');
-const { installerEnv, runCaptured } = require('../scripts/lib/install-adapters/codex-cli');
 
 const ROOT = path.resolve(__dirname, '..');
 // 原 fixture 的 B.txt 與 b.txt 在大小寫不敏感檔案系統衝突，磁碟路徑改為獨立名稱。
@@ -465,179 +464,6 @@ test('T1 golden: cursorVirtualFingerprint locks all 6 Cursor prefixes and matche
     }
   } finally {
     fs.rmSync(disk, { recursive: true, force: true });
-  }
-});
-
-function createCodexGoldenPlugin(root) {
-  const plugin = path.join(root, 'plugin');
-  fs.mkdirSync(path.join(plugin, 'codex', 'skills', 'alpha-skill', 'references'), { recursive: true });
-  fs.writeFileSync(
-    path.join(plugin, 'codex', 'skills', 'alpha-skill', 'SKILL.md'),
-    '---\nname: alpha-skill\ndescription: Alpha fixture.\n---\n# Alpha\n',
-  );
-  fs.writeFileSync(path.join(plugin, 'codex', 'skills', 'alpha-skill', 'references', 'note.md'), 'Alpha reference\n');
-  fs.mkdirSync(path.join(plugin, 'codex', 'agents'), { recursive: true });
-  fs.writeFileSync(
-    path.join(plugin, 'codex', 'agents', 'fixture-agent.toml'),
-    'name = "fixture-agent"\ndescription = "Deterministic agent."\n',
-  );
-  fs.mkdirSync(path.join(plugin, 'codex', 'supporting'), { recursive: true });
-  fs.writeFileSync(path.join(plugin, 'codex', 'supporting', 'prompt-defense.md'), 'deterministic support\n');
-  fs.mkdirSync(path.join(plugin, '.claude-plugin'), { recursive: true });
-  fs.writeFileSync(path.join(plugin, '.claude-plugin', 'plugin.json'), '{"name":"dhpk","version":"0.0.0-fixture"}\n');
-  fs.mkdirSync(path.join(plugin, 'manifests'), { recursive: true });
-  fs.mkdirSync(path.join(plugin, 'scripts', 'lib'), { recursive: true });
-  fs.copyFileSync(
-    path.join(ROOT, 'scripts', 'lib', 'portable-skill-metadata.js'),
-    path.join(plugin, 'scripts', 'lib', 'portable-skill-metadata.js'),
-  );
-  fs.writeFileSync(path.join(plugin, 'manifests', 'distribution-inventory.json'), `${JSON.stringify({
-    schema: 'dhpk.distribution-inventory.v2',
-    profile_policy: {
-      version: 'dhpk.capability-bundle-selection.v1',
-      required_core_ids: ['alpha-skill'],
-      profiles: { common: { selection: 'declared-common', compatibilityMode: 'profile' } },
-    },
-    skills: [{
-      id: 'alpha-skill',
-      name: 'alpha-skill',
-      path: 'skills/alpha-skill',
-      lifecycle: 'promoted',
-      invokable: true,
-      profiles: [],
-      surfaces: ['codex-native', 'codex-sync'],
-    }],
-    internal_runtime_skills: { 'codex-native': [] },
-    agent_roster: ['fixture-agent'],
-    supporting_assets: [{
-      id: 'prompt-defense',
-      source: 'codex/supporting/prompt-defense.md',
-      destination: 'dhpk/agent-traps/_common/prompt-defense.md',
-    }],
-    retired_skills: [],
-  }, null, 2)}\n`);
-  fs.writeFileSync(path.join(plugin, 'manifests', 'install-profiles.json'), `${JSON.stringify({
-    version: 1,
-    profiles: { common: { modules: [], skillIds: ['alpha-skill'], commandIds: [], compatibilityMode: 'profile' } },
-  }, null, 2)}\n`);
-  return plugin;
-}
-
-test('T1 golden: Codex installer copy & symlink receipts and plan collision tree digests stay exact', () => {
-  const root = tempDir('codex-golden');
-  const offlineEnv = { ...process.env, PATH: '/usr/bin:/bin' };
-  try {
-    const plugin = createCodexGoldenPlugin(root);
-    const expectedSource = 'e1a1ead2f4ee0d44cb1a3ee5d0b744e62176b55335e5eea2f4fe7480883747c9';
-    const expectedSelection = 'f6d8b15c5714b01363af5773f9c6df46fa763ca1dc7c2fadde9dd63c11ec9a49';
-    const expectedSurfaceSelection = '578a337fb95129b10a2b564d5bdb028669d5a3cd3ba25ffdc9c38e13d04a5fa8';
-    const expectedAgent = 'b2ef2eeeef2e9436a99b5594c354cf2f0206d4179aca83e685c9bb8ea54f704a';
-    const expectedSkill = 'd4e594dbb6a1f543c0412192778bee23180c58b78e96aed5aecec542ed44535e';
-    const expectedSupport = '7edd67bdd40da6d375f84e063ffb54e87210eaffec700f62205aab69bfcca99a';
-
-    for (const mode of ['copy', 'symlink']) {
-      const project = path.join(root, `project-${mode}`);
-      fs.mkdirSync(project, { recursive: true });
-      const res = runCaptured(installerEnv({
-        host: 'codex',
-        pluginRoot: plugin,
-        projectRoot: project,
-        mode,
-        modeExplicit: true,
-        baseEnv: offlineEnv,
-      }));
-      assert.strictEqual(res.code, 0, res.stderr);
-      const receipt = readJson(path.join(project, '.codex', '.dhpk-installed.json'));
-      assert.strictEqual(receipt.fingerprint_algorithm, 'tree-merkle-v1');
-      assert.strictEqual(receipt.source_fingerprint, expectedSource);
-      assert.strictEqual(receipt.selectionFingerprint, expectedSelection);
-      assert.strictEqual(receipt.surfaceSelectionFingerprint, expectedSurfaceSelection);
-      assert.strictEqual(receipt.managed_entries.agents['fixture-agent.toml'].source_fingerprint, expectedAgent);
-      assert.strictEqual(receipt.managed_entries.agents['fixture-agent.toml'].destination_fingerprint, expectedAgent);
-      assert.strictEqual(receipt.managed_entries.agents['fixture-agent.toml'].fingerprint, expectedAgent);
-      assert.strictEqual(receipt.managed_entries.skills['alpha-skill'].source_fingerprint, expectedSkill);
-      assert.strictEqual(receipt.managed_entries.skills['alpha-skill'].destination_fingerprint, expectedSkill);
-      assert.strictEqual(receipt.managed_entries.skills['alpha-skill'].fingerprint, expectedSkill);
-      const supportEntry = receipt.managed_entries.supporting_assets['dhpk/agent-traps/_common/prompt-defense.md'];
-      assert.strictEqual(supportEntry.mode, mode);
-      assert.strictEqual(supportEntry.source_fingerprint, expectedSupport);
-      assert.strictEqual(supportEntry.destination_fingerprint, expectedSupport);
-      assert.strictEqual(supportEntry.fingerprint, expectedSupport);
-      assert.strictEqual(receipt.reconciliation.evidence.fingerprints.source, expectedSource);
-      assert.strictEqual(
-        receipt.reconciliation.evidence.fingerprints.destinations['skills/alpha-skill'].destination_fingerprint,
-        expectedSkill,
-      );
-    }
-
-    // Plan collision parity on the adversarial tree (source view + symlink-recorded complete view).
-    const advPlugin = path.join(root, 'adv-plugin');
-    const advSrc = path.join(advPlugin, 'codex', 'skills', 'adv-skill');
-    fs.mkdirSync(advSrc, { recursive: true });
-    fs.cpSync(ADVERSARIAL, advSrc, { recursive: true });
-    fs.mkdirSync(path.join(advSrc, 'empty'));
-    fs.mkdirSync(path.join(advSrc, '__pycache__'));
-    fs.writeFileSync(path.join(advSrc, '__pycache__', 'x.pyc'), 'pyc');
-    fs.writeFileSync(path.join(advSrc, 'skip.pyc'), 'pyc2');
-    fs.mkdirSync(path.join(advPlugin, '.claude-plugin'), { recursive: true });
-    fs.writeFileSync(path.join(advPlugin, '.claude-plugin', 'plugin.json'), '{"name":"dhpk","version":"0.0.0-fixture"}\n');
-    fs.mkdirSync(path.join(advPlugin, 'manifests'), { recursive: true });
-    fs.writeFileSync(path.join(advPlugin, 'manifests', 'distribution-inventory.json'), `${JSON.stringify({
-      schema: 'dhpk.distribution-inventory.v2',
-      profile_policy: {
-        version: 'dhpk.capability-bundle-selection.v1',
-        required_core_ids: ['adv-skill'],
-        profiles: { common: { selection: 'declared-common', compatibilityMode: 'profile' } },
-      },
-      skills: [{
-        id: 'adv-skill',
-        name: 'adv-skill',
-        path: 'skills/adv-skill',
-        lifecycle: 'promoted',
-        invokable: true,
-        profiles: [],
-        surfaces: ['codex-native', 'codex-sync'],
-      }],
-      internal_runtime_skills: { 'codex-native': [] },
-      agent_roster: [],
-      supporting_assets: [],
-      retired_skills: [],
-    }, null, 2)}\n`);
-    fs.writeFileSync(path.join(advPlugin, 'manifests', 'install-profiles.json'), `${JSON.stringify({
-      version: 1,
-      profiles: { common: { modules: [], skillIds: ['adv-skill'], commandIds: [], compatibilityMode: 'profile' } },
-    }, null, 2)}\n`);
-
-    const advProject = path.join(root, 'adv-project');
-    const advDest = path.join(advProject, '.codex', 'skills', 'adv-skill');
-    fs.mkdirSync(advDest, { recursive: true });
-    fs.cpSync(advSrc, advDest, { recursive: true });
-    fs.symlinkSync('sub', path.join(advDest, 'linked-dir'));
-    const plan = runCaptured(installerEnv({
-      host: 'codex',
-      pluginRoot: advPlugin,
-      projectRoot: advProject,
-      mode: 'copy',
-      modeExplicit: true,
-      update: true,
-      plan: true,
-      json: true,
-      baseEnv: offlineEnv,
-    }));
-    assert.strictEqual(plan.code, 1, plan.stderr);
-    const report = JSON.parse(plan.stdout);
-    assert.strictEqual(report.source_fingerprint, '5576d0e5ece83bee473bccc0447dcd8aa259b5d06bf2d8db2b21126408f18108');
-    assert.deepStrictEqual(report.collisions, [{
-      path: 'skills/adv-skill',
-      kind: 'skills',
-      name: 'adv-skill',
-      ownership: 'unowned-collision',
-      source_fingerprint: GOLDEN.treeSourceView,
-      destination_fingerprint: GOLDEN.treeRecordedLinks,
-      action: `--adopt=skills/adv-skill@${GOLDEN.treeRecordedLinks}@${GOLDEN.treeSourceView}`,
-    }]);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

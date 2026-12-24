@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // `dhpk-install update --all` on the Cursor surface. The other surface cases are
 // in dhpk-install-update-all.test.js.
@@ -10,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { writeJson } = require('./_lib/claude-status-fixtures');
 const {
-  SOURCE_VERSION, setup, runLifecycle, updateAll, installCodexSync, syncRow,
+  SOURCE_VERSION, setup, updateAll, leftoverReceipt,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 function installCursorUser(env) {
@@ -26,19 +25,21 @@ function writeStaleCursorCache(env) {
   return stale;
 }
 
-test('a replaced Cursor link blocks uninstall in the dry run and the real run', () => {
-  const env = setup('cross-host-link');
-  installCodexSync(env);
-  assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
-  const link = path.join(env.project, '.cursor', 'skills', 'change-verdict');
-  fs.unlinkSync(link);
-  fs.mkdirSync(link);
+test('update --all gives a leftover project sync receipt a RETIRED row on each Host', () => {
+  const env = setup('leftover-rows');
+  leftoverReceipt(env, '.codex');
+  leftoverReceipt(env, '.cursor');
 
   for (const mode of ['--dry-run', '--yes']) {
-    const row = syncRow(updateAll(env, { mode }));
-    assert.deepStrictEqual([row.result, row.reasonCode], ['RETIRED', 'RETIRED_ROUTE'], mode);
-    assert.strictEqual(runLifecycle(env, ['cursor', 'uninstall', mode]).exitCode, 2, mode);
+    const report = updateAll(env, { mode });
+    for (const surface of ['codex-native', 'cursor']) {
+      const row = report.rows.find((item) => item.surface === surface);
+      assert.deepStrictEqual([row?.result, row?.reasonCode], ['RETIRED', 'RETIRED_ROUTE'], `${mode} ${surface}`);
+      assert.match(row.remediation[0].summary, /This release cannot uninstall it/);
+    }
+    assert.strictEqual(report.mutation.performed, false, mode);
   }
+  assert.strictEqual(fs.readFileSync(path.join(env.project, '.codex', '.dhpk-installed.json'), 'utf8'), '{}\n');
 });
 
 test('update --all --yes keeps the stale Cursor cache host-owned', () => {

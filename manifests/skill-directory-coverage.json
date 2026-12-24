@@ -809,7 +809,6 @@
         "agents/openai.yaml",
         "data/module-catalog.json",
         "references/claude-setup.md",
-        "references/codex-setup.md",
         "references/manual-procedure.md",
         "templates/settings.local.example.json"
       ],
@@ -821,13 +820,6 @@
             "setup-harness-missing-local-writer",
             "setup-harness-explicit-artifact-required",
             "setup-harness-invalid-artifact-no-mutation"
-          ]
-        },
-        {
-          "path": "scripts/install-codex-project.sh",
-          "fixture_ids": [
-            "setup-codex-local-wrapper-valid-artifact",
-            "setup-codex-pinned-artifact-root"
           ]
         }
       ],

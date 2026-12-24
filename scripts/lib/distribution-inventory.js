@@ -189,7 +189,7 @@ const PROJECTION_CONTRACT_SCHEMA = 'dhpk.distribution-projection-contract.v1';
 const INSTALLATION_CONTRACT_SCHEMA = 'dhpk.installation-lifecycle.v1';
 const INSTALLATION_OPERATIONS = ['plan', 'install', 'verify', 'update', 'uninstall', 'status'];
 const INSTALLATION_OPERATION_STATES = ['READ_ONLY', 'ADAPTER', 'BLOCKED'];
-const INSTALLATION_SURFACES = ['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin'];
+const INSTALLATION_SURFACES = ['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin'];
 const PROJECTION_SYMLINK_POLICIES = ['forbid', 'contained-relative', 'declared-source-relative'];
 const PROJECTION_STAGES = ['structural', 'package', 'consumer-runtime'];
 const MIGRATED_SELECTION_SURFACES = ['agent-plugin', 'cursor-plugin', 'codex-native', 'agy-plugin'];
@@ -204,7 +204,7 @@ function skillIdFromPath(relPath) {
 // themselves -> optional/claude-module (opt-in stack packs, per design.md
 // decision 3). codex-sync is added wherever codex/skills/ already mirrors the
 // skill (symlink to the canonical root skill, or an explicit physical module
-// mirror) — the project-local install-codex-skills.sh path. No skill is
+// mirror). No skill is
 // classified experimental or deprecated in this first migration phase
 // (design.md Non-Goals: no canonical deletions yet).
 function classifyCanonicalInventory(root) {
@@ -1785,8 +1785,6 @@ function validateRequiredRuntimeSurfaceList(requiredRuntimeSurfaces, requiredSur
   for (const surface of requiredRuntimeSurfaces) {
     if (typeof surface !== 'string' || !REQUIRED_SURFACES.includes(surface)) {
       errors.push(`${label} contains unknown surface '${surface}'`);
-    } else if (surface === 'cursor-sync') {
-      errors.push(`${label} must not include cursor-sync`);
     } else if (!allowed.has(surface)) {
       errors.push(`${label} contains surface '${surface}' outside required_surfaces`);
     } else if (seen.has(surface)) {

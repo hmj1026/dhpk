@@ -258,7 +258,7 @@ The supported current surfaces are independent:
 | `openai/codex-plugin-cc` | `/plugin install codex@openai-codex` | `/codex:*` commands and app-server collaboration | Optional external plugin |
 | Retired Codex MCP | Historical `codex mcp-server` registration | `mcp__codex__codex` / `mcp__codex__codex-reply` | None; retained only as historical context |
 
-The standalone Codex CLI dual-track sync (`install-codex-skills.sh`, see
+The native Codex plugin (see
 [`docs/basic-operations.md`](./basic-operations.md)) is also independent of
 the retired MCP mechanism and needs no server registration.
 

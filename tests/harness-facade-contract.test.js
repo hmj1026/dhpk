@@ -92,16 +92,13 @@ test('CLI exposes the harness help contract', () => {
 
   const REQUIRED = [
     'claude-core',
-    'codex-sync',
     'codex-native',
-    'cursor-sync',
     'cursor-plugin',
     'agent-plugin',
     'agy-plugin',
   ];
   const REQUIRED_RUNTIME = [
     'claude-core',
-    'codex-sync',
     'codex-native',
     'cursor-plugin',
     'agent-plugin',
@@ -166,7 +163,7 @@ test('CLI exposes the harness help contract', () => {
   test('current PASS acceptance exits 1 when the effective public outcome is PUBLISHED_PENDING', () => {
     const receiptRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-current-pending-receipt-'));
     const execution = {
-      ...currentConsumerExecution('codex-sync', 'PASS', 'PASS'),
+      ...currentConsumerExecution('codex-native', 'PASS', 'PASS'),
       outcome: 'PUBLISHED_PENDING',
       transportStatus: 'PASS',
     };
@@ -191,7 +188,7 @@ test('CLI exposes the harness help contract', () => {
     }
   });
 
-  test('full-release aggregation requires exactly the seven canonical surfaces', () => {
+  test('full-release aggregation requires exactly the five canonical surfaces', () => {
     assert.deepStrictEqual(harnessResult.REQUIRED_SURFACES, REQUIRED);
     const result = harnessResult.aggregateRequiredSurfaces({
       requiredSurfaces: REQUIRED,
@@ -220,32 +217,6 @@ test('CLI exposes the harness help contract', () => {
       fullRelease: true,
     });
     assert.strictEqual(unhealthy.outcome, 'PUBLISHED_UNHEALTHY');
-  });
-
-  test('full release ignores cursor-sync NOT_RUN for COMPLETE but retains its identity row', () => {
-    const result = harnessResult.aggregateRequiredSurfaces({
-      requiredSurfaces: REQUIRED,
-      requiredRuntimeSurfaces: REQUIRED_RUNTIME,
-      surfaceResults: all().map((entry) => entry.surface === 'cursor-sync'
-        ? { ...entry, status: 'NOT_RUN' }
-        : entry),
-      fullRelease: true,
-    });
-    assert.strictEqual(result.outcome, 'COMPLETE');
-    assert.deepStrictEqual(result.requiredRuntimeSurfaces, REQUIRED_RUNTIME);
-    assert.deepStrictEqual(result.surfaceResults.map((entry) => entry.surface), REQUIRED);
-  });
-
-  test('full release keeps cursor-sync FAIL unhealthy even outside the runtime list', () => {
-    const result = harnessResult.aggregateRequiredSurfaces({
-      requiredSurfaces: REQUIRED,
-      requiredRuntimeSurfaces: REQUIRED_RUNTIME,
-      surfaceResults: all().map((entry) => entry.surface === 'cursor-sync'
-        ? { ...entry, status: 'FAIL' }
-        : entry),
-      fullRelease: true,
-    });
-    assert.strictEqual(result.outcome, 'PUBLISHED_UNHEALTHY');
   });
 
   test('full-release aggregation rejects a non-canonical required runtime subset', () => {
@@ -365,12 +336,12 @@ test('CLI exposes the harness help contract', () => {
     assert.match(result.diagnostics.join('\n'), /transport failed after emitting evidence/i);
   });
 
-  test('release execution aggregates the explicit runtime list separately from identity rows', () => {
+  test('release execution aggregates the explicit runtime list beside identity rows', () => {
     const result = harness.runReleaseProbes('/tmp/dhpk-release-fixture', REQUIRED, REQUIRED_RUNTIME, (root, parsed) => ({
-      outcome: parsed.surface === 'cursor-sync' ? 'NOT_RUN' : 'PASS',
+      outcome: 'PASS',
       surfaceResults: [{
         surface: parsed.surface,
-        status: parsed.surface === 'cursor-sync' ? 'NOT_RUN' : 'PASS',
+        status: 'PASS',
         stage: 'CONSUMER',
         producer: 'fixture-probe',
       }],
@@ -564,8 +535,7 @@ test('CLI exposes the harness help contract', () => {
 
   test('full-release surface identity has one canonical ordered list', () => {
     assert.deepStrictEqual(REQUIRED_SURFACES, [
-      'claude-core', 'codex-sync', 'codex-native', 'cursor-sync',
-      'cursor-plugin', 'agent-plugin', 'agy-plugin',
+      'claude-core', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin',
     ]);
     assert.strictEqual(Object.isFrozen(REQUIRED_SURFACES), true);
   });
@@ -653,7 +623,7 @@ test('CLI exposes the harness help contract', () => {
     assert.match(validate, /name: Download full test timing evidence[\s\S]*if: needs\.plan\.outputs\.mode == 'full'[\s\S]*pattern: dhpk-test-timing-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-shard-\*/);
     assert.doesNotMatch(workflow, /selected|generatedChecks|packageSurfaces/);
     assert.doesNotMatch(workflow, /claude-profile:|gen-claude-profile-bundles/);
-    for (const script of ['check-installer-modules', 'gen-claude-manifest', 'gen-claude-marketplace-package']) {
+    for (const script of ['gen-claude-manifest', 'gen-claude-marketplace-package']) {
       const step = new RegExp('      - name: [^\\n]*\\n(?!        if:)        run: node scripts/ci/' + script + '\\.js --check\\n');
       assert.match(workflow, step, script + ' --check must run in every CI mode (no if: gate)');
     }

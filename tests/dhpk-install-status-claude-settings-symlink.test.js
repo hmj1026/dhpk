@@ -9,7 +9,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { snapshotTree } = require('./_lib/snapshot-tree');
 const {
   SOURCE_VERSION, writeFile, writeJson, setupClaudeEnv, makeProject, runClaudeStatus, claudeSurface,
 } = require('./_lib/claude-status-fixtures');

@@ -12,7 +12,6 @@ const STAGE_TESTS = [
   'tests/flow-drive-relocation.test.js',
   'tests/workflow-package-closure.test.js',
   'tests/verify-platform-packages.test.js',
-  'tests/install-codex-skills.test.js',
 ];
 
 function stripComments(source) {
@@ -120,7 +119,7 @@ test('adding a reference diverges all four stage projections and assertion messa
   assert.match(oracle.flowDriveOracleMessage('built package references'), /tests\/_lib\/flow-drive-published-files\.js/);
 });
 
-test('all four stage tests consume the shared oracle without hard-coding the file list', () => {
+test('all stage tests consume the shared oracle without hard-coding the file list', () => {
   for (const relativePath of STAGE_TESTS) {
     const source = fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
     assert.match(source, /require\(['"]\.\/_lib\/flow-drive-published-files['"]\)/, `${relativePath} must import the shared oracle`);

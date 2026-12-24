@@ -518,8 +518,6 @@ const RUN_51081374833_TABLE = {
   'sync-codex-supporting.test.js': 0.1,
 };
 
-const PARITY = 'dhpk-install-dry-run-parity.test.js';
-
 // Run the command on fixture shards and keep what it prints. A file that the table records over
 // the 10 s budget needs an allowlist entry.
 function runCommand(shards, table, options = {}) {
@@ -863,10 +861,9 @@ fixtureTest('malformed shard timing JSON is rejected', ({ root, directory }) => 
     }
   });
 
-  test('installer and harness-release files keep a longer timeout than the default 180s budget', () => {
+  test('harness-release files keep a longer timeout than the default 180s budget', () => {
     for (const [file, budget, expected] of [
-      ['install-codex-skills', 180000, 180000], ['install-codex-skills-reconciliation', 180000, 300000], ['macos-installer-darwin', 180000, 240000],
-      ['harness-facade-cli', 180000, 240000], ['alpha', 180000, 180000], ['install-codex-skills-reconciliation', 400000, 400000],
+      ['harness-facade-cli', 180000, 240000], ['alpha', 180000, 180000], ['harness-facade-cli', 400000, 400000],
     ]) assert.strictEqual(fileTimeoutMs(`tests/${file}.test.js`, budget), expected);
   });
 

@@ -211,6 +211,8 @@ test('every required resource in the retained descriptor ledger remains physical
     assert.ok(!inventory.skills.some((entry) => entry.id === id), `${id} must not become an active alias`);
   }
 
+  // Deleted with the Codex project sync (ADR-0045, #2482); nothing replaces it.
+  const retiredResources = Object.freeze({ 'harness-setup': Object.freeze(['references/codex-setup.md']) });
   const missing = [];
   const documentSuccessors = Object.freeze({
     'doc-refactor': 'references/refactor.md',
@@ -235,7 +237,7 @@ test('every required resource in the retained descriptor ledger remains physical
     const documentResource = documentSuccessors[id];
     const ownerPath = documentResource ? documentOwner.path : action ? successorOwner.path : record.path;
     for (const resource of record.resources) {
-      if (!resource.required) continue;
+      if (!resource.required || retiredResources[id]?.includes(resource.path)) continue;
       const resourcePath = documentResource && resource.path === 'SKILL.md' ? documentResource
         : action && resource.path === 'references/workflow.md' ? `references/actions/${action}.md` : resource.path;
       const target = path.join(ROOT, ownerPath, resourcePath);

@@ -1,20 +1,17 @@
 #!/usr/bin/env node
 'use strict';
 
-// ADR-0045: the public entries of the retired AGY installer and of the
-// agy-plugin and agent-plugin surfaces. The table itself is covered by
+// ADR-0045: the public entries of the retired agy-plugin and agent-plugin
+// surfaces. The table itself is covered by
 // tests/retired-install-routes.test.js.
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { test, assert, run } = require('./_lib/tinytest');
-const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { setup, runCli, runLifecycle, parseJson } = require('./_lib/dhpk-install-update-fixtures');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { snapshotTree } = require('./_lib/snapshot-tree');
 const { retiredRoute } = require('../scripts/lib/retired-install-routes');
 
-const AGY_CLI = path.join(__dirname, '..', 'scripts', 'ci', 'install-agy-plugin.js');
 const PACKAGE_SURFACES = ['agy-plugin', 'agent-plugin'];
 const PACKAGE_COMMANDS = [['plan'], ['verify'], ['install'], ['update'], ['update', '--reset'], ['update', '--reset', '--yes']];
 
@@ -28,16 +25,6 @@ function assertRefused(result, label) {
   assert.strictEqual(result.status, 2, `${label}\n${result.stdout}\n${result.stderr}`);
   assert.match(`${result.stdout}${result.stderr}`, /RETIRED_ROUTE/, label);
 }
-
-function runAgy(env, args, extra = {}) {
-  return spawnSync(process.execPath, [AGY_CLI, ...args], {
-    cwd: env.project, encoding: 'utf8', timeout: 60000,
-    env: { ...process.env, HOME: env.home, XDG_STATE_HOME: env.xdgState, PATH: NODE_BASH_ONLY_PATH, ...extra },
-  });
-}
-
-const historyRecords = (env) => fs.readFileSync(path.join(env.xdgState, 'dhpk', 'install-history.jsonl'), 'utf8')
-  .trim().split('\n').map((line) => JSON.parse(line));
 
 test('dhpk-install refuses each write and plan of the AGY and Agent Plugin surfaces', () => {
   for (const surface of PACKAGE_SURFACES) {
@@ -85,36 +72,6 @@ test('uninstall of both surfaces stays NOT_IMPLEMENTED, and AGY prints no comman
     assert.deepStrictEqual([entry.kind, entry.command], ['manual-inspection', null]);
     assert.match(entry.summary, /nothing to uninstall/);
   }
-});
-
-test('the AGY installer refuses plan, install, update and migrate before it reads the source', () => {
-  const env = setup('retired-agy-cli');
-  const before = snapshot(env);
-  const native = retiredRoute('agy-plugin', 'install').steps[0].command;
-  for (const action of ['plan', 'install', 'update', 'migrate']) {
-    const result = runAgy(env, [action, '--source', path.join(env.root, 'no-source'), '--json']);
-    assertRefused(result, action);
-    const report = parseJson(result, action);
-    assert.deepStrictEqual([report.status, report.reasonCode, report.verdict], ['BLOCKED', 'RETIRED_ROUTE', 'BLOCKED']);
-    assert.deepStrictEqual(report.remediation.map((entry) => entry.command), [native], action);
-    assert.ok(Array.isArray(report.blockers) && Array.isArray(report.affectedPaths), action);
-    const record = historyRecords(env).at(-1);
-    assert.deepStrictEqual([record.action, record.exitCode, record.verdict, record.reasonCodes],
-      [action, 2, 'BLOCKED', ['RETIRED_ROUTE']]);
-  }
-  const text = runAgy(env, ['install'], { DHPK_NO_INSTALL_HISTORY: '1' });
-  assertRefused(text, 'text');
-  assert.ok(text.stderr.includes(native), text.stderr);
-  assert.strictEqual(snapshot(env), before, 'nothing is written to the project or the home');
-});
-
-test('the AGY installer keeps status, uninstall, rollback and its usage errors', () => {
-  const env = setup('retired-agy-kept');
-  for (const action of ['status', 'uninstall', 'rollback']) {
-    const result = runAgy(env, [action, '--json']);
-    assert.doesNotMatch(`${result.stdout}${result.stderr}`, /RETIRED_ROUTE/, action);
-  }
-  for (const args of [['repair'], ['install', '--unknown']]) assert.strictEqual(runAgy(env, args).status, 64, args.join(' '));
 });
 
 run('retired-package-entries');

@@ -112,7 +112,6 @@ function aggregateRequiredSurfaces({
   const selectedSet = new Set(selected);
   const foreignRuntime = runtime.filter((surface) => !selectedSet.has(surface));
   if (foreignRuntime.length > 0) throw new Error(`harness: runtime surfaces must be a subset of required surfaces: ${foreignRuntime.join(', ')}`);
-  if (!hasAcceptance && explicitRuntimeList && runtime.includes('cursor-sync')) throw new Error('harness: required runtime surfaces must not include cursor-sync');
   if (!hasAcceptance && fullRelease && explicitRuntimeList
     && (runtime.length !== REQUIRED_RUNTIME_SURFACES.length
       || runtime.some((surface, index) => surface !== REQUIRED_RUNTIME_SURFACES[index]))) {

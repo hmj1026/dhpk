@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // TDD suite for #1588: user-local, append-only, de-identified Install History
 // JSONL logging across installation lifecycle entrypoints.
@@ -11,16 +10,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { fakePlugin } = require('./_lib/shared-projection-plugin');
-const { CODEX_STUB_BIN } = require('./_lib/install-codex-skills-fixtures');
-const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 
 const ROOT = path.join(__dirname, '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const DHPK_INSTALL = path.join(ROOT, 'scripts', 'dhpk-install.js');
-const CODEX_HOOK = path.join(ROOT, 'scripts', 'hooks', 'install-codex-skills.sh');
-const CURSOR_HOOK = path.join(ROOT, 'scripts', 'hooks', 'install-cursor-harness.sh');
-const AGY_CLI = path.join(ROOT, 'scripts', 'ci', 'install-agy-plugin.js');
 const ASSETS_SH = path.join(ROOT, 'scripts', 'setup', 'install-assets.sh');
 const INSTALL_SH = path.join(ROOT, 'scripts', 'install.sh');
 
@@ -53,33 +46,6 @@ function makeRestrictedBin(tools, extraFiles = {}) {
     fs.writeFileSync(dest, content, { mode: 0o755 });
   }
   return bin;
-}
-
-function makeAgyPackage(dir, version = '0.39.0') { // dhpk:historical-version-fixture
-  const src = path.join(dir, 'agy-src');
-  const pkg = path.join(dir, 'agy-pkg');
-  fs.mkdirSync(path.join(src, 'agents'), { recursive: true });
-  fs.mkdirSync(path.join(src, 'rules'), { recursive: true });
-  fs.mkdirSync(path.join(src, 'skills', 'dhpk-sample'), { recursive: true });
-  fs.writeFileSync(path.join(src, 'agents', 'sample.md'), '---\nname: sample\ndescription: Sample\ntools: ["view_file"]\nmodel: inherit\n---\n\n# Agent\n');
-  fs.writeFileSync(path.join(src, 'rules', 'sample.md'), '# Rule\n');
-  fs.writeFileSync(path.join(src, 'skills', 'dhpk-sample', 'SKILL.md'), '---\nname: dhpk-sample\ndescription: Sample\n---\n# Skill\n');
-  const inventory = {
-    schema: 'dhpk.distribution-inventory.v2',
-    skills: [{ id: 'sample', path: 'skills/dhpk-sample', surfaces: ['agy-plugin'] }],
-    modules: [],
-    surface_membership: { 'agy-plugin': ['sample'] },
-    agy_plugin: { agents: ['sample.md'], rules: ['rules/sample.md'] },
-  };
-  materializeAgyPluginPackage({
-    root: src,
-    inventory,
-    outDir: pkg,
-    version,
-    sourceVersion: version,
-    sourceCommit: 'b'.repeat(40),
-  });
-  return pkg;
 }
 
 function assertDeidentifiedRecord(record, { rawPaths = [], secrets = [], usernames = [] } = {}) {
@@ -173,157 +139,33 @@ test('install-history module resolves XDG default, DHPK_INSTALL_HISTORY_FILE ove
   });
 });
 
-test('dhpk-install appends exactly one record per passing or blocked lifecycle run without double-logging codex-cli', () => {
+test('dhpk-install appends exactly one record per passing or blocked lifecycle run', () => {
   const root = makeTempDir('dhpk-hist-cli-');
   const project = path.join(root, 'my-project');
   const xdgState = path.join(root, 'state');
   const historyFile = path.join(xdgState, 'dhpk', 'install-history.jsonl');
   fs.mkdirSync(path.join(project, '.git'), { recursive: true });
 
-  const env = {
-    ...process.env,
-    PATH: `${CODEX_STUB_BIN}:${process.env.PATH || ''}`,
-    HOME: root,
-    XDG_STATE_HOME: xdgState,
-  };
-
-  // 1. Passing install (delegates to codex-cli in-process: must write ONE record, not two)
-  const installRes = spawnSync(process.execPath, [DHPK_INSTALL, 'codex-sync', 'install', '--project-root', project, '--mode', 'copy', '--json'], {
-    cwd: ROOT, encoding: 'utf8', env, timeout: 90_000,
-  });
-  assert.strictEqual(installRes.status, 0, installRes.stderr);
-
-  // 2. Blocked --plan --json exit 2 (missing fingerprint_algorithm on 0.66.6-style partial receipt)
-  const receiptPath = path.join(project, '.codex', '.dhpk-installed.json');
-  const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
-  delete receipt.fingerprint_algorithm;
-  receipt.plugin_version = '0.66.6'; // dhpk:historical-version-fixture
-  receipt.state = 'partial';
-  fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2));
-
-  const blockedPlan = spawnSync(process.execPath, [DHPK_INSTALL, 'codex-sync', 'plan', '--project-root', project, '--mode', 'copy', '--json'], {
-    cwd: ROOT, encoding: 'utf8', env, timeout: 90_000,
-  });
-  assert.strictEqual(blockedPlan.status, 2, blockedPlan.stderr);
-  assert.strictEqual(JSON.parse(blockedPlan.stdout).verdict, 'BLOCKED');
+  const env = { ...process.env, HOME: root, XDG_STATE_HOME: xdgState };
+  for (const [surface, status] of [['codex-native', 0], ['cursor', 2]]) {
+    const result = spawnSync(process.execPath, [DHPK_INSTALL, surface, 'plan', '--scope', 'project', '--project-root', project, '--json'], {
+      cwd: ROOT, encoding: 'utf8', env, timeout: 90_000,
+    });
+    assert.strictEqual(result.status, status, result.stderr);
+  }
 
   const records = readJsonl(historyFile);
-  assert.strictEqual(records.length, 2, `expected 2 records (no double-logging), got ${records.length}: ${JSON.stringify(records)}`);
-  assert.strictEqual(records[0].surface, 'codex-sync');
-  assert.strictEqual(records[0].action, 'install');
+  assert.strictEqual(records.length, 2, JSON.stringify(records));
+  assert.strictEqual(records[0].surface, 'codex-native');
+  assert.strictEqual(records[0].action, 'plan');
   assert.strictEqual(records[0].scope, 'project');
   assert.strictEqual(records[0].sourceVersion, PKG_VERSION);
   assert.strictEqual(records[0].exitCode, 0);
-  assert.strictEqual(records[0].verdict, 'INSTALL_PASS');
-  assert.strictEqual(records[0].versions.before.version, null);
-  assert.strictEqual(records[0].versions.before.state, 'absent');
-  assert.strictEqual(records[0].versions.after.version, PKG_VERSION);
-  assertDeidentifiedRecord(records[0], { rawPaths: [root, project] });
-
-  assert.strictEqual(records[1].surface, 'codex-sync');
-  assert.strictEqual(records[1].action, 'plan');
+  assert.strictEqual(records[1].surface, 'cursor');
   assert.strictEqual(records[1].exitCode, 2);
   assert.strictEqual(records[1].verdict, 'BLOCKED');
-  assert.ok(records[1].reasonCodes.includes('MISSING_FINGERPRINT_ALGORITHM'), JSON.stringify(records[1].reasonCodes));
-  assert.strictEqual(records[1].versions.before.version, '0.66.6'); // dhpk:historical-version-fixture
-  assert.strictEqual(records[1].versions.after.version, '0.66.6'); // dhpk:historical-version-fixture
-  assert.strictEqual(records[1].versions.before.state, 'blocked');
-  assert.strictEqual(records[1].versions.after.state, 'blocked');
-  assertDeidentifiedRecord(records[1], { rawPaths: [root, project] });
-});
-
-test('codex and cursor shell hooks record install history via codex-cli and honor opt-out and delegation marker', () => {
-  const root = makeTempDir('dhpk-hist-hooks-');
-  const plugin = fakePlugin();
-  const project = path.join(root, 'proj');
-  const historyFile = path.join(root, 'hist.jsonl');
-  fs.mkdirSync(path.join(project, '.git'), { recursive: true });
-  try {
-    const baseEnv = {
-      ...process.env,
-      PATH: `${CODEX_STUB_BIN}:${process.env.PATH || ''}`,
-      HOME: root,
-      DHPK_INSTALLER_ROOT: plugin,
-      DHPK_INSTALL_HISTORY_FILE: historyFile,
-    };
-
-    const codexRes = spawnSync('bash', [CODEX_HOOK, '--copy'], { cwd: project, encoding: 'utf8', env: baseEnv, timeout: 90_000 });
-    assert.strictEqual(codexRes.status, 0, codexRes.stderr);
-
-    const cursorPlanPending = spawnSync('bash', [CURSOR_HOOK, '--copy', '--plan', '--json'], { cwd: project, encoding: 'utf8', env: baseEnv, timeout: 90_000 });
-    assert.strictEqual(cursorPlanPending.status, 1, cursorPlanPending.stderr);
-
-    const cursorInstall = spawnSync('bash', [CURSOR_HOOK, '--copy'], { cwd: project, encoding: 'utf8', env: baseEnv, timeout: 90_000 });
-    assert.strictEqual(cursorInstall.status, 0, cursorInstall.stderr);
-
-    const optOutRes = spawnSync('bash', [CODEX_HOOK, '--copy', '--update'], {
-      cwd: project, encoding: 'utf8', env: { ...baseEnv, DHPK_NO_INSTALL_HISTORY: '1' }, timeout: 90_000,
-    });
-    assert.strictEqual(optOutRes.status, 0, optOutRes.stderr);
-
-    const delegatedRes = spawnSync('bash', [CODEX_HOOK, '--copy', '--update'], {
-      cwd: project, encoding: 'utf8', env: { ...baseEnv, DHPK_INSTALL_HISTORY_DELEGATED: '1' }, timeout: 90_000,
-    });
-    assert.strictEqual(delegatedRes.status, 0, delegatedRes.stderr);
-
-    const records = readJsonl(historyFile);
-    assert.strictEqual(records.length, 3);
-    assert.strictEqual(records[0].surface, 'codex-sync');
-    assert.strictEqual(records[0].action, 'install');
-    assert.strictEqual(records[0].exitCode, 0);
-    assert.strictEqual(records[0].verdict, 'INSTALL_PASS');
-    assert.strictEqual(records[1].surface, 'cursor');
-    assert.strictEqual(records[1].action, 'plan');
-    assert.strictEqual(records[1].exitCode, 1);
-    assert.strictEqual(records[1].verdict, 'CHANGES_PENDING');
-    assert.strictEqual(records[2].surface, 'cursor');
-    assert.strictEqual(records[2].action, 'install');
-    assert.strictEqual(records[2].exitCode, 0);
-    assert.strictEqual(records[2].verdict, 'INSTALL_PASS');
-    for (const rec of records) {
-      assertDeidentifiedRecord(rec, { rawPaths: [root, project, plugin] });
-    }
-  } finally {
-    fs.rmSync(plugin, { recursive: true, force: true });
-  }
-});
-
-test('install-agy-plugin records passing and blocked runs including --plan --json exit 2', () => {
-  const root = makeTempDir('dhpk-hist-agy-');
-  const pkgV1 = makeAgyPackage(path.join(root, 'v1'), '0.39.0'); // dhpk:historical-version-fixture
-  const target = path.join(root, 'agy-target');
-  const historyFile = path.join(root, 'agy-history.jsonl');
-  const env = { ...process.env, HOME: root, DHPK_INSTALL_HISTORY_FILE: historyFile };
-
-  const installRes = spawnSync(process.execPath, [AGY_CLI, 'install', '--source', pkgV1, '--target', target, '--json'], {
-    cwd: ROOT, encoding: 'utf8', env,
-  });
-  assert.strictEqual(installRes.status, 0, installRes.stderr);
-
-  // Corrupt provenance to trigger blocked plan exit 2
-  fs.writeFileSync(path.join(target, 'provenance.json'), '{"sourceVersion":"0.39.0"'); // dhpk:historical-version-fixture
-  const planRes = spawnSync(process.execPath, [AGY_CLI, 'plan', '--source', pkgV1, '--target', target, '--json'], {
-    cwd: ROOT, encoding: 'utf8', env,
-  });
-  assert.strictEqual(planRes.status, 2, planRes.stderr);
-  assert.strictEqual(JSON.parse(planRes.stdout).verdict, 'BLOCKED');
-
-  const records = readJsonl(historyFile);
-  assert.strictEqual(records.length, 2);
-  assert.strictEqual(records[0].surface, 'agy-plugin');
-  assert.strictEqual(records[0].action, 'install');
-  assert.strictEqual(records[0].exitCode, 0);
-  assert.strictEqual(records[0].verdict, 'INSTALL_PASS');
-  assert.strictEqual(records[0].versions.before.version, null);
-  assert.strictEqual(records[0].versions.after.version, '0.39.0'); // dhpk:historical-version-fixture
-
-  assert.strictEqual(records[1].surface, 'agy-plugin');
-  assert.strictEqual(records[1].action, 'plan');
-  assert.strictEqual(records[1].exitCode, 2);
-  assert.strictEqual(records[1].verdict, 'BLOCKED');
-  assert.ok(records[1].reasonCodes.includes('INVALID_RECEIPT'));
-  assertDeidentifiedRecord(records[0], { rawPaths: [root, target, pkgV1] });
-  assertDeidentifiedRecord(records[1], { rawPaths: [root, target, pkgV1] });
+  assert.ok(records[1].reasonCodes.includes('RETIRED_ROUTE'), JSON.stringify(records[1].reasonCodes));
+  for (const record of records) assertDeidentifiedRecord(record, { rawPaths: [root, project] });
 });
 
 for (const [scenario, hasNode, relocated] of [
@@ -424,14 +266,13 @@ test('read-only history path emits warning to stderr only and never fails or alt
 
   const env = {
     ...process.env,
-    PATH: `${CODEX_STUB_BIN}:${process.env.PATH || ''}`,
     HOME: root,
     DHPK_INSTALL_HISTORY_FILE: badHistory,
   };
 
   try {
     // 1. Passing dhpk-install run still exits 0 and emits valid JSON on stdout
-    const okRes = spawnSync(process.execPath, [DHPK_INSTALL, 'codex-sync', 'plan', '--scope', 'project', '--json'], {
+    const okRes = spawnSync(process.execPath, [DHPK_INSTALL, 'codex-native', 'plan', '--scope', 'project', '--json'], {
       cwd: ROOT, encoding: 'utf8', env,
     });
     assert.strictEqual(okRes.status, 0, okRes.stderr);
@@ -439,9 +280,7 @@ test('read-only history path emits warning to stderr only and never fails or alt
     assert.match(okRes.stderr, /warning/i);
 
     // 2. Blocked --plan --json still exits 2 (not altered to 1 or 0)
-    const missingProj = path.join(root, 'not-a-project');
-    fs.mkdirSync(missingProj, { recursive: true });
-    const blockedRes = spawnSync(process.execPath, [DHPK_INSTALL, 'codex-sync', 'plan', '--project-root', missingProj, '--json'], {
+    const blockedRes = spawnSync(process.execPath, [DHPK_INSTALL, 'cursor', 'plan', '--project-root', project, '--json'], {
       cwd: ROOT, encoding: 'utf8', env,
     });
     assert.strictEqual(blockedRes.status, 2, blockedRes.stderr);
@@ -456,17 +295,7 @@ test('read-only history path emits warning to stderr only and never fails or alt
     assert.strictEqual(assetsRes.status, 0, `${assetsRes.stdout}\n${assetsRes.stderr}`);
     assert.match(assetsRes.stderr, /warning/i);
 
-    // 4. install-agy-plugin still succeeds on read-only history path and preserves JSON stdout
-    const agyPkg = makeAgyPackage(path.join(root, 'agy'), '0.39.0'); // dhpk:historical-version-fixture
-    const agyTarget = path.join(root, 'agy-target');
-    const agyRes = spawnSync(process.execPath, [AGY_CLI, 'install', '--source', agyPkg, '--target', agyTarget, '--json'], {
-      cwd: ROOT, encoding: 'utf8', env,
-    });
-    assert.strictEqual(agyRes.status, 0, `${agyRes.stdout}\n${agyRes.stderr}`);
-    assert.strictEqual(JSON.parse(agyRes.stdout).surface, 'agy-plugin');
-    assert.match(agyRes.stderr, /warning/i);
-
-    // 5. install.sh still succeeds on read-only history path
+    // 4. install.sh still succeeds on read-only history path
     const claudeBin = makeRestrictedBin(['bash', 'git', 'dirname', 'sed', 'cat', 'head', 'tail', 'tr', 'seq', 'awk', 'grep', 'cut', 'python3'], {
       claude: '#!/usr/bin/env bash\nexit 0\n',
     });
@@ -478,81 +307,6 @@ test('read-only history path emits warning to stderr only and never fails or alt
   } finally {
     fs.chmodSync(roDir, 0o755);
   }
-});
-
-test('recovery history samples the selected Host and leaves unidentified versions unknown', () => {
-  const root = makeTempDir('dhpk-hist-recover-');
-  const historyFile = path.join(root, 'history.jsonl');
-  const journal = path.join(root, '.agents', '.dhpk-projection-journal.json');
-  const cursorReceipt = path.join(root, '.cursor', '.dhpk-installed.json');
-  for (const [host, version] of [['codex', '1.0.0'], ['cursor', '2.0.0']]) {
-    fs.mkdirSync(path.join(root, '.' + host));
-    fs.writeFileSync(path.join(root, '.' + host, '.dhpk-installed.json'), JSON.stringify({
-      plugin_version: version,
-      fingerprint_algorithm: 'tree-merkle-v1',
-    }));
-  }
-  fs.mkdirSync(path.dirname(journal));
-
-  function recover(journalContent) {
-    fs.writeFileSync(journal, journalContent);
-    const result = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', root, '--json'], {
-      cwd: ROOT, encoding: 'utf8',
-      env: { ...process.env, HOME: root, DHPK_INSTALL_HISTORY_FILE: historyFile },
-    });
-    assert.equal(result.status, 2, result.stderr);
-    return readJsonl(historyFile).at(-1);
-  }
-
-  const cursor = recover(JSON.stringify({ host: 'cursor' }));
-  assert.equal(cursor.surface, 'cursor');
-  assert.deepEqual(cursor.versions, {
-    before: { version: '2.0.0', state: 'present' },
-    after: { version: '2.0.0', state: 'present' },
-  });
-  fs.writeFileSync(cursorReceipt, '{');
-  assert.deepEqual(recover(JSON.stringify({ host: 'cursor' })).versions.before, { version: null, state: 'invalid' });
-  fs.unlinkSync(cursorReceipt);
-  assert.deepEqual(recover(JSON.stringify({ host: 'cursor' })).versions.before, { version: null, state: 'absent' });
-  const unknown = recover('{}');
-  assert.equal(unknown.surface, 'dhpk-install');
-  assert.deepEqual(unknown.versions, {
-    before: { version: null, state: 'unknown' },
-    after: { version: null, state: 'unknown' },
-  });
-  assert.equal(readJsonl(historyFile).length, 4);
-
-  fs.unlinkSync(journal);
-  fs.mkdirSync(path.join(root, '.git'));
-  const lock = path.join(root, '.agents', '.dhpk-install.lock');
-  fs.writeFileSync(lock, JSON.stringify({ host: 'cursor', pid: 2147483647 }));
-  const result = spawnSync(process.execPath, [DHPK_INSTALL, '--recover', '--project-root', root, '--json'], {
-    cwd: ROOT, encoding: 'utf8',
-    env: { ...process.env, HOME: root, DHPK_INSTALL_HISTORY_FILE: historyFile },
-  });
-  assert.equal(result.status, 0, result.stderr || result.stdout);
-  assert.equal(JSON.parse(result.stdout).projectionJournal.state, 'RECOVERED');
-  const records = readJsonl(historyFile);
-  assert.equal(records.length, 5);
-  assert.equal(records[4].surface, 'cursor');
-  assert.deepEqual(records[4].versions, {
-    before: { version: null, state: 'absent' },
-    after: { version: null, state: 'absent' },
-  });
-});
-
-test('Host receipt summary reports absent when a tree-merkle-v1 receipt has no version or state', () => {
-  const { readHostReceiptSummary } = require('../scripts/lib/install-history');
-  const project = makeTempDir('dhpk-history-receipt-');
-  const hostDir = path.join(project, '.codex');
-  fs.mkdirSync(hostDir, { recursive: true });
-  const receiptPath = path.join(hostDir, '.dhpk-installed.json');
-
-  fs.writeFileSync(receiptPath, JSON.stringify({ fingerprint_algorithm: 'tree-merkle-v1' }));
-  assert.deepStrictEqual(readHostReceiptSummary(project, '.codex'), { version: null, state: 'absent' });
-
-  fs.writeFileSync(receiptPath, JSON.stringify({ fingerprint_algorithm: 'tree-merkle-v1', plugin_version: '1.2.3' }));
-  assert.deepStrictEqual(readHostReceiptSummary(project, '.codex'), { version: '1.2.3', state: 'present' });
 });
 
 run('install-history');

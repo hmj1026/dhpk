@@ -4,8 +4,7 @@
 
 Claude Code **does not** load anything under this `codex/` directory. The content here mirrors the plugin's Claude-side skills and agents in Codex CLI format, so projects using both Claude Code and the Codex CLI can keep their assistant configurations in sync without maintaining a separate repo.
 
-For the complete Supported project-local, native Public Plugin, and standard Agent
-Plugin routes, see the [platform installation SSOT](../docs/platform-installation.md).
+For the native Public Plugin route and the other distribution surfaces, see the [platform installation SSOT](../docs/platform-installation.md).
 
 > **Layout note**: every entry under `codex/skills/` is an in-repo relative
 > symlink to its flat canonical package at `../../skills/<public-name>/`. There
@@ -13,33 +12,23 @@ Plugin routes, see the [platform installation SSOT](../docs/platform-installatio
 > built from `dist/plugin/` outside this checkout. See `guidance.md` for the
 > canonical mapping and maintenance rule.
 
-## Project sync (retired)
+## Install
 
-The project sync into `.codex/` is retired (ADR-0045). Install and update dhpk
-with the native route:
+The native route is the only install route:
 
 ```bash
 codex plugin marketplace add hmj1026/dhpk
 codex plugin add dhpk@dhpk
 ```
 
-Then start a new Codex session and run the skill `$dhpk-setup`. An install,
-update or plan of the project sync ends with `RETIRED_ROUTE`. An existing sync
-keeps only these commands:
-
-```bash
-dhpk-install codex-sync status --project-root <dir>
-dhpk-install codex-sync uninstall --project-root <dir>
-dhpk-install --recover --project-root <dir>
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
-```
+Then start a new Codex session and run the skill `$dhpk-setup`. The project sync
+into `.codex/` is removed (ADR-0045).
 
 ## Invoke a skill
 
 Skill invocation is chat syntax, not a plugin-management command — `codex
 plugin list` / `codex plugin add` only install or report status; they never
-execute a skill. Every synced skill carries its public trigger in
+execute a skill. Every skill carries its public trigger in
 `agents/openai.yaml`. The four general capability families use unprefixed names
 (`flow-guide`, `flow-drive`, `change-verdict`, `code-trace`); other first-party skills retain the `dhpk-` prefix. Failure diagnosis is the
 standalone `$failure-diagnose <symptom>` skill, not a `code-trace` mode. Do not
@@ -54,7 +43,7 @@ callable `/dhpk:do`.
 
 ## Agent roles
 
-`codex/agents/` ships 20 direct roles (synced into `.codex/agents/`): 4 hand-maintained generic roles (`explorer`, `worker`, `monitor`, `bug-investigator`) plus 16 roles generated from the canonical agents (`architect`, `code-reviewer`, `security-reviewer`, `database-reviewer`, `tdd-guide`, `deep-reasoner`, `doc-reviewer`, `planner`, `frontend-reviewer`, `migration-reviewer`, `e2e-runner`, `qa-executor`, `ui-verifier`, `docs-writer`, `scoped-worker`, `quick-worker`). See `guidance.md` and [`agent-role-map.json`](agent-role-map.json) for the complete role map and manual/capability-gated outcomes.
+`codex/agents/` ships 20 direct roles: 4 hand-maintained generic roles (`explorer`, `worker`, `monitor`, `bug-investigator`) plus 16 roles generated from the canonical agents (`architect`, `code-reviewer`, `security-reviewer`, `database-reviewer`, `tdd-guide`, `deep-reasoner`, `doc-reviewer`, `planner`, `frontend-reviewer`, `migration-reviewer`, `e2e-runner`, `qa-executor`, `ui-verifier`, `docs-writer`, `scoped-worker`, `quick-worker`). See `guidance.md` and [`agent-role-map.json`](agent-role-map.json) for the complete role map and manual/capability-gated outcomes.
 
 Every `codex/agents/*.toml` file must declare non-empty `name`, `description`, `model_reasoning_effort`, and `developer_instructions` for Codex's documented project-local discovery path. No agent file sets `model`: every dhpk agent runs on the default model you configure for Codex (top-level `model` or `[agents]` defaults in your own `config.toml`), and the `validate_codex` gate rejects a `model` key. Agent definitions use TOML only; the plugin's `validate_codex` gate enforces the static metadata contract.
 
@@ -83,4 +72,4 @@ definitions and dispatch guidance live in `guidance.md`.
 
 ## Uninstall
 
-From the project root run `bash "$DHPK_ROOT/scripts/hooks/install-codex-skills.sh" --uninstall`. The command removes only unchanged receipt-owned entries. Edited managed entries are marked orphaned and retained, and unrelated `.codex` content is never deleted. `--force` is unnecessary for uninstall and cannot force deletion; it only bypasses the normal project-root heuristic. Do not remove the whole `.codex` directory when it contains project-owned assets.
+To remove the native plugin, run `$dhpk-setup uninstall` in a session, then follow the [native Codex steps](../docs/platform-installation.md#native-codex). For a leftover project sync, see [the last release with the uninstall](../docs/platform-installation.md#last-release-with-uninstall). Do not remove the whole `.codex` directory when it contains project-owned assets.

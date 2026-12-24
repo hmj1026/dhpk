@@ -1,10 +1,8 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
-// Legacy-link classification by path shape (#1606) and per-host project-scope
-// evidence for the shared `.agents/` projection (#1609) in `dhpk-install status`.
+// Legacy-link classification by path shape (#1606) in `dhpk-install status`.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,10 +13,6 @@ const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
 const SOURCE_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-// Top-level entries the Cursor installer needs from a source checkout.
-const SOURCE_ENTRIES = [
-  'scripts', 'manifests', 'cursor', 'package.json', 'bin', 'skills', 'agents', 'rules', 'docs', '.claude-plugin',
-];
 
 function setup(label) {
   const root = fs.realpathSync(makeTempDir(`dhpk-status-${label}-`));
@@ -48,11 +42,6 @@ function statusReport(surface, env, { cli = CLI, extra = [] } = {}) {
   const res = runCli(cli, [surface, 'status', '--project-root', env.project, '--offline', '--json', ...extra], env);
   assert.ok(res.stdout, `${surface} status produced no stdout: ${res.stderr}`);
   return { exit: res.status, report: JSON.parse(res.stdout).surfaces[surface] };
-}
-
-function install(host, env, cli = CLI) {
-  const res = runCli(cli, [host, 'install', '--project-root', env.project, '--mode', 'copy', '--yes', '--offline', '--json'], env);
-  assert.strictEqual(res.status, 0, `${host} install: ${res.stdout}\n${res.stderr}`);
 }
 
 function legacyDiagnostics(report) {
@@ -136,74 +125,5 @@ test('agent-plugin status reads the documented ~/.cursor/plugins/local link into
   assert.deepStrictEqual(report.diagnostics.map((d) => d.code), ['RETIRED_ROUTE']);
   assert.strictEqual(report.state, 'DRIFT');
 });
-
-test('cursor status agrees with the installer plan for a source checkout under a plugins/ directory', () => {
-  const env = setup('cursor-marketplace');
-  const checkout = path.join(env.home, '.claude', 'plugins', 'marketplaces', 'dhpk');
-  fs.mkdirSync(checkout, { recursive: true });
-  for (const entry of SOURCE_ENTRIES) fs.cpSync(path.join(ROOT, entry), path.join(checkout, entry), { recursive: true });
-  const cli = path.join(checkout, 'scripts', 'dhpk-install.js');
-
-  const res = runCli(cli, ['cursor', 'install', '--project-root', env.project, '--yes', '--offline', '--json'], env);
-  assert.strictEqual(res.status, 0, `cursor install: ${res.stdout}\n${res.stderr}`);
-  assert.ok(fs.lstatSync(path.join(env.project, '.cursor', 'agents', 'architect.md')).isSymbolicLink(), 'default install links agents');
-
-  const { exit, report } = statusReport('cursor', env, { cli, extra: ['--strict'] });
-  assert.deepStrictEqual(legacyDiagnostics(report), []);
-  assert.deepStrictEqual(report.diagnostics.filter((d) => d.severity === 'drift').map((d) => d.code), ['RETIRED_ROUTE'],
-    JSON.stringify(report.diagnostics));
-  assert.strictEqual(exit, 1);
-});
-
-for (const [installed, inspected] of [['codex-sync', 'cursor'], ['cursor', 'codex-sync']]) {
-  test(`${inspected} project scope is ABSENT when only ${installed} created the shared .agents/ projection`, () => {
-    const env = setup(`${installed}-only`);
-    install(installed, env);
-    assert.ok(fs.existsSync(path.join(env.project, '.agents', '.dhpk-installed.json')), 'fixture needs the shared receipt');
-
-    const { exit, report } = statusReport(inspected, env, { extra: ['--strict'] });
-    assert.strictEqual(report.scopes.project.installed, false);
-    assert.strictEqual(report.scopes.project.resolvedPath, null);
-    assert.ok(!report.diagnostics.some((d) => d.code === 'SURFACE_STALE'), JSON.stringify(report.diagnostics));
-    assert.strictEqual(report.state, 'ABSENT', JSON.stringify(report.diagnostics));
-    assert.strictEqual(exit, 0);
-  });
-}
-
-test('both hosts installed report their retirement, and a half-removed host dir with its shared binding stays visible', () => {
-  const env = setup('both-hosts');
-  install('codex-sync', env);
-  install('cursor', env);
-  for (const surface of ['cursor', 'codex-sync']) {
-    const { report } = statusReport(surface, env);
-    assert.strictEqual(report.state, 'STALE', `${surface}: ${JSON.stringify(report.diagnostics)}`);
-    assert.strictEqual(report.scopes.project.installed, true);
-  }
-
-  fs.rmSync(path.join(env.project, '.cursor'), { recursive: true, force: true });
-  const { report } = statusReport('cursor', env);
-  assert.strictEqual(report.scopes.project.installed, true, 'shared binding keeps the half-removed install visible');
-  assert.strictEqual(report.state, 'STALE', JSON.stringify(report.diagnostics));
-  assert.deepStrictEqual(report.diagnostics.filter((d) => d.severity === 'drift').map((d) => d.code), ['RETIRED_ROUTE']);
-  assert.ok(report.remediation[0].command.startsWith('dhpk-install cursor uninstall'), JSON.stringify(report.remediation));
-});
-
-for (const [label, corrupt] of [
-  ['unparsable', (file) => fs.writeFileSync(file, '{not json')],
-  ['symlinked', (file) => fs.symlinkSync(path.join(path.dirname(file), 'missing-receipt'), file)],
-]) {
-  test(`a ${label} shared receipt stays install evidence and surfaces its diagnostic instead of ABSENT`, () => {
-    const env = setup(`${label}-shared-receipt`);
-    install('codex-sync', env);
-    const receipt = path.join(env.project, '.agents', '.dhpk-installed.json');
-    fs.rmSync(receipt);
-    corrupt(receipt);
-
-    const { report } = statusReport('cursor', env);
-    assert.strictEqual(report.scopes.project.installed, true);
-    assert.strictEqual(report.state, 'BLOCKED');
-    assert.ok(report.diagnostics.some((d) => d.code === 'INVALID_RECEIPT'), JSON.stringify(report.diagnostics));
-  });
-}
 
 run('dhpk-install-status-legacy-links');

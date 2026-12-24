@@ -230,11 +230,11 @@ test('status --strict: a third-party collision adds no diagnostic, keeps the sur
   const { exitCode, json } = runStatus(layout, ['--strict']);
   assert.deepStrictEqual(duplicateDiagnostics(json), []);
   assert.strictEqual(exitCode, control.exitCode);
-  for (const surface of ['claude', 'codex-sync']) {
+  for (const surface of ['claude', 'codex-native']) {
     assert.strictEqual(json.surfaces[surface].state, control.json.surfaces[surface].state, surface);
     assert.deepStrictEqual(json.surfaces[surface].remediation, control.json.surfaces[surface].remediation, surface);
   }
-  assert.strictEqual(json.surfaces['codex-sync'].discovery.baseline.foreignCollisions[0].skillIdentity, 'vendor-skill');
+  assert.strictEqual(json.surfaces['codex-native'].discovery.baseline.foreignCollisions[0].skillIdentity, 'vendor-skill');
   assert.strictEqual(json.surfaces.claude.discovery.baseline.foreignCollisions[0].skillIdentity, 'other-vendor');
   assert.strictEqual(json.summary.counts.duplicates, 0);
 });
@@ -245,7 +245,7 @@ test('status: an inventory skill copied into both Codex roots still reports a dr
   writeSkill(layout.projectAgents, 'flow-guide');
   const { json } = runStatus(layout, []);
   const diagnostics = duplicateDiagnostics(json);
-  assert.ok(diagnostics.length >= 1, JSON.stringify(json.surfaces['codex-sync']));
+  assert.ok(diagnostics.length >= 1, JSON.stringify(json.surfaces['codex-native']));
   assert.ok(diagnostics.every((diagnostic) => diagnostic.severity === 'drift'));
 });
 

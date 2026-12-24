@@ -145,8 +145,6 @@ jobs:
         run: node scripts/ci/verify-platform-packages.js
       - name: Validate Cursor project-local sync
         run: node scripts/ci/validate-cursor-sync.js
-      - name: Installer modules check
-        run: node scripts/ci/check-installer-modules.js --check
       - name: No-drift Claude manifest check
         run: node scripts/ci/gen-claude-manifest.js --check
       - name: No-drift Claude marketplace package check

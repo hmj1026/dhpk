@@ -12,7 +12,7 @@ coexistence, unique discovery, rollback, and publication authorization remain
 unchanged.
 
 How dhpk decides which skills and modules reach each consumer surface
-(Claude plugin, `dhpk-stacks`, Codex project-local sync, Public Plugin), and what each surface can and cannot filter.
+(Claude plugin, `dhpk-stacks`, the `codex/` projection, Public Plugin), and what each surface can and cannot filter.
 
 For exact installation commands, support tiers, status vocabulary, consumer
 evidence, and rollback, use the [platform installation SSOT](./platform-installation.md).
@@ -79,10 +79,10 @@ Every consumer-reachable skill and module carries exactly one lifecycle in
 | `deprecated` | Removed from promoted publication; canonical source and migration guidance remain during a compatibility window (see [Two-stage deprecation](#two-stage-deprecation)). |
 
 Each entry also declares its publication `surfaces`: `claude-core`,
-`claude-module`, `codex-sync` (the retired Codex project sync, ADR-0045),
+`claude-module`, `codex-sync` (the `codex/` tree; its project sync is removed, ADR-0045),
 `codex-native` (the Codex marketplace installation from Portable Core),
 `agent-plugin`, `cursor-plugin`, `agy-plugin`, and `cursor-sync` (the
-retired Cursor project sync, ADR-0045). `agent-plugin`,
+`cursor/` tree; its project sync is removed, ADR-0045). `agent-plugin`,
 `cursor-plugin`, and `agy-plugin` identify the generated Agent Plugin, Cursor,
 and AGY publication packages; their shared portable skill ownership and Cursor-native overlay
 rules are defined below. `cursor-sync` is the Codex analog for consumer
@@ -105,8 +105,7 @@ canonical packages, the module catalog, and per-skill Codex metadata
 
 The same inventory also owns Codex projection support files through
 `supporting_assets`. Each mapping declares a repository source and a safe
-project-local destination below `.codex/`; the installer records every materialized
-file in `.dhpk-installed.json`, and `codex-runtime` validation checks that generated
+project-local destination below `.codex/`, and `codex-runtime` validation checks that generated
 agent references resolve from a clean consumer projection. This keeps review traps,
 contracts, and execution policy available to Codex without carrying Claude-only
 plugin-root or lifecycle mechanics into the generated TOML.
@@ -141,7 +140,7 @@ Symlink policy is closed and fail-closed: `forbid`, `contained-relative`, or
 inside its artifact owner, while a declared-source-relative link must be
 relative, plan-declared, owned by the destination root, and resolve inside the
 plan-bound canonical source root. The retained `codex-sync` and `cursor-sync`
-compatibility routes may use the latter. Absolute or undeclared links are rejected.
+projections may use the latter. Absolute or undeclared links are rejected.
 
 Verification is stage-bound. `structural` and `package` `PASS` prove only the
 checked artifact/package claims; `consumer-runtime` requires a real consumer
@@ -224,11 +223,7 @@ plugin already provides, which keeps its selection but publishes no project
 binding ([ADR-0039](adr/0039-claude-plugin-provision-gates-project-bindings.md)).
 Claude-bound skills use the structured sibling tree under
 `.agents/claude-skills`; the portable tree at `.agents/skills` keeps metadata
-values as strings. Codex and Cursor project-local installers also write
-receipt-owned physical skill trees and serialize non-string `metadata` values
-as JSON text in YAML string scalars. These installed projections leave the
-canonical source tree unchanged, and their receipts bind raw source
-fingerprints separately from transformed destination fingerprints. AGY files
+values as strings. AGY files
 are self-contained by default, and sibling package references require a
 passing consumer probe. It does not re-home canonical skills and it does not
 make `.agents/agents` or `.agents/rules` official paths: Codex, Cursor, and AGY

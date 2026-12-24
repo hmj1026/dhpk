@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // Behavioral tests for `dhpk-install <surface> status` and `dhpk-install status --all` (#1586).
 
@@ -10,9 +9,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
-const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { snapshotTree } = require('./_lib/snapshot-tree');
 const { inspectStatus } = require('../scripts/lib/dhpk-install-status');
-const { addCursorCacheDriftWarnings } = require('../scripts/lib/install-adapters/project-sync');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -134,7 +132,7 @@ test('rejects ambiguous codex surface alias with exit 64 and actionable guidance
     const res = runInstallCli(args, {});
     assert.strictEqual(res.status, 64, `${args.join(' ')}: ${res.stderr}`);
     assert.strictEqual(res.stdout, '', `${args.join(' ')}: stdout must stay empty on usage error`);
-    assert.match(res.stderr, /codex-sync/);
+    assert.doesNotMatch(res.stderr, /codex-sync/);
     assert.match(res.stderr, /codex-native/);
     assert.match(res.stderr, /dhpk-install status --all/);
   }
@@ -179,7 +177,7 @@ test('status --all and single-surface status perform zero filesystem writes and 
   assert.strictEqual(allJson.source.version, SOURCE_VERSION);
   assert.deepStrictEqual(
     Object.keys(allJson.surfaces).sort(),
-    ['agent-plugin', 'agy-plugin', 'claude', 'codex-native', 'codex-sync', 'cursor'],
+    ['agent-plugin', 'agy-plugin', 'claude', 'codex-native', 'cursor'],
   );
   for (const surface of Object.keys(allJson.surfaces)) {
     assert.strictEqual(allJson.surfaces[surface].state, 'ABSENT', `${surface} should be ABSENT`);
@@ -192,7 +190,7 @@ test('status --all and single-surface status perform zero filesystem writes and 
   assert.strictEqual(strictRes.status, 0, strictRes.stderr);
 
   // Single-surface without explicit --scope must succeed for claude, codex-native, agent-plugin.
-  for (const surface of ['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']) {
+  for (const surface of ['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']) {
     const single = runInstallCli([
       surface, 'status', '--project-root', project, '--offline', '--json',
     ], { home, codexHome });
@@ -208,7 +206,8 @@ test('status --all and single-surface status perform zero filesystem writes and 
   const human = runInstallCli(['status', '--all', '--project-root', project, '--offline'], { home, codexHome });
   assert.strictEqual(human.status, 0, human.stderr);
   assert.match(human.stdout, /claude/);
-  assert.match(human.stdout, /codex-sync/);
+  assert.match(human.stdout, /codex-native/);
+  assert.doesNotMatch(human.stdout, /codex-sync/);
 
   assert.strictEqual(snapshotTree(root), beforeRoot, 'status must perform zero filesystem writes');
 });
@@ -470,24 +469,6 @@ test('status reports unchanged target-parent assets and edited receipt-owned ass
 });
 
 test('strict exits 2 on blocked receipts (boundary blockers, invalid asset receipt, AGY blocked) and probe failures', () => {
-  // Case A: codex-sync uninstall blocker (unreadable shared receipt)
-  {
-    const { project, home, codexHome } = setupCleanEnv('blocked-codex');
-    writeJson(path.join(project, '.codex', '.dhpk-installed.json'), { schema_version: 3, entries: {} });
-    writeFile(path.join(project, '.agents', '.dhpk-installed.json'), '{not-json');
-    const before = snapshotTree(project);
-
-    const defRes = runInstallCli(['codex-sync', 'status', '--project-root', project, '--offline', '--json'], { home, codexHome });
-    assert.strictEqual(defRes.status, 0, defRes.stderr);
-    const defReport = parseJson(defRes, 'codex blocked default');
-    assert.strictEqual(defReport.surfaces['codex-sync'].state, 'BLOCKED');
-    assert.ok(defReport.surfaces['codex-sync'].boundaryBlockers.some((b) => b.reasonCode === 'INVALID_RECEIPT'));
-
-    const strictRes = runInstallCli(['codex-sync', 'status', '--project-root', project, '--offline', '--strict', '--json'], { home, codexHome });
-    assert.strictEqual(strictRes.status, 2, strictRes.stderr);
-    assert.strictEqual(snapshotTree(project), before);
-  }
-
   // Case B: invalid Asset Receipt blocks under --strict with exit 2
   {
     const { project, home, codexHome } = setupCleanEnv('blocked-asset');
@@ -528,16 +509,20 @@ test('strict exits 2 on blocked receipts (boundary blockers, invalid asset recei
   {
     const { project, home, codexHome, binDir } = setupCleanEnv('codex-probe-fail');
     writeStub(binDir, 'codex', CODEX_DUAL_STUB);
-    const defRes = runInstallCli(['codex-sync', 'status', '--project-root', project, '--json'], {
+    const defRes = runInstallCli(['codex-native', 'status', '--project-root', project, '--json'], {
       home, codexHome, binDir, env: { DHPK_TEST_CODEX_PROMPT_EXIT: '7' },
     });
     assert.strictEqual(defRes.status, 0, defRes.stderr);
-    const strictRes = runInstallCli(['codex-sync', 'status', '--project-root', project, '--strict', '--json'], {
+    const strictRes = runInstallCli(['codex-native', 'status', '--project-root', project, '--strict', '--json'], {
       home, codexHome, binDir, env: { DHPK_TEST_CODEX_PROMPT_EXIT: '7' },
     });
     assert.strictEqual(strictRes.status, 2, strictRes.stderr);
     const report = parseJson(strictRes, 'codex probe failure');
-    assert.ok(report.surfaces['codex-sync'].diagnostics.some((d) => d.code === 'CODEX_PROBE_FAILED' && d.severity === 'blocked'));
+    const surface = report.surfaces['codex-native'];
+    assert.ok(surface.diagnostics.some((d) => d.code === 'CODEX_PROBE_FAILED' && d.severity === 'blocked'));
+    const probeFailure = surface.diagnostics.find((d) => d.code === 'CODEX_PROBE_FAILED');
+    assert.match(probeFailure.message, /^codex debug prompt-input probe failed/);
+    assert.ok(probeFailure.remediation.some((entry) => entry.command === 'codex debug prompt-input'), JSON.stringify(probeFailure.remediation));
   }
 });
 
@@ -565,7 +550,7 @@ test('cursor status reports hash-cache drift warnings and codex-native reports p
   const cursorDrift = report.surfaces.cursor.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
   assert.ok(cursorDrift, 'expected CACHE_DRIFT on cursor');
   assert.match(cursorDrift.message, /cache=0\.0\.1/);
-  assert.match(cursorDrift.message, /Cursor loads this stale cached marketplace copy alongside project skills, which can cause duplicate skills with mismatched content/);
+  assert.match(cursorDrift.message, /Cursor loads this stale cached marketplace copy, which can cause duplicate skills with mismatched content/);
   const cursorText = report.surfaces.cursor.remediation.map((entry) => `${entry.summary}\n${entry.command || ''}`).join('\n');
   assert.match(cursorText, /dhpk cannot refresh or remove Cursor's marketplace cache \(`~\/\.cursor\/plugins\/cache\/dhpk\/`\)/);
   assert.match(cursorText, /Update or uninstall the `dhpk` marketplace plugin in Cursor's Plugins\/Marketplace UI, then reload or restart Cursor/);
@@ -597,7 +582,6 @@ test('cursor status emits no CACHE_DRIFT when the marketplace cache is absent', 
   const report = parseJson(res, 'absent cache');
   assert.ok(!report.surfaces.cursor.diagnostics.some((d) => d.code === 'CACHE_DRIFT'));
   assert.deepStrictEqual(report.surfaces.cursor.remediation, []);
-  assert.deepStrictEqual(addCursorCacheDriftWarnings({ plugin_version: SOURCE_VERSION }, {}).warnings, []);
 });
 
 test('cursor status skips a malformed or versionless marketplace cache', () => {
@@ -625,7 +609,7 @@ test('cursor CACHE_DRIFT stays read-only when Cursor is unavailable or status is
     const report = parseJson(res, `unavailable ${extra.join(' ') || 'online'}`);
     const drift = report.surfaces.cursor.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
     assert.ok(drift, extra.join(' ') || 'online');
-    assert.match(drift.message, /alongside project skills/);
+    assert.match(drift.message, /stale cached marketplace copy/);
     const text = report.surfaces.cursor.remediation.map((entry) => `${entry.summary}\n${entry.command || ''}`).join('\n');
     assert.match(text, /dhpk cannot refresh or remove Cursor's marketplace cache/);
     assert.match(text, /Plugins\/Marketplace UI/);
@@ -648,7 +632,7 @@ test('cursor status treats an untrusted cache version as drift and shell-quotes 
   const drift = report.surfaces.cursor.diagnostics.find((d) => d.code === 'CACHE_DRIFT');
   assert.ok(drift);
   assert.match(drift.message, /cache=0\.54\.0/);
-  assert.match(drift.message, /alongside project skills, which can cause duplicate skills with mismatched content/);
+  assert.match(drift.message, /stale cached marketplace copy, which can cause duplicate skills with mismatched content/);
   assert.ok(drift.affectedPaths.some((item) => item.includes('bad;name')));
   const verify = report.surfaces.cursor.remediation.find((entry) => entry.command);
   assert.strictEqual(
@@ -700,22 +684,16 @@ test('agent-plugin status records the selected version manifest in JSON and text
   assert.equal(user.versionSource, null);
 });
 
-test('status performs zero filesystem writes (including install-history) on installed codex-sync and cursor projects', () => {
-  const { root, project, home, codexHome } = setupCleanEnv('installed-zero-writes');
+test('status performs zero filesystem writes (including install-history) on projects with leftover receipts', () => {
+  const { root, project, home, codexHome } = setupCleanEnv('leftover-zero-writes');
   const xdgStateHome = path.join(root, 'xdg-state');
-  const historyFile = path.join(xdgStateHome, 'dhpk', 'install-history.jsonl');
   const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: xdgStateHome } };
-  for (const host of ['codex-sync', 'cursor']) {
-    const install = runInstallCli([host, 'install', '--project-root', project, '--mode', 'copy', '--json'], cliOptions);
-    assert.strictEqual(install.status, 0, `${host} install: ${install.stderr}`);
-  }
-
-  const historyAfterInstall = fs.readFileSync(historyFile, 'utf8');
+  for (const host of ['.codex', '.cursor']) writeJson(path.join(project, host, '.dhpk-installed.json'), {});
   const beforeRoot = snapshotTree(root);
 
   for (const args of [
     ['status', '--all', '--project-root', project, '--offline', '--json'],
-    ['codex-sync', 'status', '--project-root', project, '--offline', '--json'],
+    ['codex-native', 'status', '--project-root', project, '--offline', '--json'],
     ['cursor', 'status', '--project-root', project, '--offline', '--json'],
   ]) {
     const res = runInstallCli(args, cliOptions);
@@ -723,31 +701,7 @@ test('status performs zero filesystem writes (including install-history) on inst
     assert.strictEqual(res.stderr, '', `${args.join(' ')} unexpected stderr: ${res.stderr}`);
   }
 
-  assert.strictEqual(fs.readFileSync(historyFile, 'utf8'), historyAfterInstall, 'status must not append install-history');
   assert.strictEqual(snapshotTree(root), beforeRoot, 'status must perform zero filesystem writes across project, home, and XDG_STATE_HOME');
-});
-
-test('status reads historical shared bindings when hostBindings is absent', () => {
-  const { root, project, home, codexHome } = setupCleanEnv('historical-bindings');
-  const cliOptions = { home, codexHome, env: { XDG_STATE_HOME: path.join(root, 'xdg-state') } };
-  const install = runInstallCli([
-    'codex-sync', 'install', '--project-root', project, '--mode', 'copy', '--offline', '--yes', '--json', '--skill', 'merge-prep',
-  ], cliOptions);
-  assert.strictEqual(install.status, 0, `${install.stderr}\n${install.stdout}`);
-  const sharedReceiptPath = path.join(project, '.agents', '.dhpk-installed.json');
-  const sharedReceipt = JSON.parse(fs.readFileSync(sharedReceiptPath, 'utf8'));
-  sharedReceipt.bindings = sharedReceipt.hostBindings;
-  delete sharedReceipt.hostBindings;
-  writeJson(sharedReceiptPath, sharedReceipt);
-  const status = runInstallCli([
-    'codex-sync', 'status', '--project-root', project, '--mode', 'copy', '--offline', '--strict', '--json',
-  ], cliOptions);
-  // The update refuses this ledger, so status reports that refusal.
-  assert.strictEqual(status.status, 2, `${status.stderr}\n${status.stdout}`);
-  const surface = parseJson(status, 'historical bindings').surfaces['codex-sync'];
-  assert.strictEqual(surface.state, 'BLOCKED');
-  const refusal = surface.diagnostics.find((diagnostic) => diagnostic.code === 'INVALID_RECEIPT');
-  assert.ok(refusal?.remediation.length > 0, JSON.stringify(surface.diagnostics));
 });
 
 function createMinimalSourceFixture(rootDir, skillName = 'flow-drive') {
@@ -770,7 +724,7 @@ test('testCodexSyncStatus_canonicalCheckoutOverlap_emitsNoticeAndExitsZeroStrict
 
   const report = inspectStatus({
     request: {
-      surface: 'codex-sync',
+      surface: 'codex-native',
       action: 'status',
       all: false,
       offline: true,
@@ -785,7 +739,7 @@ test('testCodexSyncStatus_canonicalCheckoutOverlap_emitsNoticeAndExitsZeroStrict
     env: { HOME: home, CODEX_HOME: codexHome },
   });
 
-  const surface = report.surfaces['codex-sync'];
+  const surface = report.surfaces['codex-native'];
   assert.strictEqual(report.exitCode, 0, JSON.stringify(surface.diagnostics));
   assert.notStrictEqual(surface.state, 'STALE');
   assert.notStrictEqual(surface.state, 'DRIFT');
@@ -794,10 +748,11 @@ test('testCodexSyncStatus_canonicalCheckoutOverlap_emitsNoticeAndExitsZeroStrict
   assert.deepStrictEqual(report.summary.blockedReasons, []);
   assert.strictEqual(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY'), false);
   const notices = surface.diagnostics.filter((d) => d.severity === 'notice');
-  assert.strictEqual(notices.length, 1, JSON.stringify(surface.diagnostics));
-  assert.strictEqual(notices[0].code, 'CANONICAL_CHECKOUT_OVERLAP');
-  assert.match(notices[0].message, /canonical.*source checkout/i);
-  assert.match(notices[0].message, /confined to the checkout's own skill trees/);
+  const overlap = notices.filter((d) => d.code !== 'CODEX_PROBE_NOT_RUN');
+  assert.strictEqual(overlap.length, 1, JSON.stringify(surface.diagnostics));
+  assert.strictEqual(overlap[0].code, 'CANONICAL_CHECKOUT_OVERLAP');
+  assert.match(overlap[0].message, /canonical.*source checkout/i);
+  assert.match(overlap[0].message, /confined to the checkout's own skill trees/);
 });
 
 test('testCodexSyncStatus_nonOverlappingConsumerDuplicate_reportsDuplicateDiscoveryDrift', () => {
@@ -809,7 +764,7 @@ test('testCodexSyncStatus_nonOverlappingConsumerDuplicate_reportsDuplicateDiscov
 
   const report = inspectStatus({
     request: {
-      surface: 'codex-sync',
+      surface: 'codex-native',
       action: 'status',
       all: false,
       offline: true,
@@ -824,9 +779,9 @@ test('testCodexSyncStatus_nonOverlappingConsumerDuplicate_reportsDuplicateDiscov
     env: { HOME: home, CODEX_HOME: codexHome },
   });
 
-  const surface = report.surfaces['codex-sync'];
+  const surface = report.surfaces['codex-native'];
   assert.strictEqual(report.exitCode, 1);
-  assert.strictEqual(surface.state, 'STALE');
+  assert.strictEqual(surface.state, 'DRIFT');
   assert.strictEqual(report.summary.verdict, 'DRIFT');
   assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));
   assert.strictEqual(surface.diagnostics.some((d) => d.code === 'CANONICAL_CHECKOUT_OVERLAP'), false);
@@ -842,7 +797,7 @@ test('testCodexSyncStatus_canonicalCheckoutPlusUserAgentsDuplicate_reportsDuplic
 
   const report = inspectStatus({
     request: {
-      surface: 'codex-sync',
+      surface: 'codex-native',
       action: 'status',
       all: false,
       offline: true,
@@ -857,7 +812,7 @@ test('testCodexSyncStatus_canonicalCheckoutPlusUserAgentsDuplicate_reportsDuplic
     env: { HOME: home, CODEX_HOME: codexHome },
   });
 
-  const surface = report.surfaces['codex-sync'];
+  const surface = report.surfaces['codex-native'];
   assert.strictEqual(report.exitCode, 1, JSON.stringify(surface.diagnostics));
   assert.strictEqual(report.summary.verdict, 'DRIFT');
   assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));
@@ -872,7 +827,7 @@ test('testCodexSyncStatus_canonicalCheckoutProjectAgentsPlusUserCodex_reportsDup
 
   const report = inspectStatus({
     request: {
-      surface: 'codex-sync',
+      surface: 'codex-native',
       action: 'status',
       all: false,
       offline: true,
@@ -887,7 +842,7 @@ test('testCodexSyncStatus_canonicalCheckoutProjectAgentsPlusUserCodex_reportsDup
     env: { HOME: home, CODEX_HOME: codexHome },
   });
 
-  const surface = report.surfaces['codex-sync'];
+  const surface = report.surfaces['codex-native'];
   assert.strictEqual(report.exitCode, 1, JSON.stringify(surface.diagnostics));
   assert.strictEqual(report.summary.verdict, 'DRIFT');
   assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));
@@ -904,7 +859,7 @@ test('testCodexSyncStatus_canonicalCheckoutSymlinkedProjectAgentsToUserScope_rep
 
   const report = inspectStatus({
     request: {
-      surface: 'codex-sync',
+      surface: 'codex-native',
       action: 'status',
       all: false,
       offline: true,
@@ -919,7 +874,7 @@ test('testCodexSyncStatus_canonicalCheckoutSymlinkedProjectAgentsToUserScope_rep
     env: { HOME: home, CODEX_HOME: codexHome },
   });
 
-  const surface = report.surfaces['codex-sync'];
+  const surface = report.surfaces['codex-native'];
   assert.strictEqual(report.exitCode, 1, JSON.stringify(surface.diagnostics));
   assert.strictEqual(report.summary.verdict, 'DRIFT');
   assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));
@@ -935,7 +890,7 @@ test('testCodexSyncStatus_parentOfSourceRootWithDuplicate_reportsDriftWithoutOve
 
   const report = inspectStatus({
     request: {
-      surface: 'codex-sync',
+      surface: 'codex-native',
       action: 'status',
       all: false,
       offline: true,
@@ -950,7 +905,7 @@ test('testCodexSyncStatus_parentOfSourceRootWithDuplicate_reportsDriftWithoutOve
     env: { HOME: home, CODEX_HOME: codexHome },
   });
 
-  const surface = report.surfaces['codex-sync'];
+  const surface = report.surfaces['codex-native'];
   assert.strictEqual(report.exitCode, 1, JSON.stringify(surface.diagnostics));
   assert.strictEqual(report.summary.verdict, 'DRIFT');
   assert.ok(surface.diagnostics.some((d) => d.code === 'DUPLICATE_DISCOVERY' && d.severity === 'drift'));

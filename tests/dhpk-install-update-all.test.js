@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // Issue #2242: `dhpk-install update --all` updates every installed surface,
 // skips absent ones, and keeps going after a surface failure. The cases for
@@ -10,11 +9,10 @@ require('./_lib/ungated-installer');
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { installAgyPlugin } = require('../scripts/lib/agy-plugin-install');
 const {
-  ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, installCodexSync, writeFile, syncRow,
+  ROOT, SOURCE_VERSION, setup, updateAll, runCli, writeFile,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 const COMMIT = 'c'.repeat(40);
@@ -61,60 +59,6 @@ test('update --all dry-run plans no new version for the retired AGY install', ()
   assert.ok(row, JSON.stringify(report.rows));
   assert.deepStrictEqual([row.result, row.action], ['RETIRED', 'No action (RETIRED_ROUTE)']);
   assert.deepStrictEqual([row.oldVersion, row.newVersion], ['0.0.1', '0.0.1']);
-});
-
-function editCodexReceipt(env, change) {
-  const file = path.join(env.project, '.codex', '.dhpk-installed.json');
-  const receipt = JSON.parse(fs.readFileSync(file, 'utf8'));
-  fs.writeFileSync(file, `${JSON.stringify({ ...receipt, ...change }, null, 2)}\n`);
-}
-
-// #2396: a shared receipt records IDs for a Host binding that the Host cannot install.
-test('a recorded skill the Host surface cannot install does not block status or update --all', () => {
-  const env = setup('uninstallable-recorded');
-  const generated = spawnSync(process.execPath, [
-    path.join(ROOT, 'scripts', 'ci', 'gen-agents-skills.js'),
-    '--source-root', ROOT, '--project-root', env.project, '--profile', 'portable-core',
-    '--host', 'claude', '--host', 'codex', '--host', 'cursor', '--host', 'agy',
-  ], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome }, timeout: 120000 });
-  assert.strictEqual(generated.status, 0, `${generated.stdout}\n${generated.stderr}`);
-  const receipt = JSON.parse(fs.readFileSync(path.join(env.project, '.agents', '.dhpk-installed.json'), 'utf8'));
-  assert.ok((receipt.hostBindings || receipt.bindings).codex.selectedStableIds.includes('deploy-list'));
-
-  const surface = runLifecycle(env, ['status', '--all']).surfaces['codex-sync'];
-  assert.notStrictEqual(surface.state, 'BLOCKED', JSON.stringify(surface.diagnostics));
-  const row = syncRow(updateAll(env));
-  assert.notStrictEqual(row.result, 'BLOCKED', JSON.stringify(row));
-
-  const requested = runLifecycle(env, ['codex-sync', 'update', '--skill', 'deploy-list', '--dry-run']);
-  assert.strictEqual(requested.exitCode, 2, JSON.stringify(requested.diagnostics));
-});
-
-test('a single-surface update --dry-run predicts the outcome of the real update', () => {
-  const env = setup('single-dry-run');
-  installCodexSync(env);
-  const update = ['codex-sync', 'update', '--skill', 'merge-prep', '--dry-run'];
-
-  editCodexReceipt(env, { plugin_version: '0.0.1' });
-  const pending = runLifecycle(env, update);
-  assert.strictEqual(pending.exitCode, 0, JSON.stringify(pending.diagnostics));
-  assert.strictEqual(pending.verdict, 'NOT_RUN');
-  assert.deepStrictEqual(pending.reasonCodes, ['RECONCILIATION_PENDING']);
-  assert.ok(!pending.installer.stdout.join('\n').includes('--migrate'), pending.installer.stdout.join('\n'));
-
-  editCodexReceipt(env, { selectionFingerprint: 'changed' });
-  const stale = runLifecycle(env, update);
-  assert.strictEqual(stale.exitCode, 2);
-  assert.deepStrictEqual(stale.reasonCodes, ['STALE_RECEIPT']);
-  assert.match(stale.remediation[0].command, /^dhpk-install codex-sync update --migrate --mode copy --skill merge-prep /);
-  const realStale = runLifecycle(env, ['codex-sync', 'update', '--skill', 'merge-prep', '--yes']);
-  assert.deepStrictEqual(stale.remediation, realStale.remediation);
-  assert.match(stale.installer.stdout[0] || '', /temporary copy.*unchanged/i);
-  assert.match(stale.installer.stderr.join('\n'), /ACTION REQUIRED: .*--migrate --update .*--skill merge-prep/);
-
-  const migrate = runLifecycle(env, [...update, '--migrate']);
-  assert.strictEqual(migrate.exitCode, 0, JSON.stringify(migrate.diagnostics));
-  assert.strictEqual(migrate.verdict, 'NOT_RUN');
 });
 
 test('update --all without dry-run keeps the existing four-column header', () => {

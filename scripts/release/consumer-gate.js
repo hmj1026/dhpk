@@ -3,10 +3,6 @@
 
 // CONSUMER release gate: verifies each surface's proof at its own support
 // level and never substitutes one for another.
-//   - Codex sync installer (supported): scripts/hooks/install-codex-skills.sh
-//     materializes skills/agents into a clean project and records a matching
-//     version + content fingerprint. Fully runnable and safe: it only writes
-//     inside a throwaway temp project directory.
 //   - Claude plugin update/reinstall (supported): `claude plugin
 //     marketplace add` + `install --scope project` + `plugin list` in a
 //     clean temp project, then uninstalls the project-scope plugin and
@@ -35,25 +31,19 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { onDemandPackageDir, onDemandRelativeDir } = require('../lib/on-demand-packages');
-const { retiredRoute } = require('../lib/retired-install-routes');
 const { validatePortableCoreProvenance } = require('../build/check-package');
 const {
   VERDICTS,
   normalizeConsumerEvidence,
-  matchConsumerCheckEvidence,
 } = require('../lib/release-evidence');
-const { fingerprint: fingerprintStructuredValue } = require('../lib/distribution-projection-contract');
 const {
   requireTreeMerkle,
-  sha256Hex,
   treeFingerprint,
   collectDirectoryEntries,
 } = require('../lib/content-fingerprint');
 const { createTraversalBudget, readFileBounded, readDirectoryEntries } = require('../lib/bounded-filesystem');
-const { collectCodexProjectionReferenceErrors } = require('../ci/_lib/codex-runtime');
 const { redactSensitiveText } = require('../lib/redaction');
-const { TIMEOUT_EXIT_CODE, hostCliProbeEvidence, runHostCliProbe } = require('../lib/host-cli-probe');
-const { inspectCodexDiscovery } = require('../lib/host-observation');
+const { runHostCliProbe } = require('../lib/host-cli-probe');
 const { validateAgentPluginPackage } = require('../lib/agent-plugin-package');
 const { validateAgyPluginPackage } = require('../lib/agy-plugin-package');
 const {
@@ -64,23 +54,20 @@ const {
 const { loadAgyPathContract } = require('../lib/agy-path-contract');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
-const CODEX_SURFACE_VERDICTS = Object.freeze({ PASS: 'PASS', WARN: 'WARN', BLOCKED: 'BLOCKED' });
 const CLAUDE_CLI_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:\s+\([^()\r\n]+\))?$/;
 const CONSUMER_SURFACES = Object.freeze([
   'claude-core',
-  'codex-sync',
   'codex-native',
-  'cursor-sync',
   'agent-plugin',
   'cursor-plugin',
   'agy-plugin',
 ]);
+// A requirements file that still names one of these is refused by name.
+const REMOVED_CONSUMER_SURFACES = Object.freeze(['codex-sync', 'cursor-sync']);
 const CONSUMER_REQUIREMENTS_SCHEMA = 'dhpk.consumer-requirements.v1';
 const CONSUMER_SURFACE_HOSTS = Object.freeze({
   'claude-core': 'claude',
-  'codex-sync': 'codex',
   'codex-native': 'codex',
-  'cursor-sync': 'cursor',
   'agent-plugin': 'cursor',
   'cursor-plugin': 'cursor',
   'agy-plugin': 'agy',
@@ -224,6 +211,12 @@ function parseRequirementsFile(filePath) {
     || requirements.checks.length > MAX_REQUIREMENT_CHECKS) {
     throw new Error(`requirements checks must contain 1-${MAX_REQUIREMENT_CHECKS} entries`);
   }
+  const namedSurfaces = [
+    ...(Array.isArray(requirements.selectedSurfaces) ? requirements.selectedSurfaces : []),
+    ...requirements.checks.map((check) => check && check.surface),
+  ];
+  const removedSurface = namedSurfaces.find((surface) => REMOVED_CONSUMER_SURFACES.includes(surface));
+  if (removedSurface) throw new Error(`requirements names the removed consumer surface '${removedSurface}'`);
   let selectedSurfaces = null;
   if (requirements.selectedSurfaces !== undefined) {
     if (!Array.isArray(requirements.selectedSurfaces) || requirements.selectedSurfaces.length === 0
@@ -520,80 +513,6 @@ function discoverCodexSurface({
       }];
     });
   }).sort((left, right) => `${left.kind}:${left.id}`.localeCompare(`${right.kind}:${right.id}`));
-}
-
-function evaluateCodexSurfaceMatrix({ project, native, precedence, nativeExperimental = false }) {
-  if (!project || !native || project.id !== native.id || (project.kind && native.kind && project.kind !== native.kind)) {
-    return { verdict: CODEX_SURFACE_VERDICTS.PASS, reason: 'no duplicate surface' };
-  }
-  const report = inspectCodexDiscovery({
-    project: [{
-      ...project,
-      kind: project.kind || 'skills',
-      surface: project.surface || 'project-local',
-    }],
-    native: [{
-      ...native,
-      kind: native.kind || 'skills',
-      surface: native.surface || 'native-experimental',
-      experimental: native.experimental === true || nativeExperimental === true,
-    }],
-    precedence: precedence ? [precedence] : [],
-  });
-  if (report.reasonCode === 'CODEX_PROVIDER_FINGERPRINT_ERROR') {
-    return {
-      verdict: CODEX_SURFACE_VERDICTS.BLOCKED,
-      reason: 'Codex surface fingerprint validation is BLOCKED',
-    };
-  }
-  if (!precedence || project.current !== true || project.owned !== true || native.current !== true || native.owned !== true) {
-    return {
-      verdict: CODEX_SURFACE_VERDICTS.BLOCKED,
-      reason: 'selected project-local surface is stale/unowned or precedence is missing',
-    };
-  }
-  if (report.duplicates.length > 0) {
-    return { verdict: CODEX_SURFACE_VERDICTS.PASS, reason: 'identical fingerprints with valid provenance' };
-  }
-  const conflict = report.conflicts[0];
-  if (!conflict) return { verdict: CODEX_SURFACE_VERDICTS.PASS, reason: 'no duplicate surface' };
-  if (report.verdict === CODEX_SURFACE_VERDICTS.WARN && precedence === 'project-local' && nativeExperimental) {
-    return { verdict: CODEX_SURFACE_VERDICTS.WARN, reason: 'current receipt-owned fallback takes explicit precedence over experimental native surface' };
-  }
-  if (report.verdict === CODEX_SURFACE_VERDICTS.BLOCKED && /stale|unowned/i.test(conflict.reason)) {
-    return {
-      verdict: CODEX_SURFACE_VERDICTS.BLOCKED,
-      reason: 'selected project-local surface is stale/unowned or precedence is missing',
-    };
-  }
-  return { verdict: CODEX_SURFACE_VERDICTS.BLOCKED, reason: 'duplicate surfaces differ without an approved precedence' };
-}
-
-function summarizeCodexDiscovery(discovery) {
-  return {
-    effective: discovery.effective.map((entry) => ({
-      identity: entry.identity,
-      name: entry.name,
-      kind: entry.kind,
-      status: entry.status,
-      fingerprint: entry.fingerprint,
-      provider: entry.provider ? {
-        id: entry.provider.id,
-        surface: entry.provider.surface,
-        fingerprint: entry.provider.fingerprint,
-      } : null,
-      providerSurfaces: entry.providers.map((provider) => provider.surface),
-    })),
-    conflicts: discovery.conflicts.map((entry) => ({
-      identity: entry.identity,
-      name: entry.name,
-      kind: entry.kind,
-      reason: entry.reason,
-      resolvedBy: entry.resolvedBy || null,
-      providerSurfaces: entry.providers.map((provider) => provider.surface),
-    })),
-    invalidProviders: discovery.invalidProviders.map((entry) => ({ ...entry })),
-  };
 }
 
 function readJsonBounded(file) {
@@ -904,7 +823,8 @@ function parseArgs(argv) {
       process.exit(2);
     }
     try {
-      args.evidenceCandidates = collectConsumerEvidenceCandidates(args.evidenceFile);
+      // No remaining check reuses evidence; the input is still validated.
+      collectConsumerEvidenceCandidates(args.evidenceFile);
     } catch (error) {
       console.error(`consumer-gate: invalid --evidence: ${error.message}`);
       process.exit(2);
@@ -920,200 +840,6 @@ function mkTempProject() {
   return dir;
 }
 
-function validateCodexAgentMaterialization(project, manifest) {
-  const errors = [];
-  const codexRoot = path.resolve(project, '.codex');
-  const agentsRoot = path.join(codexRoot, 'agents');
-  const managedAgents = manifest && manifest.managed_entries && manifest.managed_entries.agents;
-  if (!managedAgents || typeof managedAgents !== 'object' || Array.isArray(managedAgents)) {
-    return ['Codex receipt is missing managed agent entries'];
-  }
-
-  let discovered;
-  try {
-    discovered = readDirectoryEntries(agentsRoot, { sort: true });
-  } catch (error) {
-    return [`Codex agent directory is unreadable: ${error.message}`];
-  }
-  for (const entry of discovered) {
-    if (!entry.name.endsWith('.toml')) continue;
-    const target = path.join(agentsRoot, entry.name);
-    const stat = fs.lstatSync(target);
-    if (stat.isSymbolicLink()) errors.push(`Codex agent '${entry.name}' must be a physical file, not a symlink`);
-    else if (!stat.isFile()) errors.push(`Codex agent '${entry.name}' must be a physical regular file`);
-  }
-
-  for (const [name, entry] of Object.entries(managedAgents)) {
-    if (!entry || typeof entry !== 'object') {
-      errors.push(`Codex agent receipt entry '${name}' is invalid`);
-      continue;
-    }
-    const relative = entry.destination || `agents/${name}`;
-    const normalized = typeof relative === 'string' ? path.posix.normalize(relative) : '';
-    if (!normalized || normalized !== relative || !normalized.startsWith('agents/')) {
-      errors.push(`Codex agent receipt entry '${name}' has an unsafe destination`);
-      continue;
-    }
-    if (entry.mode !== 'copy') errors.push(`Codex agent '${name}' receipt mode must be copy`);
-    const destination = path.resolve(codexRoot, ...normalized.split('/'));
-    if (destination === agentsRoot || !destination.startsWith(`${agentsRoot}${path.sep}`)) {
-      errors.push(`Codex agent receipt entry '${name}' resolves outside the agent directory`);
-      continue;
-    }
-    let stat;
-    try { stat = fs.lstatSync(destination); } catch (_) {
-      errors.push(`Codex agent '${name}' is missing from the installed projection`);
-      continue;
-    }
-    if (stat.isSymbolicLink()) errors.push(`Codex agent '${name}' must be physical; installed destination is a symlink`);
-    else if (!stat.isFile()) errors.push(`Codex agent '${name}' installed destination is not a regular file`);
-  }
-  return errors;
-}
-
-function receiptBoundedFileFingerprint(target, boundary, algorithm = undefined) {
-  if (hasSymlinkedAncestor(target, boundary)) return '';
-  let stat;
-  try { stat = fs.lstatSync(target); } catch (_) { return ''; }
-  if (stat.isSymbolicLink() || !stat.isFile() || !insideRealRoot(target, boundary)) return '';
-  try {
-    readFileBounded(target);
-    return fingerprintPath(target, { allowedRoots: [boundary], algorithm });
-  } catch (_) {
-    return '';
-  }
-}
-
-function receiptBoundedResourceFingerprint(target, boundary, expectedSource, sourceBoundary, mode, algorithm = undefined) {
-  if (mode === 'copy') return receiptBoundedFileFingerprint(target, boundary, algorithm);
-  if (mode !== 'symlink' || hasSymlinkedAncestor(path.dirname(target), boundary)
-    || !insideRealRoot(path.dirname(target), boundary)) return '';
-  let targetStat;
-  let realTarget;
-  let realSource;
-  try {
-    targetStat = fs.lstatSync(target);
-    if (!targetStat.isSymbolicLink()) return '';
-    realTarget = fs.realpathSync(target);
-    realSource = fs.realpathSync(expectedSource);
-  } catch (_) {
-    return '';
-  }
-  if (realTarget !== realSource || !insideRealRoot(realSource, sourceBoundary)) return '';
-  try {
-    readFileBounded(realTarget);
-    return fingerprintPath(realTarget, { allowedRoots: [sourceBoundary], algorithm });
-  } catch (_) {
-    return '';
-  }
-}
-
-function observeCodexRoleMaterialization(project, root, receipt, role) {
-  const receiptAlgorithm = resolveAlgorithmOrError(() => receiptFingerprintAlgorithm(receipt));
-  if (receiptAlgorithm.error) {
-    return {
-      status: 'FAIL',
-      adapterRoute: 'codex-role-materialization',
-      reason: `Codex receipt fingerprint check failed: ${receiptAlgorithm.error}`,
-      role: { path: `agents/${role}.toml` },
-      resources: [],
-    };
-  }
-  const algorithm = receiptAlgorithm.algorithm;
-  const relativeRole = `agents/${role}.toml`;
-  const sourceRole = path.join(root, 'codex', 'agents', `${role}.toml`);
-  const installedRole = path.join(project, '.codex', ...relativeRole.split('/'));
-  const roleEntry = receipt && receipt.managed_entries && receipt.managed_entries.agents
-    ? receipt.managed_entries.agents[`${role}.toml`]
-    : null;
-  const sourceFingerprint = receiptBoundedFileFingerprint(sourceRole, root, algorithm);
-  const destinationFingerprint = receiptBoundedFileFingerprint(installedRole, project, algorithm);
-  const roleEvidence = {
-    path: relativeRole,
-    ...(sourceFingerprint ? { sourceFingerprint } : {}),
-    ...(destinationFingerprint ? {
-      fingerprint: destinationFingerprint,
-      destinationFingerprint,
-    } : {}),
-  };
-  const resources = [];
-  let reason = 'Codex role and its receipt-owned resources match the canonical projection';
-  let passed = Boolean(roleEntry
-    && roleEntry.destination === relativeRole
-    && roleEntry.source === relativeRole
-    && roleEntry.mode === 'copy'
-    && receiptFingerprintsMatch(roleEntry, sourceFingerprint, destinationFingerprint));
-  let roleText = '';
-  try {
-    roleText = readFileBounded(installedRole).toString('utf8');
-  } catch (_) {
-    passed = false;
-  }
-  if (!roleEntry || !sourceFingerprint || !destinationFingerprint) {
-    reason = 'Codex role is missing, unsafe, or not receipt-owned';
-  } else if (!passed) {
-    reason = 'Codex role does not match its canonical source and receipt fingerprints';
-  }
-
-  const references = [...new Set(roleText.match(/\.codex\/dhpk\/[A-Za-z0-9._/<>{}-]+\.md/g) || [])]
-    .filter((reference) => !reference.includes('<') && !reference.includes('>'));
-  let inventory = null;
-  try {
-    inventory = readJsonBounded(path.join(root, 'manifests', 'distribution-inventory.json'));
-  } catch (_) {
-    passed = false;
-    reason = 'Codex role resource inventory could not be read safely';
-  }
-  const assetSources = new Map((inventory && Array.isArray(inventory.supporting_assets) ? inventory.supporting_assets : [])
-    .filter((asset) => asset && typeof asset.source === 'string' && typeof asset.destination === 'string')
-    .map((asset) => [asset.destination, asset.source]));
-  const supportingAssets = receipt && receipt.managed_entries && receipt.managed_entries.supporting_assets;
-  for (const reference of references) {
-    const resourceRelative = reference.slice('.codex/'.length);
-    const resourceKey = resourceRelative;
-    const relativeSource = assetSources.get(resourceKey);
-    const entry = supportingAssets && supportingAssets[resourceKey];
-    const safeSource = typeof relativeSource === 'string'
-      && !path.posix.isAbsolute(relativeSource)
-      && !relativeSource.split('/').includes('..')
-      && !relativeSource.includes('\\');
-    const sourcePath = safeSource ? path.join(root, ...relativeSource.split('/')) : '';
-    const destinationPath = path.join(project, '.codex', ...resourceRelative.split('/'));
-    const resourceSourceFingerprint = safeSource ? receiptBoundedFileFingerprint(sourcePath, root, algorithm) : '';
-    const resourceDestinationFingerprint = safeSource
-      ? receiptBoundedResourceFingerprint(destinationPath, project, sourcePath, root, entry && entry.mode, algorithm)
-      : '';
-    const valid = Boolean(entry
-      && entry.destination === resourceRelative
-      && entry.source === resourceRelative
-      && ['copy', 'symlink'].includes(entry.mode)
-      && receiptFingerprintsMatch(entry, resourceSourceFingerprint, resourceDestinationFingerprint));
-    resources.push({
-      path: reference,
-      ...(resourceSourceFingerprint ? { sourceFingerprint: resourceSourceFingerprint } : {}),
-      ...(resourceDestinationFingerprint ? {
-        fingerprint: resourceDestinationFingerprint,
-        destinationFingerprint: resourceDestinationFingerprint,
-      } : {}),
-    });
-    if (!valid) {
-      passed = false;
-      reason = 'Codex role references a missing, unsafe, or mismatched receipt-owned resource';
-    }
-  }
-  return {
-    status: passed ? 'PASS' : 'FAIL',
-    adapterRoute: 'codex-role-materialization',
-    reason,
-    role: roleEvidence,
-    resources,
-  };
-}
-
-function structuredConsumerFingerprint(value) {
-  return `sha256:${fingerprintStructuredValue(value)}`;
-}
-
 function safeConsumerRepoPath(value) {
   return typeof value === 'string'
     && value.length > 0
@@ -1124,1192 +850,6 @@ function safeConsumerRepoPath(value) {
     && !path.posix.isAbsolute(value)
     && value.split('/').every((part) => part && part !== '.' && part !== '..')
     && path.posix.normalize(value) === value;
-}
-
-function currentConsumerSourceRecord(root, relativePath) {
-  if (!safeConsumerRepoPath(relativePath)) throw new Error('consumer identity source path is unsafe');
-  const digest = fingerprintPath(path.join(root, ...relativePath.split('/')), { allowedRoots: [root] });
-  if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error(`consumer identity source is missing: ${relativePath}`);
-  return { path: relativePath, digest };
-}
-
-function declaredCodexAgentSource(root, role) {
-  const generator = path.join(root, 'scripts', 'gen-codex-agents.js');
-  if (!fs.existsSync(generator)) return null;
-  const descriptors = require(generator).AGENT_SOURCES;
-  if (!Array.isArray(descriptors)) return null;
-  const descriptor = descriptors.find((entry) => entry && entry.name === role);
-  if (!descriptor || typeof descriptor.source !== 'string' || !safeConsumerRepoPath(descriptor.source)) return null;
-  return descriptor.source;
-}
-
-function readConsumerRoleSourceText(root, relativePath) {
-  if (!safeConsumerRepoPath(relativePath)) throw new Error('Codex role resource source path is unsafe');
-  const target = path.join(root, ...relativePath.split('/'));
-  const canonical = resolveCanonicalPath(target, { allowedRoots: [root] });
-  return readFileBounded(canonical).toString('utf8');
-}
-
-// True when a receipt entry's recorded source and destination fingerprints are
-// well-formed and equal the freshly computed pair (which must also agree).
-function receiptFingerprintsMatch(entry, sourceFingerprint, destinationFingerprint) {
-  return Boolean(sourceFingerprint
-    && destinationFingerprint
-    && /^[a-f0-9]{64}$/.test(entry.source_fingerprint || '')
-    && /^[a-f0-9]{64}$/.test(entry.destination_fingerprint || '')
-    && sourceFingerprint === entry.source_fingerprint
-    && destinationFingerprint === entry.destination_fingerprint
-    && sourceFingerprint === destinationFingerprint);
-}
-
-function verifyReceiptOwnedCodexRoleResource({ root, project, asset, installed, algorithm = undefined }) {
-  const destination = asset && asset.destination;
-  if (!safeConsumerRepoPath(destination)
-    || !asset || !safeConsumerRepoPath(asset.source)
-    || (asset.canonical_source !== undefined && !safeConsumerRepoPath(asset.canonical_source))
-    || !installed || installed.destination !== destination
-    || installed.source !== destination
-    || !['copy', 'symlink'].includes(installed.mode)) {
-    throw new Error(`Codex role resource ownership is incomplete: ${String(destination || '')}`);
-  }
-  const sourcePath = path.join(root, ...asset.source.split('/'));
-  const destinationPath = path.join(project, '.codex', ...destination.split('/'));
-  const sourceFingerprint = receiptBoundedFileFingerprint(sourcePath, root, algorithm);
-  const destinationFingerprint = receiptBoundedResourceFingerprint(
-    destinationPath,
-    project,
-    sourcePath,
-    root,
-    installed.mode,
-    algorithm,
-  );
-  if (!receiptFingerprintsMatch(installed, sourceFingerprint, destinationFingerprint)) {
-    throw new Error(`Codex role resource is not currently receipt-bound: ${destination}`);
-  }
-  return { destination, asset, installed };
-}
-
-function selectedCodexRoleDynamicFamilies(root, role, references) {
-  const prefixes = new Set();
-  for (const reference of references) {
-    const loaderText = readConsumerRoleSourceText(root, reference.asset.source);
-    const hasTemplatedResourcePath = /agent-traps\/<|agent-traps\/[^\s"'`]*<[^>]+>/.test(loaderText);
-    if (!hasTemplatedResourcePath) continue;
-    const supportedPattern = /agent-traps\/<agent-name>\/<S>\.md/.test(loaderText);
-    if (!supportedPattern) {
-      throw new Error('Codex role resource declares an unsupported dynamic trap-sheet family');
-    }
-    prefixes.add(`dhpk/agent-traps/${role}/`);
-  }
-  return [...prefixes].sort();
-}
-
-function deliveredConsumerFileRecord(target, logicalPath, { project, root, mode, binding = null } = {}) {
-  if (!safeConsumerRepoPath(logicalPath)) throw new Error('consumer identity artifact path is unsafe');
-  const stat = fs.lstatSync(target);
-  const type = stat.isSymbolicLink() ? 'symlink' : stat.isFile() ? 'file' : '';
-  if (!type || (mode === 'copy' && type !== 'file') || (mode === 'symlink' && type !== 'symlink')) {
-    throw new Error(`consumer identity artifact has an unexpected physical type: ${logicalPath}`);
-  }
-  const canonical = resolveCanonicalPath(target, { allowedRoots: [project, root] });
-  if (!fs.statSync(canonical).isFile()) throw new Error(`consumer identity artifact is not a file: ${logicalPath}`);
-  const digest = fingerprintPath(target, { allowedRoots: [project, root] });
-  if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error(`consumer identity artifact is missing: ${logicalPath}`);
-  return {
-    path: logicalPath,
-    digest,
-    type,
-    mode: (stat.mode & 0o777).toString(8).padStart(4, '0'),
-    ...(type === 'symlink' ? { linkBinding: binding } : {}),
-  };
-}
-
-function selectedCodexRoleSetting(roleText, key) {
-  const assignment = new RegExp(`^\\s*${key}\\s*=`, 'm');
-  if (!assignment.test(roleText)) return 'Codex CLI default';
-  const value = new RegExp(`^\\s*${key}\\s*=\\s*"([^"\\r\\n]{1,200})"\\s*(?:#.*)?$`, 'm').exec(roleText);
-  if (!value || /[\u0000-\u001f\u007f]/.test(value[1])) {
-    throw new Error(`Codex role ${key} setting is not a bounded TOML string`);
-  }
-  return value[1];
-}
-
-function collectCodexNamedRoleIdentity({ root, project, receipt, role, checkKey, hostVersion, contractEvidence }) {
-  const missingFields = new Set();
-  try {
-    if (typeof hostVersion !== 'string' || hostVersion.trim() !== hostVersion
-      || hostVersion.length === 0 || hostVersion.length > 200 || /[\u0000-\u001f\u007f]/.test(hostVersion)) {
-      missingFields.add('hostVersion');
-      throw new Error('current Codex CLI version is unavailable or malformed');
-    }
-    if (!contractEvidence || contractEvidence.status !== 'PASS'
-      || !contractEvidence.role || contractEvidence.role.path !== `agents/${role}.toml`
-      || !Array.isArray(contractEvidence.resources)) {
-      missingFields.add('artifactFingerprint');
-      throw new Error('fresh Codex role and resource materialization did not pass');
-    }
-
-    const rolePath = `codex/agents/${role}.toml`;
-    missingFields.add('sourceFingerprint');
-    const roleText = readFileBounded(path.join(root, ...rolePath.split('/'))).toString('utf8');
-    missingFields.add('configFingerprint');
-    const model = selectedCodexRoleSetting(roleText, 'model');
-    const effort = selectedCodexRoleSetting(roleText, 'model_reasoning_effort');
-    missingFields.delete('configFingerprint');
-    const roleEntry = receipt && receipt.managed_entries && receipt.managed_entries.agents
-      ? receipt.managed_entries.agents[`${role}.toml`]
-      : null;
-    if (!roleEntry || roleEntry.destination !== `agents/${role}.toml`
-      || roleEntry.source !== `agents/${role}.toml` || roleEntry.mode !== 'copy') {
-      missingFields.add('sourceFingerprint');
-      missingFields.add('selectionFingerprint');
-      throw new Error('Codex role ownership row is unavailable');
-    }
-
-    const projectionManifest = readJsonBounded(path.join(root, 'codex', 'agent-projection-manifest.json'));
-    if (!projectionManifest || !Array.isArray(projectionManifest.generated_roles)
-      || !Array.isArray(projectionManifest.package_roles)
-      || !Array.isArray(projectionManifest.workspace_local_extensions)) {
-      missingFields.add('selectionFingerprint');
-      throw new Error('Codex role projection ownership map is malformed');
-    }
-    const generated = projectionManifest.generated_roles.includes(role);
-    const packageOwned = projectionManifest.package_roles.includes(role);
-    const workspaceLocal = projectionManifest.workspace_local_extensions.includes(role);
-    if (!packageOwned || workspaceLocal) {
-      missingFields.add('selectionFingerprint');
-      throw new Error('Codex role is not in the fixed package-owned role set');
-    }
-    const generatedSource = generated ? declaredCodexAgentSource(root, role) : null;
-    if (generated && !generatedSource) {
-      missingFields.add('sourceFingerprint');
-      throw new Error('Codex generated role has no safe declared canonical source');
-    }
-
-    let inventory;
-    try {
-      inventory = readJsonBounded(path.join(root, 'manifests', 'distribution-inventory.json'));
-    } catch (error) {
-      missingFields.add('sourceFingerprint');
-      missingFields.add('selectionFingerprint');
-      throw new Error(`Codex supporting-resource inventory is unavailable: ${error.message}`);
-    }
-    if (!inventory || !Array.isArray(inventory.supporting_assets)) {
-      missingFields.add('sourceFingerprint');
-      missingFields.add('selectionFingerprint');
-      throw new Error('Codex supporting-resource inventory is malformed');
-    }
-    const installedAssets = receipt.managed_entries && receipt.managed_entries.supporting_assets;
-    if (!installedAssets || typeof installedAssets !== 'object') {
-      missingFields.add('artifactFingerprint');
-      missingFields.add('selectionFingerprint');
-      throw new Error('Codex supporting-resource receipt is unavailable');
-    }
-
-    missingFields.add('sourceFingerprint');
-    missingFields.add('artifactFingerprint');
-    missingFields.add('selectionFingerprint');
-    const referencesByDestination = new Map();
-    for (const resource of contractEvidence.resources) {
-      if (!resource || typeof resource.path !== 'string' || !resource.path.startsWith('.codex/dhpk/')) {
-        throw new Error('Codex role resource closure contains an unsupported path');
-      }
-      const destination = resource.path.slice('.codex/'.length);
-      const asset = inventory.supporting_assets.find((entry) => entry && entry.destination === destination);
-      const installed = installedAssets[destination];
-      if (!asset) throw new Error(`Codex role resource is absent from the current inventory: ${destination}`);
-      const verified = verifyReceiptOwnedCodexRoleResource({ root, project, asset, installed, algorithm: receiptFingerprintAlgorithm(receipt) });
-      referencesByDestination.set(destination, verified);
-    }
-    const declaredDynamicFamilies = selectedCodexRoleDynamicFamilies(root, role, [...referencesByDestination.values()]);
-    for (const prefix of declaredDynamicFamilies) {
-      const familyAssets = inventory.supporting_assets.filter((asset) => {
-        if (!asset || typeof asset.destination !== 'string' || !asset.destination.startsWith(prefix)) return false;
-        const relative = asset.destination.slice(prefix.length);
-        return relative.length > 0 && !relative.includes('/') && relative.endsWith('.md');
-      });
-      if (familyAssets.length === 0) {
-        throw new Error(`Codex role dynamic resource family has no inventory members: ${prefix}`);
-      }
-      for (const asset of familyAssets) {
-        const installed = installedAssets[asset.destination];
-        const verified = verifyReceiptOwnedCodexRoleResource({ root, project, asset, installed, algorithm: receiptFingerprintAlgorithm(receipt) });
-        referencesByDestination.set(asset.destination, verified);
-      }
-    }
-    const references = [...referencesByDestination.values()]
-      .sort((left, right) => left.destination.localeCompare(right.destination));
-
-    const sourcePaths = new Set([
-      rolePath,
-      'openspec/specs/codex-agent-role-parity/spec.md',
-      'openspec/specs/codex-install-materialization/spec.md',
-    ]);
-    if (generatedSource) sourcePaths.add(generatedSource);
-    for (const { asset } of references) {
-      sourcePaths.add(asset.source);
-      if (asset.canonical_source) sourcePaths.add(asset.canonical_source);
-    }
-    const sourceRecords = [...sourcePaths]
-      .sort()
-      .map((relativePath) => currentConsumerSourceRecord(root, relativePath));
-    const relevantInventoryRows = references.map(({ asset }) => ({
-      id: asset.id || null,
-      source: asset.source,
-      canonical_source: asset.canonical_source || null,
-      destination: asset.destination,
-      canonical_digest: asset.canonical_digest || null,
-      projection_digest: asset.projection_digest || null,
-    }));
-    const selectedRoleOwnership = {
-      destination: roleEntry.destination,
-      source: roleEntry.source,
-      mode: roleEntry.mode,
-      source_fingerprint: roleEntry.source_fingerprint,
-      destination_fingerprint: roleEntry.destination_fingerprint,
-      generated,
-      packageOwned,
-      workspaceLocal,
-    };
-    const sourceFingerprint = structuredConsumerFingerprint({
-      proofContract: 'codex-named-role-probe.v1',
-      sourceRecords,
-      roleOwnership: selectedRoleOwnership,
-      supportingInventoryRows: relevantInventoryRows,
-    });
-    missingFields.delete('sourceFingerprint');
-
-    missingFields.add('artifactFingerprint');
-    const artifacts = [deliveredConsumerFileRecord(
-      path.join(project, '.codex', 'agents', `${role}.toml`),
-      `agents/${role}.toml`,
-      { project, root, mode: roleEntry.mode },
-    )];
-    for (const { destination, asset, installed } of references) {
-      artifacts.push(deliveredConsumerFileRecord(
-        path.join(project, '.codex', ...destination.split('/')),
-        destination,
-        {
-          project,
-          root,
-          mode: installed.mode,
-          binding: installed.mode === 'symlink' ? (asset.canonical_source || asset.source) : null,
-        },
-      ));
-    }
-    artifacts.sort((left, right) => left.path.localeCompare(right.path));
-    const artifactFingerprint = structuredConsumerFingerprint(artifacts);
-    missingFields.delete('artifactFingerprint');
-    missingFields.add('selectionFingerprint');
-    const selectionFingerprint = structuredConsumerFingerprint({
-      route: 'codex-named-role',
-      checkKey,
-      role,
-      roleOwnership: { generated, packageOwned, workspaceLocal },
-      resources: references.map(({ asset, installed }) => ({
-        id: asset.id || null,
-        source: asset.source,
-        canonical_source: asset.canonical_source || null,
-        destination: asset.destination,
-        mode: installed.mode,
-      })),
-      requiredClaims: ['physical-agent-materialization', 'codex-installation-contract', 'completed-unique-child-role'],
-    });
-    missingFields.delete('selectionFingerprint');
-    missingFields.add('configFingerprint');
-    const configFingerprint = structuredConsumerFingerprint({
-      adapterRoute: 'codex-named-role',
-      commandProfile: ['codex', 'exec', '--strict-config', '--json', '--sandbox', 'read-only', '--skip-git-repo-check'],
-      projectTrust: 'trusted',
-      configurationLoading: 'strict-config',
-      model,
-      effort,
-      sandboxAuthority: 'parent-session',
-      networkPolicy: 'Codex read-only sandbox default',
-      authentication: 'operator auth.json referenced read-only; secret contents excluded',
-    });
-    missingFields.delete('configFingerprint');
-    return {
-      identity: {
-        contractVersion: 'consumer-check-identity.v1',
-        sourceFingerprint,
-        artifactFingerprint,
-        selectionFingerprint,
-        hostVersion,
-        configFingerprint,
-      },
-      missingFields: [],
-      reason: null,
-    };
-  } catch (error) {
-    if (missingFields.size === 0) missingFields.add('sourceFingerprint');
-    return {
-      identity: null,
-      missingFields: [...missingFields],
-      reason: redactEvidence(error && error.message ? error.message : String(error), root).slice(0, 512),
-    };
-  }
-}
-
-function discoverCodexIdentityVersion(project, commands) {
-  const result = runHostCliProbe('codex', ['--version'], {
-    cwd: project,
-    env: process.env,
-    timeoutMs: 10000,
-    maxBuffer: 64 * 1024,
-  });
-  commands.push({
-    cmd: 'codex --version (consumer-check identity)',
-    exitCode: result.exitCode,
-    ...(result.timedOut ? { timedOut: true, durationMs: result.durationMs } : {}),
-  });
-  if (result.error || result.exitCode !== 0) return { version: null, reason: 'current Codex CLI version could not be established' };
-  const version = (result.stdout || result.stderr || '').trim();
-  if (version.length === 0 || version.length > 200 || /[\u0000-\u001f\u007f]/.test(version)) {
-    return { version: null, reason: 'current Codex CLI version output was malformed' };
-  }
-  return { version, reason: null };
-}
-
-function runCodexNamedRoleProbe(project, {
-  env = process.env,
-  roles = ['explorer', 'deep-reasoner', 'code-reviewer', 'doc-reviewer'],
-  timeoutMs = 120000,
-} = {}) {
-  const redactedTail = (text) => redactSensitiveText(text).slice(-4000);
-  if (!Array.isArray(roles) || roles.length === 0 || roles.some((role) => !/^[a-z][a-z0-9-]*$/.test(role))) {
-    return {
-      status: 'BLOCKED',
-      cliVersion: null,
-      diagnostic: 'Codex named-role runtime probe received an invalid role identifier',
-      roles: Array.isArray(roles) ? roles : [],
-    };
-  }
-  for (const role of roles) {
-    const rolePath = path.join(project, '.codex', 'agents', `${role}.toml`);
-    let stat;
-    try { stat = fs.lstatSync(rolePath); } catch (_) {
-      return { status: 'FAIL', cliVersion: null, diagnostic: `Codex named-role runtime probe is missing ${role}.toml`, roles };
-    }
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      return { status: 'FAIL', cliVersion: null, diagnostic: `Codex named-role runtime probe requires physical ${role}.toml`, roles };
-    }
-  }
-  const version = runHostCliProbe('codex', ['--version'], {
-    cwd: project,
-    env,
-    timeoutMs: 10000,
-    maxBuffer: 64 * 1024,
-  });
-  if (version.error && version.error.code === 'ENOENT') {
-    return {
-      status: 'NOT_RUN',
-      cliVersion: null,
-      diagnostic: 'codex CLI not found on PATH; named-role runtime dispatch was not run',
-      roles,
-    };
-  }
-  if (version.error || version.exitCode !== 0) {
-    const detail = version.error ? version.error.message : (version.stderr || version.stdout).trim();
-    return {
-      status: 'BLOCKED',
-      cliVersion: null,
-      diagnostic: redactedTail(`codex --version failed: ${detail}`),
-      probe: hostCliProbeEvidence(version, redactSensitiveText),
-      roles,
-    };
-  }
-
-  const cliVersion = (version.stdout || version.stderr || '').trim();
-  // A parallel release probe runs with a private HOME/CODEX_HOME. When a
-  // named-role runtime needs credentials, the coordinator supplies an
-  // explicit read-only host source; never infer it from the private HOME.
-  const sourceCodexHome = path.resolve(
-    env.DHPK_CONSUMER_PROBE_HOST_CODEX_HOME
-      || env.CODEX_HOME
-      || path.join(os.homedir(), '.codex'),
-  );
-  const sourceAuth = path.join(sourceCodexHome, 'auth.json');
-  let sourceAuthStat;
-  try { sourceAuthStat = fs.statSync(sourceAuth); } catch (_) {
-    return {
-      status: 'BLOCKED',
-      cliVersion,
-      diagnostic: 'Codex named-role runtime probe requires source CODEX_HOME/auth.json',
-      roles,
-    };
-  }
-  if (!sourceAuthStat.isFile()) {
-    return {
-      status: 'BLOCKED',
-      cliVersion,
-      diagnostic: 'Codex named-role runtime probe requires source CODEX_HOME/auth.json to be a regular file',
-      roles,
-    };
-  }
-
-  const disposableCodexHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-codex-home-'));
-  fs.chmodSync(disposableCodexHome, 0o700);
-  try {
-    fs.symlinkSync(sourceAuth, path.join(disposableCodexHome, 'auth.json'));
-    const configPath = path.join(disposableCodexHome, 'config.toml');
-    fs.writeFileSync(configPath, `[projects.${JSON.stringify(project)}]\ntrust_level = "trusted"\n`);
-    fs.chmodSync(configPath, 0o600);
-    const taskNameAssignments = roles
-      .map((role) => `${role}:task_name="dhpk_probe_${role.replace(/-/g, '_')}"`)
-      .join(', ');
-    const args = [
-      'exec',
-      '--strict-config',
-      '--json',
-      '--sandbox',
-      'read-only',
-      '--skip-git-repo-check',
-    ];
-    args.push([
-      'This is a read-only consumer runtime probe.',
-      `Sequentially call collaboration.spawn_agent once for each of these exact agent_type values: ${roles.join(', ')}.`,
-      `For every call use fork_turns="none", use these exact valid task_name assignments (${taskNameAssignments}), and give the child a standalone one-sentence task that begins with DHPK_ROLE_PROBE:<role> and asks it to reply with its exact role name.`,
-      'Wait for every child to finish. Do not edit files.',
-      'Only when every named role was accepted and completed, print exactly CODEX_DHPK_NAMED_ROLES=PASS.',
-      'If any role cannot be started or completed, print CODEX_DHPK_NAMED_ROLES=FAIL followed by the exact error.',
-    ].join(' '));
-
-    const probe = runHostCliProbe('codex', args, {
-      cwd: project,
-      env: { ...env, CODEX_HOME: disposableCodexHome },
-      timeoutMs,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    const probeFields = { probe: hostCliProbeEvidence(probe, redactSensitiveText) };
-    const stdout = probe.stdout;
-    const stderr = probe.stderr;
-    const combined = `${stdout}\n${stderr}`.trim();
-    const diagnostic = redactedTail(combined);
-    if (probe.timedOut) {
-      const timeoutDiagnostic = probe.exitCode === TIMEOUT_EXIT_CODE
-        ? `Codex named-role runtime probe timed out (exit ${TIMEOUT_EXIT_CODE})`
-        : `Codex named-role runtime probe timed out after ${timeoutMs}ms`;
-      return { status: 'BLOCKED', cliVersion, diagnostic: timeoutDiagnostic, ...probeFields, roles };
-    }
-    if (probe.error) {
-      return {
-        status: 'BLOCKED',
-        cliVersion,
-        diagnostic: redactedTail(`Codex named-role runtime probe could not execute: ${probe.error.message}`),
-        ...probeFields,
-        roles,
-      };
-    }
-    if (probe.exitCode === null) {
-      return { status: 'BLOCKED', cliVersion, diagnostic: `Codex named-role runtime probe ended by signal ${probe.signal || 'unknown'}`, ...probeFields, roles };
-    }
-    const events = stdout.split(/\r?\n/).flatMap((line) => {
-      try {
-        return [JSON.parse(line)];
-      } catch (_) {
-        return [];
-      }
-    });
-    const agentMessages = events
-      .filter((event) => event && event.item && event.item.type === 'agent_message' && typeof event.item.text === 'string')
-      .map((event) => event.item.text);
-    // The live CLI never emits `collab_agent_spawn_end` or a `spawn_agent`
-    // `collab_tool_call` on stdout (verified against real codex-cli 0.151.0
-    // runs). The only surface that proves a named role was actually spawned
-    // and completed is the rollout JSONL persisted per-thread under this
-    // disposable CODEX_HOME's `sessions/` directory.
-    const walkRolloutFiles = (dir) => {
-      let entries;
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return []; }
-      let out = [];
-      for (const entry of entries) {
-        const entryPath = path.join(dir, entry.name);
-        if (entry.isDirectory()) out = out.concat(walkRolloutFiles(entryPath));
-        else if (entry.isFile() && /^rollout-.*\.jsonl$/.test(entry.name)) out.push(entryPath);
-      }
-      return out;
-    };
-    const rolloutFiles = walkRolloutFiles(path.join(disposableCodexHome, 'sessions'));
-    const rolloutMetas = [];
-    for (const file of rolloutFiles) {
-      let content;
-      try { content = fs.readFileSync(file, 'utf8'); } catch (_) { continue; }
-      const firstLine = content.split('\n').find((line) => line.trim());
-      if (!firstLine) continue;
-      let parsed;
-      try { parsed = JSON.parse(firstLine); } catch (_) { continue; }
-      if (parsed && parsed.type === 'session_meta' && parsed.payload) {
-        rolloutMetas.push({ file, payload: parsed.payload });
-      }
-    }
-    const rolloutParents = rolloutMetas.filter((meta) => meta.payload.thread_source !== 'subagent');
-    const rolloutParentIds = new Set(rolloutParents.map((meta) => meta.payload.id));
-    const rolloutChildren = rolloutMetas.filter((meta) => meta.payload.thread_source === 'subagent');
-    const childHasTaskComplete = (file) => {
-      let content;
-      try { content = fs.readFileSync(file, 'utf8'); } catch (_) { return false; }
-      return content.split('\n').some((line) => {
-        try {
-          const parsed = JSON.parse(line);
-          return Boolean(parsed && parsed.type === 'event_msg' && parsed.payload && parsed.payload.type === 'task_complete');
-        } catch (_) {
-          return false;
-        }
-      });
-    };
-    const roleQualifyingChildren = new Map(roles.map((role) => [role, []]));
-    for (const child of rolloutChildren) {
-      const role = child.payload.agent_role;
-      if (!roleQualifyingChildren.has(role)) continue;
-      if (!rolloutParentIds.has(child.payload.parent_thread_id)) continue;
-      if (child.payload.agent_path !== `/root/dhpk_probe_${role.replace(/-/g, '_')}`) continue;
-      roleQualifyingChildren.get(role).push(child);
-    }
-    const missingSpawnRoles = roles.filter((role) => roleQualifyingChildren.get(role).length === 0);
-    const ambiguousSpawnRoles = roles.filter((role) => roleQualifyingChildren.get(role).length > 1);
-    const childIdToRoles = new Map();
-    for (const role of roles) {
-      const matches = roleQualifyingChildren.get(role);
-      if (matches.length !== 1) continue;
-      const childId = matches[0].payload.id;
-      if (!childIdToRoles.has(childId)) childIdToRoles.set(childId, []);
-      childIdToRoles.get(childId).push(role);
-    }
-    const duplicateTargetRoles = [...childIdToRoles.values()].filter((roleList) => roleList.length > 1).flat();
-    const incompleteRoles = roles.filter((role) => {
-      const matches = roleQualifyingChildren.get(role);
-      if (matches.length !== 1) return false;
-      if (duplicateTargetRoles.includes(role)) return true;
-      return !childHasTaskComplete(matches[0].file);
-    });
-    const genericDispatchFailure = /Symbolic link loop|os error 40|CODEX_DHPK_NAMED_ROLES=FAIL/i.test(combined);
-    const registryUnavailable = !genericDispatchFailure && (
-      /unknown agent_type|agent type is currently not available/i.test(combined)
-      || agentMessages.some((message) => /spawn_agent\s+(?:does not|doesn't)\s+support\s+(?:an?\s+)?agent_type\s+parameter/i.test(message))
-    );
-    const dispatchFailure = genericDispatchFailure || registryUnavailable;
-    const passed = probe.exitCode === 0
-      && agentMessages.some((message) => /CODEX_DHPK_NAMED_ROLES=PASS/.test(message))
-      && missingSpawnRoles.length === 0
-      && ambiguousSpawnRoles.length === 0
-      && duplicateTargetRoles.length === 0
-      && incompleteRoles.length === 0
-      && !dispatchFailure;
-    const evidenceFailure = [
-      missingSpawnRoles.length > 0 ? `missing completed spawn evidence for: ${missingSpawnRoles.join(', ')}` : null,
-      ambiguousSpawnRoles.length > 0 ? `ambiguous completed spawn evidence for: ${ambiguousSpawnRoles.join(', ')}` : null,
-      duplicateTargetRoles.length > 0 ? `spawn evidence reused receiver targets for: ${duplicateTargetRoles.join(', ')}` : null,
-      incompleteRoles.length > 0 ? `missing completed task-completion evidence for: ${incompleteRoles.join(', ')}` : null,
-    ].filter(Boolean).join('; ');
-    const runtimeEvidence = {
-      registryPreconditions: {
-        disposableCodexHome: true,
-        authReference: 'symlink',
-        projectTrust: 'trusted',
-        userConfigIgnored: false,
-      },
-      roles: roles.map((role) => {
-        const matches = roleQualifyingChildren.get(role);
-        const uniqueMatch = matches.length === 1 ? matches[0] : null;
-        return {
-          id: role,
-          agentTypeAccepted: matches.length === 1,
-          threadId: uniqueMatch ? uniqueMatch.payload.id : null,
-          childCompleted: uniqueMatch ? childHasTaskComplete(uniqueMatch.file) : false,
-        };
-      }),
-    };
-    return {
-      status: passed ? 'PASS' : 'FAIL',
-      cliVersion,
-      diagnostic: redactedTail([diagnostic || `codex exec exited ${probe.exitCode} without a named-role result marker`, evidenceFailure]
-        .filter(Boolean).join('\n')),
-      ...probeFields,
-      roles,
-      runtimeEvidence,
-      ...(registryUnavailable ? { reasonCode: 'CUSTOM_AGENT_REGISTRY_UNAVAILABLE' } : {}),
-    };
-  } finally {
-    fs.rmSync(disposableCodexHome, { recursive: true, force: true });
-  }
-}
-
-// A retired project sync (ADR-0045) passes when its shell entry and
-// `dhpk-install` both refuse in a clean project and write nothing there.
-function runRetiredEntry(root, { hook, surface, env = {} }) {
-  const project = mkTempProject();
-  const entries = [
-    { label: `bash scripts/hooks/${hook} --force`, command: 'bash', args: [path.join(root, 'scripts', 'hooks', hook), '--force'] },
-    {
-      label: `node scripts/dhpk-install.js ${surface} install --yes`,
-      command: process.execPath,
-      args: [path.join(root, 'scripts', 'dhpk-install.js'), surface, 'install', '--yes', '--project-root', project],
-    },
-  ];
-  try {
-    const commands = [];
-    for (const { label, command, args } of entries) {
-      const res = spawnSync(command, args, {
-        cwd: project,
-        encoding: 'utf8',
-        env: { ...process.env, DHPK_INSTALLER_ROOT: root, ...env },
-      });
-      commands.push({ cmd: `${label} (in clean project)`, exitCode: res.status });
-      const output = `${res.stdout || ''}${res.stderr || ''}`;
-      const written = fs.readdirSync(project, { recursive: true }).join() !== '.git';
-      if (res.status === 2 && output.includes('RETIRED_ROUTE') && !written) continue;
-      const failure = `${label} did not refuse with RETIRED_ROUTE and no write (exit ${res.status}): ${redactEvidence(output.trim(), root)}`;
-      return { refused: false, commands, failure };
-    }
-    return { refused: true, commands, failure: null };
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-}
-
-function retiredInstallEvidence(hook) {
-  return {
-    installationEvidence: { status: 'PASS', reason: `${hook} refused the retired project sync with RETIRED_ROUTE and wrote no receipt` },
-    runtimeEvidence: { status: 'NOT_RUN', reason: 'A retired project sync has no client runtime to invoke' },
-    checkedClaims: ['retired-route-refusal'],
-  };
-}
-
-// A named-role check needs a project sync, which a retired route cannot make.
-function verifyRetiredCodexSync(root, roleChecks = []) {
-  const hook = 'install-codex-skills.sh';
-  const entry = runRetiredEntry(root, { hook, surface: 'codex-sync', env: { DHPK_CODEX_CONSUMER_EVIDENCE: '' } });
-  if (!entry.refused) return { verdict: VERDICTS.FAIL, commands: entry.commands, reasons: [entry.failure] };
-  const blocked = { status: 'BLOCKED', observedStatus: 'NOT_RUN', outcomeReason: 'RETIRED_ROUTE' };
-  return {
-    verdict: VERDICTS.PASS,
-    status: 'NOT_RUN',
-    commands: entry.commands,
-    reasons: [],
-    diagnostics: [retiredInstallEvidence(hook).installationEvidence.reason],
-    ...retiredInstallEvidence(hook),
-    targetedRequirementEvidence: Object.fromEntries(roleChecks.map((check) => [check.checkKey, { ...blocked }])),
-  };
-}
-
-function verifyRetiredCursorSync(root, commands) {
-  const hook = 'install-cursor-harness.sh';
-  const entry = runRetiredEntry(root, {
-    hook,
-    surface: 'cursor',
-    env: {
-      DHPK_HARNESS_KIND: 'cursor',
-      DHPK_SRC_REL: 'cursor',
-      DHPK_DEST_REL: '.cursor',
-      DHPK_SOURCE_KINDS: 'skills,agents,rules,commands',
-      DHPK_INSTALLER_NAME: 'install-cursor-harness',
-      DHPK_CURSOR_CONSUMER_EVIDENCE: '',
-    },
-  });
-  commands.push(...entry.commands);
-  if (!entry.refused) return { verdict: VERDICTS.FAIL, status: 'FAIL', commands, reasons: [entry.failure] };
-  const evidence = retiredInstallEvidence(hook);
-  return {
-    verdict: VERDICTS.PENDING,
-    status: 'NOT_RUN',
-    commands,
-    ...evidence,
-    reasons: [evidence.installationEvidence.reason],
-  };
-}
-
-function verifyCodexSync(root, version, options = {}) {
-  if (retiredRoute('codex-sync', 'install')) return verifyRetiredCodexSync(root, options.roleChecks);
-  const commands = [];
-  const project = mkTempProject();
-  try {
-    const installer = path.join(root, 'scripts', 'hooks', 'install-codex-skills.sh');
-    const res = spawnSync('bash', [installer, '--force'], {
-      cwd: project,
-      encoding: 'utf8',
-      env: { ...process.env, DHPK_INSTALLER_ROOT: root, DHPK_CODEX_CONSUMER_EVIDENCE: '' },
-    });
-    commands.push({ cmd: `bash ${path.relative(root, installer).split(path.sep).join('/')} --force (in clean project)`, exitCode: res.status });
-    if (res.status !== 0) {
-      return { verdict: VERDICTS.FAIL, commands, reasons: [`install-codex-skills.sh exited ${res.status}: ${redactEvidence((res.stderr || '').trim(), root)}`] };
-    }
-    const manifestPath = path.join(project, '.codex', '.dhpk-installed.json');
-    if (!fs.existsSync(manifestPath)) {
-      return { verdict: VERDICTS.FAIL, commands, reasons: ['no .codex/.dhpk-installed.json manifest after install'] };
-    }
-    const manifest = readJsonBounded(manifestPath);
-    const runtimeNames = inventoryRuntimeSkillNames(root, 'codex-native');
-    const runtimeNameSet = new Set(runtimeNames);
-    const leftoverSkills = Object.keys((manifest.managed_entries && manifest.managed_entries.skills) || {})
-      .filter((name) => !runtimeNameSet.has(name));
-    const leftoverDirs = leftoverCodexNativeSkillDirectories(project, { ignore: runtimeNames });
-    const leftoverCopies = leftoverSkills.concat(leftoverDirs.ok ? leftoverDirs.leftovers : []);
-    const hasPhysicalEntries = (directory) => {
-      let stat;
-      try { stat = fs.lstatSync(directory); } catch (_) { return false; }
-      return stat.isDirectory() && readDirectoryEntries(directory, { sort: false }).length > 0;
-    };
-    const agentsPresent = hasPhysicalEntries(path.join(project, '.codex', 'agents'));
-    const supportingAssets = manifest.managed_entries && manifest.managed_entries.supporting_assets;
-    const promptDefensePresent = fs.existsSync(path.join(project, '.codex', 'dhpk', 'agent-traps', '_common', 'prompt-defense.md'));
-    if (!agentsPresent || !supportingAssets || Object.keys(supportingAssets).length === 0 || !promptDefensePresent) {
-      return {
-        verdict: VERDICTS.FAIL,
-        commands,
-        reasons: ['expected agents and receipt-managed Codex supporting assets to materialize under .codex/ after install'],
-      };
-    }
-    if (manifest.plugin_version !== version) {
-      return { verdict: VERDICTS.FAIL, commands, reasons: [`installed manifest version '${manifest.plugin_version}' does not match target '${version}'`] };
-    }
-    if (manifest.schema_version < 3 || !manifest.managed_entries || !manifest.managed_entries.agents || !manifest.managed_entries.supporting_assets) {
-      return { verdict: VERDICTS.FAIL, commands, reasons: ['installed manifest is missing schema-v3 managed_entries ownership data'] };
-    }
-    if (leftoverCopies.length > 0 || !leftoverDirs.ok) {
-      return {
-        verdict: VERDICTS.FAIL,
-        commands,
-        reasons: [`Codex sync leftover native skill copies: ${leftoverCopies.slice(0, 10).join(', ') || leftoverDirs.reason}`],
-      };
-    }
-    const nativeLinks = verifyCodexNativeLinkProjection(project, { ignore: runtimeNames });
-    if (!nativeLinks.ok) {
-      return {
-        verdict: VERDICTS.FAIL,
-        commands,
-        reasons: [`codex-sync: ${redactEvidence(nativeLinks.reason, root)}`],
-      };
-    }
-    const failOnErrors = (errors, cmd) => {
-      commands.push({ cmd, exitCode: errors.length === 0 ? 0 : 1 });
-      if (errors.length === 0) return null;
-      return {
-        verdict: VERDICTS.FAIL,
-        commands,
-        reasons: errors.map((error) => `codex-sync: ${redactEvidence(error, root)}`),
-      };
-    };
-    const agentMaterializationFailure = failOnErrors(
-      validateCodexAgentMaterialization(project, manifest),
-      'validate physical Codex agent materialization',
-    );
-    if (agentMaterializationFailure) return agentMaterializationFailure;
-    const projectionFailure = failOnErrors(
-      collectCodexProjectionReferenceErrors(project, root),
-      'validate clean Codex supporting-asset reference closure',
-    );
-    if (projectionFailure) return projectionFailure;
-    let surfaces;
-    try {
-      surfaces = discoverCodexSurfaces({ root, project, version });
-    } catch (error) {
-      return {
-        verdict: VERDICTS.FAIL,
-        commands,
-        reasons: [`Codex surface discovery rejected an unsafe root: ${redactEvidence(error.message, root)}`],
-      };
-    }
-    const capabilityEntries = (entries) => entries.filter((entry) => (
-      entry.kind !== 'skills' || !surfaces.nonInvokableSkillNames.includes(entry.id)
-    ));
-    const discovery = inspectCodexDiscovery({
-      project: capabilityEntries(surfaces.project),
-      native: capabilityEntries(surfaces.native).map((entry) => ({ ...entry, experimental: true })),
-      precedence: ['project-local'],
-    });
-    const duplicateEvidence = [];
-    for (const finding of [...discovery.duplicates, ...discovery.conflicts]) {
-      const projectEntry = surfaces.project.find((entry) => (
-        entry.kind === finding.kind && entry.id === finding.name
-      ));
-      const nativeEntry = surfaces.native.find((entry) => (
-        entry.kind === finding.kind && entry.id === finding.name
-      ));
-      if (!projectEntry || !nativeEntry) continue;
-      const matrix = evaluateCodexSurfaceMatrix({
-        project: projectEntry,
-        native: nativeEntry,
-        precedence: 'project-local',
-        nativeExperimental: true,
-      });
-      duplicateEvidence.push({
-        id: projectEntry.id,
-        kind: projectEntry.kind,
-        project: projectEntry,
-        native: nativeEntry,
-        precedence: 'project-local',
-        verdict: matrix.verdict,
-        reason: matrix.reason,
-      });
-    }
-    const surfaceVerdict = discovery.verdict;
-    const discoverySummary = summarizeCodexDiscovery(discovery);
-    const surfacesEvidence = {
-      project: surfaces.project,
-      native: surfaces.native,
-      effective: discoverySummary.effective,
-      conflicts: discoverySummary.conflicts,
-      invalidProviders: discoverySummary.invalidProviders,
-      receipt: {
-        schema_version: manifest.schema_version,
-        plugin_version: manifest.plugin_version,
-        source_fingerprint: manifest.source_fingerprint,
-        mode: manifest.mode,
-        reconciliation: manifest.reconciliation || null,
-      },
-    };
-    if (surfaceVerdict === CODEX_SURFACE_VERDICTS.BLOCKED) {
-      return {
-        verdict: VERDICTS.FAIL,
-        commands,
-        reasons: [discovery.reasonCode === 'CODEX_PROVIDER_FINGERPRINT_ERROR'
-          ? 'Codex surface fingerprint validation is BLOCKED'
-          : 'Codex duplicate-surface validation is BLOCKED'],
-        surfaceVerdict,
-        duplicateEvidence,
-        surfaces: surfacesEvidence,
-      };
-    }
-    const reasons = surfaceVerdict === CODEX_SURFACE_VERDICTS.WARN
-      ? ['Codex duplicate-surface validation is WARN: project-local receipt-owned fallback takes precedence over experimental native content']
-      : [];
-    const targetedRequirementEvidence = {};
-    const roleContracts = new Map();
-    for (const check of options.roleChecks || []) {
-      if (!roleContracts.has(check.role)) {
-        roleContracts.set(check.role, observeCodexRoleMaterialization(project, root, manifest, check.role));
-      }
-      const contractEvidence = roleContracts.get(check.role);
-      if (contractEvidence.status !== 'PASS') {
-        targetedRequirementEvidence[check.checkKey] = {
-          status: check.evidenceKind === 'contract' ? 'FAIL' : 'BLOCKED',
-          observedStatus: contractEvidence.status,
-          outcomeReason: contractEvidence.reason,
-          ...(check.evidenceKind === 'contract' ? { contractEvidence } : {}),
-        };
-        continue;
-      }
-      if (check.evidenceKind === 'contract') {
-        targetedRequirementEvidence[check.checkKey] = {
-          status: 'PASS',
-          observedStatus: 'PASS',
-          outcomeReason: contractEvidence.reason,
-          contractEvidence,
-        };
-        continue;
-      }
-      const versionObservation = discoverCodexIdentityVersion(project, commands);
-      const identityResult = versionObservation.version
-        ? collectCodexNamedRoleIdentity({
-          root,
-          project,
-          receipt: manifest,
-          role: check.role,
-          checkKey: check.checkKey,
-          hostVersion: versionObservation.version,
-          contractEvidence,
-        })
-        : {
-          identity: null,
-          missingFields: ['hostVersion'],
-          reason: versionObservation.reason,
-        };
-      let evidenceMatch = null;
-      if (options.evidenceSupplied) {
-        evidenceMatch = identityResult.identity
-          ? matchConsumerCheckEvidence({
-            checkKey: check.checkKey,
-            evidenceKind: 'native',
-            identity: identityResult.identity,
-          }, options.evidenceCandidates || [])
-          : {
-            decision: 'REJECTED',
-            selected: null,
-            origin: null,
-            mismatchFields: identityResult.missingFields,
-          };
-      }
-      const evidenceReuse = evidenceMatch
-        ? {
-          decision: evidenceMatch.decision === 'REUSED' ? 'REUSED' : 'REJECTED',
-          origin: evidenceMatch.decision === 'REUSED' ? evidenceMatch.origin : null,
-          mismatchFields: evidenceMatch.decision === 'REUSED' ? [] : evidenceMatch.mismatchFields,
-          ...(evidenceMatch.decision === 'CONFLICT'
-            ? {
-              rejectionReason: 'CONFLICTING_EVIDENCE',
-              conflicts: evidenceMatch.conflicts,
-            }
-            : {}),
-        }
-        : null;
-      if (evidenceMatch && evidenceMatch.decision === 'REUSED') {
-        targetedRequirementEvidence[check.checkKey] = {
-          status: 'PASS',
-          observedStatus: 'NOT_RUN',
-          outcomeReason: 'matching current Codex named-role evidence was reused without native execution',
-          identity: identityResult.identity,
-          evidenceReuse,
-          nativeProof: evidenceMatch.selected.nativeProof,
-        };
-        continue;
-      }
-      if (!check.authorized) {
-        targetedRequirementEvidence[check.checkKey] = {
-          status: 'BLOCKED',
-          observedStatus: 'NOT_RUN',
-          outcomeReason: evidenceMatch && evidenceMatch.decision === 'CONFLICT'
-            ? 'current consumer evidence contains contradictory outcomes for this Codex named role'
-            : evidenceMatch && evidenceMatch.mismatchFields.length > 0
-              ? `no reusable current Codex named-role evidence matched: ${evidenceMatch.mismatchFields.join(', ')}`
-              : identityResult.reason
-                ? `native Codex role execution is not authorized; identity unavailable: ${identityResult.reason}`
-                : 'native Codex role execution is not authorized',
-          ...(identityResult.identity ? { identity: identityResult.identity } : {}),
-          ...(evidenceReuse ? { evidenceReuse } : {}),
-        };
-        continue;
-      }
-      const native = runCodexNamedRoleProbe(project, { roles: [check.role], env: process.env });
-      const nativeVersionMatches = !identityResult.identity
-        || (typeof native.cliVersion === 'string' && native.cliVersion.trim() === identityResult.identity.hostVersion);
-      const nativeProof = native.status === 'PASS' && nativeVersionMatches && native.runtimeEvidence
-        && Array.isArray(native.runtimeEvidence.roles)
-        && native.runtimeEvidence.roles.length === 1
-        ? {
-          executionOrigin: 'native',
-          adapterRoute: 'codex-named-role',
-          roles: native.runtimeEvidence.roles,
-          registryPreconditions: native.runtimeEvidence.registryPreconditions,
-          ...(native.cliVersion && native.cliVersion.trim().length <= 200
-            ? { cliVersion: native.cliVersion.trim() }
-            : {}),
-        }
-        : null;
-      const status = native.status === 'PASS'
-        ? (nativeProof ? 'PASS' : 'BLOCKED')
-        : native.status === 'FAIL' ? 'FAIL' : 'BLOCKED';
-      commands.push({
-        cmd: `codex exec (authorized named-role ${check.role})`,
-        exitCode: native.status === 'PASS' ? 0 : native.status === 'FAIL' ? 1 : null,
-      });
-      targetedRequirementEvidence[check.checkKey] = {
-        status,
-        observedStatus: native.status === 'PASS' && !nativeVersionMatches ? 'BLOCKED' : native.status,
-        outcomeReason: native.status === 'PASS' && !nativeVersionMatches
-          ? 'Codex CLI version changed between identity capture and native execution'
-          : native.diagnostic || (nativeProof
-            ? identityResult.reason
-              ? `authorized Codex named role completed; identity unavailable: ${identityResult.reason}`
-              : 'authorized Codex named role completed'
-            : 'Codex role proof was incomplete'),
-        ...(identityResult.identity ? { identity: identityResult.identity } : {}),
-        ...(evidenceReuse ? { evidenceReuse } : {}),
-        ...(nativeProof ? { nativeProof } : {}),
-      };
-    }
-    return {
-      verdict: VERDICTS.PASS,
-      status: 'NOT_RUN',
-      commands,
-      reasons,
-      diagnostics: ['Codex installation and project-local materialization checks passed; named-role runtime was not invoked'],
-      checkedClaims: ['physical-agent-materialization', 'codex-installation-contract'],
-      installationEvidence: {
-        status: 'PASS',
-        reason: 'Codex installer receipt, ownership, physical agents, resource closure, and surface validation passed',
-      },
-      runtimeEvidence: {
-        status: 'NOT_RUN',
-        reason: 'Codex named-role runtime evidence is recorded only on its covered requirement',
-      },
-      targetedRequirementEvidence,
-      surfaceVerdict,
-      duplicateEvidence,
-      surfaces: surfacesEvidence,
-    };
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-}
-
-function leftoverNativeSkillDirectories(project, destRel, label, { required = true, ignore = [] } = {}) {
-  const skillsRoot = path.join(project, destRel, 'skills');
-  try {
-    const rootStat = fs.lstatSync(skillsRoot);
-    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-      return { ok: false, reason: `${label} skills root is a symlink or not a directory`, leftovers: [] };
-    }
-  } catch (error) {
-    if (!required && error && error.code === 'ENOENT') return { ok: true, leftovers: [] };
-    return { ok: false, reason: `${label} skills root is missing (${redactEvidence(error.message, project)})`, leftovers: [] };
-  }
-  const ignored = new Set(Array.isArray(ignore) ? ignore : []);
-  const leftovers = [];
-  for (const name of fs.readdirSync(skillsRoot).sort()) {
-    if (ignored.has(name)) continue;
-    const entry = path.join(skillsRoot, name);
-    try {
-      const entryStat = fs.lstatSync(entry);
-      if (entryStat.isDirectory() && !entryStat.isSymbolicLink()) leftovers.push(name);
-    } catch {
-      continue;
-    }
-  }
-  return { ok: true, leftovers };
-}
-
-function leftoverCursorNativeSkillDirectories(project, options = {}) {
-  return leftoverNativeSkillDirectories(project, '.cursor', 'Cursor', options);
-}
-
-function leftoverCodexNativeSkillDirectories(project, options = {}) {
-  return leftoverNativeSkillDirectories(project, '.codex', 'Codex', options);
-}
-
-function inventoryRuntimeSkillNames(root, surface) {
-  try {
-    const inventory = readJsonBounded(path.join(root, 'manifests', 'distribution-inventory.json'));
-    const ids = new Set(
-      inventory && inventory.internal_runtime_skills && Array.isArray(inventory.internal_runtime_skills[surface])
-        ? inventory.internal_runtime_skills[surface]
-        : [],
-    );
-    return (Array.isArray(inventory && inventory.skills) ? inventory.skills : [])
-      .filter((skill) => skill && ids.has(skill.id) && typeof skill.name === 'string' && skill.name)
-      .map((skill) => skill.name);
-  } catch {
-    return [];
-  }
-}
-
-const CURSOR_PROJECTION = { label: 'Cursor', dir: '.cursor', hostKey: 'cursor' };
-const CODEX_PROJECTION = { label: 'Codex', dir: '.codex', hostKey: 'codex' };
-
-function hostProjectionPreconditions(project, { label, dir, hostKey, ignore = [] }) {
-  for (const relative of ['.agents', path.join('.agents', 'skills'), path.join(dir, 'skills')]) {
-    if (hasSymlinkedAncestor(path.join(project, relative), project)) {
-      return { ok: false, reason: `${label} native-link ancestor is a symlink: ${relative}` };
-    }
-  }
-  const projectionPath = path.join(project, '.agents', '.dhpk-installed.json');
-  let projection;
-  try {
-    projection = readJsonBounded(projectionPath);
-  } catch (error) {
-    return { ok: false, reason: `${label} shared projection receipt is unreadable: ${redactEvidence(error.message, project)}` };
-  }
-  const host = projection && projection.hostBindings && projection.hostBindings[hostKey];
-  if (!host || (host.bindingShape !== 'native-link' && host.bindingShape !== 'direct')) {
-    return { ok: false, reason: `${label} shared projection is missing native-link Host Bindings` };
-  }
-  const leftoverDirs = leftoverNativeSkillDirectories(project, dir, label, {
-    required: host.bindingShape !== 'direct',
-    ignore,
-  });
-  if (!leftoverDirs.ok) return leftoverDirs;
-  if (leftoverDirs.leftovers.length > 0) {
-    return { ok: false, reason: `leftover native skill copies: ${leftoverDirs.leftovers.slice(0, 10).join(', ')}` };
-  }
-  return { ok: true, projection, host };
-}
-
-function verifyDirectProjection(project, host, { label, dir }) {
-  const bindings = Array.isArray(host.bindings) ? host.bindings : [];
-  if (bindings.length === 0) {
-    return { ok: false, reason: `${label} shared projection has no direct skill bindings` };
-  }
-  for (const binding of bindings) {
-    if (!binding || binding.shape !== 'direct' || typeof binding.name !== 'string' || binding.path || binding.target) {
-      return { ok: false, reason: `${label} direct binding is malformed` };
-    }
-    if (!SKILL_NAME_PATTERN.test(binding.name)) {
-      return { ok: false, reason: `${label} direct binding is unsafe: ${binding.name}` };
-    }
-    const destination = path.join(project, dir, 'skills', binding.name);
-    try {
-      fs.lstatSync(destination);
-      return { ok: false, reason: `${label} direct binding leftover native skill entry: ${binding.name}` };
-    } catch (error) {
-      if (!error || error.code !== 'ENOENT') {
-        return { ok: false, reason: `${label} direct binding cannot be verified: ${binding.name} (${redactEvidence(error.message, project)})` };
-      }
-    }
-    const shared = path.join(project, '.agents', 'skills', binding.name);
-    try {
-      if (hasSymlinkedAncestor(shared, project)) {
-        return { ok: false, reason: `${label} native-link ancestor is a symlink: ${binding.name}` };
-      }
-      if (!insideRealRoot(shared, project)) {
-        return { ok: false, reason: `${label} shared skill is missing: ${binding.name}` };
-      }
-      const sharedStat = fs.lstatSync(shared);
-      const skillStat = fs.lstatSync(path.join(shared, 'SKILL.md'));
-      if (sharedStat.isSymbolicLink() || !sharedStat.isDirectory()
-        || skillStat.isSymbolicLink() || !skillStat.isFile()) {
-        return { ok: false, reason: `${label} shared skill is missing: ${binding.name}` };
-      }
-    } catch (error) {
-      return { ok: false, reason: `${label} shared skill is missing: ${binding.name} (${redactEvidence(error.message, project)})` };
-    }
-  }
-  return { ok: true, bindings, bindingShape: 'direct' };
-}
-
-function verifyNativeLinkProjection(project, spec) {
-  const { label, dir } = spec;
-  const preconditions = hostProjectionPreconditions(project, spec);
-  if (!preconditions.ok) return preconditions;
-  if (preconditions.host.bindingShape === 'direct') {
-    return verifyDirectProjection(project, preconditions.host, spec);
-  }
-  const host = preconditions.host;
-  const bindings = Array.isArray(host.bindings) ? host.bindings : [];
-  if (bindings.length === 0) {
-    return { ok: false, reason: `${label} shared projection has no native-link skill bindings` };
-  }
-  for (const binding of bindings) {
-    if (!binding || binding.shape !== 'native-link' || typeof binding.path !== 'string' || typeof binding.target !== 'string') {
-      return { ok: false, reason: `${label} native-link binding is malformed` };
-    }
-    const name = binding.path.split('/').pop();
-    const expectedPath = `${dir}/skills/${name}`;
-    const expectedTarget = `../../.agents/skills/${name}`;
-    if (binding.path !== expectedPath || binding.target !== expectedTarget || !SKILL_NAME_PATTERN.test(name)) {
-      return { ok: false, reason: `${label} native-link binding is unsafe: ${binding.path}` };
-    }
-    const destination = path.join(project, binding.path);
-    const shared = path.join(project, '.agents', 'skills', name);
-    try {
-      if (!fs.lstatSync(destination).isSymbolicLink() || fs.readlinkSync(destination) !== expectedTarget) {
-        return { ok: false, reason: `${label} native-link is missing or retargeted: ${binding.path}` };
-      }
-      if (hasSymlinkedAncestor(path.dirname(destination), project) || hasSymlinkedAncestor(shared, project)) {
-        return { ok: false, reason: `${label} native-link ancestor is a symlink: ${binding.path}` };
-      }
-      if (!insideRealRoot(destination, project) || !insideRealRoot(shared, project)
-        || fs.realpathSync(destination) !== fs.realpathSync(shared)) {
-        return { ok: false, reason: `${label} native-link is missing or retargeted: ${binding.path}` };
-      }
-      const sharedStat = fs.lstatSync(shared);
-      const skillStat = fs.lstatSync(path.join(shared, 'SKILL.md'));
-      if (sharedStat.isSymbolicLink() || !sharedStat.isDirectory()
-        || skillStat.isSymbolicLink() || !skillStat.isFile()) {
-        return { ok: false, reason: `${label} shared skill is missing: ${name}` };
-      }
-    } catch (error) {
-      return { ok: false, reason: `${label} native-link cannot be verified: ${binding.path} (${redactEvidence(error.message, project)})` };
-    }
-  }
-  return { ok: true, bindings, bindingShape: 'native-link' };
-}
-
-function verifyCursorNativeLinkProjection(project) {
-  return verifyNativeLinkProjection(project, CURSOR_PROJECTION);
-}
-
-function verifyCodexNativeLinkProjection(project, options = {}) {
-  return verifyNativeLinkProjection(project, { ...CODEX_PROJECTION, ignore: options.ignore || [] });
 }
 
 function hasSymlinkedAncestor(candidate, boundary) {
@@ -2325,148 +865,6 @@ function hasSymlinkedAncestor(candidate, boundary) {
     const parent = path.dirname(current);
     if (parent === current) return null;
     current = parent;
-  }
-}
-
-function insideRealRoot(candidate, root) {
-  try {
-    const relative = path.relative(fs.realpathSync(root), fs.realpathSync(candidate));
-    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-  } catch {
-    return false;
-  }
-}
-
-function verifyCursorSync(root, version) {
-  const commands = [];
-  const validator = path.join(root, 'scripts', 'ci', 'validate-cursor-sync.js');
-  const validation = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
-  commands.push({ cmd: 'node scripts/ci/validate-cursor-sync.js', exitCode: validation.status });
-  if (validation.status !== 0) {
-    return {
-      verdict: VERDICTS.FAIL,
-      status: 'FAIL',
-      commands,
-      reasons: [`checked-in Cursor sync projection validation failed: ${redactEvidence((validation.stdout || validation.stderr || '').trim(), root)}`],
-    };
-  }
-
-  if (retiredRoute('cursor', 'install')) return verifyRetiredCursorSync(root, commands);
-
-  const project = mkTempProject();
-  try {
-    const installer = path.join(root, 'scripts', 'hooks', 'install-cursor-harness.sh');
-    const install = spawnSync('bash', [installer, '--copy', '--force'], {
-      cwd: project,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        DHPK_INSTALLER_ROOT: root,
-        DHPK_HARNESS_KIND: 'cursor',
-        DHPK_SRC_REL: 'cursor',
-        DHPK_DEST_REL: '.cursor',
-        DHPK_SOURCE_KINDS: 'skills,agents,rules,commands',
-        DHPK_INSTALLER_NAME: 'install-cursor-harness',
-        DHPK_CURSOR_CONSUMER_EVIDENCE: '',
-      },
-    });
-    commands.push({ cmd: 'bash scripts/hooks/install-cursor-harness.sh --copy --force (in clean project)', exitCode: install.status });
-    if (install.status !== 0) {
-      return {
-        verdict: VERDICTS.FAIL,
-        status: 'FAIL',
-        commands,
-        reasons: [`install-cursor-harness.sh exited ${install.status}: ${redactEvidence((install.stderr || install.stdout || '').trim(), root)}`],
-      };
-    }
-
-    const receiptPath = path.join(project, '.cursor', '.dhpk-installed.json');
-    let receipt;
-    try {
-      receipt = readJsonBounded(receiptPath);
-    } catch (error) {
-      return {
-        verdict: VERDICTS.FAIL,
-        status: 'FAIL',
-        commands,
-        reasons: [`Cursor sync receipt is unreadable: ${redactEvidence(error.message, project)}`],
-      };
-    }
-    const managedEntries = receipt.managed_entries;
-    const nativeKinds = ['agents', 'rules', 'supporting_assets'];
-    const leftoverSkills = Object.keys((managedEntries && managedEntries.skills) || {});
-    const leftoverDirs = leftoverCursorNativeSkillDirectories(project);
-    const leftoverCopies = leftoverSkills.concat(leftoverDirs.ok ? leftoverDirs.leftovers : []);
-    const missingKinds = nativeKinds.filter((kind) => !managedEntries || !managedEntries[kind] || Object.keys(managedEntries[kind]).length === 0);
-    const unsafeEntries = [];
-    const isSafeRelative = (value) => typeof value === 'string'
-      && value.length > 0
-      && !path.isAbsolute(value)
-      && !value.includes('\\')
-      && path.posix.normalize(value) === value
-      && value !== '.'
-      && value !== '..'
-      && !value.startsWith('../');
-    for (const kind of nativeKinds) {
-      for (const [name, entry] of Object.entries((managedEntries && managedEntries[kind]) || {})) {
-        if (!entry || !isSafeRelative(entry.source) || !isSafeRelative(entry.destination)
-          || !/^[a-f0-9]{64}$/i.test(entry.source_fingerprint || '')
-          || !/^[a-f0-9]{64}$/i.test(entry.destination_fingerprint || '')) {
-          unsafeEntries.push(`${kind}/${name}`);
-        }
-      }
-    }
-    if (receipt.schema_version !== 3 || receipt.state !== 'current' || receipt.plugin_version !== version
-      || !/^[a-f0-9]{64}$/i.test(receipt.source_fingerprint || '') || missingKinds.length > 0 || unsafeEntries.length > 0
-      || leftoverCopies.length > 0 || !leftoverDirs.ok) {
-      return {
-        verdict: VERDICTS.FAIL,
-        status: 'FAIL',
-        commands,
-        reasons: [`Cursor sync receipt failed schema/version/ownership checks${missingKinds.length > 0 ? `; missing managed entries: ${missingKinds.join(', ')}` : ''}${unsafeEntries.length > 0 ? `; unsafe or incomplete entries: ${unsafeEntries.slice(0, 10).join(', ')}` : ''}${leftoverCopies.length > 0 ? `; leftover native skill copies: ${leftoverCopies.slice(0, 10).join(', ')}` : ''}${leftoverDirs.ok ? '' : `; ${leftoverDirs.reason}`}`],
-      };
-    }
-
-    const nativeLinks = verifyCursorNativeLinkProjection(project);
-    if (!nativeLinks.ok) {
-      return {
-        verdict: VERDICTS.FAIL,
-        status: 'FAIL',
-        commands,
-        reasons: [nativeLinks.reason],
-      };
-    }
-
-    // The installer proves isolated project-local synchronization only.  No
-    // Cursor client/GUI loader is invoked here, so this row must remain
-    // NOT_RUN rather than being promoted to consumer-runtime PASS.
-    return {
-      verdict: VERDICTS.PENDING,
-      status: 'NOT_RUN',
-      installationEvidence: {
-        status: 'PASS',
-        reason: 'Cursor sync validator, schema-v3 receipt, managed resource set, ownership, and native-link checks passed',
-      },
-      runtimeEvidence: {
-        status: 'NOT_RUN',
-        reason: 'Cursor client runtime/loader was not invoked',
-      },
-      commands,
-      artifacts: [{
-        receipt: '<sandbox>/.cursor/.dhpk-installed.json',
-        schemaVersion: receipt.schema_version,
-        pluginVersion: receipt.plugin_version,
-        sourceFingerprint: receipt.source_fingerprint,
-        managedCounts: Object.fromEntries(nativeKinds.map((kind) => [kind, Object.keys(managedEntries[kind]).length])),
-      }, {
-        receipt: '<sandbox>/.agents/.dhpk-installed.json',
-        bindingShape: nativeLinks.bindingShape || 'native-link',
-        nativeLinkBindings: nativeLinks.bindings.length,
-      }],
-      reasons: ['isolated Cursor project-local sync receipt verified; Cursor client runtime/loader was not invoked'],
-    };
-  } finally {
-    fs.rmSync(project, { recursive: true, force: true });
   }
 }
 
@@ -2771,7 +1169,7 @@ function codexCliVersion() {
 // via the real codex CLI, removes the staged marketplace, and verifies the
 // installed cache. Reported UNAVAILABLE —
 // never PASS — when the codex CLI is absent; a missing/failed native probe
-// never fails or blocks the supported-tier (codex-sync/Claude) verdict below,
+// never fails or blocks the supported-tier (Claude) verdict below,
 // and native support stays Experimental regardless of this result (design.md
 // decision 7). Records the CLI version and installed cache path (task 3.3),
 // without secrets — both come from the smoke test's own stdout, never from
@@ -3307,24 +1705,11 @@ function normalizeGateSurface(surface, producer, adapter, result, environment) {
   }));
 }
 
-function codexPackageRoles(root) {
-  try {
-    const manifest = readJsonBounded(path.join(root, 'codex', 'agent-projection-manifest.json'));
-    if (!manifest || !Array.isArray(manifest.package_roles) || manifest.package_roles.length > 64) return new Set();
-    return new Set(manifest.package_roles.filter((role) => (
-      typeof role === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(role)
-    )));
-  } catch (_) {
-    return new Set();
-  }
-}
-
-function resolveRequirementCheck(check, supportedCodexRoles) {
+function resolveRequirementCheck(check) {
   const evidenceKind = check.trigger === 'explicit-native' ? 'native' : check.evidenceKind;
   const evidenceSurface = check.surface === 'claude-core' ? 'claude' : check.surface;
   const checkKey = `${evidenceSurface}:${check.capability}:${evidenceKind}`;
   let route = null;
-  let role = null;
   if (check.capability === 'installation-contract'
     && evidenceKind === 'contract'
     && !['activation-defect', 'explicit-native'].includes(check.trigger)) {
@@ -3333,12 +1718,6 @@ function resolveRequirementCheck(check, supportedCodexRoles) {
     && ['agent-plugin', 'cursor-plugin'].includes(check.surface)
     && ['contract', 'native'].includes(evidenceKind)) {
     route = 'package-loader';
-  } else if (check.surface === 'codex-sync' && check.capability.startsWith('named-role-')) {
-    const candidate = check.capability.slice('named-role-'.length);
-    if (supportedCodexRoles.has(candidate)) {
-      route = 'named-role';
-      role = candidate;
-    }
   }
   return {
     ...check,
@@ -3346,7 +1725,6 @@ function resolveRequirementCheck(check, supportedCodexRoles) {
     evidenceKind,
     checkKey,
     route,
-    role,
   };
 }
 
@@ -3365,11 +1743,6 @@ function uniqueRequirementExecutions(checks, route) {
 function requirementAdapter(check) {
   if (check.route === 'installation-contract') return { id: 'consumer-gate', version: '1.0.0' };
   if (check.route === 'package-loader') return { id: 'consumer-platform-probe', version: '1.0.0' };
-  if (check.route === 'named-role') {
-    return check.evidenceKind === 'native'
-      ? { id: 'codex-named-role-probe', version: '1.0.0' }
-      : { id: 'codex-role-materialization', version: '1.0.0' };
-  }
   return null;
 }
 
@@ -3381,25 +1754,12 @@ function runGate(args) {
   const scope = requirements
     ? requirements.selectedSurfaces
     : (args.surface ? [args.surface] : configuredConsumerSurfaces(args.root));
-  let resolvedRequirements = [];
-  if (requirements) {
-    const supportedCodexRoles = codexPackageRoles(args.root);
-    resolvedRequirements = requirements.checks.map((check) => resolveRequirementCheck(check, supportedCodexRoles));
-  }
-  const roleChecks = uniqueRequirementExecutions(resolvedRequirements, 'named-role');
+  const resolvedRequirements = requirements ? requirements.checks.map(resolveRequirementCheck) : [];
   const selectedOrAll = (surface) => scope.includes(surface);
-  const codex = selectedOrAll('codex-sync')
-    ? verifyCodexSync(args.root, args.version, {
-      roleChecks,
-      evidenceCandidates: args.evidenceCandidates || [],
-      evidenceSupplied: Boolean(args.evidenceFile),
-    })
-    : null;
   const claude = selectedOrAll('claude-core')
     ? verifyClaudeReinstall(args.root, args.version, { skipReinstall: args.skipClaudeReinstall })
     : null;
   const native = selectedOrAll('codex-native') ? verifyCodexNative(args.root) : null;
-  const cursorSync = selectedOrAll('cursor-sync') ? verifyCursorSync(args.root, args.version) : null;
   const projectedCodex = selectedOrAll('agent-plugin')
     ? verifyProjectedConsumer(args.root, 'agent-plugin', args.version)
     : null;
@@ -3453,10 +1813,8 @@ function runGate(args) {
 
   const environment = process.env.CI ? 'ci' : 'local';
   const observedSurfaceResults = [
-    ...(codex ? normalizeGateSurface('codex-sync', 'consumer-gate', { id: 'codex-sync-installer', version: '1.0.0' }, codex, environment) : []),
     ...(claude ? normalizeGateSurface('claude', 'consumer-gate', { id: 'claude-plugin-cli', version: claude.cliVersion }, claude, environment) : []),
     ...(native ? normalizeGateSurface('codex-native', 'consumer-gate', { id: 'codex-native-install-smoke', version: '1.0.0' }, native, environment) : []),
-    ...(cursorSync ? normalizeGateSurface('cursor-sync', 'consumer-gate', { id: 'cursor-sync-installer', version: '1.0.0' }, cursorSync, environment) : []),
     ...(projectedCodex ? projectedCodex.surfaceResults : []),
     ...(projectedCursor ? projectedCursor.surfaceResults : []),
     ...(agy ? normalizeGateSurface('agy-plugin', 'consumer-gate', agy.adapter, agy, environment) : []),
@@ -3498,31 +1856,16 @@ function runGate(args) {
       let outcomeReason;
       let contractEvidence;
       let nativeProof;
-      let identity;
-      let evidenceReuse;
       const installationEvidence = entry.installationEvidence;
 
       if (!selected) {
         outcomeReason = 'surface was outside the selected requirements scope; no adapter was invoked';
       } else if (resolved.evidenceKind === 'native' && !check.authorization.authorized) {
-        const observation = resolved.route === 'named-role'
-          ? codex && codex.targetedRequirementEvidence && codex.targetedRequirementEvidence[resolved.checkKey]
-          : loaderEvidence.get(resolved.checkKey);
-        if (observation && observation.evidenceReuse && observation.evidenceReuse.decision === 'REUSED') {
-          status = observation.status;
-          observedStatus = observation.observedStatus;
-          outcomeReason = observation.outcomeReason;
-          identity = observation.identity;
-          evidenceReuse = observation.evidenceReuse;
-          nativeProof = observation.nativeProof;
-        } else {
-          observedStatus = observation && observation.observedStatus;
-          outcomeReason = observation && observation.outcomeReason
-            ? observation.outcomeReason
-            : 'native execution is not authorized';
-          identity = observation && observation.identity;
-          evidenceReuse = observation && observation.evidenceReuse;
-        }
+        const observation = loaderEvidence.get(resolved.checkKey);
+        observedStatus = observation && observation.observedStatus;
+        outcomeReason = observation && observation.outcomeReason
+          ? observation.outcomeReason
+          : 'native execution is not authorized';
       } else if (resolved.route === 'installation-contract'
         || (resolved.route === 'package-loader' && resolved.evidenceKind === 'contract')) {
         if (installationEvidence && installationEvidence.status) {
@@ -3540,25 +1883,6 @@ function runGate(args) {
         } else {
           observedStatus = entry.status;
           outcomeReason = 'installation contract evidence was not produced';
-        }
-      } else if (resolved.route === 'named-role') {
-        const observation = codex && codex.targetedRequirementEvidence
-          ? codex.targetedRequirementEvidence[resolved.checkKey]
-          : null;
-        if (observation) {
-          status = observation.status;
-          observedStatus = observation.observedStatus;
-          outcomeReason = observation.outcomeReason;
-          contractEvidence = observation.contractEvidence;
-          nativeProof = check.authorization.authorized
-            || (observation.evidenceReuse && observation.evidenceReuse.decision === 'REUSED')
-            ? observation.nativeProof
-            : undefined;
-          identity = observation.identity;
-          evidenceReuse = observation.evidenceReuse;
-        } else {
-          observedStatus = codex ? codex.status : entry.status;
-          outcomeReason = 'the selected Codex role check did not produce capability evidence';
         }
       } else if (resolved.route === 'package-loader' && resolved.evidenceKind === 'native') {
         const observation = loaderEvidence.get(resolved.checkKey);
@@ -3588,8 +1912,6 @@ function runGate(args) {
         authorized: check.authorization.authorized,
         checkKey: resolved.checkKey,
         status,
-        ...(identity ? { identity } : {}),
-        ...(evidenceReuse ? { evidenceReuse } : {}),
         ...(requirementAdapter(resolved) ? { adapter: requirementAdapter(resolved) } : {}),
         ...(observedStatus ? { observedStatus } : {}),
         ...(outcomeReason ? { outcomeReason: outcomeReason.slice(0, 512) } : {}),
@@ -3602,21 +1924,15 @@ function runGate(args) {
   });
 
   const commands = [
-    ...(codex ? codex.commands : []),
     ...(claude ? claude.commands : []),
     ...(native ? native.commands : []),
-    ...(cursorSync ? cursorSync.commands : []),
     ...(projectedCodex ? projectedCodex.commands : []),
     ...(projectedCursor ? projectedCursor.commands : []),
     ...(agy ? agy.commands : []),
   ];
   const failureReasons = [
-    ...(codex ? codex.reasons.map((r) => `codex-sync: ${r}`) : []),
     ...(claude ? claude.reasons.map((r) => `claude-reinstall: ${r}`) : []),
     ...(native ? native.reasons.map((r) => `native-codex-marketplace: ${r}`) : []),
-    ...(cursorSync && ['FAIL', 'BLOCKED'].includes(cursorSync.status)
-      ? [`cursor-sync: ${cursorSync.reasons && cursorSync.reasons[0] ? cursorSync.reasons[0] : cursorSync.status.toLowerCase()}`]
-      : []),
     ...(projectedCodex && ['FAIL', 'BLOCKED'].includes(projectedCodex.status)
       ? [`agent-plugin-consumer: ${projectedCodex.reason || projectedCodex.status.toLowerCase()}`]
       : []),
@@ -3714,11 +2030,9 @@ function runGate(args) {
       : [
       `claude-official-strict: ${claude.officialValidation ? claude.officialValidation.verdict : 'NOT RUN'}${claude.officialValidation && claude.officialValidation.reason ? ` (${claude.officialValidation.reason})` : ''}`,
       `native-codex-marketplace: ${native.verdict} (experimental support tier; consumer proof does not itself graduate the support tier)`,
-      `cursor-sync: ${cursorSync.status}${cursorSync.reasons && cursorSync.reasons.length > 0 ? ` (${cursorSync.reasons[0]})` : ''}`,
       `agent-plugin-consumer: ${projectedCodex.status}${projectedCodex.reason ? ` (${projectedCodex.reason})` : ''}`,
       `cursor-plugin-consumer: ${projectedCursor.status}${projectedCursor.reason ? ` (${projectedCursor.reason})` : ''}`,
       `agy-plugin-consumer: ${agy.status}${agy.reason ? ` (${agy.reason})` : ''}`,
-      ...(codex.surfaceVerdict ? [`codex-surface: ${codex.surfaceVerdict}`] : []),
       ...(Array.isArray(claude.warnings) && claude.warnings.length > 0
         ? [`claude-registry-teardown: WARN (${claude.warnings.join('; ')})`]
         : (claude.commands || []).some((c) => /plugin uninstall/.test(c.cmd))
@@ -3726,14 +2040,11 @@ function runGate(args) {
           : []),
     ],
     failureReasons,
-    ...(codex && codex.surfaces ? { codexSurfaces: { ...codex.surfaces, duplicates: codex.duplicateEvidence || [] } } : {}),
     stage: 'CONSUMER',
     producer: 'consumer-gate',
     adapter: { id: 'consumer-gate', version: '1.0.0' },
     surfaceResults,
     acceptance,
-    ...(codex && codex.surfaceVerdict ? { legacySurfaceStatus: codex.surfaceVerdict } : {}),
-    ...(codex && codex.surfaceVerdict === 'WARN' ? { warnings: ['Codex duplicate-surface matrix returned WARN; compatibility status is not a canonical evidence verdict'] } : {}),
   };
 
   return requirements ? normalizeConsumerEvidence(stage) : stage;
@@ -3750,12 +2061,9 @@ if (require.main === module) {
 module.exports = {
   discoverCodexSurface,
   discoverCodexSurfaces,
-  evaluateCodexSurfaceMatrix,
   fingerprintDir,
   fingerprintPath,
   fingerprintProjectSkill,
   redactEvidence,
-  runCodexNamedRoleProbe,
-  validateCodexAgentMaterialization,
   runGate,
 };

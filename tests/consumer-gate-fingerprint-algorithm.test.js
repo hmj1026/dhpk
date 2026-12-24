@@ -2,15 +2,14 @@
 
 // The consumer gate verifies a receipt only by tree-merkle-v1 (OpenSpec
 // remove-legacy-tree-fingerprints, consumer-post-install-validation delta).
-// Receipts here are written by the real installer in a temp project; the frozen
-// previous-installer receipt serves as the marker-less fixture.
+// Receipts here are built by hand with an independent tree-merkle-v1 oracle; the
+// frozen previous-installer receipt serves as the marker-less fixture.
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { test, run, assert } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
-const os = require('node:os');
 const path = require('node:path');
-const fixtures = require('./_lib/install-codex-skills-fixtures');
 const {
   discoverCodexSurfaces,
   fingerprintDir,
@@ -18,22 +17,26 @@ const {
   fingerprintProjectSkill,
 } = require('../scripts/release/consumer-gate');
 
-const { ROOT, runInstaller, projectRoot } = fixtures;
 const FIXTURE = path.join(__dirname, 'fixtures', 'tree-fingerprint', 'installer');
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const writeJson = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 const tempDir = (label) => fs.realpathSync(makeTempDir(`dhpk-gatealg-${label}-`));
+const leafDigest = (file) => crypto.createHash('sha256').update('file\0').update(fs.readFileSync(file)).digest('hex');
+
+// `tree-merkle-v1` of a directory without links or empty directories, written
+// independently of the library function.
+function treeDigest(directory) {
+  const digest = crypto.createHash('sha256').update('directory\0');
+  for (const name of fs.readdirSync(directory).sort()) {
+    const child = path.join(directory, name);
+    const value = fs.statSync(child).isDirectory() ? treeDigest(child) : leafDigest(child);
+    digest.update(name).update('\0').update(value).update('\0');
+  }
+  return digest.digest('hex');
+}
 
 function minimalPlugin() {
   const plugin = tempDir('plugin');
-  fs.cpSync(path.join(FIXTURE, 'destination'), path.join(plugin, 'codex'), { recursive: true });
-  fs.mkdirSync(path.join(plugin, '.claude-plugin'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), path.join(plugin, '.claude-plugin', 'plugin.json'));
-  fs.mkdirSync(path.join(plugin, 'scripts', 'lib'), { recursive: true });
-  fs.copyFileSync(
-    path.join(ROOT, 'scripts', 'lib', 'portable-skill-metadata.js'),
-    path.join(plugin, 'scripts', 'lib', 'portable-skill-metadata.js'),
-  );
   fs.mkdirSync(path.join(plugin, 'manifests'), { recursive: true });
   writeJson(path.join(plugin, 'manifests', 'distribution-inventory.json'), {
     skills: [{
@@ -45,12 +48,28 @@ function minimalPlugin() {
   return plugin;
 }
 
+function projectRoot() {
+  const project = tempDir('project');
+  fs.mkdirSync(path.join(project, '.git'));
+  return project;
+}
+
 function installedProject() {
   const project = projectRoot();
-  const plugin = minimalPlugin();
-  const result = runInstaller(project, ['--copy', '--force'], plugin);
-  assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  return { project, plugin, receiptPath: path.join(project, '.codex', '.dhpk-installed.json') };
+  const codex = path.join(project, '.codex');
+  fs.cpSync(path.join(FIXTURE, 'destination'), codex, { recursive: true });
+  const receiptPath = path.join(codex, '.dhpk-installed.json');
+  writeJson(receiptPath, {
+    schema_version: 3,
+    plugin_version: '0.0.0',
+    fingerprint_algorithm: 'tree-merkle-v1',
+    managed_entries: {
+      skills: { 'sample-skill': { destination_fingerprint: treeDigest(path.join(codex, 'skills', 'sample-skill')) } },
+      agents: {},
+      supporting_assets: {},
+    },
+  });
+  return { project, plugin: minimalPlugin(), receiptPath };
 }
 
 // A project a pre-0.69 installer left behind: no fingerprint_algorithm.
@@ -74,7 +93,6 @@ const editSkill = (project) => fs.appendFileSync(path.join(project, '.codex', 's
 
 test('a receipt naming tree-merkle-v1 verifies every unchanged entry', () => {
   const installed = installedProject();
-  assert.strictEqual(readJson(installed.receiptPath).fingerprint_algorithm, 'tree-merkle-v1');
   const entries = projectEntries(installed);
   assert.ok(skillOf(entries), 'the nested skill directory is discovered');
   for (const entry of entries) {
@@ -163,16 +181,14 @@ test('a project without any receipt is not a fingerprint failure', () => {
   for (const entry of entries) assert.strictEqual(entry.fingerprintError, undefined);
 });
 
-test('an installer-written symlink-mode receipt verifies through the role and resource contract', () => {
-  const project = projectRoot();
-  const result = runInstaller(project, ['--force']);
-  assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  const receipt = readJson(path.join(project, '.codex', '.dhpk-installed.json'));
-  assert.strictEqual(receipt.fingerprint_algorithm, 'tree-merkle-v1');
-  const [name, entry] = Object.entries(receipt.managed_entries.supporting_assets).find(([, value]) => value.mode === 'symlink');
-  const gateValue = fingerprintPath(path.join(project, '.codex', ...name.split('/')), { allowedRoots: [project, ROOT], algorithm: 'tree-merkle-v1' });
-  assert.strictEqual(entry.destination_fingerprint, gateValue);
-  assert.strictEqual(entry.destination_fingerprint, entry.source_fingerprint);
+test('fingerprintPath follows a symlinked file inside the approved roots', () => {
+  const dir = tempDir('link');
+  const source = path.join(dir, 'source.md');
+  const link = path.join(dir, 'link.md');
+  fs.writeFileSync(source, 'resource\n');
+  fs.symlinkSync(source, link);
+  const value = fingerprintPath(link, { allowedRoots: [dir], algorithm: 'tree-merkle-v1' });
+  assert.strictEqual(value, leafDigest(source));
 });
 
 test('fingerprintPath defaults to the tree recipe and agrees with fingerprintDir and fingerprintProjectSkill', () => {

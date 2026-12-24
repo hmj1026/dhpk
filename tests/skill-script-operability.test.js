@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // Operability smoke for packaged Skill scripts (REQ-1). Discovers
 // skills/*/scripts entries and classifies each as a CLI smoke target or a
@@ -25,7 +24,6 @@ const {
 const ROOT = path.join(__dirname, '..');
 const SKILLS_ROOT = path.join(ROOT, 'skills');
 const FIXTURES = registerRemainingFixtures();
-const MARKETPLACE_GENERATOR = require('../scripts/ci/gen-claude-marketplace-package');
 
 const EXPECTED_REMAINING_ENTRIES = Object.freeze({
   'remaining-dhpk-setup-plan': ['dhpk-setup', 'scripts/codex-agents.js'],
@@ -193,7 +191,6 @@ const CLASSIFICATION = Object.freeze({
   'flow-drive/scripts/plan-tickets.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'git-smart-commit/scripts/collect-changes.js': { kind: 'cli', remainingEntry: true },
   'harness-setup/scripts/install-assets.sh': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
-  'harness-setup/scripts/install-codex-project.sh': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'harness-setup/scripts/lib/install-assets-writer.sh': { kind: 'module', reason: 'library under scripts/lib/' },
   'js-static-checks/scripts/status.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
   'openspec-artifact-guard/scripts/check-openspec-artifacts.js': { kind: 'cli', args: ['--help'], expectedStatus: 0 },
@@ -285,35 +282,6 @@ for (const [key, row] of Object.entries(CLASSIFICATION)) {
     const skill = key.slice(0, slash);
     const entry = key.slice(slash + 1);
     const source = path.join(SKILLS_ROOT, skill);
-    if (key === 'harness-setup/scripts/install-codex-project.sh') {
-      const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk packaged harness operability '));
-      try {
-        const packageRoot = path.join(sandbox, 'package');
-        const projectRoot = path.join(sandbox, 'consumer project');
-        fs.mkdirSync(projectRoot);
-        MARKETPLACE_GENERATOR.materialize({ root: ROOT, out: packageRoot });
-        const packagedSkill = path.join(packageRoot, 'skills', 'harness-setup');
-        const helper = path.join(packagedSkill, 'scripts', 'lib', 'install-codex-skills.sh');
-        const helperStat = fs.lstatSync(helper);
-        assert.ok(helperStat.isFile() && !helperStat.isSymbolicLink(), 'packaged helper must be a physical file');
-        assert.ok((helperStat.mode & 0o111) !== 0, 'packaged helper must be executable');
-        const entryStat = fs.lstatSync(path.join(packagedSkill, 'scripts', 'lib', 'install-adapters', 'codex-cli.js'));
-        assert.ok(entryStat.isFile() && !entryStat.isSymbolicLink(), 'packaged JS installer entry must be a physical file');
-        assert.strictEqual(fs.existsSync(path.join(packagedSkill, 'scripts', 'lib', 'dhpk-installer.cjs')), false, 'no generated installer bundle may ship');
-        const result = spawnSync('bash', [path.join(packagedSkill, entry), ...(row.args || ['--help'])], {
-          cwd: projectRoot,
-          encoding: 'utf8',
-          timeout: 10000,
-        });
-        const output = `${result.stdout || ''}${result.stderr || ''}`;
-        assert.strictEqual(result.status, row.expectedStatus, `${key} output:\n${output}`);
-        assert.ok(output.trim().length > 0, `${key} must print non-empty stdout or stderr`);
-        assert.ok(!output.includes(ROOT), `${key} must not leak the ambient checkout path`);
-      } finally {
-        fs.rmSync(sandbox, { recursive: true, force: true });
-      }
-      return;
-    }
     const evidence = withIsolatedSkill({ source }, (context) => {
       const result = context.run(entry, row.args || ['--help']);
       const output = `${result.stdout || ''}${result.stderr || ''}`;
@@ -328,60 +296,6 @@ for (const [key, row] of Object.entries(CLASSIFICATION)) {
     assert.strictEqual(evidence.hostStatus, 'NOT_RUN');
   });
 }
-
-// The packaged Skill carries the Codex project installer as shell options plus
-// one generated JS bundle. It needs node and nothing else a shell does not
-// bring: no python3, no scripts/lib/ beside it, no checkout.
-test('packaged harness-setup installs a Codex project with only bash, dirname, sed, find and node on PATH', () => {
-  const { fakePlugin } = require('./_lib/shared-projection-plugin');
-  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk packaged harness no-python '));
-  const artifact = fakePlugin();
-  try {
-    const packageRoot = path.join(sandbox, 'package');
-    const projectRoot = path.join(sandbox, 'consumer project');
-    const bin = path.join(sandbox, 'bin');
-    fs.mkdirSync(projectRoot);
-    fs.mkdirSync(path.join(projectRoot, '.git'));
-    fs.mkdirSync(bin);
-    MARKETPLACE_GENERATOR.materialize({ root: ROOT, out: packageRoot });
-    const adapter = path.join(packageRoot, 'skills', 'harness-setup', 'scripts', 'install-codex-project.sh');
-    for (const tool of ['bash', 'dirname', 'sed', 'find', 'node']) {
-      const found = tool === 'node' ? process.execPath : spawnSync('/bin/sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim();
-      assert.ok(found, `${tool} must exist on the test host`);
-      fs.symlinkSync(found, path.join(bin, tool));
-    }
-    // The packaged copy runs the unchanged installer (ADR-0045).
-    const env = { PATH: bin, HOME: sandbox, NODE_OPTIONS: require('./_lib/ungated-preload').ungatedEnv({}).NODE_OPTIONS };
-    const options = { cwd: projectRoot, env, encoding: 'utf8', timeout: 60000 };
-
-    // A live lock held by another installer is refused by the project lock of the JS installer.
-    fs.mkdirSync(path.join(projectRoot, '.agents'));
-    const lock = path.join(projectRoot, '.agents', '.dhpk-install.lock');
-    fs.writeFileSync(lock, `${JSON.stringify({ pid: process.pid, host: 'cursor', start: '2026-11-10T00:00:00.000Z' })}\n`);
-    const held = spawnSync('bash', [adapter, '--source-artifact', artifact, '--copy'], {
-      ...options,
-      env: { ...env, DHPK_INSTALL_LOCK_WAIT_SECONDS: '0' },
-    });
-    assert.notStrictEqual(held.status, 0, held.stdout);
-    assert.match(held.stderr, /already reconciling this project: \.agents\/\.dhpk-install\.lock \(held by the cursor installer/);
-    assert.strictEqual(fs.existsSync(path.join(projectRoot, '.codex')), false, 'a refused run must not write');
-    fs.rmSync(lock);
-
-    const installed = spawnSync('bash', [adapter, '--source-artifact', artifact, '--copy'], options);
-    assert.strictEqual(installed.status, 0, `${installed.stdout}\n${installed.stderr}`);
-    assert.strictEqual(JSON.parse(installed.stdout.trim().split('\n').pop()).status, 'PASS');
-    assert.ok(fs.existsSync(path.join(projectRoot, '.codex', '.dhpk-installed.json')));
-    assert.ok(fs.existsSync(path.join(projectRoot, '.agents', '.dhpk-installed.json')), 'the Shared Project Projection is published');
-    // Projection Journal semantics: committed, so neither the journal nor the lock remain, and no Python Host journal was ever written.
-    assert.strictEqual(fs.existsSync(path.join(projectRoot, '.agents', '.dhpk-projection-journal.json')), false);
-    assert.strictEqual(fs.existsSync(lock), false);
-    assert.deepStrictEqual(fs.readdirSync(path.join(projectRoot, '.codex')).filter((name) => name.startsWith('.dhpk-transaction-')), []);
-    assert.ok(!`${installed.stdout}${installed.stderr}`.includes(ROOT), 'must not leak the ambient checkout path');
-  } finally {
-    fs.rmSync(sandbox, { recursive: true, force: true });
-    fs.rmSync(artifact, { recursive: true, force: true });
-  }
-});
 
 for (const fixture of Object.values(require('./_lib/skill-local-tool-fixtures').registerLocalToolFixtures())) {
   if (fixture.skill !== 'openspec-artifact-guard') continue;

@@ -24,8 +24,8 @@ function identity(overrides = {}) {
     targetCommit: TARGET,
     targetTree: TARGET_TREE,
     worktree: 'CLEAN',
-    selectedSurfaces: ['claude-core', 'codex-sync', 'codex-native', 'cursor-sync', 'cursor-plugin', 'agent-plugin', 'agy-plugin'],
-    requiredRuntimeSurfaces: ['claude-core', 'codex-sync', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'],
+    selectedSurfaces: ['claude-core', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'],
+    requiredRuntimeSurfaces: ['claude-core', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'],
     ...overrides,
   };
 }

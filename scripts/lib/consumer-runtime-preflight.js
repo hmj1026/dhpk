@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { runHostCliProbe } = require('./host-cli-probe');
+const { REQUIRED_SURFACES, REQUIRED_RUNTIME_SURFACES } = require('./harness-surfaces');
 const { redactSensitiveText } = require('./redaction');
 
 const COMMIT = /^[a-f0-9]{40}$/i;
@@ -27,23 +28,6 @@ const AGY_SESSION_ALLOWLIST = Object.freeze([
 ]);
 const SESSION_ALLOWLIST = new Set([...CURSOR_SESSION_ALLOWLIST, ...AGY_SESSION_ALLOWLIST]);
 
-const REQUIRED_SURFACES = Object.freeze([
-  'claude-core',
-  'codex-sync',
-  'codex-native',
-  'cursor-sync',
-  'cursor-plugin',
-  'agent-plugin',
-  'agy-plugin',
-]);
-const REQUIRED_RUNTIME_SURFACES = Object.freeze([
-  'claude-core',
-  'codex-sync',
-  'codex-native',
-  'cursor-plugin',
-  'agent-plugin',
-  'agy-plugin',
-]);
 const RUNNER_CAPABILITY_NAMES = new Set([
   'node',
   'git',
@@ -230,7 +214,6 @@ function normalizePreflightIdentity(input = {}) {
     const selectedSet = new Set(identity.selectedSurfaces);
     const foreign = identity.requiredRuntimeSurfaces.filter((surface) => !selectedSet.has(surface));
     if (foreign.length > 0) errors.push(`requiredRuntimeSurfaces is not a selected subset: ${foreign.join(', ')}`);
-    if (identity.requiredRuntimeSurfaces.includes('cursor-sync')) errors.push('requiredRuntimeSurfaces must not include cursor-sync');
   }
 
   const sessionFiles = normalizeSessionFiles(firstDefined(source, 'sessionFiles', 'session_files'));
