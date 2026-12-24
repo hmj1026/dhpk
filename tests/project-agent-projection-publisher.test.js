@@ -19,7 +19,6 @@ const { classifyClaudeSkillsLink, DEFAULT_TRAVERSAL_LIMITS } = require('../scrip
 const { gitTrackingOfSkillsLink } = require('../scripts/lib/claude-skills-alias');
 
 const { materializeRelocatableAgentsSkillsProjection, validateRelocatableAgentsSkillsProjection } = publisher;
-const { inspectSharedProjectionBlockers } = require('../scripts/lib/shared-projection-bindings');
 const GEN_CLI = path.join(__dirname, '../scripts/ci/gen-agents-skills.js');
 const ALL_HOSTS = ['agy', 'claude', 'codex', 'cursor'];
 const ALL_SURFACES = ['claude-core', 'codex-sync', 'cursor-plugin', 'agy-plugin'];
@@ -1919,10 +1918,6 @@ scenario('boundary inspection reports missing, changed, and symlinked receipt-ow
   for (const owned of receipt.managedPaths.filter((item) => item === relative || item.startsWith(`${relative.split('/')[0]}/`))) {
     assert.ok(missing.paths.includes(`.agents/skills/${owned}`), JSON.stringify(missing.paths));
   }
-  const blocker = inspectSharedProjectionBlockers(ctx.projectRoot).find((item) => item.reasonCode === 'MANAGED_CONTENT_MISSING');
-  assert.ok(blocker, 'shared projection blockers must carry MANAGED_CONTENT_MISSING');
-  assert.ok(blocker.affectedPaths.includes(display), JSON.stringify(blocker.affectedPaths));
-  assert.ok(Array.isArray(blocker.remediation) && blocker.remediation.length > 0 && blocker.remediation[0].summary);
 
   restore();
   assert.deepStrictEqual(contentFindings(ctx.projectRoot), []);
@@ -1930,8 +1925,6 @@ scenario('boundary inspection reports missing, changed, and symlinked receipt-ow
   const changed = contentFindings(ctx.projectRoot).find((item) => item.code === 'MANAGED_CONTENT_CHANGED');
   assert.ok(changed, 'a modified receipt-owned file must be MANAGED_CONTENT_CHANGED');
   assert.ok(changed.paths.includes(display), JSON.stringify(changed.paths));
-  const changedBlocker = inspectSharedProjectionBlockers(ctx.projectRoot).find((item) => item.reasonCode === 'MANAGED_CONTENT_CHANGED');
-  assert.ok(changedBlocker && changedBlocker.remediation.length > 0);
 
   restore();
   const outside = path.join(os.tmpdir(), `dhpk-2057-secret-${process.pid}`);

@@ -47,9 +47,7 @@ if (require.main === module) {
 
 const LINUX_ONLY_INSTALLER_FILES = Object.freeze([
   'tests/install-assets.test.js',
-  'tests/install-codex-native-duplicate-remediation.test.js',
   'tests/install-history.test.js',
-  'tests/install-plan-json-boundaries.test.js',
   'tests/install-prompts.test.js',
   'tests/install-ripgrep.test.js',
 ]);
