@@ -189,7 +189,7 @@ const PROJECTION_CONTRACT_SCHEMA = 'dhpk.distribution-projection-contract.v1';
 const INSTALLATION_CONTRACT_SCHEMA = 'dhpk.installation-lifecycle.v1';
 const INSTALLATION_OPERATIONS = ['plan', 'install', 'verify', 'update', 'uninstall', 'status'];
 const INSTALLATION_OPERATION_STATES = ['READ_ONLY', 'ADAPTER', 'BLOCKED'];
-const INSTALLATION_SURFACES = ['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin'];
+const INSTALLATION_SURFACES = ['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin'];
 const PROJECTION_SYMLINK_POLICIES = ['forbid', 'contained-relative', 'declared-source-relative'];
 const PROJECTION_STAGES = ['structural', 'package', 'consumer-runtime'];
 const MIGRATED_SELECTION_SURFACES = ['agent-plugin', 'cursor-plugin', 'codex-native', 'agy-plugin'];
@@ -1785,8 +1785,6 @@ function validateRequiredRuntimeSurfaceList(requiredRuntimeSurfaces, requiredSur
   for (const surface of requiredRuntimeSurfaces) {
     if (typeof surface !== 'string' || !REQUIRED_SURFACES.includes(surface)) {
       errors.push(`${label} contains unknown surface '${surface}'`);
-    } else if (surface === 'cursor-sync') {
-      errors.push(`${label} must not include cursor-sync`);
     } else if (!allowed.has(surface)) {
       errors.push(`${label} contains surface '${surface}' outside required_surfaces`);
     } else if (seen.has(surface)) {

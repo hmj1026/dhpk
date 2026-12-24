@@ -43,8 +43,8 @@ const {
 } = require('../scripts/lib/internal-runtime-skills');
 
 const MANIFEST_PATH = path.join(ROOT, 'manifests', 'distribution-inventory.json');
-const REQUIRED = ['claude-core', 'codex-sync', 'codex-native', 'cursor-sync', 'cursor-plugin', 'agent-plugin', 'agy-plugin'];
-const REQUIRED_RUNTIME = ['claude-core', 'codex-sync', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'];
+const REQUIRED = ['claude-core', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'];
+const REQUIRED_RUNTIME = ['claude-core', 'codex-native', 'cursor-plugin', 'agent-plugin', 'agy-plugin'];
 const SKILL_PATHS = ['skills/tdd-workflow', 'modules/vue-2/skills/vue-2-notes'];
 const V2 = 'dhpk.distribution-inventory.v2';
 const CAPABILITY_MATRIX_SCHEMA = 'dhpk.platform-capability-matrix.v1';
@@ -738,7 +738,15 @@ function projectionContract() {
   };
 }
 
-test('checked-in inventory owns the seven canonical required surfaces and projection contracts', () => {
+test('checked-in installation contract has no project sync surface and names no retired installer', () => {
+  const { surfaces } = checkedInInventory().installation_contract;
+  assert.strictEqual(surfaces['codex-sync'], undefined);
+  assert.strictEqual(surfaces.cursor.adapter, 'scripts/build/build.js');
+  assert.ok(!Object.values(surfaces.cursor.operations).includes('ADAPTER'), JSON.stringify(surfaces.cursor.operations));
+  assert.strictEqual(surfaces['agy-plugin'].adapter, 'scripts/lib/agy-plugin-install.js');
+});
+
+test('checked-in inventory owns the five canonical required surfaces and projection contracts', () => {
   assert.deepStrictEqual(REQUIRED_SURFACES, REQUIRED);
   const inventory = readJson(MANIFEST_PATH);
   assert.deepStrictEqual(inventory.surfaces.slice(-4), ['agent-plugin', 'cursor-plugin', 'cursor-sync', 'agy-plugin']);
@@ -857,7 +865,7 @@ test('required runtime surfaces are an ordered subset and exclude cursor-sync', 
     undefined,
     [...REQUIRED_RUNTIME.slice(0, -1), 'agy-plugin', 'agy-plugin'],
     ['cursor-sync', ...REQUIRED_RUNTIME.slice(1)],
-    ['agent-plugin', 'codex-native', 'codex-sync', 'claude-core', 'cursor-plugin', 'agy-plugin'],
+    ['agent-plugin', 'codex-native', 'claude-core', 'cursor-plugin', 'agy-plugin'],
     [...REQUIRED_RUNTIME.slice(0, -1)],
   ]) {
     const result = validatePlatformCapabilityMatrix(matrix({ required_runtime_surfaces }), { requireRequiredSurfaces: true });
