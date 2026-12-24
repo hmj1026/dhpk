@@ -2873,7 +2873,7 @@
       "sourcePath": "scripts/lib/retired-install-routes.js",
       "destination": "skills/harness-setup/scripts/lib/retired-install-routes.js",
       "kind": "packaging-resource",
-      "sha256": "f7a42f6e518f959fd824da8af710fa32d17fdc9c3cca8ef3efce59febe5b1541"
+      "sha256": "f54dd65bd06bfb2809cc9eb6be23d437ea349373759aaeee4b5a6658bbbe4c0c"
     },
     {
       "skillId": "harness-setup",
