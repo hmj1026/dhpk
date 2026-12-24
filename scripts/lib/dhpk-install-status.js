@@ -29,6 +29,7 @@ const {
 const { REASON_CODE, RETIRED_PACKAGES, retiredRoute, leftoverReceiptRemediation } = require('./retired-install-routes');
 const { readSharedProjection, sharedProjectionDiagnostics } = require('./shared-projection-status');
 const { inspectClaudeSkillsAliasTracking } = require('./claude-skills-alias');
+const { findMissingRoleFiles } = require('./codex-config-roles');
 const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
   resolveAgyInstallCandidates,
@@ -1309,6 +1310,27 @@ function codexConfigMayNameDhpk(configPath) {
   }
 }
 
+const MAX_LISTED_ROLES = 20;
+
+function codexRoleFileDiagnostics(projectRoot, codexHome) {
+  const configPath = path.join(projectRoot, '.codex', 'config.toml');
+  // Status run from the home directory: this is the user-level config.
+  if (configPath === path.join(codexHome, 'config.toml')) return [];
+  const missing = findMissingRoleFiles(configPath, { maxBytes: MAX_READ_BYTES });
+  if (missing.length === 0) return [];
+  const roles = missing.slice(0, MAX_LISTED_ROLES)
+    .map(({ name, rolePath }) => `${safeReceiptText(name)} (${safeReceiptText(rolePath, { limit: 300 })})`);
+  const more = missing.length > roles.length ? ` and ${missing.length - roles.length} more` : '';
+  return [{
+    surface: 'codex-native',
+    scope: 'project',
+    code: 'CODEX_ROLE_FILE_MISSING',
+    severity: 'drift',
+    message: `Codex roles whose config_file does not exist: ${roles.join(', ')}${more}`,
+    affectedPaths: [configPath],
+  }];
+}
+
 function inspectCodexNativeSurface({
   projectRoot,
   home,
@@ -1442,6 +1464,7 @@ function inspectCodexNativeSurface({
   }
 
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'codex-native'));
+  diagnostics.push(...codexRoleFileDiagnostics(projectRoot, codexHome));
   if (effectivePaths.some((entry) => entry.exists && entry.legacyReason === RETIRED_CODEX_PACKAGE_REASON)) {
     remediation.push(...planBoundary.manualRemediation(
       'Reinstall dhpk from dist/plugin by running `codex plugin add dhpk@dhpk` from the repository marketplace.',

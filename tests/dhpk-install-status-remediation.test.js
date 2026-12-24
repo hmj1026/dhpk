@@ -577,4 +577,13 @@ test('the projection removal command quotes a project path with a space', () => 
   assert.ok(command.endsWith("gen-agents-skills.js --project-root '/tmp/dhpk project' --uninstall"), command);
 });
 
+test('CODEX_ROLE_FILE_MISSING names the config file, both ways out and a new session', () => {
+  const { remediation } = completed('codex-native', [diag('CODEX_ROLE_FILE_MISSING', 'codex-native')]);
+  const text = remediation.map((entry) => entry.summary).join('\n');
+  assert.ok(text.includes(`${PROJECT}/affected`), text);
+  assert.match(text, /remove each named `\[agents\.<name>\]` table, or restore its role file/);
+  assert.match(text, /start a new Codex session/);
+  assert.match(text, /dhpk never edits config\.toml/);
+});
+
 run('dhpk-install-status-remediation');

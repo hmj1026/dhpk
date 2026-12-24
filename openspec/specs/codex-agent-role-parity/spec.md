@@ -47,7 +47,9 @@ reported as named-role runtime proof.
 - **THEN** Codex auto-discovers each role by the `name` in its role file and
   offers it as an `agent_type` value
 - **AND** an optional later `[agents.<name>]` declaration for the same role is de-duplicated
-  by Codex (the declared file is skipped from auto-discovery), not double-loaded
+  by Codex (the declared file is skipped from auto-discovery), not double-loaded, only when
+  its `config_file` names that role file; without one, Codex 0.180.0 reports a duplicate
+  role name and ignores the file
 
 #### Scenario: Untrusted project does not register roles
 
