@@ -334,5 +334,4 @@ module.exports = {
   WARNING_ONLY_CODES,
   completeSurfaceRemediation,
   docRef,
-  surfaceUpdateOrDoc,
 };

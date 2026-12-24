@@ -156,5 +156,5 @@ function staleCopyBlocker(outcome, report) {
 }
 
 module.exports = {
-  runHostCommand, commandFailureReason, missingClaudeCli, updateClaudeSurface, staleCopyBlocker,
+  runHostCommand, missingClaudeCli, updateClaudeSurface, staleCopyBlocker,
 };

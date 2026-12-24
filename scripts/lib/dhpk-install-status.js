@@ -26,7 +26,7 @@ const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const {
   AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
 } = require('./dhpk-install-status-remediation');
-const { retiredRoute, retirementRemediation } = require('./retired-install-routes');
+const { RETIRED_PACKAGES, retiredRoute, retirementRemediation } = require('./retired-install-routes');
 const {
   addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
 } = require('./install-adapters/project-sync');
@@ -1668,7 +1668,8 @@ function inspectAgentPluginSurface({ home, root, sourceVersion, sourceCommitSha 
   diagnostics.push(...collectLinkDiagnostics(effectivePaths, 'agent-plugin'));
 
   const retiredDirectories = presentDirectories([
-    localAgentDir, path.join(home, '.cursor', 'plugins', 'local', 'dhpk-cursor'), homeAgentsPluginDir,
+    ...Object.keys(RETIRED_PACKAGES).map((name) => path.join(home, '.cursor', 'plugins', 'local', name)),
+    homeAgentsPluginDir,
   ]);
   const installed = retiredDirectories.length > 0;
   const localVersion = localManifest.valid && localManifest.data && localManifest.data.version;
@@ -1825,7 +1826,7 @@ function agyInstalledVersion(selected) {
 
 function surfaceState(diagnostics, installed) {
   if (diagnostics.some((d) => d.severity === 'blocked')) return 'BLOCKED';
-  if (diagnostics.some((d) => d.code === 'RETIRED_ROUTE' && d.surface === 'agy-plugin')) return 'STALE';
+  if (diagnostics.some((d) => d.code === 'RETIRED_ROUTE')) return 'STALE';
   if (diagnostics.some((d) => d.severity === 'drift')) return 'DRIFT';
   return installed ? 'CURRENT' : 'ABSENT';
 }
