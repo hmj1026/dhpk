@@ -8,7 +8,7 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const REPO_ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(REPO_ROOT, 'scripts', 'maintainer', 'check-agent-brief.js');
-const { checkBrief, checkEffectiveBrief } = require(SCRIPT);
+const { checkBrief, checkEffectiveBrief, keyInterfacePaths } = require(SCRIPT);
 
 // Fixtures use "~" for a backtick so they can live in template literals.
 const fx = (text) => text.replace(/~/g, '`');
@@ -1047,6 +1047,15 @@ test('--help describes the Existing tests field', () => {
   assert.strictEqual(result.code, 0);
   assert.match(result.stdout, /Existing tests/);
   assert.match(result.stdout, /if an existing test/);
+});
+
+test('keyInterfacePaths reads the brief and its corrections, and no other field', () => {
+  const original = fx('## Agent Brief\n\n**Current behavior:**\n- ~a/no.js~\n\n**Key interfaces:**\n- ~./a/one.js~ (~verify~)\n- ~dir/~\n');
+  const corrections = [
+    { body: fx('## Agent Brief: correction\r\n\r\n**Key interfaces, added:**\r\n- ~two.md~\r\n- ~a/one.js~\r\n') },
+    { body: fx('## Agent Brief: correction\n\n- **Key interfaces:** ~b/three.js~\n\n**Key interfaces, removed:**\n- ~b/gone.js~\n') },
+  ];
+  assert.deepStrictEqual(keyInterfacePaths({ original, corrections }), ['a/one.js', 'dir/', 'two.md', 'b/three.js']);
 });
 
 run('maintainer-check-agent-brief');
