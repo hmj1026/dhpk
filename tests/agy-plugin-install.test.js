@@ -6,12 +6,9 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
+const { writeOwnedAgyInstall } = require('./_lib/agy-owned-install-fixture');
 const { materializeAgyPluginPackage, validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
-const {
-  resolveAgyInstallRoot, inspectAgyInstallTargets, observeAgyInstallCandidate, resolveAgyInstallTarget,
-  installAgyPlugin, migrateAgyPlugin, inspectAgyPlugin, sourceFileDigests, compareSourceInventory, rollbackAgyPlugin,
-} = require('../scripts/lib/agy-plugin-install');
-const { createTraversalBudget } = require('../scripts/lib/bounded-filesystem');
+const { resolveAgyInstallCandidates, observeAgyInstallCandidate, installedAgyRoots } = require('../scripts/lib/agy-plugin-install');
 const {
   DEFAULT_PATH_CONTRACT, agyPathMatchers, loadAgyPathContract, resolveAgyConsumerPath, resolveAgyInstallPaths, validateAgyPathContract,
 } = require('../scripts/lib/agy-path-contract');
@@ -37,8 +34,8 @@ const rt = (name, fn) => test(name, () => withTmp((root) => fn(root, path.join(r
 const mat = (root, inventory, outDir, extra = {}) => materializeAgyPluginPackage({
   root, inventory, outDir, version: '0.39.0', sourceVersion: extra.version || '0.39.0', sourceCommit: COMMIT, ...extra,
 });
-const install = (output, targetRoot, mode = 'install') => installAgyPlugin({ sourceRoot: output, targetRoot, mode });
-const inspect = (output, targetRoot) => inspectAgyPlugin({ sourceRoot: output, targetRoot });
+const ownedInstall = (home, relative = CANONICAL) => writeOwnedAgyInstall(path.join(home, relative), { version: SOURCE_VERSION });
+const observe = (root) => observeAgyInstallCandidate({ role: 'target', root });
 
 function fixture(root, body = '# Agent\n') {
   put(root, 'agents/sample.md', ['---', 'name: sample', 'description: Sample', 'tools: ["view_file"]', 'model: inherit', '---', '', body].join('\n'));
@@ -51,36 +48,6 @@ function fixture(root, body = '# Agent\n') {
     surface_membership: { 'agy-plugin': ['sample'] },
     agy_plugin: { agents: ['sample.md'], rules: ['rules/sample.md'] },
   };
-}
-
-function build(root, sourceName, outName, { body, version = '0.39.0', includeRule = true, extraRule } = {}) {
-  const source = path.join(root, sourceName);
-  const output = path.join(root, outName);
-  const inventory = fixture(source, body);
-  if (!includeRule) inventory.agy_plugin.rules = [];
-  if (extraRule) {
-    const relative = extraRule.path || 'rules/added.md';
-    put(source, relative, extraRule.body || '# Added\n');
-    inventory.agy_plugin.rules = [...inventory.agy_plugin.rules, relative];
-  }
-  mat(source, inventory, output, { version });
-  return { source, output };
-}
-
-const packageFixture = (root, body) => build(root, 'source', 'package', { body });
-const packageVariantFixture = (root, name, options) => build(root, `${name}-source`, `${name}-package`, options);
-
-function installedVariant(root, options = {}) {
-  const installed = packageVariantFixture(root, 'installed', options);
-  const target = path.join(root, 'owned-target');
-  install(installed.output, target);
-  return { ...installed, target };
-}
-
-function inspectVariantDrift(root, oldOptions, newOptions) {
-  const target = path.join(root, 'owned-target');
-  install(packageVariantFixture(root, 'old', oldOptions).output, target);
-  return inspect(packageVariantFixture(root, 'new', newOptions).output, target);
 }
 
 test('canonical AGY package agent selections resolve to existing source files', () => {
@@ -106,80 +73,11 @@ rt('AGY skill selection rejects module-only IDs even when their path resembles a
 });
 
 test('resolves the documented user AGY install location', () => {
-  assert.strictEqual(resolveAgyInstallRoot('/tmp/demo-home'), '/tmp/demo-home/.gemini/config/plugins/dhpk');
-});
-
-rt('classifies an absent target as canonical and a legacy target without mutating it', (root) => {
-  const first = packageFixture(root, '# First\n');
-  const absent = inspectAgyInstallTargets({ sourceRoot: first.output, homeDirectory: root });
-  assert.strictEqual(absent.status, 'PASS');
-  assert.strictEqual(absent.target_role, 'canonical');
-  assert.strictEqual(absent.state, 'READY');
-
-  const legacy = path.join(root, LEGACY);
-  install(first.output, legacy);
-  const before = read(legacy, 'provenance.json');
-  const report = inspectAgyInstallTargets({ sourceRoot: first.output, homeDirectory: root });
-  assert.strictEqual(report.status, 'PASS');
-  assert.strictEqual(report.classification, 'LEGACY_OWNED');
-  assert.strictEqual(report.state, 'LEGACY');
-  assert.match(report.next_action, /migrate/);
-  assert.strictEqual(read(legacy, 'provenance.json'), before);
-  assert.throws(() => resolveAgyInstallTarget({ homeDirectory: root }), /legacy installation/);
-});
-
-rt('blocks ambiguous canonical and legacy targets and migrates only with explicit intent', (root) => {
-  const first = packageFixture(root, '# First\n');
-  const canonical = path.join(root, CANONICAL);
-  const legacy = path.join(root, LEGACY);
-  install(first.output, canonical);
-  install(first.output, legacy);
-  const ambiguous = inspectAgyInstallTargets({ sourceRoot: first.output, homeDirectory: root });
-  assert.strictEqual(ambiguous.status, 'BLOCKED');
-  assert.strictEqual(ambiguous.classification, 'AMBIGUOUS_TARGETS');
-  assert.throws(() => resolveAgyInstallTarget({ homeDirectory: root }), /ambiguous/);
-
-  fs.rmSync(canonical, { recursive: true, force: true });
-  const migrated = migrateAgyPlugin({ sourceRoot: first.output, homeDirectory: root });
-  assert.strictEqual(migrated.status, 'PASS');
-  assert.strictEqual(migrated.classification, 'MIGRATED_LEGACY');
-  assert.ok(exists(canonical, 'provenance.json'));
-  assert.ok(!exists(legacy, 'provenance.json'));
-});
-
-rt('ignores empty and incidental legacy directories after migration', (root) => {
-  const first = packageFixture(root, '# First\n');
-  install(first.output, path.join(root, LEGACY));
-  migrateAgyPlugin({ sourceRoot: first.output, homeDirectory: root });
-
-  const empty = inspectAgyInstallTargets({ sourceRoot: first.output, homeDirectory: root });
-  assert.strictEqual(empty.status, 'PASS', JSON.stringify(empty));
-  assert.strictEqual(empty.target_role, 'canonical');
-
-  put(root, `${LEGACY}/.DS_Store`, 'incidental\n');
-  const incidental = inspectAgyInstallTargets({ sourceRoot: first.output, homeDirectory: root });
-  assert.strictEqual(incidental.status, 'PASS', JSON.stringify(incidental));
-  assert.strictEqual(incidental.target_role, 'canonical');
-  assert.ok(exists(root, CANONICAL, 'provenance.json'));
-});
-
-rt('keeps a foreign legacy checkout visible beside the canonical target', (root) => {
-  const first = packageFixture(root, '# First\n');
-  install(first.output, path.join(root, CANONICAL));
-  fs.mkdirSync(path.join(root, LEGACY, '.git'), { recursive: true });
-  put(root, `${LEGACY}/plugin.json`, '{"name":"foreign"}\n');
-
-  const report = inspectAgyInstallTargets({ sourceRoot: first.output, homeDirectory: root });
-  assert.strictEqual(report.status, 'BLOCKED');
-  assert.strictEqual(report.classification, 'AMBIGUOUS_TARGETS');
-  assert.ok(report.candidates.some((candidate) => candidate.role === 'legacy-1' && candidate.exists));
-  assert.match(report.next_action, /target|ambiguity/i);
+  assert.strictEqual(resolveAgyInstallCandidates('/tmp/demo-home').canonical, '/tmp/demo-home/.gemini/config/plugins/dhpk');
 });
 
 rt('lifecycle observation distinguishes invalid receipts and modified managed content', (root) => {
-  const first = packageFixture(root, '# First\n');
-  const target = path.join(root, CANONICAL);
-  install(first.output, target);
+  const target = ownedInstall(root);
   fs.appendFileSync(path.join(target, 'agents/sample.md'), '\n# local edit\n');
   const modified = observeAgyInstallCandidate({ role: 'canonical', root: target });
   assert.strictEqual(modified.installed, true);
@@ -191,255 +89,87 @@ rt('lifecycle observation distinguishes invalid receipts and modified managed co
   assert.strictEqual(invalid.classification, 'INVALID_RECEIPT');
 });
 
-rt('installs, updates, and rolls back only receipt-owned files', (root) => {
-  const target = path.join(root, 'home', LEGACY);
-  const installed = install(packageFixture(root, '# First\n').output, target);
-  assert.ok(installed.installed.includes('provenance.json'));
-  assert.ok(exists(target, 'agents/sample.md'));
-  put(target, 'user-owned.txt', 'keep\n');
-
-  const updated = install(packageFixture(root, '# Second\n').output, target, 'update');
-  assert.ok(updated.previousReceipt);
-  assert.ok(read(target, 'agents/sample.md').includes('# Second'));
-
-  const rolledBack = rollbackAgyPlugin({ targetRoot: target });
-  assert.ok(rolledBack.removed.includes('provenance.json'));
-  assert.ok(exists(target, 'user-owned.txt'));
-  assert.ok(!exists(target, 'agents/sample.md'));
+rt('observation reports owned installs on the canonical and the legacy path without mutating them', (root) => {
+  const targets = [ownedInstall(root), ownedInstall(root, LEGACY)];
+  const before = targets.map((target) => read(target, 'provenance.json'));
+  assert.deepStrictEqual(targets.map((target) => observe(target).classification), ['AGY_OWNED', 'AGY_OWNED']);
+  assert.deepStrictEqual(installedAgyRoots(root), targets);
+  assert.deepStrictEqual(targets.map((target) => read(target, 'provenance.json')), before);
 });
 
-rt('rejects foreign collisions and changed owned files', (root) => {
-  const first = packageFixture(root, '# First\n');
-  const foreign = path.join(root, 'foreign-target');
-  put(foreign, 'plugin.json', '{"name":"someone-else"}\n');
-  assert.throws(() => install(first.output, foreign), /collision/);
-  assert.strictEqual(read(foreign, 'plugin.json'), '{"name":"someone-else"}\n');
-
-  const target = path.join(root, 'owned-target');
-  install(first.output, target);
-  fs.appendFileSync(path.join(target, 'agents/sample.md'), '\nuser edit\n');
-  assert.throws(() => rollbackAgyPlugin({ targetRoot: target }), /collision/);
-  assert.ok(exists(target, 'provenance.json'));
-
-  const metadataTarget = path.join(root, 'metadata-target');
-  install(first.output, metadataTarget);
-  fs.appendFileSync(path.join(metadataTarget, 'fingerprints.json'), '\n');
-  assert.throws(() => rollbackAgyPlugin({ targetRoot: metadataTarget }), /collision/);
-  assert.ok(exists(metadataTarget, 'plugin.json'));
-
-  const symlinkTarget = path.join(root, 'symlink-target');
-  install(first.output, symlinkTarget);
-  const outsideMetadata = path.join(root, 'outside-fingerprints.json');
-  const metadata = path.join(symlinkTarget, 'fingerprints.json');
-  fs.copyFileSync(metadata, outsideMetadata);
-  fs.unlinkSync(metadata);
-  fs.symlinkSync(outsideMetadata, metadata);
-  assert.throws(() => rollbackAgyPlugin({ targetRoot: symlinkTarget }), /collision|symlink|regular file/);
-  assert.ok(exists(symlinkTarget, 'plugin.json'));
-});
-
-test('keeps the live installation unchanged when staging fails', () => {
-  const originalCopyFileSync = fs.copyFileSync;
-  try {
-    withTmp((root) => {
-      const target = path.join(root, 'atomic-target');
-      install(packageFixture(root, '# First\n').output, target);
-      put(target, 'user-owned.txt', 'keep\n');
-      const beforeReceipt = read(target, 'provenance.json');
-
-      const second = packageFixture(root, '# Second\n');
-      fs.copyFileSync = (...args) => {
-        if (String(args[1]).endsWith(path.join('rules', 'sample.md'))) throw new Error('injected AGY staging failure');
-        return originalCopyFileSync(...args);
-      };
-      assert.throws(() => install(second.output, target, 'update'), /injected AGY staging failure/);
-      assert.strictEqual(read(target, 'provenance.json'), beforeReceipt);
-      assert.ok(read(target, 'agents/sample.md').includes('# First'));
-      assert.strictEqual(read(target, 'user-owned.txt'), 'keep\n');
-      assert.deepStrictEqual(
-        fs.readdirSync(path.dirname(target)).filter((name) => name.includes('.agy-plugin-stage-') || name.includes('.agy-plugin-backup-')),
-        [],
-      );
-    });
-  } finally {
-    fs.copyFileSync = originalCopyFileSync;
-  }
-});
-
-rt('read-only inspection classifies a foreign Git checkout with bounded evidence', (root) => {
-  const first = packageFixture(root, '# Source\n');
-  const target = path.join(root, 'foreign-target');
-  fs.mkdirSync(path.join(target, '.git'), { recursive: true });
-  put(target, 'plugin.json', JSON.stringify({ name: 'dhpk', version: '0.38.0' }) + '\n');
-  const beforeManifest = read(target, 'plugin.json');
-  const report = inspect(first.output, target);
-  assert.strictEqual(report.status, 'BLOCKED');
-  assert.strictEqual(report.state, 'BLOCKED');
-  assert.strictEqual(report.classification, 'FOREIGN_CHECKOUT');
-  assert.strictEqual(report.target.git_marker.present, true);
-  assert.strictEqual(report.target.manifest.version, '0.38.0');
-  assert.strictEqual(report.target.receipt.present, false);
-  assert.ok(report.diff.counts.changed >= 1, JSON.stringify(report));
-  assert.ok(report.diff.counts.missing >= 1, JSON.stringify(report));
-  assert.ok(report.diff.changed_preview.length <= report.diff.preview_limit);
-  assert.ok(report.diff.missing_preview.length <= report.diff.preview_limit);
-  assert.match(report.next_action, /back up|move|retire/i);
-  assert.strictEqual(report.mutation.performed, false);
-  assert.strictEqual(read(target, 'plugin.json'), beforeManifest);
-  assert.deepStrictEqual(fs.readdirSync(target).sort(), ['.git', 'plugin.json']);
-});
-
-rt('read-only inspection reports an owned current target without mutation', (root) => {
-  const first = packageFixture(root, '# Current\n');
-  const target = path.join(root, 'owned-target');
-  install(first.output, target);
-  const beforeReceipt = read(target, 'provenance.json');
-  const report = inspect(first.output, target);
-  assert.strictEqual(report.status, 'PASS');
-  assert.strictEqual(report.state, 'CURRENT');
-  assert.strictEqual(report.classification, 'AGY_OWNED');
-  assert.strictEqual(report.diff.counts.changed, 0);
-  assert.strictEqual(report.diff.counts.missing, 0);
-  assert.strictEqual(report.diff.counts.same, report.source.file_count);
-  assert.strictEqual(report.mutation.performed, false);
-  assert.strictEqual(read(target, 'provenance.json'), beforeReceipt);
-});
-
-rt('read-only inspection treats intact same-version source drift as stale', (root) => {
-  const target = path.join(root, 'owned-target');
-  install(packageFixture(root, '# First\n').output, target);
-  const beforeTargetReceipt = read(target, 'provenance.json');
-
-  const second = packageFixture(root, '# Second\n');
-  const beforeSource = read(second.output, 'agents/sample.md');
-  const report = inspect(second.output, target);
-
-  assert.strictEqual(report.status, 'PASS');
-  assert.strictEqual(report.state, 'STALE');
-  assert.strictEqual(report.classification, 'AGY_OWNED');
-  assert.ok(report.diff.counts.changed >= 1, JSON.stringify(report));
-  assert.match(report.next_action, /update/i);
-  assert.strictEqual(read(second.output, 'agents/sample.md'), beforeSource);
-  assert.strictEqual(read(target, 'provenance.json'), beforeTargetReceipt);
-});
-
-const added = { path: 'rules/added.md', body: '# Added\n' };
-const drift = (name, oldOptions, newOptions, check) => rt(name, (root) => {
-  const report = inspectVariantDrift(root, oldOptions, newOptions);
-  assert.strictEqual(report.status, 'PASS');
-  assert.strictEqual(report.state, 'STALE');
-  assert.strictEqual(report.classification, 'AGY_OWNED');
-  check(report);
-});
-const changedDrift = (report) => {
-  assert.ok(report.diff.counts.changed >= 1, JSON.stringify(report));
-  assert.match(report.next_action, /update/i);
-};
-const addedDrift = (report) => assert.ok(report.diff.missing_preview.includes('rules/added.md'), JSON.stringify(report));
-const removedDrift = (version) => (report) => {
-  assert.strictEqual(report.source.version, version);
-  assert.strictEqual(report.source.file_count, 5);
-};
-
-drift('read-only inspection reports changed source as stale across versions',
-  { version: '0.39.0', body: '# First\n' }, { version: '0.40.0', body: '# Second\n' }, changedDrift);
-drift('read-only inspection reports added source as stale across versions',
-  { version: '0.39.0', includeRule: false }, { version: '0.40.0', extraRule: added }, addedDrift);
-drift('read-only inspection reports removed source as stale across versions',
-  { version: '0.39.0' }, { version: '0.40.0', includeRule: false }, removedDrift('0.40.0'));
-drift('read-only inspection reports added source as stale at the same version',
-  { version: '0.39.0', includeRule: false }, { version: '0.39.0', extraRule: added }, addedDrift);
-drift('read-only inspection reports removed source as stale at the same version',
-  { version: '0.39.0' }, { version: '0.39.0', includeRule: false }, removedDrift('0.39.0'));
-
-const blocked = (name, classification, { options, prepare = () => {}, after = () => {} } = {}) => rt(name, (root) => {
-  const installed = installedVariant(root, options);
-  const sourceRoot = prepare(installed, root) || installed.output;
-  const report = inspect(sourceRoot, installed.target);
-  assert.strictEqual(report.status, 'BLOCKED');
-  assert.strictEqual(report.state, 'BLOCKED');
-  assert.strictEqual(report.classification, classification);
-  after(report, root);
-});
-const nextWithoutRule = (root) => packageVariantFixture(root, 'next', { version: '0.40.0', includeRule: false }).output;
-const appendTo = (relative, text) => ({ target }) => fs.appendFileSync(path.join(target, relative), text);
-
-blocked('read-only inspection blocks a changed receipt-owned file', 'OWNED_CHANGED', {
-  prepare: appendTo('agents/sample.md', '\nuser edit\n'),
-});
-blocked('read-only inspection blocks a missing receipt-owned file after source removal', 'OWNED_CHANGED', {
-  prepare: ({ target }, root) => {
-    fs.unlinkSync(path.join(target, 'rules/sample.md'));
-    return nextWithoutRule(root);
-  },
-});
-blocked('read-only inspection blocks missing receipt fingerprint metadata', 'OWNED_CHANGED', {
-  prepare: ({ target }) => fs.unlinkSync(path.join(target, 'fingerprints.json')),
-});
-blocked('read-only inspection blocks tampered receipt metadata', 'OWNED_CHANGED', {
-  prepare: appendTo('provenance.json', ' '),
-});
-blocked('read-only inspection blocks tampered fingerprint metadata', 'OWNED_CHANGED', {
-  prepare: appendTo('fingerprints.json', ' '),
-});
-blocked('read-only inspection blocks an unsafe removed receipt-owned path', 'UNSAFE_TARGET', {
-  prepare: ({ target }, root) => {
-    fs.writeFileSync(path.join(root, 'outside-rule.md'), '# outside\n');
-    fs.unlinkSync(path.join(target, 'rules/sample.md'));
-    fs.symlinkSync(path.join(root, 'outside-rule.md'), path.join(target, 'rules/sample.md'));
-    return nextWithoutRule(root);
-  },
-  after: (report, root) => assert.strictEqual(read(root, 'outside-rule.md'), '# outside\n'),
-});
-blocked('read-only inspection blocks an unowned file colliding with a new source path', 'OWNED_CHANGED', {
-  options: { includeRule: false },
-  prepare: ({ target }, root) => {
-    put(target, 'rules/new-rule.md', '# New\n');
-    return packageVariantFixture(root, 'next', {
-      version: '0.40.0', includeRule: false, extraRule: { path: 'rules/new-rule.md', body: '# New\n' },
-    }).output;
-  },
-  after: (report) => assert.ok(report.diff.counts.same >= 1, JSON.stringify(report)),
-});
-
-rt('inspection does not follow a symlinked target ancestor', (root) => {
-  const first = packageFixture(root, '# Source\n');
-  const target = path.join(root, 'unsafe-target');
-  const outside = path.join(root, 'outside-agy');
-  fs.mkdirSync(path.join(outside, 'agents'), { recursive: true });
+rt('observation treats an absent, empty or incidental directory as not installed', (root) => {
+  const target = path.join(root, LEGACY);
+  const state = () => [observe(target).classification, observe(target).installed];
+  assert.deepStrictEqual(state(), ['ABSENT', false]);
   fs.mkdirSync(target, { recursive: true });
-  fs.symlinkSync(path.join(outside, 'agents'), path.join(target, 'agents'));
-  const report = inspect(first.output, target);
-  assert.strictEqual(report.status, 'BLOCKED');
-  assert.ok(report.diff.unsafe_preview.includes('agents/sample.md'), JSON.stringify(report));
-  assert.strictEqual(fs.readdirSync(outside, { withFileTypes: true }).length, 1);
+  assert.deepStrictEqual(state(), ['EMPTY_INCIDENTAL', false]);
+  put(target, '.DS_Store', 'incidental\n');
+  assert.deepStrictEqual(state(), ['EMPTY_INCIDENTAL', false]);
 });
 
-rt('read-only inspection classifies an invalid receipt as foreign', (root) => {
-  const first = packageFixture(root, '# Source\n');
-  const target = path.join(root, 'invalid-receipt-target');
-  fs.mkdirSync(path.join(target, '.git'), { recursive: true });
-  put(target, 'plugin.json', '{"name":"dhpk","version":"0.38.0"}\n');
-  put(target, 'provenance.json', '{not-json}\n');
-  const report = inspect(first.output, target);
-  assert.strictEqual(report.status, 'BLOCKED');
-  assert.strictEqual(report.classification, 'FOREIGN_CHECKOUT');
-  assert.strictEqual(report.target.receipt.present, true);
-  assert.strictEqual(report.target.receipt.valid, false);
+rt('observation reports a directory without a receipt as unbound', (root) => {
+  put(root, 'target/plugin.json', '{"name":"dhpk"}\n');
+  assert.strictEqual(observe(path.join(root, 'target')).classification, 'LEGACY_UNBOUND');
 });
 
-rt('inventory reads enforce one aggregate byte budget across files', (root) => {
-  put(root, 'one.txt', '12345');
-  put(root, 'two.txt', '67890');
-  const files = ['one.txt', 'two.txt'];
-  const budget = () => createTraversalBudget({ maxBytes: 9 });
-  assert.throws(() => sourceFileDigests(root, files, budget()), /maximum fingerprint byte budget/);
-  const target = path.join(root, 'target');
-  for (const file of files) {
-    put(target, file);
-    fs.copyFileSync(path.join(root, file), path.join(target, file));
+rt('observation reports a Git checkout or a non-directory root as foreign', (root) => {
+  const checkout = path.join(root, 'checkout');
+  fs.mkdirSync(path.join(checkout, '.git'), { recursive: true });
+  put(checkout, 'plugin.json', '{"name":"dhpk"}\n');
+  const without = observe(checkout);
+  assert.deepStrictEqual([without.classification, without.receipt], ['FOREIGN_CHECKOUT', { present: false, valid: false }]);
+
+  put(checkout, 'provenance.json', '{not-json}\n');
+  const invalid = observe(checkout);
+  assert.deepStrictEqual([invalid.classification, invalid.receipt], ['FOREIGN_CHECKOUT', { present: true, valid: false }]);
+
+  put(root, 'file-root', 'not a directory\n');
+  assert.strictEqual(observe(path.join(root, 'file-root')).classification, 'FOREIGN_CHECKOUT');
+});
+
+rt('observation reports a root that cannot be read as foreign', (root) => {
+  const target = ownedInstall(root);
+  const originalOpendirSync = fs.opendirSync;
+  fs.opendirSync = (directory, ...rest) => {
+    if (directory === target) throw new Error('injected read failure');
+    return originalOpendirSync(directory, ...rest);
+  };
+  try {
+    const observed = observe(target);
+    assert.strictEqual(observed.classification, 'FOREIGN_CHECKOUT');
+    assert.match(observed.reason, /cannot be inspected: injected read failure/);
+  } finally {
+    fs.opendirSync = originalOpendirSync;
   }
-  assert.throws(() => compareSourceInventory(root, target, files, {}, budget()), /maximum fingerprint byte budget/);
+});
+
+const modified = (name, key, relative, change) => rt(name, (root) => {
+  const target = ownedInstall(root);
+  change(path.join(target, relative), root);
+  const observed = observe(target);
+  assert.strictEqual(observed.classification, 'MODIFIED_MANAGED', JSON.stringify(observed));
+  assert.ok(observed.receipt[key].includes(relative), JSON.stringify(observed.receipt));
+});
+const append = (file) => fs.appendFileSync(file, ' ');
+const linkOutside = (file, root) => {
+  const outside = path.join(root, 'outside');
+  fs.renameSync(file, outside);
+  fs.symlinkSync(outside, file);
+};
+
+modified('observation reports a missing receipt-owned file', 'changed', 'rules/sample.md', (file) => fs.unlinkSync(file));
+modified('observation reports missing fingerprint metadata', 'changed', 'fingerprints.json', (file) => fs.unlinkSync(file));
+modified('observation reports tampered receipt metadata', 'changed', 'provenance.json', append);
+modified('observation reports tampered fingerprint metadata', 'changed', 'fingerprints.json', append);
+modified('observation does not follow a symlinked receipt-owned file', 'unsafe', 'rules/sample.md', linkOutside);
+modified('observation does not follow symlinked fingerprint metadata', 'unsafe', 'fingerprints.json', linkOutside);
+
+rt('observation does not follow a symlinked ancestor of an owned file', (root) => {
+  const target = ownedInstall(root);
+  linkOutside(path.join(target, 'agents'), root);
+  const observed = observe(target);
+  assert.strictEqual(observed.classification, 'MODIFIED_MANAGED', JSON.stringify(observed));
+  assert.ok(observed.receipt.unsafe.includes('agents/sample.md'), JSON.stringify(observed.receipt));
 });
 
 // ---- AGY package suite ----
@@ -1004,8 +734,6 @@ rt('a missing AGY path contract surfaces the load error and is not read at requi
 
 // ---- status of an installed package ----
 
-const scratchPackage = (root, name, version, body) => build(root, `${name}-canonical`, `${name}-package`, { body, version }).output;
-
 function agyPluginStatus(home, project) {
   return spawnSync(process.execPath, [
     STATUS_CLI, 'agy-plugin', 'status', '--project-root', project, '--offline', '--strict', '--json',
@@ -1025,14 +753,13 @@ function agyPluginStatus(home, project) {
 }
 
 rt('dhpk-install agy-plugin status is retired on the canonical and the legacy path', (root) => {
-  const source = scratchPackage(root, 'status-source', SOURCE_VERSION, '# Status\n');
   const project = path.join(root, 'project');
   fs.mkdirSync(path.join(project, '.git'), { recursive: true });
 
   for (const relative of [CANONICAL, LEGACY]) {
     const home = path.join(root, `home-${path.basename(path.dirname(path.dirname(relative)))}`);
     fs.mkdirSync(home, { recursive: true });
-    install(source, path.join(home, relative));
+    ownedInstall(home, relative);
     const result = agyPluginStatus(home, project);
     assert.strictEqual(result.status, 1, `${result.stdout}\n${result.stderr}`);
     const report = JSON.parse(result.stdout).surfaces['agy-plugin'];

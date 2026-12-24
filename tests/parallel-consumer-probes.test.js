@@ -126,7 +126,8 @@ test('parallel consumer coordinator requires canonical surfaces and bounds concu
     '--task-id', 'release-test',
     '--attempt-id', 'attempt-test',
   ]);
-  assert.strictEqual(args.concurrency, 5);
+  // The cap is the number of required surfaces.
+  assert.strictEqual(args.concurrency, 2);
   assert.strictEqual(args.timeoutMs, 1000);
   assert.match(namespaceFor(args, 'claude-core', 0), /^dhpk-release-probe-release-test-attempt-test-claude-core-0$/);
   assert.throws(() => parseArgs(['--repo-root', '/tmp/dhpk', '--surfaces', 'unknown']), /canonical/);
@@ -320,7 +321,6 @@ test('current probe with no consumer gate fails transport without reaching legac
   const releaseDirectory = path.join(root, 'scripts', 'release');
   const fallbackArgsFile = path.join(root, 'fallback-args.jsonl');
   fs.mkdirSync(releaseDirectory, { recursive: true });
-  fs.mkdirSync(path.join(root, 'plugins', 'dhpk-agent'), { recursive: true });
   fs.writeFileSync(path.join(releaseDirectory, 'consumer-platform-probe.js'), [
     "const fs = require('node:fs');",
     "fs.appendFileSync(process.env.DHPK_FALLBACK_ARGS_FILE, JSON.stringify(process.argv.slice(2)) + '\\n');",
@@ -331,7 +331,7 @@ test('current probe with no consumer gate fails transport without reaching legac
     const result = spawnSync(process.execPath, [
       CLI,
       '--repo-root', root,
-      '--surfaces', 'agent-plugin',
+      '--surfaces', 'codex-native',
       '--concurrency', '2',
       '--timeout-ms', '3000',
       '--task-id', 'current-no-gate',
