@@ -122,7 +122,10 @@ function removeFiles(codexDir, record, names) {
 function writeFiles(codexDir, record, desired, names) {
   for (const name of names) {
     const digest = sha256(desired.get(name));
-    record.pending = { ...record.pending, [name]: digest };
+    // An earlier stopped run may have written this file and left it only in `pending`.
+    const earlier = record.pending[name];
+    if (earlier && inspect(codexDir, name).digest === earlier) record.files = { ...record.files, [name]: earlier };
+    record.pending ={ ...record.pending, [name]: digest };
     saveReceipt(codexDir, record);
     writeAtomic(path.join(codexDir, name), desired.get(name));
     record.files = { ...record.files, [name]: digest };
@@ -151,8 +154,9 @@ function applyInstall({ codexDir, scope, version, desired, receipt, plan }) {
 
 function applyUninstall({ codexDir, receipt, plan }) {
   const record = { ...receipt, files: { ...receipt.files }, pending: { ...receipt.pending } };
-  removeFiles(codexDir, record, [...plan.remove, ...plan.gone]);
-  store.pruneEmptyDirectories(codexDir, [...plan.remove, ...plan.gone]);
+  const dropped = [...plan.remove, ...plan.gone];
+  removeFiles(codexDir, record, dropped);
+  store.pruneEmptyDirectories(codexDir, dropped);
   if (Object.keys(record.files).length || Object.keys(record.pending).length) saveReceipt(codexDir, record);
   else store.deleteReceipt(codexDir);
 }

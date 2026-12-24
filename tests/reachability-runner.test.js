@@ -140,6 +140,7 @@ test('Codex refuses leave-one-out plans above a missing or insufficient cell cap
   const auth = path.join(dir, 'auth.json');
   fs.writeFileSync(auth, JSON.stringify({ tokens: { access_token: 'fake-access-token-value' } }));
   const codexOverrides = {
+    prepareArm: null,
     parseTranscript: (text) => ({ calls: [], finalText: String(text), result: { costUSD: 0, durationMs: null, isError: false } }),
   };
   const fakePreflight = () => ({ homeDir: '/home/test', codexAuth: auth, codexPackage: null });

@@ -58,4 +58,4 @@ function writeRecord(root, host, record) {
   return true;
 }
 
-module.exports = { HOSTS, RESULTS, readEvidence, validateEvidence, writeRecord };
+module.exports = { HOSTS, readEvidence, validateEvidence, writeRecord };

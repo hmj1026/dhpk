@@ -14,7 +14,9 @@ const hosts = {
 const { exportArm, buildLeaveOneOutArm, buildSectionArm, listLines, listSections, SECTION_FILES, resolveRef } = require('./arms');
 const { planArms, expandCells, countCells } = require('./plan');
 const { runCells } = require('./runner');
-const { collectArm, driftedTasks, coveringTasks, verdictFor, writeReport } = require('./report');
+const { TASKS } = require('./tasks');
+const { differingFiles } = require('./native-install');
+const { collectArm, driftedTasks, coveringTasks, verdictFor, notDeliveredNotice, writeReport } = require('./report');
 const { loadCoverage, validateCoverage, coveringTasksForSection, describeSectionCoverage } = require('./section-coverage');
 const { spawner: realSpawner } = require('./spawner');
 const safety = require('./safety');
@@ -96,16 +98,62 @@ function armResult(ctx, planned, built, taskIds) {
   };
 }
 
-// Every planned arm must build completely before the first paid cell.
-function validateArms(opts, plan, scratchRoot) {
+function armFailure(id, err) {
+  return new Error(err.infrastructure ? `arm ${id}: ${err.message}` : `arm ${id} cannot be built: ${err.message}`);
+}
+
+// The install of each arm into its own home template, for a Host that has one. The tree is built at
+// the same path for the check and for the cells, because a Host may record the source of its install.
+function armInstaller(host, env, armDir) {
+  if (!host.prepareArm) return null;
+  const homeFor = (id) => `${armDir(id)}.home`;
+  return { armDir, homeFor, install: (id) => host.prepareArm(armDir(id), homeFor(id), env) };
+}
+
+function installBaseline(installer) {
+  if (!installer) return null;
+  try {
+    return installer.install('baseline');
+  } catch (err) {
+    throw armFailure('baseline', err);
+  }
+}
+
+// An arm whose cells use installed content proves nothing when that content is the baseline's.
+const isDelivered = (planned, files) => !files || files.length > 0
+  || planned.tasks.every((id) => TASKS[id].stratum === 'maintainer');
+
+function notDeliveredEntry({ id, section, line, ref }) {
+  if (section) return { id, file: section.file, section: section.heading };
+  return { id, removed: line ? `${line.file}:${line.line}` : `ref ${ref}` };
+}
+
+// The arms that the Host receives, the baseline tasks that they still need, and the list of the other arms.
+function deliveredPlan(plan, diffs, hostId, log) {
+  const skipped = plan.arms.filter((arm) => !isDelivered(arm, diffs[arm.id]));
+  if (!skipped.length) return { ...plan, notDelivered: [] };
+  const notDelivered = skipped.map(notDeliveredEntry);
+  for (const entry of notDelivered) log(notDeliveredNotice(hostId, entry));
+  const arms = plan.arms.filter((arm) => !skipped.includes(arm));
+  if (!arms.length) throw new Error(`no selected arm is delivered on ${hostId}: ${skipped.map((arm) => arm.id).join(', ')}`);
+  const needed = new Set(arms.flatMap((arm) => arm.tasks));
+  return { ...plan, arms, baselineTasks: plan.baselineTasks.filter((id) => needed.has(id)), notDelivered };
+}
+
+// Every planned arm must build and install completely before the first paid cell.
+// Returns the installed files that differ from the baseline, by arm.
+function validateArms(opts, plan, scratchRoot, installer, baseline) {
+  const diffs = {};
   for (const planned of plan.arms) {
-    const tree = path.join(scratchRoot, planned.id);
+    const tree = installer ? installer.armDir(planned.id) : path.join(scratchRoot, planned.id);
     try {
       buildArmTree(opts, planned, tree);
+      if (installer) diffs[planned.id] = differingFiles(baseline, installer.install(planned.id));
     } catch (err) {
-      throw new Error(`arm ${planned.id} cannot be built: ${err.message}`);
+      throw armFailure(planned.id, err);
     } finally { fs.rmSync(tree, { recursive: true, force: true }); }
   }
+  return diffs;
 }
 
 // Resume safety: an --out directory is bound to the run it started with.
@@ -179,29 +227,32 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
   log(`plan: ${plannedCells} cells; baseline ${opts.armBase} (${base.sha.slice(0, 12)})`);
   if (host.requiresCellCap && (opts.maxCells === undefined || plannedCells > opts.maxCells)) {
     const cap = opts.maxCells === undefined ? '--max-cells is required' : `--max-cells ${opts.maxCells} is below the plan`;
-    log(`cell cap rejected: ${cap}; planned cell count: ${plannedCells}; no cells started`);
+    const skipNote = host.prepareArm ? ' (arms that are later skipped as not delivered still count)' : '';
+    log(`cell cap rejected: ${cap}; planned cell count: ${plannedCells}${skipNote}; no cells started`);
     return { exitCode: 1, plannedCells, out: outDir };
   }
-  validateArms(opts, plan, path.join(workBase, 'validate'));
+  const installer = armInstaller(host, env, armDir);
+  const installed = installBaseline(installer);
+  const installedDiffs = validateArms(opts, plan, path.join(workBase, 'validate'), installer, installed);
+  const delivered = deliveredPlan(plan, installedDiffs, opts.host, log);
   checkManifest(outDir, buildManifest(opts, plan, base.sha));
 
   const runArm = async (id, tree, taskIds) => {
-    const homeTemplate = host.prepareArm ? path.join(armDir(id), '..', `${id}.home`) : null;
-    if (homeTemplate) host.prepareArm(tree, homeTemplate);
+    const homeTemplate = installer ? installer.homeFor(id) : null;
     const cells = expandCells(id, tree, taskIds, opts.n, { homeTemplate });
     const done = await runCells(cells, ctx);
     ctx.spent = done.spent;
     return done;
   };
 
-  const baseRun = await runArm('baseline', baseTree, plan.baselineTasks);
-  const baseCollected = collectArm(outDir, 'baseline', plan.baselineTasks, opts.n);
+  const baseRun = await runArm('baseline', baseTree, delivered.baselineTasks);
+  const baseCollected = collectArm(outDir, 'baseline', delivered.baselineTasks, opts.n);
   const drifted = driftedTasks(baseCollected.tasks, opts.n);
   const abort = calibrationAbort(baseCollected, baseRun.skipped);
   const report = {
     host: opts.host, model: opts.model, mode: opts.mode, n: opts.n, generatedAt: (deps.now ? deps.now() : new Date()).toISOString(),
     baseline: { id: 'baseline', ref: opts.armBase, sha: base.sha, verdict: abort ? 'aborted' : (drifted.length ? 'drift' : 'pass'), drifted: abort ? [] : drifted, ...baseCollected },
-    arms: [], totalCostUSD: 0,
+    arms: [], notDelivered: delivered.notDelivered, totalCostUSD: 0,
   };
   if (abort || drifted.length) {
     report.totalCostUSD = Number(ctx.spent.toFixed(2));
@@ -213,13 +264,14 @@ async function runAll(opts, deps, { host, outDir, workBase, log }) {
     log(`calibration gate FAILED: baseline drifted on task(s) ${drifted.join(', ')}; a grader or source set has changed. Stopping.`);
     return { exitCode: 2, drifted, report, out: outDir };
   }
-  log(`calibration gate passed on ${plan.baselineTasks.length} task(s)`);
+  log(`calibration gate passed on ${delivered.baselineTasks.length} task(s)`);
 
-  for (const planned of plan.arms) {
+  for (const planned of delivered.arms) {
     const tree = armDir(planned.id);
     const built = buildArmTree(opts, planned, tree);
     await runArm(planned.id, tree, planned.tasks);
     const result = armResult(ctx, planned, built, planned.tasks);
+    if (installedDiffs[planned.id]) result.installedDiff = installedDiffs[planned.id];
     result.verdict = opts.mode === 'compare' ? (driftedTasks(result.tasks, opts.n).length ? 'fail' : 'pass') : verdictFor(result.tasks, opts.n, result.coveringTasks);
     report.arms.push(result);
     fs.rmSync(tree, { recursive: true, force: true });

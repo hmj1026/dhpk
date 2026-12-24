@@ -11,6 +11,15 @@ const { Stop } = require('./session');
 
 const LOGIN_FAILURE = /not logged in|authentication required|unauthorized|please (log|sign) ?in/i;
 
+// The native install route of each Host: the arguments of each client step, and
+// for Cursor the package directory below the home. The reachability benchmark
+// reads the same table.
+const INSTALL_ROUTES = {
+  codex: (marketplace) => [['plugin', 'marketplace', 'add', marketplace], ['plugin', 'add', 'dhpk@dhpk']],
+  cursor: path.join('.cursor', 'plugins', 'local', 'dhpk'),
+  agy: (plugin) => [['plugin', 'install', plugin]],
+};
+
 function realHome(env) {
   return env.HOME || os.homedir();
 }
@@ -48,10 +57,15 @@ async function install(ctx, commands, env) {
   return result('install', true);
 }
 
+// The skills that a model may select; explicit-only ones are not listed.
+function implicitSkillNames(plugin) {
+  return names.packageSkills(plugin).filter((skill) => !skill.explicit).map((skill) => skill.name);
+}
+
 async function runCodex(ctx) {
   const codexHome = ctx.workspace.directory('codex-home');
-  const env = { ...ctx.env, CODEX_HOME: codexHome };
-  const installed = await install(ctx, [['plugin', 'marketplace', 'add', ctx.root], ['plugin', 'add', 'dhpk@dhpk']], env);
+  const env = { ...homeEnv(ctx.env, codexHome), CODEX_HOME: codexHome };
+  const installed = await install(ctx, INSTALL_ROUTES.codex(ctx.root), env);
   if (installed.result !== 'PASS') return [installed];
   ctx.workspace.linkLogin(ctx.login, path.join(codexHome, 'auth.json'));
   const script = path.join(ctx.plugin, 'skills', 'dhpk-setup', 'scripts', 'codex-agents.js');
@@ -66,7 +80,7 @@ async function runCodex(ctx) {
 function cursorHome(ctx, label, { withPackage }) {
   const home = ctx.workspace.directory(label);
   ctx.workspace.linkLogin(ctx.login, path.join(home, '.config', 'cursor', 'auth.json'));
-  if (withPackage) fs.cpSync(ctx.plugin, path.join(home, '.cursor', 'plugins', 'local', 'dhpk'), { recursive: true });
+  if (withPackage) fs.cpSync(ctx.plugin, path.join(home, INSTALL_ROUTES.cursor), { recursive: true });
   return homeEnv(ctx.env, home);
 }
 
@@ -103,7 +117,7 @@ function cursorChecks(expected, agents, runs) {
   const wrong = agents.filter((name) => dup.filter((item) => item === name).length !== 1);
   return [
     listed,
-    result('added-by-package', gained.length > 0),
+    { ...result('added-by-package', gained.length > 0), added: gained.length },
     result('listed-once', !wrong.length, wrong),
     invented([...base, ...pkg, ...dup]),
   ];
@@ -111,7 +125,7 @@ function cursorChecks(expected, agents, runs) {
 
 async function runCursor(ctx) {
   const agents = names.markdownNames(path.join(ctx.plugin, 'com.cursor', 'agents'));
-  const skills = names.packageSkills(ctx.plugin).filter((skill) => !skill.explicit).map((skill) => skill.name);
+  const skills = implicitSkillNames(ctx.plugin);
   const runs = await cursorSessions(ctx, agents);
   const installed = result('install', true);
   if (runs.some((list) => !list)) return [installed, result('session', false)];
@@ -121,12 +135,12 @@ async function runCursor(ctx) {
 async function runAgy(ctx) {
   const home = ctx.workspace.directory('home');
   const env = homeEnv(ctx.env, home);
-  const installed = await install(ctx, [['plugin', 'install', ctx.plugin]], env);
+  const installed = await install(ctx, INSTALL_ROUTES.agy(ctx.plugin), env);
   if (installed.result !== 'PASS') return [installed];
   ctx.workspace.linkLogin(ctx.login, path.join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'));
   const listed = await listSession(ctx, ['--mode', 'plan', '--no-server', '--print', names.PROMPT], env);
   if (!listed) return [installed, result('session', false)];
-  const skills = names.packageSkills(ctx.plugin).filter((skill) => !skill.explicit).map((skill) => skill.name);
+  const skills = implicitSkillNames(ctx.plugin);
   const agents = names.markdownNames(path.join(ctx.plugin, 'agents'));
   const bareListed = listed.map(names.bare);
   return [installed, present('skills-listed', skills, bareListed), present('agents-listed', agents, bareListed), invented(listed)];
@@ -156,4 +170,4 @@ const ADAPTERS = {
   },
 };
 
-module.exports = { ADAPTERS };
+module.exports = { ADAPTERS, INSTALL_ROUTES };

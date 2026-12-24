@@ -108,7 +108,8 @@ function report(host, outcome) {
   const lines = [`${host}: ${outcome.result}${outcome.reason ? `: ${outcome.reason}` : ''}`];
   if (outcome.clientVersion) lines.push(`client version: ${outcome.clientVersion}`);
   for (const item of outcome.checks) {
-    lines.push(`  ${item.name}: ${item.result}${item.missing ? ` (${item.missing.join(', ')})` : ''}`);
+    const added = item.added === undefined ? '' : ` (${item.added} added)`;
+    lines.push(`  ${item.name}: ${item.result}${item.missing ? ` (${item.missing.join(', ')})` : ''}${added}`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -126,6 +127,10 @@ function stored(outcome) {
 }
 
 async function main(argv) {
+  if (argv.includes('--help')) {
+    process.stdout.write(`${USAGE}\n`);
+    return 0;
+  }
   let options;
   try {
     options = parseArgs(argv);

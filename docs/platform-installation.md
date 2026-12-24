@@ -322,8 +322,11 @@ rm -rf ~/.cursor/plugins/local/dhpk
 cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # update only
 ```
 
-Not run as printed: the install, update and remove commands. The probe copies
-the same directory to the same place with Node.js instead of `cp -R`.
+The install, update and remove commands ran on 2026-12-24 as printed, from a
+checkout with a temporary `HOME`; no Cursor session ran in that check. The probe
+copies the same directory to the same place with Node.js instead of `cp -R`. A
+`PASS` proves that the session lists all expected names and that at least one of
+them comes from this package.
 `cursor-agent plugin marketplace add` changes your account, is not verified,
 and is not part of this route. A `cursor-agent` binary of another product is
 `UNAVAILABLE`; pass `--cli <path>` to the probe.

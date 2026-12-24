@@ -1488,7 +1488,7 @@
     },
     {
       "path": "skills/dhpk-setup/scripts/lib/plan.js",
-      "sha256": "41d6bc31751291c26ef546a7e46ba8d646409ed2fecf641fa3f6336270b452cd"
+      "sha256": "4827398dc6ddd267ad8bd76165ab766d2348e53e27fda66a1b132a378a760182"
     },
     {
       "path": "skills/dhpk-setup/scripts/lib/store.js",

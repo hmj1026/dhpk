@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'maintainer', 'native-route-probe.js');
@@ -32,7 +32,8 @@ const login = path.join(home, logins[env.STUB_HOST]);
 const linked = fs.existsSync(login) && fs.lstatSync(login).isSymbolicLink();
 const installed = fs.existsSync(path.join(env.HOME || '', '.cursor/plugins/local/dhpk'));
 const duplicates = fs.existsSync(path.join(process.cwd(), '.claude/agents'));
-fs.appendFileSync(env.STUB_LOG, JSON.stringify({ args, linked, installed, duplicates, git: fs.existsSync('.git') }) + '\\n');
+const session = { args, linked, installed, duplicates, git: fs.existsSync('.git'), home: env.HOME, xdg: env.XDG_CONFIG_HOME, pid: process.pid };
+fs.appendFileSync(env.STUB_LOG, JSON.stringify(session) + '\\n');
 // A client that never ends: an open interval keeps it alive until it is killed.
 if (env.STUB_HANG) {
   setInterval(Function.prototype, 1e6);
@@ -83,15 +84,22 @@ function sandbox(host, names) {
 
 const VERSIONS = { codex: 'codex-cli 0.180.0', cursor: '2026.12.15-99da7c2', agy: '1.6.3' };
 
-function probe(box, { env = {}, args = [] } = {}) {
+function probeCommand(box, env, args) {
   const names = box.host === 'codex' ? [...box.names, 'dhpk:dhpk-setup'] : box.names;
-  const result = spawnSync(process.execPath, [SCRIPT, '--host', box.host, '--root', box.root, '--cli', box.stub, '--write', ...args], {
-    encoding: 'utf8',
-    env: {
-      PATH: process.env.PATH, HOME: box.home, TMPDIR: box.tmp,
-      STUB_HOST: box.host, STUB_VERSION: VERSIONS[box.host], STUB_LOG: box.log, STUB_NAMES: JSON.stringify(names), ...env,
+  return [
+    [SCRIPT, '--host', box.host, '--root', box.root, '--cli', box.stub, '--write', ...args],
+    {
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH, HOME: box.home, TMPDIR: box.tmp,
+        STUB_HOST: box.host, STUB_VERSION: VERSIONS[box.host], STUB_LOG: box.log, STUB_NAMES: JSON.stringify(names), ...env,
+      },
     },
-  });
+  ];
+}
+
+function probe(box, { env = {}, args = [] } = {}) {
+  const result = spawnSync(process.execPath, ...probeCommand(box, env, args));
   const record = fs.existsSync(box.evidence) ? JSON.parse(fs.readFileSync(box.evidence, 'utf8')).hosts[box.host] : null;
   return { ...result, record };
 }
@@ -131,6 +139,7 @@ test('codex session that lists every skill and role is a PASS with no text store
     }
     const [session] = sessions(box);
     assert.ok(session.linked && session.git, 'login link and git project');
+    assert.ok(session.home.startsWith(box.tmp) && session.xdg.startsWith(box.tmp), 'the session gets a disposable HOME');
     const stored = fs.readFileSync(box.evidence, 'utf8');
     assert.ok(!stored.includes('SECRET') && !stored.includes(box.dir), stored);
     assert.ok(!(result.stdout + result.stderr).includes('SECRET'), 'session output is not printed');
@@ -202,6 +211,8 @@ test('cursor compares with a run without the package and lists duplicates once',
     for (const name of ['names-listed', 'added-by-package', 'listed-once', 'invented-name']) {
       assert.strictEqual(check(result.record, name), 'PASS', name);
     }
+    assert.match(result.stdout, /added-by-package: PASS \(2 added\)/);
+    assert.ok(!fs.readFileSync(box.evidence, 'utf8').includes('"added":'), 'the record keeps only name and result');
     const runs = sessions(box);
     assert.strictEqual(runs.length, 3);
     assert.strictEqual(runs.filter((item) => !item.installed).length, 1);
@@ -247,7 +258,39 @@ test('a session that does not end is NOT_RUN with TIMEOUT', () => {
   });
 });
 
-test('the login link is removed after a failed session', () => {
+// The stub writes its session line when it runs, so that line is the marker.
+function firstSession(box, child) {
+  return new Promise((resolve, reject) => {
+    const look = () => {
+      if (child.exitCode !== null) return reject(new Error(`the probe ended early with ${child.exitCode}`));
+      const text = fs.existsSync(box.log) ? fs.readFileSync(box.log, 'utf8') : '';
+      if (text.endsWith('\n')) return resolve(sessions(box)[0]);
+      return setImmediate(look);
+    };
+    look();
+  });
+}
+
+test('SIGTERM during a session removes the workspace and the login link', async () => {
+  const box = sandbox('agy', PLUGIN_NAMES);
+  let session;
+  try {
+    const [args, options] = probeCommand(box, { STUB_HANG: '1' }, ['--timeout-ms', '10000']);
+    const child = spawn(process.execPath, args, { env: options.env, stdio: 'ignore' });
+    const closed = new Promise((resolve) => child.on('close', resolve));
+    session = await firstSession(box, child);
+    child.kill('SIGTERM');
+    assert.strictEqual(await closed, 130);
+    assert.ok(session.linked, 'the link existed during the session');
+    assertCleanedUp(box);
+  } finally {
+    // Without the signal guard the stub client outlives the probe.
+    try { if (session) process.kill(session.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    fs.rmSync(box.dir, { recursive: true, force: true });
+  }
+});
+
+test('the login link is removed after a failed session',() => {
   withSandbox('agy', [], (box) => {
     const result = probe(box, { env: { STUB_EXIT: '1' } });
     assert.strictEqual(result.status, 1);

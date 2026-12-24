@@ -303,7 +303,7 @@ rm -rf ~/.cursor/plugins/local/dhpk
 cp -R dist/plugin ~/.cursor/plugins/local/dhpk   # 僅更新時
 ```
 
-未依原文執行：安裝、更新與移除指令。probe 以 Node.js（而非 `cp -R`）將同一目錄複製到相同位置。`cursor-agent plugin marketplace add` 會改動你的帳號，未經驗證，
+安裝、更新與移除指令已於 2026-12-24 在 checkout 中以臨時 `HOME` 依原文執行；該次檢查未執行任何 Cursor session。probe 以 Node.js（而非 `cp -R`）將同一目錄複製到相同位置。`PASS` 證明 session 列出全部預期名稱，且其中至少一個來自本套件。`cursor-agent plugin marketplace add` 會改動你的帳號，未經驗證，
 不屬於本途徑。其他產品的 `cursor-agent` 執行檔視為 `UNAVAILABLE`；請以
 `--cli <path>` 指定 probe 使用的執行檔。
 
