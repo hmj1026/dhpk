@@ -30,7 +30,6 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
-const { onDemandPackageDir, onDemandRelativeDir } = require('../lib/on-demand-packages');
 const { validatePortableCoreProvenance } = require('../build/check-package');
 const {
   VERDICTS,
@@ -44,50 +43,25 @@ const {
 const { createTraversalBudget, readFileBounded, readDirectoryEntries } = require('../lib/bounded-filesystem');
 const { redactSensitiveText } = require('../lib/redaction');
 const { runHostCliProbe } = require('../lib/host-cli-probe');
-const { validateAgentPluginPackage } = require('../lib/agent-plugin-package');
-const { validateAgyPluginPackage } = require('../lib/agy-plugin-package');
-const {
-  inspectAgyPlugin,
-  installAgyPlugin,
-  resolveAgyInstallRoot,
-} = require('../lib/agy-plugin-install');
-const { loadAgyPathContract } = require('../lib/agy-path-contract');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..');
 const CLAUDE_CLI_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:\s+\([^()\r\n]+\))?$/;
 const CONSUMER_SURFACES = Object.freeze([
   'claude-core',
   'codex-native',
-  'agent-plugin',
-  'cursor-plugin',
-  'agy-plugin',
 ]);
 // A requirements file that still names one of these is refused by name.
-const REMOVED_CONSUMER_SURFACES = Object.freeze(['codex-sync', 'cursor-sync']);
+const REMOVED_CONSUMER_SURFACES = Object.freeze([
+  'codex-sync', 'cursor-sync', 'agent-plugin', 'cursor-plugin', 'agy-plugin',
+]);
 const CONSUMER_REQUIREMENTS_SCHEMA = 'dhpk.consumer-requirements.v1';
 const CONSUMER_SURFACE_HOSTS = Object.freeze({
   'claude-core': 'claude',
   'codex-native': 'codex',
-  'agent-plugin': 'cursor',
-  'cursor-plugin': 'cursor',
-  'agy-plugin': 'agy',
 });
 const CONSUMER_HOST_CONFIG_MARKERS = Object.freeze({
   claude: Object.freeze(['.claude-plugin/plugin.json']),
   codex: Object.freeze(['.codex/config.toml']),
-  cursor: Object.freeze([
-    '.cursor/.dhpk-installed.json',
-    'plugins/dhpk-agent/plugin.json',
-    `${onDemandRelativeDir('agent-plugin')}/plugin.json`,
-    '.cursor-plugin/plugin.json',
-    '.cursor/plugins/local/dhpk-agent/plugin.json',
-    '.cursor/plugins/local/dhpk-cursor/.cursor-plugin/plugin.json',
-  ]),
-  agy: Object.freeze([
-    '.agents/.dhpk-installed.json',
-    'plugins/dhpk-agy/plugin.json',
-    `${onDemandRelativeDir('agy-plugin')}/plugin.json`,
-  ]),
 });
 const CONSUMER_REQUIREMENT_TRIGGERS = new Set([
   'new-host',
@@ -840,34 +814,6 @@ function mkTempProject() {
   return dir;
 }
 
-function safeConsumerRepoPath(value) {
-  return typeof value === 'string'
-    && value.length > 0
-    && value.length <= 512
-    && !value.includes('\\')
-    && !/^[A-Za-z]:/.test(value)
-    && !/[\u0000-\u001f\u007f]/.test(value)
-    && !path.posix.isAbsolute(value)
-    && value.split('/').every((part) => part && part !== '.' && part !== '..')
-    && path.posix.normalize(value) === value;
-}
-
-function hasSymlinkedAncestor(candidate, boundary) {
-  let current = path.resolve(candidate);
-  const stop = path.resolve(boundary);
-  while (true) {
-    try {
-      if (fs.lstatSync(current).isSymbolicLink()) return current;
-    } catch {
-      return null;
-    }
-    if (current === stop) return null;
-    const parent = path.dirname(current);
-    if (parent === current) return null;
-    current = parent;
-  }
-}
-
 function claudeCliVersion() {
   const result = runHostCliProbe('claude', ['--version'], { timeoutMs: 10000, maxBuffer: 64 * 1024 });
   const output = [result.stdout, result.stderr]
@@ -1198,482 +1144,8 @@ function verifyCodexNative(root) {
   };
 }
 
-function verifyProjectedConsumer(root, platform, version, options = {}) {
-  const agentPlugin = platform === 'agent-plugin' || platform === 'codex';
-  const packageRoot = onDemandPackageDir(root, agentPlugin ? 'agent-plugin' : 'cursor-plugin');
-  const probe = path.join(root, 'scripts', 'release', 'consumer-platform-probe.js');
-  const probePlatform = agentPlugin ? 'agent-plugin' : 'cursor';
-  const probeArgs = [probe, '--platform', probePlatform, '--package-root', packageRoot, '--inventory', path.join(root, 'manifests', 'distribution-inventory.json'), '--version', version];
-  if (options.execute === true) probeArgs.push('--execute');
-  const res = spawnSync('node', probeArgs, {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, CI: '', DHPK_CONSUMER_PROBE_EXECUTE: '' },
-  });
-  let payload;
-  try { payload = JSON.parse(res.stdout || '{}'); } catch (_) {
-    payload = { status: 'FAIL', reason: `consumer probe emitted invalid JSON (exit ${res.status})` };
-  }
-  const surface = agentPlugin ? 'agent-plugin' : 'cursor-plugin';
-  const childFailure = res.status !== 0 || payload.normalizationError;
-  const expectedFailureStatus = ['FAIL', 'BLOCKED'].includes(payload.status);
-  const forcedChildFailure = childFailure && !expectedFailureStatus;
-  const effectiveStatus = forcedChildFailure ? 'FAIL' : (payload.status || 'FAIL');
-  const effectiveReason = payload.normalizationError
-    ? `consumer probe normalization failed: ${payload.normalizationError}`
-    : (forcedChildFailure
-      ? `consumer probe exited ${res.status} with producer status ${payload.status || 'missing'}`
-      : payload.reason);
-  let companionEvidence = null;
-  if (!agentPlugin) {
-    try {
-      const companion = validateAgentPluginPackage(onDemandPackageDir(root, 'agent-plugin'));
-      companionEvidence = {
-        status: companion.ok ? 'PASS' : 'FAIL',
-        reason: companion.ok
-          ? 'sibling Agent Plugin package passes physical package validation'
-          : 'sibling Agent Plugin package failed physical package validation',
-        diagnostics: (companion.errors || []).slice(0, 10).map((error) => redactEvidence(error, root)),
-      };
-    } catch (error) {
-      companionEvidence = {
-        status: 'FAIL',
-        reason: 'sibling Agent Plugin package could not be validated safely',
-        diagnostics: [redactEvidence(String(error && error.message ? error.message : error), root)],
-      };
-    }
-  }
-  const surfaceResults = Array.isArray(payload.surfaceResults) && payload.surfaceResults.length > 0
-    ? payload.surfaceResults.map((entry) => ({
-      ...entry,
-      surface,
-      status: forcedChildFailure ? 'FAIL' : entry.status,
-      ...(childFailure && effectiveReason ? { reasons: [...(entry.reasons || []), effectiveReason] } : {}),
-    }))
-    : [{
-      surface,
-      status: effectiveStatus,
-      commands: payload.commands || [],
-      environment: process.env.CI ? 'ci' : 'local',
-      artifacts: payload.artifacts || [],
-      diagnostics: payload.diagnostics || payload.diagnostic || [],
-      reasons: payload.failureReasons || (effectiveReason ? [effectiveReason] : []),
-      checkedClaims: ['package-manifest', 'consumer-route'],
-    }];
-  const normalized = normalizeConsumerEvidence({
-    stage: 'CONSUMER',
-    producer: 'consumer-platform-probe',
-    adapter: { id: 'consumer-platform-probe', version: '1.0.0' },
-    surfaceResults,
-  });
-  const structuralValidationPassed = !childFailure
-    && ['NOT_RUN', 'UNAVAILABLE'].includes(effectiveStatus)
-    && Array.isArray(payload.surfaceResults)
-    && payload.surfaceResults.some((entry) => (
-      Array.isArray(entry.checkedClaims)
-        && entry.checkedClaims.includes('package-manifest')
-        && entry.checkedClaims.includes('consumer-route')
-    ));
-  const installationEvidence = structuralValidationPassed
-    ? {
-      status: companionEvidence && companionEvidence.status !== 'PASS' ? 'FAIL' : 'PASS',
-      reason: companionEvidence && companionEvidence.status !== 'PASS'
-        ? `${surface} package preflight passed but its sibling Agent Plugin package closure failed`
-        : `${surface} package preflight, manifest, and structural validation passed`,
-      ...(companionEvidence ? { companion: companionEvidence } : {}),
-    }
-    : null;
-  const runtimeEvidence = structuralValidationPassed
-    ? {
-      status: effectiveStatus,
-      reason: payload.reason || `${surface} consumer runtime was not invoked`,
-    }
-    : null;
-  const nativeSurface = Array.isArray(payload.surfaceResults)
-    ? payload.surfaceResults.find((entry) => entry && entry.nativeProof)
-    : null;
-  return {
-    status: effectiveStatus,
-    commands: Array.isArray(payload.commands) && payload.commands.length > 0
-      ? payload.commands.map((cmd) => ({ cmd: redactEvidence(typeof cmd === 'string' ? cmd : cmd.cmd || `node scripts/release/consumer-platform-probe.js --platform ${platform}`, root), exitCode: typeof cmd === 'string' ? res.status : (cmd.exitCode === undefined ? res.status : cmd.exitCode) }))
-      : [{ cmd: `node scripts/release/consumer-platform-probe.js --platform ${platform}`, exitCode: res.status }],
-    reason: effectiveReason ? redactEvidence(effectiveReason, root) : null,
-    diagnostics: payload.diagnostics || payload.diagnostic || [],
-    artifacts: payload.artifacts || [],
-    surfaceResults: normalized.surfaceResults.map((entry) => ({
-      ...entry,
-      ...(installationEvidence ? { installationEvidence } : {}),
-      ...(runtimeEvidence ? { runtimeEvidence } : {}),
-    })),
-    ...(options.execute === true ? {
-      nativeObservation: {
-        status: effectiveStatus,
-        reason: effectiveReason ? redactEvidence(effectiveReason, root) : null,
-        ...(nativeSurface && nativeSurface.nativeProof ? { nativeProof: nativeSurface.nativeProof } : {}),
-      },
-    } : {}),
-  };
-}
-
-const AGY_PROJECT_ADAPTER = Object.freeze({ id: 'agy-project-direct-file', version: '1.0.0' });
-const AGY_PACKAGE_ADAPTER = Object.freeze({ id: 'agy-plugin-package-install', version: '1.0.0' });
-const AGY_FINGERPRINT_PATTERN = /^sha256:[a-f0-9]{64}$/i;
-
-function agyInstallationResult({
-  status,
-  installationStatus,
-  reason,
-  adapter,
-  commands = [],
-  diagnostics = [],
-  artifacts = [],
-  checkedClaims = [],
-  planFingerprint = null,
-  artifactFingerprint = null,
-}) {
-  const evidence = {
-    status: installationStatus,
-    reason,
-    adapterRoute: adapter.id,
-    artifacts,
-    checkedClaims,
-    ...(planFingerprint ? { planFingerprint } : {}),
-    ...(artifactFingerprint ? { artifactFingerprint } : {}),
-  };
-  return {
-    status,
-    reason,
-    adapter,
-    commands,
-    diagnostics,
-    installationEvidence: evidence,
-    runtimeEvidence: {
-      status: 'NOT_RUN',
-      reason: 'AGY native runtime was not invoked by the consumer gate',
-    },
-    surfaceResults: [{
-      surface: 'agy-plugin',
-      status,
-      commands,
-      environment: process.env.CI ? 'ci' : 'local',
-      artifacts,
-      diagnostics,
-      reasons: reason ? [reason] : [],
-      checkedClaims,
-      ...(planFingerprint ? { planFingerprint } : {}),
-      ...(artifactFingerprint ? { artifactFingerprint } : {}),
-    }],
-  };
-}
-
-function inspectAgyProjectRoute(root) {
-  let rootStat;
-  try {
-    rootStat = fs.lstatSync(root);
-  } catch (_) {
-    return { route: 'project', error: 'AGY project root could not be inspected safely' };
-  }
-  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-    return { route: 'project', error: 'AGY project root must be a physical directory' };
-  }
-  try {
-    if (fs.realpathSync(root) !== root) {
-      return { route: 'project', error: 'AGY project root has a symlinked ancestor' };
-    }
-  } catch (_) {
-    return { route: 'project', error: 'AGY project root could not be resolved safely' };
-  }
-
-  const agentsPath = path.join(root, '.agents');
-  let agentsStat;
-  try {
-    agentsStat = fs.lstatSync(agentsPath);
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return { route: 'package' };
-    return { route: 'project', error: 'AGY project artifact directory could not be inspected safely' };
-  }
-  if (agentsStat.isSymbolicLink() || !agentsStat.isDirectory()
-    || hasSymlinkedAncestor(agentsPath, root)) {
-    return { route: 'project', error: 'AGY project artifact directory is not a physical directory' };
-  }
-
-  const receiptPath = path.join(agentsPath, '.dhpk-installed.json');
-  let receiptStat;
-  try {
-    receiptStat = fs.lstatSync(receiptPath);
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return { route: 'package' };
-    return { route: 'project', error: 'AGY project receipt could not be inspected safely' };
-  }
-  if (receiptStat.isSymbolicLink() || !receiptStat.isFile()
-    || hasSymlinkedAncestor(receiptPath, root)) {
-    return { route: 'project', error: 'AGY project receipt must be a physical regular file' };
-  }
-  return { route: 'project', receiptPath };
-}
-
-function inspectAgyProjectBinding(root, receiptPath) {
-  let receipt;
-  try {
-    receipt = JSON.parse(readConsumerEvidenceFileBounded(receiptPath).toString('utf8'));
-  } catch (_) {
-    throw new Error('AGY project receipt is unreadable or invalid JSON');
-  }
-  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
-    throw new Error('AGY project receipt must be an object');
-  }
-  const binding = receipt.hostBindings && receipt.hostBindings.agy;
-  if (!binding || binding.surface !== 'agy-plugin'
-    || binding.shape !== 'project-skill-direct-file'
-    || !binding.transform || binding.transform.id !== AGY_PROJECT_ADAPTER.id) {
-    throw new Error('AGY project receipt does not contain the direct-file Host binding');
-  }
-  const entries = Array.isArray(receipt.entries) ? receipt.entries : [];
-  const entry = entries[0];
-  if (!entry || typeof entry.name !== 'string' || entry.name.length === 0
-    || entry.name.length > 128 || entry.name.includes('/') || entry.name.includes('\\')) {
-    throw new Error('AGY project receipt has no safe direct-file entry');
-  }
-  const directPath = `${entry.name}.md`;
-  if (!safeConsumerRepoPath(directPath)
-    || !Array.isArray(entry.generatedPaths) || !entry.generatedPaths.includes(directPath)
-    || !Array.isArray(receipt.managedPaths) || !receipt.managedPaths.includes(directPath)) {
-    throw new Error('AGY project receipt does not own its direct-file artifact');
-  }
-  const skillsRoot = path.join(root, '.agents', 'skills');
-  const directFile = path.join(skillsRoot, directPath);
-  let skillsStat;
-  let directStat;
-  try {
-    skillsStat = fs.lstatSync(skillsRoot);
-    directStat = fs.lstatSync(directFile);
-  } catch (_) {
-    throw new Error('AGY project direct-file artifact is missing');
-  }
-  if (!skillsStat.isDirectory() || skillsStat.isSymbolicLink()
-    || !directStat.isFile() || directStat.isSymbolicLink()
-    || hasSymlinkedAncestor(directFile, root)) {
-    throw new Error('AGY project direct-file artifact is unsafe');
-  }
-  return {
-    directPath,
-    receipt,
-    artifacts: [
-      '<project-root>/.agents/.dhpk-installed.json',
-      `<project-root>/.agents/skills/${directPath}`,
-    ],
-  };
-}
-
-function verifyAgyProjectInstallation(root, receiptPath) {
-  let binding;
-  try {
-    binding = inspectAgyProjectBinding(root, receiptPath);
-  } catch (error) {
-    const reason = redactEvidence(error.message, root);
-    return agyInstallationResult({
-      status: 'BLOCKED',
-      installationStatus: 'BLOCKED',
-      reason,
-      adapter: AGY_PROJECT_ADAPTER,
-      artifacts: ['<project-root>/.agents/.dhpk-installed.json'],
-      checkedClaims: ['project-artifact-structure', 'project-agent-direct-file'],
-    });
-  }
-
-  const probe = path.join(__dirname, 'consumer-platform-probe.js');
-  const probeArgs = [probe, '--platform', 'agy-project', '--package-root', root];
-  const command = 'node scripts/release/consumer-platform-probe.js --platform agy-project --package-root <repo-root>';
-  const result = spawnSync(process.execPath, probeArgs, {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: MAX_CONSUMER_EVIDENCE_BYTES,
-    env: { ...process.env, CI: '', DHPK_CONSUMER_PROBE_EXECUTE: '' },
-  });
-  const commands = [{ cmd: command, exitCode: result.status }];
-  let payload;
-  try {
-    payload = JSON.parse(result.stdout || '{}');
-  } catch (_) {
-    payload = { status: 'FAIL', reason: `AGY project probe emitted invalid JSON (exit ${result.status})` };
-  }
-  const evidence = payload.surfaceEvidence;
-  const rawSurfaceResults = Array.isArray(payload.surfaceResults) ? payload.surfaceResults : [];
-  const checkedClaims = evidence && Array.isArray(evidence.checkedClaims) ? evidence.checkedClaims : [];
-  const artifacts = evidence && Array.isArray(evidence.artifacts) ? evidence.artifacts : [];
-  const artifactPaths = new Set(artifacts.map((artifact) => artifact && artifact.path).filter(Boolean));
-  const planFingerprint = evidence && evidence.planFingerprint;
-  const artifactFingerprint = evidence && evidence.artifactFingerprint;
-  const structuralSuccess = !result.error
-    && result.status === 0
-    && payload.platform === 'agy-project'
-    && payload.status === 'NOT_RUN'
-    && evidence && evidence.surface === 'agy-plugin' && evidence.status === 'NOT_RUN'
-    && payload.adapter && payload.adapter.id === AGY_PROJECT_ADAPTER.id
-    && rawSurfaceResults.length === 1
-    && rawSurfaceResults[0].surface === 'agy-plugin'
-    && checkedClaims.includes('project-artifact-structure')
-    && checkedClaims.includes('project-agent-direct-file')
-    && AGY_FINGERPRINT_PATTERN.test(planFingerprint || '')
-    && AGY_FINGERPRINT_PATTERN.test(artifactFingerprint || '')
-    && artifactPaths.has('<project-root>/.agents/.dhpk-installed.json')
-    && artifactPaths.has(`<project-root>/.agents/skills/${binding.directPath}`);
-  if (structuralSuccess) {
-    const reason = 'AGY project receipt, direct-file Host binding, paired fingerprints, and structural probe passed; native runtime remains NOT_RUN';
-    return agyInstallationResult({
-      status: 'NOT_RUN',
-      installationStatus: 'PASS',
-      reason,
-      adapter: AGY_PROJECT_ADAPTER,
-      commands,
-      diagnostics: evidence.diagnostics || [],
-      artifacts: artifacts.map((artifact) => ({ path: artifact.path, version: artifact.version || null })),
-      checkedClaims,
-      planFingerprint,
-      artifactFingerprint,
-    });
-  }
-
-  const observedStatus = ['FAIL', 'BLOCKED'].includes(payload.status)
-    ? payload.status
-    : (result.error ? 'BLOCKED' : 'FAIL');
-  const probeReason = payload.normalizationError || payload.reason
-    || (evidence && Array.isArray(evidence.reasons) ? evidence.reasons.join('; ') : '')
-    || 'AGY project structural evidence did not satisfy the direct-file binding contract';
-  const reason = redactEvidence(probeReason, root);
-  const diagnostics = evidence && Array.isArray(evidence.diagnostics) ? evidence.diagnostics : [];
-  return agyInstallationResult({
-    status: observedStatus,
-    installationStatus: observedStatus,
-    reason,
-    adapter: AGY_PROJECT_ADAPTER,
-    commands,
-    diagnostics,
-    artifacts: artifacts.map((artifact) => ({ path: artifact.path || null, version: artifact.version || null })),
-    checkedClaims,
-  });
-}
-
-function verifyAgyPackageInstallation(root, version) {
-  const packageRoot = onDemandPackageDir(root, 'agy-plugin');
-  const inventoryPath = path.join(root, 'manifests', 'distribution-inventory.json');
-  let inventory;
-  try {
-    inventory = JSON.parse(readConsumerEvidenceFileBounded(inventoryPath).toString('utf8'));
-  } catch (_) {
-    return agyInstallationResult({
-      status: 'BLOCKED',
-      installationStatus: 'BLOCKED',
-      reason: 'AGY package inventory could not be read safely',
-      adapter: AGY_PACKAGE_ADAPTER,
-      checkedClaims: ['package-inventory-selection'],
-    });
-  }
-
-  let validation;
-  try {
-    validation = validateAgyPluginPackage(packageRoot, { expectedVersion: version, inventory, sourceRoot: root });
-  } catch (error) {
-    validation = { ok: false, errors: [redactEvidence(String(error && error.message ? error.message : error), root)] };
-  }
-  if (!validation.ok) {
-    const diagnostics = (validation.errors || []).slice(0, 12).map((error) => redactEvidence(error, root));
-    return agyInstallationResult({
-      status: 'FAIL',
-      installationStatus: 'FAIL',
-      reason: 'AGY package failed target-version, inventory, or source-selection validation',
-      adapter: AGY_PACKAGE_ADAPTER,
-      diagnostics,
-      artifacts: [{ path: `${onDemandRelativeDir('agy-plugin')}/plugin.json`, version: null }],
-      checkedClaims: ['package-manifest', 'package-inventory-selection', 'package-fingerprints'],
-    });
-  }
-
-  let temporaryHome = null;
-  try {
-    temporaryHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-consumer-agy-home-')));
-    const contract = loadAgyPathContract(root);
-    const targetRoot = resolveAgyInstallRoot(temporaryHome, contract);
-    installAgyPlugin({ sourceRoot: packageRoot, targetRoot, mode: 'install' });
-    const inspection = inspectAgyPlugin({ sourceRoot: packageRoot, targetRoot });
-    const counts = inspection.diff && inspection.diff.counts;
-    const current = inspection.status === 'PASS'
-      && inspection.state === 'CURRENT'
-      && inspection.classification === 'AGY_OWNED'
-      && inspection.target && inspection.target.manifest && inspection.target.manifest.valid
-      && inspection.target.manifest.name === 'dhpk'
-      && inspection.target.manifest.version === version
-      && inspection.target.receipt && inspection.target.receipt.valid
-      && inspection.target.receipt.source_version === version
-      && counts && counts.changed === 0 && counts.missing === 0
-      && Array.isArray(inspection.diff.unsafe_preview) && inspection.diff.unsafe_preview.length === 0;
-    if (!current) {
-      return agyInstallationResult({
-        status: inspection.status === 'FAIL' ? 'FAIL' : 'BLOCKED',
-        installationStatus: inspection.status === 'FAIL' ? 'FAIL' : 'BLOCKED',
-        reason: 'AGY isolated install did not inspect as a current receipt-owned canonical installation',
-        adapter: AGY_PACKAGE_ADAPTER,
-        diagnostics: [JSON.stringify({
-          status: inspection.status,
-          state: inspection.state,
-          classification: inspection.classification,
-          changed: counts && counts.changed,
-          missing: counts && counts.missing,
-          unsafe: inspection.diff && inspection.diff.unsafe_preview,
-        })],
-        checkedClaims: ['package-installation', 'canonical-install-target', 'receipt-ownership'],
-      });
-    }
-
-    const canonicalRelative = contract.canonical_relative.split(path.sep).join('/');
-    const artifacts = [
-      { path: `${onDemandRelativeDir('agy-plugin')}/plugin.json`, version },
-      { path: `${onDemandRelativeDir('agy-plugin')}/provenance.json`, version },
-      { path: `<sandbox-home>/${canonicalRelative}/plugin.json`, version },
-      { path: `<sandbox-home>/${canonicalRelative}/provenance.json`, version },
-    ];
-    return agyInstallationResult({
-      status: 'NOT_RUN',
-      installationStatus: 'PASS',
-      reason: 'AGY package version, inventory selection, canonical isolated installation, and receipt-owned file inspection passed; native runtime remains NOT_RUN',
-      adapter: AGY_PACKAGE_ADAPTER,
-      artifacts,
-      checkedClaims: ['package-manifest', 'package-inventory-selection', 'package-fingerprints', 'canonical-install-target', 'receipt-ownership'],
-    });
-  } catch (error) {
-    return agyInstallationResult({
-      status: 'BLOCKED',
-      installationStatus: 'BLOCKED',
-      reason: `AGY package installation inspection was blocked: ${redactEvidence(String(error && error.message ? error.message : error), root)}`,
-      adapter: AGY_PACKAGE_ADAPTER,
-      checkedClaims: ['package-installation', 'canonical-install-target', 'receipt-ownership'],
-    });
-  } finally {
-    if (temporaryHome) fs.rmSync(temporaryHome, { recursive: true, force: true });
-  }
-}
-
-function verifyAgyInstallation(root, version) {
-  const route = inspectAgyProjectRoute(root);
-  if (route.route === 'project') {
-    if (route.error) {
-      const reason = redactEvidence(route.error, root);
-      return agyInstallationResult({
-        status: 'BLOCKED',
-        installationStatus: 'BLOCKED',
-        reason,
-        adapter: AGY_PROJECT_ADAPTER,
-        artifacts: ['<project-root>/.agents/.dhpk-installed.json'],
-        checkedClaims: ['project-artifact-structure'],
-      });
-    }
-    return verifyAgyProjectInstallation(root, route.receiptPath);
-  }
-  return verifyAgyPackageInstallation(root, version);
-}
-
 function normalizeGateSurface(surface, producer, adapter, result, environment) {
-  const surfaceResults = result.surfaceResults || [{
+  const surfaceResults = [{
     surface,
     status: result.status || result.verdict,
     commands: result.commands || [],
@@ -1709,16 +1181,11 @@ function resolveRequirementCheck(check) {
   const evidenceKind = check.trigger === 'explicit-native' ? 'native' : check.evidenceKind;
   const evidenceSurface = check.surface === 'claude-core' ? 'claude' : check.surface;
   const checkKey = `${evidenceSurface}:${check.capability}:${evidenceKind}`;
-  let route = null;
-  if (check.capability === 'installation-contract'
+  const route = check.capability === 'installation-contract'
     && evidenceKind === 'contract'
-    && !['activation-defect', 'explicit-native'].includes(check.trigger)) {
-    route = 'installation-contract';
-  } else if (check.capability === 'package-loader'
-    && ['agent-plugin', 'cursor-plugin'].includes(check.surface)
-    && ['contract', 'native'].includes(evidenceKind)) {
-    route = 'package-loader';
-  }
+    && !['activation-defect', 'explicit-native'].includes(check.trigger)
+    ? 'installation-contract'
+    : null;
   return {
     ...check,
     requestedEvidenceKind: check.evidenceKind,
@@ -1728,21 +1195,8 @@ function resolveRequirementCheck(check) {
   };
 }
 
-function uniqueRequirementExecutions(checks, route) {
-  const grouped = new Map();
-  for (const check of checks.filter((entry) => entry.route === route)) {
-    if (!grouped.has(check.checkKey)) grouped.set(check.checkKey, []);
-    grouped.get(check.checkKey).push(check);
-  }
-  return [...grouped.values()].map((group) => ({
-    ...group[0],
-    authorized: group.some((check) => check.authorization.authorized),
-  }));
-}
-
 function requirementAdapter(check) {
   if (check.route === 'installation-contract') return { id: 'consumer-gate', version: '1.0.0' };
-  if (check.route === 'package-loader') return { id: 'consumer-platform-probe', version: '1.0.0' };
   return null;
 }
 
@@ -1760,64 +1214,11 @@ function runGate(args) {
     ? verifyClaudeReinstall(args.root, args.version, { skipReinstall: args.skipClaudeReinstall })
     : null;
   const native = selectedOrAll('codex-native') ? verifyCodexNative(args.root) : null;
-  const projectedCodex = selectedOrAll('agent-plugin')
-    ? verifyProjectedConsumer(args.root, 'agent-plugin', args.version)
-    : null;
-  const projectedCursor = selectedOrAll('cursor-plugin')
-    ? verifyProjectedConsumer(args.root, 'cursor', args.version)
-    : null;
-  const agy = selectedOrAll('agy-plugin')
-    ? verifyAgyInstallation(args.root, args.version)
-    : null;
-
-  const loaderEvidence = new Map();
-  for (const surface of ['agent-plugin', 'cursor-plugin']) {
-    const selectedChecks = uniqueRequirementExecutions(resolvedRequirements
-      .filter((check) => check.surface === surface && check.evidenceKind === 'native'), 'package-loader')
-      .filter((check) => selectedOrAll(surface));
-    const projection = surface === 'agent-plugin' ? projectedCodex : projectedCursor;
-    if (selectedChecks.length === 0) continue;
-    const platform = surface === 'agent-plugin' ? 'agent-plugin' : 'cursor';
-    const canExecute = Boolean(projection && projection.surfaceResults.some((entry) => (
-      entry.installationEvidence && entry.installationEvidence.status === 'PASS'
-    )));
-    for (const check of selectedChecks) {
-      if (!check.authorized || !canExecute) {
-        loaderEvidence.set(check.checkKey, {
-          status: 'BLOCKED',
-          observedStatus: canExecute ? 'NOT_RUN' : (projection ? projection.status : 'NOT_RUN'),
-          outcomeReason: check.authorized
-            ? 'package installation contract must pass before native loader execution'
-            : 'native package-loader execution is not authorized',
-        });
-        continue;
-      }
-      const observed = verifyProjectedConsumer(args.root, platform, args.version, { execute: true });
-      if (projection) projection.commands.push(...observed.commands);
-      const nativeProof = observed.nativeObservation && observed.nativeObservation.nativeProof;
-      const status = observed.nativeObservation && observed.nativeObservation.status === 'PASS'
-        ? (nativeProof ? 'PASS' : 'BLOCKED')
-        : observed.nativeObservation && observed.nativeObservation.status === 'FAIL'
-          ? 'FAIL'
-          : 'BLOCKED';
-      loaderEvidence.set(check.checkKey, {
-        status,
-        observedStatus: observed.nativeObservation ? observed.nativeObservation.status : 'BLOCKED',
-        outcomeReason: observed.nativeObservation && observed.nativeObservation.reason
-          ? observed.nativeObservation.reason
-          : 'challenged package-loader proof was missing',
-        ...(nativeProof && status === 'PASS' ? { nativeProof } : {}),
-      });
-    }
-  }
 
   const environment = process.env.CI ? 'ci' : 'local';
   const observedSurfaceResults = [
     ...(claude ? normalizeGateSurface('claude', 'consumer-gate', { id: 'claude-plugin-cli', version: claude.cliVersion }, claude, environment) : []),
     ...(native ? normalizeGateSurface('codex-native', 'consumer-gate', { id: 'codex-native-install-smoke', version: '1.0.0' }, native, environment) : []),
-    ...(projectedCodex ? projectedCodex.surfaceResults : []),
-    ...(projectedCursor ? projectedCursor.surfaceResults : []),
-    ...(agy ? normalizeGateSurface('agy-plugin', 'consumer-gate', agy.adapter, agy, environment) : []),
   ];
 
   const requirementSurface = (surface) => (surface === 'claude-core' ? 'claude' : surface);
@@ -1855,45 +1256,26 @@ function runGate(args) {
       let observedStatus;
       let outcomeReason;
       let contractEvidence;
-      let nativeProof;
       const installationEvidence = entry.installationEvidence;
 
       if (!selected) {
         outcomeReason = 'surface was outside the selected requirements scope; no adapter was invoked';
       } else if (resolved.evidenceKind === 'native' && !check.authorization.authorized) {
-        const observation = loaderEvidence.get(resolved.checkKey);
-        observedStatus = observation && observation.observedStatus;
-        outcomeReason = observation && observation.outcomeReason
-          ? observation.outcomeReason
-          : 'native execution is not authorized';
-      } else if (resolved.route === 'installation-contract'
-        || (resolved.route === 'package-loader' && resolved.evidenceKind === 'contract')) {
+        outcomeReason = 'native execution is not authorized';
+      } else if (resolved.route === 'installation-contract') {
         if (installationEvidence && installationEvidence.status) {
           status = installationEvidence.status;
           observedStatus = status;
           outcomeReason = installationEvidence.reason || 'installation contract observed';
           contractEvidence = {
             status,
-            adapterRoute: resolved.capability === 'installation-contract'
-              ? 'consumer-gate-installation'
-              : `${resolved.surface === 'agent-plugin' ? 'agent' : 'cursor'}-plugin-package-contract`,
+            adapterRoute: 'consumer-gate-installation',
             reason: outcomeReason,
             evidenceRef: `surfaceResults.${entry.surface}.installationEvidence`,
           };
         } else {
           observedStatus = entry.status;
           outcomeReason = 'installation contract evidence was not produced';
-        }
-      } else if (resolved.route === 'package-loader' && resolved.evidenceKind === 'native') {
-        const observation = loaderEvidence.get(resolved.checkKey);
-        if (observation) {
-          status = observation.status;
-          observedStatus = observation.observedStatus;
-          outcomeReason = observation.outcomeReason;
-          nativeProof = observation.nativeProof;
-        } else {
-          observedStatus = entry.status;
-          outcomeReason = 'the selected package-loader check did not produce native evidence';
         }
       } else {
         observedStatus = entry.status;
@@ -1916,7 +1298,6 @@ function runGate(args) {
         ...(observedStatus ? { observedStatus } : {}),
         ...(outcomeReason ? { outcomeReason: outcomeReason.slice(0, 512) } : {}),
         ...(contractEvidence ? { contractEvidence } : {}),
-        ...(nativeProof && status === 'PASS' ? { nativeProof, runtimeVerified: true } : {}),
       };
       return [`check${index + 1}`, result];
     }));
@@ -1926,22 +1307,10 @@ function runGate(args) {
   const commands = [
     ...(claude ? claude.commands : []),
     ...(native ? native.commands : []),
-    ...(projectedCodex ? projectedCodex.commands : []),
-    ...(projectedCursor ? projectedCursor.commands : []),
-    ...(agy ? agy.commands : []),
   ];
   const failureReasons = [
     ...(claude ? claude.reasons.map((r) => `claude-reinstall: ${r}`) : []),
     ...(native ? native.reasons.map((r) => `native-codex-marketplace: ${r}`) : []),
-    ...(projectedCodex && ['FAIL', 'BLOCKED'].includes(projectedCodex.status)
-      ? [`agent-plugin-consumer: ${projectedCodex.reason || projectedCodex.status.toLowerCase()}`]
-      : []),
-    ...(projectedCursor && ['FAIL', 'BLOCKED'].includes(projectedCursor.status)
-      ? [`cursor-plugin-consumer: ${projectedCursor.reason || projectedCursor.status.toLowerCase()}`]
-      : []),
-    ...(agy && ['FAIL', 'BLOCKED'].includes(agy.status)
-      ? [`agy-plugin-consumer: ${agy.reason || agy.status.toLowerCase()}`]
-      : []),
   ];
 
   const requiredChecks = observedSurfaceResults.map((entry) => ({
@@ -2030,9 +1399,6 @@ function runGate(args) {
       : [
       `claude-official-strict: ${claude.officialValidation ? claude.officialValidation.verdict : 'NOT RUN'}${claude.officialValidation && claude.officialValidation.reason ? ` (${claude.officialValidation.reason})` : ''}`,
       `native-codex-marketplace: ${native.verdict} (experimental support tier; consumer proof does not itself graduate the support tier)`,
-      `agent-plugin-consumer: ${projectedCodex.status}${projectedCodex.reason ? ` (${projectedCodex.reason})` : ''}`,
-      `cursor-plugin-consumer: ${projectedCursor.status}${projectedCursor.reason ? ` (${projectedCursor.reason})` : ''}`,
-      `agy-plugin-consumer: ${agy.status}${agy.reason ? ` (${agy.reason})` : ''}`,
       ...(Array.isArray(claude.warnings) && claude.warnings.length > 0
         ? [`claude-registry-teardown: WARN (${claude.warnings.join('; ')})`]
         : (claude.commands || []).some((c) => /plugin uninstall/.test(c.cmd))

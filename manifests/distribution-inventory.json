@@ -3724,17 +3724,11 @@
     "schema": "dhpk.platform-capability-matrix.v1",
     "required_surfaces": [
       "claude-core",
-      "codex-native",
-      "cursor-plugin",
-      "agent-plugin",
-      "agy-plugin"
+      "codex-native"
     ],
     "required_runtime_surfaces": [
       "claude-core",
-      "codex-native",
-      "cursor-plugin",
-      "agent-plugin",
-      "agy-plugin"
+      "codex-native"
     ],
     "entries": [
       {

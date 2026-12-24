@@ -2,8 +2,8 @@
 'use strict';
 
 // Cross-version release rehearsal CLI (#1587). Resolves v(N-1) from git
-// history and verifies v(N-1) -> HEAD upgrade, rerun, rollback, path
-// migration, Cursor local links, and Duplicate Discovery.
+// history and verifies the v(N-1) -> HEAD marketplace upgrade, rerun,
+// rollback, path migration, and Duplicate Discovery.
 
 const fs = require('node:fs');
 const path = require('node:path');
