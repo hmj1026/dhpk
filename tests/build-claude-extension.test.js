@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, run } = require('./_lib/tinytest');
-const { buildClaudeExtension, missingAgentDocuments, staleReferences } = require('../scripts/build/claude-extension');
+const { buildClaudeExtension, grokManifest, missingAgentDocuments, staleReferences } = require('../scripts/build/claude-extension');
 const { planStacksTree } = require('../scripts/ci/gen-claude-marketplace-package');
 
 const root = path.join(__dirname, '..');
@@ -43,9 +43,41 @@ test('Claude extension relocates the runtime and registers its agents and hooks'
   assert.ok(hookPaths > 0);
   for (const [file, entry] of files) {
     assert.ok(!entry.content.includes(`${pluginRoot}/scripts/`), file);
-    assert.ok(file === '.claude-plugin/plugin.json' || file.startsWith(`${extension}/`), file);
+    assert.ok(file === '.claude-plugin/plugin.json' || file === '.grok-plugin/plugin.json' || file.startsWith(`${extension}/`), file);
   }
   assert.deepEqual([...files], [...buildClaudeExtension({ root, version })]);
+});
+
+test('Claude extension emits a Grok manifest that names the agent directory', () => {
+  const files = buildClaudeExtension({ root, version });
+  const claude = JSON.parse(files.get('.claude-plugin/plugin.json').content);
+  assert.deepEqual(JSON.parse(files.get('.grok-plugin/plugin.json').content), {
+    name: claude.name,
+    version,
+    description: claude.description,
+    skills: './skills/',
+    hooks: claude.hooks,
+    agents: `./${extension}/agents/`,
+  });
+});
+
+test('Claude extension ships the agent index without frontmatter and leaves its source', () => {
+  const read = () => fs.readFileSync(path.join(root, 'agents/INDEX.md'), 'utf8');
+  const source = read();
+  const frontmatter = source.match(/^---\n[\s\S]*?\n---\n+/);
+  assert.ok(frontmatter);
+  const built = buildClaudeExtension({ root, version }).get(`${extension}/agents/INDEX.md`).content.toString('utf8');
+  // Relocation also moves the plugin-root references of the body.
+  const body = source.slice(frontmatter[0].length).replaceAll(`${pluginRoot}/rules/`, `${pluginRoot}/${extension}/rules/`);
+  assert.equal(built, body);
+  assert.equal(read(), source);
+});
+
+test('the Grok manifest needs the agents in exactly one directory', () => {
+  const claude = (agents) => ({ name: 'dhpk', version, description: 'd', agents });
+  const component = { skills: './skills/', hooks: './hooks/hooks.json' };
+  assert.throws(() => grokManifest(claude(['./a/one.md', './b/two.md']), component), /one directory/);
+  assert.throws(() => grokManifest(claude([]), component), /one directory/);
 });
 
 test('relocation check flags bare and un-rewritten plugin root references', () => {

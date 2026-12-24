@@ -64,6 +64,14 @@ function mkRepo({ branch = 'develop' } = {}) {
       agents: ['./agents/sample.md'],
     }, null, 2)}\n`);
     seedPackageSources(root);
+    // dhpk-stacks names its agent directory in the Grok manifest, so it needs one agent.
+    const stacksManifestPath = path.join(root, 'distribution', 'stacks-plugin', 'plugin.json');
+    fs.writeFileSync(stacksManifestPath, `${JSON.stringify({
+      ...JSON.parse(fs.readFileSync(stacksManifestPath, 'utf8')),
+      agents: ['./modules/sample/agents/stack-sample.md'],
+    }, null, 2)}\n`);
+    fs.mkdirSync(path.join(root, 'modules', 'sample', 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'modules', 'sample', 'agents', 'stack-sample.md'), '---\nname: stack-sample\ndescription: Sample stack agent\n---\n');
     fs.writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## 1.0.0 — 2026-01-01 — Prior\n\nPrior notes.\n');
     fs.writeFileSync(path.join(root, 'skills/tdd-workflow', 'SKILL.md'), '---\nname: tdd-workflow\ndescription: Sample TDD skill\n---\n');
     fs.writeFileSync(path.join(root, 'agents', 'sample.md'), [

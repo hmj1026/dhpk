@@ -323,6 +323,19 @@ agy plugin install dist/plugin
 以 `agy plugin uninstall dhpk` 移除。probe 以 `dist/plugin` 的絕對路徑執行安裝指令。
 probe 未執行：更新與移除指令。AGY 不會把 explicit-only skill 列給模型。
 
+<a id="grok-build"></a>
+
+### Grok Build
+
+Grok Build 不需要另外安裝 dhpk。它會自行找到 Claude Code 安裝的 dhpk plugin，
+因此請依上文為 Claude Code 安裝 dhpk。以下列指令確認 Grok Build 載入了什麼：
+
+```bash
+grok inspect
+```
+
+清單會顯示 `dhpk`（有安裝時也包含 `dhpk-stacks`）及其 skills、hooks 與 agents。
+
 <a id="last-release-with-uninstall"></a>
 
 ## 最後可解除安裝的版本

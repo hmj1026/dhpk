@@ -10,6 +10,10 @@
       "sha256": "1e9ecb2c1cf160d989a89e82f9743a9b91877aba0002360f2ee965d4f5362319"
     },
     {
+      "path": ".grok-plugin/plugin.json",
+      "sha256": "2fcb9323e8505b5ba8786250694fcb110d4a3168018a483830fa2eaee94a56a8"
+    },
+    {
       "path": "LICENSE",
       "sha256": "cc6a184c830b1d71df9f80429dcbd8da26cf352b6b154ffc572c3c5e970c5221"
     },

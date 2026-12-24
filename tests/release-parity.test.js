@@ -154,6 +154,8 @@ test('MANIFEST_PATHS lists retained version-bearing manifests', () => {
     'dist/plugin/.antigravity-plugin/plugin.json',
     'dist/plugin/provenance.json',
     'dist/stacks/.claude-plugin/plugin.json',
+    'dist/plugin/.grok-plugin/plugin.json',
+    'dist/stacks/.grok-plugin/plugin.json',
     'package.json',
   ];
   assert.deepStrictEqual([...MANIFEST_PATHS].sort(), [...expectedPaths].sort());
@@ -189,6 +191,15 @@ test('checkParity reports every Portable Core manifest that drifts from the targ
     assert.strictEqual(result.ok, false);
     assert.ok(result.errors.some((e) => e.includes('dist/plugin/.codex-plugin/plugin.json') && e.includes('1.2.4') && e.includes('1.2.3')));
   });
+});
+
+test('checkParity fails when a Grok manifest has another version', () => {
+  for (const rel of ['dist/plugin/.grok-plugin/plugin.json', 'dist/stacks/.grok-plugin/plugin.json']) {
+    withRepo({ versions: { ...allAtVersion('1.2.3'), 'package.json': '1.2.3', [rel]: '1.2.2' }, changelogHeading: '## 1.2.3 — 2026-07-27 — Summary' }, (root) => {
+      const result = checkParity(root, '1.2.3');
+      assert.ok(result.errors.includes(`${rel}: version '1.2.2' does not match target '1.2.3'`), JSON.stringify(result.errors));
+    });
+  }
 });
 
 test('checkParity fails when the changelog heading for the target version is missing', () => {

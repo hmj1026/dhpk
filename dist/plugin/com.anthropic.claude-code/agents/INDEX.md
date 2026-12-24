@@ -1,8 +1,3 @@
----
-name: dhpk-agents-index
-description: 'Reference index for the agents shipped by the dhpk plugin.'
----
-
 # Agents Index (dhpk plugin)
 
 <!-- dhpk-agent-roster-counts: {"schema":"dhpk.agent-roster-counts.v1","total":31,"root":30,"module":1} -->

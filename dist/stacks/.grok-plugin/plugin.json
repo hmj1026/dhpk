@@ -1,0 +1,8 @@
+{
+  "name": "dhpk-stacks",
+  "version": "0.107.0",
+  "description": "Stack modules and stack skills for the dhpk harness: PHP, Yii, PHPUnit, Laravel, JavaScript, Python, React, Next.js, and iOS/Swift hooks, references, reviewers, and skills. Requires the dhpk core plugin.",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "agents": "./modules/library-author/agents/"
+}

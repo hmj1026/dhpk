@@ -19,6 +19,10 @@
       "sha256": "3de704e04f6ea0bd129761011bf220cef668c5df3b588b413c65acf9f0953df5"
     },
     {
+      "path": ".grok-plugin/plugin.json",
+      "sha256": "3d8cc2f55f9dd330ec3d8917ccddd5752286cd1d9f638ab20de04789dd1b44bd"
+    },
+    {
       "path": "agent-traps/_common/build-resolver-skeleton.md",
       "sha256": "d1d3df3bef1fc89eaabe8c1d091aace8c4b1eab085c1e7b992c176766f57c068"
     },
@@ -276,7 +280,7 @@
     },
     {
       "path": "com.anthropic.claude-code/agents/INDEX.md",
-      "sha256": "32106f883c5ce4d11f8cd72cfbe2d68a6efb740970c7672c55138b546dd109fb"
+      "sha256": "589988770947430423242a67f71a0249a9004c3be9bf99a6a278d3df67b35a3c"
     },
     {
       "path": "com.anthropic.claude-code/agents/agy-worker.md",

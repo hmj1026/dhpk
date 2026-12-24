@@ -348,6 +348,21 @@ Remove with `agy plugin uninstall dhpk`. The probe runs the install command
 with the absolute path of `dist/plugin`. Not run by the probe: the update and
 remove commands. AGY does not list explicit-only skills to the model.
 
+<a id="grok-build"></a>
+
+### Grok Build
+
+Grok Build needs no dhpk install step of its own. It finds the dhpk plugin that
+Claude Code installed, so install dhpk for Claude Code (see above). Check what
+Grok Build loaded:
+
+```bash
+grok inspect
+```
+
+The list shows `dhpk`, and `dhpk-stacks` when that plugin is installed, with
+their skills, hooks and agents.
+
 <a id="last-release-with-uninstall"></a>
 
 ## Last release with the uninstall

@@ -21,7 +21,7 @@ const { buildAgyForm } = require('./agy-form');
 const { buildClaudeExtension } = require('./claude-extension');
 const { buildCursorExtension } = require('./cursor-extension');
 const { buildStacks } = require('./stacks');
-const { checkPackage } = require('./check-package');
+const { checkPackage, checkStacksPackage } = require('./check-package');
 
 const ROOT = path.join(__dirname, '..', '..');
 const DEFAULT_OUTPUT = path.join(ROOT, 'dist', 'plugin');
@@ -37,6 +37,12 @@ function readJson(root, ...segments) {
 
 function sha256(content) {
   return crypto.createHash('sha256').update(content).digest('hex');
+}
+
+function assertPackage(checked) {
+  if (!checked.ok) {
+    throw new Error(`package check failed: ${checked.violations.map((entry) => entry.message).join('; ')}`);
+  }
 }
 
 function sortedByPath(files) {
@@ -75,16 +81,14 @@ function buildPackageFiles({ root = ROOT, version = readJson(root, 'package.json
     buildClaudeExtension({ root, version }),
     buildCursorExtension({ root, inventory, version }),
   );
-  const checked = checkPackage(files);
-  if (!checked.ok) {
-    throw new Error(`package check failed: ${checked.violations.map((entry) => entry.message).join('; ')}`);
-  }
+  assertPackage(checkPackage(files));
   files.set(PROVENANCE_PATH, provenanceFile(files, PLUGIN_TREE.schema, version));
   return sortedByPath(files);
 }
 
 function buildStacksFiles({ root = ROOT, version = readJson(root, 'package.json').version } = {}) {
   const files = mergeFiles(buildStacks({ root, version }));
+  assertPackage(checkStacksPackage(files));
   files.set(PROVENANCE_PATH, provenanceFile(files, STACKS_TREE.schema));
   return sortedByPath(files);
 }

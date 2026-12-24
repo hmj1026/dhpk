@@ -8,13 +8,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildCanonicalRuntimeMap } = require('../ci/gen-claude-marketplace-package');
+const { stripYamlFrontmatter } = require('../lib/claude-directory-reduction');
 
 const EXTENSION = 'com.anthropic.claude-code';
 const MANIFEST = '.claude-plugin/plugin.json';
+const GROK_MANIFEST = '.grok-plugin/plugin.json';
 const SOURCE_ICON = '.claude-plugin/icon.png';
 const ICON = `${EXTENSION}/icon.png`;
 const HOOKS_SOURCE = 'hooks/hooks.json';
 const HOOKS = `${EXTENSION}/hooks.json`;
+const AGENT_INDEX = `${EXTENSION}/agents/INDEX.md`;
 const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}';
 // Runtime directories that move under the extension.
 const NESTED_DIRECTORIES = ['agent-traps', 'agents', 'docs', 'hooks', 'manifests', 'rules', 'scripts', 'templates'];
@@ -64,6 +67,10 @@ function relocate(runtime) {
       : (source === SOURCE_ICON ? ICON : `${EXTENSION}/${source}`);
     files.set(destination, { content: relocatedContent(source, destination, entry), mode: entry.mode });
   }
+  // Grok Build takes every Markdown file with frontmatter in the agent directory
+  // for a role, and the index is not one.
+  const index = files.get(AGENT_INDEX);
+  if (index) files.set(AGENT_INDEX, { ...index, content: Buffer.from(stripYamlFrontmatter(index.content.toString('utf8'))) });
   return files;
 }
 
@@ -143,12 +150,29 @@ function claudeManifest(runtime, files) {
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
+// Grok Build prefers this manifest over the Claude one. It reads `agents` as a
+// directory, where Claude Code takes a list of files.
+/**
+ * @param {{ name: string, version: string, description: string, agents?: string[] }} claude
+ * @param {{ skills?: string, hooks: string }} components
+ */
+function grokManifest({ name, version, description, agents = [] }, { skills, hooks }) {
+  const directories = [...new Set(agents.map((agent) => path.posix.normalize(path.posix.dirname(agent))))];
+  if (directories.length !== 1) {
+    throw new Error(`${GROK_MANIFEST}: the ${name} agents must be in one directory, found ${directories.length}`);
+  }
+  return `${JSON.stringify({ name, version, description, skills, hooks, agents: `./${directories[0]}/` }, null, 2)}\n`;
+}
+
 function buildClaudeExtension({ root, version }) {
   const runtime = buildCanonicalRuntimeMap(fs.realpathSync(root), { version });
   const files = relocate(runtime);
   assertRelocated(files, [...runtime.keys()].filter((file) => file.startsWith('skills/')));
-  files.set(MANIFEST, { content: claudeManifest(runtime, files), mode: 0o644 });
+  const manifest = claudeManifest(runtime, files);
+  const claude = JSON.parse(manifest);
+  files.set(MANIFEST, { content: manifest, mode: 0o644 });
+  files.set(GROK_MANIFEST, { content: grokManifest(claude, claude), mode: 0o644 });
   return new Map([...files].sort(([left], [right]) => (left < right ? -1 : (left > right ? 1 : 0))));
 }
 
-module.exports = { EXTENSION, buildClaudeExtension, missingAgentDocuments, staleReferences };
+module.exports = { EXTENSION, GROK_MANIFEST, buildClaudeExtension, grokManifest, missingAgentDocuments, staleReferences };
