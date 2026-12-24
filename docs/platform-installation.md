@@ -390,6 +390,11 @@ hand.
 exit status 64. `cursor` keeps only `status`; its other actions end with
 `RETIRED_ROUTE` and exit status 2.
 
+A project `.codex/config.toml` can keep `[agents.<name>]` tables whose
+`config_file` no longer exists. `dhpk-install status` reports them on
+`codex-native` as `CODEX_ROLE_FILE_MISSING`. Remove each named table, or restore
+the file, and start a new Codex session. dhpk never edits `config.toml`.
+
 <a id="last-release-with-archives"></a>
 
 ## Last release with the three archives
@@ -688,7 +693,7 @@ native route.
   `SOURCE_MISMATCH`, `ENABLED_STATE_MISMATCH`, `CACHE_DRIFT`,
   `DUPLICATE_DISCOVERY`, `BROKEN_LINK`, `LEGACY_MIGRATED_LINK`,
   `ASSET_RECEIPT_STALE`, `VERSION_PIN_MISMATCH`,
-  `PROJECTION_BESIDE_NATIVE`), and exit `2` means blocked
+  `PROJECTION_BESIDE_NATIVE`, `CODEX_ROLE_FILE_MISSING`), and exit `2` means blocked
   diagnostics exist (boundary blockers, failed probes, invalid registries or
   receipts, `AMBIGUOUS_TARGETS`).
 - **Claude duplicate remediation**: a Claude `DUPLICATE_DISCOVERY` names the
@@ -738,6 +743,7 @@ happened. A guard test fails when a status diagnostic code has no mapping
 | `CLAUDE_TEXT_PROBE_FAILED`, `CLAUDE_JSON_PROBE_FAILED`, `CLAUDE_JSON_PROBE_UNPARSEABLE` | Run `claude plugin list` or `claude plugin list --json` from the project directory to see the error; `--offline` skips live probes |
 | `CODEX_PROBE_FAILED`, `CODEX_PROBE_UNPARSEABLE` | Run `codex plugin list --json --marketplace dhpk` or `codex debug prompt-input` from the project directory to see the error |
 | `CODEX_MARKETPLACE_SNAPSHOT_INVALID` | Run `codex plugin marketplace upgrade dhpk`. If you do not want the native plugin, `codex plugin marketplace remove dhpk` removes the leftover marketplace |
+| `CODEX_ROLE_FILE_MISSING` | In the project `.codex/config.toml`, remove each named `[agents.<name>]` table, or restore its role file; then start a new Codex session. dhpk never edits `config.toml` |
 | `INVALID_CLAUDE_REGISTRY`, `INVALID_CLAUDE_SETTINGS`, `INVALID_CODEX_PLUGIN_REGISTRY` | Inspect and fix or restore the file named in the diagnostic; status never rewrites it |
 | `BROKEN_LINK`, `LEGACY_MIGRATED_LINK` | Inspect the link named in the diagnostic; status never repairs links |
 | `INVALID_VERSION_PIN`, `VERSION_PIN_MISMATCH` | Inspect `.claude/dhpk-versions.json` ([Install troubleshooting](basic-operations.md#install-troubleshooting)) |
