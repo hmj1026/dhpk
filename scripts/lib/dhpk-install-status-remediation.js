@@ -19,9 +19,9 @@
 
 const path = require('node:path');
 const planBoundary = require('./plan-boundary-envelope');
+const { retiredRoute, nativeUpdateRemediation } = require('./retired-install-routes');
 const { projectSyncCommand, skillOmissionNote } = require('./project-sync-command');
 const { CODEX_PLUGIN_LIST_COMMAND } = require('./host-observation');
-const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 
 const PLATFORM_DOC = 'docs/platform-installation.md';
 const BASIC_OPS_DOC = 'docs/basic-operations.md';
@@ -30,6 +30,7 @@ const BASIC_OPS_DOC = 'docs/basic-operations.md';
 // each one exists, so a renamed heading cannot leave a dead pointer.
 const DOC_SECTIONS = Object.freeze({
   cursorUpgrade: { file: PLATFORM_DOC, anchor: 'cursor-local-package-upgrade' },
+  nativeCursor: { file: PLATFORM_DOC, anchor: 'native-cursor' },
   status: { file: PLATFORM_DOC, anchor: 'dhpk-install-status' },
   map: { file: PLATFORM_DOC, anchor: 'dhpk-install-status-remediation' },
   duplicates: { file: PLATFORM_DOC, anchor: 'duplicate-discovery-diagnostics' },
@@ -71,7 +72,9 @@ const CACHE_OWNER_BY_SURFACE = Object.freeze({
 
 // The user-level Cursor packages that status compares with the source version.
 // Each lives at `~/.cursor/plugins/local/<name>`.
+// `dhpk` is the native package, a copy of `dist/plugin`; nothing builds it.
 const CURSOR_LOCAL_PACKAGES = Object.freeze([
+  Object.freeze({ name: 'dhpk', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']), buildSurface: null }),
   Object.freeze({ name: 'dhpk-cursor', manifest: Object.freeze(['.cursor-plugin', 'plugin.json']), buildSurface: 'cursor-plugin' }),
   Object.freeze({ name: 'dhpk-agent', manifest: Object.freeze(['plugin.json']), buildSurface: 'agent-plugin' }),
 ]);
@@ -82,7 +85,11 @@ function docRef(section) {
 
 function cursorPackageAction(packageName) {
   const { name, buildSurface } = CURSOR_LOCAL_PACKAGES.find((item) => item.name === packageName);
-  return `dhpk does not replace the user-level package \`${name}\`. `
+  if (!buildSurface) {
+    const { summary, command } = nativeUpdateRemediation('cursor');
+    return `${summary} \`${command}\`. See ${docRef(DOC_SECTIONS.nativeCursor)}.`;
+  }
+  return`dhpk does not replace the user-level package \`${name}\`. `
     + `Build it with \`bin/dhpk distribution build ${buildSurface}\` or download the release archive, `
     + `replace the \`~/.cursor/plugins/local/${name}\` directory, then reload Cursor. `
     + `See ${docRef(DOC_SECTIONS.cursorUpgrade)}.`;
@@ -105,9 +112,11 @@ function verifyAgain(ctx) {
   return inspect('Re-run status for this surface to confirm the result.', statusCommand(ctx.surfaceName, ctx));
 }
 
-function cursorCachePurgeCommand(projectRoot) {
+// The purge is a reset of `cursor`, so a retired `cursor` route names none.
+function cursorCachePurgeNote(projectRoot) {
+  if (retiredRoute('cursor', 'update')) return '';
   const root = projectRoot ? planBoundary.shellWord(path.resolve(projectRoot)) : '<dir>';
-  return `dhpk-install cursor update --reset --purge --yes --project-root ${root}`;
+  return `To remove stale dhpk copies, run \`dhpk-install cursor update --reset --purge --yes --project-root ${root}\`. `;
 }
 
 function pointToDoc(lead, section) {
@@ -170,7 +179,7 @@ function cursorMarketplaceCacheDrift(diag, ctx) {
     inspect(
       'dhpk cannot refresh or remove Cursor\'s marketplace cache (`~/.cursor/plugins/cache/dhpk/`). '
       + 'Update or uninstall the `dhpk` marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor. '
-      + `To remove stale dhpk copies, run \`${cursorCachePurgeCommand(ctx.projectRoot)}\`. `
+      + cursorCachePurgeNote(ctx.projectRoot)
       + `See ${docRef(DOC_SECTIONS.matrix)}.`,
     ),
     verifyAgain(ctx),
@@ -185,6 +194,9 @@ function cacheDrift(diag, ctx) {
 }
 
 function versionDrift(diag, ctx) {
+  if (ctx.surfaceName === 'cursor' && diag.packageName === 'dhpk') {
+    return [nativeUpdateRemediation('cursor'), verifyAgain(ctx)];
+  }
   if (ctx.surfaceName === 'cursor' && diag.scope === 'user' && diag.packageName) {
     return [inspect(cursorPackageAction(diag.packageName)), verifyAgain(ctx)];
   }
@@ -270,15 +282,7 @@ function duplicateDiscovery(diag, ctx) {
   // The Claude duplicate path already attaches class-specific entries (#1608).
   if (ctx.surfaceName === 'claude' && ctx.surface.remediation.length > 0) return [];
   if (ctx.surfaceName === 'codex-native' || diag.surface === 'codex-native') {
-    const evidence = inspectProjectSyncReceipts({
-      projectRoot: ctx.projectRoot, host: 'codex', hostDir: '.codex',
-      profiles: ctx.profiles || null, sourceRoot: ctx.root,
-    });
-    return planBoundary.codexNativeDuplicateRemediation({
-      projectRoot: ctx.projectRoot,
-      mode: evidence.mode === 'copy' ? 'copy' : 'recorded',
-      skillIds: evidence.skillIds,
-    });
+    return planBoundary.codexNativeDuplicateRemediation({ projectRoot: ctx.projectRoot });
   }
   const host = ctx.surfaceName === 'claude' ? 'claude' : 'codex';
   const section = host === 'claude' ? DOC_SECTIONS.duplicates : DOC_SECTIONS.codexDuplicates;
@@ -364,10 +368,10 @@ function needsRemediation(diag) {
 
 /**
  * @param {object} report
- * @param {{ projectRoot: string, root: string, plan?: object|null, skillIds?: string[], profiles?: object|null }} options
+ * @param {{ projectRoot: string, root: string, plan?: object|null, skillIds?: string[] }} options
  */
-function completeSurfaceRemediation(report, { projectRoot, root, plan = null, skillIds, profiles = null }) {
-  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan, skillIds, profiles };
+function completeSurfaceRemediation(report, { projectRoot, root, plan = null, skillIds }) {
+  const ctx = { surface: report, surfaceName: report.surface, projectRoot, root, plan, skillIds };
   const generated = [];
   const diagnostics = (report.diagnostics || []).map((diag) => {
     if (!needsRemediation(diag) || (diag.remediation || []).length > 0) return diag;
@@ -385,7 +389,7 @@ function completeSurfaceRemediation(report, { projectRoot, root, plan = null, sk
 module.exports = {
   AGY_BLOCKED_CLASSIFICATIONS,
   CACHE_OWNER_BY_SURFACE,
-  cursorCachePurgeCommand,
+  cursorCachePurgeNote,
   CURSOR_LOCAL_PACKAGES,
   cursorPackageAction,
   DOC_SECTIONS,

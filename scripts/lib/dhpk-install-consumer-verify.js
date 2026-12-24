@@ -32,6 +32,7 @@ const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'CACHE_DRIFT',
   'SOURCE_MISMATCH',
   'LEGACY_MIGRATED_LINK',
+  'RETIRED_ROUTE',
 ]);
 const SEVERITY_CLASSIFICATION = Object.freeze({
   notice: Object.freeze({ bucket: 'expectedNotices', exitEffect: 'none' }),
@@ -79,7 +80,7 @@ function upgradeStep(surface, phase, { kind, command = null, summary }) {
   const notes = [summary];
   if (surface === 'codex-native') notes.push('The Codex native plugin is Experimental.');
   if (hostSide) notes.push('dhpk-install cannot run this host-side step.');
-  if (serialization) notes.push('Run codex-sync and Cursor updates serially. DHPK_INSTALL_LOCK_WAIT_SECONDS controls how long an update can wait for the project install lock.');
+  if (serialization) notes.push('Run codex-sync and Cursor project changes serially. DHPK_INSTALL_LOCK_WAIT_SECONDS controls how long one can wait for the project install lock.');
   let expectedExit = null;
   if (!hostSide && command) {
     if (INSTALL_WRITE.test(command)) expectedExit = 0;

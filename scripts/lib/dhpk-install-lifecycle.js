@@ -15,13 +15,13 @@ const { resolveCapabilitySelection } = require('./capability-bundle-selection');
 const { CODEX_PLUGIN_LIST_ARGS } = require('./host-observation');
 const { withProjectCopy } = require('./project-sync-copy');
 const { projectSyncCommand, shellWord } = require('./project-sync-command');
-const { KEPT_ACTIONS, retiredRoute } = require('./retired-install-routes');
+const { KEPT_ACTIONS, retiredRoute, retirementRemediation } = require('./retired-install-routes');
 const { retiredProjectSync } = require('./install-adapters/project-sync');
 const { inspectStatus, listSurfaceResetCaches } = require('./dhpk-install-status');
 const { consumerVerifyReport, PROJECT_SURFACES, ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const { runConsumerProbes } = require('./dhpk-install-consumer-probe');
 const {
-  surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeCommand, cursorPackageAction,
+  surfaceUpdateOrDoc, AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, cursorCachePurgeNote, cursorPackageAction,
 } = require('./dhpk-install-status-remediation');
 const { inspectProjectSyncReceipts } = require('./install-adapters/project-sync-receipts');
 const { readPackageSourceVersion } = require('./install-history');
@@ -688,11 +688,18 @@ function statusResult(request, inventory, selectionConfig = {}) {
     plan,
     env,
     spawn: selectionConfig.spawn,
-    previewProjectSync: (surface, projectRoot, { mode, skillIds }) => previewProjectSyncUpdate({
+    previewProjectSync: (surface, projectRoot, { mode, skillIds }) => previewProjectSyncStatus({
       surface, projectRoot, scope: 'project', source: 'local', skillIds, yes: true, migrate: true,
       mode: recordedMode(mode),
-    }, PROJECT_SYNC_HOSTS[surface], previewConfig, { planStep: false }),
+    }, PROJECT_SYNC_HOSTS[surface], previewConfig),
   });
+}
+
+// What status runs on a project copy: the update, or the uninstall of a retired surface.
+function previewProjectSyncStatus(request, host, selectionConfig) {
+  const options = { planStep: false };
+  if (!retiredRoute(request.surface, 'update')) return previewProjectSyncUpdate(request, host, selectionConfig, options);
+  return projectSyncResult({ ...request, action: 'uninstall', dryRun: true }, host, selectionConfig, options);
 }
 
 // The update of a project sync, run on a project copy. `plan`, `status`,
@@ -913,8 +920,7 @@ const HOST_OWNED_SURFACES = Object.freeze(['codex-native', 'agent-plugin']);
 const CURSOR_CACHE_ACTION = 'Update or uninstall the dhpk marketplace plugin in Cursor\'s Plugins/Marketplace UI, then reload or restart Cursor.';
 
 function cursorCacheAction(projectRoot) {
-  const command = cursorCachePurgeCommand(projectRoot);
-  return `${CURSOR_CACHE_ACTION} To remove stale dhpk copies, run \`${command}\`.`;
+  return `${CURSOR_CACHE_ACTION} ${cursorCachePurgeNote(projectRoot)}`.trim();
 }
 
 function surfaceInstalledVersion(surfaceReport) {
@@ -1161,6 +1167,33 @@ function hostOwnedOutcome(surface, surfaceReport, hostActions, request) {
   return null;
 }
 
+// A retired project sync is never updated or reset; its row says how to leave it.
+function retiredRowOutcome(surface, request) {
+  const refusal = retiredRoute(surface, 'update');
+  if (!refusal) return null;
+  const projectRoot = path.resolve(request.projectRoot || process.cwd());
+  return {
+    result: 'RETIRED',
+    reasonCode: refusal.reasonCode,
+    reason: refusal.message,
+    remediation: retirementRemediation(surface, { projectRoot, installed: true }),
+  };
+}
+
+// The reset of a retired surface removes nothing, not even a cache.
+function retiredResetRow(request, surface, surfaceReport) {
+  const retired = retiredRowOutcome(surface, request);
+  if (!retired) return null;
+  const base = { surface, kept: [], refused: [], invalid: [], hostActions: [] };
+  if (!surfaceHasInstall(surface, surfaceReport)) {
+    return resetRow(base, {
+      result: 'ABSENT', oldVersion: null, newVersion: null, reasonCode: 'ABSENT', reason: `${surface} has no install`,
+    });
+  }
+  const oldVersion = surfaceInstalledVersion(surfaceReport);
+  return resetRow(base, { ...retired, oldVersion, newVersion: oldVersion });
+}
+
 function plannedAction(outcome, plannedVersion) {
   if (outcome.result === 'PLANNED') return `Update to ${plannedVersion}`;
   if (outcome.result === 'HOST_OWNED') return outcome.reason || 'Host-owned action';
@@ -1200,7 +1233,7 @@ function updateAllResult(request, inventory, selectionConfig = {}) {
     if (stop) {
       outcome = { result: 'BLOCKED', reasonCode: stop.code, reason: stop.message || stop.code };
     } else {
-      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request);
+      outcome = hostOwnedOutcome(surface, surfaceReport, hostActions, request) || retiredRowOutcome(surface, request);
       if (!outcome) {
         if (!request.dryRun) hostQueryCache.clear();
         if (surface === 'claude') outcome = updateClaudeSurface(request, env, { sourceVersion: selectionConfig.sourceVersion, report: surfaceReport });
@@ -1588,7 +1621,9 @@ function resetResult(request, inventory, selectionConfig = {}) {
     readReport: (surface) => reportFor(readStatus(false), surface),
   };
   for (const surface of surfaces) {
-    const row = resetSurface(request, surface, reportFor(before, surface), cfg, env, targetVersion, run);
+    const report = reportFor(before, surface);
+    const row = retiredResetRow(request, surface, report)
+      || resetSurface(request, surface, report, cfg, env, targetVersion, run);
     rows.push(row);
     removed.push(...row.removed);
     wouldRemove.push(...row.wouldRemove);

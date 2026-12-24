@@ -10,8 +10,13 @@ const { spawnSync } = require('node:child_process');
 const { test, assert, run } = require('./_lib/tinytest');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
-const { setup, runCli, parseJson, writeFile } = require('./_lib/dhpk-install-update-fixtures');
+const { setup, runCli, parseJson, writeFile, SOURCE_VERSION } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/install-codex-skills-fixtures');
+const { ungatedEnv } = require('./_lib/ungated-preload');
+const { markHolderDead } = require('./_lib/adapter-journal-sweep');
+const { SimulatedCrash } = require('../scripts/lib/projection-journal');
+const { applyProjectSync } = require('../scripts/lib/install-adapters/project-sync');
+const { parseRequest } = require('../scripts/lib/dhpk-install-lifecycle');
 const { readEvidence } = require('../scripts/maintainer/native-route/evidence');
 const { ROUTES, KEPT_ACTIONS, retiredRoute } = require('../scripts/lib/retired-install-routes');
 
@@ -215,6 +220,147 @@ test('both shell entries refuse every form but --uninstall and --recover', () =>
       assert.strictEqual(result.status, 0, `${surface} ${form[0]}\n${result.stderr}`);
     }
   }
+});
+
+const HOSTS = { 'codex-sync': 'codex', cursor: 'cursor' };
+
+function install(env, surface) {
+  const result = spawnSync(process.execPath, [
+    path.join(ROOT, 'scripts', 'dhpk-install.js'), surface, 'install', '--mode', 'copy', '--yes', '--project-root', env.project,
+  ], {
+    encoding: 'utf8',
+    timeout: 60000,
+    env: ungatedEnv({
+      ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: NODE_BASH_ONLY_PATH,
+      XDG_STATE_HOME: env.xdgState, DHPK_NO_INSTALL_HISTORY: '1',
+    }),
+  });
+  assert.strictEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+}
+
+const receiptFile = (env, surface) => path.join(env.project, HOST_DIRS[surface], '.dhpk-installed.json');
+
+const STATES = {
+  current: install,
+  noAlgorithm(env, surface) {
+    install(env, surface);
+    const receipt = JSON.parse(fs.readFileSync(receiptFile(env, surface), 'utf8'));
+    delete receipt.fingerprint_algorithm;
+    fs.writeFileSync(receiptFile(env, surface), JSON.stringify(receipt));
+  },
+  interrupted(env, surface) {
+    assert.throws(() => applyProjectSync({
+      host: HOSTS[surface], pluginRoot: ROOT, projectRoot: env.project, mode: 'copy', modeExplicit: true,
+      baseEnv: { ...process.env, HOME: env.home, CODEX_HOME: env.codexHome, PATH: '', DHPK_NO_INSTALL_HISTORY: '1' },
+    }, { afterStep: (step) => { if (step === 30) throw new SimulatedCrash(step); }, rethrow: () => true }), SimulatedCrash);
+    markHolderDead(env.project);
+  },
+  unreadable(env, surface) {
+    install(env, surface);
+    fs.writeFileSync(receiptFile(env, surface), '{');
+  },
+  unreadableLedger(env, surface) {
+    install(env, surface);
+    fs.writeFileSync(path.join(env.project, '.agents', '.dhpk-installed.json'), '{');
+  },
+  hostLink(env, surface) {
+    fs.mkdirSync(path.join(env.root, 'elsewhere'));
+    fs.symlinkSync(path.join(env.root, 'elsewhere'), path.join(env.project, HOST_DIRS[surface]));
+  },
+  absent() {},
+};
+
+const WRITE_HINTS = /install-(codex-skills|cursor-harness)(\.sh)? --|Then install again|--transition/;
+
+// Every printed dhpk-install command must parse and must not be refused.
+function assertNoRetiredCommand(output, label) {
+  assert.doesNotMatch(output, WRITE_HINTS, label);
+  for (const [command] of output.matchAll(/dhpk-install (?:[a-z-]+ [a-z]+|--recover)[^\n`"\\)]*/g)) {
+    const argv = command.replace(/[.,;:]\s.*$/, '').trim().split(' ').slice(1);
+    let request;
+    assert.doesNotThrow(() => { request = parseRequest(argv); }, `${label}: ${command}`);
+    assert.strictEqual(retiredRoute(request.surface, request.action), null, `${label}: ${command}`);
+    assert.ok(!(request.reset && ROUTES[request.surface]), `${label}: ${command}`);
+  }
+}
+
+function keptRun(env, surface, args, label) {
+  const result = runCli([...args, '--project-root', env.project, '--json'], env);
+  const output = `${result.stdout}\n${result.stderr}`;
+  assert.doesNotMatch(result.stdout, /"code": "(SURFACE_STALE|COLLISION|UNKNOWN_RECEIPT_PROFILE|UNMET_SKILL_DEPENDENCY)"/, label);
+  assertNoRetiredCommand(output, `${label} ${args.join(' ')}\n${output.slice(0, 2000)}`);
+  return result;
+}
+
+for (const surface of SURFACES) {
+  for (const [state, prepare] of Object.entries(STATES)) {
+    test(`${surface} ${state}: status, uninstall and recover stay usable`, () => {
+      const env = setup('retired-state');
+      prepare(env, surface);
+      const before = snapshotTree(env.project);
+      const status = keptRun(env, surface, [surface, 'status', '--offline'], state);
+      assert.strictEqual(snapshotTree(env.project), before, 'status writes nothing');
+      const report = parseJson(status, state).surfaces[surface];
+      const codes = report.diagnostics.map((item) => item.code);
+      // Uninstall accepts an unreadable Host receipt, so status says the same.
+      if (['current', 'noAlgorithm', 'unreadable'].includes(state)) {
+        assert.strictEqual(status.status, 0, status.stdout);
+        assert.strictEqual(report.state, 'STALE', status.stdout);
+        assert.deepStrictEqual(report.diagnostics.filter((item) => item.severity === 'drift').map((item) => item.code),
+          ['RETIRED_ROUTE']);
+        assert.strictEqual(report.remediation[0].command, `dhpk-install ${surface} uninstall --project-root ${env.project}`);
+      }
+      if (state === 'absent') assert.strictEqual(report.state, 'ABSENT', status.stdout);
+      if (state === 'unreadableLedger') assert.ok(codes.includes('INVALID_RECEIPT'), codes.join());
+      if (['interrupted', 'unreadableLedger', 'hostLink'].includes(state)) {
+        assert.strictEqual(report.state, 'BLOCKED', status.stdout);
+        assert.ok(!codes.includes('RETIRED_ROUTE'), codes.join());
+      }
+      const uninstalled = keptRun(env, surface, [surface, 'uninstall'], state);
+      if (state === 'current' || state === 'noAlgorithm' || state === 'absent') {
+        assert.strictEqual(uninstalled.status, 0, uninstalled.stdout);
+      }
+      keptRun(env, surface, ['--recover'], state);
+      const after = keptRun(env, surface, [surface, 'status', '--offline'], state);
+      if (state === 'noAlgorithm') assert.match(after.stdout, /clear [^\n]+ by hand before you use the native route/);
+    });
+  }
+}
+
+test('update --all updates the other surface and leaves each old project sync in place', () => {
+  const env = setup('retired-update-all');
+  SURFACES.forEach((surface) => install(env, surface));
+  const before = snapshotTree(env.project);
+  for (const [flags, status] of [[['--dry-run'], 0], [['--yes'], 1], [['--reset', '--yes'], 1]]) {
+    const result = runCli(['update', '--all', ...flags, '--project-root', env.project, '--json'], env);
+    const report = parseJson(result, flags.join(' '));
+    assert.strictEqual(result.status, status, `${flags.join(' ')}\n${result.stdout}`);
+    for (const surface of SURFACES) {
+      const row = report.rows.find((item) => item.surface === surface);
+      assert.deepStrictEqual([row.result, row.reasonCode], ['RETIRED', 'RETIRED_ROUTE'], flags.join(' '));
+      assert.strictEqual(row.remediation[0].command, `dhpk-install ${surface} uninstall --project-root ${env.project}`);
+    }
+    assert.strictEqual(snapshotTree(env.project), before, flags.join(' '));
+    const text = runCli(['update', '--all', ...flags, '--project-root', env.project], env);
+    assert.match(text.stdout, /dhpk-install codex-sync uninstall/, flags.join(' '));
+    assert.match(text.stdout, /codex plugin add dhpk@dhpk/, flags.join(' '));
+    assertNoRetiredCommand(text.stdout, flags.join(' '));
+  }
+});
+
+test('status reports the native Cursor package and its replacement step', () => {
+  const env = setup('retired-native-cursor');
+  const manifest = path.join(env.home, '.cursor', 'plugins', 'local', 'dhpk', '.cursor-plugin', 'plugin.json');
+  const status = () => parseJson(runCli(['cursor', 'status', '--offline', '--project-root', env.project, '--json'], env), 'native').surfaces.cursor;
+  writeFile(manifest, JSON.stringify({ name: 'dhpk', version: SOURCE_VERSION }));
+  const current = status();
+  assert.deepStrictEqual([current.scopes.user.installed, current.scopes.user.installedVersion], [true, SOURCE_VERSION]);
+  assert.ok(!current.diagnostics.some((item) => item.code === 'VERSION_DRIFT'));
+  writeFile(manifest, JSON.stringify({ name: 'dhpk', version: '0.0.1' }));
+  const drifted = status();
+  assert.ok(drifted.diagnostics.some((item) => item.code === 'VERSION_DRIFT'));
+  assert.ok(drifted.remediation.some((entry) => /^rm -rf ~\/\.cursor\/plugins\/local\/dhpk && cp -R /.test(entry.command)),
+    JSON.stringify(drifted.remediation));
 });
 
 run('retired-install-routes');

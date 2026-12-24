@@ -26,6 +26,7 @@ const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const {
   AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
 } = require('./dhpk-install-status-remediation');
+const { retiredRoute, retirementRemediation } = require('./retired-install-routes');
 const {
   addCursorCacheDriftWarnings, inspectProjectSyncPlan, inspectClaudeSkillsAliasTracking,
 } = require('./install-adapters/project-sync');
@@ -1109,10 +1110,11 @@ function inspectProjectHostSyncSurface({
 }) {
   const diagnostics = [];
   const effectivePaths = [];
+  const retired = retiredRoute(surface, 'update');
   const {
     plan: planReport, collisions, blockers: boundaryBlockers, pending, project, skillIds,
   } = inspectProjectSyncPlan({
-    host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env,
+    host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env, retired: Boolean(retired),
     previewUpdate: (recorded) => previewProjectSync(surface, projectRoot, recorded),
   });
   const { installed: projectInstalled, installedVersion } = project;
@@ -1127,9 +1129,10 @@ function inspectProjectHostSyncSurface({
       });
     } else if (stat?.isDirectory()) {
       const count = countLeftoverEntries(directory);
+      const advice = retired ? `; dhpk removes none of these files, so clear ${directory} by hand before you use the native route` : '';
       if (count) diagnostics.push({
         surface, scope: 'project', code: 'LEFTOVER_ENTRIES', severity: 'notice',
-        message: `${hostDir} holds ${count} files or links that no dhpk install manages`,
+        message: `${hostDir} holds ${count} files or links that no dhpk install manages${advice}`,
         affectedPaths: [hostDir],
       });
     }
@@ -1212,7 +1215,18 @@ function inspectProjectHostSyncSurface({
 
   const receiptProfileId = project.receipt && project.receipt.profileId;
   const hasReceiptProfileId = receiptProfileId !== null && receiptProfileId !== undefined;
-  if (projectInstalled && hasReceiptProfileId && !knownProjectProfile(receiptProfileId, profiles)) {
+  if (retired) {
+    if (projectInstalled && boundaryBlockers.length === 0) {
+      diagnostics.push({
+        surface,
+        scope: 'project',
+        code: retired.reasonCode,
+        severity: 'drift',
+        message: retired.message,
+        remediation: retirementRemediation(surface, { projectRoot, installed: true }),
+      });
+    }
+  } else if (projectInstalled && hasReceiptProfileId && !knownProjectProfile(receiptProfileId, profiles)) {
     diagnostics.push({
       surface,
       scope: 'project',
@@ -1342,7 +1356,8 @@ function inspectProjectHostSyncSurface({
     ? 'BLOCKED'
     : (onlyHostOwnedDrift ? 'DRIFT' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT')));
 
-  const remediation = boundaryBlockers.flatMap((b) => b.remediation || []);
+  const remediation = [...boundaryBlockers, ...diagnostics.filter((d) => d.code === retired?.reasonCode)]
+    .flatMap((b) => b.remediation || []);
 
   return completeSurfaceRemediation({
     surface,
@@ -2025,7 +2040,7 @@ function inspectStatus({
       continue;
     }
     // Every drift or blocked diagnostic leaves its surface with a next step (#1620).
-    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root, profiles });
+    surfaces[surface] = completeSurfaceRemediation(surfaces[surface], { projectRoot, root });
   }
 
   const diagnostics = [];

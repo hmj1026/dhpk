@@ -212,11 +212,14 @@ function refusalBlockers(detailBlockers, run, projectRoot) {
 
 // Status takes its outcome from `previewUpdate`, the update on a project copy.
 // The plan gives details only, without running a Host CLI or recording history.
-function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env, previewUpdate }) {
+// A retired surface has no update to plan: `previewUpdate` is then the uninstall
+// on a project copy, and only an interrupted first install is still planned, for
+// its blockers.
+function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoot, profiles, env, previewUpdate, retired = false }) {
   const evidence = inspectProjectSyncReceipts({ projectRoot, host, hostDir, profiles, sourceRoot });
   const skillIds = evidence.skillIds;
   const present = evidence.installed || evidence.interrupted;
-  const { plan } = present ? planProjectSync({
+  const { plan } = present && !(retired && evidence.installed) ? planProjectSync({
     host,
     pluginRoot: sourceRoot,
     projectRoot,
@@ -226,7 +229,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
     skillIds,
     baseEnv: { ...env, PATH: '' },
   }) : { plan: null };
-  const collisions = Array.isArray(plan?.collisions) ? plan.collisions : [];
+  const collisions = !retired && Array.isArray(plan?.collisions) ? plan.collisions : [];
   // An interrupted first install is not one that an update brings up to date:
   // it is not run on a copy, and the plan details say why it is blocked.
   const run = evidence.installed ? previewUpdate({ mode: evidence.mode, skillIds }) : null;
@@ -234,7 +237,7 @@ function inspectProjectSyncPlan({ host, hostDir, surface, projectRoot, sourceRoo
   if (run?.exitCode === 2) blockers = refusalBlockers(plan?.blockers, run, projectRoot);
   else if (!run && plan?.verdict === 'BLOCKED') blockers = plan.blockers || [];
   return {
-    plan, collisions, blockers,
+    plan: retired ? null : plan, collisions, blockers,
     pending: Boolean(run && run.exitCode !== 2 && run.reasonCodes.includes('RECONCILIATION_PENDING')),
     skillIds,
     project: {

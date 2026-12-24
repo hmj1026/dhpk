@@ -69,6 +69,7 @@ function formatResult(request, result) {
       if (request.dryRun) columns.push(row.action || 'No action');
       process.stdout.write(`${columns.join('\t')}\n`);
     }
+    for (const row of rows.filter((item) => item.result === 'RETIRED')) printRemediation(row);
     if (request.dryRun && rows.some((row) => row.result === 'PLANNED')) {
       process.stdout.write('Nothing was changed. To update, run with --yes and without --dry-run.\n');
     }
