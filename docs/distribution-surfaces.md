@@ -169,6 +169,10 @@ and subagents overlap.
 | `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release archive, or `bin/dhpk distribution build cursor-plugin` |
 | `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Release archive, or `bin/dhpk distribution build agy-plugin` |
 
+The local installs of `dhpk-agent`, `dhpk-cursor` and `dhpk-agy` are retired
+(ADR-0045): only status and removal remain. The packages are still built and
+attached for the length of the retirement window.
+
 `dist/on-demand/` is ignored by Git. The release workflow builds the three
 on-demand packages and attaches `dhpk-agent`, `dhpk-cursor`, and `dhpk-agy`
 archives to each GitHub Release. Host surfaces stay independent: a Cursor or AGY

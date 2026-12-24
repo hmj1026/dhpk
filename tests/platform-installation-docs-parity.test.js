@@ -232,7 +232,7 @@ function codexSyncSection(markdown, heading) {
   return section;
 }
 
-test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate/source fallback, and Codex retirement', () => {
+test('EN and zh-TW platform-installation document Claude CLI update, the AGY and Codex retirements', () => {
   const cases = [
     {
       rel: 'docs/platform-installation.md',
@@ -241,8 +241,6 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
       restart: /restart/i,
       requiresClaude: /requires the `claude` binary/,
       reloadInSession: /`\/reload-plugins` applies to the in-session route/,
-      migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*instead of[\s\S]*`update`|`migrate` replaces `update`[\s\S]*legacy/i,
-      buildFirst: /build[\s\S]*first|first[\s\S]*build/i,
       codexHeading: 'Codex project-local sync (Retired)',
     },
     {
@@ -252,8 +250,6 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
       restart: /重新啟動/,
       requiresClaude: /需要 `claude`/,
       reloadInSession: /`\/reload-plugins` 適用於 session 內途徑/,
-      migrateReplacesUpdate: /legacy[\s\S]*`migrate`[\s\S]*取代[\s\S]*`update`|`migrate` 取代 `update`[\s\S]*legacy/i,
-      buildFirst: /先[\s\S]*建置|建置[\s\S]*先/,
       codexHeading: 'Codex project-local sync（Retired）',
     },
   ];
@@ -268,16 +264,12 @@ test('EN and zh-TW platform-installation document Claude CLI update, AGY migrate
     assert.match(claudeRow, spec.requiresClaude, `${spec.rel} Claude row missing claude binary requirement`);
 
     const agyRow = surfaceMatrixRow(markdown, spec.agyNeedle);
-    assert.match(agyRow, spec.migrateReplacesUpdate, `${spec.rel} AGY row must say migrate replaces update for a legacy install`);
-    assert.match(agyRow, /dist\/on-demand\/dhpk-agy/, `${spec.rel} AGY row missing default --source fallback`);
-    assert.match(agyRow, /bin\/dhpk distribution build agy-plugin/, `${spec.rel} AGY row missing rebuild command`);
-    assert.match(agyRow, spec.buildFirst, `${spec.rel} AGY row must tell a reader without the package to build it first`);
+    assert.match(agyRow, /install-agy-plugin\.js uninstall --target/, `${spec.rel} AGY row missing the removal`);
+    assert.match(agyRow, /dhpk-install agy-plugin status/, `${spec.rel} AGY row missing status`);
+    assert.doesNotMatch(agyRow, /distribution build|install-agy-plugin\.js (install|update|migrate|plan)/, `${spec.rel} AGY row names a retired write`);
 
     const staleRow = surfaceStaleRow(markdown);
-    assert.match(staleRow, /agy-plugin/, `${spec.rel} SURFACE_STALE row missing agy-plugin`);
-    assert.match(staleRow, spec.migrateReplacesUpdate, `${spec.rel} SURFACE_STALE row must say migrate replaces update for a legacy install`);
-    assert.match(staleRow, /dist\/on-demand\/dhpk-agy/, `${spec.rel} SURFACE_STALE row missing default --source fallback`);
-    assert.match(staleRow, /bin\/dhpk distribution build agy-plugin/, `${spec.rel} SURFACE_STALE row missing rebuild command`);
+    assert.doesNotMatch(staleRow, /agy-plugin|dhpk-agy/, `${spec.rel} SURFACE_STALE row still offers an AGY update`);
 
     const codex = codexSyncSection(markdown, spec.codexHeading);
     assert.match(codex, /RETIRED_ROUTE/, `${spec.rel} Codex section must state the retirement`);

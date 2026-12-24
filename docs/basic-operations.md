@@ -932,7 +932,8 @@ The root `package.json` is private and has zero dependencies. It offers two kind
 
 | Command | Purpose |
 |---------|---------|
-| `dhpk-install <claude\|cursor\|codex-sync\|agy-plugin> <plan\|status\|verify>` | Plan, check, or verify an install surface |
+| `dhpk-install claude <plan\|status\|verify>` | Plan, check, or verify the Claude install |
+| `dhpk-install <cursor\|codex-sync\|agent-plugin\|agy-plugin> status` | Check a retired install route (ADR-0045) |
 | `dhpk harness ...` | Harness facade |
 | `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | Distribution package operations |
 

@@ -142,6 +142,9 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 | `dhpk-cursor` | `dist/on-demand/dhpk-cursor` | Cursor | Release 壓縮檔，或 `bin/dhpk distribution build cursor-plugin` |
 | `dhpk-agy` | `dist/on-demand/dhpk-agy` | AGY | Release 壓縮檔，或 `bin/dhpk distribution build agy-plugin` |
 
+`dhpk-agent`、`dhpk-cursor` 與 `dhpk-agy` 的本機安裝已退役（ADR-0045）：只保留 status 與
+移除。退役期間仍會建置並附上這些套件。
+
 `dist/on-demand/` 已被 Git 忽略。Release workflow 會建置三個 on-demand 套件，並把
 `dhpk-agent`、`dhpk-cursor`、`dhpk-agy` 壓縮檔附在每個 GitHub Release。各 Host
 surface 維持獨立：建置 Cursor 或 AGY 不會改動 Published Package。

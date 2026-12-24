@@ -893,7 +893,8 @@ Root `package.json` 為 private、零 dependency，提供兩類指令。
 
 | 指令 | 用途 |
 |------|------|
-| `dhpk-install <claude\|cursor\|codex-sync\|agy-plugin> <plan\|status\|verify>` | 規劃、查詢或驗證安裝面 |
+| `dhpk-install claude <plan\|status\|verify>` | 規劃、查詢或驗證 Claude 安裝 |
+| `dhpk-install <cursor\|codex-sync\|agent-plugin\|agy-plugin> status` | 查詢已退役的安裝途徑（ADR-0045） |
 | `dhpk harness ...` | Harness facade |
 | `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | 分發套件操作 |
 
