@@ -12,7 +12,6 @@ const CATALOG_PATH = path.join(__dirname, '..', '..', 'skills', 'flow-guide', 'r
 const DEFAULT_TIMEOUT_MS = 120000;
 const HOST_BY_SURFACE = Object.freeze({
   claude: 'claude',
-  'codex-sync': 'codex',
   'codex-native': 'codex',
   'agent-plugin': 'cursor',
   cursor: 'cursor',

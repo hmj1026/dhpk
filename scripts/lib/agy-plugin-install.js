@@ -24,7 +24,7 @@ const {
   resolveAgyInstallPaths,
 } = require('./agy-path-contract');
 const planBoundary = require('./plan-boundary-envelope');
-const { agyUninstallRemediation, nativeRemediation, nativeUpdateRemediation } = require('./retired-install-routes');
+const { LAST_UNINSTALL_RELEASE, agyUninstallRemediation, nativeRemediation, nativeUpdateRemediation } = require('./retired-install-routes');
 
 const SURFACE = 'agy-plugin';
 const NATIVE_RECEIPT_SCHEMA = 'dhpk.portable-core-package.v1';
@@ -261,7 +261,7 @@ function inspectAgyPlugin({ sourceRoot, targetRoot } = {}) {
       source: sourceReport,
       target: baseTarget,
       diff: { counts: { same: 0, changed: 0, missing: sourceFiles.length }, changed_preview: [], missing_preview: preview(sourceFiles), unsafe_preview: [], preview_limit: DIFF_PREVIEW_LIMIT },
-      next_action: 'run install-agy-plugin.js install after reviewing the source package',
+      next_action: 'install the native package after reviewing the source package',
       mutation: { performed: false },
     };
   }
@@ -358,7 +358,7 @@ function inspectAgyPlugin({ sourceRoot, targetRoot } = {}) {
     classification = 'AGY_OWNED';
     state = 'STALE';
     status = 'PASS';
-    nextAction = 'run install-agy-plugin.js update after reviewing the source package';
+    nextAction = 'update to the native package after reviewing the source package';
   }
   return {
     schema: DIAGNOSTIC_SCHEMA,
@@ -602,7 +602,7 @@ function installedAgyRoots(homeDirectory = os.homedir(), contract = loadAgyPathC
   return existingTargets(resolveAgyInstallCandidates(path.resolve(homeDirectory), contract)).map((candidate) => candidate.root);
 }
 
-// The uninstall of this installer works only for an unchanged install that it owns.
+// The advice for each unchanged custom install that the retired installer owns.
 function ownedAgyRemovals(roots) {
   return [...new Set(roots)]
     .filter((root) => observeAgyInstallCandidate({ role: 'target', root }).classification === 'AGY_OWNED')
@@ -623,55 +623,28 @@ function agyRemovalRemediation(roots) {
     })];
   }
   return [planBoundary.remediation('manual-inspection',
-    `Inspect ${roots.join(', ')} yourself; the AGY installer cannot remove it.`)];
-}
-
-// Whether the directory is gone after the uninstall of this installer: it owns
-// the install, and no other file is in it.
-function isRemovedByUninstall(root) {
-  if (observeAgyInstallCandidate({ role: 'target', root }).classification !== 'AGY_OWNED') return false;
-  const owned = new Set([...Object.keys(readReceipt(root).fingerprints || {}), 'fingerprints.json', 'provenance.json']);
-  const budget = createTraversalBudget();
-  const onlyOwned = (directory, depth) => {
-    const realDirectory = budget.enterDirectory(directory, depth);
-    try {
-      return readDirectoryEntries(directory, { budget }).every((entry) => {
-        const child = path.join(directory, entry.name);
-        return entry.isDirectory()
-          ? onlyOwned(child, depth + 1)
-          : owned.has(path.relative(root, child).split(path.sep).join('/'));
-      });
-    } finally {
-      budget.leaveDirectory(realDirectory);
-    }
-  };
-  try {
-    return onlyOwned(root, 0);
-  } catch (_) {
-    return false;
-  }
+    `Inspect ${roots.join(', ')} yourself; this release cannot remove it.`)];
 }
 
 // The way from the installed roots to the native package. `agy plugin install`
-// replaces an existing directory without a question, so its command is given
-// only when no file outside the package can be lost.
+// replaces an existing directory without a question, so its command is not given
+// while a custom install is there.
 function agyNativeSteps(roots) {
   const present = roots.filter((root) => observeAgyInstallCandidate({ role: 'target', root }).installed);
   const custom = present.filter((root) => !readNativeAgyPackage(root));
-  const removals = ownedAgyRemovals(custom);
-  const kept = custom.filter((root) => !isRemovedByUninstall(root));
-  if (kept.length) {
+  if (custom.length) {
     // The native install replaces the canonical directory only.
     const canonical = path.join(path.sep, loadAgyPathContract().canonical_relative);
-    const replaced = kept.filter((root) => path.resolve(root).endsWith(canonical));
-    return [...removals, planBoundary.remediation('manual-inspection',
-      `Back up ${kept.join(', ')} and move it away: it holds files that the AGY installer does not remove`
-      + `${replaced.length ? `, and the native install replaces the directory at ${replaced.join(', ')}` : ''}. `
+    const replaced = custom.filter((root) => path.resolve(root).endsWith(canonical));
+    return [planBoundary.remediation('manual-inspection',
+      `Back up ${custom.join(', ')} and move it away: this release cannot uninstall the custom AGY install, `
+      + `and dhpk ${LAST_UNINSTALL_RELEASE} is the last release that can`
+      + `${replaced.length ? `. The native install replaces the directory at ${replaced.join(', ')}` : ''}. `
       + 'Then follow docs/platform-installation.md#native-agy.')];
   }
-  return [...removals, ...(custom.length < present.length
+  return present.length
     ? [nativeUpdateRemediation('agy-plugin')]
-    : nativeRemediation('agy-plugin'))];
+    : nativeRemediation('agy-plugin');
 }
 
 function candidateRoots(paths) {
@@ -719,7 +692,7 @@ function inspectAgyInstallTargets({ sourceRoot, targetRoot = null, homeDirectory
   if (selected.role !== 'canonical' && report.status === 'PASS' && report.classification === 'AGY_OWNED') {
     report.state = 'LEGACY';
     report.classification = 'LEGACY_OWNED';
-    report.next_action = 'run install-agy-plugin.js migrate after reviewing the legacy receipt';
+    report.next_action = 'migrate to the native package after reviewing the legacy receipt';
   }
   return report;
 }

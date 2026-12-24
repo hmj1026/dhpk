@@ -6,15 +6,12 @@
 
 const { PLAN_VERDICTS, shellWord, uniqueRemediation } = require('./plan-boundary-envelope');
 
-const { projectIsSource } = require('./host-observation');
-
 const CONSUMER_VERIFY_SCHEMA = 'dhpk.consumer-verify.v1';
-const PROJECT_SURFACES = Object.freeze(['claude', 'codex-sync', 'cursor']);
-const ALL_SURFACES = Object.freeze(['claude', 'codex-sync', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
-const UPGRADE_PLAN_PHASES = Object.freeze(['project-sync', 'user-scope', 'host-side', 'verify']);
+const PROJECT_SURFACES = Object.freeze(['claude', 'cursor']);
+const ALL_SURFACES = Object.freeze(['claude', 'codex-native', 'agent-plugin', 'cursor', 'agy-plugin']);
+const UPGRADE_PLAN_PHASES = Object.freeze(['user-scope', 'host-side', 'verify']);
 const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
-  'codex-sync': 'project-sync',
-  cursor: 'project-sync',
+  cursor: 'user-scope',
   'agy-plugin': 'user-scope',
   claude: 'host-side',
   'codex-native': 'host-side',
@@ -23,8 +20,6 @@ const UPGRADE_PHASE_BY_SURFACE = Object.freeze({
 const [PLAN_READY, PLAN_CHANGES_PENDING, PLAN_BLOCKED] = PLAN_VERDICTS;
 const STATUS_RECHECK = /^dhpk-install [a-z-]+ status(?: |$)/;
 const INSTALL_WRITE = /^(?:dhpk-install [a-z-]+|node (?:[^'\\\s]|'[^']*'|\\')+) (?:install|update|uninstall|rollback)(?: |$)/;
-const AGY_UPDATE_PREVIEW = /^node (?:[^'\\\s]*\/install-agy-plugin\.js|'(?:[^']|'\\'')*\/install-agy-plugin\.js') plan(?: |$)/;
-const AGY_DISTRIBUTION_BUILD = /^(?:\/[^'\\\s]*bin\/dhpk|'\/(?:[^']|'\\'')*bin\/dhpk') distribution build agy-plugin(?: |$)/;
 const UPGRADE_DIAGNOSTIC_CODES = new Set([
   'SURFACE_STALE',
   'ASSET_RECEIPT_STALE',
@@ -76,18 +71,10 @@ function toFinding(diagnostic) {
 
 function upgradeStep(surface, phase, { kind, command = null, summary }) {
   const hostSide = phase === 'host-side';
-  const serialization = phase === 'project-sync' ? 'project-install-lock' : null;
   const notes = [summary];
   if (surface === 'codex-native') notes.push('The Codex native plugin is Experimental.');
   if (hostSide) notes.push('dhpk-install cannot run this host-side step.');
-  if (serialization) notes.push('Run codex-sync and Cursor project changes serially. DHPK_INSTALL_LOCK_WAIT_SECONDS controls how long one can wait for the project install lock.');
-  let expectedExit = null;
-  if (!hostSide && command) {
-    if (INSTALL_WRITE.test(command)) expectedExit = 0;
-    // The AGY preview reports CHANGES_PENDING with exit 1 for an owned upgrade.
-    else if (AGY_UPDATE_PREVIEW.test(command)) expectedExit = 1;
-    else if (AGY_DISTRIBUTION_BUILD.test(command)) expectedExit = 0;
-  }
+  const expectedExit = !hostSide && command && INSTALL_WRITE.test(command) ? 0 : null;
   return {
     phase,
     surface,
@@ -96,7 +83,7 @@ function upgradeStep(surface, phase, { kind, command = null, summary }) {
     summary: notes.join(' '),
     hostSide,
     expectedExit,
-    serialization,
+    serialization: null,
   };
 }
 
@@ -163,20 +150,12 @@ function consumerVerifyReport(statusReport, { expectProjectSurfaces = [], upgrad
   const expectedNotices = [];
   const pendingConsumerActions = [];
   const exemptCodes = new Set();
-  const { source, projectRoot } = statusReport;
-  const canonical = typeof source?.version === 'string' && source.version.trim().length > 0
-    && projectIsSource(projectRoot, source.root);
 
   for (const diagnostic of statusReport.diagnostics || []) {
     const finding = toFinding(diagnostic);
     if (finding.severity === 'drift' && finding.surface === 'claude'
       && finding.code === 'VERSION_DRIFT' && finding.driftKind === 'REGISTRY_BEHIND_FOLDER') {
       pendingConsumerActions.push(finding);
-      exemptCodes.add(finding.code);
-    } else if (canonical && finding.severity === 'drift' && finding.scope === 'project'
-      && ['codex-sync', 'cursor'].includes(finding.surface)
-      && ['SURFACE_STALE', 'VERSION_DRIFT'].includes(finding.code)) {
-      expectedNotices.push({ ...finding, expectedReason: 'CANONICAL_CHECKOUT' });
       exemptCodes.add(finding.code);
     } else if (UPGRADE_DIAGNOSTIC_CODES.has(diagnostic.code)) {
       upgradeRequired.push(finding);

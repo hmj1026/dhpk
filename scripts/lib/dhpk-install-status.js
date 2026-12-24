@@ -2,8 +2,8 @@
 
 // Read-only cross-scope and cross-Host installation inspection (#1586).
 // Performs zero filesystem writes; reuses plan-boundary-envelope (#1584),
-// duplicate-discovery (#1583), host-cli-probe (#1581), project-sync,
-// agy-plugin-install, and project-agent-projection-publisher.
+// duplicate-discovery (#1583), host-cli-probe (#1581), agy-plugin-install,
+// and project-agent-projection-publisher.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -26,8 +26,7 @@ const { ALL_SURFACES } = require('./dhpk-install-consumer-verify');
 const {
   AGY_BLOCKED_CLASSIFICATIONS, CACHE_OWNER_BY_SURFACE, CURSOR_LOCAL_PACKAGES, completeSurfaceRemediation,
 } = require('./dhpk-install-status-remediation');
-const { RETIRED_PACKAGES, retiredRoute, retirementRemediation } = require('./retired-install-routes');
-const { addCursorCacheDriftWarnings, inspectProjectSyncPlan } = require('./install-adapters/project-sync');
+const { REASON_CODE, RETIRED_PACKAGES, retiredRoute, leftoverReceiptRemediation } = require('./retired-install-routes');
 const { inspectClaudeSkillsAliasTracking } = require('./claude-skills-alias');
 const { agyPathMatchers, loadAgyPathContract, resolveAgyInstallPaths } = require('./agy-path-contract');
 const {
@@ -1067,339 +1066,190 @@ function inspectClaudeSurface({
   };
 }
 
-/**
- * @param {string} directory
- * @returns {number}
- */
-function countLeftoverEntries(directory, hostRoot = true) {
-  let entries;
-  try {
-    entries = fs.readdirSync(directory, { withFileTypes: true });
-  } catch (_) {
-    return 0;
-  }
-  if (hostRoot) {
-    const files = entries.filter(({ name }) => name !== '.dhpk-backups' && name !== '.dhpk-installed.json');
-    if (files.length === entries.length) return 0;
-    entries = files;
-  }
-  let count = 0;
-  for (const entry of entries) {
-    if (entry.isDirectory()) count += countLeftoverEntries(path.join(directory, entry.name), false);
-    else if (entry.isFile() || entry.isSymbolicLink()) count += 1;
-  }
-  return count;
+// The receipt that a retired project sync left: its presence only, never its content.
+function leftoverReceiptDiagnostic(surface, projectRoot, hostDir, env) {
+  const receiptPath = path.join(projectRoot, hostDir, '.dhpk-installed.json');
+  if (!lstatOrNull(receiptPath)) return null;
+  return {
+    surface,
+    scope: 'project',
+    code: REASON_CODE,
+    severity: 'drift',
+    message: `A retired project sync left ${receiptPath} (ADR-0045).`,
+    affectedPaths: [receiptPath],
+    remediation: leftoverReceiptRemediation(surface === 'cursor' ? 'cursor' : 'codex-sync', receiptPath, { env }),
+  };
 }
 
-function inspectProjectHostSyncSurface({
-  surface,
-  hostKind,
-  hostDir,
-  projectRoot,
-  home,
-  codexHome,
-  root,
-  profiles,
-  sourceVersion,
-  sourceCommitSha,
-  env,
-  discoveryReport,
-  legacyVerify,
-  previewProjectSync,
-}) {
-  const diagnostics = [];
-  const effectivePaths = [];
-  const retired = retiredRoute(surface, 'update');
-  const {
-    plan: planReport, collisions, blockers: boundaryBlockers, pending, project, skillIds,
-  } = inspectProjectSyncPlan({
-    host: hostKind, hostDir, surface, projectRoot, sourceRoot: root, profiles, env, retired: Boolean(retired),
-    previewUpdate: (recorded) => previewProjectSync(surface, projectRoot, recorded),
+// Cached marketplace manifests whose version is neither the source version nor
+// that of a local package. Dot-named cache directories are skipped.
+function cursorCacheDrift(home, sourceVersion) {
+  const readVersion = (file) => {
+    const read = readBoundedJsonFollow(file);
+    const version = read.valid && read.data && read.data.version;
+    return typeof version === 'string' && version ? version : null;
+  };
+  const expected = new Set([
+    sourceVersion,
+    ...CURSOR_LOCAL_PACKAGES.map(({ name, manifest }) => (
+      readVersion(path.join(home, '.cursor', 'plugins', 'local', name, ...manifest))
+    )),
+  ].filter((version) => typeof version === 'string' && version));
+  if (expected.size === 0) return [];
+  const cacheRoot = path.join(home, '.cursor', 'plugins', 'cache', 'dhpk', 'dhpk');
+  let names;
+  try {
+    names = fs.readdirSync(cacheRoot);
+  } catch (_) {
+    return [];
+  }
+  return names.filter((name) => !name.startsWith('.')).sort().flatMap((name) => {
+    const manifest = path.join(cacheRoot, name, '.claude-plugin', 'plugin.json');
+    const version = readVersion(manifest);
+    if (!version || expected.has(version)) return [];
+    return [{
+      code: 'cursor_marketplace_hash_cache_drift',
+      path: manifest,
+      cache_version: version,
+      ssot_versions: [...expected].sort(),
+      message: 'Cursor marketplace hash cache is not SSOT; the local packages are. Disable/remove the '
+        + 'marketplace dhpk plugin in Cursor UI. Do not hand-delete the hash cache unless Cursor has '
+        + 'already uninstalled that marketplace plugin.',
+    }];
   });
-  const { installed: projectInstalled, installedVersion } = project;
+}
 
-  if (!projectInstalled) {
-    const directory = path.join(projectRoot, hostDir);
-    const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
-    if (stat?.isSymbolicLink()) {
-      diagnostics.push({
-        surface, scope: 'project', code: 'UNSAFE_PATH', severity: 'blocked',
-        message: `${hostDir} is a symbolic link`, affectedPaths: [hostDir],
-      });
-    } else if (stat?.isDirectory()) {
-      const count = countLeftoverEntries(directory);
-      const advice = retired ? `; dhpk removes none of these files, so clear ${directory} by hand before you use the native route` : '';
-      if (count) diagnostics.push({
-        surface, scope: 'project', code: 'LEFTOVER_ENTRIES', severity: 'notice',
-        message: `${hostDir} holds ${count} files or links that no dhpk install manages${advice}`,
-        affectedPaths: [hostDir],
-      });
-    }
-  }
+function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSha, env }) {
+  const surface = 'cursor';
+  const diagnostics = [];
+  const effectivePaths = ['dhpk-agent', 'dhpk-cursor'].flatMap((name) => scanDirectoryLinks(
+    path.join(home, '.cursor', 'plugins', 'local', name),
+    { label: name === 'dhpk-agent' ? 'cursor-local-agent-plugin' : 'cursor-local-cursor-plugin', scope: 'user' },
+  ));
+  diagnostics.push(...collectLinkDiagnostics(effectivePaths, surface));
 
-  for (const blocker of boundaryBlockers) {
+  const caches = cursorCacheDrift(home, sourceVersion);
+  for (const warning of caches) {
     diagnostics.push({
       surface,
-      scope: 'project',
-      code: blocker.reasonCode,
-      severity: 'blocked',
-      message: blocker.message,
-      affectedPaths: blocker.affectedPaths || [],
-      remediation: blocker.remediation || [],
-    });
-  }
-
-  for (const collision of collisions) {
-    diagnostics.push({
-      surface,
-      scope: 'project',
-      code: 'COLLISION',
+      scope: 'user',
+      code: 'CACHE_DRIFT',
       severity: 'drift',
-      message: `Collision at ${hostDir}/${collision.path} (ownership=${collision.ownership})`,
-      affectedPaths: [`${hostDir}/${collision.path}`],
+      message: `Cursor marketplace hash cache drift at ${warning.path} (cache=${warning.cache_version}, expected=${warning.ssot_versions.join(',')}). Cursor loads this stale cached marketplace copy, which can cause duplicate skills with mismatched content.`,
+      affectedPaths: [warning.path],
     });
   }
-
-  if (hostKind === 'cursor' && planReport && Array.isArray(planReport.excluded)) {
-    for (const excluded of planReport.excluded) {
-      if (!excluded || excluded.reason !== 'unmet-skill-dependency') continue;
-      const missing = Array.isArray(excluded.missing) ? excluded.missing : [];
-      diagnostics.push({
-        surface,
-        scope: 'project',
-        code: 'UNMET_SKILL_DEPENDENCY',
-        severity: 'notice',
-        message: `Cursor excluded ${excluded.kind || 'entry'}/${excluded.name || 'unknown'} because required skill(s) are not selected: ${missing.join(', ') || 'unknown'}; to opt in while preserving existing overlays, add ${missing.map((id) => `--skill ${id}`).join(' ') || '--skill harness-setup'} to the next Cursor install/update`,
-        affectedPaths: excluded.name ? [`${excluded.kind || 'entry'}/${excluded.name}`] : [],
-        missingSkills: missing,
-      });
-    }
-  }
-
-  // Symlink / legacy migrated link inspection
-  if (hostKind === 'codex') {
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.codex', 'skills'), { label: 'codex-project-skills', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.codex', 'agents'), { label: 'codex-project-agents', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.agents', 'skills'), { label: 'shared-projection-skills', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(codexHome, 'skills'), { label: 'codex-user-skills', scope: 'user' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(home, '.agents', 'skills'), { label: 'user-agents-skills', scope: 'user' }));
-  } else {
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'skills'), { label: 'cursor-project-skills', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'agents'), { label: 'cursor-project-agents', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'rules'), { label: 'cursor-project-rules', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(projectRoot, '.cursor', 'commands'), { label: 'cursor-project-commands', scope: 'project' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-agent'), { label: 'cursor-local-agent-plugin', scope: 'user' }));
-    effectivePaths.push(...scanDirectoryLinks(path.join(home, '.cursor', 'plugins', 'local', 'dhpk-cursor'), { label: 'cursor-local-cursor-plugin', scope: 'user' }));
-  }
-  for (const diagnostic of collectLinkDiagnostics(effectivePaths, surface)) {
-    diagnostics.push(!projectInstalled && diagnostic.scope === 'project'
-      ? { ...diagnostic, severity: 'notice' } : diagnostic);
-  }
-
-  const caches = [];
-  if (hostKind === 'cursor') {
-    const cacheCheck = addCursorCacheDriftWarnings({ plugin_version: sourceVersion, warnings: [] }, { ...env, HOME: home });
-    for (const warning of cacheCheck.warnings || []) {
-      caches.push(warning);
-      diagnostics.push({
-        surface,
-        scope: 'user',
-        code: 'CACHE_DRIFT',
-        severity: 'drift',
-        message: `Cursor marketplace hash cache drift at ${warning.path} (cache=${warning.cache_version}, expected=${(warning.ssot_versions || []).join(',')}). Cursor loads this stale cached marketplace copy alongside project skills, which can cause duplicate skills with mismatched content.`,
-        affectedPaths: [warning.path],
-      });
-    }
-  }
-
-  const receiptProfileId = project.receipt && project.receipt.profileId;
-  const hasReceiptProfileId = receiptProfileId !== null && receiptProfileId !== undefined;
-  if (retired) {
-    if (projectInstalled && boundaryBlockers.length === 0) {
-      diagnostics.push({
-        surface,
-        scope: 'project',
-        code: retired.reasonCode,
-        severity: 'drift',
-        message: retired.message,
-        remediation: retirementRemediation(surface, { projectRoot, installed: true, env }),
-      });
-    }
-  } else if (projectInstalled && hasReceiptProfileId && !knownProjectProfile(receiptProfileId, profiles)) {
-    diagnostics.push({
-      surface,
-      scope: 'project',
-      code: 'UNKNOWN_RECEIPT_PROFILE',
-      severity: 'drift',
-      message: `${surface} project receipt names unknown profile ${safeReceiptProfileLabel(receiptProfileId)}`,
-      affectedPaths: [`${hostDir}/.dhpk-installed.json`],
-    });
-  } else if (projectInstalled && pending) {
-    const missingPaths = projectSyncPlanPaths(planReport, ['missing']);
-    const affectedPaths = projectSyncPlanPaths(planReport, ['missing', 'updates', 'retired']);
-    const missingSummary = missingPaths.length > 0 ? `; missing paths=${missingPaths.join(', ')}` : '';
-    const reasons = staleReasons(planReport.reasons, installedVersion, sourceVersion);
-    const reasonSummary = reasons.length > 0 ? `; reasons: ${reasons.join('; ')}` : '';
-    diagnostics.push({
-      surface,
-      scope: 'project',
-      code: 'SURFACE_STALE',
-      severity: 'drift',
-      message: `${surface} project installation is stale (updates=${(planReport.updates || []).length}, missing=${(planReport.missing || []).length}, retired=${(planReport.retired || []).length}${missingSummary})${reasonSummary}`,
-      affectedPaths,
-      ...(reasons.length > 0 ? { reasons } : {}),
-    });
-  } else if (projectInstalled && installedVersion && sourceVersion && installedVersion !== sourceVersion
-    && !diagnostics.some((d) => d.code === 'VERSION_DRIFT' || d.code === 'SURFACE_STALE')) {
-    diagnostics.push({
-      surface,
-      scope: 'project',
-      code: 'VERSION_DRIFT',
-      severity: 'drift',
-      message: `${surface} installed version ${installedVersion} differs from source version ${sourceVersion}`,
-    });
-  }
+  const leftover = leftoverReceiptDiagnostic(surface, projectRoot, '.cursor', env);
+  if (leftover) diagnostics.push(leftover);
 
   let userInstalled = false;
   let userVersion = null;
-  if (hostKind === 'codex') {
-    const userCodexReceipt = readBoundedJson(path.join(codexHome, '.dhpk-installed.json'));
-    const userAgentsReceipt = readBoundedJson(path.join(home, '.agents', '.dhpk-installed.json'));
-    userInstalled = userCodexReceipt.present || userAgentsReceipt.present;
-    userVersion = (userCodexReceipt.valid && userCodexReceipt.data && userCodexReceipt.data.plugin_version) || null;
-  } else {
-    const retiredDirectories = [];
-    for (const { name, manifest, retired: retiredPackage } of CURSOR_LOCAL_PACKAGES) {
-      const packageDir = path.join(home, '.cursor', 'plugins', 'local', name);
-      const manifestPath = path.join(packageDir, ...manifest);
-      const read = readBoundedJsonFollow(manifestPath);
-      if (retiredPackage) retiredDirectories.push(...presentDirectories([packageDir]));
-      if (!read.present) continue;
-      userInstalled = true;
-      const declared = read.valid && read.data && read.data.version;
-      const version = typeof declared === 'string' && declared ? declared : null;
-      userVersion = userVersion || version;
-      if (retiredPackage || !sourceVersion || version === sourceVersion) continue;
-      diagnostics.push({
-        surface,
-        scope: 'user',
-        code: 'VERSION_DRIFT',
-        severity: 'drift',
-        message: `${surface} user package ${name} version ${version || 'unknown'} differs from source version ${sourceVersion} (${packageDir})`,
-        affectedPaths: [packageDir],
-        packageName: name,
-      });
-    }
-    if (retiredDirectories.length > 0) {
-      userInstalled = true;
-      diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
-    }
-  }
-
-  const codexOverlap = hostKind === 'codex' && projectIsSource(projectRoot, root);
-  if (codexOverlap) {
+  const retiredDirectories = [];
+  for (const { name, manifest, retired } of CURSOR_LOCAL_PACKAGES) {
+    const packageDir = path.join(home, '.cursor', 'plugins', 'local', name);
+    const read = readBoundedJsonFollow(path.join(packageDir, ...manifest));
+    if (retired) retiredDirectories.push(...presentDirectories([packageDir]));
+    if (!read.present) continue;
+    userInstalled = true;
+    const declared = read.valid && read.data && read.data.version;
+    const version = typeof declared === 'string' && declared ? declared : null;
+    userVersion = userVersion || version;
+    if (retired || !sourceVersion || version === sourceVersion) continue;
     diagnostics.push({
       surface,
+      scope: 'user',
+      code: 'VERSION_DRIFT',
+      severity: 'drift',
+      message: `${surface} user package ${name} version ${version || 'unknown'} differs from source version ${sourceVersion} (${packageDir})`,
+      affectedPaths: [packageDir],
+      packageName: name,
+    });
+  }
+  if (retiredDirectories.length > 0) {
+    userInstalled = true;
+    diagnostics.push(retiredPackageDiagnostic(surface, retiredDirectories));
+  }
+
+  const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
+  const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
+  const installed = userInstalled || caches.length > 0;
+  // Drift that the Cursor UI or the user's own packages own is not a stale install.
+  const isHostOwned = (d) => d.scope === 'user' && (d.code === 'CACHE_DRIFT' || 'packageName' in d || 'retiredPackages' in d);
+  const onlyHostOwnedDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
+    && userInstalled && driftDiagnostics.length > 0 && driftDiagnostics.every(isHostOwned);
+  let state = installed ? 'CURRENT' : 'ABSENT';
+  if (driftDiagnostics.length > 0) state = onlyHostOwnedDrift ? 'DRIFT' : 'STALE';
+  if (hasBlocked) state = 'BLOCKED';
+
+  return {
+    surface,
+    state,
+    installed,
+    enabled: installed ? true : null,
+    source: { version: sourceVersion, commitSha: sourceCommitSha },
+    scopes: {
+      project: { installed: false, installedVersion: null, resolvedPath: null },
+      user: {
+        installed: userInstalled,
+        installedVersion: userVersion,
+        sourceVersion,
+        resolvedPath: userInstalled ? normalizePathSafe(path.join(home, '.cursor', 'plugins', 'local')) : null,
+      },
+    },
+    effectivePaths: effectivePaths.filter((item) => item && item.exists),
+    caches,
+    boundaryBlockers: [],
+    collisions: [],
+    diagnostics,
+    remediation: leftover ? leftover.remediation : [],
+  };
+}
+
+// The Codex skill roots and the discovery diagnostics of this project and home.
+function codexProjectDiagnostics({ projectRoot, home, codexHome, root, discovery, hasLeftover }) {
+  const diagnostics = [];
+  const effectivePaths = [
+    [path.join(projectRoot, '.codex', 'skills'), 'codex-project-skills', 'project'],
+    [path.join(projectRoot, '.codex', 'agents'), 'codex-project-agents', 'project'],
+    [path.join(projectRoot, '.agents', 'skills'), 'shared-projection-skills', 'project'],
+    [path.join(codexHome, 'skills'), 'codex-user-skills', 'user'],
+    [path.join(home, '.agents', 'skills'), 'user-agents-skills', 'user'],
+  ].flatMap(([directory, label, scope]) => scanDirectoryLinks(directory, { label, scope }));
+  for (const diagnostic of collectLinkDiagnostics(effectivePaths, 'codex-native')) {
+    diagnostics.push(!hasLeftover && diagnostic.scope === 'project'
+      ? { ...diagnostic, severity: 'notice' } : diagnostic);
+  }
+  if (projectIsSource(projectRoot, root)) {
+    diagnostics.push({
+      surface: 'codex-native',
       scope: 'project',
       code: 'CANONICAL_CHECKOUT_OVERLAP',
       severity: 'notice',
       message: `Project root is the canonical dhpk source checkout (${root}); duplicates confined to the checkout's own skill trees are not reported`,
     });
   }
-
-  const codexDiscovery = hostKind === 'codex' && discoveryReport && discoveryReport.hosts ? discoveryReport.hosts.codex : null;
-  if (codexDiscovery) {
-    if (codexDiscovery.baseline && codexDiscovery.baseline.verdict === 'DUPLICATE') {
-      diagnostics.push({
-        surface,
-        scope: 'all',
-        code: 'DUPLICATE_DISCOVERY',
-        severity: 'drift',
-        message: `Codex baseline duplicate discovery detected ${codexDiscovery.baseline.duplicates.length} duplicate skill(s)`,
-        affectedPaths: codexDiscovery.baseline.duplicates.flatMap((d) => d.entries.map((e) => e.path)),
-      });
-    }
-    if (codexDiscovery.live && codexDiscovery.live.verdict === 'DUPLICATE') {
-      diagnostics.push({
-        surface,
-        scope: 'all',
-        code: 'DUPLICATE_DISCOVERY',
-        severity: 'drift',
-        message: `Codex live skill listing detected ${codexDiscovery.live.duplicates.length} duplicate skill(s)`,
-        affectedPaths: codexDiscovery.live.duplicates.flatMap((d) => d.entries.map((e) => e.path)),
-      });
-    } else if (
-      codexDiscovery.live
-      && codexDiscovery.live.verdict === 'UNAVAILABLE'
-      && codexDiscovery.live.reason !== 'host-cli-missing'
-    ) {
-      diagnostics.push({
-        surface,
-        scope: 'all',
-        code: 'CODEX_PROBE_FAILED',
-        severity: 'blocked',
-        message: `codex debug prompt-input probe failed (${codexDiscovery.live.reason})`,
-        probe: codexDiscovery.live.probe,
-      });
-    }
+  for (const [view, label] of [['baseline', 'Codex baseline duplicate discovery'], ['live', 'Codex live skill listing']]) {
+    if (discovery?.[view]?.verdict !== 'DUPLICATE') continue;
+    diagnostics.push({
+      surface: 'codex-native',
+      scope: 'all',
+      code: 'DUPLICATE_DISCOVERY',
+      severity: 'drift',
+      message: `${label} detected ${discovery[view].duplicates.length} duplicate skill(s)`,
+      affectedPaths: discovery[view].duplicates.flatMap((d) => d.entries.map((e) => e.path)),
+    });
   }
-
-  const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
-  const driftDiagnostics = diagnostics.filter((d) => d.severity === 'drift');
-  const hasDrift = driftDiagnostics.length > 0;
-  const anyInstalled = projectInstalled || userInstalled || caches.length > 0;
-  // A current Cursor project whose only drift is host-owned (marketplace cache
-  // or a user-level package) is not a stale project sync: `update` cannot
-  // refresh either. Package drift needs no project install; cache drift alone does.
-  const projectCurrent = Boolean(projectInstalled && project.receipt && project.receipt.valid && project.receipt.state === 'current');
-  const isPackage = (d) => 'packageName' in d || 'retiredPackages' in d;
-  const packageDrift = driftDiagnostics.some(isPackage);
-  const onlyHostOwnedDrift = CACHE_OWNER_BY_SURFACE[surface] === 'host-ui'
-    && (projectCurrent || (!projectInstalled && packageDrift))
-    && hasDrift
-    && driftDiagnostics.every((d) => d.scope === 'user' && (d.code === 'CACHE_DRIFT' || isPackage(d)));
-  const state = hasBlocked
-    ? 'BLOCKED'
-    : (onlyHostOwnedDrift ? 'DRIFT' : (hasDrift ? 'STALE' : (anyInstalled ? 'CURRENT' : 'ABSENT')));
-
-  const remediation = [...boundaryBlockers, ...diagnostics.filter((d) => d.code === retired?.reasonCode)]
-    .flatMap((b) => b.remediation || []);
-
-  return completeSurfaceRemediation({
-    surface,
-    state,
-    installed: anyInstalled,
-    enabled: anyInstalled ? true : null,
-    source: { version: sourceVersion, commitSha: sourceCommitSha },
-    scopes: {
-      project: {
-        installed: projectInstalled,
-        installedVersion,
-        sourceVersion,
-        sourceSha: sourceCommitSha,
-        mode: project.mode,
-        resolvedPath: projectInstalled ? normalizePathSafe(path.join(projectRoot, hostDir)) : null,
-        receipt: project.receipt,
-        sharedProjectionReceipt: project.sharedProjectionReceipt,
-      },
-      user: {
-        installed: userInstalled,
-        installedVersion: userVersion,
-        sourceVersion,
-        resolvedPath: hostKind === 'codex'
-          ? (userInstalled ? normalizePathSafe(codexHome) : null)
-          : (userInstalled ? normalizePathSafe(path.join(home, '.cursor', 'plugins', 'local')) : null),
-      },
-    },
-    effectivePaths: effectivePaths.filter((item) => item && item.exists),
-    caches,
-    boundaryBlockers,
-    boundaryEnvelope: boundaryBlockers.length > 0 ? planBoundary.blockedEnvelope(boundaryBlockers) : null,
-    collisions,
-    discovery: codexDiscovery,
-    diagnostics,
-    remediation,
-  }, { projectRoot, root, plan: legacyVerify ? null : planReport, skillIds, env });
+  if (discovery?.live?.verdict === 'UNAVAILABLE' && discovery.live.reason !== 'host-cli-missing') {
+    diagnostics.push({
+      surface: 'codex-native',
+      scope: 'all',
+      code: 'CODEX_PROBE_FAILED',
+      severity: 'blocked',
+      message: `codex debug prompt-input probe failed (${discovery.live.reason})`,
+      probe: discovery.live.probe,
+    });
+  }
+  return { diagnostics, effectivePaths };
 }
 
 function inspectCodexBinding(installPath, label, scope) {
@@ -1417,9 +1267,7 @@ const ABSENT_PROBE_DIAGNOSTICS = Object.freeze({
   },
   AVAILABLE: {
     code: 'CODEX_CLI_LISTED_NO_DHPK',
-    message: (cwd, hasSyncReceipt) => hasSyncReceipt
-      ? 'codex-sync is installed for this project. The absence of the native plugin is expected and nothing is needed.'
-      : `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
+    message: (cwd) => `${CODEX_PLUGIN_LIST_COMMAND} (cwd ${cwd}) listed no dhpk@dhpk; run \`codex plugin add dhpk@dhpk\`, or re-run with --project-root set to the directory where Codex trusts the plugin`,
   },
   NOT_RUN: {
     code: 'CODEX_PROBE_NOT_RUN',
@@ -1464,6 +1312,7 @@ function inspectCodexNativeSurface({
   offline,
   env,
   spawn,
+  discovery,
 }) {
   const diagnostics = [];
   const effectivePaths = [];
@@ -1572,8 +1421,6 @@ function inspectCodexNativeSurface({
     }
   }
 
-  const syncReceiptPath = path.join(projectRoot, '.codex', '.dhpk-installed.json');
-  const hasSyncReceipt = Boolean(lstatOrNull(syncReceiptPath));
   const absentProbeDiagnostic = ABSENT_PROBE_DIAGNOSTICS[cliStatus];
   if (absentProbeDiagnostic && registryRecords.length === 0) {
     diagnostics.push({
@@ -1581,7 +1428,7 @@ function inspectCodexNativeSurface({
       scope: 'user',
       code: absentProbeDiagnostic.code,
       severity: 'notice',
-      message: absentProbeDiagnostic.message(projectRoot, hasSyncReceipt),
+      message: absentProbeDiagnostic.message(projectRoot),
       ...(cliProbe ? { probe: cliProbe } : {}),
     });
   }
@@ -1606,15 +1453,16 @@ function inspectCodexNativeSurface({
       message: `codex-native installed version ${installedVersion} differs from source version ${sourceVersion}`,
     });
   }
-  if (cliStatus === 'ENABLED' && hasSyncReceipt) {
-    diagnostics.push({
-      surface: 'codex-native',
-      scope: 'project',
-      code: 'DUPLICATE_DISCOVERY',
-      severity: 'drift',
-      message: 'codex-native dhpk@dhpk is ENABLED alongside a project-local codex-sync receipt (.codex/.dhpk-installed.json)',
-      affectedPaths: [syncReceiptPath],
-    });
+  const project = codexProjectDiagnostics({
+    projectRoot, home, codexHome, root, discovery,
+    hasLeftover: Boolean(lstatOrNull(path.join(projectRoot, '.codex', '.dhpk-installed.json'))),
+  });
+  diagnostics.push(...project.diagnostics);
+  effectivePaths.push(...project.effectivePaths);
+  const leftover = leftoverReceiptDiagnostic('codex-native', projectRoot, '.codex', env);
+  if (leftover) {
+    diagnostics.push(leftover);
+    remediation.push(...leftover.remediation);
   }
 
   const hasBlocked = diagnostics.some((d) => d.severity === 'blocked');
@@ -1642,6 +1490,7 @@ function inspectCodexNativeSurface({
     boundaryBlockers: [],
     collisions: [],
     cli: { status: cliStatus, cwd: offline ? null : projectRoot, probe: cliProbe, record: cliRecord },
+    discovery,
     diagnostics,
     remediation,
   };
@@ -1865,24 +1714,6 @@ function inventorySkillNames(inventory) {
   return names;
 }
 
-function projectSyncPlanPaths(planReport, keys) {
-  const paths = [];
-  for (const key of keys) {
-    for (const entry of Array.isArray(planReport?.[key]) ? planReport[key] : []) {
-      const relative = typeof entry === 'string' ? entry : entry && entry.path;
-      if (typeof relative === 'string' && relative.length > 0) paths.push(relative);
-    }
-  }
-  return [...new Set(paths)].sort();
-}
-
-function knownProjectProfile(profileId, profiles) {
-  if (typeof profileId !== 'string') return false;
-  return [profiles?.profiles, profiles?.legacy_profiles].some((group) => (
-    group && typeof group === 'object' && Object.hasOwn(group, profileId)
-  ));
-}
-
 function safeReceiptText(text, { limit = 100, quoted = true } = {}) {
   const json = JSON.stringify(text.slice(0, limit)).replace(/[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (character) => (
     `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
@@ -1891,34 +1722,14 @@ function safeReceiptText(text, { limit = 100, quoted = true } = {}) {
   return text.length > limit ? `${escaped} (truncated)` : escaped;
 }
 
-function safeReceiptProfileLabel(profileId) {
-  if (typeof profileId !== 'string') return `<invalid ${typeof profileId}>`;
-  return safeReceiptText(profileId);
-}
-
-// Plan reasons explain a stale state that the entry counts cannot; anything but a string array is ignored.
-function staleReasons(reasons, installedVersion, sourceVersion) {
-  if (!Array.isArray(reasons) || reasons.length === 0) return [];
-  if (!reasons.every((reason) => typeof reason === 'string')) return [];
-  const limit = 10;
-  const versions = installedVersion && sourceVersion && installedVersion !== sourceVersion
-    ? [`installed version ${safeReceiptText(installedVersion)} differs from source version ${safeReceiptText(sourceVersion)}`]
-    : [];
-  const omitted = reasons.length > limit ? [`${reasons.length - limit} more reason(s) omitted`] : [];
-  const shown = reasons.slice(0, limit).map((reason) => safeReceiptText(reason, { limit: 200, quoted: false }));
-  return [...versions, ...shown, ...omitted];
-}
-
 function inspectStatus({
   request,
   root,
   inventory,
-  profiles,
   sourceVersion,
   plan = null,
   env = process.env,
   spawn = spawnSync,
-  previewProjectSync = undefined,
 } = {}) {
   const projectRoot = path.resolve(request.projectRoot || process.cwd());
   const home = path.resolve(env.HOME || os.homedir());
@@ -1931,7 +1742,7 @@ function inspectStatus({
 
   const selectedSurfaces = request.all ? [...ALL_SURFACES] : [requestedSurface];
   const needClaudeDiscovery = selectedSurfaces.includes('claude');
-  const needCodexDiscovery = selectedSurfaces.includes('codex-sync') || selectedSurfaces.includes('codex-native');
+  const needCodexDiscovery = selectedSurfaces.includes('codex-native');
   const discoveryHosts = [
     ...(needClaudeDiscovery ? ['claude'] : []),
     ...(needCodexDiscovery ? ['codex'] : []),
@@ -1964,30 +1775,12 @@ function inspectStatus({
     : null;
 
   const surfaces = {};
-  // Keep the original remediation text in the legacy consumer verify report.
-  const legacyVerify = request.action === 'verify' && !request.upgradePlan;
   for (const surface of selectedSurfaces) {
-    if (surface === 'codex-sync' || surface === 'cursor') {
-      const hostKind = surface === 'codex-sync' ? 'codex' : 'cursor';
-      surfaces[surface] = inspectProjectHostSyncSurface({
-        surface,
-        hostKind,
-        hostDir: `.${hostKind}`,
-        projectRoot,
-        home,
-        codexHome,
-        root,
-        profiles,
-        sourceVersion,
-        sourceCommitSha,
-        env,
-        discoveryReport,
-        legacyVerify,
-        previewProjectSync,
+    if (surface === 'cursor') {
+      surfaces.cursor = inspectCursorSurface({
+        projectRoot, home, sourceVersion, sourceCommitSha, env,
       });
-      continue;
-    }
-    if (surface === 'claude') {
+    } else if (surface === 'claude') {
       surfaces.claude = inspectClaudeSurface({
         projectRoot,
         root,
@@ -2012,6 +1805,7 @@ function inspectStatus({
         offline,
         env,
         spawn,
+        discovery: discoveryReport?.hosts?.codex || null,
       });
     } else if (surface === 'agent-plugin') {
       surfaces['agent-plugin'] = inspectAgentPluginSurface({
@@ -2306,6 +2100,6 @@ module.exports = {
   inspectStatus,
   formatStatusReport,
   listSurfaceResetCaches,
-  staleReasons,
+  cursorCacheDrift,
   compareStableVersions,
 };
