@@ -908,7 +908,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/release-evidence.js",
-      "sha256": "67fab0b763e0b59781c9109404be69927cc0ccae3f899925cb8e3632d25e30b6"
+      "sha256": "9abfa8f1b342cc464269ae3bb7ce4b0c8fd9ca0e48e96b183ffbb017fc3fe9dc"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/resolve-invocation-class.js",
