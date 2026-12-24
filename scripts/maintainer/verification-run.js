@@ -180,8 +180,8 @@ function summary(record, reused) {
 
 async function existingRecord(io, recordPath) {
   // 同時啟動可能遇到已 claim 尚未寫入 record 的短暫空窗；只等初始化，絕不重新執行。
-  const deadline = Date.now() + FIRST_RECORD_WAIT_MS;
-  while (Date.now() < deadline) {
+  const deadline = performance.now() + FIRST_RECORD_WAIT_MS;
+  while (performance.now() < deadline) {
     try { return readRecord(path.join(io, 'record.json')); } catch (error) {
       if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 10));

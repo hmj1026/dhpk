@@ -247,9 +247,9 @@ childTest('a claim that never gets a record stays unknown and does not launch th
     const preload = path.join(fixture.tmp, 'fast-clock.js');
     fs.writeFileSync(preload, `
 'use strict';
-const now = Date.now;
+const now = performance.now.bind(performance);
 let skew = 0;
-Date.now = () => now() + (skew += 4000);
+performance.now = () => now() + (skew += 4000);
 `);
     const orphaned = runStart(fixture, { args, expectSuccess: false, nodeArgs: ['-r', preload] });
     assert.strictEqual(orphaned.status, 2, orphaned.stderr || String(orphaned.error));
