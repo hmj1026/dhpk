@@ -135,7 +135,7 @@ const GENERATORS = Object.freeze([
 const MANIFEST_BASENAMES = new Set(['plugin.json', 'marketplace.json', 'provenance.json']);
 const SCAN_SKIP_DIRS = new Set(['.git', 'node_modules', '.gitnexus', '.claude', 'tests', 'docs', 'openspec', 'changelog.d']);
 // Retired outputs that may linger untracked in a working tree.
-// Releases up to 0.104.1 built the Agent, Cursor and AGY packages into
+// Older releases built the Agent, Cursor and AGY packages into
 // dist/on-demand/; a leftover copy is not part of the current version.
 const SCAN_SKIP_PREFIXES = ['dist/claude-profiles/', 'dist/on-demand/'];
 

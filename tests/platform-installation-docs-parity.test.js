@@ -185,6 +185,15 @@ test('the guides and the surface documents name the last release with the three 
       assert.ok(section.includes(`#${anchor})`), `${rel} does not link #${anchor}`);
     }
   }
+  // The fragment leaves changelog.d with the release that ships it.
+  const fragment = 'changelog.d/feat.remove-release-archives.md';
+  const short = ['README.md', 'README.zh-TW.md', 'RELEASE.md', 'RELEASE.zh-TW.md']
+    .concat(fs.existsSync(path.join(ROOT, fragment)) ? fragment : []);
+  for (const rel of short) {
+    const named = readDoc(rel).split(/\n\s*\n|\nnote:/).filter((text) => /dhpk-agy/.test(text))
+      .flatMap((text) => text.match(/\b\d+\.\d+\.\d+\b/g) || []);
+    assert.deepStrictEqual(named, [LAST_UNINSTALL_RELEASE], rel);
+  }
 });
 
 test('EN and zh-TW skill-platform-migration guides align with platform-installation SSOT and 1580 contracts', () => {
