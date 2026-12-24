@@ -91,11 +91,12 @@ async function cursorSessions(ctx, agents) {
   ]);
   const failed = settled.find((item) => item.status === 'rejected');
   if (failed) throw failed.reason;
-  return settled.map((item) => item.value);
+  return settled.map((item) => (item.status === 'fulfilled' ? item.value : null));
 }
 
-function cursorChecks(expected, agents, [baseline, added, beside]) {
-  const [base, pkg, dup] = [baseline, added, beside].map((list) => list.map(names.bare));
+// runs: the names of the baseline, the package and the duplicate-project session.
+function cursorChecks(expected, agents, runs) {
+  const [base, pkg, dup] = runs.map((list) => list.map(names.bare));
   const listed = present('names-listed', expected, pkg);
   const gained = expected.filter((name) => pkg.includes(name) && !base.includes(name));
   if (listed.result === 'PASS' && !gained.length) throw new Stop('NOT_RUN', 'BASELINE_COVERS_PACKAGE');
