@@ -69,7 +69,7 @@ const VALUE_FLAGS = {
   '--cell-budget-usd': 'cellBudgetUsd', '--concurrency': 'concurrency', '--timeout-sec': 'timeoutSec',
   '--max-cells': 'maxCells',
   '--claude-bin': 'claudeBin', '--claude-credentials': 'claudeCredentials',
-  '--agy-bin':'agyBin', '--gemini-dir': 'geminiDir',
+  '--agy-bin': 'agyBin', '--gemini-dir': 'geminiDir',
   '--codex-bin': 'codexBin', '--codex-auth': 'codexAuth',
   '--grok-bin': 'grokBin', '--grok-auth': 'grokAuth',
   '--home-dir': 'homeDir',

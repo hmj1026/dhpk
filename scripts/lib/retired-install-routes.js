@@ -101,6 +101,7 @@ function retiredRoute(surface, action) {
     surface,
     host: row.host,
     hostName: row.hostName,
+    nativeRoute: hasNativeRoute(row),
     message: `${row.subject} is retired (ADR-0045): ${hasNativeRoute(row)
       ? `${row.hostName} takes dhpk through its native route`
       : `this release has no supported native route for ${row.hostName}`}. `
@@ -111,7 +112,8 @@ function retiredRoute(surface, action) {
 
 // The one message for a command that no longer exists.
 function removedCommandMessage() {
-  return 'this command is removed (ADR-0045): a Host takes dhpk through its native route '
+  return 'this command is removed (ADR-0045): a Host takes dhpk through its native route, '
+    + 'and Cursor has no supported one '
     + `(${CODEX.name}: \`${CODEX.install[0]}\`, then \`${CODEX.install[1]}\`; `
     + 'all Hosts: docs/platform-installation.md). '
     + `To uninstall an old project sync, use dhpk ${LAST_UNINSTALL_RELEASE}, the last release that can.`;

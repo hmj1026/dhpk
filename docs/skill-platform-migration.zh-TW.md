@@ -87,7 +87,7 @@ metadata 檔案推論可用。
 |---|---|---|
 | Claude plugin skill（沒有 `commands/` 目錄） | `/dhpk:<public-skill-name>` | `/dhpk:change-verdict`（顯示名稱：`DHPK Change Verdict`） |
 | Codex skill | discovery 後使用 `$<public-skill-name>` | 選取 discovery 顯示的 `DHPK Change Verdict` 列，再使用 `$change-verdict --mode code` |
-| Cursor plugin skill | [native Cursor plugin](platform-installation.md#native-cursor) 的 skill | 在 Cursor skill chooser 選取 `change-verdict`；保留 public name，不任意改名 |
+| Cursor plugin skill | [未驗證的 Cursor 本機套件](platform-installation.md#native-cursor) 的 skill | 在 Cursor skill chooser 選取 `change-verdict`；保留 public name，不任意改名 |
 | Codex guidance entry | discovery 後使用 `$flow-guide <help\|route\|rules\|next\|close> [--go] [query]` | `$flow-guide help flow-drive` |
 | Codex implementation entry | discovery 後使用 `$flow-drive <task-text\|task-file\|confirmed-spec-or-change-id> [--help]` | `$flow-drive "修正收據總額並驗證。"` |
 

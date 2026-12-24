@@ -42,6 +42,7 @@ test('a deleted surface or recover ends with exit status 64 and one message', ()
     assert.strictEqual(result.status, 64, `${label}\n${result.stdout}\n${result.stderr}`);
     assert.strictEqual(result.stdout, '', label);
     assert.match(result.stderr, /native route/, label);
+    assert.match(result.stderr, /Cursor has no supported one/, label);
     assert.ok(result.stderr.includes(release), `${label}: ${result.stderr}`);
     assert.doesNotMatch(result.stderr, /\n\s+at /, label);
     messages.add(result.stderr);

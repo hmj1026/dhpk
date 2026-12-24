@@ -57,8 +57,8 @@ function withCleanWorktree(callback) {
 
 const AGY_ROUTE = /agy plugin (uninstall dhpk && agy plugin )?install \S*dist\/plugin/;
 // Cursor has no supported native route, so its refusal ends with the step (#2542).
-const CURSOR_NEXT = 'This release has no supported native route for Cursor: ';
-const AGY_NEXT = 'Antigravity CLI installs dhpk from dist/plugin (';
+const CURSOR_NEXT = '. This release has no supported native route for Cursor: ';
+const AGY_NEXT = '; Antigravity CLI installs dhpk from dist/plugin (';
 const CURSOR_ROUTE = /docs\/platform-installation\.md#native-cursor describes the local package, which is not verified\.\n$/;
 const RETIRED = [
   ['agent-plugin', CURSOR_NEXT, CURSOR_ROUTE],
@@ -90,7 +90,7 @@ test('every operation of a retired package surface ends with 64, names the next 
         const text = invoke(args, worktreeRoot);
         assert.strictEqual(text.status, 64, `${label}: ${text.stdout}${text.stderr}`);
         assert.strictEqual(text.stdout, '', label);
-        const opening = `dhpk distribution: ${surface} was retired by ADR-0045; ${next}`;
+        const opening = `dhpk distribution: ${surface} was retired by ADR-0045${next}`;
         assert.ok(text.stderr.startsWith(opening), `${label}: ${text.stderr}`);
         assert.match(text.stderr, route, label);
         const json = invoke([...args, '--json'], worktreeRoot);

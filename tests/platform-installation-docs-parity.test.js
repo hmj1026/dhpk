@@ -403,6 +403,20 @@ test('a claim of a supported Cursor route is reported', () => {
     ['guide.md: calls the cursor native route supported, but its record is undefined']);
 });
 
+// The Hosts in the sentence of a release guide that says what the gate asks of
+// `native-route-evidence.json`; none when that sentence is gone.
+function releaseGateHosts(markdown) {
+  return markdown.replace(/\s*\n\s*/g, ' ').split(/(?<=\. )|(?<=[。；])/)
+    .filter((sentence) => sentence.includes('native-route-evidence.json'))
+    .flatMap((sentence) => [...sentence.matchAll(/`([a-z][a-z0-9-]*)`/g)].map((match) => match[1]));
+}
+
+test('both release guides name the Hosts of the registry for the native route gate', () => {
+  for (const rel of ['RELEASE.md', 'RELEASE.zh-TW.md']) {
+    assert.deepStrictEqual(releaseGateHosts(readDoc(rel)), [...HOST_IDS], rel);
+  }
+});
+
 test('the native-cursor section keeps its commands and says that no release gate verifies them', () => {
   for (const [rel, unverified, desktop] of [
     ['docs/platform-installation.md', /not verified by a release gate/, /Cursor desktop app only/],

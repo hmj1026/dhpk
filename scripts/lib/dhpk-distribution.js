@@ -56,11 +56,11 @@ function retiredSurfaceRefusal(words) {
   const steps = nativeRemediation(route);
   const commands = steps.map((item) => item.command).filter(Boolean).join('; ');
   // A Host without a supported native route has a step without a command.
-  const next = commands ? `${ROUTES[route].hostName} installs dhpk from dist/plugin (${commands})` : steps[0].summary;
+  const next = commands ? `; ${ROUTES[route].hostName} installs dhpk from dist/plugin (${commands})` : `. ${steps[0].summary}`;
   return {
     ok: false,
     status: 64,
-    error: `${surface} was retired by ADR-0045; ${next}`,
+    error: `${surface} was retired by ADR-0045${next}`,
   };
 }
 
