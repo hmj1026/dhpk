@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## 0.107.0 — 2026-12-24 — Install status reports leftover Codex roles and a shared projection beside a native package
+
+- **feat(release)** — The release gate over `manifests/native-route-evidence.json` refuses a Host record that is more than 30 days old or has no valid date; `node scripts/maintainer/native-route-probe.js --host <host> --write` records a new one.
+- **fix(e2e-runner)** — The Playwright traps now name the correct step before the first scroll reading of a click, and warn that waiting for the click before accepting a native dialog hangs.
+- **fix(codex)** — `dhpk-install status` now reports project Codex roles whose `config_file` does not exist, and the example `config.toml` no longer declares roles.
+- **fix(installer)** — `dhpk-install` now names the reason of each blocked `update --all` row, exits 2 instead of 64 when it cannot load its inventory, and writes no history record for a status, consumer verify or preview run that fails (#2503).
+- **fix(e2e-runner)** — The native dialog trap now states that Playwright dismisses a dialog with no listener and cancels the action with no error, and that only a listener that neither accepts nor dismisses makes the click hang.
+- **fix(dhpk-install)** — `dhpk-install status` now reports a shared project projection that delivers dhpk to Codex, Cursor or AGY beside the native package (`PROJECTION_BESIDE_NATIVE`), and the removal command for it.
+
 ## 0.106.0 — 2026-12-24 — The retired project sync, the custom AGY installer and the three release archives are removed
 
 - **feat(dhpk-install)** — The retired install code is deleted (ADR-0045) and the native route of each Host replaces it: the project sync shell installers, the custom AGY installer command, `dhpk-install --recover`, the uninstall of a project sync or custom AGY install and the Codex adapter of `harness-setup` are gone, 0.105.0 is the last release with the uninstall, `codex-sync` and `--recover` end with exit status 64, `verify --upgrade-plan` has no `project-sync` phase, `--expect-project-surfaces` accepts only `claude`, the consumer gate and release rehearsal no longer know `codex-sync` and `cursor-sync`, and stored consumer evidence that claims a `named-role-*` result other than `BLOCKED` is rejected.
