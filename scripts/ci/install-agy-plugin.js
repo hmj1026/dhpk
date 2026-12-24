@@ -3,11 +3,11 @@
 
 // Receipt-owned AGY installation lifecycle.
 //
-//   install|update --source <package> [--target <dir>]
-//   uninstall|rollback --target <dir>
+//   status|uninstall|rollback [--target <dir>]
 //
-// `plan` exits 0 when the target is ready or current, 1 when an update is
-// pending, 2 when blocked, and 64 for a command-line argument error (#1584).
+// ADR-0045 retired this installer: `plan`, `install`, `update` and `migrate`
+// exit 2 with RETIRED_ROUTE before the source is read. A command-line argument
+// error exits 64 (#1584).
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,6 +22,7 @@ const {
   uninstallAgyPlugin,
 } = require('../lib/agy-plugin-install');
 const planBoundary = require('../lib/plan-boundary-envelope');
+const { retiredAgyInstaller, nativeRemediation } = require('../lib/retired-install-routes');
 const { appendInstallHistory, readPackageSourceVersion } = require('../lib/install-history');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -118,6 +119,31 @@ function readAgyVersionSummary(targetRoot) {
   }
 }
 
+// The refusal of a retired action. It reads neither the source nor the target.
+function reportRetired({ action, target, json }, refusal) {
+  const remediation = nativeRemediation('agy-plugin');
+  const blocker = planBoundary.blocker({ reasonCode: refusal.reasonCode, message: refusal.message, remediation });
+  if (json) {
+    console.log(JSON.stringify({
+      surface: 'agy-plugin', action, status: 'BLOCKED', ...planBoundary.blockedEnvelope([blocker]),
+    }, null, 2));
+  } else {
+    const steps = remediation.map((entry) => `  ${entry.command || entry.summary}`);
+    console.error([`BLOCKED [install-agy-plugin]: ${refusal.reasonCode}: ${refusal.message}`, ...steps].join('\n'));
+  }
+  process.exitCode = 2;
+  appendInstallHistory({
+    surface: 'agy-plugin',
+    action,
+    scope: 'user',
+    sourceVersion: readPackageSourceVersion(ROOT),
+    projectRoot: target ? path.resolve(target) : null,
+    exitCode: 2,
+    verdict: 'BLOCKED',
+    reasonCodes: [refusal.reasonCode],
+  });
+}
+
 let options;
 try {
   options = parseArgs(process.argv.slice(2));
@@ -135,7 +161,10 @@ try {
   process.exitCode = 64;
 }
 
-if (options) {
+const refusal = options && retiredAgyInstaller(options.action);
+if (refusal) reportRetired(options, refusal);
+
+if (options && !refusal) {
   const { action, json } = options;
   const targetRoot = options.target ? path.resolve(options.target) : null;
   const sourceRoot = path.resolve(options.source || path.join(ROOT, 'dist', 'on-demand', 'dhpk-agy'));
