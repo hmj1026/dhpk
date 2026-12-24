@@ -1,8 +1,8 @@
 'use strict';
 
-// The Agent, Cursor and AGY packages are built on demand and never committed,
-// so tests that need one build it once per process from the real sources into a
-// scratch directory and copy it into their fixture roots at the on-demand path.
+// The Agent, Cursor and AGY packages are never committed or released, so tests
+// that need one build it once per process from the real sources into a scratch
+// directory.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -44,7 +44,7 @@ function buildInto(surface, outDir) {
   if (surface === 'agent-plugin') materializeAgentPluginPackage({ ...common, name: 'dhpk' });
   else if (surface === 'cursor-plugin') materializeCursorPackage(common);
   else if (surface === 'agy-plugin') materializeAgyPluginPackage({ ...common, sourceVersion: version });
-  else throw new Error(`'${surface}' is not an on-demand surface`);
+  else throw new Error(`'${surface}' is not a host package surface`);
   return outDir;
 }
 
@@ -56,13 +56,4 @@ function builtPackage(surface) {
   return built.get(surface);
 }
 
-// Copies the built package to <root>/dist/on-demand/<name>.
-function installBuiltPackage(root, surface) {
-  const source = builtPackage(surface);
-  const destination = path.join(root, 'dist', 'on-demand', PACKAGE_NAMES[surface]);
-  fs.mkdirSync(path.dirname(destination), { recursive: true });
-  fs.cpSync(source, destination, { recursive: true });
-  return destination;
-}
-
-module.exports = { buildInto, builtPackage, installBuiltPackage };
+module.exports = { buildInto, builtPackage };

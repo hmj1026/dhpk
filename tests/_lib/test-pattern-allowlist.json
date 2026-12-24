@@ -139,12 +139,6 @@
       "reason": "reads shipped skill SKILL.md files and skills/lesson-learn/references/manual-procedure.md to check drift against wording; to be replaced by a structural check; #2107"
     }
   },
-  "on-demand-packages.test.js": {
-    "fixed-wait": {
-      "count": 3,
-      "reason": "child scripts that hold the surface lock for 20 to 60 ms or poll with Atomics.wait 10 ms so lock ordering is exercised; no wait in the test process; #2107"
-    }
-  },
   "parallel-consumer-probes.test.js": {
     "fixed-wait": {
       "count": 1,

@@ -66,10 +66,9 @@ test('Cursor validator rejects .md rules and leftover plugin-root interpolation'
 
   const path = require('node:path');
   const fs = require('node:fs');
-  const os = require('node:os');
-  const { spawnSync } = require('node:child_process');
   const { test, assert } = require('./_lib/tinytest');
   const { verifyCursorPackage } = require('../scripts/lib/cursor-plugin-package');
+  const { validateSurfaceReceipt } = require('../scripts/lib/platform-provenance');
 
   const ROOT = path.join(__dirname, '..');
   const INVENTORY = JSON.parse(require('node:fs').readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
@@ -107,61 +106,13 @@ test('Cursor validator rejects .md rules and leftover plugin-root interpolation'
     assert.deepStrictEqual(result.evidence.diagnostics, ['Cursor client tooling is unavailable']);
   });
 
-  test('Cursor package validator reports structural PASS and consumer NOT_RUN separately', () => {
-    const result = spawnSync(process.execPath, [
-      path.join(ROOT, 'scripts', 'ci', 'validate-cursor-plugin-package.js'),
-      path.join(builtPackage('cursor-plugin')),
-    ], { encoding: 'utf8' });
-    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
-    const report = JSON.parse(result.stdout);
-    assert.strictEqual(report.structural, 'PASS');
-    assert.strictEqual(report.consumer.status, 'NOT_RUN');
-    assert.strictEqual(report.provenance, 'PASS');
-  });
-
-  test('Cursor package validator reports invalid provenance as FAIL independently of structural PASS', () => {
-    const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-cursor-provenance-'));
-    const packageRoot = path.join(temporaryRoot, 'plugins', 'dhpk-cursor');
-    fs.cpSync(path.join(builtPackage('cursor-plugin')), packageRoot, { recursive: true });
-
-    try {
-      const provenancePath = path.join(packageRoot, 'provenance.json');
-      const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'));
-      provenance.schema = 'invalid-schema';
-      fs.writeFileSync(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`);
-
-      const result = spawnSync(process.execPath, [
-        path.join(ROOT, 'scripts', 'ci', 'validate-cursor-plugin-package.js'),
-        '--package-root', packageRoot,
-        '--repo-root', ROOT,
-      ], { encoding: 'utf8' });
-      assert.strictEqual(result.status, 1, result.stdout + result.stderr);
-      const report = JSON.parse(result.stdout);
-      assert.strictEqual(report.structural, 'PASS');
-      assert.strictEqual(report.provenance, 'FAIL');
-      assert.strictEqual(report.consumer.status, 'NOT_RUN');
-      assert.ok(report.errors.some((error) => /provenance schema must be/i.test(error)), report.errors.join('\n'));
-    } finally {
-      fs.rmSync(temporaryRoot, { recursive: true, force: true });
-    }
-  });
-
-  test('Cursor package validator still fails when provenance.json is unreadable (fingerprint recipe falls back to legacy)', () => {
-    const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-cursor-unreadable-'));
-    const packageRoot = path.join(temporaryRoot, 'plugins', 'dhpk-cursor');
-    fs.cpSync(path.join(builtPackage('cursor-plugin')), packageRoot, { recursive: true });
-    try {
-      fs.writeFileSync(path.join(packageRoot, 'provenance.json'), '{ not json');
-      const result = spawnSync(process.execPath, [
-        path.join(ROOT, 'scripts', 'ci', 'validate-cursor-plugin-package.js'),
-        '--package-root', packageRoot,
-        '--repo-root', ROOT,
-      ], { encoding: 'utf8' });
-      assert.strictEqual(result.status, 1, result.stdout + result.stderr);
-      assert.strictEqual(JSON.parse(result.stdout).provenance, 'FAIL');
-    } finally {
-      fs.rmSync(temporaryRoot, { recursive: true, force: true });
-    }
+  test('a built Cursor receipt is valid and another schema is refused', () => {
+    const receipt = JSON.parse(fs.readFileSync(path.join(builtPackage('cursor-plugin'), 'provenance.json'), 'utf8'));
+    const built = validateSurfaceReceipt(receipt, 'cursor-plugin');
+    assert.strictEqual(built.ok, true, built.errors.join('\n'));
+    const changed = validateSurfaceReceipt({ ...receipt, schema: 'invalid-schema' }, 'cursor-plugin');
+    assert.strictEqual(changed.ok, false);
+    assert.ok(changed.errors.some((error) => /provenance schema must be/i.test(error)), changed.errors.join('\n'));
   });
 }
 

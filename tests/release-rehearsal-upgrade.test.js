@@ -454,16 +454,8 @@ test('release rehearsal uses shared host-cli-probe runner and integrates with re
   writeFile(path.join(repo, 'scripts', 'release', 'release-publication-bundle.js'), "const fs=require('fs');const n=process.argv[process.argv.indexOf('--notes-file')+1];fs.copyFileSync(n,process.argv[process.argv.indexOf('--output')+1]);fs.writeFileSync(process.argv[process.argv.indexOf('--digest-output')+1],'{}');\n");
   writeFile(path.join(repo, 'scripts', 'release', 'verify-publication-bundle.js'), "const fs=require('fs');const b=process.argv[process.argv.indexOf('--bundle')+1];fs.copyFileSync(b,process.argv[process.argv.indexOf('--notes-output')+1]);\n");
   const prevBin = fs.readFileSync(path.join(repo, 'bin', 'dhpk'), 'utf8');
-  // The `distribution build` answer serves a release-verify.sh that still
-  // collects host archives; without that stage it is never called.
   const patchedBin = prevBin.replace(/\nprocess\.exit\(1\);\s*$/, `
 if (args[0] === 'harness') { console.log(JSON.stringify({ outcome: 'PASS' })); process.exit(0); }
-if (args[0] === 'distribution') {
-  const archive = require('node:path').join(__dirname, '..', args[2] + '.tar.gz');
-  require('node:fs').writeFileSync(archive, 'archive');
-  console.log(JSON.stringify({ archive }));
-  process.exit(0);
-}
 process.exit(1);
 `);
   writeFile(path.join(repo, 'bin', 'dhpk'), patchedBin, 0o755);
