@@ -112,7 +112,7 @@ as a way to change a retired profile selection.
 
 For project-local sync, the guide SHALL show the checkout invocation
 `bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh`. The guide SHALL
-state that an installed Claude plugin cannot supply `codex/` or `cursor/`.
+state that an installed Claude plugin cannot supply `codex/`.
 
 #### Scenario: Project-local Codex setup is documented
 

@@ -18,7 +18,6 @@ flowchart LR
   G["npm run gen:fixpoint\n(scripts/ci/gen-fixpoint.js)"]
 
   subgraph Surfaces["Generated / Published Surfaces"]
-    CU["cursor/"]
     CO["codex/"]
     DP["dist/plugin\ndist/stacks"]
     CM["dist/claude-marketplace"]

@@ -800,7 +800,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/content-fingerprint.js",
-      "sha256": "dbeeb27bf944486c7356ef01f70695b74d719cd47bd0eb6706783234dd971cb5"
+      "sha256": "0cfccfc856111ee4010127c3f2c5f3b5bd4eba7d9e7069b2622009ab010f82b3"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/dispatch-capability-evidence.js",
@@ -820,7 +820,7 @@
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-compiler.js",
-      "sha256": "b13b954ce9176c36e0ead79669e3806b9de287db6f6b6b75dc0d81dfc45ac865"
+      "sha256": "0a349bea03e2c178054b127a6ec40acc462c0f9ed0a6a392bf7babae61ca4a13"
     },
     {
       "path": "com.anthropic.claude-code/scripts/lib/distribution-inventory-regeneration.js",

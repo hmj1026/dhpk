@@ -58,9 +58,9 @@ Every retained trap SHALL state an observable trigger and the required agent act
 
 ### Requirement: Trap sheets are edited only in the canonical tree
 
-Canonical `agent-traps/` SHALL be the only authoring tree for trap sheets. Codex and Cursor supporting-asset mirrors SHALL be regenerated from that tree. Hand-editing `cursor/` or `codex/` trap copies SHALL fail validation.
+Canonical `agent-traps/` SHALL be the only authoring tree for trap sheets. The Codex supporting-asset mirror SHALL be regenerated from that tree. Hand-editing `codex/` trap copies SHALL fail validation.
 
 #### Scenario: A generated mirror is hand-patched
 
-- **WHEN** a Codex or Cursor trap-sheet mirror differs from the canonical file after regeneration
+- **WHEN** a Codex trap-sheet mirror differs from the canonical file after regeneration
 - **THEN** validation fails and names the drifted path

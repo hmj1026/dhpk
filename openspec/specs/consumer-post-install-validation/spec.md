@@ -240,7 +240,6 @@ The fixed Host mapping SHALL be checked as part of input validation:
 | `claude-core` | `claude` |
 | `codex-sync` | `codex` |
 | `codex-native` | `codex` |
-| `cursor-sync` | `cursor` |
 | `agent-plugin` | `cursor` |
 | `cursor-plugin` | `cursor` |
 
@@ -254,14 +253,14 @@ the [consumer acceptance contract](../../../docs/contracts/consumer-acceptance.m
 
 #### Scenario: Requirements identify one installation contract
 
-- **WHEN** a bounded requirements file selects `cursor-sync` and declares a
+- **WHEN** a bounded requirements file selects `claude-core` and declares a
   `contract` check for `installation-contract` with the matching Host
 - **THEN** the selected adapter runs once and the requirement uses the actual
-  `cursor-sync` installation status
+  `claude-core` installation status
 - **AND** its acceptance `evidenceRef` uses
-  `surfaceResults.cursor-sync.requirementEvidence.check1`, whose evidence
+  `surfaceResults.claude-core.requirementEvidence.check1`, whose evidence
   value retains the validated input ID
-- **AND** `--surface cursor-sync` is accepted only when it exactly matches the
+- **AND** `--surface claude-core` is accepted only when it exactly matches the
   one-surface requirements scope
 
 #### Scenario: Unsupported native check remains blocked without an adapter

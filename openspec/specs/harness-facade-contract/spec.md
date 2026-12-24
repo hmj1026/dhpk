@@ -104,8 +104,8 @@ The harness SHALL delegate projection selection/materialization to the canonical
 
 ### Requirement: Release aggregation requires required consumer evidence
 
-The release phase SHALL support the seven canonical Q239 consumer surface IDs:
-`claude-core`, `codex-sync`, `codex-native`, `cursor-sync`, `cursor-plugin`,
+The release phase SHALL support the six canonical Q239 consumer surface IDs:
+`claude-core`, `codex-sync`, `codex-native`, `cursor-plugin`,
 `agent-plugin`, and `agy-plugin`. For a current schema-v2 CONSUMER result, the
 acceptance scope SHALL be derived from the unchanged requirements declaration,
 an explicit surface selection, or the consumer gate's deterministic configured
@@ -118,7 +118,7 @@ consumer gate owns configured markers and selected installation checks as
 specified in the [consumer acceptance contract](../../../docs/contracts/consumer-acceptance.md).
 
 The inventory platform matrix SHALL retain an explicit `required_surfaces`
-list containing all seven IDs above. A full distribution plan copies and
+list containing all six IDs above. A full distribution plan copies and
 identity-checks that list; directory discovery and adapter defaults MUST NOT
 add or remove entries. An absent, incomplete, duplicated, or unmapped list
 blocks a full plan before it is emitted. A scoped non-full-release plan MAY
@@ -141,9 +141,8 @@ deployment.
 The legacy full-release path SHALL retain the characterized inventory
 `required_runtime_surfaces` list as the ordered subset
 `claude-core`, `codex-sync`, `codex-native`, `cursor-plugin`, `agent-plugin`,
-and `agy-plugin`; it excludes `cursor-sync`. Legacy `COMPLETE` requires fresh
-runtime PASS for that subset. A `cursor-sync` installer `NOT_RUN` alone does
-not block legacy completion, while its `FAIL` remains unhealthy. These legacy
+and `agy-plugin`. Legacy `COMPLETE` requires fresh
+runtime PASS for that subset. These legacy
 rules do not turn raw runtime observations into implicit obligations in the
 current selected-scope acceptance path.
 
@@ -176,16 +175,6 @@ replace current selected-scope CONSUMER acceptance.
 - **WHEN** a historical CONSUMER result has no acceptance field and reports `PUBLISHED_PENDING`
 - **THEN** the legacy path preserves its characterized pending result and exit convention without synthesizing schema-v2 acceptance
 
-#### Scenario: Legacy runtime matrix keeps the cursor-sync identity row
-
-- **WHEN** a historical full-release result has fresh PASS for every listed required-runtime surface and the `cursor-sync` installer is `NOT_RUN`
-- **THEN** it may preserve legacy `COMPLETE` while retaining the independent `cursor-sync` identity row
-
-#### Scenario: Legacy cursor-sync installation FAIL remains unhealthy
-
-- **WHEN** the historical full-release runtime subset passes but the `cursor-sync` installer reports `FAIL`
-- **THEN** the legacy aggregate remains unhealthy and does not report `COMPLETE`
-
 #### Scenario: Selected scope is invalid or incomplete
 
 - **WHEN** the current configured or explicit scope is empty, duplicated, or has a missing selected-surface observation
@@ -196,9 +185,9 @@ replace current selected-scope CONSUMER acceptance.
 - **WHEN** a full distribution plan omits a canonical surface, duplicates an ID, or names a surface without a projection contract
 - **THEN** preflight returns `BLOCKED` and does not infer missing surfaces from directory contents or adapter defaults
 
-#### Scenario: Selected cursor-sync installation fails
+#### Scenario: Selected installation fails
 
-- **WHEN** `cursor-sync` is selected and its required installation check is `FAIL`
+- **WHEN** a surface is selected and its required installation check is `FAIL`
 - **THEN** current acceptance is non-pass and release readiness cannot be `COMPLETE`
 
 #### Scenario: Preflight identity does not replace current acceptance
