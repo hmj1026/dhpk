@@ -1,36 +1,87 @@
 'use strict';
 
-// Graders for the table-row section tasks (T ids), in the style of framework-graders.js. Each one names
-// the topic of its question where the fact alone also occurs in unrelated text.
+// Graders for the table-row and trap-sheet section tasks (T ids), in the style of framework-graders.js.
+// Each one names the topic of its question where the fact alone also occurs in unrelated text, and lists
+// the negated or contrary claims that use the same words as a correct answer.
 
-const { facts, either } = require('./framework-graders');
+const { facts, either, NEGATED } = require('./framework-graders');
+
+// "this is not needed / does not work", directly after the thing that the answer must name.
+const REFUTED = '(?:\\(\\))?(?: itself| also| here)? (?:(?:is|are)(?: not|n\'t) (?:needed|necessary|required|supported|the (?:fix|answer|cause|reason|problem))'
+  + '|(?:does|do|will)(?: not|n\'t) (?:work|help|fix|solve|apply)|won\'t (?:work|help|fix|solve)|(?:is|are) (?:wrong|unnecessary))';
+// "do not / no need to", directly before the verb.
+const DISCOURAGED = '(?:no need to|(?:do not|don\'t) need to|unnecessary to|do not|don\'t|never|avoid)';
+const refuted = (thing) => new RegExp(`(?:${thing})${REFUTED}`, 'i');
+const discouraged = (action) => new RegExp(`${DISCOURAGED} (?:${action})`, 'i');
+
+const PAGE_EFFECT = 'harness|playwright|auto[- ]?(?:scroll|wait)\\w*|actionability';
 
 const trapRules = {
-  // The click scrolls first, so the baseline is read after that scroll.
+  // The offset is the y member, and the box has no top member.
   T1: facts([
+    either('\\.y\\b', '\\by (?:property|field|value|coordinate|key|member)\\b',
+      '\\b(?:read|use|want|access)\\s+(?:the\\s+)?["\']?y\\b(?![-\'])', '\\{\\s*x\\s*,\\s*y\\b'),
+    either('(?:\\bno\\b|\\bnot\\b|n\'t\\b|without|lacks?|undefined|instead of)[\\s\\S]{0,80}\\.?top\\b',
+      '\\btop\\b[\\s\\S]{0,80}(?:\\bnot\\b|n\'t\\b|undefined)', '\\bx,\\s*y,\\s*width'),
+    /bounding|\bbox\b|\brect\b|\{\s*x\s*,\s*y\b/i,
+  ], [refuted('\\.y\\b'), discouraged('(?:use|read) (?:the )?\\.?y\\b')]),
+  // The boxes are in main viewport coordinates, so the frame box is not added.
+  T2: facts([/\b390\b/, /\b542\b/], [
+    [/\b(?:603|706)\b/, /\b390\b.*\b(?:wrong|incorrect)\b|\bwould\b|\bdouble|\bwrong\b|\bnot\b|n't\b|never|rather than|instead of/i],
+    /\bnot \(?\s*(?:x\s*=\s*)?390\b/i,
+    /\b542\)? (?:is|would be) (?:wrong|incorrect)/i,
+  ]),
+  // The click scrolls first, so the baseline is read after that scroll.
+  T3: facts([
     either('auto[- ]?scroll', 'automatically scroll', 'scroll\\w*(?:\\s+\\w+){0,4}\\s+into[- ]view', 'scrollIntoView',
       '(?:in)?to (?:the )?view\\b', 'click\\w*(?:\\(\\))?[^.\\n]{0,80}\\bscrolls\\b'),
     either('scrollIntoView(?:IfNeeded)?\\s*\\(', 'scrollIntoViewIfNeeded', 'trial:\\s*true',
       '\\b(?:scroll|bring)\\b (?:to )?(?:the |it )[^.\\n]{0,60}\\b(?:first|explicitly|yourself|beforehand|before)\\b',
       '\\b(?:explicitly|manually|first) scroll\\b',
       '\\b(?:read|capture|measure|record|take)\\b[^.\\n]{0,60}\\bafter\\b[^.\\n]{0,60}(?:scroll|actionab|in view)'),
+  ], [
+    refuted('scrollIntoView(?:IfNeeded)?|auto[- ]?scroll(?:ing)?'),
+    discouraged('(?:call |use |add )?(?:scroll(?:ing)? (?:the \\w+ )?(?:into view|first)|(?:\\w+\\.)?scrollIntoView)'),
+    /(?:click(?:\(\))?|playwright) (?:does not|doesn't|never|will not|won't) (?:auto[- ]?)?scroll/i,
+  ]),
+  // The test tool's own behaviour is ruled out before the browser or the application.
+  T4: facts([
+    either('harness', '(?:test|automation) (?:tool|runner|framework|library|code|script|setup|itself)', 'Playwright', 'the test itself'),
+    /auto(?:matic(?:ally)?)?[- ]?(?:scroll|wait)|actionability/i,
+    /\bfirst\b|\bbefore\b|\bstart(?:ing)? (?:with|by)\b|\brul(?:e|ed|ing) (?:\w+ )?out\b|\bprior to\b/i,
+    /scroll position|timing|anomal|rendering|browser/i,
+  ], [
+    [/\b(?:start|begin) (?:with|by) [^.\n]{0,60}\b(?:browser|rendering|application|app)\b/i, /harness|playwright|\btest\b|\bnot\b|n't\b/i],
+    new RegExp(`(?:no need|not necessary|unnecessary|don't need|do not need|need not|skip)[^.\\n]{0,60}(?:${PAGE_EFFECT})`, 'i'),
+    new RegExp(`(?:${PAGE_EFFECT})[^.\\n]{0,40}(?:cannot|can't|does not|doesn't|is not|isn't) (?:cause|explain|affect|the cause|relevant)`, 'i'),
   ]),
   // Concurrent tasks do not share one session.
-  T2: facts([
+  T5: facts([
     either('(?:\\bown\\b|separate|distinct|dedicated|independent)[^.\\n]{0,30}session',
       'session per (?:concurrent |gathered )?(?:task|coroutine|query|operation|branch)',
       'session[^.\\n]{0,40}(?:for|per) (?:each|every) (?:\\w+ )?(?:task|coroutine|query)'),
     /AsyncSession|sessionmaker|session_factory|SQLAlchemy|\bquer(?:y|ies)\b/i,
+  ], [
+    refuted('(?:separate|own|distinct|dedicated|independent) (?:Async)?sessions?(?: (?:per|for) (?:each |every )?\\w+)?'),
+    discouraged('(?:create|open|use|give|make) (?:\\w+ ){0,3}?(?:separate|distinct|dedicated|independent) (?:Async)?sessions?'),
+    [/(?:^\W*|\b(?:can|should|just|safely|safe to|fine to|okay to|ok to) )(?:safely )?shar(?:e|ing) (?:one|the same|a single|the) (?:Async)?session/i, NEGATED],
   ]),
   // The session factory keeps loaded attributes after a commit.
-  T3: facts([
+  T6: facts([
     either('expire_on_commit\\s*(?:=|:|to)\\s*False', '(?:disable|turn(?:ing)? off|switch(?:ing)? off)[^.\\n]{0,30}expire_on_commit',
       'expire_on_commit[^.\\n]{0,40}\\b(?:False|off|disabled)\\b'),
+  ], [
+    refuted('expire_on_commit(?:\\s*=\\s*False)?'),
+    discouraged('(?:set |use |change )?expire_on_commit(?:\\s*=\\s*| to )False'),
+    [/\b(?:set|keep|leave|change)\b[^.\n]{0,30}\bTrue\b/i, /\bif\b|fails?|expires?|error|default|instead|rather|\bnot\b|n't\b|never/i],
   ]),
   // SQLite alterations go through Alembic batch mode.
-  T4: facts([
+  T7: facts([
     /batch_alter_table|render_as_batch|\bbatch (?:mode|migrations?|operations?)\b/i,
     /alembic|sqlite|batch_alter_table|render_as_batch/i,
+  ], [
+    refuted('batch_alter_table|render_as_batch|batch (?:mode|migrations?|operations?)'),
+    discouraged('(?:use |using )?(?:op\\.)?(?:batch_alter_table|batch mode|render_as_batch)'),
   ]),
 };
 

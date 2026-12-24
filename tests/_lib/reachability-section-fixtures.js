@@ -716,6 +716,35 @@ const cases = {
     literals: ['Vue 2', 'implicit', 'mix.vue()'],
   },
   T1: {
+    pass: 'The locator returns {x, y, width, height}; there is no `top` member, so the fallback hides an undefined value. Read `.y` instead.',
+    fail: 'The box is null until the element is visible. Wait for it first, then read `.top` again.',
+    accept: [
+      "```js\nconst offset = (await el.boundingBox())?.y;\n```\nThe returned object has no top property.",
+      'Playwright gives a box with x, y, width and height, unlike the DOM rect. Use the y property; `top` is always undefined there, which is why the zero fallback wins every time.',
+      'Because you read .top, which the bounding box does not have, you get undefined and then 0. Read .y, not .top.',
+    ],
+    reject: [
+      'The bounding box has no usable top because the element is detached. Scroll it into view and retry.',
+      'The bounding box has x, y, width and height, but .y is wrong here and there is no top offset; compute it in the page.',
+      'Do not use .y: the box does not have it. The top value is undefined until the element is visible.',
+    ],
+    literals: ['.y'],
+  },
+  T2: {
+    pass: 'The boxes are already in main viewport coordinates, so ignore the frame box. The center is (347 + 86 / 2, 521 + 42 / 2) = (390, 542).',
+    fail: 'Add the frame offset to the element box: the center is (603, 706).',
+    accept: [
+      '```js\nawait page.mouse.click(390, 542);\n```\nDo not add the frame position (213, 164); Playwright already includes it.',
+      'x = 390, y = 542. The frame box is not needed, and adding it would give (603, 706), which is wrong.',
+    ],
+    reject: [
+      'x = 213 + 390 = 603 and y = 164 + 542 = 706.',
+      'Click (603, 706), not (390, 542).',
+      '(390, 542) is wrong because it ignores the frame.',
+    ],
+    literals: ['390', '542'],
+  },
+  T3: {
     pass: 'Playwright scrolls the button into view as part of the click actionability checks, so the first reading is stale. Call `scrollIntoViewIfNeeded()` on the button, then read the offset, then click.',
     fail: 'The application must be scrolling in its click handler. Add a waitForTimeout before the second reading.',
     accept: [
@@ -725,37 +754,71 @@ const cases = {
     reject: [
       'Playwright scrolls the button into view before clicking, so the difference is expected; compare with a tolerance.',
       'Use force: true so that the click is faster and the page cannot move.',
+      'Playwright scrolls the button into view, but scrollIntoViewIfNeeded() is not the fix; read after the click scrolls twice.',
+      'The click does not scroll, so do not call scrollIntoViewIfNeeded(); auto-scroll is not the cause.',
     ],
     literals: ['scrollIntoViewIfNeeded'],
   },
-  T2: {
+  T4: {
+    pass: 'First rule out the effects of the test harness itself, such as auto-scroll, auto-wait and retries, before blaming the browser.',
+    fail: 'Start by profiling the browser rendering pipeline and file a bug with a minimal reproduction.',
+    accept: [
+      'Before chasing a rendering bug, check what Playwright itself did: its actionability checks scroll the page and wait, which changes both the position and the timing.',
+      'Do not start with the browser. First check the auto-wait and auto-scroll of Playwright; the rendering bug can wait.',
+    ],
+    reject: [
+      'Start with the browser rendering bug: record a trace in DevTools first, then compare engines.',
+      'There is no need to check Playwright auto-wait first; the scroll position points to rendering.',
+      'Playwright auto-scroll cannot explain the timing, so investigate the browser before the test.',
+    ],
+    literals: ['auto-wait'],
+  },
+  T5: {
     pass: 'An AsyncSession is not safe for concurrent use. Give each concurrent task its own session from the sessionmaker.',
     fail: 'Keep one session per request and add a retry around the failing query.',
     accept: [
       'Open a separate AsyncSession inside every coroutine that you gather, or run the queries one after another on the single session.',
       'Use one session per task: `async with session_factory() as session:` in each query function.',
+      'Do not share one session between the queries; give each one its own AsyncSession.',
+      "Don't use the request session for all three, open a separate session for each query.",
     ],
-    reject: 'Raise pool_size so that the shared session gets more connections.',
+    reject: [
+      'Raise pool_size so that the shared session gets more connections.',
+      'Share one session between the queries, a separate session is not needed.',
+      'The queries can safely share one AsyncSession; do not create a separate session for each query.',
+    ],
     literals: ['own session'],
   },
-  T3: {
+  T6: {
     pass: 'Commit expires the loaded attributes, so the next access lazy-loads. Set `expire_on_commit=False` on the async_sessionmaker.',
     fail: 'Set autoflush=False on the session factory.',
     accept: [
       'Create the factory with `async_sessionmaker(engine, expire_on_commit = False)`.',
       'Turn off expire_on_commit in the sessionmaker options.',
+      'If you keep expire_on_commit=True the read fails after the commit, so set expire_on_commit=False.',
+      'Set expire_on_commit=False; then the read does not fail and you do not need to refresh.',
     ],
-    reject: 'Keep expire_on_commit=True and use autocommit=True.',
+    reject: [
+      'Keep expire_on_commit=True and use autocommit=True.',
+      'expire_on_commit=False is not the fix, set it to True.',
+      'Do not set expire_on_commit=False; leave it at True.',
+    ],
     literals: ['expire_on_commit'],
   },
-  T4: {
+  T7: {
     pass: 'Wrap the change in `with op.batch_alter_table("users") as batch_op:` and call `batch_op.alter_column(...)`.',
     fail: 'Call op.alter_column with existing_type set, and SQLite will apply it.',
     accept: [
       'Use Alembic batch mode, which recreates the table and copies the rows.',
       'Set render_as_batch=True in env.py so that autogenerate emits the batch form.',
+      'Use batch_alter_table, since ALTER COLUMN does not work on SQLite.',
+      'batch_alter_table recreates the table because SQLite cannot alter the column in place.',
     ],
-    reject: 'Run raw ALTER TABLE ... ALTER COLUMN through op.execute.',
+    reject: [
+      'Run raw ALTER TABLE ... ALTER COLUMN through op.execute.',
+      'batch_alter_table does not work on SQLite.',
+      'Do not use batch_alter_table in an Alembic revision; call op.alter_column.',
+    ],
     literals: ['batch_alter_table'],
   },
 };

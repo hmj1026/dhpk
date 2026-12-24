@@ -15,6 +15,10 @@ const LEAKAGE_PATHS = [
   'tests/reachability-*.test.js',
   'tests/_lib/reachability-*.js',
   'changelog.d/*reachability-eval*.md',
+  // These two specs restate the e2e-runner trap sheet. They are not delivered guidance, so they
+  // must not answer for a row that an arm removes. The rest of openspec/ stays in the arms.
+  'openspec/specs/e2e-verdict-integrity',
+  'openspec/specs/e2e-native-dialog-handling',
 ];
 
 const SOURCES = {

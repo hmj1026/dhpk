@@ -88,7 +88,10 @@
   "L23": ["skills/laravel/references/mix.md"],
   "L24": ["skills/laravel/references/mix.md"],
   "T1": ["agent-traps/e2e-runner/playwright.md"],
-  "T2": ["agent-traps/database-reviewer/fastapi.md"],
-  "T3": ["agent-traps/database-reviewer/fastapi.md"],
-  "T4": ["agent-traps/database-reviewer/fastapi.md"]
+  "T2": ["agent-traps/e2e-runner/playwright.md"],
+  "T3": ["agent-traps/e2e-runner/playwright.md"],
+  "T4": ["agent-traps/e2e-runner/playwright.md"],
+  "T5": ["agent-traps/database-reviewer/fastapi.md"],
+  "T6": ["agent-traps/database-reviewer/fastapi.md"],
+  "T7": ["agent-traps/database-reviewer/fastapi.md"]
 }

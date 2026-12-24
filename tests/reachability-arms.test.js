@@ -49,6 +49,19 @@ test('exportArm uses git archive: no .git, and the leakage guard removes benchma
   });
 });
 
+test('exportArm removes the two specs that restate the trap sheet and keeps the rest of openspec/', () => {
+  withRepo((root, dest) => {
+    const restated = ['e2e-verdict-integrity', 'e2e-native-dialog-handling'].map((name) => `openspec/specs/${name}/spec.md`);
+    const kept = 'openspec/specs/script-test-coverage/spec.md';
+    for (const rel of [...restated, kept]) fx.put(root, rel, '# Spec\n');
+    fx.git(root, 'add', 'openspec');
+    fx.git(root, 'commit', '-m', 'test: add spec fixtures');
+    exportArm({ root, ref: 'HEAD', dest });
+    for (const rel of restated) assert.ok(!fs.existsSync(path.join(dest, path.dirname(rel))), rel);
+    assert.ok(fs.existsSync(path.join(dest, kept)));
+  });
+});
+
 test('Codex line planning includes agents and skips kernel and dispatch; Claude still reaches all three', () => {
   withRepo((root) => {
     const codexCalibration = planArms(parseArgs(['--host', 'codex', '--mode', 'calibrate']), []);

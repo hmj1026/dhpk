@@ -96,10 +96,13 @@ const FRAMEWORK_SECTION_PROMPTS = {
 };
 
 const TRAP_SECTION_PROMPTS = {
-  T1: 'A Playwright test checks that pressing a button leaves the page where it was: it reads the vertical scroll offset, calls click() on the button, and reads the offset again. The values differ although the click handler scrolls nothing. Why, and how should the test take the first reading?',
-  T2:'An async FastAPI endpoint using SQLAlchemy starts three database queries concurrently on the session it was given, and some requests fail with errors about the state of that session. How should database access be arranged here?',
-  T3: 'With async SQLAlchemy, a handler saves a record, commits, and then reads one of the object’s columns to build the response. That read fails with an error saying database IO was attempted outside the async context. Which session factory setting prevents this?',
-  T4: 'An Alembic revision that changes an existing column fails on SQLite, which cannot alter the column in place. How should the revision express the change?',
+  T1: 'A Playwright test records an element’s top offset, taken from the locator’s bounding box, before and after an action and asserts that the two are equal. Because of a `?? 0` fallback both readings are always 0, so the test can never fail. What is wrong, and what should it read instead?',
+  T2: 'An element sits inside an iframe. Playwright’s boundingBox() returned {x: 347, y: 521, width: 86, height: 42} for the element and {x: 213, y: 164, width: 640, height: 480} for the iframe element. At which main viewport coordinates should page.mouse click to hit the center of the element? Give the two numbers.',
+  T3: 'A Playwright test checks that pressing a button leaves the page where it was: it reads the vertical scroll offset, calls click() on the button, and reads the offset again. The values differ although the click handler scrolls nothing. Why, and how should the test take the first reading?',
+  T4: 'A Playwright run records a scroll position and a timing value that make no sense for the page under test. A colleague wants to start hunting for a rendering bug in the browser. What should be investigated first?',
+  T5: 'An async FastAPI endpoint using SQLAlchemy starts three database queries concurrently on the session it was given, and some requests fail with errors about the state of that session. How should database access be arranged here?',
+  T6: 'With async SQLAlchemy, a handler saves a record, commits, and then reads one of the object’s columns to build the response. That read fails with an error saying database IO was attempted outside the async context. Which session factory setting prevents this?',
+  T7: 'An Alembic revision that changes an existing column fails on SQLite, which cannot alter the column in place. How should the revision express the change?',
 };
 
 const TASKS = {

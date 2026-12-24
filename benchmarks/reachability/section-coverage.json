@@ -543,27 +543,30 @@
           "untested": "agents/e2e-runner.md, which the arm keeps, states the same locator priority and when to use data-testid."
         },
         "`boundingBox()` has no `.top`: it returns `{x, y, width, height}` (unlike DOM `getBoundingClientRect()`). `boundingBox()?.top` is always `undefined`, and a `?? 0` fallback silently masks this — you read `0` and never notice.": {
-          "untested": "openspec/specs/e2e-verdict-integrity/spec.md, which the arm keeps, states that boundingBox() returns x, y, width and height with no .top."
+          "tasks": ["T1"],
+          "anchors": ["`boundingBox()` has no `.top`: it returns `{x, y, width, height}`"]
         },
         "Double-counted iframe offset: for an element inside an `iframe`, Playwright's `boundingBox()` coordinates are already relative to the main viewport — the frame offset is already included. Adding the frame offset again double-counts it.": {
-          "untested": "openspec/specs/e2e-verdict-integrity/spec.md, which the arm keeps, states that in-frame coordinates already include the frame offset."
+          "tasks": ["T2"],
+          "anchors": ["coordinates are already relative to the main viewport"]
         },
         "Auto-scroll pollutes \"before click\" measurements: Playwright's click-actionability checks include an auto-scroll that can move the page before the click executes. A \"before click\" `scrollY` measurement taken without accounting for this auto-scroll is polluted — the page already scrolled.": {
-          "tasks": ["T1"],
+          "tasks": ["T3"],
           "anchors": ["Capture `scrollY` after any auto-scroll settles"]
         },
         "Native dialog blocks until handled: a native `window.confirm()` / `alert()` / `prompt()` (common on destructive actions — delete / clear / discard / void) blocks Playwright: the click that raises it never resolves, and the journey stalls **silently with no error and no assertion failure**. If a step that should complete just hangs, an unhandled native dialog is the first suspect.": {
-          "untested": "openspec/specs/e2e-native-dialog-handling/spec.md, which the arm keeps, states that the handler is registered before the click."
+          "untested": "The row's claim is being corrected in a separate issue, and its task follows that correction."
         },
         "Diagnostic ordering": {
-          "untested": "openspec/specs/e2e-verdict-integrity/spec.md, which the arm keeps, requires ruling out the harness's auto-scroll, auto-wait and retry first."
+          "tasks": ["T4"],
+          "anchors": ["first rule out the test harness's own effects"]
         }
       }
     },
     "agent-traps/database-reviewer/fastapi.md": {
       "sections": {
         "Session shared across requests or `asyncio.gather` tasks; missing close": {
-          "tasks": ["T2"],
+          "tasks": ["T5"],
           "anchors": ["Give each concurrent task its own session."]
         },
         "`session.query(...)` 1.x API on a 2.0 codebase": {
@@ -576,11 +579,11 @@
           "untested": "skills/python/references/fastapi.md, which the arm keeps, states one transaction per unit of work with async with session.begin()."
         },
         "looping relationships / implicit lazy load under async (`MissingGreenlet`)": {
-          "tasks": ["T3"],
+          "tasks": ["T6"],
           "anchors": ["`expire_on_commit=False` so post-commit attribute access"]
         },
         "Alembic revision missing `downgrade()`; unreviewed `--autogenerate`": {
-          "tasks": ["T4"],
+          "tasks": ["T7"],
           "anchors": ["`op.batch_alter_table` for SQLite ALTER"]
         }
       }

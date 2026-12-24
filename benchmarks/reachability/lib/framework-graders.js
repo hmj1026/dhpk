@@ -126,4 +126,4 @@ const frameworkRules = {
   ]),
 };
 
-module.exports = { frameworkRules, facts, either };
+module.exports = { frameworkRules, facts, either, NEGATED };

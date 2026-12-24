@@ -6,6 +6,8 @@ model ships, run it to find guidance lines the weakest supported model no longer
 Not packaged: no generator names this directory (same convention as `benchmarks/issue-534/`), and
 `tests/reachability-packaging.test.js` asserts no packaged surface contains it. It, `tests/reachability-*.test.js`, `tests/_lib/reachability-fixture.js` and
 `changelog.d/feat.reachability-eval.md` are also deleted from every arm tree, so the agent under test never sees the tasks, graders or answers.
+So are `openspec/specs/e2e-verdict-integrity` and `openspec/specs/e2e-native-dialog-handling`, which restate the e2e-runner
+trap sheet; the rest of `openspec/` stays.
 
 ## How it works
 
@@ -19,18 +21,17 @@ Not packaged: no generator names this directory (same convention as `benchmarks/
 - Section arms remove one `## ` section, including its `###` subsections. The registry in `lib/arms.js` maps
   workflow and reviewer keys to their guidance files, and version keys `react-18`, `react-19`, `nextjs-15-5`,
   `nextjs-16`, `laravel-5-4`, `laravel-6` through `laravel-11`, and `laravel-mix` to framework references; a new
-  candidate needs one registry entry.
+  candidate needs one registry entry. An `agents/` section is also removed from the matching `codex/agents/*.toml`
+  when that file has the heading, and from the matching entry of each `dhpk-setup` `codex-agents.json` payload; the arm leak scan grades each payload entry as its own file. Other agent files are kept, so a rule that they repeat cannot be tested this way. Section boundaries ignore `## ` lines
+  inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
+  accepts comma-separated file keys (all their sections) and section ids such as `implementation-dispatch-3`;
+  it can be combined with `--lines`. With no `--lines`, only section arms run. Section arms run on every host.
 - Row units: for the keys `anti-rationalization` (`rules/anti-rationalization.md`), `e2e-playwright`
   (`agent-traps/e2e-runner/playwright.md`) and `database-fastapi` (`agent-traps/database-reviewer/fastapi.md`), each table
   body row is also a unit, numbered in line order together with the `## ` sections. Its heading is the trimmed text of the
   first cell, which must be unique in the file. The arm deletes that one line and keeps the table header, delimiter and
   other rows. Besides path-suffix copies, removal covers the Cursor `.mdc` copy of a `rules/` file and the
   `dhpk/agent-traps/` entry of each `dhpk-setup` `codex-agents.json` payload.
-- An `agents/` section is also removed from the matching `codex/agents/*.toml`
-  when that file has the heading, and from the matching entry of each `dhpk-setup` `codex-agents.json` payload; the arm leak scan grades each payload entry as its own file. Other agent files are kept, so a rule that they repeat cannot be tested this way. Section boundaries ignore `## ` lines
-  inside backtick or tilde fences, and introductory text before the first section is never removed. `--sections`
-  accepts comma-separated file keys (all their sections) and section ids such as `implementation-dispatch-3`;
-  it can be combined with `--lines`. With no `--lines`, only section arms run. Section arms run on every host.
 - A section is removed from the canonical candidate and each eligible copy whose path ends with its repository path.
   Each copy uses its own matching `## ` heading and next-heading boundary, so rewritten copy bodies are removed too.
   A missing or repeated heading makes the arm unbuildable before any cell starts. The report lists changed files.
