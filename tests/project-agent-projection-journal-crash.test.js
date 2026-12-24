@@ -606,7 +606,6 @@ test('legacy alias journal without ownedPaths still recovers', () => {
   const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8'));
   delete journal.ownedPaths;
   write(journalPath, `${JSON.stringify(journal)}\n`);
-  publisher.projectionJournalParticipant(fixture.project).validateHeader({ ...journal, cleanups: [] });
   publisher.recoverAgentsSkillsProjection({ projectRoot: fixture.project });
   assert.strictEqual(fs.existsSync(journalPath), false);
   assert.strictEqual(fs.readlinkSync(skills), original);
@@ -645,14 +644,6 @@ test('invalid ownedPaths values fail closed without changing a file', () => {
     for (const ownedPaths of invalid) {
       const journal = conversionJournalHeader({ ownedPaths });
       assertUnsafeJournalRecovery(context.projectRoot, journal);
-      assert.throws(
-        () => publisher.projectionJournalParticipant(context.projectRoot).validateHeader({
-          ...journal,
-          cleanups: [],
-        }),
-        (error) => error.projectionCode === 'UNSAFE_TRANSACTION',
-        JSON.stringify(ownedPaths),
-      );
     }
     assertUnsafeJournalRecovery(context.projectRoot, conversionJournalHeader({
       backupName: 'not-a-transient',

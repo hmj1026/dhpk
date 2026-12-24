@@ -10,7 +10,6 @@ const { createTraversalBudget, readDirectoryEntries, readFileBounded } = require
 const {
   compileDistribution,
   materializeDistribution,
-  verifyDistribution,
 } = require('./distribution-compiler');
 const {
   fingerprint,
@@ -786,10 +785,6 @@ function materializeClaudeCapabilityBundle({ compiled, artifactStore, root } = {
   return materializeDistribution(compiled.plan, adapter, artifactStore);
 }
 
-function verifyClaudeCapabilityBundle(stage, artifact, consumerAdapter) {
-  return verifyDistribution(stage, artifact, consumerAdapter);
-}
-
 module.exports = {
   BUNDLE_VERSION,
   CLAUDE_SURFACE,
@@ -798,5 +793,4 @@ module.exports = {
   compileClaudeCapabilityBundle,
   createClaudeCapabilityBundleAdapter,
   materializeClaudeCapabilityBundle,
-  verifyClaudeCapabilityBundle,
 };

@@ -91,12 +91,13 @@ test('Cursor validator rejects .md rules and leftover plugin-root interpolation'
   const {
     DIRECT_SHAPE,
     NATIVE_LINK_SHAPE,
-    classifyCursorConsumerEvidence,
-    classifyCodexConsumerEvidence,
-    classifyCodexHostBinding,
-    classifyCursorHostBinding,
-    loadCursorConsumerEvidence,
+    classifyHostBinding,
   } = require('../scripts/lib/shared-projection-bindings');
+
+  const classifyCursorHostBinding = (options) => classifyHostBinding('cursor', options);
+  const classifyCodexHostBinding = (options) => classifyHostBinding('codex', options);
+  const classifyCursorConsumerEvidence = (raw) => classifyCursorHostBinding({ consumerEvidence: raw, env: {} });
+  const classifyCodexConsumerEvidence = (raw) => classifyCodexHostBinding({ consumerEvidence: raw });
 
   function passRecord(overrides = {}) {
     return {
@@ -203,20 +204,17 @@ test('Cursor validator rejects .md rules and leftover plugin-root interpolation'
     assert.strictEqual(result.bindingShape, NATIVE_LINK_SHAPE);
   });
 
-  test('loadCursorConsumerEvidence reads a regular fixture file and ignores a static tree', () => {
+  test('a Cursor evidence file is read only when it is a regular file', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-cursor-evidence-'));
     try {
       const file = path.join(dir, 'probe.json');
       fs.writeFileSync(file, `${JSON.stringify(passRecord())}\n`);
-      const loaded = loadCursorConsumerEvidence({ consumerEvidencePath: file });
-      assert.strictEqual(loaded.stage, 'CONSUMER');
+      assert.strictEqual(classifyCursorHostBinding({ consumerEvidencePath: file }).bindingShape, DIRECT_SHAPE);
       const symlink = path.join(dir, 'probe-link.json');
       fs.symlinkSync(file, symlink, 'file');
-      assert.throws(
-        () => loadCursorConsumerEvidence({ consumerEvidencePath: symlink }),
-        /regular file/,
-      );
-      assert.strictEqual(loadCursorConsumerEvidence({ env: {} }), null);
+      const linked = classifyCursorHostBinding({ consumerEvidencePath: symlink });
+      assert.strictEqual(linked.bindingShape, NATIVE_LINK_SHAPE);
+      assert.match(linked.reason, /regular file/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -389,7 +387,6 @@ test('Cursor validator rejects .md rules and leftover plugin-root interpolation'
   const { test, assert } = require('./_lib/tinytest');
   const {
     cloneCursorSessionFiles,
-    createCursorSessionHome,
   } = require('../scripts/lib/cursor-session-home');
 
   function tempRoot(prefix) {
@@ -440,19 +437,6 @@ test('Cursor validator rejects .md rules and leftover plugin-root interpolation'
     }
   });
 
-  test('createCursorSessionHome always provides cleanup for the disposable profile', () => {
-    const hostHome = tempRoot('dhpk-cursor-session-cleanup-host-');
-    const session = createCursorSessionHome({ hostHome });
-    try {
-      assert.ok(path.isAbsolute(session.home));
-      assert.ok(fs.existsSync(session.home));
-      assert.deepStrictEqual(session.copiedFiles, []);
-    } finally {
-      session.cleanup();
-    }
-    assert.strictEqual(fs.existsSync(session.home), false);
-    fs.rmSync(hostHome, { recursive: true, force: true });
-  });
 }
 
 

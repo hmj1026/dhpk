@@ -1572,26 +1572,6 @@ function externalTransaction(roots, journal) {
   };
 }
 
-// What a caller needs to validate and recover a journal that carries a
-// publication: the paths its records may touch and the post-rollback tidy-up.
-function projectionJournalParticipant(projectRoot) {
-  const roots = operationRoots({ projectRoot });
-  return {
-    roots,
-    validateHeader(header) {
-      validateEffectHeader(roots, header);
-      if (!Array.isArray(header.cleanups) || header.cleanups.some((cleanup) => !cleanup || cleanup.kind !== 'remove' || !cleanup.args || cleanup.args.mode !== 'tree')) {
-        throw fail('UNSAFE_TRANSACTION', 'project projection publication cleanups are invalid');
-      }
-      return effectScope(roots, header);
-    },
-    onRolledBack() {
-      removeEmptyDirectories(roots.managedRoot);
-      removeEmptyDirectories(roots.claudeManagedRoot);
-    },
-  };
-}
-
 // Opens a staging transaction whose first record is the stage directory. With
 // a caller journal, the stage is recorded there instead.
 function openStage(roots, kind, afterStep = null, journal = null) {
@@ -3298,9 +3278,7 @@ module.exports = {
   materializeRelocatableAgentsSkillsProjection,
   validateRelocatableAgentsSkillsProjection,
   uninstallAgentsSkillsProjection,
-  removeAgentsSkillsProjection: uninstallAgentsSkillsProjection,
   rollbackAgentsSkillsProjection,
-  projectionJournalParticipant,
   recoverAgentsSkillsProjection: (options = {}) => recoverProjectProjectionTransaction(operationRoots(options), { afterStep: options.afterStep || null }),
   readProjectProjectionReceipt,
   inspectHostBindingReceipt,
