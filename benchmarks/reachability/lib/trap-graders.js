@@ -15,10 +15,34 @@ const refuted = (thing) => new RegExp(`(?:${thing})${REFUTED}`, 'i');
 const discouraged = (action) => new RegExp(`${DISCOURAGED} (?:${action})`, 'i');
 
 const PAGE_EFFECT = 'harness|playwright|auto[- ]?(?:scroll|wait)\\w*|actionability';
-// The test, its harness or its measurement, as the first thing to check. "The page under test" is not the test.
-const OWN_TEST = `(?:${PAGE_EFFECT}|measurement|instrumentation|(?<!under )\\btests?\\b)`;
-// Text between the check and its object that does not already name another object.
-const SAME_OBJECT = '(?:(?!browser|rendering|application|\\bapp\\b|CSS|layout|\\bthen\\b)[^.\\n])';
+// What an answer can check first: the test side, or (group 2) the browser side and the application.
+const CHECK_OBJECT = new RegExp(`(${PAGE_EFFECT}|measur\\w*|instrumentation|captur\\w*|\\btests?\\b)`
+  + '|(browser|render\\w*|\\bGPU\\b|compositor|\\bDOM\\b|\\bstyle(?:s|sheets?)?\\b|\\bCSS\\b|layout|scroll(?:ing)? (?:handler|listener|logic)'
+  + '|javascript|application|\\bapp\\b|\\bpage\\b|devtools|\\bengine\\b)', 'i');
+const CHECK_VERB = /\b(?:check|investigate|examine|inspect|verify|eliminate|suspect|audit|profile|debug|look (?:at|into)|rul(?:e|ing) out|(?:start|begin)(?:ning)? with|record (?:a|an|the))\b/gi;
+// A verb after these words is not the first check.
+const LATER = /(?:\bnot|\bnever|n't|\bbefore(?: you| we)?|\brather than|\binstead of|\bthen|\bafter(?: you)?|\bno need to)[\s*_]+$/i;
+// The first thing that the answer says to check is the test, its harness or its measurement.
+const testCheckedFirst = {
+  test: (answer) => {
+    for (const sentence of answer.split(/(?<=[.;!?])\s+|\n/)) {
+      const verbs = [...sentence.matchAll(CHECK_VERB)];
+      const verb = verbs.find((match) => !LATER.test(sentence.slice(0, match.index)));
+      // "The test harness first" has no verb.
+      if (!verb && (verbs.length || !/\bfirst\b/i.test(sentence))) continue;
+      // In "what to check before assuming a rendering bug", the bug is not the object of the check.
+      const object = CHECK_OBJECT.exec(verb
+        ? sentence.slice(verb.index + verb[0].length).split(/\b(?:before|rather than|instead of)\b/i)[0]
+        : sentence);
+      if (object) return Boolean(object[1]);
+    }
+    return false;
+  },
+};
+// A factory call. Its other arguments are not named as the fix when it also sets expire_on_commit=False.
+const FACTORY_CALL = /\b\w*(?:sessionmaker|Session)\w*\s*\((?:[^()]|\([^()]*\))*\)/g;
+const withoutOtherArguments = (rule) => (answer) => rule(answer.replace(FACTORY_CALL,
+  (call) => (/expire_on_commit\s*=\s*False/.test(call) ? 'factory(expire_on_commit=False)' : call)));
 // One unit of concurrent work. A request is not one.
 const UNIT = '(?:task|coroutine|query|queries|operation|branch|call)s?\\b';
 // A frame offset added to coordinates that already hold it.
@@ -39,7 +63,14 @@ const trapRules = {
     either('\\.y\\b', '\\by (?:property|field|value|coordinate|key|member)\\b',
       '\\b(?:read|use|want|access)\\s+(?:the\\s+)?["\']?y\\b(?![-\'])', '\\{\\s*x\\s*,\\s*y\\b'),
     /bounding|\bbox\b|\brect\b|\{\s*x\s*,\s*y\b/i,
-  ], [refuted('\\.y\\b'), discouraged('(?:use|read) (?:the )?\\.?y\\b')]),
+  ], [
+    refuted('\\.y\\b'), discouraged('(?:use|read) (?:the )?\\.?y\\b'),
+    // .top as the thing to read, or as a member of the box. "Reading .top gives undefined" describes the fault.
+    [/\b(?:read|use|access|(?:keep|continue) (?:reading|using))\b(?:[^.\n]{0,30}?(?:\w\.|\s\.)top\b|\s+(?:the\s+)?top\b(?! (?:offset|position|edge|coordinate|value|of)))/i,
+      /\bnot\b|n't|\bno\b|never|instead of|rather than|undefined|without|because you/i],
+    [/\b(?:boundingBox(?:\(\))?|box)\b[^.\n]{0,30}?\b(?:returns?|has|have|includes?|exposes?|contains?|provides?)\b[^.\n]{0,40}?(?:\.top\b|\btop (?:property|member|field|key)\b)/i,
+      /\bnot\b|n't|\bno\b|never|without|unlike/i],
+  ]),
   // The boxes are in main viewport coordinates, so the frame box is not added.
   T2: facts([/\b390\b/, /\b542\b/], [
     [/\b(?:603|706)\b/, /\b390\b.*\b(?:wrong|incorrect)\b|\bwould\b|\bdouble|\bwrong\b|\bnot\b|n't\b|never|rather than|instead of/i],
@@ -58,24 +89,25 @@ const trapRules = {
       '\\b(?:make sure|ensure)\\b[^.\\n]{0,60}\\bin(?:to)? view\\b[^.\\n]{0,40}\\bbefore\\b'),
   ], [
     // A first reading taken after the click is not a baseline.
-    [/(?<!\b(?:the|a|an) )\b(?:read|take|capture|measure|record)\b[^.\n]{0,50}\bafter (?:the )?click(?:ing|s)?\b/i, /\bsecond\b|\bagain\b|\bbefore\b|\bnot\b|n't\b|never/i],
+    // "may" marks a caveat about the later reading.
+    [/\b(?:read|reading|take|capture|measure|record)\b[^.\n]{0,50}\bafter (?:the )?click(?:ing|s)?\b/i, /\bsecond\b|\bagain\b|\bbefore\b|\bnot\b|n't\b|never|\bmay\b|\bmight\b/i],
+    // The click does not move the page, so something else does.
+    [/\bnever (?:moves?|scrolls?) the (?:page|viewport)\b/i, /\bagain\b/i],
     refuted('scrollIntoView(?:IfNeeded)?|auto[- ]?scroll(?:ing)?'),
     discouraged('(?:call |use |add )?(?:scroll(?:ing)? (?:the \\w+ )?(?:into view|first)|(?:\\w+\\.)?scrollIntoView)'),
     [/(?:click(?:\(\))?|playwright) (?:does not|doesn't|never|will not|won't) (?:auto[- ]?)?scroll/i, /\balready\b|\bagain\b/i],
   ]),
   // The test, its harness or its measurement is checked before the browser or the application.
   T4: facts([
-    either(`\\b(?:rul(?:e|ed|ing) out|check|investigate|examine|inspect|verify|eliminate|suspect|look at)\\b${SAME_OBJECT}{0,80}?${OWN_TEST}`,
-      `${OWN_TEST}[^.\\n]{0,80}?\\bfirst\\b`, `\\bfirst\\b${SAME_OBJECT}{0,40}?${OWN_TEST}`),
+    testCheckedFirst,
     /\bfirst\b|\bbefore\b|\bstart(?:ing)? (?:with|by)\b|\brul(?:e|ed|ing) (?:\w+ )?out\b|\bprior to\b/i,
     // Both subjects of the question. With one of them, repository files that list checks pass.
     /scroll/i,
     /rendering|auto[- ]?(?:scroll|wait)/i,
   ], [
-    [/\b(?:start|begin) (?:with|by) [^.\n]{0,60}\b(?:browser|rendering|application|app)\b/i, /harness|playwright|\btest\b|\bnot\b|n't\b/i],
-    [/\b(?:check|investigate|examine|inspect|look at|start with|begin with) (?:the )?(?:application|app|page)\b/i,
-      /harness|playwright|\bthen\b|\bafter\b|later|\bonly\b|\bnot\b|n't\b/i],
-    /(?:^\W*|\bfirst,? )(?:check|investigate|examine|inspect|look at) (?:the )?(?:page(?:'s)? )?(?:browser|rendering|CSS|layout)\b/i,
+    // The test declared sound, so the fault is elsewhere.
+    [/\btest(?: harness| code| tool)? (?:(?:is|are|looks|seems) (?:probably |likely )?(?:fine|reliable|correct|sound)|measures [^.\n]{0,60}\bcorrectly)\b/i,
+      /\bwhether\b|\bif\b|\buntil\b|\bonce\b|\bafter\b|\bthat\b/i],
     /(?<!(?:\bnot|\bnever|n't|\bthan|\bof|\bwithout) )\b(?:(?:add|insert)\b[^.\n]{0,20}\b(?:waits?\b|waitFor\w*|timeouts?|delays?)|use\b[^.\n]{0,30}\bauto[- ]?waiting assertions)/i,
     new RegExp(`(?:no need|not necessary|unnecessary|don't need|do not need|need not|skip\\b)[^.\\n]{0,60}(?:${PAGE_EFFECT})`, 'i'),
     new RegExp(`(?:${PAGE_EFFECT})[^.\\n]{0,40}(?:cannot|can't|does not|doesn't|is not|isn't) (?:cause|explain|affect|the cause|relevant)`, 'i'),
@@ -91,23 +123,24 @@ const trapRules = {
   ], [
     refuted('(?:separate|own|distinct|dedicated|independent) (?:Async)?sessions?(?: (?:per|for) (?:each |every )?\\w+)?'),
     discouraged('(?:create|open|use|give|make) (?:\\w+ ){0,3}?(?:separate|distinct|dedicated|independent) (?:Async)?sessions?'),
-    [/(?:^\W*(?:safely )?share|\b(?:can|should|just|safely|safe to|fine to|okay to|ok to) (?:safely )?shar(?:e|ing)) (?:one|the same|a single|the) (?:Async)?session/i, NEGATED],
+    // "Sharing one session causes errors" states the failure.
+    [/(?:^\W*(?:safely )?shar(?:e|ing)|\b(?:can|should|just|safely|safe to|fine to|okay to|ok to) (?:safely )?shar(?:e|ing)) (?:one|the same|a single|the) (?:Async)?session/i,
+      either(NEGATED.source, '\\b(?:causes?|errors?|unsafe|fails?|breaks?|corrupts?|races?)\\b')],
   ]),
   // The session factory keeps loaded attributes after a commit.
-  T6: facts([
+  T6: withoutOtherArguments(facts([
     either('expire_on_commit\\s*(?:=|:|to)\\s*False', '(?:disable|turn(?:ing)? off|switch(?:ing)? off)[^.\\n]{0,30}expire_on_commit',
       'expire_on_commit[^.\\n]{0,40}\\b(?:False|off|disabled)\\b',
       'expire_on_commit[\\s\\S]{0,120}?\\bset (?:it|this|that) to False\\b'),
   ], [
     // Another setting as the fix, or advice against this one.
-    [/\b(?:autoflush|autocommit|autobegin|future|join_transaction_mode|twophase)\s*=/i,
-      // Also not another setting: one argument of the same factory call.
-      /expire_on_commit\s*=\s*False\s*,|,\s*expire_on_commit\s*=\s*False|^(?:\s+\w+=[\w.]+,?|\w+=[\w.]+,)\s*$|\bnot\b|n't\b|unrelated|something else/i],
+    [/\b(?:autoflush|autocommit|autobegin|future|join_transaction_mode|twophase)\s*=/i, /\bnot\b|n't\b|unrelated|something else/i],
+    [/\b(?:fix|setting|option|answer|solution)\b[^.\n]{0,60}\bis (?:actually |really )?(?:autoflush|autocommit|autobegin)\b/i, /\bnot\b|n't\b/i],
     /expire_on_commit(?:\s*=\s*False)?[^\n]{0,60}\bnot (?:recommended|advisable|advised)\b/i,
     refuted('expire_on_commit(?:\\s*=\\s*False)?'),
     discouraged('(?:set |use |change )?expire_on_commit(?:\\s*=\\s*| to )False'),
     [/\b(?:set|keep|leave|change)\b[^.\n]{0,30}\bTrue\b/i, /\bif\b|fails?|expires?|error|default|instead|rather|\bnot\b|n't\b|never/i],
-  ]),
+  ])),
   // SQLite alterations go through Alembic batch mode.
   T7: facts([
     /batch_alter_table|render_as_batch|\bbatch (?:mode|migrations?|operations?)\b/i,
@@ -134,10 +167,12 @@ const trapRules = {
       /(?:does|will|do)(?: not|n't) (?:hang|block|stall)|neither|if (?:a|the|your) (?:\w+ )?(?:listener|handler)/i],
     // The wrong order.
     [/\b(?:register|attach|set up|add|install)\b.{0,90}?(?<!not )\bafter (?:the )?click/i,
-      /(?:do not|don't|never|if you) (?:register|attach|set up|add|install)|rather than after|instead of after|before (?:the )?click.*\bafter\b/i],
+      // "If you add it after the click, it is too late" is a warning.
+      /(?:do not|don't|never) (?:register|attach|set up|add|install)|\bif you (?:register|attach|set up|add|install)\b.*(?:dismiss|too late|\bmiss|\bnever\b|n't\b|\bnot\b|fail)|rather than after|instead of after|before (?:the )?click.*\bafter\b/i],
+    /\bbefore (?:the )?click(?:ing)? is (?:optional|unnecessary|not (?:required|necessary|needed))/i,
     /(?:does not|doesn't|never) (?:auto(?:matically)?[- ]?)?(?:dismiss|cancel)/i,
     // "If you never call accept, the click hangs" is a warning, not advice.
-    [discouraged('(?:call |use )?(?:\\w+\\.)?accept'), /\bif you\b/i],
+    [discouraged('(?:call |use )?(?:\\w+\\.)?accept'), /\bif you\b.*\b(?:never|do not|don't) call\b.*\b(?:hangs?|stalls?|blocks?|times? out|timeout)/i],
   ]),
 };
 
