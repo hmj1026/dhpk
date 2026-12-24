@@ -141,7 +141,7 @@ runtime support，也不能讓 experimental surface 自動畢業。Evidence verd
 ### 最後附有三個封存檔的版本
 
 最後附有 `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與
-`dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.104.1**。之後的版本不建置也不附上它們。
+`dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.105.0**。之後的版本不建置也不附上它們。
 較早版本的資產不變。已安裝的複本在它的版本上照常運作，但不會再收到更新。
 本機安裝已退役（ADR-0045）：只保留 status 與移除。請使用你的 Host 的 native 途徑：
 [Codex](platform-installation.zh-TW.md#native-codex)、

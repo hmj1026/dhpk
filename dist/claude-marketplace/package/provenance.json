@@ -593,7 +593,7 @@
       "sourcePath": "skills/dhpk-setup/data/codex-agents.json",
       "destination": "skills/dhpk-setup/data/codex-agents.json",
       "kind": "entry",
-      "sha256": "14f0dc3961202c7865bee93ae71a261d88beafc496abc9f0e16bde8bf8b0a998"
+      "sha256": "2d95dacac7dd1f58708132f70838c50aaaec2141331dd7257227d951a494e64d"
     },
     {
       "skillId": "dhpk-setup",
@@ -609,7 +609,7 @@
       "sourcePath": "skills/dhpk-setup/scripts/codex-agents.js",
       "destination": "skills/dhpk-setup/scripts/codex-agents.js",
       "kind": "entry",
-      "sha256": "5fa1bcce623c20bee5dd92759e6b5efdefebab15596a549a99a2d29bf464b86b"
+      "sha256": "078945eefa4b085b3cf2233a058f56391d9b296d1b00532ab51c31f49ff92a02"
     },
     {
       "skillId": "dhpk-setup",

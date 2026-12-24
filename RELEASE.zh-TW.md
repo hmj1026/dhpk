@@ -216,7 +216,7 @@ Release gate 分三層：
    `node scripts/build/build.js --check`。發布後的 consumer job 讀取 tag commit 上已提交的
    套件。CI 以真正的 `claude` 與 `agy` client 驗證該套件。最後附有
    `dhpk-agent-<version>.tar.gz`、`dhpk-cursor-<version>.tar.gz` 與
-   `dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.104.1**；不要更動較早版本的資產。
+   `dhpk-agy-<version>.tar.gz` 封存檔的版本是 **0.105.0**；不要更動較早版本的資產。
    GitHub API 錯誤中斷監看時，runner 會繼續監看。
    若 runner 回報結果未知，tag 已經推送，不可再次執行 publish；請觀察該 run 到結束，
    確認完成條件後切回 `develop`。若 `publish` 失敗，不可手動建立 GitHub Release。
