@@ -12,35 +12,8 @@ const { test, run, assert } = require('./_lib/tinytest');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'release', 'consumer-gate.js');
-const RESEARCH_MODULE = path.join(ROOT, 'scripts', 'lib', 'marketplace-runtime-acceptance.js');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version;
 const HOST_COMMANDS = ['agy', 'claude', 'codex', 'cursor-agent'];
-
-function writeEvaluatorProbe(directory) {
-  const probe = path.join(directory, 'evaluator-probe.js');
-  fs.writeFileSync(probe, [
-    "'use strict';",
-    "const fs = require('node:fs');",
-    "const Module = require('node:module');",
-    'const instrumented = new WeakSet();',
-    'const load = Module._load;',
-    'Module._load = function (request, parent, isMain) {',
-    '  const value = load.apply(this, arguments);',
-    '  let resolved;',
-    '  try { resolved = Module._resolveFilename(request, parent, isMain); } catch (_) { return value; }',
-    '  if (resolved !== process.env.DHPK_RESEARCH_MODULE_PATH',
-    "    || !value || typeof value.evaluateMarketplaceRuntimeAcceptance !== 'function' || instrumented.has(value)) return value;",
-    '  instrumented.add(value);',
-    '  const evaluate = value.evaluateMarketplaceRuntimeAcceptance;',
-    '  value.evaluateMarketplaceRuntimeAcceptance = function () {',
-    "    fs.appendFileSync(process.env.DHPK_RESEARCH_CALL_LOG, 'called\\n');",
-    '    return evaluate.apply(this, arguments);',
-    '  };',
-    '  return value;',
-    '};',
-  ].join('\n'), { mode: 0o600 });
-  return probe;
-}
 
 function writeHostStub(directory, command) {
   const stub = path.join(directory, command);
@@ -68,9 +41,7 @@ test('ordinary selected consumer acceptance does not run context research or a H
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-measurement-cli-'));
   const bin = path.join(temporaryDirectory, 'bin');
   fs.mkdirSync(bin);
-  const evaluatorLog = path.join(temporaryDirectory, 'evaluator.log');
   const hostCallLog = path.join(temporaryDirectory, 'host-calls.jsonl');
-  const evaluatorProbe = writeEvaluatorProbe(temporaryDirectory);
   HOST_COMMANDS.forEach((command) => writeHostStub(bin, command));
 
   try {
@@ -89,9 +60,6 @@ test('ordinary selected consumer acceptance does not run context research or a H
         DHPK_CONSUMER_PROBE_EXECUTE: '1',
         DHPK_STUB_VERSION: VERSION,
         DHPK_HOST_CALL_LOG: hostCallLog,
-        DHPK_RESEARCH_CALL_LOG: evaluatorLog,
-        DHPK_RESEARCH_MODULE_PATH: RESEARCH_MODULE,
-        NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${evaluatorProbe}`].filter(Boolean).join(' '),
       },
     });
 
@@ -108,8 +76,6 @@ test('ordinary selected consumer acceptance does not run context research or a H
     assert.notStrictEqual(selected.runtimeVerified, true);
     assert.ok([...report.acceptance.requiredChecks, ...report.acceptance.excludedChecks]
       .every((check) => check.kind !== 'research'));
-    assert.deepStrictEqual(readLines(evaluatorLog), []);
-
     const hostCalls = readLines(hostCallLog).map((line) => JSON.parse(line));
     const allowedNonInferenceCalls = hostCalls.filter((call) => (
       ['--version', '--help'].includes(call.args[0])

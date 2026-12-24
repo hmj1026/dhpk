@@ -28,35 +28,6 @@ const NATIVE_AGENT_SUPPORT_FILES = Object.freeze([
   'manifests/provider-model-catalog.json',
 ]);
 
-const CURSOR_SUPPORT_FILES = Object.freeze([
-  'agent-traps/_common/prompt-defense.md',
-  'agent-traps/_common/trap-sheet-loader.md',
-  'agent-traps/_common/cli-prompt-composition.md',
-  'agent-traps/_common/cli-worker-contract.md',
-  'agent-traps/_common/build-resolver-skeleton.md',
-  'agent-traps/build-resolver/python.md',
-  'agent-traps/build-resolver/rust.md',
-  'agent-traps/build-resolver/swift.md',
-  'agent-traps/e2e-runner/playwright.md',
-  'rules/execution-policy.mdc',
-  'rules/tool-routing.mdc',
-]);
-
-const AGY_SUPPORT_FILES = Object.freeze([
-  'agent-traps/_common/prompt-defense.md',
-  'agent-traps/_common/trap-sheet-loader.md',
-  'agent-traps/_common/cli-prompt-composition.md',
-  'agent-traps/_common/cli-worker-contract.md',
-  'agent-traps/_common/build-resolver-skeleton.md',
-  'agent-traps/build-resolver/python.md',
-  'agent-traps/build-resolver/rust.md',
-  'agent-traps/build-resolver/swift.md',
-  'agent-traps/e2e-runner/playwright.md',
-  'rules/execution-policy.md',
-  'rules/tool-routing.md',
-  ...NATIVE_AGENT_SUPPORT_FILES,
-]);
-
 function rewriteAgyNativeAgentBody(body) {
   return String(body || '')
     .split(`${CLAUDE_PLUGIN_ROOT_TOKEN}/agent-traps/`).join('agent-traps/')
@@ -335,8 +306,6 @@ function agyNativeAgentClosureErrors(packageRoot) {
 }
 
 module.exports = {
-  CURSOR_SUPPORT_FILES,
-  AGY_SUPPORT_FILES,
   NATIVE_AGENT_SUPPORT_FILES,
   rewriteAgyNativeAgentBody,
   rewriteAgyNativeSupportBody,
