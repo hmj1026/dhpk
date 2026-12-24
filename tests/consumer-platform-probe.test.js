@@ -672,17 +672,6 @@ test('--platform agent-plugin rejects Portable Core as an Agent Plugin package',
   assert.ok(['BLOCKED', 'FAIL'].includes(payload.status), JSON.stringify(payload));
 });
 
-test('built agent-plugin package remains valid under --platform codex', () => {
-  const packageRoot = builtPackage('agent-plugin');
-  const result = runProbe('codex', packageRoot);
-  assert.strictEqual(result.status, 0, out(result));
-  const payload = payloadOf(result);
-  assert.ok(VALID_STATUS.includes(payload.status), JSON.stringify(payload));
-  assert.notStrictEqual(payload.status, 'FAIL', JSON.stringify(payload));
-  assert.strictEqual(payload.manifest, path.join(packageRoot, 'plugin.json'));
-  assert.strictEqual(payload.surfaceEvidence.surface, 'codex-marketplace', JSON.stringify(payload));
-});
-
 test('Claude project probe inner exit 124 is BLOCKED with outer exit 124, not an exit-0 UNAVAILABLE', sandboxed('disabled', () => withProjectFixture('claude-project-inner-124', 'claude', (projectRoot, bin) => {
   writeExe(path.join(bin, 'claude'), '#!/bin/sh\necho "request timeout after 30s" >&2\nexit 124\n');
   const result = runProbe('claude-project', projectRoot, ['--execute'], codexEnv(bin));

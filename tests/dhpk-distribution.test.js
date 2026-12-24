@@ -8,7 +8,7 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const distribution = require('../scripts/lib/dhpk-distribution');
 const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
-const agentPackage = require('../scripts/lib/agent-plugin-package');
+const { writeAgyPackage } = require('./_lib/on-demand-packages-fixture');
 const cursorPackage = require('../scripts/lib/cursor-plugin-package');
 const agyPackage = require('../scripts/lib/agy-plugin-package');
 
@@ -181,27 +181,21 @@ test('standalone flow-guide materializes its declared dependency closure on ever
   const temporaryRoot = fs.mkdtempSync(path.join(physicalTmp, 'dhpk-standalone-surfaces-'));
   const sourceCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   try {
-    const compileCases = [
-      ['agent-plugin', agentPackage.compileAgentPluginPackage],
-      ['cursor-plugin', cursorPackage.compileCursorPackage],
-    ];
-    for (const [surface, compile] of compileCases) {
-      const selection = resolveCapabilitySelection({ inventory, surface, standaloneSkillIds: ['flow-guide'] });
-      assert.strictEqual(selection.ok, true, `${surface}: ${selection.error && selection.error.message}`);
-      const compiled = compile({
-        root: ROOT,
-        outDir: path.join(temporaryRoot, surface),
-        inventory,
-        profileSelection: selection.value,
-      });
-      const destinations = new Set(compiled.plan.entries.map((entry) => entry.destination));
-      for (const relative of expected) assert.ok(destinations.has(relative), `${surface} is missing ${relative}`);
-    }
+    const cursorSelection = resolveCapabilitySelection({ inventory, surface: 'cursor-plugin', standaloneSkillIds: ['flow-guide'] });
+    assert.strictEqual(cursorSelection.ok, true, cursorSelection.error && cursorSelection.error.message);
+    const cursor = cursorPackage.compileCursorPackage({
+      root: ROOT,
+      outDir: path.join(temporaryRoot, 'cursor-plugin'),
+      inventory,
+      profileSelection: cursorSelection.value,
+    });
+    const destinations = new Set(cursor.plan.entries.map((entry) => entry.destination));
+    for (const relative of expected) assert.ok(destinations.has(relative), `cursor-plugin is missing ${relative}`);
 
     const agySelection = resolveCapabilitySelection({ inventory, surface: 'agy-plugin', standaloneSkillIds: ['flow-guide'] });
     assert.strictEqual(agySelection.ok, true, agySelection.error && agySelection.error.message);
     const agyRoot = path.join(temporaryRoot, 'agy-plugin');
-    const agy = agyPackage.materializeAgyPluginPackage({
+    const agy = writeAgyPackage({
       root: ROOT,
       inventory,
       outDir: agyRoot,

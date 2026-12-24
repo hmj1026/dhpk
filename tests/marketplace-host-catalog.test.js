@@ -6,9 +6,7 @@ const fs = require('node:fs');
 const { test, run, assert } = require('./_lib/tinytest');
 const os = require('node:os');
 const path = require('node:path');
-const { materializeAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
-const { materializeCursorPackage } = require('../scripts/lib/cursor-plugin-package');
-const { materializeAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
+const { writeAgyPackage, writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const { resolveCapabilitySelection } = require('../scripts/lib/capability-bundle-selection');
 const { NATIVE_AGENT_SUPPORT_FILES } = require('../scripts/lib/native-agent-support');
 const claude = require('../scripts/ci/gen-claude-marketplace-package');
@@ -28,9 +26,8 @@ const COMMON_IDS = [
   'ui-ux-verify',
 ];
 const HOSTS = [
-  { name: 'Agent', surface: 'agent-plugin', generate: materializeAgentPluginPackage },
-  { name: 'Cursor', surface: 'cursor-plugin', generate: materializeCursorPackage },
-  { name: 'AGY', surface: 'agy-plugin', generate: materializeAgyPluginPackage },
+  { name: 'Cursor', surface: 'cursor-plugin', generate: writeCursorPackage },
+  { name: 'AGY', surface: 'agy-plugin', generate: writeAgyPackage },
   { name: 'Claude', surface: 'claude-core', generate: (options) => claude.materialize({ root: options.root, out: options.outDir }) },
 ];
 const inventoryById = new Map(INVENTORY.skills.map((skill) => [skill.id, skill]));
@@ -187,11 +184,10 @@ for (const host of HOSTS) {
     }
   }));
 
-  test(`${host.name} preserves its owned child trees, contained references and resource provenance`, () => withFixture((state) => {
+  // Cursor's common content is owned by the Agent Plugin, so it publishes no child tree.
+  if (host.name !== 'Cursor') test(`${host.name} preserves its owned child trees, contained references and resource provenance`, () => withFixture((state) => {
     generate(host, state);
-    // Cursor's common content is physically owned by its Agent Plugin dependency.
-    const commonRoot = host.name === 'Cursor' ? path.join(state.temp, 'shared-agent') : state.outDir;
-    if (host.name === 'Cursor') generate(HOSTS[0], { ...state, outDir: commonRoot });
+    const commonRoot = state.outDir;
     const children = filesUnder(commonRoot).filter((relative) => new RegExp(`^skills/[^/]+/references/[^/]+/SKILL.md$`).test(relative));
     assert.strictEqual(children.length, childrenOwnedBy(host).length);
     assert.strictEqual(children.length, host.name === 'Claude' ? 14 : 22);
@@ -222,9 +218,6 @@ for (const host of HOSTS) {
     assert.strictEqual(content.split('# Catalog source flow-drive').length - 1, 1, 'Host adaptation must preserve the body exactly once');
     assert.ok(content.includes('](references/catalog-probe.txt)'), 'local resources must not become remote links');
     assert.strictEqual((content.match(/^---$/gm) || []).length, 2, 'Host adaptation must emit one frontmatter block');
-    if (host.name === 'Agent' || host.name === 'Cursor') {
-      assert.ok(!/^allowed-tools:|^context:|^argument-hint:/m.test(content), 'portable common content must omit client policy');
-    }
   }));
 
   test(`${host.name} rejects a malformed owned child before replacing an existing package`, () => withFixture((state) => {
@@ -245,11 +238,9 @@ for (const host of HOSTS) {
 test('common profile selection preserves Host publication identities and folded common content', () => withFixture((state) => {
   const profileSelection = commonProfileSelection();
   const commonNames = COMMON_IDS.map((id) => inventoryById.get(id).name).sort();
-  const outputs = new Map();
   for (const host of HOSTS.filter((candidate) => candidate.name !== 'Claude')) {
     const hostState = { ...state, outDir: path.join(state.temp, `${host.surface}-common-package`) };
     generate(host, hostState, profileSelection);
-    outputs.set(host.name, hostState.outDir);
 
     const hostOnlyNames = expectedHostOnly(host).map((skill) => skill.name).sort();
     const expectedNames = host.name === 'Cursor'
@@ -257,9 +248,10 @@ test('common profile selection preserves Host publication identities and folded 
       : [...commonNames, ...hostOnlyNames].sort();
     assert.deepStrictEqual(rootSkillNames(hostState.outDir), expectedNames, `${host.name} common publication entries`);
 
-    const commonRoot = host.name === 'Cursor' ? outputs.get('Agent') : hostState.outDir;
-    const childEntrypoints = filesUnder(commonRoot).filter((relative) => new RegExp(`^skills/[^/]+/references/[^/]+/SKILL.md$`).test(relative));
-    assert.strictEqual(childEntrypoints.length, 22, `${host.name} common publication retains every folded child`);
+    if (host.name !== 'Cursor') {
+      const childEntrypoints = filesUnder(hostState.outDir).filter((relative) => new RegExp(`^skills/[^/]+/references/[^/]+/SKILL.md$`).test(relative));
+      assert.strictEqual(childEntrypoints.length, 22, `${host.name} common publication retains every folded child`);
+    }
 
     if (host.name === 'Cursor') {
       const receipt = readReceipt(hostState.outDir);

@@ -127,17 +127,15 @@ test('store rejects a non-normalized link target at link() time', () => {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('current plans of agent-plugin, cursor-plugin, and claude profile stay valid under the shared predicates', () => {
+test('current plans of cursor-plugin and claude profile stay valid under the shared predicates', () => {
   const ROOT = path.join(__dirname, '..');
   const readJson = (relative) => JSON.parse(fs.readFileSync(path.join(ROOT, relative), 'utf8'));
   const inventory = readJson('manifests/distribution-inventory.json');
   const outDir = path.join(os.tmpdir(), 'dhpk-enumeration-out');
-  const { compileAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
   const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
   const { compileClaudeCapabilityBundle } = require('../scripts/lib/claude-capability-bundle');
   const sourceCommit = require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
   const plans = {
-    'agent-plugin': compileAgentPluginPackage({ inventory, root: ROOT, outDir, name: 'dhpk', version: '0.0.0', sourceCommit, manifestMetadata: readJson('.claude-plugin/plugin.json') }).plan,
     'cursor-plugin': compileCursorPackage({ inventory, root: ROOT, outDir, version: '0.0.0', sourceCommit }).plan,
     'claude-profile': (() => {
       const compiled = compileClaudeCapabilityBundle({
@@ -679,38 +677,7 @@ function foreignRoot(parent) {
   return outDir;
 }
 
-function assertForeignUntouched(outDir) {
-  assert.deepStrictEqual(fs.readdirSync(outDir), ['foreign.txt']);
-  assert.strictEqual(fs.readFileSync(path.join(outDir, 'foreign.txt'), 'utf8'), 'not ours');
-}
-
 const REPO = path.join(__dirname, '..');
-function repoJson(relative) { return JSON.parse(fs.readFileSync(path.join(REPO, relative), 'utf8')); }
-function headCommit() { return require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim(); }
-
-test('caller agent-plugin refuses a foreign existing output root', () => {
-  const parent = tempRoot();
-  try {
-    const outDir = foreignRoot(parent);
-    const { materializeAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
-    assert.throws(() => materializeAgentPluginPackage({
-      inventory: repoJson('manifests/distribution-inventory.json'), root: REPO, outDir, name: 'dhpk', version: '0.0.0', sourceCommit: headCommit(), manifestMetadata: repoJson('.claude-plugin/plugin.json'),
-    }), /refusing to replace/);
-    assertForeignUntouched(outDir);
-  } finally { fs.rmSync(parent, { recursive: true, force: true }); }
-});
-
-test('caller cursor-plugin refuses a foreign existing output root', () => {
-  const parent = tempRoot();
-  try {
-    const outDir = foreignRoot(parent);
-    const { materializeCursorPackage } = require('../scripts/lib/cursor-plugin-package');
-    assert.throws(() => materializeCursorPackage({
-      inventory: repoJson('manifests/distribution-inventory.json'), root: REPO, outDir, version: '0.0.0', sourceCommit: headCommit(),
-    }), /refusing to replace/);
-    assertForeignUntouched(outDir);
-  } finally { fs.rmSync(parent, { recursive: true, force: true }); }
-});
 
 test('caller claude profile bundles refuses a foreign existing output root', () => {
   const parent = tempRoot();

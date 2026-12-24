@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
+const { builtPackage, writeCursorPackage } = require('./_lib/on-demand-packages-fixture');
 const {
   TREE_FINGERPRINT_ALGORITHM,
   treeFingerprint,
@@ -25,7 +25,6 @@ const cursor = require('../scripts/lib/cursor-plugin-package');
 
 const ROOT = path.resolve(__dirname, '..');
 const INVENTORY = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
-const TDD = { id: 'tdd', name: 'tdd-workflow', path: 'skills/tdd-workflow', lifecycle: 'promoted' };
 
 function tempDir(label) {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `tree-surface-${label}-`)));
@@ -77,27 +76,18 @@ test('treeNodeFingerprint: a file prefix is its bare leaf, a directory prefix eq
 // Agent Plugin (the AGY package holds only per-file sha256 values, row 17)
 // ---------------------------------------------------------------------------
 
-function materializeAgent(outDir) {
-  const inventory = { skills: [{ ...TDD, surfaces: ['claude-core', 'agent-plugin'] }] };
-  agent.materializeAgentPluginPackage({ inventory, root: ROOT, outDir, version: '1.2.3', sourceCommit: 'abc123' });
-  return inventory;
+// The smallest Agent Plugin package the validator reads: one skill, its
+// recorded tree value, and the recipe marker.
+function writeAgentPackage(outDir) {
+  const skillDir = path.join(outDir, 'skills', 'tdd-workflow');
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '---\nname: tdd-workflow\ndescription: Fixture skill.\n---\n# Fixture\n');
+  writeJson(path.join(outDir, 'provenance.json'), { fingerprintAlgorithm: TREE_FINGERPRINT_ALGORITHM });
+  writeJson(path.join(outDir, 'fingerprints.json'), { skills: { 'tdd-workflow': oracleTree(skillDir) } });
 }
 
-test('Agent Plugin: writer emits tree-merkle-v1 values, the marker, and the bumped generator version', () => withDir('agent', (out) => {
-  assert.strictEqual(agent.GENERATOR_VERSION, '1.1.0');
-  materializeAgent(out);
-  const provenance = readJson(path.join(out, 'provenance.json'));
-  assert.strictEqual(provenance.fingerprintAlgorithm, TREE_FINGERPRINT_ALGORITHM);
-  assert.strictEqual(provenance.generatorVersion, '1.1.0');
-  const recorded = readJson(path.join(out, 'fingerprints.json'));
-  assert.strictEqual(recorded.generatorVersion, '1.1.0');
-  assert.ok(!Object.hasOwn(recorded, 'fingerprintAlgorithm'), 'fingerprints.json keeps its flat shape');
-  const skillDir = path.join(out, 'skills', 'tdd-workflow');
-  assert.strictEqual(recorded.skills['tdd-workflow'], oracleTree(skillDir));
-}));
-
 test('Agent Plugin: fingerprintDir computes the tree recipe and rejects any other algorithm', () => withDir('agent-dir', (out) => {
-  materializeAgent(out);
+  writeAgentPackage(out);
   const skillDir = path.join(out, 'skills', 'tdd-workflow');
   assert.strictEqual(agent.fingerprintDir(skillDir), oracleTree(skillDir));
   assert.strictEqual(agent.fingerprintDir(skillDir, { algorithm: TREE_FINGERPRINT_ALGORITHM }), oracleTree(skillDir));
@@ -106,7 +96,7 @@ test('Agent Plugin: fingerprintDir computes the tree recipe and rejects any othe
 }));
 
 test('Agent Plugin: the validator selects the recipe from the marker, never both', () => withDir('agent-verify', (out) => {
-  materializeAgent(out);
+  writeAgentPackage(out);
   const fingerprintErrors = () => agent.validateAgentPluginPackage(out).errors.filter((error) => /fingerprint/i.test(error));
   assert.deepStrictEqual(fingerprintErrors(), []);
 
@@ -131,7 +121,7 @@ test('Agent Plugin: the validator selects the recipe from the marker, never both
 }));
 
 test('Agent Plugin: unparseable provenance.json fails closed as unreadable, not as an absent marker', () => withDir('agent-unreadable', (out) => {
-  materializeAgent(out);
+  writeAgentPackage(out);
   fs.writeFileSync(path.join(out, 'provenance.json'), '{ not json');
   const errors = agent.validateAgentPluginPackage(out).errors.filter((error) => /provenance\.json/.test(error));
   assert.ok(errors.some((error) => error.includes('provenance.json is unreadable')), errors.join('; '));
@@ -150,13 +140,13 @@ test('AGY: the package carries no directory-level tree value and no tree marker 
 // Cursor: values must not change
 // ---------------------------------------------------------------------------
 
-function materializeCursor(outDir) {
-  cursor.materializeCursorPackage({ inventory: INVENTORY, root: ROOT, outDir, version: '1.2.3', sourceCommit: 'abc123' });
+function writeCursor(outDir) {
+  writeCursorPackage({ inventory: INVENTORY, root: ROOT, outDir, version: '1.2.3', sourceCommit: 'abc123' });
 }
 
 test('Cursor: writer emits the marker and the bumped version while every digest equals the tree value', () => withDir('cursor', (out) => {
   assert.strictEqual(cursor.GENERATOR_VERSION, '1.1.0');
-  materializeCursor(out);
+  writeCursor(out);
   const provenance = readJson(path.join(out, 'provenance.json'));
   assert.strictEqual(provenance.fingerprintAlgorithm, TREE_FINGERPRINT_ALGORITHM);
   assert.strictEqual(provenance.generatorVersion, '1.1.0');
@@ -175,7 +165,7 @@ test('Cursor: writer emits the marker and the bumped version while every digest 
 }));
 
 test('Cursor: fingerprintPath computes the tree recipe and rejects any other algorithm', () => withDir('cursor-path', (out) => {
-  materializeCursor(out);
+  writeCursor(out);
   const target = path.join(out, 'hooks');
   assert.strictEqual(cursor.fingerprintPath(target), oracleTree(target));
   assert.throws(() => cursor.fingerprintPath(target, { algorithm: 'tree-merkle-v9' }), (error) => error.message === UNKNOWN_MARKER);
@@ -183,7 +173,7 @@ test('Cursor: fingerprintPath computes the tree recipe and rejects any other alg
 }));
 
 test('Cursor: the validator requires the marker before comparing and fails closed on an absent or unknown algorithm', () => withDir('cursor-verify', (out) => {
-  materializeCursor(out);
+  writeCursor(out);
   const fingerprintErrors = () => cursor.validateCursorPackage({ packageRoot: out }).errors.filter((error) => /fingerprint/i.test(error));
   assert.deepStrictEqual(fingerprintErrors(), []);
   const provenancePath = path.join(out, 'provenance.json');
@@ -203,7 +193,7 @@ test('Cursor: the validator requires the marker before comparing and fails close
 }));
 
 test('Cursor: unparseable provenance.json fails closed as unreadable, not as an absent marker', () => withDir('cursor-unreadable', (out) => {
-  materializeCursor(out);
+  writeCursor(out);
   fs.writeFileSync(path.join(out, 'provenance.json'), '{ not json');
   const errors = cursor.validateCursorPackage({ packageRoot: out }).errors.filter((error) => /provenance\.json/.test(error));
   assert.ok(errors.some((error) => error.includes('provenance.json is unreadable')), errors.join('; '));

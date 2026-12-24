@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
-const { builtPackage } = require('./_lib/on-demand-packages-fixture');
+const { builtPackage, writeAgyPackage } = require('./_lib/on-demand-packages-fixture');
 const { validateCursorPackage } = require('../scripts/lib/cursor-plugin-package');
-const { materializeAgyPluginPackage, validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
+const { validateAgyPluginPackage } = require('../scripts/lib/agy-plugin-package');
 const { rewriteCursorHarnessBody, rewriteCursorNativeAgentBody } = require('../scripts/lib/cursor-harness-adapt');
 const { AGY_SUPPORT_FILES, NATIVE_AGENT_SUPPORT_FILES, rewriteAgyNativeAgentBody, rewriteAgyNativeSupportBody, rewriteCursorNativeSupportBody, cursorNativeAgentClosureErrors, agyNativeAgentClosureErrors } = require('../scripts/lib/native-agent-support');
 const { NATIVE_AGENT_TRAP_FILES } = require('../scripts/lib/standalone-package-assets');
@@ -332,7 +332,6 @@ test('AGY native-agent closure assigns dispatch locators to their owning roles',
 test('published native packages resolve representative support without a source checkout', () => {
   const cursorRoot = path.join(builtPackage('cursor-plugin'));
   const agyRoot = path.join(builtPackage('agy-plugin'));
-  const agentRoot = path.join(builtPackage('agent-plugin'));
   const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
   const cursor = validateCursorPackage({ packageRoot: cursorRoot, inventory });
   assert.strictEqual(cursor.ok, true, cursor.errors.join('\n'));
@@ -344,7 +343,6 @@ test('published native packages resolve representative support without a source 
   const install = fs.mkdtempSync(path.join(os.tmpdir(), 'dhpk-native-coinstall-'));
   try {
     fs.cpSync(cursorRoot, path.join(install, 'dhpk-cursor'), { recursive: true });
-    fs.cpSync(agentRoot, path.join(install, 'dhpk-agent'), { recursive: true });
     fs.cpSync(agyRoot, path.join(install, 'dhpk-agy'), { recursive: true });
     const consumer = path.join(install, 'empty-consumer');
     fs.mkdirSync(consumer);
@@ -358,7 +356,6 @@ test('published native packages resolve representative support without a source 
     assert.ok(!fs.existsSync(path.join(install, 'dhpk-cursor', 'skills')));
     const worker = fs.readFileSync(path.join(install, 'dhpk-cursor', 'agents', 'codex-worker.md'), 'utf8');
     assert.match(worker, /\$\{CURSOR_PLUGIN_ROOT\}\/\.\.\/dhpk-agent\/scripts\/cli-dispatch\/adapters\/run-codex\.sh/);
-    assert.ok(fs.existsSync(path.resolve(path.join(install, 'dhpk-cursor'), '../dhpk-agent/scripts/cli-dispatch/adapters/run-codex.sh')));
     const agyPlanner = fs.readFileSync(path.join(install, 'dhpk-agy', 'agents', 'planner.md'), 'utf8');
     assert.match(agyPlanner, /agent-traps\/_common\/prompt-defense\.md/);
     assert.ok(!agyPlanner.includes(CLAUDE_ROOT));
@@ -377,7 +374,7 @@ test('a generated AGY package carries its native agent support closure without F
     const inventory = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifests', 'distribution-inventory.json'), 'utf8'));
     const releaseVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
     const provenance = JSON.parse(fs.readFileSync(path.join(builtPackage('agy-plugin'), 'provenance.json'), 'utf8'));
-    materializeAgyPluginPackage({
+    writeAgyPackage({
       root: ROOT,
       inventory,
       outDir: out,

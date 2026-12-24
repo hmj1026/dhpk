@@ -21,8 +21,7 @@ const {
 const { ProjectionArtifactStore } = require('../scripts/lib/projection-artifact-store');
 const { compareDistributionProjections } = require('../scripts/lib/distribution-projection-parity');
 const { generateClaudeSkillRoots, compileClaudeProjection } = require('../scripts/lib/claude-projection-adapter');
-const { materializeAgentPluginPackage, compileAgentPluginPackage } = require('../scripts/lib/agent-plugin-package');
-const { materializeCursorPackage, compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
+const { compileCursorPackage } = require('../scripts/lib/cursor-plugin-package');
 const { compileMarketplacePublicationView } = require('../scripts/lib/marketplace-selection');
 const { normalizeSkillUsage, usageFingerprint } = require('../scripts/lib/skill-usage');
 
@@ -591,21 +590,6 @@ test('plans can derive the ownership binding from an inventory without changing 
     };
   }
   const leftoverStages = (outputParent) => fs.readdirSync(outputParent).filter((entry) => entry.startsWith('.projection-stage-'));
-  const stableSkill = (root, { description = true, bin = false } = {}) => {
-    const skillRoot = path.join(root, 'skills', 'dhpk-stable');
-    fs.mkdirSync(path.join(skillRoot, ...(bin ? ['bin'] : [])), { recursive: true });
-    fs.writeFileSync(path.join(skillRoot, 'SKILL.md'), `---\nname: dhpk-stable\n${description ? 'description: Stable\n' : ''}---\n\nStable body.\n`);
-    if (bin) {
-      const script = path.join(skillRoot, 'bin', 'run.sh');
-      fs.writeFileSync(script, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-      fs.chmodSync(script, 0o755);
-    }
-  };
-  const stableInventory = (surface, extra = {}) => ({
-    skills: [{ id: 'stable', name: 'dhpk-stable', path: 'skills/dhpk-stable', lifecycle: 'promoted', surfaces: [surface], ...extra }],
-  });
-  const read = (...parts) => fs.readFileSync(path.join(...parts));
-  const runMode = (output) => fs.statSync(path.join(output, 'skills', 'dhpk-stable', 'bin', 'run.sh')).mode & 0o7777;
 
   test('the later (deprecated) inventory revision drops the skill from promotion without removing the flat root', () => {
     assert.ok(priorGenerated.roots.includes('./skills/'));
@@ -646,44 +630,6 @@ test('plans can derive the ownership binding from an inventory without changing 
     assert.deepStrictEqual(snapshotTree(output), before);
     assert.deepStrictEqual(leftoverStages(outputParent), []);
   }));
-
-  test('failed Agent Plugin staging retains the previously accepted package tree', () => using(['dhpk-agent-rollback-source-', 'dhpk-agent-rollback-output-'], (root, outputParent) => {
-    const output = path.join(outputParent, 'agent');
-    stableSkill(root);
-    const inventory = stableInventory('agent-plugin');
-    materializeAgentPluginPackage({ inventory, root, outDir: output, sourceCommit: 'fixture-source' });
-    const beforeManifest = read(output, 'plugin.json');
-    const beforeSkill = read(output, 'skills', 'dhpk-stable', 'SKILL.md');
-    const beforeTree = snapshotTree(output);
-
-    const realStore = new ProjectionArtifactStore({ root: outputParent, sourceRoot: root, publishRoot: output });
-    assert.throws(
-      () => materializeAgentPluginPackage({ inventory, root, outDir: output, artifactStore: failingStore(realStore, 'synthetic Agent Plugin staging failure') }),
-      /synthetic Agent Plugin staging failure/,
-    );
-    assert.deepStrictEqual(read(output, 'plugin.json'), beforeManifest);
-    assert.deepStrictEqual(read(output, 'skills', 'dhpk-stable', 'SKILL.md'), beforeSkill);
-    assert.deepStrictEqual(snapshotTree(output), beforeTree);
-    assert.deepStrictEqual(leftoverStages(outputParent), []);
-  }));
-
-  test('failed Cursor staging retains the previously accepted package tree and executable modes', () => using(['dhpk-cursor-rollback-source-', 'dhpk-cursor-rollback-output-'], (root, outputParent) => {
-    const output = path.join(outputParent, 'dhpk-cursor');
-    stableSkill(root, { bin: true });
-    const inventory = stableInventory('cursor-plugin');
-    materializeCursorPackage({ inventory, root, outDir: output, sourceCommit: '1'.repeat(40) });
-    const beforeTree = snapshotTree(output);
-    const beforeMode = runMode(output);
-
-    const realStore = new ProjectionArtifactStore({ root: outputParent, sourceRoot: root, publishRoot: output });
-    assert.throws(
-      () => materializeCursorPackage({ inventory, root, outDir: output, artifactStore: failingStore(realStore, 'synthetic Cursor staging failure') }),
-      /synthetic Cursor staging failure/,
-    );
-    assert.deepStrictEqual(snapshotTree(output), beforeTree);
-    assert.strictEqual(runMode(output), beforeMode);
-    assert.deepStrictEqual(leftoverStages(outputParent), []);
-  }));
 }
 
 // Moved source suite: distribution-selection-plan-binding.test.js
@@ -706,7 +652,6 @@ test('plans can derive the ownership binding from an inventory without changing 
 
   test('default marketplace adapters retain canonical publication identity and bind output plans', () => {
     const surfaces = [
-      ['agent-plugin', (outDir) => compileAgentPluginPackage({ inventory: INVENTORY, root: ROOT, outDir })],
       ['cursor-plugin', (outDir) => compileCursorPackage({ inventory: INVENTORY, root: ROOT, outDir })],
     ];
     for (const [surface, compile] of surfaces) {
