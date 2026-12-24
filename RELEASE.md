@@ -356,6 +356,10 @@ unless `manifests/native-route-evidence.json` holds `PASS` for `codex`,
 post-publish consumer job reads the committed package of the tagged commit.
 CI validates that package with the real `claude` and `agy` clients.
 
+A record also fails when its date is more than 30 days old. Run
+`node scripts/maintainer/native-route-probe.js --host <host> --write` for the
+named Host and commit the new record before the release.
+
 The last release with the archives `dhpk-agent-<version>.tar.gz`,
 `dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.105.0**.
 Do not change the assets of earlier releases.
