@@ -467,6 +467,7 @@
   "validate-test-hooks.test.js": 5.8,
   "validate-test-patterns.test.js": 0.2,
   "validate-typecheck.test.js": 2.5,
+  "validate-unused-exports.test.js": 0.4,
   "validate-workflow-policy.test.js": 0.2,
   "validation-diagnostics.test.js": 0.9,
   "verification-handoff-isolation.test.js": 0.1,
