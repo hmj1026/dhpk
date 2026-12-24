@@ -17,7 +17,7 @@ const PROBE = '../scripts/lib/dhpk-install-consumer-probe';
 const SOURCE_VERSION = require('../package.json').version;
 const HOSTS = [
   { host: 'claude', cli: 'claude', surfaces: ['claude'], args: ['-p', '/dhpk:flow-guide help'] },
-  { host: 'codex', cli: 'codex', surfaces: ['codex-sync', 'codex-native'], args: ['exec', '$flow-guide help'] },
+  { host: 'codex', cli: 'codex', surfaces: ['codex-native'], args: ['exec', '$flow-guide help'] },
   { host: 'cursor', cli: 'cursor-agent', surfaces: ['agent-plugin', 'cursor'], args: ['-p', '/flow-guide help'] },
   { host: 'agy', cli: 'agy', surfaces: ['agy-plugin'], args: ['--print-timeout', '119s', '-p', '/flow-guide help'] },
 ];

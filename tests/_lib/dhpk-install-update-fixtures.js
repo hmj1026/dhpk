@@ -37,7 +37,7 @@ function fixtureEnv(env) {
   };
 }
 
-function runLifecycle(env, args, { sourceVersion = SOURCE_VERSION, spawn, installerHooks } = {}) {
+function runLifecycle(env, args, { sourceVersion = SOURCE_VERSION, spawn } = {}) {
   const request = parseRequest([...args, '--project-root', env.project, '--json']);
   const report = execute(request, require('../../manifests/distribution-inventory.json'), {
     root: ROOT,
@@ -46,7 +46,6 @@ function runLifecycle(env, args, { sourceVersion = SOURCE_VERSION, spawn, instal
     sourceVersion,
     env: fixtureEnv(env),
     spawn,
-    installerHooks,
   });
   assert.notStrictEqual(report.exitCode, 64);
   return report;
@@ -74,22 +73,14 @@ function parseJson(result, label) {
   }
 }
 
-function installCodexSync(env) {
-  const result = runLifecycle(env, [
-    'codex-sync', 'install', '--mode', 'copy', '--offline', '--yes', '--skill', 'merge-prep',
-  ]);
-  assert.strictEqual(result.exitCode, 0, JSON.stringify(result.diagnostics));
-}
-
 function writeFile(file, content) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content);
 }
 
-function syncRow(report) {
-  const row = report.rows.find((item) => item.surface === 'codex-sync');
-  assert.ok(row, JSON.stringify(report.rows));
-  return row;
+// The receipt that a retired project sync left in the project.
+function leftoverReceipt(env, hostDir = '.codex') {
+  writeFile(path.join(env.project, hostDir, '.dhpk-installed.json'), '{}\n');
 }
 
-module.exports = { ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, installCodexSync, writeFile, syncRow };
+module.exports = { ROOT, SOURCE_VERSION, setup, runLifecycle, updateAll, runCli, parseJson, leftoverReceipt, writeFile };

@@ -1206,7 +1206,7 @@ function inspectCursorSurface({ projectRoot, home, sourceVersion, sourceCommitSh
 }
 
 // The Codex skill roots and the discovery diagnostics of this project and home.
-function codexProjectDiagnostics({ projectRoot, home, codexHome, root, discovery, hasLeftover }) {
+function codexProjectDiagnostics({ projectRoot, home, codexHome, root, discovery, hasLeftover, cliAlreadyReported }) {
   const diagnostics = [];
   const effectivePaths = [
     [path.join(projectRoot, '.codex', 'skills'), 'codex-project-skills', 'project'],
@@ -1239,7 +1239,8 @@ function codexProjectDiagnostics({ projectRoot, home, codexHome, root, discovery
       affectedPaths: discovery[view].duplicates.flatMap((d) => d.entries.map((e) => e.path)),
     });
   }
-  if (discovery?.live?.verdict === 'UNAVAILABLE' && discovery.live.reason !== 'host-cli-missing') {
+  // A `codex plugin list` probe that already failed or timed out reports the CLI itself.
+  if (!cliAlreadyReported && discovery?.live?.verdict === 'UNAVAILABLE' && discovery.live.reason !== 'host-cli-missing') {
     diagnostics.push({
       surface: 'codex-native',
       scope: 'all',
@@ -1456,6 +1457,7 @@ function inspectCodexNativeSurface({
   const project = codexProjectDiagnostics({
     projectRoot, home, codexHome, root, discovery,
     hasLeftover: Boolean(lstatOrNull(path.join(projectRoot, '.codex', '.dhpk-installed.json'))),
+    cliAlreadyReported: cliStatus === 'PROBE_TIMEOUT' || cliStatus === 'PROBE_FAILED',
   });
   diagnostics.push(...project.diagnostics);
   effectivePaths.push(...project.effectivePaths);

@@ -1,7 +1,6 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-require('./_lib/ungated-installer');
 
 // Issues #2242, #2403 and #2404: `dhpk-install update --all` on Claude plugin
 // installations. The other surfaces are in dhpk-install-update-all.test.js.
@@ -11,7 +10,7 @@ const path = require('node:path');
 const { textListing, writeJson } = require('./_lib/claude-status-fixtures');
 const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const {
-  SOURCE_VERSION, setup, runLifecycle, updateAll, installCodexSync, writeFile,
+  SOURCE_VERSION, setup, runLifecycle, updateAll, leftoverReceipt, writeFile,
 } = require('./_lib/dhpk-install-update-fixtures');
 
 test('update --all dry-run reports a current Claude plugin as current only when its CLI is available', () => {
@@ -193,8 +192,8 @@ test('update --all updates the remaining Claude installations after one fails', 
 
 test('update --all leaves current surfaces and their receipts untouched', () => {
   const env = setup('all-current');
-  installCodexSync(env);
-  assert.strictEqual(runLifecycle(env, ['cursor', 'install', '--yes']).exitCode, 0);
+  leftoverReceipt(env, '.codex');
+  leftoverReceipt(env, '.cursor');
   installClaude(env, [['dhpk@dhpk', 'user', SOURCE_VERSION], ['dhpk-stacks@dhpk', 'project', SOURCE_VERSION]]);
   const receipts = () => ['.codex', '.cursor']
     .map((host) => fs.readFileSync(path.join(env.project, host, '.dhpk-installed.json')));
@@ -203,7 +202,7 @@ test('update --all leaves current surfaces and their receipts untouched', () => 
   for (const mode of ['--dry-run', '--yes']) {
     const report = updateAll(env, { mode });
     const results = Object.fromEntries(report.rows.map((row) => [row.surface, row.result]));
-    assert.deepStrictEqual([results.claude, results['codex-sync'], results.cursor], ['CURRENT', 'RETIRED', 'RETIRED'], mode);
+    assert.deepStrictEqual([results.claude, results['codex-native'], results.cursor], ['CURRENT', 'RETIRED', 'RETIRED'], mode);
     assert.strictEqual(report.mutation.performed, false, mode);
   }
   assert.deepStrictEqual(receipts(), before);
@@ -231,7 +230,7 @@ test('update --all judges Claude updates by the host exit status when the source
 test('update --all runs no Claude update on an invalid plugin registry', () => {
   const env = setup('claude-invalid-registry');
   installClaude(env, [['dhpk@dhpk', 'user', OLD_VERSION]]);
-  installCodexSync(env);
+  leftoverReceipt(env);
   writeFile(registryFile(env), '{not-json\n');
 
   const report = updateAll(env, { mode: '--yes' });
