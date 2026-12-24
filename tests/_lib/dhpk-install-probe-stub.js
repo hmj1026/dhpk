@@ -63,4 +63,4 @@ function queryCount(log, query, harnessKind = null) {
     .filter((fields) => fields[0] === query && (harnessKind === null || fields[1] === harnessKind)).length;
 }
 
-module.exports = { PLUGIN_LIST_QUERY, stubCodex, queryCount };
+module.exports = { EMPTY_LISTING, PLUGIN_LIST_QUERY, stubCodex, queryCount };

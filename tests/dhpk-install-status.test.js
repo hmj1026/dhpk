@@ -11,6 +11,7 @@ const { spawnSync } = require('node:child_process');
 const { makeTempDir } = require('./_lib/temp-dir');
 const { snapshotTree } = require('./_lib/snapshot-tree');
 const { inspectStatus } = require('../scripts/lib/dhpk-install-status');
+const { EMPTY_LISTING } = require('./_lib/dhpk-install-probe-stub');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'dhpk-install.js');
@@ -974,11 +975,11 @@ function disabledCodexStatus(env) {
   fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const listing = JSON.stringify({ installed: [{ pluginId: 'dhpk@dhpk', version: SOURCE_VERSION, installed: true, enabled: false }] });
   return inspectStatus({
-    request: { surface: 'codex-native', action: 'status', projectRoot: env.project },
+    request: { surface: 'codex-native', action: 'status', projectRoot: env.project, strict: true },
     root: ROOT,
     sourceVersion: SOURCE_VERSION,
     env: { HOME: env.home, CODEX_HOME: env.codexHome, PATH: bin },
-    spawn: (_command, args) => ({ status: 0, stdout: args[0] === 'plugin' ? listing : '[]', stderr: '', pid: null }),
+    spawn: (_command, args) => ({ status: 0, stdout: args[0] === 'plugin' ? listing : EMPTY_LISTING, stderr: '', pid: null }),
   });
 }
 
@@ -1043,6 +1044,7 @@ test('an unreadable receipt beside a disabled Codex plugin is a notice that chan
   for (const [label, prepare] of Object.entries(INVALID_RECEIPTS)) {
     const env = setupCleanEnv('projection-disabled-invalid');
     const baseline = disabledCodexStatus(env);
+    assert.strictEqual(baseline.exitCode, 0, JSON.stringify(baseline.diagnostics));
     fs.mkdirSync(path.join(env.project, '.agents'), { recursive: true });
     prepare(projectionReceiptPath(env.project));
     const report = disabledCodexStatus(env);

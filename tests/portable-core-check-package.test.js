@@ -206,6 +206,24 @@ test('checkPackage fails on a Grok manifest whose agents is not one directory', 
   }
 });
 
+test('checkPackage fails on a Grok agent directory that is an existing directory without agents', () => {
+  const files = manifestWith(cleanPackage(), GROK, { agents: './agents/' });
+  assertViolation(checkPackage(files), 'grok-agents-directory', './agents/');
+});
+
+test('checkPackage fails on a Grok agent directory that is a parent of the agent directory', () => {
+  const files = manifestWith(cleanPackage(), GROK, { agents: './com.anthropic.claude-code/' });
+  assertViolation(checkPackage(files), 'grok-agents-directory', './com.anthropic.claude-code/');
+});
+
+test('checkPackage fails on a Grok agent directory when the Claude manifest lists no agent or one outside it', () => {
+  const directory = './com.anthropic.claude-code/agents/';
+  for (const agents of [undefined, [], ['./com.anthropic.claude-code/agents/one.md', './agents/one.md']]) {
+    const files = manifestWith(cleanPackage(), '.claude-plugin/plugin.json', { agents });
+    assertViolation(checkPackage(files), 'grok-agents-directory', directory);
+  }
+});
+
 test('checkPackage fails on a Grok manifest path that is not in the package', () => {
   const files = manifestWith(cleanPackage(), GROK, { hooks: './none.json' });
   assertViolation(checkPackage(files), 'manifest-path-missing', './none.json');

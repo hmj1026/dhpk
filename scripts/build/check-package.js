@@ -203,13 +203,14 @@ function checkGrokAgents(entries) {
   const grok = readManifest(entries, GROK_MANIFEST);
   if (!grok) return [];
   const invalid = [violation(GROK_MANIFEST, 'grok-agents-directory',
-    `${GROK_MANIFEST} agents must be one directory of the package, found: ${JSON.stringify(grok.agents)}`)];
+    `${GROK_MANIFEST} agents must be one directory of the package that directly holds every agent of ${CLAUDE_MANIFEST}, found: ${JSON.stringify(grok.agents)}`)];
   if (typeof grok.agents !== 'string') return invalid;
   const directory = `${path.posix.normalize(grok.agents).replace(/\/+$/, '')}/`;
   const members = entries.filter((entry) => entry.path.startsWith(directory) && !entry.symlink);
-  if (members.length === 0) return invalid;
   const claude = readManifest(entries, CLAUDE_MANIFEST);
   const listed = new Set([(claude && claude.agents) || []].flat().map((agent) => path.posix.normalize(String(agent))));
+  const outside = [...listed].some((agent) => `${path.posix.dirname(agent)}/` !== directory);
+  if (members.length === 0 || listed.size === 0 || outside) return invalid;
   return members
     .filter((entry) => entry.path.endsWith('.md') && !listed.has(entry.path)
       && FRONTMATTER.test(entry.read().toString('utf8')))
