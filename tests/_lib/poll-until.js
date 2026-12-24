@@ -4,6 +4,9 @@
 // bound only: a passing test returns as soon as the predicate is truthy. The
 // pause between polls lives here so test files carry no fixed wait.
 
+const fs = require('node:fs');
+const { ANSWER_LIMIT_MS } = require('./run-until-killed');
+
 function requirePositiveSafeInteger(value, name, ErrorType) {
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new ErrorType(`${name} must be a positive safe integer, got ${String(value)}`);
@@ -16,7 +19,7 @@ function realPause(ms) {
 
 function pollUntil(predicate, options = {}) {
   const {
-    timeoutMs = 5000,
+    timeoutMs = ANSWER_LIMIT_MS,
     intervalMs = 25,
     now = Date.now,
     pause = realPause,
@@ -52,4 +55,19 @@ function processGroupGone(pid) {
   return signalZeroGone(-pid, pid);
 }
 
-module.exports = { pollUntil, processGone, processGroupGone };
+// Cleanup for long-living children: each one appends its pid, one per line, to
+// `pidFile`. Kills those that are left, with their group when they lead one.
+function killRecorded(pidFile) {
+  if (!fs.existsSync(pidFile)) return;
+  const pids = fs.readFileSync(pidFile, 'utf8').split('\n').map(Number)
+    .filter((pid) => Number.isSafeInteger(pid) && pid > 1);
+  for (const target of pids.flatMap((pid) => [-pid, pid])) {
+    try {
+      process.kill(target, 'SIGKILL');
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error;
+    }
+  }
+}
+
+module.exports = { pollUntil, processGone, processGroupGone, killRecorded };

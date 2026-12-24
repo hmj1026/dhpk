@@ -469,12 +469,12 @@ assert command_shapes.wildcard_match('a?c', 'abc')
 assert not command_shapes.wildcard_match('a?c', 'ac')
 assert command_shapes.wildcard_match('*.MD', 'x.md')
 pattern = '*a' * 9 + '*b'
-start = time.monotonic()
+start = time.process_time()
 assert not command_shapes.wildcard_match(pattern, 'a' * 150)
 shape = command_shapes.match_shape('cat ' + pattern, fx)
 assert shape is not None
 assert command_shapes.shape_allows(shape, []) is False
-elapsed = (time.monotonic() - start) * 1000
+elapsed = (time.process_time() - start) * 1000
 # Backstop only: the structural result above is the assertion; this bound just catches exponential backtracking.
 assert elapsed < 2000, elapsed
 print('ok')

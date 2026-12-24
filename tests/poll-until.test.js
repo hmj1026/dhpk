@@ -1,7 +1,12 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-const { pollUntil, processGone, processGroupGone } = require('./_lib/poll-until');
+const { pollUntil, processGone, processGroupGone, killRecorded } = require('./_lib/poll-until');
+const { CHILD_LIFETIME_MS } = require('./_lib/run-until-killed');
+const { makeTempDir } = require('./_lib/temp-dir');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
 
 function fakeClock() {
   const clock = { time: 0, pauses: [] };
@@ -74,6 +79,16 @@ test('processGone and processGroupGone throw TypeError for an invalid pid', () =
     assert.throws(() => processGone(bad), TypeError);
     assert.throws(() => processGroupGone(bad), TypeError);
   }
+});
+
+test('killRecorded ends the recorded processes and ignores ended ones and a missing file', async () => {
+  const pidFile = path.join(makeTempDir('dhpk-kill-recorded-'), 'pids');
+  killRecorded(pidFile);
+  const child = spawn(process.execPath, ['-e', `setTimeout(() => {}, ${CHILD_LIFETIME_MS})`], { stdio: 'ignore' });
+  const closed = new Promise((resolve) => child.once('close', (code, signal) => resolve(signal)));
+  fs.writeFileSync(pidFile, `${2 ** 22 + 12345}\n${child.pid}\n`);
+  killRecorded(pidFile);
+  assert.strictEqual(await closed, 'SIGKILL');
 });
 
 run('poll-until');

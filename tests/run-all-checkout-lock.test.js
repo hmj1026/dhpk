@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const REPO = path.join(__dirname, '..');
 const LOCK_NAME = 'dhpk-test-run-all.lock';
@@ -159,7 +160,7 @@ test('a full run rejects a second full run while subsets and direct files remain
       cwd: root,
       env: { ...process.env, DHPK_TEST_JOBS: '1' },
       encoding: 'utf8',
-      timeout: 3000,
+      timeout: ANSWER_LIMIT_MS,
     });
     assert.strictEqual(direct.status, 0, direct.stderr);
 

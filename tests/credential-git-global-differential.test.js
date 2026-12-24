@@ -2,6 +2,7 @@
 
 const { test, run, assert } = require('./_lib/tinytest');
 const { runHook, ROOT } = require('./_lib/hookharness');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -19,7 +20,7 @@ function readPlainGlobals() {
     cwd: ROOT,
     env: { ...process.env, PYTHONPATH: LIB },
     encoding: 'utf8',
-    timeout: 3000,
+    timeout: ANSWER_LIMIT_MS,
   });
   assert.strictEqual(result.status, 0, result.stderr || result.stdout);
   return JSON.parse(result.stdout);
@@ -39,7 +40,7 @@ function runGit(repo, command, env) {
     cwd: repo,
     env,
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: ANSWER_LIMIT_MS,
   });
 }
 
@@ -70,7 +71,7 @@ test('plain git globals preserve credential pathspec behavior in the Bash guard'
   });
 
   const git = (...args) => {
-    const result = spawnSync('git', args, { cwd: repo, env: gitEnv, encoding: 'utf8', timeout: 3000 });
+    const result = spawnSync('git', args, { cwd: repo, env: gitEnv, encoding: 'utf8', timeout: ANSWER_LIMIT_MS });
     assert.strictEqual(result.status, 0, result.stderr || result.stdout);
   };
 
@@ -117,8 +118,10 @@ test('plain git globals preserve credential pathspec behavior in the Bash guard'
           const verdict = runHook('pre-bash-guard.sh', {
             cwd: repo,
             payload: { tool_input: { command } },
+            // The guard stops its git listing after 300 ms and blocks, which load reaches.
+            env: { DHPK_TEST_MODE: '1', DHPK_CREDENTIAL_TEST_MAX_SECONDS: '10' },
             deleteEnv: Object.keys(process.env).filter((key) => key.startsWith('GIT_')),
-            timeout: 5000,
+            timeout: ANSWER_LIMIT_MS,
           });
           assert.ok(verdict.status === 0 || verdict.status === 2,
             `${label}: guard exited ${verdict.status}: ${verdict.stderr || verdict.error || ''}`);

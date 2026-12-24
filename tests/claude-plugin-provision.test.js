@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
+const { CHILD_LIFETIME_MS, runUntilKilled } = require('./_lib/run-until-killed');
+const { killRecorded } = require('./_lib/poll-until');
 
 const provision = require('../scripts/lib/host-observation');
 const { buildPackageFiles } = require('../scripts/build/build');
@@ -851,8 +853,20 @@ test('testProbe_realClaudeExit124_keepsInnerExitCodeTimeoutAndRedactedStderr', (
 test('testProbe_realClaudeHang_timesOutWithPartialStderr', () => {
   const projectRoot = tempDir('real-hang-project');
   const binDir = tempDir('real-hang-bin');
-  fs.writeFileSync(path.join(binDir, 'claude'), '#!/bin/sh\necho "contacting marketplace" >&2\n/bin/sleep 30\n', { mode: 0o755 });
-  const result = provision.probeClaudePluginProvision({ projectRoot, env: { PATH: binDir }, timeoutMs: 300 });
+  const pids = path.join(binDir, 'pids');
+  fs.writeFileSync(path.join(binDir, 'claude'), `#!/bin/sh\necho $$ >> '${pids}'\necho "contacting marketplace" >&2\n/bin/sleep ${CHILD_LIFETIME_MS / 1000}\n`, { mode: 0o755 });
+  let observedRun;
+  try {
+    observedRun = runUntilKilled({
+      limitMs: 300,
+      run: (timeoutMs) => provision.probeClaudePluginProvision({ projectRoot, env: { PATH: binDir }, timeoutMs }),
+      killed: (observed) => observed.probe.timedOut === true,
+      reached: (observed) => /contacting marketplace/.test(observed.probe.stderrTail),
+    });
+  } finally {
+    killRecorded(pids);
+  }
+  const { result } = observedRun;
   assert.strictEqual(result.status, 'UNKNOWN');
   assert.strictEqual(result.probe.timedOut, true, JSON.stringify(result));
   assert.strictEqual(result.probe.exitCode, null);

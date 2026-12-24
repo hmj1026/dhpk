@@ -1,7 +1,7 @@
 'use strict';
 
 const { test, run, assert } = require('./_lib/tinytest');
-const { runUntilKilled, ANSWER_LIMIT_MS, OUTER_LIMIT_MS } = require('./_lib/run-until-killed');
+const { runUntilKilled, ANSWER_LIMIT_MS, OUTER_LIMIT_MS, CHILD_LIFETIME_MS } = require('./_lib/run-until-killed');
 
 // Runs the helper on a child that is killed at every limit and gets far enough
 // from `reachedAt` on. Returns the limits that were tried and the outcome.
@@ -64,10 +64,11 @@ test('both failures show the status, signal and end of the output of the child',
   }
 });
 
-test('both failures show a shortened JSON of a result of another shape', () => {
+test('both failures show the head and the end of a long JSON of a result of another shape', () => {
   for (const killed of [false, true]) {
-    const message = failureOf({ report: 'first-part', rest: 'x'.repeat(5000) }, killed);
+    const message = failureOf({ report: 'first-part', rest: 'x'.repeat(5000), reason: 'last-part' }, killed);
     assert.ok(message.includes('first-part'), message);
+    assert.ok(message.includes('last-part'), message);
     assert.ok(message.length < 2000, String(message.length));
     assert.ok(failureOf(undefined, killed).includes('undefined'));
   }
@@ -86,6 +87,10 @@ test('a missing reached is a TypeError before the child runs', () => {
 test('the outer limit leaves room for an answer case to end first', () => {
   assert.strictEqual(ANSWER_LIMIT_MS, 30000);
   assert.strictEqual(OUTER_LIMIT_MS, 45000);
+});
+
+test('a child that must be killed outlives every limit that waits for its end', () => {
+  assert.ok(CHILD_LIFETIME_MS >= 10 * OUTER_LIMIT_MS, String(CHILD_LIFETIME_MS));
 });
 
 run('run-until-killed');

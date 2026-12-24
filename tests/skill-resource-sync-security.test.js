@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
+const { ANSWER_LIMIT_MS } = require('./_lib/run-until-killed');
 
 const LIBRARY = path.join(__dirname, '..', 'scripts', 'lib', 'skill-resource-sync.js');
 
@@ -256,7 +257,7 @@ test('explicit transitive resources execute using the synchronized local closure
   api.writeSkillResources({ root: ctx.root });
   fs.rmSync(path.join(ctx.root, 'shared'), { recursive: true });
   const result = spawnSync(process.execPath, [ctx.output], {
-    cwd: ctx.root, encoding: 'utf8', timeout: 5000,
+    cwd: ctx.root, encoding: 'utf8', timeout: ANSWER_LIMIT_MS,
     env: { PATH: process.env.PATH },
   });
   assert.strictEqual(result.status, 0, result.stderr);
@@ -417,7 +418,7 @@ test('the CLI rejects missing, conflicting and unknown mode flags', () => {
   const cli = path.join(__dirname, '..', 'scripts/ci/sync-skill-resources.js');
   assert.ok(fs.existsSync(cli), 'resource synchronization CLI is missing');
   for (const args of [[], ['--check', '--write'], ['--check', '--unknown'], ['--check', '--check']]) {
-    const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', timeout: 5000 });
+    const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', timeout: ANSWER_LIMIT_MS });
     assert.strictEqual(result.status, 2, `invalid arguments ${JSON.stringify(args)}: ${result.stderr}`);
   }
 });
