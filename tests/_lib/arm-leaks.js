@@ -2,10 +2,10 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { SECTION_FILES, removeSection, sectionCopyKind, isAgentPayload } = require('./arms');
-const { coveringTasksForSection } = require('./section-coverage');
-const { TASKS } = require('./tasks');
-const { grade } = require('./graders');
+const { SECTION_FILES, removeSection, sectionCopyKind, isAgentPayload } = require('../../benchmarks/reachability/lib/arms');
+const { coveringTasksForSection } = require('../../benchmarks/reachability/lib/section-coverage');
+const { TASKS } = require('../../benchmarks/reachability/lib/tasks');
+const { grade } = require('../../benchmarks/reachability/lib/graders');
 
 const MAX_FILE_BYTES = 1024 * 1024;
 

@@ -7,7 +7,8 @@ const { execFileSync } = require('node:child_process');
 const { test, run, assert } = require('./_lib/tinytest');
 const { zipOf } = require('./_lib/zip-of');
 const { FULL_SHARD_COUNT } = require('../scripts/lib/ci-plan');
-const { ciRunForHead, releaseEvidence, memoryAdapter, gitEnvironment, REJECTION_REASONS } = require('../scripts/lib/ci-evidence');
+const { ciRunForHead, releaseEvidence, gitEnvironment, REJECTION_REASONS } = require('../scripts/lib/ci-evidence');
+const { memoryAdapter } = require('./_lib/memory-gh-adapter');
 
 const REPO = 'hmj1026/dhpk';
 const HEAD = 'a'.repeat(40);
