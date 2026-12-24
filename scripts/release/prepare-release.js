@@ -2,9 +2,8 @@
 'use strict';
 
 // One release preparation command: SemVer-validates a target version, checks
-// (or deterministically writes) parity across every version-bearing manifest,
-// the CHANGELOG.md release heading, and the bilingual AGY generator pin, and
-// promotes changelog.d/ fragments.
+// (or deterministically writes) parity across every version-bearing manifest
+// and the CHANGELOG.md release heading, and promotes changelog.d/ fragments.
 // Preserves git-flow authority (RELEASE.md): preparation writes and rolls back
 // on `develop` only and never merges, tags, or pushes — release-runner.sh still
 // owns the commit/PR/tag mechanics once these files are correct. The read-only
@@ -21,26 +20,19 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
-const { SEMVER_PATTERN, AGY_GENERATOR_DOC_PATHS, CODEX_AGENTS_PAYLOAD_PATH, REGENERATED_RELEASE_DIRS, checkParity, releaseScope, writeAgyGeneratorDocPins } = require('../lib/release-parity');
+const { SEMVER_PATTERN, CODEX_AGENTS_PAYLOAD_PATH, REGENERATED_RELEASE_DIRS, checkParity, releaseScope } = require('../lib/release-parity');
 const { renderPayload } = require('../ci/gen-codex-agents-payload');
 const { VERSION_SOURCE, versionSyncOutputs } = require('../lib/host-manifests');
 const { buildPackageFiles, buildStacksFiles, publish: publishPortableCore, publishStacks: publishPortableStacks } = require('../build/build');
 const { readFragments, validateFragments, promote } = require('../lib/changelog-fragments');
-const { materializeAgentPluginPackage } = require('../lib/agent-plugin-package');
-const { validateAgentPluginPackage } = require('../lib/agent-plugin-package');
-const { materializeCursorPackage } = require('../lib/cursor-plugin-package');
-const { validateCursorPackage } = require('../lib/cursor-plugin-package');
-const { materializeAgyPluginPackage, validateAgyPluginPackage } = require('../lib/agy-plugin-package');
 const { materialize } = require('../ci/gen-claude-marketplace-package');
-const { validateSurfaceReceipt, resolveGeneratedFromTree } = require('../lib/platform-provenance');
 const { lstatOrNull, isInside } = require('../lib/bounded-filesystem');
-const { resolveCapabilitySelection, bindSurfaceSelection } = require('../lib/capability-bundle-selection');
 
 // Only the generator-declared version-sync manifests (and package.json, the
 // version source) are field-patched. Every other declared manifest is generated
-// output (Agent, AGY, Cursor packages and the generated Claude
-// marketplace package): `write` mode regenerates those wholesale so
-// skills/fingerprints/provenance never drift from the version bump.
+// output (the Claude packages and Portable Core): `write` mode regenerates
+// those wholesale so skills/fingerprints/provenance never drift from the
+// version bump.
 const FIELD_PATCH_MANIFESTS = [
   ...versionSyncOutputs().map((output) => output.path),
   VERSION_SOURCE,
@@ -90,7 +82,7 @@ function writeManifestVersion(root, relPath, version) {
   fs.writeFileSync(abs, `${JSON.stringify(data, null, 2)}\n`);
 }
 
-// The packages are built from the checkout, so the payload holds the target
+// The release packages are built from the checkout, so the payload holds the target
 // version while they are staged. The returned function puts the original back,
 // once, so that the release transaction installs the staged copy.
 function stagePayload(root, version, staged) {
@@ -125,7 +117,6 @@ function isCanonicalReleaseTarget(root, target) {
     path.join(resolvedRoot, 'CHANGELOG.md'),
     path.join(resolvedRoot, CODEX_AGENTS_PAYLOAD_PATH),
     ...FIELD_PATCH_MANIFESTS.map((relPath) => path.join(resolvedRoot, relPath)),
-    ...AGY_GENERATOR_DOC_PATHS.map((relPath) => path.join(resolvedRoot, relPath)),
   ]);
   const canonicalDirectories = new Set(REGENERATED_RELEASE_DIRS.map((dir) => path.resolve(resolvedRoot, dir)));
   if (canonicalFiles.has(resolvedTarget) || canonicalDirectories.has(resolvedTarget)) return true;
@@ -545,106 +536,11 @@ function main() {
     process.exit(1);
   }
 
-  const inventory = JSON.parse(fs.readFileSync(path.join(args.root, 'manifests', 'distribution-inventory.json'), 'utf8'));
-  const profiles = JSON.parse(fs.readFileSync(path.join(args.root, 'manifests', 'install-profiles.json'), 'utf8'));
-  const moduleCatalog = JSON.parse(fs.readFileSync(path.join(args.root, 'manifests', 'module-catalog.json'), 'utf8'));
-  const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: args.root, encoding: 'utf8' }).trim();
-  const targetTree = resolveGeneratedFromTree(args.root, sourceCommit);
-  if (!targetTree) throw new Error('unable to resolve release target source tree');
-  function resolveSurfaceProfile(surface) {
-    if (!Array.isArray(inventory.surfaces) || !inventory.surfaces.includes(surface)) {
-      return null;
-    }
-    if (!fs.existsSync(path.join(args.root, 'manifests', 'marketplace-selection.json'))) {
-      return null;
-    }
-    const resolved = resolveCapabilitySelection({
-      inventory,
-      profiles,
-      moduleCatalog,
-      profileId: 'common',
-      skillIds: [],
-      surface,
-      sourceInputs: { profileId: 'common', skillIds: [], standaloneSkillIds: [] },
-      policyVersion: inventory.profile_policy && inventory.profile_policy.version,
-    });
-    if (!resolved.ok) throw new Error(`${surface} profile selection is invalid: ${resolved.error.message}`);
-    const bound = bindSurfaceSelection({ selection: resolved.value, surface });
-    if (!bound.ok) throw new Error(`${surface} profile selection cannot be bound: ${bound.error.message}`);
-    return bound.value;
-  }
-  const agentProfileSelection = resolveSurfaceProfile('agent-plugin');
-  const cursorProfileSelection = resolveSurfaceProfile('cursor-plugin');
-  const agyProfileSelection = resolveSurfaceProfile('agy-plugin');
-  const stagingRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-release-packages-'));
-  const stagedAgent = path.join(stagingRoot, 'dhpk-agent');
-  const stagedCursor = path.join(stagingRoot, 'dhpk-cursor');
-  const stagedAgy = path.join(stagingRoot, 'dhpk-agy');
+  const stagingRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'dhpk-release-stage-'));
   const stagedPayload = path.join(stagingRoot, 'codex-agents.json');
   let restorePayload = () => {};
   try {
     restorePayload = stagePayload(args.root, args.version, stagedPayload);
-    const stagedAgentResult = materializeAgentPluginPackage({
-      inventory,
-      root: args.root,
-      outDir: stagedAgent,
-      name: 'dhpk',
-      version: args.version,
-      sourceCommit,
-      profileSelection: agentProfileSelection,
-    });
-    const stagedCursorResult = materializeCursorPackage({
-      inventory,
-      root: args.root,
-      outDir: stagedCursor,
-      version: args.version,
-      sourceCommit,
-      profileSelection: cursorProfileSelection,
-    });
-    let stagedAgyValidation = { errors: [] };
-    let agyReceipt = { errors: [] };
-    try {
-      materializeAgyPluginPackage({
-        inventory,
-        root: args.root,
-        outDir: stagedAgy,
-        version: args.version,
-        sourceVersion: args.version,
-        sourceCommit,
-        profileSelection: agyProfileSelection,
-      });
-      stagedAgyValidation = validateAgyPluginPackage(stagedAgy, {
-        inventory,
-        sourceRoot: args.root,
-        expectedVersion: args.version,
-        profileSelection: agyProfileSelection,
-      });
-      const agyProvenance = JSON.parse(fs.readFileSync(path.join(stagedAgy, 'provenance.json'), 'utf8'));
-      agyReceipt = validateSurfaceReceipt({ ...agyProvenance, schema: 'dhpk.platform-provenance.v1' }, 'agy-plugin', { root: args.root, targetCommit: sourceCommit, targetTree });
-    } catch (error) {
-      stagedAgyValidation = { errors: [error.message] };
-    }
-
-    const stagedAgentValidation = validateAgentPluginPackage(stagedAgent, {
-      allowlist: inventory.portable_frontmatter && inventory.portable_frontmatter.allowlist,
-      inventory,
-      profileSelection: agentProfileSelection,
-    });
-    const stagedCursorValidation = validateCursorPackage({ packageRoot: stagedCursor, expectedManifestName: 'dhpk-cursor', inventory });
-    const agentReceipt = validateSurfaceReceipt(JSON.parse(fs.readFileSync(path.join(stagedAgent, 'provenance.json'), 'utf8')), 'agent-plugin', { root: args.root, targetCommit: sourceCommit, targetTree });
-    const cursorReceipt = validateSurfaceReceipt(JSON.parse(fs.readFileSync(path.join(stagedCursor, 'provenance.json'), 'utf8')), 'cursor-plugin', { root: args.root, targetCommit: sourceCommit, targetTree });
-    const validationErrors = [
-      ...stagedAgentValidation.errors,
-      ...stagedCursorValidation.errors,
-      ...stagedAgyValidation.errors,
-      ...agentReceipt.errors,
-      ...cursorReceipt.errors,
-      ...agyReceipt.errors,
-      ...(stagedAgentResult.skippedSkills.length > 0 ? [`Agent Plugin skipped selected skills: ${stagedAgentResult.skippedSkills.map((skill) => skill.id || skill.name).join(', ')}`] : []),
-      ...(stagedCursorResult.skippedSkills.length > 0 ? [`Cursor Plugin skipped selected skills: ${stagedCursorResult.skippedSkills.map((skill) => skill.id || skill.name || skill.path).join(', ')}`] : []),
-    ];
-    if (validationErrors.length > 0) throw new Error(`generated release package validation failed: ${validationErrors.join('; ')}`);
-
     const stagedClaude = path.join(stagingRoot, 'claude-marketplace-package');
     materialize({ root: args.root, out: stagedClaude, version: args.version });
     const stagedStacks = path.join(stagingRoot, 'claude-stacks-package');
@@ -677,26 +573,14 @@ function main() {
       writeManifestVersion(stagedFiles, relPath, args.version);
     }
 
-    for (const relPath of AGY_GENERATOR_DOC_PATHS) {
-      const destination = path.join(stagedFiles, relPath);
-      fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.copyFileSync(path.join(args.root, relPath), destination);
-    }
-    writeAgyGeneratorDocPins(stagedFiles, args.version);
-
     const changed = [];
     changed.push('CHANGELOG.md');
     for (const relPath of FIELD_PATCH_MANIFESTS) changed.push(relPath);
-    for (const relPath of AGY_GENERATOR_DOC_PATHS) changed.push(relPath);
     changed.push(...payloadPaths);
     const replacements = [
       { target: changelogPath, source: stagedChangelog },
       ...payloadPaths.map((relPath) => ({ target: path.join(args.root, relPath), source: stagedPayload })),
       ...FIELD_PATCH_MANIFESTS.map((relPath) => ({
-        target: path.join(args.root, relPath),
-        source: path.join(stagedFiles, relPath),
-      })),
-      ...AGY_GENERATOR_DOC_PATHS.map((relPath) => ({
         target: path.join(args.root, relPath),
         source: path.join(stagedFiles, relPath),
       })),

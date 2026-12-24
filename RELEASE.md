@@ -351,13 +351,15 @@ whitespace-only changelog notes (`scripts/release/extract-notes.sh`), and
 creates a GitHub Release from those notes. If the GitHub Release already
 exists, a rerun preserves it rather than editing its metadata.
 
-The Release workflow also builds the Agent, Cursor and AGY packages on demand
-(`bin/dhpk distribution build <surface>`, run by `release-verify.sh` stage
-`host-packages`) and attaches `dhpk-agent-<version>.tar.gz`,
-`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` to the GitHub
-Release. Those trees are not committed; an asset that already exists on the
-release is preserved on rerun. The post-publish consumer job downloads the
-published archives and probes them.
+The Release workflow attaches no package archive. `release-verify.sh` fails
+unless `manifests/native-route-evidence.json` holds `PASS` for `codex`,
+`cursor` and `agy`, and it runs `node scripts/build/build.js --check`. The
+post-publish consumer job reads the committed package of the tagged commit.
+CI validates that package with the real `claude` and `agy` clients.
+
+The last release with the archives `dhpk-agent-<version>.tar.gz`,
+`dhpk-cursor-<version>.tar.gz` and `dhpk-agy-<version>.tar.gz` is **0.104.1**.
+Do not change the assets of earlier releases.
 
 If the runner reports that the run's result is unknown, the tag is already
 pushed and publish must not be run again. Observe that run to its conclusion,

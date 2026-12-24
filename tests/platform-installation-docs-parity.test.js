@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, run, assert } = require('./_lib/tinytest');
 const { readEvidence, validateEvidence } = require('../scripts/maintainer/native-route/evidence');
-const { ROUTES, retiredRoute } = require('../scripts/lib/retired-install-routes');
+const { LAST_UNINSTALL_RELEASE, ROUTES, retiredRoute } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.resolve(__dirname, '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -130,7 +130,7 @@ const REQUIRED_SSOT_CONTRACTS = [
   ['dhpk.release-rehearsal.v1', /dhpk\.release-rehearsal\.v1/],
 ];
 
-test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, pins, and contracts', () => {
+test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, and contracts', () => {
   const en = readDoc('docs/platform-installation.md');
   const zh = readDoc('docs/platform-installation.zh-TW.md');
 
@@ -158,10 +158,33 @@ test('EN and zh-TW platform-installation SSOT share matrix rows, anchors, pins, 
     assert.match(en, pattern, `EN platform-installation.md missing ${label}`);
     assert.match(zh, pattern, `zh-TW platform-installation.zh-TW.md missing ${label}`);
   }
+});
 
-  const expectedAgyPin = `bin/dhpk distribution build agy-plugin --version=${PKG_VERSION} --json`;
-  assert.ok(en.includes(expectedAgyPin), `EN missing AGY generator pin ${expectedAgyPin}`);
-  assert.ok(zh.includes(expectedAgyPin), `zh-TW missing AGY generator pin ${expectedAgyPin}`);
+const RELEASE_DOCS = ['docs/platform-installation', 'docs/distribution-surfaces', 'RELEASE']
+  .flatMap((stem) => [`${stem}.md`, `${stem}.zh-TW.md`]).concat('docs/maintainer/ci-test-selection.md');
+// The commands, paths, stage and marker that ended with the three archives.
+const RETIRED_BUILD = /distribution +(?:build|agent-plugin|cursor-plugin|agy-plugin)\b|dist\/on-demand|host-packages|requires-on-demand-packages|--(?:agent|cursor)-package|<(?:agent|cursor)-package>/;
+
+test('no release document gives the build of a retired package', () => {
+  const problems = RELEASE_DOCS.flatMap((rel) => readDoc(rel).split(/\r?\n/)
+    .flatMap((line, index) => (RETIRED_BUILD.test(line) ? [`${rel}:${index + 1}: ${line.match(RETIRED_BUILD)[0]}`] : [])));
+  assert.deepStrictEqual(problems, [], problems.join('\n'));
+});
+
+test('the guides and the surface documents name the last release with the three archives', () => {
+  for (const rel of RELEASE_DOCS.filter((name) => /platform-installation|distribution-surfaces/.test(name))) {
+    const [, rest] = readDoc(rel).split('<a id="last-release-with-archives"></a>');
+    assert.ok(rest, `${rel} has no last-release-with-archives section`);
+    // The section is the first heading after the anchor and its text.
+    const section = rest.trimStart().split(/\n(?=<a id=|#{2,3} )/)[0];
+    assert.ok(section.includes(`**${LAST_UNINSTALL_RELEASE}**`), `${rel} does not name ${LAST_UNINSTALL_RELEASE}`);
+    for (const name of ['dhpk-agent', 'dhpk-cursor', 'dhpk-agy']) {
+      assert.ok(section.includes(`\`${name}-<version>.tar.gz\``), `${rel} does not name the ${name} archive`);
+    }
+    for (const anchor of ['native-codex', 'native-cursor', 'native-agy']) {
+      assert.ok(section.includes(`#${anchor})`), `${rel} does not link #${anchor}`);
+    }
+  }
 });
 
 test('EN and zh-TW skill-platform-migration guides align with platform-installation SSOT and 1580 contracts', () => {
