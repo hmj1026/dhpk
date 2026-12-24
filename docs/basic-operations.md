@@ -23,7 +23,7 @@ Static package evidence is not runtime evidence: report `NOT_RUN`, `BLOCKED`, or
 For installation or activation work, inspect repository/session state, verify
 the installed surface, and choose the supported Host route. For an established
 environment, reuse current evidence and invoke the known task owner directly.
-Claude uses `/dhpk:<name>`, Cursor its synced skill, and Codex `$<name>`
+Claude uses `/dhpk:<name>`, Cursor its plugin skill, and Codex `$<name>`
 (Codex has no `/dhpk:*` command). `flow-guide` offers optional navigation;
 `flow-drive` implements a confirmed task. Apply the consumer's Project
 Convention and report the evidence and next action. Plugin management
@@ -34,9 +34,7 @@ The behavior owners are [`rules/execution-policy.md`](../rules/execution-policy.
 [`docs/skill-platform-migration.md`](./skill-platform-migration.md),
 [`docs/distribution-surfaces.md`](./distribution-surfaces.md), the
 [`distribution-inventory.json`](../manifests/distribution-inventory.json)
-manifest, [`scripts/install.sh`](../scripts/install.sh), the retired
-[`install-codex-skills.sh`](../scripts/hooks/install-codex-skills.sh) and
-[`install-cursor-harness.sh`](../scripts/hooks/install-cursor-harness.sh) (uninstall and recovery only). OpenSpec
+manifest, and [`scripts/install.sh`](../scripts/install.sh). OpenSpec
 change proposals, specifications, and task evidence live under
 `openspec/changes/`; a passing validator is not version-control delivery.
 
@@ -59,13 +57,11 @@ dhpk deliberately exposes several surfaces with different support tiers:
 | Codex native plugin | Supported native route | First choice for Codex, with `$dhpk-setup` for the subagents ([commands](#native-routes)). |
 | Cursor native plugin | Supported native route | First choice for Cursor: a copy of `dist/plugin/` ([commands](#native-routes)). |
 | AGY `agy plugin install` | Supported native route | First choice for AGY ([commands](#native-routes)). |
-| `install-codex-skills.sh` | Retired | Uninstall and recovery of an old Codex project sync (ADR-0045). |
-| `install-cursor-harness.sh` | Retired | Uninstall and recovery of an old Cursor project sync (ADR-0045). |
 | OpenAI Public Plugin Directory | Submission candidate (`NOT_PUBLISHED`) | Intended daily-use route for Codex and ChatGPT Work after platform approval and publication; local/repository marketplaces are development/testing sources. |
 | Antigravity / AGY sync | Adapter/package | Antigravity project skills use `.agents/skills` mapping while rules/workflows remain under `.agent`; AGY uses its native plugin package and validator. |
 
 The OpenAI Public Plugin is not yet available in the public directory. Until it
-is published, use the existing supported and compatibility procedures below
+is published, use the existing supported procedures below
 only where they currently apply. The public directory becomes the target
 daily-use route after publication; no one-time legacy-installation cutover
 executor has shipped. The native Codex marketplace route is a separate
@@ -73,12 +69,11 @@ package, and a local repository marketplace does not publish the
 OpenAI listing. See the [submission preparation SSOT](./openai-submission.md).
 
 Plugin management commands (`claude plugin …`, `codex plugin …`) are separate
-from skill invocation. Choose one Codex runtime route per host: the native
-plugin, or the older project-local `codex-sync` path, never both.
+from skill invocation. The native route of each Host is the only install route.
 Claude workflows enter through `/dhpk:flow-guide`,
-`/dhpk:flow-drive`, or an explicit family skill; Cursor uses the synced
-skill after `install-cursor-harness.sh`; Codex enters through `$flow-guide` /
-`$flow-drive` after project-local `.codex/` sync (Codex has no `/dhpk:*` command).
+`/dhpk:flow-drive`, or an explicit family skill; Cursor uses the skills of the
+native plugin; Codex enters through `$flow-guide` /
+`$flow-drive` (Codex has no `/dhpk:*` command).
 
 ## Install
 
@@ -227,13 +222,11 @@ environments.
 
 The same actions are available as `/plugin update dhpk@dhpk`, `/plugin uninstall dhpk@dhpk`, `/plugin marketplace remove dhpk` inside Claude Code.
 
-The Codex project sync is retired (ADR-0045) and is not refreshed after a plugin
-update. Update the native Codex plugin instead, and remove an old sync with
-`dhpk-install codex-sync uninstall --project-root <dir>`. The rename and merge
-history is in [`skill-platform-migration.md`](./skill-platform-migration.md).
-
-To remove an old sync together with the Claude plugin, uninstall the Codex
-projection in every project first, then run `claude plugin uninstall dhpk@dhpk`.
+The Codex project sync is removed (ADR-0045). Update the native Codex plugin
+instead. If a project still has an old sync, see
+[the last release with the uninstall](./platform-installation.md#last-release-with-uninstall).
+The rename and merge history is in
+[`skill-platform-migration.md`](./skill-platform-migration.md).
 
 ### Install troubleshooting
 
@@ -255,7 +248,7 @@ Choose the capability that supplies the missing outcome for daily development:
 missing outcome → owning workflow or method → applicable evidence → next action
 ```
 
-When you know the outcome but haven't decided which capability to dispatch, Claude uses `/dhpk:flow-guide`, Codex uses `$flow-guide`, and Cursor uses its synced skills. When the exact workflow is known, invoke the specific project skill directly.
+When you know the outcome but haven't decided which capability to dispatch, Claude uses `/dhpk:flow-guide`, Codex uses `$flow-guide`, and Cursor uses its plugin skills. When the exact workflow is known, invoke the specific project skill directly.
 
 For a fast lookup, see the cheat sheet: [Skill and Slash Command Cheat Sheet](./skill-command-cheat-sheet.md) · [繁體中文](./skill-command-cheat-sheet.zh-TW.md).
 
@@ -276,8 +269,8 @@ required resources define what the skill needs.
 
 `flow-guide` is read-only advice. `flow-drive` is an explicit native task/help
 entry. None of the cases below authorizes commit, push, merge, or deploy.
-Claude uses `/dhpk:<name>`; Codex uses `$<name>` after project-local sync;
-Cursor uses the synced skill. Full Host grammar stays in
+Claude uses `/dhpk:<name>`; Codex uses `$<name>`;
+Cursor uses the plugin skill. Full Host grammar stays in
 [README — What you get](../README.md#what-you-get) and
 [Codex skill usage](./codex-skill-usage.md).
 
@@ -838,21 +831,7 @@ legacy dispositions and the pinned release that retains those interfaces.
   /dhpk:lesson-learn --since=2026-11-01 --until=2026-11-30
   ```
 
-## Sync Codex CLI content
-
-The Codex project sync is retired (ADR-0045). Use the
-[native route](#native-routes). An install, update or plan ends with
-`RETIRED_ROUTE`; an existing sync keeps only these commands:
-
-```bash
-dhpk-install codex-sync status --project-root <dir>
-dhpk-install codex-sync uninstall --project-root <dir>
-dhpk-install --recover --project-root <dir>
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --uninstall
-bash /path/to/dhpk/scripts/hooks/install-codex-skills.sh --recover
-```
-
-### Codex Plugin Marketplace
+## Codex Plugin Marketplace
 
 Codex installs the Portable Core Public Plugin from `dist/plugin/`. The
 directory submission is built outside this checkout, and no tracked native
@@ -883,18 +862,9 @@ codex plugin remove dhpk@dhpk
 codex plugin marketplace remove dhpk
 ```
 
-`codex plugin list` is management evidence only. Do not activate the
-marketplace plugin beside the `install-codex-skills.sh` project sync on the
-same host.
-
-If the native plugin is enabled and you choose project-local sync, remove it
-manually with `codex plugin remove dhpk@dhpk`, then start a new Codex session.
-The sync installer checks `codex plugin list --json --marketplace dhpk` before install, update,
-migrate, and plan: a positively enabled native plugin blocks those operations
-before writes, and `--force` cannot bypass the gate. `--uninstall` remains
-available. If the query is missing or unsupported, the result reports
-`providerCheck: UNAVAILABLE` and sync may proceed; the installer never removes
-the global plugin automatically. Do not delete the whole `.codex/` directory.
+`codex plugin list` is management evidence only. Do not keep a leftover project
+sync active beside the marketplace plugin on the same host. Do not delete the
+whole `.codex/` directory.
 
 ## Migrating an existing project
 
@@ -933,8 +903,7 @@ The root `package.json` is private and has zero dependencies. It offers two kind
 | Command | Purpose |
 |---------|---------|
 | `dhpk-install claude <plan\|status\|verify>` | Plan, check, or verify the Claude install |
-| `dhpk-install <cursor\|codex-sync> <status\|uninstall>` | Check or remove a retired project sync |
-| `dhpk-install <agent-plugin\|agy-plugin> status` | Check a retired install route (ADR-0045) |
+| `dhpk-install <cursor\|agent-plugin\|agy-plugin> status` | Check a retired install route (ADR-0045) |
 | `dhpk harness ...` | Harness facade |
 | `dhpk distribution <surface> <generate\|preview\|validate\|verify>` | Distribution package operations |
 

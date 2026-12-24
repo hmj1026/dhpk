@@ -1,10 +1,10 @@
 # Codex Guidance
 
-Codex installation and surface details live in [docs/platform-installation.md](../docs/platform-installation.md). The project sync is retired (ADR-0045); `scripts/hooks/install-codex-skills.sh --help` lists its uninstall and recovery commands. Role ownership and mappings live in `codex/agent-projection-manifest.json`, `codex/agent-role-map.json`, and `scripts/gen-codex-agents.js` (validated by `npm run validate:agents`).
+Codex installation and surface details live in [docs/platform-installation.md](../docs/platform-installation.md). The project sync is removed (ADR-0045); the native plugin route is the only install route. Role ownership and mappings live in `codex/agent-projection-manifest.json`, `codex/agent-role-map.json`, and `scripts/gen-codex-agents.js` (validated by `npm run validate:agents`).
 
 ## Runtime evidence boundary
 
-- Structural sync/discovery (`codex plugin list`, `install-codex-skills.sh`, `.codex/agents/*.toml`) proves installation structure only, never runtime `PASS`.
+- Structural install/discovery (`codex plugin list`, `.codex/agents/*.toml`) proves installation structure only, never runtime `PASS`.
 - Built-in `explorer` succeeding does not prove the custom-agent registry loaded; report unavailable custom roles or CLI runtimes as `NOT_RUN`, `BLOCKED`, or `UNAVAILABLE`.
 
 ## Authoring dual-harness skills

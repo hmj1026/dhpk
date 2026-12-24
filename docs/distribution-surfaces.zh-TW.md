@@ -72,10 +72,10 @@ portal submission 與公開 publication 是分開的證據狀態。
 | `experimental` | 尚未對目標 surface 完成 host 驗證。 |
 | `deprecated` | 已離開 promoted publication，但 compatibility window 期間保留 canonical source 與 migration guidance。 |
 
-Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（已退役的
-Codex project sync，ADR-0045）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
-`agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（已退役的
-Cursor project sync，ADR-0045）。`agent-plugin`、
+Publication surface 包含 `claude-core`、`claude-module`、`codex-sync`（`codex/` tree；其
+project sync 已移除，ADR-0045）、`codex-native`（來自 Portable Core 的 Codex marketplace 安裝）、
+`agent-plugin`、`cursor-plugin`、`agy-plugin` 與 `cursor-sync`（`cursor/` tree；其
+project sync 已移除，ADR-0045）。`agent-plugin`、
 `cursor-plugin` 與 `agy-plugin` 分別代表 Agent Plugin、Cursor 與 AGY publication package；
 `cursor-sync` 是 consumer `.cursor/` 的 Codex 對應路徑。shared portable skill
 ownership 與 Cursor-native overlay 規則見下節。
@@ -89,8 +89,7 @@ inventory 屬於人工維護的 policy；`--write` 會在 atomic file replacemen
 canonical package、module catalog、Codex metadata 與 inventory。
 
 同一份 inventory 的 `supporting_assets` 也管理 Codex projection 的 trap sheet、
-contract 與 execution policy。Installer 會把每個 materialized asset 記錄到 schema-v3
-`.codex/.dhpk-installed.json`，確保乾淨 consumer projection 中的 agent reference 可達。
+contract 與 execution policy，確保乾淨 consumer projection 中的 agent reference 可達。
 
 ## Projection contract 與 rollback
 
@@ -118,7 +117,7 @@ Symlink policy 是 closed、fail-closed vocabulary：`forbid`、`contained-relat
 `declared-source-relative`。預設是 `forbid`；contained link 必須留在 artifact owner
 內，declared-source-relative link 必須是相對、由 plan 宣告、由 destination root 擁有，並
 解析到 plan 綁定的 canonical source root。保留的 `codex-sync` 與 `cursor-sync`
-compatibility route 可使用最後一種；absolute 或未宣告 symlink 一律拒絕。
+projection 可使用最後一種；absolute 或未宣告 symlink 一律拒絕。
 
 Verification 必須綁定 stage。`structural` 與 `package` 的 `PASS` 只代表已檢查的
 artifact/package claims；`consumer-runtime` 必須有真實 consumer probe。前兩者不能宣稱
@@ -282,17 +281,13 @@ evidence。Claude probe 使用 `claude plugin list --json`，將適用且已啟�
 
 ## Codex project sync
 
-Codex project sync 已退役（ADR-0045），不再安裝或更新；Codex consumer 請用
-[native 途徑](./platform-installation.zh-TW.md#native-codex)。既有安裝只保留解除安裝、
-status 與復原：
-
-```bash
-dhpk-install codex-sync uninstall --project-root <dir>
-```
+Codex project sync 已移除（ADR-0045）；Codex consumer 請用
+[native 途徑](./platform-installation.zh-TW.md#native-codex)。舊的安裝見
+[最後可解除安裝的版本](./platform-installation.zh-TW.md#last-release-with-uninstall)。
 
 目前 `codex/skills/` 有指向 canonical `skills/` 的相對 symlink（皆為可呼叫 skill；內部 `cli-transport` 與
-`cli-dispatch-context` runtime 已於 0.66.2 退役）。完整操作見
-[`basic-operations.zh-TW.md`](./basic-operations.zh-TW.md#同步-codex-cli-內容)。
+`cli-dispatch-context` runtime 已於 0.66.2 退役）。安裝操作見
+[`basic-operations.zh-TW.md`](./basic-operations.zh-TW.md#codex-plugin-marketplace)。
 
 ## 維護與驗證
 

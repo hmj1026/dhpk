@@ -59,7 +59,7 @@ progression remains configured.
 | Module projection | Inventory-selected relative symlinks under `modules/*/skills/` |
 | Codex project projection | Direct `.agents/skills/` discovery ([ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md)) plus physical `.codex/agents/*.toml` and supporting assets; `--update` retires unchanged `.codex/skills/<name>` links |
 | Codex Public Plugin | Portable Core under `dist/plugin/`, built outside the checkout |
-| Codex project receipt | `.codex/.dhpk-installed.json` schema v3 (with `DHPK_INSTALLER_ROOT` as the explicit data-source selector per [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md), never `CLAUDE_PLUGIN_ROOT`) |
+| Codex project sync receipt | Leftover `.codex/.dhpk-installed.json` only: the project sync and its `DHPK_INSTALLER_ROOT` selector are removed |
 | Claude project assets | Standalone Asset Receipt `.claude/dhpk/.dhpk-asset-receipt.json` (`dhpk.asset-receipt.v1`) via `scripts/setup/install-assets.sh` (auto-updates unchanged snapshots; timestamped backup before `--force`) |
 | Default hooks | `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SessionStart`, `SubagentStop` |
 | Main installation default | The `common` collection from `manifests/install-profiles.json`; legacy selections remain historical receipt metadata |
@@ -97,7 +97,7 @@ Names are deliberately different across host surfaces:
 |---|---|---|
 | Claude plugin skill (no `commands/` directory) | `/dhpk:<public-skill-name>` | `/dhpk:change-verdict` (display label: `DHPK Change Verdict`) |
 | Codex skill | `$<public-skill-name>` after discovery | Select the discovered `DHPK Change Verdict` row, then use `$change-verdict --mode code` |
-| Cursor synced skill | `.cursor/skills/<public-skill-name>/` after `install-cursor-harness.sh` | Select the discovered `change-verdict` skill in Cursor's chooser; keep the public name unchanged |
+| Cursor plugin skill | The skill of the [native Cursor plugin](platform-installation.md#native-cursor) | Select the discovered `change-verdict` skill in Cursor's chooser; keep the public name unchanged |
 | Codex guidance entry | `$flow-guide <help\|route\|rules\|next\|close> [--go] [query]` after discovery | `$flow-guide help flow-drive` |
 | Codex implementation entry | `$flow-drive <task-text\|task-file\|confirmed-spec-or-change-id> [--help]` after discovery | `$flow-drive "Fix the receipt total and verify it."` |
 
@@ -379,22 +379,19 @@ recoverable.
 
 ## Upgrade a project-local Codex projection
 
-The project sync is retired (ADR-0045): there is no upgrade, migration or
-reinstall of a project-local Codex projection. Remove it and use the
-[native route](platform-installation.md#native-codex). Run from the project root
-(set `DHPK_INSTALLER_ROOT=/path/to/dhpk` when selecting an explicit data source
-per [ADR-0038](adr/0038-resolve-runtime-resources-from-the-owning-package.md);
-`CLAUDE_PLUGIN_ROOT` never selects Codex/Cursor installer data):
+The project sync is removed (ADR-0045): there is no upgrade, migration or
+reinstall of a project-local Codex projection. Remove it with
+[the last release with the uninstall](platform-installation.md#last-release-with-uninstall)
+and use the [native route](platform-installation.md#native-codex). This command
+reports a leftover receipt:
 
 ```bash
-dhpk-install codex-sync status --project-root "$PWD"
-dhpk-install codex-sync uninstall --project-root "$PWD"
+dhpk-install status --all --project-root "$PWD"
 ```
 
 Under [ADR-0042](adr/0042-codex-direct-shared-projection-discovery.md), Codex
 discovers project skills directly from `.agents/skills/`, so check that
-directory after the uninstall. A refused write prints the `RETIRED_ROUTE`
-refusal; `--plan --json` then prints the blocked plan envelope.
+directory after the uninstall.
 
 For Claude project assets (`.claude/dhpk`), `scripts/setup/install-assets.sh`
 tracks a standalone Asset Receipt (`.claude/dhpk/.dhpk-asset-receipt.json`,
@@ -403,13 +400,6 @@ receipt-owned snapshots and saving differing files to
 `.claude/dhpk/.dhpk-asset-backups/<UTC timestamp>/` before `--force` overwrite.
 All lifecycle entrypoints append de-identified diagnostic records to Install
 History (`DHPK_INSTALL_HISTORY_FILE`, opt out with `DHPK_NO_INSTALL_HISTORY=1`).
-
-Available operations:
-
-| Flag | Contract |
-|---|---|
-| `--uninstall` | Remove only unchanged receipt-owned entries; preserve edited/orphaned/unrelated files. |
-| `--recover` | Undo an interrupted installer transaction. |
 
 Do not delete the whole `.codex/` directory: it may contain project-owned
 agents, skills, MCP configuration, and hooks.
@@ -451,8 +441,10 @@ alias-free retirement row with `reasonCode: third-party-text-overlap`, a
 ## Rollback
 
 Before the uninstall, commit or snapshot `.codex/` and its receipt. To leave
-dhpk project sync, run `--uninstall`; it preserves modified and unrelated
-entries. Do not force deletion of what it keeps.
+dhpk project sync, see
+[the last release with the uninstall](platform-installation.md#last-release-with-uninstall);
+its uninstall preserves modified and unrelated entries. Do not force deletion of
+what it keeps.
 
 If a post-migration Codex capability regresses, pin the last compatible `0.51.0`
 release with its MCP grant intact. Do not reintroduce a hidden MCP fallback or
