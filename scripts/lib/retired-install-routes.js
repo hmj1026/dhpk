@@ -127,7 +127,9 @@ function agyUninstallRemediation(targetRoot) {
 }
 
 function nativeRemediation(surface) {
-  return routeOf(surface).steps.map((item) => planBoundary.remediation('native-route', item.summary, {
+  const row = routeOf(surface);
+  const kind = hasNativeRoute(row) ? 'native-route' : 'manual-inspection';
+  return row.steps.map((item) => planBoundary.remediation(kind, item.summary, {
     command: withSource(item.command),
   }));
 }

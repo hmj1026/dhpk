@@ -370,7 +370,7 @@ test('testUpgradePlan_LeftoverCursorReceipt_SaysThereIsNoCursorRouteAndBecomesRe
   assert.strictEqual(upgradePlan.verdict, 'CHANGES_PENDING');
   assert.deepStrictEqual(upgradePlan.steps.map(({ order, phase, surface, kind }) => [order, phase, surface, kind]), [
     [1, 'user-scope', 'cursor', 'manual-inspection'],
-    [2, 'user-scope', 'cursor', 'native-route'],
+    [2, 'user-scope', 'cursor', 'manual-inspection'],
     [3, 'verify', null, 'verify'],
   ]);
   assert.strictEqual(upgradePlan.steps[0].command, null);
@@ -405,9 +405,8 @@ test('testUpgradePlan_BlockedAndStaleSurfaces_ListsBlockerAndKeepsStaleSteps', (
   assert.strictEqual(diagnostic?.severity, 'blocked');
   assert.strictEqual(report.upgradePlan.verdict, 'BLOCKED');
   assert.ok(report.upgradePlan.blockers.some(({ surface }) => surface === 'claude'), 'expected Claude blocker');
-  const native = report.upgradePlan.steps.find(({ surface, kind }) => surface === 'cursor' && kind === 'native-route');
-  assert.strictEqual(native?.command, null);
-  assert.match(native.summary, NO_CURSOR_ROUTE);
+  const cursorStep = report.upgradePlan.steps.find(({ surface, summary }) => surface === 'cursor' && NO_CURSOR_ROUTE.test(summary));
+  assert.deepStrictEqual([cursorStep?.kind, cursorStep?.command], ['manual-inspection', null]);
   assert.strictEqual(result.status, 2, result.stderr);
   assert.strictEqual(snapshotTree(fixture.root), before, 'the project and home trees must be byte-identical');
 });

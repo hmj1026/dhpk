@@ -13,7 +13,7 @@ const { NODE_BASH_ONLY_PATH } = require('./_lib/node-only-path');
 const { setup, runCli, parseJson, writeFile, leftoverReceipt, SOURCE_VERSION } = require('./_lib/dhpk-install-update-fixtures');
 const { snapshotTree } = require('./_lib/snapshot-tree');
 const { readEvidence } = require('../scripts/maintainer/native-route/evidence');
-const { ROUTES, RETIRED_PACKAGES, retiredRoute } = require('../scripts/lib/retired-install-routes');
+const { ROUTES, RETIRED_PACKAGES, retiredRoute, nativeRemediation } = require('../scripts/lib/retired-install-routes');
 
 const ROOT = path.join(__dirname, '..');
 const REFUSING_SURFACES = ['cursor', 'agy-plugin', 'agent-plugin'];
@@ -90,6 +90,16 @@ test('the Codex steps are the native ones, and no retired route prints a Cursor 
     assert.doesNotMatch(refusal.message, /takes dhpk through its native route/);
   }
   assert.doesNotMatch(JSON.stringify(ROUTES), CURSOR_COPY);
+});
+
+// The kind follows from the route of the row, not from one step: the last Codex
+// step has no command and is still part of a native route.
+test('a step is a native-route entry only where the row has a native route', () => {
+  const kinds = (surface) => nativeRemediation(surface).map((entry) => entry.kind);
+  assert.deepStrictEqual(kinds('cursor'), ['manual-inspection']);
+  assert.deepStrictEqual(kinds('agent-plugin'), ['manual-inspection']);
+  assert.deepStrictEqual(kinds('codex-sync'), ['native-route', 'native-route', 'native-route']);
+  assert.deepStrictEqual(kinds('agy-plugin'), ['native-route']);
 });
 
 test('a surface outside the table is not retired', () => {

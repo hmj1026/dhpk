@@ -86,7 +86,8 @@ test('AGY and Agent Plugin plans are refused with the step of their Host', () =>
       assert.ok(report.remediation.some((entry) => /dist\/plugin/.test(entry.command || '')), result.stdout);
       continue;
     }
-    assert.deepStrictEqual(report.remediation.map((entry) => entry.command), [null], result.stdout);
+    assert.deepStrictEqual(report.remediation.map((entry) => [entry.kind, entry.command]),
+      [['manual-inspection', null]], result.stdout);
     assert.match(report.remediation[0].summary, /^This release has no supported native route for Cursor: /);
   }
 });
