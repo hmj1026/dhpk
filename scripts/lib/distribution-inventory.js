@@ -1065,8 +1065,7 @@ function validateRenamedSkillNames({ inventory } = {}) {
 // Task 1 naming/topology contract. Kept separate from the v1 lifecycle
 // validator above so the existing release manifest can remain readable and
 // backwards-compatible until the package migration task changes its schema.
-// The function is pure; filesystem shape and projection checks live in
-// scripts/lib/skill-topology.js.
+// The function is pure and reads no filesystem.
 function validateDistributionInventoryV2(input = {}) {
   const inventory = input && Object.prototype.hasOwnProperty.call(input, 'inventory')
     ? input.inventory
@@ -2188,14 +2187,6 @@ module.exports = {
   freezeProjectionValue,
   computeScopedCounts,
 };
-
-// Re-export the topology primitive from the inventory module so CI callers can
-// consume one shared distribution API without importing two implementation
-// files. The require is intentionally at the end to keep the topology module
-// independent from inventory validation and avoid a circular dependency.
-const { validateSkillTopology, validateTopology } = require('./skill-topology');
-module.exports.validateSkillTopology = validateSkillTopology;
-module.exports.validateTopology = validateTopology;
 
 // Re-export the inventory-owned routing projection helpers so Claude, Codex,
 // and focused parity consumers share one normalized family/alias view. The
